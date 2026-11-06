@@ -982,3 +982,14 @@ was compiled again at that answer and solved once more.  Additive and
 defaulted to ``None``, the 0.25 → 0.26 rule; an older build refuses a record
 carrying the key.  The ``stage_end`` event carries it too, an additive field
 on an existing kind.  ``Refinement.fit`` and ``run_stage`` write it.
+
+Also in 0.63 (issue #193, T-5, the joint fit over time-of-flight banks):
+``HistogramResult.tof`` added (µs), and ``HistogramResult.two_theta``
+becomes optional, defaulting to ``None`` rather than to ``[]``, as (a) above
+did for ``RefinementResult``: a joint fit now takes banks, so a histogram's
+abscissa is written on its own axis, and a validator refuses a histogram
+carrying both.  ``HistogramResult.axis``/``.axis_unit``/``.x()`` mirror
+``RefinementResult``'s, and ``RefinementResult.for_histogram`` hands each
+slice its own abscissa.  A consumer reading ``histogram.two_theta``
+unconditionally now has a ``None`` case, on a bank.  No
+constant-wavelength number moves.
