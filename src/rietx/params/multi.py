@@ -37,7 +37,7 @@ from pydantic import BaseModel
 from ..schemas.common import Parameter
 from ..schemas.instrument import Instrument
 from ..schemas.parametric import CoordinateTable, ParametricEquation
-from ..schemas.structure import Phase, Structure
+from ..schemas.structure import BANK_SIZE_UNITS, SCAN_SIZE_UNITS, Phase, Structure
 from .expression import RESERVED, Expression, ExpressionError, names_in
 from .parametric import ResolvedParametric, least_squares_start, resolve_parametric
 from .vector import (
@@ -210,6 +210,9 @@ def size_value_scales(structure: Structure, instruments: list[Instrument],
     there is no λ to normalise by; and equal wavelengths, where every factor is
     exactly 1.0 — which is every joint fit that existed before this change.
     """
+    banks = [getattr(ins.source, "kind", None) == "neutron_tof" for ins in instruments]
+    if any(banks):
+        return _mixed_size_scales(structure, instruments, sharing, banks)
     lams = [_longest_wavelength(ins) for ins in instruments]
     if len(lams) < 2 or any(lam is None for lam in lams):
         return [{} for _ in instruments]
@@ -228,6 +231,82 @@ def size_value_scales(structure: Structure, instruments: list[Instrument],
                         one[path] = ratio ** power
         scales.append(one)
     return scales
+
+
+def size_unit(instrument: Instrument) -> float | None:
+    """One size coefficient's unit, per specimen K/L in Å⁻¹ (T-5c).
+
+    A time-of-flight bank holds ``lor_size`` as K/L in Å⁻¹ (T-3c,
+    :func:`~rietx.model.forward_tof.sample_broadening_terms`): 1.  A
+    constant-wavelength histogram holds (180/π)·K·λ/L in degrees (WP-1131): its
+    unit is (180/π)·λ, at the longest declared line.  ``None`` for a source
+    with no declared line, which has no unit to convert by.
+    """
+    if getattr(instrument.source, "kind", None) == "neutron_tof":
+        return 1.0
+    lam = _longest_wavelength(instrument)
+    return None if lam is None else math.degrees(lam)
+
+
+def _mixed_size_scales(structure, instruments, sharing, banks) -> list[dict[str, float]]:
+    """:func:`size_value_scales` for a list holding a time-of-flight bank (T-5c).
+
+    WP-1131's map with each histogram's own unit: the factor between histogram
+    h's coefficient and the shared column (histogram 0's unit) is
+    (u_h/u_0)^p with :func:`size_unit`'s u and ``SIZE_LAMBDA_POWER``'s p, so a
+    bank beside a scan at λ carries the column times (180/π)·λ or its inverse.
+    Every bank alone (all units 1) needs no factor, nor does a source without a
+    line, whose size the column cannot convert (the pre-T-5 empty answer).
+    """
+    if all(banks):
+        return [{} for _ in instruments]
+    units = [size_unit(ins) for ins in instruments]
+    if any(u is None for u in units):
+        return [{} for _ in instruments]
+    scales: list[dict[str, float]] = []
+    for u in units:
+        ratio = u / units[0]
+        one: dict[str, float] = {}
+        if ratio != 1.0:
+            for ip, ph in enumerate(structure.phases):
+                for term, power in SIZE_LAMBDA_POWER.items():
+                    if not _phase_carries(ph, term):
+                        continue
+                    path = f"phases.{ip}.{term}"
+                    if sharing.is_shared(path):
+                        one[path] = ratio ** power
+        scales.append(one)
+    return scales
+
+
+def _name_size_units(start: Structure, structures: list[Structure],
+                     instruments: list[Instrument],
+                     scales: list[dict[str, float]]) -> None:
+    """Each copy's shared size in its own histogram's unit **name** (T-5c).
+
+    :func:`_mixed_size_scales` puts a shared ``lor_size``/``gauss_size`` into
+    each histogram's unit by value; since #1942 the parameter also states its
+    unit (``deg`` on a scan, ``1/A`` on a bank), and each compiler refuses a
+    non-zero size stated in the other arm's.  So the copies a scaled path
+    reaches take their own arm's name.  The column is histogram 0's, so the
+    caller states it in histogram 0's unit: where the start says otherwise
+    (non-zero), nothing is renamed, and histogram 0's compile refuses it by
+    name with the conversion, the single fit's message.
+    """
+    scaled = sorted(set().union(*(set(sc) for sc in scales)))
+    if not scaled:
+        return
+    arms = [BANK_SIZE_UNITS if getattr(ins.source, "kind", None) == "neutron_tof"
+            else SCAN_SIZE_UNITS for ins in instruments]
+    for path in scaled:
+        _, ip, term = path.split(".")
+        if term not in BANK_SIZE_UNITS:
+            continue
+        stated = getattr(start.phases[int(ip)], term)
+        if stated.value != 0.0 and stated.unit != arms[0][term]:
+            continue
+        for struct, arm in zip(structures, arms, strict=True):
+            getattr(struct.phases[int(ip)], term).unit = arm[term]
 
 
 @dataclass
@@ -633,6 +712,8 @@ class MultiParameterTable:
                 param.min, param.max = -math.inf, math.inf
                 param.value = param.value * factor
                 param.min, param.max = lo, hi
+        _name_size_units(starts[0], self.structures, self.instruments,
+                         self.value_scales)
         self.tables: list[ParameterTable] = [
             ParameterTable(s, ins, joint=True)
             for s, ins in zip(self.structures, self.instruments, strict=True)]
