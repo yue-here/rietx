@@ -823,6 +823,17 @@ an older build refuses a declaration carrying the key.  A glob ``target`` is
 expanded at resolution into one declaration per matched path, so a result
 stores bare targets and nothing new.
 
+Also in 0.62 (WP-2317, ruling R7): ``StageResult.window_refit_loss`` added.
+A stage that a later stage refits now sizes its windows' movement slack from
+the position parameters it can move (``forward.WINDOW_MOVE_FWHM``, at most the
+old 0.3°), and every stage of ``Refinement``'s runners re-solves once on fresh windows when its frozen ones dropped
+more than its window fraction at its answer.  The field is the loss that
+triggered that refit, and ``None`` where none ran.  The ``stage_end`` event
+carries it too, an additive field on an existing kind.
+``NodeAction.movement_slack`` records whether a stage ran on those sized
+windows, so ``replay`` recompiles the model the stage solved; ``False`` is
+the uniform slack every older node ran, so an old node replays as before.
+
 Also in 0.62 (WP-2315): ``ReflectionState.merged_groups``, a list of
 ``MergedGroup`` (``hkl``, ``intensity``, ``stderr``): the reflections a Pawley
 fit refined as one intensity because their d agree in every cell of the space
