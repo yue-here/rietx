@@ -1,6 +1,6 @@
 # WP-2316 — a Le Bail partition costs what its overlaps need, not thousands of cycles
 
-Milestone: unscheduled · Status: 🔄 2026-11-27 — task 1 answered: the Rwp gap is a valley entered through an unseeded background, not the partition; the rest waits on WP-2317's R2-R3
+Milestone: unscheduled · Status: 🔄 2026-11-28 — angle 8 measured on an unmerged branch (slower, unconverged); practice research: GSAS-II's stop read and run, angle 5 (a Newton partition) 5-13× faster whole-fit; the route is with the maintainer
 Track: A large cell
 Depends on: 2317 soft (its `bigcell-lebail` case and rulings R0, R2, R3); 2017 soft (group Q owns `lebail_tol`'s number); 2062 soft (Rule 5's Le Bail fence)
 Priority: P2 2026-11-27 — the maintainer's large-cell track, ruled to proceed whatever the user's case shows (cells this size are met in the wild); 95-97 % of a large-cell Le Bail fit is in the partition, and R2-R3 are ruled: follow practice, fence lifted
@@ -256,6 +256,146 @@ partition's cost. `test_lebail_alternation.py` is a natural second timing case.
   (Anderson acceleration, angle 7).
 
 ## Handover log
+
+### 2026-11-28 (practice research) — GSAS-II's stop read and run; angle 5 measured at 5-13× and nearer the fixed point than main
+
+Asked by the maintainer after the 4th session measured angle 8 (branch
+`wp2316-lebail-practice-2`, head `9e02896c6`, unmerged; that entry is on the
+branch). Three questions: how GSAS-II keeps its stages ending with an extraction in
+every cycle, what FullProf and the papers say, and what angle 5 costs. Docs only.
+Probes in [`2316-probe/`](2316-probe/): `newton_probe.py` (angle 5: `states` solves
+each of a fit's partitions both ways, `swap` runs a whole fit with Newton in the
+partition's place), `jacobian_probe.py` (the synthesis) and `gsas2_wrap.py` (logs
+GSAS-II's outcome per refinement around WP-2317's driver).
+
+**GSAS-II 5.8.4** (checked (source), and run). The detail and line numbers are in
+`docs/practice.md` § How a refinement with an extraction in every cycle ends.
+- It extracts one partition pass per cycle, at the end of the Hessian build, at the
+  last accepted point (`GSASIIstrMath.HessRefine`). The intensities stay fixed
+  through the λ search, since `errRefine` does not extract.
+- Its stop compares each cycle's trial χ², with the new intensities, against the
+  previous cycle's χ², with the old ones (`GSASIImath.HessianLSQ`). So the
+  extraction's own change is inside the test.
+- A change under 1e-3 of χ² ends the refinement as converged, and a small rise
+  counts. A larger rise raises λ from 0 to 1e-3, then tenfold, and doubles the
+  tolerance each time; past λ = 10 it stops at the last accepted point, flagged.
+- So in GSAS-II a rise ends the stage. On angle 8's branch the solver searched past
+  each rise, and five of six LaMnO₃ stages ran to `STAGE_MAX_ITER`.
+- Run on probe 1's unseeded `bigcell-lebail` (WP-2317's driver, cap 100 cycles a
+  stage): stages of 22, 39, 86, 3 and 5 cycles, each ended by the 1e-3 test, the
+  fourth on a rise of 0.19 %. λ left 0 once. In the third stage χ² was still
+  falling 0.1-0.35 % a cycle, and the stop fired on a small step of an alternating
+  pattern. 92.5 s, Rwp 0.0831, as WP-2317 recorded. So the stop marks a slow cycle.
+  It does not certify a converged stage.
+
+**FullProf and the papers** (checked (manual), checked (paper)).
+- FullProf's manual (July 2001): profile matching extracts "using iteratively the
+  Rietveld formula" every cycle (PDF p.15). It stops on shifts < `Eps` × esd
+  (PDF p.77). `Dum` = 2 stops on any rise in χ² between cycles (PDF p.68).
+  Relaxation factors scale every shift (PDF pp.13, 77).
+- Le Bail et al. (1988) give the method one sentence (p.448). Le Bail (2005, p.318)
+  describes ARITB: equal starting intensities, each iteration's extraction becoming
+  the next one's calculated intensities while cell and profile refine. Neither gives
+  a stopping rule or a convergence discussion.
+- **Paper to request:** Rodríguez-Carvajal (1993), *Physica B* 192, 55-69. FullProf's
+  manual cites it for its profile-matching algorithm (PDF p.14). Not held on this
+  machine.
+
+**Angle 5, measured** (macOS arm64, `[dev]` venv, compiled tier on, `origin/main`
+`d240a039e`; one run per row on a shared machine, so walls are indicative).
+- Method: f(I) = Σ y − net·log y with y = A·I, over I ≥ `LEBAIL_INTENSITY_FLOOR`,
+  where A is the partition's own y_bragg per unit intensity. One EM step on A
+  reproduces main's cycle to 6e-16 relative, so the objective is main's. Projected
+  Newton (Bertsekas 1982) on the dense AᵀDA, with an Armijo search and a stop on the
+  Newton decrement. A few EM cycles go first, until a cycle moves 1e-3: from a flat
+  start Newton alone stalled, because where y ≪ net a Newton step only doubles y.
+- `states`, every settled partition of main's own fit, from main's starting
+  intensities:
+
+| case | partitions | main: cycles, wall | Newton: iterations, EM warm-up, wall | worst max\|Δy\|/σ, main vs Newton | at the floor (Newton) |
+|---|---|---|---|---|---|
+| #740 | 12 | 3 102, 0.08 s | 2-5, 1-23, 0.02 s | 0.20 | 0-1 of 76 |
+| LaMnO₃ | 12 | 48 479 (the last at the 25 000 cap), 88.7 s | 2-45, 2-62, 16.6 s | 0.91 | 60-84 of 296 |
+| `bigcell-lebail` (Nb₁₈W₁₆O₉₃) | 10 | 22 910, 16.8 s | 10-61, 1-101, 3.3 s | 0.22 | 369-404 of 886 |
+
+- Newton's answer has the higher likelihood in all 34 partitions, by 0.004-6.1. So
+  where the two differ, main stopped short. Its objective is the same.
+- The largest gaps are reflections main holds below one count that the fixed point
+  puts at 17-680 counts. The share test weights a reflection's move by its own
+  intensity, so it cannot see one growing from near zero. Bar 1's 1e-8 reference
+  has the same blindness (pushed to WP-2017 § Inherited).
+- No exact overlap is present in these cases, so the Hessian had no ridge. One would
+  leave y unique and the split along it free.
+- On LaMnO₃'s closing stage a Newton iteration took 0.1-0.2 s, against 2.9 ms a main
+  cycle. The probe builds AᵀDA by a scipy sparse product over wide windows. An
+  implementation would build it from window overlaps.
+- `swap`, the whole fit with every settled partition replaced by Newton, main's
+  structure otherwise:
+
+| case | main: wall, Rwp % | swap: wall, Rwp % | cell, swap against main |
+|---|---|---|---|
+| #740 | 0.2 s, 1.0668 | 0.1 s, 1.0668 | equal to the printed digits |
+| `bigcell-lebail` | 17.4 s, 3.7145 | 3.0 s, 3.7147 | a 0.04 and b 0.11 esd apart, c equal |
+| LaMnO₃ | 89.0 s, 16.954 | 7.0 s, 16.490 | a 0.48, b 0.56, c 0.16 esd apart |
+
+- LaMnO₃'s answer moved because main's partitions there end short of the fixed point
+  and its closing partition ends at the cap. It is a moved number under R0 (b). It
+  moves toward the fixed point main's own rule aims at, and no independent reference
+  was run.
+- The bench case is now Nb₁₈W₁₆O₉₃, without a closing stage, at 17.4 s. The
+  Inherited section's 61.7 s was probe 1's pattern.
+
+**The synthesis.** `jacobian_probe.py` at main's final answer, on the result's own
+compile, with the intensities re-solved by Newton. J_p holds the intensities fixed,
+as every surveyed program's least squares does. J_t differentiates
+r(θ, I*(θ)), with the intensities at their fixed point for every θ. Esds come from
+J_p, χ²-scaled, without Bérar-Lelann; the fit's quoted esds are 1.7-3.6× larger.
+
+| | `bigcell-lebail` | LaMnO₃ |
+|---|---|---|
+| \|J_t\|/\|J_p\|, cell and zero | 0.50-0.59 | 0.65-0.86 |
+| \|J_t\|/\|J_p\|, U V W X Y | 0.63-0.86 | 0.85-0.98 |
+| background columns: norm ratio, cosine | 0.53-0.79, 0.19-0.29 | 0.50-0.73, 0.22-0.29 |
+| χ² before and after one Gauss-Newton step on J_t | 8 977 → 6 629 | 39 108 → 22 664 |
+| that step, in esds | cell and zero 27-39, widths 5-12, background to 17 | cell 2-4, widths 7-15, background to 43 |
+
+The background of #740 is a P-spline. The probe leaves out its penalty rows, so #740 is
+not in the table.
+- A converged extraction at every LM iteration makes χ² a fixed function of θ. The
+  frozen-intensity Jacobian then describes it poorly. The background columns point
+  70-80° away from the true ones, and every column is shorter, because the
+  re-extraction absorbs part of each parameter's effect (measured).
+- With the missing term, dI*/dθ = −H⁻¹·∂g/∂θ, LM would minimise that function. H is
+  the Hessian Newton already factors. ∂g/∂θ needs each reflection's profile
+  derivative, a new derivative path. Its minimiser is a different estimator from
+  practice's. It lowers χ² by 26-42 % in one step, mostly by trading background
+  against intensities (measured as one step; the converged point is inferred).
+- Angle 8's branch moved that way, with LaMnO₃ at Rwp 13.70 % against 17.30 % and
+  its cell 3 esd off (inferred link).
+- Practice's answer is the joint fixed point: each intensity at its partition fixed
+  point, each other parameter stationary with the intensities held. GSAS-II reaches
+  it with one pass a cycle and a stop that ends the stage on a small or rising
+  change. A cheap exact extraction inside each iteration changes the function LM
+  sees, so the two are not additive as asked.
+- The additive form keeps main's structure. A solve holds the intensities fixed, a
+  partition runs between solves, and passes repeat. That is practice's fixed-point
+  iteration with more least-squares iterations per extraction. Each partition
+  becomes a Newton solve: 5.8× on the bench case and 12.7× on LaMnO₃, whole fit
+  (`swap`). The 10× goal is met on LaMnO₃ and not yet on the bench case, measured
+  at 2θ ≤ 90°.
+
+*Settled for the record:* Le Bail's target stays practice's joint fixed point.
+That is Rule 5 ("Le Bail follows the established programs' practice"), and it rules
+out the J_t estimator above.
+
+*For the maintainer:* whether to hold angle 8 and take angle 5 inside main's
+structure as this WP's route.
+
+*Next* (if angle 5 is taken): build the Newton partition in `forward.py` beside
+`_settled_partition`, with AᵀDA built from window overlaps. Pin it against the
+probe on the three cases above. Run bar 1 with the fixed point as its reference
+(WP-2017 group Q). Re-measure the 10× goal at 2θ ≤ 120°, and count angle 6's floor
+reflections on the new path.
 
 ### 2026-11-27 (2nd session) — task 1: the Rwp gap is a valley, entered through an unseeded background
 
