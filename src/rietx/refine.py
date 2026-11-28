@@ -691,7 +691,7 @@ def _compile_for(structure: Structure, instrument: Instrument,
                  window_area_tol: float | None = None,
                  orbit_split: list | None = None,
                  lorentz_window_tol: float | None = None,
-                 movement_slack: bool = False) -> AnyCompiledModel:
+                 movement_slack: bool | None = None) -> AnyCompiledModel:
     """Compile against whichever forward model this **pair** names.
 
     The one routing point, so the four call sites in this module read alike and
@@ -723,7 +723,10 @@ def _compile_for(structure: Structure, instrument: Instrument,
     than at each caller.  ``movement_slack`` (WP-2317 R7) is the
     constant-wavelength compiler's as well: a bank's windows are sized in
     flight time per side and take no movement slack, so it is dropped there.
+    ``None`` leaves the compiler's own default and names nothing, as a compile
+    outside a stage always did.
     """
+    extra = {} if movement_slack is None else {"movement_slack": movement_slack}
     if data.axis == "tof" or instrument.source.kind == "neutron_tof":
         return compile_tof_model(
             structure, instrument, data, mode=mode, tof_limits=limits,
@@ -736,7 +739,7 @@ def _compile_for(structure: Structure, instrument: Instrument,
         moving_paths=moving_paths,
         restraint_weight_scale=restraint_weight_scale,
         window_slack_deg=window_slack, window_area_tol=window_area_tol,
-        orbit_split=orbit_split, movement_slack=movement_slack)
+        orbit_split=orbit_split, **extra)
 
 
 def _unsupported_phase_paths(model: AnyCompiledModel, table: ParameterTable,

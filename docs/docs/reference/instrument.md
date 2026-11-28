@@ -301,7 +301,7 @@ $$
 All ten default to 0 and fixed, because an instrument-parameter file's profile is a calibration refined against a standard.
 The three `sig` terms are variances and are bounded below at 0.
 A bare number becomes a fixed `Parameter` with the field's unit and bounds.
-Freeing them is a stage's decision, like any other parameter in a bank's table.
+A stage frees them like any other parameter in a bank's table.
 The forward model evaluates them ([Time-of-flight: the back-to-back exponentials](../theory/profiles.md#time-of-flight-the-back-to-back-exponentials)).
 While every Lorentzian width is zero and held (the three `gam` terms and each phase's `lor_size` and `lor_strain`), a stage compiles the back-to-back pair convoluted with a Gaussian (GSAS type 1), and otherwise with a pseudo-Voigt (type 3).
 An all-zero profile, and a σ²(d) or γ(d) that goes negative over the fitted range, are refused by name.
@@ -325,7 +325,7 @@ ISIS GEM, SNS NOMAD and POWGEN write it.
 A LANSCE-style file writes `ITYP 1` with a full `ICOFF` block.
 `read_gsas_tof_iparm` holds to the documented layout, and refuses a block whose fifth pair (P<sub>10</sub>, P<sub>11</sub>) is non-zero.
 `rietx.io.legacy.read_lansce_iparm` carries such a block as written.
-The forward model evaluates the spectrum per channel, the fifth pair as P<sub>10</sub>·exp(−P<sub>11</sub>·T⁵), and multiplies the calculated Bragg sum by it, never the background ([The incident spectrum of a time-of-flight bank](../theory/corrections.md#the-incident-spectrum-of-a-time-of-flight-bank)).
+The forward model evaluates the spectrum, the fifth pair as P<sub>10</sub>·exp(−P<sub>11</sub>·T⁵), and multiplies the calculated Bragg sum by it, never the background ([The incident spectrum of a time-of-flight bank](../theory/corrections.md#the-incident-spectrum-of-a-time-of-flight-bank)).
 
 ### Building a bank
 
@@ -688,7 +688,7 @@ No expression member exists yet.
 |---|---|---|---|
 | `HumpComponent.position` | required | none | the hump's apparent 2θ, or its flight time in µs on a bank |
 | `HumpComponent.height` | 0.0 counts | ≥ 0 | its peak value; 0 is off |
-| `HumpComponent.fwhm` | 5.0 deg | ≥ `HUMP_FWHM_MIN` (0.1°) | its width in 2θ, or in µs on a bank, where it needs giving |
+| `HumpComponent.fwhm` | 5.0 deg | ≥ `HUMP_FWHM_MIN` (0.1°) | its width in 2θ, or in µs on a bank |
 | `HumpComponent.label` | `None` | | free text, never part of a parameter's name |
 | `PeakComponent.center` | 0.0 deg | finite `min` and `max` required | the line's apparent 2θ for the primary emission line |
 | `PeakComponent.area` | 0.0 counts·deg | ≥ 0 | the integrated intensity; 0 is off |
