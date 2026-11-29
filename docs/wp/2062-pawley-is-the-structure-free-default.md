@@ -167,6 +167,20 @@ above, which come from lab and synchrotron single-phase patterns
   the direction (#1577, comment 6963408737). Owed here: whether the gap is Le Bail's partition
   (Pawley agrees with Rietveld), read when the default changes.
 
+- **2026-11-29, from [2076](2076-the-extinction-screen-names-a-wrong-class-at-a-correct-cell.md)
+  at its close (PR #1738): the extinction screen's class fits are scored without reading their
+  `status`.** Issue #1685 lists the screen among four ΔBIC callers that never read either fit's
+  `status`. WP-2220 built the check for the other three and fenced this one out, because the class
+  χ² then sat below the reference χ² on every certified row. Since WP-2076's Pawley scoring, that
+  reason is mostly gone: 29 of 12 513 class fits sit below the reference on WP-2076's good-cell
+  rows, and `test_no_class_fits_better_than_the_lattice_that_contains_it` pins none below it on
+  the five synthetic groups. What remains, checked on `main` at `465ecdc51`: `_fit_class`
+  returns the fit and nothing reads its `status`, so a class fit stopped on `max_iter` is scored as
+  if it were a minimum. The screen already abstains on a class fit that raised, and the prefit
+  reports `LEBAIL_CYCLES_AT_CAP`. A2's row owns `_fit_class`, so the check belongs with A2's
+  measurement. One more note from WP-2076's last entry: the prior's "contradicting" test still uses
+  `>= DECISIVE_DELTA_BIC`, which the 2026-11-13 margin ruling did not address.
+
 - **2026-11-28, from the issue triage (#1852, a bug in an output): the sum
   `PAWLEY_OVERLAP_UNRESOLVED` names as the datum has no esd anywhere.** The
   diagnostic says "Use the group's summed intensity as the datum". The fit

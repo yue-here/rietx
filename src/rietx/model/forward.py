@@ -43,6 +43,8 @@ from contextvars import ContextVar
 from dataclasses import dataclass, field, replace
 
 import numpy as np
+import scipy.linalg as sla
+import scipy.sparse as sp
 
 from ..backend import get_backend
 from ..background.models import (
@@ -76,6 +78,7 @@ from ..crystallography.magnetic.scattering import (
     d_magnetic_f2_d_dofs,
     magnetic_f2,
     magnetic_f2_angle_block,
+    magnetic_family_rows,
     magnetic_reflections,
     merge_magnetic,
 )
@@ -105,6 +108,7 @@ from ..crystallography.symmetry import (
     reflection_orbits,
     resolve_group,
 )
+from ..optimize import lapack
 from ..schemas.common import Mode
 from ..schemas.instrument import (
     CAPILLARY_OFFSETS,
@@ -882,67 +886,190 @@ def _line_image_deg(tt_primary, lam_ratio: float, xp):
 
 # Keeps a reflection the partition emptied a positive share of the next cycle.
 LEBAIL_INTENSITY_FLOOR = 1e-10
-# ``mstep`` of the authors' R package SQUAREM, at that package's default: the
-# bound starts at 1 and the scheme is its ``method = 3``.
-SQUAREM_STEP_GROWTH = 4.0
+#: where a settled partition hands over from Richardson-Lucy cycles to Newton:
+#: the first cycle moving no more than this share of the Bragg counts.  From a
+#: flat start a Newton step only doubles y at a point whose y is far below its
+#: net (a quadratic model of −net·log y is poor there), so EM, which multiplies,
+#: carries the start.  The fixed point does not read it, since the problem is
+#: convex.  *(Chosen: WP-2316, 2026-11-29 — the probe's value, measured on
+#: #740, LaMnO₃ and the bench case at 1-101 cycles before the hand-over.)*
+LEBAIL_NEWTON_START_SHARE = 1e-3
+#: the Newton decrement gᵀH⁻¹g at which a partition is at its fixed point, for
+#: data in counts (scaled by the data's variance per unit of intensity).  Near
+#: the minimiser it is the squared distance left in the intensities' esds, so
+#: 2e-9 is 4.5e-5 esd, under the arithmetic of a fit and far under its esds.
+#: *(Chosen: WP-2316, 2026-11-29 — the probe's value; bar 1 against a solve
+#: stopped on rounding alone is 1e-8 to 4e-6 σ on its six patterns.)*
+LEBAIL_NEWTON_DECREMENT = 2e-9
 
 
-def _settled_partition(cycle: Callable[[np.ndarray], tuple[np.ndarray, float, float]],
-                       x: np.ndarray, cap: int, tol: float,
-                       area: np.ndarray) -> tuple[np.ndarray, int, bool]:
-    """Repeat a Le Bail ``cycle`` until one moves a share ``tol``, at most ``cap``.
+def _partition_matrix(terms: list[list[_PartitionLine]], sizes: list[int],
+                      n_points: int) -> sp.csr_matrix:
+    """A, points × reflections over every phase: A·I is the y_bragg a cycle builds.
 
-    The partition is the Richardson-Lucy step (Richardson 1972, *J. Opt. Soc.
-    Am.* 62, 55; Lucy 1974, *Astron. J.* 79, 745), an expectation-maximisation
-    step on a Poisson likelihood (Shepp & Vardi 1982, *IEEE Trans. Med. Imaging*
-    1, 113).  Such a step slows to a linear rate near 1 where reflections
-    overlap, so plain repetition needs thousands of cycles on a dense pattern.
-    This is SQUAREM, scheme S3 (Varadhan & Roland 2008, *Scand. J. Stat.* 35,
-    335): two cycles give the steplength, an extrapolation lands near the fixed
-    point, and a third cycle from there keeps the iterate on the step's map.  A
-    landing below the likelihood at the start of the round is dropped for the
-    plain second cycle, which is what makes it globally convergent.  The steplength
-    starts bounded at a plain step: the bound grows by
-    :data:`SQUAREM_STEP_GROWTH` when it binds on a landing that holds and shrinks
-    by that factor on one that does not.  Unbounded, one FAP partition dropped
-    every landing for hundreds of rounds, at 1.5 plain steps' cost a step.
-
-    It changes the path and never the fixed point, and an exact overlap keeps
-    its ratio, because each extrapolation is a sum of terms in that ratio.  The
-    test always reads a plain cycle.  Returns the intensities, the cycles run and
-    whether a cycle met ``tol``, which a cycle at the cap may do.
+    Column k is reflection k's curve per unit intensity, Σ_l weight_lk·Ω_lk, on
+    the window points of every emission line.
     """
-    run, limit = 0, 1.0
+    rows, cols, vals = [], [], []
+    for off, lines in zip(np.cumsum([0, *sizes[:-1]]), terms, strict=True):
+        for line in lines:
+            rows.append(line.channel)
+            cols.append(off + line.owner)
+            vals.append(line.weight[line.owner] * line.omega)
+    if not rows:
+        return sp.csr_matrix((n_points, int(sum(sizes))))
+    a = sp.csr_matrix((np.concatenate(vals), (np.concatenate(rows), np.concatenate(cols))),
+                      shape=(n_points, int(sum(sizes))))
+    a.sum_duplicates()
+    return a
+
+
+def _newton_partition(cycle: Callable[[np.ndarray], tuple[np.ndarray, float]],
+                      x: np.ndarray, cap: int, tol: float, area: np.ndarray,
+                      a: sp.csr_matrix, net: np.ndarray, groups: list[list[int]],
+                      check: Callable[[], None] | None,
+                      variance: float = 1.0) -> tuple[np.ndarray, int, bool]:
+    """Solve a Le Bail partition's fixed point, in at most ``cap`` cycles.
+
+    With the profiles frozen, the cycle ``cycle`` repeats is the Richardson-Lucy
+    step (Richardson 1972, *J. Opt. Soc. Am.* 62, 55; Lucy 1974, *Astron. J.* 79,
+    745), an expectation-maximisation step on a Poisson likelihood (Shepp &
+    Vardi 1982, *IEEE Trans. Med. Imaging* 1, 113).  Its fixed point is the
+    minimiser of
+
+        f(I) = Σ_k A_k·I_k − Σ_i net_i·log y_i,   y = A·I,   I ≥ floor,
+
+    with ``area`` the A_k, a convex problem.  EM reaches it at a linear rate
+    that slows towards 1 where reflections overlap: thousands of cycles on a
+    dense pattern, and a stop on the step reads a crawl as convergence.  So
+    plain cycles run only until one moves :data:`LEBAIL_NEWTON_START_SHARE`,
+    and projected Newton (Bertsekas 1982, *SIAM J. Control Optim.* 20, 221)
+    takes it from there on the gradient Aᵀ(1 − net/y) and the Hessian
+    Aᵀ·diag(net/y²)·A.  A reflection is held on the floor for a step where its
+    gradient points out and a diagonal step would cross the floor; it takes a
+    diagonally scaled gradient step, the rest the reduced Newton step.  An
+    Armijo search runs along the projection arc (Nocedal & Wright 2006, §3.1),
+    and where it fails an EM step is taken, which never raises f.
+
+    **Each reflection group of ``groups`` is one variable**, its members kept
+    at the ratio they arrive with.  Those are the lattice coincidences
+    (``CompiledPhase.lattice_groups``), whose columns of A are equal, so no
+    data can split them and EM keeps their ratio too.  An overlap the data
+    barely separate stays two variables: Newton takes it to its maximum, where
+    EM would drift along it for thousands of cycles.
+
+    The stop is the cycle's share: a full Newton step that moves a share
+    ``tol`` of the Bragg counts.  Newton converges quadratically, so where a
+    step moves ``tol`` the distance left is of order tol², where a plain cycle
+    moving ``tol`` can leave reflections hundreds of counts short.  The Newton
+    decrement gᵀH⁻¹g stops it too, at :data:`LEBAIL_NEWTON_DECREMENT`·``variance`` or rounding.  Where
+    y ≈ net, H is the Poisson Fisher information of the intensities in counts,
+    so near the minimiser the decrement is the squared distance to it measured
+    in their esds, and 2e-9 is 4.5e-5 esd.  Data scaled by c from counts scale
+    the decrement by c, so ``variance`` is the data's variance per unit of
+    intensity, Σσ²/Σy: 1 on counts, c on counts scaled by c.  A cycle
+    of the plain start that meets ``tol`` stops it as well.  ``check`` runs
+    before every cycle and every Newton iteration, and each counts once
+    against ``cap``.  Returns the intensities, the cycles run and whether the
+    stop was met.
+    """
+    run = 0
     while run < cap:
-        if cap - run < 3:           # no room left for a round
-            x, share, _ = cycle(x)
-            run += 1
-            if share <= tol:
-                return x, run, True
-            continue
-        once, _, start = cycle(x)
-        twice, share, _ = cycle(once)
-        run += 2
-        step, bend = once - x, twice - 2.0 * once + x
-        norm = math.sqrt(float((area * bend * bend).sum()))
-        if share <= tol:
-            return twice, run, True
-        if norm == 0.0:             # a steady drift gives no steplength
-            x = twice
-            continue
-        reach = math.sqrt(float((area * step * step).sum())) / norm
-        alpha = -max(1.0, min(reach, limit))
-        landed, _, reached = cycle(np.maximum(x - 2.0 * alpha * step + alpha * alpha * bend,
-                                              LEBAIL_INTENSITY_FLOOR))
+        x, share = cycle(x)
         run += 1
-        if reached >= start:
-            x = landed
-            if reach >= limit:
-                limit *= SQUAREM_STEP_GROWTH
-        else:
-            x = twice
-            limit = max(1.0, limit / SQUAREM_STEP_GROWTH)
-    return x, run, False
+        if share <= tol:
+            return x, run, True
+        if share <= LEBAIL_NEWTON_START_SHARE:
+            break
+    if run >= cap:
+        return x, run, False
+    floor = LEBAIL_INTENSITY_FLOOR
+    n = x.size
+    # one variable per group, its members at the ratio they arrived with
+    lead = np.arange(n)
+    for g in groups:
+        lead[g] = g[0]
+    firsts, col = np.unique(lead, return_inverse=True)
+    s = np.bincount(col, weights=x, minlength=firsts.size)
+    ratio = sp.csr_matrix((x / s[col], (np.arange(n), col)), shape=(n, firsts.size))
+    b = (a @ ratio).tocsr()
+    bt = b.T.tocsr()
+    columns = b.tocsc()
+    squares = b.multiply(b).T.tocsr()
+    area_b = ratio.T @ area
+    dead = area_b <= 0.0
+
+    def objective(v: np.ndarray) -> float:
+        # clamped where the cycle drops a point, so f has no step for a trial
+        # that empties a point holding counts
+        return float(area_b @ v) - float(net @ np.log(np.maximum(b @ v, 1e-12)))
+
+    def em(v: np.ndarray) -> np.ndarray:
+        y = b @ v
+        r = np.divide(net, y, out=np.zeros_like(y), where=y > 1e-12)
+        return np.maximum(np.divide(v * (bt @ r), area_b, out=v.copy(), where=~dead), floor)
+
+    fs = objective(s)
+    while run < cap:
+        if check is not None:
+            check()
+        run += 1
+        y = b @ s
+        live = y > 1e-12
+        r = np.divide(net, y, out=np.zeros_like(y), where=live)
+        grad = area_b - bt @ r
+        weight = np.divide(r, y, out=np.zeros_like(y), where=live)
+        diag = squares @ weight
+        positive = diag[diag > 0.0]
+        scale = float(np.median(positive)) if positive.size else 1.0
+        safe = np.maximum(diag, 1e-8 * scale)
+        held = dead | ((grad > 0.0) & (s - grad / safe <= floor))
+        free = ~held
+        step = -grad / safe
+        step[dead] = 0.0
+        # the Hessian's free block alone: a held column needs only its diagonal
+        part = columns[:, free]
+        reduced = (part.T @ sp.diags(weight) @ part).toarray()
+        # a ridge for rounding in EM's own metric, A_k/I_k, which is at least
+        # the diagonal and leaves equal columns at the ratio they arrived with;
+        # and a column the data never reach
+        reduced[np.diag_indices_from(reduced)] += (
+            1e-10 * area_b[free] / s[free] + (diag[free] <= 1e-14 * scale) * 1e-8 * scale)
+        if free.any():
+            try:
+                factor = sla.cho_factor(reduced, lower=True, check_finite=False)
+                step[free] = -sla.cho_solve(factor, grad[free], check_finite=False)
+            except np.linalg.LinAlgError:
+                step[free] = -lapack.lstsq(reduced, grad[free], rcond=None)[0]
+        # the Newton decrement squared, twice the fall the quadratic model predicts,
+        # with the move a held reflection above the floor has still to make
+        out = held & ~dead
+        moved = np.maximum(s[out] + step[out], floor) - s[out]
+        if (-float(grad[free] @ step[free]) - float(grad[out] @ moved)
+                <= max(LEBAIL_NEWTON_DECREMENT * variance, 64 * np.finfo(float).eps * abs(fs))):
+            break
+        alpha, accepted = 1.0, False
+        for _ in range(40):
+            trial = np.maximum(s + alpha * step, floor)
+            trial[dead] = s[dead]
+            f_trial = objective(trial)
+            if f_trial <= fs and f_trial <= fs + 1e-4 * float(grad @ (trial - s)):
+                accepted = True
+                break
+            alpha *= 0.5
+        if not accepted:
+            trial = em(s)
+            f_trial = objective(trial)
+        held_counts = float(area_b @ trial)
+        share = (float(area_b @ np.abs(trial - s)) / held_counts
+                 if held_counts > 0.0 else 0.0)
+        s, fs = trial, f_trial
+        # a fallback cycle's share is a crawl's, so only a full step may stop
+        if share <= tol and accepted and alpha == 1.0:
+            break
+    else:
+        return np.maximum(ratio @ s, floor), run, False
+    return np.maximum(ratio @ s, floor), run, True
 
 
 @dataclass(frozen=True)
@@ -1040,9 +1167,10 @@ class CompiledPhase:
     # True where no emission line's compile-time centre lies on the fitted
     # data (``PawleyBlock.off_data``; None outside pawley mode)
     off_data: np.ndarray | None = None  # (N,) bool
-    # Pawley mode: the reflections whose d agree in every cell of the setting
-    # (``symmetry.lattice_coincidences``), local indices, each list one Pawley
-    # column (WP-2315, ruling R5 (b)).  Empty outside pawley mode and on a
+    # the reflections whose d agree in every cell of the setting
+    # (``symmetry.lattice_coincidences``), local indices: each list is one
+    # Pawley column (WP-2315, ruling R5 (b)) and one variable of a Le Bail
+    # partition's Newton solve (WP-2316).  Empty in Rietveld mode and on a
     # phase whose model can tell the members apart (``_lattice_merge_groups``).
     lattice_groups: list[list[int]] = field(default_factory=list)
     # March-Dollase preferred orientation: the frozen symmetry orbit of every
@@ -1170,6 +1298,13 @@ class CompiledPhase:
     win_mag: np.ndarray | None = None       # (n_lines, N, 2) int
     fcj_n_mag: np.ndarray | None = None     # (n_lines, N) int
     batch_mag: BatchLayout | None = None
+    # (N,) bool, beside ``win_mag``: the rows the magnetic family covers,
+    # those with a Laue-orbit member the magnetic group lets scatter
+    # (``scattering.magnetic_family_rows``).  Every other row's magnetic
+    # window is empty, because F_⊥ is zero there by symmetry.  Frozen at
+    # compile with the windows; ``window_sizing`` reads it so that a re-sizing
+    # of the family never re-opens a row the compile closed.
+    mag_rows: np.ndarray | None = None
     # WP-2107.  The phase's peak equations by target, and the frozen frame
     # (hkl, multiplicity, orbit images, harmonic coefficients) they are
     # evaluated on.  ``None`` is exactly off: a phase declaring none reaches
@@ -3922,14 +4057,16 @@ class CompiledModel:
         overcount compounding through the profile stages that follow, not the
         partition running away by itself.
 
-        **Stopping** (WP-1542, B11).  ``tol=0`` runs exactly ``n_cycles``.
-        Above it, ``n_cycles`` is a cap and :func:`_settled_partition` repeats
-        the step until one moves a share of the Bragg counts no larger than
-        ``tol``: Σ_k A_k·|ΔI_k| / Σ_k A_k·I_k, with A_k = Σ_l w_l·Σ_i Ω_lk,i the
-        counts a unit intensity lays on the pattern.  Weighted by A_k because a
-        reflection falling to the floor shrinks by a constant fraction of
-        itself per cycle for as long as it lives, so an unweighted largest
-        relative change never ends.
+        **Stopping** (WP-1542, B11; WP-2316).  ``tol=0`` runs exactly
+        ``n_cycles`` of this step.  Above it, ``n_cycles`` is a cap and
+        :func:`_newton_partition` solves the step's fixed point: plain cycles
+        to a start, then projected Newton, until a step moves a share of the
+        Bragg counts no larger than ``tol``: Σ_k A_k·|ΔI_k| / Σ_k A_k·I_k,
+        with A_k = Σ_l w_l·Σ_i Ω_lk,i the counts a unit intensity lays on the
+        pattern.  Weighted by A_k because a reflection falling to the floor
+        shrinks by a constant fraction of itself per cycle for as long as it
+        lives, so an unweighted largest relative change never ends.  A cycle
+        counts one Newton iteration as one.
 
         Only the intensities move between cycles, so the background and the
         profiles are built once.  The adds keep the order the per-reflection
@@ -3938,8 +4075,8 @@ class CompiledModel:
         for bit.  A partition with a stop has no such loop to match, so it
         takes ``reduceat``.
 
-        ``check`` runs before every cycle, because a partition can outlast a
-        whole solve and a cancel must not wait for it.  What it raises leaves
+        ``check`` runs before every cycle and every Newton iteration, because
+        a partition can outlast a whole solve and a cancel must not wait for it.  What it raises leaves
         the at-rest buffers as they were.
 
         Runs *between* least-squares solves, so it may commit to the at-rest
@@ -3970,9 +4107,9 @@ class CompiledModel:
             for vec, lines in zip(intens, terms, strict=True)])
         ends = np.cumsum([vec.size for vec in intens])[:-1]
 
-        def cycle(x: np.ndarray) -> tuple[np.ndarray, float, float]:
-            """One partition: the new intensities, the share of the Bragg counts
-            that moved, and the Poisson likelihood of ``x`` the step climbs."""
+        def cycle(x: np.ndarray) -> tuple[np.ndarray, float]:
+            """One partition: the new intensities and the share of the Bragg
+            counts that moved."""
             if check is not None:
                 check()
             vectors = np.split(x, ends)
@@ -4006,16 +4143,27 @@ class CompiledModel:
             new = np.concatenate(new_vectors)
             held = float((area * new).sum())
             share = float((area * np.abs(new - x)).sum()) / held if held > 0.0 else 0.0
-            live = y_bragg > 1e-12
-            return new, share, float((net[live] * np.log(y_bragg[live])).sum() - y_bragg.sum())
+            return new, share
 
         x = np.concatenate(intens)
         if tol > 0.0:
-            x, run, settled = _settled_partition(cycle, x, n_cycles, tol, area)
+            offsets = np.cumsum([0, *(vec.size for vec in intens[:-1])])
+            groups = [[int(off) + k for k in g]
+                      for off, cp in zip(offsets, self.phases, strict=True)
+                      for g in cp.lattice_groups]
+            # the data's variance per unit of intensity, 1 on counts
+            sigma = np.asarray(self.sigma, dtype=np.float64)
+            weighted = np.isfinite(sigma) & (sigma > 0.0)
+            total = float(np.abs(np.asarray(self.y_obs)[weighted]).sum())
+            variance = float((sigma[weighted] ** 2).sum()) / total if total > 0.0 else 1.0
+            x, run, settled = _newton_partition(
+                cycle, x, n_cycles, tol, area,
+                _partition_matrix(terms, [vec.size for vec in intens], self.tt.size),
+                net, groups, check, variance)
         else:
             run, settled = n_cycles, None
             for _ in range(n_cycles):
-                x, _, _ = cycle(x)
+                x, _ = cycle(x)
         for cp, vec in zip(self.phases, np.split(x, ends), strict=True):
             cp.hkl_intensity = vec
         return run, settled
@@ -5269,11 +5417,12 @@ def compile_model(structure: Structure, instrument: Instrument, pattern: Pattern
         # exactly zero on them (which is the absence condition, not a
         # tolerance).  Only for a phase that declares a moment; every other
         # phase enumerates the list it always did.
-        magnetic_mask = None
+        magnetic_mask = magnetic_group = None
         if magnetic_wanted(phase, instrument.source):
+            magnetic_group = phase.magnetic_symmetry.group()
             extra = magnetic_reflections(
                 group, cell, lam_gen, hi_eff, two_theta_min=gen_min,
-                magnetic_group=phase.magnetic_symmetry.group())
+                magnetic_group=magnetic_group)
             refl, magnetic_mask = merge_magnetic(refl, extra)
         f_anom = None
         # The source decides the radiation, exactly as it decides f_anom: a
@@ -5484,6 +5633,19 @@ def compile_model(structure: Structure, instrument: Instrument, pattern: Pattern
                 reflection_orbits(group, refl.hkl))
         cp.batch = _batch_layout(win, fcj_n, tt)
         if mag_split:
+            # The second family covers only the rows the magnetic group lets
+            # scatter: a row none of whose Laue-orbit members (domains and
+            # arms included) is allowed has F_⊥ = 0 identically, so its window
+            # would draw an exact zero at full cost (NiO's nuclear rows at
+            # k = (½ ½ ½)).  Exact, from the operator list, and frozen here
+            # like the windows themselves.  ``mag_split`` implies a moment
+            # model, and a moment is refused without ``magnetic_symmetry``, so
+            # the group is always there to read.
+            covered = magnetic_family_rows(magnetic_group, cp.mag_members,
+                                           cp.mag_seg, n)
+            win_mag[:, ~covered, :] = 0
+            fcj_n_mag[:, ~covered] = 0
+            cp.mag_rows = covered
             cp.batch_mag = _batch_layout(win_mag, fcj_n_mag, tt)
         # the off-state gate (see the field): ext is exactly its identity and
         # nothing this stage moves can take it off there
@@ -5502,10 +5664,11 @@ def compile_model(structure: Structure, instrument: Instrument, pattern: Pattern
         cp.scalar_cache = {}
         if mode in ("lebail", "pawley"):
             cp.hkl_intensity = np.full(n, max(float(np.median(y_obs)), 1.0))
+            # a Le Bail partition solves each group as one variable (WP-2316)
+            cp.lattice_groups = _lattice_merge_groups(group, cp)
         if mode == "pawley":
             cp.tt_primary, cp.fwhm_primary = tt_primary, fwhm_primary
             cp.off_data = ~on_data
-            cp.lattice_groups = _lattice_merge_groups(group, cp)
         # March-Dollase preferred orientation acts on *calculated* structure-
         # factor intensities, so it is a Rietveld-mode correction only — Le Bail
         # and Pawley intensities are empirical and would absorb it.  Freeze the
@@ -5762,6 +5925,13 @@ def window_sizing(model: CompiledModel, values: dict[str, float],
                 live = valid & (i1 > i0)
                 fcj_n[il, live] = fcj_node_counts(pos[live], gamma[live], sl, hl,
                                                   closing=closing)
+        if component == 1 and cp.mag_rows is not None:
+            # the rows the compile left out of the magnetic family stay out:
+            # F_⊥ is zero there by symmetry, so they need no window at any
+            # value (``CompiledPhase.mag_rows``)
+            win[:, ~cp.mag_rows, :] = 0
+            fcj_n[:, ~cp.mag_rows] = 0
+            halves[:, ~cp.mag_rows] = np.nan
         out.append((win, fcj_n, halves))
     return out
 
