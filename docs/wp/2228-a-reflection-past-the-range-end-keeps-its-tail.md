@@ -1,6 +1,6 @@
 # WP-2228 — A reflection centred past the range end keeps its tail
 
-Milestone: unscheduled · Status: 🔄 2026-11-29 — options A and B in draft PR #1843, paused on a question: option A breaks a real-data series
+Milestone: unscheduled · Status: 🔄 2026-11-29 — option B alone in PR #1843 (option A dropped by ruling); task 4 open
 Track: What fires, and what stays silent
 Depends on: 2222 (the closing stage off by default); 2075 soft (the report half: a reflection straddling a range end)
 Priority: P2 2026-11-19 — a silent wrong answer on a path few fits take: a default Le Bail cell 7-15 esd off, reported `converged`, where a strong reflection sits just past the data's end
@@ -11,6 +11,11 @@ A reflection that rietx generates because its tail can reach the data has a
 window that reaches the data. With that in place, the two closing-stage rules
 that work around the range end go: a carried Pawley series no longer forces
 the closing stage, and no Le Bail rule is added.
+
+*Amended by the maintainer's ruling of 2026-11-29 ~16:00 UTC (§ Context):*
+the window rule (option A) is dropped. A Le Bail reflection centred off the
+data takes Pawley's ridged least-squares answer instead (option B), and its
+window stays the stage's, as on main and in TOPAS.
 
 ## Context
 
@@ -76,6 +81,21 @@ Option B is the Le Bail twin of Pawley's off-data ridge (§ Handover log,
 the data has its Le Bail intensity held the way Pawley's ridge holds its
 Pawley intensity.
 
+**Ruled 2026-11-29 ~16:00 UTC (maintainer): "drop option A and ship option B
+alone."** This amends the ruling above, whose "the window rule stays" it
+reverses. The measurements behind it are in § Handover log (2026-11-29,
+option B). Option A broke the round-robin QPA series cpd-1a → cpd-1b
+(Rwp 0.80 against main's 0.138), moved the neutron width pin and the nudged
+triclinic start. B alone gave the ramp's Le Bail cell −0.30/−0.20 and
+−0.28/−0.13 esd (a/c, patterns 2 and 4) and NAC equal to main, with every
+Rietveld and Pawley fit main's.
+
+**Deferred to its own WP:** whether a structure-free fit should leave an
+intensity centred off the data out of its exported reflection list
+(§ Handover log, 2026-11-29's second question). It would change Pawley's export
+too, so Rule 5's convention test puts it in one change for both modes, not in
+this PR.
+
 **Tier.** To be set by the fix: a window rule for reflections whose window
 does not reach the data is a new default, tier 2 if it follows a program's
 rule, tier 3 otherwise.
@@ -133,7 +153,7 @@ approval. Candidates, from what rietx already has:
 
 - [x] Reproduce the four measurements of § Context as a test on `fap_series` (Le Bail single fit at pattern 2 from the CIF cell, cell within 1 esd of the truth at the default plan)
 - [x] Choose the mechanism from § Practice, measure it on the ramp and on NAC, and bring the choice to the maintainer if practice does not settle it
-- [x] Implement it in `compile_model`'s window sizing; `_audit.py` row for the new default
+- [x] Implement it in `compile_model`'s window sizing; `_audit.py` row for the new default (as ruled 2026-11-29: in `CompiledModel.lebail_update`, `forward._off_data_step`; its rows are the `LEBAIL_OFF_DATA_RIDGED` code's and the ridge constants')
 - [ ] Remove the carried-Pawley closing-stage rule (`SequentialRefinement.fit`) and `tests/test_sequential.py::test_a_carried_pawley_chain_runs_the_closing_stage`; the Pawley series lands within 0.1 esd of the closing answer without it
 - [x] Tests + obs/calc/diff PNGs to `tests/output/`
 - [x] Skill: none expected (the fix needs no caller action); say so at handover or add a row if the mechanism leaves the caller a choice (a `LEBAIL_OFF_DATA_RIDGED` row, the code's)
