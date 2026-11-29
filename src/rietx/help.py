@@ -5265,8 +5265,10 @@ STAGE_FIELD_HELP: dict[str, HelpEntry] = {
             "The share of the Bragg counts a Newton step of the partition may still "
             "move and end the partition. Each reflection counts by the area it lays on "
             "the pattern. Newton converges quadratically, so the intensities are then "
-            "at their fixed point to about the square of this share. 0 switches the "
-            "solve off, so the partition runs exactly `lebail_cycles` plain cycles."
+            "at their fixed point to about the square of this share. Plain cycles start "
+            "the partition until one moves 1e-3, so a share of 1e-3 or more stops it "
+            "on a plain cycle, short of the fixed point. 0 switches the solve off, so "
+            "the partition runs exactly `lebail_cycles` plain cycles."
         ),
         default="1e-7",
         typical="leave as it is",

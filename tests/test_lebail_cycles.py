@@ -20,8 +20,10 @@ import pytest
 import scipy.sparse as sp
 
 import rietx as rx
+from rietx.help import STAGE_FIELD_HELP
 from rietx.model.forward import (
     LEBAIL_INTENSITY_FLOOR,
+    LEBAIL_NEWTON_START_SHARE,
     CompiledModel,
     _newton_partition,
     _partition_matrix,
@@ -349,6 +351,32 @@ def test_the_hand_over_to_newton_decides_no_answer(monkeypatch, family, start):
     assert model.lebail_update(values, n_cycles=CAP, tol=TOL)[1]
     assert _poisson_objective(model, values) == pytest.approx(f_shipped, rel=1e-13)
     assert (np.abs(np.asarray(model.evaluate(values)) - shipped) / model.sigma).max() <= 1e-3
+
+
+def test_the_answer_does_not_read_the_datas_units():
+    """A plain cycle is homogeneous in the data, and so is the share stop.  The
+    decrement scales with them, so its stop reads the data's own variance:
+    unscaled it left #740's pattern 0.023 σ short at 1e-9 (WP-2316)."""
+    model, values = _family_model("issue-740")
+    start = [cp.hkl_intensity.copy() for cp in model.phases]
+    assert model.lebail_update(values, n_cycles=CAP, tol=TOL)[1]
+    shipped = np.asarray(model.evaluate(values))
+    c = 1e-9
+    model, values = _family_model("issue-740")
+    model.y_obs, model.sigma = np.asarray(model.y_obs) * c, np.asarray(model.sigma) * c
+    values = {k: v * c if k.startswith("instrument.background.") else v
+              for k, v in values.items()}
+    for cp, vec in zip(model.phases, start, strict=True):
+        cp.hkl_intensity = vec * c
+    assert model.lebail_update(values, n_cycles=CAP, tol=TOL)[1]
+    scaled = np.asarray(model.evaluate(values)) / c
+    assert (np.abs(scaled - shipped) * c / model.sigma).max() <= 1e-6
+
+
+def test_the_help_quotes_the_hand_over_share():
+    """``help.py`` imports nothing from the package, so its copy is pinned."""
+    text = STAGE_FIELD_HELP["lebail_tol"].description
+    assert "until one moves 1e-3," in text and LEBAIL_NEWTON_START_SHARE == 1e-3
 
 
 def test_a_plain_cycle_from_the_answer_moves_less_than_the_tolerance(pattern):

@@ -107,6 +107,7 @@ from ..crystallography.symmetry import (
     reflection_orbits,
     resolve_group,
 )
+from ..optimize import lapack
 from ..schemas.common import Mode
 from ..schemas.instrument import (
     CAPILLARY_OFFSETS,
@@ -918,7 +919,8 @@ def _partition_matrix(terms: list[list[_PartitionLine]], sizes: list[int],
 def _newton_partition(cycle: Callable[[np.ndarray], tuple[np.ndarray, float, float]],
                       x: np.ndarray, cap: int, tol: float, area: np.ndarray,
                       a: sp.csr_matrix, net: np.ndarray, groups: list[list[int]],
-                      check: Callable[[], None] | None) -> tuple[np.ndarray, int, bool]:
+                      check: Callable[[], None] | None,
+                      variance: float = 1.0) -> tuple[np.ndarray, int, bool]:
     """Solve a Le Bail partition's fixed point, in at most ``cap`` cycles.
 
     With the profiles frozen, the cycle ``cycle`` repeats is the Richardson-Lucy
@@ -952,10 +954,12 @@ def _newton_partition(cycle: Callable[[np.ndarray], tuple[np.ndarray, float, flo
     ``tol`` of the Bragg counts.  Newton converges quadratically, so where a
     step moves ``tol`` the distance left is of order tol², where a plain cycle
     moving ``tol`` can leave reflections hundreds of counts short.  The Newton
-    decrement gᵀH⁻¹g stops it too, at 2e-9 or rounding.  Where y ≈ net, H is
-    the Poisson Fisher information of the intensities, so near the minimiser
-    the decrement is the squared distance to it measured in their esds, and
-    2e-9 is 4.5e-5 esd.  A cycle
+    decrement gᵀH⁻¹g stops it too, at 2e-9·``variance`` or rounding.  Where
+    y ≈ net, H is the Poisson Fisher information of the intensities in counts,
+    so near the minimiser the decrement is the squared distance to it measured
+    in their esds, and 2e-9 is 4.5e-5 esd.  Data scaled by c from counts scale
+    the decrement by c, so ``variance`` is the data's variance per unit of
+    intensity, Σσ²/Σy: 1 on counts, c on counts scaled by c.  A cycle
     of the plain start that meets ``tol`` stops it as well.  ``check`` runs
     before every cycle and every Newton iteration, and each counts once
     against ``cap``.  Returns the intensities, the cycles run and whether the
@@ -1026,9 +1030,10 @@ def _newton_partition(cycle: Callable[[np.ndarray], tuple[np.ndarray, float, flo
                 factor = sla.cho_factor(reduced, lower=True, check_finite=False)
                 step[free] = -sla.cho_solve(factor, grad[free], check_finite=False)
             except np.linalg.LinAlgError:
-                step[free] = -np.linalg.lstsq(reduced, grad[free], rcond=None)[0]
+                step[free] = -lapack.lstsq(reduced, grad[free], rcond=None)[0]
         # the Newton decrement squared, twice the fall the quadratic model predicts
-        if -float(grad[free] @ step[free]) <= max(2e-9, 64 * np.finfo(float).eps * abs(fs)):
+        if -float(grad[free] @ step[free]) <= max(2e-9 * variance,
+                                                  64 * np.finfo(float).eps * abs(fs)):
             break
         alpha, accepted = 1.0, False
         for _ in range(40):
@@ -4127,10 +4132,15 @@ class CompiledModel:
             groups = [[int(off) + k for k in g]
                       for off, cp in zip(offsets, self.phases, strict=True)
                       for g in cp.lattice_groups]
+            # the data's variance per unit of intensity, 1 on counts
+            sigma = np.asarray(self.sigma, dtype=np.float64)
+            weighted = np.isfinite(sigma) & (sigma > 0.0)
+            total = float(np.abs(np.asarray(self.y_obs)[weighted]).sum())
+            variance = float((sigma[weighted] ** 2).sum()) / total if total > 0.0 else 1.0
             x, run, settled = _newton_partition(
                 cycle, x, n_cycles, tol, area,
                 _partition_matrix(terms, [vec.size for vec in intens], self.tt.size),
-                net, groups, check)
+                net, groups, check, variance)
         else:
             run, settled = n_cycles, None
             for _ in range(n_cycles):

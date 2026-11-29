@@ -6886,8 +6886,10 @@ ROWS: tuple[Row, ...] = (
                   "tests/test_lebail_cycles.py, WP-2316, 2026-11-29, macOS arm64"),
         grounds=("B11 (ruled 2026-10-19): repeat until the intensities stop changing, with a cap.  "
                  "The method, a Newton solve of the partition's fixed point, is the maintainer's "
-                 "ruling of 2026-11-29 (WP-2316 angle 5).  The number stays 1e-7, settled by "
-                 "Claude under DESIGN-RULES Rule 5 Arithmetic accuracy: at it the answer is "
+                 "ruling of 2026-11-29 (WP-2316 angle 5), the date below; he approved 1e-7 "
+                 "on 2026-11-05 under plain cycles.  The number stays 1e-7, settled by "
+                 "Claude under DESIGN-RULES Rule 5 Arithmetic accuracy and checked blind by "
+                 "a fresh reviewer and the generality-review judge: at it the answer is "
                  "0.000 esd from a 1e-12 solve, so no tighter setting buys accuracy, and a looser "
                  "one saves at most a Newton iteration.  No surveyed program stops on the "
                  "intensities at a fixed model, because each extracts inside the solve "
