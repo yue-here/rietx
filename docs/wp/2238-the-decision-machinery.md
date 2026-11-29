@@ -283,8 +283,10 @@ the audit sample stays under the pre-change rate; no wait is stale (a test).
   prefixes; the table audits none of them today.
 
   *Measured.* `test_docs_consistency.py` and `test_audit_table.py`: 80 passed (.venv,
-  macOS arm64). `tests.audit_delta`: no row or declaration changed. Fast selection: see the
-  PR. No test was added, so passed+skipped should not move.
+  macOS arm64). `tests.audit_delta`: no row or declaration changed. Fast selection
+  (`-m "not slow" -n auto --dist loadgroup`, .venv `[dev]`, macOS arm64, before the code
+  review's test fix): 16086 passed, 467 skipped, 30 xfailed, about 10 min. No test was
+  added, so passed+skipped should not move and no added-test timings exist.
 
   *Generality.* Not dispatched: the branch changes no row (`audit_delta` lists none) and
   adds no heuristic. It changes the judge's own instructions, which the blind review covered.
