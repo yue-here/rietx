@@ -403,7 +403,7 @@ known case stays wrong: the synthetic P 2₁/c at ×0.995, which no margin stops
 already rewritten to the ruled rule, so the WP closes. Closing is settled by Claude under Yue's
 2026-11-22 rule: a project rule naming Yue as approver no longer sends a clear call to him. Here
 every task is done and the acceptance holds on the gated tree. This entry was written by a
-ghostshift runner in PR #NNNN, which changes only WP files, the index and the v1.13 record.
+ghostshift runner in PR #1894, which changes only WP files, the index and the v1.13 record.
 
 *Corrected.* The 2026-11-24 entry said the constant's name was "settled at landing by Yue". Claude
 settled it in PR #1738's round-1 review: `SILENT_POSITIONS_UNDECIDED` is the proposal's name, a
