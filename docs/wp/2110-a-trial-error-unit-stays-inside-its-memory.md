@@ -1,6 +1,6 @@
 # WP-2110 — A trial_error unit stays inside its memory under a raised budget
 
-Milestone: unscheduled · Status: 🔄 2026-11-16 — every task done in PR #1586; `MAX_SEEN`'s tier-3 audit row waits on the maintainer's dated approval, and with it whether 4 000 000 is the bound
+Milestone: unscheduled · Status: 🔄 2026-11-16 — every task done in PR #1586; `MAX_SEEN` = 4 000 000 was approved at tier 3 on 2026-11-17 (the audit row's `approved` date)
 Track: A long run is not one fit
 Depends on: —
 Priority: P2 2026-11-05 — a run killed for memory returns nothing, and the skill's own advice for a unit cut by time (raise `budget_seconds`) is the route to it; the default 30 s slice cuts it short since #1244, which is why it is not P1
