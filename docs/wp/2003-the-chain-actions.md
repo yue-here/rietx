@@ -174,59 +174,28 @@ as `verify_discontinuities`' choice of which steps to refit is a package number 
 opt-in switch, so it is tiered in the batch before it lands (the judge's item 5,
 2026-10-24). No new topic, so no new reference.
 
-### Inherited
+**Folded from `### Inherited` on 2026-11-29.** Three entries still hold.
+- **X17 is fixed** (from WP-1955, PR #1372, 2026-11-03). A stage that newly frees an FCJ axial
+  ratio sitting on zero starts it at 0.02 (`forward.apertures_to_lift`), and warm collapsed
+  refits are included. On X17's probe (an independent 1b under `qpa_plan()`, then a warm 1c),
+  Rwp went from 10.73 to 0.10881 in 43 evaluations with the closing stage off (independent 1c
+  0.10901), and to 0.10495 with it on (independent 0.10518). 1b itself still walks back to its
+  floor. C2 question 5 and the fence are untouched, since they catch other collapses.
+- **C1's GoF step is withdrawn** (from WP-2080, issue #1214). C1's reversal condition was met
+  on that issue's synthetic chain: a converged warm first rung kept the minor phase's c 0.34 Å
+  off at GoF 2.05, where its seed pattern reached 1.02. The 2026-11-03 ruling on C1 named
+  WP-2080's GoF step as a second trigger. Yue then ruled WP-2080's option A on 2026-11-16: the
+  ratio is a field and nothing retries automatically. So a warm pattern escalates only when it
+  diverged, raised or carries an `error`-level code, and C1 is not revisited.
+- **Items 1, 8, 9 and 10 of issue #1411 are Mike's** (from the issue triage, 2026-11-05). They
+  concern `SEQUENTIAL_MOMENT_HOLD`, `SEQUENTIAL_MOMENT_ONSET_UNRESOLVED` and
+  `MOMENT_SUPPORT_SIGMA`, which act only on magnetic fits, so their tiers and wording are his
+  since #1075. Item 9 went to WP-2004's Inherited. Mike's PR #1410 builds items 1, 8 and 10,
+  with C8 and C11. Item 2 (the rung fields and the ranking criterion) was settled 2026-11-21/22
+  and is a task below. Item 4 (the flat-pair defect) is a task below.
 
-- **2026-11-03, from WP-1955 (PR #1372).** X17's floored-aperture collapse is
-  fixed by a lift: a stage that newly frees an FCJ axial ratio sitting on zero
-  starts it at 0.02 (`forward.apertures_to_lift`), warm collapsed refits
-  included. Re-measured on X17's probe (independent 1b under `qpa_plan()`, then
-  a warm 1c): closing stage off, Rwp 10.73 → 0.10881 in 43 evaluations
-  (independent 1c 0.10901); on, 0.10495 (independent 0.10518). 1b itself still
-  walks back to its floor. X17's row can say fixed; C2 question 5 and the fence
-  are untouched, since they catch other collapses.
-- **2026-11-19, from WP-2222: does a carried Le Bail chain drift without the closing
-  stage?** WP-2222 turned the closing stage off by default. A Pawley series that carries
-  per-hkl intensities then drifted: Rwp 0.0339, 0.0345, 0.0347, 0.0372 down the four-pattern
-  chain of `tests/test_sequential.py`, against about 0.034 throughout with the closing stage.
-  So `SequentialRefinement.fit` now runs the closing stage for a carried Pawley chain (Yue's
-  ruling, 2026-11-19). A Le Bail chain carries intensities through the same channel
-  (`_pending_reflections`) and was not measured. Measure the same chain under
-  `mode="lebail"`, carried and re-seeded, without the closing stage. If it drifts, widen
-  the condition in `SequentialRefinement.fit` to Le Bail and bring the cost to Yue, since
-  Le Bail work stays minimal by Yue's ruling of 2026-11-05. One related number: on a single
-  fit at 2 % windows, LaMnO₃'s Le Bail partition misses `tests/test_lebail_cycles.py`'s bar
-  1 by 0.30σ against 0.1σ, and meets it behind the closing stage.
-- **2026-11-05, from the issue triage (issue #1411): what PR #1410 still owes.** The issue
-  lists ten items, and this file's handover log and `2003-batch/` hold the detail. It is this
-  WP's own list, so nothing moves out except item 9, which WP-2004's Inherited now carries.
-  Two things the issue does not say. First, items 1, 8, 9 and 10 concern
-  `SEQUENTIAL_MOMENT_HOLD`, `SEQUENTIAL_MOMENT_ONSET_UNRESOLVED` and `MOMENT_SUPPORT_SIGMA`,
-  which act only on magnetic fits, so their tiers and wording are Michael's since #1075. The
-  issue addresses them to the maintainer because the batch predates that split. Item 2, the
-  ladder's rung fields and `_better`'s ranking criterion, reaches non-magnetic fits and stays
-  Yue's. Second, item 4 (the flat-pair defect) asks for an owner among the background-absorption
-  WPs. `grep` over the open WPs at `541f0daf7` finds it in this file alone, so it stays here
-  until a session reads WP-1931 and WP-1542 against it.
-
-- **2026-11-02, from WP-2080 (issue #1214).** C1's reversal condition is met on
-  the issue's synthetic chain: a converged warm first rung keeps the minor phase's
-  c 0.34 Å off at GoF 2.05, where its seed pattern reached 1.02 and `warm_staged`
-  reaches the truth. Neither the Rwp fence nor `_rejected` escalates it. WP-2080
-  owns the trigger and its ruling; nothing here changes unless that ruling asks C1
-  to be revisited.
-
-- **2026-11-28, from the issue triage (issue #1590): `verify_steps` counting tied rows.**
-  This is *Next* item 2's first declined review finding, filed as an issue by WP-1524. Checked
-  against the tree at `300853e90`: `_series_steps` still writes one row per path, and
-  `examples/guides/path.py` still prints `cell.a`, `cell.b` and `cell.c` at p003→p004, each
-  15,810 esd, so `verify_steps=3` refits one pair and the fourth row (p004→p005, −14,062 esd)
-  reads "not refitted". `SeriesResult.moved_paths` already drops a tied path that repeats an
-  earlier one's values. `_verify_steps` refits each pattern once however many rows touch it,
-  so two *independent* paths stepping at one pair also share one refit. Dropping exact tied
-  repeats from `steps` would not change that case, and counting distinct pairs would. The
-  issue asks the maintainer which of three answers holds; the 2026-11-28 triage batch carries
-  it to him. The guide's assertion (`path.py` line 50) and `docs/docs/guides/path.md` line 80
-  move with either change.
+Two entries became tasks below: the Le Bail chain measurement (from WP-2222) and issue #1590,
+which Yue decided on 2026-11-29.
 
 ## Non-goals
 
@@ -329,6 +298,35 @@ opt-in switch, so it is tiered in the batch before it lands (the judge's item 5,
       the new fields (`steps` plotted). Owed: C8 (split the onset code), C11's three
       invariant arms, the tiers of `SeriesEntry.rungs_tried`/`.rungs_raised` and
       `fit:refit` (C2), C10 q1's hand rows, and the rows waiting on X14.
+      Superseded in part 2026-11-29: C8 and C11 are built in Mike's PR #1410. The rung
+      fields, `fit:refit` and C10 q1 are the next task. The rows waiting on X14 are the
+      four `PARAMETRIC_FORM_REJECTED`/`PARAMETRIC_TARGET_UNSEEN` rows.
+- [ ] The 2026-11-21/22 settlements written into the table (`../milestones/generality.md`
+      § Decisions, its WP-2003 entries). `SequentialRefinement.fit:refit` at tier 2, value
+      `"single"`. `SeriesEntry.rungs_tried` and `.rungs_raised` at tier 3, approved
+      2026-11-22. `SeriesResult.relative_paths` and `.angle_paths` moved from
+      `_audit.OTHER_RECORD_FIELDS` to tier-1 action rows. A tier-1 hand row for
+      `MultiHistogramRefinement.fit:weights`. `SeriesEntry.rung`'s grounds name the full-cost
+      criterion and the `max_iter` tie.
+- [ ] `_better`'s fallback ranks two attempts whose σ differ by the data rows' χ² under the
+      pattern's own σ (`PatternData.sig()`, before WP-1309's widening), never Rwp under two
+      σ. Settled by Claude 2026-11-21. Where the two σ agree the order must be today's.
+- [ ] Issue #1590, decided by Yue 2026-11-29 as option 1: `verify_steps=k` refits k distinct
+      pattern pairs, and `steps` keeps one row per path (a cubic cell's tied a, b, c give
+      three). `examples/guides/path.py` line 50 and `docs/docs/guides/path.md` line 80 move
+      with it.
+- [ ] A carried Le Bail chain without the closing stage (from WP-2222, 2026-11-19). A carried
+      Pawley chain drifted without it (Rwp 0.0339, 0.0345, 0.0347, 0.0372 down
+      `tests/test_sequential.py`'s four patterns, against about 0.034 with it), so
+      `SequentialRefinement.fit` runs it for that chain (Yue, 2026-11-19). Le Bail carries
+      intensities through the same `_pending_reflections`. Measure the same chain under
+      `mode="lebail"`, carried and re-seeded, closing stage off. If it drifts, widen the
+      condition and bring the cost to Yue, since Le Bail work stays minimal (Yue, 2026-11-05).
+- [ ] The flat-pair defect gets an owner (issue #1411 item 4; the sixth session's
+      *Measured*, last item). A phase whose broadened peaks stand in for a flat background
+      reads as seen, and the closing stage then frees every column on data with no peaks.
+      No open WP owns the mechanism (grep, 2026-11-29). It is a defect in the support test,
+      outside this audit, so it is filed as its own WP.
 - [ ] Goldens re-pinned only if no further from reference. A series golden's first
       reference is the cold-fit chain, rietx's own result on the same data, so it
       verifies and does not validate (DESIGN.md § Rules, 2). Where a series member has a
