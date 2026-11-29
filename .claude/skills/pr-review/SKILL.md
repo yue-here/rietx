@@ -474,8 +474,9 @@ line if the checkpoint ended it. Close with
      warning's or an action's threshold is one, except a search heuristic's:
      `docs/milestones/generality.md` § The rule), is approved by that verdict.
      A tier-3 code, action or default row, and a tier-2 action, always goes
-     to the batch (`tests/test_audit_table.py` refuses `approved_by="checked"`
-     on one), and so does a class the judge did not call `holds`. List the
+     to the batch, bar an indexing default the judge calls a search heuristic
+     that `holds` (`tests/test_audit_table.py` refuses `approved_by="checked"`
+     on the others), and so does a class the judge did not call `holds`. List the
      approved classes under **Settled for you**,
      and show the maintainer a random one in ten. Every other class goes to
      the batch as one question. After a settlement or a ruling, write

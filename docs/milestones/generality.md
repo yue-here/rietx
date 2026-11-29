@@ -175,15 +175,22 @@ inherits `rcond`'s tier, the 2 is tiered on its own evidence).
    is a search heuristic. It decides only where a search looks, in what order, and when the
    search or one unit of it stops or refuses: a time or evaluation budget on the search, a
    cap on the candidates held or enumerated that ends the search at that size, a move
-   schedule, a visiting order. Such a constant row is kept at tier 3 on three conditions.
+   schedule, a visiting order in a search that does not stop at its first acceptable
+   candidate. Such a constant row is kept at tier 3 on three conditions.
    They replace the mechanical ground.
    1. Each firing is reported with a count: the units or regions cut, or the size the cap
       met (a harvest count in the search's stats, a refusal that states the exact count). A
-      bare flag does not meet it.
-   2. A benchmark with known answers measures it. For a budget or a schedule it measures
-      how often the known answer is found, and at what cost. For a cap that ends a unit or
-      refuses it measures how often the cap fires on the benchmark, and what it saves. The
-      row names the benchmark, its families and the numbers. Fewer than three families is
+      bare flag does not meet it. A schedule or a run count of a randomised search never
+      fires, so for one the result reports how many of its runs reached the best answer.
+   2. A benchmark with known answers measures it, and each answer found is checked against
+      the known one. For a budget or a schedule it measures how often the known answer is
+      found, and at what cost. The cost counts the failed runs, in evaluations or on a named
+      machine. A randomised search states its seeds per case and reports k of n. For a cap
+      that ends a unit or refuses, it measures how often the cap fires and what it saves. A
+      cap the benchmark never reaches names a synthetic case that does, as the
+      solver-constant clause asks. The row says whether the benchmark chose the value. If
+      it did, the row reports cases held out of that choice, or says none exist. The row
+      names the benchmark, its families and the numbers. Fewer than three families is
       stated, as for a rare feature.
    3. The row names the override that lifts it, or says why none is cheap.
 
@@ -191,22 +198,24 @@ inherits `rcond`'s tier, the 2 is tiered on its own evidence).
    `holds` is the approval. That holds also where the constant sets the threshold of the
    search's stop or of the warning that reports it. The row's `grounds` says "search
    heuristic". A new code or action row that reports or takes the stop still goes to the
-   maintainer. Condition 1 contains a benchmark's overfit. A constant tuned on our corpus
-   can cost another user a search, and they are told.
+   maintainer. The held-out cases measure a benchmark's overfit, and condition 1 tells a
+   user when a constant cost them a search. Practice behind each condition:
+   [practice.md](../practice.md) § The tuned constants of a search.
 
    The test excludes the following, and each faces the full rule. A constant that discards
    a candidate on its score or fit (an acceptance tolerance, a race that drops the weaker
-   half) can lose the true answer while the search reads complete. So can one that keeps
+   half) can lose the true answer while the search reads complete. So can a visiting order
+   in a search that stops at its first acceptable candidate, one that keeps
    the best N (a shortlist length, a pool cut before ranking), and one that merges two
    candidates into one (a dedup tolerance). A constant that sets how much evidence a discard
    or a ranking sees (a race round's length) is judged with that discard. A stop criterion
    or tolerance of a least-squares fit is refinement, even inside a search module, and
    stays under the solver-constant clause above. A constant that ranks candidates or names
    a winner decides the answer, under Rule 1's ranking clause. A cap on what a report lists
-   stays under tier 1's clause. Two routes stay with the maintainer whatever the judge
-   says: a default argument of a public call, and a change to a constant's value that
-   alters what every user's default call does (CONTRIBUTING.md § A heuristic needs its
-   tier).
+   stays under tier 1's clause. In indexing the judge's `holds` also approves a default
+   argument of a public call that is a search heuristic, and a change to a search
+   heuristic's value (ruled 2026-11-29). Elsewhere both stay with the maintainer
+   (CONTRIBUTING.md § A heuristic needs its tier).
 
    **A caller pays in tokens and a fit in seconds**, so the default is the one that
    reaches a right answer in the fewest calls (DESIGN.md § Rules, 1). Where a rerun is

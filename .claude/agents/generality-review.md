@@ -21,7 +21,8 @@ heuristic closes on a benchmark"). Apply its test: could the constant
 lose the true answer while the search reads complete? If not, judge its
 three conditions in place of question 6, and your `holds` approves it.
 If it discards, keeps the best N, merges candidates, ranks, or stops a
-least-squares fit, it is not one.
+least-squares fit, it is not one. In indexing, a public call's default that
+passes is approved by your `holds` too, and so is a change to its value.
 
 A heuristic here is anything the package decides that the caller did not
 ask for: a diagnostic code, an automatic action, a threshold constant, a
@@ -100,7 +101,10 @@ a finding.
    and the success rate and cost it measured (for a cap that refuses or
    ends a unit: how often it fires there, and what it saves); whether every
    firing is reported with a count; and the override that lifts it, or why
-   none is cheap. Otherwise: how many unrelated dataset families support the threshold, counted by
+   none is cheap. Check condition 2's controls: answers checked against the
+   known ones, seeds and k of n for a randomised search, cost counting failed
+   runs, a synthetic case for a cap the benchmark never reaches, and held-out
+   cases where the benchmark chose the value. Otherwise: how many unrelated dataset families support the threshold, counted by
    laboratory, instrument and material and never by file, and the reference
    each was measured against, and whether each is development data? Agreement
    with another program, or with a published refinement of the same pattern

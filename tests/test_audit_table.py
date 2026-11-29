@@ -164,8 +164,13 @@ def test_an_audited_row_carries_its_evidence():
         assert row.approved_by in ("maintainer", "checked"), row
         if row.approved_by == "checked":
             # ruled 2026-11-22 (WP-2238): the judge's check stands in for the
-            # maintainer on a tier-3 constant or suggestion, never elsewhere
-            assert row.tier == 3 and row.kind in ("constant", "suggestion"), (
+            # maintainer on a tier-3 constant or suggestion; ruled 2026-11-29: and
+            # on an indexing default that is a search heuristic (generality.md)
+            search_default = (row.kind == "default"
+                              and row.name.startswith("rietx.indexing.")
+                              and "search heuristic" in (row.grounds or ""))
+            assert row.tier == 3 and (row.kind in ("constant", "suggestion")
+                                      or search_default), (
                 f"{row.name}: a tier-{row.tier} {row.kind} row needs the maintainer's "
                 "approval, not the judge's")
         if row.tier == "unaudited":

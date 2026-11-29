@@ -198,8 +198,8 @@ re-reading its own diff.
    `.claude/agents/generality-review.md` first and follow it. Paste its
    sections into the handover entry under *Generality*, unedited, with the
    author's one-line answer under any `fails`.
-   The maintainer reads both, except on a tier-3 constant or suggestion row
-   the judge calls `holds`: write that row's `approved` (today) and
+   The maintainer reads both, except on a tier-3 constant or suggestion row,
+   or an indexing default the judge calls a search heuristic, that `holds`: write that row's `approved` (today) and
    `approved_by="checked"` on this branch, unless the constant sets a
    warning's or an action's threshold (ruled 2026-11-22, WP-2238) and is no
    search heuristic (`generality.md` § The rule, ruled 2026-11-29).
