@@ -585,55 +585,14 @@ def test_pawley_intensity_centred_off_the_data_stays_bounded():
     assert any("(6, 0, 2)" in w for w in ridged[0].where)
 
 
-def test_a_reflection_past_the_range_end_has_a_window_reaching_the_data():
-    """WP-2228: a line centred off the data is seen only through its tail, so
-    its window drops at most ``CLOSING_WINDOW_TOL`` of its area whatever the
-    stage's fraction.  At the declared 2 % (6 0 2), 0.45° past the last
-    channel, reached no channel and its tail went unmodelled.  A line on the
-    data keeps the stage's window, and ``rewindow`` sizes by the same rule."""
-    from rietx import Structure
-    from rietx.model.forward import (
-        WINDOW_AREA_TOL,
-        _half_widths,
-        rewindow,
-        window_fwhm_mult,
-    )
-
-    s, ins = Structure.from_cif(str(FAP_CIF)), _fap_instrument(False)
-    model = compile_model(s, ins, fap_series(1)[0], mode="pawley",
-                          window_area_tol=WINDOW_AREA_TOL)
-    cp = model.phases[0]
-    hkl = [tuple(h) for h in cp.reflections.hkl.tolist()]
-    k = hkl.index((6, 0, 2))
-    assert cp.tt_primary[k] > model.tt_max + 0.4
-    width = cp.win[:, :, 1] - cp.win[:, :, 0]
-    assert (width[:, k] > 0).all()  # both lines reach the data
-    # the rule, at both tolerances, on a line past each end and one on the data
-    pos = np.array([model.tt_min - 0.2, 0.5 * (model.tt_min + model.tt_max),
-                    model.tt_max + 0.2])
-    gamma, eta = np.full(3, 0.064), np.full(3, 0.027)
-    half = _half_widths(window_fwhm_mult, pos, gamma, eta, WINDOW_AREA_TOL, 0.3,
-                        model.tt_min, model.tt_max)
-    stage = window_fwhm_mult(eta, WINDOW_AREA_TOL) * gamma + 0.3
-    edge = window_fwhm_mult(eta, 1e-3) * gamma + 0.3
-    np.testing.assert_array_equal(half, [edge[0], stage[1], edge[2]])
-    # a closing compile is unchanged: its own fraction is already the edge's
-    np.testing.assert_array_equal(
-        _half_widths(window_fwhm_mult, pos, gamma, eta, 1e-3, 0.3,
-                     model.tt_min, model.tt_max), edge)
-    # rewindow at the compile's values keeps (6 0 2) on the data too
-    table = ParameterTable(s, ins)
-    again = rewindow(model, table.decode(table.x0())).phases[0]
-    assert ((again.win[:, k, 1] - again.win[:, k, 0]) > 0).all()
-
-
 def test_lebail_cell_is_right_with_a_reflection_past_the_range_end():
     """WP-2228 (issue #440's ramp): the default Le Bail fit of pattern 2 from
-    the CIF cell, which starts 0.067 % off.  Before the edge rule (6 0 2)'s
-    unmodelled tail went into (5 -2 4), whose intensity rose 30×, and the cell
-    followed it: 6.9 esd from the truth at Rwp 0.083, ``converged``.  Measured
-    with the window rule alone: 0.11 and 0.00 esd at Rwp 0.054; with the Le
-    Bail off-data step as well (option B): 0.25 and 0.15 esd at Rwp 0.044."""
+    the CIF cell, which starts 0.067 % off.  (5 -2 4) is centred 0.05° past
+    the last channel and (6 0 2) 0.45°, whose window holds no channel.
+    Partitioned, (5 -2 4) took (6 0 2)'s unmodelled tail, 122 against the
+    29 the off-data step gives, and the cell followed it: a and c 6.5 and
+    8.7 esd from the truth at Rwp 0.056, ``converged``.  With the step 0.30
+    and 0.20 esd at Rwp 0.042 (macOS arm64, 2026-11-29)."""
     import importlib.util
 
     from rietx import Structure
@@ -698,6 +657,7 @@ def test_lebail_off_data_intensity_is_pawleys_least_squares_answer():
     resid = np.asarray(model.y_obs - model.background(values)
                        - model.extra_peak_curve(values)) - a[:, ~off] @ x[~off]
     rows = (np.abs(a[:, off]).sum(axis=1) > 0) & (sigma > 0)
+    assert rows.sum() > 0  # an off-data window reaches the data here
     s_p = max(float(x[~off].max()), PAWLEY_OFF_DATA_SCALE_FLOOR)
     lhs = np.vstack([a[rows][:, off] / sigma[rows, None],
                      np.sqrt(PAWLEY_OVERLAP_LAMBDA) / s_p * np.eye(int(off.sum()))])

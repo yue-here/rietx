@@ -19,8 +19,8 @@ This runs two stages by hand on the GSAS-II tutorial fluorapatite pattern that s
 <!-- output of examples/guides/next.py -->
 ```text
 noise floor 693 | best: None
-instrument.profile.x, phases.0.lor_size       gain   320380  dBIC   +784  resolved False
-instrument.profile.y, phases.0.lor_strain     gain   187890  dBIC   +329  resolved False
+instrument.profile.x, phases.0.lor_size       gain   320370  dBIC   +783  resolved False
+instrument.profile.y, phases.0.lor_strain     gain   187880  dBIC   +329  resolved False
 instrument.profile.w                          gain   156360  dBIC   +263  resolved True
 phases.0.gauss_size, instrument.profile.v     gain   128990  dBIC   +200  resolved False
 instrument.profile.u, phases.0.gauss_strain   gain    39380  dBIC    +45  resolved False
@@ -58,7 +58,7 @@ This frees the instrument widths and asks again:
 ```text
 instrument.source.lines.1.weight    gain  475  dBIC +31.5
 phases.0.atoms.2.occ                gain  214  dBIC +10.1
-phases.0.atoms.6.occ                gain  181  dBIC  +7.4
+phases.0.atoms.6.occ                gain  180  dBIC  +7.4
 ```
 
 The gain says how far a parameter can move χ², and nothing about whether it should move.
@@ -126,7 +126,7 @@ Then free the Kα2 weight on a branch of the re-solved fit, and compare:
 <!-- output of examples/guides/next.py -->
 ```text
 instrument.source.lines.1.weight: 0.5 -> 0.464(6), t = -6.0
-dBIC +30.9 at N_eff 1293 (raw N: +161)
+dBIC +30.9 at N_eff 1295 (raw N: +161)
 ```
 
 `t_ratio` is how far the parameter moved from where it was held, in its own esds.

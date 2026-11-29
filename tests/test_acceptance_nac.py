@@ -108,10 +108,12 @@ def test_nac_lebail_then_rietveld(nac_lebail, nac_rietveld):
     ref_lb, lebail = nac_lebail
     assert lebail.status == "converged"
     assert lebail.statistics.rwp < 0.20
-    # WP-2228: reflections centred just past 24° reach the data by their tails
-    # alone.  Partitioned, (10 2 2) ran to 3.6e4, 24x the strongest on-data
-    # one, and Rwp rose to 0.156; held as Pawley's ridged answer, none
-    # passes the strongest reflection on the data, and the result names them.
+    # WP-2228: eight reflections centred just past 24° reach the data by
+    # their tails at most.  Their intensities are Pawley's ridged answer (all
+    # 0 here), none passes the strongest reflection on the data, and the
+    # result names them.  With their windows widened to 1e-3 of the area
+    # (built and dropped), the partition sent (10 2 2) to 3.6e4, 24x the
+    # strongest on-data one.
     cp = ref_lb._model.phases[0]
     off = np.asarray(cp.off_data)
     assert off.any()

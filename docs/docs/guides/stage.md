@@ -38,8 +38,8 @@ If a stage made things worse, `Refinement.checkout` returns the model to an earl
 ## Compare with the preset
 
 The `profile` stage above frees all five width terms together.
-`mccusker_default` frees `w` alone first and then `u`, `v`, `x` and `y`.
-To compare the two paths stage by stage, ask the preset for a report at each stage:
+`mccusker_default` frees `w` alone first and then `u`, `v`, `x` and `y`, and on this pattern it ends lower.
+To see where the preset pulls ahead, ask it for a report at each stage:
 
 ```{literalinclude} ../../../examples/guides/stage.py
 :language: python
@@ -53,10 +53,10 @@ scale_bkg  Rwp 0.6063
 zero       Rwp 0.4926
 cell       Rwp 0.4923
 profile_w  Rwp 0.1944
-profile    Rwp 0.0940
+profile    Rwp 0.0939
 ```
 
-On this pattern both `profile` stages reach Rwp 0.0940.
+The preset's `profile` stage reaches Rwp 0.0939, and the hand-run `profile` stage 0.0940.
 The preset ends there, because a plan runs a closing stage only when it asks for one ([The closing stage](../reference/refinement.md#the-closing-stage)).
 The preset's earlier stages read a little higher than the hand-run ones.
 A stage that a later stage refits computes each peak over a narrower window, and a stage's Rwp is measured on its own windows.

@@ -139,14 +139,14 @@ moved intensity between its members for thousands of cycles after they met the
 stop.
 
 A reflection with no emission line centred on the fitted data is not the
-partition's. Its window reaches the data, so its tail is modelled, but only that
-tail meets the data. Between peaks, where the windows of the reflections on the
-data have ended, the tail is the only Bragg curve left. Equation {eq}`fm-lebail`
-then hands it every count that $n_i$ holds there, whatever its intensity. On
-11-BM NAC cut at 24°, one such reflection took $3.6\times10^4$ against a median of
-60, and $R_\text{wp}$ rose from 0.143 to 0.156. These intensities are Pawley's
-instead, fitted with Pawley's ridge {eq}`fm-pawley-ridge` while the rest are
-held:
+partition's. Its window can reach the data, and then only its tail meets the
+data. Next to the range end that tail can be the only Bragg curve left.
+Equation {eq}`fm-lebail` then hands it every count that $n_i$ holds there,
+including the tails of reflections further out that no window reaches. On a
+synthetic fluorapatite ramp (issue #440), one such reflection, centred 0.05°
+past the last channel, took the tail of the next one out, and the Le Bail cell
+landed 6.5 esd from the truth. These intensities are Pawley's instead, fitted
+with Pawley's ridge {eq}`fm-pawley-ridge` while the rest are held:
 
 ```{math}
 :label: fm-lebail-off-data
@@ -162,10 +162,10 @@ held:
 The residual is not clipped at zero, and the sum is solved by non-negative least
 squares {cite}`lawson1974`. Here $\lambda$ and the floor on $s_p$ are Pawley's own,
 and $s_p$ is the phase's largest on-data intensity. The step runs before the
-partition and again after it, and the partition holds these intensities fixed. On
-NAC every such intensity is then 0, as Pawley's fit puts them, and $R_\text{wp}$ is
-0.143 again. The result names them in one `LEBAIL_OFF_DATA_RIDGED` diagnostic per
-phase (WP-2228).
+partition and again after it, and the partition holds these intensities fixed.
+A reflection whose window holds no channel lands at zero. On the ramp the cell is
+then within 0.3 esd of the truth. The result names these reflections in one
+`LEBAIL_OFF_DATA_RIDGED` diagnostic per phase (WP-2228).
 
 ### Pawley mode
 

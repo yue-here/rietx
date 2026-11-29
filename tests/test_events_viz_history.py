@@ -791,11 +791,8 @@ def test_stage_end_rwp_counts_the_declared_peaks():
 
 
 # this fit's ``stage_end.rwp`` on ``54a049d2``, before the fix (macOS arm64);
-# the compiled tier and the numpy path both gave these bits there.  Re-pinned
-# for WP-2228 (2026-11-29): a reflection centred past 24° now has a window
-# reaching the data, so its tail is modelled; it was 0x1.49dc04b678889p-5
-# (0.0402660), now 0.0402523, both paths
-PRE_FIX_NO_PEAK_RWP = float.fromhex("0x1.49bf288979954p-5")
+# the compiled tier and the numpy path both gave these bits there
+PRE_FIX_NO_PEAK_RWP = float.fromhex("0x1.49dc04b678889p-5")
 
 
 @pytest.mark.parametrize("compiled_path", [False, True],

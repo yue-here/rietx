@@ -4698,30 +4698,6 @@ ROWS: tuple[Row, ...] = (
                  "first recorded invariant, a class with no conditional form (the generality "
                  "judge, 2026-10-22)."),
         approved="2026-10-21"),
-    Row("rietx.model.forward.OFF_DATA_WINDOW_TOL", "constant", tier=3, value=0.001,
-        evidence=("window fraction for a peak centred off the data (outside the fitted "
-                  "channels' first and last 2theta), at any stage fraction; the closing "
-                  "stage's, schemas.plan.CLOSING_WINDOW_TOL, by alias.  On issue #440's "
-                  "fluorapatite ramp (tests/test_pawley.py, "
-                  "test_lebail_cell_is_right_with_a_reflection_past_the_range_end) (6 0 2), "
-                  "0.45 deg past the data, held no channel at the stage's 2 % and a default "
-                  "Le Bail cell landed 6.9 esd off (Rwp 0.083, converged); with this rule 0.11 "
-                  "esd (Rwp 0.054), and 0.09 esd from a start 0.133 % off where it was 15 esd.  "
-                  "Pawley and Rietveld single fits move 0.00-0.18 esd.  No program has a "
-                  "mechanism for this edge (docs/practice.md, A reflection centred past the "
-                  "range end); not tested on other families.  With the window alone a Le Bail "
-                  "partition sent a tail-only intensity on 11-BM NAC (2-24 deg) to 3.6e4, 600x "
-                  "the median, Rwp 0.1434 to 0.1556; since option B (ruled 2026-11-29) that "
-                  "intensity is Pawley's ridged answer (model.forward._off_data_step): NAC "
-                  "back to Rwp 0.1434 with every off-data intensity 0, and the ramp's Le Bail "
-                  "cell -0.25/-0.15 esd at pattern 2 and -0.18/+0.01 at pattern 4"),
-        grounds=("A new default with no program to follow: tier 3.  The mechanism is the "
-                 "maintainer's direction of 2026-11-19 (WP-2228, fix the edge itself, option "
-                 "C); the fraction is the closing stage's, the windows a converged rietx "
-                 "answer is measured on, so the tail is modelled as a closing stage would "
-                 "model it and a closing compile is unchanged.  Settled by Claude on those "
-                 "grounds (WP-2228)."),
-        approved="2026-11-25", approved_by="checked"),
     Row("rietx.model.forward.PAWLEY_GROUP_SCALE_FLOOR_REL", "constant", tier=1, value=1e-4,
         evidence=("numerical floor (WP-2311): an overlap group's restraint scale is never "
                   "under this fraction of its phase's largest on-data intensity, so it is "
@@ -4785,11 +4761,12 @@ ROWS: tuple[Row, ...] = (
                  "directions the data do not constrain (an overlapped group's split, and the "
                  "off-data ridge toward zero), and the group sum stays free; the "
                  "validation's readings did not move over two decades; kept at 1.0 (WP-2011 "
-                 "ruling 3, 2026-10-28).  Since WP-2228 an off-data reflection's window "
-                 "reaches the data, so its ridge now weighs a tail the data partly measure, "
-                 "in Pawley and in the Le Bail off-data step (option B, ruled 2026-11-29, the "
-                 "ruling's 'twin of Pawley's ridge'), which reads it as the ridge's weight.  "
-                 "On issue #440's ramp lambda 0.1, 1 and 10 move the Le Bail cell by at most 0.11 esd (pattern 2: a -0.22 to -0.32, c -0.10 to -0.24; pattern 4 within 0.09) while (6 0 2)'s intensity runs 2.7e4 to 4.8e3; "
+                 "ruling 3, 2026-10-28).  Since WP-2228 the Le Bail off-data step reads it "
+                 "as the ridge's weight too (option B, ruled 2026-11-29, the ruling's 'twin "
+                 "of Pawley's ridge').  A reflection there can meet the data through a tail, "
+                 "so the ridge weighs a tail the data partly measure, as in Pawley.  On "
+                 "issue #440's ramp lambda 0.1, 1 and 10 move the Le Bail cell by at most "
+                 "0.01 esd at patterns 2 and 4, and (5 -2 4)'s intensity by under 2 %; "
                  "settled by Claude under that ruling."),
         approved="2026-10-28"),
     Row("rietx.model.forward.REFLECTION_MARGIN_DEG", "constant", tier=3, value=0.5,

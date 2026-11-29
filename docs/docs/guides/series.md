@@ -22,7 +22,7 @@ The starting model has the cell 0.1 % too large and the peaks about 20 % too wid
 SeriesResult: 7 pattern(s), rietveld, direction=forward
   diagnostics: none
   trajectory (T (K)):
-    largest step phases.0.cell.a 504.7σ at p001→p002 (series.steps)
+    largest step phases.0.cell.a 504.8σ at p001→p002 (series.steps)
     most frequent per-pattern codes: CAPILLARY_OFFSET_UNAVAILABLE on instrument.geometry.goniometer_radius_mm 7 of 7, PATTERN_UNDERSAMPLED 7 of 7 (series.code_counts)
     [1/7] p000 x=300 converged Rwp=0.0412
     [2/7] p001 x=400 converged Rwp=0.0411

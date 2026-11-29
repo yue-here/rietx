@@ -47,12 +47,9 @@ TOPAS_EXCERPT = [
     "  b p0_cell_a 9.37331",
 ]
 INSTPRM = [
-    "Type:PXC", "Lam1:1.54059", "Lam2:1.54443", "Zero:-0.0365508", "I(L2)/I(L1):0.5",
-    "Polariz.:0.5", "U:-1.59581", "V:2.97308", "W:2.27528", "X:2.75069", "Y:3.98267",
+    "Type:PXC", "Lam1:1.54059", "Lam2:1.54443", "Zero:-0.0365507", "I(L2)/I(L1):0.5",
+    "Polariz.:0.5", "U:-1.59458", "V:2.96895", "W:2.27659", "X:2.75011", "Y:3.98437",
 ]
-# The `.instprm` lines moved with WP-2228's off-data window (2026-11-29): Zero -0.0365507 -> -0.0365508,
-# U -1.59458 -> -1.59581, V 2.96895 -> 2.97308 (1.4e-3 relative, past REL_TOL), W 2.27659 -> 2.27528,
-# X 2.75011 -> 2.75069, Y 3.98437 -> 3.98267.
 # fullprof.md prints these runs with `...` between them; each run is
 # consecutive in the file, so an atom's codeword line is the one under it.
 PCR = [
@@ -151,7 +148,7 @@ def gsas2_page(out: Path) -> None:
                      for line in path.read_text(encoding="utf-8").splitlines()
                      if line.startswith("U:"))
     u_rietx = rx.read_gsas2_instprm(path).profile.u.value
-    assert same("-0.000884905", cut(repr(u_rietx)))  # -0.000884223 before WP-2228's off-data window (2026-11-29)
+    assert same("-0.000884223", cut(repr(u_rietx)))
     assert math.isclose(u_instprm * 8 * math.log(2) * 1e-4, u_rietx, rel_tol=1e-6)
 
 

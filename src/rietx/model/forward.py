@@ -245,20 +245,6 @@ WINDOW_AREA_TOL = 2e-2
 #: than before.  Its tail room is load-bearing on the stage whose answer is
 #: the result: sized from the frees there, a series' cell esds doubled.
 WINDOW_MIN_DEG = 0.3
-#: The most a window may drop of a peak centred off the data, outside the
-#: fitted channels' first and last 2θ, at any stage fraction (WP-2228).  Such
-#: a peak meets the data only through its tail, so a window cut at the stage's
-#: 2 % can hold no channel at all, and then a neighbour's intensity absorbs the
-#: tail.  On issue #440's fluorapatite ramp (6 0 2), 0.45° past the data, did
-#: exactly that, and a default Le Bail cell landed 6.9 esd off, ``converged``;
-#: at this fraction 0.11 esd, and 0.25 esd with the Le Bail off-data step
-#: (:func:`_off_data_step`) as well.  The closing stage's fraction, so the
-#: tail is modelled as far as a closing stage would model it, and a closing
-#: compile is unchanged.  :func:`_half_widths` applies it.
-#: *(Chosen: WP-2228, 2026-11-25 — the closing stage's fraction, over a
-#: constant of its own)*
-OFF_DATA_WINDOW_TOL = CLOSING_WINDOW_TOL
-
 #: How far a stage may move a peak inside its frozen window, in multiples of
 #: that peak's own FWHM, for each position family the stage can move (WP-2317
 #: R7, ruled 2026-11-27).  A family is zero shift, specimen displacement,
@@ -832,34 +818,6 @@ def _window_bounds(tt: np.ndarray, pos: np.ndarray, half: np.ndarray,
     return i0, i1
 
 
-def _half_widths(k_of, pos: np.ndarray, gamma: np.ndarray, eta: np.ndarray,
-                 tol: float, slack, tt_min: float, tt_max: float
-                 ) -> np.ndarray:
-    """Each peak's window half-width, k(η)·Γ + ``slack`` (a float or one per
-    peak), before any FCJ extent.
-
-    The rule ``compile_model`` and :func:`window_sizing` share, each with its
-    own ``k_of`` (the bisection or its table).  A peak centred off the data,
-    outside ``[tt_min, tt_max]``, drops no more than
-    :data:`OFF_DATA_WINDOW_TOL` of its area whatever the stage's ``tol``
-    (WP-2228).  ``on_data`` in ``compile_model`` is the same test, which
-    Pawley's ridge reads (``CompiledPhase.off_data``).  A peak on the data
-    keeps ``k_of(eta, tol)·gamma + slack`` exactly, so a pattern with no peak
-    off the data compiles bit for bit as before.
-    """
-    half = k_of(eta, tol) * gamma + slack
-    edge_tol = min(tol, OFF_DATA_WINDOW_TOL)
-    off = ~((pos >= tt_min) & (pos <= tt_max))
-    if edge_tol < tol and off.any():
-        # only the peaks off the data: k(η) is elementwise, so this is the
-        # full-array answer at those entries, at a fraction of the bisection
-        half = np.array(half, dtype=np.float64, copy=True)
-        def at(v):
-            return np.broadcast_to(np.asarray(v, dtype=np.float64), half.shape)[off]
-        half[off] = k_of(at(eta), edge_tol) * at(gamma) + at(slack)
-    return half
-
-
 def _batch_layout(win: np.ndarray, fcj_n: np.ndarray, tt: np.ndarray
                   ) -> BatchLayout:
     """Build the frozen planes off the just-computed windows (compile time)."""
@@ -974,19 +932,23 @@ def _off_data_step(x: np.ndarray, off: np.ndarray, a: sp.csr_matrix,
     (WP-2228): ``x`` with its ``off`` entries replaced.
 
     A reflection centred off the data, outside the fitted channels' first and
-    last 2θ (``off``, from ``CompiledPhase.off_data``), keeps a window
-    reaching the data (:data:`OFF_DATA_WINDOW_TOL`) and meets it only
-    through a tail.  The Le Bail partition cannot own such an intensity.  It
-    hands every reflection a share of max(y_obs − background, 0) in
-    proportion to its curve, and between peaks, where the narrow windows of
-    the reflections on the data have ended, a long tail is the only curve
-    left, so it takes every count the background leaves there, clipped
-    noise included, whatever its intensity.  On 11-BM NAC cut at 24°,
-    (10 2 2)'s window spans 1.0° of data and the partition's fixed point put
-    it at 3.6e4, against a median of 60 and a strongest on-data reflection
-    of 1477, under the Newton solve and the cycles alike.  A ridge added to
-    the partition's own objective did not hold it: with Pawley's width,
-    carried into that objective's metric, (10 2 2) still took 3.0e4.
+    last 2θ (``off``, from ``CompiledPhase.off_data``), meets the data only
+    through whatever tail its window, sized as any other at the stage's
+    fraction, reaches past the range end; often none.  The Le Bail partition
+    cannot own such an intensity.  It hands every reflection a share of
+    max(y_obs − background, 0) in proportion to its curve, and next to the
+    range end a tail can be the only curve left, so it takes every count the
+    background leaves there, clipped noise included, and the tails of the
+    reflections further out that nothing models.  On issue #440's
+    fluorapatite ramp at pattern 2, (5 -2 4) is centred 0.05° past the last
+    channel and its window holds 46 channels.  Partitioned, it took 122,
+    where this step gives 29, and the default Le Bail cell landed 6.5 and
+    8.7 esd off (a and c), ``converged``; with this step 0.30 and 0.20 esd.
+    With those windows widened to 1e-3 of the area (built and dropped,
+    WP-2228), 11-BM NAC's (10 2 2), cut at 24°, reached 3.6e4 against a
+    median of 60.  A ridge added to the partition's own objective did not
+    hold that: with Pawley's width, carried into that objective's metric,
+    (10 2 2) still took 3.0e4.
 
     So the intensity is taken from Pawley, whose fit has no such sink: its
     background competes for those counts and its residual is not clipped.
@@ -1003,7 +965,7 @@ def _off_data_step(x: np.ndarray, off: np.ndarray, a: sp.csr_matrix,
     Pawley merges a lattice-coincident group into one column and ridges it
     once.  Such a group's sum is ridged with λ/n, n its size, and NNLS splits
     it by its columns rather than by multiplicity; λ from 0.1 to 10 moved
-    the fluorapatite ramp's cell by at most 0.11 esd.  No
+    the fluorapatite ramp's cell by at most 0.01 esd.  No
     program restrains such an intensity (``docs/practice.md`` § A
     reflection centred past the range end).
 
@@ -5741,8 +5703,7 @@ def compile_model(structure: Structure, instrument: Instrument, pattern: Pattern
                         np.isfinite(pos) & (pos >= tt_min) & (pos <= tt_max))
                     slack_shape[il] = shape
                     slack = movement_slack_deg(shape, gamma_est, grid_half_step(tt, pos))
-                half = _half_widths(window_fwhm_mult, pos, gamma_est, eta_est,
-                                    window_area_tol, slack, tt_min, tt_max)
+                half = window_fwhm_mult(eta_est, window_area_tol) * gamma_est + slack
                 if fcj_on:
                     half = half + fcj_extent_deg(pos, sl_eff, hl_eff)
                 valid = np.isfinite(pos)
@@ -6088,8 +6049,7 @@ def window_sizing(model: CompiledModel, values: dict[str, float],
                      else movement_slack_deg(cp.window_slack_shape[il],
                                              np.asarray(gamma, dtype=np.float64),
                                              grid_half_step(tt, pos)))
-            half = _half_widths(window_fwhm_mult_interp, pos, gamma, eta, tol,
-                                slack, model.tt_min, model.tt_max)
+            half = window_fwhm_mult_interp(eta, tol) * gamma + slack
             if fcj_on:
                 half = half + fcj_extent_deg(pos, sl, hl)
             valid = np.isfinite(pos) & np.isfinite(half)

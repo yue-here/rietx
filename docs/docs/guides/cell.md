@@ -44,7 +44,7 @@ Quote `stderr`.
 
 <!-- output of examples/guides/cell.py -->
 ```text
-Bérar-Lelann factor 2.17
+Bérar-Lelann factor 2.16
 ```
 
 Neighbouring points of a step scan have correlated residuals, so they carry less independent information than their number suggests.

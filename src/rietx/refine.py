@@ -10844,13 +10844,13 @@ def _lebail_off_data_diagnostics(model: CompiledModel,
     """Name, per phase, the Le Bail intensities that came from the ridge.
 
     The Le Bail twin of :func:`_pawley_off_data_diagnostics` (WP-2228).  A
-    reflection with no emission line centred on the fitted data keeps a
-    window reaching the data, and the partition does not own its intensity:
-    it is a least-squares fit of the reflection's tail with Pawley's off-data
-    ridge (``model.forward._off_data_step``).  On issue #440's ramp that fit
-    put (6 0 2) at 5-15 times the strongest on-data intensity, against about
-    0.1 from the generating structure, so the value is not a measurement and
-    nothing in it says so.
+    reflection with no emission line centred on the fitted data meets the
+    data through a tail at most, and the partition does not own its
+    intensity: it is a least-squares fit of that tail with Pawley's off-data
+    ridge (``model.forward._off_data_step``), and zero where no tail reaches
+    the data.  On issue #440's ramp at pattern 2 that fit put (5 -2 4) at 29,
+    where the partition had put 122, and a tail trades against the
+    background, so the value is not a measurement and nothing in it says so.
     """
     off = model._lebail_off_data()
     if off is None:
