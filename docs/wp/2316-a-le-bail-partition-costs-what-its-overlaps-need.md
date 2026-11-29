@@ -229,7 +229,10 @@ partition's cost. `test_lebail_alternation.py` is a natural second timing case.
 
   So in a group with extra reflections a Le Bail check's profile terms are not a
   measurement, in any program tried. In rietx they also depend on the pass count, and in
-  the true group too. That bears on this WP's question of how a staged Le Bail fit
+  the true group too. That drift is older than this WP: in Pmcn v1.12.0 reaches
+  +0.0165(33), +0.0171(33) and +0.0110(27) at pass 6 (no closing stage, 2e-2, 1e-3),
+  against main's +0.0118(31), +0.0160(33) and +0.0116(27). v1.12.0 levels off by pass
+  5-6, while main is still creeping at pass 6 (both with compiled kernels). That bears on this WP's question of how a staged Le Bail fit
   converges. Alternating solves and partitions had not reached a fixed point after six
   passes in either group.
 
