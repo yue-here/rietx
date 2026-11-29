@@ -45,7 +45,7 @@ from dataclasses import dataclass, field, replace
 import numpy as np
 import scipy.linalg as sla
 import scipy.sparse as sp
-from scipy.optimize import nnls
+from scipy.optimize import lsq_linear, nnls
 
 from ..backend import get_backend
 from ..background.models import (
@@ -993,7 +993,13 @@ def _off_data_step(x: np.ndarray, off: np.ndarray, a: sp.csr_matrix,
         s = max(float(on.max()) if on.size else 0.0, PAWLEY_OFF_DATA_SCALE_FLOOR)
         scale[(cols >= lo) & (cols < hi)] = s
     ridge = np.diag(np.sqrt(PAWLEY_OVERLAP_LAMBDA) / scale)
-    sol, _ = nnls(np.vstack([m, ridge]), np.concatenate([r, np.zeros(cols.size)]))
+    lhs, rhs = np.vstack([m, ridge]), np.concatenate([r, np.zeros(cols.size)])
+    try:
+        sol, _ = nnls(lhs, rhs)
+    except RuntimeError:
+        # nnls's iteration cap (``optimize.lm``'s precedent): the same bounded
+        # problem by a solver that returns at its cap rather than raising
+        sol = lsq_linear(lhs, rhs, bounds=(0.0, np.inf)).x
     out[cols] = np.maximum(sol, LEBAIL_INTENSITY_FLOOR)
     return out
 
@@ -4197,8 +4203,8 @@ class CompiledModel:
         # and so is subtracted for free, a peak has to be subtracted here.
         # Without it the phases are handed shares of counts that belong to
         # a holder.
-        net = np.asarray(xp.maximum(
-            self.y_obs - self.background(values) - self.extra_peak_curve(values), 0.0))
+        raw = self.y_obs - self.background(values) - self.extra_peak_curve(values)
+        net = np.asarray(xp.maximum(raw, 0.0))
         terms = self._partition_terms(values)
         intens = [np.asarray(cp.hkl_intensity, dtype=np.float64) for cp in self.phases]
         area = np.concatenate([
@@ -4219,8 +4225,7 @@ class CompiledModel:
             amat = _partition_matrix(terms, sizes, self.tt.size)
         kept = None if off is None else np.split(off, ends)
         if off is not None:
-            resid = np.asarray(self.y_obs - self.background(values)
-                               - self.extra_peak_curve(values), dtype=np.float64)
+            resid = np.asarray(raw, dtype=np.float64)
 
             def step_off(v: np.ndarray) -> np.ndarray:
                 return _off_data_step(v, off, amat, resid, sigma, weighted, sizes)

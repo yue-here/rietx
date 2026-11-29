@@ -6563,6 +6563,7 @@ class Refinement:
             self._record_free_paths(table)
             # the result's curves and statistics from a compile at the values
             # it returns, never the last stage's start-of-stage one (#272)
+            solved = model
             model, recompiled = self._final_compile(
                 model, table, outcome, data, mode, two_theta_limits,
                 plan.run_stages()[-1], plan.stage_window_tols()[-1])
@@ -6574,7 +6575,10 @@ class Refinement:
                 diagnostics.extend(_pawley_unresolved_diagnostics(model, self.structure))
                 diagnostics.extend(_pawley_off_data_diagnostics(model, self.structure))
             elif mode == "lebail":
-                diagnostics.extend(_lebail_off_data_diagnostics(model, self.structure))
+                # the solved model's set, which the off-data step ran on: the
+                # fresh compile carries the intensities by hkl at the fitted
+                # cell, where a reflection may have crossed the range end
+                diagnostics.extend(_lebail_off_data_diagnostics(solved, self.structure))
             diagnostics.extend(_constraint_diagnostics(plan.run_stages()[-1].name,
                                                        outcome))
             diagnostics.extend(_degenerate_cell_diagnostics(
@@ -10868,7 +10872,8 @@ def _lebail_off_data_diagnostics(model: CompiledModel,
             where=[f"{name} {reflection_label(cp.reflections.hklm[k])}" for k in ks],
             message=(f"{ks.size} reflection(s) of {name} have no emission line "
                      f"centred on the fitted data. Their intensities are fitted "
-                     f"to their tails alone and are not measurements."),
+                     f"to their tails alone, or set to zero where no tail reaches "
+                     f"the data, and are not measurements."),
             suggestion="Do not export or use these intensities. Widen the fitted "
                        "range if you need them.",
         ))
