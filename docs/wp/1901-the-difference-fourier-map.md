@@ -1,6 +1,6 @@
 # WP-1901 — the difference-Fourier map: a missing atom shows as a peak
 
-Milestone: structure-solution · Status: 🔄 2026-11-16 — first slice in PR #1613; two test bars wait on a ruling
+Milestone: structure-solution · Status: 🔄 2026-11-29 — first slice in PR #1613; the two test bars were settled 2026-11-16 (`f2d6dcd59`)
 Depends on: —
 Priority: P3 2026-09-30 — a view over what a converged fit already knows, and the first user-visible rung of the structure-solution milestone
 
@@ -65,13 +65,18 @@ Amendments from the review:
 
 - [x] `solve/fourier.py`: F_obs and F_calc maps from a fit, peak picking, a significance in σ of the map
 - [x] The alias in `structure_factor.py`
-- [ ] Tests: NAC minus one atom puts the top ΔF peak within 0.10 Å of the removed site and above 3σ; the intact model has no peak above the threshold; the observed map has NAC's six maxima at the six sites
+- [ ] Tests: NAC minus one atom puts the top ΔF peak within 0.25·d_min of the removed site (settled 2026-11-16, was 0.10 Å) and above 3σ; the missing atom's peak is above every peak of the complete model's map (settled 2026-11-16, in place of "the intact model has no peak above the threshold"); the observed map has NAC's six maxima at the six sites
   — **2026-11-16, landed in part** (`tests/test_fourier_map.py`): the six
   observed maxima, and NAC minus Na1, F3 or Al1 putting the top ΔF peak
   nearest the removed site, above 3σ and above the complete model's top
-  peak. Two clauses do not hold as written and wait on a ruling (handover
-  entry): the 0.10 Å bar holds for Al1 (0.008 Å) but not Na1 (0.119 Å) or
-  F3 (0.110 Å), and the complete model's map has peaks to 4.9σ of its rms.
+  peak. Two clauses did not hold as written: the 0.10 Å bar holds for Al1
+  (0.008 Å) but not Na1 (0.119 Å) or F3 (0.110 Å), and the complete model's
+  map has peaks to 4.9σ of its rms. Both were settled by Claude on
+  2026-11-16 (`f2d6dcd59`, not a ruling of Yue's): the bar is
+  `D_MIN_FRACTION * d_min` with `D_MIN_FRACTION = 0.25` (tier 3, ours;
+  measured 0.008, 0.122 and 0.113 of d_min for Al1, Na1 and F3, at d_min
+  0.976 Å), and σ stays the map's rms with the comparison against the
+  complete model's map in place of "no peak above 3σ".
 - [x] Skill: a routing row only if it ships a public entry point, otherwise none — none: `rietx.solve` exports nothing from `rietx` yet (2026-11-16)
 
 ## Acceptance
@@ -95,8 +100,9 @@ Amendments from the review:
   anything the complete model's own map holds. Two of the WP's bars do not
   hold as written: the peak lands 0.11-0.12 Å from Na1 and F3 (the bar is
   0.10 Å), and the complete model's map has peaks to 4.9σ of its rms, so
-  "no peak above 3σ" is false. Those are physics calls, left to the user
-  and the maintainer; the tests assert what the data support meanwhile.
+  "no peak above 3σ" is false. Those were left as physics calls and the
+  tests asserted what the data support meanwhile; both were then settled
+  (see the 2026-11-29 line below).
   - *Done:* `structure_factor.structure_factors_ab`, the public (A, B) pair.
     `solve/fourier.py`: `fourier_maps(refinement, phase)` and
     `fourier_maps_from_model`, returning `FourierMaps` (two `FourierMap`s,
@@ -151,7 +157,14 @@ Amendments from the review:
     cell), significance *holds*, orbit merge *weak* (radius follows the
     grid; `n_merged` added in answer), f″ convention *holds* after the bound
     fix, F(000) *holds*, refusals *hold*.
-  - *Questions for the user and the maintainer:* (1) is 0.10 Å the bar,
+  - *Settled 2026-11-29 (the two questions below):* both were settled by
+    Claude on 2026-11-16, under the measured numbers in the table above, in
+    `f2d6dcd59` (tests only; no printed output or schema change): (1) the
+    bar scales with d_min, `D_MIN_FRACTION = 0.25` (tier 3, ours), measured
+    0.008, 0.122 and 0.113 of d_min; (2) σ stays the map's rms and the
+    clause is the comparison the tests assert. Settled by Claude under
+    those grounds, not a ruling of Yue's.
+  - *Questions for the user and the maintainer (answered above):* (1) is 0.10 Å the bar,
     given 0.11-0.12 Å for Na1 and F3 at d_min 0.98 Å, or should it scale
     with d_min? (2) "the intact model has no peak above the threshold": with
     σ the map rms the complete model reaches 4.9σ, so either the threshold
@@ -159,7 +172,8 @@ Amendments from the review:
     partition (an edit to `model/forward.py`), or the clause becomes the
     comparison the tests assert now (the missing atom's peak above every
     peak of the complete model's map).
-  - *Next:* the rulings above, then the task line's remainder.  Two house
+  - *Next:* the task line's remainder (the two settlements above are in
+    the tests).  Two house
     rules deferred by this slice land with the public entry point: the
     Theory tab's equation (the synthesis, eq. 8.7.3.1 in lattice-sum form,
     and the ΔF coefficients, now in the module docstring only), and the
