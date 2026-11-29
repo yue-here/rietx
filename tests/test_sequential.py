@@ -520,7 +520,7 @@ def test_a_tie_declared_in_constrain_holds_on_every_pattern(thermal_patterns):
     for k, result in enumerate(runner.results_):
         plot_result(result, path=str(out / f"sequential_tied_biso_p{k}.png"))
         plot_result(result, path=str(out / f"sequential_tied_biso_p{k}_zoom.png"),
-                    two_theta_range=(3.0, 10.0))
+                    two_theta_limits=(3.0, 10.0))
 
 
 def test_a_hold_declared_in_constrain_reaches_every_pattern(thermal_patterns):
@@ -561,7 +561,7 @@ def test_a_hold_declared_in_constrain_reaches_every_pattern(thermal_patterns):
     for k, result in enumerate(runner.results_):
         plot_result(result, path=str(out / f"sequential_held_cell_p{k}.png"))
         plot_result(result, path=str(out / f"sequential_held_cell_p{k}_zoom.png"),
-                    two_theta_range=(3.0, 10.0))
+                    two_theta_limits=(3.0, 10.0))
 
 
 class _ColdOnFrame(SequentialRefinement):
@@ -623,7 +623,7 @@ def test_a_hold_keeps_its_value_across_the_cold_rung(thermal_patterns):
     out.mkdir(exist_ok=True)
     plot_result(runner.results_[2], path=str(out / "sequential_cold_hold_p2.png"))
     plot_result(runner.results_[2], path=str(out / "sequential_cold_hold_p2_zoom.png"),
-                two_theta_range=(3.0, 10.0))
+                two_theta_limits=(3.0, 10.0))
 
 
 class _FailOnFrame(_ColdOnFrame):
@@ -1111,8 +1111,12 @@ def test_the_ladder_stops_at_the_first_rung_that_works(thermal_patterns):
     assert rescued.statistics.rwp == pytest.approx(0.10)
     # no fence fires: the chain was never broken, only re-walked
     assert "SEQUENTIAL_RESEED" not in [d.code for d in series.diagnostics]
-    # both attempts are charged to the pattern (the n_iterations contract)
-    assert rescued.n_iterations > series[0].n_iterations
+    # both attempts are charged to the pattern (the n_iterations contract):
+    # more than the kept attempt's own stages.  Read against pattern 0's cold
+    # fit until WP-2317 R6, whose shift test makes each warm attempt cost 6
+    # iterations to the cold fit's 12 (2026-11-28)
+    kept = sum(s.n_iterations for s in runner.results_[1].stages)
+    assert rescued.n_iterations > kept
 
 
 def test_the_cold_rung_is_reached_only_when_the_warm_ones_fail(thermal_patterns):
@@ -2959,9 +2963,9 @@ def test_argument_validation(thermal_patterns):
     seq = SequentialRefinement(structure, ins)
     with pytest.raises(ValueError, match="at least one pattern"):
         seq.fit([])
-    with pytest.raises(ValueError, match="refit must be"):
+    with pytest.raises(ValueError, match="unknown refit .nope.; refit takes"):
         seq.fit(thermal_patterns[:1], refit="nope")
-    with pytest.raises(ValueError, match="direction must be"):
+    with pytest.raises(ValueError, match="unknown direction .sideways.; direction takes"):
         seq.fit(thermal_patterns[:1], direction="sideways")
     with pytest.raises(ValueError, match="x has 2 entries"):
         seq.fit(thermal_patterns[:1], x=[1.0, 2.0])
