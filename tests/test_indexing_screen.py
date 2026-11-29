@@ -874,7 +874,7 @@ def test_a_list_with_no_usable_line_reads_zero_width_rather_than_raising(si):
     data, ins, _peaks = si
     y = np.asarray(data.y(), dtype=np.float64)
     norm = rx.PatternData(two_theta=list(data.tt()), intensity=list(y / y.max()))
-    peaks = pick_peaks(norm, ins, two_theta_range=LIM)
+    peaks = pick_peaks(norm, ins, two_theta_limits=LIM)
     assert not peaks.usable()
     pattern = PatternScreen.from_peaks(peaks, q_match=absence_window(peaks),
                                        data=norm, instrument=ins)
@@ -916,7 +916,7 @@ def test_the_declined_state_is_not_printed_as_a_count_by_the_title_or_the_eviden
     data, ins, peaks_ok = si
     y = np.asarray(data.y(), dtype=np.float64)
     norm = rx.PatternData(two_theta=list(data.tt()), intensity=list(y / y.max()))
-    peaks = pick_peaks(norm, ins, two_theta_range=LIM)
+    peaks = pick_peaks(norm, ins, two_theta_limits=LIM)
     assert not peaks.usable()
     system, centring, cell = SI_CELLS["truth cF"]
     cand = _candidate(system, centring, cell)
