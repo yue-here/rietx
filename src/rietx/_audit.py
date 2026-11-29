@@ -4005,7 +4005,7 @@ ROWS: tuple[Row, ...] = (
                  "one family. A correct large cell can exceed it (a 315-atom one-species "
                  "cell in R -3 m does); the refusal carries the exact count, nothing is "
                  "truncated, and the caller who wants the list passes max_assignments=. "
-                 "Approved in WP-1997's handover log (2026-10-21)."),
+                 "Approved 2026-10-21, recorded in WP-1997's handover log, 2026-10-23 entry."),
         approved="2026-10-21",
         value=20000),
     Row("rietx.crystallography.site_classes._CACHE_SIZE", "constant", tier="invariant",
@@ -6194,7 +6194,8 @@ ROWS: tuple[Row, ...] = (
                  "the caller opts into by declaring a radius or a thickness; kept (B9, ruled "
                  "2026-10-19). "
                  "Ruling: WP-2002, docs/wp/2002-batch/rulings.md "
-                 "§ Rulings received, second round (2026-10-19)."),
+                 "§ Rulings received, second round (2026-10-19); the packing fraction's "
+                 "own entry is docs/wp/2002-batch/batch.md § B9."),
         approved="2026-10-19"),
     Row("rietx.schemas.instrument.PSPLINE_LAMBDA_SMOOTH", "constant", tier=3, value=1.0,
         evidence=("WP-1454: derived (lambda = 1 suppresses features narrower than a knot "
@@ -6218,8 +6219,10 @@ ROWS: tuple[Row, ...] = (
         grounds=("A solver-path setting, held at tier 3 as B10's are until refits of three "
                  "families under TRF agree with and without it; kept on the maintainer's ruling "
                  "(the sixth round's Q7, (a), 2026-10-21). "
-                 "Ruling: WP-2002, docs/wp/2002-batch/rulings.md "
-                 "§ Sixth round's answers (2026-10-21)."),
+                 "Rulings: WP-2002, docs/wp/2002-batch/rulings.md "
+                 "§ Rulings received (2026-10-19), § Sixth round's answers (2026-10-21); "
+                 "the retier from 1 to 3 is under the judge's TCHZ_CEILING_DEG verdict in "
+                 "docs/wp/2002-the-single-fit-actions.md (commit 1f58008b6)."),
         approved="2026-10-21"),
     Row("rietx.schemas.instrument._DIFC_MIN", "constant", tier=1, value=1.0,
         evidence=("physics: DIFC = (m_N/h)(L1+L2)2 sin(theta) is strictly positive; 1 us/A is three"
