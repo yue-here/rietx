@@ -311,9 +311,11 @@ which Yue decided on 2026-11-29.
       both. `fit:weights` cannot be a table row, since `MultiHistogramRefinement.fit` is no
       `DEFAULT_SEATS` seat, so it is a hand row in `2003-batch/rows.json` (B14's precedent),
       as `SharingMap.is_shared`'s unsettled note is.
-- [ ] `_better`'s fallback ranks two attempts whose σ differ by the data rows' χ² under the
+- [x] `_better`'s fallback ranks two attempts whose σ differ by the data rows' χ² under the
       pattern's own σ (`PatternData.sig()`, before WP-1309's widening), never Rwp under two
       σ. Settled by Claude 2026-11-21. Where the two σ agree the order must be today's.
+      Landed 2026-11-29: `sequential._data_chi2`, the pattern handed down through `_prefer`;
+      Rwp still decides where σ agrees or a channel cannot be found in the pattern.
 - [ ] Issue #1590, decided by Yue 2026-11-29 as option 1: `verify_steps=k` refits k distinct
       pattern pairs, and `steps` keeps one row per path (a cubic cell's tied a, b, c give
       three). `examples/guides/path.py` line 50 and `docs/docs/guides/path.md` line 80 move

@@ -3607,3 +3607,39 @@ def test_two_attempts_of_different_objectives_fall_back_to_rwp(change):
     assert not _same_objective(low_s, low_rwp)
     assert _better(low_s, low_rwp) is False
     assert _better(low_rwp, low_s) is True
+
+
+def test_two_attempts_whose_sigma_differ_rank_under_the_patterns_own_sigma():
+    """Settled by Claude 2026-11-21: Rwp under two σ compares two weightings.
+
+    A measured background widens σ at compile (WP-1309), so a warm and a cold
+    rung can carry different σ.  Here the widened attempt has the lower Rwp
+    under its own σ, while under the pattern's σ its 70-count miss on the
+    strong channel costs more than the other attempt's two 15-count misses.
+    Where the two σ agree, the pattern changes nothing and Rwp still decides.
+    """
+    from rietx.schemas.pattern import PatternData
+    from rietx.schemas.results import RestraintReport
+    from rietx.sequential import _better, _data_chi2
+
+    data = PatternData(two_theta=[10.0, 20.0, 30.0], intensity=[100.0, 100.0, 400.0],
+                       sigma=[10.0, 10.0, 20.0])
+    widened = _attempt(rwp=0.10, cost=1.0, sigma=(10.0, 10.0, 40.0))
+    plain = _attempt(rwp=0.12, cost=1.0, sigma=(10.0, 10.0, 20.0))
+    for result, y_calc in ((widened, [100.0, 100.0, 330.0]), (plain, [85.0, 115.0, 400.0])):
+        result.two_theta, result.y_obs, result.y_calc = [10.0, 20.0, 30.0], data.intensity, y_calc
+    assert _data_chi2(widened, data) == pytest.approx(12.25)
+    assert _data_chi2(plain, data) == pytest.approx(4.5)
+    assert _better(plain, widened, data) is True
+    assert _better(widened, plain, data) is False
+    # without the pattern, the old fallback
+    assert _better(widened, plain) is True
+    # channels that cannot be found in the pattern fall back to Rwp
+    plain.two_theta = [10.0, 20.0, 31.0]
+    assert _better(widened, plain, data) is True
+    # equal σ, a different objective: the pattern is not read
+    plain.two_theta = widened.two_theta
+    widened.sigma = list(plain.sigma)
+    widened.restraints = RestraintReport(rows=[], restraint_chi2=0.0, n_restraints=2,
+                                         weight_scale=1.0)
+    assert _better(widened, plain, data) is True

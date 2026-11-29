@@ -1884,7 +1884,7 @@ class SequentialRefinement:
                 rwp_of[rung] = result.statistics.rwp
                 rung_peak.append(_stage_peak(result))
                 iterations += spent
-                if _prefer(result, truncated, best, best_truncated):
+                if _prefer(result, truncated, best, best_truncated, data):
                     best, best_ref, best_rung = result, ref, rung
                     best_truncated = truncated
 
@@ -2384,7 +2384,27 @@ def _same_objective(a: RefinementResult, b: RefinementResult) -> bool:
         rb.n_restraints, rb.weight_scale)
 
 
-def _better(a: RefinementResult, b: RefinementResult) -> bool:
+def _data_chi2(result: RefinementResult, data: PatternData) -> float | None:
+    """The data rows' χ² of ``result`` under ``data``'s own σ, or ``None``.
+
+    ``data.sig()`` is the σ before compile widens it by a measured
+    background's counting statistics (WP-1309), so it is one array for every
+    rung of a pattern.  The result's channels are looked up in the pattern by
+    2θ, which compile copies exactly; ``None`` where they cannot be.
+    """
+    rt = np.asarray(result.two_theta, dtype=np.float64)
+    if not rt.size or len(result.y_obs) != rt.size or len(result.y_calc) != rt.size:
+        return None
+    tt = data.tt()
+    idx = np.searchsorted(tt, rt)
+    if idx.max() >= tt.size or not np.array_equal(tt[idx], rt):
+        return None
+    resid = (np.asarray(result.y_obs) - np.asarray(result.y_calc)) / data.sig()[idx]
+    return float(resid @ resid)
+
+
+def _better(a: RefinementResult, b: RefinementResult,
+            data: PatternData | None = None) -> bool:
     """Is ``a`` the fit to keep?  Not rejected first, then the full cost.
 
     *Rejected* is :func:`~rietx.schemas.sequential._rejected`, the test the
@@ -2398,7 +2418,11 @@ def _better(a: RefinementResult, b: RefinementResult) -> bool:
     is what the solver minimised, and Rwp sees the data rows alone, so of two
     minima of one objective the lower S is the better fit by that
     objective's definition.  Where the two did not minimise one objective
-    (:func:`_same_objective`) S compares nothing, and Rwp decides.  A
+    (:func:`_same_objective`) S compares nothing, and Rwp decides while the
+    two σ agree.  Where they differ, Rwp would compare two weightings, so the
+    data rows' χ² under the pattern's own σ decides (:func:`_data_chi2`;
+    settled by Claude 2026-11-21 under the root CLAUDE.md rule that a column
+    of Rwp across σ ranks nothing until one σ is chosen for all of it).  A
     ``max_iter`` attempt ties a ``converged`` one: the status can mean the
     closing stage's last iterations at a good answer.
     """
@@ -2406,11 +2430,16 @@ def _better(a: RefinementResult, b: RefinementResult) -> bool:
         return _rejected(b)
     if _same_objective(a, b):
         return a.stages[-1].cost_final < b.stages[-1].cost_final
+    if data is not None and a.sigma != b.sigma:
+        ca, cb = _data_chi2(a, data), _data_chi2(b, data)
+        if ca is not None and cb is not None:
+            return ca < cb
     return a.statistics.rwp < b.statistics.rwp
 
 
 def _prefer(result: RefinementResult, truncated: bool,
-            best: RefinementResult | None, best_truncated: bool) -> bool:
+            best: RefinementResult | None, best_truncated: bool,
+            data: PatternData | None = None) -> bool:
     """Is ``result`` the attempt to keep, given which of the two was cut short?
 
     :func:`_better` ranks a rejected fit below an accepted one and then goes on
@@ -2440,7 +2469,7 @@ def _prefer(result: RefinementResult, truncated: bool,
         return _rejected(best)
     if truncated != best_truncated:
         return best_truncated
-    return _better(result, best)
+    return _better(result, best, data)
 
 
 def _rwp_over_median(result: RefinementResult,
