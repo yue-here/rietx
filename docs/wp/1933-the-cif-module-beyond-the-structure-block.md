@@ -1,6 +1,6 @@
 # WP-1933 — the CIF module beyond the structure block: the pattern block, the multi-block layout, and the validation hook
 
-Milestone: unscheduled · Status: 🔄 2026-11-16 — #913 items 1-3 in PR #1587; C-e waits on 1918's I-c, #752 on a decision
+Milestone: unscheduled · Status: 🔄 2026-11-29 — #913 items 1-3 merged (PR #1587); C-e waits on 1918's I-c; #752's reading settled by Claude 2026-11-16, unbuilt
 Track: Coming from another code
 Depends on: 1319 (#756, #752)
 Priority: P2 2026-10-09 — was P3 until 1319 landed the registry, number rule and structure block it builds on; #756's later chunks, a named user waiting
@@ -238,6 +238,11 @@ and alert lists are in 1319's Context.
       one resolver for a bare symbol.
 - [ ] #752: decide how far a label is read without a type symbol, repair at read
       with a `Diagnostic`, refuse the remainder at read by label.
+      *Settled by Claude 2026-11-16 (PR #1587's decision notes), under `cif_core.dic`
+      and `io/CLAUDE.md`: read the label's leading element letters, check them against
+      `_chemical_formula_sum` where present, record the reading as
+      `CIF_SPECIES_NORMALISED`, and otherwise refuse naming the label. Alternative: keep
+      the narrow `^[A-Za-z]{1,2}\d+$` rule. Unbuilt. Handover entry of 2026-11-29.*
 - [ ] C-g, the validation hook, the VRF template, the GSAS-II profile, the recorded
       reports as fixtures.
 - [ ] Tests for each, with the COD 9001547 file as a fixture if its licence allows
@@ -279,6 +284,71 @@ the NAC + CaF₂ file reads back with its su.
 - Toby, B. H. (2006), ITC Vol. G ch. 3.3 and 4.2 — the pdCIF block layout and items.
 
 ## Handover log
+
+### 2026-11-29 — #913 items 1-3 merged (PR #1587); the entry's questions answered
+
+The CIF reader's two refusals and the higher gemmi floor are on `main`. A file whose operator
+loop generates a different group from its H-M symbol is refused, and the message names both
+groups. A coordinate written `.` or `?` is refused by file, site and tag. The 2026-11-16 entry's
+two questions are closed: an occupancy null keeps reading as 1.0, and the 7 `B 1 21 1` database
+entries stay refused. Claude settled both, and Yue may reverse either. A third question, a
+full-cell file under a higher-symmetry symbol, was ruled by Yue: the refusal stays, and its
+message names both ways to fix the file.
+
+*Done.* PR #1587 (outside contributor, reviewed head `c38d05c00`, synced to `4f3823ce5` for the
+index) merged as `197b4c680` on 2026-11-29. It refers to #913 and closes no issue, since #913's
+thread still carries C-e's setting case. The three #913 tasks were ticked in the PR. The release
+notes sit in `docs/releases/unreleased/1587.code-to-check.md` and
+`1587.requirements-that-rise.md`. The 2026-11-16 entry's `releases/1.12.0.md` is stale: they
+moved on 2026-11-17, after the review of PR #1645. This entry was written by a ghostshift runner
+in PR #NNNN, which changes only WP files, the index and the v1.13 record.
+
+*The answers.*
+
+1. *The occupancy default.* An occupancy written `.` or `?` keeps reading as 1.0, citing IUCr
+   DDL1 core 2.4.5's `_enumeration_default 1.0`. Settled by Claude on 2026-11-16 (the decision
+   notes posted on PR #1587 on 2026-11-17), under Yue's 2026-11-02 ruling ("by the `cif_core`
+   default, checked against the dictionary"). The vendored DDLm 3.3.0 states a range and no
+   default, which is silence rather than a contradiction. Alternative: refuse it like a null
+   coordinate.
+2. *Files that read right by luck.* The 7 `B 1 21 1` entries stay refused. Settled by Claude in
+   the same notes, under root CLAUDE.md, which treats a contradicting symbol and angle the same
+   way: their closed operator loop is a different space-group type from the symbol. Alternative:
+   trust the symbol when gemmi has no setting for the loop.
+3. *Full-cell P1 files* (the PR's question 3): a non-P1 symbol over a loop of `x, y, z` alone.
+   **Ruled by Yue 2026-11-18 on PR #1587**: keep the refusal, and give this one shape both
+   remedies. If the listed atoms are the whole cell, write `P 1` as the symbol or drop the
+   symbol. If they are only the asymmetric unit, the loop was dropped, so delete it and the
+   reader builds the structure from the symbol. Background from the ruling: JARVIS-Tools writes
+   the full-cell shape, often for a primitive cell, which a closure test refuses too. CrystaLLM's
+   raw output writes the dropped-loop shape. Neither shape appeared in 112 local CIF blocks.
+   cctbx refuses the same files, and GSAS-II reads by the symbol and warns. Built in
+   `28cda0472`. The 2026-11-24 review narrowed the long remedy to a loop of one operation
+   (`c38d05c00`), because a centred P1 loop under `C 1 2/m 1` was also told to write `P 1`, and
+   following that advice reads the file with half its atoms.
+
+The same 2026-11-16 notes also settled #752's reading of a label with no type symbol. It is
+recorded under that task, and it is unbuilt.
+
+*Moved.* The PR's round-1 note for WP-1921 (the adapter must repair `.` before the core reader
+sees it, and the 7 `B 1 21 1` export entries are refused) is now in WP-1921's `### Inherited`, as
+written. The review asked for that move because CONTRIBUTING gives a contributor edits to the
+PR's own WP only.
+
+*Measured* (the review's gates). On the merged tree over main `917b74174`, every `test_cif_*`
+file plus `test_magcif`, `test_portability`, `test_audit_table` and `test_docs_consistency` gave
+383 passed in 16 s (gemmi 0.7.5, spglib 2.8.0). PR #1587 was then stacked with #1734, #1706,
+#1738, #1700 and #1401 onto main `d240a039e` (stack `c76533908`). The fast suite gave 16 066
+passed, 467 skipped, 30 xfailed and 0 failed, in about 9 min. The slow tier gave 967 passed,
+25 skipped, 19 xfailed, 1 xpassed and 0 failed, in about 27 min. All runs were on macOS arm64,
+Python 3.12, `[dev]` without jax, under the suite lock. #1401 was in that stack and is not
+merged. It touches docs and tests only.
+
+*Next*, in order:
+1. C-e once 1918's I-c lands. It covers the reader's setting from the operator loop, COD 9000775
+   (α-quartz at an origin shifted c/3) and the null cell length that reads as 1.0 Å.
+2. #752, built as settled above.
+3. C-g.
 
 ### 2026-11-16 — #913 items 1-3: two refusals and the gemmi floor (PR #1587)
 
