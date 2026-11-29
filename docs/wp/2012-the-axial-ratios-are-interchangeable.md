@@ -1,6 +1,6 @@
 # WP-2012 — The two axial-divergence ratios are interchangeable, and a fit reports one branch
 
-Milestone: unscheduled · Status: ✅ 2026-11-05 — every calibration path frees S/L alone, the recipe import included (PR #1422); the tie S/L = H/L is issue #1426
+Milestone: unscheduled · Status: ✅ 2026-11-05 — every calibration path frees S/L alone, the recipe import included (PR #1422, which keeps the hold at the half the recipe states); the tie S/L = H/L is WP-2117 (issue #1426)
 Track: What fires, and what stays silent
 Depends on: —
 
@@ -134,8 +134,10 @@ choosing a fix.
       the recipe flags. The hold also starts exactly at s = h, where the analytic S/L column
       is one-sided. Nothing measures the two models against each other, because no committed
       recipe flags the term.
-      **Ruled 2026-11-05 (Michael): keep the hold as built.** The tie is "the more proper
-      thing to do" and is left for later: issue #1426, which needs a `Recipe` tie field.
+      **Chosen 2026-11-05 by Claude (the maintainer had not ruled): keep the hold as built.**
+      The recipe import is not on the magnetic path, so the call was not Claude's to rule; it
+      stands as the interim model and the maintainer may reverse it. The tie is "the more proper
+      thing to do" and is left for later: WP-2117 (issue #1426), which needs a `Recipe` tie field.
 - [x] The skill-placement episode's colleague script reads H/L as a result row, which the
       2026-11-03 nightly found raising `KeyError` (a slow row, so #1356's fast gates could not
       see it). **Done 2026-11-03 (PR #1387).** The script prints S/L alone, and
@@ -149,11 +151,12 @@ choosing a fix.
 
 ## Handover log
 
-- **2026-11-05 (ghostshift runner, the ruling; WP closed)** — The maintainer ruled to keep
-  the hold. An imported GSAS-II recipe frees S/L from its one `SH/L` flag and holds H/L at the
+- **2026-11-05 (ghostshift runner, the choice; WP closed)** — Claude chose to keep
+  the hold; the maintainer had not ruled. An imported GSAS-II recipe frees S/L from its one `SH/L` flag and holds H/L at the
   half the recipe states, as PR #1422 built it. With that, every path that refines axial
   divergence frees one ratio, and the WP closes. Tying the pair S/L = H/L is GSAS-II's own
-  model and the more proper one, so it is filed as issue #1426. It needs a tie field on
+  model and the more proper one, so it is filed as issue #1426 (WP-2117), which carries the
+  tie question. It needs a tie field on
   `Recipe`, which nothing carries today.
 
   *Done.* No code changed in this session. The open task is ticked with the ruling. The
