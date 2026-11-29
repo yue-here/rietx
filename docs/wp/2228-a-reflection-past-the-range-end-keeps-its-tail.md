@@ -1,6 +1,6 @@
 # WP-2228 — A reflection centred past the range end keeps its tail
 
-Milestone: unscheduled · Status: 🔄 2026-11-29 — option B alone in PR #1843 (option A dropped by ruling); task 4 open
+Milestone: unscheduled · Status: 🔄 2026-11-29 — option B alone in draft PR #1843, paused: the full suite finds B turning the PbSO₄ extinction screen's abstention into a wrong pick
 Track: What fires, and what stays silent
 Depends on: 2222 (the closing stage off by default); 2075 soft (the report half: a reflection straddling a range end)
 Priority: P2 2026-11-19 — a silent wrong answer on a path few fits take: a default Le Bail cell 7-15 esd off, reported `converged`, where a strong reflection sits just past the data's end
@@ -165,6 +165,142 @@ green, with the default Le Bail fit of pattern 2 within 1 esd of the truth
 and the carried Pawley chain within 0.1 esd of its closing-stage answer.
 
 ## Handover log
+
+- **2026-11-29, later** (ghostshift runner, option B alone, PR #1843) — Under
+  the maintainer's ruling of ~16:00 UTC, option A is gone and option B ships
+  alone. A peak centred past the range end keeps the stage's window again, as
+  on main and in TOPAS, so every Rietveld and Pawley fit is main's and A's
+  re-pins are back at main's numbers. The default Le Bail fit still gets the
+  fluorapatite ramp right: its cell lands within 0.3 esd of the truth where
+  main puts it 6.4-9.8 esd off, `converged`. The cause there is (5 -2 4),
+  itself centred 0.05° past the last channel, which the partition fed the
+  unmodelled tail of the line beyond it; the off-data step takes it out of
+  the partition. On NAC and on the round-robin corundum pattern the cell
+  moves 0.00-0.16 esd. But the full suite finds B making the extinction
+  screen name the wrong class on PbSO₄ at a 1 %-short cell, where main
+  abstains, so the PR stays a draft. Task 4 (the carried-Pawley rule) stays
+  open, and its only measurement was taken with A on.
+
+  *Done.* `forward.OFF_DATA_WINDOW_TOL`, `_half_widths` and their audit row
+  are removed; `on_data` and `CompiledPhase.off_data` stay. Reverted to
+  main's: the three backend goldens and their README paragraph, the no-peak
+  stage Rwp, the identity partition's visible count (17 at 2e-2 again), the
+  hold counterfactual, nine guide pages and scripts, the GSAS-II switching
+  page. The A-only window test is deleted. B's prose (step and diagnostic
+  docstrings, the λ row, the Theory paragraph, the practice row, the NAC
+  test's comment) is re-measured with A off. Two small changes beyond the
+  ruling's list, from the generality judge: where no off-data window holds
+  a channel, the step now floors those intensities instead of leaving them
+  at the seed (the fit cannot see the difference; a test pins it), and a
+  Le Bail silence test twins the Pawley one. The ruling, the amended Goal
+  and the export deferral are in § Context.
+
+  *Measured* (macOS arm64, `[dev]` venv, compiled tier on, this tree against
+  a snapshot of `origin/main` 30929c1a8; probes in
+  `~/.cache/ghostshift/rietx/wp-2228/b/`):
+  - Ramp default Le Bail, cell a/c from the truth in esd (Rwp): pattern 2
+    main −6.51/−8.68 (0.0557), B −0.30/−0.20 (0.0424); pattern 4 main
+    −6.36/−9.84 (0.2453), B −0.28/−0.13 (0.0848). At pattern 2 (5 −2 4)'s
+    window holds 46 channels and its intensity is 122.4 on main, 28.6
+    under B; (6 0 2) holds none (213 on main, its seed; 0 under B). The
+    earlier entry's "(6 0 2)'s intensity is 28.6" for B alone named the
+    wrong reflection.
+  - λ 0.1 / 1 / 10: the cell moves ≤ 0.01 esd, (5 −2 4) under 2 %.
+  - 11-BM NAC default Le Bail (2-24°): a 10.2512137(5.4e-5), Rwp 0.14336,
+    both main's; the eight off-data intensities all 0. Divided by its
+    largest count (the floor binds): the same to 7 digits.
+  - `qarr/corundum.prn` default Le Bail: main a 4.757870 c 12.987200 Rwp
+    0.15792; B a 4.757866 c 12.987142 Rwp 0.15755 (−0.04 and −0.16 esd).
+    (1 0 16), centred past 150° with 128 channels, takes 3841 on main and
+    3226 under B, against a strongest on-data 1169: the ridge does not
+    hold a tail the data measure, so NAC's "none above the strongest" is
+    NAC's and not a rule.
+  - The ramp divided by its largest count is not a test of the floor: the
+    ramp carries no σ, so the Poisson fallback changes the weights.
+
+  *Code review* (`/code-review high --fix`): four fixes committed (nnls's
+  iteration cap falls back to `lsq_linear`; the diagnostic reads the model
+  the step ran on, not the fresh compile at the fitted cell; its message
+  covers an intensity set to zero; the background is built once). Declined:
+  (1) `lebail_settled` reads True although the second step moves the
+  off-data intensities after the partition's stop. The one-before,
+  one-after schedule is settled call 3 of the earlier entry, and its
+  20-round check (≤ 0.001 esd) was measured with A on; not re-measured.
+  (2) An interior excluded region makes two more range ends, where a peak
+  in the gap keeps the stage's window and the partition owns it:
+  pre-existing, the earlier entry's item (2), not filed here. (3) The stop
+  share's denominator counts the held intensities: moving it moves pinned
+  numbers for a dilution that is small. (4) The ramp test inherits
+  `Source.dispersion`: Le Bail intensities are empirical, so it cannot move
+  the pinned cell.
+
+  *Generality* (`generality-review` on this tree, verdicts condensed by the
+  author, each judge's request quoted in substance). `LEBAIL_OFF_DATA_RIDGED` code and suggestion: holds. Deleting
+  `OFF_DATA_WINDOW_TOL`: holds. `PAWLEY_OFF_DATA_SCALE_FLOOR`: weak, since
+  NAC's off-data intensities sit on NNLS's zero bound, where the floor
+  cannot act; it asks for the ramp and corundum scaled. Answer: corundum
+  is left; the ramp has no σ (above). `PAWLEY_OVERLAP_LAMBDA`: weak, one
+  synthetic development family and a self-contradicting clause. Answer:
+  the clause now says where it is narrower; corundum's λ sweep is not run.
+  The step itself: weak, one family with an effect, no stated kind of
+  ambiguity, the partition no longer at its own fixed point (f +3.5 on
+  corundum). Answer: corundum's cell is now quoted (−0.04/−0.16 esd); no
+  case is known where the step leaves a cell further from its reference
+  than the partition does. Neither constant holds, so neither gets
+  `approved_by="checked"`; the maintainer reads both.
+
+  *Settled by Claude* (no blind review this round; both are small and
+  reversible):
+  1. Where no off-data window holds a channel, those intensities land on the
+     floor, not on their seed. Grounds: the ridge's least-squares answer for
+     a column with no rows is zero (arithmetic). Alternative: the seed, as
+     main's partition leaves it.
+  2. The diagnostic reads the solved model's off-data set, not the fresh
+     compile's at the fitted cell. Grounds: Rule 4, a new output says what
+     was done. Alternative: the final compile's set.
+
+  *Tests*: fast selection 16093 passed, 467 skipped, 30 xfailed, no
+  failure (macOS arm64, `[dev]` venv, tree merged with `origin/main`
+  30929c1a8). Five tests added, all in `tests/test_pawley.py`, 1.43 s together
+  on this machine (0.08-0.77 s each).
+
+  *Reader output*: `python -m tests.reader_output` exits 0, unchanged against
+  the merge-base 30929c1a8. The diagnostic's text is the only addition a
+  reader sees, on a Le Bail fit with a reflection centred off the data.
+
+  *Full suite* (once, through `serial.py`, on the tree merged with
+  `origin/main` 30929c1a8, macOS arm64, `[dev]` venv): 2 failed, 17062
+  passed, 478 skipped, 47 xfailed, 1 xpassed. Both pass on a snapshot of
+  main and fail on this tree run alone, so both are B's:
+  - `test_extinction_gate.py::test_the_gate_misses_pbso4_at_one_percent_short`.
+    The screen now picks P c - a, the wrong class, where main abstains.
+    P c - a's ΔBIC is −60.15 (main −60.11), but P c - n's falls from −43.19
+    to −34.36, so the lead grows from 16.9 to 25.8, past the 19.3 margin.
+    With the step disabled on this tree the screen is main's again; the
+    seed-to-floor change is not the cause. In P c - n's fits the step gives
+    tail-only reflections (column area 0.005-0.2 on 7-12 channels) up to
+    7.98e4 against a strongest on-data 1765: on a cell 1 % short the ridge
+    is weak beside the misfit a tail can absorb at the range end.
+  - `test_cell_runaway_safety.py`, the `nudged` row: no start from −6 to +6
+    (× 1e-14) now reaches a non-finite model. The earlier entry blamed A
+    for this; with A off it stays, so it is B's. The pin is re-chosen
+    whenever a trajectory moves, but none in that range qualifies.
+
+
+  **Question for the maintainer (blocking).** The PbSO₄ row pins WP-2076's
+  ruled abstention (2026-11-13) on an out-of-basin cell, and B turns it into
+  a confident wrong pick. Accept and re-pin it (as the strict xfail it was
+  before WP-2076), or narrow B so a tail-only intensity cannot outgrow the
+  phase's strongest on-data one (Pawley's ridge would then differ from
+  Le Bail's, or change too)? Re-pinning amends a ruling's outcome, so it is
+  not Claude's to settle.
+
+  Next: the answer above. Then widen the triclinic nudge scan past ±6 and
+  re-pin the first start that reaches the non-finite model; rerun the two
+  rows and the full suite; mark #1843 ready. Then task 4: measure the
+  carried-Pawley chain without the closing stage on this tree (the 0.43 esd
+  against a 0.1 bar, 2026-11-25, was taken with A on). Then the export
+  question as its own WP, for Pawley and Le Bail together.
 
 - **2026-11-29** (ghostshift runner, option B, PR #1843) — A default Le Bail
   fit now handles a reflection centred just past the range end on both test
