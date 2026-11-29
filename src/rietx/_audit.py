@@ -234,6 +234,7 @@ DEFAULT_SEATS: dict[str, int] = {
     "rietx.indexing.kvector.score_kvector": 2007,
     "rietx.indexing.kvector.score_kgrid": 2007,
     "rietx.indexing.kvector.kgrid_null": 2007,
+    "rietx.indexing.kvector.kgrid_bound": 2007,
     "rietx.indexing.kvector.kvector_equivalents": 2007,
     "rietx.crystallography.representation.subgroups.maximal": 2006,
 }
@@ -4258,6 +4259,22 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.indexing.engines._INDEX_MIN_DEFECT", "constant", value=1e-06),
     Row("rietx.indexing.engines._INDEX_MIN_ROWS", "constant", value=15000),
     Row("rietx.indexing.extinction.DECISIVE_DELTA_BIC", "constant", value=10.0),
+    Row("rietx.indexing.extinction.SILENT_POSITIONS_UNDECIDED", "constant", tier=3, value=2,
+        evidence=("best_or_none() names the leading class only when the runner-up's ΔBIC exceeds "
+                  "it by more than max(DECISIVE_DELTA_BIC, value·ln N + d), d the tested positions "
+                  "where the two differ. Under nested Pawley scoring each such position moves ΔBIC "
+                  "by z² − ln N, so a silent one buys ln N and nothing else (Schwarz 1978), and d "
+                  "is the mean of the χ²_d chance gives d silent positions: arithmetic. The value is "
+                  "ours: PbSO4 X-ray (Hill 1992) names P c - a over P c - n on two silent positions "
+                  "(17.0 at N 5800). Rebuilt WP-2076 sweep, 974 rows within 600 ppm: right/none/"
+                  "wrong 858/105/11 at 10, 634/339/1 here. Real: PbSO4 X-ray (Hill 1992) and CuCr2O4 289 K "
+                  "(11-BM) wrong -> None; Si 640c (11-BM, N 40 001) right -> None; corundum (SRM 676a), "
+                  "NAC keep; the other real patterns unchanged at every margin. Fails: synthetic "
+                  "P 2_1/c x0.995 stays wrong (three silent positions, lead 23.6 over 18.8). All "
+                  "development data. Measured on one synthetic family (rietx forward model, Cu "
+                  "Bragg-Brentano, Ca/Si/O) and thirteen real patterns, untested beyond."),
+        grounds="Ruled by Yue 2026-11-13: 2·ln N + d, strictly exceeded, as max(DECISIVE_DELTA_BIC, 2·ln N + d)",
+        approved="2026-11-13"),
     Row("rietx.indexing.extinction.REFERENCE_NET_RWP_MAX", "constant", tier=3, value=0.7071,
         evidence=("Statistic: Toby (2006)'s background-subtracted Rwp over the picker's "
                   "envelope (the envelope is rietx's own). Right or nearly right cells read "
@@ -7377,6 +7394,12 @@ ROWS: tuple[Row, ...] = (
         evidence=("opt-in: budget=None sets no cap; a Budget or Deadline is passed by name, and "
                   "it is read before every block of _CHUNK k, so a cut stops every shuffle at "
                   "the same k, inside a stratum if need be, and names strata_cut and strata_left")),
+    Row("rietx.indexing.kvector.kgrid_null:exclude_in_score", "default", tier="caller",
+        ambiguity=1, value=False,
+        evidence=("opt-in: False scores the shuffles with score_kgrid's statistic without "
+                  "exclude, the one main computed before the switch existed; True scores them "
+                  "with pᵢ on each band's allowed part, matching score_kgrid(exclude=...). The "
+                  "caller names which statistic the real peaks were scored with")),
     Row("rietx.indexing.kvector.kgrid_null:harmonics", "default", tier=1, ambiguity=1,
         value=(1,),
         evidence=("definition: (1,) is the first-order hypothesis H ± k; another order is "
@@ -7386,10 +7409,20 @@ ROWS: tuple[Row, ...] = (
         evidence=("opt-in: budget=None sets no cap; a Budget or Deadline is passed by name, and "
                   "it is read before every block of _CHUNK k, and a cut is reported as "
                   "strata_cut and strata_left, never as a smaller search called complete")),
+    Row("rietx.indexing.kvector.score_kgrid:exclude", "default", tier="caller", ambiguity=1,
+        value=(),
+        evidence=("opt-in: () takes each pᵢ over the whole band, as before the argument "
+                  "existed (bit-identical); the windows the peaks were sorted off are the "
+                  "caller's, passed by name, and then take pᵢ on the band's allowed part")),
     Row("rietx.indexing.kvector.score_kgrid:harmonics", "default", tier=1, ambiguity=1,
         value=(1,),
         evidence=("definition: (1,) is the first-order hypothesis H ± k; another order is "
                   "another hypothesis the caller names (issue #795, K1a)")),
+    Row("rietx.indexing.kvector.score_kvector:exclude", "default", tier="caller", ambiguity=1,
+        value=(),
+        evidence=("opt-in: () takes each pᵢ over the whole band, as before the argument "
+                  "existed (bit-identical); the windows the peaks were sorted off are the "
+                  "caller's, passed by name, and then take pᵢ on the band's allowed part")),
     Row("rietx.indexing.kvector.score_kvector:harmonics", "default", tier=1, ambiguity=1,
         value=(1,),
         evidence=("definition: (1,) is the first-order hypothesis H ± k; (2,) or (3,) scores 2k "
