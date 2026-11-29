@@ -1719,8 +1719,9 @@ ROWS: tuple[Row, ...] = (
                   "least-squares fit of that tail with Pawley's off-data ridge "
                   "(model.forward._off_data_step, WP-2228); fires exactly when such "
                   "reflections exist; the ridge's constants (PAWLEY_OVERLAP_LAMBDA, "
-                  "PAWLEY_OFF_DATA_SCALE_FLOOR, tier 3) shape the value and decide nothing "
-                  "here"),
+                  "PAWLEY_OFF_DATA_SCALE_FLOOR, tier 3, extended to this step under the "
+                  "maintainer's ruling of 2026-11-29) carry the step's tier and approval, as "
+                  "they do for the Pawley twin; they shape the value and decide nothing here"),
         response="info",
         responds=("leave the named intensities out of any export or extraction, and widen "
                   "the fitted range where they are needed")),
@@ -4750,7 +4751,9 @@ ROWS: tuple[Row, ...] = (
                  "maximum of 1 moved none of the validation's readings; kept at 1.0 (WP-2011 "
                  "ruling 3, 2026-10-28).  Since WP-2228 (option B, ruled 2026-11-29) the "
                  "Le Bail off-data step reads it too, as the ruling's 'twin of Pawley's "
-                 "ridge'; settled by Claude under that ruling."),
+                 "ridge'.  It binds there on 11-BM NAC divided by its largest count (largest "
+                 "on-data intensity 0.0056): the Le Bail cell and Rwp equal the unscaled "
+                 "fit's to 7 digits; settled by Claude under that ruling."),
         approved="2026-10-28"),
     Row("rietx.model.forward.PAWLEY_OVERLAP_FWHM_FRAC", "constant", tier=3, value=0.5,
         evidence=("WP-0306: 'the point past which least squares cannot apportion intensity'; LaB6 "
@@ -4782,9 +4785,12 @@ ROWS: tuple[Row, ...] = (
                  "directions the data do not constrain (an overlapped group's split, and the "
                  "off-data ridge toward zero), and the group sum stays free; the "
                  "validation's readings did not move over two decades; kept at 1.0 (WP-2011 "
-                 "ruling 3, 2026-10-28).  Since WP-2228 (option B, ruled 2026-11-29) the Le "
-                 "Bail off-data step reads it as the ridge's weight, the ruling's 'twin of "
-                 "Pawley's ridge'; settled by Claude under that ruling."),
+                 "ruling 3, 2026-10-28).  Since WP-2228 an off-data reflection's window "
+                 "reaches the data, so its ridge now weighs a tail the data partly measure, "
+                 "in Pawley and in the Le Bail off-data step (option B, ruled 2026-11-29, the "
+                 "ruling's 'twin of Pawley's ridge'), which reads it as the ridge's weight.  "
+                 "On issue #440's ramp lambda 0.1, 1 and 10 move the Le Bail cell by at most 0.11 esd (pattern 2: a -0.22 to -0.32, c -0.10 to -0.24; pattern 4 within 0.09) while (6 0 2)'s intensity runs 2.7e4 to 4.8e3; "
+                 "settled by Claude under that ruling."),
         approved="2026-10-28"),
     Row("rietx.model.forward.REFLECTION_MARGIN_DEG", "constant", tier=3, value=0.5,
         evidence=("reflection-list margin past the scan; measured 2026-10-21 on SRM 660c, FAP, cpd-1a and 11-BM NAC: fails on FAP (0.124 sigma at "
