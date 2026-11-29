@@ -259,6 +259,22 @@ and the carried Pawley chain within 0.1 esd of its closing-stage answer.
   *Tests*: fast selection 16085 passed, 467 skipped, 30 xfailed (macOS arm64,
   `[dev]` venv, before merging WP-2314); the four added tests take 1.5 s.
 
+  *Code review* (`/code-review high --fix`, after merging WP-2314): five
+  fixes committed (k(η) bisected only for off-data peaks, bit-identical on
+  random inputs; the `Chosen` tag on `OFF_DATA_WINDOW_TOL`; B's numbers
+  quoted beside A's; a stray probe print; a loop variable shadowing `off`).
+  Left, with reasons: (1) a lattice-coincident off-data group is ridged per
+  member, λ/n on its sum, where Pawley ridges it once; the docstring now says
+  so, and the measured λ insensitivity covers a factor of n. (2) A peak
+  centred inside an interior excluded region keeps the stage's window; that
+  is outside this WP and a candidate for a new one. (3) The empty-window NaN
+  path of the structure-factor partition lost its pin (both rows now see 19
+  reflections); a new fixture is needed. (4) `nnls` raising on a NaN residual
+  or at 3n iterations reaches the caller raw; no run has hit it. (5) A
+  floored intensity that comes onto the data is lifted: on the ramp fixture
+  the partition restored four on-data intensities floored at 1e-10 to their
+  values to 3 decimals, at `tol` 1e-7 and 0.
+
   *Reader output*: `python -m tests.reader_output` is unchanged against the
   merge-base. The new code's text is the only addition a reader sees, on a
   Le Bail fit with a reflection centred off the data.
