@@ -7307,23 +7307,18 @@ class Refinement:
         window_area_tol
             The fraction of each peak's area the stage's windows may leave out. ``None``
             takes the working default ([stage settings](settings.md#stage-settings)).
+        shift_over_esd_tol
+            Stops the stage once no free parameter's undamped shift reaches this
+            fraction of its esd. ``None`` stops on the solver's 1e-9 alone.
         events
-            Per-iteration events: a path (appended as JSON lines), a callable given
-            each event as a dict, or an ``EventStream``.
-            ``None`` sends none; the run still records itself (``telemetry``).
+            As on :meth:`fit`: a path, a callable or an ``EventStream``; ``None`` sends none.
         cancel
-            A ``CancelToken`` another thread can set. The stage in flight is abandoned,
-            the models go back to their values before it, and ``RefinementCancelled`` is
-            raised carrying the stages that completed. ``None``: no token
-            (``rietx watch`` can still stop a recorded run).
+            As on :meth:`fit`: a ``CancelToken`` another thread can set. The stage in
+            flight is abandoned and the models go back to their values before it.
         telemetry
-            Where the run's directory is created, for ``rietx watch``. ``False``
-            records nothing; ``None`` is the project's ``live/``, else ``.rietx/runs``
-            in the working directory.
+            As on :meth:`fit`: where the run's directory is created.
         label
-            What the run is called in ``rietx watch``: the phase, the sample or the
-            candidate it fits. ``None`` names it after its directory or its project. It
-            changes no number the fit produces.
+            As on :meth:`fit`: what the run is called in ``rietx watch``.
 
         Notes
         -----
@@ -7332,14 +7327,8 @@ class Refinement:
         runs a whole plan from wherever the working state currently is.)
 
         ``events``, ``cancel``, ``telemetry`` and ``label`` mean exactly what
-        they mean on :meth:`fit`, and are here for the same reason the GUI
-        exists:
-        interactive single-stage work was the one path with no telemetry at all,
-        so a client driving stages one at a time was blind to a run it had
-        started.  One stage is one run here — a caller driving five stages in a
-        row records five, each with its own directory and its own picture, which
-        is the honest shape when nothing in the package knows they were meant as
-        one job.
+        they mean on :meth:`fit`.  One stage is one run here: a caller driving
+        five stages in a row records five, each with its own directory.
 
         ``correlation_guard`` and ``phase_support_sigma`` are the two plan
         settings a stage reads, taken here as keywords because there is no plan:
