@@ -10847,8 +10847,10 @@ def _lebail_off_data_diagnostics(model: CompiledModel,
     reflection with no emission line centred on the fitted data keeps a
     window reaching the data, and the partition does not own its intensity:
     it is a least-squares fit of the reflection's tail with Pawley's off-data
-    ridge (``model.forward._off_data_step``).  The value is the ridge's
-    answer as much as the data's, and nothing in it says so.
+    ridge (``model.forward._off_data_step``).  On issue #440's ramp that fit
+    put (6 0 2) at 5-15 times the strongest on-data intensity, against about
+    0.1 from the generating structure, so the value is not a measurement and
+    nothing in it says so.
     """
     off = model._lebail_off_data()
     if off is None:
@@ -10865,9 +10867,8 @@ def _lebail_off_data_diagnostics(model: CompiledModel,
             level="info", code="LEBAIL_OFF_DATA_RIDGED",
             where=[f"{name} {reflection_label(cp.reflections.hklm[k])}" for k in ks],
             message=(f"{ks.size} reflection(s) of {name} have no emission line "
-                     f"centred on the fitted data. Only their tails reach the "
-                     f"data, so a restraint towards zero holds their "
-                     f"intensities."),
+                     f"centred on the fitted data. Their intensities are fitted "
+                     f"to their tails alone and are not measurements."),
             suggestion="Do not export or use these intensities. Widen the fitted "
                        "range if you need them.",
         ))

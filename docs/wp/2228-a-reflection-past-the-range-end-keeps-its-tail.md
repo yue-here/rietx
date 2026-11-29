@@ -1,6 +1,6 @@
 # WP-2228 — A reflection centred past the range end keeps its tail
 
-Milestone: unscheduled · Status: 🔄 2026-11-25 — claimed by @yue-here (ghostshift runner)
+Milestone: unscheduled · Status: 🔄 2026-11-29 — options A and B in PR #1843; the carried-Pawley task stays open
 Track: What fires, and what stays silent
 Depends on: 2222 (the closing stage off by default); 2075 soft (the report half: a reflection straddling a range end)
 Priority: P2 2026-11-19 — a silent wrong answer on a path few fits take: a default Le Bail cell 7-15 esd off, reported `converged`, where a strong reflection sits just past the data's end
@@ -132,11 +132,11 @@ approval. Candidates, from what rietx already has:
 ## Tasks
 
 - [x] Reproduce the four measurements of § Context as a test on `fap_series` (Le Bail single fit at pattern 2 from the CIF cell, cell within 1 esd of the truth at the default plan)
-- [ ] Choose the mechanism from § Practice, measure it on the ramp and on NAC, and bring the choice to the maintainer if practice does not settle it
-- [ ] Implement it in `compile_model`'s window sizing; `_audit.py` row for the new default
+- [x] Choose the mechanism from § Practice, measure it on the ramp and on NAC, and bring the choice to the maintainer if practice does not settle it
+- [x] Implement it in `compile_model`'s window sizing; `_audit.py` row for the new default
 - [ ] Remove the carried-Pawley closing-stage rule (`SequentialRefinement.fit`) and `tests/test_sequential.py::test_a_carried_pawley_chain_runs_the_closing_stage`; the Pawley series lands within 0.1 esd of the closing answer without it
-- [ ] Tests + obs/calc/diff PNGs to `tests/output/`
-- [ ] Skill: none expected (the fix needs no caller action); say so at handover or add a row if the mechanism leaves the caller a choice
+- [x] Tests + obs/calc/diff PNGs to `tests/output/`
+- [x] Skill: none expected (the fix needs no caller action); say so at handover or add a row if the mechanism leaves the caller a choice (a `LEBAIL_OFF_DATA_RIDGED` row, the code's)
 
 ## Acceptance
 
