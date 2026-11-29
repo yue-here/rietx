@@ -224,9 +224,21 @@ opt-in switch, so it is tiered in the batch before it lands (the judge's item 5,
   earlier one's values. `_verify_steps` refits each pattern once however many rows touch it,
   so two *independent* paths stepping at one pair also share one refit. Dropping exact tied
   repeats from `steps` would not change that case, and counting distinct pairs would. The
-  issue asks the maintainer which of three answers holds; the 2026-11-28 triage batch carries
-  it to him. The guide's assertion (`path.py` line 50) and `docs/docs/guides/path.md` line 80
-  move with either change.
+  guide's assertion (`path.py` line 50) and `docs/docs/guides/path.md` line 80 move with
+  either change.
+  **Decided 2026-11-29: option 1, settled by Claude under Rule 5/Rule 4 at Yue's request to
+  check against the design rules (2026-11-29).** `SeriesResult.steps` keeps a row per
+  parameter, tied rows included, and `verify_steps=k` counts distinct pattern pairs, so `k`
+  buys k different refits. Grounds: DESIGN-RULES Rule 5's convention clause (a change takes
+  the shape rietx already uses for the same job: `RefinementResult.parameters` keeps a tied
+  row whose source is free, and the GUI reads `steps` per path to mark each parameter's
+  largest step); Rule 5's intent with Rule 4's test for an API (a caller reads the result
+  per refit, and a first call is right from its signature, so `verify_steps=3` buys three
+  refits). Alternatives not taken: option 2, drop tied rows that repeat their source, which
+  leaves `cell.b` and `cell.c` with no marked step and still shares one refit between two
+  independent paths at one pair; and doing nothing. A blind Sonnet reviewer, given the
+  evidence and not the pick, agreed (a lean). Not yet built: PR #1410 holds this WP, so the
+  code change, the guide's assertion and `path.md` follow in the session that builds it.
 
 ## Non-goals
 
