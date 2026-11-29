@@ -1957,7 +1957,8 @@ _W_PLAN = staged.RefinementPlan(stages=[
     staged.Stage("displ", ["instrument.geometry.sample_displacement"]),
     staged.Stage("cell", ["phases.*.cell.*"]),
     staged.Stage("strain", ["phases.*.lor_strain"]),
-], closing_window_tol=staged.CLOSING_WINDOW_TOL)   # the protocol the ratio was measured under (closing stage on; off by default since WP-2222)
+], closing_window_tol=staged.CLOSING_WINDOW_TOL,   # the protocol the ratio was measured under (closing stage on; off by default since WP-2222)
+    shift_over_esd_tol=None)   # and its 1e-9 stop: a precision check, as WP-2317 R6's triage wrote them
 
 
 def test_issue_1214s_warm_fit_in_a_wrong_basin_is_recorded_at_twice_its_seed():
