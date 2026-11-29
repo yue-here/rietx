@@ -1,9 +1,8 @@
 # WP-2076 — The extinction screen names a wrong class at a correct cell
 
-Milestone: unscheduled · Status: 🔄 2026-11-24 — the ruled margin, max(10, 2·ln N + d), is landed in `best_or_none` by PR #1738 (open, awaiting merge); WP closes on merge
+Milestone: unscheduled · Status: ✅ 2026-11-29 — the ruled margin, max(10, 2·ln N + d), merged in `best_or_none` (PR #1738, `465ecdc51`); every task done
 Track: What fires, and what stays silent
 Depends on: — (1910 soft: its second screen agrees with the wrong class here; 2062 soft: its decision 2 moves the screen's fits to Pawley)
-Priority: P2 2026-11-07 — a silent wrong answer on a path few fits run: at a prefit cell within 600 ppm the default screen names a class excluding the true group on 318 of 1082 synthetic rows (41 groups), and nothing fires. Yue ruled the repair on 2026-11-07, so it is ready to build
 
 ## Goal
 
@@ -128,19 +127,6 @@ an `_audit` row, and its tier and dated approval are the maintainer's.
 
 **Licensing.** Concepts only. Markvardsen et al. (2001) is the Bayesian form of
 the screen and stays a v2 fence.
-
-### Inherited
-
-- **2026-11-19, from the issue triage (PR #1697; issue #1685): the screen's per-class fits are not
-  checked for status.** #1685 lists `indexing/extinction.py:1520-1528` among four ΔBIC callers
-  that never read either fit's `status` and never test that the fuller fit's χ² sits at or below
-  the restricted one's. WP-2220 takes the other three (`compare_freed`, `predict_then_verify`,
-  `rigid_body_misfit`) and fences this one out. The Findings below show why: the class χ² sits
-  below the reference χ² on every certified row, so an ordering flag copied here unchanged would
-  fire on every answer the suite certifies. Whether a class fit that stopped on its budget
-  abstains, and how the ordering test reads once nesting is restored, are this WP's. Checked
-  against the tree at 7a4a6cd20: the screen abstains on the reference's net Rwp, on a class fit
-  that raised, and on a cap or a stop; no class fit's `status` is read.
 
 ## Findings
 
@@ -404,13 +390,53 @@ strictly exceed max(`DECISIVE_DELTA_BIC`, 2·ln N + d), as ruled 2026-11-13
 
 ## Handover log
 
+### 2026-11-29 — PR #1738 merged; the WP closes
+
+The extinction screen now names a class only when its lead over the runner-up strictly exceeds
+max(10, 2·ln N + d), as ruled on 2026-11-13, and that rule is on `main`. On the certified real
+patterns, PbSO₄ X-ray no longer gets the wrong class `P c - a`. It now gets no class, with the
+right class as runner-up. Corundum and NAC keep their classes, and FAP and Si still abstain. One
+known case stays wrong: the synthetic P 2₁/c at ×0.995, which no margin stops.
+
+*Done.* PR #1738 (outside contributor, reviewed head `5d7e914ba`) merged as `465ecdc51` on
+2026-11-29. It closes no issue. Every task was already ticked, and the acceptance clause was
+already rewritten to the ruled rule, so the WP closes. Closing is settled by Claude under Yue's
+2026-11-22 rule: a project rule naming Yue as approver no longer sends a clear call to him. Here
+every task is done and the acceptance holds on the gated tree. This entry was written by a
+ghostshift runner in PR #NNNN, which changes only WP files, the index and the v1.13 record.
+
+*Corrected.* The 2026-11-24 entry said the constant's name was "settled at landing by Yue". Claude
+settled it in PR #1738's round-1 review: `SILENT_POSITIONS_UNDECIDED` is the proposal's name, a
+module constant off the top-level API, and the manual names it by its dotted path. Grounds: Yue's
+2026-11-23 ruling that API naming is Claude's call. The same entry called that review "Yue's
+comment". Claude wrote it, and it was posted from Yue's account. Both lines now say so. The
+2026-11-13 ruling (option (a)) is Yue's own, on PR #1466, and stands as written.
+
+*Moved.* The `### Inherited` entry of 2026-11-19 (issue #1685: no class fit's `status` is read)
+was never a task here, so it went to WP-2062's `### Inherited`. WP-2062's A2 row owns the screen's
+fits through `_fit_class`. The entry's reason for fencing an ordering test out has mostly gone.
+Under Pawley scoring, 29 of 12 513 class fits sit below the reference on the good-cell rows, and
+`test_no_class_fits_better_than_the_lattice_that_contains_it` pins none below it on the five groups. WP-2308's soft dependency on this WP is met, and its `Priority:` line says so.
+
+*Measured* (the review's gate). PR #1738 was stacked with #1734, #1587, #1706, #1700 and #1401
+onto main `d240a039e` (stack `c76533908`). The fast suite gave 16 066 passed, 467 skipped,
+30 xfailed and 0 failed, in about 9 min. The slow tier gave 967 passed, 25 skipped, 19 xfailed,
+1 xpassed and 0 failed, in about 27 min. Both ran on macOS arm64, Python 3.12, `[dev]` without
+jax, under the suite lock. `ruff`, `tests.reader_output`, `tests.audit_delta`,
+`tests.release_notes --check`, `wp_index.py --check` and a fresh `-W` manual build were clean
+there. #1401 was in that stack and is not merged. It touches docs and tests only.
+
+*Next.* None here. The prior's "contradicting" test still uses `>= DECISIVE_DELTA_BIC`, which the
+ruling does not address. That note went to WP-2062's `### Inherited` with the status entry.
+
 ### 2026-11-24 — the ruled margin landed in `best_or_none` (PR #1738)
 
 *Done.* `ExtinctionScreen.best_or_none()` names the leading class only when its lead over the runner-up
 strictly exceeds max(`DECISIVE_DELTA_BIC`, 2·ln N + d), N the screen's `n_points` and d the tested
 positions where the two classes differ (read off `tested_two_theta` rounded to 1e-3°).
 `EXTINCTION_SYMBOL_AMBIGUOUS` applies the same bar and now states N and d. The constant keeps the name
-`SILENT_POSITIONS_UNDECIDED` (settled at landing by Yue on PR #1738). The tier-3 row is in `_audit.py`
+`SILENT_POSITIONS_UNDECIDED` (settled by Claude at landing, in PR #1738's round-1 review; corrected
+2026-11-29, see that entry). The tier-3 row is in `_audit.py`
 with the ruling's `grounds` and `approved="2026-11-13"`. The prior's "contradicting" test still uses
 `>= DECISIVE_DELTA_BIC`, which the ruling does not address.
 
@@ -432,7 +458,8 @@ a pearl canary caught it passing, so it is now a plain test pinned at `None`. Th
 cell and P c - a still leads; only the verdict changed. The synthetic P 2₁/c at ×0.995 stays wrong (three
 silent positions, lead 23.6 over a bar of 18.8): no margin stops it, as the 2026-11-08 entry says.
 
-Review round 2026-11-24 (Yue's comment on PR #1738): this entry and the `Status:` line (item 1); the
+Review round 2026-11-24 (the round-1 review comment on PR #1738, written by Claude and posted from
+Yue's account): this entry and the `Status:` line (item 1); the
 row's evidence restored to name CuCr₂O₄ 289 K and the failing case (item 2); the finding's message and the
 help entry name N (item 3); `DECISIVE_DELTA_BIC`'s comment says it is now a floor, binding only where
 2·ln N + d < 10, about N < 150 points (item 4); the constant's comment says it is a factor on ln N.
