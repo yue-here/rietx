@@ -15,13 +15,13 @@ default could not be read, the text says so.
 - **Exhaustiveness is the property the field classifies programs by.** ITC Vol. H ch. 3.4
   (Altomare, Cuocci, Moliterni & Rizzi) Table 3.4.3 marks each strategy exhaustive, semi-exhaustive
   or not: successive dichotomy (DICVOL) yes, index heuristics (TREOR) semi, Monte Carlo and genetic
-  algorithms no (Read: ITC H ch. 3.4, Table 3.4.3, Zotero ZZ9TPCSA).
+  algorithms no (Read: ITC H ch. 3.4, Table 3.4.3,).
 - **"Exhaustive" always means "within the input limits".** Boultif & Louër (2004, *J. Appl. Cryst.*
   37, 724) p. 2: "the search of solutions is carried out systematically within the solution space
   defined by the input parameter limits … if no solution is found within the input parameter limits
   … the information can be used to extend the input limits on parameters without re-investigating
   the already scanned volume space." p. 5: "the search is exhaustive within the selected input
-  limits." (Read: Zotero I2VA3ZAB.)
+  limits." (Read:)
 - **DICVOL04's defaults and how they were justified.** Maximum axis 25 Å, maximum volume 2500 Å³,
   β ≤ 130°, Cu Kα1, absolute 2θ error 0.03°, plus a user-set minimum figure of merit M_N and a
   tolerance for unindexed lines (Boultif & Louër 2004, p. 5) (Read). The evidence offered is a test
@@ -347,12 +347,12 @@ On parameters that discard candidates:
 ## Sources
 
 - Altomare, A., Cuocci, C., Moliterni, A. & Rizzi, R. ITC Vol. H, ch. 3.4, "Indexing a powder
-  diffraction pattern", DOI 10.1107/97809553602060000949. Zotero ZZ9TPCSA. Read.
+  diffraction pattern", DOI 10.1107/97809553602060000949. Read.
 - Bartz-Beielstein, T. et al. (2020). Benchmarking in optimization: best practice and open issues.
   arXiv 2007.03488. Read.
 - Bergmann, J., Le Bail, A., Shirley, R. & Zlokazov, V. (2004). *Z. Kristallogr.* 219, 783-790.
-  Zotero CSGZVXR2. Read.
-- Boultif, A. & Louër, D. (2004). *J. Appl. Cryst.* 37, 724-731. Zotero I2VA3ZAB. Read.
+  Read.
+- Boultif, A. & Louër, D. (2004). *J. Appl. Cryst.* 37, 724-731. Read.
 - Eggensperger, K., Lindauer, M. & Hutter, F. (2019). *JAIR* 64, 861-893; arXiv 1705.06058. Read.
 - FOX manual, objcryst-fox.readthedocs.io/en/latest/manual-algorithms.html. Read.
 - Gleixner, A. et al. (2021). MIPLIB 2017. *Math. Prog. Comp.* 13, 443-490;
