@@ -1,6 +1,6 @@
 # WP-2316 — a Le Bail partition costs what its overlaps need, not thousands of cycles
 
-Milestone: unscheduled · Status: 🔄 2026-11-28 — angle 8 measured on an unmerged branch (slower, unconverged); practice research: GSAS-II's stop read and run, angle 5 (a Newton partition) 5-13× faster whole-fit; the route is with the maintainer
+Milestone: unscheduled · Status: 🔄 2026-11-29 — angle 5 (a Newton partition) built and in review (PR #1893), ruled 2026-11-29 with angle 8 held; Le Bail 1.0-16× faster, `bigcell-lebail` at 2θ ≤ 120° 16× on one interleaved run
 Track: A large cell
 Depends on: 2317 soft (its `bigcell-lebail` case and rulings R0, R2, R3); 2017 soft (group Q owns `lebail_tol`'s number); 2062 soft (Rule 5's Le Bail fence)
 Priority: P2 2026-11-27 — the maintainer's large-cell track, ruled to proceed whatever the user's case shows (cells this size are met in the wild); 95-97 % of a large-cell Le Bail fit is in the partition, and R2-R3 are ruled: follow practice, fence lifted
@@ -149,7 +149,7 @@ numpy 2.5.5):
    intermediate stages, 1e-7 in the last declared stage. This is the
    `intermediate_ftol` convention (WP-2045, Rule 5 *Convention*), and it changes
    no final-stage tolerance. It is measured on group Q's families.
-5. **Solve the fixed point directly** (kind (b)). With Ω frozen, the partition's
+5. **Solve the fixed point directly** (kind (b)). *Ruled 2026-11-29 (maintainer): build it in main's structure, where a solve holds the intensities fixed and a partition runs between solves. Grounds the maintainer saw: GSAS-II's per-cycle scheme ends stages on a loose χ² stop that calls a small rise converged; FullProf's manual and Rodríguez-Carvajal (1993) give no pass schedule or convergence rule; angle 5 reaches the same fixed point 6-13× faster.* With Ω frozen, the partition's
    fixed point is the Poisson maximum likelihood over I ≥ 0, a convex problem. A
    bounded Newton step on the banded ΩᵀDΩ reaches the same fixed point with
    quadratic convergence instead of EM's linear rate.
@@ -158,7 +158,7 @@ numpy 2.5.5):
    tail, an active set on the floor removes it.
 7. **A better accelerator** (kind (b)). Anderson acceleration or SQUAREM's other
    schemes, in cycles to 1e-7 on WP-1542's seven patterns plus the bench case.
-8. **Partition inside the solve, as every other program does** (R2; a design
+8. **Partition inside the solve, as every other program does** *Ruled 2026-11-29 (maintainer): held. Measured slower and unconverged on branch `wp2316-lebail-practice-2`.* (R2; a design
    change). One partition per LM iteration. The hkl list, windows and FCJ nodes
    stay frozen, since the intensities are not θ, but the residual changes under
    the solver between iterations, and LM's acceptance test must allow for it. It
@@ -224,11 +224,17 @@ partition's cost. `test_lebail_alternation.py` is a natural second timing case.
       `RIETX_COMPILED=0` and `=1`.
 - [ ] Angles 4-8, each as ruled, with group Q's families for any tolerance change.
       Every new or moved number gets its `rietx._audit` row and its Rule 1 kind,
-      and goes to generality review.
+      and goes to generality review. *Angle 5 built 2026-11-29, with group Q's
+      families and generality review; angle 8 held by ruling. Angles 4, 6
+      and 7 not taken.*
 - [ ] Tests: `test_lebail_cycles.py`, `test_window_domain.py`'s bar 1,
       `test_lebail_alternation.py`; a runaway guard on the bench case's cycles.
+      *`test_lebail_cycles.py` and bar 1 done for angle 5 2026-11-29; the bench
+      case's runaway guard is not written.*
 - [ ] Skill: none for angles 1-3, 5-7. If angle 4 or 8 moves a default, the help
-      entry for `lebail_tol` changes with it (`help.py`).
+      entry for `lebail_tol` changes with it (`help.py`). *Angle 5 changed
+      what `lebail_tol` measures, so its help, the schema text and the skill's
+      `LEBAIL_CYCLES_AT_CAP` row were reworded 2026-11-29.*
 
 ## Acceptance
 
@@ -256,6 +262,186 @@ partition's cost. `test_lebail_alternation.py` is a natural second timing case.
   (Anderson acceleration, angle 7).
 
 ## Handover log
+
+### 2026-11-29 — angle 5 built (PR #1893): a Le Bail partition is a Newton solve of its fixed point
+
+A Le Bail fit's intensity partition now solves for its fixed point directly. A
+few plain Richardson-Lucy cycles start it, and projected Newton finishes it, in
+5-189 steps where the cycles took up to 25 000. Le Bail fits run 1.0-16× faster
+whole-fit, most on the dense patterns. Measured interleaved with main: BT-1
+LaMnO₃ 85.9 → 6.6 s (13×), the bench case at 2θ ≤ 120° 61.0 → 3.8 s (16×), and
+at 2θ ≤ 90° 16.7 → 1.7 s (9.6×). So the acceptance's 10× target is met at 120°,
+on one run each rather than the three it asks for. The partitions now reach the
+fixed point, which the old stop did not, so answers moved by up to 0.66 plain esd,
+each toward that fixed point.
+
+*Ruled 2026-11-29 (maintainer):* build angle 5 in main's structure; hold angle 8.
+Recorded in the angle list and the Status line (first commit of this branch).
+
+**Done**
+- `forward._newton_partition` replaces `_settled_partition` (SQUAREM) for every
+  partition with `tol > 0`. Plain cycles (`CompiledModel.lebail_update`'s own
+  `cycle`) run until one moves `LEBAIL_NEWTON_START_SHARE` = 1e-3 of the Bragg
+  counts. Then projected Newton (Bertsekas 1982) on f(I) = Σ A_k I_k − Σ net·log y,
+  with an Armijo search and a plain cycle where the search fails. The stop is a
+  full Newton step moving ≤ `lebail_tol`, or a Newton decrement ≤ 2e-9 (about
+  4.5e-5 esd of the intensities). A fallback cycle never stops it (blind review).
+  `check` runs before every cycle and Newton iteration. Each counts once against
+  `lebail_cycles` and in `StageResult.lebail_cycles_run`. `tol = 0` is untouched,
+  so the Pawley seed and old nodes' fixed counts are bit-identical.
+- A lattice coincidence (`CompiledPhase.lattice_groups`, now built in Le Bail
+  mode too, by Pawley's `_lattice_merge_groups`) is one Newton variable at the
+  ratio it arrives with. The cubic 333/511 test keeps 3.7 to 1e-10.
+- The Hessian is built on the free columns only (a held column needs its
+  diagonal alone). That halves its cost on the bench case.
+- Tests: the synthetic SQUAREM tests became Newton tests (cap, monotone
+  likelihood, floor, group ratio, decrement stop). New:
+  `test_the_solve_lands_no_lower_than_cycles_stopped_at_the_tolerance` (one
+  problem: the solve's likelihood ≥ plain cycles' at 1e-7, curve within 0.1 σ)
+  and `test_the_hand_over_to_newton_decides_no_answer` (#740 fast, LaMnO₃ slow).
+  Bar 1's reference is the fixed point itself (`REFERENCE_TOL`, the decrement
+  stop). FAP's strict xfail and LaMnO₃'s non-strict xfail are removed: both pass.
+- Manual: `theory/forward-model.md` § the partition gains the objective
+  (`fm-lebail-objective`) and the Newton paragraph; `varadhan2008` out,
+  `bertsekas1982` in. Help (`lebail_tol`, `lebail_cycles`,
+  `StageResult.lebail_cycles_run`, `LEBAIL_CYCLES_AT_CAP`), the schema
+  descriptions, `docs/practice.md`'s rietx row, the skill's diagnostics row.
+- Audit: `SQUAREM_STEP_GROWTH` row deleted with the constant;
+  `LEBAIL_NEWTON_START_SHARE` enters at `invariant`; `StageSpec:lebail_tol`
+  (value kept, evidence and grounds rewritten) and `StageSpec:lebail_cycles`
+  (evidence) rewritten.
+
+- Review fixes (generality review and `/code-review high --fix`):
+  - The decrement stop reads the data's variance per unit of intensity,
+    Σσ²/Σy, so it is in the data's own esds. Unscaled, #740's pattern scaled
+    by 1e-9 stopped 0.023 σ short; now 4e-13 σ
+    (`test_the_answer_does_not_read_the_datas_units`).
+  - The decrement is `LEBAIL_NEWTON_DECREMENT`, with a Chosen tag, an audit
+    row at `invariant` and a manual substitution. Bar 1's reference sets it
+    to 0, so the reference stops on rounding alone and is no longer the
+    shipped stop's own answer.
+  - The ridge is in EM's metric, 1e-10·A_k/I_k, not 1e-10 of the diagonal.
+    Equal columns that no group merges (a phase that declines the merge, two
+    phases on one peak) then keep the ratio they arrived with. Under the old
+    ridge a 3.7 ratio ended at 893. The same change cut the bench case's
+    iterations from 558 to 430.
+  - The decrement counts a held reflection's own move, so a damped step
+    cannot leave a held reflection above the floor and call it settled.
+  - The objective clamps y at 1e-12 rather than dropping the point, so a
+    trial that empties a point holding counts is not rewarded.
+  - The fallback solve goes through `optimize.lapack.lstsq`
+    (`test_lapack_fallback.py` found a bare `np.linalg.lstsq`).
+  - The cycle no longer computes an unread likelihood.
+  - The `lebail_tol` help says that a share of 1e-3 or more stops on a plain
+    cycle, short of the fixed point. A test pins the help's copy of 1e-3.
+  - The release note `docs/releases/unreleased/wp2316.numbers-that-move.md`.
+- Declined review findings:
+  - The dense Hessian (O(n²) memory in the free reflections): fine at 886,
+    left as a gotcha below.
+  - The variance read from the widened σ (a measured background's σ_f, the
+    √max(y,1) floor): kept, since that σ is the one the fit weighs by, so
+    the stop is in the fit's own esds.
+  - A near overlap is split at its likelihood maximum, as before (B11).
+    RIETAN-FP and PROFIT share one equally. No Le Bail code reports such a
+    split. Recorded for WP-2017 group Q.
+
+**`lebail_tol`'s meaning.** It now tests the share a full Newton step moves.
+Newton converges quadratically, so the answer is at the fixed point to about the
+square of it. Fits at 1e-7 and 1e-12 agree to the printed Rwp and 0.000 esd on
+LaMnO₃, #740 at 2 %, corundum, FAP and the bench case, within one iteration.
+The help entry, both schema descriptions and the audit row are reworded.
+
+**Measured** (macOS arm64, worktree `[dev]` venv, compiled tier on; one run each).
+Main is `origin/main` f8ebb95b0, run from a scratch snapshot. The three slow cases
+ran interleaved with main on the final tree, load 2.2-4.2. The rest are the final
+tree at load 4.3-4.7 against main's earlier runs at load 4-9. Families fit
+`profile_only` with the closing stage declared; the bench cases run their own
+plan. Esd is plain (`stderr_uncorrected`), the larger arm's.
+
+| case | wall s, main → Newton | Rwp %, main → Newton | cycles in all partitions (dearest) | worst non-background move, esd | worst background, esd |
+|---|---|---|---|---|---|
+| #740 | 0.18 → 0.11 | 1.0668 → 1.0668 | 3 102 (905) → 69 (27) | 0.011 | 0.00 |
+| #740 at 2 % | 0.13 → 0.11 | 4.5595 → 4.5403 | 1 104 (167) → 121 (37) | 0.659 (cell c) | 0.03 |
+| corundum | 0.30 → 0.28 | 15.1795 → 15.1729 | 309 (59) → 89 (13) | 0.324 (profile y) | 0.05 |
+| FAP | 2.37 → 1.61 | 10.0478 → 10.0408 | 810 (164) → 106 (22) | 0.302 (cell c) | 0.06 |
+| 11-BM NAC | 0.30 → 0.31 | 14.3459 → 14.3459 | 36 (8) → 29 (5) | 0.000 | 0.00 |
+| 11-BM LaB₆+cBN | 0.85 → 0.81 | 13.5862 → 13.5862 | 105 (26) → 53 (7) | 0.000 | 0.00 |
+| BT-1 LaMnO₃ | 85.9 → 6.58 | 16.9543 → 16.9522 | 48 479 (25 000, `LEBAIL_CYCLES_AT_CAP`) → 386 (82) | 0.335 (cell c) | 0.09 |
+| `bigcell-lebail`, 2θ ≤ 90° | 16.67 → 1.74 | 3.7145 → 3.7147 | 22 910 (5 657) → 305 (149) | 0.197 (cell b) | 0.01 |
+| the same, 2θ ≤ 120° | 60.98 → 3.83 | 3.7331 → 3.7334 | 44 543 (17 666) → 430 (189) | 0.306 (cell a) | 0.08 |
+
+- The review fixes moved no answer by more than 0.000 esd, except LaMnO₃'s
+  cell a by 0.061 esd. They cut iterations by 0-30 % and wall by up to 2.3×
+  (the EM-metric ridge).
+- Bar 1 against the fixed point, at each fit's answer: max|Δy|/σ 4e-6 (#740),
+  2e-7 (2 %), 1e-8 (corundum), 3e-6 (FAP), 3e-6 (NAC), 6e-8 (LaMnO₃); bar 0.1.
+  Bar 2 passes on its five families.
+- Plots of every run: `~/.cache/ghostshift/rietx/wp-2316-angle5/runs/*.png`
+  (scratch). LaMnO₃'s low-angle misfit (12°, 20-50°) is the same in both arms.
+- The probe's `swap` put LaMnO₃ at Rwp 16.49 %; the build gives 16.95 %. The probe
+  run on this tree still gives 16.49 %. The probe floored every reflection with no
+  window point in range; the build keeps it, as the cycles do. With that one line
+  changed the probe gives 16.9527 %, the build's figure. So LaMnO₃'s Le Bail answer
+  depends on what an out-of-range intensity carries into a later stage, by
+  0.46 Rwp points and about 0.5 esd in the cell. The build keeps main's convention.
+- Profile of the bench case (cProfile, loaded): 57 % of the fit in the Newton
+  partitions, 60 % of that in the sparse Hessian product before the free-column
+  change; `_partition_terms` (unchanged) 0.9 s.
+- Two variants measured and dropped: re-solving with every free reflection a full
+  step would cross held on the floor, with or without a gradient test, raised the
+  bench case's iterations from 3-62 to 124-300 a partition; a Hessian scattered
+  from precomputed pairs ran 2× slower than scipy's product.
+
+**Counts** (macOS arm64, worktree `[dev]` venv, on the final tree before the two
+re-pins below):
+- Fast selection: 1 failed, 16056 passed, 467 skipped, 30 xfailed (8 min 24 s).
+- Full suite (through `serial.py`): 1 failed, 17025 passed, 478 skipped,
+  47 xfailed, 1 xpassed (31 min 52 s). The xpass is a non-strict mark, not
+  traced to this change.
+- Each failure was a pinned trajectory that the Newton partition moved. Both
+  re-pinned rows pass alone.
+  - `test_extinction_gate.py`'s FAP row: the Le Bail prefit now brings a
+    ×0.99 cell back to 0.33 % off, so the row starts at ×0.98.
+  - `test_cell_runaway_safety.py`'s nudged triclinic row: of the starts -6
+    to +6 (× 1e-14), -5, -2, +2 and +4 reach a non-finite model, so the
+    nudge is -2.
+
+**#1843 (WP-2228) waited on this WP.** Its NAC Le Bail runaway, re-measured with
+its source diff applied by hand to main and to this branch (default plan, 2-24°):
+main 1477 max intensity (24× median), Rwp 14.34 %; #1843 alone 3.9e4 (736×),
+15.58 %; #1843 with Newton 3.6e4 (603×), 15.56 %. So the runaway is not gone. It
+is the fixed point of a tail-only reflection, which Newton reaches as the cycles
+did. WP-2228's option B (a Le Bail twin of Pawley's off-data ridge) is the open
+route.
+
+**Settled by Claude** (a fresh Opus reviewer, given the evidence without the
+picks, chose the same on all six):
+1. `lebail_tol` stays 1e-7, under Rule 5 *Arithmetic accuracy*: 1e-12 moves nothing.
+2. The moved answers (≤ 0.66 plain esd) ship as the ruled method's consequence;
+   each partition is at the fixed point, and the old ones had lower likelihood.
+3. `LEBAIL_NEWTON_START_SHARE` is answer-invariant while the stop is met.
+4. A lattice coincidence is one variable at its arriving ratio (Pawley's convention).
+5. The two bar-1 xfails go.
+6. A Newton iteration counts as a cycle, in the existing cap and field.
+
+**Gotchas**
+- The Hessian's free block is dense, built by a scipy sparse product and
+  Cholesky-factored: O(n²) memory and O(n³) time in the free reflections. Fine at
+  886; it becomes the cost at several thousand.
+- `lebail_cycles` counts a Newton iteration as a cycle. An iteration costs a
+  Hessian, so a partition whose line search failed every step would reach the
+  25 000 cap far later than 25 000 plain cycles did. No measured partition came
+  near: the dearest ran 189.
+- Two phases with identical peaks are two variables kept at their arriving
+  ratio. The split is the start's, as under plain cycles, and no field says so.
+- A history node replayed or cherry-picked from before this change re-solves its
+  partitions by Newton, so its intensities land nearer the fixed point than they
+  were recorded.
+
+**Next**
+1. The acceptance's interleaved min-max over three runs on `bigcell-lebail`
+   (one run each here), and the bench case's runaway guard.
+2. WP-2228 option B, now that the runaway is shown to be the fixed point.
 
 ### 2026-11-28 (practice research) — GSAS-II's stop read and run; angle 5 measured at 5-13× and nearer the fixed point than main
 

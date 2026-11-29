@@ -734,7 +734,7 @@ calls its Pawley-type mode "LeBail". TOPAS was read at Technical Reference v5 (�
 
 | Program | Offers | Default or first steer | Le Bail re-extraction | Pawley overlap handling |
 |---|---|---|---|---|
-| rietx | both | no default argument picks either (`mode` defaults to `rietveld`); the indexer's validation fit is Pawley since WP-2011 | a partition before and after each least-squares *run*, none inside it, repeated until a cycle moves 1e-7 of the Bragg counts under a cap of 25000 cycles (WP-1542; 3 fixed cycles before it) | seeded from one Le Bail partition; reflections whose d agree in every cell of the setting are one column carrying their sum (WP-2315); other overlapped groups held by a restraint towards equal F² and flagged |
+| rietx | both | no default argument picks either (`mode` defaults to `rietveld`); the indexer's validation fit is Pawley since WP-2011 | a partition before and after each least-squares *run*, none inside it, solved to its fixed point: plain cycles to a start, then projected Newton until a step moves 1e-7 of the Bragg counts, under a cap of 25000 cycles (WP-2316; WP-1542 repeated the cycle, and 3 fixed cycles came before that) | seeded from one Le Bail partition; reflections whose d agree in every cell of the setting are one column carrying their sum (WP-2315); other overlapped groups held by a restraint towards equal F² and flagged |
 | GSAS-II 5.8.4 | both | neither is on by default (`doPawley` and the histogram's `LeBail` both False); a "Start Le Bail extraction?" button on each histogram, Pawley a Phase › General checkbox | once per least-squares iteration under the default analytic Hessian (checked (source)) | reflections whose d the Laue class's metric forces equal tied to one F² (integer identities), and in -1, 2/m and mmm any pair within 1e-4 in d (`GetPawleyConstr`, checked (source)); a negative-intensity penalty, weight 0 by default |
 | FullProf 8.20 | Le Bail only (`Jbt` = 2, profile matching) | the manual advises profile matching before Rietveld when the model is crude | every least-squares cycle (ran); stops when χ² changes by < 1e-3 | not offered |
 | TOPAS (TR v5) | both | Pawley: "The default is Pawley refinement, the keyword lebail triggers a Le Bail refinement" (§8, p.84) | every iteration, a "two-step cyclic process"; "convergence is usually slow" | each intensity a parameter from 1; no rule stated |
@@ -760,8 +760,9 @@ extracts every iteration and RIETAN-FP every cycle. MAUD runs up to 5 inner iter
 minimum Rwp. In those programs the model moves between extractions, so many cycles accumulate
 over a refinement. rietx holds the model frozen through a solve (the frozen-per-stage rule),
 so one partition has to carry what those cycles carry. That is why rietx alone has a stop on
-the intensities, and why it accelerates the step: plain repetition needed 17 512 cycles on
-one partition of a real neutron pattern at ten times this tolerance.
+the intensities, and why it solves for the fixed point: plain repetition needed 17 512 cycles on
+one partition of a real neutron pattern at ten times this tolerance. Since WP-2316 a partition
+is a projected Newton solve of the same Poisson problem, 13-85 iterations on that pattern.
 
 **GSAS-II** (checked (source)). `GetFobsSq`, the Le Bail update, runs at the end of every
 derivative pass (`GSASIIstrMath.py:4808`, `:4929`) and overwrites the calculated F² with the

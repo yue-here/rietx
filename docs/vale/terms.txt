@@ -177,6 +177,7 @@ Uiso
 # Methods and functions named after people.
 Abramowitz
 Altomare
+Armijo
 Avrami
 Bergmann
 Borda
