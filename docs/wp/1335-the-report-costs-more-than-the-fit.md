@@ -130,8 +130,9 @@ is (`_final_compile`, #272, builds one more compile at the returned values for a
 Rietveld or Le Bail result, and `report()` reads it), so there the gap is zero. A stage
 rung (`_stage_report`) and a Pawley result read the stage's own compile, whose
 `line_wavelengths` are the λ the stage started from, so the gap there is the λ the
-stage moved. `CompiledModel.line_wavelengths` bounds that move at 215 ppm of λ, about
-8e-4 of a width at 2θ = 150°; that figure is the field's own, not a measurement on a fit.
+stage moved. The comment on `CompiledModel.line_wavelengths` quotes one such move as an
+example of a small one (215 ppm of λ is 0.09° at 2θ = 150° with a 0.30° FWHM); it bounds
+nothing, and the gap was not measured on a fit.
 
 ## Non-goals
 
