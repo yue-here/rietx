@@ -301,13 +301,16 @@ which Yue decided on 2026-11-29.
       Superseded in part 2026-11-29: C8 and C11 are built in Mike's PR #1410. The rung
       fields, `fit:refit` and C10 q1 are the next task. The rows waiting on X14 are the
       four `PARAMETRIC_FORM_REJECTED`/`PARAMETRIC_TARGET_UNSEEN` rows.
-- [ ] The 2026-11-21/22 settlements written into the table (`../milestones/generality.md`
+- [x] The 2026-11-21/22 settlements written into the table (`../milestones/generality.md`
       § Decisions, its WP-2003 entries). `SequentialRefinement.fit:refit` at tier 2, value
       `"single"`. `SeriesEntry.rungs_tried` and `.rungs_raised` at tier 3, approved
       2026-11-22. `SeriesResult.relative_paths` and `.angle_paths` moved from
       `_audit.OTHER_RECORD_FIELDS` to tier-1 action rows. A tier-1 hand row for
       `MultiHistogramRefinement.fit:weights`. `SeriesEntry.rung`'s grounds name the full-cost
-      criterion and the `max_iter` tie.
+      criterion and the `max_iter` tie. Landed 2026-11-29. `SeriesEntry.rung` already named
+      both. `fit:weights` cannot be a table row, since `MultiHistogramRefinement.fit` is no
+      `DEFAULT_SEATS` seat, so it is a hand row in `2003-batch/rows.json` (B14's precedent),
+      as `SharingMap.is_shared`'s unsettled note is.
 - [ ] `_better`'s fallback ranks two attempts whose σ differ by the data rows' χ² under the
       pattern's own σ (`PatternData.sig()`, before WP-1309's widening), never Rwp under two
       σ. Settled by Claude 2026-11-21. Where the two σ agree the order must be today's.

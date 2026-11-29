@@ -606,10 +606,10 @@
   "grounds": "The ladder's record; tiered with _ladder.",
   "demotion": null,
   "dissenter": "none found",
-  "applied": false,
+  "applied": true,
   "decision": "with _ladder",
   "class": "C2",
-  "ruling": "2026-10-26: the batch's pick, settled by Claude under the maintainer's delegation against DESIGN.md § Rules. Relabelled 2026-11-02: evidence, not the maintainer's ruling; a tier-3 approval and any change to what a reader receives go to the maintainer"
+  "ruling": "2026-10-26: the batch's pick, settled by Claude under the maintainer's delegation against DESIGN.md § Rules. Relabelled 2026-11-02: evidence, not the maintainer's ruling; a tier-3 approval and any change to what a reader receives go to the maintainer | 2026-11-22: ruled by Yue, tier 3 approved and dated 2026-11-22 (docs/milestones/generality.md § Decisions). Applied 2026-11-29."
  },
  {
   "name": "rietx.schemas.sequential.SeriesEntry.rungs_raised",
@@ -621,10 +621,10 @@
   "grounds": "The ladder's record; tiered with _ladder.",
   "demotion": null,
   "dissenter": "none found",
-  "applied": false,
+  "applied": true,
   "decision": "with _ladder",
   "class": "C2",
-  "ruling": "2026-10-26: the batch's pick, settled by Claude under the maintainer's delegation against DESIGN.md § Rules. Relabelled 2026-11-02: evidence, not the maintainer's ruling; a tier-3 approval and any change to what a reader receives go to the maintainer"
+  "ruling": "2026-10-26: the batch's pick, settled by Claude under the maintainer's delegation against DESIGN.md § Rules. Relabelled 2026-11-02: evidence, not the maintainer's ruling; a tier-3 approval and any change to what a reader receives go to the maintainer | 2026-11-22: ruled by Yue, tier 3 approved and dated 2026-11-22 (docs/milestones/generality.md § Decisions). Applied 2026-11-29."
  },
  {
   "name": "rietx.sequential.RESEED_FACTOR",
@@ -967,10 +967,10 @@
   "grounds": "Inside practice, and the collapsed refit is only the ladder's first rung: a rejected one escalates to the staged plan.",
   "demotion": null,
   "dissenter": "on cost: trigger-series, where the staged plan is cheaper (1253 against 1603 nfev, WP-1127); rietx alone stages the first pattern",
-  "applied": false,
+  "applied": true,
   "decision": "confirm tier 2 (not applied: it sets the ladder's first rung, whose rungs C2 rules)",
   "class": "C2",
-  "ruling": "2026-10-26: the batch's pick, settled by Claude under the maintainer's delegation against DESIGN.md § Rules. Relabelled 2026-11-02: evidence, not the maintainer's ruling; a tier-3 approval and any change to what a reader receives go to the maintainer"
+  "ruling": "2026-10-26: the batch's pick, settled by Claude under the maintainer's delegation against DESIGN.md § Rules. Relabelled 2026-11-02: evidence, not the maintainer's ruling; a tier-3 approval and any change to what a reader receives go to the maintainer | 2026-11-21: settled by Claude under established practice, tier 2 (docs/milestones/generality.md § Decisions). Applied 2026-11-29."
  },
  {
   "name": "rietx.sequential.SequentialRefinement.fit:two_theta_limits",
@@ -1468,11 +1468,11 @@
   "grounds": null,
   "demotion": null,
   "dissenter": "none found",
-  "applied": false,
+  "applied": true,
   "decision": null,
   "class": "C4",
   "row_note": "no row: arithmetic inside the scans; its record SeriesResult.relative_paths and angle_paths sits outside _audit.RECORD_SCHEMAS",
-  "ruling": "2026-10-26: the batch's pick, settled by Claude under the maintainer's delegation against DESIGN.md § Rules. Relabelled 2026-11-02: evidence, not the maintainer's ruling; a tier-3 approval and any change to what a reader receives go to the maintainer"
+  "ruling": "2026-10-26: the batch's pick, settled by Claude under the maintainer's delegation against DESIGN.md § Rules. Relabelled 2026-11-02: evidence, not the maintainer's ruling; a tier-3 approval and any change to what a reader receives go to the maintainer | 2026-11-21: settled by Claude under arithmetic and the table's own rule: its record fields SeriesResult.relative_paths and .angle_paths become tier-1 action rows (docs/milestones/generality.md § Decisions). Applied 2026-11-29."
  },
  {
   "name": "rietx.sequential.SequentialRefinement._fit_one.declared_wavelengths",
@@ -1712,7 +1712,7 @@
   "decision": "add the seat or a hand row; confirm the citation is read before tier 2 is written",
   "class": "C10",
   "row_note": "no row today: SharingMap is not a DEFAULT_SEATS seat; a hand row (B14) or a seat",
-  "ruling": "2026-10-26: the batch's pick, settled by Claude under the maintainer's delegation against DESIGN.md § Rules. Relabelled 2026-11-02: evidence, not the maintainer's ruling; a tier-3 approval and any change to what a reader receives go to the maintainer"
+  "ruling": "2026-10-26: the batch's pick, settled by Claude under the maintainer's delegation against DESIGN.md § Rules. Relabelled 2026-11-02: evidence, not the maintainer's ruling; a tier-3 approval and any change to what a reader receives go to the maintainer | 2026-11-21: not settled. Its tier needs a survey of what each program shares across histograms by default, and docs/practice.md has none (docs/milestones/generality.md § Decisions)."
  },
  {
   "name": "rietx.multi.MultiHistogramRefinement.fit:weights",
@@ -1724,11 +1724,11 @@
   "grounds": null,
   "demotion": null,
   "dissenter": "none found",
-  "applied": false,
+  "applied": true,
   "decision": "add the seat or a hand row",
   "class": "C10",
   "row_note": "no row today: not a DEFAULT_SEATS seat; a hand row (B14) or a seat",
-  "ruling": "2026-10-26: the batch's pick, settled by Claude under the maintainer's delegation against DESIGN.md § Rules. Relabelled 2026-11-02: evidence, not the maintainer's ruling; a tier-3 approval and any change to what a reader receives go to the maintainer"
+  "ruling": "2026-10-26: the batch's pick, settled by Claude under the maintainer's delegation against DESIGN.md § Rules. Relabelled 2026-11-02: evidence, not the maintainer's ruling; a tier-3 approval and any change to what a reader receives go to the maintainer | 2026-11-21: settled by Claude, tier 1, recorded here as a hand row (B14: the table holds walked seats only, and MultiHistogramRefinement.fit is none) (docs/milestones/generality.md § Decisions). Applied 2026-11-29."
  },
  {
   "name": "rietx.multi.MultiHistogramRefinement._ticks.extra_components",

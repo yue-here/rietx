@@ -565,7 +565,6 @@ OTHER_RECORD_FIELDS: frozenset[str] = frozenset({
     "rietx.schemas.sequential.SeriesEntry.status",
     "rietx.schemas.sequential.SeriesEntry.tree_id",
     "rietx.schemas.sequential.SeriesEntry.x",
-    "rietx.schemas.sequential.SeriesResult.angle_paths",
     "rietx.schemas.sequential.SeriesResult.atom_labels",
     "rietx.schemas.sequential.SeriesResult.backward",
     "rietx.schemas.sequential.SeriesResult.diagnostics",
@@ -576,7 +575,6 @@ OTHER_RECORD_FIELDS: frozenset[str] = frozenset({
     "rietx.schemas.sequential.SeriesResult.n_failed",
     "rietx.schemas.sequential.SeriesResult.phase_names",
     "rietx.schemas.sequential.SeriesResult.provenance",
-    "rietx.schemas.sequential.SeriesResult.relative_paths",
     "rietx.schemas.sequential.SeriesResult.x_label",
 })
 
@@ -3206,6 +3204,20 @@ ROWS: tuple[Row, ...] = (
                   "alternatives live in the field's help entry. The summary prints one line naming "
                   "the largest gaps and the field (2003-batch/batch.md, C5 q1, ruled by the "
                   "maintainer 2026-11-03)")),
+    Row("rietx.schemas.sequential.SeriesResult.relative_paths", "action", tier=1,
+        ambiguity=1,
+        evidence=("arithmetic: a coordinate DOF measured from where its fit began, or a "
+                  "rigid-body rotation DOF, is a step and has no position to compare across "
+                  "patterns, so the scans leave it out of direction_gaps and steps and judge "
+                  "the coordinate rows (sequential._relative_paths; WP-1317, WP-1333). Moved "
+                  "from OTHER_RECORD_FIELDS, settled by Claude 2026-11-21 on the generality "
+                  "judge's 2026-11-03 finding (docs/milestones/generality.md § Decisions)")),
+    Row("rietx.schemas.sequential.SeriesResult.angle_paths", "action", tier=1,
+        ambiguity=1,
+        evidence=("arithmetic: a moment angle is compared across patterns modulo a turn "
+                  "(sequential._angle_paths, #604). Moved from OTHER_RECORD_FIELDS, settled "
+                  "by Claude 2026-11-21 on the generality judge's 2026-11-03 finding "
+                  "(docs/milestones/generality.md § Decisions)")),
     Row("rietx.schemas.sequential.SeriesResult.steps", "action", tier=1, ambiguity=3,
         evidence=("arithmetic: every refined path's step between consecutive accepted "
                   "patterns over the later fit's esd, largest first and no threshold "
@@ -3236,8 +3248,17 @@ ROWS: tuple[Row, ...] = (
                  "own, settled by Claude 2026-11-22 as WP-2081 question 4's option A and "
                  "approved by the maintainer with PR #1778 on 2026-11-22."),
         approved="2026-11-22"),
-    Row("rietx.schemas.sequential.SeriesEntry.rungs_tried", "action"),
-    Row("rietx.schemas.sequential.SeriesEntry.rungs_raised", "action"),
+    Row("rietx.schemas.sequential.SeriesEntry.rungs_tried", "action", tier=3, ambiguity=1,
+        evidence=("records every rung attempted, in ladder order (sequential.py _chain); "
+                  'WP-1051 on IUCr CPD sample 1: warm-collapsed 838-904 iterations, warm-staged 1623, cold 2863 (sequential.py:550-555); no program restarts a pattern by itself (docs/practice.md § Sequential refinement); no arm quarantined anything on eight families (2003-batch/reseed.md), so the give-up point rests on the injected divergence (tests/test_sequential.py)'),
+        grounds="The ladder's record, so a reader can see whether the kept attempt was the only one; series rule 6 ('each act is recorded'), accepted by the maintainer 2026-11-16. Ruled by the maintainer 2026-11-22 (docs/milestones/generality.md § Decisions, WP-2003's three items answered 2026-11-22, item 1).",
+        approved="2026-11-22"),
+    Row("rietx.schemas.sequential.SeriesEntry.rungs_raised", "action", tier=3, ambiguity=1,
+        evidence=("records each rung that raised, with repr(exc); a raised rung escalates "
+                  "like a diverged one (WP-1333, issue #224); "
+                  'WP-1051 on IUCr CPD sample 1: warm-collapsed 838-904 iterations, warm-staged 1623, cold 2863 (sequential.py:550-555); no program restarts a pattern by itself (docs/practice.md § Sequential refinement); no arm quarantined anything on eight families (2003-batch/reseed.md), so the give-up point rests on the injected divergence (tests/test_sequential.py)'),
+        grounds="The ladder's record, so a reader can see whether the kept attempt was the only one; series rule 6 ('each act is recorded'), accepted by the maintainer 2026-11-16. Ruled by the maintainer 2026-11-22 (docs/milestones/generality.md § Decisions, WP-2003's three items answered 2026-11-22, item 1).",
+        approved="2026-11-22"),
     Row("rietx.schemas.sequential.SeriesEntry.seeded_from", "action", tier=3, ambiguity=1,
         evidence=("WP-1051's quarantine (sequential.py _chain): a rejected kept attempt "
                   "(diverged, or an error-level code since C2 q5, settled by Claude 2026-10-26) seeds no "
@@ -7287,7 +7308,20 @@ ROWS: tuple[Row, ...] = (
                  "still is a fact outside the pattern (series rule 4). Tier 3 with the "
                  "plan kept, ruled 2026-11-22."),
         approved="2026-11-22"),
-    Row("rietx.sequential.SequentialRefinement.fit:refit", "default", value="single"),
+    Row("rietx.sequential.SequentialRefinement.fit:refit", "default", tier=2, ambiguity=1,
+        value="single",
+        evidence=("a warm rung fits in one stage freeing the set its neighbour's fit "
+                  "converged; GSAS-II and EasyDiffraction fit every pattern of a series with "
+                  "one vary list (checked in source), FullProf reuses one set of codes for "
+                  "every pattern (inferred; docs/practice.md § Sequential refinement, § A "
+                  "stage that fixes a parameter); no surveyed program stages each pattern. "
+                  "Dissent: McCusker et al. (1999), BGMN and MAUD stage a first fit, and none "
+                  "speaks to a series. A rejected warm rung still climbs to the staged plan "
+                  "(series rule 6), and a plan that fixes is refit stage by stage (WP-2208). "
+                  "Settled by Claude 2026-11-21 under established practice "
+                  "(docs/milestones/generality.md § Decisions); agrees with the maintainer's "
+                  "2026-11-19 ruling on WP-2224 that a re-fit stages only when it frees what "
+                  "the converged fit left fixed")),
     Row("rietx.sequential.SequentialRefinement.fit:two_theta_limits", "default", tier=2,
         ambiguity=1, value=None,
         evidence=("the single fit's default (rietx.refine.Refinement.fit:two_theta_limits), "
@@ -8609,13 +8643,10 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "rietx.schemas.plan.PlanSpec:correlation_guard",
     "rietx.schemas.results.HIGH_CORRELATION_MAX",
     "rietx.schemas.results._cap_one_code.suggestion",
-    "rietx.schemas.sequential.SeriesEntry.rungs_raised",
-    "rietx.schemas.sequential.SeriesEntry.rungs_tried",
     "rietx.schemas.suggest.SUGGEST_ABSORPTION_MAX",
     "rietx.schemas.suggest.SUGGEST_GROUP_R2",
     "rietx.schemas.suggest.SUGGEST_MIN_GAIN",
     "rietx.sequential.SequentialRefinement.fit:labels",
-    "rietx.sequential.SequentialRefinement.fit:refit",
     "rietx.sequential.SequentialRefinement.fit:x",
     "rietx.sequential.SequentialRefinement.fit:x_label",
     "rietx.solve.cost.NAMED_REFLECTIONS",
