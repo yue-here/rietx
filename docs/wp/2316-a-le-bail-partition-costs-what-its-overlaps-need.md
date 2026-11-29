@@ -196,6 +196,42 @@ partition's cost. `test_lebail_alternation.py` is a natural second timing case.
   partitions are absent. The figures above are probe 1's; this WP's "before"
   and its 10× target are re-read on the new case. WP-2317's Context has the
   new range.
+- **From the tutorial 03 probe, 2026-11-29 (main `1ef7e2108`, macOS arm64, `[dev]`).**
+  Tutorial 03 (`examples/tutorials/03_peaks_indexing_lebail.py`) simulates aragonite
+  (COD 9000229, Pmcn) with the tanθ Lorentzian term Y at 0 and no axial asymmetry. It
+  Le Bail-fits the indexed cell in Pmmm. Pmmm keeps the reflections that Pmcn's glides
+  remove. There Y follows the number of Le Bail passes, and the peak-window cut barely
+  moves it. At one pass, 2 % and 0.1 % windows put Y 0.001° apart. One more pass at 2 %
+  moves it 0.008°. Six passes walk it to zero and past at either cut. Started from the
+  CIF's cell in Pmcn, rietx's Y walks as far (table, Y in degrees).
+
+  | Le Bail fit | pass 1 | pass 2 | pass 6 |
+  |---|---|---|---|
+  | Pmmm, no closing stage (the default) | −0.0202(59) | −0.0118(61) | −0.0029(74) |
+  | Pmmm, closing stage at 2e-2 | −0.0118(61) | −0.0056(70) | +0.0014(76) |
+  | Pmmm, closing stage at 1e-3 | −0.0127(52) | −0.0035(48) | +0.0060(46) |
+  | Pmcn, no closing stage | −0.0142(36) | −0.0036(29) | +0.0118(31) |
+  | Pmcn, closing stage at 1e-3 | −0.0079(29) | +0.0030(26) | +0.0116(27) |
+
+  The tutorial's −0.0202 is 3.4 esd below the truth, where v1.12.0 gave −0.0052(56). The
+  bisect lands on #1708 (WP-2222), which turned the default closing stage off and so took
+  one pass out of the fit; Y there was −0.0436(139). It came back to −0.0201 at the merge
+  of #1881 (R7), most likely through R7's re-solve on fresh windows (not isolated).
+  Turning off R7's slack sizing or R6's intermediate tolerance on main moves Y by under
+  1e-4°. A Rietveld fit with the true structure lands on zero at both cuts, +0.0020(29)
+  and +0.0013(27).
+
+  Other programs on the same pattern, in Pmmm: GSAS-II 5.8.4 gives −0.074(6) at its own
+  cut (12 esd, Rwp 10.6 %) and +0.0005(30) at 6 FWHM. FullProf 8.20 sits on its floor at
+  zero with `Wdt` = 6 and gives +0.051(2) with `Wdt` = 20. In Pmcn both land within
+  0.0011° of zero. Per-code detail and the foreign-code defects are in `docs/practice.md`
+  § A Le Bail fit in a group with extra reflections.
+
+  So in a group with extra reflections a Le Bail check's profile terms are not a
+  measurement, in any program tried. In rietx they also depend on the pass count, and in
+  the true group too. That bears on this WP's question of how a staged Le Bail fit
+  converges. Alternating solves and partitions had not reached a fixed point after six
+  passes in either group.
 
 ## Non-goals
 
