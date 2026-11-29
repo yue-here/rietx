@@ -234,6 +234,7 @@ DEFAULT_SEATS: dict[str, int] = {
     "rietx.indexing.kvector.score_kvector": 2007,
     "rietx.indexing.kvector.score_kgrid": 2007,
     "rietx.indexing.kvector.kgrid_null": 2007,
+    "rietx.indexing.kvector.kgrid_bound": 2007,
     "rietx.indexing.kvector.kvector_equivalents": 2007,
     "rietx.crystallography.representation.subgroups.maximal": 2006,
 }
@@ -1059,15 +1060,32 @@ ROWS: tuple[Row, ...] = (
                   "check whatever trades against it before quoting an ADP, an occupancy or "
                   "a scale")),
     Row("FROZEN_COMPILE_STALE", "code"),
+    Row("FULLPROF_BINDING_LIMIT_NOT_APPLIED", "code", tier=1, ambiguity=1,
+        evidence=("arithmetic: fires once per LINE-47 hard limit (FullProf manual p. 126) "
+                  "that limit_readings does not apply and whose value, the first from the "
+                  "top carrying its parameter number at multiplier +1, lies on or past an "
+                  "end of the interval as the file prints both; FullProf clamps such a "
+                  "parameter in least squares (fp2k 8.20 on its own ce1.pcr, "
+                  "docs/practice.md), so a value on the limit is an answer that rested on it, "
+                  "and a value past it is one FullProf, rerun on the file, would hold at "
+                  "the limit (a reading: practice.md does not state the starting value); the "
+                  "level is io/CLAUDE.md's for a flag the model cannot honour; acts on "
+                  "nothing"),
+        response="warning",
+        responds=("before comparing a refined cell, Biso, scale or coordinate with the "
+                  "file's, hold the named parameter inside the limit (its min and max) "
+                  "or say the two fits differ by it"),
+        scope=("all",)),
     Row("FULLPROF_LIMITS_NOT_APPLIED", "code", tier=1, ambiguity=1,
-        evidence=("info; a record of what a read did not carry: the file's Nre count "
-                  "declares LINE-47 hard limits (FullProf manual p. 126, NUMPAR "
-                  "LowLIMIT HighLIMIT), which the reader reads onto "
-                  "FullProfModel.parameter_limits and applies to no bound; fires "
-                  "exactly when Nre > 0 and diagnostics= is passed; acts on nothing"),
+        evidence=("info; a record of what a read did not carry: fires once per LINE-47 "
+                  "hard limit (FullProf manual p. 126, NUMPAR LowLIMIT HighLIMIT) that "
+                  "limit_readings does not apply, where the file's value is inside it, "
+                  "with the reason (no entry in FullProf's units, March r or W at 0, a "
+                  "multiplier other than +1, IBOUND 1, a symmetry-tied cell entry); "
+                  "acts on nothing"),
         response="info",
-        responds=("decide per limit whether the parameter it names should be held "
-                  "inside it, and set that Parameter's min and max if so"),
+        responds=("decide whether the parameter it names should be held inside the "
+                  "limit, and set that Parameter's min and max if so"),
         scope=("all",)),
     Row("FULLPROF_MAGNETIC_PHASE_OMITTED", "code", tier='caller', ambiguity=1,
         evidence=('caller: raised only under nuclear_only=True (fullprof.py to_structure '
@@ -2575,7 +2593,14 @@ ROWS: tuple[Row, ...] = (
                   "one family); reported only for the last stage and the one before a "
                   "closing stage, since the calibrate guide's sample_profile stage ends "
                   "at 12 % and the stages after it repair it (one synthetic fit; this "
-                  "stage selection is the session's judgement, not yet ruled)"),
+                  "stage selection is the session's judgement, not yet ruled); since "
+                  "WP-2317 R7 a stage past its fraction re-solves once on fresh windows, "
+                  "so this reads the second solve: the runaway re-solves at axial_sl 558 "
+                  "to a loss under 2 % and is silent here, recorded as "
+                  "StageResult.window_refit_loss 73 %; a fit still fires it where the "
+                  "re-solve is declined (a declared window_slack_deg 0 on a synthetic "
+                  "stage moving cell, zero and width: 45 %, "
+                  "test_window_loss.test_a_fit_whose_last_stage_outgrew_its_windows_reports_them)"),
         grounds=("No surveyed program reports this: GSAS-II, MAUD, RIETAN-FP and "
                  "EasyDiffraction resize every evaluation, TOPAS rebuilds its buffer past "
                  "a width tolerance, FullProf never does, BGMN documents no rule. The "
@@ -3063,6 +3088,44 @@ ROWS: tuple[Row, ...] = (
                  "converges when a closing stage follows it (WP-2045 option 5, ruled "
                  "2026-10-24)."),
         approved="2026-11-01"),
+    Row("rietx.schemas.results.StageResult.shift_over_esd_tol", "action", tier=2, ambiguity=1,
+        evidence=("the record of the shift test PlanSpec:shift_over_esd_tol and "
+                  "run_stage:shift_over_esd_tol run (those rows' evidence), written by the "
+                  "three stage runners on every stage, None where the stage stopped on its "
+                  "ftol alone; termination reads shift_over_esd where the test ended the solve"),
+        grounds=("Records the action rather than taking one, for StageResult.ftol's reason: "
+                 "a consumer comparing two fits needs to know how each was converged, and a "
+                 "cherry-pick replays the recorded stop (R6, ruled 2026-11-27)."),
+        approved="2026-11-27"),
+    Row("rietx.schemas.results.StageResult.window_refit_loss", "action", tier=3, ambiguity=1,
+        evidence=("the share of Bragg intensity the stage's first windows dropped at its first "
+                  "answer (fresh windows against frozen, window_loss's measure) when it passed "
+                  "the stage's window fraction and the answer, on windows sized there, fits "
+                  "better than the stage's start on its own (refine._improved_on_fresh_windows), "
+                  "so the stage solved once more on windows sized there; without that test the "
+                  "Le Bail alternation's +2 % start ran past 3208 s against the base's 246 s, "
+                  "a re-solved runaway profile stage widening its peaks; written by both of Refinement's stage runners, None on a stage that "
+                  "did not re-solve, a stage with a declared window_slack_deg, a non-finite stop "
+                  "and every joint-fit stage. Measured 2026-11-27 (development data): from a "
+                  "cell 0.3 % long it fired once in 4 families (SRM 660c, 291 -> 278 residual "
+                  "evaluations in the whole fit), from the protocols' starts and a zero 0.1 deg "
+                  "off never; on the cpd-1b runaway of "
+                  "tests/test_acceptance_sequential.py it reads 73 % and the second solve stays "
+                  "at axial_sl 558; on the guides' profile stages that widen their peaks it "
+                  "reads 2.2-4.4 %.  What the re-solve moves: a solo width stage reads a "
+                  "synthetic 400 A size as 400.35 and 401.91 A where the stale windows read "
+                  "about 409 (tests/test_joint_report.py); the paired and unpaired dBIC "
+                  "branches of examples/guides/next.py, 148 apart on the stale answer, agree; "
+                  "a hold of the zero and W the stale windows caused is released "
+                  "(tests/test_instrument_hold_noise.py)"),
+        grounds=("Ruled 2026-11-27 (WP-2317 R7): windows stay frozen within a solve, and a "
+                 "stage that ends past its own fraction re-solves once on fresh windows.  Kind 1: "
+                 "an answer computed on windows that miss its peaks is an arithmetic error.  "
+                 "GSAS-II, MAUD, RIETAN-FP and EasyDiffraction rebuild their windows every "
+                 "evaluation and TOPAS's peak buffer tracks positions; FullProf freezes them "
+                 "for a run, and its user's next run is this re-solve (docs/practice.md § Room "
+                 "for a peak to move inside its window)."),
+        approved="2026-11-27"),
     Row("rietx.schemas.results.StageResult.window_area_tol", "action", tier=2, ambiguity=1,
         evidence=("the record of the closing stage PlanSpec:closing_window_tol runs (that "
                   "row's evidence: BGMN's closing run by default), written by both stage "
@@ -4042,6 +4105,12 @@ ROWS: tuple[Row, ...] = (
                   'invariants (|G| = multiplicity x |stabiliser|) over all 564 settings with it, '
                   'and ::test_the_guard_message_names_the_invariant shows a loose value (0.4) '
                   'breaks them')),
+    Row("rietx.crystallography.symmetry._D_TIE_REL", "constant", tier=1, value=1e-12,
+        evidence=('numerical floor: reflections of equal d in every cell compute d a few ulps '
+                  'apart, so 1e-12 relative is float equality and orders nothing the data could '
+                  'separate; it only keeps such ties in orbit order (WP-2315, Linux swapped '
+                  "LaB6's 221/300 between two compiles); tests/test_pawley_lattice_merge.py "
+                  '::test_equal_d_keeps_input_order_whichever_way_the_last_ulp_falls')),
     Row("rietx.crystallography.symmetry._GAMMA_HEX", "constant", tier=1, value=120.0,
         evidence=('physics: a hexagonal or trigonal gamma on hexagonal axes is 120 deg by the '
                   "lattice's symmetry (symmetry.py:582-583)")),
@@ -4190,6 +4259,22 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.indexing.engines._INDEX_MIN_DEFECT", "constant", value=1e-06),
     Row("rietx.indexing.engines._INDEX_MIN_ROWS", "constant", value=15000),
     Row("rietx.indexing.extinction.DECISIVE_DELTA_BIC", "constant", value=10.0),
+    Row("rietx.indexing.extinction.SILENT_POSITIONS_UNDECIDED", "constant", tier=3, value=2,
+        evidence=("best_or_none() names the leading class only when the runner-up's ΔBIC exceeds "
+                  "it by more than max(DECISIVE_DELTA_BIC, value·ln N + d), d the tested positions "
+                  "where the two differ. Under nested Pawley scoring each such position moves ΔBIC "
+                  "by z² − ln N, so a silent one buys ln N and nothing else (Schwarz 1978), and d "
+                  "is the mean of the χ²_d chance gives d silent positions: arithmetic. The value is "
+                  "ours: PbSO4 X-ray (Hill 1992) names P c - a over P c - n on two silent positions "
+                  "(17.0 at N 5800). Rebuilt WP-2076 sweep, 974 rows within 600 ppm: right/none/"
+                  "wrong 858/105/11 at 10, 634/339/1 here. Real: PbSO4 X-ray (Hill 1992) and CuCr2O4 289 K "
+                  "(11-BM) wrong -> None; Si 640c (11-BM, N 40 001) right -> None; corundum (SRM 676a), "
+                  "NAC keep; the other real patterns unchanged at every margin. Fails: synthetic "
+                  "P 2_1/c x0.995 stays wrong (three silent positions, lead 23.6 over 18.8). All "
+                  "development data. Measured on one synthetic family (rietx forward model, Cu "
+                  "Bragg-Brentano, Ca/Si/O) and thirteen real patterns, untested beyond."),
+        grounds="Ruled by Yue 2026-11-13: 2·ln N + d, strictly exceeded, as max(DECISIVE_DELTA_BIC, 2·ln N + d)",
+        approved="2026-11-13"),
     Row("rietx.indexing.extinction.REFERENCE_NET_RWP_MAX", "constant", tier=3, value=0.7071,
         evidence=("Statistic: Toby (2006)'s background-subtracted Rwp over the picker's "
                   "envelope (the envelope is rietx's own). Right or nearly right cells read "
@@ -4580,6 +4665,16 @@ ROWS: tuple[Row, ...] = (
                  "first recorded invariant, a class with no conditional form (the generality "
                  "judge, 2026-10-22)."),
         approved="2026-10-21"),
+    Row("rietx.model.forward.PAWLEY_GROUP_SCALE_FLOOR_REL", "constant", tier=1, value=1e-4,
+        evidence=("numerical floor (WP-2311): an overlap group's restraint scale is never "
+                  "under this fraction of its phase's largest on-data intensity, so it is "
+                  "relative to the phase and never read off a seed the partition emptied; "
+                  "it replaced an absolute 1e-10 that weighed an emptied group's rows at 5e9 "
+                  "and left its sum where the seed put it.  Synthetic LaB6, declared background "
+                  "1x, 10x and 100x the data: every value from 1 to 1e-8 gives the true start's "
+                  "fit (cost 3415.253, the same widths), 1e-9 locks again; the scale test in "
+                  "tests/test_pawley.py pins the answer under a background start 100x high and "
+                  "under intensity and sigma rescaled by 1e-3")),
     Row("rietx.model.forward.PAWLEY_OFF_DATA_SCALE_FLOOR", "constant", tier=3, value=1.0,
         evidence=("WP-1459 (outside PR #453): the off-data ridge is as wide as the phase's "
                   "largest on-data intensity; the floor of 1 has no stated source and binds "
@@ -4612,7 +4707,8 @@ ROWS: tuple[Row, ...] = (
         grounds=("On three default paths: the peak picker's duplicate and unresolved flags, "
                  "the line screen's testable mask, and "
                  "since WP-2011 every index_pattern validation, where an overlapped group gets "
-                 "an equal-split restraint and is flagged PAWLEY_OVERLAP_UNRESOLVED rather than "
+                 "an equal-F² restraint (an equal split before WP-2315; the sweeps here predate it) "
+                 "and is flagged PAWLEY_OVERLAP_UNRESOLVED rather than "
                  "split confidently.  The validation reads the group's sum, which the restraint "
                  "leaves free, and its readings did not move over 0.25-1.0; kept at 0.5 "
                  "(WP-2011 ruling 3, 2026-10-28)."),
@@ -4680,14 +4776,64 @@ ROWS: tuple[Row, ...] = (
                  "ruled 2026-10-22)."),
         approved="2026-10-22"),
     Row("rietx.model.forward.WINDOW_MIN_DEG", "constant", tier=3, value=0.3,
-        evidence=("minimum window half-width, the room a peak has to move within one stage; "
-                  "measured 2026-10-21 on SRM 660c, FAP, cpd-1a and 11-BM NAC from starts near "
-                  "each answer and a zero 0.1 deg off: largest move 0.21 deg (1.4x margin, "
-                  "tests/test_window_domain.py); untested from a cell off its answer, where 0.3 % "
-                  "moves a 120 deg peak about 0.6 deg, and a peak leaving its window is silent"),
+        evidence=("uniform movement slack of every compile but the staged runner's stage "
+                  "compiles for a stage a later one refits: the stage whose answer is the "
+                  "result, a stage run on its own, a fresh compile at an answer, a joint fit, "
+                  "a declared shift equation, and the ceiling of the slack sized from what a "
+                  "stage frees (WINDOW_MOVE_FWHM, WP-2317 R7); measured 2026-10-21 on SRM 660c, "
+                  "FAP, cpd-1a and 11-BM NAC from starts near each answer and a zero 0.1 deg "
+                  "off: largest move 0.21 deg; from every cell length 0.3 % long, 0.68 deg "
+                  "(FAP), 0.87 (cpd-1a) and 1.15 (SRM 660c) in one stage, past it, with the "
+                  "protocol's answer unchanged since later stages recompile (2026-11-27, "
+                  "tests/test_window_domain.py, all four development data). Its tail room is "
+                  "load-bearing beyond movement: sized by WINDOW_MOVE_FWHM on a plan's last stage, the "
+                  "series guide's cell esds doubled and Rwp rose 4.1 -> 4.8 %, so the answer stage "
+                  "keeps it"),
         grounds=("A numerical setting whose domain test covers less than the domain it claims; "
-                 "tier 3 under B10 option 2 (ruled 2026-10-19) until that is measured."),
+                 "tier 3 under B10 option 2 (ruled 2026-10-19).  The cell start is measured "
+                 "since WP-2317; Refinement's runners re-solve a stage once when its window "
+                 "loss passes the stage's fraction, which covers a peak that moved or widened "
+                 "past it.  A joint fit has no re-solve, and the shift-equation stage was not "
+                 "measured from the cell start."),
         approved="2026-10-19"),
+    Row("rietx.model.forward.WINDOW_MOVE_FWHM", "constant", tier=3, value=3.0,
+        evidence=("movement allowance per position family a stage frees, in the peak's own FWHM, "
+                  "shaped by each family's 2theta dependence, plus half a point step, capped at "
+                  "WINDOW_MIN_DEG (WP-2317 R7); applied only to a stage every path of which a "
+                  "later stage of its plan frees again (strategy.staged.refit_later); measured 2026-11-27 on SRM 660c, FAP, cpd-1a and 11-BM NAC "
+                  "(all development data) and four Nb18W16O93 bench cases: largest stage "
+                  "movement 1.17 FWHM from the protocols' starts, 2.43 FWHM from a zero 0.1 deg "
+                  "off (cpd-1a zero_disp), every reflection inside its own slack; at 3 no stage "
+                  "re-solves from either start, at 1.5 SRM 660c re-solves from both (76 -> 86 "
+                  "and 98 -> 109 residual evaluations in the whole fit); from a cell 0.3 % long "
+                  "one stage of 4 families re-solves (SRM 660c); against the uniform 0.3 deg on "
+                  "the same starts, declared-stage points per evaluation 0.20-0.22x on NAC, "
+                  "0.76-0.85x on SRM 660c, 0.98-0.99x on FAP, cpd-1a and the bench cases, and "
+                  "every answer within 0.06 esd, background coefficients 0.08 "
+                  "(tests/test_window_domain.py, tests/test_window_slack.py); two series against "
+                  "the uniform 0.3 deg with the re-solve kept, shifts in esd over starts nudged "
+                  "1e-12 (2026-11-28, WP-2317, development data): the cpd-1 chain (8 lab patterns, "
+                  "qpa_plan with its closing stage, every warm stage sized; 11 starts, 360 "
+                  "quantities) moves no quantity's mean past 0.059 esd and no single pair past "
+                  "0.31, inside the 0.35 a rounding-level change gives on that chain; the CuCr2O4 "
+                  "ramp (17 11-BM patterns, mccusker_default with the closing stage declared, "
+                  "every warm stage sized; 5 starts, 425 quantities) moves none past 0.005 esd, "
+                  "and on its default route, where only the first pattern's stages size, 0.001"),
+        grounds=("Ours, a speed setting (Rule 5, Arithmetic accuracy).  A stage re-solves once "
+                 "on fresh windows when its window loss passes its fraction (R7, ruled "
+                 "2026-11-27, WP-2317), never a third time; a second solve still past it is "
+                 "warned only on the last stages (STAGE_WINDOWS_STALE).  So the allowance sets "
+                 "how often the re-solve is paid, and the measured answers moved under a tenth "
+                 "of an esd against the uniform slack's.  Widening peaks and a growing axial "
+                 "extent lose the 0.3 deg headroom they had and are covered by the re-solve "
+                 "alone.  3 is the smallest whole multiple covering every measured warm and "
+                 "cold-zero movement.  The value is Claude's under R7's ruling; the generality "
+                 "judge called it weak on 2026-11-28 for want of a series sized against "
+                 "uniform, and on the two series above judged it holds: no systematic "
+                 "departure, under the 0.071 esd the shipped stop and the 0.08 FullProf's "
+                 "leave on the cpd-1 chain.  Not measured: a series from a cold cell start or "
+                 "with a free wavelength."),
+        approved="2026-11-28", approved_by="checked"),
     Row("rietx.model.forward._BASES_CHUNK_ROWS", "constant", tier="invariant", value=128,
         evidence=("chunking of the derivative bases; bit-identical at 1, 7, 128 and 4096 rows on a "
                   "298-row node bucket, every derivative plane and the forward pattern, tchz_pv and "
@@ -5276,6 +5422,16 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.optimize.lm._EIGEN_CUT_PER_ROW", "constant", tier=1, value=2.220446049250313e-16,
         evidence=("numerical floor: eps*m, the rounding error of one inner product over m terms "
                   "(Higham 2002 §3.1; docstring)")),
+    Row("rietx.optimize.lm._SHIFT_CHI2_CAP", "constant", tier=1, value=1.0,
+        evidence=("arithmetic: 1 is chi2_red's expected value under correct weights, so the "
+                  "shift test's esd is never wider than the counting-statistics one and the "
+                  "min() can only stop a fit later than either reading (lm._max_shift_over_esd "
+                  "docstring); on the scaled esd tutorial 05's warm 2 % jump stopped at chi2_red "
+                  "632, Rwp 0.966, and capped reaches Rwp 0.0395 "
+                  "(test_instrument_hold_noise::test_the_tutorials_step_is_reached_warm); GSAS-II "
+                  "5.8.4 prints shift/esd on the GOF-scaled esd and does not stop on it "
+                  "(GSASIIstrMain.py:397-402); the cost is evaluations only: CuCr2O4 ramp 848 "
+                  "against 765 uncapped, cpd-1 453 against 403 (docs/wp/2317-probe/r6/RESULTS.md)")),
     Row("rietx.optimize.lm._INNER_MAX", "constant", tier="invariant", value=18,
         evidence=("answer-invariant: on nine acceptance configurations an iteration that took "
                   "a step tried at most 6 damped trials and a stage's last iteration up to 9 "
@@ -6553,6 +6709,22 @@ ROWS: tuple[Row, ...] = (
                  "floors'; B9, no chosen limit on a quantity that stays physical); the far bound and "
                  "the ceiling are TCHZ_CEILING_DEG's (the sixth round's Q7, ruled 2026-10-21)."),
         approved="2026-10-23"),
+    Row("rietx.schemas.plan.SHIFT_OVER_ESD_TOL", "constant", tier=2, value=0.1,
+        evidence=("McCusker et al. 1999 J. Appl. Cryst. 32, 36-50, 7: a refinement has converged when "
+                  "the largest shift/esd of the final cycle is 0.1 or less, the band "
+                  "optimize.statistics.MAX_SHIFT_CONVERGED quotes (held equal by test); checkCIF "
+                  "raises alert B above 0.10; FullProf stops on shifts under Eps x esd (0.2 or "
+                  "lower) on undamped cycles (docs/practice.md, When a fit stops); read on the "
+                  "undamped Gauss-Newton step, since on the damped one 0.2 and GSAS-II's 1e-3 "
+                  "ended cpd-1f 18 esd off (docs/wp/2317-probe/convnoise/RESULTS.md); against "
+                  "the 1e-9 stop on development data as shipped, macOS arm64 "
+                  "(docs/wp/2317-probe/r6/RESULTS.md): CuCr2O4 ramp 848 against 1 326 "
+                  "evaluations, worst 0.68 esd (1 wt% CuO cell, last pattern), main phase under "
+                  "0.006; cpd-1 chain 453 against 504, worst 0.13 (axial_sl), weight fractions "
+                  "under 0.03; neither chain's departure grows from pattern to pattern; "
+                  "single fits under 0.04 esd, 5-14 % of evaluations saved; esd read at "
+                  "chi2_red capped at 1, since tutorial 05's warm 2 % jump stopped at chi2_red 632 "
+                  "(Rwp 0.966) on the scaled esd")),
     Row("rietx.schemas.plan.PlanSpec:stages", "default", tier=1, ambiguity=1, value=(),
         evidence="arithmetic: the empty container; resolve_plan supplies every plan a fit runs"),
     Row("rietx.schemas.plan.PlanSpec:correlation_guard", "default", value=0.98),
@@ -6615,6 +6787,33 @@ ROWS: tuple[Row, ...] = (
                  "sixth round's Q2 default (option 3, 2026-10-21), which stays the opt-in "
                  "at CLOSING_WINDOW_TOL for an answer to publish."),
         approved="2026-11-19"),
+    Row("rietx.schemas.plan.PlanSpec:shift_over_esd_tol", "default", tier=2, ambiguity=1,
+        value=0.1,
+        evidence=("McCusker et al. 1999 J. Appl. Cryst. 32, 36-50, 7: a refinement has converged when "
+                  "the largest shift/esd of the final cycle is 0.1 or less, the band "
+                  "optimize.statistics.MAX_SHIFT_CONVERGED quotes (held equal by test); checkCIF "
+                  "raises alert B above 0.10; FullProf stops on shifts under Eps x esd (0.2 or "
+                  "lower) on undamped cycles (docs/practice.md, When a fit stops); read on the "
+                  "undamped Gauss-Newton step, since on the damped one 0.2 and GSAS-II's 1e-3 "
+                  "ended cpd-1f 18 esd off (docs/wp/2317-probe/convnoise/RESULTS.md); against "
+                  "the 1e-9 stop on development data as shipped, macOS arm64 "
+                  "(docs/wp/2317-probe/r6/RESULTS.md): CuCr2O4 ramp 848 against 1 326 "
+                  "evaluations, worst 0.68 esd (1 wt% CuO cell, last pattern), main phase under "
+                  "0.006; cpd-1 chain 453 against 504, worst 0.13 (axial_sl), weight fractions "
+                  "under 0.03; neither chain's departure grows from pattern to pattern; "
+                  "single fits under 0.04 esd, 5-14 % of evaluations saved; esd read at "
+                  "chi2_red capped at 1, since tutorial 05's warm 2 % jump stopped at chi2_red 632 "
+                  "(Rwp 0.966) on the scaled esd"),
+        grounds=("Rule 5 Arithmetic accuracy: the accuracy other programs' users publish, read in "
+                 "each quantity's esd; R6 ruled 2026-11-27 ('Start with your recommendation. "
+                 "Consider best practice.'), the level re-settled by Claude the same day under "
+                 "R0 clarified; None in WP-2222's three compounding places (lab_calibrate, a "
+                 "carried Pawley series, the guides that publish numbers).  An ordinary "
+                 "warm-started series keeps 0.1, settled by Claude 2026-11-28 under Rule 5: "
+                 "its departure does not grow along the chain, so it is not a compounding "
+                 "case, and GSAS-II's own sequential stop leaves the same ramp's CuO cell "
+                 "10.5 esd off (docs/wp/2317-probe/foreign_stops/RESULTS.md)."),
+        approved="2026-11-27"),
     Row("rietx.schemas.plan.PlanSpec:lebail_passes", "default", tier="caller", ambiguity=1, value=1,
         evidence="opt-in: lebail_passes > 1, default 1 (one run, bit-identical to pre-WP-1323)"),
     Row("rietx.schemas.plan.PlanSpec:phase_support_sigma", "default", tier=3, ambiguity=1, value=3.0,
@@ -6720,11 +6919,16 @@ ROWS: tuple[Row, ...] = (
         evidence=("arithmetic: c_w = 1 is the identity, every restraint at the σ its caller "
                   "declared (bit-identical to pre-WP-1074)")),
     Row("rietx.schemas.plan.StageSpec:window_slack_deg", "default", tier=3, ambiguity=1, value=None,
-        evidence=("None resolves to WINDOW_MIN_DEG and compiles bit-identical windows and pattern "
-                  "(tests/test_window_domain.py), so it inherits that row's tier"),
+        evidence=("None is the slack a stage sizes from the position parameters it frees "
+                  "(WINDOW_MOVE_FWHM, WP-2317 R7) where a later stage of its plan frees every "
+                  "path it frees again (strategy.staged.refit_later), and WINDOW_MIN_DEG on "
+                  "the answer stage, a stage a later turn_off leaves final, a stage run on "
+                  "its own, a joint fit and a shift equation (tests/test_window_slack.py); a "
+                  "declared value keeps the caller's windows and is never re-solved"),
         grounds=("A numerical setting whose domain test covers less than the domain it claims; "
-                 "tier 3 under B10 option 2 (ruled 2026-10-19) until that is measured."),
-        approved="2026-10-19"),
+                 "tier 3 under B10 option 2 (ruled 2026-10-19), sized per stage since R7 "
+                 "(ruled 2026-11-27)."),
+        approved="2026-11-27"),
     Row("rietx.schemas.instrument.Source:kind", "default", tier=1, ambiguity=1, value="xray_cw",
         evidence="arithmetic: a union tag, no value judgement"),
     Row("rietx.schemas.instrument.Source:polarization", "default", tier=3, ambiguity=3, value={"value": 0.5, "vary": False, "min": 0.0, "max": 1.0, "unit": None, "stderr": None},
@@ -6845,6 +7049,15 @@ ROWS: tuple[Row, ...] = (
                  "so the 3 sigma is rietx's own, a caller sets another or None for off (B1, "
                  "ruled 2026-10-19)."),
         approved="2026-10-19"),
+    Row("rietx.refine.Refinement.run_stage:shift_over_esd_tol", "default", tier=2, ambiguity=1,
+        value=0.1,
+        evidence=("SHIFT_OVER_ESD_TOL's row; a stage run by hand is its own answer, so it "
+                  "stops where a plan's last stage stops; a stage declaring its own ftol "
+                  "stops on that alone, and cherry_pick passes a node's recorded value "
+                  "(None for a node written before the field)"),
+        grounds=("run_stage:window_area_tol's grounds: a stage driven by hand costs what the "
+                 "same stage in a plan costs (WP-2222); R6 ruled 2026-11-27."),
+        approved="2026-11-27"),
     Row("rietx.refine.Refinement.run_stage:events", "default", tier="invariant", ambiguity=1, value=None,
         evidence=("answer-invariant: an observation channel; "
                   "tests/test_answer_invariant_defaults.py asserts the answer bit-identical with it"
@@ -7181,6 +7394,12 @@ ROWS: tuple[Row, ...] = (
         evidence=("opt-in: budget=None sets no cap; a Budget or Deadline is passed by name, and "
                   "it is read before every block of _CHUNK k, so a cut stops every shuffle at "
                   "the same k, inside a stratum if need be, and names strata_cut and strata_left")),
+    Row("rietx.indexing.kvector.kgrid_null:exclude_in_score", "default", tier="caller",
+        ambiguity=1, value=False,
+        evidence=("opt-in: False scores the shuffles with score_kgrid's statistic without "
+                  "exclude, the one main computed before the switch existed; True scores them "
+                  "with pᵢ on each band's allowed part, matching score_kgrid(exclude=...). The "
+                  "caller names which statistic the real peaks were scored with")),
     Row("rietx.indexing.kvector.kgrid_null:harmonics", "default", tier=1, ambiguity=1,
         value=(1,),
         evidence=("definition: (1,) is the first-order hypothesis H ± k; another order is "
@@ -7190,10 +7409,20 @@ ROWS: tuple[Row, ...] = (
         evidence=("opt-in: budget=None sets no cap; a Budget or Deadline is passed by name, and "
                   "it is read before every block of _CHUNK k, and a cut is reported as "
                   "strata_cut and strata_left, never as a smaller search called complete")),
+    Row("rietx.indexing.kvector.score_kgrid:exclude", "default", tier="caller", ambiguity=1,
+        value=(),
+        evidence=("opt-in: () takes each pᵢ over the whole band, as before the argument "
+                  "existed (bit-identical); the windows the peaks were sorted off are the "
+                  "caller's, passed by name, and then take pᵢ on the band's allowed part")),
     Row("rietx.indexing.kvector.score_kgrid:harmonics", "default", tier=1, ambiguity=1,
         value=(1,),
         evidence=("definition: (1,) is the first-order hypothesis H ± k; another order is "
                   "another hypothesis the caller names (issue #795, K1a)")),
+    Row("rietx.indexing.kvector.score_kvector:exclude", "default", tier="caller", ambiguity=1,
+        value=(),
+        evidence=("opt-in: () takes each pᵢ over the whole band, as before the argument "
+                  "existed (bit-identical); the windows the peaks were sorted off are the "
+                  "caller's, passed by name, and then take pᵢ on the band's allowed part")),
     Row("rietx.indexing.kvector.score_kvector:harmonics", "default", tier=1, ambiguity=1,
         value=(1,),
         evidence=("definition: (1,) is the first-order hypothesis H ± k; (2,) or (3,) scores 2k "
