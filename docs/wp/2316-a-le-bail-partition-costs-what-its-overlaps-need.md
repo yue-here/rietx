@@ -1,6 +1,6 @@
 # WP-2316 — a Le Bail partition costs what its overlaps need, not thousands of cycles
 
-Milestone: unscheduled · Status: 🔄 2026-11-29 — angle 5 (a Newton partition) built and in review (PR #1893), ruled 2026-11-29 with angle 8 held; Le Bail 1.0-16× faster, `bigcell-lebail` at 2θ ≤ 120° 16× on one interleaved run
+Milestone: unscheduled · Status: 🔄 2026-11-29 — angle 5 (a Newton partition) merged (PR #1893), ruled 2026-11-29 with angle 8 held; a Le Bail check's profile terms measured as following the pass count (PR #1896); Le Bail 1.0-16× faster, `bigcell-lebail` at 2θ ≤ 120° 16× on one interleaved run
 Track: A large cell
 Depends on: 2317 soft (its `bigcell-lebail` case and rulings R0, R2, R3); 2017 soft (group Q owns `lebail_tol`'s number); 2062 soft (Rule 5's Le Bail fence)
 Priority: P2 2026-11-27 — the maintainer's large-cell track, ruled to proceed whatever the user's case shows (cells this size are met in the wild); 95-97 % of a large-cell Le Bail fit is in the partition, and R2-R3 are ruled: follow practice, fence lifted
@@ -196,6 +196,45 @@ partition's cost. `test_lebail_alternation.py` is a natural second timing case.
   partitions are absent. The figures above are probe 1's; this WP's "before"
   and its 10× target are re-read on the new case. WP-2317's Context has the
   new range.
+- **From the tutorial 03 probe, 2026-11-29 (main `1ef7e2108`, macOS arm64, `[dev]`).**
+  Tutorial 03 (`examples/tutorials/03_peaks_indexing_lebail.py`) simulates aragonite
+  (COD 9000229, Pmcn) with the tanθ Lorentzian term Y at 0 and no axial asymmetry. It
+  Le Bail-fits the indexed cell in Pmmm. Pmmm keeps the reflections that Pmcn's glides
+  remove. There Y follows the number of Le Bail passes, and the peak-window cut barely
+  moves it. At one pass, 2 % and 0.1 % windows put Y 0.001° apart. One more pass at 2 %
+  moves it 0.008°. Six passes walk it to zero and past at either cut. Started from the
+  CIF's cell in Pmcn, rietx's Y walks as far (table, Y in degrees).
+
+  | Le Bail fit | pass 1 | pass 2 | pass 6 |
+  |---|---|---|---|
+  | Pmmm, no closing stage (the default) | −0.0202(59) | −0.0118(61) | −0.0029(74) |
+  | Pmmm, closing stage at 2e-2 | −0.0118(61) | −0.0056(70) | +0.0014(76) |
+  | Pmmm, closing stage at 1e-3 | −0.0127(52) | −0.0035(48) | +0.0060(46) |
+  | Pmcn, no closing stage | −0.0142(36) | −0.0036(29) | +0.0118(31) |
+  | Pmcn, closing stage at 1e-3 | −0.0079(29) | +0.0030(26) | +0.0116(27) |
+
+  The tutorial's −0.0202 is 3.4 esd below the truth, where v1.12.0 gave −0.0052(56). The
+  bisect lands on #1708 (WP-2222), which turned the default closing stage off and so took
+  one pass out of the fit; Y there was −0.0436(139). It came back to −0.0201 at the merge
+  of #1881 (R7), most likely through R7's re-solve on fresh windows (not isolated).
+  Turning off R7's slack sizing or R6's intermediate tolerance on main moves Y by under
+  1e-4°. A Rietveld fit with the true structure lands on zero at both cuts, +0.0020(29)
+  and +0.0013(27).
+
+  Other programs on the same pattern, in Pmmm: GSAS-II 5.8.4 gives −0.074(6) at its own
+  cut (12 esd, Rwp 10.6 %) and +0.0005(30) at 6 FWHM. FullProf 8.20 sits on its floor at
+  zero with `Wdt` = 6 and gives +0.051(2) with `Wdt` = 20. In Pmcn both land within
+  0.0011° of zero. Per-code detail and the foreign-code defects are in `docs/practice.md`
+  § A Le Bail fit in a group with extra reflections.
+
+  So in a group with extra reflections a Le Bail check's profile terms are not a
+  measurement, in any program tried. In rietx they also depend on the pass count, and in
+  the true group too. That drift is older than this WP: in Pmcn v1.12.0 reaches
+  +0.0165(33), +0.0171(33) and +0.0110(27) at pass 6 (no closing stage, 2e-2, 1e-3),
+  against main's +0.0118(31), +0.0160(33) and +0.0116(27). v1.12.0 levels off by pass
+  5-6, while main is still creeping at pass 6 (both with compiled kernels). That bears on this WP's question of how a staged Le Bail fit
+  converges. Alternating solves and partitions had not reached a fixed point after six
+  passes in either group.
 
 ## Non-goals
 
@@ -262,6 +301,35 @@ partition's cost. `test_lebail_alternation.py` is a natural second timing case.
   (Anderson acceleration, angle 7).
 
 ## Handover log
+
+### 2026-11-29 (2nd session) — a Le Bail check's profile terms follow the pass count (PR #1896)
+
+A docs-only session that records a measured finding. Tutorial 03's Le Bail fit in a
+group with extra reflections returns a width term that walks with the number of Le
+Bail passes. The walk is about 0.02-0.03° over six passes, three to five times its
+esd, and the peak cut barely moves it. GSAS-II and FullProf are further off in that
+group, by an amount set by their peak cut. So such a check's profile terms are not a
+measurement. In rietx the walk also happens in the true group, so a staged Le Bail
+fit had not reached a fixed point after six passes. No code moved.
+
+*Done.* § Inherited gains the tutorial 03 probe: the rietx table by pass, the bisect,
+and the cross-code numbers. `docs/practice.md` gains § A Le Bail fit in a group with
+extra reflections, with seven foreign-code behaviours. The FullProf row of § How far a
+peak is computed points there for `Ias`. The Status line now says #1893 has merged.
+
+*Measured* (2026-11-29, main `1ef7e2108`, macOS arm64, `[dev]`; rietx-bench with
+GSAS-II 5.8.4, FullProf 8.20 and RIETAN-FP 3.12). Every number is in § Inherited and
+in the practice section, checked against the probe logs. This PR's gates are CI's Vale
+steps and `tests/test_docs_consistency.py`, with counts in the PR.
+
+*Gotchas.* The return of Y from −0.0436° to −0.0201° at the #1881 merge is put down to
+R7's re-solve on fresh windows by inference. Only R7's slack sizing was toggled, and it
+moves Y by under 1e-4°. FullProf names this term X, and rietx and GSAS-II name it Y.
+
+*Next.* No task here changes. Whether tutorial 03 should report a width from Le Bail
+in Pmmm at all is a question for whoever next edits the tutorial. For this WP, a
+convergence test of the solve-partition alternation should count the passes to a
+stable Y on this pattern. The six passes here do not reach one.
 
 ### 2026-11-29 — angle 5 built (PR #1893): a Le Bail partition is a Newton solve of its fixed point
 
