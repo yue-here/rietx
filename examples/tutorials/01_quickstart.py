@@ -130,7 +130,7 @@ data.plot(model=ref, two_theta_limits=(25, 35))
 # `mode="lebail"` extracts each reflection's intensity from the data.
 # The `profile_only` plan runs five stages, named `bkg`, `zero`, `cell`, `profile_w` and `profile`.
 # Each frees one more group and keeps the earlier groups free: the background, the zero shift, the cell, the Gaussian width term W, then the other width terms U, V, X and Y.
-# A sixth stage, [`closing`](https://rietx.org/docs/stable/reference/refinement.html#the-closing-stage), then refines all of them together.
+# The last stage, `profile`, refines all of them together.
 # [Plan presets](https://rietx.org/docs/stable/reference/plans.html#profile-only) draws its stages.
 # [`two_theta_limits`](https://rietx.org/docs/stable/guides/range.html) sets the channels the fit uses.
 # We stop at 130° to match the GSAS-II tutorial.
@@ -152,18 +152,14 @@ result
 #
 # 1. Each stage line gives its status, the residual evaluations it took and its `ftol`.
 #    [`ftol`](https://rietx.org/docs/stable/reference/stopping.html) is the relative fall in χ² below which the stage stops.
-#    The first five stages stop at `ftol=1e-06`, a looser tolerance than the solver's own, because a later stage refines their parameters again.
-#    The `closing` stage runs at the solver's default, and its values are the ones to quote.
+#    The first four stages stop at `ftol=1e-06`, a looser tolerance than the solver's own, because a later stage refines their parameters again.
+#    The last stage, `profile`, runs at the solver's default, and its values are the ones to quote.
 #    `max|Δθ|/esd` is the largest final step of any parameter in units of its own esd.
 # 2. The [diagnostics](https://rietx.org/docs/stable/reference/result.html#diagnostics) outrank every statistic.
 #    The fit was not told its purpose, so each one prints as a line and a `means:` paragraph.
 #    The line names the code, any parameters it concerns, and the purposes it is a warning under.
 #    `result.diagnostics` holds each one in full, with what to do about it.
 #    [`PATTERN_UNDERSAMPLED`](https://rietx.org/docs/stable/reference/diagnostics-refinement.html#pattern-undersampled) is the step count from `diagnose`.
-#    [`STAGE_WINDOWS_STALE`](https://rietx.org/docs/stable/reference/diagnostics-stages.html#stage-windows-stale) is true of this pass.
-#    The `profile` stage frees the Lorentzian width term X from its near-zero start, so the peaks grow tails past the windows sized when that stage began.
-#    Those windows dropped 2.13 % of the intensity, against the 2 % allowed.
-#    Its `means:` paragraph asks for a refit from values nearer the data, and the next section runs one.
 # 3. The agreement indices come last. Rwp compares two fits of the same data over the same channels, and says little on its own.
 #
 # The table under the summary is [every refined parameter](https://rietx.org/docs/stable/reference/parameter-table.html#refined-rows) with its esd.
@@ -173,7 +169,8 @@ result
 # ## Fit again, and keep the best pass
 #
 # A Le Bail fit holds its extracted intensities fixed inside each least-squares run.
-# The intensities and the profile converge only by alternating, so run the plan twice more.
+# The intensities and the profile converge only by alternating, so fit twice more.
+# A fit on a model its last fit left converged runs one stage, `warm_refit`, which frees everything the plan frees at once.
 # [Le Bail passes](https://rietx.org/docs/stable/reference/refinement.html#le-bail-passes) gives the reason.
 
 # %%
@@ -192,7 +189,8 @@ third = ref.fit(
 ref.history
 
 # %% [markdown]
-# Each stage committed a node to the refinement's [history](https://rietx.org/docs/stable/concepts/fit.html#the-history), so each pass adds six nodes and ends on a `stage:closing` node.
+# Each stage committed a node to the refinement's [history](https://rietx.org/docs/stable/concepts/fit.html#the-history).
+# The first pass added five nodes, and each later pass added one `stage:warm_refit` node.
 # A later pass is not guaranteed to end lower, so the next cell keeps the lowest.
 # `*` marks the head, the node the working state stands at.
 # A node's Rwp is measured on the model compiled at the start of its stage, so it can differ slightly from the result's.
@@ -206,9 +204,7 @@ best
 
 # %% [markdown]
 # The kept pass carries its own diagnostics, and they differ from the first pass's.
-# `STAGE_WINDOWS_STALE` has gone.
-# This pass started from widths near the data, and its `profile` stage dropped 0.05 %.
-# Between the first pass and this one the cell moved by less than its esd, and X and Y moved by 5 and 8 esds.
+# Between the first pass and this one the cell moved by less than its esd, X moved by about 2 esds and Y by about 4.
 # [`RESOLUTION_UNCONSTRAINED`](https://rietx.org/docs/stable/reference/diagnostics-refinement.html#resolution-unconstrained) is new, and it names U, V and W.
 # It says the peak widths are not quotable until the instrument's own widths are calibrated on a standard.
 # Notebook 04 does that calibration.
