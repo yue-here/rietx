@@ -240,10 +240,12 @@ def _closed_default():
 def test_a_phase_whose_peaks_missed_keeps_its_instrument_free(lab6, monkeypatch, no_check):
     """Read at the first stages' answers, which come before the walk.  With the
     check the residual reads as structure and nothing of the instrument is held.
-    Without it the zero shift is held at ``zero``, and the instrument at
-    ``profile``.  Before WP-2317 (R7) the zero shift and W were held at
-    ``profile_w`` already; that stage now re-solves on fresh windows (its first
-    windows drop 53 %), and the second solve releases them."""
+    Without it the zero shift is held at ``zero`` and ``cell``.  Before
+    WP-2317 (R7) the zero shift and W were held at ``profile_w`` already; that
+    stage now re-solves on fresh windows (its first windows drop 53 %), and the
+    second solve releases them.  Until WP-2228 the zero shift and W were held
+    again at ``profile``; since a line centred off the data keeps a 1e-3
+    window, ``profile`` holds nothing."""
     data = _pattern(lab6, A_TRUE, seed=14)
 
     def run():
@@ -262,8 +264,9 @@ def test_a_phase_whose_peaks_missed_keeps_its_instrument_free(lab6, monkeypatch,
 
     no_check()
     held = {s.name: set(s.held) for s in run().stages}
+    print("HELD", {k: sorted(v) for k, v in held.items()})  # PROBE
     assert "instrument.zero_shift" in held["zero"]
-    assert {"instrument.zero_shift", "instrument.profile.w"} <= held["profile"]
+    assert "instrument.zero_shift" in held["cell"]
 
 
 def test_the_tutorials_step_is_reached_warm(lab6, no_check):

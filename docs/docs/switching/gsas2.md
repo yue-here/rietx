@@ -149,17 +149,17 @@ rx.write_gsas2_instprm(ref.fitted_instrument, "refined.instprm")
 Type:PXC
 Lam1:1.54059
 Lam2:1.54443
-Zero:-0.0365507
+Zero:-0.0365508
 I(L2)/I(L1):0.5
 Polariz.:0.5
-U:-1.59458
-V:2.96895
-W:2.27659
-X:2.75011
-Y:3.98437
+U:-1.59581
+V:2.97308
+W:2.27528
+X:2.75069
+Y:3.98267
 ```
 
-The `.instprm` states U = −1.59458 centidegrees², and rietx's own value is −0.000884223 degrees².
+The `.instprm` states U = −1.59581 centidegrees², and rietx's own value is −0.000884905 degrees².
 `rx.read_gsas2_instprm` reads the file back and converts.
 
 GSAS-II states one axial divergence, `SH/L`, as the sum of the specimen and detector terms.

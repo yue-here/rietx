@@ -658,6 +658,16 @@ the old columns were off by exactly that, and the new ones by 5e-13 to 8e-10,
 the oracle's own precision. The other five states reproduced bit-for-bit and
 were not re-captured.
 
+**WP-2228 re-baseline (2026-11-29)**: `toy_roughness`, `toy_anomalous` and
+`nac`, on macOS arm64 (Python 3.12, the branch's `[dev]` venv). Each has a
+reflection centred just past its last channel, whose window at the declared
+2 % now drops at most 1e-3 of its area (`forward.OFF_DATA_WINDOW_TOL`), so its
+tail in the data is modelled. `theta` is bit-identical. `y_calc`, `residual`
+and `jacobian` moved only in the last 23, 31 and 879 channels (0.46°, 0.62°
+and 0.88°), by at most 1.1e-6, 2.2e-5 and 2.1e-6 of
+`y_calc`'s largest value. The other states reproduced bit-for-bit and were not
+re-captured.
+
 These are *environment-pinned* bit patterns, not physical reference values: a
 different BLAS/numpy build may legitimately differ in final bits.  **WP-1002
 measured which half of that sentence is true.**  The *numpy* half is not:

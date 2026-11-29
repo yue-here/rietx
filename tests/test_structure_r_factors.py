@@ -103,7 +103,7 @@ def _partition_r(structure, instrument, pattern, *,
 
 # ---------------------------------------------------------------- fixed point
 @pytest.mark.parametrize(("window_area_tol", "n_visible"),
-                         [(WINDOW_AREA_TOL, 17), (None, 19)])
+                         [(WINDOW_AREA_TOL, 19), (None, 19)])
 @pytest.mark.parametrize("march_r", [None, 0.7])
 def test_partition_of_its_own_pattern_is_the_identity(march_r, window_area_tol,
                                                       n_visible):
@@ -120,13 +120,13 @@ def test_partition_of_its_own_pattern_is_the_identity(march_r, window_area_tol,
     reached the observed share but not the calculated one would show as a
     per-reflection ratio, not a uniform offset, so only the r ≠ 1 row sees it.
 
-    Run at both window fractions, because they differ in what is visible.  Two
-    of the 19 generated reflections sit at 24.40°, just above the 24° cut.  At
-    the declared stages' windows (2e-2) the WP-1112 area-criterion windows stop
-    short of the cut, so the two carry the documented empty-window NaN in both
-    arrays instead of entering the sums, and this row is where that path is
-    pinned.  At the closing windows a compile takes by default (1e-3) their
-    windows reach below the cut and their tails enter the sums (WP-2002).
+    Run at both window fractions.  Two of the 19 generated reflections sit at
+    24.40°, just above the 24° cut.  At the closing windows a compile takes by
+    default (1e-3) their windows reach below the cut and their tails enter the
+    sums (WP-2002).  At the declared stages' windows (2e-2) they used to stop
+    short of the cut and carry the empty-window NaN; since WP-2228 a line
+    centred off the data is windowed at 1e-3 whatever the stage's fraction, so
+    their tails enter the sums there too.
     """
     s, ins = _lab6_at(march_r=march_r)
     tt = np.arange(3.0, 24.0, 0.005)
