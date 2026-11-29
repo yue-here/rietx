@@ -1063,7 +1063,7 @@ as `f8ebb95b0` on 2026-11-28 (23:51 UTC). It refers to #835 and #795 and closes 
 peak's match probability over the allowed part of its band. The default `()` is main's statistic,
 bit for bit. It adds `kgrid_null(..., exclude_in_score=)`. `tests.audit_delta` showed three tier
 `caller` rows and the `kgrid_bound` seat, and nothing at `unaudited`. M-8 stays unticked, so the WP
-stays 🔄. This entry was written by a ghostshift runner in PR #NNNN, which changes only WP files,
+stays 🔄. This entry was written by a ghostshift runner in PR #1894, which changes only WP files,
 the index and the v1.13 record.
 
 *Checked in review.* Round 2 compared the merged trees. They differed only in the conflict
