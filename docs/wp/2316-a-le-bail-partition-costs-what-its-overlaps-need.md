@@ -1,6 +1,6 @@
 # WP-2316 — a Le Bail partition costs what its overlaps need, not thousands of cycles
 
-Milestone: unscheduled · Status: 🔄 2026-11-28 — angle 8 measured on an unmerged branch (slower, unconverged); practice research: GSAS-II's stop read and run, angle 5 (a Newton partition) 5-13× faster whole-fit; the route is with the maintainer
+Milestone: unscheduled · Status: 🔄 2026-11-29 — Ruled 2026-11-29 (maintainer): build angle 5 (a Newton partition) in main's structure, hold angle 8; angle 5 is being built on `wp2316-newton-partition`
 Track: A large cell
 Depends on: 2317 soft (its `bigcell-lebail` case and rulings R0, R2, R3); 2017 soft (group Q owns `lebail_tol`'s number); 2062 soft (Rule 5's Le Bail fence)
 Priority: P2 2026-11-27 — the maintainer's large-cell track, ruled to proceed whatever the user's case shows (cells this size are met in the wild); 95-97 % of a large-cell Le Bail fit is in the partition, and R2-R3 are ruled: follow practice, fence lifted
@@ -149,7 +149,7 @@ numpy 2.5.5):
    intermediate stages, 1e-7 in the last declared stage. This is the
    `intermediate_ftol` convention (WP-2045, Rule 5 *Convention*), and it changes
    no final-stage tolerance. It is measured on group Q's families.
-5. **Solve the fixed point directly** (kind (b)). With Ω frozen, the partition's
+5. **Solve the fixed point directly** (kind (b)). *Ruled 2026-11-29 (maintainer): build it in main's structure, where a solve holds the intensities fixed and a partition runs between solves. Grounds the maintainer saw: GSAS-II's per-cycle scheme ends stages on a loose χ² stop that calls a small rise converged; FullProf's manual and Rodríguez-Carvajal (1993) give no pass schedule or convergence rule; angle 5 reaches the same fixed point 6-13× faster.* With Ω frozen, the partition's
    fixed point is the Poisson maximum likelihood over I ≥ 0, a convex problem. A
    bounded Newton step on the banded ΩᵀDΩ reaches the same fixed point with
    quadratic convergence instead of EM's linear rate.
@@ -158,7 +158,7 @@ numpy 2.5.5):
    tail, an active set on the floor removes it.
 7. **A better accelerator** (kind (b)). Anderson acceleration or SQUAREM's other
    schemes, in cycles to 1e-7 on WP-1542's seven patterns plus the bench case.
-8. **Partition inside the solve, as every other program does** (R2; a design
+8. **Partition inside the solve, as every other program does** *Ruled 2026-11-29 (maintainer): held. Measured slower and unconverged on branch `wp2316-lebail-practice-2`.* (R2; a design
    change). One partition per LM iteration. The hkl list, windows and FCJ nodes
    stay frozen, since the intensities are not θ, but the residual changes under
    the solver between iterations, and LM's acceptance test must allow for it. It
