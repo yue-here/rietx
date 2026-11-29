@@ -336,11 +336,11 @@ which Yue decided on 2026-11-29.
       Rwp 0.036 throughout and every cell within 1.9 esd. Independent single fits of
       patterns 2, 3, 4 and 7 miss by 6.5, 8.9, 6.4 and 21.5 esd without it. This is
       WP-2228's range-end defect in a lone fit, so the numbers go to its Inherited.
-- [ ] The flat-pair defect gets an owner (issue #1411 item 4; the sixth session's
+- [x] The flat-pair defect gets an owner (issue #1411 item 4; the sixth session's
       *Measured*, last item). A phase whose broadened peaks stand in for a flat background
       reads as seen, and the closing stage then frees every column on data with no peaks.
       No open WP owns the mechanism (grep, 2026-11-29). It is a defect in the support test,
-      outside this audit, so it is filed as its own WP.
+      outside this audit, so it is filed as its own WP. Filed 2026-11-29 as WP-2320.
 - [ ] Goldens re-pinned only if no further from reference. A series golden's first
       reference is the cold-fit chain, rietx's own result on the same data, so it
       verifies and does not validate (DESIGN.md § Rules, 2). Where a series member has a
