@@ -632,7 +632,8 @@ def test_lebail_cell_is_right_with_a_reflection_past_the_range_end():
     the CIF cell, which starts 0.067 % off.  Before the edge rule (6 0 2)'s
     unmodelled tail went into (5 -2 4), whose intensity rose 30×, and the cell
     followed it: 6.9 esd from the truth at Rwp 0.083, ``converged``.  Measured
-    after it: 0.11 and 0.00 esd at Rwp 0.054."""
+    with the window rule alone: 0.11 and 0.00 esd at Rwp 0.054; with the Le
+    Bail off-data step as well (option B): 0.25 and 0.15 esd at Rwp 0.044."""
     import importlib.util
 
     from rietx import Structure

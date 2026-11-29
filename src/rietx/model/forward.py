@@ -251,9 +251,12 @@ WINDOW_MIN_DEG = 0.3
 #: 2 % can hold no channel at all, and then a neighbour's intensity absorbs the
 #: tail.  On issue #440's fluorapatite ramp (6 0 2), 0.45° past the data, did
 #: exactly that, and a default Le Bail cell landed 6.9 esd off, ``converged``;
-#: at this fraction 0.11 esd.  The closing stage's fraction, so the tail is
-#: modelled as far as a closing stage would model it, and a closing compile is
-#: unchanged.  :func:`_half_widths` applies it.
+#: at this fraction 0.11 esd, and 0.25 esd with the Le Bail off-data step
+#: (:func:`_off_data_step`) as well.  The closing stage's fraction, so the
+#: tail is modelled as far as a closing stage would model it, and a closing
+#: compile is unchanged.  :func:`_half_widths` applies it.
+#: *(Chosen: WP-2228, 2026-11-25 — the closing stage's fraction, over a
+#: constant of its own)*
 OFF_DATA_WINDOW_TOL = CLOSING_WINDOW_TOL
 
 #: How far a stage may move a peak inside its frozen window, in multiples of
@@ -848,7 +851,12 @@ def _half_widths(k_of, pos: np.ndarray, gamma: np.ndarray, eta: np.ndarray,
     edge_tol = min(tol, OFF_DATA_WINDOW_TOL)
     off = ~((pos >= tt_min) & (pos <= tt_max))
     if edge_tol < tol and off.any():
-        half = np.where(off, k_of(eta, edge_tol) * gamma + slack, half)
+        # only the peaks off the data: k(η) is elementwise, so this is the
+        # full-array answer at those entries, at a fraction of the bisection
+        half = np.array(half, dtype=np.float64, copy=True)
+        def at(v):
+            return np.broadcast_to(np.asarray(v, dtype=np.float64), half.shape)[off]
+        half[off] = k_of(at(eta), edge_tol) * at(gamma) + at(slack)
     return half
 
 
@@ -990,7 +998,12 @@ def _off_data_step(x: np.ndarray, off: np.ndarray, a: sp.csr_matrix,
     floor its constants and s the phase's largest on-data intensity in
     ``x``.  Intensities are bounded below by zero, as Pawley's are, and
     solved by NNLS (Lawson & Hanson 1974, *Solving Least Squares
-    Problems*, ch. 23).  A point without a positive σ adds no row.  No
+    Problems*, ch. 23).  A point without a positive σ adds no row.  One
+    departure from Pawley: each reflection carries its own ridge row, where
+    Pawley merges a lattice-coincident group into one column and ridges it
+    once.  Such a group's sum is ridged with λ/n, n its size, and NNLS splits
+    it by its columns rather than by multiplicity; λ from 0.1 to 10 moved
+    the fluorapatite ramp's cell by at most 0.11 esd.  No
     program restrains such an intensity (``docs/practice.md`` § A
     reflection centred past the range end).
 
@@ -4293,8 +4306,8 @@ class CompiledModel:
             x = step_off(x)
         if tol > 0.0:
             offsets = np.cumsum([0, *(vec.size for vec in intens[:-1])])
-            groups = [[int(off) + k for k in g]
-                      for off, cp in zip(offsets, self.phases, strict=True)
+            groups = [[int(base) + k for k in g]
+                      for base, cp in zip(offsets, self.phases, strict=True)
                       for g in cp.lattice_groups]
             x, run, settled = _newton_partition(
                 cycle, x, n_cycles, tol, area,

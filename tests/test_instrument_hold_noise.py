@@ -264,7 +264,6 @@ def test_a_phase_whose_peaks_missed_keeps_its_instrument_free(lab6, monkeypatch,
 
     no_check()
     held = {s.name: set(s.held) for s in run().stages}
-    print("HELD", {k: sorted(v) for k, v in held.items()})  # PROBE
     assert "instrument.zero_shift" in held["zero"]
     assert "instrument.zero_shift" in held["cell"]
 
