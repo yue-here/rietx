@@ -708,7 +708,41 @@ what it costs here.
 
 ## Handover log
 
-### 2026-11-28 (8th session) — the shift test cannot stop a fit far from the data; R6's PR opened (runner 3)
+### 2026-11-29 — R6 moved one acceptance bar the nightly caught (PR #PRNUM)
+
+The nightly on the v1.13.0 release commit failed
+`test_acceptance_magnetic.py::test_the_4k_moment_does_not_depend_on_its_in_plane_seed`
+on Linux. The Cr₂WO₆ moment is fitted twice, seeded along a and along b. The
+two Rwp values differed by 3.3e-6 relative, and the test's bar was 1e-6. R6's
+shift test is the cause. Each fit stops once every shift is under 0.1 of its
+esd, so the two seeds stop at different points of one minimum.
+
+Measured on macOS arm64 (development data), six starts with the seed nudged
+by k·1e-14. At k = ±1 the a-seeded fit reproduced Linux's Rwp, 0.1047468208.
+Under the shift test the Rwp values differed by up to 3.6e-6 relative. The
+moduli (2.126 μ_B, esd 0.045) agreed to 0.007 esd, and every other parameter
+to 0.020 esd. Under the 1e-9 stop the Rwp values agreed to 1e-10 relative and
+the moduli to every printed digit.
+
+The test's Rwp line now compares χ². A stop t esd from the minimum in each of
+P parameters leaves χ² about P·t² above it, exact for uncorrelated
+parameters. That gives 0.22 here, against a measured 0.029. The moment lines
+were already in esd units and are unchanged. The sibling start checks still
+pass under the shift test: the scale-B ridge's two staging orders sit at 0.07
+of their bar under the same nudges, and the acridine perturbed start, the
+moment-pair splits and the antiphase pair pass as written.
+
+**Settled for the maintainer.** *The seed pair keeps the shift test and reads
+its Rwp agreement as χ² within P·t².* Settled by Claude under Rule 5
+(*Arithmetic accuracy*: an error is read in the quantity's esd, and a speed
+change re-pins its goldens) and the speed-accuracy ruling of 2026-11-27. The
+alternative was to declare the 1e-9 stop in the fixture, as the start checks
+that pin numbers to a fraction of an esd do. The two fits are shared with
+the test that the 4 K moment is supported, which would then leave the shipped
+default untested. Nothing in this test needs a
+number finer than an esd.
+
+ — the shift test cannot stop a fit far from the data; R6's PR opened (runner 3)
 
 The shift test now reads each esd with χ²_red taken at no more than 1. Scaled
 by a χ²_red of 632, every esd had been 25 times too wide, and tutorial 05's
