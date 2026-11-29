@@ -35,9 +35,9 @@ from ..schemas.plan import (
     SHIFT_OVER_ESD_TOL,
     PlanSpec,
     check_closing_window_tol,
+    check_shift_over_esd_tol,
     default_closing_window_tol,
     frees_magnetic_width,  # noqa: F401  re-exported: the plan's own test
-    check_shift_over_esd_tol,
 )
 
 #: The name of the stage :meth:`RefinementPlan.closing_stage` appends.
