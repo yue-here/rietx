@@ -6790,7 +6790,9 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "separates a transition from the rest. `fit(verify_steps=k)` refits the "
             "two patterns of the k pairs with the largest steps cold and "
             "independently and records `cold_ratio` on each of their rows: "
-            "near 1 the step is in the data, near 0 the chain made it. "
+            "near 1 the step is in the data, near 0 the chain made it. A ratio on a "
+            "row only a fraction of an esd in size divides noise by noise, so read "
+            "it beside `size_esd`. "
             "Steps into or out of a rejected pattern are left out; `None` means a "
             "document written before the field."
         ),

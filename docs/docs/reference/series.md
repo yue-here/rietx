@@ -494,7 +494,6 @@ A step may be a phase transition, a sample shift, a beam dump or a wrong model, 
 A symmetry-mode refinement across the step is what separates a transition from the rest.
 
 `verify_steps=k` re-measures the k pattern pairs with the largest steps.
-A pair counts once however many of its rows step, so a cubic cell's tied a, b and c are one pair.
 Each pair's two patterns are refitted cold and independently, with no warm start and no neighbour, and `SeriesStep.cold_ratio` is the cold step over the chain's ([How to check a series for path dependence](../guides/path.md)).
 
 <!-- api-doc: no-exec — it refines a whole series and then refits the largest steps -->

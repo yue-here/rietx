@@ -1720,7 +1720,7 @@
   "row": false,
   "tier": 1,
   "ambiguity": 1,
-  "evidence": "arithmetic: each histogram weighted 1.0, so the joint chi2 is the sum of each histogram's own, the joint likelihood of independent measurements whose sigma is honest (multi.py:1127-1129, 1199); recorded in HistogramResult.weight",
+  "evidence": "arithmetic: each histogram weighted 1.0, so the joint chi2 is the sum of each histogram's own, the joint likelihood of independent measurements whose sigma is honest (multi.py MultiHistogramRefinement.fit, where None becomes [1.0] * n; GSAS-II 5.8.4's per-histogram wtFactor also defaults to 1.0 (checked in source by the generality judge, 2026-11-29)); recorded in HistogramResult.weight",
   "grounds": null,
   "demotion": null,
   "dissenter": "none found",
