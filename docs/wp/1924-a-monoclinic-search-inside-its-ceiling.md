@@ -68,6 +68,13 @@ The reporter's figures, not re-run here: the 2026-10-30 pattern is private and g
   not alone: the machine carried load 12-23 from other sessions, another bethanechol run until about 12:35Z
   and a test suite, and the budgets are wall-clock, so a quiet machine can only find more.
 
+- 2026-11-29, from WP-2238: `MAX_HARVEST` and `MAX_GRID_BYTES` are search heuristics
+  under `generality.md` § The rule ("A search heuristic closes on a benchmark"), so the
+  judge's `holds` can approve them in place of the maintainer. Neither passes yet. Each
+  needs a benchmark row: how often each cap fires on cases with known cells, what it saves,
+  a synthetic case that reaches it, and whether the benchmark chose the value (held-out
+  cases if so). The approval dates now on both rows have no ruling text behind them, only
+  this WP's handover lines.
 - 2026-10-31, from the issue triage (issue #780): the reporter answered the
   2026-10-30 decision's two requests (reporter, 2026-10-31, on d35ffeda7,
   corrected the same day). (1) 49 dichotomy units overflowed `MAX_GRID_CELLS`,
@@ -127,6 +134,12 @@ The reporter's figures, not re-run here: the 2026-10-30 pattern is private and g
 - WP-1508, WP-1509, WP-1519 (the unit replay harness), WP-1520.
 
 ## Handover log
+
+### 2026-11-21 — review round on #1700 (the per-unit share, #1374)
+
+Yue's review of 2026-11-21 accepted the share rule and the reworded `INDEX_SEARCH_INCOMPLETE` remedy for a shared unit. The accepted rule adds one sentence to `INDEX_BUDGET_EXHAUSTED`; the remedy rewrite is reader text beyond that sentence, so it went to Yue under the 2026-11-01 ruling, and **Yue accepted it on 2026-11-21**. The two `slow` rows' margins are now stated in their docstrings (macOS arm64, CPU seconds). Linux x86_64 was measured on 2026-11-23 on an i9-14900K under WSL2 (the numbers match the Mac's: the #780 row's limiting finder, dichotomy, needs 8 s of its share).
+
+Round 2 (Yue, 2026-11-23): the #780 row's dichotomy margin of 2.5 to 3.3 was under tests/CLAUDE.md § Budgets, and the nightly runner's core speed is unmeasured, so the row's ceiling went from 60 s to 120 s. The share is then 40 s and dichotomy's margin 5 (8 s of CPU against 40 s); the row's docstring says so. Both finders stay in the assertion. Revert check on 2026-11-24 (macOS arm64, CPU-clocked, one thread): at 120 s with the share the row passes and the cell has both finders; with the share disabled (`unit_share_seconds` returning `None`) the run finds the cell by dichotomy alone, so the second assertion fails. The CASES row is unchanged.
 
 ### 2026-10-31 — dichotomy's memory bounded when the unit limit is lifted, and a stop honoured inside the dedup and inside one trial_error base
 

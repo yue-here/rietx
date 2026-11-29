@@ -1,6 +1,6 @@
 # WP-1933 — the CIF module beyond the structure block: the pattern block, the multi-block layout, and the validation hook
 
-Milestone: unscheduled · Status: 🔄 2026-10-09 — C-d landed (#854); C-e waits on 1918's I-c, #752 on a decision
+Milestone: unscheduled · Status: 🔄 2026-11-29 — #913 items 1-3 merged (PR #1587); C-e waits on 1918's I-c; #752's reading settled by Claude 2026-11-16, unbuilt
 Track: Coming from another code
 Depends on: 1319 (#756, #752)
 Priority: P2 2026-10-09 — was P3 until 1319 landed the registry, number rule and structure block it builds on; #756's later chunks, a named user waiting
@@ -22,6 +22,15 @@ acceptance. Each chunk builds on 1319's `rietx/io/cif/` registry, number rule an
 structure block, so read 1319's Context for the decisions already taken
 (dictionaries vendored whole, the deprecated H-M tag dropped, § 7's defaults).
 C-f (magCIF parent record) is [1911](1911-the-foreign-writers-state-what-the-other-program-reads.md)'s.
+
+The tier of each rule this WP adds ([generality § The rule](../milestones/generality.md#the-rule)):
+the #913 items (2026-11-16) add two refusals and no default. Refusing a `.` or `?`
+coordinate is physics (CIF's meaning of the two nulls, the core dictionary's).
+Refusing an operator loop of another space-group type than the H-M symbol is named
+practice: two statements of one fact contradict each other, the rule this package
+already follows for a cell angle past `CIF_ANGLE_CORRECT_MAX_DEG`; the type is read
+by spglib, so no threshold is chosen. The occupancy null's 1.0 is the dictionary's
+default (core 2.4.5, DDL1), not a new judgement.
 
 - **C-d, the pdCIF pattern block** (C-W2). The raw `_pd_meas_*` loop of every
   measured point, su in parentheses, weights with 0 on excluded points, d-spacing,
@@ -163,6 +172,10 @@ and alert lists are in 1319's Context.
 
 ### Inherited
 
+- **2026-11-08, from the issue triage (#1450): a (3+1)D superspace CIF on the nuclear path is refused with the wrong cause, or read as its average structure in silence.** A Jana-style file states its symmetry as `_space_group_ssg_name` plus a `_space_group_symop_ssg_operation_algebraic` loop, with `_cell_wave_vector_*` and modulation loops (`_atom_site_displace_Fourier_*`). With no 3D group tag, `structure_from_cif` refuses it as "has no resolvable space group". With an average group also stated (`_space_group_name_H-M_alt`), it reads that average structure, drops the wave vector and every modulation loop, and adds no diagnostic. The magnetic arm already refuses those constructs by name (`magcif.refuse_modulation`, `REFUSED_TAGS`), but only behind `_magnetic_content`, whose docstring (`crystallography/cif.py:658-667`) says the displacively modulated nuclear case "is WP-1319's to fence". 1319 closed without fencing it, so it lands here as a reader defect beside #913's. `REFUSED_TAGS` also lacks `_space_group_ssg_name` and `_space_group_symop_ssg_*`. Checked against the tree at `63d7c120a` with the issue's minimal file: SSG only → `ValueError … has no resolvable space group`; plus `_space_group_name_H-M_alt 'P 1 2/m 1'` → reads, 1 site, `P 1 2/m 1`, `diagnostics == []`; plus an `_atom_site_moment` loop → `MagCifError … states a modulated magnetic structure`, as reported. The maintainer chooses between refusing a superspace file by name and reading its average structure with a warning naming what was dropped (reader output). Where no 3D group is stated, the refusal could name the basic space group from the SSG symbol (P2/m from `P2/m(\a0\g)0s`). Reading the modulation stays msCIF's (#678 N-W9, this WP's non-goal, behind the v2+ fence). If the fix widens the shared `REFUSED_TAGS` the magnetic arm also reads, that edit touches [1918](1918-a-magcif-read-in-its-own-cell-and-validated.md)'s module, so say so in its handover.
+
+- **2026-11-08, from the issue triage (#1449): an IUCr `.rtv` pdCIF profile goes to the `.xy` reader, and a `_pd_proc_ls_weight` column holding esds is read as 1/σ².** Two reader faults in one deposit kind (Rietveld profiles deposited with IUCr journals carry the `.rtv` suffix). (1) `pdcif`'s `matches` is `p.suffix.lower() == ".cif"` (`io/formats/pdcif.py:282`), so an `.rtv` file falls through to `xy`, which reads `_pd_proc_point_id` as 2θ. A long file is refused naming centidegrees, the wrong cause; a short one, ids under 180, reads as a plausible pattern with x the point id, y the 2θ column and σ the intensity column. `block=` is dropped with `READER_OPTION_IGNORED`. (2) In the cited deposit the weight column scales as +√y (w/√y has median 1.000), so `read_pdcif` returns σ = w^(−1/2) ≈ y^(−1/4), about 26× under Poisson, with no diagnostic. Checked against the tree at `63d7c120a` with the issue's synthetic snippet: `demo.rtv [1.0, 2.0, 3.0] 5.0 1000.0 ['READER_OPTION_IGNORED']` and `demo.cif … 0.1778 ['PATTERN_INTENSITY_NET', 'PATTERN_NET_HAS_BACKGROUND']`, as reported. The reporter suggests a content sniff (a `data_` block with a `_pd_` 2θ + intensity loop, whatever the suffix) or at least `.rtv` in `extensions`, and a report, not a repair, when a weight column scales as √y: the column is still read as the dictionary's weight, and a warning names the likely esd column. Both change what `read_pattern` returns, so the maintainer approves before merge. A content sniff moves `pdcif`'s place in `PATTERN_FORMATS` (`io/CLAUDE.md` § Dispatch). The `xy` half, a refusal naming pdCIF when a file opens with `data_`, is pointed to from [1952](1952-the-xy-reader-says-what-it-skipped.md).
+
 - **2026-11-02, from [1815](1815-derived-geometry-torsions-and-a-request-form.md): the torsion loop this WP waited on has landed, and two geometry-loop gaps stay open.** `write_refinement_cif` now writes `_geom_torsion` (publ_flag `no`), so #756 § 6's geometry rules have an owner here. Gap one: `GeometryTable.notes` never reaches the file, so a torsion list cut at 36 per atom, or a contact list cut at its cap, reads as complete in the CIF (`io/exporters.py`, `_write_geometry_loops`). Gap two: the no-su sentence in `_geom_special_details` ("depends on nothing refined, or is fixed by symmetry") omits two of the schema's reasons for a `None` esd, a rigid-body template and no covariance (a CIF written after a replay). Both change text in every CIF written, so they go to the maintainer before merge.
 
 - **2026-10-20, from [1986](1986-guides-and-theory-move-over-and-the-old-tree-retires.md), found while moving the manual's reference pages: the two-block refusal names the wrong cause.** `structure_from_cif` refuses a valid two-block CIF with "this file does not read as a CIF (an empty, truncated or non-CIF file reaches here)" (`crystallography/cif.py:206-209`). Task C-e's `block=` is the fix; until it lands, the message could name the blocks it found.
@@ -225,6 +238,11 @@ and alert lists are in 1319's Context.
       one resolver for a bare symbol.
 - [ ] #752: decide how far a label is read without a type symbol, repair at read
       with a `Diagnostic`, refuse the remainder at read by label.
+      *Settled by Claude 2026-11-16 (PR #1587's decision notes), under `cif_core.dic`
+      and `io/CLAUDE.md`: read the label's leading element letters, check them against
+      `_chemical_formula_sum` where present, record the reading as
+      `CIF_SPECIES_NORMALISED`, and otherwise refuse naming the label. Alternative: keep
+      the narrow `^[A-Za-z]{1,2}\d+$` rule. Unbuilt. Handover entry of 2026-11-29.*
 - [ ] C-g, the validation hook, the VRF template, the GSAS-II profile, the recorded
       reports as fixtures.
 - [ ] Tests for each, with the COD 9001547 file as a fixture if its licence allows
@@ -234,12 +252,12 @@ and alert lists are in 1319's Context.
 #913, ruled by the maintainer 2026-11-02: "minimum". Three items, each able to
 land before C-e:
 
-- [ ] #913 (1): a coordinate written `.` or `?` is refused, naming the file,
+- [x] #913 (1): a coordinate written `.` or `?` is refused, naming the file,
       the site and the tag. An occupancy written `.` or `?` reads by the
       `cif_core` default, checked against the dictionary before it is written.
-- [ ] #913 (2): `pyproject.toml`'s `gemmi` floor raised to a version under which
+- [x] #913 (2): `pyproject.toml`'s `gemmi` floor raised to a version under which
       `structure_from_cif` works (0.6.5 raises on `SmallStructure.spacegroup`).
-- [ ] #913 (3): an operator loop that generates a different group from the
+- [x] #913 (3): an operator loop that generates a different group from the
       H-M symbol, beyond a setting or origin choice, is refused, naming both
       groups. No keyword overrides it.
 
@@ -266,6 +284,166 @@ the NAC + CaF₂ file reads back with its su.
 - Toby, B. H. (2006), ITC Vol. G ch. 3.3 and 4.2 — the pdCIF block layout and items.
 
 ## Handover log
+
+### 2026-11-29 — #913 items 1-3 merged (PR #1587); the entry's questions answered
+
+The CIF reader's two refusals and the higher gemmi floor are on `main`. A file whose operator
+loop generates a different group from its H-M symbol is refused, and the message names both
+groups. A coordinate written `.` or `?` is refused by file, site and tag. The 2026-11-16 entry's
+two questions are closed: an occupancy null keeps reading as 1.0, and the 7 `B 1 21 1` database
+entries stay refused. Claude settled both, and Yue may reverse either. A third question, a
+full-cell file under a higher-symmetry symbol, was ruled by Yue: the refusal stays, and its
+message names both ways to fix the file.
+
+*Done.* PR #1587 (outside contributor, reviewed head `c38d05c00`, synced to `4f3823ce5` for the
+index) merged as `197b4c680` on 2026-11-29. It refers to #913 and closes no issue, since #913's
+thread still carries C-e's setting case. The three #913 tasks were ticked in the PR. The release
+notes sit in `docs/releases/unreleased/1587.code-to-check.md` and
+`1587.requirements-that-rise.md`. The 2026-11-16 entry's `releases/1.12.0.md` is stale: they
+moved on 2026-11-17, after the review of PR #1645. This entry was written by a ghostshift runner
+in PR #1894, which changes only WP files, the index and the v1.13 record.
+
+*The answers.*
+
+1. *The occupancy default.* An occupancy written `.` or `?` keeps reading as 1.0, citing IUCr
+   DDL1 core 2.4.5's `_enumeration_default 1.0`. Settled by Claude on 2026-11-16 (the decision
+   notes posted on PR #1587 on 2026-11-17), under Yue's 2026-11-02 ruling ("by the `cif_core`
+   default, checked against the dictionary"). The vendored DDLm 3.3.0 states a range and no
+   default, which is silence rather than a contradiction. Alternative: refuse it like a null
+   coordinate.
+2. *Files that read right by luck.* The 7 `B 1 21 1` entries stay refused. Settled by Claude in
+   the same notes, under root CLAUDE.md, which treats a contradicting symbol and angle the same
+   way: their closed operator loop is a different space-group type from the symbol. Alternative:
+   trust the symbol when gemmi has no setting for the loop.
+3. *Full-cell P1 files* (the PR's question 3): a non-P1 symbol over a loop of `x, y, z` alone.
+   **Ruled by Yue 2026-11-18 on PR #1587**: keep the refusal, and give this one shape both
+   remedies. If the listed atoms are the whole cell, write `P 1` as the symbol or drop the
+   symbol. If they are only the asymmetric unit, the loop was dropped, so delete it and the
+   reader builds the structure from the symbol. Background from the ruling: JARVIS-Tools writes
+   the full-cell shape, often for a primitive cell, which a closure test refuses too. CrystaLLM's
+   raw output writes the dropped-loop shape. Neither shape appeared in 112 local CIF blocks.
+   cctbx refuses the same files, and GSAS-II reads by the symbol and warns. Built in
+   `28cda0472`. The 2026-11-24 review narrowed the long remedy to a loop of one operation
+   (`c38d05c00`), because a centred P1 loop under `C 1 2/m 1` was also told to write `P 1`, and
+   following that advice reads the file with half its atoms.
+
+The same 2026-11-16 notes also settled #752's reading of a label with no type symbol. It is
+recorded under that task, and it is unbuilt.
+
+*Moved.* The PR's round-1 note for WP-1921 (the adapter must repair `.` before the core reader
+sees it, and the 7 `B 1 21 1` export entries are refused) is now in WP-1921's `### Inherited`, as
+written. The review asked for that move because CONTRIBUTING gives a contributor edits to the
+PR's own WP only.
+
+*Measured* (the review's gates). On the merged tree over main `917b74174`, every `test_cif_*`
+file plus `test_magcif`, `test_portability`, `test_audit_table` and `test_docs_consistency` gave
+383 passed in 16 s (gemmi 0.7.5, spglib 2.8.0). PR #1587 was then stacked with PRs
+1734, 1706, 1738, 1700 and 1401 onto main `d240a039e` (stack `c76533908`). The fast suite gave 16 066
+passed, 467 skipped, 30 xfailed and 0 failed, in about 9 min. The slow tier gave 967 passed,
+25 skipped, 19 xfailed, 1 xpassed and 0 failed, in about 27 min. All runs were on macOS arm64,
+Python 3.12, `[dev]` without jax, under the suite lock. #1401 was in that stack and is not
+merged. It touches docs and tests only.
+
+*Next*, in order:
+1. C-e once 1918's I-c lands. It covers the reader's setting from the operator loop, COD 9000775
+   (α-quartz at an origin shifted c/3) and the null cell length that reads as 1.0 Å.
+2. #752, built as settled above.
+3. C-g.
+
+### 2026-11-16 — #913 items 1-3: two refusals and the gemmi floor (PR #1587)
+
+The CIF reader no longer builds the wrong structure in silence when a file's
+operator loop and its H-M symbol name different groups: it stops and names
+both, so a C2/m file whose loop lost the centring, or a P6₁ loop under
+`P 61 2 2`, can no longer come back as half the atoms. A coordinate written
+`.` or `?` is refused by file, site and tag instead of failing with an
+anonymous NaN error. The declared gemmi floor is now one under which the
+reader runs at all. A loop at another setting or origin of the symbol's group
+still reads as before, and so does a loop that is no group. Two questions go
+to the maintainer (below): the occupancy null's default, and the 7
+database files that read right today by luck and are now refused.
+
+- **Done.** Claimed (draft PR #1587). Item 1 (`4d22205fc`): `_number_fault`
+  refuses a null coordinate and says what the null means; an occupancy null
+  still reads 1.0. Item 3 (`b3ce12859`): `_closed_operations` tests the loop's
+  closure exactly (gemmi's 1/24 units, translations mod one cell), spglib names
+  the closed loop's type, and `_refuse_operators_against_symbol` refuses when
+  that type number differs from the symbol's. A magCIF and a bracketed rietx
+  label skip it. Item 2 (`dcea78411`): `gemmi>=0.6.6`. Release notes staged in
+  `releases/1.12.0.md` (§ Code to check, two; § Requirements that rise, one).
+  `### Inherited` was left as it stands: open PR #1471 adds entries to it, and
+  the #913 entry there is now half consumed (items 1-3 here; C-e's setting
+  from the loop stays). Forward reference to 1921's Inherited: the adapter's
+  "`.` as 0" must now run before the core reader, and the 7 `B 1 21 1` export
+  entries are refused.
+- **Measured.** The issue's cases A-L on this branch: C, C′, F, H, J, K and L
+  refused naming both groups; A, G, I, origin-2 `F d -3 m` and B (no group)
+  read as on `main`. On `main` 8 of the 13 new loop tests and 3 of the 5 new
+  null tests fail (the 2 occupancy rows pin unchanged behaviour). gemmi floor,
+  measured in scratch venvs (`[dev]`, darwin arm64): 0.6.5 lacks
+  `SmallStructure.spacegroup` and every new reader test fails on it; 0.6.6 has
+  it and the CIF test files pass (`test_cif_*`, crystallography, magcif,
+  operator_list_phase, exporters, symmetry_orbits, wyckoff, species_fallback,
+  site_twins_merged, projects_gsas2: 830 passed before this branch's tests
+  were added; 835 on 0.7.0 with them). The full fast suite was not run under
+  0.6.6. A sweep of the 19 CIFs in the repository and 28 COD files in the
+  maintainer's local reference set reads identically on `main` and here. A
+  read-only review agent built every one of gemmi's 564 settings (644 symbol
+  spellings) as a file stating its own loop: none refused, on gemmi 0.7.5 and
+  0.6.6; enantiomorph swaps and same-setting different groups were refused.
+  Fast suite on a shared Linux workstation (`[dev]` with gemmi 0.7.5, x86-64
+  under WSL2, `-n 8` on 8 pinned cores, co-tenant beside five other runs,
+  tree `dcea78411`): 14867 passed, 280 skipped, 32 xfailed, 2 failed in 536 s.
+  `test_portability` named the three `write_text` calls without `encoding=` in
+  the new loop tests, fixed in `bbd945a4c` (the file then passes beside it,
+  locally). `test_tutorials[02_simple_rietveld]` failed with "Kernel died before
+  replying to kernel_info" and passes alone (`[dev]`, darwin arm64), so a
+  kernel start under load. Total 15181 against 15162 for another branch's run on the same
+  base `bc77a934e`: +19, the 19 cases added here, no new skip. Canary
+  (touched files + audit_table + help + docs_consistency, `-n 4`):
+  146 passed, 34 s, 4 cores, 155 % CPU. The full selection was not run: nothing
+  here moves a fitted number.
+  Added tests (`tests.added_test_times`, that run's junit): 19 cases in 0.15 s
+  together, the dearest 0.12 s for 5 cases, so none joins the slow tail.
+  `python -m tests.reader_output`: exit 0, unchanged against `bc77a934e`.
+- **Review.** `/code-review` was not run (it edits the main checkout under
+  ghostshift); a read-only review agent read the diff and found no
+  correctness bug. Observations kept, not changed: a malformed symbol gemmi
+  reads by dropping spaces (`'P 3 2'` → P 32) can now refuse a file whose
+  loop is a proper P 3 1 2; a loop missing every non-identity operation is
+  refused, as the ruling intends; a primitive-basis loop of an origin-2 group
+  under its bare symbol still reads as origin 1 with nothing said (on `main`
+  too; C-e's).
+- **Generality.** No row added to `_audit.py`, and no heuristic the table
+  cannot see: the two refusals choose no threshold (the type comes from
+  spglib, the null meaning from CIF). Judge not dispatched; the tier line is
+  in Context.
+- **Questions for the maintainer.**
+  1. *The occupancy default.* The ruling reads an occupancy null "by the
+     `cif_core` default, checked against the dictionary". Checked: the DDLm
+     core 3.3.0 vendored in `tests/data` states **no** default for
+     `_atom_site.occupancy`, nor does the DDL1 2.5.0-dev in COMCIFS's legacy
+     repository; the IUCr DDL1 core 2.4.5 states `_enumeration_default 1.0`.
+     The reader keeps 1.0 (as on `main`) citing 2.4.5. If the current
+     dictionary is the authority, an occupancy null has no default and would
+     be refused like a coordinate.
+  2. *Files that read right by luck.* #913's follow-up counts 7 `B 1 21 1`
+     entries whose closed loop is a B-centred P-1. `main` built them as
+     `B 1 21 1` because gemmi tabulates no setting for that list and fell back
+     on the symbol. The ruling's rule ("a different group, beyond a setting or
+     origin choice") refuses them now, with the other contradictions.
+- **Gotchas.** `_cell_length_a ?` reads as **1.0 Å** with no diagnostic, on
+  `main` and here: gemmi gives 1.0 for a null cell length, so no NaN reaches
+  `_number_fault`. Not in #913's three items; it belongs with the reader's
+  null rule (C-e or an issue). A null cell *angle* does give NaN, so it is now
+  refused by tag.
+- **Next**, in order:
+  1. The maintainer's two answers above.
+  2. C-e once 1918's I-c lands: the reader's setting from the operator loop,
+     which also fixes COD 9000775 (α-quartz at an origin shifted c/3, still
+     read with the table's operators, Si₆O₆ for Si₃O₆) and the null cell
+     length.
+  3. #752's decision, then C-g.
 
 - **2026-11-03** — the maintainer's ruling on #913, recorded for a later build.
   The answer to the operator-loop question is "minimum": refuse what reads
