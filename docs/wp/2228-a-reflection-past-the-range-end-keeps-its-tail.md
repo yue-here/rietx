@@ -102,6 +102,18 @@ approval. Candidates, from what rietx already has:
 - *Flagging it* (FullProf, RIETAN-FP). Report only, WP-2075's half. It does
   not fix the cell.
 
+### Inherited
+
+- **From WP-2316 (2026-11-29, angle 5 built): the NAC Le Bail runaway is the
+  partition's fixed point.** #1843 waited on WP-2316. Its source diff, applied
+  by hand to main and to the Newton branch, gives on 11-BM NAC (default plan,
+  2θ 2-24°): main 1477 max intensity (24× the median), Rwp 14.34 %; #1843 alone
+  3.9e4 (736×), 15.58 %; #1843 with the Newton partition 3.6e4 (603×), 15.56 %.
+  The solve reaches the same runaway as the cycles, so it is the fixed point of a
+  reflection whose window holds only its tail. Option B (a Le Bail twin of
+  Pawley's off-data ridge) is the route left. Probe:
+  `~/.cache/ghostshift/rietx/wp-2316-angle5/nac1843.py` (scratch).
+
 ## Non-goals
 
 - Reporting a reflection that straddles a range end: WP-2075.

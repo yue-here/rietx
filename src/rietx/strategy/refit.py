@@ -57,7 +57,12 @@ def _collapse(plan: RefinementPlan) -> RefinementPlan:
 
     ``strain_seed`` does carry over, as the maximum across the plan's
     stages.  ``seed_stephens`` touches only a block that is still all zero,
-    and such a block cannot move without it, warm or cold.
+    and such a block cannot move without it, warm or cold.  So does the
+    runner's own lift of an FCJ aperture freed on zero, for the same reason
+    (``forward.apertures_to_lift``, WP-1955): a neighbour that ended on zero
+    hands the warm refit a column it cannot leave, and on CPD 1b → 1c that
+    collapsed the refit to Rwp 10.7 where the lifted start converges at
+    0.10881 beside the independent fit's 0.10901.
     """
     turn_on: list[str] = []
     for stage in plan.stages:
@@ -95,6 +100,9 @@ def _collapse(plan: RefinementPlan) -> RefinementPlan:
         # and the closing stage itself, the protocol's like the two below
         # (WP-2002, the sixth round's Q1 and Q2)
         closing_window_tol=plan.closing_window_tol,
+        # and the stop its answer stage ran (WP-2317 R6), or a series the
+        # caller held at 1e-9 refits each warm pattern on the shift test
+        shift_over_esd_tol=plan.shift_over_esd_tol,
         # the alternation is the protocol's, not a stage's: a collapsed warm
         # refit under mode="lebail" would otherwise run one pass (WP-1323)
         lebail_passes=plan.lebail_passes,

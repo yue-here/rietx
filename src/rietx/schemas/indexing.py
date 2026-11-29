@@ -89,7 +89,11 @@ PEAK_POSITION_ESD_MAX_DEG = 180.0
 #: ``index_pattern`` returned no cubic cell; cropped above the flank it returned
 #: the F-centred 5.431 Å cell.  Over the 798 usable lines of the 16 IUCr
 #: round-robin lab patterns the floor drops 6 (0.75 %); the 5th
-#: percentile is 4.9.
+#: percentile is 4.9.  Re-measured under 1.12 (WP-1909), after
+#: ``width_capped`` and the merged splits took their share: 3 of 785
+#: (I/σ_I 0.16–0.90), and 1 of 263 on 11-BM NAC (0.15).  The flank's four
+#: components now carry ``width_capped`` as well, so the floor is one of two
+#: flags keeping them out of ``usable()`` there.
 PEAK_NO_INTENSITY_SIGMA = 1.0
 
 #: False-discovery rate a picked list is held to: the expected fraction of the
@@ -1598,7 +1602,9 @@ class SearchSpecSpec(Base):
         "run: a default three-engine, seven-system call is up to 3x7x30 s of "
         "search before the probe and validation. An engine stopped by it "
         "reports search_complete[system] = false, and a negative result there "
-        "is not evidence. total_budget_seconds is the whole-run bound"))
+        "is not evidence. total_budget_seconds is the whole-run bound, and "
+        "under it no slice runs longer than the search's time divided by "
+        "the number of engines"))
     total_budget_seconds: float | None = Field(None, gt=0.0, description=(
         "wall-clock ceiling for the WHOLE run — search, probe and validation "
         "together. The run still returns a complete IndexingResult over what "
@@ -2430,8 +2436,11 @@ class ExtinctionScreen(Base):
         Returns a class only when the reference fit passed its gate (``status``
         is not ``"unreliable"``), the class was fitted, is not refuted, rests on
         at least one absence the data could **test** (or is the absence-free
-        class itself, whose claim is that there is nothing to see), is separated
-        from the next surviving class by a decisive ΔBIC margin, and **no
+        class itself, whose claim is that there is nothing to see), leads the
+        next surviving class by **more than** max(``DECISIVE_DELTA_BIC``,
+        2·ln N + d) in ΔBIC, d the tested positions where the two differ
+        (WP-2076, ruled 2026-11-13: a position that shows nothing buys ln N
+        alone, so two of them never decide), and **no
         unrefuted class was left unfitted** — a ``max_classes`` cap or a
         cancelled run leaves an unasked question, which must not read as a clean
         answer.  Every other situation returns None with the reason in
@@ -2449,7 +2458,7 @@ class ExtinctionScreen(Base):
         accessor anywhere in this module that yields one space group from the
         data alone.
         """
-        from ..indexing.extinction import DECISIVE_DELTA_BIC
+        from ..indexing.extinction import DECISIVE_DELTA_BIC, _decisive_margin
 
         if self.status == "unreliable":
             return None                 # the absence tests read the misfit
@@ -2468,7 +2477,8 @@ class ExtinctionScreen(Base):
             return None                 # the data contradict the declaration
         if top.n_absent and top.n_testable == 0:
             return None
-        if (len(admissible) > 1
-                and admissible[1].delta_bic - top.delta_bic < DECISIVE_DELTA_BIC):
-            return None
+        if len(admissible) > 1:
+            need, _d = _decisive_margin(self.n_points, top, admissible[1])
+            if not admissible[1].delta_bic - top.delta_bic > need:
+                return None             # not strictly exceeded: undecided
         return top
