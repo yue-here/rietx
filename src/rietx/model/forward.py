@@ -1046,7 +1046,8 @@ def _newton_partition(cycle: Callable[[np.ndarray], tuple[np.ndarray, float, flo
         share = (float(area_b @ np.abs(trial - s)) / held_counts
                  if held_counts > 0.0 else 0.0)
         s, fs = trial, f_trial
-        if share <= tol and (alpha == 1.0 or not accepted):
+        # a fallback cycle's share is a crawl's, so only a full step may stop
+        if share <= tol and accepted and alpha == 1.0:
             break
     else:
         return np.maximum(ratio @ s, floor), run, False

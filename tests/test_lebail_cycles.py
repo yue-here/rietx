@@ -326,14 +326,26 @@ def test_the_solve_lands_no_lower_than_cycles_stopped_at_the_tolerance(pattern):
     assert (np.abs(np.asarray(model.evaluate(values)) - y_plain) / model.sigma).max() <= 0.1
 
 
+def _family_model(family):
+    data, structure, ins, limits = FAMILIES[family]()
+    table = ParameterTable(structure, ins)
+    model = compile_model(structure, ins, data, mode="lebail", two_theta_limits=limits,
+                          moving_paths=set(table.moving_paths))
+    return model, table.decode(table.x0())
+
+
+@pytest.mark.parametrize("family", [
+    "issue-740", pytest.param("lamno3", marks=pytest.mark.slow)])
 @pytest.mark.parametrize("start", [1e-2, 1e-4])
-def test_the_hand_over_to_newton_decides_no_answer(pattern, monkeypatch, start):
-    """The problem is convex, so where the plain cycles hand over sets the cost alone."""
-    model, values = _model(pattern)
-    model.lebail_update(values, n_cycles=CAP, tol=TOL)
+def test_the_hand_over_to_newton_decides_no_answer(monkeypatch, family, start):
+    """The problem is convex, so where the plain cycles hand over sets the cost
+    alone, as long as the stop is met under the cap.  LaMnO₃ holds 60-84
+    reflections on the floor, so its active set is tested too."""
+    model, values = _family_model(family)
+    assert model.lebail_update(values, n_cycles=CAP, tol=TOL)[1]
     shipped, f_shipped = np.asarray(model.evaluate(values)), _poisson_objective(model, values)
     monkeypatch.setattr(sys.modules["rietx.model.forward"], "LEBAIL_NEWTON_START_SHARE", start)
-    model, values = _model(pattern)
+    model, values = _family_model(family)
     assert model.lebail_update(values, n_cycles=CAP, tol=TOL)[1]
     assert _poisson_objective(model, values) == pytest.approx(f_shipped, rel=1e-13)
     assert (np.abs(np.asarray(model.evaluate(values)) - shipped) / model.sigma).max() <= 1e-3
