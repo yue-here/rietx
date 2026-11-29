@@ -34,7 +34,7 @@ from .instrument import Instrument
 # lives in ``schemas/plan.py`` (WP-1004); the compat re-export was deleted
 # pre-freeze (WP-1003), so import both from there.
 from .params import TieSpec
-from .plan import CORRELATION_GUARD, PHASE_SUPPORT_SIGMA, PlanSpec
+from .plan import CORRELATION_GUARD, PHASE_SUPPORT_SIGMA, SHIFT_OVER_ESD_TOL, PlanSpec
 from .results import Statistics
 from .structure import Structure
 
@@ -82,6 +82,13 @@ class NodeAction(Base):
     and replays as it always did.  Written on ``"stage"`` nodes only; every
     other kind carries the defaults, which is what ``replay`` reads them at.
 
+    ``shift_over_esd_tol`` (WP-2317 R6) is the shift test the stage stopped
+    on, for the same reason: a plan's last stage takes it from
+    ``RefinementPlan.shift_over_esd_tol``, so a cherry-pick that rebuilt the
+    ``Stage`` alone would replay a stage that stopped at 0.1 esd as one run
+    to the solver's 1e-9.  ``None`` is the ftol alone, what every node written
+    before the field ran, so an old node replays as it always did.
+
     ``window_area_tol`` (WP-2002, the sixth round's Q1 and Q2) is the area
     fraction the stage's windows were compiled to drop, a ``run_stage``
     keyword for the same reason: a plan's closing stage runs at
@@ -124,11 +131,19 @@ class NodeAction(Base):
     window_slack_deg: float | None = None
     #: the area fraction the stage's windows dropped (``None``: the default)
     window_area_tol: float | None = None
+    #: whether the stage's windows carried the movement slack sized from what
+    #: it frees (WP-2317 R7), which a plan gives a stage a later stage refits;
+    #: ``False`` is the uniform slack every node written before the field ran
+    movement_slack: bool = False
     #: the absent-phase hold's threshold the stage ran at (``None``: the hold
     #: was off), written by ``Refinement._run_plan`` and ``run_stage``
     phase_support_sigma: float | None = 3.0
     #: the |ρ| the stage's correlation guard reported above, written beside it
     correlation_guard: float = 0.98
+    #: the shift test the stage stopped on, in esd (``None``: its ftol alone,
+    #: what every node written before the field ran), a ``run_stage``
+    #: keyword for ``phase_support_sigma``'s reason (WP-2317 R6)
+    shift_over_esd_tol: float | None = None
     ties: dict[str, TieSpec] = Field(default_factory=dict)
     untied: list[str] = Field(default_factory=list)
     #: ``"set_variable"``'s own arguments (WP-1119), by the same rule as
@@ -184,7 +199,10 @@ class NodeAction(Base):
                  ("phase_support_sigma", self.phase_support_sigma,
                   PHASE_SUPPORT_SIGMA),
                  ("window_area_tol", recorded_window_tol(self.window_area_tol),
-                  WINDOW_AREA_TOL))
+                  WINDOW_AREA_TOL),
+                 # read by run_stage only where the stage declares no ftol
+                 ("shift_over_esd_tol", self.shift_over_esd_tol,
+                  SHIFT_OVER_ESD_TOL if self.ftol is None else self.shift_over_esd_tol))
                 if v != off)
             return (f"ref.run_stage(data, rx.Stage({self.name!r}, {self.turn_on!r}, "
                     f"max_iter={self.max_iter}{extras}){settings})")
@@ -253,6 +271,21 @@ class NodeAction(Base):
         return f"# model edited: {self.name or 'structure/instrument replaced'}"
 
 
+class MergedGroup(Base):
+    """Reflections refined as one Pawley intensity (WP-2315, ruling R5 (b)).
+
+    Their d-spacings agree in every cell the space group allows, such as cubic
+    (3 3 3) and (5 1 1), or (h k l) and (k h l) under 4/m, so the pattern
+    measures only their sum.  ``intensity`` is that sum and ``stderr`` its esd
+    from the fit, ``None`` before one has run.  No member has a measured
+    intensity of its own.
+    """
+
+    hkl: list[list[int]]  # the members, (M, 3)
+    intensity: float
+    stderr: float | None = None
+
+
 class ReflectionState(Base):
     """Per-hkl intensities, the state that is *not* in the parameter vector.
 
@@ -286,6 +319,15 @@ class ReflectionState(Base):
     kind: Literal["lebail_extracted", "pawley_refined"] = "lebail_extracted"
     stderr: list[float] | None = None  # Pawley has esds; Le Bail does not
     varied: bool = False  # were these free in θ?
+    #: Pawley only: the phase's lattice-merged groups (WP-2315), written by
+    #: ``refine._extract_reflections``.  A member's own ``intensity`` row is
+    #: its share of the group's sum by multiplicity and its ``stderr`` row is
+    #: ``inf``; the measured value is here.  ``[]`` when the phase merged
+    #: none, which includes a phase whose model reads hkl and so declines
+    #: the merge (``model.forward._lattice_merge_groups``), and ``None``
+    #: where no merge was examined: Le Bail, and a node written before
+    #: WP-2315.
+    merged_groups: list[MergedGroup] | None = None
 
 
 class RefinementState(Base):
