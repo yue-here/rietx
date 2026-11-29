@@ -104,6 +104,10 @@ code, action or default row, every tier-2 action, a constant that sets the
 threshold of a warning or an automatic action, every change to a value that
 alters what a default does for every user, and every row whose crux is a value
 judgement. Either may write the field into your branch. Ruled 2026-11-22.
+A search heuristic's constant is the exception to the threshold clause: the
+judge's `holds` approves it on the three conditions in
+`docs/milestones/generality.md` § The rule (ruled 2026-11-29). A change to its
+value that alters what every user's default call does still waits for him.
 
 **Land the machinery first.** Machinery is what a caller operates: a model,
 a fit, a reported quantity. A heuristic is a choice rietx makes for the

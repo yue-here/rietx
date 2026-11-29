@@ -166,6 +166,48 @@ inherits `rcond`'s tier, the 2 is tiered on its own evidence).
    synthetic case that does reach it. A paper that tests a formula does not test the
    numbers inside it, so a printed value is the row's source and does not move it to tier 2.
 
+   **A search heuristic closes on a benchmark** (ruled 2026-11-29, WP-2238). A refinement
+   converges on one answer, so a heuristic inside it can move a reported number and leave
+   no trace. A search explores: indexing, structure solution, a multi-start. It returns
+   candidates, and each is checked afterwards, since a cell must index the peaks and a
+   structure must refine. The clause sorts a constant by one test, wherever it lives: could
+   it lose the true answer while the search reads complete? Where it cannot, the constant
+   is a search heuristic. It decides only where a search looks, in what order, and when the
+   search or one unit of it stops or refuses: a time or evaluation budget on the search, a
+   cap on the candidates held or enumerated that ends the search at that size, a move
+   schedule, a visiting order. Such a constant row is kept at tier 3 on three conditions.
+   They replace the mechanical ground.
+   1. Each firing is reported with a count: the units or regions cut, or the size the cap
+      met (a harvest count in the search's stats, a refusal that states the exact count). A
+      bare flag does not meet it.
+   2. A benchmark with known answers measures it. For a budget or a schedule it measures
+      how often the known answer is found, and at what cost. For a cap that ends a unit or
+      refuses it measures how often the cap fires on the benchmark, and what it saves. The
+      row names the benchmark, its families and the numbers. Fewer than three families is
+      stated, as for a rare feature.
+   3. The row names the override that lifts it, or says why none is cheap.
+
+   The judge answers the judgement ground for the stop on the constant's own row, and its
+   `holds` is the approval. That holds also where the constant sets the threshold of the
+   search's stop or of the warning that reports it. The row's `grounds` says "search
+   heuristic". A new code or action row that reports or takes the stop still goes to the
+   maintainer. Condition 1 contains a benchmark's overfit. A constant tuned on our corpus
+   can cost another user a search, and they are told.
+
+   The test excludes the following, and each faces the full rule. A constant that discards
+   a candidate on its score or fit (an acceptance tolerance, a race that drops the weaker
+   half) can lose the true answer while the search reads complete. So can one that keeps
+   the best N (a shortlist length, a pool cut before ranking), and one that merges two
+   candidates into one (a dedup tolerance). A constant that sets how much evidence a discard
+   or a ranking sees (a race round's length) is judged with that discard. A stop criterion
+   or tolerance of a least-squares fit is refinement, even inside a search module, and
+   stays under the solver-constant clause above. A constant that ranks candidates or names
+   a winner decides the answer, under Rule 1's ranking clause. A cap on what a report lists
+   stays under tier 1's clause. Two routes stay with the maintainer whatever the judge
+   says: a default argument of a public call, and a change to a constant's value that
+   alters what every user's default call does (CONTRIBUTING.md § A heuristic needs its
+   tier).
+
    **A caller pays in tokens and a fit in seconds**, so the default is the one that
    reaches a right answer in the fewest calls (DESIGN.md § Rules, 1). Where a rerun is
    expensive (an hour-long indexing search, a 200-pattern batch, a write into a project's

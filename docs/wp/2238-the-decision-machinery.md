@@ -230,6 +230,7 @@ The same reading covers the other tier-3 rows dated by a delegation
 - [ ] The printout cap (part 6).
 - [x] Log the two 2026-11-21 reversals in memory.
 - [x] Tier-3 approval eased for constants and suggestions (ruled 2026-11-22).
+- [x] A search heuristic closes on a benchmark, approved by the judge (ruled 2026-11-29).
 
 ## Acceptance
 

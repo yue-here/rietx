@@ -15,7 +15,13 @@ suggestion row he does not read it: your `holds` is the approval
 (`approved_by="checked"`), and any other verdict sends the row to him. A
 constant that sets the threshold of a warning or an automatic action is the
 exception: he has made that area a trigger, so say so, and it goes to him
-whatever your verdict.
+whatever your verdict. A search heuristic's constant is the exception to
+that exception (`docs/milestones/generality.md` § The rule, "A search
+heuristic closes on a benchmark"). Apply its test: could the constant
+lose the true answer while the search reads complete? If not, judge its
+three conditions in place of question 6, and your `holds` approves it.
+If it discards, keeps the best N, merges candidates, ranks, or stops a
+least-squares fit, it is not one.
 
 A heuristic here is anything the package decides that the caller did not
 ask for: a diagnostic code, an automatic action, a threshold constant, a
@@ -90,7 +96,11 @@ a finding.
    choice outside the range of the seven must name its reason.
    For `invariant`, the test asserting its margin, by file and name, or say
    that none exists.
-6. How many unrelated dataset families support the threshold, counted by
+6. For a search heuristic: the benchmark, its known answers and families,
+   and the success rate and cost it measured (for a cap that refuses or
+   ends a unit: how often it fires there, and what it saves); whether every
+   firing is reported with a count; and the override that lifts it, or why
+   none is cheap. Otherwise: how many unrelated dataset families support the threshold, counted by
    laboratory, instrument and material and never by file, and the reference
    each was measured against, and whether each is development data? Agreement
    with another program, or with a published refinement of the same pattern
