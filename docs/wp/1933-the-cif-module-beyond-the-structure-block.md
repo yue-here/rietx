@@ -337,8 +337,8 @@ PR's own WP only.
 
 *Measured* (the review's gates). On the merged tree over main `917b74174`, every `test_cif_*`
 file plus `test_magcif`, `test_portability`, `test_audit_table` and `test_docs_consistency` gave
-383 passed in 16 s (gemmi 0.7.5, spglib 2.8.0). PR #1587 was then stacked with #1734, #1706,
-#1738, #1700 and #1401 onto main `d240a039e` (stack `c76533908`). The fast suite gave 16 066
+383 passed in 16 s (gemmi 0.7.5, spglib 2.8.0). PR #1587 was then stacked with PRs
+1734, 1706, 1738, 1700 and 1401 onto main `d240a039e` (stack `c76533908`). The fast suite gave 16 066
 passed, 467 skipped, 30 xfailed and 0 failed, in about 9 min. The slow tier gave 967 passed,
 25 skipped, 19 xfailed, 1 xpassed and 0 failed, in about 27 min. All runs were on macOS arm64,
 Python 3.12, `[dev]` without jax, under the suite lock. #1401 was in that stack and is not
