@@ -1089,7 +1089,7 @@ then stacked with #1587, #1706, #1738, #1700 and #1401 onto main `d240a039e` (st
 `c76533908`). The fast suite gave 16 066 passed, 467 skipped, 30 xfailed and 0 failed, in about
 9 min. The slow tier gave 967 passed, 25 skipped, 19 xfailed, 1 xpassed and 0 failed, in about
 27 min. All runs were on macOS arm64, Python 3.12, `[dev]` without jax, under the suite lock.
-#1401 was in that stack and is not merged. It touches docs and tests only.
+PR #1401 was in that stack and is not merged. It touches docs and tests only.
 
 *Open, Michael's under #1075.*
 1. Whether #1734 settles #835. Its bound departs from the form #835 proposed, and #835 stays open.
@@ -1103,8 +1103,8 @@ then stacked with #1587, #1706, #1738, #1700 and #1401 onto main `d240a039e` (st
 *Follow-up, not blocking.* A test of `kgrid_bound` on a search cut inside a stratum, in the shape
 of the review's probe above.
 
-*Next.* K1b: the ranking reads the bound, with α and the weighting as its rows. It still waits on
-#795's decisions 3 and 4. The 2026-11-24 entry's follow-up stands: `denominators` lacks a cut
+*Next.* K1b: the ranking reads the bound, with α and the weighting as its rows. It still waits
+on #795's decisions 3 and 4. The 2026-11-24 entry's follow-up stands: `denominators` lacks a cut
 stratum's denominator.
 
 ### 2026-11-24 — K1a's budget now stops a search inside a stratum (PR #1732)
