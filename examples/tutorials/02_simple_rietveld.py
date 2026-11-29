@@ -72,7 +72,8 @@ result.plot()
 #
 # The stage lines in the summary above are the plan's stages, in the order they ran.
 # Each stage frees one group of parameters and keeps every group freed before it.
-# The last line, [`closing`](https://rietx.org/docs/stable/reference/refinement.html#the-closing-stage), is the stage every plan ends with: it refines everything once more, with peak windows that keep more of each peak's tails.
+# The last line, `roughness`, is the stage that runs to the solver's own tolerance.
+# The earlier stages stop at the looser `ftol=1e-06`, because a later stage refines their parameters again.
 # [Plan presets](https://rietx.org/docs/stable/reference/plans.html) draws the stages of every plan.
 #
 # [`result.stages`](https://rietx.org/docs/stable/reference/refinement.html#stage-results) holds one record per stage.
