@@ -2180,9 +2180,10 @@ class SequentialRefinement:
                       ) -> None:
         """Refit each given step's two patterns cold, and record the ratio.
 
-        ``steps`` are the first ``verify_steps`` rows of
-        ``SeriesResult.steps`` (WP-2003; until then the pairs
-        ``SEQUENTIAL_DISCONTINUITY`` flagged), and each gets its
+        ``steps`` are every row of the first ``verify_steps`` pattern pairs
+        of ``SeriesResult.steps`` (:func:`_rows_of_first_pairs`; WP-2003, and
+        until then the pairs ``SEQUENTIAL_DISCONTINUITY`` flagged), and each
+        gets its
         :attr:`~rietx.schemas.sequential.SeriesStep.cold_ratio` written in
         place.  The measurement the ramp agent ran by hand: a step that
         survives two *independent* fits is in the specimen, and one that does
@@ -2195,8 +2196,11 @@ class SequentialRefinement:
         Each pattern is refitted **once** however many of the given steps
         touch it, and ``cold_ratio`` is left ``None`` when a cold fit raised or
         does not determine the path (a held phase, a stage that returned
-        nothing for it), or the chain's step is exactly 0: a ratio needs both
-        ends, and an absent one is not a zero.
+        nothing for it), or the chain's step is exactly 0 or under the noise
+        floor (``size_esd == 0.0``, which a pair's rows can carry beside its
+        large step): a ratio needs both ends, an absent one is not a zero, and
+        a rounding-level step divided into a cold one is a number about the
+        rounding.
 
         ``prepare`` and ``constrain`` are threaded through for the same reason
         the plan and the models are: a cold refit that dropped the caller's own
@@ -2267,7 +2271,7 @@ class SequentialRefinement:
                 # A check the caller asked for is not worth the finished
                 # series it is checking (WP-1333): the step stays unmeasured.
                 continue
-            if va is None or vb is None or not s.step:
+            if va is None or vb is None or not s.step or s.size_esd == 0.0:
                 continue
             # signed, both sides: a cold pair stepping as far the *other* way
             # is not a reproduction, and two magnitudes divided would call it

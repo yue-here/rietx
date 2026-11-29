@@ -511,7 +511,7 @@ The refits are separate `Refinement` runs writing their own `<label>.verify` his
 `verify_steps` takes a count; `True` is refused, and so is a negative number.
 
 It is off by default.
-A cold fit runs the full staged plan from the starting models, and k steps run up to 2k of them, once per pattern, since two paths stepping between the same pair share a refit.
+A cold fit runs the full staged plan from the starting models, and k pairs run up to 2k of them, once per pattern, since two pairs sharing a pattern share its refit.
 On a 68-pattern thermal ramp with four steps over four patterns, the chain took 11.6-12.0 s and the chain with the check 12.1-12.2 s, 5 % more.
 The time scales with the patterns refitted, not with the series length.
 

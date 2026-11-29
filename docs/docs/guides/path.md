@@ -76,7 +76,7 @@ Near −1 the cold pair stepped the other way.
 A step the check did not reach keeps `cold_ratio` at `None`.
 Every step of this synthetic ramp is hundreds of esds, because its esds are tiny, so read the order of the list rather than a size.
 
-The check costs up to two full fits per step, and nothing else in the result changes.
+The check costs up to two full fits per pair, and nothing else in the result changes.
 Here `cell.b` and `cell.c` step with `cell.a`, because the cubic cell ties them to it.
 The three rows are one pair of patterns, so they count once towards `k`, and the step back down at 800 K is refitted too.
 

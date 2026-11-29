@@ -3254,13 +3254,13 @@ ROWS: tuple[Row, ...] = (
         approved="2026-11-22"),
     Row("rietx.schemas.sequential.SeriesEntry.rungs_tried", "action", tier=3, ambiguity=1,
         evidence=("records every rung attempted, in ladder order (sequential.py _chain); "
-                  'WP-1051 on IUCr CPD sample 1: warm-collapsed 838-904 iterations, warm-staged 1623, cold 2863 (sequential.py:550-555); no program restarts a pattern by itself (docs/practice.md § Sequential refinement); no arm quarantined anything on eight families (2003-batch/reseed.md), so the give-up point rests on the injected divergence (tests/test_sequential.py)'),
+                  'WP-1051 on IUCr CPD sample 1: warm-collapsed 838-904 iterations, warm-staged 1623, cold 2863 (sequential.py module docstring); no program restarts a pattern by itself (docs/practice.md § Sequential refinement); no arm quarantined anything on eight families (2003-batch/reseed.md), so the give-up point rests on the injected divergence (tests/test_sequential.py)'),
         grounds="The ladder's record, so a reader can see whether the kept attempt was the only one; series rule 6 ('each act is recorded'), accepted by the maintainer 2026-11-16. Ruled by the maintainer 2026-11-22 (docs/milestones/generality.md § Decisions, WP-2003's three items answered 2026-11-22, item 1).",
         approved="2026-11-22"),
     Row("rietx.schemas.sequential.SeriesEntry.rungs_raised", "action", tier=3, ambiguity=1,
         evidence=("records each rung that raised, with repr(exc); a raised rung escalates "
                   "like a diverged one (WP-1333, issue #224); "
-                  'WP-1051 on IUCr CPD sample 1: warm-collapsed 838-904 iterations, warm-staged 1623, cold 2863 (sequential.py:550-555); no program restarts a pattern by itself (docs/practice.md § Sequential refinement); no arm quarantined anything on eight families (2003-batch/reseed.md), so the give-up point rests on the injected divergence (tests/test_sequential.py)'),
+                  'WP-1051 on IUCr CPD sample 1: warm-collapsed 838-904 iterations, warm-staged 1623, cold 2863 (sequential.py module docstring); no program restarts a pattern by itself (docs/practice.md § Sequential refinement); no arm quarantined anything on eight families (2003-batch/reseed.md), so the give-up point rests on the injected divergence (tests/test_sequential.py)'),
         grounds="The ladder's record, so a reader can see whether the kept attempt was the only one; series rule 6 ('each act is recorded'), accepted by the maintainer 2026-11-16. Ruled by the maintainer 2026-11-22 (docs/milestones/generality.md § Decisions, WP-2003's three items answered 2026-11-22, item 1).",
         approved="2026-11-22"),
     Row("rietx.schemas.sequential.SeriesEntry.seeded_from", "action", tier=3, ambiguity=1,

@@ -2169,6 +2169,22 @@ def test_verification_reports_a_chain_made_step_as_a_small_ratio():
     assert runner.refits == ["p2", "p3"]
 
 
+def test_verification_leaves_a_step_under_the_noise_floor_unmeasured():
+    """Counting pairs hands the check every row of a pair, and a row whose step
+    sits under the noise floor carries ``size_esd == 0`` beside a large one.  A
+    cold step divided by a rounding-level step is a number about the rounding,
+    so that row keeps ``None`` (WP-2003, the review of issue #1590's change)."""
+    runner = _StubColdFits({"p2": {"phases.0.cell.a": 4.0, "phases.0.scale": 1.0},
+                            "p3": {"phases.0.cell.a": 4.002, "phases.0.scale": 1.003}})
+    big = _flagged("phases.0.cell.a", 2e-3)
+    noise = _flagged("phases.0.scale", 1e-14)
+    noise.size_esd = 0.0
+    runner._verify_steps([big, noise], [None] * 6, [f"p{i}" for i in range(6)],
+                         "rietveld", _CHEAP, None, None, None)
+    assert big.cold_ratio == pytest.approx(1.0, rel=1e-6)
+    assert noise.cold_ratio is None
+
+
 def test_verification_refits_each_pattern_once_for_all_its_paths():
     """Two paths stepping between the same pair is one pair of refits, and a
     third step sharing one of its patterns adds one refit, not two."""
