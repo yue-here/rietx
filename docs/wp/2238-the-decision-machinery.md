@@ -276,6 +276,11 @@ the audit sample stays under the pre-change rate; no wait is stale (a test).
   irace tuning, Kabova et al. 2017; Eggensperger, Lindauer & Hutter 2019; Gurobi and SAT
   limit statuses; the seventh CSP blind test) added the benchmark controls and the
   early-stop visiting order. Declined: its optional "when to lift the override" line.
+  `/code-review high --fix` found six, all fixed (e418fd49c): the test's marker check was
+  case-sensitive and matched a negated sentence, so `grounds` must now open with "Search
+  heuristic"; the judge's file, `/wp-handover` step 7 and the `Row` docstring now say so.
+  Left: indexing defaults declared in `rietx.schemas.indexing` sit outside the test's
+  prefixes; the table audits none of them today.
 
   *Measured.* `test_docs_consistency.py` and `test_audit_table.py`: 80 passed (.venv,
   macOS arm64). `tests.audit_delta`: no row or declaration changed. Fast selection: see the
