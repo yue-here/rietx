@@ -392,6 +392,20 @@ plan. Esd is plain (`stderr_uncorrected`), the larger arm's.
   bench case's iterations from 3-62 to 124-300 a partition; a Hessian scattered
   from precomputed pairs ran 2× slower than scipy's product.
 
+**Counts** (macOS arm64, worktree `[dev]` venv, on the final tree before the two
+re-pins below):
+- Fast selection: 1 failed, 16056 passed, 467 skipped, 30 xfailed (8 min 24 s).
+- Full suite (through `serial.py`): 1 failed, 17025 passed, 478 skipped,
+  47 xfailed, 1 xpassed (31 min 52 s). The xpass is a non-strict mark, not
+  traced to this change.
+- Each failure was a pinned trajectory that the Newton partition moved. Both
+  re-pinned rows pass alone.
+  - `test_extinction_gate.py`'s FAP row: the Le Bail prefit now brings a
+    ×0.99 cell back to 0.33 % off, so the row starts at ×0.98.
+  - `test_cell_runaway_safety.py`'s nudged triclinic row: of the starts -6
+    to +6 (× 1e-14), -5, -2, +2 and +4 reach a non-finite model, so the
+    nudge is -2.
+
 **#1843 (WP-2228) waited on this WP.** Its NAC Le Bail runaway, re-measured with
 its source diff applied by hand to main and to this branch (default plan, 2-24°):
 main 1477 max intensity (24× median), Rwp 14.34 %; #1843 alone 3.9e4 (736×),
