@@ -32,9 +32,11 @@ optional extra is installed. This is chunk R12 of issue #561, sized M.
   reference atoms is a construction convention (the geometry it encodes is the
   same either way, though WP-1814 makes it matter: see its `### Inherited`), and it
   writes an angle as exactly 0° or 180° where the atom sits on its reference line
-  within `COLLINEAR_TOL`, moving it by at most r·1e-6 Å. That constant's row is still
-  `unaudited`, and `from_zmatrix` asks it of a different triple (B, C, D) and refuses
-  rather than moves, so this is a second use, handed to WP-2006 to tier. The XYZ
+  within `COLLINEAR_TOL`, moving it by at most r·1e-6 Å. That constant's row is tier 1
+  (WP-2006, `ee2291849`, 2026-11-17), and its evidence now names this second use:
+  `from_zmatrix` asks it of a different triple (B, C, D) and refuses rather than moves,
+  while `to_zmatrix` moves an atom by at most r·1e-6 Å, a numerical floor far below any
+  coordinate esd. The XYZ
   element spelling and token grammar are format facts (tier 1).
 
 ## Non-goals
@@ -100,9 +102,10 @@ optional extra is installed. This is chunk R12 of issue #561, sized M.
     `_DIGITS`/`_DECIMAL` **hold**; the reference chooser **weak** (prospective: once
     WP-1814 refines internals the choice decides which torsion an esd is about;
     author's answer: written into 1814's `### Inherited` as that WP's question); the
-    0°/180° write **weak** (its ground was wrong: `COLLINEAR_TOL` is still
-    `unaudited`, and this is a second use; author's answer: Context corrected, handed
-    to WP-2006's `### Inherited` to tier).
+    0°/180° write **weak** (its ground was wrong: `COLLINEAR_TOL` was `unaudited`
+    when written, and this is a second use; author's answer then: Context corrected,
+    handed to WP-2006's `### Inherited` to tier; since 2026-11-17 the row is tier 1,
+    and in round 1 of #1610 its evidence was extended to name this use).
   - *Gotchas.* `str.splitlines` splits on `\f`, `\v` and `\x85`, which can sit in an
     XYZ comment line; the reader splits on `\n`. Python's `float` reads `nan`, `inf`
     and `1_0`, hence the decimal grammar.
