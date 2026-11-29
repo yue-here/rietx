@@ -75,42 +75,68 @@ shares sum to 1 at each point. The update is a fixed point when $y_{\mathrm{obs}
 extracted intensities live outside the parameter vector and are path-dependent,
 so a history node serialises them beside the parameters it stores.
 
-Equation {eq}`fm-lebail` repeats until one cycle moves a small share of the Bragg
+Equation {eq}`fm-lebail` is a Richardson-Lucy step
+{cite}`richardson1972,lucy1974`, which is an expectation-maximisation step on a
+Poisson likelihood {cite}`shepp1982`. With the profiles frozen, its fixed point
+minimises
+
+```{math}
+:label: fm-lebail-objective
+
+f(\mathbf I) = \sum_k A_k\, I_k - \sum_i n_i \ln y_{\mathrm{bragg},i},
+\qquad A_k = \sum_l w_l \sum_i \Omega_{lk,i},
+\qquad I_k \ge I_{\min},
+```
+
+{source}`rietx.model.forward._newton_partition`
+
+with $n_i = \max(y_{\mathrm{obs},i} - y_{\mathrm{bkg},i}, 0)$. Here $A_k$ is the
+counts a unit intensity lays on the pattern, and $I_{\min}$ is
+`LEBAIL_INTENSITY_FLOOR`, $10^{-10}$. The problem is convex. Repeating the step
+reaches its minimum at a linear rate. Where reflections overlap the rate slows
+towards 1, so plain repetition needs thousands of cycles on a dense pattern.
+
+rietx repeats the step until one cycle moves a share
+{{ LEBAIL_NEWTON_START_SHARE }} of the Bragg counts, and then solves for the minimum by projected Newton
+{cite}`bertsekas1982`. The gradient of {eq}`fm-lebail-objective` is
+$A^\top(1 - n/y)$ and its Hessian is $A^\top \mathrm{diag}(n/y^2)\,A$, with
+$A_{ik}$ reflection $k$'s curve per unit intensity at point $i$. A reflection
+whose gradient would push it through the floor is held there for the step. An
+Armijo search keeps $f$ falling {cite}`nocedal2006`, and where it fails a plain
+cycle is taken instead. Reflections whose $d$ agree in every cell the setting
+allows (equation {eq}`fm-pawley-lattice` below) have equal columns of $A$. No
+data can split them, so each such group is one variable, and its members keep
+the ratio they arrive with.
+
+The partition stops when a full Newton step moves a small share of the Bragg
 counts:
 
 ```{math}
 :label: fm-lebail-stop
 
-\frac{\sum_k A_k\,\lvert\Delta I_k\rvert}{\sum_k A_k\, I_k} \le \mathrm{tol},
-\qquad A_k = \sum_l w_l \sum_i \Omega_{lk,i}.
+\frac{\sum_k A_k\,\lvert\Delta I_k\rvert}{\sum_k A_k\, I_k} \le \mathrm{tol}.
 ```
 
-{source}`rietx.model.forward._settled_partition`
+{source}`rietx.model.forward.CompiledModel.lebail_update`
 
-Here $A_k$ is the counts a unit intensity lays on the pattern, and $\mathrm{tol}$ is
-`Stage.lebail_tol`. The weight matters because a reflection falling to its floor
-shrinks by a constant fraction of itself per cycle for as long as it lives. An
-unweighted largest relative change would therefore never end.
+Here $\mathrm{tol}$ is `Stage.lebail_tol`. The weight matters because a reflection
+falling to its floor shrinks by a constant fraction of itself per cycle for as
+long as it lives. An unweighted largest relative change would therefore never
+end. Newton converges quadratically, so a step that moves $\mathrm{tol}$ leaves a
+distance of order $\mathrm{tol}^2$. A cycle that moves $\mathrm{tol}$ can leave
+much more. On three patterns the cycles stopped with reflections below one count
+that the fixed point puts at 17 to 680 counts. The partition also stops when the Newton
+decrement $g^\top H^{-1} g$ falls to {{ LEBAIL_NEWTON_DECREMENT }} times $v$, with
+$v = \sum_i \sigma_i^2 / \sum_i y_{\mathrm{obs},i}$ the data's variance per unit of
+intensity, 1 on counts. Where $y \approx n$, $H$ is the Poisson information of the
+intensities in counts, so the decrement is the squared distance left in their esds. At $\mathrm{tol} = 0$ the cycles are plain
+{eq}`fm-lebail` and their number is fixed.
 
-Equation {eq}`fm-lebail` is a Richardson-Lucy step
-{cite}`richardson1972,lucy1974`, which is an expectation-maximisation step on a
-Poisson likelihood {cite}`shepp1982`. Such a step slows to a linear rate near 1
-where reflections overlap, so plain repetition needs thousands of cycles on a
-dense pattern. rietx accelerates it with SQUAREM, scheme S3 {cite}`varadhan2008`.
-Two cycles set a step length, an extrapolation lands near the fixed point, and a
-third cycle starts from the landing. A landing below the starting likelihood is
-dropped for the plain second cycle. The step length is bounded, starting at 1. The
-bound grows fourfold after a kept landing that met it and shrinks fourfold after
-a dropped one, which is the rule of the SQUAREM package. The acceleration changes
-the path and leaves the fixed point where it was, and an exact overlap keeps the
-ratio it started with. At $\mathrm{tol} = 0$ the cycles are plain and their number
-is fixed.
-
-The stop reads how fast the intensities move. It does not read how far they still
-have to go. Two reflections the data barely separate can stand still at $\mathrm{tol}$ and
-exchange intensity over thousands of further cycles. On fluorapatite one such pair
-lies $10^{-4}$ Å apart, and the exchange moves the curve by 1.2 σ at that peak and
-the refined parameters by 0.001 esd.
+Two reflections the data barely separate are two variables, and the solve takes
+their split to the maximum of the likelihood. That split is the data's, and its
+esd is large. On fluorapatite one such pair lies $10^{-4}$ Å apart. Plain cycles
+moved intensity between its members for thousands of cycles after they met the
+stop.
 
 ### Pawley mode
 
