@@ -322,13 +322,20 @@ which Yue decided on 2026-11-29.
       with it. Landed 2026-11-29: `sequential._rows_of_first_pairs`, and every row of a
       chosen pair carries its `cold_ratio`, since its refits are paid for. On the guide's
       ramp `verify_steps=3` now reaches the step back down at 800 K as well.
-- [ ] A carried Le Bail chain without the closing stage (from WP-2222, 2026-11-19). A carried
+- [x] A carried Le Bail chain without the closing stage (from WP-2222, 2026-11-19). A carried
       Pawley chain drifted without it (Rwp 0.0339, 0.0345, 0.0347, 0.0372 down
       `tests/test_sequential.py`'s four patterns, against about 0.034 with it), so
       `SequentialRefinement.fit` runs it for that chain (Yue, 2026-11-19). Le Bail carries
       intensities through the same `_pending_reflections`. Measure the same chain under
       `mode="lebail"`, carried and re-seeded, closing stage off. If it drifts, widen the
       condition and bring the cost to Yue, since Le Bail work stays minimal (Yue, 2026-11-05).
+      Measured 2026-11-29 (`2003-batch/measure-2026-11-29/`): it drifts, and carrying is not
+      the cause. Carried and re-seeded chains agree to every printed digit, so nothing was
+      widened. On the ten-pattern ramp under `profile_only`, closing stage off, Rwp runs
+      0.0353 to 0.1225 at pattern 4 and the cell 13.2 esd off, every fit `converged`; on,
+      Rwp 0.036 throughout and every cell within 1.9 esd. Independent single fits of
+      patterns 2, 3, 4 and 7 miss by 6.5, 8.9, 6.4 and 21.5 esd without it. This is
+      WP-2228's range-end defect in a lone fit, so the numbers go to its Inherited.
 - [ ] The flat-pair defect gets an owner (issue #1411 item 4; the sixth session's
       *Measured*, last item). A phase whose broadened peaks stand in for a flat background
       reads as seen, and the closing stage then frees every column on data with no peaks.
