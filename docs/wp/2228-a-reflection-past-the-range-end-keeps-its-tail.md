@@ -1,6 +1,6 @@
 # WP-2228 — A reflection centred past the range end keeps its tail
 
-Milestone: unscheduled · Status: 🔄 2026-11-29 — options A and B in PR #1843; the carried-Pawley task stays open
+Milestone: unscheduled · Status: 🔄 2026-11-29 — options A and B in draft PR #1843, paused on a question: option A breaks a real-data series
 Track: What fires, and what stays silent
 Depends on: 2222 (the closing stage off by default); 2075 soft (the report half: a reflection straddling a range end)
 Priority: P2 2026-11-19 — a silent wrong answer on a path few fits take: a default Le Bail cell 7-15 esd off, reported `converged`, where a strong reflection sits just past the data's end
@@ -279,13 +279,59 @@ and the carried Pawley chain within 0.1 esd of its closing-stage answer.
   merge-base. The new code's text is the only addition a reader sees, on a
   Le Bail fit with a reflection centred off the data.
 
-  **Question for the maintainer.** Should a structure-free fit (Le Bail and
-  Pawley) leave an intensity centred off the data out of its exported
-  reflection list (`io.exporters.reflection_table`), rather than export it
-  with a diagnostic? The blind reviewer leans yes (no competent refiner would
-  use one). Today Pawley exports its ridged ones, and this branch follows.
+  *Full suite* (once, through `serial.py`, on the tree merged with WP-2314,
+  macOS arm64, `[dev]` venv): 8 failed, 17055 passed, 478 skipped, 47
+  xfailed, 1 xpassed. All 13 cases pass on a snapshot of `origin/main`.
+  Two (`test_lebail_cycles` bar 1, corundum and fap) are B's: the bar's
+  reference partition now holds the shipped off-data intensities, fixed.
+  One (`test_indexing_unit_share` monoclinic) passes alone, a wall-clock
+  budget under load. Five stay failing, and they are option A's:
+  - **The round-robin QPA series breaks.** `test_acceptance_sequential`'s
+    cpd-1a → cpd-1b pair, `qpa_plan`, Rietveld. Two corundum reflections,
+    (3 −1 −14) and (1 0 16), sit just past 150°. At 1e-3 of their area
+    their windows reach far into the data, while their on-data neighbours
+    stop at 2e-2. In the collapsed warm stage the zero shift walks to
+    −0.32° and the displacement to −0.36, corundum's scale floors, and the
+    frozen windows lose 97 % of the intensity (Rwp 2.89 before the closing
+    stage, 0.80 after, `axial_sl` 82.5). Main reaches 0.186 and 0.138. The
+    same branch with `OFF_DATA_WINDOW_TOL` set back to 2e-2 reaches main's
+    0.186, so A alone is the cause. It is not rounding: every axial start
+    tried (0, 0.0083, 0.02, the carried 0.039) gives the same answer on each
+    tree. The two other rows of that file move with it (the pre-WP-2045
+    counterfactual no longer runs away; the series' mean Rwp rises 0.0015
+    against a 0.001 bar).
+  - `test_acceptance_wavelength`'s neutron width pin, 0.0103546 → 0.0103520.
+  - `test_cell_runaway_safety`'s nudged triclinic Le Bail start: none of
+    the starts −6 to +6 (× 1e-14) now reaches a non-finite model. That pin
+    is re-chosen whenever a trajectory moves.
 
-  Next: the maintainer's answer to the question; then task 4 (the
+  **B alone fixes the WP's cases** (this branch, `OFF_DATA_WINDOW_TOL` set
+  to 2e-2, so A is off and B on): fluorapatite ramp Le Bail cell a/c from
+  truth −0.30/−0.20 esd at pattern 2 (Rwp 0.0424) and −0.28/−0.13 at
+  pattern 4 (0.0848), against main's −6.5/−8.7 and −6.4/−9.8 and A + B's
+  −0.25/−0.15 and −0.18/+0.01. (6 0 2)'s intensity is 28.6 and 1e-10,
+  against the generating structure's ~270 and A + B's 1.45e4 and 4.2e4.
+  NAC is main's again (Rwp 0.14336, cell 10.2512137(5.4e-5), largest
+  intensity 1477). With A off, every Rietveld and Pawley fit is main's, so
+  the five failures above and option A's re-pins in this branch revert.
+  TOPAS's window would leave the same tail unmodelled (§ Context, ±0.13° on
+  the ramp), so B alone is also established practice for the window.
+
+  **Question for the maintainer (blocking).** Drop option A and ship B
+  alone? Your 2026-11-29 ruling says "the window rule stays", so this
+  amends it. What it costs: a peak centred past the range end keeps the
+  stage's window, as on main and in TOPAS. Task 4 (carried Pawley) was
+  measured with A on and would need measuring again.
+
+  **Second question.** Should a structure-free fit (Le Bail and Pawley)
+  leave an intensity centred off the data out of its exported reflection
+  list (`io.exporters.reflection_table`), rather than export it with a
+  diagnostic? The blind reviewer leans yes (no competent refiner would use
+  one). Today Pawley exports its ridged ones, and this branch follows.
+
+  Next: the maintainer's answer to the blocking question. If yes: set A off
+  (remove `OFF_DATA_WINDOW_TOL`'s use in `_half_widths`, keep `on_data`),
+  revert A's re-pins, rerun the fast and full suites. Then task 4 (the
   carried-Pawley closing-stage rule), still at 0.43 esd against a 0.1 bar
   (2026-11-25); its cause is not isolated.
 
