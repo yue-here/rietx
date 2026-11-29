@@ -919,7 +919,7 @@ def _newton_partition(cycle: Callable[[np.ndarray], tuple[np.ndarray, float, flo
                       x: np.ndarray, cap: int, tol: float, area: np.ndarray,
                       a: sp.csr_matrix, net: np.ndarray, groups: list[list[int]],
                       check: Callable[[], None] | None) -> tuple[np.ndarray, int, bool]:
-    """Solve a Le Bail partition's fixed point, at most ``cap`` passes.
+    """Solve a Le Bail partition's fixed point, in at most ``cap`` cycles.
 
     With the profiles frozen, the cycle ``cycle`` repeats is the Richardson-Lucy
     step (Richardson 1972, *J. Opt. Soc. Am.* 62, 55; Lucy 1974, *Astron. J.* 79,
@@ -948,13 +948,17 @@ def _newton_partition(cycle: Callable[[np.ndarray], tuple[np.ndarray, float, flo
     barely separate stays two variables: Newton takes it to its maximum, where
     EM would drift along it for thousands of cycles.
 
-    The stop is the cycle's: a full Newton step that moves a share ``tol`` of
-    the Bragg counts, or a Newton decrement at rounding, which is the fixed
-    point however far a step moves.  Newton converges quadratically, so where a
-    step moves ``tol`` the distance left is of order tol².  A cycle in the
-    plain start that meets ``tol`` stops it too.  ``check`` runs before every
-    pass, which is one cycle or one Newton iteration, and a pass counts once
-    against ``cap``.  Returns the intensities, the passes run and whether the
+    The stop is the cycle's share: a full Newton step that moves a share
+    ``tol`` of the Bragg counts.  Newton converges quadratically, so where a
+    step moves ``tol`` the distance left is of order tol², where a plain cycle
+    moving ``tol`` can leave reflections hundreds of counts short.  The Newton
+    decrement gᵀH⁻¹g stops it too, at 2e-9 or rounding.  Where y ≈ net, H is
+    the Poisson Fisher information of the intensities, so near the minimiser
+    the decrement is the squared distance to it measured in their esds, and
+    2e-9 is 4.5e-5 esd.  A cycle
+    of the plain start that meets ``tol`` stops it as well.  ``check`` runs
+    before every cycle and every Newton iteration, and each counts once
+    against ``cap``.  Returns the intensities, the cycles run and whether the
     stop was met.
     """
     run = 0
@@ -978,6 +982,8 @@ def _newton_partition(cycle: Callable[[np.ndarray], tuple[np.ndarray, float, flo
     ratio = sp.csr_matrix((x / s[col], (np.arange(n), col)), shape=(n, firsts.size))
     b = (a @ ratio).tocsr()
     bt = b.T.tocsr()
+    columns = b.tocsc()
+    squares = b.multiply(b).T.tocsr()
     area_b = ratio.T @ area
     dead = area_b <= 0.0
 
@@ -1000,8 +1006,8 @@ def _newton_partition(cycle: Callable[[np.ndarray], tuple[np.ndarray, float, flo
         live = y > 1e-12
         r = np.divide(net, y, out=np.zeros_like(y), where=live)
         grad = area_b - bt @ r
-        hess = (bt @ sp.diags(np.divide(r, y, out=np.zeros_like(y), where=live)) @ b).toarray()
-        diag = np.diag(hess).copy()
+        weight = np.divide(r, y, out=np.zeros_like(y), where=live)
+        diag = squares @ weight
         positive = diag[diag > 0.0]
         scale = float(np.median(positive)) if positive.size else 1.0
         safe = np.maximum(diag, 1e-8 * scale)
@@ -1009,7 +1015,9 @@ def _newton_partition(cycle: Callable[[np.ndarray], tuple[np.ndarray, float, flo
         free = ~held
         step = -grad / safe
         step[dead] = 0.0
-        reduced = hess[np.ix_(free, free)]
+        # the Hessian's free block alone: a held column needs only its diagonal
+        part = columns[:, free]
+        reduced = (part.T @ sp.diags(weight) @ part).toarray()
         # a relative ridge for rounding, and a column the data never reach
         reduced[np.diag_indices_from(reduced)] += (
             1e-10 * diag[free] + (diag[free] <= 1e-14 * scale) * 1e-8 * scale)
@@ -4023,14 +4031,16 @@ class CompiledModel:
         overcount compounding through the profile stages that follow, not the
         partition running away by itself.
 
-        **Stopping** (WP-1542, B11).  ``tol=0`` runs exactly ``n_cycles``.
-        Above it, ``n_cycles`` is a cap and :func:`_settled_partition` repeats
-        the step until one moves a share of the Bragg counts no larger than
-        ``tol``: Σ_k A_k·|ΔI_k| / Σ_k A_k·I_k, with A_k = Σ_l w_l·Σ_i Ω_lk,i the
-        counts a unit intensity lays on the pattern.  Weighted by A_k because a
-        reflection falling to the floor shrinks by a constant fraction of
-        itself per cycle for as long as it lives, so an unweighted largest
-        relative change never ends.
+        **Stopping** (WP-1542, B11; WP-2316).  ``tol=0`` runs exactly
+        ``n_cycles`` of this step.  Above it, ``n_cycles`` is a cap and
+        :func:`_newton_partition` solves the step's fixed point: plain cycles
+        to a start, then projected Newton, until a step moves a share of the
+        Bragg counts no larger than ``tol``: Σ_k A_k·|ΔI_k| / Σ_k A_k·I_k,
+        with A_k = Σ_l w_l·Σ_i Ω_lk,i the counts a unit intensity lays on the
+        pattern.  Weighted by A_k because a reflection falling to the floor
+        shrinks by a constant fraction of itself per cycle for as long as it
+        lives, so an unweighted largest relative change never ends.  A cycle
+        counts one Newton iteration as one.
 
         Only the intensities move between cycles, so the background and the
         profiles are built once.  The adds keep the order the per-reflection
@@ -4039,8 +4049,8 @@ class CompiledModel:
         for bit.  A partition with a stop has no such loop to match, so it
         takes ``reduceat``.
 
-        ``check`` runs before every cycle, because a partition can outlast a
-        whole solve and a cancel must not wait for it.  What it raises leaves
+        ``check`` runs before every cycle and every Newton iteration, because
+        a partition can outlast a whole solve and a cancel must not wait for it.  What it raises leaves
         the at-rest buffers as they were.
 
         Runs *between* least-squares solves, so it may commit to the at-rest

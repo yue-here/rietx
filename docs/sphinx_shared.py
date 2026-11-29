@@ -55,6 +55,7 @@ from rietx.indexing.engines import (
 from rietx.indexing.reduce import NIGGLI_EPS_RELATIVE
 from rietx.model.absorption import CYLINDER_MU_R_MAX
 from rietx.model.forward import (
+    LEBAIL_NEWTON_START_SHARE,
     PAWLEY_GROUP_SCALE_FLOOR_REL,
     PAWLEY_OVERLAP_FWHM_FRAC,
     PHASE_SUPPORT_SIGMA,
@@ -305,6 +306,8 @@ MYST_SUBSTITUTIONS = {
     "PAWLEY_OVERLAP_FWHM_FRAC": PAWLEY_OVERLAP_FWHM_FRAC,
     # an overlap group's restraint scale, floored against its phase (WP-2311)
     "PAWLEY_GROUP_SCALE_FLOOR_REL": f"{PAWLEY_GROUP_SCALE_FLOOR_REL:g}",
+    # where a Le Bail partition hands over from plain cycles to Newton (WP-2316)
+    "LEBAIL_NEWTON_START_SHARE": f"{LEBAIL_NEWTON_START_SHARE:g}",
     "SKIP_EXTENT_FWHM_RATIO": SKIP_EXTENT_FWHM_RATIO,
     "STRAIN_CAP_RANGE_FRACTION": STRAIN_CAP_RANGE_FRACTION,
     "STRAIN_FLAG_WIDTH": STRAIN_FLAG_WIDTH,

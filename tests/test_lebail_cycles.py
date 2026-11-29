@@ -24,6 +24,7 @@ from rietx.model.forward import (
     LEBAIL_INTENSITY_FLOOR,
     CompiledModel,
     _newton_partition,
+    _partition_matrix,
     compile_model,
 )
 from rietx.optimize.cancel import CancelToken, RefinementCancelled
@@ -41,6 +42,8 @@ TRUE_CELL = {"a": 5.74, "b": 7.69, "c": 5.54}
 CODE = "LEBAIL_CYCLES_AT_CAP"
 TOL, CAP = Stage("x", []).lebail_tol, Stage("x", []).lebail_cycles
 REFERENCE_CAP = 100_000
+#: a share no Newton step meets, so the reference stops on its decrement
+REFERENCE_TOL = 1e-30
 
 pytestmark = pytest.mark.xdist_group("lebail-cycles")
 
@@ -276,6 +279,64 @@ def test_an_exact_overlap_keeps_the_ratio_it_started_with():
     run, _ = model.lebail_update(table.decode(table.x0()), n_cycles=2000, tol=1e-9)
     assert run > 3
     assert cp.hkl_intensity[i511] / cp.hkl_intensity[i333] == pytest.approx(3.7, rel=1e-10)
+
+
+def _poisson_objective(model, values):
+    """The f the partition minimises, at the model's at-rest intensities:
+    Σ_k A_k·I_k − Σ_i net_i·log y_i (``forward._newton_partition``)."""
+    terms = model._partition_terms(values)
+    sizes = [cp.hkl_intensity.size for cp in model.phases]
+    a = _partition_matrix(terms, sizes, model.tt.size)
+    area = np.concatenate([
+        sum((np.bincount(line.first, weights=line.w_line * line.mass, minlength=n)
+             for line in lines), np.zeros(n)) for n, lines in zip(sizes, terms, strict=True)])
+    net = np.maximum(np.asarray(model.y_obs) - np.asarray(model.background(values)), 0.0)
+    x = np.concatenate([cp.hkl_intensity for cp in model.phases])
+    y = a @ x
+    live = y > 1e-12
+    return float(area @ x - net[live] @ np.log(y[live]))
+
+
+def _cycles_to(model, values, tol):
+    """Plain cycles until one moves a share ``tol``: the stop as it was before
+    WP-2316, without the acceleration, which changed the path and not the stop."""
+    terms = model._partition_terms(values)[0]
+    area = sum(np.bincount(line.first, weights=line.w_line * line.mass,
+                           minlength=model.phases[0].hkl_intensity.size) for line in terms)
+    for run in range(1, CAP + 1):
+        before = model.phases[0].hkl_intensity.copy()
+        model.lebail_update(values, n_cycles=1)
+        after = model.phases[0].hkl_intensity
+        if (area * np.abs(after - before)).sum() <= tol * (area * after).sum():
+            return run
+    return CAP
+
+
+def test_the_solve_lands_no_lower_than_cycles_stopped_at_the_tolerance(pattern):
+    """One problem, so the solve's answer is at least as likely as the cycles'.
+    Where they differ the cycles stopped short of the fixed point."""
+    model, values = _model(pattern)
+    run_plain = _cycles_to(model, values, TOL)
+    f_plain = _poisson_objective(model, values)
+    y_plain = np.asarray(model.evaluate(values))
+    model, values = _model(pattern)
+    run, settled = model.lebail_update(values, n_cycles=CAP, tol=TOL)
+    assert settled and run * 10 < run_plain
+    assert _poisson_objective(model, values) <= f_plain + 1e-12 * abs(f_plain)
+    assert (np.abs(np.asarray(model.evaluate(values)) - y_plain) / model.sigma).max() <= 0.1
+
+
+@pytest.mark.parametrize("start", [1e-2, 1e-4])
+def test_the_hand_over_to_newton_decides_no_answer(pattern, monkeypatch, start):
+    """The problem is convex, so where the plain cycles hand over sets the cost alone."""
+    model, values = _model(pattern)
+    model.lebail_update(values, n_cycles=CAP, tol=TOL)
+    shipped, f_shipped = np.asarray(model.evaluate(values)), _poisson_objective(model, values)
+    monkeypatch.setattr(sys.modules["rietx.model.forward"], "LEBAIL_NEWTON_START_SHARE", start)
+    model, values = _model(pattern)
+    assert model.lebail_update(values, n_cycles=CAP, tol=TOL)[1]
+    assert _poisson_objective(model, values) == pytest.approx(f_shipped, rel=1e-13)
+    assert (np.abs(np.asarray(model.evaluate(values)) - shipped) / model.sigma).max() <= 1e-3
 
 
 def test_a_plain_cycle_from_the_answer_moves_less_than_the_tolerance(pattern):
@@ -543,8 +604,10 @@ def _bar_cells():
 @pytest.mark.parametrize("family", _bar_cells())
 def test_the_tolerance_meets_its_bar(family):
     """Bar 1 of ``tests/test_window_domain.py``: at the fit's own answer, a partition
-    stopped at the tolerance against one carried on to a tenth of it, in units of
-    each point's σ.  The cap holds twice the dearest partition.
+    stopped at the tolerance against the fixed point, in units of each point's σ.
+    The cap holds twice the dearest partition.  Before WP-2316 the reference was a
+    partition carried on to a tenth of the tolerance, and it shared the cycles'
+    blindness: a reflection growing from under one count moves a tiny share a cycle.
 
     The first partition here is not a formality.  ``ref._model`` is the result's
     fresh compile, and ``_final_compile`` carries the intensities onto its windows
@@ -559,8 +622,12 @@ def test_the_tolerance_meets_its_bar(family):
     fresh, _ = model.lebail_update(values, n_cycles=CAP, tol=TOL)
     assert max(fresh, *(n for stage in result.stages for n in stage.lebail_cycles_run)) * 2 <= CAP
     assert all(stage.lebail_settled for stage in result.stages)
-    shipped = np.asarray(model.evaluate(values))
-    model.lebail_update(values, n_cycles=REFERENCE_CAP, tol=TOL * 0.1)
+    shipped, f_shipped = np.asarray(model.evaluate(values)), _poisson_objective(model, values)
+    # the reference is the fixed point itself: the solve carried on until its
+    # Newton decrement is at rounding, where no step can raise the likelihood
+    _, at_rest = model.lebail_update(values, n_cycles=REFERENCE_CAP, tol=REFERENCE_TOL)
+    assert at_rest
+    assert _poisson_objective(model, values) <= f_shipped + 1e-12 * abs(f_shipped)
     assert (np.abs(shipped - np.asarray(model.evaluate(values))) / model.sigma).max() <= 0.1
 
 

@@ -4630,6 +4630,15 @@ ROWS: tuple[Row, ...] = (
         evidence=("numerical floor: keeps a partitioned intensity positive so the next cycle's "
                   "share of the point is defined; ten orders under one count, and the partition's "
                   "value since before WP-1542 named it")),
+    Row("rietx.model.forward.LEBAIL_NEWTON_START_SHARE", "constant", tier="invariant",
+        value=1e-3,
+        evidence=("answer-invariant: where a Le Bail partition hands over from Richardson-Lucy "
+                  "cycles to projected Newton on a convex problem, so it moves the cost and not "
+                  "the fixed point; tests/test_lebail_cycles.py::"
+                  "test_the_hand_over_to_newton_decides_no_answer holds 1e-2 and 1e-4 to the "
+                  "same objective (1e-13 relative) and curve (1e-3 sigma) on #740's pattern; "
+                  "the WP-2316 probe's value, from a flat start a Newton step only doubles y "
+                  "where y is far below the data")),
     Row("rietx.model.forward.MAGNETIC_SIZING_FLOOR", "constant", tier=3, value=0.1,
         evidence=("invariant behind the closing stage only: a magnetic width freed from "
                   "zero is drawn on windows sized at the floor, which lose 3.2 and 4.1 % of a "
@@ -4728,14 +4737,6 @@ ROWS: tuple[Row, ...] = (
                  "so this margin serves every compile; the eighth round (ruled 2026-10-22) keeps "
                  "it at 0.5 deg, the 0.03-0.04 esd it costs recorded, for WP-2017's second pass."),
         approved="2026-10-22"),
-    Row("rietx.model.forward.SQUAREM_STEP_GROWTH", "constant", tier=2, value=4.0,
-        evidence=("source: mstep = 4, the default of Varadhan and Roland's R package SQUAREM, with "
-                  "step.max0 = 1 and method = 3 (CRAN manual, checked 2026-11-05); unbounded, one "
-                  "FAP partition dropped every landing for hundreds of rounds; of 2, 4 and 8 on six "
-                  "patterns only 4 stays within 1.25x of the best total cycles on all of them (2 "
-                  "loses 1.9x on FAP, 8 loses 2.4x on #740); the factor picks the path, so at 2 and "
-                  "8 #740's 2 % scale lands 1.25 esd away (Rwp 4.697 against 4.680 %), the "
-                  "failing case of StageSpec:lebail_tol (WP-1542, 2026-11-05)")),
     Row("rietx.model.forward.WINDOW_AREA_TOL", "constant", tier=3, value=0.02,
         evidence=("window area tolerance; measured 2026-10-21 on SRM 660c, FAP, cpd-1a and 11-BM NAC against 5e-5 (converged): fails on all four, "
                   "max |dy|/sigma 0.71-2.15 at fixed parameters against a bar of 0.1, a converged "
