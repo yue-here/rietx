@@ -1,6 +1,6 @@
 # WP-2316 — a Le Bail partition costs what its overlaps need, not thousands of cycles
 
-Milestone: unscheduled · Status: 🔄 2026-11-29 — angle 5 (a Newton partition) built and in review (PR #PRNUM), ruled 2026-11-29 with angle 8 held; Le Bail 1.0-16× faster, `bigcell-lebail` at 2θ ≤ 120° 16× on one interleaved run
+Milestone: unscheduled · Status: 🔄 2026-11-29 — angle 5 (a Newton partition) built and in review (PR #1893), ruled 2026-11-29 with angle 8 held; Le Bail 1.0-16× faster, `bigcell-lebail` at 2θ ≤ 120° 16× on one interleaved run
 Track: A large cell
 Depends on: 2317 soft (its `bigcell-lebail` case and rulings R0, R2, R3); 2017 soft (group Q owns `lebail_tol`'s number); 2062 soft (Rule 5's Le Bail fence)
 Priority: P2 2026-11-27 — the maintainer's large-cell track, ruled to proceed whatever the user's case shows (cells this size are met in the wild); 95-97 % of a large-cell Le Bail fit is in the partition, and R2-R3 are ruled: follow practice, fence lifted
@@ -263,7 +263,7 @@ partition's cost. `test_lebail_alternation.py` is a natural second timing case.
 
 ## Handover log
 
-### 2026-11-29 — angle 5 built: a Le Bail partition is a Newton solve of its fixed point
+### 2026-11-29 — angle 5 built (PR #1893): a Le Bail partition is a Newton solve of its fixed point
 
 A Le Bail fit's intensity partition now solves for its fixed point directly. A
 few plain Richardson-Lucy cycles start it, and projected Newton finishes it, in
