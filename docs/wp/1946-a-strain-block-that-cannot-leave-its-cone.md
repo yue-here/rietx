@@ -83,7 +83,11 @@ PR #1113; still true on 2026-11-17 at `7b761b54d`).
 (`multi.py` ~2030), never `seed_stephens`, so a joint fit through
 `lab_sample_refine` starts a freed all-zero block at S ≡ 0, where the width's
 square root has unbounded slope, and nothing says so. A joint fit also holds
-no cone under either driver. Fixing the seed moves joint fits that seed a
+no cone under either driver. **Fixed since by WP-2239 (#1781, closed
+2026-11-22):** `multi.py` now calls `seed_stephens` (line 2113 on main), and a
+joint stage seeds and holds the block as a single fit does; issue #1663 is
+closed. The paragraph is dated and was true when written; it is kept for the
+measurements. Fixing the seed moves joint fits that seed a
 block. On brucite (`[dev]`, macOS arm64) the start barely matters under LM
 (χ²_red 7.8939-7.8945 from 1000 ppm, 800 ppm and the isotropic fit's 29 ppm,
 all 0 of 43 reflections outside the cone) and matters under TRF
@@ -235,7 +239,8 @@ spread under 1e-9, the bar of WP-1938's grid, with no cone inequality built.
   `_audit.py` row; the judge was not dispatched.
 
   *Next.* None for this WP. yue-here/rietx#1663 (a joint fit never seeds the
-  block) is the one leftover. A per-class flat-free form, as for -1 or a cubic
+  block) was the one leftover; it was fixed by WP-2239 (#1781, closed
+  2026-11-22) and #1663 is closed. A per-class flat-free form, as for -1 or a cubic
   two-ray sum, was not tried: brucite's optimum on the cone's edge would defeat
   it the same way.
 

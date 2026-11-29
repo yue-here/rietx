@@ -13,7 +13,7 @@ The map is S(L) = R̄·π(L·Lᵀ), π taking a Gram matrix to its quartic.  Its
 is the class's non-negative cone exactly, for every class, with no per-class
 proof: each π(L·Lᵀ)∘g is non-negative, so their average is, and it is
 invariant; conversely an invariant non-negative quartic p is a sum of three
-squares (Hilbert, 1888), p = π(L·Lᵀ) for some 6×3 L, and R̄·p = p.  The
+squares (Hilbert, 1888, Math. Ann. 32, 342-350), p = π(L·Lᵀ) for some 6×3 L, and R̄·p = p.  The
 table checks the rest numerically per class: the Jacobian of S(L) has rank m
 (the allowed dimension) at a random L, and the image lies in the allowed span
 and is non-negative.  It also counts the directions in L that move nothing:
