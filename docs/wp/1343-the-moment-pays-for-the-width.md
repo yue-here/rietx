@@ -522,7 +522,7 @@ the cheaper of the two at the time; the skill row is required either way.
   *Done.* PR #1706 (outside contributor, reviewed head `15d149758`) merged as `966116665` on
   2026-11-29. It closes no issue. The design ruling in the entry below is Mike's, as magnetic-path
   owner under #1075, and the review read the PR for defects only. The `Status:` line drops
-  "(open)" from the #1706 clause. This entry was written by a ghostshift runner in PR #NNNN, which
+  "(open)" from the #1706 clause. This entry was written by a ghostshift runner in PR #1894, which
   changes only WP files, the index and the v1.13 record.
 
   *Corrected.* The `Status:` line and the 2026-11-24 repair entry call the fix for the k = 0
