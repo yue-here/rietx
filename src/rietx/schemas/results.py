@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import functools
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any, ClassVar, Literal
 
 import numpy as np
@@ -165,7 +166,10 @@ class Statistics(Base):
 
     ``max_shift_over_esd`` is McCusker et al. (1999) §7's convergence
     quantity: the largest |Δθᵢ|/esd(θᵢ) over the final accepted step of the
-    answer-producing solve, both sides in external parameter units.
+    answer-producing solve, both sides in external parameter units.  Where
+    the shift test (``RefinementPlan.shift_over_esd_tol``) ended that solve,
+    it is the undamped step the test read there, the next cycle the
+    convergence rests on (WP-2317 R6).
     The paper's band — converged when ≤ 0.1
     (``optimize.statistics.MAX_SHIFT_CONVERGED``) — is quoted, never tuned,
     and gates nothing; a TRF solve at ftol 1e-9 satisfies it a fortiori, so
@@ -403,13 +407,16 @@ class Identifiability(Base):
     here", never as "no degeneracy".
 
     A joint multi-histogram fit (WP-1341) screens each histogram's own rows,
-    so its ``background_absorption`` keys are ``hist.<h>.``-scoped, shared
-    paths included, and :meth:`RefinementResult.for_histogram` hands one
-    histogram's view its own rows, unscoped.  The joint path runs neither
-    the declared-peak screen nor the parameter-space screens, so
-    ``extra_peak_absorption`` and the three tables below it stay empty there,
-    a declared and freed peak included: not measured, the same reading as
-    ``None``.
+    so its ``background_absorption`` and ``extra_peak_absorption`` keys are
+    ``hist.<h>.``-scoped, shared paths included, and
+    :meth:`RefinementResult.for_histogram` hands one histogram's view its own
+    rows, unscoped: a declared peak is one instrument's (WP-2028).
+    ``top_correlations`` and ``soft_modes`` are measured on the joint matrix,
+    the one that was solved, and named by the joint paths (shared bare, a
+    histogram's own ``hist.<h>.``); a view keeps each entry that touches its
+    own rows or a shared one, whole, its own rows unscoped, and drops one made
+    only of other histograms' own rows.  ``exchangeability`` stays empty on a joint fit: not measured,
+    the same reading as ``None``.
     """
 
     background_absorption: dict[str, float] = Field(default_factory=dict)
@@ -1176,6 +1183,17 @@ class StageResult(Base):
     #: fits' parameter shifts needs to know whether they were converged the
     #: same way.
     ftol: float | None = None
+    #: the shift test this stage stopped on, in esd: the solve ended at the
+    #: first point where no free parameter's undamped Gauss-Newton shift
+    #: reached this fraction of its esd, ftol still the backstop (WP-2317 R6;
+    #: ``RefinementPlan.shift_over_esd_tol``, which a plan's last declared and
+    #: closing stages take).  ``None`` for a stage that stopped on its ftol
+    #: alone: every intermediate stage, a stage declaring its own ftol, a
+    #: stage under ``solver="trf"``'s plan where the test was asked but the
+    #: driver has none, and every stage of every fit before WP-2317.
+    #: Recorded for ``ftol``'s reason.  ``termination`` reads
+    #: ``shift_over_esd`` where the test, not the ftol, ended the solve.
+    shift_over_esd_tol: float | None = None
     #: the fraction of each peak's area this stage's windows dropped, or
     #: ``None`` for ``forward.WINDOW_AREA_TOL`` — what every declared stage
     #: takes.  A plan's closing stage runs at ``closing_window_tol`` (WP-2002,
@@ -1205,8 +1223,22 @@ class StageResult(Base):
     #: stage with no Bragg intensity to compare.  Writers: the three runners
     #: that build a ``StageResult``.
     window_loss: float | None = None
+    #: the ``window_loss`` this stage's first solve ended on, where it passed
+    #: ``recorded_window_tol(window_area_tol)`` and the stage was compiled
+    #: again at that answer and solved once more from it (WP-2317 R7).  The
+    #: stage sizes its windows' movement slack from the position parameters it
+    #: can move, and this refit is what bounds a movement past them; the
+    #: record's ``window_loss``, cost and iterations are then the second
+    #: solve's answer, the first solve's starting cost and both solves'
+    #: iterations.  ``None`` where no refit ran: the first loss was within the
+    #: tolerance (``window_loss`` says by how much), the stage declared its own
+    #: ``window_slack_deg``, it stopped on a non-finite model, or it ran in a
+    #: joint fit, whose runner does not refit.  Writers: ``Refinement``'s two
+    #: stage runners.
+    window_refit_loss: float | None = None
     #: the Le Bail cycles this stage's partitions ran, in order: before the
-    #: solve, then after it (a Pawley seed is the one entry).  A stage the
+    #: solve, then after it, a Newton iteration of a settled partition counting
+    #: as one (WP-2316; a Pawley seed is the one entry).  A stage the
     #: solve stopped has only the partition before it.  Empty where none ran:
     #: a Rietveld stage, or a Pawley stage that carried its intensities in.
     lebail_cycles_run: list[int] = Field(default_factory=list)
@@ -1232,7 +1264,9 @@ class StageResult(Base):
     #: ``no_descent`` or ``exhausted_fp64`` (nothing downhill the cost can
     #: resolve), ``slow_descent`` (``optimize.lm.SLOW_DESCENT_ESD``: at its
     #: last rate another 300 evaluations would have lowered χ² by less than
-    #: one esd's worth) and ``max_nfev`` (the budget ran out).  ``solver="trf"``
+    #: one esd's worth), ``shift_over_esd`` (no free parameter's undamped
+    #: shift reached :attr:`shift_over_esd_tol` of its esd, WP-2317) and
+    #: ``max_nfev`` (the budget ran out).  ``solver="trf"``
     #: writes scipy's ``ftol``, ``xtol``, ``gtol``, ``ftol+xtol`` and
     #: ``max_nfev``.  A model that stopped being finite writes
     #: ``non_finite_residual`` or ``non_finite_jacobian`` (WP-2048).  The
@@ -1441,7 +1475,13 @@ class StageResult(Base):
     #: reason.  It feeds ``STAGE_FREED_NOTHING``.
     unreached_histograms: dict[int, list[str]] | None = None
     #: each row this stage lifted before solving, and the value it started at
-    #: in column units (WP-1930).  Two writers put a row here.  The stage's own
+    #: in column units (WP-1930).  Three writers put a row here.  The runner
+    #: itself starts an FCJ axial ratio the stage newly frees on zero at
+    #: :data:`~rietx.model.forward.AXIAL_SL_START` (S/L) or
+    #: :data:`~rietx.model.forward.AXIAL_HL_START` (H/L), never at its
+    #: partner's value
+    #: (:func:`~rietx.model.forward.apertures_to_lift`, WP-1955), on every
+    #: stage and in both runners.  The stage's own
     #: :attr:`~rietx.strategy.staged.Stage.seed`, through
     #: :meth:`~rietx.params.vector.ParameterTable.seed_floored`, starts a
     #: freed row sitting exactly on a floor of 0 or above at the seed.  Its
@@ -1451,7 +1491,7 @@ class StageResult(Base):
     #: is here at the value the seed wrote, a zero coefficient of the ray
     #: included (WP-2002, B14).  Those rows sit at zero rather than on a floor,
     #: since a Stephens DOF is unbounded below.  The joint fit's runner writes
-    #: both through :class:`~rietx.params.multi.MultiParameterTable`'s
+    #: both seeds through :class:`~rietx.params.multi.MultiParameterTable`'s
     #: twins, keyed by the joint column (WP-2239): a shared block's DOFs under
     #: their bare paths, a per-histogram one's under ``hist.N.``.
     #: WP-1930's floor seed sized by unit went with WP-1938: it existed because
@@ -2566,22 +2606,57 @@ class RefinementResult(Base):
             if _names_histogram(d, h) and d not in view.diagnostics:
                 view.diagnostics.append(d.model_copy(deep=True))
         if view.identifiability is not None:
-            # this histogram's background screen, as a single fit spells it
-            # (WP-1341): the joint result scopes every row ``hist.<h>.``
-            mine = {k[len(prefix):]: v for k, v in
-                    view.identifiability.background_absorption.items()
-                    if k.startswith(prefix)}
-            view.identifiability = view.identifiability.model_copy(
-                update={"background_absorption": mine})
+            ident = view.identifiability
+
+            def mine(screen: dict[str, float]) -> dict[str, float]:
+                return {k[len(prefix):]: v for k, v in screen.items()
+                        if k.startswith(prefix)}
+
+            def spelt(path: str) -> str:
+                return path[len(prefix):] if path.startswith(prefix) else path
+
+            def seen(paths) -> bool:
+                # a row of the parameter-space tables belongs to this view
+                # unless it is another histogram's own: a mode or pair that
+                # touches this pattern's rows or a shared one is its to quote,
+                # one whose every loading is another pattern's own row is not
+                return any(path.startswith(prefix) or not path.startswith("hist.")
+                           for path in paths)
+
+            # this histogram's background and declared-peak screens, as a
+            # single fit spells them (WP-1341, WP-2028): the joint result
+            # scopes every row hist.<h>..  The joint matrix's tables are
+            # the fit's, one measurement of what was solved, so a view keeps
+            # each entry that touches its own rows or a shared one, whole, its
+            # own rows losing their scope as in parameters and another
+            # histogram's keeping theirs.  An entry made only of other
+            # histograms' own rows is theirs and is dropped (a Caglioti trade-
+            # off in pattern 0's instrument is no part of pattern 1's report).
+            view.identifiability = ident.model_copy(update={
+                "background_absorption": mine(ident.background_absorption),
+                "extra_peak_absorption": mine(ident.extra_peak_absorption),
+                "top_correlations": [
+                    c.model_copy(update={"path_a": spelt(c.path_a),
+                                         "path_b": spelt(c.path_b)})
+                    for c in ident.top_correlations
+                    if seen((c.path_a, c.path_b))],
+                "soft_modes": [
+                    m.model_copy(update={"loadings": {
+                        spelt(k): v for k, v in m.loadings.items()}})
+                    for m in ident.soft_modes if seen(m.loadings)]})
         view.histograms = []
         return view
 
-    def plot(self, path: str | None = None, **kw):
+    def plot(self, path: str | Path | None = None, **kw):
+        """Draw this result, writing it to the file ``path`` when given:
+        :func:`rietx.viz.plots.plot_result`, forwarding ``**kw``."""
         from ..viz.plots import plot_result
 
         return plot_result(self, path=path, **kw)
 
     def parameter(self, path: str) -> RefinedParameter:
+        """The refined row at the parameter dot-path ``path``; ``KeyError``
+        when no row carries it."""
         for p in self.parameters:
             if p.path == path:
                 return p

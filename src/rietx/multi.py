@@ -30,12 +30,16 @@ from contextlib import contextmanager
 import numpy as np
 
 from . import runs
+from ._nearmiss import check_choice
 from .backend.api import backend_dtype_note
 from .crystallography.structure_factor import phase_orbit_split
 from .crystallography.twins import merge_site_twins
 from .history.events import _attach_progress, as_event_stream
 from .model.forward import (
     PHASE_SUPPORT_SIGMA,
+    apertures_to_lift,
+    axial_lift_start,
+    axial_partner,
     compile_model,
     orbit_split_of,
     recorded_window_tol,
@@ -44,6 +48,7 @@ from .model.forward import (
 from .model.microstructure import floored_paths, microstructure_table
 from .optimize.blocked import BlockJacobian
 from .optimize.cancel import RefinementCancelled
+from .optimize.identifiability import soft_modes, top_correlations
 from .optimize.least_squares import (
     DEFAULT_SOLVER,
     SOLVERS,
@@ -59,6 +64,7 @@ from .optimize.least_squares import (
 from .optimize.statistics import (
     background_absorption,
     compute_statistics,
+    extra_peak_absorption,
     roughness_absorption,
 )
 from .params.multi import (
@@ -135,6 +141,7 @@ from .refine import (
     _phase_support_diagnostics,
     _quantify_phases,
     _radiation,
+    _reader_diagnostics,
     _refuse_without_phases,
     _reported_support_sigma,
     _resolve_specimen_absorption,
@@ -165,7 +172,7 @@ from .refine import (
 )
 from .report.magnetic import moment_angle_stationary_diagnostics
 from .report.schemas import THRESHOLDS_VERSION
-from .schemas.common import Diagnostic, Parameter, Provenance
+from .schemas.common import Diagnostic, Parameter, Provenance, check_mode
 from .schemas.instrument import Instrument
 from .schemas.parametric import (
     CoordinateTable,
@@ -290,6 +297,8 @@ DIAGNOSTIC_SCOPES: dict[str, tuple[tuple[str, ...], str]] = {
                       "histogram the model does not describe"),
     "_low_angle_diagnostics": (
         (HISTOGRAM,), "the region below one pattern's first reflection"),
+    "_reader_diagnostics": (
+        (HISTOGRAM,), "what one file's reader repaired or noticed (WP-2304)"),
     "_air_scatter_undeclared_diagnostics": (
         (HISTOGRAM,), "one histogram's residual against its own background"),
     "_qpa_esd_unavailable_diagnostics": (
@@ -1516,16 +1525,10 @@ class MultiHistogramRefinement:
                  parametric: list[ParametricEquation] | None = None,
                  variables: dict[str, Parameter] | None = None,
                  backend: str = "numpy", solver: str = DEFAULT_SOLVER):
-        if backend != "numpy":
-            from .backend import resolve_backend
+        from .backend.api import check_backend
 
-            try:
-                resolve_backend(backend)  # fail fast with the install hint
-            except ValueError as exc:
-                raise NotImplementedError(str(exc)) from exc
-        if solver not in SOLVERS:
-            raise ValueError(f"unknown solver {solver!r}; "
-                             f"available: {', '.join(SOLVERS)}")
+        check_backend(backend)
+        check_choice("solver", solver, SOLVERS)
         self._backend = backend
         self._solver = solver
         instruments = list(instruments)
@@ -1657,6 +1660,8 @@ class MultiHistogramRefinement:
         ``set_values`` on the joint fit are not built (#1205's ruling), and the
         plan's globs are how a joint fit frees a row.
         """
+        if mode is not None:
+            check_mode(mode)
         if mode is None:
             mode = self.result_.mode if self.result_ is not None else "rietveld"
         mt = self.mtable
@@ -1745,6 +1750,7 @@ class MultiHistogramRefinement:
         joint fit is its event log, and :meth:`report` builds the answer's
         report per histogram.
         """
+        check_mode(mode)
         _refuse_without_phases(self.mtable.structures[0], "refine_multi")
         data = list(data)
         n = self.n_histograms
@@ -1858,10 +1864,11 @@ class MultiHistogramRefinement:
         quotes the same size.  The separability caveat beside it is the
         report's own, from this histogram's 2θ range.
 
-        The background section reads this histogram's own absorption screen.
-        The identifiability section has no correlation, soft-mode or
-        exchangeability table, because the joint path does not run those
-        screens.
+        The background section reads this histogram's own absorption screen,
+        and its declared peaks are screened on its own rows.  The
+        identifiability section quotes the joint matrix's worst correlations
+        and softest modes, the fit's, in every histogram's report (WP-2028);
+        it has no exchangeability table, which the joint path does not run.
 
         The report reads the result's curves and models, which come from a
         compile at the answer (:meth:`_final_compiles`, WP-1421), as a single
@@ -2021,9 +2028,14 @@ class MultiHistogramRefinement:
         # for the closing stage of a plan that fixes (WP-2208)
         stages = plan.run_stages(paths=self.mtable.row_names())
         n_stages = len(stages)
-        for index, (stage, ftol, window_tol) in enumerate(
-                zip(stages, plan.stage_ftols(), plan.stage_window_tols(),
-                    strict=True), start=1):
+        # what an earlier stage left free: the aperture lift's gate (WP-1955)
+        refined_before: set[str] = set()
+        for index, (stage, ftol, shift_tol, window_tol) in enumerate(
+                zip(stages, plan.stage_ftols(),
+                    # only the LM driver runs the shift test (WP-2317 R6)
+                    plan.stage_shift_tols() if self._solver == "lm"
+                    else [None] * len(stages),
+                    plan.stage_window_tols(), strict=True), start=1):
             with self._abandon_on_cancel(cancel, stage.name, stage_results, stream):
                 freed = self.mtable.set_vary(stage.turn_on, True)
                 # what the glob matched and a hold refused (WP-1435): here only
@@ -2078,9 +2090,24 @@ class MultiHistogramRefinement:
                 for tab in self.mtable.tables:
                     tab.refuse_partial_turns(joint=True)
                 seeded: dict[str, float] = {}
+                # the single-histogram runner's lift (``_run_stage``,
+                # WP-1955): an FCJ aperture this stage frees on zero starts
+                # off it, unless an earlier stage already refined it, before
+                # the plan's seed
+                for path in apertures_to_lift([p for p in freed
+                                               if p not in refined_before]):
+                    # the partner's live value, so S/L's lift is already in it
+                    mt = self.mtable
+                    partner = axial_partner(path)
+                    h = mt._owner(partner) or 0
+                    start = axial_lift_start(
+                        path, mt.decode(mt.x0())[h][mt._unscope(h, partner)])
+                    seeded.update(dict.fromkeys(
+                        mt.seed_floored([path], start), start))
+                refined_before.update(self.mtable.free_paths)
                 if stage.seed:
-                    seeded = dict.fromkeys(
-                        self.mtable.seed_floored(freed, stage.seed), stage.seed)
+                    seeded.update(dict.fromkeys(
+                        self.mtable.seed_floored(freed, stage.seed), stage.seed))
                 if stage.strain_seed:
                     # the single runner's second seed (``_run_stage``): the
                     # Stephens DOFs are unbounded below, so the seed above
@@ -2109,6 +2136,9 @@ class MultiHistogramRefinement:
                 pawley_start = ([None if m.pawley is None else m.pawley_x0()
                                  for m in models] if mode == "pawley" else None)
                 stage_ftol = {} if ftol is None else {"ftol": ftol}
+                # the shift test (WP-2317 R6), on the joint columns
+                if shift_tol is not None:
+                    stage_ftol["shift_tol"] = shift_tol
                 # A phase the data cannot see is flat here too (WP-1301), and
                 # each entry is judged where it lives (``_unseen``, WP-1325): a
                 # shared cell only when no histogram sees the phase, the rule
@@ -2372,6 +2402,7 @@ class MultiHistogramRefinement:
                     n_degenerate_cell_probes=outcome.n_degenerate_cell_probes,
                     n_lapack_fallbacks=outcome.n_lapack_fallbacks,
                     ftol=ftol, window_area_tol=window_tol,
+                    shift_over_esd_tol=shift_tol,
                     held=held, released=released,
                     held_reach={c: v for c, v in held_reach.items() if c in still},
                     scale_b_held=dict(scale_b_held),
@@ -2548,6 +2579,7 @@ class MultiHistogramRefinement:
         histograms: list[HistogramResult] = []
         top_bg: list[GuardFinding] = []
         absorption_table: dict[str, float] = {}
+        peak_table: dict[str, float] = {}
         joint_unmeasured = _joint_unmeasured_phases(models, mt, stage_results)
         for h in range(n):
             table = mt.tables[h]
@@ -2594,6 +2626,13 @@ class MultiHistogramRefinement:
                 # below (``Identifiability``'s rule), scoped like them
                 absorption_table.update(
                     {f"hist.{h}.{p}": r2 for p, r2 in screened.items()})
+                # the declared-peak screen on the same rows (WP-2028, #1205's
+                # ruling): a declared peak is one instrument's, so it is
+                # screened where it lives, scoped like the background's
+                peak_table.update(
+                    {f"hist.{h}.{p}": r2 for p, r2 in extra_peak_absorption(
+                        jh, table.free_paths,
+                        model.peak_component_prefixes()).items()})
                 for path, r2 in sorted(screened.items(), key=lambda kv: -kv[1]):
                     if r2 > BACKGROUND_ABSORPTION_GUARD:
                         # ``hist.h.<path>`` is this surface's own addressing —
@@ -2704,6 +2743,7 @@ class MultiHistogramRefinement:
                                                 ticks, tick_support))
             diags.extend(_air_scatter_undeclared_diagnostics(model, values,
                                                              y_calc, stats))
+            diags.extend(_reader_diagnostics(model, diags))
 
             histograms.append(HistogramResult(
                 label=model.meta.get("label", "") or f"hist{h}",
@@ -2891,8 +2931,8 @@ class MultiHistogramRefinement:
             # each histogram's background screen, ``hist.<h>.``-scoped, so
             # ``for_histogram`` hands a report its own (WP-1341); ``None``
             # where nothing was screened, the single fit's empty state
-            identifiability=(Identifiability(background_absorption=absorption_table)
-                             if absorption_table else None),
+            identifiability=_joint_identifiability(
+                outcome, mt.free_paths, absorption_table, peak_table),
             # the declared coefficients in user units at the reference, read
             # off histogram 0's slice of the joint covariance (a coefficient
             # is shared, so its marginal is the joint one), and each equation with
@@ -3166,6 +3206,44 @@ def _seed_joint_pawley(models, previous, mtable, stage) -> None:
             model.lebail_update(table.decode(table.x0()),
                                 n_cycles=_pawley_seed_cycles(stage))
         model.build_pawley_restraint()
+
+
+def _joint_identifiability(outcome, free: list[str],
+                           background: dict[str, float],
+                           peaks: dict[str, float]) -> Identifiability | None:
+    """The joint result's identifiability carrier (WP-1341, WP-2028).
+
+    The two screens each histogram runs on its own rows, ``background`` and
+    ``peaks``, keyed ``hist.<h>.``, beside the parameter-space tables
+    ``check_guards`` measures after its loop, asked here of the **joint**
+    matrix, since that is what was solved (#1205's ruling): the worst |ρ|
+    pairs of the joint correlation, which ``HIGH_CORRELATION`` thresholds,
+    and the softest modes of the joint unit-column normal matrix, named by
+    the joint paths (shared bare, a histogram's own ``hist.<h>.``).  A mode
+    can then mix a shared B with each pattern's scale, which no histogram's
+    own rows can show.  The single fit's held-parameter exchangeability scan
+    is not run: the ruling named the two tables, and the scan re-compiles a
+    model, which a joint fit has one of per histogram.
+
+    ``None`` where nothing was measured, the single fit's empty state.
+    """
+    top: list = []
+    modes: list = []
+    if outcome.correlation is not None and len(free) > 1:
+        top = top_correlations(np.asarray(outcome.correlation), free)
+    if outcome.jac is not None and len(free) > 1:
+        try:
+            modes = soft_modes(outcome.jac, free)
+        except np.linalg.LinAlgError:
+            # ``check_guards``' rule: the covariance already failed to form and
+            # said so (COVARIANCE_UNAVAILABLE); anywhere it formed, stay loud
+            if getattr(outcome, "covariance_error", None) is None:
+                raise
+    if not (background or peaks or top or modes):
+        return None
+    return Identifiability(background_absorption=background,
+                           extra_peak_absorption=peaks,
+                           top_correlations=top, soft_modes=modes)
 
 
 def _row_shared(mtable, entry) -> bool:
@@ -4087,6 +4165,7 @@ def refine_multi(data: list[PatternData], structure: Structure | list[Structure]
     ``basis="expression"`` equation refines (WP-1964), and ``mode``,
     ``events``, ``cancel``, ``telemetry``, ``label`` and ``progress`` its
     ``fit``'s."""
+    check_mode(mode)
     ref = MultiHistogramRefinement(structure, instruments, sharing=sharing,
                                    coordinates=coordinates, parametric=parametric,
                                    variables=variables,
