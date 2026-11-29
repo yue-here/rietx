@@ -17,12 +17,13 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+import scipy.sparse as sp
 
 import rietx as rx
 from rietx.model.forward import (
     LEBAIL_INTENSITY_FLOOR,
     CompiledModel,
-    _settled_partition,
+    _newton_partition,
     compile_model,
 )
 from rietx.optimize.cancel import CancelToken, RefinementCancelled
@@ -136,7 +137,8 @@ def test_the_loop_stops_once_a_plain_cycle_moves_no_more_than_the_tolerance(patt
 
 
 def _richardson_lucy(n=30, spacing=1.2):
-    """Gaussians closer than their width, so plain repetition slows to a crawl."""
+    """Gaussians closer than their width, so plain repetition slows to a crawl.
+    Returns the cycle, a flat start, the counts per unit intensity, A and the data."""
     grid = np.linspace(-3.0, n * spacing + 3.0, 400)
     shape = np.exp(-0.5 * (grid[:, None] - spacing * np.arange(n)) ** 2)
     data = shape @ (1.0 + 50.0 * np.random.default_rng(3).random(n))
@@ -144,36 +146,53 @@ def _richardson_lucy(n=30, spacing=1.2):
 
     def cycle(x):
         curve = shape @ x
-        new = x * (shape.T @ (data / curve)) / mass
+        new = np.maximum(x * (shape.T @ (data / curve)) / mass, LEBAIL_INTENSITY_FLOOR)
         share = float((mass * np.abs(new - x)).sum() / (mass * new).sum())
         return new, share, float((data * np.log(curve)).sum() - curve.sum())
 
-    return cycle, np.full(n, float(data.mean())), mass
+    return cycle, np.full(n, float(data.mean())), mass, sp.csr_matrix(shape), data
 
 
-def test_the_acceleration_changes_the_path_and_never_the_fixed_point():
-    cycle, start, mass = _richardson_lucy()
+def _solve(cap, tol, *, check=None, groups=()):
+    cycle, start, mass, a, data = _richardson_lucy()
+    return _newton_partition(cycle, start, cap, tol, mass, a, data, list(groups), check)
+
+
+def _objective(x):
+    _, _, mass, a, data = _richardson_lucy()
+    return float(mass @ x - data @ np.log(a @ x))
+
+
+def test_newton_reaches_the_cycles_fixed_point_in_far_fewer_passes():
+    """The fixed point is the problem's, so a Newton answer is the plain cycles'
+    answer at a likelihood no lower, and the curves agree."""
+    cycle, start, mass, a, _ = _richardson_lucy()
     plain, moved, n_plain = start, 1.0, 0
-    while moved > 1e-7:
+    while moved > 1e-10:
         plain, moved, _ = cycle(plain)
         n_plain += 1
-    fast, n_fast, met = _settled_partition(cycle, start, 100_000, 1e-7, mass)
+    fast, n_fast, met = _solve(100_000, 1e-7)
     assert met
-    assert n_fast * 5 < n_plain
-    assert np.abs(mass * (fast - plain)).sum() <= 1e-4 * (mass * plain).sum()
+    assert n_fast * 20 < n_plain
+    assert _objective(fast) <= _objective(plain) + 1e-14 * abs(_objective(plain))
+    assert np.abs(a @ (fast - plain)).max() <= 1e-6 * (a @ plain).max()
 
 
-@pytest.mark.parametrize("cap", [1, 2, 3, 4, 5, 6, 7, 100])
+@pytest.mark.parametrize("cap", [1, 2, 3, 4, 5, 6, 7])
 def test_the_loop_never_runs_past_its_cap(cap):
-    cycle, start, mass = _richardson_lucy()
-    calls = []
+    """A pass is one cycle or one Newton iteration, and the cancel is read before
+    each.  A tolerance no step can meet runs to the cap."""
+    cycle, start, mass, a, data = _richardson_lucy()
+    calls, reads = [], []
 
     def counted(x):
         calls.append(1)
         return cycle(x)
 
-    _, run, met = _settled_partition(counted, start, cap, 1e-14, mass)
-    assert run == len(calls) == cap
+    _, run, met = _newton_partition(counted, start, cap, 1e-30, mass, a, data, [],
+                                    lambda: reads.append(1))
+    assert run == cap
+    assert len(calls) + len(reads) == cap
     assert not met
 
 
@@ -184,40 +203,52 @@ def test_a_cycle_on_the_cap_that_meets_the_tolerance_is_settled(pattern, cap):
     assert model.lebail_update(values, n_cycles=cap, tol=1e6) == (1, True)
     model, values = _model(pattern)
     assert model.lebail_update(values, n_cycles=cap, tol=1e-30) == (cap, False)
-    _, start, mass = _richardson_lucy()
+    _, start, mass, a, data = _richardson_lucy()
     shares = iter([1.0, 0.0])
 
     def last_meets(x):
         return x, next(shares), 0.0
 
-    assert _settled_partition(last_meets, start, 2, 1e-3, mass)[1:] == (2, True)
+    assert _newton_partition(last_meets, start, 2, 1e-3, mass, a, data, [], None)[1:] == (2, True)
 
 
-def test_the_likelihood_never_falls_across_an_accepted_round():
-    cycle, start, mass = _richardson_lucy()
-    seen = []
-
-    def watched(x):
-        new, share, like = cycle(x)
-        seen.append(like)
-        return new, share, like
-
-    settled, run, _ = _settled_partition(watched, start, 90, 1e-14, mass)
-    # a round is three calls, and its first is the likelihood it starts from
-    assert np.all(np.diff(seen[::3]) >= 0.0)
-    assert run == 90 and cycle(settled)[2] >= seen[0]
+def test_the_likelihood_never_falls_across_a_pass():
+    """Each pass from one start is the previous answer and one more step."""
+    seen = [_objective(_solve(cap, 1e-30)[0]) for cap in range(1, 40)]
+    assert np.all(np.diff(seen) <= 1e-9 * abs(seen[0]))
 
 
-def test_an_extrapolation_that_lands_below_zero_stays_on_the_floor():
-    cycle, start, mass = _richardson_lucy()
-    seen = []
+def test_a_step_that_crosses_zero_stays_on_the_floor():
+    assert min(_solve(cap, 1e-30)[0].min() for cap in range(1, 40)) >= LEBAIL_INTENSITY_FLOOR
 
-    def watched(x):
-        seen.append(x.min())
-        return cycle(x)
 
-    _settled_partition(watched, start, 300, 1e-14, mass)
-    assert min(seen) >= LEBAIL_INTENSITY_FLOOR
+def test_a_newton_decrement_at_rounding_is_the_fixed_point_whatever_the_tolerance():
+    """The decrement is the distance left in units of the intensities' σ, since the
+    Hessian is the Poisson Fisher information there."""
+    x, run, met = _solve(100_000, 1e-30)
+    assert met and run < 100
+    assert np.array_equal(x, _solve(100_000, 1e-7)[0]) or (
+        _objective(x) <= _objective(_solve(100_000, 1e-7)[0]))
+
+
+def test_a_group_is_one_variable_at_the_ratio_it_arrived_with():
+    """Two equal columns: no data can split them, so the solve must not start to."""
+    cycle, start, mass, a, data = _richardson_lucy()
+    shape = a.toarray()
+    shape = np.column_stack([shape, shape[:, 4]])
+    mass = shape.sum(axis=0)
+    start = np.append(start, 3.7 * start[4])
+
+    def twin(x):
+        curve = shape @ x
+        new = np.maximum(x * (shape.T @ (data / curve)) / mass, LEBAIL_INTENSITY_FLOOR)
+        return new, float((mass * np.abs(new - x)).sum() / (mass * new).sum()), 0.0
+
+    last = shape.shape[1] - 1
+    x, _, met = _newton_partition(twin, start, 1000, 1e-7, mass, sp.csr_matrix(shape), data,
+                                  [[4, last]], None)
+    assert met
+    assert x[last] / x[4] == pytest.approx(3.7, rel=1e-12)
 
 
 def test_an_exact_overlap_keeps_the_ratio_it_started_with():
@@ -247,17 +278,18 @@ def test_an_exact_overlap_keeps_the_ratio_it_started_with():
     assert cp.hkl_intensity[i511] / cp.hkl_intensity[i333] == pytest.approx(3.7, rel=1e-10)
 
 
-def test_a_reflection_falling_to_the_floor_does_not_hold_the_loop_open(pattern):
-    """Its own relative change stays large long after the pattern has settled,
-    so the test weights by the counts a reflection lays on the pattern."""
+def test_a_plain_cycle_from_the_answer_moves_less_than_the_tolerance(pattern):
+    """Each cycle the stop under plain cycles read moved a share ``tol``, and
+    thousands more could follow.  From the solve's answer one moves less."""
     model, values = _model(pattern)
-    run, _ = model.lebail_update(values, n_cycles=CAP, tol=TOL)
-    assert run > 3
+    run, settled = model.lebail_update(values, n_cycles=CAP, tol=TOL)
+    assert settled and 3 < run < 100
     before = model.phases[0].hkl_intensity.copy()
     model.lebail_update(values, n_cycles=1)
     after = model.phases[0].hkl_intensity
-    assert run < CAP
-    assert float(np.max(np.abs(after - before) / before)) > 10 * TOL
+    area = sum(np.bincount(line.first, weights=line.w_line * line.mass, minlength=after.size)
+               for line in model._partition_terms(values)[0])
+    assert (area * np.abs(after - before)).sum() <= TOL * (area * after).sum()
 
 
 @pytest.mark.parametrize("cycles", [0, 1, 3, 7])
@@ -341,11 +373,11 @@ def test_the_pawley_answer_does_not_read_its_seed_count(pattern, monkeypatch):
 
 
 def test_a_cap_that_cut_the_last_partition_short_says_so(pattern):
-    _, result = _fit(pattern, lebail_cycles=5)
+    _, result = _fit(pattern, lebail_cycles=2)
     found = [d for d in result.diagnostics if d.code == CODE]
     assert len(found) == 1
     assert found[0].level == "warning"
-    assert "5" in found[0].message
+    assert "2 cycles" in found[0].message
     assert found[0].suggestion
     assert result.stages[-1].lebail_settled is False
 
