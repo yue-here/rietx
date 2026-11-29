@@ -708,7 +708,7 @@ what it costs here.
 
 ## Handover log
 
-### 2026-11-29 — R6 moved one acceptance bar the nightly caught (PR #PRNUM)
+### 2026-11-29 — R6 moved one acceptance bar the nightly caught (PR #1897)
 
 The nightly on the v1.13.0 release commit failed
 `test_acceptance_magnetic.py::test_the_4k_moment_does_not_depend_on_its_in_plane_seed`
