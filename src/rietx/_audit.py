@@ -4646,6 +4646,27 @@ ROWS: tuple[Row, ...] = (
         evidence=("numerical floor: keeps a partitioned intensity positive so the next cycle's "
                   "share of the point is defined; ten orders under one count, and the partition's "
                   "value since before WP-1542 named it")),
+    Row("rietx.model.forward.LEBAIL_NEWTON_DECREMENT", "constant", tier="invariant",
+        value=2e-9,
+        evidence=("answer-invariant: the Newton decrement at which a Le Bail partition stops, "
+                  "the squared distance left in the intensities' esds (4.5e-5 esd), scaled by "
+                  "the data's variance per unit of intensity; "
+                  "tests/test_lebail_cycles.py::test_the_tolerance_meets_its_bar compares each "
+                  "fit's answer with a solve stopped on rounding alone (the constant at 0) on "
+                  "six patterns, 1e-8 to 4e-6 sigma against a bar of 0.1, and "
+                  "test_the_answer_does_not_read_the_datas_units holds #740's pattern scaled "
+                  "by 1e-9 to 1e-6 sigma")),
+    Row("rietx.model.forward.LEBAIL_NEWTON_START_SHARE", "constant", tier="invariant",
+        value=1e-3,
+        evidence=("answer-invariant: where a Le Bail partition hands over from Richardson-Lucy "
+                  "cycles to projected Newton on a convex problem, so it moves the cost and not "
+                  "the fixed point; tests/test_lebail_cycles.py::"
+                  "test_the_hand_over_to_newton_decides_no_answer holds 1e-2 and 1e-4 to the "
+                  "same objective (1e-13 relative) and curve (1e-3 sigma) on #740's pattern "
+                  "and on BT-1 LaMnO3, where 60-84 reflections sit on the floor, while the stop "
+                  "is met under the cap; "
+                  "the WP-2316 probe's value, from a flat start a Newton step only doubles y "
+                  "where y is far below the data")),
     Row("rietx.model.forward.MAGNETIC_SIZING_FLOOR", "constant", tier=3, value=0.1,
         evidence=("invariant behind the closing stage only: a magnetic width freed from "
                   "zero is drawn on windows sized at the floor, which lose 3.2 and 4.1 % of a "
@@ -4744,14 +4765,6 @@ ROWS: tuple[Row, ...] = (
                  "so this margin serves every compile; the eighth round (ruled 2026-10-22) keeps "
                  "it at 0.5 deg, the 0.03-0.04 esd it costs recorded, for WP-2017's second pass."),
         approved="2026-10-22"),
-    Row("rietx.model.forward.SQUAREM_STEP_GROWTH", "constant", tier=2, value=4.0,
-        evidence=("source: mstep = 4, the default of Varadhan and Roland's R package SQUAREM, with "
-                  "step.max0 = 1 and method = 3 (CRAN manual, checked 2026-11-05); unbounded, one "
-                  "FAP partition dropped every landing for hundreds of rounds; of 2, 4 and 8 on six "
-                  "patterns only 4 stays within 1.25x of the best total cycles on all of them (2 "
-                  "loses 1.9x on FAP, 8 loses 2.4x on #740); the factor picks the path, so at 2 and "
-                  "8 #740's 2 % scale lands 1.25 esd away (Rwp 4.697 against 4.680 %), the "
-                  "failing case of StageSpec:lebail_tol (WP-1542, 2026-11-05)")),
     Row("rietx.model.forward.WINDOW_AREA_TOL", "constant", tier=3, value=0.02,
         evidence=("window area tolerance; measured 2026-10-21 on SRM 660c, FAP, cpd-1a and 11-BM NAC against 5e-5 (converged): fails on all four, "
                   "max |dy|/sigma 0.71-2.15 at fixed parameters against a bar of 0.1, a converged "
@@ -6869,11 +6882,14 @@ ROWS: tuple[Row, ...] = (
         approved="2026-11-01"),
     Row("rietx.schemas.plan.StageSpec:lebail_cycles", "default", tier="invariant", ambiguity=1,
         value=25000,
-        evidence=("answer-invariant: a cap the stop reaches first; the dearest partition of a "
-                  "profile_only fit at lebail_tol 1e-7 ran 8495 cycles on BT-1 LaMnO3, 1088 on "
-                  "#740's pattern and 161 on FAP, and one from a flat start 12 293 (2.0x, measured "
-                  "once); tests/test_lebail_cycles.py::test_the_tolerance_meets_its_bar asserts 2x "
-                  "on the fit's partitions on six patterns from four kinds of instrument, the "
+        evidence=("answer-invariant: a cap the stop reaches first; since WP-2316 a Newton "
+                  "iteration counts as a cycle, and the dearest partition of a profile_only fit "
+                  "at lebail_tol 1e-7 with the closing stage declared ran 82 on BT-1 LaMnO3, 37 "
+                  "on #740's pattern at 2 % scale and 22 on FAP, 189 on bigcell-lebail at "
+                  "2theta <= 120 deg (macOS arm64, 2026-11-29); before it, under Richardson-Lucy "
+                  "cycles, 25 000 on LaMnO3 (WP-2317 R7); "
+                  "tests/test_lebail_cycles.py::test_the_tolerance_meets_its_bar asserts 2x on "
+                  "the fit's partitions on six patterns from four kinds of instrument, the "
                   "largest 329 reflections; past that domain a cut says so "
                   "(LEBAIL_CYCLES_AT_CAP); "
                   "GSAS-II's DoLeBail runs a fixed 10 (GSASIIstrMain.py:761, checked)"),
@@ -6882,33 +6898,29 @@ ROWS: tuple[Row, ...] = (
                  "margin."),
         approved="2026-10-19"),
     Row("rietx.schemas.plan.StageSpec:lebail_tol", "default", tier=3, ambiguity=1, value=1e-7,
-        evidence=("a numerical setting whose bar fails on one family; a cycle's share of the Bragg "
-                  "counts (the partition is one iterative solve, so this says how far it is taken); "
-                  "max|dy|/sigma against a 1e-10 reference at fixed parameters is, from a flat start, "
-                  "0.027 on #740's pattern, 0.005 at its 2 % scale, 0.015 on BT-1 LaMnO3, 0.011 on "
-                  "FAP and under 0.001 on corundum, 11-BM NAC and LaB6+cBN, where 1e-6 fails at "
-                  "0.237, 0.147 and 0.101; from the fit's own intensities 0.029, 0.001, 0.000 on "
-                  "#740, its 2 % scale, corundum and NAC; fails on FAP, 1.23: a pair 1e-4 A apart "
-                  "(506 and 10 -5 0) that 3000 more cycles swap, Rwp 10.108 to 10.103 %, with "
-                  "the answer 0.001 plain esd off; on #740 at 2 % scale settled intensities from "
-                  "two starts differ by 1.38, so no tolerance closes such a pair, and neither bar "
-                  "reads the split of such a pair, which can move while the curve holds; bar 2, "
-                  "0.1 plain esd, holds on four families of five patterns, #740 and its 2 % "
-                  "scale being one (0.023 on #740's pattern against 1e-9); #740, the "
-                  "ruling's yardstick, ends at Rwp 1.07 % against 1.09 % for its true structure and "
-                  "1.61 % at 3 cycles, a cell 4.6 ppm off truth against 34.9; a stop on estimated "
-                  "distance (s2^2/(s1-s2), Aitken) left FAP at 1.23 too; a Le Bail plan costs "
-                  "1.0-2.1x on six patterns and 150x on LaMnO3 (0.45 s to about a minute); "
-                  "tests/test_lebail_cycles.py, WP-1542, 2026-11-05, macOS arm64"),
-        grounds=("B11 (ruled 2026-10-19): repeat until the intensities stop changing, with a cap, "
-                 "judged against the true structure.  The number, FAP as its failing case and "
-                 "LaMnO3's 150x cost were settled by Claude under the maintainer's delegation "
-                 "of 2026-11-05, and the date is that settlement's, which he counted as his "
-                 "approval on 2026-11-22 (WP-2238).  No "
-                 "surveyed program stops on the intensities at a fixed model, because each "
-                 "extracts inside the solve (docs/practice.md); 1e-8 leaves FAP at 0.55 and "
-                 "more than doubles LaMnO3's cycles."),
-        approved="2026-11-05"),
+        evidence=("a numerical setting: the share of the Bragg counts a full Newton step of the "
+                  "partition may still move (WP-2316; the partition is one convex solve, so "
+                  "this says how far it is taken, and Newton converges quadratically); against "
+                  "the fixed point itself (the solve carried on to a Newton decrement at "
+                  "rounding) max|dy|/sigma at fixed parameters at the fit's answer is 4e-6 on "
+                  "#740's pattern, 2e-7 at its 2 % scale, 1e-8 on corundum, 3e-6 on FAP, 3e-6 "
+                  "on 11-BM NAC and 6e-8 on BT-1 LaMnO3 (bar 0.1); whole fits at 1e-7 and at "
+                  "1e-12 agree to the printed Rwp and 0.000 esd on LaMnO3, #740 at 2 % scale, "
+                  "corundum, FAP and bigcell-lebail; under Richardson-Lucy cycles (WP-1542) the "
+                  "same number stopped partitions short of the fixed point, by up to 0.91 sigma "
+                  "on LaMnO3, and FAP failed bar 1 at 1.23; "
+                  "tests/test_lebail_cycles.py, WP-2316, 2026-11-29, macOS arm64"),
+        grounds=("B11 (ruled 2026-10-19): repeat until the intensities stop changing, with a cap.  "
+                 "The method, a Newton solve of the partition's fixed point, is the maintainer's "
+                 "ruling of 2026-11-29 (WP-2316 angle 5), the date below; he approved 1e-7 "
+                 "on 2026-11-05 under plain cycles.  The number stays 1e-7, settled by "
+                 "Claude under DESIGN-RULES Rule 5 Arithmetic accuracy and checked blind by "
+                 "a fresh reviewer and the generality-review judge: at it the answer is "
+                 "0.000 esd from a 1e-12 solve, so no tighter setting buys accuracy, and a looser "
+                 "one saves at most a Newton iteration.  No surveyed program stops on the "
+                 "intensities at a fixed model, because each extracts inside the solve "
+                 "(docs/practice.md)."),
+        approved="2026-11-29"),
     Row("rietx.schemas.plan.StageSpec:seed", "default", tier="caller", ambiguity=1, value=0.0,
         evidence=("opt-in: Stage.seed > 0, default 0; the one shipped seed is "
                   "strategy.staged.ROUGHNESS_SEED's 0.3")),

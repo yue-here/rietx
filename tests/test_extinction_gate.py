@@ -377,17 +377,17 @@ def _fap():
     return data, instrument, (15.0, 90.0), cand.cell, "hexagonal", "P", "P 63 - -"
 
 
-@pytest.mark.parametrize(("inputs", "factor"), [(_corundum, 1.02), (_fap, 0.99)],
-                         ids=["srm676a-x1.02", "fap-x0.99"])
+@pytest.mark.parametrize(("inputs", "factor"), [(_corundum, 1.02), (_fap, 0.98)],
+                         ids=["srm676a-x1.02", "fap-x0.98"])
 def test_the_gate_fires_on_a_real_family_outside_the_prefits_basin(inputs, factor):
     """The firing side on real patterns, not only synthetic Si.
 
     The cell is the right one scaled past the prefit's basin: for SRM 676a
     corundum the basin is measured from ×0.998 to ×1.01
     (``test_extinction_refine_cell``), so ×1.02 is the next step out; for the
-    GSAS-II fluorapatite ×0.99 is the first of ±0.5 %, ±1 % that the prefit does
-    not bring back.  The prefit's own cell is the evidence: it stays ≥ 0.5 %
-    off.  Measured: 1.00 against 0.19 at the right cell (corundum), 1.00
+    GSAS-II fluorapatite ×0.98: ×0.99 was the first of ±0.5 %, ±1 % the prefit
+    did not bring back until WP-2316's Newton partition, which brings it to
+    0.33 % off.  The prefit's own cell is the evidence: it stays ≥ 0.5 % off.  Measured: 1.00 against 0.19 at the right cell (corundum), 1.00
     against 0.12 (FAP), with a perfect fit reading 0.09 and 0.07, so misfit.
 
     Fast tier on purpose: it runs two real fits per case, measured at 0.96 s and

@@ -14,6 +14,7 @@ Altomare
 [aA]ntiphase
 [aA]ntisite
 [aA]ragonite
+Armijo
 [aA]romaticity
 [aA]symptote
 [aA]ttenuator

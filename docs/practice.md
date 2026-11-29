@@ -734,7 +734,7 @@ calls its Pawley-type mode "LeBail". TOPAS was read at Technical Reference v5 (�
 
 | Program | Offers | Default or first steer | Le Bail re-extraction | Pawley overlap handling |
 |---|---|---|---|---|
-| rietx | both | no default argument picks either (`mode` defaults to `rietveld`); the indexer's validation fit is Pawley since WP-2011 | a partition before and after each least-squares *run*, none inside it, repeated until a cycle moves 1e-7 of the Bragg counts under a cap of 25000 cycles (WP-1542; 3 fixed cycles before it) | seeded from one Le Bail partition; reflections whose d agree in every cell of the setting are one column carrying their sum (WP-2315); other overlapped groups held by a restraint towards equal F² and flagged |
+| rietx | both | no default argument picks either (`mode` defaults to `rietveld`); the indexer's validation fit is Pawley since WP-2011 | a partition before and after each least-squares *run*, none inside it, solved to its fixed point: plain cycles to a start, then projected Newton until a step moves 1e-7 of the Bragg counts, under a cap of 25000 cycles (WP-2316; WP-1542 repeated the cycle, and 3 fixed cycles came before that) | seeded from one Le Bail partition; reflections whose d agree in every cell of the setting are one column carrying their sum (WP-2315); other overlapped groups held by a restraint towards equal F² and flagged |
 | GSAS-II 5.8.4 | both | neither is on by default (`doPawley` and the histogram's `LeBail` both False); a "Start Le Bail extraction?" button on each histogram, Pawley a Phase › General checkbox | once per least-squares iteration under the default analytic Hessian (checked (source)) | reflections whose d the Laue class's metric forces equal tied to one F² (integer identities), and in -1, 2/m and mmm any pair within 1e-4 in d (`GetPawleyConstr`, checked (source)); a negative-intensity penalty, weight 0 by default |
 | FullProf 8.20 | Le Bail only (`Jbt` = 2, profile matching) | the manual advises profile matching before Rietveld when the model is crude | every least-squares cycle (ran); stops when χ² changes by < 1e-3 | not offered |
 | TOPAS (TR v5) | both | Pawley: "The default is Pawley refinement, the keyword lebail triggers a Le Bail refinement" (§8, p.84) | every iteration, a "two-step cyclic process"; "convergence is usually slow" | each intensity a parameter from 1; no rule stated |
@@ -760,8 +760,9 @@ extracts every iteration and RIETAN-FP every cycle. MAUD runs up to 5 inner iter
 minimum Rwp. In those programs the model moves between extractions, so many cycles accumulate
 over a refinement. rietx holds the model frozen through a solve (the frozen-per-stage rule),
 so one partition has to carry what those cycles carry. That is why rietx alone has a stop on
-the intensities, and why it accelerates the step: plain repetition needed 17 512 cycles on
-one partition of a real neutron pattern at ten times this tolerance.
+the intensities, and why it solves for the fixed point: plain repetition needed 17 512 cycles on
+one partition of a real neutron pattern at ten times this tolerance. Since WP-2316 a partition
+is a projected Newton solve of the same Poisson problem, 13-85 iterations on that pattern.
 
 **GSAS-II** (checked (source)). `GetFobsSq`, the Le Bail update, runs at the end of every
 derivative pass (`GSASIIstrMath.py:4808`, `:4929`) and overwrites the calculated F² with the
@@ -803,6 +804,47 @@ The paper gives no timings.
 
 Not determined: TOPAS v9 and its Pawley overlap rule, FullProf's current manual, the Profex
 5.7.2 manual. MAUD, BGMN and RIETAN-FP were not run.
+
+### How a refinement with an extraction in every cycle ends
+
+Surveyed 2026-11-28 for WP-2316 (practice research). The question was how a program that
+re-extracts the intensities in every least-squares cycle keeps its stages ending. GSAS-II
+was read and run; FullProf and the papers were read.
+
+| Program | Where the extraction sits | Passes each time | What the stop compares | When it stops | Status |
+|---|---|---|---|---|---|
+| GSAS-II 5.8.4 | at the end of each Hessian build, at the last accepted point (`HessRefine`, `GSASIIstrMath.py:4929`); never in a trial evaluation (the call in `errRefine` is commented out, `:5172`), so the intensities are fixed through the λ search | one partition pass (`GetFobsSq`, `:3705`; `GSASIImpsubs.ComputeFobsSqCW`, lines 150-178) | each cycle's trial χ², computed with the new intensities, against the previous cycle's χ², computed with the old ones (`GSASIImath.HessianLSQ`, lines 251-374) | Δχ²/χ² < `min dM/M` = 1e-3, and a rise inside the acceptance tolerance counts; `max cyc` 3 by default (`GSASIIobj.py:20`) | checked (source), ran |
+| FullProf (manual, July 2001) | every cycle, `Jbt` = 2 (PDF p.15) | one ("using iteratively the Rietveld formula") | shifts against esds | shifts < `Eps` × esd, 0.2 advised (PDF p.77); `Dum` = 1 turns that test off under profile matching, and `Dum` = 2 stops "in case of local divergence: chi2(icycle+1)> chi2(icycle)" (PDF p.68); per-class relaxation factors scale every shift (PDF pp.13, 77) | checked (manual) |
+| ARITB (Le Bail 2005, p.318) | each iteration: the extracted values become the next iteration's calculated ones while cell and profile refine | one | none stated | none stated | checked (paper) |
+
+GSAS-II's acceptance test does the damping. λ starts at 0, which makes the first try a
+Gauss-Newton step. A trial worse than the previous cycle by more than the tolerance sets λ to
+1e-3, then multiplies it by 10 and doubles the tolerance on each further rejection. Past
+λ = 10 the refinement stops at the last accepted point and is flagged (`Ouch#4`,
+`GSASIImath.py:334-352`). Nothing damps, freezes or limits the intensities. A reset starts
+every F² at 1 and runs one pass from the GUI (`DoLeBail(cycles=1)`, `GSASIIdataGUI.py:5917`)
+or ten from a script (`GSASIIstrMain.py:761`). The two other papers add no algorithm. Le Bail
+et al. (1988, p.448) give the method one sentence, and Von Dreele's GSAS-II lecture (slide
+24) gives it one line.
+
+*Measured* (WP-2316, 2026-11-28; GSAS-II's own environment on macOS arm64, one run on a
+shared machine). WP-2317's driver (`docs/wp/2317-probe/gsas2_bigcell.py`), on probe 1's
+unseeded pattern, ran five stages with a 100-cycle cap:
+- the stages took 22, 39, 86, 3 and 5 cycles, and each ended on the 1e-3 test;
+- the fourth ended on a rise of 0.19 % in χ², the only stage in which λ left 0 (1e-3, once);
+- in the third, χ² was still falling 0.1-0.35 % a cycle, in alternating large and small
+  steps, and the stop fired on a small one;
+- the run took 92.5 s and landed at Rwp 0.0831, as WP-2317 recorded.
+
+What practice adds up to. The programs that document it extract one pass per cycle and hold
+the intensities fixed while the step is searched. The stop compares χ² across cycles, so it
+includes the extraction's own change. A rise ends the refinement instead of being searched
+past: GSAS-II calls a small rise converged, and FullProf's `Dum` = 2 stops on any rise.
+No surveyed program iterates the extraction to its fixed point, accelerates it, or puts a
+derivative of the intensities into the Jacobian. Rodríguez-Carvajal (1993), *Physica B* 192,
+55, which FullProf's manual cites for its profile-matching algorithm (PDF p.14), states the
+extraction as a fixed-point iteration refined "simultaneously with the usual LS procedure"
+(pp.58-59). It gives no schedule of passes per cycle and no stopping rule.
 
 ### Accidental overlaps during extraction
 
