@@ -4636,7 +4636,9 @@ ROWS: tuple[Row, ...] = (
                   "cycles to projected Newton on a convex problem, so it moves the cost and not "
                   "the fixed point; tests/test_lebail_cycles.py::"
                   "test_the_hand_over_to_newton_decides_no_answer holds 1e-2 and 1e-4 to the "
-                  "same objective (1e-13 relative) and curve (1e-3 sigma) on #740's pattern; "
+                  "same objective (1e-13 relative) and curve (1e-3 sigma) on #740's pattern "
+                  "and on BT-1 LaMnO3, where 60-84 reflections sit on the floor, while the stop "
+                  "is met under the cap; "
                   "the WP-2316 probe's value, from a flat start a Newton step only doubles y "
                   "where y is far below the data")),
     Row("rietx.model.forward.MAGNETIC_SIZING_FLOOR", "constant", tier=3, value=0.1,
