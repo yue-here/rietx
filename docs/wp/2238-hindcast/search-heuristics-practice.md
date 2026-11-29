@@ -53,8 +53,7 @@ default could not be read, the text says so.
   lines below Q20 is "physically reasonable (de Wolff, 1968; Werner, 2002). This rule is often valid,
   but exceptions occur"; twenty lines is "a compromise (coming from experience)" (ITC H §3.4.2.1).
   For TREOR90, "M20 > 10 and no more than one unindexed line" (§3.4.4.1) (Read). De Wolff (1968) and
-  Smith & Snyder (1979) themselves were not read this session (Smith & Snyder is in Zotero,
-  J9E3EMAM).
+  Smith & Snyder (1979) themselves were not read this session (the paper is in the maintainer's library).
 - **What practice tells users to check.** Confirm a cell by a structure solution, or at least a
   Pawley or Le Bail fit (Bergmann, Le Bail, Shirley & Zlokazov 2004, *Z. Kristallogr.* 219, 783,
   p. 789); "there is no absolute criterion to validate an indexing result, except a subsequent
@@ -71,8 +70,7 @@ default could not be read, the text says so.
   well produce good results in inexperienced hands". The authors warn: "different benchmarks that
   presented other problems (e.g. flat cell = dominant zone) would have revealed different
   strengths, so these results should not be taken as providing an absolute rank order"; the
-  classification is "specific to multiple data sets of one particular compound" (Read: Zotero
-  CSGZVXR2). The project's own reading is in `docs/practice.md`, "Which lines an indexing search is
+  classification is "specific to multiple data sets of one particular compound" (Read: Bergmann et al. 2004). The project's own reading is in `docs/practice.md`, "Which lines an indexing search is
   given".
 - **SDPD Round Robin 2 (2002)**, Le Bail & Cranswick: an indexing step on 8 patterns, then
   structure solution on 3. Six participants proposed cells; two structure answers came back, for
