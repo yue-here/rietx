@@ -1713,6 +1713,17 @@ ROWS: tuple[Row, ...] = (
         responds=("raise lebail_cycles on the stage until StageResult.lebail_settled reads True, "
                   "and read the intensities and widths as unsettled until then"),
         scope=("all",)),
+    Row("LEBAIL_OFF_DATA_RIDGED", "code", tier=1, ambiguity=1,
+        evidence=("arithmetic: a Le Bail reflection with no emission line centred inside the "
+                  "fitted data meets the data only through a tail, so its intensity is a "
+                  "least-squares fit of that tail with Pawley's off-data ridge "
+                  "(model.forward._off_data_step, WP-2228); fires exactly when such "
+                  "reflections exist; the ridge's constants (PAWLEY_OVERLAP_LAMBDA, "
+                  "PAWLEY_OFF_DATA_SCALE_FLOOR, tier 3) shape the value and decide nothing "
+                  "here"),
+        response="info",
+        responds=("leave the named intensities out of any export or extraction, and widen "
+                  "the fitted range where they are needed")),
     Row("LOW_ANGLE_UNMODELLED", "code"),
     Row("MAGNETIC_ION_ASSUMED", "code", tier=1, ambiguity=3,
         evidence=("arithmetic: fires exactly when the substitution was made (info); the "
@@ -4697,7 +4708,12 @@ ROWS: tuple[Row, ...] = (
                   "esd (Rwp 0.054), and 0.09 esd from a start 0.133 % off where it was 15 esd.  "
                   "Pawley and Rietveld single fits move 0.00-0.18 esd.  No program has a "
                   "mechanism for this edge (docs/practice.md, A reflection centred past the "
-                  "range end); not tested on other families"),
+                  "range end); not tested on other families.  With the window alone a Le Bail "
+                  "partition sent a tail-only intensity on 11-BM NAC (2-24 deg) to 3.6e4, 600x "
+                  "the median, Rwp 0.1434 to 0.1556; since option B (ruled 2026-11-29) that "
+                  "intensity is Pawley's ridged answer (model.forward._off_data_step): NAC "
+                  "back to Rwp 0.1434 with every off-data intensity 0, and the ramp's Le Bail "
+                  "cell -0.25/-0.15 esd at pattern 2 and -0.18/+0.01 at pattern 4"),
         grounds=("A new default with no program to follow: tier 3.  The mechanism is the "
                  "maintainer's direction of 2026-11-19 (WP-2228, fix the edge itself, option "
                  "C); the fraction is the closing stage's, the windows a converged rietx "
@@ -4732,7 +4748,9 @@ ROWS: tuple[Row, ...] = (
                  "its four wrong cells): acts only on reflections outside the data, "
                  "whose intensity nothing constrains, and binding on a pattern scaled to a "
                  "maximum of 1 moved none of the validation's readings; kept at 1.0 (WP-2011 "
-                 "ruling 3, 2026-10-28)."),
+                 "ruling 3, 2026-10-28).  Since WP-2228 (option B, ruled 2026-11-29) the "
+                 "Le Bail off-data step reads it too, as the ruling's 'twin of Pawley's "
+                 "ridge'; settled by Claude under that ruling."),
         approved="2026-10-28"),
     Row("rietx.model.forward.PAWLEY_OVERLAP_FWHM_FRAC", "constant", tier=3, value=0.5,
         evidence=("WP-0306: 'the point past which least squares cannot apportion intensity'; LaB6 "
@@ -4764,7 +4782,9 @@ ROWS: tuple[Row, ...] = (
                  "directions the data do not constrain (an overlapped group's split, and the "
                  "off-data ridge toward zero), and the group sum stays free; the "
                  "validation's readings did not move over two decades; kept at 1.0 (WP-2011 "
-                 "ruling 3, 2026-10-28)."),
+                 "ruling 3, 2026-10-28).  Since WP-2228 (option B, ruled 2026-11-29) the Le "
+                 "Bail off-data step reads it as the ridge's weight, the ruling's 'twin of "
+                 "Pawley's ridge'; settled by Claude under that ruling."),
         approved="2026-10-28"),
     Row("rietx.model.forward.REFLECTION_MARGIN_DEG", "constant", tier=3, value=0.5,
         evidence=("reflection-list margin past the scan; measured 2026-10-21 on SRM 660c, FAP, cpd-1a and 11-BM NAC: fails on FAP (0.124 sigma at "
@@ -7825,6 +7845,8 @@ ROWS: tuple[Row, ...] = (
                   'interval of points at or below 0 degrees, which is the geometric fact that no '
                   "reflection lies there; the exclusion is the caller's to make "
                   '(readers.py:268-273)')),
+    Row("LEBAIL_OFF_DATA_RIDGED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
+        evidence="arithmetic: the one input that measures them, a wider fitted range"),
     Row("PAWLEY_OFF_DATA_RIDGED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence="arithmetic: the one input that measures them, a wider fitted range"),
     Row("PAWLEY_OVERLAP_UNRESOLVED.suggestion", "suggestion", value=1),

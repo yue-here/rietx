@@ -655,6 +655,70 @@ def test_lebail_cell_is_right_with_a_reflection_past_the_range_end():
         plot_result(result, path=str(OUT / "fap_range_end_lebail_fit.png"))
         plot_result(result, path=str(OUT / "fap_range_end_lebail_zoom.png"),
                     two_theta_limits=(72.5, 75.0))
+    # option B: the off-data intensities are Pawley's, and the result says so
+    ridged = [dg for dg in result.diagnostics if dg.code == "LEBAIL_OFF_DATA_RIDGED"]
+    assert len(ridged) == 1 and ridged[0].level == "info"
+    assert any("(6, 0, 2)" in w for w in ridged[0].where), ridged[0].where
+
+
+def _fap_lebail_model(mode: str = "lebail"):
+    from rietx import Structure
+
+    s, ins = Structure.from_cif(str(FAP_CIF)), _fap_instrument(False)
+    model = compile_model(s, ins, fap_series(3)[2], mode=mode)
+    table = ParameterTable(s, ins)
+    return model, table.decode(table.x0())
+
+
+def test_lebail_off_data_intensity_is_pawleys_least_squares_answer():
+    """WP-2228 option B: after a partition, an intensity centred off the data
+    is the least-squares fit of Pawley's rows for it, ridge included, the
+    rest held.  Checked against ``scipy.optimize.lsq_linear`` (a bounded
+    solver other than the NNLS the step uses) on rows built here from the
+    model's own curves.  The final step reads the partition's answer, so a
+    partition that moved these intensities afterwards would fail it."""
+    from scipy.optimize import lsq_linear
+
+    from rietx.model.forward import (
+        PAWLEY_OFF_DATA_SCALE_FLOOR,
+        PAWLEY_OVERLAP_LAMBDA,
+        _partition_matrix,
+    )
+
+    model, values = _fap_lebail_model()
+    off = model._lebail_off_data()
+    assert off is not None and off.sum() >= 1
+    model.lebail_update(values, n_cycles=200, tol=1e-6)
+    x = np.concatenate([np.asarray(cp.hkl_intensity) for cp in model.phases])
+    terms = model._partition_terms(values)
+    a = _partition_matrix(terms, [len(cp.reflections) for cp in model.phases],
+                          model.tt.size).toarray()
+    sigma = np.asarray(model.sigma)
+    resid = np.asarray(model.y_obs - model.background(values)
+                       - model.extra_peak_curve(values)) - a[:, ~off] @ x[~off]
+    rows = (np.abs(a[:, off]).sum(axis=1) > 0) & (sigma > 0)
+    s_p = max(float(x[~off].max()), PAWLEY_OFF_DATA_SCALE_FLOOR)
+    lhs = np.vstack([a[rows][:, off] / sigma[rows, None],
+                     np.sqrt(PAWLEY_OVERLAP_LAMBDA) / s_p * np.eye(int(off.sum()))])
+    rhs = np.concatenate([resid[rows] / sigma[rows], np.zeros(int(off.sum()))])
+    want = lsq_linear(lhs, rhs, bounds=(0.0, np.inf), tol=1e-14).x
+    np.testing.assert_allclose(x[off], np.maximum(want, 1e-10), rtol=1e-6,
+                               atol=1e-6 * s_p)
+
+
+def test_pawley_seed_partition_ignores_the_le_bail_off_data_step():
+    """The step is Le Bail's alone: a Pawley model's seed partition is the
+    same with and without an off-data mask, so a Pawley fit is bit for bit
+    what it was before option B."""
+    model, values = _fap_lebail_model("pawley")
+    assert model.phases[0].off_data.any()
+    assert model._lebail_off_data() is None
+    model.lebail_update(values, n_cycles=5)
+    seeded = model.phases[0].hkl_intensity.copy()
+    again, _ = _fap_lebail_model("pawley")
+    again.phases[0].off_data = None
+    again.lebail_update(values, n_cycles=5)
+    np.testing.assert_array_equal(seeded, again.phases[0].hkl_intensity)
 
 
 def test_pawley_off_data_code_is_silent_when_every_reflection_is_on_the_data():
