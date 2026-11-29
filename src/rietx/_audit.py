@@ -4773,7 +4773,7 @@ ROWS: tuple[Row, ...] = (
                  "ruled 2026-10-22). "
                  "Rulings: WP-2002, docs/wp/2002-batch/rulings.md "
                  "§ Rulings received (2026-10-19), § Sixth round's answers (2026-10-21), "
-                 "§ Seventh round, § Eighth round."),
+                 "§ Seventh round, § Eighth round, § Ninth round (2026-10-22)."),
         approved="2026-10-22"),
     Row("rietx.model.forward.WINDOW_MIN_DEG", "constant", tier=3, value=0.3,
         evidence=("uniform movement slack of every compile but the staged runner's stage "
@@ -6702,7 +6702,10 @@ ROWS: tuple[Row, ...] = (
                   "twin, which the floor bounded, is held instead (StageResult.width_twins_held)"),
         grounds=("The floor went on the maintainer's ruling of 2026-10-23 ('remove the per-coefficient "
                  "floors'; B9, no chosen limit on a quantity that stays physical); the far bound and "
-                 "the ceiling are TCHZ_CEILING_DEG's (the sixth round's Q7, ruled 2026-10-21)."),
+                 "the ceiling are TCHZ_CEILING_DEG's (the sixth round's Q7, ruled 2026-10-21). "
+                 "Rulings: WP-2002, docs/wp/2002-the-single-fit-actions.md § Handover log, "
+                 "2026-10-23 (8th session); docs/wp/2002-batch/rulings.md "
+                 "§ Sixth round's answers (2026-10-21)."),
         approved="2026-10-23"),
     Row("rietx.schemas.instrument.ProfileTCHZ:v", "default", tier=3, ambiguity=1, value={"value": 0.0, "vary": False, "min": -32400.0, "max": 32400.0, "unit": "deg^2", "stderr": None},
         evidence=("TCHZ_DEFAULTS' seed 0 and TCHZ_BOUNDS' box, as ProfileTCHZ:u; the public D1B Co3O4 "
@@ -6715,7 +6718,10 @@ ROWS: tuple[Row, ...] = (
                   "(docs/wp/2002-batch/rulings.md, fourth round)"),
         grounds=("The floor went on the maintainer's ruling of 2026-10-23 ('remove the per-coefficient "
                  "floors'; B9, no chosen limit on a quantity that stays physical); the far bound and "
-                 "the ceiling are TCHZ_CEILING_DEG's (the sixth round's Q7, ruled 2026-10-21)."),
+                 "the ceiling are TCHZ_CEILING_DEG's (the sixth round's Q7, ruled 2026-10-21). "
+                 "Rulings: WP-2002, docs/wp/2002-the-single-fit-actions.md § Handover log, "
+                 "2026-10-23 (8th session); docs/wp/2002-batch/rulings.md "
+                 "§ Sixth round's answers (2026-10-21)."),
         approved="2026-10-23"),
     Row("rietx.schemas.instrument.ProfileTCHZ:w", "default", tier=3, ambiguity=1, value={"value": 0.001, "vary": False, "min": 1e-08, "max": 32400.0, "unit": "deg^2", "stderr": None},
         evidence=("TCHZ_DEFAULTS' seed 1e-3 deg^2, start-invariant for a freed width from 1e-6 "
@@ -6737,7 +6743,10 @@ ROWS: tuple[Row, ...] = (
                   "Lorentzian FWHM is X itself; the ceiling TCHZ_CEILING_DEG; GSAS-II 5.8.4 and "
                   "FullProf bound none of U, V, W, X, Y (docs/wp/2002-batch/rulings.md, fourth round)"),
         grounds=("Its ceiling is TCHZ_CEILING_DEG's (the sixth round's Q7, ruled 2026-10-21); its "
-                 "floor is a width's own, which the ruling of 2026-10-23 kept."),
+                 "floor is a width's own, which the ruling of 2026-10-23 kept. "
+                 "Rulings: WP-2002, docs/wp/2002-the-single-fit-actions.md § Handover log, "
+                 "2026-10-23 (8th session); docs/wp/2002-batch/rulings.md "
+                 "§ Sixth round's answers (2026-10-21)."),
         approved="2026-10-23"),
     Row("rietx.schemas.instrument.ProfileTCHZ:y", "default", tier=3, ambiguity=1, value={"value": 0.0, "vary": False, "min": -180.0, "max": 180.0, "unit": "deg", "stderr": None},
         evidence=("TCHZ_DEFAULTS' seed 0, start-invariant for a freed width "
@@ -6755,7 +6764,10 @@ ROWS: tuple[Row, ...] = (
                   "twin, which the floor bounded, is held instead (StageResult.width_twins_held)"),
         grounds=("The floor went on the maintainer's ruling of 2026-10-23 ('remove the per-coefficient "
                  "floors'; B9, no chosen limit on a quantity that stays physical); the far bound and "
-                 "the ceiling are TCHZ_CEILING_DEG's (the sixth round's Q7, ruled 2026-10-21)."),
+                 "the ceiling are TCHZ_CEILING_DEG's (the sixth round's Q7, ruled 2026-10-21). "
+                 "Rulings: WP-2002, docs/wp/2002-the-single-fit-actions.md § Handover log, "
+                 "2026-10-23 (8th session); docs/wp/2002-batch/rulings.md "
+                 "§ Sixth round's answers (2026-10-21)."),
         approved="2026-10-23"),
     Row("rietx.schemas.plan.SHIFT_OVER_ESD_TOL", "constant", tier=2, value=0.1,
         evidence=("McCusker et al. 1999 J. Appl. Cryst. 32, 36-50, 7: a refinement has converged when "

@@ -216,8 +216,8 @@ maintainer. Yue asked on 2026-11-29 whether the tier-3 rows are traceable now. O
 through a WP-2002 batch label and ruling date into `docs/wp/2002-batch/rulings.md`, 3 through
 `2003-batch/batch.md` § C2 or C9, and 2 carrying their argument inline.
 
-**Decided 2026-11-29 (settled by Claude, at Yue's request to check traceability):** no check
-in `tests/test_audit_table.py`. Its shrink-only baseline would only freeze rows that are
+**Decided 2026-11-29 (settled by Claude under the trace measurement and `generality.md`
+§ The rule, at Yue's request to check traceability):** no check in `tests/test_audit_table.py`. Its shrink-only baseline would only freeze rows that are
 already traceable, and the requirement would amend `generality.md` § The rule. Instead each
 of the 32 rows gets a direct pointer in a one-off edit, WP-2089. Alternative not taken: the
 shrink-only CI check this issue proposed. A blind reviewer preferred the one-off edit (close
