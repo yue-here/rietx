@@ -99,4 +99,52 @@ amend the rule in `generality.md` § The rule. Alternative not taken: the shrink
 from the issue. A blind reviewer preferred the one-off edit (close call) and saw the test as
 optional.
 
-*Next.* None for this WP.
+*Records written elsewhere.* WP-1448's log gains a 2026-11-29 entry closing the #1629
+question it held. That WP is closed, and the entry is a correction to its own record, which
+`closed_wp_writes.py` allows; it asks for no work. WP-2003's Inherited entry for #1590 records
+option 1 (`steps` keeps a row per parameter, `verify_steps=k` counts distinct pattern pairs),
+settled by Claude under DESIGN-RULES Rule 5 and Rule 4 at Yue's request. The code change is
+not built here, because PR #1410 holds WP-2003.
+
+*Measured* (darwin arm64, worktree `.venv` `[dev]`). `tests/test_audit_table.py` and
+`tests/test_docs_consistency.py`: 80 passed. `tests.audit_delta`: 0 added, 0 renamed, 32
+changed (the first commit; the review rounds touched 5 more rows), 0 deleted, 0 new at
+`unaudited`. `tests.reader_output`: unchanged. Ruff, vale, the reference-page bodies and the
+tutorial prose build are clean. The fast and full selections did not run: the change is
+`grounds` text, which no test reads beyond the audit table, and no test was added.
+
+*Review.* `/code-review high --fix` found two pointer gaps of the kind this WP closes (above)
+and one marker that named a request in place of grounds, all fixed. Declined: quoting
+"§ Seventh round" and "§ Eighth round" in full, since each prefix finds one heading.
+
+*Generality* (the `generality-review` judge, two rounds; each verdict as the judge wrote it,
+its per-question tables not reproduced, since every row's questions 1-4, 6 and 7 read
+"unchanged" or "not re-judged"):
+- SEQUENTIAL_UNRECOVERED, SeriesEntry.rung, carry_hkl_intensities: **holds.** "Right file.
+  The label lands on the brief, and the ruling sits about 150 lines above it."
+- Statistics.esd_inflation: **holds.**
+- The six B12 rows: **holds.** "A reader checking that a row was in B12 needs batch.md § B12."
+- PACKING_FRACTION: **weak** in round 1, "the row's own ruling does not" appear in the cited
+  section. Author: the pointer now also names `batch.md` § B9. Round 2: **holds.**
+- The six bccg and blocked solver constants: **holds.**
+- The six width-grid and profile-walk settings: **holds.**
+- WINDOW_AREA_TOL: **holds**; round 2 confirmed § Ninth round.
+- The four FCJ rows: **holds.**
+- ProfileTCHZ:w: **holds.** ProfileTCHZ:u, v, x, y (round 2 only): **holds.**
+- TCHZ_CEILING_DEG: "**weak as a pointer. Tier 3 is the tier the records support.**" Author:
+  the pointer now names B10's section and the retier record. Round 2: **holds.**
+- MAX_SITE_ASSIGNMENTS: **weak**, the pointer's date read as the log entry's. Author: it now
+  names the 2026-10-23 entry. Round 2: **holds as a pointer.** "No record names who approved
+  it, while the row's `approved_by` defaults to 'maintainer'." Left open, see *Next*.
+- MAX_HARVEST: **weak** on its record, pointer **holds.** WP-1924's task line says "tier 3
+  approved" without "by the maintainer", where its sibling cap's line says it, and the grounds
+  call bethanechol's 7 000-leaf harvest "finished", which WP-1924's judge left open. Author:
+  both predate this WP and are outside a pointer edit; see *Next*.
+No row's `approved` or `approved_by` was rewritten: every row already carried a dated
+approval, and this WP changes only where the row points.
+
+*Next.* None for this WP. Two record gaps it found and left: who approved
+`MAX_SITE_ASSIGNMENTS` (2026-10-21) and `MAX_HARVEST` (2026-10-31), whose rows default
+`approved_by` to the maintainer while their records name no approver, and whether
+bethanechol's harvest finished. The owners are WP-1997 (closed) and WP-1924; a session
+re-auditing either row asks Yue or re-measures.
