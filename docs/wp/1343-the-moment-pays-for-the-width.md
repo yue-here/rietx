@@ -1,6 +1,6 @@
 # WP-1343 — the magnetic peaks are broader, and the moment pays for it
 
-Milestone: magnetic · Status: 🔄 2026-11-24 — 12 of 12 tasks done; PR #1111 merged (the synthetic k = 0 case, a wide esd and the path named); PR #1706 (open) builds the separate magnetic-width family only on the rows the magnetic group allows; open: the maintainer's choice of fix for `MAGNETIC_WIDTH_UNMODELLED`'s silence where every magnetic reflection is also nuclear (a strict xfail holds the case)
+Milestone: magnetic · Status: 🔄 2026-11-29 — 12 of 12 tasks done; PR #1111 merged (the synthetic k = 0 case, a wide esd and the path named); PR #1706 merged (the separate magnetic-width family only on the rows the magnetic group allows); open: Mike's choice (under #1075) of fix for `MAGNETIC_WIDTH_UNMODELLED`'s silence where every magnetic reflection is also nuclear (a strict xfail holds the case)
 Depends on: 1327 (the moment, the magnetic |F_⊥|², the shared scale);
 1326 soft (the satellites that make the term identifiable)
 Priority: P2 2026-10-05 — was P3: `STAGE_FREES_MAGNETIC_WIDTH_WITH_MOMENT` fires on a warm refit under `fit` (#729), a flag firing wrongly whose workaround is `run_stage`
@@ -511,6 +511,40 @@ the cheaper of the two at the time; the skill row is required either way.
   observed-width measurement this WP deliberately does not wait on.
 
 ## Handover log
+
+- **2026-11-29** — PR #1706 merged. When a phase carries its own magnetic peak width, that
+  width's peaks are now built only where the magnetic group lets a reflection scatter. Before,
+  they were built for every reflection, including NiO's nuclear-only rows. The fit is unchanged
+  to the bit, and on NiO's WISH bank 3 the magnetic family's cost fell from 2.6× to 1.8× the
+  nuclear family's. The TOF branch still builds its own family and needs the same few lines when
+  it merges main.
+
+  *Done.* PR #1706 (outside contributor, reviewed head `15d149758`) merged as `966116665` on
+  2026-11-29. It closes no issue. The design ruling in the entry below is Mike's, as magnetic-path
+  owner under #1075, and the review read the PR for defects only. The `Status:` line drops
+  "(open)" from the #1706 clause. This entry was written by a ghostshift runner in PR #NNNN, which
+  changes only WP files, the index and the v1.13 record.
+
+  *Corrected.* The `Status:` line and the 2026-11-24 repair entry call the fix for the k = 0
+  silence "the maintainer's choice". That phrasing dates from the 2026-10-25 entry, which predates
+  #1075 (2026-11-04). `MAGNETIC_WIDTH_UNMODELLED` is a magnetic diagnostic, so its fix is Mike's to
+  rule, and the `Status:` line now says so. Settled by Claude under
+  `docs/milestones/magnetic.md` § Who decides. The alternative was to leave the line naming the
+  maintainer. The older entries stay as written.
+
+  *Measured* (the review's gate). PR #1706 was stacked with #1734, #1587, #1738, #1700 and #1401
+  onto main `d240a039e` (stack `c76533908`). The fast suite gave 16 066 passed, 467 skipped,
+  30 xfailed and 0 failed, in about 9 min. The slow tier gave 967 passed, 25 skipped, 19 xfailed,
+  1 xpassed and 0 failed, in about 27 min. Both ran on macOS arm64, Python 3.12, `[dev]` without
+  jax, under the suite lock. `ruff`, `tests.reader_output`, `tests.audit_delta`,
+  `tests.release_notes --check`, `wp_index.py --check` and a fresh `-W` manual build were clean.
+  #1401 was in that stack and is not merged. It touches docs and tests only.
+
+  *Next*, all Mike's under #1075: choose among the three fixes for the k = 0 silence (2026-10-25
+  entry), with the `### Inherited` floor on |F_m|², which reads the same function. Also, whether
+  `isotropy.systematic_absences` and its float cut get the same exact treatment, which the review
+  left with him. When the TOF T-6 branch merges main, `forward_tof.py`'s `win_mag` needs
+  `magnetic_family_rows`, as the entry below says.
 
 - **2026-11-24** — PR #1706 (open, in review). When a phase's separate magnetic width is
   active (`CompiledModel.mag_split`), the second frozen family of windows was sized and
