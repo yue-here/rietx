@@ -106,6 +106,12 @@ alters what a default does for every user, and every row whose crux is a value
 judgement. Either may write the field into your branch. Ruled 2026-11-22.
 A ruling belongs to the value it approved, so a pull request that retunes such a row's
 value waits for a new ruling, and CI fails it until the row carries a later date.
+A search heuristic's constant is the exception to the threshold clause: the
+judge's `holds` approves it on the three conditions in
+`docs/milestones/generality.md` § The rule (ruled 2026-11-29). In indexing and
+structure solution the judge's `holds` also approves a public call's default that is a search
+heuristic, and a change to a search heuristic's value. Elsewhere both still
+wait for him (ruled 2026-11-29).
 
 **Land the machinery first.** Machinery is what a caller operates: a model,
 a fit, a reported quantity. A heuristic is a choice rietx makes for the
