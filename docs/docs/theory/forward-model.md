@@ -93,11 +93,11 @@ f(\mathbf I) = \sum_k A_k\, I_k - \sum_i n_i \ln y_{\mathrm{bragg},i},
 with $n_i = \max(y_{\mathrm{obs},i} - y_{\mathrm{bkg},i}, 0)$. Here $A_k$ is the
 counts a unit intensity lays on the pattern, and $I_{\min}$ is
 `LEBAIL_INTENSITY_FLOOR`, $10^{-10}$. The problem is convex. Repeating the step
-reaches its minimiser at a linear rate. Where reflections overlap the rate slows
+reaches its minimum at a linear rate. Where reflections overlap the rate slows
 towards 1, so plain repetition needs thousands of cycles on a dense pattern.
 
 rietx repeats the step until one cycle moves a share
-{{ LEBAIL_NEWTON_START_SHARE }} of the Bragg counts, and then solves for the minimiser by projected Newton
+{{ LEBAIL_NEWTON_START_SHARE }} of the Bragg counts, and then solves for the minimum by projected Newton
 {cite}`bertsekas1982`. The gradient of {eq}`fm-lebail-objective` is
 $A^\top(1 - n/y)$ and its Hessian is $A^\top \mathrm{diag}(n/y^2)\,A$, with
 $A_{ik}$ reflection $k$'s curve per unit intensity at point $i$. A reflection
