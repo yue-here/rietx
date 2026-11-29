@@ -70,6 +70,12 @@ slack. On this ramp TOPAS's window would be ±0.13°. TOPAS would therefore
 leave the same tail unmodelled, and its 0.5° margin (`extra_X_right`) is
 rietx's.
 
+**Ruled 2026-11-29 (maintainer): build option B before shipping #1843.**
+Option B is the Le Bail twin of Pawley's off-data ridge (§ Handover log,
+2026-11-25's question): the window rule stays, and a reflection centred off
+the data has its Le Bail intensity held the way Pawley's ridge holds its
+Pawley intensity.
+
 **Tier.** To be set by the fix: a window rule for reflections whose window
 does not reach the data is a new default, tier 2 if it follows a program's
 rule, tier 3 otherwise.
