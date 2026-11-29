@@ -212,9 +212,10 @@ inherits `rcond`'s tier, the 2 is tiered on its own evidence).
    or tolerance of a least-squares fit is refinement, even inside a search module, and
    stays under the solver-constant clause above. A constant that ranks candidates or names
    a winner decides the answer, under Rule 1's ranking clause. A cap on what a report lists
-   stays under tier 1's clause. In indexing the judge's `holds` also approves a default
-   argument of a public call that is a search heuristic, and a change to a search
-   heuristic's value (ruled 2026-11-29). Elsewhere both stay with the maintainer
+   stays under tier 1's clause. In indexing and structure solution (`rietx.indexing`,
+   `rietx.solve`, `rietx.crystallography.site_classes`) the judge's `holds` also approves
+   a default argument of a public call that is a search heuristic, and a change to a
+   search heuristic's value (ruled 2026-11-29). Elsewhere both stay with the maintainer
    (CONTRIBUTING.md § A heuristic needs its tier).
 
    **A caller pays in tokens and a fit in seconds**, so the default is the one that

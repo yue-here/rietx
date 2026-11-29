@@ -8,7 +8,8 @@ program (the seven rietx-bench runs: GSAS-II, FullProf, TOPAS, RIETAN-FP,
 BGMN, MAUD, EasyDiffraction), whatever the other six do; (3) rietx's own, kept only on the record's two grounds with a
 dated approval: the maintainer's on a code, action or default row, the
 ``generality-review`` judge's agreement on a constant or suggestion row and
-on an indexing default whose ``grounds`` say "search heuristic" (2026-11-29)
+on an indexing or structure-solution default whose ``grounds`` say "search
+heuristic" (2026-11-29)
 (``approved_by``, ruled 2026-11-22 in WP-2238; CONTRIBUTING.md § A heuristic needs its tier).  ``invariant`` is the record's answer-invariant
 class.  ``caller`` is no evidence grade: it marks a row where the package
 decided nothing for the caller, since DESIGN.md § Rules, 1 governs what the

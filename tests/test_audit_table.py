@@ -155,6 +155,11 @@ def test_the_indexing_records_are_walked():
     assert (row.kind, row.tier) == ("action", 1)
 
 
+# generality.md § The rule, "A search heuristic closes on a benchmark" (2026-11-29)
+_SEARCH_PREFIXES = ("rietx.indexing.", "rietx.solve.",
+                    "rietx.crystallography.site_classes.")
+
+
 def test_an_audited_row_carries_its_evidence():
     """Self-certification is the failure the table exists against, so a tier
     names its source; tier 3, and a tier-2 action, also carry the two-ground
@@ -165,9 +170,9 @@ def test_an_audited_row_carries_its_evidence():
         if row.approved_by == "checked":
             # ruled 2026-11-22 (WP-2238): the judge's check stands in for the
             # maintainer on a tier-3 constant or suggestion; ruled 2026-11-29: and
-            # on an indexing default that is a search heuristic (generality.md)
+            # on an indexing or solution default that is a search heuristic
             search_default = (row.kind == "default"
-                              and row.name.startswith("rietx.indexing.")
+                              and row.name.startswith(_SEARCH_PREFIXES)
                               and "search heuristic" in (row.grounds or ""))
             assert row.tier == 3 and (row.kind in ("constant", "suggestion")
                                       or search_default), (
