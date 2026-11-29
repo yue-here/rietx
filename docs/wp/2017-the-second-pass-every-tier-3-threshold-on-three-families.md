@@ -193,6 +193,36 @@ and have no free factor to measure, so this file's old list named them without c
 
 ### Inherited
 
+- **From WP-2316 (2026-11-29, angle 5 built): a near overlap is split at its
+  likelihood maximum, and nothing reports it in Le Bail mode.** The Newton
+  partition now reaches B11's target, where the plain cycles drifted along the
+  overlap. RIETAN-FP's hybrid step and PROFIT share a near overlap equally
+  (`docs/practice.md` § Accidental overlaps during extraction).
+  `PAWLEY_OVERLAP_UNRESOLVED` covers Pawley only. Group Q's question: should a
+  Le Bail near overlap be reported, or shared equally within some fraction of
+  the FWHM?
+
+- **From WP-2316 (2026-11-28, practice research): `lebail_tol`'s bar is
+  measured against a reference short of the fixed point.**
+  - Bar 1 compares a partition stopped at 1e-7 with one carried to 1e-8.
+    Both are the same Richardson-Lucy iteration. A bounded Newton solve of
+    the same objective (`docs/wp/2316-probe/newton_probe.py`) reaches its
+    fixed point.
+  - At main's stage states, main's 1e-7 partition sits up to 0.91 σ (max
+    |Δy|/σ) from that fixed point on LaMnO₃, 0.22 σ on `bigcell-lebail` and
+    0.20 σ on #740. The Newton answer has the higher likelihood in all 34
+    states.
+  - The largest intensity gaps are reflections main holds below one count
+    that the fixed point puts at 17-680. The share test weights a reflection's move
+    by its own intensity, so it cannot see one growing from near zero. The
+    1e-8 reference has the same blindness.
+  - Group Q's question: whether bar 1's reference should be the fixed point
+    itself (macOS arm64, `[dev]`, development data). WP-2316's entry of
+    2026-11-28 (practice research) has the tables.
+  - *Answered by WP-2316, 2026-11-29:* the partition is now a Newton solve,
+    and bar 1's reference is the fixed point (the solve carried to a Newton
+    decrement at rounding). Bar 1 reads 1e-8 to 4e-6 σ on the six families,
+    and FAP's strict xfail is gone.
 - **From WP-2317 R7 (2026-11-28): group Q's `LEBAIL_CONVERGED_REL` now
   warns on every near start of LaB₆ + cBN.**
   - At 5.1-25°, `profile_only`, `lebail_passes = 8`: since R7 every cell start
@@ -220,6 +250,10 @@ and have no free factor to measure, so this file's old list named them without c
     WP. Group Q's question: whether the cap, or the tolerance it serves,
     suffices on a 296-reflection neutron pattern (macOS arm64, `[dev]`,
     development data).
+  - *Answered by WP-2316, 2026-11-29:* under the Newton partition the
+    closing stage's two partitions take 80 and 49 cycles (a Newton iteration
+    counting as one) at Rwp 16.95 %, so the cap holds 290× the dearest. The
+    row's xfail is gone.
   - The control, run 2026-11-28 on the branch merged with main
     `300853e90`: R7's code with the uniform 0.3° slack on every stage
     (`staged.refit_later` patched to `False`, so the re-solve stays). The
