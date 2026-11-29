@@ -30,7 +30,7 @@ The Lorentzian column is the area a pure Lorentzian loses to the default cut.
 | TOPAS | `ymin_on_ymax` 0.001. Each emission line is computed out to where it falls to 0.001 of the peak of `EMREF`, "the emission profile with the largest la value", so a weak line such as Kα2 is cut sooner than its own height would cut it (TR v5 §6.1, p.25; keyword `lam`, p.102; checked (manual)) | 2.0 % | peak buffer: a new shape only when the x-extent of a convolution moves past `aberration_range_change_allowed` (Table 6-4: `Peak_Calculation_Step` for `lor_fwhm`, `gauss_fwhm`, `h1`, `h2`, `axial_conv`; 0.05 for `m1`, `m2`; 0.01 for `pv_lor`); buffer spacing `peak_buffer_step` = 500 × `Peak_Calculation_Step` (TR v5 §6.4, pp.29-30, checked (manual)) |
 | MAUD | ±30 HWHM (±15 FWHM) | 2.1 % | every evaluation, finite-difference columns included (checked (source)) |
 | RIETAN-FP | `PC`, read two ways: below 1 it is a fraction of each peak's own height, above 1 a half-width of ±PC × FWHM (the comments of a shipped `.ins` template, checked (manual)). No default; 0.002 in three of four shipped examples | 2.8 % at 0.002 | every evaluation (ran); `CHGPC` × `PC` sets the first cut in the hybrid step |
-| FullProf | `Wdt` × FWHM each side. The manual gives no default and says "typically 4 for Gaussian and 20-30 for Lorentzian", advising 20-30 or more for Lorentzian peaks (manual PDF pp.15, 75, checked (manual)); a run floors it at 3 (ran, earlier survey); examples 3-15, PbSO₄ 6 | 5.3 % at 6 (10.5 % at 3, 2.1 % at 15, 0.9 % at 30) | once per run, at the starting widths (`Ias = 0`, "reordering ... only at the first cycle", manual PDF p.68; ran); `Ias = 1` reorders every cycle |
+| FullProf | `Wdt` × FWHM each side. The manual gives no default and says "typically 4 for Gaussian and 20-30 for Lorentzian", advising 20-30 or more for Lorentzian peaks (manual PDF pp.15, 75, checked (manual)); a run floors it at 3 (ran, earlier survey); examples 3-15, PbSO₄ 6 | 5.3 % at 6 (10.5 % at 3, 2.1 % at 15, 0.9 % at 30) | once per run, at the starting widths (`Ias = 0`, "reordering ... only at the first cycle", manual PDF p.68; ran); `Ias = 1` reorders every cycle, though under `Jbt` = 2 the two gave bit-identical runs (§ A Le Bail fit in a group with extra reflections) |
 | GSAS-II | 50 FWHM below the peak, plus the axial term `shl`·\|cos 2θ\|, and 75 FWHM above; the two swap above 90° (`GSASIIpwd.getWidthsCW`, `GSASIIpwd.py:811-831`). There is no cut by peak height in the Rietveld path: GSAS-II's "Peak cutoff %" is a Fourier-map control (`GSASIIphsGUI.py:2462`) | 0.53 % | every evaluation, inside `getPowderProfile` (`GSASIIstrMath.py:4068-4078`, checked (source)) |
 | BGMN | no cut seen out to 22° from a peak | ~0 | not documented |
 | EasyDiffraction | none (cryspy sums every reflection over every point); the crysfml calculator uses 30 FWHM | 0 (1.1 %) | every evaluation (checked (source)) |
@@ -869,6 +869,52 @@ derivative of the intensities into the Jacobian. Rodríguez-Carvajal (1993), *Ph
 55, which FullProf's manual cites for its profile-matching algorithm (PDF p.14), states the
 extraction as a fixed-point iteration refined "simultaneously with the usual LS procedure"
 (pp.58-59). It gives no schedule of passes per cycle and no stopping rule.
+
+### A Le Bail fit in a group with extra reflections
+
+Measured 2026-11-29 by rietx-bench for WP-2316 (macOS arm64; ran). The pattern is rietx
+tutorial 03's synthetic aragonite (CaCO₃, COD 9000229, true group Pmcn). It was simulated
+with Cu Kα, no axial asymmetry and the tanθ Lorentzian width term at zero. Each program
+Le Bail-fit the indexed cell in Pmmm and in Pmcn. Pmmm keeps the reflections that Pmcn's
+glides remove. The tanθ term is Y in rietx and GSAS-II and X in FullProf. The table gives
+it in degrees, with its esd.
+
+| Program | In Pmmm | In Pmcn |
+|---|---|---|
+| rietx 1.13.0.dev0 | −0.0202(59) at the default; after six passes +0.0014(76) at 2 % windows and +0.0060(46) at 0.1 % | −0.0142(36) after one pass, +0.0118(31) after six |
+| GSAS-II 5.8.4 | −0.074(6) at its own cut of 50 FWHM below and 75 above, Rwp 10.6 %; +0.0005(30) at 6 FWHM | −0.0001(29) at its own cut |
+| FullProf 8.20, `Jbt` = 2 | on its floor at 0 with `Wdt` = 6; +0.051(2) with `Wdt` = 20 | +0.0011(1) with `Wdt` = 20 |
+| RIETAN-FP 3.12, `NMODE` = 4 | not usable: the Gaussian W refined to about 6e-4 against the true 0.004 | the same |
+
+rietx's Rietveld fit with the true structure lands at +0.0020(29) at 2 % windows and
++0.0013(27) at 0.1 %. A second pattern simulated with complete tails gave the same Le Bail
+values within an esd, in rietx and in GSAS-II. MAUD, BGMN and EasyDiffraction have no Le
+Bail mode that rietx-bench drives.
+
+Defects found on the way (ran unless marked):
+- FullProf resets a negative starting X or Y to 0.001 and keeps X ≥ 0 while refining, so
+  its esd at that floor is not a measurement and a test of X against zero is one-sided.
+- FullProf's `Ias` = 0 and `Ias` = 1 gave bit-identical profile-matching runs, from two
+  starts at `Wdt` = 6.
+- FullProf at a relaxation factor of 1.0 diverged from rietx's starting widths (X reached
+  4.1), and at 0.5 it converged.
+- GSAS-II's scripted Le Bail raises `KeyError: 'RefList'` until `G2strMain.Refine` has
+  run once with `newLeBail=True`, and `G2Project.refine` never passes that flag
+  (`GSASIIscriptable.py:1647`, `GSASIIstrIO.py:3131`; checked (source)).
+- In the bench's GSAS-II driver the intensities moved once per `Refine` call. That
+  differs from the source reading above, a pass at each Hessian build, and the two were
+  not reconciled.
+- RIETAN-FP 3.12 reads its Le Bail keywords in an order that differs from the manual's
+  block: `INCMULT` is not read, `INCLH` and `MEP` come after `NOPT`, and `PC` comes
+  before `NSFF`.
+- A RIETAN-FP restart with `NSFF` = 1, which reads the previous run's intensities, wrote
+  no output.
+
+What it adds up to. In the group with extra reflections no program returns the true
+width. The answer follows the peak cut in GSAS-II and FullProf and the pass count in
+rietx. So a Le Bail check's profile terms in such a group are not a measurement. In the
+true group GSAS-II lands within an esd of zero and FullProf within 0.0011°. rietx's Y
+still walks 0.026° over six passes there.
 
 ### Accidental overlaps during extraction
 
