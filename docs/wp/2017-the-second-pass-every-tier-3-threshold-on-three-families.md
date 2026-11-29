@@ -193,6 +193,15 @@ and have no free factor to measure, so this file's old list named them without c
 
 ### Inherited
 
+- **From WP-2316 (2026-11-29, angle 5 built): a near overlap is split at its
+  likelihood maximum, and nothing reports it in Le Bail mode.** The Newton
+  partition now reaches B11's target, where the plain cycles drifted along the
+  overlap. RIETAN-FP's hybrid step and PROFIT share a near overlap equally
+  (`docs/practice.md` § Accidental overlaps during extraction).
+  `PAWLEY_OVERLAP_UNRESOLVED` covers Pawley only. Group Q's question: should a
+  Le Bail near overlap be reported, or shared equally within some fraction of
+  the FWHM?
+
 - **From WP-2316 (2026-11-28, practice research): `lebail_tol`'s bar is
   measured against a reference short of the fixed point.**
   - Bar 1 compares a partition stopped at 1e-7 with one carried to 1e-8.

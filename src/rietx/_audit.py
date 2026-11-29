@@ -6884,8 +6884,8 @@ ROWS: tuple[Row, ...] = (
         value=25000,
         evidence=("answer-invariant: a cap the stop reaches first; since WP-2316 a Newton "
                   "iteration counts as a cycle, and the dearest partition of a profile_only fit "
-                  "at lebail_tol 1e-7 with the closing stage declared ran 85 on BT-1 LaMnO3, 37 "
-                  "on #740's pattern at 2 % scale and 23 on FAP, 211 on bigcell-lebail at "
+                  "at lebail_tol 1e-7 with the closing stage declared ran 82 on BT-1 LaMnO3, 37 "
+                  "on #740's pattern at 2 % scale and 22 on FAP, 189 on bigcell-lebail at "
                   "2theta <= 120 deg (macOS arm64, 2026-11-29); before it, under Richardson-Lucy "
                   "cycles, 25 000 on LaMnO3 (WP-2317 R7); "
                   "tests/test_lebail_cycles.py::test_the_tolerance_meets_its_bar asserts 2x on "
