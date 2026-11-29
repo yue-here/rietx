@@ -24,18 +24,20 @@ from ..schemas.common import Mode
 from ..schemas.pattern import is_tof_model
 
 # INTERMEDIATE_FTOL, INTERMEDIATE_LORENTZ_WINDOW_TOL, CORRELATION_GUARD,
-# PHASE_SUPPORT_SIGMA and CLOSING_WINDOW_TOL are defined beside the mirror
-# because the pydantic fields need them at class-definition time and this
-# module is the *upper* layer; they are re-exported here, where plan policy is
-# read.
+# PHASE_SUPPORT_SIGMA, SHIFT_OVER_ESD_TOL and CLOSING_WINDOW_TOL are defined
+# beside the mirror because the pydantic fields need them at class-definition
+# time and this module is the *upper* layer; they are re-exported here, where
+# plan policy is read.
 from ..schemas.plan import (
     CLOSING_WINDOW_TOL,  # noqa: F401  re-exported: the opt-in value, no longer a default here
     CORRELATION_GUARD,
     INTERMEDIATE_FTOL,
     INTERMEDIATE_LORENTZ_WINDOW_TOL,
     PHASE_SUPPORT_SIGMA,
+    SHIFT_OVER_ESD_TOL,
     PlanSpec,
     check_closing_window_tol,
+    check_shift_over_esd_tol,
 )
 
 #: The name of the stage :meth:`RefinementPlan.closing_stage` appends.
@@ -144,11 +146,11 @@ class Stage:
     #: converge as hard as an endpoint.
     ftol: float | None = None
     #: the most intensity-partitioning cycles run before and after the solve
-    #: (lebail mode), and the seed's (pawley mode)
+    #: (lebail mode; a Newton iteration counts as one), and the seed's (pawley mode)
     lebail_cycles: int = 25000
-    #: the share of the Bragg counts a cycle may still move and end the
+    #: the share of the Bragg counts a Newton step may still move and end the
     #: partition (``CompiledModel.lebail_update``).  0 runs exactly
-    #: ``lebail_cycles``.
+    #: ``lebail_cycles`` plain cycles.
     lebail_tol: float = 1e-7
     #: start every row this stage frees that sits exactly on a lower bound of
     #: 0 or above at this value, before solving
@@ -466,6 +468,15 @@ class RefinementPlan:
     #: every fit before the field, bit for bit; :data:`CLOSING_WINDOW_TOL` is
     #: the opt-in for an answer to publish.
     closing_window_tol: float | None = None
+    #: where the last declared stage and the closing stage stop, in esd: at
+    #: the first point where no free parameter's undamped Gauss-Newton shift
+    #: reaches this fraction of its esd, the 1e-9 change in χ² still the
+    #: backstop (WP-2317 R6).  :data:`SHIFT_OVER_ESD_TOL` says what 0.1 is,
+    #: costs and buys.  A stage declaring its own :attr:`Stage.ftol` stops on
+    #: that alone.  ``None`` stops every stage on its ftol, which reproduces
+    #: every fit before the field bit for bit.  :meth:`stage_shift_tols`
+    #: applies it.
+    shift_over_esd_tol: float | None = SHIFT_OVER_ESD_TOL
     #: the Lorentzian-component window tolerance every declared stage but the
     #: last compiles a time-of-flight bank at, unless that stage declares its
     #: own :attr:`Stage.lorentz_window_tol` (issue #193).  ``None`` = the
@@ -592,6 +603,23 @@ class RefinementPlan:
         endpoints = {len(self.stages) - 1, len(stages) - 1}
         return [s.ftol if s.ftol is not None
                 else (None if i in endpoints else self.intermediate_ftol)
+                for i, s in enumerate(stages)]
+
+    def stage_shift_tols(self) -> list[float | None]:
+        """The shift test each stage runs, in esd, in order (WP-2317 R6).
+
+        Parallel to :meth:`run_stages` and :meth:`stage_ftols`, and for the
+        same reason a plan answers it: only the plan knows which stage is
+        last.  The last declared stage and the closing stage take
+        :attr:`shift_over_esd_tol`, unless the stage declares its own
+        :attr:`Stage.ftol`, which it then stops on alone.  Every other stage
+        takes ``None`` and stops on its ftol, since an intermediate stage's
+        job is to seed the next.
+        """
+        tol = check_shift_over_esd_tol(self.shift_over_esd_tol)
+        stages = self.run_stages()
+        endpoints = {len(self.stages) - 1, len(stages) - 1}
+        return [tol if i in endpoints and s.ftol is None else None
                 for i, s in enumerate(stages)]
 
     def __getattr__(self, name: str):
@@ -778,8 +806,10 @@ class RefinementPlan:
         pair of ``examples/guides/calibrate.py`` the sample's size and strain
         land 2.9 and 2.4 esd from the truth with no closing stage anywhere,
         1.3 and 0.8 esd with it in the calibration alone, and 0.3 and 0.4
-        esd with it in the sample fit too (WP-2222, ruled 2026-11-19)."""
-        return cls(closing_window_tol=CLOSING_WINDOW_TOL, stages=[
+        esd with it in the sample fit too (WP-2222, ruled 2026-11-19).
+        For the same reason its stages stop on the solver's 1e-9 rather than
+        the shift test (``shift_over_esd_tol=None``, WP-2317 R6)."""
+        return cls(closing_window_tol=CLOSING_WINDOW_TOL, shift_over_esd_tol=None, stages=[
             Stage("scale_bkg", ["phases.*.scale", "instrument.background.*"]),
             Stage("zero_disp", ["instrument.zero_shift",
                                 "instrument.geometry.sample_displacement"]),

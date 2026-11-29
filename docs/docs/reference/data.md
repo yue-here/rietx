@@ -231,10 +231,11 @@ assert len(plan.run_stages()) == 4
 assert plan.stage_lorentz_window_tols() == [1e-2, 1e-2, None, None]
 ```
 
-`RefinementPlan.stage_lorentz_window_tols` is parallel to `RefinementPlan.run_stages` and applies the rule `RefinementPlan.stage_ftols` applies ([Stage tolerances](stage-tolerances.md)).
+`RefinementPlan.stage_lorentz_window_tols` is parallel to `RefinementPlan.run_stages` and applies the rule `RefinementPlan.stage_ftols` applies ([Stage tolerances](stopping.md)).
 `Stage.lorentz_window_tol` overrides the schedule for one stage.
 The last declared stage, and the closing stage when the plan asks for one, take `None`, the one 1e-4 rule for every component, because they produce the answer.
 The closing stage never takes a coarse value from the stage before it.
+Those answer stages are also the ones that stop on the shift test, unless they declare their own `Stage.ftol` ([The shift test](stopping.md#the-shift-test)), so a bank's coarse windows never meet the test.
 The exponential wings and the Gaussian part keep 1e-4 in every stage, so a bank whose profile is Gaussian compiles the same windows either way, to the bit.
 
 `StageResult.lorentz_window_tol` reports the tolerance each stage ran at, so a coarse stage can be told apart from the answer.

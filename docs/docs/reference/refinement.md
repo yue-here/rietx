@@ -145,16 +145,17 @@ Lab: calibrate on a standard
 `pawley_default` is the only Pawley preset, and every preset but `profile_only` and `pawley_default` is Rietveld only.
 `Capabilities.plans` carries the same four facts as `PlanCapability` rows ([Plans](programs.md#plans)).
 
-A `RefinementPlan` holds its stages and five settings.
+A `RefinementPlan` holds its stages and six settings.
 
 | Field | Default | Holds |
 |---|---|---|
 | `RefinementPlan.stages` | required | the `Stage` list, in order |
 | `RefinementPlan.correlation_guard` | 0.98 | the \|ρ\| above which a stage reports a correlated pair |
-| `RefinementPlan.intermediate_ftol` | 1e-6 | the tolerance every declared stage but the last stops at ([Stage tolerances](#stage-tolerances)) |
+| `RefinementPlan.intermediate_ftol` | 1e-6 | the tolerance every declared stage but the last stops at ([Stage tolerances](stopping.md)) |
 | `RefinementPlan.lebail_passes` | 1 | the cap on Le Bail passes ([Le Bail passes](#le-bail-passes)) |
 | `RefinementPlan.phase_support_sigma` | 3 | the number of esds a phase's scale must sit from zero for the stage to treat the phase as seen; `None` skips the test ([Held parameters](#held-parameters)) |
 | `RefinementPlan.closing_window_tol` | `None` | `None` runs no closing stage; a fraction asks for one whose windows drop that much of each peak's area, 1e-3 for an answer to publish ([The closing stage](#the-closing-stage)) |
+| `RefinementPlan.shift_over_esd_tol` | 0.1 | the last stage stops once no free parameter's undamped shift reaches this fraction of its esd; `None` stops on the solver's 1e-9 alone ([The shift test](stopping.md#the-shift-test)) |
 
 ```python
 import rietx as rx
@@ -204,14 +205,6 @@ Three diagnostics report the outcome.
 It asks whether several strong reflections carry a Kβ or tungsten Lα line at one common ratio, and needs no structure.
 It cannot see a contamination below about 10 % of the parent peak.
 The harmonic stage needs a converged model, and it finds a contamination whose peaks overlap the fundamental's too closely for a peak search to separate.
-
-## Stage tolerances
-
-`RefinementPlan.stage_ftols` gives the termination tolerance each stage runs at, parallel to `RefinementPlan.run_stages`.
-A stage that declares `Stage.ftol` runs at it, the last declared stage and the closing stage run at the solver's default of 1e-9, and every other stage runs at `RefinementPlan.intermediate_ftol`.
-`StageResult.ftol` records what each stage ran at.
-[Stage tolerances](stage-tolerances.md) gives the rules with examples, what the loose schedule costs on five measured fits, and `intermediate_ftol=None` to converge every stage.
-A time-of-flight bank's Lorentzian window tolerance follows the same last-stage rule ([The Lorentzian window on a bank](data.md#the-lorentzian-window-on-a-bank)).
 
 ## The closing stage
 
@@ -334,7 +327,7 @@ assert spec.correlation_guard == plan.correlation_guard
 `PlanSpec.from_plan` and `PlanSpec.to_plan` convert a plan, and `StageSpec.from_stage` and `StageSpec.to_stage` a stage.
 `PlanSpec.stages` is a list of `StageSpec`.
 A `StageSpec` carries every `Stage` field under the same name: `StageSpec.name`, `StageSpec.turn_on`, `StageSpec.turn_off`, `StageSpec.lebail_tol`, `StageSpec.max_iter`, `StageSpec.ftol`, `StageSpec.lebail_cycles`, `StageSpec.seed`, `StageSpec.strain_seed`, `StageSpec.restraint_weight_scale` and `StageSpec.window_slack_deg`.
-`PlanSpec.correlation_guard`, `PlanSpec.intermediate_ftol`, `PlanSpec.lebail_passes` and `PlanSpec.phase_support_sigma` carry the plan's four settings.
+`PlanSpec.correlation_guard`, `PlanSpec.intermediate_ftol`, `PlanSpec.lebail_passes`, `PlanSpec.phase_support_sigma` and `PlanSpec.shift_over_esd_tol` carry five of the plan's settings.
 
 Anything that takes one of the pair takes the other.
 `fit` accepts a `PlanSpec` read back from a project or a history header, and validating a `RefinementPlan` as a `PlanSpec` converts it:
@@ -384,6 +377,7 @@ for stage in result.stages:
 | `StageResult.cost_initial`, `StageResult.cost_final` | the cost the stage started from and the cost it reached |
 | `StageResult.freed` | the parameters this stage's patterns freed, less any the stage held |
 | `StageResult.ftol` | the tolerance it ran at; `None` is the solver default |
+| `StageResult.shift_over_esd_tol` | the shift test it ran, as a fraction of each esd; `None` when it ran none ([The shift test](stopping.md#the-shift-test)) |
 | `StageResult.n_constraint_truncations` | steps the `lm` driver held on a linear inequality |
 | `StageResult.n_degenerate_cell_probes` | trial cells the residual refused for zero or negative volume |
 | `StageResult.n_lapack_fallbacks` | LAPACK calls repeated with a second driver after the first failed to converge, the same answer by another route |
