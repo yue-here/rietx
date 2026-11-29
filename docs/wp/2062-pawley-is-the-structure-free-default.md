@@ -159,6 +159,20 @@ above, which come from lab and synchrotron single-phase patterns
 
 ### Inherited
 
+- **2026-11-29, from [2076](2076-the-extinction-screen-names-a-wrong-class-at-a-correct-cell.md)
+  at its close (PR #1738): the extinction screen's class fits are scored without reading their
+  `status`.** Issue #1685 lists the screen among four ΔBIC callers that never read either fit's
+  `status`. WP-2220 built the check for the other three and fenced this one out, because the class
+  χ² then sat below the reference χ² on every certified row. Since WP-2076's Pawley scoring, that
+  reason is mostly gone: 29 of 12 513 class fits sit below the reference on WP-2076's good-cell
+  rows, and `test_no_class_fits_better_than_the_lattice_that_contains_it` pins none below it on
+  the five synthetic groups. What remains, checked on `main` at `465ecdc51`: `_fit_class`
+  returns the fit and nothing reads its `status`, so a class fit stopped on `max_iter` is scored as
+  if it were a minimum. The screen already abstains on a class fit that raised, and the prefit
+  reports `LEBAIL_CYCLES_AT_CAP`. A2's row owns `_fit_class`, so the check belongs with A2's
+  measurement. One more note from WP-2076's last entry: the prior's "contradicting" test still uses
+  `>= DECISIVE_DELTA_BIC`, which the 2026-11-13 margin ruling did not address.
+
 - **2026-11-28, from the issue triage (#1852, a bug in an output): the sum
   `PAWLEY_OVERLAP_UNRESOLVED` names as the datum has no esd anywhere.** The
   diagnostic says "Use the group's summed intensity as the datum". The fit
@@ -288,6 +302,8 @@ above, which come from lab and synchrotron single-phase patterns
   The arm was retired to this WP on 2026-11-13, settled by Claude under Yue's
   2026-11-05 ruling, and Yue raised no objection. If this WP retires Le Bail from the
   structure-free sites, the joint refusal is already the end state and needs no work.
+
+- **2026-11-08, from the issue triage (#1451): the empty-phase refusal does not name the structure-free route.** `Phase(atoms=[])` raises `phase 'bare' has no atoms` (`schemas/structure.py:1762`). The rule stands (the `lebail_scaffold` docstring: "The dummy atom is mandatory, not a convenience"), but the message names no way out. `rietx.schemas.structure.lebail_scaffold` (`:1974`), which both structure-free modes use, is not a top-level export, and the manual names it once (`docs/docs/start/first-fit.md:230`). An agent needing a bare-cell phase for an approximant Le Bail met only the refusal and wrote a dummy site by hand. Checked against the tree at `63d7c120a`: the issue's snippet raises that `ValidationError` and `hasattr(rietx, "lebail_scaffold")` is `False`. The reporter's suggestion: keep the rule, have the refusal name `lebail_scaffold(space_group, cell)` and say the lebail and pawley modes hold its dummy atom fixed, and export the scaffold beside `Phase`. The message is cheap. A top-level export grows the public surface (`tests/api_surface.py` partition, the skill's API page at its cap), so it is the maintainer's call, best made with decision 3's rename, which keeps `lebail_scaffold`'s name.
 
 - **From WP-1542, 2026-11-05: whether a Le Bail result's final compile should
   re-partition. Decide it or retire it with this move.** `_final_compile` carries the

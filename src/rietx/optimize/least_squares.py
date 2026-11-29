@@ -30,7 +30,6 @@ full-model finite differences:
 
 from __future__ import annotations
 
-import functools
 import math
 import re
 from dataclasses import dataclass, field, replace
@@ -101,7 +100,7 @@ DEFAULT_SOLVER = "lm"
 #: the structure-factor derivative through the site's constraint directions.
 _STRUCTURAL_PATH = re.compile(r"^phases\.(\d+)\.atoms\.(\d+)\.(dof|adp)\.\d+$")
 #: every site row the structure factor reads (``CompiledModel._site_values``,
-#: ``_atom_key``): ``_site_column`` has a cached ∂|F_N|² for each
+#: ``_atom_key``): ``_site_df2`` has a cached ∂|F_N|² for each
 _SITE_ROW_PATH = re.compile(
     r"^phases\.(\d+)\.atoms\.(\d+)\.(x|y|z|u11|u22|u33|u12|u13|u23|biso|occ)$")
 #: a parameter of phase N the data rows never read: a site-symmetry DOF or a
@@ -670,6 +669,12 @@ def _rechart_matrix(outcome: LSQOutcome, theta: np.ndarray,
                    stderr_internal=stderr, correlation=corr, residual_cosine=cosine)
 
 
+#: Whether :func:`_guarded_covariance` eigensolves its matrix once for the
+#: covariance and the discard test together (WP-2315).  Off only for probes
+#: comparing against the two-solve path, as ``bccg._REUSE_STALE_FACTOR``.
+_SHARE_EIGEN = True
+
+
 def _guarded_covariance(jac, fun, n_free: int, n_data: int
                         ) -> tuple[np.ndarray | None, np.ndarray | None,
                                    float | None, str | None,
@@ -713,16 +718,20 @@ def _guarded_covariance(jac, fun, n_free: int, n_data: int
     ``None`` where nothing was touched.
     Returns ``(stderr, corr, factor, error, discards, subspace)``.
     """
-    from .statistics import discarded_directions
+    from .statistics import discarded_directions, equilibrated_eigen
 
     try:
+        # one eigensolve for both readers (WP-2315): the covariance inverts
+        # it and the discard test reads the cut off it, as each did off its own
+        eigen = equilibrated_eigen(jac) if _SHARE_EIGEN else None
         stderr, corr, factor = _covariance_and_inflation(jac, fun, n_free,
-                                                         n_data=n_data)
+                                                         n_data=n_data,
+                                                         eigen=eigen)
     except np.linalg.LinAlgError as exc:
         return None, None, None, repr(exc), None, None
     # outside the guard: where the covariance did form, a failure of the
     # discard test stays loud, as it was in ``check_guards`` before WP-2219
-    n_gone, touched, basis = discarded_directions(jac, basis=True)
+    n_gone, touched, basis = discarded_directions(jac, basis=True, eigen=eigen)
     discards = (n_gone, touched)
     subspace = None
     if len(touched):
@@ -1544,55 +1553,46 @@ def _require_basis(basis: np.ndarray | None, path: str, what: str) -> None:
             f"optimize/least_squares.py")
 
 
-def _structural_column(model: CompiledModel, table: ParameterTable,
-                       bases: DerivativeBases, values: dict[str, float],
-                       c: int, ip: int, j: int, rows: tuple[str, ...],
-                       grad) -> np.ndarray:
-    """∂y/∂θ_c for a coordinate or ADP DOF: only the intensity scalar moves.
+def _structural_df2(g: np.ndarray, coeffs: np.ndarray) -> np.ndarray:
+    """∂|F_N|²/∂θ_c for a coordinate or ADP DOF of one atom: only |F|² moves.
 
-    The constraint direction ∂p/∂θ_c is read off the affine constraint block
-    (the DOF's column of C restricted to the atom's ``rows``), so the analytic
-    column follows whatever site-symmetry basis WP-0301 wired — displacement
-    directions for x, y, z; U^ij patterns for the six ADP components.
+    ``g`` is the atom's cached ∂|F_N|² by its x, y, z (N, 3) or its U^ij
+    (N, 6), from :meth:`CompiledModel.structural_f2_grads`.  ``coeffs`` is
+    the constraint direction ∂p/∂θ_c, the DOF's column of the affine block C
+    restricted to the atom's rows, so the column follows whatever
+    site-symmetry basis WP-0301 wired: displacement directions for x, y, z,
+    U^ij patterns for the six ADP components.  :func:`_site_columns` lays
+    it onto the pattern with the phase's other site columns.
     """
-    C, _ = table.constraint_block()
-    coeffs = np.array([C[table._paths[f"phases.{ip}.atoms.{j}.{name}"], c]
-                       for name in rows], dtype=np.float64)
-    dint = grad(ip, j, coeffs, values)
-    pp = bases.planes[ip]
-    coef = np.where(pp.finite, _gather_per_line(pp.layout, dint), 0.0)
-    terms = [(coef, pp.omega)] if np.any(coef != 0.0) else []
-    return _accumulate(len(model.tt), [(pp.layout, terms)])
+    return g @ coeffs
 
 
-def _site_column(model: CompiledModel, table: ParameterTable,
-                 bases: DerivativeBases, values: dict[str, float], c: int,
-                 ip: int, reach: list[str],
-                 grads: tuple[dict[int, np.ndarray], dict[int, np.ndarray],
-                              dict[int, np.ndarray], dict[int, np.ndarray]],
-                 lj: sparse.csc_matrix) -> np.ndarray:
-    """∂y/∂θ_c for a column moving site rows of phase ip only (WP-2314).
+def _site_df2(table: ParameterTable, c: int, reach: list[str],
+              grads: tuple[dict[int, np.ndarray], dict[int, np.ndarray],
+                           dict[int, np.ndarray], dict[int, np.ndarray]],
+              lj_cols: dict[int, np.ndarray]) -> np.ndarray | None:
+    """∂|F_N|²/∂θ_c for a column moving site rows of one phase only (WP-2314).
 
     A site row is what the structure factor reads of an atom: its x, y, z,
     U^ij, Biso and occupancy.  Each enters the pattern through |F_N|² alone,
     so only the intensity scalar moves.  ``grads`` is
     :meth:`CompiledModel.structural_f2_grads` at this θ, ``({j: ∂/∂xyz},
     {j: ∂/∂U}, {j: ∂/∂B}, {j: ∂/∂occ})``.  The column's ∂|F|² is the sum over
-    the site rows it moves of each row's gradient weighted by ∂p_q/∂θ_c, read
-    off ``lj``, the table's :meth:`~ParameterTable.local_jacobian` at θ.  So
-    this is the chain rule over the cached brackets, and it carries a tie
-    between two atoms' coordinates or Biso, an occupancy remainder
-    (occ_W = 1 − occ_Nb), a named variable over several sites, a
-    distortion-mode amplitude (affine, through C) and a row a formula writes
-    (through the formula's own derivative).  ``reach`` is every path the column moves, its
-    own included; :func:`_site_reach_ok` has checked that each is a site row
-    or a parameter the data rows never read, which contributes nothing here
-    beyond the site rows it moves.
+    the site rows it moves of each row's gradient weighted by ∂p_q/∂θ_c,
+    ``lj_cols[c]``, column c of the table's
+    :meth:`~ParameterTable.local_jacobian` at θ as a dense vector (one
+    sparse read per Jacobian serves every site column).  So this is the chain rule over the cached
+    brackets, and it carries a tie between two atoms' coordinates or Biso,
+    an occupancy remainder (occ_W = 1 − occ_Nb), a named variable over
+    several sites, a distortion-mode amplitude (affine, through C) and a row
+    a formula writes (through the formula's own derivative).  ``reach`` is
+    every path the column moves, its own included; :func:`_site_reach_ok`
+    has checked that each is a site row or a parameter the data rows never
+    read, which contributes nothing here beyond the site rows it moves.
+    ``None`` when no site row it reaches has a nonzero weight.
     """
     g_xyz, g_u, g_biso, g_occ = grads
-    # the column of ∂p/∂θ read once: a mode can reach a hundred site rows,
-    # and a scalar index into a sparse matrix costs ~5 µs a call
-    lj_c = lj[:, [c]].toarray().ravel()
+    lj_c = lj_cols[c]
     df2 = None
     for q in reach:
         m = _SITE_ROW_PATH.match(q)
@@ -1612,17 +1612,45 @@ def _site_column(model: CompiledModel, table: ParameterTable,
             g = g_u[j][:, U_NAMES.index(name)]
         term = w * g
         df2 = term if df2 is None else df2 + term
-    if df2 is None:
-        return np.zeros(len(model.tt))
-    dint = model.site_intensity_grad(ip, df2, values)
+    return df2
+
+
+def _site_columns(model: CompiledModel, bases: DerivativeBases,
+                  values: dict[str, float], ip: int,
+                  df2s: list[np.ndarray | None]) -> list[np.ndarray]:
+    """The pattern columns ∂y/∂θ of phase ip's site columns, from their ∂|F_N|².
+
+    One (N, K) block through the intensity chain (WP-2314 angle 2), where
+    each column used to build the chain's factors again: the d-spacings,
+    Lorentz-polarisation, preferred orientation, absorption and the rest,
+    none of which a site row moves.  Each column then meets the same
+    multiplies in the same order it met alone
+    (:meth:`CompiledModel._f2_derivative_chain`), the same gather and the
+    same accumulation onto the pattern, so every column is bit-identical to
+    the one-column build.  A ``None`` entry is a column with no nonzero
+    weight and comes back as zeros.
+    """
+    live = [k for k, df2 in enumerate(df2s) if df2 is not None]
+    out = [np.zeros(len(model.tt)) for _ in df2s]
+    if not live:
+        return out
+    block = np.stack([df2s[k] for k in live], axis=1)
+    dint = model.site_intensity_grad(ip, block, values)
     pp = bases.planes[ip]
-    coef = np.where(pp.finite, _gather_per_line(pp.layout, dint), 0.0)
-    terms = [(coef, pp.omega)] if np.any(coef != 0.0) else []
-    return _accumulate(len(model.tt), [(pp.layout, terms)])
+    lay = pp.layout
+    gathered = np.empty((len(lay.i0), len(live)))
+    for il in range(len(lay.line_ptr) - 1):
+        a, b = int(lay.line_ptr[il]), int(lay.line_ptr[il + 1])
+        gathered[a:b] = dint[il][lay.k[a:b]]
+    for n, k in enumerate(live):
+        coef = np.where(pp.finite, gathered[:, n], 0.0)
+        terms = [(coef, pp.omega)] if np.any(coef != 0.0) else []
+        out[k] = _accumulate(len(model.tt), [(lay, terms)])
+    return out
 
 
 def _site_reach_ok(ip: str, path: str, extra: list[str]) -> bool:
-    """Whether ``_site_column`` claims this column.
+    """Whether ``_site_df2`` claims this column.
 
     Its reach is phase ``ip``'s site rows, any atom (``_SITE_ROW_PATH``), and
     the parameters of that phase the data rows never read
@@ -2189,8 +2217,8 @@ def _column_identities(table: ParameterTable, extras: list[list[str]]
     * it reaches several, or one at any other coefficient: only the branches
       that read their coefficients off C may have it.  Those are
       ``_peak_chain_column`` (it perturbs θ and decodes, so every coefficient
-      and constant is carried), ``_structural_column`` (it reads the atom's
-      rows out of C) and ``_site_column`` (it reads every site row it moves
+      and constant is carried), ``_structural_df2`` (it reads the atom's
+      rows out of C) and ``_site_df2`` (it reads every site row it moves
       out of the local Jacobian).  The closed-form linear branches exclude themselves,
       since each requires ``own``: true where the column is its named path's
       own (nothing else reached, at coefficient 1), false for one path at any
@@ -2250,7 +2278,7 @@ def _column_identities(table: ParameterTable, extras: list[list[str]]
 
 
 def _within_atom(extra: list[str], ip: str, j: str, kind: str) -> bool:
-    """Whether every path this column also moves is one ``_structural_column``
+    """Whether every path this column also moves is one ``_structural_df2``
     reads: atom ``j``'s x, y, z rows for a coordinate DOF (``kind`` "dof"),
     its six U rows for an ADP DOF ("adp"), or another DOF of that kind on
     that atom.
@@ -2259,7 +2287,7 @@ def _within_atom(extra: list[str], ip: str, j: str, kind: str) -> bool:
     was written for.  A user tie between two atoms' DOFs does not, and
     neither does a column that also reaches the atom's Biso or occupancy:
     the branch reads only one atom's x/y/z (or U) coefficients, so either
-    would come back short.  Both take ``_site_column`` instead (WP-2314
+    would come back short.  Both take ``_site_df2`` instead (WP-2314
     angle 4), which sums every site row the column moves.
     """
     rows = ("x", "y", "z") if kind == "dof" else U_NAMES
@@ -2533,6 +2561,10 @@ def _make_jacobian(model: CompiledModel, table: ParameterTable):
     site_claim = [bool(path.startswith("phases.")
                        and _site_reach_ok(path.split(".")[1], path, extra))
                   for path, extra, _own in identities]
+    site_idx = [c for c, site in enumerate(site_claim) if site]
+    # each structural column's constraint direction, read off C once (C is
+    # frozen for the run)
+    struct_coeffs: dict[int, np.ndarray] = {}
     for (path, extra, _own), site in zip(identities, site_claim, strict=True):
         if ((dof := _STRUCTURAL_PATH.match(path))
                 and _within_atom(extra, dof.group(1), dof.group(2), dof.group(3))):
@@ -2623,6 +2655,20 @@ def _make_jacobian(model: CompiledModel, table: ParameterTable):
                     np.asarray(theta_t, dtype=np.float64)).tocsc())
             return lj_now[0]
 
+        # the site columns' ∂p/∂θ as dense vectors, one sparse read for them
+        # all (a scalar index into a sparse matrix costs ~5 µs a call)
+        lj_cols: dict[int, np.ndarray] = {}
+
+        def get_lj_cols() -> dict[int, np.ndarray]:
+            if not lj_cols and site_idx:
+                lj_cols.update(zip(site_idx, get_lj()[:, site_idx].toarray().T,
+                                   strict=True))
+            return lj_cols
+
+        # WP-2314 angle 2: each site column's ∂|F_N|², per phase, laid onto
+        # the pattern as one block after the dispatch (``_site_columns``)
+        site_pending: dict[int, list[tuple[int, np.ndarray | None]]] = {}
+
         for c, (path, extra, own) in enumerate(identities):
             if bkg_mix[c] is not None:
                 # y is linear in the coefficient: ∂y/∂c_n = basis row; the
@@ -2645,21 +2691,22 @@ def _make_jacobian(model: CompiledModel, table: ParameterTable):
             elif ((dof := _STRUCTURAL_PATH.match(path)) and model.mode == "rietveld"
                     and model.structural_grad_supported(int(dof.group(1)))
                     and _within_atom(extra, dof.group(1), dof.group(2), dof.group(3))):
-                g_xyz, g_u, _gb, _go = get_struct_grads(int(dof.group(1)))
-                rows, grad = (
-                    (("x", "y", "z"),
-                     functools.partial(model.coordinate_intensity_grad, f2_grads=g_xyz))
-                    if dof.group(3) == "dof" else
-                    (U_NAMES, functools.partial(model.adp_intensity_grad, f2_grads=g_u)))
-                J[:n_data, c] = -sqrt_w * _structural_column(
-                    model, table, get_bases(), values, c,
-                    int(dof.group(1)), int(dof.group(2)), rows, grad)
+                ip, j = int(dof.group(1)), int(dof.group(2))
+                g_xyz, g_u, _gb, _go = get_struct_grads(ip)
+                coord = dof.group(3) == "dof"
+                if c not in struct_coeffs:
+                    struct_coeffs[c] = np.array(
+                        [coef_c[table._paths[f"phases.{ip}.atoms.{j}.{name}"], c]
+                         for name in (("x", "y", "z") if coord else U_NAMES)],
+                        dtype=np.float64)
+                site_pending.setdefault(ip, []).append(
+                    (c, _structural_df2((g_xyz if coord else g_u)[j], struct_coeffs[c])))
             elif (site_claim[c] and model.mode == "rietveld"
                     and model.structural_grad_supported(
                         ip := int(path.split(".")[1]))):
-                J[:n_data, c] = -sqrt_w * _site_column(
-                    model, table, get_bases(), values, c, ip, [path, *extra],
-                    get_struct_grads(ip), get_lj())
+                site_pending.setdefault(ip, []).append(
+                    (c, _site_df2(table, c, [path, *extra], get_struct_grads(ip),
+                                  get_lj_cols())))
             elif ((mom := _MOMENT_PATH.match(path))
                     and model.moment_grad_supported(int(mom.group(1)))
                     and _moment_reach_ok(path, extra)):
@@ -2703,6 +2750,12 @@ def _make_jacobian(model: CompiledModel, table: ParameterTable):
                 chain_cols.append(c)
             else:
                 fd_cols.append(c)
+
+        for ip, pending in site_pending.items():
+            cols = _site_columns(model, get_bases(), values, ip,
+                                 [df2 for _c, df2 in pending])
+            for (c, _df2), col in zip(pending, cols, strict=True):
+                J[:n_data, c] = -sqrt_w * col
 
         if chain_cols:
             _chained_columns(model, table, get_bases(), theta_t, values,
@@ -3528,7 +3581,7 @@ def _tracked(residual, tracker: _StepTracker, events, stage: str, table):
 
 def _lm_outcome(residual, jacobian, x0, lo, hi, *, max_nfev, ftol,
                 inequalities, events, stage: str, track=None, table=None,
-                normal_equations=None, cancel=None):
+                normal_equations=None, cancel=None, shift_tol=None):
     """Run the bounded-LM driver, adapted to the scipy result shape.
 
     The two drivers are kept interchangeable at exactly this point: everything
@@ -3547,7 +3600,8 @@ def _lm_outcome(residual, jacobian, x0, lo, hi, *, max_nfev, ftol,
     derivative information, like scipy's finite-difference Jacobian calls, so
     they emit nothing and ``nfev`` leaves them out (WP-1953).
     ``normal_equations`` is the driver's own (:func:`.lm.minimize`), and
-    ``cancel`` is also read inside each step's bounded solve.
+    ``cancel`` is also read inside each step's bounded solve.  ``shift_tol``
+    is the driver's shift test (WP-2317), ``None`` for none.
     """
     from . import lm as lm_mod
 
@@ -3572,7 +3626,8 @@ def _lm_outcome(residual, jacobian, x0, lo, hi, *, max_nfev, ftol,
                            on_trial=trial_cb if events is not None else None,
                            normal_equations=normal_equations,
                            check=(None if cancel is None
-                                  else _cancel_check(cancel, stage)))
+                                  else _cancel_check(cancel, stage)),
+                           shift_tol=shift_tol)
 
 
 class _StepTracker:
@@ -3600,6 +3655,21 @@ class _StepTracker:
     def step(self) -> tuple[np.ndarray, np.ndarray] | None:
         """(previous, final) accepted iterate, or ``None`` before any step."""
         return None if self.prev is None else (self.prev, self.best)
+
+
+def _final_step(tracker, res) -> tuple[np.ndarray, np.ndarray] | None:
+    """The step :func:`_final_shift_over_esd` reads: where the shift test
+    ended the solve, the undamped step it read there (WP-2317 R6), and
+    otherwise the solve's final accepted one.  The tested step is the next
+    cycle the convergence claim rests on, as FullProf's printed final shifts
+    are the cycle its Eps test passed; the last accepted step can be a damped
+    step of more than an esd taken before it (1.08 esd on a joint fit whose
+    test then read 0.008), and a stage started at its answer accepts none."""
+    tested = getattr(res, "gauss_newton_step", None)
+    if tested is not None:
+        x = np.asarray(res.x, dtype=np.float64)
+        return x, x + tested
+    return tracker.step()
 
 
 def _final_shift_over_esd(table: ParameterTable,
@@ -3859,7 +3929,8 @@ def _check_magnetic_width_compiled(model: CompiledModel,
 def _drive_single(model: CompiledModel, table: ParameterTable, residual, jacobian,
                   x0: np.ndarray, lo: np.ndarray, hi: np.ndarray, *, n_table: int,
                   n_aux: int, max_nfev: int, ftol: float, events, stage: str,
-                  tracker, backend: str, solver: str, cancel=None):
+                  tracker, backend: str, solver: str, cancel=None,
+                  shift_tol: float | None = None):
     """One driver run of :func:`run_least_squares`, either driver's result
     shape; a function of its own so that one ``try`` covers both drivers
     (WP-2048)."""
@@ -3888,7 +3959,8 @@ def _drive_single(model: CompiledModel, table: ParameterTable, residual, jacobia
         res = _lm_outcome(residual, jacobian, x0, lo, hi, max_nfev=max_nfev,
                           ftol=ftol, inequalities=ineqs, events=events, stage=stage,
                           track=tracker, table=table,
-                          normal_equations=normal_equations, cancel=cancel)
+                          normal_equations=normal_equations, cancel=cancel,
+                          shift_tol=shift_tol)
     else:
         with lapack.scipy_trf():
             res = least_squares(residual, x0, jac=jacobian, bounds=(lo, hi), method="trf",
@@ -3903,14 +3975,19 @@ def run_least_squares(model: CompiledModel, table: ParameterTable,
                       backend: str = "numpy",
                       solver: str = DEFAULT_SOLVER,
                       cancel=None,
-                      phase_support_sigma: float | None = PHASE_SUPPORT_SIGMA
+                      phase_support_sigma: float | None = PHASE_SUPPORT_SIGMA,
+                      shift_tol: float | None = None
                       ) -> LSQOutcome:
     """Solve one stage.  ``cancel`` — a :class:`~.cancel.CancelToken`, read
     between residual evaluations; a set token raises
     :class:`~.cancel.RefinementCancelled` out of this call, leaving the model
     and table exactly as the last accepted evaluation found them.
     ``phase_support_sigma`` is the plan's, which decides the default cell
-    window (:func:`_freeze_cell_windows`); ``None`` windows no cell."""
+    window (:func:`_freeze_cell_windows`); ``None`` windows no cell.
+    ``shift_tol`` stops the default driver once no free parameter's undamped
+    step is that many of its esds (WP-2317; :func:`.lm._max_shift_over_esd`).
+    ``None``, the default here, stops on ``ftol`` alone, and ``solver="trf"``
+    has no such test."""
     if solver not in SOLVERS:
         raise ValueError(f"unknown solver {solver!r}; available: {', '.join(SOLVERS)}")
     lapack_start = lapack.retries()
@@ -4000,7 +4077,7 @@ def run_least_squares(model: CompiledModel, table: ParameterTable,
                             n_table=n_table, n_aux=n_aux, max_nfev=max_nfev,
                             ftol=ftol, events=events, stage=stage,
                             tracker=tracker, backend=backend, solver=solver,
-                            cancel=cancel)
+                            cancel=cancel, shift_tol=shift_tol)
     except _NonFiniteJacobian as stop:
         return stopped("jacobian", stop.columns)
     if solver == "lm":
@@ -4049,7 +4126,8 @@ def run_least_squares(model: CompiledModel, table: ParameterTable,
                       n_constraint_truncations=n_truncated,
                       truncated_by=truncated_by,
                       max_shift_over_esd=_final_shift_over_esd(
-                          table, tracker.step(), stderr_full, corr, n_table),
+                          table, _final_step(tracker, res), stderr_full, corr,
+                          n_table),
                       termination=termination,
                       n_degenerate_cell_probes=cell_guard.n_degenerate,
                       n_lapack_fallbacks=lapack.retries() - lapack_start,
@@ -4216,7 +4294,8 @@ def run_multi_least_squares(models: list[CompiledModel],
                             solver: str = DEFAULT_SOLVER,
                             events=None, stage: str = "",
                             cancel=None,
-                            phase_support_sigma: float | None = PHASE_SUPPORT_SIGMA
+                            phase_support_sigma: float | None = PHASE_SUPPORT_SIGMA,
+                            shift_tol: float | None = None
                             ) -> LSQOutcome:
     """Joint solve of several histograms stacked into one residual (WP-0308).
 
@@ -4259,7 +4338,8 @@ def run_multi_least_squares(models: list[CompiledModel],
     (WP-1341).  An ``eval`` is one evaluation of the *stacked* residual, so
     its ``cost`` and its ``values`` are the joint solve's, aligned with
     ``mtable.free_paths``.  ``phase_support_sigma`` is
-    :func:`run_least_squares`' own too (WP-2002, B1).
+    :func:`run_least_squares`' own too (WP-2002, B1), and so is
+    ``shift_tol`` (WP-2317), the shift read on the joint columns.
 
     The stacked Jacobian is held one of two ways (WP-1325), chosen by
     :func:`.blocked.choose_layout` and recorded on
@@ -4369,7 +4449,7 @@ def run_multi_least_squares(models: list[CompiledModel],
                                       mtable, x0[:n_table], lo[:n_table],
                                       hi[:n_table]), n_aux),
                               events=events, stage=stage, track=tracker, table=mtable,
-                              cancel=cancel)
+                              cancel=cancel, shift_tol=shift_tol)
         else:
             with lapack.scipy_trf():
                 res = least_squares(residual, x0, jac=jacobian, bounds=(lo, hi),
@@ -4423,7 +4503,7 @@ def run_multi_least_squares(models: list[CompiledModel],
                       residual_cosine=cosine,
                       active_bounds=_active_bounds(res, n_table),
                       max_shift_over_esd=_final_shift_over_esd_multi(
-                          mtable, tracker.step(), stderr, corr),
+                          mtable, _final_step(tracker, res), stderr, corr),
                       termination=termination,
                       n_degenerate_cell_probes=cell_guard.n_degenerate,
                       n_lapack_fallbacks=lapack.retries() - lapack_start,
@@ -4490,7 +4570,7 @@ def covariance_estimates(jac: np.ndarray, fun: np.ndarray, n_free: int,
 
 
 def _covariance_and_inflation(jac: np.ndarray, fun: np.ndarray, n_free: int,
-                              n_data: int | None = None
+                              n_data: int | None = None, *, eigen=None
                               ) -> tuple[np.ndarray, np.ndarray, float]:
     """:func:`covariance_estimates`' esds and correlation, and the Bérar-Lelann
     factor those esds were multiplied by.
@@ -4513,7 +4593,7 @@ def _covariance_and_inflation(jac: np.ndarray, fun: np.ndarray, n_free: int,
     data = fun if n_data is None else fun[:n_data]
     # ``normal_covariance`` in its two factors, so the esd below can be taken
     # where the product overflows
-    k, inv_d, _chi2_red = normal_factors(jac, data, n_free)
+    k, inv_d, _chi2_red = normal_factors(jac, data, n_free, eigen=eigen)
     live = inv_d > 0.0
     cov = covariance_from_factors(k, inv_d)
     # Normalise the correlation by the *raw* (un-inflated) sqrt-diagonal so it is

@@ -17,7 +17,7 @@ name = "rietx"
 # shipped.  The value itself is stamped into every RefinementResult's Provenance
 # and every history node, so a stale one mislabels the provenance of real
 # results, and the release workflow refuses a tag that disagrees with it.
-version = "1.13.0.dev0"
+version = "1.14.0.dev0"
 description = "Python-API-first analysis and Rietveld refinement of powder diffraction data"
 readme = "README.md"
 license = "MIT"
@@ -50,7 +50,10 @@ dependencies = [
     "numpy>=1.26",
     "scipy>=1.11",
     "pydantic>=2.6",
-    "gemmi>=0.6.5",
+    # 0.6.6 is the first gemmi whose SmallStructure has `spacegroup`, which
+    # structure_from_cif reads; under 0.6.5 every call raised AttributeError.
+    # Measured 2026-11-16 (WP-1933, #913): the CIF test files pass on 0.6.6.
+    "gemmi>=0.6.6",
     # 2.8 corrects the time-reversal flags of UNI 282-284, the three magnetic
     # groups 2.7.0 could not identify from their own operators (WP-1452).
     "spglib>=2.8",
