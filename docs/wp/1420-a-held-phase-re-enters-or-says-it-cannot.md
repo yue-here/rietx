@@ -154,7 +154,8 @@ handover entry says where the probe scripts are and what each ran.
 
 *2026-11-23: the chain counts above moved when WP-2222 (#1708) turned the
 closing stage off by default; the cold-fit counts did not. The 2026-11-23
-handover entry has the re-measurement.*
+handover entry has the re-measurement. They moved again with #1890 (WP-2317):
+the 2026-11-29 entry has the counts now.*
 
 ### Inherited
 
@@ -401,6 +402,56 @@ series golden is bit-identical.
   a bet), WP-1043 (never a confident singleton), WP-1333, WP-1342, WP-1419.
 
 ## Handover log
+
+- **2026-11-29** — **The chain counts moved again with main; the two-start
+  recipe and the #1402 answer stand.** The maintainer's review of PR #1401
+  (round 3) found that #1890 (WP-2317 R6, a new stopping rule for the default
+  plan, merged 2026-11-28T20:09Z) had moved the series chains, and asked for
+  the section to be re-measured under main's default plan and for the #1402
+  answer's premise to be re-read against the new holds. *Measured*
+  (`tests/repro_1420.py` on this branch merged with main `d04b2e476`,
+  `[dev]`, darwin arm64, py3.12, both signs; `chains` and `cold` as in the
+  guide, and `chains --start 0.003` for the off-identity pairs). The counts
+  below are sign + then sign −; they agree with the maintainer's own re-run
+  on `d240a039e` for every row it gave:
+  - Cold single fit from the identity point: wrong side in 42 of 42 per
+    sign. Two cold starts from ±2e-3: the lower Rwp was the true side in 84
+    of 84 (the wrong side's Rwp higher by 1.9-3.4 %, 5.1-7.7 % and 14.1-17.2 %
+    at the three fractions, both signs). Unchanged.
+  - Chains from the identity point under `direction="both"`: forward wrong at
+    p007 in 15 and 11 of 21; backward wrong in 21 of 21 under both; forward
+    chains staying at the identity point: 3 and 3 of 21.
+  - `PHASE_UNCONSTRAINED` on the subgroup in 21 and 18 of 42 chains. Backward
+    chains: 15 and 12 of 21, at p000 to p003, where the subgroup is absent.
+    Forward chains: 6 and 6 of 21, 3 at p002 (absent) and 3 at the onset p004
+    (present). The three held at p004 re-entered at p005 on the true side in
+    3 of 3 (sign +) and on the wrong side in 3 of 3 (sign −). No chain held
+    the subgroup at p005 or later.
+  - Both directions wrong in 15 and 11 of 21 series, with the largest
+    |gap_esd| on `phases.1.cell.*` under 0.2 in all but one of the 26
+    (5.2 in one, sign +); the disagreeing series 23-56 esd (6 and 10 of 21).
+    The guide's "under 0.03" no longer holds.
+  - Two forward chains from ±3e-3: each ended on its own side in 15 and 20 of
+    21; the lower mean Rwp ended on the true side in 15 and 21 of 21. The
+    subgroup was held over the absent patterns in 39 of 42 chains per sign,
+    and at p004 in 1 (sign +) and 6 (sign −) chains, never later.
+  - The closing-stage-on row is cut from the guide: it was measured on the
+    2026-11-04 main, nothing re-ran it under the new default, and a row that
+    mixes the two is not a measurement of either. Its old values stay in the
+    2026-11-23 entry.
+  *The #1402 answer's premise, re-read.* The 2026-11-24 answer rested on the
+  hold lasting the onset pattern alone. The holds that are new are in the
+  patterns where the subgroup is absent (p000 to p003, mostly in backward
+  chains, and 3 forward chains at p002), which is the hold doing its job. In
+  the patterns where the subgroup is present it is held at the onset only,
+  for one pattern, and re-enters at the next without help, as before; none
+  is held over a run of present patterns. So the answer stands: the one-pattern
+  hold is evidence for B1, with no new task. What the answer did not say, and
+  the numbers now show, is that a hold at the onset does not choose the side:
+  the three that re-entered went to the true side for sign + and the wrong side
+  for sign −, which is the wrong-side failure B1 keys on. *Done:* the guide's
+  counts rewritten to these, `tests/repro_1420.py`'s docstring dated.
+  *Next:* B1 after WP-1419's metric symmetry point lands.
 
 - **2026-11-23** — **The chain counts moved with main; the two-start
   recipe did not.** Our pre-review of PR #1401 re-ran `tests/repro_1420.py`

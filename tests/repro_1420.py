@@ -22,9 +22,9 @@ patterns where it is present (:func:`cell_gap_esd`, read from
 
 The counts in ``docs/docs/guides/series.md`` § Start a subgroup off its
 parent's cell came from these runs (``[dev]``, darwin arm64, re-measured
-2026-11-23 after WP-2222 turned the closing stage off by default; WP-1420's
-2026-11-04 entry is the earlier measurement, with it on); each takes a few
-minutes serially.
+2026-11-29 on main ``d04b2e476``, after WP-2317's stopping rule changed the
+default plan; WP-1420's 2026-11-23 and 2026-11-04 entries are the earlier
+measurements); each takes a few minutes serially.
 """
 
 from __future__ import annotations
