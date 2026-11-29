@@ -316,10 +316,12 @@ which Yue decided on 2026-11-29.
       σ. Settled by Claude 2026-11-21. Where the two σ agree the order must be today's.
       Landed 2026-11-29: `sequential._data_chi2`, the pattern handed down through `_prefer`;
       Rwp still decides where σ agrees or a channel cannot be found in the pattern.
-- [ ] Issue #1590, decided by Yue 2026-11-29 as option 1: `verify_steps=k` refits k distinct
+- [x] Issue #1590, decided by Yue 2026-11-29 as option 1: `verify_steps=k` refits k distinct
       pattern pairs, and `steps` keeps one row per path (a cubic cell's tied a, b, c give
       three). `examples/guides/path.py` line 50 and `docs/docs/guides/path.md` line 80 move
-      with it.
+      with it. Landed 2026-11-29: `sequential._rows_of_first_pairs`, and every row of a
+      chosen pair carries its `cold_ratio`, since its refits are paid for. On the guide's
+      ramp `verify_steps=3` now reaches the step back down at 800 K as well.
 - [ ] A carried Le Bail chain without the closing stage (from WP-2222, 2026-11-19). A carried
       Pawley chain drifted without it (Rwp 0.0339, 0.0345, 0.0347, 0.0372 down
       `tests/test_sequential.py`'s four patterns, against about 0.034 with it), so

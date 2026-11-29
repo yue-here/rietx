@@ -42,9 +42,11 @@ replaces did, from a 5×-median-and-3σ threshold no measurement set).  The same
 holds for ``SeriesResult.direction_gaps`` under ``direction="both"``: every
 path's forward-backward gap in combined esds, largest first, with no 3σ
 verdict (the removed ``SEQUENTIAL_PATH_DEPENDENT``).
-``fit(..., verify_steps=k)`` re-measures the k largest by refitting each
-pair's two patterns cold and independently, and writes what the pair
-reproduces as ``SeriesStep.cold_ratio`` (WP-1305's check).
+``fit(..., verify_steps=k)`` re-measures the k pattern pairs with the
+largest steps by refitting each pair's two patterns cold and
+independently, and writes what the pair reproduces as
+``SeriesStep.cold_ratio`` on each of its rows (WP-1305's check; pairs,
+not rows, since issue #1590).
 
 Two more belong to the magnetic arm (WP-1329), and they are fences of exactly
 the same kind — a series through an ordering transition is a series whose
@@ -1304,11 +1306,13 @@ class SequentialRefinement:
             than a bet, and under ``reseed=False``, where a bitten rung could
             only escalate against the switch or be kept truncated.
         verify_steps:
-            How many of ``SeriesResult.steps`` to re-measure, an ``int`` ≥ 0:
-            the ``verify_steps`` first rows, which are the largest in esds, each
-            have their two patterns refitted **cold and independently** — no
-            warm start, no neighbour — and what that pair reproduces is written
-            as the row's ``cold_ratio``: the cold step over the chain's,
+            How many pattern pairs of ``SeriesResult.steps`` to re-measure, an
+            ``int`` ≥ 0: the first ``verify_steps`` distinct pairs in its order,
+            which are the largest in esds, each have their two patterns refitted
+            **cold and independently** — no warm start, no neighbour — and what
+            that pair reproduces is written as each of its rows' ``cold_ratio``
+            (pairs, not rows, so a cubic cell's tied a, b and c spend one of k;
+            issue #1590): the cold step over the chain's,
             **signed**.  Near 1.0 the step is in the data; near 0 the chain
             made it; negative is a pair that moved the other way, which is
             neither.  The count is the caller's (WP-2003): nothing here decides
@@ -1319,8 +1323,8 @@ class SequentialRefinement:
             **Off by default because it is not cheap**, and the count exists so
             the cost is the caller's decision rather than a surprise: a cold fit
             is the full staged plan from the initial models, roughly triple a
-            warm one, and k steps pay up to 2k of them (once per pattern, since
-            two paths stepping between the same pair share a refit).  Measured
+            warm one, and k pairs pay up to 2k of them (once per pattern, so two
+            pairs sharing a pattern share its refit).  Measured
             on the 68-pattern thermal ramp, four steps over four patterns, the
             check adds ~5 %: WP-1305's handover has the ranges.
 
@@ -1595,7 +1599,8 @@ class SequentialRefinement:
         # stopped early is not the trajectory the steps were measured on.
         if verify_steps and series.steps and not cancelled:
             self._verify_steps(
-                series.steps[:verify_steps], patterns, names, mode, base_plan,
+                _rows_of_first_pairs(series.steps, verify_steps), patterns, names,
+                mode, base_plan,
                 two_theta_limits, prepare, constrain, stream=stream,
                 cancel=cancel,
                 fitted={e.index: m for e, m in zip(entries, models)},
@@ -2757,6 +2762,22 @@ def _noise_floor(*values) -> float:
     magnitude = max((float(np.max(np.abs(v))) for v in values if len(v)),
                     default=0.0)
     return NOISE_FLOOR_REL * max(1.0, magnitude)
+
+
+def _rows_of_first_pairs(steps: list[SeriesStep], k: int) -> list[SeriesStep]:
+    """Every row of ``steps`` whose pattern pair is among its first ``k`` pairs.
+
+    ``verify_steps=k`` buys k different pairs of cold refits (issue #1590,
+    decided 2026-11-29).  ``steps`` keeps a row per path, so a cubic cell's
+    tied a, b and c step together as three rows of one pair; counting rows,
+    those three spent the whole of ``k=3`` on one pair of refits.  Every row of
+    a chosen pair is returned, so each tied row gets its ``cold_ratio``.
+    """
+    pairs: list[tuple[int, int]] = []
+    for step in steps:
+        if step.indices not in pairs and len(pairs) < k:
+            pairs.append(step.indices)
+    return [step for step in steps if step.indices in pairs]
 
 
 def _check_verify_steps(verify_steps: object) -> None:

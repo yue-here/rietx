@@ -53,8 +53,9 @@ assert [s.path for s in top] == [
 assert [s.indices for s in top] == [(3, 4)] * 3 + [(4, 5)]
 assert [round(s.step, 5) for s in top] == [0.06454] * 3 + [-0.0604]
 assert [round(s.size_esd) for s in top] == [15811] * 3 + [-14109], [s.size_esd for s in top]
-assert [round(s.cold_ratio, 2) for s in top[:3]] == [1.00] * 3 and top[3].cold_ratio is None
-assert sum(s.cold_ratio is not None for s in series.steps) == 3
+assert [round(s.cold_ratio, 2) for s in top] == [1.00] * 4
+pairs = {s.indices for s in series.steps if s.cold_ratio is not None}
+assert len(pairs) == 3 and {(3, 4), (4, 5)} <= pairs, pairs
 assert [e.rung for e in series] == ["cold"] + ["warm"] * 6
 # a 1.5 % jump, because 2 % and 3 % left which warm start broke to rounding (WP-2002,
 # 2026-10-23).  Until WP-2003 C3 the first-rung bound (3.0 by default then) cut both

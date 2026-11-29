@@ -107,7 +107,7 @@ The temperature also appears in its `label`, since the scans of a reel are other
 | `direction` | `"forward"` | `"forward"`, `"backward"` or `"both"` ([Forward and backward chains](#forward-and-backward-chains)) |
 | `reseed`, `reseed_factor` | `True`, `None` | whether a rejected or raised warm start climbs the ladder, and your own Rwp fence as a multiple of the accepted median, none by default ([Restart ladder](#restart-ladder)) |
 | `first_rung_factor` | `None` | your own bound on the first attempt, a multiple of the dearest one this chain has converged; none by default |
-| `verify_steps` | 0 | how many of the largest steps to re-measure, each by refitting its two patterns cold and independently ([Steps between patterns](#steps-between-patterns)) |
+| `verify_steps` | 0 | how many pattern pairs with the largest steps to re-measure, each by refitting its two patterns cold and independently ([Steps between patterns](#steps-between-patterns)) |
 | `prepare` | `None` | `(index, data, structure, instrument) -> None`, called on the warmed models before each pattern's fit |
 | `constrain` | `None` | `(index, ref) -> None`, called on each pattern's `Refinement` before its fit, where a tie, a named variable or a hold is declared |
 | `on_result` | `None` | `(index, result) -> None`, called with each pattern's full result as it finishes |
@@ -493,8 +493,9 @@ No step is called a jump, and no diagnostic fires on one.
 A step may be a phase transition, a sample shift, a beam dump or a wrong model, and only the sample's history can say which.
 A symmetry-mode refinement across the step is what separates a transition from the rest.
 
-`verify_steps=k` re-measures the k largest steps.
-Each step's two patterns are refitted cold and independently, with no warm start and no neighbour, and `SeriesStep.cold_ratio` is the cold step over the chain's ([How to check a series for path dependence](../guides/path.md)).
+`verify_steps=k` re-measures the k pattern pairs with the largest steps.
+A pair counts once however many of its rows step, so a cubic cell's tied a, b and c are one pair.
+Each pair's two patterns are refitted cold and independently, with no warm start and no neighbour, and `SeriesStep.cold_ratio` is the cold step over the chain's ([How to check a series for path dependence](../guides/path.md)).
 
 <!-- api-doc: no-exec — it refines a whole series and then refits the largest steps -->
 ```python

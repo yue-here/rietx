@@ -2019,7 +2019,7 @@ def test_verified_step_reproduces_a_real_step(jump_patterns):
     step = next(s for s in series.steps
                 if s.path == "phases.0.cell.a" and s.indices == (2, 3))
     assert step.cold_ratio == pytest.approx(1.0, abs=0.1)
-    assert sum(s.cold_ratio is not None for s in series.steps) <= 3
+    assert len({s.indices for s in series.steps if s.cold_ratio is not None}) <= 3
 
 
 @pytest.mark.slow
@@ -2069,13 +2069,17 @@ class _RecordedVerify(SequentialRefinement):
         self.handed = list(steps)
 
 
-def test_verify_steps_hands_the_k_largest_rows_to_the_check(thermal_patterns):
-    """``verify_steps=k`` is the caller's k over the sorted list, and 0 runs
-    no check at all (WP-2003, the ruling's option (ii))."""
+def test_verify_steps_hands_every_row_of_the_k_largest_pairs_to_the_check(
+        thermal_patterns):
+    """``verify_steps=k`` is the caller's k over the sorted list's pattern
+    pairs, and 0 runs no check at all (WP-2003, the ruling's option (ii);
+    pairs rather than rows, issue #1590)."""
     runner = _RecordedVerify(*_start_models())
-    series = runner.fit(thermal_patterns[:3], plan=_CHEAP, verify_steps=2)
-    assert runner.handed == series.steps[:2]
-    assert all(a is b for a, b in zip(runner.handed, series.steps[:2], strict=True))
+    series = runner.fit(thermal_patterns[:3], plan=_CHEAP, verify_steps=1)
+    first = series.steps[0].indices
+    expected = [s for s in series.steps if s.indices == first]
+    assert len(expected) > 1
+    assert all(a is b for a, b in zip(runner.handed, expected, strict=True))
 
     runner = _RecordedVerify(*_start_models())
     runner.fit(thermal_patterns[:3], plan=_CHEAP)
@@ -2135,6 +2139,22 @@ class _StubColdFits(SequentialRefinement):
 def _flagged(path: str, step: float, labels=("p2", "p3")) -> SeriesStep:
     return SeriesStep(path=path, labels=labels, step=step,
                       indices=tuple(int(label[1:]) for label in labels))
+
+
+def test_verify_steps_counts_pattern_pairs_not_rows():
+    """Issue #1590, decided 2026-11-29: a cubic cell's tied a, b and c are three
+    rows of one step, and ``k=3`` counting rows refitted that one pair.  Counted
+    as pairs, k buys k different pairs, and every row of each carries a ratio."""
+    from rietx.sequential import _rows_of_first_pairs
+
+    steps = [_flagged(f"phases.0.cell.{x}", 0.06, ("p3", "p4")) for x in "abc"]
+    steps += [_flagged("phases.0.cell.a", -0.05, ("p4", "p5")),
+              _flagged("phases.0.scale", 0.01, ("p3", "p4")),
+              _flagged("phases.0.cell.a", 0.001, ("p1", "p2"))]
+    assert _rows_of_first_pairs(steps, 1) == [steps[0], steps[1], steps[2], steps[4]]
+    assert _rows_of_first_pairs(steps, 2) == steps[:5]
+    assert _rows_of_first_pairs(steps, 3) == steps
+    assert _rows_of_first_pairs(steps, 9) == steps
 
 
 def test_verification_reports_a_chain_made_step_as_a_small_ratio():
