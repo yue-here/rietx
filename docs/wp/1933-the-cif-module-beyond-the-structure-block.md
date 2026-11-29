@@ -301,7 +301,7 @@ thread still carries C-e's setting case. The three #913 tasks were ticked in the
 notes sit in `docs/releases/unreleased/1587.code-to-check.md` and
 `1587.requirements-that-rise.md`. The 2026-11-16 entry's `releases/1.12.0.md` is stale: they
 moved on 2026-11-17, after the review of PR #1645. This entry was written by a ghostshift runner
-in PR #NNNN, which changes only WP files, the index and the v1.13 record.
+in PR #1894, which changes only WP files, the index and the v1.13 record.
 
 *The answers.*
 
