@@ -698,3 +698,39 @@ def test_pawley_off_data_code_is_silent_when_every_reflection_is_on_the_data():
     assert result.status == "converged"
     assert not ref._model.pawley.off_data
     assert not [dg for dg in result.diagnostics if dg.code == "PAWLEY_OFF_DATA_RIDGED"]
+
+
+def test_lebail_off_data_code_is_silent_when_every_reflection_is_on_the_data():
+    """The Le Bail twin of the test above, on the same cut at 73.5°: no
+    reflection is centred off the data, so the off-data step never runs and
+    ``LEBAIL_OFF_DATA_RIDGED`` must not fire."""
+    from rietx import Structure
+
+    p = fap_series(1)[0]
+    tt = np.asarray(p.two_theta)
+    keep = tt <= 73.5
+    cut = PatternData(two_theta=tt[keep].tolist(),
+                      intensity=np.asarray(p.intensity)[keep].tolist())
+    ref = Refinement(Structure.from_cif(str(FAP_CIF)), _fap_instrument(False))
+    result = ref.fit(cut, mode="lebail")
+    assert result.status == "converged"
+    assert ref._model._lebail_off_data() is None
+    assert not [dg for dg in result.diagnostics if dg.code == "LEBAIL_OFF_DATA_RIDGED"]
+
+
+def test_lebail_off_data_intensity_with_no_data_lands_on_the_floor():
+    """Where no off-data window holds a channel, the step has the ridge's rows
+    alone, whose answer is zero: every off-data intensity goes to the floor
+    rather than keeping its seed, as it does when another one has data."""
+    from rietx.model.forward import LEBAIL_INTENSITY_FLOOR, _off_data_step
+
+    model, values = _fap_lebail_model()
+    off = model._lebail_off_data()
+    x = np.concatenate([np.asarray(cp.hkl_intensity) for cp in model.phases])
+    n = model.tt.size
+    import scipy.sparse as sp
+    empty = sp.csr_matrix((n, x.size))
+    sizes = [len(cp.reflections) for cp in model.phases]
+    out = _off_data_step(x, off, empty, np.zeros(n), np.ones(n), np.ones(n, bool), sizes)
+    np.testing.assert_array_equal(out[off], LEBAIL_INTENSITY_FLOOR)
+    np.testing.assert_array_equal(out[~off], x[~off])

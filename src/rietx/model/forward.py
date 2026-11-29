@@ -960,7 +960,9 @@ def _off_data_step(x: np.ndarray, off: np.ndarray, a: sp.csr_matrix,
     floor its constants and s the phase's largest on-data intensity in
     ``x``.  Intensities are bounded below by zero, as Pawley's are, and
     solved by NNLS (Lawson & Hanson 1974, *Solving Least Squares
-    Problems*, ch. 23).  A point without a positive σ adds no row.  One
+    Problems*, ch. 23).  A point without a positive σ adds no row.  A
+    reflection whose window holds no channel has its ridge row alone, so it
+    lands on the floor, also where no off-data window holds one.  One
     departure from Pawley: each reflection carries its own ridge row, where
     Pawley merges a lattice-coincident group into one column and ridges it
     once.  Such a group's sum is ridged with λ/n, n its size, and NNLS splits
@@ -977,6 +979,8 @@ def _off_data_step(x: np.ndarray, off: np.ndarray, a: sp.csr_matrix,
     rows = np.flatnonzero((np.diff(sub.indptr) > 0) & weighted)
     out = x.copy()
     if not rows.size:
+        # no window reaches the data: the ridge's answer for each is zero
+        out[cols] = LEBAIL_INTENSITY_FLOOR
         return out
     # the residual the rest leaves, unclipped: net of every other reflection
     rest = np.where(off, 0.0, x)

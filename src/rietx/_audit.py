@@ -1715,7 +1715,7 @@ ROWS: tuple[Row, ...] = (
         scope=("all",)),
     Row("LEBAIL_OFF_DATA_RIDGED", "code", tier=1, ambiguity=1,
         evidence=("arithmetic: a Le Bail reflection with no emission line centred inside the "
-                  "fitted data meets the data only through a tail, so its intensity is a "
+                  "fitted data meets the data through a tail at most, so its intensity is a "
                   "least-squares fit of that tail with Pawley's off-data ridge "
                   "(model.forward._off_data_step, WP-2228); fires exactly when such "
                   "reflections exist; the ridge's constants (PAWLEY_OVERLAP_LAMBDA, "
@@ -4763,8 +4763,9 @@ ROWS: tuple[Row, ...] = (
                  "validation's readings did not move over two decades; kept at 1.0 (WP-2011 "
                  "ruling 3, 2026-10-28).  Since WP-2228 the Le Bail off-data step reads it "
                  "as the ridge's weight too (option B, ruled 2026-11-29, the ruling's 'twin "
-                 "of Pawley's ridge').  A reflection there can meet the data through a tail, "
-                 "so the ridge weighs a tail the data partly measure, as in Pawley.  On "
+                 "of Pawley's ridge').  There the off-data clause above is narrower than it "
+                 "reads: a reflection centred off the data can meet it through a tail, so the "
+                 "ridge weighs a tail the data partly measure, in Pawley as in Le Bail.  On "
                  "issue #440's ramp lambda 0.1, 1 and 10 move the Le Bail cell by at most "
                  "0.01 esd at patterns 2 and 4, and (5 -2 4)'s intensity by under 2 %; "
                  "settled by Claude under that ruling."),
