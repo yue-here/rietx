@@ -297,9 +297,14 @@ GSAS-II's outcome per refinement around WP-2317's driver).
   describes ARITB: equal starting intensities, each iteration's extraction becoming
   the next one's calculated intensities while cell and profile refine. Neither gives
   a stopping rule or a convergence discussion.
-- **Paper to request:** Rodríguez-Carvajal (1993), *Physica B* 192, 55-69. FullProf's
-  manual cites it for its profile-matching algorithm (PDF p.14). Not held on this
-  machine.
+- Rodríguez-Carvajal (1993), *Physica B* 192, 55-69, which FullProf's manual cites for
+  its profile-matching algorithm (manual PDF p.14), was read on 2026-11-29 (text layer
+  only, unchecked). It states the extraction as a fixed-point iteration I^k = F[I^(k−1)]
+  with Rietveld's I(obs) formula as F (eqs 14-17, pp.58-59). It notes that overlap makes
+  the fixed point a region, not a point (p.58). The other profile parameters "can be
+  refined simultaneously with the usual LS procedure" (p.59). It gives no schedule of
+  passes per cycle, no stopping rule and no damping. It does not change the reading
+  above.
 
 **Angle 5, measured** (macOS arm64, `[dev]` venv, compiled tier on, `origin/main`
 `d240a039e`; one run per row on a shared machine, so walls are indicative).

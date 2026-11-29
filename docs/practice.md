@@ -840,9 +840,10 @@ the intensities fixed while the step is searched. The stop compares χ² across 
 includes the extraction's own change. A rise ends the refinement instead of being searched
 past: GSAS-II calls a small rise converged, and FullProf's `Dum` = 2 stops on any rise.
 No surveyed program iterates the extraction to its fixed point, accelerates it, or puts a
-derivative of the intensities into the Jacobian. Not held on this machine: Rodríguez-Carvajal
-(1993), *Physica B* 192, 55, which FullProf's manual cites for its profile-matching algorithm
-(PDF p.14).
+derivative of the intensities into the Jacobian. Rodríguez-Carvajal (1993), *Physica B* 192,
+55, which FullProf's manual cites for its profile-matching algorithm (PDF p.14), states the
+extraction as a fixed-point iteration refined "simultaneously with the usual LS procedure"
+(pp.58-59). It gives no schedule of passes per cycle and no stopping rule.
 
 ### Accidental overlaps during extraction
 
