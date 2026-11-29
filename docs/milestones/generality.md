@@ -196,8 +196,8 @@ inherits `rcond`'s tier, the 2 is tiered on its own evidence).
 
    The judge answers the judgement ground for the stop on the constant's own row, and its
    `holds` is the approval. That holds also where the constant sets the threshold of the
-   search's stop or of the warning that reports it. The row's `grounds` says "search
-   heuristic". A new code or action row that reports or takes the stop still goes to the
+   search's stop or of the warning that reports it. The row's `grounds` opens with "Search
+   heuristic", which `tests/test_audit_table.py` reads on a default row. A new code or action row that reports or takes the stop still goes to the
    maintainer. The held-out cases measure a benchmark's overfit, and condition 1 tells a
    user when a constant cost them a search. Practice behind each condition:
    [practice.md](../practice.md) § The tuned constants of a search.

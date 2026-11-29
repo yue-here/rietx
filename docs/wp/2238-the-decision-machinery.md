@@ -261,7 +261,7 @@ the audit sample stays under the pre-change rate; no wait is stale (a test).
   judge's agent file (intro and question 6), `/pr-review` 6b, `/wp-handover` step 7, the
   `_audit.py` docstring, and `test_audit_table.py`, which admits `approved_by="checked"` on a
   tier-3 default under `rietx.indexing.`, `rietx.solve.` or
-  `rietx.crystallography.site_classes.` whose `grounds` say "search heuristic". No row was
+  `rietx.crystallography.site_classes.` whose `grounds` open with "Search heuristic". No row was
   changed. `practice.md` § The tuned constants of a search records the survey; the full
   survey is `2238-hindcast/search-heuristics-practice.md`. Forward references: WP-1924
   (`MAX_HARVEST`, `MAX_GRID_BYTES`) and WP-1997 (`MAX_SITE_ASSIGNMENTS`, race rounds).

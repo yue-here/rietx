@@ -19,11 +19,13 @@ whatever your verdict. A search heuristic's constant is the exception to
 that exception (`docs/milestones/generality.md` § The rule, "A search
 heuristic closes on a benchmark"). Apply its test: could the constant
 lose the true answer while the search reads complete? If not, judge its
-three conditions in place of question 6, and your `holds` approves it.
+three conditions under question 6's search-heuristic branch, and your
+`holds` approves it. Its `grounds` must open with "Search heuristic".
 If it discards, keeps the best N, merges candidates, ranks, or stops a
 least-squares fit, it is not one. In indexing and structure solution
-(`rietx.indexing`, `rietx.solve`, `rietx.crystallography.site_classes`), a public call's default that
-passes is approved by your `holds` too, and so is a change to its value.
+(`rietx.indexing`, `rietx.solve`, `rietx.crystallography.site_classes`),
+a public call's default that passes is approved by your `holds` too, and
+so is a change to any search heuristic's value there.
 
 A heuristic here is anything the package decides that the caller did not
 ask for: a diagnostic code, an automatic action, a threshold constant, a

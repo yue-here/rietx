@@ -8,7 +8,7 @@ program (the seven rietx-bench runs: GSAS-II, FullProf, TOPAS, RIETAN-FP,
 BGMN, MAUD, EasyDiffraction), whatever the other six do; (3) rietx's own, kept only on the record's two grounds with a
 dated approval: the maintainer's on a code, action or default row, the
 ``generality-review`` judge's agreement on a constant or suggestion row and
-on an indexing or structure-solution default whose ``grounds`` say "search
+on an indexing or structure-solution default whose ``grounds`` open "Search
 heuristic" (2026-11-29)
 (``approved_by``, ruled 2026-11-22 in WP-2238; CONTRIBUTING.md § A heuristic needs its tier).  ``invariant`` is the record's answer-invariant
 class.  ``caller`` is no evidence grade: it marks a row where the package
@@ -114,7 +114,9 @@ class Row:
     """One heuristic.  ``grounds`` and ``approved`` are required on a tier-3
     row and on a tier-2 action row, and ``approved_by`` says whose approval
     the date is: ``"checked"`` (the ``generality-review`` judge agreed) is
-    allowed on a tier-3 constant or suggestion row only, and the field is
+    allowed on a tier-3 constant or suggestion row, and on a tier-3 indexing
+    or structure-solution default whose ``grounds`` open "Search heuristic",
+    only; the field is
     read only where ``approved`` is set; ``ambiguity`` is DESIGN.md § Rules, 1's
     kind, required on an audited code, action or default row (DESIGN.md
     § Rules, 4 asks a new default or action for it) and allowed on a

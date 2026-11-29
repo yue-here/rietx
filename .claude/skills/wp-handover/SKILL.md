@@ -203,7 +203,9 @@ re-reading its own diff.
    that `holds`: write that row's `approved` (today) and
    `approved_by="checked"` on this branch, unless the constant sets a
    warning's or an action's threshold (ruled 2026-11-22, WP-2238) and is no
-   search heuristic (`generality.md` § The rule, ruled 2026-11-29).
+   search heuristic (`generality.md` § The rule, ruled 2026-11-29). A
+   search-heuristic row's `grounds` opens with "Search heuristic", or the
+   audit test refuses the judge's approval on a default.
 8. **If the WP is closing** (✅/🛑): delete its consumed `### Inherited`
    section and its `Priority:` line (a closed WP's priority is moot), and
    MOVE its narrative to the record of the release in flight
