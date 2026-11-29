@@ -142,8 +142,9 @@ def test_a_retune_under_its_old_approval_fails_naming_the_row_both_values_and_th
     assert message.startswith("rietx.refine.HOLD_SIGMA (constant, tier 3) changed value "
                               "from 3.0 to 2.5 (src/rietx/_audit.py:5), and its approval, "
                               "dated 2026-10-19 at the base, was given to 3.0.")
-    assert "The maintainer's ruling on the new value is owed" in message
-    assert "later than 2026-10-19, which the maintainer writes" in message
+    assert "A new ruling on the new value is owed" in message
+    assert "later than 2026-10-19, given by that ruling" in message
+    assert "says who gives it" in message
     assert text.startswith("Audit table delta, measured against a base: 0 added, 0 renamed, "
                            "1 changed, 0 deleted, 0 new at 'unaudited', "
                            "1 retuned under an earlier approval.")
@@ -221,7 +222,7 @@ def test_a_retune_that_demotes_to_tier_2_or_unaudited_fails_until_a_later_date()
         demoted = _APPROVED.format(value=2.5).replace("tier=3", f"tier={tier}")
         found, bad, _ = _run(before, _table(demoted))
         assert _whys(found) == [(ad.RETUNED, "rietx.refine.HOLD_SIGMA")], tier
-        assert len(bad) == 1 and "The maintainer's ruling on the new value is owed" in bad[0]
+        assert len(bad) == 1 and "A new ruling on the new value is owed" in bad[0]
         found, bad, _ = _run(before, _table(demoted.replace("2026-10-19", "2026-11-16")))
         assert _whys(found) == [(ad.CHANGED, "rietx.refine.HOLD_SIGMA")] and bad == [], tier
 

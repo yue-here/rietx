@@ -52,8 +52,9 @@ retune that demotes the row to tier 2 or ``unaudited`` still owes the ruling,
 since the demotion is itself one.  A tier-2 action meets it as a tier-3 row
 does, which is vacuous today: the table test holds every action's value at
 None.
-The maintainer writes the date (CONTRIBUTING.md § A heuristic needs its tier),
-so the failure says a ruling is owed and never tells the author to write one;
+Who gives the ruling is in CONTRIBUTING.md § A heuristic needs its tier (a review
+session's judge for a tier-3 row, the maintainer for the others), so the failure
+says a ruling is owed and never tells the author to write one;
 the check sees only that the date moved, never who moved it.  Every other
 delta is a report.
 
@@ -396,9 +397,10 @@ def _failure(d: Delta) -> str:
         return (f"{d.row.name} ({d.row.kind}, tier {d.row.tier}){moved} changed value from "
                 f"{d.old.value!r} to {d.row.value!r} ({TABLE}:{d.row.line}), and its "
                 f"approval, dated {d.old.approved} at the base, was given to "
-                f"{d.old.value!r}.  The maintainer's ruling on the new value is owed: the "
+                f"{d.old.value!r}.  A new ruling on the new value is owed: the "
                 f"row passes once it carries an approved date later than {d.old.approved}, "
-                "which the maintainer writes (CONTRIBUTING.md § A heuristic needs its tier)")
+                "given by that ruling (CONTRIBUTING.md § A heuristic needs its tier says who "
+                "gives it)")
     return (f"{d.row.name} ({d.row.kind}) is new to rietx._audit.ROWS and arrives at "
             f"'unaudited' ({TABLE}:{d.row.line}).  Give it a tier and the evidence for "
             "it (CONTRIBUTING.md § A heuristic needs its tier); a name new to the table "
@@ -481,7 +483,7 @@ def main() -> int:
                       "the audit table at 'unaudited'; give it a tier and its evidence")
             elif d.why == RETUNED:
                 print(f"::error file={TABLE},line={d.row.line}::{d.row.name} changed value "
-                      f"under the approval dated {d.old.approved}; the maintainer's "
+                      f"under the approval dated {d.old.approved}; a new "
                       "ruling on the new value is owed")
     bad = failures(found)
     for f in bad:
