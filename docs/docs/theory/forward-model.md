@@ -126,9 +126,10 @@ end. Newton converges quadratically, so a step that moves $\mathrm{tol}$ leaves 
 distance of order $\mathrm{tol}^2$. A cycle that moves $\mathrm{tol}$ can leave
 much more. On three patterns the cycles stopped with reflections below one count
 that the fixed point puts at 17 to 680 counts. The partition also stops when the Newton
-decrement $g^\top H^{-1} g$ falls to $2\times10^{-9}$. Where $y \approx n$, $H$ is
-the Poisson information of the intensities, so the decrement is the squared
-distance left in their esds. At $\mathrm{tol} = 0$ the cycles are plain
+decrement $g^\top H^{-1} g$ falls to {{ LEBAIL_NEWTON_DECREMENT }} times $v$, with
+$v = \sum_i \sigma_i^2 / \sum_i y_{\mathrm{obs},i}$ the data's variance per unit of
+intensity, 1 on counts. Where $y \approx n$, $H$ is the Poisson information of the
+intensities in counts, so the decrement is the squared distance left in their esds. At $\mathrm{tol} = 0$ the cycles are plain
 {eq}`fm-lebail` and their number is fixed.
 
 Two reflections the data barely separate are two variables, and the solve takes

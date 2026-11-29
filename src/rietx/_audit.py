@@ -4630,6 +4630,16 @@ ROWS: tuple[Row, ...] = (
         evidence=("numerical floor: keeps a partitioned intensity positive so the next cycle's "
                   "share of the point is defined; ten orders under one count, and the partition's "
                   "value since before WP-1542 named it")),
+    Row("rietx.model.forward.LEBAIL_NEWTON_DECREMENT", "constant", tier="invariant",
+        value=2e-9,
+        evidence=("answer-invariant: the Newton decrement at which a Le Bail partition stops, "
+                  "the squared distance left in the intensities' esds (4.5e-5 esd), scaled by "
+                  "the data's variance per unit of intensity; "
+                  "tests/test_lebail_cycles.py::test_the_tolerance_meets_its_bar compares each "
+                  "fit's answer with a solve stopped on rounding alone (the constant at 0) on "
+                  "six patterns, 1e-8 to 4e-6 sigma against a bar of 0.1, and "
+                  "test_the_answer_does_not_read_the_datas_units holds #740's pattern scaled "
+                  "by 1e-9 to 1e-6 sigma")),
     Row("rietx.model.forward.LEBAIL_NEWTON_START_SHARE", "constant", tier="invariant",
         value=1e-3,
         evidence=("answer-invariant: where a Le Bail partition hands over from Richardson-Lucy "

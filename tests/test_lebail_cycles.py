@@ -44,7 +44,7 @@ TRUE_CELL = {"a": 5.74, "b": 7.69, "c": 5.54}
 CODE = "LEBAIL_CYCLES_AT_CAP"
 TOL, CAP = Stage("x", []).lebail_tol, Stage("x", []).lebail_cycles
 REFERENCE_CAP = 100_000
-#: a share no Newton step meets, so the reference stops on its decrement
+#: a share no Newton step meets, so the reference stops on rounding
 REFERENCE_TOL = 1e-30
 
 pytestmark = pytest.mark.xdist_group("lebail-cycles")
@@ -153,7 +153,7 @@ def _richardson_lucy(n=30, spacing=1.2):
         curve = shape @ x
         new = np.maximum(x * (shape.T @ (data / curve)) / mass, LEBAIL_INTENSITY_FLOOR)
         share = float((mass * np.abs(new - x)).sum() / (mass * new).sum())
-        return new, share, float((data * np.log(curve)).sum() - curve.sum())
+        return new, share
 
     return cycle, np.full(n, float(data.mean())), mass, sp.csr_matrix(shape), data
 
@@ -174,7 +174,7 @@ def test_newton_reaches_the_cycles_fixed_point_in_far_fewer_passes():
     cycle, start, mass, a, _ = _richardson_lucy()
     plain, moved, n_plain = start, 1.0, 0
     while moved > 1e-10:
-        plain, moved, _ = cycle(plain)
+        plain, moved = cycle(plain)
         n_plain += 1
     fast, n_fast, met = _solve(100_000, 1e-7)
     assert met
@@ -212,7 +212,7 @@ def test_a_cycle_on_the_cap_that_meets_the_tolerance_is_settled(pattern, cap):
     shares = iter([1.0, 0.0])
 
     def last_meets(x):
-        return x, next(shares), 0.0
+        return x, next(shares)
 
     assert _newton_partition(last_meets, start, 2, 1e-3, mass, a, data, [], None)[1:] == (2, True)
 
@@ -236,8 +236,12 @@ def test_a_newton_decrement_at_rounding_is_the_fixed_point_whatever_the_toleranc
         _objective(x) <= _objective(_solve(100_000, 1e-7)[0]))
 
 
-def test_a_group_is_one_variable_at_the_ratio_it_arrived_with():
-    """Two equal columns: no data can split them, so the solve must not start to."""
+@pytest.mark.parametrize("grouped", [True, False])
+def test_equal_columns_keep_the_ratio_they_arrived_with(grouped):
+    """Two equal columns: no data can split them, so the solve must not start to.
+    A lattice coincidence is one variable; equal columns nothing groups (a
+    phase declining the merge, two phases on one peak) keep it through the
+    ridge, which is EM's own metric (WP-2316)."""
     cycle, start, mass, a, data = _richardson_lucy()
     shape = a.toarray()
     shape = np.column_stack([shape, shape[:, 4]])
@@ -247,13 +251,13 @@ def test_a_group_is_one_variable_at_the_ratio_it_arrived_with():
     def twin(x):
         curve = shape @ x
         new = np.maximum(x * (shape.T @ (data / curve)) / mass, LEBAIL_INTENSITY_FLOOR)
-        return new, float((mass * np.abs(new - x)).sum() / (mass * new).sum()), 0.0
+        return new, float((mass * np.abs(new - x)).sum() / (mass * new).sum())
 
     last = shape.shape[1] - 1
     x, _, met = _newton_partition(twin, start, 1000, 1e-7, mass, sp.csr_matrix(shape), data,
-                                  [[4, last]], None)
+                                  [[4, last]] if grouped else [], None)
     assert met
-    assert x[last] / x[4] == pytest.approx(3.7, rel=1e-12)
+    assert x[last] / x[4] == pytest.approx(3.7, rel=1e-12 if grouped else 1e-6)
 
 
 def test_an_exact_overlap_keeps_the_ratio_it_started_with():
@@ -625,7 +629,7 @@ def _domain_fit(family, tol):
 
 @pytest.mark.slow
 @pytest.mark.parametrize("family", list(FAMILIES))
-def test_the_tolerance_meets_its_bar(family):
+def test_the_tolerance_meets_its_bar(family, monkeypatch):
     """Bar 1 of ``tests/test_window_domain.py``: at the fit's own answer, a partition
     stopped at the tolerance against the fixed point, in units of each point's σ.
     The cap holds twice the dearest partition.  Before WP-2316 the reference was a
@@ -648,6 +652,7 @@ def test_the_tolerance_meets_its_bar(family):
     shipped, f_shipped = np.asarray(model.evaluate(values)), _poisson_objective(model, values)
     # the reference is the fixed point itself: the solve carried on until its
     # Newton decrement is at rounding, where no step can raise the likelihood
+    monkeypatch.setattr(sys.modules["rietx.model.forward"], "LEBAIL_NEWTON_DECREMENT", 0.0)
     _, at_rest = model.lebail_update(values, n_cycles=REFERENCE_CAP, tol=REFERENCE_TOL)
     assert at_rest
     assert _poisson_objective(model, values) <= f_shipped + 1e-12 * abs(f_shipped)

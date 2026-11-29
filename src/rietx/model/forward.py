@@ -893,6 +893,13 @@ LEBAIL_INTENSITY_FLOOR = 1e-10
 #: convex.  *(Chosen: WP-2316, 2026-11-29 — the probe's value, measured on
 #: #740, LaMnO₃ and the bench case at 1-101 cycles before the hand-over.)*
 LEBAIL_NEWTON_START_SHARE = 1e-3
+#: the Newton decrement gᵀH⁻¹g at which a partition is at its fixed point, for
+#: data in counts (scaled by the data's variance per unit of intensity).  Near
+#: the minimiser it is the squared distance left in the intensities' esds, so
+#: 2e-9 is 4.5e-5 esd, under the arithmetic of a fit and far under its esds.
+#: *(Chosen: WP-2316, 2026-11-29 — the probe's value; bar 1 against a solve
+#: stopped on rounding alone is 1e-8 to 4e-6 σ on its six patterns.)*
+LEBAIL_NEWTON_DECREMENT = 2e-9
 
 
 def _partition_matrix(terms: list[list[_PartitionLine]], sizes: list[int],
@@ -916,7 +923,7 @@ def _partition_matrix(terms: list[list[_PartitionLine]], sizes: list[int],
     return a
 
 
-def _newton_partition(cycle: Callable[[np.ndarray], tuple[np.ndarray, float, float]],
+def _newton_partition(cycle: Callable[[np.ndarray], tuple[np.ndarray, float]],
                       x: np.ndarray, cap: int, tol: float, area: np.ndarray,
                       a: sp.csr_matrix, net: np.ndarray, groups: list[list[int]],
                       check: Callable[[], None] | None,
@@ -954,7 +961,7 @@ def _newton_partition(cycle: Callable[[np.ndarray], tuple[np.ndarray, float, flo
     ``tol`` of the Bragg counts.  Newton converges quadratically, so where a
     step moves ``tol`` the distance left is of order tol², where a plain cycle
     moving ``tol`` can leave reflections hundreds of counts short.  The Newton
-    decrement gᵀH⁻¹g stops it too, at 2e-9·``variance`` or rounding.  Where
+    decrement gᵀH⁻¹g stops it too, at :data:`LEBAIL_NEWTON_DECREMENT`·``variance`` or rounding.  Where
     y ≈ net, H is the Poisson Fisher information of the intensities in counts,
     so near the minimiser the decrement is the squared distance to it measured
     in their esds, and 2e-9 is 4.5e-5 esd.  Data scaled by c from counts scale
@@ -967,7 +974,7 @@ def _newton_partition(cycle: Callable[[np.ndarray], tuple[np.ndarray, float, flo
     """
     run = 0
     while run < cap:
-        x, share, _ = cycle(x)
+        x, share = cycle(x)
         run += 1
         if share <= tol:
             return x, run, True
@@ -992,9 +999,9 @@ def _newton_partition(cycle: Callable[[np.ndarray], tuple[np.ndarray, float, flo
     dead = area_b <= 0.0
 
     def objective(v: np.ndarray) -> float:
-        y = b @ v
-        live = y > 1e-12
-        return float(area_b @ v) - float(net[live] @ np.log(y[live]))
+        # clamped where the cycle drops a point, so f has no step for a trial
+        # that empties a point holding counts
+        return float(area_b @ v) - float(net @ np.log(np.maximum(b @ v, 1e-12)))
 
     def em(v: np.ndarray) -> np.ndarray:
         y = b @ v
@@ -1022,18 +1029,23 @@ def _newton_partition(cycle: Callable[[np.ndarray], tuple[np.ndarray, float, flo
         # the Hessian's free block alone: a held column needs only its diagonal
         part = columns[:, free]
         reduced = (part.T @ sp.diags(weight) @ part).toarray()
-        # a relative ridge for rounding, and a column the data never reach
+        # a ridge for rounding in EM's own metric, A_k/I_k, which is at least
+        # the diagonal and leaves equal columns at the ratio they arrived with;
+        # and a column the data never reach
         reduced[np.diag_indices_from(reduced)] += (
-            1e-10 * diag[free] + (diag[free] <= 1e-14 * scale) * 1e-8 * scale)
+            1e-10 * area_b[free] / s[free] + (diag[free] <= 1e-14 * scale) * 1e-8 * scale)
         if free.any():
             try:
                 factor = sla.cho_factor(reduced, lower=True, check_finite=False)
                 step[free] = -sla.cho_solve(factor, grad[free], check_finite=False)
             except np.linalg.LinAlgError:
                 step[free] = -lapack.lstsq(reduced, grad[free], rcond=None)[0]
-        # the Newton decrement squared, twice the fall the quadratic model predicts
-        if -float(grad[free] @ step[free]) <= max(2e-9 * variance,
-                                                  64 * np.finfo(float).eps * abs(fs)):
+        # the Newton decrement squared, twice the fall the quadratic model predicts,
+        # with the move a held reflection above the floor has still to make
+        out = held & ~dead
+        moved = np.maximum(s[out] + step[out], floor) - s[out]
+        if (-float(grad[free] @ step[free]) - float(grad[out] @ moved)
+                <= max(LEBAIL_NEWTON_DECREMENT * variance, 64 * np.finfo(float).eps * abs(fs))):
             break
         alpha, accepted = 1.0, False
         for _ in range(40):
@@ -4087,9 +4099,9 @@ class CompiledModel:
             for vec, lines in zip(intens, terms, strict=True)])
         ends = np.cumsum([vec.size for vec in intens])[:-1]
 
-        def cycle(x: np.ndarray) -> tuple[np.ndarray, float, float]:
-            """One partition: the new intensities, the share of the Bragg counts
-            that moved, and the Poisson likelihood of ``x`` the step climbs."""
+        def cycle(x: np.ndarray) -> tuple[np.ndarray, float]:
+            """One partition: the new intensities and the share of the Bragg
+            counts that moved."""
             if check is not None:
                 check()
             vectors = np.split(x, ends)
@@ -4123,8 +4135,7 @@ class CompiledModel:
             new = np.concatenate(new_vectors)
             held = float((area * new).sum())
             share = float((area * np.abs(new - x)).sum()) / held if held > 0.0 else 0.0
-            live = y_bragg > 1e-12
-            return new, share, float((net[live] * np.log(y_bragg[live])).sum() - y_bragg.sum())
+            return new, share
 
         x = np.concatenate(intens)
         if tol > 0.0:
@@ -4144,7 +4155,7 @@ class CompiledModel:
         else:
             run, settled = n_cycles, None
             for _ in range(n_cycles):
-                x, _, _ = cycle(x)
+                x, _ = cycle(x)
         for cp, vec in zip(self.phases, np.split(x, ends), strict=True):
             cp.hkl_intensity = vec
         return run, settled
@@ -5631,7 +5642,6 @@ def compile_model(structure: Structure, instrument: Instrument, pattern: Pattern
         cp.scalar_cache = {}
         if mode in ("lebail", "pawley"):
             cp.hkl_intensity = np.full(n, max(float(np.median(y_obs)), 1.0))
-        if mode in ("lebail", "pawley"):
             # a Le Bail partition solves each group as one variable (WP-2316)
             cp.lattice_groups = _lattice_merge_groups(group, cp)
         if mode == "pawley":
