@@ -1,6 +1,6 @@
 # WP-2316 — a Le Bail partition costs what its overlaps need, not thousands of cycles
 
-Milestone: unscheduled · Status: 🔄 2026-11-29 — angle 5 (a Newton partition) built and in review (PR #1893), ruled 2026-11-29 with angle 8 held; Le Bail 1.0-16× faster, `bigcell-lebail` at 2θ ≤ 120° 16× on one interleaved run
+Milestone: unscheduled · Status: 🔄 2026-11-29 — angle 5 (a Newton partition) merged (PR #1893), ruled 2026-11-29 with angle 8 held; a Le Bail check's profile terms measured as following the pass count (PR #1896); Le Bail 1.0-16× faster, `bigcell-lebail` at 2θ ≤ 120° 16× on one interleaved run
 Track: A large cell
 Depends on: 2317 soft (its `bigcell-lebail` case and rulings R0, R2, R3); 2017 soft (group Q owns `lebail_tol`'s number); 2062 soft (Rule 5's Le Bail fence)
 Priority: P2 2026-11-27 — the maintainer's large-cell track, ruled to proceed whatever the user's case shows (cells this size are met in the wild); 95-97 % of a large-cell Le Bail fit is in the partition, and R2-R3 are ruled: follow practice, fence lifted
@@ -298,6 +298,35 @@ partition's cost. `test_lebail_alternation.py` is a natural second timing case.
   (Anderson acceleration, angle 7).
 
 ## Handover log
+
+### 2026-11-29 (2nd session) — a Le Bail check's profile terms follow the pass count (PR #1896)
+
+A docs-only session that records a measured finding. Tutorial 03's Le Bail fit in a
+group with extra reflections returns a width term that walks with the number of Le
+Bail passes. The walk is about 0.02-0.03° over six passes, three to five times its
+esd, and the peak cut barely moves it. GSAS-II and FullProf are further off in that
+group, by an amount set by their peak cut. So such a check's profile terms are not a
+measurement. In rietx the walk also happens in the true group, so a staged Le Bail
+fit had not reached a fixed point after six passes. No code moved.
+
+*Done.* § Inherited gains the tutorial 03 probe: the rietx table by pass, the bisect,
+and the cross-code numbers. `docs/practice.md` gains § A Le Bail fit in a group with
+extra reflections, with seven foreign-code behaviours. The FullProf row of § How far a
+peak is computed points there for `Ias`. The Status line now says #1893 has merged.
+
+*Measured* (2026-11-29, main `1ef7e2108`, macOS arm64, `[dev]`; rietx-bench with
+GSAS-II 5.8.4, FullProf 8.20 and RIETAN-FP 3.12). Every number is in § Inherited and
+in the practice section, checked against the probe logs. This PR's gates are CI's Vale
+steps and `tests/test_docs_consistency.py`, with counts in the PR.
+
+*Gotchas.* The return of Y from −0.0436° to −0.0201° at the #1881 merge is put down to
+R7's re-solve on fresh windows by inference. Only R7's slack sizing was toggled, and it
+moves Y by under 1e-4°. FullProf names this term X, and rietx and GSAS-II name it Y.
+
+*Next.* No task here changes. Whether tutorial 03 should report a width from Le Bail
+in Pmmm at all is a question for whoever next edits the tutorial. For this WP, a
+convergence test of the solve-partition alternation should count the passes to a
+stable Y on this pattern. The six passes here do not reach one.
 
 ### 2026-11-29 — angle 5 built (PR #1893): a Le Bail partition is a Newton solve of its fixed point
 
