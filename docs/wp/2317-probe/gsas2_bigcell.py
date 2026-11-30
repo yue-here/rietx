@@ -79,10 +79,11 @@ inst.write_text("\n".join([
 gpx = G2sc.G2Project(newgpx=str(run / f"{key}.gpx"))
 hist = gpx.add_powder_histogram(str(workdir / f"{key}.xye"), str(inst),
                                 fmthint="Topas xye")
-phase = gpx.add_phase(phasename="bigcell", spacegroup="P 21 21 21",
+phase = gpx.add_phase(phasename="bigcell", spacegroup=start.get("spacegroup", "P 21 21 21"),
                       cell=[*start["cell"], 90.0, 90.0, 90.0], histograms=[hist])
-for label, species, x, y, z, biso in start["atoms"]:
-    phase.add_atom(x, y, z, species, label, 1.0, biso / (8.0 * math.pi ** 2))
+if structural:  # a structure-free fit reads no atom (export_bigcell.py, 2026-11-30)
+    for label, species, x, y, z, biso in start["atoms"]:
+        phase.add_atom(x, y, z, species, label, 1.0, biso / (8.0 * math.pi ** 2))
 hap = phase.data["Histograms"][hist.name]
 hap["Size"][1][0] = 10.0            # "nothing", as rietx-bench's PbSO4 driver
 hap["Size"][1][2] = 0.0
@@ -126,6 +127,7 @@ def rwp_of():
 
 
 cycles_done = [0]
+steps = []  # (wall s, cycles) per do_refinements step, 2026-11-30
 
 
 def on_cycle(histograms, icycle=None):
@@ -146,7 +148,9 @@ def refine_with_hook(gpxfile, **kwargs):
         if not ok[0]:
             raise SystemExit("GSAS-II DoLeBail failed")
         lebail_init[0] = False
+    c0, t0 = cycles_done[0], time.perf_counter()
     outcome = _refine(gpxfile, refPlotUpdate=on_cycle, **kwargs)
+    steps.append((round(time.perf_counter() - t0, 3), cycles_done[0] - c0))
     if outcome is not None and not outcome[0]:
         raise SystemExit("GSAS-II refinement failed: " + str(outcome[1]))
 
@@ -218,3 +222,6 @@ print(f"RESULT {key} mode={mode} wall {wall:.2f} s  Rwp(own) {rwp:.5f}  "
       f"cycles {cycles_done[0]}  nvar {len(cov.get('varyList', []))}  "
       f"converged {rvals.get('converged')}  cell {phase.data['General']['Cell'][1:4]}",
       flush=True)
+instp = hist.data["Instrument Parameters"][0]
+print("STEPS " + json.dumps(steps) + "  INST " + json.dumps(
+    {k: instp[k][1] for k in ("Zero", "U", "V", "W", "X", "Y") if k in instp}), flush=True)
