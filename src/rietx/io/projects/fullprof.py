@@ -3482,9 +3482,12 @@ def limit_readings(model: FullProfModel, built=None) -> list[LimitReading]:
                 f"{model.path or '<model>'}: Nre limit on parameter "
                 f"{limit.number}, which no codeword in the file refines")
         value, label, si, entry = found
-        reason = _undefined_at(entry, model, limit)
+        # The entry's own reason first: a value that builds no entry (W, which
+        # no .pcr builds an instrument for) says so, whatever its interval
+        # reaches, since that is the first fact about it (Yue's review of
+        # #1285). Where it builds one (March r), the interval's reason stands.
         path, why = _entry_reason(model, si, entry, built)
-        reason = reason or why
+        reason = why or _undefined_at(entry, model, limit)
         multiplier = value.code.multiplier
         if reason is None and multiplier != 1.0:
             reason = (f"the value it belongs to carries the multiplier "
@@ -3505,10 +3508,18 @@ def limit_readings(model: FullProfModel, built=None) -> list[LimitReading]:
     return readings
 
 
-def _cell_entry_tied(phase: FullProfPhase, key: str, built) -> str | None:
-    """Why a bound on cell ``key`` binds nothing under rietx's constraints."""
+def _cell_entry_tied(phase: FullProfPhase | None, key: str,
+                     built) -> str | None:
+    """Why a bound on cell ``key`` binds nothing under rietx's constraints.
+
+    ``phase`` is the file's phase, ``None`` where only the built one exists
+    (the writer, :func:`_limit_not_written`, asks the reader's question of
+    the phase it is about to write).
+    """
     from ...crystallography.symmetry import cell_constraints
 
+    if phase is None:
+        phase = built
     try:
         if built is not None:
             group = resolve_group(built.space_group, built.symmetry_operations)
@@ -3627,6 +3638,7 @@ def _preferred_orientation(model: FullProfModel, phase: FullProfPhase,
 
 def to_structure(model: FullProfModel, *, nuclear_only: bool = False,
                                 drop_parameter_ties: bool = False,
+                                cell_limits: bool = True,
                                 diagnostics: list[Diagnostic] | None = None):
     """Build a :class:`~rietx.schemas.Structure` from a parsed ``.pcr``.
 
@@ -3668,6 +3680,16 @@ def to_structure(model: FullProfModel, *, nuclear_only: bool = False,
     file's own value sits on it or past it (FullProf's answer rested on it,
     or FullProf rerun on the file would hold it there),
     and ``FULLPROF_LIMITS_NOT_APPLIED`` (info) otherwise.
+
+    ``cell_limits=False`` drops the file's limits on the six cell entries,
+    which then come back unbounded, as the TOPAS reader's keyword of the same
+    name drops a ``.inp``'s own cell ``min``/``max``. It is for a refiner who
+    treats a cell limit as the author's search window rather than as part of
+    the model. Biso and March r limits keep applying, since the keyword names
+    the cell. No diagnostic is added for a cell limit dropped this way,
+    whether or not it would have applied: the drop is the caller's stated
+    act, so a report of it would tell the caller only what they asked for.
+    ``limit_readings(model)`` still lists every limit's landing.
 
     Five refusals, each naming what it would otherwise have dropped:
 
@@ -3987,6 +4009,11 @@ def to_structure(model: FullProfModel, *, nuclear_only: bool = False,
     # squares, so each is applied where the manual's mapping holds and the
     # rest are reported below (`limit_readings`).
     readings = limit_readings(model, built=phases)
+    if not cell_limits:
+        # the caller's own drop, so neither applied nor reported (docstring)
+        # (a cell value always names its entry, `phases.i.cell.k`)
+        readings = [r for r in readings
+                    if (r.path or "").split(".")[2:3] != ["cell"]]
     for reading in readings:
         if reading.applied:
             _set_bounds(phases, reading)
@@ -4523,6 +4550,42 @@ def _widths(phase, instrument: Instrument | None) -> list[float]:
             terms["gauss_size"]]
 
 
+def _limit_not_written(param: Parameter, number: int | None, entry: tuple,
+                       phase, restated: bool) -> str | None:
+    """Why a written cell edge's or Biso's bound cannot be a LINE-47 limit.
+
+    ``None`` where it can: the parameter is refined, so it has its own
+    codeword ``number`` (the writer never shares one), both ends are finite,
+    and :func:`read_fullprof_pcr` with :func:`limit_readings` would apply the
+    limit to the same entry, which this asks of the reader's own predicates
+    (:func:`_undefined_at`, :func:`_cell_entry_tied`) rather than restating
+    them. A cell entry and ``biso`` refine in FullProf's units (A, degrees,
+    B in A^2; manual p. 126), so the bound is written unchanged. ``entry`` is
+    ``("cell", key)`` or ``("atom", "biso")``; ``phase`` is the phase as
+    written, after any restatement on hexagonal axes.
+    """
+    kind, key = entry
+    if kind == "cell" and restated:
+        return ("the phase is written on hexagonal axes, which FullProf reads "
+                "for an R symbol, and a bound on a rhombohedral cell entry has "
+                "no counterpart there")
+    if number is None:
+        return ("it is held, and a .pcr limit names the number of a refined "
+                "parameter's codeword (LINE 47, manual p. 126)")
+    if not (math.isfinite(param.min) and math.isfinite(param.max)):
+        return ("it is one-sided, and a .pcr limit is an interval with two "
+                "finite ends")
+    if not param.min <= param.value <= param.max:
+        return (f"the value {param.value:g} lies outside it, and the reader "
+                f"applies no limit its value lies outside")
+    if kind == "cell":
+        limit = ParameterLimit(number=number, low=param.min, high=param.max,
+                               ibound=0)
+        return (_undefined_at(entry, None, limit)
+                or _cell_entry_tied(None, key, phase))
+    return None
+
+
 def from_structure(structure: Structure, *,
                    instrument: Instrument | None = None,
                    diagnostics: list[Diagnostic] | None = None,
@@ -4599,6 +4662,22 @@ def from_structure(structure: Structure, *,
     than two emission lines, a first line of weight 0, a negative second
     weight (a negative ``Ratio`` is FullProf's flag for a second U, V, W
     block), and a non-finite wavelength, weight or width, each by its field.
+
+    **Bounds on the cell and on ``biso``** travel as ``Nre`` hard limits
+    (LINE 47, manual p. 126), one per bounded entry on that entry's own
+    codeword number, in FullProf's units, which are rietx's for these entries
+    (Å, degrees, B in Å²). They are the entries :func:`to_structure` applies a
+    limit to, so a ``Structure`` that reader bounded, written and read back,
+    has the same bounds (FullProf holds them in least squares too:
+    ``docs/practice.md`` § Limits a control file declares). A bound a limit
+    cannot carry is named, one ``FULLPROF_LIMITS_NOT_WRITTEN`` (info) each
+    when ``diagnostics=`` is a list (:func:`_limit_not_written`): on a held
+    parameter, which has no codeword number; a one-sided bound; a cell entry
+    rietx ties or fixes by the space group, where the reader would bind
+    nothing with it; and a rhombohedral cell restated on hexagonal axes. A
+    bound on any other entry (an occupancy, a scale, a width) is not written
+    and not named: :func:`to_structure` rebuilds those entries with the
+    schema's own floors and never bounds them from a limit.
 
     Every free parameter gets its **own** codeword number
     (``10 * n + 1``, `n` counting up from 1), never a shared tie: a
@@ -4767,6 +4846,18 @@ def from_structure(structure: Structure, *,
     def _free_or_held(param: Parameter) -> float:
         return _code() if param.vary else 0.0
 
+    #: (path, name, Parameter, codeword number or None, entry, phase,
+    #: restated) per cell edge and Biso written with a finite bound.
+    bounded: list[tuple] = []
+
+    def _bounded_code(param: Parameter, path: str, name: str, entry: tuple,
+                      phase, restated: bool) -> float:
+        code = _free_or_held(param)
+        if math.isfinite(param.min) or math.isfinite(param.max):
+            bounded.append((path, name, param, counter[0] if code else None,
+                            entry, phase, restated))
+        return code
+
     body: list[str] = []
     #: LINE 12, ``NAM`` → (DFP, DFPP, ITY): on a neutron file an isotope's b
     #: (10⁻¹² cm, ITY 0); on an X-ray file every Typ's f′/f″ (ITY 2).
@@ -4856,7 +4947,7 @@ def from_structure(structure: Structure, *,
         body.append(" ".join(repr(phase_control[k]) for k in _PHASE_FIELDS))
         body.append(bare)
 
-        for atom, typ in zip(phase.atoms, typs, strict=True):
+        for j, (atom, typ) in enumerate(zip(phase.atoms, typs, strict=True)):
             xyz = np.array([atom.x.value, atom.y.value, atom.z.value], float)
             multiplicity = len(expand_positions(sg, xyz))
             occ = multiplicity / general
@@ -4865,8 +4956,12 @@ def from_structure(structure: Structure, *,
                        f"{occ!r}")
             # Occ carries no vary state on our side (to_structure discards the
             # column entire), so its own codeword is held.
-            body.append(" ".join(repr(_free_or_held(p)) for p in
-                                 (atom.x, atom.y, atom.z, atom.biso)) + " 0.0")
+            codes = [_free_or_held(p) for p in (atom.x, atom.y, atom.z)]
+            codes.append(_bounded_code(
+                atom.biso, f"phases.{index}.atoms.{j}.biso",
+                f"Biso_{atom.label}_ph{index + 1}", ("atom", "biso"), phase,
+                restated))
+            body.append(" ".join(repr(c) for c in codes) + " 0.0")
 
         # Scale/shape line: `scale` is the phase's own, everything else is a
         # profile term no Structure carries, so it is inert and held.
@@ -4882,15 +4977,33 @@ def from_structure(structure: Structure, *,
         cell_params = (phase.cell.a, phase.cell.b, phase.cell.c,
                        phase.cell.alpha, phase.cell.beta, phase.cell.gamma)
         body.append(" ".join(repr(p.value) for p in cell_params))
-        body.append(" ".join(repr(_free_or_held(p)) for p in cell_params))
+        body.append(" ".join(
+            repr(_bounded_code(p, f"phases.{index}.cell.{key}",
+                               f"Cell_{key}_ph{index + 1}", ("cell", key),
+                               phase, restated))
+            for key, p in zip(("a", "b", "c", "alpha", "beta", "gamma"),
+                              cell_params, strict=True)))
         # Pref/Asy line: preferred orientation and asymmetry, inert.
         body.append("0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0")
         body.append("0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0")
 
+    # LINE 47 (p. 126): NUMPAR LowLIMIT HighLIMIT Step IBOUND NAMPAR, a hard
+    # box (IBOUND 0) on the bounded entry's own codeword number; Step is read
+    # only by simulated annealing (Cry = 3), which this file does not ask for.
+    limits: list[str] = []
+    #: (path, Parameter, why) per bound no limit can carry.
+    unwritten: list[tuple] = []
+    for path, name, param, number, entry, phase, restated in bounded:
+        why = _limit_not_written(param, number, entry, phase, restated)
+        if why is None:
+            limits.append(f"{number} {param.min!r} {param.max!r} 0.0 0 {name}")
+        else:
+            unwritten.append((path, param, why))
+
     lines: list[str] = [f"COMM Written by {DIST_NAME}.io.projects.fullprof.write_fullprof_pcr"]
     control = dict(job=job, npr=7, nph=len(structure.phases), nba=2, nex=0,
                    nsc=len(user_scatterers), nor=0, dum=0, iwg=0, ilo=0, ias=0, res=0, ste=0,
-                   nre=0, cry=0, uni=0, cor=0, opt=0, aut=0)
+                   nre=len(limits), cry=0, uni=0, cor=0, opt=0, aut=0)
     lines.append(" ".join(str(control[k]) for k in _CONTROL_FIELDS))
     lines.append(" ".join("0" for _ in _OUTPUT_FIELDS))
     # The instrument's wavelengths (`_radiation`), or Cu Kα1/Kα2 from the
@@ -4921,6 +5034,18 @@ def from_structure(structure: Structure, *,
     # codewords this writer actually handed out.
     lines.append(str(counter[0]))
     lines.extend(body)
+    # LINE 47 follows the phase loop (`_read_trailing`).
+    if limits:
+        lines.append("! Limits for selected parameters:")
+        lines.extend(limits)
+    if diagnostics is not None:
+        for path, param, why in unwritten:
+            diagnostics.append(Diagnostic(
+                level="info", code="FULLPROF_LIMITS_NOT_WRITTEN", where=[path],
+                value=param.value,
+                message=(f"The bound [{param.min:g}, {param.max:g}] on {path} "
+                         f"is not written to the .pcr: {why}. Read back, the "
+                         f"parameter has no bound.")))
     if diagnostics is not None and rhombohedral:
         diagnostics.append(rhombohedral_restated_diagnostic(
             rhombohedral, code="FULLPROF_RHOMBOHEDRAL_RESTATED", program="FullProf"))

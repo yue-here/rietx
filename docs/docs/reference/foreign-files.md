@@ -79,7 +79,7 @@ It is not one shape with blanks where a file was silent, because a blank reads a
 | Format | Keywords |
 |---|---|
 | TOPAS `.inp` | `dataset=` picks one dataset of a multi-dataset file. `scale=` is `"file"` (the default) or `"rietx"`, which converts TOPAS's scale. `constraints=` collects the ties the file states. `aniso=True` builds a stated displacement tensor, which is otherwise refused. `cell_limits=False` drops the file's own cell bounds. `magnetic_symmetry=` names a magnetic group the file states as a symbol ([Structure files](structure-files.md#reading-a-magnetic-phase)) |
-| FullProf `.pcr` | `nuclear_only=True` builds the nuclear phases alone where a magnetic phase does not map. `drop_parameter_ties=True` accepts the model without a codeword tie on an atom that would otherwise refuse |
+| FullProf `.pcr` | `nuclear_only=True` builds the nuclear phases alone where a magnetic phase does not map. `drop_parameter_ties=True` accepts the model without a codeword tie on an atom that would otherwise refuse. `cell_limits=False` drops the file's own `Nre` limits on the cell, with no diagnostic; the limits on `Biso` and March `r` still apply |
 | GSAS `.EXP` | `phase=` picks a phase by number |
 | GSAS-II `.gpx` | `phase=` picks a phase by name or by number |
 
