@@ -332,10 +332,12 @@ def block_collinearity(covariance, paths, held) -> tuple[float | None, list[tupl
         return 0.0, []
     from scipy.linalg import solve_triangular
 
+    from ..optimize import lapack
+
     # W = L⁻¹·P_BR, so W·Wᵀ-type products are P_BB^{-1/2}-whitened up to a rotation
     w = solve_triangular(chol, corr[:k, k:], lower=True)
-    m = w @ np.linalg.pinv(corr[k:, k:], hermitian=True) @ w.T
-    r2_max = float(min(max(np.linalg.eigvalsh(0.5 * (m + m.T))[-1], 0.0), 1.0))
+    m = w @ lapack.pinv(corr[k:, k:]) @ w.T
+    r2_max = float(min(max(lapack.eigvalsh(0.5 * (m + m.T))[-1], 0.0), 1.0))
     r2_j = np.clip(np.einsum("ij,ij->j", w, w), 0.0, 1.0)
     order = np.argsort(-r2_j, kind="stable")[:3]
     return r2_max, [(paths[rest[j]], float(r2_j[j])) for j in order]
