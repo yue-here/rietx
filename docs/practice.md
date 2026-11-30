@@ -1970,6 +1970,77 @@ on a limit is a reported status everywhere. Constants that decide what counts as
 apart from those that steer the search, in configuration practice and in blind tests alike.
 Recall only, not checked: TOPAS, GSAS-II and EXPO annealing defaults; Johnson (2002); CASP rules.
 
+## A structure-free phase beside a structural one
+
+Surveyed 2026-11-30 for WP-2321.
+
+Evidence labels: **checked (source)** is code read in a source tree, **checked (manual)** is a manual or reference page read, **ran** is a run of the program (none were made), **inferred** is a reading that no page or line states.
+
+| Program | Mixed in one fit | Where the mode is set | The structure-free phase in QPA | PONKCS | Internal standard / amorphous |
+|---|---|---|---|---|---|
+| TOPAS 9 | Yes. `str`, `hkl_Is`, `xo_Is` and `d_Is` phases sit in one `xdd`. | Per phase, by phase type. In an `hkl_Is` phase, `lebail 1` makes it Le Bail and its absence makes it Pawley. | No weight percent for a non-`str` phase until the user defines one. A `dummy_str` linked to the phase's scale (quant-6.inp), or `MVW(m, v, w)` on an `xo_Is` phase, supplies cell mass and volume. | Not named in the reference. The mechanism exists: `xo_Is` or `hkl_Is` phase, a calibrated mass-volume constant, `dummy_str` link. | `spiked_phase_measured_weight_percent` gives `weight_percent_amorphous`. A `dummy_str` can carry a known amorphous composition. `degree_of_crystallinity` from areas. External standard by macro `K_Factor_*`. |
+| GSAS-II 5.8.4 | Yes. Pawley is per phase; Le Bail is per phase-histogram. | Phase > General: "Do Pawley refinement?" (`doPawley`). Phase > Data tab, per histogram: Le Bail button (`LeBail`). | Pawley phase: skipped in the mass-fraction sums. Le Bail phase: no weight fraction printed, but its mass times stored scale still enters the normaliser. | Not found. | Not found. |
+| FullProf 8.20 | Yes, by the manual's wording. | Per phase, `Jbt` on line 19 of that phase's block. 2 = profile matching with fixed scale and refined intensities. 3 = fixed relative intensities, refined scale. | `ATZ` (line 19) is a user coefficient for the weight percent. The manual's weight-fraction formula assumes Z, M, V known. For `Jbt` = 2 the manual says nothing. | Not named. `Jbt` = 3 with a fixed intensity file is the nearest mechanism. | No keyword found. |
+| MAUD 3.07 | Yes, by the class structure. | Per phase, subordinate model `_riet_structure_factor_extractor` (default "Le Bail"). | Not checked. | Not checked. | Not checked. |
+
+### TOPAS
+
+The Technical Reference calls `str`, `xo_Is`, `d_Is` and `hkl_Is` "phases", and lists them as alternatives inside one `xdd` (**checked (manual)**; reference text near "str, xo_Is, d_Is and hkl_Is are referred to as phases"). The `hkl_Is` phase generates hkl positions from a space group and gives each reflection an intensity parameter that starts at 1. If `lebail` is not defined, those intensities get the refinement code `@`, so the phase is a Pawley phase. With `lebail 1` they are extracted by the Le Bail iteration (**checked (manual)**; entries `hkl_Is` and "Pawley and Le Bail extraction", examples lebail1.inp and pawley1.inp). The choice therefore lives in the phase block. A `str` phase and an `hkl_Is` phase can share a pattern. I did not run a fit to confirm that both appear in one `xdd` without complaint, but the reference describes the phases as interchangeable members of one list (**inferred** for the run, **checked (manual)** for the listing).
+
+Quantification is defined for `str` phases by w_p = Q_p / sum Q, with Q_p = S_p M_p V_p / B_p (S scale, M cell mass, V cell volume, B Brindley factor), (**checked (manual)**, "QUANT Keywords"). The reference states that a phase without lattice parameters or sites needs `cell_volume`, `cell_mass` and `phase_MAC` defined for weight percent to be calculated, and shows `xo_Is` with `MVW(654, 230, 0)` as valid. "This allows for the incorporation of non-structural phases in quantitative analysis" (**checked (manual)**, Brindley section). For `hkl_Is` the reference gives a different route. "If a calibration constant has been determined relating the hkl_Is intensities to the scale parameter of the hkl_Is phase", a `dummy_str` with `scale = hkl_scale;` and `MVW(0,0,0)` carries the quantification (**checked (manual)**, "Quant using hkl_Is or other non-str phases", quant-6.inp). The `dummy_str` mass and volume come from its chemistry and cell, so the calibration constant is folded into the relation between the two scales. The reference does not say how the constant is determined.
+
+PONKCS is absent by name (zero hits for the string in the extracted reference). Bruker's own slides give the TOPAS input for a peaks phase: an `xo_Is` phase with `MVW(394.583, 1.0000, 52.404)`, refinable scale, and fixed `xo` and `I` pairs (**checked (secondary source)**, Bruker slides at the eighth ICDD Pharmaceutical Powder X-ray Diffraction Symposium, listed under Scarlett & Madsen below). In that example the mass slot of `MVW` carries the calibrated product and the volume slot is 1.0.
+
+Internal standard and amorphous content are spelled `spiked_phase_measured_weight_percent` (the known weight percent of the spike in the mixture), which yields `weight_percent_amorphous`, `corrected_weight_percent` and a corrected elemental composition (**checked (manual)**, QUANT keywords and "Amorphous phase composition"). Only one phase per `xdd` may carry the spike. A known amorphous chemistry is described by a `dummy_str` with `Known_Weight_Percent(w)` and `MVW(0,0,0)`. `degree_of_crystallinity` is 100 x crystalline area / (crystalline + amorphous area), with phases marked `amorphous_phase` counted as amorphous. The external-standard method of O'Connor and Raven (1988) is shipped as macros (`K_Factor_MAC_K`, `K_Factor_WP`).
+
+### GSAS-II 5.8.4
+
+Pawley is a phase flag, `General['doPawley']`. Le Bail is a phase-histogram flag, `Phases[p]['Histograms'][h]['LeBail']`. Both are read in `GSASIIstrIO.py:3019-3027`. A Pawley phase sets its Le Bail flag to False ("Pawley supercedes LeBail", line 3020). Any other phase takes the stored per-histogram value (line 3027), so a Le Bail phase and a Rietveld phase can share a histogram, and the same phase can be Le Bail in one histogram and Rietveld in another (**checked (source)**). The forward model uses the flags per phase: `GSASIIstrMath.py:3782-3783` copies the extracted Fobs² into the calculated column when `LeBail` is set, and `GSASIIstrMath.py:4023` runs the structure-factor correction only when neither flag is set (**checked (source)**).
+
+The GUI controls are the "Do Pawley refinement?" checkbox (`GSASIIphsGUI.py:12418`, also `:2357`, in the Pawley sizer) and the "Start Le Bail extraction?" button on the phase's Data tab (`GSASIIddataGUI.py:955-960`, toggle at `:869-879`). Turning Pawley on clears the Le Bail flag in every histogram and the `newLeBail` control (`GSASIIphsGUI.py:2336-2338`, `:12481-12483`) (**checked (source)**). With Le Bail on, the scale ("Phase fraction") control is hidden and its refine flag is forced off (`GSASIIddataGUI.py:989-993`) (**checked (source)**).
+
+Weight fractions come from `calcMassFracs` (`GSASIIstrMath.py:5204-5266`), called at `GSASIIstrIO.py:3601`. The first loop skips magnetic and Pawley phases and sums mass x scale over the rest (`:5224-5232`). It does not test the Le Bail flag. So a Le Bail phase that has atoms contributes its `General['Mass']` (summed from atoms, `GSASIIstrIO.py:2586, 2661`) times its stored, unrefined scale to the normaliser (**checked (source)** for the code path, **inferred** for the effect, since I did not run a mixed fit). The output writer then prints "Performed LeBail extraction" instead of a weight fraction for that phase (`GSASIIstrIO.py:3636-3637`) (**checked (source)**). A guard returns nothing when the mass sum is under 1.0, with the comment "no atoms; probable LeBail" (`:5250`). The Data-tab "Wt. fraction" label has no Le Bail or Pawley test (`GSASIIddataGUI.py:125-129`, via `GSASIIpwd.py:75-93`).
+
+A probable defect: the second loop's Pawley test reads `Phases[phase]` (`GSASIIstrMath.py:5247`) where the loop variable is `phasej`. `phase` is left over from the first loop. If the last phase of the first loop is Pawley, every phase is skipped and no fractions are returned. I did not run it (**checked (source)**, effect **inferred**). Per the project's rule, this belongs in the WP, not fixed anywhere.
+
+No PONKCS, internal-standard or amorphous-content code exists in the `*.py` files of the 5.8.4 tree (**checked (source)**, case-insensitive search for "ponkcs", "internal standard", "amorphous").
+
+### FullProf 8.20
+
+`Jbt` is on line 19 of each phase's block ("Structure factor model and refinement method for the phase", PDF p. 89). Values: 0 Rietveld; 2 profile matching with constant scale and refined intensities; -2 as 2 with |F| in the hkl file; 3 constant relative intensities with refinable scale (requires `Irf` = 2); -3 as 3 with |F| given; 4 rigid body; 5 conical magnetic; 10 and 15 combined cases (**checked (manual)**). Blocks of lines 18 to 46 repeat for every phase (PDF p. 87). The `Dum` flag text covers "some of the phases treated with Profile Matching modes", which assumes a fit with some phases in profile-matching mode and others not (**checked (manual)**, PDF p. 68). `Ias` is forced to 1 "if Jbt=2 for one phase" (PDF p. 68). Together they say that phases with different `Jbt` coexist. I did not run a mixed `.pcr` (**inferred** for "coexist without error").
+
+The manual states the profile-matching procedure: for `Jbt` = 2 the scale is not allowed to vary and all hkl allowed by the space group are included. For `Jbt` = 3 the intensities are fixed and the scale varies, and the run is faster because no structure factors are computed (PDF p. 15) (**checked (manual)**). `Jbt` = -3 with `Irf` = 2 and a file of Fcalc values (`Hkl` = 5 output) is described as a way to do quantitative analysis without recalculating structure factors (PDF p. 11) (**checked (manual)**).
+
+QPA is W_j = S_j Z_j M_j V_j / t_j divided by the same sum over phases, with Brindley factor t (PDF p. 31), and `ATZ` is the per-phase coefficient Z M_w f² / t (PDF p. 91) (**checked (manual)**). The manual's QPA section requires "structure factors must be correctly calculated" (PDF p. 31). It says nothing about a `Jbt` = 2 phase in this sum, where the scale is held. A weight fraction from a profile-matched phase would need the user to supply `ATZ` and a meaningful scale, which `Jbt` = 3 allows (**inferred**). The manual gives no calibration procedure and does not name PONKCS. It has no entry for an amorphous content or an internal standard (zero hits for "amorphous" and "internal standard" in the converted text of all 7095 lines).
+
+### MAUD 3.07
+
+The phase class lists `_riet_structure_factor_extractor` among its subordinate models (`Phase.java:74-75, 102-103`), with `structureFactorExtractorID = 10` (`:141`) and a default of "Le Bail" (`:338`). The Le Bail class is `StructureFactorLeBailExtractor` (`sfm/`), with controls `_riet_lebail_iteration_max`, `_riet_lebail_error_max`, `_riet_lebail_range_factor`, `_riet_lebail_use_bkg`, `_riet_lebail_summation_delta` and `_riet_lebail_use_previous_factors` (**checked (source)**, v3.07). The extractor choice is per phase, so phases with different extractors share one analysis (**inferred** from the class layout). Weight fraction, PONKCS and amorphous handling were not examined.
+
+### Scarlett & Madsen (2006)
+
+The paper is not in Yue's Zotero library or on this machine (`paper-reader find` for author, year, title words and "PONKCS" returned nothing for it). I did not fetch the full text from a copy-sharing site. What follows comes from the Bruker presentation at the eighth ICDD Pharmaceutical Powder X-ray Diffraction Symposium (Bruker AXS, "PONKCS", slides that cite the paper), so it is a secondary source and every number below is the slides' (**checked (secondary source)**; the paper's pages and its own accuracy tables are **not determined**).
+
+The method replaces the unknown Z M V of a phase with a calibration constant. The classic relation is W_a = S_a (ZMV)_a / sum_k S_k (ZMV)_k, with W the weight fraction, S the Rietveld scale, Z the number of formula units per cell, M the formula mass and V the cell volume (Hill and Howard 1987). The unknown phase a is described by a fixed set of peaks, either an hkl phase from a Pawley or Le Bail fit when the phase can be indexed, or a peaks phase when it cannot. Positions and intensities are fixed from a fit to the pure phase, and the group is scaled as one entity. The constant (ZMV)_a then has no physical meaning. It is calibrated on a mixture of weighed amounts of a (W_a) and a standard s (W_s), whose structure is known:
+
+W_a / W_s = S_a (ZMV)_a / (S_s (ZMV)_s), so (ZMV)_a = (W_a / W_s) (S_s / S_a) (ZMV)_s.
+
+W_a and W_s are known from weighing, (ZMV)_s from the standard's structure, and S_a and S_s from the Rietveld fit of the calibration mixture. Prerequisites listed on the slides: the phase is available as a pure specimen (or as the main phase of a specimen whose impurities can be quantified), a synthetic mixture with known amounts of the unknown and a standard can be prepared, and the unknown phase in the real samples must not differ much from the pure specimen used to derive the intensities. In TOPAS the constant goes into `MVW`, with the volume slot set to 1.0.
+
+Accuracy figures on the slides: a blast-furnace slag in three cement mixtures with reference values 25.0, 67.0 and 72.0 wt% was measured five times each, giving means 25.1, 67.2 and 71.7 wt% with a standard deviation of 0.2 wt% (Bruker D4 ENDEAVOR, LynxEye detector). That is a mismatch to the weighed value of 0.1, 0.2 and 0.3 wt% on one set of samples, and 0.2 wt% is the repeatability across five runs of one sample. The slides do not give the paper's own mismatch table for corundum, zincite and fluorite, or for nontronite. The slides also state that amorphous and disordered phases "can be quantified with the same accuracy and precision as crystalline phases" (a vendor statement, not a measurement I checked).
+
+### Practice adds up to
+
+rietx sets the mode per fit (`Refinement.fit(mode=...)`). TOPAS sets it per phase by phase type, GSAS-II per phase (Pawley) or phase-histogram (Le Bail), FullProf per phase (`Jbt`), MAUD per phase (extractor). Four programs mix modes in one fit; none sets it per fit. In both TOPAS and GSAS-II a structure-free phase has no weight fraction of its own accord, so the user supplies the mass and volume (TOPAS) or accepts a normaliser that includes or skips it (GSAS-II).
+
+Not determined:
+- The text of Scarlett & Madsen (2006) itself: its equation numbering, its test mixtures and its accuracy tables. It is not in the library, and I did not take it from a copy-sharing site.
+- Whether TOPAS runs a `str` phase and an `hkl_Is` phase in one `xdd` with no warning (read, not run), and what the GUI shows.
+- The GSAS-II effect of a Le Bail phase on the other phases' weight fractions, and the stale-variable behaviour at `GSASIIstrMath.py:5247` (read, not run).
+- FullProf's handling of a `Jbt` = 2 phase inside the QPA sum, and whether a mixed-`Jbt` `.pcr` runs cleanly (manual read only).
+- MAUD's weight-fraction computation, PONKCS support and amorphous handling.
+- How TOPAS users derive the calibration constant in the reference's own words (the reference states a constant "has been determined" without describing it).
+
 ## Sources
 
 Line numbers are at the versions above. RIETAN-FP's and FullProf's manuals are cited by
@@ -2053,3 +2124,11 @@ Naming an atom (WP-2140, read 2026-11-16):
   Heuristics* 1, 33-42. Bartz-Beielstein et al. (2020), arXiv 2007.03488. Altomare et al., ITC
   Vol. H ch. 3.4. Gurobi reference (status codes, MIPGap, PoolSolutions). SAT Competition 2024
   rules. FOX manual, objcryst-fox.readthedocs.io, manual-algorithms.
+
+A structure-free phase beside a structural one (WP-2321, read 2026-11-30):
+
+- TOPAS Technical Reference v9, https://topas-academic.com/technical_reference, decoded plain text: the phase list (`str`, `xo_Is`, `d_Is`, `hkl_Is`), `hkl_Is`, "Pawley and Le Bail extraction", QUANT keywords, the Brindley section (`MVW` on an `xo_Is` phase), "Quant using hkl_Is or other non-str phases" (quant-6.inp), "Amorphous phase composition"
+- GSAS-II 5.8.4, `~/Code/rietx-bench/tools/gsas2/GSAS-II-5.8.4/GSASII/`: `GSASIIstrIO.py:3019-3027` (the two flags), `:3601`, `:3636-3637`; `GSASIIstrMath.py:3782-3783`, `:4023`, `:5204-5266` (`calcMassFracs`; the stale `phase` at `:5247`); `GSASIIphsGUI.py:2336-2338`, `:12418`, `:12481-12483`; `GSASIIddataGUI.py:125-129`, `:869-879`, `:955-960`, `:989-993`
+- FullProf 8.20 manual `~/Code/rietx-bench/tools/fullprof/files/Docs/FullProf_Manual.pdf`: PDF pp. 11, 15, 31, 68, 87, 89, 91
+- MAUD 3.07, github `luttero/maud` tag v3.07: `Phase.java:74-75, 102-103, 141, 338`; `sfm/StructureFactorLeBailExtractor`
+- Bruker AXS, "PONKCS", slides at the eighth ICDD Pharmaceutical Powder X-ray Diffraction Symposium (secondary source for Scarlett & Madsen 2006, whose text was not read)
