@@ -644,7 +644,7 @@ what it costs here.
       acceptance case. Re-rate 2314-2316 on it.
       *Done 2026-11-30: the maintainer handed the case to the runner. It is
       unpublished, so its drivers live outside the tree
-      (`~/rietx-local-data/largecell-capillary/wp2317/`, README there), and the
+      (in the local data root, README there), and the
       tree cites it as "the user's large-cell two-phase capillary case", with
       times and ratios only. Re-rated: 2314 does not bear on it (Pawley, no
       structural parameter free); 2315 carries its sparse-path loss (§ Inherited
@@ -880,7 +880,7 @@ generality review was owed and the fast suite was not re-run.
    differ by rule as well as by method, so the per-cycle column is the
    like-for-like one.
 3. *The user's case is recorded outside both repositories' trees*
-   (`~/rietx-local-data/largecell-capillary/wp2317/`). Grounds: the brief
+   (the local data root). Grounds: the brief
    allows that root or rietx-bench's local-only config, and git on rietx-bench
    is refused from this worktree. The alternative was a local-only rietx-bench
    case.
