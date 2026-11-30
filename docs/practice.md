@@ -1265,6 +1265,73 @@ So no program reports a fit that leaned on the clamp, and a TOPAS Stephens fit c
 evidence that σ²(M) stayed positive. A protocol that refines ζ cannot be mirrored in rietx
 (WP-0503's fence).
 
+### σ²(M) < 0 in every program, and whether any holds it (WP-2317)
+
+Extended 2026-11-30 for WP-2317 (practice research). The question was what each program
+does when the Stephens sum σ²(M) = Σ S_HKL h^H k^K l^L goes negative at a reflection, and
+whether any program holds it non-negative during refinement. GSAS-II was read and run.
+FullProf was read and run. TOPAS's Technical Reference and wiki, the BGMN and RIETAN-FP
+manuals, MAUD's source and Stephens (1999) were read.
+
+| Program | What happens at σ²(M) < 0 | Constrains, reports or fails | Source | How settled |
+|---|---|---|---|---|
+| rietx | the width clamps to zero; the default LM driver holds σ²(M) ≥ 0 at every reflection as a linear inequality | constrains by default; `STEPHENS_STRAIN_NOT_POSITIVE` reports the clamped intensity share when the final coefficients sit outside the cone (under `solver="trf"`) | `least_squares.strain_cone_inequalities`, `optimize.lm` | checked (source) |
+| GSAS-II 5.8.4 | `np.sqrt(Sum)` returns NaN (`GSASIIstrMath.py:3265`). NaN then passes through `max(0.001, …)`, which returns 0.001 because a comparison with NaN is false (`:3901`, `:3903`). So the reflection's whole Gaussian and Lorentzian width, the instrument's included, falls to the 0.001 floor: a spike. The derivative carries Mγ/Sum, which is NaN (`:3406-3408`), so every Mustrain column holds NaN | fails. The SVD inversion of the normal matrix fails three times and the cycle gives up: "ouch #2 … giving up", "Refinement failed: SVD inversion failure" (`GSASIImath.py:281-296`). It neither constrains nor reports the sign. Its mustrain surface plot floors the sum at 0.01 for display only (`GSASIIplot.py:3751`, `GSASIIspc.py:3336`) | source above; PbSO₄ X-ray tutorial data (`tests/testinp`), Pnma, generalized mustrain | checked (source) and ran. On PbSO₄, one weak reflection (6 4 0) below zero moved Rwp by 0.003 % (34.484 against 34.487), yet a refinement started there failed outright. Moving S220 by 0.6 % of its value to the positive side converged (Rwp 22.39). A step that leaves only weak reflections negative is accepted on χ², and the next cycle fails (inferred from the same code path) |
+| GSAS-II developers (mailing list) | a negative S220 coefficient (one term, not the sum) | advice: "perhaps improbable"; fix it at zero or about 1, or restart from a small positive value, because least squares "will push a too large initial value negative … and then not be able to return it" (R. B. Von Dreele, gsas-ii list, 1 Nov 2022, mailman.aps.anl.gov/pipermail/gsas-ii/2022/000528.html) | list post | checked (manual) |
+| FullProf 8.20 | the Gaussian strain term enters H_G² as (1−ξ)²·D²_ST with D²_ST ∝ σ²(M)/M², linear in σ², so a negative σ² **subtracts** from the instrument's Gaussian variance with no clamp (manual p. 21). On the shipped `cuf1k.pcr` with S_220 set from −1.74 to −8, the .mic file gives (1 1 0) an observed Gaussian FWHM of 0.4809° against an instrumental 0.4912°, narrower than the resolution. What the Lorentzian ξ·D_ST does at σ² < 0 was not determined | reports, coarsely: each cycle prints "W A R N I N G: negative GAUSSIAN FWHM somewhere in pattern" and "The program continue…", only once the *total* H_G² goes negative. The .mic header blames the IRF for negative HG² or HL. A refinement started there "converged" in 5 cycles with S_220 moved by 1e-6 and Rwp 31.4 %, against 7.15 % from the shipped values. Its older formulations (`Str`=1,3 and Strain-Models 8, 10, 11) refine σ's and correlations, with corr = sin(P) holding each in [−1, 1] (pp. 29-30). That bounds each pair, which is necessary for a positive covariance and not sufficient. The Stephens S_HKL notation (`Str`=1, Strain-Model ≠ 0; p. 22, pcr p. 119) has no such bound | manual pp. 21-22, 29-30, 110, 119; runs | checked (manual) and ran. The shipped values themselves are positive on the whole sphere (minimum 0.137 over 2·10⁶ directions) |
+| TOPAS (Technical Reference V9) | no Stephens model and no mention of Stephens in the reference (grep). Its anisotropic examples bound each scalar coefficient with `min`/`max` (§20.17.2). For a tensor it does offer `ADPs_Keep_PD`, a macro that keeps an ADP matrix positive definite through eigenvalue-derived limits ("this can stabilize refinement", `adps` entry) | nothing for strain | TR V9, `adps` keyword and §20.17.2 | checked (manual) |
+| TOPAS wiki Stephens macros | `Sqrt(Max(mhkl, 0))`: a clamp to zero width, as rietx. `Stephens_tetragonal` wraps the sum in `Abs()` first. The S terms carry no bounds, and the worked example's s202 is negative. The page credits Stephens, Dinnebier and Leineweber | clamps silently; reports nothing | topas.awh.durham.ac.uk/doku.php?id=stephens_peakshape | checked (manual), re-read 2026-11-30; confirms the 2026-09-25 reading |
+| TOPAS on the user's large-cell capillary case | a contributor's six TOPAS fits: the refined quartic was negative along some directions in 5 of 6 | none | WP-2317 handover, 2026-11-30 | ran (by the contributor) |
+| MAUD 3.07 (Popa microstrain, `SizeStrainSymPopa`) | each coefficient enters as p·\|p\| (its signed square), and the width is √\|Σ\| | folds the sign like TOPAS's `Abs()`; reports nothing | luttero/maud v3.07, `src/it/unitn/ing/rista/diffr/sizestrain/SizeStrainSymPopa.java`, `getMicrostrain` (~line 336-347) | checked (source); described, not copied |
+| BGMN 4.2.23 | second-rank anisotropy (`B1=ANISO`, `k2=ANISO`): "a positively definite symmetrical matrix is introduced", and the widths come from the *square* of that matrix, so positive by construction. Fourth-rank `k2=ANISO4` (the Stephens-like tensor) states no such guarantee. `ANISO…^upperlimit` adds an upper bound | constrains the second-rank form by parameterisation; ANISO4 not stated | BGMN manual (2005), PDF p. 40 and p. 101 | checked (manual) |
+| RIETAN-FP 3.12 | Γ_a = (Σ S_HKL h^H k^K l^L)^½ (eq. 3.74), Appendix C per Laue class. No statement on a negative sum | not stated | manual pp. 34-35, 207 | checked (manual); not run |
+| Stephens (1999) | derives σ²(M) as Σ C_ij ∂M/∂α_i ∂M/∂α_j from a covariance matrix C (eq. 2), non-negative by construction. Refining the 15 grouped S_HKL directly (eq. 3) drops that guarantee, and the paper states no positivity requirement and proposes no enforcement. Its Table 2 values are all ≥ 0 (S121 = 0 ± 1·10⁻⁸) | none | J. Appl. Cryst. 32, 281-289, pp. 282-285 (PDF pp. 2-5) | checked (paper, via paper-reader) |
+
+**The practice.** No program holds σ²(M) ≥ 0 during a refinement. TOPAS's macros and MAUD
+clamp or fold the sign silently. FullProf lets a negative variance narrow a peak below the
+instrument, and warns only when the total Gaussian width goes negative. GSAS-II neither
+clamps nor warns: its refinement fails with an SVD error once any in-range reflection's sum
+is negative, so a GSAS-II fit never ends with a negative sum. Where a program does guarantee
+positivity, it does so by parameterising the tensor (BGMN's squared second-rank matrix,
+FullProf's correlation angles, TOPAS's `ADPs_Keep_PD` for ADPs), never for the fourth-rank
+Stephens form. rietx's constrained step is its own. No program reports how much of a fit
+leaned on the clamp.
+
+Leineweber, A. (2011), "Understanding anisotropic microstrain broadening in Rietveld
+refinement", Z. Kristallogr. 226, 905-923 (doi 10.1524/zkri.2011.1413), read from the PDF's
+text layer, the p. 912 bounds passage from the page image. Pages are journal pages.
+
+| Question | What the paper says | Page | How it bears on "off by default, opt-in, reported" |
+|---|---|---|---|
+| Is σ² < 0 physical? | No. The Stephens sum stands for a 6×6 covariance matrix of the metric quantities, whose correlations "must hold" −1 ≤ corr ≤ 1 (eq. 20). In the Cartesian form: "The values of the E_ijpq and the Z_ijpq parameters in Eq. (38) are bounded. It must hold that E1111, E1212 ≥ 0, since these parameters are variances. Moreover, −½E1111 ≤ E1122 ≤ E1111 is required by Eq. (28) and the requirement that the ⟨(Δε_hkl)²⟩ ≥ 0. The latter statement is equivalent with the statement that the covariance matrix is positive semidefinite." For cubic this gives Z1111 ≥ 0 and Z1122 ≥ −⅙Z1111; for hexagonal a lower limit Z1133 ≥ −⅓√(Z1111·Z3333) | 908, 912 (cropped), 912-913 | A fit with σ² < 0 at some hkl describes no strain distribution. Its S_HKL are fitting coefficients, not variances. This supports the diagnostic's "do not report the S_HKL as measured" and withholding derived strain for that phase |
+| Is σ² = 0 physical? | Yes, as a boundary. Fully anti-correlated strains give "a characteristic cone-shaped node in the tensor surface … on which the strains along the e1–e2 and e3 directions fully compensate each other". The cubic extremes give "zero-microstrain broadening for h00 reflections" or for hhh | 912-913 | A width clamped to exactly zero along a cone of directions can be real. Only the region below zero is unphysical. So the guard's one-sided test (zero on the cone, not outside it) matches the paper |
+| Does a sign check on S_HKL capture all of it? | Not stated as such. The paper says the 21 covariances cannot all be recovered from the widths: "an increase in e.g. ⟨Δ200Δ020⟩ can be compensated by a decrease in ⟨Δ110Δ110⟩", so the 21 terms are replaced by the 15 S_HKL | 909 | Inference, not the paper's: a non-negative ternary quartic is a sum of squares of quadratics (Hilbert 1888), so σ² ≥ 0 in every direction is the whole admissibility condition on the 15 S_HKL. rietx checks it at reflections in range only, which is weaker. Not checked against a source here |
+| Constrain, clamp or check afterwards? | No recommendation to constrain during refinement, no penalty, no clamp. The paper frames the bounds as tools for interpreting refined values: "Irrespective of whether the S_HKL or Z_ijpq parameters have been determined in the course of a Rietveld refinement … the first desire may be to inspect these refined parameters by some means", by "consideration of the properties of the covariance matrix/tensor in general", and by plotting the tensor surface. Its own worked example checks after the fit: "The fitted parameters were successfully tested for compatibility with univariateness" | 911, 920 | Consistent with "off by default, report afterwards". The paper treats admissibility as something the analyst tests on the result when strain values are wanted. It offers no evidence for or against holding it during the fit |
+| Abs() on the width | For the spherical-harmonic form, which expands ⟨(Δε)²⟩^½ (the standard deviation, eq. 44), "the 2nd-order polynomial changes its sign so that the absolute of Eq. (44) has to be considered" | 914 | The paper licenses an absolute value on the *standard deviation*, where the sign is a convention. It does not license an absolute value on the *variance*. TOPAS's `Stephens_tetragonal` `Abs()` on the quartic sum (row above) therefore has no support here. A clamp to zero (rietx, TOPAS's `Max(mhkl,0)`) is the milder of the two |
+| What programs do | "Most Rietveld programs (e.g. GSAS, JANA 2000 and FullProf) have built-in (not modifiable by the user) options … Preferentially the S_HKL parametrisation is employed … Note, however, some deviation in 'prefactors'". TOPAS takes a user-defined model. Nothing on how any program handles σ² < 0. "For details on the actual numerical meaning of the refined parameters … the user is referred to the manuals of the employed software." It notes published tensor-surface plots made "with unreasonable scales" by the software used | 915-916, 911 | Adds nothing to the program survey above. The survey's finding that no program holds the cone stands |
+
+**Leineweber's verdict.** The paper does not change the picture. It states plainly that σ²(hkl) ≥ 0 is
+required for the S_HKL to be a variance (p. 912), so a fit leaning on the clamp yields
+coefficients that are not strain values. It recommends no enforcement during refinement and
+treats admissibility as a check on the refined result (pp. 911, 920). That fits "off by
+default, reported, opt-in for strain values". It argues for keeping the report and for
+withholding derived strain when the report fires.
+
+Not read: Popa (1998), Popa & Balzar (2002), Scardi & Leoni (2002) and
+Rodríguez-Carvajal, Fernández-Díaz & Martínez (1991). FullProf's Lorentzian branch at σ² < 0
+was not traced (closed code). RIETAN-FP was not run. Jana was not checked.
+
+**What rietx measured when it tried practice's default** (WP-2317, 2026-11-30). The
+maintainer ruled the cone off by default, behind a measurement gate. With the cone rows
+removed and nothing else changed, two of the test suite's Stephens fits came out worse: on
+the acridine IX known-answer pattern (simulated, so χ²_red 1 is reachable) χ²_red went from
+0.99 to 1.19, and the regular-hexagon arm on the same pattern from 1.89 to 6.57. In the
+hexagon arm the Biso stage ended `exhausted_fp64` (no step could lower the cost in fp64),
+where with the cone held it had converged on the shift test. The guard fired on both. The
+isotropic corundum control stays inside the cone when the cone is held, and left it
+without. So the cone stays on by default. The evidence and the large-cell timings are in
+WP-2317's handover entry of that date.
+
 ## Testing the residual for serial correlation
 
 Surveyed 2026-11-04 for WP-2086, which reads Hill & Flack's test as a decision. Their paper
@@ -2019,22 +2086,23 @@ The phase class lists `_riet_structure_factor_extractor` among its subordinate m
 
 ### Scarlett & Madsen (2006)
 
-The paper is not in Yue's Zotero library or on this machine (`paper-reader find` for author, year, title words and "PONKCS" returned nothing for it). I did not fetch the full text from a copy-sharing site. What follows comes from the Bruker presentation at the eighth ICDD Pharmaceutical Powder X-ray Diffraction Symposium (Bruker AXS, "PONKCS", slides that cite the paper), so it is a secondary source and every number below is the slides' (**checked (secondary source)**; the paper's pages and its own accuracy tables are **not determined**).
+Read 2026-11-30 from the PDF in Yue's Zotero library (journal pp. 278-284). No checked conversion existed, so the numbers below are read from the page images and are not cross-checked. Every bias is read off a plot, to about 0.05 wt% (**checked (paper)**).
 
-The method replaces the unknown Z M V of a phase with a calibration constant. The classic relation is W_a = S_a (ZMV)_a / sum_k S_k (ZMV)_k, with W the weight fraction, S the Rietveld scale, Z the number of formula units per cell, M the formula mass and V the cell volume (Hill and Howard 1987). The unknown phase a is described by a fixed set of peaks, either an hkl phase from a Pawley or Le Bail fit when the phase can be indexed, or a peaks phase when it cannot. Positions and intensities are fixed from a fit to the pure phase, and the group is scaled as one entity. The constant (ZMV)_a then has no physical meaning. It is calibrated on a mixture of weighed amounts of a (W_a) and a standard s (W_s), whose structure is known:
+The method keeps Hill & Howard's (1987) weight fraction, W_α = S_α(ZMV)_α / Σ_k S_k(ZMV)_k (eq. 1, p. 279). It replaces the unknown phase's ZMV with an empirical "phase constant" (p. 279). The unknown is a set of peaks scaled as one entity (p. 279). Where the phase indexes it is an "hkl phase": positions from the cell and space group, intensities from a Le Bail fit of the pure phase (p. 279, p. 281). Where it does not index it is a "peaks phase" from peak fitting, its peak widths tied to one size codeword (p. 281). Intensities measured elsewhere first have the Lorentz-polarisation factor divided out (eqs. 3 and 4, p. 279). The calibration mixture holds weighed amounts W_α of the unknown and W_s of a standard of known structure (eq. 5, p. 280):
 
-W_a / W_s = S_a (ZMV)_a / (S_s (ZMV)_s), so (ZMV)_a = (W_a / W_s) (S_s / S_a) (ZMV)_s.
+(ZMV)_α = (W_α/W_s)·(S_s/S_α)·(ZMV)_s (eq. 6, p. 280).
 
-W_a and W_s are known from weighing, (ZMV)_s from the standard's structure, and S_a and S_s from the Rietveld fit of the calibration mixture. Prerequisites listed on the slides: the phase is available as a pure specimen (or as the main phase of a specimen whose impurities can be quantified), a synthetic mixture with known amounts of the unknown and a standard can be prepared, and the unknown phase in the real samples must not differ much from the pure specimen used to derive the intensities. In TOPAS the constant goes into `MVW`, with the volume slot set to 1.0.
+The constant "has no physical meaning", and TOPAS takes it with V set to 1 (p. 280). For an hkl phase the cell gives V, so (ZM)_α = (W_α/W_s)·(S_s/S_α)·(ZMV)_s/V_α (eq. 9, p. 282). A measured density gives a "true" ZM (eq. 7), and rescaling the intensities by ZM_true/ZM_α is "purely cosmetic" (p. 280). The method needs three things (p. 279): a pure specimen of the phase, or one where it is the main phase; a mixture where the unknown and an internal standard can both be quantified; and an unknown that does not vary much from that specimen.
 
-Accuracy figures on the slides: a blast-furnace slag in three cement mixtures with reference values 25.0, 67.0 and 72.0 wt% was measured five times each, giving means 25.1, 67.2 and 71.7 wt% with a standard deviation of 0.2 wt% (Bruker D4 ENDEAVOR, LynxEye detector). That is a mismatch to the weighed value of 0.1, 0.2 and 0.3 wt% on one set of samples, and 0.2 wt% is the repeatability across five runs of one sample. The slides do not give the paper's own mismatch table for corundum, zincite and fluorite, or for nontronite. The slides also state that amorphous and disordered phases "can be quantified with the same accuracy and precision as crystalline phases" (a vendor statement, not a measurement I checked).
+Example 1 (pp. 280-282) is the IUCr CPD round robin's sample 1. Corundum is the unknown, fluorite a known impurity, and zincite the standard, at 15.25 wt% in mixture 1e. Table I gives 1e's weighed amounts (corundum 55.12, fluorite 29.62, zincite 15.25 wt%) and refined scales (0.352001, 0.004444, 0.015053). It also gives ZM and V for fluorite (312.2, 163.1 Å³) and zincite (162.8, 47.609 Å³). Calibrated on 1e and applied to all eight mixtures, the hkl phase's bias (weighed minus measured) stays within about ±0.35 wt% for all three phases (Fig. 4). The peaks phase stays within about −0.45 to +0.6 wt% (Fig. 5); its largest is corundum at 27 wt%. Example 2 (pp. 282-284) is nontronite, a clay whose published structure misplaces its first peak, calibrated on a 50/50 mixture with corundum. Its bias reaches about 2.1 wt% (Fig. 8), which the authors call "not excessive" given the mineral's variability.
+
+Bruker's slides at the eighth ICDD Pharmaceutical Powder X-ray Diffraction Symposium add one figure, from a secondary source. A blast-furnace slag in three cement mixtures at 25.0, 67.0 and 72.0 wt% was measured at 25.1, 67.2 and 71.7 wt%, with a standard deviation of 0.2 wt% over five runs.
 
 ### Practice adds up to
 
 rietx sets the mode per fit (`Refinement.fit(mode=...)`). TOPAS sets it per phase by phase type, GSAS-II per phase (Pawley) or phase-histogram (Le Bail), FullProf per phase (`Jbt`), MAUD per phase (extractor). Four programs mix modes in one fit; none sets it per fit. In both TOPAS and GSAS-II a structure-free phase has no weight fraction of its own accord, so the user supplies the mass and volume (TOPAS) or accepts a normaliser that includes or skips it (GSAS-II).
 
 Not determined:
-- The text of Scarlett & Madsen (2006) itself: its equation numbering, its test mixtures and its accuracy tables. It is not in the library, and I did not take it from a copy-sharing site.
 - Whether TOPAS runs a `str` phase and an `hkl_Is` phase in one `xdd` with no warning (read, not run), and what the GUI shows.
 - The GSAS-II effect of a Le Bail phase on the other phases' weight fractions, and the stale-variable behaviour at `GSASIIstrMath.py:5247` (read, not run).
 - FullProf's handling of a `Jbt` = 2 phase inside the QPA sum, and whether a mixed-`Jbt` `.pcr` runs cleanly (manual read only).
@@ -2131,4 +2199,5 @@ A structure-free phase beside a structural one (WP-2321, read 2026-11-30):
 - GSAS-II 5.8.4, `~/Code/rietx-bench/tools/gsas2/GSAS-II-5.8.4/GSASII/`: `GSASIIstrIO.py:3019-3027` (the two flags), `:3601`, `:3636-3637`; `GSASIIstrMath.py:3782-3783`, `:4023`, `:5204-5266` (`calcMassFracs`; the stale `phase` at `:5247`); `GSASIIphsGUI.py:2336-2338`, `:12418`, `:12481-12483`; `GSASIIddataGUI.py:125-129`, `:869-879`, `:955-960`, `:989-993`
 - FullProf 8.20 manual `~/Code/rietx-bench/tools/fullprof/files/Docs/FullProf_Manual.pdf`: PDF pp. 11, 15, 31, 68, 87, 89, 91
 - MAUD 3.07, github `luttero/maud` tag v3.07: `Phase.java:74-75, 102-103, 141, 338`; `sfm/StructureFactorLeBailExtractor`
-- Bruker AXS, "PONKCS", slides at the eighth ICDD Pharmaceutical Powder X-ray Diffraction Symposium (secondary source for Scarlett & Madsen 2006, whose text was not read)
+- Scarlett, N. V. Y. & Madsen, I. C. (2006), *Powder Diffr.* 21, 278-284, read from the PDF (eqs. 1-9, Table I, Figs. 4, 5 and 8)
+- Bruker AXS, "PONKCS", slides at the eighth ICDD Pharmaceutical Powder X-ray Diffraction Symposium (secondary source; its one slag figure only)

@@ -159,6 +159,32 @@ above, which come from lab and synchrotron single-phase patterns
 
 ### Inherited
 
+- **2026-11-30, from a user's benchmark against TOPAS: Le Bail from the skill's background seed
+  stays stuck where Pawley from the same start does not.** On a user's two-phase capillary
+  pattern, Le Bail at 5-55° ends at 3.1× the Rwp that Pawley reaches with the same plan. The
+  number is the same on `main` at `89a87d5ab` and on 1.13.0. TOPAS's Le Bail from the same start
+  lands within 3 % of rietx's Pawley. Four probes put the cause in the background's start:
+  - `auto_background(kind="chebyshev", seed=True)` seeds a flat line, and this pattern's
+    background is far from flat. The first partition hands the difference to the intensities.
+    The intensities are then frozen inside each stage, so the background stage has nothing to
+    pull it into shape, and no pass of the alternation recovers.
+  - With the Pawley answer's background and every other parameter at its seed, Le Bail lands
+    within 16 % of Pawley's Rwp. With the Pawley answer's other parameters and the seed
+    background, it lands at the stuck value again.
+  - From the Pawley answer's parameters with flat starting intensities, one partition lands
+    within 4 % of Pawley. So the partition itself works.
+  - Holding the background for a first stage, which is what fixed TOPAS's flat start, does not
+    help rietx.
+
+  At the stuck answer one phase's Lorentzian size width has grown to carry the misfit, and 774 of
+  its 886 reflections sit at zero intensity. Nothing fires except `LEBAIL_ALTERNATION_STOPPED`.
+  This is WP-1542's failure with a sloped background in place of a hump. WP-1542 closed it with
+  no finding under the 2026-11-03 ruling on Q1, and made the skill's rule 5 (`seed=True`,
+  co-refined) the protocol. Here that protocol is what failed. The case is evidence for decision
+  0. Pawley escapes because it solves the background and the intensities in one solve. TOPAS
+  escapes because it re-partitions every cycle, which is route (b). Probes and per-stage numbers
+  are kept outside the tree with the user's data.
+
 - **2026-11-29, from [2076](2076-the-extinction-screen-names-a-wrong-class-at-a-correct-cell.md)
   at its close (PR #1738): the extinction screen's class fits are scored without reading their
   `status`.** Issue #1685 lists the screen among four ΔBIC callers that never read either fit's
@@ -194,7 +220,7 @@ above, which come from lab and synchrotron single-phase patterns
   and 5. A bug task beside the two absolute floors below.
 - **2026-11-27, from WP-2317: on a large cell Pawley is 3-7× faster than Le Bail
   and lands at a third of its Rwp.**
-  - Measured on a synthetic 12 × 36 × 4 Å cell (one run each, Linux, `[dev]`):
+  - Measured on a synthetic large cell (one run each, Linux, `[dev]`):
     Pawley 23.7 s, Rwp 0.045 against Le Bail 154.9 s, Rwp 0.151 at 899
     reflections; Pawley 125.4 s, 0.042 against Le Bail 351.8 s, 0.145 at 1 601.
   - WP-2317 puts Rule 5's Le Bail fence (R3) to the maintainer, including

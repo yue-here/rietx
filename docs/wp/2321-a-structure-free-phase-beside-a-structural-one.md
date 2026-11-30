@@ -45,23 +45,37 @@ has six limits, read from the `PeakComponent` docstring and 2108's handover entr
 Whether these limits cost a user anything is unmeasured. So the first task measures
 before anything is built.
 
-**PONKCS** (Scarlett & Madsen 2006). The method keeps Hill & Howard's weight
-fraction, W_a = S_a·(ZMV)_a / Σ_k S_k·(ZMV)_k, and replaces the unknown phase's
-Z·M·V with a calibrated constant. The phase is a fixed set of lines: an hkl phase
-from a Pawley or Le Bail fit of the pure phase where it indexes, or a peaks phase
-where it does not. Positions and relative intensities are fixed, and one scale S_a
-refines. The constant comes from one mixture of weighed amounts W_a of the phase and
-W_s of a standard of known structure: (ZMV)_a = (W_a/W_s)·(S_s/S_a)·(ZMV)_s. The
-constant has no physical meaning. The method needs a pure specimen of the phase,
-and the phase in later samples must not differ much from it. This paragraph comes
-from Bruker's slides at an ICDD symposium, a secondary source. The paper itself is not in the
-library, so the first PONKCS task reads it. The slides' one accuracy figure is a
-slag in cement at 25.0, 67.0 and 72.0 wt%, measured at 25.1, 67.2 and 71.7 wt% with a
-standard deviation of 0.2 wt% over five runs.
+**PONKCS** (Scarlett & Madsen 2006, read from the PDF; `docs/practice.md` carries
+the equations with their pages). The method keeps Hill & Howard's weight fraction,
+W_α = S_α·(ZMV)_α / Σ_k S_k·(ZMV)_k (eq. 1). It replaces the unknown phase's Z·M·V
+with an empirical constant. The phase is a set of peaks scaled as one entity. Where
+it indexes it is an "hkl phase": positions from the cell, intensities from a Le Bail
+fit. Where it does not index it is a "peaks phase" from peak fitting. The constant
+comes from one mixture of weighed amounts W_α of the phase and W_s of a standard of
+known structure:
 
-In rietx the fixed set of lines maps onto a Pawley phase whose intensities are held
-at calibrated values while its scale refines. The constant takes the place of Z·M·V
-in `optimize/qpa.py`.
+(ZMV)_α = (W_α/W_s)·(S_s/S_α)·(ZMV)_s (eq. 6),
+
+or (ZM)_α with the cell's V divided out for an hkl phase (eq. 9). The constant has no
+physical meaning. The method needs a pure specimen of the phase, or one where it is
+the main phase. It also needs a mixture where the unknown and a standard can both be
+quantified, and an unknown that does not vary much from that specimen (p. 279).
+
+The paper's Example 1 is the IUCr CPD sample-1 suite this tree already holds. That
+gives this WP a published protocol to adopt. Corundum is the unknown, fluorite a
+known impurity, and zincite the standard, at 15.25 wt% in mixture 1e. The hkl phase's
+intensities come from 1e itself, with fluorite and zincite fitted by Rietveld beside
+it. So the paper's calibration is already a mixed-mode fit. Calibrated on 1e and
+applied to all eight mixtures, TOPAS's bias (weighed minus measured) stays within
+about ±0.35 wt% for the hkl phase (Fig. 4). It stays within about −0.45 to +0.6 wt%
+for the peaks phase (Fig. 5). Both are read off plots.
+
+In rietx an hkl phase maps onto a Pawley phase whose intensities are held at their
+extracted values while its scale refines. A peaks phase maps onto declared peaks
+whose areas are tied to one scale variable. The constant takes the place of Z·M·V in
+`optimize/qpa.py`. Intensities extracted by rietx itself need no Lorentz-polarisation
+correction. Intensities taken from another program need it divided out first (eqs. 3
+and 4).
 
 **Practice** (`docs/practice.md` § A structure-free phase beside a structural one,
 surveyed 2026-11-30). Every program surveyed sets the mode per phase, and none sets
@@ -101,12 +115,15 @@ and TOPAS). It adds no threshold of its own.
 **Reference value, named before code** (Rule 4, a new topic). The IUCr CPD round
 robin's sample 1: eight weighed corundum/zincite/fluorite mixtures,
 `tests/data/qarr/cpd-1a.prn` to `cpd-1h.prn`, with their weighed compositions in
-`tests/data/README.md`. Zincite is fitted as the structure-free phase. Its constant
-is calibrated on 1g (about a third of each phase, the CPD's recommended single
-sample). Its fraction is then predicted on the other seven. The mismatch against the
-weighing is reported in wt%, beside the all-Rietveld QPA's mismatch on the same
-patterns and against the participants' spread (Madsen et al. 2001). These patterns
-set v0.3's QPA acceptance, so they are development data, and the record says so.
+`tests/data/README.md`. The protocol is Scarlett & Madsen's Example 1, adopted
+whole: corundum is the structure-free phase, its intensities extracted from 1e and
+its constant calibrated there, with zincite as the standard. Its fraction, and the
+other two phases', are then measured on all eight mixtures. Two comparisons follow.
+Against the weighing, the mismatch is reported in wt% beside the all-Rietveld QPA's
+mismatch on the same patterns, with the participants' spread (Madsen et al. 2001) as
+the yardstick; that validates. Against TOPAS, the paper's Figs. 4 and 5 bound the
+bias under the same protocol; that verifies, cross-code. These patterns set v0.3's
+QPA acceptance, so they are development data, and the record says so.
 
 **Internal-standard and amorphous QPA stay fenced** (ROADMAP § v2+). PONKCS uses a
 mixture of known fractions once, to calibrate. It does not add a standard to each
@@ -262,7 +279,8 @@ Pawley without editing it.
 
 ## Tasks
 
-- [x] **Measure declared peaks at an impurity's scale first.** A synthetic pattern:
+- [x] **Measure declared peaks at an impurity's scale first.** This covers
+  PONKCS's peaks phase too, with each area tied to one scale variable. A synthetic pattern:
   a Rietveld phase plus a low-symmetry impurity with at least 100 reflections in
   range, many overlapping each other and the main phase, its intensities scrambled.
   Generate the impurity's declared peaks from its cell with a short script, tying
@@ -284,10 +302,9 @@ Pawley without editing it.
 - [ ] QPA: a structure-free phase without a constant gets `None`, named in the
   report, and the other fractions are stated as relative among the structural
   phases.
-- [ ] Read Scarlett & Madsen (2006) with the `paper-reader` skill, asking the
-  maintainer for it if the library still lacks it. Check the calibration equation
-  above against the paper, and take its own accuracy tables into the reference
-  value below.
+- [x] Read Scarlett & Madsen (2006) and check the calibration equation against it.
+  Done 2026-11-30: eqs. 1, 6 and 9 as above; the protocol and bias bounds moved into
+  the reference value.
 - [ ] **PONKCS**: a calibration verb (a fit of a known mixture returns the phase's
   constant and its esd) and the constant on the phase. `optimize/qpa.py` uses it in
   place of Z·M·V. Validate against CPD sample 1 as above.
@@ -301,9 +318,13 @@ Pawley without editing it.
    and both cells have a mean z-score under 0.5 in size. The same fit with the
    impurity as a wrong structure misses the truth, and the fixture is built so that
    it does: enough of the impurity's lines overlap the main phase's.
-2. **CPD sample 1** (validation, development data). Zincite by PONKCS, calibrated on
-   1g, on the other seven mixtures: the mismatch against the weighing in wt%,
-   beside the all-Rietveld mismatch and inside the participants' spread.
+2. **CPD sample 1** (validation, development data; Scarlett & Madsen's protocol).
+   Corundum by PONKCS, extracted and calibrated on 1e with zincite as the
+   standard, measured on all eight mixtures. Each phase's mismatch against the
+   weighing in wt% is reported beside the all-Rietveld mismatch and lies inside the
+   participants' spread. Each bias also lies inside TOPAS's in the paper: about
+   ±0.35 wt% for the hkl phase (Fig. 4), and −0.45 to +0.6 wt% for a peaks phase
+   (Fig. 5).
 
 ```sh
 .venv/bin/python -m pytest tests/test_acceptance_qpa_roundrobin.py tests/test_cross_backend.py
@@ -334,6 +355,17 @@ Pawley without editing it.
   were made before any pinned seed ran: the positive arm read in statistical esds, and the
   build through `parametric=`.
   Next: the maintainer's ruling on the surface (task 3), then task 4.
+
+- **2026-11-30 (later)** — Read Scarlett & Madsen (2006) from the PDF, which the
+  maintainer added to the library. The calibration equation the survey took from
+  Bruker's slides matches the paper's eq. 6. The paper's Example 1 runs on the CPD
+  sample-1 suite already in `tests/data/qarr/`, so the reference value now adopts
+  its protocol: corundum the unknown, calibrated on 1e against zincite. The filing's
+  own choice (zincite calibrated on 1g) had no source and is replaced. The paper's
+  calibration also extracts corundum's intensities beside two Rietveld phases, so
+  it is itself a mixed-mode fit. Its peaks phase maps onto declared peaks, so the
+  first task now measures that route for PONKCS too. Numbers were read from page
+  images with no checked conversion; the biases are read off plots.
 
 - **2026-11-30** — Filed from a check of the features TOPAS, GSAS-II and FullProf
   offer against rietx's tree. No open WP owns it. WP-2108 owned the first case and
