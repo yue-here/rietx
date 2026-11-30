@@ -1997,9 +1997,10 @@ class HumpComponent(_InheritsDeclaredDefaults):
     * ``fwhm`` — °2θ, floored at :data:`HUMP_FWHM_MIN` with a reachability
       validator, because this one *does* divide.  On a time-of-flight bank it
       is in µs, and a bank's hump needs its width given: the 5.0 default is a
-      width in degrees, read there as 5 µs, about one channel (#1548 round 5,
-      item 4).  The stored unit stays ``"deg"``, as round 1's item 12 left the
-      size's.
+      width in degrees, read there as 5 µs, often narrower than one channel:
+      a bank binned in Δt/t has channels tens of µs wide (#1548 round 5,
+      item 4, and round 6).  The stored unit stays ``"deg"``, as round 1's
+      item 12 left the size's.
     * shape — **Gaussian only, and the fence is deliberate.**  No mixing
       parameter: a broad feature is described by a few tens of channels of
       curvature sitting on a polynomial that can already absorb the difference

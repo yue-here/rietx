@@ -853,7 +853,7 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
             "small positive floor, 0.1 for a hump and 0.005 for a peak. The floors come "
             "from the coarsest and the finest scan step that anything can be refined "
             "from. On a time-of-flight bank a hump's width is in µs, so give it: the "
-            "default of 5.0 is read there as 5 µs, about one channel."
+            "default of 5.0 is read there as 5 µs, often narrower than one channel."
         ),
         unit="deg 2θ", default="5.0 for a hump, 0.1 for a peak",
         typical="a hump: several times the instrumental FWHM at that angle, ~6 "

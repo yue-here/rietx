@@ -1343,16 +1343,31 @@ def test_a_gaussian_branch_bank_with_no_gaussian_width_is_finite():
 
 
 def test_a_humps_units_are_stated_for_a_bank():
-    """#1548 round 5, item 4: a hump on a bank is in µs, not °2θ, and the
-    5.0 default width is one channel there, so the text a reader gets says
-    both, at the help entries and at the missing-position refusal."""
+    """#1548 round 5, item 4: a hump on a bank is in µs, not °2θ, and its
+    width needs giving, so the text a reader gets says both, at the help
+    entries and at the missing-position refusal.
+
+    Round 6: the 5.0 default, read as 5 µs, is one channel on this file's
+    5 µs grid only.  The log-binned bank of ``test_tof_intensity_basis`` has
+    channels of 16 to 90 µs, as a real bank's are, so the text says "often
+    narrower than one channel" and never "about one channel"."""
     from rietx.help import PARAMETER_HELP
+    from tests.test_tof_intensity_basis import log_grid
 
     assert "µs" in PARAMETER_HELP["instrument.extra_components.*.position"].description
     width = PARAMETER_HELP["instrument.extra_components.*.fwhm"].description
     assert "µs" in width and "give it" in width
     with pytest.raises(ValueError, match="µs on a time-of-flight bank"):
         HumpComponent()
+
+    # the claim the text makes, checked on the suite's two grids: the default
+    # is one channel here and narrower than every channel of the log bank
+    default = HumpComponent(position=P(value=20000.0)).fwhm.value
+    assert default == TOF_STEP
+    assert default < float(np.min(log_grid()[1]))
+    for text in (width, HumpComponent.__doc__):
+        assert "narrower than one channel" in text
+        assert "about one channel" not in text
 
 
 def test_a_hump_on_a_bank_says_the_width_guard_did_not_run():
