@@ -189,7 +189,7 @@ is free from the current values, so a re-fit in one stage is what their users do
 
 | Program | Stopping rule | Default |
 |---|---|---|
-| rietx | the solver's `ftol` on the relative change in cost; intermediate stages at 1e-6 (`intermediate_ftol`), the last stage at the solver's 1e-9 | checked (source) |
+| rietx | intermediate stages on the relative change in cost at 1e-6 (`intermediate_ftol`); the last declared stage and the closing stage, unless a stage declares its own `ftol`, once no free parameter's undamped Gauss-Newton shift reaches 0.1 of its esd (`shift_over_esd_tol`, WP-2317 R6, since 1.13.0) | checked (source) |
 | GSAS-II 5.8.4 | the relative change in χ², (χ²₀ − χ²₁)/χ²₀ < `min dM/M` = 0.001, tested every cycle, with `max cyc` = 3 cycles per `Refine` call (`GSASIIobj.py:20`; `GSASIImath.py:362, 374`; `GSASIImath.HessianLSQ`, `GSASIImath.py:164-432`) | checked (source) |
 | FullProf | every shift under `Eps` × its esd ("Forced termination when shifts < Eps × e.s.d. A reasonable value is Eps=0.2 or lower", manual PDF p.77, line 9); `NCY` cycles cap it; `Dum = 1` drops the test for profile-matching phases; `Dum = 2` stops at the first cycle where χ² rises | checked (manual) |
 | TOPAS | the change in χ² under `chi2_convergence_criteria` for three consecutive cycles, plus every `stop_when` attribute true (TR v5 p.96; v9 § 20.12); default 0.001, "sufficient for routine refinements", with 0.01-0.1 typical for structure determination (Durham wiki copy of the Technical Reference). Whether the change is relative is not stated | checked (manual) |
@@ -211,7 +211,7 @@ A test the field applies to the final cycle, separate from what stops a program.
 | IUCr checkCIF, test SHFSU01 | `_refine_ls_shift/su_max` above 0.05 raises alert C, above 0.10 alert B, above 0.20 alert A; a missing value raises a test-not-performed alert | search excerpt of `journals.iucr.org/services/cif/checking/SHFSU_01.html` only; the page itself 403s |
 | RIETAN-FP manual §17.8.3, citing Pecharsky & Zavalij | the IUCr asks \|Δx\|/σ ≤ 0.05 for single-crystal refinements; < 0.1 is satisfactory for powder data | checked (manual) |
 | CIF core dictionary | `_refine_ls.shift_over_su_max`: "the largest ratio of the final least-squares parameter shift to the final standard uncertainty"; `_max_lt` for a ratio too small to measure | checked (manual) |
-| rietx | reports `Statistics.max_shift_over_esd`, writes `_refine_ls_shift/su_max`, and words one report sentence against `MAX_SHIFT_CONVERGED` = 0.1; it stops on `ftol`, not on shift/esd | checked (source) |
+| rietx | reports `Statistics.max_shift_over_esd`, writes `_refine_ls_shift/su_max`, and words one report sentence against `MAX_SHIFT_CONVERGED` = 0.1; since 1.13.0 its last declared stage also stops on that test (row above) | checked (source) |
 
 ### How far one iteration may move a parameter
 
@@ -804,6 +804,24 @@ The paper gives no timings.
 
 Not determined: TOPAS v9 and its Pawley overlap rule, FullProf's current manual, the Profex
 5.7.2 manual. MAUD, BGMN and RIETAN-FP were not run.
+
+### What a cycle costs on a large cell, and what each program leaves free
+
+Ran 2026-11-30 for WP-2317's cross-code timing on the bench case `bigcell-pawley`: Nb₁₈W₁₆O₉₃ (COD 2107344), Pbam, 12.2 × 36.7 × 3.95 Å, simulated Cu Kα₁,₂ pattern, 2θ 5-90° at 0.02°, 4 250 points. Each program refined rietx's `mccusker_default` free set stage for stage and cumulatively: background, then zero, then the cell, then W, then U, V, X and Y. The intensities were free in every stage and the scale was held. The drivers are `docs/wp/2317-probe/gsas2_bigcell.py` and `fullprof_bigcell.py`; the full protocol and the timings are in the WP's handover entry of that date. One Mac (Apple M-series, 10 cores), shared with another runner, so the walls are ranges over interleaved repeats.
+
+| Program | Intensities carried | Overlaps | Positivity | Stop | Cycles | Seconds a cycle | Wall | Rwp |
+|---|---|---|---|---|---|---|---|---|
+| rietx 1.13.0 and main, Pawley | 886 columns (13 past the range ends) | near overlaps held by a restraint row toward equal F² | intensities bounded at 0 | each stage's own (R6's shift test on the last) | 38 Jacobians | 0.064-0.14 | 2.4-5.3 s (19 runs) | 0.0309 |
+| GSAS-II 5.8.4 Pawley | 873, tied to 806 variables | \|Δd\|/d < 1e-4 tied (mmm), then SVD drops what stays singular | none (`Pawley neg wt` 0): 349 of 873 ended negative | 0.1 % change in χ² | 47 | 1.4-3.7 | 64-174 s | 0.0379 |
+| FullProf 8.20 Le Bail (`Jbt` = 2) | 872, partitioned each cycle and restarted each stage | the start's ratio | a partition cannot go negative | every shift under 0.2 esd | 411, four of five stages at the 100-cycle cap | 0.61 | 252 s (one run) | not reached: Rwp 0.32 after the background stage, NaN at the last |
+| rietx main, Le Bail from FullProf's start (six-term background at the counts' 10th percentile) | partitioned between solves | the start's ratio | a partition cannot go negative | as the Pawley row | 25 Jacobians | 0.07 | 1.7-1.8 s (3 runs) | 0.0371 |
+
+What the runs show (ran):
+- The FullProf row measures the cost of a cycle and nothing else. The driver's start and stage chain did not bring FullProf to a fit, and the cause was not traced. The same start took rietx's Le Bail to Rwp 0.0371.
+- A GSAS-II cycle costs 10-60 times rietx's here, and grows with the intensity count: 0.96-1.56 s a cycle at 367 variables on WP-2317's first probe (35 cycles in 33.7-54.6 s), 1.4-3.7 s at 806. A cProfile of one 64 s run puts 15 s in the SVD that inverts the dense normal matrix (111 calls) and 37 s in the profile and its derivatives, evaluated reflection by reflection in Python (`GSASIIstrMath.getPowderProfile`, `getPowderProfileDerv`, `GSASIIpwd.getFCJVoigt3`). rietx evaluates its profile in compiled kernels and appends the intensities to the step as their own bounded block (`model.forward.PawleyBlock`).
+- GSAS-II's Pawley has no positivity by default. On a simulated pattern with every true intensity positive, 40 % of its intensities ended negative. Its Rwp is still higher than rietx's, and its cell stayed within 40 ppm of a start 500 ppm off.
+- GSAS-II and TOPAS take the square root in Stephens' (1999) strain width unconstrained or clamped (§ Stephens anisotropic strain below). rietx alone holds the cone, as linear inequalities inside each LM step. With a Stephens block free, that step is one dense least-distance problem over every column, the intensities and their bounds included (`optimize.lm._solve_constrained_step`, read, not timed on this case).
+- No other program surveyed stops on the intensities themselves. GSAS-II stops on χ², FullProf on the shifts of the refined parameters, which in Le Bail excludes the intensities. rietx's shift test reads every free column, the Pawley intensities included.
 
 ### How a refinement with an extraction in every cycle ends
 
