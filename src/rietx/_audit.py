@@ -1691,7 +1691,7 @@ ROWS: tuple[Row, ...] = (
                  "refused. The bound is arithmetic (Boole's inequality, no free factor); "
                  "alpha is a stated convention (search_kvector:alpha). A caller with k from "
                  "elsewhere reads the rows as a test of that k and would ignore the warning, "
-                 "which is why it never refuses (provisional; issue #795, WP-1418 K1b "
+                 "which is why it never refuses (ruled by Mike 2026-11-25; issue #795, WP-1418 K1b "
                  "handover)."),
         response="warning",
         responds=("treat every ranked k as a hypothesis, build no moment or modulation model "
@@ -1700,13 +1700,13 @@ ROWS: tuple[Row, ...] = (
         evidence=("warning; fires when KCrowding.p_value, the exact one-sided "
                   "Kolmogorov-Smirnov p of each kept peak's distance to its nearest nuclear "
                   "line against uniform placement on the 2theta range outside the windows, "
-                  "is under alpha; the statistic is the V4'' form T-ks (no free factor), "
-                  "ported and checked against the V4'' records on 41 lists (N 2-398, "
+                  "is under alpha; the statistic is the T-ks form (no free factor), "
+                  "ported and checked against the sampled form it was designed in on 41 lists (N 2-398, "
                   "both profile families) to 0.007 decade; synthetic CW-neutron Pnma: read "
-                  "as a 1-decade tie (not built) it withheld 82 of 82 V4'' misfit names under "
+                  "as a 1-decade tie (not built) it withheld 82 of 82 misfit names under "
                   "a width-aware picker, and read at alpha it flags 18 of the 19 "
                   "asymmetry-misfit names main's residual_peak_indices left after that tie "
-                  "(k1bfloor adjudication); K1b H3 under the bound: it fired on 80 of 80 "
+                  "(K1b's design review); K1b H3 under the bound: it fired on 80 of 80 "
                   "width-misfit lists; "
                   "it fires on a misfit residue and is silent on ten clean satellites "
                   "(tests/test_indexing_ksearch.py's misuse test)"),
@@ -1714,9 +1714,9 @@ ROWS: tuple[Row, ...] = (
                  "withheld by it. A named dissenter exists, a real k whose satellites sit "
                  "close to nuclear lines (a long period a few grid steps from Gamma: read at "
                  "alpha, the crowding p is under it on 80 of 80 clean lists of a planted "
-                 "(0, 2/64, 0), k1bfloor), so the warning names it. The KS test is Kolmogorov (1933) and Smirnov (1948) "
+                 "(0, 2/64, 0)), so the warning names it. The KS test is Kolmogorov (1933) and Smirnov (1948) "
                  "with Birnbaum and Tingey's (1951) one-sided exact distribution; alpha is "
-                 "the search's stated convention (provisional; issue #795)."),
+                 "the search's stated convention (ruled by Mike 2026-11-25; issue #795)."),
         response="warning",
         responds=("refine the nuclear profile until the residue is flat beside the nuclear "
                   "lines, or test the top k by refinement, before fitting a moment or "
@@ -1727,7 +1727,7 @@ ROWS: tuple[Row, ...] = (
                   "caller's own strata= is not a cut (tests/test_indexing_ksearch.py)"),
         grounds=("A fact about the search, not a judgement: the rows and the bound cover "
                  "exactly the k scored, and a k in the part left could outrank them. "
-                 "KSearchResult.withheld gains search_cut (provisional; issue #795, "
+                 "KSearchResult.withheld gains search_cut (ruled by Mike 2026-11-25; issue #795, "
                  "WP-1418 K1b handover)."),
         response="warning",
         responds=("the search did not reach every stratum: rerun with budget=\"full\" before "
@@ -1735,11 +1735,11 @@ ROWS: tuple[Row, ...] = (
     Row("K_SEARCH_FEW_PEAKS", "code", tier=1, ambiguity=3,
         evidence=("arithmetic: fires when no row clears the bound and the top row matches "
                   "every kept peak; read off the result, with no table (the floor table and "
-                  "k_search_floor retired, provisionally; issue #795)"),
+                  "k_search_floor retired; ruled by Mike 2026-11-25, issue #795)"),
         grounds=("Explains a silence and acts on nothing: the rows, the bound and "
                  "best_or_none() are unchanged by it. A gating floor would have withheld "
                  "273 of 274 few-peak true names under the flat bound and caught none "
-                 "(k1bfloor adjudication), so the count reports and never gates."),
+                 "(K1b's design review), so the count reports and never gates."),
         response="warning",
         responds=("read the at-chance result as no evidence either way for a k as dense in "
                   "satellites as the top row, so neither fit a moment model on it nor rule "
@@ -7682,10 +7682,10 @@ ROWS: tuple[Row, ...] = (
                   "radius, no width) +- the radius, recorded as exclude_source; peaks strictly "
                   "inside are sorted out before scoring and the same windows are the bound's "
                   "exclusions (issue #795); the +- radius rung, used when no width is given "
-                  "anywhere, is not this window, and whether it warns or refuses is open. "
+                  "anywhere, is not this window and fires no diagnostic (ruled by Mike 2026-11-25). "
                   "K1b H3a: at +- the radius (0.4 FWHM) misfit "
-                  "shoulders a median 0.25 deg out named a k on 72 of 80 lists; V4' at one "
-                  "FWHM: no window alone stops them, which is the crowding row's job; k = 0 "
+                  "shoulders a median 0.25 deg out named a k on 72 of 80 lists; at one FWHM "
+                  "(K1b's design review) no window alone stops them, which is the crowding row's job; k = 0 "
                   "is not on the grid: its magnetic intensity falls on the nuclear lines, "
                   "which the windows set aside, so a k = 0 structure is tested under a k = 0 "
                   "magnetic space group"),
@@ -7694,7 +7694,7 @@ ROWS: tuple[Row, ...] = (
                  "dissenter: a real k whose satellites all fall within one FWHM of nuclear "
                  "lines (a long period near Gamma) is lost, and coverage names that blind "
                  "zone. The width reuses indexing's measured resolution (RESOLUTION_FWHM, "
-                 "WP-941), not a second number (provisional; issue #795).")),
+                 "WP-941), not a second number (ruled by Mike 2026-11-25; issue #795).")),
     Row("rietx.indexing.ksearch.search_kvector:band_deg", "default", tier=3, ambiguity=2,
         value=5.0,
         evidence=("the local chance band (± deg 2theta) the K report's spike measured on "
@@ -7713,16 +7713,16 @@ ROWS: tuple[Row, ...] = (
                   "(peaks a profile misfit leaves are not placed at random)"),
         grounds=("Sets which rows clear and when the two warnings fire; it picks nothing "
                  "(best_or_none() is None on every position-only search). 0.01 is rietx's "
-                 "stated convention (provisional; issue #795).")),
+                 "stated convention (ruled by Mike 2026-11-25; issue #795).")),
     Row("rietx.indexing.ksearch.search_kvector:weighting", "default", tier=3, ambiguity=2,
         value="flat",
         evidence=("flat holds every k scored to log10(N/alpha) (kgrid_bound, #1734), so the "
                   "ranking by adjusted p is the ranking by score; under stratum weighting a "
-                  "gating few-peaks floor would have cost 611 of 803 true names (k1bfloor), "
-                  "and W1 did not earn stratum"),
+                  "gating few-peaks floor would have cost 611 of 803 true names (K1b's "
+                  "design review), so stratum did not earn the default"),
         grounds=("Sets each row's adjusted p; a caller with a physics prior on the strata "
                  "passes stratum. Flat is rietx's stated choice, uniform over grid k "
-                 "(provisional; issue #795).")),
+                 "(ruled by Mike 2026-11-25; issue #795).")),
     Row("rietx.indexing.workflow.index_pattern:peaks", "default", value=None),
     Row("rietx.indexing.workflow.index_pattern:data", "default", value=None),
     Row("rietx.indexing.workflow.index_pattern:instrument", "default", value=None),

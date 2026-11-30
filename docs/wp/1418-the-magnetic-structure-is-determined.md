@@ -1052,36 +1052,36 @@ K1b composes K1a's public calls and #1734's `kgrid_bound` into a ranking, and ad
 machinery. `search_kvector(peaks, parent, radius=None, harmonics=(1,), budget=None, *,
 nuclear_fwhm=None, strata=None, exclude=None, band_deg=5.0, alpha=0.01, weighting="flat")`
 scores every k of the 1/64 grid and returns a `KSearchResult`, which has no `.k` and no
-`.best`. The magnetic calls in its shape are Michael's to rule; they were taken
-provisionally on 2026-11-24 by an overnight agent session, not by him, and are open to
-his ruling; each is marked *provisional* below.
+`.best`. The magnetic calls in its shape are Michael's under the magnetic-path split
+(#1075): an agent session drafted them on 2026-11-24, and he ruled them as built on
+2026-11-25 (*Ruled by Mike*, below).
 
-- **Chance level** *(provisional)*: Boole's bound at `alpha` = 0.01 (a stated
+- **Chance level**: Boole's bound at `alpha` = 0.01 (a stated
   convention, recorded on the result), `flat` weighting. Every row carries its adjusted p
   and the rows rank by it. The shuffle null, its percentile and the one-decade margin are
   off the default path.
-- **Windows** *(provisional)*: every nuclear line at ± one local nuclear FWHM
+- **Windows**: every nuclear line at ± one local nuclear FWHM
   (`RESOLUTION_FWHM`), from `nuclear_fwhm`, else the peaks' census width, else ± the
   radius (`exclude_source` says which). Peaks inside a window are sorted out before
   scoring (`kept`, `sorted_out`), the same windows are the bound's exclusions, each kept
   peak's distance in local FWHM is on the result, and `coverage` names the blind zone.
-- **Crowding row** *(provisional)*: `KCrowding`, the exact one-sided
+- **Crowding row**: `KCrowding`, the exact one-sided
   Kolmogorov–Smirnov p of each kept peak's distance to its nearest nuclear line against
   uniform placement outside the windows, with N and the count within 2 FWHM.
   `K_SEARCH_CROWDED` warns when p < `alpha` and names the dissenter (a real long-period k
   near Γ crowds the lines too). It withholds nothing.
-- **No pick** *(provisional)*: `best_or_none()` is `None` on every call. The reason is
+- **No pick**: `best_or_none()` is `None` on every call. The reason is
   on the field `withheld` (`position_only`, plus `search_cut` when the budget cut the
   search), not a diagnostic, since it holds on every call (WP-2037 clause 1).
 - **Warnings, none of which refuses:** `K_SEARCH_AT_CHANCE` (no row clears),
   `K_SEARCH_FEW_PEAKS` (no row clears although the top matches every kept peak),
   `K_SEARCH_CUT` (the budget, read inside a stratum since #1732, cut the search) and
   `K_SEARCH_CROWDED`. The few-peaks floor, its table, `k_search_floor` and
-  `K_SEARCH_MARGIN_DECADES` are retired *(provisional)*; the floor's power table is in
+  `K_SEARCH_MARGIN_DECADES` are retired; the floor's power table is in
   the manual (synthetic CW Pnma; "line ≥ 7" inferred, not measured).
 
-The branch is composed on #1734 (merged locally onto main) and opens as a PR only once
-that PR lands. M-8 stays unticked: K2 passes the residue from a fit, and K3 replaces the
+The branch was composed on #1734 merged locally onto main, and was rebased onto main
+once #1734 merged (2026-11-28). M-8 stays unticked: K2 passes the residue from a fit, and K3 replaces the
 grid with the measured real-k step.
 
 *Measured* (2026-11-24/25, synthetic Pnma 5.74 × 7.70 × 5.54 Å, CW neutrons λ 2.41 Å,
@@ -1153,7 +1153,10 @@ ranking makes every adjusted p too small; with census windows the distances are 
 in the census FWHM. Three questions were open for Michael: a code when a row clears, the
 state with no peak kept, and the ± radius window.
 
-*Ruled by Mike* (2026-11-25) *and built.* A search whose top row clears fires
+*Ruled by Mike* (2026-11-25) *and built.* The session's calls stand as
+built (the bound with `flat` weighting and α = 0.01, the windows, the crowding row, no
+pick, the floor and the margin retired, the misuse test, no per-row flag on `KBound`).
+A search whose top row clears fires
 `K_SEARCH_UNCONFIRMED` (warning): the leading k, its adjusted p, that positions do not
 confirm a k, and the refinement that tests it. A search whose windows leave no peak returns
 before scoring any k, with `rows` empty, `withheld == ("no_peaks_kept",)`, `coverage`

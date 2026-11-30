@@ -21,7 +21,7 @@ Interpretation, written before the runs:
 * The windows sort out exactly the peaks strictly inside them, and the same
   windows reach the scorer, so ``score_kgrid`` never refuses a peak.
 * The crowding p is the one-sided KS p against the exact allowed-range
-  distribution; a coarse sampled distribution (the V4″ form) agrees with it.
+  distribution; a coarse sampled distribution (the form it was designed in) agrees with it.
 * The likeliest misuse (Rule 4): the residue of a profile misfit, picked with
   main's ``residual_peak_indices`` and searched, can rank a false k first and
   clear alpha (a width-misfit list at 5 000 counts and an asymmetry-misfit
@@ -264,7 +264,7 @@ def test_the_radius_says_where_it_came_from():
 # ============================================================ the crowding row
 
 def _sampled_crowding_p(pk, centres, half, lo, hi, step=0.0005):
-    """The V4″ form, written out independently: the null distance distribution
+    """The sampled form it was designed in, written out independently: the null distance distribution
     sampled on a fine 2θ grid, then the one-sided KS p from ``ksone``."""
     xx = np.arange(lo, hi, step)
     dd = np.min(np.abs(xx[:, None] - centres[None, :]) / half[None, :], axis=1)
