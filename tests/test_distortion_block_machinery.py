@@ -345,7 +345,7 @@ def test_a_call_with_no_restart_has_no_rows_before(gamma_null):
 # 3. misuse: a pre-restart row read as evidence (C2_c20 seed 1)
 # --------------------------------------------------------------------------
 
-#: recorded on rietx 4fc68fc2d (restart_flip): S3, truth zero, pre +441.45, final −16.20
+#: recorded on rietx 4fc68fc2d: S3, truth zero, pre +441.45, final −16.20
 C2_C20_SEED = 1
 
 
