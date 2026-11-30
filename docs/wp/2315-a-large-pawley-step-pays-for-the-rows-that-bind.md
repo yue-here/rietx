@@ -1,9 +1,9 @@
 # WP-2315 — a large Pawley step pays for the rows that bind, not for every intensity
 
-Milestone: unscheduled · Status: 🔄 2026-11-30 — task 1, the cached |T|, Angle 9, the shared covariance eigensolve, the complete sparse factor, cancel inside the constrained step and Angle 3 done (a user's 41° Stephens Pawley fit 10-11× faster, 788-835 s to 76-80 s); Angles 0-2 superseded; whether the cone stays in the step is with the maintainer; the 3× target on the bench open
+Milestone: unscheduled · Status: 🔄 2026-11-30 — task 1, the cached |T|, Angle 9, the shared covariance eigensolve, the complete sparse factor, cancel inside the constrained step and Angle 3 done (a user's 41° Stephens Pawley fit 10-11× faster, 788-835 s to 75-80 s); Angles 0-2 superseded; whether the cone stays in the step is with the maintainer; the 3× target on the bench open
 Track: A large cell
 Depends on: 2317 soft (its `bigcell-pawley` case and rulings R0, R4 (settled 2026-11-28), R5)
-Priority: P2 2026-11-30 — the maintainer's large-cell track, ruled to proceed whatever the user's case shows; the constrained step now costs 35 s of the user's 76-80 s Stephens fit, and the cone question waits on the maintainer
+Priority: P2 2026-11-30 — the maintainer's large-cell track, ruled to proceed whatever the user's case shows; the constrained step now costs 35 s of the user's 75-80 s Stephens fit, and the cone question waits on the maintainer
 
 ## Goal
 
@@ -351,7 +351,7 @@ that cost about 4 s a call and 95 % of the fit. The cone rows reach 7 of
 the box step already uses, and solves the rows in those 7 columns. It is the
 same problem solved another way. Every captured step agrees with the old one
 to 3e-11 of its size, and the fits take the same iterations to the same
-answer. The user's Stephens fit over 5-41° went from 788-835 s to 76-80 s,
+answer. The user's Stephens fit over 5-41° went from 788-835 s to 75-80 s,
 against GSAS-II's 103 s on the same protocol. A stop request is now read
 inside that step too. One question goes to the maintainer: whether the cone
 stays inside the step at all. The brief is below.
@@ -446,7 +446,11 @@ shift's suite lock, two rounds, interleaved):
   step took 0.006-0.066 s at 742 columns and 0.18-0.65 s at 1 655.
 - The fallback never fired. All 1 293 constrained steps in seven branch fits
   settled, and the captured steps took one or two passes. No `nnls`
-  iteration cap was hit either.
+  iteration cap was hit either. After the review's fixes (*Review*), four
+  more branch fits settled all 746 of their steps, with answers bit-identical
+  to the runs above: 5-30° in 9.1 s (two runs), and 5-41° in 74.8-78.7 s
+  interleaved with main's 796.6 s. Across both sets main took 788-835 s
+  (three runs) and the branch 75-80 s (four).
 - What is left of the step at 41°: 84 of its 199 calls are at λ = 0 (the
   shift test's undamped step) and take 25.5 s, 0.30 s each, mostly in the
   projected CG's shifted factorisations. The 115 damped calls take 11.0 s.
@@ -488,7 +492,7 @@ drop it.*
 3. **Aim.** Speed at the accuracy the other programs' users already accept
    (Rule 5), for anyone refining Stephens strain.
 4. **Options.**
-   - A, keep the cone (nothing changes). Fit 2 at 41° takes 76-80 s, under
+   - A, keep the cone (nothing changes). Fit 2 at 41° takes 75-80 s, under
      GSAS-II's 103 s. Every σ² ≥ 0, and `CONSTRAINT_ACTIVE` names the rows.
    - B, drop the cone from the LM step, and let the existing guard report
      the clamp. Fit 2 took 36.5 s (one probe run), 75 iterations. Every
@@ -516,7 +520,7 @@ user-tie cases skipped, as the lead asked):
 |---|---|---|---|
 | the user's fit 1, 5-30° and 5-41° | about 740, about 1 650 | 0 | 0 |
 | the user's fit 2, 5-30° | about 740 | 174 (cone) | 3.9 s of 9.7 s |
-| the user's fit 2, 5-41° | about 1 650 | 199 (cone) | 35-36 s of 76-80 s |
+| the user's fit 2, 5-41° | about 1 650 | 199 (cone) | 35-36 s of 75-80 s |
 | `bigcell-pawley`, `bigcell-pawley-120` | 892-1 583 | 0 | 0 (fits 2.9 s, 6.4 s) |
 | FAP.XRA Pawley, 11-BM NAC Pawley | 212-300 | 0 | 0 |
 
@@ -541,7 +545,24 @@ TESTS
   343 columns (WP-1938), and a Rietveld fit has no intensity block.
 - The λ = 0 calls (above) were left as they are.
 
-REVIEW
+*Review.* `/code-review high --fix` found three defects in the block step,
+each reproduced on a synthetic case before it was fixed.
+- The projected CG's agreement with a guess certified it whatever the
+  guess's own face solution did. The CG stops at a tolerance, so on nearly
+  coincident peak pairs at λ = 0 it agreed with face solutions 1e2-1e7
+  outside the box, and with held intensities whose gradient pointed into the
+  box at 1e-3 of the gradient's size. An agreed guess is now taken only where
+  its breach is within the dense polish's own tolerances (`_POLISH_FEASIBLE`,
+  `_POLISH_STATIONARY`); otherwise the dense route takes the step.
+- An `nnls` cap on the reduced problem skipped the dense route and took the
+  shortened step. It now falls through to the dense route.
+- A regression test with near-coincident pairs at λ = 0, dense and sparse:
+  8 of 8 cases fail on the code before the fix.
+- Declined: the dense route's eigenvalue cut is not applied to the
+  eliminated block. After the fixes no probe case differed from the dense
+  step by more than 1e-10 without falling back, and no user step did.
+- The user's fits were re-run after the fixes: the same answers bit for bit,
+  no fallback (*Measured*).
 
 *Settled by Claude* (for blind review):
 - Build Angle 3 before Angle 1, where the plan leaned to Angle 1. Grounds:

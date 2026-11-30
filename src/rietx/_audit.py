@@ -5470,8 +5470,9 @@ ROWS: tuple[Row, ...] = (
                   "exact minimiser), and an unsettled one takes the dense route, bit for bit "
                   "(test_an_unsettled_block_step_is_the_dense_step_bit_for_bit); it moves time "
                   "only. WP-2315: on a user's Stephens Pawley fit (742 and 1 655 columns, "
-                  "macOS arm64) all 1 293 constrained steps of seven fits settled, none fell "
-                  "back, and eight captured steps took at most two passes")),
+                  "macOS arm64) all 746 constrained steps of four fits run with the final "
+                  "re-check settled, none fell back, and eight captured steps took at most two "
+                  "passes")),
     Row("rietx.optimize.lm._EIGEN_CUT_PER_ROW", "constant", tier=1, value=2.220446049250313e-16,
         evidence=("numerical floor: eps*m, the rounding error of one inner product over m terms "
                   "(Higham 2002 §3.1; docstring)")),
