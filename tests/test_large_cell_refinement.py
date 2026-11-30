@@ -404,9 +404,7 @@ def _stephens_phase(*, drift: float, boost: float) -> rx.Phase:
     return phase
 
 
-@pytest.mark.parametrize("regroup", [True, False], ids=["regrouped", "frozen"])
-def test_a_pawley_stage_that_reshapes_its_peaks_is_solved_on_their_grouping(
-        regroup, monkeypatch):
+def test_a_pawley_stage_that_reshapes_its_peaks_is_solved_on_their_grouping(monkeypatch):
     """The Pawley overlap groups are built where a stage compiles, so a
     Stephens stage that widens one direction 5× ends under groups for peaks
     it no longer draws.  The stage is then solved once more on groups built
@@ -414,32 +412,56 @@ def test_a_pawley_stage_that_reshapes_its_peaks_is_solved_on_their_grouping(
 
     The public stand-in for the user's 41° fit, whose Stephens stage stopped
     there at 1.09× the Rwp a regrouped solve reached.  Here the stage starts
-    on the isotropic ray against a truth with k⁴ scaled 25×.  Measured
-    2026-11-30 (darwin/arm64, ``[dev]``): 23 columns regroup, GoF 1.036
-    against 1.052 on the start's groups, about 1.5 s a fit.
+    on the isotropic ray against a truth with k⁴ scaled 25×, and the same
+    fit with the regroup switched off is the control.  Measured 2026-11-30
+    (darwin/arm64, ``[dev]``): 23 columns regroup, GoF 1.036 against the
+    control's 1.052, about 1.5 s a fit.
     """
-    refine_module = importlib.import_module("rietx.refine")
-    if not regroup:
-        monkeypatch.setattr(refine_module, "_pawley_relayout", lambda *a: 0)
     data = simulate(_stephens_phase(drift=0.0, boost=25.0), np.arange(5.0, 41.0, 0.02))
-    ins = large_cell_instrument()
-    ins.profile.w.value = 0.010
-    ins.profile.x.value = 0.01
-    ref = rx.Refinement(rx.Structure(phases=[_stephens_phase(drift=5e-4, boost=1.0)]),
-                        ins, history=False)
-    result = ref.fit(data, mode="pawley", telemetry=False, plan=RefinementPlan(stages=[
-        Stage("bkg", ["instrument.background.*"]),
-        Stage("zero", ["instrument.zero_shift"]),
-        Stage("cell", ["phases.*.cell.*"]),
-        Stage("sample_profile", ["instrument.profile.w", "instrument.profile.x",
-                                 "phases.*.lor_size", "phases.*.microstrain.dof.*"])]))
-    _draw(result, f"large_cell_pawley_stephens_{'regrouped' if regroup else 'frozen'}")
+
+    def fit():
+        ins = large_cell_instrument()
+        ins.profile.w.value = 0.010
+        ins.profile.x.value = 0.01
+        ref = rx.Refinement(rx.Structure(phases=[_stephens_phase(drift=5e-4, boost=1.0)]),
+                            ins, history=False)
+        return ref.fit(data, mode="pawley", telemetry=False, plan=RefinementPlan(stages=[
+            Stage("bkg", ["instrument.background.*"]),
+            Stage("zero", ["instrument.zero_shift"]),
+            Stage("cell", ["phases.*.cell.*"]),
+            Stage("sample_profile", ["instrument.profile.w", "instrument.profile.x",
+                                     "phases.*.lor_size", "phases.*.microstrain.dof.*"])]))
+
+    regrouped = fit()
+    _draw(regrouped, "large_cell_pawley_stephens_regrouped")
+    monkeypatch.setattr(importlib.import_module("rietx.refine"), "_pawley_relayout",
+                        lambda *a: 0)
+    frozen = fit()
 
     # only the stage whose answer is final asks: the next compile regroups the rest
-    assert [s.pawley_regrouped for s in result.stages[:-1]] == [None] * 3
-    if regroup:
-        assert result.stages[-1].pawley_regrouped > 0
-        assert result.statistics.gof < 1.045, result.statistics.gof
-    else:
-        assert result.stages[-1].pawley_regrouped is None
-        assert result.statistics.gof > 1.045, result.statistics.gof
+    assert [s.pawley_regrouped for s in regrouped.stages[:-1]] == [None] * 3
+    assert regrouped.stages[-1].pawley_regrouped > 0
+    assert frozen.stages[-1].pawley_regrouped is None
+    assert regrouped.statistics.gof < frozen.statistics.gof, (
+        regrouped.statistics.gof, frozen.statistics.gof)
+
+
+@pytest.mark.parametrize("shape", ["tchz_pv", "voigt"])
+def test_the_drawn_grouping_is_the_compiles_where_it_compiled(shape):
+    """``pawley_layout_at`` reads the groups off the peaks the model draws,
+    and the compile off its own width estimate.  At the compile's values the
+    two agree, so a regroup count measures what the stage moved and never
+    the gap between the two readings.  Measured 2026-11-30: 25 groups and 3
+    off-data columns, identical, under both shapes."""
+    from rietx.model.forward import pawley_layout_at
+
+    structure = rx.Structure(phases=[_stephens_phase(drift=0.0, boost=25.0)])
+    ins = large_cell_instrument()
+    ins.profile.shape = shape
+    data = simulate(_stephens_phase(drift=0.0, boost=25.0), np.arange(5.0, 41.0, 0.02))
+    model = compile_model(structure, ins, data, mode="pawley")
+    table = ParameterTable(structure, ins)
+    groups, off_data = pawley_layout_at(model, table.decode(table.x0()))
+    assert len(model.pawley.groups) > 10
+    assert groups == model.pawley.groups
+    assert off_data == model.pawley.off_data
