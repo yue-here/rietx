@@ -323,7 +323,7 @@ free swap under LM.
 
 ## Handover log
 
-### 2026-11-30 (4th session) — a user's large-cell Pawley fit: the sparse step takes its complete factor (ghostshift runner; PR #PRNUM)
+### 2026-11-30 (4th session) — a user's large-cell Pawley fit: the sparse step takes its complete factor (ghostshift runner; PR #1902)
 
 A user's Pawley fits of a large-cell, heavily overlapped two-phase pattern
 took minutes a stage. The cause was the step solver on the sparse path. Its
