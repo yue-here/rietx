@@ -400,7 +400,7 @@ def lobe(path: Path, n: int = 200_000) -> str:
     ``frame``), and h Gaussian in index space.  σ² is a homogeneous quartic, so
     only a direction matters.
     """
-    row = json.loads(path.read_text().splitlines()[0])
+    row = json.loads(path.read_text(encoding="utf-8").splitlines()[0])
     par = row["params"]
     cell = [par[f"phases.0.cell.{k}"][0] for k in "abc"]
     cell = (cell[0], cell[1], cell[2], 90.0, 90.0, 120.0)
