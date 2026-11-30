@@ -46,7 +46,7 @@ hook "if it's lightweight" the same day.
 ## Tasks
 
 - [x] `.claude/hooks/private_terms.py`, registered in `.claude/settings.json` beside `no_top_level_cd.py`
-- [ ] Tests on a synthetic term list in a temp dir: `tests/test_private_terms.py`
+- [x] Tests on a synthetic term list in a temp dir: `tests/test_private_terms.py`
 - [ ] Measure the cost with and without a list; seed the capillary list locally and confirm a dry push is refused
 - [ ] Skill: none. The hook is for sessions changing the package; an agent driving rietx never pushes to it
 
