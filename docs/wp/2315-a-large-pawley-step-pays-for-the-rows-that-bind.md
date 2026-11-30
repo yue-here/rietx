@@ -239,7 +239,8 @@ free swap under LM.
   two paths take the same time. So the user's case is where this WP's sparse
   step is judged, and `bigcell-pawley` does not reproduce its loss.
 - Same source, the user's second fit (Stephens strain free on one phase): the
-  sparse path is 1.1 times the dense one (912 s against 818 s), because a step
+  sparse path is 1.1 times the dense one (912 s against 818 s, one run each
+  at load 2-5), because a step
   with linear-inequality rows goes through `lm._solve_constrained_step`, which
   densifies A. That step is where the time goes: 688 of the dense run's 818 s
   are in `scipy.optimize.nnls`, 398 calls from `_least_distance` and the
