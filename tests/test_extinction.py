@@ -1095,7 +1095,7 @@ def _x_by_hand(f_len_angstrom, wavelength, volume, d_um):
 def test_a_neutron_x_has_no_polarisation_angular_dependence():
     """One |F|² at every 2θ gives one x for neutrons: an unpolarised neutron
     beam has no polarisation factor.  Positive arm: the X-ray x falls with
-    (1 + cos²2θ)/2, 1.19× between 2θ = 21° and 41° (hrptrev's ratio)."""
+    (1 + cos²2θ)/2, 1.19× between 2θ = 21° and 41°."""
     tt = np.array([5.0, 21.0, 41.0, 90.0, 135.0, 170.0])
     f2 = np.full_like(tt, 2.0e3)
     _, _, xn = sabine_extinction_and_dx(f2, WAVE, VOL, tt, 4.0, neutron=True)
