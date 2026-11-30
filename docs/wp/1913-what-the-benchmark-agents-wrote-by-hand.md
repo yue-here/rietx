@@ -155,7 +155,9 @@ set it replaces, to the same numbers. `.esd` on a `RefinedParameter` names
   stage takes, 0.02 for S/L and 0.01 for H/L, reported `seeded=True`. Context's
   "without leverage" predates PR #1372: since its exact column the pair was
   scored, but low (second to the zero and displacement tie, at 0.63 to 0.81
-  of the refit's Δχ²); seeded it leads at 0.75 to 0.98, never above.
+  of the refit's Δχ²); seeded it leads at 0.75 to 0.98 on synthetic rutile.
+  On the tutorial fluorapatite it had scored S/L 14 where freeing it gains
+  157 929; seeded it ranks there too, at up to 1.5× one refit.
 
 - **2026-11-18** — a caller whose model asks for free coordinates on several
   fully fixed special positions now hears about all of them in one refusal,

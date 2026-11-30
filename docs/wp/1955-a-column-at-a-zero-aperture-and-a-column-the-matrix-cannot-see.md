@@ -223,7 +223,13 @@ alone.
   displacement} tie at 0.63 to 0.81 of the Δχ² a refit realised; from the
   lift it leads at 0.75 to 0.98, never above. On data with both at zero the
   seeded gains are 0.00 to 1.02 against a noise floor of 9.4 to 9.8, so it
-  manufactures no gain. Tests: `test_suggest_scores_an_aperture_on_zero_from_the_stages_lift`
+  manufactures no gain. On the tutorial fluorapatite (the next-parameter
+  guide) the exact column was further off: S/L scored 14, under a floor of
+  693, after the cell stage, where freeing it realises Δχ² 157 929, and the
+  pair read non-separable (absorption 0.956) after the widths, where S/L
+  freed alone realises 932 at t = 33. Seeded the pair leads there (1385,
+  1141), above that one refit by up to 1.5×, so the guide's quoted output
+  and its last paragraph move. Tests: `test_suggest_scores_an_aperture_on_zero_from_the_stages_lift`
   (fails on main: the tie leads) and the control
   `test_suggest_does_not_raise_an_aperture_the_data_lack`. Task 6's rows are
   untouched.

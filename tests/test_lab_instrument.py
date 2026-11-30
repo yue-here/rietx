@@ -679,7 +679,9 @@ def test_suggest_scores_an_aperture_on_zero_from_the_stages_lift(truth, route):
     Before the seed the pair was scored from its exact column at zero: on
     these data second to the {zero, displacement} tie, at 0.63 to 0.81 of the
     Δχ² a refit reached (four noise seeds each, truths 0.03/0.02, 0.05/0.01
-    and 0.035/0.025).  Seeded it leads at 0.75 to 0.98 of it, never above.
+    and 0.035/0.025).  Seeded it leads at 0.75 to 0.98 of it, never above
+    on these data (on the tutorial fluorapatite, after the widths, a seeded
+    gain is up to 1.5× one refit: ``strategy.suggest``'s seed note).
     The low end is S/L alone on 0.05/0.01: held at zero, H/L leaves S/L to
     carry the whole asymmetry, and it ends at 0.051, far from its 0.02 start,
     so a one-step prediction from there falls short of the refit.

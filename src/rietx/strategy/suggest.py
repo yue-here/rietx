@@ -64,7 +64,13 @@ from .staged import ROUGHNESS_SEED, STRAIN_SEED_PPM
 #: 0.035/0.025, four noise seeds each, both ratios free or S/L alone).  From
 #: the lift it led at 0.75 to 0.98 of the refit, never above it; on data with
 #: both ratios at zero it stayed under the noise floor (gains 0.00 to 1.02
-#: against 9.4 to 9.8; ``tests/test_lab_instrument.py``).
+#: against 9.4 to 9.8; ``tests/test_lab_instrument.py``).  On the GSAS-II
+#: tutorial fluorapatite (``examples/guides/next.py``) the exact column was
+#: further off: after the cell stage it scored S/L 14, under a floor of 693,
+#: where freeing it realised Δχ² 157 929 (seeded: 97 210); after the widths it
+#: read the pair as non-separable (absorption 0.956), where S/L freed alone
+#: realised 932 at t = 33.  Seeded, the pair leads there at 1385 and 1141, so a
+#: seeded gain can overstate one refit by up to 1.5× on real data.
 #:
 #: **A width on its floor is scored where it is, from its physical column.**
 #: Until WP-1938 a width at 0 was probed from 1e-3, because its softplus
