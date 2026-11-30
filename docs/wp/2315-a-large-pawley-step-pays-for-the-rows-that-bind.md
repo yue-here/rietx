@@ -307,7 +307,14 @@ free swap under LM.
       and a stop waited that long). *Done 2026-11-30 (5th session):
       `_trial_step` hands `check` on; `_solve_constrained_step` calls it after
       `eigh`, the G·E⁻¹ product and each `nnls`.*
-- [ ] Angle 3 only if 0-2 and 4 leave the constrained step above ~10 % of the fit.
+- [x] Angle 3 only if 0-2 and 4 leave the constrained step above ~10 % of the fit.
+      *Done 2026-11-30 (5th session), taken first: on the user's Stephens fit
+      80 % of each constrained call was the first `nnls` walking the 211-227
+      intensities held on their floor, which no pruning of the box rows
+      removes. `lm._block_step` eliminates the columns no row reaches through
+      their free block's complete factor, solves the rows in the 7 columns
+      they reach, and re-checks the intensity active set by the projected CG;
+      the dense route stays the fallback. The handover log has the numbers.*
 - [ ] Put angles 5-7 to the maintainer only if 0-4 miss the target, with the
       measured remainder and each one's Rule 1 kind.
 - [ ] Tests: the FAP.XRA and NAC Pawley protocols within their recorded envelope;

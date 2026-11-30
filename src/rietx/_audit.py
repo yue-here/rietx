@@ -5463,6 +5463,13 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.optimize.lm._CURVATURE_STEP", "constant", tier=1, value=0.0001220703125,
         evidence=("arithmetic: eps^(1/4) balances the difference's truncation (h^2 S''''/12) "
                   "against its rounding (4uS/h^2) (docstring)")),
+    Row("rietx.optimize.lm._BLOCK_PASSES", "constant", tier=1, value=4,
+        evidence=("arithmetic: it chooses which route computes the constrained step, never the "
+                  "step. A settled pass is certified by the re-check (the projected CG returns "
+                  "the same active set at the chosen s_P, so the step is the whole problem's "
+                  "exact minimiser), and an unsettled one takes the dense route, bit for bit "
+                  "(test_an_unsettled_block_step_is_the_dense_step_bit_for_bit); it moves time "
+                  "only. WP-2315: PASSES_EVIDENCE")),
     Row("rietx.optimize.lm._EIGEN_CUT_PER_ROW", "constant", tier=1, value=2.220446049250313e-16,
         evidence=("numerical floor: eps*m, the rounding error of one inner product over m terms "
                   "(Higham 2002 §3.1; docstring)")),
