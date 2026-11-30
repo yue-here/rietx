@@ -302,6 +302,11 @@ free swap under LM.
       `statistics.equilibrated_eigen` is solved once a stage and read by
       both `normal_factors` and `discarded_directions`, bit-identical by
       construction. The 120° fit went from 7.83-7.97 s to 6.78-6.82 s.*
+- [x] The constrained step reads the cancel between its dense stages (a
+      sibling of #1231: one call took 3.7-4.6 s on the user's Stephens fit,
+      and a stop waited that long). *Done 2026-11-30 (5th session):
+      `_trial_step` hands `check` on; `_solve_constrained_step` calls it after
+      `eigh`, the G·E⁻¹ product and each `nnls`.*
 - [ ] Angle 3 only if 0-2 and 4 leave the constrained step above ~10 % of the fit.
 - [ ] Put angles 5-7 to the maintainer only if 0-4 miss the target, with the
       measured remainder and each one's Rule 1 kind.

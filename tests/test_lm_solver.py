@@ -313,7 +313,8 @@ def _collinear_pair():
     return (lambda t: X @ t - y), (lambda t: X), X, y
 
 
-def _truncated_step(A, b, lam, x, lo, hi, inequalities, *, n_rows, scale=None):
+def _truncated_step(A, b, lam, x, lo, hi, inequalities, *, n_rows, scale=None,
+                    check=None):
     """The rule before WP-1938 D8, kept here as the counterfactual: the
     box-only step, projected off rows already on their face and shortened to
     99.5 % of the way to the first row it reaches."""
@@ -499,6 +500,33 @@ def test_a_capped_optimality_check_keeps_the_least_distance_point(monkeypatch):
     assert checks == [1]
     worst_row, _ = _kkt_rows(H, b / d, step * d, G, h)
     assert worst_row > -1e-9
+
+
+def test_the_constrained_step_reads_the_cancel_between_its_stages():
+    """WP-2315, a sibling of #1231: on a Stephens fit of 1 655 Pawley columns
+    one constrained step took 3.7-4.6 s, and a cancel read only around it
+    waited that long.  The trial step hands its ``check`` on, the solve calls
+    it between its dense stages, and a check that never fires leaves the step
+    bit-identical."""
+    A, b, lam, x, lo, hi, rows, box, d, H, G, h = _crossing_problem(0)
+    plain = lm._solve_constrained_step(A, b, lam, x, lo, hi, [rows], n_rows=80)
+    calls = []
+    read = lm._solve_constrained_step(A, b, lam, x, lo, hi, [rows], n_rows=80,
+                                      check=lambda: calls.append(1))
+    assert len(calls) >= 3
+    assert all(np.array_equal(p, r) for p, r in zip(plain, read))
+
+    class Stop(Exception):
+        pass
+
+    def stop():
+        raise Stop
+
+    # the box-only step at this size is BVLS, which reads no check, so the
+    # raise can come only from inside the constrained solve
+    with pytest.raises(Stop):
+        lm._trial_step(A, b, lam, x, lo, hi, [rows], n_rows=80, scale=None,
+                       check=stop)
 
 
 def test_a_failed_constrained_solve_falls_back_to_the_first_row(monkeypatch):

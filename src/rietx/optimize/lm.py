@@ -815,7 +815,8 @@ def _trial_step(A, b: np.ndarray, lam: float, x: np.ndarray, lo: np.ndarray,
     if crossed:
         try:
             step, side = _solve_constrained_step(A, b, lam, x, lo, hi, ineqs,
-                                                 n_rows=n_rows, scale=scale)
+                                                 n_rows=n_rows, scale=scale,
+                                                 check=check)
         except _NoConstrainedStep:
             # nnls ran out of iterations: shorten the box-only step to the
             # first row it reaches, the pre-D8 rule without the projection
@@ -1146,7 +1147,8 @@ class _NoConstrainedStep(RuntimeError):
 def _solve_constrained_step(A: np.ndarray, b: np.ndarray, lam: float, x: np.ndarray,
                             lo: np.ndarray, hi: np.ndarray,
                             inequalities: list[LinearInequality], *, n_rows: int,
-                            scale: np.ndarray | None = None
+                            scale: np.ndarray | None = None,
+                            check: Callable[[], None] | None = None
                             ) -> tuple[np.ndarray, np.ndarray]:
     """The damped step over the box *and* the linear-inequality rows (WP-1938 D8).
 
@@ -1182,7 +1184,14 @@ def _solve_constrained_step(A: np.ndarray, b: np.ndarray, lam: float, x: np.ndar
     :func:`_solve_step` does: −1 for an active lower box row, +1 for an
     active upper one.  The caller lands those variables exactly on the bound.
     A sparse A is densified: the route is an eigendecomposition.
+
+    ``check()``, when given, is called between the route's dense stages (the
+    eigendecomposition, the product G·E⁻¹, each ``nnls``), as
+    :func:`.bccg.projected_cg` calls it between factorisations (WP-2063).  On a
+    Stephens fit of 1 655 Pawley columns one call took 3.7-4.6 s, and a cancel
+    read only around it waited that long (WP-2315).
     """
+    poll = check if check is not None else (lambda: None)
     if sparse.issparse(A):
         A = A.toarray()
     n = len(b)
@@ -1194,6 +1203,7 @@ def _solve_constrained_step(A: np.ndarray, b: np.ndarray, lam: float, x: np.ndar
     H[np.diag_indices(n)] += lam
     g = b * inv_d
     w, V = lapack.eigh(H)
+    poll()
     w_max = float(w[-1]) if n else 0.0
     side = np.zeros(n, dtype=np.int8)
     if w_max <= 0.0:
@@ -1221,6 +1231,7 @@ def _solve_constrained_step(A: np.ndarray, b: np.ndarray, lam: float, x: np.ndar
 
     G_z = G @ E_inv
     h_z = h - G @ s0
+    poll()
     norm = np.linalg.norm(G_z, axis=1)
     live = norm > 0.0
     G, h, var, sign = G[live], h[live], var[live], sign[live]
@@ -1228,11 +1239,13 @@ def _solve_constrained_step(A: np.ndarray, b: np.ndarray, lam: float, x: np.ndar
     if not np.any(h_z > 0.0):
         return s0 * inv_d, side            # the unconstrained minimiser is feasible
     z, u = _least_distance(G_z, h_z)
+    poll()
     s = s0 + E_inv @ z
     active = u > 0.0
     polished = _equality_step(H, g, G[active], h[active], eps)
     row_scale = np.linalg.norm(G, axis=1) * np.linalg.norm(polished) + np.abs(h)
     if np.all(G @ polished - h >= -_POLISH_FEASIBLE * row_scale):
+        poll()
         try:
             _, stationary = nnls(G[active].T, H @ polished - g)
         except RuntimeError:
