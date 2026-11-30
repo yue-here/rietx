@@ -1,6 +1,6 @@
 # WP-2317 — a large cell fits as fast as its reflections allow: the case, the bar, and the rulings in the way
 
-Milestone: unscheduled · Status: 🔄 2026-11-30 — R9 (the cone off by default) stopped at its measurement gate: without the cone four fits end over 1 % worse and three stages stall, so the cone stays on and the choice is back with the maintainer (PR #1920); R0, R2, R3 and R5-R7 ruled, R4 unruled; R6 and R7 landed; task 1 done; the joint re-solve, jax and R6's record field open
+Milestone: unscheduled · Status: 🔄 2026-11-30 — R9 ruled C (keep the cone until a form that cannot leave it lands); measured, no such form buys the speed, so C reduces to A and the cone stays on; the user's 41° fit stops short of a minimum a warm refit reaches in three evaluations, the next lever; R0, R2, R3 and R5-R7 ruled, R4 unruled; R6 and R7 landed; the joint re-solve, jax and R6's record field open
 Track: A large cell
 Depends on: —
 Priority: P2 2026-11-27 — the scoping WP of a track the maintainer opened for a user at the wall (slowdowns on a large cell); 2314, 2315 and 2316 read its case, its bar and its rulings
@@ -735,6 +735,11 @@ what it costs here.
       *Measured 2026-11-30 (cone runner): turning the cone off speeds the
       user's case and worsens four fits, so the cone stays on (R9);
       the stall fix is what remains.*
+      *Measured 2026-11-30 (SOS runner): a form that cannot leave the cone
+      is level or 2.1× slower on the user's 41° fits and worsens three
+      others, so C reduces to A. A warm refit from the endpoint passes
+      TOPAS's Rwp in three evaluations: the stage stops early, and the cone
+      only slows the tail.*
 - [ ] `backend="jax"` on the three bench cases once, under a runaway guard: wall,
       compile time, Rwp.
 - [ ] Skill: none until a fix lands. The interim advice (Pawley over Le Bail on a
@@ -762,6 +767,124 @@ what it costs here.
 - `docs/practice.md` § Structure-free fitting, § When a fit stops, § Peak-width limits.
 
 ## Handover log
+
+### 2026-11-30 (3rd session) — a form that cannot leave the cone buys no speed on the user's fits, and the cone is not what holds the user's fit above TOPAS (SOS runner; PR #TBD)
+
+The maintainer chose C for the Stephens cone: keep it until WP-1946 lands a
+form whose σ² cannot go negative. PR #1662 had built such forms and closed
+WP-1946 as a no-go on brucite alone. This session measured them where C
+needs them, on the user's two 41° fits and on the cone gate's changed fits.
+The general form is level with the cone on one 41° fit and 2.1 times slower
+on the other. It also ends three fits worse and stalls on two. So C's flip
+condition is met and C reduces to A: the cone stays on, and no default
+moves. A second finding redirects the speed work. The cone does not hold
+the user's second 41° fit above TOPAS. One more stage from rietx's own
+endpoint, cone held, passes TOPAS's Rwp in three evaluations.
+
+**Done.**
+- R9 records the ruling (C) with its flip condition.
+- Measured the sum-of-squares (SOS) forms against cone on and cone off.
+  The probe generalises #1662's: its Reynolds average takes each phase's
+  own Laue group, and a declared block is converted to the form's slots
+  when the table is built. It stays in the runner's scratch, since #1662's
+  `examples/probe_stephens_sos.py` is the committed home of the algebra and
+  the large-cell half needs private data.
+
+**Measured** (macOS arm64, `[dev]` venv, `src` at 3eb0fbdc3 as a `git
+archive` snapshot with `rietx.__file__` asserted; every timed job
+serialised; walls are the range over two interleaved runs). Arms: on is
+main; off drops the cone rows; general is σ² = R̄·π(L·Lᵀ) with a 15-slot
+lower-trapezoidal L and no rows (R̄ the Laue-group average, π the map from
+a Gram matrix to its quartic); trigonal is #1662's four-parameter -3m1
+form. σ² counts on the large cells cover every reflection of the free
+phase in the fitted range.
+
+*The user's two 41° Pawley fits* (Stephens fit only).
+
+| case | arm | wall, s | Stephens stage: iterations, end | Rwp / on | σ² < 0 of ~1 040 |
+|---|---|---|---|---|---|
+| contributor 1 | on | 74.1-74.3 | 117, `slow_descent` | 1 | 0 |
+| | off | 30.7 | 75, `ftol_runs` | 0.978 | 263 |
+| | general | 76.6-76.7 | 218, `shift_over_esd` | 0.998 | 0 |
+| contributor 2 | on | 85.9-87.6 | 157, `slow_descent` | 1 | 0 |
+| | off | 60.1-60.7 | 143, `slow_descent` | 0.997 | 31 |
+| | general | 178.7-178.9 | 349, `shift_over_esd` | 1.000 | 0 |
+
+Both optima sit on the cone's edge. With the cone or with the general
+form, one S term of the free phase ends near zero, and 18-28 reflections
+end within 1 % of the median σ² of zero.
+
+*The cone gate's changed fits, plus contributor 4.* Iterations, wall in s,
+and Rwp against cone on.
+
+| fit | on | off | general | trigonal |
+|---|---|---|---|---|
+| brucite, the cone test | 327, 0.8 | 365, 0.9, 0.995 | 690, 2.8, 1.014; two stages stall | 882, 3.9, 1.0005 |
+| corundum control | 142, 0.5 | 141, 0.5, 1.001 | 174, 0.7, 1.000 | 498, 2.1, 1.000 |
+| joint fit, cone test | 15, 0.0 | 3, 0.0, 1.003 | 27, 0.1, 55.5 | does not apply (cubic) |
+| Pawley fit, cone test | 19, 0.1 | 32, 0.1, 1.000 | 12, 0.1, 1.000 | 45, 0.1, 1.000 |
+| acridine IX hexagon arm | 180, 17.3 | 175, 13.6-13.8, 1.867 | 151, 18.5-18.9, 1.000 | does not apply (2/m) |
+| acridine IX known answer | 103, 9.3-9.4 | 153, 17.8-17.9, 1.096 | 196, 16.4, 1.000 | does not apply |
+| acridine IX perturbed start | 78, 10.1-10.7 | 215, 14.9-15.3, 1.000 | 142, 16.6-17.4, 1.000 | does not apply |
+| contributor 4, 5-30° | 63, 6.3-6.9 | 93, 4.8-5.4, 1.013 | 116, 7.6-7.7, 1.005 | does not apply (mmm) |
+| contributor 5, 5-30° | 119, 6.2 | 102, 4.3-4.4, 1.017 | 115, 4.5-4.9, 1.002 | does not apply |
+| contributor 6, Pawley | 32, 5.9-6.0 | 145, 18.8-19.1, 1.009 | 55, 7.7-7.8, 1.024; stalls | does not apply |
+
+Against the stop rule the cone gate used, the general form fails on its
+own. Three fits end over 1 % worse: brucite, contributor 6, and the joint
+fit. In the joint fit the slots run to 1e6 and the fit still reports
+`converged` with no guard. Two stages stall where the cone converged:
+brucite's strain stage hits its evaluation cap, and contributor 6's ends
+`exhausted_fp64`. Four acridine IX stages also end `exhausted_fp64`, at the
+cone's Rwp. It is faster than the cone on contributor 5 alone (0.75×). The
+trigonal form loses no fit, but takes 4.2-4.9 times the cone's time on
+brucite and corundum.
+
+The lead's review of #1662 gives the mechanism. At an optimum on the cone's
+boundary, every smooth form that cannot go negative has a Jacobian that
+misses the outward normal, so Gauss-Newton sees a flat direction there. It
+also re-measured brucite on 3eb0fbdc3. Default LM with the cone now spreads
+2.7e-9 over five starts, where #1662 quoted 8.1e-4. The turned-seed SOS
+form spreads 2.7e-2, and the -3m1 form 2.9e-4 at a best χ²_red 0.11 %
+above the cone's.
+
+*Where the user's second 41° fit stops.* TOPAS, started from rietx's
+refined point on contributor 2, ended at 0.938 of rietx's Rwp with one S
+term outside the cone (the contributor's reply of 2026-11-30, private). Here
+rietx ran one more stage from its own endpoint. That stage frees what the
+plan freed, with ftol 1e-12, a 1 600-evaluation cap, and the slow-descent
+and shift stops off. rietx runs it as its `warm_refit`, which re-seeds the
+Pawley intensities with three Le Bail cycles under the final widths.
+
+| arm | evaluations to TOPAS's Rwp | end, Rwp / rietx's endpoint | evaluations, wall | σ² < 0 |
+|---|---|---|---|---|
+| on | 3 (4.9 s) | 0.931, at the cap | 1 600, 317 s | 0 |
+| off | 3 (1.9 s) | 0.897, `exhausted_fp64` | 144, 29 s | 104 |
+| general | never | 1.432, `exhausted_fp64` with no step taken | 42, 8 s | 0 |
+
+The same stage under rietx's default stop rules follows the same path to
+the same ends. So the cone is not what holds the fit above TOPAS. The
+Stephens stage stops on `slow_descent` at a point that a re-partition of
+the intensities and two LM steps leave behind. The cone then makes the long
+tail slow: the 1 597 evaluations after the third buy 0.7 % in Rwp.
+
+**Gotchas.**
+- A second `fit()` on a converged Pawley model is a `warm_refit`. It starts
+  above the previous endpoint, because it re-seeds the intensities.
+- The SOS probe reads a vector inside the Laue-allowed span as S_HKL and
+  any other as slots. It asserts that every converted seed lies outside the
+  span.
+- Two timing runs here shared the machine with other sessions at load
+  3.5-4.6. Their walls are left out; check the load line before quoting one.
+
+**Next.**
+1. Make the Stephens stage reach the minimum it stops short of on the
+   user's case: a Le Bail re-partition at the stage's end, then a short
+   solve. Measure it on contributors 1-6 against GSAS-II's 103 s. This is
+   the speed and quality lever for the user, and it needs no cone change.
+2. Contributor 2's long tail under the cone (1 597 evaluations for 0.7 %)
+   is the cone task's stall question, now with a reproducer.
+3. As before: the joint re-solve, jax, and R6's record field.
 
 ### 2026-11-30 (2nd session) — the cone stays on: without it, fits the cone handled stall or end worse (cone runner; PR #1920)
 
