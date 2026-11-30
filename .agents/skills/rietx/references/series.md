@@ -143,10 +143,11 @@ What an operator must know, all measured:
   to 769× the re-seeded chain's Rwp.)*
 - **A sequential trajectory is path-dependent by construction**, so a smooth
   curve is exactly what a poisoned chain produces.  `direction="both"` runs the
-  series each way and lists every path's gap per pattern in combined esds,
-  largest first, with no threshold (`series.direction_gaps`, each row with
-  both chains' kept rung).  For any trajectory you intend to publish, run it:
-  it is the only check that separates a measurement from an ordering artefact.
+  series each way: `series.direction_gaps` lists every path's gap per pattern
+  in combined esds, `series.direction_costs` each pattern's two least-squares
+  costs.  Where they split, quote at each pattern the chain `lower`
+  names, unless the two `*_n_free` differ.  Run it on any trajectory you
+  publish: it alone separates a measurement from an ordering artefact.
 - **But forward/backward *agreement* is not evidence of correctness**, and the
   two failures it cannot see were both measured.  A flat degenerate band
   reproduces the same wrong answer in both directions — **|Δweight| median
