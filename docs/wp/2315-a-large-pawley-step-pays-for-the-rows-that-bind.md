@@ -279,6 +279,15 @@ free swap under LM.
       against GSAS-II's identities, the exception for hkl-dependent models, the
       equal-F² restraint target, and the cascade (statistics, diagnostics,
       exporter, help, manual, skill row). *Done 2026-11-27 (4th session).*
+- [x] A user's case (4th session, 2026-11-30): Pawley fits of a 12 × 36 × 4 Å
+      two-phase capillary pattern (about 1 660 columns) take minutes a stage.
+      Find why, fix it if the fix is clear, and record the per-stage
+      measurement before and after, sparse against dense. *Done 2026-11-30:
+      the sparse step's incomplete LU did not precondition the nearly
+      singular block, and 57 of 66 solves ran out of budget. The sparse
+      free block now takes its complete factor. The isotropic fit went from
+      95.3-98.4 s to 12.9 s (dense 10.1-10.4 s); the handover log has the
+      per-stage table.*
 - [ ] Skill: none (no API change). *Angle 9 rewrote the
       `PAWLEY_OVERLAP_UNRESOLVED` row in `references/diagnostics.md` to point
       at `ReflectionState.merged_groups`.*

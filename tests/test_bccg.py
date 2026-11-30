@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
+from scipy import sparse
 
 from rietx.optimize import bccg
 
@@ -289,9 +290,9 @@ def _banded_box_qp(n: int = 300, seed: int = 4):
 
 
 def test_a_sparse_h_is_preconditioned_to_the_dense_minimiser():
-    """WP-2011: a sparse H takes CG preconditioned by the free block's
-    incomplete LU.  It must land on the minimiser the dense, unpreconditioned
-    solve reaches, put the same variables on their floor and lower the
+    """WP-2011, WP-2315: a sparse H takes the face step through the free
+    block's sparse Cholesky-type factor.  It must land on the minimiser the
+    dense solve reaches, put the same variables on their floor and lower the
     model."""
     H, g, lo, hi = _banded_box_qp()
     n = len(g)
@@ -311,48 +312,110 @@ def test_a_failed_factorisation_falls_back_to_plain_cg(monkeypatch):
     n = len(g)
     y_dense, _ = bccg.projected_cg(H.toarray(), g, lo, hi, budget=200 * n)
 
-    def singular(_):
+    def singular(*_args, **_kwargs):
         raise RuntimeError("Factor is exactly singular")
 
-    monkeypatch.setattr(bccg, "spilu", singular)
+    monkeypatch.setattr(bccg, "splu", singular)
+    free = np.ones(n, dtype=bool)
+    assert bccg._factor(H, free) is None
     y, _ = bccg.projected_cg(H, g, lo, hi, budget=200 * n)
     np.testing.assert_allclose(y, y_dense, rtol=0.0,
                                atol=1e-8 * float(np.max(np.abs(y_dense))))
 
 
-def _counting_factor(monkeypatch) -> list[int]:
-    """Count :func:`bccg._factor`'s builds, the cost WP-2315 Angle 4 cuts."""
-    built = [0]
-    real = bccg._factor
+class _CountingCSR(sparse.csr_matrix):
+    """A sparse H that counts its products, the cost
+    :func:`bccg.projected_cg` budgets."""
 
-    def factor(*args, **kwargs):
-        built[0] += 1
-        return real(*args, **kwargs)
+    products = 0
 
-    monkeypatch.setattr(bccg, "_factor", factor)
-    return built
+    def _matmul_vector(self, other):
+        type(self).products += 1
+        return super()._matmul_vector(other)
 
 
-def test_a_stale_superset_factor_reaches_the_same_minimiser(monkeypatch):
-    """WP-2315 Angle 4: a variable the CG cuts onto its bound shrinks the
-    free set, and the incomplete LU built on the larger set preconditions the
-    smaller one.  Only the CG's path moves: it stops at the same residual
-    floor, so it lands on the box minimiser the refactoring path reaches,
-    within that floor, with the same variables on their bound, inside the
-    default budget of 2n products.  Measured on this case: 115 builds become
-    1."""
-    H, g, lo, hi = _banded_box_qp()
-    built = _counting_factor(monkeypatch)
-    monkeypatch.setattr(bccg, "_REUSE_STALE_FACTOR", False)
-    y_fresh, side_fresh = bccg.projected_cg(H, g, lo, hi)
-    fresh = built[0]
-    monkeypatch.setattr(bccg, "_REUSE_STALE_FACTOR", True)
-    built[0] = 0
-    y, side = bccg.projected_cg(H, g, lo, hi)
-    assert built[0] == 1 and fresh > 50
-    np.testing.assert_allclose(y, y_fresh, rtol=0.0,
-                               atol=1e-8 * float(np.max(np.abs(y_fresh))))
-    assert np.array_equal(side, side_fresh) and np.count_nonzero(side) > 50
+def _coincident_sparse_qp(n_pairs: int = 150, sep: float = 0.05,
+                          width: float = 3.0, n_table: int = 6, lam: float = 1e-6,
+                          seed: int = 1):
+    """A large-cell Pawley step in miniature: reflections in pairs ``sep``
+    points apart in windows of ±5 widths, six Chebyshev background columns
+    coupled to all of them, about 30 % of the true intensities zero, scaled to
+    unit diagonal and damped by ``lam``, as :func:`.lm._solve_step` hands it
+    over.  The near-coincident pairs make the intensity block nearly singular,
+    like the user's 12 × 36 × 4 Å two-phase case (WP-2315, 4th session)."""
+    rng = np.random.default_rng(seed)
+    step = 3.0 * width
+    m = int(step * n_pairs + 10 * width)
+    x = np.arange(m, dtype=float)
+    rows, cols, vals = [], [], []
+    for k in range(2 * n_pairs):
+        centre = 5 * width + step * (k // 2) + sep * (k % 2)
+        r = np.arange(int(max(0, centre - 5 * width)), int(min(m, centre + 5 * width)))
+        rows.append(r)
+        cols.append(np.full(len(r), k))
+        vals.append(np.exp(-0.5 * ((x[r] - centre) / width) ** 2))
+    peaks = sparse.csc_matrix((np.concatenate(vals),
+                               (np.concatenate(rows), np.concatenate(cols))),
+                              shape=(m, 2 * n_pairs))
+    t = np.linspace(-1.0, 1.0, m)
+    table = np.column_stack([np.polynomial.chebyshev.chebval(t, np.eye(n_table)[i])
+                             for i in range(n_table)])
+    J = sparse.hstack([sparse.csc_matrix(table), peaks]).tocsc()
+    n = J.shape[1]
+    truth = np.concatenate([rng.uniform(-1, 1, n_table), rng.uniform(0, 1, 2 * n_pairs)])
+    truth[n_table:][rng.uniform(size=2 * n_pairs) < 0.3] = 0.0
+    obs = J @ truth + 0.05 * rng.standard_normal(m)
+    A = (J.T @ J).tocsr()
+    inv_d = sparse.diags(1.0 / np.sqrt(A.diagonal()))
+    H = (inv_d @ A @ inv_d + lam * sparse.identity(n)).tocsr()
+    lo = np.concatenate([np.full(n_table, -np.inf), np.zeros(2 * n_pairs)])
+    return H, inv_d @ (J.T @ obs), lo, np.full(n, np.inf)
+
+
+def test_a_nearly_singular_sparse_block_reaches_the_box_minimiser():
+    """WP-2315, 4th session: on the user's large-cell case the incomplete LU
+    the sparse path used to take did not precondition a nearly singular free
+    block.  The face's CG never reached its floor, so no bound was released,
+    and 57 of 66 solves spent the whole 2n budget and stopped short of the
+    box minimiser.  The free block is now factored completely, and the step
+    is the one the dense path takes.  On this miniature the incomplete LU at
+    scipy's defaults spent its 612 products and stopped 17 below the
+    minimiser's model value of -1025 (measured before the change).  The
+    complete factor reaches the dense solve's minimiser to rounding, inside
+    the default budget, with the same variables on their floor."""
+    H, g, lo, hi = _coincident_sparse_qp()
+    n = len(g)
+    y_dense, side_dense = bccg.projected_cg(H.toarray(), g, lo, hi)
+    _CountingCSR.products = 0
+    y, side = bccg.projected_cg(_CountingCSR(H), g, lo, hi)
+    dense = H.toarray()
+    assert _model(dense, g, y) == pytest.approx(_model(dense, g, y_dense), rel=1e-12)
+    assert np.array_equal(side, side_dense) and np.count_nonzero(side) > n // 10
+    # measured: 83 products of the 612 budgeted
+    assert _CountingCSR.products < n // 2
+
+
+def test_a_singular_sparse_block_is_factored_shifted(monkeypatch):
+    """The sparse twin of :func:`test_a_singular_dense_block_is_factored_shifted`:
+    at λ = 0 a reflection counted twice makes the block singular, and an
+    eigenvalue a rounding below zero gives the complete factor a pivot that is
+    not positive.  The diagonal is raised as the dense path raises it, and
+    with no shift left to try the factor is ``None``."""
+    J, obs, _, _, lo, hi = _paired_box_qp(n_pairs=60, seed=3)
+    J = np.column_stack([J, J[:, 0]])   # one reflection twice
+    H, g = J.T @ J, J.T @ obs
+    n = len(g)
+    v = np.zeros(n)
+    v[0], v[-1] = 1.0, -1.0
+    H -= 0.5e-15 * float(H[0, 0]) * np.outer(v, v)
+    Hs = sparse.csr_matrix(H)
+    free = np.ones(n, dtype=bool)
+    assert isinstance(bccg._factor(Hs, free), bccg._Cholesky)
+    y, _ = bccg.projected_cg(Hs, g, np.zeros(n), np.full(n, np.inf))
+    exact, _ = bccg.projected_cg(H, g, np.zeros(n), np.full(n, np.inf))
+    assert _model(H, g, y) == pytest.approx(_model(H, g, exact), rel=1e-9)
+    monkeypatch.setattr(bccg, "_CHOLESKY_SHIFTS", 1)
+    assert bccg._factor(Hs, free) is None
 
 
 class _Counting(np.ndarray):
@@ -445,7 +508,7 @@ class _Stop(Exception):
 def test_a_cancel_read_mid_solve_abandons_the_step_on_either_path(layout):
     """WP-2063, issue #1231: one Pawley step refactorised 1099 times in 27 s,
     so ``check`` is read before every factorisation attempt and CG product,
-    on the incomplete-LU (sparse) and the Cholesky (dense) path alike.  A
+    on the sparse and the dense path alike.  A
     check that fires on its fifth read stops the solve there; a check that
     never fires changes nothing."""
     H, g, lo, hi = _banded_box_qp()

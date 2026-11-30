@@ -57,7 +57,7 @@ from dataclasses import dataclass, field
 import numpy as np
 from scipy import sparse
 from scipy.linalg import LinAlgError, cho_factor, cho_solve
-from scipy.sparse.linalg import spilu
+from scipy.sparse.linalg import splu
 
 #: their equation (2) constant — a parameter contributing less than
 #: ``s_0 / (200·N_k)`` to the residual is a candidate for removal …
@@ -327,8 +327,8 @@ def projected_cg(H, g: np.ndarray, lo: np.ndarray, hi: np.ndarray, *,
     1. **The Cauchy point** (:func:`_cauchy_point`) fixes the variables a
        steepest-descent step already pushes onto a bound.
     2. **CG on the free variables**, from a residual recomputed at the current
-       point.  Where the free block's preconditioner is a dense Cholesky
-       factor, CG runs on the face ignoring the bounds, which is the face's
+       point.  Where the free block has its complete factor, dense or
+       sparse, CG runs on the face ignoring the bounds, which is the face's
        Newton step, and a **projected search** along it
        (:func:`_projected_search`, Lin & Moré §4) puts every variable it
        carries past a bound on that bound at once.  Otherwise a CG step that
@@ -348,44 +348,40 @@ def projected_cg(H, g: np.ndarray, lo: np.ndarray, hi: np.ndarray, *,
     included; a solve that spends it returns the best point so far, still a
     descent step.
 
-    **A sparse H is preconditioned** (WP-2011), as Lin & Moré precondition
-    their subspace step with an incomplete Cholesky factor: step 2 runs CG on
-    the free block H_ff preconditioned by its incomplete LU (Saad, Y. (2003).
-    *Iterative Methods for Sparse Linear Systems*, 2nd ed., ch. 10.
-    Philadelphia: SIAM), ``scipy.sparse.linalg.spilu`` at scipy's own drop
-    tolerance and fill factor.  The factor is rebuilt when the free set
-    gains a variable it was not built on, and kept while the free set stays
-    inside the set it was built on (WP-2315): the CG then solves with the
-    factor on that set, r zero on the variables fixed since, and drops the
-    answer there.  That changes the CG's path, and a converged solve stops
-    at the same residual floor (:data:`_PCG_TOL`); one that spends its
-    ``budget`` first stops elsewhere, as on either path.  On
-    ``bigcell-pawley-120`` (1 575 columns) the rebuilds fell from 1 290 to
-    67, while the Hessian products rose from 5 887 to 11 481, and the fit
-    went from 14.25-14.73 s to 7.87-8.28 s; it took the same iterations per
-    stage and moved every parameter under 3e-7 of its esd (macOS arm64,
-    ``[dev]``).  A factor that failed is rebuilt on any change, as before.
-    The step length is
-    ``(r·z)/(pᵀHp)`` with ``z = M⁻¹r``, which is the exact line minimiser
-    along p because ``p·r = r·z`` holds for any preconditioner, so every
-    segment still lowers the model.  A factorisation that fails, or a
-    direction with ``r·z ≤ 0``, takes the unpreconditioned direction r, and a
-    switch between the two restarts the recurrence (β = 0).  **A dense H is
-    preconditioned by the exact Cholesky factor of its free block**, rebuilt
+    **The free block is preconditioned by its complete factor**, rebuilt
     whenever the free set differs from the one it was built on: a direction
     is then the face's Newton step, so CG on a face ends in one product.  A
-    block that is not numerically positive definite has its diagonal raised
-    until it factors (:func:`_factor`, as Lin & Moré's ICFS does): at λ = 0 a pseudo-symmetric Pawley block is
+    dense H takes the Cholesky factor (WP-2011), a sparse H its sparse
+    counterpart (:func:`_sparse_factor`, WP-2315).  The step length is
+    ``(r·z)/(pᵀHp)`` with ``z = M⁻¹r``, which is the exact line minimiser
+    along p because ``p·r = r·z`` holds for any preconditioner, so every
+    segment lowers the model.  A block that is not numerically positive
+    definite has its diagonal raised until it factors (:func:`_factor`, as
+    Lin & Moré's ICFS does): at λ = 0 a pseudo-symmetric Pawley block is
     singular, and the worst systems of two such candidates had 23-54
     eigenvalues within 2e-15 of zero, some negative.  Unshifted, 260 of 893
     and 234 of 835 factorisations failed on two such validations, and the
-    face step there was unpreconditioned CG.
+    face step there was unpreconditioned CG.  Where no shift factors the
+    block, or a direction has ``r·z ≤ 0``, CG takes the unpreconditioned
+    direction r, cut at the first bound, and a switch between the two
+    restarts the recurrence (β = 0).
 
-    **The projected search stays off the sparse path**, measured: with an
-    incomplete LU on a singular face, the face's CG did not converge within
-    the budget, and the search then took one long unconverged step.  FAP's
-    monoclinic C test candidate (944 columns) went from Rwp 0.07715 to
-    0.07755 that way.  The measurement is :func:`.lm._solve_step`'s.
+    **A sparse H took an incomplete LU until WP-2315**
+    (``scipy.sparse.linalg.spilu`` at scipy's defaults, kept over a shrinking
+    free set; Saad, Y. (2003). *Iterative Methods for Sparse Linear Systems*,
+    2nd ed., ch. 10. Philadelphia: SIAM).  On a nearly singular block it did
+    not precondition, measured on a user's 12 × 36 × 4 Å two-phase capillary
+    pattern (1 640-1 649 columns, macOS arm64): the face's CG never reached
+    its floor, so no bound was released, and 57 of 66 solves spent the whole
+    2n budget.  Given 50n, both solves tried still stopped short of the box
+    minimiser, one with 145 more variables on a bound.  The complete
+    factor reached the dense solve's model value to ten digits on every
+    captured system, in 5-104 products, and the isotropic fit went from
+    95.3-98.4 s to 12.9 s, its stages from 10-20 iterations to 2-19, at Rwp
+    0.080988 against 0.080990.  The projected search had been
+    kept off the incomplete-LU path, because there an unconverged face step
+    took one long step (FAP's monoclinic C test candidate, 944 columns, Rwp
+    0.07715 against 0.07755); with a complete factor the face step converges.
 
     **``check`` is called before every factorisation attempt and every CG
     product**, on the sparse and the dense path, and abandons the step by
@@ -421,14 +417,7 @@ def projected_cg(H, g: np.ndarray, lo: np.ndarray, hi: np.ndarray, *,
             fixed &= ~release
             continue
         free = ~fixed
-        if sparse.issparse(H):
-            # an incomplete LU built on a superset of the free set still
-            # preconditions it (see the docstring); a failed one is retried
-            stale = (_REUSE_STALE_FACTOR and ilu is not None
-                     and not np.any(free & ~factored))
-            if factored is None or not (stale or np.array_equal(free, factored)):
-                factored, ilu = free, _factor(H, free, check)
-        elif _PRECONDITION_DENSE:
+        if sparse.issparse(H) or _PRECONDITION_DENSE:
             if factored is None or not np.array_equal(free, factored):
                 factored, ilu = free, _factor(H, free, check)
         if isinstance(ilu, _Cholesky):
@@ -444,7 +433,7 @@ def projected_cg(H, g: np.ndarray, lo: np.ndarray, hi: np.ndarray, *,
             if stalled:
                 break
             continue
-        z, rz = _preconditioned(ilu, r, rr, free, factored)
+        z, rz = _preconditioned(ilu, r, rr, free)
         plain = z is r      # this direction took no preconditioner
         p = z
         stalled = False
@@ -474,7 +463,7 @@ def projected_cg(H, g: np.ndarray, lo: np.ndarray, hi: np.ndarray, *,
             rr_next = float(r @ r)
             if rr_next <= floor:
                 break
-            z, rz_next = _preconditioned(ilu, r, rr_next, free, factored)
+            z, rz_next = _preconditioned(ilu, r, rr_next, free)
             # a direction that fell back to r (or came back from it) restarts
             # the recurrence: β would divide one preconditioner's r·z by the
             # other's.  p·r = r·z still holds, so the step stays a descent
@@ -488,12 +477,6 @@ def projected_cg(H, g: np.ndarray, lo: np.ndarray, hi: np.ndarray, *,
     side[fixed & (y <= lo)] = -1
     side[fixed & (y >= hi)] = 1
     return y, side
-
-
-#: whether a sparse H's CG keeps an incomplete LU built on a superset of
-#: its free set rather than refactoring; a switch for the WP-2315 probe to
-#: measure the refactoring path against, never set by the package
-_REUSE_STALE_FACTOR = True
 
 
 #: whether a dense H takes the Cholesky-preconditioned face step; a switch for
@@ -580,7 +563,7 @@ def _projected_search(H, grad: np.ndarray, y: np.ndarray, w: np.ndarray,
 
 
 class _Cholesky:
-    """A dense free block's Cholesky factor, behind ``spilu``'s ``solve``."""
+    """A dense free block's Cholesky factor, behind a ``solve``."""
 
     def __init__(self, factor):
         self.factor = factor
@@ -589,58 +572,92 @@ class _Cholesky:
         return cho_solve(self.factor, r, check_finite=False)
 
 
+class _SparseCholesky(_Cholesky):
+    """A sparse free block's complete factor, behind the same ``solve``."""
+
+    def __init__(self, lu):
+        self.lu = lu
+
+    def solve(self, r: np.ndarray) -> np.ndarray:
+        return self.lu.solve(r)
+
+
+def _sparse_factor(block):
+    """``block``'s complete LU in SuperLU's symmetric mode, or ``None`` where
+    the block is not numerically positive definite.
+
+    Symmetric mode orders the columns by minimum degree on the structure of
+    Aᵀ + A and prefers diagonal pivots (Li, X. S., Demmel, J. W., Gilbert,
+    J. R., Grigori, L. & Shao, M. *SuperLU Users' Guide*, LBNL-44289, §2.4,
+    the ``Options`` argument), and ``diag_pivot_thresh=0`` takes the diagonal
+    whenever it is nonzero.  Eliminating a symmetric positive definite block
+    in that order with diagonal pivots is the Cholesky factorisation, every
+    pivot positive.  So a pivot that is not positive, a row exchange, or a
+    singular factorisation is the Cholesky factorisation failing, and the
+    shift loop of :func:`_factor` reads it that way."""
+    try:
+        lu = splu(block, permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.0,
+                  options={"SymmetricMode": True})
+    except RuntimeError:
+        return None
+    pivots = lu.U.diagonal()
+    if (not np.array_equal(lu.perm_r, lu.perm_c)
+            or not np.all(np.isfinite(pivots)) or not np.all(pivots > 0.0)):
+        return None
+    return _SparseCholesky(lu)
+
+
 def _factor(H, free: np.ndarray, check: Callable[[], None] | None = None):
-    """The preconditioner on H's free block, or ``None`` where it fails: a
-    sparse H's incomplete LU at scipy's defaults (an exactly singular pivot
-    fails it), a dense H's Cholesky factor.  A dense block that is not
-    numerically positive definite is factored with its diagonal raised by
-    :data:`_CHOLESKY_SHIFT`, doubled until the factorisation succeeds, as
-    Lin & Moré's ICFS does."""
+    """The free block's complete factor, or ``None`` where none is found: a
+    dense H's Cholesky factor, a sparse H's sparse one (:func:`_sparse_factor`).
+    A block that is not numerically positive definite is factored with its
+    diagonal raised by :data:`_CHOLESKY_SHIFT`, doubled until the
+    factorisation succeeds, as Lin & Moré's ICFS does."""
     idx = np.flatnonzero(free)
     if not idx.size:
         return None
-    if sparse.issparse(H):
-        try:
-            return spilu(H.tocsr()[idx][:, idx].tocsc())
-        except RuntimeError:
-            return None
-    block = np.asarray(H)[np.ix_(idx, idx)]
-    diag = np.diag(block)
+    is_sparse = sparse.issparse(H)
+    if is_sparse:
+        block = H.tocsr()[idx][:, idx].tocsc()
+        diag = block.diagonal()
+    else:
+        block = np.asarray(H)[np.ix_(idx, idx)]
+        diag = np.diag(block)
+        on_diag = np.diag_indices_from(block)
     raise_by = np.where(diag > 0.0, diag, 1.0)
-    on_diag = np.diag_indices_from(block)
     alpha = 0.0
     for _ in range(_CHOLESKY_SHIFTS):
         if check is not None:
             check()
-        # one working copy an attempt, factored in place: a failed attempt
-        # leaves it partly overwritten, so the next starts from block again
-        work = block.copy()
-        if alpha:
-            work[on_diag] += alpha * raise_by
-        try:
-            return _Cholesky(cho_factor(work, overwrite_a=True,
-                                        check_finite=False))
-        except LinAlgError:
-            alpha = max(2.0 * alpha, _CHOLESKY_SHIFT)
+        if is_sparse:
+            work = (block + sparse.diags(alpha * raise_by)).tocsc() if alpha else block
+            factor = _sparse_factor(work)
+            if factor is not None:
+                return factor
+        else:
+            # one working copy an attempt, factored in place: a failed attempt
+            # leaves it partly overwritten, so the next starts from block again
+            work = block.copy()
+            if alpha:
+                work[on_diag] += alpha * raise_by
+            try:
+                return _Cholesky(cho_factor(work, overwrite_a=True,
+                                            check_finite=False))
+            except LinAlgError:
+                pass
+        alpha = max(2.0 * alpha, _CHOLESKY_SHIFT)
     return None
 
 
-def _preconditioned(ilu, r: np.ndarray, rr: float, free: np.ndarray,
-                    factored: np.ndarray | None = None
+def _preconditioned(ilu, r: np.ndarray, rr: float, free: np.ndarray
                     ) -> tuple[np.ndarray, float]:
     """``z = M⁻¹r`` on the free variables, zero on the fixed ones, with
-    ``r·z``.  A factor built on ``factored``, a superset of ``free``, solves
-    on its own set with r zero on the variables fixed since, and its answer
-    there is dropped.  Without a factor, or where ``r·z`` is not positive and
-    finite, the direction is r itself with ``r·r``, unpreconditioned CG's."""
+    ``r·z``.  Without a factor, or where ``r·z`` is not positive and finite,
+    the direction is r itself with ``r·r``, unpreconditioned CG's."""
     if ilu is None:
         return r, rr
     z = np.zeros_like(r)
-    if factored is None or factored is free:
-        z[free] = ilu.solve(r[free])
-    else:
-        z[factored] = ilu.solve(r[factored])
-        z[~free] = 0.0
+    z[free] = ilu.solve(r[free])
     rz = float(r @ z)
     if not (np.isfinite(rz) and rz > 0.0):
         return r, rr
