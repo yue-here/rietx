@@ -79,8 +79,9 @@ SIGN_CONVENTION = ("as fitted, unmapped: the domain is the start's (displacive_s
                    "seeds the first mode positive); signs relative to it are measured, and "
                    "A_tau is the same in every domain")
 #: The Λ p at or above which a single block whose final row has ΔBIC ≤ 0 gets
-#: the reduced-child retest by default: Hamilton's (1965, *Acta Cryst.* **18**,
-#: 502) conventional 5 % level.  It selects which blocks get two more refits
+#: the reduced-child retest by default: the 5 % level, one of the significance
+#: points Hamilton (1965, *Acta Cryst.* **18**, 502) tabulates and tests his
+#: examples at.  It selects which blocks get two more refits
 #: and gates no output and no word; it is nominal for a block of even modes,
 #: where Λ is not distributed as χ²_m.
 DISTORTION_REDUCED_RETEST_P = 0.05

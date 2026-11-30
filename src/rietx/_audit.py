@@ -6029,14 +6029,14 @@ ROWS: tuple[Row, ...] = (
                   "lambda = sum((dy/sigma)^2) ~ A^2 (WP-1419); tests/"
                   "test_distortion_totals.py::test_a_det_meets_the_bisected_crossing")),
     Row("rietx.report.distortion.DISTORTION_REDUCED_RETEST_P", "constant", tier=3, value=0.05,
-        evidence=("Hamilton (1965) Acta Cryst. 18, 502: the conventional 5 % level of the R-factor "
-                  "test; it selects which single blocks (final row DeltaBIC <= 0 and Lambda p at "
+        evidence=("Hamilton (1965) Acta Cryst. 18, 502: 0.05 is one of the R-factor test's "
+                  "tabulated significance points, the one his examples test at; it selects which single blocks (final row DeltaBIC <= 0 and Lambda p at "
                   "or above it) get the reduced-child retest, two more refits each; gates no "
                   "output and no word; nominal for even modes, where Lambda is not chi2_m; "
                   "measured on simulated SrTiO3 P-1 (neutron), BaTiO3 P1 and quartz P1 "
                   "(Cu Ka), development data"),
         grounds=("Compute selector only: a block outside it is simply not retested, and every "
-                 "row stays on the record; the level is Hamilton's convention, the use ours.")),
+                 "row stays on the record; the level is one Hamilton tabulates, the use ours.")),
     Row("rietx.report.layer0.LAYER0_MATCH_TOL_DEG", "constant", value=0.08),
     Row("rietx.report.layer2.BACKGROUND_INCREASE_CAP", "constant", value=0.6),
     Row("rietx.report.layer2.IMPURITY_SIGMA", "constant", value=8.0),
