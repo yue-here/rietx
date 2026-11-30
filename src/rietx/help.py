@@ -6318,6 +6318,19 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "does."
         ),
     ),
+    "StageResult.pawley_regrouped": HelpEntry(
+        title="Pawley groups before a re-solve",
+        description=(
+            "The Pawley intensities this stage's first solve moved into another "
+            "overlap group or across the data's edge. The equal-split restraint is "
+            "grouped by the peaks where the stage starts, so a stage that reshapes the "
+            "widths ends under groups for peaks it no longer draws. The stage then "
+            "solved once more from that answer on groups built there. A Stephens "
+            "strain stage on a large cell does this. `None` means the stage solved "
+            "once: another mode, nothing moved, a stage a later one refits, or a "
+            "joint-fit stage."
+        ),
+    ),
     "StageResult.rwp": HelpEntry(
         title="Stage Rwp",
         description=(
