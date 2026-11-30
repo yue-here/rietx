@@ -565,7 +565,6 @@ OTHER_RECORD_FIELDS: frozenset[str] = frozenset({
     "rietx.schemas.sequential.SeriesEntry.status",
     "rietx.schemas.sequential.SeriesEntry.tree_id",
     "rietx.schemas.sequential.SeriesEntry.x",
-    "rietx.schemas.sequential.SeriesResult.angle_paths",
     "rietx.schemas.sequential.SeriesResult.atom_labels",
     "rietx.schemas.sequential.SeriesResult.backward",
     "rietx.schemas.sequential.SeriesResult.diagnostics",
@@ -576,7 +575,6 @@ OTHER_RECORD_FIELDS: frozenset[str] = frozenset({
     "rietx.schemas.sequential.SeriesResult.n_failed",
     "rietx.schemas.sequential.SeriesResult.phase_names",
     "rietx.schemas.sequential.SeriesResult.provenance",
-    "rietx.schemas.sequential.SeriesResult.relative_paths",
     "rietx.schemas.sequential.SeriesResult.x_label",
 })
 
@@ -3144,8 +3142,12 @@ ROWS: tuple[Row, ...] = (
                   "C2 q5), then an untruncated one over one the first-rung bound cut, then "
                   "the lower full least-squares cost S, the last stage's cost_final, where "
                   "both attempts minimised one objective (_same_objective: one mode other "
-                  "than Pawley, identical sigma, the same restraint count and c_w), and Rwp "
-                  "where they did not; max_iter ties converged. Measured on the CPD "
+                  "than Pawley, identical sigma, the same restraint count and c_w), Rwp "
+                  "where they did not and sigma agrees, and the data rows' chi2 under the "
+                  "pattern's own sigma (PatternData.sig(), before WP-1309's widening) where "
+                  "sigma differs and every channel is found in the pattern by its 2theta, else Rwp (_data_chi2; settled by Claude 2026-11-21, docs/milestones/"
+                  "generality.md § Decisions; no chain on disk reaches it, sigma identical "
+                  "across all 22 CPD attempts); max_iter ties converged. Measured on the CPD "
                   "sample-1 chain with every rung forced (2026-11-03, macOS arm64): 22 "
                   "attempts over 8 patterns, all 7 251 data rows, sigma identical across "
                   "a pattern's rungs, no penalty or restraint rows, every last stage the "
@@ -3159,7 +3161,9 @@ ROWS: tuple[Row, ...] = (
                  "the CPD measurement (C2 q3, left Claude's to settle 2026-11-02): S is "
                  "what the solver minimised and Rwp sees the data rows alone; the "
                  "alternative was Rwp throughout, which agrees wherever no penalty or "
-                 "restraint row exists."),
+                 "restraint row exists. "
+                 "Where the two minimised different objectives and their sigma differs, one sigma is chosen for both, the pattern's own, so the order is not a "
+                 "comparison of two weightings (settled by Claude 2026-11-21)."),
         approved="2026-11-03"),
     Row("rietx.schemas.sequential.SeriesEntry.reseeded", "action", tier=3, ambiguity=1,
         evidence=("records that the kept attempt is the cold rung on a warm-startable pattern "
@@ -3206,6 +3210,20 @@ ROWS: tuple[Row, ...] = (
                   "alternatives live in the field's help entry. The summary prints one line naming "
                   "the largest gaps and the field (2003-batch/batch.md, C5 q1, ruled by the "
                   "maintainer 2026-11-03)")),
+    Row("rietx.schemas.sequential.SeriesResult.relative_paths", "action", tier=1,
+        ambiguity=1,
+        evidence=("arithmetic: a coordinate DOF measured from where its fit began, or a "
+                  "rigid-body rotation DOF, is a step and has no position to compare across "
+                  "patterns, so the scans leave it out of direction_gaps and steps and judge "
+                  "the coordinate rows (sequential._relative_paths; WP-1317, WP-1333). Moved "
+                  "from OTHER_RECORD_FIELDS, settled by Claude 2026-11-21 on the generality "
+                  "judge's 2026-11-03 finding (docs/milestones/generality.md § Decisions)")),
+    Row("rietx.schemas.sequential.SeriesResult.angle_paths", "action", tier=1,
+        ambiguity=1,
+        evidence=("arithmetic: a moment angle is compared across patterns modulo a turn "
+                  "(sequential._angle_paths, #604). Moved from OTHER_RECORD_FIELDS, settled "
+                  "by Claude 2026-11-21 on the generality judge's 2026-11-03 finding "
+                  "(docs/milestones/generality.md § Decisions)")),
     Row("rietx.schemas.sequential.SeriesResult.steps", "action", tier=1, ambiguity=3,
         evidence=("arithmetic: every refined path's step between consecutive accepted "
                   "patterns over the later fit's esd, largest first and no threshold "
@@ -3236,8 +3254,17 @@ ROWS: tuple[Row, ...] = (
                  "own, settled by Claude 2026-11-22 as WP-2081 question 4's option A and "
                  "approved by the maintainer with PR #1778 on 2026-11-22."),
         approved="2026-11-22"),
-    Row("rietx.schemas.sequential.SeriesEntry.rungs_tried", "action"),
-    Row("rietx.schemas.sequential.SeriesEntry.rungs_raised", "action"),
+    Row("rietx.schemas.sequential.SeriesEntry.rungs_tried", "action", tier=3, ambiguity=1,
+        evidence=("records every rung attempted, in ladder order (sequential.py _chain); "
+                  'WP-1051 on IUCr CPD sample 1: warm-collapsed 838-904 iterations, warm-staged 1623, cold 2863 (sequential.py module docstring); no program restarts a pattern by itself (docs/practice.md § Sequential refinement); no arm quarantined anything on eight chain families (2003-batch/reseed.md; five by laboratory, instrument and material, two of them real, all development data), so the give-up point rests on the injected divergence (tests/test_sequential.py)'),
+        grounds="The ladder's record, so a reader can see whether the kept attempt was the only one; series rule 6 ('each act is recorded'), accepted by the maintainer 2026-11-16. Ruled by the maintainer 2026-11-22 (docs/milestones/generality.md § Decisions, WP-2003's three items answered 2026-11-22, item 1).",
+        approved="2026-11-22"),
+    Row("rietx.schemas.sequential.SeriesEntry.rungs_raised", "action", tier=3, ambiguity=1,
+        evidence=("records each rung that raised, with repr(exc); a raised rung escalates "
+                  "like a diverged one (WP-1333, issue #224); "
+                  'WP-1051 on IUCr CPD sample 1: warm-collapsed 838-904 iterations, warm-staged 1623, cold 2863 (sequential.py module docstring); no program restarts a pattern by itself (docs/practice.md § Sequential refinement); no arm quarantined anything on eight chain families (2003-batch/reseed.md; five by laboratory, instrument and material, two of them real, all development data), so the give-up point rests on the injected divergence (tests/test_sequential.py)'),
+        grounds="The ladder's record, so a reader can see whether the kept attempt was the only one; series rule 6 ('each act is recorded'), accepted by the maintainer 2026-11-16. Ruled by the maintainer 2026-11-22 (docs/milestones/generality.md § Decisions, WP-2003's three items answered 2026-11-22, item 1).",
+        approved="2026-11-22"),
     Row("rietx.schemas.sequential.SeriesEntry.seeded_from", "action", tier=3, ambiguity=1,
         evidence=("WP-1051's quarantine (sequential.py _chain): a rejected kept attempt "
                   "(diverged, or an error-level code since C2 q5, settled by Claude 2026-10-26) seeds no "
@@ -7287,7 +7314,31 @@ ROWS: tuple[Row, ...] = (
                  "still is a fact outside the pattern (series rule 4). Tier 3 with the "
                  "plan kept, ruled 2026-11-22."),
         approved="2026-11-22"),
-    Row("rietx.sequential.SequentialRefinement.fit:refit", "default", value="single"),
+    Row("rietx.sequential.SequentialRefinement.fit:refit", "default", tier=2, ambiguity=1,
+        value="single",
+        evidence=("a warm rung fits in one stage freeing the set its neighbour's fit "
+                  "converged; GSAS-II and EasyDiffraction fit every pattern of a series with "
+                  "one vary list (checked in source), FullProf reuses one set of codes for "
+                  "every pattern (checked, manual; docs/practice.md § Sequential refinement, § A "
+                  "stage that fixes a parameter); no surveyed program stages each pattern. "
+                  "Measured on the eight CPD sample-1 mixtures against their weighed "
+                  "compositions (one family, development data): 904 iterations against "
+                  "1623 staged and 2863 unchained, RMS |dW| 2.26 against 2.27 wt % "
+                  "(SequentialRefinement.fit docstring). Against: under a plan freeing U, V "
+                  "and W the round-robin chain sat 1.04-1.29x above 'stages' in Rwp with no "
+                  "reseed, a collapse every pattern shares (same docstring; Rwp, so a worse "
+                  "minimum and not a measured accuracy loss); on cost the trigger series "
+                  "stages cheaper, 1253 against 1603 nfev (WP-1127; 2003-batch/rows.json); "
+                  "BGMN stages every fit by itself, so a Profex batch probably stages every "
+                  "pattern (not checked). Recorded in SeriesEntry.rung ('warm' against "
+                  "'warm_staged') and SeriesEntry.rungs_tried. "
+                  "Dissent: McCusker et al. (1999), BGMN and MAUD stage a first fit, and none "
+                  "speaks to a series. A rejected warm rung still climbs to the staged plan "
+                  "(series rule 6), and a plan that fixes is refit stage by stage (WP-2208). "
+                  "Settled by Claude 2026-11-21 under established practice "
+                  "(docs/milestones/generality.md § Decisions); agrees with the maintainer's "
+                  "2026-11-19 ruling on WP-2224 that a re-fit stages only when it frees what "
+                  "the converged fit left fixed")),
     Row("rietx.sequential.SequentialRefinement.fit:two_theta_limits", "default", tier=2,
         ambiguity=1, value=None,
         evidence=("the single fit's default (rietx.refine.Refinement.fit:two_theta_limits), "
@@ -7355,12 +7406,14 @@ ROWS: tuple[Row, ...] = (
         value=0,
         evidence=("opt-in: verify_steps=0 refits nothing, and a count is asked by name; no "
                   "default path passes one, the GUI included (searched 2026-10-26). What a count "
-                  "k turns on, a cold refit of the two patterns of each of the k largest "
-                  "SeriesResult.steps and the cold step as a signed ratio of the chain's "
-                  "(SeriesStep.cold_ratio, _verify_steps), moves no fitted value, and which "
-                  "steps it refits is the caller's k over a list sorted by size with no "
+                  "k turns on, a cold refit of the two patterns of each of the k pattern pairs "
+                  "with the largest SeriesResult.steps and the cold step as a signed ratio "
+                  "of the chain's on every row of each pair (SeriesStep.cold_ratio, "
+                  "_verify_steps, _rows_of_first_pairs), moves no fitted value, and which "
+                  "pairs it refits is the caller's k over a list sorted by size with no "
                   "threshold: the batch's option (ii), settled by Claude 2026-10-26 "
-                  "(2003-batch/batch.md, C4)")),
+                  "(2003-batch/batch.md, C4); pairs rather than rows, decided by the "
+                  "maintainer 2026-11-29 (issue #1590)")),
     Row("rietx.sequential.SequentialRefinement.fit:prepare", "default", tier="caller",
         ambiguity=1, value=None,
         evidence=("opt-in: prepare=None calls no hook; a caller's callable run on each pattern's "
@@ -8609,13 +8662,10 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "rietx.schemas.plan.PlanSpec:correlation_guard",
     "rietx.schemas.results.HIGH_CORRELATION_MAX",
     "rietx.schemas.results._cap_one_code.suggestion",
-    "rietx.schemas.sequential.SeriesEntry.rungs_raised",
-    "rietx.schemas.sequential.SeriesEntry.rungs_tried",
     "rietx.schemas.suggest.SUGGEST_ABSORPTION_MAX",
     "rietx.schemas.suggest.SUGGEST_GROUP_R2",
     "rietx.schemas.suggest.SUGGEST_MIN_GAIN",
     "rietx.sequential.SequentialRefinement.fit:labels",
-    "rietx.sequential.SequentialRefinement.fit:refit",
     "rietx.sequential.SequentialRefinement.fit:x",
     "rietx.sequential.SequentialRefinement.fit:x_label",
     "rietx.solve.cost.NAMED_REFLECTIONS",
