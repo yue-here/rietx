@@ -1332,7 +1332,7 @@ def _state_extinction_strong():
     lam = sim.line_wavelengths[0]
     _, _, x = sabine_extinction_and_dx(f2, lam, cell_volume(*cell),
                                        cp.reflections.two_theta(cell, lam),
-                                       values["phases.0.extinction"])
+                                       values["phases.0.extinction"], neutron=cp.sites.b_coh is not None)
     assert (x > 1.0).sum() >= 2 and (x[x < 1.0] > 0.5).any(), np.sort(x)[-6:]
 
     table = ParameterTable(structure, ins)

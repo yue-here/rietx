@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import math
 import warnings
+from functools import partial
 
 import numpy as np
 import pytest
@@ -107,7 +108,7 @@ def _gsas_ext_derv(f2: float, tt_deg: float, ext: float) -> float:
 
 
 def _x_of(ext: float) -> np.ndarray:
-    _, _, x = sabine_extinction_and_dx(F2, WAVE, VOL, TT, ext)
+    _, _, x = sabine_extinction_and_dx(F2, WAVE, VOL, TT, ext, neutron=False)
     return x
 
 
@@ -371,7 +372,7 @@ def test_jacobian_dof_adp_extinction_columns_match_fd_with_extinction_on():
     lam0 = model.line_wavelengths[0]
     tt0 = cp.reflections.two_theta(cell, lam0)
     E, _, _ = sabine_extinction_and_dx(f2, lam0, cell_volume(*cell), tt0,
-                                       values["phases.0.extinction"])
+                                       values["phases.0.extinction"], neutron=cp.sites.b_coh is not None)
     assert (1.0 - E).max() > 0.02, "extinction too weak — test would not discriminate"
 
     theta = table.x0()
@@ -395,9 +396,9 @@ def test_jacobian_dof_adp_extinction_columns_match_fd_with_extinction_on():
 
 def test_extinction_is_identity_at_zero():
     """ext = 0 ⇒ E ≡ 1 to machine precision, every reflection and line."""
-    E = sabine_extinction(F2, WAVE, VOL, TT, 0.0)
+    E = sabine_extinction(F2, WAVE, VOL, TT, 0.0, neutron=False)
     assert np.array_equal(E, np.ones_like(F2))
-    E2, dEdx, x = sabine_extinction_and_dx(F2, WAVE, VOL, TT, 0.0)
+    E2, dEdx, x = sabine_extinction_and_dx(F2, WAVE, VOL, TT, 0.0, neutron=False)
     assert np.array_equal(E2, np.ones_like(F2))
     assert np.array_equal(x, np.zeros_like(F2))
 
@@ -415,7 +416,7 @@ def test_extinction_matches_gsas_getpwdrext_within_the_band():
     x = _x_of(ext)
     assert (x <= 1.0).any() and (x > 1.0).any(), "test must span both Laue branches"
 
-    E = sabine_extinction(F2, WAVE, VOL, TT, ext)
+    E = sabine_extinction(F2, WAVE, VOL, TT, ext, neutron=False)
     ref = np.array([_gsas_ext(f, t, ext) for f, t in zip(F2, TT, strict=True)])
     cos2 = np.cos(np.radians(TT / 2.0)) ** 2
     el, _ = _laue_and_deriv(x)
@@ -424,7 +425,7 @@ def test_extinction_matches_gsas_getpwdrext_within_the_band():
 
     # dE/d(ext) = dE/dx · ∂x/∂ext = dEdx · (x/ext); the Laue slope's band is
     # absolute in dE_L/dx, so it scales by the same two factors
-    _, dEdx, _ = sabine_extinction_and_dx(F2, WAVE, VOL, TT, ext)
+    _, dEdx, _ = sabine_extinction_and_dx(F2, WAVE, VOL, TT, ext, neutron=False)
     ref_d = np.array([_gsas_ext_derv(f, t, ext) for f, t in zip(F2, TT, strict=True)])
     bar_d = np.array([_band(v)[1] for v in x]) * cos2 * (x / ext) + 1e-8
     assert np.all(np.abs(dEdx * (x / ext) - ref_d) <= bar_d)
@@ -503,10 +504,10 @@ def test_laue_slope_matches_a_central_difference():
 def test_dEdx_matches_finite_difference():
     """dEdx (∂E/∂x) agrees with a central difference of E(x) via ext."""
     ext = 0.015
-    E0, dEdx, x0 = sabine_extinction_and_dx(F2, WAVE, VOL, TT, ext)
+    E0, dEdx, x0 = sabine_extinction_and_dx(F2, WAVE, VOL, TT, ext, neutron=False)
     h = 1e-7
-    Ep = sabine_extinction(F2, WAVE, VOL, TT, ext + h)
-    Em = sabine_extinction(F2, WAVE, VOL, TT, ext - h)
+    Ep = sabine_extinction(F2, WAVE, VOL, TT, ext + h, neutron=False)
+    Em = sabine_extinction(F2, WAVE, VOL, TT, ext - h, neutron=False)
     # dE/dext by FD, converted to dE/dx by dividing ∂x/∂ext = x/ext
     dE_dext_fd = (Ep - Em) / (2 * h)
     assert dEdx * (x0 / ext) == pytest.approx(dE_dext_fd, rel=1e-5, abs=1e-9)
@@ -519,9 +520,9 @@ def test_extinction_never_amplifies_and_slope_is_non_positive():
     """E ≤ 1 for all ext, and the slope dE/dx ≤ 0 everywhere, so extinction
     only ever attenuates."""
     for ext in np.linspace(0.0, 0.4, 30):
-        E = sabine_extinction(F2, WAVE, VOL, TT, ext)
+        E = sabine_extinction(F2, WAVE, VOL, TT, ext, neutron=False)
         assert np.all(E <= 1.0 + 1e-12)
-        _, dEdx, _ = sabine_extinction_and_dx(F2, WAVE, VOL, TT, ext)
+        _, dEdx, _ = sabine_extinction_and_dx(F2, WAVE, VOL, TT, ext, neutron=False)
         assert np.all(dEdx <= 0.0), f"positive slope at ext={ext}"
 
 
@@ -534,7 +535,7 @@ def test_extinction_is_monotone_in_ext_across_x_equals_one():
     assert _x_of(ext_grid[-1]).max() > 1.0, "the grid must carry x through 1"
     prev = np.ones_like(F2)
     for ext in ext_grid:
-        E = sabine_extinction(F2, WAVE, VOL, TT, ext)
+        E = sabine_extinction(F2, WAVE, VOL, TT, ext, neutron=False)
         assert np.all(E <= prev + 1e-12), f"E increased at ext={ext}"
         prev = E
 
@@ -674,14 +675,14 @@ def test_a_negligible_structure_factor_is_not_what_triggers_the_warning():
     f2 = np.array([0.0, 0.0, 1.0e-29, 1.0e-20, 1.0e3, 9.0e4])
     tt = np.array([8.0, 44.0, 63.0, 92.0, 121.0, 158.0])
 
-    _, _, x = sabine_extinction_and_dx(f2, WAVE, VOL, tt, 1.0e-3)
+    _, _, x = sabine_extinction_and_dx(f2, WAVE, VOL, tt, 1.0e-3, neutron=False)
     assert np.all(x[f2 == 0.0] == 0.0), "zero |F|² must give exactly x = 0"
     smallest = x[f2 > 0.0].min()
     assert smallest > 1.0e-162, "a negligible |F|² does not reach the window"
 
     # and the whole list is quiet, which is what made the zero-|F|² framing
     # vacuous as a regression test
-    assert _warnings_from(sabine_extinction_and_dx,
+    assert _warnings_from(partial(sabine_extinction_and_dx, neutron=False),
                           f2, WAVE, VOL, tt, 1.0e-3) == []
 
 
@@ -698,15 +699,15 @@ def test_extinction_collapsing_to_its_off_state_is_warning_free():
     f2 = np.array([9.0e4, 4.2e4, 2.1e4, 8.0e3, 3.0e3, 1.1e3, 4.0e2, 1.2e2])
     for ext in (1.0e-3, 1.0e-40, 1.0e-100, 1.0e-160, 1.0e-200, 1.0e-300,
                 5.0e-324, 0.0):
-        assert _warnings_from(sabine_extinction, f2, WAVE, VOL, TT, ext) == [], \
+        assert _warnings_from(partial(sabine_extinction, neutron=False), f2, WAVE, VOL, TT, ext) == [], \
             f"forward path warned at ext={ext!r}"
-        assert _warnings_from(sabine_extinction_and_dx,
+        assert _warnings_from(partial(sabine_extinction_and_dx, neutron=False),
                               f2, WAVE, VOL, TT, ext) == [], \
             f"derivative path warned at ext={ext!r}"
-        E = sabine_extinction(f2, WAVE, VOL, TT, ext)
+        E = sabine_extinction(f2, WAVE, VOL, TT, ext, neutron=False)
         assert np.all(np.isfinite(E))
     # the off state is still exactly the identity
-    assert np.all(sabine_extinction(f2, WAVE, VOL, TT, 0.0) == 1.0)
+    assert np.all(sabine_extinction(f2, WAVE, VOL, TT, 0.0, neutron=False) == 1.0)
 
 
 # -- angular limits (the sin²θ / cos²θ convention trap) ----------------
@@ -721,10 +722,10 @@ def test_angular_limits_bragg_is_sin2_laue_is_cos2():
     ext = 0.35
     f2 = np.array([1.0e5, 1.0e5])
     tt = np.array([0.4, 179.6])  # near-forward, near-backscatter
-    E = sabine_extinction(f2, WAVE, VOL, tt, ext)
+    E = sabine_extinction(f2, WAVE, VOL, tt, ext, neutron=False)
 
     # pure Bragg and Laue components at these two angles, from the same x
-    _, _, xv = sabine_extinction_and_dx(f2, WAVE, VOL, tt, ext)
+    _, _, xv = sabine_extinction_and_dx(f2, WAVE, VOL, tt, ext, neutron=False)
     e_b = 1.0 / np.sqrt(1.0 + xv)
     e_l, _ = _laue_and_deriv(xv)
     assert abs(e_l[0] - e_b[0]) > 1e-2, "x too small — the two limits coincide"
@@ -1055,7 +1056,7 @@ def test_the_extinction_column_agrees_with_central_differences_on_the_qpa_fit():
     lam = model.line_wavelengths[0]
     _, _, x = sabine_extinction_and_dx(f2, lam, cell_volume(*cell),
                                        cp.reflections.two_theta(cell, lam),
-                                       values["phases.1.extinction"])
+                                       values["phases.1.extinction"], neutron=cp.sites.b_coh is not None)
     assert (x > 1.0).sum() >= 3, np.sort(x)[-6:]     # measured five of 11
 
     theta = table.x0()
@@ -1069,3 +1070,160 @@ def test_the_extinction_column_agrees_with_central_differences_on_the_qpa_fit():
         central = (residual(up) - residual(down)) / (2.0 * h)
         miss = np.linalg.norm(column - central) / np.linalg.norm(central)
         assert miss < 1e-5, (rel, miss)              # measured 6.7e-7 at both
+
+
+# -- the radiation sets the prefactor (neutron |F|² in fm², X-ray in e²) --
+#
+# Sabine's variable is x = (K·N_c·λ·F·D)², with N_c = 1/V and F the structure
+# factor per cell as a length (Sabine 1988, Acta Cryst. A44, 368, p. 371;
+# Sabine, Von Dreele & Jørgensen 1988, Acta Cryst. A44, 374, eq. 6), and
+# ext = (KD)² in µm² (their Table 1).  rietx's neutron |F| is in fm, its X-ray
+# |F| in electrons, which scatter with amplitude r_e·K.
+
+#: CODATA 2018 classical electron radius, in fm: the reference value the X-ray
+#: constant 0.079411 rounds (r_e = 2.8180 fm, 4.2e-5 high in r_e²).
+R_E_CODATA_FM = 2.8179403262
+#: 1 fm and 1 µm in Å, for hand-computing x in one unit
+FM, UM = 1.0e-5, 1.0e4
+
+
+def _x_by_hand(f_len_angstrom, wavelength, volume, d_um):
+    """Sabine's x = (N_c·λ·F·D)², K = 1, every length in Å."""
+    return (wavelength * f_len_angstrom * d_um * UM / volume) ** 2
+
+
+def test_a_neutron_x_has_no_polarisation_angular_dependence():
+    """One |F|² at every 2θ gives one x for neutrons: an unpolarised neutron
+    beam has no polarisation factor.  Positive arm: the X-ray x falls with
+    (1 + cos²2θ)/2, 1.19× between 2θ = 21° and 41° (hrptrev's ratio)."""
+    tt = np.array([5.0, 21.0, 41.0, 90.0, 135.0, 170.0])
+    f2 = np.full_like(tt, 2.0e3)
+    _, _, xn = sabine_extinction_and_dx(f2, WAVE, VOL, tt, 4.0, neutron=True)
+    assert np.all(xn == xn[0])
+    _, _, xx = sabine_extinction_and_dx(f2, WAVE, VOL, tt, 4.0, neutron=False)
+    assert xx[1] / xx[2] == pytest.approx(1.19, abs=5e-3)
+    assert xx.max() / xx.min() > 1.9          # 1 at 0°, 1/2 at 90°
+
+
+def test_a_neutron_x_is_sabines_hand_computed_value():
+    """One reflection, by hand from x = (N_c·λ·F·D)² with F in Å: an MgO-like
+    cell (a = 4.21145 Å, the paper's MgO), F = 44.7 fm and Sabine, Von
+    Dreele & Jørgensen's D = 8.7 µm (EXT = 75.4 µm², Table 1), λ = 1.5 Å."""
+    vol = 4.21145 ** 3
+    f_fm, d_um, lam = 44.7, 8.7, 1.5
+    want = _x_by_hand(f_fm * FM, lam, vol, d_um)
+    _, _, x = sabine_extinction_and_dx(np.array([f_fm ** 2]), lam, vol,
+                                       np.array([30.0]), d_um ** 2,
+                                       neutron=True)
+    assert x[0] == pytest.approx(want, rel=1e-12)
+    assert 0.1 < want < 1.0                   # a real, moderate extinction
+
+
+def test_an_xray_x_is_sabines_value_with_re_and_the_unpolarised_average():
+    """The same reflection for X-rays: F as a length is r_e·F_e·K, and an
+    unpolarised beam averages K² to (1 + cos²2θ)/2.  r_e is CODATA's, so the
+    bar is the rounding of 0.079411 (r_e = 2.8180 fm), 4.2e-5 relative."""
+    vol, f_e, d_um, lam, tt = 4.21145 ** 3, 80.0, 3.0, 1.5406, 30.0
+    k2 = (1.0 + math.cos(math.radians(tt)) ** 2) / 2.0
+    want = _x_by_hand(f_e * R_E_CODATA_FM * FM, lam, vol, d_um) * k2
+    _, _, x = sabine_extinction_and_dx(np.array([f_e ** 2]), lam, vol,
+                                       np.array([tt]), d_um ** 2,
+                                       neutron=False)
+    assert x[0] == pytest.approx(want, rel=5e-5)
+    assert abs(x[0] / want - 1.0) > 1e-5      # the rounding is real, and small
+
+
+def test_the_xray_x_is_bit_identical_to_the_formula_before_1_14():
+    """X-ray unchanged: the arithmetic before the radiation branch, restated."""
+    th = np.radians(0.5 * TT)
+    sth2 = np.sin(th) ** 2
+    c2th = 1.0 - 2.0 * sth2
+    for ext in (1e-3, 0.35, 2.0, 40.0):
+        old = ext * F2 * (WAVE / VOL) ** 2 * (0.079411 * (1.0 + c2th ** 2) / 2.0)
+        _, _, x = sabine_extinction_and_dx(F2, WAVE, VOL, TT, ext, neutron=False)
+        assert np.array_equal(x, old)
+
+
+def test_one_block_size_gives_one_x_at_equal_scattering_length_density():
+    """ext keeps one meaning across radiations: a D² in µm².  An X-ray phase
+    of |F_e| electrons and a neutron phase of |F_e|·r_e fm, in the same cell
+    at the same λ, scatter with the same length per cell, so one D gives one x
+    where the X-ray K² is 1 (2θ → 0).  Before 1.14 the neutron x was 7.94×
+    larger here: the positive arm."""
+    f_e = np.array([30.0, 80.0, 150.0])
+    tt = np.full(3, 1e-6)
+    _, _, xx = sabine_extinction_and_dx(f_e ** 2, WAVE, VOL, tt, 9.0,
+                                        neutron=False)
+    f_n = f_e * R_E_CODATA_FM
+    _, _, xn = sabine_extinction_and_dx(f_n ** 2, WAVE, VOL, tt, 9.0,
+                                        neutron=True)
+    np.testing.assert_allclose(xn, xx, rtol=5e-5)
+    old = 9.0 * f_n ** 2 * (WAVE / VOL) ** 2 * 0.079411     # the pre-1.14 neutron x
+    assert np.all(old / xn > 7.9)
+
+
+def test_the_extinction_functions_need_the_radiation():
+    """No default: a default is how the X-ray prefactor reached neutron data."""
+    with pytest.raises(TypeError, match="neutron"):
+        sabine_extinction(F2, WAVE, VOL, TT, 1.0)
+    with pytest.raises(TypeError, match="neutron"):
+        sabine_extinction_and_dx(F2, WAVE, VOL, TT, 1.0)
+
+
+@pytest.mark.parametrize("neutron", [True, False], ids=["neutron", "xray"])
+def test_the_forward_model_passes_the_phase_radiation(monkeypatch, neutron):
+    """Every extinction call in the model (the pattern, the structural
+    columns' G chain, the March-Dollase column) passes the source's radiation,
+    and a fit's Jacobian still matches its finite difference with it."""
+    import rietx.model.forward as fwd
+    from rietx import Instrument, PatternData
+    from rietx.model.forward import compile_model
+    from rietx.optimize.least_squares import _make_jacobian, _make_residual
+    from rietx.params.vector import ParameterTable
+    from rietx.schemas.structure import PreferredOrientation
+    from tests.test_aniso_adp import make_aniso_rutile
+
+    seen = []
+    for name in ("sabine_extinction", "sabine_extinction_and_dx"):
+        real = getattr(fwd, name)
+
+        def spy(*a, _real=real, _name=name, **kw):
+            seen.append((_name, kw["neutron"]))
+            return _real(*a, **kw)
+        monkeypatch.setattr(fwd, name, spy)
+
+    structure = make_aniso_rutile()
+    structure.phases[0].scale.value = 1e-3
+    # strong either way: x is ~8× smaller per µm² for neutrons
+    structure.phases[0].extinction = 16.0 if neutron else 2.0
+    structure.phases[0].preferred_orientation = PreferredOrientation(axis=(0, 0, 1))
+    structure.phases[0].preferred_orientation.r.value = 0.9
+    ins = (Instrument.constant_wavelength_neutron(1.5406) if neutron
+           else Instrument.debye_scherrer(wavelength=1.5406))
+    ins.profile.w.value = 1e-2
+    grid = np.arange(10.0, 90.0, 0.02)
+    pattern = PatternData(two_theta=grid.tolist(),
+                          intensity=np.zeros_like(grid).tolist())
+    table = ParameterTable(structure, ins)
+    table.set_vary(["*"], False)
+    for p in ("phases.0.extinction", "phases.0.atoms.1.dof.0",
+              "phases.0.atoms.0.adp.0", "phases.0.scale",
+              "phases.0.preferred_orientation.r"):
+        assert table.set_vary([p], True), p
+    model = compile_model(structure, ins, pattern, mode="rietveld",
+                          moving_paths=set(table.moving_paths))
+    assert (model.phases[0].sites.b_coh is not None) is neutron
+    theta = table.x0()
+    J = _make_jacobian(model, table)(theta)
+    residual = _make_residual(model, table)
+    r0 = residual(theta)
+    for c, path in enumerate(table.free_paths):
+        h = 1e-6 * max(1.0, abs(theta[c]))
+        tp = theta.copy()
+        tp[c] += h
+        col_fd = (residual(tp) - r0) / h
+        err = np.linalg.norm(J[:, c] - col_fd) / np.linalg.norm(col_fd)
+        assert err < 5e-3, f"{path}: analytic vs FD mismatch ({err:.2e})"
+    names = {n for n, _ in seen}
+    assert names == {"sabine_extinction", "sabine_extinction_and_dx"}, names
+    assert {flag for _, flag in seen} == {neutron}

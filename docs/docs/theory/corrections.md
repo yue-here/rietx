@@ -279,7 +279,13 @@ E(hkl) \;=\; E_B \sin^2\theta + E_L \cos^2\theta,
 
 x \;=\; \mathrm{ext} \cdot |F|^2 \cdot \left(\frac{\lambda}{V}\right)^2
 \cdot X_{\mathrm{pol}},
-\qquad X_{\mathrm{pol}} = 0.079411\cdot\frac{1 + \cos^2 2\theta}{2},
+```
+
+```{math}
+:label: corr-sabine-xpol
+
+X_{\mathrm{pol}} = 0.079411\cdot\frac{1 + \cos^2 2\theta}{2}\ \text{(X-ray)},
+\qquad X_{\mathrm{pol}} = 0.01\ \text{(neutron)},
 ```
 
 {source}`rietx.model.extinction.sabine_extinction`
@@ -307,9 +313,20 @@ for $x \le 1$ and an asymptote above. The closed form is derived from their
 stated construction and is printed in neither. It is continuous, with
 $E_L(1) = 0.67367$, where the printed pair steps by 2.2 % at $x = 1$ and
 GSAS-II's six-term series and two-term asymptote step by 3.6 %.
-$\mathrm{ext}$ is the squared mosaic-block size $D^2$ in µm². The constant
-0.079411 is $r_e^2$ in Å² times $10^8$ Å² per µm², to four figures, so $x$ is dimensionless
-with λ in Å and V in Å³.
+$\mathrm{ext}$ is the squared mosaic-block size $D^2$ in µm², for either
+radiation. Sabine's variable is $x = (K N_c \lambda F D)^2$, with $N_c = 1/V$
+cells per unit volume and $F$ the structure factor per cell as a length
+{cite}`sabine1988,sabine1988b`; the papers work in neutron units throughout.
+$X_{\mathrm{pol}}$ converts rietx's $|F|^2$ to that length with λ in Å and V in
+Å³. A neutron $|F|$ is in fm, from the scattering lengths {cite}`sears1992`, so
+$X_{\mathrm{pol}} = (10^{-5}\,\text{Å})^2 \cdot 10^8$ Å² per µm² $= 0.01$, and
+an unpolarised neutron beam has no polarisation factor. An X-ray $|F|$ is in
+electrons, each scattering with amplitude $r_e K$: 0.079411 is $r_e^2$ in Å²
+times $10^8$ Å² per µm², to four figures, and $(1 + \cos^2 2\theta)/2$ is $K^2$
+averaged over an unpolarised beam. So one $D$ gives one $x$ for an X-ray and
+a neutron phase of equal scattering-length density. Until 1.14 rietx applied
+the X-ray prefactor to neutron data too, which made a neutron $x$
+$7.94\cdot(1 + \cos^2 2\theta)/2$ times Sabine's.
 $\mathrm{ext} = 0$ gives $E \equiv \sin^2\theta + \cos^2\theta = 1$ exactly.
 
 ```{warning}
