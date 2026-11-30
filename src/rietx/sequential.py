@@ -42,9 +42,11 @@ replaces did, from a 5×-median-and-3σ threshold no measurement set).  The same
 holds for ``SeriesResult.direction_gaps`` under ``direction="both"``: every
 path's forward-backward gap in combined esds, largest first, with no 3σ
 verdict (the removed ``SEQUENTIAL_PATH_DEPENDENT``).
-``fit(..., verify_steps=k)`` re-measures the k largest by refitting each
-pair's two patterns cold and independently, and writes what the pair
-reproduces as ``SeriesStep.cold_ratio`` (WP-1305's check).
+``fit(..., verify_steps=k)`` re-measures the k pattern pairs with the
+largest steps by refitting each pair's two patterns cold and
+independently, and writes what the pair reproduces as
+``SeriesStep.cold_ratio`` on each of its rows (WP-1305's check; pairs,
+not rows, since issue #1590).
 
 Four more belong to the magnetic arm (WP-1329), and they are fences of exactly
 the same kind — a series through an ordering transition is a series whose
@@ -178,6 +180,7 @@ from typing import Any, Literal
 import numpy as np
 
 from . import runs
+from ._nearmiss import check_choice
 from .backend.api import backend_dtype_note
 from .crystallography.twins import (
     CoordinateSnapshot,
@@ -205,7 +208,7 @@ from .refine import (
     _utcnow,
 )
 from .report.schemas import THRESHOLDS_VERSION, MomentEvidence
-from .schemas.common import Diagnostic, Mode, Provenance
+from .schemas.common import Diagnostic, Mode, Provenance, check_mode
 from .schemas.history import ReflectionState
 from .schemas.instrument import Instrument
 from .schemas.pattern import PatternData, require_two_theta
@@ -1170,16 +1173,10 @@ class SequentialRefinement:
                  carry: Sequence[str] = ("*",),
                  carry_hkl_intensities: bool = True,
                  history: bool | str | Path = False):
-        if backend != "numpy":
-            from .backend import resolve_backend
+        from .backend.api import check_backend
 
-            try:
-                resolve_backend(backend)  # fail fast with the install hint
-            except ValueError as exc:
-                raise NotImplementedError(str(exc)) from exc
-        if solver not in SOLVERS:
-            raise ValueError(f"unknown solver {solver!r}; "
-                             f"available: {', '.join(SOLVERS)}")
+        check_backend(backend)
+        check_choice("solver", solver, SOLVERS)
         self._backend = backend
         self._solver = solver
         # the caller's statement is judged once, here; each pattern's
@@ -1325,11 +1322,13 @@ class SequentialRefinement:
             than a bet, and under ``reseed=False``, where a bitten rung could
             only escalate against the switch or be kept truncated.
         verify_steps:
-            How many of ``SeriesResult.steps`` to re-measure, an ``int`` ≥ 0:
-            the ``verify_steps`` first rows, which are the largest in esds, each
-            have their two patterns refitted **cold and independently** — no
-            warm start, no neighbour — and what that pair reproduces is written
-            as the row's ``cold_ratio``: the cold step over the chain's,
+            How many pattern pairs of ``SeriesResult.steps`` to re-measure, an
+            ``int`` ≥ 0: the first ``verify_steps`` distinct pairs in its order,
+            which are the largest in esds, each have their two patterns refitted
+            **cold and independently** — no warm start, no neighbour — and what
+            that pair reproduces is written as each of its rows' ``cold_ratio``
+            (pairs, not rows, so a cubic cell's tied a, b and c spend one of k;
+            issue #1590): the cold step over the chain's,
             **signed**.  Near 1.0 the step is in the data; near 0 the chain
             made it; negative is a pair that moved the other way, which is
             neither.  The count is the caller's (WP-2003): nothing here decides
@@ -1340,8 +1339,8 @@ class SequentialRefinement:
             **Off by default because it is not cheap**, and the count exists so
             the cost is the caller's decision rather than a surprise: a cold fit
             is the full staged plan from the initial models, roughly triple a
-            warm one, and k steps pay up to 2k of them (once per pattern, since
-            two paths stepping between the same pair share a refit).  Measured
+            warm one, and k pairs pay up to 2k of them (once per pattern, so two
+            pairs sharing a pattern share its refit).  Measured
             on the 68-pattern thermal ramp, four steps over four patterns, the
             check adds ~5 %: WP-1305's handover has the ranges.
 
@@ -1466,12 +1465,10 @@ class SequentialRefinement:
         for i, pat in enumerate(patterns):
             require_two_theta(pat, f"refine_sequential(), pattern {i} of "
                                    f"{len(patterns)}", instrument=self.instrument)
-        if refit not in REFIT_MODES:
-            raise ValueError(f"refit must be one of {REFIT_MODES}")
-        if direction not in DIRECTIONS:
-            raise ValueError(f"direction must be one of {DIRECTIONS}")
-        if on_error not in ON_ERROR_POLICIES:
-            raise ValueError(f"on_error must be one of {ON_ERROR_POLICIES}")
+        check_mode(mode)
+        check_choice("refit", refit, REFIT_MODES)
+        check_choice("direction", direction, DIRECTIONS)
+        check_choice("on_error", on_error, ON_ERROR_POLICIES)
         _check_verify_steps(verify_steps)
         _check_factor("reseed_factor", reseed_factor,
                       "the caller's Rwp fence, a multiple of the accepted median",
@@ -1499,8 +1496,12 @@ class SequentialRefinement:
             # unmodelled.  Cut the data at 72 deg and the carried chain
             # without the closing stage lands within 0.05 esd.  WP-2228's
             # fix replaces this rule.  A plan's None cannot be told from the
-            # default, so the way out is carry_hkl_intensities=False.
-            base_plan = replace(base_plan, closing_window_tol=CLOSING_WINDOW_TOL)
+            # default, so the way out is carry_hkl_intensities=False.  The
+            # same chain keeps the solver's 1e-9 stop rather than the shift
+            # test, for the same reason (WP-2317 R6): what one pattern leaves
+            # in its intensities, the next one inherits.
+            base_plan = replace(base_plan, closing_window_tol=CLOSING_WINDOW_TOL,
+                                shift_over_esd_tol=None)
         # A plan that fixes is refit stage by stage (WP-2208): one stage cannot
         # replay a fix a later stage undoes, so the collapse would free what
         # the plan left fixed.  The entry's ``rung`` reads "warm_staged".
@@ -1614,7 +1615,8 @@ class SequentialRefinement:
         # stopped early is not the trajectory the steps were measured on.
         if verify_steps and series.steps and not cancelled:
             self._verify_steps(
-                series.steps[:verify_steps], patterns, names, mode, base_plan,
+                _rows_of_first_pairs(series.steps, verify_steps), patterns, names,
+                mode, base_plan,
                 two_theta_limits, prepare, constrain, stream=stream,
                 cancel=cancel,
                 fitted={e.index: m for e, m in zip(entries, models)},
@@ -1904,7 +1906,7 @@ class SequentialRefinement:
                 rwp_of[rung] = result.statistics.rwp
                 rung_peak.append(_stage_peak(result))
                 iterations += spent
-                if _prefer(result, truncated, best, best_truncated):
+                if _prefer(result, truncated, best, best_truncated, data):
                     best, best_ref, best_rung = result, ref, rung
                     best_truncated = truncated
 
@@ -2195,9 +2197,10 @@ class SequentialRefinement:
                       ) -> None:
         """Refit each given step's two patterns cold, and record the ratio.
 
-        ``steps`` are the first ``verify_steps`` rows of
-        ``SeriesResult.steps`` (WP-2003; until then the pairs
-        ``SEQUENTIAL_DISCONTINUITY`` flagged), and each gets its
+        ``steps`` are every row of the first ``verify_steps`` pattern pairs
+        of ``SeriesResult.steps`` (:func:`_rows_of_first_pairs`; WP-2003, and
+        until then the pairs ``SEQUENTIAL_DISCONTINUITY`` flagged), and each
+        gets its
         :attr:`~rietx.schemas.sequential.SeriesStep.cold_ratio` written in
         place.  The measurement the ramp agent ran by hand: a step that
         survives two *independent* fits is in the specimen, and one that does
@@ -2210,8 +2213,11 @@ class SequentialRefinement:
         Each pattern is refitted **once** however many of the given steps
         touch it, and ``cold_ratio`` is left ``None`` when a cold fit raised or
         does not determine the path (a held phase, a stage that returned
-        nothing for it), or the chain's step is exactly 0: a ratio needs both
-        ends, and an absent one is not a zero.
+        nothing for it), or the chain's step is exactly 0 or under the noise
+        floor (``size_esd == 0.0``, which a pair's rows can carry beside its
+        large step): a ratio needs both ends, an absent one is not a zero, and
+        a rounding-level step divided into a cold one is a number about the
+        rounding.
 
         ``prepare`` and ``constrain`` are threaded through for the same reason
         the plan and the models are: a cold refit that dropped the caller's own
@@ -2282,7 +2288,7 @@ class SequentialRefinement:
                 # A check the caller asked for is not worth the finished
                 # series it is checking (WP-1333): the step stays unmeasured.
                 continue
-            if va is None or vb is None or not s.step:
+            if va is None or vb is None or not s.step or s.size_esd == 0.0:
                 continue
             # signed, both sides: a cold pair stepping as far the *other* way
             # is not a reproduction, and two magnitudes divided would call it
@@ -2404,7 +2410,27 @@ def _same_objective(a: RefinementResult, b: RefinementResult) -> bool:
         rb.n_restraints, rb.weight_scale)
 
 
-def _better(a: RefinementResult, b: RefinementResult) -> bool:
+def _data_chi2(result: RefinementResult, data: PatternData) -> float | None:
+    """The data rows' χ² of ``result`` under ``data``'s own σ, or ``None``.
+
+    ``data.sig()`` is the σ before compile widens it by a measured
+    background's counting statistics (WP-1309), so it is one array for every
+    rung of a pattern.  The result's channels are looked up in the pattern by
+    2θ, which compile copies exactly; ``None`` where they cannot be.
+    """
+    rt = np.asarray(result.two_theta, dtype=np.float64)
+    if not rt.size or len(result.y_obs) != rt.size or len(result.y_calc) != rt.size:
+        return None
+    tt = data.tt()
+    idx = np.searchsorted(tt, rt)
+    if idx.max() >= tt.size or not np.array_equal(tt[idx], rt):
+        return None
+    resid = (np.asarray(result.y_obs) - np.asarray(result.y_calc)) / data.sig()[idx]
+    return float(resid @ resid)
+
+
+def _better(a: RefinementResult, b: RefinementResult,
+            data: PatternData | None = None) -> bool:
     """Is ``a`` the fit to keep?  Not rejected first, then the full cost.
 
     *Rejected* is :func:`~rietx.schemas.sequential._rejected`, the test the
@@ -2418,7 +2444,11 @@ def _better(a: RefinementResult, b: RefinementResult) -> bool:
     is what the solver minimised, and Rwp sees the data rows alone, so of two
     minima of one objective the lower S is the better fit by that
     objective's definition.  Where the two did not minimise one objective
-    (:func:`_same_objective`) S compares nothing, and Rwp decides.  A
+    (:func:`_same_objective`) S compares nothing, and Rwp decides while the
+    two σ agree.  Where they differ, Rwp would compare two weightings, so the
+    data rows' χ² under the pattern's own σ decides (:func:`_data_chi2`;
+    settled by Claude 2026-11-21 under the root CLAUDE.md rule that a column
+    of Rwp across σ ranks nothing until one σ is chosen for all of it).  A
     ``max_iter`` attempt ties a ``converged`` one: the status can mean the
     closing stage's last iterations at a good answer.
     """
@@ -2426,11 +2456,16 @@ def _better(a: RefinementResult, b: RefinementResult) -> bool:
         return _rejected(b)
     if _same_objective(a, b):
         return a.stages[-1].cost_final < b.stages[-1].cost_final
+    if data is not None and a.sigma != b.sigma:
+        ca, cb = _data_chi2(a, data), _data_chi2(b, data)
+        if ca is not None and cb is not None:
+            return ca < cb
     return a.statistics.rwp < b.statistics.rwp
 
 
 def _prefer(result: RefinementResult, truncated: bool,
-            best: RefinementResult | None, best_truncated: bool) -> bool:
+            best: RefinementResult | None, best_truncated: bool,
+            data: PatternData | None = None) -> bool:
     """Is ``result`` the attempt to keep, given which of the two was cut short?
 
     :func:`_better` ranks a rejected fit below an accepted one and then goes on
@@ -2460,7 +2495,7 @@ def _prefer(result: RefinementResult, truncated: bool,
         return _rejected(best)
     if truncated != best_truncated:
         return best_truncated
-    return _better(result, best)
+    return _better(result, best, data)
 
 
 def _rwp_over_median(result: RefinementResult,
@@ -2748,6 +2783,22 @@ def _noise_floor(*values) -> float:
     magnitude = max((float(np.max(np.abs(v))) for v in values if len(v)),
                     default=0.0)
     return NOISE_FLOOR_REL * max(1.0, magnitude)
+
+
+def _rows_of_first_pairs(steps: list[SeriesStep], k: int) -> list[SeriesStep]:
+    """Every row of ``steps`` whose pattern pair is among its first ``k`` pairs.
+
+    ``verify_steps=k`` buys k different pairs of cold refits (issue #1590,
+    decided 2026-11-29).  ``steps`` keeps a row per path, so a cubic cell's
+    tied a, b and c step together as three rows of one pair; counting rows,
+    those three spent the whole of ``k=3`` on one pair of refits.  Every row of
+    a chosen pair is returned, so each tied row gets its ``cold_ratio``.
+    """
+    pairs: list[tuple[int, int]] = []
+    for step in steps:
+        if step.indices not in pairs and len(pairs) < k:
+            pairs.append(step.indices)
+    return [step for step in steps if step.indices in pairs]
 
 
 def _check_verify_steps(verify_steps: object) -> None:
