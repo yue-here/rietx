@@ -1,6 +1,6 @@
 # WP-2317 — a large cell fits as fast as its reflections allow: the case, the bar, and the rulings in the way
 
-Milestone: unscheduled · Status: 🔄 2026-11-30 — claimed by @yue-here (cross-code Pawley timing); R0, R2, R3 and R5-R7 ruled and recorded, R4 unruled; R7 landed in PR #1881; R6 built, its false stop far from the data fixed, PR #1890 (handover, 8th session); task 1 done 2026-11-30; 5, 7, 8 and R6's record field open
+Milestone: unscheduled · Status: 🔄 2026-11-30 — cross-code Pawley timing on the user's case handed over in PR #1901: rietx outruns GSAS-II except where the Stephens cone's step costs 84 % of a fit; R0, R2, R3 and R5-R7 ruled, R4 unruled; R6 and R7 landed; task 1 done; the cone's step, the joint re-solve, jax and R6's record field open
 Track: A large cell
 Depends on: —
 Priority: P2 2026-11-27 — the scoping WP of a track the maintainer opened for a user at the wall (slowdowns on a 12 × 36 × 4 Å cell); 2314, 2315 and 2316 read its case, its bar and its rulings
@@ -720,6 +720,171 @@ what it costs here.
 - `docs/practice.md` § Structure-free fitting, § When a fit stops, § Peak-width limits.
 
 ## Handover log
+
+### 2026-11-30 — rietx against GSAS-II and FullProf on a large-cell Pawley fit, and where the user's time goes (ghostshift runner; PR #1901)
+
+The maintainer asked: "Are we much slower than other codes on a large-cell
+Pawley fit, or does it just feel that way? Use rietx-bench on this computer to
+see if we're doing something wrong."
+
+**The answer.** On a plain Pawley fit rietx is faster than GSAS-II. It is 12-70
+times faster on `bigcell-pawley`, and 10-20 times faster on the user's first
+fit when the intensity block is solved dense. The slowness the user sees has
+two causes, and both are rietx's own:
+- The default sparse intensity path makes the user's first fit 8-10 times
+  slower than the dense path. That brings rietx down to GSAS-II's time,
+  84-98 s against 101-171 s.
+- The user's second fit frees Stephens strain on one phase. It takes 818-912 s
+  in rietx against GSAS-II's 103 s, so rietx is 8-9 times slower there. 84 %
+  of rietx's time is the step that keeps the Stephens width inside its cone.
+  GSAS-II and TOPAS hold no such cone (`docs/practice.md` § Stephens
+  anisotropic strain).
+
+rietx 1.13.0 (the user's venv) and main compute the same numbers. Between the
+two tags only `_audit.py` changed under `src/`. Every run below gave the same
+Rwp to the last printed digit in both.
+
+**Protocol.** Each program refined the same free set, stage for stage and
+cumulatively, from the same start, over the same range, with the intensities
+free throughout and the scale held.
+- `bigcell-pawley`: rietx's `mccusker_default` stages (background; zero; cell;
+  W; U, V, X, Y). The drivers are `docs/wp/2317-probe/gsas2_bigcell.py` and
+  `fullprof_bigcell.py`.
+- The user's case: their own script's four stages (background; zero; both
+  cells; one phase's Lorentzian size and strain), with their calibrated
+  instrument held, and in the second fit that phase's Stephens terms added to
+  the last stage. The drivers live with the case, outside the tree.
+- Each program stopped on its own default rule: rietx on R6's shift test in
+  the last stage, GSAS-II on a 0.1 % change in χ² (100 cycles a step allowed),
+  FullProf on every shift under 0.2 esd. GSAS-II's Pawley has no positivity and
+  ties reflections with |Δd|/d < 1e-4. FullProf has no Pawley, so its row is
+  Le Bail (`Jbt` = 2) beside rietx's Le Bail from the same start.
+- "A cycle" is one Jacobian for rietx (`LMOutcome.njev`) and one refinement
+  cycle for GSAS-II and FullProf.
+- Machine: Apple M4, 10 cores, macOS 26.7.2, arm64 venvs (numpy 2.5.5,
+  scipy 1.18.1): the worktree's `[dev]` venv for main and the user's venv for
+  1.13.0. The machine was shared with another runner (load average 2-26), so
+  every wall is a range over interleaved repeats, each through `serial.py`.
+
+**`bigcell-pawley`** (Nb₁₈W₁₆O₉₃, Pbam, 4 250 points, simulated Cu Kα₁,₂):
+
+| | rietx 1.13.0 and main | GSAS-II 5.8.4 | FullProf 8.20 Le Bail | rietx Le Bail, same start |
+|---|---|---|---|---|
+| wall | 2.4-5.3 s (19 runs) | 64-174 s (4 runs) | 252 s (1 run) | 1.7-1.8 s (4 runs) |
+| cycles | 38 | 47 | 411, four stages at the 100-cycle cap | 25 |
+| s a cycle | 0.064-0.14 | 1.4-3.7 | 0.61 | 0.07 |
+| Rwp | 0.03088 | 0.03787 | not reached (NaN) | 0.03713 |
+| a, b, c (Å) | 12.1927, 36.7361, 3.9502 | 12.2006, 36.7577, 3.9527 | — | 12.1976, 36.7538, 3.9518 |
+| W (deg²), X (deg) | 0.0098(12), 0.036(4) | 0.0117, 0.040 | — | 0.0112, 0.029 |
+| intensities | 886 columns | 873, tied to 806 variables | 872 | partitioned |
+
+The truth is 12.195 × 36.740 × 3.951 Å and the start sat 500 ppm above it.
+The Le Bail columns start from FullProf's own background (six terms, flat at
+the counts' 10th percentile); `bigcell-lebail`'s seeded start gives rietx the
+same 1.7 s and Rwp 0.03715. FullProf never reached a fit from this start: Rwp
+0.32 after the background stage, NaN in the last. Its driver restarts the
+intensities each stage, and why it diverges was not traced, so its column
+measures only the cost of a cycle. A second run diverged further and was
+stopped.
+rietx's cell lands 100-200 ppm below the truth. GSAS-II's moves 40 ppm from the
+start. rietx's stages took 3, 8, 11, 8 and 8 Jacobians. GSAS-II's took 20, 11,
+7, 5 and 4 cycles, its first (background) step costing 38-54 s. 349 of
+GSAS-II's 873 intensities ended negative on a pattern whose true intensities
+are all positive. The sparse and dense rietx paths take the same time here
+and agree on Rwp to 1e-9.
+
+**The user's 12×36×4 Å two-phase capillary case** (times and ratios only):
+
+| | rietx dense | rietx default (sparse) | GSAS-II 5.8.4 |
+|---|---|---|---|
+| fit 1: wall | 8.7-10.5 s (7 runs) | 84-98 s (4 runs) | 101 s, and 171 s of cycles at load 10 |
+| fit 1: cycles | 40 | 59-61 | 34 |
+| fit 1: s a cycle | 0.22-0.26 | 1.4-1.6 | 2.7-6.7 |
+| fit 1, by stage (s / cycles) | 0.7-0.9/3, 0.9-1.1/7, 2.3-3.1/19, 4.3-5.3/11 | 15-16/15, 12-13/10, 33-35/20, 19-34/14-16 | 65-114/24, 4.8-6.7/1, 11-18/3, 19-33/6 |
+| fit 2 (Stephens): wall | 818 s (1 run) | 912 s (1 run) | 103 s (1 run) |
+| fit 2, by stage (s / cycles) | 0.8/3, 1.1/7, 3.6/25, 812/85 | 11/11, 3.4/7, 22/25, 876/85 | 67/24, 4.9/1, 11/3, 18/5 |
+
+GSAS-II's fit-1 ranges span its two runs, the slower at load 10.
+GSAS-II's χ² ends 0.93 of rietx's in fit 1 and 0.95 in fit 2. It reaches
+that with 46 % of its intensities negative and no Stephens cone. The two codes
+also split the first fit's Lorentzian width differently: rietx drives the
+free phase's isotropic strain to zero and puts the width in size, while
+GSAS-II keeps its strain near the seed. The user's own log of the dense second
+fit reads 1567 s, about twice this session's; their run was not timed here.
+
+**Where rietx's time goes on the user's case.**
+- Fit 2: a cProfile of the dense run puts 688 of 818 s in
+  `scipy.optimize.nnls`, 398 calls of 1.7 s each. They come from
+  `lm._least_distance` and the polish check in `lm._solve_constrained_step`,
+  199 calls, 776 s cumulative. That route solves the box and the inequality
+  rows together as one dense least-distance problem over every column. Its
+  rows are every intensity's lower bound plus one cone row per reflection of
+  the Stephens phase, and the cone rows touch only the Stephens columns.
+  The stage also takes 85 Jacobians against 11 without the block. Why it
+  needs that many was not traced.
+- Fit 1, default path: the sparse step costs about six times the dense one a
+  cycle, and needs 15 Jacobians for the background stage against 3.
+  A cProfile of one default fit puts 85 of 93 s in the projected conjugate
+  gradient (`optimize.bccg.projected_cg`): 66 solves at about 2 800 sparse
+  products each.
+- GSAS-II's cost, for contrast: a cProfile of one 64 s `bigcell-pawley` run
+  puts 15 s in the SVD of its dense normal matrix and 37 s in its profile and
+  derivatives, evaluated reflection by reflection in Python.
+- Telemetry costs nothing visible: the dense fit 1 took 8.7 s with it and
+  without it.
+
+**How rietx-bench and the bench case call rietx, against the user's script.**
+- rietx-bench has no Pawley or Le Bail case. Its one case, `pbso4-xray`, is a
+  Rietveld fit (a seven-group McCusker plan, `max_iter=100`, telemetry on). So
+  rietx-bench could not have shown either cause.
+- `bigcell-pawley` differs from the user's script in ways that matter here.
+  It frees no Stephens block, so the cone never enters. Its intensity count is
+  about half the user's, and its sparse path costs no more than its dense one.
+  It also uses a six-term background where the user's has sixteen.
+- The user's script is not doing anything wrong. Its `window_slack_deg=0.2`
+  changes no time: 0.2, 0.05 and the default all ran in 10.1-10.3 s dense. It
+  re-runs the second fit's first three stages from the seed rather than from
+  the first fit, and those three cost 5.5 s of 818.
+- The interim fix in the user's hands is `PAWLEY_SPARSE_DENSITY = 0` for the
+  first fit. Nothing they can set removes the cone's cost in the second.
+
+**Review.** `/code-review high --fix` found 9 problems and fixed 6 (commit
+`b6fca3429`): the export refuses a case before writing it, the FullProf
+driver never reads a stale stage's output and computes its polarisation,
+and two survey rows were made exact. Of the other 3, the FullProf
+placeholders are filled above, and this entry is written. The third asked
+for ranges on the two Stephens fits; each costs 15 minutes, so they stay
+one run each and say so. The branch changes nothing under `src/`, so no
+generality review was owed and the fast suite was not re-run.
+
+**Settled for the maintainer** (each settled by Claude under the grounds named).
+1. *FullProf's row is Le Bail, compared with rietx's Le Bail from the same
+   start.* Grounds: FullProf 8.20 has no Pawley, and profile matching is its
+   structure-free method (practice). The alternative was no FullProf row.
+2. *Each program kept its own default stop.* Grounds: the brief's
+   "comparable stopping rule", read as each program's default, since that is
+   what its users wait for (Rule 5, *Arithmetic accuracy*: the established
+   programs show what suffices). The alternative was forcing one rule, which
+   GSAS-II's driver cannot express as a shift test. Under it the cycle counts
+   differ by rule as well as by method, so the per-cycle column is the
+   like-for-like one.
+3. *The user's case is recorded outside both repositories' trees*
+   (`~/rietx-local-data/largecell-capillary/wp2317/`). Grounds: the brief
+   allows that root or rietx-bench's local-only config, and git on rietx-bench
+   is refused from this worktree. The alternative was a local-only rietx-bench
+   case.
+4. *The cone's cost is a new task in this WP, not WP-2315's.* Grounds:
+   WP-2315's non-goals exclude the Stephens cone, and the fold-first filing
+   rule. The sparse path's loss went to WP-2315's `### Inherited`.
+5. *The stale rietx rows in `docs/practice.md` § When a fit stops now name R6's
+   shift test.* Grounds: the code (`schemas/plan.py`'s tolerance), since 1.13.0.
+
+**Next.**
+- The cone's step (new task above). The measurement says what a fix must
+  beat; its design is open.
+- WP-2315: the sparse path on the user's case (its `### Inherited`).
+- Task 7 (iteration counts on the user's case) now has its case: the
+  Stephens stage's 85 Jacobians are the first thing to read.
 
 ### 2026-11-29 — R6 moved one acceptance bar the nightly caught (PR #1897)
 

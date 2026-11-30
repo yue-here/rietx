@@ -235,7 +235,10 @@ free swap under LM.
   (`PAWLEY_SPARSE_DENSITY = 0`) on the user's first fit. A sparse cycle costs
   1.4-1.6 s against 0.24-0.26 s dense, and the sparse fit takes 59-61 Jacobians
   against 40, landing on the same Rwp to five figures. Most of the extra
-  Jacobians are in the background stage, 15 against 3. On `bigcell-pawley` the
+  Jacobians are in the background stage, 15 against 3. A cProfile of one
+  sparse fit puts 85 of its 93 s in `bccg.projected_cg`: 66 solves, 188 573
+  CSR products (59 s) and 186 058 incomplete-LU solves (17 s), about 2 800
+  products a solve. On `bigcell-pawley` the
   two paths take the same time. So the user's case is where this WP's sparse
   step is judged, and `bigcell-pawley` does not reproduce its loss.
 - Same source, the user's second fit (Stephens strain free on one phase): the
