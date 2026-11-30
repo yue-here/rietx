@@ -533,6 +533,41 @@ ruling.
   below. Settled by Claude under that task and the generality rule
   (`docs/milestones/generality.md` § The rule), 2026-11-23; checked blind.
 
+**The record, 2026-11-30.** The first four entries are Yue's rulings.
+
+- **Ruled 2026-11-30 (Yue), on the skill:** "pawley gives the best possible
+  profile which can then be fixed for rietveld. the sections you mentioned
+  should be changed. lebail should be replaced with pawley everywhere." And:
+  "a common practice is to limit the angular range to get a good profile with
+  pawley on an easier background, before fixing the profile for the full
+  range. it's useful for agents to know they have these handles. let's be
+  mindful that each token in the skill adds up, though." This moves the skill's
+  half of site C now. The 2026-11-23 hold existed because `compare_rivals`
+  and the exchange scan refuse Pawley. Those run on the Rietveld fit that
+  follows, so the skill sends no agent to them in Pawley.
+- **Ruled 2026-11-30 (Yue): drop Pawley's Le Bail seed.** "drop it, it seems
+  pointless." Measured before removal, on the clean and overlapped synthetic
+  LaB6 (raw, units ×1e-3, background 100× high), two large synthetic cells,
+  FAP and 11-BM NAC: the seed and a flat start gave the same Rwp to 1e-6 and
+  the same cells to 1e-3 esd, at identical iteration counts under LM. Under
+  TRF on FAP and NAC the two also agree; the TRF early stop the audit row
+  recorded on 2026-11-05 no longer reproduces. A first Pawley stage now keeps
+  the compile's flat start (the median count).
+- **Ruled 2026-11-30 (Yue): the skill gives directions, not supporting
+  evidence**, and should be trimmed further in general. The sections this WP
+  touched were rewritten that way. The whole-skill trim is its own task.
+- **Ruled 2026-11-30 (Yue): the Pawley-then-Rietveld recipe is tested**, "a
+  standard technique in refinement". `test_pawley.py`'s
+  `test_a_pawley_profile_held_for_rietveld_keeps_a_wrong_structure_out_of_the_widths`
+  is that test.
+- **The skill's "seed the background" rule is dropped for Pawley.** On NAC,
+  `auto_background` unseeded and seeded reach the same Pawley answer. It was
+  a Le Bail rule. Settled by Claude under the measurement, 2026-11-30.
+- **The `series.md` line on per-condition Pawley profiles is not added.** The
+  section already says to hold the instrument and free the per-phase widths.
+  SKILL.md §2 rule 4 now says where the profile comes from. Settled by Claude
+  under Yue's token ruling above, 2026-11-30.
+
 ## Tasks
 
 - [x] Fill § Practice from the survey, and add its section to
@@ -563,6 +598,8 @@ ruling.
 - [ ] Per site chosen (A2, B1, B2, C): switch, record, re-measure the numbers
       that site's tests pin, and stage the change in the release record
       (ROADMAP rule 6). B2 needs a rebuilt GUI dist.
+      *(2026-11-30: C's skill half moved, with the Le Bail seed removed.
+      C's manual pages, tutorials, `examples/nac_11bm.py` and README remain.)*
 - [ ] The rename (decision 3), in the change that makes Pawley the method,
       with old files opening through `schemas/migrate.py`, and the
       reader-output approval before merge.
