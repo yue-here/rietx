@@ -38,7 +38,7 @@ The models differ from each other because the formats do, and each one changes a
 
 | Field | Holds |
 |---|---|
-| `FullProfModel.path`, `FullProfModel.title` | the file, and its `COMM` title line |
+| `FullProfModel.path`, `FullProfModel.title` | the file, and its title line without a leading `COMM` |
 | `FullProfModel.pcr_name` | the `PCR-file:` name in the header comment, which is often another refinement's |
 | `FullProfModel.phases` | every phase, nuclear and magnetic |
 | `FullProfModel.nuclear_phases`, `FullProfModel.magnetic_phases` | the same, split. A magnetic phase always reads, and builds only as the moments of the nuclear phase it restates ([Structure files](structure-files.md#magnetic-phases-in-a-fullprof-input-file)) |

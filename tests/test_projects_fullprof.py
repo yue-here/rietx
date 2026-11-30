@@ -51,6 +51,7 @@ from rietx.io.projects.fullprof import (
     to_structure,
     write_fullprof_pcr,
 )
+from rietx.io.projects.registry import identify_project_format
 from rietx.schemas.instrument import NeutronSource
 
 # --------------------------------------------------------------- the fixtures
@@ -939,6 +940,60 @@ def test_a_missing_file_raises_naming_it(tmp_path):
         read_fullprof_pcr(tmp_path / "absent.pcr")
 
 
+@pytest.mark.parametrize("title, read", [
+    ("60 K, a free title", "60 K, a free title"),
+    ("*COMM 60 K", "*COMM 60 K"),
+    ("comm 60 K", "60 K"),
+])
+def test_a_title_line_without_comm_is_a_title(tmp_path, title, read):
+    """LINE 1 is "a title line, made of any 80 characters" (manual p. 66).
+
+    ``COMM`` at its start is a reserved keyword asking FullProf to rewrite the
+    file in the single-pattern form, and with no ``NPATT`` line after the title
+    "the rest of the file follows the same format as that of previous versions
+    of FullProf for single pattern refinement" (p. 66).  Main before this test
+    refused every title without ``COMM`` as "not a FullProf control file, or its
+    header was edited away", which is how a collaborator's FullProf files were
+    refused.  The arm that cannot fail is the ``COMM`` file it is compared with.
+    """
+    source = _pcr(tmp_path, "comm.pcr", _phase())
+    lines = source.read_text(encoding="utf-8").splitlines()
+    assert lines[0] == "COMM 60 K"
+    free = tmp_path / "free.pcr"
+    free.write_text("\n".join([title, *lines[1:]]) + "\n", encoding="utf-8")
+    model, reference = read_fullprof_pcr(free), read_fullprof_pcr(source)
+    assert model.title == read
+    assert model.control == reference.control
+    assert [p.cell["a"].value for p in model.phases] == [
+        p.cell["a"].value for p in reference.phases]
+    assert identify_project_format(free).name == "fullprof_pcr"
+
+
+def test_a_free_title_before_npatt_still_meets_the_npatt_refusal(tmp_path):
+    """The multi-pattern layout is a different grammar from line 4 down, so a
+    title opening the file does not change that ``NPATT`` is refused, and the
+    sniff claims the file so that the refusal is the reader's, by name."""
+    lines = _pcr(tmp_path, "comm.pcr", _phase()).read_text(
+        encoding="utf-8").splitlines()
+    path = tmp_path / "npatt.pcr"
+    path.write_text("\n".join(["60 K", "NPATT  1   1", "W_PAT   1.000",
+                                *lines[1:]]) + "\n", encoding="utf-8")
+    assert identify_project_format(path).name == "fullprof_pcr"
+    with pytest.raises(FullProfPcrError, match="NPATT 1"):
+        read_fullprof_pcr(path)
+
+
+def test_a_titl_title_is_refused_as_command_mode(tmp_path):
+    """``TITL`` is the manual's other reserved word, a "command mode" it says
+    is "not available yet" (p. 66): refused by name, not read as a title."""
+    lines = _pcr(tmp_path, "comm.pcr", _phase()).read_text(
+        encoding="utf-8").splitlines()
+    path = tmp_path / "titl.pcr"
+    path.write_text("\n".join(["TITL 60 K", *lines[1:]]) + "\n", encoding="utf-8")
+    with pytest.raises(FullProfPcrError, match="command mode"):
+        read_fullprof_pcr(path)
+
+
 def test_a_file_that_does_not_open_with_comm_is_refused(tmp_path):
     """A ``.pcr`` opens with ``COMM``. Anything else is either not a FullProf
     control file or has had its header edited away, and reading on would
@@ -948,6 +1003,10 @@ def test_a_file_that_does_not_open_with_comm_is_refused(tmp_path):
     with pytest.raises(FullProfPcrError) as exc:
         read_fullprof_pcr(path)
     assert "notpcr.pcr" in str(exc.value) and "COMM" in str(exc.value)
+    assert "read as the title" in str(exc.value)
+    assert "not a FullProf control file" in str(exc.value)
+    with pytest.raises(ValueError):          # and the sniff claims it no more
+        identify_project_format(path)
 
 
 @pytest.mark.parametrize("codec", ["utf-8", "utf-8-sig", "utf-16"])
