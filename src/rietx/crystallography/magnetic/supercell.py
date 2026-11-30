@@ -1291,7 +1291,10 @@ def magnetic_supercell(parent: Phase, candidate=None, *, group=None,
     Every number in the returned phase is derived; nothing is copied from a
     published structure.  The parent's cell, coordinates, occupancies and
     displacement parameters come through unchanged, and the cell parameters are
-    the parent's carried through P.  The **scale** is the parent's divided by
+    the parent's carried through P.  So do the specimen terms no cell enters:
+    the four isotropic widths (``lor_size``, ``lor_strain``, ``gauss_size``,
+    ``gauss_strain``), a declared ``extinction`` and ``particle_radius_um``,
+    each value with its bounds and none with its ``vary`` flag.  The **scale** is the parent's divided by
     |det P|²: the child cell holds the parent's atoms |det P| times, so every
     parent reflection's F is |det P| times larger in it (the first control in
     ``tests/test_magnetic_supercell.py``), and a scale carried unchanged would
@@ -1571,6 +1574,7 @@ def magnetic_supercell(parent: Phase, candidate=None, *, group=None,
         floating_origin=parent.floating_origin,
         parent_cell=(_parent_cell(parent, transform, child_group.group)
                      if child_group.parent_metric or parent_cell else None),
+        **_sample_terms(parent),
     )
     # the builder's own statement is judged here, once; a refined copy of it
     # is not (``check_group_is_structure_symmetry``)
@@ -1581,6 +1585,36 @@ def magnetic_supercell(parent: Phase, candidate=None, *, group=None,
         group=group, site_map=tuple(site_map),
         k=None if k is None else tuple(str(c) for c in k),
         child_group_named=child_group.named, diagnostics=diagnostics)
+
+
+#: The parent's specimen terms that no cell enters, so the child states them
+#: unchanged.  The four widths are laws in 2θ alone (1/cosθ, tanθ and their
+#: squares), the same crystallites seen in any cell.  The extinction
+#: coefficient enters through x ∝ ext·|F|²·(λ/V)², and on every parent
+#: reflection the child's F and V are both |det P| times the parent's, so x is
+#: unchanged.  Built without them (main before this), the child of a parent
+#: with a sample width computed a different pattern from its parent with every
+#: moment at zero, which the docstring's scale sentence says it does not.
+_SAMPLE_PARAMETERS = ("lor_size", "lor_strain", "gauss_size", "gauss_strain",
+                      "extinction")
+
+
+def _sample_terms(parent: Phase) -> dict:
+    """The parent's cell-independent specimen terms, for the child phase.
+
+    Each value and its bounds come through, and its ``vary`` flag does not,
+    as with every other number this builder restates (the coordinates, the
+    Biso, the scale): which parameters a fit frees is its plan's call.
+    """
+    terms: dict = {}
+    for name in _SAMPLE_PARAMETERS:
+        source = getattr(parent, name)
+        if source is not None:
+            terms[name] = Parameter(value=source.value, min=source.min,
+                                    max=source.max, unit=source.unit)
+    if parent.particle_radius_um is not None:
+        terms["particle_radius_um"] = parent.particle_radius_um
+    return terms
 
 
 def _parent_cell(parent: Phase, transform: str, child_group) -> ParentCell:
