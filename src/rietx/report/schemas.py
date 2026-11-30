@@ -1122,7 +1122,7 @@ class DistortionBlockTest(Base):
     held amplitudes and every other free parameter of the fit the row stands
     against, the other blocks' amplitudes included (Hotelling 1936,
     *Biometrika* **28**, 321), read from that fit's covariance
-    (:func:`~rietx.report.distortion.block_collinearity`).
+    (:func:`~rietx.report.block_collinearity`).
     ``collinearity_partners`` names the three outside free parameters whose
     own R² on the held set's span is largest, as ``(path, r2)`` pairs, largest
     first.  Both are basis-invariant: a rotation of the modes within the block,

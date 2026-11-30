@@ -16,6 +16,7 @@ from ..schemas.results import RefinementResult
 from .apply import RECIPES, Recipe, describe_action, recipe, stage_for
 from .background import assess_background
 from .distortion import (
+    block_collinearity,
     block_comparison,
     detectability_amplitude,
     detectability_target,
@@ -162,6 +163,7 @@ __all__ = [
     "attribute_regions",
     "background_actions",
     "background_clause",
+    "block_collinearity",
     "block_comparison",
     "build_layer0",
     "build_report",

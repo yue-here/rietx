@@ -282,7 +282,9 @@ def block_collinearity(covariance, paths, held) -> tuple[float | None, list[tupl
     of ``paths``; ``held`` names the held set's amplitudes among them.  R²_max
     is the largest squared canonical correlation between the held set B and
     the rest R (Hotelling 1936, *Biometrika* **28**, 321), the largest R² any
-    combination of B's amplitudes has on R:
+    combination of B's amplitudes has on R: the largest ρ² of
+    S_BR·S_RR⁻¹·S_RB·w = ρ²·S_BB·w (the eigenproblem as Uurtio et al. 2017,
+    *ACM Comput. Surv.* **50**, 95, § 2.2 state it), so
     λ_max(S_BB^{-1/2}·S_BR·S_RR⁻¹·S_RB·S_BB^{-1/2}), which is
     1 − λ_min(S_BB^{-1/2}·C·S_BB^{-1/2}) with C = ((S⁻¹)_BB)⁻¹, B's
     covariance given R.  The partners are the three outside parameters j with

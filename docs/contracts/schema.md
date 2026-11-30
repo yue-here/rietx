@@ -847,3 +847,17 @@ Also in 0.62 (WP-2304): ``PatternData.diagnostics``, what the reader repaired
 or noticed in the file.  Additive and defaulted to empty, the 0.25 → 0.26
 rule; an older build refuses a pattern carrying the key.  It is in no
 fingerprint.
+
+0.62 → 0.63 (WP-1419, the numbers a block test rests on): ``DistortionBlockTest``
+gains ``status_restricted``, ``status_full`` and ``chi2_ordered`` (as
+``FreedComparison`` spells them), ``max_shift_over_esd_restricted`` and
+``max_shift_over_esd_full``, ``collinearity`` and ``collinearity_partners``;
+``DistortionRestart`` gains ``tests_before``, ``a_tau`` (a list of
+``DistortionAmplitudeChange``), ``jump``, ``status_after`` and
+``max_shift_over_esd_after``; ``DistortionBlockTests`` gains ``untested`` (a
+list of ``DistortionUntested``), ``reduced_retests`` (a list of
+``DistortionReducedRetest``), ``reduced_to`` and ``reduced_child``.  The
+statuses, ``chi2_ordered``, ``tests_before``, ``jump`` and ``status_after`` are
+required, so a record written before 0.63 does not load into a 0.63 build; the
+record is the answer to one call and is not stored in a project.  A bump
+rather than "also in 0.62" because 1.13.0 shipped 0.62.
