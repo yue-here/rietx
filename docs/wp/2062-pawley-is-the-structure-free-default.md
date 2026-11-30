@@ -194,7 +194,7 @@ above, which come from lab and synchrotron single-phase patterns
   and 5. A bug task beside the two absolute floors below.
 - **2026-11-27, from WP-2317: on a large cell Pawley is 3-7× faster than Le Bail
   and lands at a third of its Rwp.**
-  - Measured on a synthetic 12 × 36 × 4 Å cell (one run each, Linux, `[dev]`):
+  - Measured on a synthetic large cell (one run each, Linux, `[dev]`):
     Pawley 23.7 s, Rwp 0.045 against Le Bail 154.9 s, Rwp 0.151 at 899
     reflections; Pawley 125.4 s, 0.042 against Le Bail 351.8 s, 0.145 at 1 601.
   - WP-2317 puts Rule 5's Le Bail fence (R3) to the maintainer, including

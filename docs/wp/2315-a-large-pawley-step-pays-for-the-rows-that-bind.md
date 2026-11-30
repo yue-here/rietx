@@ -28,7 +28,7 @@ means". R0 was ruled that day (WP-2317, DESIGN-RULES Rule 5 *Arithmetic accuracy
   otherwise to the established programs' answer on the same pattern.
 
 **The measurement** (WP-2317 probe 1, atoms ≥ 1.5 Å apart; Linux x86_64, 4
-cores, `[dev]`, compiled tier on, one run each; 12 × 36 × 4 Å, P2₁2₁2₁, Cu Kα
+cores, `[dev]`, compiled tier on, one run each; a large cell, P2₁2₁2₁, Cu Kα
 doublet + FCJ, `mccusker_default`, `mode="pawley"`):
 - 899 columns (2θ ≤ 90°): 23.7 s unprofiled, Rwp 0.0447.
 - 1 601 columns (2θ ≤ 120°): **125.4 s** unprofiled, Rwp 0.0420. A profiled run
@@ -304,7 +304,7 @@ free swap under LM.
       against GSAS-II's identities, the exception for hkl-dependent models, the
       equal-F² restraint target, and the cascade (statistics, diagnostics,
       exporter, help, manual, skill row). *Done 2026-11-27 (4th session).*
-- [x] A user's case (4th session, 2026-11-30): Pawley fits of a 12 × 36 × 4 Å
+- [x] A user's case (4th session, 2026-11-30): Pawley fits of a large-cell
       two-phase capillary pattern (about 1 660 columns) take minutes a stage.
       Find why, fix it if the fix is clear, and record the per-stage
       measurement before and after, sparse against dense. *Done 2026-11-30:
@@ -356,7 +356,7 @@ against GSAS-II's 103 s on the same protocol. A stop request is now read
 inside that step too. One question goes to the maintainer: whether the cone
 stays inside the step at all. The brief is below.
 
-*The case.* As the 4th session's: the user's 12 × 36 × 4 Å two-phase
+*The case.* As the 4th session's: the user's large-cell two-phase
 capillary case. Fit 1 refines background, zero, cell, then `lor_size` and
 `lor_strain`. Fit 2 adds a Stephens block on the first phase. The data are
 unpublished and the drivers are local. Only times, counts and ratios from it
@@ -646,7 +646,7 @@ crossed on almost every step, and the dense constrained step costs 92 % of
 that fit. That makes the user's case the crossing case that Angles 0-2 were
 held for.
 
-*The case.* The user's 12 × 36 × 4 Å two-phase capillary case:
+*The case.* The user's large-cell two-phase capillary case:
 synchrotron, fitted over 5-41°, two heavily overlapped phases, one of them
 pseudo-symmetric. The plan is the
 user's: background, zero, cell, then `lor_size` and `lor_strain` of the
