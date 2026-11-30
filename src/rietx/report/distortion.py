@@ -598,9 +598,20 @@ def _a_tau_changes(before, after, phases) -> list[DistortionAmplitudeChange]:
             for (p, k), v in b.items() if p in phases and (p, k) in a]
 
 
-def _retest(full, data, rows, bar, probe) -> list[DistortionReducedRetest]:
-    """The default reduced-child retests on the final pass's rows (D66's rule
-    as ruled for this record: compute selection, no word)."""
+def _retest_plan(rows, candidates, order) -> list[tuple[int, BlockKey, list[BlockKey], bool]]:
+    """Which blocks the default reduced-child retest takes, and with which members.
+
+    ``rows`` are a call's final-pass rows; ``candidates`` maps a phase to the
+    blocks ``hold=None`` holds there, and ``order`` a phase to its blocks in
+    record order.  A **single**-block row with ΔBIC ≤ 0 and Λ p ≥
+    :data:`DISTORTION_REDUCED_RETEST_P` is taken; its members are the blocks
+    of its phase whose own single-block row reads ΔBIC above
+    :data:`~rietx.strategy.magnetic.SOLVE_TIE_DELTA_BIC`, the candidates with
+    no row of their own (nothing measured them, so the child keeps them), and
+    the block itself, in record order.  Returns ``(phase, block, members,
+    same_as_stated)``, the last ``True`` where the members are every
+    candidate, so the reduced child is the stated one.  Pure: no fit.
+    """
     from ..strategy.magnetic import SOLVE_TIE_DELTA_BIC
 
     single = {(r.phase, tuple(r.held[0])): r for r in rows if len(r.held) == 1}
@@ -608,14 +619,22 @@ def _retest(full, data, rows, bar, probe) -> list[DistortionReducedRetest]:
     for (phase, block), row in single.items():
         if not (row.delta_bic <= 0.0 and row.lambda_p >= DISTORTION_REDUCED_RETEST_P):
             continue
-        candidates = _candidates(full, phase)
         keep = {k for (p, k), r in single.items()
                 if p == phase and r.delta_bic > SOLVE_TIE_DELTA_BIC}
-        keep |= {k for k in candidates if (phase, k) not in single}
+        keep |= {k for k in candidates[phase] if (phase, k) not in single}
         keep.add(block)
-        order = list(distortion_blocks(full.structure.phases[phase]))
-        members = [k for k in order if k in keep]
-        same = all(k in keep for k in candidates)
+        members = [k for k in order[phase] if k in keep]
+        out.append((phase, block, members, all(k in keep for k in candidates[phase])))
+    return out
+
+
+def _retest(full, data, rows, bar, probe) -> list[DistortionReducedRetest]:
+    """The default reduced-child retests on the final pass's rows, made from ``full``."""
+    phases = {r.phase for r in rows}
+    candidates = {p: _candidates(full, p) for p in phases}
+    order = {p: list(distortion_blocks(full.structure.phases[p])) for p in phases}
+    out = []
+    for phase, block, members, same in _retest_plan(rows, candidates, order):
         tests = None if same else distortion_block_tests(
             full, data, hold=[block], detectability_bar=bar, detectability_probe=probe,
             reduced_to=members)
