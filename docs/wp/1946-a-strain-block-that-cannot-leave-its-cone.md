@@ -101,9 +101,11 @@ all 0 of 43 reflections outside the cone) and matters under TRF
   suite's Stephens fits ended with Rwp 10 % and 87 % above the cone-held fit.
   A form that cannot go negative needs no rows, so it would buy the speed
   without that loss. WP-2317's handover entry of that date has the table.
-  *Merge note, 2026-11-30 (PR #1662):* this PR closes the WP at 🛑 (Status line above):
-  no sum-of-squares form reaches the bar, so the speed does not come from here. The
-  maintainer's choice on WP-2317's table stands as that entry left it.
+  *Answered, 2026-11-30 (PR #1662):* this PR closes the WP at 🛑 (Status line above).
+  WP-2317's 2026-11-30 (3rd session) entry (PR #1922) measured the sum-of-squares
+  forms on the large-cell fits and the cone gate's fits, and they are slower or worse
+  there too, so the speed does not come from here and C reduces to keeping the cone.
+  Handover entry, *Inherited, answered*.
 
 ## Non-goals
 
@@ -118,19 +120,22 @@ all 0 of 43 reflections outside the cone) and matters under TRF
       non-negative cone, or find the class where it fails. Write the map
       L → S_HKL per class. *Done 2026-11-17: it reaches every class's cone,
       by one argument for all classes, with S = R̄·π(L·Lᵀ) the map for each
-      (R̄ the group average from the operators). Every class but -1 carries
-      flat directions in that map. Proof and map in the docstring of
+      (R̄ the group average from the operators). The trapezoidal map carries
+      flat directions in every class but -1, and the invariant Gram form in
+      every class (1 to 6, triclinic included). Proof and map in the docstring of
       `examples/probe_stephens_sos.py`, per-class counts from its `--classes`.*
 - [x] Prototype on brucite outside the package: five starts 1e-14 apart under
       LM with no cone inequality. Compare χ²_red and its spread with WP-1938's
-      7.7177-7.7202 and with TRF's 7.636 outside the cone. *Done 2026-11-17
+      7.7177-7.7202 and with TRF's 7.636 outside the cone. *Done 2026-11-17, re-measured 2026-11-30
       (`examples/probe_stephens_sos.py --forms …`). Those two references have
-      moved: on today's main LM gives 7.888124-7.894550 (spread 8.1e-4) and
-      TRF 7.803376-7.926666 (1.6e-2). No form that leaves its seed comes near
-      the 1e-9 bar: 1.8e-4 for the general form from a turned seed and 2.8e-2
-      for a four-parameter -3m1 form. The general form seeded along c* reads
-      1.3e-9 only because it never moves. Numbers in the 2026-11-17 handover
-      entry.*
+      moved twice. On main `1be51bedf` (merged; WP-2315 and WP-2317 rewrote
+      parts of the LM driver) LM gives 7.874052 with spread 2.7e-9, and TRF
+      7.792268-7.806620 (1.8e-3). No form that leaves its seed comes near the
+      1e-9 bar: 2.7e-2 for the general form from a turned seed and 2.9e-4 for
+      a four-parameter -3m1 form. The general form seeded along c* reads
+      1.7e-9 only because it never moves. The default now meets the bar by
+      itself, so the forms are judged by what they cost where the cone binds,
+      not against a failing default. Numbers in the handover entry.*
 - [x] Decide from the prototype: adopt it, or close 🛑 with the numbers.
       *Closed 🛑 2026-11-17: the 2026-11-17 handover entry has the numbers.*
 - [ ] ~~If adopted: the parameter rows and their seed, S_HKL reported with
@@ -167,14 +172,17 @@ spread under 1e-9, the bar of WP-1938's grid, with no cone inequality built.
   does reach every Laue class's physical set, and one argument proves it for all
   classes at once. It fails as a refinement on brucite, for two reasons. Both
   general maps (a lower-trapezoidal L, or an invariant Gram matrix) have
-  directions that move nothing in every class but the triclinic one. And
+  directions that move nothing: the trapezoidal one in every class but the
+  triclinic one, the Gram form in every class. And
   brucite's best physical answer sits on the edge of the
   set, where a sum-of-squares form loses its derivative, so the cone's edge
   comes back through the parametrisation. Five starts 1e-14 apart that leave
-  their seed spread by 1.8e-4 and 2.8e-2, against the 1e-9 bar and today's default driver's 8.1e-4.
-  The search also found that the default driver's cone holds only at the fitted
-  reflections. Its brucite answer is negative on about 1 % of directions between
-  them, and the manual now says so.
+  their seed spread by 1.8e-4 and 2.8e-2 against the 1e-9 bar (2026-11-17,
+  `7b761b54d`; re-measured 2026-11-30 below). The search also found that the
+  default driver's cone holds only at the fitted reflections. Its brucite answer
+  is negative between them, on about 18 % of directions sampled uniformly in
+  reciprocal space (re-measured 2026-11-30; 1 % on the 2026-11-17 tree), and the
+  manual now says so.
 
   *Done.* Inherited pruned on arrival. The platform split (WP-1930) is answered
   without a second platform: on macOS alone, five starts 1e-14 apart put TRF's
@@ -200,18 +208,29 @@ spread under 1e-9, the bar of WP-1938's grid, with no cone inequality built.
   non-negative. Flat directions (directions that move nothing) number
   15 − m for a lower-trapezoidal L, so 0 for -1 and up to 13 for cubic. For a
   Gram matrix restricted to the invariant family (c parameters) they number
-  c − m, between 1 and 6, never 0.
+  c − m, between 1 and 6, never 0, triclinic included. That count is in the
+  Gram matrix's coordinates (the c parameters of Q), not in L's.
 
-  *Measured* (macOS arm64, `[dev]`, `src` at `7b761b54d`; brucite + block, five
-  starts 1e-14 apart, LM, cone rows off):
+  *Measured, 2026-11-30* (macOS arm64, `[dev]`, `src` at the branch merged with
+  main `1be51bedf`, `rietx` imported from this worktree; brucite + block, five
+  starts 1e-14 apart, LM, cone rows off for the forms):
 
   | form | χ²_red | spread | note |
   |---|---|---|---|
-  | default LM, cone rows on (today's main) | 7.888124-7.894550 | 8.1e-4 | Rwp 0.18140-0.18147 |
-  | default TRF (today's main) | 7.803376-7.926666 | 1.6e-2 | Rwp 0.18042-0.18184 |
-  | general form, seed axis along c* | 9.548344 | 1.3e-9 | never leaves the seed: stage `converged`, reason `no_descent`, no parameter moves |
-  | general form, turned seed frame | 7.910398-7.911858 | 1.8e-4 | 2 stages at max_iter, every start |
-  | -3m1 form, 4 parameters | 7.903063-8.126565 | 2.8e-2 | c, d → 0 |
+  | default LM, cone rows on | 7.874052 | 2.7e-9, values within 4.6e-6 esd | Rwp 0.18123 |
+  | default TRF | 7.792268-7.806620 | 1.8e-3 | Rwp 0.18029-0.18046 |
+  | general form, seed axis along c* | 9.532084 | 1.7e-9 | never leaves the seed: stage `converged`, reason `no_descent`, no parameter moves |
+  | general form, turned seed frame | 7.894281-8.109478 | 2.7e-2 | four starts stop at 8.109 with the strain stage at `max_iter`; the fifth at 7.894 |
+  | -3m1 form, 4 parameters | 7.882581-7.884890 | 2.9e-4 | c, d near 0; `biso` at `max_iter` in four starts |
+
+  The default driver now lands inside the 1e-9 bar by itself: WP-2315 and
+  WP-2317 rewrote parts of the LM driver and its stop rule since the first
+  measurement (2026-11-17, `7b761b54d`: LM 7.888124-7.894550, spread 8.1e-4;
+  TRF 7.803376-7.926666, 1.6e-2; turned seed 7.910398-7.911858, 1.8e-4; -3m1
+  form 7.903063-8.126565, 2.8e-2). That comparison no longer says the default
+  fails the bar. The verdict rests on the cost of the never-negative answer
+  and on the edge: the best, the -3m1 form's 7.882581, is +0.0085 (0.11 %) over
+  the default's.
 
   Every start of every form reports `FLAT_DIRECTION` and `HIGH_CORRELATION`.
   The axis-seeded general form has five columns with no true derivative at the
@@ -221,18 +240,40 @@ spread under 1e-9, the bar of WP-1938's grid, with no cone inequality built.
   p = (a·r² + b·z²)² + |c·E₁ + d·E₂|². It reaches 200 random members of the
   -3m1 cone to 3e-16, so its own reach is not the problem. Away from c = d = 0
   its Jacobian has full rank, so it has no flat direction of its own. On
-  brucite c and d go to 0, and a ≈ 73, b ≈ −2026 in four of the five starts.
-  The fifth stops at a = 47.4, b = −2159, χ²_red 8.127, and alone makes the
-  2.8e-2 spread. So the best non-negative quartic is the rank-one
-  (a·r² + b·z²)², which is zero on a real cone of directions (|z|/r ≈ 0.19).
+  brucite c and d stay near 0 and a ≈ 74, b ≈ −2050 in all five starts
+  (2026-11-30; on 2026-11-17 the fifth start stopped at a = 47.4, b = −2159,
+  χ²_red 8.127 and alone made that day's 2.8e-2 spread). So the best
+  non-negative quartic is the rank-one (a·r² + b·z²)², which is zero on a real
+  cone of directions (|z|/r ≈ 0.19).
   At that point c's and d's columns vanish, and the form gives LM no regular
   minimum there.
 
-  The default LM's answer is outside the true cone. Sampling 200 000 random
-  directions in hkl at each of the five LM answers, σ² is negative on
-  0.96-1.38 % of them, down to −2514 in units of (1 ppm)²·M², while all 43
-  fitted reflections are ≥ 0. The best sum-of-squares answers cost χ²_red
-  +0.015 to +0.022 over it, which is the price of the true cone.
+  *Why the edge defeats every form, not only these.* Take any smooth form f
+  whose image lies in the cone, and a fit that ends where f(θ*) is on the
+  cone's boundary. A supporting functional ℓ (ℓ ≥ 0 on the cone, ℓ(f(θ*)) = 0)
+  makes ℓ∘f minimal at θ*, so ℓ·Df(θ*) = 0: the Jacobian's range misses the
+  outward normal. The minimum in θ is then held only by the curvature term
+  Gauss-Newton drops, so LM sees a flat direction where the cost curves
+  upward. The default driver cannot use any never-negative form where the cone
+  binds, in every Laue class. That is the scope of the close (the maintainer's
+  round-2 review of #1662, re-derived).
+
+  *The default's answer outside the cone* (2026-11-30; `--lobe` on the grid's
+  lm row). At the first start's LM answer σ² is negative on 17.7 % of 200 000
+  directions drawn uniformly on the sphere in reciprocal space (17.8 % of four
+  million) and on 29.5 % of 200 000 directions Gaussian in hkl index space,
+  down to −1.4e3 in the units of S with hkl in 1/Å. The measure matters: for
+  this hexagonal cell the two fractions differ by 1.7, and uniform in
+  reciprocal space is the one a reader will assume. S400, S310, S220, S130 and
+  S040 sit at 0, so every hk0 reflection carries no strain width, on the
+  cone's edge and not inside the lobe; a render shows them as a ring of zero
+  width. Among integer hkl up to ±8 the first negative reflection, by falling
+  d, is (2 2 1) at d = 0.777 Å (σ² = −2.1e3). The maintainer found every
+  reflection of the fitted 15-60° range non-negative; this run did not
+  re-count the 43 fitted reflections. On 2026-11-17 the same sampling gave
+  0.96-1.38 % at `7b761b54d`, so the lobe grew with the driver change. The
+  best never-negative answer costs +0.0085 in χ²_red (0.11 %) over the
+  default's.
 
   *Gotchas.* A seed where a column has no true derivative puts an exactly flat
   column into LM, and the equilibration turns its noise into a direction. Any future nonlinear block
@@ -249,6 +290,14 @@ spread under 1e-9, the bar of WP-1938's grid, with no cone inequality built.
   *Generality.* No flag, threshold, default or automatic action is added. The
   probe is outside the package, and the manual edit corrects a sentence. No
   `_audit.py` row; the judge was not dispatched.
+
+  *Inherited, answered (2026-11-30).* The Inherited bullet from WP-2317 says
+  this WP is how a large-cell user gets back the cone's 2.4 times cost. It is
+  not: WP-2317's 2026-11-30 (3rd session) entry (PR #1922) measured the
+  sum-of-squares forms on the user's two 41° fits and on the cone gate's
+  changed fits, and they are slower or worse there too (one fit level, the
+  other 2.1 times slower; three fits end worse, two stall). WP-2317's
+  option C therefore reduces to keeping the cone on. Pointer: that entry.
 
   *Next.* None for this WP. yue-here/rietx#1663 (a joint fit never seeds the
   block) was the one leftover; it was fixed by WP-2239 (#1781, closed
