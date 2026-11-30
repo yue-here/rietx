@@ -110,6 +110,63 @@ def test_a_push_through_git_dash_c_reads_that_repo(repo: Path, data: Path, tmp_p
     assert _run(f"git -C {repo} push origin HEAD", tmp_path, data).returncode == 2
 
 
+def test_a_push_reads_a_non_utf8_line(repo: Path, data: Path) -> None:
+    (repo / "latin1.txt").write_bytes(f"{TERM} caf\xe9\n".encode("latin-1"))
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "-m", "change")
+    assert _run("git push origin HEAD", repo, data).returncode == 2
+
+
+def test_a_push_reads_a_name_no_added_line_carries(repo: Path, data: Path) -> None:
+    """A pure rename and an empty file put their new name on no `+` line."""
+    _git(repo, "mv", "notes.txt", f"{TERM}.txt")
+    _git(repo, "commit", "-q", "-m", "rename")
+    assert _run("git push origin HEAD", repo, data).returncode == 2
+
+
+@pytest.mark.parametrize("command", ["git -c core.pager=cat push origin HEAD", "git --no-pager push origin HEAD",
+                                     'git -C "{repo}" push origin HEAD'])
+def test_a_push_behind_global_options_is_read(command: str, repo: Path, data: Path, tmp_path: Path) -> None:
+    _commit(repo, f"new {TERM}\n")
+    assert _run(command.format(repo=repo), tmp_path if "{repo}" in command else repo, data).returncode == 2
+
+
+@pytest.mark.parametrize("command", ["gh pr review 5 --comment --body '{t}'", "gh pr merge 5 --body '{t}'",
+                                     "gh issue close 5 --comment '{t}'", "gh api repos/o/r/issues/5/comments -f body='{t}'"])
+def test_every_gh_write_is_read(command: str, tmp_path: Path, data: Path) -> None:
+    assert _run(command.format(t=TERM), tmp_path, data).returncode == 2
+
+
+def test_every_body_file_spelling_is_read(tmp_path: Path, data: Path) -> None:
+    (tmp_path / "my notes.md").write_text(f"about {TERM}\n", encoding="utf-8")
+    assert _run('gh pr create --body-file "my notes.md"', tmp_path, data).returncode == 2
+    assert _run("gh release create v1 --notes-file 'my notes.md'", tmp_path, data).returncode == 2
+    assert _run("gh api repos/o/r/issues -F 'body=@my notes.md'", tmp_path, data).returncode == 2
+
+
+def test_a_push_quoted_in_a_gh_body_still_gates_the_post(tmp_path: Path, data: Path) -> None:
+    """Outside a repository the push half cannot run, and the text is read before it."""
+    assert _run(f'gh pr comment 5 --body "run git push origin HEAD; {TERM}"', tmp_path, data).returncode == 2
+
+
+def test_a_push_reads_a_merge_resolution(repo: Path, data: Path) -> None:
+    _git(repo, "checkout", "-q", "-b", "side")
+    _commit(repo, "side\n")
+    _git(repo, "checkout", "-q", "main")
+    _commit(repo, "main\n")
+    subprocess.run(["git", "merge", "-q", "side"], cwd=repo, capture_output=True)  # conflicts
+    (repo / "notes.txt").write_text(f"resolved as {TERM}\n", encoding="utf-8")
+    _git(repo, "commit", "-q", "-am", "merge")
+    assert _run("git push origin HEAD", repo, data).returncode == 2
+
+
+def test_a_bom_does_not_hide_the_first_term(tmp_path: Path, repo: Path) -> None:
+    root = tmp_path / "bom-data"
+    root.mkdir()
+    (root / "PRIVATE_TERMS.txt").write_text(f"{TERM}\n", encoding="utf-8-sig")
+    assert _run(f'gh pr comment 5 --body "{TERM}"', repo, root).returncode == 2
+
+
 def test_an_internal_error_fails_open_and_says_so(tmp_path: Path, data: Path) -> None:
     proc = _run("", tmp_path, data, stdin="not json")
     assert proc.returncode == 1  # 0 hides stderr in the debug log; 2 would block
