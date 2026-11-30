@@ -12,9 +12,10 @@ where only a Pawley block reaches, the step is now projected conjugate
 gradients (:func:`.bccg.projected_cg`), because BCCG's was measured wrong in
 sign there.  A Pawley stage whose windows are narrow hands the driver its
 normal matrix sparse there (``normal_equations``, WP-2011), and the CG is then
-preconditioned by an incomplete LU of the free block: on 11-BM NAC's
-2224-reflection monoclinic candidate the fit fell from 376 s to 34-38 s at the
-same Rwp to four decimals.
+preconditioned by the free block's sparse factor: on 11-BM NAC's
+2224-reflection monoclinic candidate an incomplete LU took the fit from 376 s
+to 34-38 s at the same Rwp to four decimals, and the complete factor that
+replaced it (WP-2315) also converges the step on a nearly singular block.
 Independent implementation from the papers; TOPAS is closed source and none of
 it was consulted.
 
@@ -1074,19 +1075,14 @@ def _solve_step(A: np.ndarray, b: np.ndarray, lam: float, x: np.ndarray,
 
     **A sparse A** (``minimize``'s ``normal_equations``, WP-2011) is scaled
     and damped sparse, and the projected CG then preconditions on the free
-    block's incomplete LU.  Unpreconditioned, a pseudo-symmetric Pawley
-    candidate's solves spent nearly their whole budget: on 11-BM NAC's
-    monoclinic candidate of 2224 reflections (59 498 points, macOS arm64,
-    ``[dev]``) the fit took 376 s, 65 % of it in the CG and 22 % forming the
-    dense JᵀJ.  The sparse A alone took it to 163 s, and the preconditioner to
-    34-38 s: ~120 Hessian products a solve against ~4000, the last stage 13
-    iterations against 89, Rwp 0.12592 against 0.12591.  On 15 other
-    validation cells (30-849 columns) and two NAC candidates of 1223-1241
-    reflections, Rwp to four decimals and every other reading were unchanged;
-    those two ran 10.5 s and 8.9 s against 11.1 s and 12.0 s dense.
-    FAP.XRA's Pawley fit, well conditioned, ran 1.3-1.4 s against 1.1 s, at
-    the same Rwp to seven decimals, its profile stage taking 12 iterations
-    against 9.
+    block's complete sparse factor (WP-2315), the dense path's method.
+    Unpreconditioned, a pseudo-symmetric Pawley candidate's solves spent
+    nearly their whole budget: on 11-BM NAC's monoclinic candidate of 2224
+    reflections (59 498 points, macOS arm64, ``[dev]``) the fit took 376 s,
+    65 % of it in the CG and 22 % forming the dense JᵀJ.  The sparse A alone
+    took it to 163 s, and an incomplete-LU preconditioner to 34-38 s.  That
+    preconditioner failed on a nearly singular block, where the complete
+    factor converges (:func:`.bccg.projected_cg` has the measurement).
     A sparse A at or under the cut is densified, since BVLS needs the
     eigendecomposition.
 
