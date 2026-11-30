@@ -1,6 +1,6 @@
 # WP-2003 — The chain actions: what a series decides between patterns
 
-Milestone: generality · Status: 🔄 2026-11-29 — claimed by @yue-here
+Milestone: generality · Status: 🔄 2026-11-30 — every non-magnetic ruling built (the 2026-11-21/22 settlements in the table, the σ-consistent ranking, #1590's pair count); C8 and C11 in Mike's PR #1410; the rows waiting on X14 and `is_shared`'s survey open
 Track: The audits
 Depends on: 2002, 2037
 Priority: P2 2026-10-24 — 2037 closed, so its clause 1 and the response column this WP's first demotion takes are in place; the maintainer's next after 2037; the seam the maintainer's own example (a series discontinuity) lives in
@@ -372,6 +372,88 @@ summary).
 - Root CLAUDE.md § Series.
 
 ## Handover log
+
+### 2026-11-30 (seventh session, from 2026-11-29) — the rulings of 2026-11-21 to 11-29 built; the Le Bail chain measured; the flat-pair defect filed
+
+Everything the maintainer and the 2026-11-21 rulings pass had settled for this WP outside the
+magnetic path is now in the code and the audit table. A series that compares two attempts
+weighted differently now compares them under one weighting. Asking for k cold re-measurements
+now buys k different pairs of patterns: before, a cubic cell's three tied edges spent three of
+them on one pair. A Le Bail series does drift without the closing stage, but carrying
+intensities between patterns is not why: a lone fit of the same pattern is as wrong, so the
+cause is WP-2228's range-end defect and no chain rule was added. The defect where broad peaks
+imitate a flat background now has its own WP.
+
+*Done.*
+- **Inherited pruned** (`a8867bd39`). Three entries folded into Context: X17 fixed by WP-1955's
+  aperture lift; C1's GoF step withdrawn by Yue's 2026-11-16 ruling on WP-2080 (the 11-03 C1
+  ruling had named it as a second trigger); issue #1411's magnetic items are Mike's and his
+  PR #1410 builds them with C8 and C11. Two became tasks: the Le Bail measurement and issue
+  #1590. The status line had said the GUI wording and the joint moves awaited the maintainer;
+  the 2026-11-22 rulings pass had closed that with the merge of PR #1310.
+- **The settlements in the table** (`bea1c4252`). `rungs_tried` and `rungs_raised` tier 3,
+  approved 2026-11-22. The series' `refit` default tier 2. `relative_paths` and `angle_paths`
+  moved from `OTHER_RECORD_FIELDS` to tier-1 action rows. The joint fit's `weights` default is a
+  hand row in `2003-batch/rows.json` (B14), since its seat is not walked.
+- **The σ-consistent ranking** (`d350e5b99`). `_better` compares two attempts whose σ differ by
+  the data rows' χ² under `PatternData.sig()`. Where σ agrees, the order is unchanged.
+- **#1590, pairs not rows** (`6f8a9f9b7`). `_rows_of_first_pairs`; every row of a chosen pair
+  takes its `cold_ratio`. The path guide, the series reference, the help, the skill's two
+  references and the release note `docs/releases/unreleased/1900.changed.md` follow.
+- **The Le Bail chain** (`d1b99b2f9`), measured below; forwarded to WP-2228's Inherited
+  (`ea8ddf7a1`).
+- **WP-2320 filed** (`59773471f`) for the flat-pair defect, after checking no open WP owns it.
+- **Code review** (`/code-review high --fix`, `11eebfbf8`): six findings, five fixed plus a
+  test for the one bug. The bug: counting pairs handed the check rows whose step sits under the
+  noise floor, and their ratio was a number about rounding (`size_esd == 0.0` rows now keep
+  `None`). The rest were wording that still counted steps, a stale line citation and a long
+  line. Skipped: tutorial 05's committed notebook output still prints the old summary line
+  ("refits the k largest, or …"); refreshing outputs is `examples/tutorials/build.py`'s job.
+- **The generality judge's fixes** (`8078e4c37`): text only, listed under *Generality*.
+
+*Measured* (macOS arm64, worktree venv `[dev]`, compiled tier on).
+- Le Bail chain, the ten-pattern fluorapatite ramp (`tests/test_pawley.fap_series`),
+  `profile_only`, `2003-batch/measure-2026-11-29/`. Carried and re-seeded agree to every
+  printed digit. Closing stage off: Rwp 0.0353, 0.0397, 0.0659, 0.1225, 0.0440, then 0.039-0.041;
+  cell error −1.3, −3.2, −7.3, −13.2, −3.2, then −2.3 to −2.8 esd; every fit `converged`. On:
+  Rwp 0.0355-0.0372, cell within 1.9 esd; 119 iterations against 104. Independent single fits,
+  closing off: patterns 2, 3, 4, 7 at −6.5, −8.9, −6.4, −21.5 esd; on: −0.3, −0.4, −0.3, −1.3.
+- Fast selection on the branch tree (main `67c4c2668`, which had not moved): 16085 passed, 468
+  skipped, 30 xfailed, 3 failed, 24 min, alone on the machine. The three failures were this
+  branch's: the path guide's page quoted the old "not refitted" line, and `reference/series.md`
+  went 82 characters over the page cap (two tests). Both fixed; those files re-run green (183
+  passed, 1 skipped). Tests added: 3 new names plus one renamed
+  (`test_verify_steps_hands_every_row_of_the_k_largest_pairs_to_the_check`).
+- Added tests' cost, from that run's junit: 1.65 s over the 4, all in `tests/test_sequential.py`;
+  the renamed one 1.64 s, the rest under 0.01 s. None joins the slow tail.
+- Series files with their slow tests (`test_sequential.py`, `test_acceptance_sequential.py`,
+  `test_magnetic_series.py`): see the line below this entry's *Next* once it lands.
+
+*Generality.* The judge weighed seven items: the five table changes, the σ fallback and the pair
+selection. None `fails`. Its report, unedited with an author's line under each finding, is
+`2003-batch/generality-2026-11-29.md`. Fixed: the family count (five by laboratory, instrument
+and material, two real), `refit`'s missing case against (1.04-1.29× higher Rwp under a plan
+freeing U, V and W) and its record fields, `rung`'s channel fallback and grounds, the
+`verify_steps` row's wording, the joint weights' citation, and a help line saying to read
+`cold_ratio` beside `size_esd`. Declined: a record of which criterion ranked two attempts, and
+a word when the σ fallback cannot match channels, since no chain reaches either.
+
+*Gotchas.*
+- Mike's PR #1410 edits `_audit.py`, `sequential.py`, the skill's `series.md` and this file. The
+  second of the two to merge resolves the conflicts; row by row, take the side that tiered it.
+- The skill's `judging.md` and `series.md` sit within 20 B of their budgets
+  (`tests/skill_caps.py`), and `reference/series.md` within 20 characters of the manual's page cap.
+- `session_usage.py` looks under `~/.claude`, not this machine's `~/.claude-digression`, so the
+  lanes check had no transcript to read. No lanes were dispatched.
+
+*Next*, in order:
+1. Merge or rebase after Mike's PR #1410, which builds C8 and C11.
+2. The four rows waiting on X14 (`PARAMETRIC_FORM_REJECTED`, `PARAMETRIC_TARGET_UNSEEN` and their
+   suggestions): measure the joint form test above `BVLS_MAX_COLUMNS`.
+3. `SharingMap.is_shared`'s tier needs a survey of what each program shares across histograms
+   by default; `docs/practice.md` has none.
+4. Goldens re-pinned if the demotions moved one, tests and PNGs, and the list of skill rows
+   citing a removed code for WP-2008.
 
 - **2026-11-04** — The sixth session past midnight. CI on Linux x86-64 py3.11 failed the flat
   X-ray plus neutron pin added in `d8f0da7` (background constant 2931.21 against 1.0, twice), so
