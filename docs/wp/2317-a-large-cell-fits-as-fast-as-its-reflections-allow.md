@@ -702,7 +702,9 @@ what it costs here.
       least-distance problem `lm._solve_constrained_step` builds over every
       column, and its width stage takes 85 Jacobians against 11 without the
       block. GSAS-II, which holds no cone, runs the same fit 8-9 times faster
-      (handover, 2026-11-30). WP-2315's non-goals exclude the cone.
+      (handover, 2026-11-30). The step's cost is WP-2315's (its subject is
+      this step for every row kind); what stays here is why the cone holds
+      the width stage to 85 Jacobians, and whether to keep the cone in the step.
 - [ ] `backend="jax"` on the three bench cases once, under a runaway guard: wall,
       compile time, Rwp.
 - [ ] Skill: none until a fix lands. The interim advice (Pawley over Le Bail on a
