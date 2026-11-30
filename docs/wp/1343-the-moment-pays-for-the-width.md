@@ -1,6 +1,6 @@
 # WP-1343 — the magnetic peaks are broader, and the moment pays for it
 
-Milestone: magnetic · Status: 🔄 2026-10-25 — 12 of 12 tasks done; PR #1111 merged (the synthetic k = 0 case, a wide esd and the path named); open: the maintainer's choice of fix for `MAGNETIC_WIDTH_UNMODELLED`'s silence where every magnetic reflection is also nuclear (a strict xfail holds the case)
+Milestone: magnetic · Status: 🔄 2026-11-29 — 12 of 12 tasks done; PR #1111 merged (the synthetic k = 0 case, a wide esd and the path named); PR #1706 merged (the separate magnetic-width family only on the rows the magnetic group allows); open: Mike's choice (under #1075) of fix for `MAGNETIC_WIDTH_UNMODELLED`'s silence where every magnetic reflection is also nuclear (a strict xfail holds the case)
 Depends on: 1327 (the moment, the magnetic |F_⊥|², the shared scale);
 1326 soft (the satellites that make the term identifiable)
 Priority: P2 2026-10-05 — was P3: `STAGE_FREES_MAGNETIC_WIDTH_WITH_MOMENT` fires on a warm refit under `fit` (#729), a flag firing wrongly whose workaround is `run_stage`
@@ -254,6 +254,26 @@ the cheaper of the two at the time; the skill row is required either way.
 
 ### Inherited
 
+- **2026-11-28, from the issue triage (#1831, a bug): `MAGNETIC_WIDTH_UNMODELLED`
+  counts extinct child reflections as magnetic lines.** `report/magnetic.py`
+  `_classified_reflections` puts a row in `mag_rows` when f_mag / (f_nuc + f_mag)
+  ≥ 1 − `MAGNETIC_WIDTH_PURITY` and f_mag > 0 (`:716-717` at `02341ffdb`). There
+  is no absolute floor, so a row with f_nuc = 0 and a round-off f_mag (about
+  1e-28) has a fraction of exactly 1.0 and passes. The reporter's case is a
+  Mn₃ReO₆ `P_S-1` child in its 2a × 2b × c supercell at k = (½ ½ 0) (D20 10 K,
+  doi:10.7488/ds/1359): (0 0 1), (1 0 −1) and (0 1 0), all forbidden by the
+  parent, are listed as magnetic lines fitted too narrow. The width statistic
+  then reads the flank of the real (½ ½ 0) line 0.43° away and bare
+  background. In their set the warning fires in some Biso arms and not others
+  at nearly the same misfit (z ≈ 3.3-3.6), which this would explain. The code
+  path is as they describe; the real-data run was not repeated here. Their
+  ask: leave out rows whose |F_m|² falls below a floor relative to the phase's
+  strongest magnetic row, and a test that the parent-forbidden rows of a
+  k = (½ ½ 0) `P_S-1` child never enter `mag_rows`. Leaving round-off rows out
+  is the data settling it; the floor's value is a new tier-3 number on the
+  magnetic path, so it is Mike's to rule under #1075, with an `_audit` row.
+  Same function as this WP's open item (the silence where every magnetic
+  reflection is also nuclear), so one session reads both.
 - **2026-10-12, from [1929](1929-an-esd-follows-where-the-solver-stopped-beside-a-flat-column.md):
   the moment rung reads moduli by name and skips a tied one.**
   `refine._moment_rung` keeps only untied `dof0` entries. A modulus a
@@ -491,6 +511,69 @@ the cheaper of the two at the time; the skill row is required either way.
   observed-width measurement this WP deliberately does not wait on.
 
 ## Handover log
+
+- **2026-11-29** — PR #1706 merged. When a phase carries its own magnetic peak width, that
+  width's peaks are now built only where the magnetic group lets a reflection scatter. Before,
+  they were built for every reflection, including NiO's nuclear-only rows. The fit is unchanged
+  to the bit, and on NiO's WISH bank 3 the magnetic family's cost fell from 2.6× to 1.8× the
+  nuclear family's. The TOF branch still builds its own family and needs the same few lines when
+  it merges main.
+
+  *Done.* PR #1706 (outside contributor, reviewed head `15d149758`) merged as `966116665` on
+  2026-11-29. It closes no issue. The design ruling in the entry below is Mike's, as magnetic-path
+  owner under #1075, and the review read the PR for defects only. The `Status:` line drops
+  "(open)" from the #1706 clause. This entry was written by a ghostshift runner in PR #1894, which
+  changes only WP files, the index and the v1.13 record.
+
+  *Corrected.* The `Status:` line and the 2026-11-24 repair entry call the fix for the k = 0
+  silence "the maintainer's choice". That phrasing dates from the 2026-10-25 entry, which predates
+  #1075 (2026-11-04). `MAGNETIC_WIDTH_UNMODELLED` is a magnetic diagnostic, so its fix is Mike's to
+  rule, and the `Status:` line now says so. Settled by Claude under
+  `docs/milestones/magnetic.md` § Who decides. The alternative was to leave the line naming the
+  maintainer. The older entries stay as written.
+
+  *Measured* (the review's gate). PR #1706 was stacked with #1734, #1587, #1738, #1700 and #1401
+  onto main `d240a039e` (stack `c76533908`). The fast suite gave 16 066 passed, 467 skipped,
+  30 xfailed and 0 failed, in about 9 min. The slow tier gave 967 passed, 25 skipped, 19 xfailed,
+  1 xpassed and 0 failed, in about 27 min. Both ran on macOS arm64, Python 3.12, `[dev]` without
+  jax, under the suite lock. `ruff`, `tests.reader_output`, `tests.audit_delta`,
+  `tests.release_notes --check`, `wp_index.py --check` and a fresh `-W` manual build were clean.
+  #1401 was in that stack and is not merged. It touches docs and tests only.
+
+  *Next*, all Mike's under #1075: choose among the three fixes for the k = 0 silence (2026-10-25
+  entry), with the `### Inherited` floor on |F_m|², which reads the same function. Also, whether
+  `isotropy.systematic_absences` and its float cut get the same exact treatment, which the review
+  left with him. When the TOF T-6 branch merges main, `forward_tof.py`'s `win_mag` needs
+  `magnetic_family_rows`, as the entry below says.
+
+- **2026-11-24** — PR #1706 (open, in review). When a phase's separate magnetic width is
+  active (`CompiledModel.mag_split`), the second frozen family of windows was sized and
+  evaluated for every reflection of the phase, including rows where F⊥ is zero by
+  symmetry (NiO's nuclear rows at k = (½ ½ ½)). The PR builds that family only on the
+  rows the magnetic space group lets scatter. Two changes carry it.
+  `operators.magnetically_allowed` decides a row's absence exactly, as the dimension of
+  the stabiliser's character average reduced modulo a cyclotomic polynomial in integer
+  arithmetic, and `isotropy.group_absences` delegates to it.
+  `scattering.magnetic_family_rows` keeps a row when any member of its Laue orbit is
+  allowed; the result is frozen with the windows as `CompiledPhase.mag_rows`, and
+  `window_sizing(component=1)` keeps the uncovered rows empty. No new constant,
+  diagnostic or result field.
+  *Ruling*: symmetry-exact, no tolerance, no option to turn it off. **Ruled by Mike**
+  (magnetic-path design owner).
+  *Measured*: ISIS WISH NiO bank 3 (run 29726), per residual evaluation, on a local copy
+  of the T-6 branch with the same few lines applied to the bank's compile: 0.448 s to
+  0.314-0.317 s, against 0.174 s for the nuclear family alone, so the magnetic family
+  went from 2.6× to 1.8× the nuclear one. Magnetic window points fell from 165 471 to
+  84 454, and the evaluated pattern was bit-identical. On CW (CrSBr, k = (0 0 ½)) the
+  fit is bit-identical to main and the evaluation goes from 0.36-0.42 ms to
+  0.26-0.28 ms. The exact decision moves 0 of 4 466 rows against the old float cut
+  across 35 candidate groups.
+  *Next user*: the TOF T-6 branch builds its own `win_mag` in `forward_tof.py`, which
+  does not reach `compile_model`. When it merges main it needs the same few lines there:
+  call `magnetic_family_rows` after the orbit layout, zero the uncovered windows, and set
+  `cp.mag_rows`. Until then the TOF magnetic family still covers every row.
+  *Status*: moved to 2026-11-24 with a line for #1706. The open question (the k = 0
+  silence of `MAGNETIC_WIDTH_UNMODELLED`) is unchanged.
 
 - **2026-11-24** — repair, by a ghostshift runner, PR #1817. The session-start hook
   flagged this WP because a `WP-1343:` commit of 2026-11-18 was newer than the last entry
