@@ -32,6 +32,7 @@ The ranges are cut to keep each fit to a few seconds; the bench's
 
 from __future__ import annotations
 
+import importlib
 from pathlib import Path
 
 import numpy as np
@@ -388,3 +389,57 @@ def test_a_large_cell_pawley_fit_recovers_its_cell(cif, scale, two_theta_max):
             assert abs(z) < 4.0, (path, z)
             checked += 1
     assert checked == (4 if cif == H_NB2O5 else 3)
+
+
+def _stephens_phase(*, drift: float, boost: float) -> rx.Phase:
+    """Nb₁₈W₁₆O₉₃ with a Stephens block on the 1500 ppm isotropic ray, its
+    k⁴ term (the long b axis) scaled by ``boost``."""
+    from rietx.crystallography.stephens import S_NAMES, isotropic_coefficients
+    from rietx.schemas.structure import StephensStrain
+
+    phase = large_cell_phase(NB18W16O93, scale=1e-4, drift=drift)
+    coef = isotropic_coefficients(phase.cell.lengths_angles(), 1500.0)
+    coef[S_NAMES.index("s040")] *= boost
+    phase.microstrain = StephensStrain.from_values(coef)
+    return phase
+
+
+@pytest.mark.parametrize("regroup", [True, False], ids=["regrouped", "frozen"])
+def test_a_pawley_stage_that_reshapes_its_peaks_is_solved_on_their_grouping(
+        regroup, monkeypatch):
+    """The Pawley overlap groups are built where a stage compiles, so a
+    Stephens stage that widens one direction 5× ends under groups for peaks
+    it no longer draws.  The stage is then solved once more on groups built
+    at its answer (WP-2317, ``StageResult.pawley_regrouped``).
+
+    The public stand-in for the user's 41° fit, whose Stephens stage stopped
+    there at 1.09× the Rwp a regrouped solve reached.  Here the stage starts
+    on the isotropic ray against a truth with k⁴ scaled 25×.  Measured
+    2026-11-30 (darwin/arm64, ``[dev]``): 23 columns regroup, GoF 1.036
+    against 1.052 on the start's groups, about 1.5 s a fit.
+    """
+    refine_module = importlib.import_module("rietx.refine")
+    if not regroup:
+        monkeypatch.setattr(refine_module, "_pawley_relayout", lambda *a: 0)
+    data = simulate(_stephens_phase(drift=0.0, boost=25.0), np.arange(5.0, 41.0, 0.02))
+    ins = large_cell_instrument()
+    ins.profile.w.value = 0.010
+    ins.profile.x.value = 0.01
+    ref = rx.Refinement(rx.Structure(phases=[_stephens_phase(drift=5e-4, boost=1.0)]),
+                        ins, history=False)
+    result = ref.fit(data, mode="pawley", telemetry=False, plan=RefinementPlan(stages=[
+        Stage("bkg", ["instrument.background.*"]),
+        Stage("zero", ["instrument.zero_shift"]),
+        Stage("cell", ["phases.*.cell.*"]),
+        Stage("sample_profile", ["instrument.profile.w", "instrument.profile.x",
+                                 "phases.*.lor_size", "phases.*.microstrain.dof.*"])]))
+    _draw(result, f"large_cell_pawley_stephens_{'regrouped' if regroup else 'frozen'}")
+
+    # only the stage whose answer is final asks: the next compile regroups the rest
+    assert [s.pawley_regrouped for s in result.stages[:-1]] == [None] * 3
+    if regroup:
+        assert result.stages[-1].pawley_regrouped > 0
+        assert result.statistics.gof < 1.045, result.statistics.gof
+    else:
+        assert result.stages[-1].pawley_regrouped is None
+        assert result.statistics.gof > 1.045, result.statistics.gof

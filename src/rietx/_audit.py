@@ -3128,6 +3128,32 @@ ROWS: tuple[Row, ...] = (
                  "for a run, and its user's next run is this re-solve (docs/practice.md § Room "
                  "for a peak to move inside its window)."),
         approved="2026-11-27"),
+    Row("rietx.schemas.results.StageResult.pawley_regrouped", "action", tier=3, ambiguity=1,
+        evidence=("the count of Pawley columns whose overlap group or data flag the stage's "
+                  "first solve moved (refine._pawley_relayout: forward.pawley_layout_at at the "
+                  "stage's compile values against its answer, one reading of the peaks for "
+                  "both, so no tolerance enters), on a Pawley stage no later stage refits; a "
+                  "positive count compiles the stage again at its answer and solves it once "
+                  "more, as StageResult.window_refit_loss's re-solve does; written by both of "
+                  "Refinement's stage runners, None where nothing re-solved.  Measured "
+                  "2026-11-30: on the user's 41 deg Pawley fit the Stephens stage stopped on "
+                  "slow_descent under groups from its start's widths, and the restraint "
+                  "rebuilt at its answer read 14x the one it solved under while the data "
+                  "block read the same to 0.3 %; one regrouped solve reached 0.92 of its "
+                  "Rwp, below TOPAS's on that pattern, and the same solve on the start's "
+                  "groups reached 0.999 (the gain is the grouping alone); on the public "
+                  "stand-in (Nb18W16O93, COD 2107344, a synthetic anisotropic strain, "
+                  "tests/test_pawley.py) GoF 1.05 -> 1.03"),
+        grounds=("Settled by Claude 2026-11-30 under R7's ruling (WP-2317, 2026-11-27): "
+                 "frozen state stays frozen within a solve, and a stage whose answer has "
+                 "outgrown it re-solves once on state built at the answer.  The overlap "
+                 "groups are such state (built at compile from the start's peaks, "
+                 "forward._overlap_groups).  Kind 1: an answer solved under a restraint "
+                 "grouped for peaks the model no longer draws breaks the restraint's own "
+                 "definition.  No surveyed program groups by width: GSAS-II ties only pairs "
+                 "whose d agree within 1e-4 (GetPawleyConstr), which no width moves, and "
+                 "TOPAS states no rule (docs/practice.md § Structure-free fitting)."),
+        approved="2026-11-30"),
     Row("rietx.schemas.results.StageResult.window_area_tol", "action", tier=2, ambiguity=1,
         evidence=("the record of the closing stage PlanSpec:closing_window_tol runs (that "
                   "row's evidence: BGMN's closing run by default), written by both stage "
