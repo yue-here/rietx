@@ -1,9 +1,9 @@
 # WP-2315 — a large Pawley step pays for the rows that bind, not for every intensity
 
-Milestone: unscheduled · Status: 🔄 2026-11-28 — task 1, the cached |T|, Angle 9, Angle 4 and the shared covariance eigensolve done (the 120° fit about 2.2× faster); Angles 0-2 held, since the real-structure bench crosses no width row; the 3× target open
+Milestone: unscheduled · Status: 🔄 2026-11-30 — task 1, the cached |T|, Angle 9, the shared covariance eigensolve and the complete sparse factor done (a user's 41° large-cell Pawley fit 7.5× faster, the 120° bench 1.1-1.2×); Angle 4 superseded; Angles 0-2 open for the Stephens fit's constrained step; the 3× target open
 Track: A large cell
 Depends on: 2317 soft (its `bigcell-pawley` case and rulings R0, R4 (settled 2026-11-28), R5)
-Priority: P2 2026-11-28 — the maintainer's large-cell track, ruled to proceed whatever the user's case shows; the real-structure bench crosses no width row, so what reaches it is Angle 4, done 2026-11-28, and what it left (the CG's products and the covariance `eigh`)
+Priority: P2 2026-11-30 — the maintainer's large-cell track, ruled to proceed whatever the user's case shows; what is left is the constrained step a Stephens fit takes (Angles 0-2), which costs 800 s of the user's 41° Stephens fit
 
 ## Goal
 
@@ -84,6 +84,9 @@ set is unchanged (`bccg.py:414-415`). The 1 056 builds in 73 solves are about 14
 solve: free-set changes, plus a fresh factor for every call, and so for every
 λ retry. The open angle is reusing a stale *superset* factor as the fixed set
 grows, and keeping the factor across λ retries (λ shifts only the diagonal).
+*Superseded 2026-11-30: the sparse step now takes the free block's complete
+factor, rebuilt on every change of the free set, as the dense step does (4th
+session's handover).*
 
 **Why it was left, and whether real data reach it.**
 - WP-1938's fifth session found no Pawley fit crossing a row ("neither changed,
@@ -199,6 +202,10 @@ free swap under LM.
    1 290 → 67, the 120° fit 14.25-14.73 s → 7.87-8.28 s. Reuse across λ
    retries was built, measured and dropped: 3 of 300 projected-CG solves on
    five cases were retries. The handover log has the numbers.*
+   *Superseded 2026-11-30 (4th session): the incomplete LU is gone. On a
+   user's nearly singular block it did not precondition at all, so the
+   sparse free block now takes its complete factor, and the stale-factor
+   reuse went with the factor it served.*
 5. **The fallback as the step** (kind (b)). Past 128 columns, shorten the box
    step to the first row it reaches (today's `_NoConstrainedStep` fallback).
    WP-1953's caveat applies: from a point on a face this gives τ = 0, so λ must
@@ -315,6 +322,171 @@ free swap under LM.
   (variable projection, angle 7).
 
 ## Handover log
+
+### 2026-11-30 (4th session) — a user's large-cell Pawley fit: the sparse step takes its complete factor (ghostshift runner; PR #PRNUM)
+
+A user's Pawley fits of a large-cell, heavily overlapped two-phase pattern
+took minutes a stage. The cause was the step solver on the sparse path. Its
+incomplete-LU preconditioner did not work on the nearly singular intensity
+block. Almost every step solve ran to its product budget and returned a step
+well short of the true one, so each stage took more and slower iterations.
+The sparse path now factors the free block completely, as the dense path
+already did. The isotropic fit went from 95-98 s to 13 s, at the same Rwp
+to five digits, and no solve ran out of budget. The Stephens fit is slow for
+a different reason, which is this WP's own subject: the strain-cone rows are
+crossed on almost every step, and the dense constrained step costs 92 % of
+that fit. That makes the user's case the crossing case that Angles 0-2 were
+held for.
+
+*The case.* The user's 12 × 36 × 4 Å two-phase capillary case:
+synchrotron, λ 0.729 Å, 7 201 points at 0.005° over 5-41°, two phases
+whose c agree to 0.1 % and with b/a = 3.006 in one of them. The plan is the
+user's: background, zero, cell, then `lor_size` and `lor_strain` of the
+first phase, the second's widths held. The data is unpublished and stays
+off the tree. The probe (instrumented `projected_cg`, `_factor` and
+`_solve_constrained_step`, one JSON line a solve) is in the runner's
+scratch, not committed.
+
+*Mechanism, measured* (66 step systems captured from main's run at 5-41°,
+1 640-1 649 columns, re-solved offline, macOS arm64):
+- Main: 57 of 66 solves spent the whole 2n budget (3 282-3 302 products).
+- Given 50n products, two systems tried still stopped short: projected
+  gradient 7.4e-3 and 3.4e-4 of the starting one, one of them with 145 more
+  variables on a bound than the box minimiser has.
+- A fresh incomplete LU per free-set change (no stale factor) failed the
+  same way, so Angle 4's reuse was not the cause.
+- On a system whose active set was already right (393 fixed), the
+  incomplete-LU CG spent 3 294 products and the complete factor 5.
+- The complete factor reached the dense solve's model value to ten digits
+  on every system tried, in 5-104 products. The step the main path took
+  lowered the model 1.0-20× less than the true step.
+- The block has 231-304 nonzeros a row: the two phases' table columns couple
+  to every intensity, and the windows overlap widely. That is the regime
+  where scipy's `spilu` defaults (drop 1e-4, fill 10) drop what a nearly
+  singular factor needs (a hypothesis for *why* the factor is poor; the
+  numbers above are what it does).
+
+*Done.*
+- `bccg._factor` builds a sparse free block's complete factor
+  (`_sparse_factor`: SuperLU in symmetric mode, minimum degree on Aᵀ + A,
+  diagonal pivots), read as a Cholesky factorisation. A pivot that is not
+  positive, a row exchange or a singular factorisation counts as failure,
+  and the same shift loop as the dense block's raises the diagonal
+  (`_CHOLESKY_SHIFT`, `_CHOLESKY_SHIFTS`, unchanged). The step is then the
+  dense path's face Newton step and projected search.
+- Removed: the incomplete LU, Angle 4's stale-superset reuse and its switch
+  `_REUSE_STALE_FACTOR`, which served only the incomplete LU.
+- Tests (`tests/test_bccg.py`): a synthetic nearly singular sparse block
+  (pairs of reflections 0.05 points apart, six background columns, 30 % of
+  intensities zero) reaches the dense minimiser in 83 of 612 products, where
+  the incomplete LU spent all 612 and stopped 17 short of the model value
+  -1 025 (measured on main). The sparse twin of the singular-block shift
+  test. The failed-factor fallback now patches `splu`. The stale-factor test
+  is gone with its feature.
+- Docstrings: `projected_cg`, `_factor`, `lm` module and `_solve_step`,
+  `PAWLEY_SPARSE_DENSITY`'s comment.
+
+*Measured* (macOS arm64, `[dev]`, compiled tier on; "main" is rietx 1.13.0
+from PyPI with rietx-kernels 1.5.0 in the user's venv, which has no
+optimiser change since v1.13.0; the branch is this worktree's venv; every
+timed run under the shift's suite lock, two rounds interleaved, branch,
+dense, main):
+
+| 5-41°, isotropic | main (sparse, incomplete LU) | branch (sparse, complete factor) | dense (`PAWLEY_SPARSE_DENSITY = 0`, main) |
+|---|---|---|---|
+| background | 15 it, 1.01-1.06 s/it, 15.2-15.9 s | 2 it, 0.53 s/it, 1.1 s | 2 it, 0.40 s/it, 0.8 s |
+| zero | 10 it, 1.30-1.34 s/it, 13.0-13.4 s | 7 it, 0.22 s/it, 1.5-1.6 s | 7 it, 0.16 s/it, 1.1 s |
+| cell | 20 it, 1.70-1.77 s/it, 33.9-35.4 s | 19 it, 0.27-0.28 s/it, 5.1-5.3 s | 19 it, 0.14-0.15 s/it, 2.7-2.8 s |
+| widths | 16 it, 2.04-2.08 s/it, 32.7-33.3 s | 12 it, 0.40-0.42 s/it, 4.8-5.1 s | 11 it, 0.46-0.47 s/it, 5.0-5.2 s |
+| fit | 95.3-98.4 s | 12.9 s (one full run; the other's stages sum to 13.0 s) | 10.1-10.4 s |
+| solves at budget | 57 of 66 | 0 of 48 | — |
+| Rwp | 0.080990 | 0.080988 | 0.080988 |
+| `lor_size` (esd 0.0053) | 0.0327108 | 0.0326947 | 0.0326894 |
+| `lor_strain` | 0 (on its floor, esd 0.040) | 0 (esd 0.040) | 0 (esd 0.040) |
+| zero shift (esd 0.00136) | 0.000667 | 0.000788 | 0.000821 |
+
+- Main's first, solo run took 178.7 s with the same iterations, on a
+  busier machine; the table's main is the interleaved pair.
+- Main's zero shift sits 0.11 esd from the dense answer and the branch's
+  0.024 esd. Main's background stage stopped on `ftol_runs` after 15
+  iterations of short steps, where the branch stops after 2.
+- 5-30° isotropic (about 730 columns): main 3.3 s (two runs), branch 1.9 s
+  (two runs), Rwp 0.0872710 both.
+- Stephens added on the first phase, 5-30°: main 84.1 s, branch 73.4 s (one
+  run each). Both take 112 iterations in the widths stage and stop on
+  `slow_descent`. The box-only step crosses the strain cone on 174 of the
+  stage's trial steps, and the constrained step (dense `eigh` plus `nnls`
+  over every intensity's box row, 742 columns) costs 0.4 s each: 65.8-67.3 s
+  of the fit. Main's projected CG also hit its budget on 63 of 174 solves
+  there; the branch's on none. Every Stephens coefficient's esd is about as
+  large as its value.
+- Stephens at 5-41° (branch, one run): 846 s, the widths stage 117
+  iterations to `slow_descent`, 199 constrained steps of 3.7-4.6 s at 1 655
+  columns, 800 s of the fit (95 %). The user reported main unfinished at
+  40 min; main was not re-run. The constrained step's cost per call grows
+  9.5× for 2.2× the columns, an exponent of about 2.8.
+- Bench, interleaved, three rounds (`examples/bench_refinement.py --configs
+  off`, a busy machine, so wide ranges): `bigcell-pawley` main 4.53-5.35 s,
+  branch 4.29-5.00 s; `bigcell-pawley-120` main 12.99-16.20 s, branch
+  11.17-13.37 s; the same evaluations per stage (2, 8, 11, 8, 8) and Rwp
+  0.03088 and 0.02999 on both.
+- NAC Pawley, whole file (`2315-probe/count_crossings.py nac`, about 300
+  columns since Angle 9's merge), two rounds: main 3.4-4.1 s, branch
+  4.1-4.7 s, the same iterations per stage (2, 24, 13, 6, 6), Rwp 0.126203.
+  The difference is inside main's own spread.
+
+TESTS
+
+*Not generalised.*
+- The FAP monoclinic C candidate (944 columns), WP-2011's weak case of the
+  incomplete LU, and NAC's 2224-reflection monoclinic candidate were not
+  re-run: both need a cached candidate list that is not on the tree. WP-2011
+  had measured a complete LU at 57.7 s against the incomplete one's 37.5 s
+  on the second. That run cut the CG at each bound (3 233 products, nearly
+  the incomplete LU's 3 266), so it never took the face Newton step this
+  path now takes. It is the measurement most likely to come out the other
+  way, and the next session should re-run it.
+- No diagnostic for a solve that spends its budget. The brief suggested one.
+  With the cause removed no branch solve hit the budget on the user's case,
+  on its Stephens fit or on the synthetic case, so it would be a code with
+  no measured firing (DESIGN-RULES Rule 4).
+- No switch to the dense path by column count. Dense ran 10.1-10.4 s here
+  against the branch's 12.9 s, but it pays a dense JᵀJ per iteration, which
+  is what the sparse build exists to avoid on long patterns (WP-2011), and
+  a column cut would be a new number with an audit row. The complete factor
+  fixes every case below the density cut without one.
+- The constrained step, the Stephens fit's cost, is Angles 0-2's item,
+  untouched here.
+
+*Settled by Claude* (for blind review):
+- Replace the incomplete LU outright, rather than keep it beside the
+  complete factor. Grounds: the dense path's own method (WP-2011), and
+  established practice for a sparse least-squares problem of a few thousand
+  unknowns, which is a direct sparse factorisation with an iterative solve
+  kept for problems too large to factor (recall: Ceres Solver's
+  `SPARSE_NORMAL_CHOLESKY`; Lin & Moré's incomplete Cholesky in TRON
+  targets far larger problems). Measured: the bench and NAC unchanged in
+  evaluations and inside their spreads. Alternative: keep the incomplete LU
+  and fall back to the complete factor when a solve hits its budget, which
+  keeps a code path no measured case needs.
+- Under R0 this is a step that solves the same box-constrained model more
+  exactly, so it was verified at fixed parameters: the complete factor's
+  step equals the dense solve's to ten digits on every captured system.
+  No golden moved in the fast selection (TESTS). Alternative: treat it as a
+  change of method and judge it against an independent reference.
+- Keep the sparse build and its shift-test reading (`_max_shift_over_esd`
+  reads a bound on a sparse A, exactly on a dense one) rather than send the
+  case dense. Alternative: a column-count cut to dense (above).
+
+*Next.*
+1. Angles 0-2 on the user's Stephens fit, the first real case that crosses
+   a row: 174 constrained steps of 0.4 s at 742 columns, 199 of 3.7-4.6 s
+   at 1 655. Pruning the box rows to the variables on or near their bound
+   (Angle 1) attacks the `nnls` over 742 box rows directly.
+2. Re-run NAC's 2224-reflection monoclinic candidate (WP-2011 probe 12) on
+   this path, the one recorded measurement where a complete LU lost.
+3. The 112 iterations and `slow_descent` stop of the Stephens stage are a
+   separate question: the cone holds the step on almost every iteration.
 
 ### 2026-11-28 (3rd session) — one eigensolve for the covariance and its discard test (ghostshift runner; PR #1883)
 

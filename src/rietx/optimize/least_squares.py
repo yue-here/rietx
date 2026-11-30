@@ -671,7 +671,7 @@ def _rechart_matrix(outcome: LSQOutcome, theta: np.ndarray,
 
 #: Whether :func:`_guarded_covariance` eigensolves its matrix once for the
 #: covariance and the discard test together (WP-2315).  Off only for probes
-#: comparing against the two-solve path, as ``bccg._REUSE_STALE_FACTOR``.
+#: comparing against the two-solve path, as ``bccg._PRECONDITION_DENSE`` is.
 _SHARE_EIGEN = True
 
 
