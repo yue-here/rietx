@@ -1342,12 +1342,15 @@ def _block_step(A, lam: float, inv_d: np.ndarray, g: np.ndarray, lb: np.ndarray,
     ``S = H_PP − H_PΦ·H_ΦΦ⁻¹·H_ΦP`` as its model.  The dense route solves that
     problem over P's box and every row, in |P| dimensions rather than n.
 
-    The guess is then re-checked: :func:`.bccg.projected_cg` solves R's box
-    problem at the chosen s_P, and where it returns the same active set, s is
-    the exact minimiser of the whole problem (R is optimal on its face given
-    s_P, and P's problem is the whole problem's restricted to that face).  A
-    different answer is the next guess, for at most
-    :data:`_BLOCK_PASSES` passes.  The first guess is the box-only step's.
+    The guess is then checked.  Where every free variable of R lies inside
+    its box and every held one's gradient points out of it, read exactly, s
+    is the exact minimiser of the whole problem: R is optimal on its face
+    given s_P, and P's problem is the whole problem's restricted to that
+    face.  Where a sign fails, :func:`.bccg.projected_cg` solves R's box
+    problem at the chosen s_P, and the same active set certifies s as well
+    (a held variable whose gradient is a rounding either side of zero).  A
+    different one is the next guess, for at most :data:`_BLOCK_PASSES`
+    passes.  The first guess is the box-only step's.
 
     A free block that is not numerically positive definite, an empty P or R,
     or passes that do not settle raise, and the dense route takes the step:
@@ -1397,10 +1400,18 @@ def _block_step(A, lam: float, inv_d: np.ndarray, g: np.ndarray, lb: np.ndarray,
             S, g_t, lb[P], ub[P], T_P, h_rows, n_rows=n_rows, poll=poll)
         if np.any(free):
             s_R[free] = y - X @ s_P
-        # R's box problem at the chosen s_P: the re-check of the guess
-        _, side_check = bccg.projected_cg(H_RR, g_R - H_RP @ s_P, lb_R, ub_R,
-                                          check=poll)
-        if np.array_equal(side_check, side_R):
+        # R's optimality at the chosen s_P, read exactly: every free variable
+        # inside its box, and every held one's gradient pointing out of it
+        grad_R = H_RR @ s_R + H_RP @ s_P - g_R
+        optimal = (np.all(s_R[free] >= lb_R[free]) and np.all(s_R[free] <= ub_R[free])
+                   and np.all(grad_R[side_R < 0] >= 0.0)
+                   and np.all(grad_R[side_R > 0] <= 0.0))
+        if not optimal:
+            # R's box problem at the chosen s_P, solved: the re-check of the
+            # guess where a sign read on a rounding fails it
+            _, side_check = bccg.projected_cg(H_RR, g_R - H_RP @ s_P, lb_R, ub_R,
+                                              check=poll)
+        if optimal or np.array_equal(side_check, side_R):
             s = np.empty(n)
             s[P], s[R] = s_P, s_R
             side = np.zeros(n, dtype=np.int8)
