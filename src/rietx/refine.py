@@ -1579,6 +1579,50 @@ def _turn_onto_meridians(model: CompiledModel, table: ParameterTable,
     return turned
 
 
+def _asks_moment_angle(free_paths: Iterable[str],
+                       moment_held: Iterable[str]) -> bool:
+    """Whether a stage's answer asks a moment-direction question: a moment
+    angle DOF free, or held by the moment hold."""
+    return any(_MOMENT_DOF.match(p) and not p.endswith(".dof0")
+               for p in (*free_paths, *moment_held))
+
+
+def _reframe_at_answer(model: CompiledModel, table: ParameterTable,
+                       moment_held: list[str]) -> list[str]:
+    """The moment frames rebuilt at the answer's cell, before its questions.
+
+    The frame is frozen per stage at the cell the stage started from
+    (:mod:`~rietx.crystallography.magnetic.moments`, "The frame is frozen per
+    stage"), and :func:`~rietx.crystallography.magnetic.scattering.magnetic_f2`
+    reads the components through the live cell.  Once the stage moves a cell
+    angle the frame is no longer orthonormal in that metric, so a turn on its
+    coefficient sphere is not a rigid rotation of the moment.  The flat
+    rotation of a uniaxial structure then reads as moving the pattern, and
+    :func:`_flat_rotation_axis`'s finite turn fails its floor: on R-3m:R the
+    residual grows by about 8e-3 of the modulus response per degree of α and
+    crosses :data:`MOMENT_DIRECTION_SUPPORT` at about 1.2e-4°, so the
+    release question let go of a hold the data still could not see, and the
+    stage ended with a singular covariance along the flat rotation.
+
+    So the answer's moment questions are asked in a frame rebuilt at the
+    answer's cell (:meth:`ParameterTable.reframe_moments_at_values`, the
+    stage-start reframe of #598 at the values the solve reached) and pushed to
+    the stage's model.  The moment is unchanged and its DOFs are restated, so
+    the solve's θ, Jacobian and covariance no longer describe the table: a
+    frame rebuilt here is a reason to solve again, as a release is, and the
+    caller does.  The modulus DOF is then |m| at the cell the stage hands on.
+    Nothing moves where no cell angle moved (``_MOMENT_REFRAME_TOL``), so an
+    orthogonal, tetragonal, hexagonal or cubic cell, and a stage that holds
+    its angles, is bit-identical.  Returns the atom base paths reframed.
+    """
+    if not _asks_moment_angle(table.free_paths, moment_held):
+        return []
+    moved = table.reframe_moments_at_values()
+    if moved:
+        table.push_moment_frames(model)
+    return moved
+
+
 def _site(base: str) -> str:
     """``phases.i.atoms.j`` of a moment DOF block ``phases.i.atoms.j.moment``
     — the key the frames and ``StageResult.moment_flat_axes`` use."""
@@ -5711,6 +5755,14 @@ class Refinement:
         # released, its azimuth still held — and a held azimuth that was never
         # turned leaves the polar angle on a meridian that need not pass near
         # the flat axis, which is #599's trap.
+        # the questions below are about the moment's direction, and asked in
+        # the answer's frame: a stage that moved a cell angle left the frame
+        # it started with non-orthonormal, and its flat rotation would read
+        # as visible (``_reframe_at_answer``).  A site reframed here is turned
+        # onto its flat meridian again, in the new frame, before the solve
+        # the reframe calls for.
+        reframed = ([] if stopped
+                    else _reframe_at_answer(model, table, moment_held))
         late_axes: dict[str, np.ndarray] = {}
         still_flat: set[str] = set()
         if moment_held and not stopped:
@@ -5718,7 +5770,8 @@ class Refinement:
             still_flat = set(still)
             released = released + [p for p in moment_held if p not in still_flat]
             late_axes.update({b: a for b, a in still_axes.items()
-                              if _site(b) not in moment_turned})
+                              if _site(b) not in moment_turned
+                              or _site(b) in reframed})
         # the same question the hold asked, asked again of the answer: what is
         # free now and belongs to a phase the data cannot see, and what moment
         # direction went flat while the stage ran
@@ -5765,7 +5818,8 @@ class Refinement:
         cell_reset = list(reset_hold)
         if stopped:
             released, collapsed, late_turned, reset_hold = [], [], [], []
-        if released or collapsed or late_turned or reset_hold:
+            reframed = []
+        if released or collapsed or late_turned or reset_hold or reframed:
             if collapsed:
                 # Restore before holding.  A phase whose scale is not 3σ from
                 # zero (``_answer_significance``) is one the data cannot tell

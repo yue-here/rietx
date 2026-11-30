@@ -2553,6 +2553,38 @@ class ParameterTable:
                 phase.cell.lengths_angles())
         return self._reseed_moments(frames)
 
+    def reframe_moments_at_values(self) -> list[str]:
+        """:meth:`reframe_moments` at the cell this table's own values hold.
+
+        A stage's answer.  The frame is frozen at the cell the stage started
+        from, and a stage that moved a cell angle leaves it orthonormal in a
+        metric the forward model no longer uses: the structure factor reads
+        the components through the cell it is handed, which is the live one.
+        A turn on the frame's coefficient sphere is then not a rigid rotation
+        of the moment, so a rotation the powder cannot see reads as one it
+        can, and the modulus DOF is no longer |m|.  Here each frame is rebuilt
+        at the cell the decoded values give the phase, and the DOFs re-seeded
+        to the same components, as at a stage start.
+
+        Gram-Schmidt of the held frame's rows rather than of the allowed
+        basis: the rows span the basis's nested subspaces in the same order
+        and sense, so the result is the frame :meth:`reframe_moments` builds
+        at the same cell, to rounding, and no structure is needed.  Returns
+        the atom base paths whose frame was rebuilt, ``[]`` wherever no angle
+        moved.
+        """
+        if not self._moment_frames:
+            return []
+        values = self.decode(self.x0())
+        frames: dict[str, np.ndarray] = {}
+        for base, held in self._moment_frames.items():
+            phase = base.split(".")[1]
+            keys = [f"phases.{phase}.cell.{k}"
+                    for k in ("a", "b", "c", "alpha", "beta", "gamma")]
+            if all(k in values for k in keys):
+                frames[base] = moment_frame(held, [values[k] for k in keys])
+        return self._reseed_moments(frames)
+
     def pull_moment_frames(self, model) -> list[str]:
         """Seat this table's moment DOFs in ``model``'s frames (#598).
 

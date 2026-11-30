@@ -1677,6 +1677,19 @@ class MultiParameterTable:
             self._rebuild_columns()
         return moved
 
+    def reframe_moments_at_values(self) -> list[str]:
+        """:meth:`ParameterTable.reframe_moments_at_values` per histogram, at
+        a stage's answer.  A shared cell is one value in every table, so a
+        shared moment DOF is re-seeded to one value in each, as at a stage
+        start.  Returns the atom base paths reframed, unscoped and once each.
+        """
+        moved = list(dict.fromkeys(
+            base for table in self.tables
+            for base in table.reframe_moments_at_values()))
+        if moved:
+            self._rebuild_columns()
+        return moved
+
     def push_moment_frames(self, models) -> None:
         """:meth:`ParameterTable.push_moment_frames`, histogram by histogram."""
         for table, model in zip(self.tables, models, strict=True):

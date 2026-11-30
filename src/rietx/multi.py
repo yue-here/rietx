@@ -96,6 +96,7 @@ from .refine import (
     _absorption_diagnostics,
     _absorption_record,
     _air_scatter_undeclared_diagnostics,
+    _asks_moment_angle,
     _axis_in_crystal_axes,
     _capillary_offset_diagnostics,
     _carry_lebail,
@@ -1333,7 +1334,7 @@ def _hold_flat_moments_multi(models, mtable
 
 def _rehold_flat_moments_multi(models, mtable, moment_held: list[str],
                                start_values: list[dict[str, float]],
-                               turned: list[str]
+                               turned: list[str], reframed: list[str] | tuple[str, ...] = ()
                                ) -> tuple[list[str], list[str],
                                           dict[str, list[float]], list[str]]:
     """The post-solve half of the moment hold, for the joint path.
@@ -1362,7 +1363,8 @@ def _rehold_flat_moments_multi(models, mtable, moment_held: list[str],
         still, still_axes = _flat_moments_multi(models, mtable, moment_held)
         released = [p for p in moment_held if p not in set(still)]
         late_axes = {b: a for b, a in still_axes.items()
-                     if _site(b) not in turned and f"{b}.dof2" in still}
+                     if (_site(b) not in turned or _site(b) in reframed)
+                     and f"{b}.dof2" in still}
     collapsed, collapse_axes = _flat_moments_multi(models, mtable)
     if collapsed:
         for h, table in enumerate(mtable.tables):
@@ -1380,6 +1382,19 @@ def _rehold_flat_moments_multi(models, mtable, moment_held: list[str],
     if released:
         mtable.set_vary(released, True)
     return released, collapsed, found, turned_now
+
+
+def _reframe_at_answer_multi(models, mtable, moment_held: list[str]) -> list[str]:
+    """:func:`rietx.refine._reframe_at_answer`, jointly: every histogram's
+    moment frames rebuilt at the answer's cell before the answer's moment
+    questions, pushed to its model.  Returns the atom base paths reframed;
+    any is a reason to solve again."""
+    if not _asks_moment_angle(mtable.free_paths, moment_held):
+        return []
+    moved = mtable.reframe_moments_at_values()
+    if moved:
+        mtable.push_moment_frames(models)
+    return moved
 
 
 def _restore_stage_start(mtable, start_values: list[dict[str, float]]) -> None:
@@ -2218,6 +2233,7 @@ class MultiHistogramRefinement:
                 # answer to re-measure and no second solve
                 stopped = outcome.non_finite is not None
                 released, collapsed, restored, m_turned = [], [], [], []
+                reframed: list[str] = []
                 support: list[np.ndarray] | None = None
                 support_held: list[str] = []
                 if not stopped:
@@ -2260,9 +2276,13 @@ class MultiHistogramRefinement:
                             released = [p for p in released if p not in late_set]
                             collapsed = collapsed + late
                             scale_b_held.update(late_sep)
+                    # the moment questions in the answer's frame, the single
+                    # runner's rule (``refine._reframe_at_answer``)
+                    m_held = [p for p in held if p in moment_set]
+                    reframed = _reframe_at_answer_multi(models, self.mtable, m_held)
                     m_released, m_collapsed, m_axes, m_turned = _rehold_flat_moments_multi(
-                        models, self.mtable, [p for p in held if p in moment_set],
-                        start_values, moment_turned)
+                        models, self.mtable, m_held, start_values, moment_turned,
+                        reframed)
                     released, collapsed = released + m_released, collapsed + m_collapsed
                     restored = restored + m_collapsed
                     for site, axis in m_axes.items():
@@ -2276,7 +2296,7 @@ class MultiHistogramRefinement:
                 if reset_hold:
                     reset_hold = self.mtable.set_vary(reset_hold, False)
                 cell_reset = list(reset_hold)
-                if released or collapsed or m_turned or reset_hold:
+                if released or collapsed or m_turned or reset_hold or reframed:
                     released_set = set(released)
                     held = list(dict.fromkeys(p for p in held + collapsed
                                               if p not in released_set))
