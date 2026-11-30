@@ -529,16 +529,21 @@ def test_the_constrained_step_reads_the_cancel_between_its_stages():
                        check=stop)
 
 
-def _pawley_crossing_problem(seed, *, as_sparse, lam):
+def _pawley_crossing_problem(seed, *, as_sparse, lam, pair=None, level=(0.0, 0.05)):
     """A Pawley-shaped step above the BVLS cut whose rows reach four profile
     columns only: 164 overlapping peak columns on a zero floor, about half
-    pulled below it, and twelve rows the box-only step crosses."""
+    pulled below it, and twelve rows the box-only step crosses.  ``pair``
+    puts every second peak that far from the one before it, the nearly
+    singular block of a pseudo-symmetric candidate; ``level`` is the range
+    the intensities off the floor start in."""
     from scipy import sparse
 
     rng = np.random.default_rng(seed)
     t = np.linspace(0.0, 1.0, 900)
     n_int, n_prof = 164, 4
     centres = np.sort(rng.uniform(0.02, 0.98, n_int))
+    if pair is not None:
+        centres[1::2] = centres[0::2] + pair
     peaks = np.exp(-((t[:, None] - centres[None, :]) / 0.006) ** 2)
     peaks[peaks < 1e-12] = 0.0
     prof = np.column_stack([np.cos((k + 1) * np.pi * t) for k in range(n_prof)])
@@ -548,7 +553,7 @@ def _pawley_crossing_problem(seed, *, as_sparse, lam):
     b = J.T @ rng.standard_normal(len(t)) * 10.0
     d = np.sqrt(np.diag(A))
     x = np.concatenate([np.zeros(n_prof), np.where(rng.random(n_int) < 0.5, 0.0,
-                                                   rng.uniform(0.0, 0.05, n_int))])
+                                                   rng.uniform(*level, n_int))])
     lo = np.concatenate([np.full(n_prof, -np.inf), np.zeros(n_int)])
     hi = np.full(n, np.inf)
     T = np.zeros((12, n))
@@ -592,6 +597,26 @@ def test_the_block_step_is_the_dense_step_to_rounding(monkeypatch, seed, lam, as
     np.testing.assert_allclose(block, dense, rtol=0.0,
                                atol=1e-9 * float(np.max(np.abs(dense))))
     assert float(np.min(rows.slack(x + block))) > -1e-9
+
+
+@pytest.mark.parametrize("as_sparse", [False, True])
+@pytest.mark.parametrize("seed, pair", [(1, 1e-4), (2, 1e-4), (0, 1e-6), (1, 1e-6)])
+def test_a_nearly_singular_block_step_is_the_dense_step_or_none(seed, pair, as_sparse):
+    """At λ = 0 on nearly coincident peaks the re-check's CG stops at its
+    tolerance, and it agreed with guesses whose face solution left the box by
+    1e2-1e5 or held intensities whose gradient pointed into it.  The block
+    route certifies only what is a rounding, so the step is the dense
+    route's to rounding whichever route took it."""
+    A, b, lam, x, lo, hi, rows, side, m = _pawley_crossing_problem(
+        seed, as_sparse=as_sparse, lam=0.0, pair=pair, level=(0.5, 1.0))
+    dense, dense_side = lm._solve_constrained_step(A, b, lam, x, lo, hi, [rows],
+                                                   n_rows=m)
+    block, block_side = lm._solve_constrained_step(A, b, lam, x, lo, hi, [rows],
+                                                   n_rows=m, box_side=side)
+    assert np.array_equal(block_side, dense_side)
+    np.testing.assert_allclose(block, dense, rtol=0.0,
+                               atol=1e-9 * float(np.max(np.abs(dense))))
+    assert float(np.min(x[4:] + block[4:])) > -1e-9
 
 
 def test_an_unsettled_block_step_is_the_dense_step_bit_for_bit(monkeypatch):

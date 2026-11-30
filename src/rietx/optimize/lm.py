@@ -1231,7 +1231,7 @@ def _solve_constrained_step(A: np.ndarray, b: np.ndarray, lam: float, x: np.ndar
             s, side = _block_step(A, lam, inv_d, g, lb, ub, inequalities, h_rows,
                                   box_side, n_rows=n_rows, poll=poll)
             return s * inv_d, side
-        except _BlockUnsettled:
+        except (_BlockUnsettled, _NoConstrainedStep):
             pass                            # the dense route below decides
     if sparse.issparse(A):
         A = A.toarray()
@@ -1349,13 +1349,17 @@ def _block_step(A, lam: float, inv_d: np.ndarray, g: np.ndarray, lb: np.ndarray,
     given s_P, and P's problem is the whole problem's restricted to that
     face.  Where a sign fails, :func:`.bccg.projected_cg` solves R's box
     problem at the chosen s_P, and the same active set certifies s as well
-    (a held variable whose gradient is a rounding either side of zero).  A
-    different one is the next guess, for at most :data:`_BLOCK_PASSES`
-    passes.  The first guess is the box-only step's.
+    where the failure is a rounding (:data:`_POLISH_FEASIBLE` of the step
+    outside the box, :data:`_POLISH_STATIONARY` of the gradient into it).
+    The CG stops at a tolerance, so its agreement alone certifies nothing: on
+    nearly coincident peaks at λ = 0 it agreed with face solutions 1e2-1e7
+    outside the box.  A different active set is the next guess, for at most
+    :data:`_BLOCK_PASSES` passes.  The first guess is the box-only step's.
 
     A free block that is not numerically positive definite, an empty P or R,
-    or passes that do not settle raise, and the dense route takes the step:
-    its exactness never rests on this route alone.
+    a re-check agreeing past a rounding, or passes that do not settle raise,
+    and the dense route takes the step, as it does where P's least-distance
+    solve fails: its exactness never rests on this route alone.
     """
     n = len(g)
     support = np.zeros(n, dtype=bool)
@@ -1404,15 +1408,29 @@ def _block_step(A, lam: float, inv_d: np.ndarray, g: np.ndarray, lb: np.ndarray,
         # R's optimality at the chosen s_P, read exactly: every free variable
         # inside its box, and every held one's gradient pointing out of it
         grad_R = H_RR @ s_R + H_RP @ s_P - g_R
-        optimal = (np.all(s_R[free] >= lb_R[free]) and np.all(s_R[free] <= ub_R[free])
-                   and np.all(grad_R[side_R < 0] >= 0.0)
+        inside = (np.all(s_R[free] >= lb_R[free]) and np.all(s_R[free] <= ub_R[free]))
+        optimal = (inside and np.all(grad_R[side_R < 0] >= 0.0)
                    and np.all(grad_R[side_R > 0] <= 0.0))
         if not optimal:
             # R's box problem at the chosen s_P, solved: the re-check of the
             # guess where a sign read on a rounding fails it
             _, side_check = bccg.projected_cg(H_RR, g_R - H_RP @ s_P, lb_R, ub_R,
                                               check=poll)
-        if optimal or np.array_equal(side_check, side_R):
+            same = np.array_equal(side_check, side_R)
+            # the re-check excuses a rounding, never more: the CG stops at a
+            # tolerance, and on a nearly singular face at λ = 0 it agreed with
+            # guesses whose face solution left the box by 1e2-1e7, or held
+            # variables whose gradient pointed into the box at 1e-3 of |g|
+            outside = max(float(np.max(lb_R[free] - s_R[free], initial=0.0)),
+                          float(np.max(s_R[free] - ub_R[free], initial=0.0)))
+            inward = max(float(np.max(-grad_R[side_R < 0], initial=0.0)),
+                         float(np.max(grad_R[side_R > 0], initial=0.0)))
+            if same and (
+                    outside > _POLISH_FEASIBLE * max(float(np.max(np.abs(s_R))), 1.0)
+                    or inward > _POLISH_STATIONARY * max(float(np.linalg.norm(g_R)),
+                                                         float(np.linalg.norm(grad_R + g_R)))):
+                raise _BlockUnsettled("the re-check agreed with a guess it cannot certify")
+        if optimal or same:
             s = np.empty(n)
             s[P], s[R] = s_P, s_R
             side = np.zeros(n, dtype=np.int8)
