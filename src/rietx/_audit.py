@@ -5936,19 +5936,6 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.refine.LOW_ANGLE_MIN_CHANNELS", "constant", value=10),
     Row("rietx.refine.LOW_ANGLE_UNMODELLED_RATIO", "constant", value=3.0),
     Row("rietx.refine.MAGNETIC_TICK_PURITY", "constant", value=0.05),
-    Row("rietx.refine.PAWLEY_SEED_CYCLES", "constant", tier=3, value=3,
-        evidence=("the fixed 3 of StageSpec:lebail_cycles before WP-1542, kept for the Pawley seed; "
-                  "under the default LM a 300-cycle seed against 3 moved 0.000 esd, 0.000 sigma and "
-                  "under 2e-8 of the largest intensity on #740's pattern, its 2 % scale, corundum "
-                  "and FAP, and a seed settled at 1e-5 moved 0.000 esd at identical evaluations (33, "
-                  "70, 53, 63) on the 2 % scale, corundum, 11-BM NAC and LaB6+cBN; fails under "
-                  "solver='trf' on FAP: 3 cycles stop at Rwp 8.17 % where 300 reach 7.87 % (LM "
-                  "7.86 %), 8.8 esd apart; the same bar holds under TRF on the other three (WP-1542, "
-                  "2026-11-05, macOS arm64); no stated source for the 3"),
-        grounds=("Kept at the count B11 (ruled 2026-10-19) left in place, because under the default "
-                 "solver a longer seed costs index validation, a default path, and moves nothing; "
-                 "the TRF failing case goes to WP-2062, which owns Pawley's bugs."),
-        approved="2026-10-19"),
     Row("rietx.refine.MODEL_FAR_FROM_DATA_RWP", "constant", tier=3, value=0.8,
         evidence=("WP-1028 (c): the zero-scale attractor converges at Rwp 0.99999, honest bad fits "
                   "sit at 0.2-0.5, the failures above it at 72.25 and 2.6e3 (docstring); gates "

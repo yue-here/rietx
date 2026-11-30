@@ -133,7 +133,6 @@ from .refine import (
     _parameter_row,
     _parent_strain_held_diagnostics,
     _pawley_off_data_diagnostics,
-    _pawley_seed_cycles,
     _pawley_unresolved_diagnostics,
     _peak_columns_flat_at_answer,
     _peak_only_instrument_path,
@@ -2127,7 +2126,7 @@ class MultiHistogramRefinement:
                         self.mtable.tables, orbit_splits, strict=True)]
                 self.mtable.push_moment_frames(models)
                 if mode == "pawley":
-                    _seed_joint_pawley(models, previous, self.mtable, stage)
+                    _seed_joint_pawley(models, previous)
                 pawley_start = ([None if m.pawley is None else m.pawley_x0()
                                  for m in models] if mode == "pawley" else None)
                 stage_ftol = {} if ftol is None else {"ftol": ftol}
@@ -3184,22 +3183,18 @@ def _joint_mode_fixed(mtable, mode: str) -> list[str]:
             if mode_fixed_column([_unscoped(q) for q in reach.get(c, [c])], mode)]
 
 
-def _seed_joint_pawley(models, previous, mtable, stage) -> None:
+def _seed_joint_pawley(models, previous) -> None:
     """Each histogram's Pawley block at a stage's start: the single runner's.
 
     Carried by (hkl, m) from the previous stage's compile of the same
-    histogram, or, on the first stage, seeded by a short Le Bail partition
-    (``_pawley_seed_cycles``); then the equal-split and ridge rows are built,
+    histogram, or, on the first stage, left at the compile's flat start
+    (WP-2062); then the equal-split and ridge rows are built,
     scaled to those intensities and constant through the solve
     (``Refinement._run_stage``).
     """
     for h, model in enumerate(models):
         if previous is not None and previous[h].mode == model.mode:
             _carry_lebail(previous[h], model)
-        else:
-            table = mtable.tables[h]
-            model.lebail_update(table.decode(table.x0()),
-                                n_cycles=_pawley_seed_cycles(stage))
         model.build_pawley_restraint()
 
 

@@ -4466,7 +4466,7 @@ class CompiledModel:
         peak intensity, 1/n, which it still is wherever the multiplicities
         agree, bit for bit).  A lattice-forced coincidence never reaches these
         rows, being one column already (:attr:`PawleyBlock.merged`).  Run
-        after the intensities are seeded/carried so s reflects a realistic
+        after the intensities are started or carried, so s reads the current
         scale; constant during the least-squares run, like the background
         penalty.
 
@@ -4491,9 +4491,9 @@ class CompiledModel:
 
         **A group's scale is floored relative to its phase, never in intensity
         units** (WP-2311): s ≥ ``PAWLEY_GROUP_SCALE_FLOOR_REL`` × the phase's
-        largest on-data intensity.  The seed partitions max(y_obs − bkg, 0), so
-        a declared background above the data leaves whole groups on
-        ``LEBAIL_INTENSITY_FLOOR``; an absolute floor of 1e-10 then weighed
+        largest on-data intensity.  A Le Bail seed (removed in WP-2062)
+        partitioned max(y_obs − bkg, 0), so a declared background above the
+        data left whole groups on ``LEBAIL_INTENSITY_FLOOR``; an absolute floor of 1e-10 then weighed
         their rows at 5e9, the equilibrated step could not move the group's
         sum (free in exact arithmetic, the rows summing to zero), and every
         later stage rebuilt s from the stuck value.
@@ -5673,6 +5673,8 @@ def compile_model(structure: Structure, instrument: Instrument, pattern: Pattern
         # same reason: correctness rests on input equality alone
         cp.scalar_cache = {}
         if mode in ("lebail", "pawley"):
+            # a flat start: Le Bail's first partition replaces it, and it is
+            # Pawley's start, refined in the first solve (WP-2062)
             cp.hkl_intensity = np.full(n, max(float(np.median(y_obs)), 1.0))
             # a Le Bail partition solves each group as one variable (WP-2316)
             cp.lattice_groups = _lattice_merge_groups(group, cp)
