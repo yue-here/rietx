@@ -1,6 +1,6 @@
 # WP-2317 — a large cell fits as fast as its reflections allow: the case, the bar, and the rulings in the way
 
-Milestone: unscheduled · Status: 🔄 2026-11-30 — R9 ruled C (keep the cone until a form that cannot leave it lands); measured, no such form buys the speed, so C reduces to A and the cone stays on; the user's 41° fit stops short of a minimum a warm refit reaches in three evaluations, the next lever; R0, R2, R3 and R5-R7 ruled, R4 unruled; R6 and R7 landed; the joint re-solve, jax and R6's record field open
+Milestone: unscheduled · Status: 🔄 2026-11-30 — R9 ruled C (PR #1922) (keep the cone until a form that cannot leave it lands); measured, no such form buys the speed, so C reduces to A and the cone stays on; the user's 41° fit stops short of a minimum a warm refit reaches in three evaluations, the next lever; R0, R2, R3 and R5-R7 ruled, R4 unruled; R6 and R7 landed; the joint re-solve, jax and R6's record field open
 Track: A large cell
 Depends on: —
 Priority: P2 2026-11-27 — the scoping WP of a track the maintainer opened for a user at the wall (slowdowns on a large cell); 2314, 2315 and 2316 read its case, its bar and its rulings
@@ -768,7 +768,7 @@ what it costs here.
 
 ## Handover log
 
-### 2026-11-30 (3rd session) — a form that cannot leave the cone buys no speed on the user's fits, and the cone is not what holds the user's fit above TOPAS (SOS runner; PR #TBD)
+### 2026-11-30 (3rd session) — a form that cannot leave the cone buys no speed on the user's fits, and the cone is not what holds the user's fit above TOPAS (SOS runner; PR #1922)
 
 The maintainer chose C for the Stephens cone: keep it until WP-1946 lands a
 form whose σ² cannot go negative. PR #1662 had built such forms and closed
