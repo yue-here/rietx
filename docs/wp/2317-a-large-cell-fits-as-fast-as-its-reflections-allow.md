@@ -1,6 +1,6 @@
 # WP-2317 — a large cell fits as fast as its reflections allow: the case, the bar, and the rulings in the way
 
-Milestone: unscheduled · Status: 🔄 2026-11-30 — R9 (the cone off by default) stopped at its measurement gate: without the cone four fits end over 1 % worse and three stages stall, so the cone stays on and the choice is back with the maintainer (PR #PRNUM); R0, R2, R3 and R5-R7 ruled, R4 unruled; R6 and R7 landed; task 1 done; the joint re-solve, jax and R6's record field open
+Milestone: unscheduled · Status: 🔄 2026-11-30 — R9 (the cone off by default) stopped at its measurement gate: without the cone four fits end over 1 % worse and three stages stall, so the cone stays on and the choice is back with the maintainer (PR #1920); R0, R2, R3 and R5-R7 ruled, R4 unruled; R6 and R7 landed; task 1 done; the joint re-solve, jax and R6's record field open
 Track: A large cell
 Depends on: —
 Priority: P2 2026-11-27 — the scoping WP of a track the maintainer opened for a user at the wall (slowdowns on a large cell); 2314, 2315 and 2316 read its case, its bar and its rulings
@@ -758,7 +758,7 @@ what it costs here.
 
 ## Handover log
 
-### 2026-11-30 (2nd session) — the cone stays on: without it, fits the cone handled stall or end worse (cone runner; PR #PRNUM)
+### 2026-11-30 (2nd session) — the cone stays on: without it, fits the cone handled stall or end worse (cone runner; PR #1920)
 
 The maintainer ruled the Stephens cone off by default, with an opt-in to
 hold it, once a measurement showed the change was safe. The measurement
