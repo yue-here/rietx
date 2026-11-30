@@ -2437,7 +2437,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         title="The extinction symbol is not settled",
         description=(
             "The data do not pick one extinction symbol. A second class may score within "
-            "the decisive margin, the leading class may have no absence that is testable "
+            "the decisive margin, max(10, 2·ln N + d) with N the points fitted and d the "
+            "tested positions where the two differ, the leading class may have no absence that is testable "
             "in this range, some classes may never have been fitted, or no class could "
             "be screened at all. Counting longer at the positions where the leading "
             "classes disagree, or widening the range, helps with the first two. Rwp is "
@@ -3524,8 +3525,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
     "LEBAIL_CYCLES_AT_CAP": HelpEntry(
         title="A Le Bail partition hit its cap",
         description=(
-            "The partition repeats until the intensities stop moving, under the cap "
-            "`lebail_cycles`. A partition in the last stage reached the cap first, so "
+            "The partition solves for the intensities until they stop moving, under "
+            "the cap `lebail_cycles`. A partition in the last stage reached the cap first, so "
             "the intensities and any width that depends on them are not settled. "
             "Raise `lebail_cycles` on the stage."
         ),
@@ -5283,8 +5284,9 @@ STAGE_FIELD_HELP: dict[str, HelpEntry] = {
         title="Le Bail cycles",
         description=(
             "The most cycles of intensity partitioning that run before and after each "
-            "solve in `lebail` mode. The partition stops earlier once a cycle meets "
-            "`lebail_tol`, and at 0 it runs exactly this many. In `pawley` mode the "
+            "solve in `lebail` mode. A Newton iteration of the partition counts as one "
+            "cycle. The partition stops earlier once it meets `lebail_tol`, and at a "
+            "tolerance of 0 it runs exactly this many plain cycles. In `pawley` mode the "
             "partition seeds the intensities on a stage that carries none in, in at "
             "most three cycles, and the solve then refines them. The setting is "
             "ignored in `rietveld` mode, where the intensities come from the structure."
@@ -5297,9 +5299,13 @@ STAGE_FIELD_HELP: dict[str, HelpEntry] = {
     "lebail_tol": HelpEntry(
         title="Le Bail stop",
         description=(
-            "The share of the Bragg counts a partition cycle may still move and end "
-            "the partition. Each reflection counts by the area it lays on the pattern. "
-            "0 switches the test off, so the partition runs exactly `lebail_cycles`."
+            "The share of the Bragg counts a Newton step of the partition may still "
+            "move and end the partition. Each reflection counts by the area it lays on "
+            "the pattern. Newton converges quadratically, so the intensities are then "
+            "at their fixed point to about the square of this share. Plain cycles start "
+            "the partition until one moves 1e-3, so a share of 1e-3 or more stops it "
+            "on a plain cycle, short of the fixed point. 0 switches the solve off, so "
+            "the partition runs exactly `lebail_cycles` plain cycles."
         ),
         default="1e-7",
         typical="leave as it is",
@@ -5638,9 +5644,11 @@ SEARCH_FIELD_HELP: dict[str, HelpEntry] = {
         title="Time per engine and system",
         description=(
             "Wall-clock time for one engine on one crystal system. It does not bound "
-            "the whole run. An engine that this limit stops reports that system as "
-            "incomplete. A negative result from an incomplete search is no evidence "
-            "against a cell."
+            "the whole run. Under a whole-run limit, no engine gets more than an "
+            "equal share of the search's time on one system, whatever this value. "
+            "An engine that this limit stops reports that system as incomplete. A "
+            "negative result from an incomplete search is no evidence against a "
+            "cell."
         ),
         unit="s",
         default="30.0",
@@ -6240,7 +6248,8 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
         title="Le Bail cycles run",
         description=(
             "The cycles each partition of the stage ran, in order: before the solve, "
-            "then after it. A Pawley seed is the one entry. A stage whose solve "
+            "then after it. A Newton iteration counts as one cycle. A Pawley seed is "
+            "the one entry. A stage whose solve "
             "stopped has only the partition before it. It is empty where none ran: a "
             "Rietveld stage, or a Pawley stage that carried its intensities in."
         ),
@@ -6815,8 +6824,11 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "model, and only the sample history can say which; rietx enforces no "
             "threshold on it. A symmetry-mode refinement across the step is what "
             "separates a transition from the rest. `fit(verify_steps=k)` refits the "
-            "two patterns of the k largest cold and independently and records "
-            "`cold_ratio`: near 1 the step is in the data, near 0 the chain made it. "
+            "two patterns of the k pairs with the largest steps cold and "
+            "independently and records `cold_ratio` on each of their rows: "
+            "near 1 the step is in the data, near 0 the chain made it. A ratio on a "
+            "row only a fraction of an esd in size divides noise by noise, so read "
+            "it beside `size_esd`. "
             "Steps into or out of a rejected pattern are left out; `None` means a "
             "document written before the field."
         ),

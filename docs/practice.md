@@ -30,7 +30,7 @@ The Lorentzian column is the area a pure Lorentzian loses to the default cut.
 | TOPAS | `ymin_on_ymax` 0.001. Each emission line is computed out to where it falls to 0.001 of the peak of `EMREF`, "the emission profile with the largest la value", so a weak line such as Kα2 is cut sooner than its own height would cut it (TR v5 §6.1, p.25; keyword `lam`, p.102; checked (manual)) | 2.0 % | peak buffer: a new shape only when the x-extent of a convolution moves past `aberration_range_change_allowed` (Table 6-4: `Peak_Calculation_Step` for `lor_fwhm`, `gauss_fwhm`, `h1`, `h2`, `axial_conv`; 0.05 for `m1`, `m2`; 0.01 for `pv_lor`); buffer spacing `peak_buffer_step` = 500 × `Peak_Calculation_Step` (TR v5 §6.4, pp.29-30, checked (manual)) |
 | MAUD | ±30 HWHM (±15 FWHM) | 2.1 % | every evaluation, finite-difference columns included (checked (source)) |
 | RIETAN-FP | `PC`, read two ways: below 1 it is a fraction of each peak's own height, above 1 a half-width of ±PC × FWHM (the comments of a shipped `.ins` template, checked (manual)). No default; 0.002 in three of four shipped examples | 2.8 % at 0.002 | every evaluation (ran); `CHGPC` × `PC` sets the first cut in the hybrid step |
-| FullProf | `Wdt` × FWHM each side. The manual gives no default and says "typically 4 for Gaussian and 20-30 for Lorentzian", advising 20-30 or more for Lorentzian peaks (manual PDF pp.15, 75, checked (manual)); a run floors it at 3 (ran, earlier survey); examples 3-15, PbSO₄ 6 | 5.3 % at 6 (10.5 % at 3, 2.1 % at 15, 0.9 % at 30) | once per run, at the starting widths (`Ias = 0`, "reordering ... only at the first cycle", manual PDF p.68; ran); `Ias = 1` reorders every cycle |
+| FullProf | `Wdt` × FWHM each side. The manual gives no default and says "typically 4 for Gaussian and 20-30 for Lorentzian", advising 20-30 or more for Lorentzian peaks (manual PDF pp.15, 75, checked (manual)); a run floors it at 3 (ran, earlier survey); examples 3-15, PbSO₄ 6 | 5.3 % at 6 (10.5 % at 3, 2.1 % at 15, 0.9 % at 30) | once per run, at the starting widths (`Ias = 0`, "reordering ... only at the first cycle", manual PDF p.68; ran); `Ias = 1` reorders every cycle, though under `Jbt` = 2 the two gave bit-identical runs (§ A Le Bail fit in a group with extra reflections) |
 | GSAS-II | 50 FWHM below the peak, plus the axial term `shl`·\|cos 2θ\|, and 75 FWHM above; the two swap above 90° (`GSASIIpwd.getWidthsCW`, `GSASIIpwd.py:811-831`). There is no cut by peak height in the Rietveld path: GSAS-II's "Peak cutoff %" is a Fourier-map control (`GSASIIphsGUI.py:2462`) | 0.53 % | every evaluation, inside `getPowderProfile` (`GSASIIstrMath.py:4068-4078`, checked (source)) |
 | BGMN | no cut seen out to 22° from a peak | ~0 | not documented |
 | EasyDiffraction | none (cryspy sums every reflection over every point); the crysfml calculator uses 30 FWHM | 0 (1.1 %) | every evaluation (checked (source)) |
@@ -734,7 +734,7 @@ calls its Pawley-type mode "LeBail". TOPAS was read at Technical Reference v5 (�
 
 | Program | Offers | Default or first steer | Le Bail re-extraction | Pawley overlap handling |
 |---|---|---|---|---|
-| rietx | both | no default argument picks either (`mode` defaults to `rietveld`); the indexer's validation fit is Pawley since WP-2011 | a partition before and after each least-squares *run*, none inside it, repeated until a cycle moves 1e-7 of the Bragg counts under a cap of 25000 cycles (WP-1542; 3 fixed cycles before it) | seeded from one Le Bail partition; reflections whose d agree in every cell of the setting are one column carrying their sum (WP-2315); other overlapped groups held by a restraint towards equal F² and flagged |
+| rietx | both | no default argument picks either (`mode` defaults to `rietveld`); the indexer's validation fit is Pawley since WP-2011 | a partition before and after each least-squares *run*, none inside it, solved to its fixed point: plain cycles to a start, then projected Newton until a step moves 1e-7 of the Bragg counts, under a cap of 25000 cycles (WP-2316; WP-1542 repeated the cycle, and 3 fixed cycles came before that) | seeded from one Le Bail partition; reflections whose d agree in every cell of the setting are one column carrying their sum (WP-2315); other overlapped groups held by a restraint towards equal F² and flagged |
 | GSAS-II 5.8.4 | both | neither is on by default (`doPawley` and the histogram's `LeBail` both False); a "Start Le Bail extraction?" button on each histogram, Pawley a Phase › General checkbox | once per least-squares iteration under the default analytic Hessian (checked (source)) | reflections whose d the Laue class's metric forces equal tied to one F² (integer identities), and in -1, 2/m and mmm any pair within 1e-4 in d (`GetPawleyConstr`, checked (source)); a negative-intensity penalty, weight 0 by default |
 | FullProf 8.20 | Le Bail only (`Jbt` = 2, profile matching) | the manual advises profile matching before Rietveld when the model is crude | every least-squares cycle (ran); stops when χ² changes by < 1e-3 | not offered |
 | TOPAS (TR v5) | both | Pawley: "The default is Pawley refinement, the keyword lebail triggers a Le Bail refinement" (§8, p.84) | every iteration, a "two-step cyclic process"; "convergence is usually slow" | each intensity a parameter from 1; no rule stated |
@@ -760,8 +760,9 @@ extracts every iteration and RIETAN-FP every cycle. MAUD runs up to 5 inner iter
 minimum Rwp. In those programs the model moves between extractions, so many cycles accumulate
 over a refinement. rietx holds the model frozen through a solve (the frozen-per-stage rule),
 so one partition has to carry what those cycles carry. That is why rietx alone has a stop on
-the intensities, and why it accelerates the step: plain repetition needed 17 512 cycles on
-one partition of a real neutron pattern at ten times this tolerance.
+the intensities, and why it solves for the fixed point: plain repetition needed 17 512 cycles on
+one partition of a real neutron pattern at ten times this tolerance. Since WP-2316 a partition
+is a projected Newton solve of the same Poisson problem, 13-85 iterations on that pattern.
 
 **GSAS-II** (checked (source)). `GetFobsSq`, the Le Bail update, runs at the end of every
 derivative pass (`GSASIIstrMath.py:4808`, `:4929`) and overwrites the calculated F² with the
@@ -803,6 +804,93 @@ The paper gives no timings.
 
 Not determined: TOPAS v9 and its Pawley overlap rule, FullProf's current manual, the Profex
 5.7.2 manual. MAUD, BGMN and RIETAN-FP were not run.
+
+### How a refinement with an extraction in every cycle ends
+
+Surveyed 2026-11-28 for WP-2316 (practice research). The question was how a program that
+re-extracts the intensities in every least-squares cycle keeps its stages ending. GSAS-II
+was read and run; FullProf and the papers were read.
+
+| Program | Where the extraction sits | Passes each time | What the stop compares | When it stops | Status |
+|---|---|---|---|---|---|
+| GSAS-II 5.8.4 | at the end of each Hessian build, at the last accepted point (`HessRefine`, `GSASIIstrMath.py:4929`); never in a trial evaluation (the call in `errRefine` is commented out, `:5172`), so the intensities are fixed through the λ search | one partition pass (`GetFobsSq`, `:3705`; `GSASIImpsubs.ComputeFobsSqCW`, lines 150-178) | each cycle's trial χ², computed with the new intensities, against the previous cycle's χ², computed with the old ones (`GSASIImath.HessianLSQ`, lines 251-374) | Δχ²/χ² < `min dM/M` = 1e-3, and a rise inside the acceptance tolerance counts; `max cyc` 3 by default (`GSASIIobj.py:20`) | checked (source), ran |
+| FullProf (manual, July 2001) | every cycle, `Jbt` = 2 (PDF p.15) | one ("using iteratively the Rietveld formula") | shifts against esds | shifts < `Eps` × esd, 0.2 advised (PDF p.77); `Dum` = 1 turns that test off under profile matching, and `Dum` = 2 stops "in case of local divergence: chi2(icycle+1)> chi2(icycle)" (PDF p.68); per-class relaxation factors scale every shift (PDF pp.13, 77) | checked (manual) |
+| ARITB (Le Bail 2005, p.318) | each iteration: the extracted values become the next iteration's calculated ones while cell and profile refine | one | none stated | none stated | checked (paper) |
+
+GSAS-II's acceptance test does the damping. λ starts at 0, which makes the first try a
+Gauss-Newton step. A trial worse than the previous cycle by more than the tolerance sets λ to
+1e-3, then multiplies it by 10 and doubles the tolerance on each further rejection. Past
+λ = 10 the refinement stops at the last accepted point and is flagged (`Ouch#4`,
+`GSASIImath.py:334-352`). Nothing damps, freezes or limits the intensities. A reset starts
+every F² at 1 and runs one pass from the GUI (`DoLeBail(cycles=1)`, `GSASIIdataGUI.py:5917`)
+or ten from a script (`GSASIIstrMain.py:761`). The two other papers add no algorithm. Le Bail
+et al. (1988, p.448) give the method one sentence, and Von Dreele's GSAS-II lecture (slide
+24) gives it one line.
+
+*Measured* (WP-2316, 2026-11-28; GSAS-II's own environment on macOS arm64, one run on a
+shared machine). WP-2317's driver (`docs/wp/2317-probe/gsas2_bigcell.py`), on probe 1's
+unseeded pattern, ran five stages with a 100-cycle cap:
+- the stages took 22, 39, 86, 3 and 5 cycles, and each ended on the 1e-3 test;
+- the fourth ended on a rise of 0.19 % in χ², the only stage in which λ left 0 (1e-3, once);
+- in the third, χ² was still falling 0.1-0.35 % a cycle, in alternating large and small
+  steps, and the stop fired on a small one;
+- the run took 92.5 s and landed at Rwp 0.0831, as WP-2317 recorded.
+
+What practice adds up to. The programs that document it extract one pass per cycle and hold
+the intensities fixed while the step is searched. The stop compares χ² across cycles, so it
+includes the extraction's own change. A rise ends the refinement instead of being searched
+past: GSAS-II calls a small rise converged, and FullProf's `Dum` = 2 stops on any rise.
+No surveyed program iterates the extraction to its fixed point, accelerates it, or puts a
+derivative of the intensities into the Jacobian. Rodríguez-Carvajal (1993), *Physica B* 192,
+55, which FullProf's manual cites for its profile-matching algorithm (PDF p.14), states the
+extraction as a fixed-point iteration refined "simultaneously with the usual LS procedure"
+(pp.58-59). It gives no schedule of passes per cycle and no stopping rule.
+
+### A Le Bail fit in a group with extra reflections
+
+Measured 2026-11-29 by rietx-bench for WP-2316 (macOS arm64; ran). The pattern is rietx
+tutorial 03's synthetic aragonite (CaCO₃, COD 9000229, true group Pmcn). It was simulated
+with Cu Kα, no axial asymmetry and the tanθ Lorentzian width term at zero. Each program
+Le Bail-fit the indexed cell in Pmmm and in Pmcn. Pmmm keeps the reflections that Pmcn's
+glides remove. The tanθ term is Y in rietx and GSAS-II and X in FullProf. The table gives
+it in degrees, with its esd.
+
+| Program | In Pmmm | In Pmcn |
+|---|---|---|
+| rietx 1.13.0.dev0 | −0.0202(59) at the default; after six passes +0.0014(76) at 2 % windows and +0.0060(46) at 0.1 % | −0.0142(36) after one pass, +0.0118(31) after six |
+| GSAS-II 5.8.4 | −0.074(6) at its own cut of 50 FWHM below and 75 above, Rwp 10.6 %; +0.0005(30) at 6 FWHM | −0.0001(29) at its own cut |
+| FullProf 8.20, `Jbt` = 2 | on its floor at 0 with `Wdt` = 6; +0.051(2) with `Wdt` = 20 | +0.0011(1) with `Wdt` = 20 |
+| RIETAN-FP 3.12, `NMODE` = 4 | not usable: the Gaussian W refined to about 6e-4 against the true 0.004 | the same |
+
+rietx's Rietveld fit with the true structure lands at +0.0020(29) at 2 % windows and
++0.0013(27) at 0.1 %. A second pattern simulated with complete tails gave the same Le Bail
+values within an esd, in rietx and in GSAS-II. MAUD, BGMN and EasyDiffraction have no Le
+Bail mode that rietx-bench drives.
+
+Defects found on the way (ran unless marked):
+- FullProf resets a negative starting X or Y to 0.001 and keeps X ≥ 0 while refining, so
+  its esd at that floor is not a measurement and a test of X against zero is one-sided.
+- FullProf's `Ias` = 0 and `Ias` = 1 gave bit-identical profile-matching runs, from two
+  starts at `Wdt` = 6.
+- FullProf at a relaxation factor of 1.0 diverged from rietx's starting widths (X reached
+  4.1), and at 0.5 it converged.
+- GSAS-II's scripted Le Bail raises `KeyError: 'RefList'` until `G2strMain.Refine` has
+  run once with `newLeBail=True`, and `G2Project.refine` never passes that flag
+  (`GSASIIscriptable.py:1647`, `GSASIIstrIO.py:3131`; checked (source)).
+- In the bench's GSAS-II driver the intensities moved once per `Refine` call. That
+  differs from the source reading above, a pass at each Hessian build, and the two were
+  not reconciled.
+- RIETAN-FP 3.12 reads its Le Bail keywords in an order that differs from the manual's
+  block: `INCMULT` is not read, `INCLH` and `MEP` come after `NOPT`, and `PC` comes
+  before `NSFF`.
+- A RIETAN-FP restart with `NSFF` = 1, which reads the previous run's intensities, wrote
+  no output.
+
+What it adds up to. In the group with extra reflections no program returns the true
+width. The answer follows the peak cut in GSAS-II and FullProf and the pass count in
+rietx. So a Le Bail check's profile terms in such a group are not a measurement. In the
+true group GSAS-II lands within an esd of zero and FullProf within 0.0011°. rietx's Y
+still walks 0.026° over six passes there.
 
 ### Accidental overlaps during extraction
 
@@ -1831,6 +1919,39 @@ number, and keeps stored constraints on hidden random ids. Neither manual states
 label does. The survey informs WP-2140's choice between label paths and renumbered index paths;
 the WP holds the measurement.
 
+
+## The tuned constants of a search
+
+Surveyed 2026-11-29 for WP-2238's search-heuristic clause (`generality.md` § The rule), one
+agent, papers, manuals and documentation. The question is how practice accepts the tuned
+constants of an exploratory search (indexing, direct-space solution, solvers elsewhere), and
+where it separates a constant that shapes the search from one that decides the answer. The full
+survey, with a mark on every claim, is
+`docs/wp/2238-hindcast/search-heuristics-practice.md`.
+
+| Topic | Practice | Mark |
+|---|---|---|
+| How a crystallographic search default is tuned | DASH's three annealing settings were tuned with irace on 40 structures and validated on 61 it never saw, replacing defaults that had stood since 1999 on one dataset (Kabova et al. 2017) | checked (manual) |
+| What success means | the share of annealing runs reaching the global minimum, each hit confirmed against the reference structure, with answer quality (RMSD) checked not to drop (Kabova et al. 2017) | checked (manual) |
+| Evidence for a default, elsewhere | tune on some instances, test on others never used for the choice; many seeds per instance; check every returned answer (Eggensperger, Lindauer & Hutter 2019 §§ 2.2, 3.1, 4.1, 5.1) | checked (manual) |
+| Shapes the search against decides the answer | never tune "parameters that control whether a run is counted as successful (such as the allowed optimality gap)" (Eggensperger et al. 2019 § 5.7). The seventh CSP blind test scored generation apart from ranking (Hunnisett et al. 2024). Machine translation separates search errors from model errors (Stahlberg & Byrne 2019, abstract) | checked (manual) |
+| A stop on a limit | always a reported status: Gurobi's TIME_LIMIT, NODE_LIMIT, SOLUTION_LIMIT; a SAT solver's UNKNOWN; DICVOL exhaustive only "within the input limits". No surveyed program counts what a cap discarded | checked (manual) |
+| A stochastic search's completeness | none exists, so repeat runs stand in: "if you find repeatedly the same solution, then that should be it" (FOX manual) | checked (manual) |
+| An early stop picks the answer | DICVOL06 dropped its stop at the first acceptable cell and scans the whole volume range (ITC Vol. H § 3.4.4.2(c)) | checked (manual) |
+| How large a benchmark | DICVOL04 tested on about 140 patterns; running defaults on a hard case is "not correct practice" (Boultif & Louër 2004). Configuration work uses hundreds to thousands. Unsettled | checked (manual) |
+| One benchmark is one family | the bethanechol round robin ranks indexing programs for that compound only (Bergmann et al. 2004) | checked (manual) |
+| Benchmark drift | benchmarks drift toward problems current methods solve; vary the factor a setting depends on with generated instances (Hooker 1995); refresh benchmarks (Bartz-Beielstein et al. 2020) | checked (manual) |
+| Cost | an aggregate that counts failed runs, such as expected running time or PAR10 (Bartz-Beielstein et al. 2020 § 5); evaluations rather than wall clock (COCO) | checked (manual); COCO recall |
+| Who approves a search default | no field names a role. Not found | not found |
+
+### Practice adds up to
+
+A search default is accepted on a benchmark of known answers, with every hit checked, tested on
+cases the tuning never saw, and measured over many seeds where the search is randomised. A stop
+on a limit is a reported status everywhere. Constants that decide what counts as success are kept
+apart from those that steer the search, in configuration practice and in blind tests alike.
+Recall only, not checked: TOPAS, GSAS-II and EXPO annealing defaults; Johnson (2002); CASP rules.
+
 ## Sources
 
 Line numbers are at the versions above. RIETAN-FP's and FullProf's manuals are cited by
@@ -1905,3 +2026,12 @@ Naming an atom (WP-2140, read 2026-11-16):
 - TOPAS Technical Reference v6 (PDF, read by page): p. 10-11 (§ 2.1, § 2.3), p. 95 (§ 10.18, Table 10-3), p. 105 (§ 10.22.7), p. 108 (§ 10.23.2), p. 117, p. 119-120 (`atomic_interaction`), p. 140-142 (§ 11.2), p. 160 (§ 12.2.9, signatures only)
 - GSAS-II user help pages (advancedphotonsource.github.io, the help directory): `phaseatoms.html`, `phasedrawatoms.html` (§ Atom Selection, § Restraints menu), `commontreeitems.html` (§ Constraints, § Restraints)
 - GSAS-II documentation, https://gsas-ii.readthedocs.io/en/latest/: `objvarorg.html` § 3.2, § 3.3.6.1; `GSASIIobj.html` § 5.1 (`G2VarObj`, `AtomIdLookup`, `MakeUniqueLabel`); `GSASIImapvars.html` § 11.3, § 11.6; `GSASIIscriptable.html` (`G2Phase.addDistRestraint`, `G2Phase.atom`, `set_refinements`)
+
+- Search constants (2026-11-29): Kabova, Cole, Korb, López-Ibáñez, Williams & Shankland (2017),
+  *J. Appl. Cryst.* 50, 1411-1420. Eggensperger, Lindauer & Hutter (2019), *JAIR* 64, 861-893.
+  Hunnisett, Nyman et al. (2024), *Acta Cryst. B* 80, 517-547. Stahlberg & Byrne (2019),
+  EMNLP-IJCNLP, 3356-3362. Boultif & Louër (2004), *J. Appl. Cryst.* 37, 724-731. Bergmann,
+  Le Bail, Shirley & Zlokazov (2004), *Z. Kristallogr.* 219, 783-790. Hooker (1995), *J.
+  Heuristics* 1, 33-42. Bartz-Beielstein et al. (2020), arXiv 2007.03488. Altomare et al., ITC
+  Vol. H ch. 3.4. Gurobi reference (status codes, MIPGap, PoolSolutions). SAT Competition 2024
+  rules. FOX manual, objcryst-fox.readthedocs.io, manual-algorithms.
