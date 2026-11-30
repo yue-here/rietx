@@ -59,7 +59,7 @@ Rietveld refinement locally fits a model you already believe. Check each row bef
 | The starting width is within ×2 | `W` is the squared Gaussian FWHM at low angle (Γ_G² = U·tan²θ + V·tanθ + W; `rx.help_for("instrument.profile.w")`). Its default, 1e-3 deg², is a 0.03° synchrotron line. Seed `W ≈ (0.6·H)²`, `X ≈ 0.6·H`, with H the median `fwhm` of the strongest `rx.pick_peaks` peaks (§10): Gaussian and Lorentzian halves of 0.6·H combine to about H |
 | The fitted range is yours | `fit(two_theta_limits=(lo, hi))`, and the same tuple to `rx.auto_background`. `PatternData.excluded_regions` drops intervals |
 
-Never subtract a background, because that breaks the weights. Co-refine one: `rx.auto_background(data, kind="chebyshev").background`, or the default P-spline. Hold a measured blank with `BackgroundFixedPlusChebyshev.from_pattern(blank)` (§8.29).
+Never subtract a background, because that breaks the weights. Co-refine one: `rx.auto_background(data, kind="chebyshev").background`, or the default P-spline. Hold a measured blank, never a SNIP curve, with `BackgroundFixedPlusChebyshev.from_pattern(blank)` (§8.29).
 
 ---
 
@@ -74,17 +74,16 @@ Free parameters in groups, cumulatively, each group converged before the next (M
 | `lab_bragg_brentano` | zero and sample displacement free together (rule 6), with Kα2 ratio and axial S/L. Only where something outside the fit pins one of the two |
 | `lab_calibrate` | a standard, its certified cell held; then `rx.save_instrument_profile` |
 | `lab_sample_refine` | a specimen after `rx.load_instrument_profile`, the only plan whose size and strain are the sample's |
-| `profile_only` | cell and widths with no structural model (Le Bail) |
-| `pawley_default` | `mode="pawley"`: intensities with esds |
+| `pawley_default` | `mode="pawley"`: cell, zero and widths; one free intensity per reflection |
 
 1. **Free `W` before `U, V, X, Y`**, or the angular terms absorb the constant.
 2. **Free intensity corrections last** (PO, extinction, roughness), after the structure settles, or they absorb structure.
 3. **Free anisotropic strain inside the sample-broadening stage.** A Stephens block locks `lor_strain`, so later means fifteen coefficients turned on at once.
 
-**Le Bail** (`mode="lebail"`, plan `profile_only`) is for a cell without a trusted structure: an indexing check, intensities for structure solution, a cell independent of any model. With a CIF, run the Rietveld plan directly (judging.md § rules 4-5). Where reflections crowd, check a Le Bail cell against a structure.
+**Pawley** (`mode="pawley"`) fits the profile without a structure, so an error in the structure cannot reach the widths. It also gives a cell, or intensities for structure solution, without one. Where reflections crowd, check a Pawley cell against a structure (judging.md §2).
 
-4. **Set `lebail_passes` (say 8)**: `plan = rx.RefinementPlan.profile_only(); plan.lebail_passes = 8`.
-5. **Seed the background before a Le Bail run: `rx.auto_background(data, seed=True).background`.** Unseeded, every coefficient is 0.0 and the pedestal goes to the reflections. Keep it co-refined under a broad hump: a held SNIP curve biases the fit (judging.md).
+4. **Fit the profile by Pawley, then hold it for Rietveld**: `ref.fit(data, mode="pawley")`, `ref.hold(["instrument.profile.*", "instrument.zero_shift"])`, then `ref.fit(data)`.
+5. **If the Pawley fit is slow, fit a shorter range first** (`two_theta_limits`). A low-angle range has fewer reflections and an easier background. Hold its profile for the full-range fit.
 
 ---
 
@@ -99,7 +98,7 @@ Free parameters in groups, cumulatively, each group converged before the next (M
 | capillary µR · scale · Biso | exactly | compute µR from the specimen, never refine it (§8.1) |
 | flat-plate µt · scale · Biso | mostly | compute µt, never refine it (§8.12) |
 | PO · occupancy | specific hkl | correct texture before you refine an occupancy |
-| overlapped intensities (Le Bail, Pawley) | identical | quote the sum; the split is undetermined |
+| overlapped intensities (Pawley) | identical | quote the sum; the split is undetermined. Between two phases, their widths and cells too (judging.md §2) |
 | extra peak · the reflection under it | identical | `EXTRA_PEAK_ON_REFLECTION`; declare one only for a real intruder (§8.23) |
 
 6. **Free a group's second member only when something outside the fit pins the first.**

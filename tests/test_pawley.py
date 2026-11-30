@@ -476,6 +476,42 @@ def test_the_sparse_pawley_normal_equations_are_the_dense_ones(monkeypatch):
     assert _pawley_normal_equations(model, n_table) is None
 
 
+# ------------------------------------------- the profile, held for Rietveld
+def test_a_pawley_profile_held_for_rietveld_keeps_a_wrong_structure_out_of_the_widths():
+    """The skill's §2 recipe (WP-2062, ruled 2026-11-30): fit Pawley, hold its
+    profile, then fit Rietveld.  With boron moved off its site and La's Biso
+    four times too large, a direct Rietveld fit puts W 5 % below the truth;
+    Pawley's W is within 0.3 % of it (darwin/arm64, ``[dev]``), and the held
+    widths come through the Rietveld fit unchanged."""
+    from tests.test_refine_synthetic import TRUE_W
+
+    pattern = synthesize()
+
+    def wrong_structure():
+        s, ins = perturbed_models()
+        for atom in s.phases[0].atoms:
+            if atom.label.startswith("B"):
+                atom.x.value = 0.17
+            else:
+                atom.biso.value = 2.0
+        return s, ins
+
+    direct = Refinement(*wrong_structure(), history=False)
+    direct.fit(pattern, telemetry=False)
+
+    ref = Refinement(*wrong_structure(), history=False)
+    ref.fit(pattern, mode="pawley", telemetry=False)
+    pawley_w = ref.instrument.profile.w.value
+    ref.hold(["instrument.profile.*", "instrument.zero_shift"])
+    result = ref.fit(pattern, telemetry=False)
+
+    assert result.status == "converged"
+    assert ref.instrument.profile.w.value == pawley_w
+    assert abs(pawley_w / TRUE_W - 1) < 0.01
+    assert abs(direct.instrument.profile.w.value / TRUE_W - 1) > 0.03
+    assert any(d.code == "HOLD_BLOCKED_PLAN" for d in result.diagnostics)
+
+
 # --------------------------------------------------------------- guards
 def test_pawley_never_frees_structure_or_scale():
     pattern = synthesize()
