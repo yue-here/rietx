@@ -3,7 +3,7 @@
 Milestone: unscheduled · Status: 🔄 2026-11-03 — both lab presets free S/L alone (PR #1356, merged); the placement episode followed (PR #1387); the recipe sibling is open
 Track: What fires, and what stays silent
 Depends on: —
-Priority: P3 2026-11-02 — was P2: both presets fixed (PR #1356); what is left is an imported GSAS-II recipe freeing both ratios from one SH/L flag
+Priority: P2 2026-11-30 — was P3: the maintainer ruled the tie for an undeclared slit height (#1910); until it lands both presets bias S/L about √2 high, with the zero and X absorbing the rest, and `tie_equal` is the workaround
 
 ## Goal
 
@@ -80,6 +80,13 @@ choosing a fix.
   carry. `RefinementPlan` has no tie field today, and WP-2117 (#1426) needs the same channel
   for a recipe; its Non-goals exclude the presets, so the preset half lives here.
 
+  **Decided 2026-11-30 (maintainer):** both lab presets tie S/L = H/L when no slit height
+  is declared, and hold H/L only when one is. "Not declared" is H/L at 0: a receiving slit
+  of zero height passes no signal, so 0 is only ever the default. This amends the
+  2026-11-01 ruling's undeclared case and leaves its declared arm as it was. The reporter's
+  offered pre-registered run (tie, hold at 0 and both free on the three public kits, with
+  synthetic controls where S/L and H/L are known and unequal) is the verification.
+
 ## Tasks
 
 - [x] Read Finger, Cox and Jephcoat (1994) on the S ↔ H symmetry, and check `profiles/fcj.py`
@@ -145,6 +152,12 @@ choosing a fix.
       than disproved; with one ratio free there is no flat pair for the `rcond` cut to
       straddle.
 
+- [ ] Build the 2026-11-30 ruling (#1910): both lab presets and the `refine_axial_asymmetry`
+      suggestion tie S/L = H/L when H/L is 0, and hold H/L when it is set. It needs a tie a
+      plan can carry, which WP-2117's recipe task needs too, so build the channel once. The
+      tie is recorded where it fires (Rule 1, kind 1). The `help.py` entries for both
+      ratios, the calibration guide, tutorial 04, the skill's preset rows and the SRM 660c
+      protocol mirrors follow. Verify with the pre-registered run named under Inherited.
 - [ ] An imported GSAS-II recipe frees both ratios from one flag (found by
       `/code-review` on 2026-11-02). `io/recipe.py` splits `SH/L` into
       `axial_sl = axial_hl = SH/L / 2` and gives both its refine flag, so `_read_plan`
