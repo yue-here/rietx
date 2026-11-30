@@ -3,7 +3,7 @@
 Milestone: unscheduled · Status: 🔄 2026-11-30 — cross-code Pawley timing on the user's case handed over in PR #1901: rietx outruns GSAS-II except where the Stephens cone's step costs 84 % of a fit; R0, R2, R3 and R5-R7 ruled, R4 unruled; R6 and R7 landed; task 1 done; the cone's step, the joint re-solve, jax and R6's record field open
 Track: A large cell
 Depends on: —
-Priority: P2 2026-11-27 — the scoping WP of a track the maintainer opened for a user at the wall (slowdowns on a 12 × 36 × 4 Å cell); 2314, 2315 and 2316 read its case, its bar and its rulings
+Priority: P2 2026-11-27 — the scoping WP of a track the maintainer opened for a user at the wall (slowdowns on a large cell); 2314, 2315 and 2316 read its case, its bar and its rulings
 
 ## Goal
 
@@ -19,8 +19,8 @@ The track has five things in place:
 
 ## Context
 
-**Who is at the wall.** A rietx user reported slowdowns on a 12 × 36 × 4 Å cell
-(V ≈ 1 730 Å³). We don't yet know their mode, plan, atom count, data or radiation;
+**Who is at the wall.** A rietx user reported slowdowns on a large cell.
+We don't yet know their mode, plan, atom count, data or radiation;
 getting them is task 1. Until then, **which** of 2314-2316 is the user's path is
 unknown, and the three stay provisional at P2.
 
@@ -81,7 +81,7 @@ under *Settled for you*. Rule 5 *Arithmetic accuracy* carries the level. The win
 ruling of 2026-11-19 stands: 2 % windows, closing stage off.
 
 **Probe 1, the synthetic stand-in** ([`2317-probe/probe1_bigcell.py`](2317-probe/probe1_bigcell.py)):
-- 12 × 36 × 4 Å, P2₁2₁2₁;
+- a large cell, P2₁2₁2₁;
 - invented atoms on general positions, placed over the whole cell with every
   symmetry image ≥ 1.5 Å from every other;
 - Cu Kα doublet with FCJ, simulated Poisson data;
@@ -154,8 +154,7 @@ use your randomly generated ones", then "the COD cells are fine … so long as
 it's not an extremely pathological case". The four `bigcell-*` keys now carry
 Nb₁₈W₁₆O₉₃ (COD 2107344, Stephenson 1968), a tetragonal-tungsten-bronze
 superstructure:
-- Pbam, 12.195 × 36.740 × 3.951 Å, V = 1 770 Å³, the real cell closest to
-  the user's 12 × 36 × 4 Å;
+- Pbam, 12.195 × 36.740 × 3.951 Å, V = 1 770 Å³;
 - 43 sites, eight of them Nb 0.6 / W 0.4 pairs at one position, which
   `bigcell-structural` ties (two site-symmetry steps and the Biso per pair);
 - Biso declared (0.5 Å² for metals, 1.0 Å² for O), since the file carries
@@ -645,8 +644,8 @@ what it costs here.
       acceptance case. Re-rate 2314-2316 on it.
       *Done 2026-11-30: the maintainer handed the case to the runner. It is
       unpublished, so its drivers live outside the tree
-      (`~/rietx-local-data/largecell-capillary/wp2317/`, README there), and the
-      tree cites it as "the user's 12×36×4 Å two-phase capillary case", with
+      (in the local data root, README there), and the
+      tree cites it as "the user's large-cell two-phase capillary case", with
       times and ratios only. Re-rated: 2314 does not bear on it (Pawley, no
       structural parameter free); 2315 carries its sparse-path loss (§ Inherited
       there); 2316 does not bear on it while the user fits Pawley.*
@@ -702,7 +701,9 @@ what it costs here.
       least-distance problem `lm._solve_constrained_step` builds over every
       column, and its width stage takes 85 Jacobians against 11 without the
       block. GSAS-II, which holds no cone, runs the same fit 8-9 times faster
-      (handover, 2026-11-30). WP-2315's non-goals exclude the cone.
+      (handover, 2026-11-30). The step's cost is WP-2315's (its subject is
+      this step for every row kind); what stays here is why the cone holds
+      the width stage to 85 Jacobians, and whether to keep the cone in the step.
 - [ ] `backend="jax"` on the three bench cases once, under a runaway guard: wall,
       compile time, Rwp.
 - [ ] Skill: none until a fix lands. The interim advice (Pawley over Le Bail on a
@@ -803,7 +804,7 @@ GSAS-II's 873 intensities ended negative on a pattern whose true intensities
 are all positive. The sparse and dense rietx paths take the same time here
 and agree on Rwp to 1e-9.
 
-**The user's 12×36×4 Å two-phase capillary case** (times and ratios only):
+**The user's large-cell two-phase capillary case** (times and ratios only):
 
 | | rietx dense | rietx default (sparse) | GSAS-II 5.8.4 |
 |---|---|---|---|
@@ -879,7 +880,7 @@ generality review was owed and the fast suite was not re-run.
    differ by rule as well as by method, so the per-cycle column is the
    like-for-like one.
 3. *The user's case is recorded outside both repositories' trees*
-   (`~/rietx-local-data/largecell-capillary/wp2317/`). Grounds: the brief
+   (the local data root). Grounds: the brief
    allows that root or rietx-bench's local-only config, and git on rietx-bench
    is refused from this worktree. The alternative was a local-only rietx-bench
    case.
@@ -1866,7 +1867,7 @@ Next: unchanged from the entry below.
 ### 2026-11-27 — filed the track: three slow paths measured, the rulings in their way listed, the plans reviewed
 
 A large cell is slow in rietx for three separate reasons, and none of them is the
-forward model. On a synthetic 12 × 36 × 4 Å stand-in a profile-only Rietveld fit
+forward model. On a synthetic large-cell stand-in a profile-only Rietveld fit
 takes 2.8 s. A 40-atom structural fit takes 75 s, because every coordinate column
 rebuilds the whole structure factor. A Pawley fit at 1 601 reflections takes
 125 s, most of it in a dense constrained step over every intensity. A Le Bail fit
