@@ -227,6 +227,27 @@ free swap under LM.
    cubic, tetragonal, trigonal and hexagonal phases. It cannot shrink probe 1,
    whose P2₁2₁2₁ metric forces no coincidence.
 
+### Inherited
+
+- From WP-2317's handover of 2026-11-30, on the user's 12×36×4 Å two-phase
+  capillary case (the track's acceptance case, held locally only): the
+  default sparse intensity path is 8-10 times slower than the dense one
+  (`PAWLEY_SPARSE_DENSITY = 0`) on the user's first fit. A sparse cycle costs
+  1.4-1.6 s against 0.24-0.26 s dense, and the sparse fit takes 59-61 Jacobians
+  against 40, landing on the same Rwp to five figures. Most of the extra
+  Jacobians are in the background stage, 15 against 3. On `bigcell-pawley` the
+  two paths take the same time. So the user's case is where this WP's sparse
+  step is judged, and `bigcell-pawley` does not reproduce its loss.
+- Same source, the user's second fit (Stephens strain free on one phase): the
+  sparse path is 1.1 times the dense one (912 s against 818 s), because a step
+  with linear-inequality rows goes through `lm._solve_constrained_step`, which
+  densifies A. That step is where the time goes: 688 of the dense run's 818 s
+  are in `scipy.optimize.nnls`, 398 calls from `_least_distance` and the
+  polish check. The least-distance problem carries every column, each
+  intensity's lower bound and one cone row per reflection, while the cone
+  rows touch only the Stephens columns. WP-2315's non-goals exclude the cone,
+  so WP-2317's task list carries it.
+
 ## Non-goals
 
 - Which structure-free method is the default: WP-2062.

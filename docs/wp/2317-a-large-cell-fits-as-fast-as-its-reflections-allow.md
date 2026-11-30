@@ -629,10 +629,17 @@ what it costs here.
 
 ## Tasks
 
-- [ ] Ask for the user's case: mode, plan, free parameters, atoms in the
+- [x] Ask for the user's case: mode, plan, free parameters, atoms in the
       asymmetric unit, space group, radiation and range, point count, and the wall
       clock they see. Record it, or the stand-in the user accepts, as this track's
       acceptance case. Re-rate 2314-2316 on it.
+      *Done 2026-11-30: the maintainer handed the case to the runner. It is
+      unpublished, so its drivers live outside the tree
+      (`~/rietx-local-data/largecell-capillary/wp2317/`, README there), and the
+      tree cites it as "the user's 12×36×4 Å two-phase capillary case", with
+      times and ratios only. Re-rated: 2314 does not bear on it (Pawley, no
+      structural parameter free); 2315 carries its sparse-path loss (§ Inherited
+      there); 2316 does not bear on it while the user fits Pawley.*
 - [x] Add bench cases built from probe 1's generator (atoms ≥ 1.5 Å apart, the
       start carrying the truth's atoms, dispersion declared): `bigcell-structural`
       (40 atoms, `mccusker_structural`), `bigcell-pawley` (2θ ≤ 90° and ≤ 120°)
@@ -680,6 +687,12 @@ what it costs here.
       *Done 2026-11-28 in PR #1881 (`wp2317-window-slack`); its four held
       items settled for landing before v1.13.0 (handover, 4th session).*
 - [ ] The joint runner's re-solve (`multi.py`), which R7 left out.
+- [ ] The Stephens cone's step on a large Pawley block. On the user's case the
+      Stephens fit spends 84 % of its time in `scipy.optimize.nnls`, inside the
+      least-distance problem `lm._solve_constrained_step` builds over every
+      column, and its width stage takes 85 Jacobians against 11 without the
+      block. GSAS-II, which holds no cone, runs the same fit 8-9 times faster
+      (handover, 2026-11-30). WP-2315's non-goals exclude the cone.
 - [ ] `backend="jax"` on the three bench cases once, under a runaway guard: wall,
       compile time, Rwp.
 - [ ] Skill: none until a fix lands. The interim advice (Pawley over Le Bail on a
