@@ -102,6 +102,27 @@ approval. Candidates, from what rietx already has:
 - *Flagging it* (FullProf, RIETAN-FP). Report only, WP-2075's half. It does
   not fix the cell.
 
+### Inherited
+
+- **From WP-2316 (2026-11-29, angle 5 built): the NAC Le Bail runaway is the
+  partition's fixed point.** #1843 waited on WP-2316. Its source diff, applied
+  by hand to main and to the Newton branch, gives on 11-BM NAC (default plan,
+  2θ 2-24°): main 1477 max intensity (24× the median), Rwp 14.34 %; #1843 alone
+  3.9e4 (736×), 15.58 %; #1843 with the Newton partition 3.6e4 (603×), 15.56 %.
+  The solve reaches the same runaway as the cycles, so it is the fixed point of a
+  reflection whose window holds only its tail. Option B (a Le Bail twin of
+  Pawley's off-data ridge) is the route left. Probe:
+  `~/.cache/ghostshift/rietx/wp-2316-angle5/nac1843.py` (scratch).
+- **From WP-2003 (2026-11-29): no Le Bail chain rule waits on this WP.** WP-2222 asked
+  WP-2003 whether a carried Le Bail chain drifts without the closing stage, and if so to
+  widen the carried-Pawley rule. Re-measured on main `67c4c2668` (macOS arm64, `[dev]`,
+  `profile_only`, the ten-pattern ramp): carried and re-seeded chains agree to every printed
+  digit, the cell reaching 13.2 esd off at pattern 4 (Rwp 0.1225) without the closing stage
+  and staying within 1.9 esd with it. Independent single fits of patterns 2, 3, 4 and 7 miss
+  by 6.5, 8.9, 6.4 and 21.5 esd without it, all `converged`. Carrying is not the cause, so
+  WP-2003 widened nothing and this WP's fix is the whole answer. The probes are kept:
+  `docs/wp/2003-batch/measure-2026-11-29/` (`lebail_chain_probe.py`, `lebail_single_probe.py`).
+
 ## Non-goals
 
 - Reporting a reflection that straddles a range end: WP-2075.

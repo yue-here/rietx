@@ -93,6 +93,18 @@ block. On brucite (`[dev]`, macOS arm64) the start barely matters under LM
 all 0 of 43 reflections outside the cone) and matters under TRF
 (7.7965-7.9267, 19-23 of 43 outside); measured by WP-1467.
 
+- **2026-11-30, from WP-2317 (the cone runner): this WP is now the way to
+  drop the cone's cost.** On the user's large-cell capillary case the cone
+  rows make the Stephens fit about 2.4 times slower than the same fit
+  without them (75 s against 31 s, one width stage 117 iterations against
+  75). Simply removing the rows was measured and declined: two of the
+  suite's Stephens fits ended with Rwp 10 % and 87 % above the cone-held fit.
+  A form that cannot go negative needs no rows, so it would buy the speed
+  without that loss. WP-2317's handover entry of that date has the table.
+  *Merge note, 2026-11-30 (PR #1662):* this PR closes the WP at 🛑 (Status line above):
+  no sum-of-squares form reaches the bar, so the speed does not come from here. The
+  maintainer's choice on WP-2317's table stands as that entry left it.
+
 ## Non-goals
 
 - TRF's guard (`STEPHENS_STRAIN_NOT_POSITIVE`) and the clamp's messages:
