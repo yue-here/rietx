@@ -278,15 +278,17 @@ def test_patterns_are_paired_by_label_never_by_position():
 
 
 def test_an_unmeasured_or_incomparable_cost_is_none_never_zero():
-    """No statistics: no cost.  Different channel counts: both costs quoted,
+    """No statistics, or a non-finite χ²: no cost.  Different channel counts: both costs quoted,
     no gap, since two sums over different channels are not one quantity.
     Different free-parameter counts: the gap stands, both counts beside it."""
     forward = _chain((0, "a", None), (1, "b", _stats(1.0, n=100)),
-                     (2, "c", _stats(1.0, p=7)))
+                     (2, "c", _stats(1.0, p=7)), (3, "d", _stats(float("nan"))))
     backward = _chain((0, "a", _stats(1.0)), (1, "b", _stats(1.0, n=90)),
-                      (2, "c", _stats(1.2, p=4)))
+                      (2, "c", _stats(1.2, p=4)), (3, "d", _stats(1.0)))
     rows = {c.label: c for c in _direction_costs(forward, backward)}
-    a, b, c = rows["a"], rows["b"], rows["c"]
+    a, b, c, d = rows["a"], rows["b"], rows["c"], rows["d"]
+    # a diverged attempt's non-finite chi2 is no cost, and names no chain
+    assert (d.forward, d.backward, d.gap, d.lower) == (None, 96.0, None, None)
     assert a.forward is None and a.backward == 96.0
     assert (a.gap, a.gap_over_lower, a.lower, a.forward_n_free) == (None, None, None, None)
     assert (b.forward, b.backward) == (96.0, 86.0)

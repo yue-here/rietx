@@ -587,7 +587,8 @@ class DirectionCost(Base):
     #: its :attr:`SeriesEntry.index`
     index: int
     #: S_y of the pattern's fit in each chain; ``None`` where that chain's
-    #: entry carries no ``statistics`` — not measured, never 0
+    #: entry carries no ``statistics`` or a non-finite χ² — not measured,
+    #: never 0
     forward: float | None = None
     backward: float | None = None
     #: :attr:`forward` minus :attr:`backward`, **signed**, in S_y's own units

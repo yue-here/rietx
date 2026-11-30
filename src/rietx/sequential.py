@@ -3497,13 +3497,16 @@ def _entry_cost(entry: SeriesEntry) -> tuple[float | None, int | None, int | Non
     S_y is read back from the entry's ``Statistics`` as
     ``chi2 · max(n_points − n_free_parameters, 1)``, the inverse of
     :func:`~rietx.optimize.statistics.compute_statistics`; ``(None, None,
-    None)`` where the entry carries no ``statistics``.
+    None)`` where the entry carries no ``statistics``.  A non-finite χ² (a
+    diverged attempt can carry one) is no cost, so it reads ``None`` too: a
+    NaN gap compares false both ways and would name a chain at random.
     """
     st = entry.statistics
     if st is None:
         return None, None, None
     dof = max(st.n_points - st.n_free_parameters, 1)
-    return float(st.chi2) * dof, st.n_points, st.n_free_parameters
+    cost = float(st.chi2) * dof
+    return (cost if math.isfinite(cost) else None), st.n_points, st.n_free_parameters
 
 
 def _direction_costs(forward: SeriesResult,
