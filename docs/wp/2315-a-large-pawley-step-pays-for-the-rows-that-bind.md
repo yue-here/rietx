@@ -286,12 +286,18 @@ free swap under LM.
       The blockwise G·E⁻¹ (`lm._rows_in_z`) was byte-equal on macOS
       Accelerate and arm64 OpenBLAS and not on x86_64 OpenBLAS (Linux CI,
       and Rosetta here), so it was withdrawn to the next item.*
-- [ ] Angles 0 (blockwise G·E⁻¹), 1 and 2. The blockwise, pruned and Cholesky
+- [x] Angles 0 (blockwise G·E⁻¹), 1 and 2. The blockwise, pruned and Cholesky
       steps equal to the full step within the
       polish tolerance (`_POLISH_FEASIBLE`) on the existing constrained-step cases
       and the bench case. The audit row for the slack. *Held 2026-11-28:
       neither bench case crosses a row, so nothing on the tree but probe 1
       exercises the step. Start this item on a case that crosses.*
+      *Superseded 2026-11-30 (5th session): Angle 3 landed instead. On the
+      user's Stephens fit 80-85 % of the dense step was its first `nnls`,
+      walking the 211-440 intensities held on their floor. Pruning the box
+      rows to variables on or near a bound (Angle 1) keeps every one of
+      them, and Angle 3 leaves no dense work in n for Angles 0 and 2 to
+      shrink. The dense route survives as Angle 3's fallback, unchanged.*
 - [x] Angle 4, measured. *The leading cost on `bigcell-pawley-120` since
       2026-11-28: `spilu` is about half the fit.* *Done 2026-11-28:
       `bccg.projected_cg` keeps a sparse free block's incomplete LU while

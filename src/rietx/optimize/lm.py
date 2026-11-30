@@ -41,7 +41,8 @@ The inequalities are held inside the step too (WP-1938 D8).  A step that
 satisfies every row is the box-only step, untouched.  A step that crosses a
 row is replaced by the exact minimiser of the same damped model over the box
 and the rows together (:func:`_solve_constrained_step`, Lawson & Hanson
-1974, ch. 23).  Until D8 the box-only step was projected and truncated
+1974, ch. 23).  On a Pawley block that solve first eliminates the columns no
+row reaches, the intensities among them (WP-2315).  Until D8 the box-only step was projected and truncated
 against the rows instead, and where the optimum sits on a row's face that
 stalled.  Brucite + Stephens stopped ``exhausted_fp64`` with its S_HKL spread
 7e-5 relative over five starts.  Under D7's Γ_G² rows, two LaB₆ fits and
