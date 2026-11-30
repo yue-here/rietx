@@ -221,6 +221,8 @@ Quote the angle to the axis, not the direction.
 ### An angle at a symmetry direction
 
 A free angle can end at a direction the site symmetry fixes, such as a moment along a in an orthorhombic group.
+It can also end at one the powder average cannot tell from its mirror image, whatever the site symmetry: a moment at 90° to the axis of a uniaxial structure (Shirane 1959), on a site whose symmetry is only an inversion.
+The test sees the same vanishing column in both cases, so the finding names both and does not say which.
 The data determine the angle there and the fit does not hold it.
 But the angle's Jacobian column vanishes at that direction, so an esd read from it would depend on where the solver stopped, and so would the esds of everything correlated with it.
 After each solve the fit tests for this with {eq}`est-stationary-angle` ([A moment angle at a direction the symmetry fixes](../theory/esds.md#a-moment-angle-at-a-direction-the-symmetry-fixes)).

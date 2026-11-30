@@ -1059,11 +1059,14 @@ def stationary_angle_test(resid, x: np.ndarray, jac: np.ndarray, n_data: int,
                           entries: list[dict[tuple[int, str], float]],
                           n_free: int, angle_block=None
                           ) -> tuple[list[MomentAngleTest] | None, list[int]]:
-    """Which free moment angles sit at a direction the symmetry fixes (WP-1929).
+    """Which free moment angles sit at a direction the pattern is even about (WP-1929).
 
     The pattern is even in a moment's polar angle and azimuth about every
-    direction the site symmetry fixes, so their columns vanish there while the
-    angle is still determined by curvature.  The covariance equilibrates every
+    direction the site symmetry fixes, and about every direction the powder
+    average cannot tell from its mirror image (Shirane 1959: a moment at 90°
+    to a uniaxial structure's axis, on any site), so their columns vanish
+    there while the angle is still determined by curvature.  The test reads
+    only the column, so it cannot say which of the two a direction is.  The covariance equilibrates every
     column to unit norm (``statistics.normal_factors``), so beside such a
     direction where the solver stopped decided the other esds: the two-site
     Pnma set's moduli read 0.031 and 0.159 μ_B in full, against 0.00151 and
