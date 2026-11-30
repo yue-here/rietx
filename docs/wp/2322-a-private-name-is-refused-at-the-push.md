@@ -1,9 +1,8 @@
 # WP-2322 — a private name is refused at the push
 
-Milestone: unscheduled · Status: 🔄 2026-11-30 — claimed by a ghostshift runner
+Milestone: unscheduled · Status: ✅ 2026-11-30 — the hook refuses a push or gh post carrying a listed term
 Track: The repo's own process
 Depends on: —
-Priority: P2 2026-11-30 — the one leak class nothing flags: a name from unpublished data in a commit or PR text is public the moment it is pushed
 
 ## Goal
 
@@ -47,8 +46,8 @@ hook "if it's lightweight" the same day.
 
 - [x] `.claude/hooks/private_terms.py`, registered in `.claude/settings.json` beside `no_top_level_cd.py`
 - [x] Tests on a synthetic term list in a temp dir: `tests/test_private_terms.py`
-- [ ] Measure the cost with and without a list; seed the capillary list locally and confirm a dry push is refused
-- [ ] Skill: none. The hook is for sessions changing the package; an agent driving rietx never pushes to it
+- [x] Measure the cost with and without a list; seed the capillary list locally and confirm a dry push is refused
+- [x] Skill: none. The hook is for sessions changing the package; an agent driving rietx never pushes to it
 
 ## Acceptance
 
