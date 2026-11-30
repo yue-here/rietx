@@ -303,6 +303,11 @@ def block_collinearity(covariance, paths, held) -> tuple[float | None, list[tupl
     definite, the held set is unmeasured and the answer is ``(None, [])``.
     S_RR's inverse is its pseudo-inverse, so an exact degeneracy outside B
     moves nothing.
+
+    **Provisional.**  This definition (canonical R² and partner paths rather
+    than a per-mode R² or a pairwise ρ) is revisited if a sealed family shows
+    the named partner wrong on more than 10 % of its seeds against a held
+    control.
     """
     cov = np.asarray(covariance, dtype=np.float64)
     index = {p: i for i, p in enumerate(paths)}

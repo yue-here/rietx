@@ -1132,6 +1132,9 @@ class DistortionBlockTest(Base):
     an empty list where the fit kept no covariance or the held set's
     covariance is singular or unmeasured.  Not :class:`~rietx.schemas.results.ExchangeRow`'s
     ``r2``/``partners``, which are a held moment's signed loadings with a cut.
+    The definition is provisional: it is revisited if a sealed family shows
+    the named partner wrong on more than 10 % of its seeds against a held
+    control.
 
     **There is deliberately no verdict field**, on :class:`FreedComparison`'s
     precedent: every field is a number, a key or a count.

@@ -234,6 +234,7 @@ Both are unchanged by any rotation of the modes inside a block and by any change
 They describe the model and the data range, are about as high on a block whose true amplitude is zero, and are read against no threshold.
 They are `None` and an empty list where the fit kept no covariance, or the held set's is singular or touches a column the data did not measure.
 `rietx.report.block_collinearity` computes both from a stated covariance.
+The definition is provisional: it is revisited if a sealed family shows the named partner wrong on more than 10 % of its seeds against a held control.
 
 *Source:* Hotelling (1936), *Biometrika* **28**, 321–377, [doi:10.1093/biomet/28.3-4.321](https://doi.org/10.1093/biomet/28.3-4.321); the eigenvalue problem as Uurtio et al. (2017), *ACM Computing Surveys* **50**, 95, § 2.2, [doi:10.1145/3136624](https://doi.org/10.1145/3136624), state it.
 Λ is Hamilton's F form on rietx's esd scale: it holds its size on white-noise nulls, but under model misfit it can call a block that absorbs the misfit, so it is not a test of zero.
