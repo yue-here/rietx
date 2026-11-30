@@ -2070,7 +2070,7 @@ def _pawley_intensity_columns(model: CompiledModel, bases: DerivativeBases,
 #: solve took 157 and 128 products against 1204 and 1154, readings unchanged.
 #: Below it the step had an incomplete LU until WP-2315, which spent whole
 #: budgets on a nearly singular block (FAP as monoclinic C, 944 columns,
-#: 0.041; a user's 12 × 36 × 4 Å two-phase pattern, 1 640 columns).  The
+#: 0.041; a user's unpublished large-cell two-phase pattern, 1 640 columns).  The
 #: sparse free block now takes its complete factor, the dense path's method,
 #: so both sides of the cut solve the step the same way.  The cut still
 #: chooses how A is built, and how :func:`.lm._max_shift_over_esd` reads it.

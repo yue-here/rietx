@@ -370,15 +370,15 @@ def projected_cg(H, g: np.ndarray, lo: np.ndarray, hi: np.ndarray, *,
     (``scipy.sparse.linalg.spilu`` at scipy's defaults, kept over a shrinking
     free set; Saad, Y. (2003). *Iterative Methods for Sparse Linear Systems*,
     2nd ed., ch. 10. Philadelphia: SIAM).  On a nearly singular block it did
-    not precondition, measured on a user's 12 × 36 × 4 Å two-phase capillary
+    not precondition, measured on a user's unpublished large-cell two-phase
     pattern (1 640-1 649 columns, macOS arm64): the face's CG never reached
     its floor, so no bound was released, and 57 of 66 solves spent the whole
     2n budget.  Given 50n, both solves tried still stopped short of the box
     minimiser, one with 145 more variables on a bound.  The complete
     factor reached the dense solve's model value to ten digits on every
     captured system, in 5-104 products, and the isotropic fit went from
-    95.3-98.4 s to 12.9 s, its stages from 10-20 iterations to 2-19, at Rwp
-    0.080988 against 0.080990.  The projected search had been
+    95.3-98.4 s to 12.9-13.0 s, its stages from 10-20 iterations to 2-19, at
+    an Rwp 2e-6 lower.  The projected search had been
     kept off the incomplete-LU path, because there an unconverged face step
     took one long step (FAP's monoclinic C test candidate, 944 columns, Rwp
     0.07715 against 0.07755); with a complete factor the face step converges.
@@ -483,8 +483,8 @@ def projected_cg(H, g: np.ndarray, lo: np.ndarray, hi: np.ndarray, *,
 #: the WP-2011 probes (``docs/wp/2011-probe/probe17``, ``probe22``) to measure
 #: the unpreconditioned path against, never set by the package
 _PRECONDITION_DENSE = True
-#: The first diagonal shift tried on a dense free block whose Cholesky
-#: factorisation fails, as a fraction of each diagonal entry, doubled until
+#: The first diagonal shift tried on a free block, dense or sparse, whose
+#: complete factorisation fails, as a fraction of each diagonal entry, doubled until
 #: the factorisation succeeds: α_S of Lin, C.-J. & Moré, J. J. (1999).
 #: *SIAM J. Sci. Comput.* **21**, 24-45, the incomplete Cholesky
 #: preconditioner of their TRON.

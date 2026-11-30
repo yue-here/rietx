@@ -384,7 +384,7 @@ above, which come from lab and synchrotron single-phase patterns
   gone. The sparse free block is factored exactly (SuperLU, symmetric mode),
   shifted as the dense block is, with the dense path's face Newton step and
   projected search. A user's 41° large-cell Pawley fit went from 95.3-98.4 s to
-  12.9 s at the same Rwp, and no step solve there now runs to its budget (57 of
+  12.9-13.0 s at the same Rwp, and no step solve there now runs to its budget (57 of
   66 did). This answers the note above about the ILU path's singular face only
   in part: FAP as monoclinic C (944 columns) was not re-run, since its candidate
   list is not on the tree. WP-2315's 4th-session entry has the numbers.

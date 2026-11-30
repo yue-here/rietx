@@ -620,7 +620,7 @@ what it costs here.
   isotropic widths) was slow through the sparse step's incomplete LU, which
   could not precondition the nearly singular intensity block: 57 of 66 step
   solves ran to their budget. The sparse free block now takes its complete
-  factor. That fit went from 95.3-98.4 s to 12.9 s; `bigcell-pawley` moved
+  factor. That fit went from 95.3-98.4 s to 12.9-13.0 s; `bigcell-pawley` moved
   4.53-5.35 s → 4.29-5.00 s and `bigcell-pawley-120` 12.99-16.20 s →
   11.17-13.37 s, at the same evaluation counts. The user's Stephens fit is
   slow by another mechanism, the constrained step (800 s of 846 s at 41°),

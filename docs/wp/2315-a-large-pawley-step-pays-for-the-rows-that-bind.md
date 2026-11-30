@@ -293,7 +293,7 @@ free swap under LM.
       the sparse step's incomplete LU did not precondition the nearly
       singular block, and 57 of 66 solves ran out of budget. The sparse
       free block now takes its complete factor. The isotropic fit went from
-      95.3-98.4 s to 12.9 s (dense 10.1-10.4 s); the handover log has the
+      95.3-98.4 s to 12.9-13.0 s (dense 10.1-10.4 s); the handover log has the
       per-stage table.*
 - [ ] Skill: none (no API change). *Angle 9 rewrote the
       `PAWLEY_OVERLAP_UNRESOLVED` row in `references/diagnostics.md` to point
@@ -339,8 +339,8 @@ that fit. That makes the user's case the crossing case that Angles 0-2 were
 held for.
 
 *The case.* The user's 12 × 36 × 4 Å two-phase capillary case:
-synchrotron, λ 0.729 Å, 7 201 points at 0.005° over 5-41°, two phases
-whose c agree to 0.1 % and with b/a = 3.006 in one of them. The plan is the
+synchrotron, fitted over 5-41°, two heavily overlapped phases, one of them
+pseudo-symmetric. The plan is the
 user's: background, zero, cell, then `lor_size` and `lor_strain` of the
 first phase, the second's widths held. The data is unpublished and stays
 off the tree. The probe (instrumented `projected_cg`, `_factor` and
@@ -400,10 +400,10 @@ dense, main):
 | widths | 16 it, 2.04-2.08 s/it, 32.7-33.3 s | 12 it, 0.40-0.42 s/it, 4.8-5.1 s | 11 it, 0.46-0.47 s/it, 5.0-5.2 s |
 | fit | 95.3-98.4 s | 12.9 s (one full run; the other's stages sum to 13.0 s) | 10.1-10.4 s |
 | solves at budget | 57 of 66 | 0 of 48 | — |
-| Rwp | 0.080990 | 0.080988 | 0.080988 |
-| `lor_size` (esd 0.0053) | 0.0327108 | 0.0326947 | 0.0326894 |
-| `lor_strain` | 0 (on its floor, esd 0.040) | 0 (esd 0.040) | 0 (esd 0.040) |
-| zero shift (esd 0.00136) | 0.000667 | 0.000788 | 0.000821 |
+| Rwp, against dense | 2e-6 above | equal to six decimals | — |
+| `lor_size`, against dense | +0.004 esd | +0.001 esd | — |
+| `lor_strain` | on its floor | on its floor | on its floor |
+| zero shift, against dense | −0.11 esd | −0.024 esd | — |
 
 - Main's first, solo run took 178.7 s with the same iterations, on a
   busier machine; the table's main is the interleaved pair.
@@ -411,7 +411,7 @@ dense, main):
   0.024 esd. Main's background stage stopped on `ftol_runs` after 15
   iterations of short steps, where the branch stops after 2.
 - 5-30° isotropic (about 730 columns): main 3.3 s (two runs), branch 1.9 s
-  (two runs), Rwp 0.0872710 both.
+  (two runs), the same Rwp to seven decimals.
 - Stephens added on the first phase, 5-30°: main 84.1 s, branch 73.4 s (one
   run each). Both take 112 iterations in the widths stage and stop on
   `slow_descent`. The box-only step crosses the strain cone on 174 of the
@@ -451,7 +451,7 @@ TESTS
   on its Stephens fit or on the synthetic case, so it would be a code with
   no measured firing (DESIGN-RULES Rule 4).
 - No switch to the dense path by column count. Dense ran 10.1-10.4 s here
-  against the branch's 12.9 s, but it pays a dense JᵀJ per iteration, which
+  against the branch's 12.9-13.0 s, but it pays a dense JᵀJ per iteration, which
   is what the sparse build exists to avoid on long patterns (WP-2011), and
   a column cut would be a new number with an audit row. The complete factor
   fixes every case below the density cut without one.

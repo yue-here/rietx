@@ -342,7 +342,7 @@ def _coincident_sparse_qp(n_pairs: int = 150, sep: float = 0.05,
     coupled to all of them, about 30 % of the true intensities zero, scaled to
     unit diagonal and damped by ``lam``, as :func:`.lm._solve_step` hands it
     over.  The near-coincident pairs make the intensity block nearly singular,
-    like the user's 12 × 36 × 4 Å two-phase case (WP-2315, 4th session)."""
+    like a user's large-cell two-phase case (WP-2315, 4th session)."""
     rng = np.random.default_rng(seed)
     step = 3.0 * width
     m = int(step * n_pairs + 10 * width)
@@ -391,8 +391,9 @@ def test_a_nearly_singular_sparse_block_reaches_the_box_minimiser():
     dense = H.toarray()
     assert _model(dense, g, y) == pytest.approx(_model(dense, g, y_dense), rel=1e-12)
     assert np.array_equal(side, side_dense) and np.count_nonzero(side) > n // 10
-    # measured: 83 products of the 612 budgeted
-    assert _CountingCSR.products < n // 2
+    # measured: 83 products of the 612 budgeted; the first bound fails if the
+    # counter's hook on scipy's private product method stops being reached
+    assert 0 < _CountingCSR.products < n // 2
 
 
 def test_a_singular_sparse_block_is_factored_shifted(monkeypatch):
