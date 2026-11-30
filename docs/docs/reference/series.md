@@ -467,7 +467,7 @@ These diagnostics fence that, and none of them alters a fitted value.
 | `SEQUENTIAL_PATH_CHECK_INCOMPLETE` | under `direction="both"`, the comparison ran on fewer patterns or paths than the series has |
 | `SEQUENTIAL_MOMENT_HOLD` | how many patterns' moment came back unsupported, and which successors' modulus was reseeded to its floor |
 | `SEQUENTIAL_MOMENT_ONSET` | where along the axis the moment stops being supported, as a bracket |
-| `SEQUENTIAL_MOMENT_ONSET_UNCHECKED` | a chain gave no verdict, so nothing was cross-checked |
+| `SEQUENTIAL_MOMENT_ONSET_UNCHECKED` | a chain gave no verdict, so no cross-check |
 | `SEQUENTIAL_MOMENT_ONSET_UNRESOLVED` | why the onset is not quotable |
 | `SEQUENTIAL_CANCELLED` | the series stopped before its last pattern ([Events, history and cancellation](#events-history-and-cancellation)) |
 | `SERIES_PATTERN_FAILED` | every attempt on a pattern raised ([Restart ladder](#restart-ladder)) |
