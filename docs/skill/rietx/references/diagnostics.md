@@ -139,9 +139,10 @@ report.action("increase_background_flexibility")  # capped at 0.6 — see below
 ```
 
 `increase_background_flexibility` is capped however strong its evidence,
-because an amorphous hump and an un-modelled broad crystalline phase produce
-the same between-peak signature as a too-stiff background, and bending the
-background over either of the last two **hides** it while improving every
+because an amorphous hump, an un-modelled broad crystalline phase and line
+tails broader than the drawn profile produce the same between-peak signature
+as a too-stiff background, and bending the background over any of those three
+**hides** it while improving every
 statistic. `add_impurity_phase` rides in its `alternatives` for that reason,
 and each names the other. If you add the flexibility anyway, read any QPA
 afterwards as fractions of the crystalline content you did model.
