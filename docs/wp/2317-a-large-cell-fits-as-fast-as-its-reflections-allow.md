@@ -1,6 +1,6 @@
 # WP-2317 — a large cell fits as fast as its reflections allow: the case, the bar, and the rulings in the way
 
-Milestone: unscheduled · Status: 🔄 2026-11-30 — cross-code Pawley timing on the user's case handed over in PR #1901: rietx outruns GSAS-II except where the Stephens cone's step costs 84 % of a fit; R0, R2, R3 and R5-R7 ruled, R4 unruled; R6 and R7 landed; task 1 done; the cone's step, the joint re-solve, jax and R6's record field open
+Milestone: unscheduled · Status: 🔄 2026-11-30 — R9 (the cone off by default) stopped at its measurement gate: without the cone four fits end over 1 % worse and three stages stall, so the cone stays on and the choice is back with the maintainer (PR #PRNUM); R0, R2, R3 and R5-R7 ruled, R4 unruled; R6 and R7 landed; task 1 done; the joint re-solve, jax and R6's record field open
 Track: A large cell
 Depends on: —
 Priority: P2 2026-11-27 — the scoping WP of a track the maintainer opened for a user at the wall (slowdowns on a large cell); 2314, 2315 and 2316 read its case, its bar and its rulings
@@ -486,6 +486,29 @@ what it costs here.
   the atom count or the reflection count, which WP-1111 said of its own
   baselines.
   *Closed 2026-11-27: task 2's four bench cases (PR #1864).*
+- **R9 — the Stephens cone in the step.** Since WP-1938 the default LM driver
+  held σ²(M) ≥ 0 at every reflection of a free Stephens block as linear
+  inequality rows inside each step. On the user's large-cell capillary case
+  that step took 84 % of the second fit, and its width stage needed about 1.6
+  times the iterations of the same stage without the rows (handover,
+  2026-11-30). No surveyed program holds the cone (`docs/practice.md`
+  § Stephens anisotropic strain, the WP-2317 subsection).
+  - **Ruled by Yue 2026-11-30: off by default, with an opt-in to hold it** for
+    users who want quotable strain values. Off means no cone rows in the step;
+    a negative σ² clamps to zero width as the width law already does;
+    `STEPHENS_STRAIN_NOT_POSITIVE` fires under the LM driver whenever a fit
+    leans on the clamp, reporting the clamped share, and its suggestion names
+    the opt-in. Leineweber (2011, p. 912) says a negative σ² is unphysical
+    and checks the bounds after the fit, so a fit on which the guard fired
+    must not present a strain quantity derived from the block as a
+    measurement. The flip waited on a measurement gate (handover entry of
+    2026-11-30, cone runner).
+  - **The gate stopped the flip; the cone stays on.** With the cone rows
+    removed, two of the suite's Stephens fits ended with Rwp 10 % and 87 %
+    above the cone-held fit, one of them on a stage ending `exhausted_fp64`
+    where the cone had converged. The stop rule in the ruling's brief fired,
+    so the default is unchanged and the choice returns to the maintainer
+    (handover entry of 2026-11-30, cone runner).
 
 **Angles beyond the three WPs** (kept open, not yet measured):
 
@@ -704,6 +727,9 @@ what it costs here.
       (handover, 2026-11-30). The step's cost is WP-2315's (its subject is
       this step for every row kind); what stays here is why the cone holds
       the width stage to 85 Jacobians, and whether to keep the cone in the step.
+      *Measured 2026-11-30 (cone runner): turning the cone off speeds the
+      user's case and worsens four fits, so the cone stays on (R9);
+      the stall fix is what remains.*
 - [ ] `backend="jax"` on the three bench cases once, under a runaway guard: wall,
       compile time, Rwp.
 - [ ] Skill: none until a fix lands. The interim advice (Pawley over Le Bail on a
@@ -731,6 +757,122 @@ what it costs here.
 - `docs/practice.md` § Structure-free fitting, § When a fit stops, § Peak-width limits.
 
 ## Handover log
+
+### 2026-11-30 (2nd session) — the cone stays on: without it, fits the cone handled stall or end worse (cone runner; PR #PRNUM)
+
+The maintainer ruled the Stephens cone off by default, with an opt-in to
+hold it, once a measurement showed the change was safe. The measurement
+did not show that. With the cone rows removed and nothing else changed, the
+user's large-cell capillary case ran 2.4 times faster at 41°. Five of the
+contributor's seven cases ran faster too. But four Stephens fits ended more
+than 1 % worse in Rwp, one of the suite's by 87 %. Three stages that
+converged with the cone ended stuck at `exhausted_fp64` without it (no step
+could lower the cost in fp64). That trips the stop rule set with the ruling,
+so the default is unchanged and nothing under `src/` moved. The flip is
+drafted in full outside the tree, ready if the maintainer still wants it.
+
+**Done.**
+- R9 records the ruling and the gate that stopped it.
+- `docs/practice.md` § Stephens anisotropic strain gains the survey of what
+  every program does at σ²(M) < 0 (GSAS-II, FullProf, TOPAS, MAUD, BGMN,
+  RIETAN-FP, Stephens 1999, Leineweber 2011). No program holds the cone
+  during a refinement.
+- WP-1946 (a form that cannot leave the cone) re-rated P3 → P2, since it is
+  now how this track's user gets the cone's cost back. WP-2315 inherits the
+  outcome of its option B.
+
+**Measured** (macOS arm64, `[dev]` venv, `src` at 7f0f82bdf as a `git
+archive` snapshot; cone off = `strain_cone_inequalities` returning no rows,
+a probe only; timed runs serialised and interleaved on/off).
+
+*The suite's Stephens fits* (32 files under `-n auto`, two runs each arm).
+Seven fits changed; the rest never free a block or never reach the cone.
+
+| fit | iterations on → off | wall on / off, s | Rwp off/on | note |
+|---|---|---|---|---|
+| acridine IX known answer | 103 → 153 | 12.7-13.0 / 28.0-28.2 | 1.096 | χ²_red 0.99 → 1.19; guard fires |
+| acridine IX regular-hexagon arm | 180 → 175 | 26.5-26.9 / 18.4-18.5 | 1.867 | Biso stage `shift_over_esd` → `exhausted_fp64`; guard fires |
+| acridine IX perturbed start | 78 → 215 | 16.4 / 23.3 | 1.000 | |
+| brucite, the cone test | 327 → 365 | 1.7-2.4 / 2.5-2.7 | 0.995 | guard fires |
+| corundum isotropic control | 142 → 141 | 1.3-1.6 / 1.3-1.4 | 1.001 | leaves the cone; guard fires |
+| joint fit, cone test | 15 → 3 | 0.1 / 0.0-0.1 | 1.003 | guard fires |
+| Pawley fit, cone test | 19 → 32 | 0.1 / 0.1-0.2 | 1.000 | |
+
+Counts over the 32 files: cone on 2 failed, 2624 passed, 221 skipped,
+3 xfailed (both runs); cone off 7 failed, 2619 passed (both runs). The two
+failing in both arms are `test_the_pages_files_reach_a_fresh_clone` in
+`test_compare_ui.py` and `test_watch_app.py`, which need a git checkout and
+met a snapshot. The five more under cone off are the four tests that pin the
+cone and the corundum control's raw-N Hamilton test.
+
+*WP-1946's stall case* (`examples/probe_driver_grid.py --fits brucite_aniso
+--arms lm`, five starts 1e-14 apart). Cone on: χ²_red 7.874052, spread
+2.7e-9, refined values within 5e-6 esd of each other, 327 iterations each.
+Cone off: χ²_red 7.794144-7.794168 (1.0 % lower), spread 3.1e-6, values
+0.05 esd apart (over the 0.01-esd one-answer bar), 356-369 iterations. So on
+current main the cone no longer stalls brucite, and removing it scatters
+the answer.
+
+*The user's large-cell capillary case and the contributor's seven*
+(Stephens fit only; the isotropic fits keep their iteration counts, and
+their walls move by 0.99-1.03). Cases are
+numbered here; the map is in the runner's scratch. Contributor 1 is the
+user's 41° fit through the contributor's driver. Walls are the range
+over two runs per arm; off/on is the ratio of the mean walls.
+
+| case | iterations on → off | wall on / off, s | off/on | Rwp off/on | last stage, on / off |
+|---|---|---|---|---|---|
+| user, 5-30° | 143 → 112 | 8.9 / 5.2-5.5 | 0.60 | 0.975 | converged / converged, guard fires |
+| user, 5-41° | 151 → 109 | 74.2-76.5 / 30.8-31.6 | 0.41 | 0.978 | converged / converged, guard fires |
+| contributor 1, 5-41° | 151 → 109 | 74.5-74.9 / 30.6-30.8 | 0.41 | 0.978 | `slow_descent` / `ftol_runs` |
+| contributor 2, 5-41° | 191 → 177 | 85.4-86.4 / 60.4-61.0 | 0.71 | 0.997 | `slow_descent` / `slow_descent` |
+| contributor 3, 5-30° | 440 → 122 | 23.1-23.3 / 5.4 | 0.23 | 1.002 | `max_nfev` at 400 / `ftol_runs` |
+| contributor 4, 5-30° | 63 → 93 | 6.5 / 4.8 | 0.74 | 1.013 | `shift_over_esd` / `ftol_runs` |
+| contributor 5, 5-30° | 119 → 102 | 6.2-6.3 / 4.1-4.2 | 0.67 | 1.016 | `shift_over_esd` / `exhausted_fp64` |
+| contributor 6, Pawley | 32 → 145 | 6.0-6.2 / 19.4-19.6 | 3.18 | 1.009 | `shift_over_esd` / `exhausted_fp64` |
+| contributor 7, Le Bail | 210 → 372 | 15.5-15.8 / 35.4-37.0 | 2.32 | 1.009 | `shift_over_esd` / `shift_over_esd` |
+
+**Against the stop rule.** "Not faster on most": cone off is faster on 7 of
+the 9 large-cell fits. On the 7 suite fits it changed, it is slower on 4,
+faster on 2 and level on 1. So this half holds for the large cell and fails
+for the suite. "Rwp worse by
+more than ~1 % on several": four fits (the two acridine IX fits, contributor
+4 and 5). "Stalls on a case the cone handled": three stages end
+`exhausted_fp64` where the cone converged (the hexagon arm's Biso stage,
+contributors 5 and 6), and one fit takes 4.5 times the iterations. The cone
+has its own stall too: contributor 3 hits the 400-evaluation cap with it and
+converges without it.
+
+**For the maintainer** (the decision returns to you; it changes what a
+default does for every Stephens fit).
+- A, keep the cone (the tree as it stands). The user's 41° fit stays at
+  74-77 s, under GSAS-II's 103 s.
+- B, flip anyway. The draft in the runner's scratch
+  (`cone-off-draft.patch`) has the opt-in
+  `StephensStrain.keep_variance_nonnegative`, the guard's suggestion naming
+  it, help, manual, audit rows, the schema bump to 0.63 and the test
+  updates. It would move the four fits above, and the acridine IX
+  known-answer test would need its bar or its opt-in.
+- C, keep the cone until WP-1946 lands a form whose σ² cannot go negative.
+  That needs no rows and no clamp, so it should buy the speed without the
+  loss; the stall and scatter above are what it must not reintroduce.
+- My lean is C, keeping A meanwhile. The crux is whether a 2.4× on the
+  user's case is worth four worse fits and three stalls elsewhere. What
+  would flip it: WP-1946 proving infeasible, or the user's Stephens fits
+  being exploratory runs where a flagged quick answer serves them.
+
+**Gotchas.**
+- A gate run against the working tree measures your own edits. Run it from
+  a `git archive HEAD` snapshot with `PYTHONPATH` on its `src`, and assert
+  `rietx.__file__` in the driver.
+- `probe_driver_grid.py` runs each cell in a subprocess, so a monkeypatch
+  needs a `sitecustomize.py` on `PYTHONPATH`. `serial.py`'s own `python3`
+  reads it too and prints a harmless `ModuleNotFoundError`.
+
+**Next.** WP-1946 first, now P2: its acceptance (five brucite starts under
+1e-9 with no cone row built) plus the user's 41° fit at the cone-off speed
+answers this WP's cone task. Then the joint re-solve, jax, and R6's record
+field, as before.
 
 ### 2026-11-30 — rietx against GSAS-II and FullProf on a large-cell Pawley fit, and where the user's time goes (ghostshift runner; PR #1901)
 
