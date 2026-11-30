@@ -6813,6 +6813,25 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "comparison did not run, or in a document written before the field."
         ),
     ),
+    "SeriesResult.direction_costs": HelpEntry(
+        title="Costs of the two directions",
+        description=(
+            "Under `direction=\"both\"`, one row per pattern both chains fitted: each "
+            "chain's weighted sum of squares S_y = Σw·Δ², the data term the fit "
+            "minimised (χ² units, not Rwp, which goes as its square root), which chain "
+            "is lower, the gap (forward minus backward, so negative means the forward "
+            "fit is lower) and the gap over the lower S_y, with each chain's number of "
+            "free parameters and kept attempt. Largest relative gap first. rietx sets "
+            "no threshold on it and picks neither chain. At one pattern with the same "
+            "number of free parameters, the lower S_y is the better fit to that "
+            "pattern, so quote that chain's values there. A lower S_y with more free "
+            "parameters is not a better fit. Two chains that agree in cost can share "
+            "one wrong answer, which no comparison of the two can see. With a "
+            "measured background each fit's σ is its own, so the two costs can weight "
+            "the residual differently. `None` when the comparison did not run, or in "
+            "a document written before the field."
+        ),
+    ),
     "SeriesResult.code_counts": HelpEntry(
         title="Per-pattern codes counted",
         description=(

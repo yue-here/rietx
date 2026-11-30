@@ -551,6 +551,70 @@ class DirectionGap(Base):
     backward_rung: Literal["warm", "warm_staged", "cold"]
 
 
+class DirectionCost(Base):
+    """One pattern's least-squares cost in the forward and backward chains
+    (WP-1453, option 1, ruled by the maintainer 2026-11-21).
+
+    A row of :attr:`SeriesResult.direction_costs`, written by
+    ``sequential._direction_costs`` under ``direction="both"``.  A cost
+    belongs to a pattern's fit, not to one path's gap, so there is one row
+    per pattern beside the :class:`DirectionGap` rows, never one per path.
+    It projects the two entries' :class:`~rietx.schemas.results.Statistics`
+    and asserts nothing beyond which is lower and by how much: no threshold,
+    no verdict and no code, for the reason :class:`DirectionGap`'s docstring
+    gives.
+
+    **The cost is the data term S_y = Σ w·(y_obs − y_calc)²**, the weighted
+    sum of squares the fit minimised, restraint rows excluded, read back as
+    ``Statistics.chi2 · max(n_points − n_free_parameters, 1)``, the inverse
+    of ``optimize.statistics.compute_statistics``.  It is not Rwp, which
+    goes as √S_y at one N: a gap of 39 % of the lower S_y is one of 18 % in
+    Rwp.  Each cost is under the σ its own fit used.  Two fits of one
+    pattern use one σ except where a measured background widened it at a
+    different background scale (WP-1309), and the two costs then weight the
+    residual differently.
+
+    A lower S_y at the same N and the same number of free parameters is
+    the better fit to the data by least squares' own definition.  At a
+    different :attr:`forward_n_free` and :attr:`backward_n_free` it is not
+    one: WP-1301 holds an unseen phase in one walk and not the other, and
+    the walk with more free parameters can reach a lower S_y with no better
+    model (WP-1453 § Context).
+    """
+
+    #: the pattern's label, the key both chains share
+    label: str
+    #: its :attr:`SeriesEntry.index`
+    index: int
+    #: S_y of the pattern's fit in each chain; ``None`` where that chain's
+    #: entry carries no ``statistics`` — not measured, never 0
+    forward: float | None = None
+    backward: float | None = None
+    #: :attr:`forward` minus :attr:`backward`, **signed**, in S_y's own units
+    #: (χ², not Rwp): negative where the forward fit is lower.  ``None``
+    #: where either cost is, and where the two fits counted different
+    #: ``n_points``, since two sums over different channels are not one
+    #: quantity
+    gap: float | None = None
+    #: :attr:`gap` over the lower of the two costs, signed as :attr:`gap`:
+    #: −0.05 is a forward S_y 5 % below the backward one.  ``None`` where
+    #: :attr:`gap` is, or where the lower cost is 0
+    gap_over_lower: float | None = None
+    #: the chain whose S_y is lower, ``"equal"`` where the two are the same
+    #: number, ``None`` where :attr:`gap` is.  The sign of :attr:`gap`, said
+    #: in words; it ranks the two fits and picks neither
+    lower: Literal["forward", "backward", "equal"] | None = None
+    #: ``Statistics.n_free_parameters`` of the pattern's fit in each chain;
+    #: ``None`` where that entry carries no ``statistics``
+    forward_n_free: int | None = None
+    backward_n_free: int | None = None
+    #: :attr:`SeriesEntry.rung` of this pattern in each chain: a pattern kept
+    #: cold in one walk and warm in the other measures the ladder as well as
+    #: the order
+    forward_rung: Literal["warm", "warm_staged", "cold"]
+    backward_rung: Literal["warm", "warm_staged", "cold"]
+
+
 class SeriesCodeCount(Base):
     """How many patterns one per-pattern code fired on, at one path (WP-2003).
 
@@ -968,6 +1032,18 @@ class SeriesResult(Base):
     #: the comparison did not run (a one-way chain, a cancel, a backward chain
     #: that raised) and in a document written before the field.
     direction_gaps: list[DirectionGap] | None = None
+    #: Under ``direction="both"``, one :class:`DirectionCost` per pattern both
+    #: chains fitted, paired by label: each chain's least-squares cost S_y,
+    #: which is lower and by how much, with each walk's free-parameter count
+    #: and kept rung, largest :attr:`DirectionCost.gap_over_lower` in
+    #: magnitude first and the rows with no size last (WP-1453, option 1,
+    #: ruled by the maintainer 2026-11-21).  No threshold and no diagnostic:
+    #: the help entry carries the reading.  A projection of the two chains'
+    #: ``SeriesEntry.statistics``, so :attr:`backward` already holds every
+    #: number in it.  Written by ``SequentialRefinement.fit`` beside
+    #: :attr:`direction_gaps`, when both chains completed; ``None`` when the
+    #: comparison did not run and in a document written before the field.
+    direction_costs: list[DirectionCost] | None = None
     #: The paths whose values are **steps, not positions** (WP-1317): a
     #: coordinate DOF measured from where its fit began, a rigid body's
     #: rotation DOF (``sequential._relative_paths``, WP-1333).  Nothing in an
@@ -1569,6 +1645,19 @@ class SeriesResult(Base):
                             for g in named)
             lines.append(f"    largest forward-backward gaps: {top} "
                          f"(series.direction_gaps)")
+        # the costs' one line (WP-1453): the field's first row, which is
+        # sorted largest first, with both free-parameter counts where they
+        # differ, since a lower cost at another count is not a better fit
+        cost = next((c for c in self.direction_costs or []
+                     if c.gap_over_lower is not None), None)
+        if cost is not None:
+            counts = ("" if cost.forward_n_free == cost.backward_n_free else
+                      f", {cost.forward_n_free}/{cost.backward_n_free} free")
+            size = ("equal S_y" if cost.lower == "equal" else
+                    f"{cost.lower} lower by {abs(cost.gap_over_lower):.2%} "
+                    "of its S_y")
+            lines.append(f"    largest forward-backward cost gap: {cost.label} "
+                         f"{size}{counts} (series.direction_costs)")
         # and the counts' one line (WP-2003, C6): the three largest, read
         # off the field, which is sorted largest first
         if self.code_counts:

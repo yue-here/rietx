@@ -3210,6 +3210,21 @@ ROWS: tuple[Row, ...] = (
                   "alternatives live in the field's help entry. The summary prints one line naming "
                   "the largest gaps and the field (2003-batch/batch.md, C5 q1, ruled by the "
                   "maintainer 2026-11-03)")),
+    Row("rietx.schemas.sequential.SeriesResult.direction_costs", "action", tier=1, ambiguity=3,
+        evidence=("arithmetic: under direction='both', every pattern both chains fitted, paired "
+                  "by label, with each chain's S_y = chi2*max(N-P,1) read back from its "
+                  "SeriesEntry.statistics (the inverse of compute_statistics), forward minus "
+                  "backward and that gap over the lower S_y, None where either chain has no "
+                  "statistics or the two counted different n_points, which chain is lower in "
+                  "words, both free-parameter counts and both kept rungs; largest relative gap "
+                  "first and no threshold (sequential.py _direction_costs). It picks no chain: "
+                  "the automatic pick (option 2) is deferred to be ruled with #1402's B2. "
+                  "Measured (WP-1453 task 1): the two passes sat in opposite basins at 36 "
+                  "pattern pairs of 168 and the lower S_y was the true basin at all 36, while "
+                  "at 132 both passes shared one wrong basin at equal cost, so the row says "
+                  "which fit is lower and never which is right. The summary prints one line "
+                  "naming the largest gap and the field (WP-1453 option 1, ruled by the "
+                  "maintainer 2026-11-21 on PR #1594)")),
     Row("rietx.schemas.sequential.SeriesResult.relative_paths", "action", tier=1,
         ambiguity=1,
         evidence=("arithmetic: a coordinate DOF measured from where its fit began, or a "

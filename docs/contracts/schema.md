@@ -847,3 +847,12 @@ Also in 0.62 (WP-2304): ``PatternData.diagnostics``, what the reader repaired
 or noticed in the file.  Additive and defaulted to empty, the 0.25 → 0.26
 rule; an older build refuses a pattern carrying the key.  It is in no
 fingerprint.
+
+0.62 → 0.63 (WP-1453, option 1, the maintainer's ruling of 2026-11-21 on
+PR #1594): ``SeriesResult.direction_costs``, a ``DirectionCost`` per pattern
+under ``direction="both"``: each chain's least-squares cost S_y, the signed
+gap and the gap over the lower cost, which chain is lower, both
+free-parameter counts and both kept rungs.  Additive and defaulted to
+``None``, the 0.25 → 0.26 rule, so every stored series loads as before and
+reads ``None`` ("not recorded"); an older build refuses a series carrying the
+key.  A bump rather than "also in 0.62" because 1.13.0 shipped 0.62.
