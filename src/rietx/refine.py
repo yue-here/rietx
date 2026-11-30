@@ -4765,8 +4765,9 @@ class Refinement:
 
         Surface roughness on its floor, a Stephens block at S ≡ 0 and an FCJ
         axial ratio on zero are probed from where their stage would start
-        (``seeded=True``, ``seed_value`` says from where).  A width on its floor is probed where it is, from its
-        physical column (``strategy.suggest`` has the measurement).  The
+        (``seeded=True``, ``seed_value`` says from where).  A width on its
+        floor is probed where it is, from its physical column
+        (``strategy.suggest`` has the measurement).  The
         seeds live in a **second** build whose only
         contribution is those candidates' columns: the residual, the free
         block and every live column come from the unseeded current state.
