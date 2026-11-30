@@ -4898,6 +4898,13 @@ class Refinement:
         entries = {e.path: e for e in table.entries}
         for p in table.seed_stephens(strain, SUGGEST_SEED_STEPHENS):
             seeded[p] = entries[p].value
+        # an FCJ aperture on zero, from where a stage freeing it starts
+        # (WP-1955): S/L first, so H/L reads its partner's lifted value and
+        # the pair never sits on the S/L = H/L line
+        for p in apertures_to_lift(cand_paths):
+            start = axial_lift_start(
+                p, table.decode(table.x0())[axial_partner(p)])
+            seeded.update(dict.fromkeys(table.seed_floored([p], start), start))
         if seeded:
             jac2, _ = probe()
             for i, p in enumerate(fp):
