@@ -30,7 +30,7 @@ The Lorentzian column is the area a pure Lorentzian loses to the default cut.
 | TOPAS | `ymin_on_ymax` 0.001. Each emission line is computed out to where it falls to 0.001 of the peak of `EMREF`, "the emission profile with the largest la value", so a weak line such as Kα2 is cut sooner than its own height would cut it (TR v5 §6.1, p.25; keyword `lam`, p.102; checked (manual)) | 2.0 % | peak buffer: a new shape only when the x-extent of a convolution moves past `aberration_range_change_allowed` (Table 6-4: `Peak_Calculation_Step` for `lor_fwhm`, `gauss_fwhm`, `h1`, `h2`, `axial_conv`; 0.05 for `m1`, `m2`; 0.01 for `pv_lor`); buffer spacing `peak_buffer_step` = 500 × `Peak_Calculation_Step` (TR v5 §6.4, pp.29-30, checked (manual)) |
 | MAUD | ±30 HWHM (±15 FWHM) | 2.1 % | every evaluation, finite-difference columns included (checked (source)) |
 | RIETAN-FP | `PC`, read two ways: below 1 it is a fraction of each peak's own height, above 1 a half-width of ±PC × FWHM (the comments of a shipped `.ins` template, checked (manual)). No default; 0.002 in three of four shipped examples | 2.8 % at 0.002 | every evaluation (ran); `CHGPC` × `PC` sets the first cut in the hybrid step |
-| FullProf | `Wdt` × FWHM each side. The manual gives no default and says "typically 4 for Gaussian and 20-30 for Lorentzian", advising 20-30 or more for Lorentzian peaks (manual PDF pp.15, 75, checked (manual)); a run floors it at 3 (ran, earlier survey); examples 3-15, PbSO₄ 6 | 5.3 % at 6 (10.5 % at 3, 2.1 % at 15, 0.9 % at 30) | once per run, at the starting widths (`Ias = 0`, "reordering ... only at the first cycle", manual PDF p.68; ran); `Ias = 1` reorders every cycle |
+| FullProf | `Wdt` × FWHM each side. The manual gives no default and says "typically 4 for Gaussian and 20-30 for Lorentzian", advising 20-30 or more for Lorentzian peaks (manual PDF pp.15, 75, checked (manual)); a run floors it at 3 (ran, earlier survey); examples 3-15, PbSO₄ 6 | 5.3 % at 6 (10.5 % at 3, 2.1 % at 15, 0.9 % at 30) | once per run, at the starting widths (`Ias = 0`, "reordering ... only at the first cycle", manual PDF p.68; ran); `Ias = 1` reorders every cycle, though under `Jbt` = 2 the two gave bit-identical runs (§ A Le Bail fit in a group with extra reflections) |
 | GSAS-II | 50 FWHM below the peak, plus the axial term `shl`·\|cos 2θ\|, and 75 FWHM above; the two swap above 90° (`GSASIIpwd.getWidthsCW`, `GSASIIpwd.py:811-831`). There is no cut by peak height in the Rietveld path: GSAS-II's "Peak cutoff %" is a Fourier-map control (`GSASIIphsGUI.py:2462`) | 0.53 % | every evaluation, inside `getPowderProfile` (`GSASIIstrMath.py:4068-4078`, checked (source)) |
 | BGMN | no cut seen out to 22° from a peak | ~0 | not documented |
 | EasyDiffraction | none (cryspy sums every reflection over every point); the crysfml calculator uses 30 FWHM | 0 (1.1 %) | every evaluation (checked (source)) |
@@ -189,7 +189,7 @@ is free from the current values, so a re-fit in one stage is what their users do
 
 | Program | Stopping rule | Default |
 |---|---|---|
-| rietx | the solver's `ftol` on the relative change in cost; intermediate stages at 1e-6 (`intermediate_ftol`), the last stage at the solver's 1e-9 | checked (source) |
+| rietx | intermediate stages on the relative change in cost at 1e-6 (`intermediate_ftol`); the last declared stage and the closing stage, unless a stage declares its own `ftol`, once no free parameter's undamped Gauss-Newton shift reaches 0.1 of its esd (`shift_over_esd_tol`, WP-2317 R6, since 1.13.0) | checked (source) |
 | GSAS-II 5.8.4 | the relative change in χ², (χ²₀ − χ²₁)/χ²₀ < `min dM/M` = 0.001, tested every cycle, with `max cyc` = 3 cycles per `Refine` call (`GSASIIobj.py:20`; `GSASIImath.py:362, 374`; `GSASIImath.HessianLSQ`, `GSASIImath.py:164-432`) | checked (source) |
 | FullProf | every shift under `Eps` × its esd ("Forced termination when shifts < Eps × e.s.d. A reasonable value is Eps=0.2 or lower", manual PDF p.77, line 9); `NCY` cycles cap it; `Dum = 1` drops the test for profile-matching phases; `Dum = 2` stops at the first cycle where χ² rises | checked (manual) |
 | TOPAS | the change in χ² under `chi2_convergence_criteria` for three consecutive cycles, plus every `stop_when` attribute true (TR v5 p.96; v9 § 20.12); default 0.001, "sufficient for routine refinements", with 0.01-0.1 typical for structure determination (Durham wiki copy of the Technical Reference). Whether the change is relative is not stated | checked (manual) |
@@ -211,7 +211,7 @@ A test the field applies to the final cycle, separate from what stops a program.
 | IUCr checkCIF, test SHFSU01 | `_refine_ls_shift/su_max` above 0.05 raises alert C, above 0.10 alert B, above 0.20 alert A; a missing value raises a test-not-performed alert | search excerpt of `journals.iucr.org/services/cif/checking/SHFSU_01.html` only; the page itself 403s |
 | RIETAN-FP manual §17.8.3, citing Pecharsky & Zavalij | the IUCr asks \|Δx\|/σ ≤ 0.05 for single-crystal refinements; < 0.1 is satisfactory for powder data | checked (manual) |
 | CIF core dictionary | `_refine_ls.shift_over_su_max`: "the largest ratio of the final least-squares parameter shift to the final standard uncertainty"; `_max_lt` for a ratio too small to measure | checked (manual) |
-| rietx | reports `Statistics.max_shift_over_esd`, writes `_refine_ls_shift/su_max`, and words one report sentence against `MAX_SHIFT_CONVERGED` = 0.1; it stops on `ftol`, not on shift/esd | checked (source) |
+| rietx | reports `Statistics.max_shift_over_esd`, writes `_refine_ls_shift/su_max`, and words one report sentence against `MAX_SHIFT_CONVERGED` = 0.1; since 1.13.0 its last declared stage also stops on that test (row above) | checked (source) |
 
 ### How far one iteration may move a parameter
 
@@ -805,6 +805,24 @@ The paper gives no timings.
 Not determined: TOPAS v9 and its Pawley overlap rule, FullProf's current manual, the Profex
 5.7.2 manual. MAUD, BGMN and RIETAN-FP were not run.
 
+### What a cycle costs on a large cell, and what each program leaves free
+
+Ran 2026-11-30 for WP-2317's cross-code timing on the bench case `bigcell-pawley`: Nb₁₈W₁₆O₉₃ (COD 2107344), Pbam, 12.2 × 36.7 × 3.95 Å, simulated Cu Kα₁,₂ pattern, 2θ 5-90° at 0.02°, 4 250 points. Each program refined rietx's `mccusker_default` free set stage for stage and cumulatively: background, then zero, then the cell, then W, then U, V, X and Y. The intensities were free in every stage and the scale was held. The drivers are `docs/wp/2317-probe/gsas2_bigcell.py` and `fullprof_bigcell.py`; the full protocol and the timings are in the WP's handover entry of that date. One Mac (Apple M-series, 10 cores), shared with another runner, so the walls are ranges over interleaved repeats.
+
+| Program | Intensities carried | Overlaps | Positivity | Stop | Cycles | Seconds a cycle | Wall | Rwp |
+|---|---|---|---|---|---|---|---|---|
+| rietx 1.13.0 and main, Pawley | 886 columns (13 past the range ends) | near overlaps held by a restraint row toward equal F² | intensities bounded at 0 | each stage's own (R6's shift test on the last) | 38 Jacobians | 0.064-0.14 | 2.4-5.3 s (19 runs) | 0.0309 |
+| GSAS-II 5.8.4 Pawley | 873, tied to 806 variables | \|Δd\|/d < 1e-4 tied (mmm), then SVD drops what stays singular | none (`Pawley neg wt` 0): 349 of 873 ended negative | 0.1 % change in χ² | 47 | 1.4-3.7 | 64-174 s | 0.0379 |
+| FullProf 8.20 Le Bail (`Jbt` = 2) | 872, partitioned each cycle and restarted each stage | the start's ratio | a partition cannot go negative | every shift under 0.2 esd | 411, four of five stages at the 100-cycle cap | 0.61 | 252 s (one run) | not reached: Rwp 0.32 after the background stage, NaN at the last |
+| rietx main, Le Bail from FullProf's start (six-term background at the counts' 10th percentile) | partitioned between solves | the start's ratio | a partition cannot go negative | as the Pawley row | 25 Jacobians | 0.07 | 1.7-1.8 s (3 runs) | 0.0371 |
+
+What the runs show (ran):
+- The FullProf row measures the cost of a cycle and nothing else. The driver's start and stage chain did not bring FullProf to a fit, and the cause was not traced. The same start took rietx's Le Bail to Rwp 0.0371.
+- A GSAS-II cycle costs 10-60 times rietx's here, and grows with the intensity count: 0.96-1.56 s a cycle at 367 variables on WP-2317's first probe (35 cycles in 33.7-54.6 s), 1.4-3.7 s at 806. A cProfile of one 64 s run puts 15 s in the SVD that inverts the dense normal matrix (111 calls) and 37 s in the profile and its derivatives, evaluated reflection by reflection in Python (`GSASIIstrMath.getPowderProfile`, `getPowderProfileDerv`, `GSASIIpwd.getFCJVoigt3`). rietx evaluates its profile in compiled kernels and appends the intensities to the step as their own bounded block (`model.forward.PawleyBlock`).
+- GSAS-II's Pawley has no positivity by default. On a simulated pattern with every true intensity positive, 40 % of its intensities ended negative. Its Rwp is still higher than rietx's, and its cell stayed within 40 ppm of a start 500 ppm off.
+- GSAS-II and TOPAS take the square root in Stephens' (1999) strain width unconstrained or clamped (§ Stephens anisotropic strain below). rietx alone holds the cone, as linear inequalities inside each LM step. With a Stephens block free, that step is one dense least-distance problem over every column, the intensities and their bounds included (`optimize.lm._solve_constrained_step`, read, not timed on this case).
+- No other program surveyed stops on the intensities themselves. GSAS-II stops on χ², FullProf on the shifts of the refined parameters, which in Le Bail excludes the intensities. rietx's shift test reads every free column, the Pawley intensities included.
+
 ### How a refinement with an extraction in every cycle ends
 
 Surveyed 2026-11-28 for WP-2316 (practice research). The question was how a program that
@@ -845,6 +863,52 @@ derivative of the intensities into the Jacobian. Rodríguez-Carvajal (1993), *Ph
 55, which FullProf's manual cites for its profile-matching algorithm (PDF p.14), states the
 extraction as a fixed-point iteration refined "simultaneously with the usual LS procedure"
 (pp.58-59). It gives no schedule of passes per cycle and no stopping rule.
+
+### A Le Bail fit in a group with extra reflections
+
+Measured 2026-11-29 by rietx-bench for WP-2316 (macOS arm64; ran). The pattern is rietx
+tutorial 03's synthetic aragonite (CaCO₃, COD 9000229, true group Pmcn). It was simulated
+with Cu Kα, no axial asymmetry and the tanθ Lorentzian width term at zero. Each program
+Le Bail-fit the indexed cell in Pmmm and in Pmcn. Pmmm keeps the reflections that Pmcn's
+glides remove. The tanθ term is Y in rietx and GSAS-II and X in FullProf. The table gives
+it in degrees, with its esd.
+
+| Program | In Pmmm | In Pmcn |
+|---|---|---|
+| rietx 1.13.0.dev0 | −0.0202(59) at the default; after six passes +0.0014(76) at 2 % windows and +0.0060(46) at 0.1 % | −0.0142(36) after one pass, +0.0118(31) after six |
+| GSAS-II 5.8.4 | −0.074(6) at its own cut of 50 FWHM below and 75 above, Rwp 10.6 %; +0.0005(30) at 6 FWHM | −0.0001(29) at its own cut |
+| FullProf 8.20, `Jbt` = 2 | on its floor at 0 with `Wdt` = 6; +0.051(2) with `Wdt` = 20 | +0.0011(1) with `Wdt` = 20 |
+| RIETAN-FP 3.12, `NMODE` = 4 | not usable: the Gaussian W refined to about 6e-4 against the true 0.004 | the same |
+
+rietx's Rietveld fit with the true structure lands at +0.0020(29) at 2 % windows and
++0.0013(27) at 0.1 %. A second pattern simulated with complete tails gave the same Le Bail
+values within an esd, in rietx and in GSAS-II. MAUD, BGMN and EasyDiffraction have no Le
+Bail mode that rietx-bench drives.
+
+Defects found on the way (ran unless marked):
+- FullProf resets a negative starting X or Y to 0.001 and keeps X ≥ 0 while refining, so
+  its esd at that floor is not a measurement and a test of X against zero is one-sided.
+- FullProf's `Ias` = 0 and `Ias` = 1 gave bit-identical profile-matching runs, from two
+  starts at `Wdt` = 6.
+- FullProf at a relaxation factor of 1.0 diverged from rietx's starting widths (X reached
+  4.1), and at 0.5 it converged.
+- GSAS-II's scripted Le Bail raises `KeyError: 'RefList'` until `G2strMain.Refine` has
+  run once with `newLeBail=True`, and `G2Project.refine` never passes that flag
+  (`GSASIIscriptable.py:1647`, `GSASIIstrIO.py:3131`; checked (source)).
+- In the bench's GSAS-II driver the intensities moved once per `Refine` call. That
+  differs from the source reading above, a pass at each Hessian build, and the two were
+  not reconciled.
+- RIETAN-FP 3.12 reads its Le Bail keywords in an order that differs from the manual's
+  block: `INCMULT` is not read, `INCLH` and `MEP` come after `NOPT`, and `PC` comes
+  before `NSFF`.
+- A RIETAN-FP restart with `NSFF` = 1, which reads the previous run's intensities, wrote
+  no output.
+
+What it adds up to. In the group with extra reflections no program returns the true
+width. The answer follows the peak cut in GSAS-II and FullProf and the pass count in
+rietx. So a Le Bail check's profile terms in such a group are not a measurement. In the
+true group GSAS-II lands within an esd of zero and FullProf within 0.0011°. rietx's Y
+still walks 0.026° over six passes there.
 
 ### Accidental overlaps during extraction
 
@@ -1873,6 +1937,111 @@ number, and keeps stored constraints on hidden random ids. Neither manual states
 label does. The survey informs WP-2140's choice between label paths and renumbered index paths;
 the WP holds the measurement.
 
+
+## The tuned constants of a search
+
+Surveyed 2026-11-29 for WP-2238's search-heuristic clause (`generality.md` § The rule), one
+agent, papers, manuals and documentation. The question is how practice accepts the tuned
+constants of an exploratory search (indexing, direct-space solution, solvers elsewhere), and
+where it separates a constant that shapes the search from one that decides the answer. The full
+survey, with a mark on every claim, is
+`docs/wp/2238-hindcast/search-heuristics-practice.md`.
+
+| Topic | Practice | Mark |
+|---|---|---|
+| How a crystallographic search default is tuned | DASH's three annealing settings were tuned with irace on 40 structures and validated on 61 it never saw, replacing defaults that had stood since 1999 on one dataset (Kabova et al. 2017) | checked (manual) |
+| What success means | the share of annealing runs reaching the global minimum, each hit confirmed against the reference structure, with answer quality (RMSD) checked not to drop (Kabova et al. 2017) | checked (manual) |
+| Evidence for a default, elsewhere | tune on some instances, test on others never used for the choice; many seeds per instance; check every returned answer (Eggensperger, Lindauer & Hutter 2019 §§ 2.2, 3.1, 4.1, 5.1) | checked (manual) |
+| Shapes the search against decides the answer | never tune "parameters that control whether a run is counted as successful (such as the allowed optimality gap)" (Eggensperger et al. 2019 § 5.7). The seventh CSP blind test scored generation apart from ranking (Hunnisett et al. 2024). Machine translation separates search errors from model errors (Stahlberg & Byrne 2019, abstract) | checked (manual) |
+| A stop on a limit | always a reported status: Gurobi's TIME_LIMIT, NODE_LIMIT, SOLUTION_LIMIT; a SAT solver's UNKNOWN; DICVOL exhaustive only "within the input limits". No surveyed program counts what a cap discarded | checked (manual) |
+| A stochastic search's completeness | none exists, so repeat runs stand in: "if you find repeatedly the same solution, then that should be it" (FOX manual) | checked (manual) |
+| An early stop picks the answer | DICVOL06 dropped its stop at the first acceptable cell and scans the whole volume range (ITC Vol. H § 3.4.4.2(c)) | checked (manual) |
+| How large a benchmark | DICVOL04 tested on about 140 patterns; running defaults on a hard case is "not correct practice" (Boultif & Louër 2004). Configuration work uses hundreds to thousands. Unsettled | checked (manual) |
+| One benchmark is one family | the bethanechol round robin ranks indexing programs for that compound only (Bergmann et al. 2004) | checked (manual) |
+| Benchmark drift | benchmarks drift toward problems current methods solve; vary the factor a setting depends on with generated instances (Hooker 1995); refresh benchmarks (Bartz-Beielstein et al. 2020) | checked (manual) |
+| Cost | an aggregate that counts failed runs, such as expected running time or PAR10 (Bartz-Beielstein et al. 2020 § 5); evaluations rather than wall clock (COCO) | checked (manual); COCO recall |
+| Who approves a search default | no field names a role. Not found | not found |
+
+### Practice adds up to
+
+A search default is accepted on a benchmark of known answers, with every hit checked, tested on
+cases the tuning never saw, and measured over many seeds where the search is randomised. A stop
+on a limit is a reported status everywhere. Constants that decide what counts as success are kept
+apart from those that steer the search, in configuration practice and in blind tests alike.
+Recall only, not checked: TOPAS, GSAS-II and EXPO annealing defaults; Johnson (2002); CASP rules.
+
+## A structure-free phase beside a structural one
+
+Surveyed 2026-11-30 for WP-2321.
+
+Evidence labels: **checked (source)** is code read in a source tree, **checked (manual)** is a manual or reference page read, **ran** is a run of the program (none were made), **inferred** is a reading that no page or line states.
+
+| Program | Mixed in one fit | Where the mode is set | The structure-free phase in QPA | PONKCS | Internal standard / amorphous |
+|---|---|---|---|---|---|
+| TOPAS 9 | Yes. `str`, `hkl_Is`, `xo_Is` and `d_Is` phases sit in one `xdd`. | Per phase, by phase type. In an `hkl_Is` phase, `lebail 1` makes it Le Bail and its absence makes it Pawley. | No weight percent for a non-`str` phase until the user defines one. A `dummy_str` linked to the phase's scale (quant-6.inp), or `MVW(m, v, w)` on an `xo_Is` phase, supplies cell mass and volume. | Not named in the reference. The mechanism exists: `xo_Is` or `hkl_Is` phase, a calibrated mass-volume constant, `dummy_str` link. | `spiked_phase_measured_weight_percent` gives `weight_percent_amorphous`. A `dummy_str` can carry a known amorphous composition. `degree_of_crystallinity` from areas. External standard by macro `K_Factor_*`. |
+| GSAS-II 5.8.4 | Yes. Pawley is per phase; Le Bail is per phase-histogram. | Phase > General: "Do Pawley refinement?" (`doPawley`). Phase > Data tab, per histogram: Le Bail button (`LeBail`). | Pawley phase: skipped in the mass-fraction sums. Le Bail phase: no weight fraction printed, but its mass times stored scale still enters the normaliser. | Not found. | Not found. |
+| FullProf 8.20 | Yes, by the manual's wording. | Per phase, `Jbt` on line 19 of that phase's block. 2 = profile matching with fixed scale and refined intensities. 3 = fixed relative intensities, refined scale. | `ATZ` (line 19) is a user coefficient for the weight percent. The manual's weight-fraction formula assumes Z, M, V known. For `Jbt` = 2 the manual says nothing. | Not named. `Jbt` = 3 with a fixed intensity file is the nearest mechanism. | No keyword found. |
+| MAUD 3.07 | Yes, by the class structure. | Per phase, subordinate model `_riet_structure_factor_extractor` (default "Le Bail"). | Not checked. | Not checked. | Not checked. |
+
+### TOPAS
+
+The Technical Reference calls `str`, `xo_Is`, `d_Is` and `hkl_Is` "phases", and lists them as alternatives inside one `xdd` (**checked (manual)**; reference text near "str, xo_Is, d_Is and hkl_Is are referred to as phases"). The `hkl_Is` phase generates hkl positions from a space group and gives each reflection an intensity parameter that starts at 1. If `lebail` is not defined, those intensities get the refinement code `@`, so the phase is a Pawley phase. With `lebail 1` they are extracted by the Le Bail iteration (**checked (manual)**; entries `hkl_Is` and "Pawley and Le Bail extraction", examples lebail1.inp and pawley1.inp). The choice therefore lives in the phase block. A `str` phase and an `hkl_Is` phase can share a pattern. I did not run a fit to confirm that both appear in one `xdd` without complaint, but the reference describes the phases as interchangeable members of one list (**inferred** for the run, **checked (manual)** for the listing).
+
+Quantification is defined for `str` phases by w_p = Q_p / sum Q, with Q_p = S_p M_p V_p / B_p (S scale, M cell mass, V cell volume, B Brindley factor), (**checked (manual)**, "QUANT Keywords"). The reference states that a phase without lattice parameters or sites needs `cell_volume`, `cell_mass` and `phase_MAC` defined for weight percent to be calculated, and shows `xo_Is` with `MVW(654, 230, 0)` as valid. "This allows for the incorporation of non-structural phases in quantitative analysis" (**checked (manual)**, Brindley section). For `hkl_Is` the reference gives a different route. "If a calibration constant has been determined relating the hkl_Is intensities to the scale parameter of the hkl_Is phase", a `dummy_str` with `scale = hkl_scale;` and `MVW(0,0,0)` carries the quantification (**checked (manual)**, "Quant using hkl_Is or other non-str phases", quant-6.inp). The `dummy_str` mass and volume come from its chemistry and cell, so the calibration constant is folded into the relation between the two scales. The reference does not say how the constant is determined.
+
+PONKCS is absent by name (zero hits for the string in the extracted reference). Bruker's own slides give the TOPAS input for a peaks phase: an `xo_Is` phase with `MVW(394.583, 1.0000, 52.404)`, refinable scale, and fixed `xo` and `I` pairs (**checked (secondary source)**, Bruker slides at the eighth ICDD Pharmaceutical Powder X-ray Diffraction Symposium, listed under Scarlett & Madsen below). In that example the mass slot of `MVW` carries the calibrated product and the volume slot is 1.0.
+
+Internal standard and amorphous content are spelled `spiked_phase_measured_weight_percent` (the known weight percent of the spike in the mixture), which yields `weight_percent_amorphous`, `corrected_weight_percent` and a corrected elemental composition (**checked (manual)**, QUANT keywords and "Amorphous phase composition"). Only one phase per `xdd` may carry the spike. A known amorphous chemistry is described by a `dummy_str` with `Known_Weight_Percent(w)` and `MVW(0,0,0)`. `degree_of_crystallinity` is 100 x crystalline area / (crystalline + amorphous area), with phases marked `amorphous_phase` counted as amorphous. The external-standard method of O'Connor and Raven (1988) is shipped as macros (`K_Factor_MAC_K`, `K_Factor_WP`).
+
+### GSAS-II 5.8.4
+
+Pawley is a phase flag, `General['doPawley']`. Le Bail is a phase-histogram flag, `Phases[p]['Histograms'][h]['LeBail']`. Both are read in `GSASIIstrIO.py:3019-3027`. A Pawley phase sets its Le Bail flag to False ("Pawley supercedes LeBail", line 3020). Any other phase takes the stored per-histogram value (line 3027), so a Le Bail phase and a Rietveld phase can share a histogram, and the same phase can be Le Bail in one histogram and Rietveld in another (**checked (source)**). The forward model uses the flags per phase: `GSASIIstrMath.py:3782-3783` copies the extracted Fobs² into the calculated column when `LeBail` is set, and `GSASIIstrMath.py:4023` runs the structure-factor correction only when neither flag is set (**checked (source)**).
+
+The GUI controls are the "Do Pawley refinement?" checkbox (`GSASIIphsGUI.py:12418`, also `:2357`, in the Pawley sizer) and the "Start Le Bail extraction?" button on the phase's Data tab (`GSASIIddataGUI.py:955-960`, toggle at `:869-879`). Turning Pawley on clears the Le Bail flag in every histogram and the `newLeBail` control (`GSASIIphsGUI.py:2336-2338`, `:12481-12483`) (**checked (source)**). With Le Bail on, the scale ("Phase fraction") control is hidden and its refine flag is forced off (`GSASIIddataGUI.py:989-993`) (**checked (source)**).
+
+Weight fractions come from `calcMassFracs` (`GSASIIstrMath.py:5204-5266`), called at `GSASIIstrIO.py:3601`. The first loop skips magnetic and Pawley phases and sums mass x scale over the rest (`:5224-5232`). It does not test the Le Bail flag. So a Le Bail phase that has atoms contributes its `General['Mass']` (summed from atoms, `GSASIIstrIO.py:2586, 2661`) times its stored, unrefined scale to the normaliser (**checked (source)** for the code path, **inferred** for the effect, since I did not run a mixed fit). The output writer then prints "Performed LeBail extraction" instead of a weight fraction for that phase (`GSASIIstrIO.py:3636-3637`) (**checked (source)**). A guard returns nothing when the mass sum is under 1.0, with the comment "no atoms; probable LeBail" (`:5250`). The Data-tab "Wt. fraction" label has no Le Bail or Pawley test (`GSASIIddataGUI.py:125-129`, via `GSASIIpwd.py:75-93`).
+
+A probable defect: the second loop's Pawley test reads `Phases[phase]` (`GSASIIstrMath.py:5247`) where the loop variable is `phasej`. `phase` is left over from the first loop. If the last phase of the first loop is Pawley, every phase is skipped and no fractions are returned. I did not run it (**checked (source)**, effect **inferred**). Per the project's rule, this belongs in the WP, not fixed anywhere.
+
+No PONKCS, internal-standard or amorphous-content code exists in the `*.py` files of the 5.8.4 tree (**checked (source)**, case-insensitive search for "ponkcs", "internal standard", "amorphous").
+
+### FullProf 8.20
+
+`Jbt` is on line 19 of each phase's block ("Structure factor model and refinement method for the phase", PDF p. 89). Values: 0 Rietveld; 2 profile matching with constant scale and refined intensities; -2 as 2 with |F| in the hkl file; 3 constant relative intensities with refinable scale (requires `Irf` = 2); -3 as 3 with |F| given; 4 rigid body; 5 conical magnetic; 10 and 15 combined cases (**checked (manual)**). Blocks of lines 18 to 46 repeat for every phase (PDF p. 87). The `Dum` flag text covers "some of the phases treated with Profile Matching modes", which assumes a fit with some phases in profile-matching mode and others not (**checked (manual)**, PDF p. 68). `Ias` is forced to 1 "if Jbt=2 for one phase" (PDF p. 68). Together they say that phases with different `Jbt` coexist. I did not run a mixed `.pcr` (**inferred** for "coexist without error").
+
+The manual states the profile-matching procedure: for `Jbt` = 2 the scale is not allowed to vary and all hkl allowed by the space group are included. For `Jbt` = 3 the intensities are fixed and the scale varies, and the run is faster because no structure factors are computed (PDF p. 15) (**checked (manual)**). `Jbt` = -3 with `Irf` = 2 and a file of Fcalc values (`Hkl` = 5 output) is described as a way to do quantitative analysis without recalculating structure factors (PDF p. 11) (**checked (manual)**).
+
+QPA is W_j = S_j Z_j M_j V_j / t_j divided by the same sum over phases, with Brindley factor t (PDF p. 31), and `ATZ` is the per-phase coefficient Z M_w f² / t (PDF p. 91) (**checked (manual)**). The manual's QPA section requires "structure factors must be correctly calculated" (PDF p. 31). It says nothing about a `Jbt` = 2 phase in this sum, where the scale is held. A weight fraction from a profile-matched phase would need the user to supply `ATZ` and a meaningful scale, which `Jbt` = 3 allows (**inferred**). The manual gives no calibration procedure and does not name PONKCS. It has no entry for an amorphous content or an internal standard (zero hits for "amorphous" and "internal standard" in the converted text of all 7095 lines).
+
+### MAUD 3.07
+
+The phase class lists `_riet_structure_factor_extractor` among its subordinate models (`Phase.java:74-75, 102-103`), with `structureFactorExtractorID = 10` (`:141`) and a default of "Le Bail" (`:338`). The Le Bail class is `StructureFactorLeBailExtractor` (`sfm/`), with controls `_riet_lebail_iteration_max`, `_riet_lebail_error_max`, `_riet_lebail_range_factor`, `_riet_lebail_use_bkg`, `_riet_lebail_summation_delta` and `_riet_lebail_use_previous_factors` (**checked (source)**, v3.07). The extractor choice is per phase, so phases with different extractors share one analysis (**inferred** from the class layout). Weight fraction, PONKCS and amorphous handling were not examined.
+
+### Scarlett & Madsen (2006)
+
+Read 2026-11-30 from the PDF in Yue's Zotero library (journal pp. 278-284). No checked conversion existed, so the numbers below are read from the page images and are not cross-checked. Every bias is read off a plot, to about 0.05 wt% (**checked (paper)**).
+
+The method keeps Hill & Howard's (1987) weight fraction, W_α = S_α(ZMV)_α / Σ_k S_k(ZMV)_k (eq. 1, p. 279). It replaces the unknown phase's ZMV with an empirical "phase constant" (p. 279). The unknown is a set of peaks scaled as one entity (p. 279). Where the phase indexes it is an "hkl phase": positions from the cell and space group, intensities from a Le Bail fit of the pure phase (p. 279, p. 281). Where it does not index it is a "peaks phase" from peak fitting, its peak widths tied to one size codeword (p. 281). Intensities measured elsewhere first have the Lorentz-polarisation factor divided out (eqs. 3 and 4, p. 279). The calibration mixture holds weighed amounts W_α of the unknown and W_s of a standard of known structure (eq. 5, p. 280):
+
+(ZMV)_α = (W_α/W_s)·(S_s/S_α)·(ZMV)_s (eq. 6, p. 280).
+
+The constant "has no physical meaning", and TOPAS takes it with V set to 1 (p. 280). For an hkl phase the cell gives V, so (ZM)_α = (W_α/W_s)·(S_s/S_α)·(ZMV)_s/V_α (eq. 9, p. 282). A measured density gives a "true" ZM (eq. 7), and rescaling the intensities by ZM_true/ZM_α is "purely cosmetic" (p. 280). The method needs three things (p. 279): a pure specimen of the phase, or one where it is the main phase; a mixture where the unknown and an internal standard can both be quantified; and an unknown that does not vary much from that specimen.
+
+Example 1 (pp. 280-282) is the IUCr CPD round robin's sample 1. Corundum is the unknown, fluorite a known impurity, and zincite the standard, at 15.25 wt% in mixture 1e. Table I gives 1e's weighed amounts (corundum 55.12, fluorite 29.62, zincite 15.25 wt%) and refined scales (0.352001, 0.004444, 0.015053). It also gives ZM and V for fluorite (312.2, 163.1 Å³) and zincite (162.8, 47.609 Å³). Calibrated on 1e and applied to all eight mixtures, the hkl phase's bias (weighed minus measured) stays within about ±0.35 wt% for all three phases (Fig. 4). The peaks phase stays within about −0.45 to +0.6 wt% (Fig. 5); its largest is corundum at 27 wt%. Example 2 (pp. 282-284) is nontronite, a clay whose published structure misplaces its first peak, calibrated on a 50/50 mixture with corundum. Its bias reaches about 2.1 wt% (Fig. 8), which the authors call "not excessive" given the mineral's variability.
+
+Bruker's slides at the eighth ICDD Pharmaceutical Powder X-ray Diffraction Symposium add one figure, from a secondary source. A blast-furnace slag in three cement mixtures at 25.0, 67.0 and 72.0 wt% was measured at 25.1, 67.2 and 71.7 wt%, with a standard deviation of 0.2 wt% over five runs.
+
+### Practice adds up to
+
+rietx sets the mode per fit (`Refinement.fit(mode=...)`). TOPAS sets it per phase by phase type, GSAS-II per phase (Pawley) or phase-histogram (Le Bail), FullProf per phase (`Jbt`), MAUD per phase (extractor). Four programs mix modes in one fit; none sets it per fit. In both TOPAS and GSAS-II a structure-free phase has no weight fraction of its own accord, so the user supplies the mass and volume (TOPAS) or accepts a normaliser that includes or skips it (GSAS-II).
+
+Not determined:
+- Whether TOPAS runs a `str` phase and an `hkl_Is` phase in one `xdd` with no warning (read, not run), and what the GUI shows.
+- The GSAS-II effect of a Le Bail phase on the other phases' weight fractions, and the stale-variable behaviour at `GSASIIstrMath.py:5247` (read, not run).
+- FullProf's handling of a `Jbt` = 2 phase inside the QPA sum, and whether a mixed-`Jbt` `.pcr` runs cleanly (manual read only).
+- MAUD's weight-fraction computation, PONKCS support and amorphous handling.
+- How TOPAS users derive the calibration constant in the reference's own words (the reference states a constant "has been determined" without describing it).
+
 ## Sources
 
 Line numbers are at the versions above. RIETAN-FP's and FullProf's manuals are cited by
@@ -1947,3 +2116,21 @@ Naming an atom (WP-2140, read 2026-11-16):
 - TOPAS Technical Reference v6 (PDF, read by page): p. 10-11 (§ 2.1, § 2.3), p. 95 (§ 10.18, Table 10-3), p. 105 (§ 10.22.7), p. 108 (§ 10.23.2), p. 117, p. 119-120 (`atomic_interaction`), p. 140-142 (§ 11.2), p. 160 (§ 12.2.9, signatures only)
 - GSAS-II user help pages (advancedphotonsource.github.io, the help directory): `phaseatoms.html`, `phasedrawatoms.html` (§ Atom Selection, § Restraints menu), `commontreeitems.html` (§ Constraints, § Restraints)
 - GSAS-II documentation, https://gsas-ii.readthedocs.io/en/latest/: `objvarorg.html` § 3.2, § 3.3.6.1; `GSASIIobj.html` § 5.1 (`G2VarObj`, `AtomIdLookup`, `MakeUniqueLabel`); `GSASIImapvars.html` § 11.3, § 11.6; `GSASIIscriptable.html` (`G2Phase.addDistRestraint`, `G2Phase.atom`, `set_refinements`)
+
+- Search constants (2026-11-29): Kabova, Cole, Korb, López-Ibáñez, Williams & Shankland (2017),
+  *J. Appl. Cryst.* 50, 1411-1420. Eggensperger, Lindauer & Hutter (2019), *JAIR* 64, 861-893.
+  Hunnisett, Nyman et al. (2024), *Acta Cryst. B* 80, 517-547. Stahlberg & Byrne (2019),
+  EMNLP-IJCNLP, 3356-3362. Boultif & Louër (2004), *J. Appl. Cryst.* 37, 724-731. Bergmann,
+  Le Bail, Shirley & Zlokazov (2004), *Z. Kristallogr.* 219, 783-790. Hooker (1995), *J.
+  Heuristics* 1, 33-42. Bartz-Beielstein et al. (2020), arXiv 2007.03488. Altomare et al., ITC
+  Vol. H ch. 3.4. Gurobi reference (status codes, MIPGap, PoolSolutions). SAT Competition 2024
+  rules. FOX manual, objcryst-fox.readthedocs.io, manual-algorithms.
+
+A structure-free phase beside a structural one (WP-2321, read 2026-11-30):
+
+- TOPAS Technical Reference v9, https://topas-academic.com/technical_reference, decoded plain text: the phase list (`str`, `xo_Is`, `d_Is`, `hkl_Is`), `hkl_Is`, "Pawley and Le Bail extraction", QUANT keywords, the Brindley section (`MVW` on an `xo_Is` phase), "Quant using hkl_Is or other non-str phases" (quant-6.inp), "Amorphous phase composition"
+- GSAS-II 5.8.4, `~/Code/rietx-bench/tools/gsas2/GSAS-II-5.8.4/GSASII/`: `GSASIIstrIO.py:3019-3027` (the two flags), `:3601`, `:3636-3637`; `GSASIIstrMath.py:3782-3783`, `:4023`, `:5204-5266` (`calcMassFracs`; the stale `phase` at `:5247`); `GSASIIphsGUI.py:2336-2338`, `:12418`, `:12481-12483`; `GSASIIddataGUI.py:125-129`, `:869-879`, `:955-960`, `:989-993`
+- FullProf 8.20 manual `~/Code/rietx-bench/tools/fullprof/files/Docs/FullProf_Manual.pdf`: PDF pp. 11, 15, 31, 68, 87, 89, 91
+- MAUD 3.07, github `luttero/maud` tag v3.07: `Phase.java:74-75, 102-103, 141, 338`; `sfm/StructureFactorLeBailExtractor`
+- Scarlett, N. V. Y. & Madsen, I. C. (2006), *Powder Diffr.* 21, 278-284, read from the PDF (eqs. 1-9, Table I, Figs. 4, 5 and 8)
+- Bruker AXS, "PONKCS", slides at the eighth ICDD Pharmaceutical Powder X-ray Diffraction Symposium (secondary source; its one slag figure only)

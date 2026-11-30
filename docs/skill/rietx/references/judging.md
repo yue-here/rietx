@@ -433,8 +433,8 @@ into those checks. None of them is a fit statistic, and §4b named none of them.
 
 Two are now the package's:
 
-- **The cold-refit check is `verify_steps=k`.** Each of the *k* largest steps'
-  two patterns are refitted cold and independently, and the step's `cold_ratio`
+- **The cold-refit check is `verify_steps=k`.** The *k* pattern pairs with the
+  largest steps are refitted cold and independently, and each row's `cold_ratio`
   becomes the cold step over the chain's (1.0 a real step, 0 the chain's).
   Measured on that ramp, reproducing the run's own protocol: the chain takes
   11.6–12.0 s and the check adds 1–5 % (12.1–12.2 s) for four flagged steps over

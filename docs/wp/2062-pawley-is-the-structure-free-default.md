@@ -202,7 +202,7 @@ above, which come from lab and synchrotron single-phase patterns
   and 5. A bug task beside the two absolute floors below.
 - **2026-11-27, from WP-2317: on a large cell Pawley is 3-7× faster than Le Bail
   and lands at a third of its Rwp.**
-  - Measured on a synthetic 12 × 36 × 4 Å cell (one run each, Linux, `[dev]`):
+  - Measured on a synthetic large cell (one run each, Linux, `[dev]`):
     Pawley 23.7 s, Rwp 0.045 against Le Bail 154.9 s, Rwp 0.151 at 899
     reflections; Pawley 125.4 s, 0.042 against Le Bail 351.8 s, 0.145 at 1 601.
   - WP-2317 puts Rule 5's Le Bail fence (R3) to the maintainer, including
@@ -387,6 +387,15 @@ above, which come from lab and synchrotron single-phase patterns
   monoclinic C, 944 columns, 1882 of 1888 products, 12 s; a shifted ILU
   fixed it offline but slowed FAP.XRA's real fit), and the panel scoring
   that spends `quick`'s reserve is WP-2063's.
+- **From WP-2315, 2026-11-30 (4th session): the sparse step takes a complete
+  factor.** Below `PAWLEY_SPARSE_DENSITY` the projected CG's incomplete LU is
+  gone. The sparse free block is factored exactly (SuperLU, symmetric mode),
+  shifted as the dense block is, with the dense path's face Newton step and
+  projected search. A user's 41° large-cell Pawley fit went from 95.3-98.4 s to
+  12.9-13.0 s at the same Rwp, and no step solve there now runs to its budget (57 of
+  66 did). This answers the note above about the ILU path's singular face only
+  in part: FAP as monoclinic C (944 columns) was not re-run, since its candidate
+  list is not on the tree. WP-2315's 4th-session entry has the numbers.
 - **From WP-2063, 2026-11-01: a Pawley step now stops on its cancel, so its
   cost shows as unvalidated candidates rather than an overrun.** One LM step
   on 11-BM NAC's cI metric described as tP (4552 reflections) refactorised
