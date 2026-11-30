@@ -354,7 +354,8 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
             "`axial_hl`: swapping the two gives the same pattern. Refined from zero (or "
             "from a positive lower bound it sits on), it starts at 0.02, or at 0.01 "
             "when `axial_hl` already sits at 0.02, where the fit can see which way to "
-            "move it (see `axial_hl`)."
+            "move it (see `axial_hl`). `Refinement.suggest` scores it from that start "
+            "too."
         ),
         unit=None, default="0.0",
         typical="0.01-0.05",
@@ -373,7 +374,8 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
             "and integration points sized for a ratio of 0.02, so the curve differs from the same model with "
             "both held by up to about 5e-5 of the strongest peak. Refined from zero (or "
             "from a positive lower bound it sits on), it starts at 0.01, or at 0.02 "
-            "when `axial_sl` already sits at 0.01."
+            "when `axial_sl` already sits at 0.01. `Refinement.suggest` scores it from "
+            "that start too."
         ),
         unit=None, default="0.0",
         typical="0.01-0.05",

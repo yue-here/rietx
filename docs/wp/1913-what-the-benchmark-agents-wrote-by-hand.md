@@ -121,7 +121,7 @@ once PR #1372 (WP-1955's aperture lift) settles it.
 - [ ] `help.py` and Manual Part 1 for every new public name (the api-surface
       partition fails until each is documented).
 - [ ] Tests (unit; no acceptance dataset needed).
-- [ ] The seed ask: `suggest` probes the FCJ axial term at the plan's seed
+- [x] The seed ask: `suggest` probes the FCJ axial term at the plan's seed
       constant, after PR #1372 merges (the 2026-11-16 consent item).
 - [ ] Skill: `SKILL.md:193` teaches the by-hand ties. Replace that sentence
       with the verb at no net growth, since the body is over its budget
@@ -149,6 +149,13 @@ set it replaces, to the same numbers. `.esd` on a `RefinedParameter` names
   tiny column is live).
 
 ## Handover log
+
+- **2026-11-30** — The seed ask is done (WP-1955 task 8 carries the
+  measurement): `suggest` probes an FCJ axial ratio on zero at the start a
+  stage takes, 0.02 for S/L and 0.01 for H/L, reported `seeded=True`. Context's
+  "without leverage" predates PR #1372: since its exact column the pair was
+  scored, but low (second to the zero and displacement tie, at 0.63 to 0.81
+  of the refit's Δχ²); seeded it leads at 0.75 to 0.98, never above.
 
 - **2026-11-18** — a caller whose model asks for free coordinates on several
   fully fixed special positions now hears about all of them in one refusal,

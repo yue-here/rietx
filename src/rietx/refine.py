@@ -4763,9 +4763,9 @@ class Refinement:
         (*considering* freeing is not a refinement move), and
         ``result_``/working state are untouched.
 
-        Surface roughness on its floor and a Stephens block at S ≡ 0 are
-        probed from their stage's seed (``seeded=True``, ``seed_value`` says
-        from where).  A width on its floor is probed where it is, from its
+        Surface roughness on its floor, a Stephens block at S ≡ 0 and an FCJ
+        axial ratio on zero are probed from where their stage would start
+        (``seeded=True``, ``seed_value`` says from where).  A width on its floor is probed where it is, from its
         physical column (``strategy.suggest`` has the measurement).  The
         seeds live in a **second** build whose only
         contribution is those candidates' columns: the residual, the free
@@ -4882,10 +4882,11 @@ class Refinement:
         blocks_now = blocks[0]
         fp = table.free_paths
 
-        # build 2 — two kinds of floor candidate only.  A Stephens block at
-        # S ≡ 0 (√'s unbounded slope) and Suortti roughness at b = 0 (the
-        # identity) are scored from the seeded state a stage would start such
-        # a solve at, so those columns (and only those) come from build 2.
+        # build 2 — three kinds of floor candidate only.  A Stephens block at
+        # S ≡ 0 (√'s unbounded slope), Suortti roughness at b = 0 (the
+        # identity) and an FCJ aperture on zero (a nearly zero column) are
+        # scored from the seeded state a stage would start such a solve at,
+        # so those columns (and only those) come from build 2.
         # A width on its floor stays in build 1.  Its column there is the
         # physical one (WP-1938), and probed from a 1e-3 seed it led the list
         # with gains no refit realised (``strategy.suggest`` has the numbers).

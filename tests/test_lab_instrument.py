@@ -645,6 +645,76 @@ def test_an_aperture_an_earlier_stage_refined_is_not_lifted_again():
     assert res.stages[1].seeded == {}
 
 
+_SUGGEST_BASE = ["phases.*.scale", "instrument.background.*", "instrument.profile.w"]
+
+
+def _suggest_on_zero_apertures(truth, seed, exclude=()):
+    """``_noisy_rutile_pair`` converged with the apertures held on zero, its
+    weighted SSR, and ``suggest``'s answer there."""
+    start, data = _noisy_rutile_pair(truth, seed)
+    start.set_vary(["*"], False)
+    start.set_vary(_SUGGEST_BASE, True)
+    start.run_stage(data, rx.Stage("base", _SUGGEST_BASE, max_iter=60),
+                    telemetry=False)
+    res = start.suggest(data, top_n=50, exclude=list(exclude))
+    return start, data, res
+
+
+def _wssr(ref, data):
+    tt = np.asarray(data.two_theta)
+    resid = (np.asarray(data.intensity) - np.asarray(ref.predict(tt))) \
+        / np.asarray(data.sigma)
+    return float(resid @ resid)
+
+
+@pytest.mark.parametrize("truth", [(0.03, 0.02), (0.05, 0.01)])
+@pytest.mark.parametrize("route", ["pair", "sl"])
+def test_suggest_scores_an_aperture_on_zero_from_the_stages_lift(truth, route):
+    """WP-1955 task 8, WP-1913's seed ask: ``suggest`` scores an aperture on
+    zero at the start a stage freeing it takes (``axial_lift_start``), the
+    roughness and Stephens convention, and the gain it predicts is one a
+    refit realises.  ``route`` is the pair both on zero, or S/L alone with
+    H/L held there (``lab_bragg_brentano``'s route).
+
+    Before the seed the pair was scored from its exact column at zero: on
+    these data second to the {zero, displacement} tie, at 0.63 to 0.81 of the
+    Δχ² a refit reached (four noise seeds each, truths 0.03/0.02, 0.05/0.01
+    and 0.035/0.025).  Seeded it leads at 0.75 to 0.98 of it, never above.
+    The low end is S/L alone on 0.05/0.01: held at zero, H/L leaves S/L to
+    carry the whole asymmetry, and it ends at 0.051, far from its 0.02 start,
+    so a one-step prediction from there falls short of the refit.
+    """
+    exclude = [_HL] if route == "sl" else []
+    start, data, res = _suggest_on_zero_apertures(truth, 0, exclude)
+    top = {m.path: m for m in res.groups[0].members}
+    freed = [_SL] if route == "sl" else list(_AXIAL)
+    assert set(top) == set(freed), [m.path for g in res.groups[:2]
+                                    for m in g.members]
+    refit = rx.Refinement(start.structure, start.instrument)
+    refit.set_vary(["*"], False)
+    refit.set_vary([*_SUGGEST_BASE, *freed], True)
+    out = refit.run_stage(data, rx.Stage("axial", [*_SUGGEST_BASE, *freed],
+                                         max_iter=60), telemetry=False)
+    # the probe started where the stage did, and said so
+    assert all(m.seeded for m in top.values())
+    assert {p: m.seed_value for p, m in top.items()} == out.stages[-1].seeded
+    realised = _wssr(start, data) - _wssr(refit, data)
+    assert 0.7 * realised <= res.groups[0].gain <= realised, (
+        res.groups[0].gain, realised)
+
+
+@pytest.mark.parametrize("seed", range(4))
+def test_suggest_does_not_raise_an_aperture_the_data_lack(seed):
+    """The control (WP-1955 task 8's condition, "without manufacturing a
+    gain"): on data with S/L = H/L = 0 the seeded probe leaves both apertures
+    below the noise floor.  Measured: gains 0.00 to 1.02 against a floor of
+    9.4 to 9.8, where the width seed that ``strategy.suggest`` retired put
+    widths at the top with gains of 7e3 to 2e4 that no refit realised."""
+    _, _, res = _suggest_on_zero_apertures((0.0, 0.0), seed)
+    listed = [m.path for g in res.groups for m in g.members]
+    assert not set(listed) & set(_AXIAL), listed
+
+
 # ---------------------------------------------------------------------------
 # FCJ quadrature error over the claimed domain (WP-2002, B10)
 # ---------------------------------------------------------------------------

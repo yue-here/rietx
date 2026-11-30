@@ -188,7 +188,7 @@ when U and V are both zero beside W on its floor. It is the only other
       at `caglioti._MIN_GAMMA_G2` and the strict xfails that cite this WP
       (`test_fd_columns_hold_at_every_protocol_answer` on lab6 and cpd1a,
       `test_window_domain.py::test_the_closing_stage_meets_the_bar[lab6]`).
-- [ ] `Refinement.suggest` scores an aperture on zero from its exact,
+- [x] `Refinement.suggest` scores an aperture on zero from its exact,
       nearly zero column, while a stage freeing it now starts at 0.02.
       Measure whether it should score from the lifted state, as it does a
       roughness at b = 0, without manufacturing a gain (`strategy/suggest.py`
@@ -213,6 +213,20 @@ alone.
   **27**, 892-900.
 
 ## Handover log
+
+- **2026-11-30** — Task 8 measured and done: `suggest` now scores an aperture
+  on zero from the stage's lift (`axial_lift_start`, S/L first), in the
+  second probe build beside roughness and Stephens, with no constant of its
+  own. On synthetic rutile at lab counts (truths 0.03/0.02, 0.05/0.01,
+  0.035/0.025; four noise seeds each; both ratios free, or S/L alone with H/L
+  held) the exact column at zero put the pair second to the {zero,
+  displacement} tie at 0.63 to 0.81 of the Δχ² a refit realised; from the
+  lift it leads at 0.75 to 0.98, never above. On data with both at zero the
+  seeded gains are 0.00 to 1.02 against a noise floor of 9.4 to 9.8, so it
+  manufactures no gain. Tests: `test_suggest_scores_an_aperture_on_zero_from_the_stages_lift`
+  (fails on main: the tie leads) and the control
+  `test_suggest_does_not_raise_an_aperture_the_data_lack`. Task 6's rows are
+  untouched.
 
 - **2026-11-24** — Main went red after #1372 merged, on one test that
   asserted a fit lands a value on exactly 0. Nothing in the package was
