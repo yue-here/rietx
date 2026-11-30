@@ -427,7 +427,9 @@ imitate a flat background now has its own WP.
 - Added tests' cost, from that run's junit: 1.65 s over the 4, all in `tests/test_sequential.py`;
   the renamed one 1.64 s, the rest under 0.01 s. None joins the slow tail.
 - Series files with their slow tests (`test_sequential.py`, `test_acceptance_sequential.py`,
-  `test_magnetic_series.py`): see the line below this entry's *Next* once it lands.
+  `test_magnetic_series.py`) on `8078e4c37`: 229 passed, 0 failed, 4.3 min, alone on the
+  machine. The whole full selection was not run: outside these files nothing reads the changed
+  ranking or `verify_steps`, and the fast selection covered the rest.
 
 *Generality.* The judge weighed seven items: the five table changes, the σ fallback and the pair
 selection. None `fails`. Its report, unedited with an author's line under each finding, is
