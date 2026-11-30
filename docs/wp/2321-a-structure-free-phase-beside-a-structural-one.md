@@ -54,7 +54,7 @@ refines. The constant comes from one mixture of weighed amounts W_a of the phase
 W_s of a standard of known structure: (ZMV)_a = (W_a/W_s)·(S_s/S_a)·(ZMV)_s. The
 constant has no physical meaning. The method needs a pure specimen of the phase,
 and the phase in later samples must not differ much from it. This paragraph comes
-from Bruker's PPXRD-8 slides, a secondary source. The paper itself is not in the
+from Bruker's slides at an ICDD symposium, a secondary source. The paper itself is not in the
 library, so the first PONKCS task reads it. The slides' one accuracy figure is a
 slag in cement at 25.0, 67.0 and 72.0 wt%, measured at 25.1, 67.2 and 71.7 wt% with a
 standard deviation of 0.2 wt% over five runs.
