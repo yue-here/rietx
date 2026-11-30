@@ -480,9 +480,11 @@ def test_the_sparse_pawley_normal_equations_are_the_dense_ones(monkeypatch):
 def test_a_pawley_profile_held_for_rietveld_keeps_a_wrong_structure_out_of_the_widths():
     """The skill's §2 recipe (WP-2062, ruled 2026-11-30): fit Pawley, hold its
     profile, then fit Rietveld.  With boron moved off its site and La's Biso
-    four times too large, a direct Rietveld fit puts W 5 % below the truth;
-    Pawley's W is within 0.3 % of it (darwin/arm64, ``[dev]``), and the held
-    widths come through the Rietveld fit unchanged."""
+    six times too large, a direct Rietveld fit puts W 8 % below the truth;
+    Pawley's W is 0.3 % from it whatever the structure (darwin/arm64,
+    ``[dev]``), and the held widths come through the Rietveld fit unchanged.
+    The bars leave a margin near 10x: Pawley's error under 2 %, and under a
+    tenth of the direct fit's."""
     from tests.test_refine_synthetic import TRUE_W
 
     pattern = synthesize()
@@ -491,9 +493,9 @@ def test_a_pawley_profile_held_for_rietveld_keeps_a_wrong_structure_out_of_the_w
         s, ins = perturbed_models()
         for atom in s.phases[0].atoms:
             if atom.label.startswith("B"):
-                atom.x.value = 0.17
+                atom.x.value = 0.15
             else:
-                atom.biso.value = 2.0
+                atom.biso.value = 3.0
         return s, ins
 
     direct = Refinement(*wrong_structure(), history=False)
@@ -507,8 +509,10 @@ def test_a_pawley_profile_held_for_rietveld_keeps_a_wrong_structure_out_of_the_w
 
     assert result.status == "converged"
     assert ref.instrument.profile.w.value == pawley_w
-    assert abs(pawley_w / TRUE_W - 1) < 0.01
-    assert abs(direct.instrument.profile.w.value / TRUE_W - 1) > 0.03
+    pawley_error = abs(pawley_w / TRUE_W - 1)
+    direct_error = abs(direct.instrument.profile.w.value / TRUE_W - 1)
+    assert pawley_error < 0.02
+    assert pawley_error < 0.1 * direct_error
     assert any(d.code == "HOLD_BLOCKED_PLAN" for d in result.diagnostics)
 
 
