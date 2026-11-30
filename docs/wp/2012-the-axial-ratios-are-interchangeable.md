@@ -49,6 +49,37 @@ not these ratios. Finger, Cox and Jephcoat (1994, *J. Appl. Cryst.* **27**, 892)
 Read the paper for whether the symmetry is the model's or this implementation's before
 choosing a fix.
 
+### Inherited
+
+- **2026-11-30, from the issue triage (issue #1910).** Both lab presets hold H/L at its
+  stored value, and a pattern that declares no slit height leaves it at the constructor's 0.
+  The 2026-11-01 ruling's own text left that case open: "Its fit-quality cost on a real
+  instrument is not measured." #1910 measures it and asks for S/L = H/L tied when no height
+  is declared, with the hold kept for a declared one. *Checked against the tree at
+  `541f9d87e`.* The premise holds: `staged.py`'s two `lines_axial` stages free `axial_sl`
+  alone, `Geometry.axial_hl` defaults to 0, and `report/layer2.py`'s
+  `refine_axial_asymmetry` names S/L alone. At h = 0 the FCJ weight is the uniform limit over
+  [0, s] (`fcj.py` docstring, WP-1953), while the tie gives the triangle s = h over [0, 2s].
+  Matching their second moments, s²/3 = 2t²/3, puts the held S/L at √2 times the tied t.
+  *Reproduced* (darwin/arm64, worktree venv `[dev]`, compiled tier): SRM 660c `_meas` under
+  `lab_bragg_brentano`, `examples/srm660c_lab.py`'s model, Chebyshev from `auto_background`,
+  S/L started at 0.02:
+
+  | arm | χ²_red | S/L | zero (°) | displacement (mm) | a (Å) | x (°) |
+  |---|---|---|---|---|---|---|
+  | H/L held at 0 | 4.534 | 0.04419(62) | −0.0277(70) | −0.135(13) | 4.15663(7) | 0.0304(24) |
+  | S/L = H/L tied | 3.723 | 0.03166(38) | −0.0193(57) | −0.115(11) | 4.15669(6) | 0.0242(19) |
+
+  The held S/L is 1.40 times the tied one. The zero moves 1.2 esd, the displacement 1.4,
+  the cell 14 ppm (0.9 esd) and x 2.6 esd between the arms. Only the hold adds
+  `LOW_ANGLE_UNMODELLED`. The issue's other two kits (SRM 1976a, fluorapatite) were not
+  re-run here. Practice, read from GSAS-II 5.8.4's source: `GSASIIpwd.py:749` computes the
+  FCJ function "for S/L = H/L" from one `SH/L` = S/L + H/L. The change amends the 2026-11-01
+  ruling's undeclared case and changes both presets' default, so the call is the
+  maintainer's; it went to them in the triage batch. The tie needs a channel a plan can
+  carry. `RefinementPlan` has no tie field today, and WP-2117 (#1426) needs the same channel
+  for a recipe; its Non-goals exclude the presets, so the preset half lives here.
+
 ## Tasks
 
 - [x] Read Finger, Cox and Jephcoat (1994) on the S ↔ H symmetry, and check `profiles/fcj.py`
