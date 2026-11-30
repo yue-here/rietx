@@ -1204,8 +1204,9 @@ def _solve_constrained_step(A: np.ndarray, b: np.ndarray, lam: float, x: np.ndar
     box row, so on a Stephens fit of 742 Pawley columns one call cost
     0.35-0.39 s, 80 % of it in the first ``nnls``, walking the 211-227
     intensities held on their floor.  The rows reached 7 columns.  The block
-    step took 0.010-0.089 s on the same captured calls and agreed with this
-    route to 2e-14-1.1e-13 of the step (WP-2315).  Where it cannot certify
+    step took 0.006-0.066 s on the same captured calls, and on eight captured
+    calls agreed with this route to 1.2e-14-2.8e-11 of the step (WP-2315).
+    The two agree to rounding, not to the bit.  Where it cannot certify
     its step, this route takes it.
 
     ``check()``, when given, is called between the route's dense stages (the
@@ -1420,7 +1421,10 @@ def _block_step(A, lam: float, inv_d: np.ndarray, g: np.ndarray, lb: np.ndarray,
             # the re-check excuses a rounding, never more: the CG stops at a
             # tolerance, and on a nearly singular face at λ = 0 it agreed with
             # guesses whose face solution left the box by 1e2-1e7, or held
-            # variables whose gradient pointed into the box at 1e-3 of |g|
+            # variables whose gradient pointed into the box at 1e-3 of |g|.
+            # The floor of 1 is LinearInequality.violated's: a step of zeros
+            # would otherwise make the test strict.  Columns are Jacobi
+            # scaled, so 1 is one unit of each column's curvature.
             outside = max(float(np.max(lb_R[free] - s_R[free], initial=0.0)),
                           float(np.max(s_R[free] - ub_R[free], initial=0.0)))
             inward = max(float(np.max(-grad_R[side_R < 0], initial=0.0)),

@@ -544,6 +544,35 @@ TESTS
 - Below `BVLS_MAX_COLUMNS` the dense route stays. There it cost 42-70 ms at
   343 columns (WP-1938), and a Rietveld fit has no intensity block.
 - The λ = 0 calls (above) were left as they are.
+- A Rietveld stage over 128 columns with a binding row also takes the block
+  route. No fit or test measured here has that shape.
+- Nothing records that a step fell back to the dense route.
+  `LMOutcome.n_truncated` counts only the shortened step. A fit that fell
+  back on every step would be about 10× slower and say nothing. Every
+  measured fit settled every step, so no field was added (DESIGN-RULES
+  Rule 4).
+
+*Generality* (the `generality-review` judge, on the branch before the
+fixes below).
+- `lm._BLOCK_PASSES`, tier 1: **weak**. The tier holds, since every outcome
+  is a certified step or the dense route's. The row's evidence was stale. It
+  named the projected CG's agreement as the certificate, which the review
+  fix withdrew, and it said the count never moves the step, where the
+  routes agree to rounding (3e-5 esd on refits). The evidence now names the
+  exact sign read and the `_POLISH_*` window, and quotes the agreement.
+- The fallback chain in `_solve_constrained_step` (not a row): **holds**.
+  Every link falls toward an exact route. Its gaps are the two in *Not
+  generalised* above. The docstring's agreement numbers predated the review;
+  they now match *Measured*. `BVLS_MAX_COLUMNS`'s row now names its third
+  use.
+- `_POLISH_FEASIBLE`, `_POLISH_STATIONARY` in the re-check: **weak**. The
+  rejected failures sit five or more decades above both, and either outcome
+  is bounded. The rows recorded only the polish's use, and the floor of 1
+  on the step's scale was unstated. Both rows now name the second use, and
+  the code comment names the floor (`LinearInequality.violated`'s). The
+  accepted breaches were not measured, which the rows say. The judge's other
+  suggestion, the dense polish's own scale in place of the floor, would
+  change code after the timed runs and was not taken.
 
 *Review.* `/code-review high --fix` found three defects in the block step,
 each reproduced on a synthetic case before it was fixed.
@@ -577,8 +606,10 @@ each reproduced on a synthetic case before it was fixed.
   need no tolerance. Alternative: always re-solve the block by projected CG,
   0.41-1.10 s against 0.18-0.65 s on the 41° captures (the first set timed
   beside another run).
-- `_BLOCK_PASSES = 4` at tier 1. Grounds: every outcome is the exact step,
-  since the dense route takes any step not certified. Alternative: tier 3
+- `_BLOCK_PASSES = 4` at tier 1. Grounds: every outcome is a certified step,
+  equal to the dense one to rounding, since the dense route takes any step
+  not certified. The judge rated it weak on stale evidence, now rewritten
+  (*Generality*). Alternative: tier 3
   with a measured count.
 - The block step is gated by the existing `BVLS_MAX_COLUMNS`, with no new cut
   on how many columns the rows reach. Alternative: a cut on that fraction,
