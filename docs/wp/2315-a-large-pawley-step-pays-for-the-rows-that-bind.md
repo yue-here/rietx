@@ -409,6 +409,12 @@ captured from fit 2; macOS arm64, `[dev]`, compiled tier on):
   step).
 - WP-2317's cone task now points here for the step's cost (the plan's
   bookkeeping). Commit 894a3ec2d's ruling text was already on main.
+- The user ruled on 2026-11-30 that the case's cell identifies it, rounded
+  or not. Every prose mention of it on the tree now reads "a large cell":
+  this WP, 2314, 2316, 2317, 2017, 2062, ROADMAP, the bench script's
+  comment, `tests/data/README.md` and a test docstring. The two probe
+  scripts' synthetic cells (`2316-probe/diag_gap.py`,
+  `2317-probe/probe1_bigcell.py`) are code, and were left for the lead.
 - The Inherited section is gone. Both of its notes came from WP-2317. The
   sparse fit's loss was fixed by the 4th session, and the Stephens step is
   this session's subject.
@@ -532,7 +538,21 @@ monoclinic candidate was not re-run. Its candidate cache (WP-2011 probe 11's
 `nac_checked.json`) is not on this machine, and rebuilding it is a
 `preset="full"` indexing run.
 
-TESTS
+*Tests* (worktree `.venv`, `[dev]`, macOS arm64; main had not moved, so
+the branch is the merged tree).
+- Fast selection (`-m "not slow"`): 16 104 passed, 468 skipped, 30 xfailed,
+  1 failed. The failure was `test_audit_delta.py::test_the_reader_agrees_with_the_import`,
+  which compares `_audit.py` on disk with the module imported at the run's
+  start. The judge's text fixes landed mid-run. Re-run on the final tree,
+  `test_audit_delta.py` and `test_audit_table.py` pass (39).
+- Added: four tests in `tests/test_lm_solver.py`, 3.96 s together (16
+  cases). Passed plus failed is 16 105, 16 more than the 4th session's
+  16 089 at the same 468 skips: exactly the added cases.
+- Full suite, on the final tree after the privacy edits: 17 075 passed,
+  480 skipped, 47 xfailed, 1 xpassed, 0 failed. Every golden and acceptance
+  test passed at its pinned number. None was edited, so no pinned number
+  moved.
+- `tests.reader_output`: unchanged against the merge-base (exit 0).
 
 *Not generalised.*
 - Angles 0-2 (superseded, task note).
