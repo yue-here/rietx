@@ -433,9 +433,14 @@ dense, main):
 - NAC Pawley, whole file (`2315-probe/count_crossings.py nac`, about 300
   columns since Angle 9's merge), two rounds: main 3.4-4.1 s, branch
   4.1-4.7 s, the same iterations per stage (2, 24, 13, 6, 6), Rwp 0.126203.
-  The difference is inside main's own spread.
+  The branch's range starts where main's ends, so NAC may be up to a
+  second slower, at the same iterations; two rounds cannot say more.
 
-TESTS
+- Tests: the fast selection (`-m "not slow"`, worktree `.venv`, macOS arm64,
+  on the branch merged with `origin/main`) gave 16 089 passed, 468 skipped,
+  30 xfailed. `tests/test_bccg.py` adds two tests (0.05 s together) and drops
+  the stale-factor one; `test_lm_solver.py`, `test_bccg.py` and
+  `test_pawley.py` gave 105 passed.
 
 *Not generalised.*
 - The FAP monoclinic C candidate (944 columns), WP-2011's weak case of the
@@ -458,6 +463,19 @@ TESTS
 - The constrained step, the Stephens fit's cost, is Angles 0-2's item,
   untouched here.
 
+*Review.* `/code-review high --fix` took the user's refined values and
+acquisition details out of the tree (the table now gives differences from
+the dense answer in esd), quoted wall times as ranges, widened the
+`_CHOLESKY_SHIFT` comment to sparse blocks, and gave the product counter a
+floor. It also asked what a complete factor costs past this case, since its
+fill is uncapped. Measured on a synthetic block with the user's coupling
+(about 255 nonzeros a row, near-coincident pairs): one factorisation took
+0.045 s at 1 650 columns, 0.12 s at 4 500 and 0.17 s at 6 500, its fill
+growing linearly. On the user's fit the factorisations were 6.0 s of the
+12.9-13.0 s (229 of them, none over 0.043 s), so a cancel waits at most that
+long. No fill cap was added; the NAC candidate in *Next* is the case that
+could still want one.
+
 *Settled by Claude* (for blind review):
 - Replace the incomplete LU outright, rather than keep it beside the
   complete factor. Grounds: the dense path's own method (WP-2011), and
@@ -472,7 +490,7 @@ TESTS
 - Under R0 this is a step that solves the same box-constrained model more
   exactly, so it was verified at fixed parameters: the complete factor's
   step equals the dense solve's to ten digits on every captured system.
-  No golden moved in the fast selection (TESTS). Alternative: treat it as a
+  No golden moved in the fast selection (16 089 passed). Alternative: treat it as a
   change of method and judge it against an independent reference.
 - Keep the sparse build and its shift-test reading (`_max_shift_over_esd`
   reads a bound on a sparse A, exactly on a dense one) rather than send the
