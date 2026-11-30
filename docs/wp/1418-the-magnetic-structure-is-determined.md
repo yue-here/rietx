@@ -1166,6 +1166,19 @@ one of `K_SEARCH_UNCONFIRMED`, `K_SEARCH_AT_CHANCE` and `K_SEARCH_NO_PEAKS_KEPT`
 `None`. The ± radius rung stays as built (recorded in `exclude_source` and `coverage`, no
 diagnostic).
 
+*Measured on real data* (2026-11-25, the one run with its grades fixed before it): Ca₂CoN₂ at 5 K (ILL D20;
+Werhahn et al. 2026, *Nat. Commun.* **17**, 11331), whose published k is (0.5665(1) 0 0). Main's
+`residual_peak_indices(min_peak_sigma=5)` on a nuclear-only residual gave 75 peaks, of which the windows kept 41. No row
+cleared α: the top row, a general k, had adjusted p 0.30, and the search returned `None` with `K_SEARCH_AT_CHANCE` alone
+(crowding p 0.56). The grid row nearest the published k, (0, 9/16, 0), ranked 744 of 35 408. The picker splits each
+broad satellite into several local maxima, so no one k matches more than part of the list; a width-aware sort is K2's.
+The pattern is now development data for the k-search.
+
+*Rebased* (2026-11-30) onto main once #1734 merged; the one conflict was this log's head, where both entries are kept.
+Fast suite at `c8a95e631` (Linux x86_64, Python 3.12.14, `[dev]` venv, `-m "not slow" -n 8 --dist loadgroup`):
+16 091 passed, 495 skipped, 30 xfailed and 1 failed, `test_an_audited_row_carries_its_evidence` (the tier-3 rows await
+the maintainer's `approved`).
+
 *Next.* K2 passes the fitted residue, sorted three ways, from the satellite arm, and is
 where a pick can open (a k is confirmed by refinement). K3 replaces the 1/64 grid. The
 maintainer's questions (the schema's home, decision 4, the radius default's home, the
