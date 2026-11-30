@@ -509,6 +509,11 @@ what it costs here.
     where the cone had converged. The stop rule in the ruling's brief fired,
     so the default is unchanged and the choice returns to the maintainer
     (handover entry of 2026-11-30, cone runner).
+  - **Ruled by Yue 2026-11-30: C.** Keep the cone on by default until WP-1946
+    lands a form whose σ² cannot go negative. Such a form needs no rows and no
+    clamp, so it should buy back the cone's 2.4× on the user's 41° fit without
+    the four worse fits and three stalls. The flip condition named with C is
+    WP-1946 proving infeasible.
 
 **Angles beyond the three WPs** (kept open, not yet measured):
 
