@@ -1,8 +1,7 @@
 # WP-2227 — The GUI shows how a refine ran: in one stage or in stages
 
-Milestone: gui-overhaul · Status: 🔄 2026-11-22 — built at `/next` (PR #1776); the maintainer's look at the three states waits
+Milestone: gui-overhaul · Status: ✅ 2026-12-01 — built at `/next` (PR #1776); the maintainer approved the look at the three states
 Depends on: 2224 (the re-fit rule)
-Priority: P2 2026-11-19 — a ruling of Yue's waiting on the GUI; the rebuild's Plan tab (R4 of WP-2214) is where it lands
 
 ## Goal
 
@@ -76,6 +75,13 @@ the same date):
    tooltip. Yue withdrew that the same day: "program names isn't really a rule, it just felt
    weird there." The rule, the check and the VESTA cut are undone.
 
+**Yue, 2026-12-01**, ruled by Yue on the 2026-12-01 questions page:
+
+8. **The look at the three states: approved.** The three states are one stage, staged for a
+   released parameter, and the fallback, as built at `/next` (`2227-screenshots/` § As built).
+   The options were "Already approved" (on 2026-11-22), "Approve now" and "Change something".
+   Yue chose "Approve now", with no note. This was the acceptance's last item.
+
 ## Tasks
 
 - [x] Draw the options in the workshop and take them to Yue. Drawn 2026-11-22 over the real
@@ -92,7 +98,15 @@ the same date):
 `npm --prefix gui test`, `tests/test_gui_server.py`, `tests/test_gui_manual.py`, and Yue's look
 at the three states.
 
+Yue's look: approved 2026-12-01 (§ Rulings, 8).
+
 ## Handover log
+
+### 2026-12-01 — the look approved; closed
+
+Yue approved the three states as built, on the 2026-12-01 questions page (§ Rulings, 8). Every
+task was already ticked, so the WP closes. Its narrative moved to `docs/milestones/v1.14.md`.
+Docs only.
 
 ### 2026-11-22 (2nd session) — built at `/next` on the rulings (PR #1776)
 
