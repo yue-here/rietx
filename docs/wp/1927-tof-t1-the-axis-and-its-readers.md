@@ -43,8 +43,9 @@ the files) sits beside the fence and is not part of T-1.
 
 ### What T-1 leaves for T-2
 
-No open WP owns T-2/T-3 yet; ROADMAP § v2+ holds the cut. Four things wait
-for it here.
+T-2/T-3 landed as PR #1548 on 2026-12-01, with no WP of its own. Four things
+waited for it here. Each is marked with what #1548 did, checked against the
+tree at `bf76c1009`.
 - **The API index placement** (WP-1920, decided 2026-10-11 by the maintainer,
   overriding #808's default of keeping the classes in `api.md`). `TOFSource`,
   `ProfileTOF` and `IncidentSpectrum` go to a new `api-tof.md`, one
@@ -52,6 +53,11 @@ for it here.
   goes through `TECHNIQUE_FIELDS`. #911 exported none of the three classes at
   top level, so only `read_gsas_tof_iparm`'s row in `api-io.md` has landed,
   and `PatternData.tof` still renders in `api.md`.
+  *In part, by #1548.* `api-tof.md` exists, with its `TECHNIQUES` entry, and
+  carries `TOFSource`, `ProfileTOF`, `IncidentSpectrum` and
+  `Instrument.tof_neutron_bank`. `PatternData.tof` still renders in `api.md`,
+  because `TECHNIQUE_FIELDS` names no `PatternData` field. That remainder went
+  to [2328](2328-the-tof-bank-fit-t2-t3-follow-ups.md).
 - **A twin for a tick's drawn angle** (WP-1908).
   `CompiledModel.apparent_two_theta` is where the forward model reads the
   angle a peak is drawn at, and `reflection_positions` is the walk that
@@ -60,15 +66,29 @@ for it here.
   at a time, so the TOF position map needs its own twin of that pair, with the
   builders choosing between them in one place, or ticks drift from their peaks
   again.
+  *Done, by #1548.* `CompiledTOFModel.reflection_positions`
+  (`model/forward_tof.py`) is the twin. `refine._build_result` and
+  `viz.snapshot.stage_ticks` call the method on whichever model compiled.
+  `multi._ticks` still reads 2θ, since a joint fit refuses a bank until T-5.
 - **The two T-2 review follow-ups** under the 2026-10-13 entry's *Not done*:
   `TOFSource` exposing `lines`, `primary_wavelength` and `wavelength_parameters`
   as properties that refuse by name, and the hand-written `capabilities()` note
   for `neutron_tof` (`capabilities.py:429`). The other five are defects in
   shipped T-1 code and went to [2032](2032-the-tof-readers-t1-follow-ups.md)
   on 2026-10-23.
+  *Not done.* `TOFSource` has none of the three properties. #1548 rewrote the
+  `neutron_tof` note to say one bank refines, and it is still written by hand.
+  Both went to [2328](2328-the-tof-bank-fit-t2-t3-follow-ups.md).
 - **WP-1419's Context** (the #286 triage, around its lines 323-335 and
   378-384): the reporter's items (7), TOPAS v6 corroboration, and (8), a staged
   `TOF_WINDOW_AREA_TOL`, plus the Δd/d, PRCF1 and GEM evidence kept on the fork.
+  *Done, by #1548.* Item (7) is the TOPAS identity in CI on synthetic input:
+  1.26e-3 (type 1) and 1.05e-3 (type 3) of the peak maximum, under a 1.5e-3
+  bar. Item (8) is `intermediate_lorentz_window_tol`: 1e-2 in every declared
+  stage but the last, 1e-4 in the last and the closing stage. Every final
+  parameter sits within 0.0058 esd of the all-1e-4 plan on three seeds, under
+  a 0.1-esd bar. This check did not look for the fork's Δd/d, PRCF1 and GEM
+  evidence in #1548.
 
 ## Non-goals
 
