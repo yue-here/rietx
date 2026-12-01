@@ -186,7 +186,7 @@ from typing import TYPE_CHECKING
 
 from ...crystallography.symmetry import resolve_group, site_twin_merge
 from ...crystallography.twins import merge_site_twins, message_notes
-from ...schemas.common import Diagnostic, Parameter
+from ...schemas.common import Diagnostic
 from ..formats.base import decode
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
@@ -4758,14 +4758,39 @@ def from_structure(structure: Structure, *,
                     f"would not read back, and writing m/M would state a full "
                     f"site. The .prm writer refuses it for the same reason")
 
-    counter = [0]
+    from ...schemas.structure import Structure as _Structure
+    from .topas_refined import stored_rows
 
-    def _code() -> float:
-        counter[0] += 1
-        return 10.0 * counter[0] + 1.0
+    #: ``"<phase>:<source path>"`` → FullProf's parameter number p
+    numbers: dict[str, int] = {}
 
-    def _free_or_held(param: Parameter) -> float:
-        return _code() if param.vary else 0.0
+    def _codeword(rows: dict, index: int, path: str) -> float:
+        """FullProf's codeword C = sign(m)(10p + |m|) (manual § Codewords) for
+        the row at ``path``, read through the table's rows (#1853): a free row
+        is its own p, a row the table ties to one free source shares that
+        source's p with the tie's coefficient as m, and anything else is held
+        (0). A tetragonal ``b`` thus shares ``a``'s codeword, as FullProf
+        needs, since it imposes no cell tie from the space group itself."""
+        row = rows[path]
+        if row.tie is None:
+            terms = [(path, 1.0)] if row.vary else []
+        else:
+            terms = [(src, c) for src, c in row.tie.terms
+                     if src in rows and rows[src].vary]
+        if not terms:
+            return 0.0
+        (src, m), *rest = terms
+        if rest or not 0.0 < abs(m) < 10.0:
+            raise ValueError(
+                f"phases.{index}{path[len('phases.0'):]} follows "
+                f"{', '.join(f'{c:g}*{s}' for s, c in terms)}, which one .pcr "
+                f"codeword (a parameter number and a multiplier under 10) "
+                f"cannot state; hold the parameter, or write the file with "
+                f"its sources held")
+        key = f"{index}:{src}"
+        if key not in numbers:
+            numbers[key] = len(numbers) + 1
+        return math.copysign(10.0 * numbers[key] + abs(m), m)
 
     body: list[str] = []
     #: LINE 12, ``NAM`` → (DFP, DFPP, ITY): on a neutron file an isotope's b
@@ -4800,6 +4825,8 @@ def from_structure(structure: Structure, *,
         phase, restated = restate_in_hexagonal_axes(phase, "a FullProf `.pcr`")
         if restated:
             rhombohedral.append(f"phases.{index}")
+        # the stored flags as the table reads them, on the axes written
+        rows = {r.path: r for r in stored_rows(_Structure(phases=[phase]))}
         refuse_propagation_vector(
             phase, "a FullProf `.pcr`",
             why="a .pcr's k (Nvk) on a nuclear phase makes FullProf compute a "
@@ -4856,7 +4883,7 @@ def from_structure(structure: Structure, *,
         body.append(" ".join(repr(phase_control[k]) for k in _PHASE_FIELDS))
         body.append(bare)
 
-        for atom, typ in zip(phase.atoms, typs, strict=True):
+        for ia, (atom, typ) in enumerate(zip(phase.atoms, typs, strict=True)):
             xyz = np.array([atom.x.value, atom.y.value, atom.z.value], float)
             multiplicity = len(expand_positions(sg, xyz))
             occ = multiplicity / general
@@ -4865,13 +4892,15 @@ def from_structure(structure: Structure, *,
                        f"{occ!r}")
             # Occ carries no vary state on our side (to_structure discards the
             # column entire), so its own codeword is held.
-            body.append(" ".join(repr(_free_or_held(p)) for p in
-                                 (atom.x, atom.y, atom.z, atom.biso)) + " 0.0")
+            body.append(" ".join(
+                repr(_codeword(rows, index, f"phases.0.atoms.{ia}.{k}"))
+                for k in ("x", "y", "z", "biso")) + " 0.0")
 
         # Scale/shape line: `scale` is the phase's own, everything else is a
         # profile term no Structure carries, so it is inert and held.
         body.append(f"{phase.scale.value!r} 0.0 0.0 0.0 0.0 0.0 0")
-        body.append(f"{_free_or_held(phase.scale)!r} 0.0 0.0 0.0 0.0 0.0")
+        body.append(f"{_codeword(rows, index, 'phases.0.scale')!r} "
+                    "0.0 0.0 0.0 0.0 0.0")
         # Width line (U/V/W/X/Y/GauSiz/LorSiz, Size-Model 0) under Npr = 7:
         # `_widths` states the translation. Every codeword is held: a FullProf
         # width is instrument + sample in one number, and a Structure's refine
@@ -4882,7 +4911,8 @@ def from_structure(structure: Structure, *,
         cell_params = (phase.cell.a, phase.cell.b, phase.cell.c,
                        phase.cell.alpha, phase.cell.beta, phase.cell.gamma)
         body.append(" ".join(repr(p.value) for p in cell_params))
-        body.append(" ".join(repr(_free_or_held(p)) for p in cell_params))
+        body.append(" ".join(repr(_codeword(rows, index, f"phases.0.cell.{k}"))
+                             for k in ("a", "b", "c", "alpha", "beta", "gamma")))
         # Pref/Asy line: preferred orientation and asymmetry, inert.
         body.append("0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0")
         body.append("0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0")
@@ -4917,9 +4947,9 @@ def from_structure(structure: Structure, *,
     # Nex = 0, so no excluded-region lines follow the background — then the
     # refined-parameter count `_read_phase`'s caller reads next
     # (`cur.floats("the refined-parameter count", ...)`), which is a
-    # required line regardless of Nex and is `counter[0]`, the number of
-    # codewords this writer actually handed out.
-    lines.append(str(counter[0]))
+    # required line regardless of Nex and is the number of distinct
+    # parameter numbers this writer actually handed out.
+    lines.append(str(len(numbers)))
     lines.extend(body)
     if diagnostics is not None and rhombohedral:
         diagnostics.append(rhombohedral_restated_diagnostic(
