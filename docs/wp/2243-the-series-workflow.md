@@ -1,6 +1,6 @@
 # WP-2243 — the series workflow at `/next`: patterns, first fit, run, results, with Trends and Map
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-01 — claimed by @yue-here (ghostshift runner, tasks 9 and 7a); Q1-Q3 and the scrubber placement wait on the maintainer
+Milestone: gui-overhaul · Status: 🔄 2026-12-01 — tasks 9 and 7a in PR #1935; Q1-Q4 and the scrubber placement wait on the maintainer
 Depends on: 2240 soft (the workflow frame R6 builds on); 2300 soft (what each pattern refines)
 Priority: P2 2026-11-23 — a feature the open milestone was opened for: R7, the rebuild's last piece before the swap
 
@@ -125,9 +125,17 @@ Pattern share one 2θ zoom.
 
 ### The tier of each rule this WP adds
 
-None yet. The views read the record's own numbers (`SeriesResult.steps`, `direction_gaps`,
-the trace's marks) and set no threshold. A later task that adds a pre-run check (members that
+The views read the record's own numbers (`SeriesResult.steps`, `direction_gaps`, the
+trace's marks) and set no threshold. A later task that adds a pre-run check (members that
 disagree on wavelength, range or step; a blank pattern) names its tier here before it lands.
+
+Task 9 adds one automatic action, kind 1, tier 3 on the maintainer's ruling of 2026-11-08:
+a GUI series starts from a held First fit's refined models while that fit is current. No
+competent refiner who asked for the fit would want the chain to ignore it. It is recorded as
+the run's `first_fit` and as "first fit" in Started from. The fit stops applying, and the
+series starts from the model, when the walk starts at another file, the model or the
+project's settings moved, or the fit is one the chain rejects (`schemas.sequential._rejected`).
+Each is an identity check, tier 1, shown to the user as the fit's `stale` reason.
 
 ### Inherited
 
@@ -266,6 +274,83 @@ The piece closes when every task is ticked and the maintainer has looked at its 
 the prototype's (WP-2214 § How the maintainer reviews).
 
 ## Handover log
+
+- **2026-12-01** — ghostshift runner wp-2243-r8, tasks 9 and 7a; PR #1935. The Series
+  workflow at `/next` now has its First fit step. One button fits the walk's first pattern
+  alone, under the project's plan, mode and limits, and the series then starts from that
+  fit's refined model instead of the project's. The project's own history does not move,
+  since the file need not be the project's pattern. The Map and Pattern graphs now share one
+  2θ zoom, so a range picked on one is the range shown on the other. One visual question
+  (Q4) goes to the maintainer; the task can merge on green.
+
+  *Done.* Task 9. A run kind `series_first` on `/api/run` (no new route) fits the member at
+  `_walk_start` with its own in-memory `Refinement` and holds the answer in session memory
+  (`GuiSession._series_first`), as series trees are held. `GET /api/series` carries
+  `first_fit` (`_first_fit_payload`: the place, `own`, the phases, the plan's title, the
+  limits, and the fit's numbers with a `stale` reason). A series run seeds from the held fit
+  while `_first_fit_state` finds it current, and the run result says `first_fit`. The
+  staged curve at the walk's start draws the fit. The client is step 1 of
+  `gui/src/next/Series.svelte` with its words in `seriesfirst.ts`: Model, Plan, 2θ, Starts
+  from; a progress line counting stages while it runs; Result (Rwp, GoF, Iterations,
+  Warnings); Run series, Fit again and Open in Refinement. Task 7a. The zoom lives in
+  `Frame.svelte` (`seriesZoom`, reset when a project opens); SeriesMap binds it and Pattern
+  takes `zoom`/`onzoom`. A task-5 defect found in the screenshots is fixed too: an added
+  file was asked for before its PUT landed, and the Pattern graph kept the server's refusal
+  ("no staged series pattern 0") until its key moved. A staged load now waits on the PUTs.
+  `style.test.ts`'s table counts Series' filled primaries at 5 (was 3): First fit's Fit
+  <pattern> and Run series. Screenshots of every new state, light and dark, are in
+  `docs/wp/2243-screenshots/` with a README.
+
+  *Review.* `/code-review high --fix` found seven. Five fixed in one commit: a First fit
+  recorded its events twice (`records_itself` lacked the kind); a cancelled one named a node
+  of the member's tree as the project's; a diverged or error-level fit seeded the series
+  (now stale `"rejected"`); the staged curve drew the fit at a place the walk no longer
+  starts; the Patterns step's Run series title still said "without a first fit". Declined:
+  the zoom reported as none when it covers a member's whole range (only members of
+  different ranges reach it; task 11's range check owns it), and the model copy before the
+  idle check (the series branch does the same; pre-existing).
+
+  *Generality* (the judge, items as dispatched; its tables summarised, verdicts verbatim).
+  1, the seed: **holds**; weak on the record, since a cold restart mid-walk read "model"
+  though it starts from the chain's initial models, the First fit's. Fixed: every cold fit
+  of a seeded run reads "first fit". 2, when a fit stops seeding: **weak**; settings live in
+  `project.json` and move no head, so a mode or limits change left the fit seeding. Fixed:
+  stale `"settings"` over mode, plan, limits and excluded regions, with a server test.
+  Answer to its convention point: `refine._refit_key` digests the arrays and every model
+  value for "does this start repeat the last fit", a different question; a `set_vary` node
+  staling the fit costs one fit and errs safe. 3, `_walk_start`: **holds** (a third
+  derivation of the chain's order; no test ties it to `sequential.py`; declined as low
+  stakes). 4, `own`: **holds**. 5, the zoom's 1e-9°: **holds**. The tier section above now
+  names the seed and its four stale reasons.
+
+  *Measured* (arm64 macOS, worktree venv `[dev]` plus playwright 1.65.2, node 24.22.1; the
+  node 22 floor is met). Fast suite through `serial.py`, on main merged in at 5e868121e,
+  before the generality fixes (which add assertions and no test): 16394 passed, 456
+  skipped, 30 xfailed in 10 min 43 s. The two added Python tests cost 2.58 s (the browser
+  case) and 2.25 s (the server case). On the final tree: vitest 1090 passed in 73 files (+2
+  files, `seriesfirst.test.ts` and the task-9 cases); svelte-check 0 errors over 512 files;
+  ruff clean; CI's Vale steps 0 errors, 287 warnings, all in files this branch does not
+  touch; `tests.reader_output` unchanged. The acceptance's Python files plus
+  `test_docs_consistency.py`: 333 passed, 1 skipped. The seven `tests/test_gui_*_browser.py`
+  files, serially (CI runs none): 74 passed in 4 min 16 s.
+
+  *Gotchas.* A zoom shared through an effect must compare against the zoom the graph last
+  reported, never the chart's scale: uPlot rounds the scale, and comparing to it set the
+  zoom without end (`effect_update_depth_exceeded`; the browser test caught it). In
+  `rietx` the name `refine` is the function, so a probe patches `rietx.refine.Refinement`
+  with `from rietx.refine import Refinement`.
+
+  *Settled by Claude* (each a call a reviewer could make the other way): the fit lives in
+  session memory, never the project's history (the pattern need not be the project's; as
+  series trees); it stops seeding on any head move, a no-value `set_vary` included (errs
+  safe); `series_first` is a run kind, not a route (one run machine, WP-1008); the
+  progress line counts stages, as the iteration total is unknown live; an edited plan's
+  Plan row reads "Custom, N stages"; the shared zoom is Frame's and resets on a project
+  open, and the Map's row window is not shared (the design shares the 2θ zoom only).
+
+  Next: Q4 (above) waits on the maintainer. Then task 11, whose range check also decides
+  the review's declined zoom finding, or task 13's browser passes; task 8 still waits on its
+  placement ruling, task 10 on WP-2300.
 
 - **2026-11-24** — ghostshift runner wp-2243-c, task 7 alone; PR #1823, built beside #1820
   (task 4) and merged over it. The Series workflow at `/next` now has its Map graph. Every
