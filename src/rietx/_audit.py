@@ -5379,13 +5379,21 @@ ROWS: tuple[Row, ...] = (
                  " a synthetic case reaches 1e-10, since an arm that changes nothing measures nothing (the"
                  " ruling of 2026-11-05); that case is owed."),
         approved="2026-10-23"),
-    Row("rietx.optimize.lm.INTERIOR_FRACTION", "constant", tier=2, value=0.995,
-        evidence=("citation: the step-back of the strictly feasible methods, theta = 0.995 in "
-                  "Coleman & Li (1996) SIAM J. Optim. 6, 418, as scipy's TRF sets it "
-                  "(theta = max(0.995, 1 - |g|), checked in scipy/optimize/_lsq/trf.py), and "
-                  "Nocedal & Wright (2006) Numerical Optimization section 16.6 and 19.2 "
-                  "(fraction to the boundary, tau close to 1); acts only on a "
-                  "LinearInequality declared interior, the Stephens cone since WP-2317")),
+    Row("rietx.optimize.lm.INTERIOR_FRACTION", "constant", tier=3, value=0.5,
+        evidence=("the fraction-to-the-boundary rule of Coleman & Li (1996) SIAM J. Optim. 6, "
+                  "418 and Nocedal & Wright (2006) section 16.6 and 19.2, whose value close to 1 "
+                  "(0.995, scipy's TRF, checked in scipy/optimize/_lsq/trf.py) assumes a residual "
+                  "smooth up to the face; a Stephens cone row is a sqrt, whose tangent predicts "
+                  "the width after a step to 1 - f of the slack as 1 - f/2 against sqrt(1 - f): "
+                  "6 % off at 0.5, 7x off at 0.995 (arithmetic); WP-2317, the user's two 41 deg "
+                  "Pawley fits (macOS arm64): 0.995 ran one Stephens stage to the 400-evaluation "
+                  "cap (main: slow_descent at 157), 0.9 and 0.75 stopped slow_descent at 129-130, "
+                  "0.5 on the shift test at 31, at main's Rwp to 2e-6; the other fit took 12-17 "
+                  "evaluations at every value; brucite + Stephens gives one answer at 0.25-0.995 "
+                  "to 2e-7 in Rwp, 0.25 at 4x the wall; acts only on a LinearInequality "
+                  "declared interior, the Stephens cone"),
+        grounds=("A solver step rule no refiner has a view on; rietx's own value, since the "
+                 "practice it adapts sets one for smooth residuals only.")),
     Row("rietx.optimize.lm._CONVERGED_RUNS", "constant", tier=3, value=3,
         evidence=("Coelho (2018) J. Appl. Cryst. 51, 428 stops its NIST, Rosenbrock and AntiBump runs at an "
                   "absolute |dS| under 1e-6 or 1e-7 for three consecutive iterations, and warns that "

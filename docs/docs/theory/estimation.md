@@ -733,8 +733,11 @@ crossed, and that stalled wherever the optimum lay on a row's face. The
 Stephens cone is kept strictly inside instead. A reflection's width there goes
 as $\sqrt{\sigma^2(M)}$, whose slope is infinite on the face, so a column taken
 on the face cannot see the way back. A step takes a cone row at most
-{{ INTERIOR_FRACTION }} of the way to its face, the step-back of the strictly
-feasible methods {cite}`coleman1996,nocedal2006`. An answer that
+{{ INTERIOR_FRACTION }} of the way to its face. This is the fraction-to-the-boundary
+rule of the strictly feasible methods {cite}`coleman1996,nocedal2006`. Those
+methods go almost to the face, because their residual is smooth there. Here the
+tangent of the square root predicts the width after a step that halves the slack
+to within 6 %, and after one that goes 99.5 % of the way it is 7 times off. An answer that
 pressed a row says so. Per-stage counts of the held steps are recorded, and a
 `CONSTRAINT_ACTIVE` diagnostic names the block in the answer-producing stage.
 It is the one signal that a declared constraint was active.

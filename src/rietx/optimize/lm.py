@@ -51,10 +51,11 @@ BT-1's X-ray fit stopped short of the rows' face.
 One block is the exception, and it keeps its iterates off the face: the
 Stephens cone (WP-2317, :attr:`LinearInequality.interior`).  A reflection's
 width there goes as √σ², whose slope is infinite on the face, so a column
-taken at an iterate the exact step put there sees no way back.  A step stops
-:data:`INTERIOR_FRACTION` of the way to the face, the step-back of the
-strictly feasible methods.  Every other row and every box bound is still
-reached exactly.
+taken at an iterate the exact step put there sees no way back.  A step goes
+at most :data:`INTERIOR_FRACTION` of the way to the face, the
+fraction-to-the-boundary rule of the strictly feasible methods, set where the
+tangent of √ still describes the step.  Every other row and every box bound
+is still reached exactly.
 
 **Speed comes from the evaluation count, not the solve.**  The
 normal-equation solve is a minority of this package's runtime —
@@ -233,13 +234,18 @@ _ON_FACE = 1e-9
 #: (``strategy.staged.STEPHENS_CONE_TOL``, ``RESOLUTION_CONE_TOL``, 1e-9).
 _ROW_ROUNDING = 1e-12
 #: the fraction of the way to its face a step may take an
-#: :attr:`LinearInequality.interior` row, from a point inside it.  It is the
-#: step-back from the boundary of the strictly feasible methods: θ = 0.995 in
-#: Coleman, T. F. & Li, Y. (1996). *SIAM J. Optim.* **6**, 418-445, as scipy's
-#: TRF sets it (``theta = max(0.995, 1 - ‖g‖)``), and the fraction-to-the-
-#: boundary rule of interior-point methods (Nocedal, J. & Wright, S. J. (2006).
-#: *Numerical Optimization*, 2nd ed., §16.6 and §19.2, τ close to 1).
-INTERIOR_FRACTION = 0.995
+#: :attr:`LinearInequality.interior` row, from a point inside it: the
+#: fraction-to-the-boundary rule of the strictly feasible methods (Coleman,
+#: T. F. & Li, Y. (1996). *SIAM J. Optim.* **6**, 418-445; Nocedal, J. &
+#: Wright, S. J. (2006). *Numerical Optimization*, 2nd ed., §16.6 and §19.2).
+#: Those take τ close to 1 (0.995, as scipy's TRF does), because their
+#: residual is smooth up to the face.  A √ row is not: from slack x, the
+#: tangent of √ predicts √x·(1 − τ/2) and the function gives √x·√(1 − τ), so
+#: at 0.995 the model is 7× off and the next step is rejected.  At one half
+#: it is 6 % off.  Measured on the user's two 41° Pawley fits (WP-2317): 0.995
+#: crawled to the evaluation cap on one, 0.9 and 0.75 stopped ``slow_descent``
+#: after 129-130 evaluations, 0.5 stopped on the shift test after 31.
+INTERIOR_FRACTION = 0.5
 #: curvature, as a fraction of the largest eigenvalue, given to the directions
 #: the eigenvalue cut discards when the step must also hold inequality rows.
 #: The model is flat there, so any curvature is a tie-break, and the box-only
