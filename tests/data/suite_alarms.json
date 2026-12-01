@@ -1,6 +1,6 @@
 {
  "comment": "rx.diagnostics_summary over rietx.viz.compare.STANDARDS' reference fits, a prompt and never a verdict (tests/suite_alarms.py). Re-pin with python -m tests.suite_alarms --write.",
- "written_on": "darwin/arm64, rietx 1.13.0.dev0",
+ "written_on": "darwin/arm64, rietx 1.14.0.dev0",
  "standards": {
   "brucite": {
    "BISO_UNUSUALLY_LARGE": "warning",
@@ -75,8 +75,8 @@
   "qpa": 8.0,
   "structure": 8.0,
   "cell": 7.875,
-  "microstructure": 9.375,
-  "calibration": 9.5,
+  "microstructure": 9.25,
+  "calibration": 9.375,
   "magnetic": 8.0
  }
 }

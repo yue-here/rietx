@@ -380,6 +380,18 @@ gh run list --workflow nightly.yml --branch main --limit 1
   `~/.cache/ghostshift/rietx/wp-2036/` (`probe_planfields.py`, `probe_nudge.py`,
   `read_nudge_1123.py`, `probe_triple.py`, `probe_constraint.py`), outside the tree.
 
+  *Third merge of main* (steward runner, 2026-12-01, PR #1816). The branch was 759 commits
+  behind and conflicting, so main was merged in (`953924d74`). 1.13.0 is cut, so this
+  close's narrative moved from `v1.13.md` to `v1.14.md`. WP-1460 had folded its Inherited
+  items into its Context, so its file regained an Inherited heading for the zincite item,
+  beside the #1704 one. `suite_alarms.py` keeps both comments: WP-2314's zincite member of
+  `ROUNDING` and this WP's closing-stage note. The alarm pin moved by one row. Brucite's
+  `FLOOR_HIT` on `gauss_size` no longer fires, so the mean warning rows per result fell
+  from 9.5 to 9.375 under calibration and from 9.375 to 9.25 under microstructure. It is
+  absent at all seven 1e-14 nudges to the start W, and each of fluorite, zincite, brucite
+  and corundum again gave one finding set at all seven. So main's changes moved it, not
+  rounding, and the table was re-pinned (macOS arm64, worktree `[dev]` venv).
+
   *Review* (`/code-review high --fix`, 5 findings, 4 fixed in `f435e5099`). The xfail
   expects only an `AssertionError`. The test's docstring quotes the range measured under
   the closing stage. `_first_fit_plan` reads the default from a live `RefinementPlan`. A
