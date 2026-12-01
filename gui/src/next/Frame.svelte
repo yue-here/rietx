@@ -221,6 +221,9 @@
    *  (WP-2243 task 7) */
   let seriesMark = $state<number | null>(null);
   let seriesStamp = $state(0);
+  /** the one 2θ zoom the Map and the series' Pattern graph share (WP-2243
+   *  task 7a), null showing it all; kept here, so a tab switch keeps it */
+  let seriesZoom = $state.raw<[number, number] | null>(null);
   let frameAt = $state.raw<{ two_theta: number; seq: number } | null>(null);
 
   /** The model panel's width and the bottom panel's height, session-local
@@ -504,6 +507,8 @@
     planEdited = false;
     textEdited = false;
     textWhy = "";
+    // another project's series is not this one's (`GuiSession` drops it)
+    seriesZoom = null;
     project = doc;
     opens += 1;
     result = fit;
@@ -1114,6 +1119,7 @@
               preview={seriesShown ? null : previewAnswer} previewError={seriesShown ? "" : previewError}
               oncurves={(c) => { if (!seriesShown) baseCurves = c; }}
               source={seriesShown?.source ?? null}
+              zoom={seriesZoom} onzoom={seriesShown ? (z) => (seriesZoom = z) : null}
               nav={seriesShown ? { ...seriesShown, onstep: (d: number) => seriesPanel?.move(d) } : null}
               compared={seriesShown ? null : compared} howText={howWords(result?.how, corpus)}
               peaksActive={wf === "index"} peaks={wf === "index" ? peaksPayload?.peaks ?? null : null}
@@ -1146,7 +1152,7 @@
               onselect={(i) => seriesPanel?.select(i)} onstep={(d) => seriesPanel?.move(d)}
               onreadout={(r) => (reading = r)} />
           {:else if graphTab === "map" && wf === "series"}
-            <SeriesMap {theme} {busy} stamp={seriesStamp} selected={seriesMark}
+            <SeriesMap {theme} {busy} stamp={seriesStamp} selected={seriesMark} bind:zoom={seriesZoom}
               onselect={(i) => seriesPanel?.select(i, "staged")}
               onreadout={(r) => (reading = r)} />
           {:else}
@@ -1232,7 +1238,8 @@
                 onstep={chooseStep} onrun={startRun} onstop={stop}
                 onview={(v) => (seriesView = v)} ontrends={(t) => (seriesTrends = t)}
                 ongraph={(g) => { if (graphTabs.some((t) => t.id === g)) graphTab = g; }}
-                onstaged={() => (seriesStamp += 1)} onmark={(m) => (seriesMark = m)} />
+                onstaged={() => (seriesStamp += 1)} onmark={(m) => (seriesMark = m)}
+                onrefine={() => chooseWorkflow("refine")} />
             </div>
           {/key}
         {/if}
