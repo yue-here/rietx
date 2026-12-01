@@ -1,6 +1,6 @@
 # WP-2317 — a large cell fits as fast as its reflections allow: the case, the bar, and the rulings in the way
 
-Milestone: unscheduled · Status: 🔄 2026-12-01 — the user's 41° fit stops under Pawley overlap groups built at its stage's start; a re-solve on the answer's groups is built and waits on R10; R0, R2, R3 and R5-R7 and R9 ruled, R4 unruled; R6 and R7 landed; the cone's slow tail, the joint re-solve, jax and R6's record field open
+Milestone: unscheduled · Status: 🔄 2026-12-01 — the user's 41° fit stops under Pawley overlap groups built at its stage's start; a re-solve on the answer's groups is built, its cheaper two-solve form misses its cost bar, and both wait on R10; R0, R2, R3 and R5-R7 and R9 ruled, R4 unruled; R6 and R7 landed; the cone's slow tail, the joint re-solve, jax and R6's record field open
 Track: A large cell
 Depends on: —
 Priority: P2 2026-11-27 — the scoping WP of a track the maintainer opened for a user at the wall (slowdowns on a large cell); 2314, 2315 and 2316 read its case, its bar and its rulings
@@ -778,6 +778,120 @@ what it costs here.
 - `docs/practice.md` § Structure-free fitting, § When a fit stops, § Peak-width limits.
 
 ## Handover log
+
+### 2026-12-01 (2nd session) — the cheaper regroup misses its bar: two solves halve the user's crawl but still cost twice the evaluations (cheaper-form runner; branch `wp2317-stephens-early-stop`, no PR)
+
+The maintainer asked for the cheaper form of the regroup re-solve to be tested. In that form the
+regroup's first solve stops at the plan's intermediate tolerance (1e-6). The stage's own final
+solve then runs from that answer, on groups rebuilt there. It does not meet the bar set for it, on
+two counts. On contributor 2 it ends converged at the one-solve form's Rwp to 0.2 %. It costs
+2.0× the old stage's evaluations, though, and about 2.2-2.4× its wall clock, against a bar of
+about 1.5×. On the other 30° fit it lands 1.026× the old Rwp, past the one-solve form's 1.017×.
+The branch head runs this form. The one-solve form is `f5acc0c68`.
+
+**Done.**
+- `RefinementPlan.stage_regroup_ftols` is the schedule, parallel to `stage_ftols`. It gives
+  `intermediate_ftol` to an endpoint stage that declares no `ftol`, and `None` elsewhere. `None`
+  makes the regroup one solve at the stage's tolerance, as before.
+- `Refinement._run_stage(regroup_ftol=)` runs the regroup solve at it, with no shift test, then
+  the stage's final solve. At most three solves, never a loop. `_fold_solves` folds every earlier
+  solve into the last one's record, replacing the inline merge.
+- The record: `StageResult.pawley_regroup_ftol` (the first re-solve's tolerance; `ftol` stays the
+  final solve's) and `NodeAction.regroup_ftol`. `run_stage` takes `regroup_ftol`, default
+  `INTERMEDIATE_FTOL`; `cherry_pick`, `Project.run_stage`, the plan settings a trial reads and the
+  apply tooltip carry it.
+- Tests: the schedule's endpoints, and the stand-in test now asserts the recorded tolerance.
+  Help entry, `reference/stopping.md` § The Pawley regroup, a row in `reference/history.md`, the
+  skill API index, the GUI help-key fixture. Audit rows `run_stage:regroup_ftol` and
+  `StageResult.pawley_regroup_ftol`, tier 3, both marked pending R10.
+
+**Measured** (darwin/arm64, worktree `[dev]` venv, cpython 3.12, compiled tier on; every run
+through the shift's serial lock, load 4-8 from other sessions, so walls are indicative). The six
+contributor Stephens fits from the same isotropic answer, two interleaved runs per arm; evaluations
+and end are the last stage's, wall the whole Stephens fit's. Counts and Rwp repeated exactly
+between runs.
+
+| fit | base | one solve (`f5acc0c68`) | two solves (head) | Rwp one / two vs base |
+|---|---|---|---|---|
+| contributor 1, 41° | 117 `slow_descent`, 73.9-99.3 s | 149 `ftol_runs`, 96.8-115.2 s | 169 `ftol_runs`, 96.7-110.3 s | 1.002 / 1.002 |
+| contributor 2, 41° | 157 `slow_descent`, 85.1-179.1 s | 557 `max_nfev` (fit `max_iter`), 438.1-605.3 s | 314 `slow_descent`, 200.8-212.1 s | 0.919 / 0.920 |
+| contributor 3, 30° | 400 `max_nfev`, 23.0-31.2 s | 411 `shift_over_esd`, 23.8-30.6 s | 430 `shift_over_esd`, 24.1-31.1 s | 1.000 / 0.999 |
+| a 30° fit | 35 `shift_over_esd`, 6.3-7.9 s | 142 `slow_descent`, 11.7-14.7 s | 159 `slow_descent`, 12.5-14.8 s | 0.995 / 0.993 |
+| the other 30° fit | 70 `shift_over_esd`, 6.1 s | 101 `shift_over_esd`, 8.0-11.8 s | 113 `shift_over_esd`, 7.4-10.3 s | 1.017 / 1.026 |
+| contributor 6, 55° | 15 `shift_over_esd`, 6.3-7.8 s | 20 `shift_over_esd`, 7.6-9.6 s | 30 `shift_over_esd`, 8.7-11.3 s | 1.004 / 1.003 |
+
+The regroup counts are the same in both forms (574, 768, 8, 220, 257, 347). Base's 179.1 s on
+contributor 2 ran beside a load spike; the other base run and the last entry's two read 85.1-96.9 s.
+On contributor 2 the two solves are the last entry's REPEAT=2 path to the evaluation (157, then 35,
+then 122): the final solve at 1e-9 crawls the cone's slow tail for 122 evaluations to buy under
+0.1 % of Rwp.
+
+A probe, for R10 only: the regroup solve at 1e-6 taken as the stage's answer, with no final solve
+(one run each). Contributor 2: 192 evaluations, `ftol_runs`, 114.7 s, 0.920 of base's Rwp. The
+other five land at the one-solve form's Rwp ratios (1.002, 1.000, 0.995, 1.017, 1.004) at 24-416
+evaluations. It meets every count of the bar. It is not built, because it leaves the last stage's
+answer at 1e-6. WP-2045 (ruled 2026-10-24) has the last declared stage converge.
+
+Stand-in against its truth (public, 10 seeds and strain shapes, re-run here on the same configs):
+the strain widths' rms error fell against the regroup off in 9 of 10 for both forms (mean 6.8 %
+against 9.5 %), and the two-solve form's was at or below the one-solve form's in 9 of 10. GoF fell
+in 10 of 10 for both. The cell stayed within 1.6 esd of the truth. Two solves cost 4-6 more
+evaluations than one. The exception is the 60° range, 8.5-8.7 % against 8.3 % off. The last
+entry's "8 of 10" was on an earlier build; the configs are the same. The stand-in tests pass (4).
+
+Gates not run: the fast selection, the slow rows, `tests.reader_output`, CI lint and Vale. The
+docs and audit tests the change touches pass (259). The shift's instruction was to open no PR on a
+miss.
+
+**Question for the maintainer (R10, restated).**
+
+*The decision.* What a Pawley fit's last stage does when its solve changed which reflections
+overlap. It comes to you because it reads R7 (a ruling about windows) as covering the overlap
+groups, because it changes what every Pawley fit does, and because the measured way to make it
+cheap departs from WP-2045's converged last stage.
+
+*Why it matters.* As the last entry: the overlap restraint's groups are built where a stage
+starts, and a Stephens stage that reshapes the widths ends under groups for peaks it no longer
+draws. On contributor 2 that leaves the fit 9 % above the Rwp it reaches on matching groups, and
+above TOPAS from rietx's endpoint. Every form below reaches 0.92 there. They differ in cost, and on
+the other 30° fit by under 1 % of Rwp. Importance: moderate.
+
+*Aim.* Accuracy for Pawley users first, then speed on large cells.
+
+*Options.*
+- A. One solve at 1e-9 (`f5acc0c68`). 557 evaluations against 157 on contributor 2, about 4.5-6×
+  the wall, status `max_iter`.
+- A2. Two solves (the head). 314 evaluations, about 2.2-2.4× the wall, converged. Misses the
+  shift's 1.5× bar, and the other 30° fit lands 1.026× base against A's 1.017×.
+- A3. One solve at 1e-6 as the answer (probed, not built). 192 evaluations, about 1.3× the wall,
+  every Rwp ratio equal to A's. The stage's answer stops at 1e-6 with no shift test, which WP-2045
+  ruled out for a last declared stage. The difference it leaves is the cone's crawl, under 0.1 %
+  of Rwp on contributor 2.
+- B. Any of these after the cone's slow tail is fixed (Next 1). A then costs what A3 costs.
+- C. Report only, warn, leave the refit to the caller.
+- D. Nothing.
+
+*Practice.* As the last entry: no program surveyed freezes a width-based grouping per stage.
+TOPAS stops each refinement on its own convergence test; whether that is tighter than 1e-6 on a
+fit like this is not measured here.
+
+*Recommendation.* B, lean, as before. The crux is the cone's crawl, which every form inherits on
+its final solve. A3 is the cheap form that meets the bar, but it buys speed by reading WP-2045
+narrowly, which is yours to decide.
+
+**Gotchas.**
+- The two-solve form's final solve rebuilds the groups again. On the other 30° fit that moved
+  Rwp the wrong way (1.017 → 1.026), so a second regroup is not free of effect.
+- A Bash command holding a multi-line python heredoc was refused in this worktree as unverifiable.
+  Write the script to the scratch directory and run it by path.
+
+**Next.**
+0. R10. On A: revert `a70731dc6`, `9b259a799` and `00807c3a0`. On A2: run the gates, `/wp-handover`.
+   On A3: build it on this branch (the probe is a three-line change in `_run_stage`), then the gates.
+   On C or D: revert the re-solve and keep the record.
+1. The cone's slow tail, unchanged from the last entry's Next 1: its reproducer is contributor 2's
+   final solve.
+2. As before: the joint re-solve, jax, and R6's record field.
 
 ### 2026-12-01 — the Stephens stage stopped under stale Pawley overlap groups; a re-solve on the answer's groups is built and waits on R10 (early-stop runner; branch `wp2317-stephens-early-stop`, no PR)
 
