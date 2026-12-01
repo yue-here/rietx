@@ -382,15 +382,15 @@ The graph strip at a narrow window (the fourth PR):
     (§ Settled 23). Dist rebuilt. The milestone's § Owed to the port gains `/next`'s missing
     one-column layout (row 250). § Inherited held nothing live: the register-guard
     entry, which WP-2246 consumed on 2026-11-24, is pruned as it asked.
-  - *Measured* (`[dev]` venv plus playwright 1.65.2, darwin/arm64, node v24.22.1, on the
-    final code tree; main had not moved from `5e868121e`): the fast selection 16393 passed,
-    456 skipped, 30 xfailed, through `serial.py`; `tests.added_test_times`: the one added
-    test 2.26 s. The new browser test passes, and fails on the old dist (the model drawn at
-    785 px). Every `tests/*_browser.py` with the GUI python files and
-    `test_docs_consistency.py`: 449 passed and 1 skipped, plus 70 passed in the six browser
-    files the first batch left out. vitest 1076 passed in 72 files; svelte-check 0 errors
-    over 510 files; ruff clean; Vale 0 errors (287 warnings, none on a file this branch
-    touches); `tests.reader_output` exit 0, unchanged against the merge base. The atom table
+  - *Measured* (`[dev]` venv plus playwright 1.65.2, darwin/arm64, node v24.22.1, on this
+    branch merged with main at `feff1a731`, the dist rebuilt there): the fast selection
+    16700 passed, 463 skipped, 30 xfailed, through `serial.py`; `tests.added_test_times`:
+    the one added test 2.40 s. The new browser test passes, and fails on the old dist (the
+    model drawn at 785 px). Every `tests/*_browser.py` with the GUI python files and
+    `test_docs_consistency.py`: 519 passed, 1 skipped (`docs/releases/1.14.0.md` has no
+    bullets yet). vitest 1076 passed in 72 files; svelte-check 0 errors over 510 files;
+    ruff clean; Vale 0 errors (295 warnings, none on a file this branch touches);
+    `tests.reader_output` exit 0, unchanged against the merge base. The atom table
     at a 619 px model scrolls sideways in its own box by 21 px (639 against 618).
   - *Review*: `/code-review high --fix` found three nits. Fixed: the test's overflow check
     read the document, which `#app` clips, so it could not fail; it now reads the row.
