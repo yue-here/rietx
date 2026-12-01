@@ -4600,13 +4600,17 @@ def from_structure(structure: Structure, *,
     weight (a negative ``Ratio`` is FullProf's flag for a second U, V, W
     block), and a non-finite wavelength, weight or width, each by its field.
 
-    Every free parameter gets its **own** codeword number
-    (``10 * n + 1``, `n` counting up from 1), never a shared tie: a
-    Structure carries no record of which parameters were tied in the
-    refinement that produced it, and :func:`to_structure` only ever *reports*
-    a dropped tie rather than needing one reconstructed, so a tie-free
-    encoding loses nothing a caller could tell apart from one that tried and
-    got the grouping wrong.
+    The codewords state the stored ``vary`` flags as one ``ParameterTable``
+    reads them (:func:`~.topas_refined.stored_rows`, #1853), because FullProf
+    imposes no cell or site tie from the space group itself. Every free
+    parameter gets its own codeword number (``10 * n + 1``, `n` counting up
+    from 1). A value the table ties to one free source shares that source's
+    number, with the tie's coefficient as the multiplier: a tetragonal ``b``
+    shares ``a``'s, and a 4h site's ``y`` shares its ``x``'s. A
+    symmetry-fixed value is held whatever its flag says, and a fully fixed
+    site asking to vary is refused, as the table refuses it. A tie to two
+    sources, or with a coefficient one codeword cannot carry, is refused. A
+    user tie is not written: a Structure carries no record of one.
 
     FullProf's ``Occ`` column is discarded by :func:`to_structure` — every
     atom always comes back fully occupied — so this writer computes it from
