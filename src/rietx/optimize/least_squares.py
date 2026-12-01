@@ -674,7 +674,7 @@ def _rechart_matrix(outcome: LSQOutcome, theta: np.ndarray,
 
 #: Whether :func:`_guarded_covariance` eigensolves its matrix once for the
 #: covariance and the discard test together (WP-2315).  Off only for probes
-#: comparing against the two-solve path, as ``bccg._REUSE_STALE_FACTOR``.
+#: comparing against the two-solve path, as ``bccg._PRECONDITION_DENSE`` is.
 _SHARE_EIGEN = True
 
 
@@ -2071,8 +2071,12 @@ def _pawley_intensity_columns(model: CompiledModel, bases: DerivativeBases,
 #: (:func:`.bccg.projected_cg`): on lab pseudo-symmetric candidates there
 #: (zircon and corundum as monoclinic, 601 and 576 columns, 0.06) the largest
 #: solve took 157 and 128 products against 1204 and 1154, readings unchanged.
-#: Below it the incomplete-LU path keeps its weak case: FAP as monoclinic C
-#: (944 columns, 0.041) still spends a solve's whole budget, 12 s a fit.
+#: Below it the step had an incomplete LU until WP-2315, which spent whole
+#: budgets on a nearly singular block (FAP as monoclinic C, 944 columns,
+#: 0.041; a user's unpublished large-cell two-phase pattern, 1 640 columns).  The
+#: sparse free block now takes its complete factor, the dense path's method,
+#: so both sides of the cut solve the step the same way.  The cut still
+#: chooses how A is built, and how :func:`.lm._max_shift_over_esd` reads it.
 PAWLEY_SPARSE_DENSITY = 0.05
 
 

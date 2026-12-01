@@ -4920,6 +4920,59 @@ def _snapped_xyz(sg, atom) -> list[float]:
     return (xyz + delta - np.rint(delta)).tolist()
 
 
+def _flags_misstate_the_table(structure: Structure) -> bool:
+    """True when the ``@``/``!`` form would misstate what the stored flags refine.
+
+    The rows are the scale, the cell and each atom's coordinates, occupancy
+    and displacement, which that form writes from each ``Parameter``'s own
+    flag. The table (:func:`~.topas_refined.stored_rows`) says what those flags
+    refine. The form is right when every row moves exactly when its flag is
+    set, and every moving row is a parameter of its own: free itself, or
+    following one site DOF that no other row follows (a general position's
+    ``x``). A tetragonal ``b`` following ``a``, a flagged symmetry-fixed angle
+    and a special position's ``y`` following its ``x`` each fail it (#1853).
+    """
+    from collections import Counter
+
+    from .topas_refined import stored_rows
+
+    plain: dict[str, Parameter] = {}
+    for ip, phase in enumerate(structure.phases):
+        base = f"phases.{ip}"
+        plain[f"{base}.scale"] = phase.scale
+        for name in ("a", "b", "c", "alpha", "beta", "gamma"):
+            plain[f"{base}.cell.{name}"] = getattr(phase.cell, name)
+        for ia, atom in enumerate(phase.atoms):
+            site = f"{base}.atoms.{ia}"
+            for name in ("x", "y", "z", "occ"):
+                plain[f"{site}.{name}"] = getattr(atom, name)
+            if atom.aniso is None:
+                plain[f"{site}.biso"] = atom.biso
+            else:
+                for name in _ADP_KEYS:
+                    plain[f"{site}.{name}"] = getattr(atom.aniso, name)
+    if not any(p.vary for p in plain.values()):
+        return False
+    rows = {r.path: r for r in stored_rows(structure)}
+    free = {path for path, r in rows.items() if r.vary}
+    followers = Counter(src for r in rows.values() if r.tie is not None
+                        for src, _ in r.tie.terms)
+    for path, param in plain.items():
+        row = rows.get(path)
+        if row is None:
+            continue
+        if row.tie is None:
+            moving, own = row.vary, True
+        else:
+            moving = any(src in free for src, _ in row.tie.terms)
+            (src, coeff), *rest = row.tie.terms or (("", 0.0),)
+            own = (not rest and coeff == 1.0 and src not in plain
+                   and followers[src] == 1)
+        if moving != param.vary or (moving and not own):
+            return True
+    return False
+
+
 def from_structure(structure: Structure, *,
                    diagnostics: list[Diagnostic] | None = None,
                    p1_expand: bool | Literal["auto"] = False,
@@ -4935,7 +4988,9 @@ def from_structure(structure: Structure, *,
     ``atom.aniso`` is set, the six ``u11``…``u23`` components alongside a
     held ``beq`` record — the same asymmetry :func:`to_structure` builds).
     Each :class:`~rietx.schemas.Parameter`'s own ``vary`` is written as the
-    format's ``@``/``!`` flag, never a bare backtick, so reading the file back
+    format's ``@``/``!`` flag where that states what the flags refine (else
+    the named form under **After a fit**), never a bare backtick, so reading
+    the file back
     needs no symbol table to recover it (WP-1118's own finding: a *name* also
     means "free" in TOPAS's primary spelling, but that form ties the flag to
     a fresh symbol per parameter for no gain here).
@@ -5025,10 +5080,17 @@ def from_structure(structure: Structure, *,
     "topas"`` writes the scale in TOPAS's convention (× 100 for neutrons, × K for
     X-rays, :func:`~.topas_refined.topas_scale_factor`) and needs
     ``instrument=``, which names the radiation; ``"rietx"`` writes rietx's. Without
-    ``free=`` the stored ``Parameter.vary`` flags are the free set. The
-    file's header says which. ``names=`` a dict to collect ``{TOPAS name: (path,
-    a, b)}``, the named value being ``a·path + b``. Without ``free``, ``scale``
-    and ``instrument`` nothing below changes.
+    ``free=`` the stored ``Parameter.vary`` flags are the free set, read through
+    one ``ParameterTable`` (:func:`~.topas_refined.stored_rows`, #1853). TOPAS
+    imposes no Laue-class tie from ``space_group``, so a tetragonal ``b`` is
+    written as ``a``'s name, a symmetry-fixed angle is held whatever its flag
+    says, and a fully fixed site asking to vary is refused, as the table
+    refuses it. A ``@`` flag cannot state a tie, so where the ``@``/``!`` form
+    above would refine something other than the table does, the file is
+    written this way even with nothing else given
+    (:func:`_flags_misstate_the_table`). The file's header says which. ``names=`` a dict to collect ``{TOPAS name: (path, a, b)}``, the
+    named value being ``a·path + b``. Without ``free``, ``scale``,
+    ``instrument``, and with flags the ``@`` form states, nothing below changes.
 
     **A whole input** (#732): with ``instrument=`` the ``str`` also carries the
     peak shape (rietx's TCHZ width laws as ``pv_fwhm``/``pv_lor`` equations) and
@@ -5076,7 +5138,8 @@ def from_structure(structure: Structure, *,
 
     check_p1_expand(p1_expand)
     refined_path = (free is not None or scale is not None
-                    or instrument is not None or pattern is not None)
+                    or instrument is not None or pattern is not None
+                    or _flags_misstate_the_table(structure))
     if p1_expand == "auto" and not refined_path and not any_phase_needs_p1(structure):
         p1_expand = False    # nothing to restate: the plain form, as False writes it
     if p1_expand is True and not refined_path:

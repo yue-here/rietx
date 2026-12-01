@@ -3849,7 +3849,12 @@ def test_write_topas_inp_round_trips_cell_atoms_and_refine_flags(tmp_path):
         assert (get_spacegroup(built.space_group).xhm()
                == get_spacegroup(orig.space_group).xhm())
         for key in ("a", "b", "c", "alpha", "beta", "gamma"):
-            _assert_parameter_equal(getattr(orig.cell, key), getattr(built.cell, key))
+            want = getattr(orig.cell, key)
+            if orig.name == "Al" and key in ("b", "c"):
+                # a cubic b and c follow a (#1853): written under a's name,
+                # which the reader reads as free
+                want = want.model_copy(update={"vary": True})
+            _assert_parameter_equal(want, getattr(built.cell, key))
         _assert_parameter_equal(orig.scale, built.scale)
         assert len(built.atoms) == len(orig.atoms)
         for oa, ba in zip(orig.atoms, built.atoms):
@@ -3877,7 +3882,9 @@ def test_write_topas_inp_round_trips_anisotropic_adps(tmp_path):
             u12=rx.Parameter(value=0.0007, vary=True, unit="A^2"),
             u13=rx.Parameter(value=0.0, vary=False, unit="A^2"),
             u23=rx.Parameter(value=0.0, vary=False, unit="A^2")))
-    phase = rx.Phase(name="NaCl", space_group="Fm-3m", cell=cell, atoms=[na],
+    # P1, so the site symmetry allows the stated U12 and leaves each component
+    # its own parameter; under Fm-3m the table refuses this tensor (#1853)
+    phase = rx.Phase(name="NaCl", space_group="P1", cell=cell, atoms=[na],
                      scale=rx.Parameter(value=1e-3, vary=True, min=0.0))
     structure = rx.Structure(phases=[phase])
 
