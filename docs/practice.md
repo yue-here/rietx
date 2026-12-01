@@ -152,7 +152,7 @@ Pawley fit, a neighbour's free intensity can absorb an unmodelled tail and drag 
 
 | Program | Its in-range tail | Le Bail or Pawley handling | Warning or guidance |
 |---|---|---|---|
-| rietx | the reflection's own window, which can hold no channel (WP-2228) | Pawley ridges an off-data intensity toward zero (`PAWLEY_OFF_DATA_RIDGED`, WP-1459); Le Bail nothing | none |
+| rietx | the reflection's own window at the stage's fraction, which can hold no channel (WP-2228; a 1e-3 edge window was built and dropped, ruled 2026-11-29) | Pawley ridges an off-data intensity toward zero (`PAWLEY_OFF_DATA_RIDGED`, WP-1459); since WP-2228 option B, Le Bail takes Pawley's ridged answer for it and holds it out of the partition (`LEBAIL_OFF_DATA_RIDGED`) | the two diagnostics name the reflections |
 | GSAS-II 5.8.4 | not modelled: the reflection is not generated (`GSASIIstrIO.py:3177`) | the Pawley upper limit is clipped to the Pawley dmin (`GSASIIstrIO.py:3019-3025`) | the Pawley help page advises against reflections beyond the limits (checked (source), checked (manual)) |
 | TOPAS (TR v5) | an ordinary peak, generated within `extra_X_right` | a free intensity like any other (inferred, not run); p.111 warns that low-d-edge Pawley intensities can be badly wrong | none found (checked (manual)) |
 | FullProf | an ordinary peak, generated within 3 × `Wdt` × FWHM | none in the fit; `Dum = 3` leaves reflections near a limit out of R_Bragg and the hkl files | the manual warns a small `Wdt` leaves "discontinuities in the edges" (checked (manual)) |
@@ -165,6 +165,28 @@ is left out and its tail is unmodelled (GSAS-II, RIETAN-FP). FullProf and RIETAN
 reflections in their output. The literature read (McCusker et al. 1999 §5 and §12.4; Hill
 1992; Le Bail 2005; Toby 2006) treats each peak's own cut-off and says nothing about a peak
 centred outside the data. Pawley (1981) was not read.
+
+**The Le Bail intensity of such a reflection** (surveyed 2026-11-29 for WP-2228 option B, one
+agent, GSAS-II 5.8.4 from its source, FullProf from its 8.20 manual). Neither program holds,
+damps, restrains or bounds it inside the Le Bail iteration.
+
+- GSAS-II never generates it: the list requires `limits[0] < pos < limits[1]`
+  (`GSASIIstrIO.py:3148-3193`). Its Le Bail update is multiplicative, once per least-squares
+  cycle (`GSASIImpsubs.py:150-178`), over a window clipped to the data, with the profile
+  normalised over the clipped points. It has no ceiling or prior. Its only intensity
+  damping is a Pawley penalty on negative intensities, weight 0 by default
+  (`GSASIIstrMath.py:880-891`). (checked (source))
+- FullProf's `Jbt = 2` refines the intensities "iteratively using the Rietveld formula"
+  over every allowed hkl (manual pp. 14-15). The manual states no floor, damping or edge
+  treatment. `Dum = 3` leaves edge reflections out of R_Bragg and the hkl files (p. 68), with
+  no stated effect on the iteration. The source is closed. (checked (manual))
+- Literature: Rodríguez-Carvajal (1993, *Physica B* 192, 55, p. 59) names the equal-split
+  "a priori bayesian guess" for overlapped reflections in profile matching. That is the
+  overlap rows' precedent, not an edge rule. Sivia & David (1994) put a Bayesian prior on
+  Pawley intensities; not held in the library, not read.
+
+So option B is rietx's own as well: the Pawley least-squares step with WP-1459's ridge, for
+the reflections the partition cannot own (`forward._off_data_step`).
 
 ## Staging and what a stage holds
 

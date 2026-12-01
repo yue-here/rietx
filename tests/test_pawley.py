@@ -585,6 +585,103 @@ def test_pawley_intensity_centred_off_the_data_stays_bounded():
     assert any("(6, 0, 2)" in w for w in ridged[0].where)
 
 
+def test_lebail_cell_is_right_with_a_reflection_past_the_range_end():
+    """WP-2228 (issue #440's ramp): the default Le Bail fit of pattern 2 from
+    the CIF cell, which starts 0.067 % off.  (5 -2 4) is centred 0.05° past
+    the last channel and (6 0 2) 0.45°, whose window holds no channel.
+    Partitioned, (5 -2 4) took (6 0 2)'s unmodelled tail, 122 against the
+    29 the off-data step gives, and the cell followed it: a and c 6.5 and
+    8.7 esd from the truth at Rwp 0.056, ``converged``.  With the step 0.30
+    and 0.20 esd at Rwp 0.042 (macOS arm64, 2026-11-29)."""
+    import importlib.util
+
+    from rietx import Structure
+
+    s0 = Structure.from_cif(str(FAP_CIF))
+    truth = {"a": s0.phases[0].cell.a.value * (1 + 3e-3 * 2 / 9),
+             "c": s0.phases[0].cell.c.value * (1 + 3e-3 * 2 / 9)}
+    ref = Refinement(Structure.from_cif(str(FAP_CIF)), _fap_instrument(False),
+                     history=False)
+    result = ref.fit(fap_series(3)[2], mode="lebail")
+    assert result.status == "converged"
+    rows = {p.path: p for p in result.parameters}
+    for axis, true in truth.items():
+        row = rows[f"phases.0.cell.{axis}"]
+        assert abs(row.value - true) < row.stderr, (axis, row.value, true, row.stderr)
+    if importlib.util.find_spec("matplotlib") is not None:
+        from rietx.viz.plots import plot_result
+
+        OUT.mkdir(exist_ok=True)
+        plot_result(result, path=str(OUT / "fap_range_end_lebail_fit.png"))
+        plot_result(result, path=str(OUT / "fap_range_end_lebail_zoom.png"),
+                    two_theta_limits=(72.5, 75.0))
+    # option B: the off-data intensities are Pawley's, and the result says so
+    ridged = [dg for dg in result.diagnostics if dg.code == "LEBAIL_OFF_DATA_RIDGED"]
+    assert len(ridged) == 1 and ridged[0].level == "info"
+    assert any("(6, 0, 2)" in w for w in ridged[0].where), ridged[0].where
+
+
+def _fap_lebail_model(mode: str = "lebail"):
+    from rietx import Structure
+
+    s, ins = Structure.from_cif(str(FAP_CIF)), _fap_instrument(False)
+    model = compile_model(s, ins, fap_series(3)[2], mode=mode)
+    table = ParameterTable(s, ins)
+    return model, table.decode(table.x0())
+
+
+def test_lebail_off_data_intensity_is_pawleys_least_squares_answer():
+    """WP-2228 option B: after a partition, an intensity centred off the data
+    is the least-squares fit of Pawley's rows for it, ridge included, the
+    rest held.  Checked against ``scipy.optimize.lsq_linear`` (a bounded
+    solver other than the NNLS the step uses) on rows built here from the
+    model's own curves.  The final step reads the partition's answer, so a
+    partition that moved these intensities afterwards would fail it."""
+    from scipy.optimize import lsq_linear
+
+    from rietx.model.forward import (
+        PAWLEY_OFF_DATA_SCALE_FLOOR,
+        PAWLEY_OVERLAP_LAMBDA,
+        _partition_matrix,
+    )
+
+    model, values = _fap_lebail_model()
+    off = model._lebail_off_data()
+    assert off is not None and off.sum() >= 1
+    model.lebail_update(values, n_cycles=200, tol=1e-6)
+    x = np.concatenate([np.asarray(cp.hkl_intensity) for cp in model.phases])
+    terms = model._partition_terms(values)
+    a = _partition_matrix(terms, [len(cp.reflections) for cp in model.phases],
+                          model.tt.size).toarray()
+    sigma = np.asarray(model.sigma)
+    resid = np.asarray(model.y_obs - model.background(values)
+                       - model.extra_peak_curve(values)) - a[:, ~off] @ x[~off]
+    rows = (np.abs(a[:, off]).sum(axis=1) > 0) & (sigma > 0)
+    assert rows.sum() > 0  # an off-data window reaches the data here
+    s_p = max(float(x[~off].max()), PAWLEY_OFF_DATA_SCALE_FLOOR)
+    lhs = np.vstack([a[rows][:, off] / sigma[rows, None],
+                     np.sqrt(PAWLEY_OVERLAP_LAMBDA) / s_p * np.eye(int(off.sum()))])
+    rhs = np.concatenate([resid[rows] / sigma[rows], np.zeros(int(off.sum()))])
+    want = lsq_linear(lhs, rhs, bounds=(0.0, np.inf), tol=1e-14).x
+    np.testing.assert_allclose(x[off], np.maximum(want, 1e-10), rtol=1e-6,
+                               atol=1e-6 * s_p)
+
+
+def test_pawley_seed_partition_ignores_the_le_bail_off_data_step():
+    """The step is Le Bail's alone: a Pawley model's seed partition is the
+    same with and without an off-data mask, so a Pawley fit is bit for bit
+    what it was before option B."""
+    model, values = _fap_lebail_model("pawley")
+    assert model.phases[0].off_data.any()
+    assert model._lebail_off_data() is None
+    model.lebail_update(values, n_cycles=5)
+    seeded = model.phases[0].hkl_intensity.copy()
+    again, _ = _fap_lebail_model("pawley")
+    again.phases[0].off_data = None
+    again.lebail_update(values, n_cycles=5)
+    np.testing.assert_array_equal(seeded, again.phases[0].hkl_intensity)
+
+
 def test_pawley_off_data_code_is_silent_when_every_reflection_is_on_the_data():
     """The same pattern cut at 73.5°, where no reflection falls in the list's
     margin past the last channel (the next line is at 74.19°): nothing is
@@ -601,3 +698,39 @@ def test_pawley_off_data_code_is_silent_when_every_reflection_is_on_the_data():
     assert result.status == "converged"
     assert not ref._model.pawley.off_data
     assert not [dg for dg in result.diagnostics if dg.code == "PAWLEY_OFF_DATA_RIDGED"]
+
+
+def test_lebail_off_data_code_is_silent_when_every_reflection_is_on_the_data():
+    """The Le Bail twin of the test above, on the same cut at 73.5°: no
+    reflection is centred off the data, so the off-data step never runs and
+    ``LEBAIL_OFF_DATA_RIDGED`` must not fire."""
+    from rietx import Structure
+
+    p = fap_series(1)[0]
+    tt = np.asarray(p.two_theta)
+    keep = tt <= 73.5
+    cut = PatternData(two_theta=tt[keep].tolist(),
+                      intensity=np.asarray(p.intensity)[keep].tolist())
+    ref = Refinement(Structure.from_cif(str(FAP_CIF)), _fap_instrument(False))
+    result = ref.fit(cut, mode="lebail")
+    assert result.status == "converged"
+    assert ref._model._lebail_off_data() is None
+    assert not [dg for dg in result.diagnostics if dg.code == "LEBAIL_OFF_DATA_RIDGED"]
+
+
+def test_lebail_off_data_intensity_with_no_data_lands_on_the_floor():
+    """Where no off-data window holds a channel, the step has the ridge's rows
+    alone, whose answer is zero: every off-data intensity goes to the floor
+    rather than keeping its seed, as it does when another one has data."""
+    from rietx.model.forward import LEBAIL_INTENSITY_FLOOR, _off_data_step
+
+    model, values = _fap_lebail_model()
+    off = model._lebail_off_data()
+    x = np.concatenate([np.asarray(cp.hkl_intensity) for cp in model.phases])
+    n = model.tt.size
+    import scipy.sparse as sp
+    empty = sp.csr_matrix((n, x.size))
+    sizes = [len(cp.reflections) for cp in model.phases]
+    out = _off_data_step(x, off, empty, np.zeros(n), np.ones(n), np.ones(n, bool), sizes)
+    np.testing.assert_array_equal(out[off], LEBAIL_INTENSITY_FLOOR)
+    np.testing.assert_array_equal(out[~off], x[~off])

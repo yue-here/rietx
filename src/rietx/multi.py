@@ -418,6 +418,9 @@ DIAGNOSTIC_SCOPES: dict[str, tuple[tuple[str, ...], str]] = {
     "_pawley_off_data_diagnostics": (
         (HISTOGRAM,), "a reflection is off one histogram's fitted range, and "
                       "the ridge is that histogram's restraint (WP-2104)"),
+    "_lebail_off_data_diagnostics": (
+        (ABSENT,), "a joint fit refuses lebail, so no "
+                   "joint partition takes the off-data step (WP-2228)"),
     "_restraint_tension_diagnostics": (
         (ABSENT,), "soft restraints are refused in a joint fit "
                    "(run_multi_least_squares), so there is no tension to report"),

@@ -1715,6 +1715,18 @@ ROWS: tuple[Row, ...] = (
         responds=("raise lebail_cycles on the stage until StageResult.lebail_settled reads True, "
                   "and read the intensities and widths as unsettled until then"),
         scope=("all",)),
+    Row("LEBAIL_OFF_DATA_RIDGED", "code", tier=1, ambiguity=1,
+        evidence=("arithmetic: a Le Bail reflection with no emission line centred inside the "
+                  "fitted data meets the data through a tail at most, so its intensity is a "
+                  "least-squares fit of that tail with Pawley's off-data ridge "
+                  "(model.forward._off_data_step, WP-2228); fires exactly when such "
+                  "reflections exist; the ridge's constants (PAWLEY_OVERLAP_LAMBDA, "
+                  "PAWLEY_OFF_DATA_SCALE_FLOOR, tier 3, extended to this step under the "
+                  "maintainer's ruling of 2026-11-29) carry the step's tier and approval, as "
+                  "they do for the Pawley twin; they shape the value and decide nothing here"),
+        response="info",
+        responds=("leave the named intensities out of any export or extraction, and widen "
+                  "the fitted range where they are needed")),
     Row("LOW_ANGLE_UNMODELLED", "code"),
     Row("MAGNETIC_ION_ASSUMED", "code", tier=1, ambiguity=3,
         evidence=("arithmetic: fires exactly when the substitution was made (info); the "
@@ -4744,7 +4756,11 @@ ROWS: tuple[Row, ...] = (
                  "its four wrong cells): acts only on reflections outside the data, "
                  "whose intensity nothing constrains, and binding on a pattern scaled to a "
                  "maximum of 1 moved none of the validation's readings; kept at 1.0 (WP-2011 "
-                 "ruling 3, 2026-10-28)."),
+                 "ruling 3, 2026-10-28).  Since WP-2228 (option B, ruled 2026-11-29) the "
+                 "Le Bail off-data step reads it too, as the ruling's 'twin of Pawley's "
+                 "ridge'.  It binds there on 11-BM NAC divided by its largest count (largest "
+                 "on-data intensity 0.0056): the Le Bail cell and Rwp equal the unscaled "
+                 "fit's to 7 digits; settled by Claude under that ruling."),
         approved="2026-10-28"),
     Row("rietx.model.forward.PAWLEY_OVERLAP_FWHM_FRAC", "constant", tier=3, value=0.5,
         evidence=("WP-0306: 'the point past which least squares cannot apportion intensity'; LaB6 "
@@ -4776,7 +4792,14 @@ ROWS: tuple[Row, ...] = (
                  "directions the data do not constrain (an overlapped group's split, and the "
                  "off-data ridge toward zero), and the group sum stays free; the "
                  "validation's readings did not move over two decades; kept at 1.0 (WP-2011 "
-                 "ruling 3, 2026-10-28)."),
+                 "ruling 3, 2026-10-28).  Since WP-2228 the Le Bail off-data step reads it "
+                 "as the ridge's weight too (option B, ruled 2026-11-29, the ruling's 'twin "
+                 "of Pawley's ridge').  There the off-data clause above is narrower than it "
+                 "reads: a reflection centred off the data can meet it through a tail, so the "
+                 "ridge weighs a tail the data partly measure, in Pawley as in Le Bail.  On "
+                 "issue #440's ramp lambda 0.1, 1 and 10 move the Le Bail cell by at most "
+                 "0.01 esd at patterns 2 and 4, and (5 -2 4)'s intensity by under 2 %; "
+                 "settled by Claude under that ruling."),
         approved="2026-10-28"),
     Row("rietx.model.forward.REFLECTION_MARGIN_DEG", "constant", tier=3, value=0.5,
         evidence=("reflection-list margin past the scan; measured 2026-10-21 on SRM 660c, FAP, cpd-1a and 11-BM NAC: fails on FAP (0.124 sigma at "
@@ -7882,6 +7905,8 @@ ROWS: tuple[Row, ...] = (
                   'interval of points at or below 0 degrees, which is the geometric fact that no '
                   "reflection lies there; the exclusion is the caller's to make "
                   '(readers.py:268-273)')),
+    Row("LEBAIL_OFF_DATA_RIDGED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
+        evidence="arithmetic: the one input that measures them, a wider fitted range"),
     Row("PAWLEY_OFF_DATA_RIDGED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence="arithmetic: the one input that measures them, a wider fitted range"),
     Row("PAWLEY_OVERLAP_UNRESOLVED.suggestion", "suggestion", value=1),

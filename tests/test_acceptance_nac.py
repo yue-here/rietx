@@ -10,6 +10,7 @@ Rietveld) is checked much more tightly.
 import re
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 import rietx as rx
@@ -107,6 +108,17 @@ def test_nac_lebail_then_rietveld(nac_lebail, nac_rietveld):
     ref_lb, lebail = nac_lebail
     assert lebail.status == "converged"
     assert lebail.statistics.rwp < 0.20
+    # WP-2228: eight reflections centred just past 24° reach the data by
+    # their tails at most.  Their intensities are Pawley's ridged answer (all
+    # 0 here), none passes the strongest reflection on the data, and the
+    # result names them.  With their windows widened to 1e-3 of the area
+    # (built and dropped), the partition sent (10 2 2) to 3.6e4, 24x the
+    # strongest on-data one.
+    cp = ref_lb._model.phases[0]
+    off = np.asarray(cp.off_data)
+    assert off.any()
+    assert cp.hkl_intensity[off].max() <= cp.hkl_intensity[~off].max()
+    assert "LEBAIL_OFF_DATA_RIDGED" in {d.code for d in lebail.diagnostics}
     a_lb = ref_lb.fitted_structure.phases[0].cell.a.value
 
     ref, result = nac_rietveld

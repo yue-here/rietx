@@ -3925,6 +3925,17 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "to fit those points."
         ),
     ),
+    "LEBAIL_OFF_DATA_RIDGED": HelpEntry(
+        title="Le Bail intensities taken from the restraint",
+        description=(
+            "Some reflections have no emission line centred inside the fitted data. Only "
+            "their tails reach the data. The Le Bail partition does not set their "
+            "intensities. Each is fitted to its tail by least squares, with the restraint "
+            "towards zero that a Pawley fit uses. The value is not a measurement. A tail "
+            "trades against the background. Do not export or use these intensities. "
+            "Widen the fitted range if you need them."
+        ),
+    ),
     "PAWLEY_OFF_DATA_RIDGED": HelpEntry(
         title="Pawley intensities taken from the restraint",
         description=(

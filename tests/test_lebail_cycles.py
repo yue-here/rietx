@@ -653,6 +653,11 @@ def test_the_tolerance_meets_its_bar(family, monkeypatch):
     # the reference is the fixed point itself: the solve carried on until its
     # Newton decrement is at rounding, where no step can raise the likelihood
     monkeypatch.setattr(sys.modules["rietx.model.forward"], "LEBAIL_NEWTON_DECREMENT", 0.0)
+    # and at the shipped off-data intensities (WP-2228 option B): the partition
+    # holds those, and the least-squares step that sets them minimises
+    # Pawley's χ², not f, so with the step running f rose 3.5 on corundum
+    monkeypatch.setattr(sys.modules["rietx.model.forward"], "_off_data_step",
+                        lambda x, *args: x.copy())
     _, at_rest = model.lebail_update(values, n_cycles=REFERENCE_CAP, tol=REFERENCE_TOL)
     assert at_rest
     assert _poisson_objective(model, values) <= f_shipped + 1e-12 * abs(f_shipped)
