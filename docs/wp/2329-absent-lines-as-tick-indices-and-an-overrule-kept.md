@@ -92,7 +92,7 @@ carries a person's decision across a refit, as WP-1027's rule already does for
 
 ## Tasks
 
-- [ ] 1. `LeBailValidation.predicted_but_absent_hkl`: each absent line's hkl, paired by index with `predicted_but_absent_two_theta`, written on both of `validate_by_lebail`'s paths; `None` on a record that predates it or a failed check. Schema note under 0.63.
+- [x] 1. `LeBailValidation.predicted_but_absent_hkl`: each absent line's hkl, paired by index with `predicted_but_absent_two_theta`, written on both of `validate_by_lebail`'s paths; `None` on a record that predates it or a failed check. Schema note under 0.63.
 - [ ] 2. `index_ticks` serves `absent`: indices into its own arrays of the primary-line ticks in an absent line's Laue orbit; `None` when the candidate carries no check or the check recorded no hkl. Test on a real candidate check: one index per absent line, each tick's hkl in its line's orbit.
 - [ ] 3. The overrule is kept: `set_flags` records the machine flags a person removes (either verb), the refits never put one back on that component, and a person listing one again withdraws it. Stored per component in `peaks.json`'s group state beside `from_reseed`, served on each payload row as `overruled`. Tests: an overrule survives its own group's refit and an edit elsewhere; a `.rxt` flag deletion survives a refit; an old `peaks.json` loads.
 - [ ] Tests: `test_gui_manual.py` and `test_manual_api.py` pass; no route is added or renamed.

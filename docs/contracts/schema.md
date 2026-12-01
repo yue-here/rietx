@@ -900,3 +900,11 @@ Also in 0.62 (WP-2304): ``PatternData.diagnostics``, what the reader repaired
 or noticed in the file.  Additive and defaulted to empty, the 0.25 → 0.26
 rule; an older build refuses a pattern carrying the key.  It is in no
 fingerprint.
+
+0.62 → 0.63 (WP-2329), the first change after 1.13.0 shipped 0.62:
+``LeBailValidation.predicted_but_absent_hkl``, the reflection each entry of
+``predicted_but_absent_two_theta`` is, paired with it by index and checked
+to the same length.  A line the screen merged carries its first member.
+Additive and defaulted to ``None``, the 0.25 → 0.26 rule, so a record
+written before reads "not recorded"; an older build refuses a record
+carrying the key.  ``validate_by_lebail`` writes it on both of its paths.
