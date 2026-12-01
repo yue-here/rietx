@@ -5319,7 +5319,7 @@ ROWS: tuple[Row, ...] = (
                   "and reaches it at 1e-9 to 1e-2 with or without an interior row; "
                   "test_jacobian's on-face test keeps every column finite. Two families, "
                   "development data, macOS arm64. The user's large-cell Pawley fits: on "
-                  "contributor 5, 1e-9 and 1e-6 ended at a chi2 above main's, 1e-5 to 3e-4 "
+                  "contributor 5, before the landing rule, 1e-9 and 1e-6 ended at a chi2 above main's, 1e-5 to 3e-4 "
                   "below it, 1e-3 and 1e-2 above. Brucite + Stephens (CPD round-robin, lab "
                   "X-ray), five starts 1e-14 apart at the shipped state: 1e-4 and 3e-4 one "
                   "answer (chi2 to 2e-11, spread 5.6e-10 against main's 2.7e-9, 0.9e-6 esd "
@@ -5338,7 +5338,8 @@ ROWS: tuple[Row, ...] = (
                   "median, one term 1.3e4 times. Held-out family: none measured"),
         grounds=("A numerical setting in a derivative no refiner has a view on (no program "
                  "holds the cone, docs/practice.md); rietx's own value, inside the window "
-                 "measured on two families.")),
+                 "measured on two families."),
+        approved="2026-12-01", approved_by="checked"),
     Row("rietx.optimize.least_squares.TIED_BOUND_MARGIN", "constant", tier=3, value=1e-09,
         evidence=("arithmetic against lm._POLISH_FEASIBLE (1e-10), the most an accepted step "
                   "leaves a row, so the write-back's exact bound check never meets a held tied "
@@ -5441,7 +5442,8 @@ ROWS: tuple[Row, ...] = (
                   "interior, the Stephens cone"),
         grounds=("A solver step rule no refiner has a view on, and no program holds the cone "
                  "(docs/practice.md); rietx's own value, since the practice it adapts sets one "
-                 "for smooth residuals only.")),
+                 "for smooth residuals only."),
+        approved="2026-12-01", approved_by="checked"),
     Row("rietx.optimize.lm._CONVERGED_RUNS", "constant", tier=3, value=3,
         evidence=("Coelho (2018) J. Appl. Cryst. 51, 428 stops its NIST, Rosenbrock and AntiBump runs at an "
                   "absolute |dS| under 1e-6 or 1e-7 for three consecutive iterations, and warns that "

@@ -1488,7 +1488,7 @@ def _peak_chain_column(model: CompiledModel, table: ParameterTable,
 #: the fraction of a Stephens block's largest |σ²| (floored at 1) below which
 #: :func:`_strain_tangent` reads a reflection's σ² at this value, so a
 #: reflection on the cone's face keeps a finite column.  Measured, not derived
-#: (WP-2317).  On brucite + Stephens 1e-9 to 1e-4 give one answer, and with no
+#: (WP-2317).  On brucite + Stephens 1e-9 to 3e-4 give one answer, and with no
 #: floor the displacement stage stopped on the shift test at a χ² 0.14 %
 #: higher; on the user's contributor 5 fit 1e-9 and 1e-6 ended above main's
 #: χ², 1e-5 to 3e-4 below it.  The floor is per block, so a low-order
@@ -1518,9 +1518,9 @@ def _strain_tangent(model: CompiledModel, ip: int, values: dict[str, float],
     The slope stays proportional to T, and finite: an unbounded one holds a
     reflection that reaches the face there.
 
-    The Jacobian at the answer is the covariance's too.  Inside the cone this
-    column is the derivative, where the secant was a step's approximation of
-    it.  On the face no derivative exists, so an S esd moved by a row there
+    The Jacobian at the answer is the covariance's too.  Inside the cone and
+    above the floor this column is the derivative, where the secant was a
+    step's approximation of it.  On the face no derivative exists, so an S esd moved by a row there
     is a convention either way: the secant's scales with the forward
     difference's step, this column's with the floor (WP-2317).
 
