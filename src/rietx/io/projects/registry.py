@@ -54,7 +54,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
-from ..formats.base import HEAD_BYTES, head, looks_binary
+from ..formats.base import HEAD_BYTES, binary_note, head
 from . import fullprof, gsas, gsas2, topas
 from .gsas import RECORD_BYTES
 
@@ -449,7 +449,7 @@ def identify_project_format(path: str | Path) -> ProjectFormat:
     for fmt in PROJECT_FORMATS:
         if fmt.matches(p):
             return fmt
-    why = " (it looks binary)" if looks_binary(head(p)) else ""
+    why = binary_note(head(p), nul_closes=False)
     known = ", ".join(f"{f.title} [{', '.join(f.extensions)}]"
                       for f in PROJECT_FORMATS if f.refuses is None)
     raise ValueError(
