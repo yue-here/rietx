@@ -14,7 +14,8 @@
    * step (calls 35, 36). A drag across zooms 2θ, a drag down shows a window of
    * rows, and a shift-drag picks an area to average (calls 32, 34). Flip puts
    * the first pattern at the bottom (call 37). The colour key sits in the
-   * empty corner under the profile beside the map (call 38).
+   * empty corner under the profile beside the map (call 38). The 2θ zoom is
+   * the frame's, shared with the Pattern graph (task 7a, `bind:zoom`).
    *
    * The cells come from `GET /api/series/map` (`rietx.gui.series.map_payload`),
    * which serves the staged list before any run: the counts alone are the
@@ -58,6 +59,7 @@
     busy = false,
     stamp = 0,
     selected = null,
+    zoom = $bindable(null),
     onselect = () => {},
     onreadout = () => {},
   }: {
@@ -69,6 +71,8 @@
     /** the one selected pattern, by its place in the staged list (call 2);
      *  null marks the first */
     selected?: number | null;
+    /** the 2θ zoom, which the Pattern graph shares (task 7a); null shows it all */
+    zoom?: [number, number] | null;
     /** a click chose a row: the Series panel moves the selection */
     onselect?: (row: number) => void;
     onreadout?: (r: StatusReadout | null) => void;
@@ -82,8 +86,7 @@
   let show = $state<"obs" | "diff">("obs");
   let cuts = $state(true);
   let flip = $state(false);
-  /** the 2θ zoom, and the window of rows a drag down chose (series indices) */
-  let zoom = $state.raw<[number, number] | null>(null);
+  /** the window of rows a drag down chose (series indices) */
   let rowWindow = $state.raw<[number, number] | null>(null);
   let cut = $state<number | null>(null);
   let width = $state(CUT_WIDTH);

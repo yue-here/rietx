@@ -51,6 +51,30 @@ export interface SeriesSetup {
   sigma_mixed: boolean;
   has_result: boolean;
   running: boolean;
+  /** what the `/next` First fit step shows (WP-2243 task 9) */
+  first_fit?: FirstFit;
+}
+
+/** The walk's first pattern fitted alone, and what it is fitted with
+ *  (`GuiSession._first_fit_payload`). */
+export interface FirstFit {
+  /** where the first walk starts in the staged list; null with none staged */
+  at: number | null;
+  /** that pattern is the project's own, so Refinement fits the same one */
+  own: boolean;
+  phases: string[];
+  /** the plan preset's title, or null for an edited plan */
+  plan: string | null;
+  limits: [number, number] | null;
+  fit: {
+    index: number; label: string; x: number | null; status: string;
+    rwp: number | null; gof: number | null; iterations: number; warnings: number;
+    /** why the fit no longer seeds the series: the walk starts at another
+     *  pattern, the model or the project's settings moved since, or the fit
+     *  diverged or carries an error-level code, so a series reads no value
+     *  from it; null while it does */
+    stale: "pattern" | "model" | "settings" | "rejected" | null;
+  } | null;
 }
 
 export type Rung = "warm" | "warm_staged" | "cold";

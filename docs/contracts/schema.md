@@ -901,6 +901,14 @@ the 1e-2 schedule, as one without ``intermediate_ftol`` took 1e-6 at
 constant-wavelength or Gaussian-branch number moves.  ``Refinement.fit``
 and ``run_stage`` write both records on every stage.
 
+Also in 0.63 (WP-2329, the hkl of each absent line):
+``LeBailValidation.predicted_but_absent_hkl``, the reflection each entry of
+``predicted_but_absent_two_theta`` is, paired with it by index and checked
+to the same length.  A line the screen merged carries its first member.
+Additive and defaulted to ``None``, the 0.25 → 0.26 rule, so a record
+written before reads "not recorded"; an older build refuses a record
+carrying the key.  ``validate_by_lebail`` writes it on both of its paths.
+
 Also in 0.63 (WP-2080):
 ``SeriesEntry.warm_gof_over_seed``, the first warm
 attempt's GoF over its seed pattern's, a record that triggers nothing.
