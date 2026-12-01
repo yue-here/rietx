@@ -1091,7 +1091,10 @@ def test_a_narrow_window_keeps_every_graph_tab_on_its_strip(browser, gui):
             page.get_by_role("menuitemradio", name=workflow, exact=True).click()
             _frames(page)
         assert page.evaluate(STRIP_OVERRUN) == [], workflow
-        assert page.evaluate("document.documentElement.scrollWidth") <= 1000
+        # the row itself, since `#app` clips: the document never scrolls
+        assert page.evaluate(
+            "(() => { const a = document.querySelector('.app');"
+            " return a.scrollWidth - a.clientWidth; })()") <= 0, workflow
         tabs = page.locator("section.graphs > .tabs [role=tab]")
         names = tabs.all_text_contents()
         assert len(names) >= 3, names
