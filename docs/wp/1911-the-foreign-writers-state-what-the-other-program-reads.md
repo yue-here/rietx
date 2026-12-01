@@ -578,6 +578,29 @@ land alone before the transform exists.
 
 ## Handover log
 
+- **2026-12-01** (ghostshift runner, paused on quota; #1853 item only, branch
+  `wp1911-topas-stored-free-paths`, no PR yet). Landed `798a6f5b1`: with no
+  `free=`, the TOPAS writer reads the stored flags through one
+  `ParameterTable` (`topas_refined.stored_rows`, replacing
+  `stored_free_paths`). A tetragonal `b` is written under `a`'s name, a
+  flagged symmetry-fixed angle is held, and a flagged fixed site is refused,
+  on both the plain and the `scale=` route. The plain `@`/`!` form is kept
+  where it states the table's reading (`topas._flags_misstate_the_table`).
+  A general position's unflagged `y` stays held beside a free `x`, and the
+  moment rule (modulus only) is kept. Tests added in
+  `tests/test_topas_refined.py`; TOPAS writer tests 747 passed (worktree
+  `[dev]` venv, macOS arm64). WIP `3e4a161fb`: the `.pcr` codewords read the
+  same rows (a tied row shares its source's parameter number, multiplier =
+  the tie's coefficient). **Next:** two tests still expect the old flags.
+  `test_projects_fullprof.py::test_write_fullprof_pcr_round_trips_a_multi_phase_structure`
+  needs the cubic `b`/`c` read back free, as `test_projects_topas.py` now
+  does. `test_site_twins_merged.py::test_a_topas_file_with_the_site_off_the_mirror_reads_four_sulfur`
+  pins TOPAS text that now differs: check it. Then add `.pcr` tests for the
+  three #1853 rows, run the fast suite through `serial.py`,
+  `tests.reader_output`, CI lint with Vale, and `/wp-handover`. Not
+  generalised: the GSAS `.EXP`/`.gpx` writers (GSAS-II imposes site and
+  cell symmetry itself, recall, not checked); the plain path's widths and
+  Stephens block keep their own flags.
 - **2026-11-03** — Part A's remaining reader and writer items are done, and
   the `.pcr` reader now says when it reads a file differently from FullProf.
   A test now reads a written R phase the way FullProf does, and it fails on
