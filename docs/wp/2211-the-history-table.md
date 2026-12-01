@@ -1,6 +1,6 @@
 # WP-2211 — the History table: Compare on the pattern, Restore as pending edits
 
-Milestone: gui-overhaul · Status: 🔄 2026-11-23 — first PR merged (#1772); rows 155 and 158 drawn as placement options, waiting on the maintainer (§ Questions 6 and 7)
+Milestone: gui-overhaul · Status: 🔄 2026-12-01 — questions 6 and 7 ruled (a details pane that collapses in a narrow window; the diff in a pane); building rows 155 and 158 next, the practice check on question 7 awaiting the maintainer
 Depends on: 2214 (the rebuild's plan: it builds on piece R1's bottom panel)
 Priority: P2 2026-11-17 — was P3: R1's bottom panel landed with WP-2215 (#1534), so nothing blocks it; a feature the open milestone was opened for
 
@@ -132,6 +132,18 @@ prototype with the changed region boxed, on a private page.
   5. The manual: WP-2214 holds, so nothing changes until the swap. The History section's
      rewrite (ruling 5) is listed with the swap's manual work in WP-2214 § Tests and the
      manual.
+- **Question 6, 2026-12-01, the maintainer: B, a details pane at the tab's right** (ruled by
+  Yue on the 2026-12-01 questions page). The pane is always there, 440 px wide, and shows the
+  clicked node. A disclosure under the row (A) and a popover (C) were the other options. Yue's
+  note: "B is good. We should have an auto-collapse feature when the window narrows below a
+  certain point, like many other apps". So the pane collapses below a window width. The width
+  and what the collapsed pane leaves on screen are drawn and brought to the maintainer (§ Tasks).
+- **Question 7, 2026-12-01, the maintainer: A, a pane at the tab's right** (ruled by Yue on the
+  2026-12-01 questions page). Compare values… opens the diff in a 640 px pane, and × closes it.
+  The list and the plot stay in view. Replacing the list (B) and a floating window (C) were the
+  other options. Yue's note: "A seems good. can we check against best practice, e.g. vs code's
+  multi panel approach with the terminal etc, also any other popular eg IDEs?" The check is
+  § Questions 6 and 7, question 7's practice brief, awaiting Yue.
 
 ### Measured: questions 3 and 4 (2026-11-22)
 
@@ -270,6 +282,38 @@ and the list in view. A keeps both. B hides the list and C covers the plot. If q
 B, one pane holds both views and × on the diff returns to the node's details. If losing 640 px
 in a narrow window matters more, B is the choice that never takes width.
 
+**Question 7's practice check (awaiting Yue; practice survey 2026-12-01).** Yue ruled A and
+asked how it compares with VS Code's panels and other IDEs. The rows and their sources are in
+`docs/practice.md` § Where a comparison opens beside a list.
+
+*What practice does.* By default every program surveyed shows the selected item's detail
+beside the list while the window is wide. JetBrains' Git log puts the commit list in the middle
+and the selected commit's files and details at its right. Its Show Diff Preview option opens a
+file's diff in a pane inside the same tool window. VS Code opens a comparison in its main editor
+area (from recall), with the list in a side bar beside it. Its panel holds the terminal and the
+problems list, and it can move to any side or be maximised. Visual Studio docks tool windows to
+any edge and can auto-hide them. JetBrains and VS Code also let a person move a diff into a
+window of its own, as a choice. Apple's guidelines say to prefer a split view to a new window
+for supplementary information. Material's list-detail layout shows both panes at expanded
+widths (840 dp and over). Below that it shows the detail in place of the list, and Back returns
+the list. VS Code's diff editor also changes at a narrow width. When it is too narrow for two
+columns it merges them into one, and the two return when it widens (VS Code 1.82, August 2023).
+
+*How settled.* Settled for the wide window: a pane beside the list is every source's default.
+For the narrow window two sources say what happens, and both give up the side-by-side layout.
+VS Code's main editor area has no equivalent here. The graph tabs were ruled on 2026-11-07, and
+a tab among them was dropped above.
+
+*Which option it supports.* A while the window is wide. B below a width, which is the same
+collapse Yue asked for on question 6. No source makes C, a floating window, its default.
+
+*Recommendation: keep A, and fall back to B below a width. A lean.* The crux is the narrow
+window. At 1000 px the list keeps 360 px beside an open diff, and its rows scroll sideways.
+Material answers that by showing the detail in place of the list, with one action back. The
+width at which the fallback happens is a visual call, drawn with question 6's collapse. What
+would flip it: if people mostly open the diff to read it beside the list's Rwp column, a narrow
+window should keep the list and drop the plot instead.
+
 ### Seams
 
 - **Routes.** `GET /api/history` (`tree_payload` in `src/rietx/gui/session.py`) already serves
@@ -335,12 +379,18 @@ Nothing here reads the data or decides for a fit, so no row joins `rietx._audit`
   opened by Compare values… on a node's menu. Where it opens is a placement the prototype
   never drew, so it goes to the maintainer as drawn options first. Added 2026-11-22: R5 owns
   rows 152-173, and this WP's tasks predate the inventory.
-  Drawn 2026-11-23 as three options (§ Questions 6 and 7, question 7); building waits on the
-  maintainer's answer.
+  Drawn 2026-11-23 as three options (§ Questions 6 and 7, question 7). Ruled 2026-12-01: A, a
+  pane at the tab's right (§ Rulings). The practice check Yue asked for is written; build A
+  unless his answer to it changes the placement.
 - [ ] WP-2214's inventory row 155: a node's details (its diagnostics, notes and action) in the
   row's disclosure. Same origin and the same placement question as row 158.
-  Drawn 2026-11-23 as three options (§ Questions 6 and 7, question 6); building waits on the
-  maintainer's answer.
+  Drawn 2026-11-23 as three options (§ Questions 6 and 7, question 6). Ruled 2026-12-01: B, a
+  details pane at the tab's right (§ Rulings).
+- [ ] The details pane collapses when the window narrows below a width, as Yue asked on
+  2026-12-01 ("like many other apps"). Draw the width and the collapsed state, whole window with
+  the region boxed, and bring them to the maintainer before building. Question 7's diff pane
+  takes the same collapse, falling back to replacing the list if Yue accepts the practice
+  brief's recommendation.
 
 ## Acceptance
 
@@ -362,6 +412,12 @@ The browser files skip in CI (no playwright there), so the PR quotes their local
   panel), WP-2209 (edit recovery).
 
 ## Handover log
+
+- **2026-12-01** (docs only) — Yue answered questions 6 and 7 on the 2026-12-01 questions
+  page. A node's details open in a pane at the tab's right, and the pane collapses when the
+  window narrows. The value diff opens in a pane too, and Yue asked for a check against VS Code
+  and other IDEs. The check is written under question 7 and waits on his answer. The collapse
+  is a new task, to be drawn before it is built.
 
 - **2026-11-23** (PR #1805, docs only) — The two History features still missing at `/next`, a
   node's details and the table of values that differ between two nodes, now have three drawn
