@@ -133,7 +133,7 @@ WP-2216 (the Pattern graph at `/next`), WP-1461 (the chart module), WP-2243's lo
 
 ## Handover log
 
-- **2026-12-01** (PR #PRNUM, docs only) — Yue ruled question 2 in chat: the √ axis's foot is
+- **2026-12-01** (PR #1945, docs only) — Yue ruled question 2 in chat: the √ axis's foot is
   labelled 0. Task 6 builds it.
 
 - **2026-12-01** (PR #1939, docs only) — Yue answered question 1 on the 2026-12-01 questions page:
