@@ -2,7 +2,7 @@
 
 A measurement scaffold, not package code.  The pattern is WP-2317 probe 1's
 (``docs/wp/2317-probe/probe1_bigcell.py``), rebuilt here with the same seeds:
-12 × 36 × 4 Å, P2₁2₁2₁, invented atoms, Cu Kα doublet + FCJ, Poisson counts on
+A large cell, P2₁2₁2₁, invented atoms, Cu Kα doublet + FCJ, Poisson counts on
 a flat 900-count background, the start 500 ppm high on the cell with generic
 widths.  Nothing it prints is a structural claim.
 

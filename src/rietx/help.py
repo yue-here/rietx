@@ -6803,8 +6803,11 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "model, and only the sample history can say which; rietx enforces no "
             "threshold on it. A symmetry-mode refinement across the step is what "
             "separates a transition from the rest. `fit(verify_steps=k)` refits the "
-            "two patterns of the k largest cold and independently and records "
-            "`cold_ratio`: near 1 the step is in the data, near 0 the chain made it. "
+            "two patterns of the k pairs with the largest steps cold and "
+            "independently and records `cold_ratio` on each of their rows: "
+            "near 1 the step is in the data, near 0 the chain made it. A ratio on a "
+            "row only a fraction of an esd in size divides noise by noise, so read "
+            "it beside `size_esd`. "
             "Steps into or out of a rejected pattern are left out; `None` means a "
             "document written before the field."
         ),

@@ -350,6 +350,12 @@ def read_xy(path: str | Path, *, axis: str | None = None,
     count is out of this check's reach; the axis check in ``read_pattern``
     still sees one landing at or below 0°.
 
+    **A row wider than ``x y σ`` whose first column passes 180° is refused for
+    its width** (issue #1834).  Such a column is no scattering angle, so a
+    failing scan check, or a falling column past 180°, raises ``ValueError``
+    naming the row's width and quoting the row (``_too_wide``).  A wide file
+    whose first three columns read as a scan reads as before.
+
     **A line inside the data that does not read as a row of numbers is
     reported by line** (``PATTERN_ROWS_DROPPED``, issue #897): inside means
     between the first and the last row at the file's column count.  Above the
@@ -519,11 +525,60 @@ def read_xy(path: str | Path, *, axis: str | None = None,
             diagnostics.append(_inter_applied(
                 p, fac_x, fac_y, axis,
                 sigma is not None and bool(np.any(sigma > 0))))
-    x, y, sig = ascending(arr[:, 0], arr[:, 1], sigma, path=p, fmt=XY,
-                          axis=axis, diagnostics=diagnostics)
-    return pattern_data(p, x, y, sig, axis=axis, source_file=p.name, format="xy",
-                        x_label=stated, temperature_k=temperature,
-                        declared_axis=declared)
+    # A wide row whose first column, read as 2θ, passes 180° is evidence that
+    # the column is no angle: counts written several to a line (issue #1834).
+    # Then the width is the cause of whatever the scan checks find.  A wide
+    # file inside 0-180° keeps their own message (a stitched scan is told it
+    # is stitched), and so does a flight time.  Imported here: readers
+    # imports xy.
+    from ..readers import TWO_THETA_MAX_DEG
+    hi = float(arr[:, 0].max())
+    not_angle = arity > 3 and axis == "two_theta" and hi > TWO_THETA_MAX_DEG
+    try:
+        x, y, sig = ascending(arr[:, 0], arr[:, 1], sigma, path=p, fmt=XY,
+                              axis=axis, diagnostics=diagnostics)
+        data = pattern_data(p, x, y, sig, axis=axis, source_file=p.name,
+                            format="xy", x_label=stated,
+                            temperature_k=temperature, declared_axis=declared)
+    except ValueError as err:
+        if not not_angle:
+            raise
+        raise ValueError(_too_wide(p, arity, kept[0], lines, hi)) from err
+    if not_angle and arr[0, 0] > arr[-1, 0]:
+        # Counts falling from 1000 read as a scan stored backwards, and
+        # read_pattern would refuse the reversed axis past 180° next.  A rising
+        # column past 180° is left to that check, whose message offers the
+        # flight-time and centidegree readings.
+        raise ValueError(_too_wide(p, arity, kept[0], lines, hi))
+    return data
+
+
+def _too_wide(p: Path, arity: int, n: int, lines: list[str], hi: float) -> str:
+    """The refusal for rows wider than ``x y σ`` whose first column is no angle.
+
+    The width is the cause, and the check that failed downstream is only its
+    symptom.  A FullProf ``Ins = 0`` file writes counts ten to a line (issue
+    #1834).  Read as (2θ, y, σ), its first column runs 1000 → 996, and the
+    order check then told the reader about concatenated ranges the file never
+    held.  Where the counts happen to fall, the scan is reversed and the 180°
+    check in ``read_pattern`` refuses an axis that was never one.  The
+    downstream message stays on the chain as ``__cause__`` where there is one.
+
+    Only a read that fails gets this message, and only where the first column
+    passes 180°.  A wide file whose first three columns read as a scan reads
+    as it did before WP-2309 (the D1B spreadsheet export in
+    ``tests/data/d1b_co3o4_quench``).
+    """
+    s = lines[n - 1].strip()
+    shown = s if len(s) <= 60 else s[:59] + "…"
+    return (f"{p.name}: its data rows hold {arity} numbers each (line {n}: "
+            f"{shown!r}). This reader reads the first three numbers of a row as "
+            f"x, y and σ. Read that way, the first column reaches {hi:g}°, and "
+            f"no scattering angle exceeds 180°, so the file is refused. It may "
+            f"hold another layout, such as counts written {arity} to a line, "
+            f"or a first column in another unit. Export the pattern as two or "
+            f"three columns of 2θ in degrees, or declare axis='tof' if the "
+            f"first column is a flight time in µs.")
 
 
 XY = PatternFormat(

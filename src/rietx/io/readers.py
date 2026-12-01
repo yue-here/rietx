@@ -29,11 +29,10 @@ from .formats import (
     ReaderOption,
     ScanInfo,
     head,
-    looks_binary,
     read_pdcif,
     reader_options_for,
 )
-from .formats.base import _point_runs
+from .formats.base import _point_runs, binary_note
 
 __all__ = [
     "PATTERN_FORMATS",
@@ -405,7 +404,7 @@ def identify_format(path: str | Path) -> PatternFormat:
     for fmt in PATTERN_FORMATS:
         if fmt.matches(p):
             return fmt
-    why = " (it looks binary)" if looks_binary(head(p)) else ""
+    why = binary_note(head(p))
     known = ", ".join(f"{f.title} [{', '.join(f.extensions) or 'any'}]"
                       for f in PATTERN_FORMATS if f.refuses is None)
     raise ValueError(
