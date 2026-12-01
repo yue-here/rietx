@@ -1,6 +1,6 @@
 # WP-1927 — TOF T-1: the time-of-flight axis and its readers
 
-Milestone: unscheduled · Status: ✅ 2026-10-23 — rietx reads a neutron time-of-flight bank with its axis and refuses it by name wherever a pattern would be computed (PR #911, through #961)
+Milestone: unscheduled · Status: ✅ 2026-10-23 — rietx reads a neutron time-of-flight bank with its axis and refuses it by name wherever a pattern would be computed (PR #911, through #961); T-2/T-3 followed with no WP of its own as PR #1548 (`bf76c1009`, 2026-12-01), so one bank now refines
 Track: The specimen is not an angle, and the neutron follow-through
 Depends on: —
 
@@ -104,6 +104,53 @@ by name, and the joint case of #442 is silent because no CW row exists.
 - WP-1414 ("matched, not freed"), WP-1134 (CW neutron).
 
 ## Handover log
+
+### 2026-12-01 — T-2/T-3 landed from outside: PR #1548
+
+rietx now refines one neutron time-of-flight bank. The fit draws each peak
+with the back-to-back exponential profile and applies the incident spectrum,
+the channel width and the corrections that vary with wavelength along a bank.
+T-1 read a bank and refused it; T-2/T-3 fits it. No WP owned the cut, so this
+entry is its record. Several banks in one fit (T-5) and magnetic scattering on
+a bank (T-6) are still refused by name.
+
+*Done.* PR #1548 (@mustachefeeling) merged as `bf76c1009` on 2026-12-01 at
+15:17 UTC, after eight review rounds. It adds the profile
+(`model/profiles/tof.py`, GSAS types 1 and 3), the spectrum and corrections
+(`model/tof_spectrum.py`), the forward model (`model/forward_tof.py`),
+`PatternData.intensity_basis`, a bank's report (`report/tof.py`), the TOPAS
+`.inp` bank reader and writer (`io/projects/topas_tof.py`), and a Lorentzian
+window tolerance staged per stage and recorded on `StageResult` and
+`NodeAction`. A bank whose file declares no intensity basis is refused before
+any work. Of the four items in Context § What T-1 leaves for T-2, two landed
+whole, one in part and one not; the section marks each.
+
+*Measured, from the PR body and its reviews.*
+- TOPAS v6, run as a black box on synthetic input, against rietx: 1.26e-3
+  (type 1) and 1.05e-3 (type 3) of the peak maximum, under a 1.5e-3 bar.
+- The staged tolerance: every final parameter within 0.0058 esd of the
+  all-1e-4 plan on three seeds, under a 0.1-esd bar, at 1.2 to 3.6 times less
+  cost.
+- HRPD Si with each era's calibration file held: the cell lands within 1.2e-5
+  of the certificate on each era's own run, so 10 of 10 banks pass the 2e-4
+  bar. Refining the calibration over the whole window fails that bar in 6 of
+  10 banks. The PR traces each failure to a window running past the
+  reference's line span, a bank-specific peak-shape law or a different
+  mounting. Bank 2's remaining 1.2e-4 to 1.6e-4 at 0.40 Å is unexplained.
+- Review round 8 (macOS arm64, Python 3.12.10, `[dev,jax]`): the slow suite
+  981 passed, 0 failed; the twelve browser test files 195 passed, 0 failed. CI
+  was green on the reviewed head `eb0cafc4e`.
+
+*Not done, from the reviews* (none blocking). The size-unit guard is owed
+before the 1.14.0 cut: a size carried from a scan to a bank is read about 88
+times too wide, and nothing warns. It and the other review follow-ups went to
+[2328](2328-the-tof-bank-fit-t2-t3-follow-ups.md). The refusal of `mu_r` at
+`Instrument.tof_neutron_bank` went to
+[2318](2318-a-tof-bank-refines-its-absorption.md), which owns `mu_r` on a bank.
+
+*Next.* T-5, the joint fit over several banks (ROADMAP § v2+). WP-2318 may
+come before it, at the reporter's choice. One time-of-flight PR is open at a
+time, and the size-unit PR goes first. This entry is PR #NNNN.
 
 ### 2026-10-23 — closed: T-1, the time-of-flight axis and its readers
 
