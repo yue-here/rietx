@@ -102,6 +102,27 @@ The 1b docs recipe rests on one synthetic family and says so.
   structure-level `restraints`. That field arrives with #1642, so the join is that PR's to
   refuse or carry. If #1642 merges without it, the next issue triage files it.
 
+- **2026-12-01, from the issue triage (#1600, WP-1340's follow-ups): five QPA pieces the
+  molar basis left.** WP-1340 (PR #1598, mustachefeeling, open) adds mole fractions per unit
+  cell and per formula unit, `z_source`, `QPA_FORMULA_UNIT_WITHHELD` and a declared
+  `Phase.formula_units`; this WP's export half took its table columns. Left, each needing
+  a call before code: (1) a volume fraction, V_p ∝ S_p·V_p², with the caveat that it is the
+  crystalline solid at X-ray density, porosity and amorphous content not modelled; (2) a
+  molar range on `FractionProfile` (`schemas/fraction.py`), converted per grid point from
+  each refit's own QPA row and never from the range afterwards, since W is nonlinear in
+  every scale; (3) the CIF writer (`io/cif/blocks.py`, `_cell_formula_units_Z` near line 560)
+  writes Z, `_chemical_formula_sum` and the formula weight from the composition, so a
+  declared `formula_units = 4` on La0.6Sr0.4FeO3 gives z = 4 in `result.qpa` and Z = 1 in
+  the CIF, and the reader does not read `_cell_formula_units_Z` back; (4) a declared Z that
+  does not divide the resolved composition passes silently; (5) a definitional fraction's
+  esd reads `None` beside an unmeasured phase and 0.0 for a lone phase with a scale
+  covariance, older than WP-1340 (`weight_fraction_stderr`) and copied by the new esds.
+  Checked against the tree at `adc4fcd79`: `Phase.formula_units` is not on main (it is
+  #1598's); the writer derives Z from the composition; `FractionProfile` carries weight
+  fractions only. Items 3 and 4 are reader and writer output, settled per change; item 5
+  is one convention for all three esds, and the CLAUDE.md rule that an unmeasurable
+  quantity is absent rather than zero bears on it.
+
 ## Non-goals
 
 - Abstaining (`None`) on a `PHASE_UNCONSTRAINED` phase. Measured to drop 9/12 real sub-3σ fits.
