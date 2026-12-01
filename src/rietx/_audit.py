@@ -8433,7 +8433,7 @@ ROWS: tuple[Row, ...] = (
                   'write into the file, and ranks none (symmetry.py:1436-1438)')),
     Row("SPECIES_FALLBACK_NEUTRAL.suggestion", "suggestion", value=1),
     Row("SPECIMEN_ABSORPTION_TOF.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
-        evidence=("arithmetic: nothing to do, and names the two declared inputs the "
+        evidence=("arithmetic: names the two declared inputs the "
                   "correction reads (geometry.capillary_radius_mm, packing_fraction); "
                   "moves nothing")),
     Row("STAGE_FREED_NOTHING.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
