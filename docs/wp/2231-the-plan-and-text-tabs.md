@@ -162,7 +162,12 @@ drawing them today (`Frame.svelte`'s `carried`); R4 makes both arms this page's 
   Taken in the second PR; the inventory is the folder's README.
 - [x] The maintainer's look at R4 (§ Rulings, eight items), built in the third PR in the order
   7, 5, 6, 1, 2, 3, 8, 4, with the graph strip's `?` box beside the model strip's. The
-  toggle's place and words wait for the maintainer (§ Questions 2).
+  toggle's place and words were ruled on 2026-11-22 (§ Rulings 9), and WP-2227 then moved
+  the toggle to the legend (§ Rulings 10). Merged as #1769.
+- [x] The graph strip keeps its tabs and `?` box at a narrow window (the third PR's
+  *Not done*). At 1000 × 640 the model panel gives up width first (§ Settled 23). A browser
+  pass at 1000 × 640 clicks every graph tab and the `?` box in the Refinement and Series
+  workflows, and drags the grip. The fourth PR.
 
 ## Acceptance
 
@@ -361,6 +366,22 @@ The maintainer's look (the third PR), most consequential first:
     above its plot** (`LABEL_HALF`, `next/rxplot.mjs:MARK_ROOM`). The room keeps a tick at the
     plot's top edge clear of the mark on every scale and at the narrow floor
     (`pattern-*.png`).
+
+The graph strip at a narrow window (the fourth PR):
+
+23. **At a narrow window the model panel gives up width before the graphs lose a tab.**
+    The graphs never get narrower than their tab strip needs (`min-width: min-content` on
+    `.graphs` in `next/Frame.svelte`; the pane under the strip is `contain: inline-size`,
+    so a plot adds nothing to that floor). The model's width is now a flex basis that
+    shrinks. At 1000 × 640 the graphs get 381 px and the model 619 px, where they got
+    215 px and 785 px. Grounds: the splitter already declares that the graphs keep
+    360 px (`keep`, and `lib/workflows.ts:panelWidth`'s "never leaving the graphs less than
+    the splitter's keep"). WP-1029 says a stored width is clamped against the extent it is
+    drawn in. Today's page keeps its graphs at `SHELL_MIN.graphs` and gives the side
+    column the rest (`lib/resize.ts`). The atom table then scrolls sideways inside its own
+    box by 21 px at 1000 px, as at any model width the grip already allowed. The
+    alternatives are a tab strip that scrolls or wraps, which is a visual design with no
+    source, and the stacked layout, which is inventory row 250 and has no piece yet.
 
 ## Handover log
 
