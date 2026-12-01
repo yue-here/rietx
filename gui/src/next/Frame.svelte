@@ -231,6 +231,10 @@
   const MODEL_DEFAULT = 785;
   const BOTTOM_DEFAULT = 200;
   let modelWidth = $state(MODEL_DEFAULT);
+  /** the width the model is drawn at, which a narrow window holds under
+   *  `modelWidth` so the graphs keep their tab strip (WP-2231); a drag starts
+   *  from it, so the grip follows the pointer at once */
+  let modelShown = $state(0);
   /** the person has sized the panel: a workflow's own width no longer opens it */
   let sized = false;
   /** the workflow's opening width, leaving the graphs the splitter's `keep` */
@@ -1162,9 +1166,10 @@
          built yet keeps the Parameters panel's pending edits (and the recovery
          copy the effect above writes from them) -->
       <section class="model" class:gone={!showModel} aria-label="Model"
-        style:flex={showGraphs ? `0 0 ${modelWidth}px` : "1 1 auto"}>
+        bind:offsetWidth={modelShown}
+        style:flex={showGraphs ? `0 1 ${modelWidth}px` : "1 1 auto"}>
         {#if showGraphs && project}
-          <Splitter size={modelWidth} grow="left" min={360} keep={360}
+          <Splitter size={modelShown || modelWidth} grow="left" min={360} keep={360}
             extent={() => appEl?.clientWidth ?? 0}
             onsize={(size) => { modelWidth = size; sized = true; }}
             onreset={() => { sized = false; modelWidth = opening(wf); }}
@@ -1421,9 +1426,14 @@
     display: flex;
   }
 
+  /* The graphs never get narrower than their tab strip's words and `?` box:
+     the model gives the width up first (its basis shrinks, below), so a
+     narrow window keeps every graph tab on the strip (WP-2231). The pane under
+     the strip adds nothing to that floor, since a plot's canvas is as wide as
+     it was last drawn. */
   .graphs {
     flex: 1 1 0;
-    min-width: 0;
+    min-width: min-content;
     display: flex;
     flex-direction: column;
     /* the page ground, as the prototype's columns: the plot is a panel-ground card on it */
@@ -1436,6 +1446,10 @@
     display: flex;
     flex-direction: column;
     background: var(--bg);
+  }
+
+  .graphs > .pane {
+    contain: inline-size;
   }
 
   .graphs + .model {
