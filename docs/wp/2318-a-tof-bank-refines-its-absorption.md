@@ -84,6 +84,14 @@ range diagnostic says about it is new judgement. No default and no automatic
 action. No independent measurement of µR on a bank dataset is held, so the topic
 ships **not yet validated**.
 
+### Inherited
+
+- **2026-12-01, from PR #1548's reviews (round 5 item 1).**
+  `Instrument.tof_neutron_bank(mu_r=…)` accepts a value that every fit then
+  refuses at compile. Checked at `bf76c1009`: `mu_r=0.3` constructs. Refusing
+  it at construction says so earlier, and the refusal can name this WP's new
+  field. It belongs with Task 1's refusals, in the same PR.
+
 ## Non-goals
 
 - GSAS's Lobanov and alte da Veiga cylinder fit.
