@@ -665,6 +665,19 @@ green, and no ranking or class decision on the acceptance suites lost.
     Rietveld): NAC Rwp 0.14038 against a direct fit's 0.14035; FAP 0.09068 against 0.09065;
     held widths unchanged; `HOLD_BLOCKED_PLAN` fires (info). With the correct structure the
     hold costs under 0.0001 in Rwp here.
+  - Rule 5 as committed (Pawley on a low-angle range, hold its profile, Rietveld over the
+    full range), against the full-range recipe, on the correct structure. Script
+    `low_range.py`. Low ranges: synthetic LaB6 3-16 of 3-40° (true U, V, W, X, Y all
+    nonzero), NAC 2-10 of 2-24°, FAP 15-60 of 15-130°. The low-range U lands 5.5-10.5
+    full-range esd off. Over the full range the held profile gives: NAC Rwp 0.158 against
+    0.140, the Gaussian FWHM at 23° 45 % too wide, a 21 esd off; FAP Rwp 0.098 against
+    0.091, the Gaussian FWHM extrapolated to 129° at the floor (0.000° against 0.055°), the
+    scale 2.6 esd off; synthetic 3 % too wide at 39°, a 1.3 esd off. Releasing U and Y in
+    the Rietveld fit recovers part of Rwp and none of the cell, since the zero shift stays
+    held. A second Pawley fit over the full range, started from the low-range answer, then
+    held, reproduces the full-range recipe to 0.01 esd on every row. Its two fits took
+    0.4 + 0.9 s on NAC against 1.2 s cold, and 0.6 + 1.7 s on FAP against 1.9 s (loaded
+    machine), so on these cells the shorter range buys no time.
   - Pawley-touching test files after the change: 1 243 passed, 219 skipped, 3 xfailed, 0
     failed (before the review fix). Skill and release-note checks green.
 
@@ -755,8 +768,9 @@ green, and no ranking or class decision on the acceptance suites lost.
      differ and the counts rows do not, make the start's floor relative to the data.
   2. `/wp-handover` from step 10: fetch and merge main, run the full suite once, quote it here,
      then `gh pr ready` and update the PR body.
-  3. Put item 3b's question to Yue: hold U and Y from a low-angle range, or release them over
-     the full range.
+  3. Rule 5 holds a low-range profile over the full range, and that measured wrong (above).
+     The brief went to Yue on 2026-12-01: refit Pawley over the full range from the low-range
+     answer, then hold. Apply his ruling to SKILL.md rule 5 and judging.md §2.
 
 - **2026-11-23** — decisions recorded, nothing run. Yue ruled on the indexing
   GUI that the default structure-free fit should be Pawley. That agrees with
