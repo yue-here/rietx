@@ -585,12 +585,16 @@ land alone before the transform exists.
   #1930). A TOPAS or FullProf file written from a structure's stored refine
   flags now refines what a rietx fit of the same flags would refine. Before,
   each flag was written alone. A tetragonal cell with `a` and `c` flagged
-  came out with `b` held, so TOPAS and FullProf, which take no cell tie from
-  the space group, refined it into an orthorhombic cell. A flagged 90° angle
-  was written free, and a flagged atom on a fully fixed site was written
-  free. Nothing said so. Now `b` follows `a`, a fixed angle is held, and the
-  fixed site is refused, in both writers. A TOPAS file whose flags `@` and
-  `!` cannot state uses the named form instead.
+  came out with `b` held, so TOPAS, which takes no cell tie from the space
+  group, refined it into an orthorhombic cell. A flagged 90° angle was
+  written free, and a flagged atom on a fully fixed site was written free.
+  Nothing said so. Now `b` follows `a`, a fixed angle is held, and the fixed
+  site is refused, in both writers. A TOPAS file whose flags `@` and `!`
+  cannot state uses the named form instead. FullProf applies the cell's Laue
+  constraints itself (measured on 8.20, the switching page), so for the
+  `.pcr` the cell half restates what FullProf does; the site half matters
+  only if FullProf does not constrain special positions itself, which is
+  not measured.
   - Done:
     - `topas_refined.stored_rows` (replacing `stored_free_paths`) reads the
       flags through one `ParameterTable`; both TOPAS routes and the `.pcr`
@@ -602,8 +606,15 @@ land alone before the transform exists.
     - Two pins follow: the cubic `.pcr` round trip reads `b`, `c` back
       refined, and `test_site_twin_merged`'s hand edit targets the new form.
     - Four `.pcr` tests for the issue's rows plus a 4h site; all four fail
-      on the pre-fix writer. `docs/docs/reference/foreign-writers.md` and the
-      `.pcr` writer's docstring say what the codewords state.
+      on the pre-fix writer. `docs/docs/reference/foreign-writers.md`,
+      `docs/docs/switching/fullprof.md` (its quoted `.pcr` cell line is now
+      `41.0 41.0 51.0`, `examples/switching.py` asserting it) and the `.pcr`
+      writer's docstring say what the codewords state.
+    - Not changed, outside this item's fence: the agent skill's
+      `references/api-io.md` says a written file's flags "reproduce the
+      `Structure`'s `vary` exactly". A symmetry-tied flag now does not. The
+      skill's live draft PR #1927 owns that file; a later skill edit should
+      say the flags are read through the space group.
   - Review: `/code-review high --fix` found one real defect and fixed it
     (`8218e4ef5`): an (x, x, z) site with only `z` flagged wrote `x` and `y`
     refined, since a DOF was held only when one row followed it. It also
@@ -618,7 +629,18 @@ land alone before the transform exists.
     `floating_origin="hold"` the table's origin hold can land on a DOF the
     flags already hold, leaving the origin free (needs a table change,
     outside this item).
-  - Measured: MEASUREMENTS
+  - Measured (worktree `[dev]` venv, macOS arm64): fast selection at
+    `8218e4ef5`, 16140 passed, 468 skipped, 30 xfailed, 4 failed. Three are
+    the known spgrep 0.9.0 failures (`…_survive_a_process_that_imported_spgrep`,
+    fixed on main by PR #1929). The fourth was this branch's: the switching
+    example asserted the old `.pcr` cell line, fixed in `1c37ca489`; then
+    `test_manual_api`, `test_manual`, `test_examples`,
+    `test_projects_fullprof`, `test_topas_refined` and
+    `test_docs_consistency` gave 464 passed, 1 skipped, 1 xfailed. The
+    branch adds 12 tests (16 cases), 0.08 s together in that run. The base
+    count was not run. `tests.reader_output` exits 0. Ruff clean; Vale 0
+    errors (its warnings on `foreign-writers.md` are on lines not written
+    here).
   - Not needed in the GSAS `.EXP`/`.gpx` writers: GSAS states one flag per
     cell and one per site's coordinates, each meaning "refine as symmetry
     permits" (`foreign-writers.md` § GSAS).
