@@ -939,6 +939,7 @@ Not started and rated P1 or P2. The rest are in the tables below.
 | [2313](2313-the-bench-reads-what-the-gui-build-runs.md) | The bench reads what the GUI build runs | ✅ 2026-11-28 | — | — |
 | [2319](2319-a-jax-test-returns-its-memory.md) | A jax test returns its memory when it ends | ⬜ | P3 | — |
 | [2322](2322-a-private-name-is-refused-at-the-push.md) | A private name is refused at the push | ✅ 2026-11-30 | — | — |
+| [2323](2323-spglib-raise-mode-guards-outlive-spgrep.md) | Spglib's raise-mode guards outlive spgrep | ✅ 2026-12-01 | — | — |
 
 ### <a id="unscheduled-candidates-named-on-a-use-case-not-yet-on-a-measurement"></a>Candidates — named on a use case, not yet on a measurement
 
