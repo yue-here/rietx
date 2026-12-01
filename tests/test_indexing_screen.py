@@ -649,6 +649,22 @@ def test_validation_reads_the_screen_and_freezes_the_profile(si):
     assert legacy.absent_source == "fitted_background"
     assert legacy.predicted_but_absent_uncancellable_in_window is None
     assert legacy.n_stages == 4
+    # each absent line names its reflection, paired by index on both paths
+    # (WP-2329): the hkl's own 2θ in the candidate's cell lands no farther from its own
+    # position than from any other absent line's, whatever frame the check is in
+    lam = ins.source.lines[0].wavelength.value
+    for check in (v, doubled, legacy):
+        hkl = check.predicted_but_absent_hkl
+        assert hkl is not None and len(hkl) == check.predicted_but_absent
+        a = (truth if check is not doubled else
+             _candidate(*SI_CELLS["cP 2a0"])).cell[0]
+        tt = np.asarray(check.predicted_but_absent_two_theta)
+        for i, (h, k, l) in enumerate(hkl):  # noqa: E741
+            own = 2 * np.degrees(np.arcsin(lam * np.sqrt(h * h + k * k + l * l)
+                                           / (2 * a)))
+            # ties are exact coincidences (333 and 511), one row each
+            assert abs(tt[i] - own) == np.min(np.abs(tt - own)), (
+                check.absent_source, i)
     assert [s.name for s in validation_plan(truth, ins, 60.0, freeze_profile=True).stages] \
         == ["bkg", "shift"]
 
@@ -856,3 +872,17 @@ def test_the_excess_reads_the_density_against_the_cleanest_candidate():
     alone = screened("cubic", "I", a_i, 2, 20)
     absence_excess([alone])
     assert alone.lebail.predicted_but_absent_excess_in_window == 0.0
+
+
+def test_the_absent_hkl_is_refused_out_of_step_with_its_positions():
+    """The two lists are paired by index (WP-2329), so a record whose lengths
+    disagree is refused rather than read pairwise past the shorter one."""
+    from rietx.schemas.indexing import LeBailValidation
+
+    base = dict(rwp=0.1, gof=1.0, space_group="P m -3 m", n_reflections=3,
+                predicted_but_absent=2, predicted_but_absent_two_theta=[40.1, 49.7])
+    assert LeBailValidation(**base).predicted_but_absent_hkl is None
+    ok = LeBailValidation(**base, predicted_but_absent_hkl=[(1, 0, 0), (1, 1, 0)])
+    assert ok.predicted_but_absent_hkl == [(1, 0, 0), (1, 1, 0)]
+    with pytest.raises(ValueError, match="paired by index"):
+        LeBailValidation(**base, predicted_but_absent_hkl=[(1, 0, 0)])

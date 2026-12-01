@@ -1205,6 +1205,13 @@ class LeBailValidation(Base):
     unmatched_observed: int = 0
     #: ° 2θ of each, so the report is actionable rather than a count
     predicted_but_absent_two_theta: list[float] = Field(default_factory=list)
+    #: the reflection each of those is, paired with it by index (WP-2329):
+    #: the position is in the check's own frame, so a reader that wants the
+    #: line on another axis (a candidate's ticks) finds it by its hkl, never by
+    #: the nearest position.  A line the screen merged at the resolution
+    #: carries its first member.  ``None`` on a record written before schema
+    #: 0.63 and on a check that failed
+    predicted_but_absent_hkl: list[tuple[int, int, int]] | None = None
     unmatched_observed_two_theta: list[float] = Field(default_factory=list)
     #: the underlying refinement's status; ``"failed"`` when the fit
     #: raised, which is itself evidence against the candidate but is reported as
@@ -1216,6 +1223,16 @@ class LeBailValidation(Base):
     #: ``"pawley"`` since WP-2011 (schema 0.60).  A record written before then
     #: carries no key and was a Le Bail fit, which is what the default reads.
     mode: Literal["lebail", "pawley"] = "lebail"
+
+    @model_validator(mode="after")
+    def _absent_hkl_pairs_with_its_positions(self):
+        hkl = self.predicted_but_absent_hkl
+        if hkl is not None and len(hkl) != len(self.predicted_but_absent_two_theta):
+            raise ValueError(
+                f"predicted_but_absent_hkl has {len(hkl)} rows for "
+                f"{len(self.predicted_but_absent_two_theta)} positions in "
+                "predicted_but_absent_two_theta; they are paired by index")
+        return self
 
 
 class CellCandidate(Base):
