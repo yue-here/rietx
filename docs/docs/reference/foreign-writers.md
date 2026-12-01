@@ -10,8 +10,12 @@ The writers are declared provisional with the readers ({ref}`provisional-by-decl
 
 Each writer is the inverse of its format's reader followed by `ProjectModel.to_structure`.
 It writes the same phases, cells and atoms, plus the part a CIF cannot carry: each `Parameter.vary` as a refine flag in the format's own grammar.
-TOPAS writes `@` or `!`, or a name after a fit.
-FullProf writes one codeword number per free parameter and never a shared tie.
+The TOPAS and FullProf writers read the flags through the space group first, as a fit does.
+TOPAS ties no cell or site from the space group, and whether FullProf ties a site is not measured, so the file states the ties.
+A tetragonal `b` follows `a`, and a symmetry-fixed angle is held whatever its flag says.
+A site with no free coordinate whose flag is set is refused.
+TOPAS writes `@` or `!`, or a name where a tie needs one and after a fit.
+FullProf writes one codeword number per free parameter, and a tied value shares its source's number.
 GSAS writes `Y` on the cell record and its `X`, `U` and `F` letters on a site's.
 
 ```python
@@ -99,7 +103,9 @@ No CIF this package writes carries a nuclear phase's k either, so the `Structure
 
 ## TOPAS input files
 
-`write_topas_inp(structure, path)` writes each phase as a `str` with each `Parameter.vary` as stored.
+`write_topas_inp(structure, path)` writes each phase as a `str` with each `Parameter.vary` as stored, read through the space group.
+Where `@` and `!` cannot state that reading, the file takes the named form of [Refined parameters and ties](#refined-parameters-and-ties).
+A tetragonal `b` that follows `a` is one such case, and a flag set on a coordinate the site fixes is another.
 A moment's modulus is free when any of its components is.
 A site near a special position is written on it, because TOPAS reads the ICSD's `x 0.3333` as a general position and generates too many atoms.
 The stored coordinate is not changed.
@@ -236,6 +242,8 @@ A `.pcr` is positional, so every line the reader expects has to exist even where
 
 FullProf's `Occ` is written from each site's multiplicity, which is the fully occupied value, so a partly occupied site is refused.
 Each free parameter gets its own codeword number, `10·n + 1`.
+A value the space group ties to one free parameter shares that number, with the tie's coefficient as the multiplier.
+A tetragonal `b` shares `a`'s number, and a 4h site's `y` shares its `x`'s.
 
 `write_zero_shift=True` writes `instrument.zero_shift` as the `.pcr`'s `Zero`, in degrees 2θ with rietx's sign, as measured against FullProf 8.20.
 Without it a non-zero zero shift is refused.

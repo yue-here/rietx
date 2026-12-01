@@ -223,8 +223,8 @@ best
 
 # %% [markdown]
 # The fit raises no diagnostic.
-# The profile's Y term, the Lorentzian width that grows as tan θ, refined to zero within its esd.
-# The pattern was made with no such term, so zero is the right answer.
+# The profile's Y term, the Lorentzian width that grows as tan θ, refined to −0.020(6), 3.4 esds from zero.
+# The pattern was made with no such term, so this Y is not a property of the sample, and it is not to be quoted.
 #
 # The table under the summary starts with the refined lattice parameters.
 # They match the CIF's cell, in the candidate's order of axes.

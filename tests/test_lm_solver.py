@@ -313,7 +313,8 @@ def _collinear_pair():
     return (lambda t: X @ t - y), (lambda t: X), X, y
 
 
-def _truncated_step(A, b, lam, x, lo, hi, inequalities, *, n_rows, scale=None):
+def _truncated_step(A, b, lam, x, lo, hi, inequalities, *, n_rows, scale=None,
+                    check=None, box_side=None):
     """The rule before WP-1938 D8, kept here as the counterfactual: the
     box-only step, projected off rows already on their face and shortened to
     99.5 % of the way to the first row it reaches."""
@@ -499,6 +500,136 @@ def test_a_capped_optimality_check_keeps_the_least_distance_point(monkeypatch):
     assert checks == [1]
     worst_row, _ = _kkt_rows(H, b / d, step * d, G, h)
     assert worst_row > -1e-9
+
+
+def test_the_constrained_step_reads_the_cancel_between_its_stages():
+    """WP-2315, a sibling of #1231: on a Stephens fit of 1 655 Pawley columns
+    one constrained step took 3.7-4.6 s, and a cancel read only around it
+    waited that long.  The trial step hands its ``check`` on, the solve calls
+    it between its dense stages, and a check that never fires leaves the step
+    bit-identical."""
+    A, b, lam, x, lo, hi, rows, box, d, H, G, h = _crossing_problem(0)
+    plain = lm._solve_constrained_step(A, b, lam, x, lo, hi, [rows], n_rows=80)
+    calls = []
+    read = lm._solve_constrained_step(A, b, lam, x, lo, hi, [rows], n_rows=80,
+                                      check=lambda: calls.append(1))
+    assert len(calls) >= 3
+    assert all(np.array_equal(p, r) for p, r in zip(plain, read))
+
+    class Stop(Exception):
+        pass
+
+    def stop():
+        raise Stop
+
+    # the box-only step at this size is BVLS, which reads no check, so the
+    # raise can come only from inside the constrained solve
+    with pytest.raises(Stop):
+        lm._trial_step(A, b, lam, x, lo, hi, [rows], n_rows=80, scale=None,
+                       check=stop)
+
+
+def _pawley_crossing_problem(seed, *, as_sparse, lam, pair=None, level=(0.0, 0.05)):
+    """A Pawley-shaped step above the BVLS cut whose rows reach four profile
+    columns only: 164 overlapping peak columns on a zero floor, about half
+    pulled below it, and twelve rows the box-only step crosses.  ``pair``
+    puts every second peak that far from the one before it, the nearly
+    singular block of a pseudo-symmetric candidate; ``level`` is the range
+    the intensities off the floor start in."""
+    from scipy import sparse
+
+    rng = np.random.default_rng(seed)
+    t = np.linspace(0.0, 1.0, 900)
+    n_int, n_prof = 164, 4
+    centres = np.sort(rng.uniform(0.02, 0.98, n_int))
+    if pair is not None:
+        centres[1::2] = centres[0::2] + pair
+    peaks = np.exp(-((t[:, None] - centres[None, :]) / 0.006) ** 2)
+    peaks[peaks < 1e-12] = 0.0
+    prof = np.column_stack([np.cos((k + 1) * np.pi * t) for k in range(n_prof)])
+    J = np.column_stack([prof, peaks])
+    n = n_prof + n_int
+    A = J.T @ J
+    b = J.T @ rng.standard_normal(len(t)) * 10.0
+    d = np.sqrt(np.diag(A))
+    x = np.concatenate([np.zeros(n_prof), np.where(rng.random(n_int) < 0.5, 0.0,
+                                                   rng.uniform(*level, n_int))])
+    lo = np.concatenate([np.full(n_prof, -np.inf), np.zeros(n_int)])
+    hi = np.full(n, np.inf)
+    T = np.zeros((12, n))
+    T[:, :n_prof] = rng.standard_normal((12, n_prof)) / d[:n_prof]
+    rows = lm.LinearInequality(T=T, c=-T @ x + rng.uniform(0.0, 0.002, 12))
+    if as_sparse:
+        A = sparse.csr_matrix(A)
+    box, side = lm._solve_step(A, b, lam, x, lo, hi, n_rows=len(t))
+    assert rows.crossed(x, box), "the case was meant to bind a row"
+    return A, b, lam, x, lo, hi, rows, side, len(t)
+
+
+@pytest.mark.parametrize("as_sparse", [False, True])
+@pytest.mark.parametrize("seed, lam", [(0, 0.0), (1, 1e-3), (2, 0.1)])
+def test_the_block_step_is_the_dense_step_to_rounding(monkeypatch, seed, lam, as_sparse):
+    """WP-2315, Angle 3: above the BVLS cut the columns no row reaches are
+    eliminated through their free block's factor, and the rows are solved in
+    the four columns they reach.  It is the same problem, so the step is the
+    dense route's to rounding, with the same variables on their floor.  On
+    the user's Stephens fit the captured steps agreed to 1e-13 of the step."""
+    A, b, lam, x, lo, hi, rows, side, m = _pawley_crossing_problem(
+        seed, as_sparse=as_sparse, lam=lam)
+    assert len(b) > lm.BVLS_MAX_COLUMNS
+    settled = []
+    real = lm._block_step
+
+    def spy(*a, **k):
+        out = real(*a, **k)             # raises where the passes do not settle
+        settled.append(1)
+        return out
+
+    monkeypatch.setattr(lm, "_block_step", spy)
+    dense, dense_side = lm._solve_constrained_step(A, b, lam, x, lo, hi, [rows],
+                                                   n_rows=m)
+    assert not settled, "no box side, no block route"
+    block, block_side = lm._solve_constrained_step(A, b, lam, x, lo, hi, [rows],
+                                                   n_rows=m, box_side=side)
+    assert settled
+    assert np.count_nonzero(dense_side) > 20, "the floor was meant to bind"
+    assert np.array_equal(block_side, dense_side)
+    np.testing.assert_allclose(block, dense, rtol=0.0,
+                               atol=1e-9 * float(np.max(np.abs(dense))))
+    assert float(np.min(rows.slack(x + block))) > -1e-9
+
+
+@pytest.mark.parametrize("as_sparse", [False, True])
+@pytest.mark.parametrize("seed, pair", [(1, 1e-4), (2, 1e-4), (0, 1e-6), (1, 1e-6)])
+def test_a_nearly_singular_block_step_is_the_dense_step_or_none(seed, pair, as_sparse):
+    """At λ = 0 on nearly coincident peaks the re-check's CG stops at its
+    tolerance, and it agreed with guesses whose face solution left the box by
+    1e2-1e5 or held intensities whose gradient pointed into it.  The block
+    route certifies only what is a rounding, so the step is the dense
+    route's to rounding whichever route took it."""
+    A, b, lam, x, lo, hi, rows, side, m = _pawley_crossing_problem(
+        seed, as_sparse=as_sparse, lam=0.0, pair=pair, level=(0.5, 1.0))
+    dense, dense_side = lm._solve_constrained_step(A, b, lam, x, lo, hi, [rows],
+                                                   n_rows=m)
+    block, block_side = lm._solve_constrained_step(A, b, lam, x, lo, hi, [rows],
+                                                   n_rows=m, box_side=side)
+    assert np.array_equal(block_side, dense_side)
+    np.testing.assert_allclose(block, dense, rtol=0.0,
+                               atol=1e-9 * float(np.max(np.abs(dense))))
+    assert float(np.min(x[4:] + block[4:])) > -1e-9
+
+
+def test_an_unsettled_block_step_is_the_dense_step_bit_for_bit(monkeypatch):
+    """The dense route stays the fallback, so the step's exactness never
+    rests on the block route alone: with no pass allowed, the step is the
+    dense route's, bit for bit."""
+    A, b, lam, x, lo, hi, rows, side, m = _pawley_crossing_problem(
+        0, as_sparse=True, lam=1e-3)
+    dense = lm._solve_constrained_step(A, b, lam, x, lo, hi, [rows], n_rows=m)
+    monkeypatch.setattr(lm, "_BLOCK_PASSES", 0)
+    unsettled = lm._solve_constrained_step(A, b, lam, x, lo, hi, [rows], n_rows=m,
+                                           box_side=side)
+    assert all(np.array_equal(p, q) for p, q in zip(dense, unsettled))
 
 
 def test_a_failed_constrained_solve_falls_back_to_the_first_row(monkeypatch):
