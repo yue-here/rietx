@@ -651,6 +651,13 @@ def test_a_drag_on_the_handle_reorders_the_stages(browser, gui):
     and the bar's Revert puts the plan back. A press with no drag moves nothing."""
     url, _ = gui
     page = _open_plan(browser, url, WIDTHS["wide"])
+    # The module's project is shared, and the disclosure mode is saved in it:
+    # the shell sweep presses Advanced, which shows every stage field, and that
+    # pushes the third handle under the action bar, where a drag presses a
+    # button instead. The test is about reordering, so it sets the default
+    # mode itself rather than inherit the last one pressed.
+    _press(page, "Simple")
+    _frames(page)
     names = _names(page)
     assert len(names) >= 3, names
 
