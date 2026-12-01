@@ -140,6 +140,21 @@ rule above applies to the form factors.
 
 ### Inherited
 
+- **2026-12-01, from the issue triage (#1826, a bug that raises): `magnetic_supercell`
+  refuses a child cell more than 17 parent cells long on one axis.** `lattice_cosets`
+  (`crystallography/magnetic/supercell.py`) searches an integer box of half-width `span`,
+  grown while `span <= 8`, so one axis holds at most 17 values and a `23a,b,c` cell can never
+  yield its 23 cosets. The `# pragma: no cover - |det P| <= 8^3` beside the raise assumes the
+  multiplicity is spread over three axes. Every commensurate approximant of an incommensurate
+  k along one axis has this shape: for Ca₂CoN₂ (k ≈ (0.566, 0, 0)) the reporter's nearest
+  approximant within 5 % of a line width is 13/23, and the buildable ones (9/16, 4/7) are
+  off by 10-15 %. The same P1 phase stated directly is accepted, so the limit is the coset
+  search alone. Reproduced on `adc4fcd79`: `lattice_cosets` on diag(17, 1, 1) returns 17
+  cosets; diag(18, 1, 1) and diag(23, 1, 1) raise "found 17 integer lattice cosets". The
+  reporter offers two fixes, the Smith (or Hermite) normal form of P, whose diagonal gives
+  the cosets directly, or a box bounded per axis by the cell's extent; the test is `23a,b,c`
+  and `a,b,31c` each returning |det P| cosets. The fix's form is Mike's call under #1075.
+
 - **2026-11-28, from the issue triage (#1832, a bug): `magnetic_supercell` refuses
   a parent with a co-occupied site and blames the cell transform.** Mn₃ReO₆ in
   `P 1 21/n 1` (10 K deposit, doi:10.7488/ds/1359) has Re1 (Re, occ 0.817) and
