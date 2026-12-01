@@ -1,6 +1,6 @@
 # WP-2211 — the History table: Compare on the pattern, Restore as pending edits
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-01 — questions 6 and 7 ruled (a details pane that collapses in a narrow window; the diff in a pane); building rows 155 and 158 next, the practice check on question 7 awaiting the maintainer
+Milestone: gui-overhaul · Status: 🔄 2026-12-01 — questions 6 and 7 ruled (a details pane that collapses in a narrow window; the diff in a pane); question 7's practice check ruled (keep A, and below a width the diff replaces the list); building rows 155 and 158 next
 Depends on: 2214 (the rebuild's plan: it builds on piece R1's bottom panel)
 Priority: P2 2026-11-17 — was P3: R1's bottom panel landed with WP-2215 (#1534), so nothing blocks it; a feature the open milestone was opened for
 
@@ -143,7 +143,12 @@ prototype with the changed region boxed, on a private page.
   The list and the plot stay in view. Replacing the list (B) and a floating window (C) were the
   other options. Yue's note: "A seems good. can we check against best practice, e.g. vs code's
   multi panel approach with the terminal etc, also any other popular eg IDEs?" The check is
-  § Questions 6 and 7, question 7's practice brief, awaiting Yue.
+  § Questions 6 and 7, question 7's practice brief.
+- **Question 7's practice check, 2026-12-01, the maintainer: go, keep A, and below a width the
+  diff replaces the list** (ruled by Yue 2026-12-01 (chat), after the check below). The width
+  is drawn with question 6's collapse. Keeping A at every width was the other option. Grounds:
+  the two sources that say what a narrow window does, Material's list-detail layout and
+  VS Code's diff editor, both give up the side-by-side layout there.
 
 ### Measured: questions 3 and 4 (2026-11-22)
 
@@ -282,7 +287,7 @@ and the list in view. A keeps both. B hides the list and C covers the plot. If q
 B, one pane holds both views and × on the diff returns to the node's details. If losing 640 px
 in a narrow window matters more, B is the choice that never takes width.
 
-**Question 7's practice check (awaiting Yue; practice survey 2026-12-01).** Yue ruled A and
+**Question 7's practice check (ruled 2026-12-01; practice survey 2026-12-01).** Yue ruled A and
 asked how it compares with VS Code's panels and other IDEs. The rows and their sources are in
 `docs/practice.md` § Where a comparison opens beside a list.
 
@@ -380,8 +385,8 @@ Nothing here reads the data or decides for a fit, so no row joins `rietx._audit`
   never drew, so it goes to the maintainer as drawn options first. Added 2026-11-22: R5 owns
   rows 152-173, and this WP's tasks predate the inventory.
   Drawn 2026-11-23 as three options (§ Questions 6 and 7, question 7). Ruled 2026-12-01: A, a
-  pane at the tab's right (§ Rulings). The practice check Yue asked for is written; build A
-  unless his answer to it changes the placement.
+  pane at the tab's right (§ Rulings). The practice check was ruled 2026-12-01: build A, and
+  below a width the diff replaces the list (the collapse task below).
 - [ ] WP-2214's inventory row 155: a node's details (its diagnostics, notes and action) in the
   row's disclosure. Same origin and the same placement question as row 158.
   Drawn 2026-11-23 as three options (§ Questions 6 and 7, question 6). Ruled 2026-12-01: B, a
@@ -389,8 +394,8 @@ Nothing here reads the data or decides for a fit, so no row joins `rietx._audit`
 - [ ] The details pane collapses when the window narrows below a width, as Yue asked on
   2026-12-01 ("like many other apps"). Draw the width and the collapsed state, whole window with
   the region boxed, and bring them to the maintainer before building. Question 7's diff pane
-  takes the same collapse, falling back to replacing the list if Yue accepts the practice
-  brief's recommendation.
+  takes the same width: below it the diff replaces the list, as ruled 2026-12-01 (§ Rulings).
+  Draw that state in the same set.
 
 ## Acceptance
 
@@ -412,6 +417,10 @@ The browser files skip in CI (no playwright there), so the PR quotes their local
   panel), WP-2209 (edit recovery).
 
 ## Handover log
+
+- **2026-12-01** (PR #PRNUM, docs only) — Yue ruled on question 7's practice check in chat:
+  keep the diff pane (A), and below a window width the diff replaces the list. The width is
+  drawn with question 6's collapse, and the collapse task now covers both panes.
 
 - **2026-12-01** (PR #1939, docs only) — Yue answered questions 6 and 7 on the 2026-12-01
   questions page. A node's details open in a pane at the tab's right, and the pane collapses when
