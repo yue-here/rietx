@@ -1,6 +1,6 @@
 # WP-2246 — the register guard reads the rebuilt page: `lib/style.test.ts` scans `gui/src/next/`
 
-Milestone: gui-overhaul · Status: 🔄 2026-11-25 — the guard reads next/ (PR #1840); waits on the maintainer's three style-guide questions, then one short session closes it
+Milestone: gui-overhaul · Status: 🔄 2026-12-01 — the guard reads next/ (PR #1840); question 1 ruled (the menu button is a register); questions 2 and 3 wait on the maintainer with practice briefs, then one short session closes it
 Depends on: —
 Priority: P3 2026-11-24 — a workaround covers it: acceptance row 3's other measure, a look at each piece's screenshots, still runs; the guard gates the milestone's completion, not any fit
 
@@ -89,6 +89,66 @@ new page, which the milestone record says it must be for every rebuild piece.
    14 px number. Moving them to `--text` (14 px) and `--text-sm` (13 px) changes what is
    drawn, so they wait on `OFF_SCALE` in `lib/style.test.ts`.
 
+### Rulings
+
+- **Question 1, 2026-12-01, the maintainer: yes, the menu button is a register** (ruled by Yue
+  on the 2026-12-01 questions page). `gui/STYLE.md` § Components gains a row for it, and
+  `REGISTERS` in `lib/style.test.ts` gains `.mbtn`. Nothing fails today, since no piece sets a
+  menu button's size, padding or radius. The other option left `.mbtn` a style of its own,
+  unguarded. No note.
+- **Questions 2 and 3, 2026-12-01: not ruled.** Yue asked "what's the best practice?" on
+  question 2 and "best practice?" on question 3. The briefs below answer them. The rows and
+  sources are in `docs/practice.md` § Where a design system's control styles live during a
+  rebuild, and § Font sizes off a type scale.
+
+### Question 2's practice brief (awaiting Yue; practice survey 2026-12-01)
+
+*What practice does.* A design system draws each component once and names where. GitHub's
+Primer and IBM's Carbon each ship one package of component styles, and each lints application
+code against it (`@primer/stylelint-config`, `stylelint-plugin-carbon-tokens`). A rebuild that
+runs beside the old interface follows the strangler fig pattern (Fowler): the new part is
+built on top of the old code base but kept apart from it, and the old part is retired piece by
+piece. Svelte keeps a component's own styles in the component and shared ones in a global
+sheet, which is what `app.css` and `next.css` both are.
+
+*What the tree shows.* The old page `/` loads `app.css` alone. The rebuilt page `/next` loads
+`app.css`, then `next.css`. The old Plan and Peak windows panels already use a class named
+`.step` for buttons of their own (`panels/Plan.svelte`, `panels/PeakWindows.svelte`). Moving
+`next.css`'s `.step`, `.ib` and `.mbtn` drawings into `app.css` now would send them to the old
+page too, where `.step` would reach those buttons unless it is renamed first.
+
+*How settled.* Settled on one home for each drawing once a migration ends. During one, two
+homes are the pattern, provided the guide says which is which.
+
+*Which option it supports.* Naming `next.css` beside `app.css` until the swap.
+
+*Recommendation: name `next.css` in STYLE.md until the swap. A lean.* The crux is whether the
+move can be made without touching the old page. It cannot without a rename, and the swap (WP-2214)
+retires the old page and merges the two sheets anyway. The sentence then names one file again.
+What would flip it: a swap far enough off that two homes would confuse the people working on
+the GUI in the meantime.
+
+### Question 3's practice brief (awaiting Yue; practice survey 2026-12-01)
+
+*What practice does.* Design systems take every font size from their type scale and lint for
+it. Primer's `primer/typography` rule enforces typography variables for font sizes. Carbon's
+`carbon/type-use` rule does the same for `font-size`, `font-family`, `font-weight` and
+`line-height`, and accepts a token or `type-scale(n)` in place of a literal. Primer's rule
+names the nearest variable in its message. Neither offers a list of allowed literals.
+Where a size is wanted that the scale lacks, the practice is to add a step to the scale.
+
+*How settled.* Settled. Both lints ship as defaults of their design systems.
+
+*Which option it supports.* Moving both to the scale. Keeping both as drawn departs from it.
+
+*Recommendation: move both to the scale. A clear call on practice.* The crux is whether an
+off-scale size is a value or an exception. Practice treats it as an exception to remove. The
+change is under a pixel each way: the space group goes from 14.8 to 14 px, the size of the
+words beside it, and the unit from about 12.2 to 13 px, still a pixel under its number. The
+pixels are the maintainer's call. If the space group should stand out from the words, or the
+unit should stay smaller, the practice route is a new step in the type scale (`next/next.css`
+sets `/next`'s `--text` steps), never a literal in the panel.
+
 ### Inherited
 
 ## Non-goals
@@ -112,6 +172,11 @@ new page, which the milestone record says it must be for every rebuild piece.
       `next/` file fails the guard (run red once).
 - [x] Skill: none. The guard is a test over the GUI's source and changes nothing an agent
       driving rietx reads.
+- [ ] Apply question 1's ruling of 2026-12-01: `.mbtn` joins `REGISTERS`, and STYLE.md
+      § Components gains a menu-button row.
+- [ ] Apply questions 2 and 3 once the maintainer answers the practice briefs (§ Questions for
+      the maintainer): STYLE.md's "drawings live in `app.css`" sentence, and the two `OFF_SCALE`
+      sizes, with the dist rebuilt if a size moves.
 
 ## Acceptance
 
@@ -130,6 +195,10 @@ acceptance row 3 names this WP.
 - `gui/STYLE.md` § Components; WP-1201 (the guard's origin).
 
 ## Handover log
+
+- **2026-12-01** (docs only) — Yue answered question 1 on the 2026-12-01 questions page: the
+  menu button is a register. Questions 2 and 3 came back as requests for best practice, and
+  their briefs now wait on him. Two tasks apply the answers.
 
 - **2026-11-25** — The house-style guard now reads the rebuilt page, so the milestone's
   acceptance row 3 is measured on `/next` as the record requires. A piece that gives a
@@ -184,7 +253,7 @@ acceptance row 3 names this WP.
   *Generality.* Not dispatched: the branch touches no `_audit.py` row and adds no package
   heuristic; the guard is a test over GUI source.
 
-  Next: the maintainer answers § Questions 1-3. Then one short session applies them: add
+  Next: the maintainer answers § Questions 1-3 (question 1 ruled 2026-12-01, § Rulings). Then one short session applies them: add
   `.mbtn` to `REGISTERS` (and STYLE.md's table) if it is a register; rewrite STYLE.md's
   "drawings live in `app.css`" sentence or move the `next.css` drawings, per question 2;
   replace the two `OFF_SCALE` sizes, rebuild the dist and empty the list. That closes the WP.
