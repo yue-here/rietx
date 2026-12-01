@@ -136,6 +136,13 @@ refusal cases name the column count and the NUL's line.
   remedy and drops the sentence on what a NUL means. The `read_xy` docstring now names the
   width refusal. Successful reads are unchanged.
 
+  *Measured* (arm64 `[dev]` venv, macOS, on `f9d9cd224` plus this round). Reader test files
+  (`test_readers`, `test_readers_robust`, `test_projects_registry`, `test_d1b_co3o4_quench`):
+  530 passed, 1 skipped, against 527 and 1 before this round: the 3 added tests, no new skip.
+  Fast selection: 16197 passed, 468 skipped, 30 xfailed; the rise from 16154 also holds the
+  tests `main` brought in through the update-branch merge. `tests.reader_output`: exit 0.
+  ruff clean; Vale as CI runs it, 0 errors.
+
   *Open items* (from the same check, not in #1933):
   - A text file holding a NUL and another control byte, such as a DOS Ctrl-Z (`\x1a`) at the
     end of a small file, is still called binary, and only the NULs are named. Name the control
