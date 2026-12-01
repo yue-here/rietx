@@ -1062,6 +1062,14 @@ def _plan_changes(parsed: ParsedDocument, doc: ProjectDoc, delta: Delta,
                                              else PlanSpec().phase_support_sigma),
                         shift_over_esd_tol=(parsed.shift if parsed.shift_set
                                             else PlanSpec().shift_over_esd_tol),
+                        # no document line carries it, so it is the plan's own
+                        # rather than the default: rebuilt from the default, a
+                        # project that set it would lose it on every save and
+                        # every untouched render would read as a plan edit
+                        intermediate_lorentz_window_tol=(
+                            PlanSpec().intermediate_lorentz_window_tol
+                            if current is None
+                            else current.intermediate_lorentz_window_tol),
                         **closing)
     stages_changed = spec is not None and spec != current
 

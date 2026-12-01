@@ -96,7 +96,7 @@ Every reader drops a point whose 2θ, count or σ is NaN or infinite, and report
 - `udf` states no scanned axis, so 2θ is assumed without a diagnostic. Its 2θ values are rebuilt from the stated range and step, and a point count that disagrees with them is refused.
 - `gsas` reads `STD`, `ESD` and `FXYE` records and refuses `ALT` and `FXY` by name. A file whose only bank record is behind a `#` is read from that record, with [`GSAS_BANK_COMMENTED`](diagnostics-files.md#gsas_bank_commented).
 - `chi` requires the point count in its four-line header to match the rows.
-- `xy` keeps the rows at the file's most common column count and drops the rest with [`PATTERN_ROWS_DROPPED`](diagnostics-files.md#pattern_rows_dropped). The same code names, by line, each line between the first and the last data row that does not read as a row of numbers. Columns may be separated by spaces, tabs, commas or semicolons, and a `#` or `!` after a row's numbers starts a comment. A file that writes a comma inside a number, as a decimal comma (`10,02`) or a thousands separator (`1,234`), is refused by name, and so is a file with quoted fields. A file with NUL bytes in its first 4 kB is refused unless a byte-order mark says it is UTF-16.
+- `xy` keeps the rows at the file's most common column count and drops the rest with [`PATTERN_ROWS_DROPPED`](diagnostics-files.md#pattern_rows_dropped). The same code names, by line, each line between the first and the last data row that does not read as a row of numbers. Columns may be separated by spaces, tabs, commas or semicolons, and a `#` or `!` after a row's numbers starts a comment. A file that writes a comma inside a number, as a decimal comma (`10,02`) or a thousands separator (`1,234`), is refused by name, and so is a file with quoted fields. A file whose usual row holds more than three numbers is read by its first three columns, as x, y and σ. Where the first column then passes 180°, so it cannot be 2θ, and the read fails, the refusal names the row width and the first such line. A file with NUL bytes in its first 4 kB is refused unless a byte-order mark says it is UTF-16. The refusal names the first NUL's offset and line, and a file that is text apart from its NUL bytes is not called binary. A file with a NUL in every other byte is named as UTF-16 text written without a byte-order mark.
 - `xy` reads a FullProf `XYDATA` heading, the keyword on line 1 and five heading lines (the FullProf manual, 2001, PDF p. 74, `Ins = 10`). `TEMP` becomes `temperature_k`. The `INTER` multipliers are applied as the manual defines them: x times `fac_x`, the intensities and σ times `fac_y`, reported by [`XYDATA_INTER_APPLIED`](diagnostics-files.md#xydata_inter_applied). A file with no σ column gets the Poisson σ of the multiplied intensity, √(fac_y·y), as FullProf 8.20 computes it. `Interpol = 1`, which asks for an interpolation to a constant step, is refused.
 
 ## Reader options
@@ -211,7 +211,32 @@ A GSAS file holding banks on both a 2θ and a flight-time axis is refused, namin
 
 The calibration that converts a flight time to a d-spacing is not in the data file.
 [Instrument files](instrument-files.md#time-of-flight-instrument-files) gives the readers for it, and [Time-of-flight bank](instrument.md#time-of-flight-bank) gives the fields they fill.
-This version reads a time-of-flight pattern and refines none ([Time-of-flight patterns](data.md#time-of-flight-patterns)).
+`Refinement.fit` refines one bank ([Time-of-flight patterns](data.md#time-of-flight-patterns)).
+
+### What a channel holds
+
+The ordinate follows the same rule as the axis.
+GSAS writes the intensity relation as $I_o = I'_o/(W\cdot I_i)$, where $I'_o$ is the number of counts observed in a channel of width $W$.
+A calculated Bragg sum is therefore an intensity *density*: a histogram whose channels hold counts owes it a factor of $W$, and one already divided by $W$ does not.
+The equation and how $W$ is measured are in [The channel width](../theory/corrections.md#the-channel-width).
+On a flight-time bank $W$ is not a constant.
+An ISIS GEM `RALF` bank is Δt/t = 0.004 throughout, so $W$ rises in proportion to the flight time across the whole window.
+The difference is a slope in flight time, not a scale, and a fit that gets it wrong pays for it in the displacement parameters rather than in the phase scale.
+`PatternData.intensity_basis` is `"counts"`, `"density"` or `None`, and a reader sets it only where the file declares it.
+
+| File | What it declares |
+|---|---|
+| GSAS bank whose header says `with Y multiplied by the bin widths` | `"counts"`. Mantid's `SaveGSS` writes that line when, and only when, its `MultiplyByBinWidth` option was on, and that option defaults to on. |
+| GSAS bank of `STD` or `ESD` records | `"counts"`. Neither layout can express a density: an `STD` record is a repeat count and a six-character integer. |
+| GSAS bank of `TIME_MAP` bintype | `"counts"`. A tabulated acquisition-clock map, which is not a form Mantid writes. |
+| `.xy` or `.xye` stating a y-axis unit per unit of flight time | `"density"` |
+| `.xy` or `.xye` stating any other count-like y-axis unit | `"counts"` |
+| anything else | `None`, and on a flight-time pattern a `PATTERN_INTENSITY_BASIS_UNKNOWN` naming both answers |
+
+A Mantid header is not by itself evidence of a density.
+A POWGEN `.xye` states `Counts per microAmp.hour`: a count normalised by an integrated proton charge, which is a scalar and exactly degenerate with the phase scale.
+Only a per-µs unit is a division by the channel's own width.
+A reader leaves `None` as `None`, and a fit of a flight-time pattern at `None` is refused with a `ValueError` naming `intensity_basis` and its two values, before any work. Set it by hand from how the bank was reduced.
 
 ## Metadata
 
