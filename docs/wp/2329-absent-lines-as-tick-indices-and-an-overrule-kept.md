@@ -1,6 +1,6 @@
 # WP-2329 — the candidate check's absent lines as tick indices, and an overrule the refits keep
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-01 — both served (PR #1943); whether `peaks.json` may carry the overrule waits on the maintainer
+Milestone: gui-overhaul · Status: 🔄 2026-12-01 — both served (PR #1943); `peaks.json` carries the overrule (option A, ruled by Yue 2026-12-01); synced with main, ready for review
 Depends on: —
 Priority: P3 2026-12-01 — two server defects under the indexing workflow at `/next`; a person can work around both (match by eye, re-tick a line), and neither moves a fitted number
 
@@ -129,9 +129,17 @@ tick by that reflection. Separately, a person who ticks "use" on a line the
 picker had flagged no longer loses that decision at the next refit: on the
 fluorapatite pattern a refit used to put the flag back on 10 of 12 such lines.
 The overrule is now stored with the peak list. That storage adds a key to a
-project file, which the maintainer rules on before this merges.
+project file, which the maintainer ruled on below.
 
-**Question for the maintainer: may `peaks.json` carry the overrule?**
+**Ruling: `peaks.json` carries the overrule. Option A, as built; ruled by Yue 2026-12-01.**
+
+Grounds: `gui/textdoc.py`'s written rule that an added key is not a
+`FORMAT_VERSION` bump; GSAS-II 5.8.4 stores its index peak list's per-peak
+"use" choice in the `.gpx` project; rietx's few users are in direct contact.
+The cost accepted: an older rietx fails to load a peak list carrying the key.
+The question as it was put follows.
+
+*Question for the maintainer: may `peaks.json` carry the overrule?*
 
 1. *The decision.* Whether the stored peak list gains a per-line record of the
    flags a person overruled. Trigger: a stored-format change.
@@ -210,10 +218,16 @@ check judged lines at the primary wavelength; `None` means not checked, never
 beside `from_reseed`, not a library field. Each was settled under root
 CLAUDE.md's pairing rule and WP-1076's honest-empty-state rule.
 
-**Next.** (1) The maintainer answers the question above; under C or D, revert
-or rework commit acf3ed50f before merging. (2) The visual question stays
+**Next.** (1) Answered: option A, as built (the ruling above). (2) The visual question stays
 WP-2240's: how the page draws an absent tick. (3) The Indexing step at
 `/next` reads each row's `overruled` in place of its own per-session map, a
 `gui/src` change for the piece that next edits that step.
 
+**Follow-up, not fixed here.** A failed Le Bail check leaves
+`LeBailValidation.predicted_but_absent_two_theta` at `[]`, which reads as
+"checked, none absent" although no check ran (WP-1076's honest-empty-state
+rule). The new `predicted_but_absent_hkl` is `None` there, the honest form.
+The defect predates #1943; it needs `None` on the failed path and a schema line.
+
+- **2026-12-01** — ruling recorded and PR #1943 synced with `main` by a ghostshift runner. Yue ruled option A as built: `peaks.json` carries `overruled` with no format-version bump. The merge kept main's schema 0.63 (#1941's time-of-flight note) and turned this branch's note into an "Also in 0.63 (WP-2329, …)" line; the two pins name WP-2329 in the same number. The manual's entry now says a merged line carries its first member's hkl.
 - **2026-12-01** — filed by a ghostshift runner from `docs/milestones/gui-overhaul.md` § Owed to the port. No open WP owns either seam (checked: the open gui-overhaul WPs and their tasks; open PRs #1935, #1936 and #1939 edit other parts of the GUI). Both premises re-checked on `feff1a731`: `index_ticks` serves no absent marks and `LeBailValidation` carries positions only; the overrule probe above. One WP for both: same route file, same workflow, same tests.
