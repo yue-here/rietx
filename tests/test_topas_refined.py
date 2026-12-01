@@ -372,3 +372,84 @@ def test_a_free_moment_is_read_back(tmp_path):
     ref, phase = _moment_ref(vary=True)
     got = _read_back(ref.fitted_structure, tmp_path, free=ref).atoms[0].moment
     assert got.values() == pytest.approx(phase.atoms[0].moment.values(), rel=1e-9)
+
+
+# ------------------------------------------- #1853: stored flags through the table
+
+def _tetragonal(*free):
+    """Issue #1853's synthetic P4/mbm cell: Sr on the fully fixed 2a site, O1 on
+    4h (x, x+1/2, 1/2), O2 on a general position; ``free`` names the flags set,
+    relative to the phase."""
+    from rietx.schemas.common import Parameter as P
+    from rietx.schemas.structure import Atom, Cell, Phase
+
+    def at(label, sp, xyz):
+        return Atom(label=label, species=sp, x=P(value=xyz[0]), y=P(value=xyz[1]),
+                    z=P(value=xyz[2]), biso=P(value=0.5, min=0.0, max=25.0))
+    phase = Phase(name="t", space_group="P 4/m b m",
+                  cell=Cell(a=P(value=5.55), b=P(value=5.55), c=P(value=3.93),
+                            alpha=P(value=90.0), beta=P(value=90.0),
+                            gamma=P(value=90.0)),
+                  atoms=[at("Sr1", "Sr", (0.0, 0.0, 0.0)),
+                         at("O1", "O", (0.17, 0.67, 0.5)),
+                         at("O2", "O", (0.11, 0.23, 0.31))])
+    for path in free:
+        obj = phase
+        *head, last = path.split(".")
+        for part in head:
+            obj = obj[int(part)] if part.isdigit() else getattr(obj, part)
+        getattr(obj, last).vary = True
+    return rx.Structure(phases=[phase])
+
+
+_ROUTES = pytest.mark.parametrize("kwargs", [{}, {"scale": "rietx"}],
+                                  ids=["plain", "scale"])
+
+
+@_ROUTES
+def test_stored_flags_keep_the_tetragonal_ties(kwargs):
+    """#1853 row 1: with a and c set, the file wrote `b ! 5.55`, so TOPAS (which
+    takes no Laue-class tie from `space_group`) refined a tetragonal cell into an
+    orthorhombic one. b now carries a's name, as `free=Refinement` writes it."""
+    text = from_structure(_tetragonal("cell.a", "cell.c"), **kwargs)
+    assert "a p0_cell_a 5.55" in text and "b p0_cell_a 5.55" in text
+    assert "c p0_cell_c 3.93" in text
+    assert "free set: each Parameter.vary as stored, read through" in text
+
+
+@_ROUTES
+def test_stored_flags_hold_a_symmetry_fixed_angle(kwargs):
+    """#1853 row 2: every cell flag set wrote `al @ 90`; the angles are fixed."""
+    text = from_structure(_tetragonal(*(f"cell.{n}" for n in (
+        "a", "b", "c", "alpha", "beta", "gamma"))), **kwargs)
+    for key in ("al", "be", "ga"):
+        assert f"  {key} ! 90.0\n" in text
+    assert "b p0_cell_a 5.55" in text
+
+
+@_ROUTES
+def test_stored_flags_refuse_a_fixed_site_asked_to_vary(kwargs):
+    """#1853 row 3: `x @ 0.0` on the 2a site; the table refuses it, so does the file."""
+    with pytest.raises(ValueError, match="fully fixed special position"):
+        from_structure(_tetragonal("atoms.0.x"), **kwargs)
+
+
+def test_stored_flags_tie_a_special_position_and_keep_a_held_coordinate():
+    """O1's y follows its x through one site DOF, so both are written as
+    equations over that DOF; O2's y and z, on a general position, stay held
+    beside its free x, because holding them breaks no symmetry."""
+    text = from_structure(_tetragonal("atoms.1.x", "atoms.2.x"))
+    assert "x = O1_dof_0 + 0.17; y = O1_dof_0 + 0.67;" in _site(text, "O1")
+    assert "x O2_x 0.11 y ! 0.23 z ! 0.31" in _site(text, "O2")
+
+
+def test_flags_the_plain_form_states_are_written_as_before():
+    """Flags the `@`/`!` form already states (an orthorhombic cell, a general
+    position's own coordinate) keep that form."""
+    phase = _pnma()
+    phase.cell.a.vary = True
+    phase.atoms[0].x.vary = True
+    text = from_structure(rx.Structure(phases=[phase]))
+    assert "a @ 10.0" in text and "b ! 6.0" in text
+    assert "x @ 0.17 y ! 0.02" in _site(text, "A1")
+    assert "free set" not in text

@@ -185,33 +185,63 @@ def _rows_from(free: Any, structure=None
     return rows, None, True
 
 
-def stored_free_paths(structure) -> set[str]:
-    """The paths whose own stored ``Parameter.vary`` is set: what the writer
-    states when ``free=`` is not given. A moment's modulus (``moment.dof0``) is
-    free when any component's flag is; its angles are not."""
-    free: set[str] = set()
+_MOMENT_ANGLE = re.compile(r"\.moment\.dof[1-9]\d*$")
+_SITE_DOF = re.compile(r"^phases\.\d+\.atoms\.\d+\.(dof|adp)\.\d+$")
+_SITE_ROW = re.compile(
+    r"^phases\.(\d+)\.atoms\.(\d+)\.(x|y|z|u11|u22|u33|u12|u13|u23)$")
 
-    def note(path: str, param) -> None:
-        if param is not None and param.vary:
-            free.add(path)
 
-    for ip, phase in enumerate(structure.phases):
-        note(f"phases.{ip}.scale", phase.scale)
-        for attr in ("a", "b", "c", "alpha", "beta", "gamma"):
-            note(f"phases.{ip}.cell.{attr}", getattr(phase.cell, attr))
-        for ia, atom in enumerate(phase.atoms):
-            for key in ("x", "y", "z", "occ", "biso"):
-                note(f"phases.{ip}.atoms.{ia}.{key}", getattr(atom, key))
-            if atom.aniso is not None:
-                for key in ("u11", "u22", "u33", "u12", "u13", "u23"):
-                    note(f"phases.{ip}.atoms.{ia}.{key}",
-                         getattr(atom.aniso, key))
-            if atom.moment is not None and any(
-                    q.vary for q in (atom.moment.crystalaxis_x,
-                                     atom.moment.crystalaxis_y,
-                                     atom.moment.crystalaxis_z)):
-                free.add(f"phases.{ip}.atoms.{ia}.moment.dof0")
-    return free
+def stored_rows(structure) -> list:
+    """The stored ``Parameter.vary`` flags read through one ``ParameterTable``:
+    what a foreign writer states when ``free=`` is not given (#1853).
+
+    Read flag by flag, a tetragonal cell with ``a`` and ``c`` set frees ``a``
+    with ``b`` held, and a set flag on a symmetry-fixed angle frees the angle.
+    The table is where rietx says what those flags refine, so the rows are its
+    entries under ``phases.``: a symmetry tie carries its equation, a
+    symmetry-fixed value is held, a coordinate refines through its site's
+    displacement DOFs, and a fully fixed site asking to vary is refused as the
+    table refuses it. :func:`_result_rows` builds a result's rows the same way.
+
+    Two flags the table cannot see are kept. The table frees every DOF of a
+    site when any of its coordinates (or ADP components) asks to vary. A DOF
+    that only one row follows is held here when that row's own flag is not
+    set, because holding it breaks no symmetry: a general position's ``y``
+    stays held beside a free ``x``. A moment's modulus (``moment.dof0``) is
+    free when any component's flag is; its angles are not. The TOPAS and
+    ``.pcr`` writers both read these rows.
+    """
+    from collections import defaultdict
+    from dataclasses import replace
+
+    from ...params.vector import ParameterTable
+    from ...schemas.instrument import Instrument
+
+    table = ParameterTable(structure, Instrument.constant_wavelength_neutron(1.0))
+    entries = [e for e in table.entries if e.path.startswith("phases.")]
+    followers: dict[str, list[str]] = defaultdict(list)
+    for e in entries:
+        if e.tie is not None:
+            for src, _ in e.tie.terms:
+                followers[src].append(e.path)
+
+    def own_flag(path: str) -> bool | None:
+        m = _SITE_ROW.match(path)
+        if m is None:
+            return None
+        atom = structure.phases[int(m[1])].atoms[int(m[2])]
+        holder = atom if m[3] in ("x", "y", "z") else atom.aniso
+        return None if holder is None else bool(getattr(holder, m[3]).vary)
+
+    def held(e) -> bool:
+        if _MOMENT_ANGLE.search(e.path):
+            return True
+        if not e.vary or not _SITE_DOF.match(e.path):
+            return False
+        only, *rest = followers.get(e.path) or ["", ""]
+        return not rest and own_flag(only) is False
+
+    return [replace(e, vary=False) if held(e) else e for e in entries]
 
 
 _NAME_CHARS = re.compile(r"[^A-Za-z0-9_]")
