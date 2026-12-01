@@ -3141,9 +3141,16 @@ ROWS: tuple[Row, ...] = (
                   "rebuilt at its answer read 14x the one it solved under while the data "
                   "block read the same to 0.3 %; one regrouped solve reached 0.92 of its "
                   "Rwp, below TOPAS's on that pattern, and the same solve on the start's "
-                  "groups reached 0.999 (the gain is the grouping alone); on the public "
+                  "groups reached 0.999 (the gain is the grouping alone), at 557 evaluations "
+                  "against 157, ending at the stage's cap on the cone's slow tail.  On the "
+                  "other five contributor Stephens fits from the same start it moved Rwp "
+                  "by 0.995-1.018x and the stage by 1.0-4.1x evaluations.  On the public "
                   "stand-in (Nb18W16O93, COD 2107344, a synthetic anisotropic strain, "
-                  "tests/test_pawley.py) GoF 1.05 -> 1.03"),
+                  "tests/test_large_cell_refinement.py) over 10 seeds and strain shapes "
+                  "the strain widths' rms error against the truth fell in 8 (mean 7.2 % "
+                  "against 9.5 %), GoF fell in all 10, the cell stayed within 1.7 esd "
+                  "either way, at 2 more evaluations; it fired in none of 80 stages of "
+                  "tests/test_pawley.py and tests/test_extinction_symbol.py"),
         grounds=("Settled by Claude 2026-11-30 under R7's ruling (WP-2317, 2026-11-27): "
                  "frozen state stays frozen within a solve, and a stage whose answer has "
                  "outgrown it re-solves once on state built at the answer.  The overlap "
