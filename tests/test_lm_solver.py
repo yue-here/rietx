@@ -313,7 +313,8 @@ def _collinear_pair():
     return (lambda t: X @ t - y), (lambda t: X), X, y
 
 
-def _truncated_step(A, b, lam, x, lo, hi, inequalities, *, n_rows, scale=None):
+def _truncated_step(A, b, lam, x, lo, hi, inequalities, *, n_rows, scale=None,
+                    check=None, box_side=None):
     """The rule before WP-1938 D8, kept here as the counterfactual: the
     box-only step, projected off rows already on their face and shortened to
     99.5 % of the way to the first row it reaches."""
@@ -499,6 +500,136 @@ def test_a_capped_optimality_check_keeps_the_least_distance_point(monkeypatch):
     assert checks == [1]
     worst_row, _ = _kkt_rows(H, b / d, step * d, G, h)
     assert worst_row > -1e-9
+
+
+def test_the_constrained_step_reads_the_cancel_between_its_stages():
+    """WP-2315, a sibling of #1231: on a Stephens fit of 1 655 Pawley columns
+    one constrained step took 3.7-4.6 s, and a cancel read only around it
+    waited that long.  The trial step hands its ``check`` on, the solve calls
+    it between its dense stages, and a check that never fires leaves the step
+    bit-identical."""
+    A, b, lam, x, lo, hi, rows, box, d, H, G, h = _crossing_problem(0)
+    plain = lm._solve_constrained_step(A, b, lam, x, lo, hi, [rows], n_rows=80)
+    calls = []
+    read = lm._solve_constrained_step(A, b, lam, x, lo, hi, [rows], n_rows=80,
+                                      check=lambda: calls.append(1))
+    assert len(calls) >= 3
+    assert all(np.array_equal(p, r) for p, r in zip(plain, read))
+
+    class Stop(Exception):
+        pass
+
+    def stop():
+        raise Stop
+
+    # the box-only step at this size is BVLS, which reads no check, so the
+    # raise can come only from inside the constrained solve
+    with pytest.raises(Stop):
+        lm._trial_step(A, b, lam, x, lo, hi, [rows], n_rows=80, scale=None,
+                       check=stop)
+
+
+def _pawley_crossing_problem(seed, *, as_sparse, lam, pair=None, level=(0.0, 0.05)):
+    """A Pawley-shaped step above the BVLS cut whose rows reach four profile
+    columns only: 164 overlapping peak columns on a zero floor, about half
+    pulled below it, and twelve rows the box-only step crosses.  ``pair``
+    puts every second peak that far from the one before it, the nearly
+    singular block of a pseudo-symmetric candidate; ``level`` is the range
+    the intensities off the floor start in."""
+    from scipy import sparse
+
+    rng = np.random.default_rng(seed)
+    t = np.linspace(0.0, 1.0, 900)
+    n_int, n_prof = 164, 4
+    centres = np.sort(rng.uniform(0.02, 0.98, n_int))
+    if pair is not None:
+        centres[1::2] = centres[0::2] + pair
+    peaks = np.exp(-((t[:, None] - centres[None, :]) / 0.006) ** 2)
+    peaks[peaks < 1e-12] = 0.0
+    prof = np.column_stack([np.cos((k + 1) * np.pi * t) for k in range(n_prof)])
+    J = np.column_stack([prof, peaks])
+    n = n_prof + n_int
+    A = J.T @ J
+    b = J.T @ rng.standard_normal(len(t)) * 10.0
+    d = np.sqrt(np.diag(A))
+    x = np.concatenate([np.zeros(n_prof), np.where(rng.random(n_int) < 0.5, 0.0,
+                                                   rng.uniform(*level, n_int))])
+    lo = np.concatenate([np.full(n_prof, -np.inf), np.zeros(n_int)])
+    hi = np.full(n, np.inf)
+    T = np.zeros((12, n))
+    T[:, :n_prof] = rng.standard_normal((12, n_prof)) / d[:n_prof]
+    rows = lm.LinearInequality(T=T, c=-T @ x + rng.uniform(0.0, 0.002, 12))
+    if as_sparse:
+        A = sparse.csr_matrix(A)
+    box, side = lm._solve_step(A, b, lam, x, lo, hi, n_rows=len(t))
+    assert rows.crossed(x, box), "the case was meant to bind a row"
+    return A, b, lam, x, lo, hi, rows, side, len(t)
+
+
+@pytest.mark.parametrize("as_sparse", [False, True])
+@pytest.mark.parametrize("seed, lam", [(0, 0.0), (1, 1e-3), (2, 0.1)])
+def test_the_block_step_is_the_dense_step_to_rounding(monkeypatch, seed, lam, as_sparse):
+    """WP-2315, Angle 3: above the BVLS cut the columns no row reaches are
+    eliminated through their free block's factor, and the rows are solved in
+    the four columns they reach.  It is the same problem, so the step is the
+    dense route's to rounding, with the same variables on their floor.  On
+    the user's Stephens fit the captured steps agreed to 1e-13 of the step."""
+    A, b, lam, x, lo, hi, rows, side, m = _pawley_crossing_problem(
+        seed, as_sparse=as_sparse, lam=lam)
+    assert len(b) > lm.BVLS_MAX_COLUMNS
+    settled = []
+    real = lm._block_step
+
+    def spy(*a, **k):
+        out = real(*a, **k)             # raises where the passes do not settle
+        settled.append(1)
+        return out
+
+    monkeypatch.setattr(lm, "_block_step", spy)
+    dense, dense_side = lm._solve_constrained_step(A, b, lam, x, lo, hi, [rows],
+                                                   n_rows=m)
+    assert not settled, "no box side, no block route"
+    block, block_side = lm._solve_constrained_step(A, b, lam, x, lo, hi, [rows],
+                                                   n_rows=m, box_side=side)
+    assert settled
+    assert np.count_nonzero(dense_side) > 20, "the floor was meant to bind"
+    assert np.array_equal(block_side, dense_side)
+    np.testing.assert_allclose(block, dense, rtol=0.0,
+                               atol=1e-9 * float(np.max(np.abs(dense))))
+    assert float(np.min(rows.slack(x + block))) > -1e-9
+
+
+@pytest.mark.parametrize("as_sparse", [False, True])
+@pytest.mark.parametrize("seed, pair", [(1, 1e-4), (2, 1e-4), (0, 1e-6), (1, 1e-6)])
+def test_a_nearly_singular_block_step_is_the_dense_step_or_none(seed, pair, as_sparse):
+    """At λ = 0 on nearly coincident peaks the re-check's CG stops at its
+    tolerance, and it agreed with guesses whose face solution left the box by
+    1e2-1e5 or held intensities whose gradient pointed into it.  The block
+    route certifies only what is a rounding, so the step is the dense
+    route's to rounding whichever route took it."""
+    A, b, lam, x, lo, hi, rows, side, m = _pawley_crossing_problem(
+        seed, as_sparse=as_sparse, lam=0.0, pair=pair, level=(0.5, 1.0))
+    dense, dense_side = lm._solve_constrained_step(A, b, lam, x, lo, hi, [rows],
+                                                   n_rows=m)
+    block, block_side = lm._solve_constrained_step(A, b, lam, x, lo, hi, [rows],
+                                                   n_rows=m, box_side=side)
+    assert np.array_equal(block_side, dense_side)
+    np.testing.assert_allclose(block, dense, rtol=0.0,
+                               atol=1e-9 * float(np.max(np.abs(dense))))
+    assert float(np.min(x[4:] + block[4:])) > -1e-9
+
+
+def test_an_unsettled_block_step_is_the_dense_step_bit_for_bit(monkeypatch):
+    """The dense route stays the fallback, so the step's exactness never
+    rests on the block route alone: with no pass allowed, the step is the
+    dense route's, bit for bit."""
+    A, b, lam, x, lo, hi, rows, side, m = _pawley_crossing_problem(
+        0, as_sparse=True, lam=1e-3)
+    dense = lm._solve_constrained_step(A, b, lam, x, lo, hi, [rows], n_rows=m)
+    monkeypatch.setattr(lm, "_BLOCK_PASSES", 0)
+    unsettled = lm._solve_constrained_step(A, b, lam, x, lo, hi, [rows], n_rows=m,
+                                           box_side=side)
+    assert all(np.array_equal(p, q) for p, q in zip(dense, unsettled))
 
 
 def test_a_failed_constrained_solve_falls_back_to_the_first_row(monkeypatch):
@@ -1000,3 +1131,122 @@ def test_the_overshoot_branch_stalls_on_the_cusp(monkeypatch):
         assert fired == 0
         assert free.nfev < 50
         assert abs(free.x[0]) < 1e-9
+
+
+# ----------------------------------------------------------------------
+# the shift test (WP-2317 R6)
+def _esds(J, r, n_par, *, gated=False):
+    """Each parameter's esd at a point, √(χ²_red · pinv(JᵀJ)_ii), Jacobi
+    equilibrated; ``gated`` reads χ²_red at no more than 1, the reading the
+    shift test makes, written out here."""
+    A = J.T @ J
+    d = np.sqrt(np.diag(A))
+    C = np.linalg.pinv(A / np.outer(d, d), hermitian=True)
+    chi2 = float(r @ r) / (len(r) - n_par)
+    if gated:
+        chi2 = min(chi2, 1.0)
+    return np.sqrt(chi2 * np.diag(C)) / d
+
+
+def test_the_shift_reading_takes_chi2_red_at_no_more_than_one():
+    """The gate (WP-2317 R6): χ²_red widens σ up to 1 and no further, since
+    above 1 it may be misfit, and σ wider by its root lets a fit far from the
+    data stop.  At χ²_red = 400 the reading is the counting-statistics one,
+    20× the scaled one; under 1 it is the scaled one."""
+    _, jacobian, best = _linear_problem(n_data=60, n_par=5, seed=4)
+    J = jacobian(best)
+    A = J.T @ J
+    step = np.array([0.3, -0.2, 0.05, 0.4, -0.1])
+    n_dof = 55
+    unit = lm._max_shift_over_esd(A, step, float(n_dof), n_dof=n_dof)
+    assert lm._max_shift_over_esd(A, step, 400.0 * n_dof, n_dof=n_dof) == unit
+    assert lm._max_shift_over_esd(A, step, 0.25 * n_dof, n_dof=n_dof) == (
+        pytest.approx(2.0 * unit, rel=1e-12))
+
+
+def test_the_shift_reading_is_the_largest_shift_over_its_esd():
+    """On a linear model the undamped step from any point is the whole way to
+    the minimum, so the reading is max |θ* − θ|/σ exactly, and the sparse
+    bound √(ΔᵀAΔ/χ²_red) is never under it."""
+    from scipy import sparse
+
+    residual, jacobian, best = _linear_problem(n_data=60, n_par=5, seed=4)
+    x = best + np.array([0.3, -0.2, 0.05, 0.4, -0.1])
+    J, r = jacobian(x), residual(x)
+    step = best - x
+    s = float(r @ r)
+    exact = lm._max_shift_over_esd(J.T @ J, step, s, n_dof=55)
+    assert exact == pytest.approx(
+        float(np.max(np.abs(step) / _esds(J, r, 5, gated=True))), rel=1e-10)
+    # at or under the cut a sparse A is read exactly
+    bound = lm._max_shift_over_esd(sparse.csr_matrix(J.T @ J), step, s, n_dof=55)
+    assert bound == pytest.approx(exact, rel=1e-12)
+    A_big = sparse.csr_array(np.kron(np.eye(30), J.T @ J))      # past the cut
+    big = lm._max_shift_over_esd(A_big, np.tile(step, 30), 30 * s, n_dof=30 * 55)
+    assert big >= exact
+    # a shift along a column with no gradient has no esd to be small against
+    A0 = J.T @ J
+    A0[:, 0] = 0.0
+    A0[0, :] = 0.0
+    assert lm._max_shift_over_esd(A0, step, s, n_dof=55) == np.inf
+    assert lm._max_shift_over_esd(A0, np.r_[0.0, step[1:]], s, n_dof=55) < np.inf
+
+
+def test_the_shift_test_stops_within_its_fraction_of_the_esd():
+    """From a start far off, the test ends the run on ``shift_over_esd``
+    within a tenth of an esd of the 1e-9 answer, on fewer evaluations, and
+    hands back the residual and Jacobian of the point it returns."""
+    residual, jacobian, _ = _exponential_problem()
+    x0 = np.array([1.0, -0.3, 0.0])
+    lo, hi = np.full(3, -np.inf), np.full(3, np.inf)
+    tight = lm.minimize(residual, jacobian, x0, lo=lo, hi=hi)
+    loose = lm.minimize(residual, jacobian, x0, lo=lo, hi=hi, shift_tol=0.1)
+    assert (loose.status, loose.termination) == (1, "shift_over_esd")
+    assert loose.gauss_newton_shift < 0.1
+    assert tight.gauss_newton_shift is None
+    esd = _esds(tight.jac, tight.fun, 3)
+    assert float(np.max(np.abs(loose.x - tight.x) / esd)) < 0.1
+    assert loose.nfev < tight.nfev
+    np.testing.assert_array_equal(loose.jac, jacobian(loose.x))
+    np.testing.assert_array_equal(loose.fun, residual(loose.x))
+
+
+def test_a_start_at_the_minimum_stops_on_the_shift_test_unmoved():
+    residual, jacobian, best = _linear_problem()
+    lo, hi = _UNBOUNDED
+    out = lm.minimize(residual, jacobian, best, lo=lo, hi=hi, shift_tol=0.1)
+    assert (out.status, out.termination, out.nfev) == (1, "shift_over_esd", 1)
+    np.testing.assert_array_equal(out.x, best)
+
+
+def test_a_crawl_does_not_pass_the_shift_test():
+    """The trap the test reads the undamped step to avoid.  At λ = 300 the
+    damped step is short at any distance, so a test on it would stop here,
+    three esd from the minimum.  The undamped step measures the distance."""
+    residual, jacobian, best = _linear_problem(n_data=60, n_par=4, seed=2)
+    esd = _esds(jacobian(best), residual(best), 4)
+    x = best + 3.0 * esd
+    lo, hi = _UNBOUNDED
+    J, r = jacobian(x), residual(x)
+    A, b = lm._normal_equations(J, r)
+    scale = np.sqrt(np.diag(A))
+    s = float(r @ r)
+    damped, _ = lm._solve_step(A, b, 300.0, x, lo, hi, n_rows=60, scale=scale)
+    undamped, _ = lm._solve_step(A, b, 0.0, x, lo, hi, n_rows=60, scale=scale)
+    assert lm._max_shift_over_esd(A, damped, s, n_dof=56) < 0.1
+    assert lm._max_shift_over_esd(A, undamped, s, n_dof=56) > 2.0
+    out = lm.minimize(residual, jacobian, x, lo=lo, hi=hi, shift_tol=0.1)
+    assert out.termination == "shift_over_esd"
+    assert float(np.max(np.abs(out.x - best) / esd)) < 0.1
+
+
+def test_the_shift_test_off_is_the_driver_before_it():
+    """``shift_tol=None`` takes the code path the driver had before the test,
+    and a test that never fires leaves the run as it was, to the bit."""
+    residual, jacobian, _ = _exponential_problem()
+    x0 = np.array([1.0, -0.3, 0.0])
+    lo, hi = np.full(3, -np.inf), np.full(3, np.inf)
+    off = lm.minimize(residual, jacobian, x0, lo=lo, hi=hi)
+    never = lm.minimize(residual, jacobian, x0, lo=lo, hi=hi, shift_tol=1e-300)
+    np.testing.assert_array_equal(off.x, never.x)
+    assert (off.nfev, off.termination) == (never.nfev, never.termination)
