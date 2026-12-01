@@ -132,8 +132,8 @@ WP-2216 (the Pattern graph at `/next`), WP-1461 (the chart module), WP-2243's lo
 
 ## Handover log
 
-- **2026-12-01** (docs only) — Yue answered question 1 on the 2026-12-01 questions page: the
-  legend moves into the plot below some pane width, and the legend should shrink further while
+- **2026-12-01** (PR #1939, docs only) — Yue answered question 1 on the 2026-12-01 questions page:
+  the legend moves into the plot below some pane width, and the legend should shrink further while
   each phase's tick marks stay easy to tell apart. Tasks 4 and 5 hold both, to be drawn before
   they are built. Question 2 came back as "best practice?", and its brief now waits on him.
 

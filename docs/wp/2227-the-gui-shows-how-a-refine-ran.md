@@ -102,7 +102,7 @@ Yue's look: approved 2026-12-01 (§ Rulings, 8).
 
 ## Handover log
 
-### 2026-12-01 — the look approved; closed
+### 2026-12-01 — the look approved; closed (PR #1939)
 
 Yue approved the three states as built, on the 2026-12-01 questions page (§ Rulings, 8). Every
 task was already ticked, so the WP closes. Its narrative moved to `docs/milestones/v1.14.md`.

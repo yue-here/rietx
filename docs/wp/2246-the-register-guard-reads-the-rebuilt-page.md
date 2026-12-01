@@ -196,8 +196,8 @@ acceptance row 3 names this WP.
 
 ## Handover log
 
-- **2026-12-01** (docs only) — Yue answered question 1 on the 2026-12-01 questions page: the
-  menu button is a register. Questions 2 and 3 came back as requests for best practice, and
+- **2026-12-01** (PR #1939, docs only) — Yue answered question 1 on the 2026-12-01 questions page:
+  the menu button is a register. Questions 2 and 3 came back as requests for best practice, and
   their briefs now wait on him. Two tasks apply the answers.
 
 - **2026-11-25** — The house-style guard now reads the rebuilt page, so the milestone's

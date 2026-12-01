@@ -413,11 +413,11 @@ The browser files skip in CI (no playwright there), so the PR quotes their local
 
 ## Handover log
 
-- **2026-12-01** (docs only) — Yue answered questions 6 and 7 on the 2026-12-01 questions
-  page. A node's details open in a pane at the tab's right, and the pane collapses when the
-  window narrows. The value diff opens in a pane too, and Yue asked for a check against VS Code
-  and other IDEs. The check is written under question 7 and waits on his answer. The collapse
-  is a new task, to be drawn before it is built.
+- **2026-12-01** (PR #1939, docs only) — Yue answered questions 6 and 7 on the 2026-12-01
+  questions page. A node's details open in a pane at the tab's right, and the pane collapses when
+  the window narrows. The value diff opens in a pane too, and Yue asked for a check against
+  VS Code and other IDEs. The check is written under question 7 and waits on his answer. The
+  collapse is a new task, to be drawn before it is built.
 
 - **2026-11-23** (PR #1805, docs only) — The two History features still missing at `/next`, a
   node's details and the table of values that differ between two nodes, now have three drawn
