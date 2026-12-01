@@ -653,6 +653,23 @@ def test_a_nul_far_along_its_line_stays_inside_the_quoted_line(tmp_path):
     assert "xx\\x00 tail')" in message
 
 
+def test_nuls_on_separate_lines_are_not_called_a_cut_off_write(tmp_path):
+    """A write that was cut off leaves a block of NULs.  Two single NULs on
+    two comment lines are no such block, so the caution stays out."""
+    p = tmp_path / "two.dat"
+    p.write_bytes(b"! a\x00\n! b\x00\n"
+                  + b"".join(f"{10 + 0.1 * i:.2f} {100 + i}\n".encode()
+                             for i in range(20)))
+
+    with pytest.raises(ValueError) as refusal:
+        rx.read_pattern(p)
+    message = str(refusal.value)
+
+    assert "2 NUL bytes, the first at offset 3, on line 1" in message
+    assert "delete the NULs and read it again" in message
+    assert "cut off" not in message
+
+
 def test_a_wide_ascending_column_past_180_keeps_the_axis_refusal(tmp_path):
     """Only a falling first column is the width's symptom.  A rising one past
     180° may be a flight time, and the axis refusal says how to declare one."""
