@@ -5379,6 +5379,13 @@ ROWS: tuple[Row, ...] = (
                  " a synthetic case reaches 1e-10, since an arm that changes nothing measures nothing (the"
                  " ruling of 2026-11-05); that case is owed."),
         approved="2026-10-23"),
+    Row("rietx.optimize.lm.INTERIOR_FRACTION", "constant", tier=2, value=0.995,
+        evidence=("citation: the step-back of the strictly feasible methods, theta = 0.995 in "
+                  "Coleman & Li (1996) SIAM J. Optim. 6, 418, as scipy's TRF sets it "
+                  "(theta = max(0.995, 1 - |g|), checked in scipy/optimize/_lsq/trf.py), and "
+                  "Nocedal & Wright (2006) Numerical Optimization section 16.6 and 19.2 "
+                  "(fraction to the boundary, tau close to 1); acts only on a "
+                  "LinearInequality declared interior, the Stephens cone since WP-2317")),
     Row("rietx.optimize.lm._CONVERGED_RUNS", "constant", tier=3, value=3,
         evidence=("Coelho (2018) J. Appl. Cryst. 51, 428 stops its NIST, Rosenbrock and AntiBump runs at an "
                   "absolute |dS| under 1e-6 or 1e-7 for three consecutive iterations, and warns that "
@@ -5593,7 +5600,13 @@ ROWS: tuple[Row, ...] = (
                   "stayed rank-deficient, sqrt(eps) left none (docstring)")),
     Row("rietx.optimize.lm._ON_FACE", "constant", tier=1, value=1e-09,
         evidence=("numerical floor: tolerance covering the last-bit disagreement of two association"
-                  " orders; the value of strategy.staged.STEPHENS_CONE_TOL (docstring)")),
+                  " orders; the value of strategy.staged.STEPHENS_CONE_TOL (docstring). Second use"
+                  " (WP-2317): least_squares._strain_tangent reads a reflection's sigma^2 as no less"
+                  " than this times the block's largest |sigma^2| (floored at 1) when it takes a"
+                  " Stephens column's secant to the slope, so a reflection on the face has a finite"
+                  " column; the uncapped slope stopped brucite's displacement stage on the shift"
+                  " test in a worse minimum (Rwp 0.18136 against main's 0.18123), and caps of"
+                  " 1e-9 and 1e-6 gave one answer")),
     Row("rietx.optimize.lm._POLISH_FEASIBLE", "constant", tier=3, value=1e-10,
         evidence=("WP-1938 D8: 1000 random synthetic problems, the polish passed on all 898 that "
                   "crossed a row, worst row -7e-13; synthetic only; second pass owed (refits of "

@@ -68,7 +68,7 @@ from ..schemas.results import MomentAngleTest
 from . import blocked, lapack
 from .blocked import BlockJacobian
 from .cancel import RefinementCancelled
-from .lm import FTOL
+from .lm import _ON_FACE, FTOL
 from .statistics import DiscardedSubspace
 
 if TYPE_CHECKING:
@@ -1481,23 +1481,72 @@ def _peak_chain_column(model: CompiledModel, table: ParameterTable,
     if affected is None:
         affected = ([int(path.split(".")[1])] if path.startswith("phases.")
                     else range(len(model.phases)))
-    return _peak_chain_at(model, bases, values_p, h, path, intensities, affected)
+    return _peak_chain_at(model, bases, values_p, h, path, intensities, affected,
+                          values=values)
+
+
+def _strain_tangent(model: CompiledModel, ip: int, values: dict[str, float],
+                    values_p: dict[str, float]) -> np.ndarray | None:
+    """Per reflection of phase ``ip``, the factor taking a forward difference
+    of Λ = k·√σ² to its slope, or ``None`` where it does not apply.
+
+    A step that moves only the Stephens coefficients moves σ²(M) linearly,
+    from σ₀² to σ₁², and Λ by k·(σ₁ − σ₀), with σ₁ read as 0 where σ₁² ≤ 0,
+    as the width function masks it.  The slope along the same step is
+    k·(σ₁² − σ₀²)/(2σ₀), so the factor is their ratio.  Away from the cone's
+    face it is 1 + O(step).  Near the face, where σ₀² is under the step's own
+    move, the difference is a secant of the √, and a secant's slope on each
+    column is not proportional to that column's row of T.  A step along the
+    face then reads as moving the width, which it does not, and the solver
+    crawls along the face (WP-2317).
+
+    On the face itself the √ has no slope.  σ₀² is read there as no less than
+    ``_ON_FACE`` of the block's largest |σ²| (floored at 1), the tolerance
+    within which :meth:`.lm.LinearInequality.violated` reads a row as on its
+    face.  The slope stays proportional to T, and finite: an unbounded one
+    holds a reflection that reaches the face there.
+
+    ``None`` when the phase has no block or the step moves anything but its
+    coefficients.
+    """
+    cp = model.phases[ip]
+    if cp.strain_monomials is None:
+        return None
+    prefix = f"phases.{ip}.microstrain."
+    moved = [q for q, v in values_p.items() if values.get(q) != v]
+    if not moved or any(not q.startswith(prefix) for q in moved):
+        return None
+    s0 = np.array([values[prefix + n] for n in S_NAMES], dtype=np.float64)
+    s1 = np.array([values_p[prefix + n] for n in S_NAMES], dtype=np.float64)
+    mono = np.asarray(cp.strain_monomials, dtype=np.float64)
+    var0, var1 = mono @ s0, mono @ s1
+    face = _ON_FACE * max(float(np.max(np.abs(var0), initial=0.0)), 1.0)
+    moved_by = np.sqrt(np.maximum(var1, 0.0)) - np.sqrt(np.maximum(var0, 0.0))
+    with np.errstate(divide="ignore", invalid="ignore"):
+        return np.where(moved_by != 0.0,
+                        (var1 - var0) / (2.0 * np.sqrt(np.maximum(var0, face)) * moved_by),
+                        1.0)
 
 
 def _peak_chain_at(model: CompiledModel, bases: DerivativeBases,
                    values_p: dict[str, float], h: float, path: str,
                    intensities: list[np.ndarray] | None,
-                   affected: "list[int] | range") -> np.ndarray:
+                   affected: "list[int] | range", *,
+                   values: dict[str, float] | None = None) -> np.ndarray:
     """∂y along one step: the peak scalars at ``values_p`` against the bases.
 
     The body of :func:`_peak_chain_column`, which perturbs one θ column, and
     of :func:`_chained_columns`, which perturbs the physical rows a group of
     columns shares (WP-1964).  ``h`` is the step's length in whatever
     coordinate the caller moved; ``path`` names the column in the
-    ``profile_derivs=False`` error.
+    ``profile_derivs=False`` error.  Given the base ``values``, a step that
+    moves only a Stephens block takes the √'s derivative in place of its
+    secant (:func:`_strain_tangent`).
     """
     parts = []
     for ip in affected:
+        tangent = (None if values is None
+                   else _strain_tangent(model, ip, values, values_p))
         # WP-1343: one pass per drawn component.  ``components`` hands back
         # one entry for every phase of every fit at the default, so this loop
         # is the single ``bases.planes[ip]`` read it replaces; where a phase
@@ -1522,6 +1571,11 @@ def _peak_chain_at(model: CompiledModel, bases: DerivativeBases,
                 c_p = np.where(pair, pp.inten * ((pos1 - pp.pos) / h), 0.0)
                 c_g = np.where(pair, pp.inten * ((w1p - pp.w1) / h), 0.0)
                 c_e = np.where(pair, pp.inten * ((w2p - pp.w2) / h), 0.0)
+            if tangent is not None and component == 0:
+                # the nuclear family's widths are the ones Λ(hkl) moves; a
+                # magnetic family is indexed by its own reflections
+                c_g = c_g * tangent[lay.k]
+                c_e = c_e * tangent[lay.k]
             terms = []
             if np.any(d_i != 0.0):
                 terms.append((d_i, pp.omega))
@@ -2391,7 +2445,7 @@ def _chained_columns(model: CompiledModel, table: ParameterTable,
                     values_p[q] = values[q] + h * dq
             D[:, j] = _peak_chain_at(model, bases, values_p, h,
                                      identities[cols[members[piv[j]]]][0],
-                                     intensities, affected)
+                                     intensities, affected, values=values)
         J[:n_data, [cols[i] for i in members]] = -sqrt_w[:, None] * (D @ coeffs)
 
 
@@ -2901,7 +2955,10 @@ def strain_cone_inequalities(model: CompiledModel, table: ParameterTable,
         c = mono @ d[rows]
         if not np.any(T):                     # nothing free in this direction
             continue
-        block = lm_mod.LinearInequality(T=T, c=c, label=f"phases.{ip}.microstrain")
+        # Λ(hkl) = √σ²(M): the residual is not differentiable on the
+        # cone's face, so a step stops short of it (WP-2317)
+        block = lm_mod.LinearInequality(T=T, c=c, label=f"phases.{ip}.microstrain",
+                                        interior=True)
         if block.violated(x0).any():
             continue
         out.append(block)
@@ -3298,7 +3355,8 @@ def _on_joint_columns(builders, models: list[CompiledModel], mtable, x0: np.ndar
                 T = np.zeros((block.T.shape[0], n), dtype=np.float64)
                 T[:, cols] = block.T
                 out.append(lm_mod.LinearInequality(T=T, c=block.c,
-                                                   label=f"hist.{h} {block.label}"))
+                                                   label=f"hist.{h} {block.label}",
+                                                   interior=block.interior))
     return out
 
 

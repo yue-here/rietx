@@ -378,6 +378,55 @@ def test_the_step_reaches_a_face_where_truncation_stalls(monkeypatch):
         assert 2.0 * stalled.cost > 1.05 * s_star
 
 
+def test_an_interior_row_keeps_the_step_off_a_face_the_residual_has_a_cusp_on():
+    """WP-2317: a width going as √(row) has unbounded slope on the row's face.
+
+    The optimum sits off the face, at S 0.4946.  The exact step lands the
+    first iterate on the face, where the width's column is zero and the model
+    sees no way back: the fit stops ``exhausted_fp64`` 38 % above the minimum,
+    the Stephens cone's crawl in two parameters.  An interior row stops each
+    step short of the face by :data:`lm.INTERIOR_FRACTION` of its slack, so
+    the column stays finite and the fit reaches the optimum.
+    """
+    def residual(t):
+        s2 = t[0] - t[1]
+        width = np.sqrt(s2) if s2 > 0 else 0.0
+        return np.array([3.0 * width, np.exp(0.5 * t[0]) - np.exp(0.5),
+                         0.3 * (t[1] ** 2 - 4.0), 0.1 * (t[0] + t[1] - 3.0)])
+
+    def jacobian(t):
+        J = np.array([[0.0, 0.0], [0.5 * np.exp(0.5 * t[0]), 0.0],
+                      [0.0, 0.6 * t[1]], [0.1, 0.1]])
+        s2 = t[0] - t[1]
+        if s2 > 0:
+            J[0] = 3.0 / (2.0 * np.sqrt(s2)) * np.array([1.0, -1.0])
+        return J
+
+    inf = np.full(2, np.inf)
+    out = {}
+    for interior in (False, True):
+        row = lm.LinearInequality(T=np.array([[1.0, -1.0]]), c=np.array([0.0]),
+                                  label="cone", interior=interior)
+        out[interior] = lm.minimize(residual, jacobian, np.array([3.0, 0.5]),
+                                    lo=-inf, hi=inf, inequalities=[row], max_nfev=400)
+    assert 2.0 * out[False].cost > 1.3 * 0.4946
+    assert 2.0 * out[True].cost == pytest.approx(0.494625752167, rel=1e-9)
+    assert out[True].x[0] - out[True].x[1] >= 0.0
+    assert out[True].nfev < 20
+
+
+def test_an_interior_row_moves_no_box_step_and_no_other_row():
+    """An interior row changes only its own floor: the box-only step and a
+    plain row's floor are bit-identical, and the floor sits inside the face."""
+    T = np.array([[1.0, 0.0], [0.0, 1.0]])
+    plain = lm.LinearInequality(T=T, c=np.zeros(2), label="p")
+    inner = lm.LinearInequality(T=T, c=np.zeros(2), label="i", interior=True)
+    slack = np.array([2.0, -1e-3])
+    assert np.array_equal(plain.floor(slack), np.minimum(slack, 0.0))
+    assert inner.floor(slack)[0] == pytest.approx((1.0 - lm.INTERIOR_FRACTION) * 2.0)
+    assert inner.floor(slack)[1] == plain.floor(slack)[1]
+
+
 def test_a_step_that_crosses_no_row_is_the_box_step_bit_for_bit(monkeypatch):
     """WP-1938 D8 changes a step only where a row binds.  Every trial of a fit
     whose rows never bind is the bounded solve's step landed on its bounds,

@@ -48,6 +48,14 @@ stalled.  Brucite + Stephens stopped ``exhausted_fp64`` with its S_HKL spread
 7e-5 relative over five starts.  Under D7's Γ_G² rows, two LaB₆ fits and
 BT-1's X-ray fit stopped short of the rows' face.
 
+One block is the exception, and it keeps its iterates off the face: the
+Stephens cone (WP-2317, :attr:`LinearInequality.interior`).  A reflection's
+width there goes as √σ², whose slope is infinite on the face, so a column
+taken at an iterate the exact step put there sees no way back.  A step stops
+:data:`INTERIOR_FRACTION` of the way to the face, the step-back of the
+strictly feasible methods.  Every other row and every box bound is still
+reached exactly.
+
 **Speed comes from the evaluation count, not the solve.**  The
 normal-equation solve is a minority of this package's runtime —
 ``derivative_bases`` costs ~2× the forward evaluation, and Coelho's own
@@ -224,6 +232,14 @@ _ON_FACE = 1e-9
 #: constrained step.  Seven decades under the guards' own tolerance
 #: (``strategy.staged.STEPHENS_CONE_TOL``, ``RESOLUTION_CONE_TOL``, 1e-9).
 _ROW_ROUNDING = 1e-12
+#: the fraction of the way to its face a step may take an
+#: :attr:`LinearInequality.interior` row, from a point inside it.  It is the
+#: step-back from the boundary of the strictly feasible methods: θ = 0.995 in
+#: Coleman, T. F. & Li, Y. (1996). *SIAM J. Optim.* **6**, 418-445, as scipy's
+#: TRF sets it (``theta = max(0.995, 1 - ‖g‖)``), and the fraction-to-the-
+#: boundary rule of interior-point methods (Nocedal, J. & Wright, S. J. (2006).
+#: *Numerical Optimization*, 2nd ed., §16.6 and §19.2, τ close to 1).
+INTERIOR_FRACTION = 0.995
 #: curvature, as a fraction of the largest eigenvalue, given to the directions
 #: the eigenvalue cut discards when the step must also hold inequality rows.
 #: The model is flat there, so any curvature is a tie-break, and the box-only
@@ -301,6 +317,24 @@ class LinearInequality:
     #: what the rows mean, for diagnostics: ``"phases.0.microstrain"`` for the
     #: cone, ``"instrument.profile (phases.0)"`` for the Γ_G² floor
     label: str = ""
+    #: the residual is not differentiable on these rows' faces, so a step
+    #: keeps a row it starts inside strictly inside, at most
+    #: :data:`INTERIOR_FRACTION` of the way to its face (:meth:`floor`).  The
+    #: Stephens cone is such a block: a reflection's width goes as √σ², whose
+    #: slope is infinite on the face (WP-2317).
+    interior: bool = False
+
+    def floor(self, slack: np.ndarray) -> np.ndarray:
+        """The lowest slack a step may leave each row at, from ``slack``.
+
+        A row is never asked to grow its slack, only not to fall below
+        ``min(slack, 0)``.  An :attr:`interior` row starting inside may fall
+        to ``(1 − INTERIOR_FRACTION)·slack`` and no further.
+        """
+        floor = np.minimum(slack, 0.0)
+        if self.interior:
+            floor = floor + (1.0 - INTERIOR_FRACTION) * np.maximum(slack, 0.0)
+        return floor
 
     def violated(self, theta: np.ndarray) -> np.ndarray:
         """Rows below their face by more than :data:`_ON_FACE` of the
@@ -333,10 +367,11 @@ class LinearInequality:
         return self.T @ theta + self.c
 
     def crossed(self, theta: np.ndarray, step: np.ndarray) -> bool:
-        """Whether ``step`` from ``theta`` takes a row below ``min(slack, 0)``
-        by more than the rounding of its evaluation (:data:`_ROW_ROUNDING`)."""
+        """Whether ``step`` from ``theta`` takes a row below its
+        :meth:`floor` by more than the rounding of its evaluation
+        (:data:`_ROW_ROUNDING`)."""
         end = theta + step
-        floor = np.minimum(self.slack(theta), 0.0)
+        floor = self.floor(self.slack(theta))
         scale = self._abs_T @ np.abs(end) + np.abs(self.c)
         return bool(np.any(self.slack(end) < floor - _ROW_ROUNDING * scale))
 
@@ -355,7 +390,8 @@ class LinearInequality:
         return np.any(self.T != 0.0, axis=0)
 
     def max_feasible_fraction(self, theta: np.ndarray, step: np.ndarray) -> float:
-        """Largest τ ∈ [0, 1] with ``T·(θ + τ·step) + c ≥ min(slack, 0)``.
+        """Largest τ ∈ [0, 1] with ``T·(θ + τ·step) + c`` at or above each
+        row's :meth:`floor`.
 
         Only :func:`minimize`'s fallback reads it, when the constrained solve
         fails.  Rows the step moves *away* from the surface, or along it,
@@ -367,7 +403,7 @@ class LinearInequality:
         if not np.any(closing):
             return 1.0
         with np.errstate(divide="ignore", invalid="ignore"):
-            tau = np.where(closing, -np.maximum(g0, 0.0) / dg, np.inf)
+            tau = np.where(closing, (self.floor(g0) - g0) / dg, np.inf)
         return min(1.0, float(np.min(tau)))
 
 
@@ -1225,8 +1261,9 @@ def _solve_constrained_step(A: np.ndarray, b: np.ndarray, lam: float, x: np.ndar
     inv_d = 1.0 / d
     g = b * inv_d
     lb, ub = (lo - x) * d, (hi - x) * d
-    slack = np.concatenate([iq.slack(x) for iq in inequalities])
-    h_rows = -np.maximum(slack, 0.0)
+    # each row's step may lower its slack to the row's floor and no further
+    h_rows = np.concatenate([iq.floor(sl) - sl
+                             for iq in inequalities for sl in (iq.slack(x),)])
     if n > BVLS_MAX_COLUMNS and box_side is not None:
         try:
             s, side = _block_step(A, lam, inv_d, g, lb, ub, inequalities, h_rows,
