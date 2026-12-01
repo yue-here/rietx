@@ -978,3 +978,90 @@ def test_the_pick_route_takes_the_range_and_the_contamination_marks(
         session.close()
         httpd.shutdown()
         httpd.server_close()
+
+
+# ----------------------------------------------------------------------
+# an overrule the refits keep (WP-2329)
+# ----------------------------------------------------------------------
+def test_an_overrule_survives_its_own_group_s_refit_and_an_edit_elsewhere():
+    """Ticking "use" over the picker's ``duplicate_line`` holds through refits.
+
+    Before WP-2329 a refit of the line's own group rebuilt its flags from the
+    fit and the overrule was gone: on ``FAP.XRA`` 10 of 12 overruled lines
+    went back to "not used".  The overrule is now part of the component's
+    state, carried like ``excluded`` and recorded per component, and listing
+    the flag again withdraws it.  The range keeps the pick to a second.
+    """
+    from rietx.gui.peaks import GroupMeta, PeakEditor, overruled_by_peak
+    from tests.test_acceptance_fap import build_fap_inputs
+
+    data, _structure, ins = build_fap_inputs()
+    editor = PeakEditor(data, ins, two_theta_range=(30.0, 45.0))
+    doc = editor.pick()
+    peaks = doc.peaks.peaks
+    i = next(k for k, p in enumerate(peaks) if "duplicate_line" in p.flags)
+    target = peaks[i]
+    g = target.group
+
+    doc = editor.flag(doc, i, use_for_indexing=True)
+    assert target.usable and "duplicate_line" in overruled_by_peak(doc)[i]
+
+    def mine(doc):
+        """The overruled component, found by its record, never by 2θ."""
+        rows = [(p, o) for p, o in zip(doc.peaks.peaks, overruled_by_peak(doc),
+                                       strict=True) if "duplicate_line" in o]
+        assert len(rows) == 1
+        return rows[0][0]
+
+    # its own group refitted at its count (a move's path), then another
+    # group's refit, which re-judges every cross-group mark
+    n = sum(p.group == g for p in doc.peaks.peaks)
+    doc = editor.refit(doc, g, n_components=n)
+    assert "duplicate_line" not in mine(doc).flags and mine(doc).usable
+    other = next(p.group for p in doc.peaks.peaks if p.group != g)
+    doc = editor.refit(doc, other)
+    assert "duplicate_line" not in mine(doc).flags and mine(doc).usable
+
+    # the record is stored only where an overrule exists, so a list nobody
+    # overruled reads in a build without the key, and a list stored before
+    # the key reads as "none overruled"
+    assert "overruled" in doc.groups[g].as_dict()
+    assert "overruled" not in doc.groups[other].as_dict()
+    legacy = {k: v for k, v in doc.groups[g].as_dict().items() if k != "overruled"}
+    assert GroupMeta(**legacy).overruled_at(0) == frozenset()
+
+    # a person listing the flag again withdraws the overrule
+    j = doc.peaks.peaks.index(mine(doc))
+    doc = editor.flag(doc, j, flags=[*doc.peaks.peaks[j].flags, "duplicate_line"])
+    assert not any("duplicate_line" in o for o in overruled_by_peak(doc))
+    assert not doc.peaks.peaks[j].usable
+
+
+def test_a_flag_deleted_by_hand_is_served_as_overruled_and_kept_off(served, client):
+    """The ``flags`` form (what an ``.rxt`` flag edit sends) overrules too.
+
+    A machine mark a person deletes is listed on the row's ``overruled`` and
+    stays off through a refit of its group; ``excluded``, the person's own
+    flag, overrules nothing when it is removed.
+    """
+    status, doc = client.post("/api/peaks", {})
+    assert status == 200, doc
+    row = next(r for r in doc["peaks"] if r["flags"])
+    mark = row["flags"][0]
+    status, doc = client.post("/api/peaks/flag",
+                              {"index": row["index"], "flags": ["excluded"]})
+    assert status == 200, doc
+    now = doc["peaks"][row["index"]]
+    assert now["overruled"] == sorted(set(row["flags"]) - {"excluded"})
+    assert sum(1 for r in doc["peaks"] if r["overruled"]) == 1
+
+    status, doc = client.post("/api/peaks/refit", {"group": row["group"]})
+    assert status == 200, doc
+    kept = [r for r in doc["peaks"] if mark in r["overruled"]]
+    assert len(kept) == 1 and mark not in kept[0]["flags"]
+
+    # taking ``excluded`` off again records nothing new
+    status, doc = client.post("/api/peaks/flag",
+                              {"index": kept[0]["index"], "flags": []})
+    assert status == 200, doc
+    assert doc["peaks"][kept[0]["index"]]["overruled"] == kept[0]["overruled"]

@@ -2719,12 +2719,18 @@ class GuiSession:
         if doc is None:
             out["peaks"] = None
             return out
+        from .peaks import overruled_by_peak
+
         rows = []
-        for i, peak in enumerate(doc.peaks.peaks):
+        for i, (peak, overruled) in enumerate(
+                zip(doc.peaks.peaks, overruled_by_peak(doc), strict=True)):
             row = peak.model_dump(mode="json")
             row["index"] = i
             row["usable"] = peak.usable
             row["d"] = peak.d
+            # the picker's flags the person removed and the refits keep off,
+            # so a reader sees why the line was once left out (WP-2329)
+            row["overruled"] = overruled
             rows.append(row)
         out.update({
             "peaks": rows,

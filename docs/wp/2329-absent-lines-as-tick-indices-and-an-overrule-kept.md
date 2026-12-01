@@ -89,12 +89,17 @@ carries a person's decision across a refit, as WP-1027's rule already does for
   maintainer drawn (WP-2240 § Rulings). This WP serves the indices only.
 - Lattice relations named in rietx, and the indexing result kept across a
   restart: their own lines in the milestone's § Owed to the port.
+- The page reading the stored overrule. `/next`'s Indexing step keeps its own
+  per-session map of overruled flags (`gui/src/next/Indexing.svelte`,
+  `overruled`) for its "used by you over …" note. Reading each row's
+  `overruled` instead is a `gui/src` change with a rebuilt dist, left for the
+  piece that next edits that step.
 
 ## Tasks
 
 - [x] 1. `LeBailValidation.predicted_but_absent_hkl`: each absent line's hkl, paired by index with `predicted_but_absent_two_theta`, written on both of `validate_by_lebail`'s paths; `None` on a record that predates it or a failed check. Schema note under 0.63.
 - [x] 2. `index_ticks` serves `absent`: indices into its own arrays of the primary-line ticks in an absent line's Laue orbit; `None` when the candidate carries no check or the check recorded no hkl. Test: positions 0.3° off and hkl given as other Laue equivalents still mark exactly the right ticks. Measured end to end on the Si synthetic (`tests/test_indexing_screen.py`'s `si`): 138 of 138 absent lines over four candidates (cF, cP 2a₀, hR, tI) each mark exactly one tick, the largest gap between a marked tick and its check position 0.0034°.
-- [ ] 3. The overrule is kept: `set_flags` records the machine flags a person removes (either verb), the refits never put one back on that component, and a person listing one again withdraws it. Stored per component in `peaks.json`'s group state beside `from_reseed`, served on each payload row as `overruled`. Tests: an overrule survives its own group's refit and an edit elsewhere; a `.rxt` flag deletion survives a refit; an old `peaks.json` loads.
+- [x] 3. The overrule is kept: `set_flags` records the machine flags a person removes (either verb), the refits never put one back on that component, and a person listing one again withdraws it. Stored per component in `peaks.json`'s group state beside `from_reseed`, served on each payload row as `overruled`. Tests: an overrule survives its own group's counted refit and another group's refit (fails on `main`: `duplicate_line` returns and the line is unusable); the `flags` form (an `.rxt` flag edit) is served as `overruled` and kept off through a refit; a group state stored without the key loads, and one nobody overruled is written without it. Measured on `FAP.XRA` (12 lines overruled one after another, each followed by another group's refit and a fresh refit of its own): no component holds a flag it overruled, against 10 of 12 lines back to unusable on `main`.
 - [ ] Tests: `test_gui_manual.py` and `test_manual_api.py` pass; no route is added or renamed.
 - [ ] Skill: none expected. The skill drives the python API; `predicted_but_absent_hkl` is a field an agent reads beside the positions it already reads.
 
