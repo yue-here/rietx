@@ -1,6 +1,6 @@
 # WP-2246 — the register guard reads the rebuilt page: `lib/style.test.ts` scans `gui/src/next/`
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-01 — the guard reads next/ (PR #1840); question 1 ruled (the menu button is a register); questions 2 and 3 wait on the maintainer with practice briefs, then one short session closes it
+Milestone: gui-overhaul · Status: 🔄 2026-12-01 — the guard reads next/ (PR #1840); all three questions ruled or settled (the menu button is a register; STYLE.md names `next.css` until the swap; both off-scale sizes move to the scale, pending Yue's look at an example); one short session closes it
 Depends on: —
 Priority: P3 2026-11-24 — a workaround covers it: acceptance row 3's other measure, a look at each piece's screenshots, still runs; the guard gates the milestone's completion, not any fit
 
@@ -96,12 +96,24 @@ new page, which the milestone record says it must be for every rebuild piece.
   `REGISTERS` in `lib/style.test.ts` gains `.mbtn`. Nothing fails today, since no piece sets a
   menu button's size, padding or radius. The other option left `.mbtn` a style of its own,
   unguarded. No note.
-- **Questions 2 and 3, 2026-12-01: not ruled.** Yue asked "what's the best practice?" on
-  question 2 and "best practice?" on question 3. The briefs below answer them. The rows and
-  sources are in `docs/practice.md` § Where a design system's control styles live during a
-  rebuild, and § Font sizes off a type scale.
+- **Questions 2 and 3, 2026-12-01: first answered with requests for practice.** Yue asked
+  "what's the best practice?" on question 2 and "best practice?" on question 3. The briefs
+  below answer them. The rows and sources are in `docs/practice.md` § Where a design system's
+  control styles live during a rebuild, and § Font sizes off a type scale.
+- **Question 3, 2026-12-01, the maintainer: go, move both sizes to the scale** (ruled by Yue
+  2026-12-01 (chat), after the practice brief below), pending his look at an example he asked
+  for. The space group (`.bt .sg`) goes from 14.8 px to `--text` (14 px), and the unit (`.unit`)
+  from about 12.2 px to `--text-sm` (13 px). Keeping both as drawn was the other option.
+  Grounds: practice takes every font size from the type scale. The example is a pair of
+  screenshots of the Parameters panel, now and with the two sizes moved
+  (`~/.cache/ghostshift/rietx/gui-rulings-b/sg-now.png` and `sg-on-scale.png`).
+- **Question 2, 2026-12-01: name `next.css` in `gui/STYLE.md` until the swap, settled by Claude
+  under the cheapest route once the old page's cost was ruled irrelevant.** Yue's words in
+  chat: "I don't care, the old one gui is not important and not widely used". Moving the
+  drawings into `app.css` now was the other option, and it would first rename the old page's
+  `.step` buttons. Naming `next.css` costs one sentence, made in PR #PRNUM.
 
-### Question 2's practice brief (awaiting Yue; practice survey 2026-12-01)
+### Question 2's practice brief (settled 2026-12-01; practice survey 2026-12-01)
 
 *What practice does.* A design system draws each component once and names where. GitHub's
 Primer and IBM's Carbon each ship one package of component styles, and each lints application
@@ -128,7 +140,7 @@ retires the old page and merges the two sheets anyway. The sentence then names o
 What would flip it: a swap far enough off that two homes would confuse the people working on
 the GUI in the meantime.
 
-### Question 3's practice brief (awaiting Yue; practice survey 2026-12-01)
+### Question 3's practice brief (ruled 2026-12-01; practice survey 2026-12-01)
 
 *What practice does.* Design systems take every font size from their type scale and lint for
 it. Primer's `primer/typography` rule enforces typography variables for font sizes. Carbon's
@@ -174,9 +186,12 @@ sets `/next`'s `--text` steps), never a literal in the panel.
       driving rietx reads.
 - [ ] Apply question 1's ruling of 2026-12-01: `.mbtn` joins `REGISTERS`, and STYLE.md
       § Components gains a menu-button row.
-- [ ] Apply questions 2 and 3 once the maintainer answers the practice briefs (§ Questions for
-      the maintainer): STYLE.md's "drawings live in `app.css`" sentence, and the two `OFF_SCALE`
-      sizes, with the dist rebuilt if a size moves.
+- [x] Apply question 2 as settled on 2026-12-01: STYLE.md's "drawings live in `app.css`"
+      sentence names `next/next.css` too, until the swap (PR #PRNUM).
+- [ ] Apply question 3 as ruled on 2026-12-01: in `next/Params.svelte`, `.bt .sg` takes
+      `var(--text)` and `.unit` takes `var(--text-sm)`; both leave `OFF_SCALE` in
+      `lib/style.test.ts`; the dist is rebuilt. Build it after Yue's look at the example,
+      unless he changes the sizes.
 
 ## Acceptance
 
@@ -195,6 +210,11 @@ acceptance row 3 names this WP.
 - `gui/STYLE.md` § Components; WP-1201 (the guard's origin).
 
 ## Handover log
+
+- **2026-12-01** (PR #PRNUM, docs only) — Yue ruled question 3 in chat: both off-scale sizes
+  move to the scale, pending his look at an example (two screenshots, § Rulings). On question 2 he
+  said the old page does not matter, so Claude settled it: STYLE.md names `next.css` until the
+  swap, edited in the same PR. One task is left, the two sizes.
 
 - **2026-12-01** (PR #1939, docs only) — Yue answered question 1 on the 2026-12-01 questions page:
   the menu button is a register. Questions 2 and 3 came back as requests for best practice, and
