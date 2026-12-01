@@ -670,6 +670,34 @@ def test_nuls_on_separate_lines_are_not_called_a_cut_off_write(tmp_path):
     assert "cut off" not in message
 
 
+def test_the_project_door_names_no_nul_that_did_not_close_it(tmp_path):
+    """The project sniffs read past a NUL, so a NUL in a text file is not why
+    they declined it.  That door says nothing about such a NUL.  UTF-16 with
+    no byte-order mark keeps its remedy there, and a binary file is still
+    called binary."""
+    from rietx.io.projects import identify_project_format
+
+    text = tmp_path / "notes.txt"
+    text.write_bytes(b"! a note\x00\nnothing a refinement program wrote\n")
+    with pytest.raises(ValueError) as refusal:
+        identify_project_format(text)
+    assert "NUL" not in str(refusal.value)
+
+    u16 = tmp_path / "u16.txt"
+    u16.write_bytes("! a note\nnothing a refinement program wrote\n"
+                    .encode("utf-16-le"))
+    with pytest.raises(ValueError) as refusal:
+        identify_project_format(u16)
+    message = str(refusal.value)
+    assert "UTF-16 text written without a byte-order mark" in message
+    assert "no text format opened" not in message
+
+    blob = tmp_path / "blob.bin"
+    blob.write_bytes(bytes(range(256)) * 4)
+    with pytest.raises(ValueError, match=r"it looks binary: 4 of its 1024"):
+        identify_project_format(blob)
+
+
 def test_a_wide_ascending_column_past_180_keeps_the_axis_refusal(tmp_path):
     """Only a falling first column is the width's symptom.  A rising one past
     180° may be a flight time, and the axis refusal says how to declare one."""

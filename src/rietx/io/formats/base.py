@@ -804,7 +804,7 @@ def _unmarked_utf16(raw: bytes) -> bool:
     return False
 
 
-def binary_note(h: Head) -> str:
+def binary_note(h: Head, *, nul_closes: bool = True) -> str:
     """What made ``h`` binary to the dispatch, for a refusal to quote; ``""`` if nothing.
 
     :func:`looks_binary` decides on one NUL, so a text file carrying a stray
@@ -823,6 +823,13 @@ def binary_note(h: Head) -> str:
     UTF-16 text written without a byte-order mark has a NUL in every other
     byte.  Deleting them is not its remedy, so the note names the encoding and
     asks for a mark or UTF-8 instead.
+
+    ``nul_closes`` says whether a NUL is what closes the caller's text formats
+    to a file, as it is for :func:`looks_binary`'s dispatch.  The project
+    sniffs read past a NUL, so their door passes ``False``.  There a text
+    file's NUL is not why the file was declined, and the note says nothing of
+    it.  The UTF-16 note drops its sentence on what a NUL means and keeps its
+    remedy, and a binary file is still called binary.
     """
     if not looks_binary(h):
         return ""
@@ -832,13 +839,17 @@ def binary_note(h: Head) -> str:
             f"{len(raw)}")
     if _unmarked_utf16(raw):
         return (f": every other byte of its {span} bytes is NUL, as in UTF-16 text "
-                f"written without a byte-order mark. A NUL marks a binary file, "
-                f"so no text format opened this one. Save the file as UTF-8, "
-                f"or as UTF-16 with a byte-order mark, and read it again")
+                f"written without a byte-order mark. "
+                + ("A NUL marks a binary file, so no text format opened this "
+                   "one. " if nul_closes else "")
+                + "Save the file as UTF-8, or as UTF-16 with a byte-order "
+                "mark, and read it again")
     if not _text_lines(raw):
         are = "is" if n == 1 else "are"
         return (f" (it looks binary: {n} of its {span} bytes {are} NUL, the "
                 f"first at offset {first})")
+    if not nul_closes:
+        return ""
     line = len(_LINE_BREAK.findall(raw, 0, first)) + 1
     start = max(raw.rfind(b"\n", 0, first), raw.rfind(b"\r", 0, first)) + 1
     brk = _LINE_BREAK.search(raw, first)

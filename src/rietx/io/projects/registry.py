@@ -446,7 +446,7 @@ def identify_project_format(path: str | Path) -> ProjectFormat:
     for fmt in PROJECT_FORMATS:
         if fmt.matches(p):
             return fmt
-    why = binary_note(head(p))
+    why = binary_note(head(p), nul_closes=False)
     known = ", ".join(f"{f.title} [{', '.join(f.extensions)}]"
                       for f in PROJECT_FORMATS if f.refuses is None)
     raise ValueError(
