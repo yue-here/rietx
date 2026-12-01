@@ -5312,16 +5312,26 @@ ROWS: tuple[Row, ...] = (
                  "esds free of the stopping-point artefact (ruled 2026-10-19)."),
         approved="2026-10-19"),
     Row("rietx.optimize.least_squares._STRAIN_TANGENT_FLOOR", "constant", tier=3, value=0.0001,
-        evidence=("WP-2317, in progress: _strain_tangent reads a reflection's sigma^2 as no less "
-                  "than this times the Stephens block's largest |sigma^2| (floored at 1). "
-                  "Synthetic case: test_jacobian's test_a_stephens_column_on_the_cone_face_is_finite "
-                  "(at 0 the column is infinite). Scan on the user's contributor 5 fit (development "
-                  "data, macOS arm64): 1e-9 and 1e-6 ended at a chi2 above main's, 1e-5 to 3e-4 "
-                  "below it, 1e-3 and 1e-2 above; brucite + Stephens one answer at 1e-9 to 1e-4, "
-                  "worse at 1e-3. A floor per row instead of per block ended contributor 5 at a "
-                  "chi2 1.5 % above main's. Second pass owed"),
-        grounds=("A numerical setting in a derivative no refiner has a view on; rietx's own "
-                 "value, second pass owed.")),
+        evidence=("WP-2317: _strain_tangent reads a reflection's sigma^2 as no less than this "
+                  "times the Stephens block's largest |sigma^2| (floored at 1), so a reflection "
+                  "on the cone's face keeps a finite column. Synthetic cases: test_jacobian's "
+                  "test_a_stephens_column_on_the_cone_face_is_finite (at 0 the column is "
+                  "infinite) and test_lm_solver's cusp toy (no floor and an exact step stop 38 % "
+                  "above the minimum). Two families, development data, macOS arm64: the user's "
+                  "large-cell Pawley fits, and brucite + Stephens (CPD round-robin, lab X-ray). "
+                  "Scan on the user's contributor 5 fit: 1e-9 and 1e-6 ended at a chi2 above "
+                  "main's, 1e-5 to 3e-4 below it, 1e-3 and 1e-2 above; brucite one answer at "
+                  "1e-9 to 1e-4, worse at 1e-3. Second pass, the floor's form: a floor per "
+                  "reflection (a fraction of its own terms' sum) ended contributor 5 at a chi2 "
+                  "1.5 % above main's, exhausted_fp64; the smaller of that and this one gave "
+                  "brucite's first block column 3e10 times its central difference at the "
+                  "answer, a reflection on the face having no scale of its own. Kept per block; "
+                  "the cost is a low-order reflection well inside the cone in its own terms "
+                  "reading the floor (strict xfail in test_jacobian). Held-out family: none "
+                  "measured"),
+        grounds=("A numerical setting in a derivative no refiner has a view on (no program "
+                 "holds the cone, docs/practice.md); rietx's own value, chosen inside the "
+                 "measured window on two families.")),
     Row("rietx.optimize.least_squares.TIED_BOUND_MARGIN", "constant", tier=3, value=1e-09,
         evidence=("arithmetic against lm._POLISH_FEASIBLE (1e-10), the most an accepted step "
                   "leaves a row, so the write-back's exact bound check never meets a held tied "
