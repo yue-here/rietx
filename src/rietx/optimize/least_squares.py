@@ -1525,13 +1525,16 @@ def _strain_tangent(model: CompiledModel, ip: int, values: dict[str, float],
     difference's step, this column's with the floor (WP-2317).
 
     ``None`` when the phase has no block or the step moves anything but its
-    coefficients.
+    coefficients and named variables.
     """
     cp = model.phases[ip]
     if cp.strain_monomials is None:
         return None
     prefix = f"phases.{ip}.microstrain."
-    moved = [q for q, v in values_p.items() if values.get(q) != v]
+    # a named variable driving the block is never read by the forward model,
+    # so it is dropped before the test (``is_variable_path``)
+    moved = [q for q, v in values_p.items()
+             if values.get(q) != v and not is_variable_path(q)]
     if not moved or any(not q.startswith(prefix) for q in moved):
         return None
     s0 = np.array([values[prefix + n] for n in S_NAMES], dtype=np.float64)

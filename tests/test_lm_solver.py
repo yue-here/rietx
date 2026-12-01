@@ -419,9 +419,9 @@ def test_an_interior_row_keeps_the_step_off_a_face_the_residual_has_a_cusp_on():
     assert out[True].x[0] - out[True].x[1] >= 0.0
 
 
-def test_an_interior_row_moves_no_box_step_and_no_other_row():
-    """An interior row changes only its own floor: the box-only step and a
-    plain row's floor are bit-identical, and the floor sits inside the face."""
+def test_an_interior_row_changes_only_its_own_floor():
+    """An interior row changes only its own floor: a plain row's floor is
+    ``min(slack, 0)`` bit for bit, and the interior floor sits inside the face."""
     T = np.array([[1.0, 0.0], [0.0, 1.0]])
     plain = lm.LinearInequality(T=T, c=np.zeros(2), label="p")
     inner = lm.LinearInequality(T=T, c=np.zeros(2), label="i", interior=True)
@@ -463,6 +463,25 @@ def test_a_step_that_crosses_no_row_is_the_box_step_bit_for_bit(monkeypatch):
                           on_trial=lambda x, *rest: trials.append(x.copy()))
         assert out.n_bound_hits == 1 and out.n_truncated == 0 and trials
         assert all(np.array_equal(t, s) for t, s in zip(trials, steps))
+
+
+def test_an_interior_row_that_only_shortens_a_step_is_not_counted_as_holding_it():
+    """WP-2317: ``n_truncated`` feeds CONSTRAINT_ACTIVE, which tells a user
+    the answer sits on a face.  An interior row whose minimum is inside it,
+    0.4 from a start at 1, stops the first step at 0.5 and holds nothing.
+    One whose minimum is past the face, at −0.4, lands on it and counts."""
+    inf = np.full(1, np.inf)
+    out = {}
+    for target in (0.4, -0.4):
+        row = lm.LinearInequality(T=np.array([[1.0]]), c=np.array([0.0]),
+                                  label="cone", interior=True)
+        out[target] = lm.minimize(lambda t, a=target: np.array([t[0] - a]),
+                                  lambda t: np.array([[1.0]]), np.array([1.0]),
+                                  lo=-inf, hi=inf, inequalities=[row], max_nfev=50)
+    assert out[0.4].x[0] == pytest.approx(0.4, abs=1e-9)
+    assert out[0.4].n_truncated == 0
+    assert out[-0.4].x[0] == pytest.approx(0.0, abs=1e-12)
+    assert out[-0.4].n_truncated > 0
 
 
 def _kkt_rows(H, g, step, G, h):

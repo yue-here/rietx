@@ -52,7 +52,9 @@ One block is the exception, and it keeps its iterates off the face: the
 Stephens cone (WP-2317, :attr:`LinearInequality.interior`).  A reflection's
 width there goes as √σ², whose slope is infinite on the face, so a column
 taken at an iterate the exact step put there sees no way back.  A step goes
-at most :data:`INTERIOR_FRACTION` of the way to the face, the
+at most :data:`INTERIOR_FRACTION` of the way to the face, unless the step for
+the box alone goes past the face by at least the row's slack
+(:meth:`LinearInequality.floor`).  This is the
 fraction-to-the-boundary rule of the strictly feasible methods, set where the
 tangent of √ still describes the step.  Every other row and every box bound
 is still reached exactly.
@@ -312,7 +314,8 @@ class LinearInequality:
     ``tied_bound_inequalities`` (WP-1325).  A
     row the starting point violates is left out by each, since the step keeps
     feasibility and cannot restore it: at an iterate a row's slack is never
-    asked to grow, only not to fall below ``min(slack, 0)``.
+    asked to grow, only not to fall below its :meth:`floor`, ``min(slack, 0)``
+    for every row but an :attr:`interior` one.
 
     ``T`` is (n_rows, n_free) and frozen for the whole least-squares run — the
     same frozen-per-stage discipline the hkl list and window ranges follow.
@@ -383,12 +386,17 @@ class LinearInequality:
     def slack(self, theta: np.ndarray) -> np.ndarray:
         return self.T @ theta + self.c
 
-    def crossed(self, theta: np.ndarray, step: np.ndarray) -> bool:
+    def crossed(self, theta: np.ndarray, step: np.ndarray, *,
+                face: bool = False) -> bool:
         """Whether ``step`` from ``theta`` takes a row below its
         :meth:`floor` by more than the rounding of its evaluation
-        (:data:`_ROW_ROUNDING`)."""
+        (:data:`_ROW_ROUNDING`).  With ``face``, below the face itself,
+        ``min(slack, 0)``, for an :attr:`interior` row too: whether the row
+        holds the step, where :meth:`floor` asks only whether it shortens it."""
         end = theta + step
-        floor = self.floor(self.slack(theta), self.slack(end))
+        slack = self.slack(theta)
+        floor = (np.minimum(slack, 0.0) if face
+                 else self.floor(slack, self.slack(end)))
         scale = self._abs_T @ np.abs(end) + np.abs(self.c)
         return bool(np.any(self.slack(end) < floor - _ROW_ROUNDING * scale))
 
@@ -872,11 +880,14 @@ def _trial_step(A, b: np.ndarray, lam: float, x: np.ndarray, lo: np.ndarray,
     """One trial step at damping ``lam``: the box-only step, or, where it
     crosses an inequality row, the same model solved over the box and the rows
     together (WP-1938 D8).  Returns the step, the bound each variable was
-    solved onto, and the labels of the rows the box-only step crossed."""
+    solved onto, and the labels of the rows whose face the box-only step
+    crossed.  An :attr:`~LinearInequality.interior` row the step goes past
+    its floor but not its face shortens the step without being named: the
+    count built on these labels says a row held the answer (WP-2317)."""
     step, side = _solve_step(A, b, lam, x, lo, hi, n_rows=n_rows,
                              scale=scale, check=check)
-    crossed = [iq.label for iq in ineqs if iq.crossed(x, step)]
-    if crossed:
+    crossed = [iq.label for iq in ineqs if iq.crossed(x, step, face=True)]
+    if crossed or any(iq.crossed(x, step) for iq in ineqs if iq.interior):
         try:
             step, side = _solve_constrained_step(A, b, lam, x, lo, hi, ineqs,
                                                  n_rows=n_rows, scale=scale,
@@ -1220,8 +1231,11 @@ def _solve_constrained_step(A: np.ndarray, b: np.ndarray, lam: float, x: np.ndar
     """The damped step over the box *and* the linear-inequality rows (WP-1938 D8).
 
     Minimises :func:`_solve_step`'s model ``½ΔᵀA_λΔ − bᵀΔ`` subject to
-    ``lo − x ≤ Δ ≤ hi − x`` and ``T·(x + Δ) + c ≥ min(T·x + c, 0)`` for every
-    row of every block.  Δ = 0 satisfies all of them, so the problem always
+    ``lo − x ≤ Δ ≤ hi − x`` and ``T·(x + Δ) + c`` at or above each row's
+    :meth:`LinearInequality.floor` for every row of every block, which is
+    ``min(T·x + c, 0)`` for a row that is not interior.  ``box_step``, the
+    step for the box alone, decides where an interior row may land on its
+    face.  Δ = 0 satisfies all of them, so the problem always
     has a solution.  It is a least-squares problem with linear inequality
     constraints (LSI), solved exactly by the route of Lawson, C. L. & Hanson,
     R. J. (1974). *Solving Least Squares Problems*, ch. 23. Englewood Cliffs:

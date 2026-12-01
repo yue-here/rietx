@@ -733,7 +733,8 @@ crossed, and that stalled wherever the optimum lay on a row's face. The
 Stephens cone keeps its iterates off the face instead. A reflection's width there goes
 as $\sqrt{\sigma^2(M)}$, whose slope is infinite on the face, so a column taken
 on the face cannot see the way back. A step takes a cone row at most
-{{ INTERIOR_FRACTION }} of the way to its face. This is the fraction-to-the-boundary
+{{ INTERIOR_FRACTION }} of the way to its face. It lands on the face only when the
+step for the box alone goes past the face by at least the row's slack. This is the fraction-to-the-boundary
 rule of the interior methods {cite}`coleman1996,nocedal2006`. Those methods go
 almost to the face, because their residual is smooth there. Here the
 tangent of the square root predicts the width after a step that halves the slack
