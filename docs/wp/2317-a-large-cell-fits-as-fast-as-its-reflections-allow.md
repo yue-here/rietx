@@ -1,9 +1,9 @@
 # WP-2317 — a large cell fits as fast as its reflections allow: the case, the bar, and the rulings in the way
 
-Milestone: unscheduled · Status: 🔄 2026-11-28 — R0, R2, R3 and R5-R7 ruled and recorded, R4 unruled; R7 landed in PR #1881; R6 built, its false stop far from the data fixed, PR #1890 (handover, 8th session); task 1 waits on the maintainer; 5, 7, 8 and R6's record field open
+Milestone: unscheduled · Status: 🔄 2026-11-30 — R9 ruled C (PR #1922) (keep the cone until a form that cannot leave it lands); measured, no such form buys the speed, so C reduces to A and the cone stays on; the user's 41° fit stops short of a minimum a warm refit reaches in three evaluations, the next lever; R0, R2, R3 and R5-R7 ruled, R4 unruled; R6 and R7 landed; the joint re-solve, jax and R6's record field open
 Track: A large cell
 Depends on: —
-Priority: P2 2026-11-27 — the scoping WP of a track the maintainer opened for a user at the wall (slowdowns on a 12 × 36 × 4 Å cell); 2314, 2315 and 2316 read its case, its bar and its rulings
+Priority: P2 2026-11-27 — the scoping WP of a track the maintainer opened for a user at the wall (slowdowns on a large cell); 2314, 2315 and 2316 read its case, its bar and its rulings
 
 ## Goal
 
@@ -19,8 +19,8 @@ The track has five things in place:
 
 ## Context
 
-**Who is at the wall.** A rietx user reported slowdowns on a 12 × 36 × 4 Å cell
-(V ≈ 1 730 Å³). We don't yet know their mode, plan, atom count, data or radiation;
+**Who is at the wall.** A rietx user reported slowdowns on a large cell.
+We don't yet know their mode, plan, atom count, data or radiation;
 getting them is task 1. Until then, **which** of 2314-2316 is the user's path is
 unknown, and the three stay provisional at P2.
 
@@ -81,7 +81,7 @@ under *Settled for you*. Rule 5 *Arithmetic accuracy* carries the level. The win
 ruling of 2026-11-19 stands: 2 % windows, closing stage off.
 
 **Probe 1, the synthetic stand-in** ([`2317-probe/probe1_bigcell.py`](2317-probe/probe1_bigcell.py)):
-- 12 × 36 × 4 Å, P2₁2₁2₁;
+- a large cell, P2₁2₁2₁;
 - invented atoms on general positions, placed over the whole cell with every
   symmetry image ≥ 1.5 Å from every other;
 - Cu Kα doublet with FCJ, simulated Poisson data;
@@ -154,8 +154,7 @@ use your randomly generated ones", then "the COD cells are fine … so long as
 it's not an extremely pathological case". The four `bigcell-*` keys now carry
 Nb₁₈W₁₆O₉₃ (COD 2107344, Stephenson 1968), a tetragonal-tungsten-bronze
 superstructure:
-- Pbam, 12.195 × 36.740 × 3.951 Å, V = 1 770 Å³, the real cell closest to
-  the user's 12 × 36 × 4 Å;
+- Pbam, 12.195 × 36.740 × 3.951 Å, V = 1 770 Å³;
 - 43 sites, eight of them Nb 0.6 / W 0.4 pairs at one position, which
   `bigcell-structural` ties (two site-symmetry steps and the Biso per pair);
 - Biso declared (0.5 Å² for metals, 1.0 Å² for O), since the file carries
@@ -487,6 +486,34 @@ what it costs here.
   the atom count or the reflection count, which WP-1111 said of its own
   baselines.
   *Closed 2026-11-27: task 2's four bench cases (PR #1864).*
+- **R9 — the Stephens cone in the step.** Since WP-1938 the default LM driver
+  held σ²(M) ≥ 0 at every reflection of a free Stephens block as linear
+  inequality rows inside each step. On the user's large-cell capillary case
+  that step took 84 % of the second fit, and its width stage needed about 1.6
+  times the iterations of the same stage without the rows (handover,
+  2026-11-30). No surveyed program holds the cone (`docs/practice.md`
+  § Stephens anisotropic strain, the WP-2317 subsection).
+  - **Ruled by Yue 2026-11-30: off by default, with an opt-in to hold it** for
+    users who want quotable strain values. Off means no cone rows in the step;
+    a negative σ² clamps to zero width as the width law already does;
+    `STEPHENS_STRAIN_NOT_POSITIVE` fires under the LM driver whenever a fit
+    leans on the clamp, reporting the clamped share, and its suggestion names
+    the opt-in. Leineweber (2011, p. 912) says a negative σ² is unphysical
+    and checks the bounds after the fit, so a fit on which the guard fired
+    must not present a strain quantity derived from the block as a
+    measurement. The flip waited on a measurement gate (handover entry of
+    2026-11-30, cone runner).
+  - **The gate stopped the flip; the cone stays on.** With the cone rows
+    removed, two of the suite's Stephens fits ended with Rwp 10 % and 87 %
+    above the cone-held fit, one of them on a stage ending `exhausted_fp64`
+    where the cone had converged. The stop rule in the ruling's brief fired,
+    so the default is unchanged and the choice returns to the maintainer
+    (handover entry of 2026-11-30, cone runner).
+  - **Ruled by Yue 2026-11-30: C.** Keep the cone on by default until WP-1946
+    lands a form whose σ² cannot go negative. Such a form needs no rows and no
+    clamp, so it should buy back the cone's 2.4× on the user's 41° fit without
+    the four worse fits and three stalls. The flip condition named with C is
+    WP-1946 proving infeasible.
 
 **Angles beyond the three WPs** (kept open, not yet measured):
 
@@ -616,6 +643,16 @@ what it costs here.
   half the 15 s fit is `spilu`'s factorisation (WP-2315 Angle 4). WP-2315's
   Context § Re-read on the real structure has the table.
 
+- **From WP-2315, 2026-11-30 (4th session):** the user's own case (5-41°,
+  isotropic widths) was slow through the sparse step's incomplete LU, which
+  could not precondition the nearly singular intensity block: 57 of 66 step
+  solves ran to their budget. The sparse free block now takes its complete
+  factor. That fit went from 95.3-98.4 s to 12.9-13.0 s; `bigcell-pawley` moved
+  4.53-5.35 s → 4.29-5.00 s and `bigcell-pawley-120` 12.99-16.20 s →
+  11.17-13.37 s, at the same evaluation counts. The user's Stephens fit is
+  slow by another mechanism, the constrained step (800 s of 846 s at 41°),
+  which is WP-2315's Angles 0-2.
+
 ## Non-goals
 
 - The fixes themselves: WP-2314 (structural columns), WP-2315 (Pawley step),
@@ -629,10 +666,17 @@ what it costs here.
 
 ## Tasks
 
-- [ ] Ask for the user's case: mode, plan, free parameters, atoms in the
+- [x] Ask for the user's case: mode, plan, free parameters, atoms in the
       asymmetric unit, space group, radiation and range, point count, and the wall
       clock they see. Record it, or the stand-in the user accepts, as this track's
       acceptance case. Re-rate 2314-2316 on it.
+      *Done 2026-11-30: the maintainer handed the case to the runner. It is
+      unpublished, so its drivers live outside the tree
+      (in the local data root, README there), and the
+      tree cites it as "the user's large-cell two-phase capillary case", with
+      times and ratios only. Re-rated: 2314 does not bear on it (Pawley, no
+      structural parameter free); 2315 carries its sparse-path loss (§ Inherited
+      there); 2316 does not bear on it while the user fits Pawley.*
 - [x] Add bench cases built from probe 1's generator (atoms ≥ 1.5 Å apart, the
       start carrying the truth's atoms, dispersion declared): `bigcell-structural`
       (40 atoms, `mccusker_structural`), `bigcell-pawley` (2θ ≤ 90° and ≤ 120°)
@@ -680,6 +724,22 @@ what it costs here.
       *Done 2026-11-28 in PR #1881 (`wp2317-window-slack`); its four held
       items settled for landing before v1.13.0 (handover, 4th session).*
 - [ ] The joint runner's re-solve (`multi.py`), which R7 left out.
+- [ ] The Stephens cone's step on a large Pawley block. On the user's case the
+      Stephens fit spends 84 % of its time in `scipy.optimize.nnls`, inside the
+      least-distance problem `lm._solve_constrained_step` builds over every
+      column, and its width stage takes 85 Jacobians against 11 without the
+      block. GSAS-II, which holds no cone, runs the same fit 8-9 times faster
+      (handover, 2026-11-30). The step's cost is WP-2315's (its subject is
+      this step for every row kind); what stays here is why the cone holds
+      the width stage to 85 Jacobians, and whether to keep the cone in the step.
+      *Measured 2026-11-30 (cone runner): turning the cone off speeds the
+      user's case and worsens four fits, so the cone stays on (R9);
+      the stall fix is what remains.*
+      *Measured 2026-11-30 (SOS runner): a form that cannot leave the cone
+      is level or 2.1× slower on the user's 41° fits and worsens three
+      others, so C reduces to A. A warm refit from the endpoint passes
+      TOPAS's Rwp in three evaluations: the stage stops early, and the cone
+      only slows the tail.*
 - [ ] `backend="jax"` on the three bench cases once, under a runaway guard: wall,
       compile time, Rwp.
 - [ ] Skill: none until a fix lands. The interim advice (Pawley over Le Bail on a
@@ -708,7 +768,440 @@ what it costs here.
 
 ## Handover log
 
-### 2026-11-28 (8th session) — the shift test cannot stop a fit far from the data; R6's PR opened (runner 3)
+### 2026-11-30 (3rd session) — a form that cannot leave the cone buys no speed on the user's fits, and the cone is not what holds the user's fit above TOPAS (SOS runner; PR #1922)
+
+The maintainer chose C for the Stephens cone: keep it until WP-1946 lands a
+form whose σ² cannot go negative. PR #1662 had built such forms and closed
+WP-1946 as a no-go on brucite alone. This session measured them where C
+needs them, on the user's two 41° fits and on the cone gate's changed fits.
+The general form is level with the cone on one 41° fit and 2.1 times slower
+on the other. It also ends three fits worse and stalls on two. So C's flip
+condition is met and C reduces to A: the cone stays on, and no default
+moves. A second finding redirects the speed work. The cone does not hold
+the user's second 41° fit above TOPAS. One more stage from rietx's own
+endpoint, cone held, passes TOPAS's Rwp in three evaluations.
+
+**Done.**
+- R9 records the ruling (C) with its flip condition.
+- Measured the sum-of-squares (SOS) forms against cone on and cone off.
+  The probe generalises #1662's: its Reynolds average takes each phase's
+  own Laue group, and a declared block is converted to the form's slots
+  when the table is built. It stays in the runner's scratch, since #1662's
+  `examples/probe_stephens_sos.py` is the committed home of the algebra and
+  the large-cell half needs private data.
+
+**Measured** (macOS arm64, `[dev]` venv, `src` at 3eb0fbdc3 as a `git
+archive` snapshot with `rietx.__file__` asserted; every timed job
+serialised; walls are the range over two interleaved runs). Arms: on is
+main; off drops the cone rows; general is σ² = R̄·π(L·Lᵀ) with a 15-slot
+lower-trapezoidal L and no rows (R̄ the Laue-group average, π the map from
+a Gram matrix to its quartic); trigonal is #1662's four-parameter -3m1
+form. σ² counts on the large cells cover every reflection of the free
+phase in the fitted range.
+
+*The user's two 41° Pawley fits* (Stephens fit only).
+
+| case | arm | wall, s | Stephens stage: iterations, end | Rwp / on | σ² < 0 of ~1 040 |
+|---|---|---|---|---|---|
+| contributor 1 | on | 74.1-74.3 | 117, `slow_descent` | 1 | 0 |
+| | off | 30.7 | 75, `ftol_runs` | 0.978 | 263 |
+| | general | 76.6-76.7 | 218, `shift_over_esd` | 0.998 | 0 |
+| contributor 2 | on | 85.9-87.6 | 157, `slow_descent` | 1 | 0 |
+| | off | 60.1-60.7 | 143, `slow_descent` | 0.997 | 31 |
+| | general | 178.7-178.9 | 349, `shift_over_esd` | 1.000 | 0 |
+
+Both optima sit on the cone's edge. With the cone or with the general
+form, one S term of the free phase ends near zero, and 18-28 reflections
+end within 1 % of the median σ² of zero.
+
+*The cone gate's changed fits, plus contributor 4.* Iterations, wall in s,
+and Rwp against cone on.
+
+| fit | on | off | general | trigonal |
+|---|---|---|---|---|
+| brucite, the cone test | 327, 0.8 | 365, 0.9, 0.995 | 690, 2.8, 1.014; two stages stall | 882, 3.9, 1.0005 |
+| corundum control | 142, 0.5 | 141, 0.5, 1.001 | 174, 0.7, 1.000 | 498, 2.1, 1.000 |
+| joint fit, cone test | 15, 0.0 | 3, 0.0, 1.003 | 27, 0.1, 55.5 | does not apply (cubic) |
+| Pawley fit, cone test | 19, 0.1 | 32, 0.1, 1.000 | 12, 0.1, 1.000 | 45, 0.1, 1.000 |
+| acridine IX hexagon arm | 180, 17.3 | 175, 13.6-13.8, 1.867 | 151, 18.5-18.9, 1.000 | does not apply (2/m) |
+| acridine IX known answer | 103, 9.3-9.4 | 153, 17.8-17.9, 1.096 | 196, 16.4, 1.000 | does not apply |
+| acridine IX perturbed start | 78, 10.1-10.7 | 215, 14.9-15.3, 1.000 | 142, 16.6-17.4, 1.000 | does not apply |
+| contributor 4, 5-30° | 63, 6.3-6.9 | 93, 4.8-5.4, 1.013 | 116, 7.6-7.7, 1.005 | does not apply (mmm) |
+| contributor 5, 5-30° | 119, 6.2 | 102, 4.3-4.4, 1.017 | 115, 4.5-4.9, 1.002 | does not apply |
+| contributor 6, Pawley | 32, 5.9-6.0 | 145, 18.8-19.1, 1.009 | 55, 7.7-7.8, 1.024; stalls | does not apply |
+
+Against the stop rule the cone gate used, the general form fails on its
+own. Three fits end over 1 % worse: brucite, contributor 6, and the joint
+fit. In the joint fit the slots run to 1e6 and the fit still reports
+`converged` with no guard. Two stages stall where the cone converged:
+brucite's strain stage hits its evaluation cap, and contributor 6's ends
+`exhausted_fp64`. Four acridine IX stages also end `exhausted_fp64`, at the
+cone's Rwp. It is faster than the cone on contributor 5 alone (0.75×). The
+trigonal form loses no fit, but takes 4.2-4.9 times the cone's time on
+brucite and corundum.
+
+The lead's review of #1662 gives the mechanism. At an optimum on the cone's
+boundary, every smooth form that cannot go negative has a Jacobian that
+misses the outward normal, so Gauss-Newton sees a flat direction there. It
+also re-measured brucite on 3eb0fbdc3. Default LM with the cone now spreads
+2.7e-9 over five starts, where #1662 quoted 8.1e-4. The turned-seed SOS
+form spreads 2.7e-2, and the -3m1 form 2.9e-4 at a best χ²_red 0.11 %
+above the cone's.
+
+*Where the user's second 41° fit stops.* TOPAS, started from rietx's
+refined point on contributor 2, ended at 0.938 of rietx's Rwp with one S
+term outside the cone (the contributor's reply of 2026-11-30, private). Here
+rietx ran one more stage from its own endpoint. That stage frees what the
+plan freed, with ftol 1e-12, a 1 600-evaluation cap, and the slow-descent
+and shift stops off. rietx runs it as its `warm_refit`, which re-seeds the
+Pawley intensities with three Le Bail cycles under the final widths.
+
+| arm | evaluations to TOPAS's Rwp | end, Rwp / rietx's endpoint | evaluations, wall | σ² < 0 |
+|---|---|---|---|---|
+| on | 3 (4.9 s) | 0.931, at the cap | 1 600, 317 s | 0 |
+| off | 3 (1.9 s) | 0.897, `exhausted_fp64` | 144, 29 s | 104 |
+| general | never | 1.432, `exhausted_fp64` with no step taken | 42, 8 s | 0 |
+
+The same stage under rietx's default stop rules follows the same path to
+the same ends. So the cone is not what holds the fit above TOPAS. The
+Stephens stage stops on `slow_descent` at a point that a re-partition of
+the intensities and two LM steps leave behind. The cone then makes the long
+tail slow: the 1 597 evaluations after the third buy 0.7 % in Rwp.
+
+**Gotchas.**
+- A second `fit()` on a converged Pawley model is a `warm_refit`. It starts
+  above the previous endpoint, because it re-seeds the intensities.
+- The SOS probe reads a vector inside the Laue-allowed span as S_HKL and
+  any other as slots. It asserts that every converted seed lies outside the
+  span.
+- Two timing runs here shared the machine with other sessions at load
+  3.5-4.6. Their walls are left out; check the load line before quoting one.
+
+**Next.**
+1. Make the Stephens stage reach the minimum it stops short of on the
+   user's case: a Le Bail re-partition at the stage's end, then a short
+   solve. Measure it on contributors 1-6 against GSAS-II's 103 s. This is
+   the speed and quality lever for the user, and it needs no cone change.
+2. Contributor 2's long tail under the cone (1 597 evaluations for 0.7 %)
+   is the cone task's stall question, now with a reproducer.
+3. As before: the joint re-solve, jax, and R6's record field.
+
+### 2026-11-30 (2nd session) — the cone stays on: without it, fits the cone handled stall or end worse (cone runner; PR #1920)
+
+The maintainer ruled the Stephens cone off by default, with an opt-in to
+hold it, once a measurement showed the change was safe. The measurement
+did not show that. With the cone rows removed and nothing else changed, the
+user's large-cell capillary case ran 2.4 times faster at 41°. Five of the
+contributor's seven cases ran faster too. But four Stephens fits ended more
+than 1 % worse in Rwp, one of the suite's by 87 %. Three stages that
+converged with the cone ended stuck at `exhausted_fp64` without it (no step
+could lower the cost in fp64). That trips the stop rule set with the ruling,
+so the default is unchanged and nothing under `src/` moved. The flip is
+drafted in full outside the tree, ready if the maintainer still wants it.
+
+**Done.**
+- R9 records the ruling and the gate that stopped it.
+- `docs/practice.md` § Stephens anisotropic strain gains the survey of what
+  every program does at σ²(M) < 0 (GSAS-II, FullProf, TOPAS, MAUD, BGMN,
+  RIETAN-FP, Stephens 1999, Leineweber 2011). No program holds the cone
+  during a refinement.
+- WP-1946 (a form that cannot leave the cone) re-rated P3 → P2, since it is
+  now how this track's user gets the cone's cost back. WP-2315 inherits the
+  outcome of its option B.
+
+**Measured** (macOS arm64, `[dev]` venv, `src` at 7f0f82bdf as a `git
+archive` snapshot; cone off = `strain_cone_inequalities` returning no rows,
+a probe only; timed runs serialised and interleaved on/off).
+
+*The suite's Stephens fits* (32 files under `-n auto`, two runs each arm).
+Seven fits changed; the rest never free a block or never reach the cone.
+
+| fit | iterations on → off | wall on / off, s | Rwp off/on | note |
+|---|---|---|---|---|
+| acridine IX known answer | 103 → 153 | 12.7-13.0 / 28.0-28.2 | 1.096 | χ²_red 0.99 → 1.19; guard fires |
+| acridine IX regular-hexagon arm | 180 → 175 | 26.5-26.9 / 18.4-18.5 | 1.867 | Biso stage `shift_over_esd` → `exhausted_fp64`; guard fires |
+| acridine IX perturbed start | 78 → 215 | 16.4 / 23.3 | 1.000 | |
+| brucite, the cone test | 327 → 365 | 1.7-2.4 / 2.5-2.7 | 0.995 | guard fires |
+| corundum isotropic control | 142 → 141 | 1.3-1.6 / 1.3-1.4 | 1.001 | leaves the cone; guard fires |
+| joint fit, cone test | 15 → 3 | 0.1 / 0.0-0.1 | 1.003 | guard fires |
+| Pawley fit, cone test | 19 → 32 | 0.1 / 0.1-0.2 | 1.000 | |
+
+Counts over the 32 files: cone on 2 failed, 2624 passed, 221 skipped,
+3 xfailed (both runs); cone off 7 failed, 2619 passed (both runs). The two
+failing in both arms are `test_the_pages_files_reach_a_fresh_clone` in
+`test_compare_ui.py` and `test_watch_app.py`, which need a git checkout and
+met a snapshot. The five more under cone off are the four tests that pin the
+cone and the corundum control's raw-N Hamilton test.
+
+*WP-1946's stall case* (`examples/probe_driver_grid.py --fits brucite_aniso
+--arms lm`, five starts 1e-14 apart). Cone on: χ²_red 7.874052, spread
+2.7e-9, refined values within 5e-6 esd of each other, 327 iterations each.
+Cone off: χ²_red 7.794144-7.794168 (1.0 % lower), spread 3.1e-6, values
+0.05 esd apart (over the 0.01-esd one-answer bar), 356-369 iterations. So on
+current main the cone no longer stalls brucite, and removing it scatters
+the answer.
+
+*The user's large-cell capillary case and the contributor's seven*
+(Stephens fit only; the isotropic fits keep their iteration counts, and
+their walls move by 0.99-1.03). Cases are
+numbered here; the map is in the runner's scratch. Contributor 1 is the
+user's 41° fit through the contributor's driver. Walls are the range
+over two runs per arm; off/on is the ratio of the mean walls.
+
+| case | iterations on → off | wall on / off, s | off/on | Rwp off/on | last stage, on / off |
+|---|---|---|---|---|---|
+| user, 5-30° | 143 → 112 | 8.9 / 5.2-5.5 | 0.60 | 0.975 | converged / converged, guard fires |
+| user, 5-41° | 151 → 109 | 74.2-76.5 / 30.8-31.6 | 0.41 | 0.978 | converged / converged, guard fires |
+| contributor 1, 5-41° | 151 → 109 | 74.5-74.9 / 30.6-30.8 | 0.41 | 0.978 | `slow_descent` / `ftol_runs` |
+| contributor 2, 5-41° | 191 → 177 | 85.4-86.4 / 60.4-61.0 | 0.71 | 0.997 | `slow_descent` / `slow_descent` |
+| contributor 3, 5-30° | 440 → 122 | 23.1-23.3 / 5.4 | 0.23 | 1.002 | `max_nfev` at 400 / `ftol_runs` |
+| contributor 4, 5-30° | 63 → 93 | 6.5 / 4.8 | 0.74 | 1.013 | `shift_over_esd` / `ftol_runs` |
+| contributor 5, 5-30° | 119 → 102 | 6.2-6.3 / 4.1-4.2 | 0.67 | 1.016 | `shift_over_esd` / `exhausted_fp64` |
+| contributor 6, Pawley | 32 → 145 | 6.0-6.2 / 19.4-19.6 | 3.18 | 1.009 | `shift_over_esd` / `exhausted_fp64` |
+| contributor 7, Le Bail | 210 → 372 | 15.5-15.8 / 35.4-37.0 | 2.32 | 1.009 | `shift_over_esd` / `shift_over_esd` |
+
+**Against the stop rule.** "Not faster on most": cone off is faster on 7 of
+the 9 large-cell fits. On the 7 suite fits it changed, it is slower on 4,
+faster on 2 and level on 1. So this half holds for the large cell and fails
+for the suite. "Rwp worse by
+more than ~1 % on several": four fits (the two acridine IX fits, contributor
+4 and 5). "Stalls on a case the cone handled": three stages end
+`exhausted_fp64` where the cone converged (the hexagon arm's Biso stage,
+contributors 5 and 6), and one fit takes 4.5 times the iterations. The cone
+has its own stall too: contributor 3 hits the 400-evaluation cap with it and
+converges without it.
+
+**For the maintainer** (the decision returns to you; it changes what a
+default does for every Stephens fit).
+- A, keep the cone (the tree as it stands). The user's 41° fit stays at
+  74-77 s, under GSAS-II's 103 s.
+- B, flip anyway. The draft in the runner's scratch
+  (`cone-off-draft.patch`) has the opt-in
+  `StephensStrain.keep_variance_nonnegative`, the guard's suggestion naming
+  it, help, manual, audit rows, the schema bump to 0.63 and the test
+  updates. It would move the four fits above, and the acridine IX
+  known-answer test would need its bar or its opt-in.
+- C, keep the cone until WP-1946 lands a form whose σ² cannot go negative.
+  That needs no rows and no clamp, so it should buy the speed without the
+  loss; the stall and scatter above are what it must not reintroduce.
+- My lean is C, keeping A meanwhile. The crux is whether a 2.4× on the
+  user's case is worth four worse fits and three stalls elsewhere. What
+  would flip it: WP-1946 proving infeasible, or the user's Stephens fits
+  being exploratory runs where a flagged quick answer serves them.
+
+**Gotchas.**
+- A gate run against the working tree measures your own edits. Run it from
+  a `git archive HEAD` snapshot with `PYTHONPATH` on its `src`, and assert
+  `rietx.__file__` in the driver.
+- `probe_driver_grid.py` runs each cell in a subprocess, so a monkeypatch
+  needs a `sitecustomize.py` on `PYTHONPATH`. `serial.py`'s own `python3`
+  reads it too and prints a harmless `ModuleNotFoundError`.
+
+**Next.** WP-1946 first, now P2: its acceptance (five brucite starts under
+1e-9 with no cone row built) plus the user's 41° fit at the cone-off speed
+answers this WP's cone task. Then the joint re-solve, jax, and R6's record
+field, as before.
+
+### 2026-11-30 — rietx against GSAS-II and FullProf on a large-cell Pawley fit, and where the user's time goes (ghostshift runner; PR #1901)
+
+The maintainer asked: "Are we much slower than other codes on a large-cell
+Pawley fit, or does it just feel that way? Use rietx-bench on this computer to
+see if we're doing something wrong."
+
+**The answer.** On a plain Pawley fit rietx is faster than GSAS-II. It is 12-70
+times faster on `bigcell-pawley`, and 10-20 times faster on the user's first
+fit when the intensity block is solved dense. The slowness the user sees has
+two causes, and both are rietx's own:
+- The default sparse intensity path makes the user's first fit 8-10 times
+  slower than the dense path. That brings rietx down to GSAS-II's time,
+  84-98 s against 101-171 s.
+- The user's second fit frees Stephens strain on one phase. It takes 818-912 s
+  in rietx against GSAS-II's 103 s, so rietx is 8-9 times slower there. 84 %
+  of rietx's time is the step that keeps the Stephens width inside its cone.
+  GSAS-II and TOPAS hold no such cone (`docs/practice.md` § Stephens
+  anisotropic strain).
+
+rietx 1.13.0 (the user's venv) and main compute the same numbers. Between the
+two tags only `_audit.py` changed under `src/`. Every run below gave the same
+Rwp to the last printed digit in both.
+
+**Protocol.** Each program refined the same free set, stage for stage and
+cumulatively, from the same start, over the same range, with the intensities
+free throughout and the scale held.
+- `bigcell-pawley`: rietx's `mccusker_default` stages (background; zero; cell;
+  W; U, V, X, Y). The drivers are `docs/wp/2317-probe/gsas2_bigcell.py` and
+  `fullprof_bigcell.py`.
+- The user's case: their own script's four stages (background; zero; both
+  cells; one phase's Lorentzian size and strain), with their calibrated
+  instrument held, and in the second fit that phase's Stephens terms added to
+  the last stage. The drivers live with the case, outside the tree.
+- Each program stopped on its own default rule: rietx on R6's shift test in
+  the last stage, GSAS-II on a 0.1 % change in χ² (100 cycles a step allowed),
+  FullProf on every shift under 0.2 esd. GSAS-II's Pawley has no positivity and
+  ties reflections with |Δd|/d < 1e-4. FullProf has no Pawley, so its row is
+  Le Bail (`Jbt` = 2) beside rietx's Le Bail from the same start.
+- "A cycle" is one Jacobian for rietx (`LMOutcome.njev`) and one refinement
+  cycle for GSAS-II and FullProf.
+- Machine: Apple M4, 10 cores, macOS 26.7.2, arm64 venvs (numpy 2.5.5,
+  scipy 1.18.1): the worktree's `[dev]` venv for main and the user's venv for
+  1.13.0. The machine was shared with another runner (load average 2-26), so
+  every wall is a range over interleaved repeats, each through `serial.py`.
+
+**`bigcell-pawley`** (Nb₁₈W₁₆O₉₃, Pbam, 4 250 points, simulated Cu Kα₁,₂):
+
+| | rietx 1.13.0 and main | GSAS-II 5.8.4 | FullProf 8.20 Le Bail | rietx Le Bail, same start |
+|---|---|---|---|---|
+| wall | 2.4-5.3 s (19 runs) | 64-174 s (4 runs) | 252 s (1 run) | 1.7-1.8 s (4 runs) |
+| cycles | 38 | 47 | 411, four stages at the 100-cycle cap | 25 |
+| s a cycle | 0.064-0.14 | 1.4-3.7 | 0.61 | 0.07 |
+| Rwp | 0.03088 | 0.03787 | not reached (NaN) | 0.03713 |
+| a, b, c (Å) | 12.1927, 36.7361, 3.9502 | 12.2006, 36.7577, 3.9527 | — | 12.1976, 36.7538, 3.9518 |
+| W (deg²), X (deg) | 0.0098(12), 0.036(4) | 0.0117, 0.040 | — | 0.0112, 0.029 |
+| intensities | 886 columns | 873, tied to 806 variables | 872 | partitioned |
+
+The truth is 12.195 × 36.740 × 3.951 Å and the start sat 500 ppm above it.
+The Le Bail columns start from FullProf's own background (six terms, flat at
+the counts' 10th percentile); `bigcell-lebail`'s seeded start gives rietx the
+same 1.7 s and Rwp 0.03715. FullProf never reached a fit from this start: Rwp
+0.32 after the background stage, NaN in the last. Its driver restarts the
+intensities each stage, and why it diverges was not traced, so its column
+measures only the cost of a cycle. A second run diverged further and was
+stopped.
+rietx's cell lands 100-200 ppm below the truth. GSAS-II's moves 40 ppm from the
+start. rietx's stages took 3, 8, 11, 8 and 8 Jacobians. GSAS-II's took 20, 11,
+7, 5 and 4 cycles, its first (background) step costing 38-54 s. 349 of
+GSAS-II's 873 intensities ended negative on a pattern whose true intensities
+are all positive. The sparse and dense rietx paths take the same time here
+and agree on Rwp to 1e-9.
+
+**The user's large-cell two-phase capillary case** (times and ratios only):
+
+| | rietx dense | rietx default (sparse) | GSAS-II 5.8.4 |
+|---|---|---|---|
+| fit 1: wall | 8.7-10.5 s (7 runs) | 84-98 s (4 runs) | 101 s, and 171 s of cycles at load 10 |
+| fit 1: cycles | 40 | 59-61 | 34 |
+| fit 1: s a cycle | 0.22-0.26 | 1.4-1.6 | 2.7-6.7 |
+| fit 1, by stage (s / cycles) | 0.7-0.9/3, 0.9-1.1/7, 2.3-3.1/19, 4.3-5.3/11 | 15-16/15, 12-13/10, 33-35/20, 19-34/14-16 | 65-114/24, 4.8-6.7/1, 11-18/3, 19-33/6 |
+| fit 2 (Stephens): wall | 818 s (1 run) | 912 s (1 run) | 103 s (1 run) |
+| fit 2, by stage (s / cycles) | 0.8/3, 1.1/7, 3.6/25, 812/85 | 11/11, 3.4/7, 22/25, 876/85 | 67/24, 4.9/1, 11/3, 18/5 |
+
+GSAS-II's fit-1 ranges span its two runs, the slower at load 10.
+GSAS-II's χ² ends 0.93 of rietx's in fit 1 and 0.95 in fit 2. It reaches
+that with 46 % of its intensities negative and no Stephens cone. The two codes
+also split the first fit's Lorentzian width differently: rietx drives the
+free phase's isotropic strain to zero and puts the width in size, while
+GSAS-II keeps its strain near the seed. The user's own log of the dense second
+fit reads 1567 s, about twice this session's; their run was not timed here.
+
+**Where rietx's time goes on the user's case.**
+- Fit 2: a cProfile of the dense run puts 688 of 818 s in
+  `scipy.optimize.nnls`, 398 calls of 1.7 s each. They come from
+  `lm._least_distance` and the polish check in `lm._solve_constrained_step`,
+  199 calls, 776 s cumulative. That route solves the box and the inequality
+  rows together as one dense least-distance problem over every column. Its
+  rows are every intensity's lower bound plus one cone row per reflection of
+  the Stephens phase, and the cone rows touch only the Stephens columns.
+  The stage also takes 85 Jacobians against 11 without the block. Why it
+  needs that many was not traced.
+- Fit 1, default path: the sparse step costs about six times the dense one a
+  cycle, and needs 15 Jacobians for the background stage against 3.
+  A cProfile of one default fit puts 85 of 93 s in the projected conjugate
+  gradient (`optimize.bccg.projected_cg`): 66 solves at about 2 800 sparse
+  products each.
+- GSAS-II's cost, for contrast: a cProfile of one 64 s `bigcell-pawley` run
+  puts 15 s in the SVD of its dense normal matrix and 37 s in its profile and
+  derivatives, evaluated reflection by reflection in Python.
+- Telemetry costs nothing visible: the dense fit 1 took 8.7 s with it and
+  without it.
+
+**How rietx-bench and the bench case call rietx, against the user's script.**
+- rietx-bench has no Pawley or Le Bail case. Its one case, `pbso4-xray`, is a
+  Rietveld fit (a seven-group McCusker plan, `max_iter=100`, telemetry on). So
+  rietx-bench could not have shown either cause.
+- `bigcell-pawley` differs from the user's script in ways that matter here.
+  It frees no Stephens block, so the cone never enters. Its intensity count is
+  about half the user's, and its sparse path costs no more than its dense one.
+  It also uses a six-term background where the user's has sixteen.
+- The user's script is not doing anything wrong. Its `window_slack_deg=0.2`
+  changes no time: 0.2, 0.05 and the default all ran in 10.1-10.3 s dense. It
+  re-runs the second fit's first three stages from the seed rather than from
+  the first fit, and those three cost 5.5 s of 818.
+- The interim fix in the user's hands is `PAWLEY_SPARSE_DENSITY = 0` for the
+  first fit. Nothing they can set removes the cone's cost in the second.
+
+**Review.** `/code-review high --fix` found 9 problems and fixed 6 (commit
+`b6fca3429`): the export refuses a case before writing it, the FullProf
+driver never reads a stale stage's output and computes its polarisation,
+and two survey rows were made exact. Of the other 3, the FullProf
+placeholders are filled above, and this entry is written. The third asked
+for ranges on the two Stephens fits; each costs 15 minutes, so they stay
+one run each and say so. The branch changes nothing under `src/`, so no
+generality review was owed and the fast suite was not re-run.
+
+**Settled for the maintainer** (each settled by Claude under the grounds named).
+1. *FullProf's row is Le Bail, compared with rietx's Le Bail from the same
+   start.* Grounds: FullProf 8.20 has no Pawley, and profile matching is its
+   structure-free method (practice). The alternative was no FullProf row.
+2. *Each program kept its own default stop.* Grounds: the brief's
+   "comparable stopping rule", read as each program's default, since that is
+   what its users wait for (Rule 5, *Arithmetic accuracy*: the established
+   programs show what suffices). The alternative was forcing one rule, which
+   GSAS-II's driver cannot express as a shift test. Under it the cycle counts
+   differ by rule as well as by method, so the per-cycle column is the
+   like-for-like one.
+3. *The user's case is recorded outside both repositories' trees*
+   (the local data root). Grounds: the brief
+   allows that root or rietx-bench's local-only config, and git on rietx-bench
+   is refused from this worktree. The alternative was a local-only rietx-bench
+   case.
+4. *The cone's cost is a new task in this WP, not WP-2315's.* Grounds:
+   WP-2315's non-goals exclude the Stephens cone, and the fold-first filing
+   rule. The sparse path's loss went to WP-2315's `### Inherited`.
+5. *The stale rietx rows in `docs/practice.md` § When a fit stops now name R6's
+   shift test.* Grounds: the code (`schemas/plan.py`'s tolerance), since 1.13.0.
+
+**Next.**
+- The cone's step (new task above). The measurement says what a fix must
+  beat; its design is open.
+- WP-2315: the sparse path on the user's case (its `### Inherited`).
+- Task 7 (iteration counts on the user's case) now has its case: the
+  Stephens stage's 85 Jacobians are the first thing to read.
+
+### 2026-11-29 — R6 moved one acceptance bar the nightly caught (PR #1897)
+
+The nightly on the v1.13.0 release commit failed
+`test_acceptance_magnetic.py::test_the_4k_moment_does_not_depend_on_its_in_plane_seed`
+on Linux. The Cr₂WO₆ moment is fitted twice, seeded along a and along b. The
+two Rwp values differed by 3.3e-6 relative, and the test's bar was 1e-6. R6's
+shift test is the cause. Each fit stops once every shift is under 0.1 of its
+esd, so the two seeds stop at different points of one minimum.
+
+Measured on macOS arm64 (development data), six starts with the seed nudged
+by k·1e-14. At k = ±1 the a-seeded fit reproduced Linux's Rwp, 0.1047468208.
+Under the shift test the Rwp values differed by up to 3.6e-6 relative. The
+moduli (2.126 μ_B, esd 0.045) agreed to 0.007 esd, and every other parameter
+to 0.020 esd. Under the 1e-9 stop the Rwp values agreed to 1e-10 relative and
+the moduli to every printed digit.
+
+The test's Rwp line now compares χ². A stop t esd from the minimum in each of
+P parameters leaves χ² about P·t² above it, exact for uncorrelated
+parameters. That gives 0.22 here, against a measured 0.029. The moment lines
+were already in esd units and are unchanged. The sibling start checks still
+pass under the shift test: the scale-B ridge's two staging orders sit at 0.07
+of their bar under the same nudges, and the acridine perturbed start, the
+moment-pair splits and the antiphase pair pass as written.
+
+**Settled for the maintainer.** *The seed pair keeps the shift test and reads
+its Rwp agreement as χ² within P·t².* Settled by Claude under Rule 5
+(*Arithmetic accuracy*: an error is read in the quantity's esd, and a speed
+change re-pins its goldens) and the speed-accuracy ruling of 2026-11-27. The
+alternative was to declare the 1e-9 stop in the fixture, as the start checks
+that pin numbers to a fraction of an esd do. The two fits are shared with
+the test that the 4 K moment is supported, which would then leave the shipped
+default untested. Nothing in this test needs a
+number finer than an esd.
+
+ — the shift test cannot stop a fit far from the data; R6's PR opened (runner 3)
 
 The shift test now reads each esd with χ²_red taken at no more than 1. Scaled
 by a χ²_red of 632, every esd had been 25 times too wide, and tutorial 05's
@@ -1644,7 +2137,7 @@ Next: unchanged from the entry below.
 ### 2026-11-27 — filed the track: three slow paths measured, the rulings in their way listed, the plans reviewed
 
 A large cell is slow in rietx for three separate reasons, and none of them is the
-forward model. On a synthetic 12 × 36 × 4 Å stand-in a profile-only Rietveld fit
+forward model. On a synthetic large-cell stand-in a profile-only Rietveld fit
 takes 2.8 s. A 40-atom structural fit takes 75 s, because every coordinate column
 rebuilds the whole structure factor. A Pawley fit at 1 601 reflections takes
 125 s, most of it in a dense constrained step over every intensity. A Le Bail fit

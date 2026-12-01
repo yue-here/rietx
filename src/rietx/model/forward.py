@@ -41,6 +41,7 @@ from collections.abc import Callable
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field, replace
+from typing import ClassVar
 
 import numpy as np
 import scipy.linalg as sla
@@ -119,7 +120,7 @@ from ..schemas.instrument import (
     BackgroundPSpline,
     Instrument,
 )
-from ..schemas.pattern import PatternData, SigmaRule, require_two_theta
+from ..schemas.pattern import PatternData, SigmaRule, is_tof_model, require_two_theta
 
 # PHASE_SUPPORT_SIGMA is re-exported beside the screen it is read against
 # (``phase_support``); the plan carries the number since WP-2002 B1, so it is
@@ -391,6 +392,12 @@ def window_fwhm_mult(eta: np.ndarray, tol: float | None = None) -> np.ndarray:
     vectorised bisection to machine-level precision; the Lorentzian term
     dominates for any η ≳ tol, giving k ≈ η/(π·tol) — the fat tail is the
     price of a Lorentzian mix and is why the criterion must know η.
+
+    ``tol`` defaults to :data:`WINDOW_AREA_TOL`, the constant-wavelength arm's
+    tolerance, so nothing about that arm changes.  It is an argument because
+    the flight-time arm needs a **different** number and needs it for a
+    measured reason — see ``forward_tof.TOF_WINDOW_AREA_TOL``.  D is the
+    *two-sided* discard, so a caller wanting a per-side fraction f passes 2f.
     """
     from scipy.special import erfc
 
@@ -1506,6 +1513,43 @@ class CompiledModel:
     meta: dict = field(default_factory=dict)
 
     # ------------------------------------------------------------------
+    # the axis-blind view, shared with the time-of-flight model
+    # ------------------------------------------------------------------
+    #: Which abscissa this model's grid carries — the discriminator a shared
+    #: consumer branches on, spelled as ``PatternData.axis`` spells it.  A
+    #: ``ClassVar``, because this class *is* the constant-wavelength arm:
+    #: ``model.forward_tof.CompiledTOFModel`` is the other one and says
+    #: ``"tof"``.
+    axis: ClassVar[str] = "two_theta"
+
+    @property
+    def grid(self) -> np.ndarray:
+        """The fit abscissa as measured — degrees here, µs on the TOF model.
+
+        The four members below are the axis-blind view: a consumer that
+        windows, masks, plots or counts channels reads these and works on
+        either arm, while a consumer that does trigonometry reads ``tt`` and is
+        refused by name on the other one.  They cost nothing here — ``grid``
+        *is* ``tt`` — and they are what makes the seven point counts in
+        ``optimize.least_squares`` and the row layout in ``model.rows``
+        radiation-blind rather than seven copies of ``len(model.tt)``.
+        """
+        return self.tt
+
+    @property
+    def x_min(self) -> float:
+        return self.tt_min
+
+    @property
+    def x_max(self) -> float:
+        return self.tt_max
+
+    @property
+    def n_points(self) -> int:
+        """Channels in the fit grid — the algorithm's N, on either axis."""
+        return len(self.tt)
+
+    # ------------------------------------------------------------------
     def background(self, values: dict[str, float]) -> np.ndarray:
         """The whole declared background: the linear block plus any peaks.
 
@@ -1516,23 +1560,9 @@ class CompiledModel:
         them knowing it exists.  Empty ``component_paths`` leaves the body
         bit-identical to the pre-peak one — the loop does not run.
         """
-        # stacked, not np.array-ed: the coefficients come from θ (traced)
-        xp = get_backend()
-        coeffs = xp.stack([values[p] for p in self.bkg_paths])
-        y = xp.matmul(coeffs, self.bkg_design)
-        if self.fixed_background is not None:
-            y = y + xp.asarray(self.fixed_background, dtype=np.float64)
-        if self.component_paths:
-            # lifted once, and lifted *here* rather than at compile: the grid is
-            # a frozen numpy constant that is about to meet a θ-derived
-            # position, and jax's fp64 is scoped to the traced call (CLAUDE.md →
-            # Conventions, and backend/traced.py's module docstring)
-            tt = xp.asarray(self.tt, dtype=np.float64)
-            for pos_path, height_path, fwhm_path in self.component_paths:
-                y = y + hump_curve(
-                    tt, values[pos_path], values[height_path],
-                    values[fwhm_path], xp)
-        return y
+        return background_curve(self.tt, self.bkg_paths, self.bkg_design,
+                                self.fixed_background, self.component_paths,
+                                values)
 
     def peak_component_prefixes(self) -> frozenset[str]:
         """Dot-path prefixes of the components that are **not** background.
@@ -1660,12 +1690,7 @@ class CompiledModel:
     def penalty_residual(self, values: dict[str, float]) -> np.ndarray | None:
         """w·D₂·c rows appended to the residual (P-spline smoothness; the
         frozen weight w is ``bkg_penalty``'s, see that field)."""
-        if self.bkg_penalty is None:
-            return None
-        xp = get_backend()
-        coeffs = xp.stack([values[p] for p in self.bkg_paths])
-        # xp.matmul: the frozen penalty rows are the *left* operand (backend/api.py)
-        return xp.matmul(self.bkg_penalty, coeffs)
+        return background_penalty_rows(self.bkg_penalty, self.bkg_paths, values)
 
     def _position_shift_deg(self, theta: np.ndarray, tt_bragg: np.ndarray,
                             values: dict[str, float]) -> np.ndarray | float:
@@ -3519,6 +3544,10 @@ class CompiledModel:
         ``None`` where :meth:`structural_grad_supported` says the nuclear
         derivative is not the whole one (a moment reads both) or outside
         Rietveld mode, where intensities are extracted.
+
+        ``df2`` may be (N, K), K columns at once; each comes back as a
+        one-column call would return it, bit for bit (the chain's docstring
+        says why).  The Jacobian asks this once per phase (WP-2314 angle 2).
         """
         if self.mode != "rietveld" or not self.structural_grad_supported(ip):
             return None
@@ -3526,9 +3555,14 @@ class CompiledModel:
         cell = tuple(values[f"phases.{ip}.cell.{k}"]
                      for k in ("a", "b", "c", "alpha", "beta", "gamma"))
         d = d_spacings(cp.reflections.index, *cell)
+        # a satellite or a parent-forbidden row has no nuclear structure
+        # factor, so it has no derivative of one either — the same mask
+        # ``_nuclear_f2`` applies to the forward model, applied here so the
+        # analytic column and the residual cannot disagree about a row the
+        # forward model puts at exactly zero
         nuc = self._nuclear_mask(ip)
         if nuc is not None:
-            df2 = df2 * nuc
+            df2 = df2 * (nuc[:, None] if np.ndim(df2) == 2 else nuc)
         return self._f2_derivative_chain(ip, values, cell, d, df2)
 
     def _structural_intensity_grad(self, ip: int, j: int, coeffs: np.ndarray,
@@ -3539,20 +3573,8 @@ class CompiledModel:
         if f2_grads is None:
             f2_grads = self.structural_f2_grads(
                 ip, values, *(((), (j,)) if adp else ((j,), ())))[1 if adp else 0]
-        cp = self.phases[ip]
-        cell = tuple(values[f"phases.{ip}.cell.{k}"]
-                     for k in ("a", "b", "c", "alpha", "beta", "gamma"))
-        d = d_spacings(cp.reflections.index, *cell)
-        df2 = f2_grads[j] @ np.asarray(coeffs, dtype=np.float64)
-        # a satellite or a parent-forbidden row has no nuclear structure
-        # factor, so it has no derivative of one either — the same mask
-        # ``_nuclear_f2`` applies to the forward model, applied here so the
-        # analytic column and the residual cannot disagree about a row the
-        # forward model puts at exactly zero
-        nuc = self._nuclear_mask(ip)
-        if nuc is not None:
-            df2 = df2 * nuc
-        return self._f2_derivative_chain(ip, values, cell, d, df2)
+        return self.site_intensity_grad(
+            ip, f2_grads[j] @ np.asarray(coeffs, dtype=np.float64), values)
 
     def _f2_derivative_chain(self, ip: int, values: dict[str, float],
                              cell: tuple, d: np.ndarray, df2: np.ndarray,
@@ -3572,20 +3594,33 @@ class CompiledModel:
         read only where extinction is evaluated, and built here only then —
         a stage that cannot move extinction off zero pays no structure-factor
         evaluation per column for a factor it multiplies by exactly 1.
+
+        ``df2`` may carry a column axis, (N, K) for K columns of one phase
+        (WP-2314 angle 2).  Every factor is then built once and broadcast
+        down the column axis, and each column meets the same multiplies in
+        the same order as a one-column call, so column k of the result is
+        bit-identical to the call with ``df2[:, k]``.  The chain's cost is
+        then one per phase per Jacobian, where it was one per column.
         """
         cp = self.phases[ip]
-        d_base = values[f"phases.{ip}.scale"] * cp.reflections.multiplicity * df2
+        if np.ndim(df2) == 2:
+            def ax(f):
+                return f[:, None] if np.ndim(f) == 1 else f
+        else:
+            def ax(f):
+                return f
+        d_base = ax(values[f"phases.{ip}.scale"] * cp.reflections.multiplicity) * df2
         # March-Dollase P multiplies the intensity and does not depend on the
         # coordinates/ADPs, so a structural move chains through it unchanged —
         # the analytic column must carry the same P the forward model folded in
         # (P ≡ None when off).  The r column itself comes from po_intensity_grad.
         P = self._po_factors(ip, values, cell)
         if P is not None:
-            d_base = d_base * P
+            d_base = d_base * ax(P)
         # the texture multiplier chains through unchanged for the same reason
         P = self._texture_factors(ip, values, cell)
         if P is not None:
-            d_base = d_base * P
+            d_base = d_base * ax(P)
         # extinction couples |F|² into the intensity twice (as the prefactor
         # and through x ∝ |F|²), so a coordinate, ADP, Biso or occupancy move
         # chains through the factor G = E + x·dE/dx (see model/extinction.py)
@@ -3610,23 +3645,23 @@ class CompiledModel:
         for il, lam in enumerate(self.line_lambdas(values)):
             w_line = values[f"instrument.source.lines.{il}.weight"]
             tt_bragg = two_theta_deg(d, lam)
-            col = d_base * w_line * lorentz_polarization(
-                tt_bragg, values["instrument.polarization"])
+            col = d_base * w_line * ax(lorentz_polarization(
+                tt_bragg, values["instrument.polarization"]))
             if not cp.skip_extinction:
                 E, dEdx, x = sabine_extinction_and_dx(f2, lam, vol, tt_bragg, ext)
-                col = col * (E + x * dEdx)
-            col = col * self._absorption(tt_bragg)
+                col = col * ax(E + x * dEdx)
+            col = col * ax(self._absorption(tt_bragg))
             # roughness scales the intensity and does not depend on the
             # coordinates/ADPs, so a structural move chains through it
             # unchanged — carry exactly what phase_peaks folded in.
             rough = self._roughness_factor(tt_bragg, values)
             if rough is not None:
-                col = col * rough
+                col = col * ax(rough)
             # a peak equation's intensity factor reads no coordinate, so it
             # chains through unchanged, as roughness does (WP-2107)
             factor = self._intensity_factor(ip, values, tt_bragg, d)
             if factor is not None:
-                col = col * factor
+                col = col * ax(factor)
             out.append(col)
         return out
 
@@ -4967,6 +5002,160 @@ def magnetic_wanted(phase, source) -> bool:
 
 
 
+# ----------------------------------------------------------------------
+# the axis-blind background block, shared with the time-of-flight model
+# ----------------------------------------------------------------------
+# The three functions below were the bodies of ``compile_model`` and
+# ``CompiledModel.background``/``penalty_residual`` and are hoisted verbatim —
+# same operations, same order, so the constant-wavelength path is bit-identical
+# — because none of them is about an *angle*.  A background model is a
+# polynomial (or spline, or peak) in whatever the abscissa is, and
+# ``model/forward_tof.py`` needs exactly this in microseconds.  Hoisting rather
+# than re-typing is the difference between one background implementation and
+# two that will drift.
+def compile_background(bkg, grid: np.ndarray, x_min: float, x_max: float,
+                       *, gate_off_states: bool = False,
+                       moving_paths: set[str] | None = None,
+                       sigma: np.ndarray | None = None
+                       ) -> tuple[tuple[str, ...], np.ndarray,
+                                  np.ndarray | None, np.ndarray | None,
+                                  np.ndarray | None]:
+    """``(bkg_paths, design, fixed, penalty, sigma)`` for a background on ``grid``.
+
+    ``grid`` is the fit abscissa as measured and ``x_min``/``x_max`` its ends:
+    degrees on a constant-wavelength pattern, microseconds on a time-of-flight
+    one.  The Chebyshev basis is orthogonal on whatever interval it is mapped
+    to, and a B-spline knows only its breakpoints, so nothing here needs to
+    know which quantity it received — with the single exception noted on the
+    air term below.
+
+    ``gate_off_states``/``moving_paths`` are ``compile_model``'s own (see its
+    docstring); they only matter for :class:`BackgroundFixedPlusChebyshev`'s
+    ``scale``, below.  ``sigma`` is the channel weight as already selected for
+    this stage (file esd or Poisson fallback); it is returned unchanged unless
+    ``bkg.fixed_sigma`` is set, in which case it is widened in quadrature and
+    the widened array is what a caller must use from here on.
+    """
+    fixed = None
+    penalty = None
+    moving_paths = moving_paths or set()
+    if isinstance(bkg, BackgroundChebyshev):
+        n_cheb = len(bkg.coefficients)
+        bkg_paths = tuple(f"instrument.background.c{n}" for n in range(n_cheb))
+        design = chebyshev_design_matrix(grid, n_cheb, x_min, x_max)
+    elif isinstance(bkg, BackgroundFixedPlusChebyshev):
+        n_cheb = len(bkg.chebyshev.coefficients)
+        bkg_paths = tuple(f"instrument.background.c{n}" for n in range(n_cheb))
+        design = chebyshev_design_matrix(grid, n_cheb, x_min, x_max)
+        curve = interpolate_fixed(grid, np.asarray(bkg.fixed_two_theta),
+                                  np.asarray(bkg.fixed_intensity))
+        # The curve is carried one of two ways, and never both — a double count
+        # is absorbed by the refined scale as s_true − 1, leaves Rwp
+        # bit-for-bit unchanged, and is wrong only in the number the caller
+        # asked for (WP-1309, issue #171 note 1).
+        #
+        # A scale the stage can move is a *row*: the model is linear in it, so
+        # the row is its exact Jacobian column and ``_make_jacobian``'s
+        # background branch picks it up by being in ``bkg_paths`` — which is
+        # also what keeps a background-only stage from rebuilding the profile
+        # derivative bases every iteration.  A scale that cannot move is folded
+        # into the frozen curve instead, where 1.0 is exactly the identity and
+        # every number a project produced before this field existed is
+        # reproduced bit for bit.
+        #
+        # ``moving_paths`` is the authority for "can this move", never
+        # ``free_paths``: a tie can move it without it being a column.  The
+        # no-claim case takes the *row* — read here off ``gate_off_states``,
+        # since ``moving_paths`` has been an empty set since the normalisation
+        # above — because a fold is a freeze, and a freeze taken on an unasked
+        # question would hand a caller who had freed the scale a flat column
+        # and a parameter that cannot move.  Every other gate in this function
+        # falls the other way for the same reason: theirs is a cost, this one
+        # would be a wrong number.
+        if not gate_off_states or SCALE_PATH in moving_paths:
+            bkg_paths = bkg_paths + (SCALE_PATH,)
+            design = np.vstack([design, curve[None, :]])
+        else:
+            fixed = float(bkg.scale.value) * curve
+        if bkg.fixed_sigma is not None:
+            # The curve's own counting statistics, at the scale the stage
+            # compiled at: σ² = σ_y² + s²·σ_f² (schemas.instrument's docstring
+            # has the two caveats).  Frozen per stage like every other discrete
+            # choice, so a stage that moves s re-weights at the next compile.
+            sig_f = interpolate_fixed(grid, np.asarray(bkg.fixed_two_theta),
+                                      np.asarray(bkg.fixed_sigma))
+            s = float(bkg.scale.value)
+            if sigma is not None:
+                sigma = np.sqrt(sigma * sigma + (s * sig_f) ** 2)
+    elif isinstance(bkg, BackgroundPSpline):
+        n_coef = len(bkg.coefficients)
+        bkg_paths = tuple(f"instrument.background.c{n}" for n in range(n_coef))
+        design = bspline_design_matrix(grid, np.asarray(bkg.breakpoints))
+        # An air term the model does not declare has no row, so no plan's
+        # ``instrument.background.*`` can free it (WP-1454).  It is also the
+        # one row here that *is* a statement about the abscissa: 1/2θ is the
+        # small-angle air-scatter tail, and 1/TOF is not that curve at all.
+        # ``compile_tof_model`` refuses the P-spline background for exactly
+        # this reason rather than letting the row be fitted as an unnamed
+        # hyperbola.
+        n_air = 0 if bkg.air_scatter is None else 1
+        if n_air:
+            bkg_paths = bkg_paths + ("instrument.background.air",)
+            with np.errstate(divide="ignore"):
+                air_row = 1.0 / np.maximum(grid, 1e-3)
+            design = np.vstack([design, air_row[None, :]])
+        if bkg.lambda_smooth > 0.0 and n_coef > 2:
+            d2 = second_difference_matrix(n_coef)
+            weight = np.sqrt(bkg.lambda_smooth)
+            if bkg.lambda_units == "dimensionless":
+                # σ is this compile's, over the fitted channels, so the scale
+                # is frozen per stage like every other discrete choice here
+                weight *= pspline_penalty_scale(sigma, n_coef)
+            penalty = np.hstack([weight * d2,
+                                 np.zeros((d2.shape[0], n_air))])  # air term unpenalised
+    else:  # pragma: no cover - schema exhausts the union
+        raise TypeError(f"unsupported background model {type(bkg).__name__}")
+    return bkg_paths, design, fixed, penalty, sigma
+
+
+def background_curve(grid: np.ndarray, bkg_paths: tuple[str, ...],
+                     bkg_design: np.ndarray,
+                     fixed_background: np.ndarray | None,
+                     component_paths: tuple[tuple[str, str, str], ...],
+                     values: dict[str, float]) -> np.ndarray:
+    """The whole declared background on ``grid``: linear block plus any humps."""
+    # stacked, not np.array-ed: the coefficients come from θ (traced)
+    xp = get_backend()
+    coeffs = xp.stack([values[p] for p in bkg_paths])
+    y = xp.matmul(coeffs, bkg_design)
+    if fixed_background is not None:
+        y = y + xp.asarray(fixed_background, dtype=np.float64)
+    if component_paths:
+        # lifted once, and lifted *here* rather than at compile: the grid is
+        # a frozen numpy constant that is about to meet a θ-derived
+        # position, and jax's fp64 is scoped to the traced call (CLAUDE.md →
+        # Conventions, and backend/traced.py's module docstring)
+        x = xp.asarray(grid, dtype=np.float64)
+        for pos_path, height_path, fwhm_path in component_paths:
+            y = y + hump_curve(
+                x, values[pos_path], values[height_path],
+                values[fwhm_path], xp)
+    return y
+
+
+def background_penalty_rows(bkg_penalty: np.ndarray | None,
+                            bkg_paths: tuple[str, ...],
+                            values: dict[str, float]) -> np.ndarray | None:
+    """w·D₂·c rows appended to the residual (P-spline smoothness; the
+    frozen weight w is already folded into ``bkg_penalty``)."""
+    if bkg_penalty is None:
+        return None
+    xp = get_backend()
+    coeffs = xp.stack([values[p] for p in bkg_paths])
+    # xp.matmul: the frozen penalty rows are the *left* operand (backend/api.py)
+    return xp.matmul(bkg_penalty, coeffs)
+
+
 def _compile_extra_peaks(instrument, tt: np.ndarray, lams: list[float],
                          window_area_tol: float | None = None
                          ) -> tuple[CompiledExtraPeak, ...]:
@@ -5156,6 +5345,12 @@ def compile_model(structure: Structure, instrument: Instrument, pattern: Pattern
     ``CompiledPhase.skip_extinction``.  Both are compile-time structural in the
     sense the frozen-per-stage invariant means: the decision is taken once, off
     values that cannot change, and never re-asked from a θ-derived quantity.
+
+    The pattern must be in 2θ and the instrument a constant-wavelength one:
+    this is the backstop for :func:`rietx.schemas.pattern.require_two_theta`,
+    below every public entry that calls it, so a caller who assembled a compile
+    by hand gets the same authored refusal rather than an ``arcsin`` of a
+    microsecond.
 
     ``restraint_weight_scale`` is the coming stage's c_w (McCusker eq 7),
     frozen onto the model like every other discrete choice; 1.0 is the identity
@@ -5696,80 +5891,12 @@ def compile_model(structure: Structure, instrument: Instrument, pattern: Pattern
                 phase, ip, sites, cell, restraint_findings))
         phases.append(cp)
 
-    # background compilation — always linear: paths + design rows (+ penalty)
-    bkg = instrument.background
-    fixed = None
-    penalty = None
-    if isinstance(bkg, BackgroundChebyshev):
-        n_cheb = len(bkg.coefficients)
-        bkg_paths = tuple(f"instrument.background.c{n}" for n in range(n_cheb))
-        design = chebyshev_design_matrix(tt, n_cheb, tt_min, tt_max)
-    elif isinstance(bkg, BackgroundFixedPlusChebyshev):
-        n_cheb = len(bkg.chebyshev.coefficients)
-        bkg_paths = tuple(f"instrument.background.c{n}" for n in range(n_cheb))
-        design = chebyshev_design_matrix(tt, n_cheb, tt_min, tt_max)
-        curve = interpolate_fixed(tt, np.asarray(bkg.fixed_two_theta),
-                                   np.asarray(bkg.fixed_intensity))
-        # The curve is carried one of two ways, and never both — a double count
-        # is absorbed by the refined scale as s_true − 1, leaves Rwp
-        # bit-for-bit unchanged, and is wrong only in the number the caller
-        # asked for (WP-1309, issue #171 note 1).
-        #
-        # A scale the stage can move is a *row*: the model is linear in it, so
-        # the row is its exact Jacobian column and ``_make_jacobian``'s
-        # background branch picks it up by being in ``bkg_paths`` — which is
-        # also what keeps a background-only stage from rebuilding the profile
-        # derivative bases every iteration.  A scale that cannot move is folded
-        # into the frozen curve instead, where 1.0 is exactly the identity and
-        # every number a project produced before this field existed is
-        # reproduced bit for bit.
-        #
-        # ``moving_paths`` is the authority for "can this move", never
-        # ``free_paths``: a tie can move it without it being a column.  The
-        # no-claim case takes the *row* — read here off ``gate_off_states``,
-        # since ``moving_paths`` has been an empty set since the normalisation
-        # above — because a fold is a freeze, and a freeze taken on an unasked
-        # question would hand a caller who had freed the scale a flat column
-        # and a parameter that cannot move.  Every other gate in this function
-        # falls the other way for the same reason: theirs is a cost, this one
-        # would be a wrong number.
-        if not gate_off_states or SCALE_PATH in moving_paths:
-            bkg_paths = bkg_paths + (SCALE_PATH,)
-            design = np.vstack([design, curve[None, :]])
-        else:
-            fixed = float(bkg.scale.value) * curve
-        if bkg.fixed_sigma is not None:
-            # The curve's own counting statistics, at the scale the stage
-            # compiled at: σ² = σ_y² + s²·σ_f² (schemas.instrument's docstring
-            # has the two caveats).  Frozen per stage like every other discrete
-            # choice, so a stage that moves s re-weights at the next compile.
-            sig_f = interpolate_fixed(tt, np.asarray(bkg.fixed_two_theta),
-                                      np.asarray(bkg.fixed_sigma))
-            s = float(bkg.scale.value)
-            sigma = np.sqrt(sigma * sigma + (s * sig_f) ** 2)
-    elif isinstance(bkg, BackgroundPSpline):
-        n_coef = len(bkg.coefficients)
-        bkg_paths = tuple(f"instrument.background.c{n}" for n in range(n_coef))
-        design = bspline_design_matrix(tt, np.asarray(bkg.breakpoints))
-        # An air term the model does not declare has no row, so no plan's
-        # ``instrument.background.*`` can free it (WP-1454).
-        n_air = 0 if bkg.air_scatter is None else 1
-        if n_air:
-            bkg_paths = bkg_paths + ("instrument.background.air",)
-            with np.errstate(divide="ignore"):
-                air_row = 1.0 / np.maximum(tt, 1e-3)
-            design = np.vstack([design, air_row[None, :]])
-        if bkg.lambda_smooth > 0.0 and n_coef > 2:
-            d2 = second_difference_matrix(n_coef)
-            weight = np.sqrt(bkg.lambda_smooth)
-            if bkg.lambda_units == "dimensionless":
-                # σ is this compile's, over the fitted channels, so the scale
-                # is frozen per stage like every other discrete choice here
-                weight *= pspline_penalty_scale(sigma, n_coef)
-            penalty = np.hstack([weight * d2,
-                                 np.zeros((d2.shape[0], n_air))])  # air term unpenalised
-    else:  # pragma: no cover - schema exhausts the union
-        raise TypeError(f"unsupported background model {type(bkg).__name__}")
+    # background compilation — always linear: paths + design rows (+ penalty).
+    # ``sigma`` may widen here (WP-1309's ``fixed_sigma``: σ² + s²·σ_f²), so the
+    # returned array is what every later use of the channel weight must read.
+    bkg_paths, design, fixed, penalty, sigma = compile_background(
+        instrument.background, tt, tt_min, tt_max,
+        gate_off_states=gate_off_states, moving_paths=moving_paths, sigma=sigma)
 
     # the component *count* is frozen here (discrete); every position, width,
     # height and area is read from θ on every call (smooth).  Built from the
@@ -5965,7 +6092,13 @@ def window_loss(model: CompiledModel, values: dict[str, float]) -> float | None:
     on frozen windows dropping more than the compile allows each peak
     (WP-2047: 1.73 % at most on the four acceptance protocols' stages at the
     2 % tolerance, 73-99 % on the hostile series' runaway).
+
+    ``None`` on a time-of-flight bank too: :func:`rewindow` sizes
+    pseudo-Voigt windows in 2θ, and a bank's windows are sized per side by
+    ``forward_tof.TOF_WINDOW_AREA_TOL`` at compile, with no twin of it here.
     """
+    if is_tof_model(model):
+        return None
     fresh = np.asarray(rewindow(model, values).bragg_component(values),
                        dtype=np.float64).sum()
     if not fresh > 0.0:
