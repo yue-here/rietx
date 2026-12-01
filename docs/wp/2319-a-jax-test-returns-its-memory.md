@@ -1,6 +1,6 @@
 # WP-2319 — a jax test returns its memory when it ends
 
-Milestone: unscheduled · Status: ⬜
+Milestone: unscheduled · Status: 🔄 2026-12-01 — claimed by @yue-here
 Track: The repo's own process
 Depends on: —
 Priority: P3 2026-11-28 — a cost-only item: the fast suite passes either way, and the memory it returns is a Linux workstation's at `-n 8`; CI's runners are unmeasured
