@@ -324,8 +324,9 @@ class LinearInequality:
     #: cone, ``"instrument.profile (phases.0)"`` for the Γ_G² floor
     label: str = ""
     #: the residual is not differentiable on these rows' faces, so a step
-    #: keeps a row it starts inside strictly inside, at most
-    #: :data:`INTERIOR_FRACTION` of the way to its face (:meth:`floor`).  The
+    #: takes a row it starts inside at most :data:`INTERIOR_FRACTION` of the
+    #: way to its face, unless the step for the box alone would go past the
+    #: face by at least the row's slack (:meth:`floor`).  The
     #: Stephens cone is such a block: a reflection's width goes as √σ², whose
     #: slope is infinite on the face (WP-2317).  The Γ_G² floor is a √ too,
     #: but its face is a clamp at 1e-8 deg², where the slope is finite, and
@@ -333,16 +334,23 @@ class LinearInequality:
     #: and was not measured interior.
     interior: bool = False
 
-    def floor(self, slack: np.ndarray) -> np.ndarray:
+    def floor(self, slack: np.ndarray, after: np.ndarray | None = None) -> np.ndarray:
         """The lowest slack a step may leave each row at, from ``slack``.
 
         A row is never asked to grow its slack, only not to fall below
         ``min(slack, 0)``.  An :attr:`interior` row starting inside may fall
-        to ``(1 − INTERIOR_FRACTION)·slack`` and no further.
+        to ``(1 − INTERIOR_FRACTION)·slack`` and no further, unless ``after``,
+        the slack the step for the box alone leaves, is at or below −slack.
+        For a width going as √x the Gauss-Newton step from x reaches −x
+        exactly when the data asks for no width there, so such a step says
+        the row's minimum lies on its face, and the row may land on it.
         """
         floor = np.minimum(slack, 0.0)
         if self.interior:
-            floor = floor + (1.0 - INTERIOR_FRACTION) * np.maximum(slack, 0.0)
+            keep = (1.0 - INTERIOR_FRACTION) * np.maximum(slack, 0.0)
+            if after is not None:
+                keep = np.where(after <= -slack, 0.0, keep)
+            floor = floor + keep
         return floor
 
     def violated(self, theta: np.ndarray) -> np.ndarray:
@@ -380,7 +388,7 @@ class LinearInequality:
         :meth:`floor` by more than the rounding of its evaluation
         (:data:`_ROW_ROUNDING`)."""
         end = theta + step
-        floor = self.floor(self.slack(theta))
+        floor = self.floor(self.slack(theta), self.slack(end))
         scale = self._abs_T @ np.abs(end) + np.abs(self.c)
         return bool(np.any(self.slack(end) < floor - _ROW_ROUNDING * scale))
 
@@ -412,7 +420,7 @@ class LinearInequality:
         if not np.any(closing):
             return 1.0
         with np.errstate(divide="ignore", invalid="ignore"):
-            tau = np.where(closing, (self.floor(g0) - g0) / dg, np.inf)
+            tau = np.where(closing, (self.floor(g0, g0 + dg) - g0) / dg, np.inf)
         return min(1.0, float(np.min(tau)))
 
 
@@ -872,7 +880,8 @@ def _trial_step(A, b: np.ndarray, lam: float, x: np.ndarray, lo: np.ndarray,
         try:
             step, side = _solve_constrained_step(A, b, lam, x, lo, hi, ineqs,
                                                  n_rows=n_rows, scale=scale,
-                                                 check=check, box_side=side)
+                                                 check=check, box_side=side,
+                                                 box_step=step)
         except _NoConstrainedStep:
             # nnls ran out of iterations: shorten the box-only step to the
             # first row it reaches, the pre-D8 rule without the projection
@@ -1205,7 +1214,8 @@ def _solve_constrained_step(A: np.ndarray, b: np.ndarray, lam: float, x: np.ndar
                             inequalities: list[LinearInequality], *, n_rows: int,
                             scale: np.ndarray | None = None,
                             check: Callable[[], None] | None = None,
-                            box_side: np.ndarray | None = None
+                            box_side: np.ndarray | None = None,
+                            box_step: np.ndarray | None = None
                             ) -> tuple[np.ndarray, np.ndarray]:
     """The damped step over the box *and* the linear-inequality rows (WP-1938 D8).
 
@@ -1271,8 +1281,11 @@ def _solve_constrained_step(A: np.ndarray, b: np.ndarray, lam: float, x: np.ndar
     g = b * inv_d
     lb, ub = (lo - x) * d, (hi - x) * d
     # each row's step may lower its slack to the row's floor and no further
-    h_rows = np.concatenate([iq.floor(sl) - sl
-                             for iq in inequalities for sl in (iq.slack(x),)])
+    # (an interior row may land where the box-only step ``box_step`` goes past
+    # its face by its slack, :meth:`LinearInequality.floor`)
+    h_rows = np.concatenate([
+        iq.floor(sl, None if box_step is None else iq.slack(x + box_step)) - sl
+        for iq in inequalities for sl in (iq.slack(x),)])
     if n > BVLS_MAX_COLUMNS and box_side is not None:
         try:
             s, side = _block_step(A, lam, inv_d, g, lb, ub, inequalities, h_rows,

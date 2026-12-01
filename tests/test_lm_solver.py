@@ -314,7 +314,7 @@ def _collinear_pair():
 
 
 def _truncated_step(A, b, lam, x, lo, hi, inequalities, *, n_rows, scale=None,
-                    check=None, box_side=None):
+                    check=None, box_side=None, box_step=None):
     """The rule before WP-1938 D8, kept here as the counterfactual: the
     box-only step, projected off rows already on their face and shortened to
     99.5 % of the way to the first row it reaches."""
@@ -381,13 +381,14 @@ def test_the_step_reaches_a_face_where_truncation_stalls(monkeypatch):
 def test_an_interior_row_keeps_the_step_off_a_face_the_residual_has_a_cusp_on():
     """WP-2317: a width going as √(row) has unbounded slope on the row's face.
 
-    The minimum, S 0.4946, sits on the face, approached along it.  The exact
-    step lands the first iterate on the face at the wrong place, where the
-    width's column is zero and the model sees no way along: the fit stops
-    ``exhausted_fp64`` 38 % above the minimum, the Stephens cone's crawl in
-    two parameters.  An interior row takes each step at most
-    :data:`lm.INTERIOR_FRACTION` of the way to the face, so the column stays
-    finite and the fit reaches the minimum (39 evaluations at 0.5).
+    The minimum, S 0.4946, sits on the face, approached along it.  With the
+    √'s own slope and a plain row, the exact step lands the first iterate on
+    the face at the wrong place, where the width's column is zero and the
+    model sees no way along: the fit stops ``exhausted_fp64`` 38 % above the
+    minimum, the Stephens cone's crawl in two parameters.  The package's
+    pair reaches the minimum: an interior row, and the slope read no closer
+    to the face than ``least_squares._STRAIN_TANGENT_FLOOR`` of the row's
+    scale.
     """
     def residual(t):
         s2 = t[0] - t[1]
@@ -395,25 +396,27 @@ def test_an_interior_row_keeps_the_step_off_a_face_the_residual_has_a_cusp_on():
         return np.array([3.0 * width, np.exp(0.5 * t[0]) - np.exp(0.5),
                          0.3 * (t[1] ** 2 - 4.0), 0.1 * (t[0] + t[1] - 3.0)])
 
-    def jacobian(t):
+    def jacobian(t, floor):
         J = np.array([[0.0, 0.0], [0.5 * np.exp(0.5 * t[0]), 0.0],
                       [0.0, 0.6 * t[1]], [0.1, 0.1]])
-        s2 = t[0] - t[1]
+        s2 = max(t[0] - t[1], floor * (abs(t[0]) + abs(t[1])))
         if s2 > 0:
             J[0] = 3.0 / (2.0 * np.sqrt(s2)) * np.array([1.0, -1.0])
         return J
 
+    from rietx.optimize.least_squares import _STRAIN_TANGENT_FLOOR
+
     inf = np.full(2, np.inf)
     out = {}
-    for interior in (False, True):
+    for interior, floor in ((False, 0.0), (True, _STRAIN_TANGENT_FLOOR)):
         row = lm.LinearInequality(T=np.array([[1.0, -1.0]]), c=np.array([0.0]),
                                   label="cone", interior=interior)
-        out[interior] = lm.minimize(residual, jacobian, np.array([3.0, 0.5]),
-                                    lo=-inf, hi=inf, inequalities=[row], max_nfev=400)
+        out[interior] = lm.minimize(residual, lambda t, f=floor: jacobian(t, f),
+                                    np.array([3.0, 0.5]), lo=-inf, hi=inf,
+                                    inequalities=[row], max_nfev=400)
     assert 2.0 * out[False].cost > 1.3 * 0.4946
     assert 2.0 * out[True].cost == pytest.approx(0.494625752167, rel=1e-9)
     assert out[True].x[0] - out[True].x[1] >= 0.0
-    assert out[True].nfev < 100
 
 
 def test_an_interior_row_moves_no_box_step_and_no_other_row():

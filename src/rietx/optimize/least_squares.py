@@ -1487,11 +1487,13 @@ def _peak_chain_column(model: CompiledModel, table: ParameterTable,
 
 #: the fraction of a Stephens block's largest |σ²| (floored at 1) below which
 #: :func:`_strain_tangent` reads a reflection's σ² at this value, so a
-#: reflection on the cone's face keeps a finite column.  The value of
-#: :data:`.lm._ON_FACE`, the tolerance within which a row reads as on its face.
-#: On brucite + Stephens 1e-9 and 1e-6 give one answer, and with no floor the
-#: displacement stage stopped on the shift test at a χ² 0.14 % higher (WP-2317).
-_STRAIN_TANGENT_FLOOR = 1e-9
+#: reflection on the cone's face keeps a finite column.  Measured, not derived
+#: (WP-2317, in progress).  On brucite + Stephens 1e-9 to 1e-4 give one
+#: answer, and with no floor the
+#: displacement stage stopped on the shift test at a χ² 0.14 % higher; on the
+#: user's contributor 5 fit 1e-9 and 1e-6 ended above main's χ², 1e-5 to 3e-4
+#: below it (WP-2317).
+_STRAIN_TANGENT_FLOOR = 1e-4
 
 
 def _strain_tangent(model: CompiledModel, ip: int, values: dict[str, float],

@@ -5308,18 +5308,17 @@ ROWS: tuple[Row, ...] = (
         grounds=("B2 option 2: the difference step of the test that keeps the moment sizes' "
                  "esds free of the stopping-point artefact (ruled 2026-10-19)."),
         approved="2026-10-19"),
-    Row("rietx.optimize.least_squares._STRAIN_TANGENT_FLOOR", "constant", tier=3, value=1e-09,
-        evidence=("WP-2317: _strain_tangent reads a reflection's sigma^2 as no less than this "
-                  "times the Stephens block's largest |sigma^2| (floored at 1), so a reflection "
-                  "on the cone's face keeps a finite column; the value of lm._ON_FACE, the "
-                  "tolerance within which a row reads as on its face. Synthetic case: "
-                  "test_jacobian's test_a_stephens_column_on_the_cone_face_is_finite (at 0 the "
-                  "column is infinite). One family, brucite + Stephens (development data, macOS "
-                  "arm64): 1e-9 and 1e-6 give one answer; with no floor the displacement stage "
-                  "stopped on the shift test at a chi2 0.14 % higher. The user's two 41 deg fits "
-                  "ran at 1e-9 only. Second pass owed: the floor's range on a second family"),
+    Row("rietx.optimize.least_squares._STRAIN_TANGENT_FLOOR", "constant", tier=3, value=0.0001,
+        evidence=("WP-2317, in progress: _strain_tangent reads a reflection's sigma^2 as no less "
+                  "than this times the Stephens block's largest |sigma^2| (floored at 1). "
+                  "Synthetic case: test_jacobian's test_a_stephens_column_on_the_cone_face_is_finite "
+                  "(at 0 the column is infinite). Scan on the user's contributor 5 fit (development "
+                  "data, macOS arm64): 1e-9 and 1e-6 ended at a chi2 above main's, 1e-5 to 3e-4 "
+                  "below it, 1e-3 and 1e-2 above; brucite + Stephens one answer at 1e-9 to 1e-4, "
+                  "worse at 1e-3. A floor per row instead of per block ended contributor 5 at a "
+                  "chi2 1.5 % above main's. Second pass owed"),
         grounds=("A numerical setting in a derivative no refiner has a view on; rietx's own "
-                 "value, one family measured, second pass owed.")),
+                 "value, second pass owed.")),
     Row("rietx.optimize.least_squares.TIED_BOUND_MARGIN", "constant", tier=3, value=1e-09,
         evidence=("arithmetic against lm._POLISH_FEASIBLE (1e-10), the most an accepted step "
                   "leaves a row, so the write-back's exact bound check never meets a held tied "
@@ -5410,7 +5409,9 @@ ROWS: tuple[Row, ...] = (
                   "The first fit took 12-17 evaluations at every value against main's 117, its "
                   "S terms 3.9 esd and cells 0.36 esd from main's at a chi2 0.53 % lower (main "
                   "stops short of the minimum there). Brucite gives one answer at 0.25-0.995 to "
-                  "2e-7 in Rwp, 0.25 at 4x the wall. Second pass owed: a held-out family; no "
+                  "2e-7 in Rwp, 0.25 at 4x the wall. A row the step for the box alone takes past "
+                  "its face by at least its slack lands on it (the sqrt model's own minimum is "
+                  "there). Second pass owed: a held-out family; no "
                   "case where 0.5 fails is known. Acts only on a LinearInequality declared "
                   "interior, the Stephens cone"),
         grounds=("A solver step rule no refiner has a view on, and no program holds the cone "
