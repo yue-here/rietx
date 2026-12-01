@@ -109,6 +109,7 @@ from .optimize.least_squares import (
     DEFAULT_SOLVER,
     SOLVERS,
     STATIONARY_ANGLE_STEP,
+    LSQOutcome,
     _cancel_check,
     _jacobian_for,
     _longest_line_wavelength,
@@ -567,6 +568,9 @@ class _StageHold:
     #: group or data flag the stage's first solve moved, where the stage was
     #: solved again on the answer's grouping
     pawley_regrouped: int | None = None
+    #: ``StageResult.pawley_regroup_ftol``: the tolerance of the regroup
+    #: solve that ran before the stage's final one
+    pawley_regroup_ftol: float | None = None
 
 
 def _improved_on_fresh_windows(model: CompiledModel, found: dict[str, float],
@@ -617,6 +621,54 @@ def _pawley_relayout(model: CompiledModel,
     a, b = member(start[0]), member(end[0])
     moved = {c for c in a.keys() | b.keys() if a.get(c) != b.get(c)}
     return len(moved | (set(start[1]) ^ set(end[1])))
+
+
+def _fold_solves(first: LSQOutcome, first_hold: "_StageHold",
+                 outcome: LSQOutcome, hold: "_StageHold",
+                 moving_now: set[str]) -> tuple[LSQOutcome, "_StageHold"]:
+    """One stage's record from two of its solves, ``first`` then the later
+    one (``Refinement._run_stage``'s re-solves, WP-2317).
+
+    The later solve's answer, the first one's starting cost, both solves'
+    iterations.  What the first solve did stays on the record (its seeds,
+    its fixes, the Le Bail cycles it ran), except a reset, collapse or
+    runaway of a path in ``moving_now``, which the later solve measured
+    again.
+    """
+    def joined(a, b, key=lambda x: x):
+        kept = [x for x in a if key(x) not in moving_now]
+        return kept + [x for x in b if x not in kept]
+
+    outcome = dataclasses.replace(
+        outcome, cost_initial=first.cost_initial,
+        n_iterations=first.n_iterations + outcome.n_iterations,
+        n_constraint_truncations=(first.n_constraint_truncations
+                                  + outcome.n_constraint_truncations),
+        n_degenerate_cell_probes=(first.n_degenerate_cell_probes
+                                  + outcome.n_degenerate_cell_probes),
+        n_lapack_fallbacks=first.n_lapack_fallbacks + outcome.n_lapack_fallbacks,
+        truncated_by={k: (first.truncated_by.get(k, 0)
+                          + outcome.truncated_by.get(k, 0))
+                      for k in {**first.truncated_by, **outcome.truncated_by}})
+    settled = [x for x in (first_hold.lebail_settled, hold.lebail_settled)
+               if x is not None]
+    hold = dataclasses.replace(
+        hold,
+        seeded=first_hold.seeded,
+        # the later solve's own fix finds these already fixed, so it names
+        # none of them (``fixed`` counts what left the free set)
+        fixed=list(dict.fromkeys([*first_hold.fixed, *hold.fixed])),
+        cell_runaway=joined(first_hold.cell_runaway, hold.cell_runaway,
+                            key=lambda c: c[0]),
+        cell_reset=joined(first_hold.cell_reset, hold.cell_reset),
+        collapsed=joined(first_hold.collapsed, hold.collapsed),
+        cell_runaway_unresolved=_merge_unresolved(
+            [(d, e) for d, e in first_hold.cell_runaway_unresolved
+             if d not in moving_now],
+            hold.cell_runaway_unresolved),
+        lebail_run=first_hold.lebail_run + hold.lebail_run,
+        lebail_settled=all(settled) if settled else None)
+    return outcome, hold
 
 
 def _add_formula(table: ParameterTable, path: str, expression) -> None:
@@ -5265,7 +5317,8 @@ class Refinement:
                    phase_support_sigma: float | None = PHASE_SUPPORT_SIGMA,
                    window_area_tol: float | None = None,
                    refined_before: frozenset[str] = frozenset(),
-                   later_stages: tuple[Stage, ...] = ()):
+                   later_stages: tuple[Stage, ...] = (),
+                   regroup_ftol: float | None = None):
         """One stage (:meth:`_solve_stage`), solved once more on fresh
         windows when its frozen ones dropped more than its window tolerance
         at its answer (WP-2317 R7).
@@ -5295,7 +5348,13 @@ class Refinement:
         longer draws: on the user's 41° fit the Stephens stage stopped there
         while a regrouped solve went on to 0.92 of its Rwp.  A declared
         ``window_slack_deg`` does not exempt it, the slack being about windows.
-        ``StageResult.pawley_regrouped`` records the count.
+        ``StageResult.pawley_regrouped`` records the count.  Where
+        ``regroup_ftol`` is set (``RefinementPlan.stage_regroup_ftols``) the
+        regroup takes two solves rather than one: the first at
+        ``regroup_ftol``, then the stage's own final solve from its answer, on
+        groups rebuilt there.  One solve at the stage's tolerance crawled the
+        Stephens cone's slow tail to its cap on that fit.  The work is
+        bounded: at most three solves, never a loop.
         """
         kw = dict(correlation_guard=correlation_guard, events=events,
                   cancel=cancel, stage_index=stage_index, n_stages=n_stages,
@@ -5324,55 +5383,36 @@ class Refinement:
             # back on its floor is where the data put it, WP-1938) and no
             # aperture lift (every path it left free is refined, WP-1955)
             again = dataclasses.replace(stage, seed=None, strain_seed=None)
+            refined_again = frozenset(refined_before | set(table.free_paths))
+            significance = first_hold.significance
+            earlier = [(first, first_hold)]
+            mid_ftol = regroup_ftol if regrouped else None
+            if mid_ftol is not None:
+                # the regroup solve runs as an intermediate stage does, at the
+                # schedule's tolerance with no shift test, and the stage's own
+                # final solve follows on groups rebuilt at its answer
+                # (``RefinementPlan.stage_regroup_ftols``, WP-2317)
+                model, mid, guard, freed, mid_hold = self._solve_stage(
+                    again, data, mode, table, model, two_theta_limits,
+                    prior_significance=significance, refined_before=refined_again,
+                    **{**kw, "ftol": mid_ftol, "shift_tol": None})
+                earlier.append((mid, mid_hold))
+                significance = mid_hold.significance
             model, outcome, guard, freed, hold = self._solve_stage(
                 again, data, mode, table, model, two_theta_limits,
-                prior_significance=first_hold.significance,
-                refined_before=frozenset(refined_before | set(table.free_paths)),
+                prior_significance=significance, refined_before=refined_again,
                 **kw)
-
-            # A path the second solve can move again is a measurement of this
+            # A path the last solve can move again is a measurement of this
             # answer, as a later stage's is (``_build_result``'s CELL_RUNAWAY
-            # rule): the first solve's reset or collapse of it leaves the
+            # rule): an earlier solve's reset or collapse of it leaves the
             # record, which keeps ``cell_reset`` and ``collapsed`` disjoint
             # from ``freed`` and keeps CELL_RUNAWAY from withholding its esd
             moving_now = set(table.moving_paths)
-
-            def joined(a, b, key=lambda x: x):
-                kept = [x for x in a if key(x) not in moving_now]
-                return kept + [x for x in b if x not in kept]
-
-            outcome = dataclasses.replace(
-                outcome, cost_initial=first.cost_initial,
-                n_iterations=first.n_iterations + outcome.n_iterations,
-                n_constraint_truncations=(first.n_constraint_truncations
-                                          + outcome.n_constraint_truncations),
-                n_degenerate_cell_probes=(first.n_degenerate_cell_probes
-                                          + outcome.n_degenerate_cell_probes),
-                n_lapack_fallbacks=first.n_lapack_fallbacks + outcome.n_lapack_fallbacks,
-                truncated_by={k: (first.truncated_by.get(k, 0)
-                                  + outcome.truncated_by.get(k, 0))
-                              for k in {**first.truncated_by, **outcome.truncated_by}})
-            settled = [x for x in (first_hold.lebail_settled, hold.lebail_settled)
-                       if x is not None]
+            for prev, prev_hold in reversed(earlier):
+                outcome, hold = _fold_solves(prev, prev_hold, outcome, hold, moving_now)
             hold = dataclasses.replace(
                 hold, window_refit_loss=first_loss if stale_windows else None,
-                pawley_regrouped=regrouped or None,
-                # what the stage did before the refit stays on its record:
-                # its seeds, what it put back, the Le Bail cycles it ran
-                seeded=first_hold.seeded,
-                # the second solve's own fix finds these already fixed, so
-                # it names none of them (``fixed`` counts what left the free set)
-                fixed=list(dict.fromkeys([*first_hold.fixed, *hold.fixed])),
-                cell_runaway=joined(first_hold.cell_runaway, hold.cell_runaway,
-                                    key=lambda c: c[0]),
-                cell_reset=joined(first_hold.cell_reset, hold.cell_reset),
-                collapsed=joined(first_hold.collapsed, hold.collapsed),
-                cell_runaway_unresolved=_merge_unresolved(
-                    [(d, e) for d, e in first_hold.cell_runaway_unresolved
-                     if d not in moving_now],
-                    hold.cell_runaway_unresolved),
-                lebail_run=first_hold.lebail_run + hold.lebail_run,
-                lebail_settled=all(settled) if settled else None)
+                pawley_regrouped=regrouped or None, pawley_regroup_ftol=mid_ftol)
         if events is not None:
             # additive on the existing kind (history/events.py's rule)
             events.emit("stage_end", stage=stage.name, status=outcome.status,
@@ -5383,7 +5423,8 @@ class Refinement:
                         held=list(hold.held), released=list(hold.released),
                         window_loss=hold.window_loss,
                         window_refit_loss=hold.window_refit_loss,
-                        pawley_regrouped=hold.pawley_regrouped)
+                        pawley_regrouped=hold.pawley_regrouped,
+                        pawley_regroup_ftol=hold.pawley_regroup_ftol)
         return model, outcome, guard, freed, hold
 
     def _solve_stage(self, stage: Stage, data: PatternData, mode: Mode,
@@ -6809,6 +6850,7 @@ class Refinement:
         if self._solver != "lm":
             shift_tols = [None] * len(shift_tols)
         window_tols = plan.stage_window_tols()
+        regroup_ftols = plan.stage_regroup_ftols()
         # a dataclass validates nothing, so the plan's threshold is checked
         # where it is read, in the words its mirror uses (WP-2002, B1)
         phase_support_sigma = check_phase_support_sigma(plan.phase_support_sigma)
@@ -6835,8 +6877,9 @@ class Refinement:
         #: what an earlier stage of this fit left free (the aperture lift's
         #: gate, WP-1955)
         refined_before: set[str] = set()
-        for k, (stage, ftol, shift_tol, window_tol) in enumerate(
-                zip(stages, ftols, shift_tols, window_tols, strict=True), start=1):
+        for k, (stage, ftol, shift_tol, window_tol, regroup_ftol) in enumerate(
+                zip(stages, ftols, shift_tols, window_tols, regroup_ftols,
+                    strict=True), start=1):
             with self._abandon_on_cancel(cancel, stage.name, stage_results, stream):
                 model, outcome, guard, freed, hold = self._run_stage(
                     stage, data, mode, table, model, two_theta_limits,
@@ -6849,7 +6892,7 @@ class Refinement:
                     phase_support_sigma=phase_support_sigma,
                     window_area_tol=window_tol,
                     refined_before=frozenset(refined_before),
-                    later_stages=tuple(stages[k:]))
+                    later_stages=tuple(stages[k:]), regroup_ftol=regroup_ftol)
             refined_before.update(table.free_paths)
             # WP-1343: the moment's rung at this boundary, and the shift the
             # moment took when the widths were released.  Gated on what the
@@ -6924,7 +6967,8 @@ class Refinement:
                 unknown_paths=hold.unknown_paths, fixed=hold.fixed,
                 window_loss=hold.window_loss,
                 window_refit_loss=hold.window_refit_loss,
-                pawley_regrouped=hold.pawley_regrouped, rwp=hold.rwp,
+                pawley_regrouped=hold.pawley_regrouped,
+                pawley_regroup_ftol=hold.pawley_regroup_ftol, rwp=hold.rwp,
                 lebail_cycles_run=hold.lebail_run,
                 lebail_settled=hold.lebail_settled,
                 termination=outcome.termination or None,
@@ -7281,7 +7325,8 @@ class Refinement:
                 unknown_paths=hold.unknown_paths, fixed=hold.fixed, unreached_histograms={},
                 window_loss=hold.window_loss,
                 window_refit_loss=hold.window_refit_loss,
-                pawley_regrouped=hold.pawley_regrouped, rwp=hold.rwp,
+                pawley_regrouped=hold.pawley_regrouped,
+                pawley_regroup_ftol=hold.pawley_regroup_ftol, rwp=hold.rwp,
                 lebail_cycles_run=hold.lebail_run,
                 lebail_settled=hold.lebail_settled,
                 termination=outcome.termination or None,
