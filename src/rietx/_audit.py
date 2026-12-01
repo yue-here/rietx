@@ -3610,11 +3610,14 @@ ROWS: tuple[Row, ...] = (
         evidence=('numerical floor on a Z-matrix reference triple: below a sine of 1e-6 at C the '
                   "dihedral's reference direction is undefined and the line is refused by name; "
                   'at 1e-6 that direction is still good to ~1e-9 rad from a 15-digit template '
-                  '(fragments.py:86-92). '
+                  '(fragments.py:119-123). '
                   'tests/test_fragments.py::test_a_collinear_reference_triple_is_refused_naming_it '
                   'refuses a 180 deg triple and accepts the same triple at 170 deg and with an '
                   'off-line dummy point; ::test_zmatrix_tangent_over_a_collinear_triple_at_180 '
-                  'reads it at 0 and 180')),
+                  'reads it at 0 and 180; to_zmatrix writes an atom within it of its reference '
+                  'line at exactly 0 or 180 deg, moving it by at most r*1e-6 A, a numerical floor '
+                  'far below any coordinate esd (fragments.py:786-791; '
+                  'tests/test_fragments.py::test_acetylene_is_written_at_exactly_180_degrees)')),
     Row("rietx.crystallography.fragments.INERTIA_RANK_TOL", "constant", tier=1, value=1e-06,
         evidence=('numerical setting for the inertia rank: an eigenvalue under 1e-6 of the '
                   "largest is a null rotation, i.e. atoms within ~1e-3 of the fragment's size "
@@ -5350,8 +5353,9 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.optimize.lm.BVLS_MAX_COLUMNS", "constant", tier=3, value=128,
         evidence=("WP-1937, WP-1953: BVLS costs 2-34 ms at 128 columns and 10-177 s at 2000; FAP "
                   "Pawley reaches Rwp 0.0803 on one side and 0.0782 on the other (lm.py:728-735); "
-                  "also the bound test's exactness limit; second pass owed (refits of three "
-                  "families on either side)"),
+                  "also the bound test's exactness limit; also the gate of lm._block_step "
+                  "(WP-2315), whose step agrees with the dense route's to rounding, so that use "
+                  "moves time only; second pass owed (refits of three families on either side)"),
         grounds=("A solver-path switch no refiner has a view on; kept at tier 3 until refits of "
                  "three families on either side give one answer (B10, ruled 2026-10-19)."),
         approved="2026-10-19"),
@@ -5479,6 +5483,18 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.optimize.lm._CURVATURE_STEP", "constant", tier=1, value=0.0001220703125,
         evidence=("arithmetic: eps^(1/4) balances the difference's truncation (h^2 S''''/12) "
                   "against its rounding (4uS/h^2) (docstring)")),
+    Row("rietx.optimize.lm._BLOCK_PASSES", "constant", tier=1, value=4,
+        evidence=("arithmetic: it chooses which route computes the constrained step. A settled "
+                  "pass is certified by an exact read of the eliminated block's optimality "
+                  "conditions, or, where a sign fails, by the projected CG's same active set "
+                  "accepted only within lm._POLISH_FEASIBLE/_POLISH_STATIONARY; an unsettled "
+                  "one takes the dense route, bit for bit "
+                  "(test_an_unsettled_block_step_is_the_dense_step_bit_for_bit). The two routes "
+                  "agree to rounding, not to the bit: WP-2315, on a user's Stephens Pawley fit "
+                  "(742 and 1 655 columns, macOS arm64), eight captured steps agreed to "
+                  "1.2e-14-2.8e-11 of the step and refits to 3e-5 esd; all 746 constrained "
+                  "steps of four fits settled, none fell back, and the captured steps took at "
+                  "most two passes")),
     Row("rietx.optimize.lm._EIGEN_CUT_PER_ROW", "constant", tier=1, value=2.220446049250313e-16,
         evidence=("numerical floor: eps*m, the rounding error of one inner product over m terms "
                   "(Higham 2002 §3.1; docstring)")),
@@ -5600,14 +5616,20 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.optimize.lm._POLISH_FEASIBLE", "constant", tier=3, value=1e-10,
         evidence=("WP-1938 D8: 1000 random synthetic problems, the polish passed on all 898 that "
                   "crossed a row, worst row -7e-13; synthetic only; second pass owed (refits of "
-                  "three families on either side)"),
+                  "three families on either side). Second use (WP-2315): lm._block_step's "
+                  "re-check accepts a free variable outside its box by at most this times "
+                  "max(|s_R|, 1); the failures it rejects measured 1e2-1e7 outside, and the "
+                  "accepted breaches were not measured"),
         grounds=("A solver-path switch no refiner has a view on; kept at tier 3 until refits of "
                  "three families on either side give one answer (B10, ruled 2026-10-19)."),
         approved="2026-10-19"),
     Row("rietx.optimize.lm._POLISH_STATIONARY", "constant", tier=3, value=1e-08,
         evidence=("WP-1938 D8: the same 1000 problems, worst stationarity residual 4e-10, eight "
                   "decades inside; synthetic only; second pass owed (refits of three families on "
-                  "either side)"),
+                  "either side). Second use (WP-2315): lm._block_step's re-check accepts a held "
+                  "variable's gradient into its box by at most this times the larger of |g_R| "
+                  "and |H_R s|; the failures it rejects measured 1e-3 of |g|, and the accepted "
+                  "breaches were not measured"),
         grounds=("A solver-path switch no refiner has a view on; kept at tier 3 until refits of "
                  "three families on either side give one answer (B10, ruled 2026-10-19)."),
         approved="2026-10-19"),

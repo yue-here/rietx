@@ -554,7 +554,7 @@ The WPs are in [the index](wp/README.md#unscheduled-data-and-metadata-in-a-struc
 
 #### A large cell
 
-Three slow paths on a 12 × 36 × 4 Å cell; 2317 holds the bar and the rulings.
+Three slow paths on a large cell; 2317 holds the bar and the rulings.
 The WPs are in [the index](wp/README.md#unscheduled-a-large-cell).
 
 #### The repo's own process
