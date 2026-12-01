@@ -1,6 +1,6 @@
 # WP-2309 — FullProf's free-format pattern reads, and a misread names its cause
 
-Milestone: unscheduled · Status: 🔄 2026-12-01 — claimed by @yue-here (ghostshift runner)
+Milestone: unscheduled · Status: 🔄 2026-12-01 — (a) and (b) in PR #1933; (a′) to Yue; licence, spec table and the reader remain
 Track: The formats a lab still has
 Depends on: — (2304 soft: its routing carries a reader's notes into the fit)
 Priority: P3 2026-11-25 — a reader nobody else is waiting for; the reporter converts the file by hand, and the two refusals name the wrong cause rather than passing a wrong pattern
@@ -68,7 +68,10 @@ diagnostics into the fit, so a note this reader emits reaches `RefinementResult.
 once that lands.
 
 Tier of what this WP adds: physics and the format's own statement, tier 1; the refusals record
-what was found.
+what was found. Two refusal wordings are rietx's own rules, tier 3 by the generality judge
+(handover 2026-12-01): the "text apart from its NULs" test (a line break and no other control
+byte) and the width refusal's gate (more than three numbers a row, a first column past 180°).
+Both choose only which cause a refusal names. Every such file is refused either way.
 
 ## Non-goals
 
@@ -86,7 +89,7 @@ what was found.
 - [ ] `formats/fullprof_ins0.py` (or the name the table suggests), placed above `xy` with the
       reason; `capabilities()` and `READER_OPTIONS` follow by their meta-tests.
 - [x] (a) `xy` refuses a block of more than three numbers a row, naming the count and the line,
-      where the first three columns do not read as a scan (`xy._too_wide`).
+      where the first column passes 180° and the read fails (`xy._too_wide`).
 - [ ] (a′) A file of more than three numbers a row whose first three columns *do* read as a scan:
       refuse it, warn, or keep reading it silently. To the maintainer (handover 2026-12-01).
 - [x] (b) The NUL refusal names the offset and the line (`base.binary_note`, both terminal
@@ -119,6 +122,68 @@ refusal cases name the column count and the NUL's line.
 - GSAS-II 5.8.4, `GSASII/imports/G2pwd_FP.py` (practice; spec facts only).
 
 ## Handover log
+
+- **2026-12-01** — items (a) and (b) land in PR #1933 (ghostshift runner, MacBook-Air-c4aacd).
+  A FullProf file of counts ten to a line is now refused for what it is. With WinPLOTR's stray
+  NUL in a comment line, the refusal names the NUL's offset and line and no longer calls the
+  file binary. Without the NUL, it says the rows hold ten numbers and the first column reaches
+  1000°, where it used to tell the reader about concatenated ranges. Every file that read before
+  still reads the same. Whether a wide file that does read should go on reading in silence is
+  the open question below.
+
+  *Done.* `base.binary_note` writes both terminal refusals' binary clause (`identify_format`,
+  `identify_project_format`). It names the NUL count and the first offset, and where the head
+  breaks into lines with no other control byte it shows the NUL's line instead of "it looks
+  binary". Unmarked UTF-16 is named as such. A run of NULs adds a caution that the write may
+  have been cut off. `xy._too_wide` replaces the refusal when the usual row holds more than three
+  numbers, the axis is 2θ and the first column passes 180°: a failed order or schema check, or a
+  falling first column that would be refused past 180° next. A rising wide column past 180°
+  keeps `read_pattern`'s refusal and its `axis='tof'` and centidegree hints. Manual:
+  `reference/pattern-files.md` and `reference/foreign-files.md`. WP-1952's Inherited carries the
+  `read_xy` rebase note.
+
+  *Measured.* (arm64 `[dev]` venv, macOS.) Corpus: tests/data, examples, docs, src/rietx/data and
+  the local data root. `xy` claims 418 files whose usual row is wider than three numbers. The 106
+  that read before give identical arrays and diagnostics after (compared run against run). 15 of
+  the 312 refusals now name the width. The rest are text files with a first column inside
+  0-180° and keep their own message. Of 30 files whose head holds a NUL, 29 keep "it looks
+  binary". The other is `tests/data/gsas2_bt1_lamno3_50K.gsas`, a GSAS file with a NUL in its
+  title, which its own reader claims first. Reader test files (`test_readers`,
+  `test_readers_robust`, `test_projects_registry`, `test_d1b_co3o4_quench`): 527 passed, 1 skipped, against 518 and 1 before the branch: the 9 added cases (8 tests), no new skip.
+  Fast selection, on the final tree: 16154 passed, 468 skipped, 30 xfailed; the added tests take 0.03 s together. `tests.reader_output`: exit 0, unchanged. The full suite did not
+  run: only refusal text changed, and no measured number can move.
+
+  *Review.* `/code-review high --fix` found seven problems and fixed five (commit 548cc5258):
+  a stitched four-column 2θ scan was blamed on its width, a rising column past 180° lost its
+  `axis='tof'` hint, unmarked UTF-16 was told to delete its NULs, lone-CR line ends were not
+  counted, and the wording said the reader reads only two or three columns. It declined two:
+  which wide files to refuse is (a′), and the exactly-4096-byte wording needs the file size.
+
+  *Generality.* The judge (generality-review) returned: item 1, the text-apart-from-NULs test,
+  **weak** (tier 3, not 1; one synthetic family; multi-NUL advice untested). Answer: tier line
+  corrected; multi-NUL caution and test added (a11da73cd). Item 2, unmarked UTF-16, **holds**.
+  Item 3, the width gate, **weak** (tier 3; direction decides between width and unit; the
+  message claimed an unknown layout though wider files do read). Answer: tier line corrected;
+  the message now offers counts-per-line or another unit and keeps the `axis='tof'` hint. Item 4,
+  the 60-character quote cut, **holds**. Not done: the two deposit files were not run (licence
+  unchecked, so not fetched).
+
+  *Gotchas.* `read_xy` called directly on a wide file whose first column falls from above 180°
+  used to return the reversed points, and now raises. Through `read_pattern` that file was
+  already refused, so no front-door read changed.
+
+  *Question for Yue, (a′).* A file whose rows hold more than three numbers is read by its first
+  three columns, as 2θ, intensity and σ, with no word said. Two real files in the repository
+  read that way today. The ILL D1B spreadsheet export `d1b_co3o4_quench/300q-1p5K_1.dat` reads
+  correctly, and its test pins that. PowderLine's `fit_profile.txt` reads its third column, a
+  weight (1/y), as σ, so its σ is wrong by about y^1.5. GSAS-II's xye importer refuses any row
+  of other than two or three values. Rule 1 says a new case asks which form fits it. Options:
+  refuse (the D1B export and its test change, and the user re-exports three columns); warn and
+  read on (a diagnostic naming the width and the columns taken); or leave it silent. Lean:
+  refuse, as GSAS-II does, since a third column that is not σ fits the wrong weights in silence.
+
+  Next: Yue answers (a′). Then the fixture licence of the two deposit files, the spec table,
+  and the reader, which decides (b′).
 
 - **2026-11-25** — created, from the 2026-11-25 issue triage (issue #1834). Checked against the
   tree at `21c574dc6`: both refusals reproduced on a synthetic file of the layout; no reader in
