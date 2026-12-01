@@ -15,6 +15,15 @@
    * edit sends the whole list in one `PUT /api/series` and the answer replaces
    * this panel's list (WP-1016).
    *
+   * First fit. The walk's first pattern refined alone under the project's
+   * plan (`run(kind="series_first")`), never the project's own fit: four
+   * label-value rows say what it is fitted with, a progress line while it
+   * runs, and its Rwp, GoF, iterations and warnings after. A series run then
+   * starts from its refined models while the walk starts at that pattern and
+   * the model has not moved (calls 18, 19; `seriesfirst.ts`). Open in
+   * Refinement hands the pattern to the Refinement workflow when it is the
+   * project's own pattern.
+   *
    * Run. The run's table fills as fits land, folded from the events the page
    * already follows (`seriesrun.ts`), and the record replaces the fold once
    * the run ends. Stop keeps what finished (call 10).
@@ -39,7 +48,7 @@
   import { api } from "../api";
   import { asRequest, sortByX, type SeriesEntry, type SeriesPattern,
            type SeriesSetup } from "../lib/series";
-  import type { EngineEvent, RunState } from "../lib/stream";
+  import { stageProgress, type EngineEvent, type RunState } from "../lib/stream";
   import type { Step } from "../lib/workflows";
   import type { Say } from "./console";
   import {
@@ -49,13 +58,16 @@
   import { esdText } from "../lib/series";
   import {
     ORDER, axisWord, emptyProgress, fitsDone, fittingText, fold, inOrder, merged, rwpText,
-    secondWalkDone, spanOf, startedFrom, walksOf, type RunProgress,
+    secondWalkDone, spanOf, walksOf, type RunProgress,
   } from "./seriesrun";
   import {
     drawnPlace, loadMember, markedIn, sameMembers, stepped, subText,
     type ListName, type Selection, type SeriesView,
   } from "./seriespattern";
   import { defaultPlotted, type TrendsView } from "./seriestrends";
+  import {
+    fittingLine, modelText, planText, rangeText, seeds, startedFromAt, walkStart, warningsText,
+  } from "./seriesfirst";
 
   let {
     step = 0,
@@ -71,6 +83,7 @@
     ongraph = () => {},
     onstaged = () => {},
     onmark = () => {},
+    onrefine = () => {},
   }: {
     step?: number;
     steps: readonly Step[];
@@ -94,6 +107,8 @@
     /** the row the Map marks: the drawn pattern's place in the staged list,
      *  or null while the drawn one is the run's on a list since edited */
     onmark?: (staged: number | null) => void;
+    /** Open in Refinement: the frame switches to the Refinement workflow */
+    onrefine?: () => void;
   } = $props();
 
   let setup = $state.raw<SeriesSetup | null>(null);
@@ -132,6 +147,8 @@
    *  first phase's cell until a tick changes them (call 12) */
   let plotted = $state.raw<string[]>([]);
   let plotTouched = false;
+  /** the last run's walk started from the First fit's models (task 9) */
+  let ranFromFirst = $state(false);
 
   const settings = $derived(setup?.settings ?? null);
   const axis = $derived(settings?.x_label ?? "index");
@@ -146,6 +163,18 @@
   const firstFitBuilt = $derived(!!steps[1]?.built);
   /** a series needs two patterns to run */
   const few = $derived(patterns.length < 2);
+  // -- First fit (task 9, `seriesfirst.ts`) ------------------------------
+  const ff = $derived(setup?.first_fit ?? null);
+  /** where the walk starts in the staged list */
+  const ffAt = $derived(ff?.at ?? walkStart(settings?.direction ?? "forward", patterns.length));
+  const ffPattern = $derived(patterns[ffAt] ?? null);
+  const ffFit = $derived(ff?.fit ?? null);
+  /** the held fit seeds the next run */
+  const ffDone = $derived(seeds(ff));
+  const fitting = $derived(busy && run?.run?.kind === "series_first");
+  /** the place the run's reported walk started from (the record's "Both"
+   *  reports the forward walk) */
+  const runStart = $derived(walkStart(runDirection, rows.length));
   const heading = $derived(patterns.length
     ? `${patterns.length} file${patterns.length === 1 ? "" : "s"}`
       + (span ? ` · ${span[0].toFixed(1)}–${span[1].toFixed(1)}° 2θ` : "") : "");
@@ -197,6 +226,19 @@
     });
   });
 
+  // a first fit ending reads the setup again, which holds its result
+  let wasFitting = false;
+  $effect(() => {
+    const now = fitting;
+    untrack(() => {
+      if (wasFitting && !now) {
+        if (run?.run?.status === "failed") failure = run.run.error?.message ?? "The first fit failed.";
+        void load(false);
+      }
+      wasFitting = now;
+    });
+  });
+
   async function load(answer = true) {
     try {
       absorb(await api.series() as SeriesSetup);
@@ -229,6 +271,7 @@
       // a run keeps what was ticked, less the values its record lacks
       const has = new Set(["rwp", "gof", ...answer.trajectories.map((t) => t.path)]);
       plotted = plotTouched ? plotted.filter((p) => has.has(p)) : defaultPlotted(answer);
+      ranFromFirst = !!payload.first_fit;
       cancelled = (payload.result.diagnostics ?? [])
         .some((d: { code: string }) => d.code === "SEQUENTIAL_CANCELLED");
       // the list as the run left it (no edit lands while one is in flight),
@@ -397,17 +440,34 @@
 
   async function start() {
     failure = "";
-    const was = { progress, entries, answer, cancelled, backDone, ranOver };
+    const was = { progress, entries, answer, cancelled, backDone, ranOver, ranFromFirst };
     clearRun();
     changed = false;
     startedHere = true;
+    ranFromFirst = ffDone;
     onstep(2);
     try {
+      if (ffDone && ffPattern) say("comment", `# starts from the first fit of ${ffPattern.label}`);
       await onrun({ kind: "series" }, callText());
       ran = true;
     } catch (error) {
-      ({ progress, entries, answer, cancelled, backDone, ranOver } = was);
+      ({ progress, entries, answer, cancelled, backDone, ranOver, ranFromFirst } = was);
       startedHere = false;
+      failure = (error as Error).message;
+    }
+  }
+
+  /** Fit the walk's first pattern alone; the Pattern graph shows it. */
+  async function fitFirst() {
+    if (!ffPattern) return;
+    failure = "";
+    choose("staged", ffAt);
+    const mode = JSON.stringify(setup?.protocol.mode ?? "rietveld");
+    try {
+      await onrun({ kind: "series_first" },
+        "rx.Refinement(p.refinement.structure, p.refinement.instrument)"
+        + `.fit(patterns[${ffAt}], mode=${mode}, plan=p.doc.plan)`);
+    } catch (error) {
       failure = (error as Error).message;
     }
   }
@@ -475,14 +535,20 @@
     const p = list[index];
     if (!p) return null;
     const fit = of === "run" ? progress.fits[firstPass]?.[index] ?? null : null;
-    const fitting = of === "run" && running && progress.current?.index === index;
+    // a staged pattern carries the First fit while that fit is of its file
+    const own = of === "staged" && index === ffAt && ffFit && ffFit.stale !== "pattern"
+      ? ffFit : null;
+    const busyHere = of === "run" ? running && progress.current?.index === index
+      : fitting && index === ffAt;
     return {
       // the key moves when the fit lands or the record replaces it, so the
       // graph asks again then and never on a redraw
-      source: { key: `${of}:${index}:${p.upload}:${fit ? `${fit.rwp}:${fit.rung}` : "-"}`,
+      source: { key: `${of}:${index}:${p.upload}:${fit ? `${fit.rwp}:${fit.rung}` : "-"}`
+                  + (own ? `:first:${own.rwp}:${own.iterations}` : ""),
                 load: () => loadMember(() => api.seriesPattern(index, of), !!fit) },
       name: p.label,
-      sub: subText(of === "run" ? xOf(index) : p.x, index, list.length, fit?.rwp, fitting),
+      sub: subText(of === "run" ? xOf(index) : p.x, index, list.length, fit?.rwp ?? own?.rwp,
+                   busyHere),
       canPrev: index > 0,
       canNext: index < list.length - 1,
     };
@@ -630,6 +696,54 @@
         title="Run without a first fit: the first pattern starts from the model">Run series</button>
       <span class="muted">{#if reading}Reading {reading}…{:else if few}Needs two patterns{:else if changed}Changed since the last run{:else}{patterns.length} patterns · {walks === 2 ? "two walks" : "one walk"}{/if}</span>
     </div>
+  {:else if step === 1}
+    <div class="body">
+      {#if !ffPattern || few}
+        <p class="muted empty">Needs two patterns.</p>
+      {:else}
+        <h3>First fit<span class="nt">{ffPattern.label}{#if ffPattern.x != null}{" · "}{ffPattern.x}{/if}</span></h3>
+        <dl class="kv">
+          <dt>Model</dt><dd>{modelText(ff?.phases ?? [], setup?.protocol.mode ?? "rietveld")}</dd>
+          <dt>Plan</dt><dd>{planText(ff?.plan ?? null, setup?.protocol.n_stages ?? 0)}</dd>
+          <dt>2θ</dt><dd>{rangeText(ff?.limits ?? null)}</dd>
+          <dt>Starts from</dt><dd>the model</dd>
+        </dl>
+        {#if fitting}
+          <p class="status">{fittingLine(ffPattern.label, run?.run?.stage_index ?? null, run?.run?.n_stages ?? null)}</p>
+          <div class="gauge" role="progressbar" aria-label="First fit progress" aria-valuemin="0"
+            aria-valuemax="100" aria-valuenow={Math.round((run ? stageProgress(run) ?? 0 : 0) * 100)}>
+            <i style:width="{((run ? stageProgress(run) ?? 0 : 0) * 100).toFixed(1)}%"></i></div>
+        {:else if ffFit && ffDone}
+          <h3>Result</h3>
+          <dl class="kv">
+            <dt>Rwp</dt><dd><span class="num">{rwpText(ffFit.rwp)}</span> %</dd>
+            <dt>GoF</dt><dd class="num">{ffFit.gof == null ? "" : ffFit.gof.toFixed(2)}</dd>
+            <dt>Iterations</dt><dd class="num">{ffFit.iterations}</dd>
+            <dt>Warnings</dt><dd>{warningsText(ffFit.warnings)}</dd>
+          </dl>
+        {:else if ffFit?.stale === "pattern"}
+          <p class="status">The fit is of {ffFit.label}; the walk now starts at {ffPattern.label}.</p>
+        {:else if ffFit?.stale === "model"}
+          <p class="status">The model has changed since the fit of {ffFit.label}.</p>
+        {/if}
+      {/if}
+      {#if failure}<p class="bad">{failure}</p>{/if}
+    </div>
+    <div class="foot">
+      {#if ffDone}
+        <button disabled={!editable || few} onclick={start}
+          title="The series starts from this fit">Run series</button>
+        <button class="ghost" disabled={!editable || few} onclick={fitFirst}>Fit again</button>
+      {:else}
+        <button disabled={!editable || few || !ffPattern} onclick={fitFirst}
+          title="Refine {ffPattern?.label ?? 'the first pattern'} alone with the plan. The series then starts from this result."
+          >Fit {ffPattern?.label ?? "the first pattern"}</button>
+      {/if}
+      <button class="ghost" disabled={busy || few || !ff?.own} onclick={onrefine}
+        title={ff?.own ? `Refine ${ffPattern?.label ?? "it"} in the Refinement workflow, then come back`
+          : `${ffPattern?.label ?? "The first pattern"} is not this project's pattern`}
+        >Open in Refinement</button>
+    </div>
   {:else if step === 2}
     {#if !ran && !entries}
       <div class="body"><p class="muted empty">Not run yet.</p>
@@ -660,7 +774,7 @@
                 <td class="fname">{p.label}</td>
                 <td class="r num">{xText(p.x)}</td>
                 <td class="r num">{fit ? rwpText(fit.rwp) : cur === firstPass ? "…" : ""}</td>
-                <td>{fit ? startedFrom(fit.rung) : ""}</td>
+                <td>{fit ? startedFromAt(fit.rung, i, runStart, ranFromFirst) : ""}</td>
                 {#if secondPass}
                   {@const back = progress.fits[secondPass]?.[i]}
                   <!-- the second walk's Rwp as its fit lands; a page that did
@@ -729,7 +843,7 @@
                 <td class="r num">{xText(e?.x ?? p.x)}</td>
                 <td class="r num">{e?.statistics ? rwpText(e.statistics.rwp) : "—"}</td>
                 <td class="r num">{e?.statistics ? e.statistics.gof.toFixed(2) : ""}</td>
-                <td>{e ? startedFrom(e.rung) : "not fitted"}</td>
+                <td>{e ? startedFromAt(e.rung, i, runStart, ranFromFirst) : "not fitted"}</td>
                 <td class="r num">{nw || ""}</td>
               </tr>
             {/each}

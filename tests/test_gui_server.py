@@ -4081,6 +4081,77 @@ def test_a_series_of_one_pattern_is_refused_as_a_fit(blank, tmp_path,
     assert status == 409, payload
     assert payload["error"]["code"] == "NO_SERIES"
     assert "at least two patterns" in payload["error"]["message"]
+    # …and so is a first fit, which only ever starts one
+    status, payload = client.post("/api/run", {"kind": "series_first"})
+    assert status == 409 and payload["error"]["code"] == "NO_SERIES", payload
+
+
+def test_a_first_fit_seeds_the_series_from_its_result(blank, tmp_path,
+                                                      series_files, state_dir):
+    """WP-2243 task 9: the walk's first pattern fitted alone, under the
+    project's plan, without moving the project; the series then starts from
+    its refined models, until the walk starts elsewhere or the model moves."""
+    session, client = blank
+    project = _open(session, tmp_path / "first.rex", series_files[0])
+    head = project.refinement._head_id
+    tokens = []
+    for path in series_files:
+        status, staged = client.upload("pattern", path.read_bytes(),
+                                       filename=path.name)
+        assert status == 200, staged
+        tokens.append(staged["upload"])
+    assert client.put("/api/series", {
+        "patterns": [{"upload": t, "x": 300.0 + 100 * i, "label": f"T{300 + 100 * i}"}
+                     for i, t in enumerate(tokens)]})[0] == 200
+
+    first = client.get("/api/series")[1]["first_fit"]
+    # the project's own pattern is the ramp's first, so Refinement fits it
+    assert first["at"] == 0 and first["own"] is True and first["fit"] is None
+    assert first["phases"] == [ph.name for ph in project.refinement.structure.phases]
+
+    status, run = client.post("/api/run", {"kind": "series_first", "plan": SERIES_PLAN})
+    assert status == 200 and run["run"]["kind"] == "series_first", run
+    assert run["run"]["name"] == "T300"
+    state = _wait_idle(client)
+    assert state["run"]["status"] == "converged", state
+    # the node is in the member's own tree, not the project's
+    assert state["run"]["node_id"] is None
+    assert project.refinement._head_id == head
+    fit = client.get("/api/series")[1]["first_fit"]["fit"]
+    held = session._series_first["result"]
+    assert fit["label"] == "T300" and fit["stale"] is None
+    assert fit["rwp"] == held.statistics.rwp
+    assert fit["iterations"] == sum(s.n_iterations for s in held.stages) > 0
+    # the Pattern graph draws the staged first pattern with this fit
+    drawn = _packed(client, "/api/series/curves?pattern=0&of=staged")
+    assert drawn.header["fitted"] is True and drawn.header["first_fit"] is True
+    assert "y_calc" not in _packed(client, "/api/series/curves?pattern=1&of=staged").arrays
+
+    # the series starts from the first fit's refined models
+    status, _ = client.post("/api/series/run", {"plan": SERIES_PLAN})
+    assert status == 200
+    assert _wait_idle(client)["run"]["status"] == "completed"
+    assert client.get("/api/series/result")[1]["first_fit"] is True
+    runner = session._series_run["runner"]
+    assert (runner.structure.phases[0].cell.a.value
+            == session._series_first["structure"].phases[0].cell.a.value
+            != project.refinement.structure.phases[0].cell.a.value)
+
+    # the walk now starts at the last pattern: the fit is of another one
+    assert client.put("/api/series", {"direction": "backward"})[0] == 200
+    first = client.get("/api/series")[1]["first_fit"]
+    assert first["at"] == 2 and first["own"] is False
+    assert first["fit"]["stale"] == "pattern"
+    status, _ = client.post("/api/series/run", {"plan": SERIES_PLAN})
+    assert _wait_idle(client)["run"]["status"] == "completed"
+    assert client.get("/api/series/result")[1]["first_fit"] is False
+
+    # back at the first pattern, an edit to the model stales it too
+    assert client.put("/api/series", {"direction": "forward"})[0] == 200
+    assert client.get("/api/series")[1]["first_fit"]["fit"]["stale"] is None
+    a = project.refinement.structure.phases[0].cell.a.value
+    assert client.patch("/api/params", {"values": {"phases.0.cell.a": a + 1e-3}})[0] == 200
+    assert client.get("/api/series")[1]["first_fit"]["fit"]["stale"] == "model"
 
 
 def test_the_series_refuses_a_setting_the_chain_would(blank, tmp_path,

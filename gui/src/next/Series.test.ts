@@ -209,27 +209,95 @@ describe("the Patterns step", () => {
     expect(text(document.querySelector(".bad"))).toBe("refused");
   });
 
-  it("fills Run series while First fit is not built, and First fit once it is", async () => {
+  it("fills First fit, with Run series beside it starting from the model", async () => {
     stored = setupOf([pattern("a", 1), pattern("b", 2)]);
     await boot();
     const first = button("First fit");
     expect(first.closest(".foot")).not.toBeNull();
-    expect(first.classList.contains("ghost")).toBe(true);
-    expect(button("Run series").classList.contains("ghost")).toBe(false);
-    unmount(app);
-    document.body.innerHTML = "";
-    const built = workflow("series").steps!.map((s, i) => (i === 1 ? { ...s, built: true } : s));
-    app = mount(Series, { target: document.body, props: {
-      step: 0, steps: built, onstep: (i: number) => steps.push(i),
-      onrun: async (body: Record<string, unknown>, t: string) => { runs.push([body, t]); } } });
-    await settle();
-    expect(button("First fit").classList.contains("ghost")).toBe(false);
+    expect(first.classList.contains("ghost")).toBe(false);
     expect(button("Run series").classList.contains("ghost")).toBe(true);
+    first.click();
     button("Run series").click();
     await settle();
-    expect(steps).toEqual([2]);
+    expect(steps).toEqual([1, 2]);
     expect(runs[0][0]).toEqual({ kind: "series" });
     expect(runs[0][1]).toContain('rx.refine_sequential(patterns, structure, instrument, x=[…], x_label="T (K)"');
+  });
+});
+
+describe("the First fit step (task 9)", () => {
+  type Fit = NonNullable<NonNullable<SeriesSetup["first_fit"]>["fit"]>;
+  const withFirst = (patterns: SeriesPattern[], fit: Partial<Fit> | null, own = true,
+                     over: Partial<SeriesSetup["settings"]> = {}): SeriesSetup => {
+    const s = setupOf(patterns, over);
+    const at = s.settings.direction === "backward" ? patterns.length - 1 : 0;
+    return { ...s, first_fit: {
+      at, own, phases: ["CuCr2O4", "CuO"], plan: "Standard (profile only)", limits: null,
+      fit: fit && { index: at, label: patterns[at].label, x: patterns[at].x, status: "converged",
+                    rwp: 0.0841, gof: 1.53, iterations: 98, warnings: 0, stale: null, ...fit } } };
+  };
+
+  it("names the walk's first pattern and what it is fitted with, and fits it alone", async () => {
+    const refine = vi.fn();
+    stored = withFirst([pattern("OH_00", 300), pattern("OH_01", 310)], null);
+    app = mount(Series, { target: document.body, props: {
+      step: 1, steps: workflow("series").steps!, onrefine: refine,
+      onrun: async (body: Record<string, unknown>, t: string) => { runs.push([body, t]); },
+      onview: (v: SeriesView | null) => views.push(v) } });
+    await settle();
+    expect(text(document.querySelector("h3 .nt"))).toBe("OH_00 · 300");
+    expect([...document.querySelectorAll(".kv dt")].map(text))
+      .toEqual(["Model", "Plan", "2θ", "Starts from"]);
+    expect([...document.querySelectorAll(".kv dd")].map(text))
+      .toEqual(["CuCr2O4 + CuO, Rietveld", "Standard (profile only)", "the whole range", "the model"]);
+    const fit = button("Fit OH_00");
+    expect(fit.classList.contains("ghost")).toBe(false);
+    fit.click();
+    await settle();
+    expect(runs[0][0]).toEqual({ kind: "series_first" });
+    expect(runs[0][1]).toBe("rx.Refinement(p.refinement.structure, p.refinement.instrument)"
+      + '.fit(patterns[0], mode="rietveld", plan=p.doc.plan)');
+    // the graph draws the pattern being fitted
+    expect(view()?.name).toBe("OH_00");
+    button("Open in Refinement").click();
+    expect(refine).toHaveBeenCalledOnce();
+  });
+
+  it("shows the progress while it runs, and the result after", async () => {
+    stored = withFirst([pattern("OH_00", 300), pattern("OH_01", 310)], null);
+    await boot(1, { state: "running", run: { kind: "series_first", stage_index: 2, n_stages: 5 } } as RunState);
+    expect(text(document.querySelector(".status"))).toBe("Fitting OH_00 · stage 2 of 5");
+    expect(document.querySelector("[role=progressbar]")?.getAttribute("aria-valuenow")).toBe("20");
+    expect(button("Fit OH_00").disabled).toBe(true);
+    unmount(app);
+    document.body.innerHTML = "";
+    stored = withFirst([pattern("OH_00", 300), pattern("OH_01", 310)], {});
+    await boot(1);
+    expect([...document.querySelectorAll(".kv")[1].querySelectorAll("dd")].map(text))
+      .toEqual(["8.41 %", "1.53", "98", "none"]);
+    // after the fit Run series is the one filled action, and starts from it
+    expect(button("Run series").classList.contains("ghost")).toBe(false);
+    expect(button("Fit again").classList.contains("ghost")).toBe(true);
+    expect(view()?.sub).toBe("300 · 1 of 2 · Rwp 8.41 %");
+    button("Run series").click();
+    await settle();
+    expect(runs[0][0]).toEqual({ kind: "series" });
+  });
+
+  it("says a fit of another pattern no longer starts the walk", async () => {
+    stored = withFirst([pattern("OH_00", 300), pattern("OH_01", 310)], { stale: "pattern", label: "OH_00" },
+                       false, { direction: "backward" });
+    await boot(1);
+    expect(text(document.querySelector("h3 .nt"))).toBe("OH_01 · 310");
+    expect(text(document.querySelector(".status"))).toBe("The fit is of OH_00; the walk now starts at OH_01.");
+    expect(button("Fit OH_01").classList.contains("ghost")).toBe(false);
+    // the pattern is not the project's, so Refinement would fit another one
+    expect(button("Open in Refinement").disabled).toBe(true);
+    unmount(app);
+    document.body.innerHTML = "";
+    stored = withFirst([pattern("OH_00", 300), pattern("OH_01", 310)], { stale: "model" });
+    await boot(1);
+    expect(text(document.querySelector(".status"))).toBe("The model has changed since the fit of OH_00.");
   });
 });
 

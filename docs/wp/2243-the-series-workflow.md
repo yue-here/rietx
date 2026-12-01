@@ -227,7 +227,7 @@ disagree on wavelength, range or step; a blank pattern) names its tier here befo
 - [ ] 8. The scrubber's nine features (S1 to S9) placed in the new design: drawn on real
   pages and brought to the maintainer, since round 12 predates them and neither the workshop
   nor `gui/STYLE.md` places them; then built as ruled.
-- [ ] 9. The First fit step, with the verb that fits the walk's first pattern alone under the
+- [x] 9. The First fit step, with the verb that fits the walk's first pattern alone under the
   project's plan and starts the series from its result; Open in Refinement.
 - [ ] 10. Refined in each pattern, once WP-2300 names the declaration the series call takes.
 - [ ] 11. Loading and cleaning: a check before the run that the members agree on wavelength,

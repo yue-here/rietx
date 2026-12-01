@@ -76,7 +76,12 @@ from ..schemas.instrument import Instrument
 from ..schemas.plan import PlanSpec, StageSpec
 from ..schemas.structure import Structure
 from ..strategy.refit import REFIT_MODES, WARM_REFIT_STAGE, _collapse
-from ..strategy.staged import CLOSING_STAGE_NAME, PLAN_PRESETS, resolve_plan
+from ..strategy.staged import (
+    CLOSING_STAGE_NAME,
+    PLAN_INFO,
+    PLAN_PRESETS,
+    resolve_plan,
+)
 from ..viz import packed as _packed
 from ..viz import theme
 from ..viz.compare import decimation_index
@@ -262,6 +267,13 @@ class GuiSession:
         #: one costs ~27 ms (an .xye of 4200 points), so a coordinate edit on a
         #: 34-pattern list would otherwise cost the Map a second (WP-2243)
         self._series_reads: dict[tuple, Any] = {}
+        #: the walk's first pattern fitted alone (``run(kind="series_first")``,
+        #: WP-2243 task 9): its member's key, the project head it started from,
+        #: the result and the refined models a series run then starts from.
+        #: Held in memory, like a series, since the pattern is not the
+        #: project's own; it applies while both keys still hold
+        #: (:meth:`_first_fit_state`).
+        self._series_first: dict | None = None
         if project is not None:
             self._remember(project)
 
@@ -746,6 +758,7 @@ class GuiSession:
             self._series_run = None
             self._series_live = None
             self._series_reads = {}
+            self._series_first = None
             self._cond.notify_all()
         self._write_recent([
             {**_recent_entry(e), "closed": True} if str(e.get("path", "")) == path
@@ -2023,8 +2036,10 @@ class GuiSession:
     # run control
     # ------------------------------------------------------------------
     def run(self, body: dict) -> dict:
-        """Start a fit (``kind="fit"``), one stage (``"stage"``) or an
-        indexing run (``"index"``).
+        """Start a fit (``kind="fit"``), one stage (``"stage"``), an
+        indexing run (``"index"``), an extinction screen (``"extinction"``),
+        a series (``"series"``) or the series' first pattern fitted alone
+        (``"series_first"``).
 
         Returns immediately with the run state; everything else about the run
         arrives as events.  The refinement kinds go through ``Project.fit`` /
@@ -2044,11 +2059,12 @@ class GuiSession:
         """
         p = self._need_project()
         kind = body.get("kind", "fit")
-        if kind not in ("fit", "stage", "index", "extinction", "series"):
+        if kind not in ("fit", "stage", "index", "extinction", "series",
+                        "series_first"):
             raise GuiError(f"unknown run kind {kind!r}; expected 'fit', "
-                           "'stage', 'index', 'extinction' or 'series'",
-                           where=["kind"])
-        if kind in ("fit", "stage", "series"):
+                           "'stage', 'index', 'extinction', 'series' or "
+                           "'series_first'", where=["kind"])
+        if kind in ("fit", "stage", "series", "series_first"):
             # Up here rather than in the worker: the refusal is knowable before
             # anything starts, and a run *started* is a 200 whose failure only
             # ever reaches the event stream — the caller asked a question that
@@ -2149,6 +2165,55 @@ class GuiSession:
             summarize = _summarize_extinction
             label = "extinction"
             n_stages = 1
+        elif kind == "series_first":
+            # The series' First fit (WP-2243 task 9; the maintainer's ruling of
+            # 2026-11-08, "start a pattern in single refinement mode, then pass
+            # it as a warm start"): the walk's first pattern refined alone,
+            # from the working state, under the project's plan, mode and
+            # limits, as the chain would fit it.  Its own ``Refinement`` with
+            # its tree in memory, since the pattern is not the project's: the
+            # project's history and result do not move.
+            from ..refine import Refinement, _refined_state
+
+            setup = self._series
+            if len(setup.members) < 2:
+                raise GuiError(
+                    f"a first fit starts a series, which needs at least two "
+                    f"patterns; {len(setup.members)} staged",
+                    code="NO_SERIES", status=409, where=["patterns"])
+            at = _walk_start(setup)
+            member = setup.members[at]
+            plan = self._effective_plan(body.get("plan"))
+            data = series_mod.read_members(
+                series_mod.SeriesSetup(members=[member]),
+                p.doc.excluded_regions)[0]
+            limits = (tuple(p.doc.two_theta_limits)
+                      if p.doc.two_theta_limits else None)
+            head = p.refinement._head_id
+            # constructed from state a fit already moved, as the chain does
+            with _refined_state():
+                first = Refinement(p.refinement.structure, p.refinement.instrument,
+                                   backend=self.backend, solver=self.solver,
+                                   history=True)
+
+            def call(stream, token):
+                result = first.fit(data, mode=p.doc.mode, plan=plan,
+                                   two_theta_limits=limits, events=stream,
+                                   cancel=token, telemetry=p.live_dir,
+                                   label=member.label)
+                with self._cond:
+                    self._series_first = {
+                        "key": _member_key(member), "index": at,
+                        "label": member.label, "x": member.x, "head": head,
+                        "result": result, "data": data, "limits": limits,
+                        "has_sigma": member.has_sigma,
+                        "structure": first.structure.model_copy(deep=True),
+                        "instrument": first.instrument.model_copy(deep=True)}
+                return result
+
+            summarize = _summarize_first_fit
+            label = member.label
+            n_stages = len(plan.run_stages())
         elif kind == "series":
             # One run on the one machine (WP-1008's charter): a series is N fits,
             # but it is *one* long computation with one cancel token, and
@@ -2173,10 +2238,14 @@ class GuiSession:
             data = series_mod.read_members(setup, p.doc.excluded_regions)
             limits = (tuple(p.doc.two_theta_limits)
                       if p.doc.two_theta_limits else None)
+            # the first fit's models while it still applies (task 9), else the
+            # working state, not the root: a series warm-starts from whatever
+            # the user has already got right in this project
+            first, stale = self._first_fit_state(p)
+            seed = first if first is not None and stale is None else None
             runner = SequentialRefinement(
-                # the working state, not the root: a series warm-starts from
-                # whatever the user has already got right in this project
-                p.refinement.structure, p.refinement.instrument,
+                *((seed["structure"], seed["instrument"]) if seed is not None
+                  else (p.refinement.structure, p.refinement.instrument)),
                 backend=self.backend, solver=self.solver, carry=setup.carry,
                 # in memory: the trees belong to patterns the project does not
                 # own, so writing them into it would leave orphans no document
@@ -2184,7 +2253,7 @@ class GuiSession:
                 history=True)
             members = [m.as_dict() for m in setup.members]
             live = {"members": members, "data": data, "limits": limits,
-                    "results": {}}
+                    "results": {}, "first_fit": seed is not None}
 
             def landed(k, res):
                 # the reported chain's fit of series pattern k, as it lands
@@ -2219,6 +2288,7 @@ class GuiSession:
                     self._series_run = {"runner": runner, "result": result,
                                         "backward": runner.backward_,
                                         "members": members, "data": data,
+                                        "first_fit": seed is not None,
                                         # the limits *this run* used, not the
                                         # document's now: a member's curves
                                         # cannot be re-fitted without replacing
@@ -3151,10 +3221,79 @@ class GuiSession:
         with self._cond:
             entry = self._series_run
             busy = self._state != "idle" and self._run.get("kind") == "series"
-        return series_mod.setup_payload(
+        preset = self.plan()["preset"]
+        payload = series_mod.setup_payload(
             self._series, running=busy, has_result=entry is not None,
-            mode=p.doc.mode, plan_preset=self.plan()["preset"],
+            mode=p.doc.mode, plan_preset=preset,
             n_stages=len(plan.stages))
+        return {**payload, "first_fit": self._first_fit_payload(p, preset)}
+
+    def _first_fit_payload(self, p: Project, preset: str | None) -> dict:
+        """What the First fit step shows (WP-2243 task 9): where the walk
+        starts, what it would be fitted with, and the fit held, if any.
+
+        ``own`` says whether the walk's first pattern is the project's own
+        pattern (the same 2θ and counts), the one case where refining it in
+        the Refinement workflow refines that pattern.  ``fit.stale`` is
+        ``"pattern"`` once the walk starts at another pattern and ``"model"``
+        once the project's model has moved since the fit, and a stale fit
+        seeds no series.
+        """
+        from ..history.store import fingerprint
+
+        setup = self._series
+        at = _walk_start(setup) if setup.members else None
+        own = False
+        if at is not None:
+            mine = self._series_read(setup.members[at])
+            own = (fingerprint(mine.x(), mine.intensity)
+                   == fingerprint(p.data.x(), p.data.intensity))
+        first, stale = self._first_fit_state(p)
+        fit = None
+        if first is not None:
+            res = first["result"]
+            fit = {"index": first["index"], "label": first["label"],
+                   "x": first["x"], "status": res.status,
+                   "rwp": res.statistics.rwp, "gof": res.statistics.gof,
+                   "iterations": sum(s.n_iterations for s in res.stages),
+                   "warnings": sum(d.level in ("warning", "error")
+                                   for d in res.diagnostics),
+                   "stale": stale}
+        info = PLAN_INFO.get(preset) if preset else None
+        return {"at": at, "own": own,
+                "phases": [ph.name for ph in p.refinement.structure.phases],
+                "plan": None if info is None else info.title,
+                "limits": (list(p.doc.two_theta_limits)
+                           if p.doc.two_theta_limits else None),
+                "fit": fit}
+
+    def _first_fit_state(self, p: Project) -> tuple[dict | None, str | None]:
+        """The held first fit, and why it no longer applies (``None`` when it does).
+
+        It applies while the walk still starts at its pattern, read with the
+        same options, and the project's model is where the fit started from:
+        an edit made since in Refinement would otherwise be dropped silently
+        by a series seeded from the older fit.
+        """
+        with self._cond:
+            first = self._series_first
+        if first is None:
+            return None, None
+        setup = self._series
+        if (not setup.members
+                or first["key"] != _member_key(setup.members[_walk_start(setup)])):
+            return first, "pattern"
+        if first["head"] != p.refinement._head_id:
+            return first, "model"
+        return first, None
+
+    def _series_read(self, member):
+        """A staged member's pattern, read once while it stays staged."""
+        key = _member_key(member)
+        data = self._series_reads.get(key)
+        if data is None:
+            data = self._series_reads[key] = read_pattern(member.path, **member.options)
+        return data
 
     def series_put(self, body: dict) -> dict:
         """Replace the staged list and/or the chain settings.
@@ -3215,11 +3354,14 @@ class GuiSession:
                      "patterns with PUT /api/series, then POST /api/series/run",
                 code="NO_SERIES_RESULT", status=409)
         runner = entry["runner"]
-        return series_mod.result_payload(
+        payload = series_mod.result_payload(
             entry["result"], entry["backward"], running=busy,
             curves=[bool(r.two_theta) for r in runner.results_],
             relative=entry["relative"], angles=entry["angles"],
             coordinates=[m["x"] for m in entry["members"]])
+        # whether the walk's first pattern started from the First fit's models
+        # (WP-2243 task 9), which its cold rung alone does not say
+        return {**payload, "first_fit": entry.get("first_fit", False)}
 
     def _series_member_result(self, index: int):
         """The series entry and member ``index``'s result, which has curves, or a refusal."""
@@ -3304,6 +3446,19 @@ class GuiSession:
                                f"{len(setup.members)} staged",
                                code="NOT_FOUND", status=404, where=["pattern"])
             member = setup.members[pattern]
+            with self._cond:
+                first = self._series_first
+            if first is not None and first["key"] == _member_key(member):
+                # the First fit of this file (task 9), drawn as it was fitted
+                res = first["result"]
+                data, limits = first["data"], first["limits"]
+                return curve_arrays(
+                    data.tt(), data.y(), fitted_mask(data, limits),
+                    res if res.two_theta else None,
+                    weighted=bool(member.has_sigma),
+                    header={"index": pattern, "label": member.label,
+                            "x": member.x, "fitted": bool(res.two_theta),
+                            "first_fit": True})
             # read as the chain will read it, the project's regions added
             data = series_mod.read_members(
                 series_mod.SeriesSetup(members=[member]),
@@ -3857,6 +4012,7 @@ class GuiSession:
             self._series_run = None
             self._series_live = None
             self._series_reads = {}
+            self._series_first = None
             self._cond.notify_all()
         self._remember(project)
 
@@ -4066,6 +4222,27 @@ def _series_stage_name(data: dict, index: Any) -> str:
         name += " (backward)"
     restart = {"warm_staged": " (staged restart)", "cold": " (cold restart)"}
     return name + restart.get(str(data.get("series_rung") or ""), "")
+
+
+def _summarize_first_fit(result, token) -> dict:
+    """The run-record fields a finished First fit supplies (WP-2243 task 9).
+
+    A fit's own, less its node: the node is in the member's tree, held in
+    memory, never in the project's history, so a client must not look for it
+    there.
+    """
+    return {**_summarize_refinement(result, token), "node_id": None}
+
+
+def _walk_start(setup) -> int:
+    """The place in the staged list where the series' first walk starts:
+    the last pattern for ``direction="backward"``, else the first."""
+    return len(setup.members) - 1 if setup.direction == "backward" else 0
+
+
+def _member_key(member) -> tuple:
+    """A staged member's identity: its upload and the options it is read with."""
+    return (member.token, tuple(sorted(member.options.items())))
 
 
 def _summarize_series(result, token) -> dict:

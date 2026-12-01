@@ -1227,7 +1227,8 @@
                 onstep={chooseStep} onrun={startRun} onstop={stop}
                 onview={(v) => (seriesView = v)} ontrends={(t) => (seriesTrends = t)}
                 ongraph={(g) => { if (graphTabs.some((t) => t.id === g)) graphTab = g; }}
-                onstaged={() => (seriesStamp += 1)} onmark={(m) => (seriesMark = m)} />
+                onstaged={() => (seriesStamp += 1)} onmark={(m) => (seriesMark = m)}
+                onrefine={() => chooseWorkflow("refine")} />
             </div>
           {/key}
         {/if}

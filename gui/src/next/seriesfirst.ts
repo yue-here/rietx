@@ -1,0 +1,62 @@
+/**
+ * The series workflow's First fit step, as pure functions (WP-2243 task 9).
+ *
+ * First fit refines the walk's first pattern alone under the project's plan
+ * (`GuiSession.run(kind="series_first")`), and a series run then starts from
+ * its refined models while the walk still starts at that pattern and the
+ * model has not moved (round 12, calls 18 and 19; the maintainer's ruling of
+ * 2026-11-08, "start a pattern in single refinement mode, then pass it as a
+ * warm start"). The step's four label-value rows say what the fit is made
+ * with, and its result rows what came of it.
+ */
+import type { FirstFit, Rung } from "../lib/series";
+import { startedFrom } from "./seriesrun";
+
+const MODE_WORDS: Record<string, string> = {
+  rietveld: "Rietveld", lebail: "Le Bail", pawley: "Pawley",
+};
+
+/** The Model row: the phases and the mode ("CuCr₂O₄ + CuO, Rietveld"). */
+export function modelText(phases: readonly string[], mode: string): string {
+  const named = phases.length ? phases.join(" + ") : "no phases";
+  return `${named}, ${MODE_WORDS[mode] ?? mode}`;
+}
+
+/** The Plan row: the preset's title, or the stage count of an edited plan. */
+export function planText(plan: string | null, nStages: number): string {
+  return plan ?? `Custom, ${nStages} stage${nStages === 1 ? "" : "s"}`;
+}
+
+/** The 2θ row: the project's limits, or the whole range. */
+export function rangeText(limits: readonly [number, number] | null): string {
+  return limits ? `${limits[0].toFixed(1)}–${limits[1].toFixed(1)}°` : "the whole range";
+}
+
+/** The Warnings row: a count, or "none". */
+export const warningsText = (n: number) => (n ? String(n) : "none");
+
+/** Whether the held fit seeds the next series run. */
+export function seeds(first: FirstFit | null | undefined): boolean {
+  return !!first?.fit && first.fit.stale === null;
+}
+
+/** Where the walk starts in a list of `n`: the last pattern for a walk
+ *  from last to first, else the first (`session._walk_start`). The record of
+ *  "Both" reports the forward walk, which starts at the first. */
+export function walkStart(direction: string, n: number): number {
+  return direction === "backward" ? Math.max(0, n - 1) : 0;
+}
+
+/** "Started from" for pattern `index`: the walk's first pattern, fitted cold
+ *  from the First fit's models, started from the first fit, which its rung
+ *  alone does not say (the prototype's "first fit"). */
+export function startedFromAt(rung: Rung | string | null, index: number, start: number,
+                              fromFirst: boolean): string {
+  return fromFirst && rung === "cold" && index === start ? "first fit" : startedFrom(rung);
+}
+
+/** The progress line while the fit runs: the run frame's stage count, the
+ *  Console's (a fit's evaluation count is not known until it ends). */
+export function fittingLine(label: string, stage: number | null, nStages: number | null): string {
+  return stage && nStages ? `Fitting ${label} · stage ${stage} of ${nStages}` : `Fitting ${label}`;
+}
