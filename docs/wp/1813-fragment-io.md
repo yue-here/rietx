@@ -62,6 +62,22 @@ optional extra is installed. This is chunk R12 of issue #561, sized M.
 
 ## Handover log
 
+- **2026-12-01** — PR #1610 merged as `8c3448541`, after a second review round
+  (https://github.com/yue-here/rietx/pull/1610#issuecomment-7311752221). The XYZ read
+  and the Z-matrix write are on main. SMILES stays held under issue #1617, so the WP
+  stays 🔄.
+  - *Measured* on the merged tree (main ab2df3467 plus head 7b71a8321; macOS arm64,
+    Python 3.12, `[dev,jax]`): fast 16373 passed, 275 skipped, 30 xfailed, 0 failed;
+    slow 977 passed, 20 skipped, 17 xfailed, 1 xpassed, 0 failed. CI green on
+    680ae0110 against main 38f192b97.
+  - *Follow-ups*, offered to Mike for his `read_xyz` PR. (1) The `COLLINEAR_TOL` audit
+    row should cite `test_the_writer_takes_the_best_conditioned_dihedral_reference`
+    (`tests/test_fragments.py`), not the acetylene test, and say the bound is per atom.
+    (2) Given `refs=`, a nearly collinear reference triple moves the round-trip
+    distances by 0.22 Å with no refusal, so `to_zmatrix`'s round-trip promise needs
+    qualifying, or the case refused. This ties to WP-1814's first `### Inherited`
+    entry. (3) The audit rows `INERTIA_RANK_TOL` and `_COINCIDENT_A2` cite stale line
+    numbers.
 - **2026-11-16** — A rigid-body template can now be read from a bare XYZ file, with
   its bonds declared by the caller, and written back out as a Z-matrix that rebuilds
   it exactly, mirror image excluded. The SMILES route is not started: it adds RDKit as
