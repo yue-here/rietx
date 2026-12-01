@@ -564,21 +564,21 @@ class DirectionCost(Base):
     no verdict and no code, for the reason :class:`DirectionGap`'s docstring
     gives.
 
-    **The cost is the data term S_y = Σ w·(y_obs − y_calc)²**, the weighted
+    **The cost is the data term ``S_y`` = Σ w·(y_obs − y_calc)²**, the weighted
     sum of squares the fit minimised, restraint rows excluded, read back as
     ``Statistics.chi2 · max(n_points − n_free_parameters, 1)``, the inverse
     of ``optimize.statistics.compute_statistics``.  It is not Rwp, which
-    goes as √S_y at one N: a gap of 39 % of the lower S_y is one of 18 % in
+    goes as √``S_y`` at one N: a gap of 39 % of the lower ``S_y`` is one of 18 % in
     Rwp.  Each cost is under the σ its own fit used.  Two fits of one
     pattern use one σ except where a measured background widened it at a
     different background scale (WP-1309), and the two costs then weight the
     residual differently.
 
-    A lower S_y at the same N and the same number of free parameters is
+    A lower ``S_y`` at the same N and the same number of free parameters is
     the better fit to the data by least squares' own definition.  At a
     different :attr:`forward_n_free` and :attr:`backward_n_free` it is not
     one: WP-1301 holds an unseen phase in one walk and not the other, and
-    the walk with more free parameters can reach a lower S_y with no better
+    the walk with more free parameters can reach a lower ``S_y`` with no better
     model (WP-1453 § Context).
     """
 
@@ -586,22 +586,22 @@ class DirectionCost(Base):
     label: str
     #: its :attr:`SeriesEntry.index`
     index: int
-    #: S_y of the pattern's fit in each chain; ``None`` where that chain's
+    #: ``S_y`` of the pattern's fit in each chain; ``None`` where that chain's
     #: entry carries no ``statistics`` or a non-finite χ² — not measured,
     #: never 0
     forward: float | None = None
     backward: float | None = None
-    #: :attr:`forward` minus :attr:`backward`, **signed**, in S_y's own units
+    #: :attr:`forward` minus :attr:`backward`, **signed**, in ``S_y``'s own units
     #: (χ², not Rwp): negative where the forward fit is lower.  ``None``
     #: where either cost is, and where the two fits counted different
     #: ``n_points``, since two sums over different channels are not one
     #: quantity
     gap: float | None = None
     #: :attr:`gap` over the lower of the two costs, signed as :attr:`gap`:
-    #: −0.05 is a forward S_y 5 % below the backward one.  ``None`` where
+    #: −0.05 is a forward ``S_y`` 5 % below the backward one.  ``None`` where
     #: :attr:`gap` is, or where the lower cost is 0
     gap_over_lower: float | None = None
-    #: the chain whose S_y is lower, ``"equal"`` where the two are the same
+    #: the chain whose ``S_y`` is lower, ``"equal"`` where the two are the same
     #: number, ``None`` where :attr:`gap` is.  The sign of :attr:`gap`, said
     #: in words; it ranks the two fits and picks neither
     lower: Literal["forward", "backward", "equal"] | None = None
@@ -1034,7 +1034,7 @@ class SeriesResult(Base):
     #: that raised) and in a document written before the field.
     direction_gaps: list[DirectionGap] | None = None
     #: Under ``direction="both"``, one :class:`DirectionCost` per pattern both
-    #: chains fitted, paired by label: each chain's least-squares cost S_y,
+    #: chains fitted, paired by label: each chain's least-squares cost ``S_y``,
     #: which is lower and by how much, with each walk's free-parameter count
     #: and kept rung, largest :attr:`DirectionCost.gap_over_lower` in
     #: magnitude first and the rows with no size last (WP-1453, option 1,

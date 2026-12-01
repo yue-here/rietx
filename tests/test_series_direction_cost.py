@@ -14,11 +14,12 @@ point.  The helpers below are **copied from PR #1401's
 merges.  Two noise draws of the 0.15 series, with the true distortion's sign
 reversed (sign −1), measured on main ``1be51bedf`` (darwin arm64, ``[dev]``):
 
-- draw 20260904 **disagrees**: from p004 the forward chain sits on the true
+- draw 20260904 **disagrees** (on darwin arm64; the fixture takes the first
+  draw of ``DRAWS`` that does, whatever the platform): from p004 the forward chain sits on the true
   side and the backward chain, whose cold start at p007 left the identity
   point the wrong way, on the other; the forward S_y is lower there by 5.4 to
   7.0 % (307 to 386 in χ² units, at χ²_red ≈ 1);
-- draw 3 **agrees**: both chains on one side, the two costs within 0.06 in
+- draw 3 **agrees** (likewise, the first draw that does): both chains on one side, the two costs within 0.06 in
   χ² units at every present pattern.
 """
 from __future__ import annotations
@@ -99,7 +100,13 @@ FRACTION = 0.15
 LABELS = [f"p{k:03d}" for k in range(N_PATTERNS)]
 #: the true distortion's sign in both series: the subgroup's true side is ``-``
 SIGN = -1
-DISAGREEING_DRAW, AGREEING_DRAW = 20260904, 3
+#: Which basin the forward chain lands in is chaotic: the same draw
+#: disagrees on darwin arm64 and agrees on Linux py3.11 (CI, 2026-11-30, run
+#: 46540380867), and the other way round for draw 3.  The fixture therefore
+#: takes the first draw of this list that disagrees and the first that agrees,
+#: on whatever platform it runs, in the order measured on darwin arm64 (so
+#: there the first of each is taken and nothing else is fitted).
+DRAWS = (20260904, 3, 2, 6, 1, 4, 7, 8, 9)
 
 
 def _series(draw: int) -> SeriesResult:
@@ -124,12 +131,6 @@ def _series(draw: int) -> SeriesResult:
         patterns, plan=PLAN, direction="both", labels=LABELS)
 
 
-@pytest.fixture(scope="module")
-def runs() -> dict[str, SeriesResult]:
-    return {"disagreeing": _series(DISAGREEING_DRAW),
-            "agreeing": _series(AGREEING_DRAW)}
-
-
 def _side(entry: SeriesEntry) -> str:
     """``+``/``-`` past ±1e-3 in c/(a√2) − 1, ``0`` near the identity point,
     ``h`` where the subgroup's cell was held (repro_1420's ``side``)."""
@@ -138,6 +139,23 @@ def _side(entry: SeriesEntry) -> str:
         return "h"
     t = p["phases.1.cell.c"] / (p["phases.1.cell.a"] * math.sqrt(2.0)) - 1.0
     return "+" if t > 1e-3 else "-" if t < -1e-3 else "0"
+
+
+@pytest.fixture(scope="module")
+def runs() -> dict[str, SeriesResult]:
+    found: dict[str, SeriesResult] = {}
+    for draw in DRAWS:
+        series = _series(draw)
+        fwd, bwd = _by_label(series), _by_label(series.backward)
+        sides = [{_side(fwd[lab]), _side(bwd[lab])} for lab in LABELS[ONSET:]]
+        if all(s == {"+", "-"} for s in sides):
+            found.setdefault("disagreeing", series)
+        elif all(len(s) == 1 and "h" not in s for s in sides):
+            found.setdefault("agreeing", series)
+        if len(found) == 2:
+            return found
+    pytest.fail(f"none of draws {DRAWS} gave both an agreeing and a disagreeing "
+                f"series on this platform: found {sorted(found)}")
 
 
 def _by_label(series: SeriesResult) -> dict[str, SeriesEntry]:
