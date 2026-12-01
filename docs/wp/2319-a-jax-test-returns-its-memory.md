@@ -75,7 +75,7 @@ none: it is test hygiene, not a heuristic in the package.
       Linux at the `-n` a developer uses and on CI's `--jax-cases` job, with
       counts. If CI's jax job peaks well inside its runner's memory, say so
       and keep the change for local runs only.
-- [ ] The autouse fixture in `tests/conftest.py`, keyed on
+- [x] The autouse fixture in `tests/conftest.py`, keyed on
       `tests/jax_cases.reaches`, with its note in the module docstring.
 - [ ] Tests: the fast suite's counts unchanged (passed + skipped + xfailed,
       exactly), and the peak RSS before and after on Linux, quoted with venv
