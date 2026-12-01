@@ -140,6 +140,24 @@ rule above applies to the form factors.
 
 ### Inherited
 
+- **2026-12-01, from the issue triage (#1907, a bug; its first half in PR #1908): a stage
+  that frees a cell angle releases the flat-moment hold at the answer.** `moment_frame`
+  (`crystallography/magnetic/moments.py`) orthonormalises the allowed basis in the metric of
+  the cell the stage compiled at, while `magnetic_f2` reads the components through the live
+  cell. Once α moves inside the stage, a turn on the frame's coefficient sphere is no longer
+  a rigid rotation, so the answer-time probe (`refine._flat_moment_scan` →
+  `_flat_rotation_axis`) sees the invariant rotation move the pattern by more than
+  `MOMENT_DIRECTION_SUPPORT` (1e-6) and releases the hold. The reporter's synthetic NiO on
+  R-3m:R (BNS 2.7) then reports |m| with no esd or an esd of 554-812 μB, and
+  `MOMENT_UNSUPPORTED` for a modulus measured to 0.5 %. Two expectations: (1) the hold
+  acts whatever cell parameter the stage frees; (2) a singular covariance along a flat
+  rotation is reported beside `FLAT_DIRECTION`, never as `MOMENT_UNSUPPORTED`. PR #1908
+  (mustachefeeling, open) does (1) by rebuilding the frame at the answer's cell
+  (`ParameterTable.reframe_moments_at_values`) and leaves (2) open here; the #1576 guard
+  shares the probe. Checked against the tree at `adc4fcd79`: the three functions and the
+  1e-6 constant are as the issue names them; the NiO table was not re-run. Both
+  expectations are magnetic-path calls, so Mike's under #1075.
+
 - **2026-12-01, from the issue triage (#1826, a bug that raises): `magnetic_supercell`
   refuses a child cell more than 17 parent cells long on one axis.** `lattice_cosets`
   (`crystallography/magnetic/supercell.py`) searches an integer box of half-width `span`,
