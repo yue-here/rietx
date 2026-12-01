@@ -47,12 +47,13 @@ export function walkStart(direction: string, n: number): number {
   return direction === "backward" ? Math.max(0, n - 1) : 0;
 }
 
-/** "Started from" for pattern `index`: the walk's first pattern, fitted cold
- *  from the First fit's models, started from the first fit, which its rung
- *  alone does not say (the prototype's "first fit"). */
-export function startedFromAt(rung: Rung | string | null, index: number, start: number,
-                              fromFirst: boolean): string {
-  return fromFirst && rung === "cold" && index === start ? "first fit" : startedFrom(rung);
+/** "Started from" for a fit of a run the First fit seeded: a cold fit starts
+ *  from the chain's initial models, which are then the First fit's, so it
+ *  started from the first fit (the prototype's words). That holds for the
+ *  walk's first pattern and for a cold restart later in the walk alike
+ *  (`sequential.RUNGS`), which the rung alone does not say. */
+export function startedFromAt(rung: Rung | string | null, fromFirst: boolean): string {
+  return fromFirst && rung === "cold" ? "first fit" : startedFrom(rung);
 }
 
 /** The progress line while the fit runs: the run frame's stage count, the

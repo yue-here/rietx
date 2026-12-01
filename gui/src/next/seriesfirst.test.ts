@@ -54,11 +54,11 @@ describe("the fit that seeds the series", () => {
     expect(walkStart("backward", 0)).toBe(0);
   });
 
-  it("reads the walk's first cold fit as started from the first fit", () => {
-    expect(startedFromAt("cold", 0, 0, true)).toBe("first fit");
-    expect(startedFromAt("cold", 0, 0, false)).toBe("model");
-    // a cold restart later in the walk started from the model
-    expect(startedFromAt("cold", 3, 0, true)).toBe("model");
-    expect(startedFromAt("warm", 0, 0, true)).toBe("previous");
+  it("reads a seeded run's cold fits as started from the first fit", () => {
+    expect(startedFromAt("cold", true)).toBe("first fit");
+    expect(startedFromAt("cold", false)).toBe("model");
+    // a cold restart later in the walk starts from the chain's initial
+    // models too, which are the First fit's (the generality review, 12-01)
+    expect(startedFromAt("warm", true)).toBe("previous");
   });
 });

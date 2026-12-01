@@ -172,9 +172,6 @@
   /** the held fit seeds the next run */
   const ffDone = $derived(seeds(ff));
   const fitting = $derived(busy && run?.run?.kind === "series_first");
-  /** the place the run's reported walk started from (the record's "Both"
-   *  reports the forward walk) */
-  const runStart = $derived(walkStart(runDirection, rows.length));
   const heading = $derived(patterns.length
     ? `${patterns.length} file${patterns.length === 1 ? "" : "s"}`
       + (span ? ` · ${span[0].toFixed(1)}–${span[1].toFixed(1)}° 2θ` : "") : "");
@@ -729,6 +726,8 @@
           <p class="status">The fit is of {ffFit.label}; the walk now starts at {ffPattern.label}.</p>
         {:else if ffFit?.stale === "model"}
           <p class="status">The model has changed since the fit of {ffFit.label}.</p>
+        {:else if ffFit?.stale === "settings"}
+          <p class="status">The project's settings have changed since the fit of {ffFit.label}.</p>
         {:else if ffFit?.stale === "rejected"}
           <p class="status">The fit of {ffFit.label} {ffFit.status === "diverged" ? "diverged"
             : "carries an error"}; the series would start from the model.</p>
@@ -781,7 +780,7 @@
                 <td class="fname">{p.label}</td>
                 <td class="r num">{xText(p.x)}</td>
                 <td class="r num">{fit ? rwpText(fit.rwp) : cur === firstPass ? "…" : ""}</td>
-                <td>{fit ? startedFromAt(fit.rung, i, runStart, ranFromFirst) : ""}</td>
+                <td>{fit ? startedFromAt(fit.rung, ranFromFirst) : ""}</td>
                 {#if secondPass}
                   {@const back = progress.fits[secondPass]?.[i]}
                   <!-- the second walk's Rwp as its fit lands; a page that did
@@ -850,7 +849,7 @@
                 <td class="r num">{xText(e?.x ?? p.x)}</td>
                 <td class="r num">{e?.statistics ? rwpText(e.statistics.rwp) : "—"}</td>
                 <td class="r num">{e?.statistics ? e.statistics.gof.toFixed(2) : ""}</td>
-                <td>{e ? startedFromAt(e.rung, i, runStart, ranFromFirst) : "not fitted"}</td>
+                <td>{e ? startedFromAt(e.rung, ranFromFirst) : "not fitted"}</td>
                 <td class="r num">{nw || ""}</td>
               </tr>
             {/each}

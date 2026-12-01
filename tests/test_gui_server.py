@@ -4157,6 +4157,12 @@ def test_a_first_fit_seeds_the_series_from_its_result(blank, tmp_path,
     assert client.get("/api/series")[1]["first_fit"]["fit"]["stale"] == "rejected"
     session._series_first["result"] = kept
 
+    # a settings change moves no history head, and stales it all the same
+    assert client.post("/api/project", {"excluded_regions": [[8.0, 8.5]]})[0] == 200
+    assert client.get("/api/series")[1]["first_fit"]["fit"]["stale"] == "settings"
+    assert client.post("/api/project", {"excluded_regions": []})[0] == 200
+    assert client.get("/api/series")[1]["first_fit"]["fit"]["stale"] is None
+
     # and an edit to the model stales it too
     a = project.refinement.structure.phases[0].cell.a.value
     assert client.patch("/api/params", {"values": {"phases.0.cell.a": a + 1e-3}})[0] == 200

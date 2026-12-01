@@ -2190,6 +2190,7 @@ class GuiSession:
             limits = (tuple(p.doc.two_theta_limits)
                       if p.doc.two_theta_limits else None)
             head = p.refinement._head_id
+            settings = _fit_settings(p.doc)
             # constructed from state a fit already moved, as the chain does
             with _refined_state():
                 first = Refinement(p.refinement.structure, p.refinement.instrument,
@@ -2212,6 +2213,7 @@ class GuiSession:
                     self._series_first = {
                         "key": _member_key(member), "index": at,
                         "label": member.label, "x": member.x, "head": head,
+                        "settings": settings,
                         "result": result, "data": data, "limits": limits,
                         "has_sigma": member.has_sigma,
                         "structure": first.structure.model_copy(deep=True),
@@ -3243,7 +3245,8 @@ class GuiSession:
         pattern (the same 2θ and counts), the one case where refining it in
         the Refinement workflow refines that pattern.  ``fit.stale`` is
         ``"pattern"`` once the walk starts at another pattern, ``"model"``
-        once the project's model has moved since the fit, and ``"rejected"``
+        once the project's model has moved since the fit, ``"settings"`` once
+        its mode, plan, 2θ limits or excluded regions have, and ``"rejected"``
         for a fit the chain would read no value from; a stale fit seeds no
         series.
         """
@@ -3281,10 +3284,14 @@ class GuiSession:
         It applies while the walk still starts at its pattern, read with the
         same options, and the project's model is where the fit started from:
         an edit made since in Refinement would otherwise be dropped silently
-        by a series seeded from the older fit.  A fit the chain would read no
-        value from (``"rejected"``: it diverged or carries an ``error``-level
-        code, :func:`rietx.schemas.sequential._rejected`) seeds nothing either,
-        as a series seeds no successor from one.
+        by a series seeded from the older fit.  The project's settings
+        (``"settings"``: mode, plan, 2θ limits, excluded regions) are where
+        the fit read them, since they live in ``project.json`` and move no
+        history head, and the step would otherwise show a fit under settings
+        it was not made with.  A fit the chain would read no value from
+        (``"rejected"``: it diverged or carries an ``error``-level code,
+        :func:`rietx.schemas.sequential._rejected`) seeds nothing either, as
+        a series seeds no successor from one.
         """
         from ..schemas.sequential import _rejected
 
@@ -3298,6 +3305,8 @@ class GuiSession:
             return first, "pattern"
         if first["head"] != p.refinement._head_id:
             return first, "model"
+        if first["settings"] != _fit_settings(p.doc):
+            return first, "settings"
         if _rejected(first["result"]):
             return first, "rejected"
         return first, None
@@ -4256,6 +4265,13 @@ def _walk_start(setup) -> int:
     """The place in the staged list where the series' first walk starts:
     the last pattern for ``direction="backward"``, else the first."""
     return len(setup.members) - 1 if setup.direction == "backward" else 0
+
+
+def _fit_settings(doc) -> tuple:
+    """The project settings a First fit reads, as one comparable value."""
+    plan = None if doc.plan is None else doc.plan.model_dump(mode="json")
+    return (doc.mode, doc.two_theta_limits and tuple(doc.two_theta_limits),
+            tuple(map(tuple, doc.excluded_regions)), repr(plan))
 
 
 def _member_key(member) -> tuple:

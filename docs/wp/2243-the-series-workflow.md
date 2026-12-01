@@ -161,6 +161,15 @@ disagree on wavelength, range or step; a blank pattern) names its tier here befo
 - **Q3 (2026-11-24, task 6). Where do the summary rows' Plot buttons sit?** The prototype
   puts them in a third, right-hand column of the summary. Built: a `.link` "Plot" at the
   end of each row's value, as the page's other inline actions sit.
+- **Q4 (2026-12-01, task 9). What does the First fit step's Open in Refinement do when the
+  walk's first pattern is not the project's own?** The Refinement workflow fits the
+  project's one pattern. A series can start at another file, for example after Order is
+  set to Last to first. The design draws the button without saying what happens then.
+  Options: (a) disable it, with the title "<pattern> is not this project's pattern"; (b)
+  replace the project's pattern with that file, a change to the project that needs its
+  own confirmation; (c) hide the button. Built: (a). Pictures:
+  `docs/wp/2243-screenshots/gui-2-first-fit-stale-light.png` and `-dark.png`; the enabled
+  state is `gui-2-first-fit-done-*.png`.
 
 ## Non-goals
 
