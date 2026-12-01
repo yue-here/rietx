@@ -593,6 +593,20 @@ def test_a_nul_in_a_comment_of_a_text_file_is_named_by_offset_and_line(tmp_path)
     assert "delete the NUL and read it again" in message
 
 
+def test_a_run_of_nuls_in_text_is_named_and_may_be_a_cut_off_write(tmp_path):
+    """Zero-filled blocks are also what an interrupted write leaves, so the
+    advice to delete the NULs is said with that caution beside it."""
+    p = tmp_path / "cut.dat"
+    p.write_bytes(b"! title\n10.00 100\n" + b"\x00" * 16 + b"10.10 101\n")
+
+    with pytest.raises(ValueError) as refusal:
+        rx.read_pattern(p)
+    message = str(refusal.value)
+
+    assert "16 NUL bytes, the first at offset 18, on line 3" in message
+    assert "a write that was cut off" in message
+
+
 def test_a_nul_in_a_classic_mac_text_file_is_named_by_line_too(tmp_path):
     """A file whose lines end in a lone carriage return is text as well."""
     p = tmp_path / "mac.dat"

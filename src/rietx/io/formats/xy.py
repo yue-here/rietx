@@ -559,9 +559,11 @@ def _too_wide(p: Path, arity: int, n: int, lines: list[str], hi: float) -> str:
     return (f"{p.name}: its data rows hold {arity} numbers each (line {n}: "
             f"{shown!r}). This reader reads the first three numbers of a row as "
             f"x, y and σ. Read that way, the first column reaches {hi:g}°, and "
-            f"no scattering angle exceeds 180°. A row of "
-            f"{arity} numbers is a layout this reader does not know, so the "
-            f"file is refused. Export the pattern as two or three columns.")
+            f"no scattering angle exceeds 180°, so the file is refused. It may "
+            f"hold another layout, such as counts written {arity} to a line, "
+            f"or a first column in another unit. Export the pattern as two or "
+            f"three columns of 2θ in degrees, or declare axis='tof' if the "
+            f"first column is a flight time in µs.")
 
 
 XY = PatternFormat(

@@ -850,7 +850,9 @@ def binary_note(h: Head) -> str:
     return (f": its {span} bytes hold {count} offset {first}, on line {line} "
             f"({shown!r}), and no other control character. A NUL marks a "
             f"binary file, so no text format opened this one. If the file is "
-            f"text, delete the NUL{'' if n == 1 else 's'} and read it again")
+            f"text, delete the NUL{'' if n == 1 else 's'} and read it again"
+            + ("" if n == 1 else ". A run of NULs can also mark a write that "
+               "was cut off, so compare the file with its source first"))
 
 
 def decode(raw: bytes) -> tuple[str, str, bool]:
