@@ -1,9 +1,9 @@
 # WP-1911 — the foreign writers state what the other program reads: the setting, the scale, the free set
 
-Milestone: unscheduled · Status: 🔄 2026-11-03 — PR #1370 lands Part A's reader and writer items; Parts B-D wait on the maintainer's decisions
+Milestone: unscheduled · Status: 🔄 2026-12-01 — PR #1930 ties the TOPAS and `.pcr` writers' stored flags (#1853); Parts B-D wait on the maintainer's decisions
 Track: Coming from another code
 Depends on: — (#713 soft: the P1 restatement Part D builds on)
-Priority: P2 2026-11-28 — was P3: #1853's default TOPAS file frees what the table ties or fixes and says nothing (a silent wrong file, on a path few fits run)
+Priority: P3 2026-12-01 — was P2: #1853's silent wrong file is fixed by PR #1930; the rest waits on the maintainer's decisions
 
 ## Goal
 
@@ -235,7 +235,8 @@ a `tests/data/README.md` row.
   written file is the header note's to state. It is a Part B task. The
   `.pcr` writer's stored-flags path (`fullprof.py`, Part B's other half) asks
   the same question and should be checked in the same change. Priority
-  re-rated P3 → P2: a silent wrong file on a path few fits run.
+  re-rated P3 → P2: a silent wrong file on a path few fits run. *Done
+  2026-12-01, PR #1930: both writers read `stored_rows`.*
 - **2026-10-24, from [2044](2044-the-sabine-laue-factor-is-continuous.md):
   two facts for C3 and the TOPAS writer.** FullProf's powder extinction is one
   empirical parameter (`Extinc`, the SHELX-style form), with no Laue and Bragg
@@ -524,6 +525,8 @@ land alone before the transform exists.
       transform, so `mag_space_group N` can be written
 - [ ] D: ties in the TOPAS writer (`prm` per tied group), and the reader
       keeping the forms the writer emits, if decided
+- [x] #1853: with no `free=`, the TOPAS and `.pcr` writers read the stored
+      flags through one `ParameterTable` *(2026-12-01, PR #1930)*
 - [x] `src/rietx/io/CLAUDE.md` § Project writers: the oracle rule, stated as
       a rule (no findings) *(2026-11-03)*
 - [ ] #732 step 2: the Chebyshev fit domain stored on `BackgroundChebyshev`,
@@ -578,6 +581,49 @@ land alone before the transform exists.
 
 ## Handover log
 
+- **2026-12-01 (2nd session)** (ghostshift runner, #1853 item only, PR
+  #1930). A TOPAS or FullProf file written from a structure's stored refine
+  flags now refines what a rietx fit of the same flags would refine. Before,
+  each flag was written alone. A tetragonal cell with `a` and `c` flagged
+  came out with `b` held, so TOPAS and FullProf, which take no cell tie from
+  the space group, refined it into an orthorhombic cell. A flagged 90° angle
+  was written free, and a flagged atom on a fully fixed site was written
+  free. Nothing said so. Now `b` follows `a`, a fixed angle is held, and the
+  fixed site is refused, in both writers. A TOPAS file whose flags `@` and
+  `!` cannot state uses the named form instead.
+  - Done:
+    - `topas_refined.stored_rows` (replacing `stored_free_paths`) reads the
+      flags through one `ParameterTable`; both TOPAS routes and the `.pcr`
+      codewords read it. A tied `.pcr` value shares its source's parameter
+      number, the tie's coefficient as multiplier (`fullprof._codeword`).
+    - The TOPAS plain form is kept where the table agrees with it
+      (`topas._flags_misstate_the_table`); otherwise the named form, so
+      PbSO4's flagged `y` on the mirror is now `y ! 0.25` beside `x S2_x`.
+    - Two pins follow: the cubic `.pcr` round trip reads `b`, `c` back
+      refined, and `test_site_twin_merged`'s hand edit targets the new form.
+    - Four `.pcr` tests for the issue's rows plus a 4h site; all four fail
+      on the pre-fix writer. `docs/docs/reference/foreign-writers.md` and the
+      `.pcr` writer's docstring say what the codewords state.
+  - Review: `/code-review high --fix` found one real defect and fixed it
+    (`8218e4ef5`): an (x, x, z) site with only `z` flagged wrote `x` and `y`
+    refined, since a DOF was held only when one row followed it. It also
+    moved the `.pcr` rows after the propagation-vector refusal. It flagged
+    that a flagged sample width now refines on the `scale=` route too, with
+    its bounds, where before neither route wrote it; that is the `free=`
+    route's behaviour, now pinned by a test. Declined, with reasons: a flag on
+    a tied row whose source is held is dropped without a diagnostic (a rietx
+    fit drops it the same way and says nothing either); the plain TOPAS
+    writer raises the table's refusals only when some flag is set (a
+    structure the table refuses is one rietx cannot fit); with
+    `floating_origin="hold"` the table's origin hold can land on a DOF the
+    flags already hold, leaving the origin free (needs a table change,
+    outside this item).
+  - Measured: MEASUREMENTS
+  - Not needed in the GSAS `.EXP`/`.gpx` writers: GSAS states one flag per
+    cell and one per site's coordinates, each meaning "refine as symmetry
+    permits" (`foreign-writers.md` § GSAS).
+  - Next: the #1853 item closes when the PR merges. Parts B-D still wait on
+    the maintainer's decisions (#722, #723, #721).
 - **2026-12-01** (ghostshift runner, paused on quota; #1853 item only, branch
   `wp1911-topas-stored-free-paths`, no PR yet). Landed `798a6f5b1`: with no
   `free=`, the TOPAS writer reads the stored flags through one
