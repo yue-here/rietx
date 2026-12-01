@@ -50,7 +50,8 @@ The proposal (#759 § 1), taken as the plan on 2026-10-16:
   paper's esd is about: decide whether this WP consumes the caller's `refs=` only, or
   asks 1813's chooser to keep bonded chains (c bonded to b, d to c) above a stated
   conditioning floor (the generality judge's reading, quoted in 1813's handover entry).
-  *Answered in the 2026-12-01 handover entry below: the body never calls `to_zmatrix`.*
+  *Answered in the 2026-12-01 handover entries below: the body never calls `to_zmatrix`,
+  and refinable references come from the caller's bond tree (decided 2026-12-01).*
 - **From [1813](1813-fragment-io.md) (2026-11-16, the PR #1610 review): an atom
   written at 0° or 180° takes its d by distance, not by conditioning.** Its dihedral
   is inert, so `to_zmatrix` takes the earlier atom nearest C as d, and that atom can
@@ -115,7 +116,7 @@ the code as it stands:
   settle: `to_zmatrix`'s default lines (not a bond chain) are not accepted by
   `add_body` as they stand (it validates `ZLine` records, not 1813's tuples), so
   feeding an exported Z-matrix back as a refinable body is a manual step whose
-  esds are about whichever refs the writer chose. Written under "For Michael".
+  esds are about whichever refs the writer chose. Decided in the next entry.
 - *An angle at 0° or 180° over a collinear triple*: **refused, never refined.**
   A free angle on a line whose reference triple is collinear raises
   `RIGID_BODY_COLLINEAR_ANGLE` at stage start (`params/vector.py:5016-5022`; the
@@ -131,13 +132,21 @@ the code as it stands:
   box (`params/vector.py:2131-2138`) is for the other case, an angle strictly
   inside (0, 180) at the anchor, which is kept `ZMATRIX_ANGLE_EDGE` from the
   ends.
-- *For Michael*: should `to_zmatrix`'s default chooser keep bonded chains (c
-  bonded to b, d to c) above a conditioning floor, and should `add_body` take
-  its lines? Recommendation: leave 1813's chooser alone (it is an exporter,
-  its round trip is exact either way) and, if the export-then-refine path is
-  wanted, give the body builder a `to_zmatrix`-shaped entry through
-  `zmatrix_body_from_atoms`, whose chooser already keeps tree chains. Nothing
-  is built here.
+- *Decided (Michael, 2026-12-01)*: `add_body` does not take `to_zmatrix`'s
+  lines, and 1813's chooser stays as it is. The two choosers do two jobs.
+  `to_zmatrix` writes geometry and picks references for conditioning, so its
+  round trip is exact; a refinable internal is read as a bond length, bond
+  angle or torsion with its esd (this WP's Priority line), so its references
+  come from the bond tree the caller declares. Which ring bond the tree leaves
+  out decides what a refined internal moves, and no data settles that, so it
+  stays the caller's (Rule 1, third kind). `to_zmatrix`'s docstring now names
+  the misuse (refining its lines) and points to `zmatrix_body_from_atoms`
+  (Rule 4, a new API's likeliest misuse). Not built: a `Fragment` plus a tree
+  giving `ZLine`s for `add_body(zmatrix=...)`, for a molecule the phase does
+  not hold yet (XYZ, or SMILES once #1617's extra lands). That is the tree
+  walk in `zmatrix_body_from_atoms` factored out, and it waits for a case
+  that needs it (Rule 5, Direction); this WP's acceptance case, acridine from
+  its CIF, has its atoms in the phase.
 
 Checks: see the PR comment of this date.
 

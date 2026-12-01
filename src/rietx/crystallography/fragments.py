@@ -805,6 +805,13 @@ def to_zmatrix(fragment: Fragment, refs=None) -> list[tuple]:
     180° with an inert 0° dihedral, the form :func:`from_zmatrix` accepts
     there, which moves it by at most r·:data:`COLLINEAR_TOL`.
 
+    These references are chosen for the geometry, not for a refinement: r
+    need not be a bond length, nor the dihedral a torsion about a bond.
+    Refining these lines as a body would give esds on those quantities, so
+    a refinable Z-matrix body takes its references from a bond tree the
+    caller declares instead
+    (:func:`rietx.crystallography.bodies.zmatrix_body_from_atoms`, WP-1814).
+
     Refusals (``ValueError``): an atom of species :data:`DUMMY`, which
     :func:`from_zmatrix` would drop; with ``refs`` chosen here, an atom off
     a line every earlier atom lies on (no dihedral reference exists without a
