@@ -76,7 +76,7 @@ from ..schemas.instrument import (
     Instrument,
     ProfileTOF,
 )
-from ..schemas.structure import MOMENT_COMPONENTS, Structure
+from ..schemas.structure import BANK_SIZE_UNITS, MOMENT_COMPONENTS, Structure
 from .derived import DerivedBlock
 
 #: Dot-path suffix of a source line's wavelength row.  One authority for the
@@ -319,13 +319,14 @@ BANK_ABSENT_PATHS: tuple[str, ...] = (
 )
 
 
-#: The unit a ``neutron_tof`` table registers each sample **size** width in.
-#: The schema's ``deg`` and ``deg^2`` are the constant-wavelength reading,
-#: (180/π)·K·λ/L; a white beam has no λ, so on a bank ``lor_size`` holds K/L
-#: in Å⁻¹ and ``gauss_size`` its square
-#: (``model.forward_tof.sample_broadening_terms``).  The strain pair is
-#: λ-free and keeps the schema's unit on both arms (#1548 review, item 12).
-BANK_SIZE_UNITS: dict[str, str] = {"lor_size": "1/A", "gauss_size": "1/A^2"}
+# ``BANK_SIZE_UNITS`` (imported above, defined beside the fields in
+# ``schemas.structure``) is the unit a ``neutron_tof`` table registers each
+# sample **size** width in, and the unit :meth:`ParameterTable.apply_to_models`
+# writes back on the parameter: the schema's ``deg`` and ``deg^2`` are the
+# constant-wavelength reading, (180/π)·K·λ/L; a white beam has no λ, so on a
+# bank ``lor_size`` holds K/L in Å⁻¹ and ``gauss_size`` its square
+# (``model.forward_tof.sample_broadening_terms``).  The strain pair is
+# λ-free and keeps the schema's unit on both arms (#1548 review, item 12).
 
 
 def _bank_absent(instrument: Instrument, path: str) -> bool:
@@ -5356,12 +5357,26 @@ class ParameterTable:
             ) from exc
 
         def _write(p: Parameter, path: str) -> None:
+            before = p.value
             try:
                 p.value = values[path]
             except ValidationError as exc:
                 _refuse(path, values[path], exc)
             if stderr is not None:
                 p.stderr = stderr.get(path)
+            # A size refined on a bank is K/L, and the parameter says so: the
+            # unit the table registered it in goes back with the value, so the
+            # model a bank fit returns is refused on a scan rather than read
+            # there as degrees (#1548's follow-up, ruled 2026-11-26).  On a
+            # scan the registered unit is the parameter's own, so nothing moves.
+            # **Only a size that was zero is relabelled**, since zero is no
+            # width in any unit: a non-zero size stored in degrees is the
+            # caller's contradiction, left as stored for compile_tof_model to
+            # refuse, never a label this table corrects in silence.
+            if path.rpartition(".")[2] in BANK_SIZE_UNITS:
+                unit = self._units.get(path)
+                if unit is not None and p.unit != unit and before == 0.0:
+                    p.unit = unit
 
         for ip, phase in enumerate(structure.phases):
             base = f"phases.{ip}"
