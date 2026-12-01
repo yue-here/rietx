@@ -140,6 +140,57 @@ rule above applies to the form factors.
 
 ### Inherited
 
+- **2026-12-01, from the issue triage (#1907, a bug; its first half in PR #1908): a stage
+  that frees a cell angle releases the flat-moment hold at the answer.** `moment_frame`
+  (`crystallography/magnetic/moments.py`) orthonormalises the allowed basis in the metric of
+  the cell the stage compiled at, while `magnetic_f2` reads the components through the live
+  cell. Once α moves inside the stage, a turn on the frame's coefficient sphere is no longer
+  a rigid rotation, so the answer-time probe (`refine._flat_moment_scan` →
+  `_flat_rotation_axis`) sees the invariant rotation move the pattern by more than
+  `MOMENT_DIRECTION_SUPPORT` (1e-6) and releases the hold. The reporter's synthetic NiO on
+  R-3m:R (BNS 2.7) then reports |m| with no esd or an esd of 554-812 μB, and
+  `MOMENT_UNSUPPORTED` for a modulus measured to 0.5 %. Two expectations: (1) the hold
+  acts whatever cell parameter the stage frees; (2) a singular covariance along a flat
+  rotation is reported beside `FLAT_DIRECTION`, never as `MOMENT_UNSUPPORTED`. PR #1908
+  (mustachefeeling, open) does (1) by rebuilding the frame at the answer's cell
+  (`ParameterTable.reframe_moments_at_values`) and leaves (2) open here; the #1576 guard
+  shares the probe. Checked against the tree at `adc4fcd79`: the three functions and the
+  1e-6 constant are as the issue names them; the NiO table was not re-run. Both
+  expectations are magnetic-path calls, so Mike's under #1075.
+
+- **2026-12-01, from the issue triage (#1826, a bug that raises): `magnetic_supercell`
+  refuses a child cell more than 17 parent cells long on one axis.** `lattice_cosets`
+  (`crystallography/magnetic/supercell.py`) searches an integer box of half-width `span`,
+  grown while `span <= 8`, so one axis holds at most 17 values and a `23a,b,c` cell can never
+  yield its 23 cosets. The `# pragma: no cover - |det P| <= 8^3` beside the raise assumes the
+  multiplicity is spread over three axes. Every commensurate approximant of an incommensurate
+  k along one axis has this shape: for Ca₂CoN₂ (k ≈ (0.566, 0, 0)) the reporter's nearest
+  approximant within 5 % of a line width is 13/23, and the buildable ones (9/16, 4/7) are
+  off by 10-15 %. The same P1 phase stated directly is accepted, so the limit is the coset
+  search alone. Reproduced on `adc4fcd79`: `lattice_cosets` on diag(17, 1, 1) returns 17
+  cosets; diag(18, 1, 1) and diag(23, 1, 1) raise "found 17 integer lattice cosets". The
+  reporter offers two fixes, the Smith (or Hermite) normal form of P, whose diagonal gives
+  the cosets directly, or a box bounded per axis by the cell's extent; the test is `23a,b,c`
+  and `a,b,31c` each returning |det P| cosets. The fix's form is Mike's call under #1075.
+
+- **2026-11-28, from the issue triage (#1832, a bug): `magnetic_supercell` refuses
+  a parent with a co-occupied site and blames the cell transform.** Mn₃ReO₆ in
+  `P 1 21/n 1` (10 K deposit, doi:10.7488/ds/1359) has Re1 (Re, occ 0.817) and
+  Reb (Mn, occ 0.183) at one position, (0, ½, 0). With MAGNDATA 0.551's own
+  transform `2a,2b,c;0,0,0`, the call raises "one orbit … joins atoms from more
+  than one parent site ([5, 6]) … which means the cell transform is wrong".
+  Checked at `02341ffdb`: in `crystallography/magnetic/supercell.py`,
+  `_partition_into_child_orbits` (`:902`) merges the child images of the two
+  co-located atoms through `_same_site`, and the parent-index test (`:936-942`)
+  then fires. The reporter says the same call passes with Reb removed; not
+  re-run here. Co-sited magnetic atoms are already a ruled case elsewhere on
+  this path (WP-1418's 2026-11-19 entry, #1692: the support test reads
+  Σ occ·f·m). The reporter offers two fixes: carry the mixed site through, so
+  each species keeps its own child atoms at the shared positions, or refuse
+  with a message naming the co-occupied site. Which one is a magnetic-path
+  design call, so it is Mike's under #1075. It goes to him on the issue and is
+  not ruled here. Either way the message stops naming the transform for a
+  case the transform did not cause.
 - **From WP-2060 (2026-11-07, PR #1459): an angle's unasked interval can come from a fit that
   missed its minimum, and nothing says so.** Mike's ruling on #1075 withholds a flagged site's
   *modulus* profile when its refits find the data χ² a whole cut or more below the fit; the
