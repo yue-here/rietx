@@ -210,6 +210,11 @@ rebuild piece that touches it, or a WP of its own.
   WP-2200 carried it, merged 2026-11-11 in PR #1517.
 - The pick route takes only `shoulders`; the 2θ range and `flag_contamination` need to reach it.
   WP-2124 added both to the route, and `pick_options` records all three.
+- `/next` has no one-column layout for a narrow window (WP-2214 inventory row 250, `gui/STYLE.md`
+  § Layout and panels). Since WP-2231 the graphs keep their tab strip, so below about 740 px the
+  model panel is drawn under its grip's 360 px floor and its tab strip's `?` box leaves the
+  window (measured at 700 px: the model 319 px wide). No piece owns row 250; the swap's
+  inventory walk reaches it.
 - Right-click on a plot object opens no context menu, and peak edits have no undo, though the
   maintainer adopted both rules on 2026-11-08. R1 builds the context-menu service; R6 owes the
   peak edits' undo. R6 built it in PR #1791 (WP-2240).
