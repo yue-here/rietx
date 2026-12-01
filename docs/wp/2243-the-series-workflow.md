@@ -1,6 +1,6 @@
 # WP-2243 — the series workflow at `/next`: patterns, first fit, run, results, with Trends and Map
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-01 — tasks 9 and 7a in PR #1935; the scrubber placement and Q1-Q3 ruled 2026-12-01; Q4 and the scrubber's visualisation (task 8a) wait on the maintainer
+Milestone: gui-overhaul · Status: 🔄 2026-12-01 — tasks 9 and 7a in PR #1935; the scrubber placement and Q1-Q4 ruled 2026-12-01; the scrubber's visualisation (task 8a) waits on the maintainer
 Depends on: 2240 soft (the workflow frame R6 builds on); 2300 soft (what each pattern refines)
 Priority: P2 2026-11-23 — a feature the open milestone was opened for: R7, the rebuild's last piece before the swap
 
@@ -178,18 +178,20 @@ chosen with its meaning, and his note verbatim. The follow-ups are tasks 3c, 6a 
   **inline, a Plot link at the end of each value**, as built. Each action sits next to the
   value it plots, like the page's other inline links. No note. Ruled by Yue on the
   2026-12-01 questions page. No follow-up.
-
-## Open questions for the maintainer
-
 - **Q4 (2026-12-01, task 9). What does the First fit step's Open in Refinement do when the
   walk's first pattern is not the project's own?** The Refinement workflow fits the
   project's one pattern. A series can start at another file, for example after Order is
-  set to Last to first. The design draws the button without saying what happens then.
-  Options: (a) disable it, with the title "<pattern> is not this project's pattern"; (b)
-  replace the project's pattern with that file, a change to the project that needs its
-  own confirmation; (c) hide the button. Built: (a). Pictures:
-  `docs/wp/2243-screenshots/gui-2-first-fit-stale-light.png` and `-dark.png`; the enabled
-  state is `gui-2-first-fit-done-*.png`.
+  set to Last to first. Chosen: **(a), disable it, with the explanatory title**
+  "<pattern> is not this project's pattern", as built. The other options were (b), replace
+  the project's pattern with that file, a change to the project that needs its own
+  confirmation, and (c), hide the button. Ruled by Yue 2026-12-01 (chat). Grounds: the
+  button stays where the design draws it, and its title says why it does nothing.
+  Pictures: `docs/wp/2243-screenshots/gui-2-first-fit-stale-light.png` and `-dark.png`;
+  the enabled state is `gui-2-first-fit-done-*.png`. No follow-up.
+
+## Open questions for the maintainer
+
+None open. Q4 is ruled (§ Rulings).
 
 ## Non-goals
 
@@ -295,6 +297,10 @@ The piece closes when every task is ticked and the maintainer has looked at its 
 the prototype's (WP-2214 § How the maintainer reviews).
 
 ## Handover log
+
+- **2026-12-01** (PR #1945, docs only) — Yue ruled Q4 in chat: Open in Refinement stays
+  disabled, with its explanatory title, when the walk's first pattern is not the project's.
+  That is what task 9 built, so nothing changes in the code.
 
 - **2026-12-01** — ghostshift runner wp-2243-r8, tasks 9 and 7a; PR #1935. The Series
   workflow at `/next` now has its First fit step. One button fits the walk's first pattern

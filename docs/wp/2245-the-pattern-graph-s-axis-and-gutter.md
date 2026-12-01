@@ -1,6 +1,6 @@
 # WP-2245 — the Pattern graph's empty difference axis and its blank right margin
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-01 — both fixes landed (PR #1822); question 1 ruled (an in-plot legend, and a smaller legend to draw); question 2 waits on the maintainer with a practice brief
+Milestone: gui-overhaul · Status: 🔄 2026-12-01 — both fixes landed (PR #1822); both questions ruled (an in-plot legend and a smaller legend to draw; the √ axis's foot labelled 0); tasks 4-6 build them
 Depends on: —
 Priority: P3 2026-11-24 — two defects on the graph every refinement opens on
 
@@ -60,12 +60,12 @@ No open WP owned the graph: WP-2216 built it and is closed, and the open GUI WPs
   shrink it further and bring them to the maintainer. Each option must keep every phase's row
   of reflection tick marks easy to tell apart. Yue expects more choices to come out of this
   ("there will be some other choices too").
-- [ ] 6. Question 2, once ruled: change `decadeSplits` in both copies of `rxplot.mjs`, or keep
-  it, with a browser case for the foot label.
+- [ ] 6. Question 2 as ruled: label the foot 0. Change `decadeSplits` in both copies of
+  `rxplot.mjs`, with a browser case for the foot label.
 
 ## Questions
 
-For the maintainer, not settled here. Question 1 is ruled; question 2 waits.
+For the maintainer, not settled here. Both are ruled (§ Rulings).
 
 1. **The gutter beside a lone label.** Before a fit, and through the series workflow, the
    gutter holds only "Observed", so 112 px of the pane stays blank beside the plot: 18 % of a
@@ -84,10 +84,11 @@ For the maintainer, not settled here. Question 1 is ruled; question 2 waits.
   further: the legend does take up way too much space. We should be careful about this
   though—I'd like to ensure that e.g. tickmarks can still be easily identified. there will be
   some other choices too". Tasks 4 and 5 carry the ruling and the follow-up.
-- **Question 2, 2026-12-01: not ruled.** Yue asked "best practice?" on the questions page. The
-  brief below answers it.
+- **Question 2, 2026-12-01, the maintainer: label the foot 0** (ruled by Yue 2026-12-01 (chat),
+  after the practice brief below). Keeping the prototype's 1 at the foot was the other option.
+  Grounds: every program and library read labels the foot of a √ axis 0. Task 6 carries it.
 
-### Question 2's practice brief (awaiting Yue; practice survey 2026-12-01)
+### Question 2's practice brief (ruled 2026-12-01; practice survey 2026-12-01)
 
 The rows and sources are in `docs/practice.md` § The foot of a square-root intensity axis.
 
@@ -131,6 +132,9 @@ node --test tests/rxplot.test.mjs tests/watch_core.test.mjs tests/compare_core.t
 WP-2216 (the Pattern graph at `/next`), WP-1461 (the chart module), WP-2243's look of 2026-11-23.
 
 ## Handover log
+
+- **2026-12-01** (PR #1945, docs only) — Yue ruled question 2 in chat: the √ axis's foot is
+  labelled 0. Task 6 builds it.
 
 - **2026-12-01** (PR #1939, docs only) — Yue answered question 1 on the 2026-12-01 questions page:
   the legend moves into the plot below some pane width, and the legend should shrink further while
