@@ -1,9 +1,8 @@
 # WP-2323 — spglib's raise-mode guards outlive spgrep
 
-Milestone: unscheduled · Status: 🔄 2026-12-01 — claimed by @yue-here
+Milestone: unscheduled · Status: ✅ 2026-12-01 — the raise-mode guard tests enter the mode through spglib's env var
 Track: The repo's own process
 Depends on: —
-Priority: P1 2026-12-01 — a required check red on main: spgrep 0.9.0 fails three guard tests on every branch
 
 ## Goal
 
@@ -75,6 +74,31 @@ The tier of each rule this WP adds: none. It changes tests and comments only.
 
 ## Handover log
 
+- **2026-12-01** — closed. spgrep 0.9.0 replaced spglib with moyopy, so
+  importing it no longer switches spglib into raise mode, and three tests that
+  relied on that switch failed on every branch. The guards those tests protect
+  are still needed: spglib reads the mode from `SPGLIB_OLD_ERROR_HANDLING` on
+  every call, and its 3.0 makes raise mode the only mode. The tests now enter
+  raise mode through that variable, in-process, and no longer need spgrep.
+  *Done*: a `spglib_raise_mode` fixture in `tests/conftest.py` sets the
+  variable with `monkeypatch` and first shows a raw spglib call raising; the
+  three tests use it, renamed `..._survives_spglibs_raise_mode`. The comments
+  at the four guard sites, the conftest reset fixture, the isotropy twin's
+  docstring and the `[dev]` comment in `pyproject.toml` now name every route
+  into the mode. `/code-review high --fix` found one overlong docstring line,
+  fixed. *Measured*: each guard mutated once (`SPGLIB_REFUSALS = ()` in
+  `wyckoff.py` and `reduce.py`, the `except` in `magnetic_group` swapped for
+  another exception): all three tests went red with the raw
+  `SpglibCppError: spacegroup search failed`, and back to green restored. The
+  fixture with the variable set to `1` fails with its own message. Fast
+  suite, `[dev]`, darwin/arm64, alone on the machine: 16128 passed, 468
+  skipped, 30 xfailed, about 10 min. passed+skipped did not move by the
+  three renamed tests, which replace three that failed. *Not generalised*:
+  seven more sites catch `SpglibError` with no raise-mode test (`cif.py:472`,
+  `magcif.py:1197`, `subgroups.py:677,1365`, `distortion.py:596`,
+  `isotropy.py:1993,2382`); that note went to WP-1452's Inherited, since its
+  port rewrites every one of them. *Next*:
+  none here.
 - **2026-12-01** — created. No open WP owns this: WP-1452 is the moyopy
   migration and WP-1418 the magnetic engine; neither covers a red required
   check from a dev dependency's release.
