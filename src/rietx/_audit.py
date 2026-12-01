@@ -3151,15 +3151,16 @@ ROWS: tuple[Row, ...] = (
                   "against 9.5 %), GoF fell in all 10, the cell stayed within 1.7 esd "
                   "either way, at 2 more evaluations; it fired in none of 80 stages of "
                   "tests/test_pawley.py and tests/test_extinction_symbol.py"),
-        grounds=("Settled by Claude 2026-11-30 under R7's ruling (WP-2317, 2026-11-27): "
-                 "frozen state stays frozen within a solve, and a stage whose answer has "
-                 "outgrown it re-solves once on state built at the answer.  The overlap "
-                 "groups are such state (built at compile from the start's peaks, "
-                 "forward._overlap_groups).  Kind 1: an answer solved under a restraint "
-                 "grouped for peaks the model no longer draws breaks the restraint's own "
-                 "definition.  No surveyed program groups by width: GSAS-II ties only pairs "
-                 "whose d agree within 1e-4 (GetPawleyConstr), which no width moves, and "
-                 "TOPAS states no rule (docs/practice.md § Structure-free fitting)."),
+        grounds=("Proposed 2026-11-30, awaiting the maintainer's ruling (WP-2317 R10): R7 "
+                 "(2026-11-27) re-solves a stage once on windows built at its answer, and this "
+                 "extends that to the overlap groups, which the compile also freezes from the "
+                 "start's peaks (forward._overlap_groups).  Kind 1 as self-consistency: an "
+                 "answer solved under groups that no longer meet the restraint's own 0.5 FWHM "
+                 "definition.  The grouping rule itself stays rietx's own.  Practice: RIETAN-FP's "
+                 "hybrid step sets |F|^2 equal within RWID x FWHM, and whether it regroups as "
+                 "the widths move is not checked; GSAS-II ties only pairs whose d agree within "
+                 "1e-4 (GetPawleyConstr), which no width moves; TOPAS has no automatic rule "
+                 "(docs/practice.md § Structure-free fitting)."),
         approved="2026-11-30"),
     Row("rietx.schemas.results.StageResult.window_area_tol", "action", tier=2, ambiguity=1,
         evidence=("the record of the closing stage PlanSpec:closing_window_tol runs (that "

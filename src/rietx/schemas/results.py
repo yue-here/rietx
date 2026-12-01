@@ -1211,12 +1211,14 @@ class StageResult(Base):
     #: joint fit, whose runner does not refit.  Writers: ``Refinement``'s two
     #: stage runners.
     window_refit_loss: float | None = None
-    #: the Pawley columns this stage's first solve moved into another overlap
-    #: group or across the data's edge, where the stage was compiled again at
-    #: that answer and solved once more from it (WP-2317).  The equal-split
+    #: the Pawley intensities (one per reflection, or per set of reflections the
+    #: lattice forces to coincide) whose overlap group or on-data flag this
+    #: stage's first solve changed, where the stage was compiled again at that
+    #: answer and solved once more from it (WP-2317).  The equal-split
     #: restraint is grouped by the peaks where the stage compiles, and a stage
-    #: that reshapes the widths otherwise ends under groups for peaks it no
-    #: longer draws.  The record then reads as ``window_refit_loss``'s does.
+    #: that moves or reshapes the peaks otherwise ends under groups for peaks it
+    #: no longer draws.  The record then reads as ``window_refit_loss``'s does,
+    #: and one re-solve serves both, so both can be set.
     #: ``None`` where no such refit ran: another mode, no column moved, a
     #: stage a later one refits (the next compile regroups), a non-finite
     #: stop, or a joint fit.  Writers: ``Refinement``'s two stage runners.
