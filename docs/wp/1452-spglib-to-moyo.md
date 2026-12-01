@@ -97,6 +97,17 @@ spglib convention, as PRs against the migration branch once it exists.
 
 ### Inherited
 
+- **2026-12-01, from WP-2323: spgrep 0.9.0 depends on moyopy, not spglib**, so
+  every `[dev]` environment already installs moyopy (MIT OR Apache-2.0), and
+  importing spgrep no longer changes spglib's error mode. `tests/conftest.py`
+  now has a `spglib_raise_mode` fixture, which sets `SPGLIB_OLD_ERROR_HANDLING=0`
+  and checks spglib raises. Five of the thirteen sites that catch
+  `SpglibError` have a raise-mode test: `wyckoff.py:414`, `reduce.py:322,371`
+  and `operators.py:935,1147`. `operators.py:1015` is untested on purpose (its
+  docstring says no caller can reach it). The other seven have none:
+  `cif.py:472`, `magcif.py:1197`, `subgroups.py:677,1365`, `distortion.py:596`
+  and `isotropy.py:1993,2382`. The port rewrites each, so its refusal test
+  belongs with it; until then spglib 3.0 makes raise mode the only mode.
 - **2026-10-16, from the issue triage (#426): the spglib call-site count is
   now 15 in 8 files, not 14 in 7.**
   `crystallography/representation/distortion.py:546` (PR #950, merged
