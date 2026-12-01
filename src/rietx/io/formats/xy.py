@@ -341,6 +341,12 @@ def read_xy(path: str | Path, *, axis: str | None = None,
     count is out of this check's reach; the axis check in ``read_pattern``
     still sees one landing at or below 0°.
 
+    **A row wider than ``x y σ`` whose first column passes 180° is refused for
+    its width** (issue #1834).  Such a column is no scattering angle, so a
+    failing scan check, or a falling column past 180°, raises ``ValueError``
+    naming the row's width and quoting the row (``_too_wide``).  A wide file
+    whose first three columns read as a scan reads as before.
+
     **A line inside the data that does not read as a row of numbers is
     reported by line** (``PATTERN_ROWS_DROPPED``, issue #897): inside means
     between the first and the last row at the file's column count.  Above the
