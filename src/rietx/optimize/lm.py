@@ -327,7 +327,10 @@ class LinearInequality:
     #: keeps a row it starts inside strictly inside, at most
     #: :data:`INTERIOR_FRACTION` of the way to its face (:meth:`floor`).  The
     #: Stephens cone is such a block: a reflection's width goes as √σ², whose
-    #: slope is infinite on the face (WP-2317).
+    #: slope is infinite on the face (WP-2317).  The Γ_G² floor is a √ too,
+    #: but its face is a clamp at 1e-8 deg², where the slope is finite, and
+    #: landing on it exactly is what ended WP-1938's stalls; it stays exact
+    #: and was not measured interior.
     interior: bool = False
 
     def floor(self, slack: np.ndarray) -> np.ndarray:

@@ -68,7 +68,7 @@ from ..schemas.results import MomentAngleTest
 from . import blocked, lapack
 from .blocked import BlockJacobian
 from .cancel import RefinementCancelled
-from .lm import _ON_FACE, FTOL
+from .lm import FTOL
 from .statistics import DiscardedSubspace
 
 if TYPE_CHECKING:
@@ -1485,6 +1485,15 @@ def _peak_chain_column(model: CompiledModel, table: ParameterTable,
                           values=values)
 
 
+#: the fraction of a Stephens block's largest |σ²| (floored at 1) below which
+#: :func:`_strain_tangent` reads a reflection's σ² at this value, so a
+#: reflection on the cone's face keeps a finite column.  The value of
+#: :data:`.lm._ON_FACE`, the tolerance within which a row reads as on its face.
+#: On brucite + Stephens 1e-9 and 1e-6 give one answer, and with no floor the
+#: displacement stage stopped on the shift test at a χ² 0.14 % higher (WP-2317).
+_STRAIN_TANGENT_FLOOR = 1e-9
+
+
 def _strain_tangent(model: CompiledModel, ip: int, values: dict[str, float],
                     values_p: dict[str, float]) -> np.ndarray | None:
     """Per reflection of phase ``ip``, the factor taking a forward difference
@@ -1501,10 +1510,9 @@ def _strain_tangent(model: CompiledModel, ip: int, values: dict[str, float],
     crawls along the face (WP-2317).
 
     On the face itself the √ has no slope.  σ₀² is read there as no less than
-    ``_ON_FACE`` of the block's largest |σ²| (floored at 1), the tolerance
-    within which :meth:`.lm.LinearInequality.violated` reads a row as on its
-    face.  The slope stays proportional to T, and finite: an unbounded one
-    holds a reflection that reaches the face there.
+    :data:`_STRAIN_TANGENT_FLOOR` of the block's largest |σ²| (floored at 1).
+    The slope stays proportional to T, and finite: an unbounded one holds a
+    reflection that reaches the face there.
 
     ``None`` when the phase has no block or the step moves anything but its
     coefficients.
@@ -1520,7 +1528,7 @@ def _strain_tangent(model: CompiledModel, ip: int, values: dict[str, float],
     s1 = np.array([values_p[prefix + n] for n in S_NAMES], dtype=np.float64)
     mono = np.asarray(cp.strain_monomials, dtype=np.float64)
     var0, var1 = mono @ s0, mono @ s1
-    face = _ON_FACE * max(float(np.max(np.abs(var0), initial=0.0)), 1.0)
+    face = _STRAIN_TANGENT_FLOOR * max(float(np.max(np.abs(var0), initial=0.0)), 1.0)
     moved_by = np.sqrt(np.maximum(var1, 0.0)) - np.sqrt(np.maximum(var0, 0.0))
     with np.errstate(divide="ignore", invalid="ignore"):
         return np.where(moved_by != 0.0,
