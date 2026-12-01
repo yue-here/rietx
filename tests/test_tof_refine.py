@@ -385,19 +385,19 @@ def test_the_schema_version_moved_with_the_field():
     """A new observable field on the result is a ``SCHEMA_VERSION`` bump, and
     the bump comment in ``schemas/common.py`` lists what a consumer sees.
 
-    The readers-and-axis rung was 0.53, and this cut is a 0.61 → 0.62 line,
-    the release cycle's number (``schemas/common.py``'s rule; 1.12.0 shipped
-    0.61, and this is the first change after it): the
+    The readers-and-axis rung was 0.53, and this cut is the 0.62 → 0.63 bump,
+    the release cycle's number (``schemas/common.py``'s rule; 1.13.0 shipped
+    0.62, and this is the first change after it): the
     result's abscissa, the intensity basis, the corrections that follow λ
     across a bank, the four sample widths becoming refinable there, and the
-    γ-polynomial refusal; and an "Also in 0.62" line for the staged
+    γ-polynomial refusal; and an "Also in 0.63" line for the staged
     Lorentzian window tolerance recorded on ``StageResult``/``NodeAction``.
     The number is pinned rather than relaxed on purpose: what this asserts is
     that somebody *noticed*, and a test that accepted any version would assert
     nothing."""
     from rietx.schemas.common import SCHEMA_VERSION
 
-    assert SCHEMA_VERSION == "0.62"
+    assert SCHEMA_VERSION == "0.63"
 
 
 def test_a_result_round_trips_through_json_on_either_axis():
