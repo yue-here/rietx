@@ -516,9 +516,11 @@ class SeriesStep(Base):
     #: refitted cold and independently, no warm start and no neighbour.  Near
     #: 1.0 the step is in the data, near 0 the chain made it, and negative is
     #: a pair that moved the other way, which is neither.  Written only by
-    #: ``SequentialRefinement._verify_steps``, on the ``verify_steps`` largest
-    #: rows; ``None`` everywhere else, and on a verified row whose cold pair
-    #: raised or did not determine the path — "not re-measured", never 0.
+    #: ``SequentialRefinement._verify_steps``, on every row of the
+    #: ``verify_steps`` pattern pairs with the largest steps; ``None``
+    #: everywhere else, and on a verified row whose cold pair raised, did not
+    #: determine the path or whose chain step sat under the noise floor —
+    #: "not re-measured", never 0.
     cold_ratio: float | None = None
 
 
@@ -1727,7 +1729,7 @@ class SeriesResult(Base):
                 # pair did not determine the path.  Naming only the first
                 # tells a caller who already ran it to run it again.
                 lines.append("    steps: none re-measured cold — "
-                             "fit(verify_steps=k) refits the k largest, or "
+                             "fit(verify_steps=k) refits the k largest pairs, or "
                              "their cold pair did not determine the path")
             else:
                 lines.append(f"    steps: {len(verified)} re-measured cold")

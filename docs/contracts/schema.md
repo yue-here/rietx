@@ -806,6 +806,59 @@ attempt's GoF over its seed pattern's, a record that triggers nothing.
 Additive and defaulted to ``None``, the 0.25 → 0.26 rule; an older build
 refuses an entry carrying the key.
 
+Also in 0.62 (issue #193, the time-of-flight profile, spectrum and
+corrections), the first change after 1.12.0 shipped 0.61: a bank is **refined**, the forward half of the 0.52 → 0.53
+entry, and five observable changes land together because they are one
+feature.
+(a) the **result's** abscissa: ``RefinementResult.tof`` added (µs), and
+``RefinementResult.two_theta`` becomes optional, defaulting to ``None``
+rather than to ``[]``.  ``HistogramResult`` is unchanged: a joint fit
+refuses a bank, so nothing would write a histogram's flight time, and the
+field arrives with the joint bank fit (T-5) that writes it.  A consumer reading
+``result.two_theta`` unconditionally now has a ``None`` case — and not only
+on a bank: a result built without curves used to report an empty list,
+which reads as "measured nothing on an angular axis", and now reports
+``None``, "carries no curve" (the WP-1076 honest-empty-state rule).  A
+validator refuses a result carrying both abscissae.
+``RefinementResult.axis``/``.axis_unit``/``.x()`` mirror ``PatternData``'s,
+with a third ``axis`` answer, ``None``, for a curve-less result; ``ticks``
+is stated to be on the result's own abscissa (µs on a bank).
+(b) ``PatternData.intensity_basis``, ``Literal["counts", "density"] | None``
+defaulting to ``None`` ("the file did not say"): on a bank a ``"counts"``
+pattern has its calculated Bragg sum multiplied by the channel width it
+measures from its own abscissa, a ``"density"`` one by nothing, and ``None``
+is refused by name before any work (``schemas.pattern.require_intensity_basis``;
+the reader's ``PATTERN_INTENSITY_BASIS_UNKNOWN`` says so at read).
+The readers set it only where the file declares it.
+(c) what varies with λ inside one bank is evaluated: the declared incident
+spectrum per channel, and specimen absorption and Sabine extinction per
+reflection, so a declared ``phases.*.extinction`` (WP-1944's opt-in) is
+refinable on a bank.
+(d) a phase's four sample widths are refinable on a bank, and the size
+pair changes unit **there only**: ``lor_size`` holds K/L in Å⁻¹ and
+``gauss_size`` its square, because a white beam states no λ.
+(e) ``compile_tof_model`` refuses a Lorentzian width polynomial
+γ(d) = gam0 + gam1·d + gam2·d² that goes negative over the fitted d range,
+by name — the twin of the σ²(d) check.
+**No constant-wavelength number moves**: every new field is read by the
+flight-time forward model and by nothing else.
+
+Also in 0.62 (issue #193, the staged Lorentzian window tolerance):
+``PlanSpec.intermediate_lorentz_window_tol``, defaulting to 1e-2, and
+``StageSpec.lorentz_window_tol``, defaulting to ``None`` ("take the plan's"):
+the per-side area fraction a bank's pseudo-Voigt windows may leave outside
+in the Lorentzian component, in every declared stage but the last, the last
+and the closing stage staying at ``forward_tof.TOF_WINDOW_AREA_TOL``; and
+``StageResult.lorentz_window_tol`` and ``NodeAction.lorentz_window_tol``,
+what a stage ran at and was handed, defaulting to ``None`` ("no Lorentzian
+window sized", and on the node the answer tolerance).  Additive: a record
+written before reads ``None``, and a plan document without the key takes
+the 1e-2 schedule, as one without ``intermediate_ftol`` took 1e-6 at
+0.4 → 0.5.  That default moves a bank's pseudo-Voigt answer by at most
+0.006 esd, ``None`` restores its windows bit for bit, and no
+constant-wavelength or Gaussian-branch number moves.  ``Refinement.fit``
+and ``run_stage`` write both records on every stage.
+
 Also in 0.62 (WP-2081): ``SeriesEntry.held_values``, every path the
 caller held on a pattern with the value it was held at.  Additive and
 defaulted to ``None``, the 0.25 → 0.26 rule; an older build refuses an entry
@@ -840,3 +893,16 @@ group, with the measured sum and its esd.  Additive and defaulted to ``None``,
 the 0.25 → 0.26 rule; an older build refuses a node carrying the key.  In the
 same change a member's ``ReflectionState.stderr`` row reads ``inf``, the
 unmeasured convention, where it read a finite esd.
+
+Also in 0.62 (WP-2317, ruling R6): ``PlanSpec.shift_over_esd_tol``,
+``StageResult.shift_over_esd_tol`` and ``NodeAction.shift_over_esd_tol``, and
+the ``termination`` word ``"shift_over_esd"``.  The plan field defaults to
+0.1, so a stored plan without the key takes the new stop on its next fit; the
+two record fields default to ``None``, the stop every older stage ran, so an
+old node replays as before.  An older build refuses a document carrying any
+of the three keys.
+
+Also in 0.62 (WP-2304): ``PatternData.diagnostics``, what the reader repaired
+or noticed in the file.  Additive and defaulted to empty, the 0.25 → 0.26
+rule; an older build refuses a pattern carrying the key.  It is in no
+fingerprint.
