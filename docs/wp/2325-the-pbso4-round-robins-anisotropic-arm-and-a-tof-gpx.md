@@ -36,7 +36,7 @@ None of the three items blocks that case.
    own output, and `src/rietx/io/CLAUDE.md` forbids adopting it from prose (root CLAUDE.md:
    a foreign format's unit is measured against that format's own reference output).
    `tests/data/gsas2_mn3o4_setting.gpx` holds two POWGEN `PNT` histograms, the fixture.
-   Whether a TOF pattern can then be fitted is #1548's (open), not this WP's.
+   Whether a TOF pattern can then be fitted is #1548's (merged 2026-12-01), not this WP's.
 3. **Private-reader tests.** `tests/test_extinction_gate.py` and `tests/test_readers.py`
    unpickle `gsas2_pbso4.gpx` through `_read_tree` to reach the X-ray histogram;
    `rx.read_pattern(path, scan=1)` returns it with the file's σ once #1482 merges.
