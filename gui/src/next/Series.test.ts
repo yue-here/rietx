@@ -477,6 +477,26 @@ describe("the selected pattern", () => {
     expect(view()!.name).toBe("T0");
   });
 
+  it("asks for a staged pattern only once the server holds the list", async () => {
+    stored = setupOf([pattern("T0", 10), pattern("T1", 20)]);
+    await boot();
+    let release!: () => void;
+    const held = new Promise<void>((r) => (release = r));
+    const first = putSeries.getMockImplementation()!;
+    putSeries.mockImplementationOnce(async (body: any) => { await held; return first(body); });
+    const box = document.querySelectorAll<HTMLInputElement>("input.coord")[0];
+    box.value = "300";
+    box.dispatchEvent(new Event("change", { bubbles: true }));
+    await settle();
+    seriesPattern.mockClear();
+    const loaded = view()!.source.load();
+    await settle();
+    expect(seriesPattern).not.toHaveBeenCalled();
+    release();
+    await loaded;
+    expect(seriesPattern).toHaveBeenLastCalledWith(0, "staged");
+  });
+
   it("follows the pattern being fitted until a row click, and Follow the run resumes", async () => {
     stored = setupOf([pattern("T0", 10), pattern("T1", 20), pattern("T2", 30)]);
     await boot(2, { state: "running", run: { kind: "series" } } as RunState);

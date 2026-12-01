@@ -545,7 +545,10 @@
       // graph asks again then and never on a redraw
       source: { key: `${of}:${index}:${p.upload}:${fit ? `${fit.rwp}:${fit.rung}` : "-"}`
                   + (own ? `:first:${own.rwp}:${own.iterations}` : ""),
-                load: () => loadMember(() => api.seriesPattern(index, of), !!fit) },
+                // a staged pattern is asked for once the server holds the
+                // list: an added file is on the list before its PUT lands,
+                // and asked for sooner the server has no such pattern
+                load: () => wire.then(() => loadMember(() => api.seriesPattern(index, of), !!fit)) },
       name: p.label,
       sub: subText(of === "run" ? xOf(index) : p.x, index, list.length, fit?.rwp ?? own?.rwp,
                    busyHere),
