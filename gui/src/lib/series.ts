@@ -70,8 +70,9 @@ export interface FirstFit {
     index: number; label: string; x: number | null; status: string;
     rwp: number | null; gof: number | null; iterations: number; warnings: number;
     /** why the fit no longer seeds the series: the walk starts at another
-     *  pattern, or the model moved since; null while it does */
-    stale: "pattern" | "model" | null;
+     *  pattern, the model moved since, or the fit diverged or carries an
+     *  error-level code, so a series reads no value from it; null while it does */
+    stale: "pattern" | "model" | "rejected" | null;
   } | null;
 }
 

@@ -696,7 +696,8 @@
            then Run series is, as in the Run step's foot -->
       <button class:ghost={!firstFitBuilt} disabled={few} onclick={() => onstep(1)}>First fit</button>
       <button class:ghost={firstFitBuilt} disabled={!editable || few} onclick={start}
-        title="Run without a first fit: the first pattern starts from the model">Run series</button>
+        title={ffDone ? "The series starts from the first fit"
+          : "Run without a first fit: the first pattern starts from the model"}>Run series</button>
       <span class="muted">{#if reading}Reading {reading}…{:else if few}Needs two patterns{:else if changed}Changed since the last run{:else}{patterns.length} patterns · {walks === 2 ? "two walks" : "one walk"}{/if}</span>
     </div>
   {:else if step === 1}
@@ -728,6 +729,9 @@
           <p class="status">The fit is of {ffFit.label}; the walk now starts at {ffPattern.label}.</p>
         {:else if ffFit?.stale === "model"}
           <p class="status">The model has changed since the fit of {ffFit.label}.</p>
+        {:else if ffFit?.stale === "rejected"}
+          <p class="status">The fit of {ffFit.label} {ffFit.status === "diverged" ? "diverged"
+            : "carries an error"}; the series would start from the model.</p>
         {/if}
       {/if}
       {#if failure}<p class="bad">{failure}</p>{/if}

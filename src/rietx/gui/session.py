@@ -2197,10 +2197,17 @@ class GuiSession:
                                    history=True)
 
             def call(stream, token):
-                result = first.fit(data, mode=p.doc.mode, plan=plan,
-                                   two_theta_limits=limits, events=stream,
-                                   cancel=token, telemetry=p.live_dir,
-                                   label=member.label)
+                try:
+                    result = first.fit(data, mode=p.doc.mode, plan=plan,
+                                       two_theta_limits=limits, events=stream,
+                                       cancel=token, telemetry=p.live_dir,
+                                       label=member.label)
+                except RefinementCancelled as exc:
+                    # the node it names is in the member's tree, as on success
+                    # (:func:`_summarize_first_fit`): the project's working
+                    # state does not stand at it
+                    exc.node_id = None
+                    raise
                 with self._cond:
                     self._series_first = {
                         "key": _member_key(member), "index": at,
@@ -2346,15 +2353,15 @@ class GuiSession:
             # every kind, and a recorder chained onto it would then write the
             # whole eval stream **twice** — precisely the weight that WP exists
             # to control.  ``Project.fit``/``run_stage`` default ``telemetry``
-            # to this project's ``live/`` and the series names it, so for those
-            # three the log still lands there, in a run directory of its own
+            # to this project's ``live/`` and the series and its first fit name
+            # it, so for those four the log still lands there, in a run directory of its own
             # rather than in one log a second writer could interleave.
             #
             # ``index`` and ``extinction`` have no recorder — nothing in
             # ``indexing/`` attaches one — so for them the path *is* the log,
             # and dropping it would have left a GUI indexing run with no
             # on-disk trace at all for ``rietx watch`` to read.
-            records_itself = kind in ("fit", "stage", "series")
+            records_itself = kind in ("fit", "stage", "series", "series_first")
             stream = EventStream(
                 path=None if records_itself else p.live_dir / "events.jsonl",
                 callback=self._push)
@@ -3235,9 +3242,10 @@ class GuiSession:
         ``own`` says whether the walk's first pattern is the project's own
         pattern (the same 2θ and counts), the one case where refining it in
         the Refinement workflow refines that pattern.  ``fit.stale`` is
-        ``"pattern"`` once the walk starts at another pattern and ``"model"``
-        once the project's model has moved since the fit, and a stale fit
-        seeds no series.
+        ``"pattern"`` once the walk starts at another pattern, ``"model"``
+        once the project's model has moved since the fit, and ``"rejected"``
+        for a fit the chain would read no value from; a stale fit seeds no
+        series.
         """
         from ..history.store import fingerprint
 
@@ -3273,8 +3281,13 @@ class GuiSession:
         It applies while the walk still starts at its pattern, read with the
         same options, and the project's model is where the fit started from:
         an edit made since in Refinement would otherwise be dropped silently
-        by a series seeded from the older fit.
+        by a series seeded from the older fit.  A fit the chain would read no
+        value from (``"rejected"``: it diverged or carries an ``error``-level
+        code, :func:`rietx.schemas.sequential._rejected`) seeds nothing either,
+        as a series seeds no successor from one.
         """
+        from ..schemas.sequential import _rejected
+
         with self._cond:
             first = self._series_first
         if first is None:
@@ -3285,6 +3298,8 @@ class GuiSession:
             return first, "pattern"
         if first["head"] != p.refinement._head_id:
             return first, "model"
+        if _rejected(first["result"]):
+            return first, "rejected"
         return first, None
 
     def _series_read(self, member):
@@ -3448,8 +3463,11 @@ class GuiSession:
             member = setup.members[pattern]
             with self._cond:
                 first = self._series_first
-            if first is not None and first["key"] == _member_key(member):
-                # the First fit of this file (task 9), drawn as it was fitted
+            if (first is not None and pattern == _walk_start(setup)
+                    and first["key"] == _member_key(member)):
+                # the First fit of this file (task 9), drawn as it was fitted,
+                # while the walk starts at it: the step and the selection's
+                # subtitle say so for that place alone
                 res = first["result"]
                 data, limits = first["data"], first["limits"]
                 return curve_arrays(

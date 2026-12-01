@@ -4145,10 +4145,19 @@ def test_a_first_fit_seeds_the_series_from_its_result(blank, tmp_path,
     status, _ = client.post("/api/series/run", {"plan": SERIES_PLAN})
     assert _wait_idle(client)["run"]["status"] == "completed"
     assert client.get("/api/series/result")[1]["first_fit"] is False
+    # nor is its curve drawn at the place it no longer starts
+    assert "first_fit" not in _packed(
+        client, "/api/series/curves?pattern=0&of=staged").header
 
-    # back at the first pattern, an edit to the model stales it too
+    # back at the first pattern, a fit the chain would reject seeds nothing
     assert client.put("/api/series", {"direction": "forward"})[0] == 200
     assert client.get("/api/series")[1]["first_fit"]["fit"]["stale"] is None
+    kept = session._series_first["result"]
+    session._series_first["result"] = kept.model_copy(update={"status": "diverged"})
+    assert client.get("/api/series")[1]["first_fit"]["fit"]["stale"] == "rejected"
+    session._series_first["result"] = kept
+
+    # and an edit to the model stales it too
     a = project.refinement.structure.phases[0].cell.a.value
     assert client.patch("/api/params", {"values": {"phases.0.cell.a": a + 1e-3}})[0] == 200
     assert client.get("/api/series")[1]["first_fit"]["fit"]["stale"] == "model"
