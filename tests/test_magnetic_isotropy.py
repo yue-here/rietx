@@ -1957,8 +1957,8 @@ def test_identify_refuses_the_same_way_in_both_spglib_error_modes():
     """Under ``spglib.error.OLD_ERROR_HANDLING = False`` spglib **raises** where
     it used to return ``None``; spgrep 0.7-0.8 set that at import (0.9.0 no
     longer imports spglib, WP-2323).  Before 2026-09-06
-    :func:`~.operators.identify` leaked a ``SpglibError`` in that mode where its docstring promises a ``ValueError``
-    naming the unmatched entries — found on the merged magnetic-engine tree,
+    :func:`~.operators.identify` leaked a ``SpglibError`` in that mode where
+    its docstring promises a ``ValueError`` naming the unmatched entries — found on the merged magnetic-engine tree,
     where the operators and irreps test files first shared an xdist worker and
     three tests failed on gw4 alone.  The fix is in ``operators.py`` (catch the
     exception as well as the ``None``); this test asserts the refusal is the
