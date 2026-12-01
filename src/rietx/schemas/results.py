@@ -2720,7 +2720,9 @@ class RefinementResult(Base):
     #: (WP-2075) — see :class:`FitRange`.  Written by ``Refinement.fit`` and
     #: ``run_stage``, the places the whole
     #: :class:`~rietx.schemas.pattern.PatternData` is at hand; ``None`` for
-    #: any other result and for one written before 0.62.
+    #: any other result, for a time-of-flight bank's (its cuts are in
+    #: microseconds, and the record is in 2θ degrees), and for one written before
+    #: 0.62.
     fit_range: FitRange | None = None
 
     # Per-histogram slices of a multi-histogram joint refinement (WP-0308);

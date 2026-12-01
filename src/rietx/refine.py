@@ -7529,6 +7529,11 @@ class Refinement:
             model_reflections,
         )
 
+        if data.two_theta is None:
+            # a time-of-flight bank's cuts are in microseconds, and the record
+            # is in 2θ degrees (``FitRange``): unmeasured is ``None``, never a
+            # figure on the wrong axis
+            return
         fit_range = fit_range_record(data, two_theta_limits)
         if fit_range.outside:
             answer = table.decode(theta)

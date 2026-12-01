@@ -510,3 +510,26 @@ def test_an_uncut_pdcif_without_the_pattern_keeps_its_step(uncut):
     _ref, result = uncut
     pairs = dict(pattern_items(result, 0.4139)[0])
     assert "_pd_meas_2theta_range_inc" in pairs
+
+
+def test_a_time_of_flight_bank_records_no_fit_range():
+    """A bank's cuts are in microseconds and ``FitRange`` is in 2θ degrees, so
+    its result leaves the record at ``None`` (unmeasured) instead of reaching
+    for an angle the pattern does not have.
+
+    The likeliest misuse of the record is to ask it of a bank: before this,
+    every time-of-flight ``fit`` raised ``ValueError`` from ``PatternData.tt()``
+    inside ``fit_range_record``, the first thing ``fit`` did with the pattern
+    after the solve.
+    """
+    from tests.test_tof_refine import A_GEN, TZERO_GEN, _synthetic_pattern, bank, silicon
+
+    structure = silicon(a=A_GEN)
+    structure.phases[0].scale.value = 6.0
+    instrument = bank(tzero=TZERO_GEN)
+    instrument.background.coefficients[0].value = 40.0
+    ref = rx.Refinement(structure, instrument, history=False)
+    result = ref.fit(_synthetic_pattern(),
+                     plan=rx.RefinementPlan(stages=[
+                         rx.Stage("scale", ["phases.*.scale"])]))
+    assert result.tof and result.fit_range is None

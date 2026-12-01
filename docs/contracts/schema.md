@@ -901,8 +901,17 @@ the 1e-2 schedule, as one without ``intermediate_ftol`` took 1e-6 at
 constant-wavelength or Gaussian-branch number moves.  ``Refinement.fit``
 and ``run_stage`` write both records on every stage.
 
+Also in 0.63 (WP-2329, the hkl of each absent line):
+``LeBailValidation.predicted_but_absent_hkl``, the reflection each entry of
+``predicted_but_absent_two_theta`` is, paired with it by index and checked
+to the same length.  A line the screen merged carries its first member.
+Additive and defaulted to ``None``, the 0.25 → 0.26 rule, so a record
+written before reads "not recorded"; an older build refuses a record
+carrying the key.  ``validate_by_lebail`` writes it on both of its paths.
+
 Also in 0.63 (WP-2075): ``RefinementResult.fit_range``, the file's range,
 the limits and excluded regions asked for and applied, and what lies past
 each cut (:class:`~rietx.schemas.results.FitRange`).  Additive and defaulted
-to ``None``, the 0.25 → 0.26 rule; an older build refuses a result carrying
-the key.
+to ``None``, the 0.25 → 0.26 rule, and left ``None`` by a time-of-flight
+bank's fit (its cuts are in microseconds, the record in 2θ degrees); an older
+build refuses a result carrying the key.
