@@ -4601,8 +4601,11 @@ def from_structure(structure: Structure, *,
     block), and a non-finite wavelength, weight or width, each by its field.
 
     The codewords state the stored ``vary`` flags as one ``ParameterTable``
-    reads them (:func:`~.topas_refined.stored_rows`, #1853), because FullProf
-    imposes no cell or site tie from the space group itself. Every free
+    reads them (:func:`~.topas_refined.stored_rows`, #1853), as the TOPAS
+    writer does. FullProf 8.20 applies the Laue class's cell constraints
+    itself (measured, `docs/docs/switching/fullprof.md`); whether it
+    constrains a special position's coordinates itself is not measured, so
+    the file states the site ties. Every free
     parameter gets its own codeword number (``10 * n + 1``, `n` counting up
     from 1). A value the table ties to one free source shares that source's
     number, with the tie's coefficient as the multiplier: a tetragonal ``b``
@@ -4773,8 +4776,8 @@ def from_structure(structure: Structure, *,
         the row at ``path``, read through the table's rows (#1853): a free row
         is its own p, a row the table ties to one free source shares that
         source's p with the tie's coefficient as m, and anything else is held
-        (0). A tetragonal ``b`` thus shares ``a``'s codeword, as FullProf
-        needs, since it imposes no cell tie from the space group itself."""
+        (0). A tetragonal ``b`` thus shares ``a``'s codeword, the form a
+        hand-written file uses, and a 4h site's ``y`` shares its ``x``'s."""
         row = rows[path]
         if row.tie is None:
             terms = [(path, 1.0)] if row.vary else []
