@@ -859,6 +859,12 @@ fit runs 30.6-31.4 s.
 - Stephens and FAP acceptance plus `test_cross_backend.py` (`[dev,jax]`):
   243 passed, 132 skipped, 2 xfailed.
 - Vale over the manual and tutorials: 0 errors.
+- On the tree merged with main again (`40ebfbcf9`, after main's TOF work
+  touched `least_squares.py` and `lm.py`): fast suite 16717 passed, 278
+  skipped, 31 xfailed, none failed, in 552 s. The audit failure is gone
+  with the judge's approvals. Acceptance and cross-backend rows 243
+  passed, 132 skipped, 2 xfailed. The two 41° fits take 31 and 13
+  evaluations again, at 30.6 s and 20.8 s (one run each).
 
 **Generality** (the judge's verdicts, unedited):
 
