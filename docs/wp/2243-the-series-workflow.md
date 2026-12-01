@@ -1,6 +1,6 @@
 # WP-2243 — the series workflow at `/next`: patterns, first fit, run, results, with Trends and Map
 
-Milestone: gui-overhaul · Status: 🔄 2026-11-24 — Patterns, Run, Results, the selected pattern, Trends and Map built (PRs #1794, #1820, #1825, #1823); Q1-Q3 and the scrubber placement wait on the maintainer
+Milestone: gui-overhaul · Status: 🔄 2026-12-01 — claimed by @yue-here (ghostshift runner, tasks 9 and 7a); Q1-Q3 and the scrubber placement wait on the maintainer
 Depends on: 2240 soft (the workflow frame R6 builds on); 2300 soft (what each pattern refines)
 Priority: P2 2026-11-23 — a feature the open milestone was opened for: R7, the rebuild's last piece before the swap
 
