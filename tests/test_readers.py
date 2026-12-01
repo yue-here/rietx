@@ -637,6 +637,22 @@ def test_utf16_text_without_a_mark_is_named_as_utf16(tmp_path):
     assert "delete the NUL" not in message
 
 
+def test_a_nul_far_along_its_line_stays_inside_the_quoted_line(tmp_path):
+    """A long line is cut to fit the message.  The cut keeps the NUL in view,
+    since the NUL is what the quote is there to show."""
+    p = tmp_path / "long.dat"
+    p.write_bytes(b"! " + b"x" * 80 + b"\x00 tail\n"
+                  + b"".join(f"{10 + 0.1 * i:.2f} {100 + i}\n".encode()
+                             for i in range(20)))
+
+    with pytest.raises(ValueError) as refusal:
+        rx.read_pattern(p)
+    message = str(refusal.value)
+
+    assert "on line 1 ('…" in message
+    assert "xx\\x00 tail')" in message
+
+
 def test_a_wide_ascending_column_past_180_keeps_the_axis_refusal(tmp_path):
     """Only a falling first column is the width's symptom.  A rising one past
     180° may be a flight time, and the axis refusal says how to declare one."""

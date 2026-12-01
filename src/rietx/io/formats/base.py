@@ -842,10 +842,9 @@ def binary_note(h: Head) -> str:
     line = len(_LINE_BREAK.findall(raw, 0, first)) + 1
     start = max(raw.rfind(b"\n", 0, first), raw.rfind(b"\r", 0, first)) + 1
     brk = _LINE_BREAK.search(raw, first)
-    text = raw[start:len(raw) if brk is None else brk.start()]
-    shown = text.decode(h.encoding, errors="replace")
-    if len(shown) > 60:
-        shown = shown[:59] + "…"
+    end = len(raw) if brk is None else brk.start()
+    shown = _around(raw[start:first].decode(h.encoding, errors="replace"),
+                    raw[first:end].decode(h.encoding, errors="replace"))
     count = ("1 NUL byte, at" if n == 1 else f"{n} NUL bytes, the first at")
     return (f": its {span} bytes hold {count} offset {first}, on line {line} "
             f"({shown!r}), and no other control character. A NUL marks a "
@@ -853,6 +852,24 @@ def binary_note(h: Head) -> str:
             f"text, delete the NUL{'' if n == 1 else 's'} and read it again"
             + ("" if n == 1 else ". A run of NULs can also mark a write that "
                "was cut off, so compare the file with its source first"))
+
+
+def _around(before: str, after: str, width: int = 60) -> str:
+    """``before + after`` cut to ``width`` characters, ``after``'s start kept in view.
+
+    ``after`` starts at the NUL :func:`binary_note` quotes its line for.  A cut
+    from the line's start alone dropped a NUL past column 59 from the quote.
+    Each cut end carries an ellipsis.
+    """
+    if len(before) + len(after) <= width:
+        return before + after
+    lead = min(len(before), max(width // 2, width - len(after)))
+    if lead < len(before):
+        before = "…" + before[len(before) - lead + 1:]
+    room = width - len(before)
+    if len(after) > room:
+        after = after[:room - 1] + "…"
+    return before + after
 
 
 def decode(raw: bytes) -> tuple[str, str, bool]:
