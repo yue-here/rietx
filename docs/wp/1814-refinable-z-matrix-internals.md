@@ -50,6 +50,7 @@ The proposal (#759 § 1), taken as the plan on 2026-10-16:
   paper's esd is about: decide whether this WP consumes the caller's `refs=` only, or
   asks 1813's chooser to keep bonded chains (c bonded to b, d to c) above a stated
   conditioning floor (the generality judge's reading, quoted in 1813's handover entry).
+  *Answered in the 2026-12-01 handover entry below: the body never calls `to_zmatrix`.*
 - **From [1813](1813-fragment-io.md) (2026-11-16, the PR #1610 review): an atom
   written at 0° or 180° takes its d by distance, not by conditioning.** Its dihedral
   is inert, so `to_zmatrix` takes the earlier atom nearest C as d, and that atom can
@@ -88,6 +89,57 @@ The proposal (#759 § 1), taken as the plan on 2026-10-16:
 - Issue #759.
 
 ## Handover log
+
+### 2026-12-01 — main merged; the two inherited entries answered
+
+`origin/main` (08a259d3, with 1813's #1610) is merged. The one conflict was
+`src/rietx/crystallography/fragments.py`, two constant blocks after
+`COLLINEAR_TOL`: both stay (1813's `_DUMMY_ADVICE`, this WP's `ZMATRIX_R_FLOOR`
+and `ZMATRIX_ANGLE_EDGE`). The answers to the two `### Inherited` entries, from
+the code as it stands:
+
+- *`refs=` in `to_zmatrix`*: **no, this WP never calls `to_zmatrix`.** Nothing
+  in `src/` outside `fragments.py` does (`grep -rn to_zmatrix src`), so a
+  caller's `refs=` has no path into a body. A body's references are its
+  `ZLine.b`, `.c`, `.d` (`schemas/structure.py:799-828`), and they come from
+  one of two places. `add_body(zmatrix=...)` takes them as the caller wrote
+  them (`crystallography/bodies.py:299-304`; they are the `refs` of
+  `zmatrix_points`, `ZLine.refs()`). `zmatrix_body_from_atoms` chooses them from
+  the caller's bond `tree`, not by 1813's chooser: b is the atom's parent in the
+  tree (`bodies.py:222`), c is b's parent (`bodies.py:228`), and d is the first
+  earlier atom (parent of c, then b's neighbours, then the rest) whose b, c, d
+  sine clears `COLLINEAR_TOL` (`bodies.py:235-238`). So a refined dihedral is a
+  torsion about a bond whenever the tree and the geometry allow it, which is the
+  second option of the inherited entry, kept in the body builder and not in
+  `to_zmatrix`. The gap is narrow and is a design choice the code does not
+  settle: `to_zmatrix`'s default lines (not a bond chain) are not accepted by
+  `add_body` as they stand (it validates `ZLine` records, not 1813's tuples), so
+  feeding an exported Z-matrix back as a refinable body is a manual step whose
+  esds are about whichever refs the writer chose. Written under "For Michael".
+- *An angle at 0° or 180° over a collinear triple*: **refused, never refined.**
+  A free angle on a line whose reference triple is collinear raises
+  `RIGID_BODY_COLLINEAR_ANGLE` at stage start (`params/vector.py:5016-5022`; the
+  lines are found at the anchor by `ZMatrixMap.on_line`,
+  `params/bodies.py:206-208`), and a free dihedral on a line at exactly 0° or
+  180° raises `RIGID_BODY_INERT_DIHEDRAL` (`params/vector.py:5011-5015`). The
+  test is `tests/test_zmatrix_body.py:446`
+  (`test_an_inert_dihedral_and_a_pinned_angle_are_refused`: line 4 of `BENT`
+  sits over the collinear C3, C0, C1 and both refusals fire). The inherited
+  entry's alternative, taking d by the best-sine rule, is what
+  `zmatrix_body_from_atoms` already does (`bodies.py:235-238`), so a body built
+  from atoms has such a line only when no earlier atom opens the triple. The
+  box (`params/vector.py:2131-2138`) is for the other case, an angle strictly
+  inside (0, 180) at the anchor, which is kept `ZMATRIX_ANGLE_EDGE` from the
+  ends.
+- *For Michael*: should `to_zmatrix`'s default chooser keep bonded chains (c
+  bonded to b, d to c) above a conditioning floor, and should `add_body` take
+  its lines? Recommendation: leave 1813's chooser alone (it is an exporter,
+  its round trip is exact either way) and, if the export-then-refine path is
+  wanted, give the body builder a `to_zmatrix`-shaped entry through
+  `zmatrix_body_from_atoms`, whose chooser already keeps tree chains. Nothing
+  is built here.
+
+Checks: see the PR comment of this date.
 
 ### 2026-11-18 — a restraint on a Z-matrix body is not reported
 
