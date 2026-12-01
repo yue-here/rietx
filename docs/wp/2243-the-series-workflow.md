@@ -298,7 +298,7 @@ the prototype's (WP-2214 § How the maintainer reviews).
 
 ## Handover log
 
-- **2026-12-01** (PR #PRNUM, docs only) — Yue ruled Q4 in chat: Open in Refinement stays
+- **2026-12-01** (PR #1945, docs only) — Yue ruled Q4 in chat: Open in Refinement stays
   disabled, with its explanatory title, when the walk's first pattern is not the project's.
   That is what task 9 built, so nothing changes in the code.
 
