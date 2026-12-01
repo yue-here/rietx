@@ -612,10 +612,12 @@ def test_a_variable_with_no_unit_is_stepped_by_the_width_it_drives():
 
 
 @pytest.mark.xfail(strict=True, reason=(
-    "WP-2317, open: _STRAIN_TANGENT_FLOOR is scaled by the block's largest sigma^2, "
-    "so rutile's (00l) at 1e-8 read at the floor and the column is not the slope. "
-    "A floor per row keeps this test but ended contributor 5 at a chi2 1.5 % "
-    "higher (handover, 2026-12-01)"))
+    "WP-2317, kept: _STRAIN_TANGENT_FLOOR is scaled by the block's largest sigma^2, "
+    "so rutile's (00l) at 1e-8 of it read at the floor and the column is not the slope. "
+    "Every floor scaled per row that passes this test failed elsewhere: one ended the "
+    "user's contributor 5 fit at a chi2 1.5 % higher, and one gave brucite's first "
+    "block column 3e10 times its central difference at the answer, a row on the face "
+    "having no scale of its own (handover, 2026-12-01, second session)"))
 def test_a_stephens_column_near_the_cone_face_is_the_slope_not_the_secant():
     """WP-2317: Λ(hkl) goes as √σ²(hkl), so a forward difference across a
     reflection close to the face reads the secant, which is not the slope.
