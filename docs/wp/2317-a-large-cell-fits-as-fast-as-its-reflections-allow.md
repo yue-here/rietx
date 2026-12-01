@@ -1,6 +1,6 @@
 # WP-2317 — a large cell fits as fast as its reflections allow: the case, the bar, and the rulings in the way
 
-Milestone: unscheduled · Status: 🔄 2026-12-01 — the cone-crawl fix (157 → 31 and 117 → 13 evaluations on the user's 41° fits) gated on the final tree and in review as PR #PRNUM; the early-stop branch (R10) re-measures on top of it; R9 ruled C, reducing to A; R0, R2, R3 and R5-R7 ruled, R4 unruled; the joint re-solve, jax and R6's record field open
+Milestone: unscheduled · Status: 🔄 2026-12-01 — the cone-crawl fix (157 → 31 and 117 → 13 evaluations on the user's 41° fits) gated on the final tree and in review as PR #1944; the early-stop branch (R10) re-measures on top of it; R9 ruled C, reducing to A; R0, R2, R3 and R5-R7 ruled, R4 unruled; the joint re-solve, jax and R6's record field open
 Track: A large cell
 Depends on: —
 Priority: P2 2026-11-27 — the scoping WP of a track the maintainer opened for a user at the wall (slowdowns on a large cell); 2314, 2315 and 2316 read its case, its bar and its rulings
@@ -740,7 +740,7 @@ what it costs here.
       others, so C reduces to A. A warm refit from the endpoint passes
       TOPAS's Rwp in three evaluations: the stage stops early, and the cone
       only slows the tail.*
-      *Done 2026-12-01 (cone-crawl runners 1-2, PR #PRNUM): the crawl was the
+      *Done 2026-12-01 (cone-crawl runners 1-2, PR #1944): the crawl was the
       square root's cusp at the face; interior cone rows and the √'s tangent
       cut the width stage 157 → 31 and 117 → 13 evaluations.*
 - [ ] `backend="jax"` on the three bench cases once, under a runaway guard: wall,
@@ -771,7 +771,7 @@ what it costs here.
 
 ## Handover log
 
-### 2026-12-01 (2nd session) — the cone-crawl fix gated on the final tree; the floor stays per block, and a cone row stopped short no longer reads as an answer on the face (cone-crawl runner 2; PR #PRNUM)
+### 2026-12-01 (2nd session) — the cone-crawl fix gated on the final tree; the floor stays per block, and a cone row stopped short no longer reads as an answer on the face (cone-crawl runner 2; PR #1944)
 
 The solver fix for the Stephens stage's crawl is now gated on the tree
 merged with main and is up for review. On the user's two 41° fits the
@@ -924,7 +924,7 @@ Counts under the new `CONSTRAINT_ACTIVE` rule were measured on the four
 user fits (above), and all four still fire.
 
 **Next.**
-1. The maintainer reviews PR #PRNUM before it merges: it changes solver
+1. The maintainer reviews PR #1944 before it merges: it changes solver
    behaviour and moves converged values and esds (the tables above).
 2. After it lands, re-measure `wp2317-stephens-early-stop` (decision R10)
    on top of it, against the contributor 2 figures above.
