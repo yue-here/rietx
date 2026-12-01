@@ -1,6 +1,6 @@
 # WP-2329 — the candidate check's absent lines as tick indices, and an overrule the refits keep
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-01 — claimed by @yue-here (ghostshift runner)
+Milestone: gui-overhaul · Status: 🔄 2026-12-01 — both served (PR #1943); whether `peaks.json` may carry the overrule waits on the maintainer
 Depends on: —
 Priority: P3 2026-12-01 — two server defects under the indexing workflow at `/next`; a person can work around both (match by eye, re-tick a line), and neither moves a fitted number
 
@@ -100,8 +100,8 @@ carries a person's decision across a refit, as WP-1027's rule already does for
 - [x] 1. `LeBailValidation.predicted_but_absent_hkl`: each absent line's hkl, paired by index with `predicted_but_absent_two_theta`, written on both of `validate_by_lebail`'s paths; `None` on a record that predates it or a failed check. Schema note under 0.63.
 - [x] 2. `index_ticks` serves `absent`: indices into its own arrays of the primary-line ticks in an absent line's Laue orbit; `None` when the candidate carries no check or the check recorded no hkl. Test: positions 0.3° off and hkl given as other Laue equivalents still mark exactly the right ticks. Measured end to end on the Si synthetic (`tests/test_indexing_screen.py`'s `si`): 138 of 138 absent lines over four candidates (cF, cP 2a₀, hR, tI) each mark exactly one tick, the largest gap between a marked tick and its check position 0.0034°.
 - [x] 3. The overrule is kept: `set_flags` records the machine flags a person removes (either verb), the refits never put one back on that component, and a person listing one again withdraws it. Stored per component in `peaks.json`'s group state beside `from_reseed`, served on each payload row as `overruled`. Tests: an overrule survives its own group's counted refit and another group's refit (fails on `main`: `duplicate_line` returns and the line is unusable); the `flags` form (an `.rxt` flag edit) is served as `overruled` and kept off through a refit; a group state stored without the key loads, and one nobody overruled is written without it. Measured on `FAP.XRA` (12 lines overruled one after another, each followed by another group's refit and a fresh refit of its own): no component holds a flag it overruled, against 10 of 12 lines back to unusable on `main`.
-- [ ] Tests: `test_gui_manual.py` and `test_manual_api.py` pass; no route is added or renamed.
-- [ ] Skill: none expected. The skill drives the python API; `predicted_but_absent_hkl` is a field an agent reads beside the positions it already reads.
+- [x] Tests: `test_gui_manual.py` and `test_manual_api.py` pass; no route is added or renamed. The ticks route gained `absent` and each peaks row `overruled`; the field is documented on the indexing evidence page, since the indexing reference sits at its 50 000-character twin cap.
+- [x] Skill: none. The skill drives the python API and names neither absent field; `predicted_but_absent_hkl` sits beside the positions in the generated reference.
 
 ## Acceptance
 
@@ -118,5 +118,102 @@ carries a person's decision across a refit, as WP-1027's rule already does for
 - de Wolff (1968), *J. Appl. Cryst.* **1**, 108 (the screen's window).
 
 ## Handover log
+
+### 2026-12-01 — both served; the stored overrule is a format change for the maintainer
+
+The GUI can now say exactly which of a candidate's tick marks are the lines the
+candidate check found missing. Before, the check gave positions in its own
+frame, about 0.01° off the ticks, and a page could only guess the nearest tick.
+Each missing line now carries its reflection, and the ticks route names the
+tick by that reflection. Separately, a person who ticks "use" on a line the
+picker had flagged no longer loses that decision at the next refit: on the
+fluorapatite pattern a refit used to put the flag back on 10 of 12 such lines.
+The overrule is now stored with the peak list. That storage adds a key to a
+project file, which the maintainer rules on before this merges.
+
+**Question for the maintainer: may `peaks.json` carry the overrule?**
+
+1. *The decision.* Whether the stored peak list gains a per-line record of the
+   flags a person overruled. Trigger: a stored-format change.
+2. *Why it matters.* When a person ticks "use" on a line the picker flagged
+   (as a duplicate, say), rietx removes the flag. Each later edit refits the
+   line's group and recomputes its flags from the fit, so the flag came back
+   and the line was silently "not used" again (10 of 12 lines on `FAP.XRA`).
+   To keep the decision across edits, rietx has to remember it between them,
+   and the edits reload the peak list from `peaks.json` each time. The record
+   also lets the page say "used by you over: duplicate line" after a restart.
+   Moderate: it costs a person repeated re-ticking, and moves no fitted number.
+3. *Aim.* A GUI user's hand corrections to the peak list stick, as WP-1027's
+   rule already promises for an excluded line.
+4. *Options.*
+   - (A) As built: each group's state in `peaks.json` gains `overruled`, one
+     list per line, written only where a person overruled something. A list
+     nobody overruled is byte-identical in shape to today's. An older rietx
+     opening a project that has one fails on the peak list with a bare
+     `TypeError` rather than a named refusal. Undone by reverting one commit.
+   - (B) A, plus `PEAKS_FORMAT_VERSION` "2" and a named refusal of a newer
+     version. Older builds do not read the version, so this protects only
+     builds after this one. About ten lines.
+   - (C) Keep the overrule in the running session only. No format change; it
+     survives refits but not a restart, and it is a second record beside
+     `peaks.json`.
+   - (D) Do nothing: revert the third item. The refits keep undoing overrules.
+   - Dropped: a field on the library's `ObservedPeak`, since the overrule is
+     an act of the GUI's editor and the python API would carry it empty.
+5. *Practice.* Recall, not checked this session: GSAS-II keeps its indexing
+   peak list's per-peak "use" flags in the project file, so a person's choice
+   persists. No program surveyed in `docs/practice.md` was checked for an
+   overrule record.
+6. *Recommendation.* (A), a lean. The crux is the cost of the format change,
+   and it falls to A because the key appears only once a person overrules a
+   line, and rietx's few users are in direct contact (an older build is a
+   reinstall away). B would win if old project folders circulate between
+   machines with different rietx versions.
+
+**Done.** Items 1-3 and the review fixes, as ticked. Item 1 bumps the schema to
+0.63 (first change since 1.13.0 shipped 0.62); open PR #1941 bumps to 0.63 too,
+so whichever merges second keeps the number and turns its note into an
+"Also in 0.63" line. `/code-review high --fix` made two fixes (8c668677c): the
+manual's entry for the new field, which three manual tests had caught, and
+`from_reseed` stored in ascending 2θ in `pick()` and `_absorb`, the order
+`_components` reads it back in (the same defect the overrule list had while
+written; a component crossing its neighbour put the reseed provenance on the
+wrong line). Three findings declined: a merged absent line marks only its first
+member's tick (the field records one hkl per line by design, as the
+prototype's one mark per line); a flag a person typed and then deleted is
+held off like a machine flag (no per-flag provenance exists; the docstring
+now says so); `peaks.json`'s format version (the question above).
+
+**Measured.** End to end on the Si synthetic of `tests/test_indexing_screen.py`:
+138 of 138 absent lines over four candidates (cF, cP 2a₀, hR, tI) mark exactly
+one tick each; largest gap between a marked tick and its check position
+0.0034°. Overrule on `FAP.XRA` (whole pattern, 186 lines; 12 overruled one
+after another, each followed by a refit of another group and a fresh refit of
+its own): on `main` `feff1a731` 10 of 12 regain an unusable flag; on this
+branch no line carries a flag it overruled. Eleven of the twelve records
+survive; the twelfth is lost in a fresh refit of a group whose two components
+sit at one 2θ (64.33°), where `_refit_fresh`'s carry mapping treats re-seeded
+components as new. That mapping carries `excluded` and `origin` the same way;
+not generalised here. Fast suite on the merged tree (`[dev]` venv,
+darwin/arm64, run alone under the serial lock): 2 failed, 16 506 passed, 475 skipped, 30 xfailed in 8 min 43 s. Added tests: four
+(three in `test_gui_peaks.py`; the validator test in `test_indexing_screen.py`,
+plus assertions added to an existing one there), 0.68 s together. The two
+failures were both this branch's: `test_tof_refine.py` pins the schema number
+(moved to 0.63), and the twin of `reference/indexing.md` passed its 50 000-
+character cap with the new row (main sits about 26 characters under it), so the
+field moved to `indexing-evidence.md` beside the other `LeBailValidation` fields
+documented there (58deb7622). Both reran alone: 85 passed.
+
+**Settled here.** `absent` marks the primary emission line only, since the
+check judged lines at the primary wavelength; `None` means not checked, never
+"nothing absent". The overrule record is the GUI's own state in `peaks.json`
+beside `from_reseed`, not a library field. Each was settled under root
+CLAUDE.md's pairing rule and WP-1076's honest-empty-state rule.
+
+**Next.** (1) The maintainer answers the question above; under C or D, revert
+or rework commit acf3ed50f before merging. (2) The visual question stays
+WP-2240's: how the page draws an absent tick. (3) The Indexing step at
+`/next` reads each row's `overruled` in place of its own per-session map, a
+`gui/src` change for the piece that next edits that step.
 
 - **2026-12-01** — filed by a ghostshift runner from `docs/milestones/gui-overhaul.md` § Owed to the port. No open WP owns either seam (checked: the open gui-overhaul WPs and their tasks; open PRs #1935, #1936 and #1939 edit other parts of the GUI). Both premises re-checked on `feff1a731`: `index_ticks` serves no absent marks and `LeBailValidation` carries positions only; the overrule probe above. One WP for both: same route file, same workflow, same tests.
