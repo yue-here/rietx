@@ -385,10 +385,11 @@ def test_an_interior_row_keeps_the_step_off_a_face_the_residual_has_a_cusp_on():
     √'s own slope and a plain row, the exact step lands the first iterate on
     the face at the wrong place, where the width's column is zero and the
     model sees no way along: the fit stops ``exhausted_fp64`` 38 % above the
-    minimum, the Stephens cone's crawl in two parameters.  The package's
-    pair reaches the minimum: an interior row, and the slope read no closer
-    to the face than ``least_squares._STRAIN_TANGENT_FLOOR`` of the row's
-    scale.
+    minimum, the Stephens cone's crawl in two parameters.  The slope read no
+    closer to the face than ``least_squares._STRAIN_TANGENT_FLOOR`` of the
+    block's largest |σ²| (floored at 1), the package's form, reaches the
+    minimum with a plain row and with an interior one.  The floor is what
+    this case needs; the interior row is measured on real fits (WP-2317).
     """
     def residual(t):
         s2 = t[0] - t[1]
@@ -399,7 +400,7 @@ def test_an_interior_row_keeps_the_step_off_a_face_the_residual_has_a_cusp_on():
     def jacobian(t, floor):
         J = np.array([[0.0, 0.0], [0.5 * np.exp(0.5 * t[0]), 0.0],
                       [0.0, 0.6 * t[1]], [0.1, 0.1]])
-        s2 = max(t[0] - t[1], floor * (abs(t[0]) + abs(t[1])))
+        s2 = max(t[0] - t[1], floor * max(abs(t[0] - t[1]), 1.0))
         if s2 > 0:
             J[0] = 3.0 / (2.0 * np.sqrt(s2)) * np.array([1.0, -1.0])
         return J
@@ -408,15 +409,18 @@ def test_an_interior_row_keeps_the_step_off_a_face_the_residual_has_a_cusp_on():
 
     inf = np.full(2, np.inf)
     out = {}
-    for interior, floor in ((False, 0.0), (True, _STRAIN_TANGENT_FLOOR)):
+    arms = ((False, 0.0), (False, _STRAIN_TANGENT_FLOOR), (True, _STRAIN_TANGENT_FLOOR))
+    for interior, floor in arms:
         row = lm.LinearInequality(T=np.array([[1.0, -1.0]]), c=np.array([0.0]),
                                   label="cone", interior=interior)
-        out[interior] = lm.minimize(residual, lambda t, f=floor: jacobian(t, f),
+        out[interior, floor] = lm.minimize(residual, lambda t, f=floor: jacobian(t, f),
                                     np.array([3.0, 0.5]), lo=-inf, hi=inf,
                                     inequalities=[row], max_nfev=400)
-    assert 2.0 * out[False].cost > 1.3 * 0.4946
-    assert 2.0 * out[True].cost == pytest.approx(0.494625752167, rel=1e-9)
-    assert out[True].x[0] - out[True].x[1] >= 0.0
+    assert 2.0 * out[False, 0.0].cost > 1.3 * 0.4946
+    for interior in (False, True):
+        fit = out[interior, _STRAIN_TANGENT_FLOOR]
+        assert 2.0 * fit.cost == pytest.approx(0.494625752167, rel=1e-9)
+        assert fit.x[0] - fit.x[1] >= 0.0
 
 
 def test_an_interior_row_changes_only_its_own_floor():
