@@ -7,7 +7,7 @@ from the Crystallography Open Database through the fit paths a user takes:
 
 - COD 2107344, Nb₁₈W₁₆O₉₃ (Stephenson 1968), Pbam, 12.195 × 36.740 × 3.951 Å,
   V = 1 770 Å³, 43 sites, eight of them Nb/W pairs sharing a position. The
-  cell is the closest real one to the 12 × 36 × 4 Å cell a user reported.
+  large orthorhombic case.
 - COD 2107337, H-Nb₂O₅ (Kato 1976), P2/m, 21.153 × 3.823 × 19.356 Å,
   β = 119.8°, V = 1 358 Å³, 51 sites, the monoclinic case.
 
