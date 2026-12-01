@@ -841,6 +841,32 @@ fit runs 30.6-31.4 s.
   smaller of the per-block and own-terms floors leaves the answer alone but
   gives the first block column 3e10 times its central difference there,
   and its esd 0: a reflection on the face has no scale of its own.
+- A measured alternative to the interior fraction: a floor on the cone
+  itself. This is a different floor from the tangent's. Each cone row
+  demands Λ(hkl) ≥ F degrees of Lorentzian width, by shifting the row's
+  bound to σ² ≥ (F/(k·d²))², with k = (180/π)·1e-6. A survey session
+  measured it alone, with no interior fraction, no landing rule and no
+  tangent, on a snapshot of main `1be51bedf` with `ab2df3467`. Every job
+  ran serially, two runs each.
+  - Contributor 2, 41°: main 157 evaluations, `slow_descent`, 85-88 s,
+    Rwp 0.04459. F = 1e-4: 165, `slow_descent`, 86-89 s, 0.04460.
+    F = 1e-3: 48, shift test, 42-50 s, 0.04459. This branch: 31, 31 s.
+  - Contributor 1, 41°: main 117, `slow_descent`, 74-83 s, 0.07989.
+    F = 1e-4: 31, 41-42 s, 0.08001. F = 1e-3: 13, 19-26 s, 0.07968. This
+    branch: 13, 21 s, 0.07968.
+  - Brucite, five starts: main χ² 7.874052, spread 2.7e-9, 327
+    evaluations. F = 1e-4: 7.873724, spread 5.6e-10, 292. F = 1e-3:
+    7.874623, 292. F = 1e-2: 7.886964, 292. Seven of 43 rows started
+    below the floor, and the probe capped each at half its starting σ².
+  - The cusp toy: a floor of 1e-6 or less stalls 38 % above the optimum,
+    as main does. F = 1e-4 reaches 0.4962, against 0.4956 for the
+    optimum with the row held.
+  - Verdict: the floor helps only from 1e-3°, and that value already
+    costs brucite χ² 7e-5 of its value against main. F is an absolute
+    width, so it is a scale someone has to choose per instrument. The
+    interior fraction is dimensionless and matches or beats the 1e-3
+    floor on both 41° fits. The plan is unchanged. A floor combined with
+    the tangent was not measured.
 - Esds. The Jacobian at the answer feeds the covariance. At brucite's
   answer 7 of 43 reflections sit on the face. Against main's secant at the
   same point the four S esds read 1e4, 10, 0.87 and 0.96 times. The
