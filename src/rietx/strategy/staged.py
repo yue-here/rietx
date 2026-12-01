@@ -21,18 +21,23 @@ from typing import Literal
 
 from .._nearmiss import check_choice, did_you_mean
 from ..schemas.common import Mode
+from ..schemas.pattern import is_tof_model
 
-# INTERMEDIATE_FTOL, CORRELATION_GUARD, PHASE_SUPPORT_SIGMA and
-# CLOSING_WINDOW_TOL are defined beside the mirror because the pydantic fields
-# need them at class-definition time and this module is the *upper* layer;
-# they are re-exported here, where plan policy is read.
+# INTERMEDIATE_FTOL, INTERMEDIATE_LORENTZ_WINDOW_TOL, CORRELATION_GUARD,
+# PHASE_SUPPORT_SIGMA, SHIFT_OVER_ESD_TOL and CLOSING_WINDOW_TOL are defined
+# beside the mirror because the pydantic fields need them at class-definition
+# time and this module is the *upper* layer; they are re-exported here, where
+# plan policy is read.
 from ..schemas.plan import (
     CLOSING_WINDOW_TOL,  # noqa: F401  re-exported: the opt-in value, no longer a default here
     CORRELATION_GUARD,
     INTERMEDIATE_FTOL,
+    INTERMEDIATE_LORENTZ_WINDOW_TOL,
     PHASE_SUPPORT_SIGMA,
+    SHIFT_OVER_ESD_TOL,
     PlanSpec,
     check_closing_window_tol,
+    check_shift_over_esd_tol,
 )
 
 #: The name of the stage :meth:`RefinementPlan.closing_stage` appends.
@@ -141,11 +146,11 @@ class Stage:
     #: converge as hard as an endpoint.
     ftol: float | None = None
     #: the most intensity-partitioning cycles run before and after the solve
-    #: (lebail mode), and the seed's (pawley mode)
+    #: (lebail mode; a Newton iteration counts as one), and the seed's (pawley mode)
     lebail_cycles: int = 25000
-    #: the share of the Bragg counts a cycle may still move and end the
+    #: the share of the Bragg counts a Newton step may still move and end the
     #: partition (``CompiledModel.lebail_update``).  0 runs exactly
-    #: ``lebail_cycles``.
+    #: ``lebail_cycles`` plain cycles.
     lebail_tol: float = 1e-7
     #: start every row this stage frees that sits exactly on a lower bound of
     #: 0 or above at this value, before solving
@@ -200,9 +205,21 @@ class Stage:
     #: fixes a parameter).  The flags carry, so a fix lasts until a later stage's
     #: ``turn_on`` frees the path again, and the closing stage re-solves that
     #: end state (:func:`fixed_at_end`).  Fixing a held, locked or force-fixed
-    #: row changes nothing: a fix only ever sets ``vary`` to False.  Last of
-    #: the fields, so a stage built positionally reads as it always did.
+    #: row changes nothing: a fix only ever sets ``vary`` to False.  After the
+    #: fields it was added beside, so a stage built positionally reads as it
+    #: always did.
     turn_off: list[str] = field(default_factory=list)
+    #: **time-of-flight only**: the per-side area fraction of each peak's
+    #: *Lorentzian component* this stage's frozen windows may leave outside,
+    #: overriding the plan's schedule.  ``None`` = take it from the plan
+    #: (:attr:`RefinementPlan.intermediate_lorentz_window_tol` for every
+    #: declared stage but the last, ``forward_tof.TOF_WINDOW_AREA_TOL`` for the
+    #: last declared stage and for the closing stage when the plan has one).
+    #: The exponential wings and the Gaussian extent are never loosened by it,
+    #: and a constant-wavelength pattern or a Gaussian-branch bank ignores it.
+    #: Frozen at stage compile like every other window input.  Last of the
+    #: fields, so a stage built positionally reads as it always did.
+    lorentz_window_tol: float | None = None
 
     def __getattr__(self, name: str):
         if name in _PYDANTIC_SURFACE:
@@ -385,6 +402,27 @@ def fixed_at_end(stages: Iterable[Stage],
     return out
 
 
+def refit_later(path: str, later: Iterable[Stage]) -> bool:
+    """Whether a path free now is free again in one of the ``later`` stages.
+
+    Read as :func:`fixed_at_end` reads a plan: the flags carry, ``turn_on``
+    frees and then ``turn_off`` fixes, so a free path stays free into the next
+    stage unless that stage's ``turn_off`` matches it.  This is the test of
+    "a later stage refits this stage's answer" that sizes a stage's window
+    slack (WP-2317 R7): a stage whose free path no later stage refits has a
+    final answer for it, and keeps the uniform slack.
+    """
+    free = True
+    for stage in later:
+        if any(fnmatch.fnmatchcase(path, g) for g in stage.turn_on):
+            free = True
+        if any(fnmatch.fnmatchcase(path, g) for g in stage.turn_off):
+            free = False
+        if free:
+            return True
+    return False
+
+
 @dataclass
 class RefinementPlan:
     stages: list[Stage]
@@ -430,6 +468,23 @@ class RefinementPlan:
     #: every fit before the field, bit for bit; :data:`CLOSING_WINDOW_TOL` is
     #: the opt-in for an answer to publish.
     closing_window_tol: float | None = None
+    #: where the last declared stage and the closing stage stop, in esd: at
+    #: the first point where no free parameter's undamped Gauss-Newton shift
+    #: reaches this fraction of its esd, the 1e-9 change in χ² still the
+    #: backstop (WP-2317 R6).  :data:`SHIFT_OVER_ESD_TOL` says what 0.1 is,
+    #: costs and buys.  A stage declaring its own :attr:`Stage.ftol` stops on
+    #: that alone.  ``None`` stops every stage on its ftol, which reproduces
+    #: every fit before the field bit for bit.  :meth:`stage_shift_tols`
+    #: applies it.
+    shift_over_esd_tol: float | None = SHIFT_OVER_ESD_TOL
+    #: the Lorentzian-component window tolerance every declared stage but the
+    #: last compiles a time-of-flight bank at, unless that stage declares its
+    #: own :attr:`Stage.lorentz_window_tol` (issue #193).  ``None`` = the
+    #: answer tolerance in every stage, bit for bit the windows before the
+    #: schedule existed.  See :meth:`stage_lorentz_window_tols` for the rule
+    #: and :data:`INTERMEDIATE_LORENTZ_WINDOW_TOL` for what the number is and
+    #: buys.
+    intermediate_lorentz_window_tol: float | None = INTERMEDIATE_LORENTZ_WINDOW_TOL
 
     def closing_stage(self, paths: Iterable[str | tuple[str, ...]] | None = None) -> Stage | None:
         """The stage a fit runs after the declared ones, or ``None``.
@@ -440,6 +495,10 @@ class RefinementPlan:
         state is what it re-solves.  It seeds nothing: a row back on its floor
         at the answer is where the data put it.  Its window fraction is
         :attr:`closing_window_tol`, which :meth:`stage_window_tols` carries.
+        It does **not** take the last stage's ``lorentz_window_tol``: the
+        closing stage computes the answer, so a bank's Lorentzian windows are
+        sized at the answer tolerance there whatever a declared stage asked
+        for (:meth:`stage_lorentz_window_tols`).
         ``None`` when that is ``None`` or the plan declares no stage.
 
         **A plan that fixes** (``Stage.turn_off``, WP-2208) leaves some freed
@@ -470,9 +529,10 @@ class RefinementPlan:
         """The stages a fit runs, in order: the declared ones, then :meth:`closing_stage`.
 
         Every runner iterates this, never :attr:`stages`, together with
-        :meth:`stage_ftols` and :meth:`stage_window_tols`, which are parallel
-        to it.  A runner passes its table's ``paths``, which the closing stage
-        of a plan that fixes needs (:meth:`closing_stage`).
+        :meth:`stage_ftols`, :meth:`stage_window_tols` and
+        :meth:`stage_lorentz_window_tols`, which are parallel to it.  A runner
+        passes its table's ``paths``, which the closing stage of a plan that
+        fixes needs (:meth:`closing_stage`).
         """
         closing = self.closing_stage(paths)
         return [*self.stages, closing] if closing is not None else list(self.stages)
@@ -487,6 +547,26 @@ class RefinementPlan:
         if self.closing_stage() is not None:
             tols.append(self.closing_window_tol)
         return tols
+
+    def stage_lorentz_window_tols(self) -> list[float | None]:
+        """The Lorentzian window tolerance each of :meth:`run_stages` compiles at.
+
+        :meth:`stage_ftols`' rule, endpoints included, for a time-of-flight
+        bank's own schedule, and here for the same reason: only the plan knows
+        which stage is last.  A stage's own ``lorentz_window_tol`` wins;
+        the last declared stage and the closing stage take ``None`` —
+        ``forward_tof.TOF_WINDOW_AREA_TOL``, one rule for every component —
+        because they produce the answer; every other stage takes
+        :attr:`intermediate_lorentz_window_tol`.  A one-stage plan is all
+        endpoint and nothing is loosened.  The closing stage declares no
+        ``lorentz_window_tol`` of its own (:meth:`closing_stage`), so it is
+        always ``None`` here.
+        """
+        stages = self.run_stages()
+        endpoints = {len(self.stages) - 1, len(stages) - 1}
+        return [s.lorentz_window_tol if s.lorentz_window_tol is not None
+                else (None if i in endpoints else self.intermediate_lorentz_window_tol)
+                for i, s in enumerate(stages)]
 
     def stage_ftols(self) -> list[float | None]:
         """The tolerance each stage runs at, in order — the one authority.
@@ -523,6 +603,23 @@ class RefinementPlan:
         endpoints = {len(self.stages) - 1, len(stages) - 1}
         return [s.ftol if s.ftol is not None
                 else (None if i in endpoints else self.intermediate_ftol)
+                for i, s in enumerate(stages)]
+
+    def stage_shift_tols(self) -> list[float | None]:
+        """The shift test each stage runs, in esd, in order (WP-2317 R6).
+
+        Parallel to :meth:`run_stages` and :meth:`stage_ftols`, and for the
+        same reason a plan answers it: only the plan knows which stage is
+        last.  The last declared stage and the closing stage take
+        :attr:`shift_over_esd_tol`, unless the stage declares its own
+        :attr:`Stage.ftol`, which it then stops on alone.  Every other stage
+        takes ``None`` and stops on its ftol, since an intermediate stage's
+        job is to seed the next.
+        """
+        tol = check_shift_over_esd_tol(self.shift_over_esd_tol)
+        stages = self.run_stages()
+        endpoints = {len(self.stages) - 1, len(stages) - 1}
+        return [tol if i in endpoints and s.ftol is None else None
                 for i, s in enumerate(stages)]
 
     def __getattr__(self, name: str):
@@ -709,8 +806,10 @@ class RefinementPlan:
         pair of ``examples/guides/calibrate.py`` the sample's size and strain
         land 2.9 and 2.4 esd from the truth with no closing stage anywhere,
         1.3 and 0.8 esd with it in the calibration alone, and 0.3 and 0.4
-        esd with it in the sample fit too (WP-2222, ruled 2026-11-19)."""
-        return cls(closing_window_tol=CLOSING_WINDOW_TOL, stages=[
+        esd with it in the sample fit too (WP-2222, ruled 2026-11-19).
+        For the same reason its stages stop on the solver's 1e-9 rather than
+        the shift test (``shift_over_esd_tol=None``, WP-2317 R6)."""
+        return cls(closing_window_tol=CLOSING_WINDOW_TOL, shift_over_esd_tol=None, stages=[
             Stage("scale_bkg", ["phases.*.scale", "instrument.background.*"]),
             Stage("zero_disp", ["instrument.zero_shift",
                                 "instrument.geometry.sample_displacement"]),
@@ -1521,6 +1620,19 @@ def check_hump_width(table, model) -> list[GuardFinding]:
     Needs the compiled model for the frozen peak paths, so it returns ``[]``
     without one — the ``check_stephens_positive`` convention one function up.
 
+    **Abstains on a time-of-flight bank, and the caller says so.**  Γ_instrument
+    is the Caglioti total FWHM in deg 2θ, which a bank has no term for: its
+    resolution is ``ProfileTOF``'s σ(d) and γ(d) polynomials and a declared
+    background peak's ``position``/``fwhm`` are microseconds, so the comparison
+    has no common unit.  Until this gate the whole function was reached on that
+    arm and died on ``instrument_fwhm_deg``, which
+    :class:`~rietx.model.forward_tof.CompiledTOFModel` does not define — an
+    ``AttributeError`` from inside a guard scan, on any bank that declared a
+    background peak.  ``[]`` here is not the guard passing: the two
+    ``_build_result`` paths pair it with a ``BACKGROUND_PEAK_WIDTH_UNAVAILABLE``
+    line (``report.tof._tof_background_peak_diagnostics``) so an unrun check cannot
+    read as a clean one.
+
     **Abstains where the resolution is not evaluable.**  Γ_instrument is only a
     real width while the Caglioti quadratic Γ_G² = U·tan²θ + V·tanθ + W stays
     positive; a schema-legal but ill-conditioned refinement can drive it
@@ -1552,6 +1664,8 @@ def check_hump_width(table, model) -> list[GuardFinding]:
 
     if model is None or not model.component_paths:
         return []
+    if is_tof_model(model):
+        return []  # see the docstring: no common unit, and the caller says so
     values = {e.path: e.value for e in table.entries}
     out: list[GuardFinding] = []
     for pos_path, _height_path, fwhm_path in model.component_paths:
@@ -1775,6 +1889,11 @@ def check_peak_width_positive(table, model) -> list[GuardFinding]:
 
     if model is None:
         return []
+    # nothing to test, and a flight-time bank has no 2θ grid to read: ``model.tt``
+    # raises on one (issue #193), so look before reading it
+    if not any(cp.peq is not None and cp.peq.has(*WIDTH_TARGETS)
+               for cp in model.phases):
+        return []
     values = {e.path: e.value for e in table.entries}
     lo, hi = float(np.min(model.tt)), float(np.max(model.tt))
     out: list[GuardFinding] = []
@@ -1871,6 +1990,8 @@ def check_resolution_supported(table, model) -> list[GuardFinding]:
 
     if model is None:
         return []
+    if is_tof_model(model):
+        return []  # a bank's resolution is ProfileTOF's, not Caglioti's
     moving = set(table.moving_paths)
     freed = tuple(p for p in GAUSSIAN_RESOLUTION_PATHS if p in moving)
     if not freed:
@@ -2130,6 +2251,8 @@ def check_resolution_positive(table, model) -> list[GuardFinding]:
 
     if model is None:
         return []
+    if is_tof_model(model):
+        return []  # a bank's resolution is ProfileTOF's, not Caglioti's
     tt = np.asarray(model.tt, dtype=np.float64)
     if tt.size == 0:
         return []

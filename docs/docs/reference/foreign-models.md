@@ -31,6 +31,7 @@ The models differ from each other because the formats do, and each one changes a
 | `TopasModel.skipped_blocks` | `str` blocks that stated no name, or neither a `space_group` nor a `mag_space_group`, with the cell, scale and `weight_percent` each did carry. Recorded whether or not a diagnostics list was passed |
 | `TopasModel.coverage` | what the reader met and did not carry ([TOPAS constructs and their stances](foreign-files.md#topas-constructs-and-their-stances)) |
 | `TopasModel.time_of_flight` | the datasets that are neutron time of flight, each with the constructs that said so. `to_structure` refuses their phases by name |
+| `TopasModel.tof_banks` | each time-of-flight dataset read toward a rietx bank: its calibration and profile on `TOFSource` and `ProfileTOF`, and by name every construct rietx cannot carry. `rietx.io.projects.topas_tof.to_tof_refinement` builds the structure and instrument from one, and `rietx.io.projects.topas_tof.from_tof` writes one back |
 | `TopasModel.symbols` | every parameter the file declares, by name, with its value and refine flag: what a name in an equation refers to |
 | `TopasModel.neutron` | whether the file states `neutron_data` |
 | `TopasModel.lp_factor` | the angle of the file's `LP_Factor(c)`, or `None`. With `neutron`, what `to_structure(scale="rietx")` converts TOPAS's scale by |
@@ -54,7 +55,7 @@ The models differ from each other because the formats do, and each one changes a
 | `FullProfModel.zero_shift` | the zero correction and the sample-displacement terms, with their codewords decoded |
 | `FullProfModel.background` | the background points the file declares, as (2θ, value) with their codewords |
 | `FullProfModel.background_kind`, `FullProfModel.background_coefficients` | which background the file's `Nba` selects (interpolated points, or a polynomial, Fourier or Chebyshev series), and a series' coefficients with their codewords. A background held in a companion `.bac` file is refused at read |
-| `FullProfModel.parameter_limits` | the hard limits the file's `Nre` count declares, one per refined parameter number. They are reported at the build (`FULLPROF_LIMITS_NOT_APPLIED`) and set no bound |
+| `FullProfModel.parameter_limits` | the hard limits the file's `Nre` count declares, one per refined parameter number. The build sets each as the `min`/`max` of the entry FullProf's manual maps it to (the first value carrying its number, at multiplier +1), where that entry refines in FullProf's units: a cell entry, a `Biso` or March `r`. Every other limit is reported with its reason, at `warning` (`FULLPROF_BINDING_LIMIT_NOT_APPLIED`) where the file's value sits on it or past it and at `info` (`FULLPROF_LIMITS_NOT_APPLIED`) otherwise. `rietx.io.projects.fullprof.limit_readings(model)` gives each limit's landing |
 | `FullProfModel.excluded_regions`, `FullProfModel.fitted_range` | what the run left out, and the range it fitted |
 | `FullProfModel.user_scatterers` | a neutron file's LINE-12 user scattering lengths, each read as the isotope it is the Sears b of. A name that is not an element and a mass number with that b is refused at read |
 | `FullProfModel.dispersion` | an X-ray file's LINE-12 f′ and f″ per element, as stated. A pair differing from rietx's Cromer-Liberman value at the file's wavelength is refused at read |

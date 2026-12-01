@@ -159,6 +159,46 @@ above, which come from lab and synchrotron single-phase patterns
 
 ### Inherited
 
+- **2026-11-30, from a user's benchmark against TOPAS: Le Bail from the skill's background seed
+  stays stuck where Pawley from the same start does not.** On a user's two-phase capillary
+  pattern, Le Bail at 5-55° ends at 3.1× the Rwp that Pawley reaches with the same plan. The
+  number is the same on `main` at `89a87d5ab` and on 1.13.0. TOPAS's Le Bail from the same start
+  lands within 3 % of rietx's Pawley. Four probes put the cause in the background's start:
+  - `auto_background(kind="chebyshev", seed=True)` seeds a flat line, and this pattern's
+    background is far from flat. The first partition hands the difference to the intensities.
+    The intensities are then frozen inside each stage, so the background stage has nothing to
+    pull it into shape, and no pass of the alternation recovers.
+  - With the Pawley answer's background and every other parameter at its seed, Le Bail lands
+    within 16 % of Pawley's Rwp. With the Pawley answer's other parameters and the seed
+    background, it lands at the stuck value again.
+  - From the Pawley answer's parameters with flat starting intensities, one partition lands
+    within 4 % of Pawley. So the partition itself works.
+  - Holding the background for a first stage, which is what fixed TOPAS's flat start, does not
+    help rietx.
+
+  At the stuck answer one phase's Lorentzian size width has grown to carry the misfit, and 774 of
+  its 886 reflections sit at zero intensity. Nothing fires except `LEBAIL_ALTERNATION_STOPPED`.
+  This is WP-1542's failure with a sloped background in place of a hump. WP-1542 closed it with
+  no finding under the 2026-11-03 ruling on Q1, and made the skill's rule 5 (`seed=True`,
+  co-refined) the protocol. Here that protocol is what failed. The case is evidence for decision
+  0. Pawley escapes because it solves the background and the intensities in one solve. TOPAS
+  escapes because it re-partitions every cycle, which is route (b). Probes and per-stage numbers
+  are kept outside the tree with the user's data.
+
+- **2026-11-29, from [2076](2076-the-extinction-screen-names-a-wrong-class-at-a-correct-cell.md)
+  at its close (PR #1738): the extinction screen's class fits are scored without reading their
+  `status`.** Issue #1685 lists the screen among four ΔBIC callers that never read either fit's
+  `status`. WP-2220 built the check for the other three and fenced this one out, because the class
+  χ² then sat below the reference χ² on every certified row. Since WP-2076's Pawley scoring, that
+  reason is mostly gone: 29 of 12 513 class fits sit below the reference on WP-2076's good-cell
+  rows, and `test_no_class_fits_better_than_the_lattice_that_contains_it` pins none below it on
+  the five synthetic groups. What remains, checked on `main` at `465ecdc51`: `_fit_class`
+  returns the fit and nothing reads its `status`, so a class fit stopped on `max_iter` is scored as
+  if it were a minimum. The screen already abstains on a class fit that raised, and the prefit
+  reports `LEBAIL_CYCLES_AT_CAP`. A2's row owns `_fit_class`, so the check belongs with A2's
+  measurement. One more note from WP-2076's last entry: the prior's "contradicting" test still uses
+  `>= DECISIVE_DELTA_BIC`, which the 2026-11-13 margin ruling did not address.
+
 - **2026-11-28, from the issue triage (#1852, a bug in an output): the sum
   `PAWLEY_OVERLAP_UNRESOLVED` names as the datum has no esd anywhere.** The
   diagnostic says "Use the group's summed intensity as the datum". The fit
@@ -180,7 +220,7 @@ above, which come from lab and synchrotron single-phase patterns
   and 5. A bug task beside the two absolute floors below.
 - **2026-11-27, from WP-2317: on a large cell Pawley is 3-7× faster than Le Bail
   and lands at a third of its Rwp.**
-  - Measured on a synthetic 12 × 36 × 4 Å cell (one run each, Linux, `[dev]`):
+  - Measured on a synthetic large cell (one run each, Linux, `[dev]`):
     Pawley 23.7 s, Rwp 0.045 against Le Bail 154.9 s, Rwp 0.151 at 899
     reflections; Pawley 125.4 s, 0.042 against Le Bail 351.8 s, 0.145 at 1 601.
   - WP-2317 puts Rule 5's Le Bail fence (R3) to the maintainer, including
@@ -289,6 +329,8 @@ above, which come from lab and synchrotron single-phase patterns
   2026-11-05 ruling, and Yue raised no objection. If this WP retires Le Bail from the
   structure-free sites, the joint refusal is already the end state and needs no work.
 
+- **2026-11-08, from the issue triage (#1451): the empty-phase refusal does not name the structure-free route.** `Phase(atoms=[])` raises `phase 'bare' has no atoms` (`schemas/structure.py:1762`). The rule stands (the `lebail_scaffold` docstring: "The dummy atom is mandatory, not a convenience"), but the message names no way out. `rietx.schemas.structure.lebail_scaffold` (`:1974`), which both structure-free modes use, is not a top-level export, and the manual names it once (`docs/docs/start/first-fit.md:230`). An agent needing a bare-cell phase for an approximant Le Bail met only the refusal and wrote a dummy site by hand. Checked against the tree at `63d7c120a`: the issue's snippet raises that `ValidationError` and `hasattr(rietx, "lebail_scaffold")` is `False`. The reporter's suggestion: keep the rule, have the refusal name `lebail_scaffold(space_group, cell)` and say the lebail and pawley modes hold its dummy atom fixed, and export the scaffold beside `Phase`. The message is cheap. A top-level export grows the public surface (`tests/api_surface.py` partition, the skill's API page at its cap), so it is the maintainer's call, best made with decision 3's rename, which keeps `lebail_scaffold`'s name.
+
 - **From WP-1542, 2026-11-05: whether a Le Bail result's final compile should
   re-partition. Decide it or retire it with this move.** `_final_compile` carries the
   intensities onto the result's windows without a partition. A one-channel window
@@ -363,6 +405,15 @@ above, which come from lab and synchrotron single-phase patterns
   monoclinic C, 944 columns, 1882 of 1888 products, 12 s; a shifted ILU
   fixed it offline but slowed FAP.XRA's real fit), and the panel scoring
   that spends `quick`'s reserve is WP-2063's.
+- **From WP-2315, 2026-11-30 (4th session): the sparse step takes a complete
+  factor.** Below `PAWLEY_SPARSE_DENSITY` the projected CG's incomplete LU is
+  gone. The sparse free block is factored exactly (SuperLU, symmetric mode),
+  shifted as the dense block is, with the dense path's face Newton step and
+  projected search. A user's 41° large-cell Pawley fit went from 95.3-98.4 s to
+  12.9-13.0 s at the same Rwp, and no step solve there now runs to its budget (57 of
+  66 did). This answers the note above about the ILU path's singular face only
+  in part: FAP as monoclinic C (944 columns) was not re-run, since its candidate
+  list is not on the tree. WP-2315's 4th-session entry has the numbers.
 - **From WP-2063, 2026-11-01: a Pawley step now stops on its cancel, so its
   cost shows as unvalidated candidates rather than an overrun.** One LM step
   on 11-BM NAC's cI metric described as tP (4552 reflections) refactorised

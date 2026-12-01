@@ -444,7 +444,7 @@ and solves the end in the logarithm of its distance from $\hat p$, where the
 quartic profile of a dead column is a straight line.
 
 A bound the data press against is not a stationary point of $\chi^2$. There
-$\chi^2$ rises from the bound with a slope as well as a curvature, and the
+$\chi^2$ rises from the bound with a slope and a curvature, and the
 one-sided end lies inside $\sqrt{c}$ esd. On the BT-1 neutron fit in the test
 suite the Lorentzian $Y$ refines to 0 ± 0.0181. Its 95 % end lies at 0.0166,
 0.56 of the $\sqrt{2.71}$ esd a stationary bound would give.
@@ -744,45 +744,6 @@ iteration limit after 906 and 3865 evaluations. This driver converges in 116
 and 224, 11.6–35× faster. {ref}`ch-method` works through two places where
 the Coelho papers disagree with their own text, and how measurement settled
 them.
-
-## Convergence
-
-The Rietveld literature judges convergence by the final cycle's parameter
-shifts against their own esds, rather than by a cost decrement
-{cite}`mccusker1999` (their §7):
-
-```{math}
-:label: est-convergence
-
-\max_i \; \frac{|\Delta \theta_i|}{\mathrm{esd}(\theta_i)}
-\;\le\; \epsilon_{\mathrm{conv}},
-```
-
-{source}`rietx.optimize.least_squares.run_least_squares`
-
-with the paper's band $\epsilon_{\mathrm{conv}} =$ {{ MAX_SHIFT_CONVERGED }}
-quoted, never tuned. Both sides are measured in external parameter units.
-$\Delta\theta$ is decoded exactly through the transform chain of
-{ref}`ch-parameterisation`, and the esd is the chain-ruled physical one of
-{eq}`est-cov`, because at finite step size an internal-space ratio is a
-different number.
-
-The measured value is `Statistics.max_shift_over_esd`, computed by the solver
-from the final accepted step and copied onto the answer-producing stage's
-statistics. Nothing else derives it, and it gates nothing. A converged Trust
-Region Reflective solve at `ftol` $10^{-9}$ satisfies the criterion with a wide margin
-(measured $\sim 3\times 10^{-4}$ on the synthetic LaB₆ round trip), so the
-information is on the other branch: a stage stopped on its iteration budget
-reports how far it was still moving in esd units, and the same stage starved to
-one iteration measures $\approx 14$. The value is withheld wherever it cannot
-be measured: with no accepted step, no esds, or an evaluate-only replay.
-
-A joint multi-histogram fit has the same quantity over its joint $\theta$. Each
-column has one shift, the joint solve's last accepted step. It has one esd,
-from the covariance of the weighted stacked residual. The histogram weights
-enter both, so they change the number and leave the criterion as it is. A
-shared column appears in every histogram's table with the same ratio, because
-each table decodes it affinely.
 
 ## The fp64 floor
 
