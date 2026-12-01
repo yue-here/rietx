@@ -56,7 +56,7 @@ The tier of each rule this WP adds: none. It changes tests and comments only.
 
 ## Tasks
 
-- [ ] The three probes enter raise mode through `SPGLIB_OLD_ERROR_HANDLING=0`, assert the raw spglib call raises there, and drop spgrep
+- [x] The three probes enter raise mode through `SPGLIB_OLD_ERROR_HANDLING=0`, assert the raw spglib call raises there, and drop spgrep
 - [ ] Comments naming spgrep as the cause (the four guard sites, `tests/conftest.py`'s fixture, `test_magnetic_isotropy.py`'s twin, the `[dev]` comment in `pyproject.toml`) say what changed in 0.9.0
 - [ ] Skill: none. No agent driving rietx sees this.
 
