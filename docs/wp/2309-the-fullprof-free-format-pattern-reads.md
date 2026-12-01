@@ -1,6 +1,6 @@
 # WP-2309 — FullProf's free-format pattern reads, and a misread names its cause
 
-Milestone: unscheduled · Status: 🔄 2026-12-01 — (a) and (b) in PR #1933; (a′) to Yue; licence, spec table and the reader remain
+Milestone: unscheduled · Status: 🔄 2026-12-01 — (a) and (b) in PR #1933; (a′) ruled (warn and read), for a later PR; licence, spec table and the reader remain
 Track: The formats a lab still has
 Depends on: — (2304 soft: its routing carries a reader's notes into the fit)
 Priority: P3 2026-11-25 — a reader nobody else is waiting for; the reporter converts the file by hand, and the two refusals name the wrong cause rather than passing a wrong pattern
@@ -90,8 +90,10 @@ Both choose only which cause a refusal names. Every such file is refused either 
       reason; `capabilities()` and `READER_OPTIONS` follow by their meta-tests.
 - [x] (a) `xy` refuses a block of more than three numbers a row, naming the count and the line,
       where the first column passes 180° and the read fails (`xy._too_wide`).
-- [ ] (a′) A file of more than three numbers a row whose first three columns *do* read as a scan:
-      refuse it, warn, or keep reading it silently. To the maintainer (handover 2026-12-01).
+- [ ] (a′) A file of more than three numbers a row whose first three columns *do* read as a scan
+      reads on, with a diagnostic saying the extra columns were ignored and column 3 was taken
+      as σ. Ruled 2026-12-01 (handover, *Ruling*). A later PR: it changes what a successful read
+      returns, so it stays out of #1933.
 - [x] (b) The NUL refusal names the offset and the line (`base.binary_note`, both terminal
       refusals: `identify_format` and `identify_project_format`).
 - [ ] (b′) Read on and report where the rest of the file is text, if the table supports it.
@@ -122,6 +124,27 @@ refusal cases name the column count and the NUL's line.
 - GSAS-II 5.8.4, `GSASII/imports/G2pwd_FP.py` (practice; spec facts only).
 
 ## Handover log
+
+- **2026-12-01, round 2** — the blind reader-output check of PR #1933 found five problems in
+  the new refusals; this round fixes four of them in #1933 (ghostshift runner,
+  MacBook-Air-c4aacd). A NUL past column 59 of a long line used to fall out of the quoted line;
+  the quote now keeps the NUL in view. The caution that a run of NULs may mark a cut-off write
+  used to fire on any two NULs; it now needs two side by side. The project door
+  (`identify_project_format`) used to tell a text file with a NUL to delete it, though its
+  sniffs read past a NUL and the same refusal came back after deleting it; that door now says
+  nothing of such a NUL (`binary_note(..., nul_closes=False)`). Its UTF-16 note keeps the
+  remedy and drops the sentence on what a NUL means. The `read_xy` docstring now names the
+  width refusal. Successful reads are unchanged.
+
+  *Open items* (from the same check, not in #1933):
+  - A text file holding a NUL and another control byte, such as a DOS Ctrl-Z (`\x1a`) at the
+    end of a small file, is still called binary, and only the NULs are named. Name the control
+    byte, or treat a final `\x1a` as text.
+  - In `xy._too_wide`'s gate, `hi = arr[:, 0].max()` runs before `finite_rows`, so an `inf`
+    in column 1 alone sets the width verdict. Take the maximum over finite values. Also,
+    `read_xy`'s own 180° check covers only a wide falling column; a rising wide column, or a
+    narrow file past 180°, still returns from `read_xy` called directly and is refused only by
+    `read_pattern`.
 
 - **2026-12-01** — items (a) and (b) land in PR #1933 (ghostshift runner, MacBook-Air-c4aacd).
   A FullProf file of counts ten to a line is now refused for what it is. With WinPLOTR's stray
@@ -182,7 +205,11 @@ refusal cases name the column count and the NUL's line.
   read on (a diagnostic naming the width and the columns taken); or leave it silent. Lean:
   refuse, as GSAS-II does, since a third column that is not σ fits the wrong weights in silence.
 
-  Next: Yue answers (a′). Then the fixture licence of the two deposit files, the spec table,
+  *Ruling (Yue, 2026-12-01), (a′):* "warn and read for now". The checklist item above carries
+  it: read on, and add a diagnostic saying the extra columns were ignored and column 3 was taken
+  as σ. It lands in a later PR, since it changes what a successful read returns.
+
+  Next: (a′) as ruled, in a later PR. Then the fixture licence of the two deposit files, the spec table,
   and the reader, which decides (b′).
 
 - **2026-11-25** — created, from the 2026-11-25 issue triage (issue #1834). Checked against the
