@@ -6326,12 +6326,27 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "reflection, or one set of reflections the lattice forces to coincide. The "
             "equal-split restraint groups reflections by the peaks where the stage "
             "starts, so a stage that moves or reshapes the peaks can end under groups "
-            "for peaks it no longer draws. The stage then solved once more from that "
-            "answer on groups built there. Its iterations are then both solves', and "
-            "its cost, Rwp and `window_loss` the second solve's. One re-solve serves "
-            "this and `window_refit_loss` together, and both can be set. `None` means "
-            "the stage solved once: another mode, nothing changed group, a stage a "
-            "later one refits (the next stage regroups), or a joint-fit stage."
+            "for peaks it no longer draws. The stage then solved again from that "
+            "answer on groups built there: once at the plan's `intermediate_ftol`, then "
+            "its own final solve on groups built again (`pawley_regroup_ftol`). Its "
+            "iterations are then every solve's, and its cost, Rwp and `window_loss` the "
+            "last solve's. The re-solve serves this and `window_refit_loss` together, "
+            "and both can be set. `None` means the stage solved once: another mode, "
+            "nothing changed group, a stage a later one refits (the next stage "
+            "regroups), or a joint-fit stage."
+        ),
+    ),
+    "StageResult.pawley_regroup_ftol": HelpEntry(
+        title="Tolerance of the Pawley regroup solve",
+        description=(
+            "The relative cost tolerance of the first solve after a regroup "
+            "(`pawley_regrouped`). The stage's own final solve followed it at `ftol`, "
+            "on groups built at its answer. A plan's last stage takes the plan's "
+            "`intermediate_ftol`, 1e-6 by default, and a stage run by hand takes "
+            "`run_stage`'s `regroup_ftol`. `None` means no such solve ran: the stage "
+            "did not regroup, it declares its own `ftol`, or the plan sets "
+            "`intermediate_ftol` to `None`, in which case the regroup was one solve at "
+            "`ftol`."
         ),
     ),
     "StageResult.rwp": HelpEntry(

@@ -3150,7 +3150,9 @@ ROWS: tuple[Row, ...] = (
                   "the strain widths' rms error against the truth fell in 8 (mean 7.2 % "
                   "against 9.5 %), GoF fell in all 10, the cell stayed within 1.7 esd "
                   "either way, at 2 more evaluations; it fired in none of 80 stages of "
-                  "tests/test_pawley.py and tests/test_extinction_symbol.py"),
+                  "tests/test_pawley.py and tests/test_extinction_symbol.py.  Since "
+                  "2026-12-01 the re-solve takes two solves, the first at "
+                  "run_stage:regroup_ftol (that row's evidence)"),
         grounds=("Proposed 2026-11-30, awaiting the maintainer's ruling (WP-2317 R10): R7 "
                  "(2026-11-27) re-solves a stage once on windows built at its answer, and this "
                  "extends that to the overlap groups, which the compile also freezes from the "
@@ -3162,6 +3164,16 @@ ROWS: tuple[Row, ...] = (
                  "1e-4 (GetPawleyConstr), which no width moves; TOPAS has no automatic rule "
                  "(docs/practice.md § Structure-free fitting)."),
         approved="2026-11-30"),
+    Row("rietx.schemas.results.StageResult.pawley_regroup_ftol", "action", tier=3, ambiguity=1,
+        evidence=("the record of the regroup solve run_stage:regroup_ftol and "
+                  "RefinementPlan.stage_regroup_ftols schedule (that row's evidence), written "
+                  "by both of Refinement's stage runners where StageResult.pawley_regrouped "
+                  "re-solved in two solves, None where the regroup was one solve or none ran"),
+        grounds=("Proposed 2026-12-01 with StageResult.pawley_regrouped, awaiting the "
+                 "maintainer's ruling (WP-2317 R10). Records the action for StageResult.ftol's "
+                 "reason: a consumer comparing two fits needs to know how each was converged, "
+                 "and a cherry-pick replays the recorded tolerance."),
+        approved="2026-12-01"),
     Row("rietx.schemas.results.StageResult.window_area_tol", "action", tier=2, ambiguity=1,
         evidence=("the record of the closing stage PlanSpec:closing_window_tol runs (that "
                   "row's evidence: BGMN's closing run by default), written by both stage "
@@ -7154,6 +7166,22 @@ ROWS: tuple[Row, ...] = (
         grounds=("run_stage:window_area_tol's grounds: a stage driven by hand costs what the "
                  "same stage in a plan costs (WP-2222); R6 ruled 2026-11-27."),
         approved="2026-11-27"),
+    Row("rietx.refine.Refinement.run_stage:regroup_ftol", "default", tier=3, ambiguity=1,
+        value=1e-06,
+        evidence=("PlanSpec:intermediate_ftol's value, read by a Pawley stage's regroup solve "
+                  "before its final solve (RefinementPlan.stage_regroup_ftols).  Measured "
+                  "2026-12-01 on the six contributor Stephens fits against one regroup solve "
+                  "at 1e-9: on the user's 41 deg fit 314 last-stage evaluations against 557 "
+                  "(base 157), converged rather than max_iter, Rwp within 0.2 % of the one-solve "
+                  "answer; the other five within 0.993-1.026 of base's Rwp (one solve: "
+                  "0.995-1.017), 1.1-2.0x base's last-stage evaluations"),
+        grounds=("Proposed 2026-12-01, awaiting the maintainer's ruling (WP-2317 R10), and "
+                 "short of the bar the shift set for it: the user's fit costs 2.0x base's "
+                 "evaluations against the bar's 1.5x.  Cost only, on PlanSpec:intermediate_ftol's "
+                 "grounds: the regroup solve seeds the final solve as an intermediate stage "
+                 "seeds the next; a stage run by hand takes the plan's default and cherry_pick "
+                 "passes a node's recorded value."),
+        approved="2026-12-01"),
     Row("rietx.refine.Refinement.run_stage:events", "default", tier="invariant", ambiguity=1, value=None,
         evidence=("answer-invariant: an observation channel; "
                   "tests/test_answer_invariant_defaults.py asserts the answer bit-identical with it"

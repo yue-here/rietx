@@ -109,6 +109,24 @@ assert plan.stage_shift_tols() == [None] * len(plan.run_stages())
 `Refinement.run_stage` takes the same keyword, 0.1 by default.
 `PlanSpec.shift_over_esd_tol` carries the setting into a project file, and the GUI's text document writes it as the `shift` line when it is not 0.1.
 
+## The Pawley regroup
+
+A Pawley fit's last stage solves again when its solve changed which reflections overlap (`StageResult.pawley_regrouped`).
+The first of those solves stops at `intermediate_ftol`, as an earlier stage does.
+The stage's own final solve then follows on groups rebuilt at that answer.
+`RefinementPlan.stage_regroup_ftols` gives the tolerance of that first solve, parallel to `RefinementPlan.stage_ftols`:
+
+```python
+import rietx as rx
+
+plan = rx.RefinementPlan.lab_bragg_brentano()
+regroup = plan.stage_regroup_ftols()
+assert regroup[-1] == plan.intermediate_ftol and set(regroup[:-1]) == {None}
+```
+
+A stage that declares its own `Stage.ftol`, and a plan with `intermediate_ftol` set to `None`, regroup in one solve at the stage's tolerance.
+`StageResult.pawley_regroup_ftol` records the tolerance that ran, and `Refinement.run_stage` takes it as `regroup_ftol`.
+
 ## Converging every stage
 
 Set `intermediate_ftol` to `None`:
