@@ -86,8 +86,10 @@ what was found.
 - [ ] `formats/fullprof_ins0.py` (or the name the table suggests), placed above `xy` with the
       reason; `capabilities()` and `READER_OPTIONS` follow by their meta-tests.
 - [ ] (a) `xy` refuses a block of more than three numbers a row, naming the count and the line.
-- [ ] (b) The NUL refusal names the offset and the line; read on and report where the rest
-      of the file is text, if the table supports it.
+- [x] (b) The NUL refusal names the offset and the line (`base.binary_note`, both terminal
+      refusals: `identify_format` and `identify_project_format`).
+- [ ] (b′) Read on and report where the rest of the file is text, if the table supports it.
+      Left to the reader item: the spec table that decides it is not written yet.
 - [ ] Tests: `test_readers.py` cases for the format, (a) and (b); the fixture in
       `test_readers_robust.py`; `tests.reader_output` reviewed, since reader output changes.
 - [ ] Manual: the formats table in the readers reference page; `ATTRIBUTION.md` § Format

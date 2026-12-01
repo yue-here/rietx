@@ -557,6 +557,40 @@ def test_a_binary_file_is_refused_by_name_rather_than_by_traceback(tmp_path):
     # "Supported" would contradict the sentence it follows
     for fmt in PATTERN_FORMATS:
         assert (fmt.title in message) is (fmt.refuses is None), fmt.name
+    # what made it binary: how many NULs, and where the first one is
+    assert "8 of its 2056 bytes are NUL, the first at offset 8" in message
+
+
+def _fullprof_ins0(nul: bool, wave: int = 0) -> bytes:
+    """The issue #1834 layout: ``!`` lines, a start-step-end line, ten counts a line.
+
+    WinPLOTR leaves a NUL in the ``! Initial format:`` comment, so ``nul``
+    plants one there, as the deposit's two files carry it.  ``wave`` lifts
+    every other line of counts, so the first column no longer falls steadily.
+    """
+    counts = [1000 - 4 * i + (37 * i) % 50 + wave * ((i // 10) % 2)
+              for i in range(400)]
+    body = "".join(" ".join(f"{c:7d}" for c in counts[i:i + 10]) + "\n"
+                   for i in range(0, 400, 10))
+    return ("! MAB 200 K\n! Initial format:" + ("\x00" if nul else "")
+            + " INSTRM_0\n  10.000  0.050  29.950\n" + body).encode()
+
+
+def test_a_nul_in_a_comment_of_a_text_file_is_named_by_offset_and_line(tmp_path):
+    """WP-2309 (b): one NUL is the dispatch's binary test, and a text file can
+    carry one.  The refusal used to call such a file binary.  It now names the
+    NUL's offset and line, shows the line, and says the NUL is the cause."""
+    p = tmp_path / "MAB_200K.dat"
+    p.write_bytes(_fullprof_ins0(nul=True))
+
+    with pytest.raises(ValueError) as refusal:
+        rx.read_pattern(p)
+    message = str(refusal.value)
+
+    assert "looks binary" not in message
+    assert ("its 3264 bytes hold 1 NUL byte, at offset 29, on line 2 "
+            "('! Initial format:\\x00 INSTRM_0')") in message
+    assert "delete the NUL and read it again" in message
 
 
 def test_an_unclaimed_binary_raw_names_six_vendors_and_picks_none(tmp_path):

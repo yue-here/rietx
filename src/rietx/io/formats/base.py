@@ -10,6 +10,7 @@ entry they each construct, and the bounded head read every text sniff shares.
 from __future__ import annotations
 
 import codecs
+import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -769,6 +770,50 @@ def looks_binary(h: Head) -> bool:
     confidently-wrong-message class this seam exists to remove.
     """
     return b"\x00" in h.raw and not h.bom
+
+
+#: A byte no text file holds: the C0 controls but tab, line feed and carriage
+#: return, and DEL.  The NUL is excluded, being the byte :func:`binary_note`
+#: has already counted.
+_CONTROL_BYTE = re.compile(rb"[\x01-\x08\x0b\x0c\x0e-\x1f\x7f]")
+
+
+def binary_note(h: Head) -> str:
+    """What made ``h`` binary to the dispatch, for a refusal to quote; ``""`` if nothing.
+
+    :func:`looks_binary` decides on one NUL, so a text file carrying a stray
+    one is refused as a binary file.  WinPLOTR leaves one in the ``! Initial
+    format:`` comment of a FullProf pattern it writes (issue #1834), and the
+    old refusal then called a text file binary.  So the note says where the
+    first NUL is, by offset and by line, and how many there are.
+
+    The head is text apart from its NULs when it breaks into lines and no
+    other byte is a control character.  Then the note shows the NUL's line,
+    says the NUL is what closed the text readers to the file, and does not
+    call it binary.  Otherwise the note keeps the words "it looks binary".  A
+    zero-padded vendor header such as ``RAW1.01`` followed by NULs holds no
+    line break, and a float block holds control bytes, so both stay binary.
+    """
+    if not looks_binary(h):
+        return ""
+    raw = h.raw
+    first, n = raw.index(b"\x00"), raw.count(b"\x00")
+    span = (f"first {len(raw)}" if len(raw) == HEAD_BYTES else
+            f"{len(raw)}")
+    if b"\n" not in raw or _CONTROL_BYTE.search(raw.replace(b"\x00", b"")):
+        return (f" (it looks binary: {n} of its {span} bytes are NUL, the "
+                f"first at offset {first})")
+    line = raw.count(b"\n", 0, first) + 1
+    end = raw.find(b"\n", first)
+    text = raw[raw.rfind(b"\n", 0, first) + 1:None if end < 0 else end]
+    shown = text.rstrip(b"\r").decode(h.encoding, errors="replace")
+    if len(shown) > 60:
+        shown = shown[:59] + "…"
+    count = ("1 NUL byte, at" if n == 1 else f"{n} NUL bytes, the first at")
+    return (f": its {span} bytes hold {count} offset {first}, on line {line} "
+            f"({shown!r}), and no other control character. A NUL marks a "
+            f"binary file, so no text format opened this one. If the file is "
+            f"text, delete the NUL{'' if n == 1 else 's'} and read it again")
 
 
 def decode(raw: bytes) -> tuple[str, str, bool]:
