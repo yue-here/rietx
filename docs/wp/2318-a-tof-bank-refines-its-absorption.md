@@ -2,8 +2,8 @@
 
 Milestone: unscheduled · Status: ⬜
 Track: The specimen is not an angle, and the neutron follow-through
-Depends on: #1548
-Priority: P3 2026-11-27 — a bank fit can bias Biso and occupancies with nothing to free (a P2 row, a path few fits run); down a rung until PR #1548 merges
+Depends on: #1548 (merged 2026-12-01, `bf76c1009`)
+Priority: P2 2026-12-01 — was P3: PR #1548 merged 2026-12-01, so nothing blocks it; a bank fit can bias Biso and occupancies with nothing to free (a P2 row, a path few fits run)
 
 ## Goal
 
@@ -16,10 +16,11 @@ function. It is off by default, and a constant-wavelength fit refuses it.
 Issue #1867 (mustachefeeling) proposes it and carries a WP draft. The reporter
 is building it on `feat/tof-absorption-factor`, a branch of their fork cut from
 PR #1548's head, and opens the PR only after #1548 merges (their comment,
-2026-11-27). The bank itself (`model/forward_tof.py`) arrives with #1548 and is
-not on `main` yet.
+2026-11-27). The bank itself (`model/forward_tof.py`) arrived on `main` with
+#1548, merged 2026-12-01 as `bf76c1009`.
 
-**Today, at #1548's head `78c27cf36`.**
+**On `main` since #1548** (written at its head `78c27cf36`; each statement
+below re-checked at the merge `bf76c1009` on 2026-12-01).
 
 - `forward_tof._absorption_terms` returns `(a, b)` with µR(λ) = a·λ + b from the
   composition and `geometry.capillary_radius_mm`, frozen at stage compile.
@@ -135,6 +136,14 @@ same bank without the factor shows the long-d misfit, and both misuses raise.
 
 ## Handover log
 
+- **2026-12-01** — PR #1548 merged (`bf76c1009`), so the bank this WP extends
+  is on `main` and nothing blocks the work. Priority back up to P2, the rung
+  the rubric gives it; it went down a rung on 2026-11-27 only to wait for
+  #1548. Context's statements about the code, written at #1548's head, hold at
+  the merge: `_absorption_terms`, `CompiledTOFModel.absorption`, the refusal of
+  a scalar `mu_r` and `mu_t` at compile, and the two report codes. Next: the
+  reporter's PR, in the order they choose against T-5, after the size-unit PR
+  ([2328](2328-the-tof-bank-fit-t2-t3-follow-ups.md)).
 - **2026-11-27** — created, from the 2026-11-27 issue triage (issue #1867). A
   bank fit has no way yet to refine an absorption trend in wavelength, and this
   file schedules one after PR #1548. Checked against the tree at `172ce1c97` and
