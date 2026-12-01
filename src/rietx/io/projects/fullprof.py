@@ -4829,13 +4829,13 @@ def from_structure(structure: Structure, *,
         phase, restated = restate_in_hexagonal_axes(phase, "a FullProf `.pcr`")
         if restated:
             rhombohedral.append(f"phases.{index}")
-        # the stored flags as the table reads them, on the axes written
-        rows = {r.path: r for r in stored_rows(_Structure(phases=[phase]))}
         refuse_propagation_vector(
             phase, "a FullProf `.pcr`",
             why="a .pcr's k (Nvk) on a nuclear phase makes FullProf compute a "
                 "nuclear structure factor on the satellites, where rietx's k "
                 "contributes nothing to a Rietveld stage")
+        # the stored flags as the table reads them, on the axes written
+        rows = {r.path: r for r in stored_rows(_Structure(phases=[phase]))}
         sg = get_spacegroup(phase.space_group)
         resolved = sg.xhm()
         bare = _bare_symbol(resolved)

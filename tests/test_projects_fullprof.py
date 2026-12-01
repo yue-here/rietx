@@ -3189,3 +3189,13 @@ def test_pcr_stored_flags_tie_a_special_position(tmp_path):
     assert lines["O2"] == "21.0 0.0 0.0 0.0 0.0"
     carried, dropped = nuclear_parameter_ties(_read_text(tmp_path, text).phases[0])
     assert len(carried) == 1 and dropped == []
+
+
+def test_pcr_stored_flags_hold_a_shared_dof_no_flagged_row_follows():
+    """An (x, x, z) site with only z flagged: x and y share a DOF no flagged
+    row follows, so their codewords stay 0 beside z's."""
+    from tests.test_topas_refined import _xxz_site
+
+    text = from_structure(_xxz_site()).splitlines()
+    i = next(k for k, line in enumerate(text) if line.startswith("O1 O "))
+    assert text[i + 1] == "0.0 0.0 11.0 0.0 0.0"

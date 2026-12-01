@@ -205,9 +205,11 @@ def stored_rows(structure) -> list:
 
     Two flags the table cannot see are kept. The table frees every DOF of a
     site when any of its coordinates (or ADP components) asks to vary. A DOF
-    that only one row follows is held here when that row's own flag is not
-    set, because holding it breaks no symmetry: a general position's ``y``
-    stays held beside a free ``x``. A moment's modulus (``moment.dof0``) is
+    is held here when no row following it has its own flag set, because
+    holding it breaks no symmetry: a general position's ``y`` stays held
+    beside a free ``x``, and an (x, x, z) site's ``x`` and ``y`` beside a free
+    ``z``. A DOF any of whose rows is flagged refines every row it moves, as
+    the site symmetry needs. A moment's modulus (``moment.dof0``) is
     free when any component's flag is; its angles are not. The TOPAS and
     ``.pcr`` writers both read these rows.
     """
@@ -238,8 +240,8 @@ def stored_rows(structure) -> list:
             return True
         if not e.vary or not _SITE_DOF.match(e.path):
             return False
-        only, *rest = followers.get(e.path) or ["", ""]
-        return not rest and own_flag(only) is False
+        flags = [own_flag(p) for p in followers.get(e.path, ())]
+        return bool(flags) and all(f is False for f in flags)
 
     return [replace(e, vary=False) if held(e) else e for e in entries]
 

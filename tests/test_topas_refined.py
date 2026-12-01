@@ -443,6 +443,30 @@ def test_stored_flags_tie_a_special_position_and_keep_a_held_coordinate():
     assert "x O2_x 0.11 y ! 0.23 z ! 0.31" in _site(text, "O2")
 
 
+def _xxz_site():
+    """P4/mmm 8r (x, x, z) with only z flagged: x and y share one site DOF that
+    no flagged row follows."""
+    from rietx.schemas.common import Parameter as P
+    from rietx.schemas.structure import Atom, Cell, Phase
+
+    phase = Phase(name="t", space_group="P 4/m m m",
+                  cell=Cell(a=P(value=4.0), b=P(value=4.0), c=P(value=5.0),
+                            alpha=P(value=90.0), beta=P(value=90.0),
+                            gamma=P(value=90.0)),
+                  atoms=[Atom(label="O1", species="O", x=P(value=0.2),
+                              y=P(value=0.2), z=P(value=0.3, vary=True),
+                              biso=P(value=0.5))])
+    return rx.Structure(phases=[phase])
+
+
+def test_stored_flags_hold_a_shared_dof_no_flagged_row_follows():
+    """The (x, x, z) site's x/y DOF has two followers, neither flagged, so it
+    stays held beside the free z; before, it refined because it had two."""
+    text = from_structure(_xxz_site())
+    assert "O1_dof" not in text
+    assert "x ! 0.2 y ! 0.2 z @ 0.3" in _site(text, "O1")
+
+
 def test_flags_the_plain_form_states_are_written_as_before():
     """Flags the `@`/`!` form already states (an orthorhombic cell, a general
     position's own coordinate) keep that form."""
@@ -453,3 +477,15 @@ def test_flags_the_plain_form_states_are_written_as_before():
     assert "a @ 10.0" in text and "b ! 6.0" in text
     assert "x @ 0.17 y ! 0.02" in _site(text, "A1")
     assert "free set" not in text
+
+
+@_ROUTES
+def test_stored_flags_free_a_flagged_width_on_either_route(kwargs):
+    """The stored-flag rows are every table row under `phases.`, so a flagged
+    sample width refines on either route, with its bounds, as
+    `free=Refinement` writes it. Before #1853's fix neither route wrote it."""
+    structure = _tetragonal("cell.a")
+    structure.phases[0].lor_size.vary = True
+    text = from_structure(structure, **kwargs)
+    assert "prm p0_lor_size 0 min 0" in text
+    assert "lor_fwhm = (p0_lor_size)/Cos(Th);" in text
