@@ -1,6 +1,6 @@
 # WP-2317 — a large cell fits as fast as its reflections allow: the case, the bar, and the rulings in the way
 
-Milestone: unscheduled · Status: 🔄 2026-11-30 — R9 ruled C (PR #1922) (keep the cone until a form that cannot leave it lands); measured, no such form buys the speed, so C reduces to A and the cone stays on; the user's 41° fit stops short of a minimum a warm refit reaches in three evaluations, the next lever; R0, R2, R3 and R5-R7 ruled, R4 unruled; R6 and R7 landed; the joint re-solve, jax and R6's record field open
+Milestone: unscheduled · Status: 🔄 2026-12-01 — the user's 41° fit stops under Pawley overlap groups built at its stage's start; a re-solve on the answer's groups is built and waits on R10; R0, R2, R3 and R5-R7 and R9 ruled, R4 unruled; R6 and R7 landed; the cone's slow tail, the joint re-solve, jax and R6's record field open
 Track: A large cell
 Depends on: —
 Priority: P2 2026-11-27 — the scoping WP of a track the maintainer opened for a user at the wall (slowdowns on a large cell); 2314, 2315 and 2316 read its case, its bar and its rulings
@@ -514,6 +514,14 @@ what it costs here.
     clamp, so it should buy back the cone's 2.4× on the user's 41° fit without
     the four worse fits and three stalls. The flip condition named with C is
     WP-1946 proving infeasible.
+- **R10 — re-solve a final Pawley stage on its answer's overlap groups.**
+  A Pawley fit holds reflections whose peaks overlap (within 0.5 FWHM) toward
+  an equal split. The compile builds those groups from the peaks where a stage
+  starts, so a stage that reshapes the widths ends under groups for peaks it
+  no longer draws. The user's second 41° fit stopped there. Built on
+  `wp2317-stephens-early-stop`: the stage whose answer is final solves once
+  more on groups built at its answer, as R7 does for windows. Unruled; the
+  brief is the handover entry of 2026-12-01.
 
 **Angles beyond the three WPs** (kept open, not yet measured):
 
@@ -740,6 +748,9 @@ what it costs here.
       others, so C reduces to A. A warm refit from the endpoint passes
       TOPAS's Rwp in three evaluations: the stage stops early, and the cone
       only slows the tail.*
+- [ ] The Stephens stage stops under stale Pawley overlap groups (R10). The
+      re-solve is built and measured on `wp2317-stephens-early-stop`; it lands
+      or is dropped on the maintainer's ruling (handover, 2026-12-01).
 - [ ] `backend="jax"` on the three bench cases once, under a runaway guard: wall,
       compile time, Rwp.
 - [ ] Skill: none until a fix lands. The interim advice (Pawley over Le Bail on a
@@ -767,6 +778,153 @@ what it costs here.
 - `docs/practice.md` § Structure-free fitting, § When a fit stops, § Peak-width limits.
 
 ## Handover log
+
+### 2026-12-01 — the Stephens stage stopped under stale Pawley overlap groups; a re-solve on the answer's groups is built and waits on R10 (early-stop runner; branch `wp2317-stephens-early-stop`, no PR)
+
+The user's second 41° fit stopped short because of how rietx restrains overlapped Pawley
+intensities. It was not the stop rule or the solver's state. The restraint groups reflections
+whose peaks overlap, and it builds the groups from the peak widths where a stage starts. The
+Stephens stage then reshapes the widths, so it ended under groups for peaks it no longer drew.
+The branch makes a final Pawley stage check whether its solve moved any intensity into another
+group, and if so solve once more on groups built at its answer. It waits on the maintainer (R10)
+because its evidence is mixed and it changes what every Pawley fit does. On the user's fit that reaches 0.92 of
+the old Rwp, below where TOPAS ended from rietx's endpoint (0.938). It costs that fit 557
+evaluations against 157, because the second solve crawls the cone's slow tail to the stage's
+cap, and the fit's status then reads `max_iter`.
+
+**Done.**
+- Measured the mechanism on contributor 2 with an instrumented driver (the
+  runner's scratch). The data block of the residual read the same to 0.3 % when the stage was
+  recompiled at its answer, so the windows were not stale. The overlap restraint rebuilt there
+  read 14× the one the stage solved under. A second solve on groups rebuilt at the answer
+  reached 0.920 of the stage's Rwp in 35 evaluations. The same second solve with the stage's
+  start groups kept reached 0.999. So the gain is the grouping alone. Between the stage's start
+  and its answer 108 intensities joined a group and 44 left one (contributor 1: 79 and 9).
+- Ruled out: the Moré scale memory (a fresh scale each iteration crawls the same way), and
+  the solver's state (a reset at the stop gained 4e-5 of S on its first Gauss-Newton step).
+- `Refinement._run_stage` re-solves a Pawley stage whose answer is final once, on R7's path,
+  when `_pawley_relayout` counts any column that changed group or crossed the data's edge.
+  Both readings go through `forward.pawley_layout_at`, which reads the peaks the model draws
+  and shares `_pawley_columns` with the compile. `StageResult.pawley_regrouped` records the
+  count; `None` where nothing re-solved. A stage a later stage refits is not asked, since the
+  next compile regroups it. A declared `window_slack_deg` does not exempt a stage.
+- Audit row `StageResult.pawley_regrouped`, tier 3, ambiguity 1, its grounds marked as
+  proposed and pending R10. Help entry, a sentence in the refinement reference, the skill API index.
+- Tests: `test_a_pawley_stage_that_reshapes_its_peaks_is_solved_on_their_grouping` (the
+  public stand-in: Nb₁₈W₁₆O₉₃ with a synthetic k⁴-heavy Stephens strain, against the same fit
+  with the regroup off) and `test_the_drawn_grouping_is_the_compiles_where_it_compiled` (at the
+  compile's values the two readings agree, under both shapes).
+- `/code-review high --fix`: it regenerated the stale GUI help-key fixture. It also asked for
+  the stand-in test to assert an ordering rather than a GoF line 0.008 from each arm, and for a
+  check that the two readings of the groups agree; both landed. Declined: a threshold on the
+  count (a re-solve that finds nothing to move costs about two evaluations, and any count would
+  be chosen by eye), and exempting a declared slack (the slack is about windows).
+
+**Measured** (darwin/arm64, worktree `[dev]` venv, cpython 3.12; walls shared the machine at
+load 3-30, so they are indicative).
+
+The six contributor Stephens fits, each from the same isotropic answer (the regroup off for the
+isotropic fit, so both arms start the Stephens fit alike). Evaluations and end are the last
+stage's.
+
+| fit | before: evaluations, end | after: evaluations, end, regrouped | Rwp after / before |
+|---|---|---|---|
+| contributor 1, 41° | 117, `slow_descent` | 149, `ftol_runs`, 574 | 1.002 |
+| contributor 2, 41° | 157, `slow_descent` | 557, `max_nfev`, 768 | 0.918 |
+| contributor 3, 30° | 400, `max_nfev` | 411, `shift_over_esd`, 8 | 1.000 |
+| a 30° fit | 35, `shift_over_esd` | 142, `slow_descent`, 220 | 0.995 |
+| the other 30° fit | 70, `shift_over_esd` | 101, `shift_over_esd`, 257 | 1.018 |
+| contributor 6, 55° | 15, `shift_over_esd` | 20, `shift_over_esd`, 347 | 1.004 |
+
+Contributor 2's Stephens fit took 436.8 s against 87.6-96.9 s before. The isotropic fits
+regroup too (37-485 intensities, 2-20 more evaluations), so run whole, each protocol starts its
+Stephens fit elsewhere and lands within 0.995-1.021 of the old Rwp. On contributor 2 two refined
+values moved by more than 1 esd (up to 3.2), the rest by less.
+
+On the stand-in, against its truth, over 10 seeds and strain shapes: the strain widths' rms
+error fell in 8 of 10 (mean 7.2 % against 9.5 %), GoF fell in all 10, and the cell stayed
+within 1.7 esd of the truth either way. Each re-solve cost about two evaluations.
+
+Suite (the same machine, worktree venv): the fast selection at `e90e2a110` (the fix before the
+review's changes) gave 3 failed, 16 127 passed, 468 skipped, 30 xfailed in 670 s. The three
+failures were the help, manual and skill partitions of the new field, fixed since. The final
+tree's fast selection did not run here; the changes after it are tests and text. Slow selections on the fix:
+`test_acceptance_stephens.py` with `test_acceptance_fap.py` 10 passed; the slow Pawley rows of
+twelve files 3 passed; `test_acceptance_indexing.py` 45 passed (13 min 27 s). No golden or
+acceptance number moved. The indexing validation's last stage can now re-solve, and its
+acceptance passes.
+
+**Generality.** The judge read both items as weak. On the row: the grounds misstated practice
+(RIETAN-FP's hybrid step groups by `RWID` × FWHM; corrected), the real-data evidence leans on Rwp,
+it stretches R7's text (windows) to all frozen state, and it has no guard where R7 needed one. Its
+strongest support is the stand-in against its truth. On the unexempted `window_slack_deg`: the
+indexing validation's last stage can now re-solve, and its cost on the `quick` budget and its effect
+on grades were not measured before and after. Author's answer: the indexing acceptance passes on
+the branch (45), but no before-and-after timing was taken; the R7 stretch is why this goes to the
+maintainer. A fresh reader judged the new field worth carrying, and its help text now says what it
+counts.
+
+**Question for the maintainer (R10).**
+
+*The decision.* Whether a Pawley fit's last stage solves once more when its solve changed which
+reflections overlap. It comes to you because it reads R7 (a ruling about windows) as covering the
+overlap groups, and because it changes what every Pawley fit does.
+
+*Why it matters.* A Pawley fit refines one intensity per reflection. Where two peaks sit within
+half a width of each other the data cannot split their intensity, so rietx pulls each such group
+toward an equal split. It builds the groups once per stage, from the peaks where the stage starts.
+A stage that changes the widths a lot, such as a Stephens strain stage, ends with groups that no
+longer match its own peaks. On the user's second 41° fit that left the Stephens stage stuck 9 %
+above the Rwp it reaches on matching groups, and above where TOPAS ended. On the other five fits
+the answer moves by under 2 % in Rwp either way. Importance: moderate.
+
+*Aim.* Accuracy for Pawley users first, then speed on large cells (this track's subject).
+
+*Options.*
+- A. Land the re-solve as built. Every final Pawley stage whose groups changed solves once more.
+  The user's fit lands at 0.92 of its old Rwp, below TOPAS from rietx's endpoint (0.938). It costs
+  557 evaluations against 157 there, about 4.5× the wall, and the fit reports `max_iter`, because
+  the second solve crawls the cone's slow tail to its cap. Other fits cost 1.0-4.1× evaluations in
+  the stage. On the synthetic stand-in the strain error against the truth fell in 8 of 10 runs.
+  Undoable by reverting one branch.
+- B. Land A after the cone's slow tail is fixed (Next 1 below). The same answers. The cost on the
+  user's fit falls to the first 35 evaluations of the re-solve, which reach 0.920; the remaining
+  520 buy 0.2 %. It waits on a fix not yet designed.
+- C. Report only. Count the changed groups on the stage record and warn, and leave the refit to
+  the caller. No default changes and no time spent; the user's fit stays stuck unless someone acts.
+- D. Do nothing. The user's fit stays 9 % above its matching-groups Rwp.
+Dropped: a threshold on how many intensities must change group (any number would be chosen by
+eye; a re-solve that finds nothing costs about two evaluations).
+
+*Practice.* GSAS-II ties only reflections whose d agree within 1e-4, which no width change
+moves. RIETAN-FP's hybrid step sets intensities equal within `RWID` × FWHM; whether it regroups
+as the widths move is not checked. TOPAS has no automatic rule. FullProf groups only in its
+output (`docs/practice.md` § Structure-free fitting). No program surveyed freezes a width-based
+grouping per stage, so none has this defect to fix.
+
+*Recommendation.* B, a lean. The crux is cost: the re-solve's own value arrives in its first 35
+evaluations, and the rest of its time is the cone's crawl, which is a separate defect already on
+this WP. A trades the user's speed for 0.2 % of Rwp until that lands. A wins if you weigh the
+user's fit reaching below TOPAS now above its time. Evidence that would flip it: TOPAS's refined
+cell and strain on the user's fit, set beside both rietx answers.
+
+**Gotchas.**
+- The re-solve's long tail on contributor 2 is the cone's crawl, item 2 of the last entry's
+  Next. The shift test cannot end it there: past `BVLS_MAX_COLUMNS` it reads the joint bound
+  √(ΔᵀAΔ/χ²_red) over 1 762 columns, which a crawl never brings under 0.1.
+- The path matters on these fits. Recompiling contributor 2 twice (an intermediate solve,
+  then the final one) reached the same Rwp to 0.2 % in 109 s, where one re-solve ran 437 s.
+- `rietx.refine` is shadowed by the function `rx.refine`; patch the module through
+  `importlib.import_module("rietx.refine")`.
+
+**Next.**
+0. R10 from the maintainer. On A, open the PR from the branch (CI lint and Vale not yet run, the
+   final tree's fast selection not yet run). On C or D, revert the re-solve and keep the
+   mechanism's record here.
+1. Contributor 2's cost: the cone's slow tail in the re-solve (Next 2 of the last entry). Its
+   reproducer is now this fit: the re-solve reaches 0.920 in 35 evaluations and spends 520 more
+   for 0.2 %. The shift test's joint bound on a large Pawley block is the first thing to read.
+2. As before: the joint re-solve, jax, and R6's record field.
 
 ### 2026-11-30 (3rd session) — a form that cannot leave the cone buys no speed on the user's fits, and the cone is not what holds the user's fit above TOPAS (SOS runner; PR #1922)
 
