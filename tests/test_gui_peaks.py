@@ -777,6 +777,51 @@ def test_candidate_ticks_past_the_end_are_named_not_clamped(ticks_served):
     assert screened["error"]["message"] == refused["error"]["message"]
 
 
+def test_the_check_s_absent_lines_are_served_as_tick_indices(ticks_served):
+    """WP-2329: ``absent`` names ticks by index, found by reflection.
+
+    The check's positions sit in its own frame, so a position would pair
+    with the wrong tick.  Here they are 0.3° off on purpose, and each hkl is
+    a Laue equivalent other than the tick's own representative, so only the
+    orbit can pair them.  An unchecked candidate, and a check written before
+    the hkl were recorded, answer ``None`` rather than "nothing absent".
+    """
+    from rietx.crystallography.symmetry import reflection_orbits
+    from rietx.schemas.indexing import LeBailValidation
+
+    session, _project, client = ticks_served
+    with session._cond:
+        session._index_result = _answer(_corundum())
+    status, plain = client.get("/api/index/ticks?candidate=0")
+    assert status == 200 and plain["absent"] is None
+
+    primary = [i for i, ln in enumerate(plain["line"]) if ln == 0]
+    chosen = [primary[2], primary[7], primary[11]]
+    reps = np.asarray([plain["hkl"][i] for i in chosen], dtype=np.int64)
+    others = [next(tuple(int(v) for v in h) for h in orbit
+                   if tuple(h) != tuple(rep))
+              for rep, orbit in zip(reps, reflection_orbits(plain["space_group"],
+                                                            reps), strict=True)]
+    check = dict(rwp=0.2, gof=2.0, space_group="R -3 m :H", n_reflections=40,
+                 predicted_but_absent=3)
+    tt = [plain["two_theta"][i] + 0.3 for i in chosen]
+    for hkl, want in ((others, sorted(chosen)), ([], []), (None, None)):
+        n = 0 if hkl == [] else 3
+        candidate = _corundum().model_copy(update={"lebail": LeBailValidation(
+            **{**check, "predicted_but_absent": n},
+            predicted_but_absent_two_theta=tt[:n],
+            predicted_but_absent_hkl=hkl)})
+        with session._cond:
+            session._index_result = _answer(candidate)
+        status, answer = client.get("/api/index/ticks?candidate=0")
+        assert status == 200, answer
+        assert answer["absent"] == want
+        # the ticks themselves do not move with the marks, and the Kα2
+        # partner of an absent line, a line the check never judged, is
+        # not marked: ``want`` holds primary-line ticks only
+        assert answer["two_theta"] == plain["two_theta"]
+
+
 # ----------------------------------------------------------------------
 # a project with no phase at all (WP-1207)
 # ----------------------------------------------------------------------
