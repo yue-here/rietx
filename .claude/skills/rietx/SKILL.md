@@ -13,7 +13,7 @@ description: >-
 license: MIT
 compatibility: Requires the rietx Python package (pip install rietx) and Python 3.11+. Works offline — this file and its references ship in the wheel; the user manual it names is hosted at https://rietx.org.
 metadata:
-  version: "1.13.0"
+  version: "1.14.0.dev0"
   homepage: "https://rietx.org"
 ---
 
@@ -31,8 +31,9 @@ How to drive `rietx` on real data: the order of work, and the checks before you 
 | another program's file (`.EXP`, `.prm`, `.gpx`, `.pcr`, `.inp`) to read | [api-io](references/api-io.md) |
 | a structure figure or a pattern plot | [api-figure](references/api-figure.md) |
 | §5 quoting or comparing a number; Layer 0/1/2 | [numbers](references/numbers.md) |
-| §7b-7f the phase is unknown: peaks, indexing, extinction | [diagnostics-indexing](references/diagnostics-indexing.md) |
+| §7b-7f unknown phase: peaks, indexing, extinction | [indexing](references/diagnostics-indexing.md) |
 | §7j a magnetic code, a satellite, a moment | [magnetic](references/magnetic.md), [api-magnetic](references/api-magnetic.md) |
+| §7k TOF | [tof](references/tof.md), [api](references/api-tof.md) |
 | §4/4b the measurement behind a judging rule, before you override it | [judging](references/judging.md) |
 | §6 something declined to answer | [abstention](references/abstention.md) |
 | §8 a result that makes no sense | [surprises](references/surprises.md) |
@@ -41,7 +42,7 @@ How to drive `rietx` on real data: the order of work, and the checks before you 
 | §9c a screen or pool of fits, before launch | [batch](references/batch.md), [operating](references/batch-operating.md), [api-batch](references/api-batch.md) |
 | §9d a human watching, or a finished run on disk | [watching](references/watching.md) |
 
-Read signatures from the package, never from memory: `rx.capabilities()`, `rx.help_for(path)`, `inspect.signature(obj)`. Dump an answer with `model_dump(mode="json")`.
+Read signatures from the package, never from memory: `rx.capabilities()`, `rx.help_for(path)`, `inspect.signature(obj)`.
 
 ---
 
