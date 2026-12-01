@@ -4500,7 +4500,8 @@ class CompiledModel:
 
         **A phase nothing has measured gets no group rows for the stage.**
         Where every on-data intensity of a phase sits on
-        ``LEBAIL_INTENSITY_FLOOR`` (the seed partitioned nothing under it),
+        ``LEBAIL_INTENSITY_FLOOR`` (a solve drove them there; until WP-2062 a
+        Le Bail seed under a high background did too),
         there is no intensity to floor against, and any scale written here
         would be a number of counts.  Its splits are then flat directions for
         the stage, which the damped step leaves alone and the covariance

@@ -259,15 +259,14 @@ def test_a_pawley_fit_depends_neither_on_the_units_nor_on_a_high_background_star
                                    atol=1e-6 * float(i_base.max()), err_msg=label)
 
 
-def test_a_one_stage_pawley_fit_from_a_seed_that_partitioned_nothing_is_not_locked(
+def test_a_one_stage_pawley_fit_from_a_background_far_above_the_data_is_not_locked(
         restrained_pairs):
-    """WP-2311.  A background 100× above the data leaves the seed nothing to
-    partition, so every on-data intensity of the phase sits on the
-    partition's floor and no intensity can scale the equal-split rows.  With
-    rows at 5e9 a one-stage plan, which has no later stage to rebuild them,
-    ended at Rwp 0.2365 with two reflections at zero, against 0.1620 from the
-    true start.  An unmeasured phase gets no group rows for the stage, so
-    both starts reach one answer."""
+    """WP-2311, then WP-2062.  Under WP-2311 a Le Bail seed under a background
+    100× above the data partitioned nothing, the equal-split rows reached 5e9,
+    and a one-stage plan ended at Rwp 0.2365 against 0.1620 from the true
+    start.  WP-2062 removed the seed: the start is flat whatever the
+    background, so both starts reach one answer without the unmeasured-phase
+    branch of ``build_pawley_restraint``."""
     from rietx.strategy.staged import RefinementPlan, Stage
 
     plan = RefinementPlan(stages=[Stage("all", [

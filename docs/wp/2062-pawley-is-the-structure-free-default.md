@@ -1,6 +1,6 @@
 # WP-2062 — Pawley is the structure-free default
 
-Milestone: unscheduled · Status: ⬜
+Milestone: unscheduled · Status: 🔄 2026-12-01 — the skill's half of site C and the Le Bail seed's removal in a draft PR; the extinction-screen comparison and the full suite are owed before merge
 Track: What fires, and what stays silent
 Depends on: 2011 (the indexer's validation, built provisionally as Pawley); 2311 (the unit dependence, its first bug task); 1910 soft (the extinction screen's fits)
 Priority: P2 2026-11-26 — WP-2311 fixed the unit dependence and left decision 0 standing, so its remaining bug tasks come next; A1 already sends every `index_pattern` user through Pawley
@@ -626,6 +626,137 @@ green, and no ranking or class decision on the acceptance suites lost.
   issue #740, WP-1910, WP-1953 (large Pawley stages), WP-2011.
 
 ## Handover log
+
+- **2026-12-01** — the skill's half of site C, and Pawley's Le Bail seed removed (session
+  began 2026-11-30; paused mid-handover, PR open as a draft).
+
+  The agent skill now tells an agent to fit the profile by Pawley first and hold it for
+  Rietveld, and it recommends Le Bail nowhere. A Pawley fit no longer starts its intensities
+  from a short Le Bail partition. Yue had not heard of that step, and on every case measured
+  it changed no answer and no iteration count. A new test shows why the recipe matters: with a
+  wrong structure, a direct Rietveld fit puts W 8 % off its true value, while Pawley's W is
+  0.3 % off. Two checks are still owed before merge: the extinction screen and a joint fit,
+  old code against new, and the full suite's result.
+
+  *Done.* Commits `8cef2051e` (the seed removed, in the single runner, the probe and the
+  joint runner; `PAWLEY_SEED_CYCLES` and its audit row deleted), `c83e6ccce` (skill: SKILL.md
+  §2 rules 4-5, the §3 overlap row, judging.md §2 rewritten as directions only, Le Bail
+  recommendations replaced in series, magnetic, abstention and indexing references; a
+  `LEBAIL_ALTERNATION_STOPPED` row added to diagnostics.md, whose only mention was in the cut
+  text), `1bdc269d6` (the 2026-11-30 record in § Decisions), `e15c232a1` (review fix), and a
+  last commit with the generality judge's fixes (rule 4 scoped to "with no instrument profile
+  loaded"; the release note's claim narrowed to what was measured; the WP-2311 test renamed,
+  since no seed now partitions nothing). Forward note to WP-2008 (the whole-skill trim).
+  SKILL.md: 2 498 words before, 2 498 after.
+
+  *Measured* (`[dev]`, darwin/arm64; scripts and JSON in `~/.cache/rietx-wp2062/`, outside
+  the tree):
+  - Le Bail seed against flat start, default LM: synthetic LaB6 clean; overlapped Cu-LaB6 at
+    raw counts, units ×1e-3, background ×100; two large synthetic cells (`mccusker_default`
+    in Pawley); FAP; 11-BM NAC; NAC under `auto_background` seeded and unseeded. Rwp equal to
+    1e-6, cells equal to 1e-3 esd, iteration counts identical. Units ×1e-3 and ×1e-6 hit the
+    start's 1.0 floor (median 0.03 and 3e-5) and still agree.
+  - Under `solver="trf"`: FAP Rwp 0.07824 from the 3-cycle seed, a 300-cycle seed and the flat
+    start alike (LM 0.07824). NAC 0.13479 in all three. The 2026-11-05 audit row's TRF early
+    stop (8.17 % against 7.87 %) no longer reproduces.
+  - A cold one-stage plan (background, zero, cell, all widths) on LaB6 and FAP, and a cold
+    `suggest` on LaB6: identical with either start.
+  - The hold recipe on real data (Pawley, hold `instrument.profile.*` and `zero_shift`, then
+    Rietveld): NAC Rwp 0.14038 against a direct fit's 0.14035; FAP 0.09068 against 0.09065;
+    held widths unchanged; `HOLD_BLOCKED_PLAN` fires (info). With the correct structure the
+    hold costs under 0.0001 in Rwp here.
+  - Pawley-touching test files after the change: 1 243 passed, 219 skipped, 3 xfailed, 0
+    failed (before the review fix). Skill and release-note checks green.
+
+  *Review* (`/code-review high --fix`): three findings. The new test's bars left margins of 3×
+  and 1.7×: fixed (structure made more wrong, bars now near 10×). The start's 1.0 floor is in
+  counts: no change needed, measured at ×1e-3 and ×1e-6 above. `test_cross_backend`'s
+  stage-boundary helper rebuilds the Pawley restraint only on uncarried stages: pre-existing,
+  skipped, since that check compares Jacobians, which do not read the restraint scale.
+
+  *Generality* (the `generality-review` judge's report, condensed by the author from its tables; each verdict, number and citation kept):
+
+  > **Item 1. `rietx.refine.PAWLEY_SEED_CYCLES` (row deleted). Verdict: holds.** The case for
+  > removing the seed is stronger. It moved no measured answer, and WP-2311 found that the seed
+  > itself caused one failure. The seed's one measured failing case is reported gone, but no
+  > numbers are quoted for it. Q3 (strong): WP-2311 Finding 6: against a declared background
+  > 70× above the data, the seed left 19 of 20 reflections on the partition floor, and a
+  > one-stage plan ended at Rwp 0.449 against 0.162. GSAS-II's "Pawley create" starts every
+  > intensity at 100.0 (`docs/practice.md:773`, checked in source); TOPAS starts each from 1
+  > (`practice.md:740`, quote unchecked). Q4 (weak, with gaps): no Rwp given for TRF from the
+  > flat start on FAP. A Le Bail start is also practice (RIETAN-FP's hybrid step; MAUD's help,
+  > `practice.md:741, 743`). Two paths missing from the measured list: the extinction screen's
+  > class fits (a one-stage, background-only plan with no closing stage,
+  > `indexing/extinction.py:999`) and the joint multi-histogram Pawley fit. The release note
+  > claims more than the record shows. Q6: three families, all development data; verifies
+  > start-independence, validates nothing. Q7 (finding): `lebail_cycles_run` now reads `[]` on
+  > every Pawley stage, so a flat-started stage and a carried one look the same; the deleted
+  > `test_the_pawley_answer_does_not_read_its_seed_count` was the only test asserting the
+  > answer does not depend on the start. *Would change the verdict:* the TRF Rwp on FAP from
+  > the flat start beside LM's; seed against flat on the screen's class fits and a joint fit.
+  >
+  > **Item 2. The Pawley start `max(median(y_obs), 1.0)` in `compile_model`. Verdict: weak.**
+  > A flat start is what GSAS-II and TOPAS do. But the start's absolute value now reaches the
+  > answer of a one-stage fit through the overlap restraint, and no test isolates that path.
+  > Q1 (understated): it also sets the first stage's restraint widths: each overlap group's
+  > scale s, and the off-data ridge width max(start, `PAWLEY_OFF_DATA_SCALE_FLOOR`). No closing
+  > stage runs by default, so a one-stage plan keeps them. Q3 (open): the 1.0 floor is in
+  > counts, the class WP-2311 Finding 4 sent to the maintainer; a median channel count and a
+  > Pawley intensity are different quantities (inference, unmeasured). Q4 (partial): preset
+  > paths covered. Q5: flat form tier 2 (GSAS-II, TOPAS); median scaling and 1.0 floor tier 3;
+  > no seat, no test. Q6: none of the measured cases is a one-stage fit with reflections past
+  > the data's end, which the extinction screen meets on every run; WP-2062's own bar for the
+  > screen was eleven screens. Q7 (finding): the flat start is ≥ 1.0, so the "phase nothing has
+  > measured" branch no longer fires on a first stage, and the WP-2311 test no longer reaches
+  > it. *Would change the verdict:* old tree against new on the eleven screens, and a one-stage
+  > fit with off-data reflections, in counts and at a maximum of 1.
+  >
+  > **Item 3a. Skill rule 4 (Pawley, then hold). Verdict: weak.** The first half is real. But
+  > the hold is unscoped and overrides a calibrated instrument profile: after
+  > `load_instrument_profile`, `pawley_default` refits those widths on the specimen (a plan
+  > replaces vary flags, WP-1208), and the hold then freezes sample broadening as "instrument".
+  > A refiner measuring size or strain would not do this (read from code, not run). From
+  > recall: many refiners release the widths in the last Rietveld cycles once the structure is
+  > right. Case for: the test (W 8 % against 0.3 %); `practice.md:739` FullProf advises profile
+  > matching before Rietveld when the model is crude. Cost of holding with a right structure:
+  > none given. One family, W only. *Would change the verdict:* a scope ("when no instrument
+  > profile is loaded"), or a test with a loaded calibration.
+  >
+  > **Item 3b. Skill rule 5 (shorter range first). Verdict: weak.** Only the ruling supports
+  > it. U (tan²θ) and Y (tanθ) set the high-angle widths and are weakly determined at low angle;
+  > held, they are extrapolated (argument from the width terms, not measured). No test. *Would
+  > change the verdict:* high-angle widths from a held low-angle Pawley against a full-range
+  > Pawley, in esd, on one real pattern.
+
+  Author's answers. Item 1: TRF from the flat start on FAP is 0.07824, equal to LM's (above).
+  Item 1's and item 2's open paths are next action 1. Item 2's Q7: the test is renamed and
+  re-docstringed; the branch is now reached only from intensities a solve drove to zero. Item
+  3a: scoped, in the last commit. Item 3b: the hold over the full range is Yue's ruling of
+  2026-11-30 ("before fixing the profile for the full range"); the U and Y extrapolation goes
+  to him as a question, not a change.
+
+  *In flight.* The full suite was launched on `e15c232a1` (main had not moved since
+  `1be51bedf`); its result was not recorded before the pause, and later commits followed it,
+  so it reruns. The screen and joint-fit comparison script is written and not run.
+
+  *Gotchas.* Root CLAUDE.md says a skill reference written from runs tags every row
+  `(Measured: …)`. Yue's 2026-11-30 ruling asks for directions without evidence. The rows this
+  WP rewrote carry neither; WP-2008 owns reconciling the two. The data behind the brief are a
+  user's unpublished series: no names, files or refined values in commits or PR text.
+
+  *Next*, in order:
+  1. Run the comparison on the merge-base and on this branch, alone on the machine, then diff
+     the two JSON files:
+     `mkdir -p /tmp/wp2062-main && git archive 1be51bedf src | tar -x -C /tmp/wp2062-main`;
+     `PYTHONPATH=/tmp/wp2062-main/src .venv/bin/python ~/.cache/rietx-wp2062/screens_compare.py main`;
+     `PYTHONPATH=src .venv/bin/python ~/.cache/rietx-wp2062/screens_compare.py branch`.
+     Check each run's first line names the tree it meant. If any screen's answer or ranking
+     changes, the 2026-11-23 rule sends the move back to Yue before merge. If the max-1 rows
+     differ and the counts rows do not, make the start's floor relative to the data.
+  2. `/wp-handover` from step 10: fetch and merge main, run the full suite once, quote it here,
+     then `gh pr ready` and update the PR body.
+  3. Put item 3b's question to Yue: hold U and Y from a low-angle range, or release them over
+     the full range.
 
 - **2026-11-23** — decisions recorded, nothing run. Yue ruled on the indexing
   GUI that the default structure-free fit should be Pawley. That agrees with

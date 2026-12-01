@@ -80,9 +80,9 @@ Free parameters in groups, cumulatively, each group converged before the next (M
 2. **Free intensity corrections last** (PO, extinction, roughness), after the structure settles, or they absorb structure.
 3. **Free anisotropic strain inside the sample-broadening stage.** A Stephens block locks `lor_strain`, so later means fifteen coefficients turned on at once.
 
-**Pawley** (`mode="pawley"`) fits the profile without a structure, so an error in the structure cannot reach the widths. It also gives a cell, or intensities for structure solution, without one. Where reflections crowd, check a Pawley cell against a structure (judging.md §2).
+**Pawley** (`mode="pawley"`) fits the profile without a structure, so an error in the structure cannot reach the widths. It also gives a cell, or intensities for structure solution, without one. Where reflections crowd, check its cell against a structure (judging.md §2).
 
-4. **Fit the profile by Pawley, then hold it for Rietveld**: `ref.fit(data, mode="pawley")`, `ref.hold(["instrument.profile.*", "instrument.zero_shift"])`, then `ref.fit(data)`.
+4. **With no instrument profile loaded, fit the profile by Pawley, then hold it for Rietveld**: `ref.fit(data, mode="pawley")`, `ref.hold(["instrument.profile.*", "instrument.zero_shift"])`, then `ref.fit(data)`.
 5. **If the Pawley fit is slow, fit a shorter range first** (`two_theta_limits`). A low-angle range has fewer reflections and an easier background. Hold its profile for the full-range fit.
 
 ---
