@@ -510,6 +510,15 @@ def read_xy(path: str | Path, *, axis: str | None = None,
             diagnostics.append(_inter_applied(
                 p, fac_x, fac_y, axis,
                 sigma is not None and bool(np.any(sigma > 0))))
+    # A wide row whose first column, read as 2θ, passes 180° is evidence that
+    # the column is no angle: counts written several to a line (issue #1834).
+    # Then the width is the cause of whatever the scan checks find.  A wide
+    # file inside 0-180° keeps their own message (a stitched scan is told it
+    # is stitched), and so does a flight time.  Imported here: readers
+    # imports xy.
+    from ..readers import TWO_THETA_MAX_DEG
+    hi = float(arr[:, 0].max())
+    not_angle = arity > 3 and axis == "two_theta" and hi > TWO_THETA_MAX_DEG
     try:
         x, y, sig = ascending(arr[:, 0], arr[:, 1], sigma, path=p, fmt=XY,
                               axis=axis, diagnostics=diagnostics)
@@ -517,20 +526,20 @@ def read_xy(path: str | Path, *, axis: str | None = None,
                             format="xy", x_label=stated,
                             temperature_k=temperature, declared_axis=declared)
     except ValueError as err:
-        if arity <= 3:
+        if not not_angle:
             raise
-        raise ValueError(_too_wide(p, arity, kept[0], lines)) from err
-    if arity > 3 and axis == "two_theta":
-        # read_pattern refuses an angle past 180° next, naming the axis; for a
-        # wide row the width is the cause.  Imported here: readers imports xy.
-        from ..readers import TWO_THETA_MAX_DEG
-        if float(x[-1]) > TWO_THETA_MAX_DEG:
-            raise ValueError(_too_wide(p, arity, kept[0], lines))
+        raise ValueError(_too_wide(p, arity, kept[0], lines, hi)) from err
+    if not_angle and arr[0, 0] > arr[-1, 0]:
+        # Counts falling from 1000 read as a scan stored backwards, and
+        # read_pattern would refuse the reversed axis past 180° next.  A rising
+        # column past 180° is left to that check, whose message offers the
+        # flight-time and centidegree readings.
+        raise ValueError(_too_wide(p, arity, kept[0], lines, hi))
     return data
 
 
-def _too_wide(p: Path, arity: int, n: int, lines: list[str]) -> str:
-    """The refusal for rows wider than ``x y σ`` that do not read as a scan.
+def _too_wide(p: Path, arity: int, n: int, lines: list[str], hi: float) -> str:
+    """The refusal for rows wider than ``x y σ`` whose first column is no angle.
 
     The width is the cause, and the check that failed downstream is only its
     symptom.  A FullProf ``Ins = 0`` file writes counts ten to a line (issue
@@ -540,15 +549,17 @@ def _too_wide(p: Path, arity: int, n: int, lines: list[str]) -> str:
     check in ``read_pattern`` refuses an axis that was never one.  The
     downstream message stays on the chain as ``__cause__`` where there is one.
 
-    Only a read that fails gets this message.  A wide file whose first three
-    columns read as a scan reads as it did before WP-2309 (the D1B
-    spreadsheet export in ``tests/data/d1b_co3o4_quench``).
+    Only a read that fails gets this message, and only where the first column
+    passes 180°.  A wide file whose first three columns read as a scan reads
+    as it did before WP-2309 (the D1B spreadsheet export in
+    ``tests/data/d1b_co3o4_quench``).
     """
     s = lines[n - 1].strip()
     shown = s if len(s) <= 60 else s[:59] + "…"
     return (f"{p.name}: its data rows hold {arity} numbers each (line {n}: "
-            f"{shown!r}). This reader reads a row of two or three numbers as x, "
-            f"y and σ. Read that way, the file does not hold a scan. A row of "
+            f"{shown!r}). This reader reads the first three numbers of a row as "
+            f"x, y and σ. Read that way, the first column reaches {hi:g}°, and "
+            f"no scattering angle exceeds 180°. A row of "
             f"{arity} numbers is a layout this reader does not know, so the "
             f"file is refused. Export the pattern as two or three columns.")
 

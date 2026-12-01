@@ -777,6 +777,32 @@ def looks_binary(h: Head) -> bool:
 #: has already counted.
 _CONTROL_BYTE = re.compile(rb"[\x01-\x08\x0b\x0c\x0e-\x1f\x7f]")
 
+#: A line break as ``str.splitlines`` and the ``xy`` reader count one in a
+#: byte stream: ``\r\n``, a lone ``\r`` (a classic Mac OS file) or ``\n``.
+_LINE_BREAK = re.compile(rb"\r\n?|\n")
+
+
+def _text_lines(raw: bytes) -> bool:
+    """Whether ``raw``, NULs removed, breaks into lines and holds no other control byte."""
+    rest = raw.replace(b"\x00", b"")
+    return (_LINE_BREAK.search(rest) is not None
+            and _CONTROL_BYTE.search(rest) is None)
+
+
+def _unmarked_utf16(raw: bytes) -> bool:
+    """Whether ``raw`` is ASCII-range UTF-16 text written without a byte-order mark.
+
+    Such text has a NUL in every other byte, on the odd offsets (little-endian)
+    or the even ones (big-endian), and text in the bytes between.
+    """
+    if len(raw) < 4:
+        return False
+    for text, nul in ((raw[0::2], raw[1::2]), (raw[1::2], raw[0::2])):
+        if (nul.count(b"\x00") == len(nul) and b"\x00" not in text
+                and _text_lines(text)):
+            return True
+    return False
+
 
 def binary_note(h: Head) -> str:
     """What made ``h`` binary to the dispatch, for a refusal to quote; ``""`` if nothing.
@@ -793,6 +819,10 @@ def binary_note(h: Head) -> str:
     call it binary.  Otherwise the note keeps the words "it looks binary".  A
     zero-padded vendor header such as ``RAW1.01`` followed by NULs holds no
     line break, and a float block holds control bytes, so both stay binary.
+
+    UTF-16 text written without a byte-order mark has a NUL in every other
+    byte.  Deleting them is not its remedy, so the note names the encoding and
+    asks for a mark or UTF-8 instead.
     """
     if not looks_binary(h):
         return ""
@@ -800,13 +830,20 @@ def binary_note(h: Head) -> str:
     first, n = raw.index(b"\x00"), raw.count(b"\x00")
     span = (f"first {len(raw)}" if len(raw) == HEAD_BYTES else
             f"{len(raw)}")
-    if b"\n" not in raw or _CONTROL_BYTE.search(raw.replace(b"\x00", b"")):
-        return (f" (it looks binary: {n} of its {span} bytes are NUL, the "
+    if _unmarked_utf16(raw):
+        return (f": every other byte of its {span} bytes is NUL, as in UTF-16 text "
+                f"written without a byte-order mark. A NUL marks a binary file, "
+                f"so no text format opened this one. Save the file as UTF-8, "
+                f"or as UTF-16 with a byte-order mark, and read it again")
+    if not _text_lines(raw):
+        are = "is" if n == 1 else "are"
+        return (f" (it looks binary: {n} of its {span} bytes {are} NUL, the "
                 f"first at offset {first})")
-    line = raw.count(b"\n", 0, first) + 1
-    end = raw.find(b"\n", first)
-    text = raw[raw.rfind(b"\n", 0, first) + 1:None if end < 0 else end]
-    shown = text.rstrip(b"\r").decode(h.encoding, errors="replace")
+    line = len(_LINE_BREAK.findall(raw, 0, first)) + 1
+    start = max(raw.rfind(b"\n", 0, first), raw.rfind(b"\r", 0, first)) + 1
+    brk = _LINE_BREAK.search(raw, first)
+    text = raw[start:len(raw) if brk is None else brk.start()]
+    shown = text.decode(h.encoding, errors="replace")
     if len(shown) > 60:
         shown = shown[:59] + "…"
     count = ("1 NUL byte, at" if n == 1 else f"{n} NUL bytes, the first at")

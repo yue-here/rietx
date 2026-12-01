@@ -593,6 +593,48 @@ def test_a_nul_in_a_comment_of_a_text_file_is_named_by_offset_and_line(tmp_path)
     assert "delete the NUL and read it again" in message
 
 
+def test_a_nul_in_a_classic_mac_text_file_is_named_by_line_too(tmp_path):
+    """A file whose lines end in a lone carriage return is text as well."""
+    p = tmp_path / "mac.dat"
+    p.write_bytes(b"! head\r! Initial format:\x00 X\r"
+                  + b"".join(f"{10 + 0.1 * i:.2f} {100 + i}\r".encode()
+                             for i in range(20)))
+
+    with pytest.raises(ValueError) as refusal:
+        rx.read_pattern(p)
+    message = str(refusal.value)
+
+    assert "looks binary" not in message
+    assert "on line 2 ('! Initial format:\\x00 X')" in message
+
+
+def test_utf16_text_without_a_mark_is_named_as_utf16(tmp_path):
+    """Every other byte NUL is UTF-16 with no byte-order mark, and deleting the
+    NULs is not the advice for it."""
+    p = tmp_path / "u16.xy"
+    p.write_bytes("".join(f"{10 + 0.1 * i:.2f} {100 + i}\n"
+                          for i in range(20)).encode("utf-16-le"))
+
+    with pytest.raises(ValueError) as refusal:
+        rx.read_pattern(p)
+    message = str(refusal.value)
+
+    assert "UTF-16 text written without a byte-order mark" in message
+    assert "delete the NUL" not in message
+
+
+def test_a_wide_ascending_column_past_180_keeps_the_axis_refusal(tmp_path):
+    """Only a falling first column is the width's symptom.  A rising one past
+    180° may be a flight time, and the axis refusal says how to declare one."""
+    p = tmp_path / "tof4.xy"
+    p.write_text("".join(f"{5000 + 10 * i} {100 + i} 10.0 0.5\n"
+                         for i in range(50)), encoding="utf-8")
+
+    with pytest.raises(ValueError, match="No scattering angle exceeds 180") as e:
+        rx.read_pattern(p)
+    assert "axis='tof'" in str(e.value)
+
+
 @pytest.mark.parametrize("wave, symptom", [
     (300, "does not run in one direction"),   # the order check
     (0, None),                                # reversed, then past 180°
@@ -612,7 +654,8 @@ def test_rows_of_ten_counts_are_refused_for_their_width(tmp_path, wave, symptom)
 
     assert message.startswith("MAB_200K.dat: its data rows hold 10 numbers each "
                               "(line 4: '1000 ")
-    assert "Concatenating" not in message and "180°" not in message
+    assert "Concatenating" not in message and "x axis runs" not in message
+    assert "the first column reaches 1" in message
     cause = refusal.value.__cause__
     assert (cause is None) if symptom is None else symptom in str(cause)
 
@@ -629,6 +672,20 @@ def test_a_wide_file_whose_first_columns_are_a_scan_still_reads(tmp_path):
 
     assert len(pattern.two_theta) == 50
     assert list(pattern.sigma) == [10.0] * 50
+
+
+def test_a_stitched_wide_scan_inside_180_keeps_the_order_refusal(tmp_path):
+    """The width is blamed only on evidence that the first column is no
+    angle, a value past 180°.  A four-column 2θ scan of two stitched ranges
+    is a scan, and its refusal still says the ranges are stitched."""
+    p = tmp_path / "stitched.dat"
+    p.write_text("".join(f"{t:.2f} 100 10 1\n" for t in
+                         [10 + 0.1 * i for i in range(20)]
+                         + [11 + 0.1 * i for i in range(20)]),
+                 encoding="utf-8")
+
+    with pytest.raises(ValueError, match="does not run in one direction"):
+        rx.read_pattern(p)
 
 
 def test_an_unclaimed_binary_raw_names_six_vendors_and_picks_none(tmp_path):
