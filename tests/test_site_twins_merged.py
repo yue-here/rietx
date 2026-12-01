@@ -356,8 +356,9 @@ Co1 Co 0.828 0.657 0.25 1
 def _s2_off_the_mirror(text: str, y: str) -> str:
     """A written project file with only S2's y edited, as a hand edit would."""
     out = text.replace("0.0651619194267896 0.25 ", f"0.0651619194267896 {y} ", 1)
-    out = out.replace("x @ 0.0651619194267896 y @ 0.25 ",
-                      f"x @ 0.0651619194267896 y @ {y} ", 1)
+    # TOPAS: S2's flagged y sits on the mirror, so the writer holds it (#1853)
+    out = out.replace("x S2_x 0.0651619194267896 y ! 0.25 ",
+                      f"x S2_x 0.0651619194267896 y ! {y} ", 1)
     assert out != text
     return out
 
