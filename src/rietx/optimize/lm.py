@@ -12,9 +12,10 @@ where only a Pawley block reaches, the step is now projected conjugate
 gradients (:func:`.bccg.projected_cg`), because BCCG's was measured wrong in
 sign there.  A Pawley stage whose windows are narrow hands the driver its
 normal matrix sparse there (``normal_equations``, WP-2011), and the CG is then
-preconditioned by an incomplete LU of the free block: on 11-BM NAC's
-2224-reflection monoclinic candidate the fit fell from 376 s to 34-38 s at the
-same Rwp to four decimals.
+preconditioned by the free block's sparse factor: on 11-BM NAC's
+2224-reflection monoclinic candidate an incomplete LU took the fit from 376 s
+to 34-38 s at the same Rwp to four decimals, and the complete factor that
+replaced it (WP-2315) also converges the step on a nearly singular block.
 Independent implementation from the papers; TOPAS is closed source and none of
 it was consulted.
 
@@ -40,7 +41,8 @@ The inequalities are held inside the step too (WP-1938 D8).  A step that
 satisfies every row is the box-only step, untouched.  A step that crosses a
 row is replaced by the exact minimiser of the same damped model over the box
 and the rows together (:func:`_solve_constrained_step`, Lawson & Hanson
-1974, ch. 23).  Until D8 the box-only step was projected and truncated
+1974, ch. 23).  On a Pawley block that solve first eliminates the columns no
+row reaches, the intensities among them (WP-2315).  Until D8 the box-only step was projected and truncated
 against the rows instead, and where the optimum sits on a row's face that
 stalled.  Brucite + Stephens stopped ``exhausted_fp64`` with its S_HKL spread
 7e-5 relative over five starts.  Under D7's Γ_G² rows, two LaB₆ fits and
@@ -114,14 +116,16 @@ from __future__ import annotations
 
 import bisect
 from dataclasses import dataclass, field
+from functools import cached_property
 from typing import Callable
 
 import numpy as np
 from scipy import sparse
+from scipy.linalg import LinAlgError, cho_factor
 from scipy.optimize import lsq_linear, nnls
 
 from ..backend.linalg64 import require_fp64, to_host_fp64
-from . import bccg, lapack
+from . import bccg, lapack, statistics
 from .blocked import BlockJacobian
 
 #: λ schedule constants, Coelho (2018) equation (9).  λ starts at 0 (pure
@@ -244,6 +248,9 @@ _POLISH_STATIONARY = 1e-8
 #: residual rows) × λmax are discarded from the step: the scale of the
 #: rounding error in one entry of JᵀJ (see :func:`_solve_step`).
 _EIGEN_CUT_PER_ROW = float(np.finfo(np.float64).eps)
+#: the largest χ²_red the shift test widens its esd by (:func:`_max_shift_over_esd`,
+#: WP-2317): 1, the value correct weights give χ²_red, past which it may be misfit
+_SHIFT_CHI2_CAP = 1.0
 #: Largest system the step solves exactly by BVLS; above it the step is
 #: projected CG's (:func:`_solve_step`, WP-1953).  Measured on Pawley-shaped
 #: systems (one banded column per reflection plus 13 dense ones, macOS arm64,
@@ -255,6 +262,9 @@ _EIGEN_CUT_PER_ROW = float(np.finfo(np.float64).eps)
 #: in the acceptance fits is far below the cut, so only a Pawley block
 #: crosses it.
 BVLS_MAX_COLUMNS = 128
+#: passes :func:`_block_step` may take re-guessing the active set of the
+#: columns no row reaches before the dense route takes the step
+_BLOCK_PASSES = 4
 
 
 @dataclass(frozen=True)
@@ -274,9 +284,10 @@ class LinearInequality:
     measured (Pawley, Rwp 3.901 in 16 iterations against 4.351 in 84), and
     WP-1938 D8 closed it for the rows a box cannot express.
 
-    Five builders make them, all in :mod:`.least_squares`:
+    Six builders make them, all in :mod:`.least_squares`:
     ``strain_cone_inequalities``, ``texture_positivity_inequalities``,
-    ``gaussian_width_inequalities``, ``lorentzian_width_inequalities`` and
+    ``gaussian_width_inequalities``, ``lorentzian_width_inequalities``,
+    ``tof_gamma_inequalities`` (a bank's γ(d), #1548) and
     ``tied_bound_inequalities`` (WP-1325).  A
     row the starting point violates is left out by each, since the step keeps
     feasibility and cannot restore it: at an iterate a row's slack is never
@@ -327,8 +338,22 @@ class LinearInequality:
         by more than the rounding of its evaluation (:data:`_ROW_ROUNDING`)."""
         end = theta + step
         floor = np.minimum(self.slack(theta), 0.0)
-        scale = np.abs(self.T) @ np.abs(end) + np.abs(self.c)
+        scale = self._abs_T @ np.abs(end) + np.abs(self.c)
         return bool(np.any(self.slack(end) < floor - _ROW_ROUNDING * scale))
+
+    @cached_property
+    def _abs_T(self) -> np.ndarray:
+        """|T|, built once: :meth:`crossed` runs at every inner step, and a
+        Pawley block's T is thousands of rows across every intensity column
+        (41 MB a block at 1 601 reflections, WP-2315).  ``abs`` is exact and
+        T is frozen for the run, so the reuse moves no bit."""
+        return np.abs(self.T)
+
+    @cached_property
+    def _support(self) -> np.ndarray:
+        """The columns some row reaches, built once for
+        :func:`_block_step`: T is frozen for the run."""
+        return np.any(self.T != 0.0, axis=0)
 
     def max_feasible_fraction(self, theta: np.ndarray, step: np.ndarray) -> float:
         """Largest τ ∈ [0, 1] with ``T·(θ + τ·step) + c ≥ min(slack, 0)``.
@@ -388,9 +413,20 @@ class LMOutcome:
     #: the bounded model's minimum is the current point), ``no_descent`` (the
     #: inner loop found nothing downhill even at large λ), ``slow_descent``
     #: (the rest of the budget would buy less than :data:`SLOW_DESCENT_ESD`
-    #: esd of travel, WP-1334), ``max_nfev`` (the evaluation budget, TRF's
-    #: token for the same stop).
+    #: esd of travel, WP-1334), ``shift_over_esd`` (every shift of the
+    #: undamped step under ``shift_tol`` of its esd, WP-2317), ``max_nfev``
+    #: (the evaluation budget, TRF's token for the same stop).
     termination: str = "max_nfev"
+    #: the largest shift over its esd in the undamped step at the last point
+    #: the shift test read (:func:`_max_shift_over_esd`, a bound where A is
+    #: sparse), which is the returned point when the test ended the run.
+    #: Written only under ``shift_tol``; ``None`` where the test was not run.
+    gauss_newton_shift: float | None = None
+    #: the undamped step the test read at the returned point, landed on the
+    #: box, where the test ended the run; ``None`` otherwise.  It is the step
+    #: the convergence claim rests on, so a solve that stopped before
+    #: accepting any step still reports a final shift (WP-2317).
+    gauss_newton_step: np.ndarray | None = None
     #: the bounds that hold the returned point, scipy's ``active_mask``
     #: convention (−1 lower, +1 upper, 0 neither) and exact: the variable sits
     #: *on* the bound, the step having landed it there, and the gradient at
@@ -439,6 +475,7 @@ def minimize(residual: Callable[[np.ndarray], np.ndarray],
              normal_equations: Callable[[np.ndarray, np.ndarray],
                                         tuple] | None = None,
              check: Callable[[], None] | None = None,
+             shift_tol: float | None = None,
              ) -> LMOutcome:
     """Minimise ``S(θ) = r(θ)ᵀr(θ)`` subject to ``lo ≤ θ ≤ hi`` (and ``T·θ+c ≥ 0``).
 
@@ -456,6 +493,17 @@ def minimize(residual: Callable[[np.ndarray], np.ndarray],
     downhill step even at large λ.  Both are convergence, including at the
     first outer iteration: a stage that starts at its minimum has nothing
     downhill to find.
+
+    ``shift_tol``, when given, adds the shift test (WP-2317;
+    :func:`_max_shift_over_esd` has the rule and its sources): each outer
+    iteration first solves the
+    undamped step at the point it stands on, and stops there, before stepping,
+    when no free parameter would move by ``shift_tol`` of its esd.  The step
+    costs one solve beside the trial steps.  Where λ is 0, as Coelho's
+    schedule starts it, that solve is the first trial's step and is reused.
+    The point is not moved by the step it tested, so the answer lies within
+    ``shift_tol`` esd of the model's minimum along every parameter, and the
+    Jacobian already formed there is the one returned.
 
     **Each column keeps the largest norm it has had this stage** as its
     scale (Moré, J. J. (1978). *Lecture Notes in Mathematics* **630**,
@@ -553,6 +601,8 @@ def minimize(residual: Callable[[np.ndarray], np.ndarray],
     status = 0
     n_outer = 0
     termination = "max_nfev"
+    gauss_newton_shift = None
+    gauss_newton_step = None
     scale = None
     # the largest norm each column of J has had this stage, apart from any
     # curvature held for it, so a dropped curvature leaves its scale too
@@ -580,41 +630,66 @@ def minimize(residual: Callable[[np.ndarray], np.ndarray],
         scale = np.maximum(col_max, np.sqrt(curvature))
         lam_start = lam
 
+        # the shift test (WP-2317 R6, :func:`_max_shift_over_esd`): the
+        # undamped step from where we stand, read before any trial
+        pending = None
+        if shift_tol is not None:
+            if check is not None:
+                check()
+            undamped = _trial_step(A, b, 0.0, x, lo, hi, ineqs, n_rows=len(r),
+                                   scale=scale, check=check)
+            tested = _landed(undamped[0], undamped[1], x, lo, hi) - x
+            gauss_newton_shift = _max_shift_over_esd(A, tested, s,
+                                                     n_dof=len(r) - len(x))
+            if gauss_newton_shift < shift_tol:
+                # a would-be stop, so a held curvature is read again first,
+                # as at the other stops below
+                turned = _turned_curvatures(curvature, residual, x, s, lo, hi, ineqs)
+                if turned:
+                    curvature[turned] = 0.0
+                    small_runs = 0
+                    lam = min(lam, lam_start)
+                    continue
+                if undamped[2]:
+                    # the rows hold the step the stop rests on, so the stage
+                    # pressed them even where it stops at its start
+                    n_truncated += 1
+                    for label in undamped[2]:
+                        truncated_by[label] = truncated_by.get(label, 0) + 1
+                status = 1
+                termination = "shift_over_esd"
+                gauss_newton_step = tested
+                break
+            if lam == 0.0:
+                # the first trial's own step: the same solve at the same λ
+                pending = undamped
+
         accepted = False
         exhausted = False
         spent = False
         for _inner in range(_INNER_MAX):
             if check is not None:
                 check()
-            step, side = _solve_step(A, b, lam, x, lo, hi, n_rows=len(r),
-                                     scale=scale, check=check)
-            crossed = [iq.label for iq in ineqs if iq.crossed(x, step)]
+            if pending is not None:
+                (step, side, crossed), pending = pending, None
+            else:
+                step, side, crossed = _trial_step(A, b, lam, x, lo, hi, ineqs,
+                                                  n_rows=len(r), scale=scale,
+                                                  check=check)
             if crossed:
-                # the box-only step leaves the feasible set: solve the same
-                # model over the box and the rows together (WP-1938 D8)
+                # the box-only step left the feasible set, and the step is the
+                # same model solved over the box and the rows together
+                # (WP-1938 D8)
                 n_truncated += 1
                 for label in crossed:
                     truncated_by[label] = truncated_by.get(label, 0) + 1
-                try:
-                    step, side = _solve_constrained_step(A, b, lam, x, lo, hi, ineqs,
-                                                         n_rows=len(r), scale=scale)
-                except _NoConstrainedStep:
-                    # nnls ran out of iterations: shorten the box-only step to
-                    # the first row it reaches, the pre-D8 rule without the
-                    # projection
-                    tau = min(iq.max_feasible_fraction(x, step) for iq in ineqs)
-                    step, side = tau * step, np.zeros_like(side)
             if not np.any(step):
                 # the model's minimum over the box and the rows is where we
                 # stand
                 exhausted = True
                 break
             floor = -_PREDICTED_FLOOR * max(abs(s), 1.0)
-            x_try = _clip_to_bounds(x + step, lo, hi)
-            # a variable the solve put on a bound lands on it exactly:
-            # (lo − x)·d/d need not round back to lo − x, and the active set is
-            # read as x == bound
-            x_try = np.where(side < 0, lo, np.where(side > 0, hi, x_try))
+            x_try = _landed(step, side, x, lo, hi)
             step = x_try - x            # the *taken* step, after every clamp
             promise = -float(step @ b)
             if promise >= 0.0:
@@ -679,9 +754,7 @@ def minimize(residual: Callable[[np.ndarray], np.ndarray],
         if (not accepted or small_runs >= _CONVERGED_RUNS) and np.any(curvature > 0.0):
             # a would-be stop: a held curvature that has turned negative made
             # a maximum read as a minimum, so it is dropped and the stage goes on
-            turned = [i for i in np.flatnonzero(curvature > 0.0)
-                      if (c := _measured_curvature(residual, x, s, int(i), lo, hi, ineqs))
-                      is not None and c < 0.0]
+            turned = _turned_curvatures(curvature, residual, x, s, lo, hi, ineqs)
             if turned:
                 # λ climbed against the dropped diagonal: left there, the
                 # next iteration's first trial is too short to measure and
@@ -719,8 +792,11 @@ def minimize(residual: Callable[[np.ndarray], np.ndarray],
     # reads it together with ``fun``, and a stale one silently mis-scales
     # every esd.  Re-evaluating at an already-visited θ is nearly free: the
     # FCJ node memo (WP-0605) keys on exact input equality.
-    J = jacobian(x)
-    n_jev += 1
+    if termination != "shift_over_esd":
+        # the shift test stops before stepping, at the point whose Jacobian
+        # it has just formed
+        J = jacobian(x)
+        n_jev += 1
     at_bounds = (np.isclose(x, lo) & np.isfinite(lo)) | (np.isclose(x, hi) & np.isfinite(hi))
     n_bound_hits = int(np.count_nonzero(at_bounds))
     # ½∇S = Jᵀr: positive means S falls as the variable decreases
@@ -733,7 +809,53 @@ def minimize(residual: Callable[[np.ndarray], np.ndarray],
                      n_bound_hits=n_bound_hits, n_truncated=n_truncated,
                      truncated_by=truncated_by,
                      n_stalled=n_stalled, termination=termination,
-                     active_mask=active)
+                     active_mask=active, gauss_newton_shift=gauss_newton_shift,
+                     gauss_newton_step=gauss_newton_step)
+
+
+def _trial_step(A, b: np.ndarray, lam: float, x: np.ndarray, lo: np.ndarray,
+                hi: np.ndarray, ineqs: list[LinearInequality], *, n_rows: int,
+                scale: np.ndarray | None,
+                check: Callable[[], None] | None) -> tuple[np.ndarray, np.ndarray, list[str]]:
+    """One trial step at damping ``lam``: the box-only step, or, where it
+    crosses an inequality row, the same model solved over the box and the rows
+    together (WP-1938 D8).  Returns the step, the bound each variable was
+    solved onto, and the labels of the rows the box-only step crossed."""
+    step, side = _solve_step(A, b, lam, x, lo, hi, n_rows=n_rows,
+                             scale=scale, check=check)
+    crossed = [iq.label for iq in ineqs if iq.crossed(x, step)]
+    if crossed:
+        try:
+            step, side = _solve_constrained_step(A, b, lam, x, lo, hi, ineqs,
+                                                 n_rows=n_rows, scale=scale,
+                                                 check=check, box_side=side)
+        except _NoConstrainedStep:
+            # nnls ran out of iterations: shorten the box-only step to the
+            # first row it reaches, the pre-D8 rule without the projection
+            tau = min(iq.max_feasible_fraction(x, step) for iq in ineqs)
+            step, side = tau * step, np.zeros_like(side)
+    return step, side, crossed
+
+
+def _landed(step: np.ndarray, side: np.ndarray, x: np.ndarray,
+            lo: np.ndarray, hi: np.ndarray) -> np.ndarray:
+    """The point ``step`` from ``x`` lands on: clipped to the box, with a
+    variable the solve put on a bound landed on it exactly, since
+    (lo − x)·d/d need not round back to lo − x and the active set is read as
+    x == bound."""
+    x_try = _clip_to_bounds(x + step, lo, hi)
+    x_try = np.where(side < 0, lo, np.where(side > 0, hi, x_try))
+    return x_try
+
+
+def _turned_curvatures(curvature: np.ndarray, residual, x: np.ndarray, s: float,
+                       lo: np.ndarray, hi: np.ndarray,
+                       ineqs: list[LinearInequality]) -> list[int]:
+    """The coordinates whose held curvature now measures negative, read at a
+    would-be stop (:func:`minimize`): a maximum must not read as a minimum."""
+    return [int(i) for i in np.flatnonzero(curvature > 0.0)
+            if (c := _measured_curvature(residual, x, s, int(i), lo, hi, ineqs))
+            is not None and c < 0.0]
 
 
 def _descent_too_slow(accepted_at: list[int], accepted_s: list[float],
@@ -756,6 +878,93 @@ def _descent_too_slow(accepted_at: list[int], accepted_s: list[float],
     s_now = accepted_s[-1]
     projected = (accepted_s[i] - s_now) * _SLOW_DESCENT_HORIZON / window
     return projected < SLOW_DESCENT_ESD ** 2 * s_now / n_dof
+
+
+def _max_shift_over_esd(A, step: np.ndarray, s: float, *, n_dof: int) -> float:
+    """The largest |Δ_i|/σ_i of ``step``, the shift test's reading (WP-2317 R6).
+
+    **The rule**, ruled 2026-11-27.  Given ``shift_tol``, :func:`minimize`
+    stops, with termination ``shift_over_esd``, at the first accepted point
+    where every free parameter's shift in the *undamped* Gauss-Newton step,
+    solved over the box and the inequality rows, is under ``shift_tol`` of its
+    esd.  That is the field's test of a converged refinement, the shift over
+    its esd in the final cycle (McCusker, L. B., Von Dreele, R. B., Cox, D. E.,
+    Louër, D. & Scardi, P. (1999). *J. Appl. Cryst.* **32**, 36-50, §7; the
+    test behind FullProf's ``Eps``).  The step tested is the undamped one,
+    never the damped step the driver takes, because a crawl keeps its damped
+    steps short at any distance from the minimum.  Tested on the damped step,
+    a 0.2 stop ended a fit of the cpd-1 series 18 esd from its answer and
+    called it converged (``docs/wp/2317-probe/convnoise/RESULTS.md``).
+    FullProf's own steps are undamped, and its 0.2 stopped within 0.08 esd of
+    its tight answer there (``docs/wp/2317-probe/foreign_stops/``).
+
+    **The esd is the driver's own reading**, √(χ²_red · (A⁺)_ii), χ²_red =
+    ``s``/``n_dof`` over every row the driver sees (as the slow-descent rule
+    reads it), and A Jacobi-equilibrated before a pseudo-inverse that inverts
+    each kept eigenvalue by its magnitude, as
+    :func:`.statistics.normal_covariance` does, at its cut
+    (:data:`.statistics.PINV_RCOND`).  It leaves out the Bérar-Lelann factor the reported
+    esd carries, which is never under 1, so this test is the stricter reading.
+    A column with no gradient has no esd: a shift along it reads infinite, and
+    none reads 0.
+
+    **The gate: χ²_red is read at no more than 1**, so σ_i is
+    √(min(χ²_red, 1) · (A⁺)_ii).  Scaling an esd by χ²_red assumes the
+    residual left is noise, which holds only near the minimum.  Far from the
+    data χ²_red is the misfit, and every σ is too wide by its square root.
+    Tutorial 05's 2 % cell jump, refitted warm, reached χ²_red 632 in one step
+    that lowered S 956-fold; the next undamped step read 0.076 esd at χ²_red
+    and 1.9 at 1, so the scaled test stopped the stage at Rwp 0.966 with the
+    cell 2 % short, where the 1e-9 stop goes on to Rwp 0.039.  χ²_red alone
+    cannot tell that point from a converged fit with real model error, so no
+    bound above 1 has a source; 1 is the value correct weights give χ²_red,
+    and σ at 1 is the esd of counting statistics alone.  Under it the test
+    can only stop later than either reading: a converged fit at χ²_red > 1
+    stops once every shift is under ``shift_tol``/√χ²_red of its reported
+    esd, and otherwise stops on ``ftol`` as before the test.  Two gates that
+    keep the scaled σ fail on the same case, since both re-read it.  Requiring
+    the step just accepted to pass the scaled test too stopped it at χ²_red
+    632 two steps later (that step read 0.019, the undamped one 0.066).  A
+    bound on the last relative fall in S derived from ``shift_tol``,
+    ``shift_tol``²/n_dof ≈ 2.4e-6, passes the 4.4e-7 fall there.  No step test sees a
+    column that is flat far from the data (an unseen phase at zero scale);
+    ``MODEL_FAR_FROM_DATA`` and ``PHASE_UNCONSTRAINED`` report that.
+
+    **Where A is sparse** (a Pawley block past :data:`BVLS_MAX_COLUMNS`) the
+    diagonal of A⁻¹ costs a dense eigensolve per iteration, so the bound is
+    read instead: Δ_i² ≤ (A⁻¹)_ii · ΔᵀAΔ (Cauchy-Schwarz in A's inner
+    product), so the joint shift √(ΔᵀAΔ / χ²_red) is never under the largest
+    single one, and a stop it allows the exact reading allows too.  A dense A
+    is read exactly at any size, since forming JᵀJ costs more than its
+    eigensolve once there are more rows than columns.
+    """
+    if n_dof <= 0 or not s > 0.0:
+        return float("inf") if np.any(step) else 0.0
+    # χ²_red widens σ only up to 1, the value correct weights give it (the
+    # docstring's gate): above 1 it may be misfit rather than noise
+    chi2 = min(s / n_dof, _SHIFT_CHI2_CAP)
+    if sparse.issparse(A):
+        if A.shape[0] > BVLS_MAX_COLUMNS:
+            q = float(step @ (A @ step))
+            return float(np.sqrt(max(q, 0.0) / chi2))
+        A = A.toarray()
+    A = np.asarray(A, dtype=np.float64)
+    d = np.sqrt(np.maximum(np.diag(A), 0.0))
+    live = d > 0.0
+    if np.any(step[~live]):
+        return float("inf")
+    if not np.any(live):
+        return 0.0
+    dl = d[live]
+    w, V = lapack.eigh(A[np.ix_(live, live)] / np.outer(dl, dl))
+    mag = np.abs(w)
+    keep = mag > statistics.PINV_RCOND * float(np.max(mag))
+    inv_diag = (V[:, keep] ** 2) @ (1.0 / mag[keep])
+    sigma = np.sqrt(chi2 * inv_diag) / dl
+    shift = np.abs(step[live])
+    with np.errstate(divide="ignore", invalid="ignore"):
+        ratio = np.where(shift > 0.0, shift / sigma, 0.0)
+    return float(np.max(ratio))
 
 
 def _normal_equations(J, r: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
@@ -879,19 +1088,14 @@ def _solve_step(A: np.ndarray, b: np.ndarray, lam: float, x: np.ndarray,
 
     **A sparse A** (``minimize``'s ``normal_equations``, WP-2011) is scaled
     and damped sparse, and the projected CG then preconditions on the free
-    block's incomplete LU.  Unpreconditioned, a pseudo-symmetric Pawley
-    candidate's solves spent nearly their whole budget: on 11-BM NAC's
-    monoclinic candidate of 2224 reflections (59 498 points, macOS arm64,
-    ``[dev]``) the fit took 376 s, 65 % of it in the CG and 22 % forming the
-    dense JᵀJ.  The sparse A alone took it to 163 s, and the preconditioner to
-    34-38 s: ~120 Hessian products a solve against ~4000, the last stage 13
-    iterations against 89, Rwp 0.12592 against 0.12591.  On 15 other
-    validation cells (30-849 columns) and two NAC candidates of 1223-1241
-    reflections, Rwp to four decimals and every other reading were unchanged;
-    those two ran 10.5 s and 8.9 s against 11.1 s and 12.0 s dense.
-    FAP.XRA's Pawley fit, well conditioned, ran 1.3-1.4 s against 1.1 s, at
-    the same Rwp to seven decimals, its profile stage taking 12 iterations
-    against 9.
+    block's complete sparse factor (WP-2315), the dense path's method.
+    Unpreconditioned, a pseudo-symmetric Pawley candidate's solves spent
+    nearly their whole budget: on 11-BM NAC's monoclinic candidate of 2224
+    reflections (59 498 points, macOS arm64, ``[dev]``) the fit took 376 s,
+    65 % of it in the CG and 22 % forming the dense JᵀJ.  The sparse A alone
+    took it to 163 s, and an incomplete-LU preconditioner to 34-38 s.  That
+    preconditioner failed on a nearly singular block, where the complete
+    factor converges (:func:`.bccg.projected_cg` has the measurement).
     A sparse A at or under the cut is densified, since BVLS needs the
     eigendecomposition.
 
@@ -955,7 +1159,9 @@ class _NoConstrainedStep(RuntimeError):
 def _solve_constrained_step(A: np.ndarray, b: np.ndarray, lam: float, x: np.ndarray,
                             lo: np.ndarray, hi: np.ndarray,
                             inequalities: list[LinearInequality], *, n_rows: int,
-                            scale: np.ndarray | None = None
+                            scale: np.ndarray | None = None,
+                            check: Callable[[], None] | None = None,
+                            box_side: np.ndarray | None = None
                             ) -> tuple[np.ndarray, np.ndarray]:
     """The damped step over the box *and* the linear-inequality rows (WP-1938 D8).
 
@@ -991,18 +1197,66 @@ def _solve_constrained_step(A: np.ndarray, b: np.ndarray, lam: float, x: np.ndar
     :func:`_solve_step` does: −1 for an active lower box row, +1 for an
     active upper one.  The caller lands those variables exactly on the bound.
     A sparse A is densified: the route is an eigendecomposition.
+
+    **Above** :data:`BVLS_MAX_COLUMNS`, given the box-only step's ``box_side``,
+    the columns no row reaches are eliminated first (:func:`_block_step`), and
+    the route above runs on the few columns the rows reach.  Every step of the
+    route is dense in its column count, and every Pawley intensity carries a
+    box row, so on a Stephens fit of 742 Pawley columns one call cost
+    0.35-0.39 s, 80 % of it in the first ``nnls``, walking the 211-227
+    intensities held on their floor.  The rows reached 7 columns.  The block
+    step took 0.006-0.066 s on the same captured calls, and on eight captured
+    calls agreed with this route to 1.2e-14-2.8e-11 of the step (WP-2315).
+    The two agree to rounding, not to the bit.  Where it cannot certify
+    its step, this route takes it.
+
+    ``check()``, when given, is called between the route's dense stages (the
+    eigendecomposition, the product G·E⁻¹, each ``nnls``), as
+    :func:`.bccg.projected_cg` calls it between factorisations (WP-2063).  On a
+    Stephens fit of 1 655 Pawley columns one call took 3.7-4.6 s, and a cancel
+    read only around it waited that long (WP-2315).
     """
-    if sparse.issparse(A):
-        A = A.toarray()
+    poll = check if check is not None else (lambda: None)
     n = len(b)
-    eps = float(np.finfo(np.float64).eps)
-    d = np.sqrt(np.maximum(np.diag(A), 0.0)) if scale is None else scale
+    if scale is None:
+        d = np.sqrt(np.maximum(A.diagonal() if sparse.issparse(A) else np.diag(A), 0.0))
+    else:
+        d = scale
     d = np.where(d > 0.0, d, 1.0)
     inv_d = 1.0 / d
+    g = b * inv_d
+    lb, ub = (lo - x) * d, (hi - x) * d
+    slack = np.concatenate([iq.slack(x) for iq in inequalities])
+    h_rows = -np.maximum(slack, 0.0)
+    if n > BVLS_MAX_COLUMNS and box_side is not None:
+        try:
+            s, side = _block_step(A, lam, inv_d, g, lb, ub, inequalities, h_rows,
+                                  box_side, n_rows=n_rows, poll=poll)
+            return s * inv_d, side
+        except (_BlockUnsettled, _NoConstrainedStep):
+            pass                            # the dense route below decides
+    if sparse.issparse(A):
+        A = A.toarray()
     H = A * np.outer(inv_d, inv_d)
     H[np.diag_indices(n)] += lam
-    g = b * inv_d
+    T = np.vstack([iq.T for iq in inequalities]) * inv_d
+    s, side = _least_squares_inequalities(H, g, lb, ub, T, h_rows, n_rows=n_rows,
+                                          poll=poll)
+    return s * inv_d, side
+
+
+def _least_squares_inequalities(H: np.ndarray, g: np.ndarray, lb: np.ndarray,
+                                ub: np.ndarray, T: np.ndarray, h_rows: np.ndarray, *,
+                                n_rows: int, poll: Callable[[], None]
+                                ) -> tuple[np.ndarray, np.ndarray]:
+    """``min ½sᵀHs − gᵀs`` over ``lb ≤ s ≤ ub`` and ``T·s ≥ h_rows``, in the
+    equilibrated variable, by :func:`_solve_constrained_step`'s dense route
+    (Lawson & Hanson 1974, ch. 23).  Returns s and the bound each variable is
+    held on."""
+    n = len(g)
+    eps = float(np.finfo(np.float64).eps)
     w, V = lapack.eigh(H)
+    poll()
     w_max = float(w[-1]) if n else 0.0
     side = np.zeros(n, dtype=np.int8)
     if w_max <= 0.0:
@@ -1015,13 +1269,10 @@ def _solve_constrained_step(A: np.ndarray, b: np.ndarray, lam: float, x: np.ndar
     s0 = E_inv @ f
     H = (V * w) @ V.T                       # the model the rows are solved over
 
-    lb, ub = (lo - x) * d, (hi - x) * d
     has_lo, has_hi = np.isfinite(lb), np.isfinite(ub)
     eye = np.eye(n)
-    T = np.vstack([iq.T for iq in inequalities]) * inv_d
-    slack = np.concatenate([iq.slack(x) for iq in inequalities])
     G = np.vstack([eye[has_lo], -eye[has_hi], T])
-    h = np.concatenate([lb[has_lo], -ub[has_hi], -np.maximum(slack, 0.0)])
+    h = np.concatenate([lb[has_lo], -ub[has_hi], h_rows])
     # which variable and bound each box row is, for ``side``
     var = np.concatenate([np.flatnonzero(has_lo), np.flatnonzero(has_hi),
                           np.full(len(T), -1)])
@@ -1030,18 +1281,21 @@ def _solve_constrained_step(A: np.ndarray, b: np.ndarray, lam: float, x: np.ndar
 
     G_z = G @ E_inv
     h_z = h - G @ s0
+    poll()
     norm = np.linalg.norm(G_z, axis=1)
     live = norm > 0.0
     G, h, var, sign = G[live], h[live], var[live], sign[live]
     G_z, h_z = G_z[live] / norm[live, None], h_z[live] / norm[live]
     if not np.any(h_z > 0.0):
-        return s0 * inv_d, side            # the unconstrained minimiser is feasible
+        return s0, side                     # the unconstrained minimiser is feasible
     z, u = _least_distance(G_z, h_z)
+    poll()
     s = s0 + E_inv @ z
     active = u > 0.0
     polished = _equality_step(H, g, G[active], h[active], eps)
     row_scale = np.linalg.norm(G, axis=1) * np.linalg.norm(polished) + np.abs(h)
     if np.all(G @ polished - h >= -_POLISH_FEASIBLE * row_scale):
+        poll()
         try:
             _, stationary = nnls(G[active].T, H @ polished - g)
         except RuntimeError:
@@ -1053,7 +1307,142 @@ def _solve_constrained_step(A: np.ndarray, b: np.ndarray, lam: float, x: np.ndar
             s = polished
     on_box = active & (var >= 0)
     side[var[on_box]] = sign[on_box]
-    return s * inv_d, side
+    return s, side
+
+
+class _BlockUnsettled(RuntimeError):
+    """:func:`_block_step` did not reach a step it can certify, and the dense
+    route takes the step."""
+
+
+def _exact_factor(H, free: np.ndarray):
+    """The free block's complete Cholesky factor with no diagonal shift, or
+    ``None`` where the block is not numerically positive definite."""
+    idx = np.flatnonzero(free)
+    if sparse.issparse(H):
+        return bccg._sparse_factor(H[idx][:, idx].tocsc())
+    try:
+        return bccg._Cholesky(cho_factor(np.asarray(H)[np.ix_(idx, idx)],
+                                         check_finite=False))
+    except LinAlgError:
+        return None
+
+
+def _block_step(A, lam: float, inv_d: np.ndarray, g: np.ndarray, lb: np.ndarray,
+                ub: np.ndarray, inequalities: list[LinearInequality],
+                h_rows: np.ndarray, box_side: np.ndarray, *, n_rows: int,
+                poll: Callable[[], None]) -> tuple[np.ndarray, np.ndarray]:
+    """:func:`_solve_constrained_step`'s problem with the columns no row
+    touches eliminated (WP-2315, Angle 3).  Returns s and ``side`` in the
+    equilibrated variable, or raises :class:`_BlockUnsettled`.
+
+    The rows reach only the columns P where some ``T`` is nonzero: a Stephens
+    cone its phase's coefficients, a width floor the profile columns.  Every
+    other column, R, carries its box alone.  For a guess at R's active set
+    (the variables F held on a bound, the free rest Φ), the free block is
+    solved through its complete factor, ``s_Φ = H_ΦΦ⁻¹(g_Φ − H_ΦF·s_F −
+    H_ΦP·s_P)``, which leaves the problem in P alone with the Schur complement
+    ``S = H_PP − H_PΦ·H_ΦΦ⁻¹·H_ΦP`` as its model.  The dense route solves that
+    problem over P's box and every row, in |P| dimensions rather than n.
+
+    The guess is then checked.  Where every free variable of R lies inside
+    its box and every held one's gradient points out of it, read exactly, s
+    is the exact minimiser of the whole problem: R is optimal on its face
+    given s_P, and P's problem is the whole problem's restricted to that
+    face.  Where a sign fails, :func:`.bccg.projected_cg` solves R's box
+    problem at the chosen s_P, and the same active set certifies s as well
+    where the failure is a rounding (:data:`_POLISH_FEASIBLE` of the step
+    outside the box, :data:`_POLISH_STATIONARY` of the gradient into it).
+    The CG stops at a tolerance, so its agreement alone certifies nothing: on
+    nearly coincident peaks at λ = 0 it agreed with face solutions 1e2-1e7
+    outside the box.  A different active set is the next guess, for at most
+    :data:`_BLOCK_PASSES` passes.  The first guess is the box-only step's.
+
+    A free block that is not numerically positive definite, an empty P or R,
+    a re-check agreeing past a rounding, or passes that do not settle raise,
+    and the dense route takes the step, as it does where P's least-distance
+    solve fails: its exactness never rests on this route alone.
+    """
+    n = len(g)
+    support = np.zeros(n, dtype=bool)
+    for iq in inequalities:
+        support |= iq._support
+    P, R = np.flatnonzero(support), np.flatnonzero(~support)
+    if not P.size or not R.size:
+        raise _BlockUnsettled("no column to eliminate")
+    if sparse.issparse(A):
+        D = sparse.diags(inv_d)
+        H = (D @ A @ D + lam * sparse.identity(n)).tocsr()
+        rows_R = H[R]
+        H_RR, H_RP = rows_R[:, R].tocsr(), rows_R[:, P].toarray()
+        H_PP = H[P][:, P].toarray()
+    else:
+        H = A * np.outer(inv_d, inv_d)
+        H[np.diag_indices(n)] += lam
+        H_RR, H_RP, H_PP = H[np.ix_(R, R)], H[np.ix_(R, P)], H[np.ix_(P, P)]
+    T_P = np.vstack([iq.T[:, P] for iq in inequalities]) * inv_d[P]
+    g_R, g_P = g[R], g[P]
+    lb_R, ub_R = lb[R], ub[R]
+    side_R = np.asarray(box_side[R], dtype=np.int8)
+    for _ in range(_BLOCK_PASSES):
+        poll()
+        fixed = side_R != 0
+        free = ~fixed
+        s_R = np.where(side_R < 0, lb_R, np.where(side_R > 0, ub_R, 0.0))
+        rhs_R = g_R - H_RR @ s_R            # the fixed variables' pull, on R
+        if np.any(free):
+            factor = _exact_factor(H_RR, free)
+            if factor is None:
+                raise _BlockUnsettled("the free block is not positive definite")
+            H_FP = H_RP[free]
+            sol = factor.solve(np.column_stack([rhs_R[free], H_FP]))
+            y, X = sol[:, 0], sol[:, 1:]
+            S = H_PP - H_FP.T @ X
+            S = 0.5 * (S + S.T)
+            g_t = g_P - H_RP[fixed].T @ s_R[fixed] - H_FP.T @ y
+        else:
+            S, g_t = H_PP, g_P - H_RP.T @ s_R
+        poll()
+        s_P, side_P = _least_squares_inequalities(
+            S, g_t, lb[P], ub[P], T_P, h_rows, n_rows=n_rows, poll=poll)
+        if np.any(free):
+            s_R[free] = y - X @ s_P
+        # R's optimality at the chosen s_P, read exactly: every free variable
+        # inside its box, and every held one's gradient pointing out of it
+        grad_R = H_RR @ s_R + H_RP @ s_P - g_R
+        inside = (np.all(s_R[free] >= lb_R[free]) and np.all(s_R[free] <= ub_R[free]))
+        optimal = (inside and np.all(grad_R[side_R < 0] >= 0.0)
+                   and np.all(grad_R[side_R > 0] <= 0.0))
+        if not optimal:
+            # R's box problem at the chosen s_P, solved: the re-check of the
+            # guess where a sign read on a rounding fails it
+            _, side_check = bccg.projected_cg(H_RR, g_R - H_RP @ s_P, lb_R, ub_R,
+                                              check=poll)
+            same = np.array_equal(side_check, side_R)
+            # the re-check excuses a rounding, never more: the CG stops at a
+            # tolerance, and on a nearly singular face at λ = 0 it agreed with
+            # guesses whose face solution left the box by 1e2-1e7, or held
+            # variables whose gradient pointed into the box at 1e-3 of |g|.
+            # The floor of 1 is LinearInequality.violated's: a step of zeros
+            # would otherwise make the test strict.  Columns are Jacobi
+            # scaled, so 1 is one unit of each column's curvature.
+            outside = max(float(np.max(lb_R[free] - s_R[free], initial=0.0)),
+                          float(np.max(s_R[free] - ub_R[free], initial=0.0)))
+            inward = max(float(np.max(-grad_R[side_R < 0], initial=0.0)),
+                         float(np.max(grad_R[side_R > 0], initial=0.0)))
+            if same and (
+                    outside > _POLISH_FEASIBLE * max(float(np.max(np.abs(s_R))), 1.0)
+                    or inward > _POLISH_STATIONARY * max(float(np.linalg.norm(g_R)),
+                                                         float(np.linalg.norm(grad_R + g_R)))):
+                raise _BlockUnsettled("the re-check agreed with a guess it cannot certify")
+        if optimal or same:
+            s = np.empty(n)
+            s[P], s[R] = s_P, s_R
+            side = np.zeros(n, dtype=np.int8)
+            side[P], side[R] = side_P, side_R
+            return s, side
+        side_R = side_check
+    raise _BlockUnsettled("the intensity active set did not settle")
 
 
 def _least_distance(G: np.ndarray, h: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
