@@ -222,7 +222,7 @@ disagree on wavelength, range or step; a blank pattern) names its tier here befo
   difference on one grid: Map and Waterfall, Observed and Difference, cuts and the two
   profiles, the averaging bar, the row window, area averaging, Flip and the colour key; drawn
   from the observed counts before a run too (pre-visualisation).
-- [ ] 7a. Map and Pattern sharing one 2θ zoom (§ The design, Map). Task 7 left it to
+- [x] 7a. Map and Pattern sharing one 2θ zoom (§ The design, Map). Task 7 left it to
   task 5 because it moves Pattern, and task 5 merged first without it.
 - [ ] 8. The scrubber's nine features (S1 to S9) placed in the new design: drawn on real
   pages and brought to the maintainer, since round 12 predates them and neither the workshop
