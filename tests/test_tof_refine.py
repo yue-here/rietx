@@ -394,10 +394,12 @@ def test_the_schema_version_moved_with_the_field():
     Lorentzian window tolerance recorded on ``StageResult``/``NodeAction``.
     The number is pinned rather than relaxed on purpose: what this asserts is
     that somebody *noticed*, and a test that accepted any version would assert
-    nothing."""
+    nothing.  WP-2329 moved it to 0.63 for
+    ``LeBailValidation.predicted_but_absent_hkl``, the first change after
+    1.13.0 shipped 0.62."""
     from rietx.schemas.common import SCHEMA_VERSION
 
-    assert SCHEMA_VERSION == "0.62"
+    assert SCHEMA_VERSION == "0.63"
 
 
 def test_a_result_round_trips_through_json_on_either_axis():
