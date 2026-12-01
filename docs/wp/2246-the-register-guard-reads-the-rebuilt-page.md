@@ -111,7 +111,7 @@ new page, which the milestone record says it must be for every rebuild piece.
   under the cheapest route once the old page's cost was ruled irrelevant.** Yue's words in
   chat: "I don't care, the old one gui is not important and not widely used". Moving the
   drawings into `app.css` now was the other option, and it would first rename the old page's
-  `.step` buttons. Naming `next.css` costs one sentence, made in PR #PRNUM.
+  `.step` buttons. Naming `next.css` costs one sentence, made in PR #1945.
 
 ### Question 2's practice brief (settled 2026-12-01; practice survey 2026-12-01)
 
@@ -187,7 +187,7 @@ sets `/next`'s `--text` steps), never a literal in the panel.
 - [ ] Apply question 1's ruling of 2026-12-01: `.mbtn` joins `REGISTERS`, and STYLE.md
       § Components gains a menu-button row.
 - [x] Apply question 2 as settled on 2026-12-01: STYLE.md's "drawings live in `app.css`"
-      sentence names `next/next.css` too, until the swap (PR #PRNUM).
+      sentence names `next/next.css` too, until the swap (PR #1945).
 - [ ] Apply question 3 as ruled on 2026-12-01: in `next/Params.svelte`, `.bt .sg` takes
       `var(--text)` and `.unit` takes `var(--text-sm)`; both leave `OFF_SCALE` in
       `lib/style.test.ts`; the dist is rebuilt. Build it after Yue's look at the example,
@@ -211,7 +211,7 @@ acceptance row 3 names this WP.
 
 ## Handover log
 
-- **2026-12-01** (PR #PRNUM, docs only) — Yue ruled question 3 in chat: both off-scale sizes
+- **2026-12-01** (PR #1945, docs only) — Yue ruled question 3 in chat: both off-scale sizes
   move to the scale, pending his look at an example (two screenshots, § Rulings). On question 2 he
   said the old page does not matter, so Claude settled it: STYLE.md names `next.css` until the
   swap, edited in the same PR. One task is left, the two sizes.
