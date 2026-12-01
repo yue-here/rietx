@@ -578,8 +578,8 @@ scope creep. Each item names what fenced it.
   without one); neutron **TOF** (CW landed in 1134; issue #193; the energy-dependent resonant absorption at S(Q) is #193's rung T-4, from #113;
   raw TOF reduction (per-pixel NeXus, vanadium, empty can, grouping) is out of scope, not fenced: ruled 2026-11-16 on #1446, and [2146](wp/2146-the-facility-iparm-files-read-with-their-repairs-recorded.md) carries the how-to and the refusal) — **decided 2026-09-24: held until magnetic
   closes**, then cut T-1, T-2/T-3, T-5; **amended 2026-10-08: T-1 (axis, readers) cut as
-  [1927](wp/1927-tof-t1-the-axis-and-its-readers.md)**; **amended 2026-11-11: T-2/T-3 opened
-  (PR #1548), then T-5, then T-6 (magnetic), each after the previous merge** (#1868, 2026-11-27, is
+  [1927](wp/1927-tof-t1-the-axis-and-its-readers.md)**; **amended 2026-11-11: T-2/T-3
+  (#1548, landed 2026-12-01), then T-5, then T-6 (magnetic), each after the previous merge** (#1868, 2026-11-27, is
   T-6's moment term; #1867's absorption factor left this fence that day as [2318](wp/2318-a-tof-bank-refines-its-absorption.md)). Also #442 (a bank's CW
   width rows, decided inside T-1), #618 (Mantid's instrument values: with provenance,
   never the files), #1067 (TOF pulse shapes as a registry, after T-2/T-3) and #362 (an
