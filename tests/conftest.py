@@ -1,6 +1,6 @@
 """Suite-wide hygiene and the fixtures that share an expensive refinement.
 
-Six things live here, in the order they have to happen:
+Seven things live here, in the order they have to happen:
 
 1. **Headless matplotlib.**  Every test refinement writes obs/calc/diff PNGs
    (CLAUDE.md's Tests convention), so ``MPLBACKEND=Agg`` is set before anything
@@ -42,6 +42,13 @@ Six things live here, in the order they have to happen:
    seconds are the record's profile for this process's documentation switch
    (``tests/documentation.py``), since a leg skipping the documentation spends
    less on the files holding it.
+7. **A jax case returns its memory.**  jit embeds the model's arrays in each
+   compiled executable, and those stay referenced until ``jax.clear_caches()``
+   (WP-2319, issue #1847).  So after a case that ``tests/jax_cases.reaches``,
+   the fixture below clears jax's caches, collects, and on glibc hands the
+   freed pages back with ``malloc_trim(0)``; either half alone returns almost
+   nothing.  It stands down in a worker that never imported jax, so the cases
+   that never reach it pay nothing, like note 3's.
 
 Shared expensive results (``sample1_results``, ``srm660c_baseline``,
 ``cr2wo6_nuclear``, ``lamno3_nuclear``) are
@@ -366,6 +373,43 @@ def _close_figures():
         import matplotlib.pyplot as plt
 
         plt.close("all")
+
+
+@pytest.fixture(autouse=True)
+def _free_jax_memory(request):
+    yield
+    _release_jax_memory(request.node)
+
+
+def _release_jax_memory(item):
+    """Note 7's cleanup, outside the fixture: rule (b) of ``tests/jax_cases.py``
+    reads the code of every fixture a case requests, so an autouse fixture that
+    named jax itself would make every case reach jax."""
+    if "jax" not in sys.modules:
+        return
+    from tests import jax_cases
+
+    if not jax_cases.reaches(item):
+        return
+    import gc
+
+    import jax
+
+    jax.clear_caches()
+    gc.collect()
+    _malloc_trim()
+
+
+def _malloc_trim():
+    """Hand glibc's freed pages back to the OS; a no-op off Linux or off glibc."""
+    if not sys.platform.startswith("linux"):
+        return
+    import ctypes
+
+    try:
+        ctypes.CDLL("libc.so.6").malloc_trim(0)
+    except (OSError, AttributeError):  # musl has no libc.so.6 and no malloc_trim
+        pass
 
 
 @pytest.fixture(scope="session")
