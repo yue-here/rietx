@@ -207,6 +207,7 @@ Hofmann
 Hotelling
 Jacobian
 Jacobians
+Jorgensen
 Kass
 Kerman
 Kessler
