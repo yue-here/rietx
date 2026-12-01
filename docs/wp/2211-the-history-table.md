@@ -418,7 +418,7 @@ The browser files skip in CI (no playwright there), so the PR quotes their local
 
 ## Handover log
 
-- **2026-12-01** (PR #PRNUM, docs only) — Yue ruled on question 7's practice check in chat:
+- **2026-12-01** (PR #1945, docs only) — Yue ruled on question 7's practice check in chat:
   keep the diff pane (A), and below a window width the diff replaces the list. The width is
   drawn with question 6's collapse, and the collapse task now covers both panes.
 
