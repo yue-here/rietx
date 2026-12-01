@@ -1,6 +1,6 @@
 # WP-2243 — the series workflow at `/next`: patterns, first fit, run, results, with Trends and Map
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-01 — tasks 9 and 7a in PR #1935; Q1-Q4 and the scrubber placement wait on the maintainer
+Milestone: gui-overhaul · Status: 🔄 2026-12-01 — tasks 9 and 7a in PR #1935; the scrubber placement and Q1-Q3 ruled 2026-12-01; Q4 and the scrubber's visualisation (task 8a) wait on the maintainer
 Depends on: 2240 soft (the workflow frame R6 builds on); 2300 soft (what each pattern refines)
 Priority: P2 2026-11-23 — a feature the open milestone was opened for: R7, the rebuild's last piece before the swap
 
@@ -150,25 +150,37 @@ Each is an identity check, tier 1, shown to the user as the fit's `stale` reason
 
 ## Rulings
 
+Ruled by Yue on the 2026-12-01 questions page. Each entry gives the question, the option
+chosen with its meaning, and his note verbatim. The follow-ups are tasks 3c, 6a and 8a.
+
+- **The scrubber's placement (task 8): where does the series scrubber go?** The scrubber lays a
+  series out along one axis, one column per pattern. It marks failed, diverged and restarted
+  fits, draws a warning-count bar per pattern, shades the largest step, and moves the selected
+  pattern when dragged. Chosen: **A, a strip under the graphs.** A band about 120 px tall sits
+  under Pattern, Trends and Map, and dragging it redraws the fit above. The Pattern view loses
+  about a seventh of its height. His note: "under pattern view is the correct place, although
+  we should workshop the exact visualisation more." Ruled by Yue on the 2026-12-01 questions
+  page. Follow-up: task 8a.
+- **Q1 (2026-11-24, from the 11-23 look). Where does each pattern's walk gap show in the
+  Run step?** The gap per pattern is the largest |gap| over the two walks' paths, in
+  combined esds, read off `SeriesResult.direction_gaps`. Chosen: **(b), both numbers in one
+  cell, "4.31 · 0.8 esd".** No new column; each second-walk cell holds two numbers. Built
+  before the ruling: the Rwp alone, which was (c). His note: "the two rwps should be close
+  to each other for easy comparison". Ruled by Yue on the 2026-12-01 questions page.
+  Follow-up: task 3c.
+- **Q2 (2026-11-24, task 6). Which inks tell apart two to four values sharing a Trends
+  panel?** Chosen: **(b), a small series palette in `viz/theme.py`.** New plot colours for
+  Trends, held apart from the page's others by `test_gui_palette.py`. Built before the
+  ruling: the reused page colours `--plot-obs`, `--plot-peak`, `--phase-0` and `--phase-1`,
+  which was (a). His note: "also useful to be able to toggle point-to-point markers". Ruled
+  by Yue on the 2026-12-01 questions page. Follow-up: task 6a.
+- **Q3 (2026-11-24, task 6). Where do the summary rows' Plot buttons sit?** Chosen:
+  **inline, a Plot link at the end of each value**, as built. Each action sits next to the
+  value it plots, like the page's other inline links. No note. Ruled by Yue on the
+  2026-12-01 questions page. No follow-up.
+
 ## Open questions for the maintainer
 
-- **Q1 (2026-11-24, from the 11-23 look). Where does each pattern's walk gap show in the
-  Run step?** The look asked for the second-walk column to carry the gap as well as the
-  Rwp. The gap per pattern is the largest |gap| over the paths, in combined esds, read off
-  `SeriesResult.direction_gaps`. The prototype's Run table shows only ✓ there, and puts the
-  gap in Results ("Largest walk gap") and on Trends (rings). Three placements: (a) a sixth
-  column, "Walk gap (esd)", after the second walk's Rwp; (b) both numbers in one cell,
-  "4.31 · 0.8 esd"; (c) no gap in Run, only in Results and Trends. Built so far: the Rwp
-  alone, which is (c).
-- **Q2 (2026-11-24, task 6). Which inks tell apart two to four values sharing a Trends
-  panel?** The prototype uses four Okabe-Ito hues. The page has no free plot hue
-  (gui/CLAUDE.md § House style), so it reuses `--plot-obs`, `--plot-peak`, `--phase-0`
-  and `--phase-1`, skipping `--plot-calc` because it is the accent. Options: (a) keep
-  these; (b) add a small series palette to `viz/theme.py`, held apart by
-  `test_gui_palette.py`; (c) one ink and a different mark shape per value.
-- **Q3 (2026-11-24, task 6). Where do the summary rows' Plot buttons sit?** The prototype
-  puts them in a third, right-hand column of the summary. Built: a `.link` "Plot" at the
-  end of each row's value, as the page's other inline actions sit.
 - **Q4 (2026-12-01, task 9). What does the First fit step's Open in Refinement do when the
   walk's first pattern is not the project's own?** The Refinement workflow fits the
   project's one pattern. A series can start at another file, for example after Order is
@@ -218,6 +230,9 @@ Each is an identity check, tier 1, shown to the user as the fit's `stale` reason
     saw the same loss staging 40 files (one coordinate of 40). Its cost is larger than one
     cell: with any coordinate missing the run passes no `x`, so the record holds none for
     any pattern and the axis reads "index".
+- [ ] 3c. The Run step's second-walk cell carries the walk gap beside that walk's Rwp, as
+  Q1's ruling (b) (§ Rulings), honouring his note: "the two rwps should be close to each
+  other for easy comparison".
 - [x] 4. The Results step: the summary rows, the per-pattern table, the Plot list, the
   selected pattern's warnings, the series' warnings and the largest steps.
   `seriesresults.ts` reads the record. The list is headed "Values at <pattern>" and has
@@ -235,6 +250,9 @@ Each is an identity check, tier 1, shown to the user as the fit's `stale` reason
   `SeriesTrends.svelte` draws them. Results gains the ticks under the heading "Plot" and a
   Plot link on its two summary rows. Trends draws the record only, so during a run it
   waits for the run to end.
+- [ ] 6a. Trends' inks: a small series palette in `viz/theme.py`, held apart by
+  `test_gui_palette.py`, as Q2's ruling (b) (§ Rulings); and a toggle for point-to-point
+  markers, from his note: "also useful to be able to toggle point-to-point markers".
 - [x] 7. The Map graph tab, with a route serving every member's observed counts and
   difference on one grid: Map and Waterfall, Observed and Difference, cuts and the two
   profiles, the averaging bar, the row window, area averaging, Flip and the colour key; drawn
@@ -243,7 +261,10 @@ Each is an identity check, tier 1, shown to the user as the fit's `stale` reason
   task 5 because it moves Pattern, and task 5 merged first without it.
 - [ ] 8. The scrubber's nine features (S1 to S9) placed in the new design: drawn on real
   pages and brought to the maintainer, since round 12 predates them and neither the workshop
-  nor `gui/STYLE.md` places them; then built as ruled.
+  nor `gui/STYLE.md` places them; then built as ruled. Placement ruled 2026-12-01: A, a
+  strip under the graphs (§ Rulings).
+- [ ] 8a. Workshop the scrubber strip's exact visualisation with the maintainer before it is
+  built, from his note: "we should workshop the exact visualisation more."
 - [x] 9. The First fit step, with the verb that fits the walk's first pattern alone under the
   project's plan and starts the series from its result; Open in Refinement.
 - [ ] 10. Refined in each pattern, once WP-2300 names the declaration the series call takes.
