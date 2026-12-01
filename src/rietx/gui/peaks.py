@@ -262,12 +262,14 @@ def set_flags(doc: PeakDoc, index: int, *, use_for_indexing: bool | None = None,
     a human who says "this is a line" is not asking for a debate.  ``flags``
     replaces the list wholesale for surgical edits; the vocabulary is closed.
 
-    **The overrule is remembered** (WP-2329).  Every machine flag a person
-    removes, by either argument, joins the component's ``overruled`` set in
-    its group's state, and no later refit puts one of them back: the carry
-    rule the module docstring states for ``excluded``.  Listing a flag again
-    in ``flags`` withdraws its overrule.  ``excluded`` is the person's own
-    flag, so removing it overrules nothing.
+    **The overrule is remembered** (WP-2329).  Every flag a person removes,
+    by either argument, joins the component's ``overruled`` set in its
+    group's state, and no later refit puts one of them back: the carry rule
+    the module docstring states for ``excluded``.  A flag is not recorded by
+    who set it, so one the person typed and then deleted is held off too;
+    the deletion is theirs either way.  Listing a flag again in ``flags``
+    withdraws its overrule.  ``excluded`` is the person's own flag, so
+    removing it overrules nothing.
     """
     peak = _peak_at(doc, index)
     if (use_for_indexing is None) == (flags is None):
@@ -392,7 +394,9 @@ class PeakEditor:
                 hi=float(det.two_theta[group.i1 - 1]),
                 seed_fwhm=float(group.seed_fwhm),
                 gamma_g=float(fit.gamma_g), gamma_l=float(fit.gamma_l),
-                from_reseed=[bool(b) for b in fit.reseeded()])
+                # ascending 2θ, as :meth:`_components` reads it back
+                from_reseed=[bool(b) for b in fit.reseeded()[
+                    np.argsort(fit.two_theta, kind="stable")]])
         return PeakDoc(peaks=peaks, groups=groups, created_utc=_utcnow(),
                        pick_options=self.pick_options())
 
@@ -708,11 +712,13 @@ class PeakEditor:
                              contamination=self.flag_contamination,
                              overruled=overruled)
         meta.gamma_g, meta.gamma_l = float(fit.gamma_g), float(fit.gamma_l)
-        meta.from_reseed = [bool(b) for b in fit.reseeded()]
-        # in ascending 2θ, the order :meth:`_components` reads it back in: two
-        # components can cross while solving, so the fit's order is not it
-        # (stable, as the splice's sort is, for two at one 2θ)
+        # both per-component lists in ascending 2θ, the order :meth:`_components`
+        # reads them back in: two components can cross while solving, so the
+        # fit's order is not it (stable, as the splice's sort is, for two at
+        # one 2θ)
         rank = sorted(range(len(fresh)), key=lambda i: fresh[i].two_theta)
+        reseeded = fit.reseeded()
+        meta.from_reseed = [bool(reseeded[i]) for i in rank]
         meta.overruled = [sorted(carries[i].overruled) for i in rank]
         return doc
 

@@ -471,6 +471,7 @@ The middle one is the classic doubled-cell false positive, which is why validati
 | `LeBailValidation.absent_source` | `"line_screen"`, or `"fitted_background"` when no peak list was supplied |
 | `LeBailValidation.unmatched_observed` | observed peaks with no calculated reflection nearby, as the fit report's Layer 0 counts them |
 | `LeBailValidation.predicted_but_absent_two_theta`, `LeBailValidation.unmatched_observed_two_theta` | where each of those is, ° 2θ |
+| `LeBailValidation.predicted_but_absent_hkl` | the reflection each absent line is, paired with `predicted_but_absent_two_theta` by index; a line the screen merged carries its first member; `None` on a failed fit or a record written before it existed |
 | `LeBailValidation.status` | the fit's status; `"failed"` when the fit raised, which is evidence about the cell and not a crash |
 | `LeBailValidation.n_stages` | the stages the fit ran, of the validation plan's four |
 | `LeBailValidation.diagnostics` | findings from the fit; [`INDEX_VALIDATION_FAILED`](diagnostics-indexing.md#index_validation_failed) when it raised |
