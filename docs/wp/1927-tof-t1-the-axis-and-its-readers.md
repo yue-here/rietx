@@ -170,7 +170,7 @@ times too wide, and nothing warns. It and the other review follow-ups went to
 
 *Next.* T-5, the joint fit over several banks (ROADMAP § v2+). WP-2318 may
 come before it, at the reporter's choice. One time-of-flight PR is open at a
-time, and the size-unit PR goes first. This entry is PR #NNNN.
+time, and the size-unit PR goes first. This entry is PR #1938.
 
 ### 2026-10-23 — closed: T-1, the time-of-flight axis and its readers
 
