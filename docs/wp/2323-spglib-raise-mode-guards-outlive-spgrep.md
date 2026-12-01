@@ -74,7 +74,7 @@ The tier of each rule this WP adds: none. It changes tests and comments only.
 
 ## Handover log
 
-- **2026-12-01** — closed. spgrep 0.9.0 replaced spglib with moyopy, so
+- **2026-12-01** — closed (PR #1929). spgrep 0.9.0 replaced spglib with moyopy, so
   importing it no longer switches spglib into raise mode, and three tests that
   relied on that switch failed on every branch. The guards those tests protect
   are still needed: spglib reads the mode from `SPGLIB_OLD_ERROR_HANDLING` on
