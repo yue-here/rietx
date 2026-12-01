@@ -2179,7 +2179,8 @@ def test_the_capability_flag_is_derived_from_the_fields():
     # and WP-2107's ``Phase.peak_equations`` and ``Instrument.peak_equations`` 0.62,
     # and the time-of-flight profile, spectrum and corrections (issue #193, #1548) 0.63,
     # and WP-1998's ``ParameterCandidate.gain_unbounded`` and ``SuggestionResult.bound_limited`` in the same number,
-    # the first change after 1.13.0 shipped 0.62.
+    # the first change after 1.13.0 shipped 0.62,
+    # and WP-2329's ``LeBailValidation.predicted_but_absent_hkl`` in the same number.
     assert caps.schema_version == "0.63"
 
 
