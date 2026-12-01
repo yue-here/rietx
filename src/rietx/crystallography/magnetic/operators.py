@@ -923,12 +923,13 @@ def magnetic_group(spec, *, hall_number: int = 0) -> MagneticGroup:
     # ``hall_number`` is **caller input**, and a value outside spglib's table is
     # the one way this call declines.  It declines two ways depending on
     # ``spglib.error.OLD_ERROR_HANDLING``: ``None`` in the legacy mode, a
-    # ``SpglibError`` when the flag is off — and importing spgrep (the dev-only
-    # irreps oracle) flips the flag process-wide, so the authored message below
-    # became unreachable in any process that had imported it (Yue's round-3
-    # review of #389: ``magnetic_group(1, hall_number=9999)`` gave this
-    # ``ValueError`` before the import and ``SpglibCppError: spacegroup search
-    # failed`` after it).  Both modes must reach the same sentence.
+    # ``SpglibError`` when the flag is off.  The flag is process-global (the
+    # ``SPGLIB_OLD_ERROR_HANDLING`` environment variable outranks it), and
+    # spgrep 0.7-0.8 flipped it at import, which made the authored message
+    # below unreachable (Yue's round-3 review of #389:
+    # ``magnetic_group(1, hall_number=9999)`` gave this ``ValueError`` in the
+    # legacy mode and ``SpglibCppError: spacegroup search failed`` in the raise
+    # mode).  Both modes must reach the same sentence.
     try:
         data = spglib.get_magnetic_symmetry_from_database(uni, hall_number)
     except spglib.error.SpglibError:  # the same refusal, the other error mode
@@ -1134,10 +1135,10 @@ def identification(group, lattice=None, *, symprec: float = 1e-5
     time_reversals = np.array([op.time_reversal < 0 for op in ops], dtype="intc")
     # spglib signals "no match" two ways depending on ``spglib.error.
     # OLD_ERROR_HANDLING``: ``None`` in the legacy mode, a ``SpglibError`` when
-    # the flag is off — and importing spgrep (the dev-only irreps oracle) flips
-    # the flag process-wide.  Both must become the same authored answer, or a
-    # test that imports the oracle changes what this function does (measured
-    # 2026-09-06 on the merged tree: three tests failing on one xdist worker).
+    # the flag is off.  The flag is process-global, so both must become the
+    # same authored answer, or whatever else set the mode changes what this
+    # function does (measured 2026-09-06 on the merged tree, when spgrep 0.7
+    # flipped it at import: three tests failing on one xdist worker).
     try:
         t = spglib.get_magnetic_spacegroup_type_from_symmetry(
             rotations, translations, time_reversals,
