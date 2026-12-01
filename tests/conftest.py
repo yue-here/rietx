@@ -346,11 +346,18 @@ def _close_figures():
 @pytest.fixture(autouse=True)
 def _free_jax_memory(request):
     yield
+    _release_jax_memory(request.node)
+
+
+def _release_jax_memory(item):
+    """Note 7's cleanup, outside the fixture: rule (b) of ``tests/jax_cases.py``
+    reads the code of every fixture a case requests, so an autouse fixture that
+    named jax itself would make every case reach jax."""
     if "jax" not in sys.modules:
         return
     from tests import jax_cases
 
-    if not jax_cases.reaches(request.node):
+    if not jax_cases.reaches(item):
         return
     import gc
 
