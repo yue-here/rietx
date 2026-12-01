@@ -1265,6 +1265,131 @@ So no program reports a fit that leaned on the clamp, and a TOPAS Stephens fit c
 evidence that σ²(M) stayed positive. A protocol that refines ζ cannot be mirrored in rietx
 (WP-0503's fence).
 
+### σ²(M) < 0 in every program, and whether any holds it (WP-2317)
+
+Extended 2026-11-30 for WP-2317 (practice research). The question was what each program
+does when the Stephens sum σ²(M) = Σ S_HKL h^H k^K l^L goes negative at a reflection, and
+whether any program holds it non-negative during refinement. GSAS-II was read and run.
+FullProf was read and run. TOPAS's Technical Reference and wiki, the BGMN and RIETAN-FP
+manuals, MAUD's source and Stephens (1999) were read.
+
+| Program | What happens at σ²(M) < 0 | Constrains, reports or fails | Source | How settled |
+|---|---|---|---|---|
+| rietx | the width clamps to zero; the default LM driver holds σ²(M) ≥ 0 at every reflection as a linear inequality | constrains by default; `STEPHENS_STRAIN_NOT_POSITIVE` reports the clamped intensity share when the final coefficients sit outside the cone (under `solver="trf"`) | `least_squares.strain_cone_inequalities`, `optimize.lm` | checked (source) |
+| GSAS-II 5.8.4 | `np.sqrt(Sum)` returns NaN (`GSASIIstrMath.py:3265`). NaN then passes through `max(0.001, …)`, which returns 0.001 because a comparison with NaN is false (`:3901`, `:3903`). So the reflection's whole Gaussian and Lorentzian width, the instrument's included, falls to the 0.001 floor: a spike. The derivative carries Mγ/Sum, which is NaN (`:3406-3408`), so every Mustrain column holds NaN | fails. The SVD inversion of the normal matrix fails three times and the cycle gives up: "ouch #2 … giving up", "Refinement failed: SVD inversion failure" (`GSASIImath.py:281-296`). It neither constrains nor reports the sign. Its mustrain surface plot floors the sum at 0.01 for display only (`GSASIIplot.py:3751`, `GSASIIspc.py:3336`) | source above; PbSO₄ X-ray tutorial data (`tests/testinp`), Pnma, generalized mustrain | checked (source) and ran. On PbSO₄, one weak reflection (6 4 0) below zero moved Rwp by 0.003 % (34.484 against 34.487), yet a refinement started there failed outright. Moving S220 by 0.6 % of its value to the positive side converged (Rwp 22.39). A step that leaves only weak reflections negative is accepted on χ², and the next cycle fails (inferred from the same code path) |
+| GSAS-II developers (mailing list) | a negative S220 coefficient (one term, not the sum) | advice: "perhaps improbable"; fix it at zero or about 1, or restart from a small positive value, because least squares "will push a too large initial value negative … and then not be able to return it" (R. B. Von Dreele, gsas-ii list, 1 Nov 2022, mailman.aps.anl.gov/pipermail/gsas-ii/2022/000528.html) | list post | checked (manual) |
+| FullProf 8.20 | the Gaussian strain term enters H_G² as (1−ξ)²·D²_ST with D²_ST ∝ σ²(M)/M², linear in σ², so a negative σ² **subtracts** from the instrument's Gaussian variance with no clamp (manual p. 21). On the shipped `cuf1k.pcr` with S_220 set from −1.74 to −8, the .mic file gives (1 1 0) an observed Gaussian FWHM of 0.4809° against an instrumental 0.4912°, narrower than the resolution. What the Lorentzian ξ·D_ST does at σ² < 0 was not determined | reports, coarsely: each cycle prints "W A R N I N G: negative GAUSSIAN FWHM somewhere in pattern" and "The program continue…", only once the *total* H_G² goes negative. The .mic header blames the IRF for negative HG² or HL. A refinement started there "converged" in 5 cycles with S_220 moved by 1e-6 and Rwp 31.4 %, against 7.15 % from the shipped values. Its older formulations (`Str`=1,3 and Strain-Models 8, 10, 11) refine σ's and correlations, with corr = sin(P) holding each in [−1, 1] (pp. 29-30). That bounds each pair, which is necessary for a positive covariance and not sufficient. The Stephens S_HKL notation (`Str`=1, Strain-Model ≠ 0; p. 22, pcr p. 119) has no such bound | manual pp. 21-22, 29-30, 110, 119; runs | checked (manual) and ran. The shipped values themselves are positive on the whole sphere (minimum 0.137 over 2·10⁶ directions) |
+| TOPAS (Technical Reference V9) | no Stephens model and no mention of Stephens in the reference (grep). Its anisotropic examples bound each scalar coefficient with `min`/`max` (§20.17.2). For a tensor it does offer `ADPs_Keep_PD`, a macro that keeps an ADP matrix positive definite through eigenvalue-derived limits ("this can stabilize refinement", `adps` entry) | nothing for strain | TR V9, `adps` keyword and §20.17.2 | checked (manual) |
+| TOPAS wiki Stephens macros | `Sqrt(Max(mhkl, 0))`: a clamp to zero width, as rietx. `Stephens_tetragonal` wraps the sum in `Abs()` first. The S terms carry no bounds, and the worked example's s202 is negative. The page credits Stephens, Dinnebier and Leineweber | clamps silently; reports nothing | topas.awh.durham.ac.uk/doku.php?id=stephens_peakshape | checked (manual), re-read 2026-11-30; confirms the 2026-09-25 reading |
+| TOPAS on the user's large-cell capillary case | a contributor's six TOPAS fits: the refined quartic was negative along some directions in 5 of 6 | none | WP-2317 handover, 2026-11-30 | ran (by the contributor) |
+| MAUD 3.07 (Popa microstrain, `SizeStrainSymPopa`) | each coefficient enters as p·\|p\| (its signed square), and the width is √\|Σ\| | folds the sign like TOPAS's `Abs()`; reports nothing | luttero/maud v3.07, `src/it/unitn/ing/rista/diffr/sizestrain/SizeStrainSymPopa.java`, `getMicrostrain` (~line 336-347) | checked (source); described, not copied |
+| BGMN 4.2.23 | second-rank anisotropy (`B1=ANISO`, `k2=ANISO`): "a positively definite symmetrical matrix is introduced", and the widths come from the *square* of that matrix, so positive by construction. Fourth-rank `k2=ANISO4` (the Stephens-like tensor) states no such guarantee. `ANISO…^upperlimit` adds an upper bound | constrains the second-rank form by parameterisation; ANISO4 not stated | BGMN manual (2005), PDF p. 40 and p. 101 | checked (manual) |
+| RIETAN-FP 3.12 | Γ_a = (Σ S_HKL h^H k^K l^L)^½ (eq. 3.74), Appendix C per Laue class. No statement on a negative sum | not stated | manual pp. 34-35, 207 | checked (manual); not run |
+| Stephens (1999) | derives σ²(M) as Σ C_ij ∂M/∂α_i ∂M/∂α_j from a covariance matrix C (eq. 2), non-negative by construction. Refining the 15 grouped S_HKL directly (eq. 3) drops that guarantee, and the paper states no positivity requirement and proposes no enforcement. Its Table 2 values are all ≥ 0 (S121 = 0 ± 1·10⁻⁸) | none | J. Appl. Cryst. 32, 281-289, pp. 282-285 (PDF pp. 2-5) | checked (paper, via paper-reader) |
+
+**The practice.** No program holds σ²(M) ≥ 0 during a refinement. TOPAS's macros and MAUD
+clamp or fold the sign silently. FullProf lets a negative variance narrow a peak below the
+instrument, and warns only when the total Gaussian width goes negative. GSAS-II neither
+clamps nor warns: its refinement fails with an SVD error once any in-range reflection's sum
+is negative, so a GSAS-II fit never ends with a negative sum. Where a program does guarantee
+positivity, it does so by parameterising the tensor (BGMN's squared second-rank matrix,
+FullProf's correlation angles, TOPAS's `ADPs_Keep_PD` for ADPs), never for the fourth-rank
+Stephens form. rietx's constrained step is its own. No program reports how much of a fit
+leaned on the clamp.
+
+Leineweber, A. (2011), "Understanding anisotropic microstrain broadening in Rietveld
+refinement", Z. Kristallogr. 226, 905-923 (doi 10.1524/zkri.2011.1413), read from the PDF's
+text layer, the p. 912 bounds passage from the page image. Pages are journal pages.
+
+| Question | What the paper says | Page | How it bears on "off by default, opt-in, reported" |
+|---|---|---|---|
+| Is σ² < 0 physical? | No. The Stephens sum stands for a 6×6 covariance matrix of the metric quantities, whose correlations "must hold" −1 ≤ corr ≤ 1 (eq. 20). In the Cartesian form: "The values of the E_ijpq and the Z_ijpq parameters in Eq. (38) are bounded. It must hold that E1111, E1212 ≥ 0, since these parameters are variances. Moreover, −½E1111 ≤ E1122 ≤ E1111 is required by Eq. (28) and the requirement that the ⟨(Δε_hkl)²⟩ ≥ 0. The latter statement is equivalent with the statement that the covariance matrix is positive semidefinite." For cubic this gives Z1111 ≥ 0 and Z1122 ≥ −⅙Z1111; for hexagonal a lower limit Z1133 ≥ −⅓√(Z1111·Z3333) | 908, 912 (cropped), 912-913 | A fit with σ² < 0 at some hkl describes no strain distribution. Its S_HKL are fitting coefficients, not variances. This supports the diagnostic's "do not report the S_HKL as measured" and withholding derived strain for that phase |
+| Is σ² = 0 physical? | Yes, as a boundary. Fully anti-correlated strains give "a characteristic cone-shaped node in the tensor surface … on which the strains along the e1–e2 and e3 directions fully compensate each other". The cubic extremes give "zero-microstrain broadening for h00 reflections" or for hhh | 912-913 | A width clamped to exactly zero along a cone of directions can be real. Only the region below zero is unphysical. So the guard's one-sided test (zero on the cone, not outside it) matches the paper |
+| Does a sign check on S_HKL capture all of it? | Not stated as such. The paper says the 21 covariances cannot all be recovered from the widths: "an increase in e.g. ⟨Δ200Δ020⟩ can be compensated by a decrease in ⟨Δ110Δ110⟩", so the 21 terms are replaced by the 15 S_HKL | 909 | Inference, not the paper's: a non-negative ternary quartic is a sum of squares of quadratics (Hilbert 1888), so σ² ≥ 0 in every direction is the whole admissibility condition on the 15 S_HKL. rietx checks it at reflections in range only, which is weaker. Not checked against a source here |
+| Constrain, clamp or check afterwards? | No recommendation to constrain during refinement, no penalty, no clamp. The paper frames the bounds as tools for interpreting refined values: "Irrespective of whether the S_HKL or Z_ijpq parameters have been determined in the course of a Rietveld refinement … the first desire may be to inspect these refined parameters by some means", by "consideration of the properties of the covariance matrix/tensor in general", and by plotting the tensor surface. Its own worked example checks after the fit: "The fitted parameters were successfully tested for compatibility with univariateness" | 911, 920 | Consistent with "off by default, report afterwards". The paper treats admissibility as something the analyst tests on the result when strain values are wanted. It offers no evidence for or against holding it during the fit |
+| Abs() on the width | For the spherical-harmonic form, which expands ⟨(Δε)²⟩^½ (the standard deviation, eq. 44), "the 2nd-order polynomial changes its sign so that the absolute of Eq. (44) has to be considered" | 914 | The paper licenses an absolute value on the *standard deviation*, where the sign is a convention. It does not license an absolute value on the *variance*. TOPAS's `Stephens_tetragonal` `Abs()` on the quartic sum (row above) therefore has no support here. A clamp to zero (rietx, TOPAS's `Max(mhkl,0)`) is the milder of the two |
+| What programs do | "Most Rietveld programs (e.g. GSAS, JANA 2000 and FullProf) have built-in (not modifiable by the user) options … Preferentially the S_HKL parametrisation is employed … Note, however, some deviation in 'prefactors'". TOPAS takes a user-defined model. Nothing on how any program handles σ² < 0. "For details on the actual numerical meaning of the refined parameters … the user is referred to the manuals of the employed software." It notes published tensor-surface plots made "with unreasonable scales" by the software used | 915-916, 911 | Adds nothing to the program survey above. The survey's finding that no program holds the cone stands |
+
+**Leineweber's verdict.** The paper does not change the picture. It states plainly that σ²(hkl) ≥ 0 is
+required for the S_HKL to be a variance (p. 912), so a fit leaning on the clamp yields
+coefficients that are not strain values. It recommends no enforcement during refinement and
+treats admissibility as a check on the refined result (pp. 911, 920). That fits "off by
+default, reported, opt-in for strain values". It argues for keeping the report and for
+withholding derived strain when the report fires.
+
+Not read: Popa (1998), Popa & Balzar (2002), Scardi & Leoni (2002) and
+Rodríguez-Carvajal, Fernández-Díaz & Martínez (1991). FullProf's Lorentzian branch at σ² < 0
+was not traced (closed code). RIETAN-FP was not run. Jana was not checked.
+
+**What rietx measured when it tried practice's default** (WP-2317, 2026-11-30). The
+maintainer ruled the cone off by default, behind a measurement gate. With the cone rows
+removed and nothing else changed, two of the test suite's Stephens fits came out worse: on
+the acridine IX known-answer pattern (simulated, so χ²_red 1 is reachable) χ²_red went from
+0.99 to 1.19, and the regular-hexagon arm on the same pattern from 1.89 to 6.57. In the
+hexagon arm the Biso stage ended `exhausted_fp64` (no step could lower the cost in fp64),
+where with the cone held it had converged on the shift test. The guard fired on both. The
+isotropic corundum control stays inside the cone when the cone is held, and left it
+without. So the cone stays on by default. The evidence and the large-cell timings are in
+WP-2317's handover entry of that date.
+
+### The same maths in other fields (WP-2317)
+
+Collected 2026-12-01 for WP-2317's cone task, after the cone was kept on and its fits
+were found to crawl near the cone's face. The question was what other fields do with a
+least-squares fit whose parameters must keep a form non-negative. Each citation was
+checked against its abstract, publisher page, documentation or source, except where the
+row says otherwise. The problem has three features, and each has its own literature.
+
+1. **The data see the square root of the constrained quantity.** Λ ∝ √σ²(M), so the
+   width's slope in S_HKL is 1/(2√σ²), unbounded at the face. A Gauss-Newton model is
+   poor exactly where the optimum sits.
+2. **The constraint is a continuum, held at a sample.** σ² ≥ 0 must hold in every
+   direction; rietx holds it at the reflections in range (about 1 040 rows on the
+   large-cell case). That is an outer polyhedral approximation of a curved cone.
+3. **The optimum often sits on the boundary.** Both large-cell 41° fits and brucite end
+   on the cone's edge.
+
+| Feature | Practice | Field and source | Bearing on rietx | How settled |
+|---|---|---|---|---|
+| 1 | Stop each step short of a constraint | Interior-point NLP: Ipopt, `tau = max(tau_min, 1 − mu)` with `tau_min` 0.99 (Wächter & Biegler 2006; the formula read in Ipopt's source, `IpMonotoneMuUpdate.cpp`). SciPy `least_squares` TRF after Coleman & Li (1996): `theta = max(0.995, 1 − ‖g‖)` (`_lsq/trf.py`) | Keeps iterates off the cusp. Iterates then reach the face only asymptotically, which is why TRF cannot land a value on its bound | checked (source) |
+| 1 | A positive floor, not zero | rietx: the Gaussian width holds Γ_G² ≥ 1e-8 deg² (`caglioti._MIN_GAMMA_G2`) as an LM `LinearInequality` | The same √-of-a-linear-form law. The Stephens rows hold σ² ≥ 0 instead. A floor bounds the slope at 1/(2√ε) and keeps LM's landing exactly on a limit | checked (source) |
+| 1 | Smooth the kink and shrink the smoothing | Nonsmooth optimisation: Chen (2012) | Changes the model by the smoothing width and costs extra solves. The √(x² + μ²) form is recall, not checked in the paper | checked (abstract) |
+| 1 | Bound the parameter on the scale where the boundary is regular | Mixed models: lme4 bounds its Cholesky factor's diagonal at zero to allow singular fits, and says fits on nlme's unconstrained log-Cholesky scale (Pinheiro & Bates 1996) give convergence warnings as the optimiser chases a flat surface (Bates et al. 2015) | A partial analogy only. lme4's data see the variance, smooth in the factor. rietx's data see the width, which is the factor itself, so a one-sided bound is regular along one binding direction and is no general form | checked (paper) |
+| 2 | Discretisation, exchange or local reduction | Semi-infinite programming: Hettich & Kortanek (1993); López & Still (2007) | rietx's rows are the discretisation method. Exchange or local reduction holds a few rows at the true minimising directions, which move smoothly with S. Hettich & Kortanek's abstract names discretisation and local reduction only | checked (abstract) |
+| 2 | The exact cone in closed form | Copositive matrices: a symmetric 3×3 A is copositive iff every a_ii ≥ 0, every ā_ij = a_ij + √(a_ii·a_jj) ≥ 0, and √(a11a22a33) + a12√a33 + a13√a22 + a23√a11 + √(2ā12ā13ā23) ≥ 0 (Chang & Sederberg 1994, read via Hiriart-Urruty & Seeger 2010, Prop. 2.2; Hadeler 1983 gives a variant) | In m-3m, m-3, 4/mmm and mmm every allowed monomial (`stephens_basis`) has even exponents. So σ² = xᵀAx with x = (h², k², l²) ≥ 0, and σ² ≥ 0 in every direction is exactly "A is copositive". In 6/m and 6/mmm the basis is u², u·l², l⁴ with u = h² + hk + k² ≥ 0, a 2×2 copositive form. The cubic and hexagonal limits Leineweber quotes (p. 913) are this test's special cases | measured: the criterion agreed with a brute-force simplex search on 3 988 of 3 988 random matrices |
+| 2 | Sum of squares, exact for a ternary quartic | Hilbert (1888); Stephens (1999, eq. 2); Leineweber (2011, pp. 912-913) | The Gram matrix of the sum of squares is Stephens' covariance of the six metric parameters, so the whole admissibility condition is "some positive semidefinite C maps to S". For 4/m, -3, -3m1, 2/m and -1 that is a 6×6 linear matrix inequality, which a step could hold by sequential semidefinite programming (Fares, Noll & Apkarian 2002; Correa & Ramírez 2004) | checked (abstract) |
+| 2, 3 | Positive fourth-order tensors fitted to data | Diffusion MRI. Barmpoutis et al. (2009) write the tensor as three squared quadratics (Hilbert) and fit by Levenberg-Marquardt. Barmpoutis & Vemuri (2010) fit non-negative weights on a fixed basis by NNLS. Ghosh, Deriche & Moakher (2009) and Qi, Yu & Wu (2010) give further forms. Dela Haije, Özarslan & Feragen (2020) show that for the kurtosis tensor only necessary constraints exist, and enforce them by semidefinite programming; DIPY ships this as `dki` `fit_method="CLS"`/`"CWLS"` through cvxpy | The closest match in any field, and it took WP-1946's route: the Hilbert form under LM. A likely reason it works there, not checked: tissue fits seldom end on the boundary, and rietx's do. Barmpoutis et al. note their earlier Cholesky form was non-unique and included semidefinite boundary cases | checked (paper text for Barmpoutis 2009; abstract and DIPY source for the rest) |
+| 3 | Squared-variable reformulations misbehave at the boundary | Optimisation: Fukuda & Fukushima (2017) say the technique is usually avoided for numerical instability. Ding & Wright (2023, preprint) show its first-order points need not be first-order points of the original problem | WP-1946's no-go (PR #1662) is what this literature predicts | checked (abstract and preprint) |
+| 3 | A boundary estimate is not regular | Statistics: Self & Liang (1987): at a boundary the estimator and likelihood-ratio statistic follow χ² mixtures | An S term or direction on the cone has no ordinary esd. Whether rietx marks an active cone as `at_bound` marks a box bound was not checked | checked (abstract) |
+
+**What it suggests.** Feature 1 is the crawl's mechanism as WP-2317's crawl runner
+measured it (2026-12-01, in progress), and practice offers two cures: step back from the face, or a
+positive floor as rietx's Gaussian width has. Feature 2 does not obviously cause the crawl.
+The exact cone is cheap where it has the closed form above, but it is stricter than the
+rows at reflections, since it forbids σ² < 0 between them, so it would move fits. Feature 3
+confirms WP-1946's no-go: no field expects a smooth non-negative form to converge well at
+a boundary optimum.
+
+Not covered: bundle methods (the cone turns the kink into a boundary), NNLS block
+pivoting (the step's cost was WP-2315's), Burer-Monteiro low-rank SDP (it inherits feature
+3's blind direction). Hettich & Kortanek, Wächter & Biegler and Chen were read at abstract
+level only.
+
+References: Barmpoutis, Hwang, Howland, Forder & Vemuri (2009), NeuroImage 45, S153-S162,
+doi 10.1016/j.neuroimage.2008.10.056. Barmpoutis & Vemuri (2010), ISBI 2010, 1385-1388.
+Bates, Mächler, Bolker & Walker (2015), J. Stat. Softw. 67(1), 1-48, doi
+10.18637/jss.v067.i01. Chang & Sederberg (1994), Comput. Aided Geom. Design 11, 113-116.
+Chen (2012), Math. Program. B 134, 71-99. Coleman & Li (1996), SIAM J. Optim. 6, 418-445.
+Correa & Ramírez (2004), SIAM J. Optim. 15, 303-318. Dela Haije, Özarslan & Feragen
+(2020), NeuroImage 209, 116405. Ding & Wright (2023), arXiv:2310.01784. Fares, Noll &
+Apkarian (2002), SIAM J. Control Optim. 40, 1791-1820. Fukuda & Fukushima (2017), J. Oper.
+Res. Soc. Japan 60, 262-270. Ghosh, Deriche & Moakher (2009), ISBI 2009, 618-621. Hadeler
+(1983), Linear Algebra Appl. 49, 79-89. Hettich & Kortanek (1993), SIAM Rev. 35, 380-429.
+Hiriart-Urruty & Seeger (2010), SIAM Rev. 52, 593-629. López & Still (2007), SIAM J.
+Optim. 18. Pinheiro & Bates (1996), Stat. Comput. 6, 289-296. Qi, Yu & Wu (2010), SIAM J.
+Imaging Sci. 3, 416-433. Self & Liang (1987), J. Am. Stat. Assoc. 82, 605-610. Wächter &
+Biegler (2006), Math. Program. 106, 25-57.
+
 ## Testing the residual for serial correlation
 
 Surveyed 2026-11-04 for WP-2086, which reads Hill & Flack's test as a decision. Their paper

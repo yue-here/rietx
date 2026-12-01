@@ -234,6 +234,17 @@ free swap under LM.
    cubic, tetragonal, trigonal and hexagonal phases. It cannot shrink probe 1,
    whose P2₁2₁2₁ metric forces no coincidence.
 
+### Inherited
+
+- **2026-11-30, from WP-2317 (the cone runner): the cone decision came back
+  to the maintainer.** The maintainer ruled option B (the cone off by
+  default, with an opt-in) behind a measurement gate. The gate stopped it:
+  with the cone rows removed, two of the suite's Stephens fits ended with Rwp
+  10 % and 87 % above the cone-held fit, and one stage ended
+  `exhausted_fp64` where the cone had converged. So option A stands for now
+  and nothing here changes. WP-2317's R9 and its handover entry of that date
+  carry the numbers, and a draft of option B is kept outside the tree.
+
 ## Non-goals
 
 - Which structure-free method is the default: WP-2062.
