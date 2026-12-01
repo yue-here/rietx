@@ -85,7 +85,10 @@ what was found.
 - [ ] The spec table: the manual's `Ins = 0` description against the two files.
 - [ ] `formats/fullprof_ins0.py` (or the name the table suggests), placed above `xy` with the
       reason; `capabilities()` and `READER_OPTIONS` follow by their meta-tests.
-- [ ] (a) `xy` refuses a block of more than three numbers a row, naming the count and the line.
+- [x] (a) `xy` refuses a block of more than three numbers a row, naming the count and the line,
+      where the first three columns do not read as a scan (`xy._too_wide`).
+- [ ] (a′) A file of more than three numbers a row whose first three columns *do* read as a scan:
+      refuse it, warn, or keep reading it silently. To the maintainer (handover 2026-12-01).
 - [x] (b) The NUL refusal names the offset and the line (`base.binary_note`, both terminal
       refusals: `identify_format` and `identify_project_format`).
 - [ ] (b′) Read on and report where the rest of the file is text, if the table supports it.

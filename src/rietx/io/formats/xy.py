@@ -510,11 +510,47 @@ def read_xy(path: str | Path, *, axis: str | None = None,
             diagnostics.append(_inter_applied(
                 p, fac_x, fac_y, axis,
                 sigma is not None and bool(np.any(sigma > 0))))
-    x, y, sig = ascending(arr[:, 0], arr[:, 1], sigma, path=p, fmt=XY,
-                          axis=axis, diagnostics=diagnostics)
-    return pattern_data(p, x, y, sig, axis=axis, source_file=p.name, format="xy",
-                        x_label=stated, temperature_k=temperature,
-                        declared_axis=declared)
+    try:
+        x, y, sig = ascending(arr[:, 0], arr[:, 1], sigma, path=p, fmt=XY,
+                              axis=axis, diagnostics=diagnostics)
+        data = pattern_data(p, x, y, sig, axis=axis, source_file=p.name,
+                            format="xy", x_label=stated,
+                            temperature_k=temperature, declared_axis=declared)
+    except ValueError as err:
+        if arity <= 3:
+            raise
+        raise ValueError(_too_wide(p, arity, kept[0], lines)) from err
+    if arity > 3 and axis == "two_theta":
+        # read_pattern refuses an angle past 180° next, naming the axis; for a
+        # wide row the width is the cause.  Imported here: readers imports xy.
+        from ..readers import TWO_THETA_MAX_DEG
+        if float(x[-1]) > TWO_THETA_MAX_DEG:
+            raise ValueError(_too_wide(p, arity, kept[0], lines))
+    return data
+
+
+def _too_wide(p: Path, arity: int, n: int, lines: list[str]) -> str:
+    """The refusal for rows wider than ``x y σ`` that do not read as a scan.
+
+    The width is the cause, and the check that failed downstream is only its
+    symptom.  A FullProf ``Ins = 0`` file writes counts ten to a line (issue
+    #1834).  Read as (2θ, y, σ), its first column runs 1000 → 996, and the
+    order check then told the reader about concatenated ranges the file never
+    held.  Where the counts happen to fall, the scan is reversed and the 180°
+    check in ``read_pattern`` refuses an axis that was never one.  The
+    downstream message stays on the chain as ``__cause__`` where there is one.
+
+    Only a read that fails gets this message.  A wide file whose first three
+    columns read as a scan reads as it did before WP-2309 (the D1B
+    spreadsheet export in ``tests/data/d1b_co3o4_quench``).
+    """
+    s = lines[n - 1].strip()
+    shown = s if len(s) <= 60 else s[:59] + "…"
+    return (f"{p.name}: its data rows hold {arity} numbers each (line {n}: "
+            f"{shown!r}). This reader reads a row of two or three numbers as x, "
+            f"y and σ. Read that way, the file does not hold a scan. A row of "
+            f"{arity} numbers is a layout this reader does not know, so the "
+            f"file is refused. Export the pattern as two or three columns.")
 
 
 XY = PatternFormat(

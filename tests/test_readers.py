@@ -593,6 +593,44 @@ def test_a_nul_in_a_comment_of_a_text_file_is_named_by_offset_and_line(tmp_path)
     assert "delete the NUL and read it again" in message
 
 
+@pytest.mark.parametrize("wave, symptom", [
+    (300, "does not run in one direction"),   # the order check
+    (0, None),                                # reversed, then past 180°
+])
+def test_rows_of_ten_counts_are_refused_for_their_width(tmp_path, wave, symptom):
+    """WP-2309 (a): ``xy`` took the ten-number rows as the file's data and read
+    their first two numbers as (2θ, y).  The order check then refused the
+    counts with a story about concatenated ranges, or, where the first column
+    fell steadily, the scan was reversed and refused as an axis past 180°.
+    The width is the cause, so the refusal names it and the line in both."""
+    p = tmp_path / "MAB_200K.dat"
+    p.write_bytes(_fullprof_ins0(nul=False, wave=wave))
+
+    with pytest.raises(ValueError) as refusal:
+        rx.read_pattern(p)
+    message = str(refusal.value)
+
+    assert message.startswith("MAB_200K.dat: its data rows hold 10 numbers each "
+                              "(line 4: '1000 ")
+    assert "Concatenating" not in message and "180°" not in message
+    cause = refusal.value.__cause__
+    assert (cause is None) if symptom is None else symptom in str(cause)
+
+
+def test_a_wide_file_whose_first_columns_are_a_scan_still_reads(tmp_path):
+    """The width refusal fires only where the read already failed, so a file
+    that read before reads the same (the D1B spreadsheet export's shape,
+    ``tests/test_d1b_co3o4_quench.py``)."""
+    p = tmp_path / "wide.dat"
+    p.write_text("".join(f"{10 + 0.1 * i:.2f}\t{100 + i}\t{10.0}\t\t1.0\t{i}\n"
+                         for i in range(50)), encoding="utf-8")
+
+    pattern = rx.read_pattern(p)
+
+    assert len(pattern.two_theta) == 50
+    assert list(pattern.sigma) == [10.0] * 50
+
+
 def test_an_unclaimed_binary_raw_names_six_vendors_and_picks_none(tmp_path):
     """``.raw`` belongs to six unrelated vendors and this build reads two of
     them, so "not a pattern this build can read" invites the reasonable but
