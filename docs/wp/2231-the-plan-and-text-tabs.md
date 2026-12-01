@@ -1,6 +1,6 @@
 # WP-2231 — the Plan and Text tabs at `/next`: a plan read as a recipe with Free and Fix rows, and a text buffer whose edits ride the action bar
 
-Milestone: gui-overhaul · Status: 🔄 2026-11-22 — the look's third PR in review (#1769); the maintainer's look at its pictures waits
+Milestone: gui-overhaul · Status: 🔄 2026-12-01 — claimed by a ghostshift runner: the graph strip at a narrow window; #1755, #1763 and #1769 merged
 Depends on: 2218 (hand fitting and the other graphs)
 Priority: P2 2026-11-21 — a feature the open milestone was opened for: R4, the next piece after R3
 
