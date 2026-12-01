@@ -42,6 +42,7 @@ import rietx as rx
 from rietx.crystallography.cif import structure_from_cif
 from rietx.model.forward import compile_model
 from rietx.params.vector import ParameterTable
+from rietx.schemas.plan import INTERMEDIATE_FTOL
 from rietx.strategy.staged import RefinementPlan, Stage
 
 DATA = Path(__file__).parent / "data"
@@ -415,7 +416,8 @@ def test_a_pawley_stage_that_reshapes_its_peaks_is_solved_on_their_grouping(monk
     on the isotropic ray against a truth with k⁴ scaled 25×, and the same
     fit with the regroup switched off is the control.  Measured 2026-11-30
     (darwin/arm64, ``[dev]``): 23 columns regroup, GoF 1.036 against the
-    control's 1.052, about 1.5 s a fit.
+    control's 1.052, about 1.5 s a fit.  The regroup takes two solves, the
+    first at the plan's intermediate tolerance (``pawley_regroup_ftol``).
     """
     data = simulate(_stephens_phase(drift=0.0, boost=25.0), np.arange(5.0, 41.0, 0.02))
 
@@ -441,9 +443,27 @@ def test_a_pawley_stage_that_reshapes_its_peaks_is_solved_on_their_grouping(monk
     # only the stage whose answer is final asks: the next compile regroups the rest
     assert [s.pawley_regrouped for s in regrouped.stages[:-1]] == [None] * 3
     assert regrouped.stages[-1].pawley_regrouped > 0
+    assert regrouped.stages[-1].pawley_regroup_ftol == INTERMEDIATE_FTOL
     assert frozen.stages[-1].pawley_regrouped is None
+    assert frozen.stages[-1].pawley_regroup_ftol is None
     assert regrouped.statistics.gof < frozen.statistics.gof, (
         regrouped.statistics.gof, frozen.statistics.gof)
+
+
+def test_only_a_final_stage_without_its_own_ftol_regroups_in_two_solves():
+    """The regroup's first solve runs at the plan's intermediate tolerance
+    where the stage's answer is final, and nowhere else (WP-2317)."""
+    bkg, cell = Stage("bkg", ["instrument.background.*"]), Stage("cell", ["phases.*.cell.*"])
+    assert RefinementPlan(stages=[bkg, cell]).stage_regroup_ftols() == [None, INTERMEDIATE_FTOL]
+    # the closing stage is an endpoint too
+    closed = RefinementPlan(stages=[bkg, cell], closing_window_tol=1e-3)
+    assert closed.stage_regroup_ftols() == [None, INTERMEDIATE_FTOL, INTERMEDIATE_FTOL]
+    # a stage's own ftol is its only stop, and a plan without a schedule has none
+    own = RefinementPlan(stages=[bkg, Stage("cell", cell.turn_on, ftol=1e-12)])
+    assert own.stage_regroup_ftols() == [None, None]
+    assert RefinementPlan(stages=[bkg, cell],
+                          intermediate_ftol=None).stage_regroup_ftols() == [None, None]
+    assert len(closed.stage_regroup_ftols()) == len(closed.stage_ftols())
 
 
 @pytest.mark.parametrize("shape", ["tchz_pv", "voigt"])

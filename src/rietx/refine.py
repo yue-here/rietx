@@ -176,6 +176,7 @@ from .schemas.interval import PARAMETER_INTERVAL_LEVEL, PARAMETER_INTERVAL_MAX_R
 from .schemas.params import ParameterRow, TieSpec
 from .schemas.pattern import PatternData, require_two_theta
 from .schemas.plan import (
+    INTERMEDIATE_FTOL,
     SHIFT_OVER_ESD_TOL,
     PlanSpec,
     check_closing_window_tol,
@@ -2857,12 +2858,14 @@ class Refinement:
         #: compares its χ² with the fit's must compile the same windows, since
         #: the 2 % and 0.1 % windows of one answer differ by 37-1730 in χ².
         #: ``shift_over_esd_tol`` is the answer stage's shift test (WP-2317), so
-        #: a trial stops as the fit's own last stage did.
+        #: a trial stops as the fit's own last stage did, and ``regroup_ftol``
+        #: is that stage's Pawley regroup tolerance.
         self._plan_settings: dict[str, float | None] = {
             "correlation_guard": CORRELATION_GUARD,
             "phase_support_sigma": PHASE_SUPPORT_SIGMA,
             "window_area_tol": None,
-            "shift_over_esd_tol": SHIFT_OVER_ESD_TOL}
+            "shift_over_esd_tol": SHIFT_OVER_ESD_TOL,
+            "regroup_ftol": INTERMEDIATE_FTOL}
 
         # history state
         self.history: RefinementTree | None = None
@@ -5212,7 +5215,9 @@ class Refinement:
             # which run_stage's own None is again since WP-2222
             window_area_tol=recorded_window_tol(node.action.window_area_tol),
             # None for a node written before the field: its ftol alone
-            shift_over_esd_tol=node.action.shift_over_esd_tol)
+            shift_over_esd_tol=node.action.shift_over_esd_tol,
+            # run_stage's own default for a node written before the field
+            regroup_ftol=node.action.regroup_ftol)
 
     # ------------------------------------------------------------------
     # fitting
@@ -6721,7 +6726,9 @@ class Refinement:
                 "window_area_tol": recorded_window_tol(plan.stage_window_tols()[-1]),
                 # the test the answer stage ran, not the plan's field: a last
                 # stage declaring its own ftol ran none (WP-2317 R6)
-                "shift_over_esd_tol": plan.stage_shift_tols()[-1]}
+                "shift_over_esd_tol": plan.stage_shift_tols()[-1],
+                # and its regroup solve's (WP-2317), for the same reason
+                "regroup_ftol": plan.stage_regroup_ftols()[-1]}
             _apply_esds(table, self.result_, self.structure, self.instrument)
             self._answer_covariance = (self.result_, table, outcome.theta,
                                        outcome.stderr_internal,
@@ -7010,6 +7017,7 @@ class Refinement:
                     phase_support_sigma=phase_support_sigma,
                     correlation_guard=plan.correlation_guard,
                     shift_over_esd_tol=shift_tol,
+                    regroup_ftol=regroup_ftol,
                 ), model, table, outcome, stage_diagnostics,
                     held_scales=_held_scale_phases(stage_results[-1]),
                     window_loss=stage_results[-1].window_loss)
@@ -7161,6 +7169,7 @@ class Refinement:
                   phase_support_sigma: float | None = PHASE_SUPPORT_SIGMA,
                   window_area_tol: float | None = None,
                   shift_over_esd_tol: float | None = SHIFT_OVER_ESD_TOL,
+                  regroup_ftol: float | None = INTERMEDIATE_FTOL,
                   events=None, cancel=None, telemetry=None,
                   label: str | None = None) -> RefinementResult:
         """Run a single stage from the current state, recording a child node.
@@ -7203,6 +7212,14 @@ class Refinement:
         takes the plan's default.  A stage declaring its own ``ftol`` stops on
         that alone, and ``None`` stops on the solver's 1e-9.  The stage's
         ``shift_over_esd_tol`` records which it ran.
+
+        ``regroup_ftol`` is where a Pawley stage's regroup solve stops, as a
+        plan's last stage's does (``RefinementPlan.stage_regroup_ftols``,
+        WP-2317): the stage's final solve follows it.  A stage run by hand
+        takes the plan's default, ``intermediate_ftol``.  ``None``, or a
+        stage declaring its own ``ftol``, makes the regroup one solve at the
+        stage's tolerance.  The stage's ``pawley_regroup_ftol`` records the
+        one that ran.
         """
         if mode is not None:
             check_mode(mode)
@@ -7212,6 +7229,16 @@ class Refinement:
         # a stage's own ftol replaces the test, and trf has no test to run
         if stage.ftol is not None or self._solver != "lm":
             shift_over_esd_tol = None
+        if regroup_ftol is not None and not (
+                isinstance(regroup_ftol, (int, float)) and math.isfinite(regroup_ftol)
+                and regroup_ftol > 0):
+            raise ValueError(
+                f"regroup_ftol is the relative cost tolerance a Pawley regroup "
+                f"solve stops at, a positive number, or None for one solve at the "
+                f"stage's own; got {regroup_ftol!r}")
+        # a stage's own ftol is its only stop (RefinementPlan.stage_regroup_ftols)
+        if stage.ftol is not None:
+            regroup_ftol = None
         if window_area_tol is not None:
             try:
                 window_area_tol = check_closing_window_tol(window_area_tol)
@@ -7270,7 +7297,7 @@ class Refinement:
                         # for, and it takes its own ftol or the solver default
                         ftol=stage.ftol, shift_tol=shift_over_esd_tol,
                         phase_support_sigma=phase_support_sigma,
-                        window_area_tol=window_area_tol)
+                        window_area_tol=window_area_tol, regroup_ftol=regroup_ftol)
             finally:
                 if (stream is not None and stream is not events
                         and stream is not recorder):
@@ -7371,6 +7398,7 @@ class Refinement:
                     phase_support_sigma=phase_support_sigma,
                     correlation_guard=correlation_guard,
                     shift_over_esd_tol=shift_over_esd_tol,
+                    regroup_ftol=regroup_ftol,
                 ), model, table, outcome, diagnostics,
                     held_scales=_held_scale_phases(stage_result),
                     window_loss=stage_result.window_loss)
@@ -7402,7 +7430,8 @@ class Refinement:
             self._plan_settings = {"correlation_guard": correlation_guard,
                                    "phase_support_sigma": phase_support_sigma,
                                    "window_area_tol": window_area_tol,
-                                   "shift_over_esd_tol": shift_over_esd_tol}
+                                   "shift_over_esd_tol": shift_over_esd_tol,
+                                   "regroup_ftol": regroup_ftol}
             _apply_esds(table, self.result_, self.structure, self.instrument)
             self._answer_covariance = (self.result_, table, outcome.theta,
                                        outcome.stderr_internal,
