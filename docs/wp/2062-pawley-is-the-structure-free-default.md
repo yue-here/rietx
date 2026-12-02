@@ -1,6 +1,6 @@
 # WP-2062 — Pawley is the structure-free default
 
-Milestone: unscheduled · Status: 🔄 2026-12-02 — the skill's half of site C and the Le Bail seed's removal in PR #1927, ready for review; sites A2, B1, B2, the rest of C and the rename remain
+Milestone: unscheduled · Status: 🔄 2026-12-02 — bug tasks done (PR #1927, then PR #1951); B1, B2 and C moved to Pawley; A2's prefit waits on Yue; the rename and the constants remain
 Track: What fires, and what stays silent
 Depends on: 2011 (the indexer's validation, built provisionally as Pawley); 2311 (the unit dependence, its first bug task); 1910 soft (the extinction screen's fits)
 Priority: P2 2026-11-26 — WP-2311 fixed the unit dependence and left decision 0 standing, so its remaining bug tasks come next; A1 already sends every `index_pattern` user through Pawley
@@ -595,20 +595,41 @@ ruling.
       overlap groups, and the equal-split restraint's absolute 1e-10 floor
       locked them. Fixed by `PAWLEY_GROUP_SCALE_FLOOR_REL`; decision 0 stands.
       WP-2311 § Findings.)*
-- [ ] The extinction screen's Hamilton test adds `n_lines + n_free_parameters`
+- [x] The extinction screen's Hamilton test adds `n_lines + n_free_parameters`
       (`indexing/extinction.py:1137-1141`), and Pawley's `n_free_parameters`
       already counts the intensities. Count them once, before A2 moves.
-- [ ] `compare_rivals` in Pawley (`report/layer2.py:1202` raises).
-- [ ] The exchangeability scan in Pawley (`optimize/identifiability.py:191`
-      returns nothing).
-- [ ] Coincident reflections of two phases: restrain or flag them
+      *(2026-12-02: done by WP-2076, merged in PR #1460, as § Inherited
+      2026-11-05 arranged. `hamilton_justified` now takes the scored Pawley
+      fit's `n_free_parameters` alone (`indexing/extinction.py:1545-1547`),
+      which counts each intensity column once through `refine._pawley_n`.)*
+- [x] `compare_rivals` in Pawley (`report/layer2.py:1202` raises).
+      *(2026-12-02: the refusal is gone. Both rivals refit the intensity
+      block, as every Pawley stage does, so they still differ only in which
+      member is free.)*
+- [x] The exchangeability scan in Pawley (`optimize/identifiability.py:191`
+      returns nothing). *(2026-12-02: each held candidate is projected onto
+      the free columns and the whole intensity block. The block is projected
+      out first through its sparse normal matrix (Frisch-Waugh), so the cost
+      stays off the dense 1 668-column least squares NAC would need.
+      `test_a_pawley_fit_measures_the_exchange_and_runs_its_rivals` covers
+      both items.)*
+- [x] Coincident reflections of two phases: restrain or flag them
       (`model/forward.py:4396-4415` builds overlap groups per phase). Test
-      first, since the gap is inferred from the code.
+      first, since the gap is inferred from the code. *(2026-12-02: flagged,
+      not restrained. The gap was real: on LaB6 plus a cubic phase at
+      a·√(3/2), nine pairs coincide, one member of each often sits on zero,
+      and no code named them. Every member's esd already exceeded its pair's
+      sum, so the split was honest but unnamed. `PawleyBlock.cross_groups`
+      now feeds `PAWLEY_OVERLAP_UNRESOLVED`. Settled by Claude under Rule 1:
+      two phases' F² share no equal-split target, so a restraint would invent
+      a split.)*
 - [ ] Per site chosen (A2, B1, B2, C): switch, record, re-measure the numbers
       that site's tests pin, and stage the change in the release record
       (ROADMAP rule 6). B2 needs a rebuilt GUI dist.
       *(2026-11-30: C's skill half moved, with the Le Bail seed removed.
       C's manual pages, tutorials, `examples/nac_11bm.py` and README remain.)*
+      *(2026-12-02: B1, B2 and C moved. Tutorial 03's file name moves with
+      the rename. A2's prefit waits on Yue.)*
 - [ ] The rename (decision 3), in the change that makes Pawley the method,
       with old files opening through `schemas/migrate.py`, and the
       reader-output approval before merge.
@@ -635,6 +656,231 @@ green, and no ranking or class decision on the acceptance suites lost.
   issue #740, WP-1910, WP-1953 (large Pawley stages), WP-2011.
 
 ## Handover log
+
+### 2026-12-02 (5th session) — the 4th session's sites reviewed; tutorials 01 and 03 fit Pawley
+
+The review the 4th session owed found no code defect in B1, B2 or the NAC walkthrough. It
+found six stale sentences, and five are fixed. Tutorials 01 and 03 now check the cell with a
+Pawley fit, which finishes site C apart from tutorial 03's file name. That name belongs to
+the rename (decision 3), which is next and untouched. A2's prefit still waits on Yue (§
+Question in the 4th session's entry). This is still PR #1951, stacked on #1927.
+
+*Done.* `85161e952` (review fixes), `43539df86` and `92bb9cb86` (tutorials 01 and 03, notebook 02's
+first line, the tutorial tables in `examples/tutorials/README.md` and the manual, and 06's row
+there, which still said Le Bail).
+
+*Review* (`/code-review high --fix 62901a261..1d69cd7cb`). Fixed:
+- `gui/CLAUDE.md`'s second typed-cell rule still said "a typed cell gives Le Bail".
+- `reference/history.md` quoted the walkthrough's Le Bail node in four places. It now quotes
+  the Pawley node, measured on the current run: 129 refined intensities, 43 paths differing
+  from the last node (21 of them CaF₂), and `TreeHeader.plan` holding `pawley_default`'s
+  five stages.
+- `reference/report.md` sized the walkthrough's Le Bail report. Measured now: the Pawley
+  report is 43 kB of JSON and the Rietveld report 121 kB. The page said 85 kB for the
+  latter. Nothing measured says when it grew.
+- `examples/nac_11bm.py`'s docstring called it the v0.1 acceptance under Pawley. It now says
+  v0.1's acceptance ran Le Bail.
+- Three vitest stubs of `POST /api/index/adopt` answered `mode: "lebail"` to a request with
+  no mode. The reviewer skipped them as costing a dist rebuild. They are fixed and the dist is
+  rebuilt, since the GUI gates ran anyway.
+- `first-fit.md` sent the reader from a Pawley paragraph to tutorial 03, which fitted Le
+  Bail. Fixed by moving tutorial 03.
+
+Declined: none. The reviewer left `report.md:245`, `:425` and `parameter-table.md:450`
+alone, because each describes a Le Bail fit of NAC in its own right, not the walkthrough.
+
+*Settled by Claude.*
+- Tutorial 01 drops its keep-the-best-pass section rather than rewriting it for Pawley. The
+  section taught Le Bail's alternation. A Pawley refit on FAP ran one `warm_refit` stage and
+  moved Rwp by less than 1e-4 (0.0820 to 0.081985), so there is no pass to choose. The history
+  and `checkout` it introduced stay. The alternative was to keep the section and show that
+  the refit changes nothing.
+- Tutorial 01 keeps its background start at the 5th percentile, with a new reason. From a
+  zero start the Pawley fit reaches the same Rwp (0.081983 against 0.081985) and the same
+  diagnostic codes. The start now serves the before-the-fit plots.
+- Tutorial 03 keeps its file name `03_peaks_indexing_lebail` until the rename. Decision 3
+  lists that name, and `docs_versions.RETIRED` redirects only the old tree, so the rename
+  needs a redirect of its own.
+
+*Measured* (`[dev]`, darwin/arm64; probes and logs in `~/.cache/ghostshift/rietx/wp-2062-sites-3/`,
+outside the tree):
+- Tutorial 01 under Pawley (`tut01_probe.py`): Rwp 0.0820, GoF 1.49, 2.2 s. Ten
+  diagnostic rows: `RESOLUTION_UNCONSTRAINED` and `PATTERN_UNDERSAMPLED` (warnings), six
+  `PAWLEY_OVERLAP_UNRESOLVED`, one `PAWLEY_OFF_DATA_RIDGED`, one `CONSTRAINT_ACTIVE`. The
+  largest misfit is still on the strongest peaks near 32°. The table has 15 rows and no atom,
+  since Pawley holds every atom.
+- Tutorial 03 under Pawley (`tut03_probe.py`): Rwp 0.0437, GoF 1.04. Five
+  `PAWLEY_OVERLAP_UNRESOLVED` rows and one `PAWLEY_OFF_DATA_RIDGED`, no warning. Against the
+  pattern's own instrument (W 0.004, X 0.05, no Y) the fit gives W 0.0045(3), X 0.048(1),
+  Y 0.005(3). Le Bail's Y had been −0.020(6), 3.4 esds from zero. The cell is within
+  0.0001 Å of the CIF's on each axis, in the candidate's order of axes. A second fit moves Rwp by 4e-6.
+- GUI: vitest 1090 passed (73 files); svelte-check 0 errors, 0 warnings over 512 files; dist
+  rebuilt (node v24.22.1). `test_gui_dist`, `test_gui_peaks`, `test_docs_consistency`: 92
+  passed, 1 skipped.
+- GUI browser files (`tests/test_gui_*_browser.py`, seven files, playwright 1.65.3 installed
+  in the venv for this run only): 75 passed.
+- `tests/test_tutorials.py`, every row but the executions of 02b, 03b, 04, 05 and 06: 33
+  passed.
+- The fast selection on `43539df86` (`-n auto --dist loadgroup -m "not slow"`, through the
+  suite lock, playwright removed): 1 failed, 16 511 passed, 475 skipped, 31 xfailed, 24 min. The failure was the manual's 50 000-character cap on tutorial 03's rendered page, 2 620 over. The Pawley result's notebook form prints each diagnostic's explanation under its row, so five `PAWLEY_OVERLAP_UNRESOLVED` rows added 5.6k characters where Le Bail's result had none. The notebook now prints the summary and the five parameter rows its prose discusses. The page-contract test and `tests/test_tutorials.py` then pass: 32 passed. This session adds no test.
+- Lint as CI runs it: ruff, `ruff format --check examples/tutorials`, `skill_caps`,
+  `skill_surface`, `audit_delta`, `code_references --delta` and `rulebook_limits` exit 0.
+  Vale: 0 errors (295 warnings, none on a line this session wrote). `tests.reader_output`
+  exits 0.
+
+*Seen, not fixed.* `RefinementResult._repr_html_` repeats one code's explanation under every row of that code, five times over on tutorial 03. A display change moves every notebook's output, so it is a WP of its own, not this one's.
+
+*Next*, in order:
+1. Yue's answer on A2's prefit (the 4th session's § Question). Unchanged.
+2. The rename (decision 3). Its footprint, counted on `43539df86`: the five public names
+   (`LeBailValidation`, `CellCandidate.lebail`, `CandidateEvidence.lebail_status` and
+   `.lebail_rwp`, `indexing.validate_by_lebail`) and the label appear in 38 files outside
+   the notebooks; `CellCandidate.lebail` alone in 26, among them the GUI's wire
+   (`gui/src/next/Candidates.svelte`, `lib/peaks.ts`, `lib/statusbar.ts`, `Peaks.svelte`,
+   `App.svelte`), so a dist rebuild. No renamed name is stored: the GUI holds the indexing
+   result in memory (`GuiSession._index_result`) and `schemas/migrate.py` has no `lebail`
+   read point. Two mechanisms are missing and need building with it. `Base.__getattr__`
+   answers a missing field by spelling distance, which will not find a renamed field, and
+   `rietx.indexing` has no module `__getattr__`. `rietx.__init__._TOP_LEVEL_HINTS` is the
+   precedent for a removed top-level name. Tutorial 03's file rename needs a redirect beside
+   `docs_versions.RETIRED`, which covers only the old tree. The names are Claude's call under
+   Rules 4 and 5. Decision 3 names the field's term, whole powder pattern decomposition.
+3. The three tier-3 Pawley constants with the generality review. B1 and B2 now reach users
+   who never asked for Pawley, so the trigger has fired.
+
+### 2026-12-02 (4th session) — sites B1, B2 and part of C move to Pawley; A2's prefit loses one class and goes to Yue
+
+Three of the four sites now hand a user Pawley where they handed Le Bail. In the GUI,
+`Adopt` on an indexing candidate now sets the project to Pawley unless the request says
+`lebail` (site B1). The new-project wizard makes a typed cell a Pawley project (site B2), and the
+committed GUI dist is rebuilt. Part of site C moved too: the NAC walkthrough
+(`examples/nac_11bm.py`), the first-fit page's "Pawley before Rietveld" section, the README
+and tutorial 06 now fit Pawley first. On NAC the Pawley report still flags the three CaF₂
+lines at 7.52°, 12.30° and 14.43°, each above 100σ, which is the walkthrough's point. This is
+still PR #1951, stacked on #1927.
+
+The exchange scan's cost is now measured (next action 2). On the extinction screen it adds
+0.1-0.4 s a screen, 15-20 % of the screen's time, and changes no ranking. On FAP's Pawley
+fit it fires the report's exchange clause twice, as a Rietveld fit there would. Nothing was
+tuned. Site A2's prefit, measured Le Bail against Pawley on WP-2076's eleven screens, loses
+one correct class, so under the 2026-11-23 record it comes to Yue (§ Question below). The
+change is written and set aside as a patch.
+
+*Done.* `62901a261` (next action 1 marked done, citing the unseen-phase entry), `966425281`
+(B1: `POST /api/index/adopt` defaults to `pawley`; GUI manual rows), `575fd5555` (B2:
+`wizard.modeFor`, the Peaks panel's tooltips, `App.test.ts`, dist rebuilt), `fc1d12772` (C:
+NAC walkthrough, first-fit page, README, the impurity-peak and nac-fit figures redrawn),
+`1d69cd7cb` (C: tutorial 06).
+
+*Settled by Claude.*
+- B1 and B2 follow decision 1 (2026-11-01) and the 2026-11-23 ruling. Nothing new is decided.
+- The first-fit page keeps one sentence naming `mode="lebail"` as the other structure-free
+  fit, since the mode stays. The alternative was to drop Le Bail from the page.
+- The geometry-esd figure was not redrawn. Its page quotes numbers (`derived.md:130`,
+  `correlations.md:80`) this session did not re-measure, and it is not a "Le Bail first" page.
+
+*Measured* (`[dev]`, darwin/arm64; scripts and logs in
+`~/.cache/ghostshift/rietx/wp-2062-sites-2/`, outside the tree):
+- The NAC walkthrough under Pawley: Pawley Rwp 0.1348 (Le Bail printed 0.1436), a =
+  10.251213 Å on both. The Rietveld fit after it: Rwp 0.0933, a = 10.251216(40) Å, as the
+  README already quoted. Unmatched observed peaks at the CaF₂ lines: 7.52° at 110σ, 12.30° at
+  112σ, 14.43° at 108σ (`nac_unmatched.py`).
+- GUI: vitest 1090 tests, 1 failure before the App test was updated, then `App.test.ts` 222
+  passed; svelte-check 0 errors. `test_gui_peaks`, `test_gui_dist`, `test_gui_manual` 46 passed.
+- Next action 2, the exchange scan (`exchange_cost.py`, run twice per tree through the suite
+  lock; old = #1927's tree `aa28edd13`, new = this branch). The eleven extinction screens of
+  the 2nd session: same status, best class and top-four order on all eleven. The scan ran
+  6-16 times a screen (once per scored Pawley fit) and cost 0.10 s a screen on corundum,
+  0.38-0.42 s on FAP and 0.14-0.19 s on the monoclinic cell: 2.2 s over the eleven, one
+  forward evaluation per call. Whole screens took 12.7 s old against 15.0 s new on the
+  quieter repeat (+18 %); per screen +0.1 s corundum, +0.4 s FAP, +0.2 s monoclinic. A
+  reader waits that much longer per screen; no answer moves.
+- Clause counts on `pawley_default` fits. FAP.XRA: two exchange rows, both R² ≥ 0.9 and both
+  firing (held displacement R² 1.000 and transparency R² 0.984 against zero shift, fitted at
+  148σ from 0), so the summary clause fires. 11-BM NAC (Debye-Scherrer) and the cross-phase
+  fixture: no row, no clause. #1927's tree: no row on any, since its scan returned nothing.
+- Dense check on FAP: the sparse projection agrees with a dense least squares on the whole
+  block to 2e-14 relative, and R² to 4e-7. Dropping the 10 of 206 intensities that sit on
+  their zero bound lowers any R² by at most 2.5e-4, so the bound does not overstate it.
+- The fast selection on `1d69cd7cb` (`-n auto --dist loadgroup -m "not slow"`, through the
+  suite lock): 1 failed, 16 511 passed, 475 skipped, 31 xfailed, 16 min. The failure was the
+  manual's 50 000-character page cap on `gui-guide.md`, 16 over after the Adopt row; the row
+  was shortened and `test_manual.py`'s page-contract test passes. This session adds no test.
+- Lint as CI runs it: ruff, `ruff format --check examples/tutorials`, `skill_caps`,
+  `skill_surface`, `audit_delta`, `code_references --delta` and `rulebook_limits` exit 0
+  (`gui/CLAUDE.md` trimmed back under its budget). Vale: 0 errors. `tests.reader_output`
+  exits 0.
+
+- Site A2's prefit (`a2_prefit.py`, both arms on this branch, the Pawley arm with
+  `a2_prefit.patch` applied, through the suite lock). WP-2076's eleven screens, `refine_cell`
+  at its default. Ten keep their status, best class and top-four order. One loses its answer:
+
+  | screen | Le Bail prefit: answer, prefit cell off by | Pawley prefit: answer, prefit cell off by |
+  |---|---|---|
+  | corundum ×0.995/×1/×1.005 | `R - c -`, −290 to −250 ppm | `R - c -`, −271 to −233 ppm |
+  | FAP ×0.995/×1/×1.005 | None, −165 to −170 ppm | None, −165 to −167 ppm |
+  | synthetic P 1 21/c 1 ×0.995 | None (`unreliable`), up to −13 230 ppm | None (`unreliable`), up to −6 200 ppm |
+  | synthetic ×1 | `P 1 21/c 1`, ≤ 11 ppm | `P 1 21/c 1`, ≤ 13 ppm |
+  | **synthetic ×1.005** | **`P 1 21/c 1`, ΔBIC −126.6, +1 240 to +1 640 ppm** | **None (`unreliable`), +3 170 to +6 200 ppm** |
+  | PbSO₄ ×0.99 | None, −2 880 to −3 920 ppm | None, −710 to −1 920 ppm |
+  | PbSO₄ ×1 | None, −750 to −1 890 ppm | None, −710 to −1 920 ppm |
+
+  The prefit's Rwp is lower under Pawley on every screen (corundum 0.149 → 0.135, PbSO₄ ×0.99
+  0.208 → 0.079). Wall time is equal within 15 %. PbSO₄'s cells are against the index cell,
+  itself 0.1-0.2 % long.
+
+*Question for Yue: the extinction screen's cell-free prefit.*
+
+1. **The decision.** Whether the extinction screen's first fit, the one that refines the
+   cell before any class is compared, moves from Le Bail to Pawley. It comes to you because
+   the 2026-11-23 record sends a lost ranking back, and it changes what
+   `determine_extinction_symbol` does for every caller.
+2. **Why it matters.** The screen ranks extinction classes (the space-group families a
+   powder can tell apart) by fitting each one at a shared cell and comparing χ². That cell
+   comes from the prefit, which frees the cell from the caller's candidate. Every fit the
+   screen compares is already Pawley (WP-2076). Only the prefit is still Le Bail. Its job is
+   to pull a candidate cell that is a few tenths of a percent off back to the right one, so
+   its basin decides which starts still reach an answer. Measured above: on a synthetic
+   monoclinic pattern started 0.5 % long, the Le Bail prefit lands 0.12-0.16 % off and the
+   screen names the true class `P 1 21/c 1`. The Pawley prefit lands 0.3-0.6 % off, the
+   reference fit fails its gate, and the screen abstains (status `unreliable`, no pick).
+   A user sees "no answer" where they had the right one. It never gives a wrong class. On
+   PbSO₄ started 1 % short the Pawley prefit lands four times closer, but the answer is
+   None either way. Importance: moderate. The GUI's Peaks panel and every agent calling the
+   screen meet it, and only on candidate cells off by about 0.5 % or more.
+3. **Aim.** Correct class answers for the candidate cells an indexing run hands the
+   screen, for GUI users and agents. Consistency with your "Pawley everywhere" ruling serves people who learn
+   one method.
+4. **Options.**
+   - (a) Keep the prefit on Le Bail; do nothing. The screen keeps one Le Bail fit, and
+     the manual says so already. Free, and reversible later.
+   - (b) Move it to Pawley (the patch). One method in the whole screen. Costs the measured
+     answer at ×1.005 and gains the PbSO₄ ×0.99 cell. Reversible.
+   - Dropped: Pawley with a Le Bail retry when the reference fails its gate. It is a second
+     mechanism for a single measured case, and Rule 5 says build nothing before a case
+     needs it.
+5. **Practice** (recall, not checked this session). TOPAS defaults to Pawley for
+   structure-free fits. ExtSym (David and co-workers) scores extinction symbols from a
+   Pawley fit's intensities. Neither says which method should refine a poor starting cell.
+   GSAS-II and FullProf have no comparable screen.
+6. **Recommendation.** Lean (a). The crux is which fit has the wider basin for an
+   off cell, because that is the prefit's only job. On the one case that separates them
+   Le Bail's is wider, and the other ten tie. (b) wins on consistency, a value your
+   2026-11-30 ruling weighed for prose, not for a convergence basin. A real pattern where the
+   Le Bail prefit loses a class that a Pawley prefit keeps would flip it.
+
+*Next*, in order:
+1. Your answer on the prefit. Under (a), tick A2 as done with the prefit on Le Bail.
+   Under (b): apply `a2_prefit.patch` (the prefit runs
+   `pawley_default` in `SCREEN_MODE`; the prefit-cap hand-off and its test go, since a Pawley
+   prefit has no partition), run the eight `tests/test_extinction*.py` files with the slow
+   rows, and re-measure the prefit cells and gate values `extinction.md:109-115` quotes.
+2. `/code-review high` on this session's code (B1, B2, the NAC walkthrough), which this
+   session did not run before handing off at its context limit.
+3. The rest of C: tutorial 01 (its "keep the best pass" section is Le Bail-only and needs
+   rewriting from a Pawley run) and tutorial 03. Then the rename (decision 3). No renamed
+   name is in a stored document (indexing results are never written to a project), so it is a
+   reader-output change for the PR body. Then the three tier-3 Pawley constants.
 
 ### 2026-12-02 (3rd session) — the first-stage phase-support check is measured: no regression
 
@@ -673,6 +919,128 @@ stage freeing background, zero, cells and W, and the refit a second `fit()` runs
   against 9 (cpd-4), 5 against 5 (cpd-1a). Rwp equal in each.
 
 *Next* is the 2nd session's list. The sites PR #1951 can drop its item on this check.
+
+### 2026-12-02 (3rd session) — Pawley's last known bugs fixed: the exchange check, the rival fits, two phases' shared lines
+
+Every Pawley bug the 2026-11-01 ruling listed before the sites move is now fixed. A Pawley fit
+now runs the check that asks whether a held parameter could be traded for a free one, such as a
+zero shift for a specimen displacement. The follow-up experiment that fits each member alone
+runs in Pawley too, and on a displaced specimen it recovers the planted displacement. When two
+phases put a reflection at the same 2θ, the split between them was arbitrary and unnamed. One
+member often sat at zero. The fit now names those reflections and says their sum is a datum for
+neither phase. The flat starting intensity's floor of one count now has an audit row and a
+test, measured on three patterns. Nothing in a Rietveld fit changed.
+The sites themselves (A2's prefit, B1, B2, the rest of C) and the rename are untouched. This
+PR, #1951, is stacked on #1927 and merges after it.
+
+*Done.* `8afb12482` (the Hamilton-count item ticked: WP-2076 did it, PR #1460), `31f7266a5`
+(the exchange scan and `compare_rivals` in Pawley), `fca1e948b` (the flat start's floor lifted
+to `forward.HKL_INTENSITY_START_FLOOR` and `flat_intensity_start`, shared with report layer 0's
+Le Bail gap, which carried the same inline literal; audit row; test), `c5fc498eb` (cross-phase
+coincidences flagged: `PawleyBlock.cross_groups` feeds `PAWLEY_OVERLAP_UNRESOLVED`, help entry
+amended), `9862db666` (review fixes), `7972e487e` (the judge's fixes).
+
+*Settled by Claude.*
+- Cross-phase coincidences are flagged, not restrained, under Rule 1 (a report, kind 3). Two
+  phases' F² share no equal-split target, so a restraint would invent a split; every member's
+  esd already exceeded its pair's sum. Practice: TOPAS and MAUD restrain no overlaps
+  automatically, and GSAS-II ties only within one phase's Laue class (`docs/practice.md`
+  :920-924). The alternative is a restraint across phases, which no surveyed program uses.
+- The exchange scan's span in Pawley is the free columns plus the whole intensity block, its
+  restraint rows included: the system the solve minimised. The intensity block is projected out
+  first through its sparse normal matrix (Frisch-Waugh), which is exact. The alternative, a
+  dense QR of up to 1 668 intensity columns, was not built, since it would cost more than a
+  solve's last step on NAC.
+
+*Measured* (`[dev]`, darwin/arm64; scripts and logs in `~/.cache/ghostshift/rietx/wp-2062-sites/`,
+outside the tree):
+- The flat start's floor (`start_floor.py`, run through the suite lock): a one-stage Pawley fit
+  (background, zero, cell, widths), pattern, σ and background divided by the maximum count,
+  floor binding against floor at 1e-30, both against counts. Synthetic FAP, real FAP.XRA (four
+  overlap groups) and 11-BM NAC: Rwp equal to 1e-6, every parameter within 8e-4, 7e-4 and 2e-3
+  esd. On NAC the binding floor took 55 iterations against 21. On NAC the ridged off-data
+  intensities sit near 550× the on-data median in all three arms, so the start is not the
+  cause; that is `PAWLEY_OFF_DATA_SCALE_FLOOR`'s ridge, a width of the phase's largest
+  intensity.
+- Cross-phase probe (`cross_phase.py`): LaB6 plus a cubic phase at a·√(3/2), nine coincident
+  pairs, each sum fitted, one member at zero in six, every member's esd above its pair's sum, no
+  diagnostic before the change.
+- Tests: the fast selection on `7972e487e` (`-n auto --dist loadgroup -m "not slow"`, through the suite lock): 16 512 passed, 475 skipped, 31 xfailed, 0 failed, 17 min. This branch adds three tests (four cases: 0.99 s, 0.86 s, 0.58 s from the junit) and replaces the Pawley refusal test, so the fast count moves by +3 against #1927's tree, not run here. The touched files on the final tree: `test_pawley`, `test_audit_table`, `test_help` 79 passed; the rival and exchange tests 7 passed. The full suite did not run: nothing here moves a measured number on the acceptance suites.
+
+*Review* (`/code-review high --fix`): eight findings, five fixed (one reflection reported twice
+when a cross group held a phase's own group; a NaN column given R² = NaN; seed wording in two
+docstrings; the chosen-value tag; blank lines). Three declined, carried below: finding 2 is next
+action 1; finding 3 (`compare_rivals` with `history=False` starts both rivals flat, since
+`Refinement._trial` carries no intensities without history) lies in `_trial`, shared with Le
+Bail trials and `predict_then_verify`; finding 8 (the cold Pawley `suggest` probe now settles
+its partition, up to 25 000 cycles, where the seed ran 3) is a cost question #1927 introduced
+and should time on NAC.
+
+*Generality* (the `generality-review` judge's report, condensed by the author; each verdict and
+reason kept):
+
+> **1. `HKL_INTENSITY_START_FLOOR` (new, tier 3). First pass: weak.** Tier 3 is right: on a
+> first stage the start is also each overlap group's restraint scale, in counts where the floor
+> binds; 1.0 sits between TOPAS's start of 1 and GSAS-II's of 100, and no refiner was found who
+> would start elsewhere. Three errors: the test's floor-off arm never reaches the ridge (both
+> scaled ridges are `PAWLEY_OFF_DATA_SCALE_FLOOR`'s 1.0); the named failing case was that
+> constant's; "against counts" overstated the Cu-LaB6 and screen records, which compared the
+> seed with the flat start and old tree with new. All families development data; the reference
+> verifies unit-independence and validates nothing. **Re-judged after the fixes and the real
+> FAP and NAC runs: holds.** FAP.XRA's four groups reach the group-scale path; NAC's 55
+> iterations against 21 is the floor's own failing case, a cost. The judge's agreement stands as
+> the approval. Text fix: the families differ in real or simulated counts and groups, not
+> material.
+>
+> **2. `PAWLEY_OVERLAP_FWHM_FRAC` (grounds changed): holds.** Low stakes: in the new use it picks
+> which groups an info flag tests, and `PAWLEY_UNRESOLVED_REL` (0.3, unaudited) decides the
+> firing. 0.5 sits inside report-clustering practice: FullProf's `.int` 1.0 × FWHM, RIETAN-FP
+> 0.35, Le Bail (2005) about 0.5 (`practice.md:922-942`). Evidence is one fixture of exact
+> coincidences. First pass found a double report on a partial overlap; after the fix, one edge
+> remained, an own group bridging two cross groups. *Would change it:* a near-coincidence
+> fixture with phases of different widths.
+>
+> **3. Flag, never restrain: holds.** Kind 3: the split depends on two structures the pattern
+> does not hold. No program found restrains across phases. Defect: the suggestion "use the
+> group's summed intensity as the datum" printed on a cross group, whose sum is a datum for
+> neither phase. Re-judged after the fix: holds; one call site, so the suggestion row's count
+> stands.
+>
+> **4. Exchange scan in Pawley: weak.** The span is right and Frisch-Waugh is exact on it. Not
+> checked: intensities on their zero bound count as free both ways, overstating R²; the
+> docstring claimed restraint rows keep every split regular, false for cross groups and
+> row-less phases; the scan now runs on every Pawley fit's last stage, the screen's class fits
+> and `index_pattern` validations included, with no cost given; the report can now print "This
+> fit cannot tell which is physical" on Pawley fits, resting on `EXCHANGEABLE_MIN_R2` (0.9) and
+> `EXCHANGE_PARTNER_MIN_SIGNIFICANCE` (5), both unaudited. *Would change it:* the scan on the
+> cross-phase fixture against a dense QR; time per class fit, old tree against new; clause
+> counts on Pawley fits of FAP and NAC.
+
+Author's answers. Item 1: errors a-c fixed, real FAP and NAC measured, the wording fixed, row
+approved as checked. Item 2: bridged cross groups now merge into one. Item 3: own suggestion
+text. Item 4: docstring corrected; the cost, the clause counts and the dense-QR check are next
+action 2.
+
+*Next*, in order:
+1. Before any site moves, measure the review's finding 2 from #1927: on a first Pawley stage the
+   unseen-phase test (`_hold_unsupported_phases`, the cell windows of `least_squares.py:4077,
+   4201`) reads the flat start, so every phase looks seen. Build a two-phase Pawley plan whose
+   first stage frees both cells, one phase absent. If its cell walks before the answer-time
+   hold catches it, skip the significance test on an uncarried stage.
+   *Done, no regression (the entry "the first-stage phase-support check is measured", above).*
+   Six cases, three plans each, both trees. The stage-start screen passed every phase: the flat
+   start at 466-3707σ, main's Le Bail seed at 171-1302σ, against a 3σ threshold. No stage held,
+   collapsed or released a phase on either tree. An absent cell drifts 4-6 esd on both trees,
+   which is main's rule for an extracted phase. `pawley_default` gave equal Rwp, iterations and
+   cell in all six. Nothing to change.
+2. The exchange scan's cost and reach in Pawley, which this session did not time: per
+   extinction-screen class fit, old tree against new, and the number of exchange clauses on
+   Pawley fits of FAP and NAC. Also check the scan on the cross-phase fixture against a dense QR
+   projection, and whether intensities on their zero bound overstate R².
+3. Site A2's prefit: measure Le Bail against Pawley on the eleven screens (§ Decisions,
+   2026-11-23). A lost ranking goes back to Yue.
+4. B1, B2 (with a rebuilt GUI dist), C's manual pages, tutorials, `examples/nac_11bm.py` and
+   README, then the rename (decision 3), then the three tier-3 Pawley constants.
 
 ### 2026-12-02 (2nd session) — the two owed checks pass, and a cold Pawley suggestion is repaired
 

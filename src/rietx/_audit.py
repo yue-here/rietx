@@ -4864,6 +4864,36 @@ ROWS: tuple[Row, ...] = (
                  "task 6 has tested apertures 0.001 to 0.005 and the xi cap, as the review of "
                  "#1372 asks (the same stance as FD_STEP's row)."),
         approved="2026-11-17"),
+    Row("rietx.model.forward.HKL_INTENSITY_START_FLOOR", "constant", tier=3, value=1.0,
+        evidence=("the floor of flat_intensity_start, max(median(y_obs), 1.0), the flat start "
+                  "of every Le Bail and Pawley block and of report layer 0's Le Bail gap "
+                  "(WP-2062).  The flat form is practice, and 1.0 sits inside it: TOPAS starts "
+                  "each Pawley intensity at 1, GSAS-II at 100 (docs/practice.md); the median "
+                  "scaling is rietx's.  A Le Bail partition multiplies the start away in its "
+                  "first cycle, so there the floor only keeps a median of 0 from a 0/0 start.  "
+                  "A Pawley first stage also reads the start as each overlap group's restraint "
+                  "scale, and the floor binds on data under one count.  Measured 2026-12-02, a "
+                  "one-stage Pawley fit (background, zero, cell, widths) with pattern, sigma "
+                  "and background divided by the maximum count, the floor binding against the "
+                  "floor at 1e-30, and both against counts, on three families differing in "
+                  "instrument, real or simulated counts and overlap groups: synthetic lab "
+                  "fluorapatite, (6 0 2) off the data (tests/test_pawley.py); GSAS-II's lab "
+                  "FAP.XRA, four overlap groups; 11-BM NAC, synchrotron.  Rwp equal to 1e-6 on "
+                  "all three, every parameter within 8e-4, 7e-4 and 2e-3 esd of the counts "
+                  "fit.  Failing case, a cost: on NAC the binding floor took 55 iterations "
+                  "against 21.  The Cu-LaB6 x1e-3 and x1e-6 runs of 2026-12-01 compared the "
+                  "Le Bail seed with this start, and the max-1 screens (CPD corundum, a "
+                  "synthetic monoclinic cell) compared trees, so neither isolates the floor.  "
+                  "All development data; the reference is the counts fit, which verifies "
+                  "unit-independence and validates nothing"),
+        grounds=("A starting value with no stated source, on index_pattern's and the "
+                 "extinction screen's default paths since WP-2011 and WP-2076.  Kept on the "
+                 "mechanical ground (three families, the answer unmoved where it binds) and "
+                 "the judgement ground: no competent refiner is named who would act on the "
+                 "start's value, since the converged fit does not read it.  Tier 3, not 1: "
+                 "the start is a first stage's group restraint scale, in count units where "
+                 "the floor binds, the class WP-2311 Finding 4 names."),
+        approved="2026-12-02", approved_by="checked"),
     Row("rietx.model.forward.LEBAIL_INTENSITY_FLOOR", "constant", tier=1, value=1e-10,
         evidence=("numerical floor: keeps a partitioned intensity positive so the next cycle's "
                   "share of the point is defined; ten orders under one count, and the partition's "
@@ -4954,7 +4984,8 @@ ROWS: tuple[Row, ...] = (
                  "and is flagged PAWLEY_OVERLAP_UNRESOLVED rather than "
                  "split confidently.  The validation reads the group's sum, which the restraint "
                  "leaves free, and its readings did not move over 0.25-1.0; kept at 0.5 "
-                 "(WP-2011 ruling 3, 2026-10-28)."),
+                 "(WP-2011 ruling 3, 2026-10-28).  Since WP-2062 it also groups two phases' "
+                 "reflections for that flag alone, with no restraint row."),
         approved="2026-10-28"),
     Row("rietx.model.forward.PAWLEY_OVERLAP_LAMBDA", "constant", tier=3, value=1.0,
         evidence=("WP-0306, WP-1459: unit weight, per-group intensity scaling; Cu LaB6 (221)/(300) "
