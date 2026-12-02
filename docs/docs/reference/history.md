@@ -132,7 +132,6 @@ A stage node also records the two plan settings its stage ran under, so a cherry
 | `NodeAction.correlation_guard` | `0.98` | the \|ρ\| above which the stage reported a correlated pair |
 | `NodeAction.window_area_tol` | `None` | the fraction of each peak's area the stage's windows dropped; a plan's closing stage records `closing_window_tol`, a stage run by hand the fraction it ran at, and `None` a declared stage's 2 % |
 | `NodeAction.shift_over_esd_tol` | `None` | the shift test the stage stopped on, as a fraction of each esd; `None` means it stopped on its `ftol` alone ([Stage tolerances](stopping.md#the-shift-test)) |
-| `NodeAction.regroup_ftol` | `1e-06` | the tolerance a Pawley regroup's first solve stops at, `run_stage`'s `regroup_ftol`; `None` makes the regroup one solve at `ftol` ([The Pawley regroup](stopping.md#the-pawley-regroup)) |
 
 A node written before 1.10 has neither field and reads as the defaults, which are what it ran at unless its plan set them.
 `api_call()` adds either setting to the stage's line only where it differs from the default.

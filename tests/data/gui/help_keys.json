@@ -562,7 +562,6 @@
   "result_fields:StageResult.n_iterations",
   "result_fields:StageResult.n_lapack_fallbacks",
   "result_fields:StageResult.name",
-  "result_fields:StageResult.pawley_regroup_ftol",
   "result_fields:StageResult.pawley_regrouped",
   "result_fields:StageResult.released",
   "result_fields:StageResult.rwp",

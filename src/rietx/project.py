@@ -462,8 +462,6 @@ class Project:
             # and its shift test (WP-2317 R6), so a project whose plan keeps
             # the solver's 1e-9 stop drives its stages by hand at it too
             kw.setdefault("shift_over_esd_tol", self.doc.plan.shift_over_esd_tol)
-            # and its regroup solve's tolerance (WP-2317)
-            kw.setdefault("regroup_ftol", self.doc.plan.intermediate_ftol)
         return self.refinement.run_stage(self.data, stage, **kw)
 
     def __repr__(self) -> str:  # pragma: no cover - convenience

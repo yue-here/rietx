@@ -34,13 +34,7 @@ from .instrument import Instrument
 # lives in ``schemas/plan.py`` (WP-1004); the compat re-export was deleted
 # pre-freeze (WP-1003), so import both from there.
 from .params import TieSpec
-from .plan import (
-    CORRELATION_GUARD,
-    INTERMEDIATE_FTOL,
-    PHASE_SUPPORT_SIGMA,
-    SHIFT_OVER_ESD_TOL,
-    PlanSpec,
-)
+from .plan import CORRELATION_GUARD, PHASE_SUPPORT_SIGMA, SHIFT_OVER_ESD_TOL, PlanSpec
 from .results import Statistics
 from .structure import Structure
 
@@ -159,12 +153,6 @@ class NodeAction(Base):
     #: what every node written before the field ran), a ``run_stage``
     #: keyword for ``phase_support_sigma``'s reason (WP-2317 R6)
     shift_over_esd_tol: float | None = None
-    #: the tolerance the stage's Pawley regroup solve stops at before its
-    #: final solve (WP-2317), a ``run_stage`` keyword for
-    #: ``shift_over_esd_tol``'s reason; ``None`` makes a regroup one solve at
-    #: ``ftol``.  No node written before the field regrouped, so it replays at
-    #: ``run_stage``'s own default
-    regroup_ftol: float | None = INTERMEDIATE_FTOL
     #: the Lorentzian window tolerance the stage compiled a bank at, as the
     #: *input* that ran (``None`` = the answer tolerance), so a cherry-pick of
     #: a coarse stage compiles the windows it compiled.  ``None`` off a bank.
@@ -228,10 +216,7 @@ class NodeAction(Base):
                   WINDOW_AREA_TOL),
                  # read by run_stage only where the stage declares no ftol
                  ("shift_over_esd_tol", self.shift_over_esd_tol,
-                  SHIFT_OVER_ESD_TOL if self.ftol is None else self.shift_over_esd_tol),
-                 # likewise read only where the stage declares no ftol
-                 ("regroup_ftol", self.regroup_ftol,
-                  INTERMEDIATE_FTOL if self.ftol is None else self.regroup_ftol))
+                  SHIFT_OVER_ESD_TOL if self.ftol is None else self.shift_over_esd_tol))
                 if v != off)
             return (f"ref.run_stage(data, rx.Stage({self.name!r}, {self.turn_on!r}, "
                     f"max_iter={self.max_iter}{extras}){settings})")

@@ -1339,14 +1339,6 @@ class StageResult(Base):
     #: stage a later one refits (the next compile regroups), a non-finite
     #: stop, or a joint fit.  Writers: ``Refinement``'s two stage runners.
     pawley_regrouped: int | None = None
-    #: the tolerance the regroup's first solve ran at, before the stage's own
-    #: final solve at :attr:`ftol` (WP-2317;
-    #: ``RefinementPlan.stage_regroup_ftols``).  The regroup then took two
-    #: solves, each compiled at the answer before it, and
-    #: :attr:`n_iterations` counts all three.  ``None`` where the regroup
-    #: re-solve, if any, was the final solve itself.  Writers:
-    #: ``Refinement``'s two stage runners.
-    pawley_regroup_ftol: float | None = None
     #: the Le Bail cycles this stage's partitions ran, in order: before the
     #: solve, then after it, a Newton iteration of a settled partition counting
     #: as one (WP-2316).  A stage the

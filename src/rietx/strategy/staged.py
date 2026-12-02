@@ -622,30 +622,6 @@ class RefinementPlan:
         return [tol if i in endpoints and s.ftol is None else None
                 for i, s in enumerate(stages)]
 
-    def stage_regroup_ftols(self) -> list[float | None]:
-        """The tolerance a stage's Pawley regroup solve runs at, in order (WP-2317).
-
-        Parallel to :meth:`run_stages`.  A Pawley stage whose answer is final
-        is solved again when its solve moved an intensity into another
-        overlap group (``Refinement._run_stage``).  That solve starts under
-        groups rebuilt at the first answer and runs at
-        :attr:`intermediate_ftol`, as an intermediate stage does.  The
-        stage's own final solve then runs from its answer, on groups
-        rebuilt there, at the stage's tolerance.  On the user's 41° fit one
-        regroup solve at 1e-9 crawled to its cap at 557 evaluations, where
-        the two solves reach the same answer in a fraction of them.
-
-        ``None`` where no such solve runs before the final one: a stage a
-        later stage refits, a stage declaring its own ``ftol`` (it stops on
-        that alone, as in :meth:`stage_shift_tols`), and a plan whose
-        ``intermediate_ftol`` is ``None``.  There the regroup re-solve is
-        the final solve itself.
-        """
-        stages = self.run_stages()
-        endpoints = {len(self.stages) - 1, len(stages) - 1}
-        return [self.intermediate_ftol if i in endpoints and s.ftol is None else None
-                for i, s in enumerate(stages)]
-
     def __getattr__(self, name: str):
         if name in _PYDANTIC_SURFACE:
             raise _ask_the_mirror(name, "RefinementPlan",
