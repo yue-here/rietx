@@ -1,6 +1,6 @@
 # WP-2247 — the Report tab at `/next`: the fit report in the bottom panel, opened from the findings count
 
-Milestone: gui-overhaul · Status: ⬜
+Milestone: gui-overhaul · Status: 🔄 2026-12-02 — claimed by a ghostshift runner
 Depends on: 2214 (the rebuild's plan and its rulings 2 and 3); 2215 (piece R1's bottom panel and status bar)
 Priority: P2 2026-12-02 — a feature the open milestone was opened for: the last of piece R5's parity gaps, with nothing blocking it
 
