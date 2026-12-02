@@ -288,6 +288,14 @@ _VOCABULARIES = [
      "How the GUI's candidate table relates one indexing candidate to another "
      "reported row. The table writes a mark and the row it names, such as "
      "`2× #1`."),
+    ("indexing_caveats", "Indexing caveats",
+     "The reasons an indexing candidate's grade falls short, as "
+     "`CellCandidate.confidence_caveats` names them. Each refutes the "
+     "candidate or caps its grade, and the GUI prints the words in the chip."),
+    ("indexing_engines", "Indexing engines",
+     "The search engines this build registers, as `CellCandidate.found_by` "
+     "and `IndexingControls.engines` name them. Each description is the "
+     "registry's own, the one `capabilities()` quotes."),
     ("reader_options", "Reader options",
      "Keyword arguments `read_pattern` accepts. A project records which ones "
      "claimed its file, because the same file can hold more than one pattern."),

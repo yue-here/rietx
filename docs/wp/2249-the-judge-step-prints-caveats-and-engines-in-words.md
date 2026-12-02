@@ -82,7 +82,7 @@ reference page), `docs/docs/reference/settings.md` (prints the registry's arm li
 
 ## Tasks
 
-- [ ] 1. `rietx.help` gains `indexing_caveats` (one entry per `IndexCaveat`, with the words as
+- [x] 1. `rietx.help` gains `indexing_caveats` (one entry per `IndexCaveat`, with the words as
   `label`, the manual's confidence-gate table as `description`) and `indexing_engines` (projected
   from the engine registry). Both reach `help_registry()`, the generated reference page and the
   GUI's corpus keys, and `tests/test_help.py` crosses each against its vocabulary both ways.
