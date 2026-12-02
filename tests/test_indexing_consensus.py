@@ -982,6 +982,20 @@ def test_a_failed_check_reports_nothing_measured(lab6_pattern, monkeypatch):
     assert [t.get_text() for t in ax.get_legend().get_texts()] == [
         "predicted but absent (not checked)", "unmatched observed (not checked)"]
 
+    # a record written before 0.63 carries 0 and [] on its failed check; the
+    # readers go by its status, so it does not read as "none absent" either
+    legacy = failed.model_copy(update={
+        "predicted_but_absent": 0, "unmatched_observed": 0,
+        "predicted_but_absent_two_theta": [], "unmatched_observed_two_theta": []})
+    text = str(IndexingResult(candidates=[_candidate(TRUE_A, lebail=legacy)],
+                              engines_run=sorted(engine_names()), validated=True,
+                              provenance=Provenance(package_version="t")))
+    assert "Pawley check failed" in text and "reflections absent" not in text
+    ax = plot_validation(legacy).axes[0]
+    assert "absences not checked" in ax.get_title()
+    assert [t.get_text() for t in ax.get_legend().get_texts()] == [
+        "predicted but absent (not checked)", "unmatched observed (not checked)"]
+
     # a check that ran and found nothing keeps 0 and [], which now mean that
     ran = LeBailValidation(rwp=0.2, gof=1.3, space_group="P m -3 m",
                            n_reflections=28, predicted_but_absent=0,

@@ -87,6 +87,8 @@
   let table: HTMLTableElement | undefined = $state();
 
   const rows = $derived(payload?.peaks ?? null);
+  /** the flags that leave a line out: only these make a tick an overrule */
+  const unusable = $derived(new Set(payload?.unusable_flags ?? []));
   const imax = $derived(rows ? intensityScale(rows) : 0);
   const nUsed = $derived(rows ? rows.filter((p) => p.usable).length : 0);
   const shown = $derived(rows ? filterPeaks(rows, filter, keep) : []);
@@ -300,8 +302,10 @@
       const key = `peak_origins:${row.origin}`;
       out.push({ key, text: labelFor(corpus, key) });
     }
-    // the stored overrule (WP-2329), said only while the line is used
-    const over = row.overruled ?? [];
+    // the stored overrule (WP-2329), said only while the line is used, and
+    // only for flags that left it out: the server also records an
+    // informational flag a `flags` edit removed, which no tick overruled
+    const over = (row.overruled ?? []).filter((f) => unusable.has(f));
     if (over.length && row.usable) {
       out.push({ key: null, text: `used by you over “${over.map((f) => labelFor(corpus, `peak_flags:${f}`)).join(", ")}”` });
     }

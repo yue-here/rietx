@@ -314,6 +314,9 @@ export interface Candidate {
     unmatched_observed?: number | null;
     /** the decomposition the check ran: "pawley" since WP-2011 */
     mode?: "lebail" | "pawley";
+    /** the check's own notes: a failed fit's reason rides here, not on the
+     *  candidate's `diagnostics` */
+    diagnostics?: Array<{ level: string; code?: string; message: string; where?: string[] }>;
   } | null;
   diagnostics: Array<{ level: string; code: string; message: string }>;
   supercell_checks?: Array<{ parent_cell: number[]; index: number; relation?: string;

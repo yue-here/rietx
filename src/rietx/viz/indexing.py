@@ -356,11 +356,13 @@ def plot_validation(validation, result=None, *, path: str | None = None,
         with _context(plt, style):
             fig, ax = plt.subplots(figsize=(11, 3.2), dpi=dpi, FigureClass=_figure_class())
             ax.vlines(absent, 0.0, 1.0, lw=1.0, color=hue["absent"],
-                      label=("predicted but absent "
-                             f"({_count(validation.predicted_but_absent_two_theta)})"))
+                      label=("predicted but absent ("
+                             + _count(validation, validation.predicted_but_absent_two_theta,
+                                      validation.predicted_but_absent) + ")"))
             ax.vlines(unmatched, -1.0, 0.0, lw=1.0, color=hue["unmatched"],
-                      label=("unmatched observed "
-                             f"({_count(validation.unmatched_observed_two_theta)})"))
+                      label=("unmatched observed ("
+                             + _count(validation, validation.unmatched_observed_two_theta,
+                                      validation.unmatched_observed) + ")"))
             ax.set_yticks([])
             ax.set_xlabel(r"2$\theta$ (deg)")
             ax.legend(loc="upper right", fontsize=8, frameon=False)
@@ -517,14 +519,27 @@ def _compose_indexing(result, peaks, *, data, instrument, candidate, n,
     return figures
 
 
-def _count(values) -> str:
-    """How many marks a detector list holds, or that the check did not run."""
-    return "not checked" if values is None else str(len(values))
+def _check_ran(validation) -> bool:
+    """Whether the check counted anything: ``None`` counts since 0.63, and a
+    ``failed`` status on a record written before, which carries 0 (WP-2329)."""
+    return validation.predicted_but_absent is not None and validation.status != "failed"
+
+
+def _count(validation, values, count) -> str:
+    """How many marks a detector found, or that the check did not run.
+
+    The list when it is recorded, else the count beside it, so a record
+    carrying a count and no positions does not read as unchecked."""
+    if not _check_ran(validation):
+        return "not checked"
+    if values is not None:
+        return str(len(values))
+    return "not checked" if count is None else str(count)
 
 
 def _validation_title(validation) -> str:
     head = f"{_MODE_NAMES[validation.mode]} validation of {validation.space_group}: "
-    if validation.predicted_but_absent is None:
+    if not _check_ran(validation):
         # a check that did not run has no Rwp to quote (its rwp is the inf
         # sentinel) and counted nothing (WP-2329)
         return f"{head}absences not checked  [{validation.status}]"

@@ -2053,9 +2053,12 @@ class IndexingResult(Base):
                          f"{c.n_indexed}/{c.n_lines} lines;  chi2_red {c.chi2_red:.2f}"
                          + ("" if c.lebail is None else
                             # a check that did not run measured no Rwp and
-                            # no absences, so it says that (WP-2329)
+                            # no absences, so it says that (WP-2329); a record
+                            # written before 0.63 carries 0 there, so the
+                            # status is read too
                             f";  {_MODE_NAMES[c.lebail.mode]} check {c.lebail.status}"
-                            if c.lebail.predicted_but_absent is None else
+                            if (c.lebail.predicted_but_absent is None
+                                or c.lebail.status == "failed") else
                             f";  {_MODE_NAMES[c.lebail.mode]} Rwp {c.lebail.rwp:.4f}, "
                             f"{c.lebail.predicted_but_absent} of "
                             + (f"{c.lebail.n_lines_screened} lines absent"

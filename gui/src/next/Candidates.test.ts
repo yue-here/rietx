@@ -311,7 +311,9 @@ describe("the Judge step", () => {
     // Rwp, which the page used to show as "Infinity %" and "0 of 0"
     doc = { indexing: indexing() };
     const failed = { rwp: Infinity, predicted_but_absent: null, unmatched_observed: null,
-      n_reflections: 0, status: "failed", mode: "pawley" as const };
+      n_reflections: 0, status: "failed", mode: "pawley" as const,
+      diagnostics: [{ level: "warning", code: "INDEX_VALIDATION_FAILED",
+        message: "The whole-pattern validation of cubic P m -3 m raised ValueError." }] };
     answer = { ...answered, result: { ...answered.result, candidates: [
       cand(9.375, 6.89, { lebail: failed }), cand(9.375, 6.89)] } };
     await boot({ step: 3 });
@@ -319,6 +321,8 @@ describe("the Judge step", () => {
     await settle();
     const pane = document.querySelector(".steppane:not(.gone)")!;
     expect(text(pane)).toContain("The whole-pattern fit failed, so nothing was checked.");
+    // why it failed is the check's own note, which the cell's notes lack
+    expect(text(pane)).toContain("raised ValueError");
     expect(text(pane)).not.toContain("Infinity");
     const row = document.querySelectorAll("table.cands tbody tr")[0];
     expect(text(row)).not.toContain("Infinity");

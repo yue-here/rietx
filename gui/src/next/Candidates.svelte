@@ -759,10 +759,11 @@
           <dt>Peaks no line explains</dt><dd class="num">{c.lebail.unmatched_observed ?? "–"}</dd>
         </dl>
       {:else if c.lebail}
-        <!-- the fit raised, so the check counted nothing (WP-2329); the
-             candidate's diagnostics say why -->
-        <p class="muted">The whole-pattern fit failed, so nothing was checked. The notes on this
-          cell say why.</p>
+        <!-- the fit raised, so the check counted nothing (WP-2329); why is the
+             check's own diagnostic (INDEX_VALIDATION_FAILED), which the cell's
+             notes do not carry -->
+        <p class="muted">The whole-pattern fit failed, so nothing was checked.</p>
+        {#if c.lebail.diagnostics?.length}{@render noteList(c.lebail.diagnostics)}{/if}
       {:else}
         <p class="muted">Not checked by a whole-pattern fit.</p>
       {/if}

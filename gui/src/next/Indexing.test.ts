@@ -197,16 +197,17 @@ describe("the Pick step", () => {
     // serves each row's overruled flags, and a line no longer used says none
     stored = { ...listed(), peaks: [row(0, 20.1, { overruled: ["duplicate"] }),
       row(1, 31.8, { flags: ["excluded"], usable: false, overruled: ["duplicate"] }),
-      row(2, 25.4)] };
+      row(2, 25.4, { overruled: ["sigma_assumed"] })] };
     await boot();
     const notes = [...document.querySelectorAll("td.note")].map(text);
     expect(notes[0]).toContain("used by you over");
+    // a removed flag that never left the line out is no overrule to name
     expect(notes.slice(1).some((t) => t.includes("used by you over"))).toBe(false);
-    // the overruled line counts once among the edits picking again replaces,
-    // and the line left out counts once too
+    // each line a person ruled on counts once among the edits picking again
+    // replaces: the overruled one, the one left out, the flag removed
     button("Pick peaks").click();
     flushSync();
-    expect(text(document.querySelector(".why"))).toContain("the 2 lines you added");
+    expect(text(document.querySelector(".why"))).toContain("the 3 lines you added");
   });
 
   it("adds a typed line, follows a moved line, and takes both back with ⌘Z", async () => {
