@@ -41,7 +41,7 @@ from .topas_refined import (
     Slot,
     number,
     render_slots,
-    stored_free_paths,
+    stored_rows,
     topas_scale_factor,
 )
 
@@ -757,7 +757,8 @@ def whole_input(structure, *, refined: RefinedSet, scale: str, instrument=None,
         notes.append("scale: rietx's own Phase.scale, NOT TOPAS's convention "
                      "(TOPAS's is x100 for neutrons, xK for X-rays)")
     if refined.from_stored_flags:
-        notes.append("free set: each Parameter.vary as stored (no free= given)")
+        notes.append("free set: each Parameter.vary as stored, read through the space "
+                     "group's ties and fixed values (no free= given)")
     elif refined.rows is None and refined.free_paths is not None:
         notes.append("free set given without ties: a tied copy refines as its own "
                      "parameter (pass the Refinement to free= for the ties)")
@@ -940,7 +941,7 @@ def from_structure_refined(structure, *, free: Any = None, scale: str | None = N
         else:
             magnetic_numbers[ip] = number_
     stored = free is None
-    refined = RefinedSet(stored_free_paths(structure) if stored else free, structure)
+    refined = RefinedSet(stored_rows(structure) if stored else free, structure)
     refined.from_stored_flags = stored
 
     def species_of(atom, with_moment):

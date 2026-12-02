@@ -1175,8 +1175,10 @@
     margin-right: 0.08em;
   }
 
+  /* the subscript drops below the baseline and adds nothing to the line's height */
   .sg sub {
     font-size: var(--text-xs);
+    line-height: 0;
   }
 
   .sg .bar {

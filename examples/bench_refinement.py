@@ -873,7 +873,7 @@ def _trigger_series_unbounded() -> Setup:
 
 # -- the large-cell cases, a real structure (WP-2317) ----------------------
 #
-# A user reported slowdowns on a 12 × 36 × 4 Å cell (V ≈ 1 730 Å³), and no case
+# A user reported slowdowns on a large cell, and no case
 # above carries more than ~1 200 (line, reflection) pairs or ~15 atoms in a
 # phase (WP-2317's R8).  These four put a published large cell through the
 # three modes.

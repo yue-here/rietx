@@ -1,9 +1,9 @@
 # %% [markdown]
-# # Quickstart: look at a pattern, then fit it with Le Bail
+# # Quickstart: look at a pattern, then fit it with Pawley
 #
 # We read a laboratory powder pattern, look at it, and fit its cell and peak shapes.
 # The fit uses no atomic positions.
-# By the end you can read a fit's summary in the order rietx prints it, and keep the best of several Le Bail passes.
+# By the end you can read a fit's summary in the order rietx prints it, and find each stage in the fit's history.
 #
 # *Written by Claude Code, Anthropic's coding agent, for the rietx project.*
 #
@@ -68,15 +68,16 @@ diag
 #
 # ## Build a model
 #
-# A [Le Bail fit](https://rietx.org/docs/stable/reference/refinement.html#modes) needs a cell, a space group and an instrument.
+# A [Pawley fit](https://rietx.org/docs/stable/reference/refinement.html#modes) needs a cell, a space group and an instrument.
 # The cell and space group come from a CIF of fluorapatite shipped beside the pattern.
 # [`rx.Structure.from_cif`](https://rietx.org/docs/stable/reference/structure-files.html#reading-a-cif) reads it.
-# The CIF has atoms too. A Le Bail fit ignores them.
+# The CIF has atoms too. A Pawley fit ignores them.
 # [`rx.Instrument.bragg_brentano`](https://rietx.org/docs/stable/reference/instrument.html#constructors) builds a laboratory instrument for Cu Kα radiation.
 #
 # The background is a six-term [Chebyshev polynomial](https://rietx.org/docs/stable/reference/instrument.html#chebyshev-polynomial).
 # Its constant term starts at the 5th percentile of the counts, and its other five terms at zero.
-# Left at zero, the first Le Bail extraction would count all the background under each peak as peak intensity.
+# The plots below draw that start, so you can see where the background begins.
+# On this pattern a start at zero ends at the same fit.
 # [`rx.auto_background(data).background`](https://rietx.org/docs/stable/guides/check.html#size-the-background-from-the-diagnostics) would size a penalised spline instead.
 # On this pattern the spline reports hundreds of correlated coefficient pairs.
 # They would crowd the diagnostics below.
@@ -127,11 +128,11 @@ data.plot(model=ref, two_theta_limits=(25, 35))
 #
 # ## Fit
 #
-# `mode="lebail"` extracts each reflection's intensity from the data.
-# The `profile_only` plan runs five stages, named `bkg`, `zero`, `cell`, `profile_w` and `profile`.
+# `mode="pawley"` refines one intensity per reflection, in the same least-squares run as the cell and the peak shapes.
+# The `pawley_default` plan runs five stages, named `bkg`, `zero`, `cell`, `profile_w` and `profile`.
 # Each frees one more group and keeps the earlier groups free: the background, the zero shift, the cell, the Gaussian width term W, then the other width terms U, V, X and Y.
-# A sixth stage, [`closing`](https://rietx.org/docs/stable/reference/refinement.html#the-closing-stage), then refines all of them together.
-# [Plan presets](https://rietx.org/docs/stable/reference/plans.html#profile-only) draws its stages.
+# The last stage, `profile`, refines all of them together.
+# [Plan presets](https://rietx.org/docs/stable/reference/plans.html#pawley-default) draws its stages.
 # [`two_theta_limits`](https://rietx.org/docs/stable/guides/range.html) sets the channels the fit uses.
 # We stop at 130° to match the GSAS-II tutorial.
 #
@@ -141,8 +142,8 @@ data.plot(model=ref, two_theta_limits=(25, 35))
 LIMITS = (15, 130)
 result = ref.fit(
     data,
-    mode="lebail",
-    plan="profile_only",
+    mode="pawley",
+    plan="pawley_default",
     two_theta_limits=LIMITS,
 )
 result
@@ -152,75 +153,49 @@ result
 #
 # 1. Each stage line gives its status, the residual evaluations it took and its `ftol`.
 #    [`ftol`](https://rietx.org/docs/stable/reference/stopping.html) is the relative fall in χ² below which the stage stops.
-#    The first five stages stop at `ftol=1e-06`, a looser tolerance than the solver's own, because a later stage refines their parameters again.
-#    The `closing` stage runs at the solver's default, and its values are the ones to quote.
+#    The first four stages stop at `ftol=1e-06`, a looser tolerance than the solver's own, because a later stage refines their parameters again.
+#    The last stage, `profile`, runs at the solver's default, and its values are the ones to quote.
 #    `max|Δθ|/esd` is the largest final step of any parameter in units of its own esd.
 # 2. The [diagnostics](https://rietx.org/docs/stable/reference/result.html#diagnostics) outrank every statistic.
 #    The fit was not told its purpose, so each one prints as a line and a `means:` paragraph.
 #    The line names the code, any parameters it concerns, and the purposes it is a warning under.
 #    `result.diagnostics` holds each one in full, with what to do about it.
 #    [`PATTERN_UNDERSAMPLED`](https://rietx.org/docs/stable/reference/diagnostics-refinement.html#pattern-undersampled) is the step count from `diagnose`.
-#    [`STAGE_WINDOWS_STALE`](https://rietx.org/docs/stable/reference/diagnostics-stages.html#stage-windows-stale) is true of this pass.
-#    The `profile` stage frees the Lorentzian width term X from its near-zero start, so the peaks grow tails past the windows sized when that stage began.
-#    Those windows dropped 2.13 % of the intensity, against the 2 % allowed.
-#    Its `means:` paragraph asks for a refit from values nearer the data, and the next section runs one.
+#    [`RESOLUTION_UNCONSTRAINED`](https://rietx.org/docs/stable/reference/diagnostics-refinement.html#resolution-unconstrained) names U, V and W.
+#    It says the peak widths are not quotable until the instrument's own widths are calibrated on a standard.
+#    Notebook 04 does that calibration.
+#    Each [`PAWLEY_OVERLAP_UNRESOLVED`](https://rietx.org/docs/stable/reference/diagnostics-refinement.html#pawley-overlap-unresolved) row names reflections that lie too close together to split.
+#    Their summed intensity is measured, and its share among them is not.
 # 3. The agreement indices come last. Rwp compares two fits of the same data over the same channels, and says little on its own.
 #
 # The table under the summary is [every refined parameter](https://rietx.org/docs/stable/reference/parameter-table.html#refined-rows) with its esd.
-# A Le Bail fit lists the atoms too, held at the CIF's values.
+# The CIF's atoms are not in it, because a Pawley fit holds every atom fixed.
 # The [`at_bound`](https://rietx.org/docs/stable/concepts/correlations.html#parameters-on-a-bound) column is `true` for a parameter that ended on one of its limits, and empty for a row the fit did not vary, such as a tied or held one.
+# Here `b` is tied to `a` by the hexagonal cell.
+# The cell's esds are counting statistics.
+# They include no error in the wavelength or the zero shift.
 #
-# ## Fit again, and keep the best pass
+# ## The fit's history
 #
-# A Le Bail fit holds its extracted intensities fixed inside each least-squares run.
-# The intensities and the profile converge only by alternating, so run the plan twice more.
-# [Le Bail passes](https://rietx.org/docs/stable/reference/refinement.html#le-bail-passes) gives the reason.
+# Each stage committed a node to the refinement's [history](https://rietx.org/docs/stable/concepts/fit.html#the-history).
 
 # %%
-second = ref.fit(
-    data,
-    mode="lebail",
-    plan="profile_only",
-    two_theta_limits=LIMITS,
-)
-third = ref.fit(
-    data,
-    mode="lebail",
-    plan="profile_only",
-    two_theta_limits=LIMITS,
-)
 ref.history
 
 # %% [markdown]
-# Each stage committed a node to the refinement's [history](https://rietx.org/docs/stable/concepts/fit.html#the-history), so each pass adds six nodes and ends on a `stage:closing` node.
-# A later pass is not guaranteed to end lower, so the next cell keeps the lowest.
+# The fit added five nodes, one per stage, after the root.
 # `*` marks the head, the node the working state stands at.
 # A node's Rwp is measured on the model compiled at the start of its stage, so it can differ slightly from the result's.
+# The Rwp falls most at the two width stages, because the fit starts from the default instrument's peak widths.
 #
-# Keep the pass with the lowest Rwp, and return the working state to its node.
-
-# %%
-best = min([result, second, third], key=lambda r: r.statistics.rwp)
-ref.checkout(best.node_id)
-best
-
-# %% [markdown]
-# The kept pass carries its own diagnostics, and they differ from the first pass's.
-# `STAGE_WINDOWS_STALE` has gone.
-# This pass started from widths near the data, and its `profile` stage dropped 0.05 %.
-# Between the first pass and this one the cell moved by less than its esd, and X and Y moved by 5 and 8 esds.
-# [`RESOLUTION_UNCONSTRAINED`](https://rietx.org/docs/stable/reference/diagnostics-refinement.html#resolution-unconstrained) is new, and it names U, V and W.
-# It says the peak widths are not quotable until the instrument's own widths are calibrated on a standard.
-# Notebook 04 does that calibration.
-#
-# The cell's esds are counting statistics.
-# They include no error in the wavelength or the zero shift.
-# [Checkout, branch and merge](https://rietx.org/docs/stable/reference/history.html#checkout-branch-and-merge) describes `checkout`.
+# A Pawley fit refines its intensities together with everything else, so a single fit converges them.
+# Fitting again runs one stage, `warm_refit`, and on this pattern it moves Rwp by less than 0.0001.
+# [`ref.checkout`](https://rietx.org/docs/stable/reference/history.html#checkout-branch-and-merge) returns the working state to any node.
 #
 # ## Look at the fit
 
 # %%
-best.plot()
+result.plot()
 
 # %% [markdown]
 # The grey trace under the pattern is the difference between the data and the model.

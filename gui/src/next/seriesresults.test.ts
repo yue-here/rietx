@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import type { SeriesEntry, Trajectory } from "../lib/series";
 import {
-  answerOf, countText, groupOfPath, largestGap, pathName, seriesWarnings, sizedSteps,
+  answerOf, countText, gapAt, groupOfPath, largestGap, pathName, seriesWarnings, sizedSteps,
   valueGroups, warningsOf,
 } from "./seriesresults";
 
@@ -59,6 +59,17 @@ describe("the Results step's helpers", () => {
     expect(largestGap(a.gaps)?.path).toBe("phases.0.cell.a");
     expect(sizedSteps(a.steps).map((s) => s.path)).toEqual(["phases.0.cell.a"]);
     expect(largestGap(null)).toBeNull();
+  });
+
+  it("takes the largest sized gap at one pattern, whatever its sign", () => {
+    const g = (path: string, index: number, gap_esd: number | null) => ({
+      path, label: `T${index}`, index, forward: 1, backward: 1, gap: 0, gap_esd,
+      forward_rung: "warm" as const, backward_rung: "warm" as const });
+    const gaps = [g("a", 1, 0.8), g("b", 1, -3.1), g("a", 0, null), g("b", 2, 5)];
+    expect(gapAt(gaps, 1)).toBe(-3.1);
+    expect(gapAt(gaps, 0)).toBeNull();
+    expect(gapAt(gaps, 3)).toBeNull();
+    expect(gapAt(null, 1)).toBeNull();
   });
 
   it("names a path by its phase, its atom and its leaf", () => {
