@@ -30,7 +30,7 @@ means". R0 was ruled that day (WP-2317, DESIGN-RULES Rule 5 *Arithmetic accuracy
   settles each such trade and lists it).
 
 **The measurement** (WP-2317 probe 1, the physical model: atoms ≥ 1.5 Å apart;
-Linux x86_64, 4 cores, `[dev]`, compiled tier on, one run each; 12 × 36 × 4 Å,
+Linux x86_64, 4 cores, `[dev]`, compiled tier on, one run each; a large cell,
 P2₁2₁2₁, 40 general-position atoms, 899 reflections, `mccusker_structural`):
 - the fit took **75.0 s** unprofiled, against 2.8 s for the 10-atom profile-only
   fit of the same cell;
