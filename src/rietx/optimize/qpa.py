@@ -374,17 +374,24 @@ def _phases_without_radius(structure: Structure) -> list[str]:
     return [p.name for p in structure.phases if p.particle_radius_um is None]
 
 
-def unmeasured_causes(qpa: QuantitativePhaseAnalysis) -> tuple[list[str], list[str]]:
+def unmeasured_causes(qpa: QuantitativePhaseAnalysis
+                      ) -> tuple[list[str], list[str], list[str]]:
     """``qpa.unmeasured_phases`` split by cause: ``(no reflection in the
-    fitted range, scale held by a stage)`` (#1103).  Every text saying why a
-    phase has no fraction reads this, so none claims a cause the record
-    does not hold."""
-    held = [n for n in qpa.unmeasured_phases if n in qpa.unmeasured_held]
-    return [n for n in qpa.unmeasured_phases if n not in held], held
+    fitted range, scale held by a stage, structure-free)`` (#1103, WP-2321).
+    Every text saying why a phase has no fraction reads this, so none claims
+    a cause the record does not hold."""
+    free = [n for n in qpa.unmeasured_phases if n in qpa.structure_free_phases]
+    held = [n for n in qpa.unmeasured_phases
+            if n in qpa.unmeasured_held and n not in free]
+    return ([n for n in qpa.unmeasured_phases if n not in held and n not in free],
+            held, free)
 
 
 def unmeasured_reason(qpa: QuantitativePhaseAnalysis, name: str) -> str:
     """Why phase ``name`` has no weight fraction, as one clause."""
+    if name in qpa.structure_free_phases:
+        return ("its intensities are fitted by Pawley, so it has no Z·M·V "
+                "from a structure")
     return ("its scale was held at the value handed in"
             if name in qpa.unmeasured_held
             else "no reflection in the fitted range")
@@ -392,7 +399,7 @@ def unmeasured_reason(qpa: QuantitativePhaseAnalysis, name: str) -> str:
 
 def unmeasured_advice(qpa: QuantitativePhaseAnalysis) -> str:
     """What helps, per cause: only a phase with no line wants a wider range."""
-    lineless, held = unmeasured_causes(qpa)
+    lineless, held, free = unmeasured_causes(qpa)
     parts = []
     if lineless:
         parts.append("Widen the fitted range to reach a reflection of "
@@ -402,6 +409,10 @@ def unmeasured_advice(qpa: QuantitativePhaseAnalysis) -> str:
                      "but its scale was held; start where a reflection is in "
                      "range (or free the zero shift first) so the scale "
                      "refines, or remove the phase.")
+    if free:
+        parts.append(f"The other fractions are relative among the phases fitted "
+                     f"from a structure. For a fraction of {', '.join(free)}, fit "
+                     "it from a structure.")
     return " ".join(parts)
 
 
@@ -409,7 +420,7 @@ def compute_qpa(structure: Structure, values: dict[str, float],
                 scale_cov=None, multiplicities=None,
                 wavelength: float | None = None, *,
                 source_kind: str = "xray_cw",
-                unmeasured=(), held=(),
+                unmeasured=(), held=(), structure_free=(),
                 ) -> QuantitativePhaseAnalysis | None:
     """Assemble the per-phase QPA rows from a decoded parameter dict.
 
@@ -477,7 +488,10 @@ def compute_qpa(structure: Structure, values: dict[str, float],
             cell, atoms, multiplicities=mult))
         scales.append(values[f"{base}.scale"])
 
-    skip = {int(ip) for ip in unmeasured}
+    # a phase fitted by Pawley (WP-2321) has no Z·M·V from a structure, so it
+    # leaves the sum as an unmeasured phase does, under its own cause
+    free = {int(ip) for ip in structure_free}
+    skip = {int(ip) for ip in unmeasured} | free
     measured = [ip for ip in range(len(structure.phases)) if ip not in skip]
     w_of: dict[int, float] = {}
     sigma_of: dict[int, float] = {}
@@ -518,7 +532,9 @@ def compute_qpa(structure: Structure, values: dict[str, float],
                            if 0 <= ip < len(structure.phases)],
         unmeasured_held=[structure.phases[ip].name for ip in sorted(skip)
                          if ip in {int(h) for h in held}
-                         and 0 <= ip < len(structure.phases)])
+                         and 0 <= ip < len(structure.phases)],
+        structure_free_phases=[structure.phases[ip].name for ip in sorted(free)
+                               if 0 <= ip < len(structure.phases)])
     if skip:
         # Brindley's τ compares each phase's µ with the mixture's volume-mean
         # µ̄, which needs every phase's fraction, the unmeasured one's too

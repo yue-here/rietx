@@ -908,3 +908,13 @@ to the same length.  A line the screen merged carries its first member.
 Additive and defaulted to ``None``, the 0.25 → 0.26 rule, so a record
 written before reads "not recorded"; an older build refuses a record
 carrying the key.  ``validate_by_lebail`` writes it on both of its paths.
+
+Also in 0.63 (WP-2321, the maintainer's ruling A of 2026-12-02):
+``Phase.intensities``, ``"structure"`` or ``"pawley"``, where a phase's
+per-reflection intensities come from. A ``"pawley"`` phase is fitted by
+Pawley beside the phases a ``fit(mode="rietveld")`` fits from their
+structure. Additive, defaulted to ``"structure"``, so a phase written before
+reads as it always fitted; an older build refuses a phase carrying the key.
+Beside it ``QuantitativePhaseAnalysis.structure_free_phases``, the subset of
+``unmeasured_phases`` left out because the phase is fitted by Pawley; empty
+by default, the ``unmeasured_held`` precedent.

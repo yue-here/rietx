@@ -35,7 +35,7 @@ from .plan import PlanSpec
 #: classification, no digest (WP-1117).
 #: ``open`` refuses a newer major than it knows rather than letting pydantic's
 #: ``extra="forbid"`` report an unknown field, which is true but unhelpful.
-PROJECT_FORMAT_VERSION = "1.6"
+PROJECT_FORMAT_VERSION = "1.7"
 
 
 def check_interval(kind: str, lo: float, hi: float) -> None:

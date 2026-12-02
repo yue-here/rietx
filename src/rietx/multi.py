@@ -172,7 +172,7 @@ from .refine import (
 )
 from .report.magnetic import moment_angle_stationary_diagnostics
 from .report.schemas import THRESHOLDS_VERSION
-from .schemas.common import Diagnostic, Parameter, Provenance, check_mode
+from .schemas.common import Diagnostic, Parameter, Provenance, check_mode, phase_modes
 from .schemas.instrument import Instrument
 from .schemas.parametric import (
     CoordinateTable,
@@ -1747,6 +1747,18 @@ class MultiHistogramRefinement:
         """
         check_mode(mode)
         _refuse_without_phases(self.mtable.structures[0], "refine_multi")
+        # WP-2321: a Pawley phase beside Rietveld phases is wired for one
+        # pattern; the joint path keys its Pawley block on the fit's mode
+        mixed = sorted({ph.name for s in self.mtable.structures for ph in s.phases
+                        if ph.intensities == "pawley"})
+        if mixed and mode == "rietveld":
+            raise NotImplementedError(
+                f"phase(s) {mixed} declare intensities='pawley', which a joint "
+                "fit does not honour beside Rietveld phases yet. Fit each pattern "
+                "with Refinement.fit, or fit every phase by Pawley with "
+                "mode='pawley'.")
+        for s in self.mtable.structures:
+            phase_modes(s, mode)          # a Pawley phase in a Le Bail fit raises
         data = list(data)
         n = self.n_histograms
         if len(data) != n:

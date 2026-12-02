@@ -48,6 +48,34 @@ def check_mode(mode: object) -> None:
     check_choice("mode", mode, get_args(Mode))
 
 
+def phase_modes(structure, mode: Mode) -> tuple[Mode, ...]:
+    """Each phase's intensity model in a fit of ``mode`` (WP-2321).
+
+    ``mode`` is the fit's and keeps its meaning for the whole fit: under
+    ``"lebail"`` and ``"pawley"`` every phase is structure-free.  Under
+    ``"rietveld"`` a phase whose ``intensities`` is ``"pawley"`` is fitted by
+    Pawley and the rest from their structure.  A ``"pawley"`` phase in a Le Bail
+    fit is the one disagreement, and it raises, naming the phase and both
+    fixes.  Every consumer of a per-phase mode reads it here, so the rule for
+    which of the two declarations wins is stated once.
+    """
+    phases = list(getattr(structure, "phases", structure))
+    if mode != "rietveld":
+        if mode == "lebail":
+            marked = [ph.name for ph in phases
+                      if getattr(ph, "intensities", "structure") == "pawley"]
+            if marked:
+                raise ValueError(
+                    f"phase(s) {marked} declare intensities='pawley', which a "
+                    "fit(mode='lebail') cannot honour: Le Bail and Pawley do not "
+                    "mix.  Fit with mode='pawley' (every phase structure-free) or "
+                    "mode='rietveld' (those phases by Pawley beside the rest), or "
+                    "set the phase's intensities back to 'structure'.")
+        return tuple(mode for _ in phases)
+    return tuple("pawley" if getattr(ph, "intensities", "structure") == "pawley"
+                 else "rietveld" for ph in phases)
+
+
 @lru_cache(maxsize=None)
 def _nested_field_paths(cls: type, name: str) -> tuple[str, ...]:
     """``field.name`` for every *singular* nested schema of ``cls`` holding ``name``.
