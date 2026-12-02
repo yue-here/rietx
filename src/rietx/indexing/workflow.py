@@ -583,6 +583,7 @@ def validate_by_lebail(candidate: CellCandidate, data: PatternData,
         # asked, and consensus.caveats_for reads that pair as capping
         extra = dict(absent_source="line_screen")
         absent_tt = []
+        absent_hkl = []             # paired by index with absent_tt (WP-2329)
     elif screen is not None and screen.absent is not None:
         absent_tt = screen.absent_two_theta
         # each absent line's reflection, built where its position is: the
