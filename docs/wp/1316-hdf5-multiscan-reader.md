@@ -77,6 +77,16 @@ counts-vs-synthetic check) go in `tests/data/README.md` without the files.
   or per-pixel detector data without a focused `NXdata`), which only h5py can
   read, so the distinction lives here once h5py is present.
 
+- **2026-12-02, from the issue triage (#1618): the follow-ups to the first slice, PR
+  #1607.** Mike's issue lists seven pieces the slice leaves: the Poisson self-check as a
+  diagnostic (this WP's third task; a new code with an audit row), a reader option naming
+  one of several `NXdata` groups, a rate's σ from `NXmonitor` or a counting time, the
+  wavelength and other series coordinates as metadata, a time-of-flight axis with a
+  declared unit, the legacy `@axis=N` attribute, and a count over real archive reels.
+  PR #1607 keeps this WP 🔄 and its status line names #1618. Checked against the tree at
+  `e63ea4931`: `src/rietx/io/formats/` holds no HDF5 reader yet, so nothing can start
+  before #1607 merges.
+
 - **2026-10-13, from the issue triage (#135): the reporter's answer on the
   extra's name is `hdf5`.** Posted 2026-10-12: the extra names the dependency
   (h5py), not the application definition, and the reader also takes
