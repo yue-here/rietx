@@ -1,6 +1,6 @@
 # WP-2317 — a large cell fits as fast as its reflections allow: the case, the bar, and the rulings in the way
 
-Milestone: unscheduled · Status: 🔄 2026-12-01 — the cone-crawl fix (157 → 31 and 117 → 13 evaluations on the user's 41° fits) gated on the final tree and in review as PR #1944; the early-stop branch (R10) re-measures on top of it; R9 ruled C, reducing to A; R0, R2, R3 and R5-R7 ruled, R4 unruled; the joint re-solve, jax and R6's record field open
+Milestone: unscheduled · Status: 🔄 2026-12-02 — the cone-crawl fix landed (PR #1944; 157 → 31 and 117 → 13 evaluations on the user's 41° fits); R10 re-measured on top of it: the one-solve regroup costs 1.3-1.7× the base and the two-solve form drops out, so R10 is back with the maintainer; R9 ruled C, reducing to A; R0, R2, R3 and R5-R7 ruled, R4 unruled; the joint re-solve, jax and R6's record field open
 Track: A large cell
 Depends on: —
 Priority: P2 2026-11-27 — the scoping WP of a track the maintainer opened for a user at the wall (slowdowns on a large cell); 2314, 2315 and 2316 read its case, its bar and its rulings
@@ -521,7 +521,7 @@ what it costs here.
   no longer draws. The user's second 41° fit stopped there. Built on
   `wp2317-stephens-early-stop`: the stage whose answer is final solves once
   more on groups built at its answer, as R7 does for windows. Unruled; the
-  brief is the handover entry of 2026-12-01.
+  brief is the handover entry of 2026-12-02.
 
 **Angles beyond the three WPs** (kept open, not yet measured):
 
@@ -753,7 +753,7 @@ what it costs here.
       cut the width stage 157 → 31 and 117 → 13 evaluations.*
 - [ ] The Stephens stage stops under stale Pawley overlap groups (R10). The
       re-solve is built and measured on `wp2317-stephens-early-stop`; it lands
-      or is dropped on the maintainer's ruling (handover, 2026-12-01).
+      or is dropped on the maintainer's ruling (handover, 2026-12-02).
 - [ ] `backend="jax"` on the three bench cases once, under a runaway guard: wall,
       compile time, Rwp.
 - [ ] Skill: none until a fix lands. The interim advice (Pawley over Le Bail on a
@@ -781,6 +781,112 @@ what it costs here.
 - `docs/practice.md` § Structure-free fitting, § When a fit stops, § Peak-width limits.
 
 ## Handover log
+
+### 2026-12-02 — R10 re-measured on top of the cone-crawl fix: no form meets the 1.2× bar on the fit it helps, and the one-solve form now beats the two-solve form everywhere (R10 runner; branch `wp2317-stephens-early-stop`, no PR)
+
+The cone-crawl fix (PR #1944) made the base Stephens stage much faster, so the regroup re-solve
+was measured again on top of it. The maintainer's bar was the same Rwp to about 0.5 % at about
+1.2× the base's cost. No form meets it on contributor 2, the fit the re-solve exists for. There
+the one-solve form costs 1.5× the base's wall clock and the probe form 1.7×. Since the crawl fix,
+the one-solve form (`f5acc0c68`'s mechanism) costs fewer evaluations than the two-solve form on all
+six fits, and less wall clock on four of them. The two forms' Rwp agree within 0.4 % on five
+fits, and on the sixth the two-solve form lands 0.9 % higher. The two-solve form drops out. R10 goes back to the maintainer with options A, C and D, below.
+
+**Done.**
+- Merged `origin/main` (`f315b1311`, with #1944) into the branch. The conflicts were the Lorentzian
+  window tolerance for time-of-flight banks (issue #193) beside the regroup tolerance in
+  `refine.py` and `schemas/history.py`, both kept. The skill API index was regenerated.
+- Measured three forms against the base on the six contributor Stephens fits, two interleaved
+  rounds each. A probe arm (A3) ran the same way. Nothing in the package changed.
+
+**Measured** (darwin/arm64, worktree `[dev]` venv, cpython 3.12, compiled tier on; every run
+through the shift's serial lock, load 2.6-6.1). Snapshots: base is `origin/main` at `f315b1311`.
+A (one solve) is the merged head with the regroup schedule set to `None`, so the regroup is one
+solve at the stage's tolerance, as `f5acc0c68` built it. A2 (two solves) is the merged head as
+committed. A3 is the merged head with the 1e-6 regroup solve taken as the stage's answer. Each
+fit starts from the same isotropic answer, and the isotropic fit runs without the regroup in every
+arm. Each cell gives the last stage's evaluations, then the whole Stephens fit's wall clock over
+both runs. The last column gives Rwp over the base's for A / A2 / A3. Counts and Rwp repeated
+exactly between rounds.
+
+| fit | base | A, one solve | A2, two solves (head) | A3, probe | Rwp vs base |
+|---|---|---|---|---|---|
+| contributor 1, 41° | 13, 20.6-21.0 s | 23, 27.5-27.8 s | 41, 33.0-37.8 s | 30, 24.8-25.5 s | 1.002 / 1.001 / 1.002 |
+| contributor 2, 41° | 31, 32.4-32.6 s | 43, 48.9-50.3 s | 52, 59.5-59.8 s | 47, 55.0-56.3 s | 0.917 / 0.920 / 0.917 |
+| contributor 3, 30° | 10, 2.2 s | 17, 3.0-3.1 s | 25, 2.8 s | 22, 2.5-2.8 s | 1.001 / 1.001 / 1.001 |
+| a 30° fit | 30, 6.0-6.5 s | 51, 8.1-8.5 s | 84, 9.2-9.4 s | 63, 7.4-7.9 s | 0.997 / 0.993 / 0.997 |
+| the other 30° fit | 23, 4.2-4.3 s | 70, 7.1-7.2 s | 89, 6.6-7.7 s | 61, 4.9-5.3 s | 1.019 / 1.028 / 1.019 |
+| contributor 6, 55° | 6, 3.7-3.9 s | 11, 5.1-5.6 s | 21, 6.0-6.4 s | 15, 4.5-4.7 s | 1.004 / 1.003 / 1.004 |
+
+Every arm ends `converged` on every fit. The base and A stop on the shift test, except A on the
+other 30° fit (`exhausted_fp64`). A3 stops on `ftol_runs`. The regroup counts are unchanged in all
+three forms (745, 768, 9, 220, 274, 352).
+
+Wall clock over the base's, per fit in the table's order:
+- A: 1.33, 1.51-1.54, 1.36-1.41, 1.31-1.35, 1.67-1.69, 1.38-1.44.
+- A3: 1.20-1.21, 1.70-1.73, 1.14-1.27, 1.22-1.23, 1.17-1.23, 1.20-1.22.
+
+On contributor 2, A now costs 12 more evaluations and about 17 s. Its wall clock (49-50 s) is
+below the base's before #1944 (85-86 s), and its Rwp ratio (0.917) is below where TOPAS ended from
+rietx's endpoint (0.938). A3 met the bar before #1944 because the one-solve form then crawled to
+557 evaluations. Since the fix, A's re-solve on contributor 2 stops on the shift test 12
+evaluations past the base, and A3's 1e-6 stop takes 16. On the other five fits A3 costs less wall
+clock than A.
+
+Stand-in against its truth (public, the same 10 seeds and strain shapes as the last two entries,
+on the merged tree): with A the strain widths' rms error
+fell against the regroup off in 9 of 10 (mean 6.8 % against 9.6 %), and GoF fell in 10 of 10. The
+exception is the 60° range again (8.6 % against 8.3 %). A3 lands at the same mean. A costs 2-3
+evaluations more than the regroup off. The cell stayed within 1.6 esd of the truth in every arm.
+
+Gates not run: no PR is opened on a miss. The merged tree passed `test_large_cell_refinement.py`,
+`test_docs_consistency.py` and `test_help.py` (113 passed, 1 skipped).
+
+**Question for the maintainer (R10, after the crawl fix).**
+
+*The decision.* Whether a Pawley fit's last stage solves once more, at its own tolerance, when its
+solve changed which reflections overlap. It comes to you because you set a cost bar that no form
+meets on the fit it helps, and because it changes what every Pawley fit does.
+
+*Why it matters.* A Pawley fit pulls the intensities of overlapping peaks toward an equal split.
+rietx groups the overlapping peaks once per stage, from the widths where the stage starts. A
+Stephens stage reshapes the widths, so it ends under groups for peaks it no longer draws. On
+contributor 2 the base ends 9 % above the Rwp it reaches on matching groups. All six fits here
+changed groups, so every one would pay for the re-solve. Importance: moderate.
+
+*Aim.* Accuracy for Pawley users at the level other programs give theirs, then speed on large
+cells.
+
+*Options.*
+- A. Land the one-solve re-solve: revert the two-solve commits (`a70731dc6`, `9b259a799`,
+  `00807c3a0`) and keep `f5acc0c68`'s mechanism. It costs 1.3-1.7× the base's wall on these six
+  fits (+0.8 to +17 s), and changes converged values on every Pawley fit whose last stage
+  regroups. It can be undone by reverting one PR.
+- C. Report only. Count the changed groups on the stage record and leave the refit to the caller.
+  No cost, and contributor 2 stays 9 % above its matching-groups Rwp.
+- D. Nothing.
+Dropped: A2 (more evaluations than A on all six fits and more wall clock on four), and A3 (slower
+than A on contributor 2 since the crawl fix, and its 1e-6 stop departs WP-2045's converged last
+stage). A threshold on the regroup count stays dropped, for the reason in the first R10 entry.
+
+*Practice.* As the first R10 entry. GSAS-II ties reflections only when their d agree within
+1e-4, and RIETAN-FP groups by `RWID` × FWHM. No program surveyed freezes a width-based grouping
+for a whole stage. A user of those programs therefore gets an answer on groups that match the
+final widths, which here is A's answer.
+
+*Recommendation.* A, a lean. The crux is whether the regrouped answer is accuracy beyond the
+other programs or parity with them. Rwp cannot settle that (CLAUDE.md, rule against Rwp evidence).
+The stand-in against its truth can, and its strain error falls with the re-solve. The other
+programs keep their groups matched to the widths, so A buys parity, which Rule 5 asks for. C loses
+on that crux: it leaves the stale grouping in place by default. What would flip the pick: holding
+the 1.2× bar as hard. Then C, since every form here costs at least 1.5× on contributor 2.
+
+**Next.**
+0. R10. On A: revert `a70731dc6`, `9b259a799` and `00807c3a0` on the merged branch (the merge
+   added the Lorentzian tolerance beside `regroup_ftol` in `refine.py` and `schemas/history.py`,
+   so the revert conflicts there), then run the gates and `/wp-handover`. The PR changes converged
+   values, so it is held for the maintainer. On C or D: revert the re-solve and keep the record.
+1. As before: the joint re-solve, jax, and R6's record field.
 
 ### 2026-12-01 (2nd session) — the cone-crawl fix gated on the final tree; the floor stays per block, and a cone row stopped short no longer reads as an answer on the face (cone-crawl runner 2; PR #1944)
 
