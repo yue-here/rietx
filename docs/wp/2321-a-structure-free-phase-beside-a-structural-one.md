@@ -1,6 +1,6 @@
 # WP-2321 — a structure-free phase beside a structural one, and its weight fraction
 
-Milestone: unscheduled · Status: 🔄 2026-12-02 — tasks 4-5 (a Pawley phase beside Rietveld ones) in #1948, held for the maintainer's merge; PONKCS next
+Milestone: unscheduled · Status: 🔄 2026-12-02 — tasks 4-5 in #1948 and PONKCS (task 7) in #PRNUM, stacked on it, both held for the maintainer's merge; the GUI display next
 Track: Candidates — named on a use case, not yet on a measurement
 Depends on: 2108 (shipped: declared peaks with formula centres, the route the first task measures); 2062 soft (which structure-free method rietx runs where it chooses one)
 Priority: P3 2026-11-30 — declared peaks cover the case WP-2108 measured, and no user has reported reaching their limits
@@ -303,16 +303,20 @@ keyed by index, which a reordered phase silently breaks).
 - [x] Read Scarlett & Madsen (2006) and check the calibration equation against it.
   Done 2026-11-30: eqs. 1, 6 and 9 as above; the protocol and bias bounds moved into
   the reference value.
-- [ ] **PONKCS**: a calibration verb (a fit of a known mixture returns the phase's
+- [x] **PONKCS**: a calibration verb (a fit of a known mixture returns the phase's
   constant and its esd) and the constant on the phase. `optimize/qpa.py` uses it in
-  place of Z·M·V. Validate against CPD sample 1 as above.
+  place of Z·M·V. Validate against CPD sample 1 as above. *Done 2026-12-02:
+  `Phase.intensities="extracted"`, `Refinement.extracted_phase` and
+  `calibrate_cell_mass`; acceptance 2's TOPAS clause is met on four of eight
+  mixtures (handover).*
 - [ ] The equation and its source in the manual's Theory tab; `help.py` entries; a
   skill row; `rietx._audit` rows for anything new; the GUI's display of a per-phase
   mode (`gui/CLAUDE.md`). *Partly done 2026-12-02 for the Pawley phase: equation
   `fm-pawley-mixed`, the reference rows, and a skill row in `abstention.md`. No
   `help.py` arm covers a `Phase` field, and nothing new is an audit row. Open: the
   PONKCS equation, and the GUI display, which is a visual question for the
-  maintainer.*
+  maintainer.* *PONKCS 2026-12-02: equation `corr-ponkcs`, the reference
+  section, contract notes, two skill rows; still no `help.py` arm and no audit row.*
 
 ## Acceptance
 
@@ -345,6 +349,95 @@ keyed by index, which a reordered phase silently breaks).
   structure-free default), WP-0304 (Hill-Howard QPA).
 
 ## Handover log
+
+- **2026-12-02 (later; ghostshift runner; PR #PRNUM, stacked on #1948, held for the maintainer's merge)** —
+  A phase with no known structure can now carry a weight fraction, by PONKCS
+  (Scarlett & Madsen 2006). Its intensities are extracted once by Pawley, held as a
+  table of |F|², and scaled as one entity. One fit of a weighed mixture with a
+  standard of known structure calibrates the phase's cell mass, with an esd. Every
+  later mixture is then an ordinary Rietveld fit, and the phase gets a fraction. On
+  the CPD sample-1 round robin, corundum calibrated this way on 1e measures all eight
+  mixtures to within 0.8 wt % of the weighing, better than rietx's own all-Rietveld
+  fit of the same data. The PR adds to a stored format and a default output (the QPA
+  table), inside project format 1.7 and schema 0.63, which #1948 already bumps, so the
+  lead holds it for the maintainer.
+
+  *Done.* Task 7. `Phase.intensities` gains `"extracted"`, with the held table in
+  `Phase.extracted_intensities` (`ExtractedIntensities`: `hkl`, `f_squared`, and the
+  calibrated `cell_mass`, `cell_mass_stderr` and `calibration`). The table is each
+  refined Pawley intensity divided by the phase's scale and by m·Lp·A·R on line 0
+  (`CompiledModel.rietveld_factor`), so the held phase redraws the extracting fit to
+  1e-9. It compiles as a Rietveld phase whose |F|² is the table (`CompiledPhase.f2_table`),
+  so every Jacobian branch, the cone and the covariance are untouched. Its atoms,
+  rigid bodies, distortion modes, extinction and magnetic widths are force-fixed
+  (`mode_fixed_path`); its scale, cell, widths and texture refine. Two verbs on
+  `Refinement`: `extracted_phase(name)` after a fit with the phase as `"pawley"`, and
+  `calibrate_cell_mass(name, standard=, weighed=)` → `CellMassCalibration`, the
+  paper's eq. 9 (`optimize.qpa.calibrated_cell_mass`). The esd goes through the
+  calibration fit's covariance of both scales, both cells and the standard's
+  occupancies, by a finite-difference gradient; it is withheld if a blind row carries
+  gradient. `compute_qpa` uses ZMV = cell_mass·V for a calibrated phase and records
+  it in `PhaseQuantity.cell_mass_calibration`; an uncalibrated one joins
+  `structure_free_phases`. Refused: an extracted phase in a Le Bail or Pawley fit, in a
+  joint fit, on a TOF bank, with a magnetic model; a later fit whose range holds a
+  reflection the table lacks (named). Task 8 in part: equation `corr-ponkcs` in the
+  Theory tab, the `scarlett2006` bib entry, the PONKCS section of `reference/qpa.md`,
+  rows in `reference/data.md`, two sentences in `concepts/fit.md`, the 0.63 and 1.7
+  contract notes, two skill rows in `abstention.md` (one `(Measured: …)`), and the
+  matrix row. New tests: `tests/test_ponkcs.py` (14) and the slow
+  `test_sample1_ponkcs_calibrated_on_1e_measures_every_mixture` (27 s), with its
+  row in `tests/validation_matrix.py`.
+
+  *Measured* (darwin/arm64, `[dev,jax]` venv). CPD sample 1 under the suite's plan,
+  dispersion declared on: ZM = 781.6 ± 14.2 on the table's scale, 62 reflections.
+  Bias (weighed − measured) RMS 0.37 wt %, worst 0.78 (1h fluorite); corundum −0.27
+  to +0.66, each within about 2 of its own esd (0.25-0.37 wt %). The all-Rietveld arm
+  under the same protocol: RMS 0.69, worst 1.37. PONKCS corundum/zincite over the
+  weighed ratio is 0.985-1.026 on 1c-1h; Rietveld's is 1.05-1.12. Every phase lies
+  inside the participant spread. **Acceptance 2's TOPAS clause is not met**:
+  corundum lies within ±0.35 wt % (paper Fig. 4) on four of eight mixtures. The
+  excess follows fluorite, whose Rietveld fraction reads 0.2-0.8 wt % high in both
+  arms; the PONKCS ratio to zincite is right. Dispersion off, the calibration inherits
+  zincite's low Rietveld fraction: RMS 2.29, worst 4.43. Synthetic LaB6 + Si: the
+  calibrated constant lands within 3 esd of LaB6's true cell mass. FASTCOUNTS
+
+  *Review* (`/code-review high --fix`, nine findings). Fixed: the copy dropped
+  no extinction, so it would not load back from its own JSON; the texture blocks
+  are dropped too, since the table already holds the specimen's texture and a kept
+  block applied it twice; the table now leaves out reflections the Pawley block
+  held off the data, whose intensities were never measured, and a later fit refuses
+  a missing row that any emission line puts on its data; `calibrate_cell_mass`
+  refuses unless both scales refined; the exchangeability scan and the GUI
+  background band treat an extracted phase as force-fixed; the `phase_modes`
+  refusal names a call that works. The CPD numbers above are re-measured after the
+  fixes (64 → 62 reflections). Declined: passing the discarded subspace through
+  the esd as `geometry()` does (the esd is withheld there instead, a narrower
+  answer that is never wrong); and moving the manual's three-fit snippet into
+  `examples/`, because the round-robin files carry no licence to ship
+  (root CLAUDE.md, WP-1204), so the snippet stays a `no-exec` block and the slow
+  acceptance test is the code that runs it.
+
+  *Deliberately not done.* (1) The constant's esd does not enter a later mixture's
+  weight-fraction esd: it is an input shared by every mixture, as the paper treats
+  it. (2) No `help.py` entry: no arm covers a `Phase` field or `PhaseQuantity`. (3)
+  Nothing new is an audit row: no diagnostic code, and the clip of a negative Pawley
+  intensity to zero warns. (4) The GUI display (task 8's last item) is a visual
+  question for the maintainer. (5) The peaks-phase variant (paper Fig. 5) is not built.
+
+  *Gotchas.* The constant is meaningful only with the table it was calibrated
+  against; `extracted_phase` writes a fresh table with `cell_mass=None`. A Brindley
+  correction is skipped, with a reason, when a calibrated phase is present.
+  Reader output (`tests.reader_output`) is unchanged against the merge-base for
+  every fit without an extracted phase. A reader of a calibrated fit receives one new
+  QPA field, `PhaseQuantity.cell_mass_calibration`, and `z` and `molar_mass` as
+  `None` on that phase.
+
+  Next: (1) the maintainer merges #1948, then this PR (its base is #1948's branch, so
+  retarget it to main if #1948 merges first and GitHub does not). (2) Acceptance 2's TOPAS
+  clause stays as written and unmet; it is not loosened. The fluorite bias it rests
+  on belongs to the structural arm, so the next step there is a measurement of
+  rietx's fluorite fraction against TOPAS's on the same protocol. (3) The GUI
+  display of a per-phase mode.
 
 - **2026-12-02 (ghostshift runner; PR #1948, held for the maintainer's merge)** —
   A fit can now carry one phase fitted by Pawley beside phases fitted from their
