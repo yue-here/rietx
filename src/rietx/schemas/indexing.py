@@ -1149,8 +1149,10 @@ class LeBailValidation(Base):
     #: quiet in the peak-list model) and with nothing above the picker's
     #: background envelope at the measured width — inputs the candidate
     #: cannot buy.  With no peak list supplied it is the older count against
-    #: the fit's own background (``absent_source``).
-    predicted_but_absent: int = 0
+    #: the fit's own background (``absent_source``).  ``None`` when the check
+    #: did not run (``status="failed"``), since a count of 0 reads as "none
+    #: absent" (WP-2329; a record written before schema 0.63 carries 0 there)
+    predicted_but_absent: int | None = None
     #: of those, the lines no space group of this lattice could extinguish
     #: (``ambiguity.uncancellable``); ``None`` before C3 (thresholds 1.12) or without a screen
     predicted_but_absent_uncancellable: int | None = None
@@ -1182,10 +1184,13 @@ class LeBailValidation(Base):
     #: for the count.  Written by ``index_pattern``; reported only
     predicted_but_absent_excess_in_window: float | None = None
     #: observed peaks with no calculated reflection nearby — impurity content, or
-    #: a wrong cell.  Layer 0's ``unmatched_obs``
-    unmatched_observed: int = 0
-    #: ° 2θ of each, so the report is actionable rather than a count
-    predicted_but_absent_two_theta: list[float] = Field(default_factory=list)
+    #: a wrong cell.  Layer 0's ``unmatched_obs``.  ``None`` when the check
+    #: did not run, as for ``predicted_but_absent``
+    unmatched_observed: int | None = None
+    #: ° 2θ of each, so the report is actionable rather than a count.
+    #: ``None`` when the check did not run; ``[]`` is a check that ran and
+    #: found none absent
+    predicted_but_absent_two_theta: list[float] | None = None
     #: the reflection each of those is, paired with it by index (WP-2329):
     #: the position is in the check's own frame, so a reader that wants the
     #: line on another axis (a candidate's ticks) finds it by its hkl, never by
@@ -1193,7 +1198,8 @@ class LeBailValidation(Base):
     #: carries its first member.  ``None`` on a record written before schema
     #: 0.63 and on a check that failed
     predicted_but_absent_hkl: list[tuple[int, int, int]] | None = None
-    unmatched_observed_two_theta: list[float] = Field(default_factory=list)
+    #: ° 2θ of each unmatched peak; ``None`` when the check did not run
+    unmatched_observed_two_theta: list[float] | None = None
     #: the underlying refinement's status; ``"failed"`` when the fit
     #: raised, which is itself evidence against the candidate but is reported as
     #: a failure rather than converted into a score
@@ -1207,11 +1213,11 @@ class LeBailValidation(Base):
 
     @model_validator(mode="after")
     def _absent_hkl_pairs_with_its_positions(self):
-        hkl = self.predicted_but_absent_hkl
-        if hkl is not None and len(hkl) != len(self.predicted_but_absent_two_theta):
+        hkl, tt = self.predicted_but_absent_hkl, self.predicted_but_absent_two_theta
+        if hkl is not None and (tt is None or len(hkl) != len(tt)):
             raise ValueError(
                 f"predicted_but_absent_hkl has {len(hkl)} rows for "
-                f"{len(self.predicted_but_absent_two_theta)} positions in "
+                f"{'no' if tt is None else len(tt)} positions in "
                 "predicted_but_absent_two_theta; they are paired by index")
         return self
 
@@ -2045,12 +2051,19 @@ class IndexingResult(Base):
                          f"   V = {c.volume:.2f} Å³")
             lines.append(f"      found by {', '.join(c.found_by)};  indexed "
                          f"{c.n_indexed}/{c.n_lines} lines;  chi2_red {c.chi2_red:.2f}"
-                         + (f";  {_MODE_NAMES[c.lebail.mode]} Rwp {c.lebail.rwp:.4f}, "
+                         + ("" if c.lebail is None else
+                            # a check that did not run measured no Rwp and
+                            # no absences, so it says that (WP-2329); a record
+                            # written before 0.63 carries 0 there, so the
+                            # status is read too
+                            f";  {_MODE_NAMES[c.lebail.mode]} check {c.lebail.status}"
+                            if (c.lebail.predicted_but_absent is None
+                                or c.lebail.status == "failed") else
+                            f";  {_MODE_NAMES[c.lebail.mode]} Rwp {c.lebail.rwp:.4f}, "
                             f"{c.lebail.predicted_but_absent} of "
                             + (f"{c.lebail.n_lines_screened} lines absent"
                                if c.lebail.n_lines_screened is not None else
-                               f"{c.lebail.n_reflections} reflections absent")
-                            if c.lebail is not None else ""))
+                               f"{c.lebail.n_reflections} reflections absent")))
             if c.confidence_caveats:
                 lines.append(f"      not higher because: {', '.join(c.confidence_caveats)}")
         lines += self._verdict_lines()
