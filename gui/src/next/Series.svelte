@@ -52,7 +52,7 @@
   import type { Step } from "../lib/workflows";
   import type { Say } from "./console";
   import {
-    answerOf, countText, largestGap, pathName, seriesWarnings, sizedSteps, valueGroups,
+    answerOf, countText, gapAt, largestGap, pathName, seriesWarnings, sizedSteps, valueGroups,
     warningsOf, type SeriesAnswer,
   } from "./seriesresults";
   import { esdText } from "../lib/series";
@@ -768,8 +768,9 @@
         <table class="rows">
           <thead>
             <tr><th class="r">#</th><th>Pattern</th><th class="r">{axis}</th>
-              <th class="r">Rwp (%)</th><th>Started from</th>
-              {#if secondPass}<th class="r">Second walk Rwp (%)</th>{/if}</tr>
+              <th class="r">Rwp (%)</th>
+              {#if secondPass}<th class="r">Second walk Rwp (%) · gap</th>{/if}
+              <th>Started from</th></tr>
           </thead>
           <tbody>
             {#each rows as p, i (p.upload + ":" + i)}
@@ -780,15 +781,19 @@
                 <td class="fname">{p.label}</td>
                 <td class="r num">{xText(p.x)}</td>
                 <td class="r num">{fit ? rwpText(fit.rwp) : cur === firstPass ? "…" : ""}</td>
-                <td>{fit ? startedFromAt(fit.rung, ranFromFirst) : ""}</td>
                 {#if secondPass}
                   {@const back = progress.fits[secondPass]?.[i]}
-                  <!-- the second walk's Rwp as its fit lands; a page that did
-                       not follow the run reads only that the walk fitted it,
-                       since the record keeps no second-walk fits -->
+                  {@const walkGap = gapAt(answer?.gaps ?? null, i)}
+                  <!-- the second walk's Rwp as its fit lands, beside the
+                       first's; a page that did not follow the run reads only
+                       that the walk fitted it, since the record keeps no
+                       second-walk fits. Once the record is read, the largest
+                       walk gap at the pattern follows (Q1's ruling (b)). -->
                   <td class="r num">{back ? rwpText(back.rwp) || "✓" : backDone.has(i) ? "✓"
-                    : cur === secondPass ? "…" : ""}</td>
+                    : cur === secondPass ? "…" : ""}{walkGap === null ? ""
+                    : ` · ${esdText(walkGap)} esd`}</td>
                 {/if}
+                <td>{fit ? startedFromAt(fit.rung, ranFromFirst) : ""}</td>
               </tr>
             {/each}
           </tbody>

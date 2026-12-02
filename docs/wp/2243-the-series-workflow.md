@@ -232,9 +232,11 @@ None open. Q4 is ruled (§ Rulings).
     saw the same loss staging 40 files (one coordinate of 40). Its cost is larger than one
     cell: with any coordinate missing the run passes no `x`, so the record holds none for
     any pattern and the axis reads "index".
-- [ ] 3c. The Run step's second-walk cell carries the walk gap beside that walk's Rwp, as
+- [x] 3c. The Run step's second-walk cell carries the walk gap beside that walk's Rwp, as
   Q1's ruling (b) (§ Rulings), honouring his note: "the two rwps should be close to each
-  other for easy comparison".
+  other for easy comparison". The second-walk column now sits next to the first walk's
+  Rwp, headed "Second walk Rwp (%) · gap"; each cell prints the record's largest sized
+  gap at its pattern over every path (`seriesresults.ts:gapAt`) once the record is read.
 - [x] 4. The Results step: the summary rows, the per-pattern table, the Plot list, the
   selected pattern's warnings, the series' warnings and the largest steps.
   `seriesresults.ts` reads the record. The list is headed "Values at <pattern>" and has
