@@ -38,6 +38,7 @@
   import { isShortcutTarget, type Command } from "../lib/palette";
   import { peakWindows, widestFwhm } from "../lib/peakwin";
   import Splitter from "../panels/Splitter.svelte";
+  import { FRAME_MIN, FRAME_MIN_HEIGHT, frameStacks } from "../lib/resize";
   import { modifier, runWords, toggleTitle } from "../lib/statusbar";
   import { follow, type EngineEvent, type RunState } from "../lib/stream";
   import { applyTheme, readChoice, resolveTheme, type ThemeChoice } from "../lib/theme";
@@ -240,9 +241,20 @@
   let modelShown = $state(0);
   /** the person has sized the panel: a workflow's own width no longer opens it */
   let sized = false;
-  /** the workflow's opening width, leaving the graphs the splitter's `keep` */
+  /** the workflow's opening width, leaving the graphs their floor */
   const opening = (id: WorkflowId) =>
-    panelWidth(id, appEl?.clientWidth || Infinity, MODEL_DEFAULT, 360);
+    panelWidth(id, appEl?.clientWidth || Infinity, MODEL_DEFAULT, FRAME_MIN.graphs);
+  /** The window's width, and whether it has dropped to one column, the graphs
+   *  above the model (WP-2214 row 250; the maintainer, 2026-12-02). */
+  let windowWidth = $state(0);
+  const stacked = $derived(frameStacks(windowWidth));
+  /** The model's height while stacked, or `null` for half the frame. The grip
+   *  turns with the layout and keeps a size per arrangement, so a height chosen
+   *  in a narrow window leaves the width chosen in a wide one alone. A stored
+   *  height is drawn under the frame's height less the graphs' floor, since the
+   *  Console opening or the window shortening leaves no drag to clamp it. */
+  let modelHeight = $state<number | null>(null);
+  let modelShownHeight = $state(0);
   let bottomHeight = $state(BOTTOM_DEFAULT);
   let appEl: HTMLDivElement | undefined = $state();
   let mainEl: HTMLDivElement | undefined = $state();
@@ -1048,12 +1060,16 @@
   });
 </script>
 
-<svelte:window onkeydown={keydown} onpagehide={pageHidden} />
+<svelte:window onkeydown={keydown} onpagehide={pageHidden} bind:innerWidth={windowWidth} />
 
-{#snippet sideIcon(side: "left" | "right" | "bottom", on: boolean)}
+<!-- stacked, the graphs' toggle draws the top half and the model's the bottom
+     strip, as the prototype's do (round 11) -->
+{#snippet sideIcon(side: "left" | "right" | "top" | "bottom", on: boolean)}
   <svg viewBox="0 0 16 16" aria-hidden="true">
     <rect x="1.5" y="2.5" width="13" height="11" rx="1.5" />
-    {#if side === "left"}
+    {#if side === "top"}
+      <rect class="fill" class:on x="2" y="3" width="12" height="5" /><path d="M1.5 8h13" />
+    {:else if side === "left"}
       <rect class="fill" class:on x="2" y="3" width="4.5" height="10" /><path d="M6.5 2.5v11" />
     {:else if side === "right"}
       <rect class="fill" class:on x="9.5" y="3" width="4.5" height="10" /><path d="M9.5 2.5v11" />
@@ -1067,7 +1083,7 @@
   <button class="ib" aria-pressed={showGraphs} disabled={!project || !showModel}
     onclick={toggleGraphs} aria-label={showGraphs ? "Hide the graphs" : "Show the graphs"}
     title="{showGraphs ? 'Hide' : 'Show'} the graphs&#10;{mod}1"
-    >{@render sideIcon("left", showGraphs)}</button>
+    >{@render sideIcon(stacked ? "top" : "left", showGraphs)}</button>
   <button class="mbtn wf" bind:this={wfButton} aria-haspopup="menu" aria-expanded={!!wfAt}
     disabled={!project} onclick={openWorkflows}>
     {workflow(wf).name}<svg class="chev" viewBox="0 0 16 16" aria-hidden="true"
@@ -1086,7 +1102,7 @@
   <button class="ib" aria-pressed={showModel} disabled={!project || !showGraphs}
     onclick={toggleModel} aria-label={showModel ? "Hide the model" : "Show the model"}
     title="{showModel ? 'Hide' : 'Show'} the model&#10;{mod}2"
-    >{@render sideIcon("right", showModel)}</button>
+    >{@render sideIcon(stacked ? "bottom" : "right", showModel)}</button>
 </header>
 
 <div class="main" bind:this={mainEl}>
@@ -1097,7 +1113,7 @@
       onnew={() => (newOpen = true)} onopen={open} onexample={openExample}
       onremove={removeRecent} />
   {:else}
-  <div class="app" bind:this={appEl}>
+  <div class="app" class:stacked bind:this={appEl}>
     {#if showGraphs}
       <section class="graphs" aria-label="Graphs">
         <div class="tabs" role="tablist" aria-label="Graphs">
@@ -1170,13 +1186,28 @@
          built yet keeps the Parameters panel's pending edits (and the recovery
          copy the effect above writes from them) -->
       <section class="model" class:gone={!showModel} aria-label="Model"
-        bind:offsetWidth={modelShown}
-        style:flex={showGraphs ? `0 1 ${modelWidth}px` : "1 1 auto"}>
+        bind:offsetWidth={modelShown} bind:offsetHeight={modelShownHeight}
+        style:flex={!showGraphs ? "1 1 auto"
+          : stacked ? (modelHeight === null ? null
+            : `0 1 min(${modelHeight}px, calc(100% - ${FRAME_MIN_HEIGHT}px))`)
+          : `0 1 ${modelWidth}px`}>
         {#if showGraphs && project}
-          <Splitter size={modelShown || modelWidth} grow="left" min={360} keep={360}
-            extent={() => appEl?.clientWidth ?? 0}
-            onsize={(size) => { modelWidth = size; sized = true; }}
-            onreset={() => { sized = false; modelWidth = opening(wf); }}
+          <!-- one grip, turned by the layout: along the model's left edge side
+               by side, along its top edge stacked, as today's page turns its
+               sash (WP-2123); each arrangement keeps its own size -->
+          <Splitter size={stacked ? modelShownHeight : modelShown || modelWidth}
+            grow={stacked ? "up" : "left"}
+            min={stacked ? FRAME_MIN_HEIGHT : FRAME_MIN.model}
+            keep={stacked ? FRAME_MIN_HEIGHT : FRAME_MIN.graphs}
+            extent={() => (stacked ? appEl?.clientHeight : appEl?.clientWidth) ?? 0}
+            onsize={(size) => {
+              if (stacked) modelHeight = size;
+              else { modelWidth = size; sized = true; }
+            }}
+            onreset={() => {
+              if (stacked) modelHeight = null;
+              else { sized = false; modelWidth = opening(wf); }
+            }}
             title="Drag to resize the panels; double-click resets them" />
         {/if}
         {#if wfSteps}
@@ -1459,6 +1490,30 @@
 
   .graphs + .model {
     border-left: 1px solid var(--line);
+  }
+
+  /* One column below `frameThreshold()` (WP-2214 row 250): the graphs above
+     the model, the grip along the model's top edge, half and half until a
+     drag says otherwise, as the prototype and today's page stack. */
+  .app.stacked {
+    flex-direction: column;
+  }
+
+  .app.stacked > .graphs {
+    min-height: 0;
+  }
+
+  /* `min-height: 0`, since a column flex item's automatic minimum is its
+     content's height, which let today's page's panel column take the whole
+     window (WP-2123) */
+  .app.stacked > .model {
+    flex: 0 0 50%;
+    min-height: 0;
+  }
+
+  .app.stacked > .graphs + .model {
+    border-left: 0;
+    border-top: 1px solid var(--line);
   }
 
   .bottom {
