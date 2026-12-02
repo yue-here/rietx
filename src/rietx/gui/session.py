@@ -2798,12 +2798,18 @@ class GuiSession:
         if doc is None:
             out["peaks"] = None
             return out
+        from .peaks import overruled_by_peak
+
         rows = []
-        for i, peak in enumerate(doc.peaks.peaks):
+        for i, (peak, overruled) in enumerate(
+                zip(doc.peaks.peaks, overruled_by_peak(doc), strict=True)):
             row = peak.model_dump(mode="json")
             row["index"] = i
             row["usable"] = peak.usable
             row["d"] = peak.d
+            # the picker's flags the person removed and the refits keep off,
+            # so a reader sees why the line was once left out (WP-2329)
+            row["overruled"] = overruled
             rows.append(row)
         out.update({
             "peaks": rows,
@@ -3020,6 +3026,14 @@ class GuiSession:
         each line gets exactly the reflections that reach the range at its own λ
         and that function's min-λ/max-λ frame translation is not restated.
 
+        **``absent`` is indices into these arrays, never positions** (WP-2329).
+        The candidate check reports its absent lines in its own frame, about
+        0.011° from these ticks on fluorapatite, so each is found by the
+        reflection it is (``LeBailValidation.predicted_but_absent_hkl``):
+        the primary line's tick in that reflection's orbit
+        (:func:`_absent_ticks`).  ``None`` where the candidate was never
+        checked or its check recorded no hkl.
+
         Not behind the 409: a read, like ``index_result`` beside it.
         """
         import numpy as np
@@ -3107,6 +3121,7 @@ class GuiSession:
             "two_theta": [round(float(v), 4) for v in tt[order]],
             "hkl": [[int(h) for h in row] for row in hkl[order]],
             "line": [int(v) for v in line[order]],
+            "absent": _absent_ticks(candidate, symbol, hkl[order], line[order]),
             "n_total": n_total,
             "n_returned": int(len(order)),
             # what was added to the Bragg positions to land them on the observed
@@ -4317,6 +4332,34 @@ def _summarize_extinction(result, token) -> dict:
     return {"status": "cancelled" if cancelled else "completed",
             "completed_stages":
                 [f"classes:{result.n_screened}/{result.n_classes}"]}
+
+
+def _absent_ticks(candidate, symbol: str, hkl, line) -> list[int] | None:
+    """Which of a candidate's ticks are the lines its check found absent.
+
+    ``hkl`` and ``line`` are the ticks as served.  Each absent line is the
+    reflection ``predicted_but_absent_hkl`` names, and its tick is the
+    primary line's tick in that reflection's orbit under the ticks' own
+    group ``symbol``, Friedel mates included: the check enumerated the
+    lattice's reflections at the primary wavelength, and an orbit is the
+    one identity both enumerations share (``generate_reflections`` keeps one
+    hkl per orbit).  A line thinned out of the ticks, or past their range, has
+    no index; the check's own count says how many there are.
+    """
+    import numpy as np
+
+    from ..crystallography.symmetry import reflection_orbits
+
+    check = candidate.lebail
+    if check is None or check.predicted_but_absent_hkl is None:
+        return None
+    wanted: set[tuple[int, int, int]] = set()
+    if check.predicted_but_absent_hkl:
+        for orbit in reflection_orbits(
+                symbol, np.asarray(check.predicted_but_absent_hkl, dtype=np.int64)):
+            wanted.update(tuple(int(v) for v in h) for h in orbit)
+    return [i for i, (h, ln) in enumerate(zip(hkl, line, strict=True))
+            if int(ln) == 0 and tuple(int(v) for v in h) in wanted]
 
 
 def _unpicked_note(candidate) -> str:
