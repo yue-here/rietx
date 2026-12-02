@@ -104,7 +104,6 @@ from rietx.optimize.least_squares import (
     run_least_squares,
 )
 from rietx.params.vector import VAR_PREFIX, AffineTie, ParameterTable
-from rietx.refine import _pawley_seed_cycles
 from rietx.strategy.staged import Stage
 from tests.test_backend_shim import STATES
 from tests.test_schemas import make_lab6
@@ -2147,10 +2146,8 @@ def _multi_state(mode: str = "rietveld"):
                                           data, mtable.tables, strict=True)]
         theta = mtable.x0()
         if mode == "pawley":
-            # the joint runner's seed (``multi._seed_joint_pawley``)
-            for m, t in zip(models, mtable.tables, strict=True):
-                m.lebail_update(t.decode(t.x0()),
-                                n_cycles=_pawley_seed_cycles(Stage("seed", [])))
+            # the joint runner's first stage (``multi._seed_joint_pawley``)
+            for m in models:
                 m.build_pawley_restraint()
             theta = np.concatenate([theta, *[m.pawley_x0() for m in models]])
         labels = list(mtable.free_paths) + _joint_aux_paths(models)
@@ -2300,10 +2297,8 @@ def _stage_boundaries(data, structure, instrument, stages, *, mode="rietveld",
         fresh = compile_model(structure, instrument, data, mode=mode,
                               moving_paths=set(table.moving_paths),
                               window_area_tol=WINDOW_AREA_TOL)
-        carried = False
         if model is not None and mode in ("lebail", "pawley"):
             _carry_lebail(model, fresh)
-            carried = True
         if mode == "pawley":
             fresh.build_pawley_restraint()
 
@@ -2340,10 +2335,6 @@ def _stage_boundaries(data, structure, instrument, stages, *, mode="rietveld",
         if mode == "lebail":
             model.lebail_update(table.decode(table.x0()),
                                 n_cycles=stage.lebail_cycles, tol=stage.lebail_tol)
-        elif mode == "pawley" and not carried:
-            model.lebail_update(table.decode(table.x0()),
-                                n_cycles=_pawley_seed_cycles(stage))
-            model.build_pawley_restraint()
 
         before = _frozen_signature(model)
         outcome = run_least_squares(model, table, max_iter=stage.max_iter)

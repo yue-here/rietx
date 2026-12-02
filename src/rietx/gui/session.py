@@ -3185,9 +3185,9 @@ class GuiSession:
         (absence-free lattice group unless a ``space_group`` from the extinction
         screen is given, one dummy atom), and the document's mode follows to
         a structure-free one — a Rietveld fit over a dummy atom is not a thing
-        to offer.  ``mode`` names which, ``"lebail"`` (the default) or
-        ``"pawley"``, which `/next`'s workflow sends: the maintainer ruled
-        Pawley its structure-free default on 2026-11-23 (WP-2240).
+        to offer.  ``mode`` names which, ``"pawley"`` (the default) or
+        ``"lebail"``: the maintainer ruled Pawley the structure-free default on
+        2026-11-23 (WP-2240), and WP-2062 moved this route's default to it.
         """
         self._require_idle()
         p = self._need_project()
@@ -3198,7 +3198,7 @@ class GuiSession:
                            code="NO_INDEX_RESULT", status=409)
         if body.get("candidate") is None:
             raise GuiError("'candidate' is required", where=["candidate"])
-        mode = body.get("mode") or "lebail"
+        mode = body.get("mode") or "pawley"
         if mode not in ("lebail", "pawley"):
             raise GuiError(f"mode {mode!r}: a cell adopts in 'lebail' or "
                            "'pawley' mode", where=["mode"])

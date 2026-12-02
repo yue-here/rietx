@@ -1843,6 +1843,19 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "pattern."
         ),
     ),
+    "ATOM_LABELS_RENAMED": HelpEntry(
+        title="Repeated atom label renamed on reading",
+        description=(
+            "Each atom of a phase needs its own label, because restraints, rigid "
+            "bodies, a series and an edit find an atom by its label. The file "
+            "states one label for two or more atoms of a phase. GSAS-II, GSAS and "
+            "FullProf name an atom by its number, and TOPAS writes a mixed site as "
+            "two sites with one name, so their files may do this. A CIF may not, "
+            "but nothing else in it named the label. The first atom keeps the "
+            "label, the second takes the suffix _2 and the third _3. No position, "
+            "occupancy or displacement changes."
+        ),
+    ),
     "BACKGROUND_ABSORPTION": HelpEntry(
         title="The background can imitate a refined parameter",
         description=(
@@ -3110,6 +3123,17 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "matrix."
         ),
     ),
+    "HISTORY_ATOM_REFERENCES_KEPT": HelpEntry(
+        title="Stored structure breaks an atom-naming rule",
+        description=(
+            "A new structure must give each atom of a phase its own label, and "
+            "each restraint must name an atom the phase has. A history written "
+            "by an earlier release can hold a structure that breaks one of these "
+            "rules. Loading reads it as stored, and a fit from it runs as it "
+            "always ran. The next edit refuses the structure until the label or "
+            "the restraint is put right."
+        ),
+    ),
     "HISTORY_CELL_TIE_CORRECTED": HelpEntry(
         title="Tied cell parameter in a history set to its source",
         description=(
@@ -3992,7 +4016,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "whose d-spacings agree in every cell of the space group are refined as one "
             "intensity instead, and their sums are in ReflectionState.merged_groups. A "
             "phase with a Stephens strain block, a peak equation, satellites or a "
-            "magnetic component keeps them apart, so they can reach this code there."
+            "magnetic component keeps them apart, so they can reach this code there. "
+            "Reflections of two phases at one position are reported too. No restraint "
+            "splits those, so their split is wherever the fit stopped."
         ),
     ),
     "PEAK_POSITION_AT_BOUND": HelpEntry(
@@ -5333,10 +5359,10 @@ STAGE_FIELD_HELP: dict[str, HelpEntry] = {
             "The most cycles of intensity partitioning that run before and after each "
             "solve in `lebail` mode. A Newton iteration of the partition counts as one "
             "cycle. The partition stops earlier once it meets `lebail_tol`, and at a "
-            "tolerance of 0 it runs exactly this many plain cycles. In `pawley` mode the "
-            "partition seeds the intensities on a stage that carries none in, in at "
-            "most three cycles, and the solve then refines them. The setting is "
-            "ignored in `rietveld` mode, where the intensities come from the structure."
+            "tolerance of 0 it runs exactly this many plain cycles. The setting is "
+            "ignored in `pawley` mode, where the solve refines every intensity from a "
+            "flat start, and in `rietveld` mode, where the intensities come from the "
+            "structure."
         ),
         default="25000",
         typical="leave as it is; set 3 with a tolerance of 0 for the fixed count of "
@@ -6321,10 +6347,9 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
         title="Le Bail cycles run",
         description=(
             "The cycles each partition of the stage ran, in order: before the solve, "
-            "then after it. A Newton iteration counts as one cycle. A Pawley seed is "
-            "the one entry. A stage whose solve "
+            "then after it. A Newton iteration counts as one cycle. A stage whose solve "
             "stopped has only the partition before it. It is empty where none ran: a "
-            "Rietveld stage, or a Pawley stage that carried its intensities in."
+            "Rietveld or a Pawley stage."
         ),
     ),
     "StageResult.lebail_settled": HelpEntry(

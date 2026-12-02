@@ -598,6 +598,15 @@ ROWS: tuple[Row, ...] = (
                   "Debye-Waller factor diverge at high Q; fires exactly when the smallest "
                   "eigenvalue is <= 0 (staged.check_adp_positive_definite)")),
     Row("AIR_SCATTER_UNDECLARED", "code"),
+    Row("ATOM_LABELS_RENAMED", "code", tier=1, ambiguity=1,
+        response="info",
+        responds=("nothing: no number moved; refer to the renamed atoms by their new "
+                  "labels"),
+        evidence=("arithmetic: fires exactly when a reader meets an atom label stated twice "
+                  "in one phase of a format that names atoms by number or reads no later "
+                  "reference to the label (gpx, EXP, pcr, inp, a CIF with no aniso or "
+                  "moment row naming it); renaming a repeat after the first changes no "
+                  "number, and a phase refuses the repeat otherwise (WP-2140)")),
     Row("BACKGROUND_ABSORPTION", "code"),
     Row("BACKGROUND_ORDER_AT_CAP", "code", tier=1, ambiguity=1,
         response="info",
@@ -1599,6 +1608,15 @@ ROWS: tuple[Row, ...] = (
                   "_harmonic_diagnostics); the harmonic is the caller's declaration")),
     Row("HIGH_CORRELATION", "code"),
     Row("HIGH_CORRELATION_OMITTED", "code"),
+    Row("HISTORY_ATOM_REFERENCES_KEPT", "code", tier=1, ambiguity=1,
+        response="info",
+        responds=("nothing: the node reads as stored and no number moves; rename the atom "
+                  "or repoint the restraint before an edit, which refuses until then"),
+        scope=("all",),
+        evidence=("a statement about the file: fires exactly when a stored node's structure "
+                  "fails Structure._check_atom_references, the check construction now runs "
+                  "(a repeated label, or a restraint naming an atom the phase lacks); the "
+                  "node is read as stored and nothing moves (WP-2140)")),
     Row("HISTORY_CELL_TIE_CORRECTED", "code", tier=1, ambiguity=1,
         response="info",
         responds="nothing to do: every fit of the stored model built the entry this way",
@@ -3494,9 +3512,12 @@ ROWS: tuple[Row, ...] = (
                   "private CW neutron showcase and three synthetics, no independent reference; "
                   "GSAS-II 5.8.4 starts a new Chebyshev at (1.0, 0, 0) (GSASIIdataGUI.py:2207, "
                   "inventory check)"),
-        grounds=("Read under seed=True, which the skill's Le Bail rule 5 passes, so on the "
-                 "default path (B12's ruling); the level travels as BackgroundChoice.seed_level "
-                 "(B12, ruled 2026-10-19)."),
+        grounds=("Read under seed=True, which the extinction screen's prefit passes "
+                 "whenever the caller's background is the preset's all-zero start "
+                 "(indexing/extinction.py), so on the default path, the GUI's extinction "
+                 "route included; the skill's Le Bail rule 5, which passed it too (B12's "
+                 "ruling), was dropped by WP-2062. The level travels as "
+                 "BackgroundChoice.seed_level (B12, ruled 2026-10-19)."),
         approved="2026-10-19"),
     Row("rietx.background.auto.HUMP_TRIGGER", "constant", tier=3, value=0.05,
         evidence=("v0.2: chosen on synthetics (tests/test_background_auto.py); WP-1130 F7: "
@@ -4858,6 +4879,36 @@ ROWS: tuple[Row, ...] = (
                  "task 6 has tested apertures 0.001 to 0.005 and the xi cap, as the review of "
                  "#1372 asks (the same stance as FD_STEP's row)."),
         approved="2026-11-17"),
+    Row("rietx.model.forward.HKL_INTENSITY_START_FLOOR", "constant", tier=3, value=1.0,
+        evidence=("the floor of flat_intensity_start, max(median(y_obs), 1.0), the flat start "
+                  "of every Le Bail and Pawley block and of report layer 0's Le Bail gap "
+                  "(WP-2062).  The flat form is practice, and 1.0 sits inside it: TOPAS starts "
+                  "each Pawley intensity at 1, GSAS-II at 100 (docs/practice.md); the median "
+                  "scaling is rietx's.  A Le Bail partition multiplies the start away in its "
+                  "first cycle, so there the floor only keeps a median of 0 from a 0/0 start.  "
+                  "A Pawley first stage also reads the start as each overlap group's restraint "
+                  "scale, and the floor binds on data under one count.  Measured 2026-12-02, a "
+                  "one-stage Pawley fit (background, zero, cell, widths) with pattern, sigma "
+                  "and background divided by the maximum count, the floor binding against the "
+                  "floor at 1e-30, and both against counts, on three families differing in "
+                  "instrument, real or simulated counts and overlap groups: synthetic lab "
+                  "fluorapatite, (6 0 2) off the data (tests/test_pawley.py); GSAS-II's lab "
+                  "FAP.XRA, four overlap groups; 11-BM NAC, synchrotron.  Rwp equal to 1e-6 on "
+                  "all three, every parameter within 8e-4, 7e-4 and 2e-3 esd of the counts "
+                  "fit.  Failing case, a cost: on NAC the binding floor took 55 iterations "
+                  "against 21.  The Cu-LaB6 x1e-3 and x1e-6 runs of 2026-12-01 compared the "
+                  "Le Bail seed with this start, and the max-1 screens (CPD corundum, a "
+                  "synthetic monoclinic cell) compared trees, so neither isolates the floor.  "
+                  "All development data; the reference is the counts fit, which verifies "
+                  "unit-independence and validates nothing"),
+        grounds=("A starting value with no stated source, on index_pattern's and the "
+                 "extinction screen's default paths since WP-2011 and WP-2076.  Kept on the "
+                 "mechanical ground (three families, the answer unmoved where it binds) and "
+                 "the judgement ground: no competent refiner is named who would act on the "
+                 "start's value, since the converged fit does not read it.  Tier 3, not 1: "
+                 "the start is a first stage's group restraint scale, in count units where "
+                 "the floor binds, the class WP-2311 Finding 4 names."),
+        approved="2026-12-02", approved_by="checked"),
     Row("rietx.model.forward.LEBAIL_INTENSITY_FLOOR", "constant", tier=1, value=1e-10,
         evidence=("numerical floor: keeps a partitioned intensity positive so the next cycle's "
                   "share of the point is defined; ten orders under one count, and the partition's "
@@ -4948,7 +4999,8 @@ ROWS: tuple[Row, ...] = (
                  "and is flagged PAWLEY_OVERLAP_UNRESOLVED rather than "
                  "split confidently.  The validation reads the group's sum, which the restraint "
                  "leaves free, and its readings did not move over 0.25-1.0; kept at 0.5 "
-                 "(WP-2011 ruling 3, 2026-10-28)."),
+                 "(WP-2011 ruling 3, 2026-10-28).  Since WP-2062 it also groups two phases' "
+                 "reflections for that flag alone, with no restraint row."),
         approved="2026-10-28"),
     Row("rietx.model.forward.PAWLEY_OVERLAP_LAMBDA", "constant", tier=3, value=1.0,
         evidence=("WP-0306, WP-1459: unit weight, per-group intensity scaling; Cu LaB6 (221)/(300) "
@@ -6378,19 +6430,6 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.refine.LOW_ANGLE_MIN_CHANNELS", "constant", value=10),
     Row("rietx.refine.LOW_ANGLE_UNMODELLED_RATIO", "constant", value=3.0),
     Row("rietx.refine.MAGNETIC_TICK_PURITY", "constant", value=0.05),
-    Row("rietx.refine.PAWLEY_SEED_CYCLES", "constant", tier=3, value=3,
-        evidence=("the fixed 3 of StageSpec:lebail_cycles before WP-1542, kept for the Pawley seed; "
-                  "under the default LM a 300-cycle seed against 3 moved 0.000 esd, 0.000 sigma and "
-                  "under 2e-8 of the largest intensity on #740's pattern, its 2 % scale, corundum "
-                  "and FAP, and a seed settled at 1e-5 moved 0.000 esd at identical evaluations (33, "
-                  "70, 53, 63) on the 2 % scale, corundum, 11-BM NAC and LaB6+cBN; fails under "
-                  "solver='trf' on FAP: 3 cycles stop at Rwp 8.17 % where 300 reach 7.87 % (LM "
-                  "7.86 %), 8.8 esd apart; the same bar holds under TRF on the other three (WP-1542, "
-                  "2026-11-05, macOS arm64); no stated source for the 3"),
-        grounds=("Kept at the count B11 (ruled 2026-10-19) left in place, because under the default "
-                 "solver a longer seed costs index validation, a default path, and moves nothing; "
-                 "the TRF failing case goes to WP-2062, which owns Pawley's bugs."),
-        approved="2026-10-19"),
     Row("rietx.refine.MODEL_FAR_FROM_DATA_RWP", "constant", tier=3, value=0.8,
         evidence=("WP-1028 (c): the zero-scale attractor converges at Rwp 0.99999, honest bad fits "
                   "sit at 0.2-0.5, the failures above it at 72.25 and 2.6e3 (docstring); gates "
@@ -7066,13 +7105,38 @@ ROWS: tuple[Row, ...] = (
                  "with the pick; kept at the measured value, untested beyond its one family (B12, "
                  "ruled 2026-10-19)."),
         approved="2026-10-19"),
-    Row("rietx.strategy.magnetic.SOLVE_MINIMUM_RTOL", "constant", tier=3, value=0.0001,
-        evidence=("WP-1327: no stated source, never measured; gates the reported n_minima count, "
-                  "not the pick"),
+    Row("rietx.strategy.magnetic.SOLVE_MINIMUM_MODULUS_SIGMA", "constant", tier=3, value=3.0,
+        evidence=("#1424 (ruled 2026-11-12: distinct minima counted by moduli, replacing "
+                  "SOLVE_MINIMUM_RTOL's Rwp test at 1e-4, never measured, which miscounted the "
+                  "two-site swap on 15/24 draws). Per site, |dm| > 3 combined esds at the "
+                  "ranking's windows; equal to report.schemas.MOMENT_SUPPORT_SIGMA (itself in "
+                  "the unaudited baseline), so an esd multiple and not a value placed on these "
+                  "fits. Synthetic k = 0 neutron P n m a: the two-site set (Mn1 4b, Mn2 4a, "
+                  "3.5/0.7 muB) records both assignments on 24/24 draws; a four-site set whose "
+                  "weak pair (0.6/0.3 muB beside 3.5) swaps under an exact c/2 symmetry has its "
+                  "two weak orderings 3.7-14 combined esds apart (best stop of each ordering; the "
+                  "closest draw clears 3 by 1.2x, and one draw is split at 2.98 / 3.02), "
+                  "0.052-0.089 of the largest |m|, overlapping the 0.058 one two-site group's "
+                  "starts spread by (a wrong class answering ~0.13 muB), so the 0.1 x largest "
+                  "|m| test this replaces counted them as one on 12/12 draws; the same set at "
+                  "0.45/0.45 is one minimum on 12/12; one assignment's stops also fall into a "
+                  "third group on 3 of 48 true-class cases in the probe's recorded stops. End to "
+                  "end at this rule (56 draws, macOS arm64 and x86-64 Linux): the grouping "
+                  "equals an offline replica of the rule on 320/320 calls; two-site both "
+                  "assignments 24/24, two-site B(Mn2) = 1.2 truth first 8/8, four-site weak "
+                  "0.6/0.3 both orderings 12/12, 0.45/0.45 one entry 12/12; where a third "
+                  "entry lands differs by platform, which assignments are recorded does not. "
+                  "Gates the reported n_minima, "
+                  "MagneticTrial.minima and the stopped-at-N-places caveat, never the pick (the "
+                  "lowest chi2 start wins); synthetic P n m a sets only, untested beyond them"),
         grounds=("Rare feature inside solve_magnetic, a pick verb whose whole ranking travels "
-                 "with the pick; kept at its value, which no family measured (B12, ruled "
-                 "2026-10-19)."),
-        approved="2026-10-19"),
+                 "with the pick. Two stops count as one minimum when every site's |m| agrees "
+                 "within the support test's esd multiple (equal to MOMENT_SUPPORT_SIGMA), a bar "
+                 "stated before these fits and not read off them; the count says the starts "
+                 "ended apart, not that the data choose between them. Provisional, untested "
+                 "beyond synthetic k = 0 neutron P n m a sets of two and four magnetic sites "
+                 "(the B12 clause, ruled 2026-10-19; this row ruled 2026-11-25)."),
+        approved="2026-11-25"),
     Row("rietx.strategy.magnetic.SOLVE_RELEASE_FRACTION", "constant", tier=3, value=0.05,
         evidence=("WP-1327: Ba6Co6 (GSAS-II Magnetic-III tutorial, not vendored), released from "
                   "the one-site leg: Rwp 0.08752 (the published answer) against 0.08952 flat; one "
@@ -8140,6 +8204,9 @@ ROWS: tuple[Row, ...] = (
     Row("ADP_NOT_POSITIVE_DEFINITE.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence="arithmetic: names three ways back to a defined tensor; picks none"),
     Row("AIR_SCATTER_UNDECLARED.suggestion", "suggestion", value=1),
+    Row("ATOM_LABELS_RENAMED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
+        evidence=("arithmetic: names the new labels the message lists, or the file edit "
+                  "that makes the rename unneeded; picks nothing")),
     Row("BACKGROUND_ABSORPTION.suggestion", "suggestion", value=1),
     Row("BACKGROUND_ORDER_AT_CAP.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("arithmetic: points at the finding that measures a too-flexible background "
@@ -8323,6 +8390,10 @@ ROWS: tuple[Row, ...] = (
     Row("HARMONIC_FRACTION.suggestion", "suggestion", value=1),
     Row("HARMONIC_HELD.suggestion", "suggestion", value=1),
     Row("HIGH_CORRELATION.suggestion", "suggestion", value=1),
+    Row("HISTORY_ATOM_REFERENCES_KEPT.suggestion", "suggestion", tier=1, ambiguity=1,
+        value=1,
+        evidence=("arithmetic: names the two repairs the message's finding admits and "
+                  "the verb that refuses until they are made; picks neither")),
     Row("HISTORY_EARLIER_TREE_SKIPPED.suggestion", "suggestion", tier=1, ambiguity=1,
         value=1,
         evidence=("arithmetic: names the skipped tree's line range, which is the whole of "
