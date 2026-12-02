@@ -520,8 +520,29 @@ what it costs here.
   starts, so a stage that reshapes the widths ends under groups for peaks it
   no longer draws. The user's second 41° fit stopped there. Built on
   `wp2317-stephens-early-stop`: the stage whose answer is final solves once
-  more on groups built at its answer, as R7 does for windows. Unruled; the
-  brief is the handover entry of 2026-12-02.
+  more on groups built at its answer, as R7 does for windows. The brief is
+  the handover entry of 2026-12-02 (R10 runner).
+  - **Ruled by Yue, 2026-12-02: A.** A Pawley fit's last stage solves once
+    more, at its own tolerance, when its solve changed which reflections
+    overlap. This is the one-solve re-solve, `f5acc0c68`'s mechanism; the
+    two-solve form is reverted. It lands although it misses the 1.2× cost
+    bar on contributor 2 (1.5× the base's wall clock): Yue chose parity
+    with the other programs, whose groups follow the final widths.
+- **R11 — how an S esd on the cone's face is reported.** Where a
+  reflection's strain variance σ² sits on the cone's face, the √ in its
+  width has no slope, and the solver's tangent reads σ² at a floor. That
+  floor sets 2 of the gate's 109 S esds outright and moves 4 more by 6-37 %.
+  The brief is the handover entry of 2026-12-02 (esd runner, PR #1953).
+  - **Ruled by Yue, 2026-12-02.** In Yue's words: "if the number is
+    meaningless and not useful for further work, we should not report it
+    and indicate that it cannot be reported". So an S esd set entirely by
+    the tangent's floor is reported absent, with a mark saying it cannot be
+    reported. This is the brief's option C with B's mark. The open task
+    below implements it.
+  - An esd the floor only partly moves keeps its number, with a mark.
+    Settled by Claude under the `at_bound` precedent (WP-1929: a row on its
+    bound keeps a marginal esd and says where it sits). This is not part of
+    Yue's text. Alternative: report it absent too.
 
 **Angles beyond the three WPs** (kept open, not yet measured):
 
@@ -784,8 +805,20 @@ what it costs here.
       square root's cusp at the face; interior cone rows and the √'s tangent
       cut the width stage 157 → 31 and 117 → 13 evaluations.*
 - [ ] The Stephens stage stops under stale Pawley overlap groups (R10). The
-      re-solve is built and measured on `wp2317-stephens-early-stop`; it lands
-      or is dropped on the maintainer's ruling (handover, 2026-12-02).
+      re-solve is built and measured on `wp2317-stephens-early-stop`.
+      *Ruled A by Yue 2026-12-02: the one-solve re-solve lands; the two-solve
+      commits are reverted.*
+- [ ] R11 as ruled: an S esd on the cone's face that the tangent's floor sets
+      is reported absent, with a mark saying it cannot be reported. Detect it
+      with one Jacobian at the answer, the floor lowered tenfold, in
+      `optimize/least_squares.py` where the covariance is formed (the
+      2026-12-02 esd entry's options B and C; that probe marked 6 of 109 S
+      esds at a 5 % threshold). An esd the floor sets moves as √ of the floor
+      (×0.32): that one is absent. An esd the floor only partly moves keeps
+      its number with a mark (settled by Claude under the `at_bound`
+      precedent, WP-1929; not part of Yue's text). The mark needs its writer
+      named at review (root CLAUDE.md, "A declared name is a claim"), an
+      audit row, a help entry and a manual sentence.
 - [ ] `backend="jax"` on the three bench cases once, under a runaway guard: wall,
       compile time, Rwp.
 - [ ] Skill: none until a fix lands. The interim advice (Pawley over Le Bail on a
