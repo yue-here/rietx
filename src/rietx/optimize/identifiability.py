@@ -199,8 +199,11 @@ def _without_intensity_block(J: np.ndarray, n_table: int,
     The block is banded, each intensity reaching only its own peak's window,
     so its normal matrix is factored sparse; a dense least squares on
     1 668 columns (11-BM NAC) would cost more than the solve's last step.
-    The restraint rows are part of the block's columns, as in the solve, so
-    an overlapped group's split is not a flat direction here.
+    The restraint rows are part of the block's columns, as in the solve.
+    They do not reach a split between two phases' coincident lines, which
+    carries no rows, nor a phase given none for the stage; a split near
+    exact coincidence leaves the matrix near-singular there, and only an
+    exactly singular one falls back to the dense least squares.
     """
     import scipy.sparse as sp
     from scipy.sparse.linalg import splu

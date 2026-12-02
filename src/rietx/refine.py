@@ -11057,10 +11057,10 @@ def _pawley_unresolved_diagnostics(model: CompiledModel,
 
     A group of **two phases' reflections** (``PawleyBlock.cross_groups``,
     WP-2062) is tested and reported the same way: no restraint splits it, and
-    its members' esds say the data cannot.  A cross group is a chain over
-    every phase's lines, so it can hold a phase's own group whole; that group
-    is then tested only as part of it, or one reflection would be reported
-    twice with two different sums.
+    its members' esds say the data cannot.  A phase's own group that shares
+    a column with a cross group is merged into it, whole or in part, so no
+    reflection is reported twice with two different sums.  A cross group's
+    sum mixes two phases, so its suggestion says it is a datum for neither.
     """
     pb = model.pawley
     if pb is None or pb.stderr is None or not (pb.groups or pb.cross_groups):
@@ -11068,8 +11068,17 @@ def _pawley_unresolved_diagnostics(model: CompiledModel,
     out: list[Diagnostic] = []
     intens = model.pawley_x0()
     cross = [set(cg) for cg in pb.cross_groups]
-    own = [g for g in pb.groups if not any(set(g) <= cg for cg in cross)]
-    for g in [*own, *pb.cross_groups]:
+    own: list[list[int]] = []
+    for g in pb.groups:
+        hit = [cg for cg in cross if cg & set(g)]
+        if not hit:
+            own.append(g)
+            continue
+        # one own group can bridge several cross groups: they become one
+        merged = set(g).union(*hit)
+        cross = [cg for cg in cross if not cg & set(g)] + [merged]
+    n_own = len(own)
+    for gi_, g in enumerate([*own, *(sorted(cg) for cg in cross)]):
         inten = intens[list(g)]
         sd = np.asarray(pb.stderr)[list(g)]
         rel = sd / np.maximum(np.abs(inten), 1e-10)
@@ -11088,7 +11097,10 @@ def _pawley_unresolved_diagnostics(model: CompiledModel,
             message=(f"{n_refl} reflections overlap too strongly to split. "
                      f"Their summed intensity ({total:.4g}) is determined, and "
                      f"{worst}"),
-            suggestion="Use the group's summed intensity as the datum.",
+            suggestion=("Use the group's summed intensity as the datum."
+                        if gi_ < n_own else
+                        "Quote the group's summed intensity with both phases "
+                        "named: it is a datum for neither phase alone."),
         ))
     return out
 

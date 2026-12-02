@@ -673,13 +673,15 @@ def test_pawley_intensity_centred_off_the_data_stays_bounded():
 def test_a_one_stage_pawley_fit_reads_the_flat_start_floor_nowhere(floor, monkeypatch):
     """WP-2062.  A Pawley block starts flat at ``flat_intensity_start``, the
     median count floored at ``HKL_INTENSITY_START_FLOOR``, and a one-stage
-    plan also reads that start as its off-data ridge's width (and its overlap
-    groups' scale, none here).  On issue #440's fluorapatite, whose (6 0 2) sits
-    past the data, the pattern, σ and background divided by the maximum count
-    put the median under 1, so the floor binds and the start sits above every
-    count.  With the floor at 1e-30 instead the start is the median, as in
-    counts.  Both must give the counts fit: the cell and widths to 1e-3 esd,
-    Rwp to 1e-6, the ridged intensity under the phase median."""
+    plan also reads that start as its overlap groups' scale (none here).  On
+    issue #440's fluorapatite, whose (6 0 2) sits past the data, the pattern
+    and σ divided by the maximum count put the median under 1, so the floor
+    binds and the start sits above every count.  With the floor at 1e-30
+    instead the start is the median, as in counts.  Both must give the counts
+    fit: the cell and widths to 1e-3 esd, Rwp to 1e-6, the ridged intensity
+    under the phase median.  The off-data ridge is 1.0 wide in both scaled
+    arms, ``PAWLEY_OFF_DATA_SCALE_FLOOR``'s doing, so this pins the start
+    alone."""
     from rietx import Structure
     from rietx.model import forward
     from rietx.strategy.staged import RefinementPlan, Stage
