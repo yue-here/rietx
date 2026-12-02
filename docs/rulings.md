@@ -68,7 +68,11 @@ log of the reversals is kept outside the repo; the trigger each one makes is wri
   names isn't really a rule, it just felt weird there." A wording note applies where it was
   given. Widening one is reading into his words a meaning they do not state, which his own
   instructions already send to him. A reported defect is different: its siblings are found
-  and fixed. Source: [WP-2227](wp/2227-the-gui-shows-how-a-refine-ran.md).
+  and fixed. A second reversal in the same area came on 2026-12-02: sessions had widened
+  his API-naming delegation (§ Delegations) to every name, and he kept it to the names it
+  was given for. So a ruling of his applies to the case it was given for, and widening one
+  goes to him. Source: [WP-2227](wp/2227-the-gui-shows-how-a-refine-ran.md),
+  [WP-2238](wp/2238-the-decision-funnel.md).
 
 ## Delegations
 
@@ -77,8 +81,9 @@ Claude, and listed under **Settled for you**.
 
 - **2026-11-23, Yue.** The names of the series declarations and the rest of the joint call,
   judged by Rules 4 and 5, with no weight on how many names a rename touches ("you make the
-  calls"). Sessions have since applied it to API names in general; he has not confirmed that
-  reading. Source: [WP-2300](wp/2300-a-series-declares-each-parameter.md),
+  calls"). On 2026-12-02 he confirmed it covers only these names. Any other public API name
+  with no standard term goes to him, under his own trigger for names on the main user
+  surface. Sessions between those dates had applied it to API names in general. Source: [WP-2300](wp/2300-a-series-declares-each-parameter.md),
   [WP-2305](wp/2305-the-joint-call-speaks-of-patterns.md).
 - **2026-11-22, Yue.** Changes to what a reader receives (printed results, reports,
   diagnostic text, result and report fields) are settled in their PR with a blind check. He
