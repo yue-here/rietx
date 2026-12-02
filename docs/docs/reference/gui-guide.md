@@ -271,7 +271,7 @@ run starts from, and the title line says so.
 The shaded band is where the curve may move when the free parameters refine.
 It is the curve's esd at each channel, taken through the whole covariance of
 every free parameter: equation {eq}`est-derived` of
-[Esds of derived quantities](../theory/estimation.md#esds-of-derived-quantities),
+[Esds of derived quantities](../theory/esds.md#esds-of-derived-quantities),
 with the background curve as the derived quantity. `rietx.gui.background`
 computes it. A free scale or Biso that trades against the background
 therefore widens it. The band is drawn at ±3 esd, and `×5` and `×20` draw it

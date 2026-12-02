@@ -91,7 +91,7 @@ A number copied from a paper needs its convention copied with it.
 `Statistics.esd_inflation` does not reach 1 even on a perfect fit.
 Perfectly white residuals land near 1.13, because same-sign neighbours happen by chance, so a value near that is no evidence of serial correlation.
 Lab data with unmodelled profile detail lands near 2 to 3.
-It is Bérar and Lelann's homogeneous correction, one scalar for every parameter ([Esds and the Bérar-Lelann inflation](../theory/estimation.md#esds-and-the-bérar-lelann-inflation)).
+It is Bérar and Lelann's homogeneous correction, one scalar for every parameter ([Esds and the Bérar-Lelann inflation](../theory/esds.md#esds-and-the-bérar-lelann-inflation)).
 Treat it as a measure of how correlated the residual is, and not as a calibrated per-parameter uncertainty.
 
 ### Which esd weighted the fit
