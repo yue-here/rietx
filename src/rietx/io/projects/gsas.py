@@ -1564,7 +1564,7 @@ def to_structure(model: GsasModel, *, phase: int | None = None,
             f"({chosen.name!r}) states the space-group symbol "
             f"{chosen.space_group!r}, which is not one this build resolves "
             f"({exc}).  The cell and sites are on `model.phases`") from exc
-    frozen: list[str] = []
+    frozen: list[int] = []
 
     rewrites: dict[str, tuple[str, list[str]]] = {}
     sites: list[dict] = []
@@ -1576,7 +1576,7 @@ def to_structure(model: GsasModel, *, phase: int | None = None,
         xyz = np.array([atom.x, atom.y, atom.z])
         movable = len(coordinate_basis(stabilizer_rotations(sg, xyz))) > 0
         if atom.refine_xyz and not movable:
-            frozen.append(atom.label)
+            frozen.append(i)       # by index: a label may repeat here
         sites.append(dict(
             label=atom.label, species=species, xyz=(atom.x, atom.y, atom.z),
             vary_xyz=atom.refine_xyz and movable,
@@ -1655,10 +1655,8 @@ def to_structure(model: GsasModel, *, phase: int | None = None,
                 message=(
                     f"{named}: {len(frozen)} site(s) carry GSAS's X refine "
                     f"flag but sit on fully fixed special positions "
-                    f"({', '.join(frozen)})."),
-                where=[f"phases.0.atoms.{i}.x"
-                       for i, a in enumerate(chosen.atoms)
-                       if a.label in frozen]))
+                    f"({', '.join(sites[i]['label'] for i in frozen)})."),
+                where=[f"phases.0.atoms.{i}.x" for i in frozen]))
         diagnostics.append(Diagnostic(
             level="info", code="GSAS_EXP_SCALE_NOT_COMPARABLE",
             message=(

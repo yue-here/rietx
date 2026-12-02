@@ -123,7 +123,7 @@ def test_a_stored_history_breaking_the_rule_opens_with_a_warning(
     notes: list = []
     tree = rx.RefinementTree.load(path / "history.jsonl", diagnostics=notes)
     (note,) = [d for d in notes if d.code == "HISTORY_ATOM_REFERENCES_KEPT"]
-    assert note.level == "warning" and said in note.message
+    assert note.level == "info" and said in note.message
     assert tree.head is not None
 
 
@@ -251,3 +251,11 @@ def test_a_recipe_stating_a_site_twice_is_refused(tmp_path):
     path.write_text('{"atoms": {"O1": {"x": 0}, "O1": {"x": 0.5}}}', encoding="utf-8")
     with pytest.raises(RecipeError, match="'O1' is stated twice"):
         _load(path)
+
+
+def test_a_cif_whose_moment_loop_names_a_repeated_label_is_refused(tmp_path):
+    path = tmp_path / "dup_moment.cif"
+    path.write_text(_CIF + "loop_\n_atom_site_moment.label\n_atom_site_moment.crystalaxis_x\n"
+                    "O1 1.0\n", encoding="utf-8")
+    with pytest.raises(ValueError, match=r"\['O1'\].*_atom_site_moment\.label"):
+        rx.Structure.from_cif(str(path))

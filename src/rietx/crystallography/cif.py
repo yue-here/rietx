@@ -761,14 +761,19 @@ _SITE_TAGS = ("_atom_site_label", "_atom_site.label",
 
 
 #: The loops this reader reads that name a site by its label, in both
-#: spellings: an anisotropic tensor and a magnetic moment.
+#: spellings: an anisotropic tensor, a magnetic moment, and the moment items
+#: rietx's own writer adds (``magcif.read_private_moment_items``).
 _SITE_REFERENCE_TAGS = ("_atom_site_aniso_label", "_atom_site_aniso.label",
-                        "_atom_site_moment_label", "_atom_site_moment.label")
+                        "_atom_site_moment_label", "_atom_site_moment.label",
+                        "_rietx_atom_site_moment.label")
 
 
-def _rename_repeated_labels(block, path: str, phase_name: str | None,
-                            diagnostics: list[Diagnostic] | None) -> None:
+def _rename_repeated_labels(block, path: str) -> list[tuple[int, str, str]]:
     """Give each atom site of ``block`` its own label, or refuse (WP-2140).
+
+    Returns the renames, ``(row, old, new)``; the caller says them as
+    ``ATOM_LABELS_RENAMED`` once the site list is final, since a site merged
+    or dropped later moves every index after it.
 
     The core dictionary makes ``_atom_site_label`` the key of its category, so
     a label stated twice breaks the file's own rule, and a phase refuses one
@@ -779,18 +784,18 @@ def _rename_repeated_labels(block, path: str, phase_name: str | None,
     (:data:`_SITE_REFERENCE_TAGS`), the file does not say which site that row
     belongs to, so the file is refused, naming the labels and the loop.
     """
-    from .twins import labels_renamed, renamed_repeats
+    from .twins import renamed_repeats
 
     for tag in ("_atom_site_label", "_atom_site.label"):
         column = block.find_values(tag)
         if len(column):
             break
     else:
-        return
+        return []
     labels = [gemmi.cif.as_string(column[k]) for k in range(len(column))]
     renames = renamed_repeats(labels)
     if not renames:
-        return
+        return []
     repeated = sorted({old for _, old, _ in renames})
     for tag in _SITE_REFERENCE_TAGS:
         named = {gemmi.cif.as_string(v) for v in block.find_values(tag)}
@@ -802,10 +807,9 @@ def _rename_repeated_labels(block, path: str, phase_name: str | None,
                 f"which site that row belongs to. Give every site its own "
                 f"label, in both loops, and read the file again.")
     for k, _, new in renames:
-        column[k] = new
-    if diagnostics is not None:
-        diagnostics.append(labels_renamed(
-            path, phase_name or (block.name.strip() or "phase_1"), renames))
+        # a column holds raw CIF tokens: quoted where the label needs it
+        column[k] = gemmi.cif.quote(new)
+    return renames
 
 
 def _block_tags(block) -> list[str]:
@@ -1014,7 +1018,7 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
     # would name the wrong cause (issue #1063, item 3)
     magcif.refuse_draft_tags(text, path)
     source = _structure_block(doc, path, diagnostics)
-    _rename_repeated_labels(source, path, phase_name, diagnostics)
+    renames = _rename_repeated_labels(source, path)
     small = _gemmi_or_value_error(
         lambda: gemmi.make_small_structure_from_block(source), path,
         "could not be read as a small-molecule CIF")
@@ -1326,6 +1330,15 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
                                       "CIF_SITE_MULTIPLICITY_DISAGREES"},
                 start=first_own, repeats=repeats)
         index = {a.label: k for k, a in enumerate(atoms)}
+        if renames:
+            # every rename is said, since a dropped repeat's own note names
+            # its new label; ``where`` holds the sites that are still there
+            from .twins import labels_renamed
+            renamed = labels_renamed(
+                path, phase_name or (small.name.strip() or "phase_1"), renames)
+            diagnostics.append(renamed.model_copy(update={"where": [
+                f"phases.0.atoms.{index[new]}.label"
+                for _, _, new in renames if new in index]}))
         for raw, (canonical, note, labels) in rewrites.items():
             diagnostics.append(Diagnostic(
                 level="info", code="CIF_SPECIES_NORMALISED",

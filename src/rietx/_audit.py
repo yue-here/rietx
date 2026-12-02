@@ -1594,9 +1594,9 @@ ROWS: tuple[Row, ...] = (
     Row("HIGH_CORRELATION", "code"),
     Row("HIGH_CORRELATION_OMITTED", "code"),
     Row("HISTORY_ATOM_REFERENCES_KEPT", "code", tier=1, ambiguity=1,
-        response="warning",
-        responds=("fit as before, or rename the atom or repoint the restraint and apply it "
-                  "with Refinement.edit"),
+        response="info",
+        responds=("nothing: the node reads as stored and no number moves; rename the atom "
+                  "or repoint the restraint before an edit, which refuses until then"),
         scope=("all",),
         evidence=("a statement about the file: fires exactly when a stored node's structure "
                   "fails Structure._check_atom_references, the check construction now runs "
@@ -8297,7 +8297,7 @@ ROWS: tuple[Row, ...] = (
     Row("HISTORY_ATOM_REFERENCES_KEPT.suggestion", "suggestion", tier=1, ambiguity=1,
         value=1,
         evidence=("arithmetic: names the two repairs the message's finding admits and "
-                  "the verb that applies them; picks neither")),
+                  "the verb that refuses until they are made; picks neither")),
     Row("HISTORY_EARLIER_TREE_SKIPPED.suggestion", "suggestion", tier=1, ambiguity=1,
         value=1,
         evidence=("arithmetic: names the skipped tree's line range, which is the whole of "

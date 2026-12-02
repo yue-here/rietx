@@ -1769,7 +1769,7 @@ def to_structure(model: Gsas2Model, *, phase: str | int | None = None,
     carried, texture_notes = _gsas2_texture(model, chosen, sg, named)
 
     rewrites: dict[str, tuple[str, list[str]]] = {}
-    frozen: list[str] = []
+    frozen: list[int] = []
     sites: list[dict] = []
     for i, atom in enumerate(chosen.atoms):
         species = _isotope_species(chosen, atom.species, named)
@@ -1785,7 +1785,7 @@ def to_structure(model: Gsas2Model, *, phase: str | int | None = None,
         movable = len(coordinate_basis(stabilizer_rotations(
             sg, np.array([atom.x, atom.y, atom.z])))) > 0
         if atom.refine_xyz and not movable:
-            frozen.append(atom.label)
+            frozen.append(i)       # by index: a label may repeat here
         sites.append(dict(
             label=atom.label, species=species, xyz=(atom.x, atom.y, atom.z),
             vary_xyz=atom.refine_xyz and movable,
@@ -1865,10 +1865,8 @@ def to_structure(model: Gsas2Model, *, phase: str | int | None = None,
                 message=(
                     f"{named}: {len(frozen)} site(s) carry GSAS-II's X refine "
                     f"flag but sit on fully fixed special positions "
-                    f"({', '.join(frozen)})."),
-                where=[f"phases.0.atoms.{i}.x"
-                       for i, a in enumerate(chosen.atoms)
-                       if a.label in frozen]))
+                    f"({', '.join(sites[i]['label'] for i in frozen)})."),
+                where=[f"phases.0.atoms.{i}.x" for i in frozen]))
         diagnostics.append(Diagnostic(
             level="info", code="GSAS2_GPX_SCALE_NOT_COMPARABLE",
             message=(

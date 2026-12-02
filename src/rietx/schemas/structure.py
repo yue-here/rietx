@@ -1595,7 +1595,7 @@ class Phase(_InheritsDeclaredDefaults):
         and each lookup then picks one of them without saying which.  A stored
         document opens anyway (:data:`~rietx.schemas.common.STORED_DOCUMENT`),
         since a history written before this rule may hold one;
-        ``RefinementTree.load`` says so as ``HISTORY_LABELS_REPEATED``.
+        ``RefinementTree.load`` says so as ``HISTORY_ATOM_REFERENCES_KEPT``.
         """
         if not reading_stored_document(info):
             self._refuse_repeated_labels()

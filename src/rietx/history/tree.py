@@ -190,8 +190,9 @@ def _stored_atom_references(pending: Sequence[Any]) -> list[Diagnostic]:
     rule may hold one, and an old file always opens, so its reader skips both
     checks (:data:`~rietx.schemas.common.STORED_DOCUMENT`) and this says so,
     once per finding, as ``HISTORY_ATOM_REFERENCES_KEPT``.  Nothing is
-    repaired: a fit of such a node runs as it always ran, and the next edit
-    refuses until the structure is put right.
+    repaired and no number moves: a fit of such a node does what it did before
+    this release, and the next edit refuses until the structure is put right.
+    ``info``, since the finding guards no result number.
     """
     found: dict[str, list[str]] = {}
     for item in pending:
@@ -206,13 +207,13 @@ def _stored_atom_references(pending: Sequence[Any]) -> list[Diagnostic]:
         held = (f"node {nodes[0]}" if len(nodes) == 1 else
                 f"{len(nodes)} nodes, {nodes[0]} to {nodes[-1]}")
         out.append(Diagnostic(
-            level="warning", code="HISTORY_ATOM_REFERENCES_KEPT",
+            level="info", code="HISTORY_ATOM_REFERENCES_KEPT",
             message=(f"this history's structure in {held} breaks a rule a new "
                      f"structure is held to, and is read as stored: {message}."),
-            suggestion=("Fit as before, or put the structure right: give each "
-                        "atom of a phase its own label and point each restraint "
-                        "at an atom the phase has, then apply it with "
-                        "Refinement.edit, which refuses until it is."),
+            suggestion=("To edit this structure, first give each atom of a "
+                        "phase its own label and point each restraint at an "
+                        "atom the phase has, then apply it with "
+                        "Refinement.edit, which refuses until then."),
             value=float(len(nodes))))
     return out
 

@@ -370,9 +370,10 @@ def _load(source: str | Path | dict) -> dict:
     except _RepeatedKey as exc:
         raise RecipeError(
             f"{path}: the key {exc.args[0]!r} is stated twice in one object. "
-            f"A recipe keys each site by its label, and a JSON reader keeps "
-            f"only the last of two equal keys, so one of the two would be "
-            f"dropped without a word. Give each its own key") from None
+            f"A JSON reader keeps only the last of two equal keys, so one of "
+            f"the two would be dropped without a word; a recipe keys each "
+            f"site by its label, so two sites with one label are this case. "
+            f"Give each its own key") from None
     except json.JSONDecodeError as exc:
         raise RecipeError(
             f"{path}: not valid JSON — {exc.msg} at line {exc.lineno} "
