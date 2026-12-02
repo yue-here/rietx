@@ -1172,6 +1172,12 @@ class CompiledPhase:
     # branch on where a phase's intensities come from reads this, never
     # ``CompiledModel.mode``, which stays the fit's.
     mode: str = "rietveld"
+    # an hkl phase's held |F|² (``Phase.extracted_intensities``, PONKCS), one
+    # per reflection of this list, read in place of the structure factor by
+    # ``_nuclear_f2``; ``mode`` stays "rietveld", so the phase takes the scale,
+    # Lp, absorption, texture and every column a Rietveld phase takes.  ``None``
+    # for every other phase.
+    f2_table: np.ndarray | None = None
     # primary-line 2θ and estimated FWHM at compile, kept for Pawley overlap
     # grouping (None outside pawley mode)
     tt_primary: np.ndarray | None = None  # (N,)
@@ -2343,6 +2349,10 @@ class CompiledModel:
         written over.
         """
         cp = self.phases[ip]
+        if cp.f2_table is not None:
+            # an hkl phase's held table (PONKCS): a constant of the stage,
+            # lifted onto the backend like any frozen factor
+            return get_backend().asarray(cp.f2_table, dtype=np.float64)
         f2 = structure_factors_squared(
             cp.reflections.hkl, d, cp.sites,
             *self._site_values(ip, values, cell))
@@ -2635,6 +2645,34 @@ class CompiledModel:
         is the off state and the pre-WP-1343 code path.
         """
         return self.phases[ip].batch_mag is not None
+
+    def rietveld_factor(self, ip: int, values: dict[str, float]) -> np.ndarray:
+        """m·Lp·A·R per reflection of phase ``ip`` on the primary line.
+
+        What :meth:`phase_peaks`' Rietveld branch multiplies scale·|F|² by on
+        line 0 (whose weight is locked at 1): the multiplicity, the Lorentz-
+        polarisation factor, the specimen absorption and the surface
+        roughness, at ``values``.  Preferred orientation, texture, extinction
+        and a peak equation's intensity factor are left out, being properties
+        of a specimen's |F|² rather than of the instrument.  Read in any mode,
+        so a Pawley phase's refined intensities divide by it into an hkl
+        phase's |F|² (``Refinement.extracted_phase``, PONKCS); a test holds it
+        equal to the branch it restates.
+        """
+        cp = self.phases[ip]
+        cell = tuple(values[f"phases.{ip}.cell.{k}"]
+                     for k in ("a", "b", "c", "alpha", "beta", "gamma"))
+        lams = [float(v) for v in self.line_lambdas(values)]
+        _d, tt_lines = self._cell_block(cp, cell, lams)
+        tt = np.asarray(tt_lines[0], dtype=np.float64)
+        out = (np.asarray(cp.reflections.multiplicity, dtype=np.float64)
+               * np.asarray(lorentz_polarization(
+                   tt, values["instrument.polarization"]), dtype=np.float64)
+               * np.asarray(self._absorption(tt), dtype=np.float64))
+        rough = self._roughness_factor(tt, values)
+        if rough is not None:
+            out = out * np.asarray(rough, dtype=np.float64)
+        return out
 
     def phase_peaks(self, ip: int, values: dict[str, float],
                     hkl_intensity: np.ndarray | None = None,
@@ -5579,6 +5617,12 @@ def compile_model(structure: Structure, instrument: Instrument, pattern: Pattern
     pmodes = phase_modes(structure, mode)
     for ip, phase in enumerate(structure.phases):
         pm = pmodes[ip]
+        # an hkl phase (PONKCS) is drawn as a Rietveld phase whose |F|² is a
+        # held table; ``phase_modes`` names it apart only for the force-fix
+        extracted = pm == "extracted"
+        if extracted:
+            pm = "rietveld"
+            _refuse_extracted(phase, ip, instrument)
         cell = phase.cell.lengths_angles()
         # The phase's own operation list when it carries one: a child cell
         # whose glide translation is a quarter (a k ≠ 0 superstructure) has no
@@ -5891,6 +5935,9 @@ def compile_model(structure: Structure, instrument: Instrument, pattern: Pattern
         # same reason: correctness rests on input equality alone
         cp.scalar_cache = {}
         cp.mode = pm
+        if extracted:
+            cp.f2_table = _extracted_f2(phase, ip, refl, cell, lams[0],
+                                        tt_min, tt_max)
         if pm in ("lebail", "pawley"):
             cp.hkl_intensity = np.full(n, max(float(np.median(y_obs)), 1.0))
             # a Le Bail partition solves each group as one variable (WP-2316)
@@ -6004,6 +6051,51 @@ def compile_model(structure: Structure, instrument: Instrument, pattern: Pattern
                                else window_slack_deg),
         inst_shift=inst_shift,
     )
+
+
+def _refuse_extracted(phase, ip: int, instrument) -> None:
+    """Refuse an hkl phase (``intensities="extracted"``) where its table
+    cannot stand in for |F|²: a moment or a propagation vector, whose
+    intensities the table holds no row for."""
+    if phase.magnetic_symmetry is not None or phase.propagation_vector is not None:
+        raise ValueError(
+            f"phases.{ip} ({phase.name!r}) holds extracted intensities and "
+            "declares a magnetic model; a held |F|² table has no magnetic or "
+            "satellite row.  Drop the magnetic model, or fit the phase from "
+            "its structure")
+
+
+def _extracted_f2(phase, ip: int, refl, cell, lam0: float, tt_min: float,
+                  tt_max: float) -> np.ndarray:
+    """The held |F|² of an hkl phase, one per reflection of ``refl``.
+
+    Matched by hkl as the phase's own reflection list writes it.  A reflection
+    the table lacks is refused when its primary-line Bragg angle lies on the
+    fitted data, since its intensity is unknown there; one generated only for
+    the margin past either end (a peak whose tail reaches in) is drawn at zero.
+    """
+    table = phase.extracted_intensities
+    lookup = {tuple(int(v) for v in h): float(f)
+              for h, f in zip(table.hkl, table.f_squared, strict=True)}
+    tt0 = refl.two_theta(cell, lam0)
+    out = np.zeros(len(refl), dtype=np.float64)
+    missing = []
+    for k, h in enumerate(refl.hkl):
+        key = tuple(int(v) for v in h)
+        value = lookup.get(key)
+        if value is not None:
+            out[k] = value
+        elif np.isfinite(tt0[k]) and tt_min <= tt0[k] <= tt_max:
+            missing.append((key, float(tt0[k])))
+    if missing:
+        shown = ", ".join(f"{h} at {t:.2f}°" for h, t in missing[:4])
+        raise ValueError(
+            f"phases.{ip} ({phase.name!r}) holds extracted intensities with no "
+            f"row for {len(missing)} reflection(s) on the fitted data ({shown}"
+            f"{', ...' if len(missing) > 4 else ''}).  The table covers the "
+            "range it was extracted over: fit within that range, or extract "
+            "the intensities again over this one")
+    return out
 
 
 def _refuse_peak_equations(phase, ip: int, mode: str) -> None:

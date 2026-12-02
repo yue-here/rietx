@@ -1314,6 +1314,59 @@ class ParentCell(Base):
     strain: list[Parameter] = Field(default_factory=list)
 
 
+class ExtractedIntensities(Base):
+    """An hkl phase's per-reflection |F|², held while its scale refines.
+
+    Scarlett & Madsen (2006), Powder Diffr. 21, 278: where an unknown phase
+    indexes but has no structure, "empirical structure factors" measured from
+    a pattern in which it is the main phase take the place of computed ones,
+    and the phase's peaks are scaled as one entity (p. 279).  rietx builds the
+    table from a Pawley fit (:meth:`rietx.Refinement.extracted_phase`), with
+    the multiplicity, the Lorentz-polarisation factor, the specimen
+    absorption and the surface roughness of the primary line divided out, so
+    the table enters the forward model where ``|F|²`` does.
+
+    ``hkl`` are the reflections as the phase's own reflection list writes
+    them, one row per Laue orbit; ``f_squared`` is on an arbitrary scale,
+    which is why a weight fraction needs ``cell_mass``.  ``cell_mass`` is
+    the calibrated (ZM)_α of the paper's eq. 9 (PONKCS), in g/mol per cell
+    on the table's own scale.  It has no physical meaning, and it belongs
+    to this table: an intensity table extracted again needs a new
+    calibration (:meth:`rietx.Refinement.calibrate_cell_mass`).  ``None``
+    leaves the phase out of the weight fractions, as a Pawley phase is.
+    ``calibration`` is the calibration's own record, one line written by the
+    verb, so a weight fraction built on the constant says where it came
+    from.
+    """
+
+    hkl: list[tuple[int, int, int]]
+    f_squared: list[float]
+    cell_mass: float | None = None
+    cell_mass_stderr: float | None = None
+    calibration: str | None = None
+
+    @model_validator(mode="after")
+    def _consistent(self) -> "ExtractedIntensities":
+        if len(self.hkl) != len(self.f_squared):
+            raise ValueError(
+                f"extracted intensities carry {len(self.hkl)} hkl rows and "
+                f"{len(self.f_squared)} f_squared values; they pair row by row")
+        if not self.hkl:
+            raise ValueError("extracted intensities carry no reflection")
+        if len(set(self.hkl)) != len(self.hkl):
+            raise ValueError("extracted intensities list an hkl twice")
+        bad = [v for v in self.f_squared if not (math.isfinite(v) and v >= 0.0)]
+        if bad:
+            raise ValueError(
+                f"extracted f_squared must be finite and >= 0; got {bad[:3]}")
+        if self.cell_mass is not None and not (math.isfinite(self.cell_mass)
+                                               and self.cell_mass > 0.0):
+            raise ValueError(
+                f"a calibrated cell_mass must be finite and > 0; got "
+                f"{self.cell_mass}")
+        return self
+
+
 class Phase(_InheritsDeclaredDefaults):
     """A crystalline phase: symmetry, cell, atoms, scale, sample broadening."""
 
@@ -1373,7 +1426,15 @@ class Phase(_InheritsDeclaredDefaults):
     # structure-free, so the field changes nothing there, except that a
     # ``"pawley"`` phase in a Le Bail fit is refused before any work
     # (``schemas.common.phase_modes``).
-    intensities: Literal["structure", "pawley"] = "structure"
+    # ``"extracted"`` (PONKCS, Scarlett & Madsen 2006) holds the per-reflection
+    # |F|² of ``extracted_intensities`` fixed while the scale refines, so the
+    # phase is drawn as a Rietveld phase whose |F|² is that table.  Its atoms
+    # (a Le Bail dummy) and extinction are force-fixed; its scale, cell, widths
+    # and texture refine.  Rietveld fits only.
+    intensities: Literal["structure", "pawley", "extracted"] = "structure"
+    # The table an ``"extracted"`` phase holds, with its calibrated cell mass.
+    # Present exactly when ``intensities == "extracted"``.
+    extracted_intensities: ExtractedIntensities | None = None
     # Primary-extinction coefficient (Sabine model, model/extinction.py), the
     # squared mosaic-block size D² in µm² (WP-1451).  Attenuates the strong
     # low-angle reflections of a well-crystallised sample: each reflection's
@@ -1864,6 +1925,29 @@ class Phase(_InheritsDeclaredDefaults):
     def _nonempty(self) -> "Phase":
         if not self.atoms:
             raise ValueError(f"phase {self.name!r} has no atoms")
+        return self
+
+    @model_validator(mode="after")
+    def _extracted_has_its_table(self) -> "Phase":
+        has = self.extracted_intensities is not None
+        if self.intensities == "extracted" and not has:
+            raise ValueError(
+                f"phase {self.name!r} declares intensities='extracted' with no "
+                "extracted_intensities table.  The table comes from a fit: fit "
+                "the phase with intensities='pawley', then call "
+                "Refinement.extracted_phase(name); to extract intensities in "
+                "this fit, use intensities='pawley'")
+        if has and self.intensities != "extracted":
+            raise ValueError(
+                f"phase {self.name!r} carries extracted_intensities but declares "
+                f"intensities={self.intensities!r}, which would not read them.  "
+                "Set intensities='extracted' to hold them, or drop the table")
+        if self.intensities == "extracted" and self.extinction is not None \
+                and (self.extinction.value != 0.0 or self.extinction.vary):
+            raise ValueError(
+                f"phase {self.name!r} holds extracted intensities, which already "
+                "carry the extinction of the specimen they came from; set "
+                "extinction=None")
         return self
 
     @model_validator(mode="after")
