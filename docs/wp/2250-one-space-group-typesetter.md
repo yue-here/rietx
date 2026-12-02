@@ -110,8 +110,8 @@ No flag, threshold or automatic action. The change is a refactor of display code
   `docs/milestones/gui-overhaul.md` § Owed to the port, from WP-2126's leftovers.
 - [x] A corpus of every symbol the package spells, `tests/data/gui/space_group_symbols.json`,
   written by `tests/test_gui_space_groups.py` from gemmi's table and the derived extinction
-  symbols, and replayed by `gui/src/lib/spacegroup.test.ts` through frozen copies of both old
-  functions and the kept one.
+  symbols, and replayed by `gui/src/lib/spacegroup.test.ts` (the kept function against a frozen
+  copy of itself) and `gui/src/SpaceGroup.test.ts` (the component against a frozen copy).
 - [x] `typesetSpaceGroup` takes `mergeItalics`; `SpaceGroup.svelte` calls it; `symbolTokens`
   and its tests go; the dist is rebuilt.
 - [x] Before and after screenshots of every place in the table, compared pixel for pixel, and
@@ -150,9 +150,10 @@ and the symbol's row at 4x below it.
    print sets a symbol. The ruling deletes `mergeItalics`.*
 2. **Where the setting goes.** `R -3 c:H` ends in `:H` set small in the serif face in the
    headers (`q2-header-next.png`). On the start screen and in the New project dialog it is `:H`
-   in the muted colour and the window's sans face (`q2-start-next.png`). Your rulings say both
-   "kept, small, after the symbol" (2026-11-07, WP-2126) and "beside the symbol rather than
-   typeset" (2026-11-08, WP-2131). *Lean: small in the serif face, the 11-07 form.*
+   in the muted colour and the window's sans face (`q2-start-next.png`). The two WPs read
+   your rulings differently: WP-2126's code reads those of 11-06 and 11-07 as "kept, small,
+   after the symbol", and WP-2131's reads that of 11-08 as "beside the symbol rather than
+   typeset". *Lean: small in the serif face, the 11-07 form.*
 3. **One `.sg` look.** Four stylesheets draw the symbol (Context, item 3). They differ in how the
    bar sits over a rotoinversion (a drawn rule against an overline), in letter spacing and in
    the subscript's size. One component with one sheet would follow from questions 1 and 2, and
