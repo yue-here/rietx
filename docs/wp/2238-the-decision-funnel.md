@@ -1,6 +1,6 @@
 # WP-2238 — The decision funnel: fewer calls reach the maintainer, and each ruling is reused
 
-Milestone: unscheduled · Status: 🔄 2026-12-02 — claimed by @yue-here (part 2, the rulings register)
+Milestone: unscheduled · Status: 🔄 2026-12-02 — renamed the decision funnel; the rulings register (part 2) landed as docs/rulings.md; parts 3-6 not built
 Track: The repo's own process
 Depends on: 2009 soft (owns the rulebook cleanup this plan feeds)
 Priority: P2 2026-11-21 — the maintainer's attention is the scarcest resource in the workflow, and 11 settled calls were reversed in three weeks
@@ -250,6 +250,59 @@ week fall; the share answered without a request for background rises; the revers
 the audit sample stays under the pre-change rate; no wait is stale (a test).
 
 ## Handover log
+
+- **2026-12-02** — The maintainer's standing rulings now have one place a session can find
+  them: `docs/rulings.md`, the project half of what he now calls the decision funnel. It
+  lists the triggers this project adds, the calls he has left to Claude, and about thirty
+  rulings that decide cases beyond their own WP, each quoting his words with a link to where
+  he gave them. Before this, the triggers lived only in Claude's memory, which subagents and
+  ghostshift runners cannot read. The blind check found that a third of the first draft's
+  entries said more than their source. The common faults were a Claude settlement or a
+  Claude reading presented as his ruling, and one WP's pick widened into a principle. Those
+  are now corrected, and the same fault in older memory notes is worth his eye (one
+  question below).
+
+  *Done.* WP-2238 renamed "The decision funnel" (file, title, index) at his request.
+  `docs/rulings.md`: § Triggers, § Delegations, § Standing rulings by area, a pointer to each
+  rulebook that holds its own rulings (generality.md, `gui/STYLE.md`, series.md,
+  parametric.md, the magnetic path's issue #1075), and § Promoted for rulings now in
+  DESIGN-RULES.md or the root CLAUDE.md. Readers: `/wp-start` step 7, `/pr-review`'s batch,
+  `/issue-review`'s batch; writer: `/wp-handover` step 9. `test_docs_consistency.py` gains two
+  tests: each quote in an entry is found in a file the entry links (code spans and
+  unbalanced quote marks handled), and the file stays under 20 KB. `ci.yml`'s PLANNING set
+  includes it. Memory: the reversal log stays there (his instructions name memory) and now
+  points to § Triggers; a note records the term.
+
+  *Settled by Claude, checked blind.* Standing rulings only, not one line per marker (about
+  500 markers, most deciding one WP's own options). The marker test became the quote test
+  plus the cap. Rulebooks that state their own rulings get a pointer. No root CLAUDE.md line.
+  Cap 20 KB against 14.7 KB. The rename is a clear call. The blind checker (Opus, given the
+  evidence and not the picks) chose the same on six of seven; on the seventh it found the
+  draft restating generality.md and Rule 5, and those became pointers. It also asked for
+  the `/wp-handover` writer clause, added.
+
+  *Review.* `/code-review high --fix`: three nits, all fixed (5a5b4b4cc). The quote check
+  read code-span strings as his words; unbalanced quote marks paired the wrong spans; plan
+  part 2 still described the unbuilt design. That commit also carried the WP-2006 inherited
+  entry. The blind check's sixteen entry faults fixed in 6c3cc4565.
+
+  *Measured.* Fast selection (`-m "not slow" -n auto --dist loadgroup`, worktree .venv `[dev]`,
+  macOS arm64, no other suite running), on 5a5b4b4cc: 16541 passed, 475 skipped, 31 xfailed,
+  about 10-11 min. Two tests added; no base count was taken on this tree, so CI's run is the
+  comparison for the +2. Added tests: 0.05 s together. The survey agent cost about 360k
+  tokens, the blind check about 200k.
+
+  *Gotchas.* The survey's line numbers drift; entries link files, not lines. The root
+  CLAUDE.md's closing-stage sentence was flagged as stale by the survey and is not: it
+  describes the stage when a plan runs it. WP-2009 is closed, so a rulebook finding has no
+  open owner.
+
+  *Generality.* Not dispatched: `_audit.py` untouched and no heuristic added.
+
+  Next: the maintainer answers whether "you make the calls" covers API names in general.
+  Then part 5 (a settled call records the subtractive option), since the hindcast found
+  that the missing option, not the routing, made most past settlements wrong. Parts 3, 4
+  and 6 after; the month-on acceptance figures fall due about 2026-12-22.
 
 - **2026-11-29** — A search now has its own evidence rule. The maintainer ruled that
   exploratory work (indexing, structure solution) needs more of rietx's own tuned
