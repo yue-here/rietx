@@ -3466,8 +3466,8 @@ class Refinement:
                 candidate._check_atom_references()
             except ValueError as exc:
                 raise ValueError(
-                    f"this model names an atom it does not have, so the edit is "
-                    f"refused rather than recorded: {exc}") from None
+                    f"this model names its atoms in a way a structure may not, "
+                    f"so the edit is refused rather than recorded: {exc}") from None
         # No magnetic-group judgement here: ``edit`` receives refined state
         # plus one change (the GUI's funnel for every model edit), which is the
         # case :func:`_refined_state` exists for (issue #597).
