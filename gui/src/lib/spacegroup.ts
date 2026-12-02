@@ -9,6 +9,11 @@
  *
  * The output is tokens, so the panel renders them with elements and the
  * function stays testable without a DOM.
+ *
+ * Every typeset symbol in the GUI comes from here (WP-2250): the Parameters
+ * headers, the Judge step and `SpaceGroup.svelte` (the start screen, the New
+ * project dialog). `lib/symmetry.ts:symbolTokens` parsed the same grammar for
+ * the last two until WP-2250 removed it.
  */
 export type SgToken =
   | { kind: "italic"; text: string }
@@ -27,8 +32,16 @@ function piece(token: string): SgToken[] {
   return [{ kind: "italic", text: token }];
 }
 
-export function typesetSpaceGroup(symbol: string): SgToken[] {
-  const [main, ext] = symbol.trim().split(":", 2);
+/**
+ * `mergeItalics: false` draws one italic run per word (`<i>F</i><i>m</i>`),
+ * as the start screen and the New project dialog have since WP-2131. The
+ * font kerns inside a run, so the two differ by a fraction of a pixel. Which
+ * one every place draws waits on the maintainer (WP-2250's question 1), and his
+ * ruling deletes the option.
+ */
+export function typesetSpaceGroup(symbol: string | null | undefined,
+                                  { mergeItalics = true }: { mergeItalics?: boolean } = {}): SgToken[] {
+  const [main, ext] = (symbol ?? "").trim().split(":", 2);
   const out: SgToken[] = [];
   for (const word of main.split(/\s+/).filter(Boolean)) {
     word.split("/").forEach((part, index) => {
@@ -40,7 +53,7 @@ export function typesetSpaceGroup(symbol: string): SgToken[] {
   const merged: SgToken[] = [];
   for (const token of out) {
     const last = merged.at(-1);
-    if (token.kind === "italic" && last?.kind === "italic") last.text += token.text;
+    if (mergeItalics && token.kind === "italic" && last?.kind === "italic") last.text += token.text;
     else merged.push({ ...token });
   }
   if (ext) merged.push({ kind: "ext", text: `:${ext}` });

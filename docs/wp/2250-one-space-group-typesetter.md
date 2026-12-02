@@ -56,8 +56,9 @@ entry, 1135 distinct strings):
    `<i>` carries `margin-right: 0.08em`, so a run per word also opens a gap of about 1 px between
    `F` and `m` there.
 2. **The setting.** The start screen and the New project dialog draw `R -3 c:H` as the symbol
-   then ` :H` in the muted colour, outside the serif face. The Parameters headers and the Judge
-   step draw `:H` in `<small>` inside the serif face.
+   then `:H` in the muted colour and the window's sans face (the component's leading space is
+   dropped by Svelte's whitespace rule). The Parameters headers and the Judge step draw `:H` in
+   `<small>` inside the serif face.
 3. **Four stylesheets for `.sg`.** `app.css` (the start screen and the New project dialog) draws
    a rotoinversion's bar as a 0.07 em rule above the digit and spaces letters by 0.015 em. The
    three component sheets (`panels/Params.svelte`, `next/Params.svelte`, `next/Candidates.svelte`)
@@ -74,11 +75,16 @@ WP keeps each place's drawing and brings the three to him.
 Keep `typesetSpaceGroup`: three of the four call sites already use it, it carries the setting
 as a token, and `spaceGroupText` reads it. Remove `symbolTokens` and `SymbolToken`. Until the
 maintainer rules on item 1, the merge is an option of the one function, `mergeItalics`, on by
-default, which `SpaceGroup.svelte` turns off. His ruling deletes the option.
+default, which `SpaceGroup.svelte` turns off. His ruling deletes the option. The three call
+sites that already used `typesetSpaceGroup` are unchanged, so no file a parallel WP edits is
+touched.
 
-The proof of identity has two halves. A vitest replays every symbol of the live vocabulary
-through frozen copies of both old functions and through the kept one, and asserts equal
-tokens for each caller's call. The vocabulary is a committed corpus a pytest writes from gemmi's
+The proof of identity has two halves. `gui/src/lib/spacegroup.test.ts` replays every symbol of
+the live vocabulary through a frozen copy of the old `typesetSpaceGroup` and through the kept
+one, as the headers call it and as the Judge step calls it (a word at a time).
+`gui/src/SpaceGroup.test.ts` mounts the component and a frozen copy of it as it stood
+(`gui/src/test-SpaceGroupOld.svelte`, with `symbolTokens` inside) for every symbol, and asserts
+equal markup. The vocabulary is a committed corpus a pytest writes from gemmi's
 table and from `indexing.extinction.extinction_symbol` (gui/CLAUDE.md's "Python owns a
 vocabulary; TypeScript replays a committed corpus of it"). Then a browser pass screenshots
 every place in the table above on the committed dist before the change and on the rebuilt dist
@@ -106,7 +112,7 @@ No flag, threshold or automatic action. The change is a refactor of display code
   written by `tests/test_gui_space_groups.py` from gemmi's table and the derived extinction
   symbols, and replayed by `gui/src/lib/spacegroup.test.ts` through frozen copies of both old
   functions and the kept one.
-- [ ] `typesetSpaceGroup` takes `mergeItalics`; `SpaceGroup.svelte` calls it; `symbolTokens`
+- [x] `typesetSpaceGroup` takes `mergeItalics`; `SpaceGroup.svelte` calls it; `symbolTokens`
   and its tests go; the dist is rebuilt.
 - [ ] Before and after screenshots of every place in the table, compared pixel for pixel, and
   screenshots of each disagreement for the maintainer.
