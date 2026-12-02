@@ -86,8 +86,8 @@ refusals, applied whole or not at all.
   the console echoes only what landed. Vitest, svelte-check, the dist rebuilt.
 - [x] A browser test: the reproduction above, with real clicks, finds nothing applied after the
   refusal.
-- [ ] Manual: the GUI chapter that names the route, and the owed list in the milestone record.
-- [ ] Skill: none. The agent skill drives the python API, which has no such route.
+- [x] Manual: the GUI chapter that names the route, and the owed list in the milestone record.
+- [x] Skill: none. The agent skill drives the python API, which has no such route.
 
 ## Acceptance
 
