@@ -598,6 +598,15 @@ ROWS: tuple[Row, ...] = (
                   "Debye-Waller factor diverge at high Q; fires exactly when the smallest "
                   "eigenvalue is <= 0 (staged.check_adp_positive_definite)")),
     Row("AIR_SCATTER_UNDECLARED", "code"),
+    Row("ATOM_LABELS_RENAMED", "code", tier=1, ambiguity=1,
+        response="info",
+        responds=("nothing: no number moved; refer to the renamed atoms by their new "
+                  "labels"),
+        evidence=("arithmetic: fires exactly when a reader meets an atom label stated twice "
+                  "in one phase of a format that names atoms by number or reads no later "
+                  "reference to the label (gpx, EXP, pcr, inp, a CIF with no aniso or "
+                  "moment row naming it); renaming a repeat after the first changes no "
+                  "number, and a phase refuses the repeat otherwise (WP-2140)")),
     Row("BACKGROUND_ABSORPTION", "code"),
     Row("BACKGROUND_ORDER_AT_CAP", "code", tier=1, ambiguity=1,
         response="info",
@@ -1584,6 +1593,15 @@ ROWS: tuple[Row, ...] = (
                   "_harmonic_diagnostics); the harmonic is the caller's declaration")),
     Row("HIGH_CORRELATION", "code"),
     Row("HIGH_CORRELATION_OMITTED", "code"),
+    Row("HISTORY_ATOM_REFERENCES_KEPT", "code", tier=1, ambiguity=1,
+        response="warning",
+        responds=("fit as before, or rename the atom or repoint the restraint and apply it "
+                  "with Refinement.edit"),
+        scope=("all",),
+        evidence=("a statement about the file: fires exactly when a stored node's structure "
+                  "fails Structure._check_atom_references, the check construction now runs "
+                  "(a repeated label, or a restraint naming an atom the phase lacks); the "
+                  "node is read as stored and nothing moves (WP-2140)")),
     Row("HISTORY_CELL_TIE_CORRECTED", "code", tier=1, ambiguity=1,
         response="info",
         responds="nothing to do: every fit of the stored model built the entry this way",
@@ -8096,6 +8114,9 @@ ROWS: tuple[Row, ...] = (
     Row("ADP_NOT_POSITIVE_DEFINITE.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence="arithmetic: names three ways back to a defined tensor; picks none"),
     Row("AIR_SCATTER_UNDECLARED.suggestion", "suggestion", value=1),
+    Row("ATOM_LABELS_RENAMED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
+        evidence=("arithmetic: names the new labels the message lists, or the file edit "
+                  "that makes the rename unneeded; picks nothing")),
     Row("BACKGROUND_ABSORPTION.suggestion", "suggestion", value=1),
     Row("BACKGROUND_ORDER_AT_CAP.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("arithmetic: points at the finding that measures a too-flexible background "
@@ -8273,6 +8294,10 @@ ROWS: tuple[Row, ...] = (
     Row("HARMONIC_FRACTION.suggestion", "suggestion", value=1),
     Row("HARMONIC_HELD.suggestion", "suggestion", value=1),
     Row("HIGH_CORRELATION.suggestion", "suggestion", value=1),
+    Row("HISTORY_ATOM_REFERENCES_KEPT.suggestion", "suggestion", tier=1, ambiguity=1,
+        value=1,
+        evidence=("arithmetic: names the two repairs the message's finding admits and "
+                  "the verb that applies them; picks neither")),
     Row("HISTORY_EARLIER_TREE_SKIPPED.suggestion", "suggestion", tier=1, ambiguity=1,
         value=1,
         evidence=("arithmetic: names the skipped tree's line range, which is the whole of "

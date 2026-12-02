@@ -89,7 +89,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from ...crystallography.symmetry import setting_diagnostics
-from ...crystallography.twins import merge_site_twins
+from ...crystallography.twins import labels_renamed, merge_site_twins, renamed_repeats
 from ...model.profiles.caglioti import GAUSSIAN_VARIANCE_TO_FWHM_SQUARED
 from ...schemas.common import Diagnostic
 
@@ -1591,6 +1591,15 @@ def to_structure(model: GsasModel, *, phase: int | None = None,
     # anisotropic site) is refused by name above; this is the class rather
     # than a second instance.
     varies = cell.refined
+    # GSAS names an atom by its number, so a repeated label is legal there and
+    # renaming it loses nothing; a phase here refuses one (WP-2140)
+    renames = renamed_repeats([site["label"] for site in sites])
+    for k, _, new in renames:
+        sites[k]["label"] = new
+    if renames and diagnostics is not None:
+        diagnostics.append(labels_renamed(
+            model.path or "<model>", chosen.name or f"phase {chosen.number}",
+            renames))
     try:
         structure = rx.Structure(phases=[rx.Phase(
             name=chosen.name or f"phase {chosen.number}",

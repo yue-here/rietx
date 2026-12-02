@@ -86,7 +86,7 @@ from typing import Any
 
 import numpy as np
 
-from ...crystallography.twins import merge_site_twins
+from ...crystallography.twins import labels_renamed, merge_site_twins, renamed_repeats
 from ...model.profiles.caglioti import GAUSSIAN_VARIANCE_TO_FWHM_SQUARED
 from ...schemas.common import Diagnostic
 from .coverage import Stance
@@ -1798,6 +1798,13 @@ def to_structure(model: Gsas2Model, *, phase: str | int | None = None,
     # because a schema refusal that reached a caller would name a ``Parameter``
     # and never the file — the one thing ``io/CLAUDE.md`` forbids a reader, and
     # a thing WP-1118 has already paid for once in ``read_gsas_prm``.
+    # GSAS-II names an atom by its number, so a repeated label is legal there
+    # and renaming it loses nothing; a phase here refuses one (WP-2140)
+    renames = renamed_repeats([site["label"] for site in sites])
+    for k, _, new in renames:
+        sites[k]["label"] = new
+    if renames and diagnostics is not None:
+        diagnostics.append(labels_renamed(named, chosen.name or "phase", renames))
     try:
         a, b, c, alpha, beta, gamma = chosen.cell
         varies = chosen.refine_cell

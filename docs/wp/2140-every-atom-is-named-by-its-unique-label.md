@@ -235,10 +235,16 @@ checked blind.
       Check TOPAS's and GSAS-II's manuals and save the survey to `docs/practice.md`. Settle it if
       one remedy closes the class at comparable cost. Bring it to Yue only if it is not clear,
       as a full brief.
-- [ ] **Labels unique per phase, at construction.** A `Phase` with a repeated label is refused,
-      naming the labels, as `sequential._refuse_duplicate_names` does today. A label that cannot
-      be a path segment (`.`, `*`, `?`, `[`, `]`, or digits only) is refused too, if (A) wins.
-- [ ] **Labels unique per phase, at read.** For each reader that builds atoms (CIF, the foreign
+- [x] **Labels unique per phase, at construction.** (2026-12-02, #1956: `Phase._labels_are_unique`;
+      a stored history skips it and says so as `HISTORY_ATOM_REFERENCES_KEPT`.) A `Phase` with a
+      repeated label is refused, naming the labels, as `sequential._refuse_duplicate_names` does
+      today.
+- [ ] **A label that cannot be a path segment** (`.`, `*`, `?`, `[`, `]`, or digits only) is refused
+      too, if (A) wins. Split from the task above on 2026-12-02; it waits on the ruling.
+- [x] **Labels unique per phase, at read.** (2026-12-02, #1956: renamed with
+      `ATOM_LABELS_RENAMED` by `.gpx`, `.EXP`, `.pcr`, `.inp` and CIF; a CIF whose aniso or
+      moment loop names a repeated label is refused; a recipe repeating a JSON key is refused.)
+      For each reader that builds atoms (CIF, the foreign
       project formats, the GSAS-II `.gpx`), decide by name what a duplicate label does: refused
       naming the file and the labels, or renamed with a `Diagnostic` naming each rename. Never a
       silent rename.
@@ -249,8 +255,11 @@ checked blind.
 - [ ] **Stored-format version bump** on each format touched, with the bump comment that is the
       changelog, and the change staged in the release record and notes on the day it lands.
 - [ ] **The renumbering record** for whatever keeps an index (Context, folded from WP-2121).
-- [ ] **Construction checks every atom a restraint names**, and a saved history holding a bad
-      reference opens with a warning (Context). The GUI upload and `edit()` agree.
+- [x] **Construction checks every atom a restraint names**, and a saved history holding a bad
+      reference opens with a warning (Context). (2026-12-02, #1956: all seven kinds, the
+      `ValueRestraint` path at `Structure`; `HISTORY_ATOM_REFERENCES_KEPT` on load.)
+- [ ] **The GUI upload and `edit()` agree** on a removed restrained atom. Split from the task
+      above on 2026-12-02 and still open: see the 2026-12-02 handover entry.
 - [ ] **`op_index` re-read** when an edit moves a restrained atom onto or off a special
       position, or a refusal that names the restraint.
 - [ ] Tests: a reorder, an insertion and a removal through each reference kind, an in-place
