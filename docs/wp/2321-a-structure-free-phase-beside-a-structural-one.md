@@ -399,7 +399,8 @@ keyed by index, which a reordered phase silently breaks).
   excess follows fluorite, whose Rietveld fraction reads 0.2-0.8 wt % high in both
   arms; the PONKCS ratio to zincite is right. Dispersion off, the calibration inherits
   zincite's low Rietveld fraction: RMS 2.29, worst 4.43. Synthetic LaB6 + Si: the
-  calibrated constant lands within 3 esd of LaB6's true cell mass. FASTCOUNTS
+  calibrated constant lands within 3 esd of LaB6's true cell mass.
+  Fast suite on the final tree (serial queue): 16554 passed, 480 skipped, 31 xfailed. Against the base branch's run (16525 passed, 480 skipped) that is 29 more passes and no new skip: 19 in `tests/test_ponkcs.py`, nine per-claim checks of the new matrix row, and one other parametrized row. The added tests cost 13.2 s locally (`tests.added_test_times`). The full selection did not run, and main is not merged in: the PR is stacked on #1948's branch, so merging main would put main's commits in its diff.
 
   *Review* (`/code-review high --fix`, nine findings). Fixed: the copy dropped
   no extinction, so it would not load back from its own JSON; the texture blocks
