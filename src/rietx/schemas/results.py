@@ -1369,7 +1369,9 @@ class StageResult(Base):
     #: WP-2002, or a tied parameter's own bounds of WP-1325) during this
     #: stage, in a joint fit too: the step for the box alone crossed a row, and the step solved
     #: over the box and the rows replaced it (WP-1938 D8; the name is from
-    #: before D8, when such a step was truncated).  Always 0 under
+    #: before D8, when such a step was truncated).  A cone row counts when
+    #: the step for the box alone crosses its face, and not where the step
+    #: is only stopped short of it (WP-2317).  Always 0 under
     #: TRF, which has no such vocabulary.  Nonzero in the *final* stage means
     #: the answer sits on or near a constraint face and additionally raises a
     #: ``CONSTRAINT_ACTIVE`` diagnostic — the only signal that a declared
