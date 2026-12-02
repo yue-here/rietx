@@ -4692,7 +4692,9 @@ ROWS: tuple[Row, ...] = (
                  "one interval and above it on the other; no test law has one.  Judging over "
                  "the bank's own range is a design for its own change. "
                  "Ruling: #1548, review round 3 of 2026-11-25 (pullrequestreview-6055554267), "
-                 "item 2, where the generality judge confirmed tier 3."),
+                 "item 2, where the generality judge confirmed tier 3; on a constant the "
+                 "judge's agreement is the approval (docs/milestones/generality.md, ruled "
+                 "2026-11-22, WP-2238)."),
         approved="2026-11-25", approved_by="checked"),
     Row("rietx.io.projects.topas_tof._EXACT", "constant", tier=1, value=1e-09,
         evidence=("numerical floor: the relative residual under which a file's law counts as "
@@ -4716,7 +4718,10 @@ ROWS: tuple[Row, ...] = (
                  "inherits that row's tier and grounds (approved 2026-11-17), as "
                  "forward_tof.TAIL_EFOLDS does; imported rather than respelled so one retune "
                  "moves the window and the written extra range together (#1548 round-2 "
-                 "item 4)."),
+                 "item 4). "
+                 "Ruling: #1548, the maintainer's tier-3 approvals of 2026-11-17 "
+                 "(issuecomment-6963317985) for the inherited tier, and review round 3 of "
+                 "2026-11-25 (pullrequestreview-6055554267), item 3, for this row's approval."),
         approved="2026-11-25", approved_by="checked"),
     Row("rietx.io.readers.TWO_THETA_MAX_DEG", "constant", tier=1, value=180.0,
         evidence=('180.0 degrees: no scattering angle exceeds it, since 2theta is the angle '

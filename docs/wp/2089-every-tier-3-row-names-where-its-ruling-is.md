@@ -1,6 +1,6 @@
 # WP-2089 — Every tier-3 audit row names where its ruling is recorded
 
-Milestone: generality · Status: ✅ 2026-11-29 — 32 tier-3 rows given a direct pointer to their ruling; no CI check; PR #1892
+Milestone: generality · Status: ✅ 2026-12-02 — 41 tier-3 rows given a direct pointer to their ruling, 32 in PR #1892 and the TOF track's 9 in PR #PRNUM; no CI check
 Track: The audits
 Depends on: 2002
 
@@ -63,6 +63,56 @@ and a count of tier-3 rows whose `grounds` and `evidence` name no `WP-NNNN`, `#N
 - `docs/wp/2002-batch/rulings.md`, `docs/wp/2003-batch/batch.md`.
 
 ## Handover log
+
+### 2026-12-02 — the TOF track's tier-3 rows point at their ruling (PR #PRNUM)
+
+A reader can again go from every tier-3 row of the audit table to the ruling that set its
+tier. The TOF track (PR #1548) added nine tier-3 rows after this WP's first pass, and none
+named where its tier was approved. All nine approvals were found, and all sit in #1548's own
+conversation. No WP or `docs/` record holds them.
+
+*Done.* Each row's `grounds` now ends with a `Ruling:` pointer. No tier, value, evidence or
+approval changed.
+- Eight rows point at the maintainer's tier-3 approvals of 2026-11-17 on #1548
+  (issuecomment-6963317985): `forward_tof.TOF_WINDOW_AREA_TOL`, `TAIL_EFOLDS`,
+  `WINDOW_MIN_US`, `WINDOW_SLACK_FRAC`, `plan.INTERMEDIATE_LORENTZ_WINDOW_TOL`, its two plan
+  and stage defaults, and `StageResult.lorentz_window_tol`. The same comment names each of
+  them.
+- `topas_tof._D_SAMPLE_RANGE` points at #1548's review round 3 of 2026-11-25
+  (pullrequestreview-6055554267), item 2. There the generality judge agreed with tier 3, and
+  the row took `approved_by="checked"`. The pointer also names the rule that makes a judge's
+  agreement the approval on a constant (`docs/milestones/generality.md`, WP-2238).
+- `topas_tof._TAIL_EFOLDS` already cited #1548, but only round 2's item 4, which asked for
+  the import. Its pointer now names the 2026-11-17 approvals its tier inherits and round 3's
+  item 3, where it took `approved_by="checked"`.
+- Rows left without a pointer: none.
+
+*Measured* (darwin arm64, worktree `.venv` `[dev]`, Python 3.12). Tier-3 rows whose `grounds`
+and `evidence` name no `WP-NNNN`, `#NNN` or `docs/…md`: 9 before, 0 after, of 192.
+`tests.audit_delta`: 0 added, 0 renamed, 10 changed (the nine and `_TAIL_EFOLDS`), 0 deleted,
+0 new at `unaudited`.
+`tests/test_audit_table.py` and `tests/test_docs_consistency.py`: 79 passed, 1 skipped. Ruff
+clean. The fast and full selections did not run: the change is `grounds` text, which no test
+reads beyond the audit table.
+
+*Review.* `/code-review high --fix` gave three findings, all nits, and two were fixed. `topas_tof._TAIL_EFOLDS` cited only #1548's round-2 request for the import, so it now points at its approvals too; the count above missed it because a bare `#1548` satisfies the pattern. The `_D_SAMPLE_RANGE` pointer named a review by Claude and the judge as the ruling, so it now also names the rule that makes the judge's agreement the approval. The third, the `#PRNUM` placeholders, was filled when the PR opened.
+
+*Generality.* (the `generality-review` judge, one round; each verdict as the judge wrote it, its per-question tables not reproduced, since every row's questions 1, 2, 6 and 7 read "not re-judged"):
+- TOF_WINDOW_AREA_TOL and TAIL_EFOLDS: **holds.** "The pointer lands on the comment that approves both constants at tier 3." Wording gap: the comment approves "under the rare-feature clause, because accuracy decides it", while the row's grounds say "Tier 3 under B10 option 2". "A reader who follows the pointer finds a different reason, with the same tier." Author: left as it is, because this follow-up adds pointers and changes no other grounds text; a session re-auditing the row can align the reason.
+- WINDOW_MIN_US and WINDOW_SLACK_FRAC: **holds.** "The values, tier, date and ground all match."
+- INTERMEDIATE_LORENTZ_WINDOW_TOL, its plan and stage defaults, and StageResult.lorentz_window_tol: **holds.** "The coarse Lorentzian schedule stays on by default. So the package decides the schedule, and tier 3 is right for both defaults. `caller` would be the catchall misuse."
+- _D_SAMPLE_RANGE: **holds.** "The cited review item states the judge's agreement with tier 3", and the grounds carry the rewording that item asked for.
+- All nine: the pointers lead to GitHub, since no `docs/wp` or `docs/milestones` file holds these approvals (WP-1927's log says T-2/T-3 had no WP of its own). "Wanting one is a durability question, not a defect in these rows."
+No row's `approved` or `approved_by` was written: every row already carried a dated approval.
+Round 2, on the two rows the review changed:
+- _D_SAMPLE_RANGE: **holds.** "The new clause quotes the rule correctly."
+- _TAIL_EFOLDS: **holds.** "Both halves of the pointer land on the record that holds them." Not checked by the judge: the row's earlier "#1548 round-2 item 4" citation, which bears on no tier or approval.
+
+*Records written elsewhere.* None. This entry is a correction to this closed WP's own record
+and asks for no work.
+
+*Next.* None for this WP. A tier-3 row added later still needs its pointer written by hand,
+since no test requires one (this WP's Non-goals).
 
 ### 2026-11-29 — filed and closed: 32 rows point at their ruling
 
