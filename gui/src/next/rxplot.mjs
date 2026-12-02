@@ -308,7 +308,8 @@ function shortLabels(splits) {
  *  a label sits at least `gap` CSS px from the last one kept: the prototype's
  *  ticks on a √ or log intensity axis. A √ axis whose foot is at or under 0
  *  (`zero`) is labelled 0 there, as every program read labels it (WP-2245
- *  question 2, ruled 2026-12-01), and its 1 then sits too close to keep. */
+ *  question 2, ruled 2026-12-01). The gap test then drops a 1 that sits too
+ *  close to it, as it does on any range reaching a few hundred counts. */
 function decadeSplits(u, min, max, gap = 22, zero = false) {
   const lo = Math.max(min, 1), out = zero && min <= 0 && max > 0 ? [0] : [];
   if (!(max > lo)) return out;

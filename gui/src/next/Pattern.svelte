@@ -1587,13 +1587,23 @@
     position: absolute;
     border-radius: 4px;
     background: color-mix(in srgb, var(--panel) 85%, transparent);
+  }
+
+  /* only a control takes the pointer: the key's padding and the Preview
+     label's hidden slot pass it to the plot under them */
+  .key > *,
+  .gut.row {
     pointer-events: auto;
   }
 
+  /* one width whatever it lists, since the key hangs from its right edge: a
+     wider label arriving (a compared node, the Show choice) would otherwise
+     widen it and move every label in it */
   .key {
     display: flex;
     flex-direction: column;
     align-items: stretch;
+    width: 112px;
     padding: 2px 0;
   }
 

@@ -68,7 +68,8 @@ No open WP owned the graph: WP-2216 built it and is closed, and the open GUI WPs
 
 ## Questions
 
-For the maintainer, not settled here. Both are ruled (§ Rulings).
+For the maintainer, not settled here. Questions 1 and 2 are ruled (§ Rulings). Question 3 is
+open.
 
 1. **The gutter beside a lone label.** Before a fit, and through the series workflow, the
    gutter holds only "Observed", so 112 px of the pane stays blank beside the plot: 18 % of a
@@ -77,6 +78,30 @@ For the maintainer, not settled here. Both are ruled (§ Rulings).
 2. **The √ axis's floor label.** The √ axis labels 1 at its foot, where the value is all but
    zero, and skips 2 to 200 when the pattern reaches 10⁵ counts, so the foot reads "500, 1".
    Options: keep the prototype's rule; or label the foot 0.
+3. **Where the phase labels sit on the plot** (open, 2026-12-02). The legend now lies on the
+   plot at every width. The curves' labels sit in one key at the main pane's top right. Each
+   phase's label sits at the left end of its own row of reflection ticks, on the plot's ground
+   at 85 % opacity, so a row is still told apart by where it is. The label covers that row's
+   first 60 to 90 px of ticks. On the nac example at a 1000 px window the fitted range (2-24°)
+   is about 140 px wide, and the two labels (84 and 61 px) cover most of its ticks. Options:
+   - keep the labels at the left end of each row (built);
+   - set them in the empty tick-label column left of the tick band, which prints no y labels:
+     each row keeps its label beside it and no tick is covered, but the column holds about
+     65 px, so a name longer than about six characters ends in an ellipsis;
+   - list the phases in the key, each with its tick drawn in its own colour, in row order: no
+     tick is covered, and a row is matched by colour and order rather than by place;
+   - put the label at the right end of each row, where it covers the high-angle ticks instead.
+
+   Smaller visual choices left open in the build: the key keeps a blank row for the Preview
+   label, so a preview arriving moves no label, and inside a box that row reads as a gap; the
+   key's corner (top right) and its see-through ground; and whether a wide pane brings the
+   gutter back, since question 1's ruling said "below some pane width" and the restatement of
+   2026-12-02 said the legend goes onto the plot without one. The key holds one width, 112 px,
+   whatever it lists, so a compared node's longer name arriving moves no label in it. The
+   Difference label moved into the key: in the gutter it sat beside its own pane, centred on
+   the trace's zero line (the maintainer's look of 2026-11-21, item 2). And a label on the
+   plot takes the pointer it covers, so a drag, a wheel zoom or a peak click starting under
+   the key or a phase label does nothing.
 
 ### Rulings
 
