@@ -53,9 +53,11 @@ No open WP owned the graph: WP-2216 built it and is closed, and the open GUI WPs
 - [x] 3. The `/next` plot area meets the legend gutter; a `/next` browser case; the dist
   rebuilt.
 - [x] Skill: none. The agent skill drives the Python API, never the GUI.
-- [ ] 4. Question 1 as ruled: below some pane width the legend moves into the plot and the
+- [x] 4. Question 1 as ruled: below some pane width the legend moves into the plot and the
   gutter's width goes to the data. Draw the width and the in-plot legend, whole window with the
-  region boxed, and bring them to the maintainer before building.
+  region boxed, and bring them to the maintainer before building. Superseded in part
+  2026-12-02: Yue restated that day that the legend goes back onto the plot, at every width, so
+  the plainest in-plot legend was built and its arrangement is § Questions 3.
 - [ ] 5. Question 1's follow-up: the legend takes too much space at every width, so draw ways to
   shrink it further and bring them to the maintainer. Each option must keep every phase's row
   of reflection tick marks easy to tell apart. Yue expects more choices to come out of this
