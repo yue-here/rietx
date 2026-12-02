@@ -115,8 +115,8 @@ SRM 676a corundum at 1.02 times its certified cell reads 0.87, where the certifi
 The GSAS-II fluorapatite at 0.99 times its cell reads 0.85, where its own cell reads 0.11.
 In both the cell-free fit leaves the cell more than 1 % off.
 The gate is not proved to catch every such cell.
-Under the Le Bail prefit the screen ran before 1.14, the PbSO₄ X-ray histogram at 0.99 times its index cell was left 0.2 % short and read 0.26, under the bound.
-The Pawley prefit brings that cell back to within 0.014 %, where it reads 0.12.
+Under the Le Bail pre-fit the screen ran before 1.14, the PbSO₄ X-ray histogram at 0.99 times its index cell was left 0.2 % short and read 0.26, under the bound.
+The Pawley pre-fit brings that cell back to within 0.014 %, where it reads 0.12.
 
 `ExtinctionScreen.perfect_fit_rwp_net` is what `reference_rwp_net` would read for a fit that left only the counting noise: √(N/(N+S)), with N the fitted channels and S the weighted net Bragg power, since a background channel's net is that noise.
 It is past the bound exactly when S < N.
