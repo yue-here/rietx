@@ -2456,7 +2456,7 @@ ROWS: tuple[Row, ...] = (
                   "none of CPD, CPD closing off or planted (2003-batch/batch.md, C2)"),
         grounds=("Says out loud the quarantine, the package's own protective act (as "
                  "CELL_RUNAWAY, B8). Settled by Claude 2026-10-26; approved by the maintainer 2026-11-03 "
-                 "(2003-batch/batch.md, C2)."),
+                 "(WP-2003, docs/wp/2003-batch/batch.md, C2)."),
         approved="2026-11-03", response="warning",
         responds=("quote no cell, fraction or width from the named pattern: its kept fit "
                   "diverged or carries an error-level code after every rung, seeded no "
@@ -3249,8 +3249,9 @@ ROWS: tuple[Row, ...] = (
                   "closing one at window tol 1e-3, 2 x cost_final within 6.1e-5 relative of the "
                   "data chi2, and S and Rwp choosing the same rung on every pattern"),
         grounds=("Keeping the best attempt is one of Rule 1's four protections. Rejected "
-                 "before truncated was ruled by the maintainer 2026-11-03 (2003-batch/"
-                 "batch.md, C2 q2, the consent list): a diverged fit is no measurement and "
+                 "before truncated was ruled by the maintainer 2026-11-03 (WP-2003, "
+                 "docs/wp/2003-batch/batch.md, C2 q2, the consent list): a diverged fit is "
+                 "no measurement and "
                  "a truncated one has a finite answer. Ranking the rest by S, with max_iter "
                  "tying converged, settled by Claude under the objective's definition and "
                  "the CPD measurement (C2 q3, left Claude's to settle 2026-11-02): S is "
@@ -3464,7 +3465,9 @@ ROWS: tuple[Row, ...] = (
         grounds=("On serially correlated residuals the textbook esd is too small by an amount the "
                  "step width sets, and f corrects most of it; kept on every esd, with the "
                  "textbook esd reported beside it for comparison with other codes (B4, ruled "
-                 "2026-10-19)."),
+                 "2026-10-19). "
+                 "Ruling: WP-2002, docs/wp/2002-batch/rulings.md "
+                 "§ Rulings received, second round (2026-10-19)."),
         approved="2026-10-19"),
     # constant: 612
     Row("rietx.background.auto.AIR_SCATTER_TRIGGER", "constant", tier=3, value=0.3,
@@ -3570,7 +3573,9 @@ ROWS: tuple[Row, ...] = (
                   "B14 lift"),
         grounds=("Read on the default path through diagnose(), which auto_background calls, "
                  "and through the indexing peak picker; kept at its v0.2 value (B12, ruled "
-                 "2026-10-19)."),
+                 "2026-10-19). "
+                 "Ruling: WP-2002, docs/wp/2002-batch/rulings.md "
+                 "§ Rulings received (2026-10-19)."),
         approved="2026-10-19"),
     Row("rietx.background.diagnostics.ENVELOPE_WINDOW_DEG", "constant", tier=3, value=3.0,
         evidence=("v0.2: chosen so the low quantile lands on background channels; WP-1018 "
@@ -3632,7 +3637,9 @@ ROWS: tuple[Row, ...] = (
                   "threshold has no source; select_chebyshev_order's signature default until "
                   "the B14 lift"),
         grounds=("Stops auto_background(kind='chebyshev')'s order scan, which travels with "
-                 "stopped_by_whiteness on BackgroundChoice.selection (B12, ruled 2026-10-19)."),
+                 "stopped_by_whiteness on BackgroundChoice.selection (B12, ruled 2026-10-19). "
+                 "Ruling: WP-2002, docs/wp/2002-batch/rulings.md "
+                 "§ Rulings received (2026-10-19)."),
         approved="2026-10-19"),
     Row("rietx.background.select.PEAK_MASK_BASELINE_LAMBDA", "constant", tier=3, value=10000000.0,
         evidence=("no source; arpls's docstring calls 1e6-1e9 typical for ~1e4 points; the "
@@ -3640,7 +3647,9 @@ ROWS: tuple[Row, ...] = (
                   "lift; arpls's own lam default and viz.compare's literal are the same 1e7 "
                   "and are not tied to it"),
         grounds=("Sets which channels the Chebyshev order scan scores under "
-                 "auto_background(kind='chebyshev') (B12, ruled 2026-10-19)."),
+                 "auto_background(kind='chebyshev') (B12, ruled 2026-10-19). "
+                 "Ruling: WP-2002, docs/wp/2002-batch/rulings.md "
+                 "§ Rulings received (2026-10-19)."),
         approved="2026-10-19"),
     Row("rietx.background.select.PEAK_MASK_SIGMA", "constant", tier=3, value=3.0,
         evidence=("no source for 3 sigma; per Schwarz 1978 the masked BIC is tier 2 as a "
@@ -3648,7 +3657,9 @@ ROWS: tuple[Row, ...] = (
                   "census over the rolling envelope and estimators.auto_lambda's 3 sigma "
                   "overshoot test (caller) are other rules and keep their literals"),
         grounds=("Masks the channels the Chebyshev order scan and the arPLS lambda scan score, "
-                 "both reached from auto_background (B12, ruled 2026-10-19)."),
+                 "both reached from auto_background (B12, ruled 2026-10-19). "
+                 "Ruling: WP-2002, docs/wp/2002-batch/rulings.md "
+                 "§ Rulings received (2026-10-19)."),
         approved="2026-10-19"),
     Row("rietx.crystallography.atomic_volume.TABLE_TEMPERATURE", "constant", tier=2, value=298.0,
         evidence=('citation: Hofmann (2002) Acta Cryst. B58, 489, Table 2 quotes its atomic '
@@ -4119,10 +4130,11 @@ ROWS: tuple[Row, ...] = (
         evidence="refuses with the exact count and never truncates "
                  "(SITE_ASSIGNMENTS_EXCEED_CAP); max_assignments= overrides; largest case "
                  "seen 4 000 on our own solve kits",
-        grounds="The cap is rietx's own choice: five times the largest case seen on "
-                "one family. A correct large cell can exceed it (a 315-atom one-species "
-                "cell in R -3 m does); the refusal carries the exact count, nothing is "
-                "truncated, and the caller who wants the list passes max_assignments=.",
+        grounds=("The cap is rietx's own choice: five times the largest case seen on "
+                 "one family. A correct large cell can exceed it (a 315-atom one-species "
+                 "cell in R -3 m does); the refusal carries the exact count, nothing is "
+                 "truncated, and the caller who wants the list passes max_assignments=. "
+                 "Approved 2026-10-21, recorded in WP-1997's handover log, 2026-10-23 entry."),
         approved="2026-10-21",
         value=20000),
     Row("rietx.crystallography.site_classes._CACHE_SIZE", "constant", tier="invariant",
@@ -4315,10 +4327,11 @@ ROWS: tuple[Row, ...] = (
                  "INDEX_SEARCH_INCOMPLETE 'outgrew a size cap'; finished units replay to "
                  "their digests (tests.unit_replay); "
                  "tests/test_indexing_engines.py::test_a_dichotomy_unit_stops_at_its_harvest_cap",
-        grounds="The cap is rietx's own choice, a memory and dedup-time bound: about "
-                "three times the largest finished harvest measured (a bethanechol unit's "
-                "7 000 leaves). A unit that would accept more is reported incomplete rather "
-                "than growing for hours; nothing is ranked by it.",
+        grounds=("The cap is rietx's own choice, a memory and dedup-time bound: about "
+                 "three times the largest finished harvest measured (a bethanechol unit's "
+                 "7 000 leaves). A unit that would accept more is reported incomplete rather "
+                 "than growing for hours; nothing is ranked by it. "
+                 "Approved in WP-1924's harvest-bound task (2026-10-31)."),
         approved="2026-10-31",
         value=20000),
     Row("rietx.indexing.dichotomy.MAX_TRIAL_HKL", "constant", value=200000),
@@ -4980,7 +4993,10 @@ ROWS: tuple[Row, ...] = (
                  "2026-10-22), and "
                  "SolveCost.from_pawley, and on purpose the FitReport's shapes, which "
                  "report._reading_models compiles at this fraction (the eighth round's item 1, "
-                 "ruled 2026-10-22)."),
+                 "ruled 2026-10-22). "
+                 "Rulings: WP-2002, docs/wp/2002-batch/rulings.md "
+                 "§ Rulings received (2026-10-19), § Sixth round's answers (2026-10-21), "
+                 "§ Seventh round, § Eighth round, § Ninth round (2026-10-22)."),
         approved="2026-10-22"),
     Row("rietx.model.forward.WINDOW_MIN_DEG", "constant", tier=3, value=0.3,
         evidence=("uniform movement slack of every compile but the staged runner's stage "
@@ -5265,7 +5281,9 @@ ROWS: tuple[Row, ...] = (
                  "the declared stages, and the answer is sampled at the closing rule "
                  "(CLOSING_NODES_PER_FWHM and its siblings).  It still computes the answer of a "
                  "plan with closing_window_tol=None (up to 5.6e-3 of a lab peak's maximum), and "
-                 "the FitReport's shapes (the eighth round's item 1)."),
+                 "the FitReport's shapes (the eighth round's item 1). "
+                 "Rulings: WP-2002, docs/wp/2002-batch/rulings.md "
+                 "§ Rulings received (2026-10-19), § Seventh round, § Eighth round."),
         approved="2026-10-21"),
     Row("rietx.model.profiles.fcj.MIN_NODES", "constant", tier=3, value=8,
         evidence=("FCJ quadrature floor; the bar is a tenth of sigma/peak at the strongest peak of FAP.XRA (lab, 7.2e-4) and 11BM_NAC (synchrotron, 1.75e-4), in units of the peak maximum; measured 2026-10-21: "
@@ -5278,7 +5296,9 @@ ROWS: tuple[Row, ...] = (
                  "the declared stages, and the answer is sampled at the closing rule "
                  "(CLOSING_NODES_PER_FWHM and its siblings).  It still computes the answer of a "
                  "plan with closing_window_tol=None (up to 5.6e-3 of a lab peak's maximum), and "
-                 "the FitReport's shapes (the eighth round's item 1)."),
+                 "the FitReport's shapes (the eighth round's item 1). "
+                 "Rulings: WP-2002, docs/wp/2002-batch/rulings.md "
+                 "§ Rulings received (2026-10-19), § Seventh round, § Eighth round."),
         approved="2026-10-21"),
     Row("rietx.model.profiles.fcj.NODES_PER_FWHM", "constant", tier=3, value=6.0,
         evidence=("FCJ quadrature density; the bar is a tenth of sigma/peak at the strongest peak of FAP.XRA (lab, 7.2e-4) and 11BM_NAC (synchrotron, 1.75e-4), in units of the peak maximum; measured 2026-10-21: "
@@ -5291,7 +5311,9 @@ ROWS: tuple[Row, ...] = (
                  "the declared stages, and the answer is sampled at the closing rule "
                  "(CLOSING_NODES_PER_FWHM and its siblings).  It still computes the answer of a "
                  "plan with closing_window_tol=None (up to 5.6e-3 of a lab peak's maximum), and "
-                 "the FitReport's shapes (the eighth round's item 1)."),
+                 "the FitReport's shapes (the eighth round's item 1). "
+                 "Rulings: WP-2002, docs/wp/2002-batch/rulings.md "
+                 "§ Rulings received (2026-10-19), § Seventh round, § Eighth round."),
         approved="2026-10-21"),
     Row("rietx.model.profiles.fcj.SKIP_EXTENT_FWHM_RATIO", "constant", tier=3, value=0.02,
         evidence=("FCJ skip below this extent; the bar is a tenth of sigma/peak at the strongest peak of FAP.XRA (lab, 7.2e-4) and 11BM_NAC (synchrotron, 1.75e-4), in units of the peak maximum; measured 2026-10-21: "
@@ -5303,7 +5325,9 @@ ROWS: tuple[Row, ...] = (
                  "the declared stages, and the answer is sampled at the closing rule "
                  "(CLOSING_NODES_PER_FWHM and its siblings).  It still computes the answer of a "
                  "plan with closing_window_tol=None (up to 5.6e-3 of a lab peak's maximum), and "
-                 "the FitReport's shapes (the eighth round's item 1)."),
+                 "the FitReport's shapes (the eighth round's item 1). "
+                 "Rulings: WP-2002, docs/wp/2002-batch/rulings.md "
+                 "§ Rulings received (2026-10-19), § Seventh round, § Eighth round."),
         approved="2026-10-21"),
     Row("rietx.model.profiles.pseudovoigt._4LN2", "constant", tier=1, value=2.772588722239781,
         evidence="arithmetic: exp(-4 ln2 x^2/G^2) puts the half maximum at x = G/2"),
@@ -5461,7 +5485,9 @@ ROWS: tuple[Row, ...] = (
         grounds=("A constant that decides where a line search stops, the textbook Armijo "
                  "value; no source validated it on rietx's problems, so tier 3 until refits "
                  "of three families on either side give one answer, as B10's solver-path "
-                 "switches (ruled 2026-10-20)."),
+                 "switches (ruled 2026-10-20). "
+                 "Ruling: WP-2002, docs/wp/2002-batch/rulings.md "
+                 "§ Rulings received, fourth round (2026-10-20)."),
         approved="2026-10-20"),
     Row("rietx.optimize.bccg._CAUCHY_HALVINGS", "constant", tier=1, value=60,
         evidence=("arithmetic: 2^-60 = 8.7e-19 sits below fp64 epsilon, so no further halving "
@@ -5483,7 +5509,9 @@ ROWS: tuple[Row, ...] = (
         grounds=("A constant that decides where a solve stops, taken from the paper that "
                  "defines the algorithm; the paper did not validate it on rietx's problems, so "
                  "tier 3 until refits of three families on either side give one answer, as "
-                 "B10's solver-path switches (ruled 2026-10-20)."),
+                 "B10's solver-path switches (ruled 2026-10-20). "
+                 "Ruling: WP-2002, docs/wp/2002-batch/rulings.md "
+                 "§ Rulings received, fourth round (2026-10-20)."),
         approved="2026-10-20"),
     Row("rietx.optimize.bccg._CONVERGED_RUNS", "constant", tier=3, value=3,
         evidence=("Coelho (2005) J. Appl. Cryst. 38, 455, § 2 termination (docstring; paper not on "
@@ -5491,7 +5519,9 @@ ROWS: tuple[Row, ...] = (
         grounds=("A constant that decides where a solve stops, taken from the paper that "
                  "defines the algorithm; the paper did not validate it on rietx's problems, so "
                  "tier 3 until refits of three families on either side give one answer, as "
-                 "B10's solver-path switches (ruled 2026-10-20)."),
+                 "B10's solver-path switches (ruled 2026-10-20). "
+                 "Ruling: WP-2002, docs/wp/2002-batch/rulings.md "
+                 "§ Rulings received, fourth round (2026-10-20)."),
         approved="2026-10-20"),
     Row("rietx.optimize.bccg._PCG_BUDGET_PER_VARIABLE", "constant", tier=3, value=2,
         evidence=("WP-1953: 24 NAC Pawley systems, 2n held every solve under 0.64 s, Rwp "
@@ -5513,7 +5543,9 @@ ROWS: tuple[Row, ...] = (
         grounds=("A constant that decides where a solve stops, taken from the paper that "
                  "defines the algorithm; the paper did not validate it on rietx's problems, so "
                  "tier 3 until refits of three families on either side give one answer, as "
-                 "B10's solver-path switches (ruled 2026-10-20)."),
+                 "B10's solver-path switches (ruled 2026-10-20). "
+                 "Ruling: WP-2002, docs/wp/2002-batch/rulings.md "
+                 "§ Rulings received, fourth round (2026-10-20)."),
         approved="2026-10-20"),
     Row("rietx.optimize.bccg._SMALL_RUNS", "constant", tier=3, value=6,
         evidence=("Coelho (2005) J. Appl. Cryst. 38, 455, § 2 states 'six consecutive iterations' "
@@ -5521,7 +5553,9 @@ ROWS: tuple[Row, ...] = (
         grounds=("A constant that decides where a solve stops, taken from the paper that "
                  "defines the algorithm; the paper did not validate it on rietx's problems, so "
                  "tier 3 until refits of three families on either side give one answer, as "
-                 "B10's solver-path switches (ruled 2026-10-20)."),
+                 "B10's solver-path switches (ruled 2026-10-20). "
+                 "Ruling: WP-2002, docs/wp/2002-batch/rulings.md "
+                 "§ Rulings received, fourth round (2026-10-20)."),
         approved="2026-10-20"),
     Row("rietx.optimize.blocked.DENSE_JACOBIAN_MAX_BYTES", "constant", tier=3, value=268435456,
         evidence=("switches the dense solve to the blocked one; "
@@ -5529,7 +5563,9 @@ ROWS: tuple[Row, ...] = (
                   "the two within 0.01 esd on one case; refits of three families on either side owed"),
         grounds=("A solver-path switch no refiner has a view on, the seventh beside B10's six; "
                  "tier 3 until refits of three families on either side give one answer "
-                 "(ruled 2026-10-20)."),
+                 "(ruled 2026-10-20). "
+                 "Ruling: WP-2002, docs/wp/2002-batch/rulings.md "
+                 "§ Rulings received, fourth round (2026-10-20)."),
         approved="2026-10-20"),
     Row("rietx.optimize.blocked._DENSE_EIGEN_MAX", "constant", tier="invariant", value=64,
         evidence=("dense against Lanczos |lambda|max; it only places the pseudo-inverse cut: across "
@@ -5622,6 +5658,35 @@ ROWS: tuple[Row, ...] = (
         grounds=("B2 option 2: the difference step of the test that keeps the moment sizes' "
                  "esds free of the stopping-point artefact (ruled 2026-10-19)."),
         approved="2026-10-19"),
+    Row("rietx.optimize.least_squares._STRAIN_TANGENT_FLOOR", "constant", tier=3, value=0.0001,
+        evidence=("WP-2317: _strain_tangent reads a reflection's sigma^2 as no less than this "
+                  "times the Stephens block's largest |sigma^2| (floored at 1), so a reflection "
+                  "on the cone's face keeps a finite column. Synthetic case: test_lm_solver's "
+                  "cusp toy, in this per-block form, stops 38 % above its minimum with no floor "
+                  "and reaches it at 1e-9 to 1e-2 with or without an interior row; "
+                  "test_jacobian's on-face test keeps every column finite. Two families, "
+                  "development data, macOS arm64. The user's large-cell Pawley fits: on "
+                  "contributor 5, before the landing rule, 1e-9 and 1e-6 ended at a chi2 above main's, 1e-5 to 3e-4 "
+                  "below it, 1e-3 and 1e-2 above. Brucite + Stephens (CPD round-robin, lab "
+                  "X-ray), five starts 1e-14 apart at the shipped state: 1e-4 and 3e-4 one "
+                  "answer (chi2 to 2e-11, spread 5.6e-10 against main's 2.7e-9, 0.9e-6 esd "
+                  "between starts), 1e-3 a chi2 5.2e-4 higher. The floor's form: every floor "
+                  "scaled per reflection (by its own terms' sum, alone or the smaller of that "
+                  "and this one) ended contributor 5 at a chi2 1.1 % above this one; the "
+                  "smaller-of form gave brucite's first block column 3e10 times its central "
+                  "difference. The cost of the per-block form is a low-order reflection well "
+                  "inside the cone in its own terms reading the floor (strict xfail in "
+                  "test_jacobian). Esds: the column is the covariance's too. At brucite's "
+                  "answer, 7 of 43 reflections sit on the face, where no derivative exists, so "
+                  "a central difference is no reference there; against main's secant at the "
+                  "same point the S esds read 1e4, 10, 0.87 and 0.96 times, the secant's "
+                  "scaling with the forward-difference step and this column's with the floor. "
+                  "On the user's fits the branch's reported S esds run 1.0-2.2 times main's in "
+                  "median, one term 1.3e4 times. Held-out family: none measured"),
+        grounds=("A numerical setting in a derivative no refiner has a view on (no program "
+                 "holds the cone, docs/practice.md); rietx's own value, inside the window "
+                 "measured on two families."),
+        approved="2026-12-01", approved_by="checked"),
     Row("rietx.optimize.least_squares.TIED_BOUND_MARGIN", "constant", tier=3, value=1e-09,
         evidence=("arithmetic against lm._POLISH_FEASIBLE (1e-10), the most an accepted step "
                   "leaves a row, so the write-back's exact bound check never meets a held tied "
@@ -5693,6 +5758,39 @@ ROWS: tuple[Row, ...] = (
                  " a synthetic case reaches 1e-10, since an arm that changes nothing measures nothing (the"
                  " ruling of 2026-11-05); that case is owed."),
         approved="2026-10-23"),
+    Row("rietx.optimize.lm.INTERIOR_FRACTION", "constant", tier=3, value=0.5,
+        evidence=("the fraction-to-the-boundary rule of Coleman & Li (1996) SIAM J. Optim. 6, "
+                  "418 and Nocedal & Wright (2006) section 16.6 and 19.2, whose value close to 1 "
+                  "(0.995, scipy's TRF, checked in scipy/optimize/_lsq/trf.py) assumes a residual "
+                  "smooth up to the face; a Stephens cone row is a sqrt, whose tangent predicts "
+                  "the width after a step to 1 - f of the slack as 1 - f/2 against sqrt(1 - f): "
+                  "6 % off at 0.5, 7x off at 0.995 (arithmetic). No synthetic case separates "
+                  "the fraction: the cusp toy in test_lm_solver is reached by the tangent floor "
+                  "alone. Two families, both development data, WP-2317 "
+                  "(macOS arm64): the user's large-cell Pawley fits on a synchrotron capillary "
+                  "(two 41 deg fits, one laboratory), and brucite + Stephens, the CPD "
+                  "round-robin's lab X-ray pure phase. The value was chosen on the user's second "
+                  "fit: 0.995 ran its Stephens stage to the 400-evaluation cap, 0.9 and 0.75 "
+                  "stopped slow_descent at 129-130, 0.5 on the shift test at 31 (main: "
+                  "slow_descent at 157), every reported parameter within 0.08 esd of main's. "
+                  "The first fit took 12-17 evaluations at every value against main's 117, its "
+                  "S terms 3.9 esd and cells 0.36 esd from main's at a chi2 0.53 % lower (main "
+                  "stops short of the minimum there). Brucite gives one answer at 0.25-0.995 to "
+                  "2e-7 in Rwp, 0.25 at 4x the wall. At the shipped state (floor 1e-4, "
+                  "landing): contributor 5 took 23, 28 and 35 evaluations at 0.5, 0.75 and 0.9 "
+                  "to one Rwp, contributor 1 12-13 at each; brucite five starts gave one "
+                  "answer at all three (chi2 to 3e-9; 295-296 evaluations, main 327). Suite "
+                  "Stephens fits against main, two runs each: none worse than 1e-4 in Rwp; "
+                  "slower: the cone test's Pawley fit 19 to 27 evaluations and one acridine IX "
+                  "perturbed start 78 to 86; faster: the hexagon arm 180 to 96, the known "
+                  "answer 103 to 86, brucite 327 to 295. A row the step for the box alone takes past "
+                  "its face by at least its slack lands on it (the sqrt model's own minimum is "
+                  "there). Held-out family: none measured. Acts only on a LinearInequality declared "
+                  "interior, the Stephens cone"),
+        grounds=("A solver step rule no refiner has a view on, and no program holds the cone "
+                 "(docs/practice.md); rietx's own value, since the practice it adapts sets one "
+                 "for smooth residuals only."),
+        approved="2026-12-01", approved_by="checked"),
     Row("rietx.optimize.lm._CONVERGED_RUNS", "constant", tier=3, value=3,
         evidence=("Coelho (2018) J. Appl. Cryst. 51, 428 stops its NIST, Rosenbrock and AntiBump runs at an "
                   "absolute |dS| under 1e-6 or 1e-7 for three consecutive iterations, and warns that "
@@ -6452,7 +6550,10 @@ ROWS: tuple[Row, ...] = (
         grounds=("A numerical setting of the width grid, on the default path since the "
                  "skill sends every agent to profile_fraction (B12's ruling); tier 3 with a "
                  "test bounding its error over the claimed domain owed, tier 1 once it "
-                 "passes (B10 option 2, ruled 2026-10-19)."),
+                 "passes (B10 option 2, ruled 2026-10-19). "
+                 "Rulings: WP-2002, docs/wp/2002-batch/rulings.md "
+                 "§ Rulings received (2026-10-19), "
+                 "§ Rulings received, fourth round (2026-10-20)."),
         approved="2026-10-19"),
     Row("rietx.schemas.fraction.FRACTION_PROFILE_N_FWHM", "constant", tier=3, value=11,
         evidence=("the number of widths the grid samples; the skill tells agents to call "
@@ -6460,7 +6561,10 @@ ROWS: tuple[Row, ...] = (
         grounds=("A numerical setting of the width grid, on the default path since the "
                  "skill sends every agent to profile_fraction (B12's ruling); tier 3 with a "
                  "test bounding its error over the claimed domain owed, tier 1 once it "
-                 "passes (B10 option 2, ruled 2026-10-19)."),
+                 "passes (B10 option 2, ruled 2026-10-19). "
+                 "Rulings: WP-2002, docs/wp/2002-batch/rulings.md "
+                 "§ Rulings received (2026-10-19), "
+                 "§ Rulings received, fourth round (2026-10-20)."),
         approved="2026-10-19"),
     Row("rietx.schemas.indexing.INDEX_MIN_INDEXED_FRACTION", "constant", value=0.9),
     Row("rietx.schemas.indexing.MAX_RELATIVE_SIGMA_Q", "constant", value=0.001),
@@ -6556,7 +6660,10 @@ ROWS: tuple[Row, ...] = (
                   "lift"),
         grounds=("The packing is a fact about the caller's specimen, read only by an estimate "
                  "the caller opts into by declaring a radius or a thickness; kept (B9, ruled "
-                 "2026-10-19)."),
+                 "2026-10-19). "
+                 "Ruling: WP-2002, docs/wp/2002-batch/rulings.md "
+                 "§ Rulings received, second round (2026-10-19); the packing fraction's "
+                 "own entry is docs/wp/2002-batch/batch.md § B9."),
         approved="2026-10-19"),
     Row("rietx.schemas.instrument.PSPLINE_LAMBDA_SMOOTH", "constant", tier=3, value=1.0,
         evidence=("WP-1454: derived (lambda = 1 suppresses features narrower than a knot "
@@ -6579,7 +6686,11 @@ ROWS: tuple[Row, ...] = (
                   "same reason"),
         grounds=("A solver-path setting, held at tier 3 as B10's are until refits of three "
                  "families under TRF agree with and without it; kept on the maintainer's ruling "
-                 "(the sixth round's Q7, (a), 2026-10-21)."),
+                 "(the sixth round's Q7, (a), 2026-10-21). "
+                 "Rulings: WP-2002, docs/wp/2002-batch/rulings.md "
+                 "§ Rulings received (2026-10-19), § Sixth round's answers (2026-10-21); "
+                 "the retier from 1 to 3 is under the judge's TCHZ_CEILING_DEG verdict in "
+                 "docs/wp/2002-the-single-fit-actions.md (commit 1f58008b6)."),
         approved="2026-10-21"),
     Row("rietx.schemas.instrument._DIFC_MIN", "constant", tier=1, value=1.0,
         evidence=("physics: DIFC = (m_N/h)(L1+L2)2 sin(theta) is strictly positive; 1 us/A is three"
@@ -6607,7 +6718,10 @@ ROWS: tuple[Row, ...] = (
                   "two-site Pnma fixtures"),
         grounds=("A numerical setting of the profile walk, on the default path since B2 "
                  "option 2; tier 3 with a test bounding its error over the claimed domain "
-                 "owed, tier 1 once it passes (B10 option 2, ruled 2026-10-19)."),
+                 "owed, tier 1 once it passes (B10 option 2, ruled 2026-10-19). "
+                 "Rulings: WP-2002, docs/wp/2002-batch/rulings.md "
+                 "§ Rulings received, third round (2026-10-19), "
+                 "§ Rulings received, fourth round (2026-10-20)."),
         approved="2026-10-19"),
     Row("rietx.schemas.interval.PARAMETER_INTERVAL_LEVEL", "constant", tier=2, value=0.95,
         evidence=("Venzon & Moolgavkar (1988) Appl. Statist. 37, 87 for the interval; 95 % is the "
@@ -6618,7 +6732,10 @@ ROWS: tuple[Row, ...] = (
                   "two-site Pnma fixtures"),
         grounds=("A numerical setting of the profile walk, on the default path since B2 "
                  "option 2; tier 3 with a test bounding its error over the claimed domain "
-                 "owed, tier 1 once it passes (B10 option 2, ruled 2026-10-19)."),
+                 "owed, tier 1 once it passes (B10 option 2, ruled 2026-10-19). "
+                 "Rulings: WP-2002, docs/wp/2002-batch/rulings.md "
+                 "§ Rulings received, third round (2026-10-19), "
+                 "§ Rulings received, fourth round (2026-10-20)."),
         approved="2026-10-19"),
     Row("rietx.schemas.interval.PARAMETER_INTERVAL_SETTLE_RUNS", "constant", tier=3, value=4,
         evidence=("fit and run_stage call profile_interval for every moment angle the "
@@ -6626,7 +6743,10 @@ ROWS: tuple[Row, ...] = (
                   "two-site Pnma fixtures"),
         grounds=("A numerical setting of the profile walk, on the default path since B2 "
                  "option 2; tier 3 with a test bounding its error over the claimed domain "
-                 "owed, tier 1 once it passes (B10 option 2, ruled 2026-10-19)."),
+                 "owed, tier 1 once it passes (B10 option 2, ruled 2026-10-19). "
+                 "Rulings: WP-2002, docs/wp/2002-batch/rulings.md "
+                 "§ Rulings received, third round (2026-10-19), "
+                 "§ Rulings received, fourth round (2026-10-20)."),
         approved="2026-10-19"),
     Row("rietx.schemas.interval.PARAMETER_INTERVAL_XTOL", "constant", tier=3, value=0.001,
         evidence=("fit and run_stage call profile_interval for every moment angle the "
@@ -6634,7 +6754,10 @@ ROWS: tuple[Row, ...] = (
                   "two-site Pnma fixtures"),
         grounds=("A numerical setting of the profile walk, on the default path since B2 "
                  "option 2; tier 3 with a test bounding its error over the claimed domain "
-                 "owed, tier 1 once it passes (B10 option 2, ruled 2026-10-19)."),
+                 "owed, tier 1 once it passes (B10 option 2, ruled 2026-10-19). "
+                 "Rulings: WP-2002, docs/wp/2002-batch/rulings.md "
+                 "§ Rulings received, third round (2026-10-19), "
+                 "§ Rulings received, fourth round (2026-10-20)."),
         approved="2026-10-19"),
     Row("rietx.schemas.pattern.POISSON_FLOOR_COUNTS", "constant", tier=2, value=1.0,
         evidence=("TOPAS weights a file without esds by 1/Max(Yobs, 1) (Technical Reference "
@@ -6894,7 +7017,9 @@ ROWS: tuple[Row, ...] = (
                   "by 6x; one family"),
         grounds=("Rare feature inside solve_magnetic, a pick verb whose whole ranking travels "
                  "with the pick; kept at the measured value, untested beyond its one family (B12, "
-                 "ruled 2026-10-19)."),
+                 "ruled 2026-10-19). "
+                 "Ruling: WP-2002, docs/wp/2002-batch/rulings.md "
+                 "§ Rulings received (2026-10-19)."),
         approved="2026-10-19"),
     Row("rietx.strategy.magnetic.SOLVE_K_TIE_DELTA_BIC", "constant", tier=3, value=10.0,
         evidence=("Kass & Raftery (1995) J. Am. Stat. Assoc. 90, 773: 2 ln B > 10 'very strong' "
@@ -6910,7 +7035,9 @@ ROWS: tuple[Row, ...] = (
                   "family"),
         grounds=("Rare feature inside solve_magnetic, a pick verb whose whole ranking travels "
                  "with the pick; kept at the measured value, untested beyond its one family (B12, "
-                 "ruled 2026-10-19)."),
+                 "ruled 2026-10-19). "
+                 "Ruling: WP-2002, docs/wp/2002-batch/rulings.md "
+                 "§ Rulings received (2026-10-19)."),
         approved="2026-10-19"),
     Row("rietx.strategy.magnetic.SOLVE_MAX_CONTINUATIONS", "constant", tier=3, value=10,
         evidence=("review of #592: Cr2WO6 150 K (HB-2A) needed 5 continuations for the reference "
@@ -7071,7 +7198,10 @@ ROWS: tuple[Row, ...] = (
                   "twin, which the floor bounded, is held instead (StageResult.width_twins_held)"),
         grounds=("The floor went on the maintainer's ruling of 2026-10-23 ('remove the per-coefficient "
                  "floors'; B9, no chosen limit on a quantity that stays physical); the far bound and "
-                 "the ceiling are TCHZ_CEILING_DEG's (the sixth round's Q7, ruled 2026-10-21)."),
+                 "the ceiling are TCHZ_CEILING_DEG's (the sixth round's Q7, ruled 2026-10-21). "
+                 "Rulings: WP-2002, docs/wp/2002-the-single-fit-actions.md § Handover log, "
+                 "2026-10-23 (8th session); docs/wp/2002-batch/rulings.md "
+                 "§ Sixth round's answers (2026-10-21)."),
         approved="2026-10-23"),
     Row("rietx.schemas.instrument.ProfileTCHZ:v", "default", tier=3, ambiguity=1, value={"value": 0.0, "vary": False, "min": -32400.0, "max": 32400.0, "unit": "deg^2", "stderr": None},
         evidence=("TCHZ_DEFAULTS' seed 0 and TCHZ_BOUNDS' box, as ProfileTCHZ:u; the public D1B Co3O4 "
@@ -7084,7 +7214,10 @@ ROWS: tuple[Row, ...] = (
                   "(docs/wp/2002-batch/rulings.md, fourth round)"),
         grounds=("The floor went on the maintainer's ruling of 2026-10-23 ('remove the per-coefficient "
                  "floors'; B9, no chosen limit on a quantity that stays physical); the far bound and "
-                 "the ceiling are TCHZ_CEILING_DEG's (the sixth round's Q7, ruled 2026-10-21)."),
+                 "the ceiling are TCHZ_CEILING_DEG's (the sixth round's Q7, ruled 2026-10-21). "
+                 "Rulings: WP-2002, docs/wp/2002-the-single-fit-actions.md § Handover log, "
+                 "2026-10-23 (8th session); docs/wp/2002-batch/rulings.md "
+                 "§ Sixth round's answers (2026-10-21)."),
         approved="2026-10-23"),
     Row("rietx.schemas.instrument.ProfileTCHZ:w", "default", tier=3, ambiguity=1, value={"value": 0.001, "vary": False, "min": 1e-08, "max": 32400.0, "unit": "deg^2", "stderr": None},
         evidence=("TCHZ_DEFAULTS' seed 1e-3 deg^2, start-invariant for a freed width from 1e-6 "
@@ -7093,7 +7226,9 @@ ROWS: tuple[Row, ...] = (
                   "TCHZ_CEILING_DEG squared, each tiered on its own row"),
         grounds=("Its floor and ceiling are tier 3 on their own rows (_MIN_GAMMA_G2 under B10; "
                  "TCHZ_CEILING_DEG, the sixth round's Q7, ruled 2026-10-21); the seed is "
-                 "start-invariant on the side the default sits on."),
+                 "start-invariant on the side the default sits on. "
+                 "Rulings: WP-2002, docs/wp/2002-batch/rulings.md "
+                 "§ Rulings received (2026-10-19), § Sixth round's answers (2026-10-21)."),
         approved="2026-10-21"),
     Row("rietx.schemas.instrument.ProfileTCHZ:x", "default", tier=3, ambiguity=1, value={"value": 0.001, "vary": False, "min": 0.0, "max": 180.0, "unit": "deg", "stderr": None},
         evidence=("TCHZ_DEFAULTS' seed 1e-3 deg: start-invariant on LaB6 except starts at x = "
@@ -7104,7 +7239,10 @@ ROWS: tuple[Row, ...] = (
                   "Lorentzian FWHM is X itself; the ceiling TCHZ_CEILING_DEG; GSAS-II 5.8.4 and "
                   "FullProf bound none of U, V, W, X, Y (docs/wp/2002-batch/rulings.md, fourth round)"),
         grounds=("Its ceiling is TCHZ_CEILING_DEG's (the sixth round's Q7, ruled 2026-10-21); its "
-                 "floor is a width's own, which the ruling of 2026-10-23 kept."),
+                 "floor is a width's own, which the ruling of 2026-10-23 kept. "
+                 "Rulings: WP-2002, docs/wp/2002-the-single-fit-actions.md § Handover log, "
+                 "2026-10-23 (8th session); docs/wp/2002-batch/rulings.md "
+                 "§ Sixth round's answers (2026-10-21)."),
         approved="2026-10-23"),
     Row("rietx.schemas.instrument.ProfileTCHZ:y", "default", tier=3, ambiguity=1, value={"value": 0.0, "vary": False, "min": -180.0, "max": 180.0, "unit": "deg", "stderr": None},
         evidence=("TCHZ_DEFAULTS' seed 0, start-invariant for a freed width "
@@ -7122,7 +7260,10 @@ ROWS: tuple[Row, ...] = (
                   "twin, which the floor bounded, is held instead (StageResult.width_twins_held)"),
         grounds=("The floor went on the maintainer's ruling of 2026-10-23 ('remove the per-coefficient "
                  "floors'; B9, no chosen limit on a quantity that stays physical); the far bound and "
-                 "the ceiling are TCHZ_CEILING_DEG's (the sixth round's Q7, ruled 2026-10-21)."),
+                 "the ceiling are TCHZ_CEILING_DEG's (the sixth round's Q7, ruled 2026-10-21). "
+                 "Rulings: WP-2002, docs/wp/2002-the-single-fit-actions.md § Handover log, "
+                 "2026-10-23 (8th session); docs/wp/2002-batch/rulings.md "
+                 "§ Sixth round's answers (2026-10-21)."),
         approved="2026-10-23"),
     Row("rietx.schemas.plan.SHIFT_OVER_ESD_TOL", "constant", tier=2, value=0.1,
         evidence=("McCusker et al. 1999 J. Appl. Cryst. 32, 36-50, 7: a refinement has converged when "
@@ -7686,7 +7827,7 @@ ROWS: tuple[Row, ...] = (
                  "thermal. No program of the seven carries them by default (practice.md); "
                  "GSAS-II's Copy2Next is opt-in, kept as carry_hkl_intensities=False. Ruled "
                  "by the maintainer 2026-11-03 with those numbers in front of them "
-                 "(2003-batch/batch.md, C9 q2)."),
+                 "(WP-2003, docs/wp/2003-batch/batch.md, C9 q2)."),
         approved="2026-11-03"),
     Row("rietx.sequential.refine_sequential:backend", "default", tier="caller", ambiguity=1,
         value="numpy",
