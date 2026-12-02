@@ -247,7 +247,9 @@
   const stacked = $derived(frameStacks(windowWidth));
   /** The model's height while stacked, or `null` for half the frame. The grip
    *  turns with the layout and keeps a size per arrangement, so a height chosen
-   *  in a narrow window leaves the width chosen in a wide one alone. */
+   *  in a narrow window leaves the width chosen in a wide one alone. A stored
+   *  height is drawn under the frame's height less the graphs' floor, since the
+   *  Console opening or the window shortening leaves no drag to clamp it. */
   let modelHeight = $state<number | null>(null);
   let modelShownHeight = $state(0);
   let bottomHeight = $state(BOTTOM_DEFAULT);
@@ -1063,7 +1065,7 @@
   <svg viewBox="0 0 16 16" aria-hidden="true">
     <rect x="1.5" y="2.5" width="13" height="11" rx="1.5" />
     {#if side === "top"}
-      <rect class="fill" class:on x="2" y="3" width="12" height="4.5" /><path d="M1.5 8h13" />
+      <rect class="fill" class:on x="2" y="3" width="12" height="5" /><path d="M1.5 8h13" />
     {:else if side === "left"}
       <rect class="fill" class:on x="2" y="3" width="4.5" height="10" /><path d="M6.5 2.5v11" />
     {:else if side === "right"}
@@ -1182,7 +1184,8 @@
       <section class="model" class:gone={!showModel} aria-label="Model"
         bind:offsetWidth={modelShown} bind:offsetHeight={modelShownHeight}
         style:flex={!showGraphs ? "1 1 auto"
-          : stacked ? (modelHeight === null ? null : `0 0 ${modelHeight}px`)
+          : stacked ? (modelHeight === null ? null
+            : `0 1 min(${modelHeight}px, calc(100% - ${FRAME_MIN_HEIGHT}px))`)
           : `0 1 ${modelWidth}px`}>
         {#if showGraphs && project}
           <!-- one grip, turned by the layout: along the model's left edge side

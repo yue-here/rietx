@@ -169,7 +169,10 @@ export function shellStacks(width: number): boolean {
  * `graphs` is **measured**: the graph strip's `min-content` in the Refinement
  * workflow, whose four tabs and `?` box make the widest strip any workflow
  * draws (381.4 px at 1440 x 900 on fluorapatite, 2026-12-02; Peaks and
- * indexing 186, Series 249). It is the floor `.graphs { min-width: min-content }`
+ * indexing 186, Series 249, and the two workflows not built yet draw
+ * Refinement's strip). The words are Instrument Sans, which the page serves
+ * itself, so the width does not move with a platform's fonts. It is the floor
+ * `.graphs { min-width: min-content }`
  * already holds in `next/Frame.svelte` (WP-2231 § Settled 23), stated as a
  * number so the grip and the threshold can count it; a browser test crosses
  * the two. `model` is the model panel's grip floor, its border included.
