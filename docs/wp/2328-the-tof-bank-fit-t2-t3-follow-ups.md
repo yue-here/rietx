@@ -57,6 +57,10 @@ negative over part of the range. α(d) and β(d) carry neither a bound nor a row
 and the compile refuses either at or below `_MIN_RATE`. No test has data that
 pull `alpha1` down.
 
+### Inherited
+
+- **2026-12-02, from WP-2132: `reference/instrument.md` has 16 characters to spare.** Its built Markdown twin measured 49 984 characters on 2026-12-02, against the page contract's 50 000 (`tests/test_manual.py`, `PAGE_CHAR_CAP`). The task that adds text there fails that test unless it trims the page or splits it. The cap counts the built twin, rendered equations included, so measure it after a build.
+
 ## Non-goals
 
 - The joint fit over several banks (T-5) and the magnetic term on a bank (T-6).
