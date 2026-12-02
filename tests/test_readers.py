@@ -557,6 +557,210 @@ def test_a_binary_file_is_refused_by_name_rather_than_by_traceback(tmp_path):
     # "Supported" would contradict the sentence it follows
     for fmt in PATTERN_FORMATS:
         assert (fmt.title in message) is (fmt.refuses is None), fmt.name
+    # what made it binary: how many NULs, and where the first one is
+    assert "8 of its 2056 bytes are NUL, the first at offset 8" in message
+
+
+def _fullprof_ins0(nul: bool, wave: int = 0) -> bytes:
+    """The issue #1834 layout: ``!`` lines, a start-step-end line, ten counts a line.
+
+    WinPLOTR leaves a NUL in the ``! Initial format:`` comment, so ``nul``
+    plants one there, as the deposit's two files carry it.  ``wave`` lifts
+    every other line of counts, so the first column no longer falls steadily.
+    """
+    counts = [1000 - 4 * i + (37 * i) % 50 + wave * ((i // 10) % 2)
+              for i in range(400)]
+    body = "".join(" ".join(f"{c:7d}" for c in counts[i:i + 10]) + "\n"
+                   for i in range(0, 400, 10))
+    return ("! MAB 200 K\n! Initial format:" + ("\x00" if nul else "")
+            + " INSTRM_0\n  10.000  0.050  29.950\n" + body).encode()
+
+
+def test_a_nul_in_a_comment_of_a_text_file_is_named_by_offset_and_line(tmp_path):
+    """WP-2309 (b): one NUL is the dispatch's binary test, and a text file can
+    carry one.  The refusal used to call such a file binary.  It now names the
+    NUL's offset and line, shows the line, and says the NUL is the cause."""
+    p = tmp_path / "MAB_200K.dat"
+    p.write_bytes(_fullprof_ins0(nul=True))
+
+    with pytest.raises(ValueError) as refusal:
+        rx.read_pattern(p)
+    message = str(refusal.value)
+
+    assert "looks binary" not in message
+    assert ("its 3264 bytes hold 1 NUL byte, at offset 29, on line 2 "
+            "('! Initial format:\\x00 INSTRM_0')") in message
+    assert "delete the NUL and read it again" in message
+
+
+def test_a_run_of_nuls_in_text_is_named_and_may_be_a_cut_off_write(tmp_path):
+    """Zero-filled blocks are also what an interrupted write leaves, so the
+    advice to delete the NULs is said with that caution beside it."""
+    p = tmp_path / "cut.dat"
+    p.write_bytes(b"! title\n10.00 100\n" + b"\x00" * 16 + b"10.10 101\n")
+
+    with pytest.raises(ValueError) as refusal:
+        rx.read_pattern(p)
+    message = str(refusal.value)
+
+    assert "16 NUL bytes, the first at offset 18, on line 3" in message
+    assert "a write that was cut off" in message
+
+
+def test_a_nul_in_a_classic_mac_text_file_is_named_by_line_too(tmp_path):
+    """A file whose lines end in a lone carriage return is text as well."""
+    p = tmp_path / "mac.dat"
+    p.write_bytes(b"! head\r! Initial format:\x00 X\r"
+                  + b"".join(f"{10 + 0.1 * i:.2f} {100 + i}\r".encode()
+                             for i in range(20)))
+
+    with pytest.raises(ValueError) as refusal:
+        rx.read_pattern(p)
+    message = str(refusal.value)
+
+    assert "looks binary" not in message
+    assert "on line 2 ('! Initial format:\\x00 X')" in message
+
+
+def test_utf16_text_without_a_mark_is_named_as_utf16(tmp_path):
+    """Every other byte NUL is UTF-16 with no byte-order mark, and deleting the
+    NULs is not the advice for it."""
+    p = tmp_path / "u16.xy"
+    p.write_bytes("".join(f"{10 + 0.1 * i:.2f} {100 + i}\n"
+                          for i in range(20)).encode("utf-16-le"))
+
+    with pytest.raises(ValueError) as refusal:
+        rx.read_pattern(p)
+    message = str(refusal.value)
+
+    assert "UTF-16 text written without a byte-order mark" in message
+    assert "delete the NUL" not in message
+
+
+def test_a_nul_far_along_its_line_stays_inside_the_quoted_line(tmp_path):
+    """A long line is cut to fit the message.  The cut keeps the NUL in view,
+    since the NUL is what the quote is there to show."""
+    p = tmp_path / "long.dat"
+    p.write_bytes(b"! " + b"x" * 80 + b"\x00 tail\n"
+                  + b"".join(f"{10 + 0.1 * i:.2f} {100 + i}\n".encode()
+                             for i in range(20)))
+
+    with pytest.raises(ValueError) as refusal:
+        rx.read_pattern(p)
+    message = str(refusal.value)
+
+    assert "on line 1 ('…" in message
+    assert "xx\\x00 tail')" in message
+
+
+def test_nuls_on_separate_lines_are_not_called_a_cut_off_write(tmp_path):
+    """A write that was cut off leaves a block of NULs.  Two single NULs on
+    two comment lines are no such block, so the caution stays out."""
+    p = tmp_path / "two.dat"
+    p.write_bytes(b"! a\x00\n! b\x00\n"
+                  + b"".join(f"{10 + 0.1 * i:.2f} {100 + i}\n".encode()
+                             for i in range(20)))
+
+    with pytest.raises(ValueError) as refusal:
+        rx.read_pattern(p)
+    message = str(refusal.value)
+
+    assert "2 NUL bytes, the first at offset 3, on line 1" in message
+    assert "delete the NULs and read it again" in message
+    assert "cut off" not in message
+
+
+def test_the_project_door_names_no_nul_that_did_not_close_it(tmp_path):
+    """The project sniffs read past a NUL, so a NUL in a text file is not why
+    they declined it.  That door says nothing about such a NUL.  UTF-16 with
+    no byte-order mark keeps its remedy there, and a binary file is still
+    called binary."""
+    from rietx.io.projects import identify_project_format
+
+    text = tmp_path / "notes.txt"
+    text.write_bytes(b"! a note\x00\nnothing a refinement program wrote\n")
+    with pytest.raises(ValueError) as refusal:
+        identify_project_format(text)
+    assert "NUL" not in str(refusal.value)
+
+    u16 = tmp_path / "u16.txt"
+    u16.write_bytes("! a note\nnothing a refinement program wrote\n"
+                    .encode("utf-16-le"))
+    with pytest.raises(ValueError) as refusal:
+        identify_project_format(u16)
+    message = str(refusal.value)
+    assert "UTF-16 text written without a byte-order mark" in message
+    assert "no text format opened" not in message
+
+    blob = tmp_path / "blob.bin"
+    blob.write_bytes(bytes(range(256)) * 4)
+    with pytest.raises(ValueError, match=r"it looks binary: 4 of its 1024"):
+        identify_project_format(blob)
+
+
+def test_a_wide_ascending_column_past_180_keeps_the_axis_refusal(tmp_path):
+    """Only a falling first column is the width's symptom.  A rising one past
+    180° may be a flight time, and the axis refusal says how to declare one."""
+    p = tmp_path / "tof4.xy"
+    p.write_text("".join(f"{5000 + 10 * i} {100 + i} 10.0 0.5\n"
+                         for i in range(50)), encoding="utf-8")
+
+    with pytest.raises(ValueError, match="No scattering angle exceeds 180") as e:
+        rx.read_pattern(p)
+    assert "axis='tof'" in str(e.value)
+
+
+@pytest.mark.parametrize("wave, symptom", [
+    (300, "does not run in one direction"),   # the order check
+    (0, None),                                # reversed, then past 180°
+])
+def test_rows_of_ten_counts_are_refused_for_their_width(tmp_path, wave, symptom):
+    """WP-2309 (a): ``xy`` took the ten-number rows as the file's data and read
+    their first two numbers as (2θ, y).  The order check then refused the
+    counts with a story about concatenated ranges, or, where the first column
+    fell steadily, the scan was reversed and refused as an axis past 180°.
+    The width is the cause, so the refusal names it and the line in both."""
+    p = tmp_path / "MAB_200K.dat"
+    p.write_bytes(_fullprof_ins0(nul=False, wave=wave))
+
+    with pytest.raises(ValueError) as refusal:
+        rx.read_pattern(p)
+    message = str(refusal.value)
+
+    assert message.startswith("MAB_200K.dat: its data rows hold 10 numbers each "
+                              "(line 4: '1000 ")
+    assert "Concatenating" not in message and "x axis runs" not in message
+    assert "the first column reaches 1" in message
+    cause = refusal.value.__cause__
+    assert (cause is None) if symptom is None else symptom in str(cause)
+
+
+def test_a_wide_file_whose_first_columns_are_a_scan_still_reads(tmp_path):
+    """The width refusal fires only where the read already failed, so a file
+    that read before reads the same (the D1B spreadsheet export's shape,
+    ``tests/test_d1b_co3o4_quench.py``)."""
+    p = tmp_path / "wide.dat"
+    p.write_text("".join(f"{10 + 0.1 * i:.2f}\t{100 + i}\t{10.0}\t\t1.0\t{i}\n"
+                         for i in range(50)), encoding="utf-8")
+
+    pattern = rx.read_pattern(p)
+
+    assert len(pattern.two_theta) == 50
+    assert list(pattern.sigma) == [10.0] * 50
+
+
+def test_a_stitched_wide_scan_inside_180_keeps_the_order_refusal(tmp_path):
+    """The width is blamed only on evidence that the first column is no
+    angle, a value past 180°.  A four-column 2θ scan of two stitched ranges
+    is a scan, and its refusal still says the ranges are stitched."""
+    p = tmp_path / "stitched.dat"
+    p.write_text("".join(f"{t:.2f} 100 10 1\n" for t in
+                         [10 + 0.1 * i for i in range(20)]
+                         + [11 + 0.1 * i for i in range(20)]),
+                 encoding="utf-8")
+
+    with pytest.raises(ValueError, match="does not run in one direction"):
+        rx.read_pattern(p)
 
 
 def test_an_unclaimed_binary_raw_names_six_vendors_and_picks_none(tmp_path):
@@ -2783,7 +2987,9 @@ def test_the_real_v4_fixture_withholds_sigma_because_no_scale_verifies():
     d = rx.read_pattern(RAW4, diagnostics=diagnostics)
 
     assert d.sigma is None
-    assert [x.code for x in diagnostics] == ["PATTERN_INTENSITY_SCALED"]
+    # a third of its scrambled values are negative, which no count is (WP-1952)
+    assert [x.code for x in diagnostics] == ["PATTERN_INTENSITY_SCALED",
+                                             "PATTERN_INTENSITY_NOT_COUNTS"]
 
 
 def test_the_range_count_is_walked_not_counted_from_the_drive_names():
@@ -3097,7 +3303,9 @@ def test_v2_counts_are_the_files_with_none_raised_to_one(tmp_path):
     scaled = write_raw2(tmp_path / "scaled.raw", [0.25, -2.0, 4.5, 9.0] * 20)
     d = rx.read_pattern(scaled, diagnostics=notes)
     assert d.intensity[:4] == [0.25, -2.0, 4.5, 9.0]
-    assert [n.code for n in notes] == ["PATTERN_INTENSITY_SCALED"]
+    # 0.25 and -2.0 are no count, and the Poisson floor holds them (WP-1952)
+    assert [n.code for n in notes] == ["PATTERN_INTENSITY_SCALED",
+                                       "PATTERN_INTENSITY_NOT_COUNTS"]
 
 
 def _set_header_length(p, value):
@@ -3430,6 +3638,17 @@ def test_an_xydata_heading_carries_its_temperature(tmp_path):
     assert "temperature_k" not in silent.metadata
     plain = write_xy(tmp_path / "plain.xy", [10.0, 10.1, 10.2], [1.0, 2.0, 3.0])
     assert "temperature_k" not in rx.read_pattern(plain).metadata
+
+
+def test_a_d1b_temp_line_of_three_values_reads_its_first():
+    """ILL's D1B writes three values on ``TEMP``; the manual names one,
+    ``tsamp``, and the reader keeps that one and surfaces no other (WP-1952).
+    The third is a round value on every tracked file, and the empty
+    cryostat's first value, 330 K at a 120 K set point, is still what is read:
+    there was no sample to measure, and the reader does not choose."""
+    d1b = DATA / "d1b_co3o4_quench"
+    assert rx.read_pattern(d1b / "873q-300K.dat").metadata["temperature_k"] == "298.377"
+    assert rx.read_pattern(d1b / "vanadium_can_120K.dat").metadata["temperature_k"] == "330.0"
 
 
 def test_an_xydata_heading_line_is_never_read_as_a_point(tmp_path):

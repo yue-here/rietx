@@ -455,12 +455,12 @@ def test_adopt_takes_the_structure_free_mode_it_is_asked_for(served, client):
     status, refused = client.post("/api/index/adopt", {"candidate": 0, "mode": "rietveld"})
     assert status == 400 and refused["error"]["where"] == ["mode"]
     assert project.history.head == head
-    status, adopted = client.post("/api/index/adopt", {"candidate": 0, "mode": "pawley"})
+    status, adopted = client.post("/api/index/adopt", {"candidate": 0, "mode": "lebail"})
     assert status == 200, adopted
-    assert adopted["mode"] == "pawley" and project.doc.mode == "pawley"
-    assert adopted["api_call"] == "session.adopt_candidate(0, mode='pawley')"
+    assert adopted["mode"] == "lebail" and project.doc.mode == "lebail"
+    assert adopted["api_call"] == "session.adopt_candidate(0, mode='lebail')"
     status, adopted = client.post("/api/index/adopt", {"candidate": 0})
-    assert status == 200 and adopted["mode"] == "lebail"
+    assert status == 200 and adopted["mode"] == "pawley"
 
 
 def test_adopting_the_one_high_candidate_is_a_model_edit(served, client):
@@ -477,9 +477,9 @@ def test_adopting_the_one_high_candidate_is_a_model_edit(served, client):
     assert adopted["picked"] is True
     assert adopted["api_call"] == "session.adopt_candidate(0)"
     assert adopted["node_id"] and adopted["node_id"] != head_before
-    # a bare cell is a Le Bail scaffold: dummy atom, absence-free group, and
-    # the document's mode follows — a Rietveld fit over it is not offered
-    assert adopted["mode"] == "lebail"
+    # a bare cell is a structure-free scaffold: dummy atom, absence-free group,
+    # and the document's mode follows — a Rietveld fit over it is not offered
+    assert adopted["mode"] == "pawley"
     phase = adopted["structure"]["phases"][0]
     assert phase["space_group"] == "P m -3 m"
     assert len(phase["atoms"]) == 1
@@ -777,6 +777,51 @@ def test_candidate_ticks_past_the_end_are_named_not_clamped(ticks_served):
     assert screened["error"]["message"] == refused["error"]["message"]
 
 
+def test_the_check_s_absent_lines_are_served_as_tick_indices(ticks_served):
+    """WP-2329: ``absent`` names ticks by index, found by reflection.
+
+    The check's positions sit in its own frame, so a position would pair
+    with the wrong tick.  Here they are 0.3° off on purpose, and each hkl is
+    a Laue equivalent other than the tick's own representative, so only the
+    orbit can pair them.  An unchecked candidate, and a check written before
+    the hkl were recorded, answer ``None`` rather than "nothing absent".
+    """
+    from rietx.crystallography.symmetry import reflection_orbits
+    from rietx.schemas.indexing import LeBailValidation
+
+    session, _project, client = ticks_served
+    with session._cond:
+        session._index_result = _answer(_corundum())
+    status, plain = client.get("/api/index/ticks?candidate=0")
+    assert status == 200 and plain["absent"] is None
+
+    primary = [i for i, ln in enumerate(plain["line"]) if ln == 0]
+    chosen = [primary[2], primary[7], primary[11]]
+    reps = np.asarray([plain["hkl"][i] for i in chosen], dtype=np.int64)
+    others = [next(tuple(int(v) for v in h) for h in orbit
+                   if tuple(h) != tuple(rep))
+              for rep, orbit in zip(reps, reflection_orbits(plain["space_group"],
+                                                            reps), strict=True)]
+    check = dict(rwp=0.2, gof=2.0, space_group="R -3 m :H", n_reflections=40,
+                 predicted_but_absent=3)
+    tt = [plain["two_theta"][i] + 0.3 for i in chosen]
+    for hkl, want in ((others, sorted(chosen)), ([], []), (None, None)):
+        n = 0 if hkl == [] else 3
+        candidate = _corundum().model_copy(update={"lebail": LeBailValidation(
+            **{**check, "predicted_but_absent": n},
+            predicted_but_absent_two_theta=tt[:n],
+            predicted_but_absent_hkl=hkl)})
+        with session._cond:
+            session._index_result = _answer(candidate)
+        status, answer = client.get("/api/index/ticks?candidate=0")
+        assert status == 200, answer
+        assert answer["absent"] == want
+        # the ticks themselves do not move with the marks, and the Kα2
+        # partner of an absent line, a line the check never judged, is
+        # not marked: ``want`` holds primary-line ticks only
+        assert answer["two_theta"] == plain["two_theta"]
+
+
 # ----------------------------------------------------------------------
 # a project with no phase at all (WP-1207)
 # ----------------------------------------------------------------------
@@ -838,7 +883,7 @@ def test_a_pattern_only_project_picks_peaks_indexes_adopts_and_only_then_fits(
         # adopt the cell an indexing run found
         status, adopted = client.post("/api/index/adopt", {"candidate": 0})
         assert status == 200, adopted
-        assert adopted["mode"] == "lebail"
+        assert adopted["mode"] == "pawley"
         assert len(adopted["structure"]["phases"]) == 1
         assert client.get("/api/project")[1]["n_phases"] == 1
 
@@ -933,3 +978,90 @@ def test_the_pick_route_takes_the_range_and_the_contamination_marks(
         session.close()
         httpd.shutdown()
         httpd.server_close()
+
+
+# ----------------------------------------------------------------------
+# an overrule the refits keep (WP-2329)
+# ----------------------------------------------------------------------
+def test_an_overrule_survives_its_own_group_s_refit_and_an_edit_elsewhere():
+    """Ticking "use" over the picker's ``duplicate_line`` holds through refits.
+
+    Before WP-2329 a refit of the line's own group rebuilt its flags from the
+    fit and the overrule was gone: on ``FAP.XRA`` 10 of 12 overruled lines
+    went back to "not used".  The overrule is now part of the component's
+    state, carried like ``excluded`` and recorded per component, and listing
+    the flag again withdraws it.  The range keeps the pick to a second.
+    """
+    from rietx.gui.peaks import GroupMeta, PeakEditor, overruled_by_peak
+    from tests.test_acceptance_fap import build_fap_inputs
+
+    data, _structure, ins = build_fap_inputs()
+    editor = PeakEditor(data, ins, two_theta_range=(30.0, 45.0))
+    doc = editor.pick()
+    peaks = doc.peaks.peaks
+    i = next(k for k, p in enumerate(peaks) if "duplicate_line" in p.flags)
+    target = peaks[i]
+    g = target.group
+
+    doc = editor.flag(doc, i, use_for_indexing=True)
+    assert target.usable and "duplicate_line" in overruled_by_peak(doc)[i]
+
+    def mine(doc):
+        """The overruled component, found by its record, never by 2θ."""
+        rows = [(p, o) for p, o in zip(doc.peaks.peaks, overruled_by_peak(doc),
+                                       strict=True) if "duplicate_line" in o]
+        assert len(rows) == 1
+        return rows[0][0]
+
+    # its own group refitted at its count (a move's path), then another
+    # group's refit, which re-judges every cross-group mark
+    n = sum(p.group == g for p in doc.peaks.peaks)
+    doc = editor.refit(doc, g, n_components=n)
+    assert "duplicate_line" not in mine(doc).flags and mine(doc).usable
+    other = next(p.group for p in doc.peaks.peaks if p.group != g)
+    doc = editor.refit(doc, other)
+    assert "duplicate_line" not in mine(doc).flags and mine(doc).usable
+
+    # the record is stored only where an overrule exists, so a list nobody
+    # overruled reads in a build without the key, and a list stored before
+    # the key reads as "none overruled"
+    assert "overruled" in doc.groups[g].as_dict()
+    assert "overruled" not in doc.groups[other].as_dict()
+    legacy = {k: v for k, v in doc.groups[g].as_dict().items() if k != "overruled"}
+    assert GroupMeta(**legacy).overruled_at(0) == frozenset()
+
+    # a person listing the flag again withdraws the overrule
+    j = doc.peaks.peaks.index(mine(doc))
+    doc = editor.flag(doc, j, flags=[*doc.peaks.peaks[j].flags, "duplicate_line"])
+    assert not any("duplicate_line" in o for o in overruled_by_peak(doc))
+    assert not doc.peaks.peaks[j].usable
+
+
+def test_a_flag_deleted_by_hand_is_served_as_overruled_and_kept_off(served, client):
+    """The ``flags`` form (what an ``.rxt`` flag edit sends) overrules too.
+
+    A machine mark a person deletes is listed on the row's ``overruled`` and
+    stays off through a refit of its group; ``excluded``, the person's own
+    flag, overrules nothing when it is removed.
+    """
+    status, doc = client.post("/api/peaks", {})
+    assert status == 200, doc
+    row = next(r for r in doc["peaks"] if r["flags"])
+    mark = row["flags"][0]
+    status, doc = client.post("/api/peaks/flag",
+                              {"index": row["index"], "flags": ["excluded"]})
+    assert status == 200, doc
+    now = doc["peaks"][row["index"]]
+    assert now["overruled"] == sorted(set(row["flags"]) - {"excluded"})
+    assert sum(1 for r in doc["peaks"] if r["overruled"]) == 1
+
+    status, doc = client.post("/api/peaks/refit", {"group": row["group"]})
+    assert status == 200, doc
+    kept = [r for r in doc["peaks"] if mark in r["overruled"]]
+    assert len(kept) == 1 and mark not in kept[0]["flags"]
+
+    # taking ``excluded`` off again records nothing new
+    status, doc = client.post("/api/peaks/flag",
+                              {"index": kept[0]["index"], "flags": []})
+    assert status == 200, doc
+    assert doc["peaks"][kept[0]["index"]]["overruled"] == kept[0]["overruled"]

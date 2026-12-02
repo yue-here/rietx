@@ -185,7 +185,12 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from ...crystallography.symmetry import resolve_group, site_twin_merge
-from ...crystallography.twins import merge_site_twins, message_notes
+from ...crystallography.twins import (
+    labels_renamed,
+    merge_site_twins,
+    message_notes,
+    renamed_repeats,
+)
 from ...schemas.common import Diagnostic, Parameter
 from ..formats.base import decode
 
@@ -3963,8 +3968,19 @@ def to_structure(model: FullProfModel, *, nuclear_only: bool = False,
                 components, ion, free = reading.moments[atom_index]
                 return rx.Moment.from_values(components, ion, vary=free)
 
+            # FullProf names an atom by its place in the list, so a repeated
+            # label is legal there and renaming it loses nothing; a phase
+            # here refuses one (WP-2140)
+            labels = [atom.label for atom in ph.atoms]
+            renames = renamed_repeats(labels)
+            for k, _, new in renames:
+                labels[k] = new
+            if renames and diagnostics is not None:
+                diagnostics.append(labels_renamed(
+                    model.path or "<model>", ph.name, renames,
+                    prefix=f"phases.{len(phases)}"))
             atoms = [
-                rx.Atom(label=atom.label, species=atom.species,
+                rx.Atom(label=labels[atom_index], species=atom.species,
                         x=_p(atom.values["x"], f"atom {atom.label!r}'s x"),
                         y=_p(atom.values["y"], f"atom {atom.label!r}'s y"),
                         z=_p(atom.values["z"], f"atom {atom.label!r}'s z"),
@@ -4933,7 +4949,11 @@ def from_structure(structure: Structure, *,
                 "nuclear structure factor on the satellites, where rietx's k "
                 "contributes nothing to a Rietveld stage")
         # the stored flags as the table reads them, on the axes written
-        rows = {r.path: r for r in stored_rows(_Structure(phases=[phase]))}
+        # restraints left out: a value restraint's path names its atom by the
+        # whole structure's phase index, which a one-phase structure built
+        # for phase 1 or later lacks, and the flags read here need none
+        rows = {r.path: r for r in stored_rows(_Structure(
+            phases=[phase.model_copy(update={"restraints": []})]))}
         sg = get_spacegroup(phase.space_group)
         resolved = sg.xhm()
         bare = _bare_symbol(resolved)

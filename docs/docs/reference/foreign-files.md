@@ -53,7 +53,7 @@ The message names the formats this build reads and the three readers such a file
 fluorapatite.cif is not a refinement file this build can read. Supported: GSAS-II .gpx [.gpx], FullProf .pcr [.pcr], GSAS .EXP [.exp, .EXP], TOPAS .inp [.inp]. A powder pattern goes through read_pattern, a GSAS-I instrument-parameter file through read_gsas_prm, and a PowderLine recipe through read_recipe.
 ```
 
-A binary file gets "(it looks binary)" after its name, since none of those three readers is the right advice for it.
+A binary file gets "(it looks binary: …)" after its name, with how many NUL bytes its first 4 kB hold and where the first one is, since none of those three readers is the right advice for it. A text file with a stray NUL byte is told the NUL's offset and line instead, and is not called binary.
 
 A construct a reader cannot represent raises a `ValueError` naming the file.
 The reader never returns a half-built model.
