@@ -216,6 +216,7 @@
   let seriesTrends = $state.raw<TrendsView | null>(null);
   let trendsAgainst = $state<Against>("x");
   let trendsHidden = $state<string[]>([]);
+  let trendsJoined = $state(false);
   /** the row the Map marks, handed up by the Series panel, which holds the
    *  one selection; a count the staged list moves, so the Map asks again
    *  (WP-2243 task 7) */
@@ -1148,6 +1149,7 @@
           {:else if graphTab === "trends" && wf === "series"}
             <SeriesTrends trends={seriesTrends} running={busy && run?.run?.kind === "series"}
               {corpus} {theme} bind:against={trendsAgainst} bind:hidden={trendsHidden}
+              bind:joined={trendsJoined}
               onplot={(paths, on) => seriesPanel?.plot(paths, on)}
               onselect={(i) => seriesPanel?.select(i)} onstep={(d) => seriesPanel?.move(d)}
               onreadout={(r) => (reading = r)} />

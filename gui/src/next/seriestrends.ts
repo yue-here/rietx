@@ -3,7 +3,8 @@
  * 20 to 23), as pure functions.
  *
  * Each plotted value is one small panel across the series, sharing the
- * coordinate axis: points with esd bars, never joined (call 6). Two values
+ * coordinate axis: points with esd bars, unjoined unless Lines is on (call 6;
+ * the toggle is task 6a). Two values
  * share a panel when they sit in one group, share a unit and their ranges
  * overlap, as b and c do (call 3). The second walk draws as rings over the
  * first walk's dots, and a panel names the largest gap between the walks on

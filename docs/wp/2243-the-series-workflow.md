@@ -254,9 +254,13 @@ None open. Q4 is ruled (§ Rulings).
   `SeriesTrends.svelte` draws them. Results gains the ticks under the heading "Plot" and a
   Plot link on its two summary rows. Trends draws the record only, so during a run it
   waits for the run to end.
-- [ ] 6a. Trends' inks: a small series palette in `viz/theme.py`, held apart by
+- [x] 6a. Trends' inks: a small series palette in `viz/theme.py`, held apart by
   `test_gui_palette.py`, as Q2's ruling (b) (§ Rulings); and a toggle for point-to-point
   markers, from his note: "also useful to be able to toggle point-to-point markers".
+  `--trend-1` to `--trend-3` follow the observed points' ink in a shared panel; each clears
+  0.13 OKLab from every colour a page draws and 3:1 on the page. A Lines key in the walks'
+  gutter, off by default, joins each walk's points (solid first walk, dashed second).
+  The values wait on the maintainer's look (§ Open questions).
 - [x] 7. The Map graph tab, with a route serving every member's observed counts and
   difference on one grid: Map and Waterfall, Observed and Difference, cuts and the two
   profiles, the averaging bar, the row window, area averaging, Flip and the colour key; drawn
