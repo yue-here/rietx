@@ -1,8 +1,7 @@
 # WP-2248 — the Parameters Apply is one request: a `positions` arm on `PATCH /api/params`
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-02 — claimed by a ghostshift runner
+Milestone: gui-overhaul · Status: ✅ 2026-12-02 — the Parameters Apply is one request on both pages; PR #1968
 Depends on: —
-Priority: P2 2026-12-02 — a defect that fires wrongly and costs a user a workaround: a refused position leaves the rest of the Apply landed, so the history gains a node the user did not get whole, and undoing it is a checkout
 
 ## Goal
 
@@ -106,6 +105,50 @@ npm --prefix gui test && npm --prefix gui run check
   the port.
 
 ## Handover log
+
+- **2026-12-02** — closed, PR #1968. The Parameters Apply sends one request on both pages, so a
+  position an atom's site cannot reach refuses the whole Apply. The model, the head and the
+  history stay as they were, and every edit stays pending. Before, the values landed as a node
+  and the position was refused after them. The fix is a `positions` arm on `PATCH /api/params`,
+  rehearsed with the other arms. Two siblings stay open in the milestone's owed list.
+
+  *Done.* Server: the arm, after the values and before the vary flags, one `set_values` node for
+  every atom that moves; a `null` axis is the atom's own coordinate where the values arm left
+  it; `POST /api/structure/position` shares the projection (`session._position_values`). Client:
+  both `Params.svelte` and `panels/Model.svelte` send positions in the PATCH; both Parameters
+  panels echo only what landed, in the route's order; `api.position` removed. Tests: two server
+  tests, two vitest cases in `next/pending.test.ts`, `App.test.ts`'s Model-panel case rewritten,
+  and `tests/test_gui_apply_browser.py` (both pages, real clicks), which fails on main's dist.
+  Manual (`reference/gui-power.md`), `gui/CLAUDE.md`'s coordinate rule, the owed list.
+
+  *Review* (`/code-review high --fix`): four findings. Fixed: an untyped axis was filled from
+  the rows read before the PATCH, so a value moving the atom earlier in the same Apply was put
+  back or refused (now `null`, filled server-side); today's panel echoed in the wrong order and
+  echoed atoms that did not move. Declined: the Model panel's echo counts a retyped atom as
+  moved (pre-existing, today's page, retired at the swap); the one-atom route's code for a
+  wrong-length list is now `INVALID_REQUEST` rather than `MODEL_REFUSED` (no client reads it).
+
+  *Measured* (macOS arm64, Python 3.12 venv, `[dev]` plus playwright, so the browser files run
+  here and skip in CI): fast selection 16786 passed, 468 skipped, 31 xfailed, 0 failed, at a
+  load of about 9 beside another suite. The added tests are four cases: the two server tests
+  (0.9 s together) and the browser test's two pages (19.6 s, one run's figure); in CI's venv
+  the browser module is one more skip. All nine GUI browser files, 88 passed, on the final tree.
+  Vitest 1104 passed in 73 files; svelte-check 0 errors over 512 files;
+  `tests/test_gui_server.py` 205 passed. The browser test fails on main's dist (the head moves
+  by one node) and passes on this branch's.
+
+  *Generality.* Not dispatched: no `_audit.py` change and no heuristic added. *Lanes:* none.
+
+  *Siblings not fixed* (§ Siblings): today's Model panel sends its params PATCH, then a whole
+  structure and a whole instrument; the `/next` Instrument dialog sends the instrument, then the
+  values. Each needs an arm on another route. Both are in `docs/milestones/gui-overhaul.md`
+  § Owed to the port. The cross-panel applies are one node per panel by design.
+
+  *Settled by Claude:* positions are their own node after the values, not folded into the
+  values' node, since the projection must read the structure the values left; the one-atom
+  route stays, documented and unused by the GUI; an untyped axis is `null`.
+
+  Next: none here. The owed list's two siblings are the next atomicity work.
 
 - **2026-12-02** — filed. No open WP owns this: WP-2126, which found it, is closed and sent it to
   the milestone's owed list, and no open WP cites `structure/position`. Reproduced on
