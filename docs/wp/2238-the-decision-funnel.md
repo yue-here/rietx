@@ -1,4 +1,4 @@
-# WP-2238 — The decision machinery: fewer calls reach the maintainer, and each ruling is reused
+# WP-2238 — The decision funnel: fewer calls reach the maintainer, and each ruling is reused
 
 Milestone: unscheduled · Status: 🔄 2026-12-02 — claimed by @yue-here (part 2, the rulings register)
 Track: The repo's own process
@@ -10,6 +10,9 @@ Priority: P2 2026-11-21 — the maintainer's attention is the scarcest resource 
 A call reaches the maintainer only when it needs him, and arrives with enough to decide.
 A ruling he makes is recorded once, with its scope, where the next session that settles a
 call reads it. No always-loaded text grows to get there.
+
+The maintainer named this the *decision funnel* on 2026-12-02. A call passes the written
+rules and rulings first, then the triggers, and reaches him only if one holds.
 
 ## Context
 
