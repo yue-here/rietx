@@ -204,7 +204,9 @@ export const api = {
    *  one call; the server applies limits and restraints first, as one model
    *  edit, then unholds, values, positions, vary flags and holds, and applies
    *  all of it or none.  `positions` (WP-2248) maps an atom path to a typed
-   *  `[x, y, z]`: the server projects it onto the site's DOF basis, refuses an
+   *  `[x, y, z]`, null for an axis nobody typed, which the server reads as the
+   *  atom's own where the values left it.  It projects the position onto the
+   *  site's DOF basis, refuses an
    *  unreachable target naming the nearest one it can reach, and sets every
    *  moved atom's displacements as one `set_values` node; `changed.positions`
    *  names them per atom. */
@@ -214,7 +216,7 @@ export const api = {
     hold?: Record<string, boolean>;
     limits?: Record<string, [number | null, number | null]>;
     restraints?: Record<string, { target: number; sigma: number } | null>;
-    positions?: Record<string, readonly number[]>;
+    positions?: Record<string, readonly (number | null)[]>;
   } | Record<string, unknown>) =>
     call("PATCH", "/api/params", delta),
   plan: () => call("GET", "/api/plan"),

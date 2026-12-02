@@ -339,10 +339,10 @@
     if (restraintEdits.size) body.restraints = Object.fromEntries(restraintEdits);
     // a typed position rides in the same request (WP-2248), so a site that
     // cannot reach it refuses the whole Apply rather than what came after
-    // the rest had landed
+    // the rest had landed. An axis nobody typed goes as null, the atom's own
+    // where the values before it leave it, never this table's older copy.
     const positions = Object.fromEntries([...positionEdits].map(([atom, fields]) =>
-      [atom, ["x", "y", "z"].map((axis) =>
-        axis in fields ? Number(fields[axis]) : (byPath.get(`${atom}.${axis}`)?.value ?? 0))]));
+      [atom, ["x", "y", "z"].map((axis) => axis in fields ? Number(fields[axis]) : null)]));
     if (positionEdits.size) body.positions = positions;
     // a refused patch ran nothing, so nothing is echoed and every edit stays
     const landed = await patch(body);
@@ -368,7 +368,9 @@
     const moved: Record<string, Record<string, number>> = landed.changed?.positions ?? {};
     if (Object.keys(moved).length) {
       const set = Object.assign({}, ...Object.values(moved));
-      const where = Object.keys(moved).map((atom) => `${atom} to ${py(positions[atom])}`);
+      // where each atom landed, read off the rows the answer carried
+      const where = Object.keys(moved).map((atom) => `${atom} to ${py(["x", "y", "z"]
+        .map((axis) => byPath.get(`${atom}.${axis}`)?.value ?? null))}`);
       say("call", `ref.set_values(${py(set)})  # ${where.join("; ")}`);
     }
     for (const [path, flag] of varyEdits) {

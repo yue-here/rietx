@@ -250,20 +250,22 @@
     positionEdits = new Map();
   }
 
-  async function patch(body: Record<string, unknown>): Promise<boolean> {
+  /** One `PATCH /api/params`: the route's answer when it landed, null when it
+   *  was refused, which is drawn as `refusal`. */
+  async function patch(body: Record<string, unknown>): Promise<any | null> {
     try {
       const payload = await api.patchParams(body);
       rows = normalize(payload.parameters);
       nFree = payload.n_free;
       refusal = "";
-      return true;
+      return payload;
     } catch (exc) {
       // a refusal is the useful answer, in the verb's own words; a 409 says a
       // run owns the table
       refusal = exc instanceof ApiError && exc.busy
         ? "a run is in flight — the table is read-only until it ends"
         : (exc as Error).message;
-      return false;
+      return null;
     }
   }
 
@@ -285,24 +287,19 @@
     if (restraintEdits.size) body.restraints = Object.fromEntries(restraintEdits);
     // a typed position rides in the same request (WP-2248): the server
     // projects it onto the site's DOFs, and a site that cannot reach it
-    // refuses the whole Apply rather than what came after the rest landed
+    // refuses the whole Apply rather than what came after the rest landed. An
+    // axis nobody typed goes as null, the atom's own where the values before
+    // it leave it, never this table's older copy.
     const positions = Object.fromEntries([...positionEdits].map(([atom, fields]) =>
-      [atom, ["x", "y", "z"].map((axis) =>
-        axis in fields ? Number(fields[axis]) : (byPath.get(`${atom}.${axis}`)?.value ?? 0))]));
+      [atom, ["x", "y", "z"].map((axis) => axis in fields ? Number(fields[axis]) : null)]));
     if (positionEdits.size) body.positions = positions;
     // a refused patch ran nothing, so nothing is echoed and every edit stays
-    if (!(await patch(body))) return false;
-    if (Object.keys(values).length) say(`ref.set_values(${JSON.stringify(values)})`);
-    for (const [atom, xyz] of Object.entries(positions)) {
-      // no verb of this name exists: set on the site's dof.k, one node
-      say(`# ${atom} moved to ${JSON.stringify(xyz)}, set on its site's dof.k`);
-    }
-    for (const [path, flag] of varyEdits) {
-      say(`ref.set_vary(${JSON.stringify(path)}, ${flag ? "True" : "False"})`);
-    }
-    for (const [path, flag] of holdEdits) {
-      say(`ref.${flag ? "hold" : "unhold"}(${JSON.stringify(path)})`);
-    }
+    const landed = await patch(body);
+    if (!landed) return false;
+    // landed, so echoed in the order the route ran them
+    // (`session._apply_param_arms`): limits and restraints, the releases,
+    // values, positions, the vary flags, the holds. A script repeating them
+    // in another order is refused (`set_vary` on a path still held).
     if (limitEdits.size || restraintEdits.size) {
       const onInstrument = [...limitEdits.keys()].some((p) => p.startsWith("instrument."));
       const onStructure = restraintEdits.size > 0
@@ -310,6 +307,23 @@
       const args = [onStructure ? "structure=…" : "", onInstrument ? "instrument=…" : ""]
         .filter(Boolean).join(", ");
       say(`ref.edit(${args})  # limits and restraints`);
+    }
+    for (const [path, flag] of holdEdits) {
+      if (!flag) say(`ref.unhold(${JSON.stringify(path)})`);
+    }
+    if (Object.keys(values).length) say(`ref.set_values(${JSON.stringify(values)})`);
+    // only the atoms the server moved: one retyped where it was records nothing
+    const moved: Record<string, Record<string, number>> = landed.changed?.positions ?? {};
+    for (const atom of Object.keys(moved)) {
+      // no verb of this name exists: set on the site's dof.k, one node
+      const xyz = ["x", "y", "z"].map((axis) => byPath.get(`${atom}.${axis}`)?.value ?? null);
+      say(`# ${atom} moved to ${JSON.stringify(xyz)}, set on its site's dof.k`);
+    }
+    for (const [path, flag] of varyEdits) {
+      say(`ref.set_vary(${JSON.stringify(path)}, ${flag ? "True" : "False"})`);
+    }
+    for (const [path, flag] of holdEdits) {
+      if (flag) say(`ref.hold(${JSON.stringify(path)})`);
     }
     clearPending();
     // a limit, a restraint and a position change the structure as well as the

@@ -5579,6 +5579,18 @@ def test_positions_land_as_one_node_after_the_values(blank, tmp_path, pattern_fi
     assert status == 200 and out["changed"]["positions"] == {}
     assert len(project.history) == n
 
+    # an axis nobody typed is null: the atom's own where the values arm left
+    # it, so a value moving X1 along [1 1 1] carries y and z with it, where
+    # the client's older copy (0.31) would have been refused as off the line
+    status, out = client.patch("/api/params", {
+        "values": {"phases.0.atoms.2.dof.0": 0.01},
+        "positions": {"phases.0.atoms.2": [0.32, None, None]}})
+    assert status == 200, out
+    assert out["changed"]["positions"] == {}
+    assert len(project.history) == n + 1
+    assert _atom(client.get("/api/structure")[1], 2) == pytest.approx(
+        [0.32, 0.32, 0.32], abs=1e-12)
+
 
 def test_a_refused_settings_patch_changes_no_setting(blank, tmp_path,
                                                      pattern_file):

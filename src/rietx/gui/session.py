@@ -4773,10 +4773,22 @@ def _position_values(ref, path: str, xyz: Any, *, where_atom: str) -> dict:
     The one projection both ``POST /api/structure/position`` and the PATCH's
     ``positions`` arm go through (WP-2248).  ``where_atom`` is what a missing
     atom is pinned on: the route's ``atom`` field, or the arm's own key.
+
+    A ``None`` coordinate is the atom's own at this point of the request, so
+    an axis nobody typed follows a value an earlier arm set, where the
+    client's copy would put it back.
     """
     if not (isinstance(xyz, (list, tuple)) and len(xyz) == 3):
         raise GuiError(f"the position of {path} is a list of three numbers",
                        where=[path, "xyz"])
+    if any(v is None for v in xyz):
+        match = re.fullmatch(r"phases\.(\d+)\.atoms\.(\d+)", path)
+        try:
+            atom = ref.structure.phases[int(match.group(1))].atoms[int(match.group(2))]
+            stored = [atom.x.value, atom.y.value, atom.z.value]
+        except (AttributeError, IndexError):
+            stored = [0.0, 0.0, 0.0]   # no such atom: the projection says so
+        xyz = [s if v is None else v for v, s in zip(xyz, stored)]
     try:
         return symmetry.position_values(ref.structure, path, [float(v) for v in xyz])
     except IndexError as exc:

@@ -203,7 +203,7 @@ describe("the Parameters Apply is one request (WP-2248)", () => {
     return panel;
   }
 
-  it("sends the values and the typed position in one PATCH, the untyped axes stored", async () => {
+  it("sends the values and the typed position in one PATCH, an untyped axis as null", async () => {
     const lines: string[] = [];
     patchParams.mockResolvedValueOnce({ parameters: ROWS, n_free: 0, changed: {
       positions: { "phases.0.atoms.1": { "phases.0.atoms.1.dof.0": -0.2 } } } } as any);
@@ -212,7 +212,7 @@ describe("the Parameters Apply is one request (WP-2248)", () => {
     expect(patchParams).toHaveBeenCalledTimes(1);
     expect(patchParams.mock.calls[0][0]).toMatchObject({
       values: { "phases.0.atoms.1.biso": 0.77 },
-      positions: { "phases.0.atoms.1": [0.5, 0.3, 0.5] } });
+      positions: { "phases.0.atoms.1": [null, 0.3, null] } });
     // the console repeats what landed: one set_values for the position's node
     expect(lines.some((l) => l.includes("phases.0.atoms.1.dof.0")
       && l.includes("phases.0.atoms.1 to"))).toBe(true);

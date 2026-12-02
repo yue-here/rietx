@@ -475,8 +475,9 @@ rules in this section are listed in WP-2134 for the GUI style guide.
 - **The editor offers DOFs, never x/y/z** (WP-1014). A site-symmetry violation is
   unrepresentable; a fully fixed site gets no control. `GET /api/structure`'s `sites`
   arm says which, without the Wyckoff letter.
-- **A coordinate is typed and the site answers** (WP-1215). `POST
-  /api/structure/position` least-squares a whole position onto the site's basis and
+- **A coordinate is typed and the site answers** (WP-1215). `PATCH /api/params`'
+  `positions` arm (WP-2248; `POST /api/structure/position` for one atom alone)
+  least-squares a whole position onto the site's basis and
   refuses an unreachable one, naming the allowed directions and the nearest position;
   never snapped. It is a `set_value` node. The client computes none of it.
 - **A preview is a judgement where it can be** (WP-1014): a pattern names its reader in
