@@ -490,7 +490,7 @@ rules in this section are listed in WP-2134 for the GUI style guide.
 - **The `structure` argument's forms are told apart by disjoint keys at one boundary**
   (WP-1206, WP-1207): `phases`, `cif`/`upload`, `space_group`, and `null`. A new form is
   added at `_as_structure`, which reaches `project_new` and `PATCH /api/structure` alike.
-- **A typed cell builds the structure-free scaffold Adopt lands**
+- **A typed cell builds the scaffold Adopt lands**
   (`schemas.structure.lebail_scaffold`, shared with `structure_from_candidate`), and
   **carries only what the setting leaves free** (WP-1206):
   `crystallography.symmetry.free_cell_names` decides, the route serves it, the form draws
