@@ -82,7 +82,11 @@ The 1b docs recipe rests on one synthetic family and says so.
   the phase's `z` and `molar_mass` are `None`. The constant's own esd is not in the
   fraction's esd. The table, the trajectory and `write_qpa_table` should carry the
   calibration beside the fraction, since the fraction holds only for specimens like
-  the calibration mixture.
+  the calibration mixture. Two more from WP-2321's generality review: the constant's
+  share of a fraction's uncertainty has no numeric field (1.8 % on ZM in the CPD
+  case, about 0.45 wt % at W ≈ 0.5, the size of the reported esd), and the
+  `MICROABSORPTION_SKIPPED` audit row's evidence names two causes where a calibrated
+  phase is now a third.
 
 - **2026-11-21, issue triage (#1653 items 1 and 2): two more fields the table and the
   trajectory do not carry.** WP-1942 (PR #1642, open on 2026-11-21) adds

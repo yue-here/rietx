@@ -1,6 +1,6 @@
 # WP-2321 — a structure-free phase beside a structural one, and its weight fraction
 
-Milestone: unscheduled · Status: 🔄 2026-12-02 — tasks 4-5 in #1948 and PONKCS (task 7) in #PRNUM, stacked on it, both held for the maintainer's merge; the GUI display next
+Milestone: unscheduled · Status: 🔄 2026-12-02 — tasks 4-5 in #1948 and PONKCS (task 7) in #1950, stacked on it, both held for the maintainer's merge; the GUI display next
 Track: Candidates — named on a use case, not yet on a measurement
 Depends on: 2108 (shipped: declared peaks with formula centres, the route the first task measures); 2062 soft (which structure-free method rietx runs where it chooses one)
 Priority: P3 2026-11-30 — declared peaks cover the case WP-2108 measured, and no user has reported reaching their limits
@@ -350,7 +350,7 @@ keyed by index, which a reordered phase silently breaks).
 
 ## Handover log
 
-- **2026-12-02 (later; ghostshift runner; PR #PRNUM, stacked on #1948, held for the maintainer's merge)** —
+- **2026-12-02 (later; ghostshift runner; PR #1950, stacked on #1948, held for the maintainer's merge)** —
   A phase with no known structure can now carry a weight fraction, by PONKCS
   (Scarlett & Madsen 2006). Its intensities are extracted once by Pawley, held as a
   table of |F|², and scaled as one entity. One fit of a weighed mixture with a
@@ -384,7 +384,7 @@ keyed by index, which a reordered phase silently breaks).
   Theory tab, the `scarlett2006` bib entry, the PONKCS section of `reference/qpa.md`,
   rows in `reference/data.md`, two sentences in `concepts/fit.md`, the 0.63 and 1.7
   contract notes, two skill rows in `abstention.md` (one `(Measured: …)`), and the
-  matrix row. New tests: `tests/test_ponkcs.py` (14) and the slow
+  matrix row. New tests: `tests/test_ponkcs.py` (19) and the slow
   `test_sample1_ponkcs_calibrated_on_1e_measures_every_mixture` (27 s), with its
   row in `tests/validation_matrix.py`.
 
@@ -417,9 +417,79 @@ keyed by index, which a reordered phase silently breaks).
   (root CLAUDE.md, WP-1204), so the snippet stays a `no-exec` block and the slow
   acceptance test is the code that runs it.
 
+  *Generality* (the `generality-review` judge on the src diff, before the fixes its
+  item 2 and item 5 led to; condensed from its report by the author, verdicts and
+  evidence kept, the author's answers after them):
+
+  > **1. `extracted_phase`: a negative intensity stored as zero, with a UserWarning — holds.**
+  > The case for the clamp is stronger, but only because the branch can barely be reached:
+  > both extraction routes already keep intensities at or above zero, so the clamp decides
+  > almost nothing. The stated cause does not match the code: `CompiledModel.pawley_bounds`
+  > bounds every Pawley intensity at ≥ 0, and the Le Bail step partitions
+  > `max(y_obs − y_bkg, 0)`, so the branch can be reached only by rounding at the bound.
+  > Tier 1 (the schema refuses a negative), untested. The record is a warning only. Would
+  > change the verdict: a route around `pawley_bounds` that returns a clearly negative
+  > intensity; the clamp should then raise.
+  >
+  > **2. Off-data rows left out; `_extracted_f2` refuses a missing reflection on the data —
+  > weak.** Sound first-kind arithmetic, but (i) the extraction's `on_data` uses the shifted
+  > centre (`tt_bragg + _shift_est(...)`: zero shift, displacement, transparency) while the
+  > refusal used the bare `refl.two_theta(cell, lam)`, so a reflection whose shifted centre
+  > lies just outside the range end and whose Bragg centre lies just inside is dropped at
+  > extraction and refused on a refit of the same pattern; and (ii) `cp.off_data` is set
+  > only under `"pawley"`, so after a `mode="lebail"` fit every margin row is kept at its
+  > partition value. Tier 1; the test covered a zero-shift cut under Pawley only. Would
+  > change the verdict: both tests reading one position, plus refusing a Le Bail
+  > extraction or computing `off_data` there, with a test using a nonzero zero shift next
+  > to a range end.
+  >
+  > **3. The copy drops extinction, preferred orientation and texture — holds.** First kind:
+  > the Pawley and Le Bail branches apply no March-Dollase correction, so the table already
+  > carries the specimen's texture. One alternative, a block reset to identity so a later
+  > specimen's texture difference can refine, draws the same pattern until freed. Tier 1,
+  > tested. Would change the verdict: a program that keeps a PO block live on held
+  > intensities by default.
+  >
+  > **4. `calibrate_cell_mass`: finite-difference esd, withheld on a blind row, refused
+  > unless both scales moved — holds.** First kind: the source set is the complete
+  > dependency of eq. 9, the withholding is the "no esd rather than a small one" rule, the
+  > refusal "a value that is not a measurement is the caller's". The WP-2230
+  > estimable-combination route was weighed and declined. The 1e-6 step has no test
+  > bounding its error against the closed-form gradient; the blind-row withholding and the
+  > scale refusal are untested. Would change the verdict: a wrongly withheld esd, or a
+  > finite-difference gradient off the analytic one by more than rounding.
+  >
+  > **5. Brindley skipped when a calibrated phase is present — holds.** Rietx cannot
+  > compute the phase's attenuation. TOPAS takes a caller-supplied `phase_MAC` for a phase
+  > without sites (practice.md:2185), a missing input here rather than a wrong action. But
+  > the `MICROABSORPTION_SKIPPED` suggestion then read "Supply particle_radius_um on every
+  > phase, and use a wavelength inside the attenuation tables", which fixes neither cause,
+  > and the audit row's evidence lists two causes where there are now three. Untested.
+  >
+  > **6. The constant's esd is not propagated into later weight-fraction esds — weak.**
+  > Third kind (a reporting convention): both numbers exist and neither is combined, which
+  > meets the third-kind answer. But "as the paper treats it" is not recorded in
+  > practice.md, and the omitted part is about the size of the reported esd: 14.2/781.6 is
+  > 1.8 % on ZM, about 0.45 wt % at W ≈ 0.5 against reported corundum esds of 0.25-0.37 wt
+  > %. The constant's esd reaches the QPA row only as text inside
+  > `PhaseQuantity.cell_mass_calibration`. Would change the verdict: a page showing the
+  > paper treats the constant as exact, or a numeric field beside `weight_fraction_stderr`.
+
+  Answers. Item 2: fixed. `_extracted_f2` now takes the compile's own `on_data` mask, the
+  one a Pawley phase stores inverted as `off_data`, and `extracted_phase` refuses a Le Bail
+  partition; `test_a_refit_of_the_extracting_data_is_never_refused` (four shift/edge
+  cases) and `test_a_le_bail_partition_is_not_extracted` pin both. Item 5: the
+  suggestion now names the calibrated phase as the cause; the audit row's evidence text
+  is left for WP-2073's QPA-record pass, where this entry's forward note sends it. Item 6:
+  the claim about the paper is withdrawn; the choice is kept as the third-kind answer
+  (both numbers reported), and a numeric field for the constant's share is WP-2073's.
+  Items 1 and 4's missing tests are not added in this PR: no route is known to reach item
+  1's branch, and item 4's step against the closed-form gradient is a follow-up.
+
   *Deliberately not done.* (1) The constant's esd does not enter a later mixture's
-  weight-fraction esd: it is an input shared by every mixture, as the paper treats
-  it. (2) No `help.py` entry: no arm covers a `Phase` field or `PhaseQuantity`. (3)
+  weight-fraction esd: it is an input shared by every mixture, and both numbers are
+  reported (a reporting convention; see *Generality*, item 6). (2) No `help.py` entry: no arm
+  covers a `Phase` field or `PhaseQuantity`. (3)
   Nothing new is an audit row: no diagnostic code, and the clip of a negative Pawley
   intensity to zero warns. (4) The GUI display (task 8's last item) is a visual
   question for the maintainer. (5) The peaks-phase variant (paper Fig. 5) is not built.
