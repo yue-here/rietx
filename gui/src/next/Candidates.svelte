@@ -761,7 +761,8 @@
       {:else if c.lebail}
         <!-- the fit raised, so the check counted nothing (WP-2329); the
              candidate's diagnostics say why -->
-        <p class="muted">The whole-pattern fit failed, so nothing was checked.</p>
+        <p class="muted">The whole-pattern fit failed, so nothing was checked. The notes on this
+          cell say why.</p>
       {:else}
         <p class="muted">Not checked by a whole-pattern fit.</p>
       {/if}

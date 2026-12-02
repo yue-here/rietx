@@ -523,14 +523,16 @@ def _count(values) -> str:
 
 
 def _validation_title(validation) -> str:
-    absent = ("absences not checked" if validation.predicted_but_absent is None
-              else f"{validation.predicted_but_absent}/{validation.n_reflections} "
-                   "predicted but absent")
+    head = f"{_MODE_NAMES[validation.mode]} validation of {validation.space_group}: "
+    if validation.predicted_but_absent is None:
+        # a check that did not run has no Rwp to quote (its rwp is the inf
+        # sentinel) and counted nothing (WP-2329)
+        return f"{head}absences not checked  [{validation.status}]"
     unmatched = ("" if validation.unmatched_observed is None
                  else f", {validation.unmatched_observed} unmatched observed")
-    return (f"{_MODE_NAMES[validation.mode]} validation of {validation.space_group}: "
-            f"Rwp={validation.rwp:.4f}, GoF={validation.gof:.2f}, "
-            f"{absent}{unmatched}  [{validation.status}]")
+    return (f"{head}Rwp={validation.rwp:.4f}, GoF={validation.gof:.2f}, "
+            f"{validation.predicted_but_absent}/{validation.n_reflections} "
+            f"predicted but absent{unmatched}  [{validation.status}]")
 
 
 __all__ = ["CANDIDATE_COLORS", "plot_candidates", "plot_indexing",

@@ -978,7 +978,7 @@ def test_a_failed_check_reports_nothing_measured(lab6_pattern, monkeypatch):
     matplotlib.use("Agg")
     fig = plot_validation(failed)
     ax = fig.axes[0]
-    assert "absences not checked" in ax.get_title()
+    assert "absences not checked" in ax.get_title() and "Rwp" not in ax.get_title()
     assert [t.get_text() for t in ax.get_legend().get_texts()] == [
         "predicted but absent (not checked)", "unmatched observed (not checked)"]
 
