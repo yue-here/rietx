@@ -1130,6 +1130,55 @@ POPOVER_ON_TOP = """() => {
 }"""
 
 
+#: How far each typeset space group's baseline sits below its neighbours', in px,
+#: and how far its subscript drops below it. An empty inline-block's bottom edge
+#: sits on the baseline of the run it is dropped into, so two such probes compare
+#: baselines exactly, which no element box can.
+SG_BASELINES = """() => {
+  const at = (host, before) => {
+    const p = document.createElement('span');
+    p.style.cssText = 'display:inline-block;width:0;height:0;padding:0;margin:0;border:0';
+    host.insertBefore(p, before ?? host.firstChild);
+    const y = p.getBoundingClientRect().bottom;
+    p.remove();
+    return y;
+  };
+  return [...document.querySelectorAll('.sg')].filter((sg) => sg.getClientRects().length)
+    .map((sg) => {
+      const base = at(sg);
+      const par = sg.parentElement;
+      const near = /flex|grid/.test(getComputedStyle(par).display)
+        ? [sg.previousElementSibling, sg.nextElementSibling]
+          .filter((s) => s && s.getClientRects().length && s.textContent.trim())
+          .map((s) => base - at(s))
+        : [base - at(par, sg)];
+      const sub = sg.querySelector('sub');
+      return {symbol: sg.getAttribute('aria-label') || sg.textContent, near,
+              drop: sub ? at(sub, null) - base : null};
+    });
+}"""
+
+
+def test_a_space_group_sits_on_its_neighbours_baseline(browser, gui):
+    """The phase band's symbol shares the name's baseline (the maintainer, 2026-12-02).
+
+    The phase name, the symbol and the crystal system were three flex items, each
+    centred on its own box, and the serif symbol sat about 3 px above the words.
+    Both pages' Parameters panels are read: the symbol's baseline is the words', and
+    a subscript, where the symbol has one, drops below it as in print.
+    """
+    url, _ = gui
+    for name, page in (("/next", _open_next(browser, url, 1300)), ("today", _open(browser, url, 1300))):
+        page.wait_for_selector(".sg")
+        rows = page.evaluate(SG_BASELINES)
+        assert rows, name
+        for row in rows:
+            assert row["near"] and all(abs(d) <= 0.5 for d in row["near"]), (name, row)
+            assert row["drop"] is None or row["drop"] > 1, (name, row)
+        assert not page.errors, page.errors
+        page.close()
+
+
 def test_a_help_term_at_next_opens_its_explanation(browser, gui):
     """A parameter's name at /next opens its help popover (WP-2244).
 

@@ -158,8 +158,10 @@ drawing them today (`Frame.svelte`'s `carried`); R4 makes both arms this page's 
   grip turns to run along the model's top edge, keeping a size per arrangement. A browser
   pass at 700 × 900 drags the turned grip with a real pointer and clicks every graph and
   model tab. The fifth PR.
-- [ ] The space-group symbol on the words' baseline (§ Rulings 13), in the phase header and
-  every other place a symbol is typeset, measured in a browser. The fifth PR.
+- [x] The space-group symbol on the words' baseline (§ Rulings 13), in the phase header and
+  every other place a symbol is typeset, measured in a browser. The fifth PR. The phase
+  band's name, symbol and system are one run of text; every `.sg` subscript adds nothing to
+  its line's height (§ Settled 24).
 
 ## Acceptance
 
