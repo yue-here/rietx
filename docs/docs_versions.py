@@ -131,10 +131,21 @@ RETIRED: dict[str, str] = {
 #: the current release sends the same entry; the rest of those land on their
 #: own id.  And each anchor a released README links (v1.0 to v1.9, kept for good
 #: on PyPI's release pages) goes where the current README sends the same
-#: feature.  tests/test_manual.py checks all three sets against the built manual.
+#: feature.  tests/test_manual.py checks all three sets, and every row here,
+#: against the built manual.
 MOVED_ANCHORS: dict[str, dict[str, str]] = {
-    # Convergence left the estimation chapter for its own (WP-2317 R6).
-    "estimation": {"convergence": "theory/convergence"},
+    "estimation": {
+        # Convergence left the estimation chapter for its own (WP-2317 R6).
+        "convergence": "theory/convergence",
+        # The esd sections left it for their own chapter (WP-2132).
+        **{section: f"theory/esds#{section}" for section in (
+            "esds-and-the-bérar-lelann-inflation", "esds-and-the-berar-lelann-inflation",
+            "why-the-uncorrected-esd-is-too-small",
+            "the-factor", "what-other-programs-report", "esds-of-derived-quantities",
+            "a-derived-esd-describes-one-basin", "an-interval-for-a-parameter-on-its-bound",
+            "a-moment-angle-at-a-direction-the-symmetry-fixes",
+            "a-scale-and-a-b-the-range-cannot-separate", "a-combination-of-three-or-more")},
+    },
     "using/glossary": {
         "glossary": "reference/parameters",
         "looking-one-up-in-code": "reference/settings#looking-one-up-in-code",

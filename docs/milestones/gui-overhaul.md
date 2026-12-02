@@ -6,7 +6,7 @@ the short prose, and the WP index lists the rows. The block 22xx is claimed for 
 the first. The first piece is WP-2123, numbered before this record was written.
 
 Narrative about the WPs below goes to the record of the release in flight,
-[v1.13](v1.13.md) today, as for every other WP (protocol rule 5).
+[v1.14](v1.14.md) today, as for every other WP (protocol rule 5).
 
 ## Scope
 
@@ -189,13 +189,17 @@ rebuild piece that touches it, or a WP of its own.
 - The Le Bail check's absent lines arrive in its own refined frame, about 0.011° from the
   candidate's ticks on fluorapatite; they should be served as tick indices. The Judge step's
   red marks for the peaks no line explains wait on them too (the prototype's round 11d).
+  WP-2329 serves them: the ticks route's `absent` names ticks by index, found by reflection.
+  How the page draws them waits on the maintainer (WP-2240's look, question 1).
 - `supercell_checks` names a relation for 8 of fluorapatite's 12 candidates (measured by WP-2124
   on 63d7c120a; naming the other four is WP-2124's follow-up); lattice relations between
   candidates ("c doubled", "a × √3", "same cell") belong in rietx.
 - `PeakEditor.curves` serves only each group's sum; per-line curves need a route. PR #1526
   (WP-2202) serves them as `lines` on each group, and R6 takes that half. R6 served them in
   PR #1788 (WP-2240).
-- `set_flags(..., use_for_indexing=True)` forgets which flags a person overruled.
+- `set_flags(..., use_for_indexing=True)` forgets which flags a person overruled. WP-2329
+  records them per component in `peaks.json`, serves them as each row's `overruled`, and no
+  refit puts one back. The Indexing step at `/next` still reads its own per-session map.
 - The indexing result is lost when the GUI restarts. Keeping it is a stored-format change.
 - Search these, under the Index step's coverage line, waits on a route that searches named
   crystal systems with the rest of the form unchanged (WP-2240 § Non-goals).
@@ -210,6 +214,12 @@ rebuild piece that touches it, or a WP of its own.
   WP-2200 carried it, merged 2026-11-11 in PR #1517.
 - The pick route takes only `shoulders`; the 2θ range and `flag_contamination` need to reach it.
   WP-2124 added both to the route, and `pick_options` records all three.
+- `/next` has no one-column layout for a narrow window (WP-2214 inventory row 250, `gui/STYLE.md`
+  § Layout and panels). Since WP-2231 the graphs keep their tab strip, so below about 740 px the
+  model panel is drawn under its grip's 360 px floor and its tab strip's `?` box leaves the
+  window (measured at 700 px: the model 319 px wide). No piece owns row 250; the swap's
+  inventory walk reaches it. WP-2231's fifth PR built it on the maintainer's word of
+  2026-12-02: below 742 px the graphs sit above the model.
 - Right-click on a plot object opens no context menu, and peak edits have no undo, though the
   maintainer adopted both rules on 2026-11-08. R1 builds the context-menu service; R6 owes the
   peak edits' undo. R6 built it in PR #1791 (WP-2240).
