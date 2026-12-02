@@ -661,7 +661,7 @@ mass with $V_\alpha$ from its refined cell, is
 
 {source}`rietx.optimize.qpa.calibrated_cell_mass`
 
-the paper's eq. 9. The table is the extracting fit's per-reflection intensity
+the paper's equation 9. The table is the extracting fit's per-reflection intensity
 divided by the phase's scale and by $m L$ on the primary line, so the held phase
 enters {eq}`fm-pawley-mixed` as a phase of $\mathcal R$ whose
 $\lvert F_k\rvert^2$ is the table. The constant is on the table's scale and
