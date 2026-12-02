@@ -1,6 +1,6 @@
 # WP-2231 — the Plan and Text tabs at `/next`: a plan read as a recipe with Free and Fix rows, and a text buffer whose edits ride the action bar
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-02 — claimed by a ghostshift runner: the one-column layout and the space group's baseline; #1755, #1763, #1769 and #1936 merged
+Milestone: gui-overhaul · Status: 🔄 2026-12-02 — every task done (#1755, #1763, #1769, #1936 merged; the one-column layout and the symbol's baseline in #1947); the maintainer's look at the pictures and the below-382 px question wait
 Depends on: 2218 (hand fitting and the other graphs)
 Priority: P2 2026-11-21 — a feature the open milestone was opened for: R4, the next piece after R3
 
@@ -419,6 +419,55 @@ The one-column layout and the symbol's baseline (the fifth PR), most consequenti
     alternative is today's page's 160 px.
 
 ## Handover log
+
+- **2026-12-02** — the one-column layout and the symbol's baseline, the fifth PR (#1947,
+  branch `wp2231-single-column`), by a ghostshift runner, on the maintainer's three words of
+  the day (§ Rulings 11-13). Below 742 px the rebuilt window now stacks: the graphs sit above
+  the model, each the window's full width, and the grip between them runs along the model's
+  top edge. Before, at 700 px the model was drawn 319 px wide, under its 360 px floor, with
+  its `?` box off the window. The space group in the phase band now sits on the phase name's
+  baseline, with its subscript below it. It sat 3.1 px high. The layout widths of the fourth
+  PR stand as built.
+  - *Done*: § Rulings 11-13 recorded, and § Settled 23 marked accepted. The baseline fix in
+    `next/Params.svelte` and the subscript rule in all four stylesheets that set a symbol
+    (§ Settled 24). `FRAME_MIN`, `frameThreshold` and `frameStacks` in `lib/resize.ts`;
+    `next/Frame.svelte` stacks, turns its one grip, keeps a width and a height, and turns
+    its two toggles' icons (§ Settled 25-27). The milestone's owed line for row 250 names
+    the build. Dist rebuilt.
+  - *Measured* (`[dev]` venv plus playwright 1.65.3, darwin/arm64, node v24.22.1, on this
+    branch, main unmoved since its fork at `f315b1311`): the fast selection 16712 passed, 463 skipped, 31 xfailed, through `serial.py`. `tests.added_test_times` on the local junit: the stacked test 9.1 s, the baseline test 6.6 s. Every
+    `tests/*_browser.py` with the GUI python files and `test_docs_consistency.py`:
+    522 passed, 1 skipped, 1 failed: `test_structure3d_browser.py`'s viewer drew a blank canvas under `-n 4` and passed alone (today's page, nothing this branch touches). vitest 1093 passed in 73 files (+3 cases); svelte-check 0 errors over
+    512 files; ruff clean; CI's lint steps run locally, Vale 0 errors (295 warnings, none on a file this branch touches), skill caps, audit delta, rulebook limits and code references clean. `tests.reader_output` exit 0, unchanged against the merge
+    base. Baselines by inline probe at 1440 × 900 on fluorapatite: the phase band's symbol
+    -3.1 px against the name and -2.1 px against the system before, 0 after; today's page
+    and both start screens 0 before and after; subscripts drop 3.6-4.0 px. The graph strip's
+    `min-content`: Refinement 381.4 px, Peaks and indexing 186, Series 249. Stacked at 700 ×
+    900 the two panels are 420 px high each; a real 80 px drag makes the model 500.
+    The two new browser tests fail on the dist before their change (the symbol -2.5 and
+    -1.6 px on the synthetic fixture; no stacked layout at 700 px).
+  - *Review*: `/code-review high --fix` found seven. Fixed: a dragged stacked height was a
+    fixed basis, so opening the Console or shortening the window afterwards took the graphs
+    to 0 px; it is now capped at the frame less the graphs' 200 px and may shrink, and the
+    stacked test checks it. Fixed: the top-half icon's fill now meets its divider; the
+    `FRAME_MIN` note names all five workflows. Declined: that the 382 px floor moves with a
+    platform's fonts, since the tab words are Instrument Sans, served by the page itself.
+    Declined: the model's stacked toggle drawing the Console's icon, which is the
+    prototype's. Declined: the root CLAUDE.md's `--stacked` rule, which § Settled 25 answers
+    (today's page set the precedent). Left for the maintainer: below 382 px (question
+    below). No heuristic, audit-table row or CLAUDE.md line was added, so no generality
+    review.
+  - *Screenshots*, in the runner's scratch (`~/.cache/ghostshift/rietx/wp-2231/shots/`):
+    `after-stacked-700-{light,dark}.png`, `after-stacked-600-{light,dark}.png`,
+    `after-side-1000-{light,dark}.png`, and the phase band boxed in the whole window,
+    `{before,after}-phase-header-{light,dark}.png`.
+  - *Question for the maintainer* (visual, so not settled here): **what the window does
+    below 382 px**, the graph strip's width. Built: nothing; the strip keeps its width and the
+    window clips its right end, so at 360 px the `?` box cannot be reached. The options are a
+    minimum window width (the Tauri app can set one), a strip that scrolls, or a strip that
+    wraps. The prototype's open question 39 asks the same.
+  - *Next*: the maintainer's look at the stacked pictures and at the third PR's pictures,
+    which closes the WP (§ Acceptance), and an answer to the question above.
 
 - **2026-12-01** — the graph strip at a narrow window, the fourth PR (#1936, branch
   `wp2231-close-graph-strip`), by a ghostshift runner. At 1000 × 640 the graph strip now
