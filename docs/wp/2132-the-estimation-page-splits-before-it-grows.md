@@ -104,10 +104,13 @@ a question for this WP to measure and report, never to build unasked.
   2026-12-02: `theory/esds.md`, "Esds and intervals" (label `ch-esds`), takes the ten headings from "Esds and the Bérar-Lelann inflation" through "A combination of three or more". It sits after Estimation in both lists. No moved section opens on a back-reference, so the text moved whole, equation labels unchanged.
 - [x] Move every inbound link: the 27 fragment links in the manual (the `-W` build finds a miss) and the 9 `theory/estimation` citations under `src/` (grep finds them).
   2026-12-02: 15 link lines in 12 manual files moved, 13 by fragment and 2 with none whose sentence is about the esd; a link labelled "Estimation" now reads "Esds and intervals". Two chapter references by name: `representation-analysis.md`'s "(Estimation)" beside `est-derived`, and `parameterisation.md`'s `ch-estimation` for the phase fractions, which pointed at neither half and now names `corr-qpa`. `src/` holds 3 citations, all `#staged-strategy-and-series`, which stays. The retired tree's `estimation.html` held the moved headings too, so `docs_versions.MOVED_ANCHORS` sends each, both spellings of the Bérar-Lelann id included, to the new page, and `test_manual.py`'s retired-anchor test now checks every row of that map.
-- [ ] Report the headroom of every twin after the split, and whether a growth budget below the cap, on `tests/skill_caps.py`'s pattern, is worth proposing. Propose; build nothing.
+- [x] Report the headroom of every twin after the split, and whether a growth budget below the cap, on `tests/skill_caps.py`'s pattern, is worth proposing. Propose; build nothing.
   2026-11-16: no budget and no headroom report, settled by Claude (handover log, 2026-11-28); what remains is the after-split headroom.
-- [ ] Tests: `tests/test_manual.py` and `tests/test_manual_api.py` green on the split tree.
-- [ ] Skill: none. The skill does not cite this page (grep at `9979cee7c`).
+  2026-12-02, split tree on `f315b1311`: 138 twins, none over. `theory/estimation` 22 319 characters and `theory/esds` 26 660, each with more than 23 000 to spare. The four nearest the cap are all Reference pages: `instrument` 49 984, `indexing` 49 977, `parametric` 49 970, `series` 49 938. The handover entry has the table.
+- [x] Tests: `tests/test_manual.py` and `tests/test_manual_api.py` green on the split tree.
+  2026-12-02: with `test_docs_consistency.py` and `test_docs_versions.py`, 172 passed, 1 skipped (`[dev]`, macOS arm64).
+- [x] Skill: none. The skill does not cite this page (grep at `9979cee7c`).
+  2026-12-02: still none (`git grep` of `docs/skill` for the page).
 
 ## Acceptance
 
