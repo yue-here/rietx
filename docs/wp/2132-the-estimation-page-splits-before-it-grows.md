@@ -100,7 +100,8 @@ a question for this WP to measure and report, never to build unasked.
   2026-11-16: both open, neither approved. #1383 (head `fa35f671d`, last push 2026-11-09, one maintainer review "commented") conflicts with main in `src/rietx/schemas/common.py` and `tests/test_magnetic.py`; its estimation hunk merges clean. #1473 (`eca5fafbc`) is mergeable and green. Merged into main alone or together they move this twin by +1 and 0. The order is the maintainer's call (handover entry).
 - [x] Re-measure every twin on a fresh build (`python -m sphinx -W -q -E -b html docs/docs <out>`, then `len()` of each `.html.md`), since the numbers above move with every merge.
   2026-11-16 at `bc77a934e`: 132 twins, none over; the Context's dated notes carry the numbers, the handover entry the table.
-- [ ] Split the page along one H2 boundary: the new chapter's file, its H1 and answer sentence, both lines in `theory/index.md`, and the old page's answer sentence narrowed to what it keeps.
+- [x] Split the page along one H2 boundary: the new chapter's file, its H1 and answer sentence, both lines in `theory/index.md`, and the old page's answer sentence narrowed to what it keeps.
+  2026-12-02: `theory/esds.md`, "Esds and intervals" (label `ch-esds`), takes the ten headings from "Esds and the Bérar-Lelann inflation" through "A combination of three or more". It sits after Estimation in both lists. No moved section opens on a back-reference, so the text moved whole, equation labels unchanged.
 - [ ] Move every inbound link: the 27 fragment links in the manual (the `-W` build finds a miss) and the 9 `theory/estimation` citations under `src/` (grep finds them).
 - [ ] Report the headroom of every twin after the split, and whether a growth budget below the cap, on `tests/skill_caps.py`'s pattern, is worth proposing. Propose; build nothing.
   2026-11-16: no budget and no headroom report, settled by Claude (handover log, 2026-11-28); what remains is the after-split headroom.
