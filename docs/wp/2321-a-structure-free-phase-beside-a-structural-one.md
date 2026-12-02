@@ -1,6 +1,6 @@
 # WP-2321 — a structure-free phase beside a structural one, and its weight fraction
 
-Milestone: unscheduled · Status: 🔄 2026-12-02 — tasks 4-5 in #1948 and PONKCS (task 7) in #1950, stacked on it, both held for the maintainer's merge; the GUI display next
+Milestone: unscheduled · Status: 🔄 2026-12-02 — tasks 4-5 merged (#1948); PONKCS (task 7) lands by #PRNUM (replaces #1950), acceptance 2's TOPAS clause open; the GUI display next
 Track: Candidates — named on a use case, not yet on a measurement
 Depends on: 2108 (shipped: declared peaks with formula centres, the route the first task measures); 2062 soft (which structure-free method rietx runs where it chooses one)
 Priority: P3 2026-11-30 — declared peaks cover the case WP-2108 measured, and no user has reported reaching their limits
@@ -308,7 +308,10 @@ keyed by index, which a reordered phase silently breaks).
   place of Z·M·V. Validate against CPD sample 1 as above. *Done 2026-12-02:
   `Phase.intensities="extracted"`, `Refinement.extracted_phase` and
   `calibrate_cell_mass`; acceptance 2's TOPAS clause is met on four of eight
-  mixtures (handover).*
+  mixtures (handover).* **Ruled by Yue, 2026-12-02: PONKCS lands now; acceptance
+  2's TOPAS clause stays open.** The next step on that clause is a measurement of
+  rietx's fluorite fraction against TOPAS's on the same protocol. Landed by #PRNUM,
+  which replaces #1950.
 - [ ] The equation and its source in the manual's Theory tab; `help.py` entries; a
   skill row; `rietx._audit` rows for anything new; the GUI's display of a per-phase
   mode (`gui/CLAUDE.md`). *Partly done 2026-12-02 for the Pawley phase: equation
@@ -330,7 +333,9 @@ keyed by index, which a reordered phase silently breaks).
    weighing in wt% is reported beside the all-Rietveld mismatch and lies inside the
    participants' spread. Each bias also lies inside TOPAS's in the paper: about
    ±0.35 wt% for the hkl phase (Fig. 4), and −0.45 to +0.6 wt% for a peaks phase
-   (Fig. 5).
+   (Fig. 5). *Open.* Ruled by Yue, 2026-12-02: PONKCS lands now, and this TOPAS
+   clause stays open, unloosened. Corundum lies inside ±0.35 wt% on four of eight
+   mixtures; the excess follows fluorite's Rietveld fraction.
 
 ```sh
 .venv/bin/python -m pytest tests/test_acceptance_qpa_roundrobin.py tests/test_cross_backend.py
@@ -349,6 +354,29 @@ keyed by index, which a reordered phase silently breaks).
   structure-free default), WP-0304 (Hill-Howard QPA).
 
 ## Handover log
+
+- **2026-12-02 (latest; ghostshift runner; PR #PRNUM, replaces #1950)** —
+  PONKCS reaches main by this PR. #1950 was stacked on #1948's branch,
+  `wp2321-phase-intensities`. #1948 merged to main first (`b0f9d6ed9`), and #1950
+  was then merged by mistake into that branch (`a28ea0eac`) rather than into main,
+  so its 15 commits never reached main. This PR is that branch with `origin/main`
+  merged in (a merge, no rebase), so its diff against main is exactly #1950's work
+  plus this entry and its release notes. The merge was clean.
+
+  *Ruling.* Ruled by Yue, 2026-12-02: PONKCS lands now; acceptance 2's TOPAS clause
+  stays open. Recorded at task 7 and at acceptance 2. The next step on the clause is
+  unchanged: measure rietx's fluorite fraction against TOPAS's on the same protocol.
+  Still open with Yue, and nothing built for it: whether the calibration constant's
+  esd enters the weight-fraction esd.
+
+  *Release notes.* #1950 staged no fragment. This PR adds `PRNUM.new.md` for
+  PONKCS. It also corrects the 0.63 bullet in `schema063.files-that-change.md`,
+  which said a structure file is unchanged: every phase a structure file writes now
+  carries `intensities` (#1948) and `extracted_intensities` (this PR), as
+  `"structure"` and `null` by default, and 1.13.0 forbids unknown keys. #1948's
+  own feature still has no `New` bullet.
+
+  *Measured on the merged tree* (darwin/arm64, `[dev]` venv): MEASURED
 
 - **2026-12-02 (later; ghostshift runner; PR #1950, stacked on #1948, held for the maintainer's merge)** —
   A phase with no known structure can now carry a weight fraction, by PONKCS
