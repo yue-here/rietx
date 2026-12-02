@@ -1,6 +1,6 @@
 # WP-2062 — Pawley is the structure-free default
 
-Milestone: unscheduled · Status: 🔄 2026-12-02 — the skill's half of site C and the Le Bail seed's removal in PR #1927, ready for review; sites A2, B1, B2, the rest of C and the rename remain
+Milestone: unscheduled · Status: 🔄 2026-12-02 — Pawley's bug tasks done (PR #1927 then PR PRNUM, stacked); a first-stage phase-support check, then sites A2, B1, B2, the rest of C and the rename remain
 Track: What fires, and what stays silent
 Depends on: 2011 (the indexer's validation, built provisionally as Pawley); 2311 (the unit dependence, its first bug task); 1910 soft (the extinction screen's fits)
 Priority: P2 2026-11-26 — WP-2311 fixed the unit dependence and left decision 0 standing, so its remaining bug tasks come next; A1 already sends every `index_pattern` user through Pawley
@@ -654,6 +654,122 @@ green, and no ranking or class decision on the acceptance suites lost.
   issue #740, WP-1910, WP-1953 (large Pawley stages), WP-2011.
 
 ## Handover log
+
+### 2026-12-02 (3rd session) — Pawley's last known bugs fixed: the exchange check, the rival fits, two phases' shared lines
+
+Every Pawley bug the 2026-11-01 ruling listed before the sites move is now fixed. A Pawley fit
+now runs the check that asks whether a held parameter could be traded for a free one, such as a
+zero shift for a specimen displacement. The follow-up experiment that fits each member alone
+runs in Pawley too, and on a displaced specimen it recovers the planted displacement. When two
+phases put a reflection at the same 2θ, the split between them was arbitrary and unnamed. One
+member often sat at zero. The fit now names those reflections and says their sum is a datum for
+neither phase. The flat starting intensity's floor of one count now has an audit row and a
+test, measured on three patterns. Nothing in a Rietveld fit changed.
+The sites themselves (A2's prefit, B1, B2, the rest of C) and the rename are untouched. This
+PR is stacked on #1927 and merges after it.
+
+*Done.* `8afb12482` (the Hamilton-count item ticked: WP-2076 did it, PR #1460), `31f7266a5`
+(the exchange scan and `compare_rivals` in Pawley), `fca1e948b` (the flat start's floor lifted
+to `forward.HKL_INTENSITY_START_FLOOR` and `flat_intensity_start`, shared with report layer 0's
+Le Bail gap, which carried the same inline literal; audit row; test), `c5fc498eb` (cross-phase
+coincidences flagged: `PawleyBlock.cross_groups` feeds `PAWLEY_OVERLAP_UNRESOLVED`, help entry
+amended), `9862db666` (review fixes), `7972e487e` (the judge's fixes).
+
+*Settled by Claude.*
+- Cross-phase coincidences are flagged, not restrained, under Rule 1 (a report, kind 3). Two
+  phases' F² share no equal-split target, so a restraint would invent a split; every member's
+  esd already exceeded its pair's sum. Practice: TOPAS and MAUD restrain no overlaps
+  automatically, and GSAS-II ties only within one phase's Laue class (`docs/practice.md`
+  :920-924). The alternative is a restraint across phases, which no surveyed program uses.
+- The exchange scan's span in Pawley is the free columns plus the whole intensity block, its
+  restraint rows included: the system the solve minimised. The intensity block is projected out
+  first through its sparse normal matrix (Frisch-Waugh), which is exact. The alternative, a
+  dense QR of up to 1 668 intensity columns, was not built, since it would cost more than a
+  solve's last step on NAC.
+
+*Measured* (`[dev]`, darwin/arm64; scripts and logs in `~/.cache/ghostshift/rietx/wp-2062-sites/`,
+outside the tree):
+- The flat start's floor (`start_floor.py`, run through the suite lock): a one-stage Pawley fit
+  (background, zero, cell, widths), pattern, σ and background divided by the maximum count,
+  floor binding against floor at 1e-30, both against counts. Synthetic FAP, real FAP.XRA (four
+  overlap groups) and 11-BM NAC: Rwp equal to 1e-6, every parameter within 8e-4, 7e-4 and 2e-3
+  esd. On NAC the binding floor took 55 iterations against 21. On NAC the ridged off-data
+  intensities sit near 550× the on-data median in all three arms, so the start is not the
+  cause; that is `PAWLEY_OFF_DATA_SCALE_FLOOR`'s ridge, a width of the phase's largest
+  intensity.
+- Cross-phase probe (`cross_phase.py`): LaB6 plus a cubic phase at a·√(3/2), nine coincident
+  pairs, each sum fitted, one member at zero in six, every member's esd above its pair's sum, no
+  diagnostic before the change.
+- Tests: the fast selection on `7972e487e` (`-n auto --dist loadgroup -m "not slow"`, through the suite lock): 16 512 passed, 475 skipped, 31 xfailed, 0 failed, 17 min. This branch adds three tests (four cases: 0.99 s, 0.86 s, 0.58 s from the junit) and replaces the Pawley refusal test, so the fast count moves by +3 against #1927's tree, not run here. The touched files on the final tree: `test_pawley`, `test_audit_table`, `test_help` 79 passed; the rival and exchange tests 7 passed. The full suite did not run: nothing here moves a measured number on the acceptance suites.
+
+*Review* (`/code-review high --fix`): eight findings, five fixed (one reflection reported twice
+when a cross group held a phase's own group; a NaN column given R² = NaN; seed wording in two
+docstrings; the chosen-value tag; blank lines). Three declined, carried below: finding 2 is next
+action 1; finding 3 (`compare_rivals` with `history=False` starts both rivals flat, since
+`Refinement._trial` carries no intensities without history) lies in `_trial`, shared with Le
+Bail trials and `predict_then_verify`; finding 8 (the cold Pawley `suggest` probe now settles
+its partition, up to 25 000 cycles, where the seed ran 3) is a cost question #1927 introduced
+and should time on NAC.
+
+*Generality* (the `generality-review` judge's report, condensed by the author; each verdict and
+reason kept):
+
+> **1. `HKL_INTENSITY_START_FLOOR` (new, tier 3). First pass: weak.** Tier 3 is right: on a
+> first stage the start is also each overlap group's restraint scale, in counts where the floor
+> binds; 1.0 sits between TOPAS's start of 1 and GSAS-II's of 100, and no refiner was found who
+> would start elsewhere. Three errors: the test's floor-off arm never reaches the ridge (both
+> scaled ridges are `PAWLEY_OFF_DATA_SCALE_FLOOR`'s 1.0); the named failing case was that
+> constant's; "against counts" overstated the Cu-LaB6 and screen records, which compared the
+> seed with the flat start and old tree with new. All families development data; the reference
+> verifies unit-independence and validates nothing. **Re-judged after the fixes and the real
+> FAP and NAC runs: holds.** FAP.XRA's four groups reach the group-scale path; NAC's 55
+> iterations against 21 is the floor's own failing case, a cost. The judge's agreement stands as
+> the approval. Text fix: the families differ in real or simulated counts and groups, not
+> material.
+>
+> **2. `PAWLEY_OVERLAP_FWHM_FRAC` (grounds changed): holds.** Low stakes: in the new use it picks
+> which groups an info flag tests, and `PAWLEY_UNRESOLVED_REL` (0.3, unaudited) decides the
+> firing. 0.5 sits inside report-clustering practice: FullProf's `.int` 1.0 × FWHM, RIETAN-FP
+> 0.35, Le Bail (2005) about 0.5 (`practice.md:922-942`). Evidence is one fixture of exact
+> coincidences. First pass found a double report on a partial overlap; after the fix, one edge
+> remained, an own group bridging two cross groups. *Would change it:* a near-coincidence
+> fixture with phases of different widths.
+>
+> **3. Flag, never restrain: holds.** Kind 3: the split depends on two structures the pattern
+> does not hold. No program found restrains across phases. Defect: the suggestion "use the
+> group's summed intensity as the datum" printed on a cross group, whose sum is a datum for
+> neither phase. Re-judged after the fix: holds; one call site, so the suggestion row's count
+> stands.
+>
+> **4. Exchange scan in Pawley: weak.** The span is right and Frisch-Waugh is exact on it. Not
+> checked: intensities on their zero bound count as free both ways, overstating R²; the
+> docstring claimed restraint rows keep every split regular, false for cross groups and
+> row-less phases; the scan now runs on every Pawley fit's last stage, the screen's class fits
+> and `index_pattern` validations included, with no cost given; the report can now print "This
+> fit cannot tell which is physical" on Pawley fits, resting on `EXCHANGEABLE_MIN_R2` (0.9) and
+> `EXCHANGE_PARTNER_MIN_SIGNIFICANCE` (5), both unaudited. *Would change it:* the scan on the
+> cross-phase fixture against a dense QR; time per class fit, old tree against new; clause
+> counts on Pawley fits of FAP and NAC.
+
+Author's answers. Item 1: errors a-c fixed, real FAP and NAC measured, the wording fixed, row
+approved as checked. Item 2: bridged cross groups now merge into one. Item 3: own suggestion
+text. Item 4: docstring corrected; the cost, the clause counts and the dense-QR check are next
+action 2.
+
+*Next*, in order:
+1. Before any site moves, measure the review's finding 2 from #1927: on a first Pawley stage the
+   unseen-phase test (`_hold_unsupported_phases`, the cell windows of `least_squares.py:4077,
+   4201`) reads the flat start, so every phase looks seen. Build a two-phase Pawley plan whose
+   first stage frees both cells, one phase absent. If its cell walks before the answer-time
+   hold catches it, skip the significance test on an uncarried stage.
+2. The exchange scan's cost and reach in Pawley, which this session did not time: per
+   extinction-screen class fit, old tree against new, and the number of exchange clauses on
+   Pawley fits of FAP and NAC. Also check the scan on the cross-phase fixture against a dense QR
+   projection, and whether intensities on their zero bound overstate R².
+3. Site A2's prefit: measure Le Bail against Pawley on the eleven screens (§ Decisions,
+   2026-11-23). A lost ranking goes back to Yue.
+4. B1, B2 (with a rebuilt GUI dist), C's manual pages, tutorials, `examples/nac_11bm.py` and
+   README, then the rename (decision 3), then the three tier-3 Pawley constants.
 
 ### 2026-12-02 (2nd session) — the two owed checks pass, and a cold Pawley suggestion is repaired
 
