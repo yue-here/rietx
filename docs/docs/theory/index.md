@@ -11,7 +11,8 @@ Every displayed equation carries a source line naming that symbol, and the build
 - [Intensity corrections](corrections.md) gives each factor that multiplies a reflection's intensity.
 - [Microstructure](microstructure.md) reads the width coefficients as a size and a strain.
 - [Background](background.md) gives the background models and the bias a flexible one causes.
-- [Estimation](estimation.md) states what the fit minimises and how each esd is computed.
+- [Estimation](estimation.md) states what the fit minimises and how a plan stages and solves it.
+- [Esds and intervals](esds.md) states how each esd is computed, and where the curvature behind one misleads.
 - [Convergence](convergence.md) states when a fit counts as converged, and the shift test that stops a plan's last stage.
 - [Parameterisation and constraints](parameterisation.md) builds the parameter vector and ties its entries.
 - [A parameter as a function of each pattern's coordinates](parametric.md) holds one parameter of a joint fit to a declared function of where each pattern sits.
@@ -38,12 +39,13 @@ equation. Match the θ-law, the limit and the sign of the effect, not the symbol
 
 ## Scope
 
-Constant-wavelength X-ray and neutron powder data. Fundamental-parameters
-profiles and time-of-flight data are not implemented today. They are planned
-for v2, behind seams the forward model already carries.
-The one exception is {ref}`sec-tof-positions`: the calibration relation a
-time-of-flight bank is read with, which puts a flight time on a d-spacing. No
-time-of-flight pattern is refined. Spherical-harmonics texture,
+Constant-wavelength X-ray and neutron powder data, and a single neutron
+time-of-flight bank: its calibration ({ref}`sec-tof-positions`), its peak shape
+({ref}`sec-tof-profiles`) and the corrections that follow the wavelength along
+it ({ref}`sec-tof-spectrum`) are refined today. Several banks as one fit are
+not. Fundamental-parameters profiles are not implemented today. They are
+planned for v2, behind seams the forward model already carries.
+Spherical-harmonics texture,
 {eq}`corr-sh`, assumes cylindrical sample symmetry: one histogram cannot see a
 pole figure.
 
@@ -95,6 +97,7 @@ corrections
 microstructure
 background
 estimation
+esds
 convergence
 parameterisation
 parametric

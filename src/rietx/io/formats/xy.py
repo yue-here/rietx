@@ -30,6 +30,16 @@ carries a TOF-looking token without stating a unit is therefore read as 2θ —
 and **says so** (``PATTERN_X_AXIS_ASSUMED``), which is the third row of the axis
 policy (``io/CLAUDE.md`` § The axis is never trusted) rather than a silence.
 
+**The same header states the *y* unit, and that one settles the intensity
+basis** — whether a channel holds the counts it recorded or those counts
+already divided by the channel's own width (``PatternData.intensity_basis``,
+GSAS's I_o = I'_o/(W·I_i)).  Read by :func:`_stated_basis`, and read the same
+way: only a declaration counts, and only a unit stating a division by a unit
+of *flight time* is a density.  The POWGEN export above states ``Counts per
+microAmp.hour``, which is a count normalised by an integrated proton charge —
+a scalar, degenerate with the phase scale — so a Mantid header is by itself no
+evidence of a density.  A file stating nothing leaves the field ``None``.
+
 **FullProf's** ``XYDATA`` **header is read where the file opens with it.**  The
 FullProf manual (J. Rodríguez-Carvajal, *An Introduction to the Program
 FullProf 2000*, Laboratoire Léon Brillouin, version July 2001, PDF p. 74,
@@ -41,7 +51,16 @@ ILL instruments write this layout.  ``tsamp`` becomes
 ``metadata["temperature_k"]`` — the series coordinate of a variable-temperature
 run (``io/CLAUDE.md`` § Metadata) — and only the first value is read, being the
 one the manual names; a file writing a second value says nothing the manual
-defines about it.  The multipliers are **applied** as the manual defines them
+defines about it.  ILL's D1B writes three (all 26 tracked ``XYDATA`` files
+under ``tests/data/d1b_co3o4_quench/``, three of them planted copies; WP-1952).
+The third is a round number on every one (300, 100, 120, 1.5), and the first
+lies within 6.5 K of it on every run that held a sample: the shape of a set
+point and a sample sensor, though no document either side holds says so.
+The one exception is the empty cryostat at 120 K, whose first value reads
+330, with no sample there to measure.  So the first stays the temperature,
+and the others are not surfaced: a reader surfaces only a coordinate the
+format itself names (``io/CLAUDE.md`` § Metadata).  The multipliers are
+**applied** as the manual defines them
 — x times ``fac_x``, y and σ times ``fac_y`` — and a factor other than 1 says
 so (``XYDATA_INTER_APPLIED``, at ``info``), since every number the pattern
 holds is then not the number the file wrote.  A file with no σ column gets the
@@ -71,7 +90,7 @@ from pathlib import Path
 import numpy as np
 
 from ...schemas.common import Diagnostic
-from ...schemas.pattern import AxisKind, PatternData
+from ...schemas.pattern import AxisKind, IntensityBasis, PatternData
 from .base import (
     PatternFormat,
     ascending,
@@ -125,6 +144,62 @@ _OTHER_UNITS: tuple[tuple[re.Pattern[str], str], ...] = (
 #: A TOF-looking token anywhere in a comment, used **only** to decide whether
 #: an assumed 2θ axis is worth a diagnostic.  Never to set the axis.
 _TOF_HINT_RE = re.compile(r"time[-\s]?of[-\s]?flight|\btof\b", re.I)
+
+#: The **y**-axis twin of :data:`_UNIT_RE`.  Mantid writes it in the same block
+#: and the same shape (``' The Y-axis unit is: Counts per microAmp.hour``), so
+#: it is read the same way — and, like the x one, only as a *declaration*.
+_Y_UNIT_RE = re.compile(
+    r"\by[-\s]?(?:axis\s*(?:units?)?|units?)\s*(?:is)?\s*[:=]\s*(\S.*?)\s*$",
+    re.I)
+
+#: A stated y unit that is a count **per unit flight time**: the file has
+#: already divided by the channel width and the flight-time forward model owes
+#: it no factor of W (``schemas.pattern.PatternData.intensity_basis``).  The
+#: time unit is required — this is the whole discrimination, and it is why
+#: "Counts per microAmp.hour" and "Counts per second" are *not* here.  Both of
+#: those divide by a **scalar** (an integrated proton charge, a counting time),
+#: which is exactly degenerate with the phase scale; only a division by the
+#: channel's own width has a shape in flight time.
+_DENSITY_UNIT_RE = re.compile(
+    r"per\s*(?:micro\s*second|microsec|µs|us\b|usec)"
+    r"|/\s*(?:µs|us\b|microsecond)"
+    r"|counts?\s*[/·]\s*(?:µs|us\b)", re.I)
+
+#: …and one that is a count per channel, however else it is normalised.  Read
+#: after :data:`_DENSITY_UNIT_RE`, so "Counts per microsecond" is a density and
+#: "Counts per microAmp.hour" is a count.
+_COUNTS_UNIT_RE = re.compile(r"\bcounts?\b", re.I)
+
+
+def _stated_basis(comments: list[str]) -> IntensityBasis | None:
+    """The intensity basis from a **stated** y-axis unit, or ``None``.
+
+    ``io/CLAUDE.md`` § The intensity basis is never inferred, one rank down
+    from § The axis is never trusted and for the identical reason: a count per
+    channel and a count per microsecond are both plausible positive reals, and
+    on the one real pair obtainable they differ by a factor of 4.4 that a
+    refinement would charge to a displacement parameter.  So the y column's
+    meaning is settled by what the file *says* about it and by nothing else,
+    and an unstated one stays ``None`` rather than defaulting to either.
+
+    The one obtainable Mantid ``.xye`` — an SNS POWGEN bank — states ``Counts
+    per microAmp.hour``, i.e. a **count**, normalised by an integrated proton
+    charge.  That is the case worth naming: the presence of a Mantid header is
+    *not* evidence of a density, and reading it as one would have applied the
+    wrong branch to that file.
+    """
+    for line in comments:
+        m = _Y_UNIT_RE.search(line)
+        if not m:
+            continue
+        stated = m.group(1)
+        if _DENSITY_UNIT_RE.search(stated):
+            return "density"
+        if _COUNTS_UNIT_RE.search(stated):
+            return "counts"
+        return None
+    return None
+
 
 #: What opens a comment line.  ``;`` is Bruker's comment marker (``uxd``), and
 #: since ``;`` also separates columns here, a ``;`` line would otherwise read as
@@ -341,6 +416,12 @@ def read_xy(path: str | Path, *, axis: str | None = None,
     count is out of this check's reach; the axis check in ``read_pattern``
     still sees one landing at or below 0°.
 
+    **A row wider than ``x y σ`` whose first column passes 180° is refused for
+    its width** (issue #1834).  Such a column is no scattering angle, so a
+    failing scan check, or a falling column past 180°, raises ``ValueError``
+    naming the row's width and quoting the row (``_too_wide``).  A wide file
+    whose first three columns read as a scan reads as before.
+
     **A line inside the data that does not read as a row of numbers is
     reported by line** (``PATTERN_ROWS_DROPPED``, issue #897): inside means
     between the first and the last row at the file's column count.  Above the
@@ -510,11 +591,62 @@ def read_xy(path: str | Path, *, axis: str | None = None,
             diagnostics.append(_inter_applied(
                 p, fac_x, fac_y, axis,
                 sigma is not None and bool(np.any(sigma > 0))))
-    x, y, sig = ascending(arr[:, 0], arr[:, 1], sigma, path=p, fmt=XY,
-                          axis=axis, diagnostics=diagnostics)
-    return pattern_data(p, x, y, sig, axis=axis, source_file=p.name, format="xy",
-                        x_label=stated, temperature_k=temperature,
-                        declared_axis=declared)
+    # A wide row whose first column, read as 2θ, passes 180° is evidence that
+    # the column is no angle: counts written several to a line (issue #1834).
+    # Then the width is the cause of whatever the scan checks find.  A wide
+    # file inside 0-180° keeps their own message (a stitched scan is told it
+    # is stitched), and so does a flight time.  Imported here: readers
+    # imports xy.
+    from ..readers import TWO_THETA_MAX_DEG
+    hi = float(arr[:, 0].max())
+    not_angle = arity > 3 and axis == "two_theta" and hi > TWO_THETA_MAX_DEG
+    try:
+        x, y, sig = ascending(arr[:, 0], arr[:, 1], sigma, path=p, fmt=XY,
+                              axis=axis, diagnostics=diagnostics)
+        data = pattern_data(p, x, y, sig, axis=axis, source_file=p.name,
+                            format="xy",
+                            intensity_basis=_stated_basis(comments),
+                            x_label=stated,
+                            temperature_k=temperature, declared_axis=declared)
+    except ValueError as err:
+        if not not_angle:
+            raise
+        raise ValueError(_too_wide(p, arity, kept[0], lines, hi)) from err
+    if not_angle and arr[0, 0] > arr[-1, 0]:
+        # Counts falling from 1000 read as a scan stored backwards, and
+        # read_pattern would refuse the reversed axis past 180° next.  A rising
+        # column past 180° is left to that check, whose message offers the
+        # flight-time and centidegree readings.
+        raise ValueError(_too_wide(p, arity, kept[0], lines, hi))
+    return data
+
+
+def _too_wide(p: Path, arity: int, n: int, lines: list[str], hi: float) -> str:
+    """The refusal for rows wider than ``x y σ`` whose first column is no angle.
+
+    The width is the cause, and the check that failed downstream is only its
+    symptom.  A FullProf ``Ins = 0`` file writes counts ten to a line (issue
+    #1834).  Read as (2θ, y, σ), its first column runs 1000 → 996, and the
+    order check then told the reader about concatenated ranges the file never
+    held.  Where the counts happen to fall, the scan is reversed and the 180°
+    check in ``read_pattern`` refuses an axis that was never one.  The
+    downstream message stays on the chain as ``__cause__`` where there is one.
+
+    Only a read that fails gets this message, and only where the first column
+    passes 180°.  A wide file whose first three columns read as a scan reads
+    as it did before WP-2309 (the D1B spreadsheet export in
+    ``tests/data/d1b_co3o4_quench``).
+    """
+    s = lines[n - 1].strip()
+    shown = s if len(s) <= 60 else s[:59] + "…"
+    return (f"{p.name}: its data rows hold {arity} numbers each (line {n}: "
+            f"{shown!r}). This reader reads the first three numbers of a row as "
+            f"x, y and σ. Read that way, the first column reaches {hi:g}°, and "
+            f"no scattering angle exceeds 180°, so the file is refused. It may "
+            f"hold another layout, such as counts written {arity} to a line, "
+            f"or a first column in another unit. Export the pattern as two or "
+            f"three columns of 2θ in degrees, or declare axis='tof' if the "
+            f"first column is a flight time in µs.")
 
 
 XY = PatternFormat(
