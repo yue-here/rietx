@@ -2397,7 +2397,7 @@ class ExtinctionScreen(Base):
     profile_rwp: float = float("inf")
     #: the declared facts the members were filtered by (``restrict=``)
     prior: ExtinctionPrior | None = None
-    #: Rwp of the cell-free ``profile_only`` Le Bail the screen ran first
+    #: Rwp of the cell-free ``pawley_default`` Pawley fit the screen ran first
     #: (``refine_cell=True``, the default); ``None`` when the cell was held
     prefit_rwp: float | None = None
     #: the reference fit's background-subtracted Rwp (Toby 2006): the weighted
