@@ -29,9 +29,9 @@
   import type { SeriesAnswer } from "./seriesresults";
   import { axisWord } from "./seriesrun";
   import {
-    hasCoordinates, nearestPattern, panelGap, panelsOf, plotGroups, powerOf, spanOf, ticks,
+    hasCoordinates, lineRuns, nearestPattern, panelGap, panelsOf, plotGroups, powerOf, spanOf, ticks,
     tickText, trendOf, unitOf, unitText, xValues, type Against, type Panel, type Trend,
-    type TrendsView,
+    type TrendPoint, type TrendsView,
   } from "./seriestrends";
   import { esdText } from "../lib/series";
 
@@ -197,23 +197,21 @@
       ctx.fillStyle = ink;
       if (joined) {
         // each walk's points in order along the axis, solid under the first
-        // walk's dots and dashed under the second's rings
-        const along = t.points.filter((pt) => xPx.has(pt.index))
-          .sort((a, b) => xPx.get(a.index)! - xPx.get(b.index)!);
-        const walks: Array<[boolean, (pt: typeof along[number]) => number | null, number[]]> =
+        // walk's dots and dashed under the second's rings, lifting the pen
+        // where the value has no point (`lineRuns`)
+        const order = [...xPx.keys()].sort((a, b) => xPx.get(a)! - xPx.get(b)!);
+        const walks: Array<[boolean, (pt: TrendPoint) => number | null, number[]]> =
           [[showFirst, (pt) => pt.value, []], [showSecond, (pt) => pt.back, [4, 3]]];
         ctx.lineWidth = 1;
         for (const [shown, valueOf, dash] of walks) {
           if (!shown) continue;
           ctx.setLineDash(dash);
           ctx.beginPath();
-          let pen = false;
-          for (const pt of along) {
-            const v = valueOf(pt);
-            if (v === null || !Number.isFinite(v)) { pen = false; continue; }
-            if (pen) ctx.lineTo(xPx.get(pt.index)!, py(v));
-            else ctx.moveTo(xPx.get(pt.index)!, py(v));
-            pen = true;
+          for (const run of lineRuns(order, t.points, valueOf)) {
+            run.forEach(([i, val], k) => {
+              if (k) ctx.lineTo(xPx.get(i)!, py(val));
+              else ctx.moveTo(xPx.get(i)!, py(val));
+            });
           }
           ctx.stroke();
         }
