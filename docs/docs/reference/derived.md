@@ -4,7 +4,7 @@ This page gives the quantities a fit computes from its refined parameters: inter
 
 All three are fields of the `RefinementResult` a fit returns.
 [The refinement result](result.md) gives the rest of the result.
-Each esd is propagated through the parameter covariance, as [Esds of derived quantities](../theory/estimation.md#esds-of-derived-quantities) derives in equation {eq}`est-derived`.
+Each esd is propagated through the parameter covariance, as [Esds of derived quantities](../theory/esds.md#esds-of-derived-quantities) derives in equation {eq}`est-derived`.
 [About correlations and esds](../concepts/correlations.md#derived-quantities) explains why the whole covariance matters.
 
 ## Bonding geometry

@@ -199,8 +199,7 @@ if cell is None:
     ...                        # read confidence_caveats; do NOT take candidates[0]
 
 phase = rietx.indexing.structure_from_candidate(cell)  # dummy atom, lattice group
-result = rietx.refine(data, phase, instrument, mode="lebail",
-                        plan="profile_only")
+result = rietx.refine(data, phase, instrument, mode="pawley")
 
 screen = rietx.determine_extinction_symbol(data, cell, instrument)
 klass  = screen.best_or_none()          # an extinction *class*, never one group
@@ -231,7 +230,7 @@ Six things about that sequence are load-bearing:
    symbol, so a returned class with three groups in it is a complete answer, not
    a hedge (§7e).
 5. **Choosing inside the class is chemistry, not diffraction.** Any member can be
-   handed to `structure_from_candidate` for the Le Bail or Rietveld step that
+   handed to `structure_from_candidate` for the Pawley or Rietveld step that
    follows — they predict the same reflections at the same positions. What
    separates them is what you know about the compound, or which one a structure
    solution works in.
