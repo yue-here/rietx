@@ -4140,11 +4140,13 @@ class Refinement:
             raise ValueError(
                 f"{path!r} already follows {sources} ({kind}); "
                 f"{'untie it first' if kind == 'a user tie' else 'symmetry outranks a user tie'}")
-        if role == "target" and mode_fixed_path(
-                path, phase_modes(self.structure, self._mode)):
+        pmodes = phase_modes(self.structure, self._mode)
+        if role == "target" and mode_fixed_path(path, pmodes):
+            # the phase's own mode: a Pawley phase beside Rietveld ones (WP-2321)
+            m = _PHASE_PATH.match(path)
+            pmode = pmodes[int(m.group(1))] if m else self._mode
             raise ValueError(
-                f"{path!r} is force-fixed by its phase's structure-free intensities "
-                f"(fit mode {self._mode!r}), "
+                f"{path!r} is force-fixed by the {pmode!r} intensity mode, "
                 "so tying it would reduce a parameter count that is already zero")
         return entry
 
