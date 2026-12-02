@@ -150,7 +150,16 @@ drawing them today (`Frame.svelte`'s `carried`); R4 makes both arms this page's 
 - [x] The graph strip keeps its tabs and `?` box at a narrow window (the third PR's
   *Not done*). At 1000 × 640 the model panel gives up width first (§ Settled 23). A browser
   pass at 1000 × 640 clicks every graph tab and the `?` box in the Refinement and Series
-  workflows, and drags the grip. The fourth PR.
+  workflows, and drags the grip. The fourth PR. The maintainer accepted the widths on
+  2026-12-02 (§ Rulings 11).
+- [x] Record the maintainer's rulings of 2026-12-02 (§ Rulings 11-13). The fifth PR.
+- [ ] The one-column layout at `/next` (inventory row 250, § Rulings 12): below the width the
+  graphs' and the model's floors need side by side, the graphs sit above the model and the
+  grip turns to run along the model's top edge, keeping a size per arrangement. A browser
+  pass at 700 × 900 drags the turned grip with a real pointer and clicks every graph and
+  model tab. The fifth PR.
+- [ ] The space-group symbol on the words' baseline (§ Rulings 13), in the phase header and
+  every other place a symbol is typeset, measured in a browser. The fifth PR.
 
 ## Acceptance
 
@@ -205,6 +214,19 @@ memory as reversals in one area (leaving out an affordance a sibling panel has).
     WP-2227 builds them, so the title line carries both the toggle and the re-fit's words.
     The maintainer's fallback, the same day: if either is cut, the toggle moves to the legend.
     WP-2227 measured both cut at 1440 px and moved it (its `2227-screenshots/README.md`).
+
+**The maintainer, 2026-12-02** (relayed by the shift lead, on the fourth PR's screenshots at
+1440, 1000, 800 and 700 px: the graphs 655, 381, 381 and 381 px wide, the model 785, 619, 419
+and 319 px):
+
+11. **The layout widths stand** (§ Settled 23): "For the layout widths, I'm okay with them."
+    The graphs keep their tab strip whole, and the model gives up width first.
+12. **The one-column layout is built** (inventory row 250): "we'll also have to build the
+    single column mode." It is the answer to the 700 px picture, where the model is drawn
+    under its floor and its `?` box leaves the window.
+13. **The space group sits on the words' baseline**, reported the same day: "P6₃/m" in the
+    phase header sat about 4 px above the baseline "fluorapatite" and "hexagonal" share. The
+    symbol takes the words' baseline, and the subscript drops below it as in print.
 
 ## Questions
 
@@ -353,7 +375,7 @@ The maintainer's look (the third PR), most consequential first:
 The graph strip at a narrow window (the fourth PR):
 
 23. **At a narrow window the model panel gives up width before the graphs lose a tab.**
-    The graphs never get narrower than their tab strip needs (`min-width: min-content` on
+    Accepted by the maintainer on 2026-12-02 (§ Rulings 11). The graphs never get narrower than their tab strip needs (`min-width: min-content` on
     `.graphs` in `next/Frame.svelte`; the pane under the strip is `contain: inline-size`,
     so a plot adds nothing to that floor). The model's width is now a flex basis that
     shrinks. At 1000 × 640 the graphs get 381 px and the model 619 px, where they got
