@@ -595,9 +595,13 @@ ruling.
       overlap groups, and the equal-split restraint's absolute 1e-10 floor
       locked them. Fixed by `PAWLEY_GROUP_SCALE_FLOOR_REL`; decision 0 stands.
       WP-2311 § Findings.)*
-- [ ] The extinction screen's Hamilton test adds `n_lines + n_free_parameters`
+- [x] The extinction screen's Hamilton test adds `n_lines + n_free_parameters`
       (`indexing/extinction.py:1137-1141`), and Pawley's `n_free_parameters`
       already counts the intensities. Count them once, before A2 moves.
+      *(2026-12-02: done by WP-2076, merged in PR #1460, as § Inherited
+      2026-11-05 arranged. `hamilton_justified` now takes the scored Pawley
+      fit's `n_free_parameters` alone (`indexing/extinction.py:1545-1547`),
+      which counts each intensity column once through `refine._pawley_n`.)*
 - [ ] `compare_rivals` in Pawley (`report/layer2.py:1202` raises).
 - [ ] The exchangeability scan in Pawley (`optimize/identifiability.py:191`
       returns nothing).
