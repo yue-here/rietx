@@ -1,8 +1,7 @@
 # WP-2329 — the candidate check's absent lines as tick indices, and an overrule the refits keep
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-02 — the two follow-ups claimed by a ghostshift runner; PR #1943 merged both served fields
+Milestone: gui-overhaul · Status: ✅ 2026-12-02 — both served (PR #1943); a failed check reports `None` and the Indexing step reads the stored overrule (PR #1966)
 Depends on: —
-Priority: P3 2026-12-01 — two server defects under the indexing workflow at `/next`; a person can work around both (match by eye, re-tick a line), and neither moves a fitted number
 
 ## Goal
 
@@ -115,6 +114,65 @@ carries a person's decision across a refit, as WP-1027's rule already does for
 - de Wolff (1968), *J. Appl. Cryst.* **1**, 108 (the screen's window).
 
 ## Handover log
+
+### 2026-12-02 — the two follow-ups landed; the WP closes
+
+A candidate check whose whole-pattern fit fails now says it measured nothing.
+Before, its record read "0 absent lines, 0 unexplained peaks", the same as a
+check that ran and found the cell clean, and the GUI showed "Infinity %" and
+"0 of 0" for it. Now its counts and position lists are `None`, the printed
+summary says "Pawley check failed", the plot says "not checked", both GUI
+candidate tables show a dash, and the Judge panel says the fit failed and why.
+Separately, the Indexing step's "used by you over …" note now comes from the
+stored peak list, so it survives a reload, an undo and a restart. It used to
+vanish while the server still held the overrule.
+
+**Done.** Task 4 (e4db168f4): `LeBailValidation.predicted_but_absent`,
+`unmatched_observed`, `predicted_but_absent_two_theta` and
+`unmatched_observed_two_theta` are optional with a `None` default, which the
+failed path writes; the pairing validator refuses hkl without positions. Every
+reader handles `None`: `IndexingResult.__str__`, `viz.indexing.plot_validation`
+and its title, `candidate_diagnostics` (`or 0` where it compares), the evidence
+row (passes `None` through), `gui/src/lib/peaks.ts` `absentOf`/`absentText`, the
+Index table, the Judge panel and the old Peaks panel. Schema note "Also in
+0.63" in `docs/contracts/schema.md`; release note `wp2329.code-to-check.md`;
+the evidence page says how to read a failed record. Task 5 (18639e1d3):
+`Indexing.svelte` drops its map; `note()` and `edits` read `row.overruled`.
+One behaviour moved with it: a line ticked, unticked and ticked again shows the
+note again, since the stored overrule outlives the untick, where the map had
+dropped it.
+
+**Review.** A blind reader-output check (a fresh subagent given the diff)
+kept every added line and asked for two changes, both made (92c73d309): the
+failed check's plot title no longer prints `Rwp=inf`, and the Judge line says
+where the reason is. It also asked for `rwp` itself to be `None` on a failed
+check; declined, see Not generalised. `/code-review high --fix` made four fixes
+(17b0febf0): the Judge panel prints the check's own diagnostics under a failed
+check, since `INDEX_VALIDATION_FAILED` rides on the check and not on the
+cell's notes; the overrule note names only stored flags that left the line out
+(a `.rxt` edit also records an informational flag it removed); a pre-0.63
+failed record (status failed, counts 0) reads as not run in the summary line
+and the plot; the plot legend falls back to the count when no positions were
+recorded. Declined its fifth: `candidate_evidence` still writes
+`validated=True` and `lebail_rwp=inf` for a failed check (pre-existing; same
+ground as `rwp`).
+
+**Settled here.** (1) The schema change takes an "Also in 0.63" line, not a
+version bump: 0.63 is unreleased, `common.SCHEMA_VERSION`'s comment says each
+change before the next release adds its line under the bumped number, and
+0.63's first entry made the same `[]` → `None` change to
+`RefinementResult.two_theta`. No stored format moves beyond 0.63's: nothing
+persists an `IndexingResult` in a project, a record written before still loads,
+and 1.13.0 already refuses every 0.63 record. (2) The class was fixed, not the
+one field: both counts and both lists, since each read as an answer on the
+failed path. (3) The GUI's failed-check sentence reuses the panel's existing
+muted line, the form "Not checked by a whole-pattern fit." already takes.
+
+**Not generalised.** A failed check still writes `n_reflections=0` and
+`rwp=inf`. `n_reflections` is required, and `inf` is a documented sentinel that
+cannot be mistaken for a fit; both GUI tables now hide the Rwp of a check that
+counted nothing. A record written before 0.63 keeps 0 and `[]` on a failed
+check; the evidence page says to read `status` first.
 
 ### 2026-12-01 — both served; the stored overrule is a format change for the maintainer
 

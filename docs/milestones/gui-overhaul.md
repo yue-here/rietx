@@ -199,7 +199,8 @@ rebuild piece that touches it, or a WP of its own.
   PR #1788 (WP-2240).
 - `set_flags(..., use_for_indexing=True)` forgets which flags a person overruled. WP-2329
   records them per component in `peaks.json`, serves them as each row's `overruled`, and no
-  refit puts one back. The Indexing step at `/next` still reads its own per-session map.
+  refit puts one back. The Indexing step at `/next` reads each row's `overruled` since WP-2329's
+  follow-up, so its note survives a reload.
 - The indexing result is lost when the GUI restarts. Keeping it is a stored-format change.
 - Search these, under the Index step's coverage line, waits on a route that searches named
   crystal systems with the rest of the form unchanged (WP-2240 § Non-goals).
