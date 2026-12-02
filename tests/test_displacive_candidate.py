@@ -429,7 +429,7 @@ def _stated_free(child, moved=(3,)):
 
 
 def test_an_imported_childs_free_flags_come_back_held_and_recorded():
-    """D59 (Michael, 2026-11-24): the importer shape states with no raise and no warning.
+    """Michael's ruling of 2026-11-24 (WP-1419 C3b, round 4 of #1533): the importer shape states with no raise and no warning.
 
     The child's six cell rows come back held, each recorded in
     ``DisplaciveStatement.held`` with the parent's paths that carry it, and
@@ -472,7 +472,7 @@ def test_an_imported_childs_free_flags_come_back_held_and_recorded():
 
 
 def test_held_because_names_what_carries_a_reset_cell_row_and_a_moved_coordinate():
-    """``ParameterRow.held_because`` on ``cell.a`` names the parent's paths (D59).
+    """``ParameterRow.held_because`` on ``cell.a`` names the parent's paths (WP-1419 C3b, round 4 of #1533).
 
     It used to read "structurally fixed by symmetry or by the model", which
     sends a caller looking for a symmetry; a moved atom's x reads as its tie
@@ -507,7 +507,7 @@ def test_held_because_names_what_carries_a_reset_cell_row_and_a_moved_coordinate
 
 def test_a_parent_stated_by_its_operations_keeps_the_childs_cell_flags():
     """An operator-list parent has no ``ParentCell``, so the child's own cell
-    refines under its own group, flags and all (D59).  Its moved atoms are
+    refines under its own group, flags and all (WP-1419 C3b, round 4 of #1533).  Its moved atoms are
     still derived, so their coordinates are reset and said."""
     import gemmi
 
@@ -527,7 +527,7 @@ def test_a_parent_stated_by_its_operations_keeps_the_childs_cell_flags():
 
 
 def test_the_cell_glob_frees_the_parents_edge_and_no_strain():
-    """``phases.*.cell.*`` on a stated child frees ``parent_cell.cell.a`` alone (D59).
+    """``phases.*.cell.*`` on a stated child frees ``parent_cell.cell.a`` alone (WP-1419 C3b, round 4 of #1533).
 
     The child's rows are derived and the strain is freed only by naming it,
     which is what ``held`` and the info row tell a caller who stated the
@@ -632,19 +632,28 @@ def test_a_cell_row_lists_only_the_paths_that_move_it():
     angle), by the edges alone, and by neither (a right angle the child's group
     keeps), or the check cannot fail the way the old fixed list did.
     """
-    from rietx.params.parent_cell import ParentCellBlock
+    from rietx.params.parent_cell import _MOVES_TOL, ParentCellBlock
 
     seen = set()
+    zeros, live = [], []
     for label, phase in _stated_cases():
         table = ParameterTable(Structure(phases=[phase]), neutron())
         (block,) = [b for b in table._cell_blocks if isinstance(b, ParentCellBlock)]
         rows = table.parent_cell_rows()
+        by_path = {e.path: e.value for e in table.entries}
+        mag = np.abs(block.jacobian(np.array([by_path[q] for q in block.inputs])))
+        zeros.extend(mag[mag <= _MOVES_TOL])
+        live.extend(mag[mag > _MOVES_TOL])
         moves = _moves(table, block)
         for i, q in enumerate(block.outputs):
             want = tuple(g for g, m in zip(CARRIERS, moves[i], strict=True) if m)
             assert rows[q] == want, (label, q)
             seen.add(want)
     assert seen == {CARRIERS, (CARRIERS[1],), (CARRIERS[0],), ()}, seen
+    # the margin ``_MOVES_TOL``'s audit row rests on: a structural zero is round-off
+    # and a live entry is far above the floor, so the cut is not a coin toss
+    assert max(zeros) < _MOVES_TOL * 1e-3 and min(live) > _MOVES_TOL * 1e3, (
+        max(zeros), min(live))
 
 
 def test_a_tied_parent_edge_carries_only_through_its_source():
@@ -665,6 +674,40 @@ def test_a_tied_parent_edge_carries_only_through_its_source():
     assert block.carriers(x, ties={}, held=(3, 4, 5))[alpha, 0]
     # a cell edge outside the tie still moves its own lengths
     assert block.carriers(x, ties={2: 1}, held=(3, 4, 5))[0, 0]
+
+
+@pytest.mark.parametrize("kw", [{}, {"scale": 2.0, "offset": 0.5}], ids=["equal", "affine"])
+def test_a_parent_edge_tied_outside_its_block_lists_and_names_no_false_carrier(kw):
+    """Round 6: ``parameters()`` survives a parent edge tied to a path outside its block.
+
+    The parent and its stated child side by side with one parent cell:
+    ``phases.1.parent_cell.cell.a`` follows ``phases.0.cell.a``.  The table
+    once looked every tied entry's source up among the block's own six inputs
+    and raised ``KeyError``, so the project stopped listing its rows.  An edge
+    tied outside carries nothing through the block's globs (``set_vary`` on
+    them leaves it tied), so no row names a glob that frees nothing for it:
+    the P4/mbm child's a, b and c rows, which only that edge moved, name the
+    strain alone.  Control: the same project untied keeps both carriers.
+    """
+    statement = D.displacive_statement(natao3_parent(), _stated_free(natao3_child()), NATAO3_T)
+    ref = rx.Refinement(Structure(phases=[natao3_parent(), statement.phase]), neutron(),
+                        history=False)
+    both = ("phases.1.parent_cell.cell.*", "phases.1.parent_cell.strain.*")
+
+    def carried():
+        rows = {r.path: r for r in ref.parameters()}
+        return rows, {n: rows[f"phases.1.cell.{n}"].carried_by for n in ("a", "b", "c", "alpha")}
+
+    _, before = carried()
+    assert before == {"a": both, "b": both, "c": both, "alpha": ()}
+    ref.tie("phases.1.parent_cell.cell.a", "phases.0.cell.a", **kw)
+    rows, after = carried()
+    assert rows["phases.1.parent_cell.cell.a"].tie is not None
+    # the cubic parent's b and c already follow a, so the block's three edges
+    # are all tied: only the strain frees anything on the child
+    assert after == {"a": both[1:], "b": both[1:], "c": both[1:], "alpha": ()}, after
+    ref.untie("phases.1.parent_cell.cell.a")
+    assert carried()[1] == before
 
 
 def test_the_two_records_name_one_parent_and_one_transform():

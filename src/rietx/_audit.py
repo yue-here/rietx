@@ -716,12 +716,13 @@ ROWS: tuple[Row, ...] = (
                   "what carries it (distortion.py _vary_reset_diagnostics; "
                   "tests/test_displacive_candidate.py)"),
         grounds=("Arithmetic: a derived row is not a column, so its stored flag could free "
-                 "nothing; the level (info, no warning) is Michael's ruling D59 of 2026-11-24, "
+                 "nothing; the level (info, no warning) is Michael's ruling of 2026-11-24 (WP-1419 C3b, round 4 of #1533), "
                  "since the GSAS and GSAS-II importers state every refined child's cell free."),
         response='info',
-        responds=("read the child's freedom from the paths named: free phases.*.cell.* for the "
-                  "parent's edges, name a strain to free it, and refine the amplitudes for the "
-                  "atoms; nothing to do if the plan already does")),
+        responds=("free only what the message names as carrying each reset row: "
+                  "phases.*.cell.* for the parent's edges, a strain only by naming it, and the "
+                  "amplitudes for a moved atom; a row it names as fixed by the child's group "
+                  "has nothing to free; nothing to do if the plan already does")),
     Row("CIF_ADP_SYMMETRY_PROJECTED", "code", tier=1, ambiguity=1,
         evidence=("arithmetic on the file's own digits, CIF_PRINTED_ROUNDING's rule: a U^ij "
                   "printed to d decimals stands for every value within half its last "
@@ -6260,7 +6261,9 @@ ROWS: tuple[Row, ...] = (
                   "against an edge or a strain) comes out at round-off, ~1e-14; one that moves a "
                   "row is of order 1e-2 or more per Å or per unit strain. The carriers it picks "
                   "equal a finite step's over the six candidate children and the five Pnma "
-                  "children (test_a_cell_row_lists_only_the_paths_that_move_it)")),
+                  "children, and the same test asserts the gap: the largest zero is under 1e-12 "
+                  "and the smallest live entry over 1e-6 "
+                  "(test_a_cell_row_lists_only_the_paths_that_move_it)")),
     Row("rietx.params.vector.CELL_MIN_LENGTH_A", "constant", tier=2, value=1.5,
         evidence=("TOPAS Tech Ref Version 9 § 2.17 Table 2-1 (checked 2026-10-19): a, b, c floored "
                   "at Max(1.5, ...)"

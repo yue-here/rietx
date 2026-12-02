@@ -2526,8 +2526,8 @@ class ParameterTable:
         (:meth:`~rietx.params.parent_cell.ParentCellBlock.carriers`):
         ``phases.i.parent_cell.cell.*``, which ``phases.*.cell.*`` reaches,
         and ``phases.i.parent_cell.strain.*`` where the child's group allows a
-        strain, freed only by naming it (WP-1419; Michael's ruling D59,
-        2026-11-24).  A row nothing moves, such as an angle the child's group
+        strain, freed only by naming it (WP-1419; Michael's ruling of
+        2026-11-24; WP-1419 C3b, round 4 of #1533).  A row nothing moves, such as an angle the child's group
         fixes at 90 deg, maps to ``()``: it is held by symmetry, and
         ``ParameterRow.held_because`` says that.  Read off the blocks
         :meth:`_collect_parent_cell` built.
@@ -2541,11 +2541,23 @@ class ParameterTable:
             edges = block.inputs[0].rsplit(".", 1)[0]
             strains = f"{edges.rsplit('.', 1)[0]}.strain.*"
             index = {path: i for i, path in enumerate(block.inputs[:6])}
-            ties = {index[path]: index[e.tie.terms[0][0]]
-                    for path in block.inputs[:6]
-                    if (e := by_path[path]).tie is not None}
+            ties: dict[int, int] = {}
+            outside: list[int] = []
+            for path in block.inputs[:6]:
+                tie = by_path[path].tie
+                if tie is None:
+                    continue
+                # a tie moves the child through its source's column only when
+                # that source is one of the block's own six edges; a source
+                # elsewhere (another phase's cell, a strain, a sum of terms)
+                # is no column of this block's globs (round 6, #1533)
+                if len(tie.terms) == 1 and tie.terms[0][0] in index:
+                    ties[index[path]] = index[tie.terms[0][0]]
+                else:
+                    outside.append(index[path])
             held = [index[path] for path in block.inputs[:6]
                     if by_path[path].locked and by_path[path].tie is None]
+            held += outside
             x = np.array([by_path[path].value for path in block.inputs], dtype=np.float64)
             for i, src in ties.items():  # a tied entry holds its source's value after the rebuild
                 x[i] = x[src]

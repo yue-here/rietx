@@ -201,7 +201,7 @@ class ParameterRow(Base):
     #: holding an origin", never "not checked".
     origin_axis: tuple[int, int, int] | None = None
     #: What refines this row's freedom when the row is derived from other
-    #: entries (WP-1419; Michael's ruling D59, 2026-11-24), or ``None``.  Set
+    #: entries (WP-1419; Michael's ruling of 2026-11-24; WP-1419 C3b, round 4 of #1533), or ``None``.  Set
     #: on a ``Phase.parent_cell`` child's six cell rows, which the table holds,
     #: naming only the globs that move that row: ``phases.i.parent_cell.cell.*``
     #: (reached by ``phases.*.cell.*``) and, where the child's group allows one

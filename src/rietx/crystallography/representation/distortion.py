@@ -908,7 +908,7 @@ DISTORTION_SEED = 0.01
 
 @dataclass(frozen=True)
 class HeldVary:
-    """One stated ``vary=True`` the statement reset, and what carries it now (D59).
+    """One stated ``vary=True`` the statement reset, and what carries it now (WP-1419 C3b, round 4 of #1533).
 
     ``path`` is the child's row (``phases.0.cell.a``, ``phases.0.atoms.3.x``)
     whose stored flag was ``True`` and is ``False`` on the returned phase,
@@ -947,8 +947,8 @@ class DisplaciveStatement:
     re-seeded).  ``held`` lists every row the caller stated free that the
     statement returns held, each with the paths that now carry it
     (:class:`HeldVary`), and ``diagnostics`` holds one ``CHILD_VARY_RESET``
-    info row naming them when ``held`` is not empty (Michael's ruling D59,
-    2026-11-24).  Paths assume the phase is ``phases.0``.
+    info row naming them when ``held`` is not empty (Michael's ruling of
+    2026-11-24; WP-1419 C3b, round 4 of #1533).  Paths assume the phase is ``phases.0``.
     """
 
     phase: object
@@ -1473,7 +1473,7 @@ def displacive_statement(parent, child=None, transform=None, *, candidate=None,
     {"parent_cell": None})``) to refine the child's six cell parameters
     instead.
 
-    **Stated free flags on derived rows** (Michael's ruling D59, 2026-11-24).
+    **Stated free flags on derived rows** (Michael's ruling of 2026-11-24; WP-1419 C3b, round 4 of #1533).
     With ``parent_cell`` written the child's six cell rows come back held, and
     a moved atom's x, y and z always do: those rows are derived, so the table
     could never free them.  Every one the caller stated free is listed in
@@ -1597,7 +1597,7 @@ def displacive_statement(parent, child=None, transform=None, *, candidate=None,
             continue
         new = origin + placed[n]
         # a moved atom's coordinates are derived from the amplitudes, so a
-        # stated free flag is reset and said (D59); a coordinate no mode moves
+        # stated free flag is reset and said (WP-1419 C3b, round 4 of #1533); a coordinate no mode moves
         # is fixed by the child's group, the basis being complete
         moved_held.extend(
             HeldVary(f"phases.0.atoms.{j}.{c}",
@@ -1636,7 +1636,7 @@ def displacive_statement(parent, child=None, transform=None, *, candidate=None,
 
 
 def _vary_reset_diagnostics(held) -> tuple:
-    """``CHILD_VARY_RESET``: the stated free rows the statement returned held (D59).
+    """``CHILD_VARY_RESET``: the stated free rows the statement returned held (WP-1419 C3b, round 4 of #1533).
 
     One ``info`` row naming every reset path, grouped by what now carries
     it, or nothing when no stated flag was reset.  Info, never a warning:
@@ -1644,7 +1644,7 @@ def _vary_reset_diagnostics(held) -> tuple:
     refined child, so a warning would fire on every import, and the reset
     changes nothing a fit could refine, the rows being derived (the
     parameter table holds a ``Phase.parent_cell`` child's cell and refuses a
-    free coordinate on a mode-moved atom).  Michael's ruling D59, 2026-11-24.
+    free coordinate on a mode-moved atom).  Michael's ruling of 2026-11-24 (WP-1419 C3b, round 4 of #1533).
     """
     from ...schemas.common import Diagnostic
 

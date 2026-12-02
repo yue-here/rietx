@@ -47,7 +47,7 @@ SHORT = rx.RefinementPlan(stages=[
 #: ``locked`` in ``held_because`` because its remedy differs — and is
 #: outranked by ``mode_fixed``, which force-fixes that remedy too.
 #:
-#: ``carried_by`` (WP-1419, D59) names what refines a ``Phase.parent_cell``
+#: ``carried_by`` (WP-1419 C3b, round 4 of #1533) names what refines a ``Phase.parent_cell``
 #: child's derived cell row, read off the table's blocks rather than the entry,
 #: and outranks ``locked`` in ``held_because`` for the same reason ``body`` does.
 #:
