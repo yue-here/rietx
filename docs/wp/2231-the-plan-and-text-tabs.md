@@ -153,11 +153,11 @@ drawing them today (`Frame.svelte`'s `carried`); R4 makes both arms this page's 
   workflows, and drags the grip. The fourth PR. The maintainer accepted the widths on
   2026-12-02 (§ Rulings 11).
 - [x] Record the maintainer's rulings of 2026-12-02 (§ Rulings 11-13). The fifth PR.
-- [ ] The one-column layout at `/next` (inventory row 250, § Rulings 12): below the width the
+- [x] The one-column layout at `/next` (inventory row 250, § Rulings 12): below the width the
   graphs' and the model's floors need side by side, the graphs sit above the model and the
   grip turns to run along the model's top edge, keeping a size per arrangement. A browser
   pass at 700 × 900 drags the turned grip with a real pointer and clicks every graph and
-  model tab. The fifth PR.
+  model tab. The fifth PR. Below 742 px (§ Settled 25-27).
 - [x] The space-group symbol on the words' baseline (§ Rulings 13), in the phase header and
   every other place a symbol is typeset, measured in a browser. The fifth PR. The phase
   band's name, symbol and system are one run of text; every `.sg` subscript adds nothing to
@@ -389,6 +389,34 @@ The graph strip at a narrow window (the fourth PR):
     box by 21 px at 1000 px, as at any model width the grip already allowed. The
     alternatives are a tab strip that scrolls or wraps, which is a visual design with no
     source, and the stacked layout, which is inventory row 250 and has no piece yet.
+
+The one-column layout and the symbol's baseline (the fifth PR), most consequential first:
+
+24. **The phase band's name, symbol and crystal system are one run of text.** They were
+    three flex items, each centred on its own box, so the serif symbol sat 3.1 px above the
+    name and 2.1 px above the system (measured with inline probes at 1440 × 900). One run
+    shares one baseline, and the run is centred in the 42 px band. Every stylesheet that
+    sets a symbol (`next/Params`, `next/Candidates`, `panels/Params`, `app.css` for
+    `SpaceGroup.svelte`) now gives its subscript `line-height: 0`, so the subscript drops
+    3.6-4.0 px below the baseline and adds nothing to the line's height. Today's page and
+    both start screens measured 0 px already. The alternative is `align-items: baseline`
+    on the band, today's page's form, which sets the run at the top of the 42 px band.
+25. **The breakpoint is 742 px, the two floors' sum, held once in `lib/resize.ts`**
+    (`FRAME_MIN`, `frameStacks`). The graphs' floor is the strip's measured `min-content`
+    in the Refinement workflow, 381.4 px, the widest of the five workflows. The model's
+    is the grip's 360 px. Grounds: the project rule that the breakpoint is computed from
+    the declared floors and lives once; today's page holds its own as `shellStacks`, a
+    predicate, and this follows it. The alternative is a `--stacked` custom property set by
+    a media query, as `rietx watch` holds it, which cannot read a number the grip also
+    reads. A browser test crosses the 382 against the strip's measured `min-content`.
+26. **Side by side, the grip keeps the graphs' 382 px floor**, where it kept 360. A drag
+    then stores no width the layout cannot draw, the fourth PR's declined review nit. The
+    opening width counts the same floor. The alternative is the 360 the grip kept.
+27. **Stacked, the two panels split the height in half, each keeping 200 px, and the
+    height is session-local beside the width.** Grounds: the prototype's `MIN_H` and its
+    half-and-half default; today's page halves too, with 160 px floors. The top bar's two
+    toggles draw a top half and a bottom strip while stacked, as the prototype's do. The
+    alternative is today's page's 160 px.
 
 ## Handover log
 

@@ -1120,6 +1120,104 @@ def test_a_narrow_window_keeps_every_graph_tab_on_its_strip(browser, gui):
     page.close()
 
 
+def _frame_min() -> dict[str, int]:
+    """The rebuilt frame's floors as ``lib/resize.ts`` states them, read rather than restated."""
+    from pathlib import Path
+
+    text = (Path(__file__).resolve().parents[1] / "gui/src/lib/resize.ts").read_text(encoding="utf-8")
+    m = re.search(r"FRAME_MIN = \{ graphs: (\d+), model: (\d+) \}", text)
+    assert m, "FRAME_MIN moved in lib/resize.ts"
+    return {"graphs": int(m[1]), "model": int(m[2])}
+
+
+#: The graph strip's min-content width, the floor `.graphs` holds in CSS.
+STRIP_MIN = """() => { const s = document.querySelector('section.graphs > .tabs');
+  const w = s.style.width; s.style.width = 'min-content';
+  const m = s.getBoundingClientRect().width; s.style.width = w; return m; }"""
+
+
+def _box(page, sel: str) -> dict:
+    return page.locator(sel).bounding_box()
+
+
+def test_a_narrow_window_stacks_the_graphs_over_the_model(browser, gui):
+    """Below the two floors side by side, the graphs sit above the model (WP-2231).
+
+    The maintainer, 2026-12-02: "we'll also have to build the single column mode".
+    At 700 px the model was drawn at 319 px, under its 360 px floor, and its
+    strip's ``?`` box left the window. Stacked, both panels take the window's
+    width, the grip turns to the model's top edge and follows a real drag, and
+    every tab on both strips takes a real click without moving either panel. The
+    two arrangements keep their own sizes across a resize. The threshold is
+    the sum of the floors in ``lib/resize.ts``, and the graphs' floor is crossed
+    against the strip's measured min-content here, the one place it can be.
+    """
+    url, _ = gui
+    floor = _frame_min()
+    page = _open_next(browser, url, 700)
+    assert page.locator(".app.stacked").count() == 1
+    graphs, model = _box(page, "section.graphs"), _box(page, "section.model")
+    assert graphs["y"] + graphs["height"] <= model["y"] + 1, (graphs, model)
+    assert abs(graphs["width"] - 700) <= 1 and abs(model["width"] - 700) <= 1, (graphs, model)
+    assert model["height"] >= 200, model
+    assert page.evaluate(STRIP_OVERRUN) == []
+    assert page.evaluate("(() => { const a = document.querySelector('.app');"
+                         " return a.scrollWidth - a.clientWidth; })()") <= 0
+    assert page.evaluate(STRIP_MIN) <= floor["graphs"]
+
+    # the turned grip follows a real drag upward, one pixel for one
+    grip = _box(page, "section.model > .grip")
+    assert abs(grip["width"] - 700) <= 1, grip
+    x, y = grip["x"] + grip["width"] / 2, grip["y"] + grip["height"] / 2
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(x, y - 40, steps=4)
+    page.mouse.move(x, y - 80, steps=4)
+    page.mouse.up()
+    _frames(page)
+    tall = _box(page, "section.model")
+    assert abs(tall["height"] - (model["height"] + 80)) <= 1, (model, tall)
+
+    # every tab on both strips, and both ? boxes, by real clicks: nothing moves
+    panels = {"graphs": _box(page, "section.graphs"), "model": tall}
+    for strip in ("graphs", "model"):
+        for name in page.locator(f"section.{strip} > .tabs [role=tab]").all_text_contents():
+            tab = page.locator(f"section.{strip} > .tabs").get_by_role("tab", name=name.strip(), exact=True)
+            tab.click()
+            _frames(page)
+            assert tab.get_attribute("aria-selected") == "true", (strip, name)
+            for k, sel in (("graphs", "section.graphs"), ("model", "section.model")):
+                box = _box(page, sel)
+                assert all(abs(box[c] - panels[k][c]) <= 1 for c in box), (strip, name, k, box)
+        page.locator(f"section.{strip} > .tabs button.help").click()
+        assert page.locator(".helpbox[role=dialog]").is_visible(), strip
+        page.keyboard.press("Escape")
+        _frames(page)
+
+    # one size per arrangement: widening restores the width, narrowing the height
+    page.set_viewport_size({"width": 1300, "height": 900})
+    _frames(page)
+    assert page.locator(".app.stacked").count() == 0
+    side = _box(page, "section.model")
+    assert abs(side["y"] - _box(page, "section.graphs")["y"]) <= 1, side
+    page.set_viewport_size({"width": 700, "height": 900})
+    _frames(page)
+    assert abs(_box(page, "section.model")["height"] - tall["height"]) <= 1
+
+    # the threshold is the floors' sum: one pixel under it stacks, at it the
+    # model keeps its floor and the graph strip keeps every tab
+    page.set_viewport_size({"width": floor["graphs"] + floor["model"] - 1, "height": 900})
+    _frames(page)
+    assert page.locator(".app.stacked").count() == 1
+    page.set_viewport_size({"width": floor["graphs"] + floor["model"], "height": 900})
+    _frames(page)
+    assert page.locator(".app.stacked").count() == 0
+    assert _box(page, "section.model")["width"] >= floor["model"] - 1
+    assert page.evaluate(STRIP_OVERRUN) == []
+    assert not page.errors, page.errors
+    page.close()
+
+
 #: Whether the open help popover is the topmost thing at its own centre, so a
 #: click there reaches it rather than a panel or a layer under it.
 POPOVER_ON_TOP = """() => {
