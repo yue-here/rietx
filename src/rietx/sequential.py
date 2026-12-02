@@ -224,6 +224,7 @@ from .schemas.structure import (
     MOMENT_COMPONENTS,
     MOMENT_FLOOR_MU_B,
     Structure,
+    repeated_labels,
 )
 from .strategy.parameter_interval import attach_stationary_intervals
 from .strategy.refit import REFIT_MODES, _collapse, _unseeded
@@ -590,8 +591,9 @@ def _refuse_duplicate_names(structure: Structure, where: str) -> None:
             f"{where}: the phase name(s) {twice} are used more than once. A series "
             f"follows each phase by its name, so give every phase its own name.")
     for ph in structure.phases:
-        labels = [a.label for a in ph.atoms]
-        twice = sorted({n for n in labels if labels.count(n) > 1})
+        # a phase refuses this at construction (WP-2140); a label changed in
+        # place since, or a stored structure read as it was, reaches here
+        twice = repeated_labels(a.label for a in ph.atoms)
         if twice:
             raise ValueError(
                 f"{where}: phase {ph.name!r} uses the atom label(s) {twice} more than "
