@@ -26,7 +26,7 @@ from .._nearmiss import check_choice, did_you_mean
 #: under that number, so a PR rebased onto a ``main`` already bumped keeps
 #: ``main``'s number.  Decided 2026-10-15, after six concurrent PRs had
 #: renumbered one another after every merge.
-SCHEMA_VERSION = "0.62"
+SCHEMA_VERSION = "0.63"
 
 #: Intensity model.  ``rietveld`` computes |F|² from the structure; ``lebail``
 #: partitions the observed intensity among reflections by an iterated
