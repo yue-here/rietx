@@ -109,7 +109,7 @@ recovery, stopping behaviour and rollback hygiene against the
 `mccusker_default` preset (WP-1052).
 
 The same shape answers the other question the report asks and does not
-settle — **which of an exchangeable pair is physical** (§4 rule 14):
+settle — **which of an exchangeable pair is physical** (§4 rule 13):
 
 ```python
 finding = next(e for e in report.identifiability.exchanges if e.exchangeable)

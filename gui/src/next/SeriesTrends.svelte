@@ -4,8 +4,8 @@
    * tab while the series workflow is up.
    *
    * Round 12's design, restated in WP-2243 § The design: one small panel per
-   * plotted value, sharing the coordinate axis, points with esd bars and
-   * never joined (calls 3, 6); the second walk as rings over the first walk's
+   * plotted value, sharing the coordinate axis, points with esd bars,
+   * unjoined unless the Lines toggle is on (calls 3, 6; task 6a); the second walk as rings over the first walk's
    * dots, and each panel's largest gap between the walks in its title band
    * (call 4); a y span over the values and their bars that reaches at most
    * one value-spread past the values (call 23); a sparse value only at its
@@ -29,9 +29,9 @@
   import type { SeriesAnswer } from "./seriesresults";
   import { axisWord } from "./seriesrun";
   import {
-    hasCoordinates, nearestPattern, panelGap, panelsOf, plotGroups, powerOf, spanOf, ticks,
+    hasCoordinates, lineRuns, nearestPattern, panelGap, panelsOf, plotGroups, powerOf, spanOf, ticks,
     tickText, trendOf, unitOf, unitText, xValues, type Against, type Panel, type Trend,
-    type TrendsView,
+    type TrendPoint, type TrendsView,
   } from "./seriestrends";
   import { esdText } from "../lib/series";
 
@@ -42,6 +42,7 @@
     theme = "light",
     against = $bindable<Against>("x"),
     hidden = $bindable<string[]>([]),
+    joined = $bindable(false),
     onplot = () => {},
     onselect = () => {},
     onstep = () => {},
@@ -54,6 +55,9 @@
     against?: Against;
     /** the walks not drawn: "first", "second" */
     hidden?: string[];
+    /** each walk's points joined in order, a line from point to point; off
+     *  by default (call 6), on by the maintainer's note of 2026-12-01 */
+    joined?: boolean;
     /** plot the paths, or remove them */
     onplot?: (paths: string[], on: boolean) => void;
     onselect?: (index: number) => void;
@@ -75,9 +79,11 @@
 
   /** the panels' shared margins: tick labels left, a little room right */
   const LEFT = 64, RIGHT = 10, AXIS = 26, GUTTER = 112;
-  /** ink per value of a panel holding several; one value takes the
-   *  observed points' ink */
-  const INKS = ["--plot-obs", "--plot-peak", "--phase-0", "--phase-1"];
+  /** ink per value of a panel holding several, the first the observed
+   *  points' ink and the others the series palette (`viz/theme.py`, Q2 (b)
+   *  of 2026-12-01, held apart by `tests/test_gui_palette.py`); one value
+   *  takes the observed points' ink */
+  const INKS = ["--plot-obs", "--trend-1", "--trend-2", "--trend-3"];
   const inkOf = (p: Panel, j: number) => (p.trends.length > 1 ? INKS[j % INKS.length] : "--plot-obs");
 
   let canvases: HTMLCanvasElement[] = $state([]);
@@ -113,7 +119,7 @@
   });
 
   $effect(() => {
-    void theme; void width; void height; void panels; void xPx; void hover; void hidden;
+    void theme; void width; void height; void panels; void xPx; void hover; void hidden; void joined;
     void trends?.selected;
     // one microtask: the frame stamps the theme in an effect of the same flush
     void Promise.resolve().then(() =>
@@ -189,6 +195,28 @@
       const ink = read(inkOf(p, j)) || c.obs;
       ctx.strokeStyle = ink;
       ctx.fillStyle = ink;
+      if (joined) {
+        // each walk's points in order along the axis, solid under the first
+        // walk's dots and dashed under the second's rings, lifting the pen
+        // where the value has no point (`lineRuns`)
+        const order = [...xPx.keys()].sort((a, b) => xPx.get(a)! - xPx.get(b)!);
+        const walks: Array<[boolean, (pt: TrendPoint) => number | null, number[]]> =
+          [[showFirst, (pt) => pt.value, []], [showSecond, (pt) => pt.back, [4, 3]]];
+        ctx.lineWidth = 1;
+        for (const [shown, valueOf, dash] of walks) {
+          if (!shown) continue;
+          ctx.setLineDash(dash);
+          ctx.beginPath();
+          for (const run of lineRuns(order, t.points, valueOf)) {
+            run.forEach(([i, val], k) => {
+              if (k) ctx.lineTo(xPx.get(i)!, py(val));
+              else ctx.moveTo(xPx.get(i)!, py(val));
+            });
+          }
+          ctx.stroke();
+        }
+        ctx.setLineDash([]);
+      }
       for (const pt of t.points) {
         const X = xPx.get(pt.index);
         if (X === undefined) continue;
@@ -388,6 +416,14 @@
               <span class="t">Second walk</span>
             </button>
           {/if}
+          <button class="gut" style:top={twoWalks ? "48px" : "26px"} aria-pressed={joined}
+            title="{joined ? 'Unjoin' : 'Join'} each walk's points"
+            onclick={() => (joined = !joined)}>
+            <svg class="sw" viewBox="0 0 16 12" aria-hidden="true"><path d="M2 9L8 4L14 7" />
+              <circle class="dot" cx="2" cy="9" r="1.8" /><circle class="dot" cx="8" cy="4" r="1.8" />
+              <circle class="dot" cx="14" cy="7" r="1.8" /></svg>
+            <span class="t">Lines</span>
+          </button>
           <span class="xlabel" title={xLabel}>{xLabel}</span>
         </div>
       </div>

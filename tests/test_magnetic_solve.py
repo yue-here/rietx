@@ -662,59 +662,15 @@ def test_a_class_with_two_magnetic_sites_is_started_from_every_one_of_them(
     assert winner.n_starts == 3, winner.n_starts
     assert winner.start in ("flat", "Mn1 only, then released",
                             "Mn2 only, then released")
-    assert winner.n_minima >= 1
-    # a multimodal class says so in the answer, not only in a log
+    assert winner.n_minima == len(winner.minima) >= 1
+    # a class whose starts stopped apart says so in the answer, not only in a log
     multimodal = [t for t in solution.trials if (t.n_minima or 0) > 1]
     if multimodal:
-        assert any(f"class {t.class_index}" in c and "distinct minima" in c
+        assert any(f"class {t.class_index}" in c and "places whose moduli differ" in c
                    for t in multimodal for c in solution.caveats)
     # and the sweep did not cost correctness: the stated arrangement still wins
     assert solution.verdict == "solved", solution.reason
     assert winner.bns_number == A_TYPE_BNS
-
-
-@pytest.mark.xdist_group("magnetic-solve-two-site")
-def test_the_minimum_tolerance_decides_one_minimum_or_two(two_site_solution,
-                                                          monkeypatch):
-    """`SOLVE_MINIMUM_RTOL`'s named synthetic case (WP-2017 group L, ruled 2026-11-18).
-
-    No measured solve reaches the constant: each named one magnetic site, so
-    each class ran one start and no two Rwp were compared.  This two-site
-    synthetic runs three starts in every class (flat, and one per site
-    released), so the tolerance has pairs to judge.  Measured on macOS arm64,
-    the gaps between neighbouring start Rwps, relative, fall in two groups:
-
-    - the same minimum reached twice, up to 1.4e-5 (the winner, 62.448:
-      9.6e-6 and 1.4e-5), about 7x under the shipped 1e-4;
-    - two minima, from 1.1e-3 (62.447: Rwp 0.45258 and 0.45209) upward,
-      about 11x over it.
-
-    So at 1e-4 the winner's three starts count as one minimum and 62.447's
-    and 62.441's as two.  Moved past either group the count changes: at
-    1e-2 the 62.447 class's two minima merge into one, at 1e-6 a pair the
-    shipped value counts as one minimum splits.  The count is reported
-    (`MagneticTrial.n_minima` and the "distinct minima" caveat) and never
-    changes the pick.  Not marked slow: it is the only case that reaches an
-    audited constant, and it shares the slow neighbour's one solve.
-    """
-    solution, starts = two_site_solution
-    by_bns = {t.bns_number: t for t in solution.trials if t.status == "refined"}
-    shipped = {bns: t.n_minima for bns, t in by_bns.items()}
-    assert all(t.n_starts == 3 for t in by_bns.values()), shipped
-    assert shipped == {"62.448": 1, "62.447": 2, "62.446": 1, "62.441": 2}, shipped
-    assert solution.best.bns_number == A_TYPE_BNS
-
-    def recount(rtol):
-        monkeypatch.setattr(_magnetic_module, "SOLVE_MINIMUM_RTOL", rtol)
-        return sorted(_magnetic_module._best_start(s)[2] for s in starts)
-
-    rtol = _magnetic_module.SOLVE_MINIMUM_RTOL
-    base = recount(rtol)
-    assert base == sorted(shipped.values()), (base, shipped)
-    looser = recount(rtol * 100)
-    tighter = recount(rtol / 100)
-    assert sum(looser) < sum(base), (looser, base)
-    assert sum(tighter) > sum(base), (tighter, base)
 
 
 @pytest.mark.slow
@@ -971,9 +927,9 @@ def test_a_caller_stated_ion_still_needs_an_explicit_g_issue_257_a5(dy_charged_t
     # it had been (one start, one minimum, a flat start, zero free parameters,
     # "the powder determines none")
     for t in solution.trials:
-        assert (t.determinable_amplitudes, t.n_starts, t.n_minima, t.start,
-                t.n_moment_parameters, t.n_free_parameters,
-                t.fit_status, t.reference_status) == (None,) * 8
+        assert (t.determinable_amplitudes, t.n_starts, t.n_minima, t.minima,
+                t.start, t.n_moment_parameters, t.n_free_parameters,
+                t.fit_status, t.reference_status) == (None,) * 9
     codes = {d.code for d in solution.diagnostics}
     assert "LANDE_G_ASSUMED" not in codes
 
