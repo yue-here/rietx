@@ -101,7 +101,7 @@ describe("the Pattern graph's title line", () => {
     const curves = { header: { rwp: 0.3001 }, arrays: {} };
     await draw({ preview: { curves, sentAt: 0 } });
     expect(document.querySelector(".gctl .segmented")).toBeNull();
-    const buttons = [...document.querySelectorAll<HTMLButtonElement>(".gutter .segmented button")];
+    const buttons = [...document.querySelectorAll<HTMLButtonElement>(".legend .segmented button")];
     expect(buttons.map((b) => b.textContent)).toEqual(["Preview", "Last fit"]);
     expect(buttons[0].getAttribute("aria-pressed")).toBe("true");
     setPreview.mockClear();

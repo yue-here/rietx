@@ -3505,8 +3505,8 @@ class Refinement:
                 candidate._check_atom_references()
             except ValueError as exc:
                 raise ValueError(
-                    f"this model names an atom it does not have, so the edit is "
-                    f"refused rather than recorded: {exc}") from None
+                    f"this model names its atoms in a way a structure may not, "
+                    f"so the edit is refused rather than recorded: {exc}") from None
         # No magnetic-group judgement here: ``edit`` receives refined state
         # plus one change (the GUI's funnel for every model edit), which is the
         # case :func:`_refined_state` exists for (issue #597).
@@ -5024,13 +5024,17 @@ class Refinement:
                 _restore_lebail(self._pending_reflections, model)
                 carried = True
             probe = Stage("suggest", [])
-            if mode == "lebail":
+            # a Pawley probe with nothing carried partitions the data as a
+            # Le Bail one does.  A fit solves its flat start (WP-2062); the
+            # probe solves nothing, so at that start every candidate's column
+            # is drawn on equal-height peaks and χ²_red, which sets the noise
+            # floor, is 9-14x the partitioned one: cold on FAP and NAC it
+            # returned no suggestion at all, which reads as a converged fit.
+            # A Pawley phase beside Rietveld ones (WP-2321) has the block too.
+            if mode == "lebail" or (model.pawley is not None and not carried):
                 model.lebail_update(table.decode(table.x0()),
                                     n_cycles=probe.lebail_cycles, tol=probe.lebail_tol)
-            elif model.pawley is not None:
-                if not carried:
-                    model.lebail_update(table.decode(table.x0()),
-                                        n_cycles=_pawley_seed_cycles(probe))
+            if model.pawley is not None:
                 model.build_pawley_restraint()
             x0 = table.x0()
             if model.pawley is not None:
@@ -5701,17 +5705,14 @@ class Refinement:
             # windows have no such slack, _compile_for dropping it there
             movement_slack=movement_slack)
         table.push_moment_frames(new_model)
-        carried = False
-        # a Pawley phase beside Rietveld ones carries and seeds as a Pawley
+        # a Pawley phase beside Rietveld ones carries and starts as a Pawley
         # fit's phases do (WP-2321)
         structure_free = any(cp.mode != "rietveld" for cp in new_model.phases)
         if model is not None and structure_free and model.mode == mode:
             _carry_lebail(model, new_model)
-            carried = True
         elif structure_free and self._pending_reflections:
             # first stage after a checkout: re-seed the per-hkl intensities
             _restore_lebail(self._pending_reflections, new_model)
-            carried = True
         self._pending_reflections = []
         model = new_model
 
@@ -5724,11 +5725,12 @@ class Refinement:
                 values, n_cycles=stage.lebail_cycles, tol=stage.lebail_tol, check=check)
             lebail_run.append(run)
         elif model.pawley is not None:
-            if not carried:
-                # seed the intensity block from one Le Bail partition — a good
-                # warm start for the joint solve; refined values carry onward
-                lebail_run.append(model.lebail_update(
-                    table.decode(table.x0()), n_cycles=_pawley_seed_cycles(stage))[0])
+            # A first stage starts every intensity at the compile's flat value
+            # (``compile_model``); a later one carries the last solve's.  A Le
+            # Bail seed before the first solve was removed (WP-2062, ruled
+            # 2026-11-30): on every fixture it moved no answer and no iteration
+            # count, under LM or TRF: in the preset plans that stage frees the
+            # background alone, so it is one linear solve with the intensities.
             # equal-split restraint on overlapped groups, scaled to the current
             # intensities (constant within the coming least-squares run)
             model.build_pawley_restraint()
@@ -11113,10 +11115,6 @@ def _build_result(model: AnyCompiledModel, table: ParameterTable,
 #: no more, has reached a fixed point.  Measured on WP-1323's baseline: cells
 #: exact 16.908 -> 16.908 (0), cells +0.3 % 16.969 -> 16.967 (1e-4).
 LEBAIL_CONVERGED_REL = 1e-4
-#: the most cycles a Pawley seed runs.  The solve refines every intensity
-#: jointly, so the seed only says where it starts, and how settled the seed is
-#: moves no answer and saves no evaluation (WP-1542's handover).
-PAWLEY_SEED_CYCLES = 3
 
 
 def _lebail_stop_diagnostic(reason: str, kept: int, rows: list[float],
@@ -11267,11 +11265,6 @@ def _copy_seeded_column(jac: np.ndarray, jac2: np.ndarray, i: int,
                 f"yourself (set_values) and ask again")
 
 
-def _pawley_seed_cycles(stage: Stage) -> int:
-    """The fixed count a Pawley seed runs: a stage may ask for fewer."""
-    return min(stage.lebail_cycles, PAWLEY_SEED_CYCLES)
-
-
 def _carry_lebail(old: CompiledModel, new: CompiledModel) -> None:
     """Carry per-hkl intensities across a stage recompile (match by (hkl, m))."""
     for cp_old, cp_new in zip(old.phases, new.phases, strict=True):
@@ -11358,13 +11351,31 @@ def _pawley_unresolved_diagnostics(model: CompiledModel,
     exceeds :data:`PAWLEY_UNRESOLVED_REL` — a reflection the data cannot pin is a
     confident-wrong-singleton risk even when a stronger neighbour in the same
     group is well determined, so flagging the whole group is the safe report.
+
+    A group of **two phases' reflections** (``PawleyBlock.cross_groups``,
+    WP-2062) is tested and reported the same way: no restraint splits it, and
+    its members' esds say the data cannot.  A phase's own group that shares
+    a column with a cross group is merged into it, whole or in part, so no
+    reflection is reported twice with two different sums.  A cross group's
+    sum mixes two phases, so its suggestion says it is a datum for neither.
     """
     pb = model.pawley
-    if pb is None or pb.stderr is None or not pb.groups:
+    if pb is None or pb.stderr is None or not (pb.groups or pb.cross_groups):
         return []
     out: list[Diagnostic] = []
     intens = model.pawley_x0()
+    cross = [set(cg) for cg in pb.cross_groups]
+    own: list[list[int]] = []
     for g in pb.groups:
+        hit = [cg for cg in cross if cg & set(g)]
+        if not hit:
+            own.append(g)
+            continue
+        # one own group can bridge several cross groups: they become one
+        merged = set(g).union(*hit)
+        cross = [cg for cg in cross if not cg & set(g)] + [merged]
+    n_own = len(own)
+    for gi_, g in enumerate([*own, *(sorted(cg) for cg in cross)]):
         inten = intens[list(g)]
         sd = np.asarray(pb.stderr)[list(g)]
         rel = sd / np.maximum(np.abs(inten), 1e-10)
@@ -11383,7 +11394,10 @@ def _pawley_unresolved_diagnostics(model: CompiledModel,
             message=(f"{n_refl} reflections overlap too strongly to split. "
                      f"Their summed intensity ({total:.4g}) is determined, and "
                      f"{worst}"),
-            suggestion="Use the group's summed intensity as the datum.",
+            suggestion=("Use the group's summed intensity as the datum."
+                        if gi_ < n_own else
+                        "Quote the group's summed intensity with both phases "
+                        "named: it is a datum for neither phase alone."),
         ))
     return out
 

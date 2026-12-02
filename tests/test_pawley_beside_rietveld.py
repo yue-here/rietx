@@ -177,3 +177,21 @@ def test_a_report_reads_a_mixed_fit(mixed_fit):
     # the data were drawn from both structures, so freeing Si's intensities
     # buys almost nothing
     assert 0.9 < gap.ratio < 1.2
+
+
+def test_two_pawley_phases_after_a_structural_one_group_as_without_it():
+    """WP-2062's cross-phase overlap groups skip a structural phase, which owns
+    no reflection row: counted, it shifted every later phase's rows and the
+    compile raised IndexError."""
+    s, ins = _models()
+    lab6, si = s.phases
+    lab6b = lab6.model_copy(deep=True)
+    lab6b.name = "LaB6b"
+    lab6b.cell.a.value = 4.1600
+    pat = _pattern()
+    mixed = compile_model(Structure(phases=[si, lab6, lab6b]), ins, pat,
+                          mode="rietveld").pawley
+    pure = compile_model(Structure(phases=[lab6, lab6b]), ins, pat,
+                         mode="pawley").pawley
+    assert pure.cross_groups
+    assert mixed.cross_groups == pure.cross_groups

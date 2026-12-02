@@ -234,10 +234,12 @@ def lebail_gap(model, values: dict[str, float], *, rwp_rietveld: float,
     """
     if model.mode != "rietveld":
         return None
+    from ..model.forward import flat_intensity_start
+
     saved = [(cp.hkl_intensity, cp.mode) for cp in model.phases]
     try:
         model.mode = "lebail"
-        seed = max(float(np.median(model.y_obs)), 1.0)
+        seed = flat_intensity_start(model.y_obs)
         for cp in model.phases:
             cp.mode = "lebail"
             cp.hkl_intensity = np.full(len(cp.reflections), seed)
