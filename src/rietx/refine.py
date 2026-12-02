@@ -4967,18 +4967,27 @@ class Refinement:
             # a "centroid" phase's origin rows, or the probe's covariance
             # reads the floating origin as a flat direction (WP-1912)
             model.origin = compile_origin(model, table)
+            carried = False
             if (self._model is not None and mode in ("lebail", "pawley")
                     and self._model.mode == mode):
                 _carry_lebail(self._model, model)
+                carried = True
             elif mode in ("lebail", "pawley") and self._pending_reflections:
                 # a checkout's pending intensities seed the probe too — but
                 # they stay pending: the next *stage* consumes them, not this
                 _restore_lebail(self._pending_reflections, model)
+                carried = True
             probe = Stage("suggest", [])
-            if mode == "lebail":
+            # a Pawley probe with nothing carried partitions the data as a
+            # Le Bail one does.  A fit solves its flat start (WP-2062); the
+            # probe solves nothing, so at that start every candidate's column
+            # is drawn on equal-height peaks and χ²_red, which sets the noise
+            # floor, is 10-14x the partitioned one: cold on FAP and NAC it
+            # returned no suggestion at all, which reads as a converged fit.
+            if mode == "lebail" or (mode == "pawley" and not carried):
                 model.lebail_update(table.decode(table.x0()),
                                     n_cycles=probe.lebail_cycles, tol=probe.lebail_tol)
-            elif mode == "pawley":
+            if mode == "pawley":
                 model.build_pawley_restraint()
             x0 = table.x0()
             if model.pawley is not None:
