@@ -391,3 +391,73 @@ def test_the_map_draws_every_pattern_before_and_after_a_run(browser, map_gui, fi
     page.wait_for_function(drawn, arg=[False, *middle, unfit])
     assert not page.errors, page.errors
     page.close()
+
+
+def test_a_first_fit_starts_the_series_and_the_map_shares_its_zoom(browser, map_gui):
+    """Tasks 9 and 7a. First fit refines the walk's first pattern alone, leaves
+    the project where it was, and the series then starts from it ("first fit"
+    under Started from). A drag across the Map zooms the Pattern graph to the
+    same 2θ, and Show all on the Pattern graph shows it all on the Map. Runs on
+    the list the Map test above staged."""
+    url, session = map_gui
+    assert len(session.series()["patterns"]) == 3, "the Map test above stages the list"
+    head = session.project.refinement._head_id
+    page = _open_next(browser, url, 1440)
+    page.locator("button.mbtn.wf").click()
+    page.get_by_role("menuitemradio", name="Series", exact=True).click()
+    page.wait_for_function("document.querySelectorAll('table.rows tbody tr').length === 3")
+
+    page.get_by_role("button", name="First fit", exact=True).click()
+    page.wait_for_selector("nav.steps button.step[aria-current=step] >> text=First fit")
+    kv = page.locator(".wfsteps dl.kv").first
+    assert kv.locator("dt").all_inner_texts() == ["Model", "Plan", "2θ", "Starts from"]
+    assert kv.locator("dd").all_inner_texts()[3] == "the model"
+    assert page.get_by_role("button", name="Open in Refinement", exact=True).is_enabled()
+    page.get_by_role("button", name="Fit ramp0", exact=True).click()
+    page.wait_for_selector(".wfsteps h3 >> text=Result", timeout=180_000)
+    result = page.locator(".wfsteps dl.kv").nth(1).locator("dd").all_inner_texts()
+    assert result[0].endswith(" %") and int(result[2]) > 0, result
+    # the project's own history did not move, and the graph draws the fit
+    assert session.project.refinement._head_id == head
+    page.wait_for_function(
+        "document.querySelector('.pattern .gtitle')?.textContent.includes('Rwp')")
+    assert _title(page).startswith("‹ › ramp0"), _title(page)
+
+    page.get_by_role("button", name="Run series", exact=True).click()
+    # the last run's table shows until this one starts, so wait on its record
+    page.wait_for_selector(".wfsteps .status >> text=Finished", timeout=180_000)
+    page.wait_for_function("document.querySelector('table.rows tbody td:nth-child(5)')?.textContent.trim() !== ''")
+    rows = _rows(page)
+    assert rows[0][4] == "first fit" and rows[1][4].startswith("previous"), rows
+
+    # one 2θ zoom: a drag across the Map zooms the Pattern graph
+    page.get_by_role("tab", name="Map", exact=True).click()
+    page.wait_for_selector(".mapgraph canvas")
+    _frames(page)
+    canvas = page.locator(".mapgraph canvas")
+    frame = page.evaluate(MAP_FRAME, canvas.element_handle())
+    box = canvas.bounding_box()
+    x = box["x"] + frame["L"] + 0.3 * (frame["R"] - frame["L"])
+    y = box["y"] + frame["T"] + frame["Hm"] / 6
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(x + 60, y, steps=6)
+    page.mouse.move(x + 120, y, steps=6)
+    page.mouse.up()
+    map_all = page.locator(".mapgraph").get_by_role("button", name="Show all", exact=True)
+    page.wait_for_function("!document.querySelector('.mapgraph .ghost').disabled")
+    page.get_by_role("tab", name="Pattern", exact=True).click()
+    page.wait_for_selector(".pattern .view canvas")
+    pattern_all = page.locator(".pattern").get_by_role("button", name="Show all", exact=True)
+    pattern_all.wait_for()
+    page.wait_for_function(
+        "[...document.querySelectorAll('.pattern button')].some(b => b.textContent.trim() === 'Show all' && !b.disabled)")
+    # Show all here shows it all on the Map too
+    pattern_all.click()
+    page.wait_for_function(
+        "[...document.querySelectorAll('.pattern button')].some(b => b.textContent.trim() === 'Show all' && b.disabled)")
+    page.get_by_role("tab", name="Map", exact=True).click()
+    page.wait_for_selector(".mapgraph canvas")
+    assert map_all.is_disabled()
+    assert not page.errors, page.errors
+    page.close()
