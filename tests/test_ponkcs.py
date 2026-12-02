@@ -219,3 +219,35 @@ def test_an_hkl_phase_round_trips_through_json(calibration):
     text = cal.calibrated_phase.model_dump_json()
     back = Phase.model_validate_json(text)
     assert back.extracted_intensities == cal.calibrated_phase.extracted_intensities
+
+
+def test_the_table_holds_only_what_the_data_measured():
+    """A reflection only the margin generated is left out, so a later fit whose
+    data reaches it is refused; and the copy drops the extinction and texture
+    the extraction never applied (code review, 2026-12-02)."""
+    from rietx.schemas.common import Parameter
+    from rietx.schemas.structure import PreferredOrientation
+    full = _pattern(*TRUE_SCALES, seed=1)
+    tt, y = np.asarray(full.two_theta), np.asarray(full.intensity)
+    cut = tt < 43.3                      # LaB6 (200) sits at 43.50 deg
+    data = PatternData(two_theta=tt[cut].tolist(), intensity=y[cut].tolist())
+    s, ins = _models(a_lab6=4.1580, a_si=5.4295)
+    s.phases[0].extinction = Parameter(value=2.0)
+    s.phases[0].preferred_orientation = PreferredOrientation(
+        axis=(0, 0, 1), r=Parameter(value=0.85))
+    ref = Refinement(s, ins)
+    ref.fit(data, mode="rietveld")
+    held = ref.extracted_phase("LaB6")
+
+    off = np.asarray(ref._model.phases[0].off_data, dtype=bool)
+    assert off.any()
+    assert (2, 0, 0) not in held.extracted_intensities.hkl
+    assert len(held.extracted_intensities.hkl) == int((~off).sum())
+    assert held.extinction is None and held.preferred_orientation is None
+    assert Phase.model_validate_json(held.model_dump_json()) == held
+
+    s2, ins2 = _with(held)
+    longer = PatternData(two_theta=tt[tt < 44.0].tolist(),
+                         intensity=y[tt < 44.0].tolist())
+    with pytest.raises(ValueError, match=r"no row for 1 reflection.*\(2, 0, 0\)"):
+        compile_model(s2, ins2, longer, mode="rietveld")

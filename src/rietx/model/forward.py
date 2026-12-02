@@ -5622,7 +5622,7 @@ def compile_model(structure: Structure, instrument: Instrument, pattern: Pattern
         extracted = pm == "extracted"
         if extracted:
             pm = "rietveld"
-            _refuse_extracted(phase, ip, instrument)
+            _refuse_extracted(phase, ip)
         cell = phase.cell.lengths_angles()
         # The phase's own operation list when it carries one: a child cell
         # whose glide translation is a quarter (a k ≠ 0 superstructure) has no
@@ -5936,7 +5936,7 @@ def compile_model(structure: Structure, instrument: Instrument, pattern: Pattern
         cp.scalar_cache = {}
         cp.mode = pm
         if extracted:
-            cp.f2_table = _extracted_f2(phase, ip, refl, cell, lams[0],
+            cp.f2_table = _extracted_f2(phase, ip, refl, cell, lams,
                                         tt_min, tt_max)
         if pm in ("lebail", "pawley"):
             cp.hkl_intensity = np.full(n, max(float(np.median(y_obs)), 1.0))
@@ -6053,7 +6053,7 @@ def compile_model(structure: Structure, instrument: Instrument, pattern: Pattern
     )
 
 
-def _refuse_extracted(phase, ip: int, instrument) -> None:
+def _refuse_extracted(phase, ip: int) -> None:
     """Refuse an hkl phase (``intensities="extracted"``) where its table
     cannot stand in for |F|²: a moment or a propagation vector, whose
     intensities the table holds no row for."""
@@ -6065,19 +6065,24 @@ def _refuse_extracted(phase, ip: int, instrument) -> None:
             "its structure")
 
 
-def _extracted_f2(phase, ip: int, refl, cell, lam0: float, tt_min: float,
+def _extracted_f2(phase, ip: int, refl, cell, lams, tt_min: float,
                   tt_max: float) -> np.ndarray:
     """The held |F|² of an hkl phase, one per reflection of ``refl``.
 
     Matched by hkl as the phase's own reflection list writes it.  A reflection
-    the table lacks is refused when its primary-line Bragg angle lies on the
-    fitted data, since its intensity is unknown there; one generated only for
-    the margin past either end (a peak whose tail reaches in) is drawn at zero.
+    the table lacks is refused when any emission line puts it on the fitted
+    data, since its intensity is unknown there: the test the Pawley block uses
+    to call a reflection off the data (``PawleyBlock.off_data``), whose rows
+    ``Refinement.extracted_phase`` leaves out of the table.  One generated only
+    for the margin past either end (a peak whose tail reaches in) is drawn at
+    zero.
     """
     table = phase.extracted_intensities
     lookup = {tuple(int(v) for v in h): float(f)
               for h, f in zip(table.hkl, table.f_squared, strict=True)}
-    tt0 = refl.two_theta(cell, lam0)
+    tts = np.asarray([refl.two_theta(cell, float(lam)) for lam in lams],
+                     dtype=np.float64)
+    on = np.any(np.isfinite(tts) & (tts >= tt_min) & (tts <= tt_max), axis=0)
     out = np.zeros(len(refl), dtype=np.float64)
     missing = []
     for k, h in enumerate(refl.hkl):
@@ -6085,8 +6090,8 @@ def _extracted_f2(phase, ip: int, refl, cell, lam0: float, tt_min: float,
         value = lookup.get(key)
         if value is not None:
             out[k] = value
-        elif np.isfinite(tt0[k]) and tt_min <= tt0[k] <= tt_max:
-            missing.append((key, float(tt0[k])))
+        elif on[k]:
+            missing.append((key, float(tts[0, k])))
     if missing:
         shown = ", ".join(f"{h} at {t:.2f}°" for h, t in missing[:4])
         raise ValueError(

@@ -8244,9 +8244,13 @@ class Refinement:
 
         A table is tied to the instrument it was extracted on only through
         what it did not divide out: a different monochromator's polarisation
-        is applied correctly, a different specimen texture is not.  It covers
-        the reflections this fit generated, so a later fit over a wider range
-        is refused.  A negative refined intensity, which an unresolved overlap
+        is applied correctly, a different specimen texture is not: the table
+        holds this specimen's texture, so the copy drops a declared preferred
+        orientation or texture block, which the extracting fit never applied.
+        It covers the reflections this fit put on its data, so a later fit
+        whose data reaches one it lacks is refused; a reflection only its
+        margin generated had an intensity the data never measured, and is left
+        out.  A negative refined intensity, which an unresolved overlap
         can leave, is stored as zero and warned about.  Needs a prior fit.
         Next: fit a mixture of known composition holding a standard, then
         :meth:`calibrate_cell_mass`.
@@ -8285,11 +8289,22 @@ class Refinement:
                 "are held at zero", stacklevel=2)
             f2 = np.maximum(f2, 0.0)
         source = self._answer["structure"].phases[ip]
+        keep = (np.ones(len(f2), dtype=bool) if cp.off_data is None
+                else ~np.asarray(cp.off_data, dtype=bool))
         table = ExtractedIntensities(
-            hkl=[tuple(int(v) for v in h) for h in cp.reflections.hkl],
-            f_squared=[float(v) for v in f2])
+            hkl=[tuple(int(v) for v in h)
+                 for h, k in zip(cp.reflections.hkl, keep, strict=True) if k],
+            f_squared=[float(v) for v, k in zip(f2, keep, strict=True) if k])
+        # ``model_copy`` runs no validator, so the copy drops what ``Phase``
+        # refuses beside a table: the extinction, which the table already
+        # carries.  Kept, the phase would not load back from its own JSON.
+        # The texture blocks go too: the extraction never applied them, so the
+        # table holds the specimen's texture, and a kept block would apply it
+        # a second time on the held phase.
         return source.model_copy(deep=True, update={
-            "intensities": "extracted", "extracted_intensities": table})
+            "intensities": "extracted", "extracted_intensities": table,
+            "extinction": None, "preferred_orientation": None,
+            "texture": None})
 
     def calibrate_cell_mass(self, phase: str | int, *, standard: str | int,
                             weighed: dict[str, float]) -> CellMassCalibration:
@@ -8361,6 +8376,16 @@ class Refinement:
             raise ValueError(f"{verb}: phase {pa.name!r}'s scale was held, so the "
                              "fit did not measure it")
         _result, table, theta, stderr_internal, correlation, _disc = live
+        # both scales are measurements only where the last stage moved them; a
+        # scale a plan never freed is the value handed in, and the constant
+        # read off it would carry the covariance of a fit that never moved it
+        moving = set(table.moving_paths)
+        held = [ph.name for ip, ph in ((ia, pa), (js, ps))
+                if f"phases.{ip}.scale" not in moving]
+        if held:
+            raise ValueError(f"{verb}: the scale of {held} did not refine in the "
+                             "last fit, so the fit did not measure it.  Free "
+                             "both scales and fit again")
         values = dict(self._answer["values"])
         mult = [len(op[0]) for op in self._model.phases[js].sites.ops]
         cell_names = ("a", "b", "c", "alpha", "beta", "gamma")

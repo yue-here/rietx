@@ -74,8 +74,10 @@ def phase_modes(structure, mode: Mode) -> tuple[str, ...]:
             raise ValueError(
                 f"phase(s) {held} declare intensities='extracted', which a "
                 f"fit(mode={mode!r}) cannot honour: it refines every phase's "
-                "intensities.  Fit with mode='rietveld' to hold them, or set "
-                "the phase's intensities to 'pawley' to extract them again")
+                "intensities.  Fit with mode='rietveld' to hold them, or "
+                "replace the phase with phase.model_copy(update="
+                "{'intensities': 'pawley', 'extracted_intensities': None}) to "
+                "extract them again")
         if mode == "lebail":
             marked = [ph.name for ph, d in zip(phases, declared) if d == "pawley"]
             if marked:
