@@ -1,6 +1,6 @@
 # WP-2317 — a large cell fits as fast as its reflections allow: the case, the bar, and the rulings in the way
 
-Milestone: unscheduled · Status: 🔄 2026-12-01 — the cone-crawl fix (157 → 31 and 117 → 13 evaluations on the user's 41° fits) gated on the final tree and in review as PR #1944; the early-stop branch (R10) re-measures on top of it; R9 ruled C, reducing to A; R0, R2, R3 and R5-R7 ruled, R4 unruled; the joint re-solve, jax and R6's record field open
+Milestone: unscheduled · Status: 🔄 2026-12-02 — the cone-crawl fix merged (#1944); reading the unshortened step in the shift test changes no stop; how an S esd on the cone's face is reported waits on the maintainer (PR #1953); the early-stop branch (R10) re-measures on top of it; R9 ruled C, reducing to A; R0, R2, R3 and R5-R7 ruled, R4 unruled; the joint re-solve, jax and R6's record field open
 Track: A large cell
 Depends on: —
 Priority: P2 2026-11-27 — the scoping WP of a track the maintainer opened for a user at the wall (slowdowns on a large cell); 2314, 2315 and 2316 read its case, its bar and its rulings
@@ -653,6 +653,38 @@ what it costs here.
   slow by another mechanism, the constrained step (800 s of 846 s at 41°),
   which is WP-2315's Angles 0-2.
 
+- **2026-12-02, from the issue triage (#1730): a stage that frees the cell and a
+  moment together stops "converged" far from its minimum, and Mike's measurements
+  bear on R6 and R7.** The report (Mike, 2026-11-20): the frame fixture of
+  `tests/test_magnetic_moment_frame.py`, `PLAN_2` (scale, then cell + moment) from
+  β₀ = 103°, no closing stage, stopped at χ²_red 476 and 487 (seeds 7 and 11) with
+  |m| about twice the truth, against a minimum near 1.0. The control preset reaches
+  the minimum. Repeating the stage from a fresh compile reached it on the third pass.
+  PR #1731 (exact moment-angle columns, Mike's, for #1404) does not close it: it
+  says so, and leaves the issue open.
+  *Reproduced in part at `e63ea4931`* (arm64 Mac, `[dev]`, compiled tier, the issue's
+  own snippet): seed 7 now reaches χ²_red 0.98 in 38 evaluations, ending on R6's
+  `shift_over_esd` stop. Seed 11 still stops `converged` at χ²_red 486.9 after 14
+  evaluations, ending `exhausted_fp64`, with `MODEL_FAR_FROM_DATA` and
+  `MOMENT_UNSUPPORTED`. So R6 moved one of the two stops and not the other.
+  *Mike's comment of 2026-11-28 on the issue* is written for R6 and R7. An undamped
+  Gauss-Newton shift/esd test treats a step held on an LM inequality row (the Γ_G² and
+  Γ_L floors, the Stephens cone) as free. On cpd-1 patterns 3-8 it reads 1.1-3.1 where
+  a polish that honours the rows (`trust-constr`) finds at most 0.04 χ²_red, so those
+  stops are not short. Real gains inside the rows: SRM 660c's auto plan (about 900
+  χ²_red on a fresh compile, `FROZEN_COMPILE_STALE` fires) and rigid acridine from the
+  perturbed start (at least 9.5 χ²_red, the stale code silent). One more stage from a
+  fresh compile cleared `FROZEN_COMPILE_STALE` and reached the minimum at 59 of 61
+  flagged synthetic stops, and the code still fired at 19 of 20 preset stops that ran a
+  closing stage. His four questions: which step R6 tests at an active row or bound (he
+  argues for a gain-based check); whether the test is made on the reported compile and
+  the stage continued from it, and whether R7's refit also answers
+  `FROZEN_COMPILE_STALE`; what the result records when it continued (his condition:
+  every time, with both χ²); and whether the help sentence "A plan's closing stage does
+  this already" is corrected. They are not magnetic-path calls: the stop rule reaches
+  every fit. At `e63ea4931` this file named neither `FROZEN_COMPILE_STALE` nor a
+  row-honouring polish, and the help sentence is still in `help.py`.
+
 ## Non-goals
 
 - The fixes themselves: WP-2314 (structural columns), WP-2315 (Pawley step),
@@ -770,6 +802,159 @@ what it costs here.
 - `docs/practice.md` § Structure-free fitting, § When a fit stops, § Peak-width limits.
 
 ## Handover log
+
+### 2026-12-02 — the shift test's shortened step stops no fit early; an S esd on the cone's face is set by the floor on two fits, and how to report it goes to the maintainer (esd runner; PR #1953)
+
+Two follow-ups from the cone-crawl fix (#1944) were measured on its
+gate fits. Neither changes code. The shift test reads the step that the
+cone's interior rule has shortened. Reading the full step instead changes
+no stop on any gate fit, so it stays as merged. The other is a reporting
+question. Where a reflection's strain variance σ² sits on the cone's face,
+the √ in its width has no slope, and the solver's tangent reads σ² at a
+floor. Two S esds in the gate are set by that floor: one on contributor 6
+and one on brucite. Four more, on contributor 1 and brucite, move by 6-37 %
+with it. Nothing
+in the result marks them. That is a choice about what users read, so it
+comes to the maintainer as the brief below.
+
+**Done** (`wp2317-cone-esd`, docs only): this entry, the Status line, and
+the practice survey's open cell on `at_bound` (`docs/practice.md`).
+
+**Measured** (macOS arm64, worktree `[dev]` venv without jax, an archive of
+`origin/main` at `f315b1311`, every job through `serial.py`). The probes
+patch a scratch copy of the source and are not on the branch.
+
+*Item 4: the shift test reads the shortened step.* Arm A is main. Arm B
+stops on the larger of two readings: the step as solved, and the same step
+solved with the cone rows exact, so a row may land on its face.
+- The user's four fits stop identically in both arms: the same evaluations
+  in every stage, the same termination, the same Rwp to five digits.
+  Contributors 2, 1, 5 and 6 take 31, 13, 23 and 6 evaluations in the
+  Stephens stage.
+- The two readings differ at 2-7 of each fit's 6-31 shift tests. The full
+  step's reading is 0.99-1.17 times the shortened one's, never near the
+  factor 2 the review allowed. All but one of those tests read over 1 esd,
+  far from the 0.1 tolerance. The one exception, on contributor 5, read
+  0.257 and 0.266.
+- The suite's Stephens fits (the 11 files of the 2026-12-01 gate, 409
+  passed in each arm): 50 of 50 fits identical in status, stage
+  evaluations, terminations and Rwp. Arm A's log lost one joint fit's
+  record; rerun alone, it is identical in both arms.
+- Brucite, five starts 1e-14 apart: identical in both arms. χ²_red spread
+  5.6e-10, 295 evaluations each, 0.9e-6 esd between starts.
+
+*Item 3: S esds resting on a reflection that reads the floor.* At each
+fit's answer the probe takes the Jacobian again with the tangent's floor
+lowered tenfold. That changes only the reflections now reading the floor.
+An S esd that moves by over 5 % rests on them. An esd that moves as √ of
+the floor (×0.32) is set by it. The table also counts reflections whose
+σ² lies within one esd of the face. The esd of σ² comes from the fit's own
+covariance, since σ² is linear in S.
+
+| fit | reflections | on the face | reading the floor | within 1 esd of the face | S esds resting on the floor (set by it) |
+|---|---|---|---|---|---|
+| contributor 2, 41° | 1076 | 1 | 4 | 31 | 0 of 6 |
+| contributor 1, 41° | 1085 | 3 | 3 | 385 | 2 of 6 (0), by 7 and 11 % |
+| contributor 5, 5-30° | 468 | 0 | 4 | 40 | 0 of 6 |
+| contributor 6, Pawley | 252 + 887 | 2 + 0 | 2 + 1 | 4 + 0 | 1 of 12 (1) |
+| brucite, the cone test | 43 | 7 | 7 | 30 | 3 of 4 (1) |
+| brucite, the TRF test | 43 | 19 | 19 | 30 | 0 of 4 |
+| corundum control | 64 | 3 | 3 | not computable | 0 of 4 |
+| the cone test's Pawley fit | 38 | 0 | 0 | 24 | 0 of 4 |
+| acridine IX (5 fits), 4 `test_stephens` fits, a joint-seed fit | 647, 38, 11 | 0 | 0 | 0 | 0 |
+
+- Contributor 6's term set by the floor is most likely the one the
+  2026-12-01 entry measured at 1.3e4 times main's secant esd (not matched
+  by path). Both numbers are conventions.
+- Over the whole gate, 2 of 109 S esds are set by the floor and 4 more
+  move by 6-37 % with it.
+- Raising the floor tenfold moves S esds on fits with no reflection near
+  the face too: 0.65-1.05 times on acridine IX. So the shipped 1e-4 sits
+  within a decade of where the floor starts to steer the covariance. Other
+  parameters' esds move by up to 64 % under that arm.
+- A data-derived floor, tried in the covariance alone. A reflection whose
+  σ² lies within one esd of the face reads σ² at that esd. The esd depends
+  on the floor, so the probe iterates to a fixed point, which it reached in
+  3-10 Jacobians. At that point the reflection's width is about twice its
+  own conditional esd. S esds under it, against the shipped ones: the
+  user's fits ×1.0-1.07 in median and ×1.21-1.56 at most; brucite's cone
+  test ×1.4, 3.0, 5.5 and 36; the cone test's Pawley fit one term ×47;
+  corundum not computable, since an esd there is infinite. Other
+  parameters' esds move by up to 32 %, on contributor 1 and on brucite.
+
+**Brief for the maintainer: how an S esd on the cone's face is reported.**
+
+1. *The decision.* What rietx reports as the esd of a Stephens S term, or
+   a direction of the S block, whose estimate rests on a reflection at the
+   cone's face. It came to you because it changes what every Stephens fit
+   reports to its reader, and no rule settles which number belongs there.
+2. *Why it matters.* The Stephens block gives each reflection a strain
+   variance σ², and the reflection's extra Lorentzian width goes as √σ².
+   The solver keeps σ² ≥ 0 at every reflection. Where the data ask for no
+   strain width, the answer sits on that face, σ² = 0. The √ has no slope
+   there, so the usual esd, read off the slope, does not exist. The
+   statistics literature says the same: an estimate on a boundary is not
+   regular (Self & Liang 1987). rietx reads σ² at a floor there to get a
+   finite slope. On the gate fits this sets 2 of 109 S esds outright and
+   moves 4 more by 6-37 %. A reader sees an ordinary-looking esd with
+   nothing saying it is a convention. The fit-level `CONSTRAINT_ACTIVE`
+   note says the coefficients are "admissible, not measured", but it does
+   not say which. Importance: moderate. Few fits are affected, and S esds
+   are rarely quoted. Where one is, its size is arbitrary.
+3. *Aim.* A strain analyst quoting Stephens coefficients or the strain
+   they imply should not quote an esd the package invented. An agent
+   reading the result needs a field, since it cannot judge this from the
+   number.
+4. *Options.* Dropped: a different floor in the solve, measured as a loser
+   on 2026-12-01.
+   - **A. Do nothing.** The esd stays the floor's convention, unmarked.
+     Free, and no reader output moves.
+   - **B. Mark, keep the number.** A flag on the parameter, as `at_bound`
+     marks a box bound. A row on its bound keeps a marginal esd and says
+     where it sits (WP-1929). Detection costs one Jacobian at the answer,
+     the probe's tenfold-lower floor. At a 5 % threshold it marks 6 of the
+     109 S esds above. Reversible. The number stays arbitrary.
+   - **C. No esd.** Report the esd as absent for a term that rests on the
+     face, as rietx already does for a straight angle, where linear
+     propagation does not hold. Same detection as B. It follows the
+     invariant that "a direction the data does not move has no esd rather
+     than a small one". The data do move these directions on one side, so
+     a reader loses a real upper scale.
+   - **D. A data-derived floor in the covariance, and mark.** The esd then
+     says how far σ² could rise before the data would see the width. Costs
+     3-10 Jacobians at the answer. Moves esds as measured above, up to ×36
+     on brucite and ×47 on a synthetic fit, and by under 1.6× on the user's
+     fits. The fixed point and its "twice the conditional esd" are this
+     probe's construction, not a published rule.
+5. *Practice.* No program holds the cone (`docs/practice.md`, the cone
+   survey). TOPAS and GSAS-II report the Jacobian's esd with no mark. The
+   survey's row from statistics (Self & Liang 1987, abstract only) says a
+   boundary estimate has no ordinary esd. rietx's own precedents are
+   `at_bound` (mark, keep), and absent esds where propagation fails
+   (WP-1072). Not checked: Leineweber 2011 on esds of S terms near
+   σ² = 0.
+6. *Recommendation.* B, as a lean. The crux is whether a reader is better
+   served by an arbitrary number with a mark or by no number. B keeps the
+   order of magnitude, which C discards, and costs one Jacobian. D gives
+   the number meaning but rests on a construction nobody has published,
+   and it moves esds on fits where nothing was wrong. The crux is partly a
+   value judgement. A user who quotes S esds from face fits would flip it
+   to C.
+
+**Next.**
+1. The maintainer answers the brief above. B or C is one field and one
+   detection step at the answer, in `optimize/least_squares.py` where the
+   covariance is formed. D adds the fixed point.
+2. Re-measure `wp2317-stephens-early-stop` (decision R10) on top of #1944,
+   against contributor 2's 31 evaluations above.
+
+**Gotchas.**
+- The probes live in this runner's scratch, `~/.cache/ghostshift/rietx/wp-2317-esd/meas/`
+  (`esdhook.py`, `patch_shift.py`). `esdhook` wraps `_drive_single`, so it
+  sees no joint fit; the joint Stephens fits were not probed for item 3.
+- `serial.py` queued these jobs behind other sessions' suites for most of
+  three hours; the jobs themselves ran 4-5 minutes for the suite and
+  10-100 s a fit.
 
 ### 2026-12-01 (2nd session) — the cone-crawl fix gated on the final tree; the floor stays per block, and a cone row stopped short no longer reads as an answer on the face (cone-crawl runner 2; PR #1944)
 

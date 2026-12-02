@@ -38,13 +38,15 @@ h = float(np.median([p.fwhm for p in strong]))                           # §1 w
 instrument.profile.w.value, instrument.profile.x.value = (0.6 * h) ** 2, 0.6 * h
 
 ref = rx.Refinement(structure, instrument)
-result = ref.fit(data, plan="mccusker_structural", two_theta_limits=limits)  # zero, no displacement
+ref.fit(data, mode="pawley", two_theta_limits=limits)                   # rule 4: profile first
+ref.hold(["instrument.profile.*", "instrument.zero_shift"])
+result = ref.fit(data, plan="mccusker_structural", two_theta_limits=limits)
 
-print(result)                                                            # rule 9
+print(result)                                                            # rule 8
 for d in result.diagnostics:
     print(d.level, d.code, d.where, "->", d.suggestion)
 report = ref.report(plan="mccusker_structural")
-if report.abstained_reason:                                              # rule 18
+if report.abstained_reason:                                              # rule 17
     print("Layer 1 abstained:", report.abstained_kind, report.abstained_reason)
-print([u for u in report.unmatched if u.kind == "unmatched_obs"])        # rule 11
+print([u for u in report.unmatched if u.kind == "unmatched_obs"])        # rule 10
 print(ref.summary(deliverable="structure", report=report))               # §4b

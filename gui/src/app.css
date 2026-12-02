@@ -384,6 +384,11 @@ button:disabled {
   letter-spacing: 0.015em;
 }
 
+/* The subscript drops below the baseline and adds nothing to the line's height. */
+.sg sub {
+  line-height: 0;
+}
+
 .sg .bar {
   position: relative;
   display: inline-block;

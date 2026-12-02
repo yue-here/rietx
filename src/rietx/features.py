@@ -381,7 +381,7 @@ FEATURES: dict[str, Feature] = {
             "intensities § The dipole approximation",
             "parameterisation § Magnetic moment constraints",
             "parameterisation § Moment degrees of freedom",
-            "estimation § A moment angle at a direction the symmetry fixes",
+            "esds § A moment angle at a direction the symmetry fixes",
         ),
     ),
     "magnetic_determination": Feature(
@@ -491,20 +491,20 @@ FEATURES: dict[str, Feature] = {
     "derived_geometry": Feature(
         "Bond lengths and angles with esds",
         theory=(
-            "estimation § Esds of derived quantities",
+            "esds § Esds of derived quantities",
         ),
     ),
     "esds": Feature(
         "Esds: Berar-Lelann inflation, intervals at a bound, scale-B separation",
         theory=(
-            "estimation § Esds and the Bérar-Lelann inflation",
-            "estimation § A derived esd describes one basin",
-            "estimation § An interval for a parameter on its bound",
-            "estimation § A scale and a B the range cannot separate",
-            "estimation § A combination of three or more",
-            "estimation § Why the uncorrected esd is too small",
-            "estimation § The factor",
-            "estimation § What other programs report",
+            "esds § Esds and the Bérar-Lelann inflation",
+            "esds § A derived esd describes one basin",
+            "esds § An interval for a parameter on its bound",
+            "esds § A scale and a B the range cannot separate",
+            "esds § A combination of three or more",
+            "esds § Why the uncorrected esd is too small",
+            "esds § The factor",
+            "esds § What other programs report",
         ),
     ),
     "sequential_series": Feature(

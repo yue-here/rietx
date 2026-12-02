@@ -455,12 +455,12 @@ def test_adopt_takes_the_structure_free_mode_it_is_asked_for(served, client):
     status, refused = client.post("/api/index/adopt", {"candidate": 0, "mode": "rietveld"})
     assert status == 400 and refused["error"]["where"] == ["mode"]
     assert project.history.head == head
-    status, adopted = client.post("/api/index/adopt", {"candidate": 0, "mode": "pawley"})
+    status, adopted = client.post("/api/index/adopt", {"candidate": 0, "mode": "lebail"})
     assert status == 200, adopted
-    assert adopted["mode"] == "pawley" and project.doc.mode == "pawley"
-    assert adopted["api_call"] == "session.adopt_candidate(0, mode='pawley')"
+    assert adopted["mode"] == "lebail" and project.doc.mode == "lebail"
+    assert adopted["api_call"] == "session.adopt_candidate(0, mode='lebail')"
     status, adopted = client.post("/api/index/adopt", {"candidate": 0})
-    assert status == 200 and adopted["mode"] == "lebail"
+    assert status == 200 and adopted["mode"] == "pawley"
 
 
 def test_adopting_the_one_high_candidate_is_a_model_edit(served, client):
@@ -477,9 +477,9 @@ def test_adopting_the_one_high_candidate_is_a_model_edit(served, client):
     assert adopted["picked"] is True
     assert adopted["api_call"] == "session.adopt_candidate(0)"
     assert adopted["node_id"] and adopted["node_id"] != head_before
-    # a bare cell is a Le Bail scaffold: dummy atom, absence-free group, and
-    # the document's mode follows — a Rietveld fit over it is not offered
-    assert adopted["mode"] == "lebail"
+    # a bare cell is a structure-free scaffold: dummy atom, absence-free group,
+    # and the document's mode follows — a Rietveld fit over it is not offered
+    assert adopted["mode"] == "pawley"
     phase = adopted["structure"]["phases"][0]
     assert phase["space_group"] == "P m -3 m"
     assert len(phase["atoms"]) == 1
@@ -883,7 +883,7 @@ def test_a_pattern_only_project_picks_peaks_indexes_adopts_and_only_then_fits(
         # adopt the cell an indexing run found
         status, adopted = client.post("/api/index/adopt", {"candidate": 0})
         assert status == 200, adopted
-        assert adopted["mode"] == "lebail"
+        assert adopted["mode"] == "pawley"
         assert len(adopted["structure"]["phases"]) == 1
         assert client.get("/api/project")[1]["n_phases"] == 1
 
