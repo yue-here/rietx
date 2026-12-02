@@ -98,7 +98,7 @@ carries a person's decision across a refit, as WP-1027's rule already does for
 - [x] Tests: `test_gui_manual.py` and `test_manual_api.py` pass; no route is added or renamed. The ticks route gained `absent` and each peaks row `overruled`; the field is documented on the indexing evidence page, since the indexing reference sits at its 50 000-character twin cap.
 - [x] Skill: none. The skill drives the python API and names neither absent field; `predicted_but_absent_hkl` sits beside the positions in the generated reference.
 - [x] 4. A failed check measures nothing, so it says so: `LeBailValidation`'s absent and unmatched counts and positions are `None` on a check that did not run, never `0` and `[]`, which read as "checked, none absent". Every reader handles `None` (the summary line, the evidence row, the plot, the GUI's candidate panel). Schema note under 0.63. Test: `test_a_failed_check_reports_nothing_measured` drives the failed path and asks each reader; the Judge step's vitest shows a failed check as "The whole-pattern fit failed, so nothing was checked." where it read "Infinity %" and "0 of 0".
-- [ ] 5. `/next`'s Indexing step reads each row's served `overruled` in place of its own per-session map, for the "used by you over …" note and the count of a person's edits. Checked in a real browser with real clicks.
+- [x] 5. `/next`'s Indexing step reads each row's served `overruled` in place of its own per-session map, for the "used by you over …" note and the count of a person's edits. Checked in a real browser with real clicks: `test_an_overrule_note_is_read_off_the_stored_list` ticks a flagged line, sees the note, reloads the page and sees it again; on the previous bundle the note is gone after the reload.
 
 ## Acceptance
 

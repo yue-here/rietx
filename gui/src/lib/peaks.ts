@@ -22,6 +22,9 @@ export interface PeakRow {
   flags: string[];
   origin: "fitted" | "manual" | "edited";
   usable: boolean;
+  /** the picker's flags a person removed from this line, which the refits
+   *  keep off; served on every row (WP-2329) */
+  overruled?: string[];
 }
 
 export interface GroupCurve {
