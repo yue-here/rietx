@@ -641,7 +641,7 @@ rule above applies to the form factors.
 
 - **2026-11-05** (post-merge record) — PR #1403 merged at `2adc98c70`. Its own entry is below and lacked the sha. Status stays 🔄, and the Jacobian task stays unticked until a solve uses the branch.
 
-- **2026-12-02** (ghostshift close-batch, PR #PRNUM) — no work on the moment this session. Contributor PR #1937 (Mike) merged at `f10d930ef` and closed issue #1826. `magnetic_supercell` now builds a child cell of any length on one axis, such as `23a,b,c`. `lattice_cosets` (`crystallography/magnetic/supercell.py`) tests coset membership exactly and has no size limit. It keeps every coset list it returned before identical, element for element and in order, so no child atom's coordinates or labels moved. The #1826 entry left `### Inherited`, because the PR delivered it. Nothing else in the WP moved, and this entry was written from the PR, not re-run.
+- **2026-12-02** (ghostshift close-batch, PR #1957) — no work on the moment this session. Contributor PR #1937 (Mike) merged at `f10d930ef` and closed issue #1826. `magnetic_supercell` now builds a child cell of any length on one axis, such as `23a,b,c`. `lattice_cosets` (`crystallography/magnetic/supercell.py`) tests coset membership exactly and has no size limit. It keeps every coset list it returned before identical, element for element and in order, so no child atom's coordinates or labels moved. The #1826 entry left `### Inherited`, because the PR delivered it. Nothing else in the WP moved, and this entry was written from the PR, not re-run.
   This entry sits below the 2026-11-05 one on purpose. Open PR #1731 prepends its own entry at the top, and two entries there would conflict.
   Next: unchanged.
 

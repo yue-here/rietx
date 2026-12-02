@@ -1,6 +1,6 @@
 # WP-2089 — Every tier-3 audit row names where its ruling is recorded
 
-Milestone: generality · Status: ✅ 2026-12-02 — 41 tier-3 rows given a direct pointer to their ruling, 32 in PR #1892 and the TOF track's 9 in PR #PRNUM; no CI check
+Milestone: generality · Status: ✅ 2026-12-02 — 41 tier-3 rows given a direct pointer to their ruling, 32 in PR #1892 and the TOF track's 9 in PR #1957; no CI check
 Track: The audits
 Depends on: 2002
 
@@ -64,7 +64,7 @@ and a count of tier-3 rows whose `grounds` and `evidence` name no `WP-NNNN`, `#N
 
 ## Handover log
 
-### 2026-12-02 — the TOF track's tier-3 rows point at their ruling (PR #PRNUM)
+### 2026-12-02 — the TOF track's tier-3 rows point at their ruling (PR #1957)
 
 A reader can again go from every tier-3 row of the audit table to the ruling that set its
 tier. The TOF track (PR #1548) added nine tier-3 rows after this WP's first pass, and none
@@ -95,7 +95,7 @@ and `evidence` name no `WP-NNNN`, `#NNN` or `docs/…md`: 9 before, 0 after, of 
 clean. The fast and full selections did not run: the change is `grounds` text, which no test
 reads beyond the audit table.
 
-*Review.* `/code-review high --fix` gave three findings, all nits, and two were fixed. `topas_tof._TAIL_EFOLDS` cited only #1548's round-2 request for the import, so it now points at its approvals too; the count above missed it because a bare `#1548` satisfies the pattern. The `_D_SAMPLE_RANGE` pointer named a review by Claude and the judge as the ruling, so it now also names the rule that makes the judge's agreement the approval. The third, the `#PRNUM` placeholders, was filled when the PR opened.
+*Review.* `/code-review high --fix` gave three findings, all nits, and two were fixed. `topas_tof._TAIL_EFOLDS` cited only #1548's round-2 request for the import, so it now points at its approvals too; the count above missed it because a bare `#1548` satisfies the pattern. The `_D_SAMPLE_RANGE` pointer named a review by Claude and the judge as the ruling, so it now also names the rule that makes the judge's agreement the approval. The third, the PR-number placeholders, was filled once this PR opened.
 
 *Generality.* (the `generality-review` judge, one round; each verdict as the judge wrote it, its per-question tables not reproduced, since every row's questions 1, 2, 6 and 7 read "not re-judged"):
 - TOF_WINDOW_AREA_TOL and TAIL_EFOLDS: **holds.** "The pointer lands on the comment that approves both constants at tier 3." Wording gap: the comment approves "under the rare-feature clause, because accuracy decides it", while the row's grounds say "Tier 3 under B10 option 2". "A reader who follows the pointer finds a different reason, with the same tier." Author: left as it is, because this follow-up adds pointers and changes no other grounds text; a session re-auditing the row can align the reason.
