@@ -148,3 +148,8 @@ approval, and this WP changes only where the row points.
 `approved_by` to the maintainer while their records name no approver, and whether
 bethanechol's harvest finished. The owners are WP-1997 (closed) and WP-1924; a session
 re-auditing either row asks Yue or re-measures.
+
+2026-12-02, steward on PR #1892: merged `main` at `f315b1311`. The milestone entry moved from
+v1.13 to v1.14, since 1.13.0 was cut before this PR merged, and WP-2003 took main's text, which
+already records #1590. Nine tier-3 rows that the TOF track (PR #1548) added since carry no WP,
+issue or `docs/` pointer; no test requires one, so this PR leaves them.
