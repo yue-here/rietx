@@ -1067,9 +1067,9 @@ CLAIMS: tuple[Claim, ...] = (
                   "wt % for majors and 2.0 for traces, the all-Rietveld row's "
                   "bands.  Scarlett & Madsen (2006) Fig. 4 puts TOPAS's hkl "
                   "phase within about 0.35 wt %; reported, not asserted",
-        measured="ZM 781.7 +- 12.9 (table scale, 64 reflections); bias RMS "
-                 "0.39 wt %, worst 0.78 (1h fluorite); corundum -0.35 to "
-                 "+0.62, inside 0.35 on three of eight.  The same protocol "
+        measured="ZM 781.6 +- 14.2 (table scale, 62 reflections); bias RMS "
+                 "0.37 wt %, worst 0.78 (1h fluorite); corundum -0.27 to "
+                 "+0.66, inside 0.35 on four of eight.  The same protocol "
                  "all-Rietveld: RMS 0.69, worst 1.37",
         features=("qpa",),
         domain="the eight sample-1 mixtures (corundum, zincite and fluorite, 1a-1h), one laboratory instrument (Cu Ka doublet, graphite monochromator), one calibration mixture (1e) and one standard (zincite); weight fractions to the participant spread",

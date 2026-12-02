@@ -551,12 +551,12 @@ def test_sample1_ponkcs_calibrated_on_1e_measures_every_mixture():
     include f′, f″; off, zincite's Rietveld fraction reads low and the
     calibration inherits that bias through the standard).
 
-    Measured (2026-12-02, numpy, macOS arm64): ZM = 781.7 ± 12.9 on the
-    table's scale, from 64 reflections.  Bias (weighed − measured) RMS
-    0.39 wt %, worst 0.78 (fluorite, 1h); corundum −0.35 to +0.62.  The
+    Measured (2026-12-02, numpy, macOS arm64): ZM = 781.6 ± 14.2 on the
+    table's scale, from 62 reflections.  Bias (weighed − measured) RMS
+    0.37 wt %, worst 0.78 (fluorite, 1h); corundum −0.27 to +0.66.  The
     all-Rietveld arm under the same protocol: RMS 0.69, worst 1.37.  The
     paper's TOPAS hkl-phase corundum lies within about ±0.35 wt % of the
-    weighed value (its Fig. 4); rietx's is inside that on three of eight
+    weighed value (its Fig. 4); rietx's is inside that on four of eight
     mixtures, so the bands below are the suite's participant-spread bands,
     and the TOPAS figure is reported here, not asserted.
     """

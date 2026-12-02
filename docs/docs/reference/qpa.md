@@ -233,7 +233,9 @@ phases = [cal.calibrated_phase, zincite, fluorite]   # fit any other mixture
 Each refined intensity is divided by the phase's scale and by what a Rietveld phase multiplies |F|² by on the primary line: the multiplicity, the Lorentz-polarisation factor, the specimen absorption and the surface roughness.
 At the extracting fit's values the held phase draws the same pattern, and from then on its scale, cell and widths refine while the table stays fixed.
 Its atoms and its extinction are force-fixed.
-The table covers the reflections that fit generated, so a later fit whose fitted range holds a reflection the table lacks is refused, naming it.
+The table holds the specimen's texture, so the copy drops the phase's extinction, preferred orientation and texture blocks, which the extracting fit never applied.
+The table covers the reflections whose peaks lay on that fit's data.
+A later fit whose data reaches a reflection the table lacks is refused, naming it.
 A negative refined intensity, which an unresolved overlap can leave, is held at zero with a warning.
 
 `Refinement.calibrate_cell_mass` reads the last fit, which must hold the phase with its intensities extracted and its scale refined, beside `standard`, a phase fitted from its structure.
