@@ -26,7 +26,7 @@ for row in result.qpa.phases:
 | `QuantitativePhaseAnalysis.crystalline_only` | `True`: the fractions are of the modelled crystalline content alone |
 | `QuantitativePhaseAnalysis.unmeasured_phases` | the phases with no fraction: no reflection in range, or a scale a stage held |
 | `QuantitativePhaseAnalysis.unmeasured_held` | the part of that list a stage held while a reflection is in range at the answer |
-| `QuantitativePhaseAnalysis.structure_free_phases` | the part of that list fitted by Pawley (`Phase.intensities`), which no structure gives a Z·M·V |
+| `QuantitativePhaseAnalysis.structure_free_phases` | the part of that list with no Z·M·V: a phase fitted by Pawley (`Phase.intensities`), or one holding extracted intensities with no calibrated cell mass |
 | `QuantitativePhaseAnalysis.microabsorption` | the `MicroabsorptionCorrection` record, when the correction ran |
 | `QuantitativePhaseAnalysis.microabsorption_skipped` | why it did not run, when a phase asked for it |
 
@@ -43,6 +43,7 @@ for row in result.qpa.phases:
 | `PhaseQuantity.zmv` | their product, the quantity the fractions are proportional to |
 | `PhaseQuantity.z` | formula units per cell |
 | `PhaseQuantity.molar_mass` | one formula unit's mass, in g/mol |
+| `PhaseQuantity.cell_mass_calibration` | for a phase holding extracted intensities, the record of the calibration its cell mass came from; `None` where the cell mass is summed from the atoms |
 | `PhaseQuantity.particle_radius_um` | the particle radius you supplied, in µm, when the correction ran |
 | `PhaseQuantity.mu_cm` | the phase's linear attenuation coefficient µ, in cm⁻¹ |
 | `PhaseQuantity.mu_r` | its µ·R, with R the particle radius |
@@ -203,7 +204,61 @@ Internal-standard and amorphous quantification, spiking a known weight of a know
 A phase with `Phase.intensities = "pawley"` has no fraction either: its intensities are refined one per reflection, so its scale is fixed and no structure gives its Z·M·V.
 `QuantitativePhaseAnalysis.unmeasured_phases` and `structure_free_phases` both name it.
 The other fractions are relative among the phases fitted from a structure.
-For a fraction of the Pawley phase, fit it from a structure.
+For a fraction of the Pawley phase, fit it from a structure, or calibrate its cell mass as the next section describes.
+
+### A phase with no known structure (PONKCS)
+
+A phase that indexes but has no published structure can still carry a weight fraction, by the method of Scarlett and Madsen {cite}`scarlett2006`, known as PONKCS (partial or no known crystal structure).
+Its intensities are extracted once, held as a table of |F|², and scaled as one entity.
+The missing cell mass is calibrated on one mixture of known composition that also holds a standard of known structure {eq}`corr-ponkcs`.
+The method needs a specimen in which the phase is pure or the main phase, a mixture in which the phase and the standard can both be measured, and an unknown that does not vary much from that specimen.
+
+Three fits make the calibration, and every later mixture is then an ordinary Rietveld fit.
+
+<!-- api-doc: no-exec — it refines a three-phase mixture three times -->
+```python
+corundum.intensities = "pawley"
+ref = rx.Refinement(rx.Structure(phases=[corundum, zincite, fluorite]), instrument)
+ref.fit(mixture_e, plan=plan)                 # 1. extract corundum by Pawley
+held = ref.extracted_phase("corundum")        # 2. hold its intensities as |F|²
+ref = rx.Refinement(rx.Structure(phases=[held, zincite, fluorite]), instrument)
+ref.fit(mixture_e, plan=plan)                 # 3. its scale refines
+cal = ref.calibrate_cell_mass("corundum", standard="zincite",
+                              weighed={"corundum": 55.12, "zincite": 15.25})
+print(cal.cell_mass, cal.stderr)
+phases = [cal.calibrated_phase, zincite, fluorite]   # fit any other mixture
+```
+
+`Refinement.extracted_phase` returns a copy of a phase the last fit extracted, with `Phase.intensities` set to `"extracted"` and its table in `Phase.extracted_intensities`.
+Each refined intensity is divided by the phase's scale and by what a Rietveld phase multiplies |F|² by on the primary line: the multiplicity, the Lorentz-polarisation factor, the specimen absorption and the surface roughness.
+At the extracting fit's values the held phase draws the same pattern, and from then on its scale, cell and widths refine while the table stays fixed.
+Its atoms and its extinction are force-fixed.
+The table holds the specimen's texture, so the copy drops the phase's extinction, preferred orientation and texture blocks, which the extracting fit never applied.
+The table covers the reflections whose peaks lay on that fit's data.
+A later fit whose data reaches a reflection the table lacks is refused, naming it.
+A negative refined intensity, which an unresolved overlap can leave, is held at zero with a warning.
+
+`Refinement.calibrate_cell_mass` reads the last fit, which must hold the phase with its intensities extracted and its scale refined, beside `standard`, a phase fitted from its structure.
+`weighed` gives the weighed amounts of at least those two phases, in any one unit, since only their ratio enters.
+It returns a `CellMassCalibration`:
+
+| Field | Holds |
+|---|---|
+| `CellMassCalibration.phase` | the phase calibrated |
+| `CellMassCalibration.standard` | the standard of known structure |
+| `CellMassCalibration.weight_ratio` | W<sub>α</sub>/W<sub>s</sub>, from `weighed` |
+| `CellMassCalibration.cell_mass` | the calibrated (ZM)<sub>α</sub> {eq}`corr-ponkcs`, on the table's scale |
+| `CellMassCalibration.stderr` | its esd from the fit, or `None` |
+| `CellMassCalibration.scale` | S<sub>α</sub>, the phase's refined scale |
+| `CellMassCalibration.scale_standard` | S<sub>s</sub>, the standard's refined scale |
+| `CellMassCalibration.zmv_standard` | (ZMV)<sub>s</sub>, from the standard's atoms and refined cell |
+| `CellMassCalibration.cell_volume` | V<sub>α</sub>, from the phase's refined cell, in Å³ |
+| `CellMassCalibration.calibrated_phase` | the phase with the constant written into its table |
+
+The esd goes through the calibration fit's covariance of both scales, both cells and the standard's occupancies.
+It is the fit's precision alone, so the weighing's error is not in it, and neither is a weight fraction's esd in a later mixture: the constant is an input there, shared by every mixture calibrated with it.
+The constant has no physical meaning and belongs to the table it was calibrated against, so a table extracted again needs a new calibration.
+A calibrated phase reports `PhaseQuantity.z` and `PhaseQuantity.molar_mass` as `None`, and since it carries no composition, the Brindley correction is skipped with that reason.
 
 ## Microabsorption
 

@@ -107,9 +107,10 @@ def _free_table(project):
     from ..schemas.common import phase_modes
 
     table = project.refinement._working_table()
-    # per phase: a Pawley phase beside Rietveld ones (WP-2321)
+    # per phase: a Pawley phase beside Rietveld ones, or one holding extracted
+    # intensities (WP-2321), whose dummy atoms are force-fixed too
     mode = phase_modes(project.refinement.structure, project.doc.mode)
-    if any(m in ("lebail", "pawley") for m in mode):
+    if any(m != "rietveld" for m in mode):
         reach = table.column_reach()
         for path in [p for p in table.free_paths
                      if mode_fixed_column(reach.get(p, [p]), mode)]:

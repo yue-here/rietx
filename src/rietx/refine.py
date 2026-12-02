@@ -196,6 +196,7 @@ from .schemas.plan import (
 from .schemas.results import (
     DELIVERABLES,
     AbsorptionCorrection,
+    CellMassCalibration,
     GeometryRequest,
     GeometryTable,
     Identifiability,
@@ -213,7 +214,7 @@ from .schemas.results import (
     _stage_lines,
 )
 from .schemas.sequential import _rejected
-from .schemas.structure import Structure
+from .schemas.structure import Phase, Structure
 from .strategy.refit import REFIT_MODES, _collapse
 from .strategy.staged import (
     CLOSING_STAGE_NAME,
@@ -404,6 +405,16 @@ def mode_fixed_path(path: str, mode: "Mode | Sequence[Mode]") -> bool:
         if m is None or int(m.group(1)) >= len(mode):
             return False
         mode = mode[int(m.group(1))]
+    if mode == "extracted":
+        # an hkl phase (PONKCS): drawn as a Rietveld phase whose |F|² is a
+        # held table, so its scale and texture refine, while its atoms (the
+        # Le Bail dummy), anything that only moves them, its extinction (the
+        # table already carries the specimen's) and a magnetic width reach no
+        # residual row
+        return (".atoms." in path or ".rigid_bodies." in path
+                or ".distortion_modes." in path
+                or (path.startswith("phases.") and path.endswith(".extinction"))
+                or _MAGNETIC_WIDTH_PATH.match(path) is not None)
     if mode not in ("lebail", "pawley"):
         return False
     # The scale test is anchored at ``phases.``, not left as a bare suffix.
@@ -464,6 +475,13 @@ def _parameter_row(e, *, tie: "TieSpec | None", esd: float | None,
 def _frees_intensities(mode: "Mode | Sequence[Mode]") -> bool:
     """Whether the fit's mode, or any phase's (``phase_modes``), is structure-free."""
     return any(m in ("lebail", "pawley")
+               for m in ((mode,) if isinstance(mode, str) else mode))
+
+
+def _force_fixes(mode: "Mode | Sequence[Mode]") -> bool:
+    """Whether :func:`mode_fixed_path` can fix anything under ``mode``: a
+    structure-free mode, or a phase holding extracted intensities (PONKCS)."""
+    return any(m != "rietveld"
                for m in ((mode,) if isinstance(mode, str) else mode))
 
 
@@ -5580,7 +5598,7 @@ class Refinement:
             gone = set(fixed)
             freed = [p for p in freed if p not in gone]
         pmodes = phase_modes(self.structure, mode)
-        if _frees_intensities(pmodes):
+        if _force_fixes(pmodes):
             # never refine what ``mode_fixed_path`` force-fixes against the
             # intensity model (structure, the phase scale, texture, a magnetic
             # width); drop them from the reported freed list too — it must
@@ -8198,6 +8216,236 @@ class Refinement:
             raise RuntimeError("no QPA on this result (Rietveld fits only)")
         write_qpa_table(self.result_.qpa, path, **kw)
 
+    def _phase_index(self, phase: str | int, verb: str) -> int:
+        names = [ph.name for ph in self.structure.phases]
+        if isinstance(phase, int) and not isinstance(phase, bool):
+            if not 0 <= phase < len(names):
+                raise ValueError(f"{verb}: no phase {phase}; this structure has "
+                                 f"{len(names)} ({names})")
+            return phase
+        if phase not in names:
+            raise ValueError(f"{verb}: no phase named {phase!r}; the phases are "
+                             f"{names}")
+        return names.index(phase)
+
+    def extracted_phase(self, phase: str | int) -> Phase:
+        """The phase as an hkl phase: its extracted intensities held as |F|².
+
+        PONKCS's first step (Scarlett & Madsen 2006, Powder Diffr. 21, 278,
+        p. 279): a phase that indexes but has no structure is fitted by
+        Pawley (``intensities="pawley"`` beside Rietveld phases, or a
+        ``mode="pawley"`` fit; not Le Bail, which marks no reflection off the data), ideally where it is the main
+        phase.  This returns a copy of that phase with ``intensities =
+        "extracted"`` and the fit's per-reflection intensities stored as
+        ``extracted_intensities``, each divided by the phase's scale and by
+        what a Rietveld phase multiplies |F|² by on the primary line
+        (multiplicity, Lorentz-polarisation, absorption, roughness:
+        :meth:`CompiledModel.rietveld_factor`).  Fitted at this fit's values
+        it draws the same pattern on the primary line; its scale then
+        refines while the table stays fixed.
+
+        A table is tied to the instrument it was extracted on only through
+        what it did not divide out: a different monochromator's polarisation
+        is applied correctly, a different specimen texture is not: the table
+        holds this specimen's texture, so the copy drops a declared preferred
+        orientation or texture block, which the extracting fit never applied.
+        It covers the reflections this fit put on its data, so a later fit
+        whose data reaches one it lacks is refused; a reflection only its
+        margin generated had an intensity the data never measured, and is left
+        out.  A negative refined intensity, which an unresolved overlap
+        can leave, is stored as zero and warned about.  Needs a prior fit.
+        Next: fit a mixture of known composition holding a standard, then
+        :meth:`calibrate_cell_mass`.
+        """
+        from .schemas.structure import ExtractedIntensities
+
+        verb = "Refinement.extracted_phase()"
+        if self._model is None or self.result_ is None or self._answer is None:
+            raise RuntimeError(f"{verb}: call fit() first")
+        ip = self._phase_index(phase, verb)
+        cp = self._model.phases[ip]
+        if cp.mode == "lebail":
+            raise ValueError(
+                f"{verb}: phase {self.structure.phases[ip].name!r} was partitioned "
+                "by Le Bail, which records no reflection as off the data, so the "
+                "table would hold intensities the data never measured.  Fit it "
+                "with intensities='pawley' first")
+        if cp.mode != "pawley" or cp.hkl_intensity is None:
+            raise ValueError(
+                f"{verb}: phase {self.structure.phases[ip].name!r} was fitted from "
+                f"{'held extracted intensities' if cp.f2_table is not None else 'its structure'}, "
+                "so the fit extracted no intensities for it.  Fit it with "
+                "intensities='pawley' first")
+        if cp.reflections.satellite_order is not None:
+            raise ValueError(f"{verb}: a phase with satellite reflections has no "
+                             "hkl phase form")
+        values = self._answer["values"]
+        scale = float(values[f"phases.{ip}.scale"])
+        if not scale > 0.0:
+            raise ValueError(f"{verb}: phase {ip}'s scale is {scale}; an hkl "
+                             "phase's |F|² is the intensity over a positive scale")
+        factor = self._model.rietveld_factor(ip, values)
+        intensity = np.asarray(cp.hkl_intensity, dtype=np.float64)
+        f2 = np.where(factor > 0.0, intensity / (scale * np.where(
+            factor > 0.0, factor, 1.0)), 0.0)
+        f2 = np.where(np.isfinite(f2), f2, 0.0)
+        negative = int(np.sum(f2 < 0.0))
+        if negative:
+            warnings.warn(
+                f"{verb}: {negative} of {len(f2)} refined intensities of phase "
+                f"{ip} are negative (an overlap the data could not split); they "
+                "are held at zero", stacklevel=2)
+            f2 = np.maximum(f2, 0.0)
+        source = self._answer["structure"].phases[ip]
+        keep = (np.ones(len(f2), dtype=bool) if cp.off_data is None
+                else ~np.asarray(cp.off_data, dtype=bool))
+        table = ExtractedIntensities(
+            hkl=[tuple(int(v) for v in h)
+                 for h, k in zip(cp.reflections.hkl, keep, strict=True) if k],
+            f_squared=[float(v) for v, k in zip(f2, keep, strict=True) if k])
+        # ``model_copy`` runs no validator, so the copy drops what ``Phase``
+        # refuses beside a table: the extinction, which the table already
+        # carries.  Kept, the phase would not load back from its own JSON.
+        # The texture blocks go too: the extraction never applied them, so the
+        # table holds the specimen's texture, and a kept block would apply it
+        # a second time on the held phase.
+        return source.model_copy(deep=True, update={
+            "intensities": "extracted", "extracted_intensities": table,
+            "extinction": None, "preferred_orientation": None,
+            "texture": None})
+
+    def calibrate_cell_mass(self, phase: str | int, *, standard: str | int,
+                            weighed: dict[str, float]) -> CellMassCalibration:
+        """PONKCS: an hkl phase's cell mass from a mixture of known composition.
+
+        Scarlett & Madsen (2006), Powder Diffr. 21, 278, eq. 9:
+
+            (ZM)_α = (W_α/W_s) · (S_s/S_α) · (ZMV)_s / V_α
+
+        The last fit must hold ``phase`` with its intensities extracted
+        (:meth:`extracted_phase`) and its scale refined, beside ``standard``,
+        a phase of known structure fitted from its atoms.  ``weighed`` gives
+        the weighed amounts of at least those two, keyed by phase name, in any
+        one unit (wt %, grams, fractions): only their ratio is read, and any
+        other phase listed is ignored.  The result carries the constant, its
+        esd through the fit's covariance, and the phase with the constant
+        written into its table (``calibrated_phase``), whose weight fraction a
+        fit of any other mixture then reports.  The paper's requirement holds:
+        the unknown must not vary much from the specimen its table came from.
+
+        Needs the covariance of the last fit, so it is answered after
+        :meth:`fit` or :meth:`run_stage` and before any edit.
+        """
+        from .crystallography.lattice import cell_volume as _cell_volume
+        from .crystallography.symmetry import resolve_group
+        from .optimize.qpa import calibrated_cell_mass, phase_zmv
+
+        verb = "Refinement.calibrate_cell_mass()"
+        live = self._answer_covariance
+        if (self._model is None or self.result_ is None or self._answer is None
+                or live is None or live[0] is not self.result_):
+            raise RuntimeError(f"{verb}: needs the covariance of a fit; call "
+                               "fit() first")
+        ia = self._phase_index(phase, verb)
+        js = self._phase_index(standard, verb)
+        structure = self._answer["structure"]
+        pa, ps = structure.phases[ia], structure.phases[js]
+        if ia == js:
+            raise ValueError(f"{verb}: the phase and the standard are both "
+                             f"{pa.name!r}")
+        if pa.intensities != "extracted":
+            raise ValueError(
+                f"{verb}: phase {pa.name!r} declares intensities="
+                f"{pa.intensities!r}; the constant is calibrated against held "
+                "intensities.  Build the hkl phase with extracted_phase() and fit "
+                "the mixture with it")
+        if ps.intensities != "structure":
+            raise ValueError(
+                f"{verb}: the standard {ps.name!r} declares intensities="
+                f"{ps.intensities!r}; a standard needs a known structure, whose "
+                "Z·M·V the calibration reads")
+        names = {ph.name for ph in structure.phases}
+        unknown = sorted(set(weighed) - names)
+        if unknown:
+            raise ValueError(f"{verb}: weighed names {unknown}, which are not "
+                             f"phases of this fit ({sorted(names)})")
+        lacking = [n for n in (pa.name, ps.name) if n not in weighed]
+        if lacking:
+            raise ValueError(f"{verb}: weighed has no amount for {lacking}; the "
+                             "constant needs the weighed amounts of the phase "
+                             "and of the standard")
+        w_a, w_s = float(weighed[pa.name]), float(weighed[ps.name])
+        if not (w_a > 0.0 and w_s > 0.0):
+            raise ValueError(f"{verb}: weighed amounts must be positive; got "
+                             f"{pa.name} {w_a}, {ps.name} {w_s}")
+        ratio = w_a / w_s
+        free = self.result_.qpa
+        if free is not None and pa.name in free.unmeasured_held:
+            raise ValueError(f"{verb}: phase {pa.name!r}'s scale was held, so the "
+                             "fit did not measure it")
+        _result, table, theta, stderr_internal, correlation, _disc = live
+        # both scales are measurements only where the last stage moved them; a
+        # scale a plan never freed is the value handed in, and the constant
+        # read off it would carry the covariance of a fit that never moved it
+        moving = set(table.moving_paths)
+        held = [ph.name for ip, ph in ((ia, pa), (js, ps))
+                if f"phases.{ip}.scale" not in moving]
+        if held:
+            raise ValueError(f"{verb}: the scale of {held} did not refine in the "
+                             "last fit, so the fit did not measure it.  Free "
+                             "both scales and fit again")
+        values = dict(self._answer["values"])
+        mult = [len(op[0]) for op in self._model.phases[js].sites.ops]
+        cell_names = ("a", "b", "c", "alpha", "beta", "gamma")
+
+        def constant(v: dict[str, float]) -> tuple[float, float, float]:
+            cell_s = tuple(v[f"phases.{js}.cell.{k}"] for k in cell_names)
+            atoms = [(at.species, v[f"phases.{js}.atoms.{j}.x"],
+                      v[f"phases.{js}.atoms.{j}.y"], v[f"phases.{js}.atoms.{j}.z"],
+                      v[f"phases.{js}.atoms.{j}.occ"])
+                     for j, at in enumerate(ps.atoms)]
+            zmv_s = phase_zmv(resolve_group(ps.space_group, ps.symmetry_operations),
+                              cell_s, atoms, multiplicities=mult).zmv
+            vol_a = _cell_volume(*(v[f"phases.{ia}.cell.{k}"] for k in cell_names))
+            k = calibrated_cell_mass(ratio, v[f"phases.{js}.scale"], zmv_s,
+                                     v[f"phases.{ia}.scale"], vol_a)
+            return k, zmv_s, vol_a
+
+        k, zmv_s, vol_a = constant(values)
+        paths = ([f"phases.{ia}.scale", f"phases.{js}.scale"]
+                 + [f"phases.{ip}.cell.{n}" for ip in (ia, js) for n in cell_names]
+                 + [f"phases.{js}.atoms.{j}.occ" for j in range(len(ps.atoms))])
+        stderr = None
+        if stderr_internal is not None:
+            grad = np.zeros(len(paths))
+            for i, path in enumerate(paths):
+                v0 = values[path]
+                h = 1e-6 * max(abs(v0), 1e-6)
+                up, dn = dict(values), dict(values)
+                up[path], dn[path] = v0 + h, v0 - h
+                grad[i] = (constant(up)[0] - constant(dn)[0]) / (2.0 * h)
+            cov = table.physical_covariance(theta, stderr_internal, correlation,
+                                            paths)
+            rows = [table._paths[q] for q in paths]
+            blind = table.unmeasured_rows(theta, stderr_internal, rows)
+            var = float(grad @ cov @ grad)
+            if not any(b and g != 0.0 for b, g in zip(blind, grad, strict=True)) \
+                    and var > 0.0:
+                stderr = math.sqrt(var)
+        line = (f"PONKCS (Scarlett & Madsen 2006, eq. 9): standard {ps.name!r}, "
+                f"weighed {pa.name}:{ps.name} = {w_a:g}:{w_s:g}, "
+                f"ZM = {k:.6g}" + (f" ± {stderr:.2g}" if stderr is not None else ""))
+        source = structure.phases[ia]
+        calibrated = source.model_copy(deep=True)
+        calibrated.extracted_intensities = source.extracted_intensities.model_copy(
+            update={"cell_mass": k, "cell_mass_stderr": stderr,
+                    "calibration": line})
+        return CellMassCalibration(
+            phase=pa.name, standard=ps.name, weight_ratio=ratio, cell_mass=k,
+            stderr=stderr, scale=float(values[f"phases.{ia}.scale"]),
+            scale_standard=float(values[f"phases.{js}.scale"]),
+            zmv_standard=zmv_s, cell_volume=vol_a, calibrated_phase=calibrated)
+
     @property
     def fitted_structure(self) -> Structure:
         return self.structure
@@ -8682,7 +8930,7 @@ def _stage_order_diagnostics(plan, table,
         # empties.  A hold the data decides later (``_hold_unsupported_phases``,
         # the flat-moment hold) is not seen here.
         freed = _left_free(table.would_free(stage.turn_on), stage)
-        if _frees_intensities(mode):
+        if _force_fixes(mode):
             reach = table.column_reach()
             freed = [p for p in freed
                      if not mode_fixed_column(reach.get(p, [p]), mode)]
@@ -10579,7 +10827,7 @@ def _build_result(model: AnyCompiledModel, table: ParameterTable,
         qpa, qpa_diagnostics = _quantify_phases(
             table, theta, stderr_internal, correlation, structure, values, model,
             unmeasured=unmeasured_now, held=held_now,
-            structure_free=_pawley_phase_indices(model))
+            structure_free=_pawley_phase_indices(model, structure))
         diagnostics = diagnostics + qpa_diagnostics
 
     # Soft-restraint summary (bond/angle/value deviations).  Rietveld-only, so
@@ -12375,10 +12623,16 @@ def _air_scatter_undeclared_diagnostics(model: CompiledModel,
     )]
 
 
-def _pawley_phase_indices(model) -> set[int]:
-    """The phases fitted by Pawley beside Rietveld ones (WP-2321)."""
-    return {ip for ip, cp in enumerate(model.phases)
-            if getattr(cp, "mode", "rietveld") == "pawley"}
+def _pawley_phase_indices(model, structure=None) -> set[int]:
+    """The phases with no Z·M·V (WP-2321): fitted by Pawley beside Rietveld
+    ones, or holding extracted intensities with no calibrated cell mass."""
+    out = {ip for ip, cp in enumerate(model.phases)
+           if getattr(cp, "mode", "rietveld") == "pawley"}
+    if structure is not None:
+        out |= {ip for ip, ph in enumerate(structure.phases)
+                if ph.extracted_intensities is not None
+                and ph.extracted_intensities.cell_mass is None}
+    return out
 
 
 def _quantify_phases(table: ParameterTable, theta: np.ndarray,

@@ -645,6 +645,31 @@ within 0.26 % of the nuclide's mass above A = 4. These are fractions of the mode
 crystalline content, so they still sum to 1 when an amorphous fraction is
 present.
 
+A phase that indexes but has no structure has no $ZM$ to sum. PONKCS
+{cite}`scarlett2006` holds its extracted intensities as an $\lvert F\rvert^2$
+table, scales them as one entity, and calibrates the missing cell mass on one
+mixture of weighed amounts $W_\alpha$ of the unknown and $W_s$ of a standard of
+known structure. Eq. {eq}`corr-qpa` for the pair, solved for the unknown's cell
+mass with $V_\alpha$ from its refined cell, is
+
+```{math}
+:label: corr-ponkcs
+
+(Z M)_\alpha \;=\; \frac{W_\alpha}{W_s}\cdot\frac{S_s}{S_\alpha}\cdot
+\frac{(Z M V)_s}{V_\alpha},
+```
+
+{source}`rietx.optimize.qpa.calibrated_cell_mass`
+
+the paper's equation 9. The table is the extracting fit's per-reflection intensity
+divided by the phase's scale and by $m L$ on the primary line, so the held phase
+enters {eq}`fm-pawley-mixed` as a phase of $\mathcal R$ whose
+$\lvert F_k\rvert^2$ is the table. The constant is on the table's scale and
+has no physical meaning. Its esd is propagated through the calibration fit's
+covariance of both scales, both cells and the standard's occupancies. In any
+other mixture the phase then takes its place in {eq}`corr-qpa` with
+$(ZMV)_\alpha = (ZM)_\alpha V_\alpha$.
+
 When phases differ in absorption, coarse particles of an absorbing phase shadow
 their own interiors. That is the Brindley microabsorption effect
 {cite}`brindley1945`. In the parallel-path approximation for a sphere of radius
