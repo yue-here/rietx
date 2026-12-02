@@ -1,6 +1,6 @@
 # WP-2247 — the Report tab at `/next`: the fit report in the bottom panel, opened from the findings count
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-02 — claimed by a ghostshift runner
+Milestone: gui-overhaul · Status: 🔄 2026-12-02 — built in PR #1967; questions 1 and 2 wait on the maintainer
 Depends on: 2214 (the rebuild's plan and its rulings 2 and 3); 2215 (piece R1's bottom panel and status bar)
 Priority: P2 2026-12-02 — a feature the open milestone was opened for: the last of piece R5's parity gaps, with nothing blocking it
 
@@ -157,6 +157,33 @@ The browser files skip in CI (no playwright there), so the PR quotes their local
 - VS Code's Problems panel and its status-bar count: the practice ruling 2 adopted.
 
 ## Handover log
+
+- **2026-12-02 (2nd entry)** — built, in PR #1967. The rebuilt page now shows the fit report
+  as a Report tab beside Console and History, and the status bar's count of findings opens and
+  closes it. Everything today's panel does is reachable there: Apply runs the suggestion as a
+  call in the Console, the toast keeps the predicted and observed Δχ² with Undo, and a worst
+  region, an unpartnered peak or a 2θ link frames the Pattern graph. Two layout choices the
+  style guide does not settle are drawn in `2247-screenshots/` and wait on the maintainer
+  (§ Questions); the tab ships option A of each.
+  - *Done:* every task above. `next/Report.svelte` over `lib/report.ts`'s helpers and the
+    unchanged routes; `BOTTOM_TABS` gains Report; the findings count is a button
+    (`aria-pressed`); the palette gains "Show the report"; `Pattern.svelte`'s frame request
+    carries a width and waits for a graph the switch mounted. `/code-review high --fix` found
+    two real defects, both fixed: the toast and its Undo died with the bottom panel (the frame
+    now holds `applied`, `lib/report.followApplied`), and a cancelled applied run left the toast
+    saying "running…" with an Undo that would clear the fit.
+  - *Measured* (venv `[dev]` + playwright 1.65.3, macOS arm64): vitest 74 files, 1115 passed;
+    svelte-check 0 errors; every `tests/*_browser.py` file with `test_gui_manual.py` and `test_gui_dist.py`, 229 passed; fast selection 16783 passed, 468 skipped, 31 xfailed, 1 failed. The failure is `test_no_parameters_control_moves_the_layout[wide]`, a Parameters-panel test this branch does not touch: under xdist load it found no controls, and alone it passes (2 passed). The 2 added tests cost 10.05 s locally.
+    Python tests added: 2, both in `tests/test_gui_layout_browser.py`, which skip in CI.
+  - *Not done, from the review:* reopening the panel reads the report again at an unchanged
+    head (it costs a derivative expansion; the fix keeps the last report in the frame); a
+    stage that leaves χ² exactly unchanged shows "running…" for good (the fix compares the
+    result's node, which the result does not carry). Pre-existing and shared with Refine:
+    `run = payload` can overwrite an idle frame the stream already delivered.
+  - *Gotchas:* the browser fixture has no suggestion, so Apply and the toast are covered by
+    vitest alone. The manual's chapter and `panels.json` change at the swap, not here.
+  - Next: the maintainer's look at questions 1 and 2. A ruling of B on either is one block of
+    `next/Report.svelte` plus its vitest. Then close the WP.
 
 - **2026-12-02** — created. No open WP owns the report: the gui-overhaul record lists R5 as
   WP-2211 (History), WP-2212 (Console, closed) "and the report", and neither WP's tasks name a
