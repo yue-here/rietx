@@ -167,8 +167,101 @@ describe("the History tab", () => {
     row.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 40, clientY: 40 }));
     await settle();
     const items = [...document.querySelectorAll('[role="menu"] [role^="menuitem"]')].map((el) => text(el));
-    expect(items).toEqual(["Make current", "Branch from here…", "Name…", "Note…"]);
-    const first = document.querySelector('[role="menu"] [role^="menuitem"]')!;
-    expect(first.getAttribute("title")).toContain('ref.checkout("n0002")');
+    expect(items).toEqual(["Compare values…", "Make current", "Branch from here…", "Name…", "Note…"]);
+    const current = [...document.querySelectorAll('[role="menu"] [role^="menuitem"]')][1];
+    expect(current.getAttribute("title")).toContain('ref.checkout("n0002")');
+  });
+
+  it("shows the current node's details at the right until a row is clicked", async () => {
+    open();
+    await settle();
+    const pane = () => document.querySelector('aside[aria-label="Node details"]')!;
+    expect(text(pane().querySelector(".dth"))).toBe("n0004 stage_n0004current");
+    expect(text(pane())).toContain('ref.run_stage("n0004")');
+    expect(text(pane())).toContain("stage · 4 free · Rwp 10.00 % · GoF 1.25 · 2026-11-22 10:04:05 UTC");
+    expect(text(pane())).toContain("No diagnostics");
+    expect(document.querySelector('[data-node="n0004"]')!.classList.contains("sel")).toBe(true);
+    // a click on the row picks it; a click on one of its buttons does not
+    const row = document.querySelector('[data-node="n0003"]') as HTMLElement;
+    row.click();
+    await settle();
+    expect(text(pane().querySelector(".dth"))).toBe("n0003 stage_n0003");
+    expect(row.classList.contains("sel")).toBe(true);
+    expect(document.querySelector('[data-node="n0004"]')!.classList.contains("sel")).toBe(false);
+    const other = document.querySelector('[data-node="n0002"]')!;
+    [...other.querySelectorAll("button")].find((b) => b.textContent === "Compare")!.click();
+    await settle();
+    expect(text(pane().querySelector(".dth"))).toBe("n0003 stage_n0003");
+  });
+
+  it("names a node's diagnostics and its note in the details", async () => {
+    const saved = NODES[2];
+    NODES[2] = { ...saved, label: "size and strain freed", n_diagnostics: 1,
+                 diagnostics: [{ level: "warning", code: "FLOOR_HIT", message: "biso rests on its floor",
+                                 where: ["phases.0.atoms.1.biso"] }] } as any;
+    try {
+      open({ view: "table" });
+      await settle();
+      (document.querySelector('[data-node="n0002"]') as HTMLElement).click();
+      await settle();
+      const pane = document.querySelector('aside[aria-label="Node details"]')!;
+      expect(text(pane)).toContain("Note: size and strain freed");
+      expect(text(pane.querySelector(".dg"))).toBe("FLOOR_HIT biso rests on its floor phases.0.atoms.1.biso");
+      expect(pane.querySelector(".code")!.getAttribute("data-level")).toBe("warning");
+    } finally {
+      NODES[2] = saved;
+    }
+  });
+
+  it("opens the value diff from the menu, against the current node or another", async () => {
+    const calls = open();
+    await settle();
+    const row = document.querySelector('[data-node="n0002"]')!;
+    row.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 40, clientY: 40 }));
+    await settle();
+    (document.querySelector('[role="menu"] [role^="menuitem"]') as HTMLElement).click();
+    await settle();
+    expect(diff).toHaveBeenCalledWith("n0002", "n0004");
+    expect(document.querySelector('aside[aria-label="Node details"]')).toBeNull();
+    const pane = document.querySelector('aside[aria-label="Compare values"]')!;
+    expect(text(pane.querySelector(".dvm"))).toBe("Rwp 10.00 % → 10.00 % · free 4 → 4 · 2 values differ");
+    const heads = [...pane.querySelectorAll("th")].map((th) => text(th));
+    expect(heads).toEqual(["Parameter", "n0002", "n0004", "Δ", "Δ %"]);
+    // ranked by the change against the larger value: the scale halved first
+    const cells = [...pane.querySelectorAll("tbody tr")].map((tr) => [...tr.querySelectorAll("td")].map((td) => text(td)));
+    expect(cells.map((c) => c[0])).toEqual(["phases.0.scale", "phases.0.cell.a"]);
+    expect(cells[0].slice(3)).toEqual(["-1.0000e+0", "-50%"]);
+    // the filter narrows the rows
+    const filter = pane.querySelector("input")!;
+    filter.value = "cell";
+    filter.dispatchEvent(new Event("input"));
+    await settle();
+    expect(pane.querySelectorAll("tbody tr").length).toBe(1);
+    // the picker sets the other side; the node itself is not offered
+    const pickr = pane.querySelector("select")!;
+    expect([...pickr.options].map((o) => o.value)).toEqual(["n0000", "n0001", "n0003", "n0004"]);
+    expect(pickr.value).toBe("n0004");
+    pickr.value = "n0003";
+    pickr.dispatchEvent(new Event("change", { bubbles: true }));
+    await settle();
+    expect(diff).toHaveBeenLastCalledWith("n0002", "n0003");
+    expect(text(pane.querySelector("thead"))).toContain("n0003");
+    // × goes back to the details; the diff wrote nothing, so nothing was echoed
+    (pane.querySelector('button[aria-label="Close"]') as HTMLElement).click();
+    await settle();
+    expect(document.querySelector('aside[aria-label="Compare values"]')).toBeNull();
+    expect(text(document.querySelector('aside[aria-label="Node details"] .dth'))).toBe("n0002 stage_n0002");
+    expect(calls.said).toEqual([]);
+  });
+
+  it("offers no value diff on the current node, which would be empty", async () => {
+    open();
+    await settle();
+    const row = document.querySelector('[data-node="n0004"]')!;
+    row.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 40, clientY: 40 }));
+    await settle();
+    const first = document.querySelector('[role="menu"] [role^="menuitem"]') as HTMLButtonElement;
+    expect(text(first)).toBe("Compare values…");
+    expect(first.disabled || first.getAttribute("aria-disabled") === "true").toBe(true);
   });
 });

@@ -380,17 +380,25 @@ Nothing here reads the data or decides for a fit, so no row joins `rietx._audit`
   ("unchanged until the swap"). The maintainer placed the chapter's History rewrite at the
   swap, 2026-11-22 (§ Rulings, the look's item 5).
 - [x] Skill: none. The GUI is a human surface, and an agent drives the python API.
-- [ ] WP-2214's inventory row 158: the diff panel (filter, metrics, ranked paths; WP-1217),
+- [x] WP-2214's inventory row 158: the diff panel (filter, metrics, ranked paths; WP-1217),
   opened by Compare values… on a node's menu. Where it opens is a placement the prototype
   never drew, so it goes to the maintainer as drawn options first. Added 2026-11-22: R5 owns
   rows 152-173, and this WP's tasks predate the inventory.
   Drawn 2026-11-23 as three options (§ Questions 6 and 7, question 7). Ruled 2026-12-01: A, a
   pane at the tab's right (§ Rulings). The practice check was ruled 2026-12-01: build A, and
   below a width the diff replaces the list (the collapse task below).
-- [ ] WP-2214's inventory row 155: a node's details (its diagnostics, notes and action) in the
+  Built 2026-12-02 as ruled: Compare values… heads the node's menu and swaps the details pane
+  for the diff at 640 px; × returns to that node's details. The header's picker sets the other
+  node, the current one by default, so any two nodes compare as today's panel allows. Vitest
+  and a browser case (`test_the_history_panes_hold_their_widths_and_move_no_row`).
+- [x] WP-2214's inventory row 155: a node's details (its diagnostics, notes and action) in the
   row's disclosure. Same origin and the same placement question as row 158.
   Drawn 2026-11-23 as three options (§ Questions 6 and 7, question 6). Ruled 2026-12-01: B, a
   details pane at the tab's right (§ Rulings).
+  Built 2026-12-02 as ruled, in both views: the pane shows the current node until a row is
+  clicked (or Enter on a focused row), and the shown row carries the accent bar. Below a width
+  the list scrolls sideways beside the pane until the collapse task lands. Vitest and the
+  layout browser sweep (a row's click moves no place).
 - [ ] The details pane collapses when the window narrows below a width, as Yue asked on
   2026-12-01 ("like many other apps"). Draw the width and the collapsed state, whole window with
   the region boxed, and bring them to the maintainer before building. Question 7's diff pane

@@ -2600,11 +2600,16 @@ def test_no_history_control_moves_the_window(browser, tmp_path_factory):
         _row(page, "scale").click(button="right")
         page.wait_for_selector(".rx-menu")
         names = page.locator(".rx-menu [role^=menuitem]").all_text_contents()
-        assert [n.strip() for n in names] == ["Make current", "Branch from here…", "Name…", "Note…"]
+        assert [n.strip() for n in names] == [
+            "Compare values…", "Make current", "Branch from here…", "Name…", "Note…"]
         menu = page.locator(".rx-menu").bounding_box()
         assert menu["y"] >= 0 and menu["y"] + menu["height"] <= 900, menu
         check("a row's menu")
         page.keyboard.press("Escape")
+        # a row's click shows its details in the pane already there (row 155)
+        _row(page, "scale").locator("td.what").click()
+        page.wait_for_selector('aside[aria-label="Node details"] .dth:has-text("scale")')
+        check("a row's click")
         page.get_by_role("button", name="About the History tab", exact=True).click()
         page.wait_for_selector(".helpbox")
         box = page.locator(".helpbox").bounding_box()
@@ -2614,6 +2619,46 @@ def test_no_history_control_moves_the_window(browser, tmp_path_factory):
         check("Esc")
         assert not page.errors, page.errors
         assert not failures, "\n".join(failures)
+    finally:
+        page.close()
+        httpd.shutdown()
+
+
+def test_the_history_panes_hold_their_widths_and_move_no_row(browser, tmp_path_factory):
+    """A node's details sit in a 440 px pane at the History tab's right, and
+    Compare values… swaps it for the value diff at 640 px (WP-2211, questions 6
+    and 7, ruled 2026-12-01). Opening the diff narrows the list as ruled and
+    moves no row up or down, nor any place outside the tab; × puts every place
+    back."""
+    httpd, client, page = _history_window(browser, tmp_path_factory)
+    try:
+        side = page.locator("aside.side")
+        assert round(side.bounding_box()["width"]) == 440
+        head = client.get("/api/history")[1]["head"]
+        assert page.locator('aside[aria-label="Node details"] .dth').text_content().startswith(head)
+        before = page.evaluate(SNAP, HISTORY_LANDMARKS)
+        window_before = page.evaluate(SNAP, WINDOW_LANDMARKS)
+        _row(page, "scale").locator("td.what").click(button="right")
+        page.get_by_role("menuitem", name="Compare values…", exact=True).click()
+        page.wait_for_selector('aside[aria-label="Compare values"] .dtab tbody tr')
+        _frames(page)
+        assert round(side.bounding_box()["width"]) == 640
+        assert page.evaluate("document.documentElement.scrollWidth") <= 1440
+        assert page.locator(".dtab thead th").all_text_contents()[3:] == ["Δ", "Δ %"]
+        moved = _moved(window_before, page.evaluate(SNAP, WINDOW_LANDMARKS))
+        assert not moved, moved
+        after = page.evaluate(SNAP, HISTORY_LANDMARKS)
+        rows = [k for k in before if k.startswith("table.hist tr")]
+        shifted = [k for k in rows if k in after and (abs(after[k][1] - before[k][1]) > 1
+                                                       or abs(after[k][3] - before[k][3]) > 1)]
+        assert not shifted, shifted
+        side.get_by_role("button", name="Close", exact=True).click()
+        page.wait_for_selector('aside[aria-label="Node details"] .dth:has-text("scale")')
+        _frames(page)
+        assert round(side.bounding_box()["width"]) == 440
+        moved = _moved(before, page.evaluate(SNAP, HISTORY_LANDMARKS))
+        assert not moved, moved
+        assert not page.errors, page.errors
     finally:
         page.close()
         httpd.shutdown()

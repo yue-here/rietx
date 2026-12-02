@@ -68,6 +68,15 @@ the region that changes.
 - `q158-b-replace-*.png`: the same diff in place of the list, with ← All nodes to return.
 - `q158-c-dialog-*.png`: the same diff in a 720 × 460 px window over the page.
 
+## Rows 155 and 158 as built (2026-12-02)
+
+The same tree as the options above, at 1440 × 900, light and dark, after real clicks.
+
+- `history-details-*.png`: `sample_lor` clicked. The 440 px pane shows its call, how it ended,
+  its note and "No diagnostics".
+- `history-diff-*.png`: Compare values… on `sample_lor`'s menu. The 640 px pane shows the 20
+  values that differ from the current node, with the picker for the other node in its header.
+
 ## Where each of today's features lives
 
 Rows are WP-2214's inventory rows 152-160 (the bottom panel's History).
@@ -77,9 +86,9 @@ Rows are WP-2214's inventory rows 152-160 (the bottom panel's History).
 | 152 | The history graph with lanes | the Graph view, the default; the Table view on request; the node count on the tab | `history-graph`, `history-table` |
 | 153 | Select a node; its API call | the call in the row's tooltip | not pictured (a tooltip) |
 | 154 | ⇄ compare | Compare on the row overlays its fit on the pattern | `history-compare` |
-| 155 | The selected node's details | not built yet; three placements drawn (question 6) | `q155-*` |
+| 155 | The selected node's details | a 440 px pane at the tab's right, for the clicked row (question 6, ruled 2026-12-01) | `history-details`; the options `q155-*` |
 | 156 | Checkout, Tag, Branch, Label | the row's context menu in plain words; Restore loads a node as pending edits | `history-menu`, `history-restore` |
 | 157 | The checkout warning | removed; Restore is undone by Revert | `history-restore` |
-| 158 | The diff panel | not built yet (Compare values… on the menu, per row 154); three placements drawn (question 7) | `q158-*` |
+| 158 | The diff panel | Compare values… on the menu opens it in a 640 px pane, against the current node or one picked (question 7, ruled 2026-12-01) | `history-diff`; the options `q158-*` |
 | 159 | "No history yet" | unreachable: a project always has its root node | — |
 | 160 | `h` opens History | dropped (rows 238-240) | — |
