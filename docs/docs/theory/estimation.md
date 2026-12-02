@@ -1,7 +1,7 @@
 (ch-estimation)=
 # Estimation
 
-This chapter states what the least-squares fit minimises, how each agreement statistic is computed, and how a plan stages and solves the fit.
+This chapter states what the least-squares fit minimises, how each agreement statistic is computed, and how a plan stages and solves the fit. It also states how the report reads the converged fit and ranks the next parameter to free.
 
 ## Objective and weights
 
