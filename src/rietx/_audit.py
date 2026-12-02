@@ -4824,6 +4824,36 @@ ROWS: tuple[Row, ...] = (
                  "task 6 has tested apertures 0.001 to 0.005 and the xi cap, as the review of "
                  "#1372 asks (the same stance as FD_STEP's row)."),
         approved="2026-11-17"),
+    Row("rietx.model.forward.HKL_INTENSITY_START_FLOOR", "constant", tier=3, value=1.0,
+        evidence=("the floor of flat_intensity_start, max(median(y_obs), 1.0), the flat start "
+                  "of every Le Bail and Pawley block and of report layer 0's Le Bail gap "
+                  "(WP-2062).  The flat form is practice: GSAS-II starts each Pawley intensity "
+                  "at 100, TOPAS at 1 (docs/practice.md); the median scaling and the floor are "
+                  "rietx's.  A Le Bail partition multiplies the start away in its first cycle, "
+                  "so there the floor only keeps a median of 0 from a 0/0 start.  A Pawley first "
+                  "stage reads the start as its group restraint scale and off-data ridge width, "
+                  "and the floor binds on data under one count.  Measured with pattern, sigma "
+                  "and background divided down, against counts, on three families differing in "
+                  "instrument, material and real or simulated counts: synthetic synchrotron "
+                  "Cu-LaB6 with overlap groups at x1e-3 and x1e-6 (medians 0.03 and 3e-5), Rwp "
+                  "to 1e-6, cells to 1e-3 esd, iterations identical (2026-12-01); synthetic lab "
+                  "fluorapatite, a one-stage fit with (6 0 2) off the data, at a maximum of 1 "
+                  "with the floor binding and with it at 1e-30, cell, zero and W within 1e-3 "
+                  "esd, Rwp to 1e-6, the ridged intensity under the phase median "
+                  "(tests/test_pawley.py); CPD corundum and a synthetic monoclinic cell in the "
+                  "extinction screen's one-stage Pawley class fits at a maximum of 1: same "
+                  "class and ranking (2026-12-02).  No failing case found; the one it would "
+                  "have is a one-stage fit under one count whose off-data ridge is then 1.0 "
+                  "wide rather than the phase's own scale, which moves only the ridged "
+                  "intensities PAWLEY_OFF_DATA_RIDGED names"),
+        grounds=("A starting value with no stated source, on index_pattern's and the "
+                 "extinction screen's default paths since WP-2011 and WP-2076.  Kept on the "
+                 "mechanical ground (three families, the answer unmoved where it binds) and "
+                 "the judgement ground: no competent refiner is named who would act on the "
+                 "start's value, since the converged fit does not read it.  Tier 3, not 1: "
+                 "the families are development data and the floor is in count units, the "
+                 "class WP-2311 Finding 4 names."),
+        approved="2026-12-02", approved_by="checked"),
     Row("rietx.model.forward.LEBAIL_INTENSITY_FLOOR", "constant", tier=1, value=1e-10,
         evidence=("numerical floor: keeps a partitioned intensity positive so the next cycle's "
                   "share of the point is defined; ten orders under one count, and the partition's "

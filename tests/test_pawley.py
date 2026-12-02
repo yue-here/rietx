@@ -624,6 +624,56 @@ def test_pawley_intensity_centred_off_the_data_stays_bounded():
     assert any("(6, 0, 2)" in w for w in ridged[0].where)
 
 
+@pytest.mark.parametrize("floor", ["binds", "off"])
+def test_a_one_stage_pawley_fit_reads_the_flat_start_floor_nowhere(floor, monkeypatch):
+    """WP-2062.  A Pawley block starts flat at ``flat_intensity_start``, the
+    median count floored at ``HKL_INTENSITY_START_FLOOR``, and a one-stage
+    plan also reads that start as its off-data ridge's width (and its overlap
+    groups' scale, none here).  On issue #440's fluorapatite, whose (6 0 2) sits
+    past the data, the pattern, σ and background divided by the maximum count
+    put the median under 1, so the floor binds and the start sits above every
+    count.  With the floor at 1e-30 instead the start is the median, as in
+    counts.  Both must give the counts fit: the cell and widths to 1e-3 esd,
+    Rwp to 1e-6, the ridged intensity under the phase median."""
+    from rietx import Structure
+    from rietx.model import forward
+    from rietx.strategy.staged import RefinementPlan, Stage
+
+    plan = RefinementPlan(stages=[Stage("all", [
+        "instrument.background.*", "phases.*.cell.*", "instrument.profile.w",
+        "instrument.geometry.zero_shift"])])
+    pattern = fap_series(1)[0]
+
+    def one_stage(f):
+        ins = _fap_instrument(False)
+        data = pattern
+        if f != 1.0:
+            data = pattern.model_copy(update={
+                "intensity": (np.asarray(pattern.intensity) * f).tolist(),
+                "sigma": (np.asarray(pattern.sig()) * f).tolist()})
+        ref = Refinement(Structure.from_cif(str(FAP_CIF)), ins, history=False)
+        return ref.fit(data, mode="pawley", plan=plan), ref._model, data
+
+    base, m_base, _ = one_stage(1.0)
+    f = 1.0 / float(np.max(pattern.intensity))
+    if floor == "off":
+        monkeypatch.setattr(forward, "HKL_INTENSITY_START_FLOOR", 1e-30)
+    scaled, m_scaled, data = one_stage(f)
+    start = forward.flat_intensity_start(data.intensity)
+    assert (start == 1.0) == (floor == "binds") and float(np.median(data.intensity)) < 1.0
+    assert m_base.pawley.off_data
+    assert base.status == scaled.status == "converged"
+    assert scaled.statistics.rwp == pytest.approx(base.statistics.rwp, rel=1e-6)
+    rows = {p.path: p for p in base.parameters}
+    for p in scaled.parameters:
+        if p.path.startswith("instrument.background."):
+            continue                    # in the pattern's units
+        assert abs(p.value - rows[p.path].value) <= 1e-3 * rows[p.path].stderr, p.path
+    for m in (m_base, m_scaled):
+        cp = m.phases[0]
+        assert cp.hkl_intensity[cp.off_data].max() <= float(np.median(cp.hkl_intensity))
+
+
 def test_pawley_off_data_code_is_silent_when_every_reflection_is_on_the_data():
     """The same pattern cut at 73.5°, where no reflection falls in the list's
     margin past the last channel (the next line is at 74.19°): nothing is

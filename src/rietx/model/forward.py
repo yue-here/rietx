@@ -893,6 +893,24 @@ def _line_image_deg(tt_primary, lam_ratio: float, xp):
 
 # Keeps a reflection the partition emptied a positive share of the next cycle.
 LEBAIL_INTENSITY_FLOOR = 1e-10
+#: floor on the flat start every reflection's intensity takes at compile in
+#: Le Bail and Pawley mode (and in report layer 0's Le Bail gap), in the
+#: pattern's count units: the start is the median observed count, and never
+#: under this.  A Le Bail partition multiplies the start away in its first
+#: cycle, so there the floor only keeps a pattern whose median is 0 from
+#: starting at 0/0.  A Pawley start is refined, and a first stage also reads
+#: it as each overlap group's restraint scale and as the off-data ridge's
+#: width (``build_pawley_restraint``), so where the floor binds (a pattern
+#: scaled to a maximum of 1) it sets those widths for that stage.
+HKL_INTENSITY_START_FLOOR = 1.0
+
+
+def flat_intensity_start(y_obs) -> float:
+    """The flat start of a Le Bail or Pawley intensity block: the median
+    observed count, floored at ``HKL_INTENSITY_START_FLOOR``.  Flat, as in
+    GSAS-II (every Pawley intensity starts at 100) and TOPAS (each from 1),
+    scaled to the pattern by the median (WP-2062)."""
+    return max(float(np.median(y_obs)), HKL_INTENSITY_START_FLOOR)
 #: where a settled partition hands over from Richardson-Lucy cycles to Newton:
 #: the first cycle moving no more than this share of the Bragg counts.  From a
 #: flat start a Newton step only doubles y at a point whose y is far below its
@@ -5860,7 +5878,7 @@ def compile_model(structure: Structure, instrument: Instrument, pattern: Pattern
         if mode in ("lebail", "pawley"):
             # a flat start: Le Bail's first partition replaces it, and it is
             # Pawley's start, refined in the first solve (WP-2062)
-            cp.hkl_intensity = np.full(n, max(float(np.median(y_obs)), 1.0))
+            cp.hkl_intensity = np.full(n, flat_intensity_start(y_obs))
             # a Le Bail partition solves each group as one variable (WP-2316)
             cp.lattice_groups = _lattice_merge_groups(group, cp)
         if mode == "pawley":
