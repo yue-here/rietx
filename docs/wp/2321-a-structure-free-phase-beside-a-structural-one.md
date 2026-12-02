@@ -1,6 +1,6 @@
 # WP-2321 — a structure-free phase beside a structural one, and its weight fraction
 
-Milestone: unscheduled · Status: 🔄 2026-11-30 — claimed by @mustachefeeling
+Milestone: unscheduled · Status: 🔄 2026-12-02 — claimed by ghostshift (yue-here), continuing @mustachefeeling's #1909
 Track: Candidates — named on a use case, not yet on a measurement
 Depends on: 2108 (shipped: declared peaks with formula centres, the route the first task measures); 2062 soft (which structure-free method rietx runs where it chooses one)
 Priority: P3 2026-11-30 — declared peaks cover the case WP-2108 measured, and no user has reported reaching their limits
@@ -244,38 +244,32 @@ to own a block:
   `_reflection_states` (10575) takes `kind` per phase;
 - `_refit` skips the fresh compile only for an all-Pawley fit (`refine.py:6971`, `multi.py:2454`).
 
-## The question for the maintainer (draft, task 3)
+## The surface (task 3, ruled)
 
-How should a fit say that one phase is fitted by Pawley beside Rietveld phases? It goes to the
-maintainer because either answer adds a name to the main surface and changes the stored format:
-`ProjectDoc.mode` (`schemas/project.py:128`, `PROJECT_FORMAT_VERSION` 1.6) and each history
-node's `RefinementState.mode` (`schemas/history.py:338`, `SCHEMA_VERSION` 0.62) hold one mode.
+**Ruled by the maintainer 2026-12-02: A.** The method is a field on `Phase`.
+`fit(mode=)` keeps its meaning for the whole fit, and a phase field that disagrees
+with it raises. Old files load unchanged: the field is optional and an absent one
+reads as the default. The project format and the schema version move.
 
-- **A. A field on `Phase`**, for instance `Phase.intensities: Literal["structure", "pawley"]`,
-  defaulting to `"structure"`. The phase carries how it is fitted, as in every program surveyed
-  (`docs/practice.md`: TOPAS by phase type, GSAS-II `doPawley`, FullProf `Jbt`, MAUD's
-  extractor). The method moves with the phase through reordering, `Structure` files, the
-  history and a series, because the structure is already stored per node. `fit(mode=)` keeps
-  its meaning for the fit as a whole, and a phase field that disagrees with it raises. Format:
-  one optional field on the phase, read as `"structure"` when absent, so old files load
-  unchanged (project format 1.7, schema 0.63). Cost: two places can name a method, so the rule
-  for which wins has to be stated and tested.
-- **B. A per-phase map on `fit`**, `fit(mode={0: "rietveld", 1: "pawley"})`, the one argument
-  growing a second form. The method stays a property of the run, as it is today. Format:
-  `ProjectDoc.mode` and `RefinementState.mode` become `Mode | dict[int, Mode]`. Cost: phases
-  are keyed by index, so deleting or reordering a phase silently moves the method to another
-  phase, the likeliest misuse Rule 4 asks a new API to name; a series and a joint fit need
-  the map once per model.
+What the ruling means in the code:
 
-Either way the QPA rule is the WP's fifth task: a structure-free phase without a calibrated
-constant gets `None`, named in the report, and the other fractions are relative among the
-structural phases. PONKCS's constant (seventh task) is a number on the phase under A, and
-under B needs a place of its own.
+- `Phase.intensities: Literal["structure", "pawley"] = "structure"`. Under
+  `fit(mode="rietveld")` a phase marked `"pawley"` is fitted by Pawley and the rest
+  by Rietveld. Under `mode="pawley"` and `mode="lebail"` every phase is structure-free,
+  as before, so the default `"structure"` is not a disagreement there. The one
+  disagreement is a phase marked `"pawley"` in a Le Bail fit, which raises before any
+  work, naming the phase and both fixes. `RefinementResult.mode` stays the fit's.
+- The name was settled by Claude at the maintainer's instruction (the 2026-11-23
+  API-naming ruling), on DESIGN-RULES Rules 4 and 5. `intensities` names what differs:
+  where the phase's per-reflection intensities come from. `"pawley"` is the
+  literature's term (Pawley 1981) and the value `fit(mode=)` already takes. The
+  alternative `Phase.mode` loses on Rule 4: it reads as a second copy of `fit(mode=)`
+  and invites `"lebail"` and `"rietveld"`, which this field does not take.
+- Format: project format 1.7 (the field sits in the `history.jsonl` state, 1.3's
+  precedent); schema 0.63, unreleased, takes a line under it.
 
-Recommendation: a lean towards A. B's index keys break on the first reordered phase, and
-practice sets the method on the phase. A loses if the maintainer wants the method to stay a
-property of the run, for instance so that one `Structure` can be refitted by Rietveld and by
-Pawley without editing it.
+The draft brief's two options were A (the field) and B (a per-phase map on `fit`,
+keyed by index, which a reordered phase silently breaks).
 
 ## Tasks
 
@@ -294,8 +288,8 @@ Pawley without editing it.
   `mode_fixed`, and how the Pawley block sizes when only some phases own one.
 - [x] **The surface and the stored format**, as a brief to the maintainer: a field
   on `Phase` against a per-phase map on `fit`; the `project.json` and history-node
-  change; the schema version. No code before the ruling. *Drafted 2026-11-30 in
-  § The question for the maintainer; awaiting the ruling.*
+  change; the schema version. No code before the ruling. *Drafted 2026-11-30;
+  ruled 2026-12-02 (A), recorded in § The surface.*
 - [ ] The forward model, the analytic Jacobian, the Pawley block, `mode_fixed`, the
   statistics' reflection count and `PAWLEY_OVERLAP_UNRESOLVED`, each per phase.
   `tests/test_cross_backend.py` gains a mixed-mode config.
