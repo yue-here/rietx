@@ -5126,7 +5126,7 @@ describe("the peaks tab (WP-1027)", () => {
 
   it("offers Adopt on a medium candidate, with the server's why beside it (WP-2130)", async () => {
     const stub = server({
-      "/api/index/adopt": (call: Call) => ({ body: { node_id: "n0008", mode: "lebail",
+      "/api/index/adopt": (call: Call) => ({ body: { node_id: "n0008", mode: "pawley",
         picked: false, api_call: `session.adopt_candidate(${call.body.candidate})` } }),
     });
     vi.stubGlobal("fetch", stub.fetcher);
@@ -5188,7 +5188,7 @@ describe("the peaks tab (WP-1027)", () => {
 
   it("badges the gate's pick and sends the candidate", async () => {
     const stub = server({
-      "/api/index/adopt": (call: Call) => ({ body: { node_id: "n0007", mode: "lebail",
+      "/api/index/adopt": (call: Call) => ({ body: { node_id: "n0007", mode: "pawley",
         api_call: `session.adopt_candidate(${call.body.candidate})` } }),
     });
     vi.stubGlobal("fetch", stub.fetcher);
@@ -5636,7 +5636,7 @@ describe("the extinction screen table (WP-1027)", () => {
 
   it("adopts in a chosen space group when the server's arm allows", async () => {
     const stub = server({
-      "/api/index/adopt": (call: Call) => ({ body: { node_id: "n0009", mode: "lebail",
+      "/api/index/adopt": (call: Call) => ({ body: { node_id: "n0009", mode: "pawley",
         api_call: `session.adopt_candidate(${call.body.candidate}, space_group=${call.body.space_group})` } }),
     });
     vi.stubGlobal("fetch", stub.fetcher);

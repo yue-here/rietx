@@ -510,7 +510,7 @@ rules in this section are listed in WP-2134 for the GUI style guide.
 - **The start screen keeps a moved recent project listed as `missing`**, with Locate…
   and Remove (`POST /api/recent/remove`) (WP-2131).
 - **New project's mode follows the phases, never asked** (WP-2131): a typed cell gives
-  Le Bail, so WP-1206's `rietveld` refusal stays unreachable.
+  Pawley, so WP-1206's `rietveld` refusal stays unreachable.
 - **An assumed instrument is tagged `assumed` wherever it is shown** (WP-2131): unmarked,
   a wrong anode moves every cell.
 - **A File-menu rename or move keeps the session's `Project`** and repoints the two paths

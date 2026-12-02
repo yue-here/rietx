@@ -1,4 +1,4 @@
-"""v0.1 acceptance: Pawley + Rietveld of NAC (Na2Ca3Al2F14) at APS 11-BM.
+"""Pawley + Rietveld of NAC (Na2Ca3Al2F14) at APS 11-BM (v0.1's acceptance ran Le Bail).
 
 Data: GSAS-II tutorials, 11BM_NAC.fxye (λ = 0.4139090 Å from 11bm_gsas.prm).
 Structure: COD 1000236 (Courbion & Ferey, 1988), cubic I2₁3, a = 10.257 Å.
