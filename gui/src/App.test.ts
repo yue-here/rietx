@@ -2813,7 +2813,7 @@ describe("the start screen and the New project dialog", () => {
     expect(inDialog("Create project")?.disabled).toBe(true);
   });
 
-  it("makes a typed cell a Le Bail project, without asking for the mode", async () => {
+  it("makes a typed cell a Pawley project, without asking for the mode", async () => {
     const stub = await newProject({
       "/api/upload/pattern": () => ({ body: PATTERN_PREVIEW }),
       "/api/spacegroup": () => ({ body: CORUNDUM }),
@@ -2847,7 +2847,7 @@ describe("the start screen and the New project dialog", () => {
     await flush();
     const created = stub.calls.find((c) => c.path === "/api/project/new")!;
     expect(created.body.structure).toEqual({ space_group: "R -3 c", cell: { a: 4.759, c: 12.99 } });
-    expect(created.body.mode).toBe("lebail");
+    expect(created.body.mode).toBe("pawley");
     expect("plan" in created.body).toBe(false);
   });
 
