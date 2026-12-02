@@ -3257,7 +3257,7 @@ ROWS: tuple[Row, ...] = (
         evidence=("the count of Pawley columns whose overlap group or data flag the stage's "
                   "first solve moved (refine._pawley_relayout: forward.pawley_layout_at at the "
                   "stage's compile values against its answer, one reading of the peaks for "
-                  "both, so no tolerance enters), on a Pawley stage no later stage refits; a "
+                  "both, so no tolerance enters), on the last stage of a Pawley-mode fit; a "
                   "positive count compiles the stage again at its answer and solves it once "
                   "more, as StageResult.window_refit_loss's re-solve does; written by both of "
                   "Refinement's stage runners, None where nothing re-solved.  Measured "

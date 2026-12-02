@@ -6460,9 +6460,10 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "first answer, where that passed the stage's window fraction. The stage then "
             "solved once more from that answer on windows sized there, and "
             "`window_loss` is the second solve's. A start with the cell 0.3 % off can "
-            "move peaks past their windows this way. `None` means the stage solved once, "
-            "and a stage with a declared `window_slack_deg` or a joint-fit stage always "
-            "does."
+            "move peaks past their windows this way. `None` means no window re-solve ran: "
+            "the stage solved once, or once more only because its Pawley groups changed "
+            "(`pawley_regrouped`). A stage with a declared `window_slack_deg` or a "
+            "joint-fit stage never re-solves for its windows."
         ),
     ),
     "StageResult.pawley_regrouped": HelpEntry(
@@ -6477,8 +6478,8 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "answer on groups built there. Its iterations are then both solves', and "
             "its cost, Rwp and `window_loss` the second solve's. One re-solve serves "
             "this and `window_refit_loss` together, and both can be set. `None` means "
-            "the stage solved once: another mode, nothing changed group, a stage a "
-            "later one refits (the next stage regroups), or a joint-fit stage."
+            "no regroup re-solve ran: another mode, nothing changed group, a stage "
+            "a later one follows (the next stage regroups), or a joint-fit stage."
         ),
     ),
     "StageResult.rwp": HelpEntry(

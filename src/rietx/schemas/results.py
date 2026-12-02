@@ -1321,8 +1321,9 @@ class StageResult(Base):
     #: can move, and this refit is what bounds a movement past them; the
     #: record's ``window_loss``, cost and iterations are then the second
     #: solve's answer, the first solve's starting cost and both solves'
-    #: iterations.  ``None`` where no refit ran: the first loss was within the
-    #: tolerance (``window_loss`` says by how much), the stage declared its own
+    #: iterations.  ``None`` where no window refit ran (a Pawley regroup
+    #: alone re-solves with this ``None`` and ``pawley_regrouped`` set): the
+    #: first loss was within the tolerance (``window_loss`` says by how much), the stage declared its own
     #: ``window_slack_deg``, it stopped on a non-finite model, or it ran in a
     #: joint fit, whose runner does not refit.  Writers: ``Refinement``'s two
     #: stage runners.
@@ -1336,7 +1337,7 @@ class StageResult(Base):
     #: no longer draws.  The record then reads as ``window_refit_loss``'s does,
     #: and one re-solve serves both, so both can be set.
     #: ``None`` where no such refit ran: another mode, no column moved, a
-    #: stage a later one refits (the next compile regroups), a non-finite
+    #: stage a later one follows (the next compile regroups), a non-finite
     #: stop, or a joint fit.  Writers: ``Refinement``'s two stage runners.
     pawley_regrouped: int | None = None
     #: the Le Bail cycles this stage's partitions ran, in order: before the
