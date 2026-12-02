@@ -102,7 +102,7 @@ No flag, threshold or automatic action. The change is a refactor of display code
 
 - [x] Filed and claimed (this commit). No open WP owns the duplicate: it sits in
   `docs/milestones/gui-overhaul.md` § Owed to the port, from WP-2126's leftovers.
-- [ ] A corpus of every symbol the package spells, `tests/data/gui/space_group_symbols.json`,
+- [x] A corpus of every symbol the package spells, `tests/data/gui/space_group_symbols.json`,
   written by `tests/test_gui_space_groups.py` from gemmi's table and the derived extinction
   symbols, and replayed by `gui/src/lib/spacegroup.test.ts` through frozen copies of both old
   functions and the kept one.
