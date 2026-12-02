@@ -653,6 +653,38 @@ what it costs here.
   slow by another mechanism, the constrained step (800 s of 846 s at 41°),
   which is WP-2315's Angles 0-2.
 
+- **2026-12-02, from the issue triage (#1730): a stage that frees the cell and a
+  moment together stops "converged" far from its minimum, and Mike's measurements
+  bear on R6 and R7.** The report (Mike, 2026-11-20): the frame fixture of
+  `tests/test_magnetic_moment_frame.py`, `PLAN_2` (scale, then cell + moment) from
+  β₀ = 103°, no closing stage, stopped at χ²_red 476 and 487 (seeds 7 and 11) with
+  |m| about twice the truth, against a minimum near 1.0. The control preset reaches
+  the minimum. Repeating the stage from a fresh compile reached it on the third pass.
+  PR #1731 (exact moment-angle columns, Mike's, for #1404) does not close it: it
+  says so, and leaves the issue open.
+  *Reproduced in part at `e63ea4931`* (arm64 Mac, `[dev]`, compiled tier, the issue's
+  own snippet): seed 7 now reaches χ²_red 0.98 in 38 evaluations, ending on R6's
+  `shift_over_esd` stop. Seed 11 still stops `converged` at χ²_red 486.9 after 14
+  evaluations, ending `exhausted_fp64`, with `MODEL_FAR_FROM_DATA` and
+  `MOMENT_UNSUPPORTED`. So R6 moved one of the two stops and not the other.
+  *Mike's comment of 2026-11-28 on the issue* is written for R6 and R7. An undamped
+  Gauss-Newton shift/esd test treats a step held on an LM inequality row (the Γ_G² and
+  Γ_L floors, the Stephens cone) as free. On cpd-1 patterns 3-8 it reads 1.1-3.1 where
+  a polish that honours the rows (`trust-constr`) finds at most 0.04 χ²_red, so those
+  stops are not short. Real gains inside the rows: SRM 660c's auto plan (about 900
+  χ²_red on a fresh compile, `FROZEN_COMPILE_STALE` fires) and rigid acridine from the
+  perturbed start (at least 9.5 χ²_red, the stale code silent). One more stage from a
+  fresh compile cleared `FROZEN_COMPILE_STALE` and reached the minimum at 59 of 61
+  flagged synthetic stops, and the code still fired at 19 of 20 preset stops that ran a
+  closing stage. His four questions: which step R6 tests at an active row or bound (he
+  argues for a gain-based check); whether the test is made on the reported compile and
+  the stage continued from it, and whether R7's refit also answers
+  `FROZEN_COMPILE_STALE`; what the result records when it continued (his condition:
+  every time, with both χ²); and whether the help sentence "A plan's closing stage does
+  this already" is corrected. They are not magnetic-path calls: the stop rule reaches
+  every fit. At `e63ea4931` this file named neither `FROZEN_COMPILE_STALE` nor a
+  row-honouring polish, and the help sentence is still in `help.py`.
+
 ## Non-goals
 
 - The fixes themselves: WP-2314 (structural columns), WP-2315 (Pawley step),
