@@ -696,11 +696,11 @@
              (gui/CLAUDE.md § Series): every member is fitted under it -->
         <div class="field">
           <span class="label">2θ range</span>
-          <span class="num">{rangeText(setup?.protocol.limits ?? null)}</span>
+          <span class:num={!!setup?.protocol.limits}>{rangeText(setup?.protocol.limits ?? null)}</span>
         </div>
         <div class="field">
           <span class="label">Excluded</span>
-          <span class="num">{excludedText(setup?.protocol.excluded_regions)}</span>
+          <span class:num={!!setup?.protocol.excluded_regions?.length}>{excludedText(setup?.protocol.excluded_regions)}</span>
         </div>
       </details>
       {#if failure}<p class="bad">{failure}</p>{/if}

@@ -1,6 +1,6 @@
 # WP-2243 — the series workflow at `/next`: patterns, first fit, run, results, with Trends and Map
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-02 — claimed by ghostshift runner wp-2243 (tasks 3c, 6a, 11, 12, 13)
+Milestone: gui-overhaul · Status: 🔄 2026-12-02 — tasks 3c, 6a, 11, 12 and 13 on PR #1949 (draft, handover owed); Q5-Q10 wait on the maintainer
 Depends on: 2240 soft (the workflow frame R6 builds on); 2300 soft (what each pattern refines)
 Priority: P2 2026-11-23 — a feature the open milestone was opened for: R7, the rebuild's last piece before the swap
 
@@ -201,7 +201,30 @@ chosen with its meaning, and his note verbatim. The follow-ups are tasks 3c, 6a 
 
 ## Open questions for the maintainer
 
-None open. Q4 is ruled (§ Rulings).
+Q4 is ruled (§ Rulings). Six opened 2026-12-02, each built in its plainest form where it
+could be. Pictures: `docs/wp/2243-screenshots/gui-5-*` to `gui-9-*`.
+
+- **Q5 (task 6a). Which three inks does a shared Trends panel take?** The ruling asked for
+  new plot colours held apart by `test_gui_palette.py`. Held 0.13 OKLab from every colour a
+  page already draws, the free space is the purples and magentas, with a blue and a green
+  left on the dark ground. Built: light `#e7298a` `#0000aa` `#8833ff`, dark `#e7298a`
+  `#0055ff` `#007700` (the farthest-apart trios a search of sRGB found). The other reading
+  holds them apart only from what a Trends panel draws (the history lanes' precedent),
+  which allows three Okabe-Ito hues the pattern plot already uses. `gui-8-trends-*.png`.
+- **Q6 (task 6a). Is "point-to-point markers" a line joining the points?** Built as a Lines
+  key in the walks' gutter, off by default (call 6), solid under the first walk and dashed
+  under the second. `gui-8-trends-lines-*.png`.
+- **Q7 (task 11). What counts as a pattern with no signal?** Any verdict needs a threshold
+  nothing has measured, so none is built. Today a blank frame shows as a dark row in the Map
+  before any fit (`gui-9-map-*.png`, row 9 past 18°).
+- **Q8 (task 11). Does the Series workflow offer setting the 2θ range and excluded
+  regions?** They are the project's, and `gui/CLAUDE.md` § Series says the protocol is
+  quoted, never offered. Built: quoted under More settings. The agreement line names the
+  2θ every member covers.
+- **Q9 (task 12). An interactive page for a series.** `viz.write_html` takes one fit, so a
+  series page is a new public function, and no program surveyed writes one. Not built.
+- **Q10 (task 12). Saving the series with the project** is a stored-format change. Not
+  built.
 
 ## Non-goals
 
@@ -304,11 +327,15 @@ None open. Q4 is ruled (§ Rulings).
   `SeriesResult.write_csv`; gated on a completed series by `_EXPORT_SERIES`). Open: the
   interactive page (a new public function, since `viz.write_html` takes one fit) and saving
   the series with the project (§ Open questions).
-- [ ] 13. Browser passes over the four steps and both graphs by real clicks; screenshots at
+- [x] 13. Browser passes over the four steps and both graphs by real clicks; screenshots at
   1440 × 900, light and dark, under `docs/wp/2243-screenshots/`, beside the prototype's in the
   runner's scratch, with an inventory of where each of today's Series features lives. The
   last PR waits on the maintainer's look.
   Measure the Map's hover on a large series: each pointer move redraws the whole raster.
+  Done 2026-12-02: `gui-5-*` to `gui-9-*` (README there). Hover: `hover` is a dependency of
+  the Map's draw effect (`SeriesMap.svelte`), so each move repaints the raster and rescans
+  the colour scale. Median over 30 moves: 48 patterns × 4 200 points, 8.5 ms (14.2 ms at
+  2× pixels), inside one 60 Hz frame; 200 patterns, 26-40 ms, about two frames a move.
 - [ ] Skill: none. The skill drives the Python API, and this piece changes only the GUI.
 
 ## Acceptance
@@ -324,6 +351,48 @@ The piece closes when every task is ticked and the maintainer has looked at its 
 the prototype's (WP-2214 § How the maintainer reviews).
 
 ## Handover log
+
+- **2026-12-02** — ghostshift runner wp-2243, tasks 3c, 6a, 11, 12, 13; PR #1949 (draft;
+  `/wp-handover` not yet run, see Next). The Run step's second-walk column now sits beside the
+  first walk's Rwp and carries the largest walk gap. A Trends panel sharing values draws
+  them in three new inks, and a Lines key joins each walk's points. Before a run, the
+  Patterns step names the files that disagree on 2θ range, step or wavelength, and a newly
+  staged file takes its header's temperature. The Results step saves the series table. Six
+  questions (Q5-Q10 above) go to the maintainer with screenshots.
+
+  *Done.* 3c (`seriesresults.ts:gapAt`). 6a (`--trend-1..3` in `viz/theme.py`, four tests in
+  `test_gui_palette.py`; `joined` in `SeriesTrends.svelte`, held in `Frame.svelte`). 11
+  (`GuiSession._series_agreement`, `_header_coordinates`; `seriesrun.ts:agreementLines`,
+  `excludedText`; the Map's mixed steps already drew gaps, now pinned in `seriesmap.test.ts`).
+  12 (export kind `series_table`, `_EXPORT_SERIES`; File › Export lists it; the Results foot
+  opens its dialog; built by a lane). 13 (a lane; shots and inventory). The lane's pass found
+  `test_gui_layout_browser.py` counting six export kinds (now seven), and words drawn in the
+  number font under More settings; both fixed.
+
+  *Measured* (arm64 macOS, worktree venv `[dev]` plus playwright 1.65.3, node 24.22.1, load
+  26-46 from other sessions). Browser files, serially: series 5, gui 4, console 1, layout 54
+  passed and 2 failed (the export count, since fixed and rerun: passed), peaks 2, recovery 5,
+  switch 2, compare 6, html 12, rxplot 43, structure3d 7 passed and 1 failed (passes alone,
+  under load), watch 53. Palette, watch-app and compare-UI python files: 189 passed. Not yet
+  run on the final tree: the full vitest, svelte-check, the fast suite, CI's lint and Vale,
+  `tests.reader_output`.
+
+  *For the record, found and left.* The new frame passes no `hasResult` to `<FileMenu>`, so
+  every fit export there reads "Run a fit first" (`Frame.svelte`, predates this branch). The
+  old page's File menu lists the series table, always disabled. The Map title cuts the axis
+  name at 1440 px (`SeriesMap.svelte:coord`). Seven old Series-tab features have no owning
+  task: renaming a label, ↑ ↓ reorder, the refit-mode select, ordering by gap, figure export
+  from Trends and Map, a member's own history tree, the iterations and cold-ratio columns
+  (inventory in the runner's scratch).
+
+  *Settled by Claude.* The second-walk column moved beside the first Rwp (his note on Q1);
+  its header reads "Second walk Rwp (%) · gap". The agreement check reports and refuses
+  nothing, comparing at 1e-6 (tier section). A header temperature fills only a newly staged
+  file without a coordinate, and renames only a default axis.
+
+  Next: run `/wp-handover` from this entry (code review, the generality judge on task 11's
+  check and action, the verify pass, lint and Vale, reader output, then mark #1949 ready).
+  Then Q5-Q10 wait on the maintainer; tasks 8/8a and 10 stay blocked.
 
 - **2026-12-01** (PR #1945, docs only) — Yue ruled Q4 in chat: Open in Refinement stays
   disabled, with its explanatory title, when the walk's first pattern is not the project's.
