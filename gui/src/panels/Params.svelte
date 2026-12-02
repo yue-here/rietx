@@ -283,7 +283,20 @@
     if (holdEdits.size) body.hold = Object.fromEntries(holdEdits);
     if (limitEdits.size) body.limits = Object.fromEntries(limitEdits);
     if (restraintEdits.size) body.restraints = Object.fromEntries(restraintEdits);
+    // a typed position rides in the same request (WP-2248): the server
+    // projects it onto the site's DOFs, and a site that cannot reach it
+    // refuses the whole Apply rather than what came after the rest landed
+    const positions = Object.fromEntries([...positionEdits].map(([atom, fields]) =>
+      [atom, ["x", "y", "z"].map((axis) =>
+        axis in fields ? Number(fields[axis]) : (byPath.get(`${atom}.${axis}`)?.value ?? 0))]));
+    if (positionEdits.size) body.positions = positions;
+    // a refused patch ran nothing, so nothing is echoed and every edit stays
+    if (!(await patch(body))) return false;
     if (Object.keys(values).length) say(`ref.set_values(${JSON.stringify(values)})`);
+    for (const [atom, xyz] of Object.entries(positions)) {
+      // no verb of this name exists: set on the site's dof.k, one node
+      say(`# ${atom} moved to ${JSON.stringify(xyz)}, set on its site's dof.k`);
+    }
     for (const [path, flag] of varyEdits) {
       say(`ref.set_vary(${JSON.stringify(path)}, ${flag ? "True" : "False"})`);
     }
@@ -297,36 +310,6 @@
       const args = [onStructure ? "structure=…" : "", onInstrument ? "instrument=…" : ""]
         .filter(Boolean).join(", ");
       say(`ref.edit(${args})  # limits and restraints`);
-    }
-    const needsPatch = Object.keys(values).length || varyEdits.size || holdEdits.size
-      || limitEdits.size || restraintEdits.size;
-    if (needsPatch) {
-      if (!(await patch(body))) return false;
-      // landed: a retry after a refused position below must not send these
-      // again (an unhold of a path no longer held is refused)
-      edits = new Map();
-      varyEdits = new Map();
-      holdEdits = new Map();
-      limitEdits = new Map();
-      restraintEdits = new Map();
-    }
-    for (const [atom, fields] of positionEdits) {
-      const xyz = ["x", "y", "z"].map((axis) =>
-        axis in fields ? Number(fields[axis]) : (byPath.get(`${atom}.${axis}`)?.value ?? 0));
-      // no verb of this name exists: the server projects the position onto
-      // the site's DOFs and records a set_values node (WP-1215)
-      say(`# ${atom} moved to ${JSON.stringify(xyz)}, set on its site's dof.k`);
-      try {
-        await api.position(atom, xyz);
-      } catch (exc) {
-        // what landed before this changed the structure; the panel re-reads it
-        await load();
-        refusal = (exc as Error).message;
-        return false;
-      }
-      const next = new Map(positionEdits);
-      next.delete(atom);
-      positionEdits = next;
     }
     clearPending();
     // a limit, a restraint and a position change the structure as well as the

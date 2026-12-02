@@ -82,7 +82,7 @@ refusals, applied whole or not at all.
   the values and before the vary flags, as one `set_values` node for every moved atom; refused in
   the rehearsal like every other arm, naming the atom; `changed.positions` names the values set
   per atom. `structure_position` shares the projection. Server tests.
-- [ ] Client: both `Params.svelte` and `panels/Model.svelte` send the positions in the PATCH;
+- [x] Client: both `Params.svelte` and `panels/Model.svelte` send the positions in the PATCH;
   the console echoes only what landed. Vitest, svelte-check, the dist rebuilt.
 - [ ] A browser test: the reproduction above, with real clicks, finds nothing applied after the
   refusal.

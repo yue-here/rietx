@@ -188,3 +188,45 @@ describe("the Instrument dialog's Apply (WP-2229 review)", () => {
     expect(lines).toContain("# typed values dropped: instrument.geometry.axial_sl");
   });
 });
+
+describe("the Parameters Apply is one request (WP-2248)", () => {
+  /** A pending Biso and a pending y for atom 1, as a person leaves them. */
+  async function twoEdits(lines: string[]) {
+    app = mount(Params, { target: document.body, props: {
+      head: "n1", onmoved: () => {}, say: (_kind: string, line: string) => lines.push(line) } });
+    await settle();
+    const panel = app as any;
+    panel.restoreDraft({ edits: { "phases.0.atoms.1.biso": "0.77" }, vary: {}, hold: {},
+                         limits: {}, restraints: {},
+                         positions: { "phases.0.atoms.1": { y: "0.3" } } });
+    flushSync();
+    return panel;
+  }
+
+  it("sends the values and the typed position in one PATCH, the untyped axes stored", async () => {
+    const lines: string[] = [];
+    patchParams.mockResolvedValueOnce({ parameters: ROWS, n_free: 0, changed: {
+      positions: { "phases.0.atoms.1": { "phases.0.atoms.1.dof.0": -0.2 } } } } as any);
+    const panel = await twoEdits(lines);
+    expect(await panel.apply()).toBe(true);
+    expect(patchParams).toHaveBeenCalledTimes(1);
+    expect(patchParams.mock.calls[0][0]).toMatchObject({
+      values: { "phases.0.atoms.1.biso": 0.77 },
+      positions: { "phases.0.atoms.1": [0.5, 0.3, 0.5] } });
+    // the console repeats what landed: one set_values for the position's node
+    expect(lines.some((l) => l.includes("phases.0.atoms.1.dof.0")
+      && l.includes("phases.0.atoms.1 to"))).toBe(true);
+    expect(panel.draft()).toBeNull();
+  });
+
+  it("keeps every edit and echoes nothing when the PATCH is refused", async () => {
+    const lines: string[] = [];
+    patchParams.mockRejectedValueOnce(new Error("phases.0.atoms.1 moves only along [1 0 0]"));
+    const panel = await twoEdits(lines);
+    expect(await panel.apply()).toBe(false);
+    expect(patchParams).toHaveBeenCalledTimes(1);
+    expect(panel.draft()).toMatchObject({ edits: { "phases.0.atoms.1.biso": "0.77" },
+                                          positions: { "phases.0.atoms.1": { y: "0.3" } } });
+    expect(lines.filter((l) => l.startsWith("ref."))).toEqual([]);
+  });
+});
