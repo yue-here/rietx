@@ -26,9 +26,14 @@ import re
 from collections.abc import Sequence
 from typing import ClassVar, Literal
 
-from pydantic import Field, field_validator, model_validator
+from pydantic import Field, ValidationInfo, field_validator, model_validator
 
-from .common import Base, Parameter, _InheritsDeclaredDefaults
+from .common import (
+    Base,
+    Parameter,
+    _InheritsDeclaredDefaults,
+    reading_stored_document,
+)
 from .peak_equation import PeakEquation, check_level
 
 
@@ -1314,6 +1319,15 @@ class ParentCell(Base):
     strain: list[Parameter] = Field(default_factory=list)
 
 
+def repeated_labels(labels) -> list[str]:
+    """The labels that occur more than once, sorted (WP-2140)."""
+    seen: set[str] = set()
+    twice: set[str] = set()
+    for label in labels:
+        (twice if label in seen else seen).add(label)
+    return sorted(twice)
+
+
 class Phase(_InheritsDeclaredDefaults):
     """A crystalline phase: symmetry, cell, atoms, scale, sample broadening."""
 
@@ -1570,6 +1584,31 @@ class Phase(_InheritsDeclaredDefaults):
     # default) is exactly off: the cell refines as its own six parameters under
     # ``cell_constraints``, as every earlier version built it.
     parent_cell: ParentCell | None = None
+
+    @model_validator(mode="after")
+    def _labels_are_unique(self, info: ValidationInfo) -> "Phase":
+        """Every atom of a phase has its own label (WP-2140; Yue's ruling, 2026-11-09).
+
+        A rigid body, a series trajectory and the matching that carries holds,
+        ties and restraints through an edit (``twins.atom_moves``) each find an
+        atom by its label.  A label used twice names two atoms with one key,
+        and each lookup then picks one of them without saying which.  A stored
+        document opens anyway (:data:`~rietx.schemas.common.STORED_DOCUMENT`),
+        since a history written before this rule may hold one;
+        ``RefinementTree.load`` says so as ``HISTORY_LABELS_REPEATED``.
+        """
+        if not reading_stored_document(info):
+            self._refuse_repeated_labels()
+        return self
+
+    def _refuse_repeated_labels(self) -> None:
+        twice = repeated_labels(a.label for a in self.atoms)
+        if twice:
+            raise ValueError(
+                f"phase {self.name!r} uses the atom label(s) {twice} more than "
+                "once. Restraints, rigid bodies, a series and an edit find an "
+                "atom by its label, so give every atom of a phase its own label "
+                "(for example O1 and O2)")
 
     @model_validator(mode="after")
     def _bodies_name_their_atoms(self) -> "Phase":
@@ -1908,18 +1947,21 @@ class Phase(_InheritsDeclaredDefaults):
         return self
 
     @model_validator(mode="after")
-    def _valid_restraints(self) -> "Phase":
-        self._check_restraint_indices(every_kind=False)
+    def _valid_restraints(self, info: ValidationInfo) -> "Phase":
+        if not reading_stored_document(info):
+            self._check_restraint_indices()
         return self
 
-    def _check_restraint_indices(self, *, every_kind: bool) -> None:
+    def _check_restraint_indices(self) -> None:
         """Each restraint's atom indices name an atom of this phase.
 
-        Construction checks the bond, angle, planarity and torsion kinds it
-        always checked.  ``every_kind`` adds the tether and anti-bump kinds,
-        which :meth:`_check_atom_references` checks at an edit (WP-2121).  They
-        stay out of construction so that a saved history whose node holds
-        one, which an edit accepted before 1.12, still opens.
+        Checked for every kind at construction and again at an edit
+        (:meth:`_check_atom_references`; WP-2121, WP-2140).  A stored document
+        opens anyway (:data:`~rietx.schemas.common.STORED_DOCUMENT`): until
+        1.14 construction checked the bond, angle, planarity and torsion kinds
+        alone, so a saved history may hold a tether or anti-bump restraint an
+        edit accepted, and ``RefinementTree.load`` says so as
+        ``HISTORY_ATOM_REFERENCES_KEPT``.
         """
         n = len(self.atoms)
 
@@ -1929,8 +1971,7 @@ class Phase(_InheritsDeclaredDefaults):
                     f"phase {self.name!r} restraint references {label}={idx}, "
                     f"but the phase has {n} atom(s) (indices 0..{n - 1})")
 
-        pairs = ((BondRestraint, TetherRestraint, AntiBumpRestraint) if every_kind
-                 else (BondRestraint,))
+        pairs = (BondRestraint, TetherRestraint, AntiBumpRestraint)
         for r in self.restraints:
             if isinstance(r, pairs):
                 check(r.atom_i, "atom_i")
@@ -1953,7 +1994,8 @@ class Phase(_InheritsDeclaredDefaults):
         caller builds the structure it hands to ``Refinement.edit`` (WP-2121).
         Raises ``ValueError`` naming the first record that no longer fits.
         """
-        self._check_restraint_indices(every_kind=True)
+        self._refuse_repeated_labels()
+        self._check_restraint_indices()
         self._bodies_name_their_atoms()
         self._modes_cover_the_atoms()
 
@@ -1991,13 +2033,20 @@ class Structure(Base):
 
     phases: list[Phase]
 
+    @model_validator(mode="after")
+    def _value_restraints_valid(self, info: ValidationInfo) -> "Structure":
+        if not reading_stored_document(info):
+            self._value_restraints_name_atoms_it_has()
+        return self
+
     def _value_restraints_name_atoms_it_has(self) -> None:
         """A ``ValueRestraint`` path on an atom names a phase and an atom this structure has.
 
         The path is a whole-model dot-path, so only the structure can check it;
         a path on an atom it lacks failed only at the next fit (WP-2121).  Run
-        by :meth:`_check_atom_references`, never at construction, for the
-        reason :meth:`Phase._check_restraint_indices` gives.
+        at construction and by :meth:`_check_atom_references`, and skipped in a
+        stored document for the reason :meth:`Phase._check_restraint_indices`
+        gives (WP-2140).
         """
         for phase in self.phases:
             for r in phase.restraints:
