@@ -396,7 +396,7 @@ def test_a_cold_pawley_probe_partitions_before_it_scores(truth):
     intensities to carry, so it partitions the data as the Le Bail probe
     does.  Scored at the flat start instead, the 0.02° zero shift's column
     is drawn on equal-height peaks and χ²_red, which sets the noise floor,
-    rises many times over (14x on FAP, 13x on NAC, where the list came back
+    rises many times over (9x on FAP, 14x on NAC, where the list came back
     empty and read as a converged fit)."""
     r, data = _refinement(truth, free=("instrument.background.*",))
     r.instrument.zero_shift.value = 0.02

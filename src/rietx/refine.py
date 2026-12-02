@@ -4982,7 +4982,7 @@ class Refinement:
             # Le Bail one does.  A fit solves its flat start (WP-2062); the
             # probe solves nothing, so at that start every candidate's column
             # is drawn on equal-height peaks and χ²_red, which sets the noise
-            # floor, is 10-14x the partitioned one: cold on FAP and NAC it
+            # floor, is 9-14x the partitioned one: cold on FAP and NAC it
             # returned no suggestion at all, which reads as a converged fit.
             if mode == "lebail" or (mode == "pawley" and not carried):
                 model.lebail_update(table.decode(table.x0()),
