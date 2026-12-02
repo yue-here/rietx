@@ -27,11 +27,14 @@ const diff = vi.fn(async (a: string, _b: string) => (a === "n0001"
   ? { diff: { "phases.0.atoms.3.biso": [0.5, null], "phases.0.scale": [2, 1] } }
   : { diff: { "phases.0.scale": [2, 1], "phases.0.cell.a": [9.37, 9.38] } }));
 const checkout = vi.fn(async (_id: string) => ({}));
+const annotate = vi.fn(async (_id: string, _body: unknown) => ({}));
+/** the head the history route answers with, moved by a test that needs it */
+const served = { head: "n0004" };
 
 vi.mock("../api", () => ({
   ApiError: class extends Error {},
   api: {
-    history: async () => ({ head: "n0004", n_nodes: NODES.length, nodes: NODES }),
+    history: async () => ({ head: served.head, n_nodes: NODES.length, nodes: NODES }),
     historyDiff: (a: string, b: string) => diff(a, b),
     historyCurves: async () => new ArrayBuffer(0),
     params: async () => ({ parameters: [
@@ -39,6 +42,7 @@ vi.mock("../api", () => ({
       { path: "phases.0.cell.a", value: 9.38, vary: true, lo: 0, hi: "Infinity", tie: null, locked: false },
     ], n_free: 2 }),
     checkout: (id: string) => checkout(id),
+    annotate: (id: string, body: unknown) => annotate(id, body),
   },
 }));
 
@@ -72,6 +76,8 @@ afterEach(() => {
   document.body.innerHTML = "";
   diff.mockClear();
   checkout.mockClear();
+  annotate.mockClear();
+  served.head = "n0004";
 });
 
 describe("the History tab", () => {
@@ -252,6 +258,49 @@ describe("the History tab", () => {
     expect(document.querySelector('aside[aria-label="Compare values"]')).toBeNull();
     expect(text(document.querySelector('aside[aria-label="Node details"] .dth'))).toBe("n0002 stage_n0002");
     expect(calls.said).toEqual([]);
+  });
+
+  it("reads the diff again when Compare values… is chosen twice on one node", async () => {
+    open();
+    await settle();
+    const choose = async () => {
+      const row = document.querySelector('[data-node="n0002"]')!;
+      row.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 40, clientY: 40 }));
+      await settle();
+      (document.querySelector('[role="menu"] [role^="menuitem"]') as HTMLElement).click();
+      await settle();
+    };
+    await choose();
+    await choose();
+    expect(diff).toHaveBeenCalledTimes(2);
+    const pane = document.querySelector('aside[aria-label="Compare values"]')!;
+    expect(pane.querySelectorAll("tbody tr").length).toBe(2);
+  });
+
+  it("closes the diff when its node becomes current, rather than diff it with itself", async () => {
+    open();
+    await settle();
+    const menuOn = async (id: string) => {
+      const row = document.querySelector(`[data-node="${id}"]`)!;
+      row.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 40, clientY: 40 }));
+      await settle();
+    };
+    await menuOn("n0002");
+    (document.querySelector('[role="menu"] [role^="menuitem"]') as HTMLElement).click();
+    await settle();
+    expect(document.querySelector('aside[aria-label="Compare values"]')).not.toBeNull();
+    // the head moves onto the diffed node; a note's reload reads it
+    served.head = "n0002";
+    await menuOn("n0001");
+    ([...document.querySelectorAll('[role="menu"] [role^="menuitem"]')]
+      .find((el) => text(el) === "Note…") as HTMLElement).click();
+    await settle();
+    document.querySelector("form.ask")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    await settle();
+    expect(annotate).toHaveBeenCalled();
+    expect(document.querySelector('aside[aria-label="Compare values"]')).toBeNull();
+    expect(text(document.querySelector('aside[aria-label="Node details"] .dth'))).toBe("n0002 stage_n0002current");
+    expect(diff).not.toHaveBeenCalledWith("n0002", "n0002");
   });
 
   it("offers no value diff on the current node, which would be empty", async () => {

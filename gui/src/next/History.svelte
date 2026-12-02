@@ -85,25 +85,32 @@
   let diffOf = $state<string | null>(null);
   let against = $state<string | null>(null);
   let diff = $state.raw<Record<string, Array<number | string | null>> | null>(null);
+  /** The pair the drawn rows answer, which the table's header names: until a
+   *  new pair's answer arrives, the rows are still the old pair's. */
+  let pair = $state<[string, string]>(["", ""]);
   let diffError = $state("");
   let query = $state("");
   const other = $derived(against ?? current);
   const drows = $derived(diff ? diffRows(diff, query) : []);
   let diffing = 0;
 
-  // a node the history no longer holds, after another project opened
+  // a node the history no longer holds, after another project opened; and a
+  // diffed node made current, whose diff against itself would be empty
   $effect(() => {
-    if (!payload) return;
+    if (!payload) {
+      if (diffOf) closeDiff();
+      return;
+    }
     if (picked && !byId.has(picked)) picked = null;
     if (against && !byId.has(against)) against = null;
-    if (diffOf && !byId.has(diffOf)) closeDiff();
+    if (diffOf && (!byId.has(diffOf) || diffOf === other)) closeDiff();
   });
 
   // the pair re-reads when either side changes, or the current node moves
   $effect(() => {
     const a = diffOf, b = other;
     void payload;
-    if (a && b) void loadDiff(a, b);
+    if (a && b && a !== b) void loadDiff(a, b);
   });
 
   async function loadDiff(a: string, b: string) {
@@ -112,6 +119,7 @@
       const answer = await api.historyDiff(a, b);
       if (seq !== diffing) return;
       diff = answer.diff;
+      pair = [a, b];
       diffError = "";
     } catch (exc) {
       if (seq !== diffing) return;
@@ -122,12 +130,15 @@
 
   /** The diffed node is picked too, so × returns to its details. */
   function openDiff(node: HistoryNode) {
+    const same = diffOf === node.id && against === null;
     picked = node.id;
     diffOf = node.id;
     against = null;
     diff = null;
     diffError = "";
     query = "";
+    // the same pair again changes no state the effect reads, so it asks here
+    if (same && current && current !== node.id) void loadDiff(node.id, current);
   }
 
   function closeDiff() {
@@ -369,14 +380,15 @@
     {#if diffError}
       <p class="muted dvm">{diffError}</p>
     {:else if diff}
-      <p class="muted dvm">{diffMetrics(a, byId.get(other ?? "") ?? null, drows.length, DIFF_CAP)}</p>
+      <p class="muted dvm">{diffMetrics(byId.get(pair[0]) ?? null, byId.get(pair[1]) ?? null, drows.length,
+        DIFF_CAP)}</p>
       <div class="dscroll">
         <table class="dtab">
-          <thead><tr><th>Parameter</th><th class="num">{diffOf}</th><th class="num">{other}</th>
+          <thead><tr><th>Parameter</th><th class="num">{pair[0]}</th><th class="num">{pair[1]}</th>
             <th class="num">Δ</th><th class="num">Δ %</th></tr></thead>
           <tbody>
             {#each drows.slice(0, DIFF_CAP) as r (r.path)}
-              <tr><td class="mono path" title={r.path}>{r.path}</td>
+              <tr><td class="mono path" title={r.path}><span>{r.path}</span></td>
                 <td class="num mono muted">{formatSide(r.path, r.a)}</td>
                 <td class="num mono">{formatSide(r.path, r.b)}</td>
                 <td class="num mono">{formatDelta(r.path, r.delta)}</td>
@@ -781,9 +793,14 @@
     text-align: right;
   }
 
-  .dtab .path {
+  /* a table cell ignores max-width, so the span carries it; the path gives
+     from its left, drawn rtl so its leaf survives (gui/CLAUDE.md, WP-1217) */
+  .dtab .path > span {
+    display: block;
     max-width: 30ch;
     overflow: hidden;
     text-overflow: ellipsis;
+    direction: rtl;
+    text-align: left;
   }
 </style>
