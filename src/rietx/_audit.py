@@ -5607,6 +5607,35 @@ ROWS: tuple[Row, ...] = (
         grounds=("B2 option 2: the difference step of the test that keeps the moment sizes' "
                  "esds free of the stopping-point artefact (ruled 2026-10-19)."),
         approved="2026-10-19"),
+    Row("rietx.optimize.least_squares._STRAIN_TANGENT_FLOOR", "constant", tier=3, value=0.0001,
+        evidence=("WP-2317: _strain_tangent reads a reflection's sigma^2 as no less than this "
+                  "times the Stephens block's largest |sigma^2| (floored at 1), so a reflection "
+                  "on the cone's face keeps a finite column. Synthetic case: test_lm_solver's "
+                  "cusp toy, in this per-block form, stops 38 % above its minimum with no floor "
+                  "and reaches it at 1e-9 to 1e-2 with or without an interior row; "
+                  "test_jacobian's on-face test keeps every column finite. Two families, "
+                  "development data, macOS arm64. The user's large-cell Pawley fits: on "
+                  "contributor 5, before the landing rule, 1e-9 and 1e-6 ended at a chi2 above main's, 1e-5 to 3e-4 "
+                  "below it, 1e-3 and 1e-2 above. Brucite + Stephens (CPD round-robin, lab "
+                  "X-ray), five starts 1e-14 apart at the shipped state: 1e-4 and 3e-4 one "
+                  "answer (chi2 to 2e-11, spread 5.6e-10 against main's 2.7e-9, 0.9e-6 esd "
+                  "between starts), 1e-3 a chi2 5.2e-4 higher. The floor's form: every floor "
+                  "scaled per reflection (by its own terms' sum, alone or the smaller of that "
+                  "and this one) ended contributor 5 at a chi2 1.1 % above this one; the "
+                  "smaller-of form gave brucite's first block column 3e10 times its central "
+                  "difference. The cost of the per-block form is a low-order reflection well "
+                  "inside the cone in its own terms reading the floor (strict xfail in "
+                  "test_jacobian). Esds: the column is the covariance's too. At brucite's "
+                  "answer, 7 of 43 reflections sit on the face, where no derivative exists, so "
+                  "a central difference is no reference there; against main's secant at the "
+                  "same point the S esds read 1e4, 10, 0.87 and 0.96 times, the secant's "
+                  "scaling with the forward-difference step and this column's with the floor. "
+                  "On the user's fits the branch's reported S esds run 1.0-2.2 times main's in "
+                  "median, one term 1.3e4 times. Held-out family: none measured"),
+        grounds=("A numerical setting in a derivative no refiner has a view on (no program "
+                 "holds the cone, docs/practice.md); rietx's own value, inside the window "
+                 "measured on two families."),
+        approved="2026-12-01", approved_by="checked"),
     Row("rietx.optimize.least_squares.TIED_BOUND_MARGIN", "constant", tier=3, value=1e-09,
         evidence=("arithmetic against lm._POLISH_FEASIBLE (1e-10), the most an accepted step "
                   "leaves a row, so the write-back's exact bound check never meets a held tied "
@@ -5678,6 +5707,39 @@ ROWS: tuple[Row, ...] = (
                  " a synthetic case reaches 1e-10, since an arm that changes nothing measures nothing (the"
                  " ruling of 2026-11-05); that case is owed."),
         approved="2026-10-23"),
+    Row("rietx.optimize.lm.INTERIOR_FRACTION", "constant", tier=3, value=0.5,
+        evidence=("the fraction-to-the-boundary rule of Coleman & Li (1996) SIAM J. Optim. 6, "
+                  "418 and Nocedal & Wright (2006) section 16.6 and 19.2, whose value close to 1 "
+                  "(0.995, scipy's TRF, checked in scipy/optimize/_lsq/trf.py) assumes a residual "
+                  "smooth up to the face; a Stephens cone row is a sqrt, whose tangent predicts "
+                  "the width after a step to 1 - f of the slack as 1 - f/2 against sqrt(1 - f): "
+                  "6 % off at 0.5, 7x off at 0.995 (arithmetic). No synthetic case separates "
+                  "the fraction: the cusp toy in test_lm_solver is reached by the tangent floor "
+                  "alone. Two families, both development data, WP-2317 "
+                  "(macOS arm64): the user's large-cell Pawley fits on a synchrotron capillary "
+                  "(two 41 deg fits, one laboratory), and brucite + Stephens, the CPD "
+                  "round-robin's lab X-ray pure phase. The value was chosen on the user's second "
+                  "fit: 0.995 ran its Stephens stage to the 400-evaluation cap, 0.9 and 0.75 "
+                  "stopped slow_descent at 129-130, 0.5 on the shift test at 31 (main: "
+                  "slow_descent at 157), every reported parameter within 0.08 esd of main's. "
+                  "The first fit took 12-17 evaluations at every value against main's 117, its "
+                  "S terms 3.9 esd and cells 0.36 esd from main's at a chi2 0.53 % lower (main "
+                  "stops short of the minimum there). Brucite gives one answer at 0.25-0.995 to "
+                  "2e-7 in Rwp, 0.25 at 4x the wall. At the shipped state (floor 1e-4, "
+                  "landing): contributor 5 took 23, 28 and 35 evaluations at 0.5, 0.75 and 0.9 "
+                  "to one Rwp, contributor 1 12-13 at each; brucite five starts gave one "
+                  "answer at all three (chi2 to 3e-9; 295-296 evaluations, main 327). Suite "
+                  "Stephens fits against main, two runs each: none worse than 1e-4 in Rwp; "
+                  "slower: the cone test's Pawley fit 19 to 27 evaluations and one acridine IX "
+                  "perturbed start 78 to 86; faster: the hexagon arm 180 to 96, the known "
+                  "answer 103 to 86, brucite 327 to 295. A row the step for the box alone takes past "
+                  "its face by at least its slack lands on it (the sqrt model's own minimum is "
+                  "there). Held-out family: none measured. Acts only on a LinearInequality declared "
+                  "interior, the Stephens cone"),
+        grounds=("A solver step rule no refiner has a view on, and no program holds the cone "
+                 "(docs/practice.md); rietx's own value, since the practice it adapts sets one "
+                 "for smooth residuals only."),
+        approved="2026-12-01", approved_by="checked"),
     Row("rietx.optimize.lm._CONVERGED_RUNS", "constant", tier=3, value=3,
         evidence=("Coelho (2018) J. Appl. Cryst. 51, 428 stops its NIST, Rosenbrock and AntiBump runs at an "
                   "absolute |dS| under 1e-6 or 1e-7 for three consecutive iterations, and warns that "
