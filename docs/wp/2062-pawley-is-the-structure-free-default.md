@@ -636,6 +636,30 @@ green, and no ranking or class decision on the acceptance suites lost.
 
 ## Handover log
 
+- **2026-12-02** — rule 5 tested and dropped; the worked default fits Pawley first.
+
+  Fitting Pawley on a low-angle range and holding that profile over the full range gave
+  wrong high-angle widths and moved the cell on all three patterns tried. Refitting the
+  full range from the low-range answer only matched a one-go fit, so Yue dropped the rule
+  for now. The skill's worked example, the block an agent copies, now follows rule 4: it
+  fits Pawley first and holds the profile for Rietveld.
+
+  *Done.* `b19b09082` (rule 5 measured, numbers in the 2026-12-01 entry's *Measured*),
+  `db1da6a82` (rule 5 dropped on Yue's ruling, § Decisions; rules 6-22 renumbered 5-21
+  with their references and the worked example's comments), `6442bf2f3` (§10 fits Pawley
+  first, mirrored in `examples/skill_worked_default.py`; the stop conditions renumbered
+  22-24). PR body updated. SKILL.md 2 474 words.
+
+  *Measured* (`[dev]`, darwin/arm64). The worked default on FAP: Rwp 0.0934 against 0.0933
+  without the Pawley step. The full suite on `e15c232a1` (stale, not quotable): 1 failed,
+  17 093 passed, 479 skipped, 47 xfailed, 1 xpassed; the failure,
+  `test_1374_cases_monoclinic_all_systems_finds_the_cell`, passed alone in 33 s, and it ran
+  beside this session's comparison scripts. Skill, example and docs checks: 464 passed,
+  1 skipped.
+
+  *Next*: the 2026-12-01 entry's items 1 and 2, then its item 4 (the uncalibrated-widths
+  warning that a held profile no longer carries).
+
 - **2026-12-01** — the skill's half of site C, and Pawley's Le Bail seed removed (session
   began 2026-11-30; paused mid-handover, PR open as a draft).
 
