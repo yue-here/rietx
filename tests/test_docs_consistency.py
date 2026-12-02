@@ -1061,6 +1061,7 @@ RULINGS = ROOT / "docs" / "rulings.md"
 RULINGS_CEILING_BYTES = 20_000
 _RULING_ENTRY = re.compile(r"^- \*\*\d{4}-\d{2}-\d{2}", re.MULTILINE)
 _QUOTE = re.compile(r'"([^"\n]+(?:\n[^"\n]+)*)"')
+_CODE_SPAN = re.compile(r"`[^`]*`")  # `kind="x"` is code, not his words
 
 
 def _plain(text: str) -> str:
@@ -1103,8 +1104,12 @@ def test_each_ruling_quote_is_found_at_its_source():
             if "(recorded here)" not in entry:
                 problems.append(f"{head}: no source file linked, and not marked (recorded here)")
             continue
+        prose = _CODE_SPAN.sub("", entry)
+        if prose.count('"') % 2:
+            problems.append(f"{head}: an odd number of quote marks pairs the wrong spans")
+            continue
         bodies = [_plain(p.read_text(encoding="utf-8")) for p in sources]
-        for quote in _QUOTE.findall(entry):
+        for quote in _QUOTE.findall(prose):
             if not any(_plain(quote) in body for body in bodies):
                 problems.append(f"{head}: quote not found at its source: {quote[:60]!r}")
     assert not problems, "docs/rulings.md:\n" + "\n".join(problems)

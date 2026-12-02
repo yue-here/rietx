@@ -82,7 +82,11 @@ Each part names its prose cost. "Step-only" means read only by the step that nee
    words, area, scope (which sibling cases it covers), link. Written when he rules,
    backfilled once from the ~270 markers in docs and the memory rulings. A test requires
    each new "Ruled by Yue" marker to have a row. *Prose:* step-only (the checker and a
-   session bringing a call read it).
+   session bringing a call read it). *As built, 2026-12-02 (superseded in part):* the
+   register holds standing rulings only, about 40 of some 500 markers. A ruling about one
+   WP's own options stays in that WP, and a rulebook that states its own rulings gets one
+   pointer. The marker test became a test that each quote is found at its source, plus a
+   20 KB cap, since a marker cannot say whether its ruling is standing.
 3. **Rulebook cleanup → WP-2009.** No input from here: the hindcast measured no gain from
    DESIGN's purpose paragraph in the always-loaded file, so it stays out. Rule 1's "the
    data" becomes "this pattern's data" (a replacement, untested: its case had leaked).
