@@ -1,6 +1,6 @@
 # WP-2245 — the Pattern graph's empty difference axis and its blank right margin
 
-Milestone: gui-overhaul · Status: 🔄 2026-11-24 — both fixes landed (PR #1822); two visual questions wait on the maintainer
+Milestone: gui-overhaul · Status: 🔄 2026-12-02 — the legend lies on the plot and the √ foot reads 0 (PR #1946); question 3, where the phase labels sit, waits on the maintainer
 Depends on: —
 Priority: P3 2026-11-24 — two defects on the graph every refinement opens on
 
@@ -53,10 +53,23 @@ No open WP owned the graph: WP-2216 built it and is closed, and the open GUI WPs
 - [x] 3. The `/next` plot area meets the legend gutter; a `/next` browser case; the dist
   rebuilt.
 - [x] Skill: none. The agent skill drives the Python API, never the GUI.
+- [x] 4. Question 1 as ruled: below some pane width the legend moves into the plot and the
+  gutter's width goes to the data. Draw the width and the in-plot legend, whole window with the
+  region boxed, and bring them to the maintainer before building. Superseded in part
+  2026-12-02: Yue restated that day that the legend goes back onto the plot, at every width, so
+  the plainest in-plot legend was built and its arrangement is § Questions 3.
+- [ ] 5. Question 1's follow-up: the legend takes too much space at every width, so draw ways to
+  shrink it further and bring them to the maintainer. Each option must keep every phase's row
+  of reflection tick marks easy to tell apart. Yue expects more choices to come out of this
+  ("there will be some other choices too").
+- [x] 6. Question 2 as ruled: label the foot 0. Change `decadeSplits` in both copies of
+  `rxplot.mjs`, with a browser case for the foot label. Only the GUI's copy has `decadeSplits`:
+  today's copy takes `sqrtSplits`, whose foot already reads 0 (2026-12-02).
 
 ## Questions
 
-For the maintainer, not settled here:
+For the maintainer, not settled here. Questions 1 and 2 are ruled (§ Rulings). Question 3 is
+open.
 
 1. **The gutter beside a lone label.** Before a fit, and through the series workflow, the
    gutter holds only "Observed", so 112 px of the pane stays blank beside the plot: 18 % of a
@@ -65,6 +78,74 @@ For the maintainer, not settled here:
 2. **The √ axis's floor label.** The √ axis labels 1 at its foot, where the value is all but
    zero, and skips 2 to 200 when the pattern reaches 10⁵ counts, so the foot reads "500, 1".
    Options: keep the prototype's rule; or label the foot 0.
+3. **Where the phase labels sit on the plot** (open, 2026-12-02). The legend now lies on the
+   plot at every width. The curves' labels sit in one key at the main pane's top right. Each
+   phase's label sits at the left end of its own row of reflection ticks, on the plot's ground
+   at 85 % opacity, so a row is still told apart by where it is. The label covers that row's
+   first 60 to 90 px of ticks. On the nac example at a 1000 px window the fitted range (2-24°)
+   is about 140 px wide, and the two labels (84 and 61 px) cover most of its ticks. Zoomed onto
+   14-17°, the first label hides the ticks of the two strong peaks at 14.3° and 14.4°. Options:
+   - keep the labels at the left end of each row (built);
+   - set them in the empty tick-label column left of the tick band, which prints no y labels:
+     each row keeps its label beside it and no tick is covered, but the column holds about
+     65 px, so a name longer than about six characters ends in an ellipsis;
+   - list the phases in the key, each with its tick drawn in its own colour, in row order: no
+     tick is covered, and a row is matched by colour and order rather than by place;
+   - put the label at the right end of each row, where it covers the high-angle ticks instead.
+
+   Smaller visual choices left open in the build: the key keeps a blank row for the Preview
+   label, so a preview arriving moves no label, and inside a box that row reads as a gap; the
+   key's corner (top right) and its see-through ground; and whether a wide pane brings the
+   gutter back, since question 1's ruling said "below some pane width" and the restatement of
+   2026-12-02 said the legend goes onto the plot without one. The key holds one width, 112 px,
+   whatever it lists, so a compared node's longer name arriving moves no label in it. The
+   Difference label moved into the key: in the gutter it sat beside its own pane, centred on
+   the trace's zero line (the maintainer's look of 2026-11-21, item 2). And a label on the
+   plot takes the pointer it covers, so a drag, a wheel zoom or a peak click starting under
+   the key or a phase label does nothing.
+
+### Rulings
+
+- **Question 1, 2026-12-01, the maintainer: drop to an in-plot legend below some pane width**
+  (ruled by Yue on the 2026-12-01 questions page). A narrow pane gives the gutter's width to the
+  data, and the labels sit inside the plot. Keeping the ruled 112 px width and narrowing the
+  gutter to its longest label were the other options. Yue's note: "I think we should go
+  further: the legend does take up way too much space. We should be careful about this
+  though—I'd like to ensure that e.g. tickmarks can still be easily identified. there will be
+  some other choices too". Tasks 4 and 5 carry the ruling and the follow-up.
+- **Question 2, 2026-12-01, the maintainer: label the foot 0** (ruled by Yue 2026-12-01 (chat),
+  after the practice brief below). Keeping the prototype's 1 at the foot was the other option.
+  Grounds: every program and library read labels the foot of a √ axis 0. Task 6 carries it.
+
+### Question 2's practice brief (ruled 2026-12-01; practice survey 2026-12-01)
+
+The rows and sources are in `docs/practice.md` § The foot of a square-root intensity axis.
+
+*What practice does.* GSAS-II 5.8.4 plots √I itself, titles the plot "√I for …" and labels the
+axis "√Intensity", so its ticks are values of √I and the foot reads 0 (`GSASIIpwdplot.py`,
+read in the source). matplotlib's function scale, the documented way to draw a √ axis there,
+takes the linear axis's tick rule: evenly spaced data values, with 0 at the foot when the data
+starts at 0. d3's `scaleSqrt` does the same, since its ticks are the linear scale's ticks over
+the data range. WinPLOTR offers a SQRT y scale (its news file, June 2014), but how it labels was
+not found. Neither was TOPAS's or Profex's.
+
+*How settled.* Every program and library read labels the foot 0. None labels 1, 2 and 5 times
+each power of ten on a √ axis. That rule belongs to a log axis, where 1 is a real value and 0
+cannot be drawn. On a √ axis 0 is drawn like any other value.
+
+*Which option it supports.* Label the foot 0.
+
+*Recommendation: label the foot 0. A clear call.* The crux is what the reader takes from the
+lowest label. Under the prototype's rule a "1" sits 0.3 % of the axis height above 0 on a
+pattern reaching 10⁵ counts, so the label names a value the eye cannot tell from zero. Every
+source read puts 0 there. What would flip it: a √ axis whose foot is not 0, such as one zoomed
+to start above zero, where the lowest label should name the lowest value in view.
+
+Not in the question, and noted for the maintainer: the labels above the foot differ too.
+GSAS-II spaces them evenly in √I. matplotlib and d3 space them evenly in counts, which crowds
+them toward the top of a √ axis (0, 20000, 40000 and so on sit at 0, 45, 63, 77, 89 and 100 %
+of the height). The prototype's 1-2-5 rule spreads them more evenly on screen than those two
+libraries do. Only its foot label is in question.
 
 ## Acceptance
 
@@ -80,6 +161,85 @@ node --test tests/rxplot.test.mjs tests/watch_core.test.mjs tests/compare_core.t
 WP-2216 (the Pattern graph at `/next`), WP-1461 (the chart module), WP-2243's look of 2026-11-23.
 
 ## Handover log
+
+- **2026-12-02** — the legend lies on the plot, and the √ axis's foot reads 0 (PR #1946)
+
+  The Pattern graph at `/next` has no legend gutter any more. Its 112 px went to the data, and
+  the legend now lies on the plot: the curves' labels in one key at the main pane's top right,
+  and each phase's label at the left end of its own row of reflection ticks, so a row is still
+  told apart by where it is. The √ intensity axis now reads 0 at its foot where it read 1. Both
+  follow Yue's rulings of 2026-12-01; he restated on 2026-12-02 that the legend goes back onto
+  the plot. Where the phase labels should sit is a new visual question (§ Questions 3): at a
+  1000 px window on the nac example they cover most of the fitted range's ticks.
+
+  *Done.*
+
+  - `Pattern.svelte`: the gutter, its 25 px overhang and the `padRight` plumbing behind them
+    (`pattern.ts`, `rxplot.d.ts`, the GUI's `rxplot.mjs`) are gone; the plot keeps uPlot's own
+    right padding. `layout` splits the legend into `key` (the curves, the difference among them,
+    the Preview slot and a compared node) and `rows` (one per phase, placed on its tick row).
+    The key is 112 px wide whatever it lists, sits on the plot's ground at 85 % opacity, and
+    only its controls take the pointer. The Show choice sits in the key under the labels.
+  - The GUI's `rxplot.mjs`: `decadeSplits` takes `zero`, true on a √ axis, and puts 0 at a foot
+    at or under 0; the gap test then drops the 1. A log axis keeps 1. Today's copy has no
+    `decadeSplits`: its `sqrtSplits` already reads 0 at the foot.
+  - `gui/STYLE.md` § Plots: the legend rule now says the labels lie on the plot, its
+    arrangement marked provisional.
+  - Tests: `test_the_gui_copys_sqrt_axis_labels_its_foot_0` in `tests/test_rxplot_browser.py`
+    (serves the GUI's copy at `/next/rxplot.mjs`; failed on the unfixed code, reading 1, 500,
+    2k); `test_the_legend_lies_on_the_plot_and_an_empty_pane_labels_nothing` replaces the
+    gutter test in `tests/test_gui_layout_browser.py`; `test_each_phase_label_sits_on_its_own_row_of_ticks`
+    is new there; the slider test now holds the key's labels still while the Show choice
+    arrives; the `.gutter` selectors became `.legend`.
+  - `/code-review high --fix` found four things, all taken: the key widened when a longer
+    label arrived and moved every label in it (now one width); its padding and the hidden
+    Preview slot took the pointer; question 3 did not say the Difference label left its pane;
+    a docstring overstated when the 1 is dropped.
+  - Not generalised: the Series trends chart (`SeriesTrends.svelte`) keeps its own right-hand
+    legend gutter. The rulings were about the Pattern graph, so its gutter waits on question 3.
+
+  *Measured* (`.venv` `[dev]` plus playwright, macOS arm64, Python 3.12.10, node v24.22.1;
+  load average 4-7 from other sessions).
+
+  - On the final tree (main had not moved since the branch was cut): vitest 73 files, 1090
+    tests passed; svelte-check 512 files, 0 errors; `node --test` over `rxplot`, `watch_core`
+    and `compare_core`, 77 passed; the dist rebuilt to no diff.
+  - Every `tests/*_browser.py` file, `-n 4 --dist loadgroup`: 199 passed. The run before the
+    review's fixes had 198 passed and 1 failed, `test_structure3d_browser.py`'s WebGL draw,
+    which no change here touches and which passed in the second run.
+  - The GUI's python tests and `test_docs_consistency.py` (`test_gui_*.py` less the browser
+    files, `-m "not slow"`): 445 passed, 1 skipped.
+  - The CI lint job's steps run locally: ruff, ruff format on the tutorials, `skill_caps`,
+    `skill_surface`, `audit_delta`, `code_references --delta`, `rulebook_limits`, all exit 0;
+    Vale 0 errors (295 warnings, none on a file this branch touches). `tests.reader_output`
+    exit 0. The fast and full suites were not run: the change is the GUI's drawing alone.
+  - Added tests: 3 browser cases (1 in `test_rxplot_browser.py`, 2 in
+    `test_gui_layout_browser.py`, one of them replacing the gutter case), so the browser
+    count grows by 2 against main. None runs in CI, which installs no playwright.
+
+  *Screenshots* (`~/.cache/ghostshift/rietx/wp-2245/shots/`, red boxes round the key and the
+  phase labels, whole window): `after-{nac,qarr}-{light,dark}-{1440,1000}.png`, and the same
+  with `-zoom` for a zoom onto 14-17° (nac) and 55-70° (qarr: corundum, fluorite and zincite
+  from the QPA round robin's cpd-1a). Made by `probe.py` beside them.
+
+  *Gotchas.* The legend renders only once the chart has published its geometry, so a test
+  waits on `.legend .gut`. A box hung from its right edge and fitted to its contents moves
+  every label in it when a wider one arrives.
+
+  *Generality.* Not dispatched: no change to `_audit.py`, and no threshold, fallback chain or
+  data correction. The rules added are about drawing.
+
+  Next: Yue answers § Questions 3 (where the phase labels sit, and the smaller choices under
+  it). Task 5, drawing ways to shrink the legend further, follows from that answer. With both,
+  this WP closes.
+
+- **2026-12-01** (PR #1945, docs only) — Yue ruled question 2 in chat: the √ axis's foot is
+  labelled 0. Task 6 builds it.
+
+- **2026-12-01** (PR #1939, docs only) — Yue answered question 1 on the 2026-12-01 questions page:
+  the legend moves into the plot below some pane width, and the legend should shrink further while
+  each phase's tick marks stay easy to tell apart. Tasks 4 and 5 hold both, to be drawn before
+  they are built. Question 2 came back as "best practice?", and its brief now waits on him.
 
 - **2026-11-24** — both defects fixed; two visual questions wait on the maintainer (PR #1822)
 
