@@ -1204,6 +1204,22 @@ def test_a_narrow_window_stacks_the_graphs_over_the_model(browser, gui):
     _frames(page)
     assert abs(_box(page, "section.model")["height"] - tall["height"]) <= 1
 
+    # a dragged height never squeezes the graphs under their floor afterwards:
+    # drag the grip to the top bar, open the Console, shorten the window
+    grip = _box(page, "section.model > .grip")
+    x, y = grip["x"] + grip["width"] / 2, grip["y"] + grip["height"] / 2
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(x, 40, steps=8)
+    page.mouse.up()
+    page.locator("footer.statusbar > button.console").click()
+    page.set_viewport_size({"width": 700, "height": 650})
+    _frames(page)
+    assert _box(page, "section.graphs")["height"] >= 199, _box(page, "section.graphs")
+    page.locator("footer.statusbar > button.console").click()
+    page.set_viewport_size({"width": 700, "height": 900})
+    _frames(page)
+
     # the threshold is the floors' sum: one pixel under it stacks, at it the
     # model keeps its floor and the graph strip keeps every tab
     page.set_viewport_size({"width": floor["graphs"] + floor["model"] - 1, "height": 900})
