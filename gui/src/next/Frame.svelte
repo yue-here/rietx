@@ -204,6 +204,8 @@
   let indexingPanel: ReturnType<typeof Indexing> | undefined = $state();
   /** the series workflow's panel, which folds the run's events (WP-2243) */
   let seriesPanel: ReturnType<typeof Series> | undefined = $state();
+  /** the File menu, whose Export dialog Series' Save table… opens (WP-2243 task 12) */
+  let fileMenuRef: ReturnType<typeof FileMenu> | undefined = $state();
   /** what the Pattern graph draws while Series is up: the selected member
    *  (WP-2243 task 5), handed up by the panel */
   let seriesView = $state.raw<SeriesView | null>(null);
@@ -217,6 +219,7 @@
   let seriesTrends = $state.raw<TrendsView | null>(null);
   let trendsAgainst = $state<Against>("x");
   let trendsHidden = $state<string[]>([]);
+  let trendsJoined = $state(false);
   /** the row the Map marks, handed up by the Series panel, which holds the
    *  one selection; a count the staged list moves, so the Map asks again
    *  (WP-2243 task 7) */
@@ -1086,7 +1089,7 @@
     {workflow(wf).name}<svg class="chev" viewBox="0 0 16 16" aria-hidden="true"
       ><path d="M4.5 6.5 8 10l3.5-3.5" /></svg></button>
   <span class="proj">
-    <FileMenu {project} {busy} say={sayShared} script={() => sessionScript(calls, project?.path ?? "")}
+    <FileMenu bind:this={fileMenuRef} {project} {busy} hasResult={!!result} hasSeries={!!seriesTrends} say={sayShared} script={() => sessionScript(calls, project?.path ?? "")}
       onnew={() => (newOpen = true)} onopen={open}
       onproject={(doc) => (project = doc)} onclosed={closed} />
   </span>
@@ -1164,6 +1167,7 @@
           {:else if graphTab === "trends" && wf === "series"}
             <SeriesTrends trends={seriesTrends} running={busy && run?.run?.kind === "series"}
               {corpus} {theme} bind:against={trendsAgainst} bind:hidden={trendsHidden}
+              bind:joined={trendsJoined}
               onplot={(paths, on) => seriesPanel?.plot(paths, on)}
               onselect={(i) => seriesPanel?.select(i)} onstep={(d) => seriesPanel?.move(d)}
               onreadout={(r) => (reading = r)} />
@@ -1270,7 +1274,8 @@
                 onview={(v) => (seriesView = v)} ontrends={(t) => (seriesTrends = t)}
                 ongraph={(g) => { if (graphTabs.some((t) => t.id === g)) graphTab = g; }}
                 onstaged={() => (seriesStamp += 1)} onmark={(m) => (seriesMark = m)}
-                onrefine={() => chooseWorkflow("refine")} />
+                onrefine={() => chooseWorkflow("refine")}
+                onsavetable={() => fileMenuRef?.startExport("series_table")} />
             </div>
           {/key}
         {/if}
