@@ -157,7 +157,7 @@ recorded. Declined its fifth: `candidate_evidence` still writes
 `validated=True` and `lebail_rwp=inf` for a failed check (pre-existing; same
 ground as `rwp`).
 
-**Measured.** MEASURED_LINE
+**Measured.** Fast selection on the tree merged with `origin/main` (7abd76d8d), `[dev]` venv plus playwright 1.65.3, darwin/arm64, under the machine's suite lock: 1 failed, 16 779 passed, 468 skipped, 31 xfailed in 18 min 20 s. The failure is `test_structure3d_browser.py::test_the_viewer_draws_the_structure_and_asks_for_no_plotly` (a WebGL draw read 0 ink under load, a file this branch does not touch); it passed alone, 8 of 8. Every `tests/*_browser.py` run alone on the final dist: 79 passed (the seven GUI files) and 123 passed (compare, html, rxplot, structure3d, watch). vitest 73 files, 1104 tests passed before the review fixes; svelte-check 0 errors, 0 warnings. Vale 0 errors; ruff clean. Added tests (local junit, one run): the browser overrule test 9.07 s, the failed-check test 0.79 s. `test_acceptance_indexing.py` was not run: no engine path changed.
 
 **Next.** Nothing in this WP. How the page draws an absent tick stays in
 `docs/milestones/gui-overhaul.md` § Owed to the port, waiting on the
