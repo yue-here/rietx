@@ -70,7 +70,8 @@ def main(out: Path) -> None:
             lines.append(line)
             if line.startswith("xdd "):
                 lines.append(f"   Out_X_Ycalc({case}_ycalc.txt)")
-        (out / f"{case}.inp").write_text("\n".join(lines) + "\n", encoding="utf-8")
+        (out / f"{case}.inp").write_text("\n".join(lines) + "\n", encoding="utf-8",
+                                         newline="\n")
 
 
 if __name__ == "__main__":
