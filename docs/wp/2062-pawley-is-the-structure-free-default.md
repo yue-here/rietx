@@ -1,6 +1,6 @@
 # WP-2062 — Pawley is the structure-free default
 
-Milestone: unscheduled · Status: 🔄 2026-12-02 — bug tasks done (PR #1927, then PR #1951); B1, B2 and part of C moved to Pawley; A2's prefit waits on Yue; tutorials 01 and 03, the rename and the constants remain
+Milestone: unscheduled · Status: 🔄 2026-12-02 — bug tasks done (PR #1927, then PR #1951); B1, B2 and C moved to Pawley; A2's prefit waits on Yue; the rename and the constants remain
 Track: What fires, and what stays silent
 Depends on: 2011 (the indexer's validation, built provisionally as Pawley); 2311 (the unit dependence, its first bug task); 1910 soft (the extinction screen's fits)
 Priority: P2 2026-11-26 — WP-2311 fixed the unit dependence and left decision 0 standing, so its remaining bug tasks come next; A1 already sends every `index_pattern` user through Pawley
@@ -628,6 +628,8 @@ ruling.
       (ROADMAP rule 6). B2 needs a rebuilt GUI dist.
       *(2026-11-30: C's skill half moved, with the Le Bail seed removed.
       C's manual pages, tutorials, `examples/nac_11bm.py` and README remain.)*
+      *(2026-12-02: B1, B2 and C moved. Tutorial 03's file name moves with
+      the rename. A2's prefit waits on Yue.)*
 - [ ] The rename (decision 3), in the change that makes Pawley the method,
       with old files opening through `schemas/migrate.py`, and the
       reader-output approval before merge.
@@ -654,6 +656,97 @@ green, and no ranking or class decision on the acceptance suites lost.
   issue #740, WP-1910, WP-1953 (large Pawley stages), WP-2011.
 
 ## Handover log
+
+### 2026-12-02 (5th session) — the 4th session's sites reviewed; tutorials 01 and 03 fit Pawley
+
+The review the 4th session owed found no code defect in B1, B2 or the NAC walkthrough. It
+found six stale sentences, and five are fixed. Tutorials 01 and 03 now check the cell with a
+Pawley fit, which finishes site C apart from tutorial 03's file name. That name belongs to
+the rename (decision 3), which is next and untouched. A2's prefit still waits on Yue (§
+Question in the 4th session's entry). This is still PR #1951, stacked on #1927.
+
+*Done.* `85161e952` (review fixes), `43539df86` and `92bb9cb86` (tutorials 01 and 03, notebook 02's
+first line, the tutorial tables in `examples/tutorials/README.md` and the manual, and 06's row
+there, which still said Le Bail).
+
+*Review* (`/code-review high --fix 62901a261..1d69cd7cb`). Fixed:
+- `gui/CLAUDE.md`'s second typed-cell rule still said "a typed cell gives Le Bail".
+- `reference/history.md` quoted the walkthrough's Le Bail node in four places. It now quotes
+  the Pawley node, measured on the current run: 129 refined intensities, 43 paths differing
+  from the last node (21 of them CaF₂), and `TreeHeader.plan` holding `pawley_default`'s
+  five stages.
+- `reference/report.md` sized the walkthrough's Le Bail report. Measured now: the Pawley
+  report is 43 kB of JSON and the Rietveld report 121 kB. The page said 85 kB for the
+  latter. Nothing measured says when it grew.
+- `examples/nac_11bm.py`'s docstring called it the v0.1 acceptance under Pawley. It now says
+  v0.1's acceptance ran Le Bail.
+- Three vitest stubs of `POST /api/index/adopt` answered `mode: "lebail"` to a request with
+  no mode. The reviewer skipped them as costing a dist rebuild. They are fixed and the dist is
+  rebuilt, since the GUI gates ran anyway.
+- `first-fit.md` sent the reader from a Pawley paragraph to tutorial 03, which fitted Le
+  Bail. Fixed by moving tutorial 03.
+
+Declined: none. The reviewer left `report.md:245`, `:425` and `parameter-table.md:450`
+alone, because each describes a Le Bail fit of NAC in its own right, not the walkthrough.
+
+*Settled by Claude.*
+- Tutorial 01 drops its keep-the-best-pass section rather than rewriting it for Pawley. The
+  section taught Le Bail's alternation. A Pawley refit on FAP ran one `warm_refit` stage and
+  moved Rwp by less than 1e-4 (0.0820 to 0.081985), so there is no pass to choose. The history
+  and `checkout` it introduced stay. The alternative was to keep the section and show that
+  the refit changes nothing.
+- Tutorial 01 keeps its background start at the 5th percentile, with a new reason. From a
+  zero start the Pawley fit reaches the same Rwp (0.081983 against 0.081985) and the same
+  diagnostic codes. The start now serves the before-the-fit plots.
+- Tutorial 03 keeps its file name `03_peaks_indexing_lebail` until the rename. Decision 3
+  lists that name, and `docs_versions.RETIRED` redirects only the old tree, so the rename
+  needs a redirect of its own.
+
+*Measured* (`[dev]`, darwin/arm64; probes and logs in `~/.cache/ghostshift/rietx/wp-2062-sites-3/`,
+outside the tree):
+- Tutorial 01 under Pawley (`tut01_probe.py`): Rwp 0.0820, GoF 1.49, 2.2 s. Ten
+  diagnostic rows: `RESOLUTION_UNCONSTRAINED` and `PATTERN_UNDERSAMPLED` (warnings), six
+  `PAWLEY_OVERLAP_UNRESOLVED`, one `PAWLEY_OFF_DATA_RIDGED`, one `CONSTRAINT_ACTIVE`. The
+  largest misfit is still on the strongest peaks near 32°. The table has 15 rows and no atom,
+  since Pawley holds every atom.
+- Tutorial 03 under Pawley (`tut03_probe.py`): Rwp 0.0437, GoF 1.04. Five
+  `PAWLEY_OVERLAP_UNRESOLVED` rows and one `PAWLEY_OFF_DATA_RIDGED`, no warning. Against the
+  pattern's own instrument (W 0.004, X 0.05, no Y) the fit gives W 0.0045(3), X 0.048(1),
+  Y 0.005(3). Le Bail's Y had been −0.020(6), 3.4 esds from zero. The cell is within
+  0.0001 Å of the CIF's on each axis, in the candidate's order of axes. A second fit moves Rwp by 4e-6.
+- GUI: vitest 1090 passed (73 files); svelte-check 0 errors, 0 warnings over 512 files; dist
+  rebuilt (node v24.22.1). `test_gui_dist`, `test_gui_peaks`, `test_docs_consistency`: 92
+  passed, 1 skipped.
+- GUI browser files (`tests/test_gui_*_browser.py`, seven files, playwright 1.65.3 installed
+  in the venv for this run only): 75 passed.
+- `tests/test_tutorials.py`, every row but the executions of 02b, 03b, 04, 05 and 06: 33
+  passed.
+- The fast selection on `43539df86` (`-n auto --dist loadgroup -m "not slow"`, through the
+  suite lock, playwright removed): 1 failed, 16 511 passed, 475 skipped, 31 xfailed, 24 min. The failure was the manual's 50 000-character cap on tutorial 03's rendered page, 2 620 over. The Pawley result's notebook form prints each diagnostic's explanation under its row, so five `PAWLEY_OVERLAP_UNRESOLVED` rows added 5.6k characters where Le Bail's result had none. The notebook now prints the summary and the five parameter rows its prose discusses. The page-contract test and `tests/test_tutorials.py` then pass: 32 passed. This session adds no test.
+- Lint as CI runs it: ruff, `ruff format --check examples/tutorials`, `skill_caps`,
+  `skill_surface`, `audit_delta`, `code_references --delta` and `rulebook_limits` exit 0.
+  Vale: 0 errors (295 warnings, none on a line this session wrote). `tests.reader_output`
+  exits 0.
+
+*Seen, not fixed.* `RefinementResult._repr_html_` repeats one code's explanation under every row of that code, five times over on tutorial 03. A display change moves every notebook's output, so it is a WP of its own, not this one's.
+
+*Next*, in order:
+1. Yue's answer on A2's prefit (the 4th session's § Question). Unchanged.
+2. The rename (decision 3). Its footprint, counted on `43539df86`: the five public names
+   (`LeBailValidation`, `CellCandidate.lebail`, `CandidateEvidence.lebail_status` and
+   `.lebail_rwp`, `indexing.validate_by_lebail`) and the label appear in 38 files outside
+   the notebooks; `CellCandidate.lebail` alone in 26, among them the GUI's wire
+   (`gui/src/next/Candidates.svelte`, `lib/peaks.ts`, `lib/statusbar.ts`, `Peaks.svelte`,
+   `App.svelte`), so a dist rebuild. No renamed name is stored: the GUI holds the indexing
+   result in memory (`GuiSession._index_result`) and `schemas/migrate.py` has no `lebail`
+   read point. Two mechanisms are missing and need building with it. `Base.__getattr__`
+   answers a missing field by spelling distance, which will not find a renamed field, and
+   `rietx.indexing` has no module `__getattr__`. `rietx.__init__._TOP_LEVEL_HINTS` is the
+   precedent for a removed top-level name. Tutorial 03's file rename needs a redirect beside
+   `docs_versions.RETIRED`, which covers only the old tree. The names are Claude's call under
+   Rules 4 and 5. Decision 3 names the field's term, whole powder pattern decomposition.
+3. The three tier-3 Pawley constants with the generality review. B1 and B2 now reach users
+   who never asked for Pawley, so the trigger has fired.
 
 ### 2026-12-02 (4th session) — sites B1, B2 and part of C move to Pawley; A2's prefit loses one class and goes to Yue
 
