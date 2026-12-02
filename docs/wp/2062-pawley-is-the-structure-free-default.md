@@ -567,6 +567,15 @@ ruling.
   section already says to hold the instrument and free the per-phase widths.
   SKILL.md §2 rule 4 now says where the profile comes from. Settled by Claude
   under Yue's token ruling above, 2026-11-30.
+- **Ruled 2026-12-02 (Yue): the shorter-range rule is dropped for now.** "drop it
+  for now." On synthetic LaB6, NAC and FAP, holding a low-angle Pawley profile
+  over the full range missed the high-angle widths and moved the cell. Refitting
+  the full range from the low-range answer matched a one-go full-range fit but
+  never beat it, and saved no time. None of the three patterns failed in one go,
+  so the case the practice serves is untested. The rule returns with a pattern
+  where a one-go full-range Pawley fit fails and a short-range start rescues it
+  (the numbers are in the 2026-12-01 handover entry). SKILL.md's later rules
+  renumber 5-21.
 
 ## Tasks
 
@@ -768,9 +777,7 @@ green, and no ranking or class decision on the acceptance suites lost.
      differ and the counts rows do not, make the start's floor relative to the data.
   2. `/wp-handover` from step 10: fetch and merge main, run the full suite once, quote it here,
      then `gh pr ready` and update the PR body.
-  3. Rule 5 holds a low-range profile over the full range, and that measured wrong (above).
-     The brief went to Yue on 2026-12-01: refit Pawley over the full range from the low-range
-     answer, then hold. Apply his ruling to SKILL.md rule 5 and judging.md §2.
+  3. Done 2026-12-02: rule 5 dropped on Yue's ruling (§ Decisions), later rules renumbered.
 
 - **2026-11-23** — decisions recorded, nothing run. Yue ruled on the indexing
   GUI that the default structure-free fit should be Pawley. That agrees with

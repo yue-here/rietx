@@ -82,7 +82,7 @@ of four ramp cells stopped on a §4b deliverable row, against 0 of 6 in the
 
 **9c.2 A candidate the data cannot see is unseen, not refuted.**
 `PHASE_UNCONSTRAINED` says the phase was held for the stage because nothing of
-it moved the residual (§6, rule 22): its scale at the floor is not a
+it moved the residual (§6, rule 21): its scale at the floor is not a
 measurement of 0 wt %, and its cell is the one you handed in. Screening
 candidates, sort such a fit into "not testable on this pattern", never into
 the rejects — and never let the batch walk it: before the hold existed, one

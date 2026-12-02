@@ -64,13 +64,13 @@ than a statement about constraint.
 symmetry codes resolvable against the `_space_group_symop_operation_xyz` loop
 it writes beside them.
 
-## §2 rules 4-5 — Pawley
+## §2 rule 4 — Pawley
 
 **Where reflections crowd, check the Pawley cell against a structure.** A structure-free fit can win on χ² while its cell wanders across a series, and the Rietveld cell from an imperfect model stays consistent (Peterson 2005, *Powder Diffr.* **20**, 14). Rwp cannot judge the cell. Where the reflections are resolved, the two cells agree and the check can be skipped.
 
 **Two phases whose lines coincide.** Pawley cannot split their shared intensity, so the two phases' widths and cells are undetermined with it. A broad line in one phase and a sharp line in the other can fit equally well. `PAWLEY_OVERLAP_UNRESOLVED` flags an overlap within one phase, but nothing flags one between phases. Check that each phase's cell follows thermal expansion across a series. Check that a Rietveld fit with the Pawley profile leaves no misfit confined to one family of lines. Start a doubtful pattern from a neighbouring pattern's widths.
 
-## §3 rule 8 — what tying three oxygens actually bought
+## §3 rule 7 — what tying three oxygens actually bought
 
 A constraint *removes* a parameter and so raises the observation-to-parameter ratio. A restraint adds a weighted observation and leaves the count alone. The two cases worth reaching for are
 McCusker's: equal displacement parameters across atoms in the same
