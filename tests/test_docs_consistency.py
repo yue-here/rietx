@@ -1058,7 +1058,7 @@ def test_every_wp_and_citation_the_protocol_names_resolves():
 # settles a call or brings one, so its size is capped here, and a quote that
 # drifted from its record would settle the next call on words nobody said.
 RULINGS = ROOT / "docs" / "rulings.md"
-RULINGS_CEILING_BYTES = 40_000
+RULINGS_CEILING_BYTES = 20_000
 _RULING_ENTRY = re.compile(r"^- \*\*\d{4}-\d{2}-\d{2}", re.MULTILINE)
 _QUOTE = re.compile(r'"([^"\n]+(?:\n[^"\n]+)*)"')
 

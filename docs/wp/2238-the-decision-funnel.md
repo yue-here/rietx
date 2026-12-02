@@ -227,7 +227,7 @@ The same reading covers the other tier-3 rows dated by a delegation
 - [x] Printed-output review moved to once per release.
 - [x] The consent-line replacement (part 1): the paste text. The checker is a dispatch prompt, not a saved agent (§ The first blind check).
 - [ ] Settled calls record the options weighed (part 5).
-- [ ] The register, its backfill and its marker test (part 2).
+- [x] The register (part 2): `docs/rulings.md`, its triggers moved from memory, the standing rulings backfilled, and a test that each quote is at its source.
 - [ ] Rule 1's one-word replacement (part 3).
 - [ ] The queue token (part 4), after measuring why the five went stale.
 - [ ] The printout cap (part 6).
