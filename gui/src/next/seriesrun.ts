@@ -183,15 +183,16 @@ export const rwpText = (rwp: number | null | undefined) =>
 const deg = (v: number) => String(Number(v.toFixed(4)));
 
 /** One line per fact the members disagree on: the commonest value with its
- *  count, then each other value with the rows that carry it, so the odd file
- *  is found by its number. A range line ends with what every member covers. */
+ *  count of files, then each other value with the rows that carry it, so the
+ *  odd file is found by its number. A range line ends with what every member covers. */
 export function agreementLines(a: SeriesAgreement | null | undefined): string[] {
   return (a?.differs ?? []).map((d) => {
     const text = (v: number | string | [number, number]) => d.what === "range"
       ? `${deg((v as [number, number])[0])}–${deg((v as [number, number])[1])}°`
       : d.what === "step" ? `${deg(v as number)}°` : `${v} Å`;
     const [most, ...rest] = d.values;
-    const parts = [`${text(most.value)} in ${most.patterns.length}`,
+    const n = most.patterns.length;
+    const parts = [`${text(most.value)} in ${n} ${n === 1 ? "file" : "files"}`,
                    ...rest.map((g) => `${text(g.value)} in ${g.patterns.map((i) => `#${i + 1}`).join(", ")}`)];
     const name = { range: "2θ range", step: "Step", wavelength: "Wavelength" }[d.what];
     const common = d.what !== "range" ? ""
@@ -201,8 +202,9 @@ export function agreementLines(a: SeriesAgreement | null | undefined): string[] 
   });
 }
 
-/** The project's excluded regions as the Patterns step quotes them. */
+/** The project's excluded regions as the Patterns step quotes them, at the
+ *  agreement lines' precision so a narrow region keeps two distinct ends. */
 export function excludedText(regions: readonly (readonly [number, number])[] | null | undefined): string {
   if (!regions?.length) return "none";
-  return regions.map(([lo, hi]) => `${lo.toFixed(1)}–${hi.toFixed(1)}°`).join(", ");
+  return regions.map(([lo, hi]) => `${deg(lo)}–${deg(hi)}°`).join(", ");
 }

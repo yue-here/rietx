@@ -116,19 +116,20 @@ describe("the check before the run (task 11)", () => {
       common_range: [5, 49.9],
     });
     expect(lines).toEqual([
-      "2θ range differs: 5–49.9° in 3, 5–50.05° in #3 · all cover 5–49.9°",
-      "Step differs: 0.01° in 3, 0.02° in #4",
-      "Wavelength differs: 1.54056 Å in 3, 0.7093 Å in #4",
+      "2θ range differs: 5–49.9° in 3 files, 5–50.05° in #3 · all cover 5–49.9°",
+      "Step differs: 0.01° in 3 files, 0.02° in #4",
+      "Wavelength differs: 1.54056 Å in 3 files, 0.7093 Å in #4",
     ]);
     expect(agreementLines({ differs: [{ what: "range", values: [
       { value: [5, 10], patterns: [0] }, { value: [20, 30], patterns: [1] }] }],
-      common_range: null })).toEqual(["2θ range differs: 5–10° in 1, 20–30° in #2 · no 2θ common to all"]);
+      common_range: null })).toEqual(["2θ range differs: 5–10° in 1 file, 20–30° in #2 · no 2θ common to all"]);
     expect(agreementLines(null)).toEqual([]);
     expect(agreementLines({ differs: [], common_range: [5, 50] })).toEqual([]);
   });
 
   it("quotes the project's excluded regions", () => {
-    expect(excludedText([[10, 11.25], [30, 30.5]])).toBe("10.0–11.3°, 30.0–30.5°");
+    expect(excludedText([[10, 11.25], [30, 30.5]])).toBe("10–11.25°, 30–30.5°");
+    expect(excludedText([[30.02, 30.04]])).toBe("30.02–30.04°");
     expect(excludedText([])).toBe("none");
     expect(excludedText(undefined)).toBe("none");
   });
