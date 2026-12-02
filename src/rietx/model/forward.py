@@ -893,6 +893,28 @@ def _line_image_deg(tt_primary, lam_ratio: float, xp):
 
 # Keeps a reflection the partition emptied a positive share of the next cycle.
 LEBAIL_INTENSITY_FLOOR = 1e-10
+#: floor on the flat start every reflection's intensity takes at compile in
+#: Le Bail and Pawley mode (and in report layer 0's Le Bail gap), in the
+#: pattern's count units: the start is the median observed count, and never
+#: under this.  A Le Bail partition multiplies the start away in its first
+#: cycle, so there the floor only keeps a pattern whose median is 0 from
+#: starting at 0/0.  A Pawley start is refined, and a first stage also reads
+#: it as each overlap group's restraint scale and as the off-data ridge's
+#: width (``build_pawley_restraint``), so where the floor binds (a pattern
+#: scaled to a maximum of 1) it sets those widths for that stage.
+#: *(Chosen: WP-2062, 2026-12-02 — the literal it names, kept: on three
+#: families the answer did not move where it binds; ``_audit`` has the runs.)*
+HKL_INTENSITY_START_FLOOR = 1.0
+
+
+def flat_intensity_start(y_obs) -> float:
+    """The flat start of a Le Bail or Pawley intensity block: the median
+    observed count, floored at ``HKL_INTENSITY_START_FLOOR``.  Flat, as in
+    GSAS-II (every Pawley intensity starts at 100) and TOPAS (each from 1),
+    scaled to the pattern by the median (WP-2062)."""
+    return max(float(np.median(y_obs)), HKL_INTENSITY_START_FLOOR)
+
+
 #: where a settled partition hands over from Richardson-Lucy cycles to Newton:
 #: the first cycle moving no more than this share of the Bragg counts.  From a
 #: flat start a Newton step only doubles y at a point whose y is far below its
@@ -4074,9 +4096,8 @@ class CompiledModel:
                   / Σ_l w_l·Σ_i Ω_lk,i
 
         which is a fixed point when y_obs = y_calc (Le Bail et al., 1988).  This
-        *is* the Le Bail step; in Pawley mode it is used only once, to seed the
-        intensity block before the first least-squares run (never between runs,
-        which would overwrite the refined values).
+        *is* the Le Bail step.  Pawley mode never runs it: its intensities start
+        flat at compile and the least-squares run refines them (WP-2062).
 
         **y_bragg spans every phase, and that is what makes the partition a
         partition** (WP-1028 §(g)).  The shares Σ_p Σ_k I_k·Ω_k / y_bragg sum to
@@ -4491,7 +4512,7 @@ class CompiledModel:
         peak intensity, 1/n, which it still is wherever the multiplicities
         agree, bit for bit).  A lattice-forced coincidence never reaches these
         rows, being one column already (:attr:`PawleyBlock.merged`).  Run
-        after the intensities are seeded/carried so s reflects a realistic
+        after the intensities are started or carried, so s reads the current
         scale; constant during the least-squares run, like the background
         penalty.
 
@@ -4516,16 +4537,17 @@ class CompiledModel:
 
         **A group's scale is floored relative to its phase, never in intensity
         units** (WP-2311): s ≥ ``PAWLEY_GROUP_SCALE_FLOOR_REL`` × the phase's
-        largest on-data intensity.  The seed partitions max(y_obs − bkg, 0), so
-        a declared background above the data leaves whole groups on
-        ``LEBAIL_INTENSITY_FLOOR``; an absolute floor of 1e-10 then weighed
+        largest on-data intensity.  A Le Bail seed (removed in WP-2062)
+        partitioned max(y_obs − bkg, 0), so a declared background above the
+        data left whole groups on ``LEBAIL_INTENSITY_FLOOR``; an absolute floor of 1e-10 then weighed
         their rows at 5e9, the equilibrated step could not move the group's
         sum (free in exact arithmetic, the rows summing to zero), and every
         later stage rebuilt s from the stuck value.
 
         **A phase nothing has measured gets no group rows for the stage.**
         Where every on-data intensity of a phase sits on
-        ``LEBAIL_INTENSITY_FLOOR`` (the seed partitioned nothing under it),
+        ``LEBAIL_INTENSITY_FLOOR`` (a solve drove them there; until WP-2062 a
+        Le Bail seed under a high background did too),
         there is no intensity to floor against, and any scale written here
         would be a number of counts.  Its splits are then flat directions for
         the stage, which the damped step leaves alone and the covariance
@@ -4611,6 +4633,12 @@ class PawleyBlock:
     share: np.ndarray = field(default_factory=lambda: np.zeros(0))
     col_mult: np.ndarray = field(default_factory=lambda: np.zeros(0))
     merged: list[list[int]] = field(default_factory=list)
+    #: overlapped groups whose columns belong to **more than one phase**
+    #: (WP-2062), found by ``_overlap_groups`` over every phase's reflections
+    #: at once.  Flagged, never restrained: two phases' F² are unrelated, so
+    #: no equal-split target exists, and the split's esd is already large
+    #: (measured: every member's esd above the pair's summed intensity).
+    cross_groups: list[list[int]] = field(default_factory=list)
     _dense: dict = field(default_factory=dict, repr=False)
 
     def __post_init__(self) -> None:
@@ -5934,7 +5962,9 @@ def compile_model(structure: Structure, instrument: Instrument, pattern: Pattern
         # same reason: correctness rests on input equality alone
         cp.scalar_cache = {}
         if mode in ("lebail", "pawley"):
-            cp.hkl_intensity = np.full(n, max(float(np.median(y_obs)), 1.0))
+            # a flat start: Le Bail's first partition replaces it, and it is
+            # Pawley's start, refined in the first solve (WP-2062)
+            cp.hkl_intensity = np.full(n, flat_intensity_start(y_obs))
             # a Le Bail partition solves each group as one variable (WP-2316)
             cp.lattice_groups = _lattice_merge_groups(group, cp)
         if mode == "pawley":
@@ -6251,8 +6281,9 @@ def _build_pawley_block(phases: list[CompiledPhase]) -> PawleyBlock:
     overlap groups (``_overlap_groups``) and the off-data list are mapped onto
     those columns.
 
-    The restraint rows themselves are built later (once the intensities are
-    seeded to a realistic scale) by ``CompiledModel.build_pawley_restraint``.
+    The restraint rows themselves are built later (once the intensities hold
+    their stage-start values: the flat start, or the last solve's) by
+    ``CompiledModel.build_pawley_restraint``.
     """
     phase_slices: list[tuple[int, int]] = []
     refl_slices: list[tuple[int, int]] = []
@@ -6299,10 +6330,41 @@ def _build_pawley_block(phases: list[CompiledPhase]) -> PawleyBlock:
     def cat(parts, dt):
         return np.concatenate(parts).astype(dt) if parts else np.zeros(0, dtype=dt)
 
+    refl_col_all = cat(refl_col, np.intp)
     return PawleyBlock(n=offset, phase_slices=phase_slices, groups=groups,
                        off_data=off_data, refl_slices=refl_slices,
-                       refl_col=cat(refl_col, np.intp), share=cat(shares, np.float64),
-                       col_mult=cat(col_mult, np.float64), merged=merged)
+                       refl_col=refl_col_all, share=cat(shares, np.float64),
+                       col_mult=cat(col_mult, np.float64), merged=merged,
+                       cross_groups=_cross_phase_groups(phases, refl_col_all,
+                                                        phase_slices))
+
+
+def _cross_phase_groups(phases, refl_col: np.ndarray,
+                        phase_slices: list[tuple[int, int]]) -> list[list[int]]:
+    """The overlap groups of every phase's reflections taken together that
+    hold columns of more than one phase (``PawleyBlock.cross_groups``)."""
+    if len(phases) < 2:
+        return []
+    tt, fw, col = [], [], []
+    r0 = 0
+    for cp in phases:
+        n = len(cp.reflections)
+        if cp.tt_primary is not None and n:
+            tt.append(np.asarray(cp.tt_primary, dtype=np.float64))
+            fw.append(np.asarray(cp.fwhm_primary, dtype=np.float64))
+            col.append(refl_col[r0:r0 + n])
+        r0 += n
+    if len(tt) < 2:
+        return []
+    tt, fw, col = np.concatenate(tt), np.concatenate(fw), np.concatenate(col)
+    order = np.argsort(tt, kind="stable")
+    starts = np.array([a for a, _b in phase_slices])
+    out = []
+    for g in _overlap_groups(tt[order], fw[order]):
+        cols = sorted({int(c) for c in col[order[g]]})
+        if len(set(np.searchsorted(starts, cols, side="right"))) > 1:
+            out.append(cols)
+    return out
 
 
 def seed_phase_scales(structure: Structure, instrument: Instrument,
