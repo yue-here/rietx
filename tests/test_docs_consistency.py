@@ -1052,3 +1052,59 @@ def test_every_wp_and_citation_the_protocol_names_resolves():
         "author-year citations resolving neither in docs/docs/references.bib "
         f"nor inline: {sorted(set(unresolved))}"
     )
+
+
+# The rulings register (WP-2238, part 2).  A session reads it whole before it
+# settles a call or brings one, so its size is capped here, and a quote that
+# drifted from its record would settle the next call on words nobody said.
+RULINGS = ROOT / "docs" / "rulings.md"
+RULINGS_CEILING_BYTES = 40_000
+_RULING_ENTRY = re.compile(r"^- \*\*\d{4}-\d{2}-\d{2}", re.MULTILINE)
+_QUOTE = re.compile(r'"([^"\n]+(?:\n[^"\n]+)*)"')
+
+
+def _plain(text: str) -> str:
+    """Whitespace, emphasis and blockquote marks aside: a quote may wrap."""
+    text = re.sub(r"^\s*>\s?", "", text, flags=re.MULTILINE)
+    return " ".join(text.replace("*", "").split())
+
+
+def _ruling_entries() -> list[str]:
+    text = RULINGS.read_text(encoding="utf-8")
+    starts = [m.start() for m in _RULING_ENTRY.finditer(text)]
+    entries = []
+    for i, start in enumerate(starts):
+        end = starts[i + 1] if i + 1 < len(starts) else len(text)
+        block = text[start:end]
+        cut = re.search(r"\n\s*\n|\n#", block)  # an entry ends at a blank line or a heading
+        entries.append(block[: cut.start()] if cut else block)
+    return entries
+
+
+def test_rulings_register_stays_under_its_ceiling():
+    size = len(RULINGS.read_bytes())
+    assert size <= RULINGS_CEILING_BYTES, (
+        f"docs/rulings.md is {size} bytes, over its {RULINGS_CEILING_BYTES} ceiling. "
+        "Pay for a new entry with a cut: move a ruling that became a design rule to "
+        "§ Promoted, or fold two entries one principle covers.")
+
+
+def test_each_ruling_quote_is_found_at_its_source():
+    entries = _ruling_entries()
+    assert len(entries) > 10, "the register's entry parse broke"
+    problems: list[str] = []
+    for entry in entries:
+        head = entry.splitlines()[0][:70]
+        sources = [RULINGS.parent / t.split("#", 1)[0]
+                   for t in _LINK_RE.findall(entry)
+                   if not t.startswith(("http://", "https://", "#"))]
+        sources = [p for p in sources if p.is_file()]
+        if not sources:
+            if "(recorded here)" not in entry:
+                problems.append(f"{head}: no source file linked, and not marked (recorded here)")
+            continue
+        bodies = [_plain(p.read_text(encoding="utf-8")) for p in sources]
+        for quote in _QUOTE.findall(entry):
+            if not any(_plain(quote) in body for body in bodies):
+                problems.append(f"{head}: quote not found at its source: {quote[:60]!r}")
+    assert not problems, "docs/rulings.md:\n" + "\n".join(problems)
