@@ -1,6 +1,6 @@
 # WP-1952 — the xy reader says what it skipped
 
-Milestone: unscheduled · Status: 🔄 2026-11-17 — counts warning and the TEMP decision in PR #1659; the pdCIF naming remains, once PR #1471 merges
+Milestone: unscheduled · Status: 🔄 2026-12-02 — counts warning and the TEMP decision merged (PR #1659); the pdCIF naming remains, with or after WP-1933's sniff
 Track: What fires, and what stays silent
 Depends on: —
 Priority: P3 2026-10-11 — a decimal-comma file reads as a different pattern with no word, and a dropped mid-file row goes unreported; a fine step usually trips the duplicate-2θ refusal, and the reporter keeps their own reader
@@ -70,43 +70,7 @@ documentation only.
 
 ### Inherited
 
-- **2026-12-01, from WP-2309 (PR #1933): `read_xy`'s tail is now a `try`.** The `ascending` and `pattern_data` calls sit inside a `try` that turns a failure on a row wider than three numbers, with a first column past 180°, into a refusal naming the width (`xy._too_wide`). A rebase of PR #1659 over it keeps the wrap; whichever lands second rebases.
-
 - **2026-11-08, from the issue triage (#1449): a pdCIF reaching this reader.** An IUCr `.rtv` profile is a pdCIF that `pdcif`'s suffix test misses, so it lands here and its `_pd_proc_point_id` column becomes 2θ (reproduced at `63d7c120a`). The issue is placed in [1933](1933-the-cif-module-beyond-the-structure-block.md)'s Inherited, which owns the sniff. The part that is this WP's: when a file opens with a `data_` block and a `loop_` of `_pd_` items, the refusal (task 3) or a report names pdCIF rather than a 2θ unit. Build it with 1933's sniff, or after it, since a content sniff above `xy` would leave this reader meeting a pdCIF only when the sniff misses.
-
-- **From WP-2002 (2026-10-20, PR #1050), a contributor's second read of its batch (B5.2), agreed by the maintainer.** The Poisson fallback √max(y, 1) gives every channel weight 1 on a file normalised below one count that carries no σ column, which a GSAS-II user meets with a rescaled pattern. The proposal: the reader warns when the intensity column does not look like counts (its maximum about 1 or less, or non-integer values at low counts). It fits beside the warning this WP adds for σ ≤ 0, and B5's "don't spend too much effort" bounds it. B5.1's per-format classifier was the option the maintainer declined.
-
-- 2026-10-26 issue triage: #1064 (mustachefeeling, 2026-10-20), the remainder after PR #1080. Checked against the tree at c0e32ab29: PR #1080 (`4b93ccda6`) reads FullProf's `XYDATA` heading (`io/formats/xy.py:139-185`), carries `TEMP` into `metadata["temperature_k"]`, and refuses an `INTER` multiplier other than 1 or `Interpol = 1` by name; reproduced, a file with `fac_y = 2` raises naming the value. Two parts remain. (1) Apply `fac_x` to x and `fac_y` to y and σ, with an info diagnostic naming the factor, as the FullProf manual (2001, p. 74, `Ins = 10`) defines them; `Interpol = 1` stays refused. The PR deferred this only because a new code needed `help.py` and `_audit.py` rows while #1050 rewrote them, and #1050 merged 2026-10-20. The new code takes an `_audit` row at tier 1 (the format's own definition). (2) An `axis` reader option (`"two_theta"` or `"tof"`) the ASCII reader honours as the caller's declaration, recorded in `metadata` as declared, and refused with both quoted where the file states a contradicting unit. Reproduced: a headerless 2000-18000 µs bank raises "x axis runs 2000° to 18000° … not 2θ", and `axis="tof"` raises "unknown reader option 'axis'" (`READER_OPTIONS` is `bank`, `block`, `scan`, `io/formats/base.py:142`). A new option needs its `help.py` entry and a `PatternFormat.options` row (`io/CLAUDE.md` § Options). The PR's open question: real `XYDATA` files write two values on the `TEMP` line and the manual names one; the reader takes the first.
-
-- 2026-10-31, from the issue triage (issue #1064): the reporter (2026-10-28)
-  offers to build this WP's two #1064 parts now, as one PR off `main`, and
-  leave the rest of the WP (the σ ≤ 0 rule and its record field, the
-  decimal-comma refusal, line-numbered reports) to its own design pass. The
-  PR: `fac_x` scales x and `fac_y` scales y and σ, a non-unit factor reported
-  by an info diagnostic with its `help.py` entry and a tier-1 `_audit` row,
-  unit factors silent, `Interpol = 1` still refused; and an `axis` reader
-  option, `"two_theta"` or `"tof"`, recorded in `metadata` as declared and
-  refused with both quoted where the file states a contradicting unit, with
-  its `help.py` entry and `PatternFormat.options` row. Tests: the `fac_y = 2`
-  file and the headerless 2000–18000 µs bank read correctly, and every
-  existing xy-dispatched file reads with the same arrays and no new
-  diagnostic. Checked against the tree at d87c8cc91: `READER_OPTIONS` is still
-  `bank`, `block`, `scan` (`io/formats/base.py:142`); the option's values are
-  the existing `schemas.pattern.AxisKind = Literal["two_theta", "tof"]`
-  (`schemas/pattern.py:22`), so the name follows a vocabulary the package
-  already has. The second `TEMP` value is still undefined by any document
-  either side holds.
-
-- 2026-10-31, from the issue triage (issue #1240): `read_pattern` reads a
-  G(r), S(Q) or F(Q) file (PDFgetX2, PDFgetX3, a bare `.gr`) as a 2θ pattern
-  through the xy fallback, with no diagnostic. Reproduced at d87c8cc91: a
-  small `#L r(A) G(r)` file as `.gr` and as `.dat`, and a bare `.gr`, all read
-  as two_theta 1.0-4.0° with an empty diagnostics list. The fix is in flight
-  as the reporter's PR #1241 (open, one maintainer review round answered at
-  6bbbbff2), which refuses such files by name; its suffix-only tier was
-  approved at tier 3 on the PR on 2026-10-31. A session here should read what
-  #1241 lands before touching the xy reader's skip report, since both edit the
-  same fallback.
 
 ## Non-goals
 
@@ -157,6 +121,10 @@ documentation only.
       `temperature_k`, the one the manual names, and the others are not
       surfaced (`io/CLAUDE.md` § Metadata). No code change; the evidence is
       in `io/formats/xy.py`'s docstring and a test on two D1B files.
+- [ ] The pdCIF naming (Inherited, issue #1449): a file that opens with a
+      `data_` block and a `loop_` of `_pd_` items is refused, or reported,
+      as a pdCIF in place of a 2θ unit. Build it with WP-1933's content
+      sniff or after it.
 
 ## Acceptance
 
@@ -176,6 +144,22 @@ same arrays and no new diagnostic.
 - Issue #1448, fixed by PR #1541.
 
 ## Handover log
+
+### 2026-12-02 — PR #1659 merged, Inherited pruned (close-only, ghostshift runner)
+
+PR #1659 (Mike's, "a pattern with no usable σ whose intensities no count can take says so") merged as `c3ffb7706` on 2026-12-02 and closed #1064. It carries the counts warning and the `TEMP` decision that the 2026-11-17 entry describes. This entry was written in a docs-only PR that changes WP files and the index.
+
+*Checked in review.* Round 1 checked the new `PATTERN_INTENSITY_NOT_COUNTS` warning blind, and its text has not changed since. In round 3 the patch's lines were identical to the patch approved in round 2. The full suite on the merged tree gave 17 532 passed and 0 failed (arm64 Mac, Python 3.12). `tests.audit_delta` showed two tier-1 rows, and both were judged to hold.
+
+*Pruned.* Five `### Inherited` entries were discharged, each checked against the tree at `c3ffb7706`, and are deleted:
+- WP-2002 B5.2, the counts warning: built as `PATTERN_INTENSITY_NOT_COUNTS` (`io/readers.py`), its task ticked.
+- Issue #1064's two entries (2026-10-26 and 2026-10-31). `fac_x`, `fac_y` and the `axis` reader option landed in PR #1279 (`io/formats/xy.py`, `io/formats/base.py`). The `TEMP` question was decided on 2026-11-17 and merged here. The issue is closed.
+- Issue #1240: PR #1241 merged on 2026-10-31, and `io/formats/total_scattering.py` refuses a G(r), S(Q) or F(Q) file by name.
+- WP-2309's `try` around `read_xy`'s tail: the merged tree keeps it, with the `_too_wide` refusal inside.
+
+The pdCIF entry stays. PR #1471, which brought it, merged on 2026-11-28. Its part is now the one unticked task, so the checklist names the work that keeps this WP 🔄.
+
+*Next*: the pdCIF naming in the "no numeric data found" refusal. It waits only on WP-1933's content sniff, still unbuilt in that WP's Inherited, and is built with it or after it. Then close the WP.
 
 ### 2026-11-17 — the counts warning lands, the TEMP line is decided (PR #1659, ghostshift runner)
 
@@ -222,7 +206,7 @@ Author's answers, in `e9f9c2d7b`:
 
 *Settled by Claude under the 2026-11-01 reader-output ruling* (round 1, 2026-11-24; replaces the open decision): B5.2's second half, a warning on any non-integer value with no σ, is not built. It would fire on 19 tracked patterns (the twelve LLB G41 files, the seven TOPAS exports) whose weights are right up to one constant, which moves χ² and no parameter or esd; a warning with nothing to act on is what that ruling calls junk. Integrality also cannot see the offset case the judge raised. A second reader reached the same call independently. Yue's review of #1659 (2026-11-23) takes it as settled.
 
-*Next*: the pdCIF naming in this reader's "no numeric data found" refusal, once held PR #1471 merges and brings its `### Inherited` entry (with or after WP-1933's sniff). Then delete the three consumed `### Inherited` entries and close the WP.
+*Next* (superseded 2026-12-02: PR #1471 merged on 2026-11-28, and the consumed entries are deleted; see the entry above): the pdCIF naming in this reader's "no numeric data found" refusal, with or after WP-1933's sniff. Then close the WP.
 
 ### 2026-11-13 — Yue's rulings recorded, main merged (PR #1541, ghostshift runner)
 
