@@ -345,18 +345,22 @@ def plot_validation(validation, result=None, *, path: str | None = None,
     """
     hue = _palette(style)
     plt = _pyplot()
-    absent = np.asarray(validation.predicted_but_absent_two_theta,
+    # a check that did not run carries None, drawn as no marks and counted as
+    # "not checked" rather than as 0 (WP-2329)
+    absent = np.asarray(validation.predicted_but_absent_two_theta or [],
                         dtype=np.float64)
-    unmatched = np.asarray(validation.unmatched_observed_two_theta,
+    unmatched = np.asarray(validation.unmatched_observed_two_theta or [],
                            dtype=np.float64)
 
     if result is None:
         with _context(plt, style):
             fig, ax = plt.subplots(figsize=(11, 3.2), dpi=dpi, FigureClass=_figure_class())
             ax.vlines(absent, 0.0, 1.0, lw=1.0, color=hue["absent"],
-                      label=f"predicted but absent ({len(absent)})")
+                      label=("predicted but absent "
+                             f"({_count(validation.predicted_but_absent_two_theta)})"))
             ax.vlines(unmatched, -1.0, 0.0, lw=1.0, color=hue["unmatched"],
-                      label=f"unmatched observed ({len(unmatched)})")
+                      label=("unmatched observed "
+                             f"({_count(validation.unmatched_observed_two_theta)})"))
             ax.set_yticks([])
             ax.set_xlabel(r"2$\theta$ (deg)")
             ax.legend(loc="upper right", fontsize=8, frameon=False)
@@ -513,12 +517,20 @@ def _compose_indexing(result, peaks, *, data, instrument, candidate, n,
     return figures
 
 
+def _count(values) -> str:
+    """How many marks a detector list holds, or that the check did not run."""
+    return "not checked" if values is None else str(len(values))
+
+
 def _validation_title(validation) -> str:
+    absent = ("absences not checked" if validation.predicted_but_absent is None
+              else f"{validation.predicted_but_absent}/{validation.n_reflections} "
+                   "predicted but absent")
+    unmatched = ("" if validation.unmatched_observed is None
+                 else f", {validation.unmatched_observed} unmatched observed")
     return (f"{_MODE_NAMES[validation.mode]} validation of {validation.space_group}: "
             f"Rwp={validation.rwp:.4f}, GoF={validation.gof:.2f}, "
-            f"{validation.predicted_but_absent}/{validation.n_reflections} "
-            f"predicted but absent, {validation.unmatched_observed} unmatched "
-            f"observed  [{validation.status}]")
+            f"{absent}{unmatched}  [{validation.status}]")
 
 
 __all__ = ["CANDIDATE_COLORS", "plot_candidates", "plot_indexing",

@@ -792,7 +792,7 @@ def candidate_diagnostics(cand) -> list[Diagnostic]:
             in_window = lebail.predicted_but_absent_uncancellable_in_window or 0
             outside = (lebail.predicted_but_absent_uncancellable or 0) - in_window
         else:
-            in_window = lebail.predicted_but_absent
+            in_window = lebail.predicted_but_absent or 0
     if in_window > 0 or outside > 0:
         tt = lebail.predicted_but_absent_two_theta
         if lebail.absent_source == "line_screen":

@@ -306,6 +306,25 @@ describe("the Judge step", () => {
     expect(adopted).toEqual([1]);
   });
 
+  it("says a failed check counted nothing, in its panel and its table row", async () => {
+    // WP-2329: a check whose fit raised carries null counts and an infinite
+    // Rwp, which the page used to show as "Infinity %" and "0 of 0"
+    doc = { indexing: indexing() };
+    const failed = { rwp: Infinity, predicted_but_absent: null, unmatched_observed: null,
+      n_reflections: 0, status: "failed", mode: "pawley" as const };
+    answer = { ...answered, result: { ...answered.result, candidates: [
+      cand(9.375, 6.89, { lebail: failed }), cand(9.375, 6.89)] } };
+    await boot({ step: 3 });
+    app.judge(0);
+    await settle();
+    const pane = document.querySelector(".steppane:not(.gone)")!;
+    expect(text(pane)).toContain("The whole-pattern fit failed, so nothing was checked.");
+    expect(text(pane)).not.toContain("Infinity");
+    const row = document.querySelectorAll("table.cands tbody tr")[0];
+    expect(text(row)).not.toContain("Infinity");
+    expect(text(row)).not.toMatch(/\b0 of 0\b/);
+  });
+
   it("drops a pending Adopt when Index chooses another candidate", async () => {
     doc = { indexing: indexing() };
     answer = answered;

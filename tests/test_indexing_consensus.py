@@ -939,6 +939,60 @@ def test_the_validation_record_names_its_fit_on_every_path(lab6_pattern,
     assert failed.status == "failed" and failed.mode == "pawley"
 
 
+def test_a_failed_check_reports_nothing_measured(lab6_pattern, monkeypatch):
+    """A check whose fit raised counts nothing, so it says ``None`` (WP-2329).
+
+    Before, it wrote 0 and ``[]``, which every reader took as "checked, none
+    absent".  Each reader of the four fields is asked here: the evidence row,
+    the result's summary line, the plot title and legend, and the
+    candidate's diagnostics.
+    """
+    import matplotlib
+
+    from rietx.indexing.diagnostics import candidate_diagnostics
+    from rietx.refine import Refinement
+    from rietx.schemas.common import Provenance
+    from rietx.schemas.indexing import candidate_evidence
+    from rietx.viz.indexing import plot_validation
+
+    def raises(self, *a, **kw):
+        raise ValueError("a fit the physics refuses")
+
+    monkeypatch.setattr(Refinement, "fit", raises)
+    failed = validate_by_lebail(_candidate(TRUE_A), lab6_pattern, _instrument())
+    assert failed.status == "failed"
+    assert (failed.predicted_but_absent, failed.unmatched_observed,
+            failed.predicted_but_absent_two_theta,
+            failed.unmatched_observed_two_theta,
+            failed.predicted_but_absent_hkl) == (None,) * 5
+
+    cand = _candidate(TRUE_A, lebail=failed)
+    row = candidate_evidence(0, cand)
+    assert (row.predicted_but_absent, row.unmatched_observed) == (None, None)
+    text = str(IndexingResult(candidates=[cand], engines_run=sorted(engine_names()),
+                              validated=True, provenance=Provenance(package_version="t")))
+    assert "Pawley check failed" in text and "reflections absent" not in text
+    codes = {d.code for d in candidate_diagnostics(cand)}
+    assert not codes & {"INDEX_PREDICTED_BUT_ABSENT", "INDEX_IMPURITY_LINES"}
+
+    matplotlib.use("Agg")
+    fig = plot_validation(failed)
+    ax = fig.axes[0]
+    assert "absences not checked" in ax.get_title()
+    assert [t.get_text() for t in ax.get_legend().get_texts()] == [
+        "predicted but absent (not checked)", "unmatched observed (not checked)"]
+
+    # a check that ran and found nothing keeps 0 and [], which now mean that
+    ran = LeBailValidation(rwp=0.2, gof=1.3, space_group="P m -3 m",
+                           n_reflections=28, predicted_but_absent=0,
+                           unmatched_observed=0, predicted_but_absent_two_theta=[],
+                           predicted_but_absent_hkl=[])
+    assert ran.predicted_but_absent_two_theta == []
+    with pytest.raises(ValueError, match="paired by index"):
+        LeBailValidation(rwp=0.2, gof=1.3, space_group="P m -3 m",
+                         n_reflections=28, predicted_but_absent_hkl=[(1, 0, 0)])
+
+
 def test_layer0_unmatched_calc_cannot_serve_as_the_absent_detector(lab6_pattern):
     """The plan's own mechanism, measured false and pinned so it is not retried.
 
