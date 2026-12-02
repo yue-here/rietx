@@ -636,6 +636,44 @@ green, and no ranking or class decision on the acceptance suites lost.
 
 ## Handover log
 
+### 2026-12-02 (3rd session) — the first-stage phase-support check is measured: no regression
+
+The review of the stacked PR #1951 suspected PR #1927 of a regression. Its first Pawley stage
+reads the flat intensity start in the unseen-phase test (`_hold_unsupported_phases` and the
+cell windows, both on `CompiledModel.phase_support`). An absent phase would then look seen and
+its cell would walk where main held it. The code path is as described: the screen reads the
+hkl intensities, flat on this branch and a 3-cycle Le Bail partition on main. The regression is
+not real. Main's partition also calls every phase seen, so main holds nothing there either.
+This agrees with `test_an_extracted_phase_is_not_unsupported_and_is_not_held`, which pins that
+an extracted phase is never held.
+
+*Measured* (`[dev]`, darwin/arm64; `unseen.py`, `new.json`, `old.json` in
+`~/.cache/ghostshift/rietx/wp-2062-unseen/`, outside the tree; old = origin/main `f315b1311`,
+new = this branch at `4771b82fc`; both trees in one run through the suite lock). Six cases
+in Pawley mode. Three are synthetic LaB6 with a LaB6 copy at a = 5.2 Å, planted at scale ratio
+0, 0.02 and 0.005. The absent case is run twice, from the preset's zero instrument and from the
+true one. Two are real CPD round-robin patterns over 15-90°: cpd-4 with fluorite added though
+absent, and cpd-1a, whose corundum is 1.15 wt %. Three plans per case: `pawley_default`, one
+stage freeing background, zero, cells and W, and the refit a second `fit()` runs
+(`refit="single"`, intensities not carried).
+- Stage-start screen of the watched phase, the 3σ threshold beside it: flat start 466-3707σ,
+  main's seed 171-1302σ. Every phase of every case passes on both trees.
+- `StageResult.held`, `collapsed` and `released` are empty for every stage of every run on
+  both trees. `PHASE_UNCONSTRAINED` fires in none.
+- `pawley_default`: Rwp, iteration count and the watched cell equal at printed precision in
+  all six cases.
+- Drift of the absent cell from its start, in its final esd, new against old. Synthetic absent:
+  default -6.5 / -6.5, one stage +0.30 / +0.30, refit -4.8 / -4.7. Fluorite in cpd-4: default
+  +6.0 / +6.0, one stage -3.6 / -3.6, refit +4.9 / +4.9. So the absent cell walks 4-6 esd on
+  both trees. That is main's rule for an extracted phase, unchanged by #1927.
+- One landing differs. The calibrated absent case under the one-stage plan puts the absent
+  cell at +0.17 esd on this branch and -4.9 esd on main, at equal Rwp (0.0417). It is a
+  noise-fitted direction, and neither tree holds it.
+- The refit costs fewer iterations from the flat start: 3 against 25 (synthetic absent), 6
+  against 9 (cpd-4), 5 against 5 (cpd-1a). Rwp equal in each.
+
+*Next* is the 2nd session's list. The sites PR #1951 can drop its item on this check.
+
 ### 2026-12-02 (2nd session) — the two owed checks pass, and a cold Pawley suggestion is repaired
 
 The two checks owed before merge are done. With the Le Bail seed gone, the extinction screen
