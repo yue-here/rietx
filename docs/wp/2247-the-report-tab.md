@@ -1,0 +1,139 @@
+# WP-2247 — the Report tab at `/next`: the fit report in the bottom panel, opened from the findings count
+
+Milestone: gui-overhaul · Status: ⬜
+Depends on: 2214 (the rebuild's plan and its rulings 2 and 3); 2215 (piece R1's bottom panel and status bar)
+Priority: P2 2026-12-02 — a feature the open milestone was opened for: the last of piece R5's parity gaps, with nothing blocking it
+
+## Goal
+
+The rebuilt page at `/next` shows the fit report as a third tab of the bottom panel, beside
+Console and History. The status bar's count of findings opens it, as VS Code's problem count
+opens its Problems panel. Everything today's Report panel does stays reachable: the head line,
+the summary, Layer 1's abstention and refused gates, the fit's diagnostics, the suggestions with
+Apply and the veto or refusal beside each, the worst regions and unpartnered peaks that frame the
+plot, and the Layer 1 tables behind a disclosure.
+
+## Context
+
+### Where it starts
+
+The new front end is a second page of the same build, served at `/next` (WP-2214, WP-2215). Its
+bottom panel holds Console and History (`gui/src/next/tabs.ts`, `BOTTOM_TABS`). Its status bar's
+right half already prints the count ("3 findings": the last result's errors and warnings,
+`next/Frame.svelte`, `findingsText`), as plain text that opens nothing. No `/next` file reads
+`GET /api/report`.
+
+Today's page draws the report in `gui/src/panels/Report.svelte` (WP-1012, WP-2037), with its
+logic in `gui/src/lib/report.ts` (`headline`, `actionRows`, `orderDiagnostics`, `underNote`,
+`worstRegions`, `zoomWindow`, `predictionNote`). The rebuild keeps `gui/src/lib` and the
+server's routes (`GET /api/report`, `POST /api/report/apply`, `POST /api/history/checkout`), so
+this WP is a new `next/Report.svelte` over the same helpers and routes. Nothing server-side
+changes.
+
+### The rulings it rests on
+
+- **WP-2214 question 2, ruled 2026-11-11 ("Yes"):** the report is a Report tab in the bottom
+  panel beside Console and History, and its count of findings sits in the status bar, which
+  opens it.
+- **WP-2214 question 3, ruled 2026-11-11 ("No"):** the status bar's right half shows the count of
+  findings only, never the mode or the σ source. The hover readout takes the half while the
+  pointer is over a plot (question 5).
+- **The "infoslop" ruling, 2026-11-10:** chrome text that serves no decision goes. Row 162 (the
+  thresholds version) is removed under it.
+- **`gui/STYLE.md`:** a fact (a grade, a flag, a state) is words, in a state colour where the
+  tone is a judgement, with no border, so today's `.chip`s go; no box without a purpose
+  (principle 2); no permanent explanatory text (principle 5); a disclosure keeps its state when
+  the panel redraws; headings in sentence case; no number judged by colour; a row click frames
+  its object on the plot (interaction rule 5); every edit can be undone (rule 10).
+- **The review rule (WP-2214 § How the maintainer reviews):** small visual values are settled
+  under `gui/STYLE.md` and listed in the PR. The prototype draws no report, so any layout choice
+  the guide does not settle goes to the maintainer as drawn options, whole window with the
+  region boxed, light and dark. The tab may land with the port's layout, marked as awaiting his
+  look.
+
+### The inventory rows (WP-2214, rows 161-173, and 14 and 253)
+
+| # | Feature | Home |
+|---|---|---|
+| 14 | The Le Bail alternation verdict | a finding in the report, counted in the status bar |
+| 161 | The head line (Rwp, GoF, regions, unindexed and unobserved counts) | the Report tab; its count of findings in the status bar |
+| 162 | The thresholds version | removed |
+| 163 | The summary sentence | kept, the tab's first line |
+| 164 | Layer 1 abstained, gates refused | kept |
+| 165 | "Applied <kind>", predicted and observed Δχ², Undo | a toast with Undo |
+| 166 | Diagnostics, errors open and the rest folded | kept |
+| 167 | Suggestions with Apply, rationale, paths, refusal | kept |
+| 168 | The expected-Δχ² note | printed once, over the suggestions |
+| 169 | Worst regions, which zoom the plot | kept |
+| 170 | Peaks with no partner, which zoom the plot | kept |
+| 171 | Trends, attribution, texture, strain (Advanced only) | a disclosure |
+| 172 | Loading, nothing suggested | a one-line empty state |
+| 173 | `?` opens the report | `?` opens the list of keys; the report from the status bar's count or the palette |
+| 253 | 2θ links that zoom the plot | kept |
+
+### What the report must not lose in the port
+
+`panels/Report.svelte`'s docstring names four deliberate choices, each a guard on the
+FitReport's rule against a confident wrong singleton. An abstention renders as an abstention. A
+vetoed suggestion is greyed with the veto as its reason, never hidden. A non-separable
+attribution is labelled. The predicted Δχ² is shown once, since `build_report` stamps one
+estimate on every action. Which suggestions have an Apply button is the route's `apply` arm,
+never a rule the page re-derives.
+
+### Tier
+
+No rule, threshold or automatic action is added. The tab renders what the report and the
+result already carry.
+
+## Non-goals
+
+- The manual's GUI chapter (`reference/gui-guide.md` § Report) and `tests/data/gui/panels.json`:
+  both change at the swap (WP-2214 § Tests and the manual). `next/tabs.ts` stays out of the
+  panel corpus until then, so `tests/test_gui_manual.py` is untouched.
+- Any change to `FitReport`, the report routes or the diagnostics' text.
+- History and Console: WP-2211 and WP-2212.
+
+## Tasks
+
+- [ ] `BOTTOM_TABS` gains Report; `next/Report.svelte` ports today's panel under `gui/STYLE.md`
+  (rows 161-164, 166-172), with its `?` box. It reads the report only while the tab shows. Vitest
+  mount over a fixture report.
+- [ ] The status bar's count is a button that opens the bottom panel on the Report tab, and the
+  palette gains "Show the report" (rows 161, 173). Vitest.
+- [ ] Apply runs the suggestion's stage under its call in the Console, and the applied toast
+  carries the predicted and observed Δχ² and Undo (row 165). Vitest.
+- [ ] A worst region, an unpartnered peak and a suggestion's 2θ frame the Pattern graph (rows
+  169, 170, 253).
+- [ ] Browser tests in `tests/test_gui_layout_browser.py`: the count opens the tab by a real
+  click, a region row frames the plot, and no Report control moves the window.
+- [ ] The layout choices `gui/STYLE.md` does not settle, drawn as options (whole window, region
+  boxed, light and dark) and brought to the maintainer (§ Questions).
+- [ ] Skill: none. The GUI is a human surface, and an agent reads the report through the python
+  API.
+
+## Acceptance
+
+```sh
+npm --prefix gui ci && npm --prefix gui run build
+npm --prefix gui test && npm --prefix gui run check
+.venv/bin/python -m pytest tests/test_gui_layout_browser.py tests/test_gui_browser.py tests/test_gui_manual.py tests/test_gui_dist.py
+.venv/bin/python -m pytest -n auto --dist loadgroup -m "not slow"
+.venv/bin/python -m ruff check src tests examples
+```
+
+The browser files skip in CI (no playwright there), so the PR quotes their local counts.
+
+## References
+
+- WP-2214 (the rebuild's plan, its inventory and rulings 2-5), WP-2215 (the frame), WP-2216
+  (the status bar's hover readout).
+- WP-1012 (today's Report panel), WP-2037 (which diagnostics open in full), WP-1985 (the
+  summary's one sentence a line).
+- VS Code's Problems panel and its status-bar count: the practice ruling 2 adopted.
+
+## Handover log
+
+- **2026-12-02** — created. No open WP owns the report: the gui-overhaul record lists R5 as
+  WP-2211 (History), WP-2212 (Console, closed) "and the report", and neither WP's tasks name a
+  row from 161 to 173. WP-2211 is in flight in another session, so the report is filed apart
+  rather than folded there. Next: `/wp-start`, then the first task.
