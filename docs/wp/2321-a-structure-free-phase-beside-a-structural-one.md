@@ -1,6 +1,6 @@
 # WP-2321 — a structure-free phase beside a structural one, and its weight fraction
 
-Milestone: unscheduled · Status: 🔄 2026-12-02 — claimed by ghostshift (yue-here), continuing @mustachefeeling's #1909
+Milestone: unscheduled · Status: 🔄 2026-12-02 — tasks 4-5 (a Pawley phase beside Rietveld ones) in #1948, held for the maintainer's merge; PONKCS next
 Track: Candidates — named on a use case, not yet on a measurement
 Depends on: 2108 (shipped: declared peaks with formula centres, the route the first task measures); 2062 soft (which structure-free method rietx runs where it chooses one)
 Priority: P3 2026-11-30 — declared peaks cover the case WP-2108 measured, and no user has reported reaching their limits
@@ -345,6 +345,89 @@ keyed by index, which a reordered phase silently breaks).
   structure-free default), WP-0304 (Hill-Howard QPA).
 
 ## Handover log
+
+- **2026-12-02 (ghostshift runner; PR #1948, held for the maintainer's merge)** —
+  A fit can now carry one phase fitted by Pawley beside phases fitted from their
+  structure. Set `Phase.intensities = "pawley"` and fit in Rietveld mode: that phase's
+  intensities are refined one per reflection, its cell and widths refine with the rest,
+  and the other phases keep their scales, coordinates and displacement parameters. The
+  Pawley phase has no weight fraction, and the other fractions are relative among the
+  phases fitted from a structure. PONKCS, which would give it a fraction, is not built
+  yet. The PR changes a stored format (project format 1.7) and the schema (a line under
+  0.63), so the lead holds it for the maintainer's merge.
+
+  *Done.* The maintainer's ruling (A) is recorded in § The surface, with the field
+  name settled by Claude at the maintainer's instruction. Tasks 4 and 5 landed.
+  `schemas.common.phase_modes` states once which declaration wins, and each compiled
+  phase carries its own mode (`CompiledPhase.mode`); `CompiledModel.mode` stays the
+  fit's. The Pawley block gives a structural phase empty slices, so every per-phase
+  loop over it keeps one slice a phase. The Le Bail seed partitions the data less the
+  background and the structural phases' curve. `mode_fixed_path` takes the per-phase
+  tuple and reads the phase off the path; every caller in `refine.py`, the GUI's plan
+  panel and background view, and `identifiability.py` passes it. R_Bragg skips the
+  Pawley phase, while its curve still shares the partition's denominator. The history
+  records reflection states per phase, and a replay restores them whatever the fit's
+  mode. The structural-path Jacobian branches in `least_squares.py` gate on the phase's
+  mode (one line each, outside WP-2317's cone step and covariance). New: config
+  `pawley_mixed` in `tests/test_cross_backend.py` (numpy, analytic and jax rows pass;
+  torch not installed here), and `tests/test_pawley_beside_rietveld.py`, 9 tests:
+  cells and the Si scale within 4 esd of the truth on a synthetic Cu LaB6 + Si
+  pattern, force-fixing per phase, the QPA record, the history and a replay, the
+  Le Bail refusal, the old-file read, the joint-fit refusal, and a report built on the mixed fit. Manual: equation
+  `fm-pawley-mixed` in the Theory tab, rows in `reference/data.md` and
+  `reference/qpa.md`, a paragraph in `concepts/fit.md`; skill row in
+  `references/abstention.md`.
+
+  *Review* (`/code-review high --fix`, nine findings). Fixed: the report's Le Bail
+  gap flips each phase's mode with the model's (this branch had made it raise on every
+  plain Rietveld fit); the report keeps the solved model whenever a Pawley block
+  exists; `compare_rivals` refuses a fit with one; the GUI preview restores a
+  Pawley phase's intensities in a Rietveld project; the reflection table and the
+  CIF give a Pawley phase no F² and no composition; and `_same_objective` declines
+  to rank two mixed attempts on S. Declined: that `parameters()` raises for a
+  Pawley phase in a Le Bail project, because the declaration contradicts the fit
+  and saying so early is the refusal's point; and `_twin`'s Le Bail-only copy,
+  which the second fix makes unreachable for a mixed model.
+
+  *Measured* (darwin/arm64, `[dev,jax]` venv). The fast suite did not run here: the machine's suite queue
+  was held by two other runners' full suites for over 45 minutes, so CI's fast
+  matrix is the gate. The 26 test files nearest the change ran instead (pawley,
+  lebail, qpa, history, replay, sequential, multi, params surface, GUI preview
+  and server, exporters, cross-backend, report layers, manual, audit table):
+  1490 passed, 131 skipped, 1 failed. The failure was a tie refusal whose
+  wording this branch had changed; main's wording is restored and that file
+  reruns green.. The bit-identity
+  goldens pass, slow rows included (15 passed), so the per-phase refactor moves
+  no number of a fit without a Pawley phase. Reader output is unchanged against
+  the merge-base. The mixed probe's
+  Jacobian agrees with finite differences to 3e-3 relative, the bar the Pawley
+  test already uses. One mixed fit of 4 250 points takes about half a second.
+
+  *Deliberately not done.* (1) A joint fit refuses a Pawley phase beside Rietveld
+  ones (`NotImplementedError`): `multi.py` keys its Pawley seed and block on the fit's
+  mode in about 40 places. (2) `_final_compile` skips the fresh compile whenever a
+  Pawley block exists, as it did for a Pawley fit, because the block's esds live on
+  the solved model; a mixed fit therefore gets no `FROZEN_COMPILE_STALE` check.
+  (3) `sequential._same_objective` cannot see a mixed fit's Pawley restraint rows,
+  so it now declines to compare two mixed rungs on S at all. (4) A time-of-flight
+  bank refuses the field. (5) No `help.py` arm covers a `Phase` field, and nothing
+  new is an audit row. The generality judge was not dispatched: `_audit.py` is
+  untouched, the new default reproduces the old behaviour, and which declaration
+  wins is the maintainer's ruling, not a heuristic.
+
+  *Gotchas.* `phase_modes` raises for a Pawley phase under `mode="lebail"`, so any
+  caller that reaches it (`parameters(mode="lebail")` included) raises too. A replay
+  of a mixed node lands about 2e-6 relative from the as-optimised Rwp, the usual
+  staleness gap.
+
+  Next: (1) PONKCS (task 7): a constant on the phase, a Pawley phase whose
+  intensities are held at their extracted values while its scale refines, the
+  calibration verb, and the CPD sample-1 validation the reference value names. It
+  is a second stored-format change, so the field's name and shape go in the same
+  brief style as task 3 if they are not settled by the API-naming ruling. (2) The
+  GUI's display of a per-phase mode is a visual question for the maintainer
+  (bring it at the next GUI review point). (3) The joint fit's mixed mode, if a
+  case asks for it.
 
 - **2026-11-30 (claimed in #1909)** — Task 1 measured: declared peaks do not
   carry a low-symmetry impurity. Over 12 pinned seeds fluorapatite's cell misses by about
