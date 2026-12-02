@@ -1197,9 +1197,9 @@ def test_a_help_term_in_the_stage_settings_leaves_them_open(browser, gui):
 
 
 #: The refinement window's own places (WP-2216): the graph's title line and its
-#: controls, the plot, the legend gutter, the action bar and the status bar.
+#: controls, the plot, the legend on it, the action bar and the status bar.
 WINDOW_LANDMARKS = NEXT_LANDMARKS + [
-    ".ghead", ".gctl", ".gctl > *", ".plot", ".plot .host", ".gutter",
+    ".ghead", ".gctl", ".gctl > *", ".plot", ".plot .host", ".legend",
     ".actions", ".actions .segmented", ".actions .go > *", "footer.statusbar .right",
 ]
 
@@ -1210,7 +1210,7 @@ def _open_window(browser, url: str):
     page.on("pageerror", lambda exc: page.errors.append(str(exc)))
     _keep_no_edits(page)
     page.goto(url + "next")
-    page.wait_for_selector(".gutter .gut")
+    page.wait_for_selector(".legend .gut")
     page.evaluate("document.fonts.ready")
     _frames(page)
     return page
@@ -1237,7 +1237,7 @@ def test_no_pattern_control_moves_the_refinement_window(browser, gui):
     page.get_by_role("button", name="View", exact=True).click()
     check("view menu")
     page.keyboard.press("Escape")
-    background = page.locator(".gutter .gut", has_text="Background")
+    background = page.locator(".legend .gut", has_text="Background")
     background.click()
     check("a legend label")
     assert background.get_attribute("aria-pressed") == "false"
@@ -1271,12 +1271,13 @@ _INK = """([i, x0, x1, y0, y1]) => {
 }"""
 
 
-def test_the_rebuilt_plot_reaches_its_gutter_and_labels_only_what_it_draws(browser, tmp_path_factory):
-    """WP-2245, on a project that has never been fitted. The plot area ends where
-    the legend gutter starts, as the prototype's does: uPlot padded it 25 px
-    short, a fifth of the pane blank with the gutter. The difference pane draws
-    nothing before a fit, so its axis prints nothing: it read 100 and 0, the
-    range uPlot gives a pane with no data, under the intensity's labels."""
+def test_the_legend_lies_on_the_plot_and_an_empty_pane_labels_nothing(browser, tmp_path_factory):
+    """WP-2245, on a project that has never been fitted. The legend lies on the
+    plot (question 1, ruled 2026-12-01), so the plot spans the card: its right
+    edge sits uPlot's own 25 px padding from the host's, where a 112 px gutter
+    stood beside it, and the key sits inside the main pane's plot area. The
+    difference pane draws nothing before a fit, so its axis prints nothing: it
+    read 100 and 0, the range uPlot gives a pane with no data."""
     from tests.test_project import _write_xye
     from tests.test_refine_synthetic import synthesize
 
@@ -1289,9 +1290,13 @@ def test_the_rebuilt_plot_reaches_its_gutter_and_labels_only_what_it_draws(brows
             const r = (e) => { const b = e.getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom]; };
             return { over: [...document.querySelectorAll('.host .u-over')].map(r),
                      uplot: [...document.querySelectorAll('.host .uplot')].map(r),
-                     gutter: r(document.querySelector('.gutter')) }; }""")
+                     host: r(document.querySelector('.plot .host')),
+                     key: r(document.querySelector('.legend .key')) }; }""")
         for over in boxes["over"]:
-            assert abs(over[2] - boxes["gutter"][0]) <= 1, (over, boxes["gutter"])
+            assert boxes["host"][2] - over[2] <= 26, (over, boxes["host"])
+        main, key = boxes["over"][0], boxes["key"]
+        assert main[0] <= key[0] and key[2] <= main[2] and main[1] <= key[1] < main[3], (main, key)
+        assert [t.strip() for t in page.locator(".legend .gut").all_text_contents()] == ["Observed"]
         # the tick-label column left of each plot area: the intensity's holds
         # its labels, the empty difference pane's holds no ink at all
         main, resid = boxes["over"][0], boxes["over"][1]
@@ -1301,6 +1306,34 @@ def test_the_rebuilt_plot_reaches_its_gutter_and_labels_only_what_it_draws(brows
         page.close()
     finally:
         httpd.shutdown()
+
+
+def test_each_phase_label_sits_on_its_own_row_of_ticks(browser, gui):
+    """WP-2245: with the legend on the plot, a phase's label sits at the left
+    end of its own row of reflection ticks, inside the plot area, so a row is
+    told apart by where it is and not by its colour alone. The curves' labels
+    sit in the key, at the main pane's top right."""
+    url, _ = gui
+    page = _open_window(browser, url)
+    got = page.evaluate("""() => {
+        const r = (e) => { const b = e.getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom]; };
+        const over = [...document.querySelectorAll('.host .u-over')].map(r);
+        return { over, rows: [...document.querySelectorAll('.legend .gut.row')].map(r),
+                 key: r(document.querySelector('.legend .key')),
+                 words: [...document.querySelectorAll('.legend .key .gut')].map((b) => b.textContent.trim()) }; }""")
+    ticks = max(got["over"], key=lambda o: o[1])   # the band at the foot
+    main = got["over"][0]
+    assert got["rows"], "no phase label"
+    for row in got["rows"]:
+        middle = (row[1] + row[3]) / 2
+        assert ticks[1] <= middle <= ticks[3], (row, ticks)
+        assert ticks[0] <= row[0] <= ticks[0] + 8, (row, ticks)
+    middles = [(row[1] + row[3]) / 2 for row in got["rows"]]
+    assert middles == sorted(middles) and len(set(middles)) == len(middles), middles
+    assert main[2] - 8 <= got["key"][2] <= main[2] and got["key"][1] <= main[1] + 8, (got["key"], main)
+    assert "Difference" in got["words"], got["words"]
+    assert not page.errors, page.errors
+    page.close()
 
 
 def test_a_region_is_drawn_selected_and_deleted_in_place(browser, gui):
@@ -1457,7 +1490,8 @@ def test_a_slider_drag_previews_in_the_rebuilt_window_and_moves_nothing(browser,
     page.locator("section.model .tabs button", has_text="Interactive").first.click()
     page.wait_for_selector("section.model .interactive .slider")
     _frames(page)
-    marks = WINDOW_LANDMARKS + NEXT_SLIDERS
+    # the key's labels too: the Show choice arriving under them moves none (WP-2245)
+    marks = WINDOW_LANDMARKS + NEXT_SLIDERS + [".legend .key .gut"]
     before = page.evaluate(SNAP, marks)
     failures = []
 
@@ -1469,7 +1503,7 @@ def test_a_slider_drag_previews_in_the_rebuilt_window_and_moves_nothing(browser,
     _frames(page)
     failures += [f"drag: {m}" for m in _moved(before, page.evaluate(SNAP, marks))]
     assert "pending" in page.locator(".actions .pending").text_content()
-    assert page.locator(".gutter .gut", has_text="Preview").is_visible()
+    assert page.locator(".legend .gut", has_text="Preview").is_visible()
 
     page.locator("section.model .interactive button.pname").first.click()
     page.wait_for_selector(".rangepop")
@@ -1484,7 +1518,7 @@ def test_a_slider_drag_previews_in_the_rebuilt_window_and_moves_nothing(browser,
     redraws = page.evaluate(REDRAWS)
     page.locator(".actions button", has_text="Revert").click()
     page.wait_for_function("document.querySelector('.gtitle b')?.textContent === 'Last fit'")
-    assert not page.locator(".gutter .gut", has_text="Preview").is_visible()
+    assert not page.locator(".legend .gut", has_text="Preview").is_visible()
     assert not page.errors, page.errors
     page.close()
     assert redraws, "no preview was drawn"
@@ -1646,7 +1680,7 @@ def test_the_rebuilt_peaks_and_background_graphs_move_nothing(browser, tmp_path_
         # A preview up while the Pattern graph is built again draws, at the
         # last fit's view: a graph tab's trip once left it empty.
         page.locator("section.graphs .tabs").get_by_role("tab", name="Pattern", exact=True).click()
-        page.wait_for_selector("section.graphs .gutter .gut")
+        page.wait_for_selector("section.graphs .legend .gut")
         page.wait_for_timeout(500)
         _frames(page, 4)
         rest = page.evaluate(PAINTED)
@@ -2231,7 +2265,7 @@ def test_the_rebuilt_text_tab_applies_a_typed_value_from_the_bar(browser, tmp_pa
 #: choice and every row with its two buttons.
 HISTORY_LANDMARKS = WINDOW_LANDMARKS + [
     "section.bottom", "section.bottom > .tabs", "section.bottom > .tabs > *",
-    "table.hist tr", "table.hist button", ".gutter .gut",
+    "table.hist tr", "table.hist button", ".legend .key .gut", ".legend .gut.row",
 ]
 
 
@@ -2325,14 +2359,14 @@ def test_compare_draws_the_node_s_curve_and_moves_nothing(browser, tmp_path_fact
         row = _row(page, "scale")
         compare = row.get_by_role("button", name="Compare", exact=True)
         compare.click()
-        page.wait_for_selector(".gutter .gut:has-text('scale')")
+        page.wait_for_selector(".legend .gut:has-text('scale')")
         _frames(page)
         assert compare.get_attribute("aria-pressed") == "true"
         moved = _moved(before, page.evaluate(SNAP, HISTORY_LANDMARKS))
         drawn = _ink_pixels(page, ink)
         assert drawn > drawn_before + 50, (drawn_before, drawn)
         compare.click()
-        page.wait_for_function("() => ![...document.querySelectorAll('.gutter .gut')]"
+        page.wait_for_function("() => ![...document.querySelectorAll('.legend .gut')]"
                                ".some((b) => b.textContent.trim() === 'scale')")
         _frames(page)
         moved += _moved(before, page.evaluate(SNAP, HISTORY_LANDMARKS))
