@@ -11057,14 +11057,19 @@ def _pawley_unresolved_diagnostics(model: CompiledModel,
 
     A group of **two phases' reflections** (``PawleyBlock.cross_groups``,
     WP-2062) is tested and reported the same way: no restraint splits it, and
-    its members' esds say the data cannot.
+    its members' esds say the data cannot.  A cross group is a chain over
+    every phase's lines, so it can hold a phase's own group whole; that group
+    is then tested only as part of it, or one reflection would be reported
+    twice with two different sums.
     """
     pb = model.pawley
     if pb is None or pb.stderr is None or not (pb.groups or pb.cross_groups):
         return []
     out: list[Diagnostic] = []
     intens = model.pawley_x0()
-    for g in [*pb.groups, *pb.cross_groups]:
+    cross = [set(cg) for cg in pb.cross_groups]
+    own = [g for g in pb.groups if not any(set(g) <= cg for cg in cross)]
+    for g in [*own, *pb.cross_groups]:
         inten = intens[list(g)]
         sd = np.asarray(pb.stderr)[list(g)]
         rel = sd / np.maximum(np.abs(inten), 1e-10)

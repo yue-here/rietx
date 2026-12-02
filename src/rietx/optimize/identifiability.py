@@ -281,14 +281,18 @@ def exchangeability_scan(model, table) -> list[ExchangeRow]:
             t_free = list(range(len(free_idx)))
             t_cand = list(range(len(free_idx), len(free_idx) + len(cand_idx)))
         targets = [(t_cand[i], c) for i, c in enumerate(candidates)]
+        # a non-finite target is skipped, as ``block_projection_r2`` skips one
         r2 = (block_projection_r2(Jt, t_free, targets) if t_free
-              else {c: 0.0 for (j, c) in targets if np.any(Jt[:, j])})
+              else {c: 0.0 for (j, c) in targets
+                    if np.any(Jt[:, j]) and np.all(np.isfinite(Jt[:, j]))})
         if pawley is not None:
             # R² on the whole span = 1 − (1 − R²_left)·|left|²/|column|²
             left = column_norms(Jt[:, t_cand]) ** 2
             whole = column_norms(J[:, cand_idx]) ** 2
             r2 = {c: float(1.0 - (1.0 - r2[c]) * left[i] / whole[i])
-                  for i, c in enumerate(candidates) if c in r2 and whole[i] > 0}
+                  for i, c in enumerate(candidates)
+                  if c in r2 and np.isfinite(whole[i]) and whole[i] > 0
+                  and np.isfinite(left[i])}
         Jf = Jt[:, t_free]
         # ``block_projection_r2`` keeps a tiny target column (WP-1463), so its
         # norm must not square to zero here either, or the loading divides by 0

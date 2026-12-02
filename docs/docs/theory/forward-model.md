@@ -201,7 +201,7 @@ $\max(y_\text{obs} - y_\text{bkg}, 0)$, so a declared background above the
 data emptied whole groups. With an absolute floor of $10^{-10}$ their rows
 weighed $5\times10^{9}$. Column equilibration then put the group's sum out of
 the trust region's reach, so the fit kept the seed's empty groups (WP-2311).
-Where a phase's every on-data intensity sits on the partition's floor, no
+Where a phase's every on-data intensity sits on that floor, no
 intensity is left to scale against. That phase gets no group rows for the stage: its splits are flat
 directions the damped step leaves alone, and the next stage builds the rows
 from what this one measured.

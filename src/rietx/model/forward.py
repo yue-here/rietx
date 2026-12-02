@@ -902,6 +902,8 @@ LEBAIL_INTENSITY_FLOOR = 1e-10
 #: it as each overlap group's restraint scale and as the off-data ridge's
 #: width (``build_pawley_restraint``), so where the floor binds (a pattern
 #: scaled to a maximum of 1) it sets those widths for that stage.
+#: *(Chosen: WP-2062, 2026-12-02 — the literal it names, kept: on three
+#: families the answer did not move where it binds; ``_audit`` has the runs.)*
 HKL_INTENSITY_START_FLOOR = 1.0
 
 
@@ -911,6 +913,8 @@ def flat_intensity_start(y_obs) -> float:
     GSAS-II (every Pawley intensity starts at 100) and TOPAS (each from 1),
     scaled to the pattern by the median (WP-2062)."""
     return max(float(np.median(y_obs)), HKL_INTENSITY_START_FLOOR)
+
+
 #: where a settled partition hands over from Richardson-Lucy cycles to Newton:
 #: the first cycle moving no more than this share of the Bragg counts.  From a
 #: flat start a Newton step only doubles y at a point whose y is far below its
@@ -6201,8 +6205,9 @@ def _build_pawley_block(phases: list[CompiledPhase]) -> PawleyBlock:
     overlap groups (``_overlap_groups``) and the off-data list are mapped onto
     those columns.
 
-    The restraint rows themselves are built later (once the intensities are
-    seeded to a realistic scale) by ``CompiledModel.build_pawley_restraint``.
+    The restraint rows themselves are built later (once the intensities hold
+    their stage-start values: the flat start, or the last solve's) by
+    ``CompiledModel.build_pawley_restraint``.
     """
     phase_slices: list[tuple[int, int]] = []
     refl_slices: list[tuple[int, int]] = []
