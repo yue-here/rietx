@@ -177,7 +177,9 @@ h = float(np.median([p.fwhm for p in strong]))                           # §1 w
 instrument.profile.w.value, instrument.profile.x.value = (0.6 * h) ** 2, 0.6 * h
 
 ref = rx.Refinement(structure, instrument)
-result = ref.fit(data, plan="mccusker_structural", two_theta_limits=limits)  # zero, no displacement
+ref.fit(data, mode="pawley", two_theta_limits=limits)                   # rule 4: profile first
+ref.hold(["instrument.profile.*", "instrument.zero_shift"])
+result = ref.fit(data, plan="mccusker_structural", two_theta_limits=limits)
 
 print(result)                                                            # rule 8
 for d in result.diagnostics:
@@ -191,9 +193,9 @@ print(ref.summary(deliverable="structure", report=report))               # §4b
 
 **The three stop conditions.** Stop refining when
 
-23. every diagnostic is understood, and resolved or reported as a caveat;
-24. `report.abstained_reason` is unset and `report.attribution` attributes no remaining region above the significance gate; and
-25. the next parameter group fails its t-ratio or ΔBIC at N/f² (§4), or trips a guard.
+22. every diagnostic is understood, and resolved or reported as a caveat;
+23. `report.abstained_reason` is unset and `report.attribution` attributes no remaining region above the significance gate; and
+24. the next parameter group fails its t-ratio or ΔBIC at N/f² (§4), or trips a guard.
 
 Whether Rwp is still falling decides neither way. These are the structure-grade conditions; §4b's last column gives the other deliverables' stops.
 

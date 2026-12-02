@@ -38,7 +38,9 @@ h = float(np.median([p.fwhm for p in strong]))                           # §1 w
 instrument.profile.w.value, instrument.profile.x.value = (0.6 * h) ** 2, 0.6 * h
 
 ref = rx.Refinement(structure, instrument)
-result = ref.fit(data, plan="mccusker_structural", two_theta_limits=limits)  # zero, no displacement
+ref.fit(data, mode="pawley", two_theta_limits=limits)                   # rule 4: profile first
+ref.hold(["instrument.profile.*", "instrument.zero_shift"])
+result = ref.fit(data, plan="mccusker_structural", two_theta_limits=limits)
 
 print(result)                                                            # rule 8
 for d in result.diagnostics:

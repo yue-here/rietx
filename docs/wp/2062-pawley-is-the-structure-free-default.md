@@ -778,6 +778,14 @@ green, and no ranking or class decision on the acceptance suites lost.
   2. `/wp-handover` from step 10: fetch and merge main, run the full suite once, quote it here,
      then `gh pr ready` and update the PR body.
   3. Done 2026-12-02: rule 5 dropped on Yue's ruling (§ Decisions), later rules renumbered.
+  4. Done 2026-12-02: SKILL.md §10's worked default now fits Pawley first and holds the
+     profile and zero (rule 4), mirrored in `examples/skill_worked_default.py`. FAP: Rwp
+     0.0934 against 0.0933 before; the Rietveld stages need fewer evaluations. Open: the
+     Pawley fit carries `RESOLUTION_UNCONSTRAINED` (uncalibrated widths, size and strain
+     not quotable) and the held Rietveld fit does not, so the caveat stays on a result the
+     example discards. Harmless for a structure deliverable. Decide whether a held value
+     should carry the caveat of the fit that set it, or the skill should say to read the
+     Pawley result's diagnostics.
 
 - **2026-11-23** — decisions recorded, nothing run. Yue ruled on the indexing
   GUI that the default structure-free fit should be Pawley. That agrees with
