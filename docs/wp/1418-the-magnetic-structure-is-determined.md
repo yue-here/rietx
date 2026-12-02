@@ -256,6 +256,18 @@ MAGNDATA magCIF entries serve the round-trip and span tests with no pattern.
   stays red on this row until the decision is made. Until then a green `full` job on this
   row is a coin toss, so it says nothing about a PR merged before it.
 
+  *2026-12-02, from the issue triage: ruled, part (b) landed, part (a) in PR #1726.* Ruled
+  by Mike on #1424 (2026-11-12): two starts of one class that end on different moduli within
+  `SOLVE_TIE_DELTA_BIC` of each other are a tie, reported as a set with |m₁ ± m₂| and no
+  site's modulus alone; converging each start first is optional. Part (b), the test asserting
+  |m₁ + m₂| and |m₁ − m₂|, landed as PR #1559 (`3e3af2024`, 2026-11-19), so the row is
+  `test_the_two_site_winner_measures_the_sum_and_difference` now. Part (a)'s first PR, the
+  record of every distinct minimum counted by moduli, is Mike's open PR #1726; the tie row
+  follows it as its own PR. The issue's other row (the neutron widths) was #1429's re-pin,
+  merged 2026-11-05. Checked at `e63ea4931`: the 2026-12-02 nightly `full` job (run
+  46780437168, `44603119a`) passed with no failure, 17 686 passed. The issue stays open for
+  part (a).
+
 - **2026-11-01, from [WP-1919](1919-maximal-subgroups-generated-from-the-operators.md)'s close: the maximal-subgroup list this WP wanted now exists.** `rietx.crystallography.representation.subgroups.maximal(group, kind, max_index)` returns every maximal t- and k-subgroup of a space group, each with its conjugacy class and its (P, p) checked exactly (PR #1189). `strategy/magnetic.py` `_maximal_subgroups` is still maximal only among the classes enumerated at the winner's k, so the descent audit can take its nuclear part from the new list. Wyckoff splittings come from `wyckoff_splitting(group, sub)` (PR #1239).
 
 - **2026-10-23, from [1326](1326-satellites-without-a-moment.md)'s close

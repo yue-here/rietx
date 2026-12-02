@@ -283,7 +283,7 @@ indices int32, so a browser reads each array without copying it.
 | `POST /api/peaks/undo` · `POST /api/peaks/redo` | put the list back as it was before the last edit; make that edit again |
 | `POST /api/index` · `GET /api/index/result` | search for a cell; the ranked candidates |
 | `GET /api/index/ticks` | one candidate's predicted lines, for the overlay |
-| `POST /api/index/adopt` | adopt any candidate as a Le Bail scaffold |
+| `POST /api/index/adopt` | adopt any candidate as a structure-free scaffold, in Pawley mode unless `mode` says `lebail` |
 | `POST /api/index/extinction` · `GET /api/index/extinction` | screen the extinction classes; the answer |
 
 ### Series and history
