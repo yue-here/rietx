@@ -72,6 +72,7 @@ from ..refine import (
     mode_fixed_column,
 )
 from ..report.apply import api_call, describe_action, refusal, stage_for
+from ..schemas.common import phase_modes
 from ..schemas.instrument import Instrument
 from ..schemas.plan import PlanSpec, StageSpec
 from ..schemas.results import require_two_theta_grid
@@ -1389,8 +1390,10 @@ class GuiSession:
             # next run drops.  Read after ``set_vary``, while they are columns.
             freed_here = table.set_vary(globs, True)
             reach = table.column_reach() if freed_here else {}
+            # per phase: a Pawley phase beside Rietveld ones (WP-2321)
+            pmodes = phase_modes(p.refinement.structure, mode)
             dropped = [path for path in freed_here
-                       if mode_fixed_column(reach.get(path, [path]), mode)]
+                       if mode_fixed_column(reach.get(path, [path]), pmodes)]
             if dropped:
                 table.set_vary(dropped, False)
             # the stage's fixes, after its frees, as ``_run_stage`` applies

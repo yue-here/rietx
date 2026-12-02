@@ -26,6 +26,7 @@ for row in result.qpa.phases:
 | `QuantitativePhaseAnalysis.crystalline_only` | `True`: the fractions are of the modelled crystalline content alone |
 | `QuantitativePhaseAnalysis.unmeasured_phases` | the phases with no fraction: no reflection in range, or a scale a stage held |
 | `QuantitativePhaseAnalysis.unmeasured_held` | the part of that list a stage held while a reflection is in range at the answer |
+| `QuantitativePhaseAnalysis.structure_free_phases` | the part of that list fitted by Pawley (`Phase.intensities`), which no structure gives a Z·M·V |
 | `QuantitativePhaseAnalysis.microabsorption` | the `MicroabsorptionCorrection` record, when the correction ran |
 | `QuantitativePhaseAnalysis.microabsorption_skipped` | why it did not run, when a phase asked for it |
 
@@ -196,6 +197,13 @@ They are relative to those phases, not to the crystalline content: a specimen kn
 The Brindley correction is skipped while a phase is unmeasured, with that reason in `microabsorption_skipped`, because its mixture-average µ needs every phase's fraction.
 A phase with no line wants a wider range; one whose scale a stage held (a refined zero shift moved a line into range afterwards) wants a start where a reflection is already in range, so its scale refines. Either may be taken out of the model.
 Internal-standard and amorphous quantification, spiking a known weight of a known phase and solving for the rest, is not implemented.
+
+### A phase fitted by Pawley
+
+A phase with `Phase.intensities = "pawley"` has no fraction either: its intensities are refined one per reflection, so its scale is fixed and no structure gives its Z·M·V.
+`QuantitativePhaseAnalysis.unmeasured_phases` and `structure_free_phases` both name it.
+The other fractions are relative among the phases fitted from a structure.
+For a fraction of the Pawley phase, fit it from a structure.
 
 ## Microabsorption
 

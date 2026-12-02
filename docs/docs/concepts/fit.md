@@ -43,6 +43,9 @@ rietx fits X-ray and constant-wavelength neutron patterns, singly or several of 
 A fit runs in one of three modes, set by `fit(mode=...)`.
 `"rietveld"`, the default, calculates intensities from the structure.
 `"lebail"` and `"pawley"` refine each reflection's intensity as its own number, and fix the atoms and the phase scale.
+In a `"rietveld"` fit, one phase can be fitted by Pawley beside the others: set its `Phase.intensities` to `"pawley"`.
+That phase then has no weight fraction, and the other fractions are relative among the phases fitted from a structure.
+A `"pawley"` phase in a `"lebail"` fit raises.
 
 ## The plan
 

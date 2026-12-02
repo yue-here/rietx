@@ -1468,7 +1468,9 @@ class SequentialRefinement:
         if x is not None and x_label == "index":
             x_label = "x"
         base_plan = resolve_plan(plan, mode)
-        if (mode == "pawley" and self.carry_hkl_intensities
+        pawley_any = mode == "pawley" or any(
+            ph.intensities == "pawley" for ph in self.structure.phases)
+        if (pawley_any and self.carry_hkl_intensities
                 and base_plan.closing_window_tol is None):
             # Ruled 2026-11-19 (WP-2222) on a drift along a carried chain:
             # on the ten-pattern ramp of tests/test_pawley.fap_series, Rwp
@@ -2132,7 +2134,9 @@ class SequentialRefinement:
         root_declared = _declared_wavelengths(self.instrument)
         if len(root_declared) == len(ref._declared_wavelengths):
             ref._declared_wavelengths = list(root_declared)
-        if previous_hkl and mode in ("lebail", "pawley") and self.carry_hkl_intensities:
+        # a Pawley phase beside Rietveld ones carries its intensities too
+        # (WP-2321); ``previous_hkl`` holds only structure-free phases
+        if previous_hkl and self.carry_hkl_intensities:
             # Le Bail/Pawley per-hkl intensities are path-dependent state that
             # lives *outside* θ, so `_carry_into` cannot reach them — and a flat
             # re-seed would throw away everything the previous pattern learned,

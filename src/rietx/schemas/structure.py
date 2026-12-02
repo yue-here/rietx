@@ -1362,6 +1362,18 @@ class Phase(_InheritsDeclaredDefaults):
     scale: Parameter = Field(
         default_factory=lambda: Parameter(value=1.0, vary=False, min=0.0)
     )
+    # Where this phase's per-reflection intensities come from (WP-2321, the
+    # maintainer's ruling of 2026-12-02).  ``"structure"`` (the default, and
+    # every phase written before the field) computes |F|² from the atoms.
+    # ``"pawley"`` refines one intensity per reflection (Pawley 1981, J. Appl.
+    # Cryst. 14, 357), so the phase needs a cell and a space group and no
+    # structure; its atoms, scale and texture are force-fixed.  It acts in a
+    # ``fit(mode="rietveld")``, beside the phases fitted from their structure.
+    # ``fit(mode="pawley")`` and ``"lebail"`` already treat every phase as
+    # structure-free, so the field changes nothing there, except that a
+    # ``"pawley"`` phase in a Le Bail fit is refused before any work
+    # (``schemas.common.phase_modes``).
+    intensities: Literal["structure", "pawley"] = "structure"
     # Primary-extinction coefficient (Sabine model, model/extinction.py), the
     # squared mosaic-block size D² in µm² (WP-1451).  Attenuates the strong
     # low-angle reflections of a well-crystallised sample: each reflection's

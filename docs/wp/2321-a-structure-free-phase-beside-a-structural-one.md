@@ -290,12 +290,16 @@ keyed by index, which a reordered phase silently breaks).
   on `Phase` against a per-phase map on `fit`; the `project.json` and history-node
   change; the schema version. No code before the ruling. *Drafted 2026-11-30;
   ruled 2026-12-02 (A), recorded in § The surface.*
-- [ ] The forward model, the analytic Jacobian, the Pawley block, `mode_fixed`, the
+- [x] The forward model, the analytic Jacobian, the Pawley block, `mode_fixed`, the
   statistics' reflection count and `PAWLEY_OVERLAP_UNRESOLVED`, each per phase.
-  `tests/test_cross_backend.py` gains a mixed-mode config.
-- [ ] QPA: a structure-free phase without a constant gets `None`, named in the
+  `tests/test_cross_backend.py` gains a mixed-mode config. *Done 2026-12-02:
+  `CompiledPhase.mode`, read from `schemas.common.phase_modes`; config
+  `pawley_mixed`; `tests/test_pawley_beside_rietveld.py`. A joint fit refuses a
+  Pawley phase beside Rietveld ones (see the handover entry).*
+- [x] QPA: a structure-free phase without a constant gets `None`, named in the
   report, and the other fractions are stated as relative among the structural
-  phases.
+  phases. *Done 2026-12-02: `QuantitativePhaseAnalysis.structure_free_phases`, a
+  subset of `unmeasured_phases`.*
 - [x] Read Scarlett & Madsen (2006) and check the calibration equation against it.
   Done 2026-11-30: eqs. 1, 6 and 9 as above; the protocol and bias bounds moved into
   the reference value.
@@ -304,7 +308,11 @@ keyed by index, which a reordered phase silently breaks).
   place of Z·M·V. Validate against CPD sample 1 as above.
 - [ ] The equation and its source in the manual's Theory tab; `help.py` entries; a
   skill row; `rietx._audit` rows for anything new; the GUI's display of a per-phase
-  mode (`gui/CLAUDE.md`).
+  mode (`gui/CLAUDE.md`). *Partly done 2026-12-02 for the Pawley phase: equation
+  `fm-pawley-mixed`, the reference rows, and a skill row in `abstention.md`. No
+  `help.py` arm covers a `Phase` field, and nothing new is an audit row. Open: the
+  PONKCS equation, and the GUI display, which is a visual question for the
+  maintainer.*
 
 ## Acceptance
 

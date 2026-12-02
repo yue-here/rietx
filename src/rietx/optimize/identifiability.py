@@ -221,7 +221,7 @@ def exchangeability_scan(model, table) -> list[ExchangeRow]:
     candidates = [
         e.path for e in table.entries
         if not e.vary and e.tie is None and not e.locked
-        and not mode_fixed_path(e.path, model.mode)
+        and not mode_fixed_path(e.path, tuple(cp.mode for cp in model.phases))
         and any(fnmatch.fnmatchcase(e.path, g)
                 for g in EXCHANGE_CANDIDATE_GLOBS)
     ]
