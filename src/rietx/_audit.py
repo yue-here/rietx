@@ -2981,7 +2981,9 @@ ROWS: tuple[Row, ...] = (
                  ".window_area_tol do: a coarse stage's numbers are never the reported "
                  "ones, and a reader comparing two fits' stage trajectories, or "
                  "cherry-picking a coarse node, must see which stages were coarse.  Its tier "
-                 "is the schedule's (INTERMEDIATE_LORENTZ_WINDOW_TOL)."),
+                 "is the schedule's (INTERMEDIATE_LORENTZ_WINDOW_TOL). "
+                 "Ruling: #1548, the maintainer's tier-3 approvals of 2026-11-17 "
+                 "(issuecomment-6963317985)."),
         approved="2026-11-17"),
     Row("rietx.schemas.results.StageResult.scale_b_held", "action", tier=1, ambiguity=1,
         evidence=("numerical floor: under 2*sqrt(PINV_RCOND) the covariance's pinv cut cannot see "
@@ -4688,7 +4690,9 @@ ROWS: tuple[Row, ...] = (
                  "exact on the bank's range but not on 0.25 to 8 A is refused here and read "
                  "there.  Both need a term that is not a power of d, below 1e-9 relative on "
                  "one interval and above it on the other; no test law has one.  Judging over "
-                 "the bank's own range is a design for its own change."),
+                 "the bank's own range is a design for its own change. "
+                 "Ruling: #1548, review round 3 of 2026-11-25 (pullrequestreview-6055554267), "
+                 "item 2, where the generality judge confirmed tier 3."),
         approved="2026-11-25", approved_by="checked"),
     Row("rietx.io.projects.topas_tof._EXACT", "constant", tier=1, value=1e-09,
         evidence=("numerical floor: the relative residual under which a file's law counts as "
@@ -5065,7 +5069,9 @@ ROWS: tuple[Row, ...] = (
                   "inherits TOF_WINDOW_AREA_TOL's tier"),
         grounds=("Derived from TOF_WINDOW_AREA_TOL with no free factor, so it inherits that "
                  "row's tier and grounds (the rule's derivation clause); kept so the two "
-                 "halves of one window state one bar."),
+                 "halves of one window state one bar. "
+                 "Ruling: #1548, the maintainer's tier-3 approvals of 2026-11-17 "
+                 "(issuecomment-6963317985)."),
         approved="2026-11-17"),
     Row("rietx.model.forward_tof.TOF_WINDOW_AREA_TOL", "constant", tier=3, value=0.0001,
         evidence=("per-side area fraction a time-of-flight peak's frozen window may leave "
@@ -5087,7 +5093,9 @@ ROWS: tuple[Row, ...] = (
                  "is converged (1e-6 moves it by under a tenth).  Tier 3 under B10 option "
                  "2, as forward.WINDOW_AREA_TOL, until a domain test spans further banks; "
                  "the Lorentzian tail's cost is bought back by a stated schedule "
-                 "(INTERMEDIATE_LORENTZ_WINDOW_TOL), never by a cap on this."),
+                 "(INTERMEDIATE_LORENTZ_WINDOW_TOL), never by a cap on this. "
+                 "Ruling: #1548, the maintainer's tier-3 approvals of 2026-11-17 "
+                 "(issuecomment-6963317985)."),
         approved="2026-11-17"),
     Row("rietx.model.forward_tof.WINDOW_MIN_US", "constant", tier=3, value=3.0,
         evidence=("absolute window half-width slack, movement headroom beside "
@@ -5099,7 +5107,9 @@ ROWS: tuple[Row, ...] = (
                   "untested from a real bank's start"),
         grounds=("A numerical setting whose domain test covers less than the domain it "
                  "claims (one synthetic bank, one start); tier 3 under B10 option 2, as "
-                 "forward.WINDOW_MIN_DEG, until that is measured."),
+                 "forward.WINDOW_MIN_DEG, until that is measured. "
+                 "Ruling: #1548, the maintainer's tier-3 approvals of 2026-11-17 "
+                 "(issuecomment-6963317985)."),
         approved="2026-11-17"),
     Row("rietx.model.forward_tof.WINDOW_SLACK_FRAC", "constant", tier=3, value=0.002,
         evidence=("window half-width slack as a fraction of the peak's own flight time, "
@@ -5111,7 +5121,9 @@ ROWS: tuple[Row, ...] = (
                   "untested from a real bank's start"),
         grounds=("A numerical setting whose domain test covers less than the domain it "
                  "claims (one synthetic bank, one start); tier 3 under B10 option 2, as "
-                 "forward.WINDOW_MIN_DEG, until that is measured."),
+                 "forward.WINDOW_MIN_DEG, until that is measured. "
+                 "Ruling: #1548, the maintainer's tier-3 approvals of 2026-11-17 "
+                 "(issuecomment-6963317985)."),
         approved="2026-11-17"),
     Row("rietx.model.forward_tof._MIN_RATE", "constant", tier=1, value=1e-12,
         evidence=("arithmetic: the back-to-back pulse has amplitude alpha beta/(alpha + beta) "
@@ -6804,7 +6816,9 @@ ROWS: tuple[Row, ...] = (
                  "all-1e-4 plan for a 1.2-3.6x cheaper fit; only the Lorentzian component is "
                  "loosened, so a Gaussian-branch bank (every real bank the track holds) is "
                  "bit-identical; None is the bit-identical way back.  Measured on one synthetic "
-                 "family only."),
+                 "family only. "
+                 "Ruling: #1548, the maintainer's tier-3 approvals of 2026-11-17 "
+                 "(issuecomment-6963317985)."),
         approved="2026-11-17"),
     Row("rietx.schemas.plan.PHASE_SUPPORT_SIGMA", "constant", tier=3, value=3.0,
         evidence=("WP-1523: 3 sigma, = indexing ABSENT_SIGMA by test; 20 blank fits read 1 phase "
@@ -7314,7 +7328,9 @@ ROWS: tuple[Row, ...] = (
                  "all-1e-4 plan for a 1.2-3.6x cheaper fit; only the Lorentzian component is "
                  "loosened, so a Gaussian-branch bank (every real bank the track holds) is "
                  "bit-identical; None is the bit-identical way back.  Measured on one synthetic "
-                 "family only."),
+                 "family only. "
+                 "Ruling: #1548, the maintainer's tier-3 approvals of 2026-11-17 "
+                 "(issuecomment-6963317985)."),
         approved="2026-11-17"),
     Row("rietx.schemas.plan.PlanSpec:closing_window_tol", "default", tier=2, ambiguity=1, value=None,
         evidence=("None, no closing stage, since WP-2222 (2026-11-19): TOPAS cuts each peak at "
@@ -7484,7 +7500,9 @@ ROWS: tuple[Row, ...] = (
                  "all-1e-4 plan for a 1.2-3.6x cheaper fit; only the Lorentzian component is "
                  "loosened, so a Gaussian-branch bank (every real bank the track holds) is "
                  "bit-identical; None is the bit-identical way back.  Measured on one synthetic "
-                 "family only."),
+                 "family only. "
+                 "Ruling: #1548, the maintainer's tier-3 approvals of 2026-11-17 "
+                 "(issuecomment-6963317985)."),
         approved="2026-11-17"),
     Row("rietx.schemas.plan.StageSpec:seed", "default", tier="caller", ambiguity=1, value=0.0,
         evidence=("opt-in: Stage.seed > 0, default 0; the one shipped seed is "
