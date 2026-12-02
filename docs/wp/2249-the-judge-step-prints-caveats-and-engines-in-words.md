@@ -86,7 +86,7 @@ reference page), `docs/docs/reference/settings.md` (prints the registry's arm li
   `label`, the manual's confidence-gate table as `description`) and `indexing_engines` (projected
   from the engine registry). Both reach `help_registry()`, the generated reference page and the
   GUI's corpus keys, and `tests/test_help.py` crosses each against its vocabulary both ways.
-- [ ] 2. `next/Candidates.svelte` prints the labels: the caveat list under Grade, the grade line
+- [x] 2. `next/Candidates.svelte` prints the labels: the caveat list under Grade, the grade line
   beside Adopt, Found by, and the Index step's engine toggles. The dist is rebuilt.
 - [ ] 3. The Judge browser test asserts the words, and the indexing GUI browser tests pass locally.
 - [ ] Skill: none. An agent reads `confidence_caveats` and `found_by` as names through the API,

@@ -42,7 +42,7 @@
     CONTROL_FIELDS, SEARCH_FIELDS, controlsFromDoc, foldSnapshots, parsePriorCell,
     priorCellText, searchHelp, setFormula, type IndexingControls,
   } from "../lib/controls";
-  import type { HelpCorpus } from "../lib/help";
+  import { labelFor, type HelpCorpus } from "../lib/help";
   import { clone } from "../lib/model";
   import { typesetSpaceGroup } from "../lib/spacegroup";
   import {
@@ -212,8 +212,10 @@
     }
   }
 
-  /** A grade's caveats in words, from the corpus where it has them. */
-  const caveat = (k: string) => k.replaceAll("_", " ");
+  /** A grade's caveat and an engine in words: `rietx.help`'s label, the
+   *  code's name until the corpus lands (WP-2249) */
+  const caveat = (k: string) => labelFor(corpus, `indexing_caveats:${k}`);
+  const engine = (k: string) => labelFor(corpus, `indexing_engines:${k}`);
   /** the lines a refuted class forbids and the data shows, at most three */
   const refutation = (cls: any) => {
     const seen = (cls.forbidden_hkl ?? []).slice(0, 3).map((hkl: number[], j: number) =>
@@ -467,10 +469,11 @@
 
 {#snippet blk(text: string, width: number)}<span class="blk" style:min-width="{width}ch">{text}</span>{/snippet}
 
-{#snippet toggles(names: string[], on: (n: string) => boolean, flip: (n: string) => void, aria: string)}
+{#snippet toggles(names: string[], on: (n: string) => boolean, flip: (n: string) => void, aria: string,
+                  word: (n: string) => string = (n) => n)}
   <span class="tgs" role="group" aria-label={aria}>
     {#each names as n (n)}
-      <button class="ib tg" aria-pressed={on(n)} disabled={busy} onclick={() => flip(n)}>{n}</button>
+      <button class="ib tg" aria-pressed={on(n)} disabled={busy} onclick={() => flip(n)}>{word(n)}</button>
     {/each}
   </span>
 {/snippet}
@@ -522,7 +525,7 @@
           <div class="field">
             <span class="label"><Help for={searchHelp(field("engines"))}>{label("engines")}</Help></span>
             {@render toggles(enginesVocab.map((e) => e.name), (n) => draft!.engines === null
-              || draft!.engines.includes(n), toggleEngine, "Engines")}
+              || draft!.engines.includes(n), toggleEngine, "Engines", engine)}
           </div>
           {#each asked.filter((s) => (centringsVocab[s]?.length ?? 0) > 1) as s (s)}
             <div class="field">
@@ -769,7 +772,7 @@
             {:else}{@render fomName(f.name)}{/if}</dt>
           <dd class="num">{fomValue(f)}</dd>
         {/each}
-        <dt>Found by</dt><dd>{c.found_by.join(", ")}</dd>
+        <dt>Found by</dt><dd>{c.found_by.map(engine).join(", ")}</dd>
       </dl>
       {#each c.ambiguity ?? [] as partner, k (k)}
         <p class="partner">Geometrically indistinguishable from <span class="num"
