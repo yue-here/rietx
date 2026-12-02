@@ -1,15 +1,15 @@
 # %% [markdown]
-# # Peaks, indexing and a Le Bail check
+# # Peaks, indexing and a Pawley check
 #
 # When the phase is unknown there is no CIF to start from, and the cell has to come from the peak positions alone.
 # We pick the peaks of a synthetic pattern whose answer we know, index them, and read how rietx decides whether to name a single cell.
-# Then we check the best candidate with a Le Bail fit.
+# Then we check the best candidate with a Pawley fit.
 # By the end you can pick and fit peaks, run an indexing search, and test a candidate cell against the whole pattern.
 #
 # *Written by Claude Code, Anthropic's coding agent, for the rietx project.*
 #
 # **You need** rietx 1.10 or later, which the next cell installs.
-# Notebook 01 introduces Le Bail fitting.
+# Notebook 01 introduces Pawley fitting.
 #
 # **The data** is synthetic aragonite, CaCO₃, made from its published structure: Dal Negro and Ungaretti (1971), *American Mineralogist* 56, 768, as entry 9000229 of the Crystallography Open Database (public domain).
 # The displacement parameters are the isotropic equivalents of that entry's anisotropic ones.
@@ -126,7 +126,7 @@ chosen
 # | shift-click | exclude a line from indexing |
 # | right-click | remove it |
 #
-# The same tab runs the indexing search, draws a candidate's predicted lines over the pattern, and adopts a candidate as the starting point of a Le Bail fit.
+# The same tab runs the indexing search, draws a candidate's predicted lines over the pattern, and adopts a candidate as the starting point of a Pawley fit.
 # Every gesture also has a typed equivalent in the panel.
 # [The GUI panel by panel](https://rietx.org/docs/stable/reference/gui-guide.html#peaks) covers the tab in full.
 #
@@ -184,9 +184,9 @@ print(indexing.best_or_none())
 # When no candidate reaches high confidence, `best_or_none()` returns `None` and the result carries [`INDEX_ABSTAINED`](https://rietx.org/docs/stable/reference/diagnostics-indexing.html#index-abstained).
 # Notebook 03b runs this search on a shorter scan of the same pattern, where rietx names no cell.
 #
-# ## Check the candidate with Le Bail
+# ## Check the candidate with Pawley
 #
-# [`structure_from_candidate`](https://rietx.org/docs/stable/reference/indexing-evidence.html#from-a-candidate-to-a-phase) turns a candidate into a structure for Le Bail fitting.
+# [`structure_from_candidate`](https://rietx.org/docs/stable/reference/indexing-evidence.html#from-a-candidate-to-a-phase) turns a candidate into a structure for Pawley fitting.
 # It uses the lattice's highest-symmetry space group, so the fit tests the lattice and nothing else.
 # We test the first candidate because it is the true cell.
 # With a real unknown, test each candidate whose caveats you cannot rule out.
@@ -197,7 +197,7 @@ structure = structure_from_candidate(candidate)
 structure.phases[0].space_group
 
 # %% [markdown]
-# As in notebook 01, start the background's constant term at the 5th percentile of the counts, and run the plan [twice](https://rietx.org/docs/stable/reference/refinement.html#le-bail-passes).
+# As in notebook 01, start the background's constant term at the 5th percentile of the counts.
 
 # %%
 instrument = rx.Instrument.bragg_brentano(radiation="CuKa")
@@ -206,32 +206,28 @@ c0 = float(np.percentile(data.intensity, 5))
 instrument.background.coefficients[0].value = c0
 
 ref = rx.Refinement(structure, instrument)
-first = ref.fit(data, mode="lebail", plan="profile_only")
-second = ref.fit(data, mode="lebail", plan="profile_only")
+result = ref.fit(data, mode="pawley", plan="pawley_default")
 ref.history
 
 # %% [markdown]
-# The first pass starts from the default instrument's peak widths, so its Rwp falls most at the two width stages.
-# The second pass starts where the first ended.
-#
-# Keep the pass with the lower Rwp, and return the working state to its node.
+# The fit starts from the default instrument's peak widths, so its Rwp falls most at the two width stages.
 
 # %%
-best = min([first, second], key=lambda r: r.statistics.rwp)
-ref.checkout(best.node_id)
-best
+result
 
 # %% [markdown]
-# The fit raises no diagnostic.
-# The profile's Y term, the Lorentzian width that grows as tan θ, refined to −0.020(6), 3.4 esds from zero.
-# The pattern was made with no such term, so this Y is not a property of the sample, and it is not to be quoted.
+# The fit raises no warning.
+# Each [`PAWLEY_OVERLAP_UNRESOLVED`](https://rietx.org/docs/stable/reference/diagnostics-refinement.html#pawley-overlap-unresolved) row names reflections that lie too close together to split, such as (2 1 2) and (0 2 2).
+# The fit measures their summed intensity and not its share among them.
+# The profile's Y term, the Lorentzian width that grows as tan θ, refined to 0.005(3), 1.4 esds from zero.
+# The pattern was made with no such term.
 #
 # The table under the summary starts with the refined lattice parameters.
 # They match the CIF's cell, in the candidate's order of axes.
 # Now look at the fit.
 
 # %%
-best.plot()
+result.plot()
 
 # %% [markdown]
 # The fit puts a reflection under every peak and leaves only small residuals, so the lattice is right.
