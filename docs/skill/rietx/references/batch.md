@@ -94,7 +94,7 @@ is the other half, and 9c.35 has it. *(Measured: WP-1301, and WP-1307's baseline
 
 **9c.3 Rank candidates only on fits of the same channels, the same excluded
 regions and the same background flexibility.** §4 makes Rwp a relative number
-between fits *of the same data over the same channels*, and §4 step 17 makes
+between fits *of the same data over the same channels*, and §4 step 16 makes
 R_B flatter whichever model partitioned the intensities, so neither ranks
 across protocols. A batch that varies the background order or the excluded
 regions per candidate has ranked protocols, not models: on one fit, the

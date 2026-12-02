@@ -4074,9 +4074,8 @@ class CompiledModel:
                   / Σ_l w_l·Σ_i Ω_lk,i
 
         which is a fixed point when y_obs = y_calc (Le Bail et al., 1988).  This
-        *is* the Le Bail step; in Pawley mode it is used only once, to seed the
-        intensity block before the first least-squares run (never between runs,
-        which would overwrite the refined values).
+        *is* the Le Bail step.  Pawley mode never runs it: its intensities start
+        flat at compile and the least-squares run refines them (WP-2062).
 
         **y_bragg spans every phase, and that is what makes the partition a
         partition** (WP-1028 §(g)).  The shares Σ_p Σ_k I_k·Ω_k / y_bragg sum to

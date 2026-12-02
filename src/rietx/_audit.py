@@ -3474,8 +3474,9 @@ ROWS: tuple[Row, ...] = (
                   "private CW neutron showcase and three synthetics, no independent reference; "
                   "GSAS-II 5.8.4 starts a new Chebyshev at (1.0, 0, 0) (GSASIIdataGUI.py:2207, "
                   "inventory check)"),
-        grounds=("Read under seed=True, which the skill's Le Bail rule 5 passes, so on the "
-                 "default path (B12's ruling); the level travels as BackgroundChoice.seed_level "
+        grounds=("Read only under seed=True, a caller's opt-in: the skill's Le Bail rule 5 "
+                 "that passed it, putting it on the default path (B12's ruling), was dropped "
+                 "by WP-2062; the level travels as BackgroundChoice.seed_level "
                  "(B12, ruled 2026-10-19)."),
         approved="2026-10-19"),
     Row("rietx.background.auto.HUMP_TRIGGER", "constant", tier=3, value=0.05,

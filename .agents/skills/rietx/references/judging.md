@@ -6,7 +6,7 @@ needs its measurement: before you override one, or quote a number it governs.
 *A reference file of the `rietx` skill. The body it belongs to is
 [`SKILL.md`](../SKILL.md); section numbers are the ones the body cites.*
 
-## Step 9 — what `max_shift_over_esd` separates
+## Step 8 — what `max_shift_over_esd` separates
 
 McCusker et al. (1999) §7 calls a refinement converged when max|Δθ|/esd ≤ 0.1.
 The band is quoted from the paper and gates nothing here, but read the number
@@ -19,7 +19,7 @@ converged stage is the signature of an unbounded or degenerate direction: look
 for a parameter without the range its field declares, or for a
 `HIGH_CORRELATION` pair. After `STAGE_MAX_ITER` it says *how far* the solve was still moving, in esds: just over the band is nearly there, and one stage stopped mid-flight read ≈14.
 
-## Step 9 — `status` is the optimiser's exit; `usable` reads both channels
+## Step 8 — `status` is the optimiser's exit; `usable` reads both channels
 
 `result.status` says how the solver stopped and claims nothing about the fit:
 issue #243's reproduction on the bundled NAC fixture, profile unseeded, returns
@@ -28,7 +28,7 @@ Quality is `result.diagnostics`. A batch driver branches on `result.usable`,
 which is `status == "converged"` with no diagnostic at level `"error"`; `False`
 means read nothing, and `True` still owes every warning its answer (WP-1336).
 
-## Step 9 — the width census runs on the fit
+## Step 8 — the width census runs on the fit
 
 `PEAK_WIDTH_LAW_MISMATCH` also fires on a refinement. The indexing census (the
 median FWHM of the 12 most prominent lines) is compared with the *fitted*
@@ -44,9 +44,9 @@ silent at 1.01–1.32 on the NAC, SRM 660c and FAP examples, WP-1336; fired at
 4.0 beside a 7e-6σ phase whose width came within 3×, silent when that phase
 was visible at 7σ).
 
-## Step 12 — the geometry table's esds
+## Step 11 — the geometry table's esds
 
-McCusker §11 ranks the geometry with the profile fit and above every R value, so it is read before step 16. The number of rows naming an atom is its coordination number.
+McCusker §11 ranks the geometry with the profile fit and above every R value, so it is read before step 15. The number of rows naming an atom is its coordination number.
 
 `stderr` is propagated through the *whole* covariance, as McCusker §10 requires of any derived quantity. `stderr_diagonal` beside it ignores the correlations. Quote the first; use the pair when
 you need to say how much the correlations mattered (measured on 11-BM NAC,
@@ -94,7 +94,7 @@ cell axis the space group already ties and a coordinate behind its site-symmetry
 direction are refused by name rather than silently ignored. A `lebail`/`pawley`
 mode-fixed path is refused too, because the mode already fixes it.
 
-## Step 13 — why the inflation is not a measurement, and why the trio travels
+## Step 12 — why the inflation is not a measurement, and why the trio travels
 
 Scaling variances by GoF² alone is "highly questionable" (Schwarzenbach, 1989), which is why the trio travels instead of a rescaled esd.
 
@@ -113,7 +113,7 @@ dimensions (Hill, 1992, *J. Appl. Cryst.* **25**, 589; Hill & Cranswick, 1994, *
 explained by §3's first degeneracy row (the cell compensating 2θ-scale errors). Durbin-Watson is in the trio because serial correlation makes the raw esds untrustworthy, and its d stays discriminating where Rwp and
 GoF do not (Hill & Flack, 1987, *J. Appl. Cryst.* **20**, 356).
 
-## Step 14 — the exchange row, the swap, and the ridge
+## Step 13 — the exchange row, the swap, and the ridge
 
 **The row and its verdict.** An `exchangeable=True` row says a **held**
 parameter's signature is reproducible inside the fitted span (`r2` → 1) *and*
@@ -146,7 +146,7 @@ lands on §3's degenerate ridge and reports the unconstrained combination at a
 *better* Rwp. Measured over 30 agent runs, seven of twenty position cells took
 it. The swap runs each rival **alone**; the ridge runs them **together**.
 
-## Step 16 — what background-subtracted Rwp separates
+## Step 15 — what background-subtracted Rwp separates
 
 Rwp is a relative number. Eighteen refinements of one PbSO₄ dataset returned Rwp 8.2–20.0 % (Hill 1992). It is dominated by the strongest peaks and the background level, so it ranks fits of the same data over the same channels and nothing else.
 
@@ -161,7 +161,7 @@ It is published on every report and deliberately never mentioned in `summary`,
 because every background-dominated pattern would trigger it, converged ones
 included.
 
-## Step 17 — a trace phase's R_B
+## Step 16 — a trace phase's R_B
 
 Neither index is weighted, so a reflection the fit barely constrains weighs as much as one that dominates it. The weighted R_WI of Cox & Papoular (1996, *Mater. Sci. Forum* **228–231**, 233) answers this and is not computed here. A minor phase's windows also sit under the major phase's peaks and get the counts the major phase failed to describe. Measured
 on 11-BM NAC with 1.34 wt % CaF₂: 0.048 for the major phase against 0.377 for
@@ -485,5 +485,5 @@ Microstructure check, plus the rows that speak to the intensity model
 directly: per-region intensity coefficients and their angular trends,
 `report.texture` and `report.strain` with their caveats, restraint tension,
 ADP positive-definiteness, and `report.identifiability.exchanges` with
-`.soft_modes` (step 14, above). Here a Le Bail gap over `LEBAIL_GAP_NOTABLE` is a **blocker**: the intensity model *is* the structural claim, and the gap says that model does not carry the pattern,
+`.soft_modes` (step 13, above). Here a Le Bail gap over `LEBAIL_GAP_NOTABLE` is a **blocker**: the intensity model *is* the structural claim, and the gap says that model does not carry the pattern,
 whatever the profile-only fit's Rwp says.
