@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import type { HelpCorpus } from "../lib/help";
 import type { SeriesAnswer } from "./seriesresults";
 import {
-  defaultPlotted, hasCoordinates, nearestPattern, panelGap, panelsOf, plotGroups, powerOf,
+  defaultPlotted, hasCoordinates, lineRuns, nearestPattern, panelGap, panelsOf, plotGroups, powerOf,
   spanOf, tickText, ticks, trendOf, unitOf, unitText, xValues, type Trend,
 } from "./seriestrends";
 
@@ -141,5 +141,17 @@ describe("the axes", () => {
     const xs = new Map([[0, 100], [1, 200]]);
     expect(nearestPattern(xs, 190)).toBe(1);
     expect(nearestPattern(xs, 150)).toBeNull();
+  });
+
+  it("lifts Lines' pen at a pattern the value skips (call 22)", () => {
+    const pts = [0, 1, 2, 6, 7].map((index) => ({ index, value: index * 10, esd: null,
+                                                  back: index === 7 ? null : index }));
+    const order = [0, 1, 2, 3, 4, 5, 6, 7];
+    expect(lineRuns(order, pts, (p) => p.value))
+      .toEqual([[[0, 0], [1, 10], [2, 20]], [[6, 60], [7, 70]]]);
+    // a null second-walk value lifts it too
+    expect(lineRuns(order, pts, (p) => p.back)).toEqual([[[0, 0], [1, 1], [2, 2]], [[6, 6]]]);
+    // the axis order rules, not the points' order
+    expect(lineRuns([7, 6, 2], pts, (p) => p.value)).toEqual([[[7, 70], [6, 60], [2, 20]]]);
   });
 });
