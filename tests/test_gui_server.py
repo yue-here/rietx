@@ -4361,6 +4361,38 @@ def test_a_series_runs_and_its_trajectories_are_the_series_result(series):
     assert payload["curves"] == [True, True, True]
 
 
+def test_the_series_table_export_refuses_before_a_series(blank, tmp_path, pattern_file):
+    """Save table… needs a series answer (WP-2243 task 12).
+
+    Before one has completed the export refuses as the result route does.
+    It writes no empty file.
+    """
+    session, client = blank
+    _open(session, tmp_path / "noseries.rex", pattern_file)
+    status, payload = client.post("/api/export/series_table", {})
+    assert status == 409 and payload["error"]["code"] == "NO_SERIES_RESULT", payload
+    assert not (session.project.exports_dir / "series.csv").exists()
+
+
+def test_the_series_table_export_is_the_series_results_table(series):
+    """The export writes ``SeriesResult.to_table`` and nothing of its own (WP-2243 task 12).
+
+    The header and the row count are the library's own.
+    """
+    import csv
+
+    session, client, _ = series
+    status, out = client.post("/api/export/series_table", {})
+    assert status == 200, out
+    assert out["name"] == "series.csv"
+    with open(out["path"], newline="", encoding="utf-8") as fh:
+        rows = list(csv.reader(fh))
+    header, table = session._series_run["result"].to_table()
+    assert rows[0] == header
+    assert len(rows) - 1 == len(table) == 3
+    assert [r[1] for r in rows[1:]] == ["T300", "T400", "T500"]
+
+
 def test_the_run_keeps_the_paths_its_fences_skipped(series):
     """The disagreement column is handed the fences' own list (WP-1333).
 

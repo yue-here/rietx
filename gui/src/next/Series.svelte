@@ -85,6 +85,7 @@
     onstaged = () => {},
     onmark = () => {},
     onrefine = () => {},
+    onsavetable = () => {},
   }: {
     step?: number;
     steps: readonly Step[];
@@ -110,6 +111,8 @@
     onmark?: (staged: number | null) => void;
     /** Open in Refinement: the frame switches to the Refinement workflow */
     onrefine?: () => void;
+    /** Save table…: the File menu's export dialog for the series table (WP-2243 task 12) */
+    onsavetable?: () => void;
   } = $props();
 
   let setup = $state.raw<SeriesSetup | null>(null);
@@ -925,6 +928,10 @@
           </details>
         {/if}
         {#if failure}<p class="bad">{failure}</p>{/if}
+      </div>
+      <div class="foot">
+        <!-- the server writes no export while any run is in flight -->
+        <button class="ghost" disabled={busy} onclick={onsavetable}>Save table…</button>
       </div>
     {/if}
   {/if}

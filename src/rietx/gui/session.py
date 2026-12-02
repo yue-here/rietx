@@ -149,6 +149,7 @@ EXPORT_DEFAULTS = {
     "result_json": "result.json",
     "instrument_profile": "instrument_profile.json",
     "script": "session.py",
+    "series_table": "series.csv",
 }
 
 #: Exports that describe the **model** rather than a fit, and are therefore
@@ -162,6 +163,11 @@ EXPORT_DEFAULTS = {
 #: the session's calls, so the request carries the text and the server only
 #: writes it, through the same destination rules.
 _EXPORT_MODEL_ONLY = frozenset({"instrument_profile", "script"})
+
+#: Exports of the last **series** answer rather than of a fit (WP-2243 task 12).
+#: A series runs beside the project's own fit, so its gate is a completed
+#: series.  The project's result plays no part in it.
+_EXPORT_SERIES = frozenset({"series_table"})
 
 
 def _utcnow() -> str:
@@ -4042,9 +4048,11 @@ class GuiSession:
         Idle-only, and not because it writes: ``write_cif`` and the reflection
         table read the *compiled model*, which a running stage owns.
 
-        Two gates, not one.  Everything here describes a fit and needs a result;
+        Three gates.  Everything here describes a fit and needs a result.
         ``_EXPORT_MODEL_ONLY`` names the kinds that describe the model instead
-        and are answered from the project alone.
+        and are answered from the project alone.  ``_EXPORT_SERIES`` names the
+        kinds that describe the last series answer and need one (WP-2243 task
+        12).
 
         ``directory`` is the File menu's Export dialog (WP-2133), which starts
         in the folder holding the project, after File › Export in the document
@@ -4060,7 +4068,9 @@ class GuiSession:
             raise GuiError(f"unknown export {kind!r}; "
                            f"available: {sorted(EXPORT_DEFAULTS)}",
                            code="NOT_FOUND", status=404)
-        res = None if kind in _EXPORT_MODEL_ONLY else self._need_result()
+        series = self._need_series_answer() if kind in _EXPORT_SERIES else None
+        res = (None if kind in _EXPORT_MODEL_ONLY or kind in _EXPORT_SERIES
+               else self._need_result())
         if kind == "script" and not isinstance(body.get("script"), str):
             raise GuiError("a script export carries the script's text as `script`",
                            where=["script"])
@@ -4075,6 +4085,8 @@ class GuiSession:
         try:
             if kind == "script":
                 target.write_text(body["script"], encoding="utf-8")
+            elif kind == "series_table":
+                series.write_csv(target)  # type: ignore[union-attr]
             elif kind == "instrument_profile":
                 from ..io.instrument_profile import save_instrument_profile
 
@@ -4104,6 +4116,21 @@ class GuiSession:
                            where=["directory"]) from None
         return {"kind": kind, "path": str(target), "name": target.name,
                 "bytes": target.stat().st_size}
+
+    def _need_series_answer(self) -> Any:
+        """The last completed series answer, or the refusal ``series_result`` gives.
+
+        The Save table export reads it (WP-2243 task 12).  Export is idle-only,
+        so no series is in flight here.
+        """
+        with self._cond:
+            entry = self._series_run
+        if entry is None:
+            raise GuiError(
+                "no series has completed in this session yet; stage the "
+                "patterns with PUT /api/series, then POST /api/series/run",
+                code="NO_SERIES_RESULT", status=409)
+        return entry["result"]
 
     def _export_elsewhere(self, directory: Any, filename: str) -> Path:
         """``directory/filename`` for the Export dialog, refused where it may not go."""

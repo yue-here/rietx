@@ -299,6 +299,11 @@ None open. Q4 is ruled (§ Rulings).
   workflow offers setting the range and excluded regions (§ Open questions).
 - [ ] 12. Output: Save table… (`SeriesResult.to_table`), an interactive page for a series,
   and saving the series with the project (a stored-format change, to the maintainer first).
+  Built 2026-12-02: Save table…, a ghost button in the Results step's foot that opens the
+  File menu's Export dialog for a new kind `series_table` (`series.csv`, written by
+  `SeriesResult.write_csv`; gated on a completed series by `_EXPORT_SERIES`). Open: the
+  interactive page (a new public function, since `viz.write_html` takes one fit) and saving
+  the series with the project (§ Open questions).
 - [ ] 13. Browser passes over the four steps and both graphs by real clicks; screenshots at
   1440 × 900, light and dark, under `docs/wp/2243-screenshots/`, beside the prototype's in the
   runner's scratch, with an inventory of where each of today's Series features lives. The
