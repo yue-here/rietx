@@ -1,6 +1,6 @@
 # WP-2246 — the register guard reads the rebuilt page: `lib/style.test.ts` scans `gui/src/next/`
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-01 — the guard reads next/ (PR #1840); all three questions ruled or settled (the menu button is a register; STYLE.md names `next.css` until the swap; both off-scale sizes move to the scale, pending Yue's look at an example); one short session closes it
+Milestone: gui-overhaul · Status: 🔄 2026-12-02 — claimed by ghostshift runner (Claude)
 Depends on: —
 Priority: P3 2026-11-24 — a workaround covers it: acceptance row 3's other measure, a look at each piece's screenshots, still runs; the guard gates the milestone's completion, not any fit
 
