@@ -83,6 +83,18 @@ merge.
 
 ### Inherited
 
+- **2026-12-02, from the issue triage (#1581): what PR #1575 leaves, in its copy of this
+  file.** The first task's support clause is not built: a held standard pins λ whether or
+  not the data can see it. Mike measured it on the WP-2148 branch: with the held Si absent,
+  λ's esd is about 900 times the visible case, and `FLAT_DIRECTION` and
+  `HIGH_CORRELATION` fire, so the answer is flagged. `WAVELENGTH_CALIBRATION` still says
+  "taken against the held cell of phase 0" there, which is false. Two questions wait on
+  the maintainer: does the fence read support (WP-1301's 3σ screen) or does only the
+  message change; and if it reads support, is λ held for the stage or refused. PR #1575
+  keeps this WP 🔄 and its status line names #1581. Checked against the tree at
+  `e63ea4931`: the pin rule is not on `main` yet, so nothing can start before #1575
+  merges.
+
 ## Non-goals
 
 - TOF DIFC freedom (T-5, fenced). Note here if the rule is written so T-5

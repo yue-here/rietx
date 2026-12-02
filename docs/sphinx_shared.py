@@ -55,6 +55,8 @@ from rietx.indexing.engines import (
 from rietx.indexing.reduce import NIGGLI_EPS_RELATIVE
 from rietx.model.absorption import CYLINDER_MU_R_MAX
 from rietx.model.forward import (
+    LEBAIL_NEWTON_DECREMENT,
+    LEBAIL_NEWTON_START_SHARE,
     PAWLEY_GROUP_SCALE_FLOOR_REL,
     PAWLEY_OVERLAP_FWHM_FRAC,
     PHASE_SUPPORT_SIGMA,
@@ -72,6 +74,7 @@ from rietx.model.profiles.fcj import (
     SKIP_EXTENT_FWHM_RATIO,
 )
 from rietx.optimize.least_squares import STATIONARY_ANGLE_LEVEL
+from rietx.optimize.lm import INTERIOR_FRACTION
 from rietx.optimize.qpa import BRINDLEY_MU_R_FENCE
 from rietx.optimize.statistics import (
     EFFECTIVE_OBS_ALPHA,
@@ -221,6 +224,8 @@ MYST_SUBSTITUTIONS = {
     "MAX_SHIFT_CONVERGED": MAX_SHIFT_CONVERGED,
     # the Γ_G² clamp, which is also the Caglioti W's floor and the LM rows' bound
     "MIN_GAMMA_G2": f"{_MIN_GAMMA_G2:.0e}",
+    # the fraction of the way to its face a step may take a Stephens cone row (WP-2317)
+    "INTERIOR_FRACTION": INTERIOR_FRACTION,
     "OBS_PER_PARAMETER_MIN": OBS_PER_PARAMETER_MIN,
     "OBS_PER_PARAMETER_PREFERRED": OBS_PER_PARAMETER_PREFERRED,
     "VARIANCE_CANCELLATION_FLOOR": VARIANCE_CANCELLATION_FLOOR,
@@ -305,6 +310,9 @@ MYST_SUBSTITUTIONS = {
     "PAWLEY_OVERLAP_FWHM_FRAC": PAWLEY_OVERLAP_FWHM_FRAC,
     # an overlap group's restraint scale, floored against its phase (WP-2311)
     "PAWLEY_GROUP_SCALE_FLOOR_REL": f"{PAWLEY_GROUP_SCALE_FLOOR_REL:g}",
+    # where a Le Bail partition hands over from plain cycles to Newton (WP-2316)
+    "LEBAIL_NEWTON_START_SHARE": f"{LEBAIL_NEWTON_START_SHARE:g}",
+    "LEBAIL_NEWTON_DECREMENT": f"{LEBAIL_NEWTON_DECREMENT:g}",
     "SKIP_EXTENT_FWHM_RATIO": SKIP_EXTENT_FWHM_RATIO,
     "STRAIN_CAP_RANGE_FRACTION": STRAIN_CAP_RANGE_FRACTION,
     "STRAIN_FLAG_WIDTH": STRAIN_FLAG_WIDTH,
