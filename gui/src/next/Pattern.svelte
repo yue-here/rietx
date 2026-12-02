@@ -99,6 +99,8 @@
     onpeakundo = async () => false,
     source = null,
     nav = null,
+    zoom = null,
+    onzoom = null,
   }: {
     result: any;
     /** bumped when the curves moved: a run landed or the history moved */
@@ -158,6 +160,12 @@
      *  line, and ‹ › stepping the selection (round 12, call 2) */
     nav?: { name: string; sub: string; canPrev: boolean; canNext: boolean;
             onstep: (delta: number) => void } | null;
+    /** a 2θ zoom this graph shares with another (the series' Map, WP-2243
+     *  task 7a): null shows it all. Read only while `onzoom` is given */
+    zoom?: [number, number] | null;
+    /** the zoom moved here, by a drag, a wheel or Show all; null while the
+     *  graph shares no zoom */
+    onzoom?: ((zoom: [number, number] | null) => void) | null;
   } = $props();
 
   /** The difference axis's choices: the three today's page draws
@@ -381,8 +389,13 @@
       if (p) chart.setPreview(p.curves, false);
       const cmp = untrack(() => compared);
       if (cmp) chart.setCompared(cmp);
+      const z = untrack(sharedZoom);
+      if (z) chart.fig.setX(z[0], z[1]);
     } else {
+      // read before the new curves reset the view, which reports "all"
+      const z = untrack(sharedZoom);
       chart.setCurves(c, keep);
+      if (!keep && z) chart.fig.setX(z[0], z[1]);
       chart.update(overlayNow());
     }
     oncurves(c);
@@ -409,10 +422,33 @@
       const x = curves?.arrays?.two_theta ?? held?.two_theta;
       const n = x?.length ?? 0;
       zoomed = n > 1 && (lo > x![0] + 1e-9 || hi < x![n - 1] - 1e-9);
+      reported = zoomed ? [lo, hi] : null;
+      onzoom?.(reported);
       // the y range follows the x range, and the scale marks its top tick
       relayout();
     };
   }
+
+  /** The shared zoom, while one is shared. */
+  const sharedZoom = () => (onzoom ? zoom : null);
+  /** The zoom this graph last handed out, as it was asked for. */
+  let reported: [number, number] | null = null;
+  const sameZoom = (a: [number, number] | null, b: [number, number] | null) =>
+    a === b || (!!a && !!b && Math.abs(a[0] - b[0]) < 1e-9 && Math.abs(a[1] - b[1]) < 1e-9);
+
+  // A zoom set on the other graph is this one's too (WP-2243 task 7a): Map
+  // and Pattern share one 2θ zoom. This graph's own moves go out through
+  // `onzoom` and come back here as the zoom it reported, which moves nothing.
+  // The test is against what was reported, never the scale's own min and
+  // max, which the chart may round: that loop set the zoom without end.
+  $effect(() => {
+    const z = sharedZoom();
+    untrack(() => {
+      if (!chart || !curves || !onzoom || sameZoom(z, reported)) return;
+      if (z) chart.fig.setX(z[0], z[1]);
+      else chart.fig.reset();
+    });
+  });
 
   /** Where `v` sits from the plot area's top in CSS px, or null out of view. */
   function inView(u: any, v: number): number | null {

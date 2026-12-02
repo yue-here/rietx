@@ -10,6 +10,7 @@ entry they each construct, and the bounded head read every text sniff shares.
 from __future__ import annotations
 
 import codecs
+import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -19,7 +20,12 @@ import numpy as np
 from pydantic import ValidationError as PydanticValidationError
 
 from ...schemas.common import Diagnostic
-from ...schemas.pattern import POISSON_FLOOR_COUNTS, AxisKind, PatternData
+from ...schemas.pattern import (
+    POISSON_FLOOR_COUNTS,
+    AxisKind,
+    IntensityBasis,
+    PatternData,
+)
 
 
 @dataclass(frozen=True)
@@ -601,6 +607,7 @@ def check_axis(stated: str, *, path: str | Path, field: str, two_theta: bool,
 
 def pattern_data(path: str | Path, x: Any, intensity: Any,
             sigma: Any = None, *, axis: AxisKind = "two_theta",
+            intensity_basis: IntensityBasis | None = None,
             **meta: object) -> PatternData:
     """The :class:`PatternData` a reader returns — schema refusals included.
 
@@ -609,6 +616,11 @@ def pattern_data(path: str | Path, x: Any, intensity: Any,
     column of flight times is indistinguishable from an ascending column of
     degrees (``io/CLAUDE.md`` § The axis is never trusted).  Defaults to
     ``"two_theta"``, so every existing reader keeps the axis it always had.
+
+    ``intensity_basis`` is the same shape of statement about the *ordinate*
+    (``io/CLAUDE.md`` § The intensity basis is never inferred) and follows the
+    same rule: a reader passes it only where the file declares it, and
+    ``None`` — the default — is "not established", never "density".
 
     Constructing the model is a **parser boundary like any other**, and the last
     one every reader crosses.  ``PatternData``'s own validators are right to
@@ -640,6 +652,7 @@ def pattern_data(path: str | Path, x: Any, intensity: Any,
             two_theta=values if axis == "two_theta" else None,
             tof=values if axis == "tof" else None,
             intensity=ys.tolist(),
+            intensity_basis=intensity_basis,
             sigma=None if ss is None else ss.tolist(),
             metadata=metadata(**meta))
     except PydanticValidationError as exc:
@@ -769,6 +782,118 @@ def looks_binary(h: Head) -> bool:
     confidently-wrong-message class this seam exists to remove.
     """
     return b"\x00" in h.raw and not h.bom
+
+
+#: A byte no text file holds: the C0 controls but tab, line feed and carriage
+#: return, and DEL.  The NUL is excluded, being the byte :func:`binary_note`
+#: has already counted.
+_CONTROL_BYTE = re.compile(rb"[\x01-\x08\x0b\x0c\x0e-\x1f\x7f]")
+
+#: A line break as ``str.splitlines`` and the ``xy`` reader count one in a
+#: byte stream: ``\r\n``, a lone ``\r`` (a classic Mac OS file) or ``\n``.
+_LINE_BREAK = re.compile(rb"\r\n?|\n")
+
+
+def _text_lines(raw: bytes) -> bool:
+    """Whether ``raw``, NULs removed, breaks into lines and holds no other control byte."""
+    rest = raw.replace(b"\x00", b"")
+    return (_LINE_BREAK.search(rest) is not None
+            and _CONTROL_BYTE.search(rest) is None)
+
+
+def _unmarked_utf16(raw: bytes) -> bool:
+    """Whether ``raw`` is ASCII-range UTF-16 text written without a byte-order mark.
+
+    Such text has a NUL in every other byte, on the odd offsets (little-endian)
+    or the even ones (big-endian), and text in the bytes between.
+    """
+    if len(raw) < 4:
+        return False
+    for text, nul in ((raw[0::2], raw[1::2]), (raw[1::2], raw[0::2])):
+        if (nul.count(b"\x00") == len(nul) and b"\x00" not in text
+                and _text_lines(text)):
+            return True
+    return False
+
+
+def binary_note(h: Head, *, nul_closes: bool = True) -> str:
+    """What made ``h`` binary to the dispatch, for a refusal to quote; ``""`` if nothing.
+
+    :func:`looks_binary` decides on one NUL, so a text file carrying a stray
+    one is refused as a binary file.  WinPLOTR leaves one in the ``! Initial
+    format:`` comment of a FullProf pattern it writes (issue #1834), and the
+    old refusal then called a text file binary.  So the note says where the
+    first NUL is, by offset and by line, and how many there are.
+
+    The head is text apart from its NULs when it breaks into lines and no
+    other byte is a control character.  Then the note shows the NUL's line,
+    says the NUL is what closed the text readers to the file, and does not
+    call it binary.  Otherwise the note keeps the words "it looks binary".  A
+    zero-padded vendor header such as ``RAW1.01`` followed by NULs holds no
+    line break, and a float block holds control bytes, so both stay binary.
+
+    UTF-16 text written without a byte-order mark has a NUL in every other
+    byte.  Deleting them is not its remedy, so the note names the encoding and
+    asks for a mark or UTF-8 instead.
+
+    ``nul_closes`` says whether a NUL is what closes the caller's text formats
+    to a file, as it is for :func:`looks_binary`'s dispatch.  The project
+    sniffs read past a NUL, so their door passes ``False``.  There a text
+    file's NUL is not why the file was declined, and the note says nothing of
+    it.  The UTF-16 note drops its sentence on what a NUL means and keeps its
+    remedy, and a binary file is still called binary.
+    """
+    if not looks_binary(h):
+        return ""
+    raw = h.raw
+    first, n = raw.index(b"\x00"), raw.count(b"\x00")
+    span = (f"first {len(raw)}" if len(raw) == HEAD_BYTES else
+            f"{len(raw)}")
+    if _unmarked_utf16(raw):
+        return (f": every other byte of its {span} bytes is NUL, as in UTF-16 text "
+                f"written without a byte-order mark. "
+                + ("A NUL marks a binary file, so no text format opened this "
+                   "one. " if nul_closes else "")
+                + "Save the file as UTF-8, or as UTF-16 with a byte-order "
+                "mark, and read it again")
+    if not _text_lines(raw):
+        are = "is" if n == 1 else "are"
+        return (f" (it looks binary: {n} of its {span} bytes {are} NUL, the "
+                f"first at offset {first})")
+    if not nul_closes:
+        return ""
+    line = len(_LINE_BREAK.findall(raw, 0, first)) + 1
+    start = max(raw.rfind(b"\n", 0, first), raw.rfind(b"\r", 0, first)) + 1
+    brk = _LINE_BREAK.search(raw, first)
+    end = len(raw) if brk is None else brk.start()
+    shown = _around(raw[start:first].decode(h.encoding, errors="replace"),
+                    raw[first:end].decode(h.encoding, errors="replace"))
+    count = ("1 NUL byte, at" if n == 1 else f"{n} NUL bytes, the first at")
+    return (f": its {span} bytes hold {count} offset {first}, on line {line} "
+            f"({shown!r}), and no other control character. A NUL marks a "
+            f"binary file, so no text format opened this one. If the file is "
+            f"text, delete the NUL{'' if n == 1 else 's'} and read it again"
+            + ("" if b"\x00\x00" not in raw else ". A run of NULs can also "
+               "mark a write that was cut off, so compare the file with its "
+               "source first"))
+
+
+def _around(before: str, after: str, width: int = 60) -> str:
+    """``before + after`` cut to ``width`` characters, ``after``'s start kept in view.
+
+    ``after`` starts at the NUL :func:`binary_note` quotes its line for.  A cut
+    from the line's start alone dropped a NUL past column 59 from the quote.
+    Each cut end carries an ellipsis.
+    """
+    if len(before) + len(after) <= width:
+        return before + after
+    lead = min(len(before), max(width // 2, width - len(after)))
+    if lead < len(before):
+        before = "…" + before[len(before) - lead + 1:]
+    room = width - len(before)
+    if len(after) > room:
+        after = after[:room - 1] + "…"
+    return before + after
 
 
 def decode(raw: bytes) -> tuple[str, str, bool]:

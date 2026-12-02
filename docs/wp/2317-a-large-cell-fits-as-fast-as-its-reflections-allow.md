@@ -1,6 +1,6 @@
 # WP-2317 — a large cell fits as fast as its reflections allow: the case, the bar, and the rulings in the way
 
-Milestone: unscheduled · Status: 🔄 2026-12-01 — the user's 41° fit stops under Pawley overlap groups built at its stage's start; a re-solve on the answer's groups is built, its cheaper two-solve form misses its cost bar, and both wait on R10; R0, R2, R3 and R5-R7 and R9 ruled, R4 unruled; R6 and R7 landed; the cone's slow tail, the joint re-solve, jax and R6's record field open
+Milestone: unscheduled · Status: 🔄 2026-12-01 — the cone-crawl fix (157 → 31 and 117 → 13 evaluations on the user's 41° fits) gated on the final tree and in review as PR #1944; the early-stop branch (R10) re-measures on top of it; R9 ruled C, reducing to A; R0, R2, R3 and R5-R7 ruled, R4 unruled; the joint re-solve, jax and R6's record field open
 Track: A large cell
 Depends on: —
 Priority: P2 2026-11-27 — the scoping WP of a track the maintainer opened for a user at the wall (slowdowns on a large cell); 2314, 2315 and 2316 read its case, its bar and its rulings
@@ -732,7 +732,7 @@ what it costs here.
       *Done 2026-11-28 in PR #1881 (`wp2317-window-slack`); its four held
       items settled for landing before v1.13.0 (handover, 4th session).*
 - [ ] The joint runner's re-solve (`multi.py`), which R7 left out.
-- [ ] The Stephens cone's step on a large Pawley block. On the user's case the
+- [x] The Stephens cone's step on a large Pawley block. On the user's case the
       Stephens fit spends 84 % of its time in `scipy.optimize.nnls`, inside the
       least-distance problem `lm._solve_constrained_step` builds over every
       column, and its width stage takes 85 Jacobians against 11 without the
@@ -748,6 +748,9 @@ what it costs here.
       others, so C reduces to A. A warm refit from the endpoint passes
       TOPAS's Rwp in three evaluations: the stage stops early, and the cone
       only slows the tail.*
+      *Done 2026-12-01 (cone-crawl runners 1-2, PR #1944): the crawl was the
+      square root's cusp at the face; interior cone rows and the √'s tangent
+      cut the width stage 157 → 31 and 117 → 13 evaluations.*
 - [ ] The Stephens stage stops under stale Pawley overlap groups (R10). The
       re-solve is built and measured on `wp2317-stephens-early-stop`; it lands
       or is dropped on the maintainer's ruling (handover, 2026-12-01).
@@ -778,6 +781,300 @@ what it costs here.
 - `docs/practice.md` § Structure-free fitting, § When a fit stops, § Peak-width limits.
 
 ## Handover log
+
+### 2026-12-01 (2nd session) — the cone-crawl fix gated on the final tree; the floor stays per block, and a cone row stopped short no longer reads as an answer on the face (cone-crawl runner 2; PR #1944)
+
+The solver fix for the Stephens stage's crawl is now gated on the tree
+merged with main and is up for review. On the user's two 41° fits the
+stage takes 31 and 13 evaluations where main took 157 and 117, and the fit
+wall falls from 85-86 s to 31 s and from 74 s to 21-40 s. No suite Stephens
+fit ends worse than main by 1e-4 in Rwp, and two run a few evaluations
+slower. The tangent's floor stays scaled to the whole block: every floor
+scaled per reflection ended one of the user's fits 1.1 % higher in χ² or
+made a column unbounded. Reported S esds move, because the Jacobian that
+steers the step also feeds the covariance. On the face no derivative
+exists, so those esds are a convention under main and under the branch.
+
+**Done** (`wp2317-cone-crawl`, merged with main at `5e868121e`):
+- Item 1, the floor's form, settled on measurement: kept per block. The
+  strict xfail stays with a rewritten reason, and the constant's comment and
+  `_strain_tangent`'s docstring say what the column means for the
+  covariance.
+- `/code-review high --fix`: a Stephens block driven by a named variable
+  now takes the tangent too; four docstrings and the manual name the
+  landing exception; one test renamed to what it asserts. Declined: the
+  shift test reads the step the interior rows have shortened, so it can
+  stop with the next undamped step up to twice its tolerance along the
+  cone. Fixing it would change when fits stop, and the gate below measured
+  the stops as they are.
+- From the same review: `n_constraint_truncations`, which feeds
+  `CONSTRAINT_ACTIVE`, counted every step an interior row shortened, so a
+  fit whose answer sits inside the cone told the user its strain values
+  were "admissible but not measured". It now counts a row only when the
+  step for the box alone crosses its face. The step solve is unchanged. A
+  test holds both sides and fails on the earlier tree.
+- The cusp toy now reads the floor in the package's per-block form. It
+  shows the floor is what reaches its minimum; no synthetic case separates
+  the interior fraction, and the audit row says so.
+- Both audit rows rewritten with the shipped-state evidence (below);
+  generality judge re-dispatched (below).
+
+**Measured** (macOS arm64, worktree venv `[dev,jax]`, every timed job
+through `serial.py`, snapshots of `origin/main` and this branch).
+
+The user's fits, Stephens stage, two interleaved runs each:
+
+| fit | main | branch | χ² ratio |
+|---|---|---|---|
+| contributor 2, 41° | 157, `slow_descent`, 85-86 s | 31, shift test, 31 s | 1.000007 |
+| contributor 1, 41° | 117, `slow_descent`, 74 s | 13, shift test, 21-40 s | 0.9946 |
+| contributor 5, 5-30° | 70, shift test, 6.2-6.3 s | 23, shift test, 4.0 s | 0.9956 |
+| contributor 6, Pawley | 15, shift test, 5.9 s | 6, shift test, 3.3-3.4 s | 1.0001 |
+
+For the re-measure of the early-stop branch on top of this fix: contributor
+2's Stephens stage takes 31 evaluations, stops on the shift test, and its
+fit runs 30.6-31.4 s.
+
+- Suite Stephens fits (11 files, 408 tests passed on both arms, two runs):
+  none worse than main by 1e-4 in Rwp; corundum's control +7e-5. Slower:
+  the cone test's Pawley fit 19 → 27 evaluations, one acridine IX perturbed
+  start 78 → 86. Faster: the hexagon arm 180 → 96, the known answer 103 →
+  86, brucite 327 → 295.
+- Brucite five starts 1e-14 apart: χ²_red spread 5.6e-10 (main 2.7e-9),
+  0.9e-6 esd between starts, 295 evaluations each (main 327). Floor 3e-4
+  gives the same answer to 2e-11, 1e-3 a χ² 5.2e-4 higher. Fraction 0.75
+  and 0.9 give the same answer.
+- Fraction at the shipped state on contributor 5: 23, 28 and 35
+  evaluations at 0.5, 0.75 and 0.9, one Rwp; contributor 1: 12-13 at each.
+- Floor form on contributor 5 (one run each): the per-block floor 23
+  evaluations; four per-reflection forms 14-21 evaluations, each at a χ²
+  1.1 % higher. Contributor 6 is the same under all five. On brucite the
+  smaller of the per-block and own-terms floors leaves the answer alone but
+  gives the first block column 3e10 times its central difference there,
+  and its esd 0: a reflection on the face has no scale of its own.
+- A measured alternative to the interior fraction: a floor on the cone
+  itself. This is a different floor from the tangent's. Each cone row
+  demands Λ(hkl) ≥ F degrees of Lorentzian width, by shifting the row's
+  bound to σ² ≥ (F/(k·d²))², with k = (180/π)·1e-6. A survey session
+  measured it alone, with no interior fraction, no landing rule and no
+  tangent, on a snapshot of main `1be51bedf` with `ab2df3467`. Every job
+  ran serially, two runs each.
+  - Contributor 2, 41°: main 157 evaluations, `slow_descent`, 85-88 s,
+    Rwp 0.04459. F = 1e-4: 165, `slow_descent`, 86-89 s, 0.04460.
+    F = 1e-3: 48, shift test, 42-50 s, 0.04459. This branch: 31, 31 s.
+  - Contributor 1, 41°: main 117, `slow_descent`, 74-83 s, 0.07989.
+    F = 1e-4: 31, 41-42 s, 0.08001. F = 1e-3: 13, 19-26 s, 0.07968. This
+    branch: 13, 21 s, 0.07968.
+  - Brucite, five starts: main χ² 7.874052, spread 2.7e-9, 327
+    evaluations. F = 1e-4: 7.873724, spread 5.6e-10, 292. F = 1e-3:
+    7.874623, 292. F = 1e-2: 7.886964, 292. Seven of 43 rows started
+    below the floor, and the probe capped each at half its starting σ².
+  - The cusp toy: a floor of 1e-6 or less stalls 38 % above the optimum,
+    as main does. F = 1e-4 reaches 0.4962, against 0.4956 for the
+    optimum with the row held.
+  - Verdict: the floor helps only from 1e-3°, and that value already
+    costs brucite χ² 7e-5 of its value against main. F is an absolute
+    width, so it is a scale someone has to choose per instrument. The
+    interior fraction is dimensionless and matches or beats the 1e-3
+    floor on both 41° fits. The plan is unchanged. A floor combined with
+    the tangent was not measured.
+- Esds. The Jacobian at the answer feeds the covariance. At brucite's
+  answer 7 of 43 reflections sit on the face. Against main's secant at the
+  same point the four S esds read 1e4, 10, 0.87 and 0.96 times. The
+  secant's value there scales with the forward difference's step, the
+  tangent's with the floor. On the user's fits the reported S esds run 1.0
+  to 2.2 times main's in median, contributor 6's largest 1.3e4 times; the
+  other parameters' esds move 0.97-1.40 times.
+- `CONSTRAINT_ACTIVE` counts under the new rule, branch against main:
+  13 against 14, 13 against 116, 15 against 19, 6 against 13 on
+  contributors 2, 1, 5 and 6. All four still fire.
+- Fast suite (`-m "not slow"`, `[dev,jax]`, tree `1cabd07ff`): 1 failed,
+  16405 passed, 275 skipped, 31 xfailed in 618 s. The failure is
+  `test_audit_table`'s approval check (below). The three spgrep failures
+  the first session saw are gone after the merge with main. The four added
+  tests cost 0.02 s together.
+- Stephens and FAP acceptance plus `test_cross_backend.py` (`[dev,jax]`):
+  243 passed, 132 skipped, 2 xfailed.
+- Vale over the manual and tutorials: 0 errors.
+- On the tree merged with main again (`40ebfbcf9`, after main's TOF work
+  touched `least_squares.py` and `lm.py`): fast suite 16717 passed, 278
+  skipped, 31 xfailed, none failed, in 552 s. The audit failure is gone
+  with the judge's approvals. Acceptance and cross-backend rows 243
+  passed, 132 skipped, 2 xfailed. The two 41° fits take 31 and 13
+  evaluations again, at 30.6 s and 20.8 s (one run each).
+
+**Generality** (the judge's verdicts, unedited):
+
+*Re-judged at `e34f8c4f0` after a first verdict of "weak" on both rows; the
+rows then gained the shipped-state scan, the suite gate and the esd
+readings. Both hold, so both carry `approved_by="checked"`. The three
+"still missing" items are fixed in the next commit: this entry, the
+comment's one-answer range (now 1e-9 to 3e-4), and the docstring's "inside
+the cone" (now "inside the cone and above the floor"). The judge's report
+follows unedited.*
+
+> ## rietx.optimize.lm.INTERIOR_FRACTION (constant, tier 3, 0.5), at e34f8c4f0
+>
+> **holds.** The case for acting is stronger. The value is now measured in the shipped state on fits it was not chosen on, and the row names its failing cases. One soft spot remains: the suite gate is read in Rwp, not esd.
+>
+> Glosses: the Stephens cone is the rule that the anisotropic strain variance σ² stays ≥ 0 at every reflection, held as linear rows inside each LM step. "Shipped state" means fraction 0.5, tangent floor 1e-4 and the landing rule.
+>
+> | Question | Author's answer (where) | What I found | Verdict |
+> |---|---|---|---|
+> | 1. What it decides | Row: a step takes a cone row "at most this fraction of the way to its face" (`_audit.py` l.5413ff) | Unchanged. It sets each step's reach toward the cone, and so the path and the stopping point. That moves S terms where main stopped short. It acts only on rows marked `interior` (the cone). | clear |
+> | 2. Ambiguity kind | none given (not required on a constant row) | A numerical setting of the solver. Only the value is on trial. | n/a |
+> | 3. Case against | Row: "slower: the cone test's Pawley fit 19 to 27 evaluations and one acridine IX perturbed start 78 to 86" | The failing cases are now named and measured in the shipped state. The 19→75 and 78→136 slowdowns belonged to the earlier state. Practice steps much closer to the face: scipy TRF uses 0.995 (checked in this venv, `trf.py:324`) and Ipopt uses 0.99 (`docs/practice.md` l.1354). The row names its reason for leaving that range. "Held-out family: none measured" understates the evidence. Acridine IX and corundum were not used to choose 0.5, and they were run at 0.5. | weak case |
+> | 4. Case for | Row: the tangent is "6 % off at 0.5, 7x off at 0.995". The 5-30° fit "took 23, 28 and 35 evaluations at 0.5, 0.75 and 0.9 to one Rwp". Brucite one answer at all three, "295-296 evaluations, main 327" | A second fit, not the one the value was chosen on, now favours 0.5 in the shipped state. The two fits where the value does not matter (the first 41° fit, brucite) cost nothing at 0.5. In the suite, three fits are faster (180→96, 103→86, 327→295). Stopping short of a cusp face is what every interior-point method does. | strong |
+> | 5. Tier and source | Grounds: "rietx's own value, since the practice it adapts sets one for smooth residuals only" | Tier 3 is right. None of the seven programs holds the cone (`practice.md` l.823, l.1278-1288). The practice value comes from optimisation, and the row states why 0.5 departs from it. | right tier |
+> | 6. Families, reference | Row: two families (the user's synchrotron large-cell fits; brucite, CPD lab X-ray), plus the suite's Stephens fits "none worse than 1e-4 in Rwp" | Brucite five starts in the shipped state give a start-to-start spread of 5.6e-10 against main's 2.7e-9, and 0.9e-6 esd between starts (floor row). That reference fits a solver constant. The 41° fits are read in esd (0.08 esd; 3.9 esd at a χ² 0.53 % lower). **The suite fits and the 5-30° scan are read in Rwp only.** Rule 5's *Arithmetic accuracy* reads a solver's error in the quantity's esd. All data is development data. | adequate, with that gap |
+> | 7. Record of firing | none given | A step the fraction only shortens leaves no count anywhere. Since item (b), such a step no longer counts in `n_constraint_truncations`. | minor gap for a solver constant |
+>
+> Evidence that would change the verdict: a suite Stephens fit (acridine IX, corundum, the cone-test Pawley fit) whose largest parameter move against a converged refit exceeds 0.1 esd at 0.5 but not on main. That would be read in esd, not Rwp.
+>
+> ## rietx.optimize.least_squares._STRAIN_TANGENT_FLOOR (constant, tier 3, 1e-4), at e34f8c4f0
+>
+> **holds, for the value and the form.** A floor is needed, 1e-4 now sits inside a window measured on both families, and the per-reflection forms are measured losers. One finding is outside the constant's own tier. Where the answer sits on the cone's face, the size of the reported S esds is set by this floor. Nothing in the result says which esds those are. The maintainer should see this as a separate reporting question.
+>
+> `_strain_tangent` turns a forward difference of the width √σ² into the √'s slope. It reads σ² as no lower than 1e-4 times the block's largest |σ²| (floored at 1).
+>
+> | Question | Author's answer (where) | What I found | Verdict |
+> |---|---|---|---|
+> | 1. What it decides | Row: "so a reflection on the cone's face keeps a finite column" | It sets the Jacobian column for every reflection below 1e-4 of the block's largest σ². Through the covariance, that sets the S esds wherever such a reflection pins a direction. | clear |
+> | 2. Ambiguity kind | none given | A numerical setting in a derivative. | n/a |
+> | 3. Case against | Row: "a low-order reflection well inside the cone … reading the floor (strict xfail)". S esds "against main's secant … 1e4, 10, 0.87 and 0.96 times"; on the user's fits "1.0-2.2 times main's in median, one term 1.3e4 times" | The face has no derivative, so neither the old convention nor the new one is a reference. Main's secant esd scales with the forward-difference step; the branch's scales with the floor. The row says so. **So a reported S esd on the face (up to 1.3e4× main's on one term) is a number this constant sets, and no record marks it.** `practice.md` l.1363 already notes that an S direction on the cone has no ordinary esd, and that marking it like `at_bound` was not checked. Two stale texts: the constant's comment still says "1e-9 to 1e-4 give one answer", where 3e-4 is now measured too. It also cites "WP-2317's handover of 2026-12-01, second session", which is not yet in the WP file (only the first-session entry, l.771). The `_strain_tangent` docstring line "Inside the cone this column is the derivative" overstates the case: the xfail shows it does not hold below the floor. | real, but mostly outside the constant |
+> | 4. Case for | Row: the cusp toy "in this per-block form, stops 38 % above its minimum with no floor and reaches it at 1e-9 to 1e-2". Brucite "1e-4 and 3e-4 one answer (chi2 to 2e-11 …), 1e-3 a chi2 5.2e-4 higher". Every per-reflection form "ended contributor 5 at a chi2 1.1 % above" | The toy now uses the package's form: `floor * max(abs(t[0]-t[1]), 1.0)`, diff l.756. With one row, that form cannot tell per-block from per-row, so the choice of form rests on the two real fits. The toy shows the floor is needed and is enough. The good window is 1e-5 to 3e-4 on the 5-30° fit and at least up to 3e-4 on brucite. That leaves half a decade of margin above 1e-4. Per-row forms lost on both families, on measured numbers. | strong |
+> | 5. Tier and source | Grounds: "rietx's own value, inside the window measured on two families" | Tier 1 needs a test holding the error under a bar on every input, and the strict xfail shows the opposite. So tier 3 is right. No program holds the cone (`practice.md` l.823). | right tier |
+> | 6. Families, reference | Row: two families, development data; brucite five starts in the shipped state, "0.9e-6 esd between starts" | Brucite's start-invariance is in the shipped state and read in esd. That is the right reference. The 5-30° window is read as χ² against main's stopping point, and the row does not say whether that scan ran in the shipped state. No held-out family. | adequate for a rare-feature solver constant |
+> | 7. Record of firing | none given | Nothing records which reflections read the floor, or which S esds rest on it. | gap. It carries the finding in row 3. |
+>
+> Evidence that would change the verdict: a family other than brucite where 1e-4 falls outside the good window, or the 5-30° scan turning out not to be in the shipped state. Separately, the open question to send the maintainer: should S directions on the cone's face carry an ordinary esd at all? The alternatives are marking them as `at_bound` marks a box bound, or reporting no esd. That is a reporting rule, not this constant's value.
+>
+> ## Not in the table (a): the landing exception (`after <= -slack`)
+>
+> **holds, unchanged since my last report.** The `lm.py` hunks are the same. The threshold comes from arithmetic with no free factor: for w = k√x, a Gauss-Newton step that asks for zero width ends at −x. One real fit and two synthetic cases exercise it. A landing counts toward `CONSTRAINT_ACTIVE` (the diagnostic saying the answer sits on a constraint face).
+>
+> Evidence that would change the verdict: a Stephens fit where landing ends above the χ², or away from the start-invariant answer, that the half-way rule alone reaches.
+>
+> ## Not in the table (b): a shortened step no longer counts toward `CONSTRAINT_ACTIVE`
+>
+> **holds, unchanged.** For interior rows, the count now means what it means for every other row: the box-only step crossed the face. `test_an_interior_row_that_only_shortens_a_step_is_not_counted_as_holding_it` tests both sides. Counts under this rule on real fits are still unmeasured. The handover's "same or fewer held steps" was measured under the first session's rule.
+>
+> Evidence that would change the verdict: a gate fit ending on the cone's face where `CONSTRAINT_ACTIVE` no longer fires.
+
+Author's notes: the 5-30° floor scan ran before the landing rule, and the
+row now says so; the shipped-state brucite scan is the in-state reading.
+Counts under the new `CONSTRAINT_ACTIVE` rule were measured on the four
+user fits (above), and all four still fire.
+
+**Next.**
+1. The maintainer reviews PR #1944 before it merges: it changes solver
+   behaviour and moves converged values and esds (the tables above).
+2. After it lands, re-measure `wp2317-stephens-early-stop` (decision R10)
+   on top of it, against the contributor 2 figures above.
+3. The reporting question the judge raised: whether an S direction on the
+   cone's face carries an ordinary esd. Measure first: how many of a fit's
+   S esds rest on a reflection reading the floor. A data-derived floor is
+   the candidate worth trying, the σ² at which a reflection's width moves
+   by one esd of that width.
+4. The declined review finding: the shift test reads the step the interior
+   rows shortened. Measure whether reading the unshortened step changes any
+   gate fit's stop before changing it.
+
+### 2026-12-01 — the cone crawl is the square root's cusp; a fix holds on four of the user's fits and is half gated (cone-crawl runner, handed off, no PR)
+
+The Stephens stage crawls because a reflection's width goes as the square
+root of σ², whose slope is infinite on the cone's face. Two things fed the
+crawl. The exact step put iterates exactly on the face. Near it, a forward
+difference reads the square root's secant, whose slope is not proportional
+to the cone row. A fix in the solver now holds on four of the user's
+fits. It cuts the Stephens stage from 157 to 31 evaluations and from 117 to
+13 on the two 41° fits, ends no fit measurably worse than main and three
+better, and has not yet passed the suite gate. One number in it, the
+tangent's floor, is measured on one fit and not yet understood.
+
+**Done** (branch `wp2317-cone-crawl`, pushed, no PR):
+- `lm.LinearInequality.interior`, set on the Stephens cone alone (single and
+  joint builders). A step takes such a row at most `lm.INTERIOR_FRACTION`
+  (0.5) of the way to its face. It may land on the face when the step for
+  the box alone goes past it by at least the row's slack. For a width
+  going as √x, the Gauss-Newton step from x reaches −x exactly when the data
+  asks for no width there, so the minimum lies on the face. The rows are
+  shifted floors, so the constrained step stays the exact minimiser. Every
+  other row and box bound lands exactly, as before.
+- `least_squares._strain_tangent`: a column that moves only a Stephens
+  block takes the square root's slope instead of its secant. σ² is read no
+  lower than `_STRAIN_TANGENT_FLOOR` (1e-4) of the block's largest σ².
+- Tests: a two-parameter cusp toy (the crawl and its cure), the floor rule,
+  a finite column on the face, and the slope near the face as a strict
+  xfail (below). Manual: the estimation chapter's rows paragraph, with
+  Coleman & Li (1996). `toy_stephens` golden re-pinned: four Stephens
+  columns move 1.0-2.1e-7 of their norm, residual unchanged.
+
+**Measured** (macOS arm64, worktree `[dev]` venv, git-archive snapshots,
+every timed job through `serial.py`). Main against this branch on the
+Stephens fit. Evaluations are the width stage's. The χ² ratio is the
+branch's over main's. "Largest shift" is the largest parameter move in
+main's esd.
+
+| fit | main | branch | χ² ratio | largest shift |
+|---|---|---|---|---|
+| contributor 1, 41° | 117, `slow_descent`, 74-77 s | 13, shift test, 20-21 s | 0.9947 | 4.0 esd (S terms; cells 0.36) |
+| contributor 2, 41° | 157, `slow_descent`, 85-86 s | 31, shift test, 31-33 s | 1.00001 | 0.08 esd |
+| contributor 5, 5-30° | 70, shift test | 23, shift test | 0.9956 | 2.0 esd (S terms) |
+| contributor 6, Pawley | 15, shift test | 6, shift test | 1.0001 | 0.14 esd |
+
+Main stops short of the minimum on contributors 1 and 5, which is why their
+S terms move several esd while χ² falls. Branch walls for contributors 5
+and 6 are single runs.
+
+How the pieces were found, each on the instrumented solver:
+- Step 0.995 of the way to the face with the tangent (floor 1e-9) ran
+  contributor 2 to the 400-evaluation cap. After each approach to the face
+  the next trial was rejected 2-4 times and λ reset to 10²-10³. At 0.995 the
+  tangent predicts the width after the step 7 times off; at one half 6 %
+  off. A fraction scan on contributor 2: 0.9 and 0.75 stopped
+  `slow_descent` at 129-130, 0.5 on the shift test at 31.
+- Without landing, contributor 6 kept one S term of its first phase off a
+  face main sits on, at χ² +0.017 %. Landing on an overshoot fixed it.
+- The floor at 1e-9 or 1e-6 ended contributor 5 above main's χ² (an
+  exact-tangent column is too steep there). 1e-5 to 3e-4 ended below it, 1e-3
+  and 1e-2 above. Brucite gives one answer at 1e-9 to 1e-4.
+- The suite's Stephens fits, before landing and the 1e-4 floor (main
+  against fraction 0.5 with floor 1e-9, two runs each): no fit worse than
+  1e-4 in Rwp. Corundum's control 142 → 159 evaluations at +5.7e-5. The cone
+  test's Pawley fit 19 → 75 at 6.6e-4 lower. Acridine IX's perturbed start
+  78 → 136. Every gated file passed (408).
+- Brucite five starts, at that earlier state: χ²_red spread 5.5e-10
+  (main 2.7e-9), 292 evaluations (main 327), 0.005 % below main's χ².
+
+**Open, in order.**
+1. The floor scales with the block's largest σ², so a low-order reflection
+   reads its σ² at the floor even well inside the cone. On rutile at 1e-8
+   of the S004 pattern, the column is 99 % off the slope. That is the strict
+   xfail. A floor scaled per row keeps the slope but ended contributor 5
+   at χ² +1.5 %, `exhausted_fp64`. Find what the per-block floor buys that
+   the exact slope loses on contributor 5. Its instrumented logs are in the
+   runner's scratch. Check that the final covariance, which this Jacobian
+   feeds, does not inflate the S esds.
+2. Re-run the gate on the final tree: the suite's Stephens fits
+   (`crawlmeas` plugin), brucite five starts, the four contributor fits
+   twice for walls, fast suite, the FAP and Stephens acceptance rows.
+   Before landing, the fast suite showed four failures: the audit rows
+   (below), and three spgrep tests that fail on main's source too. The FAP
+   and Stephens acceptance rows passed (10).
+3. `INTERIOR_FRACTION` and `_STRAIN_TANGENT_FLOOR` are tier 3 with no
+   `approved`, so `test_audit_table` fails until the generality judge holds
+   them. Its first read: the fraction "weak" until the row named families,
+   a synthetic case, esd readings and a second pass. The row now does. The
+   floor needed its own name, which it now has. Re-dispatch it on the final
+   values. It also asked for `CONSTRAINT_ACTIVE` counts before and after.
+   The gate fits fired it on both sides, with the same or fewer held steps.
+4. Then `/wp-handover` through the PR.
+
+**Gotchas.**
+- `case.sh`'s private fits need `serial.py`. A batch outside it was refused.
+- A cone row now counts in `n_constraint_truncations` once a step goes more
+  than halfway to its face. The field's docstring says so.
 
 ### 2026-12-01 (2nd session) — the cheaper regroup misses its bar: two solves halve the user's crawl but still cost twice the evaluations (cheaper-form runner; branch `wp2317-stephens-early-stop`, no PR)
 

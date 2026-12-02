@@ -70,6 +70,8 @@ documentation only.
 
 ### Inherited
 
+- **2026-12-01, from WP-2309 (PR #1933): `read_xy`'s tail is now a `try`.** The `ascending` and `pattern_data` calls sit inside a `try` that turns a failure on a row wider than three numbers, with a first column past 180°, into a refusal naming the width (`xy._too_wide`). A rebase of PR #1659 over it keeps the wrap; whichever lands second rebases.
+
 - **2026-11-08, from the issue triage (#1449): a pdCIF reaching this reader.** An IUCr `.rtv` profile is a pdCIF that `pdcif`'s suffix test misses, so it lands here and its `_pd_proc_point_id` column becomes 2θ (reproduced at `63d7c120a`). The issue is placed in [1933](1933-the-cif-module-beyond-the-structure-block.md)'s Inherited, which owns the sniff. The part that is this WP's: when a file opens with a `data_` block and a `loop_` of `_pd_` items, the refusal (task 3) or a report names pdCIF rather than a 2θ unit. Build it with 1933's sniff, or after it, since a content sniff above `xy` would leave this reader meeting a pdCIF only when the sniff misses.
 
 - **From WP-2002 (2026-10-20, PR #1050), a contributor's second read of its batch (B5.2), agreed by the maintainer.** The Poisson fallback √max(y, 1) gives every channel weight 1 on a file normalised below one count that carries no σ column, which a GSAS-II user meets with a rescaled pattern. The proposal: the reader warns when the intensity column does not look like counts (its maximum about 1 or less, or non-integer values at low counts). It fits beside the warning this WP adds for σ ≤ 0, and B5's "don't spend too much effort" bounds it. B5.1's per-format classifier was the option the maintainer declined.

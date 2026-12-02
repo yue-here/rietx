@@ -24,6 +24,7 @@ Three rules decide a stage's tolerance, in this order.
 3. Every other stage runs at `RefinementPlan.intermediate_ftol`.
 
 A one-stage plan is therefore all last stage, and nothing is loosened.
+A time-of-flight bank's Lorentzian window tolerance follows the same last-stage rule ([The Lorentzian window on a bank](data.md#the-lorentzian-window-on-a-bank)).
 `StageResult.ftol` records the tolerance each stage ran at, so a result says which schedule produced it.
 `PlanSpec.intermediate_ftol` carries the setting into a project file and a history header, and the GUI's text document writes it as the `tolerance` line ([The GUI as a text document and a wire](gui-power.md)).
 
