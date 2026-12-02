@@ -2390,6 +2390,9 @@ def _same_objective(a: RefinementResult, b: RefinementResult) -> bool:
         return False
     if a.mode == "pawley" or a.mode != b.mode or a.sigma != b.sigma:
         return False
+    # a Pawley phase beside Rietveld ones carries the block too (WP-2321)
+    if any(r.qpa is not None and r.qpa.structure_free_phases for r in (a, b)):
+        return False
     ra, rb = a.restraints, b.restraints
     if (ra is None) != (rb is None):
         return False
