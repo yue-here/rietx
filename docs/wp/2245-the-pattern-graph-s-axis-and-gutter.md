@@ -1,6 +1,6 @@
 # WP-2245 — the Pattern graph's empty difference axis and its blank right margin
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-01 — both fixes landed (PR #1822); both questions ruled (an in-plot legend and a smaller legend to draw; the √ axis's foot labelled 0); tasks 4-6 build them
+Milestone: gui-overhaul · Status: 🔄 2026-12-02 — claimed by ghostshift (the legend back onto the plot, the √ foot labelled 0)
 Depends on: —
 Priority: P3 2026-11-24 — two defects on the graph every refinement opens on
 
