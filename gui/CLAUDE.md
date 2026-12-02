@@ -213,8 +213,7 @@ Each was found in a browser, and jsdom cannot see it.
 
 ## House style and help
 
-`gui/src/app.css`, `gui/src/tokens.css`, `gui/src/Help.svelte`, `lib/help.ts`. The visual
-rules in this section are listed in WP-2134 for the GUI style guide.
+`gui/src/app.css`, `gui/src/tokens.css`, `gui/src/Help.svelte`, `lib/help.ts`.
 
 - **The token values are Python and `gui/src/tokens.css` is generated** (WP-1429;
   root § Conventions). Regenerate with `python -m rietx.viz.theme > gui/src/tokens.css`,
@@ -236,8 +235,8 @@ rules in this section are listed in WP-2134 for the GUI style guide.
   | `.pick` | select this row: a button that gave up its box, because the row is the target |
   | `.link` | inline navigation, at the size of the line it sits in |
   | `.help` | an explanation one click away; the cursor is the whole mark |
-  | `.ib` | an icon button; `/next` draws it in `next/next.css` until the swap (WP-2246) |
-  | `.mbtn` | a menu button: a word and a chevron that open a menu; drawn in `next/next.css` (WP-2246) |
+  | `.ib` | an icon button |
+  | `.mbtn` | a menu button: a word and a chevron |
 
 - **Three type steps** (WP-1201): `--text` prose; `--text-sm` a control and everything on
   its row; `--text-xs` a chip and a section heading. Secondary is `.muted`, never a size.
