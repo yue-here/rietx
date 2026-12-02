@@ -221,6 +221,9 @@
    *  (WP-2243 task 7) */
   let seriesMark = $state<number | null>(null);
   let seriesStamp = $state(0);
+  /** the one 2θ zoom the Map and the series' Pattern graph share (WP-2243
+   *  task 7a), null showing it all; kept here, so a tab switch keeps it */
+  let seriesZoom = $state.raw<[number, number] | null>(null);
   let frameAt = $state.raw<{ two_theta: number; seq: number } | null>(null);
 
   /** The model panel's width and the bottom panel's height, session-local
@@ -228,6 +231,10 @@
   const MODEL_DEFAULT = 785;
   const BOTTOM_DEFAULT = 200;
   let modelWidth = $state(MODEL_DEFAULT);
+  /** the width the model is drawn at, which a narrow window holds under
+   *  `modelWidth` so the graphs keep their tab strip (WP-2231); a drag starts
+   *  from it, so the grip follows the pointer at once */
+  let modelShown = $state(0);
   /** the person has sized the panel: a workflow's own width no longer opens it */
   let sized = false;
   /** the workflow's opening width, leaving the graphs the splitter's `keep` */
@@ -500,6 +507,8 @@
     planEdited = false;
     textEdited = false;
     textWhy = "";
+    // another project's series is not this one's (`GuiSession` drops it)
+    seriesZoom = null;
     project = doc;
     opens += 1;
     result = fit;
@@ -1110,6 +1119,7 @@
               preview={seriesShown ? null : previewAnswer} previewError={seriesShown ? "" : previewError}
               oncurves={(c) => { if (!seriesShown) baseCurves = c; }}
               source={seriesShown?.source ?? null}
+              zoom={seriesZoom} onzoom={seriesShown ? (z) => (seriesZoom = z) : null}
               nav={seriesShown ? { ...seriesShown, onstep: (d: number) => seriesPanel?.move(d) } : null}
               compared={seriesShown ? null : compared} howText={howWords(result?.how, corpus)}
               peaksActive={wf === "index"} peaks={wf === "index" ? peaksPayload?.peaks ?? null : null}
@@ -1142,7 +1152,7 @@
               onselect={(i) => seriesPanel?.select(i)} onstep={(d) => seriesPanel?.move(d)}
               onreadout={(r) => (reading = r)} />
           {:else if graphTab === "map" && wf === "series"}
-            <SeriesMap {theme} {busy} stamp={seriesStamp} selected={seriesMark}
+            <SeriesMap {theme} {busy} stamp={seriesStamp} selected={seriesMark} bind:zoom={seriesZoom}
               onselect={(i) => seriesPanel?.select(i, "staged")}
               onreadout={(r) => (reading = r)} />
           {:else}
@@ -1156,9 +1166,10 @@
          built yet keeps the Parameters panel's pending edits (and the recovery
          copy the effect above writes from them) -->
       <section class="model" class:gone={!showModel} aria-label="Model"
-        style:flex={showGraphs ? `0 0 ${modelWidth}px` : "1 1 auto"}>
+        bind:offsetWidth={modelShown}
+        style:flex={showGraphs ? `0 1 ${modelWidth}px` : "1 1 auto"}>
         {#if showGraphs && project}
-          <Splitter size={modelWidth} grow="left" min={360} keep={360}
+          <Splitter size={modelShown || modelWidth} grow="left" min={360} keep={360}
             extent={() => appEl?.clientWidth ?? 0}
             onsize={(size) => { modelWidth = size; sized = true; }}
             onreset={() => { sized = false; modelWidth = opening(wf); }}
@@ -1227,7 +1238,8 @@
                 onstep={chooseStep} onrun={startRun} onstop={stop}
                 onview={(v) => (seriesView = v)} ontrends={(t) => (seriesTrends = t)}
                 ongraph={(g) => { if (graphTabs.some((t) => t.id === g)) graphTab = g; }}
-                onstaged={() => (seriesStamp += 1)} onmark={(m) => (seriesMark = m)} />
+                onstaged={() => (seriesStamp += 1)} onmark={(m) => (seriesMark = m)}
+                onrefine={() => chooseWorkflow("refine")} />
             </div>
           {/key}
         {/if}
@@ -1414,9 +1426,14 @@
     display: flex;
   }
 
+  /* The graphs never get narrower than their tab strip's words and `?` box:
+     the model gives the width up first (its basis shrinks, below), so a
+     narrow window keeps every graph tab on the strip (WP-2231). The pane under
+     the strip adds nothing to that floor, since a plot's canvas is as wide as
+     it was last drawn. */
   .graphs {
     flex: 1 1 0;
-    min-width: 0;
+    min-width: min-content;
     display: flex;
     flex-direction: column;
     /* the page ground, as the prototype's columns: the plot is a panel-ground card on it */
@@ -1429,6 +1446,10 @@
     display: flex;
     flex-direction: column;
     background: var(--bg);
+  }
+
+  .graphs > .pane {
+    contain: inline-size;
   }
 
   .graphs + .model {
