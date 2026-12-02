@@ -27,10 +27,13 @@ beside Adopt. The Index step's engine toggles read `dichotomy`, `svd` and `trial
 class one step earlier.
 
 **The words.** The design prototype words all fourteen caveats (`IndexCaveat` in
-`schemas/indexing.py`) and all three registered engines. Each is taken as written, with one
-exception. The prototype gives `indexed_fraction_low` and `indexed_lines_low` the same words,
-"explains too few lines". The first refutes a cell and the second only caps its grade, so one
-wording would hide which of the two fired.
+`schemas/indexing.py`) and all three registered engines. Each is taken as written, with three
+exceptions, each awaiting Yue's look. The prototype gives `indexed_fraction_low` and
+`indexed_lines_low` the same words, "explains too few lines". The first refutes a cell and the
+second only caps its grade, so one wording would hide which of the two fired. The prototype's two
+"Le Bail" words name a mode, and the check is a Pawley fit by default since WP-2011. The Judge
+step heads the section with the mode the check ran in ("Pawley check"), so a caveat saying "Le
+Bail" under it contradicts the heading. The candidates say "whole-pattern" instead.
 
 | Name | Words | Source |
 |---|---|---|
@@ -38,8 +41,8 @@ wording would hide which of the two fired.
 | `geometric_ambiguity` | another cell fits as well | prototype |
 | `fom_panel_disagrees` | figures of merit disagree | prototype |
 | `fom_panel_reduced` | too few lines for the usual figures | prototype |
-| `not_validated` | not checked by a Le Bail fit | prototype |
-| `validation_failed` | Le Bail check failed | prototype |
+| `not_validated` | not checked by a whole-pattern fit | **candidate, awaiting Yue's look**: the prototype's "Le Bail" made mode-neutral, since the check is a Pawley fit by default (WP-2011) |
+| `validation_failed` | whole-pattern check failed | **candidate, awaiting Yue's look**: the prototype's "Le Bail" made mode-neutral, since the check is a Pawley fit by default (WP-2011) |
 | `predicted_but_absent` | predicts lines the data lack | prototype |
 | `indexed_fraction_low` | explains too little intensity | **candidate, awaiting Yue's look** |
 | `indexed_lines_low` | explains too few lines | prototype |

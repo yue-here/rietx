@@ -1825,8 +1825,8 @@ INDEXING_CAVEAT_HELP: dict[str, HelpEntry] = {
         anchor=_CONFIDENCE_GATE,
     ),
     "not_validated": HelpEntry(
-        title="Not checked by a Le Bail fit",
-        label="not checked by a Le Bail fit",
+        title="Not checked by a whole-pattern fit",
+        label="not checked by a whole-pattern fit",
         description=(
             "No whole-profile fit was run on this candidate: no pattern was "
             "supplied, or the candidate was outside the checked set or the time "
@@ -1836,8 +1836,8 @@ INDEXING_CAVEAT_HELP: dict[str, HelpEntry] = {
         anchor=_CONFIDENCE_GATE,
     ),
     "validation_failed": HelpEntry(
-        title="Le Bail check failed",
-        label="Le Bail check failed",
+        title="Whole-pattern check failed",
+        label="whole-pattern check failed",
         description=(
             "The whole-profile fit on this candidate failed or diverged. It refutes "
             "the candidate."
@@ -1861,7 +1861,7 @@ INDEXING_CAVEAT_HELP: dict[str, HelpEntry] = {
         description=(
             "The share of the observed intensity this cell indexes is below the "
             "gate's bar, or could not be measured and the share of lines is below "
-            "it. It refutes the candidate."
+            "it, or neither share could be measured. It refutes the candidate."
         ),
         anchor=_CONFIDENCE_GATE,
     ),
@@ -1906,8 +1906,9 @@ INDEXING_CAVEAT_HELP: dict[str, HelpEntry] = {
         title="Volume the data cannot support",
         label="volume the data cannot support",
         description=(
-            "The cell volume is outside the range the search prunes at for its "
-            "crystal system. It refutes the candidate."
+            "The cell volume is below the smallest any cell can have, or above the "
+            "envelope the search prunes at for its crystal system. It refutes the "
+            "candidate."
         ),
         anchor=_CONFIDENCE_GATE,
     ),
@@ -1945,15 +1946,16 @@ def indexing_engine_help() -> dict[str, HelpEntry]:
     from .indexing.engines import engine_descriptions
 
     described = engine_descriptions()
+    # every registered engine gets an entry, so one added through the public
+    # ``register_engine`` at run time still reaches the corpus, under its name
     return {
         name: HelpEntry(
-            title=title,
-            label=label,
+            title=_ENGINE_WORDS.get(name, (name, name))[0],
+            label=_ENGINE_WORDS.get(name, (name, name))[1],
             description=_sentence(described[name]),
             anchor="reference/indexing.html#three-engines-and-why-the-default-is-all-of-them",
         )
-        for name, (title, label) in _ENGINE_WORDS.items()
-        if name in described
+        for name in sorted(described)
     }
 
 

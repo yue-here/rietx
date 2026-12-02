@@ -262,7 +262,7 @@ describe("the Judge step", () => {
     const words = (label: string) => ({ title: label, description: "", unit: null, default: null,
                                         typical: null, anchor: null, label });
     const corpus = {
-      indexing_caveats: { validation_failed: words("Le Bail check failed"),
+      indexing_caveats: { validation_failed: words("whole-pattern check failed"),
                           shift_allowance_assumed: words("zero shift assumed") },
       indexing_engines: { svd: words("SVD") },
     };
@@ -274,13 +274,13 @@ describe("the Judge step", () => {
     expect(document.querySelector(".relline")!.textContent).toBe(" ");
     // a refuting caveat in the danger colour, a capping one plain
     const cav = [...document.querySelectorAll(".caveats > span")];
-    expect(cav.map(text)).toEqual(["Le Bail check failed", "zero shift assumed"]);
-    expect(text(document.querySelector(".caveats"))).toBe("Le Bail check failed, zero shift assumed");
+    expect(cav.map(text)).toEqual(["whole-pattern check failed", "zero shift assumed"]);
+    expect(text(document.querySelector(".caveats"))).toBe("whole-pattern check failed, zero shift assumed");
     const dts = [...document.querySelectorAll(".steppane:not(.gone) dt")];
     expect(text(dts.find((d) => text(d) === "Found by")!.nextElementSibling)).toBe("SVD");
     // and the grade beside Adopt says the same words
     expect(text(document.querySelector(".foot .why"))).toBe(
-      "Grade low: Le Bail check failed, zero shift assumed");
+      "Grade low: whole-pattern check failed, zero shift assumed");
     expect(cav.map((e) => e.classList.contains("bad"))).toEqual([true, false]);
     // the check is named by the mode it ran: a record with none predates
     // WP-2011's Pawley check

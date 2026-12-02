@@ -624,10 +624,14 @@ def test_every_indexing_caveat_has_an_entry():
 def test_every_registered_engine_has_an_entry_quoting_the_registry():
     """The engine arm is the registry's names with words, and its descriptions
     are the registry's sentences, so neither is written twice (WP-2249)."""
+    from rietx.help import _ENGINE_WORDS
+
     engines = indexing_engine_help()
-    assert set(engines) == set(engine_names()), (
-        f"missing: {sorted(set(engine_names()) - set(engines))}; "
-        f"describing nothing: {sorted(set(engines) - set(engine_names()))}")
+    assert set(engines) == set(engine_names())
+    # the authored words, both ways: an engine without them would print its name
+    assert set(_ENGINE_WORDS) == set(engine_names()), (
+        f"missing: {sorted(set(engine_names()) - set(_ENGINE_WORDS))}; "
+        f"describing nothing: {sorted(set(_ENGINE_WORDS) - set(engine_names()))}")
     for name, described in engine_descriptions().items():
         sentence = described[:1].upper() + described[1:].rstrip(".") + "."
         assert engines[name].description == sentence, name

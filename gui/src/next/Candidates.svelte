@@ -213,8 +213,10 @@
   }
 
   /** A grade's caveat and an engine in words: `rietx.help`'s label, the
-   *  code's name until the corpus lands (WP-2249) */
-  const caveat = (k: string) => labelFor(corpus, `indexing_caveats:${k}`);
+   *  code's name until the corpus lands (WP-2249); a caveat's name without
+   *  its underscores, as before the corpus had words, since a failed help
+   *  fetch leaves the corpus null for the page's life */
+  const caveat = (k: string) => labelFor(corpus, `indexing_caveats:${k}`).replaceAll("_", " ");
   const engine = (k: string) => labelFor(corpus, `indexing_engines:${k}`);
   /** the lines a refuted class forbids and the data shows, at most three */
   const refutation = (cls: any) => {
