@@ -1,6 +1,6 @@
 # WP-2329 — the candidate check's absent lines as tick indices, and an overrule the refits keep
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-01 — both served (PR #1943); `peaks.json` carries the overrule (option A, ruled by Yue 2026-12-01); synced with main, ready for review
+Milestone: gui-overhaul · Status: 🔄 2026-12-02 — the two follow-ups claimed by a ghostshift runner; PR #1943 merged both served fields
 Depends on: —
 Priority: P3 2026-12-01 — two server defects under the indexing workflow at `/next`; a person can work around both (match by eye, re-tick a line), and neither moves a fitted number
 
@@ -89,11 +89,6 @@ carries a person's decision across a refit, as WP-1027's rule already does for
   maintainer drawn (WP-2240 § Rulings). This WP serves the indices only.
 - Lattice relations named in rietx, and the indexing result kept across a
   restart: their own lines in the milestone's § Owed to the port.
-- The page reading the stored overrule. `/next`'s Indexing step keeps its own
-  per-session map of overruled flags (`gui/src/next/Indexing.svelte`,
-  `overruled`) for its "used by you over …" note. Reading each row's
-  `overruled` instead is a `gui/src` change with a rebuilt dist, left for the
-  piece that next edits that step.
 
 ## Tasks
 
@@ -102,6 +97,8 @@ carries a person's decision across a refit, as WP-1027's rule already does for
 - [x] 3. The overrule is kept: `set_flags` records the machine flags a person removes (either verb), the refits never put one back on that component, and a person listing one again withdraws it. Stored per component in `peaks.json`'s group state beside `from_reseed`, served on each payload row as `overruled`. Tests: an overrule survives its own group's counted refit and another group's refit (fails on `main`: `duplicate_line` returns and the line is unusable); the `flags` form (an `.rxt` flag edit) is served as `overruled` and kept off through a refit; a group state stored without the key loads, and one nobody overruled is written without it. Measured on `FAP.XRA` (12 lines overruled one after another, each followed by another group's refit and a fresh refit of its own): no component holds a flag it overruled, against 10 of 12 lines back to unusable on `main`.
 - [x] Tests: `test_gui_manual.py` and `test_manual_api.py` pass; no route is added or renamed. The ticks route gained `absent` and each peaks row `overruled`; the field is documented on the indexing evidence page, since the indexing reference sits at its 50 000-character twin cap.
 - [x] Skill: none. The skill drives the python API and names neither absent field; `predicted_but_absent_hkl` sits beside the positions in the generated reference.
+- [ ] 4. A failed check measures nothing, so it says so: `LeBailValidation`'s absent and unmatched counts and positions are `None` on a check that did not run, never `0` and `[]`, which read as "checked, none absent". Every reader handles `None` (the summary line, the evidence row, the plot, the GUI's candidate panel). Schema note under 0.63.
+- [ ] 5. `/next`'s Indexing step reads each row's served `overruled` in place of its own per-session map, for the "used by you over …" note and the count of a person's edits. Checked in a real browser with real clicks.
 
 ## Acceptance
 
