@@ -283,6 +283,7 @@ Its first five fields describe the crystal, and the rest describe what this spec
 | `Phase.cell` | `Cell` | required | the lattice parameters |
 | `Phase.atoms` | `list[Atom]` | required | the asymmetric unit, at least one atom |
 | `Phase.scale` | `Parameter` | 1.0, fixed, ≥ 0 | this phase's share of the intensity |
+| `Phase.intensities` | `"structure"` or `"pawley"` | `"structure"` | where the phase's per-reflection intensities come from; `"pawley"` fits the phase by Pawley beside the phases a `fit(mode="rietveld")` fits from their structure, {eq}`fm-pawley-mixed` |
 | `Phase.lor_size` | `Parameter` | 0.0 deg, ≥ 0 | Lorentzian size broadening, as 1/cos θ |
 | `Phase.lor_strain` | `Parameter` | 0.0 deg, ≥ 0 | Lorentzian strain broadening, as tan θ |
 | `Phase.gauss_size` | `Parameter` | 0.0 deg², ≥ 0 | Gaussian size broadening, as 1/cos²θ |

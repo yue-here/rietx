@@ -110,7 +110,7 @@ from ..crystallography.symmetry import (
     resolve_group,
 )
 from ..optimize import lapack
-from ..schemas.common import Mode
+from ..schemas.common import Mode, phase_modes
 from ..schemas.instrument import (
     CAPILLARY_OFFSETS,
     HUMP_FIELDS,
@@ -1189,6 +1189,11 @@ class CompiledPhase:
     # mid-solve (the WP-0401 purity contract; what makes Pawley/Le Bail
     # traceable by an autodiff backend).
     hkl_intensity: np.ndarray | None = None  # (N,)
+    # this phase's intensity model (``schemas.common.phase_modes``, WP-2321):
+    # the fit's, or "pawley" for a Pawley phase beside Rietveld phases.  Every
+    # branch on where a phase's intensities come from reads this, never
+    # ``CompiledModel.mode``, which stays the fit's.
+    mode: str = "rietveld"
     # primary-line 2θ and estimated FWHM at compile, kept for Pawley overlap
     # grouping (None outside pawley mode)
     tt_primary: np.ndarray | None = None  # (N,)
@@ -2736,7 +2741,7 @@ class CompiledModel:
         d, tt_bragg_lines = self._memo(
             cp, "cell", cell_key, lambda: self._cell_block(cp, cell, lams))
 
-        if self.mode in ("lebail", "pawley"):
+        if cp.mode in ("lebail", "pawley"):
             # extracted by partitioning (Le Bail) or refined as θ (Pawley) —
             # identical from here on
             base = cp.hkl_intensity if hkl_intensity is None else hkl_intensity
@@ -2866,7 +2871,7 @@ class CompiledModel:
                          float(values[f"phases.{ip}.magnetic_lor_strain"])),
                 lambda: self._width_block(ip, values, tt_bragg_lines, aniso,
                                           magnetic=True, d=d))
-        if self.mode in ("lebail", "pawley"):
+        if cp.mode in ("lebail", "pawley"):
             lp_lines = absorb_lines = None
         else:
             lp_lines = self._memo(
@@ -2897,7 +2902,7 @@ class CompiledModel:
             tt_bragg = tt_bragg_lines[il]
             pos = positions[il]
             gamma, eta = widths[il]
-            if self.mode in ("lebail", "pawley"):
+            if cp.mode in ("lebail", "pawley"):
                 # extracted/refined intensities already absorb Lp
                 intensity = base * w_line
             else:
@@ -3472,7 +3477,7 @@ class CompiledModel:
         moment then moves the magnetic component alone.
         """
         cp = self.phases[ip]
-        if self.mode != "rietveld" or cp.magnetic is None:
+        if cp.mode != "rietveld" or cp.magnetic is None:
             return False
         return not (self.mag_split(ip) and not cp.skip_extinction)
 
@@ -3571,7 +3576,7 @@ class CompiledModel:
         one-column call would return it, bit for bit (the chain's docstring
         says why).  The Jacobian asks this once per phase (WP-2314 angle 2).
         """
-        if self.mode != "rietveld" or not self.structural_grad_supported(ip):
+        if self.phases[ip].mode != "rietveld" or not self.structural_grad_supported(ip):
             return None
         cp = self.phases[ip]
         cell = tuple(values[f"phases.{ip}.cell.{k}"]
@@ -3590,7 +3595,7 @@ class CompiledModel:
     def _structural_intensity_grad(self, ip: int, j: int, coeffs: np.ndarray,
                                    values: dict[str, float], f2_grads, adp: bool
                                    ) -> list[np.ndarray] | None:
-        if self.mode != "rietveld" or not self.structural_grad_supported(ip):
+        if self.phases[ip].mode != "rietveld" or not self.structural_grad_supported(ip):
             return None
         if f2_grads is None:
             f2_grads = self.structural_f2_grads(
@@ -3698,7 +3703,7 @@ class CompiledModel:
         so it is computed once and reused across the emission lines.  Returns
         ``None`` when the phase has no PO block or outside Rietveld mode.
         """
-        if self.mode != "rietveld":
+        if self.phases[ip].mode != "rietveld":
             return None
         cp = self.phases[ip]
         if cp.po_axis is None:
@@ -3726,7 +3731,7 @@ class CompiledModel:
         intensity is linear in C (root CLAUDE.md, the branch oracle).  Returns
         ``None`` when the phase has no texture block or outside Rietveld mode.
         """
-        if self.mode != "rietveld":
+        if self.phases[ip].mode != "rietveld":
             return None
         cp = self.phases[ip]
         if cp.tex_basis is None or path not in cp.tex_paths:
@@ -4142,7 +4147,10 @@ class CompiledModel:
         Returns the cycles it ran, and whether a cycle met ``tol``: ``None`` at
         ``tol=0``, or where nothing ran, since nothing was asked.
         """
-        if self.mode not in ("lebail", "pawley"):
+        # the structure-free phases partition; a phase fitted from its
+        # structure beside them (WP-2321) is a fixed curve, subtracted below
+        owners = [ip for ip, cp in enumerate(self.phases) if cp.mode != "rietveld"]
+        if not owners:
             raise RuntimeError("lebail_update on a Rietveld-mode model")
         if n_cycles < 1:
             return 0, None
@@ -4152,10 +4160,14 @@ class CompiledModel:
         # and so is subtracted for free, a peak has to be subtracted here.
         # Without it the phases are handed shares of counts that belong to
         # a holder.
-        net = np.asarray(xp.maximum(
-            self.y_obs - self.background(values) - self.extra_peak_curve(values), 0.0))
-        terms = self._partition_terms(values)
-        intens = [np.asarray(cp.hkl_intensity, dtype=np.float64) for cp in self.phases]
+        rest = self.y_obs - self.background(values) - self.extra_peak_curve(values)
+        for ip, cp in enumerate(self.phases):
+            if cp.mode == "rietveld":
+                rest = rest - self.phase_component(ip, values)
+        net = np.asarray(xp.maximum(rest, 0.0))
+        terms = self._partition_terms(values, owners)
+        intens = [np.asarray(self.phases[ip].hkl_intensity, dtype=np.float64)
+                  for ip in owners]
         area = np.concatenate([
             sum((np.bincount(line.first, weights=line.w_line * line.mass,
                              minlength=vec.size) for line in lines),
@@ -4205,8 +4217,8 @@ class CompiledModel:
         if tol > 0.0:
             offsets = np.cumsum([0, *(vec.size for vec in intens[:-1])])
             groups = [[int(off) + k for k in g]
-                      for off, cp in zip(offsets, self.phases, strict=True)
-                      for g in cp.lattice_groups]
+                      for off, ip in zip(offsets, owners, strict=True)
+                      for g in self.phases[ip].lattice_groups]
             # the data's variance per unit of intensity, 1 on counts
             sigma = np.asarray(self.sigma, dtype=np.float64)
             weighted = np.isfinite(sigma) & (sigma > 0.0)
@@ -4220,16 +4232,21 @@ class CompiledModel:
             run, settled = n_cycles, None
             for _ in range(n_cycles):
                 x, _ = cycle(x)
-        for cp, vec in zip(self.phases, np.split(x, ends), strict=True):
-            cp.hkl_intensity = vec
+        for ip, vec in zip(owners, np.split(x, ends), strict=True):
+            self.phases[ip].hkl_intensity = vec
         return run, settled
 
-    def _partition_terms(self, values: dict[str, float]) -> list[list[_PartitionLine]]:
-        """Per phase, per emission line, what a Le Bail cycle does not change."""
+    def _partition_terms(self, values: dict[str, float],
+                         owners: list[int] | None = None
+                         ) -> list[list[_PartitionLine]]:
+        """Per phase, per emission line, what a Le Bail cycle does not change.
+
+        ``owners`` are the phases partitioned (every phase when ``None``)."""
         sl = values["instrument.geometry.axial_sl"]
         hl = values["instrument.geometry.axial_hl"]
         terms: list[list[_PartitionLine]] = []
-        for ip, cp in enumerate(self.phases):
+        for ip in (range(len(self.phases)) if owners is None else owners):
+            cp = self.phases[ip]
             # a unit intensity through the chain leaves what multiplies it: the
             # line weight, zero at a reflection with no finite position
             peaks = self.phase_peaks(ip, values, np.ones(len(cp.reflections)))
@@ -4368,6 +4385,11 @@ class CompiledModel:
         out: list[tuple[np.ndarray, np.ndarray]] = []
         for ip, cp in enumerate(self.phases):
             n = len(cp.reflections)
+            if cp.mode != "rietveld":
+                # a Pawley phase beside Rietveld ones (WP-2321) shares the
+                # total curve above, and has no structure to compare with
+                out.append((np.full(n, np.nan), np.full(n, np.nan)))
+                continue
             w_calc = np.zeros(n)
             o_obs = np.zeros(n)
             for component, peaks, profs in all_entries[ip]:
@@ -4414,8 +4436,10 @@ class CompiledModel:
         """
         if self.pawley is not None and not self.pawley.is_identity:
             return self.pawley.columns_from([cp.hkl_intensity for cp in self.phases])
-        return np.concatenate([np.asarray(cp.hkl_intensity, dtype=np.float64)
-                               for cp in self.phases]) if self.phases else np.zeros(0)
+        # a phase fitted from its structure owns no column (WP-2321)
+        owned = [np.asarray(cp.hkl_intensity, dtype=np.float64)
+                 for cp in self.phases if cp.mode != "rietveld"]
+        return np.concatenate(owned) if owned else np.zeros(0)
 
     def pawley_bounds(self) -> tuple[np.ndarray, np.ndarray]:
         """Intensities are bounded ≥ 0, a box the driver holds.
@@ -4452,6 +4476,8 @@ class CompiledModel:
         """
         pb = self.pawley
         for ip, cp in enumerate(self.phases):
+            if cp.mode != "pawley":       # a structural phase owns no column
+                continue
             cp.hkl_intensity = np.array(pb.expand(np.asarray(vec, dtype=np.float64), ip),
                                         dtype=np.float64)
 
@@ -4695,6 +4721,8 @@ class PawleyBlock:
         for ip, buf in enumerate(intensities):
             a, b = self.phase_slices[ip]
             r0, r1 = self.refl_slices[ip]
+            if a == b and r0 == r1:       # a structural phase (WP-2321)
+                continue
             buf = np.asarray(buf, dtype=np.float64)
             if r1 - r0 == b - a:
                 out[a:b] = buf
@@ -5573,7 +5601,12 @@ def compile_model(structure: Structure, instrument: Instrument, pattern: Pattern
     phases: list[CompiledPhase] = []
     restraint_items: list = []
     restraint_findings: list = []
+    # each phase's intensity model (WP-2321): the fit's, or Pawley for a phase
+    # declaring ``intensities="pawley"`` in a Rietveld fit; a Pawley phase in a
+    # Le Bail fit raises here, before any work
+    pmodes = phase_modes(structure, mode)
     for ip, phase in enumerate(structure.phases):
+        pm = pmodes[ip]
         cell = phase.cell.lengths_angles()
         # The phase's own operation list when it carries one: a child cell
         # whose glide translation is a quarter (a k ≠ 0 superstructure) has no
@@ -5588,7 +5621,7 @@ def compile_model(structure: Structure, instrument: Instrument, pattern: Pattern
         eqs: dict[str, CompiledPeakEquation] = {}
         peq_values: dict[str, float] = {}
         if phase.peak_equations:
-            _refuse_peak_equations(phase, ip, mode)
+            _refuse_peak_equations(phase, ip, pm)
             for j, eq in enumerate(phase.peak_equations):
                 eqs[eq.target] = compile_equation(eq, f"phases.{ip}", j)
                 peq_values.update({path: eq.coefficients[name].value
@@ -5699,7 +5732,7 @@ def compile_model(structure: Structure, instrument: Instrument, pattern: Pattern
         # name in ``run_least_squares`` instead.
         mag_size_path = f"phases.{ip}.magnetic_lor_size"
         mag_strain_path = f"phases.{ip}.magnetic_lor_strain"
-        mag_split = (magnetic_mask is not None and mode == "rietveld"
+        mag_split = (magnetic_mask is not None and pm == "rietveld"
                      and (phase.magnetic_lor_size.value != 0.0
                           or phase.magnetic_lor_strain.value != 0.0
                           or mag_size_path in moving_paths
@@ -5885,27 +5918,28 @@ def compile_model(structure: Structure, instrument: Instrument, pattern: Pattern
         # the scalar-chain memo needs no free-path analysis either, for the
         # same reason: correctness rests on input equality alone
         cp.scalar_cache = {}
-        if mode in ("lebail", "pawley"):
+        cp.mode = pm
+        if pm in ("lebail", "pawley"):
             # a flat start: Le Bail's first partition replaces it, and it is
             # Pawley's start, refined in the first solve (WP-2062)
             cp.hkl_intensity = np.full(n, flat_intensity_start(y_obs))
             # a Le Bail partition solves each group as one variable (WP-2316)
             cp.lattice_groups = _lattice_merge_groups(group, cp)
-        if mode == "pawley":
+        if pm == "pawley":
             cp.tt_primary, cp.fwhm_primary = tt_primary, fwhm_primary
             cp.off_data = ~on_data
         # March-Dollase preferred orientation acts on *calculated* structure-
         # factor intensities, so it is a Rietveld-mode correction only — Le Bail
         # and Pawley intensities are empirical and would absorb it.  Freeze the
         # symmetry orbit of each reflection here; the angles follow the cell.
-        if mode == "rietveld" and phase.preferred_orientation is not None and n:
+        if pm == "rietveld" and phase.preferred_orientation is not None and n:
             orbits = reflection_orbits(group, refl.hkl)
             cp.po_axis = np.array(phase.preferred_orientation.axis, dtype=np.int64)
             cp.po_members, cp.po_seg, cp.po_counts = orbit_layout(orbits)
         # Spherical-harmonics texture (WP-1960), Rietveld-only for the same
         # reason.  The basis and each term's weight at this geometry's ψ are
         # frozen here; K follows the cell at evaluation.
-        if mode == "rietveld" and phase.texture is not None and n:
+        if pm == "rietveld" and phase.texture is not None and n:
             basis = texture_basis(group, phase.texture.order, cell)
             cp.tex_basis = basis
             cp.tex_paths = tuple(f"phases.{ip}.texture.{name}" for name in basis.names)
@@ -5916,7 +5950,7 @@ def compile_model(structure: Structure, instrument: Instrument, pattern: Pattern
         # value target), so they are Rietveld-only — Le Bail/Pawley extract
         # intensities and never compute the coordinates a bond would need.  The
         # PBC image is frozen for the stage here, at the compile-time cell/coords.
-        if mode == "rietveld" and phase.restraints:
+        if pm == "rietveld" and phase.restraints:
             restraint_items.extend(resolve_phase_restraints(
                 phase, ip, sites, cell, restraint_findings))
         phases.append(cp)
@@ -5960,7 +5994,8 @@ def compile_model(structure: Structure, instrument: Instrument, pattern: Pattern
                     "(parenthesised names are no CIF's) or drop the "
                     "PeakComponent.")
 
-    pawley = _build_pawley_block(phases) if mode == "pawley" else None
+    pawley = (_build_pawley_block(phases)
+              if any(cp.mode == "pawley" for cp in phases) else None)
     restraints = (CompiledRestraints(restraint_items, restraint_findings)
                   if restraint_items else None)
 
@@ -6208,6 +6243,10 @@ def _build_pawley_block(phases: list[CompiledPhase]) -> PawleyBlock:
     The restraint rows themselves are built later (once the intensities hold
     their stage-start values: the flat start, or the last solve's) by
     ``CompiledModel.build_pawley_restraint``.
+
+    A phase fitted from its structure beside Pawley phases (WP-2321) owns no
+    column and no reflection row: its two slices are empty, so every per-phase
+    loop over the block keeps one slice a phase and reads nothing for it.
     """
     phase_slices: list[tuple[int, int]] = []
     refl_slices: list[tuple[int, int]] = []
@@ -6220,6 +6259,10 @@ def _build_pawley_block(phases: list[CompiledPhase]) -> PawleyBlock:
     offset = 0
     r_offset = 0
     for cp in phases:
+        if cp.mode != "pawley":
+            phase_slices.append((offset, offset))
+            refl_slices.append((r_offset, r_offset))
+            continue
         n = len(cp.reflections)
         mult = np.asarray(cp.reflections.multiplicity, dtype=np.float64)
         # the column of each reflection: its own, or its group's first member's
@@ -6272,6 +6315,9 @@ def _cross_phase_groups(phases, refl_col: np.ndarray,
     tt, fw, col = [], [], []
     r0 = 0
     for cp in phases:
+        if cp.mode != "pawley":
+            # a phase fitted from its structure owns no reflection row (WP-2321)
+            continue
         n = len(cp.reflections)
         if cp.tt_primary is not None and n:
             tt.append(np.asarray(cp.tt_primary, dtype=np.float64))

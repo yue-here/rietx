@@ -104,10 +104,12 @@ class UnknownHold(ValueError):
 def _free_table(project):
     """The working table with the intensity mode's force-fixed columns dropped."""
     from ..refine import mode_fixed_column
+    from ..schemas.common import phase_modes
 
     table = project.refinement._working_table()
-    mode = project.doc.mode
-    if mode in ("lebail", "pawley"):
+    # per phase: a Pawley phase beside Rietveld ones (WP-2321)
+    mode = phase_modes(project.refinement.structure, project.doc.mode)
+    if any(m in ("lebail", "pawley") for m in mode):
         reach = table.column_reach()
         for path in [p for p in table.free_paths
                      if mode_fixed_column(reach.get(p, [p]), mode)]:
