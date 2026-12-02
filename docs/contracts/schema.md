@@ -930,3 +930,7 @@ came from, ``None`` for a phase summed from its atoms. A new result type,
 ``CellMassCalibration``, is what ``Refinement.calibrate_cell_mass`` returns.
 All additive and defaulted, so nothing written before reads differently. A
 calibrated phase reports ``PhaseQuantity.z`` and ``.molar_mass`` as ``None``.
+``PhaseQuantity.weight_fraction_calibration_stderr`` is the esd a fraction
+takes from a calibrated cell mass, beside ``weight_fraction_stderr`` and never
+added to it; on every measured phase of a fit holding a calibrated phase,
+``None`` otherwise (ruled 2026-12-02).

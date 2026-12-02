@@ -37,6 +37,7 @@ for row in result.qpa.phases:
 | `PhaseQuantity.name` | the phase name |
 | `PhaseQuantity.weight_fraction` | its mass fraction, from 0 to 1, or `None` for an unmeasured phase |
 | `PhaseQuantity.weight_fraction_stderr` | that fraction's esd, or `None` |
+| `PhaseQuantity.weight_fraction_calibration_stderr` | the esd the fraction takes from a calibrated cell mass, kept apart from `weight_fraction_stderr`; `None` unless the fit holds a calibrated phase ([PONKCS](#a-phase-with-no-known-structure-ponkcs)) |
 | `PhaseQuantity.scale` | the refined scale it came from |
 | `PhaseQuantity.cell_mass` | Z·M, the mass in one unit cell, in g/mol |
 | `PhaseQuantity.cell_volume` | V, in Å³ |
@@ -256,7 +257,14 @@ It returns a `CellMassCalibration`:
 | `CellMassCalibration.calibrated_phase` | the phase with the constant written into its table |
 
 The esd goes through the calibration fit's covariance of both scales, both cells and the standard's occupancies.
-It is the fit's precision alone, so the weighing's error is not in it, and neither is a weight fraction's esd in a later mixture: the constant is an input there, shared by every mixture calibrated with it.
+It is the fit's precision alone, so the weighing's error is not in it.
+In a later mixture the constant is an input shared by every mixture calibrated with it, so `PhaseQuantity.weight_fraction_stderr` leaves its esd out.
+`PhaseQuantity.weight_fraction_calibration_stderr` reports that part beside it {eq}`corr-ponkcs-share`.
+Every measured phase carries one, the standard and the other phases too, because the fractions divide by a sum that holds the calibrated phase.
+For the calibrated phase it is W(1 − W)·σ(c)/c, and for each other phase W<sub>α</sub>·W<sub>p</sub>·σ(c)/c.
+It is `None` on every phase when no calibrated phase is measured, or when the calibration recorded no esd.
+On CPD sample 1, with corundum calibrated on 1e, the constant's esd is 1.8 % of its value.
+On the four mixtures holding 27-55 wt % corundum, corundum's share is then 0.35-0.45 wt %, about the size of its 0.30-0.37 wt % esd from the scales.
 The constant has no physical meaning and belongs to the table it was calibrated against, so a table extracted again needs a new calibration.
 A calibrated phase reports `PhaseQuantity.z` and `PhaseQuantity.molar_mass` as `None`, and since it carries no composition, the Brindley correction is skipped with that reason.
 

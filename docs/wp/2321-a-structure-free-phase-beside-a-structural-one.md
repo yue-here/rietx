@@ -1,6 +1,6 @@
 # WP-2321 — a structure-free phase beside a structural one, and its weight fraction
 
-Milestone: unscheduled · Status: 🔄 2026-12-02 — tasks 4-5 merged (#1948); PONKCS (task 7) lands by #PRNUM (replaces #1950), acceptance 2's TOPAS clause open; the GUI display next
+Milestone: unscheduled · Status: 🔄 2026-12-02 — tasks 4-5 merged (#1948); PONKCS (task 7) lands by #1969 (replaces #1950), acceptance 2's TOPAS clause open; the GUI display next
 Track: Candidates — named on a use case, not yet on a measurement
 Depends on: 2108 (shipped: declared peaks with formula centres, the route the first task measures); 2062 soft (which structure-free method rietx runs where it chooses one)
 Priority: P3 2026-11-30 — declared peaks cover the case WP-2108 measured, and no user has reported reaching their limits
@@ -310,8 +310,12 @@ keyed by index, which a reordered phase silently breaks).
   `calibrate_cell_mass`; acceptance 2's TOPAS clause is met on four of eight
   mixtures (handover).* **Ruled by Yue, 2026-12-02: PONKCS lands now; acceptance
   2's TOPAS clause stays open.** The next step on that clause is a measurement of
-  rietx's fluorite fraction against TOPAS's on the same protocol. Landed by #PRNUM,
-  which replaces #1950.
+  rietx's fluorite fraction against TOPAS's on the same protocol. Landed by #1969,
+  which replaces #1950. **Ruled by Yue, 2026-12-02: (iii), the constant's share as a
+  number beside the esd.** `weight_fraction_stderr` stays conditional on the constant,
+  and `PhaseQuantity.weight_fraction_calibration_stderr` carries the constant's share
+  (equation `corr-ponkcs-share`), on every measured phase of a fit holding a
+  calibrated phase.
 - [ ] The equation and its source in the manual's Theory tab; `help.py` entries; a
   skill row; `rietx._audit` rows for anything new; the GUI's display of a per-phase
   mode (`gui/CLAUDE.md`). *Partly done 2026-12-02 for the Pawley phase: equation
@@ -355,7 +359,7 @@ keyed by index, which a reordered phase silently breaks).
 
 ## Handover log
 
-- **2026-12-02 (latest; ghostshift runner; PR #PRNUM, replaces #1950)** —
+- **2026-12-02 (latest; ghostshift runner; PR #1969, replaces #1950)** —
   PONKCS reaches main by this PR. #1950 was stacked on #1948's branch,
   `wp2321-phase-intensities`. #1948 merged to main first (`b0f9d6ed9`), and #1950
   was then merged by mistake into that branch (`a28ea0eac`) rather than into main,
@@ -366,10 +370,38 @@ keyed by index, which a reordered phase silently breaks).
   *Ruling.* Ruled by Yue, 2026-12-02: PONKCS lands now; acceptance 2's TOPAS clause
   stays open. Recorded at task 7 and at acceptance 2. The next step on the clause is
   unchanged: measure rietx's fluorite fraction against TOPAS's on the same protocol.
-  Still open with Yue, and nothing built for it: whether the calibration constant's
-  esd enters the weight-fraction esd.
+  A second ruling the same day settled the constant's esd. **Ruled by Yue,
+  2026-12-02: (iii), the constant's share as a number beside the esd.**
+  `weight_fraction_stderr` is kept as built, conditional on the constant.
 
-  *Release notes.* #1950 staged no fragment. This PR adds `PRNUM.new.md` for
+  *Done in this PR: the constant's share.* `PhaseQuantity.weight_fraction_calibration_stderr`
+  is the esd a fraction takes from a calibrated cell mass. `optimize.qpa.calibration_shares`
+  computes it from ∂W_p/∂c_α = (W_α/c_α)(δ_pα − W_p): W_α(1 − W_α)·σ(c)/c on the
+  calibrated phase and W_α·W_p·σ(c)/c on each other phase, separate calibrations
+  added in quadrature. The name was settled by Claude (the 2026-11-23 API-naming
+  ruling, DESIGN-RULES Rule 5's convention test): every esd field in rietx is
+  `<quantity>_stderr`, and the qualifier says which part of the fraction's esd it is.
+  **Which phases carry it, settled by Claude on DESIGN-RULES Rule 4 (an unmeasured
+  value is `None`, never a default that reads as an answer):** every measured phase
+  of a fit holding a measured calibrated phase. The constant reaches each fraction
+  through the sum, so a `None` on zincite would read as "the constant does not reach
+  this fraction", which is false. The alternative, the calibrated phase alone, matches
+  the ruling's first wording and hides zincite's 0.15-0.27 wt % share on 1e-1h. It
+  is `None` on every phase when no calibrated phase is measured, and when any
+  calibration recorded no esd, since a share that left a constant out would read as
+  the whole of it. Writer: `compute_qpa`, the only `PhaseQuantity` constructor. The
+  Theory tab has the equation, `reference/qpa.md` the row and a paragraph, the 0.63
+  contract note a line, and the text summary prints the share beside the esd. Tests:
+  `_assert_calibration_share` in `tests/test_ponkcs.py` pins it on two synthetic
+  LaB6 + Si mixtures against the hand formula (rtol 1e-12) and against a central
+  difference of W in the constant (rtol 1e-6), and
+  `test_the_calibration_share_is_absent_without_a_measured_esd` pins the `None` cases.
+  Measured on CPD sample 1 (corundum calibrated on 1e, σ(c)/c = 1.8 %): corundum's
+  share is 0.35-0.45 wt % on 1e-1h, beside its 0.30-0.37 wt % esd from the scales;
+  zincite's 0.15-0.27 and fluorite's 0.09-0.30 there. The WP-2073 forward note for this
+  field is removed.
+
+  *Release notes.* #1950 staged no fragment. This PR adds `1969.new.md` for
   PONKCS. It also corrects the 0.63 bullet in `schema063.files-that-change.md`,
   which said a structure file is unchanged: every phase a structure file writes now
   carries `intensities` (#1948) and `extracted_intensities` (this PR), as

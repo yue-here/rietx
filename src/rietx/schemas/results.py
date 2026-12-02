@@ -566,6 +566,13 @@ class PhaseQuantity(Base):
     name: str                                       # matches Phase.name / ticks key
     weight_fraction: float | None                   # W over the measured phases; None: unmeasured (WP-1958)
     weight_fraction_stderr: float | None = None     # σ(W); None if scale esds absent
+    #: the esd W takes from calibrated cell masses (PONKCS, WP-2321), which
+    #: ``weight_fraction_stderr`` leaves out: σ(c)/c propagated through
+    #: ZMV = c·V (``optimize.qpa.calibration_shares``).  Every measured phase of
+    #: a fit holding a calibrated phase carries one, since the constant reaches
+    #: each fraction through the sum; ``None`` where no calibrated phase is
+    #: measured or its calibration recorded no esd.
+    weight_fraction_calibration_stderr: float | None = None
     scale: float                                    # S (refined phases.{i}.scale)
     z: int | None = None                            # formula units per cell (display)
     molar_mass: float | None = None                 # M, g/mol per formula unit

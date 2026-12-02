@@ -158,6 +158,50 @@ def test_the_calibrated_phase_measures_another_mixture(calibration, scales, seed
         assert row.weight_fraction_stderr is not None
         assert abs(row.weight_fraction - truth[ip]) < 4 * row.weight_fraction_stderr
     assert result.qpa.phases[0].z is None
+    _assert_calibration_share(result.qpa, cal)
+
+
+def _assert_calibration_share(qpa, cal):
+    """The constant's share of each fraction's esd, by hand and by difference.
+
+    By hand: σ(c)/c times W_α(1 − W_α) for the calibrated phase and W_α·W_p
+    for every other.  By difference: W rebuilt from the rows' scales and
+    Z·M·V with the constant moved ±1e-6 of itself, the derivative times σ(c).
+    """
+    rows = qpa.phases
+    w = np.array([r.weight_fraction for r in rows])
+    rel = cal.stderr / cal.cell_mass
+    hand = [w[0] * (1 - w[0]) * rel, w[0] * w[1] * rel]
+    got = [r.weight_fraction_calibration_stderr for r in rows]
+    np.testing.assert_allclose(got, hand, rtol=1e-12)
+
+    def fractions(c):
+        a = np.array([rows[0].scale * c * rows[0].cell_volume,
+                      rows[1].scale * rows[1].zmv])
+        return a / a.sum()
+
+    h = 1e-6 * cal.cell_mass
+    dw = (fractions(cal.cell_mass + h) - fractions(cal.cell_mass - h)) / (2 * h)
+    np.testing.assert_allclose(got, np.abs(dw) * cal.stderr, rtol=1e-6)
+    # beside the scales' esd, never folded into it
+    assert all(r.weight_fraction_stderr is not None for r in rows)
+
+
+def test_the_calibration_share_is_absent_without_a_measured_esd(calibration):
+    _p, _h, held, result, cal, _d = calibration
+    # an uncalibrated table and a plain fit: no constant, no share
+    assert all(r.weight_fraction_calibration_stderr is None
+               for r in result.qpa.phases)
+    values = held._answer["values"]
+    s = Structure(phases=[cal.calibrated_phase, held.structure.phases[1]])
+    qpa = compute_qpa(s, values)
+    assert all(r.weight_fraction_calibration_stderr is not None for r in qpa.phases)
+    # a calibration that recorded no esd: every share is None, never a smaller one
+    table = cal.calibrated_phase.extracted_intensities.model_copy(
+        update={"cell_mass_stderr": None})
+    bare = cal.calibrated_phase.model_copy(update={"extracted_intensities": table})
+    qpa = compute_qpa(Structure(phases=[bare, held.structure.phases[1]]), values)
+    assert all(r.weight_fraction_calibration_stderr is None for r in qpa.phases)
 
 
 # -- the likeliest misuses, each refused before any work -----------------------

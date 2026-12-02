@@ -670,6 +670,24 @@ covariance of both scales, both cells and the standard's occupancies. In any
 other mixture the phase then takes its place in {eq}`corr-qpa` with
 $(ZMV)_\alpha = (ZM)_\alpha V_\alpha$.
 
+A fraction's esd from the scales is conditional on the constant, which every
+mixture measured with it shares. The constant's own esd reaches each fraction
+through the sum in {eq}`corr-qpa`. Writing $c_\alpha = (ZM)_\alpha$ and
+$r_\alpha = \sigma(c_\alpha)/c_\alpha$, the share it gives phase $p$ is
+
+```{math}
+:label: corr-ponkcs-share
+
+\sigma_c(W_p) \;=\; \Bigl[\sum_\alpha \bigl(W_\alpha\,(\delta_{p\alpha} - W_p)\,
+r_\alpha\bigr)^2\Bigr]^{1/2},
+```
+
+{source}`rietx.optimize.qpa.calibration_shares`
+
+from $\partial W_p/\partial c_\alpha = (W_\alpha/c_\alpha)(\delta_{p\alpha} - W_p)$,
+with constants from separate calibrations independent. It is reported beside the
+scales' esd and is not added to it.
+
 When phases differ in absorption, coarse particles of an absorbing phase shadow
 their own interiors. That is the Brindley microabsorption effect
 {cite}`brindley1945`. In the parallel-path approximation for a sphere of radius

@@ -259,6 +259,37 @@ def weight_fractions(zmv, scales, scale_cov=None):
     return w, sigma_corr, sigma_indep
 
 
+def calibration_shares(w_of: dict[int, float],
+                       rel: dict[int, float | None]) -> dict[int, float]:
+    """The esd each weight fraction takes from calibrated cell masses (PONKCS).
+
+    Scarlett & Madsen (2006), Powder Diffr. 21, 278: a calibrated phase α
+    enters Hill & Howard's W_p = S_p·ZMV_p / Σ_q S_q·ZMV_q through
+    ZMV_α = c_α·V_α, with c_α the cell mass of eq. 9.  Differentiating,
+
+        ∂W_p/∂c_α = (W_α / c_α)·(δ_pα − W_p),
+
+    so a constant's relative esd r_α = σ(c_α)/c_α moves the phase's own
+    fraction by W_α(1 − W_α)·r_α and every other measured phase's by
+    W_α·W_p·r_α: the sum in the denominator carries it to all of them.
+    Constants from separate calibrations are independent, so their shares add
+    in quadrature.  This is the part of σ(W) that ``weight_fraction_stderr``
+    leaves out: that esd is conditional on the constant, which is an input
+    every mixture measured with it shares.
+
+    ``w_of`` maps each measured phase's index to its fraction; ``rel`` maps
+    each measured calibrated phase's index to r_α, ``None`` where its
+    calibration recorded no esd.  Returns a share for every measured phase,
+    or an empty dict when no calibrated phase is measured, or when one has no
+    esd, since a share that left a constant out would read as the whole of it.
+    """
+    if not rel or any(r is None for r in rel.values()):
+        return {}
+    return {p: math.sqrt(sum((w_of[a] * ((p == a) - wp) * r) ** 2
+                             for a, r in rel.items()))
+            for p, wp in w_of.items()}
+
+
 def brindley_tau(x: float) -> float:
     """Brindley particle-absorption factor for a spherical particle.
 
@@ -512,6 +543,8 @@ def compute_qpa(structure: Structure, values: dict[str, float],
         return None
     zmvs, scales = [], []
     calibrated: dict[int, str] = {}
+    # σ(c)/c of each calibrated constant, None where the calibration gave none
+    calibration_rel: dict[int, float | None] = {}
     for ip, phase in enumerate(structure.phases):
         base = f"phases.{ip}"
         cell = tuple(values[f"{base}.cell.{n}"]
@@ -526,6 +559,9 @@ def compute_qpa(structure: Structure, values: dict[str, float],
                             zmv=float(table.cell_mass) * volume, z=1,
                             molar_mass=float(table.cell_mass)))
             calibrated[ip] = table.calibration or "calibrated cell mass"
+            calibration_rel[ip] = (
+                None if table.cell_mass_stderr is None
+                else float(table.cell_mass_stderr) / float(table.cell_mass))
             scales.append(values[f"{base}.scale"])
             continue
         atoms = [(atom.species,
@@ -545,6 +581,7 @@ def compute_qpa(structure: Structure, values: dict[str, float],
     measured = [ip for ip in range(len(structure.phases)) if ip not in skip]
     w_of: dict[int, float] = {}
     sigma_of: dict[int, float] = {}
+    share_of: dict[int, float] = {}
     if not measured:
         pass   # no phase seen in range: every fraction is absent
     elif skip and len(measured) == 1:
@@ -564,11 +601,15 @@ def compute_qpa(structure: Structure, values: dict[str, float],
         w_of = {ip: float(w[k]) for k, ip in enumerate(measured)}
         if sigma_corr is not None:
             sigma_of = {ip: float(sigma_corr[k]) for k, ip in enumerate(measured)}
+        share_of = calibration_shares(w_of, {ip: calibration_rel[ip]
+                                             for ip in measured
+                                             if ip in calibration_rel})
     rows = [
         PhaseQuantity(
             name=phase.name,
             weight_fraction=w_of.get(ip),
             weight_fraction_stderr=sigma_of.get(ip),
+            weight_fraction_calibration_stderr=share_of.get(ip),
             scale=float(scales[ip]),
             z=None if ip in calibrated else zmvs[ip].z,
             molar_mass=None if ip in calibrated else zmvs[ip].molar_mass,
