@@ -1,6 +1,6 @@
 # WP-2211 — the History table: Compare on the pattern, Restore as pending edits
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-02 — claimed by a ghostshift runner: building rows 155 and 158 (the details pane and the diff pane); the narrow-window collapse stays with the maintainer
+Milestone: gui-overhaul · Status: 🔄 2026-12-02 — rows 155 and 158 built in PR #1964 (the details pane, the value diff in a pane); the narrow-window collapse is drawn for the maintainer next
 Depends on: 2214 (the rebuild's plan: it builds on piece R1's bottom panel)
 Priority: P2 2026-11-17 — was P3: R1's bottom panel landed with WP-2215 (#1534), so nothing blocks it; a feature the open milestone was opened for
 
@@ -425,6 +425,39 @@ The browser files skip in CI (no playwright there), so the PR quotes their local
   panel), WP-2209 (edit recovery).
 
 ## Handover log
+
+- **2026-12-02** (PR #1964) — A person at `/next` can now read why any step of a fit ended
+  without leaving the History tab. Clicking a row shows that node's call, how its stage ended,
+  its note and its diagnostics in a 440 px pane at the tab's right. Compare values… on a row's
+  menu swaps the pane for the values that differ between that node and the current one, and the
+  pane's header can pick any other node, so every comparison today's panel offers stays
+  reachable. Both panes are the placements the maintainer ruled on 2026-12-01. Below about
+  1000 px the list scrolls sideways beside a pane, because the collapse is not built.
+  *Done*: `next/History.svelte` holds both panes in one `aside` (the details by default, the
+  diff while open, × back to the diffed node's details), in the Graph and the Table views; a row
+  is picked by a click or Enter, and the shown row carries the accent bar at its left. Pure
+  words in `next/history.ts` (`utcText`, `nodeFacts`, `diffMetrics`); the diff reuses
+  `lib/history.ts`'s ranking and formatters. The `?` box names both. A `/code-review high --fix`
+  pass found five defects in the diff pane, all fixed with two regression tests: a repeated
+  Compare values… left the pane blank; a diffed node made current compared itself; the header
+  named a new pair over the old pair's rows while loading; a failed reload left the diff up; a
+  long path was cut at its leaf. Pictures `history-details-*` and `history-diff-*` in
+  `2211-screenshots/`; that README's rows 155 and 158 now say where each lives.
+  *Measured* (macOS arm64, `[dev]` venv on Python 3.12 plus playwright, the `fap` example with
+  the README's fork): the details pane 440 px and the list 1000 px at 1440 wide, 560 px at
+  1000 wide; the diff pane 640 px and the list 800 px and 360 px; no row moved up or down on
+  either open in either view; the page never scrolled sideways. Gates: vitest 1111 passed in 73
+  files (+2 over the build commit's 1109, the review's regression tests; +6 over main's); svelte-check
+  0 errors; `tests/*_browser.py` 201 passed and 1 failed under load
+  (`test_structure3d_browser.py`, untouched here, 8 of 8 alone); fast suite 16783 passed,
+  468 skipped, 31 xfailed with playwright in the venv; the added browser test 3.8 s; ruff clean;
+  Vale 0 errors; `tests.reader_output` unchanged.
+  *Gotchas*: the pane exists before any click, so a row's click changes content only and the
+  layout sweep's "moves no place" holds; opening the diff narrows the list by ruling, so its
+  browser test checks rows and the window's places outside the tab instead.
+  Next: draw the collapse task (the width, the collapsed details pane, and the diff in place of
+  the list below that width), whole window with the region boxed, and bring it to the
+  maintainer before building it.
 
 - **2026-12-01** (PR #1945, docs only) — Yue ruled on question 7's practice check in chat:
   keep the diff pane (A), and below a window width the diff replaces the list. The width is
