@@ -11054,13 +11054,17 @@ def _pawley_unresolved_diagnostics(model: CompiledModel,
     exceeds :data:`PAWLEY_UNRESOLVED_REL` — a reflection the data cannot pin is a
     confident-wrong-singleton risk even when a stronger neighbour in the same
     group is well determined, so flagging the whole group is the safe report.
+
+    A group of **two phases' reflections** (``PawleyBlock.cross_groups``,
+    WP-2062) is tested and reported the same way: no restraint splits it, and
+    its members' esds say the data cannot.
     """
     pb = model.pawley
-    if pb is None or pb.stderr is None or not pb.groups:
+    if pb is None or pb.stderr is None or not (pb.groups or pb.cross_groups):
         return []
     out: list[Diagnostic] = []
     intens = model.pawley_x0()
-    for g in pb.groups:
+    for g in [*pb.groups, *pb.cross_groups]:
         inten = intens[list(g)]
         sd = np.asarray(pb.stderr)[list(g)]
         rel = sd / np.maximum(np.abs(inten), 1e-10)

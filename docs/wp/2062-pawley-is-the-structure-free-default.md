@@ -613,9 +613,16 @@ ruling.
       stays off the dense 1 668-column least squares NAC would need.
       `test_a_pawley_fit_measures_the_exchange_and_runs_its_rivals` covers
       both items.)*
-- [ ] Coincident reflections of two phases: restrain or flag them
+- [x] Coincident reflections of two phases: restrain or flag them
       (`model/forward.py:4396-4415` builds overlap groups per phase). Test
-      first, since the gap is inferred from the code.
+      first, since the gap is inferred from the code. *(2026-12-02: flagged,
+      not restrained. The gap was real: on LaB6 plus a cubic phase at
+      a·√(3/2), nine pairs coincide, one member of each often sits on zero,
+      and no code named them. Every member's esd already exceeded its pair's
+      sum, so the split was honest but unnamed. `PawleyBlock.cross_groups`
+      now feeds `PAWLEY_OVERLAP_UNRESOLVED`. Settled by Claude under Rule 1:
+      two phases' F² share no equal-split target, so a restraint would invent
+      a split.)*
 - [ ] Per site chosen (A2, B1, B2, C): switch, record, re-measure the numbers
       that site's tests pin, and stage the change in the release record
       (ROADMAP rule 6). B2 needs a rebuilt GUI dist.

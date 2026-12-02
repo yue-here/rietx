@@ -4944,7 +4944,8 @@ ROWS: tuple[Row, ...] = (
                  "and is flagged PAWLEY_OVERLAP_UNRESOLVED rather than "
                  "split confidently.  The validation reads the group's sum, which the restraint "
                  "leaves free, and its readings did not move over 0.25-1.0; kept at 0.5 "
-                 "(WP-2011 ruling 3, 2026-10-28)."),
+                 "(WP-2011 ruling 3, 2026-10-28).  Since WP-2062 it also groups two phases' "
+                 "reflections for that flag alone, with no restraint row."),
         approved="2026-10-28"),
     Row("rietx.model.forward.PAWLEY_OVERLAP_LAMBDA", "constant", tier=3, value=1.0,
         evidence=("WP-0306, WP-1459: unit weight, per-group intensity scaling; Cu LaB6 (221)/(300) "

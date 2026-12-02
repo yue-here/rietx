@@ -284,6 +284,51 @@ def test_a_one_stage_pawley_fit_from_a_background_far_above_the_data_is_not_lock
     assert int((model.pawley_x0() < 1e-6).sum()) == 0
 
 
+def test_reflections_of_two_phases_at_one_position_come_back_flagged():
+    """WP-2062.  Overlap groups were built per phase, so two phases' lines at
+    one 2θ were neither restrained nor named.  A second cubic phase at
+    a·√(3/2) puts its (111) on LaB6's (110), its (222) on (220), and more.
+    Measured on this fixture: each pair's sum is fitted, one member often
+    sits on zero, and every member's esd exceeds the pair's sum, so the split
+    is honest but unnamed.  The pairs must come back as
+    ``PAWLEY_OVERLAP_UNRESOLVED``, each naming both phases, and no restraint
+    row may join them, since two phases' F² share no equal-split target."""
+    from rietx.schemas.structure import Atom, Cell, Phase
+    from tests.test_refine_synthetic import TRUE_SCALE
+
+    a2 = TRUE_A * np.sqrt(1.5)
+
+    def second():
+        return Phase(name="X", space_group="P m -3 m", cell=Cell.cubic(a2, vary=True),
+                     scale=Parameter(value=TRUE_SCALE),
+                     atoms=[Atom(label="Ba", species="Ba", x=Parameter(value=0.0),
+                                 y=Parameter(value=0.0), z=Parameter(value=0.0))])
+
+    data = synthesize(noise_seed=8, extra_phases=[second()])
+    s, ins = perturbed_models()
+    for ax in ("a", "b", "c"):
+        getattr(s.phases[0].cell, ax).value = TRUE_A
+    s.phases.append(second())
+    ref = Refinement(s, ins, history=False)
+    result = ref.fit(data, mode="pawley", plan="pawley_default")
+    assert result.status == "converged"
+    pb = ref._model.pawley
+    assert pb.cross_groups
+    (_a0, b0), _ = pb.phase_slices
+    for g in pb.cross_groups:
+        assert min(g) < b0 <= max(g)               # both phases in every group
+    flagged = [dg.where for dg in result.diagnostics
+               if dg.code == "PAWLEY_OVERLAP_UNRESOLVED"]
+    pair = next(w for w in flagged if any(x.startswith("X ") for x in w))
+    assert any(x.startswith("LaB6 ") for x in pair)
+    assert "LaB6 (1, 1, 0)" in pair and "X (1, 1, 1)" in pair
+    rows = pb.restraint if pb.restraint is not None else np.zeros((0, pb.n))
+    for g in pb.cross_groups:
+        lab6, x = [c for c in g if c < b0], [c for c in g if c >= b0]
+        assert not np.any((rows[:, lab6] != 0).any(axis=1)
+                          & (rows[:, x] != 0).any(axis=1))
+
+
 # --------------------------------------------------------------- history
 def test_pawley_history_round_trip_restores_intensities_and_esds():
     """A Pawley node stores refined intensities *and* their esds under

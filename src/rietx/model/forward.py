@@ -4629,6 +4629,12 @@ class PawleyBlock:
     share: np.ndarray = field(default_factory=lambda: np.zeros(0))
     col_mult: np.ndarray = field(default_factory=lambda: np.zeros(0))
     merged: list[list[int]] = field(default_factory=list)
+    #: overlapped groups whose columns belong to **more than one phase**
+    #: (WP-2062), found by ``_overlap_groups`` over every phase's reflections
+    #: at once.  Flagged, never restrained: two phases' F² are unrelated, so
+    #: no equal-split target exists, and the split's esd is already large
+    #: (measured: every member's esd above the pair's summed intensity).
+    cross_groups: list[list[int]] = field(default_factory=list)
     _dense: dict = field(default_factory=dict, repr=False)
 
     def __post_init__(self) -> None:
@@ -6243,10 +6249,41 @@ def _build_pawley_block(phases: list[CompiledPhase]) -> PawleyBlock:
     def cat(parts, dt):
         return np.concatenate(parts).astype(dt) if parts else np.zeros(0, dtype=dt)
 
+    refl_col_all = cat(refl_col, np.intp)
     return PawleyBlock(n=offset, phase_slices=phase_slices, groups=groups,
                        off_data=off_data, refl_slices=refl_slices,
-                       refl_col=cat(refl_col, np.intp), share=cat(shares, np.float64),
-                       col_mult=cat(col_mult, np.float64), merged=merged)
+                       refl_col=refl_col_all, share=cat(shares, np.float64),
+                       col_mult=cat(col_mult, np.float64), merged=merged,
+                       cross_groups=_cross_phase_groups(phases, refl_col_all,
+                                                        phase_slices))
+
+
+def _cross_phase_groups(phases, refl_col: np.ndarray,
+                        phase_slices: list[tuple[int, int]]) -> list[list[int]]:
+    """The overlap groups of every phase's reflections taken together that
+    hold columns of more than one phase (``PawleyBlock.cross_groups``)."""
+    if len(phases) < 2:
+        return []
+    tt, fw, col = [], [], []
+    r0 = 0
+    for cp in phases:
+        n = len(cp.reflections)
+        if cp.tt_primary is not None and n:
+            tt.append(np.asarray(cp.tt_primary, dtype=np.float64))
+            fw.append(np.asarray(cp.fwhm_primary, dtype=np.float64))
+            col.append(refl_col[r0:r0 + n])
+        r0 += n
+    if len(tt) < 2:
+        return []
+    tt, fw, col = np.concatenate(tt), np.concatenate(fw), np.concatenate(col)
+    order = np.argsort(tt, kind="stable")
+    starts = np.array([a for a, _b in phase_slices])
+    out = []
+    for g in _overlap_groups(tt[order], fw[order]):
+        cols = sorted({int(c) for c in col[order[g]]})
+        if len(set(np.searchsorted(starts, cols, side="right"))) > 1:
+            out.append(cols)
+    return out
 
 
 def seed_phase_scales(structure: Structure, instrument: Instrument,
