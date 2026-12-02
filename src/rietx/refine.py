@@ -4978,13 +4978,16 @@ class Refinement:
                 _restore_lebail(self._pending_reflections, model)
                 carried = True
             probe = Stage("suggest", [])
-            if mode == "lebail":
+            # a Pawley probe with nothing carried partitions the data as a
+            # Le Bail one does.  A fit solves its flat start (WP-2062); the
+            # probe solves nothing, so at that start every candidate's column
+            # is drawn on equal-height peaks and χ²_red, which sets the noise
+            # floor, is 9-14x the partitioned one: cold on FAP and NAC it
+            # returned no suggestion at all, which reads as a converged fit.
+            if mode == "lebail" or (mode == "pawley" and not carried):
                 model.lebail_update(table.decode(table.x0()),
                                     n_cycles=probe.lebail_cycles, tol=probe.lebail_tol)
-            elif mode == "pawley":
-                if not carried:
-                    model.lebail_update(table.decode(table.x0()),
-                                        n_cycles=_pawley_seed_cycles(probe))
+            if mode == "pawley":
                 model.build_pawley_restraint()
             x0 = table.x0()
             if model.pawley is not None:
@@ -5654,14 +5657,11 @@ class Refinement:
             # windows have no such slack, _compile_for dropping it there
             movement_slack=movement_slack)
         table.push_moment_frames(new_model)
-        carried = False
         if model is not None and mode in ("lebail", "pawley") and model.mode == mode:
             _carry_lebail(model, new_model)
-            carried = True
         elif mode in ("lebail", "pawley") and self._pending_reflections:
             # first stage after a checkout: re-seed the per-hkl intensities
             _restore_lebail(self._pending_reflections, new_model)
-            carried = True
         self._pending_reflections = []
         model = new_model
 
@@ -5674,11 +5674,12 @@ class Refinement:
                 values, n_cycles=stage.lebail_cycles, tol=stage.lebail_tol, check=check)
             lebail_run.append(run)
         elif mode == "pawley":
-            if not carried:
-                # seed the intensity block from one Le Bail partition — a good
-                # warm start for the joint solve; refined values carry onward
-                lebail_run.append(model.lebail_update(
-                    table.decode(table.x0()), n_cycles=_pawley_seed_cycles(stage))[0])
+            # A first stage starts every intensity at the compile's flat value
+            # (``compile_model``); a later one carries the last solve's.  A Le
+            # Bail seed before the first solve was removed (WP-2062, ruled
+            # 2026-11-30): on every fixture it moved no answer and no iteration
+            # count, under LM or TRF: in the preset plans that stage frees the
+            # background alone, so it is one linear solve with the intensities.
             # equal-split restraint on overlapped groups, scaled to the current
             # intensities (constant within the coming least-squares run)
             model.build_pawley_restraint()
@@ -10820,10 +10821,6 @@ def _build_result(model: AnyCompiledModel, table: ParameterTable,
 #: no more, has reached a fixed point.  Measured on WP-1323's baseline: cells
 #: exact 16.908 -> 16.908 (0), cells +0.3 % 16.969 -> 16.967 (1e-4).
 LEBAIL_CONVERGED_REL = 1e-4
-#: the most cycles a Pawley seed runs.  The solve refines every intensity
-#: jointly, so the seed only says where it starts, and how settled the seed is
-#: moves no answer and saves no evaluation (WP-1542's handover).
-PAWLEY_SEED_CYCLES = 3
 
 
 def _lebail_stop_diagnostic(reason: str, kept: int, rows: list[float],
@@ -10970,11 +10967,6 @@ def _copy_seeded_column(jac: np.ndarray, jac2: np.ndarray, i: int,
                 f"{path!r} reaches that block, so its seeded column cannot be "
                 f"carried into the current state; seed {path!r} off its floor "
                 f"yourself (set_values) and ask again")
-
-
-def _pawley_seed_cycles(stage: Stage) -> int:
-    """The fixed count a Pawley seed runs: a stage may ask for fewer."""
-    return min(stage.lebail_cycles, PAWLEY_SEED_CYCLES)
 
 
 def _carry_lebail(old: CompiledModel, new: CompiledModel) -> None:

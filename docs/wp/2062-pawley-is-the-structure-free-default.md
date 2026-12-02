@@ -1,6 +1,6 @@
 # WP-2062 — Pawley is the structure-free default
 
-Milestone: unscheduled · Status: ⬜
+Milestone: unscheduled · Status: 🔄 2026-12-02 — the skill's half of site C and the Le Bail seed's removal in PR #1927, ready for review; sites A2, B1, B2, the rest of C and the rename remain
 Track: What fires, and what stays silent
 Depends on: 2011 (the indexer's validation, built provisionally as Pawley); 2311 (the unit dependence, its first bug task); 1910 soft (the extinction screen's fits)
 Priority: P2 2026-11-26 — WP-2311 fixed the unit dependence and left decision 0 standing, so its remaining bug tasks come next; A1 already sends every `index_pattern` user through Pawley
@@ -533,6 +533,50 @@ ruling.
   below. Settled by Claude under that task and the generality rule
   (`docs/milestones/generality.md` § The rule), 2026-11-23; checked blind.
 
+**The record, 2026-11-30.** The first four entries are Yue's rulings.
+
+- **Ruled 2026-11-30 (Yue), on the skill:** "pawley gives the best possible
+  profile which can then be fixed for rietveld. the sections you mentioned
+  should be changed. lebail should be replaced with pawley everywhere." And:
+  "a common practice is to limit the angular range to get a good profile with
+  pawley on an easier background, before fixing the profile for the full
+  range. it's useful for agents to know they have these handles. let's be
+  mindful that each token in the skill adds up, though." This moves the skill's
+  half of site C now. The 2026-11-23 hold existed because `compare_rivals`
+  and the exchange scan refuse Pawley. Those run on the Rietveld fit that
+  follows, so the skill sends no agent to them in Pawley.
+- **Ruled 2026-11-30 (Yue): drop Pawley's Le Bail seed.** "drop it, it seems
+  pointless." Measured before removal, on the clean and overlapped synthetic
+  LaB6 (raw, units ×1e-3, background 100× high), two large synthetic cells,
+  FAP and 11-BM NAC: the seed and a flat start gave the same Rwp to 1e-6 and
+  the same cells to 1e-3 esd, at identical iteration counts under LM. Under
+  TRF on FAP and NAC the two also agree; the TRF early stop the audit row
+  recorded on 2026-11-05 no longer reproduces. A first Pawley stage now keeps
+  the compile's flat start (the median count).
+- **Ruled 2026-11-30 (Yue): the skill gives directions, not supporting
+  evidence**, and should be trimmed further in general. The sections this WP
+  touched were rewritten that way. The whole-skill trim is its own task.
+- **Ruled 2026-11-30 (Yue): the Pawley-then-Rietveld recipe is tested**, "a
+  standard technique in refinement". `test_pawley.py`'s
+  `test_a_pawley_profile_held_for_rietveld_keeps_a_wrong_structure_out_of_the_widths`
+  is that test.
+- **The skill's "seed the background" rule is dropped for Pawley.** On NAC,
+  `auto_background` unseeded and seeded reach the same Pawley answer. It was
+  a Le Bail rule. Settled by Claude under the measurement, 2026-11-30.
+- **The `series.md` line on per-condition Pawley profiles is not added.** The
+  section already says to hold the instrument and free the per-phase widths.
+  SKILL.md §2 rule 4 now says where the profile comes from. Settled by Claude
+  under Yue's token ruling above, 2026-11-30.
+- **Ruled 2026-12-02 (Yue): the shorter-range rule is dropped for now.** "drop it
+  for now." On synthetic LaB6, NAC and FAP, holding a low-angle Pawley profile
+  over the full range missed the high-angle widths and moved the cell. Refitting
+  the full range from the low-range answer matched a one-go full-range fit but
+  never beat it, and saved no time. None of the three patterns failed in one go,
+  so the case the practice serves is untested. The rule returns with a pattern
+  where a one-go full-range Pawley fit fails and a short-range start rescues it
+  (the numbers are in the 2026-12-01 handover entry). SKILL.md's later rules
+  renumber 5-21.
+
 ## Tasks
 
 - [x] Fill § Practice from the survey, and add its section to
@@ -563,6 +607,8 @@ ruling.
 - [ ] Per site chosen (A2, B1, B2, C): switch, record, re-measure the numbers
       that site's tests pin, and stage the change in the release record
       (ROADMAP rule 6). B2 needs a rebuilt GUI dist.
+      *(2026-11-30: C's skill half moved, with the Le Bail seed removed.
+      C's manual pages, tutorials, `examples/nac_11bm.py` and README remain.)*
 - [ ] The rename (decision 3), in the change that makes Pawley the method,
       with old files opening through `schemas/migrate.py`, and the
       reader-output approval before merge.
@@ -589,6 +635,329 @@ green, and no ranking or class decision on the acceptance suites lost.
   issue #740, WP-1910, WP-1953 (large Pawley stages), WP-2011.
 
 ## Handover log
+
+### 2026-12-02 (3rd session) — the first-stage phase-support check is measured: no regression
+
+The review of the stacked PR #1951 suspected PR #1927 of a regression. Its first Pawley stage
+reads the flat intensity start in the unseen-phase test (`_hold_unsupported_phases` and the
+cell windows, both on `CompiledModel.phase_support`). An absent phase would then look seen and
+its cell would walk where main held it. The code path is as described: the screen reads the
+hkl intensities, flat on this branch and a 3-cycle Le Bail partition on main. The regression is
+not real. Main's partition also calls every phase seen, so main holds nothing there either.
+This agrees with `test_an_extracted_phase_is_not_unsupported_and_is_not_held`, which pins that
+an extracted phase is never held.
+
+*Measured* (`[dev]`, darwin/arm64; `unseen.py`, `new.json`, `old.json` in
+`~/.cache/ghostshift/rietx/wp-2062-unseen/`, outside the tree; old = origin/main `f315b1311`,
+new = this branch at `4771b82fc`; both trees in one run through the suite lock). Six cases
+in Pawley mode. Three are synthetic LaB6 with a LaB6 copy at a = 5.2 Å, planted at scale ratio
+0, 0.02 and 0.005. The absent case is run twice, from the preset's zero instrument and from the
+true one. Two are real CPD round-robin patterns over 15-90°: cpd-4 with fluorite added though
+absent, and cpd-1a, whose corundum is 1.15 wt %. Three plans per case: `pawley_default`, one
+stage freeing background, zero, cells and W, and the refit a second `fit()` runs
+(`refit="single"`, intensities not carried).
+- Stage-start screen of the watched phase, the 3σ threshold beside it: flat start 466-3707σ,
+  main's seed 171-1302σ. Every phase of every case passes on both trees.
+- `StageResult.held`, `collapsed` and `released` are empty for every stage of every run on
+  both trees. `PHASE_UNCONSTRAINED` fires in none.
+- `pawley_default`: Rwp, iteration count and the watched cell equal at printed precision in
+  all six cases.
+- Drift of the absent cell from its start, in its final esd, new against old. Synthetic absent:
+  default -6.5 / -6.5, one stage +0.30 / +0.30, refit -4.8 / -4.7. Fluorite in cpd-4: default
+  +6.0 / +6.0, one stage -3.6 / -3.6, refit +4.9 / +4.9. So the absent cell walks 4-6 esd on
+  both trees. That is main's rule for an extracted phase, unchanged by #1927.
+- One landing differs. The calibrated absent case under the one-stage plan puts the absent
+  cell at +0.17 esd on this branch and -4.9 esd on main, at equal Rwp (0.0417). It is a
+  noise-fitted direction, and neither tree holds it.
+- The refit costs fewer iterations from the flat start: 3 against 25 (synthetic absent), 6
+  against 9 (cpd-4), 5 against 5 (cpd-1a). Rwp equal in each.
+
+*Next* is the 2nd session's list. The sites PR #1951 can drop its item on this check.
+
+### 2026-12-02 (2nd session) — the two owed checks pass, and a cold Pawley suggestion is repaired
+
+The two checks owed before merge are done. With the Le Bail seed gone, the extinction screen
+reaches the same class, with the same ranking, on all eleven screens tried, and a joint
+two-histogram Pawley fit lands on the same answer in the same number of steps. The review
+found one real regression, and it is fixed. Asked which parameter to free next before any
+Pawley fit, `suggest` scored every candidate against peaks of equal height. On the lab
+fluorapatite (FAP) and 11-BM NAC patterns it then returned an empty list, which reads as a
+converged fit. It now partitions the data first, as the Le Bail probe does, and gives main's
+list in main's order. The skill now says a held Pawley profile carries the specimen's
+broadening, so no size or strain is quoted after the hold. PR #1927 is ready for review.
+
+*Done.* `4a686eadf` (origin/main merged), `d663e799b` (item 4: SKILL.md §2 rule 4 gains "The
+held widths include the specimen's broadening, and no later fit warns. Quote no size or
+strain."; the Pawley paragraph trimmed to pay for it; SKILL.md 16 997 of its 17 000 B budget),
+`99825b09d` (the review's text fixes: `lebail_cycles` help, `StageSpec`/`Stage` text, the
+`lebail_update` docstring and the Theory page no longer describe a Pawley seed; judging.md,
+batch.md and the api index point at the renumbered SKILL.md steps; the cross-backend
+stage-boundary helper drops its second restraint build), `942bf97d9` (the cold Pawley probe
+partitions before it scores, with a test), `e97d62bc9` (the generality judge's fixes).
+
+*Item 4, settled by Claude under the skill's placement rule (root CLAUDE.md, WP-1338).* The
+held Rietveld fit stays silent because `RESOLUTION_UNCONSTRAINED` fires only on widths the
+stage can move. The package cannot tell a profile held from a calibration
+(`load_instrument_profile`) from one held after a Pawley fit, since neither records where its
+values came from. So no diagnostic can carry the caveat without new provenance, and the skill
+sentence is the cheapest place that holds it. The alternative is that provenance: the held
+fit would then warn itself. No reader output changed (`tests.reader_output` exit 0).
+
+*Measured* (`[dev]`, darwin/arm64; scripts, logs and JSON in
+`~/.cache/ghostshift/rietx/wp-2062/`, outside the tree; each comparison run alone through the
+suite lock, old tree = origin/main `f315b1311`, new = this branch at `4a686eadf` or `942bf97d9`):
+- Item 1, the extinction screen (`screens_compare.py`): corundum, FAP and a synthetic
+  monoclinic cell at cell factors 0.995, 1.0 and 1.005 in counts, plus corundum and the
+  monoclinic cell with pattern, σ and background divided by the maximum count. Same status,
+  same best class and same ranking on all eleven. The largest change in any candidate's ΔBIC
+  is 0.15, on gaps of about 21. The max-1 rows behave as the counts rows do, so the start's
+  1.0 floor stays as it is.
+- Item 1, a joint two-histogram Pawley fit (`tests/test_multi_histogram`'s synthetic pair): Rwp
+  equal to 5e-12, cell a equal to 1.5e-5 esd, iterations per stage [2, 20, 13, 10, 2] on both.
+- The cold `suggest(mode="pawley")` (`suggest_compare.py`, a fresh `Refinement`): main gives
+  χ²_red 408 and 8 groups on FAP (top: sample transparency), 17 006 and 7 groups on NAC. The
+  branch before the fix gave 3 890 and 230 131 with no group on either. With the fix: 416 and
+  16 970, the same groups in the same order as main, gains within 3 %.
+  `test_a_cold_pawley_probe_partitions_before_it_scores` fails on the branch before the fix
+  and passes on main and after it.
+- Item 2, the full suite on `e97d62bc9` (origin/main `f315b1311` merged, unmoved since): 2
+  failed, 17 482 passed, 486 skipped, 49 xfailed, 1 xpassed, 68 min. One failure was the WP
+  index, stale after this entry's Status edit, since regenerated. The other,
+  `test_1374_cases_monoclinic_all_systems_finds_the_cell`, failed in the last session's full
+  run too. Alone it passed twice on this branch (36 s, 35 s) and once on main (32 s). It
+  indexes synthetic peaks with `validate=False` under a CPU-time budget, so it reaches no code
+  this branch changed; it is load-sensitive under `-n auto`. Added tests (from the full run's
+  junit): 4 on the branch, 2.8 s in all; this session's one, 0.11 s.
+- Lint as CI runs it, on the pushed tree: ruff clean, `ruff format --check
+  examples/tutorials` clean, Vale 0 errors (warnings none on lines this branch wrote),
+  `tests.skill_caps`, `tests.skill_surface`, `tests.audit_delta`, `tests.code_references
+  --delta` and `tests.rulebook_limits` all exit 0.
+
+*Review* (`/code-review high --fix`): eight findings. Fixed: the stale seed text (four places
+and the Theory page), the stale step numbers, the double restraint build, a stale test
+comment, the `auto_background` docstring. The cold probe (finding 2) fixed after measuring it,
+above. Finding 1 (a one-stage Pawley plan's restraint weights read the flat start) is the
+extinction screen's path, answered by item 1's eleven screens. The audit row's grounds went to
+the judge.
+
+*Generality* (the `generality-review` judge's report, condensed by the author; each verdict
+and reason kept):
+
+> **1. `AUTO_BACKGROUND_SEED_PERCENTILE`, grounds changed. Fails.** The new grounds called
+> seed=True a caller's opt-in. The extinction screen's prefit passes it whenever the caller's
+> background is the preset's all-zero start (`indexing/extinction.py:1088-1091`), under the
+> screen's defaults, and the GUI's extinction route calls it with defaults. Tier 3 still fits.
+> Evidence weak: WP-1910's 2026-10-16 entry records a steep-background pattern where the seeded
+> prefit did not cure the pedestal. *Would change it:* grounds naming the screen's prefit.
+>
+> **2. SKILL.md rule 4's added sentence. Holds.** `pawley_default` frees only background,
+> zero, cell and `instrument.profile.*`, so the specimen's whole broadening lands in U, V, W,
+> X, Y. The guard returns nothing when no Gaussian term moves, and fires only on predominantly
+> Lorentzian patterns, so even the Pawley fit is often silent. No dissenting refiner found;
+> `practice.md` not searched for a size lower bound from uncorrected widths. The sentence is
+> the only record, and goes stale if the caveat is ever carried onto the held fit.
+>
+> **3. The cold Pawley probe partitions. Holds.** Kind 1: equal-height peaks are a wrong setup.
+> Against: the probe scores on Le Bail-partitioned intensities, not Pawley least-squares ones;
+> refusing with "fit first" is the alternative. Its numbers are the probe stage's defaults,
+> both already audited. All development data. Text error: 9x on FAP, not 14x. *Would change
+> it:* a case where the partitioned start ranks candidates differently from a converged Pawley
+> fit's carried intensities.
+>
+> **The 2026-12-01 items.** Item 1 (the seed removed) stays holds: the screen and the joint fit
+> were its open gaps. Item 2 (the flat start) goes from weak to holds on behaviour. One gap
+> stays: the start is an inline literal (`model/forward.py`) with no audit row and no committed
+> test, and the comparison script lives outside the tree.
+
+Author's answers. Item 1: the grounds now name the screen's prefit (`e97d62bc9`). Item 3's text
+error fixed in the same commit. The flat start's missing row and test are next action 2.
+
+*Gotchas.* The two comparison scripts import rietx from a `git archive` snapshot by
+`sys.path`, since the worktree guard refuses a `PYTHONPATH=` prefix; each asserts the tree it
+meant on its first line.
+
+*Next*, in order:
+1. Review and merge #1927 (Yue or the shift lead).
+2. In the change that next touches the Pawley start: give `max(median(y_obs), 1.0)` its audit
+   row and a committed test of a one-stage fit with reflections past the data's end, the
+   judge's open gap.
+3. The open sites: A2, B1, B2, C's manual pages, tutorials, `examples/nac_11bm.py` (still Le
+   Bail first) and README, and the rename (decision 3), each per § Tasks.
+
+- **2026-12-02** — rule 5 tested and dropped; the worked default fits Pawley first.
+
+  Fitting Pawley on a low-angle range and holding that profile over the full range gave
+  wrong high-angle widths and moved the cell on all three patterns tried. Refitting the
+  full range from the low-range answer only matched a one-go fit, so Yue dropped the rule
+  for now. The skill's worked example, the block an agent copies, now follows rule 4: it
+  fits Pawley first and holds the profile for Rietveld.
+
+  *Done.* `b19b09082` (rule 5 measured, numbers in the 2026-12-01 entry's *Measured*),
+  `db1da6a82` (rule 5 dropped on Yue's ruling, § Decisions; rules 6-22 renumbered 5-21
+  with their references and the worked example's comments), `6442bf2f3` (§10 fits Pawley
+  first, mirrored in `examples/skill_worked_default.py`; the stop conditions renumbered
+  22-24). PR body updated. SKILL.md 2 474 words.
+
+  *Measured* (`[dev]`, darwin/arm64). The worked default on FAP: Rwp 0.0934 against 0.0933
+  without the Pawley step. The full suite on `e15c232a1` (stale, not quotable): 1 failed,
+  17 093 passed, 479 skipped, 47 xfailed, 1 xpassed; the failure,
+  `test_1374_cases_monoclinic_all_systems_finds_the_cell`, passed alone in 33 s, and it ran
+  beside this session's comparison scripts. Skill, example and docs checks: 464 passed,
+  1 skipped.
+
+  *Next*: the 2026-12-01 entry's items 1 and 2, then its item 4 (the uncalibrated-widths
+  warning that a held profile no longer carries).
+
+- **2026-12-01** — the skill's half of site C, and Pawley's Le Bail seed removed (session
+  began 2026-11-30; paused mid-handover, PR open as a draft).
+
+  The agent skill now tells an agent to fit the profile by Pawley first and hold it for
+  Rietveld, and it recommends Le Bail nowhere. A Pawley fit no longer starts its intensities
+  from a short Le Bail partition. Yue had not heard of that step, and on every case measured
+  it changed no answer and no iteration count. A new test shows why the recipe matters: with a
+  wrong structure, a direct Rietveld fit puts W 8 % off its true value, while Pawley's W is
+  0.3 % off. Two checks are still owed before merge: the extinction screen and a joint fit,
+  old code against new, and the full suite's result.
+
+  *Done.* Commits `8cef2051e` (the seed removed, in the single runner, the probe and the
+  joint runner; `PAWLEY_SEED_CYCLES` and its audit row deleted), `c83e6ccce` (skill: SKILL.md
+  §2 rules 4-5, the §3 overlap row, judging.md §2 rewritten as directions only, Le Bail
+  recommendations replaced in series, magnetic, abstention and indexing references; a
+  `LEBAIL_ALTERNATION_STOPPED` row added to diagnostics.md, whose only mention was in the cut
+  text), `1bdc269d6` (the 2026-11-30 record in § Decisions), `e15c232a1` (review fix), and a
+  last commit with the generality judge's fixes (rule 4 scoped to "with no instrument profile
+  loaded"; the release note's claim narrowed to what was measured; the WP-2311 test renamed,
+  since no seed now partitions nothing). Forward note to WP-2008 (the whole-skill trim).
+  SKILL.md: 2 498 words before, 2 498 after.
+
+  *Measured* (`[dev]`, darwin/arm64; scripts and JSON in `~/.cache/rietx-wp2062/`, outside
+  the tree):
+  - Le Bail seed against flat start, default LM: synthetic LaB6 clean; overlapped Cu-LaB6 at
+    raw counts, units ×1e-3, background ×100; two large synthetic cells (`mccusker_default`
+    in Pawley); FAP; 11-BM NAC; NAC under `auto_background` seeded and unseeded. Rwp equal to
+    1e-6, cells equal to 1e-3 esd, iteration counts identical. Units ×1e-3 and ×1e-6 hit the
+    start's 1.0 floor (median 0.03 and 3e-5) and still agree.
+  - Under `solver="trf"`: FAP Rwp 0.07824 from the 3-cycle seed, a 300-cycle seed and the flat
+    start alike (LM 0.07824). NAC 0.13479 in all three. The 2026-11-05 audit row's TRF early
+    stop (8.17 % against 7.87 %) no longer reproduces.
+  - A cold one-stage plan (background, zero, cell, all widths) on LaB6 and FAP, and a cold
+    `suggest` on LaB6: identical with either start.
+  - The hold recipe on real data (Pawley, hold `instrument.profile.*` and `zero_shift`, then
+    Rietveld): NAC Rwp 0.14038 against a direct fit's 0.14035; FAP 0.09068 against 0.09065;
+    held widths unchanged; `HOLD_BLOCKED_PLAN` fires (info). With the correct structure the
+    hold costs under 0.0001 in Rwp here.
+  - Rule 5 as committed (Pawley on a low-angle range, hold its profile, Rietveld over the
+    full range), against the full-range recipe, on the correct structure. Script
+    `low_range.py`. Low ranges: synthetic LaB6 3-16 of 3-40° (true U, V, W, X, Y all
+    nonzero), NAC 2-10 of 2-24°, FAP 15-60 of 15-130°. The low-range U lands 5.5-10.5
+    full-range esd off. Over the full range the held profile gives: NAC Rwp 0.158 against
+    0.140, the Gaussian FWHM at 23° 45 % too wide, a 21 esd off; FAP Rwp 0.098 against
+    0.091, the Gaussian FWHM extrapolated to 129° at the floor (0.000° against 0.055°), the
+    scale 2.6 esd off; synthetic 3 % too wide at 39°, a 1.3 esd off. Releasing U and Y in
+    the Rietveld fit recovers part of Rwp and none of the cell, since the zero shift stays
+    held. A second Pawley fit over the full range, started from the low-range answer, then
+    held, reproduces the full-range recipe to 0.01 esd on every row. Its two fits took
+    0.4 + 0.9 s on NAC against 1.2 s cold, and 0.6 + 1.7 s on FAP against 1.9 s (loaded
+    machine), so on these cells the shorter range buys no time.
+  - Pawley-touching test files after the change: 1 243 passed, 219 skipped, 3 xfailed, 0
+    failed (before the review fix). Skill and release-note checks green.
+
+  *Review* (`/code-review high --fix`): three findings. The new test's bars left margins of 3×
+  and 1.7×: fixed (structure made more wrong, bars now near 10×). The start's 1.0 floor is in
+  counts: no change needed, measured at ×1e-3 and ×1e-6 above. `test_cross_backend`'s
+  stage-boundary helper rebuilds the Pawley restraint only on uncarried stages: pre-existing,
+  skipped, since that check compares Jacobians, which do not read the restraint scale.
+
+  *Generality* (the `generality-review` judge's report, condensed by the author from its tables; each verdict, number and citation kept):
+
+  > **Item 1. `rietx.refine.PAWLEY_SEED_CYCLES` (row deleted). Verdict: holds.** The case for
+  > removing the seed is stronger. It moved no measured answer, and WP-2311 found that the seed
+  > itself caused one failure. The seed's one measured failing case is reported gone, but no
+  > numbers are quoted for it. Q3 (strong): WP-2311 Finding 6: against a declared background
+  > 70× above the data, the seed left 19 of 20 reflections on the partition floor, and a
+  > one-stage plan ended at Rwp 0.449 against 0.162. GSAS-II's "Pawley create" starts every
+  > intensity at 100.0 (`docs/practice.md:773`, checked in source); TOPAS starts each from 1
+  > (`practice.md:740`, quote unchecked). Q4 (weak, with gaps): no Rwp given for TRF from the
+  > flat start on FAP. A Le Bail start is also practice (RIETAN-FP's hybrid step; MAUD's help,
+  > `practice.md:741, 743`). Two paths missing from the measured list: the extinction screen's
+  > class fits (a one-stage, background-only plan with no closing stage,
+  > `indexing/extinction.py:999`) and the joint multi-histogram Pawley fit. The release note
+  > claims more than the record shows. Q6: three families, all development data; verifies
+  > start-independence, validates nothing. Q7 (finding): `lebail_cycles_run` now reads `[]` on
+  > every Pawley stage, so a flat-started stage and a carried one look the same; the deleted
+  > `test_the_pawley_answer_does_not_read_its_seed_count` was the only test asserting the
+  > answer does not depend on the start. *Would change the verdict:* the TRF Rwp on FAP from
+  > the flat start beside LM's; seed against flat on the screen's class fits and a joint fit.
+  >
+  > **Item 2. The Pawley start `max(median(y_obs), 1.0)` in `compile_model`. Verdict: weak.**
+  > A flat start is what GSAS-II and TOPAS do. But the start's absolute value now reaches the
+  > answer of a one-stage fit through the overlap restraint, and no test isolates that path.
+  > Q1 (understated): it also sets the first stage's restraint widths: each overlap group's
+  > scale s, and the off-data ridge width max(start, `PAWLEY_OFF_DATA_SCALE_FLOOR`). No closing
+  > stage runs by default, so a one-stage plan keeps them. Q3 (open): the 1.0 floor is in
+  > counts, the class WP-2311 Finding 4 sent to the maintainer; a median channel count and a
+  > Pawley intensity are different quantities (inference, unmeasured). Q4 (partial): preset
+  > paths covered. Q5: flat form tier 2 (GSAS-II, TOPAS); median scaling and 1.0 floor tier 3;
+  > no seat, no test. Q6: none of the measured cases is a one-stage fit with reflections past
+  > the data's end, which the extinction screen meets on every run; WP-2062's own bar for the
+  > screen was eleven screens. Q7 (finding): the flat start is ≥ 1.0, so the "phase nothing has
+  > measured" branch no longer fires on a first stage, and the WP-2311 test no longer reaches
+  > it. *Would change the verdict:* old tree against new on the eleven screens, and a one-stage
+  > fit with off-data reflections, in counts and at a maximum of 1.
+  >
+  > **Item 3a. Skill rule 4 (Pawley, then hold). Verdict: weak.** The first half is real. But
+  > the hold is unscoped and overrides a calibrated instrument profile: after
+  > `load_instrument_profile`, `pawley_default` refits those widths on the specimen (a plan
+  > replaces vary flags, WP-1208), and the hold then freezes sample broadening as "instrument".
+  > A refiner measuring size or strain would not do this (read from code, not run). From
+  > recall: many refiners release the widths in the last Rietveld cycles once the structure is
+  > right. Case for: the test (W 8 % against 0.3 %); `practice.md:739` FullProf advises profile
+  > matching before Rietveld when the model is crude. Cost of holding with a right structure:
+  > none given. One family, W only. *Would change the verdict:* a scope ("when no instrument
+  > profile is loaded"), or a test with a loaded calibration.
+  >
+  > **Item 3b. Skill rule 5 (shorter range first). Verdict: weak.** Only the ruling supports
+  > it. U (tan²θ) and Y (tanθ) set the high-angle widths and are weakly determined at low angle;
+  > held, they are extrapolated (argument from the width terms, not measured). No test. *Would
+  > change the verdict:* high-angle widths from a held low-angle Pawley against a full-range
+  > Pawley, in esd, on one real pattern.
+
+  Author's answers. Item 1: TRF from the flat start on FAP is 0.07824, equal to LM's (above).
+  Item 1's and item 2's open paths are next action 1. Item 2's Q7: the test is renamed and
+  re-docstringed; the branch is now reached only from intensities a solve drove to zero. Item
+  3a: scoped, in the last commit. Item 3b: the hold over the full range is Yue's ruling of
+  2026-11-30 ("before fixing the profile for the full range"); the U and Y extrapolation goes
+  to him as a question, not a change.
+
+  *In flight.* The full suite was launched on `e15c232a1` (main had not moved since
+  `1be51bedf`); its result was not recorded before the pause, and later commits followed it,
+  so it reruns. The screen and joint-fit comparison script is written and not run.
+
+  *Gotchas.* Root CLAUDE.md says a skill reference written from runs tags every row
+  `(Measured: …)`. Yue's 2026-11-30 ruling asks for directions without evidence. The rows this
+  WP rewrote carry neither; WP-2008 owns reconciling the two. The data behind the brief are a
+  user's unpublished series: no names, files or refined values in commits or PR text.
+
+  *Next*, in order:
+  1. Run the comparison on the merge-base and on this branch, alone on the machine, then diff
+     the two JSON files:
+     `mkdir -p /tmp/wp2062-main && git archive 1be51bedf src | tar -x -C /tmp/wp2062-main`;
+     `PYTHONPATH=/tmp/wp2062-main/src .venv/bin/python ~/.cache/rietx-wp2062/screens_compare.py main`;
+     `PYTHONPATH=src .venv/bin/python ~/.cache/rietx-wp2062/screens_compare.py branch`.
+     Check each run's first line names the tree it meant. If any screen's answer or ranking
+     changes, the 2026-11-23 rule sends the move back to Yue before merge. If the max-1 rows
+     differ and the counts rows do not, make the start's floor relative to the data.
+  2. `/wp-handover` from step 10: fetch and merge main, run the full suite once, quote it here,
+     then `gh pr ready` and update the PR body.
+  3. Done 2026-12-02: rule 5 dropped on Yue's ruling (§ Decisions), later rules renumbered.
+  4. Done 2026-12-02: SKILL.md §10's worked default now fits Pawley first and holds the
+     profile and zero (rule 4), mirrored in `examples/skill_worked_default.py`. FAP: Rwp
+     0.0934 against 0.0933 before; the Rietveld stages need fewer evaluations. Open: the
+     Pawley fit carries `RESOLUTION_UNCONSTRAINED` (uncalibrated widths, size and strain
+     not quotable) and the held Rietveld fit does not, so the caveat stays on a result the
+     example discards. Harmless for a structure deliverable. Decide whether a held value
+     should carry the caveat of the fit that set it, or the skill should say to read the
+     Pawley result's diagnostics.
 
 - **2026-11-23** — decisions recorded, nothing run. Yue ruled on the indexing
   GUI that the default structure-free fit should be Pawley. That agrees with

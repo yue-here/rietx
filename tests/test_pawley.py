@@ -259,15 +259,14 @@ def test_a_pawley_fit_depends_neither_on_the_units_nor_on_a_high_background_star
                                    atol=1e-6 * float(i_base.max()), err_msg=label)
 
 
-def test_a_one_stage_pawley_fit_from_a_seed_that_partitioned_nothing_is_not_locked(
+def test_a_one_stage_pawley_fit_from_a_background_far_above_the_data_is_not_locked(
         restrained_pairs):
-    """WP-2311.  A background 100× above the data leaves the seed nothing to
-    partition, so every on-data intensity of the phase sits on the
-    partition's floor and no intensity can scale the equal-split rows.  With
-    rows at 5e9 a one-stage plan, which has no later stage to rebuild them,
-    ended at Rwp 0.2365 with two reflections at zero, against 0.1620 from the
-    true start.  An unmeasured phase gets no group rows for the stage, so
-    both starts reach one answer."""
+    """WP-2311, then WP-2062.  Under WP-2311 a Le Bail seed under a background
+    100× above the data partitioned nothing, the equal-split rows reached 5e9,
+    and a one-stage plan ended at Rwp 0.2365 against 0.1620 from the true
+    start.  WP-2062 removed the seed: the start is flat whatever the
+    background, so both starts reach one answer without the unmeasured-phase
+    branch of ``build_pawley_restraint``."""
     from rietx.strategy.staged import RefinementPlan, Stage
 
     plan = RefinementPlan(stages=[Stage("all", [
@@ -474,6 +473,46 @@ def test_the_sparse_pawley_normal_equations_are_the_dense_ones(monkeypatch):
     assert density <= ls_mod.PAWLEY_SPARSE_DENSITY
     monkeypatch.setattr(ls_mod, "PAWLEY_SPARSE_DENSITY", 0.5 * density)
     assert _pawley_normal_equations(model, n_table) is None
+
+
+# ------------------------------------------- the profile, held for Rietveld
+def test_a_pawley_profile_held_for_rietveld_keeps_a_wrong_structure_out_of_the_widths():
+    """The skill's §2 recipe (WP-2062, ruled 2026-11-30): fit Pawley, hold its
+    profile, then fit Rietveld.  With boron moved off its site and La's Biso
+    six times too large, a direct Rietveld fit puts W 8 % below the truth;
+    Pawley's W is 0.3 % from it whatever the structure (darwin/arm64,
+    ``[dev]``), and the held widths come through the Rietveld fit unchanged.
+    The bars leave a margin near 10x: Pawley's error under 2 %, and under a
+    tenth of the direct fit's."""
+    from tests.test_refine_synthetic import TRUE_W
+
+    pattern = synthesize()
+
+    def wrong_structure():
+        s, ins = perturbed_models()
+        for atom in s.phases[0].atoms:
+            if atom.label.startswith("B"):
+                atom.x.value = 0.15
+            else:
+                atom.biso.value = 3.0
+        return s, ins
+
+    direct = Refinement(*wrong_structure(), history=False)
+    direct.fit(pattern, telemetry=False)
+
+    ref = Refinement(*wrong_structure(), history=False)
+    ref.fit(pattern, mode="pawley", telemetry=False)
+    pawley_w = ref.instrument.profile.w.value
+    ref.hold(["instrument.profile.*", "instrument.zero_shift"])
+    result = ref.fit(pattern, telemetry=False)
+
+    assert result.status == "converged"
+    assert ref.instrument.profile.w.value == pawley_w
+    pawley_error = abs(pawley_w / TRUE_W - 1)
+    direct_error = abs(direct.instrument.profile.w.value / TRUE_W - 1)
+    assert pawley_error < 0.02
+    assert pawley_error < 0.1 * direct_error
+    assert any(d.code == "HOLD_BLOCKED_PLAN" for d in result.diagnostics)
 
 
 # --------------------------------------------------------------- guards
