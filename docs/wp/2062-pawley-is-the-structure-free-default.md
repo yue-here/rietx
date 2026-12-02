@@ -602,9 +602,17 @@ ruling.
       2026-11-05 arranged. `hamilton_justified` now takes the scored Pawley
       fit's `n_free_parameters` alone (`indexing/extinction.py:1545-1547`),
       which counts each intensity column once through `refine._pawley_n`.)*
-- [ ] `compare_rivals` in Pawley (`report/layer2.py:1202` raises).
-- [ ] The exchangeability scan in Pawley (`optimize/identifiability.py:191`
-      returns nothing).
+- [x] `compare_rivals` in Pawley (`report/layer2.py:1202` raises).
+      *(2026-12-02: the refusal is gone. Both rivals refit the intensity
+      block, as every Pawley stage does, so they still differ only in which
+      member is free.)*
+- [x] The exchangeability scan in Pawley (`optimize/identifiability.py:191`
+      returns nothing). *(2026-12-02: each held candidate is projected onto
+      the free columns and the whole intensity block. The block is projected
+      out first through its sparse normal matrix (Frisch-Waugh), so the cost
+      stays off the dense 1 668-column least squares NAC would need.
+      `test_a_pawley_fit_measures_the_exchange_and_runs_its_rivals` covers
+      both items.)*
 - [ ] Coincident reflections of two phases: restrain or flag them
       (`model/forward.py:4396-4415` builds overlap groups per phase). Test
       first, since the gap is inferred from the code.
