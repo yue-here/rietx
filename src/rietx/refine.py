@@ -8232,7 +8232,7 @@ class Refinement:
         PONKCS's first step (Scarlett & Madsen 2006, Powder Diffr. 21, 278,
         p. 279): a phase that indexes but has no structure is fitted by
         Pawley (``intensities="pawley"`` beside Rietveld phases, or a
-        ``mode="pawley"`` or ``"lebail"`` fit), ideally where it is the main
+        ``mode="pawley"`` fit; not Le Bail, which marks no reflection off the data), ideally where it is the main
         phase.  This returns a copy of that phase with ``intensities =
         "extracted"`` and the fit's per-reflection intensities stored as
         ``extracted_intensities``, each divided by the phase's scale and by
@@ -8262,7 +8262,13 @@ class Refinement:
             raise RuntimeError(f"{verb}: call fit() first")
         ip = self._phase_index(phase, verb)
         cp = self._model.phases[ip]
-        if cp.mode not in ("pawley", "lebail") or cp.hkl_intensity is None:
+        if cp.mode == "lebail":
+            raise ValueError(
+                f"{verb}: phase {self.structure.phases[ip].name!r} was partitioned "
+                "by Le Bail, which records no reflection as off the data, so the "
+                "table would hold intensities the data never measured.  Fit it "
+                "with intensities='pawley' first")
+        if cp.mode != "pawley" or cp.hkl_intensity is None:
             raise ValueError(
                 f"{verb}: phase {self.structure.phases[ip].name!r} was fitted from "
                 f"{'held extracted intensities' if cp.f2_table is not None else 'its structure'}, "

@@ -5936,8 +5936,7 @@ def compile_model(structure: Structure, instrument: Instrument, pattern: Pattern
         cp.scalar_cache = {}
         cp.mode = pm
         if extracted:
-            cp.f2_table = _extracted_f2(phase, ip, refl, cell, lams,
-                                        tt_min, tt_max)
+            cp.f2_table = _extracted_f2(phase, ip, refl, on_data, tt_primary)
         if pm in ("lebail", "pawley"):
             cp.hkl_intensity = np.full(n, max(float(np.median(y_obs)), 1.0))
             # a Le Bail partition solves each group as one variable (WP-2316)
@@ -6065,24 +6064,22 @@ def _refuse_extracted(phase, ip: int) -> None:
             "its structure")
 
 
-def _extracted_f2(phase, ip: int, refl, cell, lams, tt_min: float,
-                  tt_max: float) -> np.ndarray:
+def _extracted_f2(phase, ip: int, refl, on_data: np.ndarray,
+                  tt_primary: np.ndarray | None) -> np.ndarray:
     """The held |F|² of an hkl phase, one per reflection of ``refl``.
 
     Matched by hkl as the phase's own reflection list writes it.  A reflection
-    the table lacks is refused when any emission line puts it on the fitted
-    data, since its intensity is unknown there: the test the Pawley block uses
-    to call a reflection off the data (``PawleyBlock.off_data``), whose rows
-    ``Refinement.extracted_phase`` leaves out of the table.  One generated only
-    for the margin past either end (a peak whose tail reaches in) is drawn at
-    zero.
+    the table lacks is refused where ``on_data`` holds, since its intensity is
+    unknown there.  ``on_data`` is the compile's own mask, any emission line's
+    shifted centre inside the fitted range, which a Pawley phase stores
+    inverted as ``off_data`` and ``Refinement.extracted_phase`` drops from the
+    table; one mask on both sides, so a refit of the extracting data never
+    refuses a row the extraction left out.  A reflection only the margin
+    generated (a peak whose tail reaches in) is drawn at zero.
     """
     table = phase.extracted_intensities
     lookup = {tuple(int(v) for v in h): float(f)
               for h, f in zip(table.hkl, table.f_squared, strict=True)}
-    tts = np.asarray([refl.two_theta(cell, float(lam)) for lam in lams],
-                     dtype=np.float64)
-    on = np.any(np.isfinite(tts) & (tts >= tt_min) & (tts <= tt_max), axis=0)
     out = np.zeros(len(refl), dtype=np.float64)
     missing = []
     for k, h in enumerate(refl.hkl):
@@ -6090,8 +6087,9 @@ def _extracted_f2(phase, ip: int, refl, cell, lams, tt_min: float,
         value = lookup.get(key)
         if value is not None:
             out[k] = value
-        elif on[k]:
-            missing.append((key, float(tts[0, k])))
+        elif on_data[k]:
+            missing.append((key, float("nan") if tt_primary is None
+                            else float(tt_primary[k])))
     if missing:
         shown = ", ".join(f"{h} at {t:.2f}°" for h, t in missing[:4])
         raise ValueError(

@@ -367,6 +367,10 @@ def microabsorption_diagnostics(qpa: QuantitativePhaseAnalysis,
             suggestion=(
                 unmeasured_advice(qpa) + _radius_advice(structure)
                 if qpa.unmeasured_phases else
+                "A phase's cell mass is calibrated and it carries no "
+                "composition, so it has no attenuation coefficient: quote the "
+                "fractions uncorrected, with that caveat."
+                if any(r.cell_mass_calibration for r in qpa.phases) else
                 "Supply particle_radius_um on every phase, and use a "
                 "wavelength inside the attenuation tables."),
         ))

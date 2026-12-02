@@ -251,3 +251,31 @@ def test_the_table_holds_only_what_the_data_measured():
                          intensity=y[tt < 44.0].tolist())
     with pytest.raises(ValueError, match=r"no row for 1 reflection.*\(2, 0, 0\)"):
         compile_model(s2, ins2, longer, mode="rietveld")
+
+
+@pytest.mark.parametrize("shift,end", [(0.1, 43.55), (-0.1, 43.45),
+                                       (0.1, 43.45), (-0.1, 43.55)])
+def test_a_refit_of_the_extracting_data_is_never_refused(shift, end):
+    """Extraction and refusal read one on-data mask, the shifted centres, so a
+    reflection near a range end under a zero shift is either in the table or
+    off the data on both sides (generality review, 2026-12-02)."""
+    full = _pattern(*TRUE_SCALES, seed=1)
+    tt, y = np.asarray(full.two_theta), np.asarray(full.intensity)
+    data = PatternData(two_theta=tt[tt < end].tolist(),
+                       intensity=y[tt < end].tolist())
+    s, ins = _models(a_lab6=4.1580, a_si=5.4295)
+    ins.zero_shift.value = shift
+    ref = Refinement(s, ins)
+    ref.fit(data, mode="rietveld")
+    held = ref.extracted_phase("LaB6")
+    answer = ref._answer["structure"]
+    compile_model(Structure(phases=[held, answer.phases[1]]),
+                  ref._answer["instrument"], data, mode="rietveld")
+
+
+def test_a_le_bail_partition_is_not_extracted():
+    s, ins = _models(a_lab6=4.1580, a_si=5.4295, pawley=False)
+    ref = Refinement(s, ins)
+    ref.fit(_pattern(*TRUE_SCALES, seed=1), mode="lebail")
+    with pytest.raises(ValueError, match="Le Bail"):
+        ref.extracted_phase("LaB6")
