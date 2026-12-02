@@ -105,7 +105,7 @@ result already carry.
 - [x] A worst region, an unpartnered peak and a suggestion's 2θ frame the Pattern graph (rows
   169, 170, 253). A frame request now carries a width (`Pattern.svelte`, `frameAt.span`) and
   waits for a graph the switch mounted.
-- [ ] Browser tests in `tests/test_gui_layout_browser.py`: the count opens the tab by a real
+- [x] Browser tests in `tests/test_gui_layout_browser.py`: the count opens the tab by a real
   click, a region row frames the plot, and no Report control moves the window.
 - [ ] The layout choices `gui/STYLE.md` does not settle, drawn as options (whole window, region
   boxed, light and dark) and brought to the maintainer (§ Questions).
