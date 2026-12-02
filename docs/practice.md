@@ -1332,6 +1332,64 @@ isotropic corundum control stays inside the cone when the cone is held, and left
 without. So the cone stays on by default. The evidence and the large-cell timings are in
 WP-2317's handover entry of that date.
 
+### The same maths in other fields (WP-2317)
+
+Collected 2026-12-01 for WP-2317's cone task, after the cone was kept on and its fits
+were found to crawl near the cone's face. The question was what other fields do with a
+least-squares fit whose parameters must keep a form non-negative. Each citation was
+checked against its abstract, publisher page, documentation or source, except where the
+row says otherwise. The problem has three features, and each has its own literature.
+
+1. **The data see the square root of the constrained quantity.** Λ ∝ √σ²(M), so the
+   width's slope in S_HKL is 1/(2√σ²), unbounded at the face. A Gauss-Newton model is
+   poor exactly where the optimum sits.
+2. **The constraint is a continuum, held at a sample.** σ² ≥ 0 must hold in every
+   direction; rietx holds it at the reflections in range (about 1 040 rows on the
+   large-cell case). That is an outer polyhedral approximation of a curved cone.
+3. **The optimum often sits on the boundary.** Both large-cell 41° fits and brucite end
+   on the cone's edge.
+
+| Feature | Practice | Field and source | Bearing on rietx | How settled |
+|---|---|---|---|---|
+| 1 | Stop each step short of a constraint | Interior-point NLP: Ipopt, `tau = max(tau_min, 1 − mu)` with `tau_min` 0.99 (Wächter & Biegler 2006; the formula read in Ipopt's source, `IpMonotoneMuUpdate.cpp`). SciPy `least_squares` TRF after Coleman & Li (1996): `theta = max(0.995, 1 − ‖g‖)` (`_lsq/trf.py`) | Keeps iterates off the cusp. Iterates then reach the face only asymptotically, which is why TRF cannot land a value on its bound | checked (source) |
+| 1 | A positive floor, not zero | rietx: the Gaussian width holds Γ_G² ≥ 1e-8 deg² (`caglioti._MIN_GAMMA_G2`) as an LM `LinearInequality` | The same √-of-a-linear-form law. The Stephens rows hold σ² ≥ 0 instead. A floor bounds the slope at 1/(2√ε) and keeps LM's landing exactly on a limit | checked (source) |
+| 1 | Smooth the kink and shrink the smoothing | Nonsmooth optimisation: Chen (2012) | Changes the model by the smoothing width and costs extra solves. The √(x² + μ²) form is recall, not checked in the paper | checked (abstract) |
+| 1 | Bound the parameter on the scale where the boundary is regular | Mixed models: lme4 bounds its Cholesky factor's diagonal at zero to allow singular fits, and says fits on nlme's unconstrained log-Cholesky scale (Pinheiro & Bates 1996) give convergence warnings as the optimiser chases a flat surface (Bates et al. 2015) | A partial analogy only. lme4's data see the variance, smooth in the factor. rietx's data see the width, which is the factor itself, so a one-sided bound is regular along one binding direction and is no general form | checked (paper) |
+| 2 | Discretisation, exchange or local reduction | Semi-infinite programming: Hettich & Kortanek (1993); López & Still (2007) | rietx's rows are the discretisation method. Exchange or local reduction holds a few rows at the true minimising directions, which move smoothly with S. Hettich & Kortanek's abstract names discretisation and local reduction only | checked (abstract) |
+| 2 | The exact cone in closed form | Copositive matrices: a symmetric 3×3 A is copositive iff every a_ii ≥ 0, every ā_ij = a_ij + √(a_ii·a_jj) ≥ 0, and √(a11a22a33) + a12√a33 + a13√a22 + a23√a11 + √(2ā12ā13ā23) ≥ 0 (Chang & Sederberg 1994, read via Hiriart-Urruty & Seeger 2010, Prop. 2.2; Hadeler 1983 gives a variant) | In m-3m, m-3, 4/mmm and mmm every allowed monomial (`stephens_basis`) has even exponents. So σ² = xᵀAx with x = (h², k², l²) ≥ 0, and σ² ≥ 0 in every direction is exactly "A is copositive". In 6/m and 6/mmm the basis is u², u·l², l⁴ with u = h² + hk + k² ≥ 0, a 2×2 copositive form. The cubic and hexagonal limits Leineweber quotes (p. 913) are this test's special cases | measured: the criterion agreed with a brute-force simplex search on 3 988 of 3 988 random matrices |
+| 2 | Sum of squares, exact for a ternary quartic | Hilbert (1888); Stephens (1999, eq. 2); Leineweber (2011, pp. 912-913) | The Gram matrix of the sum of squares is Stephens' covariance of the six metric parameters, so the whole admissibility condition is "some positive semidefinite C maps to S". For 4/m, -3, -3m1, 2/m and -1 that is a 6×6 linear matrix inequality, which a step could hold by sequential semidefinite programming (Fares, Noll & Apkarian 2002; Correa & Ramírez 2004) | checked (abstract) |
+| 2, 3 | Positive fourth-order tensors fitted to data | Diffusion MRI. Barmpoutis et al. (2009) write the tensor as three squared quadratics (Hilbert) and fit by Levenberg-Marquardt. Barmpoutis & Vemuri (2010) fit non-negative weights on a fixed basis by NNLS. Ghosh, Deriche & Moakher (2009) and Qi, Yu & Wu (2010) give further forms. Dela Haije, Özarslan & Feragen (2020) show that for the kurtosis tensor only necessary constraints exist, and enforce them by semidefinite programming; DIPY ships this as `dki` `fit_method="CLS"`/`"CWLS"` through cvxpy | The closest match in any field, and it took WP-1946's route: the Hilbert form under LM. A likely reason it works there, not checked: tissue fits seldom end on the boundary, and rietx's do. Barmpoutis et al. note their earlier Cholesky form was non-unique and included semidefinite boundary cases | checked (paper text for Barmpoutis 2009; abstract and DIPY source for the rest) |
+| 3 | Squared-variable reformulations misbehave at the boundary | Optimisation: Fukuda & Fukushima (2017) say the technique is usually avoided for numerical instability. Ding & Wright (2023, preprint) show its first-order points need not be first-order points of the original problem | WP-1946's no-go (PR #1662) is what this literature predicts | checked (abstract and preprint) |
+| 3 | A boundary estimate is not regular | Statistics: Self & Liang (1987): at a boundary the estimator and likelihood-ratio statistic follow χ² mixtures | An S term or direction on the cone has no ordinary esd. rietx does not mark one the way `at_bound` marks a box bound. Only the fit-level `CONSTRAINT_ACTIVE` note fires (checked in the source and measured, WP-2317, 2026-12-02) | checked (abstract) |
+
+**What it suggests.** Feature 1 is the crawl's mechanism as WP-2317's crawl runner
+measured it (2026-12-01, in progress), and practice offers two cures: step back from the face, or a
+positive floor as rietx's Gaussian width has. Feature 2 does not obviously cause the crawl.
+The exact cone is cheap where it has the closed form above, but it is stricter than the
+rows at reflections, since it forbids σ² < 0 between them, so it would move fits. Feature 3
+confirms WP-1946's no-go: no field expects a smooth non-negative form to converge well at
+a boundary optimum.
+
+Not covered: bundle methods (the cone turns the kink into a boundary), NNLS block
+pivoting (the step's cost was WP-2315's), Burer-Monteiro low-rank SDP (it inherits feature
+3's blind direction). Hettich & Kortanek, Wächter & Biegler and Chen were read at abstract
+level only.
+
+References: Barmpoutis, Hwang, Howland, Forder & Vemuri (2009), NeuroImage 45, S153-S162,
+doi 10.1016/j.neuroimage.2008.10.056. Barmpoutis & Vemuri (2010), ISBI 2010, 1385-1388.
+Bates, Mächler, Bolker & Walker (2015), J. Stat. Softw. 67(1), 1-48, doi
+10.18637/jss.v067.i01. Chang & Sederberg (1994), Comput. Aided Geom. Design 11, 113-116.
+Chen (2012), Math. Program. B 134, 71-99. Coleman & Li (1996), SIAM J. Optim. 6, 418-445.
+Correa & Ramírez (2004), SIAM J. Optim. 15, 303-318. Dela Haije, Özarslan & Feragen
+(2020), NeuroImage 209, 116405. Ding & Wright (2023), arXiv:2310.01784. Fares, Noll &
+Apkarian (2002), SIAM J. Control Optim. 40, 1791-1820. Fukuda & Fukushima (2017), J. Oper.
+Res. Soc. Japan 60, 262-270. Ghosh, Deriche & Moakher (2009), ISBI 2009, 618-621. Hadeler
+(1983), Linear Algebra Appl. 49, 79-89. Hettich & Kortanek (1993), SIAM Rev. 35, 380-429.
+Hiriart-Urruty & Seeger (2010), SIAM Rev. 52, 593-629. López & Still (2007), SIAM J.
+Optim. 18. Pinheiro & Bates (1996), Stat. Comput. 6, 289-296. Qi, Yu & Wu (2010), SIAM J.
+Imaging Sci. 3, 416-433. Self & Liang (1987), J. Am. Stat. Assoc. 82, 605-610. Wächter &
+Biegler (2006), Math. Program. 106, 25-57.
+
 ## Testing the residual for serial correlation
 
 Surveyed 2026-11-04 for WP-2086, which reads Hill & Flack's test as a decision. Their paper
@@ -1577,6 +1635,76 @@ The practice these add up to: the window shows the work and few controls. An obj
 sit on that object, behind a right-click or a selection. A command palette or a list of keys
 holds every command. The status bar carries facts about the document and the pointer. No
 refinement program draws its window this way, so the rebuild follows the desktop applications.
+
+## Where a comparison opens beside a list
+
+Surveyed 2026-12-01 for WP-2211's question 7, where the History tab's value diff opens. The
+maintainer asked how VS Code's panels and other IDEs place such a view. Desktop applications and
+two design systems rather than refinement programs: TOPAS, GSAS-II and FullProf keep no history
+tree (recall).
+
+| Program | A list and the selected item's detail | Where a comparison opens | A narrow window |
+|---|---|---|---|
+| VS Code | the panel holds views such as the terminal, problems and output, one tab at a time; it moves to the left, right, bottom or top and can be maximised, and views drag between the side bars and the panel (checked (manual), [custom layout](https://code.visualstudio.com/docs/configure/custom-layout), [panel guidelines](https://code.visualstudio.com/api/ux-guidelines/panel)) | in the main editor area (recall), opened from the Explorer's Compare Selected or the Timeline view (checked (manual), [user interface](https://code.visualstudio.com/docs/getstarted/userinterface)); any editor can be moved into a floating window (checked (manual), [custom layout](https://code.visualstudio.com/docs/configure/custom-layout)) | the diff editor switches from two columns to one when it is too narrow, and back when it widens, since 1.82 (checked (manual), [August 2023 notes](https://code.visualstudio.com/updates/v1_82)) |
+| JetBrains IDEs | the Git log puts the commit list in the middle and the selected commit's files and details at its right (checked (manual), [Log tab](https://www.jetbrains.com/help/idea/log-tab.html)); horizontal tool windows suit "master-detail panels" (checked (manual), [tool window guidelines](https://plugins.jetbrains.com/docs/intellij/tool-window.html)) | a diff viewer, or a new window, or a Preview Diff pane inside the tool window (checked (manual), [Log tab](https://www.jetbrains.com/help/idea/log-tab.html)) | not found |
+| Visual Studio | tool windows dock to any edge, float, or auto-hide to a tab at the edge (checked (manual), [window layouts](https://learn.microsoft.com/en-us/visualstudio/ide/customizing-window-layouts-in-visual-studio)) | a document window in the editor frame (recall) | not found |
+| Apple HIG | a split view: selecting in one pane shows the item in the next; panes may be hidden, with a button and a menu command to bring them back (checked (manual), [split views](https://developer.apple.com/design/human-interface-guidelines/split-views)) | "prefer a split view instead of a new window" for supplementary information (checked (manual), same page) | prefer a split view in a regular environment, and design for narrow, compact and intermediate widths (checked (manual), same page) |
+| Material 3 | list-detail: both panes side by side at expanded widths; a supporting pane takes about a third beside the main content (checked (manual), [canonical layouts](https://developer.android.com/develop/ui/compose/layouts/adaptive/canonical-layouts)) | — | under 840 dp the detail replaces the list and Back returns it; a supporting pane moves below the content or into a sheet under 600 dp (checked (manual), same page and [window size classes](https://developer.android.com/develop/ui/compose/layouts/adaptive/use-window-size-classes)) |
+| GitHub Desktop, Sourcetree, Fork | the selected commit's changes in a pane beside the commit list (recall) | in that pane (recall) | not found |
+
+The practice these add up to: while the window is wide, the selected item's detail and a
+comparison sit in a pane beside the list. No source makes a separate window its default.
+JetBrains and VS Code offer one as a choice, and Apple advises against a new window for it. When the window narrows, both sources that say anything
+give up the side-by-side layout. Material shows the detail in place of the list, with one action
+back. VS Code's diff editor merges its two columns into one. Material's breakpoints are 600 and
+840 dp, and VS Code's notes give no width.
+
+## The foot of a square-root intensity axis
+
+Surveyed 2026-12-01 for WP-2245's question 2: whether the lowest label of the Pattern graph's √
+axis reads 1 or 0.
+
+| Program | What the √ axis shows | The foot | The labels above it |
+|---|---|---|---|
+| GSAS-II 5.8.4 | √I itself, titled "√I for …" and labelled "√Intensity"; a negative value plots as −√(−I) | 0, in √I | evenly spaced in √I (checked (source), `GSASIIpwdplot.py`, the `sqrtPlot` branches) |
+| matplotlib | the data, through a function scale with a √ forward map | 0 when the data starts at 0 | `AutoLocator`, the linear axis's rule: evenly spaced in the data (checked (source), [`scale.py`](https://github.com/matplotlib/matplotlib/blob/main/lib/matplotlib/scale.py), `FuncScale`) |
+| d3 | `scaleSqrt`, a power scale with exponent 0.5 | 0 when the domain starts at 0 | the linear scale's ticks over the domain (checked (source), [d3-scale `pow.js` and `linear.js`](https://github.com/d3/d3-scale/tree/main/src); [docs](https://d3js.org/d3-scale/pow)) |
+| WinPLOTR | a SQRT y scale, set in `WinPLOTR.set` since June 2014; Rietveld plot files can be drawn in it | not found | not found (checked (manual), [WinPLOTR news](https://cdifx.univ-rennes1.fr/winplotr/winplotr_news.htm)) |
+| TOPAS, Profex | not found | not found | not found |
+
+The practice these add up to: every source read labels the foot 0. Labels at 1, 2 and 5 times
+each power of ten belong to a log axis, where 0 cannot be drawn. Above the foot, GSAS-II spaces
+labels evenly in √I, and the two libraries space them evenly in the data.
+
+## Where a design system's control styles live during a rebuild
+
+Surveyed 2026-12-01 for WP-2246's question 2: whether `gui/STYLE.md` names `next/next.css` beside
+`app.css` as a home of the controls' drawings until the swap, or the drawings move into `app.css`
+now.
+
+| Source | Where component styles live | During a migration |
+|---|---|---|
+| Primer (GitHub) | one package of component styles (recall), with `@primer/stylelint-config` linting colour, spacing, typography, borders and shadows against its variables (checked (manual), [README](https://github.com/primer/stylelint-config)) | not found |
+| Carbon (IBM) | one package of component styles (recall), with `stylelint-plugin-carbon-tokens` linting theme, layout, type and motion tokens (checked (manual), [README](https://github.com/carbon-design-system/stylelint-plugin-carbon-tokens)) | not found |
+| Strangler fig (Fowler) | — | the new part is built on top of the old code base but kept apart from it, and the old part is retired piece by piece (checked (manual), [bliki](https://martinfowler.com/bliki/StranglerFigApplication.html)) |
+| Svelte | a component's own styles in the component; shared styles in a global sheet (recall) | — |
+
+The practice these add up to: one home for each drawing once a migration ends. While the old
+and new interfaces run side by side, the new part's styles stay apart from the old part's.
+
+## Font sizes off a type scale
+
+Surveyed 2026-12-01 for WP-2246's question 3: two font sizes in the Parameters panel that name
+no step of the type scale.
+
+| Source | The rule | What it accepts |
+|---|---|---|
+| Primer | `primer/typography` enforces typography variables for `font-size`, `font-weight`, `line-height`, `font-family` and `font`, and its message names the nearest variable (checked (source), [`plugins/typography.js`](https://github.com/primer/stylelint-config/blob/main/plugins/typography.js)) | a Primer typography variable |
+| Carbon | `carbon/type-use` validates `font-size`, `font-family`, `font-weight`, `line-height` and the `font` shorthand (checked (manual), [README](https://github.com/carbon-design-system/stylelint-plugin-carbon-tokens)) | a token, its custom property, or `type-scale(n)` |
+
+The practice these add up to: every font size names a step of the scale, and a lint reports a
+literal. Neither lint offers a list of allowed literals. A size the scale lacks becomes a new
+step (recall, from the same design systems' token sets).
 
 ## The start screen and the New project flow
 
