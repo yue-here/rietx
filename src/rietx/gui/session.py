@@ -2078,7 +2078,7 @@ class GuiSession:
             # anything starts, and a run *started* is a 200 whose failure only
             # ever reaches the event stream — the caller asked a question that
             # has an answer now (WP-1207).  Only the kinds that *refine the
-            # model* need a phase.  An extinction screen builds its own Le Bail
+            # model* need a phase.  An extinction screen builds its own Pawley
             # fits from the candidate and the instrument, so a pattern-only
             # project, where indexing starts, may screen (WP-2124).
             try:
