@@ -527,7 +527,10 @@ what it costs here.
     overlap. This is the one-solve re-solve, `f5acc0c68`'s mechanism; the
     two-solve form is reverted. It lands although it misses the 1.2× cost
     bar on contributor 2 (1.5× the base's wall clock): Yue chose parity
-    with the other programs, whose groups follow the final widths.
+    with the other programs. None of the programs checked solves under a
+    width-based grouping frozen at a stage's start: GSAS-II groups by d
+    alone, TOPAS, MAUD and BGMN have no overlap rule, and whether RIETAN-FP
+    regroups is not checked (generality judge, 2026-12-02).
 - **R11 — how an S esd on the cone's face is reported.** Where a
   reflection's strain variance σ² sits on the cone's face, the √ in its
   width has no slope, and the solver's tangent reads σ² at a floor. That
@@ -808,6 +811,18 @@ what it costs here.
       re-solve is built and measured on `wp2317-stephens-early-stop`.
       *Ruled A by Yue 2026-12-02: the one-solve re-solve lands; the two-solve
       commits are reverted.*
+- [ ] R10's reach beyond what was ruled and measured (review of 2026-12-02).
+      Two cases still end under start-width groups: a Pawley phase fitted
+      beside Rietveld phases (WP-2321), whose restraint is the same, and a
+      stage that has later stages but whose strain a later stage switches off
+      (R7's `refit_later` test would call it final). The review's fix gated
+      on `model.pawley is not None` and on `refit_later`; it was not taken,
+      because the ruling and its numbers cover only the last stage of a
+      Pawley-mode fit. Measure both, then settle or bring them. Beside them:
+      `_pawley_relayout` ignores `PawleyBlock.cross_groups` (pre-existing),
+      the indexing validation's cost with the re-solve is unmeasured, and
+      nothing reads whether the groups at the final answer match the ones
+      the re-solve ran under (generality judge, 2026-12-02).
 - [ ] R11 as ruled: an S esd on the cone's face that the tangent's floor sets
       is reported absent, with a mark saying it cannot be reported. Detect it
       with one Jacobian at the answer, the floor lowered tenfold, in
