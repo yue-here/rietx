@@ -93,6 +93,29 @@ result already carry.
 - Any change to `FitReport`, the report routes or the diagnostics' text.
 - History and Console: WP-2211 and WP-2212.
 
+## Questions
+
+Two layout choices `gui/STYLE.md` does not settle, drawn 2026-12-02 as options in
+`2247-screenshots/` (whole window with the region boxed, a 2× crop, light and dark). The tab
+lands with option A of each, awaiting the maintainer's look. Both are cheap to change later:
+each is one block of `next/Report.svelte`.
+
+1. **Where the head line sits** (row 161). The line carries Rwp, GoF, how many regions passed
+   Layer 1's gates, and the unindexed and unobserved peak counts.
+   - A (built): a line under the summary, inside the tab, so it scrolls away with the summary.
+   - B: at the right of the bottom panel's tab strip while Report is up, where History puts its
+     Graph and Table choice. It stays in view as the tab scrolls, and saves one line.
+   - Lean: A, a close call. B crowds the strip, and at a narrow window the line would collide
+     with the tabs, against STYLE § Spacing "no bar is crowded". B wins if the numbers are wanted
+     in view while reading the suggestions.
+2. **How the worst regions and the unpartnered peaks are drawn** (rows 169, 170).
+   - A (built): tables with column heads, drawn as the History table is (30 px rows, muted
+     heads, the 2θ cell a link that frames the plot).
+   - B: today's rows: no heads, each value carrying its unit or label ("100.0 % χ²",
+     "Rwp 98.8 %", "17 hkl").
+   - Lean: A. It takes the shape `/next` already uses for a list of numbers (DESIGN-RULES
+     Rule 5, convention), and the heads say each unit once. B is denser by a line per table.
+
 ## Tasks
 
 - [x] `BOTTOM_TABS` gains Report; `next/Report.svelte` ports today's panel under `gui/STYLE.md`
@@ -107,8 +130,9 @@ result already carry.
   waits for a graph the switch mounted.
 - [x] Browser tests in `tests/test_gui_layout_browser.py`: the count opens the tab by a real
   click, a region row frames the plot, and no Report control moves the window.
-- [ ] The layout choices `gui/STYLE.md` does not settle, drawn as options (whole window, region
-  boxed, light and dark) and brought to the maintainer (§ Questions).
+- [x] The layout choices `gui/STYLE.md` does not settle, drawn as options (whole window, region
+  boxed, light and dark) and brought to the maintainer (§ Questions). Drawn 2026-12-02; the
+  rulings are owed.
 - [x] Skill: none. The GUI is a human surface, and an agent reads the report through the python
   API.
 
