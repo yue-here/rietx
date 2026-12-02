@@ -9,6 +9,7 @@ const PROJECT = { path: "/tmp/fap.rex", name: "fap", doc: { mode: "rietveld", ui
                   data: { filename: "FAP.XRA", n_points: 10, has_sigma: true }, n_phases: 1 };
 let project: any = PROJECT;
 let run: any = { state: "idle", run: {} };
+let fit: any = null;
 const patchSettings = vi.fn(async (_ui: unknown) => ({}));
 const cancel = vi.fn(async () => ({ state: "cancelling", run: {} }));
 
@@ -23,6 +24,10 @@ vi.mock("../api", () => ({
       return project;
     },
     runState: async () => run,
+    result: async () => {
+      if (!fit) throw Object.assign(new Error("none"), { code: "NO_RESULT" });
+      return { result: fit };
+    },
     capabilities: async () => ({}),
     help: async () => ({ docs_url: "https://example.invalid/docs/" }),
     recent: async () => ({ recent: [] }),
@@ -65,6 +70,7 @@ const byLabel = (label: string) =>
 beforeEach(() => {
   project = PROJECT;
   run = { state: "idle", run: {} };
+  fit = null;
   vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
 });
 
@@ -260,5 +266,31 @@ describe("Settings", () => {
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     flushSync();
     expect(document.querySelector('[role="dialog"]')).toBeNull();
+  });
+});
+
+describe("the File menu's exports", () => {
+  async function exportItem(label: string) {
+    await boot();
+    document.querySelector<HTMLButtonElement>(".fm-name")!.click();
+    flushSync();
+    const exp = [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')]
+      .find((b) => b.textContent?.trim().startsWith("Export"))!;
+    exp.click();
+    flushSync();
+    return [...document.querySelectorAll<HTMLButtonElement>('.fm-sub [role="menuitem"]')]
+      .find((b) => b.textContent?.trim() === label)!;
+  }
+
+  it("offers a fit's exports once the frame holds a fit (WP-2243)", async () => {
+    fit = { statistics: { rwp: 0.1 } };
+    const cif = await exportItem("Refined structure (CIF)…");
+    expect(cif.disabled).toBe(false);
+  });
+
+  it("says a fit is needed when there is none", async () => {
+    const cif = await exportItem("Refined structure (CIF)…");
+    expect(cif.disabled).toBe(true);
+    expect(cif.title).toBe("Run a fit first");
   });
 });

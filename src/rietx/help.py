@@ -2339,7 +2339,7 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         title="Intensity found where the class forbids it",
         description=(
             "The pattern carries intensity, at positions this extinction class says must "
-            "be empty, that the class's own Le Bail fit cannot explain. If the intensity "
+            "be empty, that the class's own Pawley fit cannot explain. If the intensity "
             "is real, the class is wrong and its space groups are unsupported. A flagged "
             "position can also be an impurity line, a broad container hump or the result "
             "of a cell held slightly off. Check those before you drop the class."
@@ -2383,7 +2383,7 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
     "EXTINCTION_SCREEN_FAILED": HelpEntry(
         title="The extinction screen could not run",
         description=(
-            "The reference Le Bail fit that every extinction class is compared against "
+            "The reference Pawley fit that every extinction class is compared against "
             "failed, or the cell predicts no reflections in the measured range. No class "
             "was screened, so an empty ranking says nothing about the symmetry. Every "
             "class would fail the same way. Validate the cell first, then check the "
@@ -2397,9 +2397,10 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "signal, taken against its own background, unexplained. It has not modelled "
             "the allowed lines, so every refutation and ΔBIC below it may measure that "
             "misfit. The classes are ranked, but `best_or_none()` abstains. Any of these "
-            "can cause it, in no order: the cell (a few tenths of a per cent off at "
-            "synchrotron resolution is outside the basin a Le Bail fit can refine it "
-            "from; re-index it from a better start), a phase the reference does not "
+            "can cause it, in no order: the cell (at synchrotron resolution, about 1 % "
+            "off is outside the basin the cell-free Pawley fit can refine it from, and a "
+            "few tenths of a per cent with `refine_cell=False`; re-index it from a "
+            "better start), a phase the reference does not "
             "model, weak data (for a perfect fit the quantity is about √(N/(N+S)), N the "
             "channels and S the weighted net Bragg power, so it passes the bound whenever "
             "S < N; counting longer helps and re-indexing does not), the range, the "
@@ -3810,6 +3811,21 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "after background subtraction. The numbers are used as the file states them. "
             "Whether a background still needs refining is your call, and the next "
             "diagnostic says when the column contradicts its label."
+        ),
+    ),
+    "PATTERN_INTENSITY_NOT_COUNTS": HelpEntry(
+        title="Intensities no count can take, weighted as counts",
+        description=(
+            "The pattern carries no usable esds, so each point is weighted by the Poisson σ = "
+            "√max(y, 1), which holds for raw counts. Some intensities lie between 0 and "
+            "1, or below 0, and no count does, so the column is not raw counts. The "
+            "fallback gives each such point σ = 1. On a pattern scaled below one count "
+            "that is every point, and the fit is unweighted. A column proportional to "
+            "counts and never below 1 is weighted correctly up to one factor, which "
+            "moves χ² but no parameter or esd, so it is not reported. The message "
+            "counts the points, how many are below 0, and gives their 2θ; the code's "
+            "value is the count. If the intensities were scaled or had a background "
+            "subtracted, supply esds carried from the raw counts."
         ),
     ),
     "PATTERN_INTENSITY_SCALED": HelpEntry(

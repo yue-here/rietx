@@ -945,7 +945,7 @@ def test_the_file_menu_moves_nothing(browser, filemenu, state):
 
     assert labels == ["New project…", "Open…", "Open recent", "Save a copy…", "Rename…",
                       "Move to…", "Export", "Close project"], labels
-    assert len(kinds) == 6, kinds
+    assert len(kinds) == 7, kinds          # the series table joined (WP-2243 task 12)
     assert fields[0] == "sample copy", fields
     assert status == 200 and doc["path"].endswith("sample2.rex"), doc
     assert not moved, moved
