@@ -84,7 +84,7 @@ refusals, applied whole or not at all.
   per atom. `structure_position` shares the projection. Server tests.
 - [x] Client: both `Params.svelte` and `panels/Model.svelte` send the positions in the PATCH;
   the console echoes only what landed. Vitest, svelte-check, the dist rebuilt.
-- [ ] A browser test: the reproduction above, with real clicks, finds nothing applied after the
+- [x] A browser test: the reproduction above, with real clicks, finds nothing applied after the
   refusal.
 - [ ] Manual: the GUI chapter that names the route, and the owed list in the milestone record.
 - [ ] Skill: none. The agent skill drives the python API, which has no such route.
