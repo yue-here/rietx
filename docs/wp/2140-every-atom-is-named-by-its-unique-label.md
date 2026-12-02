@@ -415,6 +415,9 @@ npm --prefix gui test
   startable work left is the seven restraint kinds on labels (part of task 4) and the GUI/edit
   agreement, whose fix is to validate the candidate's restraints after `edit()` renumbers them
   rather than before.
+  CI (run 46832138508) found one test the new check rightly refuses: `_two_site_table` in
+  `tests/test_magnetic_moment_frame.py` added a second site at (½, 0, ½) also labelled `Mn`; it is
+  now `Mn2`, a test-only fix with the physics unchanged.
 
 - **2026-11-28** — **Repair, close-only bookkeeping** (ghostshift runner; PR #1886). PR #1625
   merged on 2026-11-23, and a decision record landed on the same day. Neither had an entry, so
