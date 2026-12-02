@@ -95,20 +95,21 @@ result already carry.
 
 ## Tasks
 
-- [ ] `BOTTOM_TABS` gains Report; `next/Report.svelte` ports today's panel under `gui/STYLE.md`
+- [x] `BOTTOM_TABS` gains Report; `next/Report.svelte` ports today's panel under `gui/STYLE.md`
   (rows 161-164, 166-172), with its `?` box. It reads the report only while the tab shows. Vitest
   mount over a fixture report.
-- [ ] The status bar's count is a button that opens the bottom panel on the Report tab, and the
+- [x] The status bar's count is a button that opens the bottom panel on the Report tab, and the
   palette gains "Show the report" (rows 161, 173). Vitest.
-- [ ] Apply runs the suggestion's stage under its call in the Console, and the applied toast
+- [x] Apply runs the suggestion's stage under its call in the Console, and the applied toast
   carries the predicted and observed Δχ² and Undo (row 165). Vitest.
-- [ ] A worst region, an unpartnered peak and a suggestion's 2θ frame the Pattern graph (rows
-  169, 170, 253).
+- [x] A worst region, an unpartnered peak and a suggestion's 2θ frame the Pattern graph (rows
+  169, 170, 253). A frame request now carries a width (`Pattern.svelte`, `frameAt.span`) and
+  waits for a graph the switch mounted.
 - [ ] Browser tests in `tests/test_gui_layout_browser.py`: the count opens the tab by a real
   click, a region row frames the plot, and no Report control moves the window.
 - [ ] The layout choices `gui/STYLE.md` does not settle, drawn as options (whole window, region
   boxed, light and dark) and brought to the maintainer (§ Questions).
-- [ ] Skill: none. The GUI is a human surface, and an agent reads the report through the python
+- [x] Skill: none. The GUI is a human surface, and an agent reads the report through the python
   API.
 
 ## Acceptance

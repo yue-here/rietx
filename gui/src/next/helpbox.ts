@@ -136,6 +136,18 @@ export const HISTORY_HELP: HelpBoxEntry = {
   anchor: "history",
 };
 
+/** What the Report tab's `?` box says (WP-2247). */
+export const REPORT_HELP: HelpBoxEntry = {
+  title: "Report",
+  lead: "What the last fit leaves unexplained, and what might explain it.",
+  items: [
+    "The count in the status bar is the fit's errors and warnings. It opens this tab.",
+    "Apply runs one stage for a suggestion. Undo puts the project back where it stood.",
+    "Click a region or a peak to frame it on the pattern.",
+  ],
+  anchor: "report",
+};
+
 /** What a workflow's `?` box says, at the right of its step strip (WP-2240):
  *  the prototype's words for each workflow (rounds 11 and 12), cut to the
  *  steps built. */
