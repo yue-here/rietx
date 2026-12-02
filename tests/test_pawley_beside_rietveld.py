@@ -158,3 +158,22 @@ def test_a_joint_fit_refuses_a_pawley_phase_beside_rietveld_ones():
     joint = MultiHistogramRefinement(s, [ins, ins.model_copy(deep=True)])
     with pytest.raises(NotImplementedError, match="joint fit"):
         joint.fit([_pattern(), _pattern(2)], mode="rietveld")
+
+
+def test_a_report_reads_a_mixed_fit(mixed_fit):
+    """The report reads the solved model: its Pawley block holds the esds.
+
+    The Le Bail gap partitions every phase, the Pawley one with the rest, and
+    leaves each phase's mode as the fit compiled it.
+    """
+    ref, result = mixed_fit
+    modes = [cp.mode for cp in ref._model.phases]
+    report = ref.report()
+    assert [cp.mode for cp in ref._model.phases] == modes == ["pawley",
+                                                               "rietveld"]
+    gap = report.lebail_gap
+    assert gap is not None
+    assert gap.rwp_rietveld == pytest.approx(result.statistics.rwp)
+    # the data were drawn from both structures, so freeing Si's intensities
+    # buys almost nothing
+    assert 0.9 < gap.ratio < 1.2

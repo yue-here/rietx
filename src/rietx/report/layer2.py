@@ -1414,9 +1414,12 @@ def compare_rivals(refinement, data, finding: "ExchangeFinding | tuple[str, str]
 
     if refinement.result_ is None:
         raise RuntimeError("run a fit before comparing rivals")
-    if refinement.result_.mode == "pawley":
+    if (refinement.result_.mode == "pawley"
+            or any(ph.intensities == "pawley"
+                   for ph in refinement.structure.phases)):
+        # a Pawley phase beside Rietveld ones has the block too (WP-2321)
         raise ValueError(
-            "compare_rivals is not defined in Pawley mode: the fitted span "
+            "compare_rivals is not defined with a Pawley block: the fitted span "
             "includes the per-hkl intensity block, so a rival fit is measured "
             "against a different span than the exchange it answers")
     pair = _rival_pair(finding)
