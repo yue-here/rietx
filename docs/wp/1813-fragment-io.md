@@ -1,6 +1,6 @@
 # WP-1813 — fragment I/O: XYZ, Z-matrix write, SMILES behind an extra
 
-Milestone: rigid-bodies · Status: 🔄 2026-11-16 — XYZ read and Z-matrix write landed (#1610); SMILES waits on a dependency ruling (#1617)
+Milestone: rigid-bodies · Status: 🔄 2026-12-02 — XYZ read and Z-matrix write landed (#1610); SMILES behind `rietx[smiles]` in review; the skill row waits on the rigid-body export (WP-1812)
 Depends on: 1802
 Priority: P4 2026-10-06 — a fragment can already be built by hand or from a Z-matrix
 
@@ -47,8 +47,8 @@ optional extra is installed. This is chunk R12 of issue #561, sized M.
 
 - [x] XYZ read
 - [x] Z-matrix write
-- [ ] SMILES behind an extra, with a refusal naming the extra when it is absent
-- [ ] Tests (the acceptance below)
+- [x] SMILES behind an extra, with a refusal naming the extra when it is absent
+- [x] Tests (the acceptance below)
 - [ ] Skill: a reference row for the new readers
 
 ## Acceptance
@@ -61,6 +61,65 @@ optional extra is installed. This is chunk R12 of issue #561, sized M.
 - Issue #561; PR #596; WP-1319.
 
 ## Handover log
+
+- **2026-12-02** — A rigid-body template can now be built from a SMILES
+  string, once RDKit is installed through the new optional extra
+  `rietx[smiles]`, which the maintainer approved on #1617. Without RDKit the
+  call refuses and names the extra. Three things a string does not settle are
+  left to the caller, because competent users differ on each: the force field
+  that relaxes the embedding, whether the template keeps its hydrogens, and the
+  configuration of any stereocentre or double bond, which the string must
+  assign. Both acceptance lines hold. The skill row still waits on the
+  rigid-body export, now an Inherited entry in WP-1812.
+  - *Done.* `fragments.from_smiles(smiles, *, hydrogens, force_field, seed=0,
+    max_iterations=2000)`: ETKDG v3 embedding with hydrogens, then MMFF94,
+    MMFF94s, UFF or none; bonds the string's (declared, as WP-1319's rule
+    asks); species the element, an isotope label kept (`[2H]` is `2H`),
+    formal charge dropped as `from_xyz` drops it. Refused: unparsable or
+    unsanitisable strings (RDKit's message), empty, `*`, disconnected
+    (`.`-separated) molecules, an unassigned stereocentre or double bond
+    (named), a force field without parameters (the fix named), a
+    non-converged minimisation, a seed outside 0 to 2³¹ − 1, a bad
+    `force_field` (`_nearmiss.check_choice`, registry `SMILES_FORCE_FIELDS`).
+    `pyproject.toml`: `smiles = ["rdkit>=2024.3.2"]`, not in `[dev]`. Nightly
+    `full` installs `[dev,jax,smiles]` and asserts RDKit imports, so it is the
+    one CI job running the RDKit tests; per-push CI runs only the two that need
+    no RDKit. Install page row; release note `wp1813.new.md`.
+    `capabilities()` is unchanged: it lists backends' optional dependencies,
+    and nothing in `fragments` is exported. No lock file in the repository.
+  - *Measured.* `tests/test_fragments.py` (worktree venv, macOS arm64,
+    Python 3.12, numpy 2.5.5): 79 passed with RDKit 2026.09.3; without RDKit
+    67 passed, 12 skipped. On `origin/main`'s `src` the 14 new tests fail,
+    each on an `AttributeError` (no `from_smiles`; one, no
+    `SMILES_FORCE_FIELDS`), and main's 65 pass. The floor: under
+    numpy 2.5.5 the 2023.9.1, 2023.9.6 and 2024.3.1 wheels segfault on
+    import, and 2024.3.2 passes the 14 SMILES tests. `audit_delta`: no row
+    changed. `reader_output`: unchanged. Benzene's C–C bonds span 0.017 Å
+    from the bare embedding and agree within 1e-5 Å after MMFF94 (seed 0).
+  - *Generality* (judge, Opus, on the first cut; summarised from its report).
+    `max_iterations=2000` **holds** (it only refuses). The required
+    `hydrogens` **holds**. The disconnected refusal **holds**. The species
+    policy **holds**. The floor **holds**, but `full` should assert RDKit
+    imports (taken). A default `force_field="mmff94"` was **weak**: MMFF94s
+    (Halgren 1999) is a named dissent for crystal-like geometry, so the choice
+    is now the caller's. `seed=0` **failed** on its stereocentre half (Rule 1:
+    an open choice in the input is surfaced, never settled by a seed), so an
+    unassigned configuration is now refused.
+  - *Citations.* Crossref resolves all five (ETKDG 2015, ETKDG v3 2020, MMFF94
+    1996, MMFF94s 1999, UFF 1992) with matching authors, volume and pages.
+    None is held, so the claim-support fact-check did not run; they are rows
+    in our fetch list.
+  - *Gotchas.* RDKit's `MolFromSmiles(..., sanitize=False)` leaves `/` and `\`
+    unperceived, so every double bond reads as unassigned; the reader
+    re-parses with sanitisation after `DetectChemistryProblems`. A negative
+    seed means "random" to RDKit. A UFF type check logs to stderr unless
+    wrapped in `rdBase.BlockLogs`.
+  - *Next:* the maintainer reviews the PR. If he prefers a default force
+    field, MMFF94s is the judge's candidate and wants CSD-mean geometries over
+    a few molecule classes as evidence. `Fragment` records neither the force
+    field, the seed nor the RDKit release that built it: a provenance field is
+    a design question for the rigid-body record, not taken here. The skill row
+    lands with WP-1812.
 
 - **2026-12-01** — PR #1610 merged as `8c3448541`, after a second review round
   (https://github.com/yue-here/rietx/pull/1610#issuecomment-7311752221). The XYZ read
