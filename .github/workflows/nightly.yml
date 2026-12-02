@@ -71,6 +71,10 @@ jobs:
           cache-dependency-glob: pyproject.toml
       - run: uv venv --python 3.13
       - run: uv pip install -e ".[dev,jax,smiles]"
+      - name: The smiles extra imports
+        # the SMILES tests importorskip RDKit, so a broken install would
+        # read as skips here, the only CI job that runs them
+        run: .venv/bin/python -c "import rdkit.Chem.AllChem"
       - name: Record the environment
         run: .venv/bin/python -m tests.record_environment
       - name: Full suite

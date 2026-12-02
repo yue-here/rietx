@@ -105,12 +105,17 @@ field for them, and a species is the element (an isotope label kept, ``[2H]``
 is ``2H``), as :func:`from_xyz` stores it.  The positions are one 3-D
 embedding: ETKDG v3 distance geometry (Riniker & Landrum 2015, *J. Chem. Inf.
 Model.* **55**, 2562; Wang, Witek, Landrum & Riniker 2020, *J. Chem. Inf.
-Model.* **60**, 2044) from the caller's seed, then a force-field minimisation,
-MMFF94 (Halgren 1996, *J. Comput. Chem.* **17**, 490) unless the caller names
-UFF (Rappé et al. 1992, *J. Am. Chem. Soc.* **114**, 10024) or none.  Hydrogens
-are always embedded, since the geometry of the heavy atoms depends on them;
-whether the template keeps them is the caller's to say, as no default suits
-both an X-ray body (usually without) and a neutron one (with).
+Model.* **60**, 2044) from the caller's seed, then the caller's force-field
+minimisation: MMFF94 (Halgren 1996, *J. Comput. Chem.* **17**, 490), MMFF94s,
+its variant for time-averaged geometries such as a crystal's (Halgren 1999,
+*J. Comput. Chem.* **20**, 720), UFF (Rappé et al. 1992, *J. Am. Chem. Soc.*
+**114**, 10024), or none.  Three choices the string does not settle are left
+to the caller, since competent users differ on each: which force field, as
+above; whether the template keeps its hydrogens (an X-ray body usually does
+not, a neutron one does; they are always embedded, since the heavy atoms'
+geometry depends on them); and the configuration of a stereocentre or a
+double bond, which the string must assign (a seed would pick one in silence,
+and no later refinement of a rigid body can invert it).
 
 Internal: nothing here is exported from ``rietx.crystallography`` or
 ``rietx``.  Lengths are in Å and the Z-matrix's angles and dihedrals, which a
@@ -678,7 +683,7 @@ def read_xyz(path, bonds=None) -> Fragment:
 
 #: The force fields :func:`from_smiles` minimises an embedding with, by name
 #: (``None``, also accepted, keeps the bare embedding).
-SMILES_FORCE_FIELDS: tuple[str, ...] = ("mmff94", "uff")
+SMILES_FORCE_FIELDS: tuple[str, ...] = ("mmff94", "mmff94s", "uff")
 
 
 def _rdkit():
@@ -696,7 +701,7 @@ def _rdkit():
     return Chem, AllChem, rdBase
 
 
-def from_smiles(smiles: str, *, hydrogens: bool, force_field: str | None = "mmff94",
+def from_smiles(smiles: str, *, hydrogens: bool, force_field: str | None,
                 seed: int = 0, max_iterations: int = 2000) -> Fragment:
     """A fragment built from a SMILES string: one 3-D embedding, bonds declared.
 
@@ -710,24 +715,28 @@ def from_smiles(smiles: str, *, hydrogens: bool, force_field: str | None = "mmff
     after the geometry is built with them.  Atoms are in the string's order,
     the added hydrogens after them; ``bonds`` are the string's, re-indexed.
 
-    ``force_field`` minimises the embedding: ``"mmff94"`` (the default; a
-    distance-geometry embedding is a sample inside bond-length bounds, not an
-    equilibrium, so its bonds spread: benzene's C–C span 0.017 Å bare and agree
-    to 1e-5 Å after MMFF94, measured on RDKit 2026.09 at seed 0), ``"uff"`` where MMFF94 has no parameters (a metal,
-    for instance, which is refused naming ``"uff"``), or ``None`` for the bare
-    embedding.  A minimisation not converged within ``max_iterations`` is
-    refused, never returned.
+    ``force_field`` is required too: ``"mmff94"``, ``"mmff94s"`` (planar
+    where a conjugated nitrogen is, as crystal structures show it), ``"uff"``
+    (parameters for the whole periodic table, so a metal MMFF94 refuses), or
+    ``None`` for the bare embedding.  A distance-geometry embedding is a
+    sample inside bond-length bounds, not an equilibrium, so its bonds spread
+    (benzene's C–C over 0.017 Å bare, within 1e-5 Å after MMFF94; RDKit
+    2026.09, seed 0).  A force field places a hydrogen at its internuclear
+    distance, which X-ray data see shortened.  A minimisation not converged
+    within ``max_iterations`` is refused, never returned.
 
     ``seed`` makes the embedding repeatable: one seed gives the same positions
-    on one RDKit release.  It also picks the conformer of a flexible molecule
-    and any stereocentre the string leaves unspecified, so a rigid template
-    of such a molecule is the caller's choice of conformer, as from any other
-    source.
+    on one RDKit release.  It also picks the conformer of a flexible molecule,
+    so a rigid template of one is the caller's choice of conformer, as from any
+    other source.  It never picks a configuration: a stereocentre or a
+    stereogenic double bond the string leaves unassigned is refused, naming
+    it (write ``@``/``@@`` or ``/``/``\\`` to assign it).
 
     Refusals: ``ValueError`` for a string RDKit cannot parse or sanitise
     (naming the problem it reports), an empty one, a dummy atom ``*``, a
     string holding more than one molecule (a ``.``-separated salt or solvate:
     a rigid body is one connected unit, so build each separately), an
+    unassigned stereocentre or double bond, an
     embedding that fails for the seed (another seed may succeed), a force
     field without parameters for the molecule, and a minimisation that does
     not converge; ``TypeError`` for a ``hydrogens`` or ``seed`` of the wrong
@@ -762,7 +771,9 @@ def from_smiles(smiles: str, *, hydrogens: bool, force_field: str | None = "mmff
         problems = Chem.DetectChemistryProblems(mol)
         if problems:
             raise ValueError(f"SMILES {smiles!r}: {problems[0].Message()}")
-        Chem.SanitizeMol(mol)
+        # the standard parse, which also reads the string's / and \ into
+        # double-bond configurations (sanitize=False leaves them unperceived)
+        mol = Chem.MolFromSmiles(smiles)
     if mol.GetNumAtoms() == 0:
         raise ValueError(f"SMILES {smiles!r} holds no atom")
     if any(a.GetAtomicNum() == 0 for a in mol.GetAtoms()):
@@ -773,6 +784,23 @@ def from_smiles(smiles: str, *, hydrogens: bool, force_field: str | None = "mmff
         raise ValueError(f"SMILES {smiles!r} holds {parts} disconnected molecules; "
                          f"a rigid body is one connected unit, so build each "
                          f"separately")
+    open_stereo = []
+    for info in Chem.FindPotentialStereo(mol, cleanIt=True, flagPossible=True):
+        if info.specified != Chem.StereoSpecified.Unspecified:
+            continue
+        if info.type == Chem.StereoType.Bond_Double:
+            bond = mol.GetBondWithIdx(info.centeredOn)
+            open_stereo.append(f"the double bond between atoms "
+                               f"{bond.GetBeginAtomIdx()} and {bond.GetEndAtomIdx()}")
+        else:
+            open_stereo.append(f"atom {info.centeredOn} "
+                               f"({mol.GetAtomWithIdx(info.centeredOn).GetSymbol()})")
+    if open_stereo:
+        raise ValueError(
+            f"SMILES {smiles!r} leaves the configuration of {'; '.join(open_stereo)} "
+            f"unassigned (0-based, in the string's atom order); a seed would pick "
+            f"one in silence, so assign it with @/@@ at a centre or / and \\ "
+            f"around a double bond")
     mol = Chem.AddHs(mol)
     params = AllChem.ETKDGv3()
     params.randomSeed = seed
@@ -784,7 +812,7 @@ def from_smiles(smiles: str, *, hydrogens: bool, force_field: str | None = "mmff
                          f"{seed}; another seed may succeed")
     if force_field is not None:
         with rdBase.BlockLogs():
-            if force_field == "mmff94":
+            if force_field.startswith("mmff"):
                 has_params = AllChem.MMFFHasAllMoleculeParams(mol)
                 fix = 'pass force_field="uff", or None for the bare embedding'
             else:
@@ -794,9 +822,10 @@ def from_smiles(smiles: str, *, hydrogens: bool, force_field: str | None = "mmff
             raise ValueError(f"force field {force_field!r} has no parameters for "
                              f"an atom of {smiles!r}; {fix}")
         with rdBase.BlockLogs():
-            if force_field == "mmff94":
+            if force_field.startswith("mmff"):
                 status = AllChem.MMFFOptimizeMolecule(
-                    mol, mmffVariant="MMFF94", maxIters=max_iterations)
+                    mol, mmffVariant={"mmff94": "MMFF94", "mmff94s": "MMFF94s"}[force_field],
+                    maxIters=max_iterations)
             else:
                 status = AllChem.UFFOptimizeMolecule(mol, maxIters=max_iterations)
         if status != 0:

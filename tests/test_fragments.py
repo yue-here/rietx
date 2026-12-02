@@ -931,60 +931,62 @@ def _no_rdkit(monkeypatch):
 
 def test_benzene_from_smiles_has_a_planar_template():
     pytest.importorskip("rdkit")
-    with_h = fr.from_smiles("c1ccccc1", hydrogens=True)
+    with_h = fr.from_smiles("c1ccccc1", hydrogens=True, force_field="mmff94")
     assert with_h.species == ("C",) * 6 + ("H",) * 6
     assert len(with_h.bonds) == 12  # six ring bonds and six C-H, as the string states
     assert _out_of_plane(with_h.xyz).max() < 1e-3
-    heavy = fr.from_smiles("c1ccccc1", hydrogens=False)
+    heavy = fr.from_smiles("c1ccccc1", hydrogens=False, force_field="mmff94")
     assert heavy.species == ("C",) * 6
     assert heavy.bonds == ((0, 1), (1, 2), (2, 3), (3, 4), (4, 5), (0, 5))
     assert _out_of_plane(heavy.xyz).max() < 1e-3
     cc = [np.linalg.norm(heavy.xyz[i] - heavy.xyz[j]) for i, j in heavy.bonds]
     assert max(cc) - min(cc) < 1e-3  # the MMFF94 minimum is D6h; the bare embed is not
     # the measure can fail: a cyclohexane chair is far from a plane
-    chair = fr.from_smiles("C1CCCCC1", hydrogens=False)
+    chair = fr.from_smiles("C1CCCCC1", hydrogens=False, force_field="mmff94")
     assert _out_of_plane(chair.xyz).max() > 0.1
 
 
 def test_without_the_extra_from_smiles_refuses_naming_it(monkeypatch):
     _no_rdkit(monkeypatch)
     with pytest.raises(ImportError, match=re.escape('pip install "rietx[smiles]"')):
-        fr.from_smiles("c1ccccc1", hydrogens=True)
+        fr.from_smiles("c1ccccc1", hydrogens=True, force_field="mmff94")
 
 
 def test_from_smiles_refuses_a_bad_argument_before_reaching_rdkit(monkeypatch):
     _no_rdkit(monkeypatch)  # each refusal comes before the import
     with pytest.raises(TypeError, match="hydrogens"):
-        fr.from_smiles("CC")
+        fr.from_smiles("CC", force_field="mmff94")
+    with pytest.raises(TypeError, match="force_field"):
+        fr.from_smiles("CC", hydrogens=True)
     with pytest.raises(TypeError, match="hydrogens"):
-        fr.from_smiles("CC", hydrogens="yes")
+        fr.from_smiles("CC", hydrogens="yes", force_field="mmff94")
     with pytest.raises(ValueError, match="did you mean 'mmff94'"):
         fr.from_smiles("CC", hydrogens=True, force_field="mmf94")
     with pytest.raises(ValueError, match="negative"):
-        fr.from_smiles("CC", hydrogens=True, seed=-1)
+        fr.from_smiles("CC", hydrogens=True, force_field="mmff94", seed=-1)
     with pytest.raises(ValueError, match="C int"):
-        fr.from_smiles("CC", hydrogens=True, seed=2**31)
+        fr.from_smiles("CC", hydrogens=True, force_field="mmff94", seed=2**31)
     with pytest.raises(TypeError, match="seed"):
-        fr.from_smiles("CC", hydrogens=True, seed=1.5)
+        fr.from_smiles("CC", hydrogens=True, force_field="mmff94", seed=1.5)
     with pytest.raises(ValueError, match="max_iterations"):
-        fr.from_smiles("CC", hydrogens=True, max_iterations=0)
+        fr.from_smiles("CC", hydrogens=True, force_field="mmff94", max_iterations=0)
 
 
 def test_from_smiles_declares_the_strings_bonds_and_repeats_for_a_seed():
     pytest.importorskip("rdkit")
-    ethanol = fr.from_smiles("CCO", hydrogens=True, seed=3)
+    ethanol = fr.from_smiles("CCO", hydrogens=True, force_field="mmff94", seed=3)
     assert ethanol.species == ("C", "C", "O") + ("H",) * 6
     assert len(ethanol.bonds) == 8
-    again = fr.from_smiles("CCO", hydrogens=True, seed=3)
+    again = fr.from_smiles("CCO", hydrogens=True, force_field="mmff94", seed=3)
     assert np.array_equal(ethanol.xyz, again.xyz)
     # hydrogens=False drops the hydrogens and their bonds, nothing else
-    heavy = fr.from_smiles("CCO", hydrogens=False, seed=3)
+    heavy = fr.from_smiles("CCO", hydrogens=False, force_field="mmff94", seed=3)
     assert heavy.bonds == ((0, 1), (1, 2))
     assert np.array_equal(heavy.xyz, ethanol.xyz[:3])
     # an isotope label is kept in the species, rietx's spelling for it
-    assert fr.from_smiles("[2H]C([2H])([2H])O", hydrogens=True).species[:5] == (
+    assert fr.from_smiles("[2H]C([2H])([2H])O", hydrogens=True, force_field="mmff94").species[:5] == (
         "2H", "C", "2H", "2H", "O")
-    assert fr.from_smiles("[2H]C([2H])([2H])O", hydrogens=False).species == ("C", "O")
+    assert fr.from_smiles("[2H]C([2H])([2H])O", hydrogens=False, force_field="mmff94").species == ("C", "O")
 
 
 @pytest.mark.parametrize("smiles, kwargs, match", [
@@ -995,8 +997,21 @@ def test_from_smiles_declares_the_strings_bonds_and_repeats_for_a_seed():
     ("*C", {}, "dummy atom"),
     ("[Fe+2]", {"force_field": "uff"}, "force_field=None"),
     ("CCCCCCCCCCCC", {"max_iterations": 1}, "did not converge"),
+    ("CC(O)C(=O)O", {}, r"atom 1 \(C\) unassigned"),
+    ("FC=CF", {}, "double bond between atoms 1 and 2"),
 ])
 def test_from_smiles_refuses_what_it_cannot_build(smiles, kwargs, match):
     pytest.importorskip("rdkit")
     with pytest.raises(ValueError, match=match):
-        fr.from_smiles(smiles, hydrogens=True, **kwargs)
+        fr.from_smiles(smiles, **{"hydrogens": True, "force_field": "mmff94", **kwargs})
+
+
+def test_from_smiles_builds_an_assigned_configuration_with_each_force_field():
+    pytest.importorskip("rdkit")
+    for force_field in fr.SMILES_FORCE_FIELDS + (None,):
+        lactic = fr.from_smiles("C[C@H](O)C(=O)O", hydrogens=False, force_field=force_field)
+        assert lactic.species == ("C", "C", "O", "C", "O", "O")
+    trans = fr.from_smiles("F/C=C/F", hydrogens=False, force_field="mmff94s")
+    assert abs(abs(_dihedral(*trans.xyz)) - 180.0) < 1.0  # trans as written
+    cis = fr.from_smiles("F/C=C\\F", hydrogens=False, force_field="mmff94s")
+    assert abs(_dihedral(*cis.xyz)) < 1.0
