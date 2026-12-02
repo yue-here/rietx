@@ -170,7 +170,7 @@ from .report.tof import (
     _tof_background_peak_diagnostics,
     _tof_intensity_basis_diagnostics,
 )
-from .schemas.common import Diagnostic, Parameter, Provenance, check_mode
+from .schemas.common import Diagnostic, Parameter, Provenance, check_mode, phase_modes
 from .schemas.history import (
     MergedGroup,
     NodeAction,
@@ -372,8 +372,16 @@ def _utcnow() -> str:
     return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def mode_fixed_path(path: str, mode: Mode) -> bool:
+_PHASE_PATH = re.compile(r"^phases\.(\d+)\.")
+
+
+def mode_fixed_path(path: str, mode: "Mode | Sequence[Mode]") -> bool:
     """Whether ``mode`` force-fixes ``path`` whatever the table says.
+
+    ``mode`` is the fit's, or each phase's (``schemas.common.phase_modes``,
+    WP-2321): a Pawley phase beside Rietveld phases has its own families
+    fixed and nobody else's.  Every family fixed here sits under
+    ``phases.<i>.``, so the phase is read off the path.
 
     Against an intensity model that partitions or refines the per-hkl
     intensities, these families of parameter cannot be refined at all: the
@@ -394,6 +402,11 @@ def mode_fixed_path(path: str, mode: Mode) -> bool:
     the wavelength with it, so a Pawley calibration of λ on a standard could
     not run.
     """
+    if not isinstance(mode, str):
+        m = _PHASE_PATH.match(path)
+        if m is None or int(m.group(1)) >= len(mode):
+            return False
+        mode = mode[int(m.group(1))]
     if mode not in ("lebail", "pawley"):
         return False
     # The scale test is anchored at ``phases.``, not left as a bare suffix.
@@ -421,7 +434,8 @@ def mode_fixed_path(path: str, mode: Mode) -> bool:
             or _MAGNETIC_WIDTH_PATH.match(path) is not None)
 
 
-def _parameter_row(e, *, tie: "TieSpec | None", esd: float | None, mode: Mode,
+def _parameter_row(e, *, tie: "TieSpec | None", esd: float | None,
+                   mode: "Mode | Sequence[Mode]",
                    blocked, reach, owned, origin, path: str | None = None,
                    lo: float | None = None, hi: float | None = None) -> ParameterRow:
     """The one place an ``Entry`` becomes a :class:`ParameterRow` (WP-2028).
@@ -450,7 +464,13 @@ def _parameter_row(e, *, tie: "TieSpec | None", esd: float | None, mode: Mode,
     return ParameterRow(**kw)
 
 
-def mode_fixed_column(reached: list[str], mode: Mode) -> bool:
+def _frees_intensities(mode: "Mode | Sequence[Mode]") -> bool:
+    """Whether the fit's mode, or any phase's (``phase_modes``), is structure-free."""
+    return any(m in ("lebail", "pawley")
+               for m in ((mode,) if isinstance(mode, str) else mode))
+
+
+def mode_fixed_column(reached: list[str], mode: "Mode | Sequence[Mode]") -> bool:
     """Whether ``mode`` force-fixes every model path this column moves.
 
     :func:`mode_fixed_path` one rank up, and the same repair
@@ -951,7 +971,8 @@ def _lineless_phases(model: CompiledModel) -> set[int]:
     Le Bail and Pawley, which fix it, return the empty set."""
     if model.mode != "rietveld":
         return set()
-    return {ip for ip, n in enumerate(model.phase_line_counts()) if int(n) == 0}
+    return {ip for ip, n in enumerate(model.phase_line_counts())
+            if int(n) == 0 and model.phases[ip].mode == "rietveld"}
 
 
 def _restrained_scale_phases(model: CompiledModel,
@@ -3556,8 +3577,8 @@ class Refinement:
                 candidate._check_atom_references()
             except ValueError as exc:
                 raise ValueError(
-                    f"this model names an atom it does not have, so the edit is "
-                    f"refused rather than recorded: {exc}") from None
+                    f"this model names its atoms in a way a structure may not, "
+                    f"so the edit is refused rather than recorded: {exc}") from None
         # No magnetic-group judgement here: ``edit`` receives refined state
         # plus one change (the GUI's funnel for every model edit), which is the
         # case :func:`_refined_state` exists for (issue #597).
@@ -3717,7 +3738,8 @@ class Refinement:
         rows = [_parameter_row(
             e, tie=(TieSpec._from_tie(e.tie, user=e.path in self._applied_ties)
                     if e.tie is not None else None),
-            esd=esd.get(e.path), mode=mode, blocked=blocked, reach=reach,
+            esd=esd.get(e.path), mode=phase_modes(self.structure, mode),
+            blocked=blocked, reach=reach,
             owned=owned, origin=origin) for e in table.entries]
         return self._formula_rows(table, rows)
 
@@ -4208,9 +4230,13 @@ class Refinement:
             raise ValueError(
                 f"{path!r} already follows {sources} ({kind}); "
                 f"{'untie it first' if kind == 'a user tie' else 'symmetry outranks a user tie'}")
-        if role == "target" and mode_fixed_path(path, self._mode):
+        pmodes = phase_modes(self.structure, self._mode)
+        if role == "target" and mode_fixed_path(path, pmodes):
+            # the phase's own mode: a Pawley phase beside Rietveld ones (WP-2321)
+            m = _PHASE_PATH.match(path)
+            pmode = pmodes[int(m.group(1))] if m else self._mode
             raise ValueError(
-                f"{path!r} is force-fixed by the {self._mode!r} intensity mode, "
+                f"{path!r} is force-fixed by the {pmode!r} intensity mode, "
                 "so tying it would reduce a parameter count that is already zero")
         return entry
 
@@ -5013,8 +5039,9 @@ class Refinement:
         # the free block must be the set a stage in `mode` would actually
         # leave free — mirror _run_stage's mode-fixed drop
         reach = table.column_reach()
+        pmodes = phase_modes(self.structure, mode)
         for path in [p for p in table.free_paths
-                     if mode_fixed_column(reach.get(p, [p]), mode)]:
+                     if mode_fixed_column(reach.get(p, [p]), pmodes)]:
             table.set_vary([path], False)
         free_before = set(table.free_paths)
 
@@ -5058,23 +5085,28 @@ class Refinement:
             # reads the floating origin as a flat direction (WP-1912)
             model.origin = compile_origin(model, table)
             carried = False
-            if (self._model is not None and mode in ("lebail", "pawley")
+            structure_free = any(cp.mode != "rietveld" for cp in model.phases)
+            if (self._model is not None and structure_free
                     and self._model.mode == mode):
                 _carry_lebail(self._model, model)
                 carried = True
-            elif mode in ("lebail", "pawley") and self._pending_reflections:
+            elif structure_free and self._pending_reflections:
                 # a checkout's pending intensities seed the probe too — but
                 # they stay pending: the next *stage* consumes them, not this
                 _restore_lebail(self._pending_reflections, model)
                 carried = True
             probe = Stage("suggest", [])
-            if mode == "lebail":
+            # a Pawley probe with nothing carried partitions the data as a
+            # Le Bail one does.  A fit solves its flat start (WP-2062); the
+            # probe solves nothing, so at that start every candidate's column
+            # is drawn on equal-height peaks and χ²_red, which sets the noise
+            # floor, is 9-14x the partitioned one: cold on FAP and NAC it
+            # returned no suggestion at all, which reads as a converged fit.
+            # A Pawley phase beside Rietveld ones (WP-2321) has the block too.
+            if mode == "lebail" or (model.pawley is not None and not carried):
                 model.lebail_update(table.decode(table.x0()),
                                     n_cycles=probe.lebail_cycles, tol=probe.lebail_tol)
-            elif mode == "pawley":
-                if not carried:
-                    model.lebail_update(table.decode(table.x0()),
-                                        n_cycles=_pawley_seed_cycles(probe))
+            if model.pawley is not None:
                 model.build_pawley_restraint()
             x0 = table.x0()
             if model.pawley is not None:
@@ -5644,7 +5676,8 @@ class Refinement:
         if fixed:
             gone = set(fixed)
             freed = [p for p in freed if p not in gone]
-        if mode in ("lebail", "pawley"):
+        pmodes = phase_modes(self.structure, mode)
+        if _frees_intensities(pmodes):
             # never refine what ``mode_fixed_path`` force-fixes against the
             # intensity model (structure, the phase scale, texture, a magnetic
             # width); drop them from the reported freed list too — it must
@@ -5656,7 +5689,7 @@ class Refinement:
             # Le Bail, drawn split by the next Rietveld fit).
             reach = table.column_reach()
             for path in list(freed):
-                if mode_fixed_column(reach.get(path, [path]), mode):
+                if mode_fixed_column(reach.get(path, [path]), pmodes):
                     table.set_vary([path], False)
                     freed.remove(path)
         # a body's turn free in two directions of three has no exact re-chart
@@ -5751,14 +5784,14 @@ class Refinement:
             # windows have no such slack, _compile_for dropping it there
             movement_slack=movement_slack)
         table.push_moment_frames(new_model)
-        carried = False
-        if model is not None and mode in ("lebail", "pawley") and model.mode == mode:
+        # a Pawley phase beside Rietveld ones carries and starts as a Pawley
+        # fit's phases do (WP-2321)
+        structure_free = any(cp.mode != "rietveld" for cp in new_model.phases)
+        if model is not None and structure_free and model.mode == mode:
             _carry_lebail(model, new_model)
-            carried = True
-        elif mode in ("lebail", "pawley") and self._pending_reflections:
+        elif structure_free and self._pending_reflections:
             # first stage after a checkout: re-seed the per-hkl intensities
             _restore_lebail(self._pending_reflections, new_model)
-            carried = True
         self._pending_reflections = []
         model = new_model
 
@@ -5770,12 +5803,13 @@ class Refinement:
             run, lebail_settled = model.lebail_update(
                 values, n_cycles=stage.lebail_cycles, tol=stage.lebail_tol, check=check)
             lebail_run.append(run)
-        elif mode == "pawley":
-            if not carried:
-                # seed the intensity block from one Le Bail partition — a good
-                # warm start for the joint solve; refined values carry onward
-                lebail_run.append(model.lebail_update(
-                    table.decode(table.x0()), n_cycles=_pawley_seed_cycles(stage))[0])
+        elif model.pawley is not None:
+            # A first stage starts every intensity at the compile's flat value
+            # (``compile_model``); a later one carries the last solve's.  A Le
+            # Bail seed before the first solve was removed (WP-2062, ruled
+            # 2026-11-30): on every fixture it moved no answer and no iteration
+            # count, under LM or TRF: in the preset plans that stage frees the
+            # background alone, so it is one linear solve with the intensities.
             # equal-split restraint on overlapped groups, scaled to the current
             # intensities (constant within the coming least-squares run)
             model.build_pawley_restraint()
@@ -6768,7 +6802,8 @@ class Refinement:
                 # confound it names is created by the stage list itself, so
                 # the report has to arrive before the first stage runs rather
                 # than after the answer it spoiled.
-                + _stage_order_diagnostics(plan, table, mode)
+                + _stage_order_diagnostics(plan, table,
+                                           phase_modes(self.structure, mode))
                 # WP-1418: a moment no stage frees is decided by the plan
                 # before any stage, and nothing after the answer can say it
                 + _held_moment_diagnostics(plan, table, self.structure, mode)
@@ -6815,7 +6850,7 @@ class Refinement:
             self._model = model
             self._fit_cut = _compile_cut(model)
 
-            if mode == "pawley":
+            if model.pawley is not None:
                 diagnostics.extend(_pawley_unresolved_diagnostics(model, self.structure))
                 diagnostics.extend(_pawley_off_data_diagnostics(model, self.structure))
             diagnostics.extend(_constraint_diagnostics(plan.run_stages()[-1].name,
@@ -6827,8 +6862,8 @@ class Refinement:
             diagnostics.extend(_parent_strain_held_diagnostics(
                 stage_results, table.free_paths, self.structure))
             diagnostics.extend(_instrument_width_held_diagnostics(stage_results))
-            diagnostics.extend(_variable_not_freed_diagnostics(stage_results, table,
-                                                               mode))
+            diagnostics.extend(_variable_not_freed_diagnostics(
+                stage_results, table, phase_modes(self.structure, mode)))
             diagnostics.extend(_origin_diagnostics(table, stage_results,
                                                    origins=origins))
             diagnostics.extend(_unknown_path_diagnostics(
@@ -7234,7 +7269,9 @@ class Refinement:
         compile keeps the solve's orbit split, so the gap is never one of
         composition (WP-2052).
         """
-        if mode == "pawley":
+        if model.pawley is not None:
+            # the block's esds live on the solved model, and a fresh compile
+            # would reseed it: a Pawley phase beside Rietveld ones too (WP-2321)
             return model, []
         fresh = _compile_for(
             self.structure, self.instrument, data, mode=mode,
@@ -7452,7 +7489,8 @@ class Refinement:
             # entry point a caller reaches for when they are driving the order
             # by hand.
             order = _stage_order_diagnostics(
-                RefinementPlan(stages=[stage]), table, mode)
+                RefinementPlan(stages=[stage]), table,
+                phase_modes(self.structure, mode))
             order += _fixed_literal_diagnostics([stage], table, self._ties)
             order += _site_glob_diagnostics([stage], table, self._ties)
             try:
@@ -7483,7 +7521,7 @@ class Refinement:
                            + _guard_diagnostics(guard))
             diagnostics.extend(_covariance_diagnostics(stage.name, outcome,
                                                        answer=True))
-            if mode == "pawley":
+            if model.pawley is not None:
                 diagnostics.extend(_pawley_unresolved_diagnostics(model, self.structure))
                 diagnostics.extend(_pawley_off_data_diagnostics(model, self.structure))
             diagnostics.extend(_constraint_diagnostics(stage.name, outcome))
@@ -7765,11 +7803,16 @@ class Refinement:
             grid, "Refinement.predict() on a bare flight-time array with no "
                   "fitted pattern to take a basis from")
         mode = self._mode
-        if mode in ("lebail", "pawley") and self._model is None:
+        structure_free = _frees_intensities(phase_modes(self.structure, mode))
+        if structure_free and self._model is None:
             raise RuntimeError(
                 f"{mode} intensities are extracted by a fit, not computed from "
                 "the structure, so there is nothing to evaluate before one has "
-                "run. Fit first, or predict in rietveld mode.")
+                "run. Fit first, or predict in rietveld mode."
+                if mode != "rietveld" else
+                "a phase with intensities='pawley' has its intensities from a "
+                "fit, not from its structure, so there is nothing to evaluate "
+                "before one has run. Fit first.")
         # the fit's own peak cut, so a grid draws the fit's curve (WP-2235,
         # ruling A); before any fit, compile_model's default
         # (_compile_for spells the slack axis-neutrally: degrees on a 2θ scan,
@@ -7780,7 +7823,7 @@ class Refinement:
         model = _compile_for(self.structure, self.instrument, grid,
                              mode=mode, moving_paths=set(table.moving_paths),
                              **cut)
-        if mode in ("lebail", "pawley"):
+        if structure_free:
             _carry_lebail(self._model, model)
         return model.evaluate(table.decode(table.x0()))
 
@@ -8715,7 +8758,7 @@ def _left_free(freed: list[str], stage: Stage) -> list[str]:
 
 
 def _stage_order_diagnostics(plan, table,
-                             mode: Mode) -> list[Diagnostic]:
+                             mode: "Mode | Sequence[Mode]") -> list[Diagnostic]:
     """``STAGE_FREES_MAGNETIC_WIDTH_WITH_MOMENT`` — the ordering rule, checked
     against the plan **before the first stage runs** (WP-1343).
 
@@ -8772,7 +8815,7 @@ def _stage_order_diagnostics(plan, table,
         # empties.  A hold the data decides later (``_hold_unsupported_phases``,
         # the flat-moment hold) is not seen here.
         freed = _left_free(table.would_free(stage.turn_on), stage)
-        if mode in ("lebail", "pawley"):
+        if _frees_intensities(mode):
             reach = table.column_reach()
             freed = [p for p in freed
                      if not mode_fixed_column(reach.get(p, [p]), mode)]
@@ -9469,7 +9512,8 @@ def _instrument_width_held_diagnostics(stage_results: list[StageResult]) -> list
 
 def _variable_not_freed_diagnostics(stage_results: list[StageResult],
                                     table: ParameterTable,
-                                    mode: Mode = "rietveld") -> list[Diagnostic]:
+                                    mode: "Mode | Sequence[Mode]" = "rietveld"
+                                    ) -> list[Diagnostic]:
     """``VARIABLE_NOT_FREED`` — a variable other parameters follow that no
     stage of the plan freed (WP-2101, ruled by the maintainer 2026-11-19).
 
@@ -10348,6 +10392,8 @@ def _phase_agreement(model: CompiledModel, values: dict[str, float],
     rows = []
     for ip, (i_obs, i_calc) in enumerate(
             model.structure_intensity_partition(values)):
+        if model.phases[ip].mode != "rietveld":
+            continue          # a Pawley phase has no structure (WP-2321)
         r_b, r_f, n = structure_r_factors(
             i_obs, i_calc, model.phases[ip].reflections.multiplicity)
         rows.append(PhaseAgreement(name=structure.phases[ip].name,
@@ -10665,7 +10711,8 @@ def _build_result(model: AnyCompiledModel, table: ParameterTable,
         unmeasured_now = _unmeasured_phases(model, stage_results, held=held_now)
         qpa, qpa_diagnostics = _quantify_phases(
             table, theta, stderr_internal, correlation, structure, values, model,
-            unmeasured=unmeasured_now, held=held_now)
+            unmeasured=unmeasured_now, held=held_now,
+            structure_free=_pawley_phase_indices(model))
         diagnostics = diagnostics + qpa_diagnostics
 
     # Soft-restraint summary (bond/angle/value deviations).  Rietveld-only, so
@@ -10953,10 +11000,6 @@ def _build_result(model: AnyCompiledModel, table: ParameterTable,
 #: no more, has reached a fixed point.  Measured on WP-1323's baseline: cells
 #: exact 16.908 -> 16.908 (0), cells +0.3 % 16.969 -> 16.967 (1e-4).
 LEBAIL_CONVERGED_REL = 1e-4
-#: the most cycles a Pawley seed runs.  The solve refines every intensity
-#: jointly, so the seed only says where it starts, and how settled the seed is
-#: moves no answer and saves no evaluation (WP-1542's handover).
-PAWLEY_SEED_CYCLES = 3
 
 
 def _lebail_stop_diagnostic(reason: str, kept: int, rows: list[float],
@@ -10994,14 +11037,16 @@ def _extract_reflections(model: CompiledModel | None) -> list[ReflectionState]:
     ``varied=True`` — the distinction is what lets a checkout reseed a Le Bail
     fixed point but restore a Pawley refinement's actual values.
     """
-    if model is None or model.mode not in ("lebail", "pawley"):
+    if model is None or all(cp.mode == "rietveld" for cp in model.phases):
         return []
-    is_pawley = model.mode == "pawley"
-    stderr_all = model.pawley.stderr if (is_pawley and model.pawley is not None) else None
     out: list[ReflectionState] = []
     for ip, cp in enumerate(model.phases):
-        if cp.hkl_intensity is None:
+        # per phase: a Pawley phase beside Rietveld ones (WP-2321)
+        if cp.hkl_intensity is None or cp.mode == "rietveld":
             continue
+        is_pawley = cp.mode == "pawley"
+        stderr_all = (model.pawley.stderr
+                      if (is_pawley and model.pawley is not None) else None)
         order = cp.reflections.satellite_order
         state = ReflectionState(
             phase_index=ip,
@@ -11105,15 +11150,10 @@ def _copy_seeded_column(jac: np.ndarray, jac2: np.ndarray, i: int,
                 f"yourself (set_values) and ask again")
 
 
-def _pawley_seed_cycles(stage: Stage) -> int:
-    """The fixed count a Pawley seed runs: a stage may ask for fewer."""
-    return min(stage.lebail_cycles, PAWLEY_SEED_CYCLES)
-
-
 def _carry_lebail(old: CompiledModel, new: CompiledModel) -> None:
     """Carry per-hkl intensities across a stage recompile (match by (hkl, m))."""
     for cp_old, cp_new in zip(old.phases, new.phases, strict=True):
-        if cp_old.hkl_intensity is None:
+        if cp_old.hkl_intensity is None or cp_new.mode == "rietveld":
             continue
         keys = _reflection_keys(cp_old.reflections.hkl,
                                 cp_old.reflections.satellite_order)
@@ -11125,7 +11165,8 @@ def _carry_lebail(old: CompiledModel, new: CompiledModel) -> None:
 def _restore_lebail(states: list[ReflectionState], model: CompiledModel) -> None:
     """Re-seed per-hkl intensities from a checkpoint (match by (hkl, m))."""
     for state in states:
-        if not 0 <= state.phase_index < len(model.phases):
+        if (not 0 <= state.phase_index < len(model.phases)
+                or model.phases[state.phase_index].mode == "rietveld"):
             continue
         keys = _reflection_keys(state.hkl, state.satellite_order)
         lookup = {key: state.intensity[i] for i, key in enumerate(keys)}
@@ -11195,13 +11236,31 @@ def _pawley_unresolved_diagnostics(model: CompiledModel,
     exceeds :data:`PAWLEY_UNRESOLVED_REL` — a reflection the data cannot pin is a
     confident-wrong-singleton risk even when a stronger neighbour in the same
     group is well determined, so flagging the whole group is the safe report.
+
+    A group of **two phases' reflections** (``PawleyBlock.cross_groups``,
+    WP-2062) is tested and reported the same way: no restraint splits it, and
+    its members' esds say the data cannot.  A phase's own group that shares
+    a column with a cross group is merged into it, whole or in part, so no
+    reflection is reported twice with two different sums.  A cross group's
+    sum mixes two phases, so its suggestion says it is a datum for neither.
     """
     pb = model.pawley
-    if pb is None or pb.stderr is None or not pb.groups:
+    if pb is None or pb.stderr is None or not (pb.groups or pb.cross_groups):
         return []
     out: list[Diagnostic] = []
     intens = model.pawley_x0()
+    cross = [set(cg) for cg in pb.cross_groups]
+    own: list[list[int]] = []
     for g in pb.groups:
+        hit = [cg for cg in cross if cg & set(g)]
+        if not hit:
+            own.append(g)
+            continue
+        # one own group can bridge several cross groups: they become one
+        merged = set(g).union(*hit)
+        cross = [cg for cg in cross if not cg & set(g)] + [merged]
+    n_own = len(own)
+    for gi_, g in enumerate([*own, *(sorted(cg) for cg in cross)]):
         inten = intens[list(g)]
         sd = np.asarray(pb.stderr)[list(g)]
         rel = sd / np.maximum(np.abs(inten), 1e-10)
@@ -11220,7 +11279,10 @@ def _pawley_unresolved_diagnostics(model: CompiledModel,
             message=(f"{n_refl} reflections overlap too strongly to split. "
                      f"Their summed intensity ({total:.4g}) is determined, and "
                      f"{worst}"),
-            suggestion="Use the group's summed intensity as the datum.",
+            suggestion=("Use the group's summed intensity as the datum."
+                        if gi_ < n_own else
+                        "Quote the group's summed intensity with both phases "
+                        "named: it is a datum for neither phase alone."),
         ))
     return out
 
@@ -12446,6 +12508,12 @@ def _air_scatter_undeclared_diagnostics(model: CompiledModel,
     )]
 
 
+def _pawley_phase_indices(model) -> set[int]:
+    """The phases fitted by Pawley beside Rietveld ones (WP-2321)."""
+    return {ip for ip, cp in enumerate(model.phases)
+            if getattr(cp, "mode", "rietveld") == "pawley"}
+
+
 def _quantify_phases(table: ParameterTable, theta: np.ndarray,
                      stderr_internal: np.ndarray | None,
                      correlation: np.ndarray | None, structure: Structure,
@@ -12453,6 +12521,7 @@ def _quantify_phases(table: ParameterTable, theta: np.ndarray,
                      where_of: Callable[[str], str] | None = None,
                      unmeasured: set[int] | None = None,
                      held: set[int] | None = None,
+                     structure_free: set[int] = frozenset(),
                      ) -> tuple[QuantitativePhaseAnalysis | None, list[Diagnostic]]:
     """Weight fractions from the refined scales, and the findings they carry.
 
@@ -12494,8 +12563,9 @@ def _quantify_phases(table: ParameterTable, theta: np.ndarray,
     lineless = _lineless_phases(model)
     unmeasured = sorted(lineless if unmeasured is None else unmeasured)
     held_only = sorted((set(held or ()) & set(unmeasured)) - lineless)
+    # a Pawley phase's scale is fixed and its Z·M·V unknown (WP-2321)
     scale_paths = [f"phases.{ip}.scale" for ip in range(len(structure.phases))
-                   if ip not in unmeasured]
+                   if ip not in unmeasured and ip not in structure_free]
     scale_cov = None
     blind_paths: list[str] = []
     if stderr_internal is not None and scale_paths:
@@ -12515,12 +12585,14 @@ def _quantify_phases(table: ParameterTable, theta: np.ndarray,
     wavelength = model.line_wavelengths[0] if model.line_wavelengths else None
     qpa = compute_qpa(structure, values, scale_cov, multiplicities,
                       wavelength=wavelength, source_kind=model.source_kind,
-                      unmeasured=unmeasured, held=held_only)
+                      unmeasured=unmeasured, held=held_only,
+                      structure_free=sorted(structure_free))
     if qpa is None:
         return None, _qpa_unavailable_diagnostics(structure, values)
     diagnostics = microabsorption_diagnostics(qpa, structure)
     diagnostics = diagnostics + _qpa_intensity_factor_diagnostics(
-        structure, values, model, unmeasured, where_of or (lambda p: p))
+        structure, values, model, sorted({*unmeasured, *structure_free}),
+        where_of or (lambda p: p))
     if blind_paths:
         diagnostics = diagnostics + _qpa_esd_unavailable_diagnostics(
             structure, values, blind_paths, where_of or (lambda p: p))
@@ -14010,7 +14082,8 @@ def replay(tree: RefinementTree, node_id: str, data: PatternData) -> RefinementR
                          # a coarse stage's node is re-measured on the windows
                          # it ran on, not on the answer tolerance's (issue #193)
                          lorentz_window_tol=action.lorentz_window_tol)
-    if state.mode in ("lebail", "pawley"):
+    if state.reflections:
+        # _restore_lebail skips a phase fitted from its structure (WP-2321)
         _restore_lebail(state.reflections, model)
 
     result = _build_result(

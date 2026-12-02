@@ -213,14 +213,13 @@ Each was found in a browser, and jsdom cannot see it.
 
 ## House style and help
 
-`gui/src/app.css`, `gui/src/tokens.css`, `gui/src/Help.svelte`, `lib/help.ts`. The visual
-rules in this section are listed in WP-2134 for the GUI style guide.
+`gui/src/app.css`, `gui/src/tokens.css`, `gui/src/Help.svelte`, `lib/help.ts`.
 
 - **The token values are Python and `gui/src/tokens.css` is generated** (WP-1429;
   root § Conventions). Regenerate with `python -m rietx.viz.theme > gui/src/tokens.css`,
   then rebuild. `app.css` imports it and keeps everything that is not a colour.
   `tests/test_gui_palette.py` holds the committed file equal to the emitter byte for byte.
-- **One token layer and nine registers; size, padding and radius belong to the register,
+- **One token layer and eleven registers; size, padding and radius belong to the register,
   never the call site** (WP-1201). A panel wanting a smaller button wants a different
   register. `lib/style.test.ts` fails on a panel declaring any of the three on a register,
   and on a `font-size` that is not a step of the scale.
@@ -236,6 +235,8 @@ rules in this section are listed in WP-2134 for the GUI style guide.
   | `.pick` | select this row: a button that gave up its box, because the row is the target |
   | `.link` | inline navigation, at the size of the line it sits in |
   | `.help` | an explanation one click away; the cursor is the whole mark |
+  | `.ib` | an icon button |
+  | `.mbtn` | a menu button: a word and a chevron |
 
 - **Three type steps** (WP-1201): `--text` prose; `--text-sm` a control and everything on
   its row; `--text-xs` a chip and a section heading. Secondary is `.muted`, never a size.
@@ -490,7 +491,7 @@ rules in this section are listed in WP-2134 for the GUI style guide.
 - **The `structure` argument's forms are told apart by disjoint keys at one boundary**
   (WP-1206, WP-1207): `phases`, `cif`/`upload`, `space_group`, and `null`. A new form is
   added at `_as_structure`, which reaches `project_new` and `PATCH /api/structure` alike.
-- **A typed cell builds the Le Bail scaffold Adopt lands**
+- **A typed cell builds the scaffold Adopt lands**
   (`schemas.structure.lebail_scaffold`, shared with `structure_from_candidate`), and
   **carries only what the setting leaves free** (WP-1206):
   `crystallography.symmetry.free_cell_names` decides, the route serves it, the form draws
@@ -510,7 +511,7 @@ rules in this section are listed in WP-2134 for the GUI style guide.
 - **The start screen keeps a moved recent project listed as `missing`**, with Locate…
   and Remove (`POST /api/recent/remove`) (WP-2131).
 - **New project's mode follows the phases, never asked** (WP-2131): a typed cell gives
-  Le Bail, so WP-1206's `rietveld` refusal stays unreachable.
+  Pawley, so WP-1206's `rietveld` refusal stays unreachable.
 - **An assumed instrument is tagged `assumed` wherever it is shown** (WP-2131): unmarked,
   a wrong anode moves every cell.
 - **A File-menu rename or move keeps the session's `Project`** and repoints the two paths

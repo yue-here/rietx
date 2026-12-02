@@ -558,7 +558,8 @@ class PhaseQuantity(Base):
     fitted range (WP-1958): its scale is the value handed in, so a number read
     off it would be the caller's start.  Absent rather than zero, the rule its
     esd already followed; :attr:`QuantitativePhaseAnalysis.unmeasured_phases`
-    names it.
+    names it.  So is a phase fitted by Pawley (WP-2321), whose scale is fixed
+    and whose Z·M·V no structure gives.
     """
 
     name: str                                       # matches Phase.name / ticks key
@@ -688,6 +689,11 @@ class QuantitativePhaseAnalysis(Base):
     #: none.  The two read differently to a caller: widening the range helps
     #: only the second (#1103).
     unmeasured_held: list[str] = Field(default_factory=list)
+    #: the subset of ``unmeasured_phases`` left out because the phase is fitted
+    #: by Pawley (``Phase.intensities``, WP-2321): its intensities are refined
+    #: per reflection, so it has no Z·M·V from a structure, and the other
+    #: fractions are relative among the phases fitted from one.
+    structure_free_phases: list[str] = Field(default_factory=list)
 
     # Brindley microabsorption: the mixture-level record when the correction
     # ran, or the reason it was skipped when radii were supplied but the
@@ -1343,9 +1349,9 @@ class StageResult(Base):
     pawley_regroup_ftol: float | None = None
     #: the Le Bail cycles this stage's partitions ran, in order: before the
     #: solve, then after it, a Newton iteration of a settled partition counting
-    #: as one (WP-2316; a Pawley seed is the one entry).  A stage the
+    #: as one (WP-2316).  A stage the
     #: solve stopped has only the partition before it.  Empty where none ran:
-    #: a Rietveld stage, or a Pawley stage that carried its intensities in.
+    #: a Rietveld or a Pawley stage.
     lebail_cycles_run: list[int] = Field(default_factory=list)
     #: did every partition of this Le Bail stage meet ``lebail_tol`` under its
     #: cap?  ``None`` where nothing was asked: another mode, or a fixed count.

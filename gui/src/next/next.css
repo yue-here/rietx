@@ -122,8 +122,6 @@ button.ghost:not(.pick, .tab, .link, .ib, .mbtn, .step) {
   opacity: 0.55;
 }
 
-/* A menu button: a word and a chevron, the menu's name on the bar. The File
-   menu's name button takes the same drawing. */
 /* A segmented choice at the prototype's size: a control on a title line or
    the action bar, set at the size of the words beside it (`.segmented` is
    app.css's register; only its geometry is the rebuild's). */
@@ -133,6 +131,8 @@ button.ghost:not(.pick, .tab, .link, .ib, .mbtn, .step) {
   font-size: var(--text-sm);
 }
 
+/* A menu button: a word and a chevron, the menu's name on the bar. The File
+   menu's name button takes the same drawing. */
 .mbtn,
 .topbar .proj .fm-name {
   display: inline-flex;

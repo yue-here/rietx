@@ -72,6 +72,7 @@ from ..refine import (
     mode_fixed_column,
 )
 from ..report.apply import api_call, describe_action, refusal, stage_for
+from ..schemas.common import phase_modes
 from ..schemas.instrument import Instrument
 from ..schemas.plan import PlanSpec, StageSpec
 from ..schemas.results import require_two_theta_grid
@@ -149,6 +150,7 @@ EXPORT_DEFAULTS = {
     "result_json": "result.json",
     "instrument_profile": "instrument_profile.json",
     "script": "session.py",
+    "series_table": "series.csv",
 }
 
 #: Exports that describe the **model** rather than a fit, and are therefore
@@ -162,6 +164,11 @@ EXPORT_DEFAULTS = {
 #: the session's calls, so the request carries the text and the server only
 #: writes it, through the same destination rules.
 _EXPORT_MODEL_ONLY = frozenset({"instrument_profile", "script"})
+
+#: Exports of the last **series** answer rather than of a fit (WP-2243 task 12).
+#: A series runs beside the project's own fit, so its gate is a completed
+#: series.  The project's result plays no part in it.
+_EXPORT_SERIES = frozenset({"series_table"})
 
 
 def _utcnow() -> str:
@@ -1389,8 +1396,10 @@ class GuiSession:
             # next run drops.  Read after ``set_vary``, while they are columns.
             freed_here = table.set_vary(globs, True)
             reach = table.column_reach() if freed_here else {}
+            # per phase: a Pawley phase beside Rietveld ones (WP-2321)
+            pmodes = phase_modes(p.refinement.structure, mode)
             dropped = [path for path in freed_here
-                       if mode_fixed_column(reach.get(path, [path]), mode)]
+                       if mode_fixed_column(reach.get(path, [path]), pmodes)]
             if dropped:
                 table.set_vary(dropped, False)
             # the stage's fixes, after its frees, as ``_run_stage`` applies
@@ -2070,7 +2079,7 @@ class GuiSession:
             # anything starts, and a run *started* is a 200 whose failure only
             # ever reaches the event stream — the caller asked a question that
             # has an answer now (WP-1207).  Only the kinds that *refine the
-            # model* need a phase.  An extinction screen builds its own Le Bail
+            # model* need a phase.  An extinction screen builds its own Pawley
             # fits from the candidate and the instrument, so a pattern-only
             # project, where indexing starts, may screen (WP-2124).
             try:
@@ -3185,9 +3194,9 @@ class GuiSession:
         (absence-free lattice group unless a ``space_group`` from the extinction
         screen is given, one dummy atom), and the document's mode follows to
         a structure-free one — a Rietveld fit over a dummy atom is not a thing
-        to offer.  ``mode`` names which, ``"lebail"`` (the default) or
-        ``"pawley"``, which `/next`'s workflow sends: the maintainer ruled
-        Pawley its structure-free default on 2026-11-23 (WP-2240).
+        to offer.  ``mode`` names which, ``"pawley"`` (the default) or
+        ``"lebail"``: the maintainer ruled Pawley the structure-free default on
+        2026-11-23 (WP-2240), and WP-2062 moved this route's default to it.
         """
         self._require_idle()
         p = self._need_project()
@@ -3198,7 +3207,7 @@ class GuiSession:
                            code="NO_INDEX_RESULT", status=409)
         if body.get("candidate") is None:
             raise GuiError("'candidate' is required", where=["candidate"])
-        mode = body.get("mode") or "lebail"
+        mode = body.get("mode") or "pawley"
         if mode not in ("lebail", "pawley"):
             raise GuiError(f"mode {mode!r}: a cell adopts in 'lebail' or "
                            "'pawley' mode", where=["mode"])
@@ -3251,7 +3260,62 @@ class GuiSession:
             self._series, running=busy, has_result=entry is not None,
             mode=p.doc.mode, plan_preset=preset,
             n_stages=len(plan.stages))
-        return {**payload, "first_fit": self._first_fit_payload(p, preset)}
+        # the 2θ range and excluded regions every member is fitted under are
+        # the project's (gui/CLAUDE.md § Series), quoted beside the protocol
+        payload["protocol"] = {
+            **payload["protocol"],
+            "limits": list(p.doc.two_theta_limits) if p.doc.two_theta_limits else None,
+            "excluded_regions": [list(r) for r in p.doc.excluded_regions]}
+        return {**payload, "first_fit": self._first_fit_payload(p, preset),
+                "agreement": self._series_agreement()}
+
+    def _series_agreement(self) -> dict | None:
+        """Where the staged members disagree on 2θ range, step or wavelength,
+        and the 2θ range every member covers (WP-2243 task 11).
+
+        A check before the run, reporting and refusing nothing: each member is
+        fitted on its own, so a series of mixed steps still runs, but a member
+        from another instrument or another scan setting is the likeliest wrong
+        file in a list of thirty.  Each fact is an identity read off the
+        member as read: its first and last 2θ, the median of its 2θ steps,
+        and the wavelength its file states (``PatternData.metadata``, which a
+        file stating none leaves out, so it disagrees with nothing).  Values
+        are compared at 1e-6, which separates only float representations of
+        one number.  ``common_range`` is the 2θ every member covers, ``None``
+        where two members share none.  ``None`` with fewer than two members.
+        """
+        import numpy as np
+
+        members = self._series.members
+        if len(members) < 2:
+            return None
+        rows = []
+        for m in members:
+            d = self._series_read(m)
+            tt = np.sort(np.asarray(d.x(), dtype=np.float64))
+            rows.append({
+                "range": (round(float(tt[0]), 6), round(float(tt[-1]), 6)),
+                "step": round(float(np.median(np.diff(tt))), 6) if tt.size > 1 else None,
+                "wavelength": d.metadata.get("wavelength")})
+        differs = []
+        for what in ("range", "step", "wavelength"):
+            groups: dict[Any, list[int]] = {}
+            for i, r in enumerate(rows):
+                v = r[what]
+                if what == "wavelength" and v is not None:
+                    try:
+                        v = round(float(v), 6)
+                    except ValueError:
+                        pass
+                if v is not None:
+                    groups.setdefault(v, []).append(i)
+            if len(groups) > 1:
+                differs.append({"what": what, "values": [
+                    {"value": list(v) if isinstance(v, tuple) else v, "patterns": ix}
+                    for v, ix in sorted(groups.items(), key=lambda g: -len(g[1]))]})
+        lo = max(r["range"][0] for r in rows)
+        hi = min(r["range"][1] for r in rows)
+        return {"differs": differs, "common_range": [lo, hi] if lo < hi else None}
 
     def _first_fit_payload(self, p: Project, preset: str | None) -> dict:
         """What the First fit step shows (WP-2243 task 9): where the walk
@@ -3370,11 +3434,39 @@ class GuiSession:
         except series_mod.SeriesRefused as exc:
             # the field, not the request: a form highlights what to retype
             raise GuiError(str(exc), where=[exc.where]) from None
+        members, x_label = self._header_coordinates(
+            list(members), setup, str(body.get("x_label", setup.x_label) or "index"))
         self._series = series_mod.SeriesSetup(
-            members=list(members), carry=[str(g) for g in carry], refit=refit,
-            direction=direction,
-            x_label=str(body.get("x_label", setup.x_label) or "index"))
+            members=members, carry=[str(g) for g in carry], refit=refit,
+            direction=direction, x_label=x_label)
         return self.series()
+
+    def _header_coordinates(self, members: list, setup, x_label: str) -> tuple[list, str]:
+        """A newly staged file's coordinate from its header, where the reader
+        found one (WP-2243 task 11; round 12, call 14).
+
+        Only a file staged by this PUT and arriving without a coordinate takes
+        its header's ``temperature_k`` (``io.formats.base.METADATA_KEYS``), so a
+        value typed over it or cleared later stays as the person left it.  The
+        axis, still at its default ``"index"``, is then named for what the
+        header measured.  The value lands in the list the answer carries, so
+        the Patterns table shows it as a typed one, to keep or retype.
+        """
+        import dataclasses
+
+        staged = {_member_key(m) for m in setup.members}
+        filled = False
+        for k, m in enumerate(members):
+            if m.x is not None or _member_key(m) in staged:
+                continue
+            t = self._series_read(m).metadata.get("temperature_k")
+            if t is None:
+                continue
+            members[k] = dataclasses.replace(m, x=float(t))
+            filled = True
+        if filled and x_label == series_mod.DEFAULTS["x_label"]:
+            x_label = "Temperature (K)"
+        return members, x_label
 
     def series_result(self) -> dict:
         """The last series answer: entries, trajectories, and the fences.
@@ -3959,9 +4051,11 @@ class GuiSession:
         Idle-only, and not because it writes: ``write_cif`` and the reflection
         table read the *compiled model*, which a running stage owns.
 
-        Two gates, not one.  Everything here describes a fit and needs a result;
+        Three gates.  Everything here describes a fit and needs a result.
         ``_EXPORT_MODEL_ONLY`` names the kinds that describe the model instead
-        and are answered from the project alone.
+        and are answered from the project alone.  ``_EXPORT_SERIES`` names the
+        kinds that describe the last series answer and need one (WP-2243 task
+        12).
 
         ``directory`` is the File menu's Export dialog (WP-2133), which starts
         in the folder holding the project, after File › Export in the document
@@ -3977,7 +4071,9 @@ class GuiSession:
             raise GuiError(f"unknown export {kind!r}; "
                            f"available: {sorted(EXPORT_DEFAULTS)}",
                            code="NOT_FOUND", status=404)
-        res = None if kind in _EXPORT_MODEL_ONLY else self._need_result()
+        series = self._need_series_answer() if kind in _EXPORT_SERIES else None
+        res = (None if kind in _EXPORT_MODEL_ONLY or kind in _EXPORT_SERIES
+               else self._need_result())
         if kind == "script" and not isinstance(body.get("script"), str):
             raise GuiError("a script export carries the script's text as `script`",
                            where=["script"])
@@ -3992,6 +4088,8 @@ class GuiSession:
         try:
             if kind == "script":
                 target.write_text(body["script"], encoding="utf-8")
+            elif kind == "series_table":
+                series.write_csv(target)  # type: ignore[union-attr]
             elif kind == "instrument_profile":
                 from ..io.instrument_profile import save_instrument_profile
 
@@ -4021,6 +4119,21 @@ class GuiSession:
                            where=["directory"]) from None
         return {"kind": kind, "path": str(target), "name": target.name,
                 "bytes": target.stat().st_size}
+
+    def _need_series_answer(self) -> Any:
+        """The last completed series answer, or the refusal ``series_result`` gives.
+
+        The Save table export reads it (WP-2243 task 12).  Export is idle-only,
+        so no series is in flight here.
+        """
+        with self._cond:
+            entry = self._series_run
+        if entry is None:
+            raise GuiError(
+                "no series has completed in this session yet; stage the "
+                "patterns with PUT /api/series, then POST /api/series/run",
+                code="NO_SERIES_RESULT", status=409)
+        return entry["result"]
 
     def _export_elsewhere(self, directory: Any, filename: str) -> Path:
         """``directory/filename`` for the Export dialog, refused where it may not go."""
