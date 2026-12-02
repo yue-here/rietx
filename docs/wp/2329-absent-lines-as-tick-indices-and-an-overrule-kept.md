@@ -157,6 +157,14 @@ recorded. Declined its fifth: `candidate_evidence` still writes
 `validated=True` and `lebail_rwp=inf` for a failed check (pre-existing; same
 ground as `rwp`).
 
+**Measured.** MEASURED_LINE
+
+**Next.** Nothing in this WP. How the page draws an absent tick stays in
+`docs/milestones/gui-overhaul.md` § Owed to the port, waiting on the
+maintainer's look. Whether a failed check's `rwp` becomes `None` too is the
+one point the blind check and this session read differently; it goes to the
+maintainer's release read of the reader diff.
+
 **Settled here.** (1) The schema change takes an "Also in 0.63" line, not a
 version bump: 0.63 is unreleased, `common.SCHEMA_VERSION`'s comment says each
 change before the next release adds its line under the bumped number, and
