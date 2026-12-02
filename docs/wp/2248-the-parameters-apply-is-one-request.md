@@ -78,7 +78,7 @@ refusals, applied whole or not at all.
 
 ## Tasks
 
-- [ ] Server: a `positions` arm on `PATCH /api/params`, `{atom path: [x, y, z]}`, applied after
+- [x] Server: a `positions` arm on `PATCH /api/params`, `{atom path: [x, y, z]}`, applied after
   the values and before the vary flags, as one `set_values` node for every moved atom; refused in
   the rehearsal like every other arm, naming the atom; `changed.positions` names the values set
   per atom. `structure_position` shares the projection. Server tests.
