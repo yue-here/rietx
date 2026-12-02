@@ -211,19 +211,29 @@ ref.history
 
 # %% [markdown]
 # The fit starts from the default instrument's peak widths, so its Rwp falls most at the two width stages.
+# `print` gives the summary with one line per diagnostic, which keeps this page short.
+# Showing `result` itself adds each diagnostic's explanation and the table of refined parameters.
 
 # %%
-result
+print(result)
 
 # %% [markdown]
 # The fit raises no warning.
 # Each [`PAWLEY_OVERLAP_UNRESOLVED`](https://rietx.org/docs/stable/reference/diagnostics-refinement.html#pawley-overlap-unresolved) row names reflections that lie too close together to split, such as (2 1 2) and (0 2 2).
 # The fit measures their summed intensity and not its share among them.
-# The profile's Y term, the Lorentzian width that grows as tan θ, refined to 0.005(3), 1.4 esds from zero.
-# The pattern was made with no such term.
 #
-# The table under the summary starts with the refined lattice parameters.
-# They match the CIF's cell, in the candidate's order of axes.
+# Now read the cell and the Lorentzian width terms from [`result.parameters`](https://rietx.org/docs/stable/reference/parameter-table.html#refined-rows).
+
+# %%
+for row in result.parameters:
+    if ".cell." in row.path or row.path.endswith((".x", ".y")):
+        print(f"{row.path:24} {row.value:9.5f}  esd {row.stderr:.5f}")
+
+# %% [markdown]
+# The cell matches the CIF's, in the candidate's order of axes.
+# The pattern was made with X = 0.05 and no Y term.
+# X refined to 0.048(1).
+# Y, the Lorentzian width that grows as tan θ, refined to 0.005(3), 1.4 esds from zero.
 # Now look at the fit.
 
 # %%
