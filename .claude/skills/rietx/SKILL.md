@@ -19,7 +19,7 @@ metadata:
 
 # Refining powder diffraction data with rietx
 
-How to drive `rietx` on real data: the order of work, and the checks before you believe a number. Rwp ranks fits of the same data over the same channels. It certifies nothing else (rule 16).
+How to drive `rietx` on real data: the order of work, and the checks before you believe a number. Rwp ranks fits of the same data over the same channels. It certifies nothing else (rule 15).
 
 ## Routing
 
@@ -52,7 +52,7 @@ Rietveld refinement locally fits a model you already believe. Check each row bef
 
 | Requirement | How |
 |---|---|
-| Every crystalline phase is modelled | `rx.Structure.from_cif` per phase, joined as `rx.Structure(phases=[*a.phases, *b.phases])`. A missing phase shows as `unmatched_obs` (rule 11) |
+| Every crystalline phase is modelled | `rx.Structure.from_cif` per phase, joined as `rx.Structure(phases=[*a.phases, *b.phases])`. A missing phase shows as `unmatched_obs` (rule 10) |
 | The starting cell is within ~1 % | the CIF, or `rx.index_pattern` (§7d). Peak windows are fixed per stage, so a peak further off is out of reach; the report answers `reindex_or_recheck_cell` |
 | The wavelength is right | the file header, an instrument file (api-io), or `rx.Instrument.bragg_brentano(radiation=...)`: `"CrKa"`, `"FeKa"`, `"CoKa"`, `"CuKa"`, `"MoKa"`, `"AgKa"`, suffix `1` for Kα1 only. No fit detects a wrong one. Never hand-enter a textbook value (§8.11) |
 | The geometry is right | `rx.Instrument.bragg_brentano`, or `rx.Instrument.debye_scherrer` for a capillary. Aberrations are per geometry; hand-built: `unstated` |
@@ -60,7 +60,7 @@ Rietveld refinement locally fits a model you already believe. Check each row bef
 | The starting width is within ×2 | `W` is the squared Gaussian FWHM at low angle (Γ_G² = U·tan²θ + V·tanθ + W; `rx.help_for("instrument.profile.w")`). Its default, 1e-3 deg², is a 0.03° synchrotron line. Seed `W ≈ (0.6·H)²`, `X ≈ 0.6·H`, with H the median `fwhm` of the strongest `rx.pick_peaks` peaks (§10): Gaussian and Lorentzian halves of 0.6·H combine to about H |
 | The fitted range is yours | `fit(two_theta_limits=(lo, hi))`, and the same tuple to `rx.auto_background`. `PatternData.excluded_regions` drops intervals |
 
-Never subtract a background, because that breaks the weights. Co-refine one: `rx.auto_background(data, kind="chebyshev").background`, or the default P-spline. Hold a measured blank with `BackgroundFixedPlusChebyshev.from_pattern(blank)` (§8.29).
+Never subtract a background, because that breaks the weights. Co-refine one: `rx.auto_background(data, kind="chebyshev").background`, or the default P-spline. Hold a measured blank, never a SNIP curve, with `BackgroundFixedPlusChebyshev.from_pattern(blank)` (§8.29).
 
 ---
 
@@ -72,20 +72,18 @@ Free parameters in groups, cumulatively, each group converged before the next (M
 |---|---|
 | `mccusker_default` | a known structure's first fit, and the reset when one goes wrong: scale, background, zero, cell, widths |
 | `mccusker_structural` | the same, then coordinates, Biso and ADPs, declared PO, extinction, roughness. The worked default (§10) |
-| `lab_bragg_brentano` | zero and sample displacement free together (rule 6), with Kα2 ratio and axial S/L. Only where something outside the fit pins one of the two |
+| `lab_bragg_brentano` | zero and sample displacement free together (rule 5), with Kα2 ratio and axial S/L. Only where something outside the fit pins one of the two |
 | `lab_calibrate` | a standard, its certified cell held; then `rx.save_instrument_profile` |
 | `lab_sample_refine` | a specimen after `rx.load_instrument_profile`, the only plan whose size and strain are the sample's |
-| `profile_only` | cell and widths with no structural model (Le Bail) |
-| `pawley_default` | `mode="pawley"`: intensities with esds |
+| `pawley_default` | `mode="pawley"`: cell, zero and widths; one free intensity per reflection |
 
 1. **Free `W` before `U, V, X, Y`**, or the angular terms absorb the constant.
 2. **Free intensity corrections last** (PO, extinction, roughness), after the structure settles, or they absorb structure.
 3. **Free anisotropic strain inside the sample-broadening stage.** A Stephens block locks `lor_strain`, so later means fifteen coefficients turned on at once.
 
-**Le Bail** (`mode="lebail"`, plan `profile_only`) is for a cell without a trusted structure: an indexing check, intensities for structure solution, a cell independent of any model. With a CIF, run the Rietveld plan directly (judging.md § rules 4-5). Where reflections crowd, check a Le Bail cell against a structure.
+**Pawley** (`mode="pawley"`) fits the profile without a structure, so a structure error cannot reach the widths. It also gives a cell, or intensities for structure solution, without one. Where reflections crowd, check its cell against a structure (judging.md §2).
 
-4. **Set `lebail_passes` (say 8)**: `plan = rx.RefinementPlan.profile_only(); plan.lebail_passes = 8`.
-5. **Seed the background before a Le Bail run: `rx.auto_background(data, seed=True).background`.** Unseeded, every coefficient is 0.0 and the pedestal goes to the reflections. Keep it co-refined under a broad hump: a held SNIP curve biases the fit (judging.md).
+4. **With no instrument profile loaded, fit the profile by Pawley, then hold it for Rietveld**: `ref.fit(data, mode="pawley")`, `ref.hold(["instrument.profile.*", "instrument.zero_shift"])`, then `ref.fit(data)`. The held widths include the specimen's broadening, and no later fit warns. Quote no size or strain.
 
 ---
 
@@ -96,16 +94,16 @@ Free parameters in groups, cumulatively, each group converged before the next (M
 | zero · displacement · cell | const · cosθ · tanθ | refine zero or displacement, not both, unless a calibration pins one |
 | zero · capillary offsets · cell | const · sin2θ · cos2θ · tanθ | the Debye-Scherrer version; needs a wide range (§8.18) |
 | size · strain | 1/cosθ · tanθ | one parameter over a short range |
-| scale · ADPs · background · absorption · roughness · extinction | smooth in Q | each absorbs the others (rule 15) |
+| scale · ADPs · background · absorption · roughness · extinction | smooth in Q | each absorbs the others (rule 14) |
 | capillary µR · scale · Biso | exactly | compute µR from the specimen, never refine it (§8.1) |
 | flat-plate µt · scale · Biso | mostly | compute µt, never refine it (§8.12) |
 | PO · occupancy | specific hkl | correct texture before you refine an occupancy |
-| overlapped intensities (Le Bail, Pawley) | identical | quote the sum; the split is undetermined |
+| overlapped intensities (Pawley) | identical | quote the sum; the split is undetermined. Between two phases, their widths and cells too (judging.md §2) |
 | extra peak · the reflection under it | identical | `EXTRA_PEAK_ON_REFLECTION`; declare one only for a real intruder (§8.23) |
 
-6. **Free a group's second member only when something outside the fit pins the first.**
-7. **Above a correlation of 0.98 (`HIGH_CORRELATION`), fix one member or extend the range.** Widening bounds does not help.
-8. **Constrain what chemistry makes one quantity**: `ref.tie_equal([paths])`, `ref.tie(path, source, scale=, offset=)` (`occ₁ = 1 − occ₀` is `scale=-1, offset=1`), `ref.untie`. Tie only values within their combined esds in the free fit, never judged by Rwp (judging.md § rule 8).
+5. **Free a group's second member only when something outside the fit pins the first.**
+6. **Above a correlation of 0.98 (`HIGH_CORRELATION`), fix one member or extend the range.** Widening bounds does not help.
+7. **Constrain what chemistry makes one quantity**: `ref.tie_equal([paths])`, `ref.tie(path, source, scale=, offset=)` (`occ₁ = 1 − occ₀` is `scale=-1, offset=1`), `ref.untie`. Tie only values within their combined esds in the free fit, never judged by Rwp (judging.md § rule 7).
 
 To keep a parameter fixed through a plan, call `ref.hold(globs)`: a plan replaces `vary` flags, so `vary=False` alone does not hold (§8.25). `ref.set_vary` can refuse, so read its return.
 
@@ -115,15 +113,15 @@ To keep a parameter fixed through a plan, call `ref.hold(globs)`: a plan replace
 
 Judge in this order. Declare your purpose with `ref.summary(deliverable=…)`; act on each warning it prints in full, then grep its code. Evidence: [judging](references/judging.md).
 
-9. **Status and guards first.** `result.usable` is false when the fit did not converge or carries an `"error"` diagnostic: read no value from it. Then `result.diagnostics`, then `result.statistics.max_shift_over_esd`. Above 0.1 under `converged`, a direction is still walking: bound it, or find its correlated partner (rule 7).
-10. **Read the difference curve by region**: `report.regions` (local Rwp, χ² share) and `cumulative_chi2_breakpoints`.
-11. **Read `report.unmatched`.** `unmatched_obs` is a missing phase, unless `flank.on_flank` (abstention.md). `unmatched_calc` is a modelled phase that is absent, or an absence error; read it in Rietveld mode only. `result.tick_hkl` names `result.ticks` by index.
-12. **Check that the values are possible**: no negative Biso, no occupancy above 1, no cell moved further than its start could have been off, no non-ellipsoid ADP. Read the bonds and angles in `result.geometry` too, which nothing scores. A `None` esd means no covariance or fixed by symmetry, never zero.
-13. **Quote each esd with its trio.** Every esd already carries `statistics.esd_inflation`. Pass on `report.identifiability`'s raw χ²_red, the inflation and Durbin-Watson beside it.
-14. **Settle an exchange by a swap.** An `exchangeable=True` row in `report.identifiability.exchanges` (or a `.soft_modes` entry) says a held parameter may carry the same signal as a free one. `rx.report.compare_rivals(ref, data, finding)` fits each member alone, the other at its null. If max(r, 1/r) of its `chi2_ratio` r (held over partner) is at least `rx.report.RIVAL_DECISIVE_MIN_CHI2_RATIO` (1.10), adopt the winner without caveat. Below it, declare the pair unresolved or settle it by protocol. Never free both in one fit: that rides §3's ridge to a better Rwp. `result.statistics.identifiability_clause` carries the sentence to quote.
-15. **Read the background before Rwp.** In `report.background`, `worst_absorption` and `worst_absorption_path` say how much of a structural parameter the background can mimic. `off_region_chi2_reduced` and `off_region_durbin_watson` catch systematic misfit between the peaks, which rule 10 misses.
-16. **Then Rwp and GoF**, beside `background.rwp_background_subtracted`, which separates two fits of the same data.
-17. **Read R factors last.** `result.phase_agreement` (`r_bragg`, `r_f`) flatters any model, because I(obs) is partitioned by I(calc). Never cite R_B as evidence a correction helped, nor compare a trace phase's with the major's. Le Bail and Pawley have none.
+8. **Status and guards first.** `result.usable` is false when the fit did not converge or carries an `"error"` diagnostic: read no value from it. Then `result.diagnostics`, then `result.statistics.max_shift_over_esd`. Above 0.1 under `converged`, a direction is still walking: bound it, or find its correlated partner (rule 6).
+9. **Read the difference curve by region**: `report.regions` (local Rwp, χ² share) and `cumulative_chi2_breakpoints`.
+10. **Read `report.unmatched`.** `unmatched_obs` is a missing phase, unless `flank.on_flank` (abstention.md). `unmatched_calc` is a modelled phase that is absent, or an absence error; read it in Rietveld mode only. `result.tick_hkl` names `result.ticks` by index.
+11. **Check that the values are possible**: no negative Biso, no occupancy above 1, no cell moved further than its start could have been off, no non-ellipsoid ADP. Read the bonds and angles in `result.geometry` too, which nothing scores. A `None` esd means no covariance or fixed by symmetry, never zero.
+12. **Quote each esd with its trio.** Every esd already carries `statistics.esd_inflation`. Pass on `report.identifiability`'s raw χ²_red, the inflation and Durbin-Watson beside it.
+13. **Settle an exchange by a swap.** An `exchangeable=True` row in `report.identifiability.exchanges` (or a `.soft_modes` entry) says a held parameter may carry the same signal as a free one. `rx.report.compare_rivals(ref, data, finding)` fits each member alone, the other at its null. If max(r, 1/r) of its `chi2_ratio` r (held over partner) is at least `rx.report.RIVAL_DECISIVE_MIN_CHI2_RATIO` (1.10), adopt the winner without caveat. Below it, declare the pair unresolved or settle it by protocol. Never free both in one fit: that rides §3's ridge to a better Rwp. `result.statistics.identifiability_clause` carries the sentence to quote.
+14. **Read the background before Rwp.** In `report.background`, `worst_absorption` and `worst_absorption_path` say how much of a structural parameter the background can mimic. `off_region_chi2_reduced` and `off_region_durbin_watson` catch systematic misfit between the peaks, which rule 9 misses.
+15. **Then Rwp and GoF**, beside `background.rwp_background_subtracted`, which separates two fits of the same data.
+16. **Read R factors last.** `result.phase_agreement` (`r_bragg`, `r_f`) flatters any model, because I(obs) is partitioned by I(calc). Never cite R_B as evidence a correction helped, nor compare a trace phase's with the major's. Le Bail and Pawley have none.
 
 **Adding a parameter**: its t-ratio first, then ΔBIC at N/f² with f = `esd_inflation`; at raw N any χ² gain passes. `rx.report.compare_freed(restricted, full)` returns both. **Against another code**: adopt its file's wavelengths, refined set, held parameters and excluded regions, match the channel count, then compare.
 
@@ -139,9 +137,9 @@ Non-ideal data moves no bar. It changes which rows decide. Declare the deliverab
 | QPA | `result.qpa.phases` (`weight_fraction`, `zmv`); `report.background` absorption first, then absorption geometry, then impossible values. A large gap ratio means wrong fractions | fractions stable under a change of background flexibility, `worst_absorption` under its threshold, no unresolved scale or ZMV code, no trace-phase `ref.profile_fraction` finding. Never "Rwp stopped falling" |
 | Trajectory | `series.direction_gaps`, `series.code_counts`, `series.steps`, `PHASE_UNCONSTRAINED`; 2θ anchor, precision/accuracy split, QPA check at every point (§9b) | each quoted number names the one thing that would make it wrong, and that thing is checked |
 | Microstructure | `result.microstructure`: size (Å), Δd/d, `size_agreement`; the report's `separable`; `SIZE_UNUSUALLY_SMALL`, `STRAIN_UNUSUALLY_LARGE`, `BOUND_HIT` | `separable` is not `False` and the readings agree. Quote the size as an order of magnitude with its `scherrer_k`. `False` asks for a wider 2θ range |
-| Structure | all of §4, plus `report.texture`, `report.strain`, restraint tension, ADP positive-definiteness, `report.identifiability.exchanges` | the three stop conditions (§10), with every `exchangeable` row swapped (rule 14) |
-| Cell | `report.identifiability.exchanges` with zero, displacement | exchanges settled (rule 14); an absolute only against a standard |
-| Calibration | instrument terms; the certified cell held | the cell never freed (`lab_calibrate`, rule 6) |
+| Structure | all of §4, plus `report.texture`, `report.strain`, restraint tension, ADP positive-definiteness, `report.identifiability.exchanges` | the three stop conditions (§10), with every `exchangeable` row swapped (rule 13) |
+| Cell | `report.identifiability.exchanges` with zero, displacement | exchanges settled (rule 13); an absolute only against a standard |
+| Calibration | instrument terms; the certified cell held | the cell never freed (`lab_calibrate`, rule 5) |
 | Magnetic | modulus `moment.dof0`; `StageResult.held`, `moment_turned` | no direction quoted that a stage held or turned |
 
 Before you execute one of `report.suggested_actions`, verify it with `rx.report.predict_then_verify(ref, data, action)` or on a history branch (§9). Treat a capped confidence as an open question, and never run a vetoed action.
@@ -152,11 +150,11 @@ Before you execute one of `report.suggested_actions`, verify it with `rx.report.
 
 The package declines rather than return a confident wrong singleton, and the refusal is the answer.
 
-18. **Propagate an abstention.** With `report.abstained_reason` set, branch on `report.abstained_kind` and do not read `report.attribution`. `INDEX_ABSTAINED` lists candidates for inspection.
-19. **Adopt a cell from `IndexingResult.best_or_none()`, not from a rank.** `None` is the usual first outcome: act on each candidate's refuting `confidence_caveats` first (§7c). Adopting an ungated cell is your stated decision, and a refinement checks it (§7d).
-20. **A failed gate names no cause.** With `region.gates_passed` false, read `region.gate_failures`; its coefficients are display only.
-21. **Report collinear answers as unresolved.** A non-separable trend, `PAWLEY_OVERLAP_UNRESOLVED`, `INDEX_GEOMETRIC_AMBIGUITY`, `EXTINCTION_GROUPS_NOT_SEPARABLE`: extend the range, report both, or carry the list forward. A group's sum is the datum.
-22. **Quote no held or unquotable value as measured.** `PHASE_UNCONSTRAINED`, `STEPHENS_STRAIN_NOT_POSITIVE`, `BOUND_HIT`, `FLOOR_HIT`, `HARMONIC_HELD`: the data did not set the number, whatever its esd.
+17. **Propagate an abstention.** With `report.abstained_reason` set, branch on `report.abstained_kind` and do not read `report.attribution`. `INDEX_ABSTAINED` lists candidates for inspection.
+18. **Adopt a cell from `IndexingResult.best_or_none()`, not from a rank.** `None` is the usual first outcome: act on each candidate's refuting `confidence_caveats` first (§7c). Adopting an ungated cell is your stated decision, and a refinement checks it (§7d).
+19. **A failed gate names no cause.** With `region.gates_passed` false, read `region.gate_failures`; its coefficients are display only.
+20. **Report collinear answers as unresolved.** A non-separable trend, `PAWLEY_OVERLAP_UNRESOLVED`, `INDEX_GEOMETRIC_AMBIGUITY`, `EXTINCTION_GROUPS_NOT_SEPARABLE`: extend the range, report both, or carry the list forward. A group's sum is the datum.
+21. **Quote no held or unquotable value as measured.** `PHASE_UNCONSTRAINED`, `STEPHENS_STRAIN_NOT_POSITIVE`, `BOUND_HIT`, `FLOOR_HIT`, `HARMONIC_HELD`: the data did not set the number, whatever its esd.
 
 ---
 
@@ -180,23 +178,25 @@ h = float(np.median([p.fwhm for p in strong]))                           # §1 w
 instrument.profile.w.value, instrument.profile.x.value = (0.6 * h) ** 2, 0.6 * h
 
 ref = rx.Refinement(structure, instrument)
-result = ref.fit(data, plan="mccusker_structural", two_theta_limits=limits)  # zero, no displacement
+ref.fit(data, mode="pawley", two_theta_limits=limits)                   # rule 4: profile first
+ref.hold(["instrument.profile.*", "instrument.zero_shift"])
+result = ref.fit(data, plan="mccusker_structural", two_theta_limits=limits)
 
-print(result)                                                            # rule 9
+print(result)                                                            # rule 8
 for d in result.diagnostics:
     print(d.level, d.code, d.where, "->", d.suggestion)
 report = ref.report(plan="mccusker_structural")
-if report.abstained_reason:                                              # rule 18
+if report.abstained_reason:                                              # rule 17
     print("Layer 1 abstained:", report.abstained_kind, report.abstained_reason)
-print([u for u in report.unmatched if u.kind == "unmatched_obs"])        # rule 11
+print([u for u in report.unmatched if u.kind == "unmatched_obs"])        # rule 10
 print(ref.summary(deliverable="structure", report=report))               # §4b
 ```
 
 **The three stop conditions.** Stop refining when
 
-23. every diagnostic is understood, and resolved or reported as a caveat;
-24. `report.abstained_reason` is unset and `report.attribution` attributes no remaining region above the significance gate; and
-25. the next parameter group fails its t-ratio or ΔBIC at N/f² (§4), or trips a guard.
+22. every diagnostic is understood, and resolved or reported as a caveat;
+23. `report.abstained_reason` is unset and `report.attribution` attributes no remaining region above the significance gate; and
+24. the next parameter group fails its t-ratio or ΔBIC at N/f² (§4), or trips a guard.
 
 Whether Rwp is still falling decides neither way. These are the structure-grade conditions; §4b's last column gives the other deliverables' stops.
 
