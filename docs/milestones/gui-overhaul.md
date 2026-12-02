@@ -206,6 +206,8 @@ rebuild piece that touches it, or a WP of its own.
 - The Judge step prints a grade's caveats and the engine names as code words with the
   underscores replaced (`next/Candidates.svelte`). The prototype's words ("figures of merit
   disagree", "trial and error") need a `rietx.help` arm, since names are described there.
+  WP-2249 adds the two arms, `indexing_caveats` and `indexing_engines`, and the Judge step and
+  the Index step's engine toggles print their words.
   These three, and the red marks above, come from WP-2202's § Follow-ups, a file that exists
   only on PR #1526's branch (folded 2026-11-24).
 - `--plot-peak` (purple) loses to the data crosses as a mark colour. WP-2130 measured the ruled

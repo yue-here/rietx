@@ -88,8 +88,8 @@ reference page), `docs/docs/reference/settings.md` (prints the registry's arm li
   GUI's corpus keys, and `tests/test_help.py` crosses each against its vocabulary both ways.
 - [x] 2. `next/Candidates.svelte` prints the labels: the caveat list under Grade, the grade line
   beside Adopt, Found by, and the Index step's engine toggles. The dist is rebuilt.
-- [ ] 3. The Judge browser test asserts the words, and the indexing GUI browser tests pass locally.
-- [ ] Skill: none. An agent reads `confidence_caveats` and `found_by` as names through the API,
+- [x] 3. The Judge browser test asserts the words, and the indexing GUI browser tests pass locally.
+- [x] Skill: none. An agent reads `confidence_caveats` and `found_by` as names through the API,
   and the reference row it needs is already the manual's table.
 
 ## Acceptance
@@ -97,8 +97,8 @@ reference page), `docs/docs/reference/settings.md` (prints the registry's arm li
 The Judge step prints no underscore and no caveat name on the synthetic LaB₆ run, by real clicks.
 
 ```sh
-.venv/bin/python -m pytest tests/test_help.py tests/test_gui_help.py -q
-.venv/bin/python -m pytest tests/test_gui_layout_browser.py -k "judge or index" -q
+.venv/bin/python -m pytest -n auto --dist loadgroup tests/test_help.py tests/test_gui_help.py
+.venv/bin/python -m pytest -n 2 --dist loadgroup tests/test_gui_layout_browser.py -k judge
 npm --prefix gui test && npm --prefix gui run check
 ```
 

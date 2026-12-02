@@ -2863,6 +2863,14 @@ def test_the_fit_index_and_judge_steps_run_to_an_adopted_cell(browser, tmp_path_
         foot = page.locator(".steppane:not(.gone) .foot")
         foot.get_by_role("button", name=re.compile(r"^Judge #1")).click()
         assert "Å" in page.locator(".cellline").inner_text()
+        # caveats and engines print rietx.help's words, never the code's
+        # names (WP-2249): "trial and error", not "trial_error"
+        judged = page.locator(".steppane:not(.gone)").inner_text()
+        assert "trial and error" in judged, judged
+        assert "_" not in judged, judged
+        assert "_" not in foot.locator(".why").inner_text()
+        assert page.locator('[aria-label="Engines"] button').all_text_contents() == [
+            "dichotomy", "SVD", "trial and error"]
         page.get_by_role("button", name="Screen extinctions", exact=True).click()
         page.wait_for_selector("table.classes tbody tr", timeout=180_000)
         assert page.locator("table.classes .mark").count() == 1
