@@ -1,6 +1,6 @@
 # WP-2062 — Pawley is the structure-free default
 
-Milestone: unscheduled · Status: 🔄 2026-12-01 — the skill's half of site C and the Le Bail seed's removal in a draft PR; the extinction-screen comparison and the full suite are owed before merge
+Milestone: unscheduled · Status: 🔄 2026-12-02 — the skill's half of site C and the Le Bail seed's removal in PR #1927, ready for review; sites A2, B1, B2, the rest of C and the rename remain
 Track: What fires, and what stays silent
 Depends on: 2011 (the indexer's validation, built provisionally as Pawley); 2311 (the unit dependence, its first bug task); 1910 soft (the extinction screen's fits)
 Priority: P2 2026-11-26 — WP-2311 fixed the unit dependence and left decision 0 standing, so its remaining bug tasks come next; A1 already sends every `index_pattern` user through Pawley
@@ -635,6 +635,116 @@ green, and no ranking or class decision on the acceptance suites lost.
   issue #740, WP-1910, WP-1953 (large Pawley stages), WP-2011.
 
 ## Handover log
+
+### 2026-12-02 (2nd session) — the two owed checks pass, and a cold Pawley suggestion is repaired
+
+The two checks owed before merge are done. With the Le Bail seed gone, the extinction screen
+reaches the same class, with the same ranking, on all eleven screens tried, and a joint
+two-histogram Pawley fit lands on the same answer in the same number of steps. The review
+found one real regression, and it is fixed. Asked which parameter to free next before any
+Pawley fit, `suggest` scored every candidate against peaks of equal height. On the lab
+fluorapatite (FAP) and 11-BM NAC patterns it then returned an empty list, which reads as a
+converged fit. It now partitions the data first, as the Le Bail probe does, and gives main's
+list in main's order. The skill now says a held Pawley profile carries the specimen's
+broadening, so no size or strain is quoted after the hold. PR #1927 is ready for review.
+
+*Done.* `4a686eadf` (origin/main merged), `d663e799b` (item 4: SKILL.md §2 rule 4 gains "The
+held widths include the specimen's broadening, and no later fit warns. Quote no size or
+strain."; the Pawley paragraph trimmed to pay for it; SKILL.md 16 997 of its 17 000 B budget),
+`99825b09d` (the review's text fixes: `lebail_cycles` help, `StageSpec`/`Stage` text, the
+`lebail_update` docstring and the Theory page no longer describe a Pawley seed; judging.md,
+batch.md and the api index point at the renumbered SKILL.md steps; the cross-backend
+stage-boundary helper drops its second restraint build), `942bf97d9` (the cold Pawley probe
+partitions before it scores, with a test), `e97d62bc9` (the generality judge's fixes).
+
+*Item 4, settled by Claude under the skill's placement rule (root CLAUDE.md, WP-1338).* The
+held Rietveld fit stays silent because `RESOLUTION_UNCONSTRAINED` fires only on widths the
+stage can move. The package cannot tell a profile held from a calibration
+(`load_instrument_profile`) from one held after a Pawley fit, since neither records where its
+values came from. So no diagnostic can carry the caveat without new provenance, and the skill
+sentence is the cheapest place that holds it. The alternative is that provenance: the held
+fit would then warn itself. No reader output changed (`tests.reader_output` exit 0).
+
+*Measured* (`[dev]`, darwin/arm64; scripts, logs and JSON in
+`~/.cache/ghostshift/rietx/wp-2062/`, outside the tree; each comparison run alone through the
+suite lock, old tree = origin/main `f315b1311`, new = this branch at `4a686eadf` or `942bf97d9`):
+- Item 1, the extinction screen (`screens_compare.py`): corundum, FAP and a synthetic
+  monoclinic cell at cell factors 0.995, 1.0 and 1.005 in counts, plus corundum and the
+  monoclinic cell with pattern, σ and background divided by the maximum count. Same status,
+  same best class and same ranking on all eleven. The largest change in any candidate's ΔBIC
+  is 0.15, on gaps of about 21. The max-1 rows behave as the counts rows do, so the start's
+  1.0 floor stays as it is.
+- Item 1, a joint two-histogram Pawley fit (`tests/test_multi_histogram`'s synthetic pair): Rwp
+  equal to 5e-12, cell a equal to 1.5e-5 esd, iterations per stage [2, 20, 13, 10, 2] on both.
+- The cold `suggest(mode="pawley")` (`suggest_compare.py`, a fresh `Refinement`): main gives
+  χ²_red 408 and 8 groups on FAP (top: sample transparency), 17 006 and 7 groups on NAC. The
+  branch before the fix gave 3 890 and 230 131 with no group on either. With the fix: 416 and
+  16 970, the same groups in the same order as main, gains within 3 %.
+  `test_a_cold_pawley_probe_partitions_before_it_scores` fails on the branch before the fix
+  and passes on main and after it.
+- Item 2, the full suite on `e97d62bc9` (origin/main `f315b1311` merged, unmoved since): 2
+  failed, 17 482 passed, 486 skipped, 49 xfailed, 1 xpassed, 68 min. One failure was the WP
+  index, stale after this entry's Status edit, since regenerated. The other,
+  `test_1374_cases_monoclinic_all_systems_finds_the_cell`, failed in the last session's full
+  run too. Alone it passed twice on this branch (36 s, 35 s) and once on main (32 s). It
+  indexes synthetic peaks with `validate=False` under a CPU-time budget, so it reaches no code
+  this branch changed; it is load-sensitive under `-n auto`. Added tests (from the full run's
+  junit): 4 on the branch, 2.8 s in all; this session's one, 0.11 s.
+- Lint as CI runs it, on the pushed tree: ruff clean, `ruff format --check
+  examples/tutorials` clean, Vale 0 errors (warnings none on lines this branch wrote),
+  `tests.skill_caps`, `tests.skill_surface`, `tests.audit_delta`, `tests.code_references
+  --delta` and `tests.rulebook_limits` all exit 0.
+
+*Review* (`/code-review high --fix`): eight findings. Fixed: the stale seed text (four places
+and the Theory page), the stale step numbers, the double restraint build, a stale test
+comment, the `auto_background` docstring. The cold probe (finding 2) fixed after measuring it,
+above. Finding 1 (a one-stage Pawley plan's restraint weights read the flat start) is the
+extinction screen's path, answered by item 1's eleven screens. The audit row's grounds went to
+the judge.
+
+*Generality* (the `generality-review` judge's report, condensed by the author; each verdict
+and reason kept):
+
+> **1. `AUTO_BACKGROUND_SEED_PERCENTILE`, grounds changed. Fails.** The new grounds called
+> seed=True a caller's opt-in. The extinction screen's prefit passes it whenever the caller's
+> background is the preset's all-zero start (`indexing/extinction.py:1088-1091`), under the
+> screen's defaults, and the GUI's extinction route calls it with defaults. Tier 3 still fits.
+> Evidence weak: WP-1910's 2026-10-16 entry records a steep-background pattern where the seeded
+> prefit did not cure the pedestal. *Would change it:* grounds naming the screen's prefit.
+>
+> **2. SKILL.md rule 4's added sentence. Holds.** `pawley_default` frees only background,
+> zero, cell and `instrument.profile.*`, so the specimen's whole broadening lands in U, V, W,
+> X, Y. The guard returns nothing when no Gaussian term moves, and fires only on predominantly
+> Lorentzian patterns, so even the Pawley fit is often silent. No dissenting refiner found;
+> `practice.md` not searched for a size lower bound from uncorrected widths. The sentence is
+> the only record, and goes stale if the caveat is ever carried onto the held fit.
+>
+> **3. The cold Pawley probe partitions. Holds.** Kind 1: equal-height peaks are a wrong setup.
+> Against: the probe scores on Le Bail-partitioned intensities, not Pawley least-squares ones;
+> refusing with "fit first" is the alternative. Its numbers are the probe stage's defaults,
+> both already audited. All development data. Text error: 9x on FAP, not 14x. *Would change
+> it:* a case where the partitioned start ranks candidates differently from a converged Pawley
+> fit's carried intensities.
+>
+> **The 2026-12-01 items.** Item 1 (the seed removed) stays holds: the screen and the joint fit
+> were its open gaps. Item 2 (the flat start) goes from weak to holds on behaviour. One gap
+> stays: the start is an inline literal (`model/forward.py`) with no audit row and no committed
+> test, and the comparison script lives outside the tree.
+
+Author's answers. Item 1: the grounds now name the screen's prefit (`e97d62bc9`). Item 3's text
+error fixed in the same commit. The flat start's missing row and test are next action 2.
+
+*Gotchas.* The two comparison scripts import rietx from a `git archive` snapshot by
+`sys.path`, since the worktree guard refuses a `PYTHONPATH=` prefix; each asserts the tree it
+meant on its first line.
+
+*Next*, in order:
+1. Review and merge #1927 (Yue or the shift lead).
+2. In the change that next touches the Pawley start: give `max(median(y_obs), 1.0)` its audit
+   row and a committed test of a one-stage fit with reflections past the data's end, the
+   judge's open gap.
+3. The open sites: A2, B1, B2, C's manual pages, tutorials, `examples/nac_11bm.py` (still Le
+   Bail first) and README, and the rename (decision 3), each per § Tasks.
 
 - **2026-12-02** — rule 5 tested and dropped; the worked default fits Pawley first.
 
