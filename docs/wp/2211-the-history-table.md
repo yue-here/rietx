@@ -1,6 +1,6 @@
 # WP-2211 — the History table: Compare on the pattern, Restore as pending edits
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-01 — questions 6 and 7 ruled (a details pane that collapses in a narrow window; the diff in a pane); question 7's practice check ruled (keep A, and below a width the diff replaces the list); building rows 155 and 158 next
+Milestone: gui-overhaul · Status: 🔄 2026-12-02 — claimed by a ghostshift runner: building rows 155 and 158 (the details pane and the diff pane); the narrow-window collapse stays with the maintainer
 Depends on: 2214 (the rebuild's plan: it builds on piece R1's bottom panel)
 Priority: P2 2026-11-17 — was P3: R1's bottom panel landed with WP-2215 (#1534), so nothing blocks it; a feature the open milestone was opened for
 
