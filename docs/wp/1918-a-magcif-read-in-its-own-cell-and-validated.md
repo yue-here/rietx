@@ -127,6 +127,37 @@ transcriptions were deliberately not copied. TOPAS is a black box.
 
 ### Inherited
 
+- **2026-12-01, from the issue triage (#1804, a bug; in PR #1806): the shipped `Pu3+` rows
+  are Brown's fit to the Pu⁵⁺ curve.** The reporter scored every shipped actinide row
+  against Dirac-Fock curves on Desclaux & Freeman's (1978) footing: `Pu3+` ⟨j₀⟩ and ⟨j₂⟩
+  score 1.03 and 0.75 against Pu⁵⁺ and 20.6 and 12.3 against Pu³⁺, where every other
+  actinide row scores 0.87-1.09 against its own ion. The error sits inside the fitted range,
+  so the tail work above does not catch it. In the dipole form the shipped curve is about 2 %
+  low below s = 0.3 Å⁻¹ and 8-29 % high from 0.4 to 1.0 Å⁻¹, so a moment refined with
+  high-angle magnetic peaks comes out too small. Bare `Pu` resolves to `Pu3+`
+  (`_ASSUMED_ION`). Checked against the tree at `adc4fcd79`: `j0("Pu3+")` and `j0("Pu5+")`
+  are identical at s = 0.2, 0.3 and 0.4 (0.6267, 0.3484, 0.1431), the issue's shipped
+  values; the comparison to Desclaux & Freeman was not re-derived. The fix (a computed Pu³⁺
+  table in the #1691 format) rides in PR #1806 (mustachefeeling, open), the rows-build PR.
+  It replaces a printed ITC row inside its fitted range, an exception to Mike's ruling of
+  2026-11-23 below, so it is Mike's call under #1075; `ATTRIBUTION.md` and the data file say
+  why.
+
+- **2026-12-01, from the issue triage (#1824, a proposal): I-e's 5d rows as a third stored
+  form.** Mike proposes serving Kobayashi, Nagao & Ito (2011, *Acta Cryst.* A67, 473-480)
+  rows in their own form (four exponentials and a constant; ⟨j₂⟩ is s² times that form)
+  beside Brown's 7-parameter and Lisher & Forsyth's 5-parameter stores, never refitted into
+  Brown's form. The reporter's refit of Re⁶⁺ ⟨j₀⟩ into Brown's form misses by up to 0.017
+  when well conditioned, or needs two cancelling terms of about ±27. This is I-e itself, so
+  it is folded here rather than filed. The three questions it asks (which configuration a
+  bare W, Re, Os or Ir label serves, or refuse those labels; ⟨j₀⟩ and ⟨j₂⟩ or ⟨j₀⟩ only;
+  placement) are magnetic-path calls, so Mike's under #1075; placement is settled here as
+  I-e. Checked against the tree at `adc4fcd79`: `j0("Re6+")`, `j0("Ir4+")`, `j0("Os")` and
+  `j0("W")` raise `KeyError`. The proposed acceptance: each row reproduces the paper's grid
+  to its stated fit error; |A + B + C + D + E − 1| ≤ 0.0012 on all 56 rows; every ion already
+  tabulated returns its curve bit for bit; the 47 Ir/Re/Os MAGNDATA files #757 counted read
+  past the form-factor refusal; and a Kobayashi row read as Brown's is caught.
+
 - **2026-11-28, from the issue triage (#1833, a bug in a message): the k ≠ 0
   refusal's wording fails two ways, and both belong to I-a.** Checked at
   `02341ffdb`, `crystallography/magcif.py` `refuse_a_magnetic_supercell`

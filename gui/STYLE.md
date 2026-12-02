@@ -76,7 +76,7 @@ Other established themes (Solarized light and dark, Monokai and others) come lat
 
 ## Components
 
-The drawings live in `gui/src/app.css`. Each kind below means one thing (principle 3).
+The drawings live in `gui/src/app.css`, and the rebuilt page's own in `gui/src/next/next.css` until the swap (WP-2214, WP-2246). Each kind below means one thing (principle 3).
 
 | Kind | Means | How it is drawn | Source |
 |---|---|---|---|
@@ -163,7 +163,7 @@ Claude inferred rules 1 to 12 from the rulings on background points and peak pic
 ## Plots
 
 - The pattern follows rietx's plot conventions in the GUI's colours. Observed points are crosses, sized by how densely they sit, and always clearly visible. The calculated curve is a solid line. The difference sits below on its own axis, in esd, over a band of ±3 esd. Reflection ticks are lenses in their own band at the foot, one row per phase, and never on the difference axis. [Yue 2026-11-07; inferred, WP-1032, for the band]
-- Every curve and the data can be hidden and shown. Their labels sit in a right-hand gutter and act as the switches. A hidden curve is not remembered, so a curve a later build adds arrives drawn. [Yue 2026-11-07; inferred, WP-1032]
+- Every curve and the data can be hidden and shown. Their labels lie on the plot and act as the switches: the curves in one key at the top right, and each phase's label on its own row of reflection ticks, so a row is told apart by where it is. A hidden curve is not remembered, so a curve a later build adds arrives drawn. [Yue 2026-11-07; Yue 2026-12-01 for the legend on the plot; its arrangement provisional, WP-2245; inferred, WP-1032]
 - A preview is drawn in the accent, and the last fit turns grey only while a preview exists. [inferred]
 - Horizontal gridlines run from the intensity ticks across the pattern, as the prototype draws them. No vertical gridlines, no title inside the plot, no shadow. [Yue 2026-11-07, adopting rietx's plot conventions; Yue 2026-11-21 for the horizontal gridlines]
 - A scale's mark (√, log, Δ/σ) sits in its axis's tick-label column over the top labelled tick, never in a column of its own and never on a label. [Yue 2026-11-21]

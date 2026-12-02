@@ -1,6 +1,6 @@
 # WP-1418 — the magnetic structure is determined, not only stated
 
-Milestone: magnetic · Status: 🔄 2026-11-29 — M-6 and M-7 landed (PR #389), the #439 row (PR #449), M-7's frame fix (PR #536), #455's Gram path (PR #535) and basis fix (PR #532), #563's sign text (PR #564), M-9's verb `solve_magnetic` with its Part 1 section and skill rows (PR #592), #565's certificates part 1 (PR #582), #679's displacive group (PR #680), #607's operator-list check (PR #785), #608's domain count (PR #786), #565's certificates part 2 (PR #772), #724's `tie_to_parent` opt-in (PR #746), #565's certificates part 3 (PR #809), #820's first test made machine-independent (PR #829), #565's certificates part 4 (PR #853) and its follow-ups (PR #1228), #820's option (a) (PR #953), #565's certificates part 5 (PR #936), #458's recipe as a guide (PR #1074), the LaMnO₃ acceptance on real data (PR #1086), the `magnetic_structural` preset with `PLAN_FREES_NO_MOMENT` (PR #1204, `502316ac`, #1082), #1197's right-handed magnetic cell (PR #1296), M-8's K1a (PR #1549), its review follow-ups (PR #1703), its in-stratum budget cut (PR #1732) and #835's analytic chance level `kgrid_bound` (PR #1734); M-8's K1b, M-9's `help.py` entries, Part 2 and the M-9 PNGs remain
+Milestone: magnetic · Status: 🔄 2026-12-02 — M-6 and M-7 landed (PR #389), the #439 row (PR #449), M-7's frame fix (PR #536), #455's Gram path (PR #535) and basis fix (PR #532), #563's sign text (PR #564), M-9's verb `solve_magnetic` with its Part 1 section and skill rows (PR #592), #565's certificates part 1 (PR #582), #679's displacive group (PR #680), #607's operator-list check (PR #785), #608's domain count (PR #786), #565's certificates part 2 (PR #772), #724's `tie_to_parent` opt-in (PR #746), #565's certificates part 3 (PR #809), #820's first test made machine-independent (PR #829), #565's certificates part 4 (PR #853) and its follow-ups (PR #1228), #820's option (a) (PR #953), #565's certificates part 5 (PR #936), #458's recipe as a guide (PR #1074), the LaMnO₃ acceptance on real data (PR #1086), the `magnetic_structural` preset with `PLAN_FREES_NO_MOMENT` (PR #1204, `502316ac`, #1082), #1197's right-handed magnetic cell (PR #1296), M-8's K1a (PR #1549), its review follow-ups (PR #1703), its in-stratum budget cut (PR #1732), #835's analytic chance level `kgrid_bound` (PR #1734) and #1424's record of every distinct minimum (PR #1726); M-8's K1b, M-9's `help.py` entries, Part 2 and the M-9 PNGs remain
 Depends on: PR #290's `crystallography.magnetic` (landed 2026-09-10);
 1326 (the k candidates) for the k-search rung; 1327 (the moment, the hold)
 for the determination verb. The irrep and isotropy rungs depend on nothing
@@ -255,6 +255,18 @@ MAGNDATA magCIF entries serve the round-trip and span tests with no pattern.
   that gap is wide enough to pin a site assignment is still the open question. The nightly
   stays red on this row until the decision is made. Until then a green `full` job on this
   row is a coin toss, so it says nothing about a PR merged before it.
+
+  *2026-12-02, from the issue triage: ruled, part (b) landed, part (a) in PR #1726.* Ruled
+  by Mike on #1424 (2026-11-12): two starts of one class that end on different moduli within
+  `SOLVE_TIE_DELTA_BIC` of each other are a tie, reported as a set with |m₁ ± m₂| and no
+  site's modulus alone; converging each start first is optional. Part (b), the test asserting
+  |m₁ + m₂| and |m₁ − m₂|, landed as PR #1559 (`3e3af2024`, 2026-11-19), so the row is
+  `test_the_two_site_winner_measures_the_sum_and_difference` now. Part (a)'s first PR, the
+  record of every distinct minimum counted by moduli, is Mike's open PR #1726; the tie row
+  follows it as its own PR. The issue's other row (the neutron widths) was #1429's re-pin,
+  merged 2026-11-05. Checked at `e63ea4931`: the 2026-12-02 nightly `full` job (run
+  46780437168, `44603119a`) passed with no failure, 17 686 passed. The issue stays open for
+  part (a).
 
 - **2026-11-01, from [WP-1919](1919-maximal-subgroups-generated-from-the-operators.md)'s close: the maximal-subgroup list this WP wanted now exists.** `rietx.crystallography.representation.subgroups.maximal(group, kind, max_index)` returns every maximal t- and k-subgroup of a space group, each with its conjugacy class and its (P, p) checked exactly (PR #1189). `strategy/magnetic.py` `_maximal_subgroups` is still maximal only among the classes enumerated at the winner's k, so the descent audit can take its nuclear part from the new list. Wyckoff splittings come from `wyckoff_splitting(group, sub)` (PR #1239).
 
@@ -1046,6 +1058,18 @@ no magnetic model declared.
 
 ## Handover log
 
+### 2026-12-02 — the solve records every distinct minimum, counted by moduli (PR #1726)
+
+The magnetic solve's multi-start sweep now records each distinct minimum it reached, as `MagneticTrial.minima`. Two starts count as one minimum when every site's |m| agrees within `SOLVE_MINIMUM_MODULUS_SIGMA` (3) combined esds. This replaces `SOLVE_MINIMUM_RTOL`'s test on Rwp at 1e-4 relative, which two swapped site assignments pass alike. The pick does not change. The start with the lowest χ² still wins.
+
+*Done.* PR #1726 (Mike's, head `bc5b8733e`) merged as `b06cac273` on 2026-12-02. It is the first of the two PRs that #1424's ruling asks for, and it closes no issue. Issue #1424 stays open for the tie row, which follows as its own PR. M-9 stays unticked, so the WP stays 🔄. This entry was written by a ghostshift runner in a docs-only PR that changes WP files and the index.
+
+*Checked in review.* The review found the PR clear-cut at `539db4fe0`, the head where the new audit row carries Mike's ruling of 2026-11-25. The full suite on `1de819f09` gave 17 497 passed. The targeted files on the merge with `5e8e6a558` gave 686 passed. `tests.reader_output` reported no change.
+
+*Overlap.* WP-2017's row L still names `SOLVE_MINIMUM_RTOL`, which this PR deleted. The row moves onto the moduli constant in Mike's own PR #1577, which also patches the deleted constant in a test and so needs a rebase over this merge. WP-2017 is left unedited here.
+
+*Next.* The tie row: a warning when two assignments lie within `SOLVE_TIE_DELTA_BIC`, naming both and picking neither. Otherwise unchanged from the 2026-11-29 entry: K1b waits on #795's decisions 3 and 4.
+
 ### 2026-11-25 — M-8's heuristic half, K1b, ranked under Boole's bound (`indexing/ksearch.py`, #795)
 
 K1b composes K1a's public calls and #1734's `kgrid_bound` into a ranking, and adds no
@@ -1245,7 +1269,6 @@ of the review's probe above.
 on #795's decisions 3 and 4. The 2026-11-24 entry's follow-up stands: `denominators` lacks a cut
 stratum's denominator.
 
-||||||| parent of 5a6ce70f2 (WP-1418: K1b's skill rows, indexing clause, audit evidence and handover entry)
 ### 2026-11-24 — K1a's budget now stops a search inside a stratum (PR #1732)
 
 A time budget on the k-grid search now holds to within one block of work. Before, the search read its budget only between strata, so a stratum that had started ran to its end. The general stratum of the 1/64 `P n m a` grid holds 29 791 k. On a 245-peak list the 100-shuffle null then ran past nine minutes under a 120 s budget. Now the search stops at the first expired read, and the result names the stratum it cut and how many of its points were scored. Nothing reads a cut search yet. Whether anything may be read off one is K1b's question.

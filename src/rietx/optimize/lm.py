@@ -41,11 +41,23 @@ The inequalities are held inside the step too (WP-1938 D8).  A step that
 satisfies every row is the box-only step, untouched.  A step that crosses a
 row is replaced by the exact minimiser of the same damped model over the box
 and the rows together (:func:`_solve_constrained_step`, Lawson & Hanson
-1974, ch. 23).  Until D8 the box-only step was projected and truncated
+1974, ch. 23).  On a Pawley block that solve first eliminates the columns no
+row reaches, the intensities among them (WP-2315).  Until D8 the box-only step was projected and truncated
 against the rows instead, and where the optimum sits on a row's face that
 stalled.  Brucite + Stephens stopped ``exhausted_fp64`` with its S_HKL spread
 7e-5 relative over five starts.  Under D7's Γ_G² rows, two LaB₆ fits and
 BT-1's X-ray fit stopped short of the rows' face.
+
+One block is the exception, and it keeps its iterates off the face: the
+Stephens cone (WP-2317, :attr:`LinearInequality.interior`).  A reflection's
+width there goes as √σ², whose slope is infinite on the face, so a column
+taken at an iterate the exact step put there sees no way back.  A step goes
+at most :data:`INTERIOR_FRACTION` of the way to the face, unless the step for
+the box alone goes past the face by at least the row's slack
+(:meth:`LinearInequality.floor`).  This is the
+fraction-to-the-boundary rule of the strictly feasible methods, set where the
+tangent of √ still describes the step.  Every other row and every box bound
+is still reached exactly.
 
 **Speed comes from the evaluation count, not the solve.**  The
 normal-equation solve is a minority of this package's runtime —
@@ -120,6 +132,7 @@ from typing import Callable
 
 import numpy as np
 from scipy import sparse
+from scipy.linalg import LinAlgError, cho_factor
 from scipy.optimize import lsq_linear, nnls
 
 from ..backend.linalg64 import require_fp64, to_host_fp64
@@ -222,6 +235,19 @@ _ON_FACE = 1e-9
 #: constrained step.  Seven decades under the guards' own tolerance
 #: (``strategy.staged.STEPHENS_CONE_TOL``, ``RESOLUTION_CONE_TOL``, 1e-9).
 _ROW_ROUNDING = 1e-12
+#: the fraction of the way to its face a step may take an
+#: :attr:`LinearInequality.interior` row, from a point inside it: the
+#: fraction-to-the-boundary rule of the strictly feasible methods (Coleman,
+#: T. F. & Li, Y. (1996). *SIAM J. Optim.* **6**, 418-445; Nocedal, J. &
+#: Wright, S. J. (2006). *Numerical Optimization*, 2nd ed., §16.6 and §19.2).
+#: Those take τ close to 1 (0.995, as scipy's TRF does), because their
+#: residual is smooth up to the face.  A √ row is not: from slack x, the
+#: tangent of √ predicts √x·(1 − τ/2) and the function gives √x·√(1 − τ), so
+#: at 0.995 the model is 7× off and the next step is rejected.  At one half
+#: it is 6 % off.  Measured on the user's two 41° Pawley fits (WP-2317): 0.995
+#: crawled to the evaluation cap on one, 0.9 and 0.75 stopped ``slow_descent``
+#: after 129-130 evaluations, 0.5 stopped on the shift test after 31.
+INTERIOR_FRACTION = 0.5
 #: curvature, as a fraction of the largest eigenvalue, given to the directions
 #: the eigenvalue cut discards when the step must also hold inequality rows.
 #: The model is flat there, so any curvature is a tie-break, and the box-only
@@ -260,6 +286,9 @@ _SHIFT_CHI2_CAP = 1.0
 #: in the acceptance fits is far below the cut, so only a Pawley block
 #: crosses it.
 BVLS_MAX_COLUMNS = 128
+#: passes :func:`_block_step` may take re-guessing the active set of the
+#: columns no row reaches before the dense route takes the step
+_BLOCK_PASSES = 4
 
 
 @dataclass(frozen=True)
@@ -279,13 +308,15 @@ class LinearInequality:
     measured (Pawley, Rwp 3.901 in 16 iterations against 4.351 in 84), and
     WP-1938 D8 closed it for the rows a box cannot express.
 
-    Five builders make them, all in :mod:`.least_squares`:
+    Six builders make them, all in :mod:`.least_squares`:
     ``strain_cone_inequalities``, ``texture_positivity_inequalities``,
-    ``gaussian_width_inequalities``, ``lorentzian_width_inequalities`` and
+    ``gaussian_width_inequalities``, ``lorentzian_width_inequalities``,
+    ``tof_gamma_inequalities`` (a bank's γ(d), #1548) and
     ``tied_bound_inequalities`` (WP-1325).  A
     row the starting point violates is left out by each, since the step keeps
     feasibility and cannot restore it: at an iterate a row's slack is never
-    asked to grow, only not to fall below ``min(slack, 0)``.
+    asked to grow, only not to fall below its :meth:`floor`, ``min(slack, 0)``
+    for every row but an :attr:`interior` one.
 
     ``T`` is (n_rows, n_free) and frozen for the whole least-squares run — the
     same frozen-per-stage discipline the hkl list and window ranges follow.
@@ -296,6 +327,35 @@ class LinearInequality:
     #: what the rows mean, for diagnostics: ``"phases.0.microstrain"`` for the
     #: cone, ``"instrument.profile (phases.0)"`` for the Γ_G² floor
     label: str = ""
+    #: the residual is not differentiable on these rows' faces, so a step
+    #: takes a row it starts inside at most :data:`INTERIOR_FRACTION` of the
+    #: way to its face, unless the step for the box alone would go past the
+    #: face by at least the row's slack (:meth:`floor`).  The
+    #: Stephens cone is such a block: a reflection's width goes as √σ², whose
+    #: slope is infinite on the face (WP-2317).  The Γ_G² floor is a √ too,
+    #: but its face is a clamp at 1e-8 deg², where the slope is finite, and
+    #: landing on it exactly is what ended WP-1938's stalls; it stays exact
+    #: and was not measured interior.
+    interior: bool = False
+
+    def floor(self, slack: np.ndarray, after: np.ndarray | None = None) -> np.ndarray:
+        """The lowest slack a step may leave each row at, from ``slack``.
+
+        A row is never asked to grow its slack, only not to fall below
+        ``min(slack, 0)``.  An :attr:`interior` row starting inside may fall
+        to ``(1 − INTERIOR_FRACTION)·slack`` and no further, unless ``after``,
+        the slack the step for the box alone leaves, is at or below −slack.
+        For a width going as √x the Gauss-Newton step from x reaches −x
+        exactly when the data asks for no width there, so such a step says
+        the row's minimum lies on its face, and the row may land on it.
+        """
+        floor = np.minimum(slack, 0.0)
+        if self.interior:
+            keep = (1.0 - INTERIOR_FRACTION) * np.maximum(slack, 0.0)
+            if after is not None:
+                keep = np.where(after <= -slack, 0.0, keep)
+            floor = floor + keep
+        return floor
 
     def violated(self, theta: np.ndarray) -> np.ndarray:
         """Rows below their face by more than :data:`_ON_FACE` of the
@@ -327,11 +387,17 @@ class LinearInequality:
     def slack(self, theta: np.ndarray) -> np.ndarray:
         return self.T @ theta + self.c
 
-    def crossed(self, theta: np.ndarray, step: np.ndarray) -> bool:
-        """Whether ``step`` from ``theta`` takes a row below ``min(slack, 0)``
-        by more than the rounding of its evaluation (:data:`_ROW_ROUNDING`)."""
+    def crossed(self, theta: np.ndarray, step: np.ndarray, *,
+                face: bool = False) -> bool:
+        """Whether ``step`` from ``theta`` takes a row below its
+        :meth:`floor` by more than the rounding of its evaluation
+        (:data:`_ROW_ROUNDING`).  With ``face``, below the face itself,
+        ``min(slack, 0)``, for an :attr:`interior` row too: whether the row
+        holds the step, where :meth:`floor` asks only whether it shortens it."""
         end = theta + step
-        floor = np.minimum(self.slack(theta), 0.0)
+        slack = self.slack(theta)
+        floor = (np.minimum(slack, 0.0) if face
+                 else self.floor(slack, self.slack(end)))
         scale = self._abs_T @ np.abs(end) + np.abs(self.c)
         return bool(np.any(self.slack(end) < floor - _ROW_ROUNDING * scale))
 
@@ -343,8 +409,15 @@ class LinearInequality:
         T is frozen for the run, so the reuse moves no bit."""
         return np.abs(self.T)
 
+    @cached_property
+    def _support(self) -> np.ndarray:
+        """The columns some row reaches, built once for
+        :func:`_block_step`: T is frozen for the run."""
+        return np.any(self.T != 0.0, axis=0)
+
     def max_feasible_fraction(self, theta: np.ndarray, step: np.ndarray) -> float:
-        """Largest τ ∈ [0, 1] with ``T·(θ + τ·step) + c ≥ min(slack, 0)``.
+        """Largest τ ∈ [0, 1] with ``T·(θ + τ·step) + c`` at or above each
+        row's :meth:`floor`.
 
         Only :func:`minimize`'s fallback reads it, when the constrained solve
         fails.  Rows the step moves *away* from the surface, or along it,
@@ -356,7 +429,7 @@ class LinearInequality:
         if not np.any(closing):
             return 1.0
         with np.errstate(divide="ignore", invalid="ignore"):
-            tau = np.where(closing, -np.maximum(g0, 0.0) / dg, np.inf)
+            tau = np.where(closing, (self.floor(g0, g0 + dg) - g0) / dg, np.inf)
         return min(1.0, float(np.min(tau)))
 
 
@@ -808,14 +881,19 @@ def _trial_step(A, b: np.ndarray, lam: float, x: np.ndarray, lo: np.ndarray,
     """One trial step at damping ``lam``: the box-only step, or, where it
     crosses an inequality row, the same model solved over the box and the rows
     together (WP-1938 D8).  Returns the step, the bound each variable was
-    solved onto, and the labels of the rows the box-only step crossed."""
+    solved onto, and the labels of the rows whose face the box-only step
+    crossed.  An :attr:`~LinearInequality.interior` row the step goes past
+    its floor but not its face shortens the step without being named: the
+    count built on these labels says a row held the answer (WP-2317)."""
     step, side = _solve_step(A, b, lam, x, lo, hi, n_rows=n_rows,
                              scale=scale, check=check)
-    crossed = [iq.label for iq in ineqs if iq.crossed(x, step)]
-    if crossed:
+    crossed = [iq.label for iq in ineqs if iq.crossed(x, step, face=True)]
+    if crossed or any(iq.crossed(x, step) for iq in ineqs if iq.interior):
         try:
             step, side = _solve_constrained_step(A, b, lam, x, lo, hi, ineqs,
-                                                 n_rows=n_rows, scale=scale)
+                                                 n_rows=n_rows, scale=scale,
+                                                 check=check, box_side=side,
+                                                 box_step=step)
         except _NoConstrainedStep:
             # nnls ran out of iterations: shorten the box-only step to the
             # first row it reaches, the pre-D8 rule without the projection
@@ -1146,13 +1224,19 @@ class _NoConstrainedStep(RuntimeError):
 def _solve_constrained_step(A: np.ndarray, b: np.ndarray, lam: float, x: np.ndarray,
                             lo: np.ndarray, hi: np.ndarray,
                             inequalities: list[LinearInequality], *, n_rows: int,
-                            scale: np.ndarray | None = None
+                            scale: np.ndarray | None = None,
+                            check: Callable[[], None] | None = None,
+                            box_side: np.ndarray | None = None,
+                            box_step: np.ndarray | None = None
                             ) -> tuple[np.ndarray, np.ndarray]:
     """The damped step over the box *and* the linear-inequality rows (WP-1938 D8).
 
     Minimises :func:`_solve_step`'s model ``½ΔᵀA_λΔ − bᵀΔ`` subject to
-    ``lo − x ≤ Δ ≤ hi − x`` and ``T·(x + Δ) + c ≥ min(T·x + c, 0)`` for every
-    row of every block.  Δ = 0 satisfies all of them, so the problem always
+    ``lo − x ≤ Δ ≤ hi − x`` and ``T·(x + Δ) + c`` at or above each row's
+    :meth:`LinearInequality.floor` for every row of every block, which is
+    ``min(T·x + c, 0)`` for a row that is not interior.  ``box_step``, the
+    step for the box alone, decides where an interior row may land on its
+    face.  Δ = 0 satisfies all of them, so the problem always
     has a solution.  It is a least-squares problem with linear inequality
     constraints (LSI), solved exactly by the route of Lawson, C. L. & Hanson,
     R. J. (1974). *Solving Least Squares Problems*, ch. 23. Englewood Cliffs:
@@ -1182,18 +1266,70 @@ def _solve_constrained_step(A: np.ndarray, b: np.ndarray, lam: float, x: np.ndar
     :func:`_solve_step` does: −1 for an active lower box row, +1 for an
     active upper one.  The caller lands those variables exactly on the bound.
     A sparse A is densified: the route is an eigendecomposition.
+
+    **Above** :data:`BVLS_MAX_COLUMNS`, given the box-only step's ``box_side``,
+    the columns no row reaches are eliminated first (:func:`_block_step`), and
+    the route above runs on the few columns the rows reach.  Every step of the
+    route is dense in its column count, and every Pawley intensity carries a
+    box row, so on a Stephens fit of 742 Pawley columns one call cost
+    0.35-0.39 s, 80 % of it in the first ``nnls``, walking the 211-227
+    intensities held on their floor.  The rows reached 7 columns.  The block
+    step took 0.006-0.066 s on the same captured calls, and on eight captured
+    calls agreed with this route to 1.2e-14-2.8e-11 of the step (WP-2315).
+    The two agree to rounding, not to the bit.  Where it cannot certify
+    its step, this route takes it.
+
+    ``check()``, when given, is called between the route's dense stages (the
+    eigendecomposition, the product G·E⁻¹, each ``nnls``), as
+    :func:`.bccg.projected_cg` calls it between factorisations (WP-2063).  On a
+    Stephens fit of 1 655 Pawley columns one call took 3.7-4.6 s, and a cancel
+    read only around it waited that long (WP-2315).
     """
-    if sparse.issparse(A):
-        A = A.toarray()
+    poll = check if check is not None else (lambda: None)
     n = len(b)
-    eps = float(np.finfo(np.float64).eps)
-    d = np.sqrt(np.maximum(np.diag(A), 0.0)) if scale is None else scale
+    if scale is None:
+        d = np.sqrt(np.maximum(A.diagonal() if sparse.issparse(A) else np.diag(A), 0.0))
+    else:
+        d = scale
     d = np.where(d > 0.0, d, 1.0)
     inv_d = 1.0 / d
+    g = b * inv_d
+    lb, ub = (lo - x) * d, (hi - x) * d
+    # each row's step may lower its slack to the row's floor and no further
+    # (an interior row may land where the box-only step ``box_step`` goes past
+    # its face by its slack, :meth:`LinearInequality.floor`)
+    h_rows = np.concatenate([
+        iq.floor(sl, None if box_step is None else iq.slack(x + box_step)) - sl
+        for iq in inequalities for sl in (iq.slack(x),)])
+    if n > BVLS_MAX_COLUMNS and box_side is not None:
+        try:
+            s, side = _block_step(A, lam, inv_d, g, lb, ub, inequalities, h_rows,
+                                  box_side, n_rows=n_rows, poll=poll)
+            return s * inv_d, side
+        except (_BlockUnsettled, _NoConstrainedStep):
+            pass                            # the dense route below decides
+    if sparse.issparse(A):
+        A = A.toarray()
     H = A * np.outer(inv_d, inv_d)
     H[np.diag_indices(n)] += lam
-    g = b * inv_d
+    T = np.vstack([iq.T for iq in inequalities]) * inv_d
+    s, side = _least_squares_inequalities(H, g, lb, ub, T, h_rows, n_rows=n_rows,
+                                          poll=poll)
+    return s * inv_d, side
+
+
+def _least_squares_inequalities(H: np.ndarray, g: np.ndarray, lb: np.ndarray,
+                                ub: np.ndarray, T: np.ndarray, h_rows: np.ndarray, *,
+                                n_rows: int, poll: Callable[[], None]
+                                ) -> tuple[np.ndarray, np.ndarray]:
+    """``min ½sᵀHs − gᵀs`` over ``lb ≤ s ≤ ub`` and ``T·s ≥ h_rows``, in the
+    equilibrated variable, by :func:`_solve_constrained_step`'s dense route
+    (Lawson & Hanson 1974, ch. 23).  Returns s and the bound each variable is
+    held on."""
+    n = len(g)
+    eps = float(np.finfo(np.float64).eps)
     w, V = lapack.eigh(H)
+    poll()
     w_max = float(w[-1]) if n else 0.0
     side = np.zeros(n, dtype=np.int8)
     if w_max <= 0.0:
@@ -1206,13 +1342,10 @@ def _solve_constrained_step(A: np.ndarray, b: np.ndarray, lam: float, x: np.ndar
     s0 = E_inv @ f
     H = (V * w) @ V.T                       # the model the rows are solved over
 
-    lb, ub = (lo - x) * d, (hi - x) * d
     has_lo, has_hi = np.isfinite(lb), np.isfinite(ub)
     eye = np.eye(n)
-    T = np.vstack([iq.T for iq in inequalities]) * inv_d
-    slack = np.concatenate([iq.slack(x) for iq in inequalities])
     G = np.vstack([eye[has_lo], -eye[has_hi], T])
-    h = np.concatenate([lb[has_lo], -ub[has_hi], -np.maximum(slack, 0.0)])
+    h = np.concatenate([lb[has_lo], -ub[has_hi], h_rows])
     # which variable and bound each box row is, for ``side``
     var = np.concatenate([np.flatnonzero(has_lo), np.flatnonzero(has_hi),
                           np.full(len(T), -1)])
@@ -1221,18 +1354,21 @@ def _solve_constrained_step(A: np.ndarray, b: np.ndarray, lam: float, x: np.ndar
 
     G_z = G @ E_inv
     h_z = h - G @ s0
+    poll()
     norm = np.linalg.norm(G_z, axis=1)
     live = norm > 0.0
     G, h, var, sign = G[live], h[live], var[live], sign[live]
     G_z, h_z = G_z[live] / norm[live, None], h_z[live] / norm[live]
     if not np.any(h_z > 0.0):
-        return s0 * inv_d, side            # the unconstrained minimiser is feasible
+        return s0, side                     # the unconstrained minimiser is feasible
     z, u = _least_distance(G_z, h_z)
+    poll()
     s = s0 + E_inv @ z
     active = u > 0.0
     polished = _equality_step(H, g, G[active], h[active], eps)
     row_scale = np.linalg.norm(G, axis=1) * np.linalg.norm(polished) + np.abs(h)
     if np.all(G @ polished - h >= -_POLISH_FEASIBLE * row_scale):
+        poll()
         try:
             _, stationary = nnls(G[active].T, H @ polished - g)
         except RuntimeError:
@@ -1244,7 +1380,142 @@ def _solve_constrained_step(A: np.ndarray, b: np.ndarray, lam: float, x: np.ndar
             s = polished
     on_box = active & (var >= 0)
     side[var[on_box]] = sign[on_box]
-    return s * inv_d, side
+    return s, side
+
+
+class _BlockUnsettled(RuntimeError):
+    """:func:`_block_step` did not reach a step it can certify, and the dense
+    route takes the step."""
+
+
+def _exact_factor(H, free: np.ndarray):
+    """The free block's complete Cholesky factor with no diagonal shift, or
+    ``None`` where the block is not numerically positive definite."""
+    idx = np.flatnonzero(free)
+    if sparse.issparse(H):
+        return bccg._sparse_factor(H[idx][:, idx].tocsc())
+    try:
+        return bccg._Cholesky(cho_factor(np.asarray(H)[np.ix_(idx, idx)],
+                                         check_finite=False))
+    except LinAlgError:
+        return None
+
+
+def _block_step(A, lam: float, inv_d: np.ndarray, g: np.ndarray, lb: np.ndarray,
+                ub: np.ndarray, inequalities: list[LinearInequality],
+                h_rows: np.ndarray, box_side: np.ndarray, *, n_rows: int,
+                poll: Callable[[], None]) -> tuple[np.ndarray, np.ndarray]:
+    """:func:`_solve_constrained_step`'s problem with the columns no row
+    touches eliminated (WP-2315, Angle 3).  Returns s and ``side`` in the
+    equilibrated variable, or raises :class:`_BlockUnsettled`.
+
+    The rows reach only the columns P where some ``T`` is nonzero: a Stephens
+    cone its phase's coefficients, a width floor the profile columns.  Every
+    other column, R, carries its box alone.  For a guess at R's active set
+    (the variables F held on a bound, the free rest Φ), the free block is
+    solved through its complete factor, ``s_Φ = H_ΦΦ⁻¹(g_Φ − H_ΦF·s_F −
+    H_ΦP·s_P)``, which leaves the problem in P alone with the Schur complement
+    ``S = H_PP − H_PΦ·H_ΦΦ⁻¹·H_ΦP`` as its model.  The dense route solves that
+    problem over P's box and every row, in |P| dimensions rather than n.
+
+    The guess is then checked.  Where every free variable of R lies inside
+    its box and every held one's gradient points out of it, read exactly, s
+    is the exact minimiser of the whole problem: R is optimal on its face
+    given s_P, and P's problem is the whole problem's restricted to that
+    face.  Where a sign fails, :func:`.bccg.projected_cg` solves R's box
+    problem at the chosen s_P, and the same active set certifies s as well
+    where the failure is a rounding (:data:`_POLISH_FEASIBLE` of the step
+    outside the box, :data:`_POLISH_STATIONARY` of the gradient into it).
+    The CG stops at a tolerance, so its agreement alone certifies nothing: on
+    nearly coincident peaks at λ = 0 it agreed with face solutions 1e2-1e7
+    outside the box.  A different active set is the next guess, for at most
+    :data:`_BLOCK_PASSES` passes.  The first guess is the box-only step's.
+
+    A free block that is not numerically positive definite, an empty P or R,
+    a re-check agreeing past a rounding, or passes that do not settle raise,
+    and the dense route takes the step, as it does where P's least-distance
+    solve fails: its exactness never rests on this route alone.
+    """
+    n = len(g)
+    support = np.zeros(n, dtype=bool)
+    for iq in inequalities:
+        support |= iq._support
+    P, R = np.flatnonzero(support), np.flatnonzero(~support)
+    if not P.size or not R.size:
+        raise _BlockUnsettled("no column to eliminate")
+    if sparse.issparse(A):
+        D = sparse.diags(inv_d)
+        H = (D @ A @ D + lam * sparse.identity(n)).tocsr()
+        rows_R = H[R]
+        H_RR, H_RP = rows_R[:, R].tocsr(), rows_R[:, P].toarray()
+        H_PP = H[P][:, P].toarray()
+    else:
+        H = A * np.outer(inv_d, inv_d)
+        H[np.diag_indices(n)] += lam
+        H_RR, H_RP, H_PP = H[np.ix_(R, R)], H[np.ix_(R, P)], H[np.ix_(P, P)]
+    T_P = np.vstack([iq.T[:, P] for iq in inequalities]) * inv_d[P]
+    g_R, g_P = g[R], g[P]
+    lb_R, ub_R = lb[R], ub[R]
+    side_R = np.asarray(box_side[R], dtype=np.int8)
+    for _ in range(_BLOCK_PASSES):
+        poll()
+        fixed = side_R != 0
+        free = ~fixed
+        s_R = np.where(side_R < 0, lb_R, np.where(side_R > 0, ub_R, 0.0))
+        rhs_R = g_R - H_RR @ s_R            # the fixed variables' pull, on R
+        if np.any(free):
+            factor = _exact_factor(H_RR, free)
+            if factor is None:
+                raise _BlockUnsettled("the free block is not positive definite")
+            H_FP = H_RP[free]
+            sol = factor.solve(np.column_stack([rhs_R[free], H_FP]))
+            y, X = sol[:, 0], sol[:, 1:]
+            S = H_PP - H_FP.T @ X
+            S = 0.5 * (S + S.T)
+            g_t = g_P - H_RP[fixed].T @ s_R[fixed] - H_FP.T @ y
+        else:
+            S, g_t = H_PP, g_P - H_RP.T @ s_R
+        poll()
+        s_P, side_P = _least_squares_inequalities(
+            S, g_t, lb[P], ub[P], T_P, h_rows, n_rows=n_rows, poll=poll)
+        if np.any(free):
+            s_R[free] = y - X @ s_P
+        # R's optimality at the chosen s_P, read exactly: every free variable
+        # inside its box, and every held one's gradient pointing out of it
+        grad_R = H_RR @ s_R + H_RP @ s_P - g_R
+        inside = (np.all(s_R[free] >= lb_R[free]) and np.all(s_R[free] <= ub_R[free]))
+        optimal = (inside and np.all(grad_R[side_R < 0] >= 0.0)
+                   and np.all(grad_R[side_R > 0] <= 0.0))
+        if not optimal:
+            # R's box problem at the chosen s_P, solved: the re-check of the
+            # guess where a sign read on a rounding fails it
+            _, side_check = bccg.projected_cg(H_RR, g_R - H_RP @ s_P, lb_R, ub_R,
+                                              check=poll)
+            same = np.array_equal(side_check, side_R)
+            # the re-check excuses a rounding, never more: the CG stops at a
+            # tolerance, and on a nearly singular face at λ = 0 it agreed with
+            # guesses whose face solution left the box by 1e2-1e7, or held
+            # variables whose gradient pointed into the box at 1e-3 of |g|.
+            # The floor of 1 is LinearInequality.violated's: a step of zeros
+            # would otherwise make the test strict.  Columns are Jacobi
+            # scaled, so 1 is one unit of each column's curvature.
+            outside = max(float(np.max(lb_R[free] - s_R[free], initial=0.0)),
+                          float(np.max(s_R[free] - ub_R[free], initial=0.0)))
+            inward = max(float(np.max(-grad_R[side_R < 0], initial=0.0)),
+                         float(np.max(grad_R[side_R > 0], initial=0.0)))
+            if same and (
+                    outside > _POLISH_FEASIBLE * max(float(np.max(np.abs(s_R))), 1.0)
+                    or inward > _POLISH_STATIONARY * max(float(np.linalg.norm(g_R)),
+                                                         float(np.linalg.norm(grad_R + g_R)))):
+                raise _BlockUnsettled("the re-check agreed with a guess it cannot certify")
+        if optimal or same:
+            s = np.empty(n)
+            s[P], s[R] = s_P, s_R
+            side = np.zeros(n, dtype=np.int8)
+            side[P], side[R] = side_P, side_R
+            return s, side
+        side_R = side_check
+    raise _BlockUnsettled("the intensity active set did not settle")
 
 
 def _least_distance(G: np.ndarray, h: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
