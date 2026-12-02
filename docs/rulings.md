@@ -23,69 +23,74 @@ links. An entry given in a session and recorded nowhere else is marked (recorded
 ## Triggers
 
 A call in one of these areas goes to the person named, even when the answer looks clear.
-An area becomes a trigger after two of his reversals in it, or when he says so.
+An area becomes a trigger after two of his reversals in it, or when he says so. Claude's
+log of the reversals is kept outside the repo; the trigger each one makes is written here.
 
 - **2026-11-16, Yue.** Thresholded verdicts over fit metrics or residuals. This covers an
-  automatic action, warning, retry or summary line that fires on a tuned threshold. Three
-  reversals made it a trigger (WP-2003, WP-1944, WP-2080). On the third he asked "would it
-  not be more in keeping to notify the caller?" Expect a field, and the caller decides.
-  Demoting such a verdict to a field does not go to him. A tally that no single pattern
-  shows, such as a bound hit in 42 of 68 patterns, keeps its summary line. Source:
-  [WP-2080](wp/2080-a-warm-fit-in-a-wrong-basin.md).
+  automatic action, warning, retry or summary line that fires on a tuned threshold. It
+  became a trigger under the two-reversals rule after his third reversal in the area
+  (WP-2003, WP-1944, WP-2080). On the third he asked "would it not be more in keeping to
+  notify the caller?" Expect a field, and the caller decides. A tally that no single
+  pattern shows, such as a bound hit in 42 of 68 patterns, keeps its summary line (his
+  ruling of 2026-11-03). Demoting such a verdict to a field is not brought: Claude's plan,
+  WP-2238 part 1. Source: [WP-2080](wp/2080-a-warm-fit-in-a-wrong-basin.md),
+  [WP-2238](wp/2238-the-decision-funnel.md).
 - **2026-11-06, Yue.** Visual design questions: colour, type, density, boxes, chips,
   affordances and layout, in the GUI, the manual and rietx.org. In the GUI rebuild he reviews
   whole screens beside the prototype at a review point. Small values are settled under
   `gui/STYLE.md` and the prototype and listed as settled, since he called single-value
-  questions "litigating every small change to the old gui". Plot colours, mark styles and
-  table layout in a GUI step were reversed twice each and are always brought, drawn in the
-  step's real context. Source: [WP-2214](wp/2214-the-gui-rebuild-plan-and-inventory.md),
+  questions "litigating every small change to the old gui". Plot colours and mark styles in
+  a GUI step were reversed twice (WP-2218, WP-2240) and GUI table layout once (WP-2240).
+  Those are always brought, drawn in the step's real context. The 2026-11-06 instruction
+  itself was given in a session. Source:
+  [WP-2214](wp/2214-the-gui-rebuild-plan-and-inventory.md),
+  [WP-2218](wp/2218-hand-fitting-and-the-other-graphs.md),
   [WP-2240](wp/2240-the-peaks-and-indexing-workflow.md).
 - **2026-11-21, Yue.** Leaving out an affordance a sibling GUI panel has, such as a help box or
-  a live preview, to keep a new panel simple. Two reversals on the Text tab (WP-2231). Bring
-  the omission at the review point and name the sibling panel. (recorded here)
-- **2026-11-22, Yue.** A tier-3 diagnostic code, automatic action or default row, and a
-  tier-2 action, keep his dated approval. A tier-3 constant or suggestion row is approved by
-  the generality judge's `holds`; any other verdict goes to him. A constant that sets a
-  warning's or an action's threshold goes to him whatever the verdict. Source:
-  [generality.md § The rule](milestones/generality.md#the-rule).
+  a live preview, to keep a new panel simple. Two reversals on the Text tab. Bring the
+  omission at the review point and name the sibling panel. Source:
+  [WP-2231](wp/2231-the-plan-and-text-tabs.md).
+- **2026-11-22, Yue.** A tier-3 row or a tier-2 action in the audit table: which ones keep his
+  dated approval, and which the generality judge approves, is
+  [generality.md § The rule](milestones/generality.md#the-rule) and CONTRIBUTING.md § A
+  heuristic needs its tier. Source: [WP-2238](wp/2238-the-decision-funnel.md).
 - **2026-11-04, Mike.** The magnetic path is Mike's: physics, defaults, diagnostics, names,
-  reader output and magCIF reading. Since 2026-11-21 the distortion-mode work is his too
-  ("let mike own the distortion modes work"). Yue keeps anything that reaches a
-  non-magnetic fit, releases, stored formats and deletions. A question on either path goes
-  to Mike on issue #1075. Source: [magnetic.md § Who decides](milestones/magnetic.md#who-decides).
+  reader output and magCIF reading. Since 2026-11-21 he holds the distortion-mode work too
+  ("let mike own the distortion modes work"). That it carries the same terms is Claude's
+  reading, for Yue to correct. Yue keeps anything that reaches a non-magnetic fit,
+  releases, stored formats and deletions. A question on either path goes to Mike on issue
+  #1075. Source: [magnetic.md § Who decides](milestones/magnetic.md#who-decides).
 - **2026-11-28, Yue.** Each new ambiguous-input case on a magnetic reader is Mike's to place,
   as a refusal or as one reading kept with a warning (Rule 1). On a non-magnetic reader each
   new case still goes to Yue. Whether distortion-mode readers count as magnetic was not said,
-  so ask before applying it there. Given on issue #1836. (recorded here)
-- **2026-11-21, Yue.** Turning a local wording note into a rule or a check. He withdrew one
-  such rule: "program names isn't really a rule, it just felt weird there." A wording note
-  applies where it was given; ask before widening it. A reported defect is different: its
-  siblings are found and fixed. Source: [WP-2227](wp/2227-the-gui-shows-how-a-refine-ran.md).
+  so ask before applying it there. Given in the session triaging issue #1836. (recorded here)
+- **2026-11-22, Yue.** He withdrew a rule a session had made of his wording note: "program
+  names isn't really a rule, it just felt weird there." A wording note applies where it was
+  given. Widening one is reading into his words a meaning they do not state, which his own
+  instructions already send to him. A reported defect is different: its siblings are found
+  and fixed. Source: [WP-2227](wp/2227-the-gui-shows-how-a-refine-ran.md).
 
 ## Delegations
 
 Calls the maintainer has left to Claude. Each is settled, recorded in its WP as settled by
 Claude, and listed under **Settled for you**.
 
-- **2026-11-23, Yue.** API names, judged by Rules 4 and 5, with no weight on how many names a
-  rename touches ("you make the calls"). It does not cover visual design or a preset named
-  for an experiment. Source: [WP-2300](wp/2300-a-series-declares-each-parameter.md).
-- **2026-11-27, Yue.** Speed-accuracy trades. The level is what the other programs deliver to
-  their users; the esd is the unit an error is read in. Never invent a tighter bar and treat
-  it as his. "rietx should strive for a level of accuracy sufficient for users rather than
-  wasting compute." Now Rule 5, *Arithmetic accuracy*. Source:
-  [WP-2317](wp/2317-a-large-cell-fits-as-fast-as-its-reflections-allow.md).
+- **2026-11-23, Yue.** The names of the series declarations and the rest of the joint call,
+  judged by Rules 4 and 5, with no weight on how many names a rename touches ("you make the
+  calls"). Sessions have since applied it to API names in general; he has not confirmed that
+  reading. Source: [WP-2300](wp/2300-a-series-declares-each-parameter.md),
+  [WP-2305](wp/2305-the-joint-call-speaks-of-patterns.md).
 - **2026-11-22, Yue.** Changes to what a reader receives (printed results, reports,
   diagnostic text, result and report fields) are settled in their PR with a blind check. He
   reads the whole diff once per release. Source: [RELEASING.md](RELEASING.md) step 2.
 - **2026-11-22, Yue.** A row settled by Claude under an explicit delegation of his counts as
   his approval: `approved_by` stays `"maintainer"` and its date is the settlement's. Source:
   [WP-2238](wp/2238-the-decision-funnel.md).
-- **2026-11-29, Yue.** A search heuristic in indexing or structure solution closes on a
-  benchmark of known answers, approved by the generality judge. Source:
+- **2026-10-31, Yue.** Clear-cut pull requests may always be merged. Releases and tags stay
+  his. (recorded here)
+- Speed-accuracy trades (2026-11-27) and the audit's approvals by the generality judge
+  (2026-11-22, 2026-11-29) are written as rules: Rule 5, *Arithmetic accuracy*, and
   [generality.md § The rule](milestones/generality.md#the-rule).
-- **2026-10-31, Yue.** Clear-cut pull requests may always be merged, in any of his
-  repositories. Releases and tags stay his. (recorded here)
 
 ## Standing rulings
 
@@ -93,8 +98,7 @@ Claude, and listed under **Settled for you**.
 
 - **2026-10-23, Yue.** Attention is a cost. A number is a record field, and a diagnostic
   fires only where it tells one fit from another. Its level is the response the reader owes,
-  and the default view prints by level. The caller may set a code's level, but never below an
-  error. Source: [WP-2037 § Decisions](wp/2037-attention-is-a-cost.md).
+  and the default view prints by level. The caller may set a code's level. Source: [WP-2037 § Decisions](wp/2037-attention-is-a-cost.md).
 - **2026-11-21, Yue.** "human attention is the most expensive resource in our workflow". A
   call that more thinking resolves cleanly is settled and not brought. Source:
   [WP-2238](wp/2238-the-decision-funnel.md).
@@ -106,12 +110,9 @@ Claude, and listed under **Settled for you**.
   replacement first. Text a step needs lives where only that step reads it. Source:
   [WP-2238](wp/2238-the-decision-funnel.md).
 - **2026-11-04, Yue.** A warning read off the residual that suggests an opt-in correction is
-  removed. Findability means documentation, with the skill row "as concise as possible". On
-  2026-11-22 `AIR_SCATTER_UNDECLARED` and its siblings went the same way. Source:
+  removed. Findability means documentation, with the skill row "as concise as possible".
+  Source:
   [WP-1944](wp/1944-the-structural-plan-frees-extinction-only-where-declared.md).
-- **2026-11-17, Yue.** A statistic that is never quiet on real patterns runs on demand. It is
-  not an always-printed row and carries no verdict band. Source:
-  [WP-2053](wp/2053-a-split-site-the-data-cannot-tell-says-so.md).
 - **2026-11-30, Yue.** The agent skill states directions without the evidence behind them:
   "Can't we just put the directions in the skill without loads of unused supporting
   evidence". Source: [WP-2008](wp/2008-the-skill-read-against-the-table.md).
@@ -125,25 +126,24 @@ Claude, and listed under **Settled for you**.
   themselves." A default tested on one family belongs in an opt-in set, which waits until a
   demotion needs it (parked 2026-11-22). Source:
   [WP-2020](wp/2020-opt-in-sets-of-bounds-and-defaults-per-scenario.md).
-- **2026-11-03, Yue.** Where the package must choose a default, it keeps one and leaves the
-  alternatives to the caller: "carry by default, but let people set options". The row names
-  the programs that dissent. Source: [the 2003 batch](wp/2003-batch/batch.md).
 - **2026-11-19, Yue.** A newly freed parameter is a cold start and runs the staged plan: "yes,
   default to staged if a new parameter is released, it is a cold start". A re-fit of a model
   already converged runs one stage. The user can see which ran. Source:
   [WP-2224](wp/2224-a-refit-of-a-converged-model-runs-one-stage.md).
 - **2026-10-23, Yue.** Accuracy comes first: "physics and best practice take precedence over
   our existing workflows". A shipped test or workflow is no reason to keep a choice; a proof
-  from physics is. Where practice differs, report its number beside the accurate one.
-  Source: [WP-2002](wp/2002-the-single-fit-actions.md).
+  from physics is. Source: [WP-2002](wp/2002-the-single-fit-actions.md).
 
 ### Names and stored files
 
 - **2026-11-09, Yue.** Atoms are named by label: "labels for everything, and make sure
-  they're unique". Paths, restraints and trajectories key on the label. Duplicate labels are
-  refused. Source: [WP-2121](wp/2121-a-restraint-follows-its-atoms-through-an-edit.md).
+  they're unique". Restraints and series trajectories key on the label, and duplicate labels
+  are refused. Whether parameter dot-paths key on it waits on him. Source:
+  [WP-2121](wp/2121-a-restraint-follows-its-atoms-through-an-edit.md),
+  [WP-2140](wp/2140-every-atom-is-named-by-its-unique-label.md).
 - **2026-11-23, Yue.** A break is a rename whose old name raises naming the new one: "Rename,
-  with refusal". Since 2026-10-28 a rename lands once, in one release. Source:
+  with refusal", given on the joint fit's `hist.` prefix. Since 2026-10-28 a rename lands
+  once, in one release. Source:
   [WP-2300](wp/2300-a-series-declares-each-parameter.md),
   [WP-2062](wp/2062-pawley-is-the-structure-free-default.md).
 - **2026-11-03, Yue.** "old files must always open". A document an older release wrote
@@ -175,10 +175,7 @@ Claude, and listed under **Settled for you**.
 - **2026-10-29, Yue.** A contributor's PR may claim a WP, add a handover entry, tick tasks,
   move `Status:` and record its decisions. Closing the WP stays the maintainer's. Source:
   [/pr-review](../.claude/skills/pr-review/SKILL.md).
-- **2026-10-12, Yue.** A release cut waits for its remaining work and for nothing else.
-  Source: [WP-1954](wp/1954-cut-1-8-0.md).
-- **2026-11-03, Yue.** Symmetry moves from spglib to moyopy "for everything at some point". New
-  symmetry code reads moyopy. Source: [WP-1452](wp/1452-spglib-to-moyo.md).
+- **2026-11-03, Yue.** Symmetry moves from spglib to moyopy "for everything at some point". Source: [WP-1452](wp/1452-spglib-to-moyo.md).
 
 ### Rulebooks that hold their own rulings
 

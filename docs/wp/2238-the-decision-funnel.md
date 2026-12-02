@@ -86,7 +86,10 @@ Each part names its prose cost. "Step-only" means read only by the step that nee
    register holds standing rulings only, about 40 of some 500 markers. A ruling about one
    WP's own options stays in that WP, and a rulebook that states its own rulings gets one
    pointer. The marker test became a test that each quote is found at its source, plus a
-   20 KB cap, since a marker cannot say whether its ruling is standing.
+   20 KB cap, since a marker cannot say whether its ruling is standing. `/wp-handover`
+   step 9 asks for a line when a session receives a standing ruling. It was built before the
+   month-on figures the 2026-11-22 entry waited for, because the maintainer asked for it on
+   2026-12-02.
 3. **Rulebook cleanup → WP-2009.** No input from here: the hindcast measured no gain from
    DESIGN's purpose paragraph in the always-loaded file, so it stays out. Rule 1's "the
    data" becomes "this pattern's data" (a replacement, untested: its case had leaked).
