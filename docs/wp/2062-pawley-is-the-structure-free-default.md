@@ -800,6 +800,12 @@ action 2.
    4201`) reads the flat start, so every phase looks seen. Build a two-phase Pawley plan whose
    first stage frees both cells, one phase absent. If its cell walks before the answer-time
    hold catches it, skip the significance test on an uncarried stage.
+   *Done, no regression (the entry "the first-stage phase-support check is measured", above).*
+   Six cases, three plans each, both trees. The stage-start screen passed every phase: the flat
+   start at 466-3707σ, main's Le Bail seed at 171-1302σ, against a 3σ threshold. No stage held,
+   collapsed or released a phase on either tree. An absent cell drifts 4-6 esd on both trees,
+   which is main's rule for an extracted phase. `pawley_default` gave equal Rwp, iterations and
+   cell in all six. Nothing to change.
 2. The exchange scan's cost and reach in Pawley, which this session did not time: per
    extinction-screen class fit, old tree against new, and the number of exchange clauses on
    Pawley fits of FAP and NAC. Also check the scan on the cross-phase fixture against a dense QR
