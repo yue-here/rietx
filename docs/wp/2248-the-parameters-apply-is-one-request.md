@@ -1,6 +1,6 @@
 # WP-2248 — the Parameters Apply is one request: a `positions` arm on `PATCH /api/params`
 
-Milestone: gui-overhaul · Status: ⬜
+Milestone: gui-overhaul · Status: 🔄 2026-12-02 — claimed by a ghostshift runner
 Depends on: —
 Priority: P2 2026-12-02 — a defect that fires wrongly and costs a user a workaround: a refused position leaves the rest of the Apply landed, so the history gains a node the user did not get whole, and undoing it is a checkout
 
