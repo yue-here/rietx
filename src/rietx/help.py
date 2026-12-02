@@ -1877,18 +1877,6 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "background."
         ),
     ),
-    "BACKGROUND_PEAK_WIDTH_UNAVAILABLE": HelpEntry(
-        title="The hump-width check did not run on this bank",
-        description=(
-            "A declared hump is checked against the narrowest real reflection at its "
-            "position, using the Caglioti width in degrees 2θ. A time-of-flight bank "
-            "states its resolution as σ(d) and γ(d), so the check did not run. The "
-            "constant-wavelength check calls a hump a peak, not a "
-            "background, when it is narrower than several times the instrument's width "
-            "at its position (`HUMP_MIN_WIDTH_MULT`, quoted in the suggestion). Compare "
-            "its width with the reflections near it yourself."
-        ),
-    ),
     "BACKGROUND_SMOOTHING_AT_FLEXIBLE_END": HelpEntry(
         title="Baseline smoothing stopped at its most flexible setting",
         description=(
@@ -3157,7 +3145,10 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "behind it. A free peak improves Rwp whether or not anything is there. "
             "Background peaks are for diffuse or amorphous scattering, whose width comes "
             "from disorder. A real unindexed line needs a second phase. Do not quote the "
-            "peak parameters."
+            "peak parameters. On a time-of-flight bank both widths are µs, the "
+            "instrumental one being the bank's peak at the hump's flight time, and a "
+            "hump given no width keeps the 5.0 default, 5 µs there, which this reports "
+            "too."
         ),
     ),
     "INDEX_ABSTAINED": HelpEntry(

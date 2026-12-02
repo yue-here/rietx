@@ -117,7 +117,7 @@ from ..crystallography.structure_factor import (
     structure_factors_squared,
 )
 from ..crystallography.symmetry import generate_reflections
-from ..schemas.instrument import HUMP_FIELDS, Instrument
+from ..schemas.instrument import HUMP_FIELDS, Instrument, TOFSource
 from ..schemas.pattern import (
     IntensityBasis,
     PatternData,
@@ -1031,6 +1031,43 @@ class CompiledTOFModel:
         expo = math.log(2.0) * (1.0 / xp.maximum(alpha, _MIN_RATE)
                                 + 1.0 / xp.maximum(beta, _MIN_RATE))
         return xp.sqrt(expo ** 2 + fwhm_pv ** 2)
+
+    def instrument_fwhm_us(self, tof, values: dict[str, float]) -> np.ndarray:
+        """The bank's instrumental FWHM in µs at flight times ``tof`` (µs).
+
+        The flight-time twin of
+        :meth:`rietx.model.forward.CompiledModel.instrument_fwhm_deg`, and it
+        answers the same question: how narrow can a real reflection be here?
+        That is the scale a declared hump's width is judged against
+        (``strategy.staged.check_hump_width``).  So it is the **instrument**
+        half only, :meth:`shape_parameters` with ``ip=None`` and no phase's
+        size or strain, for that method's reason: the answer must not depend
+        on which phase one asks about.  On a bank the instrument's peak is the
+        back-to-back exponential pair convoluted with σ(d) and γ(d), so the
+        width is :meth:`peak_fwhm` of all four at the d the flight time maps
+        to, a scale and not a reported width, as the constant-wavelength one
+        is.
+
+        The d comes from the four-term calibration at ``values`` through
+        :meth:`rietx.schemas.instrument.TOFSource.d_from_tof`, which raises a
+        ``ValueError`` where the calibration does not reach that flight time.
+        Where α or β is at or below the compile's own floor
+        :data:`_MIN_RATE`, or γ is negative, the width is ``nan``:
+        :meth:`peak_fwhm` would clamp the rate and return a width of order
+        10¹² µs, against which every hump reads as too narrow.
+
+        Evaluate-only and off the hot path: plain floats in, numpy out.
+        """
+        difc, difa, tzero, difb = (float(v) for v in self.calibration(values))
+        d = TOFSource(difc=difc, difa=difa, tzero=tzero, difb=difb,
+                      two_theta_bank_deg=self.two_theta_bank_deg
+                      ).d_from_tof(np.asarray(tof, dtype=np.float64))
+        alpha, beta, sigma, gamma = (np.asarray(v, dtype=np.float64) for v in
+                                     self.shape_parameters(d, values))
+        width = np.asarray(self.peak_fwhm(alpha, beta, sigma, gamma),
+                           dtype=np.float64)
+        bad = (alpha <= _MIN_RATE) | (beta <= _MIN_RATE) | (gamma < 0.0)
+        return np.where(bad, np.nan, width)
 
     # ------------------------------------------------------------------
     # the shared diagnostics' small surface

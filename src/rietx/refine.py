@@ -165,7 +165,6 @@ from .report.schemas import (
 )
 from .report.tof import (
     _tof_absorption_diagnostics,
-    _tof_background_peak_diagnostics,
     _tof_intensity_basis_diagnostics,
 )
 from .schemas.common import Diagnostic, Parameter, Provenance, check_mode
@@ -8529,14 +8528,21 @@ def _guard_diagnostics(guard) -> list[Diagnostic]:
         ))
     for finding in guard.narrow_humps:
         msg = str(finding)
+        # ``detail`` is a bank hump at the schema's default width, which no
+        # fit narrowed: say so, and ask for the width (#1548 round 6)
+        what = (finding.detail
+                or "has narrowed towards the instrumental resolution")
         out.append(Diagnostic(
             level="warning", code="HUMP_TOO_NARROW",
             where=list(finding.paths), value=finding.value,
-            message=f"The declared background peak {msg} has narrowed "
-                    "towards the instrumental resolution.",
-            suggestion="Add a second phase for a real unindexed line, or read "
-                       "the unmatched-peak report in the FitReport's Layer 0. "
-                       "Do not report these peak parameters as measured.",
+            message=f"The declared background peak {msg} {what}.",
+            suggestion=("Give the hump's fwhm in µs, the feature's width read "
+                        "off the pattern, and free it in a stage. Until then "
+                        "do not report these peak parameters as measured."
+                        if finding.detail else
+                        "Add a second phase for a real unindexed line, or read "
+                        "the unmatched-peak report in the FitReport's Layer 0. "
+                        "Do not report these peak parameters as measured."),
         ))
     for finding in guard.background_correlations:
         msg = str(finding)
@@ -10630,9 +10636,6 @@ def _build_result(model: AnyCompiledModel, table: ParameterTable,
     # same reason as above: nothing else in the result says it was unavailable
     # rather than measured at zero.
     diagnostics = diagnostics + _capillary_offset_diagnostics(model, table)
-
-    # The background-peak width guard, and — on a bank — that it abstained.
-    diagnostics = diagnostics + _tof_background_peak_diagnostics(model)
 
     # Surface-roughness regime fences (WP-0502): whether the fitted range can
     # see the correction at all, and whether it left its derivation's domain.

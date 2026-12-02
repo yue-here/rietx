@@ -1371,31 +1371,95 @@ def test_a_humps_units_are_stated_for_a_bank():
         assert "about one channel" not in text
 
 
-def test_a_hump_on_a_bank_says_the_width_guard_did_not_run():
-    """Items 4 and 16.  The hump-width guard compares against a Caglioti
-    width in deg 2θ, which a bank does not have, so it abstains there and
-    says so at info, naming the hump; with no hump it is silent."""
+def _bank_with_hump(**fwhm):
+    """The synthetic bank with one hump at 20 000 µs, compiled, and the
+    values its table decodes; ``fwhm=`` gives the width, absent keeps the
+    schema's default."""
     from rietx.model.forward_tof import compile_tof_model
-    from rietx.report.tof import _tof_background_peak_diagnostics
 
     ins = bank()
-    ins.extra_components = [HumpComponent(position=P(value=20000.0))]
-    got = _tof_background_peak_diagnostics(
-        compile_tof_model(silicon(), ins, _blank_bank()))
-    assert [(d.code, d.level) for d in got] == [
-        ("BACKGROUND_PEAK_WIDTH_UNAVAILABLE", "info")]
-    assert got[0].where == ["instrument.extra_components.0.fwhm"]
-    assert TOF_NOT_EVALUATED in got[0].message
-    # #1548 round 5, item 5: the suggestion asks for the comparison in µs, so
-    # the message does not say the two widths cannot be compared
-    assert "common unit" not in got[0].message
-    assert "narrowest" in got[0].suggestion
-    # the constant-wavelength guard's own factor, quoted from the constant
-    # (#1548 round-2 item 6), so the two cannot drift
-    from rietx.strategy.staged import HUMP_MIN_WIDTH_MULT
-    assert f"{HUMP_MIN_WIDTH_MULT:g} times" in got[0].suggestion
-    assert _tof_background_peak_diagnostics(
-        compile_tof_model(silicon(), bank(), _blank_bank())) == []
+    kw = {"fwhm": P(value=fwhm["fwhm"])} if "fwhm" in fwhm else {}
+    ins.extra_components = [HumpComponent(position=P(value=20000.0), **kw)]
+    structure = silicon()
+    table = ParameterTable(structure, ins)
+    model = compile_tof_model(structure, ins, _blank_bank())
+    return table, model, {e.path: e.value for e in table.entries}
+
+
+def test_a_banks_instrument_width_is_its_own_peak_with_no_sample_term():
+    """#1548 round 5, follow-up 4.  The width a bank's hump is judged against
+    is the bank's instrument peak at the hump's flight time:
+    ``peak_fwhm`` of α, β, σ, γ at the d that flight time maps to, with no
+    phase's size or strain, as the constant-wavelength guard's
+    ``instrument_fwhm_deg`` carries none.  Where a rate is at the compile's
+    floor the width is ``nan``, never the ~1e12 µs a clamped rate gives."""
+    from rietx.model.forward_tof import _MIN_RATE
+
+    table, model, values = _bank_with_hump()
+    t = 20000.0
+    d = (t - TZERO_GEN) / DIFC_GEN
+    want = float(model.peak_fwhm(*model.shape_parameters(np.asarray(d), values)))
+    got = float(model.instrument_fwhm_us(t, values))
+    assert got == pytest.approx(want, rel=1e-12)
+    assert 60.0 < got < 80.0        # σ = √300·d ≈ 29 µs dominates here
+    # a sample width moves the phase's peak, never the instrument's
+    sized = dict(values, **{"phases.0.lor_size": 0.05})
+    assert float(model.instrument_fwhm_us(t, sized)) == got
+    assert float(model.peak_fwhm(*model.shape_parameters(
+        np.asarray(d), sized, 0))) > got
+    flat = dict(values, **{"instrument.source.profile_tof.alpha0": 0.0,
+                           "instrument.source.profile_tof.alpha1": 0.0})
+    assert _MIN_RATE > 0.0 and np.isnan(model.instrument_fwhm_us(t, flat))
+
+
+def test_the_hump_width_guard_runs_on_a_bank_in_microseconds():
+    """#1548 round 5, follow-up 4: ``HUMP_TOO_NARROW`` fires on a bank whose
+    hump is under ``HUMP_MIN_WIDTH_MULT`` instrument widths, the finding in
+    µs; a hump twice over the bar stays silent (the positive arm); and a hump
+    at a flight time the calibration does not reach is skipped, not
+    raised."""
+    from rietx.strategy.staged import HUMP_MIN_WIDTH_MULT, check_hump_width
+
+    _t, model, values = _bank_with_hump()
+    gamma = float(model.instrument_fwhm_us(20000.0, values))
+
+    table, model, _v = _bank_with_hump(fwhm=0.5 * HUMP_MIN_WIDTH_MULT * gamma)
+    found = check_hump_width(table, model)
+    assert [f.code for f in found] == ["HUMP_TOO_NARROW"]
+    assert found[0].paths == ("instrument.extra_components.0.fwhm",)
+    assert found[0].value == pytest.approx(0.5 * HUMP_MIN_WIDTH_MULT)
+    assert "µs" in str(found[0]) and "°" not in str(found[0])
+    assert found[0].detail == ""            # a width given, not the default
+
+    table, model, _v = _bank_with_hump(fwhm=2.0 * HUMP_MIN_WIDTH_MULT * gamma)
+    assert check_hump_width(table, model) == []
+
+    table, model, values = _bank_with_hump(fwhm=1.0)
+    for entry in table.entries:
+        if entry.path == "instrument.extra_components.0.position":
+            entry.value = TZERO_GEN - 100.0          # before T0: d < 0
+    assert check_hump_width(table, model) == []
+
+
+def test_a_bank_hump_left_at_the_default_width_is_reported():
+    """#1548 round 6, follow-up 2: a bank's hump given no width keeps the
+    schema's 5.0, read as 5 µs, which nothing warned about.  The same guard
+    reports it, and the diagnostic says the width is the default and asks for
+    it, rather than saying the hump narrowed."""
+    from rietx.refine import _guard_diagnostics
+    from rietx.strategy.staged import GuardReport, check_hump_width
+
+    table, model, values = _bank_with_hump()
+    assert values["instrument.extra_components.0.fwhm"] == 5.0
+    found = check_hump_width(table, model)
+    assert [f.code for f in found] == ["HUMP_TOO_NARROW"]
+    assert "default width" in found[0].detail
+    diag, = _guard_diagnostics(GuardReport(narrow_humps=found))
+    assert (diag.code, diag.level) == ("HUMP_TOO_NARROW", "warning")
+    assert "default width, 5.0, which a time-of-flight bank reads as 5 µs" \
+        in diag.message
+    assert "narrowed" not in diag.message
+    assert diag.suggestion.startswith("Give the hump's fwhm in µs")
 
 
 def test_a_banks_size_pair_is_registered_in_the_unit_it_holds():
