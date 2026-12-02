@@ -399,7 +399,10 @@ keyed by index, which a reordered phase silently breaks).
   reruns green.. The bit-identity
   goldens pass, slow rows included (15 passed), so the per-phase refactor moves
   no number of a fit without a Pawley phase. Reader output is unchanged against
-  the merge-base. The mixed probe's
+  the merge-base. CI's fast suite then failed four tests that the nearby files did not
+  reach (run 46801062188). The new Theory heading joined the `lebail_pawley` feature
+  in `features.py`. The format pin in `test_project.py` moved to 1.7. The skill's
+  `references/api.md` was regenerated. The mixed probe's
   Jacobian agrees with finite differences to 3e-3 relative, the bar the Pawley
   test already uses. One mixed fit of 4 250 points takes about half a second.
 
