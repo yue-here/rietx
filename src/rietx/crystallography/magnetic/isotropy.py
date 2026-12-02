@@ -203,12 +203,14 @@ from .operators import (
 
 #: What :func:`~.operators.identify` can raise when spglib declines a group.
 #: It documents a ``ValueError``, and that is what it raises while spglib is in
-#: its own default (deprecated) error mode.  **spgrep sets
-#: ``spglib.error.OLD_ERROR_HANDLING = False`` at import** (spgrep 0.7.0,
-#: ``__init__.py``), after which spglib *raises* where it returned ``None`` and
-#: the same call leaks a ``SpglibError`` instead — so anything that catches a
-#: refusal has to catch both.  See ``tests/test_magnetic_isotropy.py``, which
-#: pins the leak, and the M-7 report.
+#: its own default (deprecated) error mode.  In spglib's raise mode
+#: (``spglib.error.OLD_ERROR_HANDLING = False``, or ``SPGLIB_OLD_ERROR_HANDLING=0``
+#: in the environment) spglib *raises* where it returned ``None``, and the same
+#: call leaks a ``SpglibError`` instead — so anything that catches a refusal has
+#: to catch both.  spgrep 0.7-0.8 entered that mode at import; 0.9.0 no longer
+#: imports spglib (WP-2323), and spglib announces raise mode as its only mode in
+#: 3.0.  See ``tests/test_magnetic_isotropy.py``, which pins the leak, and the
+#: M-7 report.
 IDENTIFY_REFUSALS: tuple[type[BaseException], ...] = (ValueError,)
 try:  # pragma: no cover - present in every spglib this package supports
     from spglib.error import SpglibError as _SpglibError

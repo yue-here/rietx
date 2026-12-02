@@ -82,17 +82,18 @@ if os.environ.get("PYTEST_XDIST_WORKER"):
 
 @pytest.fixture(autouse=True)
 def _spglib_error_mode_is_not_a_shared_global():
-    """Put back the error mode an imported oracle changes under everyone's feet.
+    """Put back the error mode a test or an import changes under everyone's feet.
 
-    ``spgrep/__init__.py`` (0.7.0) sets ``spglib.error.OLD_ERROR_HANDLING =
-    False`` when it is imported, and it is imported *inside* the oracle tests of
-    ``tests/test_magnetic_irreps.py``.  From that point on, in that xdist
-    worker, spglib **raises** where it used to return ``None``, so
+    ``spglib.error.OLD_ERROR_HANDLING`` is process-global.  While it is
+    ``False`` spglib **raises** where it used to return ``None``, so
     ``crystallography.magnetic.operators.identify()`` — which reads the
     ``None`` — leaks a ``SpglibError`` instead of the ``ValueError`` it
-    documents.  Tests in two other files then fail or pass according to how
-    ``-n auto`` happened to deal them: measured 2026-09-06, three failures on
-    worker gw4 and none anywhere else, and green in every serial run.
+    documents.  spgrep 0.7-0.8 set it ``False`` at import, inside the oracle
+    tests of ``tests/test_magnetic_irreps.py``, and tests in two other files
+    then failed or passed according to how ``-n auto`` happened to deal them:
+    measured 2026-09-06, three failures on worker gw4 and none anywhere else,
+    and green in every serial run.  spgrep 0.9.0 no longer imports spglib
+    (WP-2323), but a test that sets the flag by hand still needs it put back.
 
     Restoring the flag per test is the suite-wide half of the fix; the other
     half is that a caller should catch both (see
@@ -101,12 +102,13 @@ def _spglib_error_mode_is_not_a_shared_global():
 
     It **sets** spglib's own default rather than preserving whatever it finds
     (Yue's review of #389).  The two are not the same: a collection-time import
-    of spgrep — a conftest, a module-scope import in a test file, a plugin —
-    happens before any fixture runs, so "restore what I found" would preserve
-    the broken mode for the whole worker and every test would run in the state
-    this fixture exists to prevent.  ``True`` is what spglib itself defaults to,
-    so a test that says nothing about the mode gets spglib's documented one; a
-    test that wants the other mode sets it and is restored here.
+    that flips it happens before any fixture runs, so "restore what I found"
+    would preserve the flipped mode for the whole worker.  ``True`` is what
+    spglib itself defaults to, so a test that says nothing about the mode gets
+    spglib's documented one; a test that wants the other mode sets it and is
+    restored here.  The ``SPGLIB_OLD_ERROR_HANDLING`` environment variable
+    outranks the attribute and is not touched here: :func:`spglib_raise_mode`
+    sets it through ``monkeypatch``, which undoes it.
     """
     import spglib.error
 
@@ -114,6 +116,36 @@ def _spglib_error_mode_is_not_a_shared_global():
     spglib.error.OLD_ERROR_HANDLING = True
     yield
     spglib.error.OLD_ERROR_HANDLING = before
+
+
+@pytest.fixture
+def spglib_raise_mode(monkeypatch):
+    """Run the test with spglib **raising** ``SpglibError`` where it returns ``None``.
+
+    spglib 2.8 reads its error mode on every call, from the
+    ``SPGLIB_OLD_ERROR_HANDLING`` environment variable before the
+    ``spglib.error.OLD_ERROR_HANDLING`` attribute, and announces raise mode as
+    its only mode in 3.0.  So a caller's shell can put rietx in this mode, and
+    no in-process reset undoes it.  Every refusal rietx authors over a spglib
+    call has to read the same in both modes (#389 §2, WP-2323).
+
+    The fixture first shows a raw spglib call raising, so a spglib that stops
+    honouring the variable fails here rather than letting the test pass in
+    the legacy mode it was meant to leave.
+    """
+    import spglib
+    import spglib.error
+
+    monkeypatch.setenv("SPGLIB_OLD_ERROR_HANDLING", "0")
+    edge = 1e-4      # Å: the degenerate cell of Yue's review of #389
+    degenerate = ([[edge, 0.0, 0.0], [0.0, edge, 0.0], [0.0, 0.0, edge]],
+                  [[0.0, 0.0, 0.0]], [1])
+    try:
+        spglib.get_symmetry_dataset(degenerate, symprec=1e-5)
+    except spglib.error.SpglibError:
+        return
+    pytest.fail("spglib did not raise under SPGLIB_OLD_ERROR_HANDLING=0: "
+                "the raise-mode guard tests would pass in the legacy mode")
 
 
 #: The one ``--dist`` that honours ``@pytest.mark.xdist_group``.  ``load``

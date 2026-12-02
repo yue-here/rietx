@@ -86,6 +86,7 @@ from ..schemas.common import Diagnostic
 from ..schemas.indexing import CellCandidate, LeBailValidation, PeakList
 from ..schemas.instrument import Instrument
 from ..schemas.pattern import PatternData, require_two_theta
+from ..schemas.results import require_two_theta_grid
 from ..schemas.structure import DUMMY_SPECIES, Structure, lebail_scaffold
 from .fom import lattice_group
 
@@ -572,6 +573,9 @@ def validate_by_lebail(candidate: CellCandidate, data: PatternData,
     extra: dict = {}
     if screen is not None and screen.absent is not None:
         absent_tt = screen.absent_two_theta
+        # each absent line's reflection, built where its position is: the
+        # screen's merged line carries its first member's hkl (WP-2329)
+        absent_hkl = [tuple(int(v) for v in h) for h in screen.hkl[screen.absent]]
         extra = dict(
             predicted_but_absent_uncancellable=screen.n_absent_uncancellable,
             predicted_but_absent_uncancellable_in_window=(
@@ -583,11 +587,16 @@ def validate_by_lebail(candidate: CellCandidate, data: PatternData,
                 if screen.n_lines_in_window else None))
     else:
         positions = np.array([r.two_theta for r in rows], dtype=np.float64)
-        absent_tt, _ratio = absent_reflections(
-            np.asarray(result.two_theta), np.asarray(result.y_obs),
+        # the mask, so each verdict keeps its row and the row its hkl
+        bad, _ratio = absent_mask(
+            require_two_theta_grid(result, "validate_by_lebail()"),
+            np.asarray(result.y_obs),
             np.asarray(result.y_background), np.asarray(result.sigma),
             positions, predicted_fwhm(positions, ref.fitted_instrument),
-            k_sigma=k_sigma) if len(positions) else ([], [])
+            k_sigma=k_sigma) if len(positions) else (np.zeros(0, dtype=bool), None)
+        absent_tt = [float(v) for v in positions[bad]]
+        absent_hkl = [(int(r.h), int(r.k), int(r.l))
+                      for r, b in zip(rows, bad, strict=True) if b]
 
     layer0 = build_layer0(result)
     unmatched = [u.two_theta for u in layer0.unmatched
@@ -598,6 +607,7 @@ def validate_by_lebail(candidate: CellCandidate, data: PatternData,
         predicted_but_absent=len(absent_tt),
         unmatched_observed=len(unmatched),
         predicted_but_absent_two_theta=[round(v, 4) for v in absent_tt],
+        predicted_but_absent_hkl=absent_hkl,
         unmatched_observed_two_theta=[round(float(v), 4) for v in unmatched],
         status=result.status, n_stages=len(result.stages),
         mode=VALIDATION_MODE, **extra)
