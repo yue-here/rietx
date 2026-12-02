@@ -2177,9 +2177,11 @@ def test_the_capability_flag_is_derived_from_the_fields():
     # ``Phase.distortion_modes``, in the same number, and WP-1944's optional
     # ``Phase.extinction`` 0.61, which WP-1419 C2's ``Phase.parent_cell`` shares,
     # and WP-2107's ``Phase.peak_equations`` and ``Instrument.peak_equations`` 0.62,
-    # and WP-1814's ``RigidBody.zmatrix``, also 0.62,
-    # and the time-of-flight profile, spectrum and corrections (issue #193) in the same number.
-    assert caps.schema_version == "0.62"
+    # and the time-of-flight profile, spectrum and corrections (issue #193, #1548) 0.63,
+    # the first change after 1.13.0 shipped 0.62,
+    # and WP-2329's ``LeBailValidation.predicted_but_absent_hkl`` in the same number,
+    # and WP-1814's ``RigidBody.zmatrix`` and ``SeriesResult.dihedral_paths`` in the same number.
+    assert caps.schema_version == "0.63"
 
 
 def test_every_moment_dof_has_a_help_entry():
