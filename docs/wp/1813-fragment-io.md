@@ -91,7 +91,10 @@ optional extra is installed. This is chunk R12 of issue #561, sized M.
     Python 3.12, numpy 2.5.5): 79 passed with RDKit 2026.09.3; without RDKit
     67 passed, 12 skipped. On `origin/main`'s `src` the 14 new tests fail,
     each on an `AttributeError` (no `from_smiles`; one, no
-    `SMILES_FORCE_FIELDS`), and main's 65 pass. The floor: under
+    `SMILES_FORCE_FIELDS`), and main's 65 pass. Workstation fast run on
+    3c368d960 (`-m "not slow" -n 8 --dist loadgroup`, the workstation's
+    `rietx-py312` venv without RDKit, tree on `PYTHONPATH`, Linux x86_64):
+    16723 passed, 317 skipped, 31 xfailed, 0 failed in 485 s. The floor: under
     numpy 2.5.5 the 2023.9.1, 2023.9.6 and 2024.3.1 wheels segfault on
     import, and 2024.3.2 passes the 14 SMILES tests. `audit_delta`: no row
     changed. `reader_output`: unchanged. Benzene's C–C bonds span 0.017 Å
