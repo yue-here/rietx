@@ -91,8 +91,10 @@ References
 
 from __future__ import annotations
 
+from collections import deque
 from dataclasses import dataclass, field
 from fractions import Fraction
+from math import lcm
 
 import numpy as np
 
@@ -819,7 +821,30 @@ def lattice_cosets(basis) -> tuple[tuple[int, int, int], ...]:
 
     Enumerated by class rather than by a fundamental-domain test, so a transform
     with negative entries — which is what a database setting routinely gives,
-    to keep a frame right-handed — is handled without a sign convention.
+    to keep a frame right-handed — is handled without a sign convention.  Two
+    integer vectors are one class when P⁻¹·(v − w) is integral, and the test is
+    exact: P⁻¹ over ``Fraction``, scaled by the lcm N of its denominators, so a
+    class is ``(N·P⁻¹·v) mod N`` in integers (issue #1826; a float key rounded
+    to 1/720 cannot tell two classes apart once |det P| is large, and a key
+    built from :func:`~.isotropy._fraction_inverse`'s floats is not exact).
+
+    **The order is kept, and it decides the child cell** (D94, issue #1826).
+    (0, 0, 0) comes first, then each class's first vector in a shortest-first
+    walk: cubes of half-width 1, 2, … up to 8, each in (|v|², v) order.  The
+    child positions are wrapped mod 1, so a representative never moves an atom,
+    but the order decides which entry represents each child orbit
+    (:func:`_child_positions` → :func:`_partition_into_child_orbits`), and so the
+    child atoms' coordinates and labels: every child cell this function built
+    before #1826 comes out identical.  The half-width 8 is that walk's cost cap,
+    not a size limit.  A class the walk does not reach (a child cell 18 or more
+    parent cells long on one axis) is completed from the finite group ℤ³/L_child
+    itself, by a breadth-first walk over steps ±eᵢ, which visits each class once
+    (O(|det P|)) and gives it a shortest-L1 representative; those follow the
+    walk's in (|v|², v) order.  A breadth-first walk rather than the Hermite
+    normal form of P because it reuses the exact class key, so its count of the
+    group is independent of how P was factored, and a count that differs from
+    |det P| is a contradiction (the child lattice is not inside ℤ³), refused,
+    never a search that ran out.
 
     **|det P| must be a whole number**, and a fraction is refused by name
     (issue #612).  A primitive cell of the magnetic lattice of a centred parent
@@ -828,7 +853,6 @@ def lattice_cosets(basis) -> tuple[tuple[int, int, int], ...]:
     enumerate — the old ``round`` made the count 0, the list empty, and the
     child phase failed later as "has no atoms".
     """
-    inverse = _isotropy._fraction_inverse(basis)
     det = _exact_det(basis)
     if det == 0 or det.denominator != 1:
         raise ValueError(
@@ -837,6 +861,14 @@ def lattice_cosets(basis) -> tuple[tuple[int, int, int], ...]:
             f"parent cells, so the integer lattice modulo the child lattice is "
             f"not a set of cosets this function can list")
     want = int(det)
+    inverse = _isotropy._exact_inverse(basis)
+    scale = lcm(*(v.denominator for row in inverse for v in row))
+    rows = [[int(v * scale) for v in row] for row in inverse]
+
+    def key(vector) -> tuple[int, int, int]:
+        return tuple((r[0] * vector[0] + r[1] * vector[1] + r[2] * vector[2]) % scale
+                     for r in rows)
+
     seen: dict[tuple[int, ...], tuple[int, int, int]] = {}
     span = 1
     while len(seen) < want and span <= 8:
@@ -846,17 +878,33 @@ def lattice_cosets(basis) -> tuple[tuple[int, int, int], ...]:
         box = [tuple(int(v) - span for v in n)
                for n in np.ndindex(2 * span + 1, 2 * span + 1, 2 * span + 1)]
         for vector in sorted(box, key=lambda v: (sum(c * c for c in v), v)):
-            key = tuple(int(round(v * 720)) % 720
-                        for v in (inverse @ np.array(vector, dtype=np.float64)) % 1.0)
-            seen.setdefault(key, vector)
+            seen.setdefault(key(vector), vector)
             if len(seen) == want:
                 break
         span += 1
-    if len(seen) != want:                    # pragma: no cover - |det P| <= 8^3
+    if len(seen) == want:
+        return tuple(seen.values())
+    group = {key((0, 0, 0)): (0, 0, 0)}
+    queue = deque([(0, 0, 0)])
+    steps = [tuple(s if j == i else 0 for j in range(3)) for i in range(3) for s in (1, -1)]
+    while queue and len(group) <= want:
+        here = queue.popleft()
+        for step in steps:
+            there = (here[0] + step[0], here[1] + step[1], here[2] + step[2])
+            if (k := key(there)) not in group:
+                group[k] = there
+                queue.append(there)
+    if len(group) != want:
         raise ValueError(
-            f"lattice_supercell(): found {len(seen)} integer lattice cosets of "
-            f"the child lattice where |det P| = {want} demands that many")
-    return tuple(seen.values())
+            f"lattice_cosets(): the integer lattice modulo the child lattice "
+            f"{_transform_string(basis)!r} has "
+            f"{f'more than {want}' if queue else len(group)} classes where "
+            f"|det P| = {want}: the child lattice is not a sublattice of the "
+            f"parent's integer lattice, so its cosets are not |det P| translations "
+            f"of the conventional cell")
+    rest = sorted((v for k, v in group.items() if k not in seen),
+                  key=lambda v: (sum(c * c for c in v), v))
+    return tuple(seen.values()) + tuple(rest)
 
 
 def _exact_det(basis) -> Fraction:
