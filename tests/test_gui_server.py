@@ -3170,6 +3170,86 @@ def test_a_series_member_has_curves_of_its_own(series):
     assert status == 404 and payload["error"]["where"] == ["index"]
 
 
+def test_the_map_puts_every_member_on_one_grid(series, monkeypatch):
+    """WP-2243 task 7: the Map's route serves each staged member's counts as a
+    row, and each fitted member's Δ/σ beside them, read off the same
+    ``curve_arrays`` the per-pattern plot uses. The ramp's members share their
+    channels, so the grid is theirs and each cell holds one channel: the rows
+    are the files' own numbers, bit for bit."""
+    session, client, _ = series
+    entry = session._series_run
+    got = _packed(client, "/api/series/map")
+    head, arrays = got.header, got.arrays
+    n, m = head["n_rows"], head["n_cols"]
+    data = entry["data"]
+    assert (n, m) == (3, len(data[0].tt()))
+    assert head["labels"] == ["T300", "T400", "T500"] and head["x"] == [300.0, 400.0, 500.0]
+    assert head["axis"] == "T" and head["fitted"] == [True] * 3 and head["running"] is False
+    np.testing.assert_array_equal(arrays["two_theta"], data[0].tt())
+    obs, diff = arrays["obs"].reshape(n, m), arrays["diff"].reshape(n, m)
+    for k, row in enumerate(entry["result"].entries):
+        res = entry["runner"].results_[k]
+        np.testing.assert_array_equal(obs[row.index], data[row.index].y())
+        at = np.searchsorted(data[row.index].tt(), res.two_theta)
+        np.testing.assert_array_equal(diff[row.index][at], _residuals(res)["delta"])
+        # a channel the fit did not keep has no difference, never a zero
+        assert np.isnan(np.delete(diff[row.index], at)).all()
+        assert head["rwp"][row.index] == row.statistics.rwp
+
+    # before a run the counts alone: the series' pre-visualisation
+    monkeypatch.setattr(session, "_series_run", None)
+    before = _packed(client, "/api/series/map")
+    assert before.header["fitted"] == [False] * 3 and "diff" not in before.arrays
+    np.testing.assert_array_equal(before.arrays["obs"], arrays["obs"])
+    monkeypatch.setattr(session, "_series_run", entry)
+
+    # an edit after the run (here the order) drops every row's difference, so
+    # one pattern's misfit is never drawn over another's counts
+    from rietx.gui.series import SeriesSetup
+
+    setup = session._series
+    monkeypatch.setattr(session, "_series", SeriesSetup(
+        members=setup.members[::-1], carry=setup.carry, refit=setup.refit,
+        direction=setup.direction, x_label=setup.x_label))
+    edited = _packed(client, "/api/series/map")
+    assert edited.header["fitted"] == [False] * 3
+    assert edited.header["labels"] == ["T500", "T400", "T300"]
+
+
+def test_the_map_grid_merges_members_that_disagree():
+    """Two steps and two ranges go onto one uniform grid over both, at the finer
+    step; a cell holds the mean of the channels in it; past the cell budget,
+    neighbouring columns merge and the means still add up."""
+    from rietx.gui.series import binned, map_grid
+
+    fine, coarse = np.arange(10.0, 20.0001, 0.01), np.arange(15.0, 30.0001, 0.02)
+    grid, edges = map_grid([fine, coarse], 2)
+    assert grid[0] == 10.0 and abs(grid[-1] - 30.0) < 1e-9
+    np.testing.assert_allclose(np.diff(grid), 0.01, atol=1e-9)
+    assert len(edges) == len(grid) + 1
+    y = np.arange(len(coarse), dtype=float)
+    cells = binned(coarse, y, edges)
+    # every channel lands in exactly one cell, and no cell outside its span has one
+    assert np.nansum(cells) == y.sum() and np.isnan(cells[grid < 14.99]).all()
+
+    same, same_edges = map_grid([fine, fine.copy()], 2)
+    np.testing.assert_array_equal(same, fine)
+    np.testing.assert_array_equal(binned(fine, fine, same_edges), fine)
+
+    merged, merged_edges = map_grid([fine, fine], 2, cells=500)
+    assert 2 * len(merged) <= 500 + 2
+    ones = binned(fine, np.ones_like(fine), merged_edges)
+    np.testing.assert_array_equal(ones, 1.0)
+    assert merged_edges[0] == same_edges[0] and merged_edges[-1] == same_edges[-1]
+
+
+def test_the_map_needs_a_staged_series(blank, tmp_path, pattern_file):
+    session, client = blank
+    _open(session, tmp_path / "lone.rex", pattern_file)
+    status, payload = client.get("/api/series/map")
+    assert status == 409 and payload["error"]["code"] == "NO_SERIES"
+
+
 def test_a_failed_pattern_does_not_shift_the_members_after_it(series, monkeypatch):
     """``results_``/``trees_`` skip a failed pattern and the staged members do
     not, so the routes find a member through its entry's ``SeriesEntry.index``
@@ -3194,6 +3274,49 @@ def test_a_failed_pattern_does_not_shift_the_members_after_it(series, monkeypatc
     np.testing.assert_array_equal(got.arrays["two_theta"], entry["data"][2].tt())
     status, tree = client.get("/api/series/history?index=1")
     assert status == 200 and (tree["index"], tree["label"]) == (2, member["label"])
+
+    # ``pattern`` addresses the place in the series, never the entry, so the
+    # failed member is drawn alone and the one after it keeps its fit
+    alone = _packed(client, "/api/series/curves?pattern=1")
+    assert alone.header["fitted"] is False and alone.header["label"] == entry["members"][1]["label"]
+    assert "y_calc" not in alone.arrays
+    after = _packed(client, "/api/series/curves?pattern=2")
+    assert after.header["fitted"] is True
+    np.testing.assert_array_equal(after.arrays["two_theta"][after.arrays["fitted"]],
+                                  runner.results_[2].two_theta)
+
+
+def test_a_series_member_is_drawn_by_its_place_before_during_and_after_a_run(series):
+    """WP-2243: ``?pattern=`` serves any member of a list by its place. The
+    staged list draws from the file with no fit; the run's list draws each
+    reported-chain fit from the moment ``on_result`` hands it over, which a
+    live entry stands in for here."""
+    session, client, _ = series
+    entry = session._series_run
+    staged = _packed(client, "/api/series/curves?pattern=1&of=staged")
+    assert staged.header["fitted"] is False and staged.header["label"] == "T400"
+    np.testing.assert_array_equal(staged.arrays["two_theta"], entry["data"][1].tt())
+    assert "y_calc" not in staged.arrays
+    done = _packed(client, "/api/series/curves?pattern=1")
+    assert done.header["fitted"] is True
+    np.testing.assert_array_equal(done.arrays["y_calc"],
+                                  _packed(client, "/api/series/curves?index=1").arrays["y_calc"])
+
+    # mid-run: only the fits that have landed carry a curve, and the live run
+    # outranks the last record
+    session._series_live = {**{k: entry[k] for k in ("members", "data", "limits")},
+                            "results": {0: entry["runner"].results_[0]}}
+    try:
+        assert _packed(client, "/api/series/curves?pattern=0").header["fitted"] is True
+        assert _packed(client, "/api/series/curves?pattern=1").header["fitted"] is False
+    finally:
+        session._series_live = None
+
+    status, payload = client.get("/api/series/curves?pattern=9")
+    assert status == 404 and payload["error"]["where"] == ["pattern"]
+    status, payload = client.get("/api/series/curves?pattern=9&of=staged")
+    assert status == 404 and payload["error"]["where"] == ["pattern"]
+    assert client.get("/api/series/curves?pattern=0&of=both")[0] == 400
 
 
 def test_the_series_answer_carries_the_trace_it_is_scrubbed_along(series):
@@ -3958,6 +4081,92 @@ def test_a_series_of_one_pattern_is_refused_as_a_fit(blank, tmp_path,
     assert status == 409, payload
     assert payload["error"]["code"] == "NO_SERIES"
     assert "at least two patterns" in payload["error"]["message"]
+    # …and so is a first fit, which only ever starts one
+    status, payload = client.post("/api/run", {"kind": "series_first"})
+    assert status == 409 and payload["error"]["code"] == "NO_SERIES", payload
+
+
+def test_a_first_fit_seeds_the_series_from_its_result(blank, tmp_path,
+                                                      series_files, state_dir):
+    """WP-2243 task 9: the walk's first pattern fitted alone, under the
+    project's plan, without moving the project; the series then starts from
+    its refined models, until the walk starts elsewhere or the model moves."""
+    session, client = blank
+    project = _open(session, tmp_path / "first.rex", series_files[0])
+    head = project.refinement._head_id
+    tokens = []
+    for path in series_files:
+        status, staged = client.upload("pattern", path.read_bytes(),
+                                       filename=path.name)
+        assert status == 200, staged
+        tokens.append(staged["upload"])
+    assert client.put("/api/series", {
+        "patterns": [{"upload": t, "x": 300.0 + 100 * i, "label": f"T{300 + 100 * i}"}
+                     for i, t in enumerate(tokens)]})[0] == 200
+
+    first = client.get("/api/series")[1]["first_fit"]
+    # the project's own pattern is the ramp's first, so Refinement fits it
+    assert first["at"] == 0 and first["own"] is True and first["fit"] is None
+    assert first["phases"] == [ph.name for ph in project.refinement.structure.phases]
+
+    status, run = client.post("/api/run", {"kind": "series_first", "plan": SERIES_PLAN})
+    assert status == 200 and run["run"]["kind"] == "series_first", run
+    assert run["run"]["name"] == "T300"
+    state = _wait_idle(client)
+    assert state["run"]["status"] == "converged", state
+    # the node is in the member's own tree, not the project's
+    assert state["run"]["node_id"] is None
+    assert project.refinement._head_id == head
+    fit = client.get("/api/series")[1]["first_fit"]["fit"]
+    held = session._series_first["result"]
+    assert fit["label"] == "T300" and fit["stale"] is None
+    assert fit["rwp"] == held.statistics.rwp
+    assert fit["iterations"] == sum(s.n_iterations for s in held.stages) > 0
+    # the Pattern graph draws the staged first pattern with this fit
+    drawn = _packed(client, "/api/series/curves?pattern=0&of=staged")
+    assert drawn.header["fitted"] is True and drawn.header["first_fit"] is True
+    assert "y_calc" not in _packed(client, "/api/series/curves?pattern=1&of=staged").arrays
+
+    # the series starts from the first fit's refined models
+    status, _ = client.post("/api/series/run", {"plan": SERIES_PLAN})
+    assert status == 200
+    assert _wait_idle(client)["run"]["status"] == "completed"
+    assert client.get("/api/series/result")[1]["first_fit"] is True
+    runner = session._series_run["runner"]
+    assert (runner.structure.phases[0].cell.a.value
+            == session._series_first["structure"].phases[0].cell.a.value
+            != project.refinement.structure.phases[0].cell.a.value)
+
+    # the walk now starts at the last pattern: the fit is of another one
+    assert client.put("/api/series", {"direction": "backward"})[0] == 200
+    first = client.get("/api/series")[1]["first_fit"]
+    assert first["at"] == 2 and first["own"] is False
+    assert first["fit"]["stale"] == "pattern"
+    status, _ = client.post("/api/series/run", {"plan": SERIES_PLAN})
+    assert _wait_idle(client)["run"]["status"] == "completed"
+    assert client.get("/api/series/result")[1]["first_fit"] is False
+    # nor is its curve drawn at the place it no longer starts
+    assert "first_fit" not in _packed(
+        client, "/api/series/curves?pattern=0&of=staged").header
+
+    # back at the first pattern, a fit the chain would reject seeds nothing
+    assert client.put("/api/series", {"direction": "forward"})[0] == 200
+    assert client.get("/api/series")[1]["first_fit"]["fit"]["stale"] is None
+    kept = session._series_first["result"]
+    session._series_first["result"] = kept.model_copy(update={"status": "diverged"})
+    assert client.get("/api/series")[1]["first_fit"]["fit"]["stale"] == "rejected"
+    session._series_first["result"] = kept
+
+    # a settings change moves no history head, and stales it all the same
+    assert client.post("/api/project", {"excluded_regions": [[8.0, 8.5]]})[0] == 200
+    assert client.get("/api/series")[1]["first_fit"]["fit"]["stale"] == "settings"
+    assert client.post("/api/project", {"excluded_regions": []})[0] == 200
+    assert client.get("/api/series")[1]["first_fit"]["fit"]["stale"] is None
+
+    # and an edit to the model stales it too
+    a = project.refinement.structure.phases[0].cell.a.value
+    assert client.patch("/api/params", {"values": {"phases.0.cell.a": a + 1e-3}})[0] == 200
+    assert client.get("/api/series")[1]["first_fit"]["fit"]["stale"] == "model"
 
 
 def test_the_series_refuses_a_setting_the_chain_would(blank, tmp_path,

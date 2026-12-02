@@ -1,6 +1,6 @@
 # WP-2238 — The decision machinery: fewer calls reach the maintainer, and each ruling is reused
 
-Milestone: unscheduled · Status: 🔄 2026-11-22 — new routing rules approved and applied to the 47 pending lines; the register, the queue token, Rule 1's word and the printout cap are not built
+Milestone: unscheduled · Status: 🔄 2026-11-29 — routing rules applied; search constants and search defaults now close on a benchmark with the judge's approval; the register, the queue token, Rule 1's word and the printout cap are not built
 Track: The repo's own process
 Depends on: 2009 soft (owns the rulebook cleanup this plan feeds)
 Priority: P2 2026-11-21 — the maintainer's attention is the scarcest resource in the workflow, and 11 settled calls were reversed in three weeks
@@ -230,6 +230,7 @@ The same reading covers the other tier-3 rows dated by a delegation
 - [ ] The printout cap (part 6).
 - [x] Log the two 2026-11-21 reversals in memory.
 - [x] Tier-3 approval eased for constants and suggestions (ruled 2026-11-22).
+- [x] A search heuristic closes on a benchmark, approved by the judge (ruled 2026-11-29).
 
 ## Acceptance
 
@@ -239,6 +240,59 @@ week fall; the share answered without a request for background rises; the revers
 the audit sample stays under the pre-change rate; no wait is stale (a test).
 
 ## Handover log
+
+- **2026-11-29** — A search now has its own evidence rule. The maintainer ruled that
+  exploratory work (indexing, structure solution) needs more of rietx's own tuned
+  assumptions than refinement does, and should be easier to accept and test. A constant
+  that only steers a search, and cannot lose the true answer while the search reads
+  complete, is now kept on a benchmark of known answers in place of three dataset families.
+  The generality judge approves it, and in indexing and structure solution that covers a
+  public call's default and a change of value too. Anything that discards, keeps the best N,
+  merges, ranks or stops a least-squares fit keeps the full rule. Two caps the maintainer
+  was asked to confirm (`MAX_SITE_ASSIGNMENTS`, `MAX_HARVEST`) are search heuristics, but
+  neither passes yet: neither row has benchmark numbers.
+
+  *Done.* `generality.md` § The rule gains "A search heuristic closes on a benchmark": the
+  test (could it lose the true answer while the search reads complete?), three conditions
+  (each firing reported with a count, or k of n runs for a randomised search; a benchmark
+  with checked answers, cost counting failed runs, seeds, a synthetic case for a cap never
+  reached, held-out cases where the benchmark chose the value; an override or why none is
+  cheap), and the exclusions. Followed by CONTRIBUTING § A heuristic needs its tier, the
+  judge's agent file (intro and question 6), `/pr-review` 6b, `/wp-handover` step 7, the
+  `_audit.py` docstring, and `test_audit_table.py`, which admits `approved_by="checked"` on a
+  tier-3 default under `rietx.indexing.`, `rietx.solve.` or
+  `rietx.crystallography.site_classes.` whose `grounds` open with "Search heuristic". No row was
+  changed. `practice.md` § The tuned constants of a search records the survey; the full
+  survey is `2238-hindcast/search-heuristics-practice.md`. Forward references: WP-1924
+  (`MAX_HARVEST`, `MAX_GRID_BYTES`) and WP-1997 (`MAX_SITE_ASSIGNMENTS`, race rounds).
+
+  *Review.* A blind reviewer given only the maintainer's words and his approved outline
+  found eight points, all folded in: three loopholes (best-N caps and dedup tolerances,
+  least-squares stop criteria, a race round's length read as a schedule), two looser than
+  the outline (an override with no reason, a flag counted as a count), a refusal cap's
+  undefined success rate, and wording. It placed `MAX_SITE_ASSIGNMENTS`, `MAX_HARVEST` and
+  `MAX_GRID_BYTES` on the search track and the race winner, the minimum-grouping tolerance
+  (#1726) and `DEFAULT_N_UNINDEXED` under the full rule. A practice survey (one agent; DASH's
+  irace tuning, Kabova et al. 2017; Eggensperger, Lindauer & Hutter 2019; Gurobi and SAT
+  limit statuses; the seventh CSP blind test) added the benchmark controls and the
+  early-stop visiting order. Declined: its optional "when to lift the override" line.
+  `/code-review high --fix` found six, all fixed (e418fd49c): the test's marker check was
+  case-sensitive and matched a negated sentence, so `grounds` must now open with "Search
+  heuristic"; the judge's file, `/wp-handover` step 7 and the `Row` docstring now say so.
+  Left: indexing defaults declared in `rietx.schemas.indexing` sit outside the test's
+  prefixes; the table audits none of them today.
+
+  *Measured.* `test_docs_consistency.py` and `test_audit_table.py`: 80 passed (.venv,
+  macOS arm64). `tests.audit_delta`: no row or declaration changed. Fast selection
+  (`-m "not slow" -n auto --dist loadgroup`, .venv `[dev]`, macOS arm64, before the code
+  review's test fix): 16086 passed, 467 skipped, 30 xfailed, about 10 min. No test was
+  added, so passed+skipped should not move and no added-test timings exist.
+
+  *Generality.* Not dispatched: the branch changes no row (`audit_delta` lists none) and
+  adds no heuristic. It changes the judge's own instructions, which the blind review covered.
+
+  Next: measure the two caps on their benchmarks (WP-1924, WP-1997) and let the judge rule;
+  then the register (part 2).
 
 - **2026-11-22** — The maintainer's attention now goes only to calls that need it. His new
   standing rule, given as paste text for his own instructions file, has Claude settle every

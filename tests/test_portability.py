@@ -390,21 +390,62 @@ def test_every_write_handle_names_its_newline():
     ``write_text`` is deliberately out of scope -- it puts a whole document
     down in one call, where a handle is the thing lines go through.
     """
-    offenders = []
-    for path in _python_files():
-        source = path.read_text(encoding="utf-8")
-        for call, _ in _text_io_calls(ast.parse(source), source):
-            name = (call.func.attr if isinstance(call.func, ast.Attribute)
-                    else call.func.id)
-            if name != "open":
-                continue
-            if not any(c in m for m in _mode_strings(call) for c in "wax"):
-                continue
-            if not any(kw.arg == "newline" for kw in call.keywords):
-                offenders.append(f"{path.relative_to(ROOT)}:{call.lineno}")
+    offenders = [f"{path.relative_to(ROOT)}:{line}" for path in _python_files()
+                 for line in _writes_without_newline(
+                     path.read_text(encoding="utf-8"), write_text=False)]
     assert not offenders, (
         "a handle opened for writing without newline=, so its line ending is "
         "the platform's:\n  " + "\n  ".join(offenders))
+
+
+def _writes_without_newline(source: str, *, write_text: bool) -> list[int]:
+    """Lines of the text writes in ``source`` that leave the newline to the platform.
+
+    A write is an ``open`` whose mode writes, appends or creates, and, with
+    ``write_text``, every ``write_text`` call too.
+    """
+    lines = []
+    for call, _ in _text_io_calls(ast.parse(source), source):
+        name = (call.func.attr if isinstance(call.func, ast.Attribute)
+                else call.func.id)
+        if name == "open":
+            if not any(c in m for m in _mode_strings(call) for c in "wax"):
+                continue
+        elif not (name == "write_text" and write_text):
+            continue
+        if not any(kw.arg == "newline" for kw in call.keywords):
+            lines.append(call.lineno)
+    return lines
+
+
+def test_a_fixture_generator_writes_the_bytes_it_committed():
+    """A script under ``tests/data/`` names the newline of every text file it writes.
+
+    Such a script exists to reproduce committed bytes, and ``.gitattributes``
+    keeps those bytes LF on every platform.  ``write_text`` translates each
+    ``\\n`` to ``\\r\\n`` on Windows, so a generator left to the default writes
+    a different file there.  The 2026-12-02 Windows nightly failed both cases
+    of ``test_tof_topas_synthetic.py`` on exactly this, a byte comparison of
+    ``generate.py``'s output against the vendored ``.inp``.  So here, unlike
+    the tree-wide rule above, ``write_text`` is in scope.
+    """
+    offenders = [f"{path.relative_to(ROOT)}:{line}"
+                 for path in sorted((ROOT / "tests" / "data").rglob("*.py"))
+                 for line in _writes_without_newline(
+                     path.read_text(encoding="utf-8"), write_text=True)]
+    assert not offenders, (
+        "a fixture generator writes text without newline=, so on Windows it "
+        "writes CRLF where the committed file is LF:\n  " + "\n  ".join(offenders))
+
+
+def test_the_fixture_generator_guard_can_actually_fail():
+    """The rule above flags a ``write_text`` left to the platform and passes one that names it."""
+    bare = 'from pathlib import Path\nPath("x").write_text("a\\n", encoding="utf-8")\n'
+    named = ('from pathlib import Path\n'
+             'Path("x").write_text("a\\n", encoding="utf-8", newline="\\n")\n')
+    assert _writes_without_newline(bare, write_text=True) == [2]
+    assert _writes_without_newline(named, write_text=True) == []
+    assert _writes_without_newline(bare, write_text=False) == []
 
 
 @pytest.mark.parametrize("snippet, guard", [

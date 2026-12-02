@@ -651,6 +651,13 @@ def test_a_drag_on_the_handle_reorders_the_stages(browser, gui):
     and the bar's Revert puts the plan back. A press with no drag moves nothing."""
     url, _ = gui
     page = _open_plan(browser, url, WIDTHS["wide"])
+    # The module's project is shared, and the disclosure mode is saved in it:
+    # the shell sweep presses Advanced, which shows every stage field, and that
+    # pushes the third handle under the action bar, where a drag presses a
+    # button instead. The test is about reordering, so it sets the default
+    # mode itself rather than inherit the last one pressed.
+    _press(page, "Simple")
+    _frames(page)
     names = _names(page)
     assert len(names) >= 3, names
 
@@ -952,8 +959,8 @@ NEXT_LANDMARKS = [
 ]
 
 
-def _open_next(browser, url: str, width: int):
-    page = browser.new_page(viewport={"width": width, "height": 900})
+def _open_next(browser, url: str, width: int, height: int = 900):
+    page = browser.new_page(viewport={"width": width, "height": height})
     page.errors = []
     page.on("pageerror", lambda exc: page.errors.append(str(exc)))
     # /next mounts Parameters and its recovery offer (WP-2216), so a copy another
@@ -1043,6 +1050,74 @@ def test_a_frame_toggle_stays_where_it_was(browser, gui):
     assert not page.errors, page.errors
     page.close()
     assert not moved, moved
+
+
+#: Each control on the graph strip that lies outside the strip or the window.
+STRIP_OVERRUN = """() => {
+  const strip = document.querySelector('section.graphs > .tabs');
+  const s = strip.getBoundingClientRect();
+  return [...strip.children].filter((k) => k.getClientRects().length).flatMap((k) => {
+    const r = k.getBoundingClientRect();
+    const name = (k.getAttribute('aria-label') || k.textContent).trim();
+    return r.left < s.left - 0.5 || r.right > s.right + 0.5 || r.right > innerWidth + 0.5
+      ? [`${name}: ${Math.round(r.left)}-${Math.round(r.right)} past ${Math.round(s.left)}-${Math.round(s.right)}`]
+      : [];
+  });
+}"""
+
+
+def test_a_narrow_window_keeps_every_graph_tab_on_its_strip(browser, gui):
+    """At 1000 x 640 the graph strip's tabs and ``?`` box stay on the strip (WP-2231).
+
+    The model panel opened at its 785 px default whatever the window, so the
+    graphs got 215 px and Background, Structure and the ``?`` box ran off the
+    strip's right edge, unclickable. The model now gives the width up first. The
+    series workflow swaps the graph tabs, so it is swept too. The grip follows a
+    real drag at once: it starts from the width the model is drawn at, not the
+    wider one it was opened with.
+    """
+    url, _ = gui
+    page = _open_next(browser, url, 1000, 640)
+    model = page.locator("section.model")
+    grip = page.locator("section.model > .grip")
+    width = model.bounding_box()["width"]
+    assert width < 785 - 100, width
+    box = grip.bounding_box()
+    x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(x + 20, y, steps=4)
+    page.mouse.move(x + 40, y, steps=4)
+    page.mouse.up()
+    _frames(page)
+    assert abs(model.bounding_box()["width"] - (width - 40)) <= 1, (width, model.bounding_box())
+
+    for workflow in ("Refinement", "Series"):
+        if workflow != "Refinement":
+            page.locator("button.mbtn.wf").click()
+            page.get_by_role("menuitemradio", name=workflow, exact=True).click()
+            _frames(page)
+        assert page.evaluate(STRIP_OVERRUN) == [], workflow
+        # the row itself, since `#app` clips: the document never scrolls
+        assert page.evaluate(
+            "(() => { const a = document.querySelector('.app');"
+            " return a.scrollWidth - a.clientWidth; })()") <= 0, workflow
+        tabs = page.locator("section.graphs > .tabs [role=tab]")
+        names = tabs.all_text_contents()
+        assert len(names) >= 3, names
+        for name in names:
+            tab = page.get_by_role("tab", name=name, exact=True)
+            tab.click()
+            _frames(page)
+            assert tab.get_attribute("aria-selected") == "true", (workflow, name)
+            assert page.evaluate(STRIP_OVERRUN) == [], (workflow, name)
+        help_button = page.locator("section.graphs > .tabs button.help")
+        help_button.click()
+        assert page.locator(".helpbox[role=dialog]").is_visible(), workflow
+        page.keyboard.press("Escape")
+        _frames(page)
+    assert not page.errors, page.errors
+    page.close()
 
 
 #: Whether the open help popover is the topmost thing at its own centre, so a
@@ -1182,6 +1257,50 @@ def test_no_pattern_control_moves_the_refinement_window(browser, gui):
     assert not page.errors, page.errors
     page.close()
     assert not failures, "\n".join(failures)
+
+
+#: The ink a canvas region holds: how many of its pixels anything painted.
+_INK = """([i, x0, x1, y0, y1]) => {
+    const u = document.querySelectorAll('.host .uplot')[i], c = u.querySelector('canvas');
+    const r = c.getBoundingClientRect(), s = c.width / r.width;
+    const img = c.getContext('2d').getImageData(Math.round((x0 - r.left) * s), Math.round((y0 - r.top) * s),
+        Math.round((x1 - x0) * s), Math.round((y1 - y0) * s)).data;
+    let n = 0;
+    for (let k = 3; k < img.length; k += 4) if (img[k] > 0) n++;
+    return n;
+}"""
+
+
+def test_the_rebuilt_plot_reaches_its_gutter_and_labels_only_what_it_draws(browser, tmp_path_factory):
+    """WP-2245, on a project that has never been fitted. The plot area ends where
+    the legend gutter starts, as the prototype's does: uPlot padded it 25 px
+    short, a fifth of the pane blank with the gutter. The difference pane draws
+    nothing before a fit, so its axis prints nothing: it read 100 and 0, the
+    range uPlot gives a pane with no data, under the intensity's labels."""
+    from tests.test_project import _write_xye
+    from tests.test_refine_synthetic import synthesize
+
+    data = _write_xye(tmp_path_factory.mktemp("prefit-data") / "synth.xye", synthesize())
+    project = _project(tmp_path_factory.mktemp("prefit") / "sample.rex", data)
+    httpd = _start(GuiSession(project, state_dir=tmp_path_factory.mktemp("prefit-state")))
+    try:
+        page = _open_window(browser, f"http://127.0.0.1:{httpd.server_address[1]}/")
+        boxes = page.evaluate("""() => {
+            const r = (e) => { const b = e.getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom]; };
+            return { over: [...document.querySelectorAll('.host .u-over')].map(r),
+                     uplot: [...document.querySelectorAll('.host .uplot')].map(r),
+                     gutter: r(document.querySelector('.gutter')) }; }""")
+        for over in boxes["over"]:
+            assert abs(over[2] - boxes["gutter"][0]) <= 1, (over, boxes["gutter"])
+        # the tick-label column left of each plot area: the intensity's holds
+        # its labels, the empty difference pane's holds no ink at all
+        main, resid = boxes["over"][0], boxes["over"][1]
+        assert page.evaluate(_INK, [0, boxes["uplot"][0][0], main[0] - 1, main[1], main[3]]) > 0
+        assert page.evaluate(_INK, [1, boxes["uplot"][1][0], resid[0] - 1, boxes["uplot"][1][1], resid[3]]) == 0
+        assert not page.errors, page.errors
+        page.close()
+    finally:
+        httpd.shutdown()
 
 
 def test_a_region_is_drawn_selected_and_deleted_in_place(browser, gui):

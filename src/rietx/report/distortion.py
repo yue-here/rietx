@@ -328,7 +328,10 @@ def _free_paths(result) -> list[str]:
 def _fit_one_stage(ref, data, free: Iterable[str], *, mode, limits, name: str):
     from ..strategy.staged import RefinementPlan, Stage
 
-    plan = RefinementPlan(stages=[Stage(name=name, turn_on=list(free))])
+    # the caller's fit's last-stage stop (``Refinement._plan_settings``,
+    # WP-2317 R6): the row reads this refit against that fit
+    plan = RefinementPlan(stages=[Stage(name=name, turn_on=list(free))],
+                          shift_over_esd_tol=ref._plan_settings["shift_over_esd_tol"])
     return ref.fit(data, mode=mode, plan=plan, two_theta_limits=limits, telemetry=False)
 
 
@@ -339,8 +342,10 @@ def _amplitudes(phase) -> np.ndarray:
 def _a_det(restricted, phase: int, modes: list[int], target: float,
            probe_amplitude: float) -> float | None:
     """A_det of ``modes`` at the restricted optimum: one predict per mode at the probe."""
+    from ..schemas.results import require_two_theta_grid
+
     result = restricted.result_
-    tt = np.asarray(result.two_theta)
+    tt = require_two_theta_grid(result, "distortion_block_tests()")
     sigma = np.asarray(result.sigma)
     even = _dist.amplitude_action(restricted.structure.phases[phase]).even(
         _amplitudes(restricted.structure.phases[phase]))

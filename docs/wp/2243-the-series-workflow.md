@@ -1,6 +1,6 @@
 # WP-2243 — the series workflow at `/next`: patterns, first fit, run, results, with Trends and Map
 
-Milestone: gui-overhaul · Status: 🔄 2026-11-23 — Patterns and Run steps built (PR #1794); Results next
+Milestone: gui-overhaul · Status: 🔄 2026-12-01 — tasks 9 and 7a in PR #1935; the scrubber placement and Q1-Q4 ruled 2026-12-01; the scrubber's visualisation (task 8a) waits on the maintainer
 Depends on: 2240 soft (the workflow frame R6 builds on); 2300 soft (what each pattern refines)
 Priority: P2 2026-11-23 — a feature the open milestone was opened for: R7, the rebuild's last piece before the swap
 
@@ -125,9 +125,17 @@ Pattern share one 2θ zoom.
 
 ### The tier of each rule this WP adds
 
-None yet. The views read the record's own numbers (`SeriesResult.steps`, `direction_gaps`,
-the trace's marks) and set no threshold. A later task that adds a pre-run check (members that
+The views read the record's own numbers (`SeriesResult.steps`, `direction_gaps`, the
+trace's marks) and set no threshold. A later task that adds a pre-run check (members that
 disagree on wavelength, range or step; a blank pattern) names its tier here before it lands.
+
+Task 9 adds one automatic action, kind 1, tier 3 on the maintainer's ruling of 2026-11-08:
+a GUI series starts from a held First fit's refined models while that fit is current. No
+competent refiner who asked for the fit would want the chain to ignore it. It is recorded as
+the run's `first_fit` and as "first fit" in Started from. The fit stops applying, and the
+series starts from the model, when the walk starts at another file, the model or the
+project's settings moved, or the fit is one the chain rejects (`schemas.sequential._rejected`).
+Each is an identity check, tier 1, shown to the user as the fit's `stale` reason.
 
 ### Inherited
 
@@ -141,6 +149,49 @@ disagree on wavelength, range or step; a blank pattern) names its tier here befo
   WP-1952's open PR #1659 decides the XYDATA TEMP line.
 
 ## Rulings
+
+Ruled by Yue on the 2026-12-01 questions page. Each entry gives the question, the option
+chosen with its meaning, and his note verbatim. The follow-ups are tasks 3c, 6a and 8a.
+
+- **The scrubber's placement (task 8): where does the series scrubber go?** The scrubber lays a
+  series out along one axis, one column per pattern. It marks failed, diverged and restarted
+  fits, draws a warning-count bar per pattern, shades the largest step, and moves the selected
+  pattern when dragged. Chosen: **A, a strip under the graphs.** A band about 120 px tall sits
+  under Pattern, Trends and Map, and dragging it redraws the fit above. The Pattern view loses
+  about a seventh of its height. His note: "under pattern view is the correct place, although
+  we should workshop the exact visualisation more." Ruled by Yue on the 2026-12-01 questions
+  page. Follow-up: task 8a.
+- **Q1 (2026-11-24, from the 11-23 look). Where does each pattern's walk gap show in the
+  Run step?** The gap per pattern is the largest |gap| over the two walks' paths, in
+  combined esds, read off `SeriesResult.direction_gaps`. Chosen: **(b), both numbers in one
+  cell, "4.31 · 0.8 esd".** No new column; each second-walk cell holds two numbers. Built
+  before the ruling: the Rwp alone, which was (c). His note: "the two rwps should be close
+  to each other for easy comparison". Ruled by Yue on the 2026-12-01 questions page.
+  Follow-up: task 3c.
+- **Q2 (2026-11-24, task 6). Which inks tell apart two to four values sharing a Trends
+  panel?** Chosen: **(b), a small series palette in `viz/theme.py`.** New plot colours for
+  Trends, held apart from the page's others by `test_gui_palette.py`. Built before the
+  ruling: the reused page colours `--plot-obs`, `--plot-peak`, `--phase-0` and `--phase-1`,
+  which was (a). His note: "also useful to be able to toggle point-to-point markers". Ruled
+  by Yue on the 2026-12-01 questions page. Follow-up: task 6a.
+- **Q3 (2026-11-24, task 6). Where do the summary rows' Plot buttons sit?** Chosen:
+  **inline, a Plot link at the end of each value**, as built. Each action sits next to the
+  value it plots, like the page's other inline links. No note. Ruled by Yue on the
+  2026-12-01 questions page. No follow-up.
+- **Q4 (2026-12-01, task 9). What does the First fit step's Open in Refinement do when the
+  walk's first pattern is not the project's own?** The Refinement workflow fits the
+  project's one pattern. A series can start at another file, for example after Order is
+  set to Last to first. Chosen: **(a), disable it, with the explanatory title**
+  "<pattern> is not this project's pattern", as built. The other options were (b), replace
+  the project's pattern with that file, a change to the project that needs its own
+  confirmation, and (c), hide the button. Ruled by Yue 2026-12-01 (chat). Grounds: the
+  button stays where the design draws it, and its title says why it does nothing.
+  Pictures: `docs/wp/2243-screenshots/gui-2-first-fit-stale-light.png` and `-dark.png`;
+  the enabled state is `gui-2-first-fit-done-*.png`. No follow-up.
+
+## Open questions for the maintainer
+
+None open. Q4 is ruled (§ Rulings).
 
 ## Non-goals
 
@@ -158,31 +209,79 @@ disagree on wavelength, range or step; a blank pattern) names its tier here befo
   settings with the carried-over globs, and a foot with Run series. A vitest mount case.
 - [x] 3. The Run step: Run series, the status line and progress bar, the table folded from the
   run's events as fits land, Stop, and See results and Run again after.
-- [ ] 4. The Results step: the summary rows, the per-pattern table, the Plot list, the
+- [x] 3b. The five defects a look at the Patterns and Run steps found on 2026-11-23 (a
+  ten-pattern ramp, both walks, a 1.2 s pause per fit), fixed:
+  - The Axis box cut its label "Temperature (K)" at 12 characters. It is now as wide as
+    the Carried over box beside it (20 characters).
+  - The status line counted the fits of both walks ("14 of 20") while the Console counts
+    the pattern's place in the series per walk ("7/10"). It now counts as the Console does
+    (`seriesrun.ts:fittingText`).
+  - The status line counted the fit still running as done, and lost the pattern's name
+    between two fits ("Fitting · 5 of 20"). It now names the pattern that started last
+    until the next one starts.
+  - First fit was the filled button while its step showed only a sentence. Until task 9
+    builds that step, Run series is the filled one, as in the Run step's foot.
+  - The second-walk column showed only ✓. It now shows that walk's Rwp as each fit lands,
+    headed "Second walk Rwp (%)". A page opened after the run still shows ✓, because the
+    record keeps no second-walk fits; `gui/series.py` could serve them, and that file waits
+    for #1786. Where each pattern's walk gap goes is a placement question, open below.
+  - Found by this session's look, a sibling: coordinates typed one after another lost two
+    of ten. An earlier PUT's answer, lacking an edit typed while it was on the wire,
+    replaced the list, and the next PUT sent the list without that edit. The PUTs now go
+    one after another and only the last one's answer replaces the list. The task-8 runner
+    saw the same loss staging 40 files (one coordinate of 40). Its cost is larger than one
+    cell: with any coordinate missing the run passes no `x`, so the record holds none for
+    any pattern and the axis reads "index".
+- [ ] 3c. The Run step's second-walk cell carries the walk gap beside that walk's Rwp, as
+  Q1's ruling (b) (§ Rulings), honouring his note: "the two rwps should be close to each
+  other for easy comparison".
+- [x] 4. The Results step: the summary rows, the per-pattern table, the Plot list, the
   selected pattern's warnings, the series' warnings and the largest steps.
-- [ ] 5. The selected pattern: Pattern draws its fit while Series is up, ‹ › in the title,
-  ↑ ↓, and the graphs following the run until a row click.
-- [ ] 6. The Trends graph tab: small panels, the Plot menu, Against, the second walk's rings,
-  the bars' span, a point click selecting its pattern.
-- [ ] 7. The Map graph tab, with a route serving every member's observed counts and
+  `seriesresults.ts` reads the record. The list is headed "Values at <pattern>" and has
+  no ticks yet: a tick plots on Trends, so the ticks, the heading "Plot", and the summary
+  rows' Plot buttons land with task 6.
+- [x] 5. The selected pattern: Pattern draws its fit while Series is up, ‹ › in the title,
+  ↑ ↓, and the graphs following the run until a row click. `seriespattern.ts` holds the
+  rules. A selection names the list it was made on, the staged one or the run's, so a
+  removal after a run moves neither table's mark onto another file. `GET
+  /api/series/curves?pattern=&of=` serves a member by its place, before a run from its
+  file and mid-run from each fit `on_result` hands over. Series stays mounted under
+  another workflow once chosen.
+- [x] 6. The Trends graph tab: small panels, the Plot menu, Against, the second walk's rings,
+  the bars' span, a point click selecting its pattern. `seriestrends.ts` holds the rules,
+  `SeriesTrends.svelte` draws them. Results gains the ticks under the heading "Plot" and a
+  Plot link on its two summary rows. Trends draws the record only, so during a run it
+  waits for the run to end.
+- [ ] 6a. Trends' inks: a small series palette in `viz/theme.py`, held apart by
+  `test_gui_palette.py`, as Q2's ruling (b) (§ Rulings); and a toggle for point-to-point
+  markers, from his note: "also useful to be able to toggle point-to-point markers".
+- [x] 7. The Map graph tab, with a route serving every member's observed counts and
   difference on one grid: Map and Waterfall, Observed and Difference, cuts and the two
   profiles, the averaging bar, the row window, area averaging, Flip and the colour key; drawn
   from the observed counts before a run too (pre-visualisation).
+- [x] 7a. Map and Pattern sharing one 2θ zoom (§ The design, Map). Task 7 left it to
+  task 5 because it moves Pattern, and task 5 merged first without it.
 - [ ] 8. The scrubber's nine features (S1 to S9) placed in the new design: drawn on real
   pages and brought to the maintainer, since round 12 predates them and neither the workshop
-  nor `gui/STYLE.md` places them; then built as ruled.
-- [ ] 9. The First fit step, with the verb that fits the walk's first pattern alone under the
+  nor `gui/STYLE.md` places them; then built as ruled. Placement ruled 2026-12-01: A, a
+  strip under the graphs (§ Rulings).
+- [ ] 8a. Workshop the scrubber strip's exact visualisation with the maintainer before it is
+  built, from his note: "we should workshop the exact visualisation more."
+- [x] 9. The First fit step, with the verb that fits the walk's first pattern alone under the
   project's plan and starts the series from its result; Open in Refinement.
 - [ ] 10. Refined in each pattern, once WP-2300 names the declaration the series call takes.
 - [ ] 11. Loading and cleaning: a check before the run that the members agree on wavelength,
   range and step; a pattern with no signal found before it is fitted; excluded regions and a
   2θ range for the whole series; the coordinate from file headers where the reader has it.
+  The step check also decides the Map on mixed steps: a coarser member fills every k-th
+  cell of the finest grid, and a map zoomed past its step draws the cells between as gaps.
 - [ ] 12. Output: Save table… (`SeriesResult.to_table`), an interactive page for a series,
   and saving the series with the project (a stored-format change, to the maintainer first).
 - [ ] 13. Browser passes over the four steps and both graphs by real clicks; screenshots at
   1440 × 900, light and dark, under `docs/wp/2243-screenshots/`, beside the prototype's in the
   runner's scratch, with an inventory of where each of today's Series features lives. The
   last PR waits on the maintainer's look.
+  Measure the Map's hover on a large series: each pointer move redraws the whole raster.
 - [ ] Skill: none. The skill drives the Python API, and this piece changes only the GUI.
 
 ## Acceptance
@@ -198,6 +297,259 @@ The piece closes when every task is ticked and the maintainer has looked at its 
 the prototype's (WP-2214 § How the maintainer reviews).
 
 ## Handover log
+
+- **2026-12-01** (PR #1945, docs only) — Yue ruled Q4 in chat: Open in Refinement stays
+  disabled, with its explanatory title, when the walk's first pattern is not the project's.
+  That is what task 9 built, so nothing changes in the code.
+
+- **2026-12-01** — ghostshift runner wp-2243-r8, tasks 9 and 7a; PR #1935. The Series
+  workflow at `/next` now has its First fit step. One button fits the walk's first pattern
+  alone, under the project's plan, mode and limits, and the series then starts from that
+  fit's refined model instead of the project's. The project's own history does not move,
+  since the file need not be the project's pattern. The Map and Pattern graphs now share one
+  2θ zoom, so a range picked on one is the range shown on the other. One visual question
+  (Q4) goes to the maintainer; the task can merge on green.
+
+  *Done.* Task 9. A run kind `series_first` on `/api/run` (no new route) fits the member at
+  `_walk_start` with its own in-memory `Refinement` and holds the answer in session memory
+  (`GuiSession._series_first`), as series trees are held. `GET /api/series` carries
+  `first_fit` (`_first_fit_payload`: the place, `own`, the phases, the plan's title, the
+  limits, and the fit's numbers with a `stale` reason). A series run seeds from the held fit
+  while `_first_fit_state` finds it current, and the run result says `first_fit`. The
+  staged curve at the walk's start draws the fit. The client is step 1 of
+  `gui/src/next/Series.svelte` with its words in `seriesfirst.ts`: Model, Plan, 2θ, Starts
+  from; a progress line counting stages while it runs; Result (Rwp, GoF, Iterations,
+  Warnings); Run series, Fit again and Open in Refinement. Task 7a. The zoom lives in
+  `Frame.svelte` (`seriesZoom`, reset when a project opens); SeriesMap binds it and Pattern
+  takes `zoom`/`onzoom`. A task-5 defect found in the screenshots is fixed too: an added
+  file was asked for before its PUT landed, and the Pattern graph kept the server's refusal
+  ("no staged series pattern 0") until its key moved. A staged load now waits on the PUTs.
+  `style.test.ts`'s table counts Series' filled primaries at 5 (was 3): First fit's Fit
+  <pattern> and Run series. Screenshots of every new state, light and dark, are in
+  `docs/wp/2243-screenshots/` with a README.
+
+  *Review.* `/code-review high --fix` found seven. Five fixed in one commit: a First fit
+  recorded its events twice (`records_itself` lacked the kind); a cancelled one named a node
+  of the member's tree as the project's; a diverged or error-level fit seeded the series
+  (now stale `"rejected"`); the staged curve drew the fit at a place the walk no longer
+  starts; the Patterns step's Run series title still said "without a first fit". Declined:
+  the zoom reported as none when it covers a member's whole range (only members of
+  different ranges reach it; task 11's range check owns it), and the model copy before the
+  idle check (the series branch does the same; pre-existing).
+
+  *Generality* (the judge, items as dispatched; its tables summarised, verdicts verbatim).
+  1, the seed: **holds**; weak on the record, since a cold restart mid-walk read "model"
+  though it starts from the chain's initial models, the First fit's. Fixed: every cold fit
+  of a seeded run reads "first fit". 2, when a fit stops seeding: **weak**; settings live in
+  `project.json` and move no head, so a mode or limits change left the fit seeding. Fixed:
+  stale `"settings"` over mode, plan, limits and excluded regions, with a server test.
+  Answer to its convention point: `refine._refit_key` digests the arrays and every model
+  value for "does this start repeat the last fit", a different question; a `set_vary` node
+  staling the fit costs one fit and errs safe. 3, `_walk_start`: **holds** (a third
+  derivation of the chain's order; no test ties it to `sequential.py`; declined as low
+  stakes). 4, `own`: **holds**. 5, the zoom's 1e-9°: **holds**. The tier section above now
+  names the seed and its four stale reasons.
+
+  *Measured* (arm64 macOS, worktree venv `[dev]` plus playwright 1.65.2, node 24.22.1; the
+  node 22 floor is met). Fast suite through `serial.py`, on main merged in at 5e868121e,
+  before the generality fixes (which add assertions and no test): 16394 passed, 456
+  skipped, 30 xfailed in 10 min 43 s. The two added Python tests cost 2.58 s (the browser
+  case) and 2.25 s (the server case). On the final tree: vitest 1090 passed in 73 files (+2
+  files, `seriesfirst.test.ts` and the task-9 cases); svelte-check 0 errors over 512 files;
+  ruff clean; CI's Vale steps 0 errors, 287 warnings, all in files this branch does not
+  touch; `tests.reader_output` unchanged. The acceptance's Python files plus
+  `test_docs_consistency.py`: 333 passed, 1 skipped. The seven `tests/test_gui_*_browser.py`
+  files, serially (CI runs none): 74 passed in 4 min 16 s.
+
+  *Gotchas.* A zoom shared through an effect must compare against the zoom the graph last
+  reported, never the chart's scale: uPlot rounds the scale, and comparing to it set the
+  zoom without end (`effect_update_depth_exceeded`; the browser test caught it). In
+  `rietx` the name `refine` is the function, so a probe patches `rietx.refine.Refinement`
+  with `from rietx.refine import Refinement`.
+
+  *Settled by Claude* (each a call a reviewer could make the other way): the fit lives in
+  session memory, never the project's history (the pattern need not be the project's; as
+  series trees); it stops seeding on any head move, a no-value `set_vary` included (errs
+  safe); `series_first` is a run kind, not a route (one run machine, WP-1008); the
+  progress line counts stages, as the iteration total is unknown live; an edited plan's
+  Plan row reads "Custom, N stages"; the shared zoom is Frame's and resets on a project
+  open, and the Map's row window is not shared (the design shares the 2θ zoom only).
+
+  Next: Q4 (above) waits on the maintainer. Then task 11, whose range check also decides
+  the review's declined zoom finding, or task 13's browser passes; task 8 still waits on its
+  placement ruling, task 10 on WP-2300.
+
+- **2026-11-24** — ghostshift runner wp-2243-c, task 7 alone; PR #1823, built beside #1820
+  (task 4) and merged over it. The Series workflow at `/next` now has its Map graph. Every
+  staged pattern is a row of colour on one 2θ axis, drawn from the observed counts as soon as
+  the files are staged, before any fit. After a run the Difference view shows where each
+  pattern's model misses, in esd. A click sets a cut and selects the pattern. The profile
+  under the map and the profile beside it read the selected pattern and every pattern at the
+  cut. The task can merge on green; the maintainer's look waits for task 13.
+
+  *Done.* Task 7. `GET /api/series/map` (`GuiSession.series_map`, with the grid in
+  `gui/series.py` `map_grid`, `binned`, `map_payload`) sends every staged member as packed
+  float64. Members that share their channels keep them. Others go onto one uniform grid at the
+  finest member's step, each cell the mean of the channels in it. Past `MAP_CELLS` (1.5 M) the
+  columns merge. `diff` rides only when the staged list is the one that ran and no run is in
+  flight. Each staged file is read once while it stays staged (`_series_reads`), dropped on a
+  project close or open. The manual's route table (`reference/gui-power.md`) has the row.
+  The client is `gui/src/next/SeriesMap.svelte` with its arithmetic in `seriesmap.ts`. Every
+  control in § The design, Map is built, at the prototype's frame constants. It sits as the
+  Map tab in `next/tabs.ts`, `workflowOnly`, listed by the series in `lib/workflows.ts`, with
+  a help entry. **Of the other runner's files**, `Frame.svelte` gained the import, two state
+  lines (`seriesSelected`, `seriesStamp`), the `graphTabs` filter that hides a `workflowOnly`
+  tab from a workflow without a `graphs` list, the reset in `chooseWorkflow` reading that
+  filter, the Map branch, and `onstaged` on `<Series>`. `Series.svelte` gained the `onstaged`
+  prop, called after a PUT lands (kept through #1820's rewrite of that function in the
+  merge). `/code-review high --fix` found seven issues; five fixes
+  landed as their own commits (the workflow-switch tab reset, the empty state before any
+  pattern, the nearest cell in three helpers, the cache reset). Two went forward: task 11
+  (mixed steps) and task 13 (hover cost). Map and Pattern sharing one 2θ zoom went to task 5,
+  since it moves Pattern.
+
+  *Measured* (arm64 macOS, worktree venv `[dev]` plus playwright, node 24.22.1; the WP's
+  node 22 floor is met, and no 22 is installed here). Route, 34 patterns of 4 200 channels:
+  reading every file took 930 ms before the cache; the grid 17 ms; the payload 1.2 MB.
+  Before the merge of #1820: the fast suite (`serial.py`, playwright in the venv) 15911 passed,
+  440 skipped, 30 xfailed, 1 failed; the four added tests cost 11.5 s, 11.3 of it the browser
+  case. The failure was task 2's `test_a_series_is_loaded_sorted_walked_and_run`, under
+  `-n auto` only: Sort by index stayed disabled because the server never held the typed
+  coordinates. That is the race under Gotchas, which #1820 fixed. After the merge, with the
+  dist rebuilt from the merged source: vitest 1048 passed in 69 files, two of them new here
+  (`seriesmap.test.ts`, `MapGraph.svelte.test.ts`); svelte-check 0 errors over 504 files;
+  the Acceptance GUI python files with `test_docs_consistency.py` 332 passed; the seven
+  `tests/test_gui_*_browser.py` files, serially, 71 passed (after #1822 too). Server tests: three new in `tests/test_gui_server.py`. Lint as CI runs it: ruff, ruff
+  format on the tutorials, Vale (0 errors), skill caps, skill surface, audit delta, code
+  references, rulebook limits, all clean. Reader output unchanged. Screenshots of the Map,
+  Observed, Difference and Waterfall, light and dark, looked at in the runner's scratch.
+
+  *Gotchas.* macOS folds case, so `SeriesMap.test.ts` overwrites `seriesmap.test.ts`; the
+  mount test is `MapGraph.svelte.test.ts`. A test using `$state` must be named
+  `*.svelte.test.ts`. Before #1820, typing twelve coordinates fast in the Patterns table kept
+  four on the server: concurrent PUTs, and a stale response absorbed over a newer edit. #1820
+  fixed it in `Series.svelte`; the screenshot probe still waits for each value on the server.
+
+  *For the maintainer.* One visual choice the design does not make: in Difference, a row with
+  no fit (every row before a run, or a pattern the run quarantined) is drawn in the `--hover`
+  token. Zero difference is the plot's ground, so an unfitted row must differ from it, and
+  `--hover` is the nearest token the pages already lay over an area. Built that way; it
+  comes to the maintainer at task 13's look.
+
+  Next: task 5, which also takes the Map and Pattern shared zoom; then task 6.
+
+  *Main merged* (steward, after #1825). Both sides' tabs, routes, help entries and
+  session fields are kept: the series lists Pattern, Trends and Map, and
+  `GET /api/series/map` sits beside `GET /api/series/curves?pattern=&of=`. The Map's own
+  `seriesSelected` is gone. The Map marks the row `Series.svelte` hands it (`onmark`, the
+  drawn pattern's place in the staged list) and a click calls `Series.select(row,
+  "staged")`, so a Map click, a table row, ‹ › and ↑ ↓ move one selection. The series
+  browser test now clicks a Map row, sees the Patterns table and the Pattern graph follow,
+  clicks a table row and sees the Map follow. The dist was rebuilt from source. Still open:
+  Map and Pattern sharing one 2θ zoom, which task 5 merged without (task 7a).
+
+- **2026-11-24** — ghostshift runner wp-2243-d, third session; PR #1825. One selected
+  pattern now links the Series steps and the graphs. The Pattern graph draws the selected
+  member's fit, before a run from its file alone and during a run as each fit lands, and
+  follows the pattern being fitted until a person clicks a row. A new Trends tab plots any
+  refined value against the series coordinate, and Results ticks choose what it plots.
+  Trends draws only the record, so it stays empty until a run ends.
+
+  *Done.* Task 5 (`seriespattern.ts`, the selection in `Series.svelte`, `source` and `nav`
+  on `Pattern.svelte`, ↑ ↓ and the Series mount in `Frame.svelte`; `GuiSession`'s
+  `series_pattern_curves` and the `pattern`/`of` arm of `GET /api/series/curves`). The two
+  findings #1820 declined are fixed: a selection names the list it was made on, so a
+  removal after a run moves no mark onto another file; Series stays mounted under another
+  workflow once chosen. Task 6 (`seriestrends.ts`, `SeriesTrends.svelte`, submenus in
+  `Menu.svelte`, the Plot ticks and summary Plot links in Results), built by a lane and
+  read here before its commit. Trends joins the tab strip the way #1823 adds Map
+  (`workflowOnly` in `tabs.ts`, the same `graphTabs` filter), so their merge is a
+  two-line union.
+
+  *Gotchas.* A pattern's `fit_end` event can reach the page before the chain hands the
+  result over (`on_result` runs after the ladder picks a rung), so the page asks up to
+  four times, 250 ms apart, while it expects a fit (`seriespattern.ts:loadMember`). The
+  second walk of "Both" keeps no fits, so a member's drawn fit is always the reported
+  walk's. #1823's Map keeps its own `seriesSelected` in the frame; whichever PR merges
+  second points the Map at `Series.select`/`move` so all three views share one selection.
+
+  *Review.* `/code-review high --fix` found five issues, all fixed in their own commit:
+  the live run is published in the block that publishes the running state, so a member
+  asked for the moment a run is seen is never the last record's; ↑ ↓ leave an open menu
+  alone; `awaiting` is set only when the record will be read; the series browser module
+  keeps one worker (`xdist_group`). A sixth, older than this branch, is fixed too: a
+  reload after the staged list was re-ordered drew the record against the wrong files,
+  so Results now builds its run list from the record when the labels disagree
+  (`Series.svelte:runList`). None declined.
+
+  *Measured* (arm64 macOS, worktree venv `[dev]` plus playwright, node 24.22.1, on
+  298f63c3e). vitest 1057 passed in 70 files (1030 at #1820). svelte-check 0 errors in
+  506 files. Dist rebuilt from source; `test_gui_dist.py` passes. The seven
+  `test_gui_*_browser.py` files: 71 passed (68 + 1 failed at #1820; this branch adds two
+  series tests). Fast suite (`-m "not slow"`, through `serial.py`): 15911 passed, 440
+  skipped, 30 xfailed. `test_docs_consistency.py` 57 passed. ruff clean, Vale 0 errors.
+  `python -m tests.reader_output` exit 0, reader output unchanged. Not measured: the
+  lane's token use, since `session_usage.py lanes` keys on the parent session and found
+  none.
+
+  *Open questions for the maintainer*: Q2 and Q3 above, two visual choices built on the
+  nearest existing pattern. Next: Q1 to Q3 wait on the maintainer. Task 8 waits on the
+  scrubber placement. Then task 9 (First fit), which makes First fit the filled button
+  again.
+
+  *Main merged* (steward, 37d551db0). #1822's `padRight`/`OVERHANG` and this branch's
+  `source`/`nav` props merged clean in `Pattern.svelte`. Only the dist conflicted, and it
+  was rebuilt from source. vitest 1057 passed, svelte-check 0 errors, the seven browser
+  files 72 passed, `test_gui_dist.py` 16 passed, CI's lint steps clean (arm64 macOS,
+  worktree venv `[dev]` plus playwright, node 24.22.1).
+
+- **2026-11-24** — ghostshift runner wp-2243-a, second session; PR #1820. The Series
+  workflow at `/next` now has a Results step. After a run, a person reads how many
+  patterns converged, the largest walk gap and the largest step with their sizes in esds,
+  one row per pattern, every refined value at the selected pattern, and the warnings. The
+  five defects the 11-23 look found on Patterns and Run are fixed. One more was found and
+  fixed here: typing coordinates quickly could lose one, and then the whole run lost its
+  axis. Task 5 (the selected pattern on the Pattern graph) was not started.
+
+  *Done.* Task 3b (the look's defects, listed in the task), task 4 (`seriesresults.ts`,
+  the Results branch of `Series.svelte`). `/code-review high --fix` found seven issues;
+  five fixes landed as their own commit: a refused PUT now reverts to the list an earlier
+  PUT left on the server, every refused PUT says so, Results says a run is in progress
+  instead of "Not run yet.", the value groups key on their path rather than their title,
+  and the browser test fails with its rows rather than a ValueError. Declined: the one
+  `selected` index shared by the three steps drifts when a pattern is removed after a
+  run, since Results reads it against the list as the run left it. That linking is task
+  5's. Also declined as speculative: a verify refit after both walks could leave the
+  status naming the last pattern.
+
+  *Measured* (arm64 macOS, worktree venv `[dev]` plus playwright, node 24.22.1, load
+  average 42-48 from other sessions). vitest 1030 passed in 67 files (995 before task 3's
+  merge, 1028 after this session's first two commits). svelte-check 0 errors in 500
+  files. The Python files named in Acceptance plus `test_docs_consistency.py`: 329
+  passed. GUI browser files (`test_gui_*_browser.py`, seven files): 68 passed and 1
+  failed, the series test pinning the old ✓; after its update it passes alone. Not run:
+  `test_compare_browser.py`, `test_html_browser.py`, `test_rxplot_browser.py`,
+  `test_structure3d_browser.py`, `test_watch_browser.py`, which this branch does not
+  reach, and the fast suite, since no Python source changed. Lint as CI runs it: ruff,
+  ruff format, Vale (0 errors), skill caps, skill surface, audit delta, code references,
+  rulebook limits all exit 0. `python -m tests.reader_output` exit 0, reader output
+  unchanged. The probe (ten-pattern ramp, both walks, 0.8 s pause per fit) and its
+  screenshots are in the runner's scratch: the status line read "second walk · 7 of 10"
+  beside the Console's "(7/10)", all ten coordinates survived, no page errors.
+
+  *Gotchas.* A page opened after the run shows ✓ in the second-walk column, since the
+  record keeps no second-walk fits; `gui/series.py` could serve them once #1786 merges.
+  `GET /api/series/curves` serves a member only after the run ends, and its `index` is
+  the entry's position, which differs from the series index past a failed pattern: task
+  5's "graphs follow the run" needs a server arm for a member mid-run. The tied cell
+  edges (b and c under a cubic a) are listed as values of their own, because
+  `trajectories` lists every path, not only the free ones.
+
+  Next: Q1 above waits on the maintainer. Then task 5: Series reports its selection to
+  the frame, Pattern takes a fetcher for a member's curves and a title with ‹ ›, and
+  Series stays mounted across a workflow switch (the frame's convention for a panel
+  holding state, as the model pane is). Then task 6, which also adds the Plot ticks and
+  the summary rows' Plot buttons that task 4 left out.
 
 - **2026-11-23** — ghostshift runner gui-r7, first session; PR #1794. The rebuilt page at
   `/next` now has a working Series workflow for its first and third steps. A person can load

@@ -121,6 +121,7 @@ from pathlib import Path
 
 import numpy as np
 
+from .._nearmiss import check_choice
 from ..crystallography.magnetic import isotropy as _isotropy
 from ..crystallography.magnetic import moments as _moments
 from ..crystallography.magnetic.form_factor import (
@@ -132,6 +133,7 @@ from ..crystallography.magnetic.form_factor import (
 from ..crystallography.magnetic.isotropy import MagneticCandidate, analyse
 from ..crystallography.magnetic.moments import tilted_seed, warm_seed
 from ..crystallography.magnetic.supercell import (
+    SUPERCELL_NUCLEAR_GROUPS,
     anti_translation_residual,
     anti_translation_ties,
     magnetic_supercell,
@@ -139,6 +141,7 @@ from ..crystallography.magnetic.supercell import (
 from ..crystallography.symmetry import resolve_group
 from ..schemas.common import Diagnostic
 from ..schemas.plan import CLOSING_WINDOW_TOL
+from ..schemas.results import require_two_theta_grid
 from ..schemas.structure import MagneticSymmetry, Moment, Structure
 from .staged import RefinementPlan, Stage
 
@@ -776,7 +779,7 @@ def magnetic_channels(model, values, result, *,
     from ..report.satellites import _FWHM_FALLBACK_DEG
     from ..report.schemas import VALIDITY_RADIUS_FWHM
 
-    x = np.asarray(result.two_theta, dtype=np.float64)
+    x = require_two_theta_grid(result, "magnetic_channels()")
     mask = np.zeros(x.size, dtype=bool)
     idx = residual_peak_indices(_resid_norm(result),
                                 min_peak_sigma=min_peak_sigma)
@@ -1394,7 +1397,9 @@ def _fit(structure, instrument, data, plan, ties=None, limits=None, hold=()):
             correlation_guard=plan.correlation_guard,
             # and its closing stage, so a continued trial ends on the windows
             # every other trial's χ² was measured on (WP-2002)
-            closing_window_tol=plan.closing_window_tol),
+            closing_window_tol=plan.closing_window_tol,
+            # and the stop its answer stage ran (WP-2317 R6)
+            shift_over_esd_tol=plan.shift_over_esd_tol),
             two_theta_limits=limits, telemetry=False)
     return ref, result
 
@@ -1424,6 +1429,7 @@ def _close(trial: MagneticTrial, data, limits, mask) -> MagneticTrial:
                            window_area_tol=plan.closing_window_tol,
                            correlation_guard=plan.correlation_guard,
                            phase_support_sigma=plan.phase_support_sigma,
+                           shift_over_esd_tol=plan.shift_over_esd_tol,
                            telemetry=False)
     moments, _n, _pairs = _moment_rows(ref, result, ref.fitted_structure)
     # measured on the moments it is reported beside, where the trial took one
@@ -2163,6 +2169,7 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
     returns a ranked list with a stated criterion and an abstention reason,
     never a confident wrong singleton.
     """
+    check_choice("nuclear_group", nuclear_group, SUPERCELL_NUCLEAR_GROUPS)
     from ..crystallography.satellites import zone_boundary_candidates
     from ..params.vector import ParameterTable
     from ..report.layer2 import delta_bic
@@ -2255,8 +2262,8 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
     mask = magnetic_channels(refinement._model, values, refinement.result_)
     # every trial and every reference is fitted over exactly these channels —
     # the ones the mask was taken on and the ones ΔBIC's N counts
-    axis = refinement.result_.two_theta
-    limits = (float(min(axis)), float(max(axis)))
+    axis = require_two_theta_grid(refinement.result_, "solve_magnetic()")
+    limits = (float(axis.min()), float(axis.max()))
 
     # --- the k step ---------------------------------------------------------
     evidence = None
@@ -2265,12 +2272,12 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
         # ``FitReport``: the workflow needs this one section, the generator is
         # a *parameter* of it (issue #257 A1) and ``build_report`` does not
         # take one.
-        if refinement.result_.two_theta is not None:
+        if axis.size:
             from ..report import _resid_norm
             from ..report.layer0 import residual_peak_indices
             from ..report.satellites import analyse_satellites
 
-            tt = np.asarray(refinement.result_.two_theta, dtype=np.float64)
+            tt = axis
             ticks = np.asarray([t for positions in
                                 refinement.result_.ticks.values()
                                 for t in positions], dtype=np.float64)
@@ -2354,7 +2361,8 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
     nuclear_plan = RefinementPlan(stages=nuclear_stages,
                                   phase_support_sigma=plan.phase_support_sigma,
                                   correlation_guard=plan.correlation_guard,
-                                  closing_window_tol=plan.closing_window_tol)
+                                  closing_window_tol=plan.closing_window_tol,
+                                  shift_over_esd_tol=plan.shift_over_esd_tol)
 
     def enumerate_for(k_try):
         """Candidate classes for one k, or a sentence saying why there are none."""

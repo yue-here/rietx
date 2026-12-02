@@ -76,7 +76,7 @@ Other established themes (Solarized light and dark, Monokai and others) come lat
 
 ## Components
 
-The drawings live in `gui/src/app.css`. Each kind below means one thing (principle 3).
+The drawings live in `gui/src/app.css`, and the rebuilt page's own in `gui/src/next/next.css` until the swap (WP-2214, WP-2246). Each kind below means one thing (principle 3).
 
 | Kind | Means | How it is drawn | Source |
 |---|---|---|---|

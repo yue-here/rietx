@@ -110,7 +110,7 @@ standard_data = rx.PatternData(
     two_theta=two_theta,
     intensity=rng.poisson(y).astype(float),
 )
-standard_data.plot(two_theta_range=(15, 70))
+standard_data.plot(two_theta_limits=(15, 70))
 
 # %% [markdown]
 # Measure the sample the same way, with a crystallite size and a microstrain added.
@@ -217,7 +217,7 @@ result = sample.fit(sample_data, plan="lab_sample_refine")
 result
 
 # %% [markdown]
-# Both diagnostics say a Gaussian term refined to its floor of zero.
+# The diagnostic says the Gaussian size refined to its floor of zero.
 # The sample was made with no Gaussian broadening, so zero is the right answer.
 #
 # [`result.microstructure`](https://rietx.org/docs/stable/reference/derived.html#size-and-strain) reads the four broadening terms as sizes and strains, one block a phase.
@@ -227,8 +227,9 @@ result.microstructure[0]
 
 # %% [markdown]
 # The Lorentzian size and strain each lie within one esd of `TRUE_SIZE` and `TRUE_STRAIN`.
-# The two Gaussian rows have no reading, and [`unavailable`](https://rietx.org/docs/stable/reference/derived.html#esds-and-absent-readings) says why.
-# Their coefficients are at zero.
+# The Gaussian size row has no reading, and [`unavailable`](https://rietx.org/docs/stable/reference/derived.html#esds-and-absent-readings) says why.
+# Its coefficient is at zero.
+# The Gaussian strain reads 0.00036(39), within one esd of zero, which is right for a sample made with none.
 #
 # The last two lines compare readings.
 # [`size_agreement`](https://rietx.org/docs/stable/reference/derived.html#separating-size-from-strain) divides the Gaussian size by the Lorentzian one, and is `None` here because the Gaussian size has no reading.
@@ -256,7 +257,7 @@ uncalibrated
 
 # %% [markdown]
 # The fit converged to the same Rwp.
-# It raises no diagnostic, where the calibrated fit flagged its two Gaussian terms at zero.
+# It raises no diagnostic, where the calibrated fit flagged its Gaussian size at zero.
 # Nothing in the agreement indices or the diagnostics says anything is wrong.
 # Read its microstructure.
 
@@ -267,8 +268,8 @@ uncalibrated.microstructure[0]
 # The instrument's own width has gone into the sample's terms.
 # The Lorentzian size is now many esds below `TRUE_SIZE`, the strain several esds above `TRUE_STRAIN`, and a Gaussian size appears that the sample does not have.
 # `size_agreement` shows the damage without the truth.
-# It is about 20, so the Gaussian size is about twenty times the Lorentzian one, and the two readings do not describe one specimen.
-# The Gaussian size's esd is twice its value, so it is no measurement either.
+# It is about 8, so the Gaussian size is about eight times the Lorentzian one, and the two readings do not describe one specimen.
+# The Gaussian size reads 2420(840) Å, nearly 3 esds from zero, for a sample made with no Gaussian broadening.
 #
 # ## The calibrated fit
 
