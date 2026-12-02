@@ -1852,7 +1852,7 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "FullProf name an atom by its number, and TOPAS writes a mixed site as "
             "two sites with one name, so their files may do this. A CIF may not, "
             "but nothing else in it named the label. The first atom keeps the "
-            "label, and each repeat takes _2, _3 and so on. No position, "
+            "label, the second takes the suffix _2 and the third _3. No position, "
             "occupancy or displacement changes."
         ),
     ),
