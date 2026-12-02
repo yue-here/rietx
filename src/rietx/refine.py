@@ -7978,8 +7978,9 @@ class Refinement:
                     esd = (f" ± {row.weight_fraction_stderr:.3f}"
                           if row.weight_fraction_stderr is not None else "")
                     if row.weight_fraction_calibration_stderr is not None:
-                        esd += (f" (± {row.weight_fraction_calibration_stderr:.3f}"
-                                " from the cell-mass calibration)")
+                        esd += ((" from the scales" if esd else "")
+                                + f"; ± {row.weight_fraction_calibration_stderr:.3f}"
+                                " more from the cell-mass calibration, not added")
                     lines.append(f"    {row.name}: {row.weight_fraction:.3f}{esd}")
                 if result.qpa.unmeasured_phases:
                     lines.append("    fractions are relative to the phases "

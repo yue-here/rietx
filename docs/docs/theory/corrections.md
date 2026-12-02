@@ -685,8 +685,9 @@ r_\alpha\bigr)^2\Bigr]^{1/2},
 {source}`rietx.optimize.qpa.calibration_shares`
 
 from $\partial W_p/\partial c_\alpha = (W_\alpha/c_\alpha)(\delta_{p\alpha} - W_p)$,
-with constants from separate calibrations independent. It is reported beside the
-scales' esd and is not added to it.
+with constants from separate calibration fits independent. Two phases calibrated
+in one fit share its esds, so for them the sum is an approximation. It is reported
+beside the scales' esd and is not added to it.
 
 When phases differ in absorption, coarse particles of an absorbing phase shadow
 their own interiors. That is the Brindley microabsorption effect

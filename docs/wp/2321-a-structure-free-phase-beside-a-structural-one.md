@@ -394,8 +394,16 @@ keyed by index, which a reordered phase silently breaks).
   contract note a line, and the text summary prints the share beside the esd. Tests:
   `_assert_calibration_share` in `tests/test_ponkcs.py` pins it on two synthetic
   LaB6 + Si mixtures against the hand formula (rtol 1e-12) and against a central
-  difference of W in the constant (rtol 1e-6), and
-  `test_the_calibration_share_is_absent_without_a_measured_esd` pins the `None` cases.
+  difference of W in the constant (rtol 1e-6);
+  `test_the_calibration_share_is_present_exactly_where_a_constant_is_measured` pins
+  the `None` cases, `test_two_calibrations_add_in_quadrature` the sum over two
+  constants, and `test_the_share_needs_no_scale_covariance` a fit without scale esds.
+  Two constants calibrated in one fit share its esds, so the quadrature sum is then
+  an approximation; the docstring and the Theory tab say so. The text summary prints
+  "W ± σ from the scales; ± σ_c more from the cell-mass calibration, not added".
+  A fresh reviewer judged the change blind: not junk, the propagation and the
+  every-phase choice right, and three gaps (the printed line's wording, the
+  correlation caveat, two untested paths), each fixed here.
   Measured on CPD sample 1 (corundum calibrated on 1e, σ(c)/c = 1.8 %): corundum's
   share is 0.35-0.45 wt % on 1e-1h, beside its 0.30-0.37 wt % esd from the scales;
   zincite's 0.15-0.27 and fluorite's 0.09-0.30 there. The WP-2073 forward note for this

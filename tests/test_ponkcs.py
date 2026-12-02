@@ -26,7 +26,7 @@ import pytest
 
 from rietx import PatternData, Refinement
 from rietx.model.forward import compile_model
-from rietx.optimize.qpa import calibrated_cell_mass, compute_qpa, phase_zmv
+from rietx.optimize.qpa import calibrated_cell_mass, calibration_shares, compute_qpa, phase_zmv
 from rietx.params.vector import ParameterTable
 from rietx.schemas.common import phase_modes
 from rietx.schemas.structure import ExtractedIntensities, Phase, Structure
@@ -187,7 +187,7 @@ def _assert_calibration_share(qpa, cal):
     assert all(r.weight_fraction_stderr is not None for r in rows)
 
 
-def test_the_calibration_share_is_absent_without_a_measured_esd(calibration):
+def test_the_calibration_share_is_present_exactly_where_a_constant_is_measured(calibration):
     _p, _h, held, result, cal, _d = calibration
     # an uncalibrated table and a plain fit: no constant, no share
     assert all(r.weight_fraction_calibration_stderr is None
@@ -202,6 +202,26 @@ def test_the_calibration_share_is_absent_without_a_measured_esd(calibration):
     bare = cal.calibrated_phase.model_copy(update={"extracted_intensities": table})
     qpa = compute_qpa(Structure(phases=[bare, held.structure.phases[1]]), values)
     assert all(r.weight_fraction_calibration_stderr is None for r in qpa.phases)
+
+
+def test_two_calibrations_add_in_quadrature():
+    # W = (0.2, 0.3, 0.5); phases 0 and 1 calibrated with σ(c)/c 0.02 and 0.05
+    w = {0: 0.2, 1: 0.3, 2: 0.5}
+    got = calibration_shares(w, {0: 0.02, 1: 0.05})
+    expect = {0: np.hypot(0.2 * 0.8 * 0.02, 0.3 * 0.2 * 0.05),
+              1: np.hypot(0.2 * 0.3 * 0.02, 0.3 * 0.7 * 0.05),
+              2: np.hypot(0.2 * 0.5 * 0.02, 0.3 * 0.5 * 0.05)}
+    assert got == pytest.approx(expect, rel=1e-14)
+    assert calibration_shares(w, {}) == {}
+    assert calibration_shares(w, {0: 0.02, 1: None}) == {}
+
+
+def test_the_share_needs_no_scale_covariance(calibration):
+    _p, _h, held, _r, cal, _d = calibration
+    s = Structure(phases=[cal.calibrated_phase, held.structure.phases[1]])
+    qpa = compute_qpa(s, held._answer["values"], scale_cov=None)
+    assert all(r.weight_fraction_stderr is None for r in qpa.phases)
+    assert all(r.weight_fraction_calibration_stderr > 0 for r in qpa.phases)
 
 
 # -- the likeliest misuses, each refused before any work -----------------------

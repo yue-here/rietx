@@ -272,8 +272,10 @@ def calibration_shares(w_of: dict[int, float],
     so a constant's relative esd r_α = σ(c_α)/c_α moves the phase's own
     fraction by W_α(1 − W_α)·r_α and every other measured phase's by
     W_α·W_p·r_α: the sum in the denominator carries it to all of them.
-    Constants from separate calibrations are independent, so their shares add
-    in quadrature.  This is the part of σ(W) that ``weight_fraction_stderr``
+    Constants from separate calibration fits are independent, so their shares
+    add in quadrature.  Two phases calibrated in one fit, or against one
+    standard's scale, share that fit's esds, so their constants correlate
+    and the quadrature sum is then an approximation.  This is the part of σ(W) that ``weight_fraction_stderr``
     leaves out: that esd is conditional on the constant, which is an input
     every mixture measured with it shares.
 
