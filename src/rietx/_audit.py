@@ -1052,8 +1052,11 @@ ROWS: tuple[Row, ...] = (
         evidence=("warning; fires when the absence-free reference fit leaves more than "
                   "REFERENCE_NET_RWP_MAX of the net weighted power unexplained; the silent side "
                   "holds on four real families; the firing side is shown on synthetic Si and on "
-                  "SRM 676a at x1.02 and the GSAS-II FAP at x0.99 (both 1.00), and misses "
-                  "PbSO4 X-ray at x0.99 (0.45, a wrong class returned)"),
+                  "SRM 676a at x1.02 (0.87) and the GSAS-II FAP at x0.99 (0.85), and on "
+                  "synthetic Si at x1.015 (0.78), all under the Pawley prefit (WP-2062, "
+                  "2026-12-02; about 1.00 under the Le Bail one). Its one measured miss, "
+                  "PbSO4 X-ray at x0.99, is gone: that cell now prefits into the basin and "
+                  "reads 0.12"),
         grounds=("Withholds the pick and keeps the ranking, and no default path calls the "
                  "pick; ruled 2026-10-21 (PR #939)."),
         approved="2026-10-21", response="warning",
@@ -4442,7 +4445,10 @@ ROWS: tuple[Row, ...] = (
                   "SRM 676a); cells outside the basin read 0.78 (Si x1.015, x1.02), 0.82-0.87 "
                   "(SRM 676a x1.02, FAP x0.98, x0.99, PbSO4 x1.02) and 0.99-1.00 (NAC x0.99, "
                   "x1.02); held Si x1.004 reads 0.79. PbSO4 x0.99 is now inside the basin "
-                  "(0.12). The narrowest gap above the bound is 0.07, against 0.09 before."),
+                  "(0.12). The narrowest gap above the bound is 0.07 (synthetic Si, 0.29 under "
+                  "the Le Bail prefit); on the cases the 2026-11-07 run shared, 0.11 against "
+                  "0.09. The held right-cell reading (<= 0.36) was not re-run. All "
+                  "development data."),
         grounds="Kept on both grounds, ruled 2026-10-21 (PR #939).",
         approved="2026-10-21"),
     Row("rietx.indexing.extinction._MODULI", "constant", value=(2, 3, 4, 6)),
