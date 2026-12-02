@@ -2527,7 +2527,12 @@ class ParameterTable:
         ``phases.i.parent_cell.cell.*``, which ``phases.*.cell.*`` reaches,
         and ``phases.i.parent_cell.strain.*`` where the child's group allows a
         strain, freed only by naming it (WP-1419; Michael's ruling of
-        2026-11-24; WP-1419 C3b, round 4 of #1533).  A row nothing moves, such as an angle the child's group
+        2026-11-24; WP-1419 C3b, round 4 of #1533).  A parent edge tied
+        outside its block (``Refinement.tie("phases.1.parent_cell.cell.a",
+        "phases.0.cell.a")``) is no column of the edge glob, which leaves it
+        tied: the rows it moves name the tie's source instead, the path that
+        frees them (Michael's ruling D95, 2026-12-02; WP-1419 C3b, round 6 of
+        #1533).  A row nothing moves, such as an angle the child's group
         fixes at 90 deg, maps to ``()``: it is held by symmetry, and
         ``ParameterRow.held_because`` says that.  Read off the blocks
         :meth:`_collect_parent_cell` built.
@@ -2542,29 +2547,40 @@ class ParameterTable:
             strains = f"{edges.rsplit('.', 1)[0]}.strain.*"
             index = {path: i for i, path in enumerate(block.inputs[:6])}
             ties: dict[int, int] = {}
-            outside: list[int] = []
+            outside: dict[int, tuple[str, ...]] = {}
             for path in block.inputs[:6]:
                 tie = by_path[path].tie
                 if tie is None:
                     continue
-                # a tie moves the child through its source's column only when
-                # that source is one of the block's own six edges; a source
+                # a tie moves the child through its source's column when that
+                # source is one of the block's own six edges.  A source
                 # elsewhere (another phase's cell, a strain, a sum of terms)
-                # is no column of this block's globs (round 6, #1533)
-                if len(tie.terms) == 1 and tie.terms[0][0] in index:
-                    ties[index[path]] = index[tie.terms[0][0]]
+                # is no column of this block's globs, but it frees the child
+                # through the tied edge, so a row it moves names it (D95)
+                sources = tuple(t[0] for t in tie.terms)
+                if len(sources) == 1 and sources[0] in index:
+                    ties[index[path]] = index[sources[0]]
                 else:
-                    outside.append(index[path])
+                    outside[index[path]] = sources
             held = [index[path] for path in block.inputs[:6]
                     if by_path[path].locked and by_path[path].tie is None]
             held += outside
             x = np.array([by_path[path].value for path in block.inputs], dtype=np.float64)
             for i, src in ties.items():  # a tied entry holds its source's value after the rebuild
                 x[i] = x[src]
-            for i, row in enumerate(block.carriers(x, ties, held)):
+            carried = block.carriers(x, ties, held)
+            # an outside-tied edge, with the in-block edges that follow it, moves
+            # the rows its column reaches; the tie's source frees it
+            named: list[list[str]] = [[] for _ in block.outputs]
+            for j, sources in outside.items():
+                alone = [k for k in range(6) if k != j]
+                reached = block.carriers(x, ties, alone)[:, 0]
+                for r, hit in enumerate(reached):
+                    named[r] += [q for q in sources if hit and q not in named[r]]
+            for i, row in enumerate(carried):
                 found = tuple(g for g, moves in zip((f"{edges}.*", strains), row,
                                                     strict=True) if moves)
-                out[block.outputs[i]] = found
+                out[block.outputs[i]] = found + tuple(named[i])
         return out
 
     def body_rows(self) -> dict[str, str]:

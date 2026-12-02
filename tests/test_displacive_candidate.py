@@ -684,10 +684,10 @@ def test_a_parent_edge_tied_outside_its_block_lists_and_names_no_false_carrier(k
     ``phases.1.parent_cell.cell.a`` follows ``phases.0.cell.a``.  The table
     once looked every tied entry's source up among the block's own six inputs
     and raised ``KeyError``, so the project stopped listing its rows.  An edge
-    tied outside carries nothing through the block's globs (``set_vary`` on
-    them leaves it tied), so no row names a glob that frees nothing for it:
-    the P4/mbm child's a, b and c rows, which only that edge moved, name the
-    strain alone.  Control: the same project untied keeps both carriers.
+    tied outside is no column of the block's edge glob (``set_vary`` on it
+    leaves it tied), so no row names that glob for it; the rows it moves name
+    the tie's source instead (D95, Michael, 2026-12-02).  Control: the same
+    project untied keeps both carriers.
     """
     statement = D.displacive_statement(natao3_parent(), _stated_free(natao3_child()), NATAO3_T)
     ref = rx.Refinement(Structure(phases=[natao3_parent(), statement.phase]), neutron(),
@@ -705,9 +705,78 @@ def test_a_parent_edge_tied_outside_its_block_lists_and_names_no_false_carrier(k
     assert rows["phases.1.parent_cell.cell.a"].tie is not None
     # the cubic parent's b and c already follow a, so the block's three edges
     # are all tied: only the strain frees anything on the child
-    assert after == {"a": both[1:], "b": both[1:], "c": both[1:], "alpha": ()}, after
+    # D95 (Michael, 2026-12-02): the strain still frees them, and so does the
+    # tie's source, which the edge follows; the block's own edge glob does not
+    src = ("phases.0.cell.a",)
+    assert after == {"a": (*both[1:], *src), "b": (*both[1:], *src),
+                     "c": (*both[1:], *src), "alpha": ()}, after
+    for n in ("a", "b", "c"):
+        assert rows[f"phases.1.cell.{n}"].held_because == (
+            "derived from the parent's cell (Phase.parent_cell): free phases.0.cell.a, "
+            "which the tied parent edge follows, and a strain only by naming "
+            "phases.1.parent_cell.strain.*")
     ref.untie("phases.1.parent_cell.cell.a")
     assert carried()[1] == before
+
+
+def test_a_strain_free_childs_only_carrier_is_the_outside_tied_edges_source():
+    """D95: a row only an outside-tied parent edge moves names that edge's source.
+
+    The Cmc21 child of the Pnma parent has no strain carrier, and its parent's
+    three edges follow another phase's cell (one parent cell, two statements).
+    Each cell row then names exactly the sources whose edge a finite step of
+    ``ParentCellBlock.evaluate`` says moves it, never the block's edge glob
+    (which frees nothing now), and never the symmetry reason; a row nothing
+    moves keeps it.  Every named source frees something (``set_vary``) and
+    moves the row (``set_values``).  Control: untied, the glob is named.
+    """
+    from rietx.params.parent_cell import ParentCellBlock
+
+    (label, phase), = [c for c in _stated_cases() if c[0].startswith("Cmc21")][:1]
+    parent = _lamno3()
+    ref = rx.Refinement(Structure(phases=[parent, phase]), neutron(), history=False)
+    edges = "phases.1.parent_cell.cell.*"
+    names = ("a", "b", "c")
+
+    def rows():
+        return {r.path: r for r in ref.parameters()}
+
+    assert rows()["phases.1.cell.a"].carried_by == (edges,)
+    for n in names:
+        ref.tie(f"phases.1.parent_cell.cell.{n}", f"phases.0.cell.{n}")
+    table = ref._working_table()
+    (block,) = [b for b in table._cell_blocks if isinstance(b, ParentCellBlock)]
+    values = {e.path: e.value for e in table.entries}
+    x = np.array([values[q] for q in block.inputs])
+    base = np.asarray(block.evaluate(x))
+    moved = {}
+    for i, n in enumerate(names):
+        y = x.copy()
+        y[i] += 1e-3
+        moved[n] = np.abs(np.asarray(block.evaluate(y)) - base) > 1e-7
+    got = rows()
+    seen = set()
+    for r, q in enumerate(block.outputs):
+        want = tuple(f"phases.0.cell.{n}" for n in names if moved[n][r])
+        row = got[q]
+        assert row.carried_by == want, (q, row.carried_by, want)
+        if want:
+            assert not row.refinable and "symmetry" not in row.held_because, row.held_because
+            assert row.held_because.startswith("derived from the parent's cell")
+            assert all(w in row.held_because for w in want)
+            assert edges not in row.held_because
+            seen.add(want)
+        else:
+            assert row.held_because == "structurally fixed by symmetry or by the model"
+    assert seen and any(len(w) > 0 for w in seen)
+    # every named source frees something and moves the child's row
+    q0 = block.outputs[0]
+    for src in got[q0].carried_by:
+        assert ref.set_vary([src]) == [src]
+        before = rows()[q0].value
+        ref.set_values({src: rows()[src].value * 1.01})
+        assert rows()[q0].value != before, src
+        ref.set_values({src: rows()[src].value / 1.01})
 
 
 def test_the_two_records_name_one_parent_and_one_transform():

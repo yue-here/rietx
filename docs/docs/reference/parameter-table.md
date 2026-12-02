@@ -70,7 +70,7 @@ Two atoms and a default instrument make 41 rows, of which 24 could be freed.
 | `ParameterRow.mode_fixed` | `bool` | fixed by the Le Bail or Pawley mode |
 | `ParameterRow.needs_held_cell` | `bool` | a wavelength that cannot be freed while this pattern's cell is free |
 | `ParameterRow.origin_axis` | `(int, int, int)` or `None` | the direction along which this row holds a polar group's floating origin |
-| `ParameterRow.carried_by` | `tuple[str, ...]` or `None` | on a `Phase.parent_cell` child's cell row, the paths that move it and refine it instead: the parent's edges and, where the child's group allows one that moves the row, its strains; `()` for a row nothing moves, such as an angle the child's group fixes |
+| `ParameterRow.carried_by` | `tuple[str, ...]` or `None` | on a `Phase.parent_cell` child's cell row, the paths that move it and refine it instead: the parent's edges and, where the child's group allows one that moves the row, its strains, and the source path of a parent edge tied outside its block (`Refinement.tie`), which frees the row where the edge glob would leave the edge tied; `()` for a row nothing moves, such as an angle the child's group fixes |
 | `ParameterRow.help_key` | `str` or `None` | the [parameter map](parameters.md) or [instrument parameter map](parameters-instrument.md) entry that describes this row's family |
 
 The first eight fields mirror the solver's own row type field for field, and a test holds the two equal.

@@ -206,7 +206,11 @@ class ParameterRow(Base):
     #: naming only the globs that move that row: ``phases.i.parent_cell.cell.*``
     #: (reached by ``phases.*.cell.*``) and, where the child's group allows one
     #: that moves it, ``phases.i.parent_cell.strain.*``, freed only by naming
-    #: it.  A row nothing moves (an angle the child's group fixes at 90 deg) has
+    #: it.  A parent edge the user tied to a path outside its block
+    #: (``Refinement.tie``) is no column of that edge glob, which leaves it
+    #: tied, so the rows it moves name the tie's source path instead, the one
+    #: path that frees them (Michael's ruling D95, 2026-12-02; WP-1419 C3b,
+    #: round 6 of #1533).  Every path named frees the row.  A row nothing moves (an angle the child's group fixes at 90 deg) has
     #: ``()``, and its ``held_because`` is the symmetry reason.  Written by
     #: ``Refinement.parameters`` from ``ParameterTable.parent_cell_rows`` for
     #: every row, so ``None`` means "not derived from a parent cell", never "not
@@ -255,11 +259,17 @@ class ParameterRow(Base):
             return (f"placed by rigid body {self.body!r}: refine its origin "
                     "and rotation instead")
         if self.carried_by:
-            edges = [g for g in self.carried_by if not g.endswith(".strain.*")]
             strain = [g for g in self.carried_by if g.endswith(".strain.*")]
+            edges = [g for g in self.carried_by if g.endswith(".parent_cell.cell.*")]
+            source = [g for g in self.carried_by if g not in strain and g not in edges]
             head = "derived from the parent's cell (Phase.parent_cell): "
+            main = []
             if edges:
-                return (head + f"free {edges[0]}, which phases.*.cell.* reaches"
+                main.append(f"free {edges[0]}, which phases.*.cell.* reaches")
+            if source:
+                main.append(f"free {', '.join(source)}, which the tied parent edge follows")
+            if main:
+                return (head + "; ".join(main)
                         + (f", and a strain only by naming {strain[0]}" if strain else ""))
             return head + f"free {strain[0]}, which only naming it frees"
         if self.locked:
