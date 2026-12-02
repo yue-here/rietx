@@ -173,7 +173,6 @@ CLAIMS: dict[str, Callable[[], None]] = {
     "Gaussian and Lorentzian halves of 0.6·H combine to about H": _width_seed,
     "| size · strain | 1/cosθ · tanθ |": _size_strain_signatures,
     "or the default P-spline": _background_zero,
-    "Unseeded, every coefficient is 0.0": _background_zero,
     "Above a correlation of 0.98 (`HIGH_CORRELATION`)": _correlation_guard,
     "(`occ₁ = 1 − occ₀` is `scale=-1, offset=1`)": _complementary_occupancy,
     "Above 0.1 under `converged`": _shift_band,
@@ -188,8 +187,6 @@ NOT_CLAIMS: dict[str, str] = {
     "The starting cell is within ~1 %": "a rule of thumb for the fixed peak windows; no package constant",
     "The starting width is within ×2": "a tolerance the agent applies; no package constant",
     "McCusker et al. 1999, *J. Appl. Cryst.* **32**, 36": "a citation",
-    "`lebail_passes` (say 8)": "a suggested value, not a default (the default is 1)",
-    "plan.lebail_passes = 8": "the same suggested value, in code",
     "no occupancy above 1": "physics, not a package setting",
 }
 

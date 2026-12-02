@@ -158,21 +158,6 @@ rule above applies to the form factors.
   1e-6 constant are as the issue names them; the NiO table was not re-run. Both
   expectations are magnetic-path calls, so Mike's under #1075.
 
-- **2026-12-01, from the issue triage (#1826, a bug that raises): `magnetic_supercell`
-  refuses a child cell more than 17 parent cells long on one axis.** `lattice_cosets`
-  (`crystallography/magnetic/supercell.py`) searches an integer box of half-width `span`,
-  grown while `span <= 8`, so one axis holds at most 17 values and a `23a,b,c` cell can never
-  yield its 23 cosets. The `# pragma: no cover - |det P| <= 8^3` beside the raise assumes the
-  multiplicity is spread over three axes. Every commensurate approximant of an incommensurate
-  k along one axis has this shape: for Ca₂CoN₂ (k ≈ (0.566, 0, 0)) the reporter's nearest
-  approximant within 5 % of a line width is 13/23, and the buildable ones (9/16, 4/7) are
-  off by 10-15 %. The same P1 phase stated directly is accepted, so the limit is the coset
-  search alone. Reproduced on `adc4fcd79`: `lattice_cosets` on diag(17, 1, 1) returns 17
-  cosets; diag(18, 1, 1) and diag(23, 1, 1) raise "found 17 integer lattice cosets". The
-  reporter offers two fixes, the Smith (or Hermite) normal form of P, whose diagonal gives
-  the cosets directly, or a box bounded per axis by the cell's extent; the test is `23a,b,c`
-  and `a,b,31c` each returning |det P| cosets. The fix's form is Mike's call under #1075.
-
 - **2026-11-28, from the issue triage (#1832, a bug): `magnetic_supercell` refuses
   a parent with a co-occupied site and blames the cell transform.** Mn₃ReO₆ in
   `P 1 21/n 1` (10 K deposit, doi:10.7488/ds/1359) has Re1 (Re, occ 0.817) and
@@ -655,6 +640,10 @@ rule above applies to the form factors.
 ## Handover log
 
 - **2026-11-05** (post-merge record) — PR #1403 merged at `2adc98c70`. Its own entry is below and lacked the sha. Status stays 🔄, and the Jacobian task stays unticked until a solve uses the branch.
+
+- **2026-12-02** (ghostshift close-batch, PR #1957) — no work on the moment this session. Contributor PR #1937 (Mike) merged at `f10d930ef` and closed issue #1826. `magnetic_supercell` now builds a child cell of any length on one axis, such as `23a,b,c`. `lattice_cosets` (`crystallography/magnetic/supercell.py`) tests coset membership exactly and has no size limit. It keeps every coset list it returned before identical, element for element and in order, so no child atom's coordinates or labels moved. The #1826 entry left `### Inherited`, because the PR delivered it. Nothing else in the WP moved, and this entry was written from the PR, not re-run.
+  This entry sits below the 2026-11-05 one on purpose. Open PR #1731 prepends its own entry at the top, and two entries there would conflict.
+  Next: unchanged.
 
 - **2026-11-04** (ghostshift runner, PR #1403) — the analytic Jacobian for a moment's *angles* now exists and is proved exact, but no fit uses it yet. A caller who builds the Jacobian can ask for exact angle columns, and on the vendored LaMnO₃ pattern they meet the exact oracle where the forward difference every fit still uses is off by 7e-8 to 1e-6. Switching it on for every fit still breaks one test the way #1206 found: a fit that starts exactly on a direction the symmetry fixes stays on a maximum. Fixing that needs an escape mechanism (a seeded tilt, a curvature step or something else), and that is a design choice the maintainer asked Michael to own (#1075, 3 Nov). So the switch is off, nothing any fit returns has moved, and the choice is filed as open questions in issue #1404.
   *Done.* `least_squares._moment_reach_ok(..., angles=False)` and `_make_jacobian(..., moment_angles=False)`: with the flag on, `_moment_column` claims any column whose reach is moment DOFs of one phase, angles and mixed modulus/angle reach included. The reach is still read off `_column_extras`. No caller passes the flag (grep), so the default dispatch is byte-for-byte the old one. `backend/traced.py`'s decline comment now covers both arms, and the twin still declines every magnetic model by name. Tests: `test_moment_jacobian` gains the LaMnO₃ BT-1 states (`REAL_STATES`, 62.448 and 62.441, Mn2 free in all three DOFs at a seed off every fixed direction, unfitted, real counts and σ). It also gains `test_a_dispatched_angle_column_meets_the_exact_oracle` (three synthetic states and the two real ones, each asserting the default dispatch fails the same bar), `test_a_dispatched_angle_column_meets_central_differences`, an `angles` arm of the dispatch-claim test, and the dispatched zero column at the symmetric seed. `test_cross_backend` gains the `magnetic_angles_analytic` config, whose numpy reference is the angle branch (`MOMENT_ANGLE_CONFIGS`, through `_jacobian_for(..., moment_angles=True)`, so the precision-policy exit is the shipped one), with a spy test asserting that the matrix's own reference claims all three moment columns and with the traced decline row.
