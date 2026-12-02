@@ -184,7 +184,7 @@ sets `/next`'s `--text` steps), never a literal in the panel.
       `next/` file fails the guard (run red once).
 - [x] Skill: none. The guard is a test over the GUI's source and changes nothing an agent
       driving rietx reads.
-- [ ] Apply question 1's ruling of 2026-12-01: `.mbtn` joins `REGISTERS`, and STYLE.md
+- [x] Apply question 1's ruling of 2026-12-01: `.mbtn` joins `REGISTERS`, and STYLE.md
       § Components gains a menu-button row.
 - [x] Apply question 2 as settled on 2026-12-01: STYLE.md's "drawings live in `app.css`"
       sentence names `next/next.css` too, until the swap (PR #1945).
