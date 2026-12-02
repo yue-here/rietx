@@ -144,7 +144,7 @@ None nests inside another. An `rx.IndexingResult` carries no `cell` key by desig
 
 ## Fit report
 
-`ref.report()` or `rx.build_report` gives the three-layer `rx.FitReport` §5 reads. `compare_rivals` and `predict_then_verify` are the two experiments §4 step 14 and §4b call for, and `compare_freed` prices a parameter you freed (§4).
+`ref.report()` or `rx.build_report` gives the three-layer `rx.FitReport` §5 reads. `compare_rivals` and `predict_then_verify` are the two experiments §4 step 13 and §4b call for, and `compare_freed` prices a parameter you freed (§4).
 
 - `rx.build_report(result: RefinementResult, *, model=None, values=None, plan=None, free_paths: list[str] | None = None, structure=None, instrument=None, held: list[str] | None = None, top_n: int = 15, match_tol_deg: float = 0.08, min_peak_sigma: float = 5.0, covariance: tuple | None = None) -> FitReport` — Build the report, going as deep as the inputs allow.
 - `rx.FitReport` — All three layers.

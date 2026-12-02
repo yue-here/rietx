@@ -3,7 +3,8 @@
  * 20 to 23), as pure functions.
  *
  * Each plotted value is one small panel across the series, sharing the
- * coordinate axis: points with esd bars, never joined (call 6). Two values
+ * coordinate axis: points with esd bars, unjoined unless Lines is on (call 6;
+ * the toggle is task 6a). Two values
  * share a panel when they sit in one group, share a unit and their ranges
  * overlap, as b and c do (call 3). The second walk draws as rings over the
  * first walk's dots, and a panel names the largest gap between the walks on
@@ -291,4 +292,25 @@ export function nearestPattern(xs: ReadonlyMap<number, number>, px: number, with
     }
   }
   return d <= within ? best : null;
+}
+
+/** Where Lines draws a walk: runs of [series index, value] in axis order.
+ *  `order` is every pattern on the axis, sorted along it; a run ends at a
+ *  pattern the value has no finite point on, so a value refined on only some
+ *  patterns is never joined across the ones it skipped (call 22). */
+export function lineRuns(order: readonly number[], points: readonly TrendPoint[],
+                         valueOf: (pt: TrendPoint) => number | null): Array<Array<[number, number]>> {
+  const at = new Map(points.map((pt) => [pt.index, pt]));
+  const runs: Array<Array<[number, number]>> = [];
+  let run: Array<[number, number]> = [];
+  for (const i of order) {
+    const pt = at.get(i);
+    const v = pt === undefined ? null : valueOf(pt);
+    if (v === null || !Number.isFinite(v)) {
+      if (run.length) runs.push(run);
+      run = [];
+    } else run.push([i, v]);
+  }
+  if (run.length) runs.push(run);
+  return runs;
 }

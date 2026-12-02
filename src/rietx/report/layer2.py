@@ -1395,17 +1395,16 @@ def compare_rivals(refinement, data, finding: "ExchangeFinding | tuple[str, str]
     criterion, and ``RivalFit.n_free`` publishes it so the claim can be
     checked.
 
-    Two refusals, both by name rather than by a quiet empty answer:
+    A pair member with **no null identity** is refused by name rather than
+    by a quiet empty answer: a cell edge or a scale has no value the data
+    could be accused of failing to distinguish it from, so there is no "held
+    at its null" to run.  Such a pair is resolved by protocol instead: fix
+    the zero on a calibrant, widen the window, or measure a standard.
 
-    - a pair member with **no null identity** — a cell edge or a scale has no
-      value the data could be accused of failing to distinguish it from, so
-      there is no "held at its null" to run.  Such a pair is resolved by
-      protocol instead: fix the zero on a calibrant, widen the window, or
-      measure a standard;
-    - **Pawley mode**, mirroring :func:`.optimize.identifiability
-      .exchangeability_scan`'s own fence — there the fitted span includes the
-      per-hkl intensity block, and a rival measured against the wrong span is
-      worse than no rival.
+    **In Pawley mode both rivals refit the intensity block** (WP-2062), as
+    every Pawley stage does, so the two fits still differ only in which
+    member of the pair is free, and :func:`.optimize.identifiability
+    .exchangeability_scan` measures the exchange against that same span.
 
     The answer carries no verdict (:class:`RivalComparison`).
     """
@@ -1414,11 +1413,6 @@ def compare_rivals(refinement, data, finding: "ExchangeFinding | tuple[str, str]
 
     if refinement.result_ is None:
         raise RuntimeError("run a fit before comparing rivals")
-    if refinement.result_.mode == "pawley":
-        raise ValueError(
-            "compare_rivals is not defined in Pawley mode: the fitted span "
-            "includes the per-hkl intensity block, so a rival fit is measured "
-            "against a different span than the exchange it answers")
     pair = _rival_pair(finding)
     for path in pair:
         if path not in NULL_IDENTITY:

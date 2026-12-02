@@ -4111,6 +4111,92 @@ def test_a_series_of_one_pattern_is_refused_as_a_fit(blank, tmp_path,
     assert status == 409, payload
     assert payload["error"]["code"] == "NO_SERIES"
     assert "at least two patterns" in payload["error"]["message"]
+    # …and so is a first fit, which only ever starts one
+    status, payload = client.post("/api/run", {"kind": "series_first"})
+    assert status == 409 and payload["error"]["code"] == "NO_SERIES", payload
+
+
+def test_a_first_fit_seeds_the_series_from_its_result(blank, tmp_path,
+                                                      series_files, state_dir):
+    """WP-2243 task 9: the walk's first pattern fitted alone, under the
+    project's plan, without moving the project; the series then starts from
+    its refined models, until the walk starts elsewhere or the model moves."""
+    session, client = blank
+    project = _open(session, tmp_path / "first.rex", series_files[0])
+    head = project.refinement._head_id
+    tokens = []
+    for path in series_files:
+        status, staged = client.upload("pattern", path.read_bytes(),
+                                       filename=path.name)
+        assert status == 200, staged
+        tokens.append(staged["upload"])
+    assert client.put("/api/series", {
+        "patterns": [{"upload": t, "x": 300.0 + 100 * i, "label": f"T{300 + 100 * i}"}
+                     for i, t in enumerate(tokens)]})[0] == 200
+
+    first = client.get("/api/series")[1]["first_fit"]
+    # the project's own pattern is the ramp's first, so Refinement fits it
+    assert first["at"] == 0 and first["own"] is True and first["fit"] is None
+    assert first["phases"] == [ph.name for ph in project.refinement.structure.phases]
+
+    status, run = client.post("/api/run", {"kind": "series_first", "plan": SERIES_PLAN})
+    assert status == 200 and run["run"]["kind"] == "series_first", run
+    assert run["run"]["name"] == "T300"
+    state = _wait_idle(client)
+    assert state["run"]["status"] == "converged", state
+    # the node is in the member's own tree, not the project's
+    assert state["run"]["node_id"] is None
+    assert project.refinement._head_id == head
+    fit = client.get("/api/series")[1]["first_fit"]["fit"]
+    held = session._series_first["result"]
+    assert fit["label"] == "T300" and fit["stale"] is None
+    assert fit["rwp"] == held.statistics.rwp
+    assert fit["iterations"] == sum(s.n_iterations for s in held.stages) > 0
+    # the Pattern graph draws the staged first pattern with this fit
+    drawn = _packed(client, "/api/series/curves?pattern=0&of=staged")
+    assert drawn.header["fitted"] is True and drawn.header["first_fit"] is True
+    assert "y_calc" not in _packed(client, "/api/series/curves?pattern=1&of=staged").arrays
+
+    # the series starts from the first fit's refined models
+    status, _ = client.post("/api/series/run", {"plan": SERIES_PLAN})
+    assert status == 200
+    assert _wait_idle(client)["run"]["status"] == "completed"
+    assert client.get("/api/series/result")[1]["first_fit"] is True
+    runner = session._series_run["runner"]
+    assert (runner.structure.phases[0].cell.a.value
+            == session._series_first["structure"].phases[0].cell.a.value
+            != project.refinement.structure.phases[0].cell.a.value)
+
+    # the walk now starts at the last pattern: the fit is of another one
+    assert client.put("/api/series", {"direction": "backward"})[0] == 200
+    first = client.get("/api/series")[1]["first_fit"]
+    assert first["at"] == 2 and first["own"] is False
+    assert first["fit"]["stale"] == "pattern"
+    status, _ = client.post("/api/series/run", {"plan": SERIES_PLAN})
+    assert _wait_idle(client)["run"]["status"] == "completed"
+    assert client.get("/api/series/result")[1]["first_fit"] is False
+    # nor is its curve drawn at the place it no longer starts
+    assert "first_fit" not in _packed(
+        client, "/api/series/curves?pattern=0&of=staged").header
+
+    # back at the first pattern, a fit the chain would reject seeds nothing
+    assert client.put("/api/series", {"direction": "forward"})[0] == 200
+    assert client.get("/api/series")[1]["first_fit"]["fit"]["stale"] is None
+    kept = session._series_first["result"]
+    session._series_first["result"] = kept.model_copy(update={"status": "diverged"})
+    assert client.get("/api/series")[1]["first_fit"]["fit"]["stale"] == "rejected"
+    session._series_first["result"] = kept
+
+    # a settings change moves no history head, and stales it all the same
+    assert client.post("/api/project", {"excluded_regions": [[8.0, 8.5]]})[0] == 200
+    assert client.get("/api/series")[1]["first_fit"]["fit"]["stale"] == "settings"
+    assert client.post("/api/project", {"excluded_regions": []})[0] == 200
+    assert client.get("/api/series")[1]["first_fit"]["fit"]["stale"] is None
+
+    # and an edit to the model stales it too
+    a = project.refinement.structure.phases[0].cell.a.value
+    assert client.patch("/api/params", {"values": {"phases.0.cell.a": a + 1e-3}})[0] == 200
+    assert client.get("/api/series")[1]["first_fit"]["fit"]["stale"] == "model"
 
 
 def test_the_series_refuses_a_setting_the_chain_would(blank, tmp_path,
@@ -4174,6 +4260,80 @@ def test_a_staged_series_is_described_by_reading_it(blank, tmp_path,
     assert status == 200 and setup["sigma_mixed"] is True
 
 
+def test_the_staged_members_are_checked_against_each_other(blank, tmp_path,
+                                                          series_files, state_dir):
+    """WP-2243 task 11: a check before the run, reporting and refusing nothing.
+
+    Three files of one scan agree.  A fourth read on every other channel is
+    a coarser step, and a fifth cut short covers less 2θ; each is named by its
+    place, and the range line carries the 2θ every member covers.  The
+    project's limits and excluded regions ride beside the protocol, since
+    every member is fitted under them.
+    """
+    session, client = blank
+    _open(session, tmp_path / "checked.rex", series_files[0])
+
+    def stage(paths):
+        tokens = [client.upload("pattern", p.read_bytes(), filename=p.name)[1]["upload"]
+                  for p in paths]
+        status, setup = client.put("/api/series", {"patterns": [{"upload": t} for t in tokens]})
+        assert status == 200, setup
+        return setup
+
+    setup = stage(series_files[:3])
+    assert setup["agreement"] == {"differs": [], "common_range": pytest.approx(
+        [min(rx.read_pattern(str(series_files[0])).two_theta),
+         max(rx.read_pattern(str(series_files[0])).two_theta)])}
+    assert setup["protocol"]["limits"] is None
+    assert setup["protocol"]["excluded_regions"] == []
+
+    whole = rx.read_pattern(str(series_files[1]))
+    coarse = _write_xye(tmp_path / "coarse.xye", whole.model_copy(update={
+        "two_theta": whole.two_theta[::2], "intensity": whole.intensity[::2],
+        "sigma": None}))
+    short = _write_xye(tmp_path / "short.xye", whole.model_copy(update={
+        "two_theta": whole.two_theta[:3000], "intensity": whole.intensity[:3000],
+        "sigma": None}))
+    setup = stage([*series_files[:3], coarse, short])
+    differs = {d["what"]: d["values"] for d in setup["agreement"]["differs"]}
+    assert set(differs) == {"range", "step"}
+    assert [g["patterns"] for g in differs["step"]] == [[0, 1, 2, 4], [3]]
+    # every other channel ends one channel short too
+    assert [g["patterns"] for g in differs["range"]] == [[0, 1, 2], [3], [4]]
+    lo, hi = setup["agreement"]["common_range"]
+    assert hi == pytest.approx(whole.two_theta[2999]) and lo == pytest.approx(whole.two_theta[0])
+
+
+def test_a_new_file_takes_its_coordinate_from_its_header(blank, tmp_path,
+                                                         series_files, state_dir):
+    """Round 12's call 14, built by WP-2243 task 11: a file whose reader found
+    a temperature (``metadata["temperature_k"]``) arrives with it as its
+    coordinate, and an axis still called ``index`` is named for it.  A value
+    the person typed, or cleared, is never overwritten by a later PUT."""
+    session, client = blank
+    _open(session, tmp_path / "header.rex", series_files[0])
+    tokens = []
+    for i, path in enumerate(series_files[:2]):
+        data = rx.read_pattern(str(path))
+        rows = [f"{t!r} {y!r}" for t, y in zip(data.two_theta, data.intensity, strict=True)]
+        dat = tmp_path / f"d1b{i}.dat"
+        dat.write_text("\n".join(["XYDATA", "TITLE synthetic", "COND: neutrons",
+                                  f"FILE: {dat.name}", f"TEMP {4.25 + 100 * i}",
+                                  "INTER 1.0 1.0 0 0", *rows]) + "\n", encoding="utf-8")
+        tokens.append(client.upload("pattern", dat.read_bytes(), filename=dat.name)[1]["upload"])
+    status, setup = client.put("/api/series", {"patterns": [{"upload": t} for t in tokens]})
+    assert status == 200, setup
+    assert [m["x"] for m in setup["patterns"]] == [4.25, 104.25]
+    assert setup["settings"]["x_label"] == "Temperature (K)"
+
+    # the person clears one and renames the axis: a later PUT keeps both
+    body = {"patterns": [{"upload": tokens[0], "x": 4.25}, {"upload": tokens[1]}],
+            "x_label": "T"}
+    setup = client.put("/api/series", body)[1]
+    assert [m["x"] for m in setup["patterns"]] == [4.25, None]
+    assert setup["settings"]["x_label"] == "T"
+
+
 def test_a_coordinate_is_all_or_nothing_and_the_axis_says_which(blank, tmp_path,
                                                                 series_files,
                                                                 state_dir):
@@ -4229,6 +4389,38 @@ def test_a_series_runs_and_its_trajectories_are_the_series_result(series):
     assert cell["value"][0] < cell["value"][1] < cell["value"][2]
     assert payload["n_iterations"] == live.n_iterations
     assert payload["curves"] == [True, True, True]
+
+
+def test_the_series_table_export_refuses_before_a_series(blank, tmp_path, pattern_file):
+    """Save table… needs a series answer (WP-2243 task 12).
+
+    Before one has completed the export refuses as the result route does.
+    It writes no empty file.
+    """
+    session, client = blank
+    _open(session, tmp_path / "noseries.rex", pattern_file)
+    status, payload = client.post("/api/export/series_table", {})
+    assert status == 409 and payload["error"]["code"] == "NO_SERIES_RESULT", payload
+    assert not (session.project.exports_dir / "series.csv").exists()
+
+
+def test_the_series_table_export_is_the_series_results_table(series):
+    """The export writes ``SeriesResult.to_table`` and nothing of its own (WP-2243 task 12).
+
+    The header and the row count are the library's own.
+    """
+    import csv
+
+    session, client, _ = series
+    status, out = client.post("/api/export/series_table", {})
+    assert status == 200, out
+    assert out["name"] == "series.csv"
+    with open(out["path"], newline="", encoding="utf-8") as fh:
+        rows = list(csv.reader(fh))
+    header, table = session._series_run["result"].to_table()
+    assert rows[0] == header
+    assert len(rows) - 1 == len(table) == 3
+    assert [r[1] for r in rows[1:]] == ["T300", "T400", "T500"]
 
 
 def test_the_run_keeps_the_paths_its_fences_skipped(series):
