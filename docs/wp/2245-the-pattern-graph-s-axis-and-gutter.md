@@ -60,8 +60,9 @@ No open WP owned the graph: WP-2216 built it and is closed, and the open GUI WPs
   shrink it further and bring them to the maintainer. Each option must keep every phase's row
   of reflection tick marks easy to tell apart. Yue expects more choices to come out of this
   ("there will be some other choices too").
-- [ ] 6. Question 2 as ruled: label the foot 0. Change `decadeSplits` in both copies of
-  `rxplot.mjs`, with a browser case for the foot label.
+- [x] 6. Question 2 as ruled: label the foot 0. Change `decadeSplits` in both copies of
+  `rxplot.mjs`, with a browser case for the foot label. Only the GUI's copy has `decadeSplits`:
+  today's copy takes `sqrtSplits`, whose foot already reads 0 (2026-12-02).
 
 ## Questions
 

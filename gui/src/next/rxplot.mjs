@@ -15,8 +15,8 @@
 // - no y axis title strip on screen: the GUI marks each scale over its top
 //   tick label, in room each pane keeps above its plot (`MARK_ROOM`);
 // - intensity tick labels abbreviate thousands (20k), and a √ or log axis
-//   takes 1, 2 and 5 times a power of ten, 22 px apart at least;
-// - `padRight`, so the plot reaches the legend gutter beside it (WP-2245).
+//   takes 1, 2 and 5 times a power of ten, 22 px apart at least, over a 0 at
+//   the foot of a √ axis.
 //
 // rxplot: the chart module rietx's browser pages draw with (WP-1461, D3).
 //
@@ -306,9 +306,11 @@ function shortLabels(splits) {
 
 /** 1, 2 and 5 times each power of ten in [max(min, 1), max], kept only where
  *  a label sits at least `gap` CSS px from the last one kept: the prototype's
- *  ticks on a √ or log intensity axis. */
-function decadeSplits(u, min, max, gap = 22) {
-  const lo = Math.max(min, 1), out = [];
+ *  ticks on a √ or log intensity axis. A √ axis whose foot is at or under 0
+ *  (`zero`) is labelled 0 there, as every program read labels it (WP-2245
+ *  question 2, ruled 2026-12-01), and its 1 then sits too close to keep. */
+function decadeSplits(u, min, max, gap = 22, zero = false) {
+  const lo = Math.max(min, 1), out = zero && min <= 0 && max > 0 ? [0] : [];
   if (!(max > lo)) return out;
   for (let e = Math.floor(Math.log10(lo)); e <= Math.ceil(Math.log10(max)); e++) {
     for (const m of [1, 2, 5]) {
@@ -348,7 +350,7 @@ function axes(spec, gutter) {
             { ...y, values: (u, s) => s.map(() => ""), grid: { show: false }, ticks: { show: false } }];
   }
   if (spec.y === "sqrt" || spec.y === "log") {
-    y.splits = (u, i, min, max) => decadeSplits(u, min, max);
+    y.splits = (u, i, min, max) => decadeSplits(u, min, max, 22, spec.y === "sqrt");
     // uPlot filters labels for a log axis on `distr >= 3`, which a √ scale's 100
     // is, so without this every label but a power of ten printed blank
     y.filter = (u, splits) => splits;
@@ -420,9 +422,7 @@ function quietWhenEmpty(uPlot, y) {
  * - `xLabels`, and `xLabel` the x axis title under them;
  * - `hooks`, merged into uPlot's.
  *
- * `series` and `data` leave out the x, which the group supplies. `spec.padRight`
- * is every pane's right padding on screen in CSS px, in place of uPlot's own
- * half y axis width, for a page that keeps a margin of its own at the right.
+ * `series` and `data` leave out the x, which the group supplies.
  *
  * A pane with labels that draws no value in view prints no y labels, tick
  * marks or gridlines (`quietWhenEmpty`).
@@ -537,11 +537,9 @@ export function panes(uPlot, host, spec) {
                 y: yScale(uPlot, p.y ?? "lin", copy ? () => view : () => pins[key] ?? null, p.range, p.auto) },
       axes: ((ax) => (p.range || p.yLabels === false ? ax : [ax[0], quietWhenEmpty(uPlot, ax[1])]))(axes(p, gutter)),
       // A band has no y labels for uPlot's automatic top padding to make room
-      // for, and that padding took 17 px of a one-phase band's 22. A page with
-      // a margin of its own at the right sets `padRight` for the screen; an
-      // export has no such margin and keeps uPlot's.
-      padding: [p.yLabels === false ? 0 : p.padTop ?? null,
-                copy ? null : spec.padRight ?? null, null, null],
+      // for, and that padding took 17 px of a one-phase band's 22.
+      ...(p.yLabels === false ? { padding: [0, null, null, null] }
+        : p.padTop != null ? { padding: [p.padTop, null, null, null] } : {}),
       // A line is a line. uPlot rings every point of a series whose points sit
       // far enough apart, which a zoom always reaches, and a ringed calculated
       // curve reads as observed points. A series that wants marks says so.
@@ -1114,9 +1112,6 @@ const RESIDUAL_COLUMNS = { weighted: "delta_over_sigma", delta: "obs_minus_calc"
  *   page whose y ranges are its own. The watcher holds the intensity to the
  *   observed points and the residual to a ladder of rungs, so neither moves
  *   while the fit does.
- * - `padRight`: the plot's right padding on screen, as `panes` takes it. The
- *   GUI's canvas reaches that far into its legend gutter, so the plot ends at
- *   the gutter and a 2θ label on that edge is drawn whole.
  *
  * A cumulative χ² is re-based at every x zoom (`chi2Base`), so it starts at
  * zero at the view's left edge, as the window route's did.
@@ -1190,7 +1185,7 @@ export function pattern(uPlot, host, curves, spec) {
 
   state.c = prepare(curves);
   const group = panes(uPlot, host, {
-    x: curves.arrays.two_theta, padRight: spec.padRight,
+    x: curves.arrays.two_theta,
     panes: [
       { key: "main", share: 1, y: state.y, auto: spec.ranges?.main, label: () => spec.labels?.y?.() ?? "",
         grid: true, padTop: MARK_ROOM, titled: spec.titled,
