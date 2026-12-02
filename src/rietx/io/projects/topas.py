@@ -173,7 +173,7 @@ from ...crystallography.symmetry import (
     setting_diagnostics,
     site_orbit,
 )
-from ...crystallography.twins import merge_site_twins
+from ...crystallography.twins import labels_renamed, merge_site_twins, renamed_repeats
 from ...schemas.common import Diagnostic, Parameter
 from ...schemas.structure import BISO_SEED
 from ..formats.base import decode
@@ -4527,6 +4527,18 @@ def to_structure(model: TopasModel, *, cell_limits: bool = True,
                            alpha=_p("al", 90.0), beta=_p("be", 90.0),
                            gamma=_p("ga", 90.0))
             atoms = [_atom(s) for s in ph.sites]
+            # A mixed site is written as two `site` lines sharing a name, or
+            # as one line with several `occ` tokens, each built as its own
+            # atom here.  Nothing this reader reads names a site afterwards,
+            # so the repeats are renamed and said; a phase refuses a repeated
+            # label (WP-2140).
+            renames = renamed_repeats([a.label for a in atoms])
+            for k, _, new in renames:
+                atoms[k].label = new
+            if renames and diagnostics is not None:
+                diagnostics.append(labels_renamed(
+                    model.path or "<model>", ph.name, renames,
+                    prefix=f"phases.{len(phases)}"))
             phases.append(rx.Phase(
                 name=ph.name,
                 space_group=(nuclear_groups[ph.name].xhm()
