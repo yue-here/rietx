@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import functools
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any, ClassVar, Literal
 
 import numpy as np
@@ -20,7 +21,102 @@ from .parametric import (
     ParametricValue,
     RefinedParametricEquation,
 )
-from .pattern import POISSON_FLOOR_COUNTS, SigmaRule, _poisson_where_nonpositive
+from .pattern import (
+    AXIS_UNITS,
+    POISSON_FLOOR_COUNTS,
+    AxisKind,
+    SigmaRule,
+    _poisson_where_nonpositive,
+)
+
+
+# ----------------------------------------------------------------------
+# The abscissa, written once for the two carriers.
+#
+# :class:`RefinementResult` and :class:`HistogramResult` hold the same pair of
+# fields for the reason :class:`~rietx.schemas.pattern.PatternData` holds it:
+# a constant-wavelength fit reports degrees and a time-of-flight fit reports
+# microseconds, and the two are related by a per-bank DIFC/DIFA/TZERO/DIFB
+# calibration a *result* does not carry.  So the discriminator is read off
+# which field is set, exactly as ``PatternData`` reads it, and every consumer
+# asks rather than assuming.
+#
+# Three module functions rather than a shared base class, because the derived
+# public surface (``tests/api_surface.py``) attributes a member to the class
+# that **defines** it: a mixin would put ``axis`` and ``x`` on a private name
+# no caller can write, and the manual would document a class nobody has.  The
+# reasoning lives here, once; each class declares four short members that call
+# these.
+# ----------------------------------------------------------------------
+def _refuse_two_abscissae(result):
+    """Refuse a result carrying both abscissae, and return it otherwise.
+
+    **The one thing refused is "both".**  A pattern must have an abscissa; a
+    result need not — a hand-built one, a summary read back without its
+    curves, and every construction reporting only parameters and statistics
+    carry neither, which is what makes ``None`` the third answer of
+    :func:`_axis_of` rather than an impossible state.  Both set is the other
+    end, and it is a claim that somebody converted between them.
+    """
+    if result.two_theta is not None and result.tof is not None:
+        raise ValueError(
+            "a result carries at most one abscissa, and this one carries both "
+            "two_theta (an angle in degrees) and tof (a flight time in "
+            "microseconds). The two are related by a per-bank "
+            "DIFC/DIFA/TZERO/DIFB calibration this container does not hold, so "
+            "a result claiming both would be claiming a conversion nobody "
+            "checked. Set the one the fit ran on and leave the other None.")
+    return result
+
+
+def _axis_of(result) -> AxisKind | None:
+    """Which abscissa a result carries, or ``None`` for one with no curve.
+
+    Read off which field is set, so it cannot drift from the data — and
+    ``None`` is the WP-1076 honest empty state, not a defaulted
+    ``"two_theta"`` that would have every curve-less result assert an abscissa
+    nobody measured.
+    """
+    if result.two_theta is not None:
+        return "two_theta"
+    return "tof" if result.tof is not None else None
+
+
+def require_two_theta_grid(result, where: str) -> np.ndarray:
+    """A result's 2θ grid as float64, refusing a bank's by name.
+
+    For a reader that does arithmetic in degrees: Scherrer widths, a
+    wavelength, a satellite radius, a pattern loop.  Empty where the result
+    carries no curve, so a ``size`` guard fires as it did when the field's
+    default was ``[]`` (``np.asarray(None)`` is a one-element NaN array, and
+    #1548's review item 13 found readers running on it).  A time-of-flight
+    result raises, naming ``where``: the entry point is constant-wavelength
+    only, and an axis-blind reader takes :meth:`RefinementResult.x` instead.
+    """
+    # ``getattr``: a stand-in carrying only ``two_theta`` (a test's
+    # namespace, a hand-built record) is read as the 2θ result it is
+    if getattr(result, "tof", None) is not None:
+        raise ValueError(
+            f"{where} reads a fit's abscissa as 2θ in degrees, and this result "
+            f"is a time-of-flight bank's: its abscissa is result.tof, a flight "
+            f"time in microseconds. {where} is constant-wavelength only (the "
+            f"time-of-flight track, yue-here/rietx issue #193); read result.x() "
+            f"for the bank's own axis.")
+    return np.asarray([] if result.two_theta is None else result.two_theta,
+                      dtype=np.float64)
+
+
+def _x_of(result) -> np.ndarray:
+    """Whichever abscissa is set, as float64 — empty where neither is.
+
+    For code that windows, masks, plots or counts channels, where the quantity
+    does not matter.  Anything doing *arithmetic* on the axis branches on
+    :func:`_axis_of` first, so the wrong one is refused rather than returning
+    plausible nonsense — the reason
+    :meth:`~rietx.schemas.pattern.PatternData.tt` raises.
+    """
+    arr = result.two_theta if result.two_theta is not None else result.tof
+    return np.asarray([] if arr is None else arr, dtype=np.float64)
 
 
 class RefinedParameter(Base):
@@ -165,7 +261,10 @@ class Statistics(Base):
 
     ``max_shift_over_esd`` is McCusker et al. (1999) §7's convergence
     quantity: the largest |Δθᵢ|/esd(θᵢ) over the final accepted step of the
-    answer-producing solve, both sides in external parameter units.
+    answer-producing solve, both sides in external parameter units.  Where
+    the shift test (``RefinementPlan.shift_over_esd_tol``) ended that solve,
+    it is the undamped step the test read there, the next cycle the
+    convergence rests on (WP-2317 R6).
     The paper's band — converged when ≤ 0.1
     (``optimize.statistics.MAX_SHIFT_CONVERGED``) — is quoted, never tuned,
     and gates nothing; a TRF solve at ftol 1e-9 satisfies it a fortiori, so
@@ -364,9 +463,9 @@ class Identifiability(Base):
     a new field on an existing shape not being a new shape.  **That is no
     longer the rule.**  Since WP-1117 the only question is whether a consumer
     could *notice*, and a new field on a result is noticeable, so an addition
-    of this shape now bumps the version like any other: the comment beside
-    :data:`~rietx.schemas.common.SCHEMA_VERSION` is the changelog, and three of
-    its entries are additive defaulted fields.  Corrected here rather than
+    of this shape now bumps the version like any other: the notes for
+    :data:`~rietx.schemas.common.SCHEMA_VERSION` in ``docs/contracts/schema.md``
+    are the changelog, and three of them are additive defaulted fields.  Corrected here rather than
     deleted because this is the sentence that talked a later reader out of a
     bump it owed.
 
@@ -403,13 +502,16 @@ class Identifiability(Base):
     here", never as "no degeneracy".
 
     A joint multi-histogram fit (WP-1341) screens each histogram's own rows,
-    so its ``background_absorption`` keys are ``hist.<h>.``-scoped, shared
-    paths included, and :meth:`RefinementResult.for_histogram` hands one
-    histogram's view its own rows, unscoped.  The joint path runs neither
-    the declared-peak screen nor the parameter-space screens, so
-    ``extra_peak_absorption`` and the three tables below it stay empty there,
-    a declared and freed peak included: not measured, the same reading as
-    ``None``.
+    so its ``background_absorption`` and ``extra_peak_absorption`` keys are
+    ``hist.<h>.``-scoped, shared paths included, and
+    :meth:`RefinementResult.for_histogram` hands one histogram's view its own
+    rows, unscoped: a declared peak is one instrument's (WP-2028).
+    ``top_correlations`` and ``soft_modes`` are measured on the joint matrix,
+    the one that was solved, and named by the joint paths (shared bare, a
+    histogram's own ``hist.<h>.``); a view keeps each entry that touches its
+    own rows or a shared one, whole, its own rows unscoped, and drops one made
+    only of other histograms' own rows.  ``exchangeability`` stays empty on a joint fit: not measured,
+    the same reading as ``None``.
     """
 
     background_absorption: dict[str, float] = Field(default_factory=dict)
@@ -732,7 +834,10 @@ class GeometryDistance(Base):
     information, not σ = 0.  The two causes deliberately share one ``None``
     (WP-1003): a consumer never needs σ's *reason* to use the number, and if
     one ever does, a per-row cause field is the additive fix — never a
-    reinterpreted zero.
+    reinterpreted zero.  ``stderr_diagonal`` alone is ``None`` when the row
+    draws on a parameter a discarded direction touched while the data still
+    determine the row (WP-2230): that parameter's own variance is not
+    measured, so a diagonal sum would quote it.
     """
 
     phase_index: int
@@ -1148,6 +1253,17 @@ class StageResult(Base):
     #: fits' parameter shifts needs to know whether they were converged the
     #: same way.
     ftol: float | None = None
+    #: the shift test this stage stopped on, in esd: the solve ended at the
+    #: first point where no free parameter's undamped Gauss-Newton shift
+    #: reached this fraction of its esd, ftol still the backstop (WP-2317 R6;
+    #: ``RefinementPlan.shift_over_esd_tol``, which a plan's last declared and
+    #: closing stages take).  ``None`` for a stage that stopped on its ftol
+    #: alone: every intermediate stage, a stage declaring its own ftol, a
+    #: stage under ``solver="trf"``'s plan where the test was asked but the
+    #: driver has none, and every stage of every fit before WP-2317.
+    #: Recorded for ``ftol``'s reason.  ``termination`` reads
+    #: ``shift_over_esd`` where the test, not the ftol, ended the solve.
+    shift_over_esd_tol: float | None = None
     #: the fraction of each peak's area this stage's windows dropped, or
     #: ``None`` for ``forward.WINDOW_AREA_TOL`` — what every declared stage
     #: takes.  A plan's closing stage runs at ``closing_window_tol`` (WP-2002,
@@ -1158,8 +1274,23 @@ class StageResult(Base):
     #: ``forward.recorded_window_tol(this)`` to ``compile_model`` to reproduce
     #: them, ``compile_model``'s own default being the closing stage's
     #: fraction: the 2 % and 0.1 % windows of one answer differ by up to 0.6 %
-    #: in χ².
+    #: in χ².  ``None`` on a time-of-flight bank's stages whatever the plan's
+    #: closing fraction: its windows are sized by ``lorentz_window_tol`` below,
+    #: and no run read this one.
     window_area_tol: float | None = None
+    #: the per-side area fraction of each peak's **Lorentzian component** this
+    #: stage's frozen windows were sized to leave outside on a time-of-flight
+    #: bank (issue #193), read off the model the stage ran on — ``1e-2`` for an
+    #: intermediate stage under the default schedule
+    #: (``RefinementPlan.intermediate_lorentz_window_tol``), ``1e-4``
+    #: (``forward_tof.TOF_WINDOW_AREA_TOL``) for the last declared stage and
+    #: the closing stage.  ``None`` where no Lorentzian window was sized at
+    #: all: a constant-wavelength stage, a Gaussian-branch bank, and a stage
+    #: recorded by a runner that does not write it (``multi.py``, which
+    #: refuses a bank).  Recorded for ``ftol``'s reason: a coarse stage's
+    #: numbers are never the reported ones, and a reader comparing two fits'
+    #: stage trajectories must be able to see which stages were coarse.
+    lorentz_window_tol: float | None = None
     #: the share of the Bragg intensity this stage's frozen windows dropped at
     #: its answer, against windows sized there (``forward.window_loss``,
     #: WP-2047).  Windows are sized when a stage compiles, so a peak that moves
@@ -1177,10 +1308,24 @@ class StageResult(Base):
     #: stage with no Bragg intensity to compare.  Writers: the three runners
     #: that build a ``StageResult``.
     window_loss: float | None = None
+    #: the ``window_loss`` this stage's first solve ended on, where it passed
+    #: ``recorded_window_tol(window_area_tol)`` and the stage was compiled
+    #: again at that answer and solved once more from it (WP-2317 R7).  The
+    #: stage sizes its windows' movement slack from the position parameters it
+    #: can move, and this refit is what bounds a movement past them; the
+    #: record's ``window_loss``, cost and iterations are then the second
+    #: solve's answer, the first solve's starting cost and both solves'
+    #: iterations.  ``None`` where no refit ran: the first loss was within the
+    #: tolerance (``window_loss`` says by how much), the stage declared its own
+    #: ``window_slack_deg``, it stopped on a non-finite model, or it ran in a
+    #: joint fit, whose runner does not refit.  Writers: ``Refinement``'s two
+    #: stage runners.
+    window_refit_loss: float | None = None
     #: the Le Bail cycles this stage's partitions ran, in order: before the
-    #: solve, then after it (a Pawley seed is the one entry).  A stage the
+    #: solve, then after it, a Newton iteration of a settled partition counting
+    #: as one (WP-2316).  A stage the
     #: solve stopped has only the partition before it.  Empty where none ran:
-    #: a Rietveld stage, or a Pawley stage that carried its intensities in.
+    #: a Rietveld or a Pawley stage.
     lebail_cycles_run: list[int] = Field(default_factory=list)
     #: did every partition of this Le Bail stage meet ``lebail_tol`` under its
     #: cap?  ``None`` where nothing was asked: another mode, or a fixed count.
@@ -1204,7 +1349,9 @@ class StageResult(Base):
     #: ``no_descent`` or ``exhausted_fp64`` (nothing downhill the cost can
     #: resolve), ``slow_descent`` (``optimize.lm.SLOW_DESCENT_ESD``: at its
     #: last rate another 300 evaluations would have lowered χ² by less than
-    #: one esd's worth) and ``max_nfev`` (the budget ran out).  ``solver="trf"``
+    #: one esd's worth), ``shift_over_esd`` (no free parameter's undamped
+    #: shift reached :attr:`shift_over_esd_tol` of its esd, WP-2317) and
+    #: ``max_nfev`` (the budget ran out).  ``solver="trf"``
     #: writes scipy's ``ftol``, ``xtol``, ``gtol``, ``ftol+xtol`` and
     #: ``max_nfev``.  A model that stopped being finite writes
     #: ``non_finite_residual`` or ``non_finite_jacobian`` (WP-2048).  The
@@ -1222,7 +1369,9 @@ class StageResult(Base):
     #: WP-2002, or a tied parameter's own bounds of WP-1325) during this
     #: stage, in a joint fit too: the step for the box alone crossed a row, and the step solved
     #: over the box and the rows replaced it (WP-1938 D8; the name is from
-    #: before D8, when such a step was truncated).  Always 0 under
+    #: before D8, when such a step was truncated).  A cone row counts when
+    #: the step for the box alone crosses its face, and not where the step
+    #: is only stopped short of it (WP-2317).  Always 0 under
     #: TRF, which has no such vocabulary.  Nonzero in the *final* stage means
     #: the answer sits on or near a constraint face and additionally raises a
     #: ``CONSTRAINT_ACTIVE`` diagnostic — the only signal that a declared
@@ -1238,7 +1387,7 @@ class StageResult(Base):
     #: and 0 only means this particular stage never reached one.
     #: Additive field, defaulted to 0 (the honest "never happened" state);
     #: bumped with this change, ``SCHEMA_VERSION`` 0.19 → 0.20 (see the
-    #: changelog entry in ``schemas/common.py``).
+    #: note in ``docs/contracts/schema.md``).
     n_degenerate_cell_probes: int = 0
     #: decompositions this stage's solve and esds repeated with LAPACK's
     #: QR-iteration driver because the divide-and-conquer driver stopped
@@ -1413,7 +1562,13 @@ class StageResult(Base):
     #: reason.  It feeds ``STAGE_FREED_NOTHING``.
     unreached_histograms: dict[int, list[str]] | None = None
     #: each row this stage lifted before solving, and the value it started at
-    #: in column units (WP-1930).  Two writers put a row here.  The stage's own
+    #: in column units (WP-1930).  Three writers put a row here.  The runner
+    #: itself starts an FCJ axial ratio the stage newly frees on zero at
+    #: :data:`~rietx.model.forward.AXIAL_SL_START` (S/L) or
+    #: :data:`~rietx.model.forward.AXIAL_HL_START` (H/L), never at its
+    #: partner's value
+    #: (:func:`~rietx.model.forward.apertures_to_lift`, WP-1955), on every
+    #: stage and in both runners.  The stage's own
     #: :attr:`~rietx.strategy.staged.Stage.seed`, through
     #: :meth:`~rietx.params.vector.ParameterTable.seed_floored`, starts a
     #: freed row sitting exactly on a floor of 0 or above at the seed.  Its
@@ -1422,8 +1577,10 @@ class StageResult(Base):
     #: all-zero Stephens block on the isotropic ray, and every DOF of that block
     #: is here at the value the seed wrote, a zero coefficient of the ray
     #: included (WP-2002, B14).  Those rows sit at zero rather than on a floor,
-    #: since a Stephens DOF is unbounded below.  The joint fit's runner seeds
-    #: no Stephens block, so its stages carry the first writer's rows alone.
+    #: since a Stephens DOF is unbounded below.  The joint fit's runner writes
+    #: both seeds through :class:`~rietx.params.multi.MultiParameterTable`'s
+    #: twins, keyed by the joint column (WP-2239): a shared block's DOFs under
+    #: their bare paths, a per-histogram one's under ``hist.N.``.
     #: WP-1930's floor seed sized by unit went with WP-1938: it existed because
     #: a softplus column at its floor was twelve orders below its neighbours,
     #: and a row refined in its own units has its physical column there.
@@ -1513,9 +1670,11 @@ class Radiation(Base):
     table entry to the last digit do.
     """
 
-    #: ``Source.kind`` of the histogram: ``"xray_cw"`` or ``"neutron_cw"``.
+    #: ``Source.kind`` of the histogram: ``"xray_cw"``, ``"neutron_cw"`` or
+    #: ``"neutron_tof"``.
     kind: str
-    #: Each emission line's wavelength in Å, in line order, primary first.
+    #: Each emission line's wavelength in Å, in line order, primary first;
+    #: empty on a time-of-flight bank, whose white beam has no line.
     wavelengths: list[float]
 
 
@@ -1539,6 +1698,9 @@ class HistogramResult(Base):
     label: str = ""
     weight: float = 1.0
     statistics: Statistics
+    #: Degrees 2θ: a joint fit refuses a bank, so every histogram is angular.
+    #: The flight-time abscissa arrives with the joint bank fit (T-5), the
+    #: first writer it would have (#1548 review, item 15).
     two_theta: list[float] = Field(default_factory=list)
     y_obs: list[float] = Field(default_factory=list)
     y_calc: list[float] = Field(default_factory=list)
@@ -1548,8 +1710,8 @@ class HistogramResult(Base):
     #: Which reflection each of those ticks is, index for index, as the orbit
     #: representative ``h k l`` (WP-1438).  A **companion**, not a change of
     #: shape: :attr:`ticks` has four readers that want a list of positions and
-    #: none of them wants this, so the pairing is by index and
-    #: ``tests/test_ticks.py`` pins the two lengths equal per phase.
+    #: none of them wants this, so the pairing is by index, one entry per
+    #: position for each phase.
     #:
     #: Absent for a phase's key rather than empty when there is nothing to
     #: say, which is the case the reserved declared-peaks key is in: a peak
@@ -2173,21 +2335,30 @@ class RefinementResult(Base):
 
     # Arrays for plotting/export (kept as lists for JSON round-trip; use
     # the exporters for column files).
-    two_theta: list[float] = Field(default_factory=list)
+    # The abscissa the fit ran on — the axis rules are :class:`PatternData`'s.  ``two_theta``
+    # in degrees for a constant-wavelength fit, ``tof`` in microseconds for a
+    # time-of-flight bank, never both, and neither on a result that carries no
+    # curve.  ``result.axis`` is the discriminator and ``result.x()`` the
+    # axis-blind view; both are ``PatternData``'s, one rank up.
+    two_theta: list[float] | None = None
+    tof: list[float] | None = None
     y_obs: list[float] = Field(default_factory=list)
     y_calc: list[float] = Field(default_factory=list)
     y_background: list[float] = Field(default_factory=list)
     # per-point σ actually used in the fit (file esds when present, Poisson
     # fallback otherwise) — the FitReport weights with these, never re-derives
     sigma: list[float] = Field(default_factory=list)
-    # per-phase reflection tick positions (deg 2θ), where the model draws each
-    # peak: Bragg angle plus zero and the geometry's shift (WP-1908)
+    # Per-phase reflection tick positions, **on the fit's own abscissa**, where
+    # the model draws each peak: deg 2θ where ``two_theta`` is set (Bragg angle
+    # plus zero and the geometry's shift, WP-1908), µs where ``tof`` is.  A
+    # tick list is a set of positions on the curve beside it, so it follows
+    # that curve's axis and is never a second quantity a reader has to convert.
     ticks: dict[str, list[float]] = Field(default_factory=dict)
     #: Which reflection each of those ticks is, index for index, as the orbit
     #: representative ``h k l`` (WP-1438).  A **companion**, not a change of
     #: shape: :attr:`ticks` has four readers that want a list of positions and
-    #: none of them wants this, so the pairing is by index and
-    #: ``tests/test_ticks.py`` pins the two lengths equal per phase.
+    #: none of them wants this, so the pairing is by index, one entry per
+    #: position for each phase.
     #:
     #: Absent for a phase's key rather than empty when there is nothing to
     #: say, which is the case the reserved declared-peaks key is in: a peak
@@ -2240,6 +2411,7 @@ class RefinementResult(Base):
     # otherwise.  Deviations in units of σ surface an over-tight restraint
     # fighting the data even while Rwp looks good.
     restraints: RestraintReport | None = None
+
 
     # Bonding geometry with esds propagated through the full covariance
     # (WP-1072) — see :class:`GeometryTable`.  Rietveld-only, and None when the
@@ -2428,6 +2600,40 @@ class RefinementResult(Base):
                 and not any(row.level == "error"
                             for row in diagnostic_view(self.diagnostics, None, levels)))
 
+    # -- the abscissa ------------------------------------------------------
+    @model_validator(mode="after")
+    def _at_most_one_abscissa(self) -> "RefinementResult":
+        return _refuse_two_abscissae(self)
+
+    @property
+    def axis(self) -> AxisKind | None:
+        """Which abscissa this result carries — the discriminator.
+
+        ``"two_theta"`` for a constant-wavelength fit, ``"tof"`` for a
+        time-of-flight bank, ``None`` for a result that carries no curve at
+        all.  Read off which field is set, never off the values: a range of
+        1000-10000 is a plausible 2θ scan and a plausible flight-time window,
+        and which one it is was settled by the fit.  See :func:`_axis_of`.
+        """
+        return _axis_of(self)
+
+    @property
+    def axis_unit(self) -> str | None:
+        """The unit :attr:`axis` is measured in, for a label or a message."""
+        a = _axis_of(self)
+        return None if a is None else AXIS_UNITS[a]
+
+    def x(self) -> np.ndarray:
+        """The fitted abscissa as float64, whichever quantity it is.
+
+        The peer of :meth:`~rietx.schemas.pattern.PatternData.x` one rank up,
+        and the view every axis-blind consumer wants: it is the same array as
+        ``two_theta`` on a constant-wavelength fit and as ``tof`` on a
+        time-of-flight one.  Empty where the result carries no curve.  See
+        :func:`_x_of`.
+        """
+        return _x_of(self)
+
     # -- numpy views -------------------------------------------------------
     def sig(self) -> np.ndarray:
         """Per-point σ for this result — **the one authority** (WP-1029 (s)).
@@ -2510,7 +2716,12 @@ class RefinementResult(Base):
         # the joint solve's convergence figure belongs to the stages the view
         # keeps, so it travels with them (WP-1341)
         view.statistics.max_shift_over_esd = self.statistics.max_shift_over_esd
-        view.two_theta = list(hr.two_theta)
+        # The slice's own abscissa.  A histogram is angular until the joint
+        # bank fit (T-5) writes a flight time; ``tof`` is cleared so a view of
+        # a joint result never keeps one, and an empty histogram reads as no
+        # curve, as a single fit's result does.
+        view.tof = None
+        view.two_theta = list(hr.two_theta) or None
         view.y_obs = list(hr.y_obs)
         view.y_calc = list(hr.y_calc)
         view.y_background = list(hr.y_background)
@@ -2536,22 +2747,57 @@ class RefinementResult(Base):
             if _names_histogram(d, h) and d not in view.diagnostics:
                 view.diagnostics.append(d.model_copy(deep=True))
         if view.identifiability is not None:
-            # this histogram's background screen, as a single fit spells it
-            # (WP-1341): the joint result scopes every row ``hist.<h>.``
-            mine = {k[len(prefix):]: v for k, v in
-                    view.identifiability.background_absorption.items()
-                    if k.startswith(prefix)}
-            view.identifiability = view.identifiability.model_copy(
-                update={"background_absorption": mine})
+            ident = view.identifiability
+
+            def mine(screen: dict[str, float]) -> dict[str, float]:
+                return {k[len(prefix):]: v for k, v in screen.items()
+                        if k.startswith(prefix)}
+
+            def spelt(path: str) -> str:
+                return path[len(prefix):] if path.startswith(prefix) else path
+
+            def seen(paths) -> bool:
+                # a row of the parameter-space tables belongs to this view
+                # unless it is another histogram's own: a mode or pair that
+                # touches this pattern's rows or a shared one is its to quote,
+                # one whose every loading is another pattern's own row is not
+                return any(path.startswith(prefix) or not path.startswith("hist.")
+                           for path in paths)
+
+            # this histogram's background and declared-peak screens, as a
+            # single fit spells them (WP-1341, WP-2028): the joint result
+            # scopes every row hist.<h>..  The joint matrix's tables are
+            # the fit's, one measurement of what was solved, so a view keeps
+            # each entry that touches its own rows or a shared one, whole, its
+            # own rows losing their scope as in parameters and another
+            # histogram's keeping theirs.  An entry made only of other
+            # histograms' own rows is theirs and is dropped (a Caglioti trade-
+            # off in pattern 0's instrument is no part of pattern 1's report).
+            view.identifiability = ident.model_copy(update={
+                "background_absorption": mine(ident.background_absorption),
+                "extra_peak_absorption": mine(ident.extra_peak_absorption),
+                "top_correlations": [
+                    c.model_copy(update={"path_a": spelt(c.path_a),
+                                         "path_b": spelt(c.path_b)})
+                    for c in ident.top_correlations
+                    if seen((c.path_a, c.path_b))],
+                "soft_modes": [
+                    m.model_copy(update={"loadings": {
+                        spelt(k): v for k, v in m.loadings.items()}})
+                    for m in ident.soft_modes if seen(m.loadings)]})
         view.histograms = []
         return view
 
-    def plot(self, path: str | None = None, **kw):
+    def plot(self, path: str | Path | None = None, **kw):
+        """Draw this result, writing it to the file ``path`` when given:
+        :func:`rietx.viz.plots.plot_result`, forwarding ``**kw``."""
         from ..viz.plots import plot_result
 
         return plot_result(self, path=path, **kw)
 
     def parameter(self, path: str) -> RefinedParameter:
+        """The refined row at the parameter dot-path ``path``; ``KeyError``
+        when no row carries it."""
         for p in self.parameters:
             if p.path == path:
                 return p

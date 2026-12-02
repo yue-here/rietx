@@ -211,6 +211,61 @@ def size_coefficient_for_size(size_a: float, wavelength_a: float,
     return math.degrees(k * wavelength_a / size_a)
 
 
+def apparent_size_from_d_size_coefficient(coefficient_per_a: float,
+                                          k: float = SCHERRER_K) -> float:
+    """Scherrer size, Å, from a **d-space** size coefficient — no λ, no angle.
+
+    The flight-time twin of :func:`apparent_size_from_size_coefficient`, and
+    the reason there has to be one (T-3c).  A time-of-flight bank sorts a white
+    beam by arrival time, so a *degree* is not a unit it can express a specimen
+    width in: the same crystallite shows a λ-proportional number of degrees and
+    a bank has no λ to attribute one to (``CompiledTOFModel.wavelength``
+    refuses by name).  What it does have is d, and Scherrer written in d is
+
+        Δd/d = (K/L)·d                                                      (7)
+
+    — the same ΔQ = 2πK/L as the module docstring's (3), divided by
+    Q = 2π/d — so the specimen's whole size contribution on a bank is one
+    number in **Å⁻¹**, ``coefficient_per_a`` = K/L, and
+
+        L = K / ``coefficient_per_a``                                       (8)
+
+    inverts it with no reference angle and no wavelength, exactly as (4) does
+    on the angular arm.  The two arms therefore quote the *same* L from the
+    same specimen, which is what makes a size shareable across a joint
+    constant-wavelength + time-of-flight fit; the conversion between the two
+    coefficients is one wavelength, and it lives in
+    :func:`~rietx.params.multi.size_value_scales` where the joint fit knows
+    which λ that is.
+
+    Refuses a non-positive coefficient or K by name, for
+    :func:`apparent_size_from_size_coefficient`'s reason: a zero coefficient is
+    an infinite crystallite, which is true and is not a length.
+    """
+    if not coefficient_per_a > 0.0:
+        raise ValueError(
+            f"coefficient_per_a must be positive, got {coefficient_per_a!r}")
+    if not k > 0.0:
+        raise ValueError(f"k must be positive, got {k!r}")
+    return k / coefficient_per_a
+
+
+def d_size_coefficient_for_size(size_a: float,
+                                k: float = SCHERRER_K) -> float:
+    """Inverse of :func:`apparent_size_from_d_size_coefficient`: Å⁻¹ per Å.
+
+    ``K/L``.  What seeds a bank's width from a specimen one already knows —
+    the flight-time peer of :func:`size_coefficient_for_size`, and the function
+    an acceptance run calls to state "this crystallite is 1 µm" without
+    naming a wavelength.
+    """
+    if not size_a > 0.0:
+        raise ValueError(f"size_a must be positive, got {size_a!r}")
+    if not k > 0.0:
+        raise ValueError(f"k must be positive, got {k!r}")
+    return k / size_a
+
+
 def microstrain_from_strain_coefficient(coefficient_deg: float) -> float:
     """Δd/d (dimensionless) from a **tanθ strain coefficient** — no λ, no angle.
 
@@ -248,11 +303,29 @@ def microstrain_from_strain_coefficient(coefficient_deg: float) -> float:
 
     Refuses a non-positive coefficient by name, for
     :func:`apparent_size_from_size_coefficient`'s reason: zero strain is a
-    perfect lattice, which is true and is not a measurement.
+    perfect lattice, which is true and is not a measurement.  The arithmetic
+    itself is :func:`microstrain_width`, which does not refuse — a forward
+    model evaluates the same relation at a coefficient of exactly zero on
+    every peak of every phase that declares no strain, and that is not an
+    error.  One relation, two entry points, and the guard is the only
+    difference between them.
     """
     if not coefficient_deg > 0.0:
         raise ValueError(f"coefficient_deg must be positive, got {coefficient_deg!r}")
-    return math.radians(coefficient_deg) / 2.0
+    return float(microstrain_width(coefficient_deg))
+
+
+def microstrain_width(coefficient_deg):
+    """(5) without the guard, and through the backend: arrays and zero welcome.
+
+    The hot-path spelling of :func:`microstrain_from_strain_coefficient`, for
+    the forward models, which evaluate it at the zero default that function
+    refuses and on traced backends where a python ``float()`` is not available.
+    Zero in gives an exact zero out, which is what makes a phase declaring no
+    microstrain bit-identical to one that could not carry the term at all.
+    """
+    xp = get_backend()
+    return xp.radians(coefficient_deg) / 2.0
 
 
 def strain_coefficient_for_microstrain(microstrain: float) -> float:
@@ -278,9 +351,16 @@ GAUSSIAN_VARIANCE_TO_FWHM_SQUARED = 8.0 * math.log(2.0)
 
 
 def gaussian_fwhm(theta_deg: np.ndarray, u: float, v: float, w: float,
-                  gauss_size: float = 0.0, gauss_strain: float = 0.0) -> np.ndarray:
+                  gauss_size: float = 0.0, gauss_strain: float = 0.0,
+                  extra_squared=None) -> np.ndarray:
     """Γ_G(θ) from the Caglioti law + sample Gaussian size/strain variances;
-    input θ (NOT 2θ) in degrees."""
+    input θ (NOT 2θ) in degrees.
+
+    ``extra_squared`` is a per-reflection term of Γ_G² (deg²) added before the
+    floor, the place a peak equation's Gaussian width enters (WP-2107): a
+    ``gauss_fwhm`` equation as its square, a ``gauss_fwhm_squared`` one as it
+    stands.  ``None`` leaves the expression as it was.
+    """
     xp = get_backend()
     th = xp.radians(theta_deg)
     t = xp.tan(th)
@@ -289,6 +369,8 @@ def gaussian_fwhm(theta_deg: np.ndarray, u: float, v: float, w: float,
     # variance floor below absorbs any −0.0 sign flip
     c = xp.cos(th)
     g2 = g2 + gauss_size / (c * c)
+    if extra_squared is not None:
+        g2 = g2 + extra_squared
     # the floor as a select, never ``maximum`` (WP-1955): at U = V = 0 with W
     # on its floor, g2 sits on the floor exactly, and a traced backend's
     # ``maximum`` gives each side of that tie half the derivative.  The

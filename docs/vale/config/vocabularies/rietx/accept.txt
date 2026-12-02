@@ -14,6 +14,7 @@ Altomare
 [aA]ntiphase
 [aA]ntisite
 [aA]ragonite
+Armijo
 [aA]romaticity
 [aA]symptote
 [aA]ttenuator
@@ -85,6 +86,7 @@ Cracknell
 [cC]rystallites
 [cC]rystallographer
 [cC]yclohexane
+[cC]yclotomic
 Daams
 Dal
 [dD]e
@@ -170,6 +172,7 @@ IUCr
 Jacobian
 Jacobians
 Jmol
+Jorgensen
 Jupyter
 JupyterLab
 Kapton
@@ -243,6 +246,7 @@ Niggli
 [oO]ctahedral
 [oO]ctahedron
 Olds
+Olivero
 [oO]perando
 [oO]rientational
 [oO]rthonormal
@@ -368,6 +372,7 @@ Uiso
 [uU]ncalibrated
 [uU]ncentred
 [uU]nconverged
+[uU]ndamped
 [uU]nderdetermined
 Ungaretti
 [uU]niaxial
@@ -377,6 +382,7 @@ Ungaretti
 [uU]nphysical
 [uU]npolarised
 [uU]nprimed
+[uU]nrecovered
 [uU]nscaled
 [uU]ntransposed
 Villars

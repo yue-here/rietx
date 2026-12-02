@@ -12,7 +12,7 @@ kind of number.**  gemmi's is a Le Page **obliquity in degrees**; spglib's is a
 distance **``symprec`` in Å**.  They parameterise the same question differently,
 so both are run and the tolerance is *swept* — and the reported answer is the
 highest symmetry **stable across the sweep**.  Symmetry that appears only at the
-loosest tolerance is :data:`INDEX_BRAVAIS_AMBIGUOUS`, not an answer.  The device
+loosest tolerance is ``INDEX_BRAVAIS_AMBIGUOUS``, not an answer.  The device
 is ``sequential.py``'s ``direction="both"`` and the cross-backend Jacobian matrix
 one rank up: agreement between two independent methods is the confidence, and
 disagreement is reported rather than averaged.
@@ -73,14 +73,16 @@ from ..optimize.statistics import _psd_pinv
 #: How spglib declines a cell it cannot solve, in **both** of its error modes.
 #: It returns ``None`` under ``spglib.error.OLD_ERROR_HANDLING = True``, which
 #: is spglib's own (deprecated) default, and **raises** ``SpglibError`` under
-#: ``False``.  The flag is process-global and a third-party import can flip it:
-#: ``spgrep/__init__.py`` (0.7.0) sets it ``False`` and never puts it back, so
-#: every ``if data is None`` fallback in this module became unreachable the
-#: moment anything in the process imported spgrep — measured in Yue's review of
-#: #389, where ``conventional_cell((1e-4,) * 3 + (90, 90, 90))`` returned its
-#: documented ``((1e-4, …), "P", "")`` before the import and raised
-#: ``SpglibCppError: spacegroup search failed`` after it.  A caller that wants
-#: the fallback catches this **as well as** reading the ``None``.
+#: ``False``.  The mode is process-global: the ``SPGLIB_OLD_ERROR_HANDLING``
+#: environment variable sets it ahead of the attribute, any import can flip it,
+#: and spglib announces raise mode as its only mode in 3.0.  spgrep 0.7-0.8 set
+#: it at import, and every ``if data is None`` fallback in this module became
+#: unreachable — measured in Yue's review of #389, where
+#: ``conventional_cell((1e-4,) * 3 + (90, 90, 90))`` returned its documented
+#: ``((1e-4, …), "P", "")`` in the legacy mode and raised
+#: ``SpglibCppError: spacegroup search failed`` in the raise mode.  spgrep 0.9.0
+#: no longer imports spglib (WP-2323); the other routes remain.  A caller that
+#: wants the fallback catches this **as well as** reading the ``None``.
 SPGLIB_REFUSALS: tuple[type[BaseException], ...] = ()
 try:  # pragma: no cover - present in every spglib this package supports
     from spglib.error import SpglibError as _SpglibError

@@ -74,8 +74,15 @@ from ..refine import (
 from ..report.apply import api_call, describe_action, refusal, stage_for
 from ..schemas.instrument import Instrument
 from ..schemas.plan import PlanSpec, StageSpec
+from ..schemas.results import require_two_theta_grid
 from ..schemas.structure import Structure
-from ..strategy.staged import PLAN_PRESETS, resolve_plan
+from ..strategy.refit import REFIT_MODES, WARM_REFIT_STAGE, _collapse
+from ..strategy.staged import (
+    CLOSING_STAGE_NAME,
+    PLAN_INFO,
+    PLAN_PRESETS,
+    resolve_plan,
+)
 from ..viz import packed as _packed
 from ..viz import theme
 from ..viz.compare import decimation_index
@@ -141,6 +148,7 @@ EXPORT_DEFAULTS = {
     "html": "fit.html",
     "result_json": "result.json",
     "instrument_profile": "instrument_profile.json",
+    "script": "session.py",
 }
 
 #: Exports that describe the **model** rather than a fit, and are therefore
@@ -150,7 +158,10 @@ EXPORT_DEFAULTS = {
 #: calibration is frozen *from* — the file is written to be loaded into the next
 #: sample's project, and the fit that produced it has already been run and its
 #: numbers already stand in the model (WP-1214).
-_EXPORT_MODEL_ONLY = frozenset({"instrument_profile"})
+#: The Console's script (WP-2212) is the third kind of answer: the page holds
+#: the session's calls, so the request carries the text and the server only
+#: writes it, through the same destination rules.
+_EXPORT_MODEL_ONLY = frozenset({"instrument_profile", "script"})
 
 
 def _utcnow() -> str:
@@ -160,7 +171,7 @@ def _utcnow() -> str:
 class GuiError(Exception):
     """A verb refused, carrying what the transport should report.
 
-    Same grammar as :class:`~rietx.schemas.diagnostics.Diagnostic` and the
+    Same grammar as :class:`~rietx.schemas.common.Diagnostic` and the
     agent envelope (WP-0602): a ``code`` to branch on, a message for a human,
     and ``where`` naming the paths at fault.  The HTTP status lives here rather
     than in the router because the reason is what decides it — a run in flight
@@ -175,7 +186,7 @@ class GuiError(Exception):
         self.code = code
         self.status = status
         self.where = list(where or [])
-        #: per-item failures, as ``AgentError.details`` does it — a text document
+        #: per-item failures: a text document
         #: apply reports every bad line at once, because fixing them one HTTP
         #: round trip at a time is not an editing experience
         self.details = list(details or [])
@@ -216,6 +227,10 @@ class GuiSession:
         self._seq = 0
         self._n_eval = 0
         self._run: dict = _idle_run()
+        #: ``(result, how)``: how the last fit ran (:func:`_how_ran`), beside
+        #: the result it describes, so the result route serves it only while
+        #: that result is the refinement's (WP-2227)
+        self._how: tuple[Any, dict] | None = None
         #: the last completed indexing run's answer.  Session-scoped like
         #: ``refinement.result_``: peaks.json is the durable artifact, an
         #: IndexingResult is a computation over it.
@@ -228,6 +243,12 @@ class GuiSession:
         #: ``(cache key, PeakEditor)`` — the editor holds the lazily built
         #: Detection; the key is everything a detection depends on
         self._peak_ed: tuple[tuple, Any] | None = None
+        #: ``(project, undo, redo)``: ``peaks.json``'s bytes before each edit
+        #: (``None`` before the first pick), so ⌘Z puts the list back byte
+        #: for byte (WP-2240, interaction rule 10). The list lives outside the
+        #: history tree, so this is its own stack, session-local as the Plan
+        #: tab's is (WP-2127), and it belongs to one ``Project`` object
+        self._peak_steps: tuple[Any, list, list] | None = None
         #: the staged series and its chain settings (WP-1016).  Session-scoped
         #: because its patterns are upload tokens, which die with ``close`` —
         #: a *persisted* series would need a document, which is WP-1003's to
@@ -238,6 +259,22 @@ class GuiSession:
         #: serializable ``SeriesResult``.  One object, so "is there an answer"
         #: cannot be two answers.
         self._series_run: dict | None = None
+        #: the series run in flight: its members, their data and each
+        #: reported-chain fit as it lands (``on_result``), so a member's fit is
+        #: served before the run ends. ``None`` between runs (WP-2243).
+        self._series_live: dict | None = None
+        #: each staged member's pattern as the Map last read it, keyed by its
+        #: upload and reader options: a staged file never changes, and reading
+        #: one costs ~27 ms (an .xye of 4200 points), so a coordinate edit on a
+        #: 34-pattern list would otherwise cost the Map a second (WP-2243)
+        self._series_reads: dict[tuple, Any] = {}
+        #: the walk's first pattern fitted alone (``run(kind="series_first")``,
+        #: WP-2243 task 9): its member's key, the project head it started from,
+        #: the result and the refined models a series run then starts from.
+        #: Held in memory, like a series, since the pattern is not the
+        #: project's own; it applies while both keys still hold
+        #: (:meth:`_first_fit_state`).
+        self._series_first: dict | None = None
         if project is not None:
             self._remember(project)
 
@@ -720,6 +757,9 @@ class GuiSession:
             self._peak_ed = None
             self._series = series_mod.SeriesSetup()
             self._series_run = None
+            self._series_live = None
+            self._series_reads = {}
+            self._series_first = None
             self._cond.notify_all()
         self._write_recent([
             {**_recent_entry(e), "closed": True} if str(e.get("path", "")) == path
@@ -1391,6 +1431,17 @@ class GuiSession:
         # every glob again at tight windows, read-only here, and its Rwp is
         # the answer's, which the last declared rung's is not
         closing = plan.closing_stage(list(rows))
+        # a one-stage re-fit of this plan (WP-2224) ran none of its rungs, so
+        # its node stands in for them as one row after the stages (WP-2227,
+        # the maintainer's ruling 2), matched by the same rule as a rung: the
+        # stage the plan collapses to, and its closing stage when it has one
+        one_stage = None
+        if stages and not any(s.turn_off for s in plan.stages):
+            ran = self._stage_rwp(p, _collapse(plan))
+            if ran[0] is not None:
+                one_stage = {"n_free": stages[-1]["n_free"], "rwp": ran[0]}
+                if len(ran) > 1:    # the closing stage's, the answer's
+                    rwps[-1] = ran[-1]
         # the rows the closing stage's fix takes back from its frees: a tied,
         # locked or held row its literals name was never free to keep fixed
         closing_entry = None if closing is None else {
@@ -1402,10 +1453,21 @@ class GuiSession:
         reached = {path for entry in stages for path in entry["frees"]}
         set_aside = [row.path for row in rows.values()
                      if row.vary and row.refinable and row.path not in reached]
+        # what a person could free and no stage does (WP-2231, the Plan tab's
+        # "Never freed" row): the refinable rows outside every stage's frees.
+        # A stage's ``held`` paths are absent from both sides: most are not
+        # refinable, and the rest (a column the mode fixes through a tie) a
+        # stage matched and could not free, which no plan edit changes. The
+        # closing stage frees only what the stages above it named
+        held = {row["path"] for entry in stages for row in entry["held"]}
+        never_freed = [row.path for row in rows.values()
+                       if row.refinable and row.path not in reached
+                       and row.path not in held]
         return {"mode": mode, "n_parameters": len(rows),
                 "n_free_final": stages[-1]["n_free"] if stages else 0,
-                "set_aside": set_aside, "stages": stages,
-                "closing": closing_entry,
+                "set_aside": set_aside, "never_freed": never_freed,
+                "stages": stages,
+                "closing": closing_entry, "one_stage": one_stage,
                 "head": p.refinement._head_id,
                 "live": self._state != "idle"}
 
@@ -1502,6 +1564,7 @@ class GuiSession:
         inventing an authority. ``validate_only`` runs everything except the
         apply, which is what a continuously-validating editor calls.
         """
+        from . import peaks as store
         from . import textdoc as td
 
         self._require_idle()
@@ -1530,8 +1593,11 @@ class GuiSession:
             return {"valid": True, "applied": [], "delta": delta.as_dict(),
                     "revision": td.revision(current), "would_change":
                     not delta.is_empty()}
-        editor = (self._peak_editor()
-                  if (delta.peak_moves or delta.peak_flags) else None)
+        touches_peaks = bool(delta.peak_moves or delta.peak_flags)
+        editor = self._peak_editor() if touches_peaks else None
+        # a peak edit typed here is one step of the peak list's undo stack
+        # too, or ⌘Z would take it back together with the edit before it
+        before = store.snapshot(project) if touches_peaks else None
         try:
             applied = td.apply(project, delta, peak_editor=editor)
         except ValueError as exc:
@@ -1539,6 +1605,8 @@ class GuiSession:
             # validates before writing, so nothing was applied
             raise GuiError(str(exc), code="TEXTDOC_INVALID",
                            details=[_locate(str(exc), text)]) from None
+        if touches_peaks:
+            self._peak_step(project, before)
         rendered = td.render(project)
         return {"valid": True, "applied": applied, "delta": delta.as_dict(),
                 "text": rendered, "revision": td.revision(rendered)}
@@ -1780,50 +1848,75 @@ class GuiSession:
         return {"node_id": node, **self.structure()}
 
     def instrument_patch(self, body: dict) -> dict:
-        """Replace the instrument: one ``edit_model`` node.
+        """Replace the instrument: one ``edit_model`` node, and what it asks
+        of the hold and free registers.
 
-        Two optional arms carry the Background graph's Type switch and Terms
-        change (WP-2218 review), because the hold and free registers are
-        declarations about a *path* and an edit keeps them: ``Refinement``
-        reapplies both by name to whatever the new model calls ``c3``.
-        ``unhold`` lists held paths or globs to release before the edit (one
-        ``set_hold`` node), or a Chebyshev ``c3`` held would hold the new
-        P-spline's ``c3``, and a cut ``c5`` the ``c5`` a later extension adds.
-        ``free`` lists paths or globs to free after it (one ``set_vary``
-        node), since a coefficient the old background did not have, or had
-        fixed, is otherwise built fixed whatever its ``vary`` says. All the
-        verbs run on a history-free copy first (:func:`rehearse`), so a refusal
-        from any leaves the holds, the model and the history as they were.
+        The registers are declarations about a *path*, and ``Refinement.edit``
+        keeps them across an edit, so a checkout restores them. A Chebyshev
+        ``c3`` held would then hold a new P-spline's ``c3``, and a cut
+        ``c5``'s hold would come back on the ``c5`` a later extension adds.
+        Whatever sent the instrument, this verb therefore works out the
+        registers' part itself (:func:`_register_arms`, WP-2229): it releases
+        the holds on the paths the edit removes, redefines or rebuilds (one
+        ``set_hold`` node, before the edit). Each path it builds then takes
+        its new model's ``vary``: freed where that says so (one ``set_vary``
+        node, after it), and fixed where it does not and the free register
+        still names the path from its old parameter (one more). Every client
+        gets this, and so does a hold no row shows, such as one left on a path
+        an earlier cut removed. All the verbs run on a history-free copy first
+        (:func:`rehearse`), so a refusal from any leaves the holds, the model
+        and the history as they were.
+
+        The answer carries ``released``, ``freed`` and ``fixed`` for the
+        console, and ``ended``: the paths whose old parameter the edit removed
+        or redefined, so a client drops its pending edits on them. ``freed``
+        and ``fixed`` are what ``set_vary`` returned, never the lists offered
+        to it: it can refuse a locked or force-fixed path, and the console
+        line, which the Console's script repeats, must name only what changed
+        (WP-2212, WP-2229's finding 8). ``release_after`` says the release ran
+        after the edit, as it must on an old model with no table, so the
+        script repeats the two in that order.
         """
         self._require_idle()
         p = self._need_project()
-        unhold = body.get("unhold") or []
-        free = body.get("free") or []
-        for arm, globs in (("unhold", unhold), ("free", free)):
-            if not isinstance(globs, list) or not all(isinstance(g, str) for g in globs):
-                raise GuiError(f"'{arm}' is a list of dot-paths or globs", where=[arm])
         instrument = _as_instrument(_with_file_optics(
             _need(body, "instrument"), lambda: p.data.metadata), self.uploads)
         label = body.get("label") or "instrument edited"
+        arms = _register_arms(p.refinement, instrument)
+        #: what the two ``set_vary`` calls changed, on the last run of ``apply``
+        changed: dict[str, list[str]] = {"freed": [], "fixed": []}
 
         def apply(ref) -> str | None:
-            arm = "unhold"
+            if arms is None:  # no table: the edit's own refusal says why
+                return _edit_on(ref, instrument=instrument, label=label)
+            release, free, fix, _, tableless = arms
+            changed["freed"], changed["fixed"] = [], []
             try:
-                if unhold:
-                    ref.unhold(unhold)
+                # a release is a register verb, which builds the table: on an
+                # old model with none it waits for the edit (finding 5)
+                if release and not tableless:
+                    ref.unhold(release)
                 node = _edit_on(ref, instrument=instrument, label=label)
-                arm = "free"
-                if free:
-                    ref.set_vary(free, True)
+                if release and tableless:
+                    ref.unhold(release)
                     node = ref._head_id
-            except ValueError as exc:
-                raise GuiError(str(exc), where=[arm]) from None
+                if free:
+                    changed["freed"] = sorted(ref.set_vary(free, True))
+                    node = ref._head_id
+                if fix:
+                    changed["fixed"] = sorted(ref.set_vary(fix, False))
+                    node = ref._head_id
+            except ValueError as exc:  # a register verb's refusal, in its words
+                raise GuiError(str(exc), where=release + free + fix) from None
             return node
 
-        if unhold or free:
+        if arms and (arms[0] or arms[1] or arms[2]):
             rehearse(p.refinement, apply)
         node = apply(p.refinement)
-        return {"node_id": node, **self.instrument()}
+        release, _, _, ended, tableless = arms or ([], [], [], [], False)
+        return {"node_id": node, "released": release, "freed": changed["freed"],
+                "fixed": changed["fixed"], "release_after": tableless,
+                "ended": ended, **self.instrument()}
 
     def structure_position(self, body: dict) -> dict:
         """Move one atom to a typed position (WP-1215).
@@ -1866,7 +1959,9 @@ class GuiSession:
             # a locked DOF, or a bound — the message travels intact, as it does
             # through `params_patch`
             raise GuiError(str(exc), where=sorted(moved["values"])) from None
+        # the values set, so the console can echo the call that repeats it
         return {"node_id": p.refinement._head_id, "changed": True,
+                "values": {k: float(v) for k, v in moved["values"].items()},
                 "nearest": moved["nearest"], **self.structure()}
 
     def structure_aniso(self, body: dict) -> dict:
@@ -1942,8 +2037,10 @@ class GuiSession:
     # run control
     # ------------------------------------------------------------------
     def run(self, body: dict) -> dict:
-        """Start a fit (``kind="fit"``), one stage (``"stage"``) or an
-        indexing run (``"index"``).
+        """Start a fit (``kind="fit"``), one stage (``"stage"``), an
+        indexing run (``"index"``), an extinction screen (``"extinction"``),
+        a series (``"series"``) or the series' first pattern fitted alone
+        (``"series_first"``).
 
         Returns immediately with the run state; everything else about the run
         arrives as events.  The refinement kinds go through ``Project.fit`` /
@@ -1963,11 +2060,12 @@ class GuiSession:
         """
         p = self._need_project()
         kind = body.get("kind", "fit")
-        if kind not in ("fit", "stage", "index", "extinction", "series"):
+        if kind not in ("fit", "stage", "index", "extinction", "series",
+                        "series_first"):
             raise GuiError(f"unknown run kind {kind!r}; expected 'fit', "
-                           "'stage', 'index', 'extinction' or 'series'",
-                           where=["kind"])
-        if kind in ("fit", "stage", "series"):
+                           "'stage', 'index', 'extinction', 'series' or "
+                           "'series_first'", where=["kind"])
+        if kind in ("fit", "stage", "series", "series_first"):
             # Up here rather than in the worker: the refusal is knowable before
             # anything starts, and a run *started* is a 200 whose failure only
             # ever reaches the event stream — the caller asked a question that
@@ -2068,6 +2166,64 @@ class GuiSession:
             summarize = _summarize_extinction
             label = "extinction"
             n_stages = 1
+        elif kind == "series_first":
+            # The series' First fit (WP-2243 task 9; the maintainer's ruling of
+            # 2026-11-08, "start a pattern in single refinement mode, then pass
+            # it as a warm start"): the walk's first pattern refined alone,
+            # from the working state, under the project's plan, mode and
+            # limits, as the chain would fit it.  Its own ``Refinement`` with
+            # its tree in memory, since the pattern is not the project's: the
+            # project's history and result do not move.
+            from ..refine import Refinement, _refined_state
+
+            setup = self._series
+            if len(setup.members) < 2:
+                raise GuiError(
+                    f"a first fit starts a series, which needs at least two "
+                    f"patterns; {len(setup.members)} staged",
+                    code="NO_SERIES", status=409, where=["patterns"])
+            at = _walk_start(setup)
+            member = setup.members[at]
+            plan = self._effective_plan(body.get("plan"))
+            data = series_mod.read_members(
+                series_mod.SeriesSetup(members=[member]),
+                p.doc.excluded_regions)[0]
+            limits = (tuple(p.doc.two_theta_limits)
+                      if p.doc.two_theta_limits else None)
+            head = p.refinement._head_id
+            settings = _fit_settings(p.doc)
+            # constructed from state a fit already moved, as the chain does
+            with _refined_state():
+                first = Refinement(p.refinement.structure, p.refinement.instrument,
+                                   backend=self.backend, solver=self.solver,
+                                   history=True)
+
+            def call(stream, token):
+                try:
+                    result = first.fit(data, mode=p.doc.mode, plan=plan,
+                                       two_theta_limits=limits, events=stream,
+                                       cancel=token, telemetry=p.live_dir,
+                                       label=member.label)
+                except RefinementCancelled as exc:
+                    # the node it names is in the member's tree, as on success
+                    # (:func:`_summarize_first_fit`): the project's working
+                    # state does not stand at it
+                    exc.node_id = None
+                    raise
+                with self._cond:
+                    self._series_first = {
+                        "key": _member_key(member), "index": at,
+                        "label": member.label, "x": member.x, "head": head,
+                        "settings": settings,
+                        "result": result, "data": data, "limits": limits,
+                        "has_sigma": member.has_sigma,
+                        "structure": first.structure.model_copy(deep=True),
+                        "instrument": first.instrument.model_copy(deep=True)}
+                return result
+
+            summarize = _summarize_first_fit
+            label = member.label
+            n_stages = len(plan.run_stages())
         elif kind == "series":
             # One run on the one machine (WP-1008's charter): a series is N fits,
             # but it is *one* long computation with one cancel token, and
@@ -2092,32 +2248,57 @@ class GuiSession:
             data = series_mod.read_members(setup, p.doc.excluded_regions)
             limits = (tuple(p.doc.two_theta_limits)
                       if p.doc.two_theta_limits else None)
+            # the first fit's models while it still applies (task 9), else the
+            # working state, not the root: a series warm-starts from whatever
+            # the user has already got right in this project
+            first, stale = self._first_fit_state(p)
+            seed = first if first is not None and stale is None else None
             runner = SequentialRefinement(
-                # the working state, not the root: a series warm-starts from
-                # whatever the user has already got right in this project
-                p.refinement.structure, p.refinement.instrument,
+                *((seed["structure"], seed["instrument"]) if seed is not None
+                  else (p.refinement.structure, p.refinement.instrument)),
                 backend=self.backend, solver=self.solver, carry=setup.carry,
                 # in memory: the trees belong to patterns the project does not
                 # own, so writing them into it would leave orphans no document
                 # can interpret on the next open (see gui/series.py)
                 history=True)
             members = [m.as_dict() for m in setup.members]
+            live = {"members": members, "data": data, "limits": limits,
+                    "results": {}, "first_fit": seed is not None}
+
+            def landed(k, res):
+                # the reported chain's fit of series pattern k, as it lands
+                with self._cond:
+                    live["results"][k] = res
 
             def call(stream, token):
-                result = runner.fit(
-                    data, x=setup.x, x_label=setup.axis_label,
-                    labels=setup.labels, mode=p.doc.mode, plan=plan,
-                    refit=setup.refit, direction=setup.direction,
-                    two_theta_limits=limits, events=stream, cancel=token,
-                    # named, because a SequentialRefinement has no project to
-                    # derive one from: its trees are in memory and belong to
-                    # patterns this project does not own, so the fallback would
-                    # put a GUI series' run under the working directory
-                    telemetry=p.live_dir)
+                # ``self._series_live`` was set under the lock that published
+                # the running state, so no request sees a run in flight
+                # without its members
+                try:
+                    result = runner.fit(
+                        data, x=setup.x, x_label=setup.axis_label,
+                        labels=setup.labels, mode=p.doc.mode, plan=plan,
+                        refit=setup.refit, direction=setup.direction,
+                        two_theta_limits=limits, events=stream, cancel=token,
+                        on_result=landed,
+                        # named, because a SequentialRefinement has no project
+                        # to derive one from: its trees are in memory and
+                        # belong to patterns this project does not own, so the
+                        # fallback would put a GUI series' run under the
+                        # working directory
+                        telemetry=p.live_dir)
+                except BaseException:
+                    with self._cond:
+                        self._series_live = None
+                    raise
                 with self._cond:
+                    # one block, so a member is served from the live fits or
+                    # from the record and never from neither
+                    self._series_live = None
                     self._series_run = {"runner": runner, "result": result,
                                         "backward": runner.backward_,
                                         "members": members, "data": data,
+                                        "first_fit": seed is not None,
                                         # the limits *this run* used, not the
                                         # document's now: a member's curves
                                         # cannot be re-fitted without replacing
@@ -2140,13 +2321,28 @@ class GuiSession:
             n_stages = len(setup.members)
         else:
             plan = self._effective_plan(body.get("plan"))
+            # the library's default unless the page names one: `/next` says
+            # how a Refine ran (WP-2227) and takes the default, a one-stage
+            # re-fit of a converged model; today's page has no such view, so
+            # it asks for the stages until the swap (WP-2224, with Yue)
+            refit = {}
+            if "refit" in body:
+                if body["refit"] not in REFIT_MODES:
+                    raise GuiError(f"refit must be one of {list(REFIT_MODES)}, "
+                                   f"not {body['refit']!r}", where=["refit"])
+                refit = {"refit": body["refit"]}
 
             def call(stream, token):
-                # staged until the stage ladder has a view of a one-stage
-                # re-fit: after one, no run on record matches the plan on
-                # screen and the Rwp column goes blank (WP-2224, with Yue)
-                return p.fit(plan=plan, events=stream, cancel=token,
-                             refit="stages")
+                tree = p.refinement.history
+                before = 0 if tree is None else len(tree.order)
+                result = p.fit(plan=plan, events=stream, cancel=token, **refit)
+                self._how = (result, _how_ran(p.refinement, before))
+                return result
+
+            def summarize(result, token):
+                how = self._how
+                return {**_summarize_refinement(result, token),
+                        "how": how[1] if how is not None and how[0] is result else None}
 
             label = ""
             n_stages = len(plan.run_stages())   # the closing stage counts
@@ -2160,15 +2356,15 @@ class GuiSession:
             # every kind, and a recorder chained onto it would then write the
             # whole eval stream **twice** — precisely the weight that WP exists
             # to control.  ``Project.fit``/``run_stage`` default ``telemetry``
-            # to this project's ``live/`` and the series names it, so for those
-            # three the log still lands there, in a run directory of its own
+            # to this project's ``live/`` and the series and its first fit name
+            # it, so for those four the log still lands there, in a run directory of its own
             # rather than in one log a second writer could interleave.
             #
             # ``index`` and ``extinction`` have no recorder — nothing in
             # ``indexing/`` attaches one — so for them the path *is* the log,
             # and dropping it would have left a GUI indexing run with no
             # on-disk trace at all for ``rietx watch`` to read.
-            records_itself = kind in ("fit", "stage", "series")
+            records_itself = kind in ("fit", "stage", "series", "series_first")
             stream = EventStream(
                 path=None if records_itself else p.live_dir / "events.jsonl",
                 callback=self._push)
@@ -2181,7 +2377,11 @@ class GuiSession:
                          "started_utc": _utcnow(), "finished_utc": None,
                          "elapsed": None, "rwp": None, "gof": None,
                          "node_id": None, "completed_stages": [], "error": None,
-                         "lebail": None}
+                         "lebail": None, "how": None}
+            # in the block that publishes the running state, so a member asked
+            # for the moment a series run is seen is the run's, never the last
+            # record's (WP-2243); ``None`` for every other kind, as between runs
+            self._series_live = live if kind == "series" else None
             self._worker = threading.Thread(
                 target=self._work, args=(call, stream, summarize),
                 name=f"{_about.SERVER_TOKEN}-gui-run", daemon=True)
@@ -2236,6 +2436,18 @@ class GuiSession:
             return {"events": events, "next": self._seq, "oldest": oldest,
                     **self._state_frame_locked()}
 
+    def resume_at(self, since: int, last_id: int) -> int:
+        """Where a reconnecting stream picks up (WP-2237).
+
+        An EventSource re-opens the URL it was first given, whose ``since`` is
+        the cursor it held when it opened, and sends the last ``id:`` it read
+        beside it.  Read from the URL alone, a dropped connection replayed the
+        ring into the page a second time.  An id past ``_seq`` was numbered by
+        another process, a restarted server, so the URL's cursor stands.
+        """
+        with self._cond:
+            return last_id if since <= last_id <= self._seq else since
+
     def follow(self, since: int, last_state: str = "",
                timeout: float = 1.0) -> tuple[list[dict], int, dict | None, str]:
         """Block until something changed, then hand back what did.
@@ -2286,11 +2498,13 @@ class GuiSession:
             result = call(stream, token)
             finish = summarize(result, token)
         except RefinementCancelled as exc:
+            # ``how`` is said only of a fit that returned; a cancelled or
+            # failed one keeps none of what its one stage set while it ran
             finish = {"status": "cancelled", "stage": exc.stage,
-                      "node_id": exc.node_id,
+                      "node_id": exc.node_id, "how": None,
                       "completed_stages": [s.name for s in exc.completed_stages]}
         except Exception as exc:  # noqa: BLE001 — the run record IS the channel
-            finish = {"status": "failed",
+            finish = {"status": "failed", "how": None,
                       "error": {"code": "RUN_FAILED",
                                 "message": f"{type(exc).__name__}: {exc}"}}
         finally:
@@ -2348,6 +2562,15 @@ class GuiSession:
             elif kind == "stage_start":
                 self._run["stage"] = data.get("stage") or data.get("name")
                 self._run["stage_index"] = data.get("index")
+                # a re-fit's one stage is said in words while it runs, as the
+                # graph's title says it after (WP-2227); a fallback's staged
+                # plan then starts a stage of another name, which clears it.
+                # The closing stage ends either run, so it leaves the words be
+                if (self._run["kind"] == "fit"
+                        and self._run["stage"] != CLOSING_STAGE_NAME):
+                    self._run["how"] = (
+                        {"ran": "one_stage", "reason": "converged"}
+                        if self._run["stage"] == WARM_REFIT_STAGE else None)
                 if data.get("n_stages"):
                     self._run["n_stages"] = data["n_stages"]
             elif kind == "stage_end":
@@ -2417,6 +2640,7 @@ class GuiSession:
         options = store.pick_settings(
             two_theta_range=limits if rng is None else rng, **flags)
         editor = self._peak_editor(options)
+        before = store.snapshot(p)
         try:
             doc = editor.pick()
         except ValueError as exc:
@@ -2426,6 +2650,7 @@ class GuiSession:
             raise GuiError(str(exc), where=[] if rng is None
                            else ["two_theta_range"]) from None
         self._save_peaks(p, doc)
+        self._peak_step(p, before)
         return self._peaks_payload(
             doc, editor=editor,
             api_call=store.pick_call(doc.pick_options, default_range=limits))
@@ -2486,9 +2711,12 @@ class GuiSession:
         a pick), a refused edit names its field, and the echo is the verb's own
         equivalent API line — the console transcript stays a script.
         """
+        from . import peaks as store
+
         self._require_idle()
         p = self._need_project()
         doc = self._need_peaks(p)
+        before = store.snapshot(p)
         editor = self._peak_editor(doc=doc)
         try:
             doc = edit(editor, doc)
@@ -2498,7 +2726,56 @@ class GuiSession:
         except ValueError as exc:
             raise GuiError(str(exc), where=where) from None
         self._save_peaks(p, doc)
+        self._peak_step(p, before)
         return self._peaks_payload(doc, editor=editor, api_call=api_call)
+
+    #: how many edits back ⌘Z reaches; a stored list is tens of kB
+    PEAK_UNDO_DEPTH = 100
+
+    def _peak_stacks(self, p) -> tuple[list, list]:
+        """This project's undo and redo stacks: another project starts empty."""
+        if self._peak_steps is None or self._peak_steps[0] is not p:
+            self._peak_steps = (p, [], [])
+        return self._peak_steps[1], self._peak_steps[2]
+
+    def _peak_step(self, p, before: bytes | None) -> None:
+        """Record the list an edit replaced; a new edit drops the redo side."""
+        undo, redo = self._peak_stacks(p)
+        undo.append(before)
+        del undo[:-self.PEAK_UNDO_DEPTH]
+        redo.clear()
+
+    def peaks_undo(self, body: dict) -> dict:
+        """Put the list back as it was before the last edit (WP-2240)."""
+        return self._peak_travel(back=True)
+
+    def peaks_redo(self, body: dict) -> dict:
+        """Make again the edit the last undo took back (WP-2240)."""
+        return self._peak_travel(back=False)
+
+    def _peak_travel(self, *, back: bool) -> dict:
+        """One step along the stack: the list as it stood, byte for byte.
+
+        A step is a stored file, never an inverse verb: re-adding a removed
+        line refits its group from a new start, and would not give back the
+        line, its flags or its neighbours as they were.
+        """
+        from . import peaks as store
+
+        self._require_idle()
+        p = self._need_project()
+        undo, redo = self._peak_stacks(p)
+        source, sink = (undo, redo) if back else (redo, undo)
+        if not source:
+            word = "undo" if back else "redo"
+            raise GuiError(f"nothing to {word} in the peak list",
+                           code=f"NOTHING_TO_{word.upper()}", status=409)
+        sink.append(store.snapshot(p))
+        store.restore(p, source.pop())
+        doc = self._load_peaks(p)
+        if doc is None:
+            return self._peaks_payload(None)
+        return self._peaks_payload(doc, editor=self._peak_editor(doc=doc))
 
     def _peaks_payload(self, doc, *, editor=None, api_call: str = "") -> dict:
         from typing import get_args as _get_args
@@ -2513,17 +2790,26 @@ class GuiSession:
             "flag_vocabulary": list(_get_args(PeakFlag)),
             "unusable_flags": sorted(PEAK_UNUSABLE_FLAGS),
         }
+        # how far ⌘Z and ⇧⌘Z reach, so the client offers neither past its end
+        undo, redo = self._peak_stacks(self._need_project())
+        out["undo"], out["redo"] = len(undo), len(redo)
         if api_call:
             out["api_call"] = api_call
         if doc is None:
             out["peaks"] = None
             return out
+        from .peaks import overruled_by_peak
+
         rows = []
-        for i, peak in enumerate(doc.peaks.peaks):
+        for i, (peak, overruled) in enumerate(
+                zip(doc.peaks.peaks, overruled_by_peak(doc), strict=True)):
             row = peak.model_dump(mode="json")
             row["index"] = i
             row["usable"] = peak.usable
             row["d"] = peak.d
+            # the picker's flags the person removed and the refits keep off,
+            # so a reader sees why the line was once left out (WP-2329)
+            row["overruled"] = overruled
             rows.append(row)
         out.update({
             "peaks": rows,
@@ -2740,6 +3026,14 @@ class GuiSession:
         each line gets exactly the reflections that reach the range at its own λ
         and that function's min-λ/max-λ frame translation is not restated.
 
+        **``absent`` is indices into these arrays, never positions** (WP-2329).
+        The candidate check reports its absent lines in its own frame, about
+        0.011° from these ticks on fluorapatite, so each is found by the
+        reflection it is (``LeBailValidation.predicted_but_absent_hkl``):
+        the primary line's tick in that reflection's orbit
+        (:func:`_absent_ticks`).  ``None`` where the candidate was never
+        checked or its check recorded no hkl.
+
         Not behind the 409: a read, like ``index_result`` beside it.
         """
         import numpy as np
@@ -2827,6 +3121,7 @@ class GuiSession:
             "two_theta": [round(float(v), 4) for v in tt[order]],
             "hkl": [[int(h) for h in row] for row in hkl[order]],
             "line": [int(v) for v in line[order]],
+            "absent": _absent_ticks(candidate, symbol, hkl[order], line[order]),
             "n_total": n_total,
             "n_returned": int(len(order)),
             # what was added to the Bragg positions to land them on the observed
@@ -2889,7 +3184,10 @@ class GuiSession:
         NodeKind): the structure becomes WP-1024's single-phase Le Bail scaffold
         (absence-free lattice group unless a ``space_group`` from the extinction
         screen is given, one dummy atom), and the document's mode follows to
-        ``lebail`` — a Rietveld fit over a dummy atom is not a thing to offer.
+        a structure-free one — a Rietveld fit over a dummy atom is not a thing
+        to offer.  ``mode`` names which, ``"pawley"`` (the default) or
+        ``"lebail"``: the maintainer ruled Pawley the structure-free default on
+        2026-11-23 (WP-2240), and WP-2062 moved this route's default to it.
         """
         self._require_idle()
         p = self._need_project()
@@ -2900,6 +3198,10 @@ class GuiSession:
                            code="NO_INDEX_RESULT", status=409)
         if body.get("candidate") is None:
             raise GuiError("'candidate' is required", where=["candidate"])
+        mode = body.get("mode") or "pawley"
+        if mode not in ("lebail", "pawley"):
+            raise GuiError(f"mode {mode!r}: a cell adopts in 'lebail' or "
+                           "'pawley' mode", where=["mode"])
         index = self._peak_number(body, "candidate", int)
         candidate = self._candidate_number(result, index)
         best = result.best_or_none()
@@ -2919,10 +3221,11 @@ class GuiSession:
         if not picked:
             label += f"; {_unpicked_note(candidate)}"
         node = p.refinement.edit(structure=structure, label=label)
-        if p.doc.mode != "lebail":
-            p.doc.mode = "lebail"
+        if p.doc.mode != mode:
+            p.doc.mode = mode
             p.save()
         sg = f", space_group={space_group!r}" if space_group else ""
+        sg += f", mode={mode!r}" if "mode" in body else ""
         return {"node_id": node, "mode": p.doc.mode, "picked": picked,
                 "api_call": f"session.adopt_candidate({index}{sg})",
                 **self.structure()}
@@ -2943,10 +3246,94 @@ class GuiSession:
         with self._cond:
             entry = self._series_run
             busy = self._state != "idle" and self._run.get("kind") == "series"
-        return series_mod.setup_payload(
+        preset = self.plan()["preset"]
+        payload = series_mod.setup_payload(
             self._series, running=busy, has_result=entry is not None,
-            mode=p.doc.mode, plan_preset=self.plan()["preset"],
+            mode=p.doc.mode, plan_preset=preset,
             n_stages=len(plan.stages))
+        return {**payload, "first_fit": self._first_fit_payload(p, preset)}
+
+    def _first_fit_payload(self, p: Project, preset: str | None) -> dict:
+        """What the First fit step shows (WP-2243 task 9): where the walk
+        starts, what it would be fitted with, and the fit held, if any.
+
+        ``own`` says whether the walk's first pattern is the project's own
+        pattern (the same 2θ and counts), the one case where refining it in
+        the Refinement workflow refines that pattern.  ``fit.stale`` is
+        ``"pattern"`` once the walk starts at another pattern, ``"model"``
+        once the project's model has moved since the fit, ``"settings"`` once
+        its mode, plan, 2θ limits or excluded regions have, and ``"rejected"``
+        for a fit the chain would read no value from; a stale fit seeds no
+        series.
+        """
+        from ..history.store import fingerprint
+
+        setup = self._series
+        at = _walk_start(setup) if setup.members else None
+        own = False
+        if at is not None:
+            mine = self._series_read(setup.members[at])
+            own = (fingerprint(mine.x(), mine.intensity)
+                   == fingerprint(p.data.x(), p.data.intensity))
+        first, stale = self._first_fit_state(p)
+        fit = None
+        if first is not None:
+            res = first["result"]
+            fit = {"index": first["index"], "label": first["label"],
+                   "x": first["x"], "status": res.status,
+                   "rwp": res.statistics.rwp, "gof": res.statistics.gof,
+                   "iterations": sum(s.n_iterations for s in res.stages),
+                   "warnings": sum(d.level in ("warning", "error")
+                                   for d in res.diagnostics),
+                   "stale": stale}
+        info = PLAN_INFO.get(preset) if preset else None
+        return {"at": at, "own": own,
+                "phases": [ph.name for ph in p.refinement.structure.phases],
+                "plan": None if info is None else info.title,
+                "limits": (list(p.doc.two_theta_limits)
+                           if p.doc.two_theta_limits else None),
+                "fit": fit}
+
+    def _first_fit_state(self, p: Project) -> tuple[dict | None, str | None]:
+        """The held first fit, and why it no longer applies (``None`` when it does).
+
+        It applies while the walk still starts at its pattern, read with the
+        same options, and the project's model is where the fit started from:
+        an edit made since in Refinement would otherwise be dropped silently
+        by a series seeded from the older fit.  The project's settings
+        (``"settings"``: mode, plan, 2θ limits, excluded regions) are where
+        the fit read them, since they live in ``project.json`` and move no
+        history head, and the step would otherwise show a fit under settings
+        it was not made with.  A fit the chain would read no value from
+        (``"rejected"``: it diverged or carries an ``error``-level code,
+        :func:`rietx.schemas.sequential._rejected`) seeds nothing either, as
+        a series seeds no successor from one.
+        """
+        from ..schemas.sequential import _rejected
+
+        with self._cond:
+            first = self._series_first
+        if first is None:
+            return None, None
+        setup = self._series
+        if (not setup.members
+                or first["key"] != _member_key(setup.members[_walk_start(setup)])):
+            return first, "pattern"
+        if first["head"] != p.refinement._head_id:
+            return first, "model"
+        if first["settings"] != _fit_settings(p.doc):
+            return first, "settings"
+        if _rejected(first["result"]):
+            return first, "rejected"
+        return first, None
+
+    def _series_read(self, member):
+        """A staged member's pattern, read once while it stays staged."""
+        key = _member_key(member)
+        data = self._series_reads.get(key)
+        if data is None:
+            data = self._series_reads[key] = read_pattern(member.path, **member.options)
+        return data
 
     def series_put(self, body: dict) -> dict:
         """Replace the staged list and/or the chain settings.
@@ -3007,10 +3394,14 @@ class GuiSession:
                      "patterns with PUT /api/series, then POST /api/series/run",
                 code="NO_SERIES_RESULT", status=409)
         runner = entry["runner"]
-        return series_mod.result_payload(
+        payload = series_mod.result_payload(
             entry["result"], entry["backward"], running=busy,
-            curves=[bool(r.two_theta) for r in runner.results_],
-            relative=entry["relative"], angles=entry["angles"])
+            curves=[bool(r.x().size) for r in runner.results_],
+            relative=entry["relative"], angles=entry["angles"],
+            coordinates=[m["x"] for m in entry["members"]])
+        # whether the walk's first pattern started from the First fit's models
+        # (WP-2243 task 9), which its cold rung alone does not say
+        return {**payload, "first_fit": entry.get("first_fit", False)}
 
     def _series_member_result(self, index: int):
         """The series entry and member ``index``'s result, which has curves, or a refusal."""
@@ -3022,7 +3413,7 @@ class GuiSession:
                 f"{len(runner.results_)}", code="NOT_FOUND", status=404,
                 where=["index"])
         res = runner.results_[index]
-        if not res.two_theta:
+        if not res.x().size:
             raise GuiError("this series pattern carries no curves",
                            code="NO_RESULT", status=409)
         return entry, res
@@ -3043,15 +3434,147 @@ class GuiSession:
         the curves beside it, because a series member cannot be refitted under
         a new protocol without re-running the chain, which replaces the whole
         answer.
+
+        ``index`` is the entry's position, as ``runner.results_`` is kept, and
+        the staged member is found by the entry's own ``SeriesEntry.index``:
+        a failed pattern has no entry, so past one the two positions differ
+        and pairing them would draw one pattern's fit over another's data.
         """
         from ..project import fitted_mask
 
         entry, res = self._series_member_result(index)
-        data, member = entry["data"][index], entry["members"][index]
+        at = entry["result"].entries[index].index
+        data, member = entry["data"][at], entry["members"][at]
         return curve_arrays(
             data.tt(), data.y(), fitted_mask(data, entry["limits"]), res,
             weighted=bool(member["has_sigma"]),
-            header={"index": index, "label": member["label"], "x": member["x"]})
+            header={"index": at, "label": member["label"], "x": member["x"]})
+
+    def series_pattern_curves(self, pattern: int, of: str = "run") -> Packed:
+        """Series pattern ``pattern``'s channels, by its place in the series,
+        with its fit wherever one has landed (WP-2243).
+
+        :meth:`series_curves` serves an entry once the run has ended. The page
+        at ``/next`` draws the selected pattern before, during and after a run,
+        so this verb addresses the place in a list and says whether the
+        pattern was fitted (``fitted`` in the header):
+
+        - ``of="run"``: the list the run in flight is fitting, with each
+          reported-chain fit from the moment ``on_result`` hands it over; with
+          no run in flight, the last run's list and its entries' fits. A
+          pattern the walk has not reached, or that failed, is drawn alone.
+          The second walk of ``direction="both"`` keeps no fits
+          (:class:`~rietx.sequential.SequentialRefinement`), so a pattern's fit
+          is the reported walk's.
+        - ``of="staged"``: the list as staged now, read from its file, with no
+          fit: after an edit the staged list is not the one any run fitted.
+
+        The σ policy and the mask are :meth:`series_curves`'s.
+        """
+        from ..project import fitted_mask
+
+        if of not in ("run", "staged"):
+            raise GuiError(f'of must be "run" or "staged", not {of!r}',
+                           where=["of"])
+        p = self._need_project()
+        with self._cond:
+            live, entry, setup = self._series_live, self._series_run, self._series
+            res = None if live is None else live["results"].get(pattern)
+        if of == "staged":
+            if not 0 <= pattern < len(setup.members):
+                raise GuiError(f"no staged series pattern {pattern}; "
+                               f"{len(setup.members)} staged",
+                               code="NOT_FOUND", status=404, where=["pattern"])
+            member = setup.members[pattern]
+            with self._cond:
+                first = self._series_first
+            if (first is not None and pattern == _walk_start(setup)
+                    and first["key"] == _member_key(member)):
+                # the First fit of this file (task 9), drawn as it was fitted,
+                # while the walk starts at it: the step and the selection's
+                # subtitle say so for that place alone
+                res = first["result"]
+                data, limits = first["data"], first["limits"]
+                return curve_arrays(
+                    data.tt(), data.y(), fitted_mask(data, limits),
+                    res if res.two_theta else None,
+                    weighted=bool(member.has_sigma),
+                    header={"index": pattern, "label": member.label,
+                            "x": member.x, "fitted": bool(res.two_theta),
+                            "first_fit": True})
+            # read as the chain will read it, the project's regions added
+            data = series_mod.read_members(
+                series_mod.SeriesSetup(members=[member]),
+                p.doc.excluded_regions)[0]
+            limits = (tuple(p.doc.two_theta_limits)
+                      if p.doc.two_theta_limits else None)
+            return curve_arrays(
+                data.tt(), data.y(), fitted_mask(data, limits), None,
+                weighted=bool(member.has_sigma),
+                header={"index": pattern, "label": member.label,
+                        "x": member.x, "fitted": False})
+        if live is None:
+            if entry is None:
+                raise GuiError("no series has run in this session yet",
+                               code="NO_SERIES_RESULT", status=409)
+            live = entry
+            runner = entry["runner"]
+            res = next((runner.results_[j] for j, e
+                        in enumerate(entry["result"].entries)
+                        if e.index == pattern), None)
+        if not 0 <= pattern < len(live["members"]):
+            raise GuiError(f"no series pattern {pattern}; the run has "
+                           f"{len(live['members'])}", code="NOT_FOUND",
+                           status=404, where=["pattern"])
+        if res is not None and not res.two_theta:
+            res = None
+        data, member = live["data"][pattern], live["members"][pattern]
+        return curve_arrays(
+            data.tt(), data.y(), fitted_mask(data, live["limits"]), res,
+            weighted=bool(member["has_sigma"]),
+            header={"index": pattern, "label": member["label"],
+                    "x": member["x"], "fitted": res is not None})
+
+    def series_map(self) -> Packed:
+        """Every staged member's counts and difference on one grid, for the Map graph.
+
+        Answers before any run, from the staged files alone: that is the
+        series' pre-visualisation (WP-2243 task 7). The rows are the staged
+        list in series order, each file read as the chain would read it, once
+        while it stays staged under the same reader options.
+        A row carries its fit's difference only while the last run's list is
+        the staged one, member for member and reader option for option, so an
+        edit after a run never draws one pattern's misfit over another's
+        counts. While a series run is in flight no row has one: the record is
+        still the run before it (:meth:`series_result`), and the Map asks
+        again when the run ends.
+        """
+        self._need_project()
+        setup = self._series
+        if not setup.members:
+            raise GuiError("no series is staged; add patterns with PUT /api/series",
+                           code="NO_SERIES", status=409, where=["patterns"])
+        with self._cond:
+            entry = self._series_run
+            running = self._state != "idle" and self._run.get("kind") == "series"
+        keys = [(m.token, tuple(sorted(m.options.items()))) for m in setup.members]
+        reads = {k: self._series_reads.get(k) or read_pattern(m.path, **m.options)
+                 for k, m in zip(keys, setup.members)}
+        self._series_reads = reads
+        data = [reads[k] for k in keys]
+        fits, rwp = {}, {}
+        staged = [(m.token, dict(m.options)) for m in setup.members]
+        if (entry is not None and not running
+                and [(m["upload"], m["reader_options"]) for m in entry["members"]]
+                == staged):
+            runner, result = entry["runner"], entry["result"]
+            for k, row in enumerate(result.entries):
+                res = runner.results_[k] if k < len(runner.results_) else None
+                if res is not None and res.two_theta:
+                    fits[row.index] = res
+                    rwp[row.index] = (row.statistics.rwp
+                                      if row.statistics is not None else None)
+        return series_mod.map_payload(setup, data, fits, running=running, rwp=rwp)
 
     def series_history(self, index: int) -> dict:
         """One series member's own history tree — read-only, and that is the point.
@@ -3076,8 +3599,11 @@ class GuiSession:
         if tree is None:  # pragma: no cover - the GUI always runs with history
             raise GuiError("this series was run without history",
                            code="NO_HISTORY", status=409)
-        member = entry["members"][index]
-        return {"index": index, "label": member["label"],
+        # by the entry's own index, as ``series_curves`` finds its member:
+        # ``trees_`` skips a failed pattern and the staged members do not
+        at = entry["result"].entries[index].index
+        member = entry["members"][at]
+        return {"index": at, "label": member["label"],
                 "checkout": False, **tree_payload(tree)}
 
     def _series_entry(self) -> dict:
@@ -3128,10 +3654,18 @@ class GuiSession:
         for d, item in zip(res.diagnostics, payload["diagnostics"], strict=True):
             item["full"] = view[id(d)].full
             item["warning_under"] = list(view[id(d)].warning_under)
+        # how the fit ran (WP-2227), only while this result is that fit's: a
+        # stage run or a checkout since has replaced it
+        how = self._how
+        payload["how"] = how[1] if how is not None and how[0] is res else None
+        # read through x(): a result with no curve, or a bank's, holds None
+        # here, and len(None) raised (#1548 review, item 13); the range is a
+        # 2θ range, so a bank's flight times are never quoted under it
+        x = res.x()
         payload["curves"] = {
-            "n_points": len(res.two_theta),
-            "two_theta_range": ([res.two_theta[0], res.two_theta[-1]]
-                                if res.two_theta else None)}
+            "n_points": int(x.size),
+            "two_theta_range": ([float(x[0]), float(x[-1])]
+                                if x.size and res.axis == "two_theta" else None)}
         rwp = float(res.statistics.rwp)
         payload["maturity"] = {
             "immature": rwp > MATURITY_MAX_RWP,
@@ -3323,6 +3857,46 @@ class GuiSession:
         except KeyError as exc:
             raise GuiError(str(exc), code="NOT_FOUND", status=404) from None
 
+    def history_curves(self, node_id: str) -> Packed:
+        """One node's calculated curve, for the History tab's Compare (WP-2211).
+
+        Through :func:`refine.replay`, which compiles the node's own model at
+        its own values, 2θ range and extracted intensities, so it answers a
+        node the working table cannot express. A preview at the node's values
+        draws the same curve only for a node with the head's paths, no moved
+        atom and no Le Bail intensities of its own (WP-2211 § Measured).
+        Writes nothing. Idle-only, like every verb that compiles. The curve is
+        on the node's 2θ range, which can differ from the head's, so a client
+        places it by 2θ. The excluded regions are the project's current ones:
+        a node records none of its own, so a region excluded since it ran
+        leaves a gap in its curve.
+        """
+        import numpy as np
+
+        from ..refine import replay
+
+        self._require_idle()
+        p = self._need_project()
+        try:
+            node = p.history.resolve(node_id)
+        except KeyError as exc:
+            raise GuiError(str(exc), code="NOT_FOUND", status=404) from None
+        try:
+            res = replay(p.history, node, p.data)
+        except ValueError as exc:
+            raise GuiError(str(exc), code="MODEL_REFUSED") from None
+        try:
+            tt = require_two_theta_grid(res, "the history curves route")
+        except ValueError as exc:
+            raise GuiError(str(exc), code="MODEL_REFUSED") from None
+        y = np.asarray(res.y_calc, dtype=np.float64)
+        # past the curves route's ceiling, thinned as that route thins (WP-1461)
+        if len(tt) > _packed.CURVES_CEILING:
+            keep = decimation_index(tt, [y], _packed.CURVES_CEILING)
+            tt, y = tt[keep], y[keep]
+        return Packed({"node": node, "rwp": res.statistics.rwp},
+                      {"two_theta": tt, "y_calc": y})
+
     def history_checkout(self, body: dict) -> dict:
         """Restore a node's state as the working state (``git checkout``)."""
         self._require_idle()
@@ -3404,6 +3978,9 @@ class GuiSession:
                            f"available: {sorted(EXPORT_DEFAULTS)}",
                            code="NOT_FOUND", status=404)
         res = None if kind in _EXPORT_MODEL_ONLY else self._need_result()
+        if kind == "script" and not isinstance(body.get("script"), str):
+            raise GuiError("a script export carries the script's text as `script`",
+                           where=["script"])
         filename = body.get("filename") or EXPORT_DEFAULTS[kind]
         if body.get("directory"):
             target = self._export_elsewhere(body["directory"], filename)
@@ -3413,7 +3990,9 @@ class GuiSession:
             target = self._export_target(filename)
         ref = p.refinement
         try:
-            if kind == "instrument_profile":
+            if kind == "script":
+                target.write_text(body["script"], encoding="utf-8")
+            elif kind == "instrument_profile":
                 from ..io.instrument_profile import save_instrument_profile
 
                 save_instrument_profile(ref.instrument, target)
@@ -3467,8 +4046,11 @@ class GuiSession:
     def _adopt(self, project: Project) -> None:
         with self._cond:
             self.project = project
+            # the ring is the old project's and goes; ``_seq`` keeps rising, as
+            # it does across runs, because a page that stays open across the
+            # open holds a cursor into it (WP-2237): reset to 0, that cursor
+            # skipped the new project's events up to the old count
             self._events.clear()
-            self._seq = 0
             self._n_eval = 0
             self._run = _idle_run()
             self._index_result = None
@@ -3478,6 +4060,9 @@ class GuiSession:
             # from its models, so another project's series is not this one's
             self._series = series_mod.SeriesSetup()
             self._series_run = None
+            self._series_live = None
+            self._series_reads = {}
+            self._series_first = None
             self._cond.notify_all()
         self._remember(project)
 
@@ -3615,6 +4200,45 @@ def _summarize_refinement(result, _token) -> dict:
     return out
 
 
+def _how_ran(ref, before: int) -> dict:
+    """How the fit that just returned ran: in one stage or in stages, and why
+    (WP-2227, the maintainer's rulings of 2026-11-22).
+
+    Read off the one authority, the refinement's own record of the choice
+    ``fit`` made (``_refit_how``, WP-2224), which :meth:`Refinement.summary`
+    prints from too, and served with that line (``plan_line``) for the
+    Console.  ``ran`` is ``"one_stage"`` or ``"stages"``; ``reason`` is
+    ``"converged"``, ``"released"`` (``released`` the paths the last fit held,
+    ``families`` their help keys in order), ``"fallback"`` (``diverged``
+    whether the discarded one-stage fit diverged, read off its last node of
+    the ones this fit added past ``before``: a result's status is its last
+    stage's, and ``WARM_REFIT_REJECTED`` says "diverged" off that one) or
+    ``None``, a first fit's plan.
+    """
+    from ..help import help_key_for
+
+    how = ref._refit_how
+    out: dict = {"ran": "stages", "reason": None, "plan_line": ref._plan_line()}
+    if how == "single":
+        out.update(ran="one_stage", reason="converged")
+    elif how == "fallback":
+        tree = ref.history
+        discarded = ([] if tree is None else
+                     [tree.nodes[n] for n in tree.order[before:]
+                      if tree.nodes[n].notes.get("refit_discarded")
+                      and tree.nodes[n].action.kind == "stage"])
+        out.update(reason="fallback", diverged=bool(discarded) and (
+            discarded[-1].metrics.status == "diverged"))
+    elif isinstance(how, list):
+        families: list[str] = []
+        for path in how:
+            key = help_key_for(path) or path
+            if key not in families:
+                families.append(key)
+        out.update(reason="released", released=list(how), families=families)
+    return out
+
+
 def _summarize_index(result, token) -> dict:
     """The run-record fields a finished indexing search supplies.
 
@@ -3650,6 +4274,34 @@ def _series_stage_name(data: dict, index: Any) -> str:
     return name + restart.get(str(data.get("series_rung") or ""), "")
 
 
+def _summarize_first_fit(result, token) -> dict:
+    """The run-record fields a finished First fit supplies (WP-2243 task 9).
+
+    A fit's own, less its node: the node is in the member's tree, held in
+    memory, never in the project's history, so a client must not look for it
+    there.
+    """
+    return {**_summarize_refinement(result, token), "node_id": None}
+
+
+def _walk_start(setup) -> int:
+    """The place in the staged list where the series' first walk starts:
+    the last pattern for ``direction="backward"``, else the first."""
+    return len(setup.members) - 1 if setup.direction == "backward" else 0
+
+
+def _fit_settings(doc) -> tuple:
+    """The project settings a First fit reads, as one comparable value."""
+    plan = None if doc.plan is None else doc.plan.model_dump(mode="json")
+    return (doc.mode, doc.two_theta_limits and tuple(doc.two_theta_limits),
+            tuple(map(tuple, doc.excluded_regions)), repr(plan))
+
+
+def _member_key(member) -> tuple:
+    """A staged member's identity: its upload and the options it is read with."""
+    return (member.token, tuple(sorted(member.options.items())))
+
+
 def _summarize_series(result, token) -> dict:
     """The run-record fields a finished series supplies.
 
@@ -3682,6 +4334,34 @@ def _summarize_extinction(result, token) -> dict:
                 [f"classes:{result.n_screened}/{result.n_classes}"]}
 
 
+def _absent_ticks(candidate, symbol: str, hkl, line) -> list[int] | None:
+    """Which of a candidate's ticks are the lines its check found absent.
+
+    ``hkl`` and ``line`` are the ticks as served.  Each absent line is the
+    reflection ``predicted_but_absent_hkl`` names, and its tick is the
+    primary line's tick in that reflection's orbit under the ticks' own
+    group ``symbol``, Friedel mates included: the check enumerated the
+    lattice's reflections at the primary wavelength, and an orbit is the
+    one identity both enumerations share (``generate_reflections`` keeps one
+    hkl per orbit).  A line thinned out of the ticks, or past their range, has
+    no index; the check's own count says how many there are.
+    """
+    import numpy as np
+
+    from ..crystallography.symmetry import reflection_orbits
+
+    check = candidate.lebail
+    if check is None or check.predicted_but_absent_hkl is None:
+        return None
+    wanted: set[tuple[int, int, int]] = set()
+    if check.predicted_but_absent_hkl:
+        for orbit in reflection_orbits(
+                symbol, np.asarray(check.predicted_but_absent_hkl, dtype=np.int64)):
+            wanted.update(tuple(int(v) for v in h) for h in orbit)
+    return [i for i, (h, ln) in enumerate(zip(hkl, line, strict=True))
+            if int(ln) == 0 and tuple(int(v) for v in h) in wanted]
+
+
 def _unpicked_note(candidate) -> str:
     """Why ``best_or_none()`` does not pick this candidate, in one line.
 
@@ -3708,7 +4388,7 @@ def _idle_run() -> dict:
             "stage_index": None, "n_stages": None, "started_utc": None,
             "finished_utc": None, "elapsed": None, "rwp": None, "gof": None,
             "node_id": None, "completed_stages": [], "error": None,
-            "lebail": None}
+            "lebail": None, "how": None}
 
 
 def _parse_utc(stamp: str) -> float:
@@ -3849,6 +4529,79 @@ def _validate(model, payload, where: str):
 #: *searches* rather than anchors — it is what lets :meth:`GuiSession._edit`
 #: address the field without parsing a sentence it does not own.
 _LEADING_PATH = re.compile(r"\b((?:phases|instrument)\.[\w.]*[\w])")
+
+
+def _register_arms(refinement, instrument: Instrument
+                   ) -> tuple[list[str], list[str], list[str], list[str], bool] | None:
+    """What replacing the instrument asks of the hold and free registers (WP-2229).
+
+    Returns ``(release, free, fix, ended, tableless)``, or ``None`` when the
+    new model builds no parameter table, whose refusal ``Refinement.edit``
+    gives. ``tableless`` says the old model builds none.
+
+    When only the *old* model builds none (a free capillary offset with no
+    ``goniometer_radius_mm``, which a ``vary`` set after construction lets
+    through), the edit still lands, so the work is done from the registers
+    alone (WP-2229's finding 5): every held ``instrument.`` path the new table
+    lacks is released, and every held background path when the background's
+    kind or breakpoints change. Those are the paths known to have ended. The
+    free arm is left to the new model's ``vary``, since no comparison can say
+    which paths are built. A register verb builds the table too, so the
+    release runs after the edit there.
+
+    The two tables are compared by path. A path the old one has and the new
+    one lacks is *removed*. A background coefficient whose basis changes is
+    *redefined*: P-spline ``c3`` is a basis function at a knot, Chebyshev
+    ``c3`` a polynomial order, and they share only the name. So is a
+    P-spline's ``c3`` over other breakpoints, a function at another knot. A
+    path the new table has and the old one lacked, or redefined, is *built*:
+    its parameter starts with the edit.
+
+    - ``release``: every path in the hold register that the edit removes or
+      builds, read off the register and not off the rows, so a hold left on
+      a path an earlier edit removed is found too.
+    - ``free``: every built path whose new model says ``vary``. Once a stage
+      has declared the free set, a path outside it is built fixed whatever
+      its ``vary`` says, and the client that built ``Parameter(value=0.0,
+      vary=True)`` asked for it free.
+    - ``fix``: every built path whose new model says fixed and that the free
+      register still names, from the old parameter of that name or from one
+      an earlier cut removed. Kept, it would come back free.
+    - ``ended``: every path whose old parameter the edit removed or
+      redefined, where a pending edit typed against the old model no longer
+      applies.
+
+    Instrument paths only. A structure edit carries its holds through a
+    renumbering of atoms (``Refinement.edit``, #1264), which a comparison by
+    path would undo.
+    """
+    from ..params.vector import ParameterTable
+
+    try:
+        new = {e.path: e for e in ParameterTable(refinement.structure, instrument).entries}
+    except ValueError:
+        return None
+    before, after = refinement.instrument.background, instrument.background
+    rebased = (before.kind != after.kind
+               or getattr(before, "breakpoints", None) != getattr(after, "breakpoints", None))
+    try:
+        old = {e.path for e in ParameterTable(refinement.structure,
+                                              refinement.instrument).entries}
+    except ValueError:
+        release = sorted(h for h in refinement._user_holds if h.startswith("instrument.")
+                         and (h not in new
+                              or (rebased and h.startswith("instrument.background."))))
+        return release, [], [], release, True
+    redefined: set[str] = set()
+    if rebased:
+        redefined = {p for p in old if p.startswith("instrument.background.")}
+    ended = (old - new.keys()) | redefined
+    built = {p for p in new if p not in old or p in redefined}
+    release = sorted(refinement._user_holds & (ended | built))
+    free = sorted(p for p in built if new[p].vary)
+    declared = set(refinement._free_paths)
+    fix = sorted(p for p in built if not new[p].vary and p in declared)
+    return release, free, fix, sorted(ended), False
 
 
 def rehearse(refinement, apply: Callable[[Any], Any]) -> None:

@@ -121,6 +121,7 @@ from pathlib import Path
 
 import numpy as np
 
+from .._nearmiss import check_choice
 from ..crystallography.magnetic import isotropy as _isotropy
 from ..crystallography.magnetic import moments as _moments
 from ..crystallography.magnetic.form_factor import (
@@ -132,6 +133,7 @@ from ..crystallography.magnetic.form_factor import (
 from ..crystallography.magnetic.isotropy import MagneticCandidate, analyse
 from ..crystallography.magnetic.moments import tilted_seed, warm_seed
 from ..crystallography.magnetic.supercell import (
+    SUPERCELL_NUCLEAR_GROUPS,
     anti_translation_residual,
     anti_translation_ties,
     magnetic_supercell,
@@ -139,6 +141,7 @@ from ..crystallography.magnetic.supercell import (
 from ..crystallography.symmetry import resolve_group
 from ..schemas.common import Diagnostic
 from ..schemas.plan import CLOSING_WINDOW_TOL
+from ..schemas.results import require_two_theta_grid
 from ..schemas.structure import MagneticSymmetry, Moment, Structure
 from .staged import RefinementPlan, Stage
 
@@ -200,8 +203,8 @@ SOLVE_D_MIN = 1.5
 #: subspace** (:func:`~rietx.crystallography.magnetic.moments.tilted_seed`,
 #: mostly along the allowed basis's first row and, since issue #390's tilt,
 #: with a small nonzero component on every other row too when the basis has
-#: more than one — see :data:`~rietx.crystallography.magnetic.moments.
-#: SEED_TILT`), which is the one thing a seed here must not get wrong.
+#: more than one — see
+#: :data:`~rietx.crystallography.magnetic.moments.SEED_TILT`), which is the one thing a seed here must not get wrong.
 SOLVE_SEED_MU_B = 2.0
 
 #: Alias of :data:`~rietx.crystallography.magnetic.moments.SEED_TILT`, kept
@@ -854,7 +857,7 @@ def magnetic_channels(model, values, result, *,
     from ..report.satellites import _FWHM_FALLBACK_DEG
     from ..report.schemas import VALIDITY_RADIUS_FWHM
 
-    x = np.asarray(result.two_theta, dtype=np.float64)
+    x = require_two_theta_grid(result, "magnetic_channels()")
     mask = np.zeros(x.size, dtype=bool)
     idx = residual_peak_indices(_resid_norm(result),
                                 min_peak_sigma=min_peak_sigma)
@@ -1472,7 +1475,9 @@ def _fit(structure, instrument, data, plan, ties=None, limits=None, hold=()):
             correlation_guard=plan.correlation_guard,
             # and its closing stage, so a continued trial ends on the windows
             # every other trial's χ² was measured on (WP-2002)
-            closing_window_tol=plan.closing_window_tol),
+            closing_window_tol=plan.closing_window_tol,
+            # and the stop its answer stage ran (WP-2317 R6)
+            shift_over_esd_tol=plan.shift_over_esd_tol),
             two_theta_limits=limits, telemetry=False)
     return ref, result
 
@@ -1502,6 +1507,7 @@ def _close(trial: MagneticTrial, data, limits, mask) -> MagneticTrial:
                            window_area_tol=plan.closing_window_tol,
                            correlation_guard=plan.correlation_guard,
                            phase_support_sigma=plan.phase_support_sigma,
+                           shift_over_esd_tol=plan.shift_over_esd_tol,
                            telemetry=False)
     moments, _n, _pairs = _moment_rows(ref, result, ref.fitted_structure)
     # measured on the moments it is reported beside, where the trial took one
@@ -1777,7 +1783,8 @@ def _moment_rows(ref, result, structure
         held=list(result.stages[-1].held) if result.stages else [],
         esd={p.path: p.stderr for p in result.parameters
              if p.stderr is not None},
-        correlations=_moment_correlations(ref, result))
+        correlations=_moment_correlations(ref, result),
+        covariance=_live_covariance(ref, result))
     rows = [
         MomentRow(label=e.atom, ion=e.ion, magnitude=float(e.magnitude),
                   esd=None if e.magnitude_esd is None
@@ -1837,19 +1844,29 @@ def _moment_correlations(ref, result):
     degeneracy.  ``None`` when the fit kept no covariance (no esds, or
     ``ref`` holds another result's), exactly as before: a fit whose
     covariance was not measured reports each modulus on its own.
+
+    A free modulus with no esd because a discarded direction touched it
+    (WP-2219) is paired too, its ρ read through the pseudo-inverse's own
+    esds (the kept tuple's discarded subspace, WP-2230): the pair's fold then
+    asks whether the quadrature sum is determined.
     """
     from ..schemas.results import CorrelationPair
 
-    kept = getattr(ref, "_answer_covariance", None)
-    if kept is None or kept[0] is not result or kept[3] is None:
+    kept = _live_covariance(ref, result)
+    if kept is None:
         return None
-    _result, table, theta, stderr_internal, correlation = kept
+    _result, table, theta, stderr_internal, correlation = kept[:5]
+    discarded = kept[5] if len(kept) > 5 else None
+    free = set(getattr(table, "free_paths", ()) or ())
     paths = [p.path for p in result.parameters
-             if p.vary and p.stderr is not None and _MOMENT_GLOB in p.path
-             and p.path.endswith(".dof0")]
+             if p.vary and _MOMENT_GLOB in p.path and p.path.endswith(".dof0")
+             and (p.stderr is not None
+                  or (discarded is not None and p.path in free))]
     if len(paths) < 2:
         return None
-    cov = table.physical_covariance(theta, stderr_internal, correlation, paths)
+    extra = {} if discarded is None else {"discarded": discarded}
+    cov = table.physical_covariance(theta, stderr_internal, correlation, paths,
+                                    **extra)
     var = np.diag(cov)
     pairs = []
     for i in range(len(paths)):
@@ -1859,6 +1876,15 @@ def _moment_correlations(ref, result):
                     path_a=paths[i], path_b=paths[j],
                     rho=float(cov[i, j] / math.sqrt(var[i] * var[j]))))
     return pairs or None
+
+
+def _live_covariance(ref, result):
+    """``ref._answer_covariance`` when it is ``result``'s and carries esds,
+    else ``None``."""
+    kept = getattr(ref, "_answer_covariance", None)
+    if kept is None or kept[0] is not result or kept[3] is None:
+        return None
+    return kept
 
 
 def _values_of(ref):
@@ -2298,6 +2324,7 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
     returns a ranked list with a stated criterion and an abstention reason,
     never a confident wrong singleton.
     """
+    check_choice("nuclear_group", nuclear_group, SUPERCELL_NUCLEAR_GROUPS)
     from ..crystallography.satellites import zone_boundary_candidates
     from ..params.vector import ParameterTable
     from ..report.layer2 import delta_bic
@@ -2390,8 +2417,8 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
     mask = magnetic_channels(refinement._model, values, refinement.result_)
     # every trial and every reference is fitted over exactly these channels —
     # the ones the mask was taken on and the ones ΔBIC's N counts
-    axis = refinement.result_.two_theta
-    limits = (float(min(axis)), float(max(axis)))
+    axis = require_two_theta_grid(refinement.result_, "solve_magnetic()")
+    limits = (float(axis.min()), float(axis.max()))
 
     # --- the k step ---------------------------------------------------------
     evidence = None
@@ -2400,12 +2427,12 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
         # ``FitReport``: the workflow needs this one section, the generator is
         # a *parameter* of it (issue #257 A1) and ``build_report`` does not
         # take one.
-        if refinement.result_.two_theta is not None:
+        if axis.size:
             from ..report import _resid_norm
             from ..report.layer0 import residual_peak_indices
             from ..report.satellites import analyse_satellites
 
-            tt = np.asarray(refinement.result_.two_theta, dtype=np.float64)
+            tt = axis
             ticks = np.asarray([t for positions in
                                 refinement.result_.ticks.values()
                                 for t in positions], dtype=np.float64)
@@ -2489,7 +2516,8 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
     nuclear_plan = RefinementPlan(stages=nuclear_stages,
                                   phase_support_sigma=plan.phase_support_sigma,
                                   correlation_guard=plan.correlation_guard,
-                                  closing_window_tol=plan.closing_window_tol)
+                                  closing_window_tol=plan.closing_window_tol,
+                                  shift_over_esd_tol=plan.shift_over_esd_tol)
 
     def enumerate_for(k_try):
         """Candidate classes for one k, or a sentence saying why there are none."""

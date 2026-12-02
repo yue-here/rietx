@@ -140,6 +140,42 @@ rule above applies to the form factors.
 
 ### Inherited
 
+- **2026-12-01, from the issue triage (#1907, a bug; its first half in PR #1908): a stage
+  that frees a cell angle releases the flat-moment hold at the answer.** `moment_frame`
+  (`crystallography/magnetic/moments.py`) orthonormalises the allowed basis in the metric of
+  the cell the stage compiled at, while `magnetic_f2` reads the components through the live
+  cell. Once α moves inside the stage, a turn on the frame's coefficient sphere is no longer
+  a rigid rotation, so the answer-time probe (`refine._flat_moment_scan` →
+  `_flat_rotation_axis`) sees the invariant rotation move the pattern by more than
+  `MOMENT_DIRECTION_SUPPORT` (1e-6) and releases the hold. The reporter's synthetic NiO on
+  R-3m:R (BNS 2.7) then reports |m| with no esd or an esd of 554-812 μB, and
+  `MOMENT_UNSUPPORTED` for a modulus measured to 0.5 %. Two expectations: (1) the hold
+  acts whatever cell parameter the stage frees; (2) a singular covariance along a flat
+  rotation is reported beside `FLAT_DIRECTION`, never as `MOMENT_UNSUPPORTED`. PR #1908
+  (mustachefeeling, open) does (1) by rebuilding the frame at the answer's cell
+  (`ParameterTable.reframe_moments_at_values`) and leaves (2) open here; the #1576 guard
+  shares the probe. Checked against the tree at `adc4fcd79`: the three functions and the
+  1e-6 constant are as the issue names them; the NiO table was not re-run. Both
+  expectations are magnetic-path calls, so Mike's under #1075.
+
+- **2026-11-28, from the issue triage (#1832, a bug): `magnetic_supercell` refuses
+  a parent with a co-occupied site and blames the cell transform.** Mn₃ReO₆ in
+  `P 1 21/n 1` (10 K deposit, doi:10.7488/ds/1359) has Re1 (Re, occ 0.817) and
+  Reb (Mn, occ 0.183) at one position, (0, ½, 0). With MAGNDATA 0.551's own
+  transform `2a,2b,c;0,0,0`, the call raises "one orbit … joins atoms from more
+  than one parent site ([5, 6]) … which means the cell transform is wrong".
+  Checked at `02341ffdb`: in `crystallography/magnetic/supercell.py`,
+  `_partition_into_child_orbits` (`:902`) merges the child images of the two
+  co-located atoms through `_same_site`, and the parent-index test (`:936-942`)
+  then fires. The reporter says the same call passes with Reb removed; not
+  re-run here. Co-sited magnetic atoms are already a ruled case elsewhere on
+  this path (WP-1418's 2026-11-19 entry, #1692: the support test reads
+  Σ occ·f·m). The reporter offers two fixes: carry the mixed site through, so
+  each species keeps its own child atoms at the shared positions, or refuse
+  with a message naming the co-occupied site. Which one is a magnetic-path
+  design call, so it is Mike's under #1075. It goes to him on the issue and is
+  not ruled here. Either way the message stops naming the transform for a
+  case the transform did not cause.
 - **From WP-2060 (2026-11-07, PR #1459): an angle's unasked interval can come from a fit that
   missed its minimum, and nothing says so.** Mike's ruling on #1075 withholds a flagged site's
   *modulus* profile when its refits find the data χ² a whole cut or more below the fit; the
@@ -207,24 +243,17 @@ rule above applies to the form factors.
   they were measured on one synthetic ramp, one two-pattern pair and one real k ≠ 0 ramp
   (PR #1073), and the bracket-folding rule changed after they landed (#589); then drop
   the prose sentence.
-
-- **From WP-2010 (2026-11-02, repair of its 2026-11-01 work): the report sentence below
-  is reversed.** The maintainer ruled on 2026-11-01 (#1288) that the fit report carries
-  no validation verdict either, since an agent reads it between stages while choosing
-  what to free. So nothing a caller reads says the moment has no independent
-  measurement, and there is no wording for this WP to adopt; the record stays in the
-  validation matrix and `docs/VALIDATION.md`. The verify/validate half of the note below
-  still holds.
-- **From WP-2010 (2026-10-27): the magnetic "not yet validated" label became a report
-  sentence, and a published moment would verify, not validate.** The maintainer ruled
-  that the validation record is for the developers (DESIGN.md § Rules, 2, narrowed that
-  day): no help entry or `capabilities()` arm says a feature is unvalidated. What a
-  caller sees instead is one sentence in the fit report beside a moment, saying the
-  package's moment has no independent measurement, read from 2010's feature registry. A
-  published moment refined from the same pattern verifies the code; an independently
-  measured moment (magnetometry, a single-crystal experiment) would validate it. The
-  2026-10-19 note below describes the label as first proposed; 2010's task list
-  carries the wording change for this file.
+- **From WP-2010 (2026-10-27, revised 2026-11-01): the magnetic "not yet validated" state
+  lives only in the validation record, and a published moment would verify, not
+  validate.** The maintainer ruled that the validation record is for the developers
+  (DESIGN.md § Rules, 2, narrowed that day): no help entry, `capabilities()` arm or fit
+  report says a feature is unvalidated. The ruling of 2026-11-01 removed the report
+  sentence this note once expected, on the ground that the report is read between
+  stages and a sentence that depends only on which parameters are free can only prompt
+  changing them. The moment's state is in `docs/VALIDATION.md` § Features, derived from
+  the matrix. A published moment refined from the same pattern verifies the code; an
+  independently measured moment (magnetometry, a single-crystal experiment) would
+  validate it. The 2026-10-19 note below describes the label as first proposed.
 - **From WP-2002 (2026-10-23, 8th session, PR #1113): a joint fit can hold a moment direction its record does not name.** In `MultiHistogramRefinement.fit`, a phase `_rehold_multi` releases is then scanned by `_rehold_flat_moments_multi` (`multi.py` ~852); a direction it finds flat is restored and held in the table, but `held` (~1496) subtracts `released`, so that path is missing from `held` and from `carried_hold`, the next stage does not lift it, and `StageResult.collapsed` is then not a subset of `held`. Found by the lane that added `collapsed`; predates it; a fix may move values.
 - **2026-10-23, from [1326](1326-satellites-without-a-moment.md)'s close: a
   k ≠ 0 moment refined on real data, and the published structure each pattern
@@ -611,6 +640,10 @@ rule above applies to the form factors.
 ## Handover log
 
 - **2026-11-05** (post-merge record) — PR #1403 merged at `2adc98c70`. Its own entry is below and lacked the sha. Status stays 🔄, and the Jacobian task stays unticked until a solve uses the branch.
+
+- **2026-12-02** (ghostshift close-batch, PR #1957) — no work on the moment this session. Contributor PR #1937 (Mike) merged at `f10d930ef` and closed issue #1826. `magnetic_supercell` now builds a child cell of any length on one axis, such as `23a,b,c`. `lattice_cosets` (`crystallography/magnetic/supercell.py`) tests coset membership exactly and has no size limit. It keeps every coset list it returned before identical, element for element and in order, so no child atom's coordinates or labels moved. The #1826 entry left `### Inherited`, because the PR delivered it. Nothing else in the WP moved, and this entry was written from the PR, not re-run.
+  This entry sits below the 2026-11-05 one on purpose. Open PR #1731 prepends its own entry at the top, and two entries there would conflict.
+  Next: unchanged.
 
 - **2026-11-04** (ghostshift runner, PR #1403) — the analytic Jacobian for a moment's *angles* now exists and is proved exact, but no fit uses it yet. A caller who builds the Jacobian can ask for exact angle columns, and on the vendored LaMnO₃ pattern they meet the exact oracle where the forward difference every fit still uses is off by 7e-8 to 1e-6. Switching it on for every fit still breaks one test the way #1206 found: a fit that starts exactly on a direction the symmetry fixes stays on a maximum. Fixing that needs an escape mechanism (a seeded tilt, a curvature step or something else), and that is a design choice the maintainer asked Michael to own (#1075, 3 Nov). So the switch is off, nothing any fit returns has moved, and the choice is filed as open questions in issue #1404.
   *Done.* `least_squares._moment_reach_ok(..., angles=False)` and `_make_jacobian(..., moment_angles=False)`: with the flag on, `_moment_column` claims any column whose reach is moment DOFs of one phase, angles and mixed modulus/angle reach included. The reach is still read off `_column_extras`. No caller passes the flag (grep), so the default dispatch is byte-for-byte the old one. `backend/traced.py`'s decline comment now covers both arms, and the twin still declines every magnetic model by name. Tests: `test_moment_jacobian` gains the LaMnO₃ BT-1 states (`REAL_STATES`, 62.448 and 62.441, Mn2 free in all three DOFs at a seed off every fixed direction, unfitted, real counts and σ). It also gains `test_a_dispatched_angle_column_meets_the_exact_oracle` (three synthetic states and the two real ones, each asserting the default dispatch fails the same bar), `test_a_dispatched_angle_column_meets_central_differences`, an `angles` arm of the dispatch-claim test, and the dispatched zero column at the symmetric seed. `test_cross_backend` gains the `magnetic_angles_analytic` config, whose numpy reference is the angle branch (`MOMENT_ANGLE_CONFIGS`, through `_jacobian_for(..., moment_angles=True)`, so the precision-policy exit is the shipped one), with a spy test asserting that the matrix's own reference claims all three moment columns and with the traced decline row.

@@ -88,6 +88,7 @@ from ..schemas.plan import (
     StageSpec,
     check_closing_window_tol,
     check_phase_support_sigma,
+    check_shift_over_esd_tol,
 )
 from ..schemas.project import ProjectDoc, check_interval
 from ..strategy.staged import PLAN_PRESETS, resolve_plan
@@ -159,7 +160,8 @@ RESERVED_BLOCKS: dict[str, str] = {}
 _PEAK_FLAG_WORDS: tuple[str, ...] = get_args(PeakFlag)
 
 _KEYWORDS = (TEXTDOC_MAGIC, "project", "pattern", "mode", "limits", "excluded", "plan",
-             "guard", "tolerance", "passes", "support", "closing", "stage", "phase",
+             "guard", "tolerance", "passes", "support", "closing", "shift", "stage",
+             "phase",
              "instrument",
              "peaks", *RESERVED_BLOCKS)
 
@@ -265,6 +267,10 @@ class ParsedDocument:
     #: whether it appeared, for the same reason: ``none`` is a value
     closing: float | None = None
     closing_set: bool = False
+    #: the ``shift`` line's value (WP-2317 R6), and whether it appeared, for
+    #: the same reason: ``none`` (stop on the solver's ftol) is a value
+    shift: float | None = None
+    shift_set: bool = False
     stages: list[StageSpec] = field(default_factory=list)
     stage_lines: list[int] = field(default_factory=list)
     phases: dict[int, tuple[int, str | None]] = field(default_factory=dict)
@@ -404,7 +410,8 @@ def render(project) -> str:
         lines.extend(["", *_render_block(
             header.ljust(34) + f"# {note}" if note else header,
             f"phases.{index}.", rows, phase)])
-    lines.extend(["", *_render_block("instrument", "instrument.", rows, None)])
+    lines.extend(["", *_render_block("instrument", "instrument.", rows,
+                                     ref.instrument)])
     peaks = _render_peaks(project)
     if peaks:
         lines.extend(["", *peaks])
@@ -487,6 +494,14 @@ def _render_plan(doc: ProjectDoc) -> list[str]:
     lines.append(f"closing {closing}".ljust(34)
                  + "# closing_window_tol: the closing stage's windows "
                    "('none' = no closing stage)")
+    # shown only away from its default, like ``support``, so every stored
+    # document renders byte for byte as before (WP-2317 R6)
+    if spec.shift_over_esd_tol != PlanSpec().shift_over_esd_tol:
+        shift = ("none" if spec.shift_over_esd_tol is None
+                 else _fmt(spec.shift_over_esd_tol))
+        lines.append(f"shift {shift}".ljust(34)
+                     + "# shift_over_esd_tol: the last stage stops under this "
+                       "shift/esd ('none' = at its ftol)")
     width = max((len(s.name) for s in spec.stages), default=4)
     default = StageSpec(name="_")
     for stage in spec.stages:
@@ -521,7 +536,7 @@ def _render_block(header: str, prefix: str, all_rows, phase) -> list[str]:
         body = f"  {local.ljust(path_width)} {mark} {_fmt(row.value).rjust(value_width)}"
         annotations = _render_annotations(row)
         line = f"{body}  {annotations}" if annotations else body
-        comment = _atom_comment(phase, local)
+        comment = _atom_comment(phase, local) or _equation_comment(phase, local)
         return_width = 12 + path_width + value_width + 44
         lines.append(line.rstrip() if not comment
                      else f"{line.ljust(return_width)}# {comment}")
@@ -563,6 +578,21 @@ def _phase_comment(phase) -> str:
                 f" · Laue {facts['laue_class']}")
     return (f"{facts['xhm']} · No. {facts['number']} · {facts['crystal_system']}"
             f" · Laue {facts['laue_class']}")
+
+
+def _equation_comment(owner, local: str) -> str:
+    """``# lor_fwhm = w*tan(theta)`` on a peak-equation coefficient row
+    (WP-2107): the equation the number belongs to.  Rendered, never editable,
+    like the space group on a phase header: the ``.rxt`` surface is
+    parameters and settings, and the comment mechanism keeps the grammar and
+    :data:`FORMAT_VERSION` as they were."""
+    if owner is None or not local.startswith("peak_equations."):
+        return ""
+    try:
+        eq = owner.peak_equations[int(local.split(".")[1])]
+    except (AttributeError, IndexError, ValueError):
+        return ""
+    return f"{eq.target} = {eq.expression}"
 
 
 def _atom_comment(phase, local: str) -> str:
@@ -768,6 +798,20 @@ def parse(text: str) -> ParsedDocument:
                      raw, "closing")
             else:
                 doc.closing_set = True
+        elif keyword == "shift":
+            value = rest[0] if len(rest) == 1 else ""
+            number = _number(value)
+            try:
+                # the schema's own check, the ``support`` line's rule
+                doc.shift = (None if value == "none" else
+                             check_shift_over_esd_tol(
+                                 value if number is None else number))
+            except ValueError:
+                fail(n, "shift takes one positive number — the shift/esd under "
+                        "which the last stage stops — or 'none' to stop on the "
+                        "solver's ftol", raw, "shift")
+            else:
+                doc.shift_set = True
         elif keyword == "stage":
             stage = _parse_stage(n, rest, raw, fail)
             if stage is not None:
@@ -1012,7 +1056,17 @@ def _plan_changes(parsed: ParsedDocument, doc: ProjectDoc, delta: Delta,
                         phase_support_sigma=(parsed.support if parsed.support_set
                                              else PlanSpec().phase_support_sigma),
                         closing_window_tol=(parsed.closing if parsed.closing_set
-                                            else PlanSpec().closing_window_tol))
+                                            else PlanSpec().closing_window_tol),
+                        shift_over_esd_tol=(parsed.shift if parsed.shift_set
+                                            else PlanSpec().shift_over_esd_tol),
+                        # no document line carries it, so it is the plan's own
+                        # rather than the default: rebuilt from the default, a
+                        # project that set it would lose it on every save and
+                        # every untouched render would read as a plan edit
+                        intermediate_lorentz_window_tol=(
+                            PlanSpec().intermediate_lorentz_window_tol
+                            if current is None
+                            else current.intermediate_lorentz_window_tol))
     stages_changed = spec is not None and spec != current
 
     if name_changed and stages_changed:
@@ -1315,20 +1369,20 @@ def apply(project, delta: Delta, peak_editor=None) -> list[str]:
                 if "preset" in delta.plan
                 else PlanSpec.model_validate(delta.plan["plan"]))
         project.doc.plan = spec
-        calls.append("project.doc.plan = PlanSpec(…"
+        calls.append("p.doc.plan = rx.PlanSpec(…"
                      f"{len(spec.stages)} stage(s))")
     settings = delta.settings
     if "mode" in settings:
         project.doc.mode = settings["mode"]
-        calls.append(f"project.doc.mode = {settings['mode']!r}")
+        calls.append(f"p.doc.mode = {settings['mode']!r}")
     if "two_theta_limits" in settings:
         limits = settings["two_theta_limits"]
         project.doc.two_theta_limits = None if limits is None else tuple(limits)
-        calls.append(f"project.doc.two_theta_limits = {limits!r}")
+        calls.append(f"p.doc.two_theta_limits = {limits!r}")
     if "excluded_regions" in settings:
         regions = [tuple(r) for r in settings["excluded_regions"]]
         project.set_excluded_regions(regions)
-        calls.append(f"project.set_excluded_regions({regions!r})")
+        calls.append(f"p.set_excluded_regions({regions!r})")
     if settings or delta.plan is not None:
         project.save()  # settings persist on the verb, not on a Save button
     calls.extend(_apply_peaks(project, delta, peak_editor))

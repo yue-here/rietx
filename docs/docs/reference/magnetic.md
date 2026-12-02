@@ -223,7 +223,7 @@ Quote the angle to the axis, not the direction.
 A free angle can end at a direction the site symmetry fixes, such as a moment along a in an orthorhombic group.
 The data determine the angle there and the fit does not hold it.
 But the angle's Jacobian column vanishes at that direction, so an esd read from it would depend on where the solver stopped, and so would the esds of everything correlated with it.
-After each solve the fit tests for this with {eq}`est-stationary-angle` ([A moment angle at a direction the symmetry fixes](../theory/estimation.md#a-moment-angle-at-a-direction-the-symmetry-fixes)).
+After each solve the fit tests for this with {eq}`est-stationary-angle` ([A moment angle at a direction the symmetry fixes](../theory/esds.md#a-moment-angle-at-a-direction-the-symmetry-fixes)).
 An angle that passes keeps its value, has no esd, and is named by [`MOMENT_ANGLE_STATIONARY`](diagnostics-structures.md#moment_angle_stationary).
 `StageResult.moment_angle_tests` holds each round of the test:
 

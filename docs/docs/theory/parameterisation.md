@@ -215,7 +215,7 @@ its size need not divide $|G|$. A coordinate within the tolerance of a special
 position is therefore projected onto it before the images are generated, by the
 Reynolds average over $G_{\mathbf{x}}$, which moves the coordinate only along
 the directions {eq}`par-coord` forbids. Multiplicities feed $ZMV$ and hence
-every quantitative phase fraction of {ref}`ch-estimation`, and none of that
+every quantitative phase fraction of {eq}`corr-qpa`, and none of that
 reaches $R_{wp}$.
 
 ## Magnetic moment constraints
@@ -553,7 +553,7 @@ that the child lost maps it to a domain-related structure with the same powder p
 and the fixed subspace of $D(G)$ is the identity irrep's: the parent's own free
 coordinates. Every other amplitude has an exactly zero gradient at
 $\mathbf{A} = \mathbf{0}$, the whole block at once, and a fit started there
-moves only by its finite difference's step. The parameter table refuses to
+has no gradient to follow. The parameter table refuses to
 free such a block. {func}`~rietx.crystallography.representation.distortion.displacive_statement`
 seeds a child that sits at its parent with a vector of norm
 {{ DISTORTION_SEED }} Å in the span of the non-identity modes, along a

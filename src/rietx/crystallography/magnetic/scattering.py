@@ -64,9 +64,16 @@ import gemmi
 import numpy as np
 
 from ..adp import cartesian_basis
-from ..symmetry import SITE_TOL, ReflectionSet, as_group, generate_reflections
+from ..symmetry import (
+    SITE_TOL,
+    ReflectionSet,
+    _order_by_d,
+    as_group,
+    generate_reflections,
+)
 from .form_factor import approximation_name, j0, j2, resolve_g
 from .moments import moment_frame, moment_from_dofs
+from .operators import magnetically_allowed
 
 #: p = γ·r₀/2, the magnetic scattering length of one Bohr magneton, in **fm**
 #: — the unit ``crystallography.neutron``'s Sears table gives b in, which is
@@ -401,16 +408,14 @@ def _axial_matrices(group, xyz, rot, tran, phase_name, label) -> np.ndarray:
     ``MagneticGroup`` whose ``all_operations()`` iterated in a different
     order, and Q23 measured this reach exactly this function: reordering
     could pick a different first match — and so a different sign — for an
-    image with more than one stabiliser (measured on
-    ``test_epsilon_bookkeeping.py::test_moment_path_is_clean_by_design``
-    with an unordered ``set()`` in ``_close_operations``). This is now moot:
+    image with more than one stabiliser (measured by WP-1327's Q23 with an
+    unordered ``set()`` in ``_close_operations``). This is now moot:
     ``operators.MagneticGroup.from_operations`` sorts canonically by
     ``(rotation, translation, time_reversal)`` before choosing coset
     representatives, so ``all_operations()`` is bit-identical for any input
     order of the same set, and "the first match" is now a property of the
-    *image*, never of the caller's enumeration order (see
-    ``tests/test_operator_order_independence.py``, which checks this
-    end to end through ``compile_magnetic_sites``).
+    *image*, never of the caller's enumeration order
+    (``tests/test_magnetic_operators.py::test_the_canonical_order_is_a_property_of_the_group_not_of_the_input_order``).
     """
     ops_all = group.all_operations()
     images = [op.act_on_site(xyz) for op in ops_all]
@@ -557,6 +562,36 @@ def lattice_allows_orbit(hkl, group, magnetic_group) -> np.ndarray:
     return np.any(np.all(phase == want, axis=2), axis=1)
 
 
+def magnetic_family_rows(magnetic_group, members: np.ndarray, seg: np.ndarray,
+                         n: int) -> np.ndarray:
+    """``(n,)`` bool: the rows the separate magnetic-width family is built on.
+
+    A row's magnetic intensity is the average of |F_⊥|² over its parent Laue
+    orbit (``members``/``seg``, the layout ``preferred_orientation.orbit_layout``
+    freezes), so a row is kept when **any** member h of that orbit is one the magnetic group
+    lets scatter (:func:`~rietx.crystallography.magnetic.operators.magnetically_allowed`,
+    exact).  Testing the representative alone is wrong for the same reason it
+    is in :func:`lattice_allows_orbit`: the magnetic group is lower than the
+    parent, so one member can be forbidden and another allowed.  The members
+    are the parent images g·h, which is also every magnetic domain
+    (g·MSG·g⁻¹ forbids g·h iff the group forbids h) and every arm of the star,
+    so one ``any`` covers domains and arms.
+
+    A row this returns False on has F_⊥ = 0 identically by symmetry, so
+    dropping its window removes work and no physics; the rule is a function of
+    the operator list and the frozen hkl list only, decided at compile
+    (frozen-per-stage discreteness).
+    """
+    rows = np.zeros(n, dtype=bool)
+    if len(members) == 0:
+        return rows
+    unique, inverse = np.unique(np.asarray(members, dtype=np.int64), axis=0,
+                                return_inverse=True)
+    allowed = magnetically_allowed(magnetic_group, unique)[np.ravel(inverse)]
+    np.logical_or.at(rows, np.asarray(seg, dtype=np.int64), allowed)
+    return rows
+
+
 def applied_centrings(group) -> np.ndarray:
     """``(n, 3)`` int — the parent's non-trivial centrings a nuclear-lattice row must obey.
 
@@ -596,7 +631,7 @@ def merge_magnetic(nuclear: ReflectionSet, extra: ReflectionSet
     mult = np.concatenate([nuclear.multiplicity, extra.multiplicity])
     d = np.concatenate([nuclear.d, extra.d])
     nuc = np.concatenate([np.ones(len(nuclear)), np.zeros(len(extra))])
-    sort = np.argsort(-d, kind="stable")
+    sort = _order_by_d(d)  # the nuclear list's tie rule, nuclear rows first
     merged = ReflectionSet(hkl=hkl[sort], multiplicity=mult[sort], d=d[sort],
                            spacegroup=nuclear.spacegroup,
                            operations=nuclear.operations,

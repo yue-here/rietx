@@ -22,7 +22,7 @@ The matching reads `[0]` as a set of characters, so `phases[0].cell.a` matches n
 
 Some names exist only when the model declares the block they belong to.
 `phases.0.microstrain.dof.*` appears once the phase carries a `StephensStrain`, `phases.0.atoms.2.adp.*` once that atom carries an `AnisoU`, and `instrument.geometry.capillary_offset_along_beam` only on a capillary geometry.
-A wildcard over an absent block matches nothing, so the shipped plans' broad names are safe on any model.
+A wildcard over an absent block matches nothing, so the built-in plans' broad names are safe on any model.
 
 ## Rows
 
@@ -406,7 +406,7 @@ So is a parameter tied only to fixed ones: a cubic `b` leaves with a fixed `a`, 
 | `RefinedParameter.path` | the name |
 | `RefinedParameter.value` | the value the fit ended at |
 | `RefinedParameter.stderr` | the esd, or `None` where it could not be estimated |
-| `RefinedParameter.stderr_uncorrected` | the same esd without the Bérar-Lelann factor, as GSAS-II and TOPAS print it ([Estimation](../theory/estimation.md)); `None` where `stderr` is `None`, and on a result from before 1.10 |
+| `RefinedParameter.stderr_uncorrected` | the same esd without the Bérar-Lelann factor, as GSAS-II and TOPAS print it ([Esds and intervals](../theory/esds.md)); `None` where `stderr` is `None`, and on a result from before 1.10 |
 | `RefinedParameter.vary` | `False` on the tied rows, which is how to spot them |
 | `RefinedParameter.at_bound` | `True`, `False`, or `None` where the row was not tested |
 | `RefinedParameter.equations` | the parametric declarations that set the row ([Parametric refinement](parametric.md)), empty where none did, and `None` on a row from before 1.10 |

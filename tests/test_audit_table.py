@@ -155,11 +155,32 @@ def test_the_indexing_records_are_walked():
     assert (row.kind, row.tier) == ("action", 1)
 
 
+# generality.md § The rule, "A search heuristic closes on a benchmark" (2026-11-29)
+_SEARCH_PREFIXES = ("rietx.indexing.", "rietx.solve.",
+                    "rietx.crystallography.site_classes.")
+# the row's grounds open with the words, so "not a search heuristic" cannot pass
+_SEARCH_GROUNDS = re.compile(r"\s*search heuristic\b", re.IGNORECASE)
+
+
 def test_an_audited_row_carries_its_evidence():
     """Self-certification is the failure the table exists against, so a tier
     names its source; tier 3, and a tier-2 action, also carry the two-ground
-    answer and the maintainer's dated approval."""
+    answer and a dated approval, the maintainer's except on a tier-3
+    constant or suggestion, or a tier-3 indexing or solution default whose
+    grounds open "Search heuristic" (``approved_by``)."""
     for row in _audit.ROWS:
+        assert row.approved_by in ("maintainer", "checked"), row
+        if row.approved_by == "checked":
+            # ruled 2026-11-22 (WP-2238): the judge's check stands in for the
+            # maintainer on a tier-3 constant or suggestion; ruled 2026-11-29: and
+            # on an indexing or solution default that is a search heuristic
+            search_default = (row.kind == "default"
+                              and row.name.startswith(_SEARCH_PREFIXES)
+                              and _SEARCH_GROUNDS.match(row.grounds) is not None)
+            assert row.tier == 3 and (row.kind in ("constant", "suggestion")
+                                      or search_default), (
+                f"{row.name}: a tier-{row.tier} {row.kind} row needs the maintainer's "
+                "approval, not the judge's")
         if row.tier == "unaudited":
             continue
         assert row.evidence, f"{row.name}: tier {row.tier!r} with no evidence"

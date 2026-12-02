@@ -155,7 +155,7 @@ SECTIONS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
         "Fit report",
         "`ref.report()` or `rx.build_report` gives the three-layer "
         "`rx.FitReport` §5 reads. `compare_rivals` and `predict_then_verify` "
-        "are the two experiments §4 step 14 and §4b call for, and "
+        "are the two experiments §4 step 13 and §4b call for, and "
         "`compare_freed` prices a parameter you freed (§4).",
         ("rx.build_report", "rx.FitReport", "rx.report.compare_rivals",
          "rx.report.predict_then_verify", "rx.report.compare_freed",
@@ -224,6 +224,28 @@ TECHNIQUES: dict[str, tuple[str, str, tuple[tuple[str, str, tuple[str, ...]], ..
             ),
         ),
     ),
+    "tof": (
+        "The time-of-flight index",
+        "Load it when the pattern is a neutron time-of-flight bank: a flight "
+        "time on `pattern.tof`, a GSAS `.iparm`/`.prm` or a GSAS-II `.instprm` "
+        "`Type: PNT` calibration beside it. Its heuristics and codes are "
+        "`references/tof.md`.",
+        (
+            (
+                "The bank",
+                "`rx.read_pattern` puts a declared flight time on `pattern.tof` "
+                "in µs. The calibration is never in the data file: "
+                "`rx.read_gsas_tof_iparm` returns one frozen `Instrument` per "
+                "bank and `rx.read_gsas2_instprm` one from a `Type: PNT` file "
+                "(both readers are in `api-io.md`), and "
+                "`rx.Instrument.tof_neutron_bank` builds one by hand. "
+                "`Refinement.fit` refines one bank like a scan; the result "
+                "carries `tof`, not `two_theta`, and `result.axis` says which.",
+                ("rx.Instrument.tof_neutron_bank", "rx.TOFSource",
+                 "rx.ProfileTOF", "rx.IncidentSpectrum"),
+            ),
+        ),
+    ),
     "figure": (
         "The figure index",
         "Load it when you want a picture of a structure: a refined model to "
@@ -234,7 +256,9 @@ TECHNIQUES: dict[str, tuple[str, str, tuple[tuple[str, str, tuple[str, ...]], ..
                 "Drawing a structure",
                 "`rx.viz.render_structure(ref.structure)` draws one phase as the "
                 "GUI's structure viewer draws it, with no browser: an RGBA array "
-                "in `.image`, a PNG when `path=` is given. Look at the picture "
+                "in `.image`, a PNG when `path=` is given, and with `path=\"x.svg\"` "
+                "the same picture as vector shapes classed by site (Hypothesis: "
+                "WP-1536, its parity with the PNG not yet measured). Look at the picture "
                 "you drew. `view=` takes `\"a\"`, `\"b\"`, `\"c\"`, `[u, v, "
                 "w]`, `{\"hkl\": (h, k, l)}`, `\"auto\"` or a rotation; `.rotation` is the "
                 "view drawn, and passing it back redraws the same picture. "
@@ -380,7 +404,8 @@ TECHNIQUES: dict[str, tuple[str, str, tuple[tuple[str, str, tuple[str, ...]], ..
                 "choosing among several; time-of-flight is refused by name: a "
                 "time-of-flight `.iparm` is `rx.read_gsas_tof_iparm`'s, one frozen "
                 "`Instrument` per bank, and a GSAS-II `Type: PNT` file reads the same "
-                "way. This build refines no bank, so every fit refuses one by name). A "
+                "way. One bank refines through `Refinement.fit`; a joint fit over "
+                "several refuses them by name, and `api-tof.md` is the bank's index). A "
                 "Kα1/Kα2 doublet there comes back as two "
                 "emission lines, the second weighted by the file's own `KRATIO`, so "
                 "do not add a Kα2 line yourself after reading one "

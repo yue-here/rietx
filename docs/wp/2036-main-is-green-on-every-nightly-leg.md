@@ -1,9 +1,8 @@
 # WP-2036 — main is green on every nightly leg: a full suite that finishes, two Windows tooling tests, and answers that move with the platform
 
-Milestone: unscheduled · Status: 🔄 2026-11-02 — the 11-01 nightly's three red rows and two cancelled nights answered (PR #1309); WP-2050 merged, so a green nightly waits on #1309 alone
+Milestone: unscheduled · Status: ✅ 2026-11-24 — the nightly of 11-23 passed all six jobs and the Mac full suite passes; the comparison standards declare their suites' closing stage (PR #1816)
 Track: The repo's own process
 Depends on: 2045 (the `full` job cannot finish before it); 2048, 2049 and 2050 (three slow rows red by rounding until each lands); 2002 soft, the closing stage that moved most of these; 2012 soft, the LaB6 axial mirror
-Priority: P2 2026-11-05 — was P3: the `full` job is red on main again, on one pin WP-1944 moved (issue #1424), and the repin is small
 
 ## Goal
 
@@ -133,35 +132,6 @@ and 2045 on 2026-10-25):
 - **An indexing answer's axis order moves with the platform** (WP-2043):
   notebook 03's orthorhombic P cell printed a and c swapped on Linux. No prose
   quotes the order, so nothing fails.
-
-### Inherited
-
-- **2026-11-06, from WP-2045 (closed in PR #1440): this WP's dependency on 2045 is met.**
-  The `full` job completed green on `main` twice on 2026-11-04: run 41837816600
-  (`ba3719f06`, 1:35:41) and run 41874118202 (`b1741da64`, 2:47:18). WP-2045 counted the
-  2026-11-05 red row as this WP's, as the bullet below does.
-
-- **2026-11-05, from the issue triage (issue #1424, its wavelength row): the row is a stale
-  pin on every platform, so the nightly is red on main.** The issue reads it as Mac-only, by
-  contrast with the two nightlies of 2026-11-04. Both of those predate the cause. The
-  2026-11-05 nightly (run 42037632923, `d4839e02e`) failed its `full` job on this one row,
-  with `1 failed, 14933 passed, 171 skipped, 53 xfailed` on Linux, `[dev,jax]`. Its value
-  there is 0.010354633004, and an arm64 Mac reads 0.010354633028.
-
-  Bisected over main's merges: passes at `c2da9ae93`, fails from `85ce3f287`, which merged
-  #1391 (WP-1944, extinction opt-in). WP-1944's handover predicted this move: "a pinned width
-  goes from 0.0102922 to 0.0103546". The fast selection does not run the row, so #1391 merged
-  without the repin.
-
-  `tests/test_acceptance_wavelength.py::test_the_neutron_widths_leave_one_esd_at_every_start`
-  needs three pins and its docstring, read on an arm64 Mac at `541f0daf7`, four starts:
-  x's esd 0.0103546 (was 0.0102922), y −0.0216150 (was −0.0210949), y's esd 0.0192658 (was
-  0.0190970). The spread of x's esd across starts is 2.8e-9, so that bar still holds. The
-  test stops at its first assert, so only the first of the three shows in the log.
-
-  PR #1425 closes this WP on the reading that both rows are Mac-only. That reading does not
-  hold for this row. PR #1429 carries the same three pins, and holds for the maintainer
-  because it moves an acceptance number.
 
 ## Non-goals
 
@@ -296,6 +266,37 @@ nightly (run 41305369905, `f4db7763`): 3 failed, 14 146 passed, in 1:35:05.
       to 11-01 took 84-131 min, so 150 was 1.15× the slowest pass, a load
       sensor by `tests/CLAUDE.md` § Budgets in tests. Raised to 300, 2.3× the
       slowest pass, on the Windows job's precedent above.*
+- [x] The suite alarm pin red on main since #1707: bisect, explain each moved code,
+      re-pin. *Done 2026-11-20 (PR #1723); the reasons are in the handover entry.*
+- [x] The comparison standards' plans run no closing stage since #1708, while all seven
+      acceptance suites they mirror declare `closing_window_tol = 1e-3`.
+      `test_compare_ui.py` compares stage lists only, so nothing caught it. Waits on the
+      maintainer: declare it in `viz.compare` (moves the example projects and every
+      test that builds on the standards), or record that the standards follow
+      the package default. *Done 2026-11-23 (PR #1816). Every standard declares
+      `CLOSING_WINDOW_TOL`, and the protocol tests compare whole plans. The example
+      projects keep the package default for that one field, so a first fit, a guide
+      and the GUI are unchanged. Settled by Claude; the grounds are in the handover
+      entry. The alarm pin lost brucite's `CONSTRAINT_ACTIVE` info, and zincite's case of
+      the triple row is an xfail (WP-1460's Inherited).*
+
+**Added 2026-11-21** (ghostshift runner), from the 2026-11-20 and 2026-11-21 nightlies
+(runs 44754238414 and 44910841692), each red on the alarm pin's row alone.
+
+- [x] Fluorite's alarm row, which rounding decides (WP-2225 closed under option 3, so the
+      split stays). *The pin leaves out the findings a 1e-14 start nudge turns on or off:
+      fluorite's `COVARIANCE_DIRECTION_DISCARDED` and `FLOOR_HIT`, and zincite's
+      `FLOOR_HIT`, each only where it names members of the flat width triple
+      (`tests.suite_alarms.ROUNDING`). Settled by Claude under WP-2225's option 3, the
+      maintainer's memory rule that a spread under perturbation is carried by the bar or
+      removed from the minimum, and this WP's goal of quoting only what the platforms
+      share.*
+- [x] The Le Bail wander row's cost (issue #1733's fold): the `full` job's longest row,
+      5586 s on 11-21 and 8230 s on 11-20, in a job at 4:00:43 of its 5 h guard. *Both
+      halves of the test declare `closing_window_tol = 1e-3`, as its `worse` fixture
+      declares its own setting. The loop then keeps pass 1 of 2, and the hand fit
+      continues to the loop's pass 2. The row pins no number, so its question is
+      unchanged.*
 
 ## Acceptance
 
@@ -316,6 +317,198 @@ gh run list --workflow nightly.yml --branch main --limit 1
   (the two degeneracies); WP-1930 (the 1e-14 nudge).
 
 ## Handover log
+
+- **2026-11-24** — The WP closes. Its acceptance is met: the nightly of 2026-11-23 passed all
+  six jobs, and the full suite passed on an arm64 Mac. The last task is done too.
+  `rietx compare` and the diagnostics pin run each standard under its acceptance suite's
+  protocol again, closing stage included. Since 2026-11-19 they had run without it, because
+  the package default changed and the protocol test looked at the stage lists only. The
+  example projects keep the default, so nothing a first-time user, a guide or the GUI runs
+  has changed.
+
+  *Done* (ghostshift runner, PR #1816). Every standard in `viz/compare.py` declares
+  `closing_window_tol = CLOSING_WINDOW_TOL`, `nac` too. `test_compare_ui.py` compares each
+  standard's whole plan (the `PlanSpec` dump: every plan field and every stage field)
+  against its suite's builder. A new test checks that every standard, `nac` included,
+  declares the closing stage. `PlanSpec.from_plan` carries every `RefinementPlan` field, so
+  the comparison has no blind field left. `examples.build_example` resets that one field to
+  the package default (`_first_fit_plan`), and `test_example_projects.py` asserts every
+  other plan field equals the standard's. The alarm pin is re-pinned. Zincite's case of
+  `test_the_closing_stage_names_the_flat_width_triple_unresolved` is a non-strict xfail,
+  and the finding behind it went to WP-1460's Inherited. Inherited pruned: the 11-23 note
+  is this close's nightly, and the 11-22 note was consumed by PR #1756 and WP-2241.
+
+  *Settled by Claude* (a blind Opus reviewer saw the rules and the measurements, not the
+  picks; it agreed on five calls and differed on one).
+  1. The standards declare the closing stage. Grounds: the root CLAUDE.md rule that the
+     standards are the suites' protocols, field by field, and `compare.py`'s docstring.
+     WP-2222's ruling 2 also keeps the closing stage where one objective is compared, which
+     is what `rietx compare` does. Alternative: record that the standards follow the
+     default, which would have made the rule false.
+  2. The example projects keep the package default for that field. Grounds: WP-2222's
+     ruling of 2026-11-19 turned the stage off because of its time, ruling 2 names the
+     three guides that opt in, and ruling 3 accepted the GUI preview measured from the
+     fluorapatite example's default fit. Alternative: examples take the standard's plan
+     whole, as `examples.py` said ("quoted, never restated"). Then every example fit in the
+     GUI runs 1.2-1.9× longer, and the guides that fit an example project quote numbers a
+     user's default fit would not reproduce. The reviewer called this a lean, close to
+     clear. A ruling that an example must reproduce its suite's numbers would flip it.
+  3. Zincite's triple case is a non-strict xfail. The reviewer preferred a strict xfail, so
+     the case keeps running and an unexpected pass is seen. A strict one would turn the
+     nightly red if Linux reads the eigenvalue under the cut, and no Linux run has read
+     this protocol, so the mark is not strict. My first pick was dropping the case.
+  4. `ROUNDING` stays. One platform agreeing cannot retire a guard against two platforms
+     disagreeing. It can go once a Linux nightly under this protocol shows one set.
+
+  *Measured* (macOS arm64, worktree `[dev]` venv, compiled tier on, branch at `d6d9423dd`
+  to `f435e5099`). Under the closing stage the alarm pin moved by one finding: brucite's
+  `CONSTRAINT_ACTIVE` info (the LM driver held 4 steps on the profile cone in stage `biso`;
+  in the closing stage it held none), so that code fires on 2 standards, not 3. No warning
+  row moved. Seven 1e-14 nudges to the start W (k = 0, ±1, ±3, 7, 20) gave one finding set
+  per standard on fluorite, zincite, brucite and corundum. Without the closing stage
+  fluorite gave three sets and zincite two (the 11-21 entry). The width triple's smallest
+  eigenvalue against `resolved_correlation`'s cut, at the closing stage: zincite 105×,
+  fluorite 0.14×, corundum 0.37×, brucite 0.0012×. Zincite's declared stages read
+  0.07-0.14×. All 8 standards fit in 35 s for the re-pin. The five test files built on the
+  standards: 130 passed, 26.6 s on 4 workers. Fast selection on the tree with main merged
+  in (`e67101f17`): 15217 passed, 450 skipped, 32 xfailed, in 9:19 after a 51-min wait for the suite lock. Full suite on the same tree: 16176 passed, 461 skipped, 53 xfailed, in 35:17. Each run's one failure was `test_the_wp_index_is_the_generators_output`, the index left stale by this close's header edit and regenerated after. The branch adds one fast test, which took 0.89 s (local junit), and one slow xfail case, zincite's, which was a pass before. Main then moved by 11 code
+  files (profiles, texture, magCIF), so it was merged again (`ae501e922`). On that tree the
+  six files built on the standards or on the WP index gave 187 passed and 1 xfailed; the
+  full suite was not re-run. CI's lint steps:
+  ruff and the tutorial format clean, Vale 0 errors, skill caps, audit delta, code
+  references and rulebook limits all quiet. `tests.reader_output`: exit 0. Probes in
+  `~/.cache/ghostshift/rietx/wp-2036/` (`probe_planfields.py`, `probe_nudge.py`,
+  `read_nudge_1123.py`, `probe_triple.py`, `probe_constraint.py`), outside the tree.
+
+  *Third merge of main* (steward runner, 2026-12-01, PR #1816). The branch was 759 commits
+  behind and conflicting, so main was merged in (`953924d74`). 1.13.0 is cut, so this
+  close's narrative moved from `v1.13.md` to `v1.14.md`. WP-1460 had folded its Inherited
+  items into its Context, so its file regained an Inherited heading for the zincite item,
+  beside the #1704 one. `suite_alarms.py` keeps both comments: WP-2314's zincite member of
+  `ROUNDING` and this WP's closing-stage note. The alarm pin moved by one row. Brucite's
+  `FLOOR_HIT` on `gauss_size` no longer fires, so the mean warning rows per result fell
+  from 9.5 to 9.375 under calibration and from 9.375 to 9.25 under microstructure. It is
+  absent at all seven 1e-14 nudges to the start W, and each of fluorite, zincite, brucite
+  and corundum again gave one finding set at all seven. So main's changes moved it, not
+  rounding, and the table was re-pinned (macOS arm64, worktree `[dev]` venv).
+
+  *Review* (`/code-review high --fix`, 5 findings, 4 fixed in `f435e5099`). The xfail
+  expects only an `AssertionError`. The test's docstring quotes the range measured under
+  the closing stage. `_first_fit_plan` reads the default from a live `RefinementPlan`. A
+  docstring line reflowed. The fifth asked for this entry. Generality judge not run: the
+  branch touches no `_audit.py` row and adds no heuristic. No rulebook was edited.
+
+  Next: none in this WP. If a Linux nightly under the closing-stage protocol reads one
+  finding set on fluorite and zincite, `tests/suite_alarms.py`'s `ROUNDING` can go. If it
+  reads zincite's triple as unresolved, the xfail shows XPASS, and WP-1460 should read that
+  first.
+
+- **2026-11-21** — The nightly `full` job was red on 11-20 and 11-21 on one row, and that row
+  was rounding's, not anyone's change. A 1e-14 nudge to the start turns two of fluorite's
+  findings on or off, and one of zincite's. Linux's 11-21 reading is exactly one of the
+  nudged sets. The alarm pin now leaves out those findings and pins everything else, so it
+  should hold on both platforms. The job's longest row, the Le Bail wander test, had grown to
+  5586-8230 s since the closing stage went off by default. It now declares the closing stage
+  and ran in 358 s on a loaded Mac. Nothing in the package changed.
+
+  *Done* (ghostshift runner, PR #1756). Two items, ticked above. (1) `tests/suite_alarms.py`
+  gains `FLAT_TRIPLE` (moved from the test file), `ROUNDING` and `decided_by_rounding`.
+  `firing_table` drops a listed code on a listed standard only where every path it names is a
+  triple member, before counting. The pin is re-written, and a fast test holds which findings
+  leave (`test_only_the_findings_rounding_decides_leave_the_table`). (2)
+  `test_the_state_the_loop_keeps_is_the_state_a_hand_loop_would_continue_from` declares
+  `closing_window_tol = 1e-3` in both halves, and its docstring says why. The hand half needs
+  it too: without it, the next fit would not continue to the loop's pass 2. Inherited pruned:
+  the 11-21 note (issue #1733) is consumed by item 2, the 11-06 note was already task 1's
+  record, and the 11-05 wavelength pin was re-pinned by PR #1429 on 2026-11-05.
+
+  *Settled by Claude* under three grounds, as the shift lead relayed: WP-2225's option 3 (the
+  split stays, report only), the maintainer's memory rule that a spread under perturbation
+  is carried by the bar or removed from the minimum, and this WP's goal of quoting only what
+  the platforms share. The pin may accept either outcome, narrowed to what the probe shows.
+  The lead's brief said fluorite only. Zincite is added because the probe shows the same
+  mechanism there, and Linux's 11-21 diff needs it (below). The alternative was a pin listing
+  each standard's alternative code sets. It was not taken: it pins which sets were seen,
+  and a new nudge set would need another re-pin. Second call: the wander row declares the
+  closing stage rather than taking a lighter start. The issue-triage fold handed this WP that
+  call and named the declaration. The row pins no number, and its assertions held in both
+  arms.
+
+  *Measured* (macOS arm64, worktree `[dev]` venv, compiled tier on, main at `05409a7b9`).
+  1e-14 nudges to the start W, k = 0, ±1, ±3, 7, 20, findings compared with their paths.
+  Fluorite gave three sets: `COVARIANCE_DIRECTION_DISCARDED` on the triple at k = 0,
+  `FLOOR_HIT` on `gauss_size` or `gauss_strain` at five starts, and neither at k = 20.
+  Zincite added a `FLOOR_HIT` row on `gauss_strain` at k = −1, ±3 and 7. Its code set did not
+  change, but its warning rows went 14 → 15. Corundum and brucite gave identical findings at
+  all seven starts. Linux's 11-21 diff decomposes exactly into these two. Fluorite read
+  "neither", which costs one warning under every purpose. Zincite read the extra row, a
+  warning under microstructure and calibration only. That is why Linux's list moved five
+  purposes by −0.125 and left those two alone. After the filter, Linux's reading and this
+  Mac's give the new pin. Slow pin row: 1 passed, 21 s. The wander row: 1 passed, 358 s.
+  A timing probe: the loop 196 s keeping pass 1 of 2 (103.09 %, 434.03 %), the hand fit
+  144 s at 434.03 %. All three ran under a load average of 26-29 from other runners. The
+  same row took 1604 s alone at `8112e3b09` before this change (issue #1733's fold). Probes
+  in `~/.cache/ghostshift/rietx/wp-2036/` (`probe_nudge.py`, `read_nudge.py`,
+  `probe_wander.py`), outside the tree. `tests.reader_output`: exit 0, unchanged.
+  Fast selection on the tree with main merged in (`e792720ab`): 15058 passed, 442 skipped, 32 xfailed, 0 failed, in 11:19 beside another session's pytest. The branch adds one fast test and no skip; the added test took 0.01 s (local junit).
+
+  *Review* (`/code-review high --fix 7eb3dd838..HEAD`, 7 findings, 5 fixed in `570aee6af`).
+  The printed summary of `python -m tests.suite_alarms` now drops what the pin drops
+  (`shared`). The wander docstring no longer names a pass 4. The mark's comment credits the
+  worse-pass rule, not the closing stage, for the stop. Both halves use `CLOSING_WINDOW_TOL`.
+  The alias sits by the imports. Declined: moving the exclusion into the guard, as WP-2050
+  did for correlations, since that changes package output and WP-2225 ruled report-only.
+  Also declined: a Linux reading of the wander row before merge. The row's `kept < ran` was
+  as unmeasured on Linux before this change, and the next nightly reads it.
+
+  *Not done.* The full suite was not run: the branch changes tests only (`tests/CLAUDE.md`
+  § Running, rung 3). The acceptance needs a green nightly after this merges. It also needs
+  a full suite on an arm64 Mac. PR #1425 recorded one Mac-only row there, which stays with
+  issue #1424.
+
+  Next: read the first nightly after the merge. If it is green, write the closing entry against
+  that day's nightlies and the Mac full suite, as #1425's closing comment asks. The one open task
+  above, the standards' closing stage, still waits on the maintainer and can close separately.
+  If a standard's findings move by rounding again, extend `ROUNDING` only after the same
+  nudge sweep shows it.
+
+- **2026-11-20** — The suite alarm pin went red on main the moment #1707 merged. #1707 is
+  the QPA plan's stage reorder, which the maintainer ruled for on 2026-11-19. Its own
+  session missed the pin because the row is in the slow tier. Each moved code is the
+  reordered plan's honest reading of its fit, so the table is re-pinned. One row is
+  not stable: fluorite's two extra codes now depend on rounding, so Linux may read it the
+  other way and the nightly could stay red on that row alone. That and zincite's newly
+  negative instrument width went to WP-2225, which owns the width hold behind both.
+
+  *Done* (ghostshift main-health runner, PR #1723). Bisected the nine first-parent merges
+  since the last green nightly (6bcd9a161) with the one slow row on a source snapshot of
+  each. Every merge up to 8aaaf54c3 passes (#1708 among them, so the closing stage's new
+  default moved nothing in this table). dccc45bdb (#1707) fails with exactly main's
+  16-line diff. `tests/data/suite_alarms.json` re-pinned with `python -m tests.suite_alarms
+  --write`. Per standard, read against 8aaaf54c3: zincite's U goes +0.0021 → −0.00097, the
+  Gaussian instrument variance is negative on 658 of 7251 points, and
+  `RESOLUTION_NOT_POSITIVE` (warning) plus `CONSTRAINT_ACTIVE` (info, 12 cone steps) appear.
+  Brucite's U goes +0.00057 → −0.0074 and `CONSTRAINT_ACTIVE` (info, 4 steps) appears.
+  Fluorite's `gauss_size` and `gauss_strain` leave their floor, so `FLOOR_HIT` gives way to
+  `COVARIANCE_DIRECTION_DISCARDED` on the same flat combination with W.
+
+  *Measured* (macOS arm64, worktree `[dev]` venv, compiled tier on). The pin row ran in
+  27-38 s per snapshot. `tests/test_suite_alarms.py` on the branch: 8 passed. Fluorite
+  under 1e-14 nudges to the start W at k = 0, ±1, ±3, 7, 20: three code sets
+  (`COVARIANCE_DIRECTION_DISCARDED` at k = 0 only, `FLOOR_HIT` at five, neither at 20),
+  with Rwp equal to 7 digits. Before #1707 the same seven starts gave one set. Zincite and
+  brucite give one set after it. `tests.reader_output`: unchanged against the merge-base.
+  Probes in `~/.cache/ghostshift/rietx/main-suite-alarms/` (`probe_codes.py`,
+  `probe_nudge.py`, `probe_fluorite.py`), outside the tree.
+
+  *Found, not fixed.* Since #1708 every comparison standard's plan runs without the
+  closing stage, while the seven acceptance suites it mirrors declare it at 1e-3.
+  `test_compare_ui.py` compares stage lists, never the plan's own fields, so nothing went
+  red. It is an unticked task above because the fix moves the example projects.
+
+  Next: the maintainer decides whether to merge the re-pin before Linux has read fluorite.
+  Then read the first nightly after the merge. If its only red row is fluorite's, the row
+  waits on WP-2225's design rather than on another re-pin.
 
 - **2026-11-02** — The Linux full suite was red or cancelled every night from
   10-24 to 11-01, and none of what was left is a defect this WP owns. One red

@@ -144,7 +144,7 @@ __all__ = ["Recipe", "RecipeError", "read_recipe", "write_recipe_tables"]
 #
 # Each is one number and it is written once.  The measurement that fixed it is
 # in this module's docstring and in ``tests/data/README.md``; the test that
-# keeps it true is ``test_recipe.py::test_conventions_reproduce_the_reference``,
+# keeps it true is ``test_recipe.py::test_conventions_reproduce_the_reference_peak_list``,
 # which recomputes the reference peak list's own columns from the recipe.
 
 #: GSAS-II Gaussian variance (centideg²) → a Caglioti FWHM² term (deg²).
@@ -292,7 +292,7 @@ def read_recipe(source: str | Path | dict,
 
     ``diagnostics`` is the same opt-in channel
     :func:`~rietx.io.read_pattern` and
-    :func:`~rietx.structure_from_cif` take: pass a list to receive every
+    :func:`~rietx.crystallography.cif.structure_from_cif` take: pass a list to receive every
     dropped field, honoured bound and assumed convention.  The returned
     :class:`Recipe` carries them too, so the argument is for a caller
     accumulating across several reads.
@@ -343,6 +343,20 @@ def read_recipe(source: str | Path | dict,
                   phase_names=tuple(phase_names))
 
 
+class _RepeatedKey(ValueError):
+    pass
+
+
+def _refuse_repeated_keys(pairs: list[tuple[str, object]]) -> dict:
+    """``json.loads``' object hook: a key stated twice in one object raises (WP-2140)."""
+    out: dict = {}
+    for key, value in pairs:
+        if key in out:
+            raise _RepeatedKey(key)
+        out[key] = value
+    return out
+
+
 def _load(source: str | Path | dict) -> dict:
     if isinstance(source, dict):
         return source
@@ -352,7 +366,14 @@ def _load(source: str | Path | dict) -> dict:
     except OSError as exc:
         raise RecipeError(f"{path}: cannot be read ({exc.strerror})") from exc
     try:
-        doc = json.loads(text)
+        doc = json.loads(text, object_pairs_hook=_refuse_repeated_keys)
+    except _RepeatedKey as exc:
+        raise RecipeError(
+            f"{path}: the key {exc.args[0]!r} is stated twice in one object. "
+            f"A JSON reader keeps only the last of two equal keys, so one of "
+            f"the two would be dropped without a word; a recipe keys each "
+            f"site by its label, so two sites with one label are this case. "
+            f"Give each its own key") from None
     except json.JSONDecodeError as exc:
         raise RecipeError(
             f"{path}: not valid JSON — {exc.msg} at line {exc.lineno} "
@@ -1777,9 +1798,12 @@ def _write_fit_profile(refinement, result, out: Path) -> Path:
     ``result.two_theta`` holds and the one every other number in the file
     belongs to.
     """
+    from ..schemas.results import require_two_theta_grid
+
+    # before the wavelength, which a bank's source does not have
+    tth = require_two_theta_grid(result, "write_recipe_tables()")
     path = out / "fit_profile.txt"
     lam = refinement.fitted_instrument.source.lines[0].wavelength.value
-    tth = np.asarray(result.two_theta, dtype=float)
     obs = np.asarray(result.y_obs, dtype=float)
     calc = np.asarray(result.y_calc, dtype=float)
     bkg = np.asarray(result.y_background, dtype=float)

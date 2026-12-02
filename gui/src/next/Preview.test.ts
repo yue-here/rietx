@@ -17,6 +17,7 @@ const CURVES = {
   },
 };
 const setPreview = vi.fn();
+const setX = vi.fn();
 // a pane as `relayout` reads it: where it sits, and its plot area
 const pane = () => ({ root: { offsetTop: 0 }, bbox: { top: 0, height: 100, width: 100 },
                       over: document.createElement("div"), scales: { x: { min: 10, max: 30 } },
@@ -26,7 +27,8 @@ vi.mock("./pattern", async (original) => ({
   ...(await original<typeof import("./pattern")>()),
   fetchCurves: async () => CURVES,
   PatternChart: class {
-    fig = { panes: { main: pane(), ticks: pane(), resid: pane() }, setMode() {}, setX() {}, setHidden() {}, setResidual() {}, setY() {},
+    fig = { panes: { main: pane(), ticks: pane(), resid: pane() }, setMode() {},
+            setX(lo: number, hi: number) { setX(lo, hi); }, setHidden() {}, setResidual() {}, setY() {},
             redraw() {}, chi2Base: () => 0, onCursor: null, onSelect: null };
     setCurves() {}
     update() {}
@@ -57,6 +59,22 @@ afterEach(() => {
   app = null;
   document.body.innerHTML = "";
   setPreview.mockClear();
+  setX.mockClear();
+});
+
+describe("the series' shared 2θ zoom (WP-2243 task 7a)", () => {
+  it("opens on the zoom the Map set, and hands its own moves back", async () => {
+    const onzoom = vi.fn();
+    await draw({ zoom: [15, 25], onzoom });
+    expect(setX).toHaveBeenCalledWith(15, 25);
+    // the move reaches the frame as the zoom, which the Map then draws
+    expect(onzoom).toHaveBeenLastCalledWith([15, 25]);
+  });
+
+  it("shares nothing while it is not handed a way back", async () => {
+    await draw({ zoom: [15, 25] });
+    expect(setX).not.toHaveBeenCalledWith(15, 25);
+  });
 });
 
 describe("the Pattern graph's title line", () => {
@@ -70,6 +88,43 @@ describe("the Pattern graph's title line", () => {
     expect(document.querySelector(".gtitle b.pv")?.textContent).toBe("Preview, not refined");
     expect(titleText()).toBe("Preview, not refined Rwp 30.01 %, last fit 9.28 %");
     expect(setPreview).toHaveBeenCalled();
+  });
+
+  it("toggles between the preview and the last fit, drawn whole", async () => {
+    // the maintainer's look, 2026-11-21, item 4
+    await draw({});
+    // in the legend, under the curves it chooses between, and only while a
+    // preview is in hand (WP-2227: the title line keeps its room)
+    expect(document.querySelector('[aria-label="Show"]')).toBeNull();
+    app && unmount(app);
+    document.body.innerHTML = "";
+    const curves = { header: { rwp: 0.3001 }, arrays: {} };
+    await draw({ preview: { curves, sentAt: 0 } });
+    expect(document.querySelector(".gctl .segmented")).toBeNull();
+    const buttons = [...document.querySelectorAll<HTMLButtonElement>(".gutter .segmented button")];
+    expect(buttons.map((b) => b.textContent)).toEqual(["Preview", "Last fit"]);
+    expect(buttons[0].getAttribute("aria-pressed")).toBe("true");
+    setPreview.mockClear();
+    buttons[1].click();
+    flushSync();
+    expect(setPreview).toHaveBeenLastCalledWith(null);
+    expect(titleText()).toBe("Last fit Rwp 9.28 % GoF 1.66");
+    buttons[0].click();
+    flushSync();
+    expect(setPreview).toHaveBeenLastCalledWith(curves);
+    expect(titleText()).toBe("Preview, not refined Rwp 30.01 %, last fit 9.28 %");
+  });
+
+  it("says how the last fit ran beside its Rwp, and not over a preview", async () => {
+    // WP-2227, the maintainer's ruling 1 of 2026-11-22
+    const howText = "One stage: the model had converged";
+    await draw({ howText });
+    expect(titleText()).toBe(`Last fit Rwp 9.28 % GoF 1.66 ${howText}`);
+    expect(document.querySelector(".gtitle")!.getAttribute("title")).toBe(`Last fit. ${howText}`);
+    app && unmount(app);
+    document.body.innerHTML = "";
+    await draw({ howText, preview: { curves: { header: { rwp: 0.3001 }, arrays: {} }, sentAt: 0 } });
+    expect(titleText()).toBe("Preview, not refined Rwp 30.01 %, last fit 9.28 %");
   });
 
   it("says a refused preview, the route's words in its tooltip", async () => {

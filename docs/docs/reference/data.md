@@ -27,7 +27,7 @@ from rietx import Parameter
 
 a = Parameter(value=4.15689, min=4.0, max=4.3, vary=True, unit="A")
 width = Parameter.positive(1e-3, vary=True, unit="deg^2")
-assert width.min == 0.0
+assert width.min == 0.0   # positive() set the lower bound to 0.0
 ```
 
 `Parameter.positive` builds a quantity with no meaning below zero, such as a peak width, a scale or an absorption coefficient.
@@ -60,9 +60,11 @@ It is `None` on a parameter that was never free, and on a free one whose esd cou
 | `PatternData.two_theta` | `list[float]` or `None` | `None` | 2θ in degrees, strictly increasing |
 | `PatternData.tof` | `list[float]` or `None` | `None` | neutron flight time in µs, strictly increasing |
 | `PatternData.intensity` | `list[float]` | required | measured intensity, one value per point |
+| `PatternData.intensity_basis` | `"counts"`, `"density"` or `None` | `None` | whether a channel holds counts or counts per µs; `None` means the file did not say, and a fit of a bank refuses it. Read on a flight-time axis only |
 | `PatternData.sigma` | `list[float]` or `None` | `None` | per-point esd from the file; `None` selects the Poisson fallback |
 | `PatternData.excluded_regions` | `list[tuple[float, float]]` | `[]` | intervals left out of the fit, on whichever axis is set |
 | `PatternData.metadata` | `dict[str, str]` | `{}` | what the reader found in the file header |
+| `PatternData.diagnostics` | `list[Diagnostic]` | `[]` | what the reader repaired or noticed in the file; every fit on the pattern repeats those that still bear on it in its own `diagnostics` |
 
 Exactly one of `two_theta` and `tof` is set, and a pattern that sets both or neither is refused.
 A pattern needs at least two points, and `sigma` needs one value per point.
@@ -129,7 +131,7 @@ Hold the curve with `BackgroundFixedPlusChebyshev`, or refine it under the smoot
 
 `PatternData.plot` draws the pattern as read, before any model exists.
 It forwards to `rietx.viz.plots.plot_pattern`, the data panel of `RefinementResult.plot` with nothing modelled in it.
-It takes the same `two_theta_range=`, `x_axis=`, `wavelength=`, `y_scale=`, `style=`, `figsize=`, `font_size=`, `dpi=` and `title=` keywords, so a peak reaches the same height in both figures.
+It takes the same `two_theta_limits=`, `x_axis=`, `wavelength=`, `y_scale=`, `style=`, `figsize=`, `font_size=`, `dpi=` and `title=` keywords, so a peak reaches the same height in both figures.
 `path=` writes the figure to a file.
 An excluded region is shaded over channels that are still drawn.
 σ is not drawn, even when the file carried it.
@@ -182,17 +184,69 @@ folder = examples_dir()
 data = rx.read_pattern(folder / "FAP.XRA")
 ref = rx.Refinement(rx.Structure.from_cif(folder / "fluorapatite.cif"),
                     rx.Instrument.bragg_brentano(radiation="CuKa"))
-fig = data.plot(model=ref, two_theta_range=(25, 40))
+fig = data.plot(model=ref, two_theta_limits=(25, 40))
 ```
 
 ### Time-of-flight patterns
 
 A time-of-flight pattern comes from a spallation neutron source such as ISIS, SNS or LANSCE.
 The whole moderator spectrum reaches the specimen, and the reflections arrive in order of d-spacing.
-This version reads such a pattern and refines none, because no flight-time forward model exists yet.
-`Refinement`, `refine`, `MultiHistogramRefinement`, `refine_sequential`, `index_pattern`, `pick_peaks`, `diagnose`, `auto_background`, `PatternData.plot` and every other entry point that computes from a pattern raise on a flight-time axis or a `neutron_tof` instrument.
+`Refinement.fit` refines one bank in Rietveld mode, against a `neutron_tof` instrument carrying the bank's calibration ([Time-of-flight bank](instrument.md#time-of-flight-bank)).
+Positions come from TOF = DIFC·d + DIFA·d² + TZERO + DIFB/d, the profile is a back-to-back exponential pair whose widths are polynomials in d, and the Lorentz factor is d⁴·sin θ ([Time-of-flight: the back-to-back exponentials](../theory/profiles.md#time-of-flight-the-back-to-back-exponentials)).
+The result carries `RefinementResult.tof` in place of `RefinementResult.two_theta`, and `RefinementResult.axis` says which ([The result](result.md)).
+
+The rest of the package is still angle-shaped, and says so.
+`MultiHistogramRefinement`, `refine_sequential`, `index_pattern`, `pick_peaks`, `determine_extinction_symbol`, `auto_background`, `diagnose`, `PatternData.plot` and the project container raise on a flight-time axis or a `neutron_tof` instrument.
 The message names the axis, its unit and the entry point.
-With the bank's calibration ([Time-of-flight bank](instrument.md#time-of-flight-bank)), the flight times convert to d-spacings.
+Le Bail and Pawley extraction, soft restraints, a magnetic moment and a propagation vector are refused on a bank by name.
+So are March-Dollase preferred orientation and Stephens anisotropic strain, rather than dropped: both are written in degrees 2θ, and on a bank every reflection shares one angle, so each has a different form there and not a different value.
+A spherical-harmonics texture is refused because only the constant-wavelength model computes it.
+Specimen absorption and Sabine extinction are not refused.
+They are applied per reflection at its own wavelength, λ = 2·d·sin θ of the bank.
+
+What one channel holds is a declaration too.
+`PatternData.intensity_basis` says whether the stored intensity is the number of neutrons the channel counted, or that number already divided by the channel's own width in µs.
+On a bank the width rises with the flight time, so the two answers differ by a slope that a displacement parameter pays for, not the phase scale.
+The readers set the field where the file says so and leave it `None` where nothing does ([What a channel holds](pattern-files.md#what-a-channel-holds)).
+A bank at `None` is not refined: the fit raises a `ValueError` that names the field, its two values and what tells them apart, because a wrong guess returns a plausible but biased Biso.
+The constant-wavelength arm ignores the field: a 2θ step is constant, or nearly so, and folds into the scale.
+
+### The Lorentzian window on a bank
+
+On a time-of-flight bank whose profile has a Lorentzian part, a plan loosens one component of the peak windows in every declared stage but the last.
+Each peak on a bank is evaluated inside a window fixed for the stage, sized so that each side leaves out at most 1e-4 of the peak's area (`rietx.model.forward_tof.TOF_WINDOW_AREA_TOL`).
+The Lorentzian tail is the expensive part of that rule: its length is close to η/(π·tol) FWHM, which on a bank with γ ≠ 0 can be most of the pattern.
+`RefinementPlan.intermediate_lorentz_window_tol` sets the tolerance for that one component:
+
+```python
+import rietx as rx
+
+plan = rx.RefinementPlan(stages=[
+    rx.Stage("scale_bkg", ["phases.*.scale", "instrument.background.c*"]),
+    rx.Stage("cell", ["phases.*.cell.a"]),
+    rx.Stage("displacement", ["phases.*.atoms.*.biso"]),
+], closing_window_tol=1e-3)
+assert plan.intermediate_lorentz_window_tol == 1e-2
+assert len(plan.run_stages()) == 4
+assert plan.stage_lorentz_window_tols() == [1e-2, 1e-2, None, None]
+```
+
+`RefinementPlan.stage_lorentz_window_tols` is parallel to `RefinementPlan.run_stages` and applies the rule `RefinementPlan.stage_ftols` applies ([Stage tolerances](stopping.md)).
+`Stage.lorentz_window_tol` overrides the schedule for one stage.
+The last declared stage, and the closing stage when the plan asks for one, take `None`, the one 1e-4 rule for every component, because they produce the answer.
+The closing stage never takes a coarse value from the stage before it.
+Those answer stages are also the ones that stop on the shift test, unless they declare their own `Stage.ftol` ([The shift test](stopping.md#the-shift-test)), so a bank's coarse windows never meet the test.
+The exponential wings and the Gaussian part keep 1e-4 in every stage, so a bank whose profile is Gaussian compiles the same windows either way, to the bit.
+
+`StageResult.lorentz_window_tol` reports the tolerance each stage ran at, so a coarse stage can be told apart from the answer.
+It is `None` on a constant-wavelength stage and on a Gaussian bank, where no Lorentzian window was sized.
+`NodeAction.lorentz_window_tol` records the value the schedule handed the stage, so `Refinement.cherry_pick` compiles the windows the stage compiled.
+`PlanSpec.intermediate_lorentz_window_tol` and `StageSpec.lorentz_window_tol` carry both settings into a project file.
+The GUI's text document has no line for the plan's setting, so applying a document keeps the project's own value, and a stage line takes `lorentz_window_tol` like any other stage field.
+
+On synthetic Si banks the schedule moved no final parameter by more than 0.006 esd and cut the whole fit's cost by 1.2 to 3.6 times, measured before the closing stage existed.
+The cut is not larger because the answer stage, which frees everything at 1e-4, is most of what remains.
+The default is `rietx.schemas.plan.INTERMEDIATE_LORENTZ_WINDOW_TOL`, and `None` restores 1e-4 in every stage.
 
 ### Checking a pattern before a fit
 
@@ -243,6 +297,7 @@ Its first five fields describe the crystal, and the rest describe what this spec
 | `Phase.propagation_vector` | three rational strings, or None | `None` | a commensurate k on the conventional reciprocal cell, adding satellites at Q = H ± k, {eq}`sat-position` |
 | `Phase.magnetic_symmetry` | `MagneticSymmetry` or `None` | `None` | the magnetic space group, as its magCIF operator and centring loops, {eq}`int-Fmag` |
 | `Phase.restraints` | `list` | `[]` | soft restraints on bonds, angles and values, {eq}`par-restraint` |
+| `Phase.peak_equations` | `list[PeakEquation]` | `[]` | terms you write on each reflection's width, position or intensity, {eq}`fm-peak-equation`; see [Peak equations](#peak-equations) |
 | `Phase.floating_origin` | `"hold"`, `"centroid"` or `None` | `None` | what fixes the origin of a polar space group |
 
 A phase can also carry rigid bodies over its own atoms.
@@ -257,7 +312,7 @@ A `microstrain` block and a free `lor_strain` refine the same column.
 
 The four broadening terms are the specimen's half of the peak width.
 Gaussian variances add under convolution, and Lorentzian widths add, so the Gaussian pair is in deg² and the Lorentzian pair in deg.
-Each term has the same angular shape as an instrument term, so one pattern cannot separate the two halves, and no shipped plan frees both.
+Each term has the same angular shape as an instrument term, so one pattern cannot separate the two halves, and no built-in [plan](../concepts/plans.md) frees both.
 `mccusker_default` frees the instrument widths and none of these four.
 `lab_sample_refine` frees these four and none of the instrument's.
 [How to calibrate an instrument on a standard and reuse it](../guides/calibrate.md) gives the procedure.
@@ -383,7 +438,7 @@ A bound stated on the parent's cell carries over to the child's `parent_cell.cel
 
 Coordinates do not refine as x, y and z.
 The parameter table refines one shift per direction the site symmetry allows, and ties x, y and z to those shifts.
-A fully fixed special position therefore has no free entry, and `vary=True` on one of its coordinates raises.
+A fully fixed special position therefore has no free entry, and `vary=True` on one of its coordinates raises `ValueError` when the fit starts or `Refinement.parameters` is called, with a message that names the atom and says it sits on a fully fixed special position.
 The refusal names every such site at once, a rigid body's origin among them.
 `Refinement.fix_special_positions` clears `vary` on every such coordinate and returns their names.
 The [parameter map](parameters.md#atoms) gives the names of the shifts.
@@ -417,6 +472,71 @@ lab6 = Structure(phases=[Phase(
 )])
 assert lab6.phases[0].cell.lengths_angles()[:3] == (4.15689, 4.15689, 4.15689)
 ```
+
+### Peak equations
+
+`PeakEquation` writes a term on each reflection's peak as an equation in its indices and angle.
+[How to write a peak's width or position as an equation](../guides/peak_equation.md) runs one from start to finish.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `PeakEquation.target` | `"lor_fwhm"`, `"gauss_fwhm"`, `"gauss_fwhm_squared"`, `"shift"` or `"intensity_factor"` | what the value adds to or multiplies |
+| `PeakEquation.expression` | `str` | the equation, in the grammar of [Expressions](expressions.md) |
+| `PeakEquation.coefficients` | `dict[str, Parameter]` | each name the expression reads beyond the reflection |
+
+| Target | Unit | Where the value goes |
+|---|---|---|
+| `lor_fwhm` | degrees 2θ | added to the Lorentzian FWHM, as `lor_size` and `lor_strain` are |
+| `gauss_fwhm` | degrees 2θ | squared and added to Γ<sub>G</sub>², so it adds in quadrature |
+| `gauss_fwhm_squared` | deg² | added to Γ<sub>G</sub>² as it stands, beside U, V and W, so it may be negative |
+| `shift` | degrees 2θ | added to the peak position |
+| `intensity_factor` | 1 | multiplies the reflection's intensity |
+
+The expression reads the coefficients by name, and the reflection through eight names.
+`h`, `k` and `l` are the Miller indices, `m` the multiplicity and `d` the d-spacing in Å.
+`theta` is the Bragg angle in radians, so `tan(theta)` works.
+`two_theta` is in degrees, where the peak sits before the phase's own equations act.
+`wavelength` is the λ in Å of the emission line the peak is drawn at, so each line's image reads its own.
+It follows a refined λ.
+`orbit_mean(x)` and `harmonic(l, n)` read the reflection's orbit and direction ([Expressions](expressions.md)).
+
+A phase holds at most one equation per target, so a sum goes in one expression.
+`Instrument.peak_equations` takes `shift` alone and reads only `theta` and `two_theta`, because it moves every phase's peaks.
+It cannot read `wavelength`, since it is also evaluated at angles no emission line owns, such as the window the reflections are generated over.
+Each coefficient is a parameter under its equation's path, such as `phases.0.peak_equations.0.w` or `instrument.peak_equations.0.sq`.
+The second index counts the equations in their list, and the last part is the coefficient's name.
+A plan frees it only by naming that path, since no preset does.
+Deleting an equation renumbers the later ones, so a hold on `peak_equations.1.*` then names another equation.
+
+The constructor refuses five things.
+
+- A name the expression reads that is neither a coefficient nor a reflection name.
+- A coefficient the expression does not read, which would move nothing.
+- A coefficient named after a reflection name, after the grammar's own names, after one of the phase's fields, or `scale`.
+  A plan's `phases.*.lor_size` would match a coefficient called `lor_size`, and a joint fit shares paths ending in `.scale` its own way.
+- A condition inside `if` that reads anything but `h`, `k`, `l` and `m`.
+  Those four cannot change during a solve, so a reflection cannot switch branch mid-fit.
+- `harmonic(l, n)` with an odd or zero `l`, or with |n| > l, and `orbit_mean` inside `orbit_mean`.
+
+The compile refuses three more.
+An equation that gives different values on two symmetry images of one reflection is refused, naming both.
+It is tested at the stored coefficients and at random trial ones, since `if(l == 0, a, b)` with a equal to b agrees until the fit splits them.
+An `intensity_factor` is refused under Le Bail and Pawley, whose extracted intensities would absorb it.
+A phase with a propagation vector takes no peak equation.
+
+```python
+import rietx as rx
+
+eq = rx.PeakEquation(target="lor_fwhm", expression="if(h*k*l == 0, w0, w1)*tan(theta)",
+                     coefficients={"w0": rx.Parameter(value=0.05, min=0.0),
+                                   "w1": rx.Parameter(value=0.03, min=0.0)})
+assert eq.reads() == ("h", "k", "l", "theta")
+```
+
+`PeakEquation.reads` gives the reflection names the expression reads, in first-use order, and `PeakEquation.functions` the reflection functions it calls.
+
+A fit checks the total width at the answer.
+Where a phase's width equations take Γ<sub>G</sub>² or Γ<sub>L</sub> below zero at a fitted reflection, `GuardFinding.nonpositive_peak_width` reports it as `PEAK_WIDTH_NOT_POSITIVE`, with the worst value.
 
 ## Optional blocks
 
@@ -462,7 +582,7 @@ The block replaces it: the width reads zero for `lor_strain` while a block is de
 
 σ²(M) ≥ 0 couples all fifteen coefficients, so it cannot be a bound.
 The default solver holds it as a linear inequality.
-Under `solver="trf"`, and in a joint fit, [`STEPHENS_STRAIN_NOT_POSITIVE`](diagnostics-corrections.md#stephens_strain_not_positive) reports where it fails.
+Under `solver="trf"`, [`STEPHENS_STRAIN_NOT_POSITIVE`](diagnostics-corrections.md#stephens_strain_not_positive) reports where it fails.
 
 ### March-Dollase preferred orientation
 

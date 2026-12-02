@@ -97,6 +97,7 @@
     strain_seed: "strain",
     restraint_weight_scale: "restraint",
     window_slack_deg: "slack",
+    lorentz_window_tol: "lorentz tol",
   };
 
   /** The plan the project holds, as `GET /api/plan` last answered. */
@@ -673,6 +674,7 @@
               <label>
                 <Help for="stage_fields:{key}">{FIELD_LABEL[key] ?? key}</Help>
                 <input type="number" step="any" disabled={busy}
+                  min={key === "max_iter" ? 1 : undefined}
                   value={(stage[key] ?? "") as string | number}
                   onblur={() => (typing = "")}
                   oninput={(event) =>

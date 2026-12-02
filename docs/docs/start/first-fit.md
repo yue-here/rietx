@@ -1,6 +1,6 @@
 # A first fit in Python
 
-This tutorial runs a refinement from Python, from a shipped example project to a two-phase Rietveld fit of synchrotron data.
+This tutorial runs a refinement from Python, from an example project included with the package to a two-phase Rietveld fit of synchrotron data.
 
 A fit takes three objects and returns one. You supply a `PatternData` from
 `read_pattern`, a `Structure` from a CIF, and an `Instrument` that describes the
@@ -167,20 +167,22 @@ the first stopped rather than from the CIF. Three things come with that:
 Reach for the object form as soon as a fit needs a second attempt, which in
 practice is most of the time.
 
-## Le Bail before Rietveld
+## Pawley before Rietveld
 
 Get the peaks into the right places before you ask a structure to explain their
 intensities.
 
-A Le Bail fit (`mode="lebail"`) refines the cell, the zero shift and the profile
-with the intensities extracted per reflection instead of computed from the
+A Pawley fit (`mode="pawley"`) refines the cell, the zero shift and the profile
+with one free intensity per reflection instead of intensities computed from the
 structure. It therefore converges from a much worse start, and it tells you
 whether the profile is right independently of whether the structure is. Only
 then does a Rietveld fit (`mode="rietveld"`, the default) face a fair question.
 This is the IUCr guidelines' own advice for a partial or uncertain model
-{cite}`mccusker1999`.
+{cite}`mccusker1999`. The profile it reaches can then be held for the Rietveld
+fit. `mode="lebail"` is the other structure-free fit, with the intensities
+extracted between solves instead of refined.
 
-There is a second reason to run one. A Le Bail report flags observed peaks the
+There is a second reason to run one. A Pawley report flags observed peaks the
 model does not account for, so an impurity phase shows up as unmatched peaks at
 positions you can identify, before it can distort a structural refinement by
 being absorbed into a background or a width.
@@ -195,12 +197,12 @@ being absorbed into a background or a width.
 :alt: Two zoomed panels near 7.5 degrees; the left has an observed peak with no calculated intensity, the right fits it
 ```
 
-The Le Bail fit knows nothing about CaF₂, so the line at 7.52° is observed
+The Pawley fit knows nothing about CaF₂, so the line at 7.52° is observed
 intensity the model cannot place, and the report says so. Adding the phase
 accounts for it.
 
-Only one of those directions carries evidence. A Le Bail intensity is extracted
-from the counts in the reflection's own window, so a reflection the pattern does
+Only one of those directions carries evidence. A Pawley intensity is fitted to
+the counts in the reflection's own window, so a reflection the pattern does
 not show is assigned almost nothing, and nothing in the report reads the
 absence. Reading it takes a count of predicted positions carrying no intensity
 above the fitted background. An indexing run's validation reports that
@@ -211,19 +213,20 @@ Rietveld fit that follows, where the intensity is computed from the structure.
 
 The cell is on the same footing, and how far depends on how crowded the pattern
 is. Where reflections are dense, extracted intensities can index one pattern
-more than one way, so a Le Bail cell that fits better than a structural model
-does can still be the wrong cell {cite}`peterson2005`. Where they are resolved
-a Le Bail cell is as good as a structural one, and the check is cheap to skip.
+more than one way, so a structure-free cell that fits better than a structural
+model does can still be the wrong cell {cite}`peterson2005`. Where they are
+resolved a structure-free cell is as good as a structural one, and the check is
+cheap to skip.
 On the 11-BM LaB₆ pattern, at 0.014 reflections per FWHM, Le Bail, Pawley and Rietveld agree on
 *a* to 0.4 ppm with the same esd to 3 %. Reflections per FWHM is the number to
 look at, and crowding rather than low symmetry is what drives it.
 
 ### With no structure at all
 
-A Le Bail fit computes no structure factors, so it does not need a structure.
+A Pawley fit computes no structure factors, so it does not need a structure.
 A space group and a unit cell are enough. In the GUI, step 2 of the new-project
 wizard takes either a CIF or a typed cell, and choosing the second sets the mode
-to `lebail`. Type the symbol first. The form then asks for the cell parameters
+to `pawley`. Type the symbol first. The form then asks for the cell parameters
 that symbol leaves free, which for `R -3 c` is `a` and `c`. The rest follow from
 the symmetry.
 
@@ -265,7 +268,7 @@ project = rx.Project.create("unknown.rex", pattern="unknown.xye",
 
 That project has zero phases. Peak picking and indexing work over it, which is
 how you find the cell. Pick the peaks, index them and adopt a candidate, and the
-project becomes a Le Bail one with a scaffold structure.
+project becomes a Pawley one with a scaffold structure.
 [Tutorial notebook 03](tutorials/03_peaks_indexing_lebail.ipynb) walks that
 loop, and [the indexing chapter](../theory/indexing.md) is its theory. Until the
 project has a phase, refining it raises `NoPhasesError` and the GUI's Run button
@@ -277,7 +280,7 @@ stands is not a refinement.
 ## Worked example: a synchrotron pattern with an impurity
 
 `examples/nac_11bm.py` refines Na₂Ca₃Al₂F₁₄ against APS 11-BM synchrotron data
-in three moves. It runs a Le Bail fit, adds the CaF₂ impurity that the fit's
+in three moves. It runs a Pawley fit, adds the CaF₂ impurity that the fit's
 report exposes, then runs Rietveld. The test suite runs it on every push.
 
 ```sh
@@ -288,10 +291,10 @@ python examples/nac_11bm.py
 pattern: 59498 points, 0.50-59.99 deg, sigma from file: True
 phase: Na2Ca3Al2F14, I 21 3, a=10.257 A, 6 asymmetric atoms
 
-Le Bail:  status=converged  Rwp=0.1436  GoF=5.44  a=10.251213 A
-Rietveld: status=converged  Rwp=0.0930  GoF=3.53
-          a = 10.251216 +/- 0.000039 A (COD reference 10.257(1); high-accuracy powder ~10.2497-10.2506)
-          warning[FLOOR_HIT]: phases.1.atoms.0.biso refined to its floor (ρ=+0.188).
+Pawley:   status=converged  Rwp=0.1348  GoF=5.12  a=10.251213 A
+Rietveld: status=converged  Rwp=0.0933  GoF=3.54
+          a = 10.251216 +/- 0.000040 A (COD reference 10.257(1); high-accuracy powder ~10.2497-10.2506)
+          warning[FLOOR_HIT]: phases.1.atoms.0.biso refined to its floor (ρ=+0.187).
             at: phases.1.atoms.0.biso
             help: ...
           info[CAPILLARY_OFFSET_UNAVAILABLE]: ...
@@ -308,16 +311,16 @@ resolution:
 :language: python
 :dedent: 4
 :start-at: data = rx.read_pattern
-:end-before: "# --- Le Bail first"
+:end-before: "# --- Pawley first"
 ```
 
-Then the Le Bail fit, which refines the cell and the profile without the
+Then the Pawley fit, which refines the cell and the profile without the
 structure, and tags the node it reached:
 
 ```{literalinclude} ../../../examples/nac_11bm.py
 :language: python
 :dedent: 4
-:start-at: "# --- Le Bail first"
+:start-at: "# --- Pawley first"
 :end-before: "# --- Rietveld seeded"
 ```
 
@@ -328,7 +331,7 @@ Rietveld fit that follows with a displacement stage appended to the preset:
 :language: python
 :dedent: 4
 :start-at: "# --- Rietveld seeded"
-:end-before: return data, ref, lebail, result
+:end-before: return data, ref, pawley, result
 ```
 
 The imports, and the `main` that builds the report and prints the history, are
@@ -343,22 +346,20 @@ Six things in it are moves that any later refinement repeats:
   to:
 
   ```text
-  t5544a638  15 nodes  data=11BM_NAC.fxye
+  t5544a638  13 nodes  data=11BM_NAC.fxye
    n0000  root                   —
-   n0001  stage:bkg              Rwp 3.1772
-   n0002  stage:zero             Rwp 1.0407
-   n0003  stage:cell             Rwp 0.1682
-   n0004  stage:profile_w        Rwp 0.1592
-   n0005  stage:profile          Rwp 0.1435
-   n0006  stage:closing          Rwp 0.1436  [lebail]
-   n0007  edit_model:add CaF2 impurity phase —
-   n0008  stage:scale_bkg        Rwp 0.1200
-   n0009  stage:zero             Rwp 0.1200
-   n0010  stage:cell             Rwp 0.0960
-   n0011  stage:profile_w        Rwp 0.0960
-   n0012  stage:profile          Rwp 0.0957
-   n0013  stage:biso             Rwp 0.0933
-  *n0014  stage:closing          Rwp 0.0930
+   n0001  stage:bkg              Rwp 0.7664
+   n0002  stage:zero             Rwp 0.5130
+   n0003  stage:cell             Rwp 0.1517
+   n0004  stage:profile_w        Rwp 0.1502
+   n0005  stage:profile          Rwp 0.1348  [pawley]
+   n0006  edit_model:add CaF2 impurity phase —
+   n0007  stage:scale_bkg        Rwp 0.1250
+   n0008  stage:zero             Rwp 0.1229
+   n0009  stage:cell             Rwp 0.0991
+   n0010  stage:profile_w        Rwp 0.0991
+   n0011  stage:profile          Rwp 0.0990
+  *n0012  stage:biso             Rwp 0.0933
   ```
 
   [How to branch a refinement](../guides/branch.md) works with that record.

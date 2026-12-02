@@ -827,7 +827,7 @@ and this cell's predicted lines through the data"
                 <!-- every row can be adopted (Yue's ruling B, 2026-11-08) -->
                 <td>
                   <button class="ghost" disabled={busy}
-                    title="adopt this cell as the model (a Le Bail scaffold; one history node)"
+                    title="adopt this cell as the model (a Pawley scaffold; one history node)"
                     onclick={() => adopt(i)}>Adopt</button>
                 </td>
               </tr>
@@ -860,7 +860,7 @@ and this cell's predicted lines through the data"
                     <p>
                       <button class="ghost" disabled={busy}
                         title="rank the extinction classes this lattice allows: one shared
-profile fit, then one Le Bail per class — the answer is a ranked list of
+profile fit, then one Pawley fit per class — the answer is a ranked list of
 classes, and every class lists all its space groups (WP-1025)"
                         onclick={() => screenExtinctions(i)}>Screen extinctions</button>
                       {#if extinction?.candidate === i && screen}
@@ -940,7 +940,7 @@ an unasked question, so the gate abstains">not screened</span>
                   {#each cls.space_groups as sg (sg)}
                     {#if !cls.refuted}
                       <button class="ghost" disabled={busy}
-                        title="adopt candidate {extinction.candidate} as a Le Bail scaffold
+                        title="adopt candidate {extinction.candidate} as a Pawley scaffold
 in {sg} — the class cannot distinguish its members, so this choice is a
 convention, not a measurement"
                         onclick={() => adopt(extinction.candidate, sg)}>{sg}</button>

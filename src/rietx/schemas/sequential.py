@@ -21,10 +21,12 @@ from __future__ import annotations
 
 import math
 import re
+from pathlib import Path
 from typing import ClassVar, Literal
 
 from pydantic import Field, model_validator
 
+from .._nearmiss import check_choice
 from ..report.schemas import MomentEvidence
 from .common import Base, Diagnostic, Mode, Provenance
 from .results import (
@@ -243,6 +245,18 @@ class SeriesEntry(Base):
     #: written before the field.  ``SEQUENTIAL_MOMENT_HOLD`` reads it.  Written
     #: by ``SequentialRefinement._chain``.
     floored: list[str] = Field(default_factory=list)
+    #: Every path the caller held on this pattern's kept fit
+    #: (``Refinement.hold``, through ``constrain``), with the value it was
+    #: held at, keyed in the series numbering (WP-2081).  A held parameter
+    #: is in no :attr:`parameters` row, so this is where its value along the
+    #: series is read.  Every rung holds the last accepted pattern's value,
+    #: the cold one included (series rule 6), so a value that differs from
+    #: its neighbours' was set for this pattern by a hook, or held here and
+    #: free on the pattern before.  A site DOF is left out, being a step from
+    #: where the fit began.  ``None`` where nothing was held, and in a
+    #: document written before the field.  Written by
+    #: ``SequentialRefinement._chain`` through ``sequential._held_values``.
+    held_values: dict[str, float] | None = None
     #: This pattern's own dot-path for each path of the entry that the series
     #: numbering names differently, keyed by the series path (WP-1991).  Every
     #: path of the entry reads the series numbering
@@ -277,12 +291,16 @@ class SeriesEntry(Base):
         return data
 
     def value(self, path: str) -> float | None:
+        """This pattern's value at the parameter dot-path ``path``, or
+        ``None`` where its fit has no such row."""
         for p in self.parameters:
             if p.path == path:
                 return p.value
         return None
 
     def stderr(self, path: str) -> float | None:
+        """This pattern's esd at the parameter dot-path ``path``, or
+        ``None`` where its fit has no such row."""
         for p in self.parameters:
             if p.path == path:
                 return p.stderr
@@ -487,9 +505,11 @@ class SeriesStep(Base):
     #: refitted cold and independently, no warm start and no neighbour.  Near
     #: 1.0 the step is in the data, near 0 the chain made it, and negative is
     #: a pair that moved the other way, which is neither.  Written only by
-    #: ``SequentialRefinement._verify_steps``, on the ``verify_steps`` largest
-    #: rows; ``None`` everywhere else, and on a verified row whose cold pair
-    #: raised or did not determine the path — "not re-measured", never 0.
+    #: ``SequentialRefinement._verify_steps``, on every row of the
+    #: ``verify_steps`` pattern pairs with the largest steps; ``None``
+    #: everywhere else, and on a verified row whose cold pair raised, did not
+    #: determine the path or whose chain step sat under the noise floor —
+    #: "not re-measured", never 0.
     cold_ratio: float | None = None
 
 
@@ -1042,7 +1062,7 @@ class SeriesResult(Base):
     def trajectory(self, path: str) -> Trajectory:
         """One parameter's trajectory across the series.
 
-        ``path`` reads the series numbering (:attr:`phase_names`), so the
+        ``path`` is a parameter dot-path read in the series numbering (:attr:`phase_names`), so the
         trajectory follows one phase and one atom by name, and each point
         carries the path that pattern's own model gives it
         (:attr:`Trajectory.pattern_paths`, WP-1991).
@@ -1145,9 +1165,7 @@ class SeriesResult(Base):
         empty rather than zero.  Patterns missing the phase are skipped, not
         filled, for :meth:`trajectory`'s reason.
         """
-        if metric not in ("r_bragg", "r_f"):
-            raise ValueError(
-                f"metric must be 'r_bragg' or 'r_f', got {metric!r}")
+        check_choice("metric", metric, ("r_bragg", "r_f"))
         traj = Trajectory(path=f"{metric}.{phase}", x_label=self.x_label,
                           phase=phase)
         for i, (e, xv) in enumerate(zip(self.entries, self.x, strict=True)):
@@ -1277,12 +1295,12 @@ class SeriesResult(Base):
         return self.trajectory(path)
 
     def is_derived_path(self, path: str) -> bool:
-        """Whether ``path`` names a *derived* curve rather than a refined
+        """Whether the dot-path ``path`` names a *derived* curve rather than a refined
         parameter — a QPA or one of the McCusker agreement indices.
 
         The one question the two layers outside this class need to put to the
         prefix set: the GUI's forward/backward guard (a derived curve gets no
-        backward chain, since ``_disagreement`` divides by a σ a residual does
+        backward chain, since its gap would divide by a σ a residual does
         not have) and the server test that skips those rows.  They ask this
         rather than reading :attr:`_TRAJECTORY_PREFIXES`, so the tuple stays a
         private detail of the dispatch and this class stays its one authority.
@@ -1455,9 +1473,9 @@ class SeriesResult(Base):
             rows.append(row)
         return header, rows
 
-    def write_csv(self, path, *, delimiter: str | None = None,
+    def write_csv(self, path: str | Path, *, delimiter: str | None = None,
                   paths: list[str] | None = None) -> None:
-        """Write :meth:`to_table` to CSV/TSV (delimiter inferred from suffix)."""
+        """Write :meth:`to_table` to the file ``path``, CSV or TSV by its suffix."""
         import csv
         from pathlib import Path as _Path
 
@@ -1471,8 +1489,9 @@ class SeriesResult(Base):
             for row in rows:
                 w.writerow(["" if v is None else v for v in row])
 
-    def plot(self, paths: list[str] | str, *, path=None, **kw):
-        """Plot one or more trajectories against the series axis."""
+    def plot(self, paths: list[str] | str, *, path: str | Path | None = None, **kw):
+        """Plot the trajectories at the parameter dot-paths ``paths`` against
+        the series axis, writing the figure to the file ``path`` when given."""
         from ..viz.plots import plot_trajectory
 
         return plot_trajectory(self, paths, path=path, **kw)
@@ -1699,7 +1718,7 @@ class SeriesResult(Base):
                 # pair did not determine the path.  Naming only the first
                 # tells a caller who already ran it to run it again.
                 lines.append("    steps: none re-measured cold — "
-                             "fit(verify_steps=k) refits the k largest, or "
+                             "fit(verify_steps=k) refits the k largest pairs, or "
                              "their cold pair did not determine the path")
             else:
                 lines.append(f"    steps: {len(verified)} re-measured cold")
