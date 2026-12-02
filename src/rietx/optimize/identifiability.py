@@ -45,7 +45,7 @@ import numpy as np
 
 from ..schemas.results import CorrelationPair, ExchangeRow, SoftMode
 from . import lapack
-from .statistics import block_projection_r2, column_norms
+from .statistics import _is_blocked, block_projection_r2, column_norms
 
 #: how many worst-|ρ| pairs the carrier keeps — a size cap, not a judgment
 #: threshold (the report decides where comment starts)
@@ -145,17 +145,37 @@ def soft_modes(jac: np.ndarray, free_paths: list[str],
     carried as spurious null directions.  The eigenvector sign is
     canonicalised (largest component positive) so serialized loadings are
     stable run to run.
+
+    A joint fit's :class:`~rietx.optimize.blocked.BlockJacobian` (WP-1325) is
+    read block by block, never made dense: its columns are normalised in
+    every block, and the Gram is the blocks' products scattered onto θ's
+    columns, the matrix the dense branch forms (WP-2028, the joint screens).
     """
-    J = np.asarray(jac, dtype=np.float64)
-    if J.ndim != 2 or J.shape[1] != len(free_paths):
-        return []
-    # a tiny column is live, and squaring it would call it zero (WP-1463)
-    norms = column_norms(J)
-    keep = np.nonzero(norms > 0.0)[0]
-    if len(keep) < 2:
-        return []
-    Jn = J[:, keep] / norms[keep]
-    gram = Jn.T @ Jn
+    if _is_blocked(jac):
+        from .blocked import column_norms as blocked_column_norms
+
+        if jac.shape[1] != len(free_paths):
+            return []
+        norms = blocked_column_norms(jac)
+        keep = np.nonzero(norms > 0.0)[0]
+        if len(keep) < 2:
+            return []
+        unit = np.zeros(jac.shape[1], dtype=np.float64)
+        unit[keep] = 1.0 / norms[keep]
+        full, _ = jac.scaled_columns(unit).normal_equations(
+            np.zeros(jac.shape[0], dtype=np.float64))
+        gram = full[np.ix_(keep, keep)]
+    else:
+        J = np.asarray(jac, dtype=np.float64)
+        if J.ndim != 2 or J.shape[1] != len(free_paths):
+            return []
+        # a tiny column is live, and squaring it would call it zero (WP-1463)
+        norms = column_norms(J)
+        keep = np.nonzero(norms > 0.0)[0]
+        if len(keep) < 2:
+            return []
+        Jn = J[:, keep] / norms[keep]
+        gram = Jn.T @ Jn
     gram = 0.5 * (gram + gram.T)
     eigvals, eigvecs = lapack.eigh(gram)
     out = []
@@ -171,6 +191,33 @@ def soft_modes(jac: np.ndarray, free_paths: list[str],
     return out
 
 
+def _without_intensity_block(J: np.ndarray, n_table: int,
+                             cols: list[int]) -> np.ndarray:
+    """Columns ``cols`` of a Pawley Jacobian, less their projection on the
+    intensity block (every column from ``n_table`` on).
+
+    The block is banded, each intensity reaching only its own peak's window,
+    so its normal matrix is factored sparse; a dense least squares on
+    1 668 columns (11-BM NAC) would cost more than the solve's last step.
+    The restraint rows are part of the block's columns, as in the solve.
+    They do not reach a split between two phases' coincident lines, which
+    carries no rows, nor a phase given none for the stage; a split near
+    exact coincidence leaves the matrix near-singular there, and only an
+    exactly singular one falls back to the dense least squares.
+    """
+    import scipy.sparse as sp
+    from scipy.sparse.linalg import splu
+
+    block = sp.csc_matrix(J[:, n_table:])
+    C = J[:, cols]
+    rhs = np.asarray(block.T @ C)
+    try:
+        beta = splu((block.T @ block).tocsc()).solve(rhs)
+    except RuntimeError:                      # an exactly singular block
+        beta, *_ = lapack.lstsq(block.toarray(), C, rcond=None)
+    return C - np.asarray(block @ beta)
+
+
 def exchangeability_scan(model, table) -> list[ExchangeRow]:
     """Project every held candidate's column onto the fitted span.
 
@@ -184,19 +231,21 @@ def exchangeability_scan(model, table) -> list[ExchangeRow]:
     column is unsupported falls back per column inside ``_make_jacobian``,
     which is the FD fallback the WP names.
 
-    Skipped entirely (empty list) in Pawley mode: there θ is
-    ``[table | per-hkl intensities]`` and the fitted span includes the
-    intensity block, which the table-only vector this scan evaluates cannot
-    represent — a row measured against the wrong span would be worse than no
-    row.
+    **In Pawley mode the fitted span includes the intensity block** (WP-2062).
+    θ is ``[table | per-hkl intensities]``, so the Jacobian is evaluated at
+    the converged intensities too, and each candidate is projected onto the
+    free table columns *and* every intensity column, the span the solve
+    actually moved in.  A candidate the intensities can imitate (a profile
+    width against a block that rescales every peak) reads as exchangeable
+    there, which it is.  ``partners`` names table paths only: an intensity
+    column has no path, and its loading is a nuisance the projection absorbs.
     """
     from ..refine import mode_fixed_path
     from .least_squares import _make_jacobian
 
-    if model.pawley is not None:
-        return []
     free_before = list(table.free_paths)
-    if not free_before:
+    pawley = model.pawley
+    if not free_before and pawley is None:
         return []
     candidates = [
         e.path for e in table.entries
@@ -218,25 +267,50 @@ def exchangeability_scan(model, table) -> list[ExchangeRow]:
         if not candidates:
             return []
         paths = list(table.free_paths)
-        J = np.asarray(_make_jacobian(model, table)(table.x0()))
+        x = table.x0()
+        if pawley is not None:
+            x = np.concatenate([x, model.pawley_x0()])
+        J = np.asarray(_make_jacobian(model, table)(x))
         free_idx = [paths.index(p) for p in free_before]
-        r2 = block_projection_r2(
-            J, free_idx, [(paths.index(c), c) for c in candidates])
-        Jf = J[:, free_idx]
+        cand_idx = [paths.index(c) for c in candidates]
+        f_norms = column_norms(J[:, free_idx])
+        if pawley is None:
+            Jt, t_free, t_cand = J, free_idx, cand_idx
+        else:
+            # the intensity block, projected out of every column the scan
+            # reads (Frisch-Waugh): the regression on the whole fitted span
+            # is then the regression of what is left on the free table columns
+            Jt = _without_intensity_block(J, len(paths), free_idx + cand_idx)
+            t_free = list(range(len(free_idx)))
+            t_cand = list(range(len(free_idx), len(free_idx) + len(cand_idx)))
+        targets = [(t_cand[i], c) for i, c in enumerate(candidates)]
+        # a non-finite target is skipped, as ``block_projection_r2`` skips one
+        r2 = (block_projection_r2(Jt, t_free, targets) if t_free
+              else {c: 0.0 for (j, c) in targets
+                    if np.any(Jt[:, j]) and np.all(np.isfinite(Jt[:, j]))})
+        if pawley is not None:
+            # R² on the whole span = 1 − (1 − R²_left)·|left|²/|column|²
+            left = column_norms(Jt[:, t_cand]) ** 2
+            whole = column_norms(J[:, cand_idx]) ** 2
+            r2 = {c: float(1.0 - (1.0 - r2[c]) * left[i] / whole[i])
+                  for i, c in enumerate(candidates)
+                  if c in r2 and np.isfinite(whole[i]) and whole[i] > 0
+                  and np.isfinite(left[i])}
+        Jf = Jt[:, t_free]
         # ``block_projection_r2`` keeps a tiny target column (WP-1463), so its
         # norm must not square to zero here either, or the loading divides by 0
-        f_norms = column_norms(Jf)
         rows = []
-        for c in candidates:
+        for i, c in enumerate(candidates):
             if c not in r2:      # zero-norm column: no information either way
                 continue
-            jc = J[:, paths.index(c)]
-            beta, *_ = lapack.lstsq(Jf, jc, rcond=None)
-            c_norm = float(column_norms(jc[:, None])[0])
-            loading = beta * f_norms / c_norm
-            partners = {free_before[i]: float(loading[i])
-                        for i in range(len(free_before))
-                        if abs(loading[i]) >= EXCHANGE_MIN_LOADING}
+            partners = {}
+            if t_free:
+                beta, *_ = lapack.lstsq(Jf, Jt[:, t_cand[i]], rcond=None)
+                c_norm = float(column_norms(J[:, cand_idx[i]][:, None])[0])
+                loading = beta * f_norms / c_norm
+                partners = {free_before[k]: float(loading[k])
+                            for k in range(len(free_before))
+                            if abs(loading[k]) >= EXCHANGE_MIN_LOADING}
             rows.append(ExchangeRow(held=c, r2=r2[c], partners=partners))
         return rows
     finally:

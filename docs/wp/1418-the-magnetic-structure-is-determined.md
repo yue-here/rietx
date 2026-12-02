@@ -1,6 +1,6 @@
 # WP-1418 — the magnetic structure is determined, not only stated
 
-Milestone: magnetic · Status: 🔄 2026-11-24 — M-6 and M-7 landed (PR #389), the #439 row (PR #449), M-7's frame fix (PR #536), #455's Gram path (PR #535) and basis fix (PR #532), #563's sign text (PR #564), M-9's verb `solve_magnetic` with its Part 1 section and skill rows (PR #592), #565's certificates part 1 (PR #582), #679's displacive group (PR #680), #607's operator-list check (PR #785), #608's domain count (PR #786), #565's certificates part 2 (PR #772), #724's `tie_to_parent` opt-in (PR #746), #565's certificates part 3 (PR #809), #820's first test made machine-independent (PR #829), #565's certificates part 4 (PR #853) and its follow-ups (PR #1228), #820's option (a) (PR #953), #565's certificates part 5 (PR #936), #458's recipe as a guide (PR #1074), the LaMnO₃ acceptance on real data (PR #1086), the `magnetic_structural` preset with `PLAN_FREES_NO_MOMENT` (PR #1204, `502316ac`, #1082), #1197's right-handed magnetic cell (PR #1296), M-8's K1a (PR #1549), its review follow-ups (PR #1703) and its in-stratum budget cut (PR #1732); M-8's K1b, M-9's `help.py` entries, Part 2 and the M-9 PNGs remain
+Milestone: magnetic · Status: 🔄 2026-12-02 — M-6 and M-7 landed (PR #389), the #439 row (PR #449), M-7's frame fix (PR #536), #455's Gram path (PR #535) and basis fix (PR #532), #563's sign text (PR #564), M-9's verb `solve_magnetic` with its Part 1 section and skill rows (PR #592), #565's certificates part 1 (PR #582), #679's displacive group (PR #680), #607's operator-list check (PR #785), #608's domain count (PR #786), #565's certificates part 2 (PR #772), #724's `tie_to_parent` opt-in (PR #746), #565's certificates part 3 (PR #809), #820's first test made machine-independent (PR #829), #565's certificates part 4 (PR #853) and its follow-ups (PR #1228), #820's option (a) (PR #953), #565's certificates part 5 (PR #936), #458's recipe as a guide (PR #1074), the LaMnO₃ acceptance on real data (PR #1086), the `magnetic_structural` preset with `PLAN_FREES_NO_MOMENT` (PR #1204, `502316ac`, #1082), #1197's right-handed magnetic cell (PR #1296), M-8's K1a (PR #1549), its review follow-ups (PR #1703), its in-stratum budget cut (PR #1732), #835's analytic chance level `kgrid_bound` (PR #1734) and #1424's record of every distinct minimum (PR #1726); M-8's K1b, M-9's `help.py` entries, Part 2 and the M-9 PNGs remain
 Depends on: PR #290's `crystallography.magnetic` (landed 2026-09-10);
 1326 (the k candidates) for the k-search rung; 1327 (the moment, the hold)
 for the determination verb. The irrep and isotropy rungs depend on nothing
@@ -125,6 +125,30 @@ MAGNDATA magCIF entries serve the round-trip and span tests with no pattern.
 
 ### Inherited
 
+- **2026-11-28, from the issue triage (#1851, a bug): the ≤ 64 denominator fence
+  on k holds for a float only.** Reproduced at `02341ffdb` on a `P 1` phase:
+  `propagation_vector=("0.3354", "0", "0")`, `("1677/5000", "0", "0")` and
+  `(Fraction(1677, 5000), 0, 0)` are each accepted and stored as
+  `('1677/5000', '0', '0')`; `(0.3354, 0, 0)` is refused. `_as_fraction`
+  (`crystallography/representation/irreps.py:214`) returns a `Fraction` as it
+  is and parses a `str` with `Fraction(value)`, and only the float branch
+  compares against `K_MAX_DENOMINATOR`. `Phase._canonical_k` and
+  `satellites.check_propagation_vector` both route through it. The code holds
+  two readings of what 64 fences. The float branch uses it to read a float as
+  a rational (`limit_denominator(64)` within `K_FLOAT_TOL`) and its message
+  ends "Pass an exact Fraction if the value is rational", which invites any
+  denominator. `as_propagation_vector`'s docstring and
+  `check_candidate_denominators` treat 64 as the commensurate fence for every
+  spelling. The reporter offers (a) refuse a string or `Fraction` past 64 as
+  the float is refused, and drop the invitation from the float message; (b)
+  sanction an exact rational past 64 as a commensurate approximant the caller
+  chose, documented, with the misuse test, deciding whether a decimal string
+  counts as exact; (c) route every spelling past 64 to the incommensurate rung
+  once it exists (WP-1993, #678). Rule 1's input paragraph bears on it: one
+  value, two spellings, two outcomes. Which option is a magnetic-path call
+  (`K_MAX_DENOMINATOR` already holds by Mike's ruling, WP-2006), so it is Mike's
+  under #1075, asked on the issue and not ruled here. No test passes a decimal
+  string or a large-denominator `Fraction` as k today.
 - **2026-11-19, from the issue triage (PR #1697; issue #1692): on co-sited magnetic atoms the support
   test reads Σ occ·f·m, not each modulus. Ruled by Mike on #1692 (2026-11-18), a magnetic-path
   call under #1075.** Decided 2026-11-18 (Mike): at a position shared by co-sited magnetic
@@ -231,6 +255,18 @@ MAGNDATA magCIF entries serve the round-trip and span tests with no pattern.
   that gap is wide enough to pin a site assignment is still the open question. The nightly
   stays red on this row until the decision is made. Until then a green `full` job on this
   row is a coin toss, so it says nothing about a PR merged before it.
+
+  *2026-12-02, from the issue triage: ruled, part (b) landed, part (a) in PR #1726.* Ruled
+  by Mike on #1424 (2026-11-12): two starts of one class that end on different moduli within
+  `SOLVE_TIE_DELTA_BIC` of each other are a tie, reported as a set with |m₁ ± m₂| and no
+  site's modulus alone; converging each start first is optional. Part (b), the test asserting
+  |m₁ + m₂| and |m₁ − m₂|, landed as PR #1559 (`3e3af2024`, 2026-11-19), so the row is
+  `test_the_two_site_winner_measures_the_sum_and_difference` now. Part (a)'s first PR, the
+  record of every distinct minimum counted by moduli, is Mike's open PR #1726; the tie row
+  follows it as its own PR. The issue's other row (the neutron widths) was #1429's re-pin,
+  merged 2026-11-05. Checked at `e63ea4931`: the 2026-12-02 nightly `full` job (run
+  46780437168, `44603119a`) passed with no failure, 17 686 passed. The issue stays open for
+  part (a).
 
 - **2026-11-01, from [WP-1919](1919-maximal-subgroups-generated-from-the-operators.md)'s close: the maximal-subgroup list this WP wanted now exists.** `rietx.crystallography.representation.subgroups.maximal(group, kind, max_index)` returns every maximal t- and k-subgroup of a space group, each with its conjugacy class and its (P, p) checked exactly (PR #1189). `strategy/magnetic.py` `_maximal_subgroups` is still maximal only among the classes enumerated at the winner's k, so the descent audit can take its nuclear part from the new list. Wyckoff splittings come from `wyckoff_splitting(group, sub)` (PR #1239).
 
@@ -1021,6 +1057,79 @@ no magnetic model declared.
 - The full register with DOIs is issue #256's comment of 2026-09-06.
 
 ## Handover log
+
+### 2026-12-02 — the solve records every distinct minimum, counted by moduli (PR #1726)
+
+The magnetic solve's multi-start sweep now records each distinct minimum it reached, as `MagneticTrial.minima`. Two starts count as one minimum when every site's |m| agrees within `SOLVE_MINIMUM_MODULUS_SIGMA` (3) combined esds. This replaces `SOLVE_MINIMUM_RTOL`'s test on Rwp at 1e-4 relative, which two swapped site assignments pass alike. The pick does not change. The start with the lowest χ² still wins.
+
+*Done.* PR #1726 (Mike's, head `bc5b8733e`) merged as `b06cac273` on 2026-12-02. It is the first of the two PRs that #1424's ruling asks for, and it closes no issue. Issue #1424 stays open for the tie row, which follows as its own PR. M-9 stays unticked, so the WP stays 🔄. This entry was written by a ghostshift runner in a docs-only PR that changes WP files and the index.
+
+*Checked in review.* The review found the PR clear-cut at `539db4fe0`, the head where the new audit row carries Mike's ruling of 2026-11-25. The full suite on `1de819f09` gave 17 497 passed. The targeted files on the merge with `5e8e6a558` gave 686 passed. `tests.reader_output` reported no change.
+
+*Overlap.* WP-2017's row L still names `SOLVE_MINIMUM_RTOL`, which this PR deleted. The row moves onto the moduli constant in Mike's own PR #1577, which also patches the deleted constant in a test and so needs a rebase over this merge. WP-2017 is left unedited here.
+
+*Next.* The tie row: a warning when two assignments lie within `SOLVE_TIE_DELTA_BIC`, naming both and picking neither. Otherwise unchanged from the 2026-11-29 entry: K1b waits on #795's decisions 3 and 4.
+
+### 2026-11-29 — the k-search gets an analytic chance level, `kgrid_bound` (PR #1734)
+
+A k-grid search can now be given a chance level by arithmetic instead of 100 shuffled re-searches.
+`kgrid_bound` holds each stratum to a threshold such that the chance of any scored k reaching it is
+at most α, whatever the correlation between k (Boole's inequality). The bound itself takes 1-2 ms.
+Search plus bound runs 16-84× faster per pattern than search plus the 100-shuffle null, on 10-245
+peaks. The bound is conservative: under the shuffle's own null it sits 0.4-2.8 decades above the
+measured 99th percentile, furthest above with few peaks. Nothing compares a row with the threshold
+yet. That comparison is K1b's ranking.
+
+*Done.* PR #1734 (outside contributor, reviewed head `211dc063a`, merged head `d9e83aa69`) merged
+as `f8ebb95b0` on 2026-11-28 (23:51 UTC). It refers to #835 and #795 and closes no issue. It adds
+`kgrid_bound(scores, *, alpha, weighting)`, which returns a `KBound` record with no defaults on
+`alpha` or `weighting`. It adds `exclude=` to `score_kvector` and `score_kgrid`, which takes each
+peak's match probability over the allowed part of its band. The default `()` is main's statistic,
+bit for bit. It adds `kgrid_null(..., exclude_in_score=)`. `tests.audit_delta` showed three tier
+`caller` rows and the `kgrid_bound` seat, and nothing at `unaudited`. M-8 stays unticked, so the WP
+stays 🔄. This entry was written by a ghostshift runner in PR #1894, which changes only WP files,
+the index and the v1.13 record.
+
+*Checked in review.* Round 2 compared the merged trees. They differed only in the conflict
+resolution with #1732: `exclude=pairs` beside `_grid_step(...)`, and both PRs' audit rows kept.
+The previous entry asked whether the bound counts a stratum cut part-way. On the merged tree a
+search on `P n m a` at denominator 8, with `_CHUNK` = 7, stopped the general stratum after 14 of
+its 27 points. `kgrid_bound` counted 14 for that stratum and N = 111, the rows scored. Σ nₛ·10^(−tₛ)
+came to 0.05 at α = 0.05 under both weightings. So the bound holds over a partial stratum.
+
+*Measured* (the PR's arms, CW-neutron synthetic `P n m a`, α = 0.01, 2 000 lists a cell). Under
+the local null the bound guarantees, at most 11 of 2 000 lists crossed (0.55 %, nominal 1 %).
+That count was on main's statistic, and with `exclude` the most was 7. Under the shuffle's global
+null, the 99th percentile of the grid maximum was 3.78, 4.52, 5.14 and 6.12 at 4, 6, 10 and 25
+peaks, against the flat bound's 6.56. Every planted-k arm was returned on 40 of 40 or 20 of 20
+lists under both weightings, matching the shuffle level. #835's own form (a Poisson-binomial tail
+at α / N_eff) was crossed by 5.0 % of shuffled 10-peak lists on the 1/64 grid against a nominal
+1 %.
+
+*Measured* (the review's gates). On the merged tree over main `917b74174`,
+`test_indexing_kvector`, `test_satellites`, `test_audit_table`, `test_audit_delta`,
+`test_docs_consistency`, `test_manual_api` and `test_help` gave 290 passed in 48 s. PR #1734 was
+then stacked with #1587, #1706, #1738, #1700 and #1401 onto main `d240a039e` (stack
+`c76533908`). The fast suite gave 16 066 passed, 467 skipped, 30 xfailed and 0 failed, in about
+9 min. The slow tier gave 967 passed, 25 skipped, 19 xfailed, 1 xpassed and 0 failed, in about
+27 min. All runs were on macOS arm64, Python 3.12, `[dev]` without jax, under the suite lock.
+PR #1401 was in that stack and is not merged. It touches docs and tests only.
+
+*Open, Michael's under #1075.*
+1. Whether #1734 settles #835. Its bound departs from the form #835 proposed, and #835 stays open.
+2. The PR's placement question: should `KBound` also carry a per-row "crosses" flag? The PR asked
+   it of Yue, and the review read it as a magnetic-path call. Nobody ruled it. The PR merged
+   without the flag, as drafted. The review's reading of the conventions agreed: `KNull` already
+   leaves its percentile to the caller.
+3. The weighting (`flat` or `stratum`) and the α a verdict reads. Both belong to K1b's ranking,
+   with their own audit rows.
+
+*Follow-up, not blocking.* A test of `kgrid_bound` on a search cut inside a stratum, in the shape
+of the review's probe above.
+
+*Next.* K1b: the ranking reads the bound, with α and the weighting as its rows. It still waits
+on #795's decisions 3 and 4. The 2026-11-24 entry's follow-up stands: `denominators` lacks a cut
+stratum's denominator.
 
 ### 2026-11-24 — K1a's budget now stops a search inside a stratum (PR #1732)
 

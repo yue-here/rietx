@@ -1248,6 +1248,12 @@
     margin-right: 0.08em;
   }
 
+  /* the subscript drops below the baseline and adds nothing to the line's
+     height, so a symbol alone on a button sits where its neighbours do */
+  .sg sub {
+    line-height: 0;
+  }
+
   .sg .bar {
     text-decoration: overline;
   }
