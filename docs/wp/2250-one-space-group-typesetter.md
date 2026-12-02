@@ -114,10 +114,11 @@ No flag, threshold or automatic action. The change is a refactor of display code
   functions and the kept one.
 - [x] `typesetSpaceGroup` takes `mergeItalics`; `SpaceGroup.svelte` calls it; `symbolTokens`
   and its tests go; the dist is rebuilt.
-- [ ] Before and after screenshots of every place in the table, compared pixel for pixel, and
+- [x] Before and after screenshots of every place in the table, compared pixel for pixel, and
   screenshots of each disagreement for the maintainer.
-- [ ] The milestone record's owed item is closed, and the three questions are recorded here.
-- [ ] Skill: none. No agent driving rietx reads the GUI's typesetting.
+- [x] The milestone record's owed item is rewritten to the three questions, which are recorded
+  below.
+- [x] Skill: none. No agent driving rietx reads the GUI's typesetting.
 
 ## Acceptance
 
@@ -132,6 +133,30 @@ The browser comparison reports zero differing pixels at every place in the table
 ## References
 
 The maintainer's typesetting rulings of 2026-11-06 to 11-08, restated in WP-2126 and WP-2131.
+
+## Questions for the maintainer
+
+Three visual questions, each sent by the rule that visual questions go to the maintainer
+(gui/STYLE.md). Nothing waits on them: each place draws as it did. The pictures are in
+[2250-screenshots/](2250-screenshots/): each is the whole window with the symbol boxed in red,
+and the symbol's row at 4x below it.
+
+1. **One italic run, or one per word?** `Pm3̄m`'s letters are one italic run in both
+   Parameters headers (`q1-header-today.png`, `q1-header-next.png`). They are one run per word
+   on the start screen and in the New project dialog (`q1-start-next.png`,
+   `q1-newproject-today.png`), and in the Judge step (`q1-judge-next.png`). In the start screen's
+   face the difference is a fraction of a pixel of kerning. In the Judge step each run carries a
+   0.08 em right margin, so `P` and `m` stand about 1 px apart. *Lean: one run everywhere, as
+   print sets a symbol. The ruling deletes `mergeItalics`.*
+2. **Where the setting goes.** `R -3 c:H` ends in `:H` set small in the serif face in the
+   headers (`q2-header-next.png`). On the start screen and in the New project dialog it is `:H`
+   in the muted colour and the window's sans face (`q2-start-next.png`). Your rulings say both
+   "kept, small, after the symbol" (2026-11-07, WP-2126) and "beside the symbol rather than
+   typeset" (2026-11-08, WP-2131). *Lean: small in the serif face, the 11-07 form.*
+3. **One `.sg` look.** Four stylesheets draw the symbol (Context, item 3). They differ in how the
+   bar sits over a rotoinversion (a drawn rule against an overline), in letter spacing and in
+   the subscript's size. One component with one sheet would follow from questions 1 and 2, and
+   needs your pick of the bar and the spacing from the pictures above. *No lean.*
 
 ## Handover log
 

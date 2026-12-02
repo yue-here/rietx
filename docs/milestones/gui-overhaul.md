@@ -241,9 +241,10 @@ rebuild piece that touches it, or a WP of its own.
   (WP-2126's follow-up).
 - No group toggle in the Parameters panel shows which plan stage frees it. WP-2126 left the
   badges to the Plan tab and WP-2127 left them to the panel. R2 draws them.
-- `gui/src/lib/spacegroup.ts:typesetSpaceGroup` (WP-2126) and
-  `gui/src/lib/symmetry.ts:symbolTokens` (WP-2131) typeset a space-group symbol by the same
-  rules into two token types. One should go.
+- A typeset space group is drawn three ways: in one italic run or one per word, with the setting
+  small in the serif face or muted after it, and under four `.sg` stylesheets. WP-2250 left one
+  typesetter, `gui/src/lib/spacegroup.ts:typesetSpaceGroup`, and kept each place's drawing.
+  Its questions 1-3 wait on the maintainer, and one `.sg` look follows his answer.
 - The Plan tab adds a glob by typing it. The prototype's grouped picker ("Cell (2)", "All Biso")
   and its "never freed" row both need the refinable set, which `GET /api/plan/resolve` does not
   serve. Its "Save as new plan…" needs a store for named plans, and rietx keeps one plan per
