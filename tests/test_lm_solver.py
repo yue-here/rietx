@@ -420,7 +420,10 @@ def test_an_interior_row_keeps_the_step_off_a_face_the_residual_has_a_cusp_on():
     for interior in (False, True):
         fit = out[interior, _STRAIN_TANGENT_FLOOR]
         assert 2.0 * fit.cost == pytest.approx(0.494625752167, rel=1e-9)
-        assert fit.x[0] - fit.x[1] >= 0.0
+        # The minimum is on the face, so the landing reads a rounding either
+        # side of it: py3.14 on Linux ended at −2.2e-16.  ``violated`` is the
+        # solver's own reading of "on the face", not a strict sign.
+        assert not row.violated(fit.x).any()
 
 
 def test_an_interior_row_changes_only_its_own_floor():
