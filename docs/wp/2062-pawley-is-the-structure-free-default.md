@@ -1,6 +1,6 @@
 # WP-2062 — Pawley is the structure-free default
 
-Milestone: unscheduled · Status: 🔄 2026-12-02 — Pawley's bug tasks done (PR #1927 then PR PRNUM, stacked); a first-stage phase-support check, then sites A2, B1, B2, the rest of C and the rename remain
+Milestone: unscheduled · Status: 🔄 2026-12-02 — Pawley's bug tasks done (PR #1927 then PR #1951, stacked); a first-stage phase-support check, then sites A2, B1, B2, the rest of C and the rename remain
 Track: What fires, and what stays silent
 Depends on: 2011 (the indexer's validation, built provisionally as Pawley); 2311 (the unit dependence, its first bug task); 1910 soft (the extinction screen's fits)
 Priority: P2 2026-11-26 — WP-2311 fixed the unit dependence and left decision 0 standing, so its remaining bug tasks come next; A1 already sends every `index_pattern` user through Pawley
@@ -666,7 +666,7 @@ member often sat at zero. The fit now names those reflections and says their sum
 neither phase. The flat starting intensity's floor of one count now has an audit row and a
 test, measured on three patterns. Nothing in a Rietveld fit changed.
 The sites themselves (A2's prefit, B1, B2, the rest of C) and the rename are untouched. This
-PR is stacked on #1927 and merges after it.
+PR, #1951, is stacked on #1927 and merges after it.
 
 *Done.* `8afb12482` (the Hamilton-count item ticked: WP-2076 did it, PR #1460), `31f7266a5`
 (the exchange scan and `compare_rivals` in Pawley), `fca1e948b` (the flat start's floor lifted
