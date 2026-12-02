@@ -1,6 +1,6 @@
 # WP-2317 — a large cell fits as fast as its reflections allow: the case, the bar, and the rulings in the way
 
-Milestone: unscheduled · Status: 🔄 2026-12-02 — the cone-crawl fix merged (#1944); reading the unshortened step in the shift test changes no stop; how an S esd on the cone's face is reported waits on the maintainer (PR PRNUM); the early-stop branch (R10) re-measures on top of it; R9 ruled C, reducing to A; R0, R2, R3 and R5-R7 ruled, R4 unruled; the joint re-solve, jax and R6's record field open
+Milestone: unscheduled · Status: 🔄 2026-12-02 — the cone-crawl fix merged (#1944); reading the unshortened step in the shift test changes no stop; how an S esd on the cone's face is reported waits on the maintainer (PR #1953); the early-stop branch (R10) re-measures on top of it; R9 ruled C, reducing to A; R0, R2, R3 and R5-R7 ruled, R4 unruled; the joint re-solve, jax and R6's record field open
 Track: A large cell
 Depends on: —
 Priority: P2 2026-11-27 — the scoping WP of a track the maintainer opened for a user at the wall (slowdowns on a large cell); 2314, 2315 and 2316 read its case, its bar and its rulings
@@ -771,7 +771,7 @@ what it costs here.
 
 ## Handover log
 
-### 2026-12-02 — the shift test's shortened step stops no fit early; an S esd on the cone's face is set by the floor on two fits, and how to report it goes to the maintainer (esd runner; PR PRNUM)
+### 2026-12-02 — the shift test's shortened step stops no fit early; an S esd on the cone's face is set by the floor on two fits, and how to report it goes to the maintainer (esd runner; PR #1953)
 
 Two follow-ups from the cone-crawl fix (#1944) were measured on its
 gate fits. Neither changes code. The shift test reads the step that the
