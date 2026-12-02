@@ -46,6 +46,7 @@ vi.mock("../api", () => ({
 }));
 
 import Report from "./Report.svelte";
+import { followApplied, type Applied } from "../lib/report";
 
 let app: any = null;
 
@@ -151,18 +152,18 @@ describe("the Report tab", () => {
     expect(document.querySelector(".toast")).toBeNull();
   });
 
-  it("drops the toast once the head moves past the applied run", async () => {
-    const { props } = open();
+  it("keeps a refusal apart from the report's own load", async () => {
+    const { props } = open({ onapply: async () => { throw new Error("vetoed by the engine"); } });
     await settle();
     [...document.querySelectorAll<HTMLButtonElement>(".action button")]
       .find((b) => b.textContent === "Apply")!.click();
     await settle();
+    expect(document.body.textContent).toContain("vetoed by the engine");
+    // a reload at a new head leaves the refusal standing
     props.head = "n0005";
     await settle();
-    expect(document.querySelector(".toast")).not.toBeNull();
-    props.head = "n0006";
-    await settle();
-    expect(document.querySelector(".toast")).toBeNull();
+    expect(report).toHaveBeenCalledTimes(2);
+    expect(document.body.textContent).toContain("vetoed by the engine");
   });
 
   it("frames a region at its padded window", async () => {
@@ -173,5 +174,28 @@ describe("the Report tab", () => {
     const [lo, hi] = calls.framed[0];
     expect(lo).toBeCloseTo(19.3);
     expect(hi).toBeCloseTo(22.7);
+  });
+});
+
+describe("the applied toast follows the head (followApplied)", () => {
+  const A: Applied = { kind: "refine_zero_shift", chi2_before: 120, predicted: 16.19,
+                       undo: "n0004", after: null, ran: false };
+
+  it("takes the run's node as its own, and goes once the head moves past it", () => {
+    const running = followApplied(A, "n0004", true)!;
+    expect(running.ran).toBe(true);
+    const ended = followApplied(running, "n0005", false)!;
+    expect(ended.after).toBe("n0005");
+    expect(followApplied(ended, "n0005", false)).toBe(ended);
+    expect(followApplied(ended, "n0006", false)).toBeNull();
+  });
+
+  it("goes when the run ended where it started: cancelled, with nothing to undo", () => {
+    const running = followApplied(A, "n0004", true)!;
+    expect(followApplied(running, "n0004", false)).toBeNull();
+  });
+
+  it("waits, before the run is seen in flight", () => {
+    expect(followApplied(A, "n0004", false)).toBe(A);
   });
 });

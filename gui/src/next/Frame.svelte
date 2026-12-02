@@ -37,6 +37,7 @@
   import { FALLBACK_FWHM_DEG, type PreviewAnswer, type RangeContext } from "../lib/interactive";
   import { isShortcutTarget, type Command } from "../lib/palette";
   import { peakWindows, widestFwhm } from "../lib/peakwin";
+  import { followApplied, type Applied } from "../lib/report";
   import Splitter from "../panels/Splitter.svelte";
   import { FRAME_MIN, FRAME_MIN_HEIGHT, frameStacks } from "../lib/resize";
   import { modifier, runWords, toggleTitle } from "../lib/statusbar";
@@ -230,6 +231,10 @@
    *  task 7a), null showing it all; kept here, so a tab switch keeps it */
   let seriesZoom = $state.raw<[number, number] | null>(null);
   let frameAt = $state.raw<{ two_theta: number; seq: number; span?: number } | null>(null);
+  /** the Report tab's applied suggestion (WP-2247), held here as today's
+   *  `App.svelte` holds it: the tab unmounts when the bottom panel closes,
+   *  and the toast with its Undo must outlive that */
+  let applied = $state.raw<Applied | null>(null);
 
   /** The model panel's width and the bottom panel's height, session-local
    *  until a later piece keeps them with the project (inventory row 251). */
@@ -378,7 +383,9 @@
    * stage the route ran, which only its answer names.
    */
   async function applySuggestion(kind: string, paths: string[], text: string): Promise<any> {
-    if (busy || !project) return null;
+    // as `runStage`: a Refine still applying its edits has not started its
+    // run yet, so `busy` alone would let this stage race it to the route
+    if (refining || applying || busy || !project) return null;
     const line = write({ ...makeLine("call", text, serverScript(text)), run: true });
     try {
       const payload = await api.applyAction(kind, paths);
@@ -396,6 +403,13 @@
       throw error;
     }
   }
+
+  // the applied toast follows the head and the run while the Report tab is
+  // unmounted too (`followApplied`)
+  $effect(() => {
+    const next = followApplied(applied, head, busy);
+    if (next !== applied) applied = next;
+  });
 
   /** The Report's regions and peaks frame a 2θ window on the Pattern graph,
    *  bringing the graph forward first: the request waits a tick so a graph
@@ -540,6 +554,8 @@
     peaksPayload = null;
     selectedPeak = null;
     frameAt = null;
+    // another project's applied suggestion: its Undo names a node of that one
+    applied = null;
     // the Fit and Index steps hand these up from panels `opens` starts over
     candidateLines = null;
     fitGroups = { groups: [], focused: null, total: 0 };
@@ -1420,7 +1436,7 @@
         <!-- keyed on the project, as History is: a head id names a node of
              one project only -->
         {#key opens}
-          <Report {head} {busy} {say} shown={bottomTab === "report"}
+          <Report {head} {busy} {say} bind:applied shown={bottomTab === "report"}
             chi2={result?.statistics?.chi2 ?? null} diagnostics={result?.diagnostics ?? []}
             onapply={applySuggestion} onframe={frameWindow} onmoved={structureMoved} />
         {/key}

@@ -23,7 +23,7 @@
   import Help from "../Help.svelte";
   import {
     actionRows, diagnosticTone, headline, orderDiagnostics, predictionNote,
-    underNote, worstRegions, zoomWindow, type FitDiagnostic,
+    underNote, worstRegions, zoomWindow, type Applied, type FitDiagnostic,
   } from "../lib/report";
   import { num } from "../lib/table";
   import type { LineKind } from "./console";
@@ -34,6 +34,7 @@
     shown = true,
     chi2 = null,
     diagnostics = [],
+    applied = $bindable(null),
     say = (_kind: LineKind, _text: string) => {},
     onapply = async (_kind: string, _paths: string[], _call: string): Promise<any> => null,
     onframe = (_lo: number, _hi: number) => {},
@@ -47,6 +48,10 @@
     chi2?: number | null;
     /** the result's own diagnostics (`/api/result`), which the frame holds */
     diagnostics?: FitDiagnostic[];
+    /** the applied suggestion, until it is undone or dismissed. The frame
+     *  holds it and follows the head (`followApplied`), so closing the
+     *  bottom panel, which unmounts this tab, keeps the toast and its Undo */
+    applied?: Applied | null;
     say?: (kind: LineKind, text: string) => void;
     /** start the suggestion's stage under its call in the Console; resolves
      *  to the route's answer, or throws its refusal */
@@ -60,16 +65,17 @@
   let report = $state.raw<any>(null);
   let arms = $state.raw<any[]>([]);
   let empty = $state(false);
-  let error = $state("");
+  /** the report's load error and a verb's refusal (Apply, Undo) are two
+   *  fields (gui/CLAUDE.md, WP-1014): a reload never clears a refusal */
+  let loadError = $state("");
+  let refusal = $state("");
   /** the head the report on screen was read at */
   let readAt: string | null | undefined = undefined;
+  /** bumped per read, so an answer overtaken by a later read is dropped
+   *  (gui/CLAUDE.md, WP-1215) */
+  let loadSeq = 0;
   /** the Advanced disclosure, kept across a reload (STYLE § Components) */
   let advanced = $state(false);
-
-  /** The applied suggestion, until it is undone or dismissed: the node to go
-   *  back to, the χ² it was applied at and the head its run ended on. */
-  let applied = $state<{ kind: string; chi2_before: number; predicted: number | null;
-                         undo: string; after: string | null } | null>(null);
 
   const h = $derived(report ? headline(report) : null);
   const rows = $derived(report ? actionRows(report.suggested_actions ?? [], arms) : []);
@@ -91,33 +97,26 @@
     void load(at);
   });
 
-  // the applied toast follows the head: the run's own node is its "after";
-  // any later move (another refine, a checkout) ends what Undo would mean
-  $effect(() => {
-    const at = head, running = busy;
-    const a = applied;
-    if (!a || running || at === a.undo) return;
-    if (a.after === null) applied = { ...a, after: at };
-    else if (at !== a.after) applied = null;
-  });
-
   async function load(at: string | null) {
     readAt = at;
+    const mine = ++loadSeq;
     try {
       const payload = await api.report();
+      if (mine !== loadSeq) return;
       report = payload.report;
       arms = payload.apply ?? [];
       empty = false;
-      error = "";
+      loadError = "";
     } catch (exc) {
+      if (mine !== loadSeq) return;
       if (exc instanceof ApiError && exc.empty) {
         report = null;
         empty = true;
-        error = "";
+        loadError = "";
       } else if (exc instanceof ApiError && exc.busy) {
         readAt = undefined;
       } else {
-        error = (exc as Error).message;
+        loadError = (exc as Error).message;
       }
     }
   }
@@ -132,11 +131,12 @@
         predicted: payload.applied.expected_delta_chi2 ?? null,
         undo: payload.undo,
         after: null,
+        ran: false,
       };
-      error = "";
+      refusal = "";
     } catch (exc) {
       // ACTION_NOT_APPLICABLE carries the veto or the held reason verbatim
-      error = exc instanceof ApiError && exc.busy
+      refusal = exc instanceof ApiError && exc.busy
         ? "A run is in flight. Nothing can be applied until it ends."
         : (exc as Error).message;
     }
@@ -151,7 +151,7 @@
       applied = null;
       onmoved();
     } catch (exc) {
-      error = (exc as Error).message;
+      refusal = (exc as Error).message;
     }
   }
 
@@ -165,10 +165,14 @@
 
 <div class="rwrap">
 <div class="report">
-  {#if error}<p class="bad line1">{error}</p>{/if}
+  {#if refusal}<p class="bad line1">{refusal}</p>{/if}
+  {#if loadError}<p class="bad line1">{loadError}</p>{/if}
 
   {#if !report}
-    <p class="muted line1">{empty ? "No fit to report on yet." : error ? "" : "Loading the report…"}</p>
+    <!-- a checkout (Undo among them) clears the fit server-side, so the
+         empty state says how to get one back (today's panel's sentence) -->
+    <p class="muted line1">{empty ? "No fit to report on. After a checkout, refine again to get one."
+      : loadError ? "" : "Loading the report…"}</p>
   {:else}
     {@const hl = h!}
     <p class="summary">{report.summary}</p>
@@ -199,7 +203,8 @@
          server's (`full`, WP-2037): the errors, in full -->
     {#if fitDiagnostics.length}
       <h3>Fit diagnostics</h3>
-      {#each fitDiagnostics as d (d.code + d.message)}
+      <!-- keyed with the position: one code can repeat with one message -->
+      {#each fitDiagnostics as d, i (`${i}:${d.code}`)}
         {@const under = underNote(d)}
         <details class="fitdiag" open={d.full === true}>
           <summary>

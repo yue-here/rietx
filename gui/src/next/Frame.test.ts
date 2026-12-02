@@ -12,9 +12,13 @@ let run: any = { state: "idle", run: {} };
 let fit: any = null;
 const patchSettings = vi.fn(async (_ui: unknown) => ({}));
 const cancel = vi.fn(async () => ({ state: "cancelling", run: {} }));
-const report = vi.fn(async () => ({ report: {
+const report = vi.fn(async (): Promise<any> => ({ report: {
   summary: "One region holds most of the misfit.", rwp: 0.1, gof: 1.5, attribution: [],
   suggested_actions: [], regions: [], unmatched: [] }, apply: [] }));
+const applyAction = vi.fn(async (kind: string, _paths?: string[]) => ({
+  applied: { kind, expected_delta_chi2: 16.19, stage: { name: "zero" } },
+  api_call: 'ref.run_stage(Stage("zero"))', undo: "n0001", chi2_before: 90,
+  state: "running", run: {}, head: "n0001" }));
 
 vi.mock("../api", () => ({
   ApiError: class extends Error { code = ""; },
@@ -37,6 +41,7 @@ vi.mock("../api", () => ({
     examples: async () => ({ examples: [{ name: "fap", title: "Fluorapatite", built: false }] }),
     cancel: () => cancel(),
     report: () => report(),
+    applyAction: (kind: string, paths?: string[]) => applyAction(kind, paths),
     events: async () => ({ events: [] }),
     history: async () => ({ head: "n0001", n_nodes: 2, nodes: [
       { id: "n0000", parents: [], children: ["n0001"], label: "", created_utc: "2026-11-22T10:00:00+00:00",
@@ -202,6 +207,34 @@ describe("the Report tab (WP-2247)", () => {
     for (let i = 0; i < 16; i++) await tick();
     expect(current()).toBe("Console");
     expect(report).not.toHaveBeenCalled();
+  });
+
+  it("keeps the applied toast and its Undo when the panel closes and opens again", async () => {
+    fit = FIT;
+    report.mockImplementationOnce(async () => ({ report: {
+      summary: "The peaks lean one way.", rwp: 0.1, gof: 1.5, attribution: [], regions: [], unmatched: [],
+      suggested_actions: [{ kind: "refine_zero_shift", confidence: 0.8, rationale: "lean",
+        parameter_paths: ["instrument.zero"], alternatives: [], expected_delta_chi2: 16.19,
+        two_theta_range: null }] },
+      apply: [{ can_apply: true, how: "stage", api_call: 'ref.run_stage(Stage("zero"))', refusal: null }] }));
+    await boot();
+    const count = () => document.querySelector<HTMLButtonElement>(".statusbar button.findings")!;
+    count().click();
+    for (let i = 0; i < 16; i++) await tick();
+    flushSync();
+    [...panel()!.querySelectorAll<HTMLButtonElement>(".action button")]
+      .find((b) => b.textContent === "Apply")!.click();
+    for (let i = 0; i < 16; i++) await tick();
+    flushSync();
+    expect(applyAction).toHaveBeenCalledWith("refine_zero_shift", ["instrument.zero"]);
+    expect(panel()!.querySelector(".toast")).not.toBeNull();
+    count().click();
+    flushSync();
+    expect(panel()).toBeNull();
+    count().click();
+    for (let i = 0; i < 16; i++) await tick();
+    flushSync();
+    expect(panel()!.querySelector(".toast")?.textContent).toContain("refine_zero_shift");
   });
 
   it("is a palette command", async () => {
