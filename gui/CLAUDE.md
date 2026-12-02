@@ -220,7 +220,7 @@ rules in this section are listed in WP-2134 for the GUI style guide.
   root § Conventions). Regenerate with `python -m rietx.viz.theme > gui/src/tokens.css`,
   then rebuild. `app.css` imports it and keeps everything that is not a colour.
   `tests/test_gui_palette.py` holds the committed file equal to the emitter byte for byte.
-- **One token layer and nine registers; size, padding and radius belong to the register,
+- **One token layer and eleven registers; size, padding and radius belong to the register,
   never the call site** (WP-1201). A panel wanting a smaller button wants a different
   register. `lib/style.test.ts` fails on a panel declaring any of the three on a register,
   and on a `font-size` that is not a step of the scale.
@@ -236,6 +236,8 @@ rules in this section are listed in WP-2134 for the GUI style guide.
   | `.pick` | select this row: a button that gave up its box, because the row is the target |
   | `.link` | inline navigation, at the size of the line it sits in |
   | `.help` | an explanation one click away; the cursor is the whole mark |
+  | `.ib` | an icon button; `/next` draws it in `next/next.css` until the swap (WP-2246) |
+  | `.mbtn` | a menu button: a word and a chevron that open a menu; drawn in `next/next.css` (WP-2246) |
 
 - **Three type steps** (WP-1201): `--text` prose; `--text-sm` a control and everything on
   its row; `--text-xs` a chip and a section heading. Secondary is `.muted`, never a size.
