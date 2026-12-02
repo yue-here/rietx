@@ -1,6 +1,6 @@
 # WP-2245 — the Pattern graph's empty difference axis and its blank right margin
 
-Milestone: gui-overhaul · Status: 🔄 2026-11-24 — both fixes landed (PR #1822); two visual questions wait on the maintainer
+Milestone: gui-overhaul · Status: 🔄 2026-12-01 — both fixes landed (PR #1822); both questions ruled (an in-plot legend and a smaller legend to draw; the √ axis's foot labelled 0); tasks 4-6 build them
 Depends on: —
 Priority: P3 2026-11-24 — two defects on the graph every refinement opens on
 
@@ -53,10 +53,19 @@ No open WP owned the graph: WP-2216 built it and is closed, and the open GUI WPs
 - [x] 3. The `/next` plot area meets the legend gutter; a `/next` browser case; the dist
   rebuilt.
 - [x] Skill: none. The agent skill drives the Python API, never the GUI.
+- [ ] 4. Question 1 as ruled: below some pane width the legend moves into the plot and the
+  gutter's width goes to the data. Draw the width and the in-plot legend, whole window with the
+  region boxed, and bring them to the maintainer before building.
+- [ ] 5. Question 1's follow-up: the legend takes too much space at every width, so draw ways to
+  shrink it further and bring them to the maintainer. Each option must keep every phase's row
+  of reflection tick marks easy to tell apart. Yue expects more choices to come out of this
+  ("there will be some other choices too").
+- [ ] 6. Question 2 as ruled: label the foot 0. Change `decadeSplits` in both copies of
+  `rxplot.mjs`, with a browser case for the foot label.
 
 ## Questions
 
-For the maintainer, not settled here:
+For the maintainer, not settled here. Both are ruled (§ Rulings).
 
 1. **The gutter beside a lone label.** Before a fit, and through the series workflow, the
    gutter holds only "Observed", so 112 px of the pane stays blank beside the plot: 18 % of a
@@ -65,6 +74,49 @@ For the maintainer, not settled here:
 2. **The √ axis's floor label.** The √ axis labels 1 at its foot, where the value is all but
    zero, and skips 2 to 200 when the pattern reaches 10⁵ counts, so the foot reads "500, 1".
    Options: keep the prototype's rule; or label the foot 0.
+
+### Rulings
+
+- **Question 1, 2026-12-01, the maintainer: drop to an in-plot legend below some pane width**
+  (ruled by Yue on the 2026-12-01 questions page). A narrow pane gives the gutter's width to the
+  data, and the labels sit inside the plot. Keeping the ruled 112 px width and narrowing the
+  gutter to its longest label were the other options. Yue's note: "I think we should go
+  further: the legend does take up way too much space. We should be careful about this
+  though—I'd like to ensure that e.g. tickmarks can still be easily identified. there will be
+  some other choices too". Tasks 4 and 5 carry the ruling and the follow-up.
+- **Question 2, 2026-12-01, the maintainer: label the foot 0** (ruled by Yue 2026-12-01 (chat),
+  after the practice brief below). Keeping the prototype's 1 at the foot was the other option.
+  Grounds: every program and library read labels the foot of a √ axis 0. Task 6 carries it.
+
+### Question 2's practice brief (ruled 2026-12-01; practice survey 2026-12-01)
+
+The rows and sources are in `docs/practice.md` § The foot of a square-root intensity axis.
+
+*What practice does.* GSAS-II 5.8.4 plots √I itself, titles the plot "√I for …" and labels the
+axis "√Intensity", so its ticks are values of √I and the foot reads 0 (`GSASIIpwdplot.py`,
+read in the source). matplotlib's function scale, the documented way to draw a √ axis there,
+takes the linear axis's tick rule: evenly spaced data values, with 0 at the foot when the data
+starts at 0. d3's `scaleSqrt` does the same, since its ticks are the linear scale's ticks over
+the data range. WinPLOTR offers a SQRT y scale (its news file, June 2014), but how it labels was
+not found. Neither was TOPAS's or Profex's.
+
+*How settled.* Every program and library read labels the foot 0. None labels 1, 2 and 5 times
+each power of ten on a √ axis. That rule belongs to a log axis, where 1 is a real value and 0
+cannot be drawn. On a √ axis 0 is drawn like any other value.
+
+*Which option it supports.* Label the foot 0.
+
+*Recommendation: label the foot 0. A clear call.* The crux is what the reader takes from the
+lowest label. Under the prototype's rule a "1" sits 0.3 % of the axis height above 0 on a
+pattern reaching 10⁵ counts, so the label names a value the eye cannot tell from zero. Every
+source read puts 0 there. What would flip it: a √ axis whose foot is not 0, such as one zoomed
+to start above zero, where the lowest label should name the lowest value in view.
+
+Not in the question, and noted for the maintainer: the labels above the foot differ too.
+GSAS-II spaces them evenly in √I. matplotlib and d3 space them evenly in counts, which crowds
+them toward the top of a √ axis (0, 20000, 40000 and so on sit at 0, 45, 63, 77, 89 and 100 %
+of the height). The prototype's 1-2-5 rule spreads them more evenly on screen than those two
+libraries do. Only its foot label is in question.
 
 ## Acceptance
 
@@ -80,6 +132,14 @@ node --test tests/rxplot.test.mjs tests/watch_core.test.mjs tests/compare_core.t
 WP-2216 (the Pattern graph at `/next`), WP-1461 (the chart module), WP-2243's look of 2026-11-23.
 
 ## Handover log
+
+- **2026-12-01** (PR #1945, docs only) — Yue ruled question 2 in chat: the √ axis's foot is
+  labelled 0. Task 6 builds it.
+
+- **2026-12-01** (PR #1939, docs only) — Yue answered question 1 on the 2026-12-01 questions page:
+  the legend moves into the plot below some pane width, and the legend should shrink further while
+  each phase's tick marks stay easy to tell apart. Tasks 4 and 5 hold both, to be drawn before
+  they are built. Question 2 came back as "best practice?", and its brief now waits on him.
 
 - **2026-11-24** — both defects fixed; two visual questions wait on the maintainer (PR #1822)
 

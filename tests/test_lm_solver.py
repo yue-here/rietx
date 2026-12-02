@@ -314,7 +314,7 @@ def _collinear_pair():
 
 
 def _truncated_step(A, b, lam, x, lo, hi, inequalities, *, n_rows, scale=None,
-                    check=None, box_side=None):
+                    check=None, box_side=None, box_step=None):
     """The rule before WP-1938 D8, kept here as the counterfactual: the
     box-only step, projected off rows already on their face and shortened to
     99.5 % of the way to the first row it reaches."""
@@ -378,6 +378,66 @@ def test_the_step_reaches_a_face_where_truncation_stalls(monkeypatch):
         assert 2.0 * stalled.cost > 1.05 * s_star
 
 
+def test_an_interior_row_keeps_the_step_off_a_face_the_residual_has_a_cusp_on():
+    """WP-2317: a width going as √(row) has unbounded slope on the row's face.
+
+    The minimum, S 0.4946, sits on the face, approached along it.  With the
+    √'s own slope and a plain row, the exact step lands the first iterate on
+    the face at the wrong place, where the width's column is zero and the
+    model sees no way along: the fit stops ``exhausted_fp64`` 38 % above the
+    minimum, the Stephens cone's crawl in two parameters.  The slope read no
+    closer to the face than ``least_squares._STRAIN_TANGENT_FLOOR`` of the
+    block's largest |σ²| (floored at 1), the package's form, reaches the
+    minimum with a plain row and with an interior one.  The floor is what
+    this case needs; the interior row is measured on real fits (WP-2317).
+    """
+    def residual(t):
+        s2 = t[0] - t[1]
+        width = np.sqrt(s2) if s2 > 0 else 0.0
+        return np.array([3.0 * width, np.exp(0.5 * t[0]) - np.exp(0.5),
+                         0.3 * (t[1] ** 2 - 4.0), 0.1 * (t[0] + t[1] - 3.0)])
+
+    def jacobian(t, floor):
+        J = np.array([[0.0, 0.0], [0.5 * np.exp(0.5 * t[0]), 0.0],
+                      [0.0, 0.6 * t[1]], [0.1, 0.1]])
+        s2 = max(t[0] - t[1], floor * max(abs(t[0] - t[1]), 1.0))
+        if s2 > 0:
+            J[0] = 3.0 / (2.0 * np.sqrt(s2)) * np.array([1.0, -1.0])
+        return J
+
+    from rietx.optimize.least_squares import _STRAIN_TANGENT_FLOOR
+
+    inf = np.full(2, np.inf)
+    out = {}
+    arms = ((False, 0.0), (False, _STRAIN_TANGENT_FLOOR), (True, _STRAIN_TANGENT_FLOOR))
+    for interior, floor in arms:
+        row = lm.LinearInequality(T=np.array([[1.0, -1.0]]), c=np.array([0.0]),
+                                  label="cone", interior=interior)
+        out[interior, floor] = lm.minimize(residual, lambda t, f=floor: jacobian(t, f),
+                                    np.array([3.0, 0.5]), lo=-inf, hi=inf,
+                                    inequalities=[row], max_nfev=400)
+    assert 2.0 * out[False, 0.0].cost > 1.3 * 0.4946
+    for interior in (False, True):
+        fit = out[interior, _STRAIN_TANGENT_FLOOR]
+        assert 2.0 * fit.cost == pytest.approx(0.494625752167, rel=1e-9)
+        # The minimum is on the face, so the landing reads a rounding either
+        # side of it: py3.14 on Linux ended at −2.2e-16.  ``violated`` is the
+        # solver's own reading of "on the face", not a strict sign.
+        assert not row.violated(fit.x).any()
+
+
+def test_an_interior_row_changes_only_its_own_floor():
+    """An interior row changes only its own floor: a plain row's floor is
+    ``min(slack, 0)`` bit for bit, and the interior floor sits inside the face."""
+    T = np.array([[1.0, 0.0], [0.0, 1.0]])
+    plain = lm.LinearInequality(T=T, c=np.zeros(2), label="p")
+    inner = lm.LinearInequality(T=T, c=np.zeros(2), label="i", interior=True)
+    slack = np.array([2.0, -1e-3])
+    assert np.array_equal(plain.floor(slack), np.minimum(slack, 0.0))
+    assert inner.floor(slack)[0] == pytest.approx((1.0 - lm.INTERIOR_FRACTION) * 2.0)
+    assert inner.floor(slack)[1] == plain.floor(slack)[1]
+
+
 def test_a_step_that_crosses_no_row_is_the_box_step_bit_for_bit(monkeypatch):
     """WP-1938 D8 changes a step only where a row binds.  Every trial of a fit
     whose rows never bind is the bounded solve's step landed on its bounds,
@@ -410,6 +470,25 @@ def test_a_step_that_crosses_no_row_is_the_box_step_bit_for_bit(monkeypatch):
                           on_trial=lambda x, *rest: trials.append(x.copy()))
         assert out.n_bound_hits == 1 and out.n_truncated == 0 and trials
         assert all(np.array_equal(t, s) for t, s in zip(trials, steps))
+
+
+def test_an_interior_row_that_only_shortens_a_step_is_not_counted_as_holding_it():
+    """WP-2317: ``n_truncated`` feeds CONSTRAINT_ACTIVE, which tells a user
+    the answer sits on a face.  An interior row whose minimum is inside it,
+    0.4 from a start at 1, stops the first step at 0.5 and holds nothing.
+    One whose minimum is past the face, at −0.4, lands on it and counts."""
+    inf = np.full(1, np.inf)
+    out = {}
+    for target in (0.4, -0.4):
+        row = lm.LinearInequality(T=np.array([[1.0]]), c=np.array([0.0]),
+                                  label="cone", interior=True)
+        out[target] = lm.minimize(lambda t, a=target: np.array([t[0] - a]),
+                                  lambda t: np.array([[1.0]]), np.array([1.0]),
+                                  lo=-inf, hi=inf, inequalities=[row], max_nfev=50)
+    assert out[0.4].x[0] == pytest.approx(0.4, abs=1e-9)
+    assert out[0.4].n_truncated == 0
+    assert out[-0.4].x[0] == pytest.approx(0.0, abs=1e-12)
+    assert out[-0.4].n_truncated > 0
 
 
 def _kkt_rows(H, g, step, G, h):
