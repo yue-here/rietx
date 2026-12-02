@@ -1,6 +1,6 @@
 # WP-2238 — The decision machinery: fewer calls reach the maintainer, and each ruling is reused
 
-Milestone: unscheduled · Status: 🔄 2026-11-29 — routing rules applied; search constants and search defaults now close on a benchmark with the judge's approval; the register, the queue token, Rule 1's word and the printout cap are not built
+Milestone: unscheduled · Status: 🔄 2026-12-02 — claimed by @yue-here (part 2, the rulings register)
 Track: The repo's own process
 Depends on: 2009 soft (owns the rulebook cleanup this plan feeds)
 Priority: P2 2026-11-21 — the maintainer's attention is the scarcest resource in the workflow, and 11 settled calls were reversed in three weeks
