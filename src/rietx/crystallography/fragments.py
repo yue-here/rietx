@@ -682,7 +682,7 @@ SMILES_FORCE_FIELDS: tuple[str, ...] = ("mmff94", "uff")
 
 
 def _rdkit():
-    """RDKit's ``Chem`` and ``AllChem``, or the refusal naming the extra."""
+    """RDKit's ``Chem``, ``AllChem`` and ``rdBase``, or the refusal naming the extra."""
     from .._about import DIST_NAME
 
     try:
@@ -731,8 +731,9 @@ def from_smiles(smiles: str, *, hydrogens: bool, force_field: str | None = "mmff
     embedding that fails for the seed (another seed may succeed), a force
     field without parameters for the molecule, and a minimisation that does
     not converge; ``TypeError`` for a ``hydrogens`` or ``seed`` of the wrong
-    type, and ``ValueError`` for a negative ``seed`` (RDKit reads −1 as "draw
-    a random seed") or ``max_iterations`` under 1.
+    type, and ``ValueError`` for a ``seed`` outside 0 to 2³¹ − 1 (RDKit reads
+    −1 as "draw a random seed" and holds a seed in a C ``int``) or
+    ``max_iterations`` under 1.
     """
     from .._nearmiss import check_choice
 
@@ -744,9 +745,10 @@ def from_smiles(smiles: str, *, hydrogens: bool, force_field: str | None = "mmff
         check_choice("force_field", force_field, SMILES_FORCE_FIELDS)
     if isinstance(seed, bool) or not isinstance(seed, int):
         raise TypeError(f"seed must be an int; got {seed!r}")
-    if seed < 0:
-        raise ValueError(f"seed {seed} is negative; RDKit reads a negative seed "
-                         f"as 'draw one at random', so pass 0 or more")
+    if not 0 <= seed <= 2**31 - 1:
+        raise ValueError(f"seed {seed} is outside 0 to 2**31 - 1: RDKit reads a "
+                         f"negative seed as 'draw one at random' and holds a seed "
+                         f"in a C int")
     if isinstance(max_iterations, bool) or not isinstance(max_iterations, int) \
             or max_iterations < 1:
         raise ValueError(f"max_iterations must be a positive int; got {max_iterations!r}")

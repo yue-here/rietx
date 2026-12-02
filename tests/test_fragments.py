@@ -962,6 +962,8 @@ def test_from_smiles_refuses_a_bad_argument_before_reaching_rdkit(monkeypatch):
         fr.from_smiles("CC", hydrogens=True, force_field="mmf94")
     with pytest.raises(ValueError, match="negative"):
         fr.from_smiles("CC", hydrogens=True, seed=-1)
+    with pytest.raises(ValueError, match="C int"):
+        fr.from_smiles("CC", hydrogens=True, seed=2**31)
     with pytest.raises(TypeError, match="seed"):
         fr.from_smiles("CC", hydrogens=True, seed=1.5)
     with pytest.raises(ValueError, match="max_iterations"):
