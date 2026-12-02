@@ -1,9 +1,9 @@
 # WP-2317 — a large cell fits as fast as its reflections allow: the case, the bar, and the rulings in the way
 
-Milestone: unscheduled · Status: 🔄 2026-11-28 — R0, R2, R3 and R5-R7 ruled, R4 unruled; R7 built, in PR #1881, waiting on the maintainer; task 1 waits on the maintainer; R6, 5, 7 and 8 open
+Milestone: unscheduled · Status: 🔄 2026-12-02 — the cone-crawl fix merged (#1944); reading the unshortened step in the shift test changes no stop; how an S esd on the cone's face is reported waits on the maintainer (PR #1953); the early-stop branch (R10) re-measures on top of it; R9 ruled C, reducing to A; R0, R2, R3 and R5-R7 ruled, R4 unruled; the joint re-solve, jax and R6's record field open
 Track: A large cell
 Depends on: —
-Priority: P2 2026-11-27 — the scoping WP of a track the maintainer opened for a user at the wall (slowdowns on a 12 × 36 × 4 Å cell); 2314, 2315 and 2316 read its case, its bar and its rulings
+Priority: P2 2026-11-27 — the scoping WP of a track the maintainer opened for a user at the wall (slowdowns on a large cell); 2314, 2315 and 2316 read its case, its bar and its rulings
 
 ## Goal
 
@@ -19,8 +19,8 @@ The track has five things in place:
 
 ## Context
 
-**Who is at the wall.** A rietx user reported slowdowns on a 12 × 36 × 4 Å cell
-(V ≈ 1 730 Å³). We don't yet know their mode, plan, atom count, data or radiation;
+**Who is at the wall.** A rietx user reported slowdowns on a large cell.
+We don't yet know their mode, plan, atom count, data or radiation;
 getting them is task 1. Until then, **which** of 2314-2316 is the user's path is
 unknown, and the three stay provisional at P2.
 
@@ -81,7 +81,7 @@ under *Settled for you*. Rule 5 *Arithmetic accuracy* carries the level. The win
 ruling of 2026-11-19 stands: 2 % windows, closing stage off.
 
 **Probe 1, the synthetic stand-in** ([`2317-probe/probe1_bigcell.py`](2317-probe/probe1_bigcell.py)):
-- 12 × 36 × 4 Å, P2₁2₁2₁;
+- a large cell, P2₁2₁2₁;
 - invented atoms on general positions, placed over the whole cell with every
   symmetry image ≥ 1.5 Å from every other;
 - Cu Kα doublet with FCJ, simulated Poisson data;
@@ -154,8 +154,7 @@ use your randomly generated ones", then "the COD cells are fine … so long as
 it's not an extremely pathological case". The four `bigcell-*` keys now carry
 Nb₁₈W₁₆O₉₃ (COD 2107344, Stephenson 1968), a tetragonal-tungsten-bronze
 superstructure:
-- Pbam, 12.195 × 36.740 × 3.951 Å, V = 1 770 Å³, the real cell closest to
-  the user's 12 × 36 × 4 Å;
+- Pbam, 12.195 × 36.740 × 3.951 Å, V = 1 770 Å³;
 - 43 sites, eight of them Nb 0.6 / W 0.4 pairs at one position, which
   `bigcell-structural` ties (two site-symmetry steps and the Biso per pair);
 - Biso declared (0.5 Å² for metals, 1.0 Å² for O), since the file carries
@@ -487,6 +486,34 @@ what it costs here.
   the atom count or the reflection count, which WP-1111 said of its own
   baselines.
   *Closed 2026-11-27: task 2's four bench cases (PR #1864).*
+- **R9 — the Stephens cone in the step.** Since WP-1938 the default LM driver
+  held σ²(M) ≥ 0 at every reflection of a free Stephens block as linear
+  inequality rows inside each step. On the user's large-cell capillary case
+  that step took 84 % of the second fit, and its width stage needed about 1.6
+  times the iterations of the same stage without the rows (handover,
+  2026-11-30). No surveyed program holds the cone (`docs/practice.md`
+  § Stephens anisotropic strain, the WP-2317 subsection).
+  - **Ruled by Yue 2026-11-30: off by default, with an opt-in to hold it** for
+    users who want quotable strain values. Off means no cone rows in the step;
+    a negative σ² clamps to zero width as the width law already does;
+    `STEPHENS_STRAIN_NOT_POSITIVE` fires under the LM driver whenever a fit
+    leans on the clamp, reporting the clamped share, and its suggestion names
+    the opt-in. Leineweber (2011, p. 912) says a negative σ² is unphysical
+    and checks the bounds after the fit, so a fit on which the guard fired
+    must not present a strain quantity derived from the block as a
+    measurement. The flip waited on a measurement gate (handover entry of
+    2026-11-30, cone runner).
+  - **The gate stopped the flip; the cone stays on.** With the cone rows
+    removed, two of the suite's Stephens fits ended with Rwp 10 % and 87 %
+    above the cone-held fit, one of them on a stage ending `exhausted_fp64`
+    where the cone had converged. The stop rule in the ruling's brief fired,
+    so the default is unchanged and the choice returns to the maintainer
+    (handover entry of 2026-11-30, cone runner).
+  - **Ruled by Yue 2026-11-30: C.** Keep the cone on by default until WP-1946
+    lands a form whose σ² cannot go negative. Such a form needs no rows and no
+    clamp, so it should buy back the cone's 2.4× on the user's 41° fit without
+    the four worse fits and three stalls. The flip condition named with C is
+    WP-1946 proving infeasible.
 
 **Angles beyond the three WPs** (kept open, not yet measured):
 
@@ -616,6 +643,48 @@ what it costs here.
   half the 15 s fit is `spilu`'s factorisation (WP-2315 Angle 4). WP-2315's
   Context § Re-read on the real structure has the table.
 
+- **From WP-2315, 2026-11-30 (4th session):** the user's own case (5-41°,
+  isotropic widths) was slow through the sparse step's incomplete LU, which
+  could not precondition the nearly singular intensity block: 57 of 66 step
+  solves ran to their budget. The sparse free block now takes its complete
+  factor. That fit went from 95.3-98.4 s to 12.9-13.0 s; `bigcell-pawley` moved
+  4.53-5.35 s → 4.29-5.00 s and `bigcell-pawley-120` 12.99-16.20 s →
+  11.17-13.37 s, at the same evaluation counts. The user's Stephens fit is
+  slow by another mechanism, the constrained step (800 s of 846 s at 41°),
+  which is WP-2315's Angles 0-2.
+
+- **2026-12-02, from the issue triage (#1730): a stage that frees the cell and a
+  moment together stops "converged" far from its minimum, and Mike's measurements
+  bear on R6 and R7.** The report (Mike, 2026-11-20): the frame fixture of
+  `tests/test_magnetic_moment_frame.py`, `PLAN_2` (scale, then cell + moment) from
+  β₀ = 103°, no closing stage, stopped at χ²_red 476 and 487 (seeds 7 and 11) with
+  |m| about twice the truth, against a minimum near 1.0. The control preset reaches
+  the minimum. Repeating the stage from a fresh compile reached it on the third pass.
+  PR #1731 (exact moment-angle columns, Mike's, for #1404) does not close it: it
+  says so, and leaves the issue open.
+  *Reproduced in part at `e63ea4931`* (arm64 Mac, `[dev]`, compiled tier, the issue's
+  own snippet): seed 7 now reaches χ²_red 0.98 in 38 evaluations, ending on R6's
+  `shift_over_esd` stop. Seed 11 still stops `converged` at χ²_red 486.9 after 14
+  evaluations, ending `exhausted_fp64`, with `MODEL_FAR_FROM_DATA` and
+  `MOMENT_UNSUPPORTED`. So R6 moved one of the two stops and not the other.
+  *Mike's comment of 2026-11-28 on the issue* is written for R6 and R7. An undamped
+  Gauss-Newton shift/esd test treats a step held on an LM inequality row (the Γ_G² and
+  Γ_L floors, the Stephens cone) as free. On cpd-1 patterns 3-8 it reads 1.1-3.1 where
+  a polish that honours the rows (`trust-constr`) finds at most 0.04 χ²_red, so those
+  stops are not short. Real gains inside the rows: SRM 660c's auto plan (about 900
+  χ²_red on a fresh compile, `FROZEN_COMPILE_STALE` fires) and rigid acridine from the
+  perturbed start (at least 9.5 χ²_red, the stale code silent). One more stage from a
+  fresh compile cleared `FROZEN_COMPILE_STALE` and reached the minimum at 59 of 61
+  flagged synthetic stops, and the code still fired at 19 of 20 preset stops that ran a
+  closing stage. His four questions: which step R6 tests at an active row or bound (he
+  argues for a gain-based check); whether the test is made on the reported compile and
+  the stage continued from it, and whether R7's refit also answers
+  `FROZEN_COMPILE_STALE`; what the result records when it continued (his condition:
+  every time, with both χ²); and whether the help sentence "A plan's closing stage does
+  this already" is corrected. They are not magnetic-path calls: the stop rule reaches
+  every fit. At `e63ea4931` this file named neither `FROZEN_COMPILE_STALE` nor a
+  row-honouring polish, and the help sentence is still in `help.py`.
+
 ## Non-goals
 
 - The fixes themselves: WP-2314 (structural columns), WP-2315 (Pawley step),
@@ -629,10 +698,17 @@ what it costs here.
 
 ## Tasks
 
-- [ ] Ask for the user's case: mode, plan, free parameters, atoms in the
+- [x] Ask for the user's case: mode, plan, free parameters, atoms in the
       asymmetric unit, space group, radiation and range, point count, and the wall
       clock they see. Record it, or the stand-in the user accepts, as this track's
       acceptance case. Re-rate 2314-2316 on it.
+      *Done 2026-11-30: the maintainer handed the case to the runner. It is
+      unpublished, so its drivers live outside the tree
+      (in the local data root, README there), and the
+      tree cites it as "the user's large-cell two-phase capillary case", with
+      times and ratios only. Re-rated: 2314 does not bear on it (Pawley, no
+      structural parameter free); 2315 carries its sparse-path loss (§ Inherited
+      there); 2316 does not bear on it while the user fits Pawley.*
 - [x] Add bench cases built from probe 1's generator (atoms ≥ 1.5 Å apart, the
       start carrying the truth's atoms, dispersion declared): `bigcell-structural`
       (40 atoms, `mccusker_structural`), `bigcell-pawley` (2θ ≤ 90° and ≤ 120°)
@@ -650,10 +726,18 @@ what it costs here.
       practice does. Record each answer here as a dated ruling, and push each into
       the `### Inherited` of the WP it unblocks: 2314-2316, and WP-2017 for R2's
       number.
-- [ ] R6 as re-settled: the last declared stage stops when every free shift of
+- [x] R6 as re-settled: the last declared stage stops when every free shift of
       the undamped Gauss-Newton step is under 0.1 esd, and a plan field keeps 1e-9
       in WP-2222's three compounding places. Re-pin the goldens in the
       same change (R0), and check that profile-interval refits still settle.
+      *Built 2026-11-28 (6th session) on `wp2317-stopping-rule`; the goldens
+      re-pin after R7's #1881 merges.*
+      *Done 2026-11-28 (8th session): re-pinned on R7, the esd capped at
+      χ²_red = 1 so a fit far from the data cannot stop; PR #1890.*
+- [ ] R6's record: carry the shift test's own reading
+      (`LMOutcome.gauss_newton_shift`) onto `StageResult`, since under the cap
+      the reported `max_shift_over_esd` reads smaller than the value the stop
+      compared with 0.1 (generality review, 8th session).
 - [x] Why the 40-atom `coordinates` stage took 119 LM iterations from the true
       coordinates. *Answered 2026-11-27 by the review: the first probe drew its
       atoms inside a 1/15.6 sub-box, 65 % of nearest neighbours under 1 Å. On
@@ -672,6 +756,25 @@ what it costs here.
       *Done 2026-11-28 in PR #1881 (`wp2317-window-slack`); its four held
       items settled for landing before v1.13.0 (handover, 4th session).*
 - [ ] The joint runner's re-solve (`multi.py`), which R7 left out.
+- [x] The Stephens cone's step on a large Pawley block. On the user's case the
+      Stephens fit spends 84 % of its time in `scipy.optimize.nnls`, inside the
+      least-distance problem `lm._solve_constrained_step` builds over every
+      column, and its width stage takes 85 Jacobians against 11 without the
+      block. GSAS-II, which holds no cone, runs the same fit 8-9 times faster
+      (handover, 2026-11-30). The step's cost is WP-2315's (its subject is
+      this step for every row kind); what stays here is why the cone holds
+      the width stage to 85 Jacobians, and whether to keep the cone in the step.
+      *Measured 2026-11-30 (cone runner): turning the cone off speeds the
+      user's case and worsens four fits, so the cone stays on (R9);
+      the stall fix is what remains.*
+      *Measured 2026-11-30 (SOS runner): a form that cannot leave the cone
+      is level or 2.1× slower on the user's 41° fits and worsens three
+      others, so C reduces to A. A warm refit from the endpoint passes
+      TOPAS's Rwp in three evaluations: the stage stops early, and the cone
+      only slows the tail.*
+      *Done 2026-12-01 (cone-crawl runners 1-2, PR #1944): the crawl was the
+      square root's cusp at the face; interior cone rows and the √'s tangent
+      cut the width stage 157 → 31 and 117 → 13 evaluations.*
 - [ ] `backend="jax"` on the three bench cases once, under a runaway guard: wall,
       compile time, Rwp.
 - [ ] Skill: none until a fix lands. The interim advice (Pawley over Le Bail on a
@@ -700,6 +803,1193 @@ what it costs here.
 
 ## Handover log
 
+### 2026-12-02 — the shift test's shortened step stops no fit early; an S esd on the cone's face is set by the floor on two fits, and how to report it goes to the maintainer (esd runner; PR #1953)
+
+Two follow-ups from the cone-crawl fix (#1944) were measured on its
+gate fits. Neither changes code. The shift test reads the step that the
+cone's interior rule has shortened. Reading the full step instead changes
+no stop on any gate fit, so it stays as merged. The other is a reporting
+question. Where a reflection's strain variance σ² sits on the cone's face,
+the √ in its width has no slope, and the solver's tangent reads σ² at a
+floor. Two S esds in the gate are set by that floor: one on contributor 6
+and one on brucite. Four more, on contributor 1 and brucite, move by 6-37 %
+with it. Nothing
+in the result marks them. That is a choice about what users read, so it
+comes to the maintainer as the brief below.
+
+**Done** (`wp2317-cone-esd`, docs only): this entry, the Status line, and
+the practice survey's open cell on `at_bound` (`docs/practice.md`).
+
+**Measured** (macOS arm64, worktree `[dev]` venv without jax, an archive of
+`origin/main` at `f315b1311`, every job through `serial.py`). The probes
+patch a scratch copy of the source and are not on the branch.
+
+*Item 4: the shift test reads the shortened step.* Arm A is main. Arm B
+stops on the larger of two readings: the step as solved, and the same step
+solved with the cone rows exact, so a row may land on its face.
+- The user's four fits stop identically in both arms: the same evaluations
+  in every stage, the same termination, the same Rwp to five digits.
+  Contributors 2, 1, 5 and 6 take 31, 13, 23 and 6 evaluations in the
+  Stephens stage.
+- The two readings differ at 2-7 of each fit's 6-31 shift tests. The full
+  step's reading is 0.99-1.17 times the shortened one's, never near the
+  factor 2 the review allowed. All but one of those tests read over 1 esd,
+  far from the 0.1 tolerance. The one exception, on contributor 5, read
+  0.257 and 0.266.
+- The suite's Stephens fits (the 11 files of the 2026-12-01 gate, 409
+  passed in each arm): 50 of 50 fits identical in status, stage
+  evaluations, terminations and Rwp. Arm A's log lost one joint fit's
+  record; rerun alone, it is identical in both arms.
+- Brucite, five starts 1e-14 apart: identical in both arms. χ²_red spread
+  5.6e-10, 295 evaluations each, 0.9e-6 esd between starts.
+
+*Item 3: S esds resting on a reflection that reads the floor.* At each
+fit's answer the probe takes the Jacobian again with the tangent's floor
+lowered tenfold. That changes only the reflections now reading the floor.
+An S esd that moves by over 5 % rests on them. An esd that moves as √ of
+the floor (×0.32) is set by it. The table also counts reflections whose
+σ² lies within one esd of the face. The esd of σ² comes from the fit's own
+covariance, since σ² is linear in S.
+
+| fit | reflections | on the face | reading the floor | within 1 esd of the face | S esds resting on the floor (set by it) |
+|---|---|---|---|---|---|
+| contributor 2, 41° | 1076 | 1 | 4 | 31 | 0 of 6 |
+| contributor 1, 41° | 1085 | 3 | 3 | 385 | 2 of 6 (0), by 7 and 11 % |
+| contributor 5, 5-30° | 468 | 0 | 4 | 40 | 0 of 6 |
+| contributor 6, Pawley | 252 + 887 | 2 + 0 | 2 + 1 | 4 + 0 | 1 of 12 (1) |
+| brucite, the cone test | 43 | 7 | 7 | 30 | 3 of 4 (1) |
+| brucite, the TRF test | 43 | 19 | 19 | 30 | 0 of 4 |
+| corundum control | 64 | 3 | 3 | not computable | 0 of 4 |
+| the cone test's Pawley fit | 38 | 0 | 0 | 24 | 0 of 4 |
+| acridine IX (5 fits), 4 `test_stephens` fits, a joint-seed fit | 647, 38, 11 | 0 | 0 | 0 | 0 |
+
+- Contributor 6's term set by the floor is most likely the one the
+  2026-12-01 entry measured at 1.3e4 times main's secant esd (not matched
+  by path). Both numbers are conventions.
+- Over the whole gate, 2 of 109 S esds are set by the floor and 4 more
+  move by 6-37 % with it.
+- Raising the floor tenfold moves S esds on fits with no reflection near
+  the face too: 0.65-1.05 times on acridine IX. So the shipped 1e-4 sits
+  within a decade of where the floor starts to steer the covariance. Other
+  parameters' esds move by up to 64 % under that arm.
+- A data-derived floor, tried in the covariance alone. A reflection whose
+  σ² lies within one esd of the face reads σ² at that esd. The esd depends
+  on the floor, so the probe iterates to a fixed point, which it reached in
+  3-10 Jacobians. At that point the reflection's width is about twice its
+  own conditional esd. S esds under it, against the shipped ones: the
+  user's fits ×1.0-1.07 in median and ×1.21-1.56 at most; brucite's cone
+  test ×1.4, 3.0, 5.5 and 36; the cone test's Pawley fit one term ×47;
+  corundum not computable, since an esd there is infinite. Other
+  parameters' esds move by up to 32 %, on contributor 1 and on brucite.
+
+**Brief for the maintainer: how an S esd on the cone's face is reported.**
+
+1. *The decision.* What rietx reports as the esd of a Stephens S term, or
+   a direction of the S block, whose estimate rests on a reflection at the
+   cone's face. It came to you because it changes what every Stephens fit
+   reports to its reader, and no rule settles which number belongs there.
+2. *Why it matters.* The Stephens block gives each reflection a strain
+   variance σ², and the reflection's extra Lorentzian width goes as √σ².
+   The solver keeps σ² ≥ 0 at every reflection. Where the data ask for no
+   strain width, the answer sits on that face, σ² = 0. The √ has no slope
+   there, so the usual esd, read off the slope, does not exist. The
+   statistics literature says the same: an estimate on a boundary is not
+   regular (Self & Liang 1987). rietx reads σ² at a floor there to get a
+   finite slope. On the gate fits this sets 2 of 109 S esds outright and
+   moves 4 more by 6-37 %. A reader sees an ordinary-looking esd with
+   nothing saying it is a convention. The fit-level `CONSTRAINT_ACTIVE`
+   note says the coefficients are "admissible, not measured", but it does
+   not say which. Importance: moderate. Few fits are affected, and S esds
+   are rarely quoted. Where one is, its size is arbitrary.
+3. *Aim.* A strain analyst quoting Stephens coefficients or the strain
+   they imply should not quote an esd the package invented. An agent
+   reading the result needs a field, since it cannot judge this from the
+   number.
+4. *Options.* Dropped: a different floor in the solve, measured as a loser
+   on 2026-12-01.
+   - **A. Do nothing.** The esd stays the floor's convention, unmarked.
+     Free, and no reader output moves.
+   - **B. Mark, keep the number.** A flag on the parameter, as `at_bound`
+     marks a box bound. A row on its bound keeps a marginal esd and says
+     where it sits (WP-1929). Detection costs one Jacobian at the answer,
+     the probe's tenfold-lower floor. At a 5 % threshold it marks 6 of the
+     109 S esds above. Reversible. The number stays arbitrary.
+   - **C. No esd.** Report the esd as absent for a term that rests on the
+     face, as rietx already does for a straight angle, where linear
+     propagation does not hold. Same detection as B. It follows the
+     invariant that "a direction the data does not move has no esd rather
+     than a small one". The data do move these directions on one side, so
+     a reader loses a real upper scale.
+   - **D. A data-derived floor in the covariance, and mark.** The esd then
+     says how far σ² could rise before the data would see the width. Costs
+     3-10 Jacobians at the answer. Moves esds as measured above, up to ×36
+     on brucite and ×47 on a synthetic fit, and by under 1.6× on the user's
+     fits. The fixed point and its "twice the conditional esd" are this
+     probe's construction, not a published rule.
+5. *Practice.* No program holds the cone (`docs/practice.md`, the cone
+   survey). TOPAS and GSAS-II report the Jacobian's esd with no mark. The
+   survey's row from statistics (Self & Liang 1987, abstract only) says a
+   boundary estimate has no ordinary esd. rietx's own precedents are
+   `at_bound` (mark, keep), and absent esds where propagation fails
+   (WP-1072). Not checked: Leineweber 2011 on esds of S terms near
+   σ² = 0.
+6. *Recommendation.* B, as a lean. The crux is whether a reader is better
+   served by an arbitrary number with a mark or by no number. B keeps the
+   order of magnitude, which C discards, and costs one Jacobian. D gives
+   the number meaning but rests on a construction nobody has published,
+   and it moves esds on fits where nothing was wrong. The crux is partly a
+   value judgement. A user who quotes S esds from face fits would flip it
+   to C.
+
+**Next.**
+1. The maintainer answers the brief above. B or C is one field and one
+   detection step at the answer, in `optimize/least_squares.py` where the
+   covariance is formed. D adds the fixed point.
+2. Re-measure `wp2317-stephens-early-stop` (decision R10) on top of #1944,
+   against contributor 2's 31 evaluations above.
+
+**Gotchas.**
+- The probes live in this runner's scratch, `~/.cache/ghostshift/rietx/wp-2317-esd/meas/`
+  (`esdhook.py`, `patch_shift.py`). `esdhook` wraps `_drive_single`, so it
+  sees no joint fit; the joint Stephens fits were not probed for item 3.
+- `serial.py` queued these jobs behind other sessions' suites for most of
+  three hours; the jobs themselves ran 4-5 minutes for the suite and
+  10-100 s a fit.
+
+### 2026-12-01 (2nd session) — the cone-crawl fix gated on the final tree; the floor stays per block, and a cone row stopped short no longer reads as an answer on the face (cone-crawl runner 2; PR #1944)
+
+The solver fix for the Stephens stage's crawl is now gated on the tree
+merged with main and is up for review. On the user's two 41° fits the
+stage takes 31 and 13 evaluations where main took 157 and 117, and the fit
+wall falls from 85-86 s to 31 s and from 74 s to 21-40 s. No suite Stephens
+fit ends worse than main by 1e-4 in Rwp, and two run a few evaluations
+slower. The tangent's floor stays scaled to the whole block: every floor
+scaled per reflection ended one of the user's fits 1.1 % higher in χ² or
+made a column unbounded. Reported S esds move, because the Jacobian that
+steers the step also feeds the covariance. On the face no derivative
+exists, so those esds are a convention under main and under the branch.
+
+**Done** (`wp2317-cone-crawl`, merged with main at `5e868121e`):
+- Item 1, the floor's form, settled on measurement: kept per block. The
+  strict xfail stays with a rewritten reason, and the constant's comment and
+  `_strain_tangent`'s docstring say what the column means for the
+  covariance.
+- `/code-review high --fix`: a Stephens block driven by a named variable
+  now takes the tangent too; four docstrings and the manual name the
+  landing exception; one test renamed to what it asserts. Declined: the
+  shift test reads the step the interior rows have shortened, so it can
+  stop with the next undamped step up to twice its tolerance along the
+  cone. Fixing it would change when fits stop, and the gate below measured
+  the stops as they are.
+- From the same review: `n_constraint_truncations`, which feeds
+  `CONSTRAINT_ACTIVE`, counted every step an interior row shortened, so a
+  fit whose answer sits inside the cone told the user its strain values
+  were "admissible but not measured". It now counts a row only when the
+  step for the box alone crosses its face. The step solve is unchanged. A
+  test holds both sides and fails on the earlier tree.
+- The cusp toy now reads the floor in the package's per-block form. It
+  shows the floor is what reaches its minimum; no synthetic case separates
+  the interior fraction, and the audit row says so.
+- Both audit rows rewritten with the shipped-state evidence (below);
+  generality judge re-dispatched (below).
+
+**Measured** (macOS arm64, worktree venv `[dev,jax]`, every timed job
+through `serial.py`, snapshots of `origin/main` and this branch).
+
+The user's fits, Stephens stage, two interleaved runs each:
+
+| fit | main | branch | χ² ratio |
+|---|---|---|---|
+| contributor 2, 41° | 157, `slow_descent`, 85-86 s | 31, shift test, 31 s | 1.000007 |
+| contributor 1, 41° | 117, `slow_descent`, 74 s | 13, shift test, 21-40 s | 0.9946 |
+| contributor 5, 5-30° | 70, shift test, 6.2-6.3 s | 23, shift test, 4.0 s | 0.9956 |
+| contributor 6, Pawley | 15, shift test, 5.9 s | 6, shift test, 3.3-3.4 s | 1.0001 |
+
+For the re-measure of the early-stop branch on top of this fix: contributor
+2's Stephens stage takes 31 evaluations, stops on the shift test, and its
+fit runs 30.6-31.4 s.
+
+- Suite Stephens fits (11 files, 408 tests passed on both arms, two runs):
+  none worse than main by 1e-4 in Rwp; corundum's control +7e-5. Slower:
+  the cone test's Pawley fit 19 → 27 evaluations, one acridine IX perturbed
+  start 78 → 86. Faster: the hexagon arm 180 → 96, the known answer 103 →
+  86, brucite 327 → 295.
+- Brucite five starts 1e-14 apart: χ²_red spread 5.6e-10 (main 2.7e-9),
+  0.9e-6 esd between starts, 295 evaluations each (main 327). Floor 3e-4
+  gives the same answer to 2e-11, 1e-3 a χ² 5.2e-4 higher. Fraction 0.75
+  and 0.9 give the same answer.
+- Fraction at the shipped state on contributor 5: 23, 28 and 35
+  evaluations at 0.5, 0.75 and 0.9, one Rwp; contributor 1: 12-13 at each.
+- Floor form on contributor 5 (one run each): the per-block floor 23
+  evaluations; four per-reflection forms 14-21 evaluations, each at a χ²
+  1.1 % higher. Contributor 6 is the same under all five. On brucite the
+  smaller of the per-block and own-terms floors leaves the answer alone but
+  gives the first block column 3e10 times its central difference there,
+  and its esd 0: a reflection on the face has no scale of its own.
+- A measured alternative to the interior fraction: a floor on the cone
+  itself. This is a different floor from the tangent's. Each cone row
+  demands Λ(hkl) ≥ F degrees of Lorentzian width, by shifting the row's
+  bound to σ² ≥ (F/(k·d²))², with k = (180/π)·1e-6. A survey session
+  measured it alone, with no interior fraction, no landing rule and no
+  tangent, on a snapshot of main `1be51bedf` with `ab2df3467`. Every job
+  ran serially, two runs each.
+  - Contributor 2, 41°: main 157 evaluations, `slow_descent`, 85-88 s,
+    Rwp 0.04459. F = 1e-4: 165, `slow_descent`, 86-89 s, 0.04460.
+    F = 1e-3: 48, shift test, 42-50 s, 0.04459. This branch: 31, 31 s.
+  - Contributor 1, 41°: main 117, `slow_descent`, 74-83 s, 0.07989.
+    F = 1e-4: 31, 41-42 s, 0.08001. F = 1e-3: 13, 19-26 s, 0.07968. This
+    branch: 13, 21 s, 0.07968.
+  - Brucite, five starts: main χ² 7.874052, spread 2.7e-9, 327
+    evaluations. F = 1e-4: 7.873724, spread 5.6e-10, 292. F = 1e-3:
+    7.874623, 292. F = 1e-2: 7.886964, 292. Seven of 43 rows started
+    below the floor, and the probe capped each at half its starting σ².
+  - The cusp toy: a floor of 1e-6 or less stalls 38 % above the optimum,
+    as main does. F = 1e-4 reaches 0.4962, against 0.4956 for the
+    optimum with the row held.
+  - Verdict: the floor helps only from 1e-3°, and that value already
+    costs brucite χ² 7e-5 of its value against main. F is an absolute
+    width, so it is a scale someone has to choose per instrument. The
+    interior fraction is dimensionless and matches or beats the 1e-3
+    floor on both 41° fits. The plan is unchanged. A floor combined with
+    the tangent was not measured.
+- Esds. The Jacobian at the answer feeds the covariance. At brucite's
+  answer 7 of 43 reflections sit on the face. Against main's secant at the
+  same point the four S esds read 1e4, 10, 0.87 and 0.96 times. The
+  secant's value there scales with the forward difference's step, the
+  tangent's with the floor. On the user's fits the reported S esds run 1.0
+  to 2.2 times main's in median, contributor 6's largest 1.3e4 times; the
+  other parameters' esds move 0.97-1.40 times.
+- `CONSTRAINT_ACTIVE` counts under the new rule, branch against main:
+  13 against 14, 13 against 116, 15 against 19, 6 against 13 on
+  contributors 2, 1, 5 and 6. All four still fire.
+- Fast suite (`-m "not slow"`, `[dev,jax]`, tree `1cabd07ff`): 1 failed,
+  16405 passed, 275 skipped, 31 xfailed in 618 s. The failure is
+  `test_audit_table`'s approval check (below). The three spgrep failures
+  the first session saw are gone after the merge with main. The four added
+  tests cost 0.02 s together.
+- Stephens and FAP acceptance plus `test_cross_backend.py` (`[dev,jax]`):
+  243 passed, 132 skipped, 2 xfailed.
+- Vale over the manual and tutorials: 0 errors.
+- On the tree merged with main again (`40ebfbcf9`, after main's TOF work
+  touched `least_squares.py` and `lm.py`): fast suite 16717 passed, 278
+  skipped, 31 xfailed, none failed, in 552 s. The audit failure is gone
+  with the judge's approvals. Acceptance and cross-backend rows 243
+  passed, 132 skipped, 2 xfailed. The two 41° fits take 31 and 13
+  evaluations again, at 30.6 s and 20.8 s (one run each).
+
+**Generality** (the judge's verdicts, unedited):
+
+*Re-judged at `e34f8c4f0` after a first verdict of "weak" on both rows; the
+rows then gained the shipped-state scan, the suite gate and the esd
+readings. Both hold, so both carry `approved_by="checked"`. The three
+"still missing" items are fixed in the next commit: this entry, the
+comment's one-answer range (now 1e-9 to 3e-4), and the docstring's "inside
+the cone" (now "inside the cone and above the floor"). The judge's report
+follows unedited.*
+
+> ## rietx.optimize.lm.INTERIOR_FRACTION (constant, tier 3, 0.5), at e34f8c4f0
+>
+> **holds.** The case for acting is stronger. The value is now measured in the shipped state on fits it was not chosen on, and the row names its failing cases. One soft spot remains: the suite gate is read in Rwp, not esd.
+>
+> Glosses: the Stephens cone is the rule that the anisotropic strain variance σ² stays ≥ 0 at every reflection, held as linear rows inside each LM step. "Shipped state" means fraction 0.5, tangent floor 1e-4 and the landing rule.
+>
+> | Question | Author's answer (where) | What I found | Verdict |
+> |---|---|---|---|
+> | 1. What it decides | Row: a step takes a cone row "at most this fraction of the way to its face" (`_audit.py` l.5413ff) | Unchanged. It sets each step's reach toward the cone, and so the path and the stopping point. That moves S terms where main stopped short. It acts only on rows marked `interior` (the cone). | clear |
+> | 2. Ambiguity kind | none given (not required on a constant row) | A numerical setting of the solver. Only the value is on trial. | n/a |
+> | 3. Case against | Row: "slower: the cone test's Pawley fit 19 to 27 evaluations and one acridine IX perturbed start 78 to 86" | The failing cases are now named and measured in the shipped state. The 19→75 and 78→136 slowdowns belonged to the earlier state. Practice steps much closer to the face: scipy TRF uses 0.995 (checked in this venv, `trf.py:324`) and Ipopt uses 0.99 (`docs/practice.md` l.1354). The row names its reason for leaving that range. "Held-out family: none measured" understates the evidence. Acridine IX and corundum were not used to choose 0.5, and they were run at 0.5. | weak case |
+> | 4. Case for | Row: the tangent is "6 % off at 0.5, 7x off at 0.995". The 5-30° fit "took 23, 28 and 35 evaluations at 0.5, 0.75 and 0.9 to one Rwp". Brucite one answer at all three, "295-296 evaluations, main 327" | A second fit, not the one the value was chosen on, now favours 0.5 in the shipped state. The two fits where the value does not matter (the first 41° fit, brucite) cost nothing at 0.5. In the suite, three fits are faster (180→96, 103→86, 327→295). Stopping short of a cusp face is what every interior-point method does. | strong |
+> | 5. Tier and source | Grounds: "rietx's own value, since the practice it adapts sets one for smooth residuals only" | Tier 3 is right. None of the seven programs holds the cone (`practice.md` l.823, l.1278-1288). The practice value comes from optimisation, and the row states why 0.5 departs from it. | right tier |
+> | 6. Families, reference | Row: two families (the user's synchrotron large-cell fits; brucite, CPD lab X-ray), plus the suite's Stephens fits "none worse than 1e-4 in Rwp" | Brucite five starts in the shipped state give a start-to-start spread of 5.6e-10 against main's 2.7e-9, and 0.9e-6 esd between starts (floor row). That reference fits a solver constant. The 41° fits are read in esd (0.08 esd; 3.9 esd at a χ² 0.53 % lower). **The suite fits and the 5-30° scan are read in Rwp only.** Rule 5's *Arithmetic accuracy* reads a solver's error in the quantity's esd. All data is development data. | adequate, with that gap |
+> | 7. Record of firing | none given | A step the fraction only shortens leaves no count anywhere. Since item (b), such a step no longer counts in `n_constraint_truncations`. | minor gap for a solver constant |
+>
+> Evidence that would change the verdict: a suite Stephens fit (acridine IX, corundum, the cone-test Pawley fit) whose largest parameter move against a converged refit exceeds 0.1 esd at 0.5 but not on main. That would be read in esd, not Rwp.
+>
+> ## rietx.optimize.least_squares._STRAIN_TANGENT_FLOOR (constant, tier 3, 1e-4), at e34f8c4f0
+>
+> **holds, for the value and the form.** A floor is needed, 1e-4 now sits inside a window measured on both families, and the per-reflection forms are measured losers. One finding is outside the constant's own tier. Where the answer sits on the cone's face, the size of the reported S esds is set by this floor. Nothing in the result says which esds those are. The maintainer should see this as a separate reporting question.
+>
+> `_strain_tangent` turns a forward difference of the width √σ² into the √'s slope. It reads σ² as no lower than 1e-4 times the block's largest |σ²| (floored at 1).
+>
+> | Question | Author's answer (where) | What I found | Verdict |
+> |---|---|---|---|
+> | 1. What it decides | Row: "so a reflection on the cone's face keeps a finite column" | It sets the Jacobian column for every reflection below 1e-4 of the block's largest σ². Through the covariance, that sets the S esds wherever such a reflection pins a direction. | clear |
+> | 2. Ambiguity kind | none given | A numerical setting in a derivative. | n/a |
+> | 3. Case against | Row: "a low-order reflection well inside the cone … reading the floor (strict xfail)". S esds "against main's secant … 1e4, 10, 0.87 and 0.96 times"; on the user's fits "1.0-2.2 times main's in median, one term 1.3e4 times" | The face has no derivative, so neither the old convention nor the new one is a reference. Main's secant esd scales with the forward-difference step; the branch's scales with the floor. The row says so. **So a reported S esd on the face (up to 1.3e4× main's on one term) is a number this constant sets, and no record marks it.** `practice.md` l.1363 already notes that an S direction on the cone has no ordinary esd, and that marking it like `at_bound` was not checked. Two stale texts: the constant's comment still says "1e-9 to 1e-4 give one answer", where 3e-4 is now measured too. It also cites "WP-2317's handover of 2026-12-01, second session", which is not yet in the WP file (only the first-session entry, l.771). The `_strain_tangent` docstring line "Inside the cone this column is the derivative" overstates the case: the xfail shows it does not hold below the floor. | real, but mostly outside the constant |
+> | 4. Case for | Row: the cusp toy "in this per-block form, stops 38 % above its minimum with no floor and reaches it at 1e-9 to 1e-2". Brucite "1e-4 and 3e-4 one answer (chi2 to 2e-11 …), 1e-3 a chi2 5.2e-4 higher". Every per-reflection form "ended contributor 5 at a chi2 1.1 % above" | The toy now uses the package's form: `floor * max(abs(t[0]-t[1]), 1.0)`, diff l.756. With one row, that form cannot tell per-block from per-row, so the choice of form rests on the two real fits. The toy shows the floor is needed and is enough. The good window is 1e-5 to 3e-4 on the 5-30° fit and at least up to 3e-4 on brucite. That leaves half a decade of margin above 1e-4. Per-row forms lost on both families, on measured numbers. | strong |
+> | 5. Tier and source | Grounds: "rietx's own value, inside the window measured on two families" | Tier 1 needs a test holding the error under a bar on every input, and the strict xfail shows the opposite. So tier 3 is right. No program holds the cone (`practice.md` l.823). | right tier |
+> | 6. Families, reference | Row: two families, development data; brucite five starts in the shipped state, "0.9e-6 esd between starts" | Brucite's start-invariance is in the shipped state and read in esd. That is the right reference. The 5-30° window is read as χ² against main's stopping point, and the row does not say whether that scan ran in the shipped state. No held-out family. | adequate for a rare-feature solver constant |
+> | 7. Record of firing | none given | Nothing records which reflections read the floor, or which S esds rest on it. | gap. It carries the finding in row 3. |
+>
+> Evidence that would change the verdict: a family other than brucite where 1e-4 falls outside the good window, or the 5-30° scan turning out not to be in the shipped state. Separately, the open question to send the maintainer: should S directions on the cone's face carry an ordinary esd at all? The alternatives are marking them as `at_bound` marks a box bound, or reporting no esd. That is a reporting rule, not this constant's value.
+>
+> ## Not in the table (a): the landing exception (`after <= -slack`)
+>
+> **holds, unchanged since my last report.** The `lm.py` hunks are the same. The threshold comes from arithmetic with no free factor: for w = k√x, a Gauss-Newton step that asks for zero width ends at −x. One real fit and two synthetic cases exercise it. A landing counts toward `CONSTRAINT_ACTIVE` (the diagnostic saying the answer sits on a constraint face).
+>
+> Evidence that would change the verdict: a Stephens fit where landing ends above the χ², or away from the start-invariant answer, that the half-way rule alone reaches.
+>
+> ## Not in the table (b): a shortened step no longer counts toward `CONSTRAINT_ACTIVE`
+>
+> **holds, unchanged.** For interior rows, the count now means what it means for every other row: the box-only step crossed the face. `test_an_interior_row_that_only_shortens_a_step_is_not_counted_as_holding_it` tests both sides. Counts under this rule on real fits are still unmeasured. The handover's "same or fewer held steps" was measured under the first session's rule.
+>
+> Evidence that would change the verdict: a gate fit ending on the cone's face where `CONSTRAINT_ACTIVE` no longer fires.
+
+Author's notes: the 5-30° floor scan ran before the landing rule, and the
+row now says so; the shipped-state brucite scan is the in-state reading.
+Counts under the new `CONSTRAINT_ACTIVE` rule were measured on the four
+user fits (above), and all four still fire.
+
+**Next.**
+1. The maintainer reviews PR #1944 before it merges: it changes solver
+   behaviour and moves converged values and esds (the tables above).
+2. After it lands, re-measure `wp2317-stephens-early-stop` (decision R10)
+   on top of it, against the contributor 2 figures above.
+3. The reporting question the judge raised: whether an S direction on the
+   cone's face carries an ordinary esd. Measure first: how many of a fit's
+   S esds rest on a reflection reading the floor. A data-derived floor is
+   the candidate worth trying, the σ² at which a reflection's width moves
+   by one esd of that width.
+4. The declined review finding: the shift test reads the step the interior
+   rows shortened. Measure whether reading the unshortened step changes any
+   gate fit's stop before changing it.
+
+### 2026-12-01 — the cone crawl is the square root's cusp; a fix holds on four of the user's fits and is half gated (cone-crawl runner, handed off, no PR)
+
+The Stephens stage crawls because a reflection's width goes as the square
+root of σ², whose slope is infinite on the cone's face. Two things fed the
+crawl. The exact step put iterates exactly on the face. Near it, a forward
+difference reads the square root's secant, whose slope is not proportional
+to the cone row. A fix in the solver now holds on four of the user's
+fits. It cuts the Stephens stage from 157 to 31 evaluations and from 117 to
+13 on the two 41° fits, ends no fit measurably worse than main and three
+better, and has not yet passed the suite gate. One number in it, the
+tangent's floor, is measured on one fit and not yet understood.
+
+**Done** (branch `wp2317-cone-crawl`, pushed, no PR):
+- `lm.LinearInequality.interior`, set on the Stephens cone alone (single and
+  joint builders). A step takes such a row at most `lm.INTERIOR_FRACTION`
+  (0.5) of the way to its face. It may land on the face when the step for
+  the box alone goes past it by at least the row's slack. For a width
+  going as √x, the Gauss-Newton step from x reaches −x exactly when the data
+  asks for no width there, so the minimum lies on the face. The rows are
+  shifted floors, so the constrained step stays the exact minimiser. Every
+  other row and box bound lands exactly, as before.
+- `least_squares._strain_tangent`: a column that moves only a Stephens
+  block takes the square root's slope instead of its secant. σ² is read no
+  lower than `_STRAIN_TANGENT_FLOOR` (1e-4) of the block's largest σ².
+- Tests: a two-parameter cusp toy (the crawl and its cure), the floor rule,
+  a finite column on the face, and the slope near the face as a strict
+  xfail (below). Manual: the estimation chapter's rows paragraph, with
+  Coleman & Li (1996). `toy_stephens` golden re-pinned: four Stephens
+  columns move 1.0-2.1e-7 of their norm, residual unchanged.
+
+**Measured** (macOS arm64, worktree `[dev]` venv, git-archive snapshots,
+every timed job through `serial.py`). Main against this branch on the
+Stephens fit. Evaluations are the width stage's. The χ² ratio is the
+branch's over main's. "Largest shift" is the largest parameter move in
+main's esd.
+
+| fit | main | branch | χ² ratio | largest shift |
+|---|---|---|---|---|
+| contributor 1, 41° | 117, `slow_descent`, 74-77 s | 13, shift test, 20-21 s | 0.9947 | 4.0 esd (S terms; cells 0.36) |
+| contributor 2, 41° | 157, `slow_descent`, 85-86 s | 31, shift test, 31-33 s | 1.00001 | 0.08 esd |
+| contributor 5, 5-30° | 70, shift test | 23, shift test | 0.9956 | 2.0 esd (S terms) |
+| contributor 6, Pawley | 15, shift test | 6, shift test | 1.0001 | 0.14 esd |
+
+Main stops short of the minimum on contributors 1 and 5, which is why their
+S terms move several esd while χ² falls. Branch walls for contributors 5
+and 6 are single runs.
+
+How the pieces were found, each on the instrumented solver:
+- Step 0.995 of the way to the face with the tangent (floor 1e-9) ran
+  contributor 2 to the 400-evaluation cap. After each approach to the face
+  the next trial was rejected 2-4 times and λ reset to 10²-10³. At 0.995 the
+  tangent predicts the width after the step 7 times off; at one half 6 %
+  off. A fraction scan on contributor 2: 0.9 and 0.75 stopped
+  `slow_descent` at 129-130, 0.5 on the shift test at 31.
+- Without landing, contributor 6 kept one S term of its first phase off a
+  face main sits on, at χ² +0.017 %. Landing on an overshoot fixed it.
+- The floor at 1e-9 or 1e-6 ended contributor 5 above main's χ² (an
+  exact-tangent column is too steep there). 1e-5 to 3e-4 ended below it, 1e-3
+  and 1e-2 above. Brucite gives one answer at 1e-9 to 1e-4.
+- The suite's Stephens fits, before landing and the 1e-4 floor (main
+  against fraction 0.5 with floor 1e-9, two runs each): no fit worse than
+  1e-4 in Rwp. Corundum's control 142 → 159 evaluations at +5.7e-5. The cone
+  test's Pawley fit 19 → 75 at 6.6e-4 lower. Acridine IX's perturbed start
+  78 → 136. Every gated file passed (408).
+- Brucite five starts, at that earlier state: χ²_red spread 5.5e-10
+  (main 2.7e-9), 292 evaluations (main 327), 0.005 % below main's χ².
+
+**Open, in order.**
+1. The floor scales with the block's largest σ², so a low-order reflection
+   reads its σ² at the floor even well inside the cone. On rutile at 1e-8
+   of the S004 pattern, the column is 99 % off the slope. That is the strict
+   xfail. A floor scaled per row keeps the slope but ended contributor 5
+   at χ² +1.5 %, `exhausted_fp64`. Find what the per-block floor buys that
+   the exact slope loses on contributor 5. Its instrumented logs are in the
+   runner's scratch. Check that the final covariance, which this Jacobian
+   feeds, does not inflate the S esds.
+2. Re-run the gate on the final tree: the suite's Stephens fits
+   (`crawlmeas` plugin), brucite five starts, the four contributor fits
+   twice for walls, fast suite, the FAP and Stephens acceptance rows.
+   Before landing, the fast suite showed four failures: the audit rows
+   (below), and three spgrep tests that fail on main's source too. The FAP
+   and Stephens acceptance rows passed (10).
+3. `INTERIOR_FRACTION` and `_STRAIN_TANGENT_FLOOR` are tier 3 with no
+   `approved`, so `test_audit_table` fails until the generality judge holds
+   them. Its first read: the fraction "weak" until the row named families,
+   a synthetic case, esd readings and a second pass. The row now does. The
+   floor needed its own name, which it now has. Re-dispatch it on the final
+   values. It also asked for `CONSTRAINT_ACTIVE` counts before and after.
+   The gate fits fired it on both sides, with the same or fewer held steps.
+4. Then `/wp-handover` through the PR.
+
+**Gotchas.**
+- `case.sh`'s private fits need `serial.py`. A batch outside it was refused.
+- A cone row now counts in `n_constraint_truncations` once a step goes more
+  than halfway to its face. The field's docstring says so.
+
+### 2026-11-30 (3rd session) — a form that cannot leave the cone buys no speed on the user's fits, and the cone is not what holds the user's fit above TOPAS (SOS runner; PR #1922)
+
+The maintainer chose C for the Stephens cone: keep it until WP-1946 lands a
+form whose σ² cannot go negative. PR #1662 had built such forms and closed
+WP-1946 as a no-go on brucite alone. This session measured them where C
+needs them, on the user's two 41° fits and on the cone gate's changed fits.
+The general form is level with the cone on one 41° fit and 2.1 times slower
+on the other. It also ends three fits worse and stalls on two. So C's flip
+condition is met and C reduces to A: the cone stays on, and no default
+moves. A second finding redirects the speed work. The cone does not hold
+the user's second 41° fit above TOPAS. One more stage from rietx's own
+endpoint, cone held, passes TOPAS's Rwp in three evaluations.
+
+**Done.**
+- R9 records the ruling (C) with its flip condition.
+- Measured the sum-of-squares (SOS) forms against cone on and cone off.
+  The probe generalises #1662's: its Reynolds average takes each phase's
+  own Laue group, and a declared block is converted to the form's slots
+  when the table is built. It stays in the runner's scratch, since #1662's
+  `examples/probe_stephens_sos.py` is the committed home of the algebra and
+  the large-cell half needs private data.
+
+**Measured** (macOS arm64, `[dev]` venv, `src` at 3eb0fbdc3 as a `git
+archive` snapshot with `rietx.__file__` asserted; every timed job
+serialised; walls are the range over two interleaved runs). Arms: on is
+main; off drops the cone rows; general is σ² = R̄·π(L·Lᵀ) with a 15-slot
+lower-trapezoidal L and no rows (R̄ the Laue-group average, π the map from
+a Gram matrix to its quartic); trigonal is #1662's four-parameter -3m1
+form. σ² counts on the large cells cover every reflection of the free
+phase in the fitted range.
+
+*The user's two 41° Pawley fits* (Stephens fit only).
+
+| case | arm | wall, s | Stephens stage: iterations, end | Rwp / on | σ² < 0 of ~1 040 |
+|---|---|---|---|---|---|
+| contributor 1 | on | 74.1-74.3 | 117, `slow_descent` | 1 | 0 |
+| | off | 30.7 | 75, `ftol_runs` | 0.978 | 263 |
+| | general | 76.6-76.7 | 218, `shift_over_esd` | 0.998 | 0 |
+| contributor 2 | on | 85.9-87.6 | 157, `slow_descent` | 1 | 0 |
+| | off | 60.1-60.7 | 143, `slow_descent` | 0.997 | 31 |
+| | general | 178.7-178.9 | 349, `shift_over_esd` | 1.000 | 0 |
+
+Both optima sit on the cone's edge. With the cone or with the general
+form, one S term of the free phase ends near zero, and 18-28 reflections
+end within 1 % of the median σ² of zero.
+
+*The cone gate's changed fits, plus contributor 4.* Iterations, wall in s,
+and Rwp against cone on.
+
+| fit | on | off | general | trigonal |
+|---|---|---|---|---|
+| brucite, the cone test | 327, 0.8 | 365, 0.9, 0.995 | 690, 2.8, 1.014; two stages stall | 882, 3.9, 1.0005 |
+| corundum control | 142, 0.5 | 141, 0.5, 1.001 | 174, 0.7, 1.000 | 498, 2.1, 1.000 |
+| joint fit, cone test | 15, 0.0 | 3, 0.0, 1.003 | 27, 0.1, 55.5 | does not apply (cubic) |
+| Pawley fit, cone test | 19, 0.1 | 32, 0.1, 1.000 | 12, 0.1, 1.000 | 45, 0.1, 1.000 |
+| acridine IX hexagon arm | 180, 17.3 | 175, 13.6-13.8, 1.867 | 151, 18.5-18.9, 1.000 | does not apply (2/m) |
+| acridine IX known answer | 103, 9.3-9.4 | 153, 17.8-17.9, 1.096 | 196, 16.4, 1.000 | does not apply |
+| acridine IX perturbed start | 78, 10.1-10.7 | 215, 14.9-15.3, 1.000 | 142, 16.6-17.4, 1.000 | does not apply |
+| contributor 4, 5-30° | 63, 6.3-6.9 | 93, 4.8-5.4, 1.013 | 116, 7.6-7.7, 1.005 | does not apply (mmm) |
+| contributor 5, 5-30° | 119, 6.2 | 102, 4.3-4.4, 1.017 | 115, 4.5-4.9, 1.002 | does not apply |
+| contributor 6, Pawley | 32, 5.9-6.0 | 145, 18.8-19.1, 1.009 | 55, 7.7-7.8, 1.024; stalls | does not apply |
+
+Against the stop rule the cone gate used, the general form fails on its
+own. Three fits end over 1 % worse: brucite, contributor 6, and the joint
+fit. In the joint fit the slots run to 1e6 and the fit still reports
+`converged` with no guard. Two stages stall where the cone converged:
+brucite's strain stage hits its evaluation cap, and contributor 6's ends
+`exhausted_fp64`. Four acridine IX stages also end `exhausted_fp64`, at the
+cone's Rwp. It is faster than the cone on contributor 5 alone (0.75×). The
+trigonal form loses no fit, but takes 4.2-4.9 times the cone's time on
+brucite and corundum.
+
+The lead's review of #1662 gives the mechanism. At an optimum on the cone's
+boundary, every smooth form that cannot go negative has a Jacobian that
+misses the outward normal, so Gauss-Newton sees a flat direction there. It
+also re-measured brucite on 3eb0fbdc3. Default LM with the cone now spreads
+2.7e-9 over five starts, where #1662 quoted 8.1e-4. The turned-seed SOS
+form spreads 2.7e-2, and the -3m1 form 2.9e-4 at a best χ²_red 0.11 %
+above the cone's.
+
+*Where the user's second 41° fit stops.* TOPAS, started from rietx's
+refined point on contributor 2, ended at 0.938 of rietx's Rwp with one S
+term outside the cone (the contributor's reply of 2026-11-30, private). Here
+rietx ran one more stage from its own endpoint. That stage frees what the
+plan freed, with ftol 1e-12, a 1 600-evaluation cap, and the slow-descent
+and shift stops off. rietx runs it as its `warm_refit`, which re-seeds the
+Pawley intensities with three Le Bail cycles under the final widths.
+
+| arm | evaluations to TOPAS's Rwp | end, Rwp / rietx's endpoint | evaluations, wall | σ² < 0 |
+|---|---|---|---|---|
+| on | 3 (4.9 s) | 0.931, at the cap | 1 600, 317 s | 0 |
+| off | 3 (1.9 s) | 0.897, `exhausted_fp64` | 144, 29 s | 104 |
+| general | never | 1.432, `exhausted_fp64` with no step taken | 42, 8 s | 0 |
+
+The same stage under rietx's default stop rules follows the same path to
+the same ends. So the cone is not what holds the fit above TOPAS. The
+Stephens stage stops on `slow_descent` at a point that a re-partition of
+the intensities and two LM steps leave behind. The cone then makes the long
+tail slow: the 1 597 evaluations after the third buy 0.7 % in Rwp.
+
+**Gotchas.**
+- A second `fit()` on a converged Pawley model is a `warm_refit`. It starts
+  above the previous endpoint, because it re-seeds the intensities.
+- The SOS probe reads a vector inside the Laue-allowed span as S_HKL and
+  any other as slots. It asserts that every converted seed lies outside the
+  span.
+- Two timing runs here shared the machine with other sessions at load
+  3.5-4.6. Their walls are left out; check the load line before quoting one.
+
+**Next.**
+1. Make the Stephens stage reach the minimum it stops short of on the
+   user's case: a Le Bail re-partition at the stage's end, then a short
+   solve. Measure it on contributors 1-6 against GSAS-II's 103 s. This is
+   the speed and quality lever for the user, and it needs no cone change.
+2. Contributor 2's long tail under the cone (1 597 evaluations for 0.7 %)
+   is the cone task's stall question, now with a reproducer.
+3. As before: the joint re-solve, jax, and R6's record field.
+
+### 2026-11-30 (2nd session) — the cone stays on: without it, fits the cone handled stall or end worse (cone runner; PR #1920)
+
+The maintainer ruled the Stephens cone off by default, with an opt-in to
+hold it, once a measurement showed the change was safe. The measurement
+did not show that. With the cone rows removed and nothing else changed, the
+user's large-cell capillary case ran 2.4 times faster at 41°. Five of the
+contributor's seven cases ran faster too. But four Stephens fits ended more
+than 1 % worse in Rwp, one of the suite's by 87 %. Three stages that
+converged with the cone ended stuck at `exhausted_fp64` without it (no step
+could lower the cost in fp64). That trips the stop rule set with the ruling,
+so the default is unchanged and nothing under `src/` moved. The flip is
+drafted in full outside the tree, ready if the maintainer still wants it.
+
+**Done.**
+- R9 records the ruling and the gate that stopped it.
+- `docs/practice.md` § Stephens anisotropic strain gains the survey of what
+  every program does at σ²(M) < 0 (GSAS-II, FullProf, TOPAS, MAUD, BGMN,
+  RIETAN-FP, Stephens 1999, Leineweber 2011). No program holds the cone
+  during a refinement.
+- WP-1946 (a form that cannot leave the cone) re-rated P3 → P2, since it is
+  now how this track's user gets the cone's cost back. WP-2315 inherits the
+  outcome of its option B.
+
+**Measured** (macOS arm64, `[dev]` venv, `src` at 7f0f82bdf as a `git
+archive` snapshot; cone off = `strain_cone_inequalities` returning no rows,
+a probe only; timed runs serialised and interleaved on/off).
+
+*The suite's Stephens fits* (32 files under `-n auto`, two runs each arm).
+Seven fits changed; the rest never free a block or never reach the cone.
+
+| fit | iterations on → off | wall on / off, s | Rwp off/on | note |
+|---|---|---|---|---|
+| acridine IX known answer | 103 → 153 | 12.7-13.0 / 28.0-28.2 | 1.096 | χ²_red 0.99 → 1.19; guard fires |
+| acridine IX regular-hexagon arm | 180 → 175 | 26.5-26.9 / 18.4-18.5 | 1.867 | Biso stage `shift_over_esd` → `exhausted_fp64`; guard fires |
+| acridine IX perturbed start | 78 → 215 | 16.4 / 23.3 | 1.000 | |
+| brucite, the cone test | 327 → 365 | 1.7-2.4 / 2.5-2.7 | 0.995 | guard fires |
+| corundum isotropic control | 142 → 141 | 1.3-1.6 / 1.3-1.4 | 1.001 | leaves the cone; guard fires |
+| joint fit, cone test | 15 → 3 | 0.1 / 0.0-0.1 | 1.003 | guard fires |
+| Pawley fit, cone test | 19 → 32 | 0.1 / 0.1-0.2 | 1.000 | |
+
+Counts over the 32 files: cone on 2 failed, 2624 passed, 221 skipped,
+3 xfailed (both runs); cone off 7 failed, 2619 passed (both runs). The two
+failing in both arms are `test_the_pages_files_reach_a_fresh_clone` in
+`test_compare_ui.py` and `test_watch_app.py`, which need a git checkout and
+met a snapshot. The five more under cone off are the four tests that pin the
+cone and the corundum control's raw-N Hamilton test.
+
+*WP-1946's stall case* (`examples/probe_driver_grid.py --fits brucite_aniso
+--arms lm`, five starts 1e-14 apart). Cone on: χ²_red 7.874052, spread
+2.7e-9, refined values within 5e-6 esd of each other, 327 iterations each.
+Cone off: χ²_red 7.794144-7.794168 (1.0 % lower), spread 3.1e-6, values
+0.05 esd apart (over the 0.01-esd one-answer bar), 356-369 iterations. So on
+current main the cone no longer stalls brucite, and removing it scatters
+the answer.
+
+*The user's large-cell capillary case and the contributor's seven*
+(Stephens fit only; the isotropic fits keep their iteration counts, and
+their walls move by 0.99-1.03). Cases are
+numbered here; the map is in the runner's scratch. Contributor 1 is the
+user's 41° fit through the contributor's driver. Walls are the range
+over two runs per arm; off/on is the ratio of the mean walls.
+
+| case | iterations on → off | wall on / off, s | off/on | Rwp off/on | last stage, on / off |
+|---|---|---|---|---|---|
+| user, 5-30° | 143 → 112 | 8.9 / 5.2-5.5 | 0.60 | 0.975 | converged / converged, guard fires |
+| user, 5-41° | 151 → 109 | 74.2-76.5 / 30.8-31.6 | 0.41 | 0.978 | converged / converged, guard fires |
+| contributor 1, 5-41° | 151 → 109 | 74.5-74.9 / 30.6-30.8 | 0.41 | 0.978 | `slow_descent` / `ftol_runs` |
+| contributor 2, 5-41° | 191 → 177 | 85.4-86.4 / 60.4-61.0 | 0.71 | 0.997 | `slow_descent` / `slow_descent` |
+| contributor 3, 5-30° | 440 → 122 | 23.1-23.3 / 5.4 | 0.23 | 1.002 | `max_nfev` at 400 / `ftol_runs` |
+| contributor 4, 5-30° | 63 → 93 | 6.5 / 4.8 | 0.74 | 1.013 | `shift_over_esd` / `ftol_runs` |
+| contributor 5, 5-30° | 119 → 102 | 6.2-6.3 / 4.1-4.2 | 0.67 | 1.016 | `shift_over_esd` / `exhausted_fp64` |
+| contributor 6, Pawley | 32 → 145 | 6.0-6.2 / 19.4-19.6 | 3.18 | 1.009 | `shift_over_esd` / `exhausted_fp64` |
+| contributor 7, Le Bail | 210 → 372 | 15.5-15.8 / 35.4-37.0 | 2.32 | 1.009 | `shift_over_esd` / `shift_over_esd` |
+
+**Against the stop rule.** "Not faster on most": cone off is faster on 7 of
+the 9 large-cell fits. On the 7 suite fits it changed, it is slower on 4,
+faster on 2 and level on 1. So this half holds for the large cell and fails
+for the suite. "Rwp worse by
+more than ~1 % on several": four fits (the two acridine IX fits, contributor
+4 and 5). "Stalls on a case the cone handled": three stages end
+`exhausted_fp64` where the cone converged (the hexagon arm's Biso stage,
+contributors 5 and 6), and one fit takes 4.5 times the iterations. The cone
+has its own stall too: contributor 3 hits the 400-evaluation cap with it and
+converges without it.
+
+**For the maintainer** (the decision returns to you; it changes what a
+default does for every Stephens fit).
+- A, keep the cone (the tree as it stands). The user's 41° fit stays at
+  74-77 s, under GSAS-II's 103 s.
+- B, flip anyway. The draft in the runner's scratch
+  (`cone-off-draft.patch`) has the opt-in
+  `StephensStrain.keep_variance_nonnegative`, the guard's suggestion naming
+  it, help, manual, audit rows, the schema bump to 0.63 and the test
+  updates. It would move the four fits above, and the acridine IX
+  known-answer test would need its bar or its opt-in.
+- C, keep the cone until WP-1946 lands a form whose σ² cannot go negative.
+  That needs no rows and no clamp, so it should buy the speed without the
+  loss; the stall and scatter above are what it must not reintroduce.
+- My lean is C, keeping A meanwhile. The crux is whether a 2.4× on the
+  user's case is worth four worse fits and three stalls elsewhere. What
+  would flip it: WP-1946 proving infeasible, or the user's Stephens fits
+  being exploratory runs where a flagged quick answer serves them.
+
+**Gotchas.**
+- A gate run against the working tree measures your own edits. Run it from
+  a `git archive HEAD` snapshot with `PYTHONPATH` on its `src`, and assert
+  `rietx.__file__` in the driver.
+- `probe_driver_grid.py` runs each cell in a subprocess, so a monkeypatch
+  needs a `sitecustomize.py` on `PYTHONPATH`. `serial.py`'s own `python3`
+  reads it too and prints a harmless `ModuleNotFoundError`.
+
+**Next.** WP-1946 first, now P2: its acceptance (five brucite starts under
+1e-9 with no cone row built) plus the user's 41° fit at the cone-off speed
+answers this WP's cone task. Then the joint re-solve, jax, and R6's record
+field, as before.
+
+### 2026-11-30 — rietx against GSAS-II and FullProf on a large-cell Pawley fit, and where the user's time goes (ghostshift runner; PR #1901)
+
+The maintainer asked: "Are we much slower than other codes on a large-cell
+Pawley fit, or does it just feel that way? Use rietx-bench on this computer to
+see if we're doing something wrong."
+
+**The answer.** On a plain Pawley fit rietx is faster than GSAS-II. It is 12-70
+times faster on `bigcell-pawley`, and 10-20 times faster on the user's first
+fit when the intensity block is solved dense. The slowness the user sees has
+two causes, and both are rietx's own:
+- The default sparse intensity path makes the user's first fit 8-10 times
+  slower than the dense path. That brings rietx down to GSAS-II's time,
+  84-98 s against 101-171 s.
+- The user's second fit frees Stephens strain on one phase. It takes 818-912 s
+  in rietx against GSAS-II's 103 s, so rietx is 8-9 times slower there. 84 %
+  of rietx's time is the step that keeps the Stephens width inside its cone.
+  GSAS-II and TOPAS hold no such cone (`docs/practice.md` § Stephens
+  anisotropic strain).
+
+rietx 1.13.0 (the user's venv) and main compute the same numbers. Between the
+two tags only `_audit.py` changed under `src/`. Every run below gave the same
+Rwp to the last printed digit in both.
+
+**Protocol.** Each program refined the same free set, stage for stage and
+cumulatively, from the same start, over the same range, with the intensities
+free throughout and the scale held.
+- `bigcell-pawley`: rietx's `mccusker_default` stages (background; zero; cell;
+  W; U, V, X, Y). The drivers are `docs/wp/2317-probe/gsas2_bigcell.py` and
+  `fullprof_bigcell.py`.
+- The user's case: their own script's four stages (background; zero; both
+  cells; one phase's Lorentzian size and strain), with their calibrated
+  instrument held, and in the second fit that phase's Stephens terms added to
+  the last stage. The drivers live with the case, outside the tree.
+- Each program stopped on its own default rule: rietx on R6's shift test in
+  the last stage, GSAS-II on a 0.1 % change in χ² (100 cycles a step allowed),
+  FullProf on every shift under 0.2 esd. GSAS-II's Pawley has no positivity and
+  ties reflections with |Δd|/d < 1e-4. FullProf has no Pawley, so its row is
+  Le Bail (`Jbt` = 2) beside rietx's Le Bail from the same start.
+- "A cycle" is one Jacobian for rietx (`LMOutcome.njev`) and one refinement
+  cycle for GSAS-II and FullProf.
+- Machine: Apple M4, 10 cores, macOS 26.7.2, arm64 venvs (numpy 2.5.5,
+  scipy 1.18.1): the worktree's `[dev]` venv for main and the user's venv for
+  1.13.0. The machine was shared with another runner (load average 2-26), so
+  every wall is a range over interleaved repeats, each through `serial.py`.
+
+**`bigcell-pawley`** (Nb₁₈W₁₆O₉₃, Pbam, 4 250 points, simulated Cu Kα₁,₂):
+
+| | rietx 1.13.0 and main | GSAS-II 5.8.4 | FullProf 8.20 Le Bail | rietx Le Bail, same start |
+|---|---|---|---|---|
+| wall | 2.4-5.3 s (19 runs) | 64-174 s (4 runs) | 252 s (1 run) | 1.7-1.8 s (4 runs) |
+| cycles | 38 | 47 | 411, four stages at the 100-cycle cap | 25 |
+| s a cycle | 0.064-0.14 | 1.4-3.7 | 0.61 | 0.07 |
+| Rwp | 0.03088 | 0.03787 | not reached (NaN) | 0.03713 |
+| a, b, c (Å) | 12.1927, 36.7361, 3.9502 | 12.2006, 36.7577, 3.9527 | — | 12.1976, 36.7538, 3.9518 |
+| W (deg²), X (deg) | 0.0098(12), 0.036(4) | 0.0117, 0.040 | — | 0.0112, 0.029 |
+| intensities | 886 columns | 873, tied to 806 variables | 872 | partitioned |
+
+The truth is 12.195 × 36.740 × 3.951 Å and the start sat 500 ppm above it.
+The Le Bail columns start from FullProf's own background (six terms, flat at
+the counts' 10th percentile); `bigcell-lebail`'s seeded start gives rietx the
+same 1.7 s and Rwp 0.03715. FullProf never reached a fit from this start: Rwp
+0.32 after the background stage, NaN in the last. Its driver restarts the
+intensities each stage, and why it diverges was not traced, so its column
+measures only the cost of a cycle. A second run diverged further and was
+stopped.
+rietx's cell lands 100-200 ppm below the truth. GSAS-II's moves 40 ppm from the
+start. rietx's stages took 3, 8, 11, 8 and 8 Jacobians. GSAS-II's took 20, 11,
+7, 5 and 4 cycles, its first (background) step costing 38-54 s. 349 of
+GSAS-II's 873 intensities ended negative on a pattern whose true intensities
+are all positive. The sparse and dense rietx paths take the same time here
+and agree on Rwp to 1e-9.
+
+**The user's large-cell two-phase capillary case** (times and ratios only):
+
+| | rietx dense | rietx default (sparse) | GSAS-II 5.8.4 |
+|---|---|---|---|
+| fit 1: wall | 8.7-10.5 s (7 runs) | 84-98 s (4 runs) | 101 s, and 171 s of cycles at load 10 |
+| fit 1: cycles | 40 | 59-61 | 34 |
+| fit 1: s a cycle | 0.22-0.26 | 1.4-1.6 | 2.7-6.7 |
+| fit 1, by stage (s / cycles) | 0.7-0.9/3, 0.9-1.1/7, 2.3-3.1/19, 4.3-5.3/11 | 15-16/15, 12-13/10, 33-35/20, 19-34/14-16 | 65-114/24, 4.8-6.7/1, 11-18/3, 19-33/6 |
+| fit 2 (Stephens): wall | 818 s (1 run) | 912 s (1 run) | 103 s (1 run) |
+| fit 2, by stage (s / cycles) | 0.8/3, 1.1/7, 3.6/25, 812/85 | 11/11, 3.4/7, 22/25, 876/85 | 67/24, 4.9/1, 11/3, 18/5 |
+
+GSAS-II's fit-1 ranges span its two runs, the slower at load 10.
+GSAS-II's χ² ends 0.93 of rietx's in fit 1 and 0.95 in fit 2. It reaches
+that with 46 % of its intensities negative and no Stephens cone. The two codes
+also split the first fit's Lorentzian width differently: rietx drives the
+free phase's isotropic strain to zero and puts the width in size, while
+GSAS-II keeps its strain near the seed. The user's own log of the dense second
+fit reads 1567 s, about twice this session's; their run was not timed here.
+
+**Where rietx's time goes on the user's case.**
+- Fit 2: a cProfile of the dense run puts 688 of 818 s in
+  `scipy.optimize.nnls`, 398 calls of 1.7 s each. They come from
+  `lm._least_distance` and the polish check in `lm._solve_constrained_step`,
+  199 calls, 776 s cumulative. That route solves the box and the inequality
+  rows together as one dense least-distance problem over every column. Its
+  rows are every intensity's lower bound plus one cone row per reflection of
+  the Stephens phase, and the cone rows touch only the Stephens columns.
+  The stage also takes 85 Jacobians against 11 without the block. Why it
+  needs that many was not traced.
+- Fit 1, default path: the sparse step costs about six times the dense one a
+  cycle, and needs 15 Jacobians for the background stage against 3.
+  A cProfile of one default fit puts 85 of 93 s in the projected conjugate
+  gradient (`optimize.bccg.projected_cg`): 66 solves at about 2 800 sparse
+  products each.
+- GSAS-II's cost, for contrast: a cProfile of one 64 s `bigcell-pawley` run
+  puts 15 s in the SVD of its dense normal matrix and 37 s in its profile and
+  derivatives, evaluated reflection by reflection in Python.
+- Telemetry costs nothing visible: the dense fit 1 took 8.7 s with it and
+  without it.
+
+**How rietx-bench and the bench case call rietx, against the user's script.**
+- rietx-bench has no Pawley or Le Bail case. Its one case, `pbso4-xray`, is a
+  Rietveld fit (a seven-group McCusker plan, `max_iter=100`, telemetry on). So
+  rietx-bench could not have shown either cause.
+- `bigcell-pawley` differs from the user's script in ways that matter here.
+  It frees no Stephens block, so the cone never enters. Its intensity count is
+  about half the user's, and its sparse path costs no more than its dense one.
+  It also uses a six-term background where the user's has sixteen.
+- The user's script is not doing anything wrong. Its `window_slack_deg=0.2`
+  changes no time: 0.2, 0.05 and the default all ran in 10.1-10.3 s dense. It
+  re-runs the second fit's first three stages from the seed rather than from
+  the first fit, and those three cost 5.5 s of 818.
+- The interim fix in the user's hands is `PAWLEY_SPARSE_DENSITY = 0` for the
+  first fit. Nothing they can set removes the cone's cost in the second.
+
+**Review.** `/code-review high --fix` found 9 problems and fixed 6 (commit
+`b6fca3429`): the export refuses a case before writing it, the FullProf
+driver never reads a stale stage's output and computes its polarisation,
+and two survey rows were made exact. Of the other 3, the FullProf
+placeholders are filled above, and this entry is written. The third asked
+for ranges on the two Stephens fits; each costs 15 minutes, so they stay
+one run each and say so. The branch changes nothing under `src/`, so no
+generality review was owed and the fast suite was not re-run.
+
+**Settled for the maintainer** (each settled by Claude under the grounds named).
+1. *FullProf's row is Le Bail, compared with rietx's Le Bail from the same
+   start.* Grounds: FullProf 8.20 has no Pawley, and profile matching is its
+   structure-free method (practice). The alternative was no FullProf row.
+2. *Each program kept its own default stop.* Grounds: the brief's
+   "comparable stopping rule", read as each program's default, since that is
+   what its users wait for (Rule 5, *Arithmetic accuracy*: the established
+   programs show what suffices). The alternative was forcing one rule, which
+   GSAS-II's driver cannot express as a shift test. Under it the cycle counts
+   differ by rule as well as by method, so the per-cycle column is the
+   like-for-like one.
+3. *The user's case is recorded outside both repositories' trees*
+   (the local data root). Grounds: the brief
+   allows that root or rietx-bench's local-only config, and git on rietx-bench
+   is refused from this worktree. The alternative was a local-only rietx-bench
+   case.
+4. *The cone's cost is a new task in this WP, not WP-2315's.* Grounds:
+   WP-2315's non-goals exclude the Stephens cone, and the fold-first filing
+   rule. The sparse path's loss went to WP-2315's `### Inherited`.
+5. *The stale rietx rows in `docs/practice.md` § When a fit stops now name R6's
+   shift test.* Grounds: the code (`schemas/plan.py`'s tolerance), since 1.13.0.
+
+**Next.**
+- The cone's step (new task above). The measurement says what a fix must
+  beat; its design is open.
+- WP-2315: the sparse path on the user's case (its `### Inherited`).
+- Task 7 (iteration counts on the user's case) now has its case: the
+  Stephens stage's 85 Jacobians are the first thing to read.
+
+### 2026-11-29 — R6 moved one acceptance bar the nightly caught (PR #1897)
+
+The nightly on the v1.13.0 release commit failed
+`test_acceptance_magnetic.py::test_the_4k_moment_does_not_depend_on_its_in_plane_seed`
+on Linux. The Cr₂WO₆ moment is fitted twice, seeded along a and along b. The
+two Rwp values differed by 3.3e-6 relative, and the test's bar was 1e-6. R6's
+shift test is the cause. Each fit stops once every shift is under 0.1 of its
+esd, so the two seeds stop at different points of one minimum.
+
+Measured on macOS arm64 (development data), six starts with the seed nudged
+by k·1e-14. At k = ±1 the a-seeded fit reproduced Linux's Rwp, 0.1047468208.
+Under the shift test the Rwp values differed by up to 3.6e-6 relative. The
+moduli (2.126 μ_B, esd 0.045) agreed to 0.007 esd, and every other parameter
+to 0.020 esd. Under the 1e-9 stop the Rwp values agreed to 1e-10 relative and
+the moduli to every printed digit.
+
+The test's Rwp line now compares χ². A stop t esd from the minimum in each of
+P parameters leaves χ² about P·t² above it, exact for uncorrelated
+parameters. That gives 0.22 here, against a measured 0.029. The moment lines
+were already in esd units and are unchanged. The sibling start checks still
+pass under the shift test: the scale-B ridge's two staging orders sit at 0.07
+of their bar under the same nudges, and the acridine perturbed start, the
+moment-pair splits and the antiphase pair pass as written.
+
+**Settled for the maintainer.** *The seed pair keeps the shift test and reads
+its Rwp agreement as χ² within P·t².* Settled by Claude under Rule 5
+(*Arithmetic accuracy*: an error is read in the quantity's esd, and a speed
+change re-pins its goldens) and the speed-accuracy ruling of 2026-11-27. The
+alternative was to declare the 1e-9 stop in the fixture, as the start checks
+that pin numbers to a fraction of an esd do. The two fits are shared with
+the test that the 4 K moment is supported, which would then leave the shipped
+default untested. Nothing in this test needs a
+number finer than an esd.
+
+ — the shift test cannot stop a fit far from the data; R6's PR opened (runner 3)
+
+The shift test now reads each esd with χ²_red taken at no more than 1. Scaled
+by a χ²_red of 632, every esd had been 25 times too wide, and tutorial 05's
+warm refit stopped at Rwp 0.966 with its cell 2 % short. Capped, the same
+refit reaches Rwp 0.0395. The cap costs one or two evaluations a single fit
+against the uncapped test, and no departure grew: every single fit stays
+within 0.035 esd of the 1e-9 answer. The series keep part of their saving,
+36 % of the evaluations on the CuCr₂O₄ ramp (42 % uncapped) and 10 % on the
+cpd-1 chain (20 %).
+A first gate, which asked the step just taken to pass the scaled test too, was
+built, measured and dropped: it stopped the same refit at χ²_red 632 two
+steps later.
+
+**Settled for the maintainer** (each settled by Claude under the grounds
+named). Items 1 and 2 of the 7th entry stand, re-measured below. Item 3 moved:
+under the cap the reported final shift is SRM 660c 0.003, FAP 0.011, NAC
+0.002, cpd-1a 0.014, `bigcell-structural` 0.003, `bigcell-pawley` 0.030, so no
+measured fit now reaches checkCIF's 0.05 alert-C line (FAP read 0.071 before).
+
+4. *The shift test reads σ at min(χ²_red, 1).* Settled by Claude under Rule 1's
+   first kind (no refiner calls a fit at Rwp 0.97 converged) and the
+   statistics' own meaning: scaling an esd by χ²_red assumes the residual
+   left is noise, and χ²_red = 1 is the value correct weights give it, so the
+   cap is no tuned number. χ²_red alone cannot tell a fit far from the data
+   from a converged fit with real model error, so no bound above 1 has a
+   source. The test can only stop later than both the scaled and the unscaled
+   reading; McCusker et al. (1999) §7 and checkCIF read the scaled esd of a
+   final cycle already judged converged, and the cap is stricter than that.
+   Alternatives measured or reasoned: a consecutive-cycles gate on the scaled
+   esd (Jana2020's, TOPAS's form) was built and failed on tutorial 05 (the
+   accepted step read 0.019 esd and the undamped one 0.066, at χ²_red 632); a
+   bound on the last fall in S derived from the tolerance, 0.1²/n_dof ≈ 2.4e-6,
+   passes that point's 4.4e-7 fall; a fall-in-S bound at 1e-9 is the old stop
+   run once; an Rwp bound (`MODEL_FAR_FROM_DATA`'s 0.8) is not visible to the
+   driver and leaves 0.3-0.8 open. A fresh Opus reviewer, given the probe
+   numbers, the practice table and the four options without the pick, chose
+   the cap (lean). Its flip conditions were the cap losing most of R6's saving
+   on real data (measured below: it loses one evaluation a fit) or the
+   consecutive gate passing tutorial 05 on its own merits (it did not).
+   Not covered: a column that is flat far from the data (a phase at zero
+   scale), which no step test sees; `MODEL_FAR_FROM_DATA` and
+   `PHASE_UNCONSTRAINED` report it.
+
+**Done this session.**
+- `optimize.lm._max_shift_over_esd`: χ²_red capped at `_SHIFT_CHI2_CAP` = 1,
+  in the dense reading and the sparse bound; the docstring carries the case
+  and the rejected gates. The constant has a tier-1 audit row, as the
+  generality review asked.
+- `test_lm_solver.py`: one test pins the cap (the reading at χ²_red 400
+  equals the one at 1; at 0.25 it doubles); the reading test's oracle reads
+  the capped esd. `test_the_tutorials_step_is_reached_warm` is green: the
+  warm rung, Rwp 0.0395.
+- Manual: `theory/convergence.md` equation `est-shift-stop` and its paragraph;
+  `reference/stopping.md` the table and two sentences. `SHIFT_OVER_ESD_TOL`'s
+  comment, `PlanSpec`'s field description and both audit rows re-quoted.
+- `2317-probe/r6/RESULTS.md` re-measured under the cap, with a table of the
+  three gates on tutorial 05.
+- Seven guide pages re-pinned (Sonnet subagent, then checked): export,
+  holder, cell, interval, qpa, hump, next. Last-digit moves; the largest is the
+  qpa extinction fit's esd, 3.63 → 3.74 wt % (main has 3.71), on a direction
+  at ρ = +0.998. Several return to the values main pins.
+
+**Measured** (macOS arm64, this worktree's `.venv`, `[dev]`; machine load
+average up to 127 from other sessions, so wall clocks rank nothing).
+Evaluations 1e-9 → 0.1 and the worst departure, with the uncapped figure in
+brackets: SRM 660c 71 → 67 (0.003 esd; 66, 0.016), FAP 40 → 35 (0.016; 34,
+0.046), NAC 49 → 44 (0.004; 43, 0.010), cpd-1a 165 → 145 (0.030; 143, 0.052),
+`bigcell-structural` 116 → 104 (0.011; 104, 0.011), `bigcell-lebail` 26 → 23
+(0.015; same), `bigcell-pawley` 43 → 37 (0.035; same), `bigcell-pawley-120`
+43 → 37 (0.009; 36, 0.038). CuCr₂O₄ ramp 1 326 → 848 (0.68 esd, the CuO cell on pattern 16;
+765, 0.72), main-phase cell 0.006, weight fractions 0.071; cpd-1 chain 504 →
+453 (0.13, `axial_sl` on pattern 2; 403, 0.45), cells 0.030, weight fractions
+0.027. Neither chain's per-pattern departure grows. `python -m
+tests.reader_output`: exit 0, unchanged against the merge-base: the cap moved
+its fixture back onto the 1e-9 stop's numbers. The fast suite
+(`-m "not slow"`, run while the audit table was being edited) gave 9 failed,
+15 948 passed, 467 skipped, 30 xfailed, 7 errors: the 7 errors and one failure
+were the mid-run edit (green on re-run), seven were the guides above, one the
+theory page's plain-text Rwp. The full suite on `origin/main` (0f4894d58) merged in, through
+`serial.py`, `[dev]`, macOS arm64: 4 failed, 16 926 passed, 478 skipped, 50
+xfailed, 1 xpassed in 38 min. The four were slow rows the stop moved: the
+wavelength solo fixture and the hostile-pairs runaway now run at the 1e-9 stop
+they pin (a 0.013 esd move in `y` against a 1e-4 pin; a runaway the shift test
+now stops short of), the LaB₆ hump accepts `shift_over_esd`, and the null
+planted series' largest scale step, a tie at 3.417 against 3.400 esd, changed
+places (`null_signals.json` re-pinned). Re-run after the fixes: 12 passed. The
+whole suite was not re-run after those test-only edits. The 18 tests R6 added
+cost 5.5 s in the fast run (local junit, one loaded run).
+
+**Code review.** Not re-run: this session's code change is one capped
+expression and its constant; the 7th session's `/code-review high --fix` read
+the branch's R6 code. The two Opus reviews below read the rule.
+
+**Generality** (generality-review agent, on the four R6 rows and the cap).
+The four rows hold, the earlier weak `StageResult.shift_over_esd_tol` now
+holds; their evidence needed `RESULTS.md` rewritten, since done. The cap was
+weak: no row of its own, so it is now `lm._SHIFT_CHI2_CAP` with a tier-1 row
+(arithmetic). Its dissent: GSAS-II 5.8.4 computes shift/esd on the GOF-scaled
+esd (`GSASIIstrMain.py:397-402`) and does not stop on it; FullProf's esd
+scaling was not checked. Its remaining gap, not done: the test's own reading
+(`LMOutcome.gauss_newton_shift`) reaches no record field, so at χ²_red > 1
+the reported `max_shift_over_esd` reads smaller than the value the stop
+compared with 0.1. Added as a task.
+
+**CI fix (steward runner).** `fast py3.14 1/4` failed `guides/interval.py`: the
+lower end of Ca1's Biso interval is 1.8450 esd below the value to six figures
+(1.844999996 on macOS), so its two-decimal quote "1.84" is rounding's choice.
+Scaling W's start by 1 + k·1e-14 moves it between 1.844999 and 1.845001, and
+Linux py3.14 printed 1.85. The page and script now quote both ends to one
+decimal (1.8 below, 1.9 above). The same sweep, intensities scaled by
+1 + k·1e-14 at k = 1, −3, 7, 20, −100 and 300, ran every guide, `switching.py`
+and tutorial 01. One more quote moved: `next.py`'s fourth cell-pause gain is
+128988.50, printing 128988 at k = −3 and −100. That block now prints gains to
+the nearest ten, against a noise floor of 693. Every other guide printed the
+same at every k. Closest margin left: the profile pause's third gain, 180.4968,
+0.003 from a half, steady to four decimals under the sweep.
+
+**Next.**
+1. CI on the PR (#1890). The maintainer merges.
+2. Then the new task: carry the shift test's own reading onto `StageResult`.
+3. The joint runner's re-solve and `backend="jax"` on the bench stay open, as
+   does the user's case (task 1).
+
+### 2026-11-28 (7th session) — R6 merged with R7 and re-measured; a series keeps the shift test; one defect blocks the PR (runner 2, handed off)
+
+R6's stop now runs on top of R7's window re-solve, and its numbers held: the
+CuCr₂O₄ ramp takes 765 evaluations against 1 326 under the old stop, the worst
+quantity still the 1 wt% CuO cell at 0.72 esd. An ordinary series keeps the new
+stop, because along both chains the departure does not grow from pattern to
+pattern. The guides and 19 behaviour tests are re-pinned or fitted at the old
+stop where they check precision. One defect stops the PR: the shift test can
+certify a fit that is still far from the data, because a huge χ²_red inflates
+every esd it divides by. No PR is open yet.
+
+**Settled for the maintainer** (each settled by Claude under the grounds named).
+1. *An ordinary warm-started series takes the 0.1 shift test, like a single
+   fit.* Settled by Claude under DESIGN-RULES Rule 5 *Arithmetic accuracy* and
+   WP-2222's ruling of 2026-11-19. The rule keeps a tighter stop "where an
+   error compounds" and names three cases; a series carrying Pawley
+   intensities is one and keeps 1e-9. An ordinary series carries only a start,
+   and the measured worst departure per pattern does not grow along either
+   chain: CuCr₂O₄ 0.004-0.095 esd on patterns 0-15 and 0.72 on pattern 16,
+   which seeds nothing; cpd-1 0.05, 0.04, 0.45, 0.01, 0.13, 0.29, 0.22, 0.25,
+   at that chain's own floor of about 0.5 esd under the old stop. What a
+   series user reads moves less: the main-phase cell 0.006 esd against ramp
+   steps of 10.7 esd, weight fractions 0.071 esd (about 0.03 wt%). The
+   established programs leave more on the same chains: GSAS-II's sequential
+   stop leaves this ramp's CuO cell 10.5 esd and U 52 esd off while reporting
+   convergence on 17 of 17; FullProf's test is this one at twice the
+   tolerance. Alternative: 1e-9 on every series, 1.7× the evaluations on the
+   ramp. A fresh Opus reviewer given the numbers and the rule, not the pick,
+   answered the same (lean, close to clear). It would flip on a longer chain
+   whose departures or `direction_gaps` grow with position.
+2. *The two stored keys stay, and one reads differently from the 6th entry's
+   claim.* `NodeAction.shift_over_esd_tol` defaults to `None`, so an old
+   history node reads as the 1e-9 stop it ran. A `project.json` plan without
+   the key reads the field's default, 0.1, so an old project's next fit takes
+   the new stop. Settled by Claude under convention: every plan field added
+   since WP-1123 (`intermediate_ftol`, `closing_window_tol`) read its default
+   when absent, with no migration, and WP-2222 states "a project with no saved
+   plan follows the new default". The maintainer's sibling ruling on WP-2315's
+   `merged_groups` (a) covers adding the keys. Side effect: an old project
+   that stored the `lab_calibrate` preset whole now runs its last stage at 0.1
+   and the GUI reads it as edited; nobody holds an archive of projects.
+3. *A FAP fit now reports a final shift of 0.071 esd* (`_refine_ls_shift/su_max`;
+   checkCIF raises alert C above 0.05, B above 0.10). Settled by Claude under
+   R6's level (McCusker et al. 1999 §7's 0.1). Measured at the shipped stop:
+   SRM 660c 0.018, FAP 0.071, NAC 0.017, cpd-1a 0.044, `bigcell-pawley` 0.071.
+
+**Done this session.**
+- Merged `origin/main` (R7, #1881); `shift_tol` threads into R7's new
+  `Refinement._solve_stage`.
+- A `solver="trf"` fit records `shift_over_esd_tol = None`, since only the LM
+  driver runs the test (generality review; test added).
+- `Statistics.max_shift_over_esd` reads the undamped step the test read
+  wherever the test ended the solve. It had read `None` on a stage started at
+  its answer (`bigcell-structural`) and 1.078 on a converged joint fit whose
+  test read 0.008 (`LMOutcome.gauss_newton_step`; test added).
+- `/code-review high --fix`: the stored plan's stop reaches
+  `Project.run_stage`, Apply's tooltip (`report.apply.api_call`), the report
+  trials (`_plan_settings` takes `stage_shift_tols()[-1]`) and the body-misfit
+  arms.
+- Triage of the fast suite's failures (Opus subagent): precision checks fit at
+  `None` with a comment (gaussian_width_floor, magnetic_moment_frame, pawley
+  seed, modulus_interval, joint_report cancel, site_twins_merged,
+  distortion_totals, compare_freed, the two phase-significance fixtures);
+  `features.NOT_FEATURES` names the moved convergence page; two defects fixed:
+  the LM driver counted no constraint rows for the step it stopped on (so
+  `CONSTRAINT_ACTIVE` and `FLOOR_HIT` were lost), and distortion's refits
+  ignored the caller's stop.
+- Eleven guide pages and the Switching example re-pinned (Sonnet subagent);
+  no rank, sign or status change, largest relative move 1 % (switching's U).
+- `2317-probe/r6/RESULTS.md` re-measured, with a per-pattern table;
+  `stopping.md`, the audit rows and `SHIFT_OVER_ESD_TOL`'s comment follow.
+
+**Measured** (macOS arm64, this worktree's `.venv`, `[dev]`; machine load
+average 67-83 from other sessions, so wall clocks rank nothing). Evaluations
+1e-9 → 0.1 and worst departure: SRM 660c 71 → 66 (0.016 esd), FAP 40 → 34
+(0.046), NAC 49 → 43 (0.010), cpd-1a 165 → 143 (0.052), `bigcell-structural`
+116 → 104 (0.011), `bigcell-lebail` 26 → 23 (0.015), `bigcell-pawley` 43 → 37
+(0.035), `bigcell-pawley-120` 43 → 36 (0.038); CuCr₂O₄ ramp 1 326 → 765 (0.72);
+cpd-1 504 → 403 (0.45). `python -m tests.reader_output` exit 1: moved numbers
+only, no added line (the `biso` stage 12 → 5 evaluations, its max|Δθ|/esd
+0.000 → 0.017; `CONSTRAINT_ACTIVE` 12 → 4 steps). The fast suite under that
+load took 39 min and failed 36 before the fixes above; it has not been re-run
+on this tree, and the full suite has not run.
+
+**Generality review** (generality-review agent, before the trf and final-shift
+fixes): `SHIFT_OVER_ESD_TOL`, `PlanSpec:shift_over_esd_tol` and
+`run_stage:shift_over_esd_tol` hold; `StageResult.shift_over_esd_tol` weak
+(the trf record, since fixed; the stop's own reading, `gauss_newton_shift`,
+reaches no record field, not done). Its notes: checkCIF's 0.05 alert-C line is
+a dissent on the level (item 3 above); `run_stage` drops an explicit
+`shift_over_esd_tol` when the stage declares `ftol` (declined: the default
+cannot be told from an explicit 0.1, and the docstring says so); the carried-
+Pawley fallback's reason is undercut by WP-2228, kept since it costs nothing.
+
+**Blocking: the shift test certifies a fit far from the data** (triage
+finding 1). σ = √(χ²_ν·(A⁺)ᵢᵢ), so at χ²_ν of order 10⁴ every esd is a
+hundred times too wide and a step of twenty raw σ reads 0.1. Tutorial 05's 2 %
+cell jump, refitted warm: the shift test stops at a = 4.16284 Å (true
+4.24821), Rwp 0.966, with `MODEL_FAR_FROM_DATA`; the 1e-9 stop crawls on to
+the answer, Rwp 0.0390. A series rescues it on its ladder (an extra
+`warm_staged` rung, Rwp 0.0392); a single fit would stop there.
+`tests/test_instrument_hold_noise.py::test_the_tutorials_step_is_reached_warm`
+fails on it, deliberately left red. This is a correctness defect, not a
+maintainer's call: no refiner calls a fit at Rwp 0.97 converged (Rule 1,
+first kind).
+
+**Next.**
+1. Gate the shift test so it cannot fire on a fit still far from the data,
+   then measure the gate on the tutorial-05 case and the table above. Two
+   candidates to measure first: read σ at χ²_ν = 1 once χ²_ν exceeds a bound
+   the package already quotes (look for the threshold `MODEL_FAR_FROM_DATA`
+   uses), or require the accepted step's relative fall in S to be small as
+   well. Whichever lands, re-run `measure.py` single and series and update
+   `RESULTS.md`, `stopping.md` and the audit rows.
+2. Run the fast suite on the final tree, then the full suite once through
+   `serial.py` (watch `test_tutorials`).
+3. `/wp-handover` to the end: the PR as a draft, its number in this entry,
+   then `gh pr ready`. The PR body carries items 1-3 above and the reader diff.
+
+### 2026-11-28 (6th session) — R6 built: the last stage stops on the undamped shift over its esd
+
+The plan's last stage now stops once the next undamped step would move no free
+parameter by a tenth of its esd, McCusker's test of a converged refinement. A
+series gets the saving: the 17-pattern CuCr₂O₄ ramp takes 748 evaluations
+against 1 293, and a single fit saves 6-16 %. The cost is a departure from the
+1e-9 answer of at most 0.06 esd on a single fit, and 0.72 esd on a series, on
+the cell of a 1 wt% phase. The goldens are not re-pinned yet, by plan: they
+wait on R7's #1881, so the two re-pins land once.
+
+**Done.**
+- `optimize.lm.minimize(shift_tol=)`: each iteration solves the step once more
+  at λ = 0 and stops (`termination="shift_over_esd"`) when the largest
+  |Δᵢ|/σᵢ is under the tolerance. σ is √(χ²_ν·(A⁺)ᵢᵢ) on the equilibrated A,
+  without the Bérar-Lelann factor. A sparse A past 128 columns (Pawley) uses the
+  Cauchy-Schwarz bound, which never stops earlier than the exact ratio.
+- `RefinementPlan.shift_over_esd_tol` / `PlanSpec.shift_over_esd_tol`, default
+  `SHIFT_OVER_ESD_TOL` = 0.1, equal to `statistics.MAX_SHIFT_CONVERGED` by test.
+  `stage_shift_tols()` is the schedule, parallel to `stage_ftols()`: the last
+  declared stage and the closing stage take it unless they declare an `ftol`.
+- 1e-9 kept, field `None`, in WP-2222's three places: `lab_calibrate`, a series
+  carrying Pawley intensities, and the guides that print numbers (path,
+  calibrate, branch, magnetic, moment). Profile-interval and fraction-profile
+  refits run `None`, since their settle test reads χ² finer than 0.1 esd.
+- Recorded and replayed: `StageResult`/`NodeAction.shift_over_esd_tol`,
+  `run_stage(shift_over_esd_tol=0.1)`, cherry-pick, `api_call`,
+  `_plan_settings`, the series collapse, the magnetic solve's plans, and the
+  `.rxt` `shift` line (rendered only away from 0.1; GUI dist rebuilt).
+- Manual: two pages split off at the 50 000-character cap,
+  `reference/stopping.md` (Stage tolerances, from `refinement.md`) and
+  `theory/convergence.md` (from `estimation.md`, with a `MOVED_ANCHORS` row and
+  the help anchors moved). Skill 8.20, audit rows, help entries.
+- `2317-probe/r6/`: `measure.py` and `RESULTS.md`.
+
+**Measured** (macOS arm64, this worktree's `.venv`, `[dev]`, shared machine;
+`2317-probe/r6/RESULTS.md`). Evaluations, 1e-9 → 0.1, and the worst departure:
+- Single fits: SRM 660c 69 → 65 (0.026 esd), FAP 40 → 34 (0.044), NAC 49 → 43
+  (0.010), cpd-1a 165 → 143 (0.052), `bigcell-structural` 116 → 104 (0.011),
+  `bigcell-lebail` 26 → 23 (0.015), `bigcell-pawley` 43 → 37 (0.036),
+  `bigcell-pawley-120` 43 → 36 (0.038). Rwp within 5e-6. The Pawley cases gain
+  no wall clock, the extra sparse solve costing what it saves.
+- Series: CuCr₂O₄ 1 293 → 748, 102.7 → 43.5 s, worst 0.72 esd (CuO cell; main
+  phase 0.006, weight fractions 0.071); cpd-1 516 → 411, worst 0.59 esd
+  (`instrument.profile.v`; weight fractions 0.050), the size of that chain's own
+  start-nudge floor.
+- Tests on this branch: `tests/test_shift_stop.py` 13, `test_lm_solver.py` +5,
+  `test_solver_seam.py` +1, `test_textdoc.py` +1. The fast and full suites were
+  not run: the goldens move, and re-pin in Phase 2.
+
+**In flight.** Phase 2, after #1881 merges: merge `origin/main`, re-measure if
+the merge moved a solve, re-pin the goldens, the full suite once, the PR.
+WP-2316's Le Bail branches do not land before v1.13.0 and are not merged here.
+
+**For the maintainer.** One stored-format question, not blocking: the change
+adds two optional keys, `shift_over_esd_tol` on a history node's action and on
+a project's plan. Old files read as "no shift test" (`None`), which is what they
+ran. The precedent is WP-1123's `ftol` and WP-2002's `window_area_tol`, both
+added the same way.
+
+**Gotchas.**
+- A page at the 50 000-character cap takes no new section. Split it, and give
+  the moved section a `MOVED_ANCHORS` row if a release linked it.
+- `PlanSpec`'s after-validators see a coerced value, so `True` passes as 1.0.
+  The shift field validates before coercion.
 ### 2026-11-28 (4th session) — R7 settled for landing: two series sized against uniform, the LaMnO₃ control, a fit that fires the stale-window warning (runner 5)
 
 On 2026-11-28 the maintainer directed that PR #1881 land before v1.13.0. The
@@ -1329,7 +2619,7 @@ Next: unchanged from the entry below.
 ### 2026-11-27 — filed the track: three slow paths measured, the rulings in their way listed, the plans reviewed
 
 A large cell is slow in rietx for three separate reasons, and none of them is the
-forward model. On a synthetic 12 × 36 × 4 Å stand-in a profile-only Rietveld fit
+forward model. On a synthetic large-cell stand-in a profile-only Rietveld fit
 takes 2.8 s. A 40-atom structural fit takes 75 s, because every coordinate column
 rebuilds the whole structure factor. A Pawley fit at 1 601 reflections takes
 125 s, most of it in a dense constrained step over every intensity. A Le Bail fit

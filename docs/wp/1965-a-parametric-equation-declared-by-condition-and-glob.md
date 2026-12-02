@@ -73,6 +73,8 @@ one declaration per matched path, each with its own coefficients.
   WP's: their own detector's calibration inverted within seven weeks, so it is
   calibrated inside the suite against a seeded planted-events series first (#141,
   [1317](1317-series-scrubber.md)).
+- **2026-12-02, from WP-2132: `reference/parametric.md` has 30 characters to spare.** Its built Markdown twin measured 49 970 characters on 2026-12-02, against the page contract's 50 000 (`tests/test_manual.py`, `PAGE_CHAR_CAP`). The task that adds text there fails that test unless it trims the page or splits it. The cap counts the built twin, rendered equations included, so measure it after a build.
+
 - **2026-11-22, from the issue triage (#141): the planted-events generator has
   shipped.** It landed in PR #1011 (merged 2026-10-21) as `tests/planted_series.py`,
   a seeded ramp with planted events and a null twin, runnable as

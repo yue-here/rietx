@@ -34,7 +34,7 @@ from .instrument import Instrument
 # lives in ``schemas/plan.py`` (WP-1004); the compat re-export was deleted
 # pre-freeze (WP-1003), so import both from there.
 from .params import TieSpec
-from .plan import CORRELATION_GUARD, PHASE_SUPPORT_SIGMA, PlanSpec
+from .plan import CORRELATION_GUARD, PHASE_SUPPORT_SIGMA, SHIFT_OVER_ESD_TOL, PlanSpec
 from .results import Statistics
 from .structure import Structure
 
@@ -82,6 +82,13 @@ class NodeAction(Base):
     and replays as it always did.  Written on ``"stage"`` nodes only; every
     other kind carries the defaults, which is what ``replay`` reads them at.
 
+    ``shift_over_esd_tol`` (WP-2317 R6) is the shift test the stage stopped
+    on, for the same reason: a plan's last stage takes it from
+    ``RefinementPlan.shift_over_esd_tol``, so a cherry-pick that rebuilt the
+    ``Stage`` alone would replay a stage that stopped at 0.1 esd as one run
+    to the solver's 1e-9.  ``None`` is the ftol alone, what every node written
+    before the field ran, so an old node replays as it always did.
+
     ``window_area_tol`` (WP-2002, the sixth round's Q1 and Q2) is the area
     fraction the stage's windows were compiled to drop, a ``run_stage``
     keyword for the same reason: a plan's closing stage runs at
@@ -91,6 +98,15 @@ class NodeAction(Base):
     written before the field ran; ``compile_model``'s own ``None`` is the
     closing stage's fraction, so a reader passes this through
     ``forward.recorded_window_tol`` (the seventh round's Q1).
+
+    ``lorentz_window_tol`` (issue #193) is ``ftol``'s rule for a bank's
+    Lorentzian window tolerance: the value the plan's schedule handed the
+    stage (``RefinementPlan.stage_lorentz_window_tols``), so a cherry-pick of
+    a coarse stage compiles the windows it compiled and ``replay`` re-measures
+    it on them.  A ``Stage`` field, so ``api_call`` prints it inside the
+    ``Stage``.  ``None`` is the answer tolerance,
+    ``forward_tof.TOF_WINDOW_AREA_TOL``, and what every node off a bank and
+    every node written before the field carries.
 
     ``ties``/``untied`` (WP-1070) are the ``"set_tie"`` action's own arguments,
     additive under the same rule.  They record what the action *did*, not the
@@ -133,6 +149,14 @@ class NodeAction(Base):
     phase_support_sigma: float | None = 3.0
     #: the |ρ| the stage's correlation guard reported above, written beside it
     correlation_guard: float = 0.98
+    #: the shift test the stage stopped on, in esd (``None``: its ftol alone,
+    #: what every node written before the field ran), a ``run_stage``
+    #: keyword for ``phase_support_sigma``'s reason (WP-2317 R6)
+    shift_over_esd_tol: float | None = None
+    #: the Lorentzian window tolerance the stage compiled a bank at, as the
+    #: *input* that ran (``None`` = the answer tolerance), so a cherry-pick of
+    #: a coarse stage compiles the windows it compiled.  ``None`` off a bank.
+    lorentz_window_tol: float | None = None
     ties: dict[str, TieSpec] = Field(default_factory=dict)
     untied: list[str] = Field(default_factory=list)
     #: ``"set_variable"``'s own arguments (WP-1119), by the same rule as
@@ -170,6 +194,7 @@ class NodeAction(Base):
                  ("restraint_weight_scale", self.restraint_weight_scale, 1.0),
                  ("ftol", self.ftol, None),
                  ("window_slack_deg", self.window_slack_deg, None),
+                 ("lorentz_window_tol", self.lorentz_window_tol, None),
                  # the stage's fixes (WP-2208), a stage's own as of that WP
                  ("turn_off", list(self.turn_off), []))
                 if v != off)
@@ -188,7 +213,10 @@ class NodeAction(Base):
                  ("phase_support_sigma", self.phase_support_sigma,
                   PHASE_SUPPORT_SIGMA),
                  ("window_area_tol", recorded_window_tol(self.window_area_tol),
-                  WINDOW_AREA_TOL))
+                  WINDOW_AREA_TOL),
+                 # read by run_stage only where the stage declares no ftol
+                 ("shift_over_esd_tol", self.shift_over_esd_tol,
+                  SHIFT_OVER_ESD_TOL if self.ftol is None else self.shift_over_esd_tol))
                 if v != off)
             return (f"ref.run_stage(data, rx.Stage({self.name!r}, {self.turn_on!r}, "
                     f"max_iter={self.max_iter}{extras}){settings})")

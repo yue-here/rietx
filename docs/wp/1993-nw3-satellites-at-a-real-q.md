@@ -46,6 +46,25 @@ commensurate magnetic track (WP-1326); N-W1's operators are in
 
 ### Inherited
 
+- **2026-12-01, from the issue triage (#1452, a proposal): a profile-only rung reads this
+  WP's rows.** Mike proposes a Le Bail/Pawley fit whose satellite rows come from N-W3a at a
+  real q, to a stated order cap |m| ≤ m_max, with q refined and no structure factor. It
+  would return the cell and q with esds, intensities per (hklm), and the residual per
+  order. The order cap follows JANA's powder module (Dušek et al. 2001, *J. Appl. Cryst.*
+  34, 398, p. 399). The issue's evidence is four public modulated sets run on `a84379aac`;
+  its numbers are the reporter's and are not reproduced here. Mike ruled the two
+  magnetic-path questions on the thread (2026-11-13, under #1075): the rung may land before
+  N-W4's full schema only as N-W4's own `Modulation.q`, the A3 door, with no precursor
+  field; and the real-q path sits beside `Phase.propagation_vector`, every rational
+  first-order fixture bit-identical. Two calls stay the maintainer's: whether the rung is
+  scheduled under the v2+ fence at all, and the stored form of `Modulation.q` if it lands
+  before N-W4 (a stored format). Questions 2 (default m_max) and 3 (per-order widths, N-W8)
+  are open. Checked against the tree at `adc4fcd79`: `K_MAX_DENOMINATOR` is 64
+  (`representation/irreps.py`); `superspace/operators.ModulationVector` (q as a rational part
+  plus free directions) exists, but no `Phase` field carries a real q. This WP's N-W3a
+  positions are the rung's first piece either way, so nothing here changes until the
+  scheduling call is made.
+
 ## Non-goals
 
 - The structure factor at a satellite (N-W5, N-W6) and satellite widths (N-W8).
