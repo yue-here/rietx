@@ -57,7 +57,8 @@
   } from "./seriesresults";
   import { esdText } from "../lib/series";
   import {
-    ORDER, axisWord, emptyProgress, fitsDone, fittingText, fold, inOrder, merged, rwpText,
+    ORDER, agreementLines, axisWord, emptyProgress, excludedText, fitsDone, fittingText, fold,
+    inOrder, merged, rwpText,
     secondWalkDone, spanOf, walksOf, type RunProgress,
   } from "./seriesrun";
   import {
@@ -658,6 +659,9 @@
         {#if setup?.sigma_mixed}
           <p class="warn">Some files carry esds and some do not, so the series is fitted under two weightings.</p>
         {/if}
+        {#each agreementLines(setup?.agreement) as line (line)}
+          <p class="warn agree">{line}</p>
+        {/each}
       {:else}
         <p class="muted empty">No patterns yet.</p>
       {/if}
@@ -684,6 +688,16 @@
           <input class="carry" value={carryText} disabled={!editable}
             aria-label="Parameters carried from one pattern to the next"
             onchange={(ev) => setCarry(ev.currentTarget)} />
+        </div>
+        <!-- the project's protocol, quoted and never offered here
+             (gui/CLAUDE.md § Series): every member is fitted under it -->
+        <div class="field">
+          <span class="label">2θ range</span>
+          <span class="num">{rangeText(setup?.protocol.limits ?? null)}</span>
+        </div>
+        <div class="field">
+          <span class="label">Excluded</span>
+          <span class="num">{excludedText(setup?.protocol.excluded_regions)}</span>
         </div>
       </details>
       {#if failure}<p class="bad">{failure}</p>{/if}

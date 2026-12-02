@@ -3251,7 +3251,62 @@ class GuiSession:
             self._series, running=busy, has_result=entry is not None,
             mode=p.doc.mode, plan_preset=preset,
             n_stages=len(plan.stages))
-        return {**payload, "first_fit": self._first_fit_payload(p, preset)}
+        # the 2θ range and excluded regions every member is fitted under are
+        # the project's (gui/CLAUDE.md § Series), quoted beside the protocol
+        payload["protocol"] = {
+            **payload["protocol"],
+            "limits": list(p.doc.two_theta_limits) if p.doc.two_theta_limits else None,
+            "excluded_regions": [list(r) for r in p.doc.excluded_regions]}
+        return {**payload, "first_fit": self._first_fit_payload(p, preset),
+                "agreement": self._series_agreement()}
+
+    def _series_agreement(self) -> dict | None:
+        """Where the staged members disagree on 2θ range, step or wavelength,
+        and the 2θ range every member covers (WP-2243 task 11).
+
+        A check before the run, reporting and refusing nothing: each member is
+        fitted on its own, so a series of mixed steps still runs, but a member
+        from another instrument or another scan setting is the likeliest wrong
+        file in a list of thirty.  Each fact is an identity read off the
+        member as read: its first and last 2θ, the median of its 2θ steps,
+        and the wavelength its file states (``PatternData.metadata``, which a
+        file stating none leaves out, so it disagrees with nothing).  Values
+        are compared at 1e-6, which separates only float representations of
+        one number.  ``common_range`` is the 2θ every member covers, ``None``
+        where two members share none.  ``None`` with fewer than two members.
+        """
+        import numpy as np
+
+        members = self._series.members
+        if len(members) < 2:
+            return None
+        rows = []
+        for m in members:
+            d = self._series_read(m)
+            tt = np.sort(np.asarray(d.x(), dtype=np.float64))
+            rows.append({
+                "range": (round(float(tt[0]), 6), round(float(tt[-1]), 6)),
+                "step": round(float(np.median(np.diff(tt))), 6) if tt.size > 1 else None,
+                "wavelength": d.metadata.get("wavelength")})
+        differs = []
+        for what in ("range", "step", "wavelength"):
+            groups: dict[Any, list[int]] = {}
+            for i, r in enumerate(rows):
+                v = r[what]
+                if what == "wavelength" and v is not None:
+                    try:
+                        v = round(float(v), 6)
+                    except ValueError:
+                        pass
+                if v is not None:
+                    groups.setdefault(v, []).append(i)
+            if len(groups) > 1:
+                differs.append({"what": what, "values": [
+                    {"value": list(v) if isinstance(v, tuple) else v, "patterns": ix}
+                    for v, ix in sorted(groups.items(), key=lambda g: -len(g[1]))]})
+        lo = max(r["range"][0] for r in rows)
+        hi = min(r["range"][1] for r in rows)
+        return {"differs": differs, "common_range": [lo, hi] if lo < hi else None}
 
     def _first_fit_payload(self, p: Project, preset: str | None) -> dict:
         """What the First fit step shows (WP-2243 task 9): where the walk
@@ -3370,11 +3425,39 @@ class GuiSession:
         except series_mod.SeriesRefused as exc:
             # the field, not the request: a form highlights what to retype
             raise GuiError(str(exc), where=[exc.where]) from None
+        members, x_label = self._header_coordinates(
+            list(members), setup, str(body.get("x_label", setup.x_label) or "index"))
         self._series = series_mod.SeriesSetup(
-            members=list(members), carry=[str(g) for g in carry], refit=refit,
-            direction=direction,
-            x_label=str(body.get("x_label", setup.x_label) or "index"))
+            members=members, carry=[str(g) for g in carry], refit=refit,
+            direction=direction, x_label=x_label)
         return self.series()
+
+    def _header_coordinates(self, members: list, setup, x_label: str) -> tuple[list, str]:
+        """A newly staged file's coordinate from its header, where the reader
+        found one (WP-2243 task 11; round 12, call 14).
+
+        Only a file staged by this PUT and arriving without a coordinate takes
+        its header's ``temperature_k`` (``io.formats.base.METADATA_KEYS``), so a
+        value typed over it or cleared later stays as the person left it.  The
+        axis, still at its default ``"index"``, is then named for what the
+        header measured.  The value lands in the list the answer carries, so
+        the Patterns table shows it as a typed one, to keep or retype.
+        """
+        import dataclasses
+
+        staged = {_member_key(m) for m in setup.members}
+        filled = False
+        for k, m in enumerate(members):
+            if m.x is not None or _member_key(m) in staged:
+                continue
+            t = self._series_read(m).metadata.get("temperature_k")
+            if t is None:
+                continue
+            members[k] = dataclasses.replace(m, x=float(t))
+            filled = True
+        if filled and x_label == series_mod.DEFAULTS["x_label"]:
+            x_label = "Temperature (K)"
+        return members, x_label
 
     def series_result(self) -> dict:
         """The last series answer: entries, trajectories, and the fences.

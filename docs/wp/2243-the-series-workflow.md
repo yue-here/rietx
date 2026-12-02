@@ -137,6 +137,16 @@ series starts from the model, when the walk starts at another file, the model or
 project's settings moved, or the fit is one the chain rejects (`schemas.sequential._rejected`).
 Each is an identity check, tier 1, shown to the user as the fit's `stale` reason.
 
+Task 11 adds a check and an automatic action. The check (`GuiSession._series_agreement`)
+reports where the staged members disagree on 2θ range, median step or stated wavelength,
+and acts on nothing: kind 3, since only the person knows whether a member from another scan
+setting belongs. Each comparison is an identity at 1e-6 (tier 1), a bound that separates
+only float spellings of one number. The action fills a newly staged file's coordinate from
+its header's `temperature_k` and names a default axis "Temperature (K)": kind 1 on round
+12's call 14 (accepted with the round, 2026-11-08). The value lands in the typed column, so
+a person who disagrees retypes it; no threshold. A blank-pattern check is not built: any
+"no signal" verdict needs a threshold nothing has measured (§ Open questions).
+
 ### Inherited
 
 - From the milestone's § Owed to the port: a GUI series lives in session memory only. Saving
@@ -281,6 +291,12 @@ None open. Q4 is ruled (§ Rulings).
   2θ range for the whole series; the coordinate from file headers where the reader has it.
   The step check also decides the Map on mixed steps: a coarser member fills every k-th
   cell of the finest grid, and a map zoomed past its step draws the cells between as gaps.
+  Built 2026-12-02: the agreement check (a warning line per disagreeing fact under the
+  Patterns table, the odd files by their number, the 2θ every member covers); the header
+  coordinate on a newly staged file; the project's 2θ range and excluded regions quoted
+  under More settings; the Map's mixed steps, which already drew as asked and are now
+  pinned by `seriesmap.test.ts`. Open: the blank-pattern check, and whether the Series
+  workflow offers setting the range and excluded regions (§ Open questions).
 - [ ] 12. Output: Save table… (`SeriesResult.to_table`), an interactive page for a series,
   and saving the series with the project (a stored-format change, to the maintainer first).
 - [ ] 13. Browser passes over the four steps and both graphs by real clicks; screenshots at
