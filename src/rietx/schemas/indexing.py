@@ -1186,6 +1186,13 @@ class LeBailValidation(Base):
     unmatched_observed: int = 0
     #: ° 2θ of each, so the report is actionable rather than a count
     predicted_but_absent_two_theta: list[float] = Field(default_factory=list)
+    #: the reflection each of those is, paired with it by index (WP-2329):
+    #: the position is in the check's own frame, so a reader that wants the
+    #: line on another axis (a candidate's ticks) finds it by its hkl, never by
+    #: the nearest position.  A line the screen merged at the resolution
+    #: carries its first member.  ``None`` on a record written before schema
+    #: 0.63 and on a check that failed
+    predicted_but_absent_hkl: list[tuple[int, int, int]] | None = None
     unmatched_observed_two_theta: list[float] = Field(default_factory=list)
     #: the underlying refinement's status; ``"failed"`` when the fit
     #: raised, which is itself evidence against the candidate but is reported as
@@ -1197,6 +1204,16 @@ class LeBailValidation(Base):
     #: ``"pawley"`` since WP-2011 (schema 0.60).  A record written before then
     #: carries no key and was a Le Bail fit, which is what the default reads.
     mode: Literal["lebail", "pawley"] = "lebail"
+
+    @model_validator(mode="after")
+    def _absent_hkl_pairs_with_its_positions(self):
+        hkl = self.predicted_but_absent_hkl
+        if hkl is not None and len(hkl) != len(self.predicted_but_absent_two_theta):
+            raise ValueError(
+                f"predicted_but_absent_hkl has {len(hkl)} rows for "
+                f"{len(self.predicted_but_absent_two_theta)} positions in "
+                "predicted_but_absent_two_theta; they are paired by index")
+        return self
 
 
 class CellCandidate(Base):
@@ -1602,7 +1619,9 @@ class SearchSpecSpec(Base):
         "run: a default three-engine, seven-system call is up to 3x7x30 s of "
         "search before the probe and validation. An engine stopped by it "
         "reports search_complete[system] = false, and a negative result there "
-        "is not evidence. total_budget_seconds is the whole-run bound"))
+        "is not evidence. total_budget_seconds is the whole-run bound, and "
+        "under it no slice runs longer than the search's time divided by "
+        "the number of engines"))
     total_budget_seconds: float | None = Field(None, gt=0.0, description=(
         "wall-clock ceiling for the WHOLE run — search, probe and validation "
         "together. The run still returns a complete IndexingResult over what "
@@ -2434,8 +2453,11 @@ class ExtinctionScreen(Base):
         Returns a class only when the reference fit passed its gate (``status``
         is not ``"unreliable"``), the class was fitted, is not refuted, rests on
         at least one absence the data could **test** (or is the absence-free
-        class itself, whose claim is that there is nothing to see), is separated
-        from the next surviving class by a decisive ΔBIC margin, and **no
+        class itself, whose claim is that there is nothing to see), leads the
+        next surviving class by **more than** max(``DECISIVE_DELTA_BIC``,
+        2·ln N + d) in ΔBIC, d the tested positions where the two differ
+        (WP-2076, ruled 2026-11-13: a position that shows nothing buys ln N
+        alone, so two of them never decide), and **no
         unrefuted class was left unfitted** — a ``max_classes`` cap or a
         cancelled run leaves an unasked question, which must not read as a clean
         answer.  Every other situation returns None with the reason in
@@ -2453,7 +2475,7 @@ class ExtinctionScreen(Base):
         accessor anywhere in this module that yields one space group from the
         data alone.
         """
-        from ..indexing.extinction import DECISIVE_DELTA_BIC
+        from ..indexing.extinction import DECISIVE_DELTA_BIC, _decisive_margin
 
         if self.status == "unreliable":
             return None                 # the absence tests read the misfit
@@ -2472,7 +2494,8 @@ class ExtinctionScreen(Base):
             return None                 # the data contradict the declaration
         if top.n_absent and top.n_testable == 0:
             return None
-        if (len(admissible) > 1
-                and admissible[1].delta_bic - top.delta_bic < DECISIVE_DELTA_BIC):
-            return None
+        if len(admissible) > 1:
+            need, _d = _decisive_margin(self.n_points, top, admissible[1])
+            if not admissible[1].delta_bic - top.delta_bic > need:
+                return None             # not strictly exceeded: undecided
         return top

@@ -39,13 +39,14 @@ from ..crystallography.lattice import d_spacings
 from ..model.components import COMPONENT_AGGREGATE
 from ..model.forward import CompiledModel
 from ..optimize.qpa import unmeasured_reason
+from ..params.vector import BANK_SIZE_UNITS
 from ..schemas.instrument import (
     BackgroundChebyshev,
     BackgroundFixedPlusChebyshev,
     BackgroundPSpline,
     Instrument,
 )
-from ..schemas.pattern import PatternData, require_two_theta
+from ..schemas.pattern import PatternData, require_matched_axis
 from ..schemas.results import (
     PhaseAgreement,
     QuantitativePhaseAnalysis,
@@ -130,12 +131,18 @@ class ReflectionRow:
     #: the phase's index in the structure: a link that holds where two phases
     #: share a name (WP-1933, the refinement CIF's ``_pd_refln_phase_id``)
     phase_index: int = 0
+    #: Pawley only: the phase's group number for a reflection whose d agrees
+    #: with others' in every cell of its space group (WP-2315, ruling R5 (b)).
+    #: The rows of one group share one refined intensity.  Their summed
+    #: ``intensity`` is measured; each row's own is its share by multiplicity
+    #: (equal F²) and is **not** a measurement.  ``None`` for every other row.
+    merged_group: int | None = None
 
 
 REFLECTION_COLUMNS = (
     "phase", "line", "wavelength", "h", "k", "l", "d",
     "two_theta", "multiplicity", "f_squared", "intensity", "satellite_order",
-    "component",
+    "component", "merged_group",
 )
 
 
@@ -170,6 +177,7 @@ def reflection_table(model: CompiledModel, values: dict[str, float],
         # must be computed from
         order = cp.reflections.satellite_order
         d = d_spacings(cp.reflections.index, *cell)
+        group_of = _merged_group_numbers(model, ip, len(hkl))
 
         def _emit(peaks, f2, component: str) -> None:
             for il, (pos, _gamma, _eta, intensity) in enumerate(peaks):
@@ -186,6 +194,7 @@ def reflection_table(model: CompiledModel, values: dict[str, float],
                         intensity=float(intensity[j]),
                         satellite_order=0 if order is None else int(order[j]),
                         component=component, phase_index=ip,
+                        merged_group=group_of[j],
                     ))
 
         if model.mag_split(ip):
@@ -210,6 +219,23 @@ def reflection_table(model: CompiledModel, values: dict[str, float],
     return rows
 
 
+def _merged_group_numbers(model: CompiledModel, ip: int, n: int) -> list[int | None]:
+    """Each reflection's lattice-merged group number in phase ``ip``, 0-based
+    in the order of the groups' first members, or ``None`` (WP-2315)."""
+    out: list[int | None] = [None] * n
+    pb = model.pawley
+    if pb is None or not pb.merged:
+        return out
+    r0, r1 = pb.refl_slices[ip]
+    number = 0
+    for g in pb.merged:
+        if r0 <= g[0] < r1:
+            for r in g:
+                out[r - r0] = number
+            number += 1
+    return out
+
+
 def write_reflection_table(rows: list[ReflectionRow], path: str | Path, *,
                            delimiter: str | None = None) -> None:
     """Write reflection rows to CSV/TSV (delimiter inferred from suffix)."""
@@ -225,6 +251,7 @@ def write_reflection_table(rows: list[ReflectionRow], path: str | Path, *,
                 _g(r.two_theta), r.multiplicity,
                 "" if r.f_squared is None else _g(r.f_squared), _g(r.intensity),
                 r.satellite_order, r.component,
+                "" if r.merged_group is None else r.merged_group,
             ])
 
 
@@ -351,29 +378,58 @@ def _profile_description(instrument: Instrument, structure: Structure | None = N
     phase's sample broadening is stated beside the instrument's, since the
     widths add (Gaussian variances, Lorentzian FWHMs).  ``no_su`` holds the
     paths of refined values with no esd (:func:`_value`).
+
+    **Per source arm.**  A time-of-flight bank shares no width law with the
+    constant-wavelength model: its shape is the back-to-back exponential pair
+    and every coefficient is a polynomial in d, so quoting Caglioti terms for
+    it would describe a model that did not run (and, a bank's table carrying
+    no such rows, would quote five zeros as if they had been refined).  Its
+    size pair is K/L in Å⁻¹ and its square, so those two are stated in that
+    unit rather than in the parameter's degree default.
     """
-    prof, geom = instrument.profile, instrument.geometry
+    units: dict[str, str] = {}
 
     def v(p, path: str) -> str:
         return _value(p, unknown=path in no_su)
 
-    shape = ("Voigt (exact convolution)" if prof.shape == "voigt" else
-             "TCHZ pseudo-Voigt (Thompson, Cox & Hastings 1987)")
-    lines = [
-        f"{shape} with Finger, Cox & Jephcoat (1994) axial divergence.",
-        f"Caglioti Gaussian FWHM^2 in deg^2: U={v(prof.u, 'instrument.profile.u')}, "
-        f"V={v(prof.v, 'instrument.profile.v')}, W={v(prof.w, 'instrument.profile.w')}.",
-        f"Lorentzian FWHM in deg: X={v(prof.x, 'instrument.profile.x')}, "
-        f"Y={v(prof.y, 'instrument.profile.y')}.",
-        f"Axial divergence: S/L={v(geom.axial_sl, 'instrument.geometry.axial_sl')}, "
-        f"H/L={v(geom.axial_hl, 'instrument.geometry.axial_hl')}.",
-    ]
+    if instrument.source.kind == "neutron_tof":
+        p = instrument.source.profile_tof
+        t = "instrument.source.profile_tof."
+        kind = ("Peak shape: back-to-back exponentials convolved with a "
+                "pseudo-Voigt (GSAS TOF type 3)."
+                if any(getattr(p, g).value for g in ("gam0", "gam1", "gam2"))
+                else "Peak shape: back-to-back exponentials convolved with a "
+                     "Gaussian (GSAS TOF type 1).")
+        lines = [
+            kind,
+            f"alpha = {v(p.alpha0, t + 'alpha0')} + {v(p.alpha1, t + 'alpha1')}/d "
+            f"in 1/us; beta = {v(p.beta0, t + 'beta0')} + "
+            f"{v(p.beta1, t + 'beta1')}/d^4 in 1/us.",
+            f"sigma^2 = {v(p.sig0, t + 'sig0')} + {v(p.sig1, t + 'sig1')} d^2 + "
+            f"{v(p.sig2, t + 'sig2')} d^4 in us^2.",
+            f"gamma = {v(p.gam0, t + 'gam0')} + {v(p.gam1, t + 'gam1')} d + "
+            f"{v(p.gam2, t + 'gam2')} d^2 in us.",
+        ]
+        units = dict(BANK_SIZE_UNITS)
+    else:
+        prof, geom = instrument.profile, instrument.geometry
+        shape = ("Voigt (exact convolution)" if prof.shape == "voigt" else
+                 "TCHZ pseudo-Voigt (Thompson, Cox & Hastings 1987)")
+        lines = [
+            f"{shape} with Finger, Cox & Jephcoat (1994) axial divergence.",
+            f"Caglioti Gaussian FWHM^2 in deg^2: U={v(prof.u, 'instrument.profile.u')}, "
+            f"V={v(prof.v, 'instrument.profile.v')}, W={v(prof.w, 'instrument.profile.w')}.",
+            f"Lorentzian FWHM in deg: X={v(prof.x, 'instrument.profile.x')}, "
+            f"Y={v(prof.y, 'instrument.profile.y')}.",
+            f"Axial divergence: S/L={v(geom.axial_sl, 'instrument.geometry.axial_sl')}, "
+            f"H/L={v(geom.axial_hl, 'instrument.geometry.axial_hl')}.",
+        ]
     for ip, phase in enumerate(structure.phases if structure is not None else []):
         # a Stephens block replaces lor_strain (WP-1467,
         # CompiledModel.lor_strain_term): its stored value is no width the
         # fit drew, so stating it would describe a broadening that is not there
         terms = [f"{label}={v(getattr(phase, name), f'phases.{ip}.{name}')} "
-                 f"{getattr(phase, name).unit}"
+                 f"{units.get(name, getattr(phase, name).unit)}"
                  for name, label in _SAMPLE_BROADENING
                  if not (name == "lor_strain" and phase.microstrain is not None)
                  and (getattr(phase, name).vary or getattr(phase, name).value != 0.0)]
@@ -460,8 +516,12 @@ _ABSORPTION = {
 
 
 def _wavelengths(instrument: Instrument) -> list[tuple[str, str]]:
-    """Each line's wavelength and relative weight, through the number rule."""
+    """Each line's wavelength and relative weight, through the number rule.
+
+    None on a time-of-flight bank: a white beam states no wavelength."""
     source = instrument.source
+    if source.kind == "neutron_tof":
+        return []
     if source.kind == "neutron_cw":
         return [(_value(source.wavelength, "_diffrn_radiation_wavelength"),
                  "1.0")]
@@ -600,7 +660,21 @@ def _write_refinement_metadata(block, result: RefinementResult,
     lines = _wavelengths(instrument)
     for tag, value in pairs:
         block.set_pair(tag, value)
-    if len(lines) == 1:
+    if instrument.source.kind == "neutron_tof":
+        # A white beam states no wavelength (λ is a property of the channel),
+        # so the tag is omitted rather than filled with a number nobody
+        # measured.  What plays its part is the bank calibration, written in
+        # the one free-text item cif_pd.dic defines for a calibration a reader
+        # has to be told about in words (``_pd_calibration.special_details``,
+        # held to the dictionary by ``io/cif/registry.py``).
+        src = instrument.source
+        tag = "_pd_calibration_special_details"
+        block.set_pair(tag, text(tag, _wrapped([
+            f"A time-of-flight bank at 2theta = {src.two_theta_bank_deg:.4g} deg; "
+            f"TOF/us = {_value(src.difc, tag)} d + {_value(src.difa, tag)} d^2 + "
+            f"{_value(src.tzero, tag)} + {_value(src.difb, tag)}/d, d in "
+            f"Angstrom."])))
+    elif len(lines) == 1:
         block.set_pair("_diffrn_radiation_wavelength", lines[0][0])
     else:
         loop = block.init_loop("_diffrn_radiation_wavelength", ["", "_id", "_wt"])
@@ -814,7 +888,8 @@ def _dispersion(instrument: Instrument, phase) -> dict[str, tuple[float, float, 
     from ..crystallography.dispersion import normalize_element, resolve
 
     source = instrument.source
-    if source.kind == "neutron_cw" or source.dispersion is None or not phase.atoms:
+    if (source.kind in ("neutron_cw", "neutron_tof") or source.dispersion is None
+            or not phase.atoms):
         return None
     overrides = source.dispersion.overrides or {}
     species = [a.species for a in phase.atoms]
@@ -864,7 +939,8 @@ def refinement_cif_doc(result: RefinementResult, structure: Structure,
                        reflections: list[ReflectionRow] | None = None
                        ) -> gemmi.cif.Document:
     """Build the refinement CIF as a gemmi document (see :func:`write_refinement_cif`)."""
-    require_two_theta(pattern, "refinement_cif_doc()", instrument=instrument)
+    if pattern is not None:
+        require_matched_axis(pattern, "refinement_cif_doc()", instrument=instrument)
     doc = gemmi.cif.Document()
     agreement = {row.name: row for row in result.phase_agreement}
     probe = "neutron" if instrument.source.kind == "neutron_cw" else "xray"
@@ -903,8 +979,11 @@ def refinement_cif_doc(result: RefinementResult, structure: Structure,
             # a single-phase export is one self-contained block that both
             # read_pdcif (pattern) and structure_from_cif (structure) re-read
             _write_refinement_metadata(block, result, instrument, structure)
-            write_pattern_block(block, result,
-                                instrument.source.primary_wavelength, pattern)
+            # a bank's result carries no 2θ curve and its source no
+            # wavelength, so it has no angular pattern loop to write
+            if result.two_theta is not None:
+                write_pattern_block(block, result,
+                                    instrument.source.primary_wavelength, pattern)
             if reflections:
                 write_reflection_loop(block, reflections, structure)
     return doc
@@ -935,6 +1014,7 @@ def write_refinement_cif(result: RefinementResult, structure: Structure,
     the reflection table only a fit's compiled model can build
     (:func:`refinement_cif_doc`'s ``reflections``).
     """
-    require_two_theta(pattern, "write_refinement_cif()", instrument=instrument)
+    if pattern is not None:
+        require_matched_axis(pattern, "write_refinement_cif()", instrument=instrument)
     write_document(refinement_cif_doc(result, structure, instrument,
                                       pattern=pattern), path)

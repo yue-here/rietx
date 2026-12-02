@@ -520,7 +520,7 @@ def test_a_tie_declared_in_constrain_holds_on_every_pattern(thermal_patterns):
     for k, result in enumerate(runner.results_):
         plot_result(result, path=str(out / f"sequential_tied_biso_p{k}.png"))
         plot_result(result, path=str(out / f"sequential_tied_biso_p{k}_zoom.png"),
-                    two_theta_range=(3.0, 10.0))
+                    two_theta_limits=(3.0, 10.0))
 
 
 def test_a_hold_declared_in_constrain_reaches_every_pattern(thermal_patterns):
@@ -561,7 +561,7 @@ def test_a_hold_declared_in_constrain_reaches_every_pattern(thermal_patterns):
     for k, result in enumerate(runner.results_):
         plot_result(result, path=str(out / f"sequential_held_cell_p{k}.png"))
         plot_result(result, path=str(out / f"sequential_held_cell_p{k}_zoom.png"),
-                    two_theta_range=(3.0, 10.0))
+                    two_theta_limits=(3.0, 10.0))
 
 
 class _ColdOnFrame(SequentialRefinement):
@@ -623,7 +623,7 @@ def test_a_hold_keeps_its_value_across_the_cold_rung(thermal_patterns):
     out.mkdir(exist_ok=True)
     plot_result(runner.results_[2], path=str(out / "sequential_cold_hold_p2.png"))
     plot_result(runner.results_[2], path=str(out / "sequential_cold_hold_p2_zoom.png"),
-                two_theta_range=(3.0, 10.0))
+                two_theta_limits=(3.0, 10.0))
 
 
 class _FailOnFrame(_ColdOnFrame):
@@ -1111,8 +1111,12 @@ def test_the_ladder_stops_at_the_first_rung_that_works(thermal_patterns):
     assert rescued.statistics.rwp == pytest.approx(0.10)
     # no fence fires: the chain was never broken, only re-walked
     assert "SEQUENTIAL_RESEED" not in [d.code for d in series.diagnostics]
-    # both attempts are charged to the pattern (the n_iterations contract)
-    assert rescued.n_iterations > series[0].n_iterations
+    # both attempts are charged to the pattern (the n_iterations contract):
+    # more than the kept attempt's own stages.  Read against pattern 0's cold
+    # fit until WP-2317 R6, whose shift test makes each warm attempt cost 6
+    # iterations to the cold fit's 12 (2026-11-28)
+    kept = sum(s.n_iterations for s in runner.results_[1].stages)
+    assert rescued.n_iterations > kept
 
 
 def test_the_cold_rung_is_reached_only_when_the_warm_ones_fail(thermal_patterns):
@@ -2015,7 +2019,7 @@ def test_verified_step_reproduces_a_real_step(jump_patterns):
     step = next(s for s in series.steps
                 if s.path == "phases.0.cell.a" and s.indices == (2, 3))
     assert step.cold_ratio == pytest.approx(1.0, abs=0.1)
-    assert sum(s.cold_ratio is not None for s in series.steps) <= 3
+    assert len({s.indices for s in series.steps if s.cold_ratio is not None}) <= 3
 
 
 @pytest.mark.slow
@@ -2065,13 +2069,17 @@ class _RecordedVerify(SequentialRefinement):
         self.handed = list(steps)
 
 
-def test_verify_steps_hands_the_k_largest_rows_to_the_check(thermal_patterns):
-    """``verify_steps=k`` is the caller's k over the sorted list, and 0 runs
-    no check at all (WP-2003, the ruling's option (ii))."""
+def test_verify_steps_hands_every_row_of_the_k_largest_pairs_to_the_check(
+        thermal_patterns):
+    """``verify_steps=k`` is the caller's k over the sorted list's pattern
+    pairs, and 0 runs no check at all (WP-2003, the ruling's option (ii);
+    pairs rather than rows, issue #1590)."""
     runner = _RecordedVerify(*_start_models())
-    series = runner.fit(thermal_patterns[:3], plan=_CHEAP, verify_steps=2)
-    assert runner.handed == series.steps[:2]
-    assert all(a is b for a, b in zip(runner.handed, series.steps[:2], strict=True))
+    series = runner.fit(thermal_patterns[:3], plan=_CHEAP, verify_steps=1)
+    first = series.steps[0].indices
+    expected = [s for s in series.steps if s.indices == first]
+    assert len(expected) > 1
+    assert all(a is b for a, b in zip(runner.handed, expected, strict=True))
 
     runner = _RecordedVerify(*_start_models())
     runner.fit(thermal_patterns[:3], plan=_CHEAP)
@@ -2133,6 +2141,22 @@ def _flagged(path: str, step: float, labels=("p2", "p3")) -> SeriesStep:
                       indices=tuple(int(label[1:]) for label in labels))
 
 
+def test_verify_steps_counts_pattern_pairs_not_rows():
+    """Issue #1590, decided 2026-11-29: a cubic cell's tied a, b and c are three
+    rows of one step, and ``k=3`` counting rows refitted that one pair.  Counted
+    as pairs, k buys k different pairs, and every row of each carries a ratio."""
+    from rietx.sequential import _rows_of_first_pairs
+
+    steps = [_flagged(f"phases.0.cell.{x}", 0.06, ("p3", "p4")) for x in "abc"]
+    steps += [_flagged("phases.0.cell.a", -0.05, ("p4", "p5")),
+              _flagged("phases.0.scale", 0.01, ("p3", "p4")),
+              _flagged("phases.0.cell.a", 0.001, ("p1", "p2"))]
+    assert _rows_of_first_pairs(steps, 1) == [steps[0], steps[1], steps[2], steps[4]]
+    assert _rows_of_first_pairs(steps, 2) == steps[:5]
+    assert _rows_of_first_pairs(steps, 3) == steps
+    assert _rows_of_first_pairs(steps, 9) == steps
+
+
 def test_verification_reports_a_chain_made_step_as_a_small_ratio():
     """Two patterns that agree when fitted independently, in a chain that
     stepped by 2e-3: the step is the chain's, and the ratio says so."""
@@ -2143,6 +2167,22 @@ def test_verification_reports_a_chain_made_step_as_a_small_ratio():
                          "rietveld", _CHEAP, None, None, None)
     assert steps[0].cold_ratio == pytest.approx(0.05, rel=1e-6)
     assert runner.refits == ["p2", "p3"]
+
+
+def test_verification_leaves_a_step_under_the_noise_floor_unmeasured():
+    """Counting pairs hands the check every row of a pair, and a row whose step
+    sits under the noise floor carries ``size_esd == 0`` beside a large one.  A
+    cold step divided by a rounding-level step is a number about the rounding,
+    so that row keeps ``None`` (WP-2003, the review of issue #1590's change)."""
+    runner = _StubColdFits({"p2": {"phases.0.cell.a": 4.0, "phases.0.scale": 1.0},
+                            "p3": {"phases.0.cell.a": 4.002, "phases.0.scale": 1.003}})
+    big = _flagged("phases.0.cell.a", 2e-3)
+    noise = _flagged("phases.0.scale", 1e-14)
+    noise.size_esd = 0.0
+    runner._verify_steps([big, noise], [None] * 6, [f"p{i}" for i in range(6)],
+                         "rietveld", _CHEAP, None, None, None)
+    assert big.cold_ratio == pytest.approx(1.0, rel=1e-6)
+    assert noise.cold_ratio is None
 
 
 def test_verification_refits_each_pattern_once_for_all_its_paths():
@@ -2959,9 +2999,9 @@ def test_argument_validation(thermal_patterns):
     seq = SequentialRefinement(structure, ins)
     with pytest.raises(ValueError, match="at least one pattern"):
         seq.fit([])
-    with pytest.raises(ValueError, match="refit must be"):
+    with pytest.raises(ValueError, match="unknown refit .nope.; refit takes"):
         seq.fit(thermal_patterns[:1], refit="nope")
-    with pytest.raises(ValueError, match="direction must be"):
+    with pytest.raises(ValueError, match="unknown direction .sideways.; direction takes"):
         seq.fit(thermal_patterns[:1], direction="sideways")
     with pytest.raises(ValueError, match="x has 2 entries"):
         seq.fit(thermal_patterns[:1], x=[1.0, 2.0])
@@ -3603,3 +3643,39 @@ def test_two_attempts_of_different_objectives_fall_back_to_rwp(change):
     assert not _same_objective(low_s, low_rwp)
     assert _better(low_s, low_rwp) is False
     assert _better(low_rwp, low_s) is True
+
+
+def test_two_attempts_whose_sigma_differ_rank_under_the_patterns_own_sigma():
+    """Settled by Claude 2026-11-21: Rwp under two σ compares two weightings.
+
+    A measured background widens σ at compile (WP-1309), so a warm and a cold
+    rung can carry different σ.  Here the widened attempt has the lower Rwp
+    under its own σ, while under the pattern's σ its 70-count miss on the
+    strong channel costs more than the other attempt's two 15-count misses.
+    Where the two σ agree, the pattern changes nothing and Rwp still decides.
+    """
+    from rietx.schemas.pattern import PatternData
+    from rietx.schemas.results import RestraintReport
+    from rietx.sequential import _better, _data_chi2
+
+    data = PatternData(two_theta=[10.0, 20.0, 30.0], intensity=[100.0, 100.0, 400.0],
+                       sigma=[10.0, 10.0, 20.0])
+    widened = _attempt(rwp=0.10, cost=1.0, sigma=(10.0, 10.0, 40.0))
+    plain = _attempt(rwp=0.12, cost=1.0, sigma=(10.0, 10.0, 20.0))
+    for result, y_calc in ((widened, [100.0, 100.0, 330.0]), (plain, [85.0, 115.0, 400.0])):
+        result.two_theta, result.y_obs, result.y_calc = [10.0, 20.0, 30.0], data.intensity, y_calc
+    assert _data_chi2(widened, data) == pytest.approx(12.25)
+    assert _data_chi2(plain, data) == pytest.approx(4.5)
+    assert _better(plain, widened, data) is True
+    assert _better(widened, plain, data) is False
+    # without the pattern, the old fallback
+    assert _better(widened, plain) is True
+    # channels that cannot be found in the pattern fall back to Rwp
+    plain.two_theta = [10.0, 20.0, 31.0]
+    assert _better(widened, plain, data) is True
+    # equal σ, a different objective: the pattern is not read
+    plain.two_theta = widened.two_theta
+    widened.sigma = list(plain.sigma)
+    widened.restraints = RestraintReport(rows=[], restraint_chi2=0.0, n_restraints=2,
+                                         weight_scale=1.0)
+    assert _better(widened, plain, data) is True

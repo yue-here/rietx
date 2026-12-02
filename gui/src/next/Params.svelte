@@ -1349,9 +1349,11 @@
         <div class="band" class:first={si === 0} data-section={section.key}>
           <button class="pick bt" aria-expanded={isOpen(section.key)} onclick={() => toggleOpen(section.key)}>
             <span class="chev" class:down={isOpen(section.key)} aria-hidden="true">›</span>
-            <span class="title">{section.title}</span>
-            {#if section.spaceGroup}
-              <span class="sg" aria-label={section.spaceGroup}>
+            <!-- one run of text, so the name, the symbol and the system share a
+                 baseline (the maintainer, 2026-12-02); flex items of their own,
+                 each was centred on its own box and the symbol sat 3 px high -->
+            <span class="run"><span class="title">{section.title}</span>{#if section.spaceGroup}<span
+              class="sg" aria-label={section.spaceGroup}>
                 {#each typesetSpaceGroup(section.spaceGroup) as t, ti (ti)}
                   {#if t.kind === "italic"}<i>{t.text}</i>
                   {:else if t.kind === "bar"}<span class="bar">{t.text}</span>
@@ -1360,9 +1362,7 @@
                   {:else if t.kind === "ext"}<small>{t.text}</small>
                   {:else}{t.text}{/if}
                 {/each}
-              </span>
-            {/if}
-            {#if section.system}<span class="muted">{section.system}</span>{/if}
+              </span>{/if}{#if section.system}<span class="muted">{section.system}</span>{/if}</span>
           </button>
           <span class="muted nfree">{freeCount(section)} free</span>
           {#if section.kind === "phase"}
@@ -1521,13 +1521,6 @@
     font-size: var(--text-sm);
   }
 
-  .jump .link {
-    padding: 2px 0;
-    color: var(--accent-ink);
-    text-decoration: underline;
-    text-underline-offset: 2px;
-  }
-
   .scroller {
     flex: 1 1 auto;
     overflow: auto;
@@ -1585,13 +1578,19 @@
     color: var(--fg);
   }
 
-  /* the space group and the crystal system after the name, at the words' size */
+  .bt .run {
+    min-width: 0;
+  }
+
+  /* the space group and the crystal system after the name, at the words' size,
+     8 px and 12 px after the word before, as the flex gap set them */
   .bt .sg {
+    margin-left: 8px;
     font-size: calc(var(--text) * 1.06);
   }
 
   .bt .muted {
-    margin-left: 4px;
+    margin-left: 12px;
     font-size: var(--text);
     font-weight: 400;
     color: color-mix(in srgb, var(--fg) 82%, var(--muted));
@@ -1634,8 +1633,11 @@
     margin-right: 0.08em;
   }
 
+  /* the subscript drops below the baseline, as in print, and adds nothing to
+     the line's height, so a symbol centred alone sits where its neighbours do */
   .sg sub {
     font-size: var(--text-xs);
+    line-height: 0;
   }
 
   .sg .bar {

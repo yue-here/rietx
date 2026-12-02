@@ -135,6 +135,9 @@ TOKENS: dict[str, dict[str, str]] = {
         "--plot-peakfit": "#6f83e6",
         "--plot-candidate": "#1a8f45",
         "--plot-mask": "#1c191714",
+        "--trend-1": "#e7298a",
+        "--trend-2": "#0000aa",
+        "--trend-3": "#8833ff",
         "--lane-l": "0.58",
         "--lane-c": "0.15",
     },
@@ -163,6 +166,9 @@ TOKENS: dict[str, dict[str, str]] = {
         "--plot-peakfit": "#516494",
         "--plot-candidate": "#4ccf8a",
         "--plot-mask": "#f1ece514",
+        "--trend-1": "#e7298a",
+        "--trend-2": "#0055ff",
+        "--trend-3": "#007700",
         "--lane-l": "0.72",
         "--lane-c": "0.15",
     },
@@ -269,6 +275,16 @@ deliberately not a sixth curve colour.  It marks absence from the residual
 rather than a quantity, so it carries no hue anything else could be confused
 with, and it is weak enough that the recessive grey observations stay readable
 through it.""",
+    "--trend-1": """The series' Trends graph, a panel holding two to four values
+(WP-2243 task 6a): the first value keeps the observed points' ink, and the
+others take these three.  The maintainer chose new plot colours over the
+page's own (2026-12-01, Q2 (b)), so each clears the 0.13 OKLab floor from
+every plot colour, phase colour and chrome ink a page draws, and from the
+others and the first value's ink, at 3:1 on the page.  The free space left is
+the purples and magentas, with a blue and a green on the dark ground; the
+values are the farthest-apart trio a search of sRGB found there, the magenta
+from ColorBrewer's Dark2.  `tests/test_gui_palette.py` holds each distance.
+They wait on the maintainer's look.""",
     "--lane-l": """The history graph's lanes (WP-1217).  Not a palette but half
 of one: the hues are `gui/src/lib/history.ts`'s `LANE_HUES`, rotated there, and
 what lives here is the lightness and chroma each theme reads a rail at — so a
