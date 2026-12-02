@@ -218,7 +218,8 @@ rebuild piece that touches it, or a WP of its own.
   § Layout and panels). Since WP-2231 the graphs keep their tab strip, so below about 740 px the
   model panel is drawn under its grip's 360 px floor and its tab strip's `?` box leaves the
   window (measured at 700 px: the model 319 px wide). No piece owns row 250; the swap's
-  inventory walk reaches it.
+  inventory walk reaches it. WP-2231's fifth PR built it on the maintainer's word of
+  2026-12-02: below 742 px the graphs sit above the model.
 - Right-click on a plot object opens no context menu, and peak edits have no undo, though the
   maintainer adopted both rules on 2026-11-08. R1 builds the context-menu service; R6 owes the
   peak edits' undo. R6 built it in PR #1791 (WP-2240).

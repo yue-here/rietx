@@ -74,6 +74,7 @@ from rietx.model.profiles.fcj import (
     SKIP_EXTENT_FWHM_RATIO,
 )
 from rietx.optimize.least_squares import STATIONARY_ANGLE_LEVEL
+from rietx.optimize.lm import INTERIOR_FRACTION
 from rietx.optimize.qpa import BRINDLEY_MU_R_FENCE
 from rietx.optimize.statistics import (
     EFFECTIVE_OBS_ALPHA,
@@ -223,6 +224,8 @@ MYST_SUBSTITUTIONS = {
     "MAX_SHIFT_CONVERGED": MAX_SHIFT_CONVERGED,
     # the Γ_G² clamp, which is also the Caglioti W's floor and the LM rows' bound
     "MIN_GAMMA_G2": f"{_MIN_GAMMA_G2:.0e}",
+    # the fraction of the way to its face a step may take a Stephens cone row (WP-2317)
+    "INTERIOR_FRACTION": INTERIOR_FRACTION,
     "OBS_PER_PARAMETER_MIN": OBS_PER_PARAMETER_MIN,
     "OBS_PER_PARAMETER_PREFERRED": OBS_PER_PARAMETER_PREFERRED,
     "VARIANCE_CANCELLATION_FLOOR": VARIANCE_CANCELLATION_FLOOR,

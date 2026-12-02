@@ -505,7 +505,7 @@ A_\tau \;=\; \lVert \mathbf{A}_B \rVert .
 
 {source}`rietx.report.distortion.distortion_totals`
 
-Its esd is the linearised one of {eq}`est-derived` (Estimation), with the unit vector
+Its esd is the linearised one of {eq}`est-derived` (Esds and intervals), with the unit vector
 $\mathbf{c} = \mathbf{A}_B / A_\tau$ as the partials and $\mathrm{Cov}_B$ the
 block's covariance from the same $f^2$-inflated matrix as every other esd, so
 $\sigma(A_\tau) = \sqrt{\mathbf{c}^\top \mathrm{Cov}_B\, \mathbf{c}}$. It is
