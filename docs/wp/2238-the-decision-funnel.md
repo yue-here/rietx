@@ -302,6 +302,8 @@ the audit sample stays under the pre-change rate; no wait is stale (a test).
   Answered the same day: the API-naming delegation covers only the series and joint-call
   names. `docs/rulings.md` records it, and the memory note is narrowed to match.
 
+  PR #1960.
+
   Next: part 5 (a settled call records the subtractive option), since the hindcast found
   that the missing option, not the routing, made most past settlements wrong. Parts 3, 4
   and 6 after; the month-on acceptance figures fall due about 2026-12-22.
