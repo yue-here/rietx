@@ -349,6 +349,7 @@ Suortti
 [sS]uperionic
 [sS]uperlattice
 [sS]uperspace
+SVD
 [sS]ymmetrised
 [sS]ynchrotron
 [sS]ystematics
