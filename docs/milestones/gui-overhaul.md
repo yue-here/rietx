@@ -240,10 +240,11 @@ rebuild piece that touches it, or a WP of its own.
 - The popover offers no limits for a coordinate DOF, whose entry stores no `min`/`max`, and
   refuses them by name for a texture or background coefficient. Both need the path-to-model map
   that lives only inside `ParameterTable`'s write-back (WP-2126's follow-up).
-- The panel's Apply sends `PATCH /api/params` and then one `POST /api/structure/position` per
-  moved atom, so a refused position leaves the PATCH applied. A `positions` arm on the PATCH
-  makes it one rehearsed request; the Model panel's value-then-model sequence has the same shape
-  (WP-2126's follow-up).
+- Two applies still send dependent requests one after another, so a refusal of the later one
+  leaves the earlier one applied. Today's Model panel sends its params PATCH, then a whole
+  structure, then a whole instrument. The Instrument dialog at `/next` sends the instrument,
+  then the typed values. The Parameters Apply became one request in WP-2248, with a `positions`
+  arm on `PATCH /api/params`.
 - No group toggle in the Parameters panel shows which plan stage frees it. WP-2126 left the
   badges to the Plan tab and WP-2127 left them to the panel. R2 draws them.
 - `gui/src/lib/spacegroup.ts:typesetSpaceGroup` (WP-2126) and

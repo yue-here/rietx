@@ -131,7 +131,8 @@ export const HISTORY_HELP: HelpBoxEntry = {
   items: [
     "Compare overlays that fit on the pattern. Press it again to take it off.",
     "Restore loads its values as pending edits. Nothing changes until Apply.",
-    "Right-click a row to make it current, branch from it, name it or write a note on it.",
+    "Click a row to read its details at the right: the call that made it, how it ended, its note and its diagnostics.",
+    "Right-click a row to compare its values with the current state, make it current, branch from it, name it or write a note on it.",
   ],
   anchor: "history",
 };
