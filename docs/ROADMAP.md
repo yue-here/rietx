@@ -582,8 +582,7 @@ scope creep. Each item names what fenced it.
   (#1548, landed 2026-12-01), then T-5, then T-6 (magnetic), each after the previous merge** (#1868, 2026-11-27, is
   T-6's moment term; #1867's absorption factor left this fence that day as [2318](wp/2318-a-tof-bank-refines-its-absorption.md)). Also #442 (a bank's CW
   width rows, decided inside T-1), #618 (Mantid's instrument values: with provenance,
-  never the files), #1067 (TOF pulse shapes as a registry, after T-2/T-3; its W10 measurement is [2331](wp/2331-the-instprm-width-terms-measured-against-gsas-ii.md), from #1979),
-  #1982 (Pawley and Le Bail on a bank: where they sit in the rung order, held for the maintainer by the 2026-12-03 triage) and #362 (an
+  never the files), #1067 (TOF pulse shapes as a registry, after T-2/T-3) and #362 (an
   accessor seam for the constant-wavelength reads, waiting for the second compiled-model
   class); difference Fourier /
   maximum-entropy maps (McCusker §6; the partition input exists in `lebail_update`, the consumer is

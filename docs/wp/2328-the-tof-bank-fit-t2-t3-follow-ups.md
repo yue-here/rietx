@@ -108,6 +108,12 @@ pull `alpha1` down.
   then T-6, each after the previous merge). The three sentences need a
   pointer to those amendments, so that a reader of the design record does
   not take the merged bank fit for a breach of the fence.
+- **2026-12-03, from the issue triage: #1982, Pawley and Le Bail on a bank.**
+  A bank refuses both by name, so a bank user has no structure-free route.
+  Where Pawley on a bank enters the rung order ruled 2026-11-11 (T-2/T-3,
+  then T-5, then T-6) amends that ruling, so it is held for the maintainer
+  (the 2026-12-03 triage batch). Not a task here: the answer names the rung
+  that owns it.
 
 ## Non-goals
 
