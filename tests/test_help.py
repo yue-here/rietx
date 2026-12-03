@@ -38,6 +38,7 @@ from rietx.gui.imports import INSTRUMENT_PRESETS
 from rietx.help import (
     CELL_RELATION_HELP,
     DIAGNOSTIC_HELP,
+    INDEXING_CAVEAT_HELP,
     INSTRUMENT_FIELD_HELP,
     OPT_IN,
     PARAMETER_HELP,
@@ -55,13 +56,21 @@ from rietx.help import (
     family_matches,
     help_key_for,
     help_registry,
+    indexing_engine_help,
     plan_help,
 )
+from rietx.indexing.engines import engine_descriptions, engine_names
 from rietx.io.formats.base import READER_OPTIONS
 from rietx.params.vector import ParameterTable
 from rietx.refine import SIZE_FLAG_SIZE_A, STRAIN_FLAG_WIDTH
 from rietx.schemas.common import Parameter
-from rietx.schemas.indexing import IndexingControls, ObservedPeak, PeakFlag, SupercellCheck
+from rietx.schemas.indexing import (
+    IndexCaveat,
+    IndexingControls,
+    ObservedPeak,
+    PeakFlag,
+    SupercellCheck,
+)
 from rietx.schemas.instrument import (
     BackgroundFixedPlusChebyshev,
     BackgroundPSpline,
@@ -383,6 +392,8 @@ def _arms() -> dict[str, dict[str, HelpEntry]]:
         "diagnostics": DIAGNOSTIC_HELP,
         "peak_origins": PEAK_ORIGIN_HELP,
         "cell_relations": CELL_RELATION_HELP,
+        "indexing_caveats": INDEXING_CAVEAT_HELP,
+        "indexing_engines": indexing_engine_help(),
         "stage_fields": STAGE_FIELD_HELP,
         "reader_options": READER_OPTION_HELP,
         "instrument_fields": INSTRUMENT_FIELD_HELP,
@@ -603,10 +614,40 @@ def test_every_cell_relation_has_an_entry():
         f"describing nothing: {sorted(set(CELL_RELATION_HELP) - relations - {'same_cell'})}")
 
 
+def test_every_indexing_caveat_has_an_entry():
+    """The reasons a candidate's grade falls short, both ways (WP-2249)."""
+    caveats = set(get_args(IndexCaveat))
+    assert len(caveats) >= 14, "IndexCaveat import broke — the Literal moved?"
+    assert set(INDEXING_CAVEAT_HELP) == caveats, (
+        f"missing: {sorted(caveats - set(INDEXING_CAVEAT_HELP))}; "
+        f"describing nothing: {sorted(set(INDEXING_CAVEAT_HELP) - caveats)}")
+
+
+def test_every_registered_engine_has_an_entry_quoting_the_registry():
+    """The engine arm is the registry's names with words, and its descriptions
+    are the registry's sentences, so neither is written twice (WP-2249)."""
+    from rietx.help import _ENGINE_WORDS
+
+    engines = indexing_engine_help()
+    assert set(engines) == set(engine_names())
+    # the authored words, both ways: an engine without them would print its name
+    assert set(_ENGINE_WORDS) == set(engine_names()), (
+        f"missing: {sorted(set(engine_names()) - set(_ENGINE_WORDS))}; "
+        f"describing nothing: {sorted(set(_ENGINE_WORDS) - set(engine_names()))}")
+    for name, described in engine_descriptions().items():
+        sentence = described[:1].upper() + described[1:].rstrip(".") + "."
+        assert engines[name].description == sentence, name
+
+
 #: The arms whose members are drawn as chips (WP-1209): every entry carries a
 #: ``label``, which is what the chip says.  A chip reads at a glance or not at
 #: all, so a label is one to three words and no two in an arm are the same.
-LABELLED_ARMS = ("peak_flags", "peak_origins")
+#: The engine names are chips in the Index step's toggles.
+LABELLED_ARMS = ("peak_flags", "peak_origins", "indexing_engines")
+#: The arms whose label is a phrase read in a list rather than a chip, with the
+#: most words one may run to: the Judge step prints a candidate's caveats in a
+#: line, and the design prototype's longest wording is seven words (WP-2249).
+PHRASE_ARMS = {"indexing_caveats": 7}
 
 
 def test_every_chip_arm_entry_carries_a_short_unique_label():
@@ -620,10 +661,19 @@ def test_every_chip_arm_entry_carries_a_short_unique_label():
         labels = [e.label for e in entries.values()]
         assert len(set(labels)) == len(labels), (
             f"{arm}: two chips would read the same: {labels}")
+    for arm, most in PHRASE_ARMS.items():
+        entries = arms[arm]
+        missing = [k for k, e in entries.items() if not e.label]
+        assert not missing, f"{arm}: no label on {missing}"
+        long = [k for k, e in entries.items() if len(e.label.split()) > most]
+        assert not long, f"{arm}: labels over {most} words on {long}"
+        labels = [e.label for e in entries.values()]
+        assert len(set(labels)) == len(labels), (
+            f"{arm}: two names would read the same: {labels}")
     # …and nothing else has one: a label is a chip's, and an arm that grows
     # one has to be named here so its shortness is held too
     stray = [f"{arm}:{k}" for arm, entries in arms.items()
-             if arm not in LABELLED_ARMS
+             if arm not in LABELLED_ARMS and arm not in PHRASE_ARMS
              for k, e in entries.items() if e.label]
     assert not stray, f"labels outside the chip arms: {stray}"
     assert not [g for g, e in PARAMETER_HELP.items() if e.label]
@@ -1005,7 +1055,8 @@ def test_every_row_of_a_real_model_carries_its_family_key():
 def test_the_registry_is_json_and_carries_every_arm():
     registry = help_registry()
     assert set(registry) == {"parameters", "peak_flags", "diagnostics",
-                             "peak_origins", "cell_relations", "stage_fields",
+                             "peak_origins", "cell_relations", "indexing_caveats",
+                             "indexing_engines", "stage_fields",
                              "reader_options",
                              "instrument_fields", "search_fields", "plans",
                              "result_fields"}
