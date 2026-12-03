@@ -1,6 +1,6 @@
 # WP-2249 — the Judge step prints caveats and engines in words, from `rietx.help`
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-02 — claimed by the ghostshift runner gui-judge-words
+Milestone: gui-overhaul · Status: 🔄 2026-12-02 — every task landed in PR #1970; three candidate words and two of the prototype's wait on Yue's look
 Depends on: —
 Priority: P3 2026-12-02 — a view over what the fit already knows: the code words are readable to an expert, and the manual's table translates them
 
@@ -111,6 +111,52 @@ The design prototype's caveat and engine words (the GUI workshop, round 11). The
 table, `docs/docs/reference/indexing.md` § The confidence gate.
 
 ## Handover log
+
+### 2026-12-02 (second session) — the words land; five of them wait on Yue's look
+
+The Judge step at `/next` now says why a candidate's grade falls short in words a person reads
+("too few lines for the usual figures"), and names the engines that found it as "dichotomy, SVD,
+trial and error". The Index step's engine toggles read the same. The words live in `rietx.help`,
+so the manual's settings page lists them too, and a new caveat or engine without words fails a
+test the day it lands. Five wordings are not settled. Three are new candidates, and two are the
+prototype's, read against the rule each caveat names. All five wait on Yue's look, in PR #1970.
+
+- *Done.* `rietx.help` gains `indexing_caveats` (14 entries, the words as `label`) and
+  `indexing_engines` (the registry's descriptions projected, every registered engine an entry).
+  Both reach `help_registry()`, `GET /api/help`, the generated `reference/settings.md`, the GUI's
+  `ARMS` and its key corpus. `Candidates.svelte` reads each through `labelFor`: the caveat list
+  under Grade, the grade line beside Adopt, Found by, and the engine toggles. The dist is rebuilt.
+  `test_help.py` crosses both arms against `IndexCaveat` and the engine registry both ways, and
+  holds the caveat words to seven words and unique (`PHRASE_ARMS`), the engines to the chip rule.
+- *Review.* `/code-review high --fix` made six changes, committed as one: the two "Le Bail" words
+  made mode-neutral, the caveat fallback without the corpus prints without underscores (as
+  before), every registered engine gets an entry, two descriptions name every case that fires
+  them, and the reference page's lead and arm count corrected. Two findings were declined. "zero
+  shift assumed" stays for Yue's look below. The popover beside Adopt still quotes the code's
+  names, from `session._unpicked_note`. That sentence is also the label of the history node an
+  adoption commits, so changing it reaches outside this WP.
+- *For Yue to look at.* Screenshots at 1440 × 900 in `docs/wp/2249-screenshots/`: `judge-*` and
+  `index-form-*` light and dark, `before-judge-light.png` from `main`. They show only the one
+  caveat the synthetic LaB₆ run raises, so the table in § Context is the full list. Five words:
+  1. `indexed_fraction_low`: "explains too little intensity" (new). The prototype gave it the
+     words of `indexed_lines_low`, which caps where this one refutes.
+  2. `validation_failed`: "whole-pattern check failed" (new; the prototype said "Le Bail").
+  3. `not_validated`: "not checked by a whole-pattern fit" (new; the prototype said "Le Bail").
+  4. `shift_allowance_assumed`: the prototype's "zero shift assumed". The caveat fires when the
+     shift was not measured and the window was widened for it. A reader may take the words to
+     mean the shift was assumed zero. An alternative is "zero shift not measured".
+  5. `volume_unphysical`: the prototype's "volume the data cannot support". The test is against
+     a physical floor and Smith's envelope, not the data. An alternative is "implausible volume".
+- *Not generalised.* Today's Peaks panel (`panels/Peaks.svelte`) still prints the names as chips.
+  It retires with the swap-in, and its chips hold three words.
+- *Measured* (`[dev]` venv plus playwright, macOS arm64, Python 3.12): on the final tree, `test_help`, `test_gui_help`, `test_gui_dist`, `test_manual_api` and `test_docs_consistency` 136 passed and 1 skipped; `test_gui_layout_browser` and `test_gui_peaks_browser` 61 passed (CI installs no playwright, so these run only here); vitest 1103 passed in 73 files; svelte-check 0 errors; ruff, the tutorials format check and CI's Vale steps clean (0 errors). The branch adds two python tests (`test_help.py`) and one vitest case. FAST_SUITE
+- *Generality.* Not dispatched: no row of `_audit.py` moved and no heuristic was added. The
+  seven-word cap is a test's bound on display words.
+- *Reader output.* `python -m tests.reader_output` reports no change against c7fc24447.
+
+Next: Yue's look at the five words. A ruling is a change to the labels in
+`src/rietx/help.py` § `INDEXING_CAVEAT_HELP`, a dist rebuild and the table in § Context, then
+close the WP.
 
 - **2026-12-02** — created. No open WP owns the words: WP-2240 is closed with the item in its
   look, and the milestone record's § Owed to the port names no WP for it. The premise was checked
