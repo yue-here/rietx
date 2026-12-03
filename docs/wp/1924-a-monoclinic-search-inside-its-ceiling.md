@@ -60,6 +60,13 @@ The reporter's figures, not re-run here: the 2026-10-30 pattern is private and g
 
 ### Inherited
 
+- 2026-11-29, from WP-2238: `MAX_HARVEST` and `MAX_GRID_BYTES` are search heuristics
+  under `generality.md` § The rule ("A search heuristic closes on a benchmark"), so the
+  judge's `holds` can approve them in place of the maintainer. Neither passes yet. Each
+  needs a benchmark row: how often each cap fires on cases with known cells, what it saves,
+  a synthetic case that reaches it, and whether the benchmark chose the value (held-out
+  cases if so). The approval dates now on both rows have no ruling text behind them, only
+  this WP's handover lines.
 - 2026-10-31, from the issue triage (issue #780): the reporter answered the
   2026-10-30 decision's two requests (reporter, 2026-10-31, on d35ffeda7,
   corrected the same day). (1) 49 dichotomy units overflowed `MAX_GRID_CELLS`,

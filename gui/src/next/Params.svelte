@@ -301,20 +301,22 @@
     positionEdits = new Map();
   }
 
-  async function patch(body: Record<string, unknown>): Promise<boolean> {
+  /** One `PATCH /api/params`: the route's answer when it landed, null when it
+   *  was refused, which is drawn as `refusal`. */
+  async function patch(body: Record<string, unknown>): Promise<any | null> {
     try {
       const payload = await api.patchParams(body);
       rows = normalize(payload.parameters);
       nFree = payload.n_free;
       refusal = "";
-      return true;
+      return payload;
     } catch (exc) {
       // a refusal is the useful answer, in the verb's own words; a 409 says a
       // run owns the table
       refusal = exc instanceof ApiError && exc.busy
         ? "a run is in flight — the table is read-only until it ends"
         : (exc as Error).message;
-      return false;
+      return null;
     }
   }
 
@@ -335,59 +337,47 @@
     if (holdEdits.size) body.hold = Object.fromEntries(holdEdits);
     if (limitEdits.size) body.limits = Object.fromEntries(limitEdits);
     if (restraintEdits.size) body.restraints = Object.fromEntries(restraintEdits);
-    const needsPatch = Object.keys(values).length || varyEdits.size || holdEdits.size
-      || limitEdits.size || restraintEdits.size;
-    if (needsPatch) {
-      if (!(await patch(body))) return false;
-      // landed, so echoed, in the order the route ran them
-      // (`session._apply_param_arms`): limits and restraints, the releases,
-      // values, the vary flags, the holds. The script repeats this order,
-      // and `set_vary` refuses a path still held.
-      // A refused patch ran nothing the script could repeat.
-      if (limitEdits.size || restraintEdits.size) {
-        const onInstrument = [...limitEdits.keys()].some((p) => p.startsWith("instrument."));
-        const onStructure = restraintEdits.size > 0
-          || [...limitEdits.keys()].some((p) => !p.startsWith("instrument."));
-        const args = [onStructure ? "structure=…" : "", onInstrument ? "instrument=…" : ""]
-          .filter(Boolean).join(", ");
-        say("call", `ref.edit(${args})  # limits and restraints`, null);
-      }
-      for (const [path, flag] of holdEdits) {
-        if (!flag) say("call", `ref.unhold(${JSON.stringify(path)})`);
-      }
-      if (Object.keys(values).length) say("call", `ref.set_values(${py(values)})`);
-      for (const [path, flag] of varyEdits) {
-        say("call", `ref.set_vary(${JSON.stringify(path)}, ${flag ? "True" : "False"})`);
-      }
-      for (const [path, flag] of holdEdits) {
-        if (flag) say("call", `ref.hold(${JSON.stringify(path)})`);
-      }
-      // landed: a retry after a refused position below must not send these
-      // again (an unhold of a path no longer held is refused)
-      edits = new Map();
-      varyEdits = new Map();
-      holdEdits = new Map();
-      limitEdits = new Map();
-      restraintEdits = new Map();
+    // a typed position rides in the same request (WP-2248), so a site that
+    // cannot reach it refuses the whole Apply rather than what came after
+    // the rest had landed. An axis nobody typed goes as null, the atom's own
+    // where the values before it leave it, never this table's older copy.
+    const positions = Object.fromEntries([...positionEdits].map(([atom, fields]) =>
+      [atom, ["x", "y", "z"].map((axis) => axis in fields ? Number(fields[axis]) : null)]));
+    if (positionEdits.size) body.positions = positions;
+    // a refused patch ran nothing, so nothing is echoed and every edit stays
+    const landed = await patch(body);
+    if (!landed) return false;
+    // landed, so echoed, in the order the route ran them
+    // (`session._apply_param_arms`): limits and restraints, the releases,
+    // values, positions, the vary flags, the holds. The script repeats this
+    // order, and `set_vary` refuses a path still held.
+    if (limitEdits.size || restraintEdits.size) {
+      const onInstrument = [...limitEdits.keys()].some((p) => p.startsWith("instrument."));
+      const onStructure = restraintEdits.size > 0
+        || [...limitEdits.keys()].some((p) => !p.startsWith("instrument."));
+      const args = [onStructure ? "structure=…" : "", onInstrument ? "instrument=…" : ""]
+        .filter(Boolean).join(", ");
+      say("call", `ref.edit(${args})  # limits and restraints`, null);
     }
-    for (const [atom, fields] of positionEdits) {
-      const xyz = ["x", "y", "z"].map((axis) =>
-        axis in fields ? Number(fields[axis]) : (byPath.get(`${atom}.${axis}`)?.value ?? 0));
-      try {
-        // the server projects the position onto the site's DOFs and records
-        // a set_values node (WP-1215); its answer names the values it set
-        const out = await api.position(atom, xyz);
-        if (out?.changed && out.values)
-          say("call", `ref.set_values(${py(out.values)})  # ${atom} to ${py(xyz)}`);
-      } catch (exc) {
-        // what landed before this changed the structure; the panel re-reads it
-        await load();
-        refusal = (exc as Error).message;
-        return false;
-      }
-      const next = new Map(positionEdits);
-      next.delete(atom);
-      positionEdits = next;
+    for (const [path, flag] of holdEdits) {
+      if (!flag) say("call", `ref.unhold(${JSON.stringify(path)})`);
+    }
+    if (Object.keys(values).length) say("call", `ref.set_values(${py(values)})`);
+    // the server projected each position onto its site's DOFs and set them
+    // as one node; its answer names the values, which is the call to repeat
+    const moved: Record<string, Record<string, number>> = landed.changed?.positions ?? {};
+    if (Object.keys(moved).length) {
+      const set = Object.assign({}, ...Object.values(moved));
+      // where each atom landed, read off the rows the answer carried
+      const where = Object.keys(moved).map((atom) => `${atom} to ${py(["x", "y", "z"]
+        .map((axis) => byPath.get(`${atom}.${axis}`)?.value ?? null))}`);
+      say("call", `ref.set_values(${py(set)})  # ${where.join("; ")}`);
+    }
+    for (const [path, flag] of varyEdits) {
+      say("call", `ref.set_vary(${JSON.stringify(path)}, ${flag ? "True" : "False"})`);
+    }
+    for (const [path, flag] of holdEdits) {
+      if (flag) say("call", `ref.hold(${JSON.stringify(path)})`);
     }
     clearPending();
     // a limit, a restraint and a position change the structure as well as the
@@ -1349,9 +1339,11 @@
         <div class="band" class:first={si === 0} data-section={section.key}>
           <button class="pick bt" aria-expanded={isOpen(section.key)} onclick={() => toggleOpen(section.key)}>
             <span class="chev" class:down={isOpen(section.key)} aria-hidden="true">›</span>
-            <span class="title">{section.title}</span>
-            {#if section.spaceGroup}
-              <span class="sg" aria-label={section.spaceGroup}>
+            <!-- one run of text, so the name, the symbol and the system share a
+                 baseline (the maintainer, 2026-12-02); flex items of their own,
+                 each was centred on its own box and the symbol sat 3 px high -->
+            <span class="run"><span class="title">{section.title}</span>{#if section.spaceGroup}<span
+              class="sg" aria-label={section.spaceGroup}>
                 {#each typesetSpaceGroup(section.spaceGroup) as t, ti (ti)}
                   {#if t.kind === "italic"}<i>{t.text}</i>
                   {:else if t.kind === "bar"}<span class="bar">{t.text}</span>
@@ -1360,9 +1352,7 @@
                   {:else if t.kind === "ext"}<small>{t.text}</small>
                   {:else}{t.text}{/if}
                 {/each}
-              </span>
-            {/if}
-            {#if section.system}<span class="muted">{section.system}</span>{/if}
+              </span>{/if}{#if section.system}<span class="muted">{section.system}</span>{/if}</span>
           </button>
           <span class="muted nfree">{freeCount(section)} free</span>
           {#if section.kind === "phase"}
@@ -1578,13 +1568,19 @@
     color: var(--fg);
   }
 
-  /* the space group and the crystal system after the name, at the words' size */
+  .bt .run {
+    min-width: 0;
+  }
+
+  /* the space group and the crystal system after the name, at the words' size,
+     one step of space after the word before (WP-2246 § Rulings) */
   .bt .sg {
-    font-size: calc(var(--text) * 1.06);
+    margin-left: var(--s3);
+    font-size: var(--text);
   }
 
   .bt .muted {
-    margin-left: 4px;
+    margin-left: var(--s3);
     font-size: var(--text);
     font-weight: 400;
     color: color-mix(in srgb, var(--fg) 82%, var(--muted));
@@ -1627,8 +1623,11 @@
     margin-right: 0.08em;
   }
 
+  /* the subscript drops below the baseline, as in print, and adds nothing to
+     the line's height, so a symbol centred alone sits where its neighbours do */
   .sg sub {
     font-size: var(--text-xs);
+    line-height: 0;
   }
 
   .sg .bar {
@@ -1706,10 +1705,11 @@
     gap: 6px;
   }
 
-  /* a unit is quieter and smaller than the number it qualifies */
+  /* a unit is quieter than the number it qualifies; at `--text-sm` it is the
+     value box's size, so the colour carries the difference (WP-2246) */
   .unit {
     color: var(--muted);
-    font-size: 0.87em;
+    font-size: var(--text-sm);
     white-space: nowrap;
   }
 

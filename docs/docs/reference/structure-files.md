@@ -63,6 +63,10 @@ A reader repairs a stranger's file only where it can say that it did, and each r
 
 A species label that is not a recognised scatterer is rewritten, such as `O1` in the type-symbol field or a charge written before its digit (`O-2`), and reported as [`CIF_SPECIES_NORMALISED`](diagnostics-structures.md#cif_species_normalised).
 
+Each atom of a phase needs its own label, because restraints, rigid bodies and a series find an atom by its label.
+A site label the file states twice is renamed for every repeat after the first (`O1` to `O1_2`), and reported as [`ATOM_LABELS_RENAMED`](diagnostics-structures.md#atom_labels_renamed).
+Where the anisotropic or the moment loop names a repeated label, the file does not say which site that row belongs to, and the read raises, naming the labels.
+
 A cell angle that differs from its space group's fixed value by a small amount is set to that value, and reported as [`CIF_CELL_ANGLE_CORRECTED`](diagnostics-structures.md#cif_cell_angle_corrected).
 A β of 90.002(3) under `P m m m` is an experimenter quoting a refined number.
 Past `rietx.crystallography.cif.CIF_ANGLE_CORRECT_MAX_DEG` the symbol and the angle contradict each other, and one of the two is wrong.

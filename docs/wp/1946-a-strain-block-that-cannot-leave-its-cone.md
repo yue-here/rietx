@@ -3,7 +3,7 @@
 Milestone: unscheduled · Status: ⬜
 Track: What fires, and what stays silent
 Depends on: 1938 (LM the default driver, and the measurement below); 1467 (the clamp's messages; closed 2026-11-02)
-Priority: P3 2026-10-11 — no quoted number rests on the scatter it removes, since brucite's S_HKL are declared unquotable; 1938 landed (#883), so nothing hard blocks it
+Priority: P2 2026-11-30 — was P3: WP-2317's gate kept the cone, so a form that cannot leave it is now how the large-cell track's user gets the cone's 2.4× back
 
 ## Goal
 
@@ -104,6 +104,15 @@ S = ε²·[M²] is rank one in this form. M = vᵀg with g = (G\*₁₁, G\*₂�
   barely matters under LM (χ²_red 7.8939-7.8945 from 1000 ppm, 800 ppm and the
   isotropic fit's 29 ppm, all 0 of 43 reflections outside the cone) and
   matters under TRF (7.7965-7.9267, 19-23 of 43 outside).
+
+- **2026-11-30, from WP-2317 (the cone runner): this WP is now the way to
+  drop the cone's cost.** On the user's large-cell capillary case the cone
+  rows make the Stephens fit about 2.4 times slower than the same fit
+  without them (75 s against 31 s, one width stage 117 iterations against
+  75). Simply removing the rows was measured and declined: two of the
+  suite's Stephens fits ended with Rwp 10 % and 87 % above the cone-held fit.
+  A form that cannot go negative needs no rows, so it would buy the speed
+  without that loss. WP-2317's handover entry of that date has the table.
 
 ## Non-goals
 
