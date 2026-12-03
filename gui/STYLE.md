@@ -49,6 +49,7 @@ Other established themes (Solarized light and dark, Monokai and others) come lat
 - Every text colour clears 4.5:1 against each ground it sits on, and the accent clears 3:1 as a mark. `tests/test_gui_palette.py` measures each pair. [inferred, from the site]
 - A plot mark takes a `--plot-*` token of its own, and every plot colour stays at least the floor in `tests/test_gui_palette.py` from every other one. The pairs under it are named there with their measured distance and may only improve. The dashed background is one of them, since its dash carries what its colour cannot. [inferred, WP-1210, WP-2200]
 - Phases take `--phase-0` onwards in order, with the most legible first. A single phase's ticks are neutral ink. [inferred, WP-1029]
+- Code in the Text tab and the Console takes a `--code-*` token per kind of word, in four hues from rietx's palette. The format's words are orange, numbers blue, strings green, and a parameter's state (`@`, locked, held) violet. Names stay in the ink, comments and operators muted. [Yue 2026-12-03, WP-2252]
 - `rietx watch` and `rietx compare` read the same `theme.py`, so they change colour with the GUI. Their layout is outside this guide. [inferred, WP-1429]
 
 ## Type
@@ -164,7 +165,7 @@ Claude inferred rules 1 to 12 from the rulings on background points and peak pic
 ## Plots
 
 - The pattern follows rietx's plot conventions in the GUI's colours. Observed points are crosses, sized by how densely they sit, and always clearly visible. The calculated curve is a solid line. The difference sits below on its own axis, in esd, over a band of ±3 esd. Reflection ticks are lenses in their own band at the foot, one row per phase, and never on the difference axis. [Yue 2026-11-07; inferred, WP-1032, for the band]
-- Every curve and the data can be hidden and shown. Their labels lie on the plot and act as the switches: the curves in one key at the top right, and each phase's label on its own row of reflection ticks, so a row is told apart by where it is. A hidden curve is not remembered, so a curve a later build adds arrives drawn. [Yue 2026-11-07; Yue 2026-12-01 for the legend on the plot; its arrangement provisional, WP-2245; inferred, WP-1032]
+- Every curve and the data can be hidden and shown. Their labels act as the switches: the curves in one key on the plot at the top right, and each phase's label in the left margin beside its own row of reflection ticks, so a row is told apart by where it is and no label covers a tick. A phase label is cut with an ellipsis to the margin's width and carries no symbol; hovering or focusing it shows the whole name. The key lists only what can be drawn: the Preview label joins at its foot while a preview exists. Its ground is the plot's own, a little see-through, and does not change under the pointer. A hidden curve is not remembered, so a curve a later build adds arrives drawn. [Yue 2026-11-07; Yue 2026-12-01 for the key on the plot; Yue 2026-12-02 for the phase labels in the margin; Yue 2026-12-03 for the key at every width, its Preview label and its ground; inferred, WP-1032, WP-2245]
 - A preview is drawn in the accent, and the last fit turns grey only while a preview exists. [inferred]
 - Horizontal gridlines run from the intensity ticks across the pattern, as the prototype draws them. No vertical gridlines, no title inside the plot, no shadow. [Yue 2026-11-07, adopting rietx's plot conventions; Yue 2026-11-21 for the horizontal gridlines]
 - A scale's mark (√, log, Δ/σ) sits in its axis's tick-label column over the top labelled tick, never in a column of its own and never on a label. [Yue 2026-11-21]
@@ -186,6 +187,7 @@ These tests hold the rules a machine can check cheaply. A new rule that a machin
 - `tests/test_gui_palette.py`: the token values and the generated `gui/src/tokens.css`, the plot palette's floor, every text colour's contrast on its grounds, and the ink on the primary fill.
 - `tests/test_gui_layout_browser.py`: no click moves the layout, collapse buttons stay where they were, and a phone-width window never scrolls sideways.
 - `gui/src/lib/style.test.ts`: no panel sets a register's size, padding or radius, no size falls outside the steps, no source names an emoji character, and no source shows the words "One cycle".
+- `gui/src/next/style.test.ts`: the rebuilt page sets no heading in capitals or tracking, keeps a tab's weight when it is selected, lets no component add a family, an italic or a weight of its own beyond the count each had on 2026-12-02, which may only fall, and holds each finished pane at the words' size.
 - `tests/test_gui_dist.py`: no built file names a remote host, so every font is the app's own.
 - `tests/test_gui_style_guide.py`: this guide names only tokens and tests that exist, carries a marker on every rule, and restates no colour or pixel value.
 

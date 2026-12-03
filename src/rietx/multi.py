@@ -1688,6 +1688,7 @@ class MultiHistogramRefinement:
             reach = table.entry_reach()
             owned = table.body_rows()
             origin = table.origin_holds
+            carried = table.parent_cell_rows()
             for e in table.entries:
                 path = mt.row_path(h, e)
                 if path in seen:
@@ -1701,7 +1702,7 @@ class MultiHistogramRefinement:
                 rows.append(_parameter_row(
                     e, tie=tie, esd=esd.get(path), mode=mode,
                     blocked=blocked, reach=reach, owned=owned, origin=origin,
-                    path=path, lo=lo, hi=hi))
+                    carried=carried, path=path, lo=lo, hi=hi))
         return rows
 
     # ------------------------------------------------------------------
@@ -1757,6 +1758,12 @@ class MultiHistogramRefinement:
                 "fit does not honour beside Rietveld phases yet. Fit each pattern "
                 "with Refinement.fit, or fit every phase by Pawley with "
                 "mode='pawley'.")
+        held = sorted({ph.name for s in self.mtable.structures for ph in s.phases
+                       if ph.intensities == "extracted"})
+        if held:
+            raise NotImplementedError(
+                f"phase(s) {held} declare intensities='extracted', which a joint "
+                "fit does not honour yet. Fit each pattern with Refinement.fit.")
         for s in self.mtable.structures:
             phase_modes(s, mode)          # a Pawley phase in a Le Bail fit raises
         data = list(data)

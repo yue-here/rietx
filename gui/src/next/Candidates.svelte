@@ -38,13 +38,13 @@
 
   import { api } from "../api";
   import Help from "../Help.svelte";
+  import SpaceGroup from "../SpaceGroup.svelte";
   import {
     CONTROL_FIELDS, SEARCH_FIELDS, controlsFromDoc, foldSnapshots, parsePriorCell,
     priorCellText, searchHelp, setFormula, type IndexingControls,
   } from "../lib/controls";
-  import type { HelpCorpus } from "../lib/help";
+  import { labelFor, type HelpCorpus } from "../lib/help";
   import { clone } from "../lib/model";
-  import { typesetSpaceGroup } from "../lib/spacegroup";
   import {
     absentOf, candidateRelation, cellColumns, cellLine, cellText, clock, collectTo, coverageLine,
     fomOf,
@@ -212,8 +212,12 @@
     }
   }
 
-  /** A grade's caveats in words, from the corpus where it has them. */
-  const caveat = (k: string) => k.replaceAll("_", " ");
+  /** A grade's caveat and an engine in words: `rietx.help`'s label, the
+   *  code's name until the corpus lands (WP-2249); a caveat's name without
+   *  its underscores, as before the corpus had words, since a failed help
+   *  fetch leaves the corpus null for the page's life */
+  const caveat = (k: string) => labelFor(corpus, `indexing_caveats:${k}`).replaceAll("_", " ");
+  const engine = (k: string) => labelFor(corpus, `indexing_engines:${k}`);
   /** the lines a refuted class forbids and the data shows, at most three */
   const refutation = (cls: any) => {
     const seen = (cls.forbidden_hkl ?? []).slice(0, 3).map((hkl: number[], j: number) =>
@@ -468,16 +472,13 @@
 
 {#snippet blk(text: string, width: number)}<span class="blk" style:min-width="{width}ch">{text}</span>{/snippet}
 
-{#snippet toggles(names: string[], on: (n: string) => boolean, flip: (n: string) => void, aria: string)}
+{#snippet toggles(names: string[], on: (n: string) => boolean, flip: (n: string) => void, aria: string,
+                  word: (n: string) => string = (n) => n)}
   <span class="tgs" role="group" aria-label={aria}>
     {#each names as n (n)}
-      <button class="ib tg" aria-pressed={on(n)} disabled={busy} onclick={() => flip(n)}>{n}</button>
+      <button class="ib tg" aria-pressed={on(n)} disabled={busy} onclick={() => flip(n)}>{word(n)}</button>
     {/each}
   </span>
-{/snippet}
-
-{#snippet sg(symbol: string)}
-  <span class="sg" aria-label={symbol}>{#each symbol.trim().split(/\s+/) as word, wi (wi)}{#if word === "-"}–{:else}{#each typesetSpaceGroup(word) as t, ti (ti)}{#if t.kind === "italic"}<i>{t.text}</i>{:else if t.kind === "bar"}<span class="bar">{t.text}</span>{:else if t.kind === "screw"}{t.text}<sub>{t.sub}</sub>{:else if t.kind === "slash"}/{:else if t.kind === "ext"}<small>{t.text}</small>{:else}{t.text}{/if}{/each}{/if}{/each}</span>
 {/snippet}
 
 {#snippet fomName(name: string)}
@@ -523,7 +524,7 @@
           <div class="field">
             <span class="label"><Help for={searchHelp(field("engines"))}>{label("engines")}</Help></span>
             {@render toggles(enginesVocab.map((e) => e.name), (n) => draft!.engines === null
-              || draft!.engines.includes(n), toggleEngine, "Engines")}
+              || draft!.engines.includes(n), toggleEngine, "Engines", engine)}
           </div>
           {#each asked.filter((s) => (centringsVocab[s]?.length ?? 0) > 1) as s (s)}
             <div class="field">
@@ -776,7 +777,7 @@
             {:else}{@render fomName(f.name)}{/if}</dt>
           <dd class="num">{fomValue(f)}</dd>
         {/each}
-        <dt>Found by</dt><dd>{c.found_by.join(", ")}</dd>
+        <dt>Found by</dt><dd>{c.found_by.map(engine).join(", ")}</dd>
       </dl>
       {#each c.ambiguity ?? [] as partner, k (k)}
         <p class="partner">Geometrically indistinguishable from <span class="num"
@@ -806,7 +807,7 @@
               <!-- a refuted class stays, muted, as evidence (call 17) -->
               <tr class:off={cls.refuted} class:sel={activeClass === k} data-class={k}
                 onclick={() => { chosenClass = k; chosenGroup = null; pending = null; }}>
-                <td>{@render sg(cls.symbol)}{#if extinction?.best === k}<span class="mark">rietx's pick</span>{/if}</td>
+                <td><SpaceGroup symbol={cls.symbol} />{#if extinction?.best === k}<span class="mark">rietx's pick</span>{/if}</td>
                 <td class="r num">{cls.screened ? cls.delta_bic.toFixed(1) : "–"}</td>
                 <td class="r num">{#if cls.n_absent}{cls.screened ? cls.n_testable ?? "–" : "–"}<span
                   class="u">{" "}of {cls.n_absent}</span>{:else}–{/if}</td>
@@ -815,7 +816,7 @@
                 <td class="note">{#if cls.refuted && cls.n_present}<Help text={refutation(cls)}>refuted</Help>{:else}{cls.refuted
                   ? "refuted" : !cls.screened ? "not screened"
                   : cls.space_groups.length === 1 ? "" : `${cls.space_groups.length} groups`}{/if}{#if
-                  !cls.refuted && cls.screened && cls.space_groups.length === 1}{@render sg(cls.space_groups[0])}{/if}</td>
+                  !cls.refuted && cls.screened && cls.space_groups.length === 1}<SpaceGroup symbol={cls.space_groups[0]} />{/if}</td>
               </tr>
             {/each}
           </tbody>
@@ -826,7 +827,7 @@
             <span class="segmented sgs" role="group" aria-label="Space group">
               {#each activeGroups as g (g)}
                 <button class:on={activeGroup === g} aria-pressed={activeGroup === g}
-                  onclick={() => { chosenGroup = g; pending = null; }}>{@render sg(g)}</button>
+                  onclick={() => { chosenGroup = g; pending = null; }}><SpaceGroup symbol={g} /></button>
               {/each}
             </span>
           </div>
@@ -841,7 +842,7 @@
     </div>
     <div class="foot">
       {#if pending}
-        <span class="why">Adopt #{pending.index + 1}{#if pending.group}{" "}in {@render sg(pending.group)}{/if}
+        <span class="why">Adopt #{pending.index + 1}{#if pending.group}{" "}in <SpaceGroup symbol={pending.group} />{/if}
           {" "}as a Pawley start</span>
         <button class="ghost" onclick={() => (pending = null)}>Revert</button>
         <button disabled={busy} onclick={apply}>Apply</button>
@@ -1245,24 +1246,6 @@
     margin-left: 8px;
     color: var(--accent-ink);
     font-size: var(--text-sm);
-  }
-
-  .sg {
-    font-family: "STIX Two Text", "Cambria Math", "Times New Roman", Times, serif;
-  }
-
-  .sg i {
-    margin-right: 0.08em;
-  }
-
-  /* the subscript drops below the baseline and adds nothing to the line's
-     height, so a symbol alone on a button sits where its neighbours do */
-  .sg sub {
-    line-height: 0;
-  }
-
-  .sg .bar {
-    text-decoration: overline;
   }
 
   .sgs {

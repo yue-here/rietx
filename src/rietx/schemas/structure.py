@@ -1259,8 +1259,10 @@ class DistortionModes(Base):
     normalised in, so the Å reading is reproducible.
 
     The modes come with the driving irrep first.  Build the record with
-    ``rietx.crystallography.representation.distortion.displacive_statement``;
-    the parameter table refuses one whose stored coordinates disagree with it
+    ``rietx.crystallography.representation.distortion.displacive_statement``,
+    which also states the cell through ``Phase.parent_cell``; the two records
+    must name one parent group and one (P, p), or the phase is refused.  The
+    parameter table refuses one whose stored coordinates disagree with it
     (``DISTORTION_DRIFT_TOL``) or whose mode vector leaves its site's allowed
     subspace.
     """
@@ -1310,13 +1312,107 @@ class ParentCell(Base):
     amplitude per strain the child's group allows, in the order
     ``crystallography.metric.strain_basis`` gives them; the parameter table
     refuses a list of the wrong length and says how long it must be.  Built by
-    ``magnetic_supercell`` with every strain at zero and held.
+    ``magnetic_supercell`` with every strain at zero and held, and by
+    ``displacive_statement`` with the child's own strains held (zero for a
+    child at its parent's metric).
     """
 
     space_group: str
     transform: str
     cell: Cell
     strain: list[Parameter] = Field(default_factory=list)
+
+
+def _parent_records_disagree(modes: DistortionModes | None,
+                            parent_cell: ParentCell | None) -> str | None:
+    """Why ``Phase.distortion_modes`` and ``Phase.parent_cell`` disagree, or ``None``.
+
+    Both name the parent group and the parent → child transform (WP-1419 C3).
+    The groups are compared as settings (gemmi's extended Hermann–Mauguin
+    symbol, so ``"Pm-3m"`` and ``"P m -3 m"`` agree), the transforms as exact
+    (P, p), with p compared modulo the parent lattice.  ``None`` when either
+    record is absent.  The ``Phase`` validator and the parameter table both ask
+    it, since ``model_copy`` does not re-run validators.
+    """
+    if modes is None or parent_cell is None:
+        return None
+    from ..crystallography.magnetic.operators import parse_transform
+    from ..crystallography.symmetry import get_spacegroup
+
+    def setting(symbol: str) -> str:
+        try:
+            return get_spacegroup(symbol).xhm()
+        except ValueError:
+            return symbol.replace(" ", "")
+
+    if setting(modes.parent_space_group) != setting(parent_cell.space_group):
+        return (f"distortion_modes.parent_space_group {modes.parent_space_group!r} and "
+                f"parent_cell.space_group {parent_cell.space_group!r} name different "
+                "parents; restate the child with displacive_statement, which writes both")
+    try:
+        p_modes, o_modes = parse_transform(modes.transform)
+        p_cell, o_cell = parse_transform(parent_cell.transform)
+    except ValueError as exc:
+        return f"a parent → child transform cannot be read ({exc})"
+    if p_modes != p_cell or any((a - b).denominator != 1 for a, b in zip(o_modes, o_cell)):
+        return (f"distortion_modes.transform {modes.transform!r} and parent_cell.transform "
+                f"{parent_cell.transform!r} are different (P, p), so the modes and the cell "
+                "describe different children; restate the child with displacive_statement, "
+                "which writes both")
+    return None
+
+
+class ExtractedIntensities(Base):
+    """An hkl phase's per-reflection |F|², held while its scale refines.
+
+    Scarlett & Madsen (2006), Powder Diffr. 21, 278: where an unknown phase
+    indexes but has no structure, "empirical structure factors" measured from
+    a pattern in which it is the main phase take the place of computed ones,
+    and the phase's peaks are scaled as one entity (p. 279).  rietx builds the
+    table from a Pawley fit (:meth:`rietx.Refinement.extracted_phase`), with
+    the multiplicity, the Lorentz-polarisation factor, the specimen
+    absorption and the surface roughness of the primary line divided out, so
+    the table enters the forward model where ``|F|²`` does.
+
+    ``hkl`` are the reflections as the phase's own reflection list writes
+    them, one row per Laue orbit; ``f_squared`` is on an arbitrary scale,
+    which is why a weight fraction needs ``cell_mass``.  ``cell_mass`` is
+    the calibrated (ZM)_α of the paper's eq. 9 (PONKCS), in g/mol per cell
+    on the table's own scale.  It has no physical meaning, and it belongs
+    to this table: an intensity table extracted again needs a new
+    calibration (:meth:`rietx.Refinement.calibrate_cell_mass`).  ``None``
+    leaves the phase out of the weight fractions, as a Pawley phase is.
+    ``calibration`` is the calibration's own record, one line written by the
+    verb, so a weight fraction built on the constant says where it came
+    from.
+    """
+
+    hkl: list[tuple[int, int, int]]
+    f_squared: list[float]
+    cell_mass: float | None = None
+    cell_mass_stderr: float | None = None
+    calibration: str | None = None
+
+    @model_validator(mode="after")
+    def _consistent(self) -> "ExtractedIntensities":
+        if len(self.hkl) != len(self.f_squared):
+            raise ValueError(
+                f"extracted intensities carry {len(self.hkl)} hkl rows and "
+                f"{len(self.f_squared)} f_squared values; they pair row by row")
+        if not self.hkl:
+            raise ValueError("extracted intensities carry no reflection")
+        if len(set(self.hkl)) != len(self.hkl):
+            raise ValueError("extracted intensities list an hkl twice")
+        bad = [v for v in self.f_squared if not (math.isfinite(v) and v >= 0.0)]
+        if bad:
+            raise ValueError(
+                f"extracted f_squared must be finite and >= 0; got {bad[:3]}")
+        if self.cell_mass is not None and not (math.isfinite(self.cell_mass)
+                                               and self.cell_mass > 0.0):
+            raise ValueError(
+                f"a calibrated cell_mass must be finite and > 0; got "
+                f"{self.cell_mass}")
+        return self
 
 
 def repeated_labels(labels) -> list[str]:
@@ -1387,7 +1483,15 @@ class Phase(_InheritsDeclaredDefaults):
     # structure-free, so the field changes nothing there, except that a
     # ``"pawley"`` phase in a Le Bail fit is refused before any work
     # (``schemas.common.phase_modes``).
-    intensities: Literal["structure", "pawley"] = "structure"
+    # ``"extracted"`` (PONKCS, Scarlett & Madsen 2006) holds the per-reflection
+    # |F|² of ``extracted_intensities`` fixed while the scale refines, so the
+    # phase is drawn as a Rietveld phase whose |F|² is that table.  Its atoms
+    # (a Le Bail dummy) and extinction are force-fixed; its scale, cell, widths
+    # and texture refine.  Rietveld fits only.
+    intensities: Literal["structure", "pawley", "extracted"] = "structure"
+    # The table an ``"extracted"`` phase holds, with its calibrated cell mass.
+    # Present exactly when ``intensities == "extracted"``.
+    extracted_intensities: ExtractedIntensities | None = None
     # Primary-extinction coefficient (Sabine model, model/extinction.py), the
     # squared mosaic-block size D² in µm² (WP-1451).  Attenuates the strong
     # low-angle reflections of a well-crystallised sample: each reflection's
@@ -1596,6 +1700,19 @@ class Phase(_InheritsDeclaredDefaults):
     # default) is exactly off: the cell refines as its own six parameters under
     # ``cell_constraints``, as every earlier version built it.
     parent_cell: ParentCell | None = None
+
+    @model_validator(mode="after")
+    def _one_parent_in_both_records(self) -> "Phase":
+        """``distortion_modes`` and ``parent_cell`` state one parent and one (P, p).
+
+        The two records are two statements of one fact (the parent group and
+        the parent → child transform), so they must agree, or the cell and
+        the modes would describe different children (WP-1419).
+        """
+        reason = _parent_records_disagree(self.distortion_modes, self.parent_cell)
+        if reason is not None:
+            raise ValueError(f"phase {self.name!r}: {reason}")
+        return self
 
     @model_validator(mode="after")
     def _labels_are_unique(self, info: ValidationInfo) -> "Phase":
@@ -1903,6 +2020,29 @@ class Phase(_InheritsDeclaredDefaults):
     def _nonempty(self) -> "Phase":
         if not self.atoms:
             raise ValueError(f"phase {self.name!r} has no atoms")
+        return self
+
+    @model_validator(mode="after")
+    def _extracted_has_its_table(self) -> "Phase":
+        has = self.extracted_intensities is not None
+        if self.intensities == "extracted" and not has:
+            raise ValueError(
+                f"phase {self.name!r} declares intensities='extracted' with no "
+                "extracted_intensities table.  The table comes from a fit: fit "
+                "the phase with intensities='pawley', then call "
+                "Refinement.extracted_phase(name); to extract intensities in "
+                "this fit, use intensities='pawley'")
+        if has and self.intensities != "extracted":
+            raise ValueError(
+                f"phase {self.name!r} carries extracted_intensities but declares "
+                f"intensities={self.intensities!r}, which would not read them.  "
+                "Set intensities='extracted' to hold them, or drop the table")
+        if self.intensities == "extracted" and self.extinction is not None \
+                and (self.extinction.value != 0.0 or self.extinction.vary):
+            raise ValueError(
+                f"phase {self.name!r} holds extracted intensities, which already "
+                "carry the extinction of the specimen they came from; set "
+                "extinction=None")
         return self
 
     @model_validator(mode="after")
