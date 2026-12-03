@@ -18,7 +18,7 @@ import pytest
 import rietx as rx
 from rietx.crystallography.neutron import properties
 from rietx.model.absorption import CYLINDER_MU_R_MAX, cylinder_absorption
-from rietx.model.extinction import sabine_extinction
+from rietx.model.extinction import sabine_extinction, sabine_extinction_and_dx
 from rietx.model.forward_tof import compile_tof_model
 from rietx.model.tof_spectrum import (
     COEFFICIENT_COUNTS,
@@ -708,6 +708,56 @@ def test_extinction_is_the_constant_wavelength_function_at_each_reflections_lamb
     i_none = np.asarray(plain.phase_peaks(0, values_of(silicon(), bank()))[0][-1])
     assert np.allclose(i_ext / i_none, batched, rtol=1e-12)
     assert batched.min() < 0.7 and batched.max() > 0.99   # a real λ trend
+
+
+def test_a_bank_extinction_variable_is_the_hand_computed_neutron_x():
+    """x = 0.01·ext·|F|²·(λ/V)², computed by hand, with no polarisation factor.
+
+    The expected values come from the arithmetic alone (GSAS Technical Manual
+    p. 133; Sabine, Von Dreele & Jørgensen 1988, eq. 6), not from rietx.
+
+    (i) Silicon 111 on the 90° bank, with Biso = 0 so |F|² = 32·b_Si² =
+    550.9 fm²: d = 3.1356 Å, λ = 4.4346 Å, V = 160.2 Å³, ``extinction`` =
+    100 µm², so x = 0.4221.  The bank model's own |F|², λ and V are read first
+    and checked against these, so the model is on the hand reflection.  E at
+    90° is ½·(E_B + E_L).  rietx's E_L is the Laue closed form
+    e^(-x)·[I₀(x) + I₁(x)], not the paper's truncated series, so its E is
+    compared with the closed form's 0.83265 to 2e-4; the series gives 0.8327,
+    inside the same band.  The model's intensity ratio to the ext = 0 model is
+    that E, so the bank's call site is on the path.  With the X-ray prefactor
+    x would be 3.97 times larger on this bank, and this fails.
+
+    (ii) F = 40 fm, λ = 2 Å, V = 160.2 Å³, ``extinction`` = 1 µm²: x =
+    2.4937e-3.
+    """
+    st = silicon(biso=0.0)
+    st.phases[0].extinction = 100.0
+    ins = bank()
+    m = compile_tof_model(st, ins, blank_pattern())
+    v = values_of(st, ins)
+    f2, volume, d = _f2_and_volume(m, v)
+    lam = np.asarray(m.wavelength_of(d))
+    k = int(np.argmin(np.abs(d - 3.1356)))
+    assert f2[k] == pytest.approx(550.9, rel=2e-4)
+    assert d[k] == pytest.approx(3.1356, abs=2e-4)
+    assert lam[k] == pytest.approx(4.4346, abs=1e-4)
+    assert volume == pytest.approx(160.2, abs=0.01)
+
+    e, _, x = sabine_extinction_and_dx(f2[k:k + 1], float(lam[k]), volume,
+                                       90.0, 100.0, neutron=True)
+    assert float(x[0]) == pytest.approx(0.4221, rel=1e-4)
+    assert float(e[0]) == pytest.approx(0.83265, abs=2e-4)
+    assert float(e[0]) == pytest.approx(0.8327, abs=2e-4)
+
+    plain = compile_tof_model(silicon(biso=0.0), bank(), blank_pattern())
+    i_ext = np.asarray(m.phase_peaks(0, v)[0][-1])
+    i_none = np.asarray(plain.phase_peaks(
+        0, values_of(silicon(biso=0.0), bank()))[0][-1])
+    assert float((i_ext / i_none)[k]) == pytest.approx(0.83265, abs=2e-4)
+
+    x2 = sabine_extinction_and_dx(np.array([40.0 ** 2]), 2.0, 160.2, 90.0, 1.0,
+                                  neutron=True)[2]
+    assert float(x2[0]) == pytest.approx(2.4937e-3, rel=1e-4)
 
 
 def test_the_extinction_deficit_goes_as_lambda_squared_and_not_lambda_to_the_fourth():
