@@ -52,8 +52,10 @@ PLANT_FLOOR = 0.1
 #: 0.63 ulp from the true value and one ulp above macOS's and Linux's, so the
 #: scale S·sin θ/0.01 came out as ``176.7766952966369`` against the vendored
 #: ``176.77669529663686`` (nightly, windows-latest, 2026-12-02 and 12-03).
-#: 1e-13 is ~450 ulp, room for a short chain of such steps, and ten orders
-#: under TOLERANCE, so any change TOPAS could see still fails (WP-2330).
+#: 1e-13 is ~600 ulp at these two scales, room for a short chain of such
+#: steps, and ten orders under TOLERANCE, so any change TOPAS could see still
+#: fails *(Chosen: WP-2330, 2026-12-03 — 1e-13 relative over byte identity
+#: and over pinning one platform)*.
 INP_REL_TOL = 1e-13
 #: a number standing alone in ``.inp`` text: not the digit of a name such as
 #: ``alpha0_b0`` (a sign stays text, so a flipped sign fails as text)
@@ -106,7 +108,9 @@ def _inp_mismatch(written: bytes, vendored: bytes) -> list[tuple]:
     text = [(x, y) for x, y in zip(lines_a, lines_b) if x != y]
     if text:
         return text
-    return [(x, y) for x, y in zip(_NUMBER.findall(a), _NUMBER.findall(b))
+    # strict: a literal "#" (TOPAS's preprocessor marker) reads as a number's
+    # placeholder, so equal text alone does not prove equal number counts
+    return [(x, y) for x, y in zip(_NUMBER.findall(a), _NUMBER.findall(b), strict=True)
             if not math.isclose(float(x), float(y), rel_tol=INP_REL_TOL)]
 
 

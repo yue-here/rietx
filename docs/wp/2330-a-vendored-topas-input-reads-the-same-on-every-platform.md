@@ -3,7 +3,7 @@
 Milestone: unscheduled · Status: 🔄 2026-12-03
 Track: The repo's own process
 Depends on: —
-Priority: P1 2026-12-03 — the nightly workflow on `main` is red on Windows (a required check red on main)
+Priority: P1 2026-12-03 — the nightly workflow on `main` is red on Windows (the release pre-upload gate red on main)
 
 ## Goal
 
@@ -42,8 +42,8 @@ ran (its SHA-256 is in the fixture's README). The test's claim is that the
 vendored input is the model this tree writes, so that the curve comparison is
 not of a stale writer. A last-bit difference does not change that model. So
 the test compares the text outside the numbers exactly and each number to
-1e-13 relative. That is about 450 ulp, room for a short chain of libm steps,
-and ten orders below the 1.5e-3 bar the curves are held to. The project's one
+1e-13 relative. That is about 600 ulp at the two scales, room for a short
+chain of libm steps, and ten orders below the 1.5e-3 bar the curves are held to. The project's one
 other precedent, `tests/test_backend_shim.py`'s bit-identity goldens, stays
 exact and pins a platform instead. Its job differs: it must see a refactor
 move one ulp, where this test must see a stale writer.
