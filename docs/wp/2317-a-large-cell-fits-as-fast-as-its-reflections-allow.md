@@ -1,6 +1,6 @@
 # WP-2317 — a large cell fits as fast as its reflections allow: the case, the bar, and the rulings in the way
 
-Milestone: unscheduled · Status: 🔄 2026-12-02 — the cone-crawl fix landed (PR #1944; 157 → 31 and 117 → 13 evaluations on the user's 41° fits); R10 re-measured on top of it: the one-solve regroup costs 1.3-1.7× the base and the two-solve form drops out, so R10 is back with the maintainer; R9 ruled C, reducing to A; R0, R2, R3 and R5-R7 ruled, R4 unruled; the joint re-solve, jax and R6's record field open
+Milestone: unscheduled · Status: 🔄 2026-12-03 — R10 ruled A and landing (PR #PRNUM): a Pawley fit's last stage re-solves once on its answer's overlap groups; R11 (an S esd the cone's floor sets is reported absent, with a mark) ruled, its implementation open; the cone-crawl fix landed (#1944); R9 ruled C, reducing to A; R0, R2, R3 and R5-R7 ruled, R4 unruled; R10's reach beyond Pawley mode, the joint re-solve, jax and R6's record field open
 Track: A large cell
 Depends on: —
 Priority: P2 2026-11-27 — the scoping WP of a track the maintainer opened for a user at the wall (slowdowns on a large cell); 2314, 2315 and 2316 read its case, its bar and its rulings
@@ -807,10 +807,10 @@ what it costs here.
       *Done 2026-12-01 (cone-crawl runners 1-2, PR #1944): the crawl was the
       square root's cusp at the face; interior cone rows and the √'s tangent
       cut the width stage 157 → 31 and 117 → 13 evaluations.*
-- [ ] The Stephens stage stops under stale Pawley overlap groups (R10). The
+- [x] The Stephens stage stops under stale Pawley overlap groups (R10). The
       re-solve is built and measured on `wp2317-stephens-early-stop`.
       *Ruled A by Yue 2026-12-02: the one-solve re-solve lands; the two-solve
-      commits are reverted.*
+      commits are reverted. Done 2026-12-03, PR #PRNUM.*
 - [ ] R10's reach beyond what was ruled and measured (review of 2026-12-02).
       Two cases still end under start-width groups: a Pawley phase fitted
       beside Rietveld phases (WP-2321), whose restraint is the same, and a
@@ -861,6 +861,105 @@ what it costs here.
 - `docs/practice.md` § Structure-free fitting, § When a fit stops, § Peak-width limits.
 
 ## Handover log
+
+### 2026-12-03 — R10 lands as ruled: a Pawley fit's last stage re-solves once on its answer's overlap groups; R11 and WP-2140's ruling recorded (R10 land runner; PR #PRNUM)
+
+Yue ruled R10 = A on 2026-12-02, so the one-solve re-solve now ships. When a Pawley fit's last
+stage changes which reflections overlap, the stage solves once more at its own tolerance on
+groups built at its answer. Converged values move on every Pawley fit whose last stage
+regroups. On the user's second 41° fit the answer reaches 0.917 of the old Rwp for about a dozen more
+evaluations. Yue also ruled how an S esd on the cone's face is reported (R11, recorded above
+with an open task), and chose label dot-paths for WP-2140 (recorded there, docs only). A code
+review found two cases the re-solve still misses: a Pawley phase inside a Rietveld fit, and a
+stage that later stages follow but do not refit. Both are outside the ruling's measured scope,
+so they are an open task rather than a change here.
+
+**Done.**
+- Merged `origin/main` (`c7fc24447`). The only conflict was this file: the Status line and the
+  two 2026-12-02 entries, all kept.
+- Reverted `a70731dc6`, `9b259a799` and `00807c3a0` (the two-solve form) as one commit. The
+  conflicts were the generated `api.md` copies (regenerated), and `refine.py` and
+  `schemas/history.py`, where the time-of-flight Lorentzian window tolerance (issue #193) sat
+  beside `regroup_ftol`. The tolerance was kept and `regroup_ftol` dropped in all four places,
+  including the stage loop's `zip`. `_run_stage`'s re-solve block is now identical to
+  `f5acc0c68`'s.
+- The audit row for `StageResult.pawley_regrouped` carries the ruling (`approved` 2026-12-02),
+  the post-#1944 numbers, and, after the judge, a practice clause the survey supports.
+- `/code-review high --fix`: accepted the `None` wording of `window_refit_loss` and
+  `pawley_regrouped` (a regroup alone re-solves with `window_refit_loss` `None`), and the 0.63
+  note for `StageResult.pawley_regrouped` in `docs/contracts/schema.md`. Declined the review's
+  gate change (any `model.pawley`, and R7's `refit_later` in place of "no later stage"): it
+  widens the re-solve to fits the ruling and its numbers do not cover. Filed as the open task
+  "R10's reach", with the review's pre-existing `cross_groups` finding. Not taken, as cost
+  nits: the second solve's unused `layout_start`, `pawley_layout_at` building intensities it
+  does not read, and the count read from drawn widths while the groups come from the compile's
+  estimate (pinned equal for Stephens by
+  `test_the_drawn_grouping_is_the_compiles_where_it_compiled`).
+- A release-note fragment, `wp2317-r10.numbers-that-move.md`.
+- R10 recorded as ruled in § Context's rulings list; R11 added there with its open task;
+  `docs/practice.md`'s boundary-estimate row notes R11. WP-2140's ruling is its own commit.
+
+**Measured** (darwin/arm64, worktree `[dev]` venv, cpython 3.12, compiled tier on; every job
+through `serial.py`).
+- Fast selection at `c120c7e82`: 16 580 passed, 480 skipped, 31 xfailed in 884 s. The branch's
+  two added tests (three cases) cost 4.34 s together, the slower 3.82 s
+  (`test_a_pawley_stage_that_reshapes_its_peaks_is_solved_on_their_grouping`), under the
+  fast tier's slow tail of tens of seconds.
+- Slow selection, the same tree: `test_large_cell_refinement.py`,
+  `test_acceptance_stephens.py`, `test_acceptance_acridine_ix.py`, `test_acceptance_fap.py`,
+  `test_stephens.py`, `test_pawley.py`, `test_pawley_beside_rietveld.py`,
+  `test_pawley_lattice_merge.py` and `test_extinction_gate.py`: 242 passed in 311 s. No golden or
+  acceptance number moved. The full suite and `test_acceptance_indexing.py` did not run.
+- `tests.reader_output`: unchanged against the merge-base. `tests.audit_delta`: one row added,
+  none new at `unaudited`. `tests.release_notes --check` and `wp_index.py --check` clean.
+- Contributor 2 re-measured once on the final code (a snapshot of `5c9b37ae5`; later commits
+  changed text only), with the isotropic fit's regroup off as the 2026-12-02 bench ran it: the
+  Stephens stage took 44 evaluations (43 on 2026-12-02), regrouped 768 intensities and reached
+  Rwp 0.04087, 0.917 of the base's 0.04459. The earlier stages moved too (the Stephens fit's
+  cell stage 19 evaluations against 24), which is main's merge, not the re-solve. Its wall clock
+  (74 s) ran at load 18-27 and is not comparable.
+
+**Generality** (the judge on the one added row, unedited):
+
+*`rietx.schemas.results.StageResult.pawley_regrouped` (action, tier 3, ambiguity 1)*
+
+**Verdict: weak.** The case for acting is the stronger side. No one is named who would want the answer left under groups that no longer fit its peaks, and the stand-in against its known truth improves. But the row's evidence does not carry the ruling as written. Only one family is measured against a reference. The practice claim the ruling rests on goes further than the survey supports. And nothing checks or records whether the one re-solve actually ends under groups that match its own answer.
+
+Terms used below:
+- **Overlap group**: a set of Pawley intensities whose peaks lie within 0.5 FWHM of each other. A soft restraint pulls each group toward an equal split.
+- **Stand-in**: the public synthetic Nb₁₈W₁₆O₉₃ pattern (COD 2107344) with a known anisotropic strain.
+- **R7**: the 2026-11-27 ruling that a stage re-solves once on fresh peak windows.
+- **R10**: this ruling.
+- **WP-2045**: the rule that the last declared stage converges fully.
+
+| Question | Author's answer (where) | What I found | Verdict |
+|---|---|---|---|
+| 1. What it decides that the caller did not ask for | Help entry and `results.py` comment: on the last stage of a Pawley fit, when the first solve "changed overlap group, or moved onto or off the data", the stage "solved once more from that answer on groups built there". Release note: "Converged values move on every Pawley fit whose last stage changes groups." | Confirmed in the diff. `_run_stage` re-solves whenever `_pawley_relayout` returns any positive count. There is no threshold and no switch, because the test monkeypatches the function to turn it off. Isotropic fits regroup too (37-485 intensities, 2026-12-01 entry), so this reaches every Pawley fit, not only Stephens ones. The indexing validation fit is Pawley, so its last stage can now re-solve as well (2026-12-01 entry). | Stated correctly |
+| 2. Kind of ambiguity | Row `grounds`: "Kind 1 as self-consistency: an answer solved under groups that no longer meet the restraint's own 0.5 FWHM definition." | I agree it is kind 1. The question is whether the restraint matches its own definition at the answer, and that is not a judgement between hypotheses. One gap: one re-solve is one step toward consistency, not consistency itself. Groups can move again during the second solve. The 2026-12-01 (2nd) entry says so: "The two-solve form's final solve rebuilds the groups again … a second regroup is not free of effect." Nothing reads the groups at the final answer, so the kind-1 premise may still hold after the action. | Agrees, with that gap |
+| 3. Case against acting | Handover 2026-12-01 under "Declined": no threshold, because "any count would be chosen by eye". It names no dissenter on the action itself. | Dissent on the answer: none found. No surveyed program has a width-based restraint that a refiner could choose to keep frozen. Dissent on cost: (a) an indexing validation under a wall-clock `quick` budget now pays for the re-solve on each candidate. The earlier judge asked for that measurement, and the author answered "no before-and-after timing was taken" (2026-12-01 entry). It is still unmeasured in the 2026-12-02 entry. (b) On the stand-in's 60° range the strain error got worse (8.6 % against 8.3 %). On "the other 30° fit" Rwp rose 1.019×, which is no evidence either way. | Cost unmeasured on indexing; otherwise none found |
+| 4. Case for acting | Row `evidence`: "the gain is the grouping alone" (0.999 on the start's groups against 0.920 on the answer's). Stand-in: "strain widths' rms error against the truth fell in 9 of 10 seeds (mean 6.8 % against 9.6 %)". R10 brief, option C: "contributor 2 stays 9 % above its matching-groups Rwp". | The only measurement against a reference is the stand-in's error against its truth. The contributor evidence is Rwp only, which Rule 4 bars as the evidence for an action. The mechanism isolation (same solve, start groups against answer groups) is a clean experiment, but it also reads Rwp. Leaving it to the caller means the caller must read the field and rerun the last stage, one extra call costing seconds to a minute. Cost of acting, measured: 1.3-1.7× the Stephens fit's wall clock over six fits (12-02 table). Since #1944 the default stays converged. One stale line: the row's `evidence` still quotes "557 evaluations against 157, ending at the stage's cap" (before #1944) next to the current 43 against 31. | Stronger side, but thinly measured |
+| 5. Tier and source | `tier=3`. `grounds`: "Ruled by the maintainer 2026-12-02 (WP-2317 R10, option A): parity with the other programs, whose groups follow the final widths … GSAS-II ties only pairs whose d agree within 1e-4 … which no width moves; TOPAS has no automatic rule; RIETAN-FP … whether it regroups as the widths move is not checked." | Tier 3 is right. I checked the programs in this repository, in `docs/practice.md` § Structure-free fitting (l.735-744) and § Accidental overlaps (l.917-927, 956-960). GSAS-II groups by d alone. TOPAS, MAUD and BGMN have no overlap rule. FullProf clusters only in its output. RIETAN-FP's hybrid step groups by `RWID` × FWHM, and whether it regroups is unchecked. So no checked program has groups that "follow the final widths". Most have no near-overlap groups at all. The parity is real only in a weaker sense: no checked program solves under a frozen width-based grouping. The ruling's quoted reason, and the R10 brief's Practice line ("A user of those programs therefore gets an answer on groups that match the final widths"), go further than the survey. The grounds row itself says RIETAN-FP is unchecked. Its opening clause contradicts that. | Tier right; the stated practice basis is overstated |
+| 6. Families and references | Row: six contributor Stephens fits (Rwp, evaluations, wall). One public stand-in, 10 seeds. "Fired in none of 80 stages of tests/test_pawley.py and tests/test_extinction_symbol.py." | One family has a reference: the synthetic stand-in, one material against its own truth. It is development data, since the change was built and re-run on it. The contributor fits have no reference value, and the change does not say what they differ in (laboratory, instrument, material). Contributors 1 and 2 are both "the user's 41° fits". Comparing to TOPAS "from rietx's endpoint" uses another protocol, so it measures only drift. The rare-feature clause does not cover this, because the action reaches every Pawley fit, not only Stephens ones. The 80 silent stages show it stays quiet on ordinary fits. The injected case that does trigger it is `test_a_pawley_stage_that_reshapes_its_peaks_is_solved_on_their_grouping` (`tests/test_large_cell_refinement.py`). That test asserts a GoF ordering, not the strain error against truth. | Mechanical ground not met (1 of 3) |
+| 7. Record that it fired | `StageResult.pawley_regrouped` (int, `None` where nothing re-solved), also on the `stage_end` event (`docs/contracts/schema.md`). | Present and written by both stage runners. It counts the groups that changed before the re-solve. It does not say whether the groups at the final answer match the ones the second solve ran under. A joint-fit last stage under stale groups reads `None`, which cannot be told apart from "nothing changed". | Present; misses the final consistency and the joint-fit case |
+
+Evidence that would change the verdict:
+- **Toward holds:**
+  - a second and third unrelated family with a reference (a certified cell, or a strain or size from another probe), with the re-solve leaving each number no further from it;
+  - a count, read at the final answer, showing the groups match after the one re-solve;
+  - the indexing benchmark timed before and after the change.
+- **Toward fails:** a RIETAN-FP or other check showing a program deliberately keeps its width-based groups fixed through a refinement.
+
+*Author's answer:* the practice clause is corrected in the row and in R10's record (no checked
+program solves under a frozen width-based grouping; none was found whose groups follow the final
+widths), and the 557-evaluation line is dated before #1944. The ruling is Yue's and stands. A
+second family with a reference, a final-groups count and the indexing timing are in the open
+task "R10's reach".
+
+**Next.**
+1. R11: one detection Jacobian at the answer, the field and its mark (task list).
+2. R10's reach: measure the two declined gate cases, the cross-phase groups, a final-groups
+   count and the indexing validation's cost, then settle or bring them.
+3. As before: the joint re-solve, jax, and R6's record field.
 
 ### 2026-12-02 — R10 re-measured on top of the cone-crawl fix: no form meets the 1.2× bar on the fit it helps, and the one-solve form now beats the two-solve form everywhere (R10 runner; branch `wp2317-stephens-early-stop`, no PR)
 

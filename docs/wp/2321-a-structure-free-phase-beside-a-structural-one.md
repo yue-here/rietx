@@ -135,6 +135,14 @@ else with them.
 and each history node hold one mode today. That is a stored-format change and a name
 on the main surface, so the third task is a brief, and no code precedes the ruling.
 
+### Inherited
+
+- From WP-2317 (2026-12-03, R10): a Pawley fit's last stage now re-solves once when its
+  solve changed which reflections overlap. The gate reads `mode == "pawley"`, so a Pawley
+  phase beside Rietveld ones still ends a width-reshaping stage under its start's groups,
+  although its equal-split restraint is the same. Widening the gate is WP-2317's open task
+  "R10's reach"; a test of a Pawley phase beside a Rietveld one there would cover it.
+
 ## Non-goals
 
 - Le Bail for one phase beside Rietveld (2108's non-goal; Rule 5's direction).
