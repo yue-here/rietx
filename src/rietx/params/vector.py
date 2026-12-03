@@ -76,7 +76,8 @@ from ..schemas.instrument import (
     Instrument,
     ProfileTOF,
 )
-from ..schemas.structure import BANK_SIZE_UNITS, MOMENT_COMPONENTS, Structure
+from ..schemas.structure import (BANK_SIZE_UNITS, MOMENT_COMPONENTS,
+                                 SCAN_SIZE_UNITS, Structure)
 from .derived import DerivedBlock
 
 #: Dot-path suffix of a source line's wavelength row.  One authority for the
@@ -1605,7 +1606,7 @@ class ParameterTable:
             # registered in the unit the bank holds, never the schema's deg
             # (#1548 review, item 12): K/L in Å⁻¹ and its square in Å⁻²
             self._add(f"{base}.lor_size", phase.lor_size,
-                      unit=BANK_SIZE_UNITS["lor_size"] if tof else None)
+                      unit=(BANK_SIZE_UNITS if tof else SCAN_SIZE_UNITS)["lor_size"])
             # a Stephens block owns the tanθ Lorentzian channel outright: its
             # isotropic direction is the same column, so lor_strain is locked
             # and the width law reads zero for it (the Atom.aniso ⇒ biso
@@ -1613,7 +1614,7 @@ class ParameterTable:
             self._add(f"{base}.lor_strain", phase.lor_strain,
                       force_fixed=phase.microstrain is not None)
             self._add(f"{base}.gauss_size", phase.gauss_size,
-                      unit=BANK_SIZE_UNITS["gauss_size"] if tof else None)
+                      unit=(BANK_SIZE_UNITS if tof else SCAN_SIZE_UNITS)["gauss_size"])
             self._add(f"{base}.gauss_strain", phase.gauss_strain)
             # **The magnetic pair exists only on a phase that has a magnetic
             # component to broaden** (WP-1343).  Registering them on every
@@ -5367,8 +5368,10 @@ class ParameterTable:
             # A size refined on a bank is K/L, and the parameter says so: the
             # unit the table registered it in goes back with the value, so the
             # model a bank fit returns is refused on a scan rather than read
-            # there as degrees (#1548's follow-up, ruled 2026-11-26).  On a
-            # scan the registered unit is the parameter's own, so nothing moves.
+            # there as degrees (#1548's follow-up, ruled 2026-11-26).  Each
+            # arm registers its own unit, so the same relabel runs both ways:
+            # a scan fit that started a size at zero in K/L (the scan's
+            # refusal offers zero as the remedy) comes back in degrees.
             # **Only a size that was zero is relabelled**, since zero is no
             # width in any unit: a non-zero size stored in degrees is the
             # caller's contradiction, left as stored for compile_tof_model to

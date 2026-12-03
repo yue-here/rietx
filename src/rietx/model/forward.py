@@ -5565,8 +5565,9 @@ def compile_model(structure: Structure, instrument: Instrument, pattern: Pattern
     require_two_theta(pattern, "compile_model()", instrument=instrument)
     # the mirror of compile_tof_model's: a size a bank stored as K/L, held
     # here, would be read as degrees (#1548's follow-up, ruled 2026-11-26)
-    longest = max((line.wavelength.value for line in instrument.source.lines
-                   if line.wavelength.value > 0.0), default=None)
+    from ..params.multi import _longest_wavelength
+
+    longest = _longest_wavelength(instrument)
     for ip, phase in enumerate(structure.phases):
         refusal = size_unit_refusal(phase, ip, bank=False, wavelength=longest,
                                     caller="compile_model()")

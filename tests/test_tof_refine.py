@@ -1561,6 +1561,46 @@ def test_a_bank_fits_write_back_stores_the_size_in_the_unit_the_bank_reads():
                       _cw_blank())
 
 
+def test_a_scan_fit_that_follows_the_refusals_zero_remedy_comes_back_in_degrees():
+    """The scan mirror of the write-back test (Yue's round 1 on #1942, item 1).
+
+    The scan's refusal offers "set its value to 0 to refine the size from zero
+    on this pattern".  A size stored as 0 in ``1/A`` that a scan then refines
+    came back labelled ``1/A`` with degrees in it, so the closing compile
+    refused the fit's own answer.  Each arm now registers its own unit, so the
+    zero relabel runs both ways: the answer comes back in ``deg`` and refits.
+    """
+    from rietx.model.forward import compile_model
+    from rietx.params.vector import ParameterTable
+
+    ins = rx.Instrument.debye_scherrer(wavelength=CU_KA1)
+    blank = _cw_blank()
+    gen = silicon()
+    gen.phases[0].scale.value = 12.0
+    gen.phases[0].lor_size = P(value=0.08, min=0.0)
+    ins.background.coefficients[0].value = 40.0
+    table = ParameterTable(gen, ins)
+    y = np.asarray(compile_model(gen, ins, blank).evaluate(table.decode(table.x0())),
+                   dtype=np.float64)
+    data = PatternData(two_theta=blank.two_theta,
+                       intensity=np.random.default_rng(1942).poisson(
+                           np.maximum(y, 0.0)).astype(np.float64).tolist())
+
+    start = silicon()
+    start.phases[0].scale.value = 12.0
+    start.phases[0].lor_size = P(value=0.0, min=0.0, unit="1/A")
+    ref = rx.Refinement(start, ins, history=False)
+    plan = rx.RefinementPlan(stages=[
+        rx.Stage("scale_bkg", ["phases.*.scale", "instrument.background.c*"]),
+        rx.Stage("size", ["phases.*.lor_size"])])
+    assert ref.fit(data, plan=plan).usable
+    refined = ref.structure.phases[0]
+    assert refined.lor_size.value > 0.0 and refined.lor_size.unit == "deg"
+    assert refined.gauss_size.unit == "deg^2"
+    assert rx.Refinement(ref.structure, ins, history=False).fit(
+        data, plan=_one_stage("phases.*.scale")).usable
+
+
 def test_a_two_theta_reader_refuses_a_bank_and_reads_no_curve_as_empty():
     """Item 13.  ``two_theta`` defaults to ``None`` now, and
     ``np.asarray(None, dtype=float)`` is a one-element NaN array, so a
