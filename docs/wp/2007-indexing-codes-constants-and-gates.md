@@ -55,6 +55,10 @@ ranking over one population and is the regression gate, not a family.
   cell whenever fewer than about half the possible lines were picked. Both rows need this
   WP's tier pass, and the floor's row its grounds. Yue's call on whether each side refutes or
   caps is asked in WP-2249's handover.
+  **Ruled by Yue, 2026-12-03 (on #1999): B, both cap.** A volume caveat lowers the candidate's
+  grade and no longer refutes it, so both leave `INDEX_REFUTING_CAVEATS`. The small side's label
+  "cell too small for one atom" is wrong for real one-atom cells under 15 Å³ (bcc Fe, fcc Cu),
+  so the follow-up brings Yue a corrected label with the change.
 
 - **2026-12-01, from the issue triage (#1496, WP-2113's follow-up): four unmeasured cases
   behind `LeBailValidation.background_terms`.** WP-2113 (PR #1472, mustachefeeling, open)
