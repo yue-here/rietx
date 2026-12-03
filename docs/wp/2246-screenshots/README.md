@@ -1,33 +1,30 @@
-# WP-2246 — the band's name at the words' size, before and after
+# WP-2246 — the band's name back at 17 px
 
 The Parameters panel of the rebuilt page at `/next`, 1440 × 900. The one-phase pictures use
 the `fap` example (the public fluorapatite tutorial pattern). The two-phase pictures use the
 `nac` example (the public APS 11-BM pattern of NAC with a CaF₂ impurity). Crops are at 2× and
 whole windows at 1×. A magenta box on a whole window marks the crop; it is not part of the
-design. Before is this branch with the old band rule put back by an injected stylesheet;
-after is this branch as built.
+design. Before is the 14 px name you saw at `8e5de6500`, put back on this branch by an injected
+stylesheet. After is this branch as built.
 
 ## What to decide
 
-1. **Does the band read right with its name at 14 px?** You ruled on 2026-12-03 that the name
-   should be the same size as everything else, because its bold and its darker ground already
-   set it apart. The name drops from 17 px to 14 px, the size of the space group, the crystal
-   system and the rows below. It keeps its bold (weight 600), its 2 px rule above and its
-   ground. The band stays 44 px tall, so nothing under it moves. The Instrument band shares
-   the rule and changes the same way. A group's name inside a phase, such as Cell, was already
-   14 px bold, so the band and the group now differ by the ground and the rule alone. Accept
-   as built, or say what should change. Lean: accept, since it is your ruling as drawn.
+1. **Is the band's name right at 17 px again?** On 2026-12-03 you took back the 14 px name:
+   "I take it back, the smaller name looks bad." The name is back at 17 px, bold (weight 600),
+   on its ground under its 2 px rule. The space group and the crystal system after it stay at
+   14 px, the size of the rows below. The band stays 44 px tall, so nothing under it moves.
+   The Instrument band shares the rule and changes the same way. Accept as built, or say what
+   should change. Lean: accept, since it is the size you asked to have back.
 
-   | Before | After |
+   | Before (14 px) | After (17 px) |
    |---|---|
    | <img src="band-name-before-light.png" width="420"> | <img src="band-name-after-light.png" width="420"> |
 
 2. **Do consecutive bands still separate?** On `nac` with every band shut, the two phase bands
-   and the Instrument band sit one under another. Each still has a 14 px gap above it, its own
-   rule and its own ground. Accept, or ask for more separation. Lean: accept, since the gap,
-   rule and ground did not change.
+   and the Instrument band sit one under another, each with a 14 px gap above it, its own rule
+   and its own ground. Lean: accept, since only the name's size changed.
 
-   | Before | After |
+   | Before (14 px) | After (17 px) |
    |---|---|
    | <img src="two-phase-name-before-light.png" width="420"> | <img src="two-phase-name-after-light.png" width="420"> |
 
