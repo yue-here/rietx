@@ -1,0 +1,142 @@
+"""The pairing behind a mode decomposition: one routine, its refusal and its margin.
+
+What is pinned, and against what:
+
+* **The refusal.**  AMPLIMODES maps each atom of the reference structure to the
+  closest atom of the same type within a tolerance, and stops when it cannot
+  pair the atoms or when the pairing is not unique (Orobengoa, Capillas, Aroyo
+  & Perez-Mato 2009, *J. Appl. Cryst.* 42, 820, § 2.2, p. 822).  A child whose
+  atoms have their stated group has a displacement field its own modes reach,
+  so a residual above round-off means the pairing broke that group.
+  ``mode_amplitudes`` now refuses it in ``displacive_statement``'s words rather
+  than returning it as a field.  The case is WO₃ P2₁/n at room temperature
+  (Campbell, Evans, Perselli & Stokes 2007, *IUCr Computing Commission
+  Newsletter* 8, Table 2, from Woodward et al.) on its cubic parent (a = 3.81 Å,
+  W 1a, O 3d, the same paper's § 4.1).  Its origin is (½, 0, ½) for the 2×2×2
+  basis (same section).  At p = 0 and a 3 Å tolerance the pairing leaves a
+  7.2 Å residual.
+* **The margin.**  ``ModeDecomposition.pairing_margin`` is, over the child's
+  atoms, the smallest difference in Å between an atom's distance to the
+  nearest other same-element reference image and its distance to its partner.
+  Its hand values come from a one-atom cubic parent (a = 4 Å) in a 2×1×1
+  supercell: an atom at the midpoint between two images gives 0, the same atom
+  0.1 Å nearer its partner gives 2.1 − 1.9 = 0.2 Å, and the undistorted child
+  gives the Fe–Fe spacing, 4 Å.
+"""
+
+from __future__ import annotations
+
+import numpy as np
+import pytest
+
+import rietx as rx
+from rietx.crystallography.representation import distortion as D
+
+P_ = rx.Parameter
+A = 4.0
+UNREACHED = "not reached by its own modes"
+
+
+def _atom(label, species, x, y, z):
+    return rx.Atom(label=label, species=species, x=P_(value=x), y=P_(value=y), z=P_(value=z))
+
+
+def _cell(a, b, c, beta=90.0):
+    return rx.Cell(a=P_(value=a), b=P_(value=b), c=P_(value=c), alpha=P_(value=90.0),
+                   beta=P_(value=beta), gamma=P_(value=90.0))
+
+
+# --------------------------------------------------------------------------
+# the refusal: a pairing that breaks the stated group
+# --------------------------------------------------------------------------
+
+#: Campbell, Evans, Perselli & Stokes (2007) Table 2: WO₃ P2₁/n at room temperature.
+WO3_SITES = {"W1": (0.2513, 0.0277, 0.2865), "W2": (0.2481, 0.0342, 0.7815),
+             "O1": (0.0008, 0.0366, 0.2116), "O2": (0.9973, 0.4632, 0.2164),
+             "O3": (0.2821, 0.2602, 0.2870), "O4": (0.2107, 0.2602, 0.7310),
+             "O5": (0.2859, 0.0390, 0.0065), "O6": (0.2849, 0.4850, 0.9922)}
+
+
+@pytest.fixture(scope="module")
+def wo3():
+    parent = rx.Phase(name="cubic", space_group="P m -3 m", cell=rx.Cell.cubic(3.81),
+                      atoms=[_atom("W", "W", 0, 0, 0), _atom("O", "O", 0.5, 0, 0)])
+    child = rx.Phase(name="WO3", space_group="P 1 21/n 1",
+                     cell=_cell(7.30084, 7.53889, 7.68962, beta=90.892),
+                     atoms=[_atom(k, k[0], *v) for k, v in WO3_SITES.items()])
+    return parent, child, 2.0 * np.eye(3)
+
+
+def test_a_pairing_that_breaks_the_stated_group_is_refused(wo3):
+    """At a subgroup origin that is not the child's, a tolerance wide enough to pair every atom
+    pairs them with a field P2₁/n's modes cannot reach; ``displacive_statement`` already refused
+    it, and ``mode_amplitudes`` returned it as a decomposition with a 7.2 Å residual."""
+    parent, child, P = wo3
+    for decompose in (D.mode_amplitudes, D.displacive_statement):
+        with pytest.raises(ValueError, match=UNREACHED):
+            decompose(parent, child, (P, np.zeros(3)), tolerance=3.0)
+
+
+def test_the_childs_own_origin_still_decomposes_at_the_same_tolerance(wo3):
+    """The arm that must pass: the published origin, the same 3 Å tolerance."""
+    parent, child, P = wo3
+    dec = D.mode_amplitudes(parent, child, (P, np.array([0.5, 0.0, 0.5])), tolerance=3.0)
+    assert dec.residual < 1e-12
+    assert dec.pairing_margin > 0.0
+
+
+# --------------------------------------------------------------------------
+# the margin, against hand values
+# --------------------------------------------------------------------------
+
+def _chain(x1, multiples=(2, 1, 1), extra=()):
+    """A one-atom cubic parent (a = 4 Å) and a P 1 supercell child with Fe1 at x1 and Fe2 at x = ½."""
+    parent = rx.Phase(name="sc", space_group="P m -3 m", cell=rx.Cell.cubic(A),
+                      atoms=[_atom("Fe", "Fe", 0, 0, 0)])
+    child = rx.Phase(name="chain", space_group="P 1",
+                     cell=_cell(A * multiples[0], A * multiples[1], A * multiples[2]),
+                     atoms=[_atom("Fe1", "Fe", x1, 0, 0), _atom("Fe2", "Fe", 0.5, 0, 0), *extra])
+    return parent, child, (np.diag(multiples).astype(float), np.zeros(3))
+
+
+def test_an_atom_off_the_midpoint_decomposes_with_the_hand_margin():
+    """Fe1 0.1 Å from the midpoint towards its partner: 1.9 Å from it, 2.1 Å from the other
+    image, so the margin is 0.2 Å; the field is reached to round-off."""
+    dec = D.mode_amplitudes(*_chain(0.25 - 0.1 / (2 * A)), tolerance=3.0)
+    assert dec.residual < 1e-12
+    assert dec.pairing_margin == pytest.approx(0.2, abs=1e-12)
+
+
+def test_an_atom_at_the_midpoint_reports_a_margin_of_zero():
+    """Equidistant from two images, so nothing in the geometry chooses its partner."""
+    dec = D.mode_amplitudes(*_chain(0.25), tolerance=3.0)
+    assert dec.pairing_margin == pytest.approx(0.0, abs=1e-12)
+
+
+def test_a_tie_that_changes_the_answer_reports_a_margin_of_zero():
+    """Four atoms each at a midpoint along x of a 2×2×1 P 1 child: of the four pairings of least
+    total distance, two give no distortion and two an X-point amplitude of 4 Å, every one reached
+    to round-off.  The residual cannot see it; the margin does."""
+    parent = rx.Phase(name="sc", space_group="P m -3 m", cell=rx.Cell.cubic(A),
+                      atoms=[_atom("Fe", "Fe", 0, 0, 0)])
+    child = rx.Phase(name="tie", space_group="P 1", cell=_cell(2 * A, 2 * A, A), atoms=[
+        _atom("Fe1", "Fe", 0.25, 0, 0), _atom("Fe2", "Fe", 0.75, 0, 0),
+        _atom("Fe3", "Fe", 0.25, 0.5, 0), _atom("Fe4", "Fe", 0.75, 0.5, 0)])
+    dec = D.mode_amplitudes(parent, child, (np.diag([2.0, 2.0, 1.0]), np.zeros(3)), tolerance=3.0)
+    assert dec.residual < 1e-12
+    assert dec.pairing_margin == pytest.approx(0.0, abs=1e-12)
+
+
+def test_the_undistorted_child_reports_the_site_spacing():
+    dec = D.mode_amplitudes(*_chain(0.0))
+    assert dec.total == 0.0
+    assert dec.pairing_margin == pytest.approx(A, abs=1e-12)
+
+
+def test_an_atom_paired_past_a_nearer_image_reports_a_negative_margin():
+    """Fe1 0.1 Å past the midpoint: 1.9 Å from Fe2's image, but Fe2 sits on it, so the one-to-one
+    pairing gives Fe1 the image 2.1 Å away.  The margin is −0.2 Å: an atom was paired with an image
+    farther than another of its element."""
+    dec = D.mode_amplitudes(*_chain(0.25 + 0.1 / (2 * A)), tolerance=3.0)
+    assert dec.residual < 1e-12
+    assert dec.pairing_margin == pytest.approx(-0.2, abs=1e-12)
