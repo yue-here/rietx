@@ -1,6 +1,6 @@
 # WP-2246 — the register guard reads the rebuilt page: `lib/style.test.ts` scans `gui/src/next/`
 
-Milestone: gui-overhaul · Status: ✅ 2026-12-03 — closed: the guard reads `next/`, both sizes on the type scale, the symbol's gap one step (#1965, #1974)
+Milestone: gui-overhaul · Status: ✅ 2026-12-03 — closed: the guard reads `next/`, every band size on the type scale, the symbol's gap one step (#1965, #1974)
 Depends on: —
 
 ## Goal
@@ -120,6 +120,14 @@ new page, which the milestone record says it must be for every rebuild piece.
   takes. Today's page draws the same pair 8 px apart, so it needs no change. The other
   candidate was `--s2` (4 px), which would set the system closer to the symbol than the
   symbol sits to the name.
+- **The band's name, 2026-12-03, the maintainer: the same size as its neighbours** (relayed by
+  the shift lead, on the review page): "The sizing is probably okay if everything's the same
+  size. Why is [the phase name, e.g. Fluorapatite] larger? I think we should have that the
+  same size as well." His reasons: "it's already bold, so it's highlighted", and "there's also
+  the darker colored background". `gui/STYLE.md` § Type already sets headings apart by
+  weight. So the band's name drops from 17 px to `--text` (14 px) and keeps its bold, its rule
+  and its ground. `--text-band` leaves `next.css`, and the size test accepts three steps.
+  Keeping 17 px was the other option.
 
 ### Question 2's practice brief (settled 2026-12-01; practice survey 2026-12-01)
 
@@ -200,6 +208,8 @@ sets `/next`'s `--text` steps), never a literal in the panel.
       unless he changes the sizes. Built after his look of 2026-12-02, with the symbol's gap
       to the crystal system shortened to `--s3` (§ Rulings); before and after in
       `2246-screenshots/README.md`.
+- [x] Apply the ruling of 2026-12-03: the band's name at `--text`, bold and on its ground;
+      `--text-band` removed; the same heading pattern checked across the band's siblings.
 
 ## Acceptance
 
@@ -218,6 +228,30 @@ acceptance row 3 names this WP.
 - `gui/STYLE.md` § Components; WP-1201 (the guard's origin).
 
 ## Handover log
+
+- **2026-12-03, follow-up** (PR #1974, branch `wp2246-q3-sizes`, by a ghostshift runner) — The
+  name in each Parameters band is now 14 px, the size of the space group, the crystal system
+  and the rows under it. It stays bold, under its 2 px rule, on the darker ground, as Yue
+  ruled the same day. The band keeps its 44 px height, so nothing below it moves. On the
+  two-phase `nac` example, two shut phase bands still sit 14 px apart, each with its own rule
+  and ground. The review page shows both, before and after.
+  - *Done*: § Rulings quotes the maintainer. `.bt` in `next/Params.svelte` takes
+    `var(--text)`; the `.bt .sg` and `.bt .muted` sizes, now inherited, are gone.
+    `--text-band` leaves `next/next.css`, and `lib/style.test.ts` accepts three steps, so a
+    heading set larger than its words fails the guard. Dist rebuilt.
+  - *Siblings in `Params.svelte`*: the phase and Instrument bands share `.bt`, so both moved.
+    A group's name (`.ht`: Cell, Size and strain) was already 14 px bold. The atom table's
+    column heads are 13 px, the size of the numbers in its cells. Nothing else changed.
+  - *Siblings outside the file, listed, not changed*: (1) `next/Start.svelte`'s `h2`
+    (Recent, Examples) is 13 px, weight 500, muted, over 14 px rows, so it sits apart by size
+    and colour rather than weight. (2) Today's page sets every `h2, h3` uppercase at
+    `--text-xs` (10.5 px) in `app.css`; `gui/STYLE.md` § Type already names it for the
+    sentence-case piece. Every other `/next` heading takes `next.css`'s 14 px bold `h2, h3`
+    rule, and `next/Interactive.svelte`'s tinted `.grp` band is already 14 px bold.
+  - *Measured* (`[dev]` venv plus playwright 1.65.3, darwin/arm64, node v24.22.1, a browser
+    probe on `fap` and `nac` at 1440 × 900, both themes): band names 17 px before, 14 px after,
+    weight 600, band height 44 px both; no page errors. Gates in the PR's last push.
+  - *Next*: Yue's look at the review page.
 
 - **2026-12-03** (PR #1974, branch `wp2246-q3-sizes`, by a ghostshift runner) — Every font size
   on the rebuilt page now names a step of the type scale, so the style test's list of
