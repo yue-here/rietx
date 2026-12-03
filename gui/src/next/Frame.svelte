@@ -15,7 +15,7 @@
    * Later pieces fill the panes; this one owns where they are and how they
    * show and hide.
    */
-  import { onMount, untrack } from "svelte";
+  import { onMount, tick, untrack } from "svelte";
 
   import { ApiError, api } from "../api";
   import { py } from "../lib/py";
@@ -37,6 +37,7 @@
   import { FALLBACK_FWHM_DEG, type PreviewAnswer, type RangeContext } from "../lib/interactive";
   import { isShortcutTarget, type Command } from "../lib/palette";
   import { peakWindows, widestFwhm } from "../lib/peakwin";
+  import { followApplied, type Applied } from "../lib/report";
   import Splitter from "../panels/Splitter.svelte";
   import { FRAME_MIN, FRAME_MIN_HEIGHT, frameStacks } from "../lib/resize";
   import { modifier, runWords, toggleTitle } from "../lib/statusbar";
@@ -48,7 +49,7 @@
            type WorkflowId } from "../lib/workflows";
   import ActionBar from "./ActionBar.svelte";
   import Console from "./Console.svelte";
-  import { eventLine, makeLine, pushLine, sessionScript, sharedSay, stageScript, type Line,
+  import { eventLine, makeLine, pushLine, serverScript, sessionScript, sharedSay, stageScript, type Line,
            type LineKind } from "./console";
   import HelpBox from "./HelpBox.svelte";
   import Indexing from "./Indexing.svelte";
@@ -59,11 +60,12 @@
   import { arrowStep, type SeriesView } from "./seriespattern";
   import History from "./History.svelte";
   import { howComment, howWords } from "./howran";
-  import { GRAPH_HELP, HISTORY_HELP, MODEL_HELP, WORKFLOW_HELP } from "./helpbox";
+  import { GRAPH_HELP, HISTORY_HELP, MODEL_HELP, REPORT_HELP, WORKFLOW_HELP } from "./helpbox";
   import Keys from "./Keys.svelte";
   import Menu, { type MenuAt } from "./Menu.svelte";
   import Params from "./Params.svelte";
   import Plan from "./Plan.svelte";
+  import Report from "./Report.svelte";
   import Text from "./Text.svelte";
   import Pattern from "./Pattern.svelte";
   import { dropsFor, type StatusReadout } from "./readout";
@@ -228,7 +230,11 @@
   /** the one 2θ zoom the Map and the series' Pattern graph share (WP-2243
    *  task 7a), null showing it all; kept here, so a tab switch keeps it */
   let seriesZoom = $state.raw<[number, number] | null>(null);
-  let frameAt = $state.raw<{ two_theta: number; seq: number } | null>(null);
+  let frameAt = $state.raw<{ two_theta: number; seq: number; span?: number } | null>(null);
+  /** the Report tab's applied suggestion (WP-2247), held here as today's
+   *  `App.svelte` holds it: the tab unmounts when the bottom panel closes,
+   *  and the toast with its Undo must outlive that */
+  let applied = $state.raw<Applied | null>(null);
 
   /** The model panel's width and the bottom panel's height, session-local
    *  until a later piece keeps them with the project (inventory row 251). */
@@ -370,6 +376,51 @@
     }
   }
 
+  /**
+   * The Report tab's Apply (WP-2247): the suggestion's stage, started by the
+   * report route under the call the route said it would run, as `startRun`
+   * writes a run's call before its request. The call's runnable form is the
+   * stage the route ran, which only its answer names.
+   */
+  async function applySuggestion(kind: string, paths: string[], text: string): Promise<any> {
+    // as `runStage`: a Refine still applying its edits has not started its
+    // run yet, so `busy` alone would let this stage race it to the route
+    if (refining || applying || busy || !project) return null;
+    const line = write({ ...makeLine("call", text, serverScript(text)), run: true });
+    try {
+      const payload = await api.applyAction(kind, paths);
+      run = payload;
+      const stage = payload?.applied?.stage;
+      if (stage) {
+        const ran = { ...line, script: stageScript(stage) };
+        lines = lines.map((l) => (l === line ? ran : l));
+        calls = calls.map((l) => (l === line ? ran : l));
+      }
+      return payload;
+    } catch (error) {
+      lines = lines.filter((l) => l !== line);
+      calls = calls.filter((l) => l !== line);
+      throw error;
+    }
+  }
+
+  // the applied toast follows the head and the run while the Report tab is
+  // unmounted too (`followApplied`)
+  $effect(() => {
+    const next = followApplied(applied, head, busy);
+    if (next !== applied) applied = next;
+  });
+
+  /** The Report's regions and peaks frame a 2θ window on the Pattern graph,
+   *  bringing the graph forward first: the request waits a tick so a graph
+   *  mounted by the switch takes it as new (`Pattern.svelte`, `framed`). */
+  async function frameWindow(lo: number, hi: number) {
+    if (!showGraphs) showGraphs = true;
+    graphTab = "pattern";
+    await tick();
+    frameAt = { two_theta: (lo + hi) / 2, span: hi - lo, seq: (frameAt?.seq ?? 0) + 1 };
+  }
+
   /** The entry the lines written in this turn of the event loop share: one
    *  action's echoes land together, so they draw under one timestamp. */
   let entry = 0;
@@ -503,6 +554,8 @@
     peaksPayload = null;
     selectedPeak = null;
     frameAt = null;
+    // another project's applied suggestion: its Undo names a node of that one
+    applied = null;
     // the Fit and Index steps hand these up from panels `opens` starts over
     candidateLines = null;
     fitGroups = { groups: [], focused: null, total: 0 };
@@ -853,6 +906,19 @@
     showBottom = !showBottom;
   }
 
+  /** The status bar's count of findings opens the Report tab, and closes the
+   *  panel when the tab is already up, as VS Code's problem count does with
+   *  its Problems panel (WP-2214 question 2). */
+  function toggleReport() {
+    if (!project) return;
+    if (showBottom && bottomTab === "report") {
+      showBottom = false;
+      return;
+    }
+    bottomTab = "report";
+    showBottom = true;
+  }
+
   async function stop() {
     if (!busy) return;
     try {
@@ -904,6 +970,8 @@
       key: `${mod}2`, disabled: !project || !showGraphs, run: toggleModel },
     { id: "console", label: showBottom ? "Hide the console" : "Show the console", echo: "",
       key: `${mod}J`, disabled: !project, run: toggleBottom },
+    { id: "report", label: showBottom && bottomTab === "report" ? "Hide the report" : "Show the report",
+      echo: "ref.report()", disabled: !project, run: toggleReport },
     { id: "stop", label: "Stop the run", echo: "token.cancel()", key: `${mod}.`,
       disabled: !busy, run: stop },
     { id: "refine", label: touched ? "Apply the edits and refine" : "Refine",
@@ -1325,12 +1393,12 @@
 
   {/if}
   {#if project && showBottom}
-    <section class="bottom" aria-label="Console and history" style:flex="0 0 {bottomHeight}px">
+    <section class="bottom" aria-label="Console, history and report" style:flex="0 0 {bottomHeight}px">
       <Splitter size={bottomHeight} grow="up" min={90} keep={240}
         extent={() => mainEl?.clientHeight ?? 0}
         onsize={(size) => (bottomHeight = size)} onreset={() => (bottomHeight = BOTTOM_DEFAULT)}
         title="Drag to resize the console; double-click resets it" />
-      <div class="tabs" role="tablist" aria-label="Console and history">
+      <div class="tabs" role="tablist" aria-label="Console, history and report">
         {#each BOTTOM_TABS as t (t.id)}
           <button class="tab" role="tab" aria-selected={bottomTab === t.id}
             onclick={() => (bottomTab = t.id)}>{t.label}{#if t.id === "history" && historyCount != null}<span
@@ -1346,6 +1414,10 @@
           </span>
           <HelpBox entry={HISTORY_HELP} {docsUrl} label="About the History tab" />
           </span>
+        {:else if bottomTab === "report"}
+          <span class="hright">
+          <HelpBox entry={REPORT_HELP} {docsUrl} label="About the Report tab" />
+          </span>
         {/if}
       </div>
       <div class="pane" class:gone={bottomTab !== "console"}>
@@ -1358,6 +1430,15 @@
           <History {head} {busy} {say} view={historyView} compared={compared?.id ?? null}
             oncount={(n) => (historyCount = n)} oncompare={(c) => (compared = c)}
             onrestore={(plan) => paramsPanel?.loadRestore(plan)} onmoved={structureMoved} />
+        {/key}
+      </div>
+      <div class="pane" class:gone={bottomTab !== "report"}>
+        <!-- keyed on the project, as History is: a head id names a node of
+             one project only -->
+        {#key opens}
+          <Report {head} {busy} {say} bind:applied shown={bottomTab === "report"}
+            chi2={result?.statistics?.chi2 ?? null} diagnostics={result?.diagnostics ?? []}
+            onapply={applySuggestion} onframe={frameWindow} onmoved={structureMoved} />
         {/key}
       </div>
     </section>
@@ -1382,8 +1463,11 @@
           class="k">{it.label}</span><span class="v" class:left={it.left}
           style:min-width="{it.slot}ch">{it.value}</span></span>
       {/each}
-    {:else}
-      {findingsText}
+    {:else if findingsText}
+      <button class="ib words findings" aria-pressed={showBottom && bottomTab === "report"}
+        onclick={toggleReport}
+        title={showBottom && bottomTab === "report" ? "Hide the report" : "Show the report"}
+        >{findingsText}</button>
     {/if}
   </span>
 </footer>
