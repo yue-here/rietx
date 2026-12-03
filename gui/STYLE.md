@@ -186,6 +186,7 @@ These tests hold the rules a machine can check cheaply. A new rule that a machin
 - `tests/test_gui_palette.py`: the token values and the generated `gui/src/tokens.css`, the plot palette's floor, every text colour's contrast on its grounds, and the ink on the primary fill.
 - `tests/test_gui_layout_browser.py`: no click moves the layout, collapse buttons stay where they were, and a phone-width window never scrolls sideways.
 - `gui/src/lib/style.test.ts`: no panel sets a register's size, padding or radius, no size falls outside the steps, no source names an emoji character, and no source shows the words "One cycle".
+- `gui/src/next/style.test.ts`: the rebuilt page sets no heading in capitals or tracking, keeps a tab's weight when it is selected, and lets no component add a family, an italic or a weight of its own beyond the count each had on 2026-12-02, which may only fall.
 - `tests/test_gui_dist.py`: no built file names a remote host, so every font is the app's own.
 - `tests/test_gui_style_guide.py`: this guide names only tokens and tests that exist, carries a marker on every rule, and restates no colour or pixel value.
 

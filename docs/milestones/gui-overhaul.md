@@ -56,7 +56,7 @@ prototype at 1440 × 900:
 | R2 | [WP-2216](../wp/2216-the-refinement-window.md), merged 2026-11-11 (#1537), polish 2026-11-17 (#1538) | the refinement window: the Pattern graph (legend gutter, view menu, the fitted range and excluded regions as plot objects, the plot's context menu), the Parameters tab with the phase and atom menus, the action bar with one Apply, and the recovery offer for the edits it brings (moved from R1 by WP-2215) |
 | R3 | [WP-2218](../wp/2218-hand-fitting-and-the-other-graphs.md), merged 2026-11-18 (#1673) and 2026-11-19 (#1680, #1683, #1684) | hand fitting and the other graphs: the Interactive tab, the Peaks, Background and Structure graphs, the Instrument dialog |
 | R4 | [WP-2231](../wp/2231-the-plan-and-text-tabs.md), in flight | the Plan tab with Free and Fix rows, and the Text tab whose edits ride the action bar |
-| R5 | [2211](../wp/2211-the-history-table.md), [2212](../wp/2212-console-lines-by-kind.md) | History as a table, Console lines by kind, and the report |
+| R5 | [2211](../wp/2211-the-history-table.md), [2212](../wp/2212-console-lines-by-kind.md), [2247](../wp/2247-the-report-tab.md) | History as a table, Console lines by kind, and the report |
 | R6 | [WP-2240](../wp/2240-the-peaks-and-indexing-workflow.md), merged 2026-11-23 (#1788, #1791, #1792) | the peaks-and-indexing workflow in four steps |
 | R7 | [WP-2243](../wp/2243-the-series-workflow.md), in flight | the series workflow in four steps, with Trends and Map, and the scrubbing of WP-1317 redesigned into it, from loading the patterns to the output (§ R7 carries the series scrubber, § R7 is designed from loading to output) |
 | Swap | — | `/` serves the new page; today's shell and the panels nothing imports are deleted; the manual's GUI chapters rewritten and their screenshots retaken; File › Export gains the structure image (inventory row 79), with the POV-Ray, glTF and SVG writers as they land (#1667 item 1), which R3 offers only on the canvas's menus while the File menu is today's panel. Its PR waits on the maintainer, since it deletes |
@@ -240,10 +240,11 @@ rebuild piece that touches it, or a WP of its own.
 - The popover offers no limits for a coordinate DOF, whose entry stores no `min`/`max`, and
   refuses them by name for a texture or background coefficient. Both need the path-to-model map
   that lives only inside `ParameterTable`'s write-back (WP-2126's follow-up).
-- The panel's Apply sends `PATCH /api/params` and then one `POST /api/structure/position` per
-  moved atom, so a refused position leaves the PATCH applied. A `positions` arm on the PATCH
-  makes it one rehearsed request; the Model panel's value-then-model sequence has the same shape
-  (WP-2126's follow-up).
+- Two applies still send dependent requests one after another, so a refusal of the later one
+  leaves the earlier one applied. Today's Model panel sends its params PATCH, then a whole
+  structure, then a whole instrument. The Instrument dialog at `/next` sends the instrument,
+  then the typed values. The Parameters Apply became one request in WP-2248, with a `positions`
+  arm on `PATCH /api/params`.
 - No group toggle in the Parameters panel shows which plan stage frees it. WP-2126 left the
   badges to the Plan tab and WP-2127 left them to the panel. R2 draws them.
 - A typeset space group is drawn three ways: in one italic run or one per word, with the setting

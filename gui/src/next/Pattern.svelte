@@ -153,8 +153,9 @@
     /** take the last peak edit back (Esc right after a drag, rule 2) */
     onpeakundo?: () => Promise<boolean>;
     /** a request to frame a line: 2θ, with a count so the same line asked
-     *  twice frames twice */
-    frameAt?: { two_theta: number; seq: number } | null;
+     *  twice frames twice; `span`, when given, is the window's whole width
+     *  (the report's regions, WP-2247) */
+    frameAt?: { two_theta: number; seq: number; span?: number } | null;
     /** where the curves come from instead of the project's: a series member
      *  (WP-2243). The graph fetches again when its `key` moves. */
     source?: { key: string; load: () => Promise<ArrayBuffer> } | null;
@@ -310,15 +311,22 @@
   /** A row click frames its line at 2° of 2θ, or keeps a narrower zoom
    *  centred on it (round 11b), and leaves the line where it was asked for. */
   const FRAME_DEG = 2;
+  /** the last request framed, so a request made before the chart was built
+   *  (the Report tab brought the graph forward, WP-2247) frames once it is.
+   *  A request already standing when the graph mounts is an old one, and
+   *  framing it again would undo the view the tab came back to. */
+  let framed = untrack(() => frameAt?.seq ?? 0);
+  function frameTo(f: { two_theta: number; seq: number; span?: number }) {
+    if (!chart) return;
+    framed = f.seq;
+    const { min, max } = chart.fig.panes.main.scales.x;
+    const span = f.span ?? Math.min(FRAME_DEG, Math.abs(max - min) || FRAME_DEG);
+    chart.fig.setX(f.two_theta - span / 2, f.two_theta + span / 2);
+  }
   $effect(() => {
     const f = frameAt;
     if (!f) return;
-    untrack(() => {
-      if (!chart) return;
-      const { min, max } = chart.fig.panes.main.scales.x;
-      const span = Math.min(FRAME_DEG, Math.abs(max - min) || FRAME_DEG);
-      chart.fig.setX(f.two_theta - span / 2, f.two_theta + span / 2);
-    });
+    untrack(() => frameTo(f));
   });
 
   /** Bumped after each draw, so the DOM marks re-read where the lenses went. */
@@ -388,6 +396,8 @@
       if (cmp) chart.setCompared(cmp);
       const z = untrack(sharedZoom);
       if (z) chart.fig.setX(z[0], z[1]);
+      const f = untrack(() => frameAt);
+      if (f && f.seq !== framed) frameTo(f);
     } else {
       // read before the new curves reset the view, which reports "all"
       const z = untrack(sharedZoom);
