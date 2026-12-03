@@ -201,6 +201,14 @@ WP-2216 (the Pattern graph at `/next`), WP-1461 (the chart module), WP-2243's lo
     failed on main's `Pattern.svelte` (rebuilt in place and restored): the labels sat at
     84-196 px, inside the plot, which starts at 80 px.
   - Task 5 was left: its design is not ruled, since it asks for drawn options first.
+  - `/code-review high --fix` found seven things, five taken: the tip is placed from the
+    layout, so a resize moves it with its label; a mouse click waits for the hover delay, and
+    only keyboard focus (`:focus-visible`) shows it at once; Escape hides it (the long-name
+    test presses it); the teardown clears both tip timers; the key's symbol lost its dead
+    phase branches. Declined: `flex-basis: 0` on the cut name, since `min-width: 0` already
+    cuts it and the test measures the cut; and the tip's "Click to …" wording for a keyboard
+    user, which matches the axis tips' "Click to choose …". The axis tips share the Escape
+    gap and were left alone.
 
   *Measured* (`.venv` `[dev]` plus playwright, macOS arm64, Python 3.12, node v24.22.1; load
   average about 23 from other sessions).
@@ -211,6 +219,8 @@ WP-2216 (the Pattern graph at `/next`), WP-1461 (the chart module), WP-2243's lo
     `rxplot`, `watch_core` and `compare_core`, 77 passed. The dist rebuilt to no diff.
   - Every `tests/*_browser.py` file, `-n 4 --dist loadgroup`: 204 passed. This branch adds
     one browser case and renames one.
+  - After the review's fixes: `test_gui_layout_browser.py` and `test_gui_dist.py`, 78 passed;
+    vitest over `src/next`, 287 passed; svelte-check 0 errors; the dist rebuilt to no diff.
   - The GUI's python tests and `test_docs_consistency.py` (`test_gui_*.py` less the browser
     files, `-m "not slow"`): 456 passed, 1 skipped.
   - The CI lint job's steps run locally: ruff, ruff format on the tutorials,
