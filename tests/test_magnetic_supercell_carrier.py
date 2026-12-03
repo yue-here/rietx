@@ -422,7 +422,6 @@ def test_solve_magnetic_reports_a_textured_parent_as_refused_trials():
     parent at k ≠ 0.  Every class is marked refused with the block named, and
     the verdict is an abstention that says it is not about the specimen."""
     import rietx as rx
-
     from tests import test_magnetic_solve as tm
 
     instrument = tm.neutron()
