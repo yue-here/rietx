@@ -2669,6 +2669,54 @@ def test_the_pick_step_picks_frames_a_line_and_a_tick_moves_nothing(browser, tmp
         httpd.shutdown()
 
 
+def test_an_overrule_note_is_read_off_the_stored_list(browser, tmp_path_factory):
+    """A line ticked over rietx's flag says so, and still says so after a reload (WP-2329).
+
+    The Pick step's "used by you over …" note was a per-session map, so a
+    reload lost it while the server kept the overrule.  Now the page reads
+    each row's served ``overruled``.  The flag is put on through the route a
+    ``.rxt`` flag edit takes, since the synthetic pattern's picker flags none
+    of its lines; the tick is a real click.
+    """
+    httpd, client = _serve(tmp_path_factory, "next-overrule")
+    url = f"http://127.0.0.1:{httpd.server_address[1]}/"
+    status, picked = client.post("/api/peaks", {})
+    assert status == 200, picked
+    status, flagged = client.post("/api/peaks/flag", {"index": 2, "flags": ["duplicate_line"]})
+    assert status == 200 and not flagged["peaks"][2]["usable"], flagged
+
+    def open_pick(page):
+        if page.locator("nav.steps button.step").count() == 0:
+            page.locator("button.mbtn.wf").click()
+            page.get_by_role("menuitemradio", name="Peaks and indexing", exact=True).click()
+        page.wait_for_selector("table.lines tbody tr")
+        _frames(page)
+
+    def note(page) -> str:
+        return page.locator("table.lines tbody tr[data-row='2'] td.note").inner_text()
+
+    page = _open_next(browser, url, 1440)
+    try:
+        open_pick(page)
+        row = page.locator("table.lines tbody tr[data-row='2']")
+        assert "used by you over" not in note(page)
+        box = row.locator("input[type=checkbox]")
+        box.scroll_into_view_if_needed()
+        with page.expect_response("**/api/peaks/flag"):
+            box.click()
+        _frames(page)
+        assert box.is_checked()
+        assert "used by you over" in note(page), note(page)
+        page.reload()
+        page.wait_for_selector("section.graphs .tabs button")
+        open_pick(page)
+        assert "used by you over" in note(page), note(page)
+        assert not page.errors, page.errors
+    finally:
+        page.close()
+        httpd.shutdown()
+
+
 def _find_lens(page, x: float, top: float, bottom: float):
     """Sweep the pointer down a column of the plot and return the middle of
     the band where the page says a lens is under it (`.host.onmark`): the

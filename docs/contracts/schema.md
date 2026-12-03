@@ -909,6 +909,18 @@ Additive and defaulted to ``None``, the 0.25 → 0.26 rule, so a record
 written before reads "not recorded"; an older build refuses a record
 carrying the key.  ``validate_by_lebail`` writes it on both of its paths.
 
+Also in 0.63 (WP-2329, a failed check measures nothing):
+``LeBailValidation.predicted_but_absent``, ``unmatched_observed``,
+``predicted_but_absent_two_theta`` and ``unmatched_observed_two_theta``
+become optional, defaulting to ``None`` rather than to 0 and ``[]``.  A
+check whose fit raised (``status="failed"``) writes ``None`` for all four,
+and so does ``CandidateEvidence`` for its two counts: 0 and ``[]`` read as
+"checked, none absent", which nothing measured (the WP-1076
+honest-empty-state rule, as 0.63's ``RefinementResult.two_theta``).  A
+check that ran writes all four as before, so no count moves.  A record
+written before still loads, and its failed checks still read 0.  A consumer
+reading a count or a list unconditionally now has a ``None`` case.
+
 Also in 0.63 (WP-2321, the maintainer's ruling A of 2026-12-02):
 ``Phase.intensities``, ``"structure"`` or ``"pawley"``, where a phase's
 per-reflection intensities come from. A ``"pawley"`` phase is fitted by
