@@ -5,8 +5,8 @@
 import { describe, expect, it } from "vitest";
 import type { ParamRow } from "../lib/table";
 import {
-  edgePath, freeText, gofText, lanes, restoreCount, restorePlan, roundedPolyline, rwpText,
-  stepName, whenText, type HistoryNode,
+  DETAILS_W, DIFF_W, diffMetrics, edgePath, freeText, gofText, lanes, nodeFacts, paneSpot, restoreCount,
+  restorePlan, roundedPolyline, rwpText, stepName, utcText, whenText, type HistoryNode,
 } from "./history";
 import { layout } from "../lib/history";
 
@@ -127,5 +127,41 @@ describe("Restore", () => {
       "instrument.background.c9": [null, 2],
     }, rows);
     expect(plan.missing).toEqual(["instrument.background.c9", "phases.0.atoms.4.biso"]);
+  });
+});
+
+describe("the pane's words (rows 155 and 158)", () => {
+  it("dates a node in UTC, whatever the computer's zone", () => {
+    expect(utcText("2026-11-23T11:04:06.123456+00:00")).toBe("2026-11-23 11:04:06 UTC");
+    expect(utcText("2026-11-23T12:04:06+01:00")).toBe("2026-11-23 11:04:06 UTC");
+    expect(utcText("not a date")).toBe("—");
+  });
+
+  it("lists only the facts a node has", () => {
+    const root = node("n0000", []);
+    expect(nodeFacts(root)).toBe("root · 2026-11-22 10:04:05 UTC");
+    const stage = { ...node("n0001", ["n0000"]), status: "converged", n_iterations: 7 };
+    expect(nodeFacts(stage)).toBe("stage · converged · 7 iterations · 7 free · Rwp 12.34 % · GoF 1.50 · 2026-11-22 10:04:05 UTC");
+    expect(nodeFacts({ ...stage, n_iterations: 1 })).toContain("· 1 iteration ·");
+  });
+
+  it("counts the differing values, and says where the list is cut", () => {
+    const a = node("n0001", ["n0000"]), b = { ...node("n0002", ["n0001"]), rwp: 0.1, n_free: 9 };
+    expect(diffMetrics(a, b, 20, 200)).toBe("Rwp 12.34 % → 10.00 % · free 7 → 9 · 20 values differ");
+    expect(diffMetrics(a, b, 1, 200)).toBe("Rwp 12.34 % → 10.00 % · free 7 → 9 · 1 value differs");
+    expect(diffMetrics(a, null, 250, 200)).toBe("Rwp 12.34 % → — · free 7 → — · 250 values differ, the first 200 shown");
+  });
+});
+
+describe("the pane beside the list", () => {
+  it("never takes the width the list's rows need", () => {
+    // the list's floor plus the pane's width is the line; at it, both fit
+    expect(paneSpot(600 + DETAILS_W, 600, false)).toBe("beside");
+    expect(paneSpot(600 + DETAILS_W - 1, 600, false)).toBe("folded");
+    expect(paneSpot(600 + DIFF_W, 600, true)).toBe("beside");
+    // the diff was asked for, so it takes the list's place rather than folding
+    expect(paneSpot(600 + DIFF_W - 1, 600, true)).toBe("over");
+    // a tab not yet measured is wide, so nothing folds before the first layout
+    expect(paneSpot(0, 600, true)).toBe("beside");
   });
 });
