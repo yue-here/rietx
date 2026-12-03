@@ -124,3 +124,33 @@ npm --prefix gui test && npm --prefix gui run check
   Next: the maintainer's look; then the merge. `Pattern.svelte`, `Params.svelte`,
   `Candidates.svelte` (Index form and Judge) and `SpaceGroup.svelte` take the same pass once
   #1976, #1974, #1970 and #1971 merge, and each joins `ONE_SIZE` in `next/style.test.ts`.
+
+- **2026-12-03, rulings round** (PR #1977, branch `wp2252-pane-type`, by a ghostshift runner) —
+  The maintainer answered the review page's four questions (§ Rulings), and this round applies
+  them. Code in the Text tab and the Console now takes VS Code's default colours, upright and at
+  the normal weight. One look at the drawn colours waits on the maintainer in
+  `2252-screenshots/README.md` § What to decide; it does not block the merge.
+  *Done*: `viz/theme.py` gains `--code-keyword`, `--code-type`, `--code-number`,
+  `--code-comment` and `--code-variable`, and `--code-string` takes VS Code's value; each is the
+  value Default Light Modern or Default Dark Modern gives the scope, read in `microsoft/vscode`
+  at `ea1c06254` (`docs/practice.md` § How a code editor colours and sets code). `app.css`
+  colours the `.rxt` tokens by them on both pages and drops the bold and italic, so `next.css`
+  no longer overrides them. A line-opening keyword, a flag and an annotation word are the
+  keyword colour, the vary mark `@` a Java annotation's teal, a dot-path a variable's colour,
+  and an operator the ink. The Console's comments take the comment colour. The Text tab's lines
+  sit 1.5 times the size apart, VS Code's macOS default. `tests/test_gui_palette.py` holds every
+  code colour to 4.5:1 on the page and the panel.
+  *Settled by Claude*: (a) question 4, A, under the one-size ruling of the same week; (b) the
+  type teal `#267f99` and the number green `#098658` sat at 4.40:1 and 4.41:1 on `--bg`, so each
+  moved 0.005 in OKLab lightness to clear the AA rule `gui/STYLE.md` § Colour states, where
+  keeping VS Code's exact values would need an exemption; (c) `min`, `esd`, `free` and `locked`
+  take the keyword colour as the format's reserved words, where muted was the alternative; (d)
+  the editor stays in IBM Plex Mono (`gui/STYLE.md` § Type), where VS Code uses the platform's
+  monospace; (e) the colours reach today's page too, since `app.css` is one rule set for both.
+  *Not built*: a text-scaling setting and the Console's full Python colouring (§ Follow-ups).
+  *Measured* (macOS arm64, `[dev]` venv on Python 3.12 plus playwright): vitest 1134 passed in 74 files; svelte-check 0 errors in 514 files; the thirteen `tests/*_browser.py` files with the GUI server, dist, manual, palette, style-guide, docs-consistency and Vale tests 570 passed, 1 skipped and 1 failed under `-n auto` beside another runner's suite, the 3D viewer drawing a blank canvas, which passed 8 of 8 run alone; ruff clean; rulebook limits clean; Vale 0 errors.
+  *For the maintainer*: the look at the drawn colours, which reverses two earlier looks. A
+  string is VS Code's red or orange, where the Console's green was accepted on 2026-11-21, and
+  the annotation words are blue, where they were muted.
+  Next: the maintainer's look; then the merge. The four files held out for open PRs still take
+  the same pass once those merge.
