@@ -1,6 +1,6 @@
 # WP-2245 — the Pattern graph's empty difference axis and its blank right margin
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-03 — the phase labels sit in the left margin (PR #1976); task 5, drawing ways to shrink the legend further, is next
+Milestone: gui-overhaul · Status: 🔄 2026-12-03 — the phase labels sit in the left margin (PR #1976); task 5 built as ruled on branch `wp2245-task5`, its PR after #1976 merges
 Depends on: —
 Priority: P3 2026-11-24 — two defects on the graph every refinement opens on
 
@@ -58,10 +58,12 @@ No open WP owned the graph: WP-2216 built it and is closed, and the open GUI WPs
   region boxed, and bring them to the maintainer before building. Superseded in part
   2026-12-02: Yue restated that day that the legend goes back onto the plot, at every width, so
   the plainest in-plot legend was built and its arrangement is § Questions 3.
-- [ ] 5. Question 1's follow-up: the legend takes too much space at every width, so draw ways to
+- [x] 5. Question 1's follow-up: the legend takes too much space at every width, so draw ways to
   shrink it further and bring them to the maintainer. Each option must keep every phase's row
   of reflection tick marks easy to tell apart. Yue expects more choices to come out of this
-  ("there will be some other choices too").
+  ("there will be some other choices too"). Drawn 2026-12-03
+  (`2245-screenshots/task5/README.md`) and ruled the same day (§ Rulings, task 5): no blank
+  Preview row, the see-through ground kept, the key on the plot at every width.
 - [x] 6. Question 2 as ruled: label the foot 0. Change `decadeSplits` in both copies of
   `rxplot.mjs`, with a browser case for the foot label. Only the GUI's copy has `decadeSplits`:
   today's copy takes `sqrtSplits`, whose foot already reads 0 (2026-12-02).
@@ -126,6 +128,17 @@ choices under question 3 stay open.
   abbreviated to the size of the margin. On hover or something, it can then show what it is if
   people want to know." The other options were to keep the labels at each row's left end, list
   the phases in the key, or put the labels at each row's right end. Task 7 carries it.
+- **Task 5, 2026-12-03, the maintainer, on the options page** (relayed by the shift lead).
+  (1) The blank Preview row: "no opinion", so the page's lean B is taken. The key keeps no
+  blank row, and the Preview label joins at its foot while a preview exists. Keeping the row
+  and a greyed label were the other options. (2) The key's ground: "see through I think. is
+  there best practice on this? e.g. hover making the panel more opaque?" The practice survey
+  (`docs/practice.md` § A key drawn over the data, and hover) found no plotting library whose
+  legend turns opaque on hover; the one overlay that did, OpenLayers' map controls, dropped
+  the rule by version 7. So the see-through ground stays, unchanged under the pointer,
+  settled by Claude on that survey. Hover-to-opaque was the other option. (3) A wide pane:
+  "key on plot". The key stays on the plot at every width, as built, with no gutter; a
+  gutter from a 900 px pane was the other option.
 
 ### Question 2's practice brief (ruled 2026-12-01; practice survey 2026-12-01)
 
