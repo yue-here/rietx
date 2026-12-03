@@ -175,17 +175,7 @@ describe("the control registers are declared once, in app.css", () => {
     // Three steps: --text (prose), --text-sm (a control and its row),
     // --text-xs (a chip and a section heading).  A fourth is a decision, and
     // it is taken in app.css or not at all.
-    //
-    // Two sizes in the rebuild are no step, and each is a visual question
-    // for the maintainer (WP-2246), so they are listed rather than moved:
-    // the space group after a phase's name in Parameters, 6 % over the
-    // words, and a unit beside its number, at 0.87 of it.  Ruling either
-    // removes its line here.
-    const OFF_SCALE = [
-      "next/Params.svelte: font-size: calc(var(--text) * 1.06)",
-      "next/Params.svelte: font-size: 0.87em",
-    ];
-    expect(found).toEqual(OFF_SCALE);
+    expect(found).toEqual([]);
   });
 });
 

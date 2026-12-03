@@ -1583,14 +1583,14 @@
   }
 
   /* the space group and the crystal system after the name, at the words' size,
-     8 px and 12 px after the word before, as the flex gap set them */
+     one step of space after the word before (WP-2246 § Rulings) */
   .bt .sg {
-    margin-left: 8px;
-    font-size: calc(var(--text) * 1.06);
+    margin-left: var(--s3);
+    font-size: var(--text);
   }
 
   .bt .muted {
-    margin-left: 12px;
+    margin-left: var(--s3);
     font-size: var(--text);
     font-weight: 400;
     color: color-mix(in srgb, var(--fg) 82%, var(--muted));
@@ -1718,7 +1718,7 @@
   /* a unit is quieter and smaller than the number it qualifies */
   .unit {
     color: var(--muted);
-    font-size: 0.87em;
+    font-size: var(--text-sm);
     white-space: nowrap;
   }
 

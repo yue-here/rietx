@@ -112,6 +112,15 @@ new page, which the milestone record says it must be for every rebuild piece.
   chat: "I don't care, the old one gui is not important and not widely used". Moving the
   drawings into `app.css` now was the other option, and it would first rename the old page's
   `.step` buttons. Naming `next.css` costs one sentence, made in PR #1945.
+- **Question 3, 2026-12-02, the maintainer, on the example** (relayed by the shift lead): "I
+  can't really tell the difference between the two font sizes, but the space between the
+  space group symbol and hexagonal is too long. We should strive for consistency on font
+  sizes." Both sizes move to the scale as ruled on 2026-12-01, and the gap between the symbol
+  and the crystal system shortens. The gap is settled by Claude at `--s3` (8 px), the spacing
+  step `gui/STYLE.md` § Spacing and density names and the one the name-to-symbol gap already
+  takes. Today's page draws the same pair 8 px apart, so it needs no change. The other
+  candidate was `--s2` (4 px), which would set the system closer to the symbol than the
+  symbol sits to the name.
 
 ### Question 2's practice brief (settled 2026-12-01; practice survey 2026-12-01)
 
@@ -188,10 +197,12 @@ sets `/next`'s `--text` steps), never a literal in the panel.
       § Components gains a menu-button row.
 - [x] Apply question 2 as settled on 2026-12-01: STYLE.md's "drawings live in `app.css`"
       sentence names `next/next.css` too, until the swap (PR #1945).
-- [ ] Apply question 3 as ruled on 2026-12-01: in `next/Params.svelte`, `.bt .sg` takes
+- [x] Apply question 3 as ruled on 2026-12-01: in `next/Params.svelte`, `.bt .sg` takes
       `var(--text)` and `.unit` takes `var(--text-sm)`; both leave `OFF_SCALE` in
       `lib/style.test.ts`; the dist is rebuilt. Build it after Yue's look at the example,
-      unless he changes the sizes.
+      unless he changes the sizes. Built after his look of 2026-12-02, with the symbol's gap
+      to the crystal system shortened to `--s3` (§ Rulings); before and after in
+      `2246-screenshots/README.md`.
 
 ## Acceptance
 
