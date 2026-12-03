@@ -1,6 +1,6 @@
 # WP-2247 — the Report tab at `/next`: the fit report in the bottom panel, opened from the findings count
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-02 — built in PR #1967; questions 1 and 2 wait on the maintainer
+Milestone: gui-overhaul · Status: 🔄 2026-12-03 — built in PR #1967; questions 1 and 2 ruled A, the type after the maintainer's look, two pictures await his look
 Depends on: 2214 (the rebuild's plan and its rulings 2 and 3); 2215 (piece R1's bottom panel and status bar)
 Priority: P2 2026-12-02 — a feature the open milestone was opened for: the last of piece R5's parity gaps, with nothing blocking it
 
@@ -174,6 +174,27 @@ The browser files skip in CI (no playwright there), so the PR quotes their local
 - VS Code's Problems panel and its status-bar count: the practice ruling 2 adopted.
 
 ## Handover log
+
+- **2026-12-03** (PR #1967, after the maintainer's look of 2026-12-02) — The Report tab now
+  reads in the History tab's voice. Questions 1 and 2 are ruled A, as built, and recorded in
+  § Questions › Rulings with the general ruling on font sizes. Two pictures wait on the
+  maintainer's look in `2247-screenshots/README.md` § What to decide; neither blocks the merge.
+  *Done*: in `next/Report.svelte` a diagnostic's code, a suggestion's kind, a refused gate's
+  code, the toast's applied kind and a trend's template name are in the text face; numbers and
+  dot-paths stay mono. Column heads keep the muted ink at the words' weight (they were medium).
+  A worst region's or an unpartnered peak's 2θ is a plain mono number in a `.pick` button, since
+  the row is the target; a suggestion's 2θ stays a link. The file declares no family, italic or
+  weight beyond a reset to the words' weight, so the class guard WP-2211 adds in
+  `next/style.test.ts` holds it at none once both PRs merge. The review README now follows the
+  one-page shape: both ruled questions kept as the record, two new ones with before and after.
+  *Measured* (macOS arm64, `[dev]` venv on Python 3.12 plus playwright; the shipped `nac`
+  example fitted with its plan, light theme; a combination is one family, size, weight, style,
+  ink and case, counted over everything the tab draws): at 1440 px the tab drew 8 combinations at one size (14 px) and three weights, and draws 7 at one size and two weights; 1000 px gives the same counts. Bold mono text in the accent's ink fell from 19 places to 1, a suggestion's 2θ link. Gates on the tree with main merged at fdcc13a79: vitest 1117 passed in 74 files; svelte-check 0 errors; `tests/*_browser.py` 203 passed and 1 failed under load, `test_structure3d_browser.py::test_the_viewer_draws_the_structure_and_asks_for_no_plotly`, which this PR does not touch and which passed alone; the GUI server, manual, dist, style-guide, palette and docs-consistency files 335 passed and 1 skipped; ruff clean; Vale 0 errors.
+  *For the maintainer* (pictures in `2247-screenshots/README.md`, settled under `gui/STYLE.md`
+  and the History tab's choices, and listed for his look): (3) codes and kinds in the text face
+  and column heads at the words' weight, matching WP-2211's questions 1 and 3; (4) a table row's
+  2θ as a plain number, the row being the target, where it was a bold accent link.
+  Next: the maintainer's look at questions 3 and 4; then the merge.
 
 - **2026-12-02 (2nd entry)** — built, in PR #1967. The rebuilt page now shows the fit report
   as a Report tab beside Console and History, and the status bar's count of findings opens and
