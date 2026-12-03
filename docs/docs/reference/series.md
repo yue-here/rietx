@@ -419,8 +419,7 @@ Counted as held, such a frame one step below T<sub>N</sub> would end the bracket
 Left out, the bracket spans it and is wider, and `MagneticOnset.note` names it.
 
 `MagneticOnset.x_esd` is the spacing of the measurements, not a fitted uncertainty.
-A 50 K ramp cannot place the loss of support better than ±25 K.
-The last supported pattern is only a lower bound on T<sub>N</sub>.
+A 50 K ramp places the loss of support to ±25 K at best, and T<sub>N</sub> only from below.
 Nothing here fits m ∝ (1 − T/T<sub>N</sub>)<sup>β</sup>.
 That form is nonlinear in its coefficients, and the exponent is yours to fit to the trajectory.
 [`SEQUENTIAL_MOMENT_HOLD`](diagnostics-series.md#sequential_moment_hold) counts the patterns whose moment came back unsupported, and [`SEQUENTIAL_MOMENT_ONSET`](diagnostics-series.md#sequential_moment_onset) gives the bracket.
