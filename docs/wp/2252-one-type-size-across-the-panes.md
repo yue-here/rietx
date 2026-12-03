@@ -1,6 +1,6 @@
 # WP-2252 — one type size and weight across the panes
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-03 — the panes no open PR edits are at one size, PR open; the review page waits on the maintainer's look
+Milestone: gui-overhaul · Status: 🔄 2026-12-03 — the four questions ruled and applied, code in VS Code's colours; one look at the drawn colours waits on the maintainer
 Depends on: [2211](2211-the-history-table.md)
 
 ## Goal
@@ -28,6 +28,34 @@ need, and a guard keeps each finished file there.
   stay as they are here. The shared fixes still reach their panes.
 - **The tier of each rule.** None reaches the package. The rules are the GUI's drawing.
 
+## Rulings
+
+The maintainer on the review page's four questions, 2026-12-03:
+
+1. "A": a number in a ring stays 10.5 px.
+2. "I think people will be most familiar with existing IDE color schemes and formatting, such
+   as the defaults in VS Code. Try to stay consistent with this." Code in the Text tab and the
+   Console takes the token colours of VS Code's Default Light Modern and Default Dark Modern,
+   upright and at the normal weight. The survey is `docs/practice.md` § How a code editor
+   colours and sets code, read in `microsoft/vscode` at `ea1c06254`.
+3. "Keep it at 14 pixels. Presumably we also have a scaling option like in common IDEs." The
+   document stays at 14 px. The GUI has no scaling option (§ Follow-ups).
+4. "Can't really tell the difference. Use your best judgment." Settled by Claude: A, the
+   graphs' title line and the action bar at 14 px, under the ruling of the same week that the
+   panes strive for one font size (WP-2211 § Rulings).
+
+## Follow-ups
+
+- **A text-scaling setting.** None exists. Settings offers the theme and About. The density
+  choice is ruled (`gui/STYLE.md` § Spacing and density: three stops that move row height, bar
+  heights and type size together) and waits in the gui-overhaul milestone's Settings row, "with
+  the first piece that draws what they change". Until then the browser's page zoom (⌘+ and ⌘−)
+  scales the whole page. VS Code offers both kinds: `editor.fontSize` for the editor and a
+  window zoom (`docs/practice.md` § How a code editor colours and sets code). Not built here.
+- **The Console's calls in full colour.** The Console colours a call's strings and comments
+  only (`next/console.ts` `pieces`). VS Code would also colour Python's keywords, numbers and
+  names. Not built here.
+
 ## Non-goals
 
 - `Pattern.svelte`, `Params.svelte`, `Candidates.svelte`, `SpaceGroup.svelte` and the space-group
@@ -45,7 +73,11 @@ need, and a guard keeps each finished file there.
 - [x] The guard: `next/style.test.ts` lowers four files' counts, and holds every finished file at
       the words' size.
 - [x] The review page, `2252-screenshots/README.md`.
-- [ ] The maintainer's look at the review page.
+- [x] The maintainer's look at the review page: four rulings on 2026-12-03 (§ Rulings).
+- [x] The rulings applied: code in VS Code's default colours, upright and at the normal weight
+      (`viz/theme.py`'s `--code-*` tokens, `app.css`, `Console.svelte`), and the document's
+      lines 1.5 apart (`Text.svelte`). The survey went into `docs/practice.md`.
+- [ ] The maintainer's look at the drawn colours (`2252-screenshots/README.md` § What to decide).
 - [x] Skill: none. The change is the GUI's drawing, not a rule for an agent driving rietx.
 
 ## Acceptance

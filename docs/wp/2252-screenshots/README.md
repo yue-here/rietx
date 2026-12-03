@@ -8,8 +8,9 @@ Review pictures for `../2252-one-type-size-across-the-panes.md`. Each picture is
 page at `/next` in a 1440 × 900 window, on the `fap` example, GSAS's fluorapatite tutorial
 pattern, a public teaching dataset that ships with rietx. The example ran its staged plan. The
 peaks steps show its picked and fitted peaks, and Series shows its empty first step. "Before" is
-`main` at 607676ecb. "After" is this branch. The console's line naming the example's temporary
-folder is painted over.
+`main` at 607676ecb. "After" is this branch's head, which since 2026-12-03 carries the
+maintainer's rulings on the four questions this page first asked. The console's string naming
+the example's temporary folder is painted over.
 
 A combination is one family, size, weight, style, ink and case, as WP-2211 counted them. A
 tickbox and a slider draw no text, so they are no longer counted, and the "before" numbers here
@@ -28,45 +29,60 @@ are re-measured that way.
 | Parameters (file untouched, shared fixes only) | 22 at 6 | 20 at 6 |
 
 The second size left in most panes is a number in a ring (question 1) or an exponent's
-superscript, which is typesetting.
+superscript, which is typesetting. The counts were measured at 13b48a2aa. The code colours of
+2026-12-03 add inks to the Text tab, one per kind of token, and no size, weight or style.
 
 ## What to decide
 
-Four choices a reviewer could make the other way. The rest follows WP-2211's rules for History
-and is shown under the fold.
+One look, at the code colours drawn after the rulings of 2026-12-03 (next section). "As
+reviewed" is this branch at 13b48a2aa, the state the four questions showed. "Now" is the head.
 
-1. **The number in a ring stays a step smaller.** A stage's badge in Plan and a step's number in
-   the step strip are 10.5 px digits in an 18 px ring. Everything else is now 14 px. Option A
-   keeps them small, as a mark rather than words. Option B sets them at 14 px, which needs a
-   ring about 22 px across and makes the strip and each stage row taller. Lean: A, because the
-   ring is drawn like an icon and a 14 px digit fills it.
+1. **Code in VS Code's default colours.** The Text tab and the Console now colour code as VS
+   Code's Default Light Modern and Default Dark Modern themes do, every token upright and at
+   the normal weight. The values and their source are in `src/rietx/viz/theme.py` and
+   `docs/practice.md` § How a code editor colours and sets code. Two consequences reverse
+   earlier looks. A string is now VS Code's red (light) or orange (dark), where the Console's
+   green was accepted on 2026-11-21. And `min`, `esd`, `free` and `locked` are now the keyword
+   blue, where they were muted, because they are the format's reserved words. Option A keeps
+   the colours as drawn. Option B keeps those words muted and the strings green, and takes
+   VS Code's colours for the rest. Lean: A, because the ruling asks for what VS Code users
+   already know, and B would leave two departures from it.
+
+   | As reviewed | Now |
+   |---|---|
+   | <img src="q2-top-reviewed-light.png" width="420"> | <img src="text-after-light.png" width="420"> |
+   | <img src="q2-phase-reviewed-light.png" width="420"> | <img src="q2-phase-now-light.png" width="420"> |
+
+## The rulings of 2026-12-03
+
+Recorded in `../2252-one-type-size-across-the-panes.md` § Rulings. "Before" is `main` at
+607676ecb. "After" is the head.
+
+1. **The number in a ring stays 10.5 px** (A). A stage's badge in Plan and a step's number in
+   the step strip are 10.5 px digits in an 18 px ring, drawn like an icon.
 
    | Before | After |
    |---|---|
    | <img src="plan-before-light.png" width="420"> | <img src="plan-after-light.png" width="420"> |
 
-2. **Code is told apart by ink alone.** In the Text tab, keywords were bold, the vary mark `@`
-   was heavier, and comments and `locked` flags were italic. In the Console, comments were
-   italic. Option A drops the weight and the italic, and keeps each token's colour. Common code
-   editors' default themes do the same. Option B keeps the emphasis, four more styles in the Text
-   tab. Lean: A, because the colours already separate the tokens.
+2. **Code follows VS Code's defaults.** The maintainer: people know the colour schemes and
+   formatting of IDEs such as VS Code. So code is told apart by colour alone, in VS Code's
+   colours (the question above), with no bold keywords and no italic comments.
+
+3. **The Text tab's document stays at 14 px.** It is set in IBM Plex Mono, the page's face for
+   numbers and code, with lines 1.5 times the size apart, VS Code's default on macOS. The GUI
+   has no text-scaling setting yet. Settings offers the theme and About. The density choice
+   that moves the type sizes is ruled (`gui/STYLE.md` § Spacing and density) and waits in the
+   milestone's Settings row. Until it lands, the browser's own zoom (⌘+ and ⌘−) scales the
+   whole page.
 
    | Before | After |
    |---|---|
    | <img src="text-before-light.png" width="420"> | <img src="text-after-light.png" width="420"> |
 
-3. **The Text tab's document at 14 px.** The editor drew 13 px in the system's monospace. It now
-   draws 14 px in IBM Plex Mono, the page's face for numbers and code. A line holds about 7 %
-   fewer characters, so a long comment is cut sooner at the pane's edge (lines 3, 9 and 10 in
-   the picture above). Option A keeps 14 px. Option B keeps code one step smaller than the words.
-   Lean: A, because the ruling asks for one size and the editor scrolls sideways.
-
-4. **The graphs' title line and the action bar at the words' size.** The title line's facts
-   (Rwp, GoF, "In stages"), its controls, every segmented choice and the action bar's Refine
-   choice, Rwp and GoF were 13 px, and the segmented options medium weight. They are 14 px at
-   the words' weight. This reaches the Pattern, Peaks and Background graphs and every model
-   pane. Option A is the change. Option B keeps a 13 px control step on these bars. Lean: A,
-   because the bars sit beside 14 px words and the same choice looked smaller there.
+4. **The graphs' title line and the action bar at 14 px** (A, Claude's call when the
+   maintainer could not tell the two apart). The maintainer's ruling of 2026-12-03 asks for
+   one size across the panes, and these bars sit beside 14 px words.
 
    | Before | After |
    |---|---|
@@ -99,6 +115,8 @@ The whole window boxes the graphs' title line and the action bar of question 4.
 | <img src="window-before-light.png" width="420"> | <img src="window-after-light.png" width="420"> |
 | <img src="plan-before-dark.png" width="420"> | <img src="plan-after-dark.png" width="420"> |
 | <img src="text-before-dark.png" width="420"> | <img src="text-after-dark.png" width="420"> |
+| <img src="q2-top-reviewed-dark.png" width="420"> | <img src="text-after-dark.png" width="420"> |
+| <img src="q2-phase-reviewed-dark.png" width="420"> | <img src="q2-phase-now-dark.png" width="420"> |
 | <img src="q4-title-before-dark.png" width="420"> | <img src="q4-title-after-dark.png" width="420"> |
 | <img src="q4-bar-before-dark.png" width="420"> | <img src="q4-bar-after-dark.png" width="420"> |
 | <img src="interactive-before-dark.png" width="420"> | <img src="interactive-after-dark.png" width="420"> |

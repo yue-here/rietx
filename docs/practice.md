@@ -1706,6 +1706,51 @@ The practice these add up to: every font size names a step of the scale, and a l
 literal. Neither lint offers a list of allowed literals. A size the scale lacks becomes a new
 step (recall, from the same design systems' token sets).
 
+## How a code editor colours and sets code
+
+Surveyed 2026-12-03 for WP-2252's question 2. The maintainer ruled that the GUI's code follows
+the defaults of common IDEs such as VS Code, so VS Code's source was read and the others are
+recall. VS Code was read at `microsoft/vscode` commit `ea1c06254`: the theme files in
+`extensions/theme-defaults/themes/` and `src/vs/editor/common/config/fontInfo.ts`. Default
+Light Modern and Default Dark Modern include Light+ and Dark+, which include Light (Visual
+Studio) and Dark (Visual Studio). Those four files set every token colour below.
+
+| Scope | Light Modern | Dark Modern | Example |
+|---|---|---|---|
+| `keyword`, `storage`, `constant.language` | `#0000ff` | `#569cd6` | `def`, `class`, `true` |
+| `keyword.control` | `#AF00DB` | `#C586C0` | `if`, `return`, `import` |
+| `keyword.operator` | `#000000` | `#d4d4d4` | `=`, `+` |
+| `constant.numeric` | `#098658` | `#b5cea8` | `1.5e-3` |
+| `string` | `#a31515` | `#ce9178` | `"fap"` |
+| `comment` | `#008000` | `#6A9955` | `# note` |
+| `variable` | `#001080` | `#9CDCFE` | a name |
+| `entity.name.function` | `#795E26` | `#DCDCAA` | a function's name |
+| `entity.name.type`, `storage.type.annotation.java` | `#267f99` | `#4EC9B0` | a class's name, Java's `@Override` |
+| editor text, editor background | `#3B3B3B` on `#FFFFFF` | `#CCCCCC` on `#1F1F1F` | |
+
+(checked (source), the four theme files.) No rule in the four sets a bold or italic token
+except Markdown's emphasis, strong text, headings and the strike and underline marks: keywords
+are upright and normal weight, and comments are not italic (checked (source)). The editor's
+default font is the platform's monospace, `Menlo, Monaco, 'Courier New', monospace` on macOS,
+`Consolas` on Windows and `'Droid Sans Mono'` on Linux, at 12 px on macOS and 14 px elsewhere,
+weight `normal`. The line height is 1.5 times the size on macOS and 1.35 times elsewhere
+(checked (source), `fontInfo.ts`, `EDITOR_FONT_DEFAULTS` and `GOLDEN_LINE_HEIGHT_RATIO`). The
+editor zooms its font with `editor.fontSize` and, when `editor.mouseWheelZoom` is set, with the
+wheel; the whole window zooms with View › Appearance › Zoom In (⌘=) (checked (source),
+`editorOptions.ts` for the first two; recall for the menu).
+
+| Editor | Keywords | Comments |
+|---|---|---|
+| VS Code, default themes | coloured, normal weight | coloured, upright (checked (source)) |
+| JetBrains IDEs, default light theme | coloured, normal weight (recall) | grey and italic (recall) |
+| Xcode, default theme | coloured and bold (recall) | coloured, upright (recall) |
+
+The practice these add up to: every editor tells tokens apart by colour, and VS Code uses
+colour alone. The editors disagree on bold keywords and italic comments, so neither is a common
+default. rietx follows VS Code (the maintainer's ruling of 2026-12-03). The GUI keeps its own
+page, ink and monospace face, IBM Plex Mono (`gui/STYLE.md` § Type), where VS Code draws its
+own background, foreground and the platform's face.
+
 ## The start screen and the New project flow
 
 Surveyed 2026-11-08 for the maintainer's round-9 GUI design and restated 2026-11-09 for WP-2131.
