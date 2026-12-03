@@ -64,6 +64,10 @@ PR #1665) meet the same check once they land.
       and not the hydrogen, or the reverse, raises `ValueError` naming the
       body, the torsion, the hydrogen, its parent and both fixes (add the
       hydrogen to `moves`, or take the parent out).
+- [ ] The edge cases, each refused or accepted by name: a parent that is an
+      axis atom (it never moves, so its hydrogen must stay out of `moves`), and
+      a body whose every atom rides (`riding_parents` raises there, so the
+      validator handles it before calling it).
 - [ ] Tests in `tests/test_rigid_body.py`: the split is refused; the positive
       arm builds the same body with the hydrogen in `moves`, turns it 120°,
       and keeps C–H at its riding length.

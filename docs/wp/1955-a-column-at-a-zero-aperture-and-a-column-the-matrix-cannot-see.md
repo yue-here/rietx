@@ -228,7 +228,10 @@ when U and V are both zero beside W on its floor. It is the only other
       § the seeds' history).
 - [ ] The curvature rescue measures a coordinate on its bound (#1991,
       Inherited 2026-12-03): `_measured_curvature` takes a one-sided second
-      difference where the central one leaves the box. Tests on the
+      difference where the central one leaves the box, forward at a lower
+      bound and backward at an upper one, with the inequality-row test
+      applied to both outer points. Both call sites (the gate and the
+      rescue) take it. Tests on the
       reporter's case: a first-trial stall, a mid-stage stall and a
       closing-stage stall each reach the clean endpoint, and a fit that never
       stalled keeps its answer.
