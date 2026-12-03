@@ -416,7 +416,17 @@ keyed by index, which a reordered phase silently breaks).
   `"structure"` and `null` by default, and 1.13.0 forbids unknown keys. #1948's
   own feature still has no `New` bullet.
 
-  *Measured on the merged tree* (darwin/arm64, `[dev]` venv): MEASURED
+  *Measured on the merged tree* (darwin/arm64, `[dev]` venv, numpy). #1950's CPD
+  sample-1 numbers reproduce to the printed digit: ZM = 781.6 ± 14.2 from 62
+  reflections; PONKCS bias RMS 0.37 wt %, worst 0.78 (1h fluorite), corundum −0.27 to
+  +0.66 and inside ±0.35 on four of eight; all-Rietveld RMS 0.69, worst 1.37 (1f
+  zincite); corundum/zincite over the weighed ratio 0.985-1.026 on 1c-1h. Fast suite
+  through the serial queue, on `51dd75919`: 16609 passed, 480 skipped, 31 xfailed. No
+  baseline was run on main (tests/CLAUDE.md § Running), and #1950's counts were taken
+  on a base without main's later commits, so they do not subtract; this PR's tests over
+  #1950's are three, all in `tests/test_ponkcs.py` (22 there). The slow
+  `test_sample1_ponkcs_calibrated_on_1e_measures_every_mixture` passes.
+  `tests.reader_output` is unchanged against main, `tests.audit_delta` changes no row.
 
 - **2026-12-02 (later; ghostshift runner; PR #1950, stacked on #1948, held for the maintainer's merge)** —
   A phase with no known structure can now carry a weight fraction, by PONKCS
