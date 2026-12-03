@@ -110,6 +110,12 @@ no new physics and no new dependency.
 The two inherited entries were checked against `main` and folded here; the
 `### Inherited` heading is gone.
 
+- **2026-12-02, from [2321](2321-a-structure-free-phase-beside-a-structural-one.md)
+  (PONKCS): a phase can have a weight fraction and no molar mass.** A calibrated
+  extracted phase reports `PhaseQuantity.molar_mass` as `None`, because its cell mass
+  is a calibrated constant on the table's scale, not Z·M. A molar basis cannot
+  include it, and has to say so rather than drop the phase.
+
 - **From 1338 (superseded in part).** `references/diagnostics.md` is no longer
   over its budget: it was split further and now sits at 28 861 B against
   `tests/skill_caps.py`'s 34 600 B budget, so a QPA row there costs no cut.
