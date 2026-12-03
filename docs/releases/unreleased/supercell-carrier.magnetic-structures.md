@@ -6,6 +6,7 @@
   cell), the Stephens coefficients (restated exactly on the child's axes), occupancy and
   Biso bounds, disorder labels, and cell bounds where they map. It refuses texture, rigid
   bodies, restraints, peak equations, distortion modes, a magnetic statement already on
-  the parent, extracted intensities, coordinate bounds and anisotropic ADPs, each with
-  what to do instead. `solve_magnetic` reports such a refusal on every trial and does
-  not raise. The carrier is `rietx.crystallography.carrier.carry_blocks`.
+  the parent, extracted intensities and coordinate bounds, each with what to do instead,
+  and still refuses anisotropic ADPs. `solve_magnetic` reports such a refusal on every
+  trial and does not raise. The carrier is
+  `rietx.crystallography.carrier.carry_blocks`.
