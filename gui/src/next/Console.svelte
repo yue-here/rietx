@@ -176,7 +176,8 @@
 
   .log {
     padding: var(--s1) 10px 8px;
-    font: var(--mono);
+    /* app.css's `--mono`, at the words' size (WP-2252) */
+    font: var(--text) / 1.5 var(--mono-family);
     color: var(--fg);
   }
 
@@ -207,7 +208,6 @@
   .comment,
   .cm {
     color: var(--muted);
-    font-style: italic;
   }
 
   .str {
