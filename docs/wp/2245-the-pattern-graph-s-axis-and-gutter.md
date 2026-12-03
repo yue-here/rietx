@@ -185,6 +185,58 @@ WP-2216 (the Pattern graph at `/next`), WP-1461 (the chart module), WP-2243's lo
 
 ## Handover log
 
+- **2026-12-03** — task 5 as ruled: the key keeps no blank Preview row (branch `wp2245-task5`)
+
+  The key on the Pattern graph is one row (20 px) shorter while no preview exists: it lists
+  Observed, Last fit, Background and Difference. A slider drag that makes a preview adds the
+  Preview label at the key's foot, with the Show choice under it, and no label above it moves.
+  The key keeps its see-through ground, the same under the pointer, and stays on the plot at
+  every width. Yue ruled all three on 2026-12-03 (§ Rulings, task 5). The review page is
+  `docs/wp/2245-screenshots/task5/README.md`. The branch builds on PR #1976 and opens its PR
+  once that merges.
+
+  *Done.*
+
+  - `Pattern.svelte`: the Preview entry leaves its place after Last fit and joins the key last,
+    after a compared node, only while a preview is in hand. While the Show choice draws the
+    last fit, its slot stays blank, so the choice does not move under the pointer. A compared
+    node arriving during a preview moves only the Preview label.
+  - Hover to opaque, asked about by Yue, was surveyed rather than built:
+    `docs/practice.md` § A key drawn over the data, and hover. matplotlib (0.8), Bokeh (0.95)
+    and Plotly (opaque) keep one ground whatever the pointer does. The one overlay found that
+    turned more opaque on hover, OpenLayers' map controls (0.4 to 0.6), dropped the rule by
+    version 7. So the ground stays as built, settled on that survey.
+  - `gui/STYLE.md` § Plots: the legend rule says the key lists only what can be drawn and keeps
+    its ground under the pointer, citing the ruling.
+  - `tests/test_gui_layout_browser.py`: the rebuilt window's slider-drag case asserts no
+    Preview row before a drag and the label last after it. It failed on #1976's dist
+    (`['Observed', 'Last fit', 'Preview', 'Background', 'Difference']`) and passes on this one.
+
+  *Measured* (`.venv` `[dev]` plus playwright, macOS arm64, Python 3.12, node v24.22.1).
+
+- vitest 74 files, 1132 tests passed; svelte-check 514 files, 0 errors. The dist rebuilt.
+  - Every `tests/*_browser.py` file, `-n 4 --dist loadgroup`: 209 passed, 1 failed. The failure
+    was the 3D viewer's blank canvas (`test_structure3d_browser.py`), which this change does
+    not touch and which failed the same way on #1976's merge; rerun alone, 8 passed.
+  - `test_gui_dist.py`, `test_gui_style_guide.py`, `test_docs_consistency.py`,
+    `test_gui_manual.py` and `test_vale.py`: 111 passed, 1 skipped.
+  - The CI lint job's steps run locally: ruff, `rulebook_limits`, `audit_delta`,
+    `code_references --delta`, all exit 0; Vale 0 errors (295 warnings, none on a file this
+    branch touches). The fast and full suites were not run: the change is the GUI's drawing.
+  - The key measured 104 px tall with no preview before and 84 px after; with a preview,
+    186.5 px in both builds (probe, nac, 1440 × 900).
+
+  *Screenshots*: `docs/wp/2245-screenshots/task5/` (light crops before and after, with no
+  preview and with one; dark crops and whole windows under a fold), made by `t5/probe.py` in
+  the runner's scratch directory (`~/.cache/ghostshift/rietx/gui-a/`). The options page they
+  answer is at `8eeb60094` on `wp2245-task5-options`.
+
+  *Generality.* Not dispatched: no change to `_audit.py`, and no threshold, fallback chain or
+  data correction.
+
+  Next: Yue's look at the review page. When #1976 merges, merge `origin/main` into this
+  branch, rebuild the dist, open its PR, and the WP closes with it.
+
 - **2026-12-03** — the phase labels move into the left margin (PR #1976)
 
   Each phase's label on the Pattern graph now sits in the plot's left margin, beside its own
