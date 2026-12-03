@@ -52,4 +52,6 @@ one rank down, in the ``history.jsonl`` state an older build's ``Phase``
 refuses, 1.3's precedent. Minor, as 1.3 was: the major gate still opens
 every 1.x and nothing already written means anything different. The 1.6
 line for issue #193 above landed after 1.6 shipped in 1.13.0, so that key is
-new in 1.7 too.
+new in 1.7 too. Also in 1.7, unreleased beside it: ``intensities`` may be
+``"extracted"``, with the held table in ``extracted_intensities`` (PONKCS),
+in the same ``history.jsonl`` state.
