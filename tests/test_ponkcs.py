@@ -204,6 +204,28 @@ def test_the_calibration_share_is_present_exactly_where_a_constant_is_measured(c
     assert all(r.weight_fraction_calibration_stderr is None for r in qpa.phases)
 
 
+def test_a_calibrated_phase_withholds_the_molar_bases_for_every_phase(calibration):
+    """A calibrated cell mass has no Z and a scale on an arbitrary table: S·V
+    counts none of its cells, so no phase reports a mole fraction on either
+    basis, the weight fractions stay, and the record names the phase (WP-1340
+    beside WP-2321)."""
+    _p, _h, held, result, cal, _d = calibration
+    values = held._answer["values"]
+    qpa = compute_qpa(Structure(phases=[cal.calibrated_phase, held.structure.phases[1]]),
+                      values)
+    assert all(r.weight_fraction is not None for r in qpa.phases)
+    assert all(r.mole_fraction is None and r.mole_fraction_formula_unit is None
+               for r in qpa.phases)
+    calibrated = qpa.phases[0]
+    assert calibrated.z is None and calibrated.molar_mass is None
+    assert calibrated.z_source is None
+    assert cal.calibrated_phase.name in qpa.formula_unit_withheld
+    assert "calibrated" in qpa.formula_unit_withheld
+    # the uncalibrated mixture keeps its molar bases
+    assert all(r.mole_fraction is not None for r in result.qpa.phases
+               if r.weight_fraction is not None)
+
+
 def test_two_calibrations_add_in_quadrature():
     # W = (0.2, 0.3, 0.5); phases 0 and 1 calibrated with σ(c)/c 0.02 and 0.05
     w = {0: 0.2, 1: 0.3, 2: 0.5}
