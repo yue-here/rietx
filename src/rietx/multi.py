@@ -133,7 +133,6 @@ from .refine import (
     _parameter_row,
     _parent_strain_held_diagnostics,
     _pawley_off_data_diagnostics,
-    _pawley_seed_cycles,
     _pawley_unresolved_diagnostics,
     _peak_columns_flat_at_answer,
     _peak_only_instrument_path,
@@ -173,7 +172,7 @@ from .refine import (
 )
 from .report.magnetic import moment_angle_stationary_diagnostics
 from .report.schemas import THRESHOLDS_VERSION
-from .schemas.common import Diagnostic, Parameter, Provenance, check_mode
+from .schemas.common import Diagnostic, Parameter, Provenance, check_mode, phase_modes
 from .schemas.instrument import Instrument
 from .schemas.parametric import (
     CoordinateTable,
@@ -1748,6 +1747,24 @@ class MultiHistogramRefinement:
         """
         check_mode(mode)
         _refuse_without_phases(self.mtable.structures[0], "refine_multi")
+        # WP-2321: a Pawley phase beside Rietveld phases is wired for one
+        # pattern; the joint path keys its Pawley block on the fit's mode
+        mixed = sorted({ph.name for s in self.mtable.structures for ph in s.phases
+                        if ph.intensities == "pawley"})
+        if mixed and mode == "rietveld":
+            raise NotImplementedError(
+                f"phase(s) {mixed} declare intensities='pawley', which a joint "
+                "fit does not honour beside Rietveld phases yet. Fit each pattern "
+                "with Refinement.fit, or fit every phase by Pawley with "
+                "mode='pawley'.")
+        held = sorted({ph.name for s in self.mtable.structures for ph in s.phases
+                       if ph.intensities == "extracted"})
+        if held:
+            raise NotImplementedError(
+                f"phase(s) {held} declare intensities='extracted', which a joint "
+                "fit does not honour yet. Fit each pattern with Refinement.fit.")
+        for s in self.mtable.structures:
+            phase_modes(s, mode)          # a Pawley phase in a Le Bail fit raises
         data = list(data)
         n = self.n_histograms
         if len(data) != n:
@@ -2128,7 +2145,7 @@ class MultiHistogramRefinement:
                         self.mtable.tables, orbit_splits, strict=True)]
                 self.mtable.push_moment_frames(models)
                 if mode == "pawley":
-                    _seed_joint_pawley(models, previous, self.mtable, stage)
+                    _seed_joint_pawley(models, previous)
                 pawley_start = ([None if m.pawley is None else m.pawley_x0()
                                  for m in models] if mode == "pawley" else None)
                 stage_ftol = {} if ftol is None else {"ftol": ftol}
@@ -3185,22 +3202,18 @@ def _joint_mode_fixed(mtable, mode: str) -> list[str]:
             if mode_fixed_column([_unscoped(q) for q in reach.get(c, [c])], mode)]
 
 
-def _seed_joint_pawley(models, previous, mtable, stage) -> None:
+def _seed_joint_pawley(models, previous) -> None:
     """Each histogram's Pawley block at a stage's start: the single runner's.
 
     Carried by (hkl, m) from the previous stage's compile of the same
-    histogram, or, on the first stage, seeded by a short Le Bail partition
-    (``_pawley_seed_cycles``); then the equal-split and ridge rows are built,
+    histogram, or, on the first stage, left at the compile's flat start
+    (WP-2062); then the equal-split and ridge rows are built,
     scaled to those intensities and constant through the solve
     (``Refinement._run_stage``).
     """
     for h, model in enumerate(models):
         if previous is not None and previous[h].mode == model.mode:
             _carry_lebail(previous[h], model)
-        else:
-            table = mtable.tables[h]
-            model.lebail_update(table.decode(table.x0()),
-                                n_cycles=_pawley_seed_cycles(stage))
         model.build_pawley_restraint()
 
 

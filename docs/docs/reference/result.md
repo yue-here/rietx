@@ -251,7 +251,7 @@ Its `ExchangeFinding` carries the fitted partner's value and esd beside the same
 `FitReport.identifiability` is a different type from this one.
 
 The fields are empty when nothing was measurable: fewer than two free parameters, no Jacobian kept by the solver, or no pair or candidate to project.
-`Identifiability.exchangeability` is also empty in Pawley mode.
+In Pawley mode each held candidate is projected onto the free parameters and the whole intensity block, the span the fit moved in.
 `RefinementResult.identifiability` is `None` when nothing measured it, as on a replay of a history node, which solves nothing.
 Read `None` as "not measured here", never as "no degeneracy".
 
