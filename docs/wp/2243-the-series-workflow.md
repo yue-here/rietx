@@ -208,21 +208,26 @@ chosen with its meaning, and his note verbatim. The follow-ups are tasks 3c, 6a 
   series result (`NO_SERIES_RESULT`), and the run's only trace in the `.rex` directory is
   its telemetry record under `live/<run id>/`. Settled by Claude under Rule 5 *Direction*,
   2026-12-03, at Yue's request to settle what can be settled. Follow-up: § Non-goals.
+- **Q5 (2026-12-02, task 6a). Which three inks does a shared Trends panel take?** The
+  built trio was new colours held 0.13 OKLab (a perceptual colour distance) from every colour
+  a page draws, which left only purples and magentas: light `#e7298a` `#0000aa` `#8833ff`,
+  dark `#e7298a` `#0055ff` `#007700`. The other reading held them apart only from what a
+  Trends panel draws, which allows colours the page already uses. His words (2026-12-03, in
+  chat with the shift lead): "definitely not A. colors need to be consistent with our
+  design style." Chosen: the page's own plot colours, the peak markers' blue
+  (`--plot-peak`), the indexing candidate's green (`--plot-candidate`) and the peak fits'
+  periwinkle (`--plot-peakfit`), after the observed points' ink. `--trend-1` to `--trend-3`
+  are gone from `viz/theme.py`, and `test_gui_palette.py` now holds the four inks 0.13
+  apart, each 0.13 from the panel's own marks and 3:1 on the page. Ruled by Yue
+  2026-12-03. Pictures: `2243-screenshots/task8a/q5-*`.
 
 ## Open questions for the maintainer
 
 Q4 is ruled (§ Rulings). Seven opened 2026-12-02, each built in its plainest form where it
 could be. Pictures: `docs/wp/2243-screenshots/gui-5-*` to `gui-9-*`. On 2026-12-03 Yue
-asked Claude to settle what it could: Q9 and Q10 are settled (§ Rulings); Q5, Q6, Q7, Q8
-and Q11 stay here, each with its lean.
+asked Claude to settle what it could: Q9 and Q10 are settled, and Yue ruled Q5 the same
+day (§ Rulings). Q6, Q7, Q8 and Q11 stay here, each with its lean.
 
-- **Q5 (task 6a). Which three inks does a shared Trends panel take?** The ruling asked for
-  new plot colours held apart by `test_gui_palette.py`. Held 0.13 OKLab from every colour a
-  page already draws, the free space is the purples and magentas, with a blue and a green
-  left on the dark ground. Built: light `#e7298a` `#0000aa` `#8833ff`, dark `#e7298a`
-  `#0055ff` `#007700` (the farthest-apart trios a search of sRGB found). The other reading
-  holds them apart only from what a Trends panel draws (the history lanes' precedent),
-  which allows three Okabe-Ito hues the pattern plot already uses. `gui-8-trends-*.png`.
 - **Q6 (task 6a). Is "point-to-point markers" a line joining the points?** Built as a Lines
   key in the walks' gutter, off by default (call 6), solid under the first walk and dashed
   under the second. `gui-8-trends-lines-*.png`. Lean (2026-12-03): as built, the plainest
@@ -257,9 +262,10 @@ and Q11 stay here, each with its lean.
   isothermal series still records a controller temperature that barely changes, so every
   point lands near one x. GSAS-II reads header temperatures by default, but its sequential
   table shows one only where it varies over the series. Nothing marks a coordinate as read
-  from a header. Built: the fill as call 14 has it. The other options: fill only where the
-  staged files' temperatures differ (GSAS-II's test), and mark a filled cell as read from
-  the file.
+  from a header. Built: the fill as call 14 has it (A). The other options: fill only where
+  the staged files' temperatures differ, GSAS-II's test (B), and B with a mark on each cell
+  read from the file (C). On 2026-12-03 he asked for a picture ("picture?"). Drawn in
+  `2243-screenshots/task8a/` (q11-*); the behaviour is unchanged until he picks.
 
 ## Non-goals
 
@@ -329,10 +335,10 @@ and Q11 stay here, each with its lean.
 - [x] 6a. Trends' inks: a small series palette in `viz/theme.py`, held apart by
   `test_gui_palette.py`, as Q2's ruling (b) (§ Rulings); and a toggle for point-to-point
   markers, from his note: "also useful to be able to toggle point-to-point markers".
-  `--trend-1` to `--trend-3` follow the observed points' ink in a shared panel; each clears
-  0.13 OKLab from every colour a page draws and 3:1 on the page. A Lines key in the walks'
-  gutter, off by default, joins each walk's points (solid first walk, dashed second).
-  The values wait on the maintainer's look (§ Open questions).
+  A Lines key in the walks' gutter, off by default, joins each walk's points (solid first
+  walk, dashed second). The inks were redrawn 2026-12-03 on Q5's ruling (§ Rulings): the
+  page's own `--plot-peak`, `--plot-candidate` and `--plot-peakfit` follow the observed
+  points' ink in a shared panel.
 - [x] 7. The Map graph tab, with a route serving every member's observed counts and
   difference on one grid: Map and Waterfall, Observed and Difference, cuts and the two
   profiles, the averaging bar, the row window, area averaging, Flip and the colour key; drawn

@@ -72,7 +72,7 @@ describe("the Trends graph", () => {
     expect([...document.querySelectorAll(".gut")].map(text)).toEqual(["First walk", "Second walk", "Lines"]);
     // a shared panel names each value in its own ink, the first in the observed points'
     expect([...document.querySelectorAll("figcaption .name")].map((n) => (n as HTMLElement).style.color))
-      .toEqual(["", "var(--plot-obs)", "var(--trend-1)", ""]);
+      .toEqual(["", "var(--plot-obs)", "var(--plot-peak)", ""]);
   });
 
   it("joins each walk's points only once Lines is on (task 6a)", () => {

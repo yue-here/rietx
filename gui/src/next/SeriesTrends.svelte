@@ -79,11 +79,12 @@
 
   /** the panels' shared margins: tick labels left, a little room right */
   const LEFT = 64, RIGHT = 10, AXIS = 26, GUTTER = 112;
-  /** ink per value of a panel holding several, the first the observed
-   *  points' ink and the others the series palette (`viz/theme.py`, Q2 (b)
-   *  of 2026-12-01, held apart by `tests/test_gui_palette.py`); one value
-   *  takes the observed points' ink */
-  const INKS = ["--plot-obs", "--trend-1", "--trend-2", "--trend-3"];
+  /** ink per value of a panel holding several: the observed points' ink, then
+   *  three plot colours the page already draws (WP-2243 Q5, ruled 2026-12-03:
+   *  "colors need to be consistent with our design style"), held apart from
+   *  what this panel draws by `tests/test_gui_palette.py`; one value takes
+   *  the observed points' ink */
+  const INKS = ["--plot-obs", "--plot-peak", "--plot-candidate", "--plot-peakfit"];
   const inkOf = (p: Panel, j: number) => (p.trends.length > 1 ? INKS[j % INKS.length] : "--plot-obs");
 
   let canvases: HTMLCanvasElement[] = $state([]);
