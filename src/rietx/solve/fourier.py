@@ -308,14 +308,30 @@ def _atom_images(group, sites) -> list[tuple[str, np.ndarray]]:
 
 
 def _min_distance(p: np.ndarray, others: np.ndarray, metric: np.ndarray) -> float:
-    """Shortest distance (Å) from ``p`` to any lattice image of ``others``."""
+    """Shortest distance (Å) from p to any lattice image of others.
+
+    The fractional difference is wrapped to ±½, then shifted over a box sized
+    from the metric.  The ±1 box of 27 shifts is complete only for a near-reduced
+    cell; in an oblique one (monoclinic β = 150°) the nearest image can lie
+    further out.  The 27-shift minimum R is an upper bound on the answer, and an
+    image within R of p differs by at most R·|aᵢ*| along axis i (|aᵢ*|² the
+    diagonal of the inverse metric), so the box runs to ⌈R·|aᵢ*| + ½⌉ and
+    holds the minimum image exactly.
+    """
     delta = p[None, :] - others
     delta -= np.round(delta)
-    shifts = np.array([(i, j, k) for i in (-1, 0, 1) for j in (-1, 0, 1)
-                       for k in (-1, 0, 1)], dtype=np.float64)
-    trial = delta[:, None, :] + shifts[None, :, :]
-    d2 = np.einsum("...i,ij,...j->...", trial, metric, trial)
-    return float(np.sqrt(max(d2.min(), 0.0)))
+    star = np.sqrt(np.diag(np.linalg.inv(metric)))
+
+    def _best(n) -> float:
+        rng = [np.arange(-m, m + 1, dtype=np.float64) for m in n]
+        shifts = np.stack(np.meshgrid(*rng, indexing="ij"), axis=-1).reshape(-1, 3)
+        trial = delta[:, None, :] + shifts[None, :, :]
+        d2 = np.einsum("...i,ij,...j->...", trial, metric, trial)
+        return float(np.sqrt(max(d2.min(), 0.0)))
+
+    bound = _best((1, 1, 1))
+    reach = tuple(int(np.ceil(bound * s + 0.5)) for s in star)
+    return _best(reach) if max(reach) > 1 else bound
 
 
 def _extrema(grid: np.ndarray, sigma: float, group, metric: np.ndarray,

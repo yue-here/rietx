@@ -272,3 +272,25 @@ def test_nac_minus_one_atom_shows_it_as_the_top_difference_peak(nac_fits, remove
     assert top.height > maps[None].difference.peaks[0].height
     assert nearest[0] < D_MIN_FRACTION * m.d_min, (
         f"{removed}: {nearest[0]:.3f} Å = {nearest[0] / m.d_min:.3f} d_min")
+
+
+@pytest.mark.parametrize("a, b, c, beta", [(5.0, 6.0, 30.0, 150.0),
+                                           (3.5, 12.0, 25.0, 140.0),
+                                           (5.0, 6.0, 20.0, 125.0)])
+def test_the_nearest_image_is_exact_in_an_oblique_cell(a, b, c, beta):
+    """Round 2 of #1613: the ±1 box missed the minimum image when β is far from 90°.
+
+    The reference is a brute-force search over ±6 cells.
+    """
+    rng = np.random.default_rng(7)
+    be = np.radians(beta)
+    metric = np.array([[a * a, 0.0, a * c * np.cos(be)],
+                       [0.0, b * b, 0.0],
+                       [a * c * np.cos(be), 0.0, c * c]])
+    shifts = np.stack(np.meshgrid(*[np.arange(-6, 7)] * 3, indexing="ij"),
+                      axis=-1).reshape(-1, 3).astype(float)
+    for _ in range(300):
+        p, q = rng.random(3), rng.random((1, 3))
+        trial = (p - q)[:, None, :] + shifts[None]
+        want = np.sqrt(np.einsum("...i,ij,...j->...", trial, metric, trial).min())
+        assert _min_distance(p, q, metric) == pytest.approx(want, abs=1e-9)
