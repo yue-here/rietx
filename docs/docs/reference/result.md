@@ -13,6 +13,34 @@ The two most important criteria for judging a refinement are the fit of the calc
 Rwp is half of the first.
 Each formula this page names is a numbered equation in Theory.
 
+## Which axis the result holds
+
+A result carries the abscissa the fit ran on, and says which one it is.
+It uses the same pair of fields `PatternData` carries, for the same reason ([Pattern](data.md#pattern)).
+Degrees and microseconds are related by a per-bank calibration that a result does not hold, so nothing may convert between them behind a reader's back.
+
+| Member | Holds |
+|---|---|
+| `RefinementResult.two_theta` | 2θ in degrees, on a constant-wavelength fit; `None` otherwise |
+| `RefinementResult.tof` | neutron flight time in µs, on a time-of-flight bank; `None` otherwise |
+| `RefinementResult.axis` | `"two_theta"`, `"tof"` or `None`, the discriminator |
+| `RefinementResult.axis_unit` | the unit that axis is measured in, for a label or a message |
+| `RefinementResult.x` | whichever abscissa is set, as a float64 numpy view |
+
+At most one of the two is set, and a result that sets both is refused.
+Unlike a pattern, a result may have neither.
+A result built without curves, read back as a summary or assembled by hand from parameters and statistics, carries no abscissa at all, and `RefinementResult.axis` answers `None` there rather than naming an axis nobody measured.
+So the three answers are degrees, microseconds and no curve, and a consumer that works in only one of them tests `axis` and never the values.
+
+`RefinementResult.ticks` is on the result's own axis too: degrees where `two_theta` is set, microseconds where `tof` is.
+A tick list is a set of positions on the curve beside it, never a second quantity to convert.
+
+`RefinementResult.x` is what axis-blind code wants: plotting, windowing, counting channels.
+Code that does arithmetic on the abscissa branches on `axis` first, so that a path which can only do trigonometry refuses a flight time instead of returning a plausible wrong answer.
+
+A joint fit refuses a bank today, so a joint result's histograms are all on 2θ, and `HistogramResult` has only `two_theta` ([Joint result](joint.md#joint-result)).
+The flight-time members arrive on it with the joint bank fit, the first code that would write them.
+
 ## Fit statistics
 
 `RefinementResult.statistics` is a `Statistics` object.
@@ -29,7 +57,7 @@ The definitions follow Toby {cite}`toby2006`, and [Agreement statistics](../theo
 | `Statistics.durbin_watson` | the serial-correlation statistic | about 2 when neighbouring residuals are independent; far from 2, the misfit is structured whatever Rwp says |
 | `Statistics.esd_inflation` | the Bérar-Lelann factor | what the reported esds were multiplied by to account for that serial correlation; already applied |
 | `Statistics.n_points`, `Statistics.n_free_parameters` | N and P | the counts the rest is read against |
-| `Statistics.max_shift_over_esd` | the largest \|Δθ\|/esd over the last accepted step, both sides in the parameter's own units | the convergence quantity: converged when at most {{ MAX_SHIFT_CONVERGED }} {cite}`mccusker1999` |
+| `Statistics.max_shift_over_esd` | the largest \|Δθ\|/esd over the last accepted step, both sides in the parameter's own units; the step the shift test read, where that test ended the solve | the convergence quantity: converged when at most {{ MAX_SHIFT_CONVERGED }} {cite}`mccusker1999` |
 | `Statistics.identifiability_clause` | the report's identifiability sentence, verbatim | the sentence the report's summary carries, delivered beside the numbers |
 
 `Statistics.chi2` is the reduced χ² and not Σw δ².
@@ -63,7 +91,7 @@ A number copied from a paper needs its convention copied with it.
 `Statistics.esd_inflation` does not reach 1 even on a perfect fit.
 Perfectly white residuals land near 1.13, because same-sign neighbours happen by chance, so a value near that is no evidence of serial correlation.
 Lab data with unmodelled profile detail lands near 2 to 3.
-It is Bérar and Lelann's homogeneous correction, one scalar for every parameter ([Esds and the Bérar-Lelann inflation](../theory/estimation.md#esds-and-the-bérar-lelann-inflation)).
+It is Bérar and Lelann's homogeneous correction, one scalar for every parameter ([Esds and the Bérar-Lelann inflation](../theory/esds.md#esds-and-the-bérar-lelann-inflation)).
 Treat it as a measure of how correlated the residual is, and not as a calibrated per-parameter uncertainty.
 
 ### Which esd weighted the fit
@@ -223,7 +251,7 @@ Its `ExchangeFinding` carries the fitted partner's value and esd beside the same
 `FitReport.identifiability` is a different type from this one.
 
 The fields are empty when nothing was measurable: fewer than two free parameters, no Jacobian kept by the solver, or no pair or candidate to project.
-`Identifiability.exchangeability` is also empty in Pawley mode.
+In Pawley mode each held candidate is projected onto the free parameters and the whole intensity block, the span the fit moved in.
 `RefinementResult.identifiability` is `None` when nothing measured it, as on a replay of a history node, which solves nothing.
 Read `None` as "not measured here", never as "no degeneracy".
 

@@ -133,7 +133,6 @@ from .refine import (
     _parameter_row,
     _parent_strain_held_diagnostics,
     _pawley_off_data_diagnostics,
-    _pawley_seed_cycles,
     _pawley_unresolved_diagnostics,
     _peak_columns_flat_at_answer,
     _peak_only_instrument_path,
@@ -141,6 +140,7 @@ from .refine import (
     _phase_support_diagnostics,
     _quantify_phases,
     _radiation,
+    _range_text,
     _reader_diagnostics,
     _refuse_without_phases,
     _reported_support_sigma,
@@ -172,7 +172,7 @@ from .refine import (
 )
 from .report.magnetic import moment_angle_stationary_diagnostics
 from .report.schemas import THRESHOLDS_VERSION
-from .schemas.common import Diagnostic, Parameter, Provenance, check_mode
+from .schemas.common import Diagnostic, Parameter, Provenance, check_mode, phase_modes
 from .schemas.instrument import Instrument
 from .schemas.parametric import (
     CoordinateTable,
@@ -1688,6 +1688,7 @@ class MultiHistogramRefinement:
             reach = table.entry_reach()
             owned = table.body_rows()
             origin = table.origin_holds
+            carried = table.parent_cell_rows()
             for e in table.entries:
                 path = mt.row_path(h, e)
                 if path in seen:
@@ -1701,7 +1702,7 @@ class MultiHistogramRefinement:
                 rows.append(_parameter_row(
                     e, tie=tie, esd=esd.get(path), mode=mode,
                     blocked=blocked, reach=reach, owned=owned, origin=origin,
-                    path=path, lo=lo, hi=hi))
+                    carried=carried, path=path, lo=lo, hi=hi))
         return rows
 
     # ------------------------------------------------------------------
@@ -1747,6 +1748,24 @@ class MultiHistogramRefinement:
         """
         check_mode(mode)
         _refuse_without_phases(self.mtable.structures[0], "refine_multi")
+        # WP-2321: a Pawley phase beside Rietveld phases is wired for one
+        # pattern; the joint path keys its Pawley block on the fit's mode
+        mixed = sorted({ph.name for s in self.mtable.structures for ph in s.phases
+                        if ph.intensities == "pawley"})
+        if mixed and mode == "rietveld":
+            raise NotImplementedError(
+                f"phase(s) {mixed} declare intensities='pawley', which a joint "
+                "fit does not honour beside Rietveld phases yet. Fit each pattern "
+                "with Refinement.fit, or fit every phase by Pawley with "
+                "mode='pawley'.")
+        held = sorted({ph.name for s in self.mtable.structures for ph in s.phases
+                       if ph.intensities == "extracted"})
+        if held:
+            raise NotImplementedError(
+                f"phase(s) {held} declare intensities='extracted', which a joint "
+                "fit does not honour yet. Fit each pattern with Refinement.fit.")
+        for s in self.mtable.structures:
+            phase_modes(s, mode)          # a Pawley phase in a Le Bail fit raises
         data = list(data)
         n = self.n_histograms
         if len(data) != n:
@@ -2025,9 +2044,12 @@ class MultiHistogramRefinement:
         n_stages = len(stages)
         # what an earlier stage left free: the aperture lift's gate (WP-1955)
         refined_before: set[str] = set()
-        for index, (stage, ftol, window_tol) in enumerate(
-                zip(stages, plan.stage_ftols(), plan.stage_window_tols(),
-                    strict=True), start=1):
+        for index, (stage, ftol, shift_tol, window_tol) in enumerate(
+                zip(stages, plan.stage_ftols(),
+                    # only the LM driver runs the shift test (WP-2317 R6)
+                    plan.stage_shift_tols() if self._solver == "lm"
+                    else [None] * len(stages),
+                    plan.stage_window_tols(), strict=True), start=1):
             with self._abandon_on_cancel(cancel, stage.name, stage_results, stream):
                 freed = self.mtable.set_vary(stage.turn_on, True)
                 # what the glob matched and a hold refused (WP-1435): here only
@@ -2124,10 +2146,13 @@ class MultiHistogramRefinement:
                         self.mtable.tables, orbit_splits, strict=True)]
                 self.mtable.push_moment_frames(models)
                 if mode == "pawley":
-                    _seed_joint_pawley(models, previous, self.mtable, stage)
+                    _seed_joint_pawley(models, previous)
                 pawley_start = ([None if m.pawley is None else m.pawley_x0()
                                  for m in models] if mode == "pawley" else None)
                 stage_ftol = {} if ftol is None else {"ftol": ftol}
+                # the shift test (WP-2317 R6), on the joint columns
+                if shift_tol is not None:
+                    stage_ftol["shift_tol"] = shift_tol
                 # A phase the data cannot see is flat here too (WP-1301), and
                 # each entry is judged where it lives (``_unseen``, WP-1325): a
                 # shared cell only when no histogram sees the phase, the rule
@@ -2391,6 +2416,7 @@ class MultiHistogramRefinement:
                     n_degenerate_cell_probes=outcome.n_degenerate_cell_probes,
                     n_lapack_fallbacks=outcome.n_lapack_fallbacks,
                     ftol=ftol, window_area_tol=window_tol,
+                    shift_over_esd_tol=shift_tol,
                     held=held, released=released,
                     held_reach={c: v for c, v in held_reach.items() if c in still},
                     scale_b_held=dict(scale_b_held),
@@ -2854,7 +2880,7 @@ class MultiHistogramRefinement:
         per_lines = np.array([m.phase_line_counts() for m in models])
         diagnostics = diagnostics + _phase_support_diagnostics(
             per_support.max(axis=0), per_lines.sum(axis=0),
-            (min(m.tt_min for m in models), max(m.tt_max for m in models)),
+            _range_text(*models),
             [_unscoped(p) for p in mt.free_paths],
             self.mtable.structures[0], stage_results,
             basis=("against the counting noise, in the histogram that shows it "
@@ -3177,22 +3203,18 @@ def _joint_mode_fixed(mtable, mode: str) -> list[str]:
             if mode_fixed_column([_unscoped(q) for q in reach.get(c, [c])], mode)]
 
 
-def _seed_joint_pawley(models, previous, mtable, stage) -> None:
+def _seed_joint_pawley(models, previous) -> None:
     """Each histogram's Pawley block at a stage's start: the single runner's.
 
     Carried by (hkl, m) from the previous stage's compile of the same
-    histogram, or, on the first stage, seeded by a short Le Bail partition
-    (``_pawley_seed_cycles``); then the equal-split and ridge rows are built,
+    histogram, or, on the first stage, left at the compile's flat start
+    (WP-2062); then the equal-split and ridge rows are built,
     scaled to those intensities and constant through the solve
     (``Refinement._run_stage``).
     """
     for h, model in enumerate(models):
         if previous is not None and previous[h].mode == model.mode:
             _carry_lebail(previous[h], model)
-        else:
-            table = mtable.tables[h]
-            model.lebail_update(table.decode(table.x0()),
-                                n_cycles=_pawley_seed_cycles(stage))
         model.build_pawley_restraint()
 
 

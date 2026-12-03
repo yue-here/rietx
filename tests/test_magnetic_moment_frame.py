@@ -192,7 +192,9 @@ def test_the_start_at_truth_control_is_unchanged(cw_declared):
     driver's +0.09520 are one minimum, their χ² equal to 4e-13 (WP-1938).
     """
     ref, result = _fit(cw_declared, 101.0,
-                       dataclasses.replace(PLAN_3, closing_window_tol=None))
+                       dataclasses.replace(PLAN_3, closing_window_tol=None,
+                                           # a precision check: the 1e-9 stop (WP-2317 R6)
+                                           shift_over_esd_tol=None))
     m_back, cell = _written_back(ref)
     np.testing.assert_allclose(m_back * [1.0, np.sign(m_back[1]), 1.0],
                                [2.49970, 0.09520, 2.49298], atol=2e-5)
@@ -371,7 +373,7 @@ def _two_site_table(beta, ties=False):
     from rietx.params.vector import AffineTie
 
     phase = _phase(beta)
-    phase.atoms.insert(1, _atom("Mn", "Mn", (0.5, 0.0, 0.5), 0.3,
+    phase.atoms.insert(1, _atom("Mn2", "Mn", (0.5, 0.0, 0.5), 0.3,
                                 Moment.from_values((1.0, 0.5, -2.0), "Mn2+", vary=True)))
     structure = rx.Structure(phases=[phase])
     instrument = rx.Instrument.constant_wavelength_neutron(2.4, fwhm_deg=0.25)
