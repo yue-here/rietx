@@ -1185,6 +1185,14 @@ def compile_tof_model(structure: Structure, instrument: Instrument,
              f"yet; they are a later rung of the time-of-flight track "
              f"(yue-here/rietx issue #193). Rietveld refinement against a "
              f"structure is what this build does.")
+    pawley_phases = [ph.name for ph in structure.phases
+                     if ph.intensities != "structure"]
+    _require(not pawley_phases,
+             f"compile_tof_model(): phase(s) {pawley_phases} declare "
+             f"intensities other than 'structure' (Pawley or extracted), which "
+             f"a time-of-flight bank does not "
+             f"implement yet (yue-here/rietx issue #193). Set them back to "
+             f"'structure' to refine them from their atoms.")
 
     src = instrument.source
     geom = instrument.geometry
