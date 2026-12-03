@@ -165,7 +165,8 @@ and the symbol's row at 4x below it.
   second parser is gone. Every place that draws a typeset symbol draws the same pixels as
   before: 37 symbol boxes at six places, screenshotted on the old and the new build, differ by
   0 px. The places still draw a symbol three different ways, which this WP measured and kept.
-  Those three questions (§ Questions for the maintainer) are now his, with pictures. Next: his
+  Those three questions (§ Questions for the maintainer) are now his, with pictures, on the
+  review page `docs/wp/2250-screenshots/README.md` (rows at device scale 2). Next: his
   answers; then one `.sg` component and stylesheet for every place, and `mergeItalics` and the
   frozen test copies deleted.
   - *Done*: corpus `tests/data/gui/space_group_symbols.json` from `tests/test_gui_space_groups.py`
@@ -176,7 +177,7 @@ and the symbol's row at 4x below it.
     three Parameters and Judge call sites are untouched, so no parallel WP's file is edited.
   - *Measured* (`[dev]` + playwright venv, cpython 3.12 arm64, macOS): vitest 74 files, 1107
     passed; svelte-check 514 files, 0 errors; `tests/test_gui_space_groups.py` 2 passed;
-    `tests/test_gui_dist.py` 16 passed; fast selection COUNTS; browser files BROWSER. Pixel
+    `tests/test_gui_dist.py` 16 passed; fast selection on cb6718910 16782 passed, 468 skipped, 31 xfailed (the two added tests 0.23 s); after merging `main`, vitest 74 files 1110 passed, svelte-check 514 files 0 errors, and every `tests/*_browser.py` file 203 passed, two files per command (`test_structure3d_browser`'s drawing check failed once beside `test_watch_browser` and passed alone, 8 of 8). Pixel
     comparison (scratch probe, real chromium, 1300 px wide, light theme): every `.sg` element
     0 px different, old dist against new. Two whole windows and four rows also differed, and
     the same files differ between two runs of the unchanged old dist (the Parameters window at
