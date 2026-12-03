@@ -5240,7 +5240,9 @@ class ParameterTable:
             vals.append(tuple(values[q] for q in zpaths[c:c + w]))
             c += w
         _, tan = zmatrix_points(refs, vals, tangents=True)
-        csc = self._reach.tocsc()
+        # **C**'s coefficients, not ``_reach``'s 0/1 pattern: a tie of slope 2 moves the
+        # stand-in twice as far as the image, which a pattern reads as the same
+        csc = self._C.tocsc()
         for t, path in enumerate(self.free_paths):
             sl = slice(csc.indptr[t], csc.indptr[t + 1])
             terms = [(col[self.entries[i].path], float(v))

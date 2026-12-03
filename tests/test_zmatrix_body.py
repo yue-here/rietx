@@ -539,6 +539,17 @@ def test_a_free_internal_may_not_part_an_image_standin_from_its_image():
     table = _table(s, [f"{B0}.zmatrix.1.r"])
     table.set_tie(f"{B0}.zmatrix.3.r", AffineTie.identity(f"{B0}.zmatrix.1.r"))
     table.refuse_free_internals()
+    # the tie's slope counts (Yue, round 3, item 1): the stand-in must move as far as
+    # the image, so a slope of 2 or 0.5 parts them and is refused, 1.0 is the identity
+    for slope in (2.0, 0.5):
+        table = _table(s, [f"{B0}.zmatrix.1.r"])
+        table.set_tie(f"{B0}.zmatrix.3.r",
+                      AffineTie(terms=((f"{B0}.zmatrix.1.r", slope),)))
+        with pytest.raises(ValueError, match=r"^RIGID_BODY_NOT_INVARIANT: .* line 3 \(dummy\)"):
+            table.refuse_free_internals()
+    table = _table(s, [f"{B0}.zmatrix.1.r"])
+    table.set_tie(f"{B0}.zmatrix.3.r", AffineTie(terms=((f"{B0}.zmatrix.1.r", 1.0),)))
+    table.refuse_free_internals()
 
 
 def test_the_refusals_run_at_stage_start_for_a_glob():

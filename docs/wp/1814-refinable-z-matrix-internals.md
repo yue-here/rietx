@@ -91,6 +91,22 @@ The proposal (#759 § 1), taken as the plan on 2026-10-16:
 
 ## Handover log
 
+### 2026-12-03 — review round 3 (Yue on #1665)
+
+*Ruled by Yue, 2026-12-02: the stored form accepted as built.* Each Z-matrix
+line names its atom by the atom's label. The fields are `RigidBody.zmatrix` and
+`RigidBody.zmatrix_origin`. The refinable paths are
+`phases.i.rigid_bodies.b.zmatrix.k.r`, `.angle` and `.dihedral`. Nothing in the
+code changes.
+
+Round 3's other items: the stand-in refusal reads **C**'s coefficients (it read
+`_reach`'s 0/1 pattern, so a tie of slope 2 or 0.5 passed), with the slope cases
+in the test; `SeriesResult.dihedral_paths` moved from `OTHER_RECORD_FIELDS` to a
+tier-1 row beside `angle_paths`; the release fragment says schema 0.63 and
+1.13.0; the skill-page copies were re-synced after the merge of `main`.
+Follow-up, ours: `RIGID_BODY_INERT_INTERNAL` reads the tangent at the anchor, so
+a direction dummy's `r` is refused at stage start (Yue's answer to question 1).
+
 ### 2026-12-01 — main merged; the two inherited entries answered
 
 `origin/main` (08a259d3, with 1813's #1610) is merged. The one conflict was

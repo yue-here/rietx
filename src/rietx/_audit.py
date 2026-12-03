@@ -567,7 +567,6 @@ OTHER_RECORD_FIELDS: frozenset[str] = frozenset({
     "rietx.schemas.sequential.SeriesEntry.status",
     "rietx.schemas.sequential.SeriesEntry.tree_id",
     "rietx.schemas.sequential.SeriesEntry.x",
-    "rietx.schemas.sequential.SeriesResult.dihedral_paths",
     "rietx.schemas.sequential.SeriesResult.atom_labels",
     "rietx.schemas.sequential.SeriesResult.backward",
     "rietx.schemas.sequential.SeriesResult.diagnostics",
@@ -3353,6 +3352,12 @@ ROWS: tuple[Row, ...] = (
                   "(sequential._angle_paths, #604). Moved from OTHER_RECORD_FIELDS, settled "
                   "by Claude 2026-11-21 on the generality judge's 2026-11-03 finding "
                   "(docs/milestones/generality.md § Decisions)")),
+    Row("rietx.schemas.sequential.SeriesResult.dihedral_paths", "action", tier=1,
+        ambiguity=1,
+        evidence=("arithmetic: a Z-matrix dihedral is compared across patterns modulo "
+                  "360 degrees (sequential._dihedral_paths, WP-1814); the sibling of "
+                  "angle_paths, ruled into ROWS 2026-11-21 (docs/milestones/generality.md "
+                  "§ Decisions)")),
     Row("rietx.schemas.sequential.SeriesResult.steps", "action", tier=1, ambiguity=3,
         evidence=("arithmetic: every refined path's step between consecutive accepted "
                   "patterns over the later fit's esd, largest first and no threshold "
