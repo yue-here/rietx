@@ -460,6 +460,12 @@
     font-size: var(--text);
   }
 
+  /* lines 1.5 times the size apart, VS Code's default on macOS and the
+     Console's (WP-2252) */
+  .editor :global(.cm-scroller) {
+    line-height: 1.5;
+  }
+
   .problems {
     flex: none;
     max-height: 22%;

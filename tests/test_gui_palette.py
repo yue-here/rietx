@@ -625,7 +625,9 @@ def test_the_filled_controls_ink_legibly_on_their_fill(theme):
 #: and the panel for all of them, and the hover ground for the ink a ghost
 #: button's label is set in.
 TEXT_ON = {ink: ("--bg", "--panel")
-           for ink in ("--muted", "--accent-ink", "--ok", "--warn", "--bad", "--code-string")}
+           for ink in ("--muted", "--accent-ink", "--ok", "--warn", "--bad", "--code-keyword",
+                       "--code-type", "--code-number", "--code-string", "--code-comment",
+                       "--code-variable")}
 TEXT_ON["--fg"] = ("--bg", "--panel", "--hover")
 
 
@@ -636,7 +638,8 @@ def test_every_text_colour_clears_aa_on_every_ground(theme):
     marks and sets no running words, clears 3:1 as a mark.
 
     `gui/STYLE.md` § Colour states it; before this WP only ink on the accent
-    fill was measured.  The weakest pair is `--ok` on the light page, 4.95:1.
+    fill was measured.  The weakest pair is `--code-type` on the light page,
+    4.52:1, a VS Code colour moved just far enough to clear it (WP-2252).
     A state colour on the hover ground would not clear it (`--ok` is 4.20:1
     there), so a hovered control keeps its label in the ink.
     """

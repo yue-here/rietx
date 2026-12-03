@@ -75,19 +75,6 @@ textarea::placeholder {
   color: var(--muted);
 }
 
-/* The Text tab's tokens are told apart by ink alone (WP-2252). `app.css`
-   sets keywords and the vary mark bold, and comments and flags italic, for
-   today's page: four styles more in one pane. */
-.tok-keyword,
-.tok-vary {
-  font-weight: 400;
-}
-
-.tok-comment,
-.tok-flag {
-  font-style: normal;
-}
-
 /* Buttons at the prototype's size: 30 px, at the words' size and weight, the
    filled primary at the weight of a label. The registers keep their meaning
    from app.css (one filled primary, every other action outlined); only the

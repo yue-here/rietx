@@ -105,10 +105,11 @@ SCHEMES: dict[str, str] = {"light": "light", "dark": "dark"}
 #: ``--line-strong`` (a control's border) and ``--hover`` (a hover ground).
 #: The site's other roles (a second ink, a faint ink, a tinted ground, an info
 #: state) wait for a reader: a token nothing reads is a name with no writer.
-#: ``--code-string`` is a string literal in code: the Console's (WP-2212; the
-#: maintainer accepted the drawn pair on 2026-11-21) and the Text tab's (his
-#: look of 2026-11-22), the one syntax colour the Console draws beyond its
-#: comments.
+#: The ``--code-*`` tokens colour code in the Text tab and the Console by VS
+#: Code's default themes, Default Light Modern and Default Dark Modern (the
+#: maintainer's ruling of 2026-12-03, WP-2252): one token per colour those
+#: themes give a scope, named for the scope.  :data:`NOTES` carries the source
+#: and the two light values moved to clear 4.5:1 on the page.
 TOKENS: dict[str, dict[str, str]] = {
     "light": {
         "--fg": "#1c1917",
@@ -123,7 +124,12 @@ TOKENS: dict[str, dict[str, str]] = {
         "--ok": "#2a7d2a",
         "--warn": "#7d5f00",
         "--bad": "#b4271f",
-        "--code-string": "#2f6f3e",
+        "--code-keyword": "#0000ff",
+        "--code-type": "#247d97",
+        "--code-number": "#048457",
+        "--code-string": "#a31515",
+        "--code-comment": "#008000",
+        "--code-variable": "#001080",
         "--plot-obs": "#1c1917",
         "--plot-calc": "#c65d0a",
         "--plot-bkg": "#b5793a",
@@ -154,7 +160,12 @@ TOKENS: dict[str, dict[str, str]] = {
         "--ok": "#5fd45f",
         "--warn": "#e3c25b",
         "--bad": "#ff8f86",
-        "--code-string": "#8fc79d",
+        "--code-keyword": "#569cd6",
+        "--code-type": "#4ec9b0",
+        "--code-number": "#b5cea8",
+        "--code-string": "#ce9178",
+        "--code-comment": "#6a9955",
+        "--code-variable": "#9cdcfe",
         "--plot-obs": "#d2c9bd",
         "--plot-calc": "#ff9d4d",
         "--plot-bkg": "#c99a6a",
@@ -226,6 +237,18 @@ PHASE_TOKENS: dict[str, str] = {
 #: them — the notes came out of ``app.css`` with WP-1429 and are emitted into
 #: the generated stylesheet, which is a file people read.
 NOTES: dict[str, str] = {
+    "--code-keyword": """Code in the Text tab and the Console, coloured as VS
+Code's default themes colour the same scope (WP-2252, the maintainer's ruling
+of 2026-12-03): Default Light Modern and Default Dark Modern take their token
+colours from Light+ and Dark+, read in `extensions/theme-defaults/themes/` of
+microsoft/vscode at ea1c06254.  A keyword or a language constant is blue, a
+Java annotation's type teal, a number green, a string red, a comment green and
+a variable navy or pale blue.  Every token keeps the normal weight and the
+upright style, as those themes do.  Two light values sat under 4.5:1 on
+`--bg` (the type teal `#267f99` and the number green `#098658`, 4.40:1 and
+4.41:1), so each is the nearest darker colour in OKLab that clears it, a
+lightness step of 0.005.  Plain text and operators keep `--fg`, the page's
+ink, where VS Code draws its own foreground.""",
     "--plot-obs": """The pattern plot's curves (WP-1029, redrawn in the site's
 palette by WP-2200): observed points in the ink, the calculated curve in the
 accent, the background dashed in the figures' brown, the difference in the

@@ -545,21 +545,26 @@ kbd {
 /* The `.rxt` highlighter (WP-1013).  Global rather than scoped to the panel
    because CodeMirror renders its document outside Svelte's component tree, so a
    `<style>` block's scoping hash never reaches these spans.  The names are
-   `lib/rxt.ts`'s token names, bound to lezer tags in `lib/editor.ts`; the colours
-   are the same custom properties every other surface uses, so the pane follows
-   the system theme with everything else. */
-.tok-keyword {
-  color: var(--accent-ink);
-  font-weight: 600;
+   `lib/rxt.ts`'s token names, bound to lezer tags in `lib/editor.ts`.  Each
+   takes the colour VS Code's default themes give the scope it plays, at the
+   normal weight and upright, as those themes draw every token (WP-2252, the
+   maintainer's ruling of 2026-12-03; `viz/theme.py` holds the values and their
+   source).  A line-opening keyword, a flag such as `locked` and an annotation
+   word such as `min` are the format's reserved words, so all three are a
+   keyword.  The vary mark `@` is a Java annotation's colour, a dot-path a
+   variable's, and an operator the ink. */
+.tok-keyword,
+.tok-annotation,
+.tok-flag {
+  color: var(--code-keyword);
 }
 
 .tok-vary {
-  color: var(--ok);
-  font-weight: 700;
+  color: var(--code-type);
 }
 
 .tok-number {
-  color: var(--fg);
+  color: var(--code-number);
 }
 
 .tok-string {
@@ -567,24 +572,14 @@ kbd {
 }
 
 .tok-comment {
-  color: var(--muted);
-  font-style: italic;
-}
-
-.tok-annotation {
-  color: var(--muted);
-}
-
-.tok-flag {
-  color: var(--muted);
-  font-style: italic;
-}
-
-.tok-operator {
-  color: var(--muted);
+  color: var(--code-comment);
 }
 
 .tok-path {
+  color: var(--code-variable);
+}
+
+.tok-operator {
   color: var(--fg);
 }
 
