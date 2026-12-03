@@ -76,8 +76,7 @@ from ..schemas.instrument import (
     Instrument,
     ProfileTOF,
 )
-from ..schemas.structure import (BANK_SIZE_UNITS, MOMENT_COMPONENTS,
-                                 SCAN_SIZE_UNITS, Structure)
+from ..schemas.structure import BANK_SIZE_UNITS, MOMENT_COMPONENTS, SCAN_SIZE_UNITS, Structure
 from .derived import DerivedBlock
 
 #: Dot-path suffix of a source line's wavelength row.  One authority for the
