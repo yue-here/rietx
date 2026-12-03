@@ -69,6 +69,10 @@ Conventions, each of which a caller can get wrong silently:
    that makes this global translation zero" (Perez-Mato 2010 p. 560;
    Orobengoa 2009 p. 831, YMnO₃).  The unweighted mean is removed for every
    child; for a non-polar one it is zero by symmetry.
+   The polar Γ irrep therefore has one mode fewer than AMPLIMODES lists
+   (BaTiO₃ Amm2: three GM4− modes here, four there, because its basis keeps
+   the translation, Orobengoa 2009 p. 822), so e(τ) is not comparable
+   component by component; A_τ agrees.
 
 4. **The basis is complete.**  Every irrep with a non-zero subduction
    frequency under H contributes, primary or secondary, Γ-point ones included
