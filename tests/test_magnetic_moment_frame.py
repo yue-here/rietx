@@ -256,10 +256,10 @@ def cw_seed11():
     return instrument, data, scale
 
 
-#: the zeroed azimuth's standard error on ``cw_seed11``, read from its profile
-#: interval (±0.108 rad at 95 %, 2026-11-20, darwin/arm64): the scale the
-#: residual azimuth is printed against, not asserted, since the row runs
-#: without intervals
+#: σ_φ, the zeroed azimuth's standard error on ``cw_seed11``, read from its
+#: profile interval (±0.108 rad at 95 %, 2026-11-20, darwin/arm64).  A named
+#: constant because a zeroed angle has no esd and the row runs without
+#: intervals (D72, 2026-12-03)
 AZIMUTH_SIGMA = 0.055
 
 
@@ -269,83 +269,50 @@ def test_a_minimum_on_the_symmetric_direction_is_not_pushed_off(cw_seed11, beta0
 
     On noise seed 11 the minimum is at φ = 0 itself, so the forward
     difference the rule hands an angle on the floor must not walk a fit off
-    it.  Each fit is compared with the forward-difference fit
-    (``moment_grad_supported`` forced off, every moment column by the peak
-    chain): χ² no more than 1e-5 relative above it, |m| within 6e-2 of its
-    esd, and the azimuth zeroed by the stationary-angle test in both.  Both
-    arms stop on the shift test (WP-2317 R6), so the bars are ten times the
-    largest spread measured between them on main at ``67c4c2668``, rounded
-    up (9.2e-7 relative in χ² and 5.6e-3 esd in |m|, both from 103.0°,
-    2026-11-29, darwin/arm64; the 101.1° and 101.5° starts agree to 1e-13 and
-    6e-8 esd; Linux not measured), one-sided in χ² because a push off a
-    minimum can only raise it.  The earlier bars, 5e-8 and 1.5e-3, were ten
-    times the spread on CI before #1890 changed when a fit stops.  Both bars
-    sit under the stop's own precision, P·t² = 0.12 in χ² (12 free
-    parameters, SHIFT_OVER_ESD_TOL 0.1) against 0.036 for the χ² bar here
-    (total χ² 3582), and t = 0.1 esd in |m| against 6e-2.
-    Which reading the 103.0° spread is: both arms stopping at different
-    points along a flat azimuth, not the rule pushing a fit off the direction.
-    Re-run at the solver's own 1e-9 stop (``shift_over_esd_tol=None``), the
-    rule arm sits 1e-4 rad from φ = 0 at 103.0° and at φ = 0 at 101.5°, where
-    the forward-difference arm is the one 2.4e-2 rad off (χ² 5e-6 above the
-    rule arm, |m| 3.5e-2 esd off it).  The row therefore no longer tells a
-    forward-difference push of 1.1e-2 rad (0.2σ_φ: χ² 3.5e-7 above, |m|
-    4.5e-3 esd off; 2.0e-2 rad: 2.1e-6, 1.5e-2) from a stop's own wander by
-    its χ² and |m| alone, as it did at the old bars: a held angle is not
-    zeroed, so that plant still fails the zeroed assert, with the full
-    message.  The χ² bar is on χ², not χ²_red, so an arm with one parameter
-    fewer is compared on the same footing.  Neither arm lands on φ = 0 to
-    round-off, and neither did before.  A zeroed angle has no esd, so the residual is read against
-    its profile interval, ±0.108 rad at 95 % (σ_φ ≈ 0.055 rad), and printed
-    as that fraction, not asserted: from 103.0° it is 3.0e-4 rad (0.005σ_φ)
-    here against 1.2e-4 rad (0.002σ_φ) for the forward difference, and under
-    1e-6 rad from 101.1° and 101.5° in both (2026-11-20, darwin/arm64).
+    it.  At the solver's 1e-9 stop (``shift_over_esd_tol=None``) the rule
+    arm's own azimuth stays within 0.1 σ_φ of φ = 0.  The bar is the stop's
+    own promise, every parameter within 0.1 esd of where it stops (DESIGN
+    Rule 5, arithmetic accuracy), so it needs no second fit: the
+    forward-difference arm (``moment_grad_supported`` forced off) is printed
+    beside it, not asserted.  Measured: |φ| ≤ 9.9e-5 rad from all three
+    starts (2026-12-03, darwin/arm64, Python 3.12 and 3.14); a held push of
+    1.1e-2 rad (0.2 σ_φ) fails it.
     """
     from rietx.model.forward import CompiledModel
+
+    plan = dataclasses.replace(PLAN_3, shift_over_esd_tol=None)
 
     def arm(exact):
         real = CompiledModel.moment_grad_supported
         if not exact:
             CompiledModel.moment_grad_supported = lambda self, ip: False
         try:
-            ref, result = _fit(cw_seed11, beta0, PLAN_3)
+            ref, result = _fit(cw_seed11, beta0, plan)
         finally:
             CompiledModel.moment_grad_supported = real
-        m_back, cell = _written_back(ref)
-        row = ref.report().magnetic[0]
         # every entry, so the row still reports an azimuth no stage freed
-        azimuth = next(p for p in ref.parameters()
+        azimuth = next(p.value for p in ref.parameters()
                        if p.path == "phases.0.atoms.0.moment.dof2")
         zeroed = {q for st in result.stages
                   for t in (st.moment_angle_tests or []) if t.zeroed
                   for q in t.paths}
-        return (result, moment_magnitude(m_back, cell), row.magnitude_esd,
-                azimuth, zeroed)
+        return result, azimuth, zeroed
 
     a, b = arm(True), arm(False)
-
-    def total(result):
+    lines = [f"β₀ {beta0}, 1e-9 stop"]
+    for name, (result, azimuth, zeroed) in (("rule", a), ("forward difference", b)):
         st = result.statistics
-        return st.chi2 * (st.n_points - st.n_free_parameters)
-
-    lines = [f"β₀ {beta0}"]
-    for name, (result, m, esd, azimuth, zeroed) in (("rule", a), ("forward difference", b)):
-        esd_s = f"{esd:.2e}" if esd is not None else "None"
         lines.append(f"{name}: {result.status}, zeroed {sorted(zeroed)}, "
-                     f"χ²_red {result.statistics.chi2:.12f}, |m| {m:.7f} (esd {esd_s}), "
-                     f"azimuth {azimuth.value:+.3e} rad = "
-                     f"{azimuth.value / AZIMUTH_SIGMA:+.4f} σ_φ")
-    rel = (total(a[0]) - total(b[0])) / total(b[0])
-    dm = abs(a[1] - b[1]) / b[2] if b[2] else float("nan")
-    lines.append(f"χ² rule above forward difference {rel:+.2e} relative (bar 1e-5), "
-                 f"|Δm| {dm:.2e} esd (bar 6e-2)")
+                     f"χ² {st.chi2 * (st.n_points - st.n_free_parameters):.9f}, "
+                     f"azimuth {azimuth:+.3e} rad = {azimuth / AZIMUTH_SIGMA:+.4f} σ_φ")
+    lines.append(f"bar: |φ_rule| < 0.1 σ_φ = {0.1 * AZIMUTH_SIGMA:.1e} rad")
     message = "\n".join(lines)
     print(message)
-    for result, _m, _esd, _azimuth, zeroed in (a, b):
+    for result, _azimuth, _zeroed in (a, b):
         assert result.status == "converged", message
+    assert abs(a[1]) < 0.1 * AZIMUTH_SIGMA, message
+    for _result, _azimuth, zeroed in (a, b):
         assert "phases.0.atoms.0.moment.dof2" in zeroed, message
-    assert rel < 1e-5, message
-    assert dm < 6e-2, message
 
 
 # --------------------------------------------------------------------------
