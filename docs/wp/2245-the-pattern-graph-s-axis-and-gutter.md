@@ -1,6 +1,6 @@
 # WP-2245 — the Pattern graph's empty difference axis and its blank right margin
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-02 — the legend lies on the plot and the √ foot reads 0 (PR #1946); question 3, where the phase labels sit, waits on the maintainer
+Milestone: gui-overhaul · Status: 🔄 2026-12-03 — the phase labels sit in the left margin (PR #1976); task 5, drawing ways to shrink the legend further, is next
 Depends on: —
 Priority: P3 2026-11-24 — two defects on the graph every refinement opens on
 
@@ -65,11 +65,15 @@ No open WP owned the graph: WP-2216 built it and is closed, and the open GUI WPs
 - [x] 6. Question 2 as ruled: label the foot 0. Change `decadeSplits` in both copies of
   `rxplot.mjs`, with a browser case for the foot label. Only the GUI's copy has `decadeSplits`:
   today's copy takes `sqrtSplits`, whose foot already reads 0 (2026-12-02).
+- [x] 7. Question 3 as ruled: each phase's label moves into the plot's left margin at its row's
+  height, cut to the margin's width, with its whole name on hover and on keyboard focus. Check
+  it with real clicks, hover and Tab in a browser at one and at three phases with long names,
+  and put before and after pictures on the WP's review page.
 
 ## Questions
 
-For the maintainer, not settled here. Questions 1 and 2 are ruled (§ Rulings). Question 3 is
-open.
+For the maintainer, not settled here. Questions 1 to 3 are ruled (§ Rulings). The smaller
+choices under question 3 stay open.
 
 1. **The gutter beside a lone label.** Before a fit, and through the series workflow, the
    gutter holds only "Observed", so 112 px of the pane stays blank beside the plot: 18 % of a
@@ -78,7 +82,7 @@ open.
 2. **The √ axis's floor label.** The √ axis labels 1 at its foot, where the value is all but
    zero, and skips 2 to 200 when the pattern reaches 10⁵ counts, so the foot reads "500, 1".
    Options: keep the prototype's rule; or label the foot 0.
-3. **Where the phase labels sit on the plot** (open, 2026-12-02). The legend now lies on the
+3. **Where the phase labels sit on the plot** (asked 2026-12-02, ruled the same day). The legend now lies on the
    plot at every width. The curves' labels sit in one key at the main pane's top right. Each
    phase's label sits at the left end of its own row of reflection ticks, on the plot's ground
    at 85 % opacity, so a row is still told apart by where it is. The label covers that row's
@@ -93,16 +97,16 @@ open.
      tick is covered, and a row is matched by colour and order rather than by place;
    - put the label at the right end of each row, where it covers the high-angle ticks instead.
 
-   Smaller visual choices left open in the build: the key keeps a blank row for the Preview
+   Smaller visual choices left open in the build, which the ruling did not cover: the key keeps a blank row for the Preview
    label, so a preview arriving moves no label, and inside a box that row reads as a gap; the
    key's corner (top right) and its see-through ground; and whether a wide pane brings the
    gutter back, since question 1's ruling said "below some pane width" and the restatement of
    2026-12-02 said the legend goes onto the plot without one. The key holds one width, 112 px,
    whatever it lists, so a compared node's longer name arriving moves no label in it. The
    Difference label moved into the key: in the gutter it sat beside its own pane, centred on
-   the trace's zero line (the maintainer's look of 2026-11-21, item 2). And a label on the
-   plot takes the pointer it covers, so a drag, a wheel zoom or a peak click starting under
-   the key or a phase label does nothing.
+   the trace's zero line (the maintainer's look of 2026-11-21, item 2). And the key takes the
+   pointer it covers, so a drag, a wheel zoom or a peak click starting under it does nothing.
+   The phase labels no longer do, since they left the plot.
 
 ### Rulings
 
@@ -116,6 +120,12 @@ open.
 - **Question 2, 2026-12-01, the maintainer: label the foot 0** (ruled by Yue 2026-12-01 (chat),
   after the practice brief below). Keeping the prototype's 1 at the foot was the other option.
   Grounds: every program and library read labels the foot of a √ axis 0. Task 6 carries it.
+- **Question 3, 2026-12-02, the maintainer: the phase labels go in the left margin** (ruled by
+  Yue 2026-12-02). His words: "The legend on the plot is good. However, the tickmark
+  label can't overlay the tick marks. maybe it can go in the left margin and be condensed or
+  abbreviated to the size of the margin. On hover or something, it can then show what it is if
+  people want to know." The other options were to keep the labels at each row's left end, list
+  the phases in the key, or put the labels at each row's right end. Task 7 carries it.
 
 ### Question 2's practice brief (ruled 2026-12-01; practice survey 2026-12-01)
 
@@ -161,6 +171,83 @@ node --test tests/rxplot.test.mjs tests/watch_core.test.mjs tests/compare_core.t
 WP-2216 (the Pattern graph at `/next`), WP-1461 (the chart module), WP-2243's look of 2026-11-23.
 
 ## Handover log
+
+- **2026-12-03** — the phase labels move into the left margin (PR #1976)
+
+  Each phase's label on the Pattern graph now sits in the plot's left margin, beside its own
+  row of reflection ticks, so no label covers a tick. Yue ruled this on 2026-12-02 (§ Rulings,
+  question 3). The margin is 64 px wide, so a long name is cut with an ellipsis to fit it
+  ("Lanthanum hexaboride (SRM 660c)" reads "Lantha…"). Hovering a label, or reaching it with
+  Tab, shows the whole name in a tip. A click on the label still hides and shows its ticks.
+  The review page with before and after pictures is `docs/wp/2245-screenshots/README.md`.
+
+  *Done.*
+
+  - `Pattern.svelte`: a phase label is placed at `left: 0` with the margin's measured width
+    (the plot's left edge less `ROW_GAP` = 4 px), right-aligned, and as tall as its row up to
+    20 px, so three rows' labels do not overlap. It carries no symbol, which leaves the text
+    the margin's whole width. The see-through ground is gone, since the label no longer sits
+    on the plot. Its `title` gave way to a tip (`rowTip`, `#row-tip`): the whole name and
+    "Click to hide its reflection ticks" (or show), at once on focus and after 0.45 s of
+    hover, the axis hints' delay. The label is described by the tip while it shows.
+  - Shortening: CSS's end ellipsis at the measured width. The model has no short name for a
+    phase (`Phase` carries `name` alone), so truncation was the plainest rule.
+  - `gui/STYLE.md` § Plots: the legend rule names the margin, the ellipsis, the missing symbol
+    and the tip, citing the ruling.
+  - Tests in `tests/test_gui_layout_browser.py`: `test_each_phase_label_sits_on_its_own_row_of_ticks`
+    became `test_each_phase_label_sits_in_the_margin_by_its_row_of_ticks` (one phase, drawn
+    whole), and `test_a_long_phase_name_is_cut_to_the_margin_and_shown_whole_on_hover_and_focus`
+    is new (three phases under long names; a real hover, Tab presses and a real click). Both
+    failed on main's `Pattern.svelte` (rebuilt in place and restored): the labels sat at
+    84-196 px, inside the plot, which starts at 80 px.
+  - Task 5 was left: its design is not ruled, since it asks for drawn options first.
+  - `/code-review high --fix` found seven things, five taken: the tip is placed from the
+    layout, so a resize moves it with its label; a mouse click waits for the hover delay, and
+    only keyboard focus (`:focus-visible`) shows it at once; Escape hides it (the long-name
+    test presses it); the teardown clears both tip timers; the key's symbol lost its dead
+    phase branches. Declined: `flex-basis: 0` on the cut name, since `min-width: 0` already
+    cuts it and the test measures the cut; and the tip's "Click to …" wording for a keyboard
+    user, which matches the axis tips' "Click to choose …". The axis tips share the Escape
+    gap and were left alone.
+
+  *Measured* (`.venv` `[dev]` plus playwright, macOS arm64, Python 3.12, node v24.22.1; load
+  average about 23 from other sessions).
+
+  - vitest 73 files, 1105 tests passed. A first run had one failure in `App.test.ts` (the old
+    page's text pane, which this change does not touch); that file passed 222 of 222 alone,
+    and the whole run passed after. svelte-check 512 files, 0 errors. `node --test` over
+    `rxplot`, `watch_core` and `compare_core`, 77 passed. The dist rebuilt to no diff.
+  - Every `tests/*_browser.py` file, `-n 4 --dist loadgroup`: 204 passed. This branch adds
+    one browser case and renames one.
+  - After the review's fixes: `test_gui_layout_browser.py` and `test_gui_dist.py`, 78 passed;
+    vitest over `src/next`, 287 passed; svelte-check 0 errors; the dist rebuilt to no diff.
+  - The GUI's python tests and `test_docs_consistency.py` (`test_gui_*.py` less the browser
+    files, `-m "not slow"`): 456 passed, 1 skipped.
+  - The CI lint job's steps run locally: ruff, ruff format on the tutorials,
+    `rulebook_limits`, `skill_caps`, `audit_delta`, `tests.reader_output`, all exit 0; Vale 0
+    errors (295 warnings, none on a file this branch touches); `test_vale.py` 21 passed. The
+    fast and full suites were not run: the change is the GUI's drawing alone.
+  - The margin measured 64 px at 1000 and 1440 px windows (plot area from 80 px, the host
+    from 16 px). A label takes 60 px, which holds "Lantha…", "Cerium …" and "Silicon (…".
+    The nac example's two names, "1000236" and "CaF2", fit whole.
+
+  *Screenshots*: `docs/wp/2245-screenshots/` (light crops before and after; dark crops and
+  whole windows under a fold), made by `probe.py` in the runner's scratch directory
+  (`~/.cache/ghostshift/rietx/wp-2245/r2/`).
+
+  *Gotchas.* A project shows reflection ticks only after a fit, so a test of the phase labels
+  runs a stage first. The phase name is the only name a phase has, so any shorter form is a
+  cut of it.
+
+  *Generality.* Not dispatched: no change to `_audit.py`, and no threshold, fallback chain or
+  data correction. The rules added are about drawing.
+
+  Next: Yue looks at the review page's four small choices (how a name is shortened, no
+  symbol, right alignment, the tip). Then a session draws task 5's options for shrinking the
+  legend further, each keeping every phase's tick row easy to tell apart, and brings them to
+  Yue. The smaller choices under question 3 (the key's blank Preview row, its corner and
+  ground, whether a wide pane brings the gutter back) go with them. With task 5 ruled and
+  built, this WP closes.
 
 - **2026-12-02** — the legend lies on the plot, and the √ axis's foot reads 0 (PR #1946)
 
