@@ -33,6 +33,7 @@ from contextvars import ContextVar
 import numpy as np
 
 from ..schemas.indexing import _MODE_NAMES
+from ..schemas.results import require_two_theta_grid
 from .plots import PALETTES, _palette
 
 # The roles, in PALETTES per ground: ``index_obs`` and ``index_calc`` for
@@ -344,18 +345,24 @@ def plot_validation(validation, result=None, *, path: str | None = None,
     """
     hue = _palette(style)
     plt = _pyplot()
-    absent = np.asarray(validation.predicted_but_absent_two_theta,
+    # a check that did not run carries None, drawn as no marks and counted as
+    # "not checked" rather than as 0 (WP-2329)
+    absent = np.asarray(validation.predicted_but_absent_two_theta or [],
                         dtype=np.float64)
-    unmatched = np.asarray(validation.unmatched_observed_two_theta,
+    unmatched = np.asarray(validation.unmatched_observed_two_theta or [],
                            dtype=np.float64)
 
     if result is None:
         with _context(plt, style):
             fig, ax = plt.subplots(figsize=(11, 3.2), dpi=dpi, FigureClass=_figure_class())
             ax.vlines(absent, 0.0, 1.0, lw=1.0, color=hue["absent"],
-                      label=f"predicted but absent ({len(absent)})")
+                      label=("predicted but absent ("
+                             + _count(validation, validation.predicted_but_absent_two_theta,
+                                      validation.predicted_but_absent) + ")"))
             ax.vlines(unmatched, -1.0, 0.0, lw=1.0, color=hue["unmatched"],
-                      label=f"unmatched observed ({len(unmatched)})")
+                      label=("unmatched observed ("
+                             + _count(validation, validation.unmatched_observed_two_theta,
+                                      validation.unmatched_observed) + ")"))
             ax.set_yticks([])
             ax.set_xlabel(r"2$\theta$ (deg)")
             ax.legend(loc="upper right", fontsize=8, frameon=False)
@@ -365,7 +372,7 @@ def plot_validation(validation, result=None, *, path: str | None = None,
                 fig.savefig(path)
         return _handed_back(fig, style)
 
-    tt = np.asarray(result.two_theta)
+    tt = require_two_theta_grid(result, "plot_validation()")
     y_obs = np.asarray(result.y_obs)
     y_calc = np.asarray(result.y_calc)
     y_bkg = np.asarray(result.y_background)
@@ -512,12 +519,35 @@ def _compose_indexing(result, peaks, *, data, instrument, candidate, n,
     return figures
 
 
+def _check_ran(validation) -> bool:
+    """Whether the check counted anything: ``None`` counts since 0.63, and a
+    ``failed`` status on a record written before, which carries 0 (WP-2329)."""
+    return validation.predicted_but_absent is not None and validation.status != "failed"
+
+
+def _count(validation, values, count) -> str:
+    """How many marks a detector found, or that the check did not run.
+
+    The list when it is recorded, else the count beside it, so a record
+    carrying a count and no positions does not read as unchecked."""
+    if not _check_ran(validation):
+        return "not checked"
+    if values is not None:
+        return str(len(values))
+    return "not checked" if count is None else str(count)
+
+
 def _validation_title(validation) -> str:
-    return (f"{_MODE_NAMES[validation.mode]} validation of {validation.space_group}: "
-            f"Rwp={validation.rwp:.4f}, GoF={validation.gof:.2f}, "
+    head = f"{_MODE_NAMES[validation.mode]} validation of {validation.space_group}: "
+    if not _check_ran(validation):
+        # a check that did not run has no Rwp to quote (its rwp is the inf
+        # sentinel) and counted nothing (WP-2329)
+        return f"{head}absences not checked  [{validation.status}]"
+    unmatched = ("" if validation.unmatched_observed is None
+                 else f", {validation.unmatched_observed} unmatched observed")
+    return (f"{head}Rwp={validation.rwp:.4f}, GoF={validation.gof:.2f}, "
             f"{validation.predicted_but_absent}/{validation.n_reflections} "
-            f"predicted but absent, {validation.unmatched_observed} unmatched "
-            f"observed  [{validation.status}]")
+            f"predicted but absent{unmatched}  [{validation.status}]")
 
 
 __all__ = ["CANDIDATE_COLORS", "plot_candidates", "plot_indexing",

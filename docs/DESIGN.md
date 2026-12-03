@@ -309,7 +309,7 @@ exact map in `decode`** converges in one solve of 6–8 TRF iterations to the sa
 (≤ 4e‑8 Å apart), commits a structure rigid to 1e‑15 Å, and needs **no new Jacobian
 branch**: a body column takes `_peak_chain_column`, which differences θ *through*
 `decode`, so the data‑row column is exact at every iteration (8e‑11 relative against the
-whole‑model FD; `_STRUCTURAL_PATH` never matches a body path, `_structural_column` is
+whole‑model FD; `_STRUCTURAL_PATH` never matches a body path, so the structural branch is
 never entered). The derived block is therefore the seam, and "constant during a run"
 narrows to the affine rows.
 
@@ -447,7 +447,9 @@ exact-input-equality hit survives (WP-0605).
 Two-stage default: (1) diagnostics on the raw pattern → structured object an
 agent can reason over; (2) robust estimate via arPLS (default) / iarPLS
 (amorphous hump) / SNIP (dense patterns), λ auto-selected; then either hold
-the estimate additively + small Chebyshev correction (v0.1 behavior) or —
+the estimate additively + small Chebyshev correction (v0.1 behavior; not
+recommended since 2026-11 for any held estimate; a held SNIP curve is the
+measured case and biases Biso, #1569) or —
 the v0.2 default — co-refine a **penalized P-spline** whose 2nd-difference
 smoothness penalty rides as extra residual rows: linear, differentiable,
 esd-propagating, and physically unable to absorb broad Bragg intensity (the

@@ -48,6 +48,7 @@ from .model.forward import (
 from .model.microstructure import floored_paths, microstructure_table
 from .optimize.blocked import BlockJacobian
 from .optimize.cancel import RefinementCancelled
+from .optimize.identifiability import soft_modes, top_correlations
 from .optimize.least_squares import (
     DEFAULT_SOLVER,
     SOLVERS,
@@ -63,6 +64,7 @@ from .optimize.least_squares import (
 from .optimize.statistics import (
     background_absorption,
     compute_statistics,
+    extra_peak_absorption,
     roughness_absorption,
 )
 from .params.multi import (
@@ -131,7 +133,6 @@ from .refine import (
     _parameter_row,
     _parent_strain_held_diagnostics,
     _pawley_off_data_diagnostics,
-    _pawley_seed_cycles,
     _pawley_unresolved_diagnostics,
     _peak_columns_flat_at_answer,
     _peak_only_instrument_path,
@@ -139,6 +140,7 @@ from .refine import (
     _phase_support_diagnostics,
     _quantify_phases,
     _radiation,
+    _range_text,
     _reader_diagnostics,
     _refuse_without_phases,
     _reported_support_sigma,
@@ -170,7 +172,7 @@ from .refine import (
 )
 from .report.magnetic import moment_angle_stationary_diagnostics
 from .report.schemas import THRESHOLDS_VERSION
-from .schemas.common import Diagnostic, Parameter, Provenance, check_mode
+from .schemas.common import Diagnostic, Parameter, Provenance, check_mode, phase_modes
 from .schemas.instrument import Instrument
 from .schemas.parametric import (
     CoordinateTable,
@@ -1686,6 +1688,7 @@ class MultiHistogramRefinement:
             reach = table.entry_reach()
             owned = table.body_rows()
             origin = table.origin_holds
+            carried = table.parent_cell_rows()
             for e in table.entries:
                 path = mt.row_path(h, e)
                 if path in seen:
@@ -1699,7 +1702,7 @@ class MultiHistogramRefinement:
                 rows.append(_parameter_row(
                     e, tie=tie, esd=esd.get(path), mode=mode,
                     blocked=blocked, reach=reach, owned=owned, origin=origin,
-                    path=path, lo=lo, hi=hi))
+                    carried=carried, path=path, lo=lo, hi=hi))
         return rows
 
     # ------------------------------------------------------------------
@@ -1745,6 +1748,24 @@ class MultiHistogramRefinement:
         """
         check_mode(mode)
         _refuse_without_phases(self.mtable.structures[0], "refine_multi")
+        # WP-2321: a Pawley phase beside Rietveld phases is wired for one
+        # pattern; the joint path keys its Pawley block on the fit's mode
+        mixed = sorted({ph.name for s in self.mtable.structures for ph in s.phases
+                        if ph.intensities == "pawley"})
+        if mixed and mode == "rietveld":
+            raise NotImplementedError(
+                f"phase(s) {mixed} declare intensities='pawley', which a joint "
+                "fit does not honour beside Rietveld phases yet. Fit each pattern "
+                "with Refinement.fit, or fit every phase by Pawley with "
+                "mode='pawley'.")
+        held = sorted({ph.name for s in self.mtable.structures for ph in s.phases
+                       if ph.intensities == "extracted"})
+        if held:
+            raise NotImplementedError(
+                f"phase(s) {held} declare intensities='extracted', which a joint "
+                "fit does not honour yet. Fit each pattern with Refinement.fit.")
+        for s in self.mtable.structures:
+            phase_modes(s, mode)          # a Pawley phase in a Le Bail fit raises
         data = list(data)
         n = self.n_histograms
         if len(data) != n:
@@ -1857,10 +1878,11 @@ class MultiHistogramRefinement:
         quotes the same size.  The separability caveat beside it is the
         report's own, from this histogram's 2θ range.
 
-        The background section reads this histogram's own absorption screen.
-        The identifiability section has no correlation, soft-mode or
-        exchangeability table, because the joint path does not run those
-        screens.
+        The background section reads this histogram's own absorption screen,
+        and its declared peaks are screened on its own rows.  The
+        identifiability section quotes the joint matrix's worst correlations
+        and softest modes, the fit's, in every histogram's report (WP-2028);
+        it has no exchangeability table, which the joint path does not run.
 
         The report reads the result's curves and models, which come from a
         compile at the answer (:meth:`_final_compiles`, WP-1421), as a single
@@ -2022,9 +2044,12 @@ class MultiHistogramRefinement:
         n_stages = len(stages)
         # what an earlier stage left free: the aperture lift's gate (WP-1955)
         refined_before: set[str] = set()
-        for index, (stage, ftol, window_tol) in enumerate(
-                zip(stages, plan.stage_ftols(), plan.stage_window_tols(),
-                    strict=True), start=1):
+        for index, (stage, ftol, shift_tol, window_tol) in enumerate(
+                zip(stages, plan.stage_ftols(),
+                    # only the LM driver runs the shift test (WP-2317 R6)
+                    plan.stage_shift_tols() if self._solver == "lm"
+                    else [None] * len(stages),
+                    plan.stage_window_tols(), strict=True), start=1):
             with self._abandon_on_cancel(cancel, stage.name, stage_results, stream):
                 freed = self.mtable.set_vary(stage.turn_on, True)
                 # what the glob matched and a hold refused (WP-1435): here only
@@ -2121,10 +2146,13 @@ class MultiHistogramRefinement:
                         self.mtable.tables, orbit_splits, strict=True)]
                 self.mtable.push_moment_frames(models)
                 if mode == "pawley":
-                    _seed_joint_pawley(models, previous, self.mtable, stage)
+                    _seed_joint_pawley(models, previous)
                 pawley_start = ([None if m.pawley is None else m.pawley_x0()
                                  for m in models] if mode == "pawley" else None)
                 stage_ftol = {} if ftol is None else {"ftol": ftol}
+                # the shift test (WP-2317 R6), on the joint columns
+                if shift_tol is not None:
+                    stage_ftol["shift_tol"] = shift_tol
                 # A phase the data cannot see is flat here too (WP-1301), and
                 # each entry is judged where it lives (``_unseen``, WP-1325): a
                 # shared cell only when no histogram sees the phase, the rule
@@ -2388,6 +2416,7 @@ class MultiHistogramRefinement:
                     n_degenerate_cell_probes=outcome.n_degenerate_cell_probes,
                     n_lapack_fallbacks=outcome.n_lapack_fallbacks,
                     ftol=ftol, window_area_tol=window_tol,
+                    shift_over_esd_tol=shift_tol,
                     held=held, released=released,
                     held_reach={c: v for c, v in held_reach.items() if c in still},
                     scale_b_held=dict(scale_b_held),
@@ -2564,6 +2593,7 @@ class MultiHistogramRefinement:
         histograms: list[HistogramResult] = []
         top_bg: list[GuardFinding] = []
         absorption_table: dict[str, float] = {}
+        peak_table: dict[str, float] = {}
         joint_unmeasured = _joint_unmeasured_phases(models, mt, stage_results)
         for h in range(n):
             table = mt.tables[h]
@@ -2610,6 +2640,13 @@ class MultiHistogramRefinement:
                 # below (``Identifiability``'s rule), scoped like them
                 absorption_table.update(
                     {f"hist.{h}.{p}": r2 for p, r2 in screened.items()})
+                # the declared-peak screen on the same rows (WP-2028, #1205's
+                # ruling): a declared peak is one instrument's, so it is
+                # screened where it lives, scoped like the background's
+                peak_table.update(
+                    {f"hist.{h}.{p}": r2 for p, r2 in extra_peak_absorption(
+                        jh, table.free_paths,
+                        model.peak_component_prefixes()).items()})
                 for path, r2 in sorted(screened.items(), key=lambda kv: -kv[1]):
                     if r2 > BACKGROUND_ABSORPTION_GUARD:
                         # ``hist.h.<path>`` is this surface's own addressing —
@@ -2843,7 +2880,7 @@ class MultiHistogramRefinement:
         per_lines = np.array([m.phase_line_counts() for m in models])
         diagnostics = diagnostics + _phase_support_diagnostics(
             per_support.max(axis=0), per_lines.sum(axis=0),
-            (min(m.tt_min for m in models), max(m.tt_max for m in models)),
+            _range_text(*models),
             [_unscoped(p) for p in mt.free_paths],
             self.mtable.structures[0], stage_results,
             basis=("against the counting noise, in the histogram that shows it "
@@ -2908,8 +2945,8 @@ class MultiHistogramRefinement:
             # each histogram's background screen, ``hist.<h>.``-scoped, so
             # ``for_histogram`` hands a report its own (WP-1341); ``None``
             # where nothing was screened, the single fit's empty state
-            identifiability=(Identifiability(background_absorption=absorption_table)
-                             if absorption_table else None),
+            identifiability=_joint_identifiability(
+                outcome, mt.free_paths, absorption_table, peak_table),
             # the declared coefficients in user units at the reference, read
             # off histogram 0's slice of the joint covariance (a coefficient
             # is shared, so its marginal is the joint one), and each equation with
@@ -3166,23 +3203,57 @@ def _joint_mode_fixed(mtable, mode: str) -> list[str]:
             if mode_fixed_column([_unscoped(q) for q in reach.get(c, [c])], mode)]
 
 
-def _seed_joint_pawley(models, previous, mtable, stage) -> None:
+def _seed_joint_pawley(models, previous) -> None:
     """Each histogram's Pawley block at a stage's start: the single runner's.
 
     Carried by (hkl, m) from the previous stage's compile of the same
-    histogram, or, on the first stage, seeded by a short Le Bail partition
-    (``_pawley_seed_cycles``); then the equal-split and ridge rows are built,
+    histogram, or, on the first stage, left at the compile's flat start
+    (WP-2062); then the equal-split and ridge rows are built,
     scaled to those intensities and constant through the solve
     (``Refinement._run_stage``).
     """
     for h, model in enumerate(models):
         if previous is not None and previous[h].mode == model.mode:
             _carry_lebail(previous[h], model)
-        else:
-            table = mtable.tables[h]
-            model.lebail_update(table.decode(table.x0()),
-                                n_cycles=_pawley_seed_cycles(stage))
         model.build_pawley_restraint()
+
+
+def _joint_identifiability(outcome, free: list[str],
+                           background: dict[str, float],
+                           peaks: dict[str, float]) -> Identifiability | None:
+    """The joint result's identifiability carrier (WP-1341, WP-2028).
+
+    The two screens each histogram runs on its own rows, ``background`` and
+    ``peaks``, keyed ``hist.<h>.``, beside the parameter-space tables
+    ``check_guards`` measures after its loop, asked here of the **joint**
+    matrix, since that is what was solved (#1205's ruling): the worst |ρ|
+    pairs of the joint correlation, which ``HIGH_CORRELATION`` thresholds,
+    and the softest modes of the joint unit-column normal matrix, named by
+    the joint paths (shared bare, a histogram's own ``hist.<h>.``).  A mode
+    can then mix a shared B with each pattern's scale, which no histogram's
+    own rows can show.  The single fit's held-parameter exchangeability scan
+    is not run: the ruling named the two tables, and the scan re-compiles a
+    model, which a joint fit has one of per histogram.
+
+    ``None`` where nothing was measured, the single fit's empty state.
+    """
+    top: list = []
+    modes: list = []
+    if outcome.correlation is not None and len(free) > 1:
+        top = top_correlations(np.asarray(outcome.correlation), free)
+    if outcome.jac is not None and len(free) > 1:
+        try:
+            modes = soft_modes(outcome.jac, free)
+        except np.linalg.LinAlgError:
+            # ``check_guards``' rule: the covariance already failed to form and
+            # said so (COVARIANCE_UNAVAILABLE); anywhere it formed, stay loud
+            if getattr(outcome, "covariance_error", None) is None:
+                raise
+    if not (background or peaks or top or modes):
+        return None
+    return Identifiability(background_absorption=background,
+                           extra_peak_absorption=peaks,
+                           top_correlations=top, soft_modes=modes)
 
 
 def _row_shared(mtable, entry) -> bool:

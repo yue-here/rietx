@@ -854,6 +854,155 @@ def test_the_lattice_cosets_are_the_integer_lattice_not_the_parents():
         assert (0, 0, 0) in {tuple(c) for c in cosets}
 
 
+def _lattice_cosets_before_1826(basis):
+    """``lattice_cosets`` as it stood before #1826, verbatim but for the raise.
+
+    Kept here only as the oracle of the test below: the library no longer has
+    this float key (rounded to 1/720) or its half-width-8 limit, and D94 asks
+    that every list it returned come back element for element and in order.
+    """
+    from rietx.crystallography.magnetic import supercell
+
+    inverse = supercell._isotropy._fraction_inverse(basis)
+    want = int(supercell._exact_det(basis))
+    seen = {}
+    span = 1
+    while len(seen) < want and span <= 8:
+        box = [tuple(int(v) - span for v in n)
+               for n in np.ndindex(2 * span + 1, 2 * span + 1, 2 * span + 1)]
+        for vector in sorted(box, key=lambda v: (sum(c * c for c in v), v)):
+            key = tuple(int(round(v * 720)) % 720
+                        for v in (inverse @ np.array(vector, dtype=np.float64)) % 1.0)
+            seen.setdefault(key, vector)
+            if len(seen) == want:
+                break
+        span += 1
+    if len(seen) != want:
+        return None
+    return tuple(seen.values())
+
+
+def test_the_cosets_are_the_ones_and_the_order_built_before_1826():
+    """Every list the old search returned comes back identical, in order (D94).
+
+    The coset order decides which entry represents each child orbit, so the
+    child atoms' coordinates and labels: a reordering moves no atom and no
+    intensity, and only an element-for-element comparison sees it.  The cells
+    are the ones this module's tests build, a few obliques, and 300 seeded
+    random integer P (entries in [-3, 3], |det P| <= 120), every one of which
+    the old search handled.
+    """
+    import random
+
+    from rietx.crystallography.magnetic.supercell import (
+        _exact_det,
+        _parse_basis,
+        lattice_cosets,
+    )
+
+    fixed = ["a,b,2c;0,0,0", "2a,b,c;0,0,0", "-a,2b,-c;0,1/2,0", "a,2b,2c;0,0,0",
+             "a,b,c;0,0,0", "2a,2b,2c;0,0,0", "a-b,a+b,2c;0,0,0", "2a,2b,c;0,0,0",
+             "3a,b,c;0,0,0", "a,b,8c;0,0,0", "4a,4b,4c;0,0,0", "a+b,-a+b,c;0,0,0",
+             "a-b,a+b,c;0,0,0", "2a+b,-a+b,c;0,0,0", "-a,-b,c;0,0,0",
+             "a,b,17c;0,0,0", "17a,b,c;0,0,0"]
+    bases = [_parse_basis(text) for text in fixed]
+    rng = random.Random(1826)
+    while len(bases) < len(fixed) + 300:
+        m = [[rng.randint(-3, 3) for _ in range(3)] for _ in range(3)]
+        if 0 < _exact_det(m) <= 120:
+            bases.append(m)
+    for basis in bases:
+        before = _lattice_cosets_before_1826(basis)
+        assert before is not None, basis        # the old search handled it
+        assert lattice_cosets(basis) == before, basis
+
+
+@pytest.mark.parametrize("text, axis, n", [("23a,b,c;0,0,0", 0, 23),
+                                           ("a,b,31c;0,0,0", 2, 31)])
+def test_a_cell_past_the_old_search_is_listed_whole_in_the_walks_order(text, axis, n):
+    """23a and 31c were refused ("found 17 integer lattice cosets", #1826).
+
+    |det P| distinct classes, by the exact test, and the classes the bounded
+    walk does not reach (|i| >= 9) follow the ones it does in the same
+    (|v|², v) order, so the list along one axis is 0, -1, 1, -2, 2, … whole.
+    """
+    from rietx.crystallography.magnetic.isotropy import _exact_inverse
+    from rietx.crystallography.magnetic.supercell import _parse_basis, lattice_cosets
+
+    basis = _parse_basis(text)
+    cosets = lattice_cosets(basis)
+    inverse = _exact_inverse(basis)
+    classes = {tuple(sum(r[j] * v[j] for j in range(3)) % 1 for r in inverse)
+               for v in cosets}
+    assert len(cosets) == len(classes) == n
+    unit = [0, 0, 0]
+    want = []
+    for i in sorted(range(-(n // 2), n // 2 + 1), key=lambda i: (i * i, i)):
+        unit[axis] = i
+        want.append(tuple(unit))
+    assert cosets == tuple(want)
+
+
+def test_a_hundredfold_cell_is_listed_without_a_search_of_the_cube():
+    """100a: |det P| classes, under a runaway guard (``tests/CLAUDE.md``).
+
+    About 0.03 s serially on an arm64 Mac; the 5 s guard is there to catch a
+    search that grows with the cell (a cube of half-width 50 is 10⁶ vectors),
+    not to time the walk.
+    """
+    import time
+
+    from rietx.crystallography.magnetic.supercell import _parse_basis, lattice_cosets
+
+    start = time.perf_counter()
+    cosets = lattice_cosets(_parse_basis("100a,b,c;0,0,0"))
+    assert time.perf_counter() - start < 5.0
+    assert len(cosets) == len(set(cosets)) == 100
+    assert sorted(c[0] % 100 for c in cosets) == list(range(100))
+
+
+def test_a_child_lattice_outside_the_integer_lattice_is_a_contradiction():
+    """A fractional P whose lattice is not inside ℤ³ has more classes than |det P|.
+
+    ½a, b, 40c has |det P| = 20 while ℤ³ modulo its lattice has 40 classes
+    (a is not a child translation, 40c is).  The walk stops short of 20 and the
+    group's own count refuses it by name, never as a search that ran out.
+    """
+    from rietx.crystallography.magnetic.supercell import _parse_basis, lattice_cosets
+
+    with pytest.raises(ValueError, match="not a sublattice of the parent's integer"):
+        lattice_cosets(_parse_basis("1/2a,b,40c;0,0,0"))
+    assert len(lattice_cosets(_parse_basis("a,b,40c;0,0,0"))) == 40   # positive arm
+
+
+def test_the_issues_ca2con2_approximant_builds():
+    """#1826's call: Ca₂CoN₂ (I 4/m m m) at k = (13/23, 0, 0) in a 23a cell.
+
+    Refused before #1826 by the search's half-width.  It builds with the
+    atom and moment counts of the hand-stated phase in the issue: 23 × 2 Co
+    (the I centring's image included), 4 Ca and 4 N per conventional cell.
+    """
+    from rietx.crystallography.magnetic.operators import MagneticGroup
+
+    parent = Phase(
+        name="Ca2CoN2", space_group="I 4/m m m",
+        cell=_cell(3.56344, 3.56344, 12.4107, 90.0, 90.0, 90.0),
+        atoms=[Atom(label="Co", species="Co", x=P(value=0.0), y=P(value=0.0),
+                    z=P(value=0.0)),
+               Atom(label="Ca", species="Ca", x=P(value=0.0), y=P(value=0.0),
+                    z=P(value=0.344)),
+               Atom(label="N", species="N", x=P(value=0.0), y=P(value=0.0),
+                    z=P(value=0.14404))])
+    statement = magnetic_supercell(
+        parent, group=MagneticGroup.from_xyz(["x,y,z,+1"]), transform="23a,b,c;0,0,0",
+        k=("13/23", "0", "0"), nuclear_group="magnetic", magnetic_species=["Co"],
+        ion={"Co": "Co2+"})
+    atoms = statement.phase.atoms
+    assert len(atoms) == 230
+    assert sum(a.moment is not None for a in atoms) == 46
+    assert {a.species for a in atoms if a.moment is not None} == {"Co"}
+
+
 def test_a_non_standard_setting_of_the_identified_type_is_found():
     """spglib identifies a *type*; the child cell is in whichever setting it is.
 

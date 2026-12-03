@@ -461,7 +461,10 @@ def test_with_every_amplitude_zero_the_child_is_the_parent_times_det_p_squared(c
     labels = [parent.atoms[s].label for s in statement.site_map]
     atoms = [a.model_copy(update={"biso": P_(value=biso[lab])})
              for a, lab in zip(statement.phase.atoms, labels, strict=True)]
-    phase = statement.phase.model_copy(update={"atoms": atoms,
+    # the parent's own cell, unstrained, through the derived cell (C3b)
+    held = statement.phase.parent_cell.model_copy(update={
+        "cell": parent.cell, "strain": [P_(value=0.0) for _ in statement.phase.parent_cell.strain]})
+    phase = statement.phase.model_copy(update={"atoms": atoms, "parent_cell": held,
                                                "cell": _child_cell(parent, transform)})
     tt = np.arange(10.0, 120.0, 0.02)
     y_child = np.asarray(rx.Refinement(Structure(phases=[phase]), neutron()).predict(tt))
@@ -665,11 +668,17 @@ def bt1():
     final = _B + [ZERO, CELL, *WIDTHS, "phases.0.atoms.*.biso"]
     runs = {}
     statement = D.displacive_statement(lamno3_parent(), start.structure.phases[0], LAMNO3_T)
+    # the statement's cell is the parent's edge plus two held Γ strains (C3b):
+    # freed, they are the coordinate arm's a, b, c in another chart.  CELL names
+    # phase 0, and ``phases.0.cell.*`` reaches only the child's locked six (it is
+    # ``phases.*.cell.*`` whose ``*`` spans ``0.parent_cell``), so the parent's
+    # edge is named
     for label, structure, free in (
-            ("coordinates", start.structure.model_copy(deep=True), "phases.0.atoms.*.dof.*"),
-            ("modes", Structure(phases=[statement.phase]), AMPS)):
+            ("coordinates", start.structure.model_copy(deep=True), ["phases.0.atoms.*.dof.*"]),
+            ("modes", Structure(phases=[statement.phase]),
+             [AMPS, "phases.0.parent_cell.cell.*", "phases.0.parent_cell.strain.*"])):
         ref = rx.Refinement(structure, start.instrument.model_copy(deep=True), history=False)
-        result = ref.fit(data, plan=plan([("final", final + [free])]), two_theta_limits=LIMITS)
+        result = ref.fit(data, plan=plan([("final", final + free)]), two_theta_limits=LIMITS)
         runs[label] = (ref, result)
     return statement, runs
 
@@ -680,7 +689,9 @@ def test_the_shipped_bt1_pattern_refines_alike_on_coordinates_and_on_modes(bt1):
 
     The real BT-1 LaMnO₃ pattern with the GSAS-II tutorial's nuclear model
     (``test_acceptance_magnetic_lamno3``'s protocol to its widths stage), then
-    one final stage freeing either.  The two are one linear reparametrisation,
+    one final stage freeing either.  The mode arm's cell is derived (C3b): the
+    parent's edge and the two Γ strains, freed, are the same freedom as the
+    coordinate arm's a, b, c.  The two are one linear reparametrisation,
     so the answers agree to the solver's stopping point (measured 2026-10-21:
     Rwp 6e-12 relative, coordinates 1.6e-9, esds 3e-7 relative), and the
     statement of the converged coordinate fit computes its pattern to
@@ -772,3 +783,80 @@ def test_a_p1_supercell_with_every_mode_builds_in_one_pass():
                           moving_paths=set(table.moving_paths))
     jac = _jacobian_for(model, table, "numpy")(table.x0())
     assert jac.shape[1] == 117 and np.all(np.isfinite(jac))
+
+
+# --------------------------------------------------------------------------
+# March-Dollase on a stated child averages over the child's group (#1533 R4)
+# --------------------------------------------------------------------------
+def _r4_child() -> rx.Phase:
+    """The Pm child of #1533's R4: the shipped Pnma LaMnO₃, k = (½, ½, 0) S1 (rank 2)#3.
+
+    Its axes are A = 2a, B = a+b, C = c, so the child keeps Pnma's mirror ⊥ b as
+    R = [[1,1,0],[0,−1,0],[0,0,1]], and Rᵀ·(1,1,1) = (1,0,1).  The moments are
+    zeroed: the question is the orbit, not the magnetic intensity.
+    """
+    from rietx.crystallography.magnetic import isotropy
+    from rietx.crystallography.magnetic.operators import parse_transform
+    from rietx.crystallography.magnetic.supercell import magnetic_supercell
+    from tests.test_parent_cell import _lamno3
+
+    parent = _lamno3()
+    mn = next(a for a in parent.atoms if a.species.startswith("Mn"))
+    (cand,) = [c for c in isotropy.candidates(parent.space_group,
+                                              (mn.x.value, mn.y.value, mn.z.value),
+                                              (0.5, 0.5, 0)).candidates
+               if c.irrep_label == "S1" and c.direction.label == "(rank 2)#3"]
+    st = magnetic_supercell(parent, cand, nuclear_group="magnetic",
+                            magnetic_species=["Mn"], ion="Mn3+")
+    big, small = parse_transform(st.transform)
+    transform = (np.array([[float(v) for v in row] for row in big]),
+                 np.array([float(v) for v in small]))
+    phase = D.displacive_statement(parent, st.phase, transform, seed=0.0).phase
+
+    def zero(m):
+        return m.model_copy(update={c: getattr(m, c).model_copy(update={"value": 0.0, "vary": False})
+                                    for c in ("crystalaxis_x", "crystalaxis_y", "crystalaxis_z")})
+    return phase.model_copy(update={"atoms": [
+        a if a.moment is None else a.model_copy(update={"moment": zero(a.moment)})
+        for a in phase.atoms]})
+
+
+def test_march_dollase_on_a_stated_child_averages_over_the_childs_group():
+    """#1533 R4's discriminating arm, kept as its regression arm (hostile compare item 1).
+
+    The claimed pair (1,1,1)/(1,0,1) is related by the child's own mirror, so it
+    is equal at every state.  That alone cannot tell the child's group from the
+    parent's, which also relates it.  The discriminator is (1,1,1)/(1,1,−1),
+    related only by the parent's mirror ⊥ c: equal at the parent (positive arm),
+    and it must split once every non-identity mode moves, or the March-Dollase
+    orbit is averaged over a group larger than the child's.  (1,2,1) against
+    (1,1,1) differs in the middle index alone, so no part of the axis is dropped.
+    Measured 2026-11-25 on main 0e79e455f, macOS arm64: claimed pair ≤ 1e-15,
+    parent-only pair 0.049 moved and ≤ 2e-15 at the parent, middle index 0.067.
+    """
+    from rietx.schemas.structure import PreferredOrientation
+
+    child = _r4_child()
+    tt = np.arange(5.0, 120.0, 0.05)
+    modes = child.distortion_modes.modes
+    rng = np.random.default_rng(11)    # the hostile arm's draw: every mode 0.02-0.06 Å, random sign
+    amps = rng.uniform(0.02, 0.06, len(modes)) * rng.choice([-1, 1], len(modes))
+    moved = {f"phases.0.distortion_modes.modes.{m}.amplitude": float(a) for m, a in enumerate(amps)}
+    moved["phases.0.parent_cell.strain.0"] = 2e-3
+
+    def y(axis, values):
+        po = PreferredOrientation(axis=axis, r=P_(value=0.8, vary=False, min=0.05))
+        ref = rx.Refinement(Structure(phases=[child.model_copy(
+            update={"preferred_orientation": po}, deep=True)]), neutron(), history=False)
+        if values:
+            ref.set_values(values)
+        return np.asarray(ref.predict(tt))
+
+    def gap(a1, a2, values):
+        y1 = y(a1, values)
+        return float(np.max(np.abs(y1 - y(a2, values))) / y1.max())
+
+    assert gap((1, 1, 1), (1, 0, 1), moved) < 1e-12
+    assert gap((1, 1, 1), (1, 1, -1), {}) < 1e-12            # parent-related at the parent
+    assert gap((1, 1, 1), (1, 1, -1), moved) > 1e-3          # and only there
+    assert gap((1, 1, 1), (1, 2, 1), moved) > 1e-3

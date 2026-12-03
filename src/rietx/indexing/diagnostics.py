@@ -792,7 +792,7 @@ def candidate_diagnostics(cand) -> list[Diagnostic]:
             in_window = lebail.predicted_but_absent_uncancellable_in_window or 0
             outside = (lebail.predicted_but_absent_uncancellable or 0) - in_window
         else:
-            in_window = lebail.predicted_but_absent
+            in_window = lebail.predicted_but_absent or 0
     if in_window > 0 or outside > 0:
         tt = lebail.predicted_but_absent_two_theta
         if lebail.absent_source == "line_screen":
@@ -1070,7 +1070,7 @@ def extinction_class_diagnostics(cand) -> list[Diagnostic]:
             suggestion=("Check those 2θ positions against IndexingResult's "
                         "unmatched_observed for an impurity line before you "
                         "drop the class. Declare an excess about a degree wide "
-                        "as a HumpComponent in the Le Bail pre-fit.")))
+                        "as a HumpComponent in a Pawley pre-fit.")))
     if cand.n_absent and cand.n_testable == 0:
         out.append(Diagnostic(
             level="info", code="EXTINCTION_SYMBOL_AMBIGUOUS",
@@ -1108,7 +1108,7 @@ def extinction_diagnostics(screen, fit_errors=None) -> list[Diagnostic]:
     these data.
     """
     from ..schemas.indexing import ExtinctionScreen  # noqa: F401  (documented)
-    from .extinction import DECISIVE_DELTA_BIC
+    from .extinction import DECISIVE_DELTA_BIC, _decisive_margin
 
     out: list[Diagnostic] = []
     if screen.status == "unreliable":
@@ -1117,7 +1117,7 @@ def extinction_diagnostics(screen, fit_errors=None) -> list[Diagnostic]:
         net = screen.reference_rwp_net
         perfect = screen.perfect_fit_rwp_net
         prefit = ("" if screen.prefit_rwp is None else
-                  f" (after a cell-free Le Bail prefit at Rwp "
+                  f" (after a cell-free Pawley prefit at Rwp "
                   f"{screen.prefit_rwp:.3f})")
         # which of the two failed, by arithmetic on the screen's own numbers:
         # a fit leaving only the noise reads √(N/(N+S)), past the bound when
@@ -1151,9 +1151,10 @@ def extinction_diagnostics(screen, fit_errors=None) -> list[Diagnostic]:
                      "abstains" + which),
             where=[f"{screen.system} {screen.centring}, cell "
                    f"{_cell_str(screen.cell)}"],
-            suggestion=("any of these, in no order: the cell (a few tenths of a "
-                        "per cent off at synchrotron resolution is outside the "
-                        "basin a Le Bail can refine it from; re-index it from a "
+            suggestion=("any of these, in no order: the cell (at synchrotron "
+                        "resolution, about 1 % off is outside the basin the "
+                        "cell-free Pawley fit can refine it from, and a few tenths "
+                        "of a per cent with refine_cell=False; re-index it from a "
                         "better start), a phase the reference does not model, "
                         "weak data (counting longer helps; re-indexing does "
                         "not), the range, the wavelength, the width law")))
@@ -1212,11 +1213,16 @@ def extinction_diagnostics(screen, fit_errors=None) -> list[Diagnostic]:
     rivals = admissible if admissible else alive
     contradicting = [c for c in alive if not c.space_groups
                      and top.delta_bic - c.delta_bic >= DECISIVE_DELTA_BIC]
-    if len(rivals) > 1 and rivals[1].delta_bic - top.delta_bic < DECISIVE_DELTA_BIC:
+    need, d = (_decisive_margin(screen.n_points, top, rivals[1])
+               if len(rivals) > 1 else (DECISIVE_DELTA_BIC, 0))
+    if len(rivals) > 1 and not rivals[1].delta_bic - top.delta_bic > need:
         undecided = _undecided_positions(top, rivals[1])
+        bar = (f"decisive is {need:.1f}, 2·ln N + d with "
+               f"N = {screen.n_points} points and d = {d}"
+               if need > DECISIVE_DELTA_BIC else f"decisive is {need:g}")
         reasons.append(f"{rivals[1].symbol} is within ΔBIC "
                        f"{rivals[1].delta_bic - top.delta_bic:.1f} of it "
-                       f"(decisive is {DECISIVE_DELTA_BIC:g})"
+                       f"({bar})"
                        + (f", and the two differ at the tested position(s) "
                           f"{undecided}" if undecided else ""))
     if contradicting:
@@ -1269,13 +1275,12 @@ def _undecided_positions(a, b, limit: int = 4) -> str:
     """The tested forbidden positions one of two classes has and the other lacks.
 
     These are the positions the margin between them rests on (WP-2076), so
-    they are where counting longer would separate the two.
+    they are where counting longer would separate the two, and their count is
+    the margin's d (:func:`~rietx.indexing.extinction._differing_positions`).
     """
-    seen_a = set(a.tested_two_theta)
-    seen_b = set(b.tested_two_theta)
-    pairs = sorted({(t, tuple(h)) for c, other in ((a, seen_b), (b, seen_a))
-                    for h, t in zip(c.tested_hkl, c.tested_two_theta)
-                    if t not in other})
+    from .extinction import _differing_positions
+
+    pairs = _differing_positions(a, b)
     text = ", ".join(f"{h} at {t:.3f}°" for t, h in pairs[:limit])
     return text + (f" and {len(pairs) - limit} more" if len(pairs) > limit else "")
 

@@ -9,7 +9,7 @@
  *
  * The round-9 design (the maintainer, 2026-11-08) is one dialog of four rows:
  * Pattern, Phases, Instrument, Project. Mode and plan are not asked: a typed
- * cell has no atoms, so a project holding one is created in Le Bail mode, every
+ * cell has no atoms, so a project holding one is created in Pawley mode, every
  * other project in Rietveld mode, and the plan is the default (`modeFor`).
  *
  * The instrument row sends a **decision**, not a model: a geometry and (for a
@@ -302,16 +302,17 @@ export function addTypedCell(state: WizardState): WizardState {
 }
 
 /**
- * Le Bail when a phase is a typed cell, else Rietveld.
+ * Pawley when a phase is a typed cell, else Rietveld.
  *
  * A typed cell carries no atoms, so `rietveld` is not a mode it can be created
  * in: the server refuses it (WP-1206), and the dialog makes the refusal
- * unreachable. With a CIF beside it the project is still Le Bail, the only
- * mode in which both are legal. With no phase the mode governs nothing, and
+ * unreachable. With a CIF beside it the project is still Pawley, a mode in
+ * which both are legal. Pawley is the structure-free default (the maintainer,
+ * 2026-11-23; WP-2062). With no phase the mode governs nothing, and
  * adopting an indexed cell sets it.
  */
 export function modeFor(state: WizardState): string {
-  return state.phases.some((p) => p.kind === "cell") ? "lebail" : "rietveld";
+  return state.phases.some((p) => p.kind === "cell") ? "pawley" : "rietveld";
 }
 
 function phaseArgument(phase: NewPhase): Record<string, unknown> {
