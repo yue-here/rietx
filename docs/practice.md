@@ -1751,6 +1751,29 @@ default. rietx follows VS Code (the maintainer's ruling of 2026-12-03). The GUI 
 page, ink and monospace face, IBM Plex Mono (`gui/STYLE.md` § Type), where VS Code draws its
 own background, foreground and the platform's face.
 
+## A key drawn over the data, and hover
+
+Surveyed 2026-12-03 for WP-2245's task 5, question 2: whether the Pattern graph's key, drawn on
+the plot at 85 % opacity, should turn opaque under the pointer. Plotting libraries for the key
+itself, and map libraries and an editor for overlays that sit on content.
+
+| Source | The overlay's ground | On hover |
+|---|---|---|
+| matplotlib | a frame of the axes' colour at `legend.framealpha` 0.8, edge grey 0.8 (checked (source), [`matplotlibrc`](https://github.com/matplotlib/matplotlib/blob/main/lib/matplotlib/mpl-data/matplotlibrc)) | no change (recall) |
+| Plotly | `legend.bgcolor` defaults to `paper_bgcolor`, opaque; border width 0 (checked (manual), [layout reference](https://plotly.com/python/reference/layout/#layout-legend-bgcolor)) | no setting for it (checked (manual), same page) |
+| Bokeh | `background_fill_alpha` 0.95 (checked (manual), [Legend reference](https://docs.bokeh.org/en/3.10.0/docs/reference/models/annotations/Legend/index.html)) | no hover property found (checked (manual), same page) |
+| Origin | a legend is a text object, whose frame defaults to None; with Box chosen a slider sets the fill's transparency from 0 to 100 (checked (manual), [Frame tab](https://docs.originlab.com/origin-help/textob-prop-frame-tab/)) | not found |
+| Leaflet 1.9.4 | attribution and scale line at white 0.8; the layers control solid white (checked (source), `leaflet.css`) | only a button's ground changes (checked (source), same file) |
+| MapLibre GL 4.7.1 | attribution at white 0.5, scale at white 0.75 (checked (source), `maplibre-gl.css`) | only a button's ground changes (checked (source), same file) |
+| OpenLayers | 6.15.1: a control at white 0.4, and 0.6 under the pointer (checked (source), `ol.css`). 7.1.0 and 10.3.1: grey 0.25, with no hover rule on the control (checked (source), `ol.css`) | 6.15.1 only |
+| VS Code | the fold controls in the gutter hide "unless the mouse is over the gutter", `showFoldingControls: 'mouseover'` (checked (source), [`editorOptions.ts`](https://github.com/microsoft/vscode/blob/main/src/vs/editor/common/config/editorOptions.ts)) | a control appears; nothing drawn over text changes its ground (recall) |
+
+The practice these add up to: a key on the data has a partly see-through ground, between 0.8 and
+0.95 in the plotting libraries, and it does not change under the pointer. The one overlay found
+that turned more opaque on hover, OpenLayers' controls, lost that rule by version 7. Hover in an
+editor reveals a control rather than changing a ground. A hover state also has no equivalent on a
+touch screen (recall).
+
 ## The start screen and the New project flow
 
 Surveyed 2026-11-08 for the maintainer's round-9 GUI design and restated 2026-11-09 for WP-2131.
