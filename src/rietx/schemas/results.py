@@ -21,7 +21,103 @@ from .parametric import (
     ParametricValue,
     RefinedParametricEquation,
 )
-from .pattern import POISSON_FLOOR_COUNTS, SigmaRule, _poisson_where_nonpositive
+from .pattern import (
+    AXIS_UNITS,
+    POISSON_FLOOR_COUNTS,
+    AxisKind,
+    SigmaRule,
+    _poisson_where_nonpositive,
+)
+from .structure import Phase
+
+
+# ----------------------------------------------------------------------
+# The abscissa, written once for the two carriers.
+#
+# :class:`RefinementResult` and :class:`HistogramResult` hold the same pair of
+# fields for the reason :class:`~rietx.schemas.pattern.PatternData` holds it:
+# a constant-wavelength fit reports degrees and a time-of-flight fit reports
+# microseconds, and the two are related by a per-bank DIFC/DIFA/TZERO/DIFB
+# calibration a *result* does not carry.  So the discriminator is read off
+# which field is set, exactly as ``PatternData`` reads it, and every consumer
+# asks rather than assuming.
+#
+# Three module functions rather than a shared base class, because the derived
+# public surface (``tests/api_surface.py``) attributes a member to the class
+# that **defines** it: a mixin would put ``axis`` and ``x`` on a private name
+# no caller can write, and the manual would document a class nobody has.  The
+# reasoning lives here, once; each class declares four short members that call
+# these.
+# ----------------------------------------------------------------------
+def _refuse_two_abscissae(result):
+    """Refuse a result carrying both abscissae, and return it otherwise.
+
+    **The one thing refused is "both".**  A pattern must have an abscissa; a
+    result need not — a hand-built one, a summary read back without its
+    curves, and every construction reporting only parameters and statistics
+    carry neither, which is what makes ``None`` the third answer of
+    :func:`_axis_of` rather than an impossible state.  Both set is the other
+    end, and it is a claim that somebody converted between them.
+    """
+    if result.two_theta is not None and result.tof is not None:
+        raise ValueError(
+            "a result carries at most one abscissa, and this one carries both "
+            "two_theta (an angle in degrees) and tof (a flight time in "
+            "microseconds). The two are related by a per-bank "
+            "DIFC/DIFA/TZERO/DIFB calibration this container does not hold, so "
+            "a result claiming both would be claiming a conversion nobody "
+            "checked. Set the one the fit ran on and leave the other None.")
+    return result
+
+
+def _axis_of(result) -> AxisKind | None:
+    """Which abscissa a result carries, or ``None`` for one with no curve.
+
+    Read off which field is set, so it cannot drift from the data — and
+    ``None`` is the WP-1076 honest empty state, not a defaulted
+    ``"two_theta"`` that would have every curve-less result assert an abscissa
+    nobody measured.
+    """
+    if result.two_theta is not None:
+        return "two_theta"
+    return "tof" if result.tof is not None else None
+
+
+def require_two_theta_grid(result, where: str) -> np.ndarray:
+    """A result's 2θ grid as float64, refusing a bank's by name.
+
+    For a reader that does arithmetic in degrees: Scherrer widths, a
+    wavelength, a satellite radius, a pattern loop.  Empty where the result
+    carries no curve, so a ``size`` guard fires as it did when the field's
+    default was ``[]`` (``np.asarray(None)`` is a one-element NaN array, and
+    #1548's review item 13 found readers running on it).  A time-of-flight
+    result raises, naming ``where``: the entry point is constant-wavelength
+    only, and an axis-blind reader takes :meth:`RefinementResult.x` instead.
+    """
+    # ``getattr``: a stand-in carrying only ``two_theta`` (a test's
+    # namespace, a hand-built record) is read as the 2θ result it is
+    if getattr(result, "tof", None) is not None:
+        raise ValueError(
+            f"{where} reads a fit's abscissa as 2θ in degrees, and this result "
+            f"is a time-of-flight bank's: its abscissa is result.tof, a flight "
+            f"time in microseconds. {where} is constant-wavelength only (the "
+            f"time-of-flight track, yue-here/rietx issue #193); read result.x() "
+            f"for the bank's own axis.")
+    return np.asarray([] if result.two_theta is None else result.two_theta,
+                      dtype=np.float64)
+
+
+def _x_of(result) -> np.ndarray:
+    """Whichever abscissa is set, as float64 — empty where neither is.
+
+    For code that windows, masks, plots or counts channels, where the quantity
+    does not matter.  Anything doing *arithmetic* on the axis branches on
+    :func:`_axis_of` first, so the wrong one is refused rather than returning
+    plausible nonsense — the reason
+    :meth:`~rietx.schemas.pattern.PatternData.tt` raises.
+    """
+    arr = result.two_theta if result.two_theta is not None else result.tof
+    return np.asarray([] if arr is None else arr, dtype=np.float64)
 
 
 class RefinedParameter(Base):
@@ -463,18 +559,31 @@ class PhaseQuantity(Base):
     fitted range (WP-1958): its scale is the value handed in, so a number read
     off it would be the caller's start.  Absent rather than zero, the rule its
     esd already followed; :attr:`QuantitativePhaseAnalysis.unmeasured_phases`
-    names it.
+    names it.  So is a phase fitted by Pawley (WP-2321), whose scale is fixed
+    and whose Z·M·V no structure gives.
     """
 
     name: str                                       # matches Phase.name / ticks key
     weight_fraction: float | None                   # W over the measured phases; None: unmeasured (WP-1958)
     weight_fraction_stderr: float | None = None     # σ(W); None if scale esds absent
+    #: the esd W takes from calibrated cell masses (PONKCS, WP-2321), which
+    #: ``weight_fraction_stderr`` leaves out: σ(c)/c propagated through
+    #: ZMV = c·V (``optimize.qpa.calibration_shares``).  Every measured phase of
+    #: a fit holding a calibrated phase carries one, since the constant reaches
+    #: each fraction through the sum; ``None`` where no calibrated phase is
+    #: measured or its calibration recorded no esd.
+    weight_fraction_calibration_stderr: float | None = None
     scale: float                                    # S (refined phases.{i}.scale)
     z: int | None = None                            # formula units per cell (display)
     molar_mass: float | None = None                 # M, g/mol per formula unit
     cell_mass: float                                # Z·M, g/mol per unit cell
     cell_volume: float                              # V, Å³
     zmv: float                                       # cell_mass · V
+    #: how a phase holding extracted intensities got its cell mass (PONKCS,
+    #: WP-2321): the calibration's own record, copied from
+    #: ``ExtractedIntensities.calibration`` by ``optimize.qpa.compute_qpa``.
+    #: ``None`` where the cell mass is summed from the atoms.
+    cell_mass_calibration: str | None = None
 
     # -- Brindley microabsorption (WP-0305); None unless the correction ran --
     weight_fraction_corrected: float | None = None  # W/τ, renormalised
@@ -593,6 +702,11 @@ class QuantitativePhaseAnalysis(Base):
     #: none.  The two read differently to a caller: widening the range helps
     #: only the second (#1103).
     unmeasured_held: list[str] = Field(default_factory=list)
+    #: the subset of ``unmeasured_phases`` left out because the phase is fitted
+    #: by Pawley (``Phase.intensities``, WP-2321): its intensities are refined
+    #: per reflection, so it has no Z·M·V from a structure, and the other
+    #: fractions are relative among the phases fitted from one.
+    structure_free_phases: list[str] = Field(default_factory=list)
 
     # Brindley microabsorption: the mixture-level record when the correction
     # ran, or the reason it was skipped when radii were supplied but the
@@ -865,6 +979,43 @@ class CellVolume(Base):
     volume: float                     # Å³
     stderr: float | None = None
     stderr_diagonal: float | None = None
+
+
+class CellMassCalibration(Base):
+    """A PONKCS calibration of an hkl phase's cell mass (WP-2321).
+
+    Returned by :meth:`rietx.Refinement.calibrate_cell_mass` from a fit of a
+    mixture holding the unknown phase (``phase``, its intensities held
+    extracted) and a standard of known structure (``standard``) at weighed
+    fractions whose ratio is ``weight_ratio`` = W_α/W_s.  ``cell_mass`` is
+    Scarlett & Madsen's (2006) eq. 9, (ZM)_α = (W_α/W_s)·(S_s/S_α)·(ZMV)_s/V_α,
+    from the fit's ``scale`` (S_α), ``scale_standard`` (S_s), ``zmv_standard``
+    ((ZMV)_s, the standard's cell mass from its atoms times its refined cell
+    volume) and ``cell_volume`` (V_α).
+
+    ``stderr`` goes through the whole covariance of the fit (J·Cov·Jᵀ over the
+    two scales, both cells and the standard's occupancies), so the scales'
+    correlation with each other and with the cells reaches it.  It is the
+    fit's precision alone: the weighing is an input, and its error is not in
+    it.  ``None`` when the fit estimated no covariance or a source of the
+    constant measured nothing.
+
+    ``calibrated_phase`` is the unknown phase with the constant written into
+    its table, ready to fit beside other phases in a mixture of unknown
+    composition, where its weight fraction is then measured.  The constant
+    has no physical meaning and belongs to that table.
+    """
+
+    phase: str
+    standard: str
+    weight_ratio: float
+    cell_mass: float
+    stderr: float | None = None
+    scale: float
+    scale_standard: float
+    zmv_standard: float
+    cell_volume: float
+    calibrated_phase: Phase
 
 
 class DistortionTotal(Base):
@@ -1179,8 +1330,23 @@ class StageResult(Base):
     #: ``forward.recorded_window_tol(this)`` to ``compile_model`` to reproduce
     #: them, ``compile_model``'s own default being the closing stage's
     #: fraction: the 2 % and 0.1 % windows of one answer differ by up to 0.6 %
-    #: in χ².
+    #: in χ².  ``None`` on a time-of-flight bank's stages whatever the plan's
+    #: closing fraction: its windows are sized by ``lorentz_window_tol`` below,
+    #: and no run read this one.
     window_area_tol: float | None = None
+    #: the per-side area fraction of each peak's **Lorentzian component** this
+    #: stage's frozen windows were sized to leave outside on a time-of-flight
+    #: bank (issue #193), read off the model the stage ran on — ``1e-2`` for an
+    #: intermediate stage under the default schedule
+    #: (``RefinementPlan.intermediate_lorentz_window_tol``), ``1e-4``
+    #: (``forward_tof.TOF_WINDOW_AREA_TOL``) for the last declared stage and
+    #: the closing stage.  ``None`` where no Lorentzian window was sized at
+    #: all: a constant-wavelength stage, a Gaussian-branch bank, and a stage
+    #: recorded by a runner that does not write it (``multi.py``, which
+    #: refuses a bank).  Recorded for ``ftol``'s reason: a coarse stage's
+    #: numbers are never the reported ones, and a reader comparing two fits'
+    #: stage trajectories must be able to see which stages were coarse.
+    lorentz_window_tol: float | None = None
     #: the share of the Bragg intensity this stage's frozen windows dropped at
     #: its answer, against windows sized there (``forward.window_loss``,
     #: WP-2047).  Windows are sized when a stage compiles, so a peak that moves
@@ -1213,9 +1379,9 @@ class StageResult(Base):
     window_refit_loss: float | None = None
     #: the Le Bail cycles this stage's partitions ran, in order: before the
     #: solve, then after it, a Newton iteration of a settled partition counting
-    #: as one (WP-2316; a Pawley seed is the one entry).  A stage the
+    #: as one (WP-2316).  A stage the
     #: solve stopped has only the partition before it.  Empty where none ran:
-    #: a Rietveld stage, or a Pawley stage that carried its intensities in.
+    #: a Rietveld or a Pawley stage.
     lebail_cycles_run: list[int] = Field(default_factory=list)
     #: did every partition of this Le Bail stage meet ``lebail_tol`` under its
     #: cap?  ``None`` where nothing was asked: another mode, or a fixed count.
@@ -1259,7 +1425,9 @@ class StageResult(Base):
     #: WP-2002, or a tied parameter's own bounds of WP-1325) during this
     #: stage, in a joint fit too: the step for the box alone crossed a row, and the step solved
     #: over the box and the rows replaced it (WP-1938 D8; the name is from
-    #: before D8, when such a step was truncated).  Always 0 under
+    #: before D8, when such a step was truncated).  A cone row counts when
+    #: the step for the box alone crosses its face, and not where the step
+    #: is only stopped short of it (WP-2317).  Always 0 under
     #: TRF, which has no such vocabulary.  Nonzero in the *final* stage means
     #: the answer sits on or near a constraint face and additionally raises a
     #: ``CONSTRAINT_ACTIVE`` diagnostic — the only signal that a declared
@@ -1558,9 +1726,11 @@ class Radiation(Base):
     table entry to the last digit do.
     """
 
-    #: ``Source.kind`` of the histogram: ``"xray_cw"`` or ``"neutron_cw"``.
+    #: ``Source.kind`` of the histogram: ``"xray_cw"``, ``"neutron_cw"`` or
+    #: ``"neutron_tof"``.
     kind: str
-    #: Each emission line's wavelength in Å, in line order, primary first.
+    #: Each emission line's wavelength in Å, in line order, primary first;
+    #: empty on a time-of-flight bank, whose white beam has no line.
     wavelengths: list[float]
 
 
@@ -1584,6 +1754,9 @@ class HistogramResult(Base):
     label: str = ""
     weight: float = 1.0
     statistics: Statistics
+    #: Degrees 2θ: a joint fit refuses a bank, so every histogram is angular.
+    #: The flight-time abscissa arrives with the joint bank fit (T-5), the
+    #: first writer it would have (#1548 review, item 15).
     two_theta: list[float] = Field(default_factory=list)
     y_obs: list[float] = Field(default_factory=list)
     y_calc: list[float] = Field(default_factory=list)
@@ -2218,15 +2391,24 @@ class RefinementResult(Base):
 
     # Arrays for plotting/export (kept as lists for JSON round-trip; use
     # the exporters for column files).
-    two_theta: list[float] = Field(default_factory=list)
+    # The abscissa the fit ran on — the axis rules are :class:`PatternData`'s.  ``two_theta``
+    # in degrees for a constant-wavelength fit, ``tof`` in microseconds for a
+    # time-of-flight bank, never both, and neither on a result that carries no
+    # curve.  ``result.axis`` is the discriminator and ``result.x()`` the
+    # axis-blind view; both are ``PatternData``'s, one rank up.
+    two_theta: list[float] | None = None
+    tof: list[float] | None = None
     y_obs: list[float] = Field(default_factory=list)
     y_calc: list[float] = Field(default_factory=list)
     y_background: list[float] = Field(default_factory=list)
     # per-point σ actually used in the fit (file esds when present, Poisson
     # fallback otherwise) — the FitReport weights with these, never re-derives
     sigma: list[float] = Field(default_factory=list)
-    # per-phase reflection tick positions (deg 2θ), where the model draws each
-    # peak: Bragg angle plus zero and the geometry's shift (WP-1908)
+    # Per-phase reflection tick positions, **on the fit's own abscissa**, where
+    # the model draws each peak: deg 2θ where ``two_theta`` is set (Bragg angle
+    # plus zero and the geometry's shift, WP-1908), µs where ``tof`` is.  A
+    # tick list is a set of positions on the curve beside it, so it follows
+    # that curve's axis and is never a second quantity a reader has to convert.
     ticks: dict[str, list[float]] = Field(default_factory=dict)
     #: Which reflection each of those ticks is, index for index, as the orbit
     #: representative ``h k l`` (WP-1438).  A **companion**, not a change of
@@ -2285,6 +2467,7 @@ class RefinementResult(Base):
     # otherwise.  Deviations in units of σ surface an over-tight restraint
     # fighting the data even while Rwp looks good.
     restraints: RestraintReport | None = None
+
 
     # Bonding geometry with esds propagated through the full covariance
     # (WP-1072) — see :class:`GeometryTable`.  Rietveld-only, and None when the
@@ -2473,6 +2656,40 @@ class RefinementResult(Base):
                 and not any(row.level == "error"
                             for row in diagnostic_view(self.diagnostics, None, levels)))
 
+    # -- the abscissa ------------------------------------------------------
+    @model_validator(mode="after")
+    def _at_most_one_abscissa(self) -> "RefinementResult":
+        return _refuse_two_abscissae(self)
+
+    @property
+    def axis(self) -> AxisKind | None:
+        """Which abscissa this result carries — the discriminator.
+
+        ``"two_theta"`` for a constant-wavelength fit, ``"tof"`` for a
+        time-of-flight bank, ``None`` for a result that carries no curve at
+        all.  Read off which field is set, never off the values: a range of
+        1000-10000 is a plausible 2θ scan and a plausible flight-time window,
+        and which one it is was settled by the fit.  See :func:`_axis_of`.
+        """
+        return _axis_of(self)
+
+    @property
+    def axis_unit(self) -> str | None:
+        """The unit :attr:`axis` is measured in, for a label or a message."""
+        a = _axis_of(self)
+        return None if a is None else AXIS_UNITS[a]
+
+    def x(self) -> np.ndarray:
+        """The fitted abscissa as float64, whichever quantity it is.
+
+        The peer of :meth:`~rietx.schemas.pattern.PatternData.x` one rank up,
+        and the view every axis-blind consumer wants: it is the same array as
+        ``two_theta`` on a constant-wavelength fit and as ``tof`` on a
+        time-of-flight one.  Empty where the result carries no curve.  See
+        :func:`_x_of`.
+        """
+        return _x_of(self)
+
     # -- numpy views -------------------------------------------------------
     def sig(self) -> np.ndarray:
         """Per-point σ for this result — **the one authority** (WP-1029 (s)).
@@ -2555,7 +2772,12 @@ class RefinementResult(Base):
         # the joint solve's convergence figure belongs to the stages the view
         # keeps, so it travels with them (WP-1341)
         view.statistics.max_shift_over_esd = self.statistics.max_shift_over_esd
-        view.two_theta = list(hr.two_theta)
+        # The slice's own abscissa.  A histogram is angular until the joint
+        # bank fit (T-5) writes a flight time; ``tof`` is cleared so a view of
+        # a joint result never keeps one, and an empty histogram reads as no
+        # curve, as a single fit's result does.
+        view.tof = None
+        view.two_theta = list(hr.two_theta) or None
         view.y_obs = list(hr.y_obs)
         view.y_calc = list(hr.y_calc)
         view.y_background = list(hr.y_background)

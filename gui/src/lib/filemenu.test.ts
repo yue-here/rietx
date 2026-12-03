@@ -68,6 +68,12 @@ describe("the File menu", () => {
     expect(exportBlocked(k("qpa"), { ...OPEN, mode: "lebail" }))
       .toBe("Phase fractions need a Rietveld fit");
     expect(exportBlocked(k("html"), { ...OPEN, busy: true })).toBe("A run is in flight");
+    // the series table needs a series answer and no fit (WP-2243 task 12)
+    expect(exportBlocked(k("series_table"), OPEN)).toBe("Run a series first");
+    expect(exportBlocked(k("series_table"), { ...OPEN, hasResult: false, hasSeries: true }))
+      .toBeUndefined();
+    expect(exportBlocked(k("series_table"), { ...OPEN, hasSeries: true, busy: true }))
+      .toBe("A run is in flight");
     const sub = item(fileMenu({ ...OPEN, nPhases: 1 }), "export").sub!
       .filter((e): e is MenuItem => e !== "-");
     // the Console's script is offered only by a page that keeps the calls (WP-2212)

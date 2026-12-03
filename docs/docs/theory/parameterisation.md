@@ -215,7 +215,7 @@ its size need not divide $|G|$. A coordinate within the tolerance of a special
 position is therefore projected onto it before the images are generated, by the
 Reynolds average over $G_{\mathbf{x}}$, which moves the coordinate only along
 the directions {eq}`par-coord` forbids. Multiplicities feed $ZMV$ and hence
-every quantitative phase fraction of {ref}`ch-estimation`, and none of that
+every quantitative phase fraction of {eq}`corr-qpa`, and none of that
 reaches $R_{wp}$.
 
 ## Magnetic moment constraints

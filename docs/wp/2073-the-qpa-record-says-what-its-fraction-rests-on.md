@@ -75,6 +75,18 @@ The 1b docs recipe rests on one synthetic family and says so.
 
 ### Inherited
 
+- **2026-12-02, from [2321](2321-a-structure-free-phase-beside-a-structural-one.md)
+  (PONKCS): a fraction can rest on a calibrated constant.** A phase holding extracted
+  intensities takes its Z·M·V as a cell mass calibrated on another mixture times its
+  refined volume. `PhaseQuantity.cell_mass_calibration` names that calibration, and
+  the phase's `z` and `molar_mass` are `None`. The constant's own esd is not in the
+  fraction's esd; its share is `PhaseQuantity.weight_fraction_calibration_stderr`
+  (WP-2321, #1969). The table, the trajectory and `write_qpa_table` should carry the
+  calibration and that share beside the fraction, since the fraction holds only for
+  specimens like the calibration mixture. One more from WP-2321's generality review:
+  the `MICROABSORPTION_SKIPPED` audit row's evidence names two causes where a
+  calibrated phase is now a third.
+
 - **2026-11-21, issue triage (#1653 items 1 and 2): two more fields the table and the
   trajectory do not carry.** WP-1942 (PR #1642, open on 2026-11-21) adds
   `PhaseQuantity.element_counts` and `QuantitativePhaseAnalysis.weight_fraction_covariance`.
@@ -91,6 +103,27 @@ The 1b docs recipe rests on one synthetic family and says so.
   of structure forms into `Structure(phases=phases)` and would drop a member's
   structure-level `restraints`. That field arrives with #1642, so the join is that PR's to
   refuse or carry. If #1642 merges without it, the next issue triage files it.
+
+- **2026-12-01, from the issue triage (#1600, WP-1340's follow-ups): five QPA pieces the
+  molar basis left.** WP-1340 (PR #1598, mustachefeeling, open) adds mole fractions per unit
+  cell and per formula unit, `z_source`, `QPA_FORMULA_UNIT_WITHHELD` and a declared
+  `Phase.formula_units`; this WP's export half took its table columns. Left, each needing
+  a call before code: (1) a volume fraction, V_p ∝ S_p·V_p², with the caveat that it is the
+  crystalline solid at X-ray density, porosity and amorphous content not modelled; (2) a
+  molar range on `FractionProfile` (`schemas/fraction.py`), converted per grid point from
+  each refit's own QPA row and never from the range afterwards, since W is nonlinear in
+  every scale; (3) the CIF writer (`io/cif/blocks.py`, `_cell_formula_units_Z` near line 560)
+  writes Z, `_chemical_formula_sum` and the formula weight from the composition, so a
+  declared `formula_units = 4` on La0.6Sr0.4FeO3 gives z = 4 in `result.qpa` and Z = 1 in
+  the CIF, and the reader does not read `_cell_formula_units_Z` back; (4) a declared Z that
+  does not divide the resolved composition passes silently; (5) a definitional fraction's
+  esd reads `None` beside an unmeasured phase and 0.0 for a lone phase with a scale
+  covariance, older than WP-1340 (`weight_fraction_stderr`) and copied by the new esds.
+  Checked against the tree at `adc4fcd79`: `Phase.formula_units` is not on main (it is
+  #1598's); the writer derives Z from the composition; `FractionProfile` carries weight
+  fractions only. Items 3 and 4 are reader and writer output, settled per change; item 5
+  is one convention for all three esds, and the CLAUDE.md rule that an unmeasurable
+  quantity is absent rather than zero bears on it.
 
 ## Non-goals
 

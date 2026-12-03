@@ -493,7 +493,7 @@ def _two_site_table(beta, ties=False):
     from rietx.params.vector import AffineTie
 
     phase = _phase(beta)
-    phase.atoms.insert(1, _atom("Mn", "Mn", (0.5, 0.0, 0.5), 0.3,
+    phase.atoms.insert(1, _atom("Mn2", "Mn", (0.5, 0.0, 0.5), 0.3,
                                 Moment.from_values((1.0, 0.5, -2.0), "Mn2+", vary=True)))
     structure = rx.Structure(phases=[phase])
     instrument = rx.Instrument.constant_wavelength_neutron(2.4, fwhm_deg=0.25)
