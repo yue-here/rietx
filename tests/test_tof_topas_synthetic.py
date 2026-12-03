@@ -10,8 +10,9 @@ program, the date and the hashes.
 Three claims, each with the arm that could fail it:
 
 * **the input is this tree's**: regenerating the ``.inp`` from ``spec.json``
-  reproduces the vendored file byte for byte, so the comparison is of the
-  model this tree would write and not of a stale one;
+  reproduces the vendored file's text exactly and each of its numbers to
+  1e-13 relative, so the comparison is of the model this tree would write and
+  not of a stale one;
 * **the curves agree** to 1.5e-3 of the maximum, the residual TOPAS's own
   exponential truncation leaves (measured 1.26e-3 and 1.05e-3);
 * **the comparison can see an error**: DIFA's sign flipped, or α and β swapped,
@@ -27,6 +28,8 @@ from __future__ import annotations
 
 import gzip
 import importlib.util
+import math
+import re
 import sys
 from pathlib import Path
 
@@ -43,6 +46,18 @@ TOLERANCE = 1.5e-3
 #: what a planted error must exceed, a factor ~70 above the bar and ~3-8
 #: below what the two plants measured (0.37-0.86)
 PLANT_FLOOR = 0.1
+#: how far a regenerated ``.inp`` number may sit from the vendored one,
+#: relative.  ``from_tof`` writes the ``repr`` of values that pass through the
+#: platform's libm, and libms differ in the last bit: Windows' sin(45°) is
+#: 0.63 ulp from the true value and one ulp above macOS's and Linux's, so the
+#: scale S·sin θ/0.01 came out as ``176.7766952966369`` against the vendored
+#: ``176.77669529663686`` (nightly, windows-latest, 2026-12-02 and 12-03).
+#: 1e-13 is ~450 ulp, room for a short chain of such steps, and ten orders
+#: under TOLERANCE, so any change TOPAS could see still fails (WP-2330).
+INP_REL_TOL = 1e-13
+#: a number standing alone in ``.inp`` text: not the digit of a name such as
+#: ``alpha0_b0`` (a sign stays text, so a flipped sign fails as text)
+_NUMBER = re.compile(r"(?<![\w.])\d+(?:\.\d*)?(?:[eE][-+]?\d+)?(?![\w.])")
 
 
 @pytest.fixture(scope="module")
@@ -80,10 +95,56 @@ def _miss(topas: np.ndarray, y: np.ndarray) -> float:
     return float(np.max(np.abs(topas[:, 1] - y)) / np.max(topas[:, 1]))
 
 
+def _inp_mismatch(written: bytes, vendored: bytes) -> list[tuple]:
+    """What separates two ``.inp`` files: the lines whose text differs outside
+    the numbers, else the (written, vendored) numbers further apart than
+    INP_REL_TOL; ``[]`` when they agree."""
+    a, b = written.decode("utf-8"), vendored.decode("utf-8")
+    lines_a, lines_b = _NUMBER.sub("#", a).split("\n"), _NUMBER.sub("#", b).split("\n")
+    if len(lines_a) != len(lines_b):
+        return [("lines", len(lines_a), len(lines_b))]
+    text = [(x, y) for x, y in zip(lines_a, lines_b) if x != y]
+    if text:
+        return text
+    return [(x, y) for x, y in zip(_NUMBER.findall(a), _NUMBER.findall(b))
+            if not math.isclose(float(x), float(y), rel_tol=INP_REL_TOL)]
+
+
 @pytest.mark.parametrize("case", CASES)
 def test_the_vendored_input_is_what_this_tree_writes(case, generator, tmp_path):
     generator.main(tmp_path)
-    assert (tmp_path / f"{case}.inp").read_bytes() == (KIT / f"{case}.inp").read_bytes()
+    assert _inp_mismatch((tmp_path / f"{case}.inp").read_bytes(),
+                         (KIT / f"{case}.inp").read_bytes()) == []
+
+
+def test_a_platform_libm_is_not_a_changed_writer(generator, tmp_path, monkeypatch):
+    """Windows' sin(45°), one ulp above macOS's and Linux's, planted on any
+    platform: the writer then writes the scale windows-latest wrote, and the
+    input still agrees.  A scale moved by 1e-12 relative, an order above the
+    bar, does not."""
+    from rietx.io.projects import topas_tof
+
+    windows_sin_45 = 0.7071067811865476
+
+    class _WindowsSin:
+        def __getattr__(self, name):
+            return getattr(math, name)
+
+        @staticmethod
+        def sin(x):
+            return windows_sin_45 if x == math.radians(45.0) else math.sin(x)
+
+    monkeypatch.setattr(topas_tof, "math", _WindowsSin())
+    generator.main(tmp_path)
+    written = (tmp_path / "type1.inp").read_bytes()
+    vendored = (KIT / "type1.inp").read_bytes()
+    assert b"scale ! 176.7766952966369\n" in written
+    assert b"scale ! 84.8528137423857\n" in written
+    assert _inp_mismatch(written, vendored) == []
+
+    moved = repr(176.77669529663686 * (1 + 1e-12))
+    assert _inp_mismatch(vendored.replace(b"176.77669529663686", moved.encode("ascii")),
+                         vendored) == [(moved, "176.77669529663686")]
 
 
 @pytest.mark.parametrize("case", CASES)

@@ -60,8 +60,8 @@ README.
 
 ## Tasks
 
-- [ ] The regeneration test compares text exactly and numbers to `INP_REL_TOL` (1e-13 relative); a test plants Windows' sin(45°) on any platform (passes) and a 1e-12 move of a scale (fails); the fixture README says why
-- [ ] Skill: none. No agent driving rietx sees a test fixture.
+- [x] The regeneration test compares text exactly and numbers to `INP_REL_TOL` (1e-13 relative); a test plants Windows' sin(45°) on any platform (passes) and a 1e-12 move of a scale (fails); the fixture README says why
+- [x] Skill: none. No agent driving rietx sees a test fixture.
 
 ## Acceptance
 
