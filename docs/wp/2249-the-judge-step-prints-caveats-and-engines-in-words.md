@@ -1,6 +1,6 @@
 # WP-2249 — the Judge step prints caveats and engines in words, from `rietx.help`
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-03 — every task landed in PR #1970; Yue ruled the five words on 2026-12-03 and the build carries them
+Milestone: gui-overhaul · Status: 🔄 2026-12-03 — claimed by ghostshift MacBook-Air-c4aacd: task 4, the volume caveat split in two (Yue's ruling of 2026-12-03)
 Depends on: —
 Priority: P3 2026-12-02 — a view over what the fit already knows: the code words are readable to an expert, and the manual's table translates them
 
@@ -55,6 +55,16 @@ Bail" under it contradicts the heading. The candidates say "whole-pattern" inste
 | `svd` | SVD | prototype |
 | `trial_error` | trial and error | prototype |
 
+**The volume caveat splits in two** (task 4). Yue asked what "implausible volume" means, and the
+fourth session's answer was that one name covers two tests. A cell under 15 Å³
+(`engines.DEFAULT_MIN_VOLUME`) is too small to hold an atom. A cell over 1.5 times Smith's (1977)
+estimate (`quality.VOLUME_ENVELOPE_SLACK` × `quality.volume_envelope`) predicts many more lines than
+the pattern shows down to its 20th line's d-spacing. *Ruled by Yue, 2026-12-03:* split the caveat
+into one member per cause, labelled "cell too small for one atom" and "predicts many more peaks than
+observed". The split reaches past the Judge step: `IndexCaveat`, `INDEX_REFUTING_CAVEATS`,
+`consensus.caveats_for`, the `INDEX_VOLUME_UNPHYSICAL` diagnostic, `rietx.help`, `_audit.py`, the
+manual's gate table and the agent skill's diagnostic rows.
+
 **Where the words live.** `rietx.help` is the one home for what a name is (root CLAUDE.md
 § Conventions). Each arm is crossed against its live vocabulary both ways by `tests/test_help.py`,
 and `GET /api/help` serves the whole registry, so no new route is needed. The precedent is
@@ -92,6 +102,9 @@ reference page), `docs/docs/reference/settings.md` (prints the registry's arm li
 - [x] 2. `next/Candidates.svelte` prints the labels: the caveat list under Grade, the grade line
   beside Adopt, Found by, and the Index step's engine toggles. The dist is rebuilt.
 - [x] 3. The Judge browser test asserts the words, and the indexing GUI browser tests pass locally.
+- [ ] 4. Split `volume_unphysical` into one caveat per cause, with Yue's two labels, everywhere
+  the old name lives (§ Context, "The volume caveat splits in two"). A record written before the
+  split still loads.
 - [x] Skill: none. An agent reads `confidence_caveats` and `found_by` as names through the API,
   and the reference row it needs is already the manual's table.
 
