@@ -206,6 +206,7 @@ Hofmann
 Hotelling
 Jacobian
 Jacobians
+Jorgensen
 Kass
 Kessler
 Kirfel
@@ -233,6 +234,7 @@ Raftery
 Rez
 Rietveld
 Rodrigues
+Scarlett
 Scherrer
 Schwarzenbach
 Shirane

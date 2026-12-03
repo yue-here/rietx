@@ -185,8 +185,13 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from ...crystallography.symmetry import resolve_group, site_twin_merge
-from ...crystallography.twins import merge_site_twins, message_notes
-from ...schemas.common import Diagnostic, Parameter
+from ...crystallography.twins import (
+    labels_renamed,
+    merge_site_twins,
+    message_notes,
+    renamed_repeats,
+)
+from ...schemas.common import Diagnostic
 from ..formats.base import decode
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
@@ -3941,8 +3946,19 @@ def to_structure(model: FullProfModel, *, nuclear_only: bool = False,
                 components, ion, free = reading.moments[atom_index]
                 return rx.Moment.from_values(components, ion, vary=free)
 
+            # FullProf names an atom by its place in the list, so a repeated
+            # label is legal there and renaming it loses nothing; a phase
+            # here refuses one (WP-2140)
+            labels = [atom.label for atom in ph.atoms]
+            renames = renamed_repeats(labels)
+            for k, _, new in renames:
+                labels[k] = new
+            if renames and diagnostics is not None:
+                diagnostics.append(labels_renamed(
+                    model.path or "<model>", ph.name, renames,
+                    prefix=f"phases.{len(phases)}"))
             atoms = [
-                rx.Atom(label=atom.label, species=atom.species,
+                rx.Atom(label=labels[atom_index], species=atom.species,
                         x=_p(atom.values["x"], f"atom {atom.label!r}'s x"),
                         y=_p(atom.values["y"], f"atom {atom.label!r}'s y"),
                         z=_p(atom.values["z"], f"atom {atom.label!r}'s z"),
@@ -4600,13 +4616,20 @@ def from_structure(structure: Structure, *,
     weight (a negative ``Ratio`` is FullProf's flag for a second U, V, W
     block), and a non-finite wavelength, weight or width, each by its field.
 
-    Every free parameter gets its **own** codeword number
-    (``10 * n + 1``, `n` counting up from 1), never a shared tie: a
-    Structure carries no record of which parameters were tied in the
-    refinement that produced it, and :func:`to_structure` only ever *reports*
-    a dropped tie rather than needing one reconstructed, so a tie-free
-    encoding loses nothing a caller could tell apart from one that tried and
-    got the grouping wrong.
+    The codewords state the stored ``vary`` flags as one ``ParameterTable``
+    reads them (:func:`~.topas_refined.stored_rows`, #1853), as the TOPAS
+    writer does. FullProf 8.20 applies the Laue class's cell constraints
+    itself (measured, `docs/docs/switching/fullprof.md`); whether it
+    constrains a special position's coordinates itself is not measured, so
+    the file states the site ties. Every free
+    parameter gets its own codeword number (``10 * n + 1``, `n` counting up
+    from 1). A value the table ties to one free source shares that source's
+    number, with the tie's coefficient as the multiplier: a tetragonal ``b``
+    shares ``a``'s, and a 4h site's ``y`` shares its ``x``'s. A
+    symmetry-fixed value is held whatever its flag says, and a fully fixed
+    site asking to vary is refused, as the table refuses it. A tie to two
+    sources, or with a coefficient one codeword cannot carry, is refused. A
+    user tie is not written: a Structure carries no record of one.
 
     FullProf's ``Occ`` column is discarded by :func:`to_structure` — every
     atom always comes back fully occupied — so this writer computes it from
@@ -4758,14 +4781,39 @@ def from_structure(structure: Structure, *,
                     f"would not read back, and writing m/M would state a full "
                     f"site. The .prm writer refuses it for the same reason")
 
-    counter = [0]
+    from ...schemas.structure import Structure as _Structure
+    from .topas_refined import stored_rows
 
-    def _code() -> float:
-        counter[0] += 1
-        return 10.0 * counter[0] + 1.0
+    #: ``"<phase>:<source path>"`` → FullProf's parameter number p
+    numbers: dict[str, int] = {}
 
-    def _free_or_held(param: Parameter) -> float:
-        return _code() if param.vary else 0.0
+    def _codeword(rows: dict, index: int, path: str) -> float:
+        """FullProf's codeword C = sign(m)(10p + |m|) (manual § Codewords) for
+        the row at ``path``, read through the table's rows (#1853): a free row
+        is its own p, a row the table ties to one free source shares that
+        source's p with the tie's coefficient as m, and anything else is held
+        (0). A tetragonal ``b`` thus shares ``a``'s codeword, the form a
+        hand-written file uses, and a 4h site's ``y`` shares its ``x``'s."""
+        row = rows[path]
+        if row.tie is None:
+            terms = [(path, 1.0)] if row.vary else []
+        else:
+            terms = [(src, c) for src, c in row.tie.terms
+                     if src in rows and rows[src].vary]
+        if not terms:
+            return 0.0
+        (src, m), *rest = terms
+        if rest or not 0.0 < abs(m) < 10.0:
+            raise ValueError(
+                f"phases.{index}{path[len('phases.0'):]} follows "
+                f"{', '.join(f'{c:g}*{s}' for s, c in terms)}, which one .pcr "
+                f"codeword (a parameter number and a multiplier under 10) "
+                f"cannot state; hold the parameter, or write the file with "
+                f"its sources held")
+        key = f"{index}:{src}"
+        if key not in numbers:
+            numbers[key] = len(numbers) + 1
+        return math.copysign(10.0 * numbers[key] + abs(m), m)
 
     body: list[str] = []
     #: LINE 12, ``NAM`` → (DFP, DFPP, ITY): on a neutron file an isotope's b
@@ -4805,6 +4853,12 @@ def from_structure(structure: Structure, *,
             why="a .pcr's k (Nvk) on a nuclear phase makes FullProf compute a "
                 "nuclear structure factor on the satellites, where rietx's k "
                 "contributes nothing to a Rietveld stage")
+        # the stored flags as the table reads them, on the axes written
+        # restraints left out: a value restraint's path names its atom by the
+        # whole structure's phase index, which a one-phase structure built
+        # for phase 1 or later lacks, and the flags read here need none
+        rows = {r.path: r for r in stored_rows(_Structure(
+            phases=[phase.model_copy(update={"restraints": []})]))}
         sg = get_spacegroup(phase.space_group)
         resolved = sg.xhm()
         bare = _bare_symbol(resolved)
@@ -4856,7 +4910,7 @@ def from_structure(structure: Structure, *,
         body.append(" ".join(repr(phase_control[k]) for k in _PHASE_FIELDS))
         body.append(bare)
 
-        for atom, typ in zip(phase.atoms, typs, strict=True):
+        for ia, (atom, typ) in enumerate(zip(phase.atoms, typs, strict=True)):
             xyz = np.array([atom.x.value, atom.y.value, atom.z.value], float)
             multiplicity = len(expand_positions(sg, xyz))
             occ = multiplicity / general
@@ -4865,13 +4919,15 @@ def from_structure(structure: Structure, *,
                        f"{occ!r}")
             # Occ carries no vary state on our side (to_structure discards the
             # column entire), so its own codeword is held.
-            body.append(" ".join(repr(_free_or_held(p)) for p in
-                                 (atom.x, atom.y, atom.z, atom.biso)) + " 0.0")
+            body.append(" ".join(
+                repr(_codeword(rows, index, f"phases.0.atoms.{ia}.{k}"))
+                for k in ("x", "y", "z", "biso")) + " 0.0")
 
         # Scale/shape line: `scale` is the phase's own, everything else is a
         # profile term no Structure carries, so it is inert and held.
         body.append(f"{phase.scale.value!r} 0.0 0.0 0.0 0.0 0.0 0")
-        body.append(f"{_free_or_held(phase.scale)!r} 0.0 0.0 0.0 0.0 0.0")
+        body.append(f"{_codeword(rows, index, 'phases.0.scale')!r} "
+                    "0.0 0.0 0.0 0.0 0.0")
         # Width line (U/V/W/X/Y/GauSiz/LorSiz, Size-Model 0) under Npr = 7:
         # `_widths` states the translation. Every codeword is held: a FullProf
         # width is instrument + sample in one number, and a Structure's refine
@@ -4882,7 +4938,8 @@ def from_structure(structure: Structure, *,
         cell_params = (phase.cell.a, phase.cell.b, phase.cell.c,
                        phase.cell.alpha, phase.cell.beta, phase.cell.gamma)
         body.append(" ".join(repr(p.value) for p in cell_params))
-        body.append(" ".join(repr(_free_or_held(p)) for p in cell_params))
+        body.append(" ".join(repr(_codeword(rows, index, f"phases.0.cell.{k}"))
+                             for k in ("a", "b", "c", "alpha", "beta", "gamma")))
         # Pref/Asy line: preferred orientation and asymmetry, inert.
         body.append("0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0")
         body.append("0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0")
@@ -4917,9 +4974,9 @@ def from_structure(structure: Structure, *,
     # Nex = 0, so no excluded-region lines follow the background — then the
     # refined-parameter count `_read_phase`'s caller reads next
     # (`cur.floats("the refined-parameter count", ...)`), which is a
-    # required line regardless of Nex and is `counter[0]`, the number of
-    # codewords this writer actually handed out.
-    lines.append(str(counter[0]))
+    # required line regardless of Nex and is the number of distinct
+    # parameter numbers this writer actually handed out.
+    lines.append(str(len(numbers)))
     lines.extend(body)
     if diagnostics is not None and rhombohedral:
         diagnostics.append(rhombohedral_restated_diagnostic(

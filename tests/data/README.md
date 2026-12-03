@@ -30,7 +30,7 @@ docstring holds the rules.
 | `cod_1550439.cif` | Perhydropyrene, C₁₆H₂₆, at **350 K**: van de Streek, Alig, Parsons & Vella-Zarb (2019) *IUCrJ* 6, 136–144, doi:10.1107/S205225251801686X, space group P 1 2₁/n 1, a = 14.3334, b = 5.56223, c = 8.53021 Å, β = 92.0219°, Z = 2, so the 21 listed atoms are half a molecule about the 2a inversion centre. Vendored untrimmed; sha256 `df0769b7b33116d62048739a4206cc3394072e3e06775fd0422ad11d5d5f639e`. WP-1807's monoclinic case, a body on −1 (`test_rigid_body_special.py`) | Crystallography Open Database entry 1550439 (CC0 public-domain dedication) | COD (public domain dedication); the paper is CC BY 2.0 UK |
 | `cod_1567181.cif` | Glutaric acid–isonicotinamide cocrystal, form II, C₅H₈O₄·C₆H₆N₂O, at 298 K: Linberg, Röder, Al-Sabbagh, Emmerling & Michalchuk (2023) *Faraday Discuss.* 241, 178–193, doi:10.1039/d2fd00115b, space group P 1 2₁/a 1, a = 26.371, b = 5.2029, c = 8.904 Å, β = 99.325°, refined in TOPAS-6 from laboratory Cu Kα₁ powder data. Carries the authors' `_geom_torsion` loop, 18 torsions to 0.01° written by TOPAS's CIF macro, among them a gauche C2–C3–C4–C5 of 64.66° and the amide's −13.40°. Vendored untrimmed, byte-identical to the COD's copy on 2026-10-31; sha256 `8956c5574e00fc43852ab76f4dd8d6bf047ebb87b0b2e99f4d9b4a795ab2fa1c`. WP-1815's published reference for torsion values, their Klyne–Prelog sign and the table's completeness (`test_geometry_torsions.py`) | Crystallography Open Database entry 1567181 (CC0 public-domain dedication) | COD (public domain dedication) |
 | `cod_7252065.cif` | Benzoic acid, C₇H₆O₂, single-crystal structure: Rajput & Dalvi (2026) *CrystEngComm* 28, 3874–3883, doi:10.1039/d6ce00164e, space group P 1 2₁/n 1, a = 5.507, b = 5.1404, c = 21.964 Å, β = 97.038°, refined in SHELXL-2019/2. Carries the authors' `_geom_torsion` loop, 12 torsions to 0.1° with esds, written by SHELXL, every one within 1.5° of 0° or 180°. Vendored untrimmed, byte-identical to the COD's copy on 2026-10-31; sha256 `e2231fee9620e8fa32b4e94eb11260efd73bae987edb60afe97427040ea4d296`. WP-1815's second program for the torsion sign, where the angles sit next to the ±180° cut (`test_geometry_torsions.py`) | Crystallography Open Database entry 7252065 (CC0 public-domain dedication) | COD (public domain dedication) |
-| `cod_2107344.cif` | Nb₁₈W₁₆O₉₃, a tetragonal-tungsten-bronze superstructure: Stephenson (1968) *Acta Cryst.* B 24, 637–653, "A structural investigation of some stable phases in the region Nb₂O₅·WO₃–WO₃", space group P b a m, a = 12.195, b = 36.740, c = 3.951 Å, V = 1 770.2 Å³, Z = 1, 43 sites. Eight sites are Nb 0.6 / W 0.4 pairs at one position, and two pentagonal-channel W sites (occupancy 0.5) each have an O site (occupancy 0.375) half a cell along c. Every Uiso is 0.0 in the file, so its users declare Biso. Checked on the vendored file (`test_large_cell_refinement.py` and a one-off script): the cell content is Nb₁₈W₁₆O₉₃, each metal's six nearest O lie 1.64–2.39 Å away, and no two images are under 1.6 Å apart except a mixed pair. Vendored untrimmed, as fetched on 2026-11-27; sha256 `014fbb4feb17456bdbb7ed66b1908a9b0b778764e8a16c718129da0c6db94958`. The real large cell closest to the 12 × 36 × 4 Å cell a user reported: the bench's `bigcell-*` cases (WP-2317) and the orthorhombic rows of `test_large_cell_refinement.py` simulate their patterns from it | COD entry 2107344 (from IUCr Journals) | COD (public domain dedication); the file asks for attribution to the journal article, given here |
+| `cod_2107344.cif` | Nb₁₈W₁₆O₉₃, a tetragonal-tungsten-bronze superstructure: Stephenson (1968) *Acta Cryst.* B 24, 637–653, "A structural investigation of some stable phases in the region Nb₂O₅·WO₃–WO₃", space group P b a m, a = 12.195, b = 36.740, c = 3.951 Å, V = 1 770.2 Å³, Z = 1, 43 sites. Eight sites are Nb 0.6 / W 0.4 pairs at one position, and two pentagonal-channel W sites (occupancy 0.5) each have an O site (occupancy 0.375) half a cell along c. Every Uiso is 0.0 in the file, so its users declare Biso. Checked on the vendored file (`test_large_cell_refinement.py` and a one-off script): the cell content is Nb₁₈W₁₆O₉₃, each metal's six nearest O lie 1.64–2.39 Å away, and no two images are under 1.6 Å apart except a mixed pair. Vendored untrimmed, as fetched on 2026-11-27; sha256 `014fbb4feb17456bdbb7ed66b1908a9b0b778764e8a16c718129da0c6db94958`. A real large cell: the bench's `bigcell-*` cases (WP-2317) and the orthorhombic rows of `test_large_cell_refinement.py` simulate their patterns from it | COD entry 2107344 (from IUCr Journals) | COD (public domain dedication); the file asks for attribution to the journal article, given here |
 | `cod_2107337.cif` | H-Nb₂O₅, Kato (1976) *Acta Cryst.* B 32, 764–767, "Structure refinement of H-Nb₂O₅", space group P 1 2/m 1, a = 21.153, b = 3.8233, c = 19.356 Å, β = 119.8°, V = 1 358.4 Å³, Z = 14, 51 sites, every one Nb or O. Nb1 is the split tetrahedral site, two half-occupied images 1.75 Å apart across the mirror. Every Uiso is 0.0 in the file, so its users declare Biso. Checked on the vendored file as for `cod_2107344.cif`: the cell content is Nb₂₈O₇₀, the shortest Nb–O is 1.75 Å, and each octahedral Nb's sixth O lies within 2.48 Å. Vendored untrimmed, as fetched on 2026-11-27; sha256 `41dd49ca018beda3a5adf53c2b513c2f64e2a3ab71fc55b17ce9ce0ea801806e`. The monoclinic large cell of `test_large_cell_refinement.py` (WP-2317) | COD entry 2107337 (from IUCr Journals) | COD (public domain dedication); the file asks for attribution to the journal article, given here |
 | `polyhedra_phases.json` | WP-1466's measured phase set for the structure viewer's coordination polyhedra: 21 phases, one per line, each as cell, space group and sites, with the shells a chemist draws first written beside it before the run. Written by `docs/wp/1466-measure/measure.py --fixture`; `test_structure3d.py` holds the default picture to it | 17 Crystallography Open Database entries, named in each row's `source`; the two COD files above and `fluorapatite.cif`; and an olivine built from COD 9007377 by putting Fe at 0.1 beside Mg on both M sites | COD (public domain dedication) |
 | `nist_srm660c_100a.cif` | NIST SRM 660c LaB6 certification dataset incl. measured profile (5332 pts in 24 stitched scan regions, Cu Kα + graphite post-monochromator, NIST DBD, R = 217.5 mm) — v0.2 lab-instrument acceptance (`test_acceptance_srm660c.py`) | NIST Public Data Repository mds2-2315 (data.nist.gov) | NIST open data license (U.S. Government work) |
@@ -1319,6 +1319,49 @@ live loop open their datasets with `TOF_XYE(...)`, which is why that macro is a
 dataset opener. Every one of those is a time-of-flight file, and its banks are
 then refused at build by name (issue #193) while a constant-wavelength dataset
 beside them still builds: 13 more datasets build than before.
+
+#### TOPAS time of flight — each macro's law, measured against TOPAS v6 (2026-10-01)
+
+`io/projects/topas_tof.py` maps a time-of-flight dataset onto `TOFSource` and
+`ProfileTOF`. The reference gives the macros' signatures only (§19.3.11), so
+each law was measured on TOPAS v6 as a **black box**, on synthetic `d_Is` and
+`str` phases (peaks at d = 1.0–2.5 Å, a flat pattern, `iters 0`); no macro body
+was read.
+
+| construct | law | measured |
+|---|---|---|
+| `TOF_x_axis_calibration(t0, ·, t1, ·, t2, ·)` | `Xo = t0 + t1·d + t2·d²` | t0 7.5, t1 10000, t2 −3.25: every `Xo` to 1e-6 µs |
+| `scale_pks = D_spacing^4;` | × d⁴ | `I_after/I_no` = 1, 5.0625, 16, 39.0625 |
+| `TOF_PV(fw, F, lor, η, t1)` | pseudo-Voigt, FWHM = 10⁻⁵·F·t1·d, fraction η | FWHM ∝ F, ∝ d, ∝ t1; h·Γ/area 0.9394 at η 0, 0.635 at η 1 |
+| `TOF_Exponential(a0, ·, a1, ·, w, t1, ±)` | rate ln(1000)·(a0 + a1/d^w)/t1; `+` late, `−` early | r·t1 = 20 ln 1000 at a0 20; ∝ 1/d⁴ at w 4, 1/d at w 1; ∝ 1/t1 |
+| `exp_conv_const c` | rate −ln(0.001)/c, late for c > 0 | c = −Ln(0.001)/0.05 → 0.0500000 µs⁻¹ at every d |
+| `push_peak` / rise / `bring_2nd_peak_to_top` / decay / `add_pop_1st_2nd_peak` | the back-to-back pulse, the same as the two in series (VD82 eq. 10: the members are not unit-area) | 9.8e-4 of max against rietx's pulse, 0.71 off the equal-weight sum; with `scale_top_peak 3` 0.137 off, a weighted pair (`tof/topas_stack/`) |
+| intensity | TOPAS = rietx × 0.01/sin θ_bank at one scale | Si and NiO per d-group, \|ln dev\| ≤ 1.3e-7 (b² in barn vs fm²; rietx's sin θ_bank) |
+| `bkg c0 c1 …` | rietx's shifted Chebyshev, on TOPAS's output grid ends | `bkg 0 1`, `0 0 1`, `1 0 0 1`: 5e-7 (print precision) |
+| `Lam` on a `TOF_LAM` bank | 0 — no wavelength of its own | `phase_out` |
+| equations | juxtaposition is `*` (same rank, left to right); `^` right-associative, above unary minus | `6/2 3` = 9, `2^3 2` = 16, `-2^2` = −4, `2^3^2` = 512 |
+| `extra_X_left`/`_right` | reflections generated only that far outside the range (default 0.5) | a peak 20 µs below `start_X` missing on the TOPAS side: 6e-3 of max until set |
+
+**Forward identity** (rietx bank → `from_tof` → TOPAS v6 `iters 0`, against
+the clean-room forward model): NiO + Si, DIFC 10000, DIFA −3.25, TZERO 7.5,
+2θ 90°, Chebyshev background — profile type 1, type 3, and type 3 with DIFB ≠ 0
+all agree per reflection (positions 5e-9 µs, intensities |ln ratio| 2.6e-7,
+the written widths and rates 5e-13) and in Y_calc to 1.26–1.44e-3 of the
+maximum, which is TOPAS's 1e-3 exponential cut. Four planted writer errors —
+DIFA's sign, α and β swapped, d³ for d⁴, TZERO in ms — each fail (Y_calc
+0.24–0.75, and positions or intensities). TOPAS's own convolution step
+matters on a coarse grid: where a rise exponential spans a channel or two, the
+default step leaves several 1e-3 of the maximum, and `convolution_step 4`–`8`
+removes it (measured on a variant of an archive standard, whose values are not
+quoted here), so `from_tof` takes `convolution_step=` for such a bank.
+
+**In CI:** `tof/topas_synthetic/` vendors one synthetic case of that identity
+at reduced size — the same NiO + Si bank over 8000–12000 µs, profile types 1
+and 3, the `.inp` this package wrote and the `Y_calc` TOPAS computed from it
+(synthetic input, no measured data; its README has the generator, the program
+version, the date and the hashes). `test_tof_topas_synthetic.py` holds rietx
+to 1.5e-3 of the maximum against it (measured 1.26e-3 and 1.05e-3), with DIFA's
+sign and an α/β swap planted on the rietx side as the arms that must fail.
 
 ### FullProf `.pcr` — six real files, none of them vendorable
 

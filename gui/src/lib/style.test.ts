@@ -124,6 +124,9 @@ const REGISTERS: Array<[string, RegExp]> = [
   // the icon button, a kind in `gui/STYLE.md` § Components (WP-2246); the
   // rebuild draws it in `next/next.css`
   [".ib", /\.ib(?![\w-])/],
+  // the menu button, a kind since the maintainer's ruling of 2026-12-01
+  // (WP-2246); the rebuild draws it in `next/next.css`
+  [".mbtn", /\.mbtn(?![\w-])/],
 ];
 
 // `font` is the shorthand and sets a size; the long-hand paddings and corner
@@ -285,7 +288,8 @@ describe("one filled primary per view", () => {
       // a step's or a form's own primary, each in a branch of its own:
       // Ask's send, Candidates' Judge ›, Index, Apply and Adopt as a Pawley
       // start, Indexing's Pick peaks twice, Instrument's Apply, Plan's
-      // Done, Series' Run series twice and See results, SpaceGroup's
+      // Done, Series' Run series three times, See results and First fit's
+      // Fit <pattern> (WP-2243 task 9), SpaceGroup's
       // Change and Structure's Save.  Whether each may stand beside the
       // action bar's filled Refine is the maintainer's look, not this
       // test's; the table holds the count so a new one is seen.
@@ -295,7 +299,7 @@ describe("one filled primary per view", () => {
       "next/Indexing.svelte": 2,
       "next/Instrument.svelte": 1,
       "next/Plan.svelte": 1,
-      "next/Series.svelte": 3,
+      "next/Series.svelte": 5,
       "next/SpaceGroup.svelte": 1,
       "next/Start.svelte": 1,
       "next/Structure.svelte": 1,
