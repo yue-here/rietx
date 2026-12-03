@@ -1572,15 +1572,17 @@
     min-width: 0;
   }
 
-  /* the space group and the crystal system after the name, at the words' size,
-     8 px and 12 px after the word before, as the flex gap set them */
+  /* the space group and the crystal system after the name, at the words' size.
+     The three stand at about equal gaps of ink, 9 px (the maintainer,
+     2026-12-03, WP-2250 question 3): the symbol's last italic carries 0.08 em
+     and the system word's side bearing about 1 px, so its margin is 2 px less */
   .bt .sg {
-    margin-left: 8px;
+    margin-left: 9px;
     font-size: calc(var(--text) * 1.06);
   }
 
   .bt .muted {
-    margin-left: 12px;
+    margin-left: 7px;
     font-size: var(--text);
     font-weight: 400;
     color: color-mix(in srgb, var(--fg) 82%, var(--muted));

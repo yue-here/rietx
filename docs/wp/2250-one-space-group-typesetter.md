@@ -1,6 +1,6 @@
 # WP-2250 — one space-group typesetter: `lib/spacegroup.ts:typesetSpaceGroup` for every caller
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-03 — one typesetter for every place, pixel for pixel (PR #1971); three drawing questions wait on the maintainer
+Milestone: gui-overhaul · Status: 🔄 2026-12-03 — one typesetter for every place (PR #1971); questions 2 and 3 ruled and drawn, question 1 and the bar and spacing wait on the maintainer
 Depends on: —
 Priority: P4 2026-12-02 — bookkeeping: a second parser of one symbol grammar, whose absence changes no number and no decision; owed by the milestone record
 
@@ -136,7 +136,8 @@ The maintainer's typesetting rulings of 2026-11-06 to 11-08, restated in WP-2126
 
 ## Questions for the maintainer
 
-Three visual questions, each sent by the rule that visual questions go to the maintainer
+Questions 2 and 3 were ruled on 2026-12-03 (§ Handover log); question 1 is rewritten on the
+review page. Three visual questions, each sent by the rule that visual questions go to the maintainer
 (gui/STYLE.md). Nothing waits on them: each place draws as it did. The pictures are in
 [2250-screenshots/](2250-screenshots/): each is the whole window with the symbol boxed in red,
 and the symbol's row at 4x below it.
@@ -160,6 +161,32 @@ and the symbol's row at 4x below it.
    needs your pick of the bar and the spacing from the pictures above. *No lean.*
 
 ## Handover log
+
+- **2026-12-03 (second session)** — the maintainer's rulings on questions 2 and 3 are drawn, and
+  question 1 is rewritten in plain words with a picture of each option.
+  - *Ruled by the maintainer, 2026-12-03.* Q1: "I don't know what 'one italic run' means", so it
+    is open, rewritten on the review page. Q2: "A", so the setting is small in the serif face
+    everywhere. Q3: "'Parameters header, today' looks best to me in terms of proper spacing
+    between the three words. I do realise I also just ruled that a larger title is good though.
+    the distance between the three should be roughly equal though, or the symbol should be
+    closer to cubic than the name."
+  - *Done.* `SpaceGroup.svelte` sets the setting as `<small>` inside the `.sg` span, so the
+    start screen and the New project dialog draw it as the headers do. `SpaceGroup.test.ts`
+    moves the frozen copy's muted setting to that place before comparing, and pins the new
+    markup. `next/Params.svelte`'s header keeps its larger name. Its symbol's margin went from
+    8 px to 9 px and the system word's from 12 px to 7 px. Measured on the drawn letters
+    (device scale 2, scratch probe), the gaps name to symbol and symbol to system word went from
+    8 and 14 px to 9 and 9 px on LaB₆. Over the five test phases they are 9 to 10 px and 7.5 to
+    9.5 px, the smallest beside corundum's `:H`. Today's header measures 8 and 10 px. The review
+    page shows each ruling before and after. Merged `origin/main` and rebuilt the dist.
+  - *Read into a ruling, so sent back.* The maintainer named today's header as the best looking
+    for word spacing. Question 3 also asked for the bar and the letter spacing of one `.sg`
+    look. Whether his answer picks today's header's overline and 0.015 em spacing is on the
+    review page as a follow-up question, not applied.
+  - *Q1 in plain words.* A symbol's neighbouring letters (P and m in Pm3̄m) can be drawn as one
+    piece of italic text or as one piece per stored part. The font spaces letters inside one
+    piece as print does. Between pieces it cannot, and the Judge step's stylesheet adds 0.08 em
+    after each piece, so P and m stand about 1 px further apart there.
 
 - **2026-12-03** — The GUI now has one space-group typesetter, `typesetSpaceGroup`, and the
   second parser is gone. Every place that draws a typeset symbol draws the same pixels as

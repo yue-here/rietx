@@ -2,58 +2,85 @@
 
 The GUI draws a typeset space-group symbol at six places: the start screen and the New project
 dialog (today's GUI and `/next`), both Parameters headers, and the Judge step's extinction list
-at `/next`. This WP gave them one typesetter, and every place still draws the same pixels as
-before. The places still draw the symbol three different ways, and each way follows a different
-reading of the 2026-11-06 to 11-08 rulings. Synthetic LaB₆ and the GUI tests' public structures,
-1300 px wide, device scale 2, from this branch's build.
+at `/next`. This WP gave them one typesetter. You ruled questions 2 and 3 on 2026-12-03, and
+this branch now draws them. Question 1 is open, rewritten below. Synthetic LaB₆ and the GUI
+tests' public structures, 1300 px wide, device scale 2, from this branch's build.
 
 ## What to decide
 
-1. **One italic run, or one per word?** The Parameters headers set the letters of `Pm3̄m` as
-   one italic run. The start screen, the New project dialog and the Judge step set one run per
-   word. In the start screen's face the difference is a fraction of a pixel of kerning.
-   In the Judge step each run carries a 0.08 em right margin, so `P` and `m` stand about 1 px
-   apart. A: one run everywhere, as print sets a symbol. B: one run per word everywhere.
-   Lean: A, because a symbol is one word in print.
+1. **Are a symbol's neighbouring letters drawn as one piece of text, or one piece per letter?**
+   A symbol such as Pm3̄m is stored as `P m -3 m`, with a space between its parts. The GUI drops
+   the spaces when it draws the symbol, which leaves P and m side by side. It can draw them in
+   two ways. A: as one piece of italic text, "Pm". The font then sets the space between the two
+   letters as it would in a printed word. B: as two pieces, "P" and "m", one per stored part.
+   The font cannot adjust the space between two separate pieces. The Judge step's stylesheet
+   also adds a sliver of space after each italic piece, 0.08 of the type size (about 1 px). So
+   under B the Judge step sets P and m about 1 px further apart than print does. On the start
+   screen B differs from A by a fraction of a pixel. The Parameters headers draw A. The start
+   screen, the New project dialog and the Judge step draw B. Lean: A, because print sets
+   a symbol's letters as one word.
 
-   | A: one run (Parameters header, `/next`) | B: one run per word (start screen, `/next`) |
+   The same symbol from the `/next` Parameters header, enlarged 6 times. A is the page as it
+   draws. B is the same page with the two letters written into it as two pieces, which is the
+   markup the Judge step writes. Look at the space between P and m.
+
+   | A: one piece | B: one piece per letter |
    |---|---|
-   | <img src="r-header-next-Pm3m.png" width="280"> | <img src="r-start-next-Pm3m.png" width="300"> |
-   | <img src="r-header-today-Pm3m.png" width="400"> | <img src="r-judge-next-Pm3m.png" width="122"> |
+   | <img src="q1-one-piece.png" width="300"> | <img src="q1-piece-per-letter.png" width="300"> |
 
-2. **Where the setting goes.** `R -3 c:H` ends in a setting, `:H`. The Parameters headers set it
-   small in the serif face after the symbol. The start screen and the New project dialog set it
-   in the muted colour and the window's sans face. A: small in the serif face, the 2026-11-07
-   form. B: beside the symbol in the sans face, the 2026-11-08 form. Lean: A.
+2. **Ruled A: the setting is small in the serif face, everywhere.** The start screen and the New
+   project dialog now set `:H` as the Parameters headers do.
 
-   | A: small, serif (Parameters header) | B: beside, sans (start screen) |
+   | Before (start screen) | After (start screen) |
    |---|---|
-   | <img src="r-header-next-R3cH.png" width="386"> | <img src="r-start-next-R3cH.png" width="244"> |
+   | <img src="r-start-next-R3cH.png" width="244"> | <img src="q2-start-after-light.png" width="420"> |
 
-3. **One look for every place.** Four stylesheets draw the symbol. The start screen's sheet
-   draws a rotoinversion's bar as a rule 0.07 em above the digit and spaces letters by 0.015 em.
-   The three component sheets draw the bar as an overline and add 0.08 em after each italic run.
-   They also differ in letter spacing and in the subscript's size. One component with one sheet
-   follows from questions 1 and 2, and needs your pick of the bar and the spacing. No lean.
+3. **Ruled: the `/next` header keeps its larger name, with the three words evenly spaced.** The
+   name, the symbol and the system word now stand 9 px of blank apart on each side, measured on
+   the drawn letters. Before, the symbol stood 8 px from the name and 14 px from the system word.
+   Today's header stands at 8 px and 10 px. With corundum the setting `:H` ends the symbol, so its
+   gaps are 10 px and 7.5 px, with the symbol nearer the system word.
 
-   | Start screen and New project (`app.css`) | Parameters header, today |
+   | Before (`/next`) | After (`/next`) |
    |---|---|
-   | <img src="r-start-next-Pm3m.png" width="300"> | <img src="r-header-today-Pm3m.png" width="400"> |
+   | <img src="q3-header-before-light.png" width="410"> | <img src="q3-header-after-light.png" width="410"> |
+   | <img src="q3-corundum-before-light.png" width="410"> | <img src="q3-corundum-after-light.png" width="410"> |
 
-   | Parameters header, `/next` | Judge step, `/next` |
-   |---|---|
-   | <img src="r-header-next-Pm3m.png" width="280"> | <img src="r-judge-next-Pm3m.png" width="122"> |
+   | Today's header, for comparison |
+   |---|
+   | <img src="q3-header-today-light.png" width="410"> |
 
-Nothing waits on these answers: each place draws as it did before this WP.
+   **Still open from question 3: the bar and the letter spacing.** One stylesheet for every place
+   also needs a choice of how the bar sits over the 3 and how far apart letters are set. You
+   named today's Parameters header as the best looking. It draws the bar as an overline and sets
+   letters 0.015 of the type size apart. Should every place take those two from it? Lean: yes.
 
 <details>
-<summary>Whole windows, the symbol boxed in red, its row at 4x below</summary>
+<summary>Dark theme, whole windows, and the first round's pictures</summary>
 
-The local file paths are painted over in the ground colour: the path after each Recent row
-on the start screen, and the New project dialog's Where field.
+Dark theme, after:
 
 | | |
 |---|---|
+| <img src="q3-header-after-dark.png" width="410"> | <img src="q3-corundum-after-dark.png" width="410"> |
+| <img src="q2-start-after-dark.png" width="420"> | |
+
+The `/next` window, both phase headers boxed:
+
+| Before | After |
+|---|---|
+| <img src="q3-window-before-light.png" width="420"> | <img src="q3-window-after-light.png" width="420"> |
+| | <img src="q3-window-after-dark.png" width="420"> |
+
+The first round's pictures, before the rulings. The local file paths are painted over in the
+ground colour: the path after each Recent row on the start screen, and the New project dialog's
+Where field.
+
+| | |
+|---|---|
+| <img src="r-header-next-Pm3m.png" width="280"> | <img src="r-start-next-Pm3m.png" width="300"> |
+| <img src="r-header-today-Pm3m.png" width="400"> | <img src="r-judge-next-Pm3m.png" width="122"> |
+| <img src="r-header-next-R3cH.png" width="386"> | |
 | <img src="q1-header-today.png" width="420"> | <img src="q1-header-next.png" width="420"> |
 | <img src="q1-start-next.png" width="420"> | <img src="q1-newproject-today.png" width="420"> |
 | <img src="q1-judge-next.png" width="420"> | <img src="q2-header-next.png" width="420"> |
