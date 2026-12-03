@@ -930,3 +930,19 @@ reads as it always fitted; an older build refuses a phase carrying the key.
 Beside it ``QuantitativePhaseAnalysis.structure_free_phases``, the subset of
 ``unmeasured_phases`` left out because the phase is fitted by Pawley; empty
 by default, the ``unmeasured_held`` precedent.
+
+Also in 0.63 (WP-2321, PONKCS; Scarlett & Madsen 2006): ``Phase.intensities``
+gains ``"extracted"``, a phase whose |F|² is held from an earlier Pawley fit
+while its scale refines, and ``Phase.extracted_intensities``, the
+``ExtractedIntensities`` table it holds (``hkl``, ``f_squared``, and the
+calibrated ``cell_mass`` with its ``cell_mass_stderr`` and ``calibration``
+record), present exactly when the value is ``"extracted"``.
+``PhaseQuantity.cell_mass_calibration`` names the calibration a phase's Z·M·V
+came from, ``None`` for a phase summed from its atoms. A new result type,
+``CellMassCalibration``, is what ``Refinement.calibrate_cell_mass`` returns.
+All additive and defaulted, so nothing written before reads differently. A
+calibrated phase reports ``PhaseQuantity.z`` and ``.molar_mass`` as ``None``.
+``PhaseQuantity.weight_fraction_calibration_stderr`` is the esd a fraction
+takes from a calibrated cell mass, beside ``weight_fraction_stderr`` and never
+added to it; on every measured phase of a fit holding a calibrated phase,
+``None`` otherwise (ruled 2026-12-02).
