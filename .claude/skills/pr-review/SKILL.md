@@ -215,8 +215,8 @@ run's waiters (step 5), and name the resume command (`/pr-review all` after
 the user's `/compact` or `/clear`). Nothing is carried in a file.
 
 **The batch**: one numbered message. Triage each question before it joins
-(the maintainer's instructions, § "Before you bring me a decision"). A
-question no trigger covers is settled in the run and listed at the batch's
+(the maintainer's instructions, § "Before you bring me a decision", and
+`docs/rulings.md`). A question no trigger covers is settled in the run and listed at the batch's
 end under "Settled for you": the choice, its grounds, the alternative. A run
 without those instructions batches every question. Per item: the PR and what
 it changes in plain words, the question, which trigger sent it, what it

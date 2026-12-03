@@ -917,6 +917,17 @@ means the gain the candidate's bounds let it reach, so a saved number does
 not compare with 1.12.0's.  An older build refuses a document carrying
 either new key.
 
+Also in 0.63 (WP-1419 C3b, Yue's review of #1533): ``Phase`` refuses a phase whose ``distortion_modes``
+and ``parent_cell`` name different parent groups, or whose two transforms
+differ by more than a parent lattice vector (``_one_parent_in_both_records``).
+A construction that used to succeed and now doesn't is a bump (the 0.17
+rule): a stored document whose two records disagree no longer opens.
+``displacive_statement`` never writes such a pair.  No field is added.
+
+Also in 0.63 (WP-1419 C3b): ``ParameterRow.carried_by``,
+the paths that move and so refine a ``Phase.parent_cell`` child's derived cell row.
+Additive and defaulted to ``None``, the 0.25 → 0.26 rule.
+
 Also in 0.63 (WP-2329, a failed check measures nothing):
 ``LeBailValidation.predicted_but_absent``, ``unmatched_observed``,
 ``predicted_but_absent_two_theta`` and ``unmatched_observed_two_theta``
