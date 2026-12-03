@@ -3266,11 +3266,12 @@ class GuiSession:
             "limits": list(p.doc.two_theta_limits) if p.doc.two_theta_limits else None,
             "excluded_regions": [list(r) for r in p.doc.excluded_regions]}
         return {**payload, "first_fit": self._first_fit_payload(p, preset),
-                "agreement": self._series_agreement()}
+                "agreement": self._series_agreement(p)}
 
-    def _series_agreement(self) -> dict | None:
+    def _series_agreement(self, p: Project) -> dict | None:
         """Where the staged members disagree on 2θ range, step or wavelength,
-        and the 2θ range every member covers (WP-2243 task 11).
+        the 2θ range every member covers, and the members no fit can use
+        (WP-2243 task 11).
 
         A check before the run, reporting and refusing nothing: each member is
         fitted on its own, so a series of mixed steps still runs, but a member
@@ -3281,21 +3282,42 @@ class GuiSession:
         file stating none leaves out, so it disagrees with nothing).  Values
         are compared at 1e-6, which separates only float representations of
         one number.  ``common_range`` is the 2θ every member covers, ``None``
-        where two members share none.  ``None`` with fewer than two members.
+        where two members share none.
+
+        ``unusable`` names each member with nothing the fit can use, and why:
+        ``"range"`` where no channel is left once the project's 2θ range and
+        excluded regions apply, ``"counts"`` where every channel left reads
+        zero.  Either fit fails on every rung, the second with a bare
+        division by zero, and the run reports it only after it ends (measured
+        2026-12-03, WP-2243 Q7).  No threshold: which channels a run fits is
+        :func:`rietx.project.fitted_mask`'s answer, asked of the member with
+        the project's regions added as ``series.read_members`` adds them.
+        ``None`` with fewer than two members.
         """
         import numpy as np
+
+        from ..project import fitted_mask
 
         members = self._series.members
         if len(members) < 2:
             return None
-        rows = []
-        for m in members:
+        limits = tuple(p.doc.two_theta_limits) if p.doc.two_theta_limits else None
+        regions = [tuple(r) for r in p.doc.excluded_regions]
+        rows, unusable = [], []
+        for i, m in enumerate(members):
             d = self._series_read(m)
             tt = np.sort(np.asarray(d.x(), dtype=np.float64))
             rows.append({
                 "range": (round(float(tt[0]), 6), round(float(tt[-1]), 6)),
                 "step": round(float(np.median(np.diff(tt))), 6) if tt.size > 1 else None,
                 "wavelength": d.metadata.get("wavelength")})
+            run = d.model_copy(update={"excluded_regions": list(d.excluded_regions) + [
+                r for r in regions if r not in d.excluded_regions]})
+            keep = fitted_mask(run, limits)
+            if not keep.any():
+                unusable.append({"pattern": i, "why": "range"})
+            elif not np.any(np.asarray(run.y())[keep]):
+                unusable.append({"pattern": i, "why": "counts"})
         differs = []
         for what in ("range", "step", "wavelength"):
             groups: dict[Any, list[int]] = {}
@@ -3314,7 +3336,8 @@ class GuiSession:
                     for v, ix in sorted(groups.items(), key=lambda g: -len(g[1]))]})
         lo = max(r["range"][0] for r in rows)
         hi = min(r["range"][1] for r in rows)
-        return {"differs": differs, "common_range": [lo, hi] if lo < hi else None}
+        return {"differs": differs, "common_range": [lo, hi] if lo < hi else None,
+                "unusable": unusable}
 
     def _first_fit_payload(self, p: Project, preset: str | None) -> dict:
         """What the First fit step shows (WP-2243 task 9): where the walk

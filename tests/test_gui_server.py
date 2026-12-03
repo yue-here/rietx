@@ -4253,7 +4253,7 @@ def test_the_staged_members_are_checked_against_each_other(blank, tmp_path,
     setup = stage(series_files[:3])
     assert setup["agreement"] == {"differs": [], "common_range": pytest.approx(
         [min(rx.read_pattern(str(series_files[0])).two_theta),
-         max(rx.read_pattern(str(series_files[0])).two_theta)])}
+         max(rx.read_pattern(str(series_files[0])).two_theta)]), "unusable": []}
     assert setup["protocol"]["limits"] is None
     assert setup["protocol"]["excluded_regions"] == []
 
@@ -4272,6 +4272,38 @@ def test_the_staged_members_are_checked_against_each_other(blank, tmp_path,
     assert [g["patterns"] for g in differs["range"]] == [[0, 1, 2], [3], [4]]
     lo, hi = setup["agreement"]["common_range"]
     assert hi == pytest.approx(whole.two_theta[2999]) and lo == pytest.approx(whole.two_theta[0])
+    assert setup["agreement"]["unusable"] == []
+
+
+def test_a_member_with_nothing_to_fit_is_named_before_the_run(blank, tmp_path,
+                                                              series_files, state_dir):
+    """WP-2243 Q7: a member no fit can use is named before the run.
+
+    Measured 2026-12-03: such a member fails on every rung the chain tries,
+    the all-zero one with a bare ``ZeroDivisionError``, and the run says so
+    only after it ends.  A member read past the 2θ the project fits, inside
+    the project's excluded region, has no channel left; one reading zero
+    counts has no signal in the channels it keeps.  Which channels a run fits
+    is ``project.fitted_mask``'s, so moving the region frees the first.
+    """
+    session, client = blank
+    _open(session, tmp_path / "empty.rex", series_files[0])
+    whole = rx.read_pattern(str(series_files[1]))
+    shifted = _write_xye(tmp_path / "shifted.xye", whole.model_copy(update={
+        "two_theta": [t + 40.0 for t in whole.two_theta], "sigma": None}))
+    zero = _write_xye(tmp_path / "zero.xye", whole.model_copy(update={
+        "intensity": [0.0] * len(whole.intensity), "sigma": None}), with_sigma=False)
+    assert client.post("/api/project", {"excluded_regions": [[40.0, 70.0]]})[0] == 200
+    tokens = [client.upload("pattern", p.read_bytes(), filename=p.name)[1]["upload"]
+              for p in (series_files[0], shifted, series_files[2], zero)]
+    status, setup = client.put("/api/series", {"patterns": [{"upload": t} for t in tokens]})
+    assert status == 200, setup
+    assert setup["agreement"]["unusable"] == [{"pattern": 1, "why": "range"},
+                                              {"pattern": 3, "why": "counts"}]
+
+    assert client.post("/api/project", {"excluded_regions": []})[0] == 200
+    status, setup = client.get("/api/series")
+    assert setup["agreement"]["unusable"] == [{"pattern": 3, "why": "counts"}]
 
 
 def test_a_new_file_takes_its_coordinate_from_its_header(blank, tmp_path,

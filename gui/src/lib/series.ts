@@ -40,11 +40,14 @@ export interface SeriesSettings {
 }
 
 /** Where the staged members disagree, as `GuiSession._series_agreement`
- *  serves it (task 11): each fact's values, the commonest first. */
+ *  serves it (task 11): each fact's values, the commonest first; and each
+ *  member no fit can use, with why (no channel left in the fitted range, or
+ *  every count there zero). */
 export interface SeriesAgreement {
   differs: { what: "range" | "step" | "wavelength";
              values: { value: number | string | [number, number]; patterns: number[] }[] }[];
   common_range: [number, number] | null;
+  unusable?: { pattern: number; why: "range" | "counts" }[];
 }
 
 export interface SeriesSetup {

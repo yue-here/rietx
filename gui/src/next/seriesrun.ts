@@ -182,11 +182,23 @@ export const rwpText = (rwp: number | null | undefined) =>
  *  trailing zeros dropped. */
 const deg = (v: number) => String(Number(v.toFixed(4)));
 
-/** One line per fact the members disagree on: the commonest value with its
- *  count of files, then each other value with the rows that carry it, so the
- *  odd file is found by its number. A range line ends with what every member covers. */
+/** Why a member has nothing to fit, as the Patterns step words it. */
+const UNUSABLE = {
+  range: "no channel in the fitted 2θ range",
+  counts: "every count in the fitted 2θ range is zero",
+} as const;
+
+/** First, one line per reason some members have nothing to fit, naming them
+ *  by number. Then one line per fact the members disagree on: the commonest
+ *  value with its count of files, then each other value with the rows that
+ *  carry it, so the odd file is found by its number. A range line ends with
+ *  what every member covers. */
 export function agreementLines(a: SeriesAgreement | null | undefined): string[] {
-  return (a?.differs ?? []).map((d) => {
+  const empty = (["range", "counts"] as const).flatMap((why) => {
+    const rows = (a?.unusable ?? []).filter((u) => u.why === why).map((u) => `#${u.pattern + 1}`);
+    return rows.length ? [`Nothing to fit in ${rows.join(", ")}: ${UNUSABLE[why]}`] : [];
+  });
+  return [...empty, ...(a?.differs ?? []).map((d) => {
     const text = (v: number | string | [number, number]) => d.what === "range"
       ? `${deg((v as [number, number])[0])}–${deg((v as [number, number])[1])}°`
       : d.what === "step" ? `${deg(v as number)}°` : `${v} Å`;
@@ -199,7 +211,7 @@ export function agreementLines(a: SeriesAgreement | null | undefined): string[] 
       : a!.common_range ? ` · all cover ${deg(a!.common_range[0])}–${deg(a!.common_range[1])}°`
         : " · no 2θ common to all";
     return `${name} differs: ${parts.join(", ")}${common}`;
-  });
+  })];
 }
 
 /** The project's excluded regions as the Patterns step quotes them, at the

@@ -225,6 +225,32 @@ describe("the Patterns step", () => {
   });
 });
 
+describe("the project's protocol under More settings (Q8)", () => {
+  it("quotes the 2θ range and excluded regions, with a link to where they are edited", async () => {
+    const refine = vi.fn();
+    stored = { ...setupOf([pattern("OH_00", 300), pattern("OH_01", 310)]),
+               protocol: { mode: "rietveld", plan: "mccusker_default", n_stages: 5,
+                           limits: [10, 80], excluded_regions: [[30.02, 30.04]] } } as SeriesSetup;
+    app = mount(Series, { target: document.body, props: {
+      step: 0, steps: workflow("series").steps!, onrefine: refine } });
+    await settle();
+    const more = document.querySelector<HTMLDetailsElement>("details.more")!;
+    more.open = true;
+    await settle();
+    const rows = [...more.querySelectorAll(".field")].map(text);
+    expect(rows).toContain("Excluded 30.02–30.04°");
+    expect(rows[rows.length - 1]).toBe("Edit in Refinement");
+    button("Edit in Refinement").click();
+    expect(refine).toHaveBeenCalledOnce();
+  });
+
+  it("holds the link while a run is in flight", async () => {
+    stored = setupOf([pattern("OH_00", 300), pattern("OH_01", 310)]);
+    await boot(0, { state: "running", run: { kind: "fit" } } as RunState);
+    expect(button("Edit in Refinement").disabled).toBe(true);
+  });
+});
+
 describe("the First fit step (task 9)", () => {
   type Fit = NonNullable<NonNullable<SeriesSetup["first_fit"]>["fit"]>;
   const withFirst = (patterns: SeriesPattern[], fit: Partial<Fit> | null, own = true,

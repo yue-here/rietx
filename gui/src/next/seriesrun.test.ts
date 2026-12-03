@@ -127,6 +127,21 @@ describe("the check before the run (task 11)", () => {
     expect(agreementLines({ differs: [], common_range: [5, 50] })).toEqual([]);
   });
 
+  it("names the members with nothing to fit first, grouped by why", () => {
+    expect(agreementLines({
+      differs: [{ what: "step", values: [{ value: 0.01, patterns: [0, 1, 2, 4] },
+                                         { value: 0.02, patterns: [3] }] }],
+      common_range: [5, 49.9],
+      unusable: [{ pattern: 4, why: "counts" }, { pattern: 1, why: "range" },
+                 { pattern: 3, why: "range" }],
+    })).toEqual([
+      "Nothing to fit in #2, #4: no channel in the fitted 2θ range",
+      "Nothing to fit in #5: every count in the fitted 2θ range is zero",
+      "Step differs: 0.01° in 4 files, 0.02° in #4",
+    ]);
+    expect(agreementLines({ differs: [], common_range: [5, 50], unusable: [] })).toEqual([]);
+  });
+
   it("quotes the project's excluded regions", () => {
     expect(excludedText([[10, 11.25], [30, 30.5]])).toBe("10–11.25°, 30–30.5°");
     expect(excludedText([[30.02, 30.04]])).toBe("30.02–30.04°");

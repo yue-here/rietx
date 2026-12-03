@@ -149,10 +149,6 @@ a person who disagrees retypes it; no threshold. A blank-pattern check is not bu
 
 ### Inherited
 
-- From the milestone's § Owed to the port: a GUI series lives in session memory only. Saving
-  a series with the project is round 12's decision 2, deferred with series file I/O on
-  2026-11-08, and is a stored-format change, so it comes to the maintainer when task 12 is
-  reached.
 - From round 12's flagged list: the Map needs every member's curves, which the route serves
   one at a time; a walk cannot start mid-series (call 18); Trends cannot plot one refined
   value against another (call 21); the coordinate is not read from file headers (call 14).
@@ -198,11 +194,27 @@ chosen with its meaning, and his note verbatim. The follow-ups are tasks 3c, 6a 
   button stays where the design draws it, and its title says why it does nothing.
   Pictures: `docs/wp/2243-screenshots/gui-2-first-fit-stale-light.png` and `-dark.png`;
   the enabled state is `gui-2-first-fit-done-*.png`. No follow-up.
+- **Q9 (2026-12-02, task 12). An interactive HTML page for a series.** Deferred to its own
+  WP, filed when a case needs it. `viz.write_html` takes one fit, so a series page is a
+  new public function, and no program surveyed writes one. When that WP starts, the
+  function's public name goes to Yue. Settled by Claude under Rule 5 *Direction* ("nothing
+  is built before a case needs it"), 2026-12-03, at Yue's request to settle what can be
+  settled. Follow-up: § Non-goals.
+- **Q10 (2026-12-02, task 12). Saving the series with the project.** Deferred until
+  WP-2300 names the declaration the series call takes, so the stored format is designed
+  once. Whether to save it, and in what format, goes to Yue when that work starts, since it
+  is a stored-format change. Today a GUI series lives in session memory (measured
+  2026-12-03): after a run, a closed and reopened project stages no patterns and serves no
+  series result (`NO_SERIES_RESULT`), and the run's only trace in the `.rex` directory is
+  its telemetry record under `live/<run id>/`. Settled by Claude under Rule 5 *Direction*,
+  2026-12-03, at Yue's request to settle what can be settled. Follow-up: § Non-goals.
 
 ## Open questions for the maintainer
 
 Q4 is ruled (§ Rulings). Seven opened 2026-12-02, each built in its plainest form where it
-could be. Pictures: `docs/wp/2243-screenshots/gui-5-*` to `gui-9-*`.
+could be. Pictures: `docs/wp/2243-screenshots/gui-5-*` to `gui-9-*`. On 2026-12-03 Yue
+asked Claude to settle what it could: Q9 and Q10 are settled (§ Rulings); Q5, Q6, Q7, Q8
+and Q11 stay here, each with its lean.
 
 - **Q5 (task 6a). Which three inks does a shared Trends panel take?** The ruling asked for
   new plot colours held apart by `test_gui_palette.py`. Held 0.13 OKLab from every colour a
@@ -213,20 +225,32 @@ could be. Pictures: `docs/wp/2243-screenshots/gui-5-*` to `gui-9-*`.
   which allows three Okabe-Ito hues the pattern plot already uses. `gui-8-trends-*.png`.
 - **Q6 (task 6a). Is "point-to-point markers" a line joining the points?** Built as a Lines
   key in the walks' gutter, off by default (call 6), solid under the first walk and dashed
-  under the second. `gui-8-trends-lines-*.png`.
-- **Q7 (task 11). What counts as a pattern with no signal?** Any verdict needs a threshold
-  nothing has measured, so none is built. Before any fit, the Map draws a frame of low
-  counts at the bottom of its colour key. No picture of one is on the branch: row 9 of
-  `gui-9-map-*.png` is a file cut short at 18°, which the agreement line reports. A member
-  with no channel the fit can use would need no threshold, but no such file has been seen.
+  under the second. `gui-8-trends-lines-*.png`. Lean (2026-12-03): as built, the plainest
+  reading of his note. It stays with him because it reads a meaning into his own words and
+  sets a mark style (`docs/rulings.md` § Triggers, 2026-11-22 and 2026-11-06).
+- **Q7 (task 11). What counts as a pattern with no signal?** A blank frame (background
+  only) needs a threshold nothing has measured, so no verdict on one is built. Before any
+  fit, the Map draws such a frame at the bottom of its colour key. Measured 2026-12-03 (a
+  three-pattern ramp, the middle member altered, run through the GUI's routes): a member
+  with **no channel the fit can use** fails on every rung the chain tries, and the run
+  reports it only after it ends, as `SERIES_PATTERN_FAILED` naming the pattern. A member
+  read wholly outside the project's 2θ range fails as "fewer than 10 points remain in the
+  fit range". A member reading zero counts fails as a bare `ZeroDivisionError` (Rwp's
+  denominator in `optimize.statistics.compute_statistics`), which says nothing a person can
+  act on. A file whose esd column is all zero is no such member: the reader drops the
+  column and the fit runs under Poisson weights. Built for that narrow case, as a defect
+  fix (Rule 4: refuse or name before any work), a warning line under the Patterns table:
+  "Nothing to fit in #2: no channel in the fitted 2θ range", or "…: every count in the
+  fitted 2θ range is zero". Which channels count is `project.fitted_mask`, with no
+  threshold. Lean for the rest: no blank-frame verdict; the Map is the check.
 - **Q8 (task 11). Does the Series workflow offer setting the 2θ range and excluded
   regions?** They are the project's, and `gui/CLAUDE.md` § Series says the protocol is
-  quoted, never offered. Built: quoted under More settings. The agreement line names the
-  2θ every member covers.
-- **Q9 (task 12). An interactive page for a series.** `viz.write_html` takes one fit, so a
-  series page is a new public function, and no program surveyed writes one. Not built.
-- **Q10 (task 12). Saving the series with the project** is a stored-format change. Not
-  built.
+  quoted, never offered. Built (2026-12-03) as the lean: quoted under More settings, with
+  an "Edit in Refinement" link under them that opens the Refinement workflow, where the
+  Pattern graph's View menu sets both. The agreement line names the 2θ every member
+  covers. Brought to him because the Refinement panel offers an edit this one omits
+  (`docs/rulings.md` § Triggers, 2026-11-21). The other option is to offer the two edits
+  here too, writing the project's settings from the Series workflow.
 - **Q11 (task 11). Does a header temperature fill the coordinate when it does not vary?**
   A newly staged file without a coordinate takes its header's temperature, and a default axis
   is renamed "Temperature (K)" (round 12's call 14). The generality judge rated this weak. An
@@ -243,6 +267,10 @@ could be. Pictures: `docs/wp/2243-screenshots/gui-5-*` to `gui-9-*`.
   the milestone until a series is saved with the project.
 - A joint fit of the patterns (`multi.py`, series rule 2's second call), and a series started
   from a joint fit's result (WP-2103).
+- An interactive HTML page for a series (Q9, § Rulings): its own WP when a case needs it,
+  its public name to Yue.
+- Saving the series with the project (Q10, § Rulings): after WP-2300 names the series
+  call's declaration, the format to Yue.
 - The manual's GUI chapters, rewritten at the swap.
 
 ## Tasks
@@ -321,23 +349,28 @@ could be. Pictures: `docs/wp/2243-screenshots/gui-5-*` to `gui-9-*`.
   project's plan and starts the series from its result; Open in Refinement.
 - [ ] 10. Refined in each pattern, once WP-2300 names the declaration the series call takes.
 - [ ] 11. Loading and cleaning: a check before the run that the members agree on wavelength,
-  range and step; a pattern with no signal found before it is fitted; excluded regions and a
-  2θ range for the whole series; the coordinate from file headers where the reader has it.
+  range and step; a pattern with no signal found before it is fitted; the project's 2θ range
+  and excluded regions quoted for the whole series, with a link to where they are edited
+  (`gui/CLAUDE.md` § Series: the protocol is quoted, never offered); the coordinate from
+  file headers where the reader has it.
   The step check also decides the Map on mixed steps: a coarser member fills every k-th
   cell of the finest grid, and a map zoomed past its step draws the cells between as gaps.
   Built 2026-12-02: the agreement check (a warning line per disagreeing fact under the
   Patterns table, the odd files by their number, the 2θ every member covers); the header
   coordinate on a newly staged file; the project's 2θ range and excluded regions quoted
   under More settings; the Map's mixed steps, which already drew as asked and are now
-  pinned by `seriesmap.test.ts`. Open: the blank-pattern check, and whether the Series
-  workflow offers setting the range and excluded regions (§ Open questions).
-- [ ] 12. Output: Save table… (`SeriesResult.to_table`), an interactive page for a series,
+  pinned by `seriesmap.test.ts`. Built 2026-12-03: a member with nothing the fit can use
+  (no channel left in the fitted 2θ range, or every count there zero) is named on its own
+  warning line (`_series_agreement`'s `unusable`, Q7); an "Edit in Refinement" link under
+  the quoted range and regions (Q8). Open with the maintainer: Q7's blank frame, Q8 and
+  Q11 (§ Open questions).
+- [x] 12. Output: Save table… (`SeriesResult.to_table`), an interactive page for a series,
   and saving the series with the project (a stored-format change, to the maintainer first).
   Built 2026-12-02: Save table…, a ghost button in the Results step's foot that opens the
   File menu's Export dialog for a new kind `series_table` (`series.csv`, written by
-  `SeriesResult.write_csv`; gated on a completed series by `_EXPORT_SERIES`). Open: the
-  interactive page (a new public function, since `viz.write_html` takes one fit) and saving
-  the series with the project (§ Open questions).
+  `SeriesResult.write_csv`; gated on a completed series by `_EXPORT_SERIES`). The
+  interactive page and saving the series with the project are deferred (§ Rulings, Q9 and
+  Q10; § Non-goals).
 - [x] 13. Browser passes over the four steps and both graphs by real clicks; screenshots at
   1440 × 900, light and dark, under `docs/wp/2243-screenshots/`, beside the prototype's in the
   runner's scratch, with an inventory of where each of today's Series features lives. The

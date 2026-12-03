@@ -702,6 +702,14 @@
           <span class="label">Excluded</span>
           <span class:num={!!setup?.protocol.excluded_regions?.length}>{excludedText(setup?.protocol.excluded_regions)}</span>
         </div>
+        <!-- where the two are edited: the Pattern graph's View menu under
+             Refinement (WP-2243 Q8) -->
+        <div class="field">
+          <span class="label"></span>
+          <button class="link" disabled={busy} onclick={onrefine}
+            title="The 2θ range and excluded regions are the project's: set them from the Pattern graph's View menu in the Refinement workflow"
+            >Edit in Refinement</button>
+        </div>
       </details>
       {#if failure}<p class="bad">{failure}</p>{/if}
     </div>
