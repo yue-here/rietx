@@ -1,6 +1,6 @@
 # WP-2317 — a large cell fits as fast as its reflections allow: the case, the bar, and the rulings in the way
 
-Milestone: unscheduled · Status: 🔄 2026-12-03 — R10 ruled A and landing (PR #PRNUM): a Pawley fit's last stage re-solves once on its answer's overlap groups; R11 (an S esd the cone's floor sets is reported absent, with a mark) ruled, its implementation open; the cone-crawl fix landed (#1944); R9 ruled C, reducing to A; R0, R2, R3 and R5-R7 ruled, R4 unruled; R10's reach beyond Pawley mode, the joint re-solve, jax and R6's record field open
+Milestone: unscheduled · Status: 🔄 2026-12-03 — R10 ruled A and landing (PR #1973): a Pawley fit's last stage re-solves once on its answer's overlap groups; R11 (an S esd the cone's floor sets is reported absent, with a mark) ruled, its implementation open; the cone-crawl fix landed (#1944); R9 ruled C, reducing to A; R0, R2, R3 and R5-R7 ruled, R4 unruled; R10's reach beyond Pawley mode, the joint re-solve, jax and R6's record field open
 Track: A large cell
 Depends on: —
 Priority: P2 2026-11-27 — the scoping WP of a track the maintainer opened for a user at the wall (slowdowns on a large cell); 2314, 2315 and 2316 read its case, its bar and its rulings
@@ -810,7 +810,7 @@ what it costs here.
 - [x] The Stephens stage stops under stale Pawley overlap groups (R10). The
       re-solve is built and measured on `wp2317-stephens-early-stop`.
       *Ruled A by Yue 2026-12-02: the one-solve re-solve lands; the two-solve
-      commits are reverted. Done 2026-12-03, PR #PRNUM.*
+      commits are reverted. Done 2026-12-03, PR #1973.*
 - [ ] R10's reach beyond what was ruled and measured (review of 2026-12-02).
       Two cases still end under start-width groups: a Pawley phase fitted
       beside Rietveld phases (WP-2321), whose restraint is the same, and a
@@ -862,7 +862,7 @@ what it costs here.
 
 ## Handover log
 
-### 2026-12-03 — R10 lands as ruled: a Pawley fit's last stage re-solves once on its answer's overlap groups; R11 and WP-2140's ruling recorded (R10 land runner; PR #PRNUM)
+### 2026-12-03 — R10 lands as ruled: a Pawley fit's last stage re-solves once on its answer's overlap groups; R11 and WP-2140's ruling recorded (R10 land runner; PR #1973)
 
 Yue ruled R10 = A on 2026-12-02, so the one-solve re-solve now ships. When a Pawley fit's last
 stage changes which reflections overlap, the stage solves once more at its own tolerance on

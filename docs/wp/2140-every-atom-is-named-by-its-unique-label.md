@@ -302,7 +302,7 @@ npm --prefix gui test
 ## Handover log
 
 - **2026-12-02** — the (A)/(B) ruling recorded, docs only, by the ghostshift runner landing
-  WP-2317 R10 (its PR carries this commit). Ruled by Yue, 2026-12-02: (A), label dot-paths.
+  WP-2317 R10 (PR #1973 carries this commit). Ruled by Yue, 2026-12-02: (A), label dot-paths.
   § Findings holds the ruling and the two sub-calls settled under it; the Status line and the
   task list say what is unblocked. No code changed for WP-2140. *Next:* task 4, every atom
   reference by label, then migration at read and the format bumps in the same change.
