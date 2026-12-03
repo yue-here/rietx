@@ -49,6 +49,11 @@ export interface HelpCorpus {
   peak_origins: Record<string, HelpEntry>;
   /** how one indexing candidate relates to another reported row (WP-2240) */
   cell_relations: Record<string, HelpEntry>;
+  /** the reasons an indexing candidate's grade falls short, and the
+   *  engines that search: each `label` is the words the Judge step prints
+   *  (WP-2249) */
+  indexing_caveats: Record<string, HelpEntry>;
+  indexing_engines: Record<string, HelpEntry>;
   stage_fields: Record<string, HelpEntry>;
   reader_options: Record<string, HelpEntry>;
   instrument_fields: Record<string, HelpEntry>;
@@ -69,6 +74,8 @@ export const ARMS = [
   "diagnostics",
   "peak_origins",
   "cell_relations",
+  "indexing_caveats",
+  "indexing_engines",
   "reader_options",
   "instrument_fields",
   "search_fields",

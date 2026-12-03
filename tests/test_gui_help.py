@@ -38,6 +38,8 @@ ARMS = (
     "diagnostics",
     "peak_origins",
     "cell_relations",
+    "indexing_caveats",
+    "indexing_engines",
     "reader_options",
     "instrument_fields",
     "search_fields",
