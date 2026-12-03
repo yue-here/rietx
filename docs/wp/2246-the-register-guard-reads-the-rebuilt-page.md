@@ -250,7 +250,13 @@ acceptance row 3 names this WP.
     rule, and `next/Interactive.svelte`'s tinted `.grp` band is already 14 px bold.
   - *Measured* (`[dev]` venv plus playwright 1.65.3, darwin/arm64, node v24.22.1, a browser
     probe on `fap` and `nac` at 1440 × 900, both themes): band names 17 px before, 14 px after,
-    weight 600, band height 44 px both; no page errors. Gates in the PR's last push.
+    weight 600, band height 44 px both; no page errors. vitest 1105 passed in 73 files;
+    svelte-check 512 files, 0 errors. `test_gui_dist.py`, `test_gui_style_guide.py`,
+    `test_docs_consistency.py`, `test_gui_manual.py` and `test_vale.py`: 107 passed, 1
+    skipped. Every `tests/*_browser.py` at `-n 4`: 201 passed, 2 failed. The two were the 3D
+    viewer's blank canvas and a series run's timing, neither on this panel. Rerun alone, both
+    files gave 13 passed. Ruff, rulebook limits, audit delta and code references clean; Vale
+    0 errors (295 warnings, none on a file this branch touches).
   - *Next*: Yue's look at the review page.
 
 - **2026-12-03** (PR #1974, branch `wp2246-q3-sizes`, by a ghostshift runner) — Every font size
