@@ -388,9 +388,9 @@ def test_a_block_the_fit_held_and_a_parent_invariant_block_are_listed_with_their
     ref, _ = T.native_fit(start, data, free=base + held_paths(phase, identity))
     out = ref.distortion_block_tests(data)
     assert out.tests == []
-    assert {(u.block, u.reason) for u in out.untested} == {
+    # a phase stated through its parent also lists its lattice strains (test 4 (c))
+    assert {(u.block, u.reason) for u in out.untested if u.path is None} == {
         (identity, RD._INVARIANT), (tested, RD._NOT_FREED)}
-    assert all(u.path is None for u in out.untested)
 
 
 @SYN
@@ -402,14 +402,16 @@ def test_hold_one_block_lists_every_other_block_as_not_named(gamma_null):
     out = ref.distortion_block_tests(data, hold=[key])
     others = [k for k in RD.distortion_blocks(phase) if k != key]
     assert others
-    assert [(u.block, u.reason) for u in out.untested] == [(k, RD._NOT_NAMED) for k in others]
+    assert [(u.block, u.reason) for u in out.untested if u.path is None] == [
+        (k, RD._NOT_NAMED) for k in others]
 
 
 def test_a_phase_stated_through_its_parent_lists_its_strains():
     """Test 4 (c): each ``parent_cell.strain`` path of a touched phase is listed as a strain.
 
-    Negative arm: SrTiO₃'s I4/mcm child has no parent-invariant mode and no parent
-    cell, so ``hold=None`` with every block varied leaves the list empty.
+    Negative arm: SrTiO₃'s I4/mcm child with its parent record dropped (every
+    displacive statement now carries one, C3b) has no parent-invariant mode and no
+    parent cell, so ``hold=None`` with every block varied leaves the list empty.
     Revert: no list (``[]`` for (c)) fails the first assertion.
     """
     from tests.test_displacive_statement import _r4_child
@@ -423,7 +425,7 @@ def test_a_phase_stated_through_its_parent_lists_its_strains():
     assert len(strains) >= 1
     assert all(u.reason == RD._STRAIN and u.block is None for u in strains)
 
-    rel = Structure(phases=[family("S_R")[0].phase])
+    rel = Structure(phases=[family("S_R")[0].phase.model_copy(update={"parent_cell": None})])
     assert RD._untested(rel, None, RD.held_sets(rel, None)) == []
 
 
@@ -497,10 +499,11 @@ def _close(a, b, rel=1e-10, path=""):
         assert a == b, path
 
 
-#: C1_c2 seed 2: no restart on this base (one that did not lower χ² on 20255ddfa),
-#: so the final fit is the caller's and the default's retest is made from the fit
-#: a caller holds
-C1_BY_HAND_SEED = 2
+#: C1_c2 seed 9: no restart on this base (seed 2, the first choice, restarts since
+#: main's C3b derives every statement's cell through ``Phase.parent_cell``; seeds 9
+#: and 15 are the first two of 0-23 that do not), so the final fit is the caller's
+#: and the default's retest is made from the fit a caller holds
+C1_BY_HAND_SEED = 9
 
 
 @pytest.fixture(scope="module")
@@ -723,17 +726,22 @@ def test_the_row_reads_the_fits_own_covariance_in_either_unit(gamma_null):
 
 
 # --------------------------------------------------------------------------
-# 8. misuse: the covariance of the wrong fit after a restart (C3_c2 seeds 5, 14, 15)
+# 8. misuse: the covariance of the wrong fit after a restart (C3_c2 seeds 16, 17, 18)
 # --------------------------------------------------------------------------
 
 #: the power report's method (a fresh refit from the restarted values, the
-#: canonical R² from its covariance) re-run on this tree's base, 3afd015d9
-#: (2026-11-30, macOS arm64): S9 and S7 per seed.  The report itself, on rietx
-#: 20255ddfa, read (0.99816, 0.87365), (0.99105, 0.97860), (0.99615, 0.97860):
-#: the caller's own fit has moved since (seed 5's full χ² 5486.612 then,
-#: 5486.898 now), and on this base the row equals that method to 7e-8.
-C3_RESTARTED_CANON = {5: (0.9981345, 0.8684121), 14: (0.9911165, 0.9786707),
-                      15: (0.9966022, 0.9728387)}
+#: canonical R² from its covariance) re-run on this tree's base, origin/main
+#: 69ef357c with #1533's C3b merged (2026-12-03, Linux py3.12 on pearl and macOS
+#: arm64): S9 and S7 per seed.  Seeds 5, 14 and 15, recorded on 3afd015d9
+#: ((0.99813, 0.86841), (0.99112, 0.97867), (0.99660, 0.97284)), no longer restart
+#: or read these numbers: every statement now carries a ``parent_cell``, so the
+#: cell strain joins the fit and the canonical R² moves towards 1.  Of seeds 0-39
+#: the ones that restart are 3, 11, 16, 17, 18, 23, 25, 28 and 39; 16, 17 and 18
+#: are kept, 16 being the one with a caller-versus-restarted gap above 1e-2 (39 has
+#: one, 0.111, but its S9 row does not read a number the test can record).
+C3_POSITIVE_ARM_SEED = 16
+C3_RESTARTED_CANON = {16: (0.999619, 0.9835043), 17: (0.9999925, 0.9994748),
+                      18: (0.9999962, 0.9999645)}
 
 
 @pytest.mark.slow
@@ -762,8 +770,11 @@ def test_after_a_restart_each_row_reads_the_restarted_fits_covariance(seed, monk
         moved = max(moved, abs(caller[0] - row.collinearity))
         pre = row_of(out.restarts[0].tests_before, irrep)
         assert (pre.collinearity, pre.collinearity_partners) == caller
-    # measured on the base: 0.129, 0.0205 and 0.026 (S7 each time)
-    assert moved > 1e-2
+    # the positive arm needs a seed whose caller and restarted covariances differ:
+    # on this base only seed 16 does (S7, 0.0164; seeds 17 and 18 differ by 3e-4 and
+    # 1e-4), the earlier 0.129, 0.0205 and 0.026 having gone with the old seeds
+    if seed == C3_POSITIVE_ARM_SEED:
+        assert moved > 1e-2
 
 
 # --------------------------------------------------------------------------
