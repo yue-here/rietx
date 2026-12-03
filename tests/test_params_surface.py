@@ -1252,6 +1252,22 @@ def test_a_glob_verb_warns_on_a_pattern_matching_nothing(verb, args, says):
         "model. Refinement.parameters() lists every path."], messages
 
 
+@pytest.mark.parametrize("glob, pointer", [
+    ("phases[0].cell.*", "Written with dots, the pattern is 'phases.0.cell.*'."),
+    ("phases[0].cel.*", "Refinement.parameters() lists every path."),
+], ids=["dotted-matches", "dotted-misses"])
+def test_a_bracket_pattern_says_why_and_names_the_dotted_one(glob, pointer):
+    """A ``[0]`` is fnmatch's character set (WP-2303, blind check): the warning
+    names the dotted pattern only where that pattern matches something."""
+    ref = rx.Refinement(*perturbed_models(), history=False)
+    with pytest.warns(UserWarning) as caught:
+        assert ref.hold(glob) == []
+    assert [str(w.message) for w in caught] == [
+        f"hold held nothing for {glob!r}, which matches no parameter of this "
+        "model. No parameter name contains square brackets, and a glob reads "
+        f"[...] as a set of characters. {pointer}"]
+
+
 def test_a_glob_verb_is_silent_when_it_matched_and_changed_nothing():
     """Matched-and-unchanged is not the caller's mistake: a repeat says nothing."""
     import warnings

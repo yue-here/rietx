@@ -3831,7 +3831,7 @@ class Refinement:
         reported = table.unknown_paths(globs)
         for path in reported:
             hint = _path_hint(path, known, self.instrument)
-            out.append(f"set_vary {verb} nothing for {path!r}, which names no "
+            out.append(f"set_vary {verb} nothing for {path!r}, which matches no "
                        "parameter of this model."
                        + (f" {hint[:1].upper()}{hint[1:]}" if hint else ""))
         answered = set(reported)
@@ -9795,7 +9795,9 @@ def _empty_match_findings(verb: str, globs, known) -> list[str]:
     pointed at the full list, because the nearest *path* to a pattern is
     rarely the pattern the caller meant.  A pattern with a ``[`` is told why
     first, as the manual's parameter-table page warns: fnmatch reads
-    ``phases[0]`` as a set of characters, and no name has brackets.
+    ``phases[0]`` as a set of characters, and no name has brackets.  Where
+    writing each ``[N]`` as ``.N`` gives a pattern that matches, that pattern
+    is named in place of the list.
     """
     out = []
     for glob in dict.fromkeys(globs):
@@ -9803,12 +9805,19 @@ def _empty_match_findings(verb: str, globs, known) -> list[str]:
                                         for p in known):
             continue
         current = retired_spelling(glob)
-        words = _retired_words(current) if current is not None else ""
-        tail = (f" {words[:1].upper()}{words[1:]}" if current is not None
-                else (" No parameter name contains square brackets, and the "
-                      "match reads [...] as a set of characters."
-                      if "[" in glob else "")
-                + " Refinement.parameters() lists every path.")
+        if current is not None:
+            words = _retired_words(current)
+            tail = f" {words[:1].upper()}{words[1:]}"
+        else:
+            tail, pointer = "", " Refinement.parameters() lists every path."
+            if "[" in glob:
+                tail = (" No parameter name contains square brackets, and a "
+                        "glob reads [...] as a set of characters.")
+                dotted = re.sub(r"\[(\d+)\]", r".\1", glob)
+                if dotted != glob and any(fnmatch.fnmatchcase(p, dotted)
+                                          for p in known):
+                    pointer = f" Written with dots, the pattern is {dotted!r}."
+            tail += pointer
         out.append(f"{verb} nothing for {glob!r}, which matches no parameter "
                    "of this model." + tail)
     return out
