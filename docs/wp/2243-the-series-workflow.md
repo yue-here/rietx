@@ -220,19 +220,27 @@ chosen with its meaning, and his note verbatim. The follow-ups are tasks 3c, 6a 
   are gone from `viz/theme.py`, and `test_gui_palette.py` now holds the four inks 0.13
   apart, each 0.13 from the panel's own marks and 3:1 on the page. Ruled by Yue
   2026-12-03. Pictures: `2243-screenshots/task8a/q5-*`.
+- **Q6 (2026-12-02, task 6a). Is "point-to-point markers" a line joining the points?**
+  Built as a Lines key in the walks' gutter, off by default, solid under the first walk and
+  dashed under the second. His words (2026-12-03, in chat with the shift lead): "Yes, I
+  meant lines between markers. A as built is okay. I'd prefer lines that didn't quite
+  contact the markers, like they had a small gap." Applied: each segment now stops 3 px
+  short of each marker's edge (`seriestrends.ts:gappedSegment`), and two markers closer
+  than that stay unjoined. Ruled by Yue 2026-12-03. Pictures: `2243-screenshots/task8a/q6-*`.
+- **Q8 (2026-12-02, task 11). Does the Series workflow offer setting the 2θ range and
+  excluded regions?** They are the project's (`gui/CLAUDE.md` § Series: the protocol is
+  quoted, never offered). Option B: quoted under More settings, with an "Edit in
+  Refinement" link that opens the Refinement workflow, where the Pattern graph's View menu
+  sets both. His words (2026-12-03, in chat with the shift lead): "Let's do B." Built that
+  way the same day. Ruled by Yue 2026-12-03. Pictures: `2243-screenshots/task8a/q78-*`.
 
 ## Open questions for the maintainer
 
 Q4 is ruled (§ Rulings). Seven opened 2026-12-02, each built in its plainest form where it
 could be. Pictures: `docs/wp/2243-screenshots/gui-5-*` to `gui-9-*`. On 2026-12-03 Yue
-asked Claude to settle what it could: Q9 and Q10 are settled, and Yue ruled Q5 the same
-day (§ Rulings). Q6, Q7, Q8 and Q11 stay here, each with its lean.
+asked Claude to settle what it could: Q9 and Q10 are settled, and Yue ruled Q5, Q6 and Q8
+the same day (§ Rulings). Q7 and Q11 stay here, each with its lean.
 
-- **Q6 (task 6a). Is "point-to-point markers" a line joining the points?** Built as a Lines
-  key in the walks' gutter, off by default (call 6), solid under the first walk and dashed
-  under the second. `gui-8-trends-lines-*.png`. Lean (2026-12-03): as built, the plainest
-  reading of his note. It stays with him because it reads a meaning into his own words and
-  sets a mark style (`docs/rulings.md` § Triggers, 2026-11-22 and 2026-11-06).
 - **Q7 (task 11). What counts as a pattern with no signal?** A blank frame (background
   only) needs a threshold nothing has measured, so no verdict on one is built. Before any
   fit, the Map draws such a frame at the bottom of its colour key. Measured 2026-12-03 (a
@@ -248,14 +256,6 @@ day (§ Rulings). Q6, Q7, Q8 and Q11 stay here, each with its lean.
   "Nothing to fit in #2: no channel in the fitted 2θ range", or "…: every count in the
   fitted 2θ range is zero". Which channels count is `project.fitted_mask`, with no
   threshold. Lean for the rest: no blank-frame verdict; the Map is the check.
-- **Q8 (task 11). Does the Series workflow offer setting the 2θ range and excluded
-  regions?** They are the project's, and `gui/CLAUDE.md` § Series says the protocol is
-  quoted, never offered. Built (2026-12-03) as the lean: quoted under More settings, with
-  an "Edit in Refinement" link under them that opens the Refinement workflow, where the
-  Pattern graph's View menu sets both. The agreement line names the 2θ every member
-  covers. Brought to him because the Refinement panel offers an edit this one omits
-  (`docs/rulings.md` § Triggers, 2026-11-21). The other option is to offer the two edits
-  here too, writing the project's settings from the Series workflow.
 - **Q11 (task 11). Does a header temperature fill the coordinate when it does not vary?**
   A newly staged file without a coordinate takes its header's temperature, and a default axis
   is renamed "Temperature (K)" (round 12's call 14). The generality judge rated this weak. An
@@ -336,7 +336,8 @@ day (§ Rulings). Q6, Q7, Q8 and Q11 stay here, each with its lean.
   `test_gui_palette.py`, as Q2's ruling (b) (§ Rulings); and a toggle for point-to-point
   markers, from his note: "also useful to be able to toggle point-to-point markers".
   A Lines key in the walks' gutter, off by default, joins each walk's points (solid first
-  walk, dashed second). The inks were redrawn 2026-12-03 on Q5's ruling (§ Rulings): the
+  walk, dashed second), each segment stopping 3 px short of both markers (Q6's ruling).
+  The inks were redrawn 2026-12-03 on Q5's ruling (§ Rulings): the
   page's own `--plot-peak`, `--plot-candidate` and `--plot-peakfit` follow the observed
   points' ink in a shared panel.
 - [x] 7. The Map graph tab, with a route serving every member's observed counts and
@@ -368,8 +369,8 @@ day (§ Rulings). Q6, Q7, Q8 and Q11 stay here, each with its lean.
   pinned by `seriesmap.test.ts`. Built 2026-12-03: a member with nothing the fit can use
   (no channel left in the fitted 2θ range, or every count there zero) is named on its own
   warning line (`_series_agreement`'s `unusable`, Q7); an "Edit in Refinement" link under
-  the quoted range and regions (Q8). Open with the maintainer: Q7's blank frame, Q8 and
-  Q11 (§ Open questions).
+  the quoted range and regions (Q8, ruled B). Open with the maintainer: Q7's blank frame
+  and Q11 (§ Open questions).
 - [x] 12. Output: Save table… (`SeriesResult.to_table`), an interactive page for a series,
   and saving the series with the project (a stored-format change, to the maintainer first).
   Built 2026-12-02: Save table…, a ghost button in the Results step's foot that opens the

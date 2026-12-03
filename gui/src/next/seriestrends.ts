@@ -314,3 +314,19 @@ export function lineRuns(order: readonly number[], points: readonly TrendPoint[]
   if (run.length) runs.push(run);
   return runs;
 }
+
+/** The gap, in px, Lines leaves between a segment's end and the marker's
+ *  edge (Q6, ruled 2026-12-03: "lines that didn't quite contact the markers"). */
+export const LINE_GAP = 3;
+
+/** One Lines segment from marker a to marker b, each end pulled back by that
+ *  marker's radius plus `LINE_GAP`; `null` where the two would meet or cross,
+ *  so markers closer than their gaps are left unjoined. */
+export function gappedSegment(ax: number, ay: number, ra: number, bx: number, by: number,
+                              rb: number): [number, number, number, number] | null {
+  const dx = bx - ax, dy = by - ay, len = Math.hypot(dx, dy);
+  const ta = ra + LINE_GAP, tb = rb + LINE_GAP;
+  if (len <= ta + tb) return null;
+  const ux = dx / len, uy = dy / len;
+  return [ax + ux * ta, ay + uy * ta, bx - ux * tb, by - uy * tb];
+}

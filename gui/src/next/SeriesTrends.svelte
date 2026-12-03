@@ -29,7 +29,7 @@
   import type { SeriesAnswer } from "./seriesresults";
   import { axisWord } from "./seriesrun";
   import {
-    hasCoordinates, lineRuns, nearestPattern, panelGap, panelsOf, plotGroups, powerOf, spanOf, ticks,
+    gappedSegment, hasCoordinates, lineRuns, nearestPattern, panelGap, panelsOf, plotGroups, powerOf, spanOf, ticks,
     tickText, trendOf, unitOf, unitText, xValues, type Against, type Panel, type Trend,
     type TrendPoint, type TrendsView,
   } from "./seriestrends";
@@ -199,20 +199,25 @@
       if (joined) {
         // each walk's points in order along the axis, solid under the first
         // walk's dots and dashed under the second's rings, lifting the pen
-        // where the value has no point (`lineRuns`)
+        // where the value has no point (`lineRuns`); each segment stops a
+        // small gap short of both markers (`gappedSegment`, Q6)
         const order = [...xPx.keys()].sort((a, b) => xPx.get(a)! - xPx.get(b)!);
-        const walks: Array<[boolean, (pt: TrendPoint) => number | null, number[]]> =
-          [[showFirst, (pt) => pt.value, []], [showSecond, (pt) => pt.back, [4, 3]]];
+        const dot = (i: number) => (i === sel ? 3.6 : 2.8);
+        const walks: Array<[boolean, (pt: TrendPoint) => number | null, number[], (i: number) => number]> =
+          [[showFirst, (pt) => pt.value, [], dot], [showSecond, (pt) => pt.back, [4, 3], () => 4.6]];
         ctx.lineWidth = 1;
-        for (const [shown, valueOf, dash] of walks) {
+        for (const [shown, valueOf, dash, radius] of walks) {
           if (!shown) continue;
           ctx.setLineDash(dash);
           ctx.beginPath();
           for (const run of lineRuns(order, t.points, valueOf)) {
-            run.forEach(([i, val], k) => {
-              if (k) ctx.lineTo(xPx.get(i)!, py(val));
-              else ctx.moveTo(xPx.get(i)!, py(val));
-            });
+            for (let k = 1; k < run.length; k++) {
+              const [i, a] = run[k - 1], [m, b] = run[k];
+              const seg = gappedSegment(xPx.get(i)!, py(a), radius(i), xPx.get(m)!, py(b), radius(m));
+              if (!seg) continue;
+              ctx.moveTo(seg[0], seg[1]);
+              ctx.lineTo(seg[2], seg[3]);
+            }
           }
           ctx.stroke();
         }

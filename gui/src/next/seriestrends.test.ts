@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import type { HelpCorpus } from "../lib/help";
 import type { SeriesAnswer } from "./seriesresults";
 import {
-  defaultPlotted, hasCoordinates, lineRuns, nearestPattern, panelGap, panelsOf, plotGroups, powerOf,
+  defaultPlotted, gappedSegment, hasCoordinates, lineRuns, nearestPattern, panelGap, panelsOf, plotGroups, powerOf,
   spanOf, tickText, ticks, trendOf, unitOf, unitText, xValues, type Trend,
 } from "./seriestrends";
 
@@ -153,5 +153,16 @@ describe("the axes", () => {
     expect(lineRuns(order, pts, (p) => p.back)).toEqual([[[0, 0], [1, 1], [2, 2]], [[6, 6]]]);
     // the axis order rules, not the points' order
     expect(lineRuns([7, 6, 2], pts, (p) => p.value)).toEqual([[[7, 70], [6, 60], [2, 20]]]);
+  });
+
+  it("stops each Lines segment a gap short of both markers (Q6)", () => {
+    // 3-4-5: each end pulled back by its radius plus the 3 px gap
+    const seg = gappedSegment(0, 0, 2, 30, 40, 4)!;
+    expect(seg[0]).toBeCloseTo(3);
+    expect(seg[1]).toBeCloseTo(4);
+    expect(seg[2]).toBeCloseTo(30 - 0.6 * 7);
+    expect(seg[3]).toBeCloseTo(40 - 0.8 * 7);
+    // markers nearer than their two gaps stay unjoined
+    expect(gappedSegment(0, 0, 2.8, 10, 0, 2.8)).toBeNull();
   });
 });
