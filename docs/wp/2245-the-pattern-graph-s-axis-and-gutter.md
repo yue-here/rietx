@@ -1,6 +1,6 @@
 # WP-2245 — the Pattern graph's empty difference axis and its blank right margin
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-03 — claimed by @yue-here (ghostshift runner): question 3 as ruled, the phase labels in the left margin
+Milestone: gui-overhaul · Status: 🔄 2026-12-03 — the phase labels sit in the left margin (PR #1976); task 5, drawing ways to shrink the legend further, is next
 Depends on: —
 Priority: P3 2026-11-24 — two defects on the graph every refinement opens on
 
@@ -171,6 +171,73 @@ node --test tests/rxplot.test.mjs tests/watch_core.test.mjs tests/compare_core.t
 WP-2216 (the Pattern graph at `/next`), WP-1461 (the chart module), WP-2243's look of 2026-11-23.
 
 ## Handover log
+
+- **2026-12-03** — the phase labels move into the left margin (PR #1976)
+
+  Each phase's label on the Pattern graph now sits in the plot's left margin, beside its own
+  row of reflection ticks, so no label covers a tick. Yue ruled this on 2026-12-02 (§ Rulings,
+  question 3). The margin is 64 px wide, so a long name is cut with an ellipsis to fit it
+  ("Lanthanum hexaboride (SRM 660c)" reads "Lantha…"). Hovering a label, or reaching it with
+  Tab, shows the whole name in a tip. A click on the label still hides and shows its ticks.
+  The review page with before and after pictures is `docs/wp/2245-screenshots/README.md`.
+
+  *Done.*
+
+  - `Pattern.svelte`: a phase label is placed at `left: 0` with the margin's measured width
+    (the plot's left edge less `ROW_GAP` = 4 px), right-aligned, and as tall as its row up to
+    20 px, so three rows' labels do not overlap. It carries no symbol, which leaves the text
+    the margin's whole width. The see-through ground is gone, since the label no longer sits
+    on the plot. Its `title` gave way to a tip (`rowTip`, `#row-tip`): the whole name and
+    "Click to hide its reflection ticks" (or show), at once on focus and after 0.45 s of
+    hover, the axis hints' delay. The label is described by the tip while it shows.
+  - Shortening: CSS's end ellipsis at the measured width. The model has no short name for a
+    phase (`Phase` carries `name` alone), so truncation was the plainest rule.
+  - `gui/STYLE.md` § Plots: the legend rule names the margin, the ellipsis, the missing symbol
+    and the tip, citing the ruling.
+  - Tests in `tests/test_gui_layout_browser.py`: `test_each_phase_label_sits_on_its_own_row_of_ticks`
+    became `test_each_phase_label_sits_in_the_margin_by_its_row_of_ticks` (one phase, drawn
+    whole), and `test_a_long_phase_name_is_cut_to_the_margin_and_shown_whole_on_hover_and_focus`
+    is new (three phases under long names; a real hover, Tab presses and a real click). Both
+    failed on main's `Pattern.svelte` (rebuilt in place and restored): the labels sat at
+    84-196 px, inside the plot, which starts at 80 px.
+  - Task 5 was left: its design is not ruled, since it asks for drawn options first.
+
+  *Measured* (`.venv` `[dev]` plus playwright, macOS arm64, Python 3.12, node v24.22.1; load
+  average about 23 from other sessions).
+
+  - vitest 73 files, 1105 tests passed. A first run had one failure in `App.test.ts` (the old
+    page's text pane, which this change does not touch); that file passed 222 of 222 alone,
+    and the whole run passed after. svelte-check 512 files, 0 errors. `node --test` over
+    `rxplot`, `watch_core` and `compare_core`, 77 passed. The dist rebuilt to no diff.
+  - Every `tests/*_browser.py` file, `-n 4 --dist loadgroup`: 204 passed. This branch adds
+    one browser case and renames one.
+  - The GUI's python tests and `test_docs_consistency.py` (`test_gui_*.py` less the browser
+    files, `-m "not slow"`): 456 passed, 1 skipped.
+  - The CI lint job's steps run locally: ruff, ruff format on the tutorials,
+    `rulebook_limits`, `skill_caps`, `audit_delta`, `tests.reader_output`, all exit 0; Vale 0
+    errors (295 warnings, none on a file this branch touches); `test_vale.py` 21 passed. The
+    fast and full suites were not run: the change is the GUI's drawing alone.
+  - The margin measured 64 px at 1000 and 1440 px windows (plot area from 80 px, the host
+    from 16 px). A label takes 60 px, which holds "Lantha…", "Cerium …" and "Silicon (…".
+    The nac example's two names, "1000236" and "CaF2", fit whole.
+
+  *Screenshots*: `docs/wp/2245-screenshots/` (light crops before and after; dark crops and
+  whole windows under a fold), made by `probe.py` in the runner's scratch directory
+  (`~/.cache/ghostshift/rietx/wp-2245/r2/`).
+
+  *Gotchas.* A project shows reflection ticks only after a fit, so a test of the phase labels
+  runs a stage first. The phase name is the only name a phase has, so any shorter form is a
+  cut of it.
+
+  *Generality.* Not dispatched: no change to `_audit.py`, and no threshold, fallback chain or
+  data correction. The rules added are about drawing.
+
+  Next: Yue looks at the review page's four small choices (how a name is shortened, no
+  symbol, right alignment, the tip). Then a session draws task 5's options for shrinking the
+  legend further, each keeping every phase's tick row easy to tell apart, and brings them to
+  Yue. The smaller choices under question 3 (the key's blank Preview row, its corner and
+  ground, whether a wide pane brings the gutter back) go with them. With task 5 ruled and
+  built, this WP closes.
 
 - **2026-12-02** — the legend lies on the plot, and the √ axis's foot reads 0 (PR #1946)
 
