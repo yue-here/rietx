@@ -61,3 +61,34 @@ npm --prefix gui test && npm --prefix gui run check
 - `gui/STYLE.md` § Type and § Checks.
 
 ## Handover log
+
+- **2026-12-03** (PR #1977, branch `wp2252-pane-type`, by a ghostshift runner) — Every pane no
+  open PR edits now draws its words, numbers, fields and controls at 14 px, and the step strip,
+  segmented choices and column heads at the words' weight. Fields are in the text ink, where the
+  light theme drew them in the browser's black. Four pictures wait on the maintainer's look in
+  `2252-screenshots/README.md` § What to decide; none blocks the merge.
+  *Done*: `next/next.css` holds the shared fixes (fields, placeholder, icon button, segmented
+  choice, step strip, the graphs' title line, the Plan dialog's option rows, the Text tab's
+  tokens by ink alone). `HelpBox.svelte` drops the `?`'s bold. `ActionBar.svelte`,
+  `Interactive.svelte`, `Plan.svelte`, `Text.svelte`, `Console.svelte`, `Indexing.svelte` and
+  `Series.svelte` follow WP-2211's rules. `lib/editor.ts` names `--mono-family`, which today's
+  page defines as the same stack it spelled. `next/style.test.ts` lowers four counts and holds the
+  finished files at the words' size; its line in `gui/STYLE.md` § Checks says so.
+  *Measured* (macOS arm64, `[dev]` venv on Python 3.12 plus playwright, the `fap` example run
+  through its plan, light theme at 1440 × 900; a tickbox and a slider are no longer counted, so
+  "before" is re-measured that way at 607676ecb): Interactive 12 combinations at 3 sizes, now 8
+  at 2; Plan 13 at 3, now 8 at 2; Text 14 at 2, now 9 at 1; Console 5 at 2, now 5 at 1; Pick
+  peaks 13 at 3, now 7 at 2; Fit peaks 11 at 3, now 6 at 2; Series' first step 15 at 3, now 8 at
+  2. The shared fixes alone take the Index form from 15 at 3 to 7 at 2, and Parameters from 22
+  at 6 to 20 at 6. The second size left is a number in a ring or an exponent. Gates: vitest 1134
+  passed in 74 files; svelte-check 0 errors; `tests/*_browser.py` with the GUI server, manual,
+  dist, style-guide and palette files 490 passed; docs consistency and `test_vale.py` pass; ruff
+  clean; rulebook limits clean; Vale 0 errors.
+  *For the maintainer* (pictures in the review page, each with a lean): (1) a number in a ring
+  stays 10.5 px; (2) code told apart by ink alone, with no bold keywords and no italic
+  comments; (3) the Text tab's document at 14 px, which holds about 7 % fewer characters a line;
+  (4) the graphs' title line and the action bar at 14 px, which reaches every graph and model
+  pane.
+  Next: the maintainer's look; then the merge. `Pattern.svelte`, `Params.svelte`,
+  `Candidates.svelte` (Index form and Judge) and `SpaceGroup.svelte` take the same pass once
+  #1976, #1974, #1970 and #1971 merge, and each joins `ONE_SIZE` in `next/style.test.ts`.
