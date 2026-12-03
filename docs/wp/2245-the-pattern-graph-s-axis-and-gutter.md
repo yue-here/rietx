@@ -1,6 +1,6 @@
 # WP-2245 — the Pattern graph's empty difference axis and its blank right margin
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-03 — the phase labels sit in the left margin (PR #1976); task 5 built as ruled on branch `wp2245-task5`, its PR after #1976 merges
+Milestone: gui-overhaul · Status: 🔄 2026-12-03 — the phase labels sit in the left margin (PR #1976); task 5 built as ruled (PR #1984)
 Depends on: —
 Priority: P3 2026-11-24 — two defects on the graph every refinement opens on
 
@@ -185,15 +185,15 @@ WP-2216 (the Pattern graph at `/next`), WP-1461 (the chart module), WP-2243's lo
 
 ## Handover log
 
-- **2026-12-03** — task 5 as ruled: the key keeps no blank Preview row (branch `wp2245-task5`)
+- **2026-12-03** — task 5 as ruled: the key keeps no blank Preview row (PR #1984)
 
   The key on the Pattern graph is one row (20 px) shorter while no preview exists: it lists
   Observed, Last fit, Background and Difference. A slider drag that makes a preview adds the
   Preview label at the key's foot, with the Show choice under it, and no label above it moves.
   The key keeps its see-through ground, the same under the pointer, and stays on the plot at
   every width. Yue ruled all three on 2026-12-03 (§ Rulings, task 5). The review page is
-  `docs/wp/2245-screenshots/task5/README.md`. The branch builds on PR #1976 and opens its PR
-  once that merges.
+  `docs/wp/2245-screenshots/task5/README.md`. The branch built on PR #1976 and was merged
+  with `origin/main` once #1976 merged.
 
   *Done.*
 
@@ -234,8 +234,11 @@ WP-2216 (the Pattern graph at `/next`), WP-1461 (the chart module), WP-2243's lo
   *Generality.* Not dispatched: no change to `_audit.py`, and no threshold, fallback chain or
   data correction.
 
-  Next: Yue's look at the review page. When #1976 merges, merge `origin/main` into this
-  branch, rebuild the dist, open its PR, and the WP closes with it.
+  - After merging `origin/main` (with #1976): vitest 1132 passed; svelte-check 0 errors;
+    every `tests/*_browser.py` file 210 passed; the GUI python and docs tests 113 passed, 1
+    skipped; the lint steps all exit 0. The dist rebuilt to no diff.
+
+  Next: Yue's look at the review page, then the merge, which closes the WP.
 
 - **2026-12-03** — the phase labels move into the left margin (PR #1976)
 
