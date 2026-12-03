@@ -57,7 +57,6 @@
   import { buildTree, triState, type AtomRow, type Group, type Line,
            type Section } from "../lib/paramtree";
   import type { ParamsDraft } from "../lib/recovery";
-  import { typesetSpaceGroup } from "../lib/spacegroup";
   import { asGlob, editState, matches, normalize, selection,
            validateEdit, varyEdit, varyOf, type ParamRow } from "../lib/table";
   import Ask, { type AskField } from "./Ask.svelte";
@@ -65,6 +64,8 @@
   import type { Anode } from "./instrument";
   import Menu, { type MenuAt, type MenuEntry } from "./Menu.svelte";
   import SpaceGroup from "./SpaceGroup.svelte";
+  // the typeset symbol, named apart from the symmetry editor above
+  import SymbolText from "../SpaceGroup.svelte";
   import { shortTitle, unitText } from "./words";
 
   let {
@@ -1342,17 +1343,8 @@
             <!-- one run of text, so the name, the symbol and the system share a
                  baseline (the maintainer, 2026-12-02); flex items of their own,
                  each was centred on its own box and the symbol sat 3 px high -->
-            <span class="run"><span class="title">{section.title}</span>{#if section.spaceGroup}<span
-              class="sg" aria-label={section.spaceGroup}>
-                {#each typesetSpaceGroup(section.spaceGroup) as t, ti (ti)}
-                  {#if t.kind === "italic"}<i>{t.text}</i>
-                  {:else if t.kind === "bar"}<span class="bar">{t.text}</span>
-                  {:else if t.kind === "screw"}{t.text}<sub>{t.sub}</sub>
-                  {:else if t.kind === "slash"}/
-                  {:else if t.kind === "ext"}<small>{t.text}</small>
-                  {:else}{t.text}{/if}
-                {/each}
-              </span>{/if}{#if section.system}<span class="muted">{section.system}</span>{/if}</span>
+            <span class="run"><span class="title">{section.title}</span>{#if section.spaceGroup}<SymbolText
+              symbol={section.spaceGroup} />{/if}{#if section.system}<span class="muted">{section.system}</span>{/if}</span>
           </button>
           <span class="muted nfree">{freeCount(section)} free</span>
           {#if section.kind === "phase"}
@@ -1574,7 +1566,7 @@
 
   /* the space group and the crystal system after the name, at the words' size,
      one step of space after the word before (WP-2246 § Rulings) */
-  .bt .sg {
+  .bt :global(.sg) {
     margin-left: var(--s3);
     font-size: var(--text);
   }
@@ -1611,27 +1603,6 @@
 
   .chev.down {
     transform: rotate(90deg);
-  }
-
-  /* space groups in a serif face, no comma (second review, 2026-11-07) */
-  .sg {
-    font-family: "STIX Two Text", "Cambria Math", "Times New Roman", Times, serif;
-    font-weight: 400;
-  }
-
-  .sg i {
-    margin-right: 0.08em;
-  }
-
-  /* the subscript drops below the baseline, as in print, and adds nothing to
-     the line's height, so a symbol centred alone sits where its neighbours do */
-  .sg sub {
-    font-size: var(--text-xs);
-    line-height: 0;
-  }
-
-  .sg .bar {
-    text-decoration: overline;
   }
 
   .row,

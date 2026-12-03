@@ -38,13 +38,13 @@
 
   import { api } from "../api";
   import Help from "../Help.svelte";
+  import SpaceGroup from "../SpaceGroup.svelte";
   import {
     CONTROL_FIELDS, SEARCH_FIELDS, controlsFromDoc, foldSnapshots, parsePriorCell,
     priorCellText, searchHelp, setFormula, type IndexingControls,
   } from "../lib/controls";
   import { labelFor, type HelpCorpus } from "../lib/help";
   import { clone } from "../lib/model";
-  import { typesetSpaceGroup } from "../lib/spacegroup";
   import {
     absentOf, candidateRelation, cellColumns, cellLine, cellText, clock, collectTo, coverageLine,
     fomOf,
@@ -481,10 +481,6 @@
   </span>
 {/snippet}
 
-{#snippet sg(symbol: string)}
-  <span class="sg" aria-label={symbol}>{#each symbol.trim().split(/\s+/) as word, wi (wi)}{#if word === "-"}–{:else}{#each typesetSpaceGroup(word) as t, ti (ti)}{#if t.kind === "italic"}<i>{t.text}</i>{:else if t.kind === "bar"}<span class="bar">{t.text}</span>{:else if t.kind === "screw"}{t.text}<sub>{t.sub}</sub>{:else if t.kind === "slash"}/{:else if t.kind === "ext"}<small>{t.text}</small>{:else}{t.text}{/if}{/each}{/if}{/each}</span>
-{/snippet}
-
 {#snippet fomName(name: string)}
   {#if FOM[name]}{FOM[name].word}{#if FOM[name].sub}<sub>{FOM[name].sub}</sub>{/if}{:else}{name}{/if}
 {/snippet}
@@ -811,7 +807,7 @@
               <!-- a refuted class stays, muted, as evidence (call 17) -->
               <tr class:off={cls.refuted} class:sel={activeClass === k} data-class={k}
                 onclick={() => { chosenClass = k; chosenGroup = null; pending = null; }}>
-                <td>{@render sg(cls.symbol)}{#if extinction?.best === k}<span class="mark">rietx's pick</span>{/if}</td>
+                <td><SpaceGroup symbol={cls.symbol} />{#if extinction?.best === k}<span class="mark">rietx's pick</span>{/if}</td>
                 <td class="r num">{cls.screened ? cls.delta_bic.toFixed(1) : "–"}</td>
                 <td class="r num">{#if cls.n_absent}{cls.screened ? cls.n_testable ?? "–" : "–"}<span
                   class="u">{" "}of {cls.n_absent}</span>{:else}–{/if}</td>
@@ -820,7 +816,7 @@
                 <td class="note">{#if cls.refuted && cls.n_present}<Help text={refutation(cls)}>refuted</Help>{:else}{cls.refuted
                   ? "refuted" : !cls.screened ? "not screened"
                   : cls.space_groups.length === 1 ? "" : `${cls.space_groups.length} groups`}{/if}{#if
-                  !cls.refuted && cls.screened && cls.space_groups.length === 1}{@render sg(cls.space_groups[0])}{/if}</td>
+                  !cls.refuted && cls.screened && cls.space_groups.length === 1}<SpaceGroup symbol={cls.space_groups[0]} />{/if}</td>
               </tr>
             {/each}
           </tbody>
@@ -831,7 +827,7 @@
             <span class="segmented sgs" role="group" aria-label="Space group">
               {#each activeGroups as g (g)}
                 <button class:on={activeGroup === g} aria-pressed={activeGroup === g}
-                  onclick={() => { chosenGroup = g; pending = null; }}>{@render sg(g)}</button>
+                  onclick={() => { chosenGroup = g; pending = null; }}><SpaceGroup symbol={g} /></button>
               {/each}
             </span>
           </div>
@@ -846,7 +842,7 @@
     </div>
     <div class="foot">
       {#if pending}
-        <span class="why">Adopt #{pending.index + 1}{#if pending.group}{" "}in {@render sg(pending.group)}{/if}
+        <span class="why">Adopt #{pending.index + 1}{#if pending.group}{" "}in <SpaceGroup symbol={pending.group} />{/if}
           {" "}as a Pawley start</span>
         <button class="ghost" onclick={() => (pending = null)}>Revert</button>
         <button disabled={busy} onclick={apply}>Apply</button>
@@ -1250,24 +1246,6 @@
     margin-left: 8px;
     color: var(--accent-ink);
     font-size: var(--text-sm);
-  }
-
-  .sg {
-    font-family: "STIX Two Text", "Cambria Math", "Times New Roman", Times, serif;
-  }
-
-  .sg i {
-    margin-right: 0.08em;
-  }
-
-  /* the subscript drops below the baseline and adds nothing to the line's
-     height, so a symbol alone on a button sits where its neighbours do */
-  .sg sub {
-    line-height: 0;
-  }
-
-  .sg .bar {
-    text-decoration: overline;
   }
 
   .sgs {

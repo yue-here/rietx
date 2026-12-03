@@ -1,19 +1,17 @@
 """WP-2250 — the symbol corpus the GUI's space-group typesetter is held to.
 
 The GUI typesets a Hermann-Mauguin symbol in one function,
-``gui/src/lib/spacegroup.ts:typesetSpaceGroup``. Until WP-2250 a second parser,
-``lib/symmetry.ts:symbolTokens``, did the same job for the start screen and the
-New project dialog. Two vitests replay this corpus, symbol by symbol, so the
-merge is proved to change no place's drawing. ``gui/src/lib/spacegroup.test.ts``
-holds the kept function to a frozen copy of the old ``typesetSpaceGroup``.
-``gui/src/SpaceGroup.test.ts`` holds the component's markup to a frozen copy of
-the old component and ``symbolTokens`` (``gui/src/test-SpaceGroupOld.svelte``).
+``gui/src/lib/spacegroup.ts:typesetSpaceGroup``, and draws it in one component,
+``gui/src/SpaceGroup.svelte``. Two vitests replay this corpus, symbol by symbol.
+``gui/src/lib/spacegroup.test.ts`` checks that the tokens lose no character but
+the spaces and never split an italic run. ``gui/src/SpaceGroup.test.ts`` checks
+that the component's markup writes no space and no split run.
 
 The symbols are every spelling the package hands the GUI: each of gemmi's table
 entries as ``xhm()`` (the spelling a phase stores, setting included), ``hm`` and
 ``short_name()``, and every extinction symbol
 :func:`rietx.indexing.extinction.extinction_symbol` derives from one member, which
-the Judge step draws a word at a time. The list is live rather than hand-written,
+the Judge step draws. The list is live rather than hand-written,
 since a symbol shape nobody thought of is the one a hand list omits. The fixture
 is committed because vitest runs without pytest (gui/CLAUDE.md, "Python owns a
 vocabulary; TypeScript replays a committed corpus of it").

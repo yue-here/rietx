@@ -25,13 +25,13 @@
   import { ApiError, api } from "../api";
   import Help from "../Help.svelte";
   import HeldMark from "../HeldMark.svelte";
+  import SpaceGroup from "../SpaceGroup.svelte";
   import { paramKey, resolve, type HelpCorpus } from "../lib/help";
   import { editText, expText, numParts, slotWidth, slotsFor, type NumParts,
            type Slots } from "../lib/numslot";
   import { buildTree, triState, type AtomRow, type Group, type Line,
            type Section } from "../lib/paramtree";
   import type { ParamsDraft } from "../lib/recovery";
-  import { typesetSpaceGroup } from "../lib/spacegroup";
   import { asGlob, editState, matches, normalize, selection,
            validateEdit, varyEdit, varyOf, type ParamRow } from "../lib/table";
 
@@ -990,18 +990,7 @@
           <button class="pick bt" aria-expanded={isOpen(section.key)} onclick={() => toggleOpen(section.key)}>
             <span class="chev" class:down={isOpen(section.key)} aria-hidden="true">›</span>
             <span class="title">{section.title}</span>
-            {#if section.spaceGroup}
-              <span class="sg" aria-label={section.spaceGroup}>
-                {#each typesetSpaceGroup(section.spaceGroup) as t, ti (ti)}
-                  {#if t.kind === "italic"}<i>{t.text}</i>
-                  {:else if t.kind === "bar"}<span class="bar">{t.text}</span>
-                  {:else if t.kind === "screw"}{t.text}<sub>{t.sub}</sub>
-                  {:else if t.kind === "slash"}/
-                  {:else if t.kind === "ext"}<small>{t.text}</small>
-                  {:else}{t.text}{/if}
-                {/each}
-              </span>
-            {/if}
+            {#if section.spaceGroup}<SpaceGroup symbol={section.spaceGroup} />{/if}
             {#if section.system}<span class="muted">{section.system}</span>{/if}
           </button>
           <span class="muted nfree">{freeCount(section)} free</span>
@@ -1159,27 +1148,6 @@
 
   .chev.down {
     transform: rotate(90deg);
-  }
-
-  /* space groups in a serif face, no comma (second review, 2026-11-07) */
-  .sg {
-    font-family: "STIX Two Text", "Cambria Math", "Times New Roman", Times, serif;
-    font-weight: 400;
-    letter-spacing: 0.015em;
-  }
-
-  .sg i {
-    margin-right: 0.08em;
-  }
-
-  /* the subscript drops below the baseline and adds nothing to the line's height */
-  .sg sub {
-    font-size: var(--text-xs);
-    line-height: 0;
-  }
-
-  .sg .bar {
-    text-decoration: overline;
   }
 
   .row,
