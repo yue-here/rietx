@@ -192,6 +192,11 @@ and the symbol's row at 4x below it.
     letters merged, and the screw subscripts redrawn smaller. A missing bar in one element crop
     of the `/next` start screen was the crop: the overline sits on the element box's top edge,
     and a probe of the whole row at device scale 1 and 4 draws it, clipped or not.
+  - *Gates* (`[dev]` venv plus playwright 1.65.3, darwin/arm64, node v24.22.1): vitest 1141
+    passed in 75 files; svelte-check 515 files, 0 errors; `tests/test_gui_*.py` with
+    `test_vale`, `test_help`, `test_docs_consistency` and `test_manual_api`, 633 passed and
+    1 skipped; every `tests/*_browser.py` at `-n 4`, 210 passed; ruff, `rulebook_limits`, the
+    WP index and CI's Vale steps clean (0 errors).
 
 - **2026-12-03 (second session)** — the maintainer's rulings on questions 2 and 3 are drawn, and
   question 1 is rewritten in plain words with a picture of each option.
