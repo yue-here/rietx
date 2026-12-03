@@ -65,11 +65,15 @@ No open WP owned the graph: WP-2216 built it and is closed, and the open GUI WPs
 - [x] 6. Question 2 as ruled: label the foot 0. Change `decadeSplits` in both copies of
   `rxplot.mjs`, with a browser case for the foot label. Only the GUI's copy has `decadeSplits`:
   today's copy takes `sqrtSplits`, whose foot already reads 0 (2026-12-02).
+- [x] 7. Question 3 as ruled: each phase's label moves into the plot's left margin at its row's
+  height, cut to the margin's width, with its whole name on hover and on keyboard focus. Check
+  it with real clicks, hover and Tab in a browser at one and at three phases with long names,
+  and put before and after pictures on the WP's review page.
 
 ## Questions
 
-For the maintainer, not settled here. Questions 1 and 2 are ruled (§ Rulings). Question 3 is
-open.
+For the maintainer, not settled here. Questions 1 to 3 are ruled (§ Rulings). The smaller
+choices under question 3 stay open.
 
 1. **The gutter beside a lone label.** Before a fit, and through the series workflow, the
    gutter holds only "Observed", so 112 px of the pane stays blank beside the plot: 18 % of a
@@ -78,7 +82,7 @@ open.
 2. **The √ axis's floor label.** The √ axis labels 1 at its foot, where the value is all but
    zero, and skips 2 to 200 when the pattern reaches 10⁵ counts, so the foot reads "500, 1".
    Options: keep the prototype's rule; or label the foot 0.
-3. **Where the phase labels sit on the plot** (open, 2026-12-02). The legend now lies on the
+3. **Where the phase labels sit on the plot** (asked 2026-12-02, ruled the same day). The legend now lies on the
    plot at every width. The curves' labels sit in one key at the main pane's top right. Each
    phase's label sits at the left end of its own row of reflection ticks, on the plot's ground
    at 85 % opacity, so a row is still told apart by where it is. The label covers that row's
@@ -93,16 +97,16 @@ open.
      tick is covered, and a row is matched by colour and order rather than by place;
    - put the label at the right end of each row, where it covers the high-angle ticks instead.
 
-   Smaller visual choices left open in the build: the key keeps a blank row for the Preview
+   Smaller visual choices left open in the build, which the ruling did not cover: the key keeps a blank row for the Preview
    label, so a preview arriving moves no label, and inside a box that row reads as a gap; the
    key's corner (top right) and its see-through ground; and whether a wide pane brings the
    gutter back, since question 1's ruling said "below some pane width" and the restatement of
    2026-12-02 said the legend goes onto the plot without one. The key holds one width, 112 px,
    whatever it lists, so a compared node's longer name arriving moves no label in it. The
    Difference label moved into the key: in the gutter it sat beside its own pane, centred on
-   the trace's zero line (the maintainer's look of 2026-11-21, item 2). And a label on the
-   plot takes the pointer it covers, so a drag, a wheel zoom or a peak click starting under
-   the key or a phase label does nothing.
+   the trace's zero line (the maintainer's look of 2026-11-21, item 2). And the key takes the
+   pointer it covers, so a drag, a wheel zoom or a peak click starting under it does nothing.
+   The phase labels no longer do, since they left the plot.
 
 ### Rulings
 
@@ -116,6 +120,12 @@ open.
 - **Question 2, 2026-12-01, the maintainer: label the foot 0** (ruled by Yue 2026-12-01 (chat),
   after the practice brief below). Keeping the prototype's 1 at the foot was the other option.
   Grounds: every program and library read labels the foot of a √ axis 0. Task 6 carries it.
+- **Question 3, 2026-12-02, the maintainer: the phase labels go in the left margin** (ruled by
+  Yue 2026-12-02). His words: "The legend on the plot is good. However, the tickmark
+  label can't overlay the tick marks. maybe it can go in the left margin and be condensed or
+  abbreviated to the size of the margin. On hover or something, it can then show what it is if
+  people want to know." The other options were to keep the labels at each row's left end, list
+  the phases in the key, or put the labels at each row's right end. Task 7 carries it.
 
 ### Question 2's practice brief (ruled 2026-12-01; practice survey 2026-12-01)
 
