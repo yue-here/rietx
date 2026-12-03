@@ -739,6 +739,10 @@ def test_the_row_reads_the_fits_own_covariance_in_either_unit(gamma_null):
 #: the ones that restart are 3, 11, 16, 17, 18, 23, 25, 28 and 39; 16, 17 and 18
 #: are kept, 16 being the one with a caller-versus-restarted gap above 1e-2 (39 has
 #: one, 0.111, but its S9 row does not read a number the test can record).
+#: seed 16's S7 reads 0.9835043 on macOS arm64 and 0.9852174 on Linux x86-64
+#: (py3.12, pearl): a collinearity this near 1 is an ill-conditioned inverse, so
+#: the platforms differ by 1.7e-3 where the old seeds agreed within 1e-3
+C3_CANON_TOL = 3e-3
 C3_POSITIVE_ARM_SEED = 16
 C3_RESTARTED_CANON = {16: (0.999619, 0.9835043), 17: (0.9999925, 0.9994748),
                       18: (0.9999962, 0.9999645)}
@@ -765,7 +769,7 @@ def test_after_a_restart_each_row_reads_the_restarted_fits_covariance(seed, monk
         paths = held_paths(phase, key)
         row = row_of(out.tests, irrep)
         assert (row.collinearity, row.collinearity_partners) == collinearity_of(final, paths)
-        assert row.collinearity == pytest.approx(recorded, abs=1e-3)
+        assert row.collinearity == pytest.approx(recorded, abs=C3_CANON_TOL)
         caller = collinearity_of(ref, paths)
         moved = max(moved, abs(caller[0] - row.collinearity))
         pre = row_of(out.restarts[0].tests_before, irrep)
