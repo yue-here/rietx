@@ -172,6 +172,18 @@ WP-2216 (the Pattern graph at `/next`), WP-1461 (the chart module), WP-2243's lo
 
 ## Handover log
 
+- **2026-12-03** — task 5's three key choices drawn for Yue (branch `wp2245-task5-options`, no PR)
+
+  The key's open choices are drawn in the real GUI on the nac example, each with the options
+  and a lean: the blank Preview row (lean: drop it, the label joins at the key's foot), the
+  key's ground and shape (lean: keep the see-through ground, a close call against one line
+  along the top), and whether a wide pane brings the gutter back (lean: no). The review page
+  is `docs/wp/2245-screenshots/task5/README.md`. The options came from a throwaway edit to
+  `Pattern.svelte`, switched by URL query, which is not committed. Nothing is built.
+
+  Next: Yue rules the three questions. A session then builds the picks in `Pattern.svelte`,
+  with browser cases, and this WP closes.
+
 - **2026-12-03** — the phase labels move into the left margin (PR #1976)
 
   Each phase's label on the Pattern graph now sits in the plot's left margin, beside its own
