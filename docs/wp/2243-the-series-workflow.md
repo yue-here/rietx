@@ -1,6 +1,6 @@
 # WP-2243 — the series workflow at `/next`: patterns, first fit, run, results, with Trends and Map
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-02 — tasks 3c, 6a, 11, 12 and 13 on PR #1949 (ready for review); Q5-Q11 wait on the maintainer
+Milestone: gui-overhaul · Status: 🔄 2026-12-03 — claimed by ghostshift runner wp-2243 (Q6-Q10 follow-ups, task 8a workshop)
 Depends on: 2240 soft (the workflow frame R6 builds on); 2300 soft (what each pattern refines)
 Priority: P2 2026-11-23 — a feature the open milestone was opened for: R7, the rebuild's last piece before the swap
 
