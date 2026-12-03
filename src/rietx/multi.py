@@ -1757,6 +1757,12 @@ class MultiHistogramRefinement:
                 "fit does not honour beside Rietveld phases yet. Fit each pattern "
                 "with Refinement.fit, or fit every phase by Pawley with "
                 "mode='pawley'.")
+        held = sorted({ph.name for s in self.mtable.structures for ph in s.phases
+                       if ph.intensities == "extracted"})
+        if held:
+            raise NotImplementedError(
+                f"phase(s) {held} declare intensities='extracted', which a joint "
+                "fit does not honour yet. Fit each pattern with Refinement.fit.")
         for s in self.mtable.structures:
             phase_modes(s, mode)          # a Pawley phase in a Le Bail fit raises
         data = list(data)

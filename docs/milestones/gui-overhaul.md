@@ -199,7 +199,8 @@ rebuild piece that touches it, or a WP of its own.
   PR #1788 (WP-2240).
 - `set_flags(..., use_for_indexing=True)` forgets which flags a person overruled. WP-2329
   records them per component in `peaks.json`, serves them as each row's `overruled`, and no
-  refit puts one back. The Indexing step at `/next` still reads its own per-session map.
+  refit puts one back. The Indexing step at `/next` reads each row's `overruled` since WP-2329's
+  follow-up, so its note survives a reload.
 - The indexing result is lost when the GUI restarts. Keeping it is a stored-format change.
 - Search these, under the Index step's coverage line, waits on a route that searches named
   crystal systems with the rest of the form unchanged (WP-2240 § Non-goals).
@@ -221,7 +222,11 @@ rebuild piece that touches it, or a WP of its own.
   model panel is drawn under its grip's 360 px floor and its tab strip's `?` box leaves the
   window (measured at 700 px: the model 319 px wide). No piece owns row 250; the swap's
   inventory walk reaches it. WP-2231's fifth PR built it on the maintainer's word of
-  2026-12-02: below 742 px the graphs sit above the model.
+  2026-12-02: below 742 px the graphs sit above the model. Below 382 px, the graph strip's
+  floor, the maintainer ruled a minimum window width the same day. The page holds it as a
+  `min-width` from `FRAME_MIN.graphs` in `gui/src/lib/resize.ts` and scrolls sideways under
+  it. The desktop app is not built yet; its window is to take the same number as its
+  minimum width.
 - Right-click on a plot object opens no context menu, and peak edits have no undo, though the
   maintainer adopted both rules on 2026-11-08. R1 builds the context-menu service; R6 owes the
   peak edits' undo. R6 built it in PR #1791 (WP-2240).

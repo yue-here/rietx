@@ -1,5 +1,5 @@
 {
-  "source_hash": "d158a98f4379f4762bd94f465e6be20798005c9320b06e2c741eb558bbfef4fd",
+  "source_hash": "8d16e771c51d9475bb5f560a324e4539ef32bce1fca3187eaca65171019bd926",
   "n_source_files": 232,
   "hashed_by": "gui/scripts/build_info.py",
   "note": "Recomputed by tests/test_gui_dist.py. A mismatch means the committed dist is stale: run `npm --prefix gui run build`. Deliberately carries no timestamp \u2014 a rebuild of unchanged sources must produce a byte-identical tree."
