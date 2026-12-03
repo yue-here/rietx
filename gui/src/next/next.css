@@ -18,7 +18,8 @@
   --text: 14px;
   --text-sm: 13px;
   /* a band's name in Parameters: where the next phase starts, findable at a
-     glance (the prototype's 17 px) */
+     glance (the prototype's 17 px, kept on the maintainer's word of
+     2026-12-03, WP-2246 § Rulings) */
   --text-band: 17px;
   --frame-h: 36px;
   --status-h: 24px;
@@ -29,14 +30,23 @@
   --bar: color-mix(in srgb, var(--fg) 4%, var(--bg));
 }
 
+/* The frame's height is the window's less any scrollbar. 100vh counts a
+   classic scrollbar's height, so a window under the floor below would hide the
+   status bar's foot under its sideways scrollbar. */
+html {
+  height: 100%;
+}
+
 body {
-  height: 100vh;
+  height: 100%;
   font: 400 var(--text) / 1.35 "Instrument Sans", "IBM Plex Sans", system-ui, sans-serif;
   letter-spacing: normal;
 }
 
 #app {
-  height: 100vh;
+  height: 100%;
+  /* the window's floor (`main.ts`): a narrower window scrolls sideways */
+  min-width: var(--frame-min-width);
   overflow: hidden;
 }
 
@@ -122,8 +132,6 @@ button.ghost:not(.pick, .tab, .link, .ib, .mbtn, .step) {
   opacity: 0.55;
 }
 
-/* A menu button: a word and a chevron, the menu's name on the bar. The File
-   menu's name button takes the same drawing. */
 /* A segmented choice at the prototype's size: a control on a title line or
    the action bar, set at the size of the words beside it (`.segmented` is
    app.css's register; only its geometry is the rebuild's). */
@@ -133,6 +141,8 @@ button.ghost:not(.pick, .tab, .link, .ib, .mbtn, .step) {
   font-size: var(--text-sm);
 }
 
+/* A menu button: a word and a chevron, the menu's name on the bar. The File
+   menu's name button takes the same drawing. */
 .mbtn,
 .topbar .proj .fm-name {
   display: inline-flex;

@@ -2813,7 +2813,7 @@ describe("the start screen and the New project dialog", () => {
     expect(inDialog("Create project")?.disabled).toBe(true);
   });
 
-  it("makes a typed cell a Le Bail project, without asking for the mode", async () => {
+  it("makes a typed cell a Pawley project, without asking for the mode", async () => {
     const stub = await newProject({
       "/api/upload/pattern": () => ({ body: PATTERN_PREVIEW }),
       "/api/spacegroup": () => ({ body: CORUNDUM }),
@@ -2847,7 +2847,7 @@ describe("the start screen and the New project dialog", () => {
     await flush();
     const created = stub.calls.find((c) => c.path === "/api/project/new")!;
     expect(created.body.structure).toEqual({ space_group: "R -3 c", cell: { a: 4.759, c: 12.99 } });
-    expect(created.body.mode).toBe("lebail");
+    expect(created.body.mode).toBe("pawley");
     expect("plan" in created.body).toBe(false);
   });
 
@@ -3334,7 +3334,8 @@ describe("the model editor", () => {
   }
 
   /** A coordinate cell. Its own address because a coordinate is neither a model
-   *  field nor a parameter row: it goes to `/api/structure/position` (WP-1215). */
+   *  field nor a parameter row: it goes to `PATCH /api/params` as a position
+   *  (WP-1215, WP-2248). */
   function coord(path: string): HTMLInputElement {
     return host.querySelector<HTMLInputElement>(`[data-coord="${path}"]`)!;
   }
@@ -3362,16 +3363,14 @@ describe("the model editor", () => {
     expect(field("phases.0.atoms.1.dof.0")).toBeFalsy();
   });
 
-  it("sends a typed coordinate to the position route, not to the model", async () => {
-    // WP-1215.  The three claims: it goes to its own route (x is a tie, so it is
-    // in no whole-model PATCH and has no column of its own to set), the whole
-    // position goes even though one axis was typed, and it goes *before* any
-    // model patch — a whole-model PATCH carries the x, y, z it was built from.
-    const stub = await openModel({
-      "/api/structure/position": () => ({ body: { node_id: "n0009", changed: true,
-        nearest: [0.21, 0.5, 0.5], structure: STRUCTURE, sites: SITES,
-        symmetry: SYMMETRY, causes: CAUSES } }),
-    });
+  it("sends a typed coordinate as a position in the params PATCH, not to the model", async () => {
+    // WP-1215, WP-2248.  The three claims: it goes as a position (x is a tie,
+    // so it is in no whole-model PATCH and has no column of its own to set), in
+    // the one params PATCH so a refused site refuses the values with it; the
+    // whole position goes even though one axis was typed; and it goes *before*
+    // any model patch — a whole-model PATCH carries the x, y, z it was built
+    // from.
+    const stub = await openModel();
     expect(coord("phases.0.atoms.1.x").value).toBe("0.19930");
 
     coord("phases.0.atoms.1.x").value = "0.21";
@@ -3382,18 +3381,17 @@ describe("the model editor", () => {
     button("Apply")!.click();
     await flush();
 
-    const posted = stub.calls.filter((c) => c.path === "/api/structure/position");
+    const posted = stub.calls.filter(
+      (c) => c.method === "PATCH" && c.path === "/api/params");
     expect(posted).toHaveLength(1);
-    expect(posted[0].body).toEqual({ atom: "phases.0.atoms.1",
-                                     xyz: [0.21, 0.5, 0.5] });
+    expect(posted[0].body.positions).toEqual({ "phases.0.atoms.1": [0.21, 0.5, 0.5] });
+    // …and a coordinate is not a `set_values` value: it has no column in theta
+    expect(posted[0].body.values).toEqual({});
+    expect(stub.calls.some((c) => c.path === "/api/structure/position")).toBe(false);
     // the label went as a whole model, and after the position
     const patched = stub.calls.findIndex(
       (c) => c.method === "PATCH" && c.path === "/api/structure");
     expect(patched).toBeGreaterThan(stub.calls.indexOf(posted[0]));
-    // …and a coordinate is not a `set_values` value: it has no column in theta
-    const params = stub.calls.find(
-      (c) => c.method === "PATCH" && c.path === "/api/params");
-    expect(params).toBeUndefined();
   });
 
   it("gives the position one refine flag, over the glob its DOFs share", async () => {
@@ -5126,7 +5124,7 @@ describe("the peaks tab (WP-1027)", () => {
 
   it("offers Adopt on a medium candidate, with the server's why beside it (WP-2130)", async () => {
     const stub = server({
-      "/api/index/adopt": (call: Call) => ({ body: { node_id: "n0008", mode: "lebail",
+      "/api/index/adopt": (call: Call) => ({ body: { node_id: "n0008", mode: "pawley",
         picked: false, api_call: `session.adopt_candidate(${call.body.candidate})` } }),
     });
     vi.stubGlobal("fetch", stub.fetcher);
@@ -5188,7 +5186,7 @@ describe("the peaks tab (WP-1027)", () => {
 
   it("badges the gate's pick and sends the candidate", async () => {
     const stub = server({
-      "/api/index/adopt": (call: Call) => ({ body: { node_id: "n0007", mode: "lebail",
+      "/api/index/adopt": (call: Call) => ({ body: { node_id: "n0007", mode: "pawley",
         api_call: `session.adopt_candidate(${call.body.candidate})` } }),
     });
     vi.stubGlobal("fetch", stub.fetcher);
@@ -5636,7 +5634,7 @@ describe("the extinction screen table (WP-1027)", () => {
 
   it("adopts in a chosen space group when the server's arm allows", async () => {
     const stub = server({
-      "/api/index/adopt": (call: Call) => ({ body: { node_id: "n0009", mode: "lebail",
+      "/api/index/adopt": (call: Call) => ({ body: { node_id: "n0009", mode: "pawley",
         api_call: `session.adopt_candidate(${call.body.candidate}, space_group=${call.body.space_group})` } }),
     });
     vi.stubGlobal("fetch", stub.fetcher);

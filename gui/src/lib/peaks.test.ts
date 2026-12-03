@@ -243,6 +243,9 @@ describe("the candidate table's shape", () => {
       absent_source: "line_screen" as const, n_lines_screened: 23,
       predicted_but_absent_uncancellable_in_window: 0 };
     expect(absentText(screened)).toBe("6/23 lines · 0 in window");
+    // a failed check counted nothing, so the cell names the failure (WP-2329)
+    expect(absentText({ ...fitted, predicted_but_absent: null, n_reflections: 0,
+      status: "failed" })).toBe("failed");
   });
 
   it("summarises a cell as lengths and angles", () => {

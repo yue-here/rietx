@@ -394,8 +394,8 @@ class StageSpec(Base):
         "when the plan has one)"))
     lebail_cycles: int = Field(25000, description=(
         "the most intensity-partitioning cycles run before and after the "
-        "solve in lebail mode, a Newton iteration counting as one, and for "
-        "the seed in pawley mode"))
+        "solve in lebail mode, a Newton iteration counting as one; unread in "
+        "pawley and rietveld mode"))
     lebail_tol: float = Field(1e-7, ge=0.0, description=(
         "the share of the Bragg counts a Newton step may still move and end "
         "the partition; 0 runs exactly lebail_cycles plain cycles"))
