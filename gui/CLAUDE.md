@@ -477,9 +477,9 @@ Each was found in a browser, and jsdom cannot see it.
 - **The editor offers DOFs, never x/y/z** (WP-1014). A site-symmetry violation is
   unrepresentable; a fully fixed site gets no control. `GET /api/structure`'s `sites`
   arm says which, without the Wyckoff letter.
-- **A coordinate is typed and the site answers** (WP-1215). `POST
-  /api/structure/position` least-squares a whole position onto the site's basis and
-  refuses an unreachable one, naming the allowed directions and the nearest position;
+- **A coordinate is typed and the site answers** (WP-1215, WP-2248). `PATCH
+  /api/params`' `positions` arm least-squares a whole position onto the site's basis
+  and refuses an unreachable one, naming the allowed directions and nearest one;
   never snapped. It is a `set_value` node. The client computes none of it.
 - **A preview is a judgement where it can be** (WP-1014): a pattern names its reader in
   the reader's words; `aniso_available` is measured by a second read with `aniso=True`;
