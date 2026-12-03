@@ -1,8 +1,7 @@
 # WP-2211 — the History table: Compare on the pattern, Restore as pending edits
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-03 — rows 155 and 158, the narrow-window rule and the type after the maintainer's look, all in PR #1964; four pictures await his look
+Milestone: gui-overhaul · Status: ✅ 2026-12-03 — closed: History at `/next`, with Compare, Restore, a details pane and a value diff (PRs #1772, #1964)
 Depends on: 2214 (the rebuild's plan: it builds on piece R1's bottom panel)
-Priority: P2 2026-11-17 — was P3: R1's bottom panel landed with WP-2215 (#1534), so nothing blocks it; a feature the open milestone was opened for
 
 ## Goal
 
@@ -167,6 +166,10 @@ prototype with the changed region boxed, on a private page.
     secondary, a state colour for a diagnostic's level. The list keeps the width its rows need;
     below it the diff takes the list's place and the details fold away. Pictures and the open
     choices: `2211-screenshots/README.md` § What to decide.
+- **The maintainer's look at the four pictures, 2026-12-03** (relayed by the shift lead):
+  "#1964 and #1967 look fine." Every lean on `2211-screenshots/README.md` § What to decide
+  stands, item 4's open part included: below the width the details pane needs, the folded pane
+  leaves nothing on screen. A control that brings it back over the list was the other option.
 
 ### Measured: questions 3 and 4 (2026-11-22)
 
@@ -363,8 +366,6 @@ window should keep the list and drop the plot instead.
 
 Nothing here reads the data or decides for a fit, so no row joins `rietx._audit`.
 
-### Inherited
-
 ## Non-goals
 
 - Console lines tagged by kind and the console exported as a script: WP-2212.
@@ -451,6 +452,21 @@ The browser files skip in CI (no playwright there), so the PR quotes their local
   panel), WP-2209 (edit recovery).
 
 ## Handover log
+
+- **2026-12-03** — closed in PR #PRNUM (branch `close-gui-wps-2026-12-03`), by a ghostshift
+  close-only runner. The History tab at `/next` is done. A person can draw any node's curve on
+  the Pattern graph and restore its values as pending edits. A details pane says why the node's
+  step ended, and a diff pane lists the values that differ between two nodes. The maintainer
+  accepted the last four pictures on 2026-12-03, so every lean stands (§ Rulings). Nothing in
+  this WP waits on anyone.
+  - *Done*: checked that every task is ticked and that PRs #1772 and #1964 merged
+    (`gh pr view`). Recorded the look of 2026-12-03 in § Rulings. Status set to ✅; the Priority
+    line and the empty `### Inherited` heading deleted; the narrative moved to the v1.14 record.
+    The 2026-12-02 entry's follow-up list (the type in the other `/next` panes) had no owner. No
+    open WP holds it, so it joins `docs/milestones/gui-overhaul.md` § Owed to the port.
+  - *Measured*: nothing; the close changes docs only.
+
+  Next: none in this WP. The other panes' type waits in the gui-overhaul record's owed list.
 
 - **2026-12-03** (PR #1964, after the maintainer's look of 2026-12-02) — The History tab now
   reads in one voice. Names are words, numbers line up in mono, the call a person copies is the
