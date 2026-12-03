@@ -52,10 +52,10 @@ describe("the rebuilt page's stylesheets", () => {
   // listed declares none. The sweep behind them is in WP-2211's handover.
   const ROLE_DECLARATIONS: Record<string, number> = {
     "ActionBar.svelte": 1, "Ask.svelte": 1, "Background.svelte": 2, "Candidates.svelte": 4,
-    "Console.svelte": 2, "Frame.svelte": 1, "HelpBox.svelte": 2, "Indexing.svelte": 3,
+    "Console.svelte": 1, "Frame.svelte": 1, "HelpBox.svelte": 1, "Indexing.svelte": 1,
     "Instrument.svelte": 2, "Interactive.svelte": 2, "Keys.svelte": 1, "Params.svelte": 7,
     "Pattern.svelte": 2, "PeakFits.svelte": 3, "Peaks.svelte": 2, "Plan.svelte": 7,
-    "Series.svelte": 3, "SeriesMap.svelte": 1, "SeriesTrends.svelte": 2, "Settings.svelte": 1,
+    "Series.svelte": 1, "SeriesMap.svelte": 1, "SeriesTrends.svelte": 2, "Settings.svelte": 1,
     "SpaceGroup.svelte": 1, "Start.svelte": 2, "Structure.svelte": 4,
   };
 
@@ -71,6 +71,43 @@ describe("the rebuilt page's stylesheets", () => {
       if (roles.length > (ROLE_DECLARATIONS[name] ?? 0)) over.push(`${name}: ${roles.join("; ")}`);
     }
     expect(over).toEqual([]);
+  });
+
+  // The maintainer's word of 2026-12-03, "We should strive for consistency on
+  // font sizes": a pane's words, numbers, fields and controls are all at the
+  // words' size. In a file listed here a size names `--text`, or `--text-xs`
+  // for a number set in a ring (a stage's badge, a step's number), and never
+  // the step below the words. A file joins the list when its pane is done
+  // (WP-2211 History, WP-2252 the rest), and does not leave it.
+  const ONE_SIZE = [
+    "ActionBar.svelte", "Console.svelte", "HelpBox.svelte", "History.svelte", "Indexing.svelte",
+    "Interactive.svelte", "Plan.svelte", "Series.svelte", "Text.svelte", "next.css",
+  ];
+
+  function sizesIn(text: string): string[] {
+    const out: string[] = [];
+    for (const m of text.matchAll(/(?<![\w-])font-size\s*:\s*([^;}]+)/g)) out.push(m[1].trim());
+    for (const m of text.matchAll(/(?<![\w-])font\s*:\s*([^;}]+)/g))
+      for (const v of m[1].matchAll(/var\(--text[\w-]*\)|\d[\d.]*(px|em|rem|%)/g)) out.push(v[0]);
+    return out;
+  }
+
+  it("set every listed pane at the words' size", () => {
+    const all = sheets();
+    const off: string[] = [];
+    for (const [name, text] of all) {
+      if (!ONE_SIZE.includes(name)) continue;
+      for (const size of sizesIn(text))
+        if (size !== "var(--text)" && size !== "var(--text-xs)" && size !== "inherit") off.push(`${name}: ${size}`);
+    }
+    expect(ONE_SIZE.filter((n) => !all.some(([s]) => s === n))).toEqual([]);
+    expect(off).toEqual([]);
+  });
+
+  it("would see a smaller step and a literal, in a shorthand too", () => {
+    expect(sizesIn(".a { font-size: var(--text-sm); }")).toEqual(["var(--text-sm)"]);
+    expect(sizesIn(".a { font: 400 13px / 1 serif; }")).toEqual(["13px"]);
+    expect(sizesIn(".a { font: var(--text) / 1.5 var(--mono-family); }")).toEqual(["var(--text)"]);
   });
 
   it("would see a component's own family and weight, and pass a reset", () => {
