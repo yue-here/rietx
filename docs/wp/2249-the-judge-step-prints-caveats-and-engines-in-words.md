@@ -112,6 +112,22 @@ table, `docs/docs/reference/indexing.md` § The confidence gate.
 
 ## Handover log
 
+### 2026-12-03 (third session) — main merged, the accept list regenerated, the review page
+
+- *Done.* Merged `origin/main`; the committed dist conflicted, so it took `main`'s side and was
+  rebuilt. Regenerated the Vale accept list (`docs/vale/terms.py` adds `SVD`), the one failure in
+  the second session's fast suite. Wrote the review page `docs/wp/2249-screenshots/README.md`:
+  before and after crops of the Judge step and the engine toggles at device scale 2, and the five
+  words as questions with a lean each.
+- *Measured* (`[dev]` venv plus playwright, macOS arm64, Python 3.12), on the merged tree:
+  `test_vale.py` 21 passed; vitest 1106 passed in 73 files; svelte-check 0 errors in 512 files;
+  `test_gui_layout_browser` and `test_gui_peaks_browser` 63 passed; `test_docs_consistency` 56
+  passed and 1 skipped; ruff, `rulebook_limits` and CI's Vale steps clean (0 errors).
+
+Next: Yue's look at the five words on the review page. A ruling is a change to the labels in
+`src/rietx/help.py` § `INDEXING_CAVEAT_HELP`, a dist rebuild and the table in § Context, then
+close the WP.
+
 ### 2026-12-02 (second session) — the words land; five of them wait on Yue's look
 
 The Judge step at `/next` now says why a candidate's grade falls short in words a person reads
@@ -149,7 +165,7 @@ prototype's, read against the rule each caveat names. All five wait on Yue's loo
      a physical floor and Smith's envelope, not the data. An alternative is "implausible volume".
 - *Not generalised.* Today's Peaks panel (`panels/Peaks.svelte`) still prints the names as chips.
   It retires with the swap-in, and its chips hold three words.
-- *Measured* (`[dev]` venv plus playwright, macOS arm64, Python 3.12): on the final tree, `test_help`, `test_gui_help`, `test_gui_dist`, `test_manual_api` and `test_docs_consistency` 136 passed and 1 skipped; `test_gui_layout_browser` and `test_gui_peaks_browser` 61 passed (CI installs no playwright, so these run only here); vitest 1103 passed in 73 files; svelte-check 0 errors; ruff, the tutorials format check and CI's Vale steps clean (0 errors). The branch adds two python tests (`test_help.py`) and one vitest case. FAST_SUITE
+- *Measured* (`[dev]` venv plus playwright, macOS arm64, Python 3.12): on the final tree, `test_help`, `test_gui_help`, `test_gui_dist`, `test_manual_api` and `test_docs_consistency` 136 passed and 1 skipped; `test_gui_layout_browser` and `test_gui_peaks_browser` 61 passed (CI installs no playwright, so these run only here); vitest 1103 passed in 73 files; svelte-check 0 errors; ruff, the tutorials format check and CI's Vale steps clean (0 errors). The branch adds two python tests (`test_help.py`) and one vitest case. The fast suite on f60473a57: 16779 passed, 468 skipped, 31 xfailed and 1 failed. The failure was `test_vale.py::test_the_accept_list_is_its_generators_output`, a stale Vale accept list; regenerated, `test_vale.py` 21 passed.
 - *Generality.* Not dispatched: no row of `_audit.py` moved and no heuristic was added. The
   seven-word cap is a test's bound on display words.
 - *Reader output.* `python -m tests.reader_output` reports no change against c7fc24447.
