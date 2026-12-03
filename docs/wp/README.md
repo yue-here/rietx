@@ -559,6 +559,7 @@ Not started and rated P1 or P2. The rest are in the tables below.
 | [2246](2246-the-register-guard-reads-the-rebuilt-page.md) | The register guard reads the rebuilt page: `lib/style.test.ts` scans `gui/src/next/` | 🔄 2026-12-02 | P3 | — |
 | [2247](2247-the-report-tab.md) | The Report tab at `/next`: the fit report in the bottom panel, opened from the findings count | 🔄 2026-12-03 | P2 | [2214](2214-the-gui-rebuild-plan-and-inventory.md), [2215](2215-the-frame.md) |
 | [2248](2248-the-parameters-apply-is-one-request.md) | The Parameters Apply is one request: a `positions` arm on `PATCH /api/params` | ✅ 2026-12-02 | — | — |
+| [2251](2251-the-review-page-is-how-a-visual-question-is-sent.md) | The review page is the project's way to send a visual question | ✅ 2026-12-03 | — | — |
 | [2329](2329-absent-lines-as-tick-indices-and-an-overrule-kept.md) | The candidate check's absent lines as tick indices, and an overrule the refits keep | ✅ 2026-12-02 | — | — |
 
 ## <a id="series"></a>series — a series a scientist can predict and drive
