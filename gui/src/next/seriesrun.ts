@@ -12,7 +12,9 @@
  * kept.
  */
 import type { EngineEvent } from "../lib/stream";
-import { sortByX, type Rung, type SeriesEntry, type SeriesPattern } from "../lib/series";
+import {
+  sortByX, type Rung, type SeriesAgreement, type SeriesEntry, type SeriesPattern,
+} from "../lib/series";
 
 /** The 2θ span every member covers between them, low end first. */
 export function spanOf(patterns: readonly SeriesPattern[]): [number, number] | null {
@@ -74,6 +76,9 @@ export interface RunProgress {
   passes: string[];
   /** the fit running now; null between fits and after the last */
   current: { index: number; label: string; pass: string } | null;
+  /** the fit that started last, kept between fits, so the status line still
+   *  names a pattern while the next one starts */
+  last: { index: number; label: string; pass: string } | null;
   /** each walk's finished fits by series index */
   fits: Record<string, Record<number, RunFit>>;
   /** the rung each pattern's fit is on now, per walk */
@@ -81,7 +86,7 @@ export interface RunProgress {
 }
 
 export const emptyProgress = (): RunProgress =>
-  ({ n: null, passes: [], current: null, fits: {}, rungs: {} });
+  ({ n: null, passes: [], current: null, last: null, fits: {}, rungs: {} });
 
 /**
  * Fold one event into the progress. An event with no `series_index` is not a
@@ -102,7 +107,8 @@ export function fold(p: RunProgress, event: EngineEvent): RunProgress {
     const known = p.rungs[pass] ?? {};
     const rung: Rung = d.series_rung ?? known[index]
       ?? (Object.keys(known).length === 0 ? "cold" : "warm");
-    return { ...p, n, passes, current: { index, label, pass },
+    const current = { index, label, pass };
+    return { ...p, n, passes, current, last: current,
              rungs: { ...p.rungs, [pass]: { ...p.rungs[pass], [index]: rung } } };
   }
   if (event.kind === "fit_end") {
@@ -116,6 +122,21 @@ export function fold(p: RunProgress, event: EngineEvent): RunProgress {
              fits: { ...p.fits, [pass]: { ...p.fits[pass], [index]: fit } } };
   }
   return n === p.n && passes === p.passes ? p : { ...p, n, passes };
+}
+
+/** The status line while a series runs, counted as the Console counts: the
+ *  pattern's place in the series over the series' length, per walk, never the
+ *  fits finished across both walks (`lib/stream.ts:seriesPrefix`). Between two
+ *  fits it names the pattern that started last. `xOf` is the coordinate a
+ *  pattern's row prints, `firstPass` the walk that ran first. */
+export function fittingText(p: RunProgress, walks: number, firstPass: string,
+                            xOf: (index: number) => number | null | undefined): string {
+  const c = p.current ?? p.last;
+  if (!c) return "Fitting";
+  const x = xOf(c.index);
+  const walk = walks > 1 ? ` · ${c.pass === firstPass ? "first walk" : "second walk"}` : "";
+  const n = p.n ? ` · ${c.index + 1} of ${p.n}` : "";
+  return `Fitting ${c.label}${x == null ? "" : ` · ${x}`}${walk}${n}`;
 }
 
 /** How many fits have finished, across the walks. */
@@ -156,3 +177,34 @@ export function secondWalkDone(
 /** An Rwp as the tables print it: a percentage at two places. */
 export const rwpText = (rwp: number | null | undefined) =>
   rwp == null || !Number.isFinite(rwp) ? "" : (rwp * 100).toFixed(2);
+
+/** A 2θ in degrees as the Patterns step prints it: up to four places,
+ *  trailing zeros dropped. */
+const deg = (v: number) => String(Number(v.toFixed(4)));
+
+/** One line per fact the members disagree on: the commonest value with its
+ *  count of files, then each other value with the rows that carry it, so the
+ *  odd file is found by its number. A range line ends with what every member covers. */
+export function agreementLines(a: SeriesAgreement | null | undefined): string[] {
+  return (a?.differs ?? []).map((d) => {
+    const text = (v: number | string | [number, number]) => d.what === "range"
+      ? `${deg((v as [number, number])[0])}–${deg((v as [number, number])[1])}°`
+      : d.what === "step" ? `${deg(v as number)}°` : `${v} Å`;
+    const [most, ...rest] = d.values;
+    const n = most.patterns.length;
+    const parts = [`${text(most.value)} in ${n} ${n === 1 ? "file" : "files"}`,
+                   ...rest.map((g) => `${text(g.value)} in ${g.patterns.map((i) => `#${i + 1}`).join(", ")}`)];
+    const name = { range: "2θ range", step: "Step", wavelength: "Wavelength" }[d.what];
+    const common = d.what !== "range" ? ""
+      : a!.common_range ? ` · all cover ${deg(a!.common_range[0])}–${deg(a!.common_range[1])}°`
+        : " · no 2θ common to all";
+    return `${name} differs: ${parts.join(", ")}${common}`;
+  });
+}
+
+/** The project's excluded regions as the Patterns step quotes them, at the
+ *  agreement lines' precision so a narrow region keeps two distinct ends. */
+export function excludedText(regions: readonly (readonly [number, number])[] | null | undefined): string {
+  if (!regions?.length) return "none";
+  return regions.map(([lo, hi]) => `${deg(lo)}–${deg(hi)}°`).join(", ");
+}

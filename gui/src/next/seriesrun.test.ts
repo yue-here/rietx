@@ -5,7 +5,8 @@ import { describe, expect, it } from "vitest";
 import type { SeriesEntry, SeriesPattern } from "../lib/series";
 import type { EngineEvent } from "../lib/stream";
 import {
-  axisWord, emptyProgress, fitsDone, fold, inOrder, merged, rwpText, secondWalkDone, spanOf,
+  agreementLines, axisWord, emptyProgress, excludedText, fitsDone, fittingText, fold, inOrder, merged,
+  rwpText, secondWalkDone, spanOf,
   startedFrom,
 } from "./seriesrun";
 
@@ -49,6 +50,8 @@ describe("the Run step's fold", () => {
     p = fold(p, ev("eval", stamp(0)));
     p = fold(p, ev("fit_end", stamp(0, "forward", { rwp: 0.2241, gof: 1.9, status: "converged" })));
     expect(p.current).toBeNull();
+    expect(p.last).toEqual({ index: 0, label: "T0", pass: "forward" });
+    expect(fittingText(p, 1, "forward", (i) => 300 + 100 * i)).toBe("Fitting T0 · 300 · 1 of 3");
     expect(p.fits.forward[0]).toEqual({ rwp: 0.2241, gof: 1.9, status: "converged", rung: "cold" });
     p = fold(p, ev("fit_start", stamp(1)));
     p = fold(p, ev("fit_end", stamp(1, "forward", { rwp: 0.22, gof: 1.8, status: "converged" })));
@@ -62,6 +65,8 @@ describe("the Run step's fold", () => {
     p = fold(p, ev("fit_start", stamp(2, "backward")));
     expect(p.passes).toEqual(["forward", "backward"]);
     expect(p.rungs.backward[2]).toBe("cold");
+    // the second walk counts its own place in the series, as the Console does
+    expect(fittingText(p, 2, "forward", () => null)).toBe("Fitting T2 · second walk · 3 of 3");
     expect(fitsDone(p)).toBe(3);
   });
 
@@ -94,5 +99,38 @@ describe("the Run step's fold", () => {
       .toEqual(["model", "previous", "previous, whole plan", ""]);
     expect(rwpText(0.22414)).toBe("22.41");
     expect(rwpText(null)).toBe("");
+  });
+});
+
+describe("the check before the run (task 11)", () => {
+  it("names each fact the members disagree on, the odd files by their number", () => {
+    const lines = agreementLines({
+      differs: [
+        { what: "range", values: [{ value: [5, 49.9], patterns: [0, 1, 3] },
+                                  { value: [5, 50.05], patterns: [2] }] },
+        { what: "step", values: [{ value: 0.01, patterns: [0, 1, 2] },
+                                 { value: 0.02, patterns: [3] }] },
+        { what: "wavelength", values: [{ value: 1.54056, patterns: [0, 1, 2] },
+                                       { value: 0.7093, patterns: [3] }] },
+      ],
+      common_range: [5, 49.9],
+    });
+    expect(lines).toEqual([
+      "2θ range differs: 5–49.9° in 3 files, 5–50.05° in #3 · all cover 5–49.9°",
+      "Step differs: 0.01° in 3 files, 0.02° in #4",
+      "Wavelength differs: 1.54056 Å in 3 files, 0.7093 Å in #4",
+    ]);
+    expect(agreementLines({ differs: [{ what: "range", values: [
+      { value: [5, 10], patterns: [0] }, { value: [20, 30], patterns: [1] }] }],
+      common_range: null })).toEqual(["2θ range differs: 5–10° in 1 file, 20–30° in #2 · no 2θ common to all"]);
+    expect(agreementLines(null)).toEqual([]);
+    expect(agreementLines({ differs: [], common_range: [5, 50] })).toEqual([]);
+  });
+
+  it("quotes the project's excluded regions", () => {
+    expect(excludedText([[10, 11.25], [30, 30.5]])).toBe("10–11.25°, 30–30.5°");
+    expect(excludedText([[30.02, 30.04]])).toBe("30.02–30.04°");
+    expect(excludedText([])).toBe("none");
+    expect(excludedText(undefined)).toBe("none");
   });
 });

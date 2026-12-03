@@ -76,13 +76,14 @@ Other established themes (Solarized light and dark, Monokai and others) come lat
 
 ## Components
 
-The drawings live in `gui/src/app.css`. Each kind below means one thing (principle 3).
+The drawings live in `gui/src/app.css`, and the rebuilt page's own in `gui/src/next/next.css` until the swap (WP-2214, WP-2246). Each kind below means one thing (principle 3).
 
 | Kind | Means | How it is drawn | Source |
 |---|---|---|---|
 | Primary button | The one action of a view (Apply and refine, Create) | Filled in the accent's text role (`--accent-ink`), inked in `--panel`. One per view | [Yue 2026-11-06] |
 | Button | Any other action | Outlined in the strong rule (`--line-strong`) with ink text, the hover ground (`--hover`) on hover | [Yue 2026-11-06] |
 | Icon button | An action whose icon is familiar | No border at rest, a border on hover. A word beside it where the icon is unfamiliar | [inferred] |
+| Menu button | Opens a menu (the workflow menu, a plan's name) | A word and a chevron. No border at rest, a border on hover and while its menu is open (`.mbtn`) | [Yue 2026-12-01 for the kind, WP-2246; drawing inferred, from the rebuild] |
 | Segmented choice | One of N views or modes | A sunken track with one raised option, so a choice never looks like an action (`.segmented`) | [Yue 2026-11-07] |
 | Tab | One of N panels | A word over a rule. The current word is ink over an accent underline | [inferred, from the site] |
 | Checkbox | A parameter refines | A pale accent tint with an accent tick. It sits by the parameter it controls, never by a follower | [Yue 2026-11-07] |
@@ -163,7 +164,7 @@ Claude inferred rules 1 to 12 from the rulings on background points and peak pic
 ## Plots
 
 - The pattern follows rietx's plot conventions in the GUI's colours. Observed points are crosses, sized by how densely they sit, and always clearly visible. The calculated curve is a solid line. The difference sits below on its own axis, in esd, over a band of ±3 esd. Reflection ticks are lenses in their own band at the foot, one row per phase, and never on the difference axis. [Yue 2026-11-07; inferred, WP-1032, for the band]
-- Every curve and the data can be hidden and shown. Their labels sit in a right-hand gutter and act as the switches. A hidden curve is not remembered, so a curve a later build adds arrives drawn. [Yue 2026-11-07; inferred, WP-1032]
+- Every curve and the data can be hidden and shown. Their labels act as the switches: the curves in one key on the plot at the top right, and each phase's label in the left margin beside its own row of reflection ticks, so a row is told apart by where it is and no label covers a tick. A phase label is cut with an ellipsis to the margin's width and carries no symbol; hovering or focusing it shows the whole name. The key lists only what can be drawn: the Preview label joins at its foot while a preview exists. Its ground is the plot's own, a little see-through, and does not change under the pointer. A hidden curve is not remembered, so a curve a later build adds arrives drawn. [Yue 2026-11-07; Yue 2026-12-01 for the key on the plot; Yue 2026-12-02 for the phase labels in the margin; Yue 2026-12-03 for the key at every width, its Preview label and its ground; inferred, WP-1032, WP-2245]
 - A preview is drawn in the accent, and the last fit turns grey only while a preview exists. [inferred]
 - Horizontal gridlines run from the intensity ticks across the pattern, as the prototype draws them. No vertical gridlines, no title inside the plot, no shadow. [Yue 2026-11-07, adopting rietx's plot conventions; Yue 2026-11-21 for the horizontal gridlines]
 - A scale's mark (√, log, Δ/σ) sits in its axis's tick-label column over the top labelled tick, never in a column of its own and never on a label. [Yue 2026-11-21]
@@ -185,6 +186,7 @@ These tests hold the rules a machine can check cheaply. A new rule that a machin
 - `tests/test_gui_palette.py`: the token values and the generated `gui/src/tokens.css`, the plot palette's floor, every text colour's contrast on its grounds, and the ink on the primary fill.
 - `tests/test_gui_layout_browser.py`: no click moves the layout, collapse buttons stay where they were, and a phone-width window never scrolls sideways.
 - `gui/src/lib/style.test.ts`: no panel sets a register's size, padding or radius, no size falls outside the steps, no source names an emoji character, and no source shows the words "One cycle".
+- `gui/src/next/style.test.ts`: the rebuilt page sets no heading in capitals or tracking, keeps a tab's weight when it is selected, and lets no component add a family, an italic or a weight of its own beyond the count each had on 2026-12-02, which may only fall.
 - `tests/test_gui_dist.py`: no built file names a remote host, so every font is the app's own.
 - `tests/test_gui_style_guide.py`: this guide names only tokens and tests that exist, carries a marker on every rule, and restates no colour or pixel value.
 

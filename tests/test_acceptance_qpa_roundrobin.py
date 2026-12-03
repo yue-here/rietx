@@ -269,7 +269,7 @@ def _fit(sample: str, phases: list[rx.Phase], *, plan: rx.RefinementPlan,
     name = label or sample
     result.plot(path=str(OUT / f"qarr_{name}.png"))
     result.plot(path=str(OUT / f"qarr_{name}_lowangle.png"),
-                two_theta_range=(15.0, 60.0))
+                two_theta_limits=(15.0, 60.0))
     import matplotlib.pyplot as plt
     plt.close("all")   # plot() hands back live figures; 24 of them add up
     return ref, result
@@ -535,3 +535,68 @@ def test_sample4_microabsorption_characterised_not_hidden():
     assert abs(err_corr["magnetite"]) < abs(err["magnetite"])
     assert abs(err_corr["corundum"]) < abs(err["corundum"])
     assert rows["magnetite"].brindley_tau < 1.0 < rows["corundum"].brindley_tau
+
+
+# -- PONKCS: corundum as a phase of no known structure -----------------------
+
+@pytest.mark.slow
+def test_sample1_ponkcs_calibrated_on_1e_measures_every_mixture():
+    """Scarlett & Madsen (2006) Example 1, on the round robin it was built on.
+
+    Corundum is extracted by Pawley on 1e beside Rietveld zincite and
+    fluorite, held as an |F|² table, and its cell mass is calibrated against
+    zincite from 1e's weighed amounts (eq. 9).  The calibrated phase then
+    measures all eight mixtures by an ordinary Rietveld fit, under the
+    suite's plan with **dispersion declared on** (the paper's TOPAS fits
+    include f′, f″; off, zincite's Rietveld fraction reads low and the
+    calibration inherits that bias through the standard).
+
+    Measured (2026-12-02, numpy, macOS arm64): ZM = 781.6 ± 14.2 on the
+    table's scale, from 62 reflections.  Bias (weighed − measured) RMS
+    0.37 wt %, worst 0.78 (fluorite, 1h); corundum −0.27 to +0.66.  The
+    all-Rietveld arm under the same protocol: RMS 0.69, worst 1.37.  The
+    paper's TOPAS hkl-phase corundum lies within about ±0.35 wt % of the
+    weighed value (its Fig. 4); rietx's is inside that on four of eight
+    mixtures, so the bands below are the suite's participant-spread bands,
+    and the TOPAS figure is reported here, not asserted.
+    """
+    _require_data()
+    from rietx.schemas.instrument import Dispersion
+
+    def fit(sample, phases):
+        data = rx.read_pattern(DATA / f"{sample}.prn")
+        structure = rx.Structure(phases=phases)
+        ins = qarr_instrument()
+        ins.source.dispersion = Dispersion()   # declared, never inherited
+        seed_scales(structure, ins, data)
+        ref = rx.Refinement(structure, ins)
+        return ref, ref.fit(data, plan=qpa_plan())
+
+    pawley = corundum_phase().model_copy(update={"intensities": "pawley"})
+    ref, res = fit("cpd-1e", [pawley, zincite_phase(), fluorite_phase()])
+    assert res.status == "converged"
+    assert res.qpa.structure_free_phases == ["corundum"]
+    held = ref.extracted_phase("corundum")
+    assert held.extracted_intensities.cell_mass is None
+
+    ref, res = fit("cpd-1e", [held, zincite_phase(), fluorite_phase()])
+    assert res.status == "converged"
+    assert res.qpa.structure_free_phases == ["corundum"]
+    cal = ref.calibrate_cell_mass("corundum", standard="zincite",
+                                  weighed=WEIGHED["cpd-1e"])
+    assert cal.stderr is not None and 0.0 < cal.stderr < 0.05 * cal.cell_mass
+
+    for sample in SAMPLE1:
+        _r, result = fit(sample, [cal.calibrated_phase.model_copy(deep=True),
+                                  zincite_phase(), fluorite_phase()])
+        assert result.status == "converged"
+        assert result.qpa.structure_free_phases == []
+        got = _fractions_pct(result)
+        assert sum(got.values()) == pytest.approx(100.0, abs=1e-6)
+        for name, w_true in WEIGHED[sample].items():
+            tol = TRACE_TOL if w_true < 5.05 else MAJOR_TOL
+            assert abs(got[name] - w_true) < tol, \
+                f"{sample} {name}: {got[name]:.2f} vs weighed {w_true:.2f}"
+        row = next(r for r in result.qpa.phases if r.name == "corundum")
+        assert row.cell_mass_calibration is not None
+        assert row.weight_fraction_stderr is not None

@@ -1,8 +1,7 @@
 # WP-2231 — the Plan and Text tabs at `/next`: a plan read as a recipe with Free and Fix rows, and a text buffer whose edits ride the action bar
 
-Milestone: gui-overhaul · Status: 🔄 2026-11-22 — the look's third PR in review (#1769); the maintainer's look at its pictures waits
+Milestone: gui-overhaul · Status: ✅ 2026-12-03 — closed: every task done and the maintainer's look taken (#1755, #1763, #1769, #1936, #1947, #1972)
 Depends on: 2218 (hand fitting and the other graphs)
-Priority: P2 2026-11-21 — a feature the open milestone was opened for: R4, the next piece after R3
 
 ## Goal
 
@@ -94,48 +93,6 @@ drawing them today (`Frame.svelte`'s `carried`); R4 makes both arms this page's 
   unreadable line underlined. Its `?` box says a changed number or refine flag becomes a pending
   edit, as in Parameters.
 
-### Inherited
-
-- **#1652 item 1: the iteration field takes 0.** WP-1947 made `Stage` and `StageSpec` refuse
-  `max_iter < 1`, so the server answers a plan holding 0 with a 4xx at
-  `plan.stages.N.max_iter`. Today's field in `panels/Plan.svelte` has no `min`, so a person
-  learns it only from the error. R4's Stage settings… popover gives the field `min="1"`, and
-  today's panel takes the same attribute in the same rebuilt dist. Item 2 of #1652 (a manual
-  paragraph on `predict`) is not GUI work and stays with the issue.
-- **A restored draft can carry a stale hold (review of #1683, 2026-11-21, finding 1, low).**
-  `restoreDraft` in `gui/src/next/Params.svelte` (about :438-446) restores pending edits without
-  the reload-time `dropPending` (about :262-267), which runs only when the head moves. A draft
-  marked "moved" that holds an edit on a path the head no longer has, such as a hold on
-  `instrument.background.c7` after the terms were cut to six, survives Restore. The background
-  band sends every pending hold, so it then reads "Band refused: no parameter to hold", and
-  Apply is refused until Revert. Fix: run `dropPending` against the current rows at the end of
-  `restoreDraft`. Put it in `Params.svelte`, never in `Frame.svelte`'s `restoreKept` block,
-  which this WP edits.
-  Fixed in the first PR (#1755).
-- **A glob hold matching nothing refuses the band (same review, finding 2, low).**
-  `src/rietx/gui/background.py` (about :214-219) answers `GET /api/background` with 400 "no
-  parameter to hold" for a pending glob matching no row, while `Refinement.hold` takes the same
-  glob as an empty sweep (`refine.py` about :4293), so the band refuses a hold that Apply
-  accepts. Today's `/next` makes such a glob only through a restored draft. Fix: skip globs
-  that match nothing and refuse only literal paths, as `Refinement.hold` does. Probe:
-  `phases.0.atoms.*.adp.*` on `fap`.
-  Fixed in the first PR (#1755).
-- **2026-11-21, issue triage (#1656 item 2): the register guard does not read `/next`.**
-  `styledFiles()` in `gui/src/lib/style.test.ts` lists `App.svelte` and `panels/*.svelte`
-  only. So the milestone's acceptance row 3 ("R1, then every piece", measured by
-  `lib/style.test.ts`) is not measured on the new page at all. Checked at `c1033a0e8` with a
-  python copy of the guard's second assertion over the 17 files in `gui/src/next/`: 4 hits
-  under today's `REGISTERS`, 6 with `.ib` and `.mbtn` added. Five are in this WP's
-  `next/Plan.svelte`: `.ib.words` sets padding and font-size, and `button.op` sets padding,
-  radius and font-size. The sixth is `.jump .link { padding }` in `next/Params.svelte`.
-  `gui/STYLE.md` settles half of the issue's question. Its Components table lists the icon
-  button as a kind, so `.ib` is a register under principle 3 ([Yue, WP-1201]). It has no
-  menu-button row, so `.mbtn` is not yet settled. It also says the drawings live in
-  `app.css`, while the rebuild draws `.ib` and `.mbtn` in `next/next.css`. Fix: extend
-  `styledFiles()` to `next/*.svelte`, add `.ib` (and `.mbtn` once STYLE.md gains its row) to
-  `REGISTERS`, name `next.css` as the rebuild's home for a register's geometry, and move the
-  six overrides there as named variants. Moving them changes no pixel.
-
 ## Tasks
 
 - [x] File the WP; the milestone's R4 row names it.
@@ -160,7 +117,29 @@ drawing them today (`Frame.svelte`'s `carried`); R4 makes both arms this page's 
   Taken in the second PR; the inventory is the folder's README.
 - [x] The maintainer's look at R4 (§ Rulings, eight items), built in the third PR in the order
   7, 5, 6, 1, 2, 3, 8, 4, with the graph strip's `?` box beside the model strip's. The
-  toggle's place and words wait for the maintainer (§ Questions 2).
+  toggle's place and words were ruled on 2026-11-22 (§ Rulings 9), and WP-2227 then moved
+  the toggle to the legend (§ Rulings 10). Merged as #1769.
+- [x] The graph strip keeps its tabs and `?` box at a narrow window (the third PR's
+  *Not done*). At 1000 × 640 the model panel gives up width first (§ Settled 23). A browser
+  pass at 1000 × 640 clicks every graph tab and the `?` box in the Refinement and Series
+  workflows, and drags the grip. The fourth PR. The maintainer accepted the widths on
+  2026-12-02 (§ Rulings 11).
+- [x] Record the maintainer's rulings of 2026-12-02 (§ Rulings 11-13). The fifth PR.
+- [x] The one-column layout at `/next` (inventory row 250, § Rulings 12): below the width the
+  graphs' and the model's floors need side by side, the graphs sit above the model and the
+  grip turns to run along the model's top edge, keeping a size per arrangement. A browser
+  pass at 700 × 900 drags the turned grip with a real pointer and clicks every graph and
+  model tab. The fifth PR. Below 742 px (§ Settled 25-27).
+- [x] The space-group symbol on the words' baseline (§ Rulings 13), in the phase header and
+  every other place a symbol is typeset, measured in a browser. The fifth PR. The phase
+  band's name, symbol and system are one run of text; every `.sg` subscript adds nothing to
+  its line's height (§ Settled 24).
+- [x] The window's minimum width (§ Rulings 14): the page refuses to lay out narrower than
+  the graph strip's floor, so a narrower window scrolls sideways rather than clipping the
+  strip's `?` box. The floor is `FRAME_MIN.graphs`, set on the frame's root as one custom
+  property; the gui-overhaul milestone record names the same number for the desktop app's
+  window. A browser pass at 360 px scrolls to the `?` box and clicks it. The sixth PR
+  (§ Settled 28).
 
 ## Acceptance
 
@@ -215,6 +194,26 @@ memory as reversals in one area (leaving out an affordance a sibling panel has).
     WP-2227 builds them, so the title line carries both the toggle and the re-fit's words.
     The maintainer's fallback, the same day: if either is cut, the toggle moves to the legend.
     WP-2227 measured both cut at 1440 px and moved it (its `2227-screenshots/README.md`).
+
+**The maintainer, 2026-12-02** (relayed by the shift lead, on the fourth PR's screenshots at
+1440, 1000, 800 and 700 px: the graphs 655, 381, 381 and 381 px wide, the model 785, 619, 419
+and 319 px):
+
+11. **The layout widths stand** (§ Settled 23): "For the layout widths, I'm okay with them."
+    The graphs keep their tab strip whole, and the model gives up width first.
+12. **The one-column layout is built** (inventory row 250): "we'll also have to build the
+    single column mode." It is the answer to the 700 px picture, where the model is drawn
+    under its floor and its `?` box leaves the window.
+13. **The space group sits on the words' baseline**, reported the same day: "P6₃/m" in the
+    phase header sat about 4 px above the baseline "fluorapatite" and "hexagonal" share. The
+    symbol takes the words' baseline, and the subscript drops below it as in print.
+
+**The maintainer, 2026-12-02** (relayed by the shift lead, on the fifth PR's pictures and its
+question of what the window does below 382 px, the graph strip's floor):
+
+14. **"minimum window width".** The page lays out no narrower than the graph strip's floor,
+    and the desktop app's window takes the same minimum. The maintainer saw the fifth PR's
+    pictures and raised only this question, which is the look § Acceptance asks for.
 
 ## Questions
 
@@ -360,7 +359,183 @@ The maintainer's look (the third PR), most consequential first:
     plot's top edge clear of the mark on every scale and at the narrow floor
     (`pattern-*.png`).
 
+The graph strip at a narrow window (the fourth PR):
+
+23. **At a narrow window the model panel gives up width before the graphs lose a tab.**
+    Accepted by the maintainer on 2026-12-02 (§ Rulings 11). The graphs never get narrower than their tab strip needs (`min-width: min-content` on
+    `.graphs` in `next/Frame.svelte`; the pane under the strip is `contain: inline-size`,
+    so a plot adds nothing to that floor). The model's width is now a flex basis that
+    shrinks. At 1000 × 640 the graphs get 381 px and the model 619 px, where they got
+    215 px and 785 px. Grounds: the splitter already declares that the graphs keep
+    360 px (`keep`, and `lib/workflows.ts:panelWidth`'s "never leaving the graphs less than
+    the splitter's keep"). WP-1029 says a stored width is clamped against the extent it is
+    drawn in. Today's page keeps its graphs at `SHELL_MIN.graphs` and gives the side
+    column the rest (`lib/resize.ts`). The atom table then scrolls sideways inside its own
+    box by 21 px at 1000 px, as at any model width the grip already allowed. The
+    alternatives are a tab strip that scrolls or wraps, which is a visual design with no
+    source, and the stacked layout, which is inventory row 250 and has no piece yet.
+
+The one-column layout and the symbol's baseline (the fifth PR), most consequential first:
+
+24. **The phase band's name, symbol and crystal system are one run of text.** They were
+    three flex items, each centred on its own box, so the serif symbol sat 3.1 px above the
+    name and 2.1 px above the system (measured with inline probes at 1440 × 900). One run
+    shares one baseline, and the run is centred in the 42 px band. Every stylesheet that
+    sets a symbol (`next/Params`, `next/Candidates`, `panels/Params`, `app.css` for
+    `SpaceGroup.svelte`) now gives its subscript `line-height: 0`, so the subscript drops
+    3.6-4.0 px below the baseline and adds nothing to the line's height. Today's page and
+    both start screens measured 0 px already. The alternative is `align-items: baseline`
+    on the band, today's page's form, which sets the run at the top of the 42 px band.
+25. **The breakpoint is 742 px, the two floors' sum, held once in `lib/resize.ts`**
+    (`FRAME_MIN`, `frameStacks`). The graphs' floor is the strip's measured `min-content`
+    in the Refinement workflow, 381.4 px, the widest of the five workflows. The model's
+    is the grip's 360 px. Grounds: the project rule that the breakpoint is computed from
+    the declared floors and lives once; today's page holds its own as `shellStacks`, a
+    predicate, and this follows it. The alternative is a `--stacked` custom property set by
+    a media query, as `rietx watch` holds it, which cannot read a number the grip also
+    reads. A browser test crosses the 382 against the strip's measured `min-content`.
+26. **Side by side, the grip keeps the graphs' 382 px floor**, where it kept 360. A drag
+    then stores no width the layout cannot draw, the fourth PR's declined review nit. The
+    opening width counts the same floor. The alternative is the 360 the grip kept.
+27. **Stacked, the two panels split the height in half, each keeping 200 px, and the
+    height is session-local beside the width.** Grounds: the prototype's `MIN_H` and its
+    half-and-half default; today's page halves too, with 160 px floors. The top bar's two
+    toggles draw a top half and a bottom strip while stacked, as the prototype's do. The
+    alternative is today's page's 160 px.
+
+The window's minimum width (the sixth PR):
+
+28. **The floor is set on the frame's root by the page's entry, as one custom property.**
+    `main.ts` writes `FRAME_MIN.graphs` to `--frame-min-width` on `#app`, and `next.css`
+    gives `#app` that `min-width`. `#app` clips its content, so the floor has to sit on it
+    for the document to scroll. Grounds: the project rule that a floor is computed from the
+    floors already declared and lives once; `FRAME_MIN` is that number, which the grip and
+    the stacking threshold already read. The alternative is the number restated in
+    `next.css`, which the browser test could not cross against `lib/resize.ts`.
+
 ## Handover log
+
+- **2026-12-03** — the window's minimum width, the sixth PR (#1972, branch
+  `wp2231-min-window-width`), by a ghostshift runner, on the maintainer's answer of 2026-12-02
+  (§ Rulings 14). The rebuilt page no longer clips the graph strip in a window narrower than
+  382 px. It keeps that width and the window scrolls sideways, so the strip's `?` box is
+  reached by scrolling and takes a click. The milestone record names the same 382 px for the
+  desktop app's window, which is not built yet. The maintainer saw the fifth PR's pictures and
+  raised only this question, so the WP closes (§ Acceptance).
+  - *Done*: § Rulings 14 recorded; the task added and ticked; § Settled 28. `next/main.ts`
+    writes `FRAME_MIN.graphs` to `--frame-min-width` on `#app`, and `next.css` gives `#app`
+    that `min-width`. `html`, `body` and `#app` take `height: 100%` where they took `100vh`.
+    Dist rebuilt. The gui-overhaul milestone's row-250 bullet names the number for the
+    desktop app. The narrative moved to the v1.14 record; § Inherited (both items fixed in
+    #1755) and the Priority line deleted.
+  - *Measured* (`[dev]` venv plus playwright 1.65.3, darwin/arm64, node v24.22.1, on this
+    branch, main unmoved since its fork at `00c0c30e4`): at 360 × 900 the frame's root is
+    382 px wide and a real wheel scroll of 22 px brings the `?` box inside the window. The
+    new browser test fails on the dist without the change (the root 360 px wide). vitest 1105
+    passed in 73 files (+1 case); svelte-check 0 errors over 512 files. Every GUI browser
+    file with the GUI python files and `test_docs_consistency.py`: 415 passed, 1 skipped
+    (`-n 4`). Ruff clean; CI's lint steps run locally: Vale 0 errors (295 warnings, none on
+    a file this branch touches), rulebook limits and skill caps clean. `tests.reader_output`
+    exit 0, unchanged against the merge base. The fast selection did not run here: another
+    runner held the machine's suite lock, so CI's matrix is its count.
+  - *Review*: `/code-review high --fix` found five. Fixed: `100vh` counts a classic
+    scrollbar, so under the floor the sideways scrollbar hid the status bar's foot and opened
+    a vertical scroll; `height: 100%` measured the frame at 885 px in a 885 px view with real
+    scrollbars at 360 × 900. Fixed: the test waits on the scroll offset rather than three
+    frames; a vitest in `lib/resize.test.ts` holds `main.ts` and `next.css` to one property
+    name, since CI runs no browser test; the milestone says the desktop app is not built
+    yet. Declined: the stale Status line, which this handover rewrites. No heuristic,
+    audit-table row or CLAUDE.md line was added, so no generality review.
+  - *Next*: none in this WP. The desktop app's WP, when filed, sets its window's minimum
+    width from `FRAME_MIN.graphs` (the milestone record's row-250 bullet).
+
+- **2026-12-02** — the one-column layout and the symbol's baseline, the fifth PR (#1947,
+  branch `wp2231-single-column`), by a ghostshift runner, on the maintainer's three words of
+  the day (§ Rulings 11-13). Below 742 px the rebuilt window now stacks: the graphs sit above
+  the model, each the window's full width, and the grip between them runs along the model's
+  top edge. Before, at 700 px the model was drawn 319 px wide, under its 360 px floor, with
+  its `?` box off the window. The space group in the phase band now sits on the phase name's
+  baseline, with its subscript below it. It sat 3.1 px high. The layout widths of the fourth
+  PR stand as built.
+  - *Done*: § Rulings 11-13 recorded, and § Settled 23 marked accepted. The baseline fix in
+    `next/Params.svelte` and the subscript rule in all four stylesheets that set a symbol
+    (§ Settled 24). `FRAME_MIN`, `frameThreshold` and `frameStacks` in `lib/resize.ts`;
+    `next/Frame.svelte` stacks, turns its one grip, keeps a width and a height, and turns
+    its two toggles' icons (§ Settled 25-27). The milestone's owed line for row 250 names
+    the build. Dist rebuilt.
+  - *Measured* (`[dev]` venv plus playwright 1.65.3, darwin/arm64, node v24.22.1, on this
+    branch, main unmoved since its fork at `f315b1311`): the fast selection 16712 passed, 463 skipped, 31 xfailed, through `serial.py`. `tests.added_test_times` on the local junit: the stacked test 9.1 s, the baseline test 6.6 s. Every
+    `tests/*_browser.py` with the GUI python files and `test_docs_consistency.py`:
+    522 passed, 1 skipped, 1 failed: `test_structure3d_browser.py`'s viewer drew a blank canvas under `-n 4` and passed alone (today's page, nothing this branch touches). vitest 1093 passed in 73 files (+3 cases); svelte-check 0 errors over
+    512 files; ruff clean; CI's lint steps run locally, Vale 0 errors (295 warnings, none on a file this branch touches), skill caps, audit delta, rulebook limits and code references clean. `tests.reader_output` exit 0, unchanged against the merge
+    base. Baselines by inline probe at 1440 × 900 on fluorapatite: the phase band's symbol
+    -3.1 px against the name and -2.1 px against the system before, 0 after; today's page
+    and both start screens 0 before and after; subscripts drop 3.6-4.0 px. The graph strip's
+    `min-content`: Refinement 381.4 px, Peaks and indexing 186, Series 249. Stacked at 700 ×
+    900 the two panels are 420 px high each; a real 80 px drag makes the model 500.
+    The two new browser tests fail on the dist before their change (the symbol -2.5 and
+    -1.6 px on the synthetic fixture; no stacked layout at 700 px).
+  - *Review*: `/code-review high --fix` found seven. Fixed: a dragged stacked height was a
+    fixed basis, so opening the Console or shortening the window afterwards took the graphs
+    to 0 px; it is now capped at the frame less the graphs' 200 px and may shrink, and the
+    stacked test checks it. Fixed: the top-half icon's fill now meets its divider; the
+    `FRAME_MIN` note names all five workflows. Declined: that the 382 px floor moves with a
+    platform's fonts, since the tab words are Instrument Sans, served by the page itself.
+    Declined: the model's stacked toggle drawing the Console's icon, which is the
+    prototype's. Declined: the root CLAUDE.md's `--stacked` rule, which § Settled 25 answers
+    (today's page set the precedent). Left for the maintainer: below 382 px (question
+    below). No heuristic, audit-table row or CLAUDE.md line was added, so no generality
+    review.
+  - *Screenshots*, in the runner's scratch (`~/.cache/ghostshift/rietx/wp-2231/shots/`):
+    `after-stacked-700-{light,dark}.png`, `after-stacked-600-{light,dark}.png`,
+    `after-side-1000-{light,dark}.png`, and the phase band boxed in the whole window,
+    `{before,after}-phase-header-{light,dark}.png`.
+  - *Question for the maintainer* (visual, so not settled here): **what the window does
+    below 382 px**, the graph strip's width. Built: nothing; the strip keeps its width and the
+    window clips its right end, so at 360 px the `?` box cannot be reached. The options are a
+    minimum window width (the Tauri app can set one), a strip that scrolls, or a strip that
+    wraps. The prototype's open question 39 asks the same.
+  - *Next*: the maintainer's look at the stacked pictures and at the third PR's pictures,
+    which closes the WP (§ Acceptance), and an answer to the question above.
+
+- **2026-12-01** — the graph strip at a narrow window, the fourth PR (#1936, branch
+  `wp2231-close-graph-strip`), by a ghostshift runner. At 1000 × 640 the graph strip now
+  keeps every tab and its `?` box on screen. Before, the model panel opened at 785 px whatever
+  the window, so the graphs got 215 px and Background, Structure and the `?` box sat past the
+  strip's edge, out of reach. Now the model gives up width first: the graphs get 381 px and
+  the model 619 px. Every task is ticked. The WP stays open only for the maintainer's look at
+  the third PR's pictures.
+  - *Done*: the status line and the third task's text brought up to date with main (#1769
+    merged 2026-11-22; the toggle ruled in § Rulings 9 and 10). In `next/Frame.svelte`,
+    `.graphs` takes `min-width: min-content` over a pane that is `contain: inline-size`, the
+    model's width is a shrinking flex basis, and the grip starts a drag from the drawn width
+    (§ Settled 23). Dist rebuilt. The milestone's § Owed to the port gains `/next`'s missing
+    one-column layout (row 250). § Inherited held nothing live: the register-guard
+    entry, which WP-2246 consumed on 2026-11-24, is pruned as it asked.
+  - *Measured* (`[dev]` venv plus playwright 1.65.2, darwin/arm64, node v24.22.1, on this
+    branch merged with main at `feff1a731`, the dist rebuilt there): the fast selection
+    16700 passed, 463 skipped, 30 xfailed, through `serial.py`; `tests.added_test_times`:
+    the one added test 2.40 s. The new browser test passes, and fails on the old dist (the
+    model drawn at 785 px). Every `tests/*_browser.py` with the GUI python files and
+    `test_docs_consistency.py`: 519 passed, 1 skipped (`docs/releases/1.14.0.md` has no
+    bullets yet). vitest 1076 passed in 72 files; svelte-check 0 errors over 510 files;
+    ruff clean; Vale 0 errors (295 warnings, none on a file this branch touches);
+    `tests.reader_output` exit 0, unchanged against the merge base. The atom table
+    at a 619 px model scrolls sideways in its own box by 21 px (639 against 618).
+  - *Review*: `/code-review high --fix` found three nits. Fixed: the test's overflow check
+    read the document, which `#app` clips, so it could not fail; it now reads the row.
+    Declined: below about 740 px the model is drawn under its grip's 360 px floor (700 px:
+    319 px) and its strip's `?` box leaves the window. That is the one-column layout, row
+    250, listed in the milestone. Also declined: the grip clamps a drag against `keep={360}`
+    while the graphs' real floor is 381 px, so a drag into that gap stores a width the
+    layout does not draw. No heuristic, audit-table row or CLAUDE.md line was added, so no
+    generality review.
+  - *Not done*: the `plan-lists`, `plan-picker`, `plan-stagemenu`, `plan-settings`,
+    `plan-menu`, `text-invalid` and `text-offer` pictures still predate both `?` buttons.
+    Main has moved the page since the third PR (WP-2227 put the Show toggle in the legend).
+  - *Next*: the maintainer's look at the third PR's pictures beside the prototype's, which
+    closes the WP (§ Acceptance). § Settled 23 is the call most open to reversal. Its
+    alternatives are a strip that scrolls or wraps its tabs, or the one-column layout.
 
 - **2026-11-22** — the maintainer's look at R4, the third PR (#1769, branch
   `wp2231-gui-r4-look`), finished from its pause. All eight look items are built. A typed

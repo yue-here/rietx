@@ -18,7 +18,8 @@
   --text: 14px;
   --text-sm: 13px;
   /* a band's name in Parameters: where the next phase starts, findable at a
-     glance (the prototype's 17 px) */
+     glance (the prototype's 17 px, kept on the maintainer's word of
+     2026-12-03, WP-2246 § Rulings) */
   --text-band: 17px;
   --frame-h: 36px;
   --status-h: 24px;
@@ -29,14 +30,23 @@
   --bar: color-mix(in srgb, var(--fg) 4%, var(--bg));
 }
 
+/* The frame's height is the window's less any scrollbar. 100vh counts a
+   classic scrollbar's height, so a window under the floor below would hide the
+   status bar's foot under its sideways scrollbar. */
+html {
+  height: 100%;
+}
+
 body {
-  height: 100vh;
+  height: 100%;
   font: 400 var(--text) / 1.35 "Instrument Sans", "IBM Plex Sans", system-ui, sans-serif;
   letter-spacing: normal;
 }
 
 #app {
-  height: 100vh;
+  height: 100%;
+  /* the window's floor (`main.ts`): a narrower window scrolls sideways */
+  min-width: var(--frame-min-width);
   overflow: hidden;
 }
 
@@ -122,8 +132,6 @@ button.ghost:not(.pick, .tab, .link, .ib, .mbtn, .step) {
   opacity: 0.55;
 }
 
-/* A menu button: a word and a chevron, the menu's name on the bar. The File
-   menu's name button takes the same drawing. */
 /* A segmented choice at the prototype's size: a control on a title line or
    the action bar, set at the size of the words beside it (`.segmented` is
    app.css's register; only its geometry is the rebuild's). */
@@ -133,6 +141,8 @@ button.ghost:not(.pick, .tab, .link, .ib, .mbtn, .step) {
   font-size: var(--text-sm);
 }
 
+/* A menu button: a word and a chevron, the menu's name on the bar. The File
+   menu's name button takes the same drawing. */
 .mbtn,
 .topbar .proj .fm-name {
   display: inline-flex;
@@ -331,4 +341,55 @@ button.ghost:not(.pick, .tab, .link, .ib, .mbtn, .step) {
   align-items: center;
   gap: 8px;
   white-space: nowrap;
+}
+
+/* Variants of a register that one piece draws at its own geometry. They are
+   declared here rather than in the piece, because `lib/style.test.ts` fails a
+   piece that sets a register's size, padding or radius (WP-2246). Each was
+   moved from its piece unchanged, and now holds for the whole page, so its
+   class names (`words`, `op`, `jump`) mean this variant wherever they appear. */
+
+/* an icon button that carries a word instead of an icon: the Plan's
+   "+ Stage" and each stage's add */
+.ib.words {
+  padding: 0 8px;
+  font-size: var(--text);
+}
+
+/* an option row in the Plan's add dialog: a button laid out as a list row */
+button.op {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: auto;
+  min-height: 28px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--fg);
+  font-size: var(--text-sm);
+  font-weight: 400;
+  text-align: left;
+  cursor: pointer;
+}
+
+button.op:disabled {
+  color: var(--muted);
+  cursor: default;
+}
+
+@media (hover: hover) {
+  button.op:hover:not(:disabled) {
+    background: var(--hover);
+  }
+}
+
+/* the Parameters links row: a word per band, underlined at rest */
+.jump .link {
+  padding: 2px 0;
+  color: var(--accent-ink);
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }

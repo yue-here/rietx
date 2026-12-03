@@ -11,11 +11,11 @@ import math
 from collections.abc import Mapping
 from functools import lru_cache
 from types import MappingProxyType
-from typing import Annotated, ClassVar, Literal
+from typing import Annotated, ClassVar, Literal, get_args
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, ValidationInfo, model_validator
 
-from .._nearmiss import did_you_mean
+from .._nearmiss import check_choice, did_you_mean
 
 #: Data-contract version of the pydantic schemas (``Capabilities.schema_version``).
 #: Any change a consumer could observe bumps the last component by one, and
@@ -26,7 +26,7 @@ from .._nearmiss import did_you_mean
 #: under that number, so a PR rebased onto a ``main`` already bumped keeps
 #: ``main``'s number.  Decided 2026-10-15, after six concurrent PRs had
 #: renumbered one another after every merge.
-SCHEMA_VERSION = "0.62"
+SCHEMA_VERSION = "0.63"
 
 #: Intensity model.  ``rietveld`` computes |F|² from the structure; ``lebail``
 #: partitions the observed intensity among reflections by an iterated
@@ -36,6 +36,60 @@ SCHEMA_VERSION = "0.62"
 #: Defined here rather than in ``model.forward`` so the schemas can name it
 #: without importing the forward model (which imports the schemas).
 Mode = Literal["rietveld", "lebail", "pawley"]
+
+
+def check_mode(mode: object) -> None:
+    """Refuse a ``mode`` outside :data:`Mode`, before any work (WP-2302).
+
+    ``Mode`` is a ``Literal``, which nothing checks at a call: a misspelt mode
+    used to raise a pydantic error about an internal schema after most of a
+    fit.  Every public call taking ``mode`` calls this on entry.
+    """
+    check_choice("mode", mode, get_args(Mode))
+
+
+def phase_modes(structure, mode: Mode) -> tuple[str, ...]:
+    """Each phase's intensity model in a fit of ``mode`` (WP-2321).
+
+    ``mode`` is the fit's and keeps its meaning for the whole fit: under
+    ``"lebail"`` and ``"pawley"`` every phase is structure-free.  Under
+    ``"rietveld"`` a phase whose ``intensities`` is ``"pawley"`` is fitted by
+    Pawley, one whose ``intensities`` is ``"extracted"`` holds its extracted
+    |F|² while its scale refines (PONKCS), and the rest are fitted from their
+    structure.  Two declarations disagree with the fit's mode and raise,
+    naming the phase and the fixes: a ``"pawley"`` phase in a Le Bail fit, and
+    an ``"extracted"`` phase in any fit but a Rietveld one, which refines every
+    phase's intensities.  Every consumer of a per-phase mode reads it here, so
+    the rule for which of the two declarations wins is stated once.
+
+    An ``"extracted"`` phase is drawn as a Rietveld phase; the distinct value
+    is what lets ``refine.mode_fixed_path`` fix its dummy atoms and leave its
+    scale free.
+    """
+    phases = list(getattr(structure, "phases", structure))
+    declared = [getattr(ph, "intensities", "structure") for ph in phases]
+    if mode != "rietveld":
+        held = [ph.name for ph, d in zip(phases, declared) if d == "extracted"]
+        if held:
+            raise ValueError(
+                f"phase(s) {held} declare intensities='extracted', which a "
+                f"fit(mode={mode!r}) cannot honour: it refines every phase's "
+                "intensities.  Fit with mode='rietveld' to hold them, or "
+                "replace the phase with phase.model_copy(update="
+                "{'intensities': 'pawley', 'extracted_intensities': None}) to "
+                "extract them again")
+        if mode == "lebail":
+            marked = [ph.name for ph, d in zip(phases, declared) if d == "pawley"]
+            if marked:
+                raise ValueError(
+                    f"phase(s) {marked} declare intensities='pawley', which a "
+                    "fit(mode='lebail') cannot honour: Le Bail and Pawley do not "
+                    "mix.  Fit with mode='pawley' (every phase structure-free) or "
+                    "mode='rietveld' (those phases by Pawley beside the rest), or "
+                    "set the phase's intensities back to 'structure'.")
+        return tuple(mode for _ in phases)
+    return tuple({"pawley": "pawley", "extracted": "extracted"}.get(d, "rietveld")
+                 for d in declared)
 
 
 @lru_cache(maxsize=None)

@@ -42,7 +42,7 @@
     CONTROL_FIELDS, SEARCH_FIELDS, controlsFromDoc, foldSnapshots, parsePriorCell,
     priorCellText, searchHelp, setFormula, type IndexingControls,
   } from "../lib/controls";
-  import type { HelpCorpus } from "../lib/help";
+  import { labelFor, type HelpCorpus } from "../lib/help";
   import { clone } from "../lib/model";
   import { typesetSpaceGroup } from "../lib/spacegroup";
   import {
@@ -212,8 +212,12 @@
     }
   }
 
-  /** A grade's caveats in words, from the corpus where it has them. */
-  const caveat = (k: string) => k.replaceAll("_", " ");
+  /** A grade's caveat and an engine in words: `rietx.help`'s label, the
+   *  code's name until the corpus lands (WP-2249); a caveat's name without
+   *  its underscores, as before the corpus had words, since a failed help
+   *  fetch leaves the corpus null for the page's life */
+  const caveat = (k: string) => labelFor(corpus, `indexing_caveats:${k}`).replaceAll("_", " ");
+  const engine = (k: string) => labelFor(corpus, `indexing_engines:${k}`);
   /** the lines a refuted class forbids and the data shows, at most three */
   const refutation = (cls: any) => {
     const seen = (cls.forbidden_hkl ?? []).slice(0, 3).map((hkl: number[], j: number) =>
@@ -447,7 +451,8 @@
       m20: m20 === null ? "–" : m20.toFixed(1),
       un: String(unindexedOf(c)),
       abs: ab ? String(ab.absent) : null, of: ab ? `of ${ab.of}` : null,
-      rwp: c.lebail ? (c.lebail.rwp * 100).toFixed(1) : "–",
+      // a failed check counted nothing and its Rwp is infinite (WP-2329)
+      rwp: ab && c.lebail ? (c.lebail.rwp * 100).toFixed(1) : "–",
     };
   }));
   const ch = $derived.by(() => {
@@ -467,10 +472,11 @@
 
 {#snippet blk(text: string, width: number)}<span class="blk" style:min-width="{width}ch">{text}</span>{/snippet}
 
-{#snippet toggles(names: string[], on: (n: string) => boolean, flip: (n: string) => void, aria: string)}
+{#snippet toggles(names: string[], on: (n: string) => boolean, flip: (n: string) => void, aria: string,
+                  word: (n: string) => string = (n) => n)}
   <span class="tgs" role="group" aria-label={aria}>
     {#each names as n (n)}
-      <button class="ib tg" aria-pressed={on(n)} disabled={busy} onclick={() => flip(n)}>{n}</button>
+      <button class="ib tg" aria-pressed={on(n)} disabled={busy} onclick={() => flip(n)}>{word(n)}</button>
     {/each}
   </span>
 {/snippet}
@@ -522,7 +528,7 @@
           <div class="field">
             <span class="label"><Help for={searchHelp(field("engines"))}>{label("engines")}</Help></span>
             {@render toggles(enginesVocab.map((e) => e.name), (n) => draft!.engines === null
-              || draft!.engines.includes(n), toggleEngine, "Engines")}
+              || draft!.engines.includes(n), toggleEngine, "Engines", engine)}
           </div>
           {#each asked.filter((s) => (centringsVocab[s]?.length ?? 0) > 1) as s (s)}
             <div class="field">
@@ -750,13 +756,19 @@
       <!-- the check's own mode: a Pawley fit since WP-2011, a Le Bail one in a
            record written before, which carries no mode (`IndexValidation.mode`) -->
       <h3>{c.lebail && c.lebail.mode !== "pawley" ? "Le Bail" : "Pawley"} check</h3>
-      {#if c.lebail}
+      {#if c.lebail && ab}
         <dl class="kv">
           <dt>Rwp</dt><dd class="num">{(c.lebail.rwp * 100).toFixed(1)} %</dd>
           <dt>Predicted lines with no peak</dt>
-          <dd><span class="num">{ab?.absent}</span> of <span class="num">{ab?.of}</span></dd>
+          <dd><span class="num">{ab.absent}</span> of <span class="num">{ab.of}</span></dd>
           <dt>Peaks no line explains</dt><dd class="num">{c.lebail.unmatched_observed ?? "–"}</dd>
         </dl>
+      {:else if c.lebail}
+        <!-- the fit raised, so the check counted nothing (WP-2329); why is the
+             check's own diagnostic (INDEX_VALIDATION_FAILED), which the cell's
+             notes do not carry -->
+        <p class="muted">The whole-pattern fit failed, so nothing was checked.</p>
+        {#if c.lebail.diagnostics?.length}{@render noteList(c.lebail.diagnostics)}{/if}
       {:else}
         <p class="muted">Not checked by a whole-pattern fit.</p>
       {/if}
@@ -769,7 +781,7 @@
             {:else}{@render fomName(f.name)}{/if}</dt>
           <dd class="num">{fomValue(f)}</dd>
         {/each}
-        <dt>Found by</dt><dd>{c.found_by.join(", ")}</dd>
+        <dt>Found by</dt><dd>{c.found_by.map(engine).join(", ")}</dd>
       </dl>
       {#each c.ambiguity ?? [] as partner, k (k)}
         <p class="partner">Geometrically indistinguishable from <span class="num"
@@ -1246,6 +1258,12 @@
 
   .sg i {
     margin-right: 0.08em;
+  }
+
+  /* the subscript drops below the baseline and adds nothing to the line's
+     height, so a symbol alone on a button sits where its neighbours do */
+  .sg sub {
+    line-height: 0;
   }
 
   .sg .bar {

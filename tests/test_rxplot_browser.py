@@ -25,12 +25,15 @@ from playwright.sync_api import sync_playwright  # noqa: E402
 from tests.test_watch_browser import _chromium  # noqa: E402
 
 STATIC = Path(__file__).resolve().parents[1] / "src" / "rietx" / "viz" / "static"
+#: The GUI's own copy, which the rebuilt Pattern graph at `/next` draws with.
+NEXT = Path(__file__).resolve().parents[1] / "gui" / "src" / "next" / "rxplot.mjs"
 HARNESS = Path(__file__).with_name("rxplot_page.html")
 
 #: What the harness fetches, from where, as what.
 FILES = {
     "/index.html": (HARNESS, "text/html; charset=utf-8"),
     "/rxplot.mjs": (STATIC / "rxplot.mjs", "text/javascript; charset=utf-8"),
+    "/next/rxplot.mjs": (NEXT, "text/javascript; charset=utf-8"),
     "/uPlot.iife.min.js": (STATIC / "uPlot.iife.min.js", "text/javascript; charset=utf-8"),
     "/uPlot.min.css": (STATIC / "uPlot.min.css", "text/css; charset=utf-8"),
     "/svgcanvas.esm.js": (STATIC / "svgcanvas.esm.js", "text/javascript; charset=utf-8"),
@@ -582,6 +585,71 @@ def test_diff_hides_the_fits_residual_and_never_the_pages(page):
     page.evaluate("G.setCurves(raw, true)")
     _frames(page)
     assert page.evaluate("G.panes.resid.series[1].show") is True
+
+
+def _quiet(page, key: str) -> bool:
+    """Whether pane ``key``'s y axis prints no label and draws no tick mark or gridline."""
+    return page.evaluate("""k => { const u = G.panes[k], a = u.axes[1], s = a._splits;
+        return a._values.every((v) => v === '') && s.length > 0
+            && a.ticks.filter(u, s).every((v) => v == null) && a.grid.filter(u, s).every((v) => v == null); }""",
+                         key)
+
+
+def test_a_pane_that_draws_nothing_in_view_labels_no_range(page):
+    """WP-2245: uPlot ranges a pane with no value in view over 0 to 100, and the
+    difference pane before a fit printed 100 and 0 under the intensity's labels.
+    Such a pane prints nothing on its axis. A fit landing labels it, and a zoom
+    onto channels the fit skipped, where the residual is null, quiets it again."""
+    page.evaluate("""(() => { const a = curves().arrays;
+        return mountPattern({}, { header: { fit: false, weighted: true },
+            arrays: { two_theta: a.two_theta, y_obs: a.y_obs, kept: a.kept } }); })()""")
+    _frames(page)
+    assert _quiet(page, "resid")
+    assert any(_labels(page, "main"))
+    page.evaluate("G.setCurves(curves(), true)")
+    _frames(page)
+    assert not _quiet(page, "resid") and any(_labels(page, "resid"))
+    page.evaluate("G.setX(45, 55)")
+    _frames(page)
+    assert _quiet(page, "resid") and any(_labels(page, "main"))
+    page.evaluate("G.setX(20, 30)")
+    _frames(page)
+    assert any(_labels(page, "resid"))
+
+
+def test_a_trajectory_drawn_by_its_backward_chain_alone_keeps_its_labels(page):
+    """WP-2245's quiet axis asks the pane's series, and the trajectory's hook
+    draws a backward chain beside the forward one. Where only the backward pass
+    has values, the axis still labels the range they set."""
+    page.evaluate("""mountTrajectory({ rings: [], crosses: [] },
+        { x: [300, 350, 400], value: [null, null, null], stderr: [null, null, null],
+          backward: [1.0, 1.1, 1.2] })""")
+    _frames(page)
+    assert any(_labels(page, "traj"))
+
+
+def test_the_gui_copys_sqrt_axis_labels_its_foot_0(page):
+    """WP-2245 question 2, ruled 2026-12-01: the foot of a √ axis is labelled 0,
+    as every program read labels it. The GUI's copy took 1, 2 and 5 times each
+    power of ten from 1 up, so a pattern reaching 10⁵ counts read "500, 1" at its
+    foot, the 1 a value the eye cannot tell from zero. A log axis keeps 1."""
+    labels = {}
+    for scale in ("sqrt", "log"):
+        page.evaluate("""async (scale) => {
+            const nx = await import('/next/rxplot.mjs');
+            G.destroy();
+            const y = Array.from(X, (x) => 1e5 * Math.exp(-((x - 30) ** 2)) + (scale === 'log' ? 1 : 0));
+            window.G = nx.panes(uPlot, document.getElementById('host'), { x: X, panes: [
+                { key: 'main', height: 400, y: scale, xLabels: true,
+                  series: [{ stroke: () => '#000000', width: 1 }], data: [y] }] });
+        }""", scale)
+        _frames(page)
+        labels[scale] = page.evaluate("""() => { const a = G.panes.main.axes[1];
+            return a._splits.map((v, i) => [v, a._values[i]]).filter(([, t]) => t !== ''); }""")
+    sqrt = labels["sqrt"]
+    assert sqrt[0] == [0, "0"], sqrt
+    assert len(sqrt) >= 4 and all(v != 1 for v, _ in sqrt), sqrt
+    assert labels["log"][0][1] == "1", labels["log"]
 
 
 # ---------------------------------------------------------------- the trajectory

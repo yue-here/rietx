@@ -208,6 +208,46 @@ remembers, and the alternatives are the first thing lost.
 
 ## Handover log
 
+### 2026-11-29 — #1629 item 1 settled: a pointer on each row, no CI check
+
+A correction to this WP's record, closing the question the entry below held for the
+maintainer. Yue asked on 2026-11-29 whether the tier-3 rows are traceable now. On `main` at
+`f8ebb95b0`, 32 tier-3 rows name no WP, issue or `docs/` path, and all 32 are traceable: 27
+through a WP-2002 batch label and ruling date into `docs/wp/2002-batch/rulings.md`, 3 through
+`2003-batch/batch.md` § C2 or C9, and 2 carrying their argument inline.
+
+**Decided 2026-11-29 (settled by Claude under the trace measurement and `generality.md`
+§ The rule, at Yue's request to check traceability):** no check in `tests/test_audit_table.py`. Its shrink-only baseline would only freeze rows that are
+already traceable, and the requirement would amend `generality.md` § The rule. Instead each
+of the 32 rows gets a direct pointer in a one-off edit, WP-2089. Alternative not taken: the
+shrink-only CI check this issue proposed. A blind reviewer preferred the one-off edit (close
+call). WP-2089's log has the counts and the `TCHZ_CEILING_DEG` tier check.
+
+### 2026-11-28 — issue triage: #1629's four questions placed
+
+Checked against the tree at `300853e90`. The issue's mechanical item is done (PR #1807
+set this WP to ✅ and regenerated the index). Its four proposals, each checked blind by a
+fresh subagent given the evidence and not the pick:
+
+- **Decided 2026-11-28 (settled by Claude under task 2's rule):** the ~161 "ruled
+  YYYY-MM-DD" phrases stay as they are. Their record is `docs/milestones/generality.md`, and
+  task 2 says a ruling recorded in a milestone file stays there.
+- **Decided 2026-11-28 (settled by Claude under task 4's rule):** the five sites without a
+  record of their alternatives get a record and a tag when next chosen, never one written
+  after the fact. Each is now in the `### Inherited` of the open WP that will tier it:
+  WP-2017 (`PEAK_MASK_SIGMA`, `PARAMETER_INTERVAL_CHI2_TOL`), WP-2006
+  (`CIF_ANGLE_CORRECT_MAX_DEG`, `SYMMETRY_ANGLE_TOL_DEG`) and WP-2007 (the `indexing.fom`
+  ⟨ΔQ⟩ floor).
+- **Decided 2026-11-28 (settled by Claude under task 4's rule):** `GHOST_RATIO_TOL`'s sweep
+  goes into its audit row's `evidence` when WP-2007 tiers it. That entry is in WP-2007's
+  `### Inherited`.
+- **Held for the maintainer:** whether every tier-3 `_audit` row must name where its
+  alternatives are recorded (a WP, an issue or a `docs/` section), as a check in
+  `tests/test_audit_table.py` with a shrink-only baseline. It adds a requirement to what
+  `generality.md` § The rule says a tier-3 row carries, so it amends a ruling. Measured on
+  `300853e90`: 175 tier-3 rows; 51 name no WP; 34 name no WP, issue or `docs/` path, so the
+  baseline would hold 34. The 2026-11-28 triage batch carries the question.
+
 ### 2026-11-23 — closed: PR #1628 merged
 
 PR #1628 merged today (merge `f3cbcfd9b`), so a value somebody chose can say
