@@ -128,6 +128,13 @@ table, `docs/docs/reference/indexing.md` § The confidence gate.
   offered to Yue as a proposal; the build keeps Yue's pick.
 - *Done.* Merged `origin/main` and rebuilt the dist. The review page records the rulings. Its
   pictures are unchanged, since the synthetic LaB₆ run raises neither caveat.
+- *Measured* (`[dev]` venv plus playwright, macOS arm64, Python 3.12), on the merged tree:
+  vitest 1133 passed in 74 files; svelte-check 0 errors in 514 files; `test_vale`, `test_help`,
+  `test_gui_help`, `test_gui_dist`, `test_docs_consistency`, `test_manual_api` and
+  `test_gui_manual` 171 passed and 1 skipped, after regenerating the WP index; every
+  `tests/*_browser.py` file 208 passed and 1 failed under `-n 4`, the failure
+  `test_structure3d_browser`'s drawing check, which passed alone (8 of 8); ruff,
+  `rulebook_limits` and CI's Vale steps clean (0 errors).
 
 Next: Yue's word on "volume out of range" against "implausible volume"; then close the WP.
 
