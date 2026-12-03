@@ -451,6 +451,27 @@ def test_an_empty_space_group_list_is_refused_not_read_as_the_default(acr):
                                space_groups=empty)
 
 
+def test_a_repeated_or_bare_space_group_is_refused_before_any_unit_runs(acr):
+    """A group named twice would race against itself (a ``units=`` search then
+    crashed in ``RaceRound`` after the race ran), so it is refused by name beside
+    the empty list (Yue, round 4, item 1); a bare string, which reads character by
+    character, is refused with the real mistake named.  Control: one group, named
+    once, is not refused at this gate."""
+    spec = _spec(seeds=(0,), control_seeds=(), sweeps=1000)
+    own = acr.phase.space_group
+    for groups, match in (([own, own], "more than once"),
+                          (("P 1 21/n 1", "P 1 21/n 1"), "more than once"),
+                          (own, "list of symbols")):
+        with pytest.raises(wf.SolveRefused, match=match):
+            wf.solve_structure(acr.cost, acr.phase, instrument=acr.ins, priors=_priors(),
+                               units=[], biso=1.0, spec=spec, space_groups=groups)
+        with pytest.raises(wf.SolveRefused, match=match):
+            wf.solve_structure(acr.cost, acr.phase, instrument=acr.ins, priors=_priors(),
+                               composition={"C": 4}, biso=1.0, spec=spec, space_groups=groups)
+    assert wf._repeated_groups(["P 1 21/n 1", "P 1 21/c 1"]) == []
+    assert wf._repeated_groups(["P 1 21/n 1", "P 1 21/n 1"]) == ["P 1 21/n 1"]
+
+
 def test_equal_priors_fingerprint_alike(acr):
     """The spec fingerprint reads the priors by value: two equal priors whose
     ``cn`` was built in another order, or whose σ is a numpy float, resume

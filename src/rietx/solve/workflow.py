@@ -609,6 +609,31 @@ def _assemble(*, phase, spec: SolveSpec, n_reflections: int, floor: float,
 # ----------------------------------------------------------------------
 # the entry point
 # ----------------------------------------------------------------------
+def _repeated_groups(groups: Sequence[str]) -> list[str]:
+    """The symbols of ``groups`` that name a group already named, in order.
+
+    Two spellings of one setting (``"P 1 21/n 1"`` and ``"P 21/n"``) count as the
+    same group, compared as gemmi's extended Hermann-Mauguin symbol; a symbol
+    gemmi cannot read is compared as written, and the search refuses it by name
+    later."""
+    from ..crystallography.symmetry import get_spacegroup
+
+    def setting(symbol: str) -> str:
+        try:
+            return get_spacegroup(symbol).xhm()
+        except (ValueError, TypeError, RuntimeError):
+            return str(symbol)
+
+    seen: set[str] = set()
+    twice: list[str] = []
+    for g in groups:
+        key = setting(g)
+        if key in seen:
+            twice.append(g)
+        seen.add(key)
+    return twice
+
+
 def solve_structure(cost, phase, *, instrument, priors, spec: SolveSpec | SolveSpecSpec,
                     composition: Mapping[str, int] | None = None,
                     units: Sequence | None = None, space_groups: Sequence[str] | None = None,
@@ -627,7 +652,7 @@ def solve_structure(cost, phase, *, instrument, priors, spec: SolveSpec | SolveS
     :class:`~rietx.solve.engines.SolveSpec` (or its request chair), with no
     default: every search setting is the caller's.  ``space_groups``
     defaults to ``phase``'s own; an empty list is refused, never read as that
-    default.  ``biso`` is every placed free site's B (Å²), required with
+    default, and so is a group named twice or a bare string.  ``biso`` is every placed free site's B (Å²), required with
     ``composition=`` (declared units carry their own).
     ``events``, ``cancel``, ``telemetry`` and ``label`` are ``fit``'s.
     ``checkpoint`` is a path: written as the run goes, resumed when it
@@ -651,10 +676,18 @@ def solve_structure(cost, phase, *, instrument, priors, spec: SolveSpec | SolveS
     if composition is not None and spec.race_sweeps % tp.REFRESH_EVERY:
         raise SolveRefused(f"race_sweeps ({spec.race_sweeps}) must be a multiple of "
                            f"{tp.REFRESH_EVERY}, the boundary a race round continues from")
+    if isinstance(space_groups, str):
+        raise SolveRefused(f"space_groups= takes a list of symbols, not the string "
+                           f"{space_groups!r}: pass [{space_groups!r}]")
     groups = [phase.space_group] if space_groups is None else list(space_groups)
     if not groups:
         raise SolveRefused("space_groups= is empty: name at least one group, or pass None to "
                            "search the phase's own")
+    twice = _repeated_groups(groups)
+    if twice:
+        raise SolveRefused(f"space_groups= names {', '.join(map(repr, twice))} more than once: "
+                           "a group raced against itself searches twice and its two searches "
+                           "share one record; name each group once")
     if units is not None and any(g != phase.space_group for g in groups):
         raise SolveRefused("declared units sit on one group's site classes: search other "
                            "groups through composition=")
