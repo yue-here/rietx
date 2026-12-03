@@ -461,14 +461,45 @@ def test_an_imported_childs_free_flags_come_back_held_and_recorded():
     for h in statement.held:
         assert h.path in note.message
     assert all(c in note.message for c in (*CARRIERS, amp))
-    # one reason per row: the angles and O2's z are the child group's, said once
-    assert ("phases.0.cell.alpha, phases.0.cell.beta, phases.0.cell.gamma, "
+    # one reason per kind of row (Yue, round 6): a mode never moves a cell row, so the
+    # angles read "nothing moves it"; O2's z is the one a mode would move but the group fixes
+    assert ("phases.0.cell.alpha, phases.0.cell.beta, phases.0.cell.gamma "
+            "(fixed by the child's group: nothing moves it); "
             "phases.0.atoms.3.z (fixed by the child's group: no mode moves it)") in note.message
-    assert note.message.count("fixed by the child's group") == 1
+    assert note.message.count("fixed by the child's group") == 2
+    # the suggestion says "each row that has a carrier", since three reset rows have none
+    assert "Free what carries each row that has a carrier instead" in note.suggestion
     assert "derived by the statement" in note.message
 
     quiet = D.displacive_statement(natao3_parent(), natao3_child(), NATAO3_T)
     assert quiet.held == () and quiet.diagnostics == ()
+
+
+def test_the_reset_note_reads_true_for_one_row_and_for_rows_that_all_have_a_carrier():
+    """The suggestion's wording follows the rows reset (Yue, round 6 of #1533, follow-ups 3 to 5).
+
+    One reset row with no carrier reads "this row", "it"; reset rows that
+    all have a carrier keep "each row"; a cell row nothing moves reads
+    "nothing moves it", where an atom row the group fixes says "no mode moves it".
+    """
+    child = natao3_child()
+    only_z = child.model_copy(update={"atoms": [
+        a.model_copy(update={"z": a.z.model_copy(update={"vary": True})}) if j == 3 else a
+        for j, a in enumerate(child.atoms)]})
+    (note,) = D.displacive_statement(natao3_parent(), only_z, NATAO3_T).diagnostics
+    assert note.suggestion == (
+        "Nothing carries this row: the child's group fixes it, so there is nothing to free.")
+    assert "phases.0.atoms.3.z (fixed by the child's group: no mode moves it)" in note.message
+    only_abc = child.model_copy(update={"cell": child.cell.model_copy(update={
+        n: getattr(child.cell, n).model_copy(update={"vary": True}) for n in ("a", "b", "c")})})
+    (note,) = D.displacive_statement(natao3_parent(), only_abc, NATAO3_T).diagnostics
+    assert note.suggestion.startswith("Free what carries each row instead")
+    only_angle = child.model_copy(update={"cell": child.cell.model_copy(update={
+        "alpha": child.cell.alpha.model_copy(update={"vary": True})})})
+    (note,) = D.displacive_statement(natao3_parent(), only_angle, NATAO3_T).diagnostics
+    assert "phases.0.cell.alpha (fixed by the child's group: nothing moves it)" in note.message
+    assert note.suggestion == (
+        "Nothing carries this row: the child's group fixes it, so there is nothing to free.")
 
 
 def test_held_because_names_what_carries_a_reset_cell_row_and_a_moved_coordinate():
@@ -686,7 +717,7 @@ def test_a_parent_edge_tied_outside_its_block_lists_and_names_no_false_carrier(k
     and raised ``KeyError``, so the project stopped listing its rows.  An edge
     tied outside is no column of the block's edge glob (``set_vary`` on it
     leaves it tied), so no row names that glob for it; the rows it moves name
-    the tie's source instead (D95, Michael, 2026-12-02).  Control: the same
+    the tie's source instead (Michael's ruling of 2026-12-02, WP-1419 C3b, round 6 of #1533).  Control: the same
     project untied keeps both carriers.
     """
     statement = D.displacive_statement(natao3_parent(), _stated_free(natao3_child()), NATAO3_T)
@@ -705,7 +736,7 @@ def test_a_parent_edge_tied_outside_its_block_lists_and_names_no_false_carrier(k
     assert rows["phases.1.parent_cell.cell.a"].tie is not None
     # the cubic parent's b and c already follow a, so the block's three edges
     # are all tied: only the strain frees anything on the child
-    # D95 (Michael, 2026-12-02): the strain still frees them, and so does the
+    # Michael's ruling of 2026-12-02 (round 6 of #1533): the strain still frees them, and so does the
     # tie's source, which the edge follows; the block's own edge glob does not
     src = ("phases.0.cell.a",)
     assert after == {"a": (*both[1:], *src), "b": (*both[1:], *src),
@@ -720,7 +751,7 @@ def test_a_parent_edge_tied_outside_its_block_lists_and_names_no_false_carrier(k
 
 
 def test_a_strain_free_childs_only_carrier_is_the_outside_tied_edges_source():
-    """D95: a row only an outside-tied parent edge moves names that edge's source.
+    """Michael's ruling of 2026-12-02: a row only an outside-tied parent edge moves names that edge's source.
 
     The Cmc21 child of the Pnma parent has no strain carrier, and its parent's
     three edges follow another phase's cell (one parent cell, two statements).

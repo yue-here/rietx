@@ -209,8 +209,8 @@ class ParameterRow(Base):
     #: it.  A parent edge the user tied to a path outside its block
     #: (``Refinement.tie``) is no column of that edge glob, which leaves it
     #: tied, so the rows it moves name the tie's source path instead, the one
-    #: path that frees them (Michael's ruling D95, 2026-12-02; WP-1419 C3b,
-    #: round 6 of #1533).  Every path named frees the row.  A row nothing moves (an angle the child's group fixes at 90 deg) has
+    #: path that frees them (Michael's ruling of 2026-12-02; WP-1419 C3b,
+    #: round 6 of #1533).  Every path named frees the row unless the user holds it (``Refinement.hold``), which keeps its row held as before; the source's own row says so.  A row nothing moves (an angle the child's group fixes at 90 deg) has
     #: ``()``, and its ``held_because`` is the symmetry reason.  Written by
     #: ``Refinement.parameters`` from ``ParameterTable.parent_cell_rows`` for
     #: every row, so ``None`` means "not derived from a parent cell", never "not

@@ -2531,7 +2531,7 @@ class ParameterTable:
         outside its block (``Refinement.tie("phases.1.parent_cell.cell.a",
         "phases.0.cell.a")``) is no column of the edge glob, which leaves it
         tied: the rows it moves name the tie's source instead, the path that
-        frees them (Michael's ruling D95, 2026-12-02; WP-1419 C3b, round 6 of
+        frees them (Michael's ruling of 2026-12-02; WP-1419 C3b, round 6 of
         #1533).  A row nothing moves, such as an angle the child's group
         fixes at 90 deg, maps to ``()``: it is held by symmetry, and
         ``ParameterRow.held_because`` says that.  Read off the blocks
@@ -2556,7 +2556,7 @@ class ParameterTable:
                 # source is one of the block's own six edges.  A source
                 # elsewhere (another phase's cell, a strain, a sum of terms)
                 # is no column of this block's globs, but it frees the child
-                # through the tied edge, so a row it moves names it (D95)
+                # through the tied edge, so a row it moves names it (Michael's ruling of 2026-12-02)
                 sources = tuple(t[0] for t in tie.terms)
                 if len(sources) == 1 and sources[0] in index:
                     ties[index[path]] = index[sources[0]]

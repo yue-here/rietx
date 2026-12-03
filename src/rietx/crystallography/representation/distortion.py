@@ -1655,10 +1655,20 @@ def _vary_reset_diagnostics(held) -> tuple:
         groups.setdefault(h.carried_by, []).append(h.path)
     # one reason per row: a row something carries is derived by the statement
     # and named with its carriers; a row nothing carries is the child group's
-    parts = [f"{', '.join(paths)} (derived by the statement, carried by "
-             f"{', '.join(carriers)})" if carriers
-             else f"{', '.join(paths)} (fixed by the child's group: no mode moves it)"
-             for carriers, paths in groups.items()]
+    # a mode never moves a cell row, so for a cell row "nothing moves it" is the exact
+    # reason; an atom row is one the child's group fixes, which no mode moves
+    parts = []
+    for carriers, paths in groups.items():
+        if carriers:
+            parts.append(f"{', '.join(paths)} (derived by the statement, carried by "
+                         f"{', '.join(carriers)})")
+            continue
+        cells = [p for p in paths if ".cell." in p]
+        atoms = [p for p in paths if ".cell." not in p]
+        if cells:
+            parts.append(f"{', '.join(cells)} (fixed by the child's group: nothing moves it)")
+        if atoms:
+            parts.append(f"{', '.join(atoms)} (fixed by the child's group: no mode moves it)")
     n = len(held)
     # the suggestion names only what carries a row in this statement
     carriers = {c for h in held for c in h.carried_by}
@@ -1669,10 +1679,15 @@ def _vary_reset_diagnostics(held) -> tuple:
         ways.append("a strain is freed only by naming phases.*.parent_cell.strain.*")
     if any(".distortion_modes.modes." in c for c in carriers):
         ways.append("phases.*.distortion_modes.modes.*.amplitude moves the atoms")
+    # some reset rows may have no carrier (a cell angle or an atom the group fixes)
+    every = all(h.carried_by for h in held)
+    lead = ("Free what carries each row instead" if every
+            else "Free what carries each row that has a carrier instead")
     suggestion = (
-        "Free what carries each row instead (DisplaciveStatement.held pairs them): "
-        + "; ".join(ways) + "." if ways else
-        "Nothing carries these rows: the child's group fixes them, so there is nothing to free.")
+        f"{lead} (DisplaciveStatement.held pairs them): " + "; ".join(ways) + "." if ways else
+        ("Nothing carries this row: the child's group fixes it, so there is nothing to free."
+         if n == 1 else
+         "Nothing carries these rows: the child's group fixes them, so there is nothing to free."))
     return (Diagnostic(
         level="info", code="CHILD_VARY_RESET",
         where=[h.path for h in held], value=float(n),
