@@ -230,6 +230,30 @@ warm refits early (WP-1459). The result names the ridged reflections, one
 `PAWLEY_OFF_DATA_RIDGED` diagnostic per phase, because their intensities are
 the ridge's and not the data's.
 
+### A Pawley phase beside Rietveld phases
+
+In a Rietveld fit, a phase with `Phase.intensities = "pawley"` takes its
+intensities from the block above, and every other phase takes them from its
+structure {cite}`pawley1981`. With $\mathcal R$ the phases fitted from a
+structure and $\mathcal P$ the Pawley phases, the calculated pattern is
+
+```{math}
+:label: fm-pawley-mixed
+
+y_i \;=\; b_i \;+\; \sum_{p \in \mathcal R} S_p \sum_{k} m_k \lvert F_k\rvert^2
+ L_k\, \Omega_{ik} \;+\; \sum_{p \in \mathcal P} \sum_{k} I_k\, \Omega_{ik},
+```
+
+{source}`rietx.model.forward.CompiledModel.phase_peaks`
+
+where $L_k$ collects the Lorentz-polarisation, absorption and extinction
+factors and the line weight, and $\Omega_{ik}$ is the profile. The block holds
+the Pawley phases' columns alone. A Pawley phase's atoms, scale and texture
+are fixed, because its $I_k$ absorb them. Its intensities start flat, as a
+Pawley fit's do. It has no weight fraction,
+since no structure gives its $Z M V$, so the other fractions are relative
+among the phases in $\mathcal R$ {cite}`hill1987`.
+
 ## Peak equations
 
 A peak equation adds a term written by the user to reflection $k$ of phase $p$
