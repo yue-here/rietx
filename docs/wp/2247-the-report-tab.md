@@ -116,6 +116,19 @@ each is one block of `next/Report.svelte`.
    - Lean: A. It takes the shape `/next` already uses for a list of numbers (DESIGN-RULES
      Rule 5, convention), and the heads say each unit once. B is denser by a line per table.
 
+### Rulings
+
+- **Questions 1 and 2, 2026-12-02, the maintainer: A of each, as built.** His words: "A is
+  fine, I think. But again, note the chaotic text and mix of fonts and emphasis." On question 2
+  he added: "Tables for the worst regions." The head line stays under the summary, and the
+  worst regions and the unpartnered peaks stay tables.
+- **A general ruling the same day:** "We should strive for consistency on font sizes." The
+  same look at WP-2211's History tab found its type chaotic too (WP-2211 § Rulings), so the
+  Report tab takes the History tab's type: every text at the words' size, words and codes in
+  the text face, mono for numbers and dot-paths, column heads at the words' weight. A table row
+  is the target, as a History row is, so its 2θ is a plain number rather than a link. Pictures
+  and the choices left open: `2247-screenshots/README.md` § What to decide.
+
 ## Tasks
 
 - [x] `BOTTOM_TABS` gains Report; `next/Report.svelte` ports today's panel under `gui/STYLE.md`
@@ -133,6 +146,10 @@ each is one block of `next/Report.svelte`.
 - [x] The layout choices `gui/STYLE.md` does not settle, drawn as options (whole window, region
   boxed, light and dark) and brought to the maintainer (§ Questions). Drawn 2026-12-02; the
   rulings are owed.
+- [x] The type, after the maintainer's look of 2026-12-02 (§ Rulings): one size, words and
+  codes in the text face, mono for numbers and dot-paths, one emphasis device per level, and no
+  declared family, italic or weight beyond a reset to the words' weight (the class guard WP-2211
+  adds in `next/style.test.ts` holds Report at none).
 - [x] Skill: none. The GUI is a human surface, and an agent reads the report through the python
   API.
 

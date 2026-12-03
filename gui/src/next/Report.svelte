@@ -18,6 +18,11 @@
    * tables sit behind an Advanced disclosure (row 171); a region or a peak
    * frames the Pattern graph (rows 169, 170, 253). The report is read only
    * while the tab shows, since a FitReport costs a derivative expansion.
+   *
+   * The type follows the History tab's (the maintainer's look of 2026-12-02,
+   * WP-2247 § Rulings): one size, words and codes in the text face, mono for
+   * numbers and dot-paths, column heads at the words' weight. A table row is
+   * the target, as a History row is, so its 2θ is a plain number.
    */
   import { ApiError, api } from "../api";
   import Help from "../Help.svelte";
@@ -196,7 +201,7 @@
       <p class="warn">Layer 1 abstained: {hl.abstained}</p>
     {/if}
     {#if hl.refusedBy.length}
-      <p class="muted">Gates refused: <span class="mono">{hl.refusedBy.join(", ")}</span></p>
+      <p class="muted">Gates refused: {hl.refusedBy.join(", ")}</p>
     {/if}
 
     <!-- the answer's own diagnostics, errors first; which rows open is the
@@ -209,7 +214,7 @@
         <details class="fitdiag" open={d.full === true}>
           <summary>
             <span class={diagnosticTone(d.level)}>{d.level}</span>
-            <span class="mono"><Help for="diagnostics:{d.code}">{d.code}</Help></span>
+            <span><Help for="diagnostics:{d.code}">{d.code}</Help></span>
             {#if under}<span class="muted">{under}</span>{/if}
             {#if d.where?.length}<span class="paths mono muted">{d.where.join("  ")}</span>{/if}
           </summary>
@@ -232,7 +237,7 @@
       <div class="action" class:off={!arm?.can_apply}>
         <div class="aline">
           <span class="mono tabular" title="Confidence: importance × quality, capped where the report could not choose">{num(row.action.confidence).toFixed(2)}</span>
-          <span class="mono kind">{row.action.kind}</span>
+          <span class="kind">{row.action.kind}</span>
           {#if arm && arm.how !== "stage"}<span class="muted">{arm.how}</span>{/if}
           <span class="spacer"></span>
           {#if tt}
@@ -263,7 +268,7 @@
         <tbody>
           {#each regions as r (r.two_theta_lo)}
             <tr onclick={() => frame(r.two_theta_lo, r.two_theta_hi)}>
-              <td><button class="link mono" title="Frame this window on the pattern">{range(r.two_theta_lo, r.two_theta_hi)}</button></td>
+              <td><button class="pick mono" title="Frame this window on the pattern">{range(r.two_theta_lo, r.two_theta_hi)}</button></td>
               <td class="num mono">{(num(r.chi2_share) * 100).toFixed(1)} %</td>
               <td class="num mono">{(num(r.local_rwp) * 100).toFixed(1)} %</td>
               <td class="num mono">{num(r.max_abs_delta_over_sigma).toFixed(0)}</td>
@@ -281,7 +286,7 @@
         <tbody>
           {#each unmatched as p (p.two_theta + p.kind)}
             <tr onclick={() => frame(p.two_theta - 0.3, p.two_theta + 0.3)}>
-              <td><button class="link mono" title="Frame this peak on the pattern">{p.two_theta.toFixed(3)}°</button></td>
+              <td><button class="pick mono" title="Frame this peak on the pattern">{p.two_theta.toFixed(3)}°</button></td>
               <td class="num mono">{num(p.height_over_sigma).toFixed(0)}σ</td>
               <td>{p.kind === "unmatched_obs" ? "Observed, no reflection" : "Calculated, no intensity"}</td>
             </tr>
@@ -301,9 +306,9 @@
           <div class="trend">
             <p>{trend.observable} <span class="muted">{(num(trend.misfit_share) * 100).toFixed(0)} % of χ², {trend.n_regions_used} regions</span>
               {#if !trend.separable}<span class="warn" title="|r| = {num(trend.max_template_collinearity).toFixed(3)}">not separable</span>{/if}</p>
-            <p class="templates mono">
+            <p class="templates">
               {#each trend.templates as t (t.name)}
-                <span class:best={num(t.r2) === best}>{t.name} {num(t.coefficient).toPrecision(3)}±{num(t.stderr).toPrecision(2)} (R² {num(t.r2).toFixed(2)})</span>
+                <span class:best={num(t.r2) === best}>{t.name} <span class="mono">{num(t.coefficient).toPrecision(3)}±{num(t.stderr).toPrecision(2)}</span> R² <span class="mono">{num(t.r2).toFixed(2)}</span></span>
               {/each}
             </p>
           </div>
@@ -320,7 +325,7 @@
                 <td class="num mono">{num(a.r2).toFixed(2)}</td>
                 <td class="num mono">{num(a.gram_condition).toPrecision(2)}</td>
                 <td class="mono">{#each a.coefficients.filter((c: any) => c.significant) as c (c.kind)}{c.kind[0]}{num(c.value) > 0 ? "+" : ""}{num(c.value).toPrecision(2)}{" "}{/each}</td>
-                <td class="mono" title={a.gate_failures.map((f: any) => f.message).join("; ")}>{a.gates_passed ? "passed" : a.gate_failures.map((f: any) => f.code).join(" ")}</td>
+                <td title={a.gate_failures.map((f: any) => f.message).join("; ")}>{a.gates_passed ? "passed" : a.gate_failures.map((f: any) => f.code).join(" ")}</td>
               </tr>
             {/each}
           </tbody>
@@ -338,7 +343,7 @@
 
 {#if applied}
   <div class="toast" role="status">
-    <span>Applied <span class="mono">{applied.kind}</span></span>
+    <span>Applied {applied.kind}</span>
     <span class="muted">Δχ² predicted <span class="mono tabular">{applied.predicted === null ? "—" : applied.predicted.toPrecision(4)}</span>,
       observed <span class="mono tabular">{observed === null ? "running…" : observed.toPrecision(4)}</span></span>
     <button class="ghost" disabled={busy} onclick={undo}
@@ -447,7 +452,7 @@
   .rtable th {
     height: 30px;
     padding: 0 16px 0 0;
-    font-weight: 500;
+    font-weight: 400;
     color: var(--muted);
     text-align: left;
     white-space: nowrap;
