@@ -68,6 +68,7 @@ names hard dependencies, and *soft* marks a preferred order.
 | [2245](2245-the-pattern-graph-s-axis-and-gutter.md) | The Pattern graph's empty difference axis and its blank right margin | 2026-12-03 | P3 | [gui-overhaul](#gui-overhaul) |
 | [2247](2247-the-report-tab.md) | The Report tab at `/next`: the fit report in the bottom panel, opened from the findings count | 2026-12-03 | P2 | [gui-overhaul](#gui-overhaul) |
 | [2249](2249-the-judge-step-prints-caveats-and-engines-in-words.md) | The Judge step prints caveats and engines in words, from `rietx.help` | 2026-12-03 | P3 | [gui-overhaul](#gui-overhaul) |
+| [2250](2250-one-space-group-typesetter.md) | One space-group typesetter: `lib/spacegroup.ts:typesetSpaceGroup` for every caller | 2026-12-03 | P4 | [gui-overhaul](#gui-overhaul) |
 | [2309](2309-the-fullprof-free-format-pattern-reads.md) | FullProf's free-format pattern reads, and a misread names its cause | 2026-12-01 | P3 | [Unscheduled](#unscheduled-the-formats-a-lab-still-has) |
 | [2314](2314-a-structural-jacobian-costs-one-structure-factor.md) | A structural Jacobian costs one structure factor, not one per column | 2026-11-28 | P2 | [Unscheduled](#unscheduled-a-large-cell) |
 | [2315](2315-a-large-pawley-step-pays-for-the-rows-that-bind.md) | A large Pawley step pays for the rows that bind, not for every intensity | 2026-11-30 | P2 | [Unscheduled](#unscheduled-a-large-cell) |
@@ -560,6 +561,7 @@ Not started and rated P1 or P2. The rest are in the tables below.
 | [2247](2247-the-report-tab.md) | The Report tab at `/next`: the fit report in the bottom panel, opened from the findings count | 🔄 2026-12-03 | P2 | [2214](2214-the-gui-rebuild-plan-and-inventory.md), [2215](2215-the-frame.md) |
 | [2248](2248-the-parameters-apply-is-one-request.md) | The Parameters Apply is one request: a `positions` arm on `PATCH /api/params` | ✅ 2026-12-02 | — | — |
 | [2249](2249-the-judge-step-prints-caveats-and-engines-in-words.md) | The Judge step prints caveats and engines in words, from `rietx.help` | 🔄 2026-12-03 | P3 | — |
+| [2250](2250-one-space-group-typesetter.md) | One space-group typesetter: `lib/spacegroup.ts:typesetSpaceGroup` for every caller | 🔄 2026-12-03 | P4 | — |
 | [2251](2251-the-review-page-is-how-a-visual-question-is-sent.md) | The review page is the project's way to send a visual question | ✅ 2026-12-03 | — | — |
 | [2329](2329-absent-lines-as-tick-indices-and-an-overrule-kept.md) | The candidate check's absent lines as tick indices, and an overrule the refits keep | ✅ 2026-12-02 | — | — |
 
