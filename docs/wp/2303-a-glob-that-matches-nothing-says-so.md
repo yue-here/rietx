@@ -1,6 +1,6 @@
 # WP-2303 — A glob a caller passes that matches nothing says so
 
-Milestone: unscheduled · Status: 🔄 2026-11-28 — the five verbs warn (PR #1885); the GUI channel and two sibling surfaces remain
+Milestone: unscheduled · Status: 🔄 2026-12-03 — the five verbs warn (PR #1885); the GUI channel and two sibling surfaces remain
 Track: What fires, and what stays silent
 Depends on: — (2300 soft: it owns how a series declares a parameter fixed)
 Priority: P2 2026-11-23 — a misspelt glob in `hold` holds nothing and the parameter refines, with no word; the workaround is reading the return value
@@ -84,6 +84,32 @@ does not warn. A default-plan fit emits no new warning.
 - Russell, R. (2008), "How Do I Make This Hard to Misuse?", ozlabs.org/~rusty, 30 March.
 
 ## Handover log
+
+- **2026-12-03** — PR #1885 is brought up to date with `main` by a merge, and two warning
+  sentences changed after a blind check. A pattern written with `[0]` now names the same
+  pattern written with dots, when that pattern matches a parameter. `set_vary`'s sentence for a
+  retired spelling now says "matches no parameter", as the other four verbs do. The GUI channel
+  and the two sibling surfaces remain, as on 2026-11-28.
+  - *Merge.* `origin/main` at `c3a95a054` merged clean through the `wpindex` driver, and
+    `wp_index.py --check` passes. No caller of the five verbs is new on `main`: the internal
+    callers are the ones read on 2026-11-28, plus message text in `io/projects/fullprof.py`
+    and `params/vector.py`. #1885 had no review comments.
+  - *Blind check.* A fresh subagent judged the new sentences against this WP's Goal and
+    Rule 4's empty-match clause, without the implementer's verdict. It accepted all five verbs
+    and the silent cases, and required the two wording changes above. Its optional change, a
+    hint naming the segment where the pattern stopped matching, is not done: the constant
+    pointer to `Refinement.parameters()` still names an action.
+  - *Measured* (`.venv` with `[dev]`, macOS arm64). Fast suite on the merge (`7c0006026`):
+    16671 passed, 480 skipped, 31 xfailed, 1 failed. The failure was
+    `test_the_wp_index_is_the_generators_output`, because this entry's status date was
+    edited while the suite ran; after `wp_index.py`, `test_docs_consistency.py` passed 62.
+    The fast suite was not rerun on the wording commit; no test outside
+    `test_params_surface.py` pins either sentence (grepped).
+    The touched files on the final head (`test_params_surface.py`, `test_gui_background.py`,
+    `test_gui_server.py`): 360 passed, +2 bracket tests. `tests.reader_output`: unchanged
+    (exit 0). Ruff clean; Vale 0 errors, none of its warnings on a line this WP wrote.
+  - Next: as on 2026-11-28, the GUI channel, then `suggest(include=, exclude=)` and
+    `refine_sequential(carry=)`.
 
 - **2026-11-28** — A misspelt glob passed to `set_vary`, `hold`, `unhold`, `untie` or
   `tie_equal` now warns, naming the pattern, where before it returned `[]` and the parameter
