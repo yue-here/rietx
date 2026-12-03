@@ -21,6 +21,7 @@ rotation about [111] is flat whatever α the fit reaches.
 
 from __future__ import annotations
 
+import dataclasses
 import importlib
 import math
 from fractions import Fraction
@@ -30,7 +31,12 @@ import pytest
 
 import rietx as rx
 from rietx.crystallography.magnetic.isotropy import candidates
-from rietx.crystallography.magnetic.moments import unit_metric
+from rietx.crystallography.magnetic.moments import (
+    dofs_in_frame,
+    moment_frame,
+    moment_from_dofs,
+    unit_metric,
+)
 from rietx.crystallography.magnetic.operators import (
     _crystalaxis_to_cartesian_matrix,
     moment_to_cartesian,
@@ -38,6 +44,7 @@ from rietx.crystallography.magnetic.operators import (
 from rietx.crystallography.magnetic.supercell import magnetic_supercell
 from rietx.model import compiled
 from rietx.model.forward import compile_model
+from rietx.optimize.least_squares import NonFiniteStop
 from rietx.params.vector import ParameterTable
 from rietx.refine import _flat_rotation_axis, _reframe_at_answer
 from rietx.schemas.common import Parameter as P
@@ -52,6 +59,7 @@ ALPHA = "phases.0.parent_cell.cell.alpha"
 BASE = ["phases.*.scale", "instrument.background.c*"]
 MOM = BASE + ["phases.*.atoms.*.moment.dof*"]
 CODES = ("FLAT_DIRECTION", "MOMENT_UNSUPPORTED")
+COMPONENTS = [f"{MOMENT}.crystalaxis_{k}" for k in "xyz"]
 
 # the module fixture ``data`` is shared by every fit here (tests/CLAUDE.md
 # § Shared fixtures)
@@ -272,3 +280,183 @@ def test_the_joint_path_keeps_the_hold_too():
     row = _rows(result)[f"{MOMENT}.dof0"]
     assert row.stderr is not None and row.stderr < 0.02, row.stderr
     assert not {d.code for d in result.diagnostics} & set(CODES)
+
+
+def _modulus_gap(ref, result) -> float:
+    """|dof0| against |m| of the written-back components at the written-back
+    cell: zero wherever the frame is orthonormal at the cell handed on."""
+    fitted = ref.fitted_structure.phases[0]
+    m = np.asarray(fitted.atoms[0].moment.values(), float)
+    modulus = float(np.sqrt(m @ unit_metric(_cell6(fitted)) @ m))
+    return abs(abs(_rows(result)[f"{MOMENT}.dof0"].value) - modulus)
+
+
+def _third_stage_patched(data, monkeypatch, second_call):
+    """``_fit`` from α 60.7 freeing α, with the third stage's second solve
+    replaced by ``second_call(real, model, table, **kwargs)``; returns the
+    refinement, the result, and the third stage's start values and frames."""
+    refine = importlib.import_module("rietx.refine")
+    real = refine.run_least_squares
+    starts: list[tuple[dict[str, float], dict[str, np.ndarray]]] = []
+
+    def solve(model, table, **kwargs):
+        if kwargs.get("stage") != "third":
+            return real(model, table, **kwargs)
+        starts.append((table.decode(table.x0()), table.moment_frames()))
+        if len(starts) == 1:
+            return real(model, table, **kwargs)
+        return second_call(real, model, table, **kwargs)
+
+    monkeypatch.setattr(refine, "run_least_squares", solve)
+    ref, result = _fit(data, 60.7, [ALPHA])
+    assert len(starts) == 2, "the answer's reframe bought no second solve"
+    return ref, result, starts[0]
+
+
+def test_a_second_solve_stopped_non_finite_puts_the_frame_back_too(data, monkeypatch):
+    """Review of #1908, item 1, as measured there: the third stage's second
+    solve reports a non-finite stop, so every path goes back to where the
+    stage found it, and the frame goes back with the values.  The written-back
+    moment is the stage start's and the modulus DOF is |m| at the restored
+    cell; with the start's DOFs read through the answer's frame they were
+    8.1e-4 μB apart."""
+    def stopped(real, model, table, **kwargs):
+        outcome = real(model, table, **kwargs)
+        return dataclasses.replace(outcome, non_finite=NonFiniteStop(
+            "jacobian", (), tuple(table.free_paths)))
+
+    ref, result, (start, frames) = _third_stage_patched(data, monkeypatch, stopped)
+    assert "STAGE_NOT_FINITE" in {d.code for d in result.diagnostics}
+    fitted = ref.fitted_structure.phases[0]
+    assert fitted.parent_cell.cell.alpha.value == start[ALPHA]
+    np.testing.assert_allclose(
+        fitted.atoms[0].moment.values(),
+        moment_from_dofs(frames[SITE], [start[f"{MOMENT}.dof{k}"] for k in range(3)]),
+        rtol=1e-12, atol=1e-14)
+    assert _modulus_gap(ref, result) < 1e-12
+
+
+def test_a_cell_put_back_after_the_second_solve_rebuilds_the_frame(data, monkeypatch):
+    """Review of #1908, item 1, the cell runaway reset after the second
+    solve: α goes back where the stage found it and the moment stays, so
+    the answer's frame, built at another cell, is rebuilt at the restored
+    one, and the modulus DOF is |m| there."""
+    def escaped(real, model, table, **kwargs):
+        outcome = real(model, table, **kwargs)
+        theta = np.array(outcome.theta, dtype=np.float64)
+        theta[table.free_paths.index(ALPHA)] += 10.0  # past CELL_SAFETY_ANGLE_DEG
+        return dataclasses.replace(outcome, theta=theta)
+
+    ref, result, (start, _) = _third_stage_patched(data, monkeypatch, escaped)
+    assert "CELL_RUNAWAY" in {d.code for d in result.diagnostics}
+    assert ref.fitted_structure.phases[0].parent_cell.cell.alpha.value == start[ALPHA]
+    assert _modulus_gap(ref, result) < 1e-12
+
+
+def _cell_of(values):
+    return [values[f"phases.0.cell.{k}"] for k in ("a", "b", "c", "alpha", "beta", "gamma")]
+
+
+def test_a_restore_reads_the_start_values_in_the_start_frames():
+    """The restore itself, without a fit, for the collapse's partial restore
+    and the cell-only one: α moved 0.7° and the frame was rebuilt there.  A
+    polar angle put back is the start's angle in the start's frame, the rest
+    of the moment kept; a cell put back alone takes the frame back to the
+    start cell's, the moment kept.  Where no frame was rebuilt, the restore
+    only writes."""
+    start_phase = _child(60.0)
+    structure = rx.Structure(phases=[_with_moment(start_phase,
+                                                  _truth_components(start_phase))])
+    instrument = rx.Instrument.constant_wavelength_neutron(LAM)
+
+    def table_at_start():
+        table = ParameterTable(structure, instrument)
+        table.set_vary([f"{MOMENT}.dof*", ALPHA], True)
+        return table, table.decode(table.x0()), table.moment_frames()
+
+    def moved():
+        table, start, frames = table_at_start()
+        by_path = {e.path: e for e in table.entries}
+        by_path[ALPHA].value = 60.7
+        by_path[f"{MOMENT}.dof2"].value += 0.3
+        table.refresh_ties()
+        assert table.reframe_moments_at_values() == [SITE]
+        return table, start, frames
+
+    def components(table):
+        by_path = {e.path: e for e in table.entries}
+        return np.array([by_path[c].value for c in COMPONENTS])
+
+    # a polar angle restored, the cell left where the answer has it
+    table, start, frames = moved()
+    table._refresh_moment_components()
+    in_start = dofs_in_frame(frames[SITE], components(table))
+    want = moment_from_dofs(frames[SITE],
+                            [in_start[0], start[f"{MOMENT}.dof1"], in_start[2]])
+    assert table.restore_stage_start(start, [f"{MOMENT}.dof1"], frames)
+    after = table.decode(table.x0())
+    assert after[ALPHA] == 60.7
+    np.testing.assert_allclose(components(table), want, rtol=1e-12, atol=1e-14)
+    held = table.moment_frames()[SITE]
+    np.testing.assert_allclose(held, moment_frame(held, _cell_of(after)), atol=1e-12)
+
+    # the cell alone restored: the moment kept, its frame the start cell's
+    table, start, frames = moved()
+    table._refresh_moment_components()
+    before = components(table)
+    assert table.restore_stage_start(start, [ALPHA], frames)
+    after = table.decode(table.x0())
+    m = components(table)
+    np.testing.assert_allclose(m, before, rtol=1e-12, atol=1e-14)
+    np.testing.assert_allclose(table.moment_frames()[SITE], frames[SITE], atol=1e-12)
+    assert abs(after[f"{MOMENT}.dof0"]) == pytest.approx(
+        float(np.sqrt(m @ unit_metric(_cell_of(after)) @ m)), rel=1e-12)
+
+    # no frame rebuilt since the start: the values are written, no frame moves
+    table, start, frames = table_at_start()
+    {e.path: e for e in table.entries}[ALPHA].value = 60.7
+    table.refresh_ties()
+    assert table.restore_stage_start(start, [ALPHA], frames) == []
+    assert table.moment_frames()[SITE] is frames[SITE]
+    assert table.decode(table.x0())[ALPHA] == start[ALPHA]
+
+
+def test_the_joint_second_solve_stopped_non_finite_puts_the_frame_back_too(monkeypatch):
+    """The joint runner's restore to the stage start
+    (``multi._restore_stage_start``), as the single runner's: two histograms,
+    α seeded at 60.7 and freed, the third stage's second solve stopped."""
+    multi = importlib.import_module("rietx.multi")
+    real = multi.run_multi_least_squares
+    starts: list[list[dict[str, float]]] = []
+    frames: list[list[dict[str, np.ndarray]]] = []
+
+    def solve(models, mtable, **kwargs):
+        if kwargs.get("stage") != "third":
+            return real(models, mtable, **kwargs)
+        starts.append(mtable.decode(mtable.x0()))
+        frames.append([t.moment_frames() for t in mtable.tables])
+        outcome = real(models, mtable, **kwargs)
+        if len(starts) == 1:
+            return outcome
+        return dataclasses.replace(outcome, non_finite=NonFiniteStop(
+            "jacobian", (), tuple(mtable.free_paths)))
+
+    monkeypatch.setattr(multi, "run_multi_least_squares", solve)
+    instruments = [rx.Instrument.constant_wavelength_neutron(LAM),
+                   rx.Instrument.constant_wavelength_neutron(2.45)]
+    patterns = [_pattern(ins, seed) for ins, seed in zip(instruments, (3, 4), strict=True)]
+    joint = rx.MultiHistogramRefinement(
+        rx.Structure(phases=[_with_moment(_child(60.7), (3.0, 0.2, 0.2))]), instruments)
+    result = joint.fit(patterns, plan=_plan([ALPHA]))
+    assert len(starts) == 2, "the answer's reframe bought no second solve"
+    assert "STAGE_NOT_FINITE" in {d.code for d in result.diagnostics}
+    for h, table in enumerate(joint.mtable.tables):
+        values = table.decode(table.x0())
+        start, frame = starts[0][h], frames[0][h][SITE]
+        m = moment_from_dofs(table.moment_frames()[SITE],
+                             [values[f"{MOMENT}.dof{k}"] for k in range(3)])
+        np.testing.assert_allclose(
+            m, moment_from_dofs(frame, [start[f"{MOMENT}.dof{k}"] for k in range(3)]),
+            rtol=1e-12, atol=1e-14)
+        assert abs(values[f"{MOMENT}.dof0"]) == pytest.approx(
+            float(np.sqrt(m @ unit_metric(_cell_of(values)) @ m)), rel=1e-12)

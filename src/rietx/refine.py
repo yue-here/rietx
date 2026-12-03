@@ -5662,8 +5662,11 @@ class Refinement:
         # and the shift test (WP-2317 R6), decided by the same caller
         if shift_tol is not None:
             stage_ftol["shift_tol"] = shift_tol
-        # what the stage starts from, kept for the collapse case below
+        # what the stage starts from, kept for the collapse case below, with
+        # the moment frames its DOFs are numbers in: the answer can rebuild
+        # them (``_reframe_at_answer``), and a restore puts back both
         start_values = table.decode(table.x0())
+        start_frames = table.moment_frames()
         # and for a solve stopped on a non-finite model (WP-2048): the Pawley
         # intensities, which live outside the table
         pawley_start = model.pawley_x0() if model.pawley is not None else None
@@ -5832,13 +5835,15 @@ class Refinement:
                 # restore changed nothing.  Without it the stage would freeze
                 # the walk it was trying to prevent (measured on the ramp:
                 # cells at 20.3 Å and −6.5 Å).
-                by_path = {e.path: e for e in table.entries}
-                for path in collapsed:
-                    by_path[path].value = start_values[path]
-                # a body's rotation restarts at zero either side of the
-                # commit, which composed the turn into its anchor (WP-1805)
-                table.restore_body_anchors(collapsed)
-                table.refresh_ties()  # dependents follow (b←a on a cubic cell)
+                # A body's rotation restarts at zero either side of the
+                # commit, which composed the turn into its anchor (WP-1805),
+                # and the dependents follow (b←a on a cubic cell).  A moment
+                # DOF goes back in the frame its start value was taken in,
+                # and a frame rebuilt at the answer is rebuilt again at the
+                # values restored (review of #1908, item 1).
+                if table.restore_stage_start(start_values, collapsed,
+                                             start_frames):
+                    table.push_moment_frames(model)
                 # a collapsed combination is turned at the restored values,
                 # then held — the stage-start order
                 moment_turned.update(_turn_onto_meridians(
@@ -5932,11 +5937,12 @@ class Refinement:
                 # start.  Nothing is committed first: the solve handed back
                 # the values the table holds, and a commit would replace the
                 # anchor a rigid body's restore reads.
-                by_path = {e.path: e for e in table.entries}
-                for path, value in start_values.items():
-                    by_path[path].value = value
-                table.restore_body_anchors(list(start_values))
-                table.refresh_ties()
+                # The moment frames go back with the values, since the DOFs
+                # are numbers in the start's frames and an answer's reframe
+                # (``_reframe_at_answer``) replaced them (review of #1908).
+                if table.restore_stage_start(start_values, list(start_values),
+                                             start_frames):
+                    table.push_moment_frames(model)
                 if pawley_start is not None:
                     model.set_pawley_intensities(pawley_start)
                 second = dataclasses.replace(second, theta=table.x0(),
@@ -5953,6 +5959,13 @@ class Refinement:
             second_runaway = [CellReset(*c, escaped=c.escaped, held=False)
                               for c in reset_cell_runaway(table, start_values)]
             if second_runaway:
+                # A frame the answer rebuilt was built at the escaped cell,
+                # so it is rebuilt at the cell put back, the same moment, and
+                # the modulus DOF is |m| at the cell the stage hands on
+                # (review of #1908).  A stage that rebuilt none has its
+                # start frames, already the restored cell's.
+                if reframed and table.reframe_moments_at_values():
+                    table.push_moment_frames(model)
                 cell_runaway = cell_runaway + second_runaway
                 put_back = [p for p, _, _ in second_runaway]
                 cell_reset = cell_reset + put_back

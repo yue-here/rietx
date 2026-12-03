@@ -2585,6 +2585,45 @@ class ParameterTable:
                 frames[base] = moment_frame(held, [values[k] for k in keys])
         return self._reseed_moments(frames)
 
+    def restore_stage_start(self, values: Mapping[str, float], paths: Iterable[str],
+                            frames: Mapping[str, np.ndarray]) -> list[str]:
+        """Put ``paths`` back at ``values``, a stage's start, read in ``frames``.
+
+        ``values`` and ``frames`` are what the stage started from
+        (``decode(x0())`` and :meth:`moment_frames`, kept together).  A moment
+        DOF is a number in its frame, so once :meth:`reframe_moments_at_values`
+        has rebuilt a frame at the answer, a start value written into it
+        states another moment.  So each site with a DOF in ``paths`` is first
+        restated in its start frame (the moment it holds now, in the frame its
+        start values were taken in), the values are written, and then every
+        frame is rebuilt at the cell the values now hold: a site whose DOFs
+        and cell all went back keeps its start frame, one whose cell alone
+        went back gets a frame at the restored cell, the same moment.
+
+        Where every frame is still the start's, nothing but the write runs, so
+        a stage that rebuilt no frame restores exactly as before.  The body
+        anchors and the ties are put back with the values, as every restore
+        at a stage's answer does.  Returns the atom base paths whose frame
+        changed, for the caller to push to the model.
+        """
+        paths = list(paths)
+        changed = {b: f for b, f in frames.items()
+                   if b in self._moment_frames
+                   and not np.array_equal(f, self._moment_frames[b])}
+        touched = [b for b in changed
+                   if any(p.startswith(f"{b}.moment.") for p in paths)]
+        restated = self._reseed_moments({b: changed[b] for b in touched})
+        by_path = {e.path: e for e in self.entries}
+        for path in paths:
+            by_path[path].value = values[path]
+        self.restore_body_anchors(paths)
+        self.refresh_ties()
+        if not changed:
+            return []
+        moved = self.reframe_moments_at_values()
+        self._refresh_moment_components()
+        return list(dict.fromkeys([*restated, *moved]))
+
     def pull_moment_frames(self, model) -> list[str]:
         """Seat this table's moment DOFs in ``model``'s frames (#598).
 

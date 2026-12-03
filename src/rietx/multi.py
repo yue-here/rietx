@@ -1334,7 +1334,8 @@ def _hold_flat_moments_multi(models, mtable
 
 def _rehold_flat_moments_multi(models, mtable, moment_held: list[str],
                                start_values: list[dict[str, float]],
-                               turned: list[str], reframed: list[str] | tuple[str, ...] = ()
+                               turned: list[str], reframed: list[str] | tuple[str, ...] = (),
+                               start_frames: list[dict[str, np.ndarray]] | None = None
                                ) -> tuple[list[str], list[str],
                                           dict[str, list[float]], list[str]]:
     """The post-solve half of the moment hold, for the joint path.
@@ -1367,12 +1368,19 @@ def _rehold_flat_moments_multi(models, mtable, moment_held: list[str],
                      and f"{b}.dof2" in still}
     collapsed, collapse_axes = _flat_moments_multi(models, mtable)
     if collapsed:
+        # each table's DOFs back in the frames its start values were taken
+        # in, and a frame rebuilt at the answer rebuilt at the values
+        # restored (``ParameterTable.restore_stage_start``; review of #1908)
+        frames = start_frames or [{} for _ in mtable.tables]
+        moved = False
         for h, table in enumerate(mtable.tables):
-            by_path = {e.path: e for e in table.entries}
-            for path in collapsed:
-                if path in by_path:
-                    by_path[path].value = start_values[h][path]
-            table.refresh_ties()
+            own = {e.path for e in table.entries}
+            moved = bool(table.restore_stage_start(
+                start_values[h], [p for p in collapsed if p in own],
+                frames[h])) or moved
+        if moved:
+            mtable._rebuild_columns()
+            mtable.push_moment_frames(models)
     axes = {**late_axes, **{b: a for b, a in collapse_axes.items()
                             if f"{b}.dof2" in collapsed}}
     found = _axes_in_crystal_axes(mtable, {**late_axes, **collapse_axes})
@@ -1397,18 +1405,23 @@ def _reframe_at_answer_multi(models, mtable, moment_held: list[str]) -> list[str
     return moved
 
 
-def _restore_stage_start(mtable, start_values: list[dict[str, float]]) -> None:
+def _restore_stage_start(models, mtable, start_values: list[dict[str, float]],
+                         start_frames: list[dict[str, np.ndarray]]) -> None:
     """Every histogram's table back at the values its stage started from
     (WP-2048), the collapse's restore applied to every path: each table's own
-    entries, its body anchors and its ties, then the combined columns."""
+    entries, its body anchors and its ties, then the combined columns.  The
+    moment frames go back with the values, pushed to each model, since an
+    answer's reframe (:func:`_reframe_at_answer_multi`) replaced them and the
+    DOFs are numbers in the start's (review of #1908)."""
+    moved = False
     for h, table in enumerate(mtable.tables):
-        by_path = {e.path: e for e in table.entries}
-        paths = [p for p in start_values[h] if p in by_path]
-        for path in paths:
-            by_path[path].value = start_values[h][path]
-        table.restore_body_anchors(paths)
-        table.refresh_ties()
+        own = {e.path for e in table.entries}
+        paths = [p for p in start_values[h] if p in own]
+        moved = bool(table.restore_stage_start(start_values[h], paths,
+                                               start_frames[h])) or moved
     mtable._rebuild_columns()
+    if moved:
+        mtable.push_moment_frames(models)
 
 
 def _reset_cell_runaway_multi(mtable, start_values: list[dict[str, float]]
@@ -2197,6 +2210,9 @@ class MultiHistogramRefinement:
                                        unknown_paths=unknown_paths,
                                        unreached=unreached)
                 start_values = self.mtable.decode(self.mtable.x0())
+                # and the frames its moment DOFs are numbers in, which the
+                # answer can rebuild (``_reframe_at_answer_multi``)
+                start_frames = [t.moment_frames() for t in self.mtable.tables]
                 outcome = run_multi_least_squares(models, self.mtable, weights=weights,
                                                   max_iter=stage.max_iter,
                                                   backend=self._backend,
@@ -2282,7 +2298,7 @@ class MultiHistogramRefinement:
                     reframed = _reframe_at_answer_multi(models, self.mtable, m_held)
                     m_released, m_collapsed, m_axes, m_turned = _rehold_flat_moments_multi(
                         models, self.mtable, m_held, start_values, moment_turned,
-                        reframed)
+                        reframed, start_frames)
                     released, collapsed = released + m_released, collapsed + m_collapsed
                     restored = restored + m_collapsed
                     for site, axis in m_axes.items():
@@ -2320,7 +2336,8 @@ class MultiHistogramRefinement:
                         # the single runner's rule (WP-2048): every value back
                         # where the stage found it, with nothing committed,
                         # a Pawley block's intensities with them
-                        _restore_stage_start(self.mtable, start_values)
+                        _restore_stage_start(models, self.mtable, start_values,
+                                             start_frames)
                         if pawley_start is not None:
                             for m, x in zip(models, pawley_start, strict=True):
                                 if x is not None:
@@ -2342,6 +2359,11 @@ class MultiHistogramRefinement:
                         for c in _reset_cell_runaway_multi(self.mtable, start_values)]
                     if second_runaway:
                         self.mtable._rebuild_columns()
+                        # a frame rebuilt at the answer was built at the
+                        # escaped cell: rebuilt at the cell put back, the
+                        # single runner's rule (review of #1908)
+                        if reframed and self.mtable.reframe_moments_at_values():
+                            self.mtable.push_moment_frames(models)
                         cell_runaway = cell_runaway + second_runaway
                         put_back = [p for p, _, _ in second_runaway]
                         cell_reset = cell_reset + put_back
