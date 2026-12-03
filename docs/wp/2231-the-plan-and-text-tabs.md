@@ -1,6 +1,6 @@
 # WP-2231 — the Plan and Text tabs at `/next`: a plan read as a recipe with Free and Fix rows, and a text buffer whose edits ride the action bar
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-02 — every task done (#1755, #1763, #1769, #1936 merged; the one-column layout and the symbol's baseline in #1947); the maintainer's look at the pictures and the below-382 px question wait
+Milestone: gui-overhaul · Status: 🔄 2026-12-03 — claimed by @yue-here (a ghostshift runner): the window's minimum width below 382 px
 Depends on: 2218 (hand fitting and the other graphs)
 Priority: P2 2026-11-21 — a feature the open milestone was opened for: R4, the next piece after R3
 
