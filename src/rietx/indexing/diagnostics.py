@@ -730,7 +730,8 @@ BRAGG_BRENTANO_CELL_PPM = 85.0
 #: duplicating the text would let the two copies disagree.
 _PER_CANDIDATE_CODES = ("INDEX_GEOMETRIC_AMBIGUITY", "INDEX_BRAVAIS_AMBIGUOUS",
                         "INDEX_PREDICTED_BUT_ABSENT", "INDEX_IMPURITY_LINES",
-                        "INDEX_VOLUME_UNPHYSICAL", "INDEX_SUPERCELL_REFUTED")
+                        "INDEX_VOLUME_TOO_SMALL", "INDEX_VOLUME_TOO_LARGE",
+                        "INDEX_SUPERCELL_REFUTED")
 
 
 def candidate_diagnostics(cand) -> list[Diagnostic]:
@@ -865,12 +866,25 @@ def candidate_diagnostics(cand) -> list[Diagnostic]:
                         "phase and index the remainder. If most of the "
                         "pattern is unmatched, treat the cell as wrong.")))
 
-    if "volume_unphysical" in cand.confidence_caveats:
+    if "volume_too_small" in cand.confidence_caveats:
+        from .engines import DEFAULT_MIN_VOLUME
         out.append(Diagnostic(
-            level="warning", code="INDEX_VOLUME_UNPHYSICAL",
-            message=(f"The cell volume {cand.volume:.1f} Å³ is below a single "
-                     "atom's exclusion volume or clear of Smith's (1977) "
-                     "envelope for the number of lines observed."),
+            level="warning", code="INDEX_VOLUME_TOO_SMALL",
+            message=(f"The cell volume {cand.volume:.1f} Å³ is below "
+                     f"{DEFAULT_MIN_VOLUME:g} Å³, too small to hold one atom."),
+            where=where,
+            suggestion=("Check the wavelength, since a wrong one scales every "
+                        "volume by its cube. Then check the min_volume the "
+                        "search was given, which the default keeps at this "
+                        "floor.")))
+    if "volume_too_large" in cand.confidence_caveats:
+        from .quality import VOLUME_ENVELOPE_SLACK
+        out.append(Diagnostic(
+            level="warning", code="INDEX_VOLUME_TOO_LARGE",
+            message=(f"The cell volume {cand.volume:.1f} Å³ is over "
+                     f"{VOLUME_ENVELOPE_SLACK:g} times Smith's (1977) estimate "
+                     "for the lines observed, so the cell predicts many more "
+                     "lines than the pattern shows."),
             where=where,
             suggestion=("Narrow max_volume to the envelope assess_peak_list "
                         "supplied, or measure more lines.")))

@@ -102,7 +102,7 @@ reference page), `docs/docs/reference/settings.md` (prints the registry's arm li
 - [x] 2. `next/Candidates.svelte` prints the labels: the caveat list under Grade, the grade line
   beside Adopt, Found by, and the Index step's engine toggles. The dist is rebuilt.
 - [x] 3. The Judge browser test asserts the words, and the indexing GUI browser tests pass locally.
-- [ ] 4. Split `volume_unphysical` into one caveat per cause, with Yue's two labels, everywhere
+- [x] 4. Split `volume_unphysical` into one caveat per cause, with Yue's two labels, everywhere
   the old name lives (§ Context, "The volume caveat splits in two"). A record written before the
   split still loads.
 - [x] Skill: none. An agent reads `confidence_caveats` and `found_by` as names through the API,
