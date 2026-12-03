@@ -218,5 +218,5 @@ npm --prefix gui test && npm --prefix gui run check
   the options were drawn by setting the custom properties from a scratch script. Origin/main
   merged at c3a95a054 (the dist took main's side and was rebuilt).
   *Measured*: every code colour read back off the built page with `getComputedStyle`, in light
-  and dark, equals B's value (20 readings, 0 mismatches).
+  and dark, equals B's value (20 readings, 0 mismatches). On macOS arm64, `[dev]` venv on Python 3.12 plus playwright: vitest 1143 passed in 75 files; svelte-check 0 errors in 515 files; the thirteen `tests/*_browser.py` files with the palette, GUI server, dist, manual, style-guide, docs-consistency and Vale tests 572 passed, 1 skipped and 2 failed under `-n auto` (the 3D viewer's blank canvas, as in the last two rounds, and one layout test's stale hold), both of which passed run alone (9 of 9); ruff clean; rulebook limits clean; Vale 0 errors.
   Next: the merge.
