@@ -1253,8 +1253,9 @@ def test_a_window_under_the_graphs_floor_scrolls_to_the_help_box(browser, gui):
     assert box["x"] + box["width"] > 360, box  # past the window's edge at rest
     page.mouse.move(180, 450)
     page.mouse.wheel(floor["graphs"], 0)
+    # a wheel's scroll can animate past a few frames under load: wait on the offset
+    page.wait_for_function("n => scrollX >= n", arg=floor["graphs"] - 360 - 1)
     _frames(page)
-    assert page.evaluate("scrollX") >= floor["graphs"] - 360 - 1
     box = help_button.bounding_box()
     assert box["x"] + box["width"] <= 360 + 0.5, box
     page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)

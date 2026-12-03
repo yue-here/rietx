@@ -29,14 +29,21 @@
   --bar: color-mix(in srgb, var(--fg) 4%, var(--bg));
 }
 
+/* The frame's height is the window's less any scrollbar. 100vh counts a
+   classic scrollbar's height, so a window under the floor below would hide the
+   status bar's foot under its sideways scrollbar. */
+html {
+  height: 100%;
+}
+
 body {
-  height: 100vh;
+  height: 100%;
   font: 400 var(--text) / 1.35 "Instrument Sans", "IBM Plex Sans", system-ui, sans-serif;
   letter-spacing: normal;
 }
 
 #app {
-  height: 100vh;
+  height: 100%;
   /* the window's floor (`main.ts`): a narrower window scrolls sideways */
   min-width: var(--frame-min-width);
   overflow: hidden;

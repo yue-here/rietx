@@ -223,7 +223,8 @@ rebuild piece that touches it, or a WP of its own.
   2026-12-02: below 742 px the graphs sit above the model. Below 382 px, the graph strip's
   floor, the maintainer ruled a minimum window width the same day. The page holds it as a
   `min-width` from `FRAME_MIN.graphs` in `gui/src/lib/resize.ts` and scrolls sideways under
-  it. The desktop app's window takes the same number as its minimum width.
+  it. The desktop app is not built yet; its window is to take the same number as its
+  minimum width.
 - Right-click on a plot object opens no context menu, and peak edits have no undo, though the
   maintainer adopted both rules on 2026-11-08. R1 builds the context-menu service; R6 owes the
   peak edits' undo. R6 built it in PR #1791 (WP-2240).
