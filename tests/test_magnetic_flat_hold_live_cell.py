@@ -36,6 +36,7 @@ from rietx.crystallography.magnetic.operators import (
     moment_to_cartesian,
 )
 from rietx.crystallography.magnetic.supercell import magnetic_supercell
+from rietx.model import compiled
 from rietx.model.forward import compile_model
 from rietx.params.vector import ParameterTable
 from rietx.refine import _flat_rotation_axis, _reframe_at_answer
@@ -51,6 +52,10 @@ ALPHA = "phases.0.parent_cell.cell.alpha"
 BASE = ["phases.*.scale", "instrument.background.c*"]
 MOM = BASE + ["phases.*.atoms.*.moment.dof*"]
 CODES = ("FLAT_DIRECTION", "MOMENT_UNSUPPORTED")
+
+# the module fixture ``data`` is shared by every fit here (tests/CLAUDE.md
+# § Shared fixtures)
+pytestmark = pytest.mark.xdist_group("magnetic-flat-hold-live-cell")
 
 
 def _child(alpha: float) -> Phase:
@@ -185,9 +190,11 @@ def test_the_modulus_is_the_moment_at_the_cell_the_stage_hands_on(data):
 def test_freeing_only_the_length_moves_no_number(data, alpha0, pinned, monkeypatch):
     """The positive arm: a length moves no angle and so no frame.  No answer is
     reframed, so no stage solves again, and the numbers are main's (3afd015d9,
-    darwin/arm64; the tolerance is for another platform's libm, far looser
+    darwin/arm64, compiled tier on, declared here as tests/CLAUDE.md § Quoting
+    numbers asks; the tolerance is for another platform's libm, far looser
     than bit-identity and far tighter than the hold's release moved them)."""
     refine = importlib.import_module("rietx.refine")  # the module; rx.refine is a verb
+    monkeypatch.setattr(compiled, "_ENABLED", True)  # ``compiled.set_enabled(True)``, undone
 
     reframed: list[list[str]] = []
     real = refine._reframe_at_answer
