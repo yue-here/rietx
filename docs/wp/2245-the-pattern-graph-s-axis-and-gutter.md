@@ -1,8 +1,7 @@
 # WP-2245 — the Pattern graph's empty difference axis and its blank right margin
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-03 — the phase labels sit in the left margin (PR #1976); task 5 built as ruled (PR #1984)
+Milestone: gui-overhaul · Status: ✅ 2026-12-03 — closed: an empty pane labels no range, and the key and the phase labels leave the data clear (PRs #1822, #1946, #1976, #1984)
 Depends on: —
-Priority: P3 2026-11-24 — two defects on the graph every refinement opens on
 
 ## Goal
 
@@ -75,7 +74,7 @@ No open WP owned the graph: WP-2216 built it and is closed, and the open GUI WPs
 ## Questions
 
 For the maintainer, not settled here. Questions 1 to 3 are ruled (§ Rulings). The smaller
-choices under question 3 stay open.
+choices under question 3 were drawn as task 5 and ruled on 2026-12-03 (§ Rulings, task 5).
 
 1. **The gutter beside a lone label.** Before a fit, and through the series workflow, the
    gutter holds only "Observed", so 112 px of the pane stays blank beside the plot: 18 % of a
@@ -184,6 +183,23 @@ node --test tests/rxplot.test.mjs tests/watch_core.test.mjs tests/compare_core.t
 WP-2216 (the Pattern graph at `/next`), WP-1461 (the chart module), WP-2243's look of 2026-11-23.
 
 ## Handover log
+
+- **2026-12-03** — closed in PR #PRNUM (branch `close-gui-wps-2026-12-03`), by a ghostshift
+  close-only runner. The Pattern graph's two defects are fixed and every question they raised is
+  ruled. A pane with no data labels no range, and the √ axis reads 0 at its foot. The key of
+  curves sits on the plot at every width, with no gutter. Each phase's label sits in the left
+  margin beside its own row of ticks, so no label covers a tick. Nothing in this WP waits on
+  anyone.
+  - *Done*: checked that every task is ticked and that PRs #1822, #1946, #1976 and #1984 merged
+    (`gh pr view`). § Questions said the smaller choices under question 3 stayed open; task 5's
+    ruling settled them, and the line now says so. Status set to ✅; the Priority line deleted;
+    the narrative moved to the v1.14 record. No `### Inherited` section to empty.
+  - *Not carried*: § Questions 3 records that the key takes the pointer it covers, so a drag, a
+    wheel zoom or a peak click starting under it does nothing. No ruling asked for a change, so
+    no open WP inherits it.
+  - *Measured*: nothing; the close changes docs only.
+
+  Next: none in this WP.
 
 - **2026-12-03** — task 5 as ruled: the key keeps no blank Preview row (PR #1984)
 
