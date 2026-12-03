@@ -210,3 +210,24 @@ export function restorePlan(diff: Record<string, Array<number | null>>,
 export function restoreCount(plan: RestorePlan): number {
   return Object.keys(plan.values).length + Object.keys(plan.positions).length;
 }
+
+// -- the pane beside the list -------------------------------------------------
+
+/** The details pane's width and the value diff's (questions 6 and 7, ruled
+ *  2026-12-01): the one statement of each, handed to the stylesheet. */
+export const DETAILS_W = 440;
+export const DIFF_W = 640;
+
+/** Where the pane at the tab's right goes, given the tab's width, the list's
+ *  floor (the width its rows take whole, measured off the rows drawn) and
+ *  whether the diff is open. The list keeps its floor (the maintainer,
+ *  2026-12-02: at 1000 px the list beside the diff was "completely
+ *  pointless"). A pane that cannot sit beside the floor at its own width
+ *  gives way: the diff, which was asked for, takes the list's place (ruled
+ *  2026-12-01, after Material's list-detail layout and VS Code's diff
+ *  editor), and the details, which nobody asked for, fold away (the
+ *  maintainer's "auto-collapse", 2026-12-01). An unmeasured tab (0) is wide. */
+export function paneSpot(tab: number, floor: number, diff: boolean): "beside" | "over" | "folded" {
+  const fits = tab === 0 || tab >= floor + (diff ? DIFF_W : DETAILS_W);
+  return fits ? "beside" : diff ? "over" : "folded";
+}

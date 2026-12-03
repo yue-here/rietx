@@ -5,8 +5,8 @@
 import { describe, expect, it } from "vitest";
 import type { ParamRow } from "../lib/table";
 import {
-  diffMetrics, edgePath, freeText, gofText, lanes, nodeFacts, restoreCount, restorePlan, roundedPolyline,
-  rwpText, stepName, utcText, whenText, type HistoryNode,
+  DETAILS_W, DIFF_W, diffMetrics, edgePath, freeText, gofText, lanes, nodeFacts, paneSpot, restoreCount,
+  restorePlan, roundedPolyline, rwpText, stepName, utcText, whenText, type HistoryNode,
 } from "./history";
 import { layout } from "../lib/history";
 
@@ -150,5 +150,18 @@ describe("the pane's words (rows 155 and 158)", () => {
     expect(diffMetrics(a, b, 20, 200)).toBe("Rwp 12.34 % → 10.00 % · free 7 → 9 · 20 values differ");
     expect(diffMetrics(a, b, 1, 200)).toBe("Rwp 12.34 % → 10.00 % · free 7 → 9 · 1 value differs");
     expect(diffMetrics(a, null, 250, 200)).toBe("Rwp 12.34 % → — · free 7 → — · 250 values differ, the first 200 shown");
+  });
+});
+
+describe("the pane beside the list", () => {
+  it("never takes the width the list's rows need", () => {
+    // the list's floor plus the pane's width is the line; at it, both fit
+    expect(paneSpot(600 + DETAILS_W, 600, false)).toBe("beside");
+    expect(paneSpot(600 + DETAILS_W - 1, 600, false)).toBe("folded");
+    expect(paneSpot(600 + DIFF_W, 600, true)).toBe("beside");
+    // the diff was asked for, so it takes the list's place rather than folding
+    expect(paneSpot(600 + DIFF_W - 1, 600, true)).toBe("over");
+    // a tab not yet measured is wide, so nothing folds before the first layout
+    expect(paneSpot(0, 600, true)).toBe("beside");
   });
 });

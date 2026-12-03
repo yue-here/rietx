@@ -2635,7 +2635,7 @@ def test_the_history_panes_hold_their_widths_and_move_no_row(browser, tmp_path_f
         side = page.locator("aside.side")
         assert round(side.bounding_box()["width"]) == 440
         head = client.get("/api/history")[1]["head"]
-        assert page.locator('aside[aria-label="Node details"] .dth').text_content().startswith(head)
+        assert page.locator('aside[aria-label="Node details"] .facts').text_content().startswith(head)
         before = page.evaluate(SNAP, HISTORY_LANDMARKS)
         window_before = page.evaluate(SNAP, WINDOW_LANDMARKS)
         _row(page, "scale").locator("td.what").click(button="right")
@@ -2658,6 +2658,47 @@ def test_the_history_panes_hold_their_widths_and_move_no_row(browser, tmp_path_f
         assert round(side.bounding_box()["width"]) == 440
         moved = _moved(before, page.evaluate(SNAP, HISTORY_LANDMARKS))
         assert not moved, moved
+        assert not page.errors, page.errors
+    finally:
+        page.close()
+        httpd.shutdown()
+
+
+_LIST_WIDTHS = """() => { const h = document.querySelector('.history');
+  return h && h.offsetParent ? [h.scrollWidth, h.clientWidth] : null; }"""
+
+
+def test_a_narrow_window_keeps_the_history_rows_whole(browser, tmp_path_factory):
+    """The list keeps the width its rows need (the maintainer, 2026-12-02: at
+    1000 px the list beside the diff was "completely pointless"). Where a pane
+    cannot sit beside that floor, the details fold away and the diff, which
+    was asked for, takes the list's place; × brings the list back (WP-2211,
+    ruled 2026-12-01). The window never scrolls sideways."""
+    httpd, client, page = _history_window(browser, tmp_path_factory)
+    try:
+        page.set_viewport_size({"width": 1000, "height": 900})
+        _frames(page)
+        scroll, client_w = page.evaluate(_LIST_WIDTHS)
+        assert scroll <= client_w, (scroll, client_w)
+        assert page.locator('aside[aria-label="Node details"]').count() == 0
+        _row(page, "scale").locator("td.what").click(button="right")
+        page.get_by_role("menuitem", name="Compare values…", exact=True).click()
+        page.wait_for_selector('aside[aria-label="Compare values"] .dtab tbody tr')
+        _frames(page)
+        assert page.evaluate(_LIST_WIDTHS) is None
+        side = page.locator('aside[aria-label="Compare values"]').bounding_box()
+        assert side["x"] == 0 and round(side["width"]) == 1000, side
+        assert page.evaluate("document.documentElement.scrollWidth") <= 1000
+        page.locator("aside.side").get_by_role("button", name="Close", exact=True).click()
+        page.wait_for_selector("table.hist tbody tr")
+        _frames(page)
+        scroll, client_w = page.evaluate(_LIST_WIDTHS)
+        assert scroll <= client_w, (scroll, client_w)
+        # wide again: the details return beside the list at their width
+        page.set_viewport_size({"width": 1440, "height": 900})
+        page.wait_for_selector('aside[aria-label="Node details"]')
+        _frames(page)
+        assert round(page.locator("aside.side").bounding_box()["width"]) == 440
         assert not page.errors, page.errors
     finally:
         page.close()

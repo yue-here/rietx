@@ -1,6 +1,6 @@
 # WP-2211 — the History table: Compare on the pattern, Restore as pending edits
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-02 — rows 155 and 158 built in PR #1964 (the details pane, the value diff in a pane); the narrow-window collapse is drawn for the maintainer next
+Milestone: gui-overhaul · Status: 🔄 2026-12-03 — rows 155 and 158, the narrow-window rule and the type after the maintainer's look, all in PR #1964; four pictures await his look
 Depends on: 2214 (the rebuild's plan: it builds on piece R1's bottom panel)
 Priority: P2 2026-11-17 — was P3: R1's bottom panel landed with WP-2215 (#1534), so nothing blocks it; a feature the open milestone was opened for
 
@@ -149,6 +149,24 @@ prototype with the changed region boxed, on a private page.
   is drawn with question 6's collapse. Keeping A at every width was the other option. Grounds:
   the two sources that say what a narrow window does, Material's list-detail layout and
   VS Code's diff editor, both give up the side-by-side layout there.
+- **The maintainer's look at PR #1964, 2026-12-02**, after seeing the pictures:
+  - On the type: "the mixture of fonts and emphasis in the details panel is chaotic and makes it
+    hard to parse. The History panel also seems to have too many fonts. For example, there's a
+    monospace font for the checkout name, and then the compare and restore buttons seem to have
+    different fonts to the checkout title."
+  - On width: "You also need to enforce minimum widths, because at 1000 px, the left panel is
+    completely pointless. It should either be collapsed or limited to a certain size." The left
+    panel is the History list beside the diff in the 1000 px picture.
+  - A general ruling the same day: "We should strive for consistency on font sizes."
+  - Seen by Yue 2026-12-02 without comment, so kept: the diff header's node picker, Compare
+    values… first on the node's menu, × returning to the compared node's details, and the accent
+    bar on the shown row.
+  - Built in the same PR. Every text in the tab is at the words' size. Names (a node's id, a tag)
+    are words in the text face, and mono is kept for numbers that line up and for the call a
+    person copies. One emphasis device per level: the heading's weight, the muted ink for what is
+    secondary, a state colour for a diagnostic's level. The list keeps the width its rows need;
+    below it the diff takes the list's place and the details fold away. Pictures and the open
+    choices: `2211-screenshots/README.md` § What to decide.
 
 ### Measured: questions 3 and 4 (2026-11-22)
 
@@ -399,11 +417,19 @@ Nothing here reads the data or decides for a fit, so no row joins `rietx._audit`
   clicked (or Enter on a focused row), and the shown row carries the accent bar. Below a width
   the list scrolls sideways beside the pane until the collapse task lands. Vitest and the
   layout browser sweep (a row's click moves no place).
-- [ ] The details pane collapses when the window narrows below a width, as Yue asked on
+- [x] The details pane collapses when the window narrows below a width, as Yue asked on
   2026-12-01 ("like many other apps"). Draw the width and the collapsed state, whole window with
   the region boxed, and bring them to the maintainer before building. Question 7's diff pane
   takes the same width: below it the diff replaces the list, as ruled 2026-12-01 (§ Rulings).
   Draw that state in the same set.
+  Built 2026-12-02 after the maintainer's look asked for minimum widths (§ Rulings): the list
+  keeps the width its rows take, measured off the rows drawn (`next/history.ts:paneSpot`). Below
+  the list's floor plus a pane's width the diff takes the list's place and the details fold
+  away, leaving nothing on screen. What the folded details leave is open for his look.
+- [x] The type in both panes and the list, after the maintainer's look of 2026-12-02: one face
+  for words, mono for numbers and the call, the words' size throughout, one emphasis device per
+  level. The class guard in `next/style.test.ts`: no component may add a family, an italic or a
+  weight beyond its count on 2026-12-02.
 
 ## Acceptance
 

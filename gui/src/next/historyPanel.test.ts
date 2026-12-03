@@ -182,7 +182,8 @@ describe("the History tab", () => {
     open();
     await settle();
     const pane = () => document.querySelector('aside[aria-label="Node details"]')!;
-    expect(text(pane().querySelector(".dth"))).toBe("n0004 stage_n0004current");
+    expect(text(pane().querySelector(".dth"))).toBe("stage_n0004");
+    expect(text(pane().querySelector(".facts"))).toMatch(/^n0004 · current · /);
     expect(text(pane())).toContain('ref.run_stage("n0004")');
     expect(text(pane())).toContain("stage · 4 free · Rwp 10.00 % · GoF 1.25 · 2026-11-22 10:04:05 UTC");
     expect(text(pane())).toContain("No diagnostics");
@@ -191,13 +192,15 @@ describe("the History tab", () => {
     const row = document.querySelector('[data-node="n0003"]') as HTMLElement;
     row.click();
     await settle();
-    expect(text(pane().querySelector(".dth"))).toBe("n0003 stage_n0003");
+    expect(text(pane().querySelector(".dth"))).toBe("stage_n0003");
+    expect(text(pane().querySelector(".facts"))).toMatch(/^n0003 · stage/);
     expect(row.classList.contains("sel")).toBe(true);
     expect(document.querySelector('[data-node="n0004"]')!.classList.contains("sel")).toBe(false);
     const other = document.querySelector('[data-node="n0002"]')!;
     [...other.querySelectorAll("button")].find((b) => b.textContent === "Compare")!.click();
     await settle();
-    expect(text(pane().querySelector(".dth"))).toBe("n0003 stage_n0003");
+    expect(text(pane().querySelector(".dth"))).toBe("stage_n0003");
+    expect(text(pane().querySelector(".facts"))).toMatch(/^n0003 · stage/);
   });
 
   it("names a node's diagnostics and its note in the details", async () => {
@@ -256,7 +259,8 @@ describe("the History tab", () => {
     (pane.querySelector('button[aria-label="Close"]') as HTMLElement).click();
     await settle();
     expect(document.querySelector('aside[aria-label="Compare values"]')).toBeNull();
-    expect(text(document.querySelector('aside[aria-label="Node details"] .dth'))).toBe("n0002 stage_n0002");
+    expect(text(document.querySelector('aside[aria-label="Node details"]')!.querySelector(".dth"))).toBe("stage_n0002");
+    expect(text(document.querySelector('aside[aria-label="Node details"]')!.querySelector(".facts"))).toMatch(/^n0002 · stage/);
     expect(calls.said).toEqual([]);
   });
 
@@ -299,7 +303,8 @@ describe("the History tab", () => {
     await settle();
     expect(annotate).toHaveBeenCalled();
     expect(document.querySelector('aside[aria-label="Compare values"]')).toBeNull();
-    expect(text(document.querySelector('aside[aria-label="Node details"] .dth'))).toBe("n0002 stage_n0002current");
+    expect(text(document.querySelector('aside[aria-label="Node details"]')!.querySelector(".dth"))).toBe("stage_n0002");
+    expect(text(document.querySelector('aside[aria-label="Node details"]')!.querySelector(".facts"))).toMatch(/^n0002 · current · /);
     expect(diff).not.toHaveBeenCalledWith("n0002", "n0002");
   });
 
