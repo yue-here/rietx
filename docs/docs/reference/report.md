@@ -32,7 +32,7 @@ Store it with any report you store.
 A number compared across two versions compares two different tests.
 
 Reports are not small.
-On the 11-BM NAC walkthrough, `examples/nac_11bm.py`, the Le Bail report is 38 kB of JSON and the two-phase Rietveld report 85 kB.
+On the 11-BM NAC walkthrough, `examples/nac_11bm.py`, the Pawley report is 43 kB of JSON and the two-phase Rietveld report 121 kB.
 
 ### What a report holds
 

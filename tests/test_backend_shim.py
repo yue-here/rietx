@@ -280,8 +280,9 @@ def _state_toy_pawley():
     model = compile_model(structure, instrument, pattern, mode="pawley",
                           moving_paths=set(table.moving_paths),
                           window_area_tol=WINDOW_AREA_TOL)
-    # mirror the staged runner's seeding: one Le Bail partition, then the
-    # equal-split restraint on the seeded scale
+    # a Le Bail partition gives the intensities a realistic spread (the
+    # runner itself starts them flat since WP-2062), then the equal-split
+    # restraint on that scale
     model.lebail_update(table.decode(table.x0()), n_cycles=3)
     model.build_pawley_restraint()
     return model, table, {"pawley_x0": model.pawley_x0()}

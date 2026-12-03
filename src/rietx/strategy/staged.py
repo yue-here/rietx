@@ -146,7 +146,7 @@ class Stage:
     #: converge as hard as an endpoint.
     ftol: float | None = None
     #: the most intensity-partitioning cycles run before and after the solve
-    #: (lebail mode; a Newton iteration counts as one), and the seed's (pawley mode)
+    #: (lebail mode only; a Newton iteration counts as one)
     lebail_cycles: int = 25000
     #: the share of the Bragg counts a Newton step may still move and end the
     #: partition (``CompiledModel.lebail_update``).  0 runs exactly

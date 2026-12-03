@@ -11,7 +11,8 @@ Every displayed equation carries a source line naming that symbol, and the build
 - [Intensity corrections](corrections.md) gives each factor that multiplies a reflection's intensity.
 - [Microstructure](microstructure.md) reads the width coefficients as a size and a strain.
 - [Background](background.md) gives the background models and the bias a flexible one causes.
-- [Estimation](estimation.md) states what the fit minimises and how each esd is computed.
+- [Estimation](estimation.md) states what the fit minimises and how a plan stages and solves it.
+- [Esds and intervals](esds.md) states how each esd is computed, and where the curvature behind one misleads.
 - [Convergence](convergence.md) states when a fit counts as converged, and the shift test that stops a plan's last stage.
 - [Parameterisation and constraints](parameterisation.md) builds the parameter vector and ties its entries.
 - [A parameter as a function of each pattern's coordinates](parametric.md) holds one parameter of a joint fit to a declared function of where each pattern sits.
@@ -97,6 +98,7 @@ corrections
 microstructure
 background
 estimation
+esds
 convergence
 parameterisation
 parametric

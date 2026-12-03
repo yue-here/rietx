@@ -1781,17 +1781,34 @@ def test_a_pair_member_with_no_null_is_refused_by_name(displaced):
                        ("phases.0.cell.a", "instrument.zero_shift"))
 
 
-def test_pawley_mode_is_refused_by_name(truth):
-    """Mirrors ``exchangeability_scan``'s own fence: there the fitted span
-    includes the per-hkl intensity block."""
+def test_a_pawley_fit_measures_the_exchange_and_runs_its_rivals():
+    """WP-2062: the displaced specimen of ``displaced``, fitted in Pawley mode
+    the same lazy way.  The scan projects the held displacement onto the free
+    columns *and* the intensity block, and still finds it exchangeable with
+    the zero, since no intensity can shift a peak; the swap then recovers the
+    planted displacement with both rivals refitting the intensities."""
     from rietx.report import compare_rivals
+    from rietx.strategy.staged import RefinementPlan, Stage
 
-    structure, ins, data = truth
-    ref = rx.Refinement(structure, ins.model_copy(deep=True))
-    ref.fit(data, mode="pawley", plan="mccusker_default")
-    with pytest.raises(ValueError, match="Pawley"):
-        compare_rivals(ref, data, ("instrument.zero_shift",
-                                   "instrument.geometry.sample_displacement"))
+    structure, ins, data = _truth(disp=-0.10)
+    start = ins.model_copy(deep=True)
+    start.geometry.sample_displacement.value = 0.0
+    ref = rx.Refinement(structure, start)
+    ref.fit(data, mode="pawley", plan=RefinementPlan(stages=[
+        Stage("bkg", ["instrument.background.*"]),
+        Stage("zero", ["instrument.zero_shift"]),
+        Stage("cell", ["phases.*.cell.*"]),
+        Stage("profile_w", ["instrument.profile.w"]),
+    ]))
+    rows = {r.held: r for r in ref.result_.identifiability.exchangeability}
+    disp = rows["instrument.geometry.sample_displacement"]
+    assert disp.r2 > 0.99 and "instrument.zero_shift" in disp.partners
+    comparison = compare_rivals(ref, data, ("instrument.geometry.sample_displacement",
+                                            "instrument.zero_shift"))
+    held_freed, partner_freed = comparison.rivals
+    assert held_freed.freed_value == pytest.approx(-0.10, abs=2e-3)
+    assert held_freed.chi2 < partner_freed.chi2
+    assert held_freed.n_free == partner_freed.n_free     # the intensities in both
 
 
 def test_comparing_before_a_fit_is_refused(truth):

@@ -28,6 +28,7 @@ from .pattern import (
     SigmaRule,
     _poisson_where_nonpositive,
 )
+from .structure import Phase
 
 
 # ----------------------------------------------------------------------
@@ -558,7 +559,8 @@ class PhaseQuantity(Base):
     fitted range (WP-1958): its scale is the value handed in, so a number read
     off it would be the caller's start.  Absent rather than zero, the rule its
     esd already followed; :attr:`QuantitativePhaseAnalysis.unmeasured_phases`
-    names it.
+    names it.  So is a phase fitted by Pawley (WP-2321), whose scale is fixed
+    and whose Z·M·V no structure gives.
 
     ``element_counts`` is the cell's composition at the refined occupancies:
     atoms per unit cell (occupancy × site multiplicity, summed by element
@@ -570,6 +572,13 @@ class PhaseQuantity(Base):
     name: str                                       # matches Phase.name / ticks key
     weight_fraction: float | None                   # W over the measured phases; None: unmeasured (WP-1958)
     weight_fraction_stderr: float | None = None     # σ(W); None if scale esds absent
+    #: the esd W takes from calibrated cell masses (PONKCS, WP-2321), which
+    #: ``weight_fraction_stderr`` leaves out: σ(c)/c propagated through
+    #: ZMV = c·V (``optimize.qpa.calibration_shares``).  Every measured phase of
+    #: a fit holding a calibrated phase carries one, since the constant reaches
+    #: each fraction through the sum; ``None`` where no calibrated phase is
+    #: measured or its calibration recorded no esd.
+    weight_fraction_calibration_stderr: float | None = None
     scale: float                                    # S (refined phases.{i}.scale)
     z: int | None = None                            # formula units per cell (display)
     molar_mass: float | None = None                 # M, g/mol per formula unit
@@ -580,6 +589,11 @@ class PhaseQuantity(Base):
     #: written by ``optimize.qpa.compute_qpa`` from the Z·M·V pass, None on a
     #: row it did not write
     element_counts: dict[str, float] | None = None
+    #: how a phase holding extracted intensities got its cell mass (PONKCS,
+    #: WP-2321): the calibration's own record, copied from
+    #: ``ExtractedIntensities.calibration`` by ``optimize.qpa.compute_qpa``.
+    #: ``None`` where the cell mass is summed from the atoms.
+    cell_mass_calibration: str | None = None
 
     # -- Brindley microabsorption (WP-0305); None unless the correction ran --
     weight_fraction_corrected: float | None = None  # W/τ, renormalised
@@ -710,6 +724,11 @@ class QuantitativePhaseAnalysis(Base):
     #: written by ``optimize.qpa.compute_qpa`` through ``weight_fractions``,
     #: None wherever ``weight_fraction_stderr`` is None
     weight_fraction_covariance: list[list[float | None]] | None = None
+    #: the subset of ``unmeasured_phases`` left out because the phase is fitted
+    #: by Pawley (``Phase.intensities``, WP-2321): its intensities are refined
+    #: per reflection, so it has no Z·M·V from a structure, and the other
+    #: fractions are relative among the phases fitted from one.
+    structure_free_phases: list[str] = Field(default_factory=list)
 
     # Brindley microabsorption: the mixture-level record when the correction
     # ran, or the reason it was skipped when radii were supplied but the
@@ -985,6 +1004,43 @@ class CellVolume(Base):
     volume: float                     # Å³
     stderr: float | None = None
     stderr_diagonal: float | None = None
+
+
+class CellMassCalibration(Base):
+    """A PONKCS calibration of an hkl phase's cell mass (WP-2321).
+
+    Returned by :meth:`rietx.Refinement.calibrate_cell_mass` from a fit of a
+    mixture holding the unknown phase (``phase``, its intensities held
+    extracted) and a standard of known structure (``standard``) at weighed
+    fractions whose ratio is ``weight_ratio`` = W_α/W_s.  ``cell_mass`` is
+    Scarlett & Madsen's (2006) eq. 9, (ZM)_α = (W_α/W_s)·(S_s/S_α)·(ZMV)_s/V_α,
+    from the fit's ``scale`` (S_α), ``scale_standard`` (S_s), ``zmv_standard``
+    ((ZMV)_s, the standard's cell mass from its atoms times its refined cell
+    volume) and ``cell_volume`` (V_α).
+
+    ``stderr`` goes through the whole covariance of the fit (J·Cov·Jᵀ over the
+    two scales, both cells and the standard's occupancies), so the scales'
+    correlation with each other and with the cells reaches it.  It is the
+    fit's precision alone: the weighing is an input, and its error is not in
+    it.  ``None`` when the fit estimated no covariance or a source of the
+    constant measured nothing.
+
+    ``calibrated_phase`` is the unknown phase with the constant written into
+    its table, ready to fit beside other phases in a mixture of unknown
+    composition, where its weight fraction is then measured.  The constant
+    has no physical meaning and belongs to that table.
+    """
+
+    phase: str
+    standard: str
+    weight_ratio: float
+    cell_mass: float
+    stderr: float | None = None
+    scale: float
+    scale_standard: float
+    zmv_standard: float
+    cell_volume: float
+    calibrated_phase: Phase
 
 
 class DistortionTotal(Base):
@@ -1348,9 +1404,9 @@ class StageResult(Base):
     window_refit_loss: float | None = None
     #: the Le Bail cycles this stage's partitions ran, in order: before the
     #: solve, then after it, a Newton iteration of a settled partition counting
-    #: as one (WP-2316; a Pawley seed is the one entry).  A stage the
+    #: as one (WP-2316).  A stage the
     #: solve stopped has only the partition before it.  Empty where none ran:
-    #: a Rietveld stage, or a Pawley stage that carried its intensities in.
+    #: a Rietveld or a Pawley stage.
     lebail_cycles_run: list[int] = Field(default_factory=list)
     #: did every partition of this Le Bail stage meet ``lebail_tol`` under its
     #: cap?  ``None`` where nothing was asked: another mode, or a fixed count.
@@ -1394,7 +1450,9 @@ class StageResult(Base):
     #: WP-2002, or a tied parameter's own bounds of WP-1325) during this
     #: stage, in a joint fit too: the step for the box alone crossed a row, and the step solved
     #: over the box and the rows replaced it (WP-1938 D8; the name is from
-    #: before D8, when such a step was truncated).  Always 0 under
+    #: before D8, when such a step was truncated).  A cone row counts when
+    #: the step for the box alone crosses its face, and not where the step
+    #: is only stopped short of it (WP-2317).  Always 0 under
     #: TRF, which has no such vocabulary.  Nonzero in the *final* stage means
     #: the answer sits on or near a constraint face and additionally raises a
     #: ``CONSTRAINT_ACTIVE`` diagnostic — the only signal that a declared

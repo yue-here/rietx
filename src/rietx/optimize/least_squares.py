@@ -1484,23 +1484,93 @@ def _peak_chain_column(model: CompiledModel, table: ParameterTable,
     if affected is None:
         affected = ([int(path.split(".")[1])] if path.startswith("phases.")
                     else range(len(model.phases)))
-    return _peak_chain_at(model, bases, values_p, h, path, intensities, affected)
+    return _peak_chain_at(model, bases, values_p, h, path, intensities, affected,
+                          values=values)
+
+
+#: the fraction of a Stephens block's largest |σ²| (floored at 1) below which
+#: :func:`_strain_tangent` reads a reflection's σ² at this value, so a
+#: reflection on the cone's face keeps a finite column.  Measured, not derived
+#: (WP-2317).  On brucite + Stephens 1e-9 to 3e-4 give one answer, and with no
+#: floor the displacement stage stopped on the shift test at a χ² 0.14 %
+#: higher; on the user's contributor 5 fit 1e-9 and 1e-6 ended above main's
+#: χ², 1e-5 to 3e-4 below it.  The floor is per block, so a low-order
+#: reflection well inside the cone in its own terms can read it.  A floor per
+#: reflection was tried twice and lost both times (WP-2317's handover of
+#: 2026-12-01, second session).
+_STRAIN_TANGENT_FLOOR = 1e-4
+
+
+def _strain_tangent(model: CompiledModel, ip: int, values: dict[str, float],
+                    values_p: dict[str, float]) -> np.ndarray | None:
+    """Per reflection of phase ``ip``, the factor taking a forward difference
+    of Λ = k·√σ² to its slope, or ``None`` where it does not apply.
+
+    A step that moves only the Stephens coefficients moves σ²(M) linearly,
+    from σ₀² to σ₁², and Λ by k·(σ₁ − σ₀), with σ₁ read as 0 where σ₁² ≤ 0,
+    as the width function masks it.  The slope along the same step is
+    k·(σ₁² − σ₀²)/(2σ₀), so the factor is their ratio.  Away from the cone's
+    face it is 1 + O(step).  Near the face, where σ₀² is under the step's own
+    move, the difference is a secant of the √, and a secant's slope on each
+    column is not proportional to that column's row of T.  A step along the
+    face then reads as moving the width, which it does not, and the solver
+    crawls along the face (WP-2317).
+
+    On the face itself the √ has no slope.  σ₀² is read there as no less than
+    :data:`_STRAIN_TANGENT_FLOOR` of the block's largest |σ²| (floored at 1).
+    The slope stays proportional to T, and finite: an unbounded one holds a
+    reflection that reaches the face there.
+
+    The Jacobian at the answer is the covariance's too.  Inside the cone and
+    above the floor this column is the derivative, where the secant was a
+    step's approximation of it.  On the face no derivative exists, so an S esd moved by a row there
+    is a convention either way: the secant's scales with the forward
+    difference's step, this column's with the floor (WP-2317).
+
+    ``None`` when the phase has no block or the step moves anything but its
+    coefficients and named variables.
+    """
+    cp = model.phases[ip]
+    if cp.strain_monomials is None:
+        return None
+    prefix = f"phases.{ip}.microstrain."
+    # a named variable driving the block is never read by the forward model,
+    # so it is dropped before the test (``is_variable_path``)
+    moved = [q for q, v in values_p.items()
+             if values.get(q) != v and not is_variable_path(q)]
+    if not moved or any(not q.startswith(prefix) for q in moved):
+        return None
+    s0 = np.array([values[prefix + n] for n in S_NAMES], dtype=np.float64)
+    s1 = np.array([values_p[prefix + n] for n in S_NAMES], dtype=np.float64)
+    mono = np.asarray(cp.strain_monomials, dtype=np.float64)
+    var0, var1 = mono @ s0, mono @ s1
+    face = _STRAIN_TANGENT_FLOOR * max(float(np.max(np.abs(var0), initial=0.0)), 1.0)
+    moved_by = np.sqrt(np.maximum(var1, 0.0)) - np.sqrt(np.maximum(var0, 0.0))
+    with np.errstate(divide="ignore", invalid="ignore"):
+        return np.where(moved_by != 0.0,
+                        (var1 - var0) / (2.0 * np.sqrt(np.maximum(var0, face)) * moved_by),
+                        1.0)
 
 
 def _peak_chain_at(model: CompiledModel, bases: DerivativeBases,
                    values_p: dict[str, float], h: float, path: str,
                    intensities: list[np.ndarray] | None,
-                   affected: "list[int] | range") -> np.ndarray:
+                   affected: "list[int] | range", *,
+                   values: dict[str, float] | None = None) -> np.ndarray:
     """∂y along one step: the peak scalars at ``values_p`` against the bases.
 
     The body of :func:`_peak_chain_column`, which perturbs one θ column, and
     of :func:`_chained_columns`, which perturbs the physical rows a group of
     columns shares (WP-1964).  ``h`` is the step's length in whatever
     coordinate the caller moved; ``path`` names the column in the
-    ``profile_derivs=False`` error.
+    ``profile_derivs=False`` error.  Given the base ``values``, a step that
+    moves only a Stephens block takes the √'s derivative in place of its
+    secant (:func:`_strain_tangent`).
     """
     parts = []
     for ip in affected:
+        tangent = (None if values is None
+                   else _strain_tangent(model, ip, values, values_p))
         # WP-1343: one pass per drawn component.  ``components`` hands back
         # one entry for every phase of every fit at the default, so this loop
         # is the single ``bases.planes[ip]`` read it replaces; where a phase
@@ -1525,6 +1595,11 @@ def _peak_chain_at(model: CompiledModel, bases: DerivativeBases,
                 c_p = np.where(pair, pp.inten * ((pos1 - pp.pos) / h), 0.0)
                 c_g = np.where(pair, pp.inten * ((w1p - pp.w1) / h), 0.0)
                 c_e = np.where(pair, pp.inten * ((w2p - pp.w2) / h), 0.0)
+            if tangent is not None and component == 0:
+                # the nuclear family's widths are the ones Λ(hkl) moves; a
+                # magnetic family is indexed by its own reflections
+                c_g = c_g * tangent[lay.k]
+                c_e = c_e * tangent[lay.k]
             terms = []
             if np.any(d_i != 0.0):
                 terms.append((d_i, pp.omega))
@@ -2038,6 +2113,8 @@ def _pawley_intensity_columns(model: CompiledModel, bases: DerivativeBases,
     pb = model.pawley
     for ip, (a, b) in enumerate(pb.phase_slices):
         r0, r1 = pb.refl_slices[ip]
+        if a == b:
+            continue      # a phase fitted from its structure owns no column (WP-2321)
         if r1 - r0 == b - a:
             for (il, k, i0, i1, omega, *_rest) in bases.entries[ip]:
                 J[i0:i1, n_table + a + k] += -sqrt_w[i0:i1] * (w_lines[il] * omega)
@@ -2048,8 +2125,8 @@ def _pawley_intensity_columns(model: CompiledModel, bases: DerivativeBases,
             J[i0:i1, n_table + col[k]] += -sqrt_w[i0:i1] * (w_lines[il] * share[k] * omega)
     if model.pawley.restraint is not None:
         # bound the write to exactly the Pawley-restraint stripe: soft-restraint
-        # rows (WP-0406) may sit below it, though Pawley + geometry restraints
-        # never coexist (restraints are Rietveld-only)
+        # rows (WP-0406) sit below it when a Rietveld phase beside a Pawley
+        # one carries restraints (WP-2321)
         n_res = model.pawley.restraint.shape[0]
         J[n_below:n_below + n_res, n_table:] = model.pawley.restraint
 
@@ -2096,7 +2173,7 @@ def _pawley_tail_pattern(model: CompiledModel) -> tuple[np.ndarray, np.ndarray]:
     pb = model.pawley
     for ip, cp in enumerate(model.phases):
         lay = cp.batch
-        if lay is None or not len(lay.i0):
+        if lay is None or not len(lay.i0) or cp.mode != "pawley":
             continue
         r0, _r1 = pb.refl_slices[ip]
         width = lay.width.astype(np.intp)
@@ -2394,7 +2471,7 @@ def _chained_columns(model: CompiledModel, table: ParameterTable,
                     values_p[q] = values[q] + h * dq
             D[:, j] = _peak_chain_at(model, bases, values_p, h,
                                      identities[cols[members[piv[j]]]][0],
-                                     intensities, affected)
+                                     intensities, affected, values=values)
         J[:n_data, [cols[i] for i in members]] = -sqrt_w[:, None] * (D @ coeffs)
 
 
@@ -2666,7 +2743,8 @@ def _make_jacobian(model: CompiledModel, table: ParameterTable, *,
                         model, b, axial_paths[path])
                 else:
                     fd_cols.append(c)
-            elif ((dof := _STRUCTURAL_PATH.match(path)) and model.mode == "rietveld"
+            elif ((dof := _STRUCTURAL_PATH.match(path))
+                    and model.phases[int(dof.group(1))].mode == "rietveld"
                     and model.structural_grad_supported(int(dof.group(1)))
                     and _within_atom(extra, dof.group(1), dof.group(2), dof.group(3))):
                 ip, j = int(dof.group(1)), int(dof.group(2))
@@ -2681,7 +2759,8 @@ def _make_jacobian(model: CompiledModel, table: ParameterTable, *,
                     (c, _structural_df2((g_xyz if coord else g_u)[j], struct_coeffs[c])))
             elif (site_claim[c] and model.mode == "rietveld"
                     and model.structural_grad_supported(
-                        ip := int(path.split(".")[1]))):
+                        ip := int(path.split(".")[1]))
+                    and model.phases[ip].mode == "rietveld"):
                 site_pending.setdefault(ip, []).append(
                     (c, _site_df2(table, c, [path, *extra], get_struct_grads(ip),
                                   get_lj_cols())))
@@ -2692,17 +2771,20 @@ def _make_jacobian(model: CompiledModel, table: ParameterTable, *,
                 J[:n_data, c] = -sqrt_w * _moment_column(
                     model, table, get_bases(), values, c, ip, [path, *extra],
                     get_moment_grads(ip))
-            elif ((po := _PO_PATH.match(path)) and model.mode == "rietveld"
+            elif ((po := _PO_PATH.match(path))
+                    and model.phases[int(po.group(1))].mode == "rietveld"
                     and own
                     and not model.mag_split(int(po.group(1)))):
                 J[:n_data, c] = -sqrt_w * _po_column(
                     model, get_bases(), values, int(po.group(1)))
-            elif ((tex := _TEXTURE_PATH.match(path)) and model.mode == "rietveld"
+            elif ((tex := _TEXTURE_PATH.match(path))
+                    and model.phases[int(tex.group(1))].mode == "rietveld"
                     and own
                     and not model.mag_split(int(tex.group(1)))):
                 J[:n_data, c] = -sqrt_w * _texture_column(
                     model, get_bases(), values, int(tex.group(1)), path)
-            elif ((sc := _SCALE_PATH.match(path)) and model.mode == "rietveld"
+            elif ((sc := _SCALE_PATH.match(path))
+                    and model.phases[int(sc.group(1))].mode == "rietveld"
                     and own and values[path] > 0.0):
                 # exactly linear, so no perturbed ``phase_peaks``; the scale
                 # test is the 0/0 fence _scale_column's docstring names, and
@@ -2923,7 +3005,10 @@ def strain_cone_inequalities(model: CompiledModel, table: ParameterTable,
         c = mono @ d[rows]
         if not np.any(T):                     # nothing free in this direction
             continue
-        block = lm_mod.LinearInequality(T=T, c=c, label=f"phases.{ip}.microstrain")
+        # Λ(hkl) = √σ²(M): the residual is not differentiable on the
+        # cone's face, so a step stops short of it (WP-2317)
+        block = lm_mod.LinearInequality(T=T, c=c, label=f"phases.{ip}.microstrain",
+                                        interior=True)
         if block.violated(x0).any():
             continue
         out.append(block)
@@ -3396,7 +3481,8 @@ def _on_joint_columns(builders, models: list[CompiledModel], mtable, x0: np.ndar
                 T = np.zeros((block.T.shape[0], n), dtype=np.float64)
                 T[:, cols] = block.T
                 out.append(lm_mod.LinearInequality(T=T, c=block.c,
-                                                   label=f"hist.{h} {block.label}"))
+                                                   label=f"hist.{h} {block.label}",
+                                                   interior=block.interior))
     return out
 
 
