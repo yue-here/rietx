@@ -306,6 +306,7 @@ describe("`title=` is no longer how this app explains a name", () => {
     "next/Frame.svelte": 2,          // the two splitters' drag gesture
     "next/Plan.svelte": 4,           // the reorder handle, the edited mark, an unapplied
                                      // stage, the closing stage: panels/Plan's, carried (WP-2231)
+    "next/Report.svelte": 4,         // report statistics: panels/Report's, carried (WP-2247)
   };
 
   function markupFiles(): Array<[string, string]> {
