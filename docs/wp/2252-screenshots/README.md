@@ -34,24 +34,117 @@ superscript, which is typesetting. The counts were measured at 13b48a2aa. The co
 
 ## What to decide
 
-One look, at the code colours drawn after the rulings of 2026-12-03 (next section). "As
-reviewed" is this branch at 13b48a2aa, the state the four questions showed. "Now" is the head.
+1. **Q2 again: code colours.** Which colour scheme the Text tab and the Console use for code.
+   The maintainer, 2026-12-03, on the branch as first reviewed: "it's much too difficult to
+   distinguish the keywords and values." On VS Code's colours, drawn since: they "make it much
+   easier to read, but they're extremely ugly". He asked for colours that tell the kinds of
+   word apart by best practice and belong to rietx's own palette. VS Code's values stay drawn
+   until a pick lands. The branch does not merge with them.
 
-1. **Code in VS Code's default colours.** The Text tab and the Console now colour code as VS
-   Code's Default Light Modern and Default Dark Modern themes do, every token upright and at
-   the normal weight. The values and their source are in `src/rietx/viz/theme.py` and
-   `docs/practice.md` § How a code editor colours and sets code. Two consequences reverse
-   earlier looks. A string is now VS Code's red (light) or orange (dark), where the Console's
-   green was accepted on 2026-11-21. And `min`, `esd`, `free` and `locked` are now the keyword
-   blue, where they were muted, because they are the format's reserved words. Option A keeps
-   the colours as drawn. Option B keeps those words muted and the strings green, and takes
-   VS Code's colours for the rest. Lean: A, because the ruling asks for what VS Code users
-   already know, and B would leave two departures from it.
+   **What is coloured.** The Text tab's scanner (`gui/src/lib/rxt.ts`) sorts every word of the
+   `.rxt` document into one of nine kinds. A *keyword* opens a line (`phase`, `stage`). An
+   *annotation word* labels the number after it (`min`, `max`, `esd`, `free`). A *flag* states
+   a parameter's condition (`locked`, `held`, a peak's flags). The *vary mark* is the `@` of a
+   refined parameter. Then a *number*, a *string*, a *comment*, a parameter's *name* (a
+   dot-path such as `cell.a`) and an *operator* (`=`, `+`, `·`). The scanner has no kind for a
+   unit. The Console colours only its strings and comments. Each kind now has its own token in
+   `src/rietx/viz/theme.py`, so a scheme is nine values per theme and switching is one edit there.
 
-   | As reviewed | Now |
+   **Why the first version failed.** Annotation words were grey and numbers black. The two are
+   far apart in OKLab (0.286), but nearly all of that is lightness, and neither carries a hue.
+   A plausible reading (unmeasured): a lighter word reads as quieter text, and a reader looks
+   for a hue to name a kind. Every option below puts the format's words and the numbers on
+   opposite sides of the colour wheel, orange against blue. That pair also survives red-green
+   colour blindness.
+
+   **The options.** All three take their hues from rietx's palette: the accent's text colour
+   for the format's words (`--accent-ink`), the peak marks' Okabe-Ito blue for numbers, the
+   first phase colour's bluish green for strings, and a violet beside the fitted-peak marks'
+   periwinkle for a parameter's state. Comments and operators take the muted ink, names the page's ink. Every
+   word stays upright and at the normal weight. The kinds a reader holds grow from A to C.
+
+   - **A, three hues.** Keywords, annotation words, flags and `@` in the accent's orange;
+     numbers blue; strings green. Names stay in the ink. Closest to Tonsky's advice to colour
+     few kinds and leave the bulk plain.
+   - **B, four hues.** A, plus a parameter's state in violet: `@` and `locked`, `held` and the
+     peak flags. Closest to Nord's and Catppuccin's one colour per kind. `free` on a stage line
+     stays an annotation word in orange. Moving it to violet is a scanner change.
+   - **C, five hues.** B, plus names in a dark slate blue (light) or a pale blue (dark), as VS
+     Code colours a variable. The darkest and palest of the hues, so a name stays close to the
+     ink.
+
+   | | Hues | Worst contrast, light / dark | Smallest ΔE, normal | Smallest ΔE, deuteranopia or protanopia | Words against numbers, ΔE (hue apart) |
+   |---|---|---|---|---|---|
+   | As first reviewed | 3 | 4.95 / 6.06 | 0.055 (`@` and a string) | 0.032 | 0.286 / 0.267 (no hue) |
+   | VS Code, drawn now | 6 | 4.52 / 5.28 | 0.076 (a number and a comment) | 0.042 | 0.372 / 0.208 (103° / 111°) |
+   | **A** | 3 | 5.60 / 6.06 | 0.118 (a keyword and a comment) | 0.056 (a keyword and a string, dark) | 0.256 / 0.231 (166° / 176°) |
+   | **B** | 4 | 5.60 / 5.46 | 0.118 (a keyword and a comment) | 0.073 (a keyword and a string, light) | 0.256 / 0.231 (166° / 176°) |
+   | **C** | 5 | 5.60 / 5.46 | 0.118 (a keyword and a comment; a string and a name, dark) | 0.073 | 0.256 / 0.231 (166° / 176°) |
+
+   ΔE is the OKLab distance between two of the scheme's colours, over every pair in both
+   themes; 0.13 is the floor `tests/test_gui_palette.py` holds plot marks to. Contrast is
+   WCAG's ratio on the page and the panel; text needs 4.5:1. The colour-blind column passes
+   both colours through Machado's simulation (2009). A pair of 0.06 to 0.07 is still told
+   apart by its position and its punctuation: a string has quotes, a comment its `#`. Every
+   colour was read back off the drawn page with `getComputedStyle` and matched its value. The
+   survey is `docs/practice.md` § How a colour scheme keeps token kinds apart.
+
+   | Colour | Light | Dark | In |
+   |---|---|---|---|
+   | The format's words (`--accent-ink`) | `#a34c06` | `#ffb679` | A, B, C |
+   | Numbers | `#0168a3` | `#77bff9` | A, B, C |
+   | Strings | `#00563c` | `#6fc5a1` in A, `#82d9b4` in B and C | A, B, C |
+   | A parameter's state | `#4f3189` | `#8b85de` | B, C |
+   | Names | `#01314c` | `#bce6f7` | C |
+   | Comments and operators (`--muted`) | `#6b6259` | `#a0968a` | A, B, C |
+
+   Lean: **B**, a lean rather than a clear call. The crux is how many kinds a reader can hold
+   before the colour stops naming anything. B adds the one kind the maintainer listed beside
+   keywords and values, "free/locked", and stays inside Tonsky's four. C colours the most
+   frequent word, the name, which Tonsky and Nord leave plain and VS Code colours. If the
+   maintainer finds VS Code easier to read because its names are coloured, C is the pick.
+   A is the calmest and loses only the state colour.
+
+   | As first reviewed | VS Code, drawn now |
    |---|---|
-   | <img src="q2-top-reviewed-light.png" width="420"> | <img src="text-after-light.png" width="420"> |
-   | <img src="q2-phase-reviewed-light.png" width="420"> | <img src="q2-phase-now-light.png" width="420"> |
+   | <img src="q2-phase-reviewed-light.png" width="420"> | <img src="q2b-head-phase-light.png" width="420"> |
+
+   | A | B |
+   |---|---|
+   | <img src="q2b-A-phase-light.png" width="420"> | <img src="q2b-B-phase-light.png" width="420"> |
+   | <img src="q2b-A-top-light.png" width="420"> | <img src="q2b-B-top-light.png" width="420"> |
+
+   | C | C, the file's top |
+   |---|---|
+   | <img src="q2b-C-phase-light.png" width="420"> | <img src="q2b-C-top-light.png" width="420"> |
+
+   <details>
+   <summary>Dark theme, the Console and whole windows</summary>
+
+   | A | B |
+   |---|---|
+   | <img src="q2b-A-phase-dark.png" width="420"> | <img src="q2b-B-phase-dark.png" width="420"> |
+   | <img src="q2b-A-top-dark.png" width="420"> | <img src="q2b-B-top-dark.png" width="420"> |
+   | <img src="q2b-A-console-light.png" width="420"> | <img src="q2b-B-console-light.png" width="420"> |
+   | <img src="q2b-A-console-dark.png" width="420"> | <img src="q2b-B-console-dark.png" width="420"> |
+   | <img src="q2b-A-window-light.png" width="420"> | <img src="q2b-B-window-light.png" width="420"> |
+
+   | C | VS Code, drawn now |
+   |---|---|
+   | <img src="q2b-C-phase-dark.png" width="420"> | <img src="q2b-head-phase-dark.png" width="420"> |
+   | <img src="q2b-C-top-dark.png" width="420"> | <img src="q2b-head-top-dark.png" width="420"> |
+   | <img src="q2b-C-console-light.png" width="420"> | <img src="q2b-head-console-light.png" width="420"> |
+   | <img src="q2b-C-console-dark.png" width="420"> | <img src="q2b-head-console-dark.png" width="420"> |
+   | <img src="q2b-C-window-light.png" width="420"> | <img src="q2b-head-window-light.png" width="420"> |
+   | | <img src="q2b-head-top-light.png" width="420"> |
+
+   The pictures are the rebuilt page at `/next` on the `fap` example after its staged fit, at
+   2× in a 1440 × 900 window, with the Console open. Each option is the nine `--code-*` values
+   set on the page, which is what the `theme.py` edit would emit. The Console's string naming
+   the example's temporary folder is shortened in place to `"…/examples/fap.rex"`, so it keeps
+   its colour. The whole windows box the two regions shown.
+
+   </details>
 
 ## The rulings of 2026-12-03
 
@@ -65,9 +158,10 @@ Recorded in `../2252-one-type-size-across-the-panes.md` § Rulings. "Before" is 
    |---|---|
    | <img src="plan-before-light.png" width="420"> | <img src="plan-after-light.png" width="420"> |
 
-2. **Code follows VS Code's defaults.** The maintainer: people know the colour schemes and
-   formatting of IDEs such as VS Code. So code is told apart by colour alone, in VS Code's
-   colours (the question above), with no bold keywords and no italic comments.
+2. **Code follows VS Code's defaults**, ruled on 2026-12-03 and then narrowed the same day:
+   VS Code was the maintainer's example, and he asked for colours chosen by practice in
+   rietx's own palette (the question above). Code is still told apart by colour alone, with no
+   bold keywords and no italic comments.
 
 3. **The Text tab's document stays at 14 px.** It is set in IBM Plex Mono, the page's face for
    numbers and code, with lines 1.5 times the size apart, VS Code's default on macOS. The GUI
@@ -115,8 +209,8 @@ The whole window boxes the graphs' title line and the action bar of question 4.
 | <img src="window-before-light.png" width="420"> | <img src="window-after-light.png" width="420"> |
 | <img src="plan-before-dark.png" width="420"> | <img src="plan-after-dark.png" width="420"> |
 | <img src="text-before-dark.png" width="420"> | <img src="text-after-dark.png" width="420"> |
-| <img src="q2-top-reviewed-dark.png" width="420"> | <img src="text-after-dark.png" width="420"> |
-| <img src="q2-phase-reviewed-dark.png" width="420"> | <img src="q2-phase-now-dark.png" width="420"> |
+| <img src="q2-top-reviewed-dark.png" width="420"> | <img src="q2-phase-reviewed-dark.png" width="420"> |
+| <img src="q2-top-reviewed-light.png" width="420"> | |
 | <img src="q4-title-before-dark.png" width="420"> | <img src="q4-title-after-dark.png" width="420"> |
 | <img src="q4-bar-before-dark.png" width="420"> | <img src="q4-bar-after-dark.png" width="420"> |
 | <img src="interactive-before-dark.png" width="420"> | <img src="interactive-after-dark.png" width="420"> |

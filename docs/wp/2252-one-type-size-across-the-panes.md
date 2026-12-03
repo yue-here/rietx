@@ -1,6 +1,6 @@
 # WP-2252 — one type size and weight across the panes
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-03 — the four questions ruled and applied, code in VS Code's colours; one look at the drawn colours waits on the maintainer
+Milestone: gui-overhaul · Status: 🔄 2026-12-03 — the four questions ruled and applied; question 2's code colours wait on the maintainer's pick among three drawn schemes, and the PR does not merge before it
 Depends on: [2211](2211-the-history-table.md)
 
 ## Goal
@@ -38,6 +38,13 @@ The maintainer on the review page's four questions, 2026-12-03:
    Console takes the token colours of VS Code's Default Light Modern and Default Dark Modern,
    upright and at the normal weight. The survey is `docs/practice.md` § How a code editor
    colours and sets code, read in `microsoft/vscode` at `ea1c06254`.
+   Narrowed the same day, after the VS Code colours were drawn: "the text as reviewed, it's
+   much too difficult to distinguish the keywords and values. The VS Code default colors make
+   it much easier to read, but they're extremely ugly. Can we build a more distinctive color
+   scheme that's still consistent with our color scheme? I didn't ask for VS Code default
+   colors. I just asked for colors best practice that allow us to distinguish the different
+   types of words." Three schemes in rietx's hues are drawn for his pick
+   (`2252-screenshots/README.md` § What to decide). The upright, normal-weight setting stands.
 3. "Keep it at 14 pixels. Presumably we also have a scaling option like in common IDEs." The
    document stays at 14 px. The GUI has no scaling option (§ Follow-ups).
 4. "Can't really tell the difference. Use your best judgment." Settled by Claude: A, the
@@ -77,7 +84,14 @@ The maintainer on the review page's four questions, 2026-12-03:
 - [x] The rulings applied: code in VS Code's default colours, upright and at the normal weight
       (`viz/theme.py`'s `--code-*` tokens, `app.css`, `Console.svelte`), and the document's
       lines 1.5 apart (`Text.svelte`). The survey went into `docs/practice.md`.
-- [ ] The maintainer's look at the drawn colours (`2252-screenshots/README.md` § What to decide).
+- [x] The maintainer's look at the drawn colours: VS Code's values rejected, a scheme in
+      rietx's own hues asked for (§ Rulings 2).
+- [x] Three schemes built from rietx's hues and drawn, each measured for contrast and
+      separation (`2252-screenshots/README.md` § What to decide); one `--code-*` token per kind
+      of word, so the pick is nine values per theme in `viz/theme.py`. The survey went into
+      `docs/practice.md` § How a colour scheme keeps token kinds apart.
+- [ ] The maintainer's pick among A, B and C, applied in `viz/theme.py`. The PR does not merge
+      before it.
 - [x] Skill: none. The change is the GUI's drawing, not a rule for an agent driving rietx.
 
 ## Acceptance
@@ -154,3 +168,37 @@ npm --prefix gui test && npm --prefix gui run check
   the annotation words are blue, where they were muted.
   Next: the maintainer's look; then the merge. The four files held out for open PRs still take
   the same pass once those merge.
+- **2026-12-03, question 2 again** (PR #1977, branch `wp2252-pane-type`, by a ghostshift runner) —
+  The maintainer rejected VS Code's values as the scheme and asked for colours chosen by
+  practice in rietx's own palette (§ Rulings 2). This round surveyed how colour schemes keep
+  token kinds apart, built three schemes from rietx's hues and drew them for his pick. **Question
+  2 awaits the maintainer, and the PR does not merge with an unchosen scheme.** VS Code's values
+  stay drawn until the pick lands.
+  *Done*: `viz/theme.py` carries one `--code-*` token per kind of word `lib/rxt.ts` emits
+  (keyword, annotation, flag, vary, number, string, comment, path, operator), and `app.css`
+  colours each `.tok-*` class by its own token. A scheme is therefore nine values per theme in
+  `viz/theme.py`, and applying the pick is that edit, `python -m rietx.viz.theme >
+  gui/src/tokens.css` and a dist rebuild. The values are unchanged from the last round.
+  `tests/test_gui_palette.py` reads the `--code-*` set from `TOKENS`, so a new kind is held to
+  4.5:1 without an edit there. The survey is `docs/practice.md` § How a colour scheme keeps
+  token kinds apart. The review page's § What to decide carries the three schemes, their values,
+  the measurements and the pictures, and drops the superseded `q2-phase-now-*` pair. Origin/main
+  merged at 26ca7f72b (the practice survey kept both sides; the dist took main's and was rebuilt).
+  *The three schemes*: A colours the format's words orange (`--accent-ink`), numbers blue and
+  strings green; B adds a parameter's state (`@`, `locked`, `held`, the peak flags) in violet; C
+  adds names in a dark slate or pale blue. Lightness varies by kind. Solarized's single
+  lightness band, measured in rietx's hues, left a string and a comment 0.016 apart in OKLab
+  under deuteranopia, so no option uses it.
+  *Settled by Claude*: (a) one token per kind, where scope-named tokens with the mapping in
+  `app.css` were the alternative, so that a scheme is values only (the brief's one-edit switch);
+  (b) `--code-operator` holds the ink's or the muted ink's hex, since `tests/test_gui_palette.py`
+  measures hex values and a `var()` reference would need the test to resolve it; (c) `free`
+  stays an annotation word in all three schemes, where the state colour was the alternative,
+  since moving it is a scanner change in `lib/rxt.ts` and the option text says so; (d) the
+  Console's temporary-folder string is shortened in the page before each picture, where the
+  last round painted over it, so the string's colour shows.
+  *Measured* (macOS arm64, `[dev]` venv on Python 3.12 plus playwright): vitest 1135 passed in 74 files; svelte-check 0 errors in 514 files; the thirteen `tests/*_browser.py` files with the palette, GUI server, dist, manual, style-guide, docs-consistency and Vale tests 573 passed, 1 skipped and 1 failed under `-n auto`, the 3D viewer drawing a blank canvas as in the last round, which passed 8 of 8 run alone; ruff clean; rulebook limits clean; Vale 0 errors. Every drawn code colour read back with `getComputedStyle` equals its scheme value (0 mismatches over 4 schemes, 2 themes, 9 kinds).
+  *For the maintainer*: the pick among A, B and C (lean B, the crux being how many kinds a
+  reader holds; C if coloured names are what made VS Code easier to read).
+  Next: the maintainer's pick; apply it in `viz/theme.py`, regenerate `tokens.css`, rebuild the
+  dist, refresh the review page's "now" pictures; then the merge.

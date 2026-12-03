@@ -546,21 +546,23 @@ kbd {
    because CodeMirror renders its document outside Svelte's component tree, so a
    `<style>` block's scoping hash never reaches these spans.  The names are
    `lib/rxt.ts`'s token names, bound to lezer tags in `lib/editor.ts`.  Each
-   takes the colour VS Code's default themes give the scope it plays, at the
-   normal weight and upright, as those themes draw every token (WP-2252, the
-   maintainer's ruling of 2026-12-03; `viz/theme.py` holds the values and their
-   source).  A line-opening keyword, a flag such as `locked` and an annotation
-   word such as `min` are the format's reserved words, so all three are a
-   keyword.  The vary mark `@` is a Java annotation's colour, a dot-path a
-   variable's, and an operator the ink. */
-.tok-keyword,
-.tok-annotation,
-.tok-flag {
+   kind takes the token named for it, at the normal weight and upright, so a
+   colour scheme is `viz/theme.py`'s nine `--code-*` values and never an edit
+   here (WP-2252). */
+.tok-keyword {
   color: var(--code-keyword);
 }
 
+.tok-annotation {
+  color: var(--code-annotation);
+}
+
+.tok-flag {
+  color: var(--code-flag);
+}
+
 .tok-vary {
-  color: var(--code-type);
+  color: var(--code-vary);
 }
 
 .tok-number {
@@ -576,11 +578,11 @@ kbd {
 }
 
 .tok-path {
-  color: var(--code-variable);
+  color: var(--code-path);
 }
 
 .tok-operator {
-  color: var(--fg);
+  color: var(--code-operator);
 }
 
 /* CodeMirror's *chrome* — gutter, caret, selection, active line — is not here.

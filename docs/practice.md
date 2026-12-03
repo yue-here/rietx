@@ -1708,9 +1708,11 @@ step (recall, from the same design systems' token sets).
 
 ## How a code editor colours and sets code
 
-Surveyed 2026-12-03 for WP-2252's question 2. The maintainer ruled that the GUI's code follows
-the defaults of common IDEs such as VS Code, so VS Code's source was read and the others are
-recall. VS Code was read at `microsoft/vscode` commit `ea1c06254`: the theme files in
+Surveyed 2026-12-03 for WP-2252's question 2, in two rounds. The first read VS Code's defaults
+after the maintainer named them as an example. The second, after he asked for practice rather
+than VS Code's values, read how established colour schemes choose their colours (§ How a colour
+scheme keeps token kinds apart, below). In the first round VS Code's source was read and the
+other editors are recall. VS Code was read at `microsoft/vscode` commit `ea1c06254`: the theme files in
 `extensions/theme-defaults/themes/` and `src/vs/editor/common/config/fontInfo.ts`. Default
 Light Modern and Default Dark Modern include Light+ and Dark+, which include Light (Visual
 Studio) and Dark (Visual Studio). Those four files set every token colour below.
@@ -1745,11 +1747,54 @@ wheel; the whole window zooms with View › Appearance › Zoom In (⌘=) (check
 | JetBrains IDEs, default light theme | coloured, normal weight (recall) | grey and italic (recall) |
 | Xcode, default theme | coloured and bold (recall) | coloured, upright (recall) |
 
-The practice these add up to: every editor tells tokens apart by colour, and VS Code uses
-colour alone. The editors disagree on bold keywords and italic comments, so neither is a common
-default. rietx follows VS Code (the maintainer's ruling of 2026-12-03). The GUI keeps its own
+Every editor tells tokens apart by colour, and VS Code uses colour alone. The editors disagree
+on bold keywords and italic comments, so neither is a common default. The GUI keeps its own
 page, ink and monospace face, IBM Plex Mono (`gui/STYLE.md` § Type), where VS Code draws its
 own background, foreground and the platform's face.
+
+### How a colour scheme keeps token kinds apart
+
+The maintainer on the VS Code values drawn on the page: they "make it much easier to read, but
+they're extremely ugly". He asked for colours chosen by best practice to tell the kinds of word
+apart, in rietx's own palette. So this round read how established schemes and the perception
+literature choose token colours.
+
+| Scheme or source | What it does | Mark |
+|---|---|---|
+| Solarized (Schoonover, [ethanschoonover.com/solarized](https://ethanschoonover.com/solarized/)) | 16 colours: 8 monotones and 8 accents. The accents sit in a narrow CIELAB lightness band, L\* 50 to 60, with hues from fixed colour-wheel relations. The monotones are symmetric in L\*, so one set of accents serves the light and the dark mode at the same contrast. It lowers brightness contrast and keeps hue contrast for syntax. | checked (manual) |
+| Nord ([nordtheme.com, Colors and Palettes](https://www.nordtheme.com/docs/colors-and-palettes)) | One colour per kind: keywords, operators and units one blue; types another; functions a third; annotations and decorators orange; strings green; numbers purple. The same assignment in the dark and the bright theme. | checked (manual) |
+| Catppuccin ([style guide](https://github.com/catppuccin/catppuccin/blob/main/docs/style-guide.md)) | Keywords mauve, strings green, numbers and constants peach, comments a grey (Overlay 2), operators sky, functions blue, types yellow. "Legibility always comes first". | checked (manual) |
+| GitHub's theme for VS Code ([`primer/github-vscode-theme`, `src/theme.js`](https://github.com/primer/github-vscode-theme)) | Keywords red, strings dark blue, numbers and constants blue, variables orange, function names purple, comments grey. Light and dark take the same hue at different steps of Primer's scale. | checked (source) |
+| One Dark and One Light (Atom), Tomorrow | Keywords purple, strings green, numbers orange, functions blue, variables red, comments grey. | recall |
+| VS Code, Default Modern | The table above: keywords blue, strings red, numbers green, comments green, variables navy or pale blue. | checked (source) |
+| Tonsky, "I am sorry, but everyone is getting syntax highlighting wrong" ([tonsky.me, 2025-10-15](https://tonsky.me/blog/syntax-highlighting/)) | Colour as few kinds as a reader can remember; his Alabaster theme uses four. Colour constants (strings, numbers), definitions and comments. Leave keywords and every use of a variable plain, as they are the bulk of the text. Comments bright, punctuation dimmed, no bold or italic. A palette at one lightness and chroma is harder to tell apart, since the eye is most sensitive to lightness. | checked (manual) |
+| Szafir, "Modeling Color Difference for Visualization Design", *IEEE TVCG* **24**(1), 2018 ([preprint](https://par.nsf.gov/servlets/purl/10074616)) | A colour difference is seen less as a mark gets smaller, and CIELAB distances assume large fields. A glyph's thin stroke needs a larger distance than a filled area does. | checked (manual), the abstract |
+| Healey, "Choosing effective colours for data visualization", *IEEE Visualization* 1996 | Up to about seven colours can be told apart at a glance. | recall |
+| Machado, Oliveira & Fernandes, *IEEE TVCG* **15**(6), 2009 | The simulation of protanopia, deuteranopia and tritanopia used for the measurements below (severity 1, in linear RGB). | recall (matrices as published) |
+| WCAG 2.2, success criterion 1.4.3 | Text at 4.5:1 against its ground. `gui/STYLE.md` § Colour holds every GUI text colour to it. | recall |
+
+Measured (ran, WP-2252). ΔE is the OKLab distance between two of a scheme's token colours,
+taken over every pair of distinct colours in the light and the dark theme. The colour-blind
+column first passes both colours through Machado's simulation. Contrast is WCAG's ratio on the
+page and on the panel.
+
+| Scheme on rietx's page | Smallest ΔE, normal vision | Smallest ΔE, deuteranopia or protanopia | Worst contrast |
+|---|---|---|---|
+| The branch as first reviewed (keywords in the accent, annotation words grey, numbers in the ink) | 0.055 | 0.032 | 4.95:1 |
+| VS Code's Default Modern values | 0.076 | 0.042 | 4.52:1 |
+| Solarized's construction in rietx's hues (every accent at OKLCH L 0.52 light, 0.80 dark) | 0.104 | 0.016 (a string against a comment) | 5.00:1 |
+| WP-2252's options A, B and C | 0.118 | 0.056 to 0.073 | 5.46:1 to 5.60:1 |
+
+The practice these add up to. Every scheme gives each kind of token one colour and keeps that
+assignment in its light and dark variants. All of them separate keywords, strings, numbers and
+comments. They differ on names: VS Code and Primer colour variables, while Nord, Catppuccin and
+Tonsky leave most of them in the text colour. Comments are grey in most schemes and coloured in
+VS Code, and Tonsky argues they should be bright. No scheme draws a keyword and a value in one
+hue, and four to seven colours is the range the schemes use and the perception literature
+supports. Solarized holds its accents at one lightness. Measured in rietx's hues, that left a
+string and a comment 0.016 apart for a deuteranope, so the WP-2252 options vary lightness by
+kind, as Tonsky advises. Which option the GUI takes is the maintainer's choice (WP-2252
+§ Rulings).
 
 ## A key drawn over the data, and hover
 

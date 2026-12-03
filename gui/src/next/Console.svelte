@@ -6,7 +6,7 @@
    * would have made, so the log doubles as a session transcript a user can
    * paste. Each entry is one action: a timestamp, its calls behind `>>>` (each
    * further call behind `...`), and what came back, muted. Comments and string
-   * literals take VS Code's default colours (WP-2252). A run's engine events fold into
+   * literals take the Text tab's code colours (WP-2252). A run's engine events fold into
    * one muted line under the call that started it, closed by default (the
    * maintainer's ruling of 2026-11-21); a click lists them. Every field of an
    * event's open `data` dict is rendered, so a field added to a kind shows up
@@ -205,8 +205,7 @@
     color: var(--muted);
   }
 
-  /* a comment and a string literal in VS Code's default colours, as the Text
-     tab's are (WP-2252) */
+  /* a comment and a string literal in the Text tab's code colours (WP-2252) */
   .comment,
   .cm {
     color: var(--code-comment);
