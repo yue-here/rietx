@@ -1,6 +1,6 @@
 # WP-2250 — one space-group typesetter: `lib/spacegroup.ts:typesetSpaceGroup` for every caller
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-02 — claimed by a ghostshift runner
+Milestone: gui-overhaul · Status: 🔄 2026-12-03 — one typesetter for every place, pixel for pixel (PR #1971); three drawing questions wait on the maintainer
 Depends on: —
 Priority: P4 2026-12-02 — bookkeeping: a second parser of one symbol grammar, whose absence changes no number and no decision; owed by the milestone record
 
@@ -161,6 +161,35 @@ and the symbol's row at 4x below it.
 
 ## Handover log
 
+- **2026-12-03** — The GUI now has one space-group typesetter, `typesetSpaceGroup`, and the
+  second parser is gone. Every place that draws a typeset symbol draws the same pixels as
+  before: 37 symbol boxes at six places, screenshotted on the old and the new build, differ by
+  0 px. The places still draw a symbol three different ways, which this WP measured and kept.
+  Those three questions (§ Questions for the maintainer) are now his, with pictures. Next: his
+  answers; then one `.sg` component and stylesheet for every place, and `mergeItalics` and the
+  frozen test copies deleted.
+  - *Done*: corpus `tests/data/gui/space_group_symbols.json` from `tests/test_gui_space_groups.py`
+    (1135 table spellings, 272 extinction symbols); `typesetSpaceGroup(symbol, {mergeItalics})`;
+    `SpaceGroup.svelte` through it; `symbolTokens` and `SymbolToken` removed; two vitests
+    (`lib/spacegroup.test.ts`, `SpaceGroup.test.ts` with `test-SpaceGroupOld.svelte`); dist
+    rebuilt (digest `fc810c4336b3`); the milestone's owed item rewritten to the questions. The
+    three Parameters and Judge call sites are untouched, so no parallel WP's file is edited.
+  - *Measured* (`[dev]` + playwright venv, cpython 3.12 arm64, macOS): vitest 74 files, 1107
+    passed; svelte-check 514 files, 0 errors; `tests/test_gui_space_groups.py` 2 passed;
+    `tests/test_gui_dist.py` 16 passed; fast selection COUNTS; browser files BROWSER. Pixel
+    comparison (scratch probe, real chromium, 1300 px wide, light theme): every `.sg` element
+    0 px different, old dist against new. Two whole windows and four rows also differed, and
+    the same files differ between two runs of the unchanged old dist (the Parameters window at
+    `/next` by 1369 px in its pattern graph, the Judge window by 5401 px), so they are run-to-run
+    noise and not this change.
+  - */code-review high --fix*: three nits. Fixed: the corpus's docstring named one consumer of
+    two; its coverage test read a fixture another worker may be rewriting (now reads live).
+    Declined: the component reads the setting back off the token's text, which
+    `SpaceGroup.test.ts` would catch and question 2's ruling removes. The same fixture race in
+    `tests/test_gui_fnmatch.py` and `tests/test_gui_help.py` is left as it is.
+  - *Gotcha*: Svelte drops the leading space of `<span class="muted"> :H</span>`, so the start
+    screen draws `:H` with no space. A hand-written oracle of the old markup got this wrong,
+    which is why `SpaceGroup.test.ts` mounts a frozen copy of the old component instead.
 - **2026-12-02** — filed by a ghostshift runner on `c7fc24447`, from the milestone record's owed
   list. No open WP owns the duplicate. The token comparison above ran on a scratch probe; the
   committed corpus and vitest are task 2.
