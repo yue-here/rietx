@@ -452,6 +452,55 @@ The browser files skip in CI (no playwright there), so the PR quotes their local
 
 ## Handover log
 
+- **2026-12-03** (PR #1964, after the maintainer's look of 2026-12-02) — The History tab now
+  reads in one voice. Names are words, numbers line up in mono, the call a person copies is the
+  only other mono text, and everything is at the words' size. A narrow window no longer squeezes
+  the list: it keeps the width its rows need, and below that the diff takes its place and the
+  details fold away. Four pictures wait on the maintainer's look in `2211-screenshots/README.md`
+  § What to decide; none blocks the merge.
+  *Done*: § Rulings records the look's words and the general ruling on font sizes. In
+  `next/History.svelte` the node id, tags, the diff header, its picker and its filter are in the
+  text face; Compare, Restore and × take the `.ib.words` variant at the words' size; "current",
+  tags and notes share the muted ink; column heads keep the muted ink at the words' weight; the
+  details pane's heading is the step name in `h3`, with the id and "current" moved into the line
+  of facts; a diagnostic's code is a word in its level's colour. `next/history.ts:paneSpot` and
+  `DETAILS_W`/`DIFF_W` state the width rule once; the list's floor is read off the rows drawn.
+  The class guard is in `next/style.test.ts` (a shrink-only count per component of declared
+  families, italics and weights; History went from 4 to 0, and the pre-fix file fails it); its
+  line is in `gui/STYLE.md` § Checks. A browser case checks the 1000 px window.
+  *Measured* (macOS arm64, `[dev]` venv on Python 3.12 plus playwright, the `fap` tree of the
+  README, light theme at 1440 px; a combination is one family, size, weight, style, ink and case):
+  the Graph list drew 6 combinations at 2 sizes, now 4 at 1; the Table list 8 at 2, now 5 at 1;
+  the details pane 5 at 1 (13 px), now 4 at 1 (14 px); the diff pane 6 at 1 (13 px, the picker in
+  the UA's black), now 4 at 1 (14 px). The list's floor is 593 px in the Graph view and 684 px in
+  the Table view, so the details sit beside it from a 1033 px window (1124 px) and the diff from
+  1233 px (1324 px). Gates on the tree with main merged at
+  ab439b330: vitest 1116 passed in 73 files; svelte-check 0 errors; `tests/*_browser.py` 204
+  passed; the GUI server, manual, dist, style-guide, palette and docs-consistency files 335 passed
+  and 1 skipped; ruff clean; Vale 0 errors.
+  *The follow-up list* (the same measurement over every other `/next` pane, 2026-12-02, before
+  this PR's change; each count includes the pane's own tab strip or step strip and action bar):
+  Pattern 8 combinations at 2 sizes, Parameters 23 at 6, Interactive 13 at 3, Plan 13 at 3,
+  Text 14 at 2, Console 5 at 2, Pick peaks 14 at 3, Fit peaks 11 at 3, the Index form 15 at 3,
+  Candidates 18 at 3, Judge 29 at 5, Series 15 at 3. The worst, with their causes:
+  (1) Judge: step names at medium weight and muted, `#1` at bold, the subscripts of M₂₀ and of
+  space groups at two more sizes, and space groups at 13 and 14 px (serif and italic are their
+  rule, so 12 of the 29 are typesetting); (2) Parameters: the band title at 17 px, units at
+  0.87 em and the space group at 1.06 em (another runner's job), atom names at medium weight,
+  links at 13 px bold in the accent's ink; (3) Candidates: number fields in mono at 13 px in the
+  UA's black beside 14 px words. Three causes are shared by every pane and live in shared
+  drawings: form fields are 13 px (`app.css`) and take the UA's black ink in the light theme;
+  the step strip draws its names at medium weight and muted; the `?` button is 13 px bold and
+  muted. A follow-up WP owns them; nothing outside this PR's files changed.
+  *For the maintainer* (pictures in `2211-screenshots/README.md`, settled under `gui/STYLE.md`
+  and listed for his look): (1) names in the text face, including node ids and tags; (2) one
+  muted ink for "current", tags and notes, where "current" was in the accent's ink; (3) column
+  heads muted at the words' weight, where they were medium and muted; (4) what the folded
+  details leave on screen: nothing, so a window narrower than 1033 px shows no node's details.
+  *Gotchas*: the tab mounts hidden while the bottom panel is closed, so the floor is measured
+  again when the tab first gets a width; a hidden list keeps the floor it had.
+  Next: the maintainer's look at the four pictures; then the merge.
+
 - **2026-12-02** (PR #1964) — A person at `/next` can now read why any step of a fit ended
   without leaving the History tab. Clicking a row shows that node's call, how its stage ended,
   its note and its diagnostics in a 440 px pane at the tab's right. Compare values… on a row's
