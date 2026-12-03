@@ -40,7 +40,9 @@ describe("SpaceGroup.svelte through the one typesetter (WP-2250)", () => {
     const differ = [...CORPUS.space_groups, ...EDGES].filter((symbol) =>
       markup(SpaceGroup, symbol) !== markup(SpaceGroupOld, symbol));
     expect(differ).toEqual([]);
-  });
+  // ~2300 mounts take under a second alone; the limit is a runaway guard for a
+  // machine running suites side by side, where vitest's 5 s default tripped
+  }, 60_000);
 
   it("is held to something: the old markup italicises and bars", () => {
     expect(markup(SpaceGroupOld, "F m -3 m"))
