@@ -49,6 +49,9 @@ Nothing waits on these answers: each place draws as it did before this WP.
 <details>
 <summary>Whole windows, the symbol boxed in red, its row at 4x below</summary>
 
+The local file paths are painted over in the ground colour: the path after each Recent row
+on the start screen, and the New project dialog's Where field.
+
 | | |
 |---|---|
 | <img src="q1-header-today.png" width="420"> | <img src="q1-header-next.png" width="420"> |
