@@ -919,3 +919,41 @@ rule): a stored document whose two records disagree no longer opens.
 Also in 0.63 (WP-1419 C3b): ``ParameterRow.carried_by``,
 the paths that move and so refine a ``Phase.parent_cell`` child's derived cell row.
 Additive and defaulted to ``None``, the 0.25 → 0.26 rule.
+
+Also in 0.63 (WP-2329, a failed check measures nothing):
+``LeBailValidation.predicted_but_absent``, ``unmatched_observed``,
+``predicted_but_absent_two_theta`` and ``unmatched_observed_two_theta``
+become optional, defaulting to ``None`` rather than to 0 and ``[]``.  A
+check whose fit raised (``status="failed"``) writes ``None`` for all four,
+and so does ``CandidateEvidence`` for its two counts: 0 and ``[]`` read as
+"checked, none absent", which nothing measured (the WP-1076
+honest-empty-state rule, as 0.63's ``RefinementResult.two_theta``).  A
+check that ran writes all four as before, so no count moves.  A record
+written before still loads, and its failed checks still read 0.  A consumer
+reading a count or a list unconditionally now has a ``None`` case.
+
+Also in 0.63 (WP-2321, the maintainer's ruling A of 2026-12-02):
+``Phase.intensities``, ``"structure"`` or ``"pawley"``, where a phase's
+per-reflection intensities come from. A ``"pawley"`` phase is fitted by
+Pawley beside the phases a ``fit(mode="rietveld")`` fits from their
+structure. Additive, defaulted to ``"structure"``, so a phase written before
+reads as it always fitted; an older build refuses a phase carrying the key.
+Beside it ``QuantitativePhaseAnalysis.structure_free_phases``, the subset of
+``unmeasured_phases`` left out because the phase is fitted by Pawley; empty
+by default, the ``unmeasured_held`` precedent.
+
+Also in 0.63 (WP-2321, PONKCS; Scarlett & Madsen 2006): ``Phase.intensities``
+gains ``"extracted"``, a phase whose |F|² is held from an earlier Pawley fit
+while its scale refines, and ``Phase.extracted_intensities``, the
+``ExtractedIntensities`` table it holds (``hkl``, ``f_squared``, and the
+calibrated ``cell_mass`` with its ``cell_mass_stderr`` and ``calibration``
+record), present exactly when the value is ``"extracted"``.
+``PhaseQuantity.cell_mass_calibration`` names the calibration a phase's Z·M·V
+came from, ``None`` for a phase summed from its atoms. A new result type,
+``CellMassCalibration``, is what ``Refinement.calibrate_cell_mass`` returns.
+All additive and defaulted, so nothing written before reads differently. A
+calibrated phase reports ``PhaseQuantity.z`` and ``.molar_mass`` as ``None``.
+``PhaseQuantity.weight_fraction_calibration_stderr`` is the esd a fraction
+takes from a calibrated cell mass, beside ``weight_fraction_stderr`` and never
+added to it; on every measured phase of a fit holding a calibrated phase,
+``None`` otherwise (ruled 2026-12-02).

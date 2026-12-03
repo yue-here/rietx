@@ -1565,8 +1565,44 @@ def _state_pawley_merged():
     return model, table, {}
 
 
+def _state_pawley_mixed():
+    """WP-2321: a Pawley phase beside a Rietveld phase.  The block owns the
+    Pawley phase's columns alone (the Rietveld phase's slices are empty), the
+    Rietveld phase keeps its scale, displacement and cell columns, and the
+    structure-free phase's Le Bail seed partitions the data net of the
+    structural phase's curve."""
+    from rietx.schemas.structure import Atom, Cell, Phase
+    from tests.test_pawley import _overlapped_lab6
+
+    structure, instrument = _overlapped_lab6(w=8e-3)
+    instrument.source.dispersion = None
+    structure.phases[0].intensities = "pawley"
+    structure.phases.append(Phase(
+        name="Si", space_group="F d -3 m", cell=Cell.cubic(5.4311, vary=True),
+        atoms=[Atom(label="Si", species="Si", x=Parameter(value=0.125),
+                    y=Parameter(value=0.125), z=Parameter(value=0.125))],
+        scale=Parameter(value=6e-4, min=0.0)))
+    grid = np.arange(20.0, 90.0, 0.05)
+    pattern = PatternData(two_theta=grid.tolist(),
+                          intensity=(50.0 + 0.0 * grid).tolist())
+    table = ParameterTable(structure, instrument)
+    table.set_vary(["*"], False)
+    for path in ("phases.0.cell.a", "phases.1.cell.a", "phases.1.scale",
+                 "phases.1.atoms.0.biso", "instrument.profile.w",
+                 "instrument.background.c0"):
+        assert table.set_vary([path], True), path
+    model = compile_model(structure, instrument, pattern, mode="rietveld",
+                          moving_paths=set(table.moving_paths),
+                          window_area_tol=WINDOW_AREA_TOL)
+    assert model.pawley.phase_slices[1][0] == model.pawley.phase_slices[1][1]
+    model.lebail_update(table.decode(table.x0()), n_cycles=3)
+    model.build_pawley_restraint()
+    return model, table, {}
+
+
 CONFIGS = {"families": _state_families,
            "pawley_merged": _state_pawley_merged,
+           "pawley_mixed": _state_pawley_mixed,
            "peak_equations": _state_peak_equations,
            "peak_equations_wavelength": _state_peak_equations_wavelength,
            "distortion_modes": _state_distortion_modes,
@@ -1657,6 +1693,7 @@ CONFIG_PARAMS = [
     _config("toy_lebail"),
     _config("toy_pawley"),
     _config("pawley_merged"),
+    _config("pawley_mixed"),
     _config("toy_rich"),
     _config("toy_restraints"),
     _config("toy_capillary"),

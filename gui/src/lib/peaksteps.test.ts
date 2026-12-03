@@ -84,6 +84,9 @@ describe("the candidate columns", () => {
     expect(absentOf(cand({ lebail: { rwp: 0.18, predicted_but_absent: 34, n_reflections: 400,
       status: "converged", absent_source: "line_screen", n_lines_screened: 189 } })))
       .toEqual({ absent: 34, of: 189 });
+    // a failed check counted nothing (WP-2329): no share, never "0 of 0"
+    expect(absentOf(cand({ lebail: { rwp: Infinity, predicted_but_absent: null, n_reflections: 0,
+      status: "failed" } }))).toBeNull();
   });
   it("mark a repeated cell and a supercell rietx checked, and nothing else", () => {
     const base = cand();
