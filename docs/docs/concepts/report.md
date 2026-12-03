@@ -30,7 +30,8 @@ It lists observed peaks no calculated reflection accounts for, and calculated re
 An observed peak must stand {{ LAYER0_PEAK_SIGMA }} esds above the calculated curve to be listed.
 Each listed observed peak also says whether it sits on the flank of a calculated peak, with no valley as deep as {{ LAYER0_PEAK_SIGMA }} esds between them.
 The data do not resolve such a shoulder from its peak, and five causes leave one: a misfit of the peak's shape, an unmodelled Kα2 line, a symmetry lower than the model's, a class of lines drawn narrower than it is, and a foreign line.
-A class drawn too narrow leaves a lobe on both sides of each line of that class and on no other line; magnetic satellites of a structure with a short correlation length are the published case (Rodríguez-Carvajal 1993).
+A class drawn too narrow leaves a lobe on both sides of each line of that class and on no other line.
+Magnetic satellites of a structure with a short correlation length are the published physical case (Rodríguez-Carvajal 1993).
 The entry carries the evidence that separates them, and a line of a measured blank counts as a calculated peak.
 Layer 2 suggests an impurity phase only for a peak above {{ IMPURITY_SIGMA }} esds that the data resolve from every calculated peak.
 
