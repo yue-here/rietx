@@ -13,7 +13,7 @@ rename breaks the test and never silently the rule.
 
 How the GUI looks and behaves, with each rule's motive, is `gui/STYLE.md` (WP-2142):
 read it before changing either. A visual question goes as
-`docs/wp/TEMPLATE-screenshots.md` (WP-2251).
+`docs/wp/TEMPLATE-screenshots.md`, one link read inline (WP-2251).
 
 ## Defaults
 

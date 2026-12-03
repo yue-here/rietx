@@ -48,7 +48,7 @@ shape, and a test holds every such page to its folder.
       opening, paid for by two cuts: the opening's "Sections follow the files a session
       edits." and § The manual's sentence on the `*.png` negation, which
       `tests/test_gui_manual.py` and `tests/test_docs_consistency.py` still assert. The
-      rulebook shrank by 22 bytes.
+      rulebook's size is unchanged, 44,965 bytes.
 - [x] Skill: none. The convention is for sessions changing the GUI, not for an agent driving
       rietx.
 
