@@ -1,8 +1,7 @@
 # WP-2251 — the review page is the project's way to send a visual question
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-03 — claimed by @yue-here (a ghostshift runner)
+Milestone: gui-overhaul · Status: ✅ 2026-12-03 — closed: the review page has a template and a check (PR #1975)
 Depends on: —
-Priority: P4 2026-12-03 — bookkeeping: a process check and a template, changing no number and no decision
 
 ## Goal
 
@@ -66,6 +65,27 @@ shape, and a test holds every such page to its folder.
 
 ## Handover log
 
+- **2026-12-03** — closed, PR #1975 (branch `wp2251-review-page-convention`), by a ghostshift
+  runner. A visual question now reaches the maintainer one way. A runner copies a template into
+  the WP's screenshots folder, fills it, and sends one link pinned to a commit, and GitHub draws
+  the pictures inline. A test refuses a review page that leaves a picture of its folder out, or
+  embeds one that is not there. The two pages written the same day, WP-2249's and WP-2250's, pass
+  it on their branches. No existing folder was converted.
+  - *Done*: the check and two planted cases in `tests/test_docs_consistency.py` (a picture left
+    out and one missing; an embed read as GitHub draws it, with a query, a title, `%20`, a
+    comment and a fenced block); `docs/wp/TEMPLATE-screenshots.md`; one sentence in
+    `gui/CLAUDE.md`, paid for by two cuts (44,965 bytes, unchanged). `/code-review high --fix`
+    applied seven nits and declined two. The corpus of review pages is empty on `main` until a
+    page merges, so the check has nothing to read there yet. The check reads pictures on disk,
+    not the files git tracks, so an untracked PNG fails it locally. The narrative moved to the
+    v1.14 record; the Priority line deleted.
+  - *Measured* (`[dev]` venv plus playwright 1.65.3, darwin/arm64, after merging `main`):
+    `test_docs_consistency` 60 passed and 1 skipped; `test_vale` 21 passed; ruff,
+    `rulebook_limits` and `skill_caps` clean; CI's Vale steps 0 errors; `tests.reader_output`
+    unchanged against b31bda1ee. No `gui/src` change, so no vitest or browser run.
+
+Next: none in this WP. A page lands on `main` with the first of #1970, #1971 or #1974 to merge,
+and from then the check has a corpus.
 - **2026-12-03** — created by a ghostshift runner. No open WP owns a process convention for
   the GUI's review pictures: WP-2214, whose § How the maintainer reviews it would extend, is
   closed, and WP-2246 closes in PR #1974.
