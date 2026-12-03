@@ -17,7 +17,8 @@
    *   `ProjectDoc.ui` (the maintainer's ruling of 2026-11-11, "Yes, build it");
    * - the legend lies on the plot (WP-2245, question 1, ruled 2026-12-01):
    *   the curves in one key at the main pane's top right, and each phase's
-   *   label on its own row of ticks. Each label is its curve's switch
+   *   label in the left margin beside its own row of ticks (question 3,
+   *   ruled 2026-12-02). Each label is its curve's switch
    *   (`gui/STYLE.md` § Plots). The excluded points have no
    *   label: the shading marks where they are (interaction rule 4), and the
    *   Observed switch shows and hides them with the rest of the data (the
@@ -187,6 +188,9 @@
   /** A legend label's height. The legend sits inside the plot (WP-2245,
    *  question 1, ruled 2026-12-01), so the plot spans the whole card. */
   const LEGEND_ROW = 20;
+  /** A phase label in the left margin ends this far left of the plot area.
+   *  The tick band draws no tick marks, so the label needs no room for them. */
+  const ROW_GAP = 4;
 
   let host: HTMLDivElement | undefined = $state();
   let chart: PatternChart | null = null;
@@ -216,6 +220,9 @@
   let axisButtons: Record<"y" | "resid", HTMLButtonElement | undefined> = $state({ y: undefined, resid: undefined });
   /** A hint's explanation, floating beside it while it is hovered or focused. */
   let tip = $state<{ axis: "x" | "y" | "resid"; left: number; top: number } | null>(null);
+  /** The phase label whose whole name floats over it while it is hovered or
+   *  focused. The tip is placed from `layout`, so it follows a relayout. */
+  let rowTip = $state<string | null>(null);
   /** The x axis's tick labels take this height under the plot, and the strip
    *  uPlot keeps for a title sits under them (`rxplot.mjs`, X_LABELS, TITLE). */
   const X_TICKS = 24;
@@ -228,6 +235,7 @@
   const LABEL_INSET = 15;
   const X_STRIP = 18;
   let tipTimer: ReturnType<typeof setTimeout> | undefined;
+  let rowTipTimer: ReturnType<typeof setTimeout> | undefined;
   /** An SVG export redraws the panes from their spec, and a figure that
    *  leaves the window keeps its axis titles: the label functions return them
    *  only while one is being made. */
@@ -510,6 +518,8 @@
   });
 
   $effect(() => () => {
+    clearTimeout(tipTimer);
+    clearTimeout(rowTipTimer);
     fetchSeq++;
     chart?.destroy();
     chart = null;
@@ -714,6 +724,20 @@
   function hideTip() {
     clearTimeout(tipTimer);
     tip = null;
+  }
+
+  /** A phase label's tip sits over the label, starting at its left edge, at
+   *  once on keyboard focus and after the axis hints' delay on hover. A click
+   *  focuses the label too, and waits for the hover's delay like any pointer. */
+  function showRowTip(id: string, now: boolean) {
+    clearTimeout(rowTipTimer);
+    if (now) rowTip = id;
+    else rowTipTimer = setTimeout(() => (rowTip = id), 450);
+  }
+
+  function hideRowTip() {
+    clearTimeout(rowTipTimer);
+    rowTip = null;
   }
 
   function openAxis(axis: "y" | "resid") {
@@ -1176,21 +1200,23 @@
 
   // -- the legend ------------------------------------------------------------
 
-  /** The legend, inside the plot (WP-2245, question 1, ruled 2026-12-01): the
-   *  curves listed in one key at the main pane's top right, and each phase's
-   *  label on its own row of reflection ticks, so a row is told apart by where
-   *  it is and not by its colour alone. */
+  /** The legend (WP-2245): the curves listed in one key at the main pane's
+   *  top right (question 1, ruled 2026-12-01), and each phase's label in the
+   *  plot's left margin at the height of its own row of reflection ticks
+   *  (question 3, ruled 2026-12-02), so a row is told apart by where it is and
+   *  no label covers a tick. A label is as tall as its row, at most a legend
+   *  label's height, so three rows' labels do not overlap. */
   const layout = $derived.by(() => {
     const key: { id: string; label: string; absent?: string; reserved?: boolean }[] = [];
-    const rows: { id: string; label: string; top: number }[] = [];
+    const rows: { id: string; label: string; top: number; height: number }[] = [];
     const phases = toggles.filter((t) => t.id.startsWith("ticks:")).length;
     let tick = 0;
     for (const t of toggles) {
       const label = CURVE_WORDS[t.id] ?? t.label;
       if (t.id.startsWith("ticks:")) {
         if (!geom) continue;
-        const row = geom.ticks.height / Math.max(phases, 1);
-        rows.push({ id: t.id, label, top: geom.ticks.top + row * (tick + 0.5) - LEGEND_ROW / 2 });
+        const row = geom.ticks.height / Math.max(phases, 1), height = Math.min(row, LEGEND_ROW);
+        rows.push({ id: t.id, label, top: geom.ticks.top + row * (tick + 0.5) - height / 2, height });
         tick++;
         continue;
       }
@@ -1208,11 +1234,6 @@
   function swatchColor(id: string): string {
     const c = colors;
     if (!c) return "currentColor";
-    if (id.startsWith("ticks:")) {
-      const phases = toggles.filter((t) => t.id.startsWith("ticks:"));
-      const i = phases.findIndex((t) => t.id === id);
-      return phases.length > 1 ? c.phase[i % c.phase.length] : c.obs;
-    }
     return ({ obs: c.obs, calc: previewing ? c.last : c.calc, preview: c.calc, bkg: c.bkg,
               diff: c.diff, compare: c.compare } as any)[id]
       ?? "currentColor";
@@ -1336,8 +1357,6 @@
         <svg class="sw" viewBox="0 0 16 12" aria-hidden="true" style:color={swatchColor(l.id)}>
           {#if l.id === "obs"}
             <path d="M5 3l6 6M11 3l-6 6" />
-          {:else if l.id.startsWith("ticks:")}
-            <path d="M8 1.5v9" />
           {:else if l.id === "bkg" || l.id === "compare"}
             <path d="M0 6h4M6 6h4M12 6h4" />
           {:else}
@@ -1372,13 +1391,31 @@
               </span>
             {/if}
           </div>
+          <!-- each phase in the left margin, beside its row of ticks (question 3,
+               ruled 2026-12-02): cut with an ellipsis to the margin's measured
+               width, its whole name in the tip on hover or focus -->
           {#each layout.rows as l (l.id)}
-            <button class="gut row" style:top="{l.top}px" style:left="{plotX.left + 4}px"
+            <button class="gut row" style:top="{l.top}px" style:height="{l.height}px"
+              style:width="{Math.max(plotX.left - ROW_GAP, 0)}px"
               aria-pressed={shows(hidden, l.id)}
-              title={`${shows(hidden, l.id) ? "Hide" : "Show"} ${l.label}`}
-              onclick={() => toggle(l.id)}>{@render label(l)}</button>
+              aria-describedby={rowTip === l.id ? "row-tip" : undefined}
+              onclick={() => toggle(l.id)}
+              onpointerenter={() => showRowTip(l.id, false)} onpointerleave={hideRowTip}
+              onfocus={(e) => { if (e.currentTarget.matches(":focus-visible")) showRowTip(l.id, true); }}
+              onblur={hideRowTip}
+              onkeydown={(e) => { if (e.key === "Escape") hideRowTip(); }}
+              ><span class="t">{l.label}</span></button>
           {/each}
         </div>
+        {#if rowTip}
+          {@const l = layout.rows.find((r) => r.id === rowTip)}
+          {#if l}
+            <div id="row-tip" class="tip over" role="tooltip" style:left="0px" style:top="{l.top - 4}px">
+              <span>{l.label}</span>
+              <span class="muted">Click to {shows(hidden, l.id) ? "hide" : "show"} its reflection ticks</span>
+            </div>
+          {/if}
+        {/if}
       {/if}
       {#if arm}
         <div class="armnote" role="status">Drag across the plot to {arm === "limits" ? "set the fitted range" : "exclude a region"}. Esc cancels.</div>
@@ -1582,6 +1619,10 @@
     transform: translate(-100%, -100%);
   }
 
+  .tip.over {
+    transform: translateY(-100%);
+  }
+
   /* the legend lies over the plot and takes only the pointer its labels
      cover, so the plot under the rest of it keeps every gesture */
   .legend {
@@ -1590,10 +1631,9 @@
     pointer-events: none;
   }
 
-  /* the key and each phase's label sit on the plot's own ground, a little
-     see-through, so a curve under them stays in sight */
-  .key,
-  .gut.row {
+  /* the key sits on the plot's own ground, a little see-through, so a curve
+     under it stays in sight */
+  .key {
     position: absolute;
     border-radius: 4px;
     background: color-mix(in srgb, var(--panel) 85%, transparent);
@@ -1604,6 +1644,23 @@
   .key > *,
   .gut.row {
     pointer-events: auto;
+  }
+
+  /* a phase label in the left margin, its right edge by the plot: a short
+     name sits against its row and a long one ends in an ellipsis. No
+     symbol, since the margin holds a few characters and the row beside it
+     is the phase's own ticks */
+  .gut.row {
+    position: absolute;
+    left: 0;
+    justify-content: flex-end;
+    max-width: none;
+    padding: 0 2px;
+    line-height: 1;
+  }
+
+  .gut.row .t {
+    min-width: 0;
   }
 
   /* one width whatever it lists, since the key hangs from its right edge: a

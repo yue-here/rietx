@@ -1502,32 +1502,121 @@ def test_the_legend_lies_on_the_plot_and_an_empty_pane_labels_nothing(browser, t
         httpd.shutdown()
 
 
-def test_each_phase_label_sits_on_its_own_row_of_ticks(browser, gui):
-    """WP-2245: with the legend on the plot, a phase's label sits at the left
-    end of its own row of reflection ticks, inside the plot area, so a row is
-    told apart by where it is and not by its colour alone. The curves' labels
-    sit in the key, at the main pane's top right."""
-    url, _ = gui
-    page = _open_window(browser, url)
-    got = page.evaluate("""() => {
-        const r = (e) => { const b = e.getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom]; };
-        const over = [...document.querySelectorAll('.host .u-over')].map(r);
-        return { over, rows: [...document.querySelectorAll('.legend .gut.row')].map(r),
-                 key: r(document.querySelector('.legend .key')),
-                 words: [...document.querySelectorAll('.legend .key .gut')].map((b) => b.textContent.trim()) }; }""")
+#: The phase labels and the tick band they label, as boxes in the viewport.
+_ROWS = """() => {
+    const r = (e) => { const b = e.getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom]; };
+    const over = [...document.querySelectorAll('.host .u-over')].map(r);
+    const roots = [...document.querySelectorAll('.host .uplot')].map(r);
+    return { over, root: roots[roots.length - 1],
+             rows: [...document.querySelectorAll('.legend .gut.row')].map(r),
+             names: [...document.querySelectorAll('.legend .gut.row')].map((b) => b.textContent.trim()),
+             cut: [...document.querySelectorAll('.legend .gut.row .t')].map((t) => t.scrollWidth > t.clientWidth),
+             key: r(document.querySelector('.legend .key')),
+             words: [...document.querySelectorAll('.legend .key .gut')].map((b) => b.textContent.trim()) }; }"""
+
+
+def _phase_labels_in_the_margin(page) -> dict:
+    """Each phase's label sits in the left margin at the height of its own row
+    of reflection ticks (WP-2245, question 3, ruled 2026-12-02): inside the
+    pane, wholly left of the plot area, so it covers no tick, and inside its
+    own row, so three labels do not overlap. The curves stay in the key."""
+    got = page.evaluate(_ROWS)
     ticks = max(got["over"], key=lambda o: o[1])   # the band at the foot
     main = got["over"][0]
     assert got["rows"], "no phase label"
-    for row in got["rows"]:
-        middle = (row[1] + row[3]) / 2
-        assert ticks[1] <= middle <= ticks[3], (row, ticks)
-        assert ticks[0] <= row[0] <= ticks[0] + 8, (row, ticks)
-    middles = [(row[1] + row[3]) / 2 for row in got["rows"]]
-    assert middles == sorted(middles) and len(set(middles)) == len(middles), middles
+    row = (ticks[3] - ticks[1]) / len(got["rows"])
+    for k, box in enumerate(got["rows"]):
+        assert got["root"][0] <= box[0] and box[2] <= ticks[0], (box, ticks)
+        assert ticks[1] + k * row - 0.5 <= box[1] and box[3] <= ticks[1] + (k + 1) * row + 0.5, (k, box, ticks)
     assert main[2] - 8 <= got["key"][2] <= main[2] and got["key"][1] <= main[1] + 8, (got["key"], main)
     assert "Difference" in got["words"], got["words"]
+    return got
+
+
+def test_each_phase_label_sits_in_the_margin_by_its_row_of_ticks(browser, gui):
+    """One phase under a short name: its label sits in the margin by its row
+    and is drawn whole."""
+    url, _ = gui
+    page = _open_window(browser, url)
+    got = _phase_labels_in_the_margin(page)
+    assert got["names"] == ["LaB6"] and got["cut"] == [False], got
     assert not page.errors, page.errors
     page.close()
+
+
+#: Three phases under names longer than the margin holds.
+LONG_NAMES = ["Lanthanum hexaboride (SRM 660c)", "Cerium dioxide, cubic fluorite", "Silicon (SRM 640f)"]
+
+
+def _tip(page):
+    return page.evaluate("document.querySelector('#row-tip')?.textContent ?? null")
+
+
+def test_a_long_phase_name_is_cut_to_the_margin_and_shown_whole_on_hover_and_focus(
+        browser, tmp_path_factory):
+    """Three phases under long names (WP-2245, question 3, ruled 2026-12-02).
+    Each label is cut with an ellipsis to the margin's width, and holds its
+    whole name. Hovering one, or reaching one with Tab, shows the whole name
+    in a tip, which leaves with the pointer or the focus. A real click on a
+    label still hides its ticks."""
+    import copy
+
+    from tests.test_project import _write_xye
+    from tests.test_refine_synthetic import perturbed_models, synthesize
+
+    structure, ins = perturbed_models()
+    structure.phases[0].name = LONG_NAMES[0]
+    for name, a in zip(LONG_NAMES[1:], (4.33, 4.52)):
+        phase = copy.deepcopy(structure.phases[0])
+        phase.name = name
+        for k in ("a", "b", "c"):
+            getattr(phase.cell, k).value = a
+        structure.phases.append(phase)
+    data = _write_xye(tmp_path_factory.mktemp("phases-data") / "synth.xye",
+                      synthesize(extra_phases=[copy.deepcopy(p) for p in structure.phases[1:]]))
+    project = _project(tmp_path_factory.mktemp("phases") / "sample.rex", data, structure=structure)
+    httpd = _start(GuiSession(project, state_dir=tmp_path_factory.mktemp("phases-state")))
+    try:
+        client = Client(httpd.server_address[1])
+        status, run = client.post("/api/run", {"kind": "stage", "stage": {
+            "name": "scale", "turn_on": ["phases.*.scale"], "max_iter": 5}})
+        assert status == 200, run
+        _wait_idle(client)
+        page = _open_window(browser, f"http://127.0.0.1:{httpd.server_address[1]}/")
+        got = _phase_labels_in_the_margin(page)
+        assert got["names"] == LONG_NAMES and got["cut"] == [True] * 3, got
+        labels = page.locator(".legend .gut.row")
+        box = labels.nth(0).bounding_box()
+        page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+        page.wait_for_function("document.querySelector('#row-tip') !== null")
+        assert LONG_NAMES[0] in _tip(page), _tip(page)
+        assert labels.nth(0).get_attribute("aria-describedby") == "row-tip"
+        page.mouse.move(2, 2)
+        _frames(page)
+        assert _tip(page) is None
+        # the keyboard reaches the second label and gets the same tip
+        for _ in range(120):
+            page.keyboard.press("Tab")
+            if page.evaluate("document.activeElement === document.querySelectorAll('.legend .gut.row')[1]"):
+                break
+        else:
+            raise AssertionError("Tab never reached the second phase label")
+        _frames(page)
+        assert LONG_NAMES[1] in _tip(page), _tip(page)
+        page.keyboard.press("Escape")   # a tip is dismissed without moving the focus
+        _frames(page)
+        assert _tip(page) is None
+        page.keyboard.press("Tab")
+        _frames(page)
+        assert LONG_NAMES[1] not in (_tip(page) or "")
+        box = labels.nth(2).bounding_box()
+        page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+        _frames(page)
+        assert labels.nth(2).get_attribute("aria-pressed") == "false"
+        assert not page.errors, page.errors
+        page.close()
+    finally:
+        httpd.shutdown()
 
 
 def test_a_region_is_drawn_selected_and_deleted_in_place(browser, gui):
