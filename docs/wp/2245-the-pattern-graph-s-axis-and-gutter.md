@@ -1,6 +1,6 @@
 # WP-2245 — the Pattern graph's empty difference axis and its blank right margin
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-02 — the legend lies on the plot and the √ foot reads 0 (PR #1946); question 3, where the phase labels sit, waits on the maintainer
+Milestone: gui-overhaul · Status: 🔄 2026-12-03 — claimed by @yue-here (ghostshift runner): question 3 as ruled, the phase labels in the left margin
 Depends on: —
 Priority: P3 2026-11-24 — two defects on the graph every refinement opens on
 
