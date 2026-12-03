@@ -2113,6 +2113,8 @@ def _pawley_intensity_columns(model: CompiledModel, bases: DerivativeBases,
     pb = model.pawley
     for ip, (a, b) in enumerate(pb.phase_slices):
         r0, r1 = pb.refl_slices[ip]
+        if a == b:
+            continue      # a phase fitted from its structure owns no column (WP-2321)
         if r1 - r0 == b - a:
             for (il, k, i0, i1, omega, *_rest) in bases.entries[ip]:
                 J[i0:i1, n_table + a + k] += -sqrt_w[i0:i1] * (w_lines[il] * omega)
@@ -2123,8 +2125,8 @@ def _pawley_intensity_columns(model: CompiledModel, bases: DerivativeBases,
             J[i0:i1, n_table + col[k]] += -sqrt_w[i0:i1] * (w_lines[il] * share[k] * omega)
     if model.pawley.restraint is not None:
         # bound the write to exactly the Pawley-restraint stripe: soft-restraint
-        # rows (WP-0406) may sit below it, though Pawley + geometry restraints
-        # never coexist (restraints are Rietveld-only)
+        # rows (WP-0406) sit below it when a Rietveld phase beside a Pawley
+        # one carries restraints (WP-2321)
         n_res = model.pawley.restraint.shape[0]
         J[n_below:n_below + n_res, n_table:] = model.pawley.restraint
 
@@ -2171,7 +2173,7 @@ def _pawley_tail_pattern(model: CompiledModel) -> tuple[np.ndarray, np.ndarray]:
     pb = model.pawley
     for ip, cp in enumerate(model.phases):
         lay = cp.batch
-        if lay is None or not len(lay.i0):
+        if lay is None or not len(lay.i0) or cp.mode != "pawley":
             continue
         r0, _r1 = pb.refl_slices[ip]
         width = lay.width.astype(np.intp)
@@ -2741,7 +2743,8 @@ def _make_jacobian(model: CompiledModel, table: ParameterTable, *,
                         model, b, axial_paths[path])
                 else:
                     fd_cols.append(c)
-            elif ((dof := _STRUCTURAL_PATH.match(path)) and model.mode == "rietveld"
+            elif ((dof := _STRUCTURAL_PATH.match(path))
+                    and model.phases[int(dof.group(1))].mode == "rietveld"
                     and model.structural_grad_supported(int(dof.group(1)))
                     and _within_atom(extra, dof.group(1), dof.group(2), dof.group(3))):
                 ip, j = int(dof.group(1)), int(dof.group(2))
@@ -2756,7 +2759,8 @@ def _make_jacobian(model: CompiledModel, table: ParameterTable, *,
                     (c, _structural_df2((g_xyz if coord else g_u)[j], struct_coeffs[c])))
             elif (site_claim[c] and model.mode == "rietveld"
                     and model.structural_grad_supported(
-                        ip := int(path.split(".")[1]))):
+                        ip := int(path.split(".")[1]))
+                    and model.phases[ip].mode == "rietveld"):
                 site_pending.setdefault(ip, []).append(
                     (c, _site_df2(table, c, [path, *extra], get_struct_grads(ip),
                                   get_lj_cols())))
@@ -2767,17 +2771,20 @@ def _make_jacobian(model: CompiledModel, table: ParameterTable, *,
                 J[:n_data, c] = -sqrt_w * _moment_column(
                     model, table, get_bases(), values, c, ip, [path, *extra],
                     get_moment_grads(ip))
-            elif ((po := _PO_PATH.match(path)) and model.mode == "rietveld"
+            elif ((po := _PO_PATH.match(path))
+                    and model.phases[int(po.group(1))].mode == "rietveld"
                     and own
                     and not model.mag_split(int(po.group(1)))):
                 J[:n_data, c] = -sqrt_w * _po_column(
                     model, get_bases(), values, int(po.group(1)))
-            elif ((tex := _TEXTURE_PATH.match(path)) and model.mode == "rietveld"
+            elif ((tex := _TEXTURE_PATH.match(path))
+                    and model.phases[int(tex.group(1))].mode == "rietveld"
                     and own
                     and not model.mag_split(int(tex.group(1)))):
                 J[:n_data, c] = -sqrt_w * _texture_column(
                     model, get_bases(), values, int(tex.group(1)), path)
-            elif ((sc := _SCALE_PATH.match(path)) and model.mode == "rietveld"
+            elif ((sc := _SCALE_PATH.match(path))
+                    and model.phases[int(sc.group(1))].mode == "rietveld"
                     and own and values[path] > 0.0):
                 # exactly linear, so no perturbed ``phase_peaks``; the scale
                 # test is the 0/0 fence _scale_column's docstring names, and

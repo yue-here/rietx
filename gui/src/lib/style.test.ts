@@ -124,6 +124,9 @@ const REGISTERS: Array<[string, RegExp]> = [
   // the icon button, a kind in `gui/STYLE.md` § Components (WP-2246); the
   // rebuild draws it in `next/next.css`
   [".ib", /\.ib(?![\w-])/],
+  // the menu button, a kind since the maintainer's ruling of 2026-12-01
+  // (WP-2246); the rebuild draws it in `next/next.css`
+  [".mbtn", /\.mbtn(?![\w-])/],
 ];
 
 // `font` is the shorthand and sets a size; the long-hand paddings and corner
