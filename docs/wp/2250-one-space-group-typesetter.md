@@ -187,6 +187,17 @@ and the symbol's row at 4x below it.
     piece of italic text or as one piece per stored part. The font spaces letters inside one
     piece as print does. Between pieces it cannot, and the Judge step's stylesheet adds 0.08 em
     after each piece, so P and m stand about 1 px further apart there.
+  - *Measured* (`[dev]` venv plus playwright, macOS arm64, Python 3.12), on the merged tree:
+    vitest 1138 passed in 74 files; svelte-check 0 errors in 516 files; `test_vale`,
+    `test_help`, `test_gui_help`, `test_gui_dist`, `test_docs_consistency`, `test_manual_api`
+    and `test_gui_manual` 169 passed and 1 skipped; `test_gui_space_groups` 2 passed; every
+    `tests/*_browser.py` file 208 passed and 1 failed under `-n 4`, the failure
+    `test_structure3d_browser`'s drawing check, which passed alone (8 of 8) as in the first
+    session; ruff, `rulebook_limits` and CI's Vale steps clean (0 errors).
+
+  Next: the maintainer's answers to question 1 and to the bar and spacing; then one `.sg`
+  component and stylesheet for every place, and `mergeItalics` and the frozen test copies
+  deleted.
 
 - **2026-12-03** — The GUI now has one space-group typesetter, `typesetSpaceGroup`, and the
   second parser is gone. Every place that draws a typeset symbol draws the same pixels as
