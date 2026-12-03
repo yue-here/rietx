@@ -1,4 +1,4 @@
-"""v0.1 acceptance: Le Bail + Rietveld of NAC (Na2Ca3Al2F14) at APS 11-BM.
+"""Pawley + Rietveld of NAC (Na2Ca3Al2F14) at APS 11-BM (v0.1's acceptance ran Le Bail).
 
 Data: GSAS-II tutorials, 11BM_NAC.fxye (λ = 0.4139090 Å from 11bm_gsas.prm).
 Structure: COD 1000236 (Courbion & Ferey, 1988), cubic I2₁3, a = 10.257 Å.
@@ -39,21 +39,21 @@ def run() -> tuple[rx.PatternData, rx.Refinement, rx.RefinementResult, rx.Refine
 
     limits = (2.0, 24.0)
 
-    # --- Le Bail first: cell + profile without the structure
+    # --- Pawley first: cell + profile without the structure
     # One Refinement carries the whole session; every stage auto-commits a
     # node, so `ref.history` ends up holding both refinements and the model
     # edit between them.  Pass history="nac.jsonl" to persist it.
     ref = rx.Refinement(structure, instrument)
-    lebail = ref.fit(data, mode="lebail", two_theta_limits=limits)
-    ref.history.tag(lebail.node_id, "lebail")
-    a_lb = ref.fitted_structure.phases[0].cell.a.value
-    print(f"\nLe Bail:  status={lebail.status}  Rwp={lebail.statistics.rwp:.4f}  "
-          f"GoF={lebail.statistics.gof:.2f}  a={a_lb:.6f} A")
+    pawley = ref.fit(data, mode="pawley", two_theta_limits=limits)
+    ref.history.tag(pawley.node_id, "pawley")
+    a_pw = ref.fitted_structure.phases[0].cell.a.value
+    print(f"\nPawley:   status={pawley.status}  Rwp={pawley.statistics.rwp:.4f}  "
+          f"GoF={pawley.statistics.gof:.2f}  a={a_pw:.6f} A")
 
-    # --- Rietveld seeded with the Le Bail cell/profile
-    # The Le Bail FitReport flags unmatched observed peaks at 7.5, 12.3, 14.4
-    # and 21.3 deg — exactly the fluorite 111/220/311/422 positions at this
-    # wavelength: the classic CaF2 impurity in NAC synthesis.  Add it.
+    # --- Rietveld seeded with the Pawley cell/profile
+    # The Pawley FitReport flags unmatched observed peaks at 7.52, 12.30 and
+    # 14.43 deg, each above 100 sigma — the fluorite 111/220/311 positions at
+    # this wavelength: the classic CaF2 impurity in NAC synthesis.  Add it.
     structure2 = ref.fitted_structure.model_copy(deep=True)
     structure2.phases[0].scale.value = 1e-6
     structure2.phases.append(rx.Phase(
@@ -85,7 +85,7 @@ def run() -> tuple[rx.PatternData, rx.Refinement, rx.RefinementResult, rx.Refine
     for d in result.diagnostics:
         print(textwrap.indent(str(d), " " * 10))
 
-    return data, ref, lebail, result
+    return data, ref, pawley, result
 
 
 def main() -> None:
@@ -101,7 +101,7 @@ def main() -> None:
     print("\nRefinement history (every stage is a restorable checkpoint):")
     print(ref.history.summary())
     print(f"\nbest node by Rwp: {ref.history.best('rwp').id}")
-    print("to revisit the Le Bail state:  ref.checkout('lebail')")
+    print("to revisit the Pawley state:  ref.checkout('pawley')")
 
     try:
         result.plot(path=str(Path(__file__).parent / "nac_fit.png"),

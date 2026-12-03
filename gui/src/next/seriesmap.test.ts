@@ -76,6 +76,16 @@ describe("cells to pixels", () => {
     expect([...rowColumns(cells, 10, r, false)]).toEqual([7, 7, 7, 7, 7]);
   });
 
+  it("draws a coarser member's missing cells as gaps once zoomed past its step (task 11)", () => {
+    // a member at twice the finest step fills every other cell of the grid
+    const coarse = Float64Array.from(Array.from({ length: 10 }, (_, k) => (k % 2 ? NaN : k + 1)));
+    // unzoomed, two cells to a pixel: every pixel holds one of its counts
+    expect([...rowColumns(coarse, 0, columnRanges(tt, 10, 20, 5), false)]).toEqual([1, 3, 5, 7, 9]);
+    // zoomed to about a pixel a cell: a cell between is NaN, drawn in the ground
+    expect([...rowColumns(coarse, 0, columnRanges(tt, 10, 14, 4), false)].map(String))
+      .toEqual(["1", "NaN", "3", "5"]);   // the last pixel keeps the cell on the view's end
+  });
+
   it("averages a row across the cut's width, and takes the nearest cell at no width", () => {
     const cells = Float64Array.from([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
     expect(cutValue(cells, 0, tt, 14, 2)).toBe(3.5);     // [13, 15): 13 and 14
