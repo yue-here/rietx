@@ -178,7 +178,7 @@ The browser files skip in CI (no playwright there), so the PR quotes their local
 
 ## Handover log
 
-- **2026-12-03** — closed in PR #PRNUM (branch `close-gui-wps-2026-12-03`), by a ghostshift
+- **2026-12-03** — closed in PR #2003 (branch `close-gui-wps-2026-12-03`), by a ghostshift
   close-only runner. The fit report has its home at `/next`: a Report tab beside Console and
   History, opened by the status bar's count of findings or from the palette. Apply runs a
   suggestion's stage under its call, and the toast reports the predicted and observed Δχ² with

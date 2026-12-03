@@ -453,7 +453,7 @@ The browser files skip in CI (no playwright there), so the PR quotes their local
 
 ## Handover log
 
-- **2026-12-03** — closed in PR #PRNUM (branch `close-gui-wps-2026-12-03`), by a ghostshift
+- **2026-12-03** — closed in PR #2003 (branch `close-gui-wps-2026-12-03`), by a ghostshift
   close-only runner. The History tab at `/next` is done. A person can draw any node's curve on
   the Pattern graph and restore its values as pending edits. A details pane says why the node's
   step ended, and a diff pane lists the values that differ between two nodes. The maintainer

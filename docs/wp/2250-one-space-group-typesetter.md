@@ -162,7 +162,7 @@ and the symbol's row at 4x below it.
 
 ## Handover log
 
-- **2026-12-03 (fourth session)** — closed in PR #PRNUM (branch `close-gui-wps-2026-12-03`), by
+- **2026-12-03 (fourth session)** — closed in PR #2003 (branch `close-gui-wps-2026-12-03`), by
   a ghostshift close-only runner. The GUI draws a space-group symbol one way. One parser splits
   it into italic letters, barred rotoinversions and subscripted screw axes, and one component
   under one stylesheet draws it at every place. The maintainer's two open questions of

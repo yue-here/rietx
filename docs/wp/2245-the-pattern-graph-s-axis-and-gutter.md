@@ -184,7 +184,7 @@ WP-2216 (the Pattern graph at `/next`), WP-1461 (the chart module), WP-2243's lo
 
 ## Handover log
 
-- **2026-12-03** — closed in PR #PRNUM (branch `close-gui-wps-2026-12-03`), by a ghostshift
+- **2026-12-03** — closed in PR #2003 (branch `close-gui-wps-2026-12-03`), by a ghostshift
   close-only runner. The Pattern graph's two defects are fixed and every question they raised is
   ruled. A pane with no data labels no range, and the √ axis reads 0 at its foot. The key of
   curves sits on the plot at every width, with no gutter. Each phase's label sits in the left
