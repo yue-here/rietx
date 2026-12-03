@@ -104,7 +104,6 @@ from rietx.optimize.least_squares import (
     run_least_squares,
 )
 from rietx.params.vector import VAR_PREFIX, AffineTie, ParameterTable
-from rietx.refine import _pawley_seed_cycles
 from rietx.strategy.staged import Stage
 from tests.test_backend_shim import STATES
 from tests.test_schemas import make_lab6
@@ -1350,7 +1349,7 @@ def _state_extinction_strong():
 def _state_site_scalars():
     """Biso and occupancy columns from the structure-factor cache (WP-2314).
 
-    The analytic branch ``_site_column`` sums ∂|F|²/∂B_j and
+    The analytic branch ``_site_df2`` sums ∂|F|²/∂B_j and
     ∂|F|²/∂occ_j through C over every Biso and occupancy row one column
     moves, so its reach is new: N's Biso following C's, N's occupancy the
     remainder of C's (coefficient −1), and a named variable driving two
@@ -1374,7 +1373,7 @@ def _state_site_cross_atom():
     """Columns reaching across atoms, from the structure-factor cache
     (WP-2314 angle 4).
 
-    ``_site_column`` sums the cached ∂|F|² of every site row a column moves,
+    ``_site_df2`` sums the cached ∂|F|² of every site row a column moves,
     weighted by the row's ∂p/∂θ_c, so its reach is new: three coordinate
     DOFs carried onto a second atom (the co-sited tie), a named variable
     driving one atom's coordinate DOF and ADP DOF, and a second driving one
@@ -1396,7 +1395,7 @@ def _state_distortion_modes():
     NaTaO₃'s P4/mbm child of the cubic perovskite (one M-point mode on O2),
     stated by ``displacive_statement`` and set off its seed to 0.2 Å: an
     amplitude column reaches O2's x and y through C, and numpy takes
-    ``_site_column`` for it (WP-2314 angle 4; the peak chain before).  The
+    ``_site_df2`` for it (WP-2314 angle 4; the peak chain before).  The
     traced backends differentiate the same affine rows.
     The cell, scale and Biso free beside it.
     """
@@ -1562,8 +1561,44 @@ def _state_pawley_merged():
     return model, table, {}
 
 
+def _state_pawley_mixed():
+    """WP-2321: a Pawley phase beside a Rietveld phase.  The block owns the
+    Pawley phase's columns alone (the Rietveld phase's slices are empty), the
+    Rietveld phase keeps its scale, displacement and cell columns, and the
+    structure-free phase's Le Bail seed partitions the data net of the
+    structural phase's curve."""
+    from rietx.schemas.structure import Atom, Cell, Phase
+    from tests.test_pawley import _overlapped_lab6
+
+    structure, instrument = _overlapped_lab6(w=8e-3)
+    instrument.source.dispersion = None
+    structure.phases[0].intensities = "pawley"
+    structure.phases.append(Phase(
+        name="Si", space_group="F d -3 m", cell=Cell.cubic(5.4311, vary=True),
+        atoms=[Atom(label="Si", species="Si", x=Parameter(value=0.125),
+                    y=Parameter(value=0.125), z=Parameter(value=0.125))],
+        scale=Parameter(value=6e-4, min=0.0)))
+    grid = np.arange(20.0, 90.0, 0.05)
+    pattern = PatternData(two_theta=grid.tolist(),
+                          intensity=(50.0 + 0.0 * grid).tolist())
+    table = ParameterTable(structure, instrument)
+    table.set_vary(["*"], False)
+    for path in ("phases.0.cell.a", "phases.1.cell.a", "phases.1.scale",
+                 "phases.1.atoms.0.biso", "instrument.profile.w",
+                 "instrument.background.c0"):
+        assert table.set_vary([path], True), path
+    model = compile_model(structure, instrument, pattern, mode="rietveld",
+                          moving_paths=set(table.moving_paths),
+                          window_area_tol=WINDOW_AREA_TOL)
+    assert model.pawley.phase_slices[1][0] == model.pawley.phase_slices[1][1]
+    model.lebail_update(table.decode(table.x0()), n_cycles=3)
+    model.build_pawley_restraint()
+    return model, table, {}
+
+
 CONFIGS = {"families": _state_families,
            "pawley_merged": _state_pawley_merged,
+           "pawley_mixed": _state_pawley_mixed,
            "peak_equations": _state_peak_equations,
            "peak_equations_wavelength": _state_peak_equations_wavelength,
            "distortion_modes": _state_distortion_modes,
@@ -1654,6 +1689,7 @@ CONFIG_PARAMS = [
     _config("toy_lebail"),
     _config("toy_pawley"),
     _config("pawley_merged"),
+    _config("pawley_mixed"),
     _config("toy_rich"),
     _config("toy_restraints"),
     _config("toy_capillary"),
@@ -2143,10 +2179,8 @@ def _multi_state(mode: str = "rietveld"):
                                           data, mtable.tables, strict=True)]
         theta = mtable.x0()
         if mode == "pawley":
-            # the joint runner's seed (``multi._seed_joint_pawley``)
-            for m, t in zip(models, mtable.tables, strict=True):
-                m.lebail_update(t.decode(t.x0()),
-                                n_cycles=_pawley_seed_cycles(Stage("seed", [])))
+            # the joint runner's first stage (``multi._seed_joint_pawley``)
+            for m in models:
                 m.build_pawley_restraint()
             theta = np.concatenate([theta, *[m.pawley_x0() for m in models]])
         labels = list(mtable.free_paths) + _joint_aux_paths(models)
@@ -2296,10 +2330,8 @@ def _stage_boundaries(data, structure, instrument, stages, *, mode="rietveld",
         fresh = compile_model(structure, instrument, data, mode=mode,
                               moving_paths=set(table.moving_paths),
                               window_area_tol=WINDOW_AREA_TOL)
-        carried = False
         if model is not None and mode in ("lebail", "pawley"):
             _carry_lebail(model, fresh)
-            carried = True
         if mode == "pawley":
             fresh.build_pawley_restraint()
 
@@ -2336,10 +2368,6 @@ def _stage_boundaries(data, structure, instrument, stages, *, mode="rietveld",
         if mode == "lebail":
             model.lebail_update(table.decode(table.x0()),
                                 n_cycles=stage.lebail_cycles, tol=stage.lebail_tol)
-        elif mode == "pawley" and not carried:
-            model.lebail_update(table.decode(table.x0()),
-                                n_cycles=_pawley_seed_cycles(stage))
-            model.build_pawley_restraint()
 
         before = _frozen_signature(model)
         outcome = run_least_squares(model, table, max_iter=stage.max_iter)
@@ -2478,7 +2506,7 @@ FD_ESD_RATIO_BAR = 0.01
 #: configs whose every column is exact, so no column takes a finite difference.
 #: ``extra_components`` joined when the hump's columns became the closed form
 #: (WP-2116): its other columns are a phase scale and background coefficients.
-#: ``site_cross_atom`` frees only site columns, every one ``_site_column``'s
+#: ``site_cross_atom`` frees only site columns, every one ``_site_df2``'s
 #: since WP-2314 angle 4.
 #: Listed rather than skipped, so a column that falls back to FD here fails.
 NO_FD_CONFIGS = frozenset({"extra_components", "site_cross_atom"})

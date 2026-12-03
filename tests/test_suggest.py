@@ -390,6 +390,23 @@ def test_injected_zero_shift_ranks_top_as_its_honest_tie(truth):
     assert top.gain > 100 * res.noise_floor  # ~4 orders above a converged state
 
 
+def test_a_cold_pawley_probe_partitions_before_it_scores(truth):
+    """WP-2062: a Pawley *fit* starts its intensities flat and solves them,
+    but ``suggest`` solves nothing.  Before any Pawley fit its probe has no
+    intensities to carry, so it partitions the data as the Le Bail probe
+    does.  Scored at the flat start instead, the 0.02° zero shift's column
+    is drawn on equal-height peaks and χ²_red, which sets the noise floor,
+    rises many times over (9x on FAP, 14x on NAC, where the list came back
+    empty and read as a converged fit)."""
+    r, data = _refinement(truth, free=("instrument.background.*",))
+    r.instrument.zero_shift.value = 0.02
+    res = r.suggest(data, mode="pawley", exclude=["instrument.geometry.axial_*"])
+    assert res.groups, res.summary
+    assert {m.path for m in res.groups[0].members} == {
+        "instrument.zero_shift", "instrument.geometry.sample_displacement"}
+    assert res.chi2_red < 1e3
+
+
 def test_zero_shift_layer2_agreement_recorded(truth):
     """The FitReport's refine_zero_shift action lands on the candidate — and
     every recorded kind is in the Layer-2 vocabulary: ``action_kind`` is a

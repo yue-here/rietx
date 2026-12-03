@@ -172,6 +172,7 @@ IUCr
 Jacobian
 Jacobians
 Jmol
+Jorgensen
 Jupyter
 JupyterLab
 Kapton
@@ -316,6 +317,7 @@ Rp
 Rwp
 SARAh
 [sS]calings
+Scarlett
 [sS]catterer
 [sS]catterers
 Scherrer

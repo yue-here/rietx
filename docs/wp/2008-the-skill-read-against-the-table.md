@@ -106,6 +106,15 @@ and goes through the harness.
 
 ### Inherited
 
+- **From WP-2062 (2026-11-30): Yue ruled that the skill gives directions, without the
+  supporting evidence, and asked whether it can be trimmed further in general.** Verbatim: "Can't
+  we just put the directions in the skill without loads of unused supporting evidence (this is
+  also a general point—can we trim the skill more)?" WP-2062 applied it to the sections it
+  touched (SKILL.md §2, judging.md §2, series.md's Pawley chain row). The rest of the skill is
+  this WP's. The ruling reads against root CLAUDE.md's rule that a reference written from runs
+  tags every row `(Measured: …)`: a trimmed row may keep a short source tag in place of its
+  numbers. Settling how the two fit is the first act here.
+
 - **From WP-2003 (2026-11-02, fifth session, PR #1310): three more series verdicts gone from
   the default, their skill lines renamed and owed a read.** `SEQUENTIAL_RWP_OUTLIER` and the
   default Rwp fence are gone (batch C1): `reseed_factor` is the caller's (`None`), and the ratio
