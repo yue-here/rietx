@@ -1,6 +1,6 @@
 # WP-2250 — one space-group typesetter: `lib/spacegroup.ts:typesetSpaceGroup` for every caller
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-03 — one typesetter for every place (PR #1971); questions 2 and 3 ruled and drawn, question 1 and the bar and spacing wait on the maintainer
+Milestone: gui-overhaul · Status: 🔄 2026-12-03 — every task landed in PR #1971; Yue ruled all three questions on 2026-12-03 and one component draws every place
 Depends on: —
 Priority: P4 2026-12-02 — bookkeeping: a second parser of one symbol grammar, whose absence changes no number and no decision; owed by the milestone record
 
@@ -98,11 +98,9 @@ No flag, threshold or automatic action. The change is a refactor of display code
 
 - Settling the three disagreements above. They are visual questions, which go to the
   maintainer (gui/STYLE.md), and each place keeps its drawing until he rules.
-- One `.sg` stylesheet, or one Svelte component drawing every typeset symbol. Both follow from
-  his ruling, since today the four sheets draw differently.
 - Typesetting the plain-text symbols listed above.
-- The Judge step's en dash for an extinction symbol's `-` position, which belongs to the
-  extinction symbol and not to the space group.
+- Changing the Judge step's en dash for an extinction symbol's `-` position. The typesetter
+  now draws it, so the Judge step can call the one component, but it draws as before.
 
 ## Tasks
 
@@ -119,6 +117,10 @@ No flag, threshold or automatic action. The change is a refactor of display code
 - [x] The milestone record's owed item is rewritten to the three questions, which are recorded
   below.
 - [x] Skill: none. No agent driving rietx reads the GUI's typesetting.
+- [x] Apply the rulings of 2026-12-03 (§ Questions): one italic run everywhere, and today's
+  Parameters header's sheet for every place. `SpaceGroup.svelte` draws all five places and
+  app.css's `.sg` is the one sheet; `mergeItalics`, the three component sheets and the frozen
+  test copies are deleted; the milestone's owed item is closed.
 
 ## Acceptance
 
@@ -136,9 +138,8 @@ The maintainer's typesetting rulings of 2026-11-06 to 11-08, restated in WP-2126
 
 ## Questions for the maintainer
 
-Questions 2 and 3 were ruled on 2026-12-03 (§ Handover log); question 1 is rewritten on the
-review page. Three visual questions, each sent by the rule that visual questions go to the maintainer
-(gui/STYLE.md). Nothing waits on them: each place draws as it did. The pictures are in
+All three were ruled on 2026-12-03 (§ Handover log), and the build draws the rulings. Three visual questions, each sent by the rule that visual questions go to the maintainer
+(gui/STYLE.md). The pictures are in
 [2250-screenshots/](2250-screenshots/): each is the whole window with the symbol boxed in red,
 and the symbol's row at 4x below it.
 
@@ -161,6 +162,36 @@ and the symbol's row at 4x below it.
    needs your pick of the bar and the spacing from the pictures above. *No lean.*
 
 ## Handover log
+
+- **2026-12-03 (third session)** — the maintainer's rulings are built: one component draws a
+  symbol at every place, under one stylesheet. The review page shows each place before and after.
+  - *Ruled by the maintainer, 2026-12-03*, relayed by the shift lead: "fine", to the review
+    page's two open leans. Read as: question 1 is A, one italic run everywhere; and every place
+    takes today's Parameters header's overline bar and 0.015 em letter spacing.
+  - *Done.* `SpaceGroup.svelte` draws the start screens, the New project dialog, both
+    Parameters headers and the Judge step (the Judge step's `sg` snippet and the headers'
+    inline loops are gone). app.css's `.sg` is the one sheet; the three component sheets are
+    deleted. `typesetSpaceGroup` always merges italics, draws an extinction symbol's lone `-` as a
+    `dash` token, and trims the setting; `mergeItalics`, `test-SpaceGroupOld.svelte` and the
+    frozen copies in both vitests are deleted. The vitests now check the corpus for lost
+    characters, split italic runs and spaces, and pin the markup. The milestone's owed item is
+    closed. Merged `origin/main`: the `/next` header's `.bt .sg` and `.bt .muted` take main's
+    WP-2246 values (`var(--text)`, `--s3`), since that WP's ruling put the header's sizes on
+    the scale; the dist is main's side, rebuilt.
+  - *Settled by Claude, each under the ruling it applies.* (1) The one sheet is today's
+    header's whole sheet, so it also carries the header's 0.08 em room after an italic and its
+    `--text-xs` subscript; the ruling named the header as the look. (2) The headers lose the
+    start screen's drawn bar and its 0.04 em side margins, which reached them from the global
+    sheet under their own overline: a barred symbol is 1 px narrower in each header. Keeping
+    both bars was the other option. (3) The `/next` header keeps main's `--s3` gaps rather than
+    the previous round's 9 px and 7 px margins. Measured on the drawn letters it stands at 8 px
+    and 10 px on LaB₆, the same as today's header, which the maintainer named the best spaced.
+  - *Measured*, scale-1 element shots, old build against new (`after/` against `before/` in the
+    runner's scratch): start screens and New project 1 to 2 px wider per symbol; headers 1 px
+    narrower on a barred symbol and unchanged without one; Judge step 1 to 2 px narrower where
+    letters merged, and the screw subscripts redrawn smaller. A missing bar in one element crop
+    of the `/next` start screen was the crop: the overline sits on the element box's top edge,
+    and a probe of the whole row at device scale 1 and 4 draws it, clipped or not.
 
 - **2026-12-03 (second session)** — the maintainer's rulings on questions 2 and 3 are drawn, and
   question 1 is rewritten in plain words with a picture of each option.

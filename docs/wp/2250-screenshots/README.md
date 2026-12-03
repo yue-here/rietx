@@ -1,12 +1,113 @@
 # WP-2250 — how each place draws a space-group symbol
 
-The GUI draws a typeset space-group symbol at six places: the start screen and the New project
-dialog (today's GUI and `/next`), both Parameters headers, and the Judge step's extinction list
-at `/next`. This WP gave them one typesetter. You ruled questions 2 and 3 on 2026-12-03, and
-this branch now draws them. Question 1 is open, rewritten below. Synthetic LaB₆ and the GUI
-tests' public structures, 1300 px wide, device scale 2, from this branch's build.
+The GUI draws a typeset space-group symbol at six places: the start screen (today's GUI and
+`/next`), the New project dialog, both Parameters headers, and the Judge step's extinction list at
+`/next`. Since this round one component draws all of them, under one stylesheet. Synthetic LaB₆
+and the GUI tests' public structures, 1300 px wide, device scale 2, from this branch's build.
+Local file paths are painted over in the ground colour.
 
 ## What to decide
+
+Nothing. You answered "fine" on 2026-12-03 to both open leans, read as follows.
+
+1. **Ruled A: a symbol's neighbouring letters are one piece of italic text, everywhere.** The
+   start screen, the New project dialog and the Judge step now set P and m in Pm3̄m as the
+   Parameters headers did.
+2. *(Ruled earlier the same day: the setting is small in the serif face.)*
+3. **Ruled: every place takes today's Parameters header's look.** That is an overline bar over a
+   rotoinversion's digit and letters set 0.015 of the type size apart. It also brings the
+   header's room after an italic letter (0.08 of the type size) and its subscript size (10.5 px).
+
+Two things changed in the headers themselves, because one stylesheet now draws every place:
+
+- The start screen's stylesheet also reached both headers, and drew a second, thinner bar under
+  the overline and 0.5 px of room either side of the barred digit. Both are gone. A barred symbol
+  is 1 px narrower in each header. A symbol with no bar draws the same pixels as before.
+- The `/next` header takes main's spacing from WP-2246 (the merge from main): one step of space,
+  8 px, before the symbol and before the system word. Measured on the drawn letters, the name
+  stands 8 px from the symbol and the symbol 10 px from the system word, on LaB₆. Today's header
+  measures the same, 8 px and 10 px. The 2 px are the symbol's own room after its last italic
+  letter. The previous round's 9 px and 9 px came from margins in pixels, off the spacing scale,
+  and main's ruling on that header replaced them.
+
+## Before and after, light theme
+
+What a user sees change: the start screen and the New project dialog draw the bar as an overline
+and set each symbol 1 to 2 px wider. The Judge step sets letters as one piece, so P and m stand
+about 1 px closer, and a screw axis's subscript is about 1 px smaller.
+
+**Start screen, `/next`**
+
+| | |
+|---|---|
+| Before | <img src="r3-start-next-before.png" width="546"> |
+| After | <img src="r3-start-next-after.png" width="553"> |
+
+**Start screen, today**
+
+| | |
+|---|---|
+| Before | <img src="r3-start-today-before.png" width="521"> |
+| After | <img src="r3-start-today-after.png" width="528"> |
+
+**New project dialog, today**
+
+| | |
+|---|---|
+| Before | <img src="r3-newproject-today-before.png" width="533"> |
+| After | <img src="r3-newproject-today-after.png" width="533"> |
+
+**Parameters header, today**
+
+| | |
+|---|---|
+| Before | <img src="r3-params-today-before.png" width="237"> |
+| After | <img src="r3-params-today-after.png" width="236"> |
+
+**Parameters header, `/next`**
+
+| | |
+|---|---|
+| Before | <img src="r3-params-next-before.png" width="187"> |
+| After | <img src="r3-params-next-after.png" width="186"> |
+
+**Judge step, `/next`**
+
+| | |
+|---|---|
+| Before | <img src="r3-judge-next-before.png" width="399"> |
+| After | <img src="r3-judge-next-after.png" width="394"> |
+
+<details>
+<summary>Dark theme, and whole windows with each region boxed</summary>
+
+Dark theme, after:
+
+| Start, `/next` | Start, today | New project |
+|---|---|---|
+| <img src="r3-start-next-after-dark.png" width="260"> | <img src="r3-start-today-after-dark.png" width="260"> | <img src="r3-newproject-today-after-dark.png" width="260"> |
+
+| Header, today | Header, `/next` | Judge step |
+|---|---|---|
+| <img src="r3-params-today-after-dark.png" width="260"> | <img src="r3-params-next-after-dark.png" width="260"> | <img src="r3-judge-next-after-dark.png" width="260"> |
+
+Whole windows, light:
+
+| Before | After |
+|---|---|
+| <img src="r3-window-start-next-before.png" width="420"> | <img src="r3-window-start-next-after.png" width="420"> |
+| <img src="r3-window-start-today-before.png" width="420"> | <img src="r3-window-start-today-after.png" width="420"> |
+| <img src="r3-window-newproject-today-before.png" width="420"> | <img src="r3-window-newproject-today-after.png" width="420"> |
+| <img src="r3-window-params-today-before.png" width="420"> | <img src="r3-window-params-today-after.png" width="420"> |
+| <img src="r3-window-params-next-before.png" width="420"> | <img src="r3-window-params-next-after.png" width="420"> |
+| <img src="r3-window-judge-next-before.png" width="420"> | <img src="r3-window-judge-next-after.png" width="420"> |
+
+</details>
+
+<details>
+<summary>Earlier rounds</summary>
+
+### The second round's questions, as you saw them
 
 1. **Are a symbol's neighbouring letters drawn as one piece of text, or one piece per letter?**
    A symbol such as Pm3̄m is stored as `P m -3 m`, with a space between its parts. The GUI drops
@@ -85,5 +186,7 @@ Where field.
 | <img src="q1-start-next.png" width="420"> | <img src="q1-newproject-today.png" width="420"> |
 | <img src="q1-judge-next.png" width="420"> | <img src="q2-header-next.png" width="420"> |
 | <img src="q2-start-next.png" width="420"> | |
+
+</details>
 
 </details>
