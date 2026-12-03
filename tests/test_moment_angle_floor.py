@@ -69,11 +69,27 @@ def _arm(exact: bool, floor: list | None = None):
         LS._moment_angle_on_floor = real_floor
 
 
+def _summary(result, floor: list[bool]) -> dict:
+    rows = {p.path: p for p in result.parameters}
+    st = result.statistics
+    return {"chi2r": st.chi2, "dof": st.n_points - st.n_free_parameters,
+            "zeroed": frozenset(q for t in (result.stages[-1].moment_angle_tests or [])
+                                if t.zeroed for q in t.paths),
+            "floor": (sum(floor), len(floor)),
+            "angles": {p.split(".", 2)[2]: rows[p].value for p in rows
+                       if p.endswith((".moment.dof1", ".moment.dof2"))},
+            "stages": [f"{s.name} {s.status}/{s.termination} nfev {s.n_iterations}"
+                       for s in result.stages]}, rows
+
+
 def _fit(seed: int, *, exact: bool, tilt2: float | None, truth1=(3.5, 0.0, 0.0),
-         profile: bool = False, plan: rx.RefinementPlan | None = None) -> dict:
+         profile: bool = False, plan: rx.RefinementPlan | None = None,
+         refit_fd: bool = False) -> dict:
     """Mn1 at ``truth1`` (``_vec`` arguments), Mn2 at 0.7 μ_B tilted ``tilt2``
     from **a** (``None``: one site); the start on **a** exactly.  ``plan``
-    defaults to the solve's (``S._plan()``)."""
+    defaults to the solve's (``S._plan()``).  ``refit_fd`` refits the same
+    refinement once more in the forward-difference arm, from this fit's stop,
+    and returns that fit under ``"refit"``."""
     T, mag = S._solve(), S._magnetic()
     instrument = T.neutron()
     m2 = None if tilt2 is None else Moment.from_values(S._vec(TRUE_MOD2, tilt2), "Mn3+")
@@ -84,24 +100,18 @@ def _fit(seed: int, *, exact: bool, tilt2: float | None, truth1=(3.5, 0.0, 0.0),
         m2=(None if tilt2 is None
             else Moment.from_values((0.75, 0.0, 0.0), "Mn3+", vary=True)),
         magnetic=mag)
+    plan = S._plan() if plan is None else plan
     floor: list[bool] = []
     with _arm(exact, floor):
         ref = rx.Refinement(rx.Structure(phases=[start]), instrument)
         ref._auto_intervals = False
-        result = ref.fit(data, plan=S._plan() if plan is None else plan,
-                         telemetry=False)
+        result = ref.fit(data, plan=plan, telemetry=False)
         interval = ref.profile_interval(data, MOD2) if profile else None
-    rows = {p.path: p for p in result.parameters}
-    st = result.statistics
-    out = {"chi2r": st.chi2, "dof": st.n_points - st.n_free_parameters,
-           "zeroed": frozenset(q for t in (result.stages[-1].moment_angle_tests or [])
-                               if t.zeroed for q in t.paths),
-           "interval": interval,
-           "floor": (sum(floor), len(floor)),
-           "angles": {p.split(".", 2)[2]: rows[p].value for p in rows
-                      if p.endswith((".moment.dof1", ".moment.dof2"))},
-           "stages": [f"{s.name} {s.status}/{s.termination} nfev {s.n_iterations}"
-                      for s in result.stages]}
+    out, rows = _summary(result, floor)
+    out["interval"] = interval
+    if refit_fd:
+        with _arm(False, []):
+            out["refit"] = _summary(ref.fit(data, plan=plan, telemetry=False), [])[0]
     if tilt2 is not None:
         out["m2"], out["s2"] = rows[MOD2].value, rows[MOD2].stderr
     return out
@@ -249,34 +259,41 @@ def _deep_line(name: str, fit: dict) -> str:
 def test_a_deep_start_reaches_the_forward_difference_s_chi2(kind, angle):
     """WP-2068's six starts: one site, truth 3.5 μ_B tilted towards **c** or
     turned towards **b** by ``angle``, noise seed 2, the start on **a**, where
-    the direction is a deep maximum along the angle.  Every one reaches the
-    forward-difference fit's χ² to 1e-6 relative.
+    the direction is a deep maximum along the angle.  From each rule-arm
+    stop, a forward-difference refit of the same refinement goes no more than
+    1e-6 relative lower in χ².
 
     The deep starts stop before the plan's last stage, which frees the cell,
-    zero, Biso and profile.  On one CI job (py3.14, 2026-11-20) the reference
-    arm's full-plan stop moved, and on a run of the same tree on 2026-11-24 it
-    did not; that job printed only the final χ², so the stage it moved in is
-    not recorded.  The angles leave the symmetric start in the moment stage,
-    which this row keeps.
+    zero, Biso and profile; the angles leave the symmetric start in the
+    moment stage, which this row keeps.  The row compared the rule arm with
+    an independent forward-difference fit until Linux py3.11 (CI,
+    2026-12-03) put that fit 3.5e-6 above its own usual stop at azimuth 0.8,
+    with the rule arm at its usual 1.031835078709: the bar was sensing where
+    the reference stopped.  Refitting from the rule's stop asks only what the
+    row is for, whether the rule stopped short of a point the forward
+    difference reaches (D72's fallback, ruled 2026-11-25).  One-sided,
+    because a refit that stops above its start cannot show the rule short.
 
-    Measured 2026-11-24 (darwin/arm64): the six agree to 8.1e-11 relative,
-    the azimuth starts taking 3-12 of 30-46 angle-column builds by forward
-    difference and the tilt starts 2.  With that fallback removed, the 0.2 rad
-    tilt stops at χ²_red 1.0302671 against 1.0302484 (1.8e-5 relative, 18
-    times the bar), so the bar separates the rule from the exact columns
-    alone.  On the full plan (2026-11-20) the six agreed to 2e-10 and that
-    tilt missed by 2.5e-4.  Two-stage χ²_red, forward-difference arm
-    (2026-11-24, darwin/arm64): tilt 0.05, 0.2, 0.8: 1.0303014985,
-    1.0302483725, 1.0305123421; azimuth 0.05, 0.2, 0.8: 1.0316700102,
-    1.0316429014, 1.0318350780.
+    Measured 2026-12-03 (darwin/arm64 py3.12, Linux/x86-64 py3.11 and 3.14):
+    the refit goes lower by at most 4.5e-11 and ends up to 2.1e-7 above.
+    With the floor's fallback removed (exact columns alone) the refit goes
+    2.59e-3 lower at the 0.2 rad tilt on all three, 2600 times the bar, and
+    more than the bar lower at four or five of the six starts, so the bar
+    separates the rule from the exact columns alone.  Rule-arm χ²_red (Linux
+    py3.11; darwin within 2e-7 relative): tilt 0.05, 0.2, 0.8:
+    1.030302990693, 1.030250264011, 1.030515137711; azimuth 0.05, 0.2, 0.8:
+    1.031670031653, 1.031643262328, 1.031835078709.
     """
     truth = (3.5, angle) if kind == "tilt" else (3.5, 0.0, angle)
-    exact = _fit(2, exact=True, tilt2=None, truth1=truth, plan=_deep_plan())
-    fd = _fit(2, exact=False, tilt2=None, truth1=truth, plan=_deep_plan())
-    rel = abs(exact["chi2r"] - fd["chi2r"]) / fd["chi2r"]
+    exact = _fit(2, exact=True, tilt2=None, truth1=truth, plan=_deep_plan(),
+                 refit_fd=True)
+    fd = exact["refit"]
+    lower = (exact["chi2r"] - fd["chi2r"]) / exact["chi2r"]
     message = "\n".join([
-        f"{kind} {angle}: relative difference {rel:.1e} (bar 1e-6)",
-        _deep_line("rule", exact), _deep_line("forward difference", fd),
+        f"{kind} {angle}: the forward difference from the rule's stop goes "
+        f"{lower:.1e} lower (bar 1e-6)",
+        _deep_line("rule", exact),
+        _deep_line("forward difference from the rule's stop", fd),
         _machine()])
     print(message)
-    assert rel < 1e-6, message
+    assert lower < 1e-6, message
