@@ -1,6 +1,6 @@
 # WP-2249 — the Judge step prints caveats and engines in words, from `rietx.help`
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-02 — every task landed in PR #1970; three candidate words and two of the prototype's wait on Yue's look
+Milestone: gui-overhaul · Status: 🔄 2026-12-03 — every task landed in PR #1970; Yue ruled the five words on 2026-12-03 and the build carries them
 Depends on: —
 Priority: P3 2026-12-02 — a view over what the fit already knows: the code words are readable to an expert, and the manual's table translates them
 
@@ -28,7 +28,7 @@ class one step earlier.
 
 **The words.** The design prototype words all fourteen caveats (`IndexCaveat` in
 `schemas/indexing.py`) and all three registered engines. Each is taken as written, with three
-exceptions, each awaiting Yue's look. The prototype gives `indexed_fraction_low` and
+exceptions, each ruled by Yue on 2026-12-03. The prototype gives `indexed_fraction_low` and
 `indexed_lines_low` the same words, "explains too few lines". The first refutes a cell and the
 second only caps its grade, so one wording would hide which of the two fired. The prototype's two
 "Le Bail" words name a mode, and the check is a Pawley fit by default since WP-2011. The Judge
@@ -41,15 +41,15 @@ Bail" under it contradicts the heading. The candidates say "whole-pattern" inste
 | `geometric_ambiguity` | another cell fits as well | prototype |
 | `fom_panel_disagrees` | figures of merit disagree | prototype |
 | `fom_panel_reduced` | too few lines for the usual figures | prototype |
-| `not_validated` | not checked by a whole-pattern fit | **candidate, awaiting Yue's look**: the prototype's "Le Bail" made mode-neutral, since the check is a Pawley fit by default (WP-2011) |
-| `validation_failed` | whole-pattern check failed | **candidate, awaiting Yue's look**: the prototype's "Le Bail" made mode-neutral, since the check is a Pawley fit by default (WP-2011) |
+| `not_validated` | not checked by a whole-pattern fit | ruled by Yue 2026-12-03 (A): the prototype's "Le Bail" made mode-neutral, since the check is a Pawley fit by default (WP-2011) |
+| `validation_failed` | whole-pattern check failed | ruled by Yue 2026-12-03 (A): the prototype's "Le Bail" made mode-neutral, since the check is a Pawley fit by default (WP-2011) |
 | `predicted_but_absent` | predicts lines the data lack | prototype |
-| `indexed_fraction_low` | explains too little intensity | **candidate, awaiting Yue's look** |
+| `indexed_fraction_low` | explains too little intensity | ruled by Yue 2026-12-03 (A) |
 | `indexed_lines_low` | explains too few lines | prototype |
 | `search_incomplete` | search stopped early | prototype |
-| `shift_allowance_assumed` | zero shift assumed | prototype |
+| `shift_allowance_assumed` | zero shift not measured | ruled by Yue 2026-12-03 (B) |
 | `bravais_ambiguous` | lattice symmetry unclear | prototype |
-| `volume_unphysical` | volume the data cannot support | prototype |
+| `volume_unphysical` | implausible volume | ruled by Yue 2026-12-03 (B) |
 | `supercell_refuted` | a smaller cell explains it | prototype |
 | `dichotomy` | dichotomy | prototype |
 | `svd` | SVD | prototype |
@@ -111,6 +111,25 @@ The design prototype's caveat and engine words (the GUI workshop, round 11). The
 table, `docs/docs/reference/indexing.md` § The confidence gate.
 
 ## Handover log
+
+### 2026-12-03 (fourth session) — Yue's rulings on the five words applied
+
+- *Ruled by Yue, 2026-12-03,* on the review page's five questions: "1. A, 2. A, 3. A, 4. B, 5. B".
+  The build carried A everywhere, so two labels changed in `src/rietx/help.py`:
+  `shift_allowance_assumed` now reads "zero shift not measured" and `volume_unphysical` reads
+  "implausible volume". The table in § Context records each ruling.
+- *Yue's question on 5:* "what does implausible mean here, though?" The caveat claims the cell
+  volume is under 15 Å³ (`engines.DEFAULT_MIN_VOLUME`, less room than one atom needs) or over
+  1.5 times Smith's (1977) estimate of the largest cell that could produce only the observed
+  lines down to the N-th line's d-spacing (`VOLUME_ENVELOPE_SLACK` × `quality.volume_envelope`,
+  N at most 20). The upper bound reads the observed line list, so the review page's "the test uses
+  neither the data nor the fit" was too strong: it reads no intensity and no fit, but it does read
+  the line positions. "volume out of range" names the same test with no judgement in it, and is
+  offered to Yue as a proposal; the build keeps Yue's pick.
+- *Done.* Merged `origin/main` and rebuilt the dist. The review page records the rulings. Its
+  pictures are unchanged, since the synthetic LaB₆ run raises neither caveat.
+
+Next: Yue's word on "volume out of range" against "implausible volume"; then close the WP.
 
 ### 2026-12-03 (third session) — main merged, the accept list regenerated, the review page
 

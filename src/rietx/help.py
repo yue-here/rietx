@@ -1884,8 +1884,8 @@ INDEXING_CAVEAT_HELP: dict[str, HelpEntry] = {
         anchor=_CONFIDENCE_GATE,
     ),
     "shift_allowance_assumed": HelpEntry(
-        title="Zero shift assumed",
-        label="zero shift assumed",
+        title="Zero shift not measured",
+        label="zero shift not measured",
         description=(
             "The zero shift was not measured, so the matching window was widened by "
             "an assumed allowance, and a cell found inside it may have absorbed the "
@@ -1903,8 +1903,8 @@ INDEXING_CAVEAT_HELP: dict[str, HelpEntry] = {
         anchor=_CONFIDENCE_GATE,
     ),
     "volume_unphysical": HelpEntry(
-        title="Volume the data cannot support",
-        label="volume the data cannot support",
+        title="Implausible volume",
+        label="implausible volume",
         description=(
             "The cell volume is below the smallest any cell can have, or above the "
             "envelope the search prunes at for its crystal system. It refutes the "

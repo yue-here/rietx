@@ -60,7 +60,8 @@ WP's § Context.
    |---|---|
    | volume the data cannot support | implausible volume |
 
-The build carries A in every question.
+**Ruled by Yue, 2026-12-03:** 1 A, 2 A, 3 A, 4 B, 5 B. The build carries those picks. The pictures
+are unchanged, since the LaB₆ run raises none of the five caveats.
 
 <details>
 <summary>Dark theme and whole windows</summary>
