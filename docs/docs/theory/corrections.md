@@ -520,6 +520,8 @@ flight-time bank: this is the one λ-dependent correction that needed no new
 physics at all. λ enters only through $(\lambda/V)^2$, so the same function
 takes an array of per-reflection wavelengths where the constant-wavelength
 model passes one scalar per emission line, and $2\theta$ is the bank's, fixed.
+A bank is always neutron, so $X_{\mathrm{pol}}$ is the neutron 0.01 of
+{eq}`corr-sabine-xpol`, with no polarisation factor.
 
 What changes is that the correction now has a *trend across the histogram*
 where a scan sees one wavelength. $x \propto |F|^2\lambda^2$, so at fixed
@@ -530,20 +532,13 @@ multiplies beside it. On a fixed-angle bank long λ means long $d$, so
 extinction takes intensity out of the same end absorption does and the opposite
 end the Debye-Waller factor does.
 
-Measured on a synthetic Si bank generated with $\mathrm{ext} = 100$ ($E$ from
-0.60 to 1.00 across the window) and refined both ways: with the coefficient
-free, $R_{wp} = 0.0021$, $\mathrm{ext} = 99.8(1)$ and $B_{\text{iso}} =
-0.4989(5)$ against a generating 0.5; with it held at zero, $R_{wp} = 0.0951$
-and $B_{\text{iso}} = -0.164(28)$, negative, which is the classic signature
-this section opens with.
-
-```{note}
-$\mathrm{ext}$ is four orders larger on a neutron phase than the 0.004-2 a
-constant-wavelength X-ray fit uses, and that is a **unit** statement: $x$
-carries $|F|^2$, which is in fm² for a neutron and electrons² for an X-ray.
-Compare an extinction coefficient only against another fit of the same
-radiation.
-```
+Measured on a synthetic Si bank at $2\theta = 90°$ generated with
+$\mathrm{ext} = 400$, a 20 µm block ($E$ from 0.59 to 1.00 across the window),
+and refined both ways: with the coefficient free, $R_{wp} = 0.0021$,
+$\mathrm{ext} = 399.3(4)$ and $B_{\text{iso}} = 0.4989(5)$ against a
+generating 0.5; with it held at zero, $R_{wp} = 0.0955$ and
+$B_{\text{iso}} = -0.166(28)$, negative, which is the classic signature this
+section opens with.
 
 ## Preferred orientation (March-Dollase)
 

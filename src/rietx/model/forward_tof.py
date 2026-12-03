@@ -70,7 +70,8 @@ along the bank here, because λ is a property of the channel:
   grain; Sabine, Von Dreele & Jørgensen 1988), whose variable carries λ² and so runs as
   λ⁴-ish across the bank.  Also per reflection, through exactly the
   constant-wavelength :func:`~rietx.model.extinction.sabine_extinction` with an
-  array of wavelengths where a scalar used to go.
+  array of wavelengths where a scalar used to go, called with ``neutron=True``
+  (a flight-time bank is always neutron: |F|² in fm², no polarisation factor).
 
 Absorption is **computed from the composition and the declared radius, and is
 not a refinable parameter in this build**.  That is rietx's choice, not the
@@ -889,6 +890,9 @@ class CompiledTOFModel:
                 # Sabine's (primary, within a grain) extinction, per reflection at **its own**
                 # wavelength — the constant-wavelength function unchanged, with
                 # an array of λ where a scalar per emission line used to go.
+                # ``neutron=True`` always: a flight-time bank is a neutron
+                # bank, so |F|² is in fm² and x takes the 0.01 prefactor with
+                # no polarisation factor, as ``tof_spectrum.sabine_x`` does.
                 # The λ dependence is real and steep: x carries (λ/V)², and the
                 # angular factor is the bank's, fixed, so E runs monotonically
                 # across the histogram in a way a single-wavelength scan never
@@ -898,7 +902,7 @@ class CompiledTOFModel:
                 intensity = intensity * sabine_extinction(
                     f2, self.wavelength_of(d), cell_volume(*cell),
                     self.two_theta_bank_deg,
-                    values[f"phases.{ip}.extinction"])
+                    values[f"phases.{ip}.extinction"], neutron=True)
         return [(pos, alpha, beta, sigma, gamma, intensity)]
 
     def _site_values(self, ip: int, values: dict[str, float], cell: tuple):

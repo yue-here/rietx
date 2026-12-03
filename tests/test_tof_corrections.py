@@ -650,14 +650,15 @@ def test_a_bank_outside_the_rouse_domain_warns_at_the_long_wavelength_end():
 
 
 # ---------------------------------------------------- extinction per reflection
-#: The extinction coefficient the arm below uses.  Larger than the 0.004-2.0 of
-#: the constant-wavelength tests by four orders, and that is a **unit**
-#: statement rather than a physical one: Sabine's x carries |F|², and a neutron
-#: |F|² is in fm² where an X-ray one is in electrons², so the same physical
-#: amount of extinction is a different number in ``phases.*.extinction``.  At
-#: this value E runs 0.60 to 1.00 across the bank, which is what makes the
-#: control below able to fail.
-TOF_EXT = 100.0
+#: The extinction coefficient the arm below uses: D², the squared block size in
+#: µm², which is the same quantity for neutrons and X-rays (#1906), so 400 is a
+#: 20 µm block.  It is chosen for what it does here: on the 90° bank, E runs
+#: 0.59 to 1.00 across silicon's reflections (λ 0.91 to 4.43 Å), a real λ trend,
+#: which is what makes the controls below able to fail.  Before #1906 this arm
+#: applied the X-ray prefactor, 0.079411·(1 + cos²2θ)/2, 3.97 times the neutron
+#: 0.01 on this bank, and 100 gave the same range; under the neutron prefactor
+#: 100 gives only 0.84 to 1.00.
+TOF_EXT = 400.0
 
 
 def _f2_and_volume(model, values):
@@ -692,10 +693,11 @@ def test_extinction_is_the_constant_wavelength_function_at_each_reflections_lamb
     f2, volume, d = _f2_and_volume(m, v)
     lam = np.asarray(m.wavelength_of(d))
 
-    batched = np.asarray(sabine_extinction(f2, lam, volume, 90.0, TOF_EXT))
+    batched = np.asarray(sabine_extinction(f2, lam, volume, 90.0, TOF_EXT,
+                                           neutron=True))
     one_at_a_time = np.array([
         float(sabine_extinction(np.array([f2[k]]), float(lam[k]), volume,
-                                90.0, TOF_EXT)[0])
+                                90.0, TOF_EXT, neutron=True)[0])
         for k in range(len(f2))])
     assert np.array_equal(batched, one_at_a_time)
 
@@ -725,7 +727,8 @@ def test_the_extinction_deficit_goes_as_lambda_squared_and_not_lambda_to_the_fou
     v = values_of(st, ins)
     f2, volume, d = _f2_and_volume(m, v)
     lam = np.asarray(m.wavelength_of(d))
-    deficit = 1.0 - np.asarray(sabine_extinction(f2, lam, volume, 90.0, 1.0))
+    deficit = 1.0 - np.asarray(sabine_extinction(f2, lam, volume, 90.0, 1.0,
+                                                 neutron=True))
     ok = (deficit > 1e-14) & (f2 > 1e-6)
     assert ok.sum() > 20
     slope = np.polyfit(np.log(lam[ok]), np.log(deficit[ok] / f2[ok]), 1)[0]
