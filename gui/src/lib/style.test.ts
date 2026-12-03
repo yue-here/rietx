@@ -166,11 +166,10 @@ describe("the control registers are declared once, in app.css", () => {
 
   it("every font-size in a panel names a step of the type scale", () => {
     // Three steps in app.css: --text (prose), --text-sm (a control and its
-    // row), --text-xs (a chip and a section heading).  A heading is set apart
-    // by weight, never size: the band's 17 px name went on the maintainer's
-    // word of 2026-12-03 (WP-2246 § Rulings).  Any other `var(--text…)` is a
-    // new step, a decision taken where the scale is set.
-    const STEPS = ["var(--text)", "var(--text-sm)", "var(--text-xs)"];
+    // row), --text-xs (a chip and a section heading); and the rebuild's band
+    // name, --text-band in next.css (the prototype's 17 px).  Any other
+    // `var(--text…)` is a new step, a decision taken where the scale is set.
+    const STEPS = ["var(--text)", "var(--text-sm)", "var(--text-xs)", "var(--text-band)"];
     const found: string[] = [];
     for (const rel of styledFiles()) {
       for (const m of styleBlock(read(rel)).matchAll(/font-size\s*:\s*([^;}]+)/g)) {

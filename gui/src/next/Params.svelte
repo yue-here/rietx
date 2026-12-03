@@ -1543,9 +1543,7 @@
     margin: 2px 0;
   }
 
-  /* a phase band: where the next phase starts, findable at a glance by its
-     ground, its rule and its bold name, at the words' size (WP-2246 § Rulings,
-     2026-12-03) */
+  /* a phase band: where the next phase starts, findable at a glance */
   .band {
     position: sticky;
     top: 0;
@@ -1572,7 +1570,7 @@
     min-width: 0;
     min-height: 42px;
     padding-left: 8px;
-    font-size: var(--text);
+    font-size: var(--text-band);
     font-weight: 600;
   }
 
@@ -1584,14 +1582,16 @@
     min-width: 0;
   }
 
-  /* the space group and the crystal system after the name, one step of space
-     after the word before (WP-2246 § Rulings) */
+  /* the space group and the crystal system after the name, at the words' size,
+     one step of space after the word before (WP-2246 § Rulings) */
   .bt .sg {
     margin-left: var(--s3);
+    font-size: var(--text);
   }
 
   .bt .muted {
     margin-left: var(--s3);
+    font-size: var(--text);
     font-weight: 400;
     color: color-mix(in srgb, var(--fg) 82%, var(--muted));
   }

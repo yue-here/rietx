@@ -1,6 +1,6 @@
 # WP-2246 — the register guard reads the rebuilt page: `lib/style.test.ts` scans `gui/src/next/`
 
-Milestone: gui-overhaul · Status: ✅ 2026-12-03 — closed: the guard reads `next/`, every band size on the type scale, the symbol's gap one step (#1965, #1974)
+Milestone: gui-overhaul · Status: ✅ 2026-12-03 — closed: the guard reads `next/`, the band's sizes on the type scale bar its 17 px name, the symbol's gap one step (#1965, #1974)
 Depends on: —
 
 ## Goal
@@ -128,6 +128,11 @@ new page, which the milestone record says it must be for every rebuild piece.
   weight. So the band's name drops from 17 px to `--text` (14 px) and keeps its bold, its rule
   and its ground. `--text-band` leaves `next.css`, and the size test accepts three steps.
   Keeping 17 px was the other option.
+- **The band's name, 2026-12-03 later, the maintainer: back to 17 px** (relayed by the shift
+  lead, after the review page at `8e5de6500`): "I take it back, the smaller name looks bad."
+  This reverses the ruling above. The name returns to `--text-band` (17 px) in `next.css`,
+  with the space group and the crystal system after it at `--text`, as before `85b3136ad`.
+  The size test accepts the four steps it did then. The rest of PR #1974 stands.
 
 ### Question 2's practice brief (settled 2026-12-01; practice survey 2026-12-01)
 
@@ -210,6 +215,7 @@ sets `/next`'s `--text` steps), never a literal in the panel.
       `2246-screenshots/README.md`.
 - [x] Apply the ruling of 2026-12-03: the band's name at `--text`, bold and on its ground;
       `--text-band` removed; the same heading pattern checked across the band's siblings.
+- [x] Apply its reversal of the same day: the band's name back at `--text-band` (17 px).
 
 ## Acceptance
 
