@@ -37,6 +37,8 @@ body {
 
 #app {
   height: 100vh;
+  /* the window's floor (`main.ts`): a narrower window scrolls sideways */
+  min-width: var(--frame-min-width);
   overflow: hidden;
 }
 

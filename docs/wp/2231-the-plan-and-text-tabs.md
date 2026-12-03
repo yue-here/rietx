@@ -162,6 +162,12 @@ drawing them today (`Frame.svelte`'s `carried`); R4 makes both arms this page's 
   every other place a symbol is typeset, measured in a browser. The fifth PR. The phase
   band's name, symbol and system are one run of text; every `.sg` subscript adds nothing to
   its line's height (§ Settled 24).
+- [x] The window's minimum width (§ Rulings 14): the page refuses to lay out narrower than
+  the graph strip's floor, so a narrower window scrolls sideways rather than clipping the
+  strip's `?` box. The floor is `FRAME_MIN.graphs`, set on the frame's root as one custom
+  property; the gui-overhaul milestone record names the same number for the desktop app's
+  window. A browser pass at 360 px scrolls to the `?` box and clicks it. The sixth PR
+  (§ Settled 28).
 
 ## Acceptance
 
@@ -229,6 +235,13 @@ and 319 px):
 13. **The space group sits on the words' baseline**, reported the same day: "P6₃/m" in the
     phase header sat about 4 px above the baseline "fluorapatite" and "hexagonal" share. The
     symbol takes the words' baseline, and the subscript drops below it as in print.
+
+**The maintainer, 2026-12-02** (relayed by the shift lead, on the fifth PR's pictures and its
+question of what the window does below 382 px, the graph strip's floor):
+
+14. **"minimum window width".** The page lays out no narrower than the graph strip's floor,
+    and the desktop app's window takes the same minimum. The maintainer saw the fifth PR's
+    pictures and raised only this question, which is the look § Acceptance asks for.
 
 ## Questions
 
@@ -417,6 +430,16 @@ The one-column layout and the symbol's baseline (the fifth PR), most consequenti
     half-and-half default; today's page halves too, with 160 px floors. The top bar's two
     toggles draw a top half and a bottom strip while stacked, as the prototype's do. The
     alternative is today's page's 160 px.
+
+The window's minimum width (the sixth PR):
+
+28. **The floor is set on the frame's root by the page's entry, as one custom property.**
+    `main.ts` writes `FRAME_MIN.graphs` to `--frame-min-width` on `#app`, and `next.css`
+    gives `#app` that `min-width`. `#app` clips its content, so the floor has to sit on it
+    for the document to scroll. Grounds: the project rule that a floor is computed from the
+    floors already declared and lives once; `FRAME_MIN` is that number, which the grip and
+    the stacking threshold already read. The alternative is the number restated in
+    `next.css`, which the browser test could not cross against `lib/resize.ts`.
 
 ## Handover log
 

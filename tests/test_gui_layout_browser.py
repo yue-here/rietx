@@ -1234,6 +1234,36 @@ def test_a_narrow_window_stacks_the_graphs_over_the_model(browser, gui):
     page.close()
 
 
+def test_a_window_under_the_graphs_floor_scrolls_to_the_help_box(browser, gui):
+    """At 360 px the page keeps the graph strip's floor and scrolls sideways (WP-2231).
+
+    The maintainer, 2026-12-02: "minimum window width". The strip clipped at
+    its floor, so its ``?`` box sat past the window's edge and no click reached
+    it. The frame now refuses to lay out narrower than ``FRAME_MIN.graphs``, and
+    a person scrolls to the box and clicks it.
+    """
+    url, _ = gui
+    floor = _frame_min()
+    page = _open_next(browser, url, 360)
+    root = page.evaluate("document.getElementById('app').getBoundingClientRect().width")
+    assert abs(root - floor["graphs"]) <= 1, root
+    assert page.evaluate(STRIP_MIN) <= floor["graphs"]
+    help_button = page.locator("section.graphs > .tabs button.help")
+    box = help_button.bounding_box()
+    assert box["x"] + box["width"] > 360, box  # past the window's edge at rest
+    page.mouse.move(180, 450)
+    page.mouse.wheel(floor["graphs"], 0)
+    _frames(page)
+    assert page.evaluate("scrollX") >= floor["graphs"] - 360 - 1
+    box = help_button.bounding_box()
+    assert box["x"] + box["width"] <= 360 + 0.5, box
+    page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+    assert page.locator(".helpbox[role=dialog]").is_visible()
+    page.keyboard.press("Escape")
+    assert not page.errors, page.errors
+    page.close()
+
+
 #: Whether the open help popover is the topmost thing at its own centre, so a
 #: click there reaches it rather than a panel or a layer under it.
 POPOVER_ON_TOP = """() => {
