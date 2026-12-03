@@ -1,6 +1,6 @@
 # WP-2246 — the register guard reads the rebuilt page: `lib/style.test.ts` scans `gui/src/next/`
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-02 — the menu button is a register (PR #1965); one task left, the two off-scale sizes, waiting on Yue's look at light and dark screenshots
+Milestone: gui-overhaul · Status: 🔄 2026-12-03 — claimed by @yue-here (a ghostshift runner): question 3's two sizes and the symbol-to-system gap
 Depends on: —
 Priority: P3 2026-11-24 — a workaround covers it: acceptance row 3's other measure, a look at each piece's screenshots, still runs; the guard gates the milestone's completion, not any fit
 
