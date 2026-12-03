@@ -590,20 +590,37 @@ def test_no_planning_doc_links_something_gitignored():
 # the shape, and a README holding its "## What to decide" is a review page.
 REVIEW_TEMPLATE = WP_DIR / "TEMPLATE-screenshots.md"
 REVIEW_HEADING = "## What to decide"
-_EMBED_RE = re.compile(r"""<img\s[^>]*?\bsrc=["']([^"']+)["']|!\[[^\]]*\]\(([^)\s]+)\)""")
+_EMBED_RE = re.compile(
+    r"""<img\b[^>]*?\ssrc\s*=\s*["']([^"']+)["']"""
+    r"""|!\[[^\]]*\]\(\s*<?([^)\s>]+)>?(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)""",
+    re.IGNORECASE)
+# GitHub draws neither a comment nor a fenced block, so a picture in one is not shown.
+_UNDRAWN_RE = re.compile(r"<!--.*?-->|^```.*?^```", re.DOTALL | re.MULTILINE)
 
 
 def review_page_gaps(readme: Path) -> list[str]:
     """What a review page leaves out of its folder, and what it embeds that is not there."""
+    from urllib.parse import unquote
+
     folder = readme.parent
-    embedded = {(folder / (a or b).split("#", 1)[0]).resolve()
-                for a, b in _EMBED_RE.findall(readme.read_text(encoding="utf-8"))
-                if not (a or b).startswith(("http://", "https://"))}
-    pictures = {p.resolve() for p in folder.glob("*.png")}
+    drawn = _UNDRAWN_RE.sub("", readme.read_text(encoding="utf-8"))
+    embedded: dict[str, Path] = {}
+    for a, b in _EMBED_RE.findall(drawn):
+        src = a or b
+        if src.startswith(("http://", "https://", "//", "data:")):
+            continue
+        # GitHub drops a query (`?raw=true`) and a fragment, decodes `%20`, and
+        # reads a leading `/` from the repository root.
+        rel = unquote(re.split(r"[?#]", src, maxsplit=1)[0])
+        if rel:
+            embedded[src] = ((ROOT / rel.lstrip("/")) if rel.startswith("/")
+                             else folder / rel).resolve()
+    pictures = {p.resolve() for p in folder.iterdir()
+                if p.suffix.lower() == ".png" and p.is_file()}
     return ([f"{folder.name}/{p.name} is not on its review page"
-             for p in sorted(pictures - embedded)]
-            + [f"{folder.name}/README.md embeds {p.name}, which is not there"
-               for p in sorted(embedded) if not p.is_file()])
+             for p in sorted(pictures - set(embedded.values()))]
+            + [f"{folder.name}/README.md embeds {src}, which is not there"
+               for src, p in sorted(embedded.items()) if not p.is_file()])
 
 
 def test_every_review_page_shows_its_folder_and_nothing_missing():
@@ -630,6 +647,22 @@ def test_a_review_page_gap_is_found(tmp_path):
     assert review_page_gaps(folder / "README.md") == [
         "9999-screenshots/left-out.png is not on its review page",
         "9999-screenshots/README.md embeds gone.png, which is not there",
+    ]
+
+
+def test_a_review_page_reads_an_embed_as_github_draws_it(tmp_path):
+    folder = tmp_path / "9999-screenshots"
+    folder.mkdir()
+    for name in ("raw.png", "titled.png", "a b.png", "hidden.png", "fenced.png"):
+        (folder / name).write_bytes(b"")
+    (folder / "README.md").write_text(
+        f'{REVIEW_HEADING}\n\n<IMG width="420" SRC="raw.png?raw=true">\n'
+        '![t](titled.png "a title") ![s](a%20b.png)\n'
+        '<!-- <img src="hidden.png"> -->\n\n```\n![f](fenced.png)\n```\n',
+        encoding="utf-8")
+    assert review_page_gaps(folder / "README.md") == [
+        "9999-screenshots/fenced.png is not on its review page",
+        "9999-screenshots/hidden.png is not on its review page",
     ]
 
 
