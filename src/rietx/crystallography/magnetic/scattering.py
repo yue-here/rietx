@@ -640,9 +640,18 @@ def merge_magnetic(nuclear: ReflectionSet, extra: ReflectionSet
     return merged, nuc[sort].astype(np.float64)
 
 
-def anti_centring_absences(magnetic_group, hkl) -> np.ndarray:
+def anti_centring_absences(magnetic_group, hkl, members=None, seg=None
+                           ) -> np.ndarray:
     """(N,) bool: the rows an anti-centring of the magnetic group gives no
     nuclear structure factor, whatever the moments.
+
+    A row is a whole Laue orbit of the stated nuclear group, and F_N has one
+    magnitude on every member, so a row is absent if **any** member fails
+    h·t ∈ ℤ.  members (M, 3) and seg (M,) are the frozen orbit layout
+    (orbit_layout); without them the row's own hkl stands for its
+    orbit, which is exact only where the nuclear group has no more point
+    symmetry than the magnetic one (t = (½, 0, 0) and the Pm-3m orbit of
+    (2 1 0): the representative (0 2 1) passes, (1 2 0) and (1 0 2) fail).
 
     An anti-centring {1 | t}′ is a symmetry of the stated structure, and time
     reversal does not act on a position, so the nuclear density is invariant
@@ -657,12 +666,18 @@ def anti_centring_absences(magnetic_group, hkl) -> np.ndarray:
     """
     h = np.asarray(hkl, dtype=np.int64).reshape(-1, 3)
     out = np.zeros(len(h), dtype=bool)
+    if members is None:
+        m, row = h, np.arange(len(h))
+    else:
+        m = np.asarray(members, dtype=np.int64).reshape(-1, 3)
+        row = np.asarray(seg, dtype=np.int64)
     for c in magnetic_group.centerings:
         if c.time_reversal > 0:
             continue
         den = math.lcm(*(int(v.denominator) for v in c.translation))
         num = np.array([int(v * den) for v in c.translation], dtype=np.int64)
-        out |= (h @ num) % den != 0
+        fails = (m @ num) % den != 0
+        np.logical_or.at(out, row[fails], True)
     return out
 
 

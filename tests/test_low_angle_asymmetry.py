@@ -283,9 +283,12 @@ def test_apertures_refined_in_this_fit_are_named_refined_and_not_held(arms):
     assert "cannot tell" not in refined.suggestion
     (zero,) = _findings(arms["refined_to_zero"][1])
     geo = arms["refined_to_zero"][0].instrument.geometry
-    assert geo.axial_sl.value == 0.0 and geo.axial_hl.value == 0.0
-    # H/L is tied to S/L, so it moved with it: refined, not held
-    assert "S/L was refined to 0 and H/L was refined to 0" in zero.message
+    # H/L is tied to S/L, so it moved with it: refined, not held.  The text is
+    # asserted against the returned values, as the first arm is: on main since
+    # WP-1955 a stage that frees an aperture from its start does not land
+    # exactly on the bound (Yue's review of #1493, round 3, item 2)
+    assert (f"S/L was refined to {geo.axial_sl.value:.4g} "
+            f"and H/L was refined to {geo.axial_hl.value:.4g}") in zero.message
     assert "held at 0" not in zero.message
     assert zero.suggestion.startswith("The axial asymmetry was refined in this fit")
 
@@ -338,3 +341,42 @@ def test_the_anti_centring_rows_are_the_odd_l_rows_of_the_child():
     plain = rx.Structure(phases=[G.parent()]).phases[0]
     assert plain.magnetic_symmetry is None or not anti_centring_absences(
         plain.magnetic_symmetry.group(), hkl).any()
+
+
+def test_a_time_of_flight_model_is_skipped_not_raised_on():
+    """Yue's review of #1493, round 3, item 1: a ``CompiledTOFModel`` answers
+    ``.tt`` by raising ``ValueError``, which ``getattr``'s default does not
+    catch, so the finding (called by every ``_build_result``) broke every TOF
+    fit.  Fails on the ``getattr(model, "tt", None)`` guard."""
+    from rietx.report.magnetic import low_angle_asymmetry_findings
+
+    class Bank:
+        axis = "tof"
+        phases = [object()]
+
+        @property
+        def tt(self):
+            raise ValueError("a 2theta-only accessor and this model is a TOF bank")
+
+    assert low_angle_asymmetry_findings(Bank(), {}) == []
+
+
+def test_an_anti_centring_absence_is_tested_on_every_member_of_the_orbit():
+    """Yue's review of #1493, round 3, item 4: a row is a whole Laue orbit of
+    the stated group and F_N is one magnitude on all of it, so the row is absent
+    if any member fails h.t in Z.  t = (1/2, 0, 0) and the Pm-3m orbit of
+    (0 2 1): the representative passes, (1 2 0) and (1 0 2) fail.
+    Fails on the representative-only test."""
+    from fractions import Fraction as Fr
+    from types import SimpleNamespace
+
+    from rietx.crystallography.magnetic.scattering import anti_centring_absences
+    from rietx.crystallography.symmetry import reflection_orbits
+    from rietx.model.preferred_orientation import orbit_layout
+
+    group = SimpleNamespace(centerings=[SimpleNamespace(
+        time_reversal=-1, translation=(Fr(1, 2), Fr(0), Fr(0)))])
+    hkl = np.array([[0, 2, 1], [0, 0, 2]])
+    members, seg, _ = orbit_layout(reflection_orbits("P m -3 m", hkl))
+    assert anti_centring_absences(group, hkl).tolist() == [False, False]
+    assert anti_centring_absences(group, hkl, members, seg).tolist() == [True, False]

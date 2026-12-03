@@ -1761,7 +1761,7 @@ ROWS: tuple[Row, ...] = (
         responds=("raise lebail_cycles on the stage until StageResult.lebail_settled reads True, "
                   "and read the intensities and widths as unsettled until then"),
         scope=("all",)),
-    Row("LOW_ANGLE_ASYMMETRY_UNCALIBRATED", "code", tier=1, ambiguity=3,
+    Row("LOW_ANGLE_ASYMMETRY_UNCALIBRATED", "code", tier=3, ambiguity=3,
         evidence=("geometry and arithmetic, reported only (WP-2056): fires exactly when a "
                   "magnetic-only line the data sees (MAGNETIC_WIDTH_PURITY's cut, seen at "
                   "MIN_COEF_SIGNIFICANCE) lies below the lowest seen nuclear-only line; "
@@ -1778,7 +1778,11 @@ ROWS: tuple[Row, ...] = (
                   "level_under reads warning under the magnetic purpose (ruled on #1493)"),
         grounds=("Rule 1's third kind: a number with its meaning. The same geometry needs "
                  "opposite treatment on the two measured samples (issue #1090), so the "
-                 "finding decides nothing."),
+                 "finding decides nothing. Rare feature, two families; re-tiered with "
+                 "MAGNETIC_WIDTH_PURITY, MIN_COEF_SIGNIFICANCE, VALIDITY_RADIUS_FWHM and "
+                 "MAGNETIC_WIDTH_TAIL_FWHM, on which the firing rests (Yue's review of "
+                 "#1493, round 3, item 5); approval waits on the maintainer's ruling "
+                 "on the magnetic path (#1075)."),
         response="warning",
         responds=("before quoting the moment, compare the lowest line's drawn and observed "
                   "FWHM, eta and position under the asymmetry used; where they disagree, "

@@ -5935,8 +5935,6 @@ def compile_model(structure: Structure, instrument: Instrument, pattern: Pattern
             cp.nuclear_mask = (~refl.is_satellite).astype(np.float64)
         if magnetic_mask is not None:
             cp.nuclear_mask = magnetic_mask
-            cp.nuclear_absent = (magnetic_mask == 0.0) | anti_centring_absences(
-                phase.magnetic_symmetry.group(), refl.hkl)
             cp.magnetic = compile_magnetic_sites(phase, sites.ops)
             # the Laue orbit of every reflection, frozen here: |F_⊥|² varies
             # over it, so the magnetic intensity is the orbit *average*.  The
@@ -5944,6 +5942,11 @@ def compile_model(structure: Structure, instrument: Instrument, pattern: Pattern
             # same ``reflection_orbits``.
             cp.mag_members, cp.mag_seg, cp.mag_counts = orbit_layout(
                 reflection_orbits(group, refl.hkl))
+            # a row is a whole orbit and F_N is one magnitude on all of it, so
+            # the anti-centring is tested on every member (PR #1493 round 3)
+            cp.nuclear_absent = (magnetic_mask == 0.0) | anti_centring_absences(
+                phase.magnetic_symmetry.group(), refl.hkl,
+                cp.mag_members, cp.mag_seg)
         cp.batch = _batch_layout(win, fcj_n, tt)
         if mag_split:
             # The second family covers only the rows the magnetic group lets

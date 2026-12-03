@@ -1315,6 +1315,10 @@ def low_angle_asymmetry_findings(model, values, y_calc=None, *,
     firing; it would not lower its level.
     """
     out: list[Diagnostic] = []
+    # constant-wavelength data only: a bank's tt raises rather than
+    # answering None, so the model's kind is asked first (PR #1493 round 3)
+    if is_tof_model(model):
+        return out
     if getattr(model, "phases", None) is None or getattr(model, "tt", None) is None:
         return out
     if not any(cp.magnetic is not None for cp in model.phases):
