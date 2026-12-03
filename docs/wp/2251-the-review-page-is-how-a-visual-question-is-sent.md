@@ -42,8 +42,8 @@ shape, and a test holds every such page to its folder.
 
 ## Tasks
 
-- [ ] The check and its planted-failure case in `tests/test_docs_consistency.py`.
-- [ ] `docs/wp/TEMPLATE-screenshots.md`.
+- [x] The check and its planted-failure case in `tests/test_docs_consistency.py`.
+- [x] `docs/wp/TEMPLATE-screenshots.md`.
 - [ ] The pointer in `gui/CLAUDE.md`, paid for by a cut, or none.
 - [ ] Skill: none. The convention is for sessions changing the GUI, not for an agent driving
       rietx.

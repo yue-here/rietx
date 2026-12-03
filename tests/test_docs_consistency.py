@@ -585,6 +585,54 @@ def test_no_planning_doc_links_something_gitignored():
     )
 
 
+# A WP's visual question reaches the maintainer as its screenshots README on
+# GitHub, which draws the pictures inline: docs/wp/TEMPLATE-screenshots.md is
+# the shape, and a README holding its "## What to decide" is a review page.
+REVIEW_TEMPLATE = WP_DIR / "TEMPLATE-screenshots.md"
+REVIEW_HEADING = "## What to decide"
+_EMBED_RE = re.compile(r"""<img\s[^>]*?\bsrc=["']([^"']+)["']|!\[[^\]]*\]\(([^)\s]+)\)""")
+
+
+def review_page_gaps(readme: Path) -> list[str]:
+    """What a review page leaves out of its folder, and what it embeds that is not there."""
+    folder = readme.parent
+    embedded = {(folder / (a or b).split("#", 1)[0]).resolve()
+                for a, b in _EMBED_RE.findall(readme.read_text(encoding="utf-8"))
+                if not (a or b).startswith(("http://", "https://"))}
+    pictures = {p.resolve() for p in folder.glob("*.png")}
+    return ([f"{folder.name}/{p.name} is not on its review page"
+             for p in sorted(pictures - embedded)]
+            + [f"{folder.name}/README.md embeds {p.name}, which is not there"
+               for p in sorted(embedded) if not p.is_file()])
+
+
+def test_every_review_page_shows_its_folder_and_nothing_missing():
+    pages = [p for p in sorted(WP_DIR.glob("*-screenshots/README.md"))
+             if REVIEW_HEADING in p.read_text(encoding="utf-8")]
+    gaps = [gap for page in pages for gap in review_page_gaps(page)]
+    assert not gaps, (
+        "a review page embeds every PNG in its folder, and only pictures that "
+        f"exist ({REVIEW_TEMPLATE.relative_to(ROOT)}): " + "; ".join(gaps))
+
+
+def test_the_review_template_carries_the_heading_the_check_keys_on():
+    assert REVIEW_HEADING in REVIEW_TEMPLATE.read_text(encoding="utf-8")
+
+
+def test_a_review_page_gap_is_found(tmp_path):
+    folder = tmp_path / "9999-screenshots"
+    folder.mkdir()
+    for name in ("shown.png", "left-out.png"):
+        (folder / name).write_bytes(b"")
+    (folder / "README.md").write_text(
+        f'{REVIEW_HEADING}\n\n<img src="shown.png" width="420"> ![gone](gone.png)\n',
+        encoding="utf-8")
+    assert review_page_gaps(folder / "README.md") == [
+        "9999-screenshots/left-out.png is not on its review page",
+        "9999-screenshots/README.md embeds gone.png, which is not there",
+    ]
+
+
 def test_every_shipped_milestone_row_names_its_record():
     """A ✅ milestone row must link a record file; the link test resolves it.
 
