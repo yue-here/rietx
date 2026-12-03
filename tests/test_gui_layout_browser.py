@@ -3045,3 +3045,98 @@ def test_the_fit_index_and_judge_steps_run_to_an_adopted_cell(browser, tmp_path_
     finally:
         page.close()
         httpd.shutdown()
+
+
+# -- the Report tab (WP-2247) ---------------------------------------------------
+
+#: The Report tab's places, beside the window's: the bottom panel and its strip.
+REPORT_LANDMARKS = WINDOW_LANDMARKS + [
+    "section.bottom", "section.bottom > .tabs", "section.bottom > .tabs > *",
+]
+
+
+def _report_window(browser, tmp_path_factory):
+    """A fitted project's window, its Report tab opened from the status bar's
+    count of findings by a real click."""
+    httpd, client = _serve(tmp_path_factory, "report")
+    url = f"http://127.0.0.1:{httpd.server_address[1]}/"
+    page = _open_window(browser, url)
+    count = page.locator("footer.statusbar button.findings")
+    assert re.fullmatch(r"(No|\d+) findings?", count.inner_text().strip()), count.inner_text()
+    count.click()
+    page.wait_for_selector(".report .summary")
+    _frames(page)
+    return httpd, client, page
+
+
+def _plot_centre_two_theta(page) -> float:
+    """The 2θ the status bar reads with the pointer at the plot's centre."""
+    box = page.locator(".plot .host .u-over").first.bounding_box()
+    page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+    _frames(page)
+    text = page.locator('footer.statusbar .ro[data-id="pos"] .v').inner_text()
+    page.mouse.move(box["x"] + box["width"] / 2, 5)
+    return float(text.replace("°", "").replace("−", "-"))
+
+
+def test_the_findings_count_opens_the_report_and_a_region_frames_the_plot(
+        browser, tmp_path_factory):
+    """The count opens the Report tab, which leads with the summary; a worst
+    region's 2θ, clicked, frames that window on the Pattern graph; the count,
+    clicked again, closes the panel."""
+    httpd, client, page = _report_window(browser, tmp_path_factory)
+    try:
+        tab = page.locator("section.bottom > .tabs").get_by_role("tab", name="Report", exact=True)
+        assert tab.get_attribute("aria-selected") == "true"
+        summary = client.get("/api/report")[1]["report"]["summary"]
+        assert page.locator(".report .summary").inner_text().strip() == summary.strip()
+        region = client.get("/api/report")[1]["report"]["regions"][0]
+        page.locator(".report table.regions tbody tr").first.get_by_role("button").click()
+        _frames(page, 6)
+        at = _plot_centre_two_theta(page)
+        assert region["two_theta_lo"] <= at <= region["two_theta_hi"], (at, region)
+        page.locator("footer.statusbar button.findings").click()
+        _frames(page)
+        assert page.locator("section.bottom").count() == 0
+        assert not page.errors, page.errors
+    finally:
+        page.close()
+        httpd.shutdown()
+
+
+def test_no_report_control_moves_the_window(browser, tmp_path_factory):
+    """Inside the Report tab, the ? box, the Advanced disclosure and a
+    diagnostic's disclosure move no place of the window or the panel's strip."""
+    httpd, client, page = _report_window(browser, tmp_path_factory)
+    try:
+        before = page.evaluate(SNAP, REPORT_LANDMARKS)
+        failures = []
+
+        def check(label):
+            _frames(page)
+            moved = _moved(before, page.evaluate(SNAP, REPORT_LANDMARKS))
+            if moved:
+                failures.append(f"{label!r}: " + "; ".join(moved[:4]))
+
+        page.get_by_role("button", name="About the Report tab", exact=True).click()
+        page.wait_for_selector(".helpbox")
+        box = page.locator(".helpbox").bounding_box()
+        assert box["y"] + box["height"] <= 900, box
+        check("the ? box")
+        page.keyboard.press("Escape")
+        check("Esc")
+        summary = page.locator(".report details.advanced > summary")
+        summary.scroll_into_view_if_needed()
+        summary.click()
+        check("Advanced, opened")
+        summary.click()
+        check("Advanced, closed")
+        diag = page.locator(".report details.fitdiag > summary").first
+        diag.scroll_into_view_if_needed()
+        diag.click()
+        check("a diagnostic's disclosure")
+        assert not page.errors, page.errors
+        assert not failures, "\n".join(failures)
+    finally:
+        page.close()
+        httpd.shutdown()
