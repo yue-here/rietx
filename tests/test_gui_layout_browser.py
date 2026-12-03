@@ -1765,8 +1765,8 @@ NEXT_SLIDERS = ["section.model .interactive .slider", "section.model .interactiv
 
 def test_a_slider_drag_previews_in_the_rebuilt_window_and_moves_nothing(browser, gui):
     """WP-2218: a real drag on the rebuilt Interactive tab draws a preview the
-    title line names, fills the legend's reserved Preview slot and the action
-    bar's pending slot, and moves no place in the window. The range pop-up
+    title line names, adds the Preview label at the key's foot (WP-2245 task
+    5), fills the action bar's pending slot, and moves no place in the window. The range pop-up
     floats over it. Revert brings the title back to the last fit."""
     url, _ = gui
     page = _open_window(browser, url)
@@ -1775,6 +1775,9 @@ def test_a_slider_drag_previews_in_the_rebuilt_window_and_moves_nothing(browser,
     _frames(page)
     # the key's labels too: the Show choice arriving under them moves none (WP-2245)
     marks = WINDOW_LANDMARKS + NEXT_SLIDERS + [".legend .key .gut"]
+    words = lambda: [w.strip() for w in page.locator(".legend .key .gut").all_text_contents()]  # noqa: E731
+    # no preview, no Preview row: the key keeps no blank slot (WP-2245 task 5)
+    assert "Preview" not in words(), words()
     before = page.evaluate(SNAP, marks)
     failures = []
 
@@ -1787,6 +1790,7 @@ def test_a_slider_drag_previews_in_the_rebuilt_window_and_moves_nothing(browser,
     failures += [f"drag: {m}" for m in _moved(before, page.evaluate(SNAP, marks))]
     assert "pending" in page.locator(".actions .pending").text_content()
     assert page.locator(".legend .gut", has_text="Preview").is_visible()
+    assert words()[-1] == "Preview", words()
 
     page.locator("section.model .interactive button.pname").first.click()
     page.wait_for_selector(".rangepop")
@@ -3117,6 +3121,14 @@ def test_the_fit_index_and_judge_steps_run_to_an_adopted_cell(browser, tmp_path_
         foot = page.locator(".steppane:not(.gone) .foot")
         foot.get_by_role("button", name=re.compile(r"^Judge #1")).click()
         assert "Å" in page.locator(".cellline").inner_text()
+        # caveats and engines print rietx.help's words, never the code's
+        # names (WP-2249): "trial and error", not "trial_error"
+        judged = page.locator(".steppane:not(.gone)").inner_text()
+        assert "trial and error" in judged, judged
+        assert "_" not in judged, judged
+        assert "_" not in foot.locator(".why").inner_text()
+        assert page.locator('[aria-label="Engines"] button').all_text_contents() == [
+            "dichotomy", "SVD", "trial and error"]
         page.get_by_role("button", name="Screen extinctions", exact=True).click()
         page.wait_for_selector("table.classes tbody tr", timeout=180_000)
         assert page.locator("table.classes .mark").count() == 1

@@ -1221,13 +1221,14 @@
         continue;
       }
       key.push({ id: t.id, label, absent: t.absent });
-      // the preview's slot under the last fit, kept while no preview is
-      // drawn, so one appearing moves no label (the prototype's legend)
-      if (t.id === "calc") key.push({ id: "preview", label: CURVE_WORDS.preview, reserved: !previewing });
     }
-    // the compared node last, so one appearing moves no other label; the
-    // Show choice sits under it
+    // the compared node after the curves, so one appearing moves no other label
     if (compared) key.push({ id: "compare", label: compared.label });
+    // the Preview label joins at the key's foot while a preview is in hand, so
+    // the key keeps no blank row and a preview arriving moves no label above it
+    // (task 5, ruled 2026-12-03). While the Show choice under it draws the last
+    // fit, its slot stays, blank, so that choice does not move under the pointer
+    if (hasPreview) key.push({ id: "preview", label: CURVE_WORDS.preview, reserved: !previewing });
     return { key, rows };
   });
 
@@ -1632,7 +1633,9 @@
   }
 
   /* the key sits on the plot's own ground, a little see-through, so a curve
-     under it stays in sight */
+     under it stays in sight; it keeps that ground under the pointer, as the
+     plotting libraries' legends do (task 5, ruled 2026-12-03; docs/practice.md
+     § A key drawn over the data, and hover) */
   .key {
     position: absolute;
     border-radius: 4px;
