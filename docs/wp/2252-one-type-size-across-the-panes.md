@@ -1,6 +1,6 @@
 # WP-2252 — one type size and weight across the panes
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-03 — the four questions ruled and applied; question 2's code colours wait on the maintainer's pick among three drawn schemes, and the PR does not merge before it
+Milestone: gui-overhaul · Status: 🔄 2026-12-03 — the four questions ruled and applied, question 2's code colours as the maintainer's pick B; the PR waits on its merge
 Depends on: [2211](2211-the-history-table.md)
 
 ## Goal
@@ -43,8 +43,11 @@ The maintainer on the review page's four questions, 2026-12-03:
    it much easier to read, but they're extremely ugly. Can we build a more distinctive color
    scheme that's still consistent with our color scheme? I didn't ask for VS Code default
    colors. I just asked for colors best practice that allow us to distinguish the different
-   types of words." Three schemes in rietx's hues are drawn for his pick
-   (`2252-screenshots/README.md` § What to decide). The upright, normal-weight setting stands.
+   types of words." Three schemes in rietx's hues were drawn for his pick. He chose the same
+   day: "B". The format's words are orange (`--accent-ink`), numbers blue, strings green, and a
+   parameter's state (`@`, `locked`, `held`, a peak's flags) violet, each from rietx's own
+   palette, in light and dark (`viz/theme.py`'s `--code-*` tokens). Names stay in the ink, and
+   comments and operators in the muted ink. The upright, normal-weight setting stands.
 3. "Keep it at 14 pixels. Presumably we also have a scaling option like in common IDEs." The
    document stays at 14 px. The GUI has no scaling option (§ Follow-ups).
 4. "Can't really tell the difference. Use your best judgment." Settled by Claude: A, the
@@ -90,8 +93,7 @@ The maintainer on the review page's four questions, 2026-12-03:
       separation (`2252-screenshots/README.md` § What to decide); one `--code-*` token per kind
       of word, so the pick is nine values per theme in `viz/theme.py`. The survey went into
       `docs/practice.md` § How a colour scheme keeps token kinds apart.
-- [ ] The maintainer's pick among A, B and C, applied in `viz/theme.py`. The PR does not merge
-      before it.
+- [x] The maintainer's pick among A, B and C: B, applied in `viz/theme.py` (§ Rulings 2).
 - [x] Skill: none. The change is the GUI's drawing, not a rule for an agent driving rietx.
 
 ## Acceptance
@@ -202,3 +204,19 @@ npm --prefix gui test && npm --prefix gui run check
   reader holds; C if coloured names are what made VS Code easier to read).
   Next: the maintainer's pick; apply it in `viz/theme.py`, regenerate `tokens.css`, rebuild the
   dist, refresh the review page's "now" pictures; then the merge.
+- **2026-12-03, question 2 ruled** (PR #1977, branch `wp2252-pane-type`, by a ghostshift runner) —
+  The maintainer chose B (§ Rulings 2). VS Code's values are gone from the branch.
+  *Done*: `viz/theme.py`'s nine `--code-*` tokens per theme take B's values as measured on the
+  review page at 8d0e5bbf2, its comment and note say how each hue was built, and
+  `gui/src/tokens.css` and the dist are regenerated. `gui/STYLE.md` § Colour carries the ruling.
+  `tests/test_gui_palette.py`'s contrast docstring names the weakest pair again (`--ok` on the
+  light page, 4.95:1; the weakest code colour is the dark violet on the panel, 5.46:1).
+  `docs/practice.md` § How a colour scheme keeps token kinds apart ends on the pick. The review
+  page moves question 2 into its rulings, with B as built beside the branch as first reviewed,
+  and drops the A, C and VS Code pictures (they stay at 8d0e5bbf2). The rulings section's Text
+  and Console "after" pictures are redrawn in B. No option-switching code existed in the tree:
+  the options were drawn by setting the custom properties from a scratch script. Origin/main
+  merged at c3a95a054 (the dist took main's side and was rebuilt).
+  *Measured*: every code colour read back off the built page with `getComputedStyle`, in light
+  and dark, equals B's value (20 readings, 0 mismatches).
+  Next: the merge.

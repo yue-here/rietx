@@ -637,9 +637,9 @@ def test_every_text_colour_clears_aa_on_every_ground(theme):
     marks and sets no running words, clears 3:1 as a mark.
 
     `gui/STYLE.md` § Colour states it; before this WP only ink on the accent
-    fill was measured.  The weakest pair is `--code-vary` on the light page,
-    4.52:1, a VS Code colour moved just far enough to clear it (WP-2252).
-    A state colour on the hover ground would not clear it (`--ok` is 4.20:1
+    fill was measured.  The weakest pair is `--ok` on the light page, 4.95:1;
+    the weakest code colour is the dark state violet on `--panel`, 5.46:1
+    (WP-2252).  A state colour on the hover ground would not clear it (`--ok` is 4.20:1
     there), so a hovered control keeps its label in the ink.
     """
     palette = TOKENS[theme]

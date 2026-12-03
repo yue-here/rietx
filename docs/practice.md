@@ -1784,6 +1784,7 @@ page and on the panel.
 | VS Code's Default Modern values | 0.076 | 0.042 | 4.52:1 |
 | Solarized's construction in rietx's hues (every accent at OKLCH L 0.52 light, 0.80 dark) | 0.104 | 0.016 (a string against a comment) | 5.00:1 |
 | WP-2252's options A, B and C | 0.118 | 0.056 to 0.073 | 5.46:1 to 5.60:1 |
+| Option B, chosen | 0.118 | 0.073 | 5.46:1 |
 
 The practice these add up to. Every scheme gives each kind of token one colour and keeps that
 assignment in its light and dark variants. All of them separate keywords, strings, numbers and
@@ -1793,8 +1794,10 @@ VS Code, and Tonsky argues they should be bright. No scheme draws a keyword and 
 hue, and four to seven colours is the range the schemes use and the perception literature
 supports. Solarized holds its accents at one lightness. Measured in rietx's hues, that left a
 string and a comment 0.016 apart for a deuteranope, so the WP-2252 options vary lightness by
-kind, as Tonsky advises. Which option the GUI takes is the maintainer's choice (WP-2252
-§ Rulings).
+kind, as Tonsky advises. The maintainer chose option B on 2026-12-03 (WP-2252 § Rulings): the
+format's words orange, numbers blue, strings green and a parameter's state violet, four hues
+within Tonsky's four. Names stay in the ink, as Nord, Catppuccin and Tonsky leave them, and
+comments take the muted grey most schemes use.
 
 ## A key drawn over the data, and hover
 

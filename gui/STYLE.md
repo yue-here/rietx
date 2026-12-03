@@ -49,6 +49,7 @@ Other established themes (Solarized light and dark, Monokai and others) come lat
 - Every text colour clears 4.5:1 against each ground it sits on, and the accent clears 3:1 as a mark. `tests/test_gui_palette.py` measures each pair. [inferred, from the site]
 - A plot mark takes a `--plot-*` token of its own, and every plot colour stays at least the floor in `tests/test_gui_palette.py` from every other one. The pairs under it are named there with their measured distance and may only improve. The dashed background is one of them, since its dash carries what its colour cannot. [inferred, WP-1210, WP-2200]
 - Phases take `--phase-0` onwards in order, with the most legible first. A single phase's ticks are neutral ink. [inferred, WP-1029]
+- Code in the Text tab and the Console takes a `--code-*` token per kind of word, in four hues from rietx's palette. The format's words are orange, numbers blue, strings green, and a parameter's state (`@`, locked, held) violet. Names stay in the ink, comments and operators muted. [Yue 2026-12-03, WP-2252]
 - `rietx watch` and `rietx compare` read the same `theme.py`, so they change colour with the GUI. Their layout is outside this guide. [inferred, WP-1429]
 
 ## Type

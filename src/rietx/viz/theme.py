@@ -107,10 +107,9 @@ SCHEMES: dict[str, str] = {"light": "light", "dark": "dark"}
 #: state) wait for a reader: a token nothing reads is a name with no writer.
 #: The ``--code-*`` tokens colour code in the Text tab and the Console: one
 #: token per kind of word `gui/src/lib/rxt.ts` emits, named for the kind, so a
-#: scheme is these nine values and nothing else (WP-2252).  The values drawn
-#: are VS Code's defaults, which the maintainer has not chosen: WP-2252's
-#: question 2 offers schemes in rietx's own hues, and :data:`NOTES` carries
-#: the source.
+#: scheme is these nine values and nothing else (WP-2252).  The maintainer
+#: chose them on 2026-12-03 from three schemes in rietx's own hues, and
+#: :data:`NOTES` carries how each was built.
 TOKENS: dict[str, dict[str, str]] = {
     "light": {
         "--fg": "#1c1917",
@@ -125,15 +124,15 @@ TOKENS: dict[str, dict[str, str]] = {
         "--ok": "#2a7d2a",
         "--warn": "#7d5f00",
         "--bad": "#b4271f",
-        "--code-keyword": "#0000ff",
-        "--code-annotation": "#0000ff",
-        "--code-flag": "#0000ff",
-        "--code-vary": "#247d97",
-        "--code-number": "#048457",
-        "--code-string": "#a31515",
-        "--code-comment": "#008000",
-        "--code-path": "#001080",
-        "--code-operator": "#1c1917",
+        "--code-keyword": "#a34c06",
+        "--code-annotation": "#a34c06",
+        "--code-flag": "#4f3189",
+        "--code-vary": "#4f3189",
+        "--code-number": "#0168a3",
+        "--code-string": "#00563c",
+        "--code-comment": "#6b6259",
+        "--code-path": "#1c1917",
+        "--code-operator": "#6b6259",
         "--plot-obs": "#1c1917",
         "--plot-calc": "#c65d0a",
         "--plot-bkg": "#b5793a",
@@ -164,15 +163,15 @@ TOKENS: dict[str, dict[str, str]] = {
         "--ok": "#5fd45f",
         "--warn": "#e3c25b",
         "--bad": "#ff8f86",
-        "--code-keyword": "#569cd6",
-        "--code-annotation": "#569cd6",
-        "--code-flag": "#569cd6",
-        "--code-vary": "#4ec9b0",
-        "--code-number": "#b5cea8",
-        "--code-string": "#ce9178",
-        "--code-comment": "#6a9955",
-        "--code-path": "#9cdcfe",
-        "--code-operator": "#f1ece5",
+        "--code-keyword": "#ffb679",
+        "--code-annotation": "#ffb679",
+        "--code-flag": "#8b85de",
+        "--code-vary": "#8b85de",
+        "--code-number": "#77bff9",
+        "--code-string": "#82d9b4",
+        "--code-comment": "#a0968a",
+        "--code-path": "#f1ece5",
+        "--code-operator": "#a0968a",
         "--plot-obs": "#d2c9bd",
         "--plot-calc": "#ff9d4d",
         "--plot-bkg": "#c99a6a",
@@ -246,14 +245,18 @@ PHASE_TOKENS: dict[str, str] = {
 NOTES: dict[str, str] = {
     "--code-keyword": """Code in the Text tab and the Console, one token per
 kind of word the `.rxt` scanner emits (`gui/src/lib/rxt.ts`), so a scheme is
-these nine values (WP-2252).  The values drawn are VS Code's Default Light
-Modern and Default Dark Modern colours for the scope each kind plays, read in
-`extensions/theme-defaults/themes/` of microsoft/vscode at ea1c06254, with two
-light values darkened a lightness step of 0.005 in OKLab to clear 4.5:1 on
-`--bg`.  The maintainer has not chosen them: WP-2252's question 2 offers
-schemes built from rietx's own hues, measured in its review page, and the
-chosen one replaces these values.  Every token keeps the normal weight and
-the upright style.""",
+these nine values (WP-2252).  Four hues, each taken from rietx's own palette
+and chosen by the maintainer on 2026-12-03 (option B of WP-2252's question 2).
+The format's words (a line's keyword, an annotation word) are `--accent-ink`.
+Numbers are the peak marks' Okabe-Ito blue (hue 244 in OKLCH) and strings the
+first phase colour's bluish green (hue 165).  A parameter's state (the `@` of a
+refined parameter, `locked`, `held`, a peak's flags) is a violet beside the
+fitted-peak marks' periwinkle (hue 295 light, 285 dark).  Each was set to the
+OKLCH lightness and chroma that clears 4.5:1 on `--bg` and `--panel`.
+Comments and operators are `--muted`, a parameter's name the ink.  The format's
+words and the numbers sit on opposite sides of the colour wheel, so they stay
+apart under red-green colour blindness (Machado 2009).  Every token keeps the
+normal weight and the upright style.""",
     "--plot-obs": """The pattern plot's curves (WP-1029, redrawn in the site's
 palette by WP-2200): observed points in the ink, the calculated curve in the
 accent, the background dashed in the figures' brown, the difference in the
