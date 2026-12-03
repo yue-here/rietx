@@ -959,9 +959,10 @@ def refinement_cif_doc(result: RefinementResult, structure: Structure,
         # composition read off them
         write_structure_block(block, phase, kind="refinement", probe=probe,
                               moment_magnitude_esds=_moment_esds(result, ip, phase),
-                              # a Pawley phase's atoms are a scaffold too (WP-2321)
+                              # a Pawley or an extracted phase's atoms are a
+                              # scaffold too (WP-2321)
                               composition=(result.mode == "rietveld"
-                                           and phase.intensities != "pawley"),
+                                           and phase.intensities == "structure"),
                               cell_volume_su=volume_su.get(ip),
                               dispersion=_dispersion(instrument, phase),
                               undetermined=frozenset(
