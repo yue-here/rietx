@@ -108,6 +108,7 @@ from ...schemas.structure import (
     ParentCell,
     Phase,
 )
+from ..carrier import carry_blocks
 from ..symmetry import (
     SITE_TOL,
     OperatorGroup,
@@ -1291,16 +1292,31 @@ def magnetic_supercell(parent: Phase, candidate=None, *, group=None,
     Every number in the returned phase is derived; nothing is copied from a
     published structure.  The parent's cell, coordinates, occupancies and
     displacement parameters come through unchanged, and the cell parameters are
-    the parent's carried through P.  So do the specimen terms no cell enters:
-    the four isotropic widths (``lor_size``, ``lor_strain``, ``gauss_size``,
-    ``gauss_strain``), a declared ``extinction`` and ``particle_radius_um``,
-    each value with its bounds and none with its ``vary`` flag.  The **scale** is the parent's divided by
-    |det P|²: the child cell holds the parent's atoms |det P| times, so every
-    parent reflection's F is |det P| times larger in it (the first control in
-    ``tests/test_magnetic_supercell.py``), and a scale carried unchanged would
-    restate a converged nuclear fit |det P|² times too strong.  Divided, the
-    restated phase with its moments at zero computes the parent's pattern, and
-    its weight fraction is unchanged, since Z·M·V grows by the same |det P|².
+    the parent's carried through P.  **Every other block the parent declares
+    is carried exactly or refused by name, before any work**
+    (:func:`rietx.crystallography.carrier.carry_blocks`, whose tables say why
+    for each field).  Carried: the six isotropic widths (``lor_size``,
+    ``lor_strain``, ``gauss_size``, ``gauss_strain``, ``magnetic_lor_size``,
+    ``magnetic_lor_strain``), ``extinction``, ``particle_radius_um``,
+    ``preferred_orientation`` with its axis restated as h′ = h·P, and
+    ``microstrain`` restated as the same quartic form in the child's indices.
+    Each value comes with its bounds and unit and none with its ``vary`` flag,
+    since which parameters a fit frees is its plan's call.  Refused, naming
+    the block and what to do: ``texture``, ``rigid_bodies``, ``restraints``,
+    ``peak_equations``, ``distortion_modes``, a magnetic statement already on
+    the parent, the parent's own ``parent_cell``, a structure-free
+    ``intensities`` setting, and a bound the transform cannot carry (on a
+    coordinate, or on a cell parameter of a child that states its own cell
+    under a transform mixing the axes), and a negative ``disorder_group`` where
+    the child splits the site's orbit.  The **scale** is the parent's divided
+    by |det P|²: the child cell holds the parent's atoms |det P| times, so
+    every parent reflection's F is |det P| times larger in it (the first
+    control in ``tests/test_magnetic_supercell.py``), and a scale carried
+    unchanged would restate a converged nuclear fit |det P|² times too strong.
+    So the restated phase with its moments at zero computes the parent's
+    pattern, to rounding, with every block it carries
+    (``tests/test_magnetic_supercell_carrier.py``), and its weight fraction is
+    unchanged, since Z·M·V grows by the same |det P|².
     """
     if (candidate is None) == (group is None):
         raise ValueError(
@@ -1375,6 +1391,14 @@ def magnetic_supercell(parent: Phase, candidate=None, *, group=None,
 
         basis, origin = parse_transform(transform)
         transform = format_transform([list(row) for row in basis], origin)
+    # Every block the parent declares is carried exactly or refused by name,
+    # here, before any group work (``crystallography.carrier``).  A parent
+    # site's copies land on different child sites when the child cell holds
+    # lattice cosets or the child's group is smaller than the parent's.
+    carried = carry_blocks(
+        parent, basis, verb="magnetic_supercell()",
+        splits_orbits=(nuclear_group == "magnetic"
+                       or abs(_exact_det(basis)) != 1))
     _refuse_a_contradicting_bns_number(group, bns_number)
     p_child = [[Fraction(v) for v in row] for row in basis]
     parent_values = parent.cell.lengths_angles()
@@ -1536,24 +1560,36 @@ def magnetic_supercell(parent: Phase, candidate=None, *, group=None,
             x=Parameter(value=float(position[0])),
             y=Parameter(value=float(position[1])),
             z=Parameter(value=float(position[2])),
-            occ=Parameter(value=source.occ.value),
-            # the source's own bounds: a bound a caller stated on the parent
-            # binds every child it becomes
-            biso=Parameter(value=source.biso.value, min=source.biso.min,
-                           max=source.biso.max), moment=moment))
+            # occupancy, Biso and the disorder labels with their bounds: a
+            # bound a caller stated on the parent binds every child it becomes
+            **{name: (value.model_copy(deep=True)
+                      if isinstance(value, Parameter) else value)
+               for name, value in carried.atoms[j].items()},
+            moment=moment))
         site_map.append((j, coset))
 
+    through_parent = bool(child_group.parent_metric or parent_cell)
+    if not through_parent and carried.cell_refusal is not None:
+        # a child stated through ``Phase.parent_cell`` keeps the parent's own
+        # bounds there; one with its own six parameters cannot, unless the
+        # transform only stretches the axes
+        raise carried.cell_refusal
+    bounds = carried.cell_bounds if not through_parent else None
+    cell_parameters = [
+        Parameter(value=v) if bounds is None
+        else Parameter(value=v, min=bounds[i][0], max=bounds[i][1],
+                       unit=getattr(parent.cell, name).unit)
+        for i, (v, name) in enumerate(zip(
+            child_cell, ("a", "b", "c", "alpha", "beta", "gamma"), strict=True))]
     ops, cent = group.xyz_strings()
     phase = Phase(
         name=name or f"{parent.name} ({transform})",
         space_group=symbol,
         symmetry_operations=(None if child_group.operations is None
                              else list(child_group.operations)),
-        cell=Cell(a=Parameter(value=child_cell[0]), b=Parameter(value=child_cell[1]),
-                  c=Parameter(value=child_cell[2]),
-                  alpha=Parameter(value=child_cell[3]),
-                  beta=Parameter(value=child_cell[4]),
-                  gamma=Parameter(value=child_cell[5])),
+        cell=Cell(a=cell_parameters[0], b=cell_parameters[1],
+                  c=cell_parameters[2], alpha=cell_parameters[3],
+                  beta=cell_parameters[4], gamma=cell_parameters[5]),
         atoms=atoms,
         magnetic_symmetry=MagneticSymmetry(
             operations=list(ops), centerings=list(cent),
@@ -1568,13 +1604,13 @@ def magnetic_supercell(parent: Phase, candidate=None, *, group=None,
         # |det P|² is |F_child / F_parent|² on every parent reflection (the
         # docstring's scale sentence), so this is the parent's intensity scale
         # restated, not a seed
-        scale=Parameter(value=parent.scale.value / len(cosets) ** 2),
+        scale=carried.scale,
         # the declaration, not a hold: the child's table derives which DOF
         # fixes the child group's origin (WP-1912)
         floating_origin=parent.floating_origin,
         parent_cell=(_parent_cell(parent, transform, child_group.group)
-                     if child_group.parent_metric or parent_cell else None),
-        **_sample_terms(parent),
+                     if through_parent else None),
+        **carried.phase,
     )
     # the builder's own statement is judged here, once; a refined copy of it
     # is not (``check_group_is_structure_symmetry``)
@@ -1585,36 +1621,6 @@ def magnetic_supercell(parent: Phase, candidate=None, *, group=None,
         group=group, site_map=tuple(site_map),
         k=None if k is None else tuple(str(c) for c in k),
         child_group_named=child_group.named, diagnostics=diagnostics)
-
-
-#: The parent's specimen terms that no cell enters, so the child states them
-#: unchanged.  The four widths are laws in 2θ alone (1/cosθ, tanθ and their
-#: squares), the same crystallites seen in any cell.  The extinction
-#: coefficient enters through x ∝ ext·|F|²·(λ/V)², and on every parent
-#: reflection the child's F and V are both |det P| times the parent's, so x is
-#: unchanged.  Built without them (main before this), the child of a parent
-#: with a sample width computed a different pattern from its parent with every
-#: moment at zero, which the docstring's scale sentence says it does not.
-_SAMPLE_PARAMETERS = ("lor_size", "lor_strain", "gauss_size", "gauss_strain",
-                      "extinction")
-
-
-def _sample_terms(parent: Phase) -> dict:
-    """The parent's cell-independent specimen terms, for the child phase.
-
-    Each value and its bounds come through, and its ``vary`` flag does not,
-    as with every other number this builder restates (the coordinates, the
-    Biso, the scale): which parameters a fit frees is its plan's call.
-    """
-    terms: dict = {}
-    for name in _SAMPLE_PARAMETERS:
-        source = getattr(parent, name)
-        if source is not None:
-            terms[name] = Parameter(value=source.value, min=source.min,
-                                    max=source.max, unit=source.unit)
-    if parent.particle_radius_um is not None:
-        terms["particle_radius_um"] = parent.particle_radius_um
-    return terms
 
 
 def _parent_cell(parent: Phase, transform: str, child_group) -> ParentCell:
