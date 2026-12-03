@@ -1,8 +1,7 @@
 # WP-2231 — the Plan and Text tabs at `/next`: a plan read as a recipe with Free and Fix rows, and a text buffer whose edits ride the action bar
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-03 — claimed by @yue-here (a ghostshift runner): the window's minimum width below 382 px
+Milestone: gui-overhaul · Status: ✅ 2026-12-03 — closed: every task done and the maintainer's look taken (#1755, #1763, #1769, #1936, #1947, #1972)
 Depends on: 2218 (hand fitting and the other graphs)
-Priority: P2 2026-11-21 — a feature the open milestone was opened for: R4, the next piece after R3
 
 ## Goal
 
@@ -93,33 +92,6 @@ drawing them today (`Frame.svelte`'s `carried`); R4 makes both arms this page's 
   refine flag `@` in green, comments faint and italic. An edited value is highlighted and an
   unreadable line underlined. Its `?` box says a changed number or refine flag becomes a pending
   edit, as in Parameters.
-
-### Inherited
-
-- **#1652 item 1: the iteration field takes 0.** WP-1947 made `Stage` and `StageSpec` refuse
-  `max_iter < 1`, so the server answers a plan holding 0 with a 4xx at
-  `plan.stages.N.max_iter`. Today's field in `panels/Plan.svelte` has no `min`, so a person
-  learns it only from the error. R4's Stage settings… popover gives the field `min="1"`, and
-  today's panel takes the same attribute in the same rebuilt dist. Item 2 of #1652 (a manual
-  paragraph on `predict`) is not GUI work and stays with the issue.
-- **A restored draft can carry a stale hold (review of #1683, 2026-11-21, finding 1, low).**
-  `restoreDraft` in `gui/src/next/Params.svelte` (about :438-446) restores pending edits without
-  the reload-time `dropPending` (about :262-267), which runs only when the head moves. A draft
-  marked "moved" that holds an edit on a path the head no longer has, such as a hold on
-  `instrument.background.c7` after the terms were cut to six, survives Restore. The background
-  band sends every pending hold, so it then reads "Band refused: no parameter to hold", and
-  Apply is refused until Revert. Fix: run `dropPending` against the current rows at the end of
-  `restoreDraft`. Put it in `Params.svelte`, never in `Frame.svelte`'s `restoreKept` block,
-  which this WP edits.
-  Fixed in the first PR (#1755).
-- **A glob hold matching nothing refuses the band (same review, finding 2, low).**
-  `src/rietx/gui/background.py` (about :214-219) answers `GET /api/background` with 400 "no
-  parameter to hold" for a pending glob matching no row, while `Refinement.hold` takes the same
-  glob as an empty sweep (`refine.py` about :4293), so the band refuses a hold that Apply
-  accepts. Today's `/next` makes such a glob only through a restored draft. Fix: skip globs
-  that match nothing and refuse only literal paths, as `Refinement.hold` does. Probe:
-  `phases.0.atoms.*.adp.*` on `fap`.
-  Fixed in the first PR (#1755).
 
 ## Tasks
 
@@ -442,6 +414,40 @@ The window's minimum width (the sixth PR):
     `next.css`, which the browser test could not cross against `lib/resize.ts`.
 
 ## Handover log
+
+- **2026-12-03** — the window's minimum width, the sixth PR (#1972, branch
+  `wp2231-min-window-width`), by a ghostshift runner, on the maintainer's answer of 2026-12-02
+  (§ Rulings 14). The rebuilt page no longer clips the graph strip in a window narrower than
+  382 px. It keeps that width and the window scrolls sideways, so the strip's `?` box is
+  reached by scrolling and takes a click. The milestone record names the same 382 px for the
+  desktop app's window, which is not built yet. The maintainer saw the fifth PR's pictures and
+  raised only this question, so the WP closes (§ Acceptance).
+  - *Done*: § Rulings 14 recorded; the task added and ticked; § Settled 28. `next/main.ts`
+    writes `FRAME_MIN.graphs` to `--frame-min-width` on `#app`, and `next.css` gives `#app`
+    that `min-width`. `html`, `body` and `#app` take `height: 100%` where they took `100vh`.
+    Dist rebuilt. The gui-overhaul milestone's row-250 bullet names the number for the
+    desktop app. The narrative moved to the v1.14 record; § Inherited (both items fixed in
+    #1755) and the Priority line deleted.
+  - *Measured* (`[dev]` venv plus playwright 1.65.3, darwin/arm64, node v24.22.1, on this
+    branch, main unmoved since its fork at `00c0c30e4`): at 360 × 900 the frame's root is
+    382 px wide and a real wheel scroll of 22 px brings the `?` box inside the window. The
+    new browser test fails on the dist without the change (the root 360 px wide). vitest 1105
+    passed in 73 files (+1 case); svelte-check 0 errors over 512 files. Every GUI browser
+    file with the GUI python files and `test_docs_consistency.py`: 415 passed, 1 skipped
+    (`-n 4`). Ruff clean; CI's lint steps run locally: Vale 0 errors (295 warnings, none on
+    a file this branch touches), rulebook limits and skill caps clean. `tests.reader_output`
+    exit 0, unchanged against the merge base. The fast selection did not run here: another
+    runner held the machine's suite lock, so CI's matrix is its count.
+  - *Review*: `/code-review high --fix` found five. Fixed: `100vh` counts a classic
+    scrollbar, so under the floor the sideways scrollbar hid the status bar's foot and opened
+    a vertical scroll; `height: 100%` measured the frame at 885 px in a 885 px view with real
+    scrollbars at 360 × 900. Fixed: the test waits on the scroll offset rather than three
+    frames; a vitest in `lib/resize.test.ts` holds `main.ts` and `next.css` to one property
+    name, since CI runs no browser test; the milestone says the desktop app is not built
+    yet. Declined: the stale Status line, which this handover rewrites. No heuristic,
+    audit-table row or CLAUDE.md line was added, so no generality review.
+  - *Next*: none in this WP. The desktop app's WP, when filed, sets its window's minimum
+    width from `FRAME_MIN.graphs` (the milestone record's row-250 bullet).
 
 - **2026-12-02** — the one-column layout and the symbol's baseline, the fifth PR (#1947,
   branch `wp2231-single-column`), by a ghostshift runner, on the maintainer's three words of
