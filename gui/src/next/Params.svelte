@@ -1572,17 +1572,15 @@
     min-width: 0;
   }
 
-  /* the space group and the crystal system after the name, at the words' size.
-     The three stand at about equal gaps of ink, 9 px (the maintainer,
-     2026-12-03, WP-2250 question 3): the symbol's last italic carries 0.08 em
-     and the system word's side bearing about 1 px, so its margin is 2 px less */
+  /* the space group and the crystal system after the name, at the words' size,
+     one step of space after the word before (WP-2246 § Rulings) */
   .bt .sg {
-    margin-left: 9px;
-    font-size: calc(var(--text) * 1.06);
+    margin-left: var(--s3);
+    font-size: var(--text);
   }
 
   .bt .muted {
-    margin-left: 7px;
+    margin-left: var(--s3);
     font-size: var(--text);
     font-weight: 400;
     color: color-mix(in srgb, var(--fg) 82%, var(--muted));
@@ -1707,10 +1705,11 @@
     gap: 6px;
   }
 
-  /* a unit is quieter and smaller than the number it qualifies */
+  /* a unit is quieter than the number it qualifies; at `--text-sm` it is the
+     value box's size, so the colour carries the difference (WP-2246) */
   .unit {
     color: var(--muted);
-    font-size: 0.87em;
+    font-size: var(--text-sm);
     white-space: nowrap;
   }
 
