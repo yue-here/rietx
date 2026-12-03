@@ -54,6 +54,9 @@ function corpus(): HelpCorpus {
     diagnostics: { PEAK_LIST_TOO_SHORT: entry("Too few lines") },
     peak_origins: { manual: entry("Placed by a person", { label: "manual" }) },
     cell_relations: { same_cell: entry("Same cell as another candidate") },
+    indexing_caveats: { fom_panel_disagrees: entry("Figures of merit disagree",
+      { label: "figures of merit disagree" }) },
+    indexing_engines: { trial_error: entry("Trial and error", { label: "trial and error" }) },
     stage_fields: { seed: entry("Stage seed"), max_iter: entry("Iteration cap") },
     reader_options: { block: entry("Data block") },
     instrument_fields: { radiation: entry("Anode") },
@@ -68,6 +71,9 @@ describe("what a chip says (WP-1209)", () => {
   it("is the entry's label, else the name, and never nothing", () => {
     const c = corpus();
     expect(labelFor(c, "peak_origins:manual")).toBe("manual");
+    // a caveat and an engine print their words, never the code's name (WP-2249)
+    expect(labelFor(c, "indexing_caveats:fom_panel_disagrees")).toBe("figures of merit disagree");
+    expect(labelFor(c, "indexing_engines:trial_error")).toBe("trial and error");
     // an entry without a label is its own label
     expect(labelFor(c, "peak_flags:excluded")).toBe("excluded");
     // a member the corpus does not describe still draws its name…
