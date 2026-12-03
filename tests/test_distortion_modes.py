@@ -411,14 +411,14 @@ def test_batio3_amm2_reproduces_the_printed_decomposition():
     for label, printed in BATIO3_PRINT["per_atom_u"].items():
         assert u[label] == pytest.approx(printed, abs=5e-5), label
     # AMPLIMODES lists four GM4- modes because its basis keeps the global translation
-    # (p. 822, eq. 4); rietx removes it, so the polar irrep has one mode fewer (3).
+    # (§ 2.2, p. 822); rietx removes it, so the polar irrep has one mode fewer (3).
     assert polar.n_modes == 3 and other.n_modes == 1
 
     # positive arm 1: summing over the conventional (twice-primitive) cell is sqrt(2) too large
     assert dec.total * 2 ** 0.5 == pytest.approx(0.2334, abs=5e-5)
     assert abs(dec.total * 2 ** 0.5 - BATIO3_PRINT["total"]) > 0.05
     # positive arm 2: the centre-of-mass origin of Perez-Mato et al. (2004) instead of the
-    # arithmetic one (eq. 4) moves Ba's and Ti's |u| off the print
+    # arithmetic one (eq. 4, p. 822) moves Ba's and Ti's |u| off the print
     masses = {"Ba": 137.327, "Ti": 47.867, "O": 15.999}
     weights = np.array([masses[sp] for sp in dec.basis.species])
     com_z = float(weights @ dec.displacements[:, 2] / weights.sum())
