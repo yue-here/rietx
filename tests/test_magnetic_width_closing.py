@@ -191,7 +191,9 @@ def test_the_answer_does_not_depend_on_how_the_plan_was_staged(build):
 
 def test_the_bar_fails_without_the_closing_stage():
     """The control: the same one-stage plan with the closing stage declined
-    lands outside the bar, so the comparison above can fail."""
+    lands outside the bar, so the comparison above can fail.  The margin is
+    2.5 (0.249 plain esd against the 0.1 bar), measured on macOS arm64 only;
+    both are converged fits, so the figure is a comparison, not a pin."""
     res, rows = _fit(_one_stage(closing_window_tol=None))
     assert res.stages[-1].name != CLOSING_STAGE_NAME
     worst, path = _worst(rows, _reference())

@@ -7502,7 +7502,10 @@ ROWS: tuple[Row, ...] = (
                  "before WP-2222 merged: a plan whose stages free a magnetic width keeps "
                  "the closing stage at 1e-3 by default, as strategy.magnetic._close does; "
                  "the cost falls on those fits alone, and no value is new (CLOSING_WINDOW_TOL "
-                 "has its own row)."),
+                 "has its own row). A refiner who accepts 2 % windows (TOPAS) is answered "
+                 "by DESIGN-RULES Rule 5, Arithmetic accuracy: other programs' thresholds "
+                 "do not carry over, and an error is read in the quantity's esd, here 0.12 "
+                 "to 0.25 esd on the moment without the stage."),
         approved="2026-11-19"),
     Row("rietx.schemas.plan.PlanSpec:shift_over_esd_tol", "default", tier=2, ambiguity=1,
         value=0.1,
