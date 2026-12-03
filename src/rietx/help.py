@@ -1919,7 +1919,8 @@ INDEXING_CAVEAT_HELP: dict[str, HelpEntry] = {
         description=(
             "The cell volume is over 1.5 times Smith's (1977) estimate for its crystal "
             "system, so the cell predicts many more lines than the pattern shows down "
-            "to the 20th observed line. The search stops at the same bound, so check "
+            "to the 20th observed line, or the last on a shorter list. The search "
+            "stops at the same bound, so check "
             "any `max_volume` you declared, and whether weak lines are missing from the "
             "peak list. It refutes the candidate."
         ),
@@ -3656,7 +3657,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         description=(
             "The cell volume is over 1.5 times Smith's (1977) estimate for the lines "
             "observed. A cell that large predicts many more lines than the pattern "
-            "shows down to its 20th line, so the candidate is refuted. The search "
+            "shows down to its 20th line (its last on a shorter list), so the "
+            "candidate is refuted. The search "
             "stops at the same bound, so a cell this large is reported only under a "
             "declared `max_volume` above it. Check the peak list for missed weak lines "
             "first, since each one raises the estimate. Otherwise narrow `max_volume` "

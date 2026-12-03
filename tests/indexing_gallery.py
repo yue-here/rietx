@@ -933,11 +933,6 @@ PIPELINE = (
 )
 
 
-#: Every term this page uses that is not standard crystallography.  It exists
-#: because the first version used *promoted*, *first/present*, *truth rank*,
-#: *flagged*, *Borda* and *caveat* without defining any of them — all six are
-#: this package's own vocabulary, and a reader who has not read the source has no
-#: way to recover them.
 def _caveat_glossary() -> str:
     """The caveat entry, read off the gate's own vocabulary and refuting set,
     so the glossary cannot name a caveat the gate no longer has."""
@@ -959,6 +954,11 @@ def _caveat_glossary() -> str:
             f"({codes(capping)}).")
 
 
+#: Every term this page uses that is not standard crystallography.  It exists
+#: because the first version used *promoted*, *first/present*, *truth rank*,
+#: *flagged*, *Borda* and *caveat* without defining any of them — all six are
+#: this package's own vocabulary, and a reader who has not read the source has no
+#: way to recover them.
 GLOSSARY = (
     ("Flagged (a peak)",
      "The peak fitter's own verdict on a line it found. Nine flags exist; the "

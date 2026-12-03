@@ -1701,8 +1701,8 @@ ROWS: tuple[Row, ...] = (
     Row("INDEX_VOLUME_TOO_LARGE", "code", tier=2, ambiguity=2,
         response="warning",
         responds=("quote the candidate's volume beside the max_volume the search was given, "
-                  "and read the cell as refuted unless a narrower max_volume or more lines "
-                  "bring it inside the envelope"),
+                  "and read the cell as refuted unless missed weak lines or more lines "
+                  "bring it inside the envelope; a narrower max_volume drops it instead"),
         evidence=("warning; fires exactly when the candidate's volume exceeds "
                   "quality.VOLUME_ENVELOPE_SLACK (its own row) times Smith's volume estimate "
                   "from the N-th line for its system (Smith 1977, J. Appl. Cryst. 10, 252, "

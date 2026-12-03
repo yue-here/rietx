@@ -540,9 +540,9 @@ def _split_legacy_volume_caveat(names: list, volume) -> list:
     The old caveat fired when the volume was under
     :data:`~rietx.indexing.engines.DEFAULT_MIN_VOLUME` or over the slack times
     Smith's estimate, so a volume under the floor is the small side and any
-    other the large side.  A record whose volume was under both bounds at once
-    (an envelope below 10 Å³) reads the small side alone, since a record does
-    not carry its envelope.  ``names`` holds strings or, in
+    other the large side.  A record whose volume was under the floor and over
+    the slack at once (an envelope below 10 Å³) reads the small side alone,
+    since a record does not carry its envelope.  ``names`` holds strings or, in
     :class:`CandidateEvidence`, ``{"name": …}`` dicts.
     """
     from ..indexing.engines import DEFAULT_MIN_VOLUME
