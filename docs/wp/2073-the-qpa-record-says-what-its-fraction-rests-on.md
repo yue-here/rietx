@@ -75,6 +75,18 @@ The 1b docs recipe rests on one synthetic family and says so.
 
 ### Inherited
 
+- **2026-12-02, from [2321](2321-a-structure-free-phase-beside-a-structural-one.md)
+  (PONKCS): a fraction can rest on a calibrated constant.** A phase holding extracted
+  intensities takes its Z·M·V as a cell mass calibrated on another mixture times its
+  refined volume. `PhaseQuantity.cell_mass_calibration` names that calibration, and
+  the phase's `z` and `molar_mass` are `None`. The constant's own esd is not in the
+  fraction's esd; its share is `PhaseQuantity.weight_fraction_calibration_stderr`
+  (WP-2321, #1969). The table, the trajectory and `write_qpa_table` should carry the
+  calibration and that share beside the fraction, since the fraction holds only for
+  specimens like the calibration mixture. One more from WP-2321's generality review:
+  the `MICROABSORPTION_SKIPPED` audit row's evidence names two causes where a
+  calibrated phase is now a third.
+
 - **2026-11-21, issue triage (#1653 items 1 and 2): two more fields the table and the
   trajectory do not carry.** WP-1942 (PR #1642, open on 2026-11-21) adds
   `PhaseQuantity.element_counts` and `QuantitativePhaseAnalysis.weight_fraction_covariance`.

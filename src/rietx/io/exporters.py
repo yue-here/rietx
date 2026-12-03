@@ -208,7 +208,9 @@ def reflection_table(model: CompiledModel, values: dict[str, float],
             _emit(model.phase_peaks(ip, values, component=0), f2_nuc, "nuclear")
             _emit(model.phase_peaks(ip, values, component=1), f2_mag, "magnetic")
         else:
-            if model.mode == "rietveld":
+            # per phase: a Pawley phase beside Rietveld ones has no |F|² of
+            # its own (WP-2321)
+            if cp.mode == "rietveld":
                 # a satellite carries no nuclear structure factor, and this is
                 # the same masked quantity the forward model folded into the
                 # intensity
@@ -970,7 +972,10 @@ def refinement_cif_doc(result: RefinementResult, structure: Structure,
         # composition read off them
         write_structure_block(block, phase, kind="refinement", probe=probe,
                               moment_magnitude_esds=_moment_esds(result, ip, phase),
-                              composition=result.mode == "rietveld",
+                              # a Pawley or an extracted phase's atoms are a
+                              # scaffold too (WP-2321)
+                              composition=(result.mode == "rietveld"
+                                           and phase.intensities == "structure"),
                               cell_volume_su=volume_su.get(ip),
                               dispersion=_dispersion(instrument, phase),
                               undetermined=frozenset(
