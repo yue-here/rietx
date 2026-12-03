@@ -72,6 +72,7 @@ from ..refine import (
     mode_fixed_column,
 )
 from ..report.apply import api_call, describe_action, refusal, stage_for
+from ..schemas.common import phase_modes
 from ..schemas.instrument import Instrument
 from ..schemas.plan import PlanSpec, StageSpec
 from ..schemas.results import require_two_theta_grid
@@ -1222,6 +1223,13 @@ class GuiSession:
         ``False`` (``unhold``); unholds run before the vary flags and holds
         after them, so "release and free" and "untick and hold" both land.
 
+        ``positions`` (WP-2248) maps an atom path to a typed ``[x, y, z]``,
+        projected onto the site's ``…dof.k`` displacements as
+        :meth:`structure_position` does, and set after the values as one
+        ``set_values`` node for every atom that moves.  It is an arm rather
+        than a second request so that a position the site cannot reach is
+        refused with the rest of the Apply, never after it landed.
+
         **One PATCH is all or nothing.**  Each arm commits its own node, and
         a later arm can refuse after an earlier one committed (a held literal
         in ``vary``, a value outside the limits it arrived without), so the
@@ -1237,20 +1245,22 @@ class GuiSession:
         return {"changed": changed, **self.params()}
 
     @staticmethod
-    def _param_arms(body: dict) -> tuple[dict, dict, dict, dict, dict]:
-        """``PATCH /api/params``'s five arms, each checked to be a map."""
+    def _param_arms(body: dict) -> tuple[dict, dict, dict, dict, dict, dict]:
+        """``PATCH /api/params``'s six arms, each checked to be a map."""
         values = body.get("values") or {}
         vary = body.get("vary") or {}
         hold = body.get("hold") or {}
         limits = body.get("limits") or {}
         restraints = body.get("restraints") or {}
+        positions = body.get("positions") or {}
         if not all(isinstance(arm, dict)
-                   for arm in (values, vary, hold, limits, restraints)):
+                   for arm in (values, vary, hold, limits, restraints, positions)):
             raise GuiError("'values' maps dot-path → number, 'vary' and 'hold' "
                            "map dot-path glob → bool, 'limits' maps dot-path → "
-                           "[lower, upper] and 'restraints' maps dot-path → "
-                           "{target, sigma} or null")
-        return values, vary, hold, limits, restraints
+                           "[lower, upper], 'restraints' maps dot-path → "
+                           "{target, sigma} or null and 'positions' maps an "
+                           "atom path → [x, y, z]")
+        return values, vary, hold, limits, restraints, positions
 
     # ------------------------------------------------------------------
     # plan
@@ -1397,8 +1407,10 @@ class GuiSession:
             # next run drops.  Read after ``set_vary``, while they are columns.
             freed_here = table.set_vary(globs, True)
             reach = table.column_reach() if freed_here else {}
+            # per phase: a Pawley phase beside Rietveld ones (WP-2321)
+            pmodes = phase_modes(p.refinement.structure, mode)
             dropped = [path for path in freed_here
-                       if mode_fixed_column(reach.get(path, [path]), mode)]
+                       if mode_fixed_column(reach.get(path, [path]), pmodes)]
             if dropped:
                 table.set_vary(dropped, False)
             # the stage's fixes, after its frees, as ``_run_stage`` applies
@@ -1946,18 +1958,8 @@ class GuiSession:
         self._require_idle()
         p = self._need_project()
         path = str(_need(body, "atom"))
-        xyz = _need(body, "xyz")
-        if not isinstance(xyz, (list, tuple)):
-            raise GuiError("'xyz' is a list of three numbers", where=["xyz"])
-        try:
-            moved = symmetry.position_values(p.refinement.structure, path,
-                                             [float(v) for v in xyz])
-        except IndexError as exc:
-            raise GuiError(str(exc), code="NOT_FOUND", status=404,
-                           where=["atom"]) from None
-        except (TypeError, ValueError) as exc:
-            raise GuiError(str(exc), code="MODEL_REFUSED",
-                           where=[path, "xyz"]) from None
+        moved = _position_values(p.refinement, path, _need(body, "xyz"),
+                                 where_atom="atom")
         if not moved["values"]:
             return {"node_id": None, "changed": False,
                     "nearest": moved["nearest"], **self.structure()}
@@ -2078,7 +2080,7 @@ class GuiSession:
             # anything starts, and a run *started* is a 200 whose failure only
             # ever reaches the event stream — the caller asked a question that
             # has an answer now (WP-1207).  Only the kinds that *refine the
-            # model* need a phase.  An extinction screen builds its own Le Bail
+            # model* need a phase.  An extinction screen builds its own Pawley
             # fits from the candidate and the instrument, so a pattern-only
             # project, where indexing starts, may screen (WP-2124).
             try:
@@ -4769,8 +4771,39 @@ def _arm(name: str):
         raise
 
 
+def _position_values(ref, path: str, xyz: Any, *, where_atom: str) -> dict:
+    """:func:`symmetry.position_values` for one typed position, refusals addressed.
+
+    The one projection both ``POST /api/structure/position`` and the PATCH's
+    ``positions`` arm go through (WP-2248).  ``where_atom`` is what a missing
+    atom is pinned on: the route's ``atom`` field, or the arm's own key.
+
+    A ``None`` coordinate is the atom's own at this point of the request, so
+    an axis nobody typed follows a value an earlier arm set, where the
+    client's copy would put it back.
+    """
+    if not (isinstance(xyz, (list, tuple)) and len(xyz) == 3):
+        raise GuiError(f"the position of {path} is a list of three numbers",
+                       where=[path, "xyz"])
+    if any(v is None for v in xyz):
+        match = re.fullmatch(r"phases\.(\d+)\.atoms\.(\d+)", path)
+        try:
+            atom = ref.structure.phases[int(match.group(1))].atoms[int(match.group(2))]
+            stored = [atom.x.value, atom.y.value, atom.z.value]
+        except (AttributeError, IndexError):
+            stored = [0.0, 0.0, 0.0]   # no such atom: the projection says so
+        xyz = [s if v is None else v for v, s in zip(xyz, stored)]
+    try:
+        return symmetry.position_values(ref.structure, path, [float(v) for v in xyz])
+    except IndexError as exc:
+        raise GuiError(str(exc), code="NOT_FOUND", status=404,
+                       where=[where_atom]) from None
+    except (TypeError, ValueError) as exc:
+        raise GuiError(str(exc), code="MODEL_REFUSED", where=[path, "xyz"]) from None
+
+
 def _apply_param_arms(ref, values: dict, vary: dict, hold: dict, limits: dict,
-                      restraints: dict) -> dict:
+                      restraints: dict, positions: dict) -> dict:
     """``PATCH /api/params``'s arms applied to ``ref``, in the route's order.
 
     Returns the ``changed`` map.  Called twice per request: on a rehearsal copy
@@ -4778,7 +4811,7 @@ def _apply_param_arms(ref, values: dict, vary: dict, hold: dict, limits: dict,
     """
     values = dict(values)   # a limit's value is taken out of it below
     changed: dict[str, Any] = {"values": [], "vary": {}, "hold": {},
-                               "limits": [], "restraints": []}
+                               "limits": [], "restraints": [], "positions": {}}
     # a literal vary key the model lacks is a typo, refused before the
     # values or any earlier key commit a node (WP-1951)
     for name, arm in (("vary", vary), ("hold", hold)):
@@ -4819,6 +4852,24 @@ def _apply_param_arms(ref, values: dict, vary: dict, hold: dict, limits: dict,
                 # a different fix, so the message travels intact
                 raise GuiError(str(exc), where=sorted(values)) from None
         changed["values"] = sorted({*changed["values"], *values})
+    if positions:
+        # after the values, as the panel sent them before the arm existed, and
+        # projected on the structure those values left: one node for every
+        # atom that moves, none for a position retyped where it already is
+        moves: dict[str, dict[str, float]] = {}
+        with _arm("positions"):
+            for atom, xyz in positions.items():
+                moved = _position_values(ref, str(atom), xyz, where_atom=str(atom))
+                if moved["values"]:
+                    moves[str(atom)] = {k: float(v) for k, v in moved["values"].items()}
+            if moves:
+                flat = {k: v for one in moves.values() for k, v in one.items()}
+                try:
+                    ref.set_values(flat)
+                except ValueError as exc:
+                    # a locked DOF, or a bound: the message travels intact
+                    raise GuiError(str(exc), where=sorted(flat)) from None
+        changed["positions"] = moves
     with _arm("vary"):
         for glob, flag in vary.items():
             try:

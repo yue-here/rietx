@@ -792,7 +792,7 @@ def candidate_diagnostics(cand) -> list[Diagnostic]:
             in_window = lebail.predicted_but_absent_uncancellable_in_window or 0
             outside = (lebail.predicted_but_absent_uncancellable or 0) - in_window
         else:
-            in_window = lebail.predicted_but_absent
+            in_window = lebail.predicted_but_absent or 0
     if in_window > 0 or outside > 0:
         tt = lebail.predicted_but_absent_two_theta
         if lebail.absent_source == "line_screen":
@@ -1075,7 +1075,7 @@ def extinction_class_diagnostics(cand) -> list[Diagnostic]:
             suggestion=("Check those 2θ positions against IndexingResult's "
                         "unmatched_observed for an impurity line before you "
                         "drop the class. Declare an excess about a degree wide "
-                        "as a HumpComponent in the Le Bail pre-fit.")))
+                        "as a HumpComponent in a Pawley pre-fit.")))
     if cand.n_absent and cand.n_testable == 0:
         out.append(Diagnostic(
             level="info", code="EXTINCTION_SYMBOL_AMBIGUOUS",
@@ -1122,7 +1122,7 @@ def extinction_diagnostics(screen, fit_errors=None) -> list[Diagnostic]:
         net = screen.reference_rwp_net
         perfect = screen.perfect_fit_rwp_net
         prefit = ("" if screen.prefit_rwp is None else
-                  f" (after a cell-free Le Bail prefit at Rwp "
+                  f" (after a cell-free Pawley prefit at Rwp "
                   f"{screen.prefit_rwp:.3f})")
         # which of the two failed, by arithmetic on the screen's own numbers:
         # a fit leaving only the noise reads √(N/(N+S)), past the bound when
@@ -1156,9 +1156,10 @@ def extinction_diagnostics(screen, fit_errors=None) -> list[Diagnostic]:
                      "abstains" + which),
             where=[f"{screen.system} {screen.centring}, cell "
                    f"{_cell_str(screen.cell)}"],
-            suggestion=("any of these, in no order: the cell (a few tenths of a "
-                        "per cent off at synchrotron resolution is outside the "
-                        "basin a Le Bail can refine it from; re-index it from a "
+            suggestion=("any of these, in no order: the cell (at synchrotron "
+                        "resolution, about 1 % off is outside the basin the "
+                        "cell-free Pawley fit can refine it from, and a few tenths "
+                        "of a per cent with refine_cell=False; re-index it from a "
                         "better start), a phase the reference does not model, "
                         "weak data (counting longer helps; re-indexing does "
                         "not), the range, the wavelength, the width law")))

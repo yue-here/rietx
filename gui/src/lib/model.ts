@@ -531,7 +531,7 @@ export function xyzText(value: number): string {
   return num(value).toFixed(XYZ_PLACES);
 }
 
-/** One atom asked to move, in the shape `POST /api/structure/position` takes. */
+/** One atom asked to move: an entry of `PATCH /api/params`' `positions` arm. */
 export interface PositionMove {
   atom: string;
   xyz: number[];

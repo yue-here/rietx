@@ -267,12 +267,13 @@ def _reading_models(model, structure, instrument):
     declared precision too: it shares a point's misfit over that model's
     windows, and the two must come from one compile.
 
-    For a Pawley model (whose intensity block is the solve's), or one built by
+    For a model with a Pawley block (a Pawley fit, or a Pawley phase beside
+    Rietveld ones, WP-2321: the block is the solve's), or one built by
     hand that records no window fraction, both are ``model``.
     :func:`build_report` refuses a non-Pawley ``model`` without ``structure``
     and ``instrument``, so both are always given here.
     """
-    if model.mode == "pawley" or model.window_area_tol is None:
+    if model.pawley is not None or model.window_area_tol is None:
         return model, model
     from ..model.forward import CLOSING_WINDOW_TOL, WINDOW_AREA_TOL
     misfit = (model if model.window_area_tol <= CLOSING_WINDOW_TOL
@@ -316,7 +317,7 @@ def _nominal_axial(shapes, structure, instrument, values):
     """
     from ..model.profiles.fcj import fcj_live
 
-    if (shapes.mode == "pawley" or shapes.window_area_tol is None
+    if (shapes.pawley is not None or shapes.window_area_tol is None
             or fcj_live(values["instrument.geometry.axial_sl"],
                         values["instrument.geometry.axial_hl"])):
         return None
