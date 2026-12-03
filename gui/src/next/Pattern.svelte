@@ -219,8 +219,9 @@
   let axisButtons: Record<"y" | "resid", HTMLButtonElement | undefined> = $state({ y: undefined, resid: undefined });
   /** A hint's explanation, floating beside it while it is hovered or focused. */
   let tip = $state<{ axis: "x" | "y" | "resid"; left: number; top: number } | null>(null);
-  /** A phase label's whole name, floating over it while it is hovered or focused. */
-  let rowTip = $state<{ id: string; left: number; top: number } | null>(null);
+  /** The phase label whose whole name floats over it while it is hovered or
+   *  focused. The tip is placed from `layout`, so it follows a relayout. */
+  let rowTip = $state<string | null>(null);
   /** The x axis's tick labels take this height under the plot, and the strip
    *  uPlot keeps for a title sits under them (`rxplot.mjs`, X_LABELS, TITLE). */
   const X_TICKS = 24;
@@ -507,6 +508,8 @@
   });
 
   $effect(() => () => {
+    clearTimeout(tipTimer);
+    clearTimeout(rowTipTimer);
     fetchSeq++;
     chart?.destroy();
     chart = null;
@@ -714,13 +717,12 @@
   }
 
   /** A phase label's tip sits over the label, starting at its left edge, at
-   *  once on focus and after the axis hints' delay on hover. */
-  function showRowTip(id: string, target: HTMLElement, now: boolean) {
+   *  once on keyboard focus and after the axis hints' delay on hover. A click
+   *  focuses the label too, and waits for the hover's delay like any pointer. */
+  function showRowTip(id: string, now: boolean) {
     clearTimeout(rowTipTimer);
-    const r = target.getBoundingClientRect(), hr = host!.getBoundingClientRect();
-    const at = { id, left: r.left - hr.left, top: r.top - 4 - hr.top };
-    if (now) rowTip = at;
-    else rowTipTimer = setTimeout(() => (rowTip = at), 450);
+    if (now) rowTip = id;
+    else rowTipTimer = setTimeout(() => (rowTip = id), 450);
   }
 
   function hideRowTip() {
@@ -1222,11 +1224,6 @@
   function swatchColor(id: string): string {
     const c = colors;
     if (!c) return "currentColor";
-    if (id.startsWith("ticks:")) {
-      const phases = toggles.filter((t) => t.id.startsWith("ticks:"));
-      const i = phases.findIndex((t) => t.id === id);
-      return phases.length > 1 ? c.phase[i % c.phase.length] : c.obs;
-    }
     return ({ obs: c.obs, calc: previewing ? c.last : c.calc, preview: c.calc, bkg: c.bkg,
               diff: c.diff, compare: c.compare } as any)[id]
       ?? "currentColor";
@@ -1350,8 +1347,6 @@
         <svg class="sw" viewBox="0 0 16 12" aria-hidden="true" style:color={swatchColor(l.id)}>
           {#if l.id === "obs"}
             <path d="M5 3l6 6M11 3l-6 6" />
-          {:else if l.id.startsWith("ticks:")}
-            <path d="M8 1.5v9" />
           {:else if l.id === "bkg" || l.id === "compare"}
             <path d="M0 6h4M6 6h4M12 6h4" />
           {:else}
@@ -1393,17 +1388,19 @@
             <button class="gut row" style:top="{l.top}px" style:height="{l.height}px"
               style:width="{Math.max(plotX.left - ROW_GAP, 0)}px"
               aria-pressed={shows(hidden, l.id)}
-              aria-describedby={rowTip?.id === l.id ? "row-tip" : undefined}
+              aria-describedby={rowTip === l.id ? "row-tip" : undefined}
               onclick={() => toggle(l.id)}
-              onpointerenter={(e) => showRowTip(l.id, e.currentTarget, false)} onpointerleave={hideRowTip}
-              onfocus={(e) => showRowTip(l.id, e.currentTarget, true)} onblur={hideRowTip}
+              onpointerenter={() => showRowTip(l.id, false)} onpointerleave={hideRowTip}
+              onfocus={(e) => { if (e.currentTarget.matches(":focus-visible")) showRowTip(l.id, true); }}
+              onblur={hideRowTip}
+              onkeydown={(e) => { if (e.key === "Escape") hideRowTip(); }}
               ><span class="t">{l.label}</span></button>
           {/each}
         </div>
         {#if rowTip}
-          {@const l = layout.rows.find((r) => r.id === rowTip!.id)}
+          {@const l = layout.rows.find((r) => r.id === rowTip)}
           {#if l}
-            <div id="row-tip" class="tip over" role="tooltip" style:left="{rowTip.left}px" style:top="{rowTip.top}px">
+            <div id="row-tip" class="tip over" role="tooltip" style:left="0px" style:top="{l.top - 4}px">
               <span>{l.label}</span>
               <span class="muted">Click to {shows(hidden, l.id) ? "hide" : "show"} its reflection ticks</span>
             </div>

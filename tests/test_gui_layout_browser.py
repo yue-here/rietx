@@ -1603,6 +1603,9 @@ def test_a_long_phase_name_is_cut_to_the_margin_and_shown_whole_on_hover_and_foc
             raise AssertionError("Tab never reached the second phase label")
         _frames(page)
         assert LONG_NAMES[1] in _tip(page), _tip(page)
+        page.keyboard.press("Escape")   # a tip is dismissed without moving the focus
+        _frames(page)
+        assert _tip(page) is None
         page.keyboard.press("Tab")
         _frames(page)
         assert LONG_NAMES[1] not in (_tip(page) or "")
