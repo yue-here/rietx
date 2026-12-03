@@ -319,6 +319,7 @@ Rp
 Rwp
 SARAh
 [sS]calings
+Scarlett
 [sS]catterer
 [sS]catterers
 Scherrer
