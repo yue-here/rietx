@@ -1,8 +1,7 @@
 # WP-2246 — the register guard reads the rebuilt page: `lib/style.test.ts` scans `gui/src/next/`
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-03 — claimed by @yue-here (a ghostshift runner): question 3's two sizes and the symbol-to-system gap
+Milestone: gui-overhaul · Status: ✅ 2026-12-03 — closed: the guard reads `next/`, both sizes on the type scale, the symbol's gap one step (#1965, #1974)
 Depends on: —
-Priority: P3 2026-11-24 — a workaround covers it: acceptance row 3's other measure, a look at each piece's screenshots, still runs; the guard gates the milestone's completion, not any fit
 
 ## Goal
 
@@ -170,8 +169,6 @@ pixels are the maintainer's call. If the space group should stand out from the w
 unit should stay smaller, the practice route is a new step in the type scale (`next/next.css`
 sets `/next`'s `--text` steps), never a literal in the panel.
 
-### Inherited
-
 ## Non-goals
 
 - The swap of `/next` into `/` (WP-2214 § The swap), which retires `panels/` and may merge the
@@ -221,6 +218,45 @@ acceptance row 3 names this WP.
 - `gui/STYLE.md` § Components; WP-1201 (the guard's origin).
 
 ## Handover log
+
+- **2026-12-03** (PR #1974, branch `wp2246-q3-sizes`, by a ghostshift runner) — Every font size
+  on the rebuilt page now names a step of the type scale, so the style test's list of
+  exceptions is empty. The space group in a phase's band is drawn at 14 px, the size of the
+  words beside it, and a unit at 13 px, the size of its number. The symbol now sits 8 px from
+  its crystal system, where it sat 12 px, the same step as between the name and the symbol.
+  The maintainer had said he could not tell the two sizes apart and that the gap was too long.
+  The review page `2246-screenshots/README.md` shows each change before and after. The WP
+  closes with every task ticked.
+  - *Done*: § Rulings records the maintainer's words of 2026-12-02 and the gap's step
+    (`--s3`, settled by Claude under `gui/STYLE.md` § Spacing and density). In
+    `next/Params.svelte`, `.bt .sg` takes `var(--text)` and `--s3`, `.bt .muted` `--s3`, and
+    `.unit` `var(--text-sm)`. `OFF_SCALE` in `lib/style.test.ts` is gone; the test asserts
+    no off-scale size. Dist rebuilt. Today's page draws the same pair 8 px apart and needs
+    nothing; no other place draws a symbol beside its crystal system. Narrative moved to the
+    v1.14 record; the empty § Inherited and the Priority line deleted.
+  - *Measured* (`[dev]` venv plus playwright 1.65.3, darwin/arm64, node v24.22.1, a browser
+    probe on `fap` at 1440 × 900): before, the symbol 14.84 px, the unit 12.18 px, the
+    symbol-to-system ink gap 13.2 px (12 px margin) and the name-to-symbol gap 8.0 px. After,
+    14 px, 13 px and 9.1 px (8 px margin); today's page 9.0 px. vitest 1104 passed in 73
+    files (no new case: the size test now asserts an empty list); svelte-check 0 errors.
+    Every GUI browser file with the GUI python files and `test_docs_consistency.py` (`-n 4`
+    beside other runners' suites): 413 passed, 1 skipped, 1 failed. The failure was today's
+    page's Refine button not drawn within 30 s, in a test this branch does not reach; it
+    passed alone, with the baseline test (3 passed). `test_gui_dist.py` and
+    `test_docs_consistency.py` on the final tree: 72 passed, 1 skipped. Ruff clean; Vale 0
+    errors (295 warnings, none on a file this branch touches); rulebook limits and skill caps
+    clean; `tests.reader_output` exit 0, unchanged. The fast selection did not run: other
+    runners held the machine's suite lock, so CI's matrix is its count.
+  - *Review*: `/code-review high --fix` found three. Fixed: the review page had said the unit
+    sits a pixel under its number, but the value box draws its digits at `--text-sm` too, so
+    the unit now matches the number; the same rule reaches the value popover's limits row
+    (11.3 px to 13 px), which the page now names. The `.unit` comment says so. Fixed too: the
+    size test accepted any `var(--text…)`, so a new step declared anywhere passed. It now
+    names the four it accepts: `app.css`'s three and `next.css`'s `--text-band`, the
+    prototype's 17 px band name. A planted `var(--text-huge)` fails it (run red once). No heuristic, audit-table row or CLAUDE.md
+    line was added, so no generality review.
+  - *Next*: none in this WP. If the maintainer, on the review page, wants the unit smaller
+    than its number or another gap, practice adds a type-scale step, and a new WP carries it.
 
 - **2026-12-02** (PR #1965) — The menu button is now a register the style test guards, as Yue
   ruled on 2026-12-01. A piece of the rebuilt page that gives the workflow menu or a plan's
