@@ -44,8 +44,12 @@ shape, and a test holds every such page to its folder.
 
 - [x] The check and its planted-failure case in `tests/test_docs_consistency.py`.
 - [x] `docs/wp/TEMPLATE-screenshots.md`.
-- [ ] The pointer in `gui/CLAUDE.md`, paid for by a cut, or none.
-- [ ] Skill: none. The convention is for sessions changing the GUI, not for an agent driving
+- [x] The pointer in `gui/CLAUDE.md`, paid for by a cut, or none. One sentence in the
+      opening, paid for by two cuts: the opening's "Sections follow the files a session
+      edits." and § The manual's sentence on the `*.png` negation, which
+      `tests/test_gui_manual.py` and `tests/test_docs_consistency.py` still assert. The
+      rulebook shrank by 22 bytes.
+- [x] Skill: none. The convention is for sessions changing the GUI, not for an agent driving
       rietx.
 
 ## Acceptance
