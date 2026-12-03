@@ -75,6 +75,23 @@ def _rows(page) -> list[list[str]]:
         " (td.querySelector('input')?.value ?? td.textContent).trim()))")
 
 
+def _gap_tails(session) -> list[str]:
+    """What the Run step prints after each pattern's second-walk Rwp: the
+    record's largest sized walk gap there (`seriesresults.ts:gapAt`), as
+    `lib/series.ts:esdText` writes it, or nothing."""
+    result = session.series_result()["result"]
+    top: dict[int, float] = {}
+    for g in result["direction_gaps"] or []:
+        if g["gap_esd"] is not None and (g["index"] not in top
+                                         or abs(g["gap_esd"]) > abs(top[g["index"]])):
+            top[g["index"]] = g["gap_esd"]
+    def esd(v: float) -> str:
+        a = abs(v)
+        return "0" if a == 0 else "<0.1" if a < 0.1 else f"{a:.1f}"
+    return [f" · {esd(top[e['index']])} esd" if e["index"] in top else ""
+            for e in result["entries"]]
+
+
 def test_a_series_is_loaded_sorted_walked_and_run(browser, gui, files):
     url, session = gui
     page = _open_next(browser, url, 1440)
@@ -124,9 +141,17 @@ def test_a_series_is_loaded_sorted_walked_and_run(browser, gui, files):
     rows = _rows(page)
     assert [r[1] for r in rows] == ["ramp0", "ramp1", "ramp2"]
     assert all(r[3] for r in rows), rows                      # every Rwp landed
-    assert rows[0][4] == "model" and rows[1][4].startswith("previous"), rows
-    # the second walk's Rwp, followed live, so every one landed as a number
-    assert all(r[5] not in ("", "✓", "…") and float(r[5]) > 0 for r in rows), rows
+    assert rows[0][5] == "model" and rows[1][5].startswith("previous"), rows
+    # the second walk's Rwp beside the first's, followed live, so every one
+    # landed as a number; the record's largest walk gap at the pattern follows
+    # it once the record is read (task 3c)
+    tails = _gap_tails(session)
+    page.wait_for_function(
+        "tails => [...document.querySelectorAll('table.rows tbody tr')].every((tr, i) =>"
+        " tr.cells[4].textContent.trim().endsWith(tails[i]))", arg=tails)
+    rows = _rows(page)
+    assert all(r[4].split(" · ")[0] not in ("", "✓", "…") and float(r[4].split(" · ")[0]) > 0
+               for r in rows), rows
     assert page.locator(".gauge").get_attribute("aria-valuenow") == "100"
     assert not page.errors, page.errors
     page.close()
@@ -138,7 +163,7 @@ def test_a_series_is_loaded_sorted_walked_and_run(browser, gui, files):
     page.locator("nav.steps button.step", has_text="Run").click()
     page.wait_for_selector(".wfsteps .status >> text=Finished")
     assert [r[3] for r in _rows(page)] == [r[3] for r in rows]
-    assert [r[5] for r in _rows(page)] == ["✓", "✓", "✓"]
+    assert [r[4] for r in _rows(page)] == ["✓" + t for t in tails]
     assert page.locator(".gauge").get_attribute("aria-valuenow") == "100"
     assert not page.errors, page.errors
     page.close()

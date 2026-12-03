@@ -27,6 +27,8 @@ export type Entry = MenuItem | "-";
  * name the dialog starts from. `tests/test_gui_file_menu.py` holds the kinds
  * and the names equal to the server's, since this file cannot import Python.
  * `modelOnly` is `_EXPORT_MODEL_ONLY`: answered from the project, no fit needed.
+ * `series` is `_EXPORT_SERIES`: the last series answer, no fit needed
+ * (WP-2243 task 12). Only those kinds carry it.
  */
 export const EXPORT_KINDS = [
   { kind: "cif", label: "Refined structure (CIF)", file: "refinement.cif", modelOnly: false },
@@ -38,6 +40,9 @@ export const EXPORT_KINDS = [
     modelOnly: true },
   // the page's own record (WP-2212): offered only where the page keeps one
   { kind: "script", label: "Console as a Python script", file: "session.py", modelOnly: true },
+  // the Series panel's Save table… opens this one too (WP-2243 task 12)
+  { kind: "series_table", label: "Series table (CSV)", file: "series.csv", modelOnly: false,
+    series: true },
 ] as const;
 
 export type ExportKind = (typeof EXPORT_KINDS)[number];
@@ -54,6 +59,8 @@ export type MenuState = {
   current: string | null;
   /** whether this page keeps the session's calls, so the script can be exported */
   scriptable?: boolean;
+  /** whether a series answer is loaded, so its table can be exported (WP-2243 task 12) */
+  hasSeries?: boolean;
   mac: boolean;
 };
 
@@ -102,6 +109,7 @@ export function fileMenu(s: MenuState): Entry[] {
 export function exportBlocked(k: ExportKind, s: MenuState): string | undefined {
   if (!s.hasProject) return "No project is open";
   if (s.busy) return BUSY;
+  if ("series" in k) return s.hasSeries ? undefined : "Run a series first";
   if (!k.modelOnly && !s.hasResult) return "Run a fit first";
   if (k.kind === "qpa" && s.mode !== "rietveld") return "Phase fractions need a Rietveld fit";
   if (k.kind === "qpa" && s.nPhases < 2) return "One phase: nothing to quantify";

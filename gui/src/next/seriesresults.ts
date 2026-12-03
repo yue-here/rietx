@@ -131,6 +131,19 @@ export function largestGap(gaps: DirectionGap[] | null): DirectionGap | null {
   return gaps?.find((g) => g.gap_esd !== null) ?? null;
 }
 
+/** The largest walk gap with a size at one pattern, over every path, in
+ *  combined esds: the Run step's second-walk cell (Q1's ruling (b),
+ *  2026-12-01). Read off the record's rows, never recomputed; null where no
+ *  path has a size there. */
+export function gapAt(gaps: DirectionGap[] | null, index: number): number | null {
+  let top: number | null = null;
+  for (const g of gaps ?? []) {
+    if (g.index !== index || g.gap_esd === null) continue;
+    if (top === null || Math.abs(g.gap_esd) > Math.abs(top)) top = g.gap_esd;
+  }
+  return top;
+}
+
 /** The record's steps that have a size, largest first as the record keeps them. */
 export function sizedSteps(steps: SeriesStep[] | null): SeriesStep[] {
   return (steps ?? []).filter((s) => s.size_esd !== null);
