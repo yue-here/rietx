@@ -1,6 +1,6 @@
 # WP-2062 — Pawley is the structure-free default
 
-Milestone: unscheduled · Status: 🔄 2026-12-02 — bug tasks done (PR #1927, then PR #1951); B1, B2 and C moved to Pawley; A2's prefit waits on Yue; the rename and the constants remain
+Milestone: unscheduled · Status: 🔄 2026-12-02 — bug tasks done (PR #1927, then PR #1951); every site moved to Pawley (A2 in PR #1958); the rename and the constants remain
 Track: What fires, and what stays silent
 Depends on: 2011 (the indexer's validation, built provisionally as Pawley); 2311 (the unit dependence, its first bug task); 1910 soft (the extinction screen's fits)
 Priority: P2 2026-11-26 — WP-2311 fixed the unit dependence and left decision 0 standing, so its remaining bug tasks come next; A1 already sends every `index_pattern` user through Pawley
@@ -576,6 +576,10 @@ ruling.
   where a one-go full-range Pawley fit fails and a short-range start rescues it
   (the numbers are in the 2026-12-01 handover entry). SKILL.md's later rules
   renumber 5-21.
+- **Ruled 2026-12-02 (maintainer): A2's prefit moves to Pawley (option b),
+  accepting the abstention at ×1.005 on the synthetic monoclinic case.** The
+  brief is the 4th session's § Question. On that case the Le Bail prefit let
+  the screen name `P 1 21/c 1`, and the Pawley prefit leaves it `unreliable`.
 
 ## Tasks
 
@@ -623,13 +627,15 @@ ruling.
       now feeds `PAWLEY_OVERLAP_UNRESOLVED`. Settled by Claude under Rule 1:
       two phases' F² share no equal-split target, so a restraint would invent
       a split.)*
-- [ ] Per site chosen (A2, B1, B2, C): switch, record, re-measure the numbers
+- [x] Per site chosen (A2, B1, B2, C): switch, record, re-measure the numbers
       that site's tests pin, and stage the change in the release record
       (ROADMAP rule 6). B2 needs a rebuilt GUI dist.
       *(2026-11-30: C's skill half moved, with the Le Bail seed removed.
       C's manual pages, tutorials, `examples/nac_11bm.py` and README remain.)*
       *(2026-12-02: B1, B2 and C moved. Tutorial 03's file name moves with
       the rename. A2's prefit waits on Yue.)*
+      *(2026-12-02, 6th session: A2's prefit moved to Pawley under the
+      maintainer's ruling of 2026-12-02. Every site has now moved.)*
 - [ ] The rename (decision 3), in the change that makes Pawley the method,
       with old files opening through `schemas/migrate.py`, and the
       reader-output approval before merge.
@@ -656,6 +662,78 @@ green, and no ranking or class decision on the acceptance suites lost.
   issue #740, WP-1910, WP-1953 (large Pawley stages), WP-2011.
 
 ## Handover log
+
+### 2026-12-02 (6th session) — site A2's prefit fits Pawley, as ruled
+
+The extinction screen's cell-free prefit now runs `pawley_default` in `SCREEN_MODE`, so every
+fit the screen runs is Pawley. Yue ruled option (b) of the 4th session's § Question on
+2026-12-02, accepting the abstention at ×1.005 on the synthetic monoclinic case. Every site
+(A2, B1, B2, C) has now moved. #1951 merged before this session pushed, so this is
+PR #1958, from `main`.
+
+*Done.* `ec39928cd` (the switch: `a2_prefit.patch` applied, the Le Bail partition-cap hand-off
+and its test removed; the manual's § The cell it is screened at and § The reference fit is
+gated re-measured; the halo protocol and its test moved to a Pawley pre-fit; help and
+diagnostic texts that named a Le Bail fit; the gate's audit row; a release fragment),
+`4c8b6eded` (the two gate audit rows, after the generality review), this entry.
+
+*Measured* (`[dev]`, darwin/arm64; probes in the session scratchpad, both arms on one tree,
+`main` 5e8e6a558 against this branch):
+- The eight `tests/test_extinction*.py` files with slow rows: 1 failed, 185 passed, 2
+  skipped. The failure was the margin row corundum ×1.015, which abstains now (below). After
+  the row moved: every file passes (gate, refine-cell and symbol files 66 passed; halo and
+  margin 28 passed).
+- A second answer lost, beyond the ruled one: SRM 676a corundum started 1.5 % long. The
+  Pawley prefit runs it to 1.87 % long and the screen abstains (`unreliable`, reference 0.83),
+  where the Le Bail prefit named `R - c -`. From ×1.005 to ×1.0125 the Pawley prefit lands
+  271 ppm short and the screen names `R - c -`. No screen measured returned a wrong class.
+  The margin test's true-class row is now ×1.0125 and ×1.015 joins its never-wrong rows.
+- The manual's numbers, Pawley prefit against Le Bail on the same tree. Synthetic Si: the
+  basin ends between ×1.01 and ×1.015 under both; out of it the reference reads 0.78 (Le Bail
+  1.00). SRM 676a ×1.02: 0.87 (1.00). FAP ×0.99: 0.85 (0.95); ×0.98: 0.82 (0.98). NAC ×0.99
+  and ×1.02: 0.99 and 1.00 (1.00 and 1.00). PbSO₄ ×1.02: 0.82. Right cells read 0.11-0.16 on
+  both. The gate's narrowest margin is now Si's 0.07 above the 0.707 bound.
+- PbSO₄ X-ray: from the index cell the Pawley prefit lands within 0.014 % of GSAS-II's
+  refined cell, and from ×0.99 on the same cell. Under Le Bail ×0.99 stopped 0.2 % short and
+  read 0.26, a cell outside the basin that passed the gate; that miss is gone. Both still
+  abstain with `P c - a` ahead of `P c - n` by ΔBIC 17. From an unseeded background the
+  Pawley prefit lands on the seeded cell to 3 ppm, and the Le Bail one also ranks as seeded,
+  so the manual's "which is why it seeds one" no longer held under either.
+- Prefit Rwp is lower under Pawley on every case (corundum 0.149 → 0.135, PbSO₄ ×0.99
+  0.208 → 0.079, Si 0.0119 → 0.0104). A whole corundum screen takes 0.3 s either way.
+- The fast selection on `ec39928cd` (`-n auto --dist loadgroup -m "not slow"`, through the suite lock): 16 534 passed, 475 skipped, 31 xfailed, 0 failed, 9 min. This session adds no test and removes one
+  (the prefit-cap test); the FAP widths test lost its five nudge rows to one monkeypatched
+  row (−4).
+
+*Review* (`/code-review high`). Fixed: the gate's audit row and `EXTINCTION_SCREEN_UNRELIABLE`'s
+row re-measured under the Pawley prefit (the generality-review agent checked both); the
+unreliable suggestion and two help entries that still named a Le Bail fit; the GUI comment;
+the prefit comment now states the ruling's result; the cost note re-measured; the FAP
+widths test, whose W-at-bound mechanism the Pawley prefit no longer reaches (W 0.035 deg²),
+now empties the reference table itself so the gate-before-empty order stays pinned; one
+range and one basin quoted two ways. Declined: forwarding `STAGE_MAX_ITER` from the prefit
+(the brief removed the Le Bail cap hand-off, and the Le Bail prefit never forwarded the LM
+cap either; no measured prefit raised it); a "duplicate assert" in the gate test, which is
+two different assertions.
+
+*Settled by Claude.*
+- The prefit keeps its background seed. No Pawley measurement needs it, and none was made
+  of dropping it on the eleven screens. The docstrings now say it is carried over. The
+  alternative was to drop it, which changes a default with no measurement behind it.
+- `INDEXING_THRESHOLDS_VERSION` stays 1.12. Its comment says any observable change bumps
+  it once per release cycle, but WP-2076's margin and this WP's earlier sites changed screen
+  and validation answers after v1.12.0 and v1.13.0 without a bump, and the field documents
+  gates and vocabularies, neither of which moved here. The alternative was a 1.13 bump with
+  a note.
+- The halo protocol (the manual's and the test's caller-run pre-fit) moved to Pawley with
+  the prefit, under the 2026-11-30 "Pawley everywhere" ruling. Both halo rows still pass.
+
+*Next*, in order:
+1. The rename (decision 3). Its footprint is in the 5th session's entry, unchanged.
+2. The three tier-3 Pawley constants with the generality review. B1 and B2 already reach
+   users who never asked for Pawley, and A2 now does too.
+3. Optional: measure the prefit without its background seed on the eleven screens, and drop
+   the seed if nothing moves.
 
 ### 2026-12-02 (5th session) — the 4th session's sites reviewed; tutorials 01 and 03 fit Pawley
 
