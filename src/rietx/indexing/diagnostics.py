@@ -871,23 +871,25 @@ def candidate_diagnostics(cand) -> list[Diagnostic]:
         out.append(Diagnostic(
             level="warning", code="INDEX_VOLUME_TOO_SMALL",
             message=(f"The cell volume {cand.volume:.1f} Å³ is below "
-                     f"{DEFAULT_MIN_VOLUME:g} Å³, too small to hold one atom."),
+                     f"{DEFAULT_MIN_VOLUME:g} Å³, the floor a search keeps by "
+                     "default."),
             where=where,
             suggestion=("Check the wavelength, since a wrong one scales every "
-                        "volume by its cube. Then check the min_volume the "
-                        "search was given, which the default keeps at this "
-                        "floor.")))
+                        "volume by its cube. A high-pressure phase can have a "
+                        "cell this small.")))
     if "volume_too_large" in cand.confidence_caveats:
         from .quality import VOLUME_ENVELOPE_SLACK
         out.append(Diagnostic(
             level="warning", code="INDEX_VOLUME_TOO_LARGE",
             message=(f"The cell volume {cand.volume:.1f} Å³ is over "
                      f"{VOLUME_ENVELOPE_SLACK:g} times Smith's (1977) estimate "
-                     "for the lines observed, so the cell predicts many more "
-                     "lines than the pattern shows."),
+                     "for the lines observed, so the cell predicts more lines "
+                     "than the pattern shows."),
             where=where,
-            suggestion=("Narrow max_volume to the envelope assess_peak_list "
-                        "supplied, or measure more lines.")))
+            suggestion=("Check the peak list for weak lines the picker "
+                        "missed, since each one raises the estimate. Otherwise narrow "
+                        "max_volume to the envelope assess_peak_list supplied, "
+                        "which drops this cell, or measure more lines.")))
     return out
 
 

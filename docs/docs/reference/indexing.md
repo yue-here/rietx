@@ -521,8 +521,8 @@ The count of caveats decides nothing.
 | `geometric_ambiguity` | the candidate has an ambiguity partner, or the ambiguity walk never reached it | refutes |
 | `fom_panel_disagrees` | the panel's members put different candidates first; written on every candidate of the run | refutes |
 | `indexed_fraction_low` | the intensity share the cell explains (`indexed_intensity_fraction`, falling back to the `indexed_fraction` line count where there is none) is below 0.9, or missing | refutes |
-| `volume_too_small` | the volume is below 15 Å³, too small for one atom | refutes |
-| `volume_too_large` | the volume is above 1.5 times Smith's envelope for its system, so the cell predicts many more lines than the pattern shows | refutes |
+| `volume_too_small` | the volume is below 15 Å³ | refutes |
+| `volume_too_large` | the volume is above 1.5 times Smith's envelope | refutes |
 | `validation_failed` | the validation fit's status is `"failed"` or `"diverged"` | refutes |
 | `supercell_refuted` | a `SupercellCheck` on this candidate reads `"refuted"` | refutes |
 | `indexed_lines_low` | the intensity share passes 0.9 but the `indexed_fraction` line count is below 0.9, as a sub-cell missing a superstructure would be | caps |
@@ -538,11 +538,7 @@ A candidate the ambiguity walk never reached reads `geometric_ambiguity` with an
 Not enumerated is not the same as none found, and the gate will not read an unasked question as a clean answer.
 On a run whose clock ran out before the walk, every candidate carries this caveat and grades `low`.
 
-`volume_too_small` uses the floor every search keeps, so it fires only on a cell a lowered `min_volume` let through.
-It raises [`INDEX_VOLUME_TOO_SMALL`](diagnostics-indexing.md#index_volume_too_small).
-`volume_too_large` uses the same 1.5 times the envelope the search prunes at, so it fires only on a cell a declared `max_volume` let past it.
-It raises [`INDEX_VOLUME_TOO_LARGE`](diagnostics-indexing.md#index_volume_too_large).
-Before indexing thresholds 1.13 the two were one caveat, `volume_unphysical`, and a record written then reads the side its volume names.
+The volume caveats raise [`INDEX_VOLUME_TOO_SMALL`](diagnostics-indexing.md#index_volume_too_small) and [`INDEX_VOLUME_TOO_LARGE`](diagnostics-indexing.md#index_volume_too_large).
 
 `not_validated` and `validation_failed` are separate on purpose: the absence of a test and a failed test are different statements, and only the second is evidence about the cell.
 `not_validated` has two causes, and they are not the same news.

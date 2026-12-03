@@ -8487,11 +8487,13 @@ ROWS: tuple[Row, ...] = (
     Row("INDEX_SYSTEMS_NOT_COVERED.suggestion", "suggestion", value=1),
     Row("INDEX_VALIDATION_FAILED.suggestion", "suggestion", value=1),
     Row("INDEX_VOLUME_TOO_LARGE.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
-        evidence=("arithmetic: names the two ways back inside the envelope, a narrower "
-                  "max_volume or more lines; picks none")),
+        evidence=("arithmetic: names missed weak lines first, since each raises Smith's "
+                  "estimate, then a narrower max_volume, which drops the cell from the "
+                  "search, or more lines; picks none")),
     Row("INDEX_VOLUME_TOO_SMALL.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("physics: a wrong wavelength scales every volume by its cube, so it names "
-                  "the wavelength first and the declared min_volume second; picks none")),
+                  "the wavelength, and names a high-pressure phase as the reading where "
+                  "the cell is real; picks none")),
     Row("INDEX_WEAK_LINE_RETRY.suggestion", "suggestion", tier=1, ambiguity=2, value=1,
         evidence=("arithmetic: names the set-aside lines and asks whether the leading cell "
                   "predicts them, lists the three readings of a line it does not predict "

@@ -1907,9 +1907,9 @@ INDEXING_CAVEAT_HELP: dict[str, HelpEntry] = {
         label="cell too small for one atom",
         description=(
             "The cell volume is below 15 Å³, the floor every search keeps unless the "
-            "caller lowers it, and too little room for one atom in almost any solid. "
-            "Check the wavelength, which scales every volume by its cube, then the "
-            "`min_volume` you declared. It refutes the candidate."
+            "caller lowers it, and smaller than almost any crystal's cell. Check the "
+            "wavelength, which scales every volume by its cube, then the `min_volume` "
+            "you declared. It refutes the candidate."
         ),
         anchor=_CONFIDENCE_GATE,
     ),
@@ -3658,17 +3658,19 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "observed. A cell that large predicts many more lines than the pattern "
             "shows down to its 20th line, so the candidate is refuted. The search "
             "stops at the same bound, so a cell this large is reported only under a "
-            "declared `max_volume` above it. Narrow `max_volume` to the envelope "
-            "`assess_peak_list` supplied, or measure more lines."
+            "declared `max_volume` above it. Check the peak list for missed weak lines "
+            "first, since each one raises the estimate. Otherwise narrow `max_volume` "
+            "to the envelope `assess_peak_list` supplied, which drops the cell, or "
+            "measure more lines."
         ),
     ),
     "INDEX_VOLUME_TOO_SMALL": HelpEntry(
         title="The cell is too small for one atom",
         description=(
-            "The cell volume is below 15 Å³, too little room for one atom in almost "
-            "any solid, so the candidate is refuted. The search keeps that floor "
-            "unless the caller lowers `min_volume`. A wrong wavelength scales every "
-            "volume by its cube, so check it first."
+            "The cell volume is below 15 Å³, smaller than almost any crystal's cell, "
+            "so the candidate is refuted. The search keeps that floor unless the "
+            "caller lowers `min_volume`. A wrong wavelength scales every volume by its "
+            "cube, so check it first. A high-pressure phase can have a cell this small."
         ),
     ),
     "INDEX_WEAK_LINE_RETRY": HelpEntry(
