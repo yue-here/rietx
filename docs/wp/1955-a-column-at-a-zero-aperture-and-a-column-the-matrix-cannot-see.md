@@ -3,7 +3,7 @@
 Milestone: unscheduled · Status: 🔄 2026-11-24 — tasks 1-5 landed (PRs #1321, #1372; the gate test made deterministic, PR #1821); tasks 6-8 open
 Track: What fires, and what stays silent
 Depends on: —
-Priority: P3 2026-11-03 — the stall and the collapse are fixed (tasks 2 and 5, PR #1372); left are the start value's evidence across families, the Gaussian-width floor and suggest's scoring of a zero aperture
+Priority: P2 2026-12-03 — was P3: #1991, a later stage stalls at its start cost on an aperture an earlier stage left on zero and reports converged (a wrong answer nothing flags, on a path few fits run); also left are the start value's evidence, the Gaussian-width floor and suggest's scoring of a zero aperture
 
 ## Goal
 
@@ -113,6 +113,39 @@ when U and V are both zero beside W on its floor. It is the only other
   reflections at χ² 6.34 against 1.01 from the true start, a stall rather than
   a hinge the fit exploits, which is why 1467 left the floor alone.
 
+### Inherited
+
+- **2026-12-03, from the issue triage: #1991, a later stage stalls on an
+  aperture an earlier stage left on zero.** A staged fit frees both FCJ
+  apertures early; one ends on its floor; a later stage freeing them again
+  sometimes rejects every trial, λ climbs to 1e9 and the stage reports
+  `converged`/`exhausted_fp64` at its start cost, with the parameter it
+  exists to free (an isotropic B in the issue) left at its start value:
+  Δχ² 107 of 3075 on the reporter's synthetic CW-neutron case. Round-off
+  decides it (a start value moved by k·2⁻⁵², k = 1 stalls on Linux and
+  macOS). A follow-up comment adds a mid-stage stall after 4-5 good steps and
+  a stall inside the closing stage (χ² 3261 against 2927 clean). The chain,
+  checked against the tree at `81eb1425f`: the column at zero is second
+  order (this WP's Context); the lift (`model.forward.apertures_to_lift`,
+  called in `refine.py` only for paths no earlier stage refined) does not
+  fire; the curvature rescue at `optimize/lm.py`'s `_CURVATURE_GATE` calls
+  `_measured_curvature`, whose central difference returns `None` when
+  `x − h < lo`, so a coordinate on its floor keeps its flat diagonal. Not
+  re-run here; the reporter offers the script and a 94 kB npz.
+  **Settled 2026-12-03 by Claude, under established practice:** the remedy is
+  the reporter's measured one, a one-sided (forward) second difference
+  S(x) − 2S(x+h) + S(x+2h) where the central one would leave the box, as
+  numerical differentiation does at a bound (scipy's `approx_derivative`
+  switches to a one-sided scheme where the central one would cross a bound).
+  On the reporter's three stalls it lands at the clean χ² 2968.26. The two
+  alternatives lose there: lifting an aperture an earlier stage refined
+  reverses the lift's stated reason, and holding a coordinate whose step off
+  the bound was rejected freezes a parameter the stage was asked to free.
+  The positive arm needs a first-trial stall, the mid-stage case and the
+  closing-stage case; the fits that never stalled are re-run under the patch.
+  `optimize/lm.py`, beside another runner's edits to
+  `optimize/least_squares.py` at filing. Re-rated P2.
+
 ## Non-goals
 
 - The FCJ limit itself and the traced kink: shipped in WP-1953 (#918).
@@ -193,6 +226,12 @@ when U and V are both zero beside W on its floor. It is the only other
       Measure whether it should score from the lifted state, as it does a
       roughness at b = 0, without manufacturing a gain (`strategy/suggest.py`
       § the seeds' history).
+- [ ] The curvature rescue measures a coordinate on its bound (#1991,
+      Inherited 2026-12-03): `_measured_curvature` takes a one-sided second
+      difference where the central one leaves the box. Tests on the
+      reporter's case: a first-trial stall, a mid-stage stall and a
+      closing-stage stall each reach the clean endpoint, and a fit that never
+      stalled keeps its answer.
 
 ## Acceptance
 
