@@ -11,11 +11,15 @@ marks the two places that changed; it is not part of the design. Before is `main
    14.84 px to 14 px, the size of "hexagonal" beside it. The space between the symbol and
    "hexagonal" goes from 12 px to 8 px, the step between the name and the symbol. Measured
    from ink to ink it closes from 13.2 px to 9.1 px. Today's page already sets that gap at
-   8 px. A unit such as Å grows
-   from 12.18 px to 13 px, one step under its 14 px number. Accept as built, or name a size or
-   a gap to change; practice would then add a step to the type scale rather than a literal.
-   Lean: accept, because both sizes now sit on the scale you asked for and the gap matches its
-   neighbour.
+   8 px. A unit such as Å grows from 12.18 px to 13 px. Its number is 13 px too: the value box sets the digits at
+   `--text-sm` (`.ink` in `next/Params.svelte`). So the unit is now the same size as its
+   number and differs only in colour and typeface. Before, it was 0.8 px under the number. The
+   ruling of 2026-12-01 assumed a 14 px number, with the unit a pixel under it. The same rule
+   also sets the unit in the value popover (the limits row), where it grows from 11.3 px to
+   13 px, beside 13 px words; the screenshots do not show that popover. Accept as built, or
+   keep the unit smaller than its number; practice would then add a step under `--text-sm`
+   to the type scale rather than a literal. Lean: accept, because both sizes now sit on the
+   scale you asked for and the gap matches its neighbour.
 
    | Before | After |
    |---|---|

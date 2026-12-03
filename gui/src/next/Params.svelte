@@ -1715,7 +1715,8 @@
     gap: 6px;
   }
 
-  /* a unit is quieter and smaller than the number it qualifies */
+  /* a unit is quieter than the number it qualifies; at `--text-sm` it is the
+     value box's size, so the colour carries the difference (WP-2246) */
   .unit {
     color: var(--muted);
     font-size: var(--text-sm);
