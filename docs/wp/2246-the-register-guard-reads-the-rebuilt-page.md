@@ -235,6 +235,26 @@ acceptance row 3 names this WP.
 
 ## Handover log
 
+- **2026-12-03, reversal** (PR #1974, branch `wp2246-q3-sizes`, by a ghostshift runner) — The
+  name in each Parameters band is 17 px again, as before the follow-up below. Yue saw the 14 px
+  name on the review page and took that ruling back: "I take it back, the smaller name looks
+  bad." The rest of the PR stands: the space group and the crystal system at 14 px, a unit at
+  13 px, the symbol's 8 px gap, and the guard reading `next/`.
+  - *Done*: § Rulings records the reversal and a task line ticks it. `85b3136ad`'s change to
+    `gui/src` is reversed whole: `--text-band` (17 px) is back in `next/next.css`, `.bt` takes
+    it, `.bt .sg` and `.bt .muted` take `var(--text)` again, and `lib/style.test.ts` accepts
+    four steps. The milestone record says the name keeps 17 px. Merged `origin/main` at
+    `607676ecb` (the dist taken from main and rebuilt; `v1.14.md` kept both new sections).
+    The review page now shows 14 px before and 17 px after, on `fap` and `nac`, both themes.
+  - *Measured* (`[dev]` venv plus playwright, darwin/arm64, node v24.22.1, the band probe on
+    `fap` and `nac` at 1440 × 900): band names 14 px before and 17 px after, no page errors.
+    vitest 1132 passed in 74 files; svelte-check 514 files, 0 errors. `test_gui_dist.py`,
+    `test_gui_style_guide.py`, `test_docs_consistency.py`, `test_gui_manual.py` and
+    `test_vale.py`: 111 passed, 1 skipped. Every `tests/*_browser.py` at `-n 4`: 209 passed.
+    Ruff, rulebook limits, audit delta and code references clean; Vale 0 errors (295
+    warnings, none on a file this branch touches).
+  - *Next*: Yue's look at the review page, then the merge.
+
 - **2026-12-03, follow-up** (PR #1974, branch `wp2246-q3-sizes`, by a ghostshift runner) — The
   name in each Parameters band is now 14 px, the size of the space group, the crystal system
   and the rows under it. It stays bold, under its 2 px rule, on the darker ground, as Yue
