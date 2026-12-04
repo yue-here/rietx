@@ -72,7 +72,7 @@ def test_the_neutron_case_is_what_topas_computes():
     s.phases[0].extinction = 0.0
     _, _, arm = _oracle("nacl_neutron", rx.Refinement(s, ref.fitted_instrument,
                                                       history=False))
-    assert arm > 4 * err          # measured 1.07e-2 against 2.2e-3
+    assert arm > 4 * err          # measured 3.8e-2 against 2.3e-3 (TOPAS run 2026-11-30)
 
 
 def test_the_xray_case_is_what_topas_computes():
