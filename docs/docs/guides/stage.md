@@ -18,13 +18,13 @@ This runs three stages by hand on the GSAS-II tutorial fluorapatite pattern that
 
 <!-- output of examples/guides/stage.py -->
 ```text
-scale_bkg  converged  Rwp 0.6050
-cell       converged  Rwp 0.4920
-profile    converged  Rwp 0.0940
+scale_bkg    converged  Rwp 0.6050
+cell         converged  Rwp 0.4921
+profile      converged  Rwp 0.0946
 ```
 
 Each call returns a full `RefinementResult` for the stage it ran, with the statistics, the parameters and their esds, and the diagnostics.
-Parameters freed in an earlier call stay free, so the `profile` stage refines the scale, background, zero shift and lattice parameters too.
+Parameters freed in an earlier call stay free, so the `profile` stage refines the scale, background, specimen displacement and lattice parameters too.
 
 `run_stage` takes `two_theta_limits`, `mode`, `events`, `cancel` and `label` as `fit` does.
 It also takes its own `correlation_guard`, the correlation above which the fit reports a pair of parameters (0.98 by default), and its own `phase_support_sigma`, the number of esds a phase's scale must sit from zero for the stage to treat the phase as seen (3 by default, `None` for no significance hold; a phase with no line in range is still held), because no plan supplies them.
@@ -38,7 +38,7 @@ If a stage made things worse, `Refinement.checkout` returns the model to an earl
 ## Compare with the preset
 
 The `profile` stage above frees all five width terms together.
-`mccusker_default` frees `w` alone first and then `u`, `v`, `x` and `y`, and on this pattern it ends lower.
+`mccusker_default` frees `w` alone first and then `u`, `v`, `x` and `y`, and on this pattern it ends at the same Rwp as the hand-run stage.
 To see where the preset pulls ahead, ask it for a report at each stage:
 
 ```{literalinclude} ../../../examples/guides/stage.py
@@ -49,14 +49,15 @@ To see where the preset pulls ahead, ask it for a report at each stage:
 
 <!-- output of examples/guides/stage.py -->
 ```text
-scale_bkg  Rwp 0.6063
-zero       Rwp 0.4926
-cell       Rwp 0.4923
-profile_w  Rwp 0.1944
-profile    Rwp 0.0939
+scale_bkg    Rwp 0.6063
+displacement Rwp 0.4945
+cell         Rwp 0.4924
+profile_w    Rwp 0.1948
+profile      Rwp 0.0946
 ```
 
-The preset's `profile` stage reaches Rwp 0.0939, and the hand-run `profile` stage 0.0940.
+The instrument is Bragg-Brentano, so the preset frees the specimen displacement in place of the zero shift, in a stage named `displacement` ([Plans](../concepts/plans.md)).
+The preset's `profile` stage reaches Rwp 0.0946, and the hand-run `profile` stage 0.0946.
 The preset ends there, because a plan runs a closing stage only when it asks for one ([The closing stage](../reference/refinement.md#the-closing-stage)).
 The preset's earlier stages read a little higher than the hand-run ones.
 A stage that a later stage refits computes each peak over a narrower window, and a stage's Rwp is measured on its own windows.
@@ -64,7 +65,7 @@ A stage fixes its peak windows at the values it starts from.
 Both `profile` stages started from narrower peaks than they ended with, so the peaks outgrew their windows.
 The hand-run stage's windows dropped 4.4 % of the intensity at its first answer, and the preset's 3.4 %.
 Each stage then solved once more on windows sized at its answer, and `StageResult.window_refit_loss` records the first figure.
-One more hand-run stage that frees nothing new ends at 0.0940 too.
+One more hand-run stage that frees nothing new ends at 0.0946 too.
 The full script is `examples/guides/stage.py`.
 
 ## Read a report at every stage
