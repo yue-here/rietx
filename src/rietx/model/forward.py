@@ -2946,8 +2946,11 @@ class CompiledModel:
             else:
                 intensity = base * w_line * lp_lines[il]
                 if not cp.skip_extinction:
+                    # the radiation sets |F|²'s unit, fm² or electrons²,
+                    # and with it Sabine's prefactor (model/extinction.py)
                     intensity = intensity * sabine_extinction(
-                        f2_ext, lam, vol, tt_bragg, ext)
+                        f2_ext, lam, vol, tt_bragg, ext,
+                        neutron=cp.sites.b_coh is not None)
                 # specimen absorption, model/absorption.py: cylinder, finite
                 # flat reflection or flat transmission by geometry.  The
                 # geometry test is a compile-time structural branch, permitted
@@ -3713,7 +3716,9 @@ class CompiledModel:
             col = d_base * w_line * ax(lorentz_polarization(
                 tt_bragg, values["instrument.polarization"]))
             if not cp.skip_extinction:
-                E, dEdx, x = sabine_extinction_and_dx(f2, lam, vol, tt_bragg, ext)
+                E, dEdx, x = sabine_extinction_and_dx(
+                    f2, lam, vol, tt_bragg, ext,
+                    neutron=cp.sites.b_coh is not None)
                 col = col * ax(E + x * dEdx)
             col = col * ax(self._absorption(tt_bragg))
             # roughness scales the intensity and does not depend on the
@@ -3809,7 +3814,9 @@ class CompiledModel:
             col = d_base * w_line * lorentz_polarization(
                 tt_bragg, values["instrument.polarization"])
             if not cp.skip_extinction:
-                col = col * sabine_extinction(f2, lam, vol, tt_bragg, ext)
+                col = col * sabine_extinction(
+                    f2, lam, vol, tt_bragg, ext,
+                    neutron=cp.sites.b_coh is not None)
             col = col * self._absorption(tt_bragg)
             rough = self._roughness_factor(tt_bragg, values)
             if rough is not None:
