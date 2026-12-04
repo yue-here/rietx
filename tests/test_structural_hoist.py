@@ -253,22 +253,43 @@ def test_the_jacobian_is_byte_equal_to_the_pre_change_columns(dispersion, monkey
     assert hoisted.tobytes() == before.tobytes()
 
 
-def _expansions_per_jacobian(monkeypatch) -> dict[str, tuple[int, int]]:
-    """``_orbit_terms`` calls in one Jacobian evaluation, with one structural
-    column free and with all 21, as ``{name: (calls, columns)}``.
+def count_site_expansions(monkeypatch, *namespaces) -> list[int]:
+    """A counter of site expansions, the unit WP-2314's runaway guards count.
 
-    The counter replaces the name in this module too, because the frozen
-    oracle kernels above call it from here.
+    One site's orbit images expanded once is one expansion: a call of the
+    one-site ``_orbit_terms``, or one site of a ``_block_phase`` block, which
+    expands sites ``j0:j1`` at once (WP-2314 angle 5).  Counting sites rather
+    than calls keeps the guards' numbers in one unit whichever form built the
+    expansion.  ``namespaces`` are other module dicts that imported
+    ``_orbit_terms`` by name, such as a test file's frozen oracle kernels.
     """
     calls = [0]
-    real = SF._orbit_terms
+    real_one, real_block = SF._orbit_terms, SF._block_phase
 
-    def counting(*a, **k):
+    def one(*a, **k):
         calls[0] += 1
-        return real(*a, **k)
+        return real_one(*a, **k)
 
-    monkeypatch.setattr(SF, "_orbit_terms", counting)
-    monkeypatch.setitem(globals(), "_orbit_terms", counting)
+    def block(h, sites, xyz, j0, j1):
+        calls[0] += j1 - j0
+        return real_block(h, sites, xyz, j0, j1)
+
+    monkeypatch.setattr(SF, "_orbit_terms", one)
+    monkeypatch.setattr(SF, "_block_phase", block)
+    for namespace in namespaces:
+        monkeypatch.setitem(namespace, "_orbit_terms", one)
+    return calls
+
+
+def _expansions_per_jacobian(monkeypatch) -> dict[str, tuple[int, int]]:
+    """Site expansions (:func:`count_site_expansions`) in one Jacobian
+    evaluation, with one structural column free and with all 21, as
+    ``{name: (expansions, columns)}``.
+
+    The counter replaces ``_orbit_terms`` in this module too, because the
+    frozen oracle kernels above call it from here.
+    """
+    calls = count_site_expansions(monkeypatch, globals())
     counts = {}
     for name, free in (("one", ("phases.0.atoms.1.dof.0",)),
                        ("all", ("phases.0.atoms.*.dof.*", "phases.0.atoms.*.adp.*"))):
@@ -283,7 +304,7 @@ def _expansions_per_jacobian(monkeypatch) -> dict[str, tuple[int, int]]:
 
 
 def test_one_expansion_serves_every_structural_column(monkeypatch):
-    """The cost shape the hoist buys.  ``_orbit_terms`` calls per evaluation
+    """The cost shape the hoist buys.  Site expansions per evaluation
     do not grow with the number of structural columns; before WP-2314 each
     column added one call per atom.
 
