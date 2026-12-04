@@ -909,6 +909,11 @@ Additive and defaulted to ``None``, the 0.25 → 0.26 rule, so a record
 written before reads "not recorded"; an older build refuses a record
 carrying the key.  ``validate_by_lebail`` writes it on both of its paths.
 
+Also in 0.63 (WP-1969, #933): ``PeakFlag`` gains ``residue_misfit``, written
+only by ``index_residue`` on a pick standing on the subtracted phase's
+profile.  Additive: no existing list carries it, and an older build refuses
+a list that does.
+
 Also in 0.63 (WP-1453, option 1, the maintainer's ruling of 2026-11-21 on
 PR #1594): ``SeriesResult.direction_costs``, a ``DirectionCost`` per pattern
 under ``direction="both"``: each chain's least-squares cost S_y, the signed
