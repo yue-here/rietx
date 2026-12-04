@@ -67,6 +67,7 @@ from rietx.model.geometry import (
     VARIANCE_CANCELLATION_FLOOR,
 )
 from rietx.model.profiles.caglioti import _MIN_GAMMA_G2
+from rietx.model.profiles.box import BOX_GL_ORDER, BOX_SERIES_RATIO
 from rietx.model.profiles.fcj import (
     CLOSING_NODES_PER_FWHM,
     CLOSING_SKIP_EXTENT_FWHM_RATIO,
@@ -303,6 +304,9 @@ MYST_SUBSTITUTIONS = {
     # computes it from the two curves, so the chapter quotes it.
     "Y3_HANDOVER_STOL": f"{_itc_handover('Y3+'):.3f}",
     "NIGGLI_EPS_RELATIVE": NIGGLI_EPS_RELATIVE,
+    # the monochromator box's small-box quadrature switch and order (WP-2324)
+    "BOX_SERIES_RATIO": f"{BOX_SERIES_RATIO:g}",
+    "BOX_GL_ORDER": BOX_GL_ORDER,
     "NODES_PER_FWHM": NODES_PER_FWHM,
     "CLOSING_NODES_PER_FWHM": CLOSING_NODES_PER_FWHM,
     "CLOSING_SKIP_EXTENT_FWHM_RATIO": CLOSING_SKIP_EXTENT_FWHM_RATIO,

@@ -982,3 +982,15 @@ was compiled again at that answer and solved once more.  Additive and
 defaulted to ``None``, the 0.25 → 0.26 rule; an older build refuses a record
 carrying the key.  The ``stage_end`` event carries it too, an additive field
 on an existing kind.  ``Refinement.fit`` and ``run_stage`` write it.
+
+Also in 0.63 (WP-2324, the monochromator box): ``ProfileTCHZ.box_a`` and
+``ProfileTCHZ.box_b``, the constant and tan θ terms of the full width
+|box_a + box_b·tan θ| (deg 2θ) of a centred box every constant-wavelength
+line is convolved with.  Opt-in ``Parameter | None`` fields, absent by
+default, so an instrument written before reads as it always fitted and its
+parameter table, residual and Jacobian are unchanged bit for bit; a declared
+coefficient takes 0.0, the unit ``deg`` and the bounds [0, 180] (box_a) or
+[−180, 180] (box_b) where it leaves them unset.  ``save_instrument_profile``
+writes them and ``load_instrument_profile`` holds them.  A profile that
+declares neither stores ``null`` for both (``Phase.extinction``'s precedent,
+0.61), which an older build refuses, as it refuses 0.63's other new keys.
