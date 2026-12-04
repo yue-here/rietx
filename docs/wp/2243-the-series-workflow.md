@@ -1,6 +1,6 @@
 # WP-2243 — the series workflow at `/next`: patterns, first fit, run, results, with Trends and Map
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-04 — Q11 built (any coordinate, GSAS-II's header test, shared Against); task 8a round 2 (strip A or B, Warnings label, the switch's home) drawn for the maintainer (PR #2002)
+Milestone: gui-overhaul · Status: 🔄 2026-12-04 — strip B built under Pattern, Trends and Map (task 8); Q6's gap on a long series and the switch's home drawn for the maintainer (PR #2002)
 Depends on: 2240 soft (the workflow frame R6 builds on); 2300 soft (what each pattern refines)
 Priority: P2 2026-11-23 — a feature the open milestone was opened for: R7, the rebuild's last piece before the swap
 
@@ -451,6 +451,58 @@ The piece closes when every task is ticked and the maintainer has looked at its 
 the prototype's (WP-2214 § How the maintainer reviews).
 
 ## Handover log
+
+### 2026-12-04 (3rd session) — strip B built under Pattern, Trends and Map (PR #2002)
+
+Yue picked strip B ("I like B for 2002."), and it is now built in the page in place of the
+prototype. Under Pattern, Trends and Map a series run shows three rows: a lead lane that
+plots one number per pattern (the coordinate by default, or any value Trends plots, or Rwp,
+chosen from a menu on its label), a rug of warning counts, and an axis. A dragged pointer,
+a click or the arrow keys move the selected pattern, and the status bar names the pattern
+under the pointer. A button opens a drawer over the bottom of the graph with every other
+per-pattern number. A series of 10 000 patterns redraws within a frame. Two calls from the
+review page still wait on Yue: Lines on a long series (Q6, drawn at 200 patterns) and the
+home of the coordinate switch.
+
+*Done.* `gui/src/next/seriesstrip.ts` (pure: points from the trace merged with the entries,
+lanes, the per-pixel-column envelope past `DENSE_PX` = 2 px a pattern, keys, readout) and
+`SeriesStrip.svelte` (canvas lanes, the lead menu, a `role="slider"` track, the drawer),
+mounted by `Frame.svelte` under the three graph tabs. `SeriesAnswer` carries the trace and
+whether a first fit seeded the run. Review page `2243-screenshots/task8a/README.md`
+rewritten: strip B as built, the dense series with timing, Q6's two options at 200
+patterns, light and dark; the round-2 prototype pictures removed (in history at
+`3823e5b95`). The lean Q6 build stays in the runner's scratch.
+
+*Measured.* Strip redraw on a pointer move, Chromium script time, median and largest of 30,
+range over two runs: 2000 patterns 0.4-1.0 ms closed and 0.9-1.7 ms open; 10 000 patterns
+0.8-1.5 ms closed and 1.8-3.4 ms open (largest 7.4 ms). Q6 at 200 patterns on a 1296 px
+panel: markers 5.9 px apart and 5.6 px across; of 398 segments, the current gap draws 176
+and the lean one 397. Gates on the final tree (arm64 macOS, worktree venv `[dev]` plus
+playwright 1.65.3, Python 3.12.10, node 24.22.1, through the suite lock): fast selection
+16988 passed, 468 skipped, 31 xfailed (733 s); six added tests 5.75 s in all; GUI browser
+files (`test_gui_*browser`, `test_watch_browser`, `test_compare_browser`) 148 passed;
+`test_gui_manual.py`, `test_manual.py`, `test_gui_dist.py`, `test_docs_consistency.py` 153
+passed, 1 skipped; vitest 1175 passed in 77 files; svelte-check 0 errors over 519 files;
+`tests.reader_output` unchanged against the merge-base.
+
+*Code review* (`/code-review high --fix`, six findings, five fixed). A member left with 1 to
+9 usable channels is now named before the run, since `compile_model` refuses under 10 (the
+check had caught only zero). The withheld-temperature note clears once the axis is named
+for another quantity. → with nothing selected selects the first pattern. The strip parses
+an axis label through `seriesrun.axisParts`, so the two cannot disagree. The count lane
+finds its largest value with a loop (a spread over 100k+ values throws). The sixth, the
+step hatch in `--muted`, is settled below. Not generalised: the floor of 10 is spelled in
+both `model/forward.py` and `gui/session.py`, with no named constant between them.
+
+*Settled by Claude.* The count is labelled Warnings and counts warning and error levels
+(convention: the Results table's column). A blank frame gets no verdict (Rule 1: no
+measured threshold). The hover reads in the status bar rather than a tip (`gui/CLAUDE.md`
+§ Plot). The step hatch takes the chrome `--line-strong` (`gui/CLAUDE.md` § House style,
+WP-1210: a mark that is not data never borrows `--muted`). The drawer's lane names
+"Iterations" and "From model" follow the Results page's words. `LEFT` = 120 px fits the
+lead label's caret; `DENSE_PX` = 2 is where one dot per pattern stops reading.
+
+*Next:* Yue's two calls on the review page (Q6's gap; the switch's home), then task 10 once WP-2300 lands, and task 11.
 
 ### 2026-12-04 (2nd session) — Q11 built; task 8a's strip redrawn after Yue's answer (PR #2002)
 
