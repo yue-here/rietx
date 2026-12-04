@@ -212,6 +212,7 @@ from .schemas.structure import (
     MOMENT_COMPONENTS,
     MOMENT_FLOOR_MU_B,
     Structure,
+    repeated_labels,
 )
 from .strategy.parameter_interval import attach_stationary_intervals
 from .strategy.refit import REFIT_MODES, _collapse, _unseeded
@@ -578,8 +579,9 @@ def _refuse_duplicate_names(structure: Structure, where: str) -> None:
             f"{where}: the phase name(s) {twice} are used more than once. A series "
             f"follows each phase by its name, so give every phase its own name.")
     for ph in structure.phases:
-        labels = [a.label for a in ph.atoms]
-        twice = sorted({n for n in labels if labels.count(n) > 1})
+        # a phase refuses this at construction (WP-2140); a label changed in
+        # place since, or a stored structure read as it was, reaches here
+        twice = repeated_labels(a.label for a in ph.atoms)
         if twice:
             raise ValueError(
                 f"{where}: phase {ph.name!r} uses the atom label(s) {twice} more than "
@@ -1468,7 +1470,9 @@ class SequentialRefinement:
         if x is not None and x_label == "index":
             x_label = "x"
         base_plan = resolve_plan(plan, mode)
-        if (mode == "pawley" and self.carry_hkl_intensities
+        pawley_any = mode == "pawley" or any(
+            ph.intensities == "pawley" for ph in self.structure.phases)
+        if (pawley_any and self.carry_hkl_intensities
                 and base_plan.closing_window_tol is None):
             # Ruled 2026-11-19 (WP-2222) on a drift along a carried chain:
             # on the ten-pattern ramp of tests/test_pawley.fap_series, Rwp
@@ -2132,7 +2136,9 @@ class SequentialRefinement:
         root_declared = _declared_wavelengths(self.instrument)
         if len(root_declared) == len(ref._declared_wavelengths):
             ref._declared_wavelengths = list(root_declared)
-        if previous_hkl and mode in ("lebail", "pawley") and self.carry_hkl_intensities:
+        # a Pawley phase beside Rietveld ones carries its intensities too
+        # (WP-2321); ``previous_hkl`` holds only structure-free phases
+        if previous_hkl and self.carry_hkl_intensities:
             # Le Bail/Pawley per-hkl intensities are path-dependent state that
             # lives *outside* θ, so `_carry_into` cannot reach them — and a flat
             # re-seed would throw away everything the previous pattern learned,
@@ -2385,6 +2391,9 @@ def _same_objective(a: RefinementResult, b: RefinementResult) -> bool:
     if not (a.stages and b.stages and a.sigma and b.sigma):
         return False
     if a.mode == "pawley" or a.mode != b.mode or a.sigma != b.sigma:
+        return False
+    # a Pawley phase beside Rietveld ones carries the block too (WP-2321)
+    if any(r.qpa is not None and r.qpa.structure_free_phases for r in (a, b)):
         return False
     ra, rb = a.restraints, b.restraints
     if (ra is None) != (rb is None):

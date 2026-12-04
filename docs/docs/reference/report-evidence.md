@@ -76,7 +76,7 @@ For the held parameters the result carries `ExchangeRow` and the report carries 
 | Field | Is | Reads as |
 |---|---|---|
 | `IdentifiabilityEvidence.chi2_reduced` | the fit's reduced χ², `Statistics.chi2` | the factor the covariance was scaled by |
-| `IdentifiabilityEvidence.esd_inflation` | the Bérar-Lelann factor the quoted esds already carry, `Statistics.esd_inflation` | how far the serial correlation of the residual widened every esd; divide it out for the esd before inflation ([Esds and the Bérar-Lelann inflation](../theory/estimation.md#esds-and-the-bérar-lelann-inflation)) |
+| `IdentifiabilityEvidence.esd_inflation` | the Bérar-Lelann factor the quoted esds already carry, `Statistics.esd_inflation` | how far the serial correlation of the residual widened every esd; divide it out for the esd before inflation ([Esds and the Bérar-Lelann inflation](../theory/esds.md#esds-and-the-bérar-lelann-inflation)) |
 | `IdentifiabilityEvidence.durbin_watson` | the Durbin-Watson d of the whole weighted residual | d well below 2 says neighbouring channels miss the same way, so σ understates the real uncertainty |
 | `IdentifiabilityEvidence.delta_r_slope`, `IdentifiabilityEvidence.delta_r_intercept` | the straight line through the normal probability plot of the residual, sorted Δ/σ against the value a normal distribution predicts at each rank | slope 1 and intercept 0 when the residuals are Gaussian on the stated σ; a slope above 1 says σ is underestimated; `None` with fewer than eight channels |
 | `IdentifiabilityEvidence.top_correlations` | the pairs with the largest \|ρ\|, each a `CorrelationPair` | which two parameters the data cannot separate |
