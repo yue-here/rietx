@@ -108,6 +108,29 @@ output, so its wording goes to the maintainer before merge.
 
 ### Inherited
 
+- **2026-12-04, from the funnel pass (Claude, on Yue's "resolve any older
+  decisions you can in the funnel first").** The two questions PR #1639 left open.
+  - *(b) An unnumbered set beside a numbered one: settled by Claude under
+    DESIGN-RULES Rule 1 and the GSAS Technical Manual p. 223, no change.* The
+    reader does not decline the profile here. With a numbered set 1 it reads that
+    set and notes the unnumbered one at info (`io/instrument_tof.py`, `_profile`);
+    without set 1 it refuses. Every reading of the unnumbered set that does not
+    contradict the file makes it a set k ≠ 1, so the set in force is the one the
+    file numbers 1, and no choice that changes the output is open. GSAS-II's
+    habit of reading the unnumbered set would replace an explicit statement with a
+    guess. The 2026-11-28 trigger covers new ambiguous-input cases; this one was
+    placed by #1503, and #1639 does not re-place it. Alternatives: bring it under
+    that trigger, or read the unnumbered set as GSAS-II does. Checked blind:
+    agreed, a clear call.
+  - *(a) A lone set of a profile function rietx does not evaluate: brought to
+    the maintainer, lean decline in both spellings.* The blind check agreed with
+    the lean and routed it to him. Declining everywhere amends the reader
+    rulebook's written line "a default PTYP 2/4/5 refused"
+    (`src/rietx/io/CLAUDE.md`, the strict-layout bullet), which the PR branch
+    rewrites. The brief is the 2026-11-27 entry's. A ghostshift lead's
+    settlement of 2026-11-28 (decline in both, GSAS-II practice) was never
+    recorded here and is evidence only.
+
 - **2026-11-17, from the issue triage round (issue #1446).** Decided
   2026-11-16 by the maintainer: reducing raw time-of-flight data to focused
   banks is out of scope. That covers per-pixel event or histogram NeXus,
