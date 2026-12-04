@@ -1,9 +1,8 @@
 # WP-2334 — a pattern with no counts in its fitted channels is refused by name
 
-Milestone: unscheduled · Status: 🔄 2026-12-04 — claimed by ghostshift runner zero-count-pattern
+Milestone: unscheduled · Status: ✅ 2026-12-04 — every fitting door refuses a pattern with no counts in its fitted channels, by name (PR #2013)
 Track: What fires, and what stays silent
 Depends on: —
-Priority: P2 2026-12-04 — a fit that raises the wrong way: a bare ZeroDivisionError after a whole stage, naming nothing
 
 ## Goal
 
@@ -86,7 +85,8 @@ code, threshold or default, so `_audit` gains no row.
   statistic is unmeasurable there and should be `None`. Making it so changes
   a schema field's type (a `SCHEMA_VERSION` note) and two GUI panels that
   format it (`gui/src/next/Report.svelte`, `gui/src/panels/Report.svelte`,
-  and a rebuilt dist), so it is a follow-up, not folded in here.
+  and a rebuilt dist), so it went to WP-2004's `### Inherited` (the open WP
+  over `report/`), not into this one.
 - `layer0.lebail_gap`'s `rwp_lebail = 0.0` when Σw·y² = 0 is now
   unreachable: the doors refuse that pattern first. Left as it is.
 - `Region.chi2_share` reads `0.0` on a fit with zero residual. That is a
@@ -120,6 +120,44 @@ code, threshold or default, so `_audit` gains no row.
   36-50, eqs 1-5 (Rp, Rwp, Rexp).
 
 ## Handover log
+
+- **2026-12-04** — closed (ghostshift runner, PR #2013). A pattern whose fitted
+  channels hold no counts can no longer be fitted by mistake. Every door that
+  fits against data refuses it before any work and says why, and when the
+  counts lie outside the fitted channels it says where and which setting to
+  change. Before, the same call solved a stage and raised a bare
+  ZeroDivisionError, and `suggest` returned gains near 1e17 as if they meant
+  something. No pinned number, golden or default moved: the check fires only
+  on a pattern that used to raise.
+  - *Done.* `schemas.pattern.require_counts` (asks `project.fitted_mask`), at
+    `fit` (top of the method, before the refit state is dropped), `run_stage`,
+    `cherry_pick`, `suggest`, `replay`, `MultiHistogramRefinement.fit` per
+    histogram and `gui.preview.evaluate` (as a 400 `GuiError`).
+    `compute_statistics` raises a `ValueError` backstop, worded apart for a
+    NaN Σw·y². `tests/test_zero_counts.py`, 12 tests.
+  - *Review* (`/code-review high --fix`): five findings, all taken. The fit's
+    check moved from `_fit_pass` to the top of `fit()`, because a refusal there
+    had already cleared the converged-refit key and, under the Le Bail
+    alternation, attached a run recorder. `cherry_pick` names itself. The
+    lever list says "and" when no one setting alone reaches a count. A NaN
+    gets its own wording. The docstring lists the n ≤ 2 `None`s.
+  - *Measured.* Fast selection, `[dev]` venv, macOS arm64: 16722 passed,
+    480 skipped, 31 xfailed before the review fixes; on the final tree with
+    origin/main merged, 16723 passed, 480 skipped, 31 xfailed. The +1 is the
+    review's added test. The 12 added test cases cost 0.10 s together (local junit).
+    `python -m tests.reader_output`: exit 0, unchanged against the merge-base.
+    Vale: 0 errors. A series `[good, zero, good]` under the default
+    `on_error="carry"` returned two entries and one failure at index 1 carrying
+    the refusal.
+  - *Settled.* A series is not refused up front; each zero pattern goes
+    through `on_error` (Rule 5 *Convention*: that policy already governs a
+    pattern whose fit raises). The check is at the doors, not in
+    `compile_model`, because `predict` compiles on zeros.
+  - *Not generalised.* `Region.local_rwp = 0.0` on a zero-count region went to
+    WP-2004's `### Inherited`. `chi2_share` on a zero residual and the
+    peak-picking, indexing and background entries are out of the class
+    (Non-goals).
+  - *Next:* none here. WP-2004 owns the Layer-0 follow-up.
 
 - **2026-12-04** — created. No open WP owns this: the index's open rows and
   the open issues and PRs carry nothing on zero counts or ZeroDivisionError
