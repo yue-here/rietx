@@ -184,6 +184,7 @@ from .params.vector import VAR_PREFIX, ParameterTable, is_variable_path
 from .refine import (
     _VERSION,
     Refinement,
+    _check_declaration,
     _declared_wavelengths,
     _extract_reflections,
     _judge_magnetic_groups,
@@ -193,6 +194,7 @@ from .refine import (
 )
 from .report.schemas import THRESHOLDS_VERSION, MomentEvidence
 from .schemas.common import Diagnostic, Mode, Provenance, check_mode
+from .schemas.declaration import Declaration
 from .schemas.history import ReflectionState
 from .schemas.instrument import Instrument
 from .schemas.pattern import PatternData, require_two_theta
@@ -1212,6 +1214,7 @@ class SequentialRefinement:
             reseed_factor: float | None = None,
             first_rung_factor: float | None = None,
             verify_steps: int = 0,
+            declare: Declaration | None = None,
             prepare: Callable[[int, PatternData, Structure, Instrument],
                               None] | None = None,
             constrain: Callable[[int, Refinement], None] | None = None,
@@ -1336,6 +1339,28 @@ class SequentialRefinement:
             :class:`~rietx.refine.Refinement` runs writing to their own
             ``<label>.verify`` histories, and no fitted value, entry, ``rung``
             or median in the reported chain moves because of one.
+        declare:
+            A :class:`~rietx.schemas.declaration.Declaration` of each
+            parameter's kind, by glob (WP-2300, series rule 1).  A series
+            honours two kinds.  Every parameter is refined on each pattern
+            unless declared otherwise, so ``per_pattern`` changes nothing.
+            ``held`` holds its paths on every pattern at the value the models
+            passed in carry, through every rung, the cold one included::
+
+                instrument.zero_shift.value = 0.00797   # from a calibration
+                series.fit(patterns, declare=rx.Declaration(
+                    held=["instrument.zero_shift"]))
+
+            ``SeriesEntry.held_values`` records each held value on each
+            pattern.  ``shared`` and ``parametric`` raise before any fit,
+            naming :func:`rietx.refine_joint`, which takes the same object:
+            a series cannot refine one value across the patterns, and does
+            not stand in for one by holding a single pattern's (series
+            rule 2).  An unknown literal path raises, and a glob matching no
+            parameter warns.  A hold declared here is the ``constrain``
+            hook's ``ref.hold`` on every pattern, so the hook is for what the
+            declaration cannot say: ties, named variables, a hold from some
+            patterns on.
         prepare:
             ``(index, data, structure, instrument) -> None``, called on the
             warmed models just before each pattern's fit.  The hook exists for
@@ -1457,6 +1482,8 @@ class SequentialRefinement:
         check_choice("direction", direction, DIRECTIONS)
         check_choice("on_error", on_error, ON_ERROR_POLICIES)
         _check_verify_steps(verify_steps)
+        if declare is not None:
+            constrain = self._declared(declare, constrain)
         _check_factor("reseed_factor", reseed_factor,
                       "the caller's Rwp fence, a multiple of the accepted median",
                       "fence")
@@ -2291,6 +2318,52 @@ class SequentialRefinement:
                 # measured as the chain's step was measured (#604)
                 cold_step = float(_angle_difference(cold_step))
             s.cold_ratio = cold_step / s.step
+
+    def _declared(self, declare: Declaration, constrain):
+        """The ``constrain`` hook that honours ``declare`` on every pattern (WP-2300).
+
+        Series rule 2: a series accepts the per-pattern and held kinds only,
+        so a shared or parametric declaration raises here, before any fit,
+        naming the joint call.  A series never stands in for a shared value by
+        holding one pattern's.  The globs are checked once against the
+        series' own models (:func:`~rietx.refine._check_declaration`).
+
+        ``per_pattern`` is what a series does to every parameter, so it adds
+        nothing to the hook.  ``held`` becomes a hold on each pattern's
+        :class:`~rietx.refine.Refinement`, declared after the caller's own
+        hook so a variable that hook adds can be held.  A hold is what
+        :func:`_keep_held_values` keeps on the cold rung and a
+        ``verify_steps`` refit, and what :attr:`SeriesEntry.held_values`
+        records, so the declaration inherits WP-2081's rule 6 behaviour.
+        """
+        if not isinstance(declare, Declaration):
+            raise TypeError(
+                f"declare takes a rietx.Declaration, not {type(declare).__name__}; "
+                "write declare=rx.Declaration(held=[...])")
+        for field, what in (("shared", "a value shared by every pattern"),
+                            ("parametric", "a value computed from an equation")):
+            if getattr(declare, field):
+                raise ValueError(
+                    f"refine_sequential cannot honour Declaration.{field}: a "
+                    "series fits each pattern alone, and "
+                    f"{what} needs one least-squares problem over all of them. "
+                    "Fit it with rietx.refine_joint, which takes the same "
+                    "Declaration")
+        known = {e.path for e in ParameterTable(self.structure, self.instrument).entries}
+        _check_declaration(declare, known, self.instrument, "refine_sequential",
+                           stacklevel=4)
+        # a glob the check warned about would warn again on every pattern
+        held = [g for g in declare.held
+                if is_variable_path(g) or any(fnmatch.fnmatchcase(p, g) for p in known)]
+        if not held:
+            return constrain
+
+        def declared(index: int, ref: Refinement) -> None:
+            if constrain is not None:
+                constrain(index, ref)
+            ref.hold(held)
+
+        return declared
 
     def _refuse_a_reused_history(self, names: Sequence[str]) -> None:
         """Refuse a history directory holding a log this run could write.
