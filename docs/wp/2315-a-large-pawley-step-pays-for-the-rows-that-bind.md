@@ -441,7 +441,9 @@ the shift's suite lock).
   fixes: 16 666 passed, 480 skipped, 31 xfailed, 0 failed. The one added
   test (6 cases) took 0.16 s in that run's junit. The review then added
   `test_a_guess_the_recheck_returns_to_is_not_solved_again` (2 cases).
-- Full suite on main merged into the branch: FULL.
+- Full suite on main (at 2919f942c) merged into the branch: 17 663 passed,
+  491 skipped, 49 xfailed, 1 xpassed, 0 failed. No golden or acceptance
+  test was edited, so no pinned number moved.
 - `tests.reader_output`: unchanged against the merge-base (exit 0).
 - CI's lint steps run locally on the merged tree: ruff, the tutorial
   format check, Vale (0 errors; its 299 warnings are on lines this branch
