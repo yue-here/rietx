@@ -1396,12 +1396,25 @@ class StageResult(Base):
     #: can move, and this refit is what bounds a movement past them; the
     #: record's ``window_loss``, cost and iterations are then the second
     #: solve's answer, the first solve's starting cost and both solves'
-    #: iterations.  ``None`` where no refit ran: the first loss was within the
-    #: tolerance (``window_loss`` says by how much), the stage declared its own
+    #: iterations.  ``None`` where no window refit ran (a Pawley regroup
+    #: alone re-solves with this ``None`` and ``pawley_regrouped`` set): the
+    #: first loss was within the tolerance (``window_loss`` says by how much), the stage declared its own
     #: ``window_slack_deg``, it stopped on a non-finite model, or it ran in a
     #: joint fit, whose runner does not refit.  Writers: ``Refinement``'s two
     #: stage runners.
     window_refit_loss: float | None = None
+    #: the Pawley intensities (one per reflection, or per set of reflections the
+    #: lattice forces to coincide) whose overlap group or on-data flag this
+    #: stage's first solve changed, where the stage was compiled again at that
+    #: answer and solved once more from it (WP-2317).  The equal-split
+    #: restraint is grouped by the peaks where the stage compiles, and a stage
+    #: that moves or reshapes the peaks otherwise ends under groups for peaks it
+    #: no longer draws.  The record then reads as ``window_refit_loss``'s does,
+    #: and one re-solve serves both, so both can be set.
+    #: ``None`` where no such refit ran: another mode, no column moved, a
+    #: stage a later one follows (the next compile regroups), a non-finite
+    #: stop, or a joint fit.  Writers: ``Refinement``'s two stage runners.
+    pawley_regrouped: int | None = None
     #: the Le Bail cycles this stage's partitions ran, in order: before the
     #: solve, then after it, a Newton iteration of a settled partition counting
     #: as one (WP-2316).  A stage the

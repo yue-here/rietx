@@ -85,6 +85,7 @@ from .model.forward import (
     axial_partner,
     compile_model,
     orbit_split_of,
+    pawley_layout_at,
     recorded_window_tol,
     rewindow,
     window_loss,
@@ -182,6 +183,7 @@ from .schemas.params import ParameterRow, TieSpec
 from .schemas.pattern import (
     PatternData,
     is_tof_model,
+    require_counts,
     require_intensity_basis,
     require_matched_axis,
     require_two_theta,
@@ -609,6 +611,15 @@ class _StageHold:
     movement_slack: bool = False
     #: ``StageResult.rwp`` (WP-1334), the same frozen model at the same answer
     rwp: float | None = None
+    #: the Pawley overlap groups and off-data columns at the stage's start
+    #: (``forward.pawley_layout_at``), which ``_run_stage`` compares with
+    #: the answer's.  ``None`` outside Pawley mode and on a stage a later
+    #: one refits.
+    pawley_layout: tuple[list[list[int]], list[int]] | None = None
+    #: ``StageResult.pawley_regrouped`` (WP-2317): the Pawley columns whose
+    #: group or data flag the stage's first solve moved, where the stage was
+    #: solved again on the answer's grouping
+    pawley_regrouped: int | None = None
 
 
 def _improved_on_fresh_windows(model: CompiledModel, found: dict[str, float],
@@ -634,6 +645,31 @@ def _improved_on_fresh_windows(model: CompiledModel, found: dict[str, float],
 
     before, after = rwp(model, found), rwp(rewindow(model, answer), answer)
     return bool(np.isfinite(after) and after < before)
+
+
+def _pawley_relayout(model: CompiledModel,
+                     start: tuple[list[list[int]], list[int]] | None,
+                     answer: dict[str, float]) -> int:
+    """How many Pawley columns a stage moved into another overlap group or
+    across the data's edge (WP-2317).
+
+    ``start`` is the stage's layout where it compiled
+    (``_StageHold.pawley_layout``), ``None`` where the question is not
+    asked.  The restraint the stage solved under was built on that grouping.
+    A column whose group at the answer differs (joined, left or changed
+    partners) or whose peak crossed the data's edge was restrained for a
+    peak the model no longer draws there.
+    """
+    if start is None:
+        return 0
+    end = pawley_layout_at(model, answer)
+
+    def member(groups):
+        return {c: frozenset(g) for g in groups for c in g}
+
+    a, b = member(start[0]), member(end[0])
+    moved = {c for c in a.keys() | b.keys() if a.get(c) != b.get(c)}
+    return len(moved | (set(start[1]) ^ set(end[1])))
 
 
 def _add_formula(table: ParameterTable, path: str, expression) -> None:
@@ -4999,6 +5035,8 @@ class Refinement:
         require_matched_axis(data, "Refinement.suggest()",
                              instrument=self.instrument)
         require_intensity_basis(data, "Refinement.suggest()")
+        require_counts(data, "Refinement.suggest()",
+                       two_theta_limits=two_theta_limits or self._two_theta_limits)
         from .strategy.suggest import (
             SUGGEST_SEED_ROUGHNESS,
             SUGGEST_SEED_STEPHENS,
@@ -5314,6 +5352,8 @@ class Refinement:
         require_matched_axis(data, "Refinement.cherry_pick()",
                              instrument=self.instrument)
         require_intensity_basis(data, "Refinement.cherry_pick()")
+        require_counts(data, "Refinement.cherry_pick()",
+                       two_theta_limits=self._two_theta_limits)
         tree = self._require_history()
         node = tree[node_id]
         if node.action.kind != "stage":
@@ -5472,6 +5512,16 @@ class Refinement:
         iterations.  A stage declaring its own ``window_slack_deg`` keeps the
         caller's windows and is not refitted, and neither is a stage stopped
         on a non-finite model, which ended where it started.
+
+        A Pawley stage whose answer is final is solved once more the same way
+        when its first solve moved a column into another overlap group or
+        across the data's edge (``_pawley_relayout``, WP-2317).  Its
+        equal-split restraint was grouped by the peaks where it compiled, and
+        a stage that reshapes the widths ended under groups for peaks it no
+        longer draws: on the user's 41° fit the Stephens stage stopped there
+        while a regrouped solve went on to 0.92 of its Rwp.  A declared
+        ``window_slack_deg`` does not exempt it, the slack being about windows.
+        ``StageResult.pawley_regrouped`` records the count.
         """
         kw = dict(correlation_guard=correlation_guard, events=events,
                   cancel=cancel, stage_index=stage_index, n_stages=n_stages,
@@ -5487,11 +5537,15 @@ class Refinement:
             prior_significance=prior_significance,
             refined_before=refined_before, **kw)
         first_loss = hold.window_loss
-        if (stage.window_slack_deg is None and outcome.non_finite is None
-                and first_loss is not None
-                and first_loss > recorded_window_tol(window_area_tol)
-                and _improved_on_fresh_windows(model, found,
-                                               table.decode(outcome.theta))):
+        stale_windows = (stage.window_slack_deg is None and outcome.non_finite is None
+                         and first_loss is not None
+                         and first_loss > recorded_window_tol(window_area_tol)
+                         and _improved_on_fresh_windows(model, found,
+                                                        table.decode(outcome.theta)))
+        regrouped = (_pawley_relayout(model, hold.pawley_layout,
+                                      table.decode(outcome.theta))
+                     if outcome.non_finite is None else 0)
+        if stale_windows or regrouped:
             first, first_hold = outcome, hold
             # the stage again, from its answer: no seed (a row the solve put
             # back on its floor is where the data put it, WP-1938) and no
@@ -5528,7 +5582,8 @@ class Refinement:
             settled = [x for x in (first_hold.lebail_settled, hold.lebail_settled)
                        if x is not None]
             hold = dataclasses.replace(
-                hold, window_refit_loss=first_loss,
+                hold, window_refit_loss=first_loss if stale_windows else None,
+                pawley_regrouped=regrouped or None,
                 # what the stage did before the refit stays on its record:
                 # its seeds, what it put back, the Le Bail cycles it ran
                 seeded=first_hold.seeded,
@@ -5554,7 +5609,8 @@ class Refinement:
                         cost_final=outcome.cost_final, rwp=hold.rwp,
                         held=list(hold.held), released=list(hold.released),
                         window_loss=hold.window_loss,
-                        window_refit_loss=hold.window_refit_loss)
+                        window_refit_loss=hold.window_refit_loss,
+                        pawley_regrouped=hold.pawley_regrouped)
         return model, outcome, guard, freed, hold
 
     def _solve_stage(self, stage: Stage, data: PatternData, mode: Mode,
@@ -5782,6 +5838,10 @@ class Refinement:
             # equal-split restraint on overlapped groups, scaled to the current
             # intensities (constant within the coming least-squares run)
             model.build_pawley_restraint()
+        # the grouping at the stage's start, read the way _run_stage reads it
+        # at the answer (WP-2317): only a stage whose answer is final asks
+        layout_start = (pawley_layout_at(model, table.decode(table.x0()))
+                        if mode == "pawley" and not later_stages else None)
 
         # A phase the data cannot see is a flat direction, and holding it is
         # cheaper and truer than bounding it (WP-1301).  Decided *after* the
@@ -6235,7 +6295,8 @@ class Refinement:
             # measures on its own compile as it always has
             significance=support if mode == "rietveld" else None,
             window_loss=loss, rwp=stage_rwp, lebail_run=lebail_run,
-            lebail_settled=lebail_settled, movement_slack=movement_slack)
+            lebail_settled=lebail_settled, movement_slack=movement_slack,
+            pawley_layout=layout_start)
 
     def fit(self, data: PatternData, *, mode: Mode = "rietveld",
             plan: RefinementPlan | PlanSpec | str = "mccusker_default",
@@ -6332,6 +6393,11 @@ class Refinement:
         check_mode(mode)
         plan = resolve_plan(plan, mode)
         check_choice("refit", refit, REFIT_MODES)
+        # here rather than in ``_fit_pass``: below this line the refit state is
+        # dropped, and the Le Bail alternation attaches a run recorder before
+        # its first pass, so a refusal there is not "before any work" (WP-2334)
+        require_counts(data, "Refinement.fit()",
+                       two_theta_limits=two_theta_limits)
         # read before anything moves, then dropped: a fit that raises part way
         # has moved the values, and one that returns writes its own below
         converged_here = (refit == "single" and self._refit_key is not None
@@ -7118,7 +7184,8 @@ class Refinement:
                 blocked_by_hold=hold.blocked_by_hold,
                 unknown_paths=hold.unknown_paths, fixed=hold.fixed,
                 window_loss=hold.window_loss,
-                window_refit_loss=hold.window_refit_loss, rwp=hold.rwp,
+                window_refit_loss=hold.window_refit_loss,
+                pawley_regrouped=hold.pawley_regrouped, rwp=hold.rwp,
                 lebail_cycles_run=hold.lebail_run,
                 lebail_settled=hold.lebail_settled,
                 termination=outcome.termination or None,
@@ -7396,6 +7463,7 @@ class Refinement:
         require_intensity_basis(data, "Refinement.run_stage()")
         mode = mode or self._mode
         ttl = two_theta_limits if two_theta_limits is not None else self._two_theta_limits
+        require_counts(data, "Refinement.run_stage()", two_theta_limits=ttl)
         self._mode = mode
         self._two_theta_limits = ttl
         # the trajectory belongs to the last *fit*: one stage on top of it
@@ -7499,7 +7567,8 @@ class Refinement:
                 blocked_by_hold=hold.blocked_by_hold,
                 unknown_paths=hold.unknown_paths, fixed=hold.fixed, unreached_histograms={},
                 window_loss=hold.window_loss,
-                window_refit_loss=hold.window_refit_loss, rwp=hold.rwp,
+                window_refit_loss=hold.window_refit_loss,
+                pawley_regrouped=hold.pawley_regrouped, rwp=hold.rwp,
                 lebail_cycles_run=hold.lebail_run,
                 lebail_settled=hold.lebail_settled,
                 termination=outcome.termination or None,
@@ -8160,8 +8229,12 @@ class Refinement:
 
             plot_for_vlm(self.result_, report, path=plot)
             return f"  visual check written: {plot}"
+        # a bank has no misfit regions (Layer 0 abstains on a flight-time
+        # axis), so what the montage draws there is the overview and Δ/σ
+        drawn = ("the fit and its Δ/σ" if self.result_.axis == "tof"
+                 else "these regions")
         return ("  visual check: call summary(plot='fit.png') or "
-                "plot_for_vlm(result, report) to draw these regions")
+                f"plot_for_vlm(result, report) to draw {drawn}")
 
     # ------------------------------------------------------------------
     # exporters (WP-0309): reflection table, refinement CIF, QPA table
@@ -14284,6 +14357,7 @@ def replay(tree: RefinementTree, node_id: str, data: PatternData) -> RefinementR
     # compiled: a bank's history replays a flight time, a scan's an angle
     require_matched_axis(data, "replay()", instrument=instrument)
     require_intensity_basis(data, "replay()")
+    require_counts(data, "replay()", two_theta_limits=state.two_theta_limits)
     table = ParameterTable(structure, instrument)
     for name, prm in state.variables.items():
         # ``Refinement._declare_variables`` one rank down, and for its reason:
