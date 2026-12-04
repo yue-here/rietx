@@ -233,6 +233,13 @@ output, so its wording goes to the maintainer before merge.
       *Root CLAUDE.md also says "a diagnostic code adds its row", which
       outranks this WP's expectation, so the two codes have short rows in
       `references/diagnostics-gsas.md` (+556 bytes, inside its budget).*
+- [x] σ²(d) ≥ 0 held inside the step on a bank. *Done 2026-12-04, moved
+      here from WP-2328's `### Inherited`, where the code review had filed it
+      the same day: (d) lets a negative sig-2 reach a fit with no lower
+      bound, so a stage freeing the sig terms could step σ² below zero and
+      lose the fit at the closing compile. `tof_sigma_sq_inequalities` is
+      `tof_gamma_inequalities`' twin on (1, d², d⁴), as the root CLAUDE.md
+      rule on a bound over a combination asks (WP-1938 D8).*
 
 ## Acceptance
 
@@ -319,20 +326,26 @@ output, so its wording goes to the maintainer before merge.
     silently replaces the first; an unnumbered header beside numbered
     continuations warns, then raises "no PRCF header"), since each turns
     accepted input into a refusal and is outside the ruling. **One important
-    finding moved to WP-2328's `### Inherited`**: the negative sig-2 that
-    task (d) reads arrives with `min=-inf`, and nothing keeps σ² ≥ 0 once a
-    bank fit frees the profile, so a fit can step to a negative variance and
-    lose its work at the closing compile. It needs an LM inequality in the
-    solver, outside this PR.
+    finding, fixed in this PR** (the lead's decision, 2026-12-04, first
+    filed in WP-2328): the negative sig-2 that task (d) reads arrives with
+    `min=-inf`, and nothing kept σ² ≥ 0 once a bank fit freed the profile.
+    `d996f336a` holds σ²(d) ≥ 0 inside the LM step,
+    `tof_gamma_inequalities`' twin on the basis (1, d², d⁴) through one shared
+    builder, and the compile reads σ² on the solver's face as it reads γ.
+    Measured: a fit started at σ² = 1500·d² − 10·d⁴ with `sig*` free
+    raised at the closing compile with the rows disabled (sig2 = −103) and
+    lands at sig1 = 299.1 (generated 300) with them. Under TRF there are no
+    rows, as for γ, and the compile's refusal stays the guard. No pinned
+    number moved: the TOF test files (594 tests, slow ones included) pass
+    unchanged, and a constant-wavelength fit never builds the rows.
   - *Measured:* fast selection (`-m "not slow"`), `[dev]` venv, macOS arm64, on this branch merged with main at `281db900b` (head `4b2cb8bca`): 16793 passed, 480 skipped, 31 xfailed, 0 failed. This session's tests: +6 cases (the both-spellings test) and −3 (the refusal test it replaces), so +3; the WP's 15 added tests cost 0.07 s together locally. `tests.reader_output` exit 0 (unchanged against
     the merge-base). Lint as CI runs it: ruff, `ruff format --check
     examples/tutorials`, skill_caps, skill_surface, audit_delta,
     code_references, rulebook_limits, `reader_output --cap` all exit 0; Vale
     0 errors, no alert on a line this session wrote.
-  - *Next:* (1) the maintainer reviews and merges #1639; (2) the sig-2
-    inequality in WP-2328 should land before or with a bank fit on a
-    POLARIS-shaped file; (3) read both real files on a local copy once the
-    download is approved; (4) the #1446 follow-ups in `### Inherited`.
+  - *Next:* (1) the maintainer reviews and merges #1639; (2) read both
+    real files on a local copy once the download is approved; (3) the #1446
+    follow-ups in `### Inherited`.
 
 - **2026-11-27** — PR #1639, a ghostshift pass to take it to a merge-ready
   verdict. Main merged cleanly. The reader-facing text went through the
