@@ -200,6 +200,7 @@ from .schemas.plan import CLOSING_WINDOW_TOL, PlanSpec
 from .schemas.results import RefinementResult
 from .schemas.sequential import (
     _NAMED_PATH,
+    DirectionCost,
     DirectionGap,
     SeriesCodeCount,
     SeriesEntry,
@@ -1696,6 +1697,9 @@ class SequentialRefinement:
             else:
                 series.direction_gaps, coverage = _direction_gaps(
                     series, back, relative, angles)
+                # and each pattern's two costs, once per pattern beside the
+                # gaps (WP-1453, option 1)
+                series.direction_costs = _direction_costs(series, back)
                 diagnostics += coverage
                 # the onset in *each direction of the chain*, compared: the one
                 # reading a single pass cannot produce (WP-1329)
@@ -3504,6 +3508,76 @@ def _direction_gaps(forward: SeriesResult,
     out.sort(key=lambda g: (g.gap_esd is None,
                             0.0 if g.gap_esd is None else -abs(g.gap_esd)))
     return out, _path_check_coverage(missing, len(known), unjudged)
+
+
+def _entry_cost(entry: SeriesEntry) -> tuple[float | None, int | None, int | None]:
+    """``entry``'s S_y = Σ w·Δ², its ``n_points`` and its free-parameter count.
+
+    S_y is read back from the entry's ``Statistics`` as
+    ``chi2 · max(n_points − n_free_parameters, 1)``, the inverse of
+    :func:`~rietx.optimize.statistics.compute_statistics`; ``(None, None,
+    None)`` where the entry carries no ``statistics``.  A non-finite χ² (a
+    diverged attempt can carry one) is no cost, so it reads ``None`` too: a
+    NaN gap compares false both ways and would name a chain at random.
+    """
+    st = entry.statistics
+    if st is None:
+        return None, None, None
+    dof = max(st.n_points - st.n_free_parameters, 1)
+    cost = float(st.chi2) * dof
+    return (cost if math.isfinite(cost) else None), st.n_points, st.n_free_parameters
+
+
+def _direction_costs(forward: SeriesResult,
+                     backward: SeriesResult) -> list[DirectionCost]:
+    """Each pattern's least-squares cost in both chains, largest gap first.
+
+    The one writer of ``SeriesResult.direction_costs`` (WP-1453, option 1,
+    ruled by the maintainer 2026-11-21: "once per pattern beside the
+    ``direction_gaps`` rows ... a projection of the costs
+    ``series.backward`` already carries, saying which pass is lower and by
+    how much").  One row per pattern both chains have an entry for, paired
+    by label as :func:`_direction_gaps` pairs them, never by position: a
+    chain that failed a pattern is one entry shorter from there on.
+
+    The cost is :func:`_entry_cost`'s S_y.  ``gap`` is forward minus
+    backward, so negative is a forward fit with the lower cost, and
+    ``gap_over_lower`` is it over the lower cost.  Both are ``None`` where
+    either cost is, and where the two fits counted different ``n_points``:
+    two sums over different channels are not one quantity.  ``lower`` says
+    the sign in words and picks nothing; nothing here thresholds the gap,
+    since the noise a gap is read against depends on the pattern, and the
+    two free-parameter counts ride beside it because a lower cost at a
+    different count is not a better fit (WP-1453 § Context).  Sorted by
+    ``|gap_over_lower|``, largest first, ``None`` after every number, ties
+    in series order.
+    """
+    first_in_b: dict[str, SeriesEntry] = {}
+    for e in backward.entries:
+        first_in_b.setdefault(e.label, e)
+    out: list[DirectionCost] = []
+    for fe in forward.entries:
+        be = first_in_b.get(fe.label)
+        if be is None:
+            continue
+        cf, nf, pf = _entry_cost(fe)
+        cb, nb, pb = _entry_cost(be)
+        gap = rel = lower = None
+        if cf is not None and cb is not None and nf == nb:
+            gap = cf - cb
+            lower = ("equal" if gap == 0.0 else
+                     "forward" if gap < 0.0 else "backward")
+            low = min(cf, cb)
+            rel = gap / low if low > 0.0 else None
+        out.append(DirectionCost(
+            label=fe.label, index=fe.index, forward=cf, backward=cb, gap=gap,
+            gap_over_lower=rel, lower=lower, forward_n_free=pf,
+            backward_n_free=pb, forward_rung=fe.rung, backward_rung=be.rung))
+    # stable, so equal sizes keep series order
+    out.sort(key=lambda c: (c.gap_over_lower is None,
+                            0.0 if c.gap_over_lower is None
+                            else -abs(c.gap_over_lower)))
+    return out
 
 
 def refine_sequential(patterns: Sequence[PatternData], structure: Structure,

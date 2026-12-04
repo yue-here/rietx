@@ -916,6 +916,15 @@ pattern.  No field moves; a stored series that gives two patterns one name no
 longer loads, and the error names both.  A run never wrote one except through
 the ``unique_labels`` collision fixed in the same change.
 
+Also in 0.63 (WP-1453, option 1, the maintainer's ruling of 2026-11-21 on
+PR #1594): ``SeriesResult.direction_costs``, a ``DirectionCost`` per pattern
+under ``direction="both"``: each chain's least-squares cost S_y, the signed
+gap and the gap over the lower cost, which chain is lower, both
+free-parameter counts and both kept rungs.  Additive and defaulted to
+``None``, the 0.25 → 0.26 rule, so every stored series loads as before and
+reads ``None`` ("not recorded"); an older build refuses a series carrying the
+key.
+
 Also in 0.63 (WP-1419 C3b, Yue's review of #1533): ``Phase`` refuses a phase whose ``distortion_modes``
 and ``parent_cell`` name different parent groups, or whose two transforms
 differ by more than a parent lattice vector (``_one_parent_in_both_records``).
