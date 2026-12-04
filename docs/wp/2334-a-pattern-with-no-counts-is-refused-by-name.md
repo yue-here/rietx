@@ -98,11 +98,11 @@ code, threshold or default, so `_audit` gains no row.
 ## Tasks
 
 - [x] `schemas.pattern.require_counts` and the `compute_statistics` backstop
-- [ ] The doors: `Refinement.fit`, `run_stage`, `suggest`, `replay`,
+- [x] The doors: `Refinement.fit`, `run_stage`, `suggest`, `replay`,
       `MultiHistogramRefinement.fit` per histogram, GUI preview
-- [ ] Tests: `tests/test_zero_counts.py` (the misuse call, each lever, the
+- [x] Tests: `tests/test_zero_counts.py` (the misuse call, each lever, the
       joint fit, predict unchanged, the backstop, the GUI preview)
-- [ ] Skill: none. The refusal names its fix in the package's own output,
+- [x] Skill: none. The refusal names its fix in the package's own output,
       the cheapest place that holds it (WP-1338).
 
 ## Acceptance
