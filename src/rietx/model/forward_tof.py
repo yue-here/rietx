@@ -283,7 +283,7 @@ def sample_broadening_terms(ip: int, values: dict[str, float]) -> tuple:
     (:func:`~rietx.model.profiles.caglioti.apparent_size_from_d_size_coefficient`).
     A joint fit sharing one size column between a bank and a scan has to
     convert between the two units; that fit is not written yet, and
-    ``MultiHistogramRefinement`` refuses a bank by name.
+    ``JointRefinement`` refuses a bank by name.
 
     The Gaussian pair are **variances** in both arms' units and are handed on
     as variances: (K/L)² in Å⁻² and (Δd/d)², which is what
@@ -603,7 +603,7 @@ class CompiledTOFModel:
         nothing for ``background_absorption``/``extra_peak_absorption`` to
         exclude or include on this arm.  Present for the same reason
         :meth:`CompiledModel.peak_component_prefixes` is: callers shared
-        between both arms (``multi.py``, ``strategy.staged``) call it
+        between both arms (``joint.py``, ``strategy.staged``) call it
         unconditionally.
         """
         return frozenset()

@@ -362,21 +362,21 @@ def test_a_result_carrying_both_abscissae_is_refused():
 
 
 def test_a_histogram_slice_carries_its_own_axis():
-    """A histogram is angular until the joint bank fit (T-5) writes a flight
+    """A pattern is angular until the joint bank fit (T-5) writes a flight
     time (#1548 review, item 15: a field nothing writes is dropped), so
-    ``for_histogram`` hands back a 2θ view and never a stale ``tof``; an
-    empty histogram reads as no curve, as a single fit's result does."""
-    from rietx.schemas.results import HistogramResult, Statistics
+    ``for_pattern`` hands back a 2θ view and never a stale ``tof``; an
+    empty pattern reads as no curve, as a single fit's result does."""
+    from rietx.schemas.results import PatternResult, Statistics
 
     st = Statistics(rwp=0.1, rp=0.08, rexp=0.09, gof=1.1, chi2=1.2,
                     n_points=100, n_free_parameters=3)
-    assert "tof" not in HistogramResult.model_fields
+    assert "tof" not in PatternResult.model_fields
     joint = _bare_result(two_theta=[1.0, 2.0])
-    joint.histograms = [
-        HistogramResult(label="cw", statistics=st, two_theta=[1.0, 2.0]),
-        HistogramResult(label="empty", statistics=st),
+    joint.patterns = [
+        PatternResult(label="cw", statistics=st, two_theta=[1.0, 2.0]),
+        PatternResult(label="empty", statistics=st),
     ]
-    cw, empty = joint.for_histogram(0), joint.for_histogram(1)
+    cw, empty = joint.for_pattern(0), joint.for_pattern(1)
     assert (cw.axis, cw.two_theta, cw.tof) == ("two_theta", [1.0, 2.0], None)
     assert (empty.axis, empty.two_theta, empty.tof) == (None, None, None)
 
@@ -745,7 +745,7 @@ def test_the_result_knows_its_axis(tof_fit):
 def test_no_microsecond_reaches_a_member_called_two_theta(tof_fit):
     """Negative control D(iii), and the one this whole rung exists for.
 
-    ``_build_result`` is the only writer of the field on a single-histogram
+    ``_build_result`` is the only writer of the field on a single-pattern
     fit, and it writes the pair.  The magnitudes make the assertion sharp: a
     flight time here is in the tens of thousands, which is not a 2θ any
     diffractometer measures, so a leak would be visible rather than plausible.
@@ -753,7 +753,7 @@ def test_no_microsecond_reaches_a_member_called_two_theta(tof_fit):
     _ref, result = tof_fit
     assert max(result.tof) > 1000.0
     assert result.two_theta is None
-    for hist in result.histograms:
+    for hist in result.patterns:
         assert hist.two_theta is None
     # the ticks travel on the same axis as the curve beside them
     for positions in result.ticks.values():
