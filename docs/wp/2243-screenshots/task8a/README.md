@@ -1,102 +1,109 @@
-# WP-2243: the scrubber strip, round 2, and Q11 as built
+# WP-2243: the series strip as built (B), Lines on a long series, and Q11
 
-Review pictures for `../../2243-the-series-workflow.md`. They answer Yue's two rulings of
-2026-12-04 (task 8a and Q11, recorded verbatim in the WP's § Rulings). Every picture is the
+Review pictures for `../../2243-the-series-workflow.md`. On 2026-12-04 Yue picked strip B
+("I like B for 2002."), and the strip is now built in the page. Every picture is the
 rebuilt page at `/next`, driven by clicks in Chromium, 1440 × 900, on synthetic data. The
-strip is a prototype drawn into the real page from the run's own record. Nothing of it
-ships until a variant is chosen. Q11's machinery is built and tested.
+round-2 prototypes of A and B are in this folder's history at commit `3823e5b95`.
 
 ## What to decide
 
-1. **Which strip goes under the Pattern, Trends and Map graphs: A or B?** Both keep a
-   coordinate lane, switch it to the plotted value or Rwp, and open to every per-pattern
-   number. They differ in where the open view goes. A opens in place and pushes the graph
-   up. B opens a drawer over the bottom of the graph and keeps the strip short. Lean:
-   **A**, a lean rather than a clear call. A keeps every lane on one axis with the
-   coordinate, so a failure or a warning lines up with its temperature by eye. B saves
-   24 px closed, and it hides part of the graph while open.
-2. **What do we call the count of a fit's problems: "Warnings" or "Findings"?** Lean:
-   **Warnings**, counting warning and error only. Every fit in rietx returns a list of
-   coded messages, each at a level of info, warning or error. An example is `BOUND_HIT`,
-   a parameter held at its limit. Round 1's "Findings" lane counted all of them, info
-   included. The Results table's "Warnings" column counts warning and error only. So
-   round 1 put two different numbers on one page under two names. The pictures below
-   already draw "Warnings" and count what the Results column counts. "Findings" is a word
-   the page uses nowhere else.
-3. **Where does the switch between coordinate and pattern number live?** Q11 asked for it
-   wherever the series is plotted. It is built on Trends today. The Map follows the choice
-   made on Trends, because the Map's title line has no room for a control: with one it
-   carries 891 px of text in 655 px. The strip's own axis menu ("Temperature ▾", bottom
-   left of each strip below) can serve all three graphs at once. Lean: **move the switch
-   to the strip's axis** once the strip ships, and drop the one on Trends then. Until then
-   Trends keeps it.
-4. **Lines on a long series (Q6's ruling, found in review).** With Lines on, each segment
-   stops 3 px short of both markers, and a segment too short for both gaps is not drawn.
-   Two neighbouring dots therefore need 11.6 px between centres (a 2.8 px radius plus
-   the 3 px gap, at each end). On a flat stretch of a 1000 px-wide plot that fails past
-   about 85 patterns, and Lines then draws nothing there.
-   Lean: shrink the gap to what fits before dropping the segment, so a line shows until
-   the markers themselves touch. No picture yet; nothing is changed until you say.
-5. **Q7, the rest**, unchanged from round 1. A blank frame (background only) still gets no
-   verdict, since that would need a threshold nothing has measured. Lean: leave it to the
-   Map.
+1. **Lines on a long series (Q6).** With Lines on, Trends joins neighbouring points with
+   a segment that stops 3 px short of each marker. Where two markers sit closer than that,
+   the segment is dropped. Two options are drawn below at 200 patterns. *Current* keeps
+   the 3 px gap and drops what does not fit. *Lean* shrinks the gap to a third of the room
+   between the markers, so a segment shows until the markers touch. Measured at 200
+   patterns on a 1296 px panel: neighbouring markers sit 5.9 px apart and are 5.6 px
+   across. Of the 398 segments the two panels could draw, current draws 176 and lean draws
+   397. On the flat stretches the extra segments are under a pixel long, so the pictures
+   barely differ. Lean: **shrink the gap**, a lean rather than a clear call. It never drops
+   a segment while the markers have room, and a reader who sees a gap in the line can then
+   trust it means a missing point. Nothing is changed until you say.
+2. **Where does the switch between coordinate and pattern number live?** It stays on
+   Trends' title line as built, and the Map and the strip follow it. The strip's axis could
+   carry the switch for all three graphs. Lean: **move it to the strip's axis**. You asked
+   for this one to wait for you.
 
-## The strip, two ways
+### 1. Lines at 200 patterns (the left third of each panel, at 2×)
+
+| Current: 3 px gap, dropped where it does not fit | Lean: the gap shrinks to fit |
+|---|---|
+| <img src="q6-200-current-light.png" width="400"> | <img src="q6-200-lean-light.png" width="400"> |
+
+<details><summary>Dark, and the whole windows</summary>
+
+| Current | Lean |
+|---|---|
+| <img src="q6-200-current-dark.png" width="400"> | <img src="q6-200-lean-dark.png" width="400"> |
+
+![Current, whole window, light](q6-200-current-window-light.png)
+![Lean, whole window, light](q6-200-lean-window-light.png)
+![Current, whole window, dark](q6-200-current-window-dark.png)
+![Lean, whole window, dark](q6-200-lean-window-dark.png)
+
+</details>
+
+## Settled by Claude (no decision needed)
+
+- The count of a fit's problems is labelled **Warnings** and counts the warning and error
+  levels. Grounds: convention. The Results table's Warnings column counts exactly those.
+- A blank frame (background only) still gets **no verdict**. Grounds: Rule 1. No measured
+  threshold says what a blank frame is, so the Map stays the check.
+- The pattern under the pointer is read in the **status bar**, where round 2's prototype
+  drew a floating tip. Grounds: `gui/CLAUDE.md` § Plot, "the hover readout is a strip,
+  never a box".
+
+## Strip B as built
 
 The series is 40 synthetic patterns cooling from 900 K. Four events are planted in it: a
 background step at pattern 9, a blank frame at 15, a second phase from 21 and a transition
-at 31. Pattern 31's file also reads zero counts, so no fit can use it. Pattern 15 is
-selected (the orange band) and the pointer rests on pattern 31 where a tip is drawn.
+at 31. Pattern 31's file reads zero counts, so its fit fails. Pattern 15 is selected (the
+orange band and the thumb above it).
 
-Each strip has three parts:
+Closed, the strip is three rows under the graph:
 
-- **The lead lane** (top). It plots one number per pattern against the pattern number. The
-  menu on its label switches it between the coordinate, the plotted value (here cell a)
-  and Rwp. The coordinate is the default, so a gap or a reversed ramp shows at once.
-- **The marks**. Failed fits (red) and a bar per pattern whose height counts its warnings.
-- **The axis**. It reads in the coordinate or in pattern numbers, from its own menu
-  (decision 3).
+- **The lead lane.** It plots one number per pattern against the pattern's place in the
+  series. The menu on its label switches it between the coordinate, each value Trends
+  plots and Rwp. The coordinate is the default, so a gap or a reversed ramp shows at once.
+  A pattern the run flagged draws a line through it: solid red where the fit failed,
+  dashed red where it diverged and seeded nothing, dotted where it restarted from the
+  model.
+- **The warnings rug.** A bar per pattern, as tall as its count of warnings.
+- **The axis.** It reads in the coordinate, or in pattern numbers when Trends' Against
+  says so.
 
-The hatched band is the plotted value's largest step between neighbours, with its size in
-esd. Here cell a jumps 19.9 esd at 836 K.
+A drag along the strip moves the selected pattern, and the graph above follows it. So do a
+click, ← and →, Page Up and Page Down (a tenth of the series), Home and End. The status bar
+names the pattern under the pointer, with its coordinate, Rwp, warnings and any flag. A
+screen reader reads the strip as a slider.
 
-### A: lanes that open in place (collapsed 120 px)
+The ⌃ at the right opens the drawer over the bottom of the graph. Every other number the
+run records per pattern gets a lane there: the coordinate or the lead it replaced, each
+value Trends plots, Rwp, GoF, iterations, where a fit started from the model, warnings and
+the flags. A line above the lanes names the flags this run raised. A value lane hatches
+its largest step between neighbours, with the size in esd. Here cell a jumps 19.9 esd at
+836 K.
 
 | What | Light |
 |---|---|
-| **Closed, coordinate in the lead lane.** The temperature falls in a straight line, so the ramp ran as planned. Pattern 31 failed. Every fit after it raised warnings. | <img src="s2-a-x-light.png" width="655"> |
-| **Lead lane switched to cell a.** The two breaks at patterns 15 and 31 show as gaps. | <img src="s2-a-value-light.png" width="655"> |
-| **Lead lane switched to Rwp.** Rwp climbs from pattern 21, where the second phase enters, and steps up after the transition. | <img src="s2-a-rwp-light.png" width="655"> |
-| **Axis switched to pattern number.** The same strip, read along the pattern number. | <img src="s2-a-index-light.png" width="655"> |
-| **Opened (the ⌃ at top right).** Every per-pattern number the run records gets a lane: the coordinate, cell a, Rwp, GoF, evaluations, a mark where the fit started cold, warnings and failures. The graph above gives up the height. | <img src="s2-a-open-light.png" width="655"> |
-
-### B: one lane and a rug, a drawer over the graph (collapsed 96 px)
-
-| What | Light |
-|---|---|
-| **Closed.** The lead lane carries the failure as a red line through it. Warnings shrink to a row of squares beneath. | <img src="s2-b-x-light.png" width="655"> |
-| **Opened.** The other lanes open in a drawer above the strip, covering the bottom of the graph. Closing it restores the graph. | <img src="s2-b-open-light.png" width="655"> |
+| **Closed, the coordinate in the lead lane.** The pointer rests on pattern 31, and the status bar reads "T030 · 31 of 40 … Flagged failed". | <img src="s3-b-x-light.png" width="655"> |
+| **Lead lane on cell a.** The failed pattern leaves a gap, and the hatched band marks the largest step. | <img src="s3-b-value-light.png" width="655"> |
+| **Lead lane on Rwp.** Rwp climbs from pattern 21 and steps up after the transition. | <img src="s3-b-rwp-light.png" width="655"> |
+| **Under Trends, Against set to Pattern.** The strip's axis reads pattern numbers too. | <img src="s3-b-index-light.png" width="655"> |
+| **The drawer open.** The graph keeps its height, and the drawer covers its bottom. | <img src="s3-b-open-light.png" width="655"> |
 
 <details><summary>Dark, and the whole windows</summary>
 
 | What | Dark |
 |---|---|
-| A, closed | <img src="s2-a-x-dark.png" width="655"> |
-| A, cell a | <img src="s2-a-value-dark.png" width="655"> |
-| A, Rwp | <img src="s2-a-rwp-dark.png" width="655"> |
-| A, pattern number | <img src="s2-a-index-dark.png" width="655"> |
-| A, opened | <img src="s2-a-open-dark.png" width="655"> |
-| B, closed | <img src="s2-b-x-dark.png" width="655"> |
-| B, opened | <img src="s2-b-open-dark.png" width="655"> |
+| Closed | <img src="s3-b-x-dark.png" width="655"> |
+| The drawer open | <img src="s3-b-open-dark.png" width="655"> |
 
-![A closed, whole window, light](s2-a-x-window-light.png)
-![A closed, whole window, dark](s2-a-x-window-dark.png)
-![A opened, whole window, light](s2-a-open-window-light.png)
-![A opened, whole window, dark](s2-a-open-window-dark.png)
-![B closed, whole window, light](s2-b-x-window-light.png)
-![B closed, whole window, dark](s2-b-x-window-dark.png)
-![B opened, whole window, light](s2-b-open-window-light.png)
-![B opened, whole window, dark](s2-b-open-window-dark.png)
+![Closed, whole window, light](s3-b-x-window-light.png)
+![Closed, whole window, dark](s3-b-x-window-dark.png)
+![Open, whole window, light](s3-b-open-window-light.png)
+![Open, whole window, dark](s3-b-open-window-dark.png)
+![Under Trends, whole window, light](s3-b-trends-index-window-light.png)
+![Under the Map, whole window, light](s3-b-map-window-light.png)
 
 </details>
 
@@ -104,50 +111,43 @@ esd. Here cell a jumps 19.9 esd at 836 K.
 
 A synthetic battery-cycling series: eight charge and discharge cycles between 3.0 and
 4.03 V, with the cell parameter following the voltage and warnings bunched at each top of
-charge. The strip is 655 px wide, so 2000 patterns put 3.7 patterns on each pixel and
-10 000 put 18.3.
+charge. The strip's plot is about 510 px wide here, so 2000 patterns put about 4 patterns
+on each pixel and 10 000 put about 20. The record is served to the page in place of a run's.
 
-Drawing one dot per pattern turns each lane into a solid band at this density. So a line
-lane draws, for each pixel column, a vertical stroke from the lowest to the highest value
-of the patterns in it (a min-max envelope). A mark lane draws a mark in a pixel column if
-any pattern in it carries one. A count lane draws the largest count in the column. A
-single failure among 18 patterns in a pixel therefore stays visible. The axis reads in
-voltage. It is not monotonic, so its labels repeat (3, 4.03, 4.02, 3, …), and the lead
-lane shows the cycling plainly.
+Past two px a pattern the strip draws per pixel column. A line lane draws each column's
+lowest to highest value. A mark lane marks a column if any pattern in it carries a mark. A
+count lane draws the column's largest count. A single failure among 20 patterns in a pixel
+therefore stays visible.
 
 | What | Light |
 |---|---|
-| 2000 patterns, A closed | <img src="s2-d2000-light.png" width="655"> |
-| 2000 patterns, A opened | <img src="s2-d2000-open-light.png" width="655"> |
-| 2000 patterns, B closed | <img src="s2-d2000-b-light.png" width="655"> |
-| 10 000 patterns, A closed | <img src="s2-d10000-light.png" width="655"> |
-| 10 000 patterns, A opened | <img src="s2-d10000-open-light.png" width="655"> |
-| 10 000 patterns, B closed | <img src="s2-d10000-b-light.png" width="655"> |
-| 10 000 patterns, A opened, one dot per pattern (for comparison). The lanes blur into thick bands. | <img src="s2-d10000-naive-light.png" width="655"> |
+| 2000 patterns, closed | <img src="s3-d2000-light.png" width="655"> |
+| 2000 patterns, the drawer open | <img src="s3-d2000-open-light.png" width="655"> |
+| 10 000 patterns, closed | <img src="s3-d10000-light.png" width="655"> |
+| 10 000 patterns, the drawer open | <img src="s3-d10000-open-light.png" width="655"> |
 
-How long a redraw takes, the median and the largest of 30 redraws with the pointer moving,
-script time in Chromium on this Mac. A frame at 60 Hz has 16.7 ms, so every case fits in a
-frame with room to spare. The envelope also makes the dense case faster, since it draws
-655 strokes in place of 10 000 dots.
+How long one pointer move takes, from the move until the strip and the status bar have
+redrawn. Script time in Chromium on this Mac, the median and the largest of 30 moves. A
+frame at 60 Hz has 16.7 ms, so every case fits in one frame.
 
 | Case | Median | Largest |
 |---|---|---|
-| 2000, A closed | 0.6 ms | 3.6 ms |
-| 2000, A opened | 1.0 ms | 1.7 ms |
-| 2000, B closed | 0.4 ms | 0.9 ms |
-| 10 000, A closed | 1.2 ms | 1.9 ms |
-| 10 000, A opened | 3.1 ms | 4.1 ms |
-| 10 000, B closed | 0.9 ms | 1.9 ms |
-| 10 000, A opened, one dot per pattern | 8.3 ms | 15 ms |
+| 2000, closed | 1.0 ms | 2.8 ms |
+| 2000, open | 1.7 ms | 2.2 ms |
+| 10 000, closed | 1.5 ms | 2.9 ms |
+| 10 000, open | 3.4 ms | 7.4 ms |
 
-<details><summary>Dark</summary>
+<details><summary>Dark, and the whole windows</summary>
 
 | What | Dark |
 |---|---|
-| 2000, A closed | <img src="s2-d2000-dark.png" width="655"> |
-| 2000, A opened | <img src="s2-d2000-open-dark.png" width="655"> |
-| 10 000, A closed | <img src="s2-d10000-dark.png" width="655"> |
-| 10 000, A opened | <img src="s2-d10000-open-dark.png" width="655"> |
+| 2000, closed | <img src="s3-d2000-dark.png" width="655"> |
+| 2000, open | <img src="s3-d2000-open-dark.png" width="655"> |
+| 10 000, closed | <img src="s3-d10000-dark.png" width="655"> |
+| 10 000, open | <img src="s3-d10000-open-dark.png" width="655"> |
+
+![2000, open, whole window](s3-d2000-open-window-light.png)
+![10 000, open, whole window](s3-d10000-open-window-light.png)
 
 </details>
 
@@ -169,7 +169,7 @@ Three changes landed:
   than the rows left, or holding a word that is not a number, is refused whole with a
   line saying which. Nothing is half-filled.
 - **Trends and Map share one switch** between the coordinate and the pattern number
-  (decision 3).
+  (decision 2).
 
 Six files whose headers all state 573 K, added with Add files. The line under the table is
 new.
