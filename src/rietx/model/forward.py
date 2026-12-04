@@ -130,7 +130,7 @@ from ..schemas.plan import (
     PHASE_SUPPORT_SIGMA,  # noqa: F401
 )
 from ..schemas.project import check_interval
-from ..schemas.structure import Structure
+from ..schemas.structure import BANK_SIZE_UNITS, SCAN_SIZE_UNITS, Phase, Structure
 from . import compiled
 from .absorption import (
     cylinder_absorption,
@@ -5421,6 +5421,73 @@ def _omit_reflections(refl):
                    multiplicity=refl.multiplicity[keep], d=refl.d[keep])
 
 
+def size_unit_refusal(phase: Phase, ip: int, *, bank: bool,
+                      wavelength: float | None = None,
+                      caller: str) -> str | None:
+    """The refusal for a size stored in the other arm's unit, or ``None``.
+
+    A size coefficient is (180/π)·K·λ/L, a length only through a wavelength
+    (``params.multi.SIZE_LAMBDA_POWER``), so the two arms read the same
+    ``Phase.lor_size``/``gauss_size`` differently: a constant-wavelength scan
+    in degrees (``deg``, ``deg^2``), a time-of-flight bank as K/L in Å⁻¹ and
+    its square (``1/A``, ``1/A^2``; ``model.forward_tof.sample_broadening_terms``).
+    Read in the other arm's unit the number is a plausible width that is
+    wrong: 0.005° refined at Cu Kα is K/L = 5.66e-5 Å⁻¹, and a bank reading
+    0.005 Å⁻¹ broadens 88 times too much.  So a **non-zero** size stored in
+    the other arm's unit is refused before any work, naming the conversion;
+    zero is no width in any unit and passes (#1548's follow-up, ruled
+    2026-11-26).  A bank cannot convert a size in degrees, having no
+    wavelength and not knowing the one it was refined at.  A scan could
+    convert K/L at its own λ, but a compile has no channel to say that it
+    did (root ``CLAUDE.md``: a silent correction is a reader's to make), so
+    it refuses too and its message does the arithmetic.
+
+    ``bank`` names the arm asking; ``wavelength`` is a scan's, in Å, the
+    longest line's (the one every size surface reads,
+    ``params.multi._longest_wavelength``), and lets the scan's message do the
+    arithmetic.  The unit is read off ``Parameter.unit``: a bank fit writes
+    its unit back there (:meth:`~rietx.params.vector.ParameterTable.apply_to_models`).
+    """
+    wrong = set((SCAN_SIZE_UNITS if bank else BANK_SIZE_UNITS).values())
+    for name in ("lor_size", "gauss_size"):
+        p = getattr(phase, name)
+        if p.value == 0.0 or p.unit not in wrong:
+            continue
+        path = f"phases.{ip}.{name}"
+        square = name == "gauss_size"
+        scan_reading = ("((180/π)·K·λ/L)², a variance in deg²" if square
+                        else "(180/π)·K·λ/L, a width in degrees")
+        bank_reading = "(K/L)² in Å⁻²" if square else "K/L in Å⁻¹"
+        if bank:
+            formula = ("(K/L)² = (π/180)²·value/λ²" if square
+                       else "K/L = (π/180)·value/λ")
+            return (
+                f"{caller}: {path} = {p.value:g} is stored in {p.unit!r}, "
+                f"the constant-wavelength reading {scan_reading}, and a "
+                f"time-of-flight bank reads this parameter as {bank_reading}. "
+                f"A white beam has no wavelength to convert it by, so the bank "
+                f"would draw a wrong width without a word. Convert it with "
+                f"{formula}, where λ is the wavelength in Å it was refined at, "
+                f"and set its unit to {BANK_SIZE_UNITS[name]!r}; or set its "
+                f"value to 0 to refine the size from zero on the bank.")
+        power = 2 if square else 1
+        formula = "(180/π)²·value·λ²" if square else "(180/π)·value·λ"
+        at = ""
+        if wavelength:
+            deg = (180.0 / math.pi * wavelength) ** power * p.value
+            at = (f"; at this instrument's λ = {wavelength:g} Å (its longest "
+                  f"line) that is {deg:.4g} {'deg²' if square else 'deg'}")
+        return (
+            f"{caller}: {path} = {p.value:g} is stored in {p.unit!r}, a "
+            f"time-of-flight bank's reading {bank_reading}, and a "
+            f"constant-wavelength pattern reads this parameter as "
+            f"{scan_reading}, so the number would draw a wrong width. Convert "
+            f"it with {formula}{at}. Set its value to that and its unit to "
+            f"{SCAN_SIZE_UNITS[name]!r}; or set its value to 0 to refine the "
+            f"size from zero on this pattern.")
+    return None
+
+
 def compile_model(structure: Structure, instrument: Instrument, pattern: PatternData,
                   *, mode: Mode = "rietveld",
                   two_theta_limits: tuple[float, float] | None = None,
@@ -5503,6 +5570,16 @@ def compile_model(structure: Structure, instrument: Instrument, pattern: Pattern
     microsecond.
     """
     require_two_theta(pattern, "compile_model()", instrument=instrument)
+    # the mirror of compile_tof_model's: a size a bank stored as K/L, held
+    # here, would be read as degrees (#1548's follow-up, ruled 2026-11-26)
+    from ..params.multi import _longest_wavelength
+
+    longest = _longest_wavelength(instrument)
+    for ip, phase in enumerate(structure.phases):
+        refusal = size_unit_refusal(phase, ip, bank=False, wavelength=longest,
+                                    caller="compile_model()")
+        if refusal is not None:
+            raise ValueError(refusal)
     if restraint_weight_scale < 0.0:
         raise ValueError(
             f"restraint_weight_scale must be >= 0 (got {restraint_weight_scale})")
@@ -6301,6 +6378,62 @@ def _overlap_groups(tt: np.ndarray, fwhm: np.ndarray) -> list[list[int]]:
     return groups
 
 
+def _pawley_columns(col: np.ndarray, tt: np.ndarray | None, fwhm: np.ndarray | None,
+                    off: np.ndarray | None) -> tuple[list[list[int]], list[int]]:
+    """One phase's overlap groups and off-data list, as Pawley columns.
+
+    ``col`` maps each of the phase's reflections to its column
+    (:attr:`PawleyBlock.refl_col`); ``tt``/``fwhm`` are its primary-line
+    peaks and ``off`` its off-data mask.  The one mapping both the compile
+    (:func:`_build_pawley_block`) and :func:`pawley_layout_at` read, so the
+    two cannot disagree on anything but the peaks they are handed.
+    """
+    groups: list[list[int]] = []
+    if tt is not None and len(tt):
+        for g in _overlap_groups(tt, fwhm):
+            cols = sorted({int(col[k]) for k in g})
+            if len(cols) >= 2:
+                groups.append(cols)
+    off_data = ([] if off is None
+                else sorted({int(col[k]) for k in np.flatnonzero(off)}))
+    return groups, off_data
+
+
+def pawley_layout_at(model: CompiledModel, values: dict[str, float]
+                     ) -> tuple[list[list[int]], list[int]] | None:
+    """The overlap groups and off-data columns of ``model``'s Pawley block,
+    read off the peaks ``model`` draws at ``values`` (WP-2317).
+
+    The compile reads them off its own width estimate where the stage
+    starts and freezes them, as it freezes the windows.  A stage that moves
+    the widths or the positions then ends under a restraint grouped for
+    peaks it no longer draws.  Comparing this at the stage's start and at
+    its answer says whether it did; both readings go through
+    :meth:`CompiledModel.phase_peaks`, so the compile's estimate never
+    enters the comparison.  ``None`` outside Pawley mode.
+    """
+    pb = model.pawley
+    if pb is None:
+        return None
+    groups: list[list[int]] = []
+    off_data: list[int] = []
+    for ip, (r0, r1) in enumerate(pb.refl_slices):
+        if r1 == r0:
+            continue
+        peaks = model.phase_peaks(ip, values)
+        pos0, w1, w2, _ = peaks[0]
+        gamma, _ = model.peak_gamma_eta(w1, w2)
+        on = np.zeros(r1 - r0, dtype=bool)
+        for pos, *_ in peaks:
+            pos = np.asarray(pos, dtype=np.float64)
+            on |= (pos >= model.tt_min) & (pos <= model.tt_max)
+        g, o = _pawley_columns(pb.refl_col[r0:r1], np.asarray(pos0, dtype=np.float64),
+                               np.asarray(gamma, dtype=np.float64), ~on)
+        groups.extend(g)
+        off_data.extend(o)
+    return groups, off_data
+
+
 def _lattice_merge_groups(group, cp: CompiledPhase) -> list[list[int]]:
     """The phase's lattice-forced coincidences that become one Pawley column.
 
@@ -6386,14 +6519,10 @@ def _build_pawley_block(phases: list[CompiledPhase]) -> PawleyBlock:
         refl_col.append(offset + local)
         shares.append(share)
         col_mult.append(m_col)
-        if cp.tt_primary is not None and n:
-            for g in _overlap_groups(cp.tt_primary, cp.fwhm_primary):
-                cols = sorted({int(offset + local[k]) for k in g})
-                if len(cols) >= 2:
-                    groups.append(cols)
-        if cp.off_data is not None:
-            off_data.extend(sorted({int(offset + local[k])
-                                    for k in np.flatnonzero(cp.off_data)}))
+        g, o = _pawley_columns(offset + local, cp.tt_primary, cp.fwhm_primary,
+                               cp.off_data)
+        groups.extend(g)
+        off_data.extend(o)
         offset += n_col
         r_offset += n
     def cat(parts, dt):
