@@ -370,13 +370,13 @@ def test_bt1_a_tau_against_table_13_and_t2_on_every_irrep(bt1_modes):
     Against the parent AMPLIMODES states for Table 13 (3.9475 Å), the default
     reference.  Measured 2026-12-04 (macOS arm64): R4+ 1.1982(67), R5+
     0.0896(56), X5+ 0.5549(48), M2+ 0.3334(69), M3+ 0.8984(65) Å against 1.19 /
-    0.09 / 0.56 / 0.36 / 0.90 (Γ-average reference, 2026-10-30: R4+ 1.1946,
-    M2+ 0.3334).  Within 0.03 Å on all five; within its esds it is not: M2+
-    is 3.9 esd off, which the temperature gap or the reference's own
-    0.024 Å (the CIF's decomposition) can carry.  The comparison rows of the
-    five irreps are recorded in the build report, not asserted.  Positive arm:
-    the norm read per parent cell rather than per primitive child cell (÷2)
-    misses the bar.
+    0.09 / 0.56 / 0.36 / 0.90 (Γ-average reference, ``main`` re-run
+    2026-12-04: R4+ 1.1947, M2+ 0.3325).  Within 0.03 Å on all five; within
+    its esds it is not: M2+ is 3.8 esd off, which the temperature gap or the
+    reference's own 0.023 Å (the CIF's decomposition) can carry.  The
+    comparison rows of the five irreps are recorded in the build report, not
+    asserted.  Positive arm: the norm read per parent cell rather than per
+    primitive child cell (÷2) misses the bar.
     """
     totals = bt1_modes["result"].distortion_totals
     labels = _table_13_labels(bt1_modes["ref"].structure.phases[0])

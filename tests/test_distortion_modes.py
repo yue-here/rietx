@@ -186,7 +186,7 @@ def test_lamno3_reproduces_table_13(lamno3):
     The 50 K fixture against the 300 K print, at the parent AMPLIMODES states
     (3.9475 Å).  Measured 2026-12-04 (Mac): R4+ 1.197, R5+ 0.091, X5+ 0.555,
     M2+ 0.337, M3+ 0.898 Å against 1.19 / 0.09 / 0.56 / 0.36 / 0.90.  M2+ is
-    the widest gap, 0.024 Å (0.026 under the old Γ-average reference, 0.028
+    the widest gap, 0.023 Å (0.024 under the old Γ-average reference, 0.028
     against a guessed 3.9 Å parent), and the one the strain moves most (0.371
     in the child's own metric, which is the wrong one).  The 300 K structure
     itself reproduces the print at its last digit
