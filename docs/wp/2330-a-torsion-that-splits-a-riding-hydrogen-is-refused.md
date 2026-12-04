@@ -79,10 +79,15 @@ PR #1665) meet the same check once they land.
 - [x] Tests in `tests/test_rigid_body.py`: the split is refused; the positive
       arm builds the same body with the hydrogen in `moves`, turns it 120°,
       and keeps C–H at its riding length.
-- [ ] A Z-matrix body's torsions under the same check, if PR #1665 has
+- [x] A Z-matrix body's torsions under the same check, if PR #1665 has
       merged; otherwise an `### Inherited` entry in WP-1814.
-- [ ] Skill: none, unless a reference row names building a body with
+      *PR #1665 is open (conflicting) on 2026-12-04, so WP-1814 carries the
+      entry. Its `riding_parents` answers a Z-matrix body by the H line's `b`,
+      so the check reaches Z bodies with no edit here.*
+- [x] Skill: none, unless a reference row names building a body with
       torsions and riding hydrogens; the refusal's text is the guidance.
+      *No skill row names that (grep of `docs/skill/rietx/`). The manual's
+      riding paragraph (`theory/parameterisation.md`) gains two sentences.*
 
 ## Acceptance
 
