@@ -237,7 +237,7 @@ The same reading covers the other tier-3 rows dated by a delegation
 - [x] The register (part 2): `docs/rulings.md`, its triggers moved from memory, the standing rulings backfilled, and a test that each quote is at its source.
 - [ ] Rule 1's one-word replacement (part 3).
 - [ ] The queue token (part 4), after measuring why the five went stale.
-- [ ] The printout cap (part 6).
+- [x] The printout cap (part 6): `tests/reader_output.py --cap` in CI's lint job, a budget of lines and diagnostics read from the base.
 - [x] Log the two 2026-11-21 reversals in memory.
 - [x] Tier-3 approval eased for constants and suggestions (ruled 2026-11-22).
 - [x] A search heuristic closes on a benchmark, approved by the judge (ruled 2026-11-29).
