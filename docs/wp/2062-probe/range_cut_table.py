@@ -2,15 +2,18 @@
 
     .venv/bin/python docs/wp/2062-probe/range_cut_table.py [OUT_DIR]
 
-Three tables.  ``census``: per case, the fraction of on-data Pawley columns in
+Four tables.  ``census``: per case, the fraction of on-data Pawley columns in
 an overlap group, by tenth of the range, and the computed cut.  ``lam``: per
 case, λ and range, the cell's error against its truth in esd (rms over the
 cell's free lengths and angles, then over seeds), the median relative esd in
 ppm, convergence, the largest off-data intensity over the on-data median, and
-the codes.  ``cut``: per case at λ 1, the cell's rms error in ppm and its
-median esd in ppm for every upper limit, against the full range.  On a real
-case with no reference, a row is read against the full-range λ 1 fit: the
-shift over that fit's esd.
+the codes; on a real case with no reference, a row is read against the
+full-range λ 1 fit instead: the shift over that fit's esd.  ``cut``: per case
+at λ 1, the cell's rms error in ppm and its median esd in ppm for every upper
+limit, against the full range (a case with no reference prints ``nan``
+errors).  ``pair``: per case, every full-range weight (λ, and ``split``'s
+overlap/ridge pairs) paired seed by seed against λ 0, each cell row's shift
+over λ 0's esd, mean and largest, and the largest off-data ratio.
 """
 from __future__ import annotations
 
@@ -34,17 +37,23 @@ def rows():
 
 def main():
     fits, cen = defaultdict(list), defaultdict(list)
+    seen = set()
     for r in rows():
         if r.get("kind") == "census":
             cen[r["case"]].append(r)
-        else:
-            fits[r["case"]].append(r)
+            continue
+        key = (r["case"], r.get("seed"), str(r.get("lam")), r.get("range"), r.get("upper"))
+        if key in seen:               # a run before the probe stopped re-emitting its base
+            continue
+        seen.add(key)
+        fits[r["case"]].append(r)
 
     print("## census (fraction of on-data columns grouped, per tenth of the range)")
     for case, cs in sorted(cen.items()):
         c = cs[0]
         cuts = [x["cut"] for x in cs]
-        print(f"{case:18s} n_on {c['n_on']:5d} grouped {c['frac_grouped']:.2f} "
+        frac = "-" if c["frac_grouped"] is None else f"{c['frac_grouped']:.2f}"
+        print(f"{case:18s} n_on {c['n_on']:5d} grouped {frac} "
               f"range {c['lo']:.1f}-{c['hi']:.1f} cut {', '.join('none' if u is None else f'{u:.1f}' for u in cuts)}")
         print("   ", " ".join("-" if f is None else f"{f:.2f}" for _a, _n, f in c["curve"]))
 
@@ -109,6 +118,30 @@ def main():
                   f"esd {np.median(esd):7.2f} ppm "
                   f"rms z {np.sqrt(np.mean(np.square(z))) if z else float('nan'):5.2f} "
                   f"grouped {np.mean([r['n_grouped'] / max(r['n_on'], 1) for r in sel]):.2f}")
+
+    print("\n## pair (full range, each weight against λ 0 seed by seed: shift/esd mean (max))")
+    for case, fs in sorted(fits.items()):
+        full = [r for r in fs if r.get("range") == "full" and "cell" in r]
+        base = {r["seed"]: r for r in full if r.get("lam") == 0.0}
+        lams = sorted({str(r["lam"]) for r in full if r.get("lam") != 0.0})
+        for lam in lams:
+            shift, offm = [], []
+            for r in full:
+                if str(r["lam"]) != lam:
+                    continue
+                if r["off_over_median"] is not None:
+                    offm.append(r["off_over_median"])
+                b = base.get(r["seed"])
+                if b is None:
+                    continue
+                for k, (v, _e) in r["cell"].items():
+                    bv, be = b["cell"].get(k, (None, None))
+                    if be:
+                        shift.append(abs(v - bv) / be)
+            if not shift:
+                continue
+            print(f"{case:18s} {lam:20s} shift/esd {np.mean(shift):6.3f} ({np.max(shift):5.2f}) "
+                  f"off/med {max(offm) if offm else float('nan'):9.3g}")
 
 
 if __name__ == "__main__":

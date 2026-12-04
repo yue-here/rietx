@@ -112,8 +112,6 @@ def _syn(family, seed):
     data = PatternData(two_theta=model.tt.tolist(), intensity=y.tolist())
     system, centring = SYN_SYSTEM.get(family, (_system_of(cell), "P"))
     start = tuple(v * 1.0005 for v in cell[:3]) + tuple(cell[3:])
-    if system == "trigonal":
-        system = "trigonal"
     return data, ins, t3._cand(start, system, centring), SYN_RANGE, cell
 
 
@@ -151,21 +149,21 @@ def load(case, seed):
 # ---------------------------------------------------------------- census
 def census(ref, lim, data):
     """Per on-data Pawley column at the answer: its 2θ, FWHM and whether it
-    sits in an overlap group, by the restraint's own test."""
+    sits in an overlap group, by the restraint's own test (``_overlap_groups``
+    on the TCH Γ that ``pawley_layout_at`` reads, under either shape)."""
     model = ref._model
     pb = model.pawley
     values = ParameterTable(ref.structure, ref.instrument).decode(
         ParameterTable(ref.structure, ref.instrument).x0())
     lo, hi = lim if lim is not None else (min(data.two_theta), max(data.two_theta))
     cols_tt, cols_fw = [], []
-    r0 = 0
-    for ip in range(len(model.phases)):
+    for ip, (r0, r1) in enumerate(pb.refl_slices):
+        if r1 == r0:                      # a phase fitted from its structure
+            continue
         line = model.phase_peaks(ip, values)[0]
         pos = np.asarray(line[0], dtype=np.float64)
-        fw = model.peak_fwhm(*[np.asarray(w, dtype=np.float64) for w in line[1:-1]])
-        n = len(pos)
-        col = pb.refl_col[r0:r0 + n]
-        r0 += n
+        fw = np.asarray(model.peak_gamma_eta(line[1], line[2])[0], dtype=np.float64)
+        col = pb.refl_col[r0:r1]
         for c in np.unique(col):
             m = col == c
             cols_tt.append(float(np.mean(pos[m])))
@@ -183,8 +181,10 @@ def census(ref, lim, data):
 
 
 def cut_point(tt, grouped, window=WINDOW):
-    """The last column before the first run of ``window`` consecutive columns
-    at least half of which are grouped; ``None`` when no such run exists."""
+    """The midpoint between the last column before the first run of ``window``
+    consecutive columns at least half of which are grouped and that run's first
+    column; ``None`` when no such run exists.  A run starting at the first
+    column has no column before it, and the cut is then that column's centre."""
     if len(tt) < window:
         return None
     g = grouped.astype(float)
@@ -296,6 +296,8 @@ def run(case, seed=1):
 
     def one(lam, label, upper):
         key = (lam, round(upper, 4))
+        if key in done and done[key]["range"] == label:
+            return done[key]              # already emitted under this label
         if key in done:
             rec = dict(done[key], range=label)
         else:

@@ -939,7 +939,7 @@ Surveyed 2026-11-27 for WP-2317 (R6). Reflections that coincide in d without bei
 | Sivia & David (1994) | Pawley least squares with a Bayesian positivity prior: correct esds and the covariances between overlapping reflections | not held; McCusker et al. (1999) §5, p.42 |
 | David et al. (1998), DASH | carries the Pawley correlated intensities into the structure-solution χ² | not held; Le Bail (2005) p.321 |
 | David (2004), *J. Res. NIST* 109, 107-123 | treats a "clump" of completely overlapped reflections as one observation J_h = ΣI_h, with the Pawley Hessian as its weight matrix, and builds the integrated-intensity R and χ² on clumps (eqs 5-6, p.109) | checked (manual) |
-| Le Bail (2005) | the question "cannot have a definite simple answer but continues to be discussed a lot" (p.317); for direct methods up to half the reflections, those nearer than about 0.5 FWHM, can be discarded (p.321) | checked (manual) |
+| Le Bail (2005) | the question "cannot have a definite simple answer but continues to be discussed a lot" (p.317); for direct methods up to half the reflections, those nearer than about 0.5 FWHM, can be discarded (p.321) | checked (paper) |
 | Altomare et al. (EXPO) | Patterson positivity, pseudotranslation priors, a located fragment, and many Le Bail fits with random partitions instead of equipartition | not held; Le Bail (2005) p.318 |
 | IUCr powder CIF | a peak may hold several reflections: `_pd_refln.peak_id` links each reflection to a `_pd_peak.id`, and "where two peaks are severely overlapped, it may be desirable to list them as a single peak"; `_refln.F_squared_meas` is defined as the Rietveld partition of the net observed intensity in proportion to the calculated contributions | checked (manual) |
 
@@ -990,9 +990,9 @@ Pawley or Le Bail fit, so that the reflections left are resolved.
 | TOPAS (Technical Reference v9) | §20.2 (Pawley, Le Bail) says nothing about range; the reflections follow `start_X`/`finish_X`. §24.1.3 deletes the low-d edge of a Pawley `.A` file before charge flipping, since those intensities "are often in error", with the example `D_spacing < 1.134` | checked (manual) |
 | FullProf (manual) | profile matching should start from the low-angle reflections and "progressively increase the angular domain", a route to convergence. No d_min rule | checked (manual) |
 | RIETAN-FP | widen the Le Bail ranges step by step (§11.1) | checked (manual), from this file's earlier survey |
-| McCusker et al. (1999) | collect to the highest useful 2θ; a Le Bail fit on low-angle data alone "may help" a difficult cell refinement, with no cut stated | checked (manual) |
+| McCusker et al. (1999) | collect to the highest useful 2θ; a Le Bail fit on low-angle data alone "may help" a difficult cell refinement, with no cut stated | checked (paper) |
 | Le Bail (2005) | direct methods use F(obs) to about 1 Å; reflections nearer than about 0.5 FWHM may be discarded for structure solution. Not a rule for the fit's range | checked (manual) |
-| Altomare et al. (2007), ITC H §3.4 | indexing uses the first 20-30 lines, since higher-angle positions overlap | checked (manual) |
+| Altomare et al. (2007), ITC H §3.4 | indexing uses the first 20-30 lines, since higher-angle positions overlap | checked (paper) |
 | Pawley (1981) | not read; its range advice, if any, is unknown here | not held |
 | DASH, EXPO | about 1.0-1.2 Å resolution for direct methods, extraction over the whole pattern | recall |
 
@@ -1000,7 +1000,7 @@ No written rule places a cut by how many reflections are resolved. The programs 
 places only. TOPAS drops a Pawley fit's low-d intensities before using them for structure
 solution. FullProf and RIETAN-FP build the range up from low angle as a way to converge, and
 end at the data's end. The cell side is the other way: McCusker et al. ask for the widest
-useful range, since Δd/d = cot θ·Δθ puts the cell's precision in the high-angle lines.
+useful range, since Δd/d = −cot θ·Δθ puts the cell's precision in the high-angle lines.
 
 ## Ranking extinction symbols: which fit, and how a weak line is judged
 

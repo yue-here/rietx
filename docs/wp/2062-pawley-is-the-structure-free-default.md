@@ -713,8 +713,10 @@ pull of the overlap restraint on the cell grows as symmetry falls. At weight 1 i
 of an esd on average in monoclinic and triclinic cells, and under 0.02 esd from tetragonal up.
 The off-data ridge, which shares the weight, barely pulls on the cell (under 0.03 esd). Held
 at 1 on its own, it keeps the intensities past the scan end bounded while the overlap rows go
-to 0.
-That separation is a new option for Yue's decision. PR #NNNN.
+to 0. On NAC's cubic cell described as monoclinic, every nonzero overlap weight down to 0.01
+reports β 12-15 esd from 90°. With the overlap rows at 0 the fit reports β as undetermined,
+0.07 esd from 90° with a warning, at ten times the evaluations. That changes the
+recommendation to dropping the overlap rows and keeping the ridge. PR #NNNN.
 
 *Done.* The probe `docs/wp/2062-probe/range_cut.py` (`run` and `split` commands) and its
 table `range_cut_table.py`. The survey in `docs/practice.md` § Where the range of a
@@ -766,8 +768,9 @@ monoclinic (β 90.003°).
   ppm. That is the fit's aberration model meeting a refined zero, not overlap. The acceptance
   test holds the zero and refines the specimen displacement.
 - *The overlap weight across symmetry* (`run`, full range; a row is paired seed by seed
-  against weight 0, its shift over weight 0's esd, mean and largest). At weight 1:
-  monoclinic 0.21 (0.55), triclinic 0.24 (0.60), orthorhombic 0.12 (0.27), hexagonal 0.02
+  against weight 0, its shift over weight 0's esd, mean and largest; the table's `pair`
+  section, which also prints the `split` rows below). At weight 1:
+  monoclinic 0.21 (0.55), triclinic 0.24 (0.59), orthorhombic 0.12 (0.26), hexagonal 0.02
   (0.08), trigonal 0.015, tetragonal 0.005, cubic 0. At 0.1: 0.06 (0.21), 0.04 (0.11), 0.04
   (0.11), and under 0.005 above. At 0.01: at most 0.014 (0.04). The shift is away from the
   truth: the error over esd goes 0.73 → 0.90 (monoclinic), 0.96 → 1.04 (triclinic) and 1.01
@@ -778,18 +781,28 @@ monoclinic (β 90.003°).
   on-data median). Weight 0, which also removes the ridge: 1.1e4 (hexagonal), 9.0e3
   (monoclinic), 1.6e3 (triclinic), 1.1e3 (orthorhombic). Weight 0.01: up to 2.5e3. Weight
   0.1: up to 1.2e3. Weight 1: up to 213. Real patterns: at most 63 at any weight.
+  Pseudo-symmetric NAC has no ratio at any weight: half its reflections are absent, so its
+  on-data median intensity is zero and the probe records `null`.
 - *The two jobs of the weight apart* (`split`: the overlap rows at 0, 0.01 or 0.1, the ridge
   held at 1). With the overlap rows at 0 the cell lands within 0.03 esd of the unrestrained
   fit in every family, and the off-data ratio stays at 42 (hexagonal), 709 (monoclinic), 132
   (triclinic) and 7.6 (orthorhombic). With them at 0.01 the cell moves at most 0.04 esd. FAP
   and PbSO₄ move under 0.002 esd. So the pull on the cell comes from the overlap rows alone,
   and the ridge alone bounds what lies past the scan.
-- *Pseudo-symmetric NAC* (β from 90° in esd). Weight 1: 90.0648(44), 14.6 esd, silent, 7 s.
-  Weight 0.1: 90.0517(41), 12.5 esd, `FLAT_DIRECTION` and `HIGH_CORRELATION` fire, 15 s.
-  Weight 0.01: 90.0648(55), 11.9 esd, silent, 29 s. Weight 0: 90.0052(789), 0.07 esd,
-  `FLAT_DIRECTION` and `HIGH_CORRELATION`, a's esd unmeasured, 1500 residual evaluations and
-  458 s. Cutting the range does not help either: at upper limits from 10.8° to 20.7° β stays
-  at 90.049-90.071°, and only its esd changes. PSEUDO_SPLIT_PLACEHOLDER
+- *Pseudo-symmetric NAC* (β from 90° in esd; residual evaluations). Weight 1: 90.0648(44),
+  14.6 esd, silent, 131 evaluations. Weight 0.1: 90.0517(41), 12.5 esd, `FLAT_DIRECTION` and
+  `HIGH_CORRELATION` fire, 96. Weight 0.01: 90.0648(55), 11.9 esd, silent, 155. Weight 0:
+  90.0052(789), 0.07 esd, `FLAT_DIRECTION`, `HIGH_CORRELATION` and `STAGE_MAX_ITER` (a stage
+  stopped at its iteration cap), a's esd unmeasured, 1500 evaluations. Cutting the range does
+  not help either: at upper limits from 10.8° to 20.7° β stays at 90.049-90.071°, and only
+  its esd changes. Under `split` (the ridge held at 1) β matches the fit with both weights
+  equal to within 0.0001°: 0.01 gives 90.0648(55) in 158 evaluations, 0.1 gives
+  90.0517(41) in 92, and 0 gives 90.0053(791) in 1497 with the same three codes. Wall clock
+  over the two runs of each: weight 0 took 458-464 s, the overlap rows at 0.01 took 10-29 s,
+  at 0.1 5-15 s. So on this cell every nonzero overlap weight tried, down to 0.01, reports an
+  undetermined β as determined: an esd 15-20 times smaller than the unrestrained fit's, and β
+  12-15 esd from 90°. The 8th session's synthetic runs agree, with 5-8 esd at weight 1 and 2.2
+  esd at 1e-4. Only the unrestrained fit says the direction is flat.
 
 *Range cut: no rule, and the evidence is against one.* Under Rule 1 a cut could act unasked
 only if every competent refiner would cut at one computed point. They would not. McCusker
@@ -828,16 +841,40 @@ Evidence that would change the verdict: McCusker et al.'s text read in context r
 
 *Gotchas.* The synthetic profile is the fit's own, so the synthetic rows show the method's
 error with no profile misfit. The pull on real data with misfit can be larger, as
-pseudo-symmetric NAC shows; that case is a symmetry problem, and the 8th session's field is
-its plan. The census rule is sensitive to noise near its threshold (the hexagonal cut moved
-7° between seeds). λ = 0 on pseudo-symmetric NAC took 458 s; budget for it.
+pseudo-symmetric NAC shows. Removing the overlap rows makes that case honest but slow; the 8th
+session's field still names what happened. The census rule is sensitive to noise near its threshold (the hexagonal cut moved
+7° between seeds). λ = 0 on pseudo-symmetric NAC took 458-464 s over two runs, ending on
+`STAGE_MAX_ITER`; budget for it.
+
+*Review* (`/code-review high --fix origin/wp2062-nac-beta..HEAD`). Fixed in its own commit:
+the pseudo-symmetric split rows were missing from the entry; option C quoted the both-weights
+run's time instead of its own; the probe wrote the full-range weight-1 row twice per case
+(the table now drops the duplicate); the census now walks each phase's own reflection slice
+and the profile's TCH width; the table gained the `pair` section that reproduces the paired
+shifts; two maxima were rounded the wrong way (0.59 and 0.26); times are ranges led by
+evaluation counts; the sign of Δd/d = −cot θ·Δθ; three paper sources relabelled from
+"manual". Its third finding changed the recommendation: under option C the pseudo-symmetric
+cell keeps the weight-1 distortion, which met the brief's own flip condition, so the lean
+moved from C to D. No fast or full suite ran: the branch changes no package code, so no
+counted number can move. `tests/test_docs_consistency.py`, `tests/test_skill.py` and
+`tests/test_skill_cli.py`: 262 passed, 1 skipped (`[dev]`, darwin/arm64).
+
+*Settled by Claude.*
+- No range-cut rule, field or reported angle; one skill paragraph. Under Rule 1's first kind,
+  on the physics (cot θ), McCusker et al. (1999) and the four surveyed programs, measured on
+  seven families. The generality review rated the paragraph `holds`. The alternative was a
+  reported resolvability angle on the result, which would be a new output field for Yue.
+- The skill paragraph carries no measurement, under Yue's 2026-11-30 ruling that the skill
+  gives directions, not evidence. The alternative was a `(Measured: WP-2062 …)` clause, as
+  other reference rows carry.
 
 *Next*, in order:
 1. Yue's ruling on the overlap weight (the refreshed brief below). A ruling for any option
    but "keep" is a small code change plus re-pinned goldens, each moved pin held to Rule 2's
    test.
 2. The 8th session's field (the cell's lattice-symmetry reading), its name and seat to Yue.
-3. The rename (decision 3), unchanged.
+3. The rename (decision 3: the public names Le Bail gave the structure-free path, renamed
+   once for Pawley), unchanged.
 
 **Decision for Yue: the overlap weight (refreshes the 7th session's brief).**
 
@@ -852,8 +889,11 @@ also a ridge that pulls toward zero the intensities of reflections centred past 
 end. Without the ridge those ran to 1e12 in WP-1459. The overlap rows leak into the cell:
 the split moves the peak envelope, and the cell follows. A user of the default fit sees a
 cell about a fifth of an esd off in a monoclinic or triclinic cell, up to 0.6 esd in one
-seed, and nothing in higher symmetry. Importance: minor, since the shift is under the esd,
-but it is a bias every low-symmetry Pawley cell carries.
+seed, and nothing in higher symmetry. On a pseudo-symmetric cell, such as NAC's cubic cell
+read as monoclinic, the user sees β reported 12-15 esd from 90° with no warning, where the
+data cannot determine it. Importance: moderate. The ordinary shift is under the esd, but the
+pseudo-symmetric case is a confident wrong number, and such cells reach Pawley unasked through
+the indexer's shortlist.
 
 *Aim.* A cell that the data alone set, which is your 2026-12-04 statement that any pull
 against the cell is detrimental, for anyone who clicks Adopt, types a cell or validates an
@@ -867,33 +907,40 @@ both jobs, which lets off-data intensities reach 1e4 times the median.
   largest). Off-data intensities reach 1.2e3 times the median, against 213. These are flagged
   `PAWLEY_OFF_DATA_RIDGED` and never used. Measured. Pins with an overlap group move
   slightly; not run.
-- *C. Split them: the overlap rows at 0.01, the ridge kept at 1.* The pull falls to 0.014
-  esd mean (0.04 largest), nearly the unrestrained fit's. The ridge bounds off-data
-  intensities as now, within a factor of 3. An unresolved split keeps a finite esd, about ten
-  times its group's intensity, so `PAWLEY_OVERLAP_UNRESOLVED` still names it. On the
-  pseudo-symmetric cell the fit took 29 s where the unrestrained one took 458 s. It costs one
-  more tier-3 constant in the audit table. Measured, except the goldens.
-- *D. Split them, overlap rows at 0.* What TOPAS and MAUD do. The cell is the unrestrained
-  fit's. An exact or near-exact split becomes a direction with no esd, reported by
-  `FLAT_DIRECTION`. On the pseudo-symmetric cell that cost 458 s and 1500 evaluations. That
-  cell is a routine member of an indexing shortlist (WP-2011), so the time lands on the
-  indexer. Measured.
+- *C. Split them: the overlap rows at 0.01, the ridge kept at 1.* On ordinary cells the pull
+  falls to 0.014 esd mean (0.04 largest), nearly the unrestrained fit's. The ridge bounds
+  off-data intensities as now, within a factor of 3.3. An unresolved split keeps a finite
+  esd, about ten times its group's intensity. On the pseudo-symmetric cell it changes
+  nothing: β 90.0648(55), 11.9 esd from 90°, silent, in 158 evaluations. It adds one tier-3
+  constant to the audit table (a number rietx chose, with no outside source). Measured,
+  except the goldens.
+- *D. Split them, overlap rows at 0, the ridge kept at 1.* What TOPAS and MAUD do. The cell
+  is the unrestrained fit's within 0.03 esd. The ridge bounds off-data intensities within a
+  factor of 3.3 of now. On ordinary cells the evaluation counts match weight 1's within
+  about 20 %. On the pseudo-symmetric cell β lands 90.0053(791), 0.07 esd from 90°, with
+  `FLAT_DIRECTION` and `HIGH_CORRELATION`. That cell cost 1497 evaluations against 131, about
+  460 s over two runs, and a stage stopped at its iteration cap. Such a cell is a routine
+  member of an indexing shortlist (WP-2011, the indexer's validation fits), so the time lands
+  on the indexer. Whether `PAWLEY_OVERLAP_UNRESOLVED` still names a split whose esd is
+  unmeasured is not checked. Measured, except the goldens.
 
 *Practice.* From `docs/practice.md` § Accidental overlaps during extraction (2026-11-27), not
 re-checked: TOPAS and MAUD restrain nothing, GSAS-II ties only pairs within 1e-4 in d in its
 three lowest Laue classes, and RIETAN-FP's equipartition is an optional hybrid step. Pawley
 (1981) introduced soft "slack constraints", known here only through Le Bail (2005). No
 surveyed program has an off-data ridge. GSAS-II's help says not to refine reflections outside
-the limits. So practice is D for the overlap, and C departs from it by a weight a hundredth of
-the current one.
+the limits. So practice is D for the overlap. The ridge has no counterpart in practice, and
+D keeps it.
 
-*Recommendation.* C, a lean. The crux is whether a tiny overlap weight buys anything over
-none. It buys the indexer's time on pseudo-symmetric cells (29 s against 458 s) and a finite
-esd on every split, and it costs at most 0.04 esd of pull. D loses there, since its one gain
-is a pull already below anything a user reads. B loses to C on the crux you stated, since it
-keeps three times C's pull and loosens the ridge. What would flip it: a pattern where 0.01
-still pulls a cell by 0.1 esd or more, which would favour D; or a series where the ridge at
-1 alone lets an off-data intensity run away, which would favour A.
+*Recommendation.* D, a lean. The crux is whether any overlap weight lets a cell the data
+cannot determine look determined. It does: on the pseudo-symmetric cell every weight tried,
+down to 0.01, reports β 12-15 esd from 90° with no reliable warning, and only weight 0 says
+the direction is flat. C loses there, since its gain over D is speed on exactly that cell,
+bought by reporting the wrong certainty. A and B lose on the same case and on the ordinary
+pull. The cost of D is time on pseudo-symmetric cells, about ten times the evaluations. What
+would flip it: the indexer's validation running too slowly on such shortlist members, which
+would favour C together with the 8th session's lattice-symmetry field; or a real pattern
+where the overlap rows at 0 fail to converge.
 
 ### 2026-12-04 (8th session) — why restrained Pawley distorts a pseudo-symmetric cell
 
