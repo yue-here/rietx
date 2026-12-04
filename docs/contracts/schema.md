@@ -965,3 +965,11 @@ and ``CaveatEvidence.name``.  A record written before still loads: a
 ``mode="before"`` validator on ``CellCandidate`` and ``CandidateEvidence``
 reads the old name as the side the record's own volume names.  An older build
 refuses a record carrying either new name.
+
+Also in 0.63 (WP-2317, the maintainer's ruling R10 of 2026-12-02):
+``StageResult.pawley_regrouped``, the count of Pawley intensities whose
+overlap group or on-data flag a stage's first solve changed, where the stage
+was compiled again at that answer and solved once more.  Additive and
+defaulted to ``None``, the 0.25 → 0.26 rule; an older build refuses a record
+carrying the key.  The ``stage_end`` event carries it too, an additive field
+on an existing kind.  ``Refinement.fit`` and ``run_stage`` write it.

@@ -6294,6 +6294,62 @@ def _overlap_groups(tt: np.ndarray, fwhm: np.ndarray) -> list[list[int]]:
     return groups
 
 
+def _pawley_columns(col: np.ndarray, tt: np.ndarray | None, fwhm: np.ndarray | None,
+                    off: np.ndarray | None) -> tuple[list[list[int]], list[int]]:
+    """One phase's overlap groups and off-data list, as Pawley columns.
+
+    ``col`` maps each of the phase's reflections to its column
+    (:attr:`PawleyBlock.refl_col`); ``tt``/``fwhm`` are its primary-line
+    peaks and ``off`` its off-data mask.  The one mapping both the compile
+    (:func:`_build_pawley_block`) and :func:`pawley_layout_at` read, so the
+    two cannot disagree on anything but the peaks they are handed.
+    """
+    groups: list[list[int]] = []
+    if tt is not None and len(tt):
+        for g in _overlap_groups(tt, fwhm):
+            cols = sorted({int(col[k]) for k in g})
+            if len(cols) >= 2:
+                groups.append(cols)
+    off_data = ([] if off is None
+                else sorted({int(col[k]) for k in np.flatnonzero(off)}))
+    return groups, off_data
+
+
+def pawley_layout_at(model: CompiledModel, values: dict[str, float]
+                     ) -> tuple[list[list[int]], list[int]] | None:
+    """The overlap groups and off-data columns of ``model``'s Pawley block,
+    read off the peaks ``model`` draws at ``values`` (WP-2317).
+
+    The compile reads them off its own width estimate where the stage
+    starts and freezes them, as it freezes the windows.  A stage that moves
+    the widths or the positions then ends under a restraint grouped for
+    peaks it no longer draws.  Comparing this at the stage's start and at
+    its answer says whether it did; both readings go through
+    :meth:`CompiledModel.phase_peaks`, so the compile's estimate never
+    enters the comparison.  ``None`` outside Pawley mode.
+    """
+    pb = model.pawley
+    if pb is None:
+        return None
+    groups: list[list[int]] = []
+    off_data: list[int] = []
+    for ip, (r0, r1) in enumerate(pb.refl_slices):
+        if r1 == r0:
+            continue
+        peaks = model.phase_peaks(ip, values)
+        pos0, w1, w2, _ = peaks[0]
+        gamma, _ = model.peak_gamma_eta(w1, w2)
+        on = np.zeros(r1 - r0, dtype=bool)
+        for pos, *_ in peaks:
+            pos = np.asarray(pos, dtype=np.float64)
+            on |= (pos >= model.tt_min) & (pos <= model.tt_max)
+        g, o = _pawley_columns(pb.refl_col[r0:r1], np.asarray(pos0, dtype=np.float64),
+                               np.asarray(gamma, dtype=np.float64), ~on)
+        groups.extend(g)
+        off_data.extend(o)
+    return groups, off_data
+
+
 def _lattice_merge_groups(group, cp: CompiledPhase) -> list[list[int]]:
     """The phase's lattice-forced coincidences that become one Pawley column.
 
@@ -6379,14 +6435,10 @@ def _build_pawley_block(phases: list[CompiledPhase]) -> PawleyBlock:
         refl_col.append(offset + local)
         shares.append(share)
         col_mult.append(m_col)
-        if cp.tt_primary is not None and n:
-            for g in _overlap_groups(cp.tt_primary, cp.fwhm_primary):
-                cols = sorted({int(offset + local[k]) for k in g})
-                if len(cols) >= 2:
-                    groups.append(cols)
-        if cp.off_data is not None:
-            off_data.extend(sorted({int(offset + local[k])
-                                    for k in np.flatnonzero(cp.off_data)}))
+        g, o = _pawley_columns(offset + local, cp.tt_primary, cp.fwhm_primary,
+                               cp.off_data)
+        groups.extend(g)
+        off_data.extend(o)
         offset += n_col
         r_offset += n
     def cat(parts, dt):
