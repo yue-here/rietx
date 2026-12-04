@@ -52,6 +52,8 @@ VARIANTS = {
     "fl_biso_048_069": "fluorite's Biso held at Ca 0.48, F 0.69 (recalled, unsourced)",
     "biso_pure": "zincite's and fluorite's Biso held at their pure-phase values; "
                  "corundum's too in the Rietveld arm",
+    "others_biso_pure": "corundum's and zincite's Biso held at pure-phase values, "
+                        "fluorite's free",
     "biso_start": "no Biso stage: every Biso held at the phase constructors' start",
     "ionic_fl": "fluorite scatters as Ca2+ and F1-",
     "ionic_all": "every site scatters as its ion",
@@ -82,12 +84,15 @@ def configure(variant, phases, ins, plan, *, ponkcs):
     by_name = {p.name: p for p in phases}
     held = {}
     if variant == "fl_biso_pure":
-        held = {"fluorite": json.loads(PURE.read_text())["fluorite"]}
+        held = {"fluorite": json.loads(PURE.read_text(encoding="utf-8"))["fluorite"]}
     elif variant == "fl_biso_048_069":
         held = {"fluorite": {"Ca": 0.48, "F": 0.69}}
     elif variant == "biso_pure":
-        pure = json.loads(PURE.read_text())
+        pure = json.loads(PURE.read_text(encoding="utf-8"))
         held = {n: pure[n] for n in NAMES if not (ponkcs and n == "corundum")}
+    elif variant == "others_biso_pure":
+        pure = json.loads(PURE.read_text(encoding="utf-8"))
+        held = {n: pure[n] for n in ("corundum", "zincite")}
     elif variant == "biso_start":
         held = {n: {} for n in NAMES}
     for name, values in held.items():
@@ -189,7 +194,7 @@ def run_pure():
                 label = phase.atoms[int(p.path.split(".")[3])].label
                 pure[name][label] = p.value
                 print(f"{name} {label} Biso {p.value:.3f}({p.stderr:.3f})")
-    PURE.write_text(json.dumps(pure, indent=1))
+    PURE.write_text(json.dumps(pure, indent=1), encoding="utf-8")
 
 
 def run_rietveld(variant):
@@ -199,7 +204,7 @@ def run_rietveld(variant):
         _ref, result = fit(sample, phases, variant)
         recs.append(record(sample, result))
         show("rietveld", variant, recs[-1])
-    (OUT / f"rietveld_{variant}.json").write_text(json.dumps(recs, indent=1))
+    (OUT / f"rietveld_{variant}.json").write_text(json.dumps(recs, indent=1), encoding="utf-8")
 
 
 def run_ponkcs(variant):
@@ -218,7 +223,7 @@ def run_ponkcs(variant):
                          variant, ponkcs=True)
         recs.append(record(sample, result) | {"zm": cal.cell_mass, "zm_esd": cal.stderr})
         show("ponkcs", variant, recs[-1])
-    (OUT / f"ponkcs_{variant}.json").write_text(json.dumps(recs, indent=1))
+    (OUT / f"ponkcs_{variant}.json").write_text(json.dumps(recs, indent=1), encoding="utf-8")
 
 
 if __name__ == "__main__":
