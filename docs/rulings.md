@@ -11,8 +11,8 @@ The decision funnel (WP-2238) works in three steps:
    instructions file. The triggers this project adds are in § Triggers below.
 3. Otherwise settle it. The `decision-check` agent checks the batch blind: give it each
    call's evidence and options, never your pick. Where that type is not registered, a
-   general-purpose Opus agent follows `.claude/agents/decision-check.md`. A pick it does not
-   share goes to him, and he sees one checked call in ten. Each call a reviewer could have
+   general-purpose Opus agent follows `.claude/agents/decision-check.md`. He sees one checked
+   call in ten. Each call a reviewer could have
    made the other way is listed under **Settled for you**, with the options the check
    weighed.
 

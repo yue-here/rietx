@@ -111,7 +111,10 @@ Each part names its prose cost. "Step-only" means read only by the step that nee
    print, as `tests/skill_caps.py` caps the skill; growth is paid by a cut or brought.
    *As built, 2026-12-04:* `tests/reader_output.py --cap` in CI's lint job, over the one
    standard fit that module defines. A raise is a change of its own, settled under the
-   2026-11-22 delegation for what a reader receives.
+   2026-11-22 delegation for what a reader receives. It has a budget and no ceiling,
+   because the printout has no physical limit like the Read tool's and the counts differ
+   by platform. It counts no characters, since a number's digits move them. So one long
+   line, like WP-2010's sentence, is caught by the per-PR diff alone.
 
 ## The hindcast (2026-11-22)
 
@@ -238,7 +241,7 @@ The same reading covers the other tier-3 rows dated by a delegation
 - [x] Routing test (above).
 - [x] Global-instructions paste text to the maintainer (another repo); approved 2026-11-22.
 - [x] Printed-output review moved to once per release.
-- [x] The consent-line replacement (part 1): the paste text. The checker is a dispatch prompt, not a saved agent (§ The first blind check).
+- [x] The consent-line replacement (part 1): the paste text. The checker was a dispatch prompt (§ The first blind check) until part 5 saved it as `decision-check` (2026-12-04).
 - [x] Settled calls record the options weighed (part 5): the `decision-check` agent and `docs/rulings.md` step 3.
 - [ ] Part 5's clause in the global instructions: paste text to the maintainer (another repo).
 - [x] The register (part 2): `docs/rulings.md`, its triggers moved from memory, the standing rulings backfilled, and a test that each quote is at its source.
