@@ -10,12 +10,26 @@ resolution.  See :mod:`rietx.params.multi` for the parameter-sharing map and
 :func:`rietx.optimize.least_squares.run_multi_least_squares` for the stacked
 solve.
 
+**Time-of-flight banks included (T-5).**  A time-of-flight experiment is
+several detector banks of one sample, each with its own calibration, angle,
+resolution and channel width, and one structure, so a histogram here is a
+(pattern, instrument) pair compiled through :func:`rietx.refine._compile_for`,
+the single fit's routing point, and a list may mix banks with constant-wavelength
+scans.  Per bank: scale, background, calibration, ``ProfileTOF``; shared: the
+structure, extinction and the sample widths, a size converted between a bank's
+Å⁻¹ and a scan's degrees (``params.multi.size_unit``).  At most N − 1 bank DIFCs
+are free beside a free cell (``params.multi.check_calibration_freedom``), and
+:mod:`rietx.report.tof_banks` says which bank determined which number and
+whether the banks agree.
+
 Rietveld and Pawley modes (WP-2104).  A Pawley joint fit keeps one intensity
 block per histogram, each pattern's own, and couples the patterns only through
 what they share: a cell, an instrument parameter, a parametric equation's
 coefficients.  With nothing shared it would be N single Pawley fits, and it is
 refused saying so.  Le Bail is not built here: its alternation partitions
 between solves, and the joint solve has no seam for it yet.
+A bank refuses Pawley at its own compile (``compile_tof_model``), naming
+the histogram.
 """
 
 from __future__ import annotations
