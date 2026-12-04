@@ -1,6 +1,6 @@
 # WP-2317 — a large cell fits as fast as its reflections allow: the case, the bar, and the rulings in the way
 
-Milestone: unscheduled · Status: 🔄 2026-12-03 — R10 ruled A and landing (PR #1973): a Pawley fit's last stage re-solves once on its answer's overlap groups; R11 (an S esd the cone's floor sets is reported absent, with a mark) ruled, its implementation open; the cone-crawl fix landed (#1944); R9 ruled C, reducing to A; R0, R2, R3 and R5-R7 ruled, R4 unruled; R10's reach beyond Pawley mode, the joint re-solve, jax and R6's record field open
+Milestone: unscheduled · Status: 🔄 2026-12-03 — R10 ruled A and landing (PR #1973): a Pawley fit's last stage re-solves once on its answer's overlap groups; R11 (an S esd the cone's floor sets is reported absent, with a mark) ruled, its implementation open; the cone-crawl fix landed (#1944); R9 ruled C, reducing to A; R0, R2, R3 and R5-R7 ruled, R4 settled by Claude (the in-step floor stays); R10's reach beyond Pawley mode, the joint re-solve, jax and R6's record field open
 Track: A large cell
 Depends on: —
 Priority: P2 2026-11-27 — the scoping WP of a track the maintainer opened for a user at the wall (slowdowns on a large cell); 2314, 2315 and 2316 read its case, its bar and its rulings
@@ -362,6 +362,20 @@ what it costs here.
   - *Cost here:* a dense step past `BVLS_MAX_COLUMNS`, which WP-1938 left because
     no fit it ran crossed a row. The probe's crossings may come from its instrument
     (U = V = Y = 0 truth) and need confirming on real data (WP-2315 task 1).
+  - **Settled by Claude 2026-12-04, under the maintainer's D8 (2026-10-11), a
+    measurement and the sibling ruling R9: the in-step floor stays, and R4 is
+    closed.** The cost that put R4 on this list is not there on real data. The
+    real-structure bench cases `bigcell-pawley` and `bigcell-pawley-120` carry 3 544
+    and 6 272 width rows and cross none. Real patterns on the tree reached the
+    constrained step once in 32 least-squares runs. Probe 1's crossings came from
+    its invented structure (§ Inherited, WP-2315's notes of 2026-11-27 and
+    2026-11-28). Without the row, LM stalls at 1.3-4.7 times TRF's Rwp on the
+    three cases above. R9 kept the Stephens cone, the sibling in-step inequality,
+    for the same reason. The task line asking for R0-R7 as one batch was Claude's
+    plan, so it sends nothing to the maintainer by itself. Alternatives: a
+    per-reflection value clamp, as GSAS-II and FullProf do, which amends D8 and
+    brings back the measured stalls; or R4 left open. Checked blind (funnel pass,
+    2026-12-04): agreed, a clear call.
 - **R5 — every Pawley intensity is a full column of θ** (WP-0306). WP-1125's
   invariant says profiling a linear block out "cannot buy an evaluation", but that
   Pawley *dimension* is "a per-step cost", and that a bounded block leaves the
@@ -754,10 +768,12 @@ what it costs here.
       four keys, modes, ranges, instrument and start protocol, on Nb₁₈W₁₆O₉₃
       (COD 2107344, Pbam, 12.195 × 36.740 × 3.951 Å, 43 sites). The new
       ranges are in Context, § The bench cases on a real structure.*
-- [ ] Put R0-R7 to the maintainer as one batch, each with the cost above and what
+- [x] Put R0-R7 to the maintainer as one batch, each with the cost above and what
       practice does. Record each answer here as a dated ruling, and push each into
       the `### Inherited` of the WP it unblocks: 2314-2316, and WP-2017 for R2's
       number.
+      *Done 2026-12-04: R4, the last, settled by Claude and checked blind
+      (Context, R4).*
 - [x] R6 as re-settled: the last declared stage stops when every free shift of
       the undamped Gauss-Newton step is under 0.1 esd, and a plan field keeps 1e-9
       in WP-2222's three compounding places. Re-pin the goldens in the
