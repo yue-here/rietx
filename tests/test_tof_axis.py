@@ -1190,14 +1190,14 @@ def test_fit_refuses_a_crossed_pair_either_way(tof_pattern, cw_models):
 
 def test_the_multi_histogram_entry_names_which_histogram(tof_pattern, cw_models):
     """A joint fit is where a TOF bank most plausibly arrives beside CW ones,
-    so the refusal names which histogram of how many."""
+    so the refusal names which pattern of how many."""
     structure, instrument = cw_models
     cw = PatternData(two_theta=[10.0 + 0.02 * i for i in range(200)],
                      intensity=[10.0] * 200)
     with pytest.raises(ValueError) as exc:
-        rx.MultiHistogramRefinement(structure, [instrument, instrument]).fit(
+        rx.JointRefinement(structure, [instrument, instrument]).fit(
             [cw, tof_pattern])
-    _assert_authored(exc, "MultiHistogramRefinement.fit(), histogram 1 of 2")
+    _assert_authored(exc, "JointRefinement.fit(), pattern 1 of 2")
 
 
 def test_the_sequential_entry_names_which_pattern(tof_pattern, cw_models):
@@ -1411,7 +1411,7 @@ def test_a_bank_constructs_a_refinement_and_the_joint_entry_still_refuses(
     """A single ``Refinement`` over a bank is a legitimate object now — its
     table registers the bank's calibration, and the pattern is checked at
     ``fit`` — and an edit that swaps a bank in is the same.  The joint
-    constructor still reads a wavelength per histogram and has no flight-time
+    constructor still reads a wavelength per pattern and has no flight-time
     arm, so it refuses a bank by name, saying which instrument."""
     structure, instrument = cw_models
     bank = rx.Instrument.tof_neutron_bank(difc=5123.45, two_theta_bank_deg=61.2)
@@ -1421,9 +1421,9 @@ def test_a_bank_constructs_a_refinement_and_the_joint_entry_still_refuses(
     edited.edit(instrument=bank)
     assert edited.instrument.source.kind == "neutron_tof"
     with pytest.raises(ValueError) as exc:
-        rx.MultiHistogramRefinement(structure, [instrument, bank])
+        rx.JointRefinement(structure, [instrument, bank])
     message = str(exc.value)
-    assert message.startswith("MultiHistogramRefinement(), instrument 1 of 2"), message
+    assert message.startswith("JointRefinement(), instrument 1 of 2"), message
     assert "neutron_tof bank" in message
     assert "issue #193" in message
 

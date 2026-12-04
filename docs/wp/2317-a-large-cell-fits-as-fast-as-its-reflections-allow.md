@@ -730,6 +730,9 @@ what it costs here.
   this already" is corrected. They are not magnetic-path calls: the stop rule reaches
   every fit. At `e63ea4931` this file named neither `FROZEN_COMPILE_STALE` nor a
   row-honouring polish, and the help sentence is still in `help.py`.
+- **From WP-2305 (merged with PR #1838): the joint call's names changed.** `MultiHistogramRefinement` is `JointRefinement`, in `rietx/joint.py` (the old
+  `multi.py` is a stub that raises on import), and a per-pattern path is scoped `pattern.N.`
+  where it was `hist.N.`. Line citations of `multi.py` above point into `joint.py` now.
 
 ## Non-goals
 
