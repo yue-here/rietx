@@ -1,6 +1,6 @@
 # WP-2243 — the series workflow at `/next`: patterns, first fit, run, results, with Trends and Map
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-03 — claimed by ghostshift runner wp-2243 (Q6-Q10 follow-ups, task 8a workshop)
+Milestone: gui-overhaul · Status: 🔄 2026-12-04 — Q5, Q6, Q8 applied, Q7 flag built; task 8a and Q11 drawn for the maintainer (PR #2002)
 Depends on: 2240 soft (the workflow frame R6 builds on); 2300 soft (what each pattern refines)
 Priority: P2 2026-11-23 — a feature the open milestone was opened for: R7, the rebuild's last piece before the swap
 
@@ -406,6 +406,52 @@ The piece closes when every task is ticked and the maintainer has looked at its 
 the prototype's (WP-2214 § How the maintainer reviews).
 
 ## Handover log
+
+- **2026-12-04** — ghostshift runner wp-2243 (r7 rulings), Q5-Q11 follow-ups and task 8a's
+  workshop; PR #2002. Yue ruled Q5, Q6 and Q8 on 2026-12-03, and each is applied: the Trends
+  values take the page's own plot colours, the Lines key stops each segment a small gap short
+  of its markers, and More settings quotes the 2θ range and excluded regions with a link to
+  edit them in Refinement. Q9 and Q10 are settled as deferrals. Before a run, the Patterns
+  step now names a member the fit cannot use (too few channels in the fitted range, or zero
+  counts there), which until now failed on every rung and was reported only after the run.
+  Two calls wait on Yue, each drawn on one review page: the scrubber strip's look (task 8a,
+  three variants) and whether a header temperature that barely varies fills the coordinate
+  (Q11, three options).
+
+  *Done.* Q7's flag (`GuiSession._series_agreement` → `unusable`, `seriesrun.ts:agreementLines`;
+  the channel minimum is now `model.forward.MIN_FIT_POINTS`, quoted by both). Q8's link (More
+  settings, "Edit in Refinement"). Q5 (`SeriesTrends.svelte:INKS`, trend tokens removed from
+  `viz/theme.py`, `test_gui_palette.py` narrowed to the panel's own marks; `gui/CLAUDE.md`'s
+  palette rule records the exception). Q6 (`seriestrends.ts:gappedSegment`, `LINE_GAP` 3 px).
+  Task 8a's review page: `2243-screenshots/task8a/README.md`, prototypes in scratch only
+  (nothing shipped).
+
+  *Measured.* Q7 (a three-pattern ramp through the GUI's routes, 2026-12-03): a member read
+  wholly outside the project's 2θ range fails every rung as "fewer than 10 points remain in
+  the fit range"; a member of zero counts fails as a bare `ZeroDivisionError`; an all-zero
+  esd column is dropped by the reader and fits under Poisson. Q10: reopening a project stages
+  no series and serves `NO_SERIES_RESULT`; only `live/<run id>/` telemetry is left.
+  GATES
+
+  *Code review* (`/code-review high`, five findings). Taken: a member keeping 1-9 channels
+  fails like one keeping none, so the flag now tests `MIN_FIT_POINTS` (test case added); the
+  "range" reason reworded "too few usable channels", since σ ≤ 0 and the member's own
+  exclusions also remove channels; a ring's gap now counts half its stroke; the palette rule
+  amended. Declined: drawing a segment unshortened where markers sit closer than the gap,
+  since such markers touch or overlap and a line between them would touch them, against
+  Q6's ruling; the second walk's dash restarting per segment (a short segment reads as one
+  dash; noted for Yue's look).
+
+  *For the record, found and left.* `optimize.statistics.compute_statistics` divides by
+  Σw·y² and raises `ZeroDivisionError` on an all-zero pattern; the GUI now names such a member
+  before the run, but the API still raises bare. Owner: none found; a one-line guard for the
+  next WP touching statistics. The shot drivers read the coordinate column before Add files'
+  PUT answer landed, which looked like a lost header fill; a probe showed the fill arrives
+  (no defect).
+
+  Next: Yue's look at `2243-screenshots/task8a/README.md` (8a's variant, Q11's option, Q7's
+  blank-frame lean), then task 8 builds the chosen strip and Q11's option lands in
+  `_header_coordinates`.
 
 - **2026-12-02** — ghostshift runner wp-2243, tasks 3c, 6a, 11, 12, 13; PR #1949 (ready;
   a second runner ran `/wp-handover` the same day, see *Handover pass*). The Run step's second-walk column now sits beside the
