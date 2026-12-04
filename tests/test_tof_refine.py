@@ -784,6 +784,46 @@ def test_summary_renders_and_says_what_did_not_run(tof_fit):
     assert not ({"STRAIN_UNUSUALLY_LARGE", "SIZE_UNUSUALLY_SMALL"} & codes)
 
 
+def test_a_banks_summary_does_not_offer_to_draw_regions_it_has_none_of(tof_fit):
+    """#1548 round 5, follow-up 2: a bank's Layer 0 abstains, so it has no
+    misfit regions, and the closing visual-check line still offered "to draw
+    these regions".  The line now names what the montage draws on a bank (the
+    fit and its Δ/σ).
+
+    Positive arm: a constant-wavelength result still says "these regions"
+    (the committed ``nac_termination_golden.txt`` pins the same line on a real
+    fit); the stub only carries the one attribute the line reads, so the
+    branch is tested without a second fit.
+    """
+    from types import SimpleNamespace
+
+    ref, _ = tof_fit
+    text = ref.summary()
+    line = next(ln for ln in text.splitlines() if "visual check" in ln)
+    assert "draw these regions" not in text
+    assert line.endswith("to draw the fit and its Δ/σ")
+
+    cw = SimpleNamespace(result_=SimpleNamespace(axis="two_theta"))
+    assert rx.Refinement._visual_check_line(cw, None, None).endswith(
+        "to draw these regions")
+
+
+def test_a_bank_refuses_a_scalar_mu_r_when_it_is_built():
+    """#1548 round 5, follow-up 1: ``tof_neutron_bank(mu_r=...)`` built a bank
+    that every fit then refused (``compile_tof_model``).  It now raises at the
+    call, naming the argument and the fix.  Positive arms: no ``mu_r``, an
+    explicit ``None`` or ``0.0`` (the value the fit's own check lets through)
+    and a declared capillary radius all still build."""
+    with pytest.raises(ValueError, match=r"mu_r=0\.5.*capillary_radius_mm"):
+        rx.Instrument.tof_neutron_bank(difc=12000.0, two_theta_bank_deg=90.0,
+                                       mu_r=0.5)
+    for kwargs in ({}, {"mu_r": None}, {"mu_r": 0.0},
+                   {"capillary_radius_mm": 3.0}):
+        built = rx.Instrument.tof_neutron_bank(
+            difc=12000.0, two_theta_bank_deg=90.0, **kwargs)
+        assert built.source.kind == "neutron_tof"
+
+
 def test_the_layer_clause_joins_a_summary_that_ends_a_sentence(tof_fit,
                                                               monkeypatch):
     """#1548 round 5, item 3: a summary already ending in a full stop (a

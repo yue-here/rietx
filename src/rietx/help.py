@@ -1052,7 +1052,8 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
             "domain-wall boundaries, an incompletely grown order parameter near the "
             "Néel temperature and disorder that couples to the exchange all cut the "
             "magnetic coherence below the structural one. Zero is off. Refine it after "
-            "the moment, and hold the moment while it settles. Both lower the "
+            "the moment's own stage is done. The moment keeps refining beside it (issue "
+            "#609) and enters that stage at the value step 1 left it rather than cold. Both lower the "
             "calculated peak height, so freed together from a cold start they trade "
             "against each other, and `STAGE_FREES_MAGNETIC_WIDTH_WITH_MOMENT` says so. "
             "Read `MAGNETIC_WIDTH_MOVED_MOMENT` before dropping the term. A width whose "
@@ -7225,6 +7226,25 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "order. A parameter near zero with an esd near zero can show thousands of "
             "esds with no physical size, so read the two values too. `None` when the "
             "comparison did not run, or in a document written before the field."
+        ),
+    ),
+    "SeriesResult.direction_costs": HelpEntry(
+        title="Costs of the two directions",
+        description=(
+            "Under `direction=\"both\"`, one row per pattern both chains fitted: each "
+            "chain's weighted sum of squares `S_y` = Σw·Δ², the data term the fit "
+            "minimised (χ² units, not Rwp, which goes as its square root), which chain "
+            "is lower, the gap (forward minus backward, so negative means the forward "
+            "fit is lower) and the gap over the lower `S_y`, with each chain's number of "
+            "free parameters and kept attempt. Largest relative gap first. rietx sets "
+            "no threshold on it and picks neither chain. At one pattern with the same "
+            "number of free parameters, the lower `S_y` is the better fit to that "
+            "pattern, so quote that chain's values there. A lower `S_y` with more free "
+            "parameters is not a better fit. Two chains that agree in cost can share "
+            "one wrong answer, which no comparison of the two can see. With a "
+            "measured background each fit's σ is its own, so the two costs can weight "
+            "the residual differently. `None` when the comparison did not run, or in "
+            "a document written before the field."
         ),
     ),
     "SeriesResult.code_counts": HelpEntry(
