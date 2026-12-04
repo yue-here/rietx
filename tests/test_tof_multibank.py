@@ -253,6 +253,27 @@ def test_the_sharing_defaults_are_the_practice_split(two_bank_fit):
         assert sharing.is_shared(path), path
 
 
+def test_a_profile_term_can_be_constrained_equal_across_banks():
+    """The default keeps each bank's profile its own; a ``SharingMap``
+    override makes a term one column across banks, as a moderator's α₁ and
+    β₀ are constrained equal over the banks of an MgO TOF refinement (the
+    practice the checks register lists as TOF-P168).  The negative arm is
+    the default: one column per bank."""
+    from rietx.params.multi import SharingMap
+
+    paths = ["instrument.source.profile_tof.alpha1",
+             "instrument.source.profile_tof.beta0"]
+    banks = [started_bank(**BANK_90), started_bank(**BANK_150)]
+    shared = MultiParameterTable(started_structure(), banks,
+                                 sharing=SharingMap(shared=paths))
+    shared.set_vary(paths, True)
+    assert sorted(p for p in shared.free_paths if "profile_tof" in p) == paths
+    own = MultiParameterTable(started_structure(), banks)
+    own.set_vary(paths, True)
+    assert sorted(p for p in own.free_paths if "profile_tof" in p) == sorted(
+        f"hist.{h}.{p}" for h in (0, 1) for p in paths)
+
+
 def test_absorption_is_held_and_one_coefficient_across_banks():
     """Absorption is computed from composition and held (no refinable row on
     either bank), and it is one sample coefficient: µR per ångström is the
@@ -859,3 +880,42 @@ def test_the_sigma_message_states_the_weight_as_the_ratio_squared():
     assert d.value == pytest.approx(0.5, abs=0.03)
     assert f"carries {d.value ** 2:.2g} × the weight its counts justify" in d.message
     assert d.value ** 2 < 0.3
+
+
+def test_one_extinction_means_the_same_block_on_banks_at_any_angle():
+    """TOF-X1 across banks.  Extinction is shared in a joint fit, so
+    ``phases.*.extinction`` (D², µm²) must be one quantity on every bank.
+    Since #1906 a bank's Sabine x is 0.01·ext·|F|²·(λ/V)² with no
+    polarisation factor, so x/λ² is the same number on a 90° and a 150° bank
+    for every reflection; with the X-ray prefactor, 0.079411·(1 + cos²2θ)/2,
+    the two would differ by (1 + cos²180°)/(1 + cos²300°) = 1.6, and this
+    fails.  Each bank's model ratio to its ext = 0 twin is the E that x
+    gives at that bank's own angle, so the bank call site is on the path."""
+    from rietx.model.extinction import sabine_extinction_and_dx
+    from rietx.model.forward_tof import compile_tof_model
+    from tests.test_tof_corrections import _f2_and_volume, blank_pattern, values_of
+    from tests.test_tof_corrections import bank as corr_bank
+    from tests.test_tof_corrections import silicon as corr_silicon
+
+    ext = 400.0
+    per_bank = []
+    for angle in (90.0, 150.0):
+        st = corr_silicon(biso=0.0)
+        st.phases[0].extinction = ext
+        ins = corr_bank(two_theta=angle)
+        m = compile_tof_model(st, ins, blank_pattern())
+        v = values_of(st, ins)
+        f2, volume, d = _f2_and_volume(m, v)
+        lam = np.asarray(m.wavelength_of(d))
+        e, _, x = sabine_extinction_and_dx(f2, lam, volume, angle, ext, neutron=True)
+        plain_st = corr_silicon(biso=0.0)
+        plain = compile_tof_model(plain_st, ins, blank_pattern())
+        ratio = (np.asarray(m.phase_peaks(0, v)[0][-1])
+                 / np.asarray(plain.phase_peaks(0, values_of(plain_st, ins))[0][-1]))
+        np.testing.assert_allclose(ratio, e, rtol=1e-12)
+        np.testing.assert_allclose(x / lam ** 2, 0.01 * ext * f2 / volume ** 2, rtol=1e-12)
+        per_bank.append(dict(zip(map(tuple, m.phases[0].reflections.hkl), x / lam ** 2)))
+    common = set(per_bank[0]) & set(per_bank[1])
+    assert len(common) >= 3
+    for hkl in common:
+        assert per_bank[0][hkl] == pytest.approx(per_bank[1][hkl], rel=1e-12)

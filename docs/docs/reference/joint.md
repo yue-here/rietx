@@ -56,6 +56,7 @@ Le Bail's partition runs between solves, and the joint solve has no place for it
 In Pawley mode each pattern keeps its own block of per-reflection intensities, and no intensity is shared.
 The patterns are coupled only through what else they share: the cell, an instrument parameter, or a parametric equation's coefficients.
 A Pawley fit that shares none of these is N single fits, and `fit` refuses it with a `NotImplementedError` that says so.
+A time-of-flight bank has no Pawley mode yet, so a joint Pawley fit holding one is refused by the bank's compile, which names the histogram.
 A parametric equation on a parameter Pawley cannot refine, such as an atom's `biso`, is refused with a `ValueError`.
 
 Every stage leaves out what a single Pawley fit leaves out: each atom parameter, each phase scale and each texture coefficient.
@@ -218,6 +219,7 @@ A crossed pair is refused, naming its histogram.
 ### What a bank shares
 
 The default `SharingMap` keeps each bank's scale, background, calibration (DIFC, DIFA, TZERO, DIFB) and instrument profile (`instrument.source.profile_tof.*`) per bank, and shares the structure, the extinction and the sample widths.
+One extinction column serves every bank: a bank's Sabine $x$ takes the neutron prefactor with no polarisation factor, so the extinction coefficient, D² in µm², is the same block size at every bank angle, and only the angular mixing of $E_B$ and $E_L$ differs between banks, as the physics says.
 A bank holds a crystallite size as K/L in Å⁻¹, and a scan holds (180/π)·K·λ/L in degrees, so a shared size column carries the factor (180/π)·λ between them (its square for `gauss_size`).
 Absorption is computed from the composition and each bank's own angle and held, never refined: on HRPD banks 1 and 2, sin θ differs only 1.4× and the displacement parameters cannot be separated from it.
 
