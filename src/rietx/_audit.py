@@ -1805,9 +1805,8 @@ ROWS: tuple[Row, ...] = (
                  "finding decides nothing. Rare feature, two families; re-tiered with "
                  "MAGNETIC_WIDTH_PURITY, MIN_COEF_SIGNIFICANCE, VALIDITY_RADIUS_FWHM and "
                  "MAGNETIC_WIDTH_TAIL_FWHM, on which the firing rests (Yue's review of "
-                 "#1493, round 3, item 5); approval waits on the maintainer's ruling "
-                 "on the magnetic path (#1075)."),
-        response="warning",
+                 "#1493, round 3, item 5). Ruled by Mike on PR #1493 under #1075."),
+        approved="2026-12-04", response="warning",
         responds=("before quoting the moment, compare the lowest line's drawn and observed "
                   "FWHM, eta and position under the asymmetry used; where they disagree, "
                   "quote the listed shift as a systematic on the moment")),
