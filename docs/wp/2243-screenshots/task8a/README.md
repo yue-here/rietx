@@ -1,99 +1,185 @@
-# WP-2243: the scrubber strip, Q11, and the rulings applied
+# WP-2243: the scrubber strip, round 2, and Q11 as built
 
-Review pictures for `../../2243-the-series-workflow.md`: task 8a, open question Q11, and the
-three rulings of 2026-12-03 (Q5, Q6, Q8) as built. Every picture is the rebuilt page at
-`/next`, driven by clicks in Chromium, 1440 × 900, on synthetic data. The strip is a
-prototype drawn into the real page from the run's own record. Nothing of it ships until a
-variant is chosen (task 8).
+Review pictures for `../../2243-the-series-workflow.md`. They answer Yue's two rulings of
+2026-12-04 (task 8a and Q11, recorded verbatim in the WP's § Rulings). Every picture is the
+rebuilt page at `/next`, driven by clicks in Chromium, 1440 × 900, on synthetic data. The
+strip is a prototype drawn into the real page from the run's own record. Nothing of it
+ships until a variant is chosen. Q11's machinery is built and tested.
 
 ## What to decide
 
-1. **Task 8a. Which strip goes under the Pattern, Trends and Map graphs?** Three variants
-   follow, each on one 40-pattern series run through the page. Lean: **Tracks**, since it is
-   the only one that draws all four of the strip's marks (S1 to S4 below). It costs the
-   full 120 px. Cells is the choice if the coordinate written on the axis is enough. It
-   saves 36 px.
-2. **Q11. Does a header temperature fill the coordinate when it barely varies?** Options A,
-   B and C below, on six files a controller held at 573 K. A piles the series onto four x
-   positions. B, GSAS-II's rule, keeps the index axis only where every header states the
-   same number. On readings that jitter by 0.1 K, as here, GSAS-II's test counts them as
-   varying, so B looks like A. Lean: **B**, a close call. It matches GSAS-II and fixes a
-   header that states a setpoint. Fixing the jitter case too would need a tolerance nothing
-   has measured. C adds a "from file" mark to B.
-3. **Q7, the rest.** A blank frame (background only) still gets no verdict, since that
-   would need a threshold nothing has measured. Lean: leave it to the Map. No picture, since
-   nothing changes on screen.
+1. **Which strip goes under the Pattern, Trends and Map graphs: A or B?** Both keep a
+   coordinate lane, switch it to the plotted value or Rwp, and open to every per-pattern
+   number. They differ in where the open view goes. A opens in place and pushes the graph
+   up. B opens a drawer over the bottom of the graph and keeps the strip short. Lean:
+   **A**, a lean rather than a clear call. A keeps every lane on one axis with the
+   coordinate, so a failure or a warning lines up with its temperature by eye. B saves
+   24 px closed, and it hides part of the graph while open.
+2. **What do we call the count of a fit's problems: "Warnings" or "Findings"?** Lean:
+   **Warnings**, counting warning and error only. Every fit in rietx returns a list of
+   coded messages, each at a level of info, warning or error. An example is `BOUND_HIT`,
+   a parameter held at its limit. Round 1's "Findings" lane counted all of them, info
+   included. The Results table's "Warnings" column counts warning and error only. So
+   round 1 put two different numbers on one page under two names. The pictures below
+   already draw "Warnings" and count what the Results column counts. "Findings" is a word
+   the page uses nowhere else.
+3. **Where does the switch between coordinate and pattern number live?** Q11 asked for it
+   wherever the series is plotted. It is built on Trends today. The Map follows the choice
+   made on Trends, because the Map's title line has no room for a control: with one it
+   carries 891 px of text in 655 px. The strip's own axis menu ("Temperature ▾", bottom
+   left of each strip below) can serve all three graphs at once. Lean: **move the switch
+   to the strip's axis** once the strip ships, and drop the one on Trends then. Until then
+   Trends keeps it.
+4. **Q7, the rest**, unchanged from round 1. A blank frame (background only) still gets no
+   verdict, since that would need a threshold nothing has measured. Lean: leave it to the
+   Map.
 
-## Task 8a: the strip, three ways
+## The strip, two ways
 
 The series is 40 synthetic patterns cooling from 900 K. Four events are planted in it: a
 background step at pattern 9, a blank frame at 15, a second phase from 21 and a transition
 at 31. Pattern 31's file also reads zero counts, so no fit can use it. Pattern 15 is
-selected and the pointer rests on pattern 31.
+selected (the orange band) and the pointer rests on pattern 31 where a tip is drawn.
 
-What every variant draws, in the milestone's numbering:
+Each strip has three parts:
 
-- **S1**, the series coordinate against the pattern index.
-- **S2**, a mark for a failed, unrecovered or reseeded fit. Here only pattern 31 failed, a red bar.
-- **S3**, how many findings each pattern's own fit raised.
-- **S4**, the largest step of the plotted quantity (here cell a), hatched between its two
-  patterns with its size in esd.
-- S5 to S9 (drag, keys, hover tip, key, screen-reader slider) work the same in all three.
-  The tip and the key are drawn. The strip is a slider to a screen reader in each.
+- **The lead lane** (top). It plots one number per pattern against the pattern number. The
+  menu on its label switches it between the coordinate, the plotted value (here cell a)
+  and Rwp. The coordinate is the default, so a gap or a reversed ramp shows at once.
+- **The marks**. Failed fits (red) and a bar per pattern whose height counts its warnings.
+- **The axis**. It reads in the coordinate or in pattern numbers, from its own menu
+  (decision 3).
 
-| Variant | Light |
+The hatched band is the plotted value's largest step between neighbours, with its size in
+esd. Here cell a jumps 19.9 esd at 836 K.
+
+### A: lanes that open in place (collapsed 120 px)
+
+| What | Light |
 |---|---|
-| **Tracks** (120 px). Three lanes share one pattern axis. The top lane draws the coordinate as a dotted curve, so a gap or an out-of-order temperature shows. The middle lane, Fits, holds the failure marks. The bottom lane, Findings, holds a bar per pattern whose height counts its findings. Most of the time the Fits lane is empty. | <img src="t8a-tracks-light.png" width="655"> |
-| **Chart** (120 px). The top lane draws Rwp per pattern in place of the coordinate. A failed fit is a red bar where its point would be. Findings shrink to a row of squares. The coordinate is left to the axis labels. Rwp repeats what Trends can show, but here it sits under every graph. | <img src="t8a-chart-light.png" width="655"> |
-| **Cells** (84 px). One cell per pattern, shaded by how many findings its fit raised. A failure mark sits inside its cell, and the selected cell is outlined. The largest step is a small hatched flag above. It is the shortest strip and carries the least: no coordinate curve and no Rwp, and a count only as a shade. | <img src="t8a-cells-light.png" width="655"> |
+| **Closed, coordinate in the lead lane.** The temperature falls in a straight line, so the ramp ran as planned. Pattern 31 failed. Every fit after it raised warnings. | <img src="s2-a-x-light.png" width="655"> |
+| **Lead lane switched to cell a.** The two breaks at patterns 15 and 31 show as gaps. | <img src="s2-a-value-light.png" width="655"> |
+| **Lead lane switched to Rwp.** Rwp climbs from pattern 21, where the second phase enters, and steps up after the transition. | <img src="s2-a-rwp-light.png" width="655"> |
+| **Axis switched to pattern number.** The same strip, read along the pattern number. | <img src="s2-a-index-light.png" width="655"> |
+| **Opened (the ⌃ at top right).** Every per-pattern number the run records gets a lane: the coordinate, cell a, Rwp, GoF, evaluations, a mark where the fit started cold, warnings and failures. The graph above gives up the height. | <img src="s2-a-open-light.png" width="655"> |
 
-What the pictures show about the data: the findings cluster from pattern 32 onward, after
-the failed pattern 31. The chain restarts from pattern 30's answer, and the planted
-transition leaves every later fit at an Rwp near 26 %. The hatched band at 836 K is cell
-a's largest step, 19.9 esd.
+### B: one lane and a rug, a drawer over the graph (collapsed 96 px)
+
+| What | Light |
+|---|---|
+| **Closed.** The lead lane carries the failure as a red line through it. Warnings shrink to a row of squares beneath. | <img src="s2-b-x-light.png" width="655"> |
+| **Opened.** The other lanes open in a drawer above the strip, covering the bottom of the graph. Closing it restores the graph. | <img src="s2-b-open-light.png" width="655"> |
 
 <details><summary>Dark, and the whole windows</summary>
 
-| Variant | Dark |
+| What | Dark |
 |---|---|
-| Tracks | <img src="t8a-tracks-dark.png" width="655"> |
-| Chart | <img src="t8a-chart-dark.png" width="655"> |
-| Cells | <img src="t8a-cells-dark.png" width="655"> |
+| A, closed | <img src="s2-a-x-dark.png" width="655"> |
+| A, cell a | <img src="s2-a-value-dark.png" width="655"> |
+| A, Rwp | <img src="s2-a-rwp-dark.png" width="655"> |
+| A, pattern number | <img src="s2-a-index-dark.png" width="655"> |
+| A, opened | <img src="s2-a-open-dark.png" width="655"> |
+| B, closed | <img src="s2-b-x-dark.png" width="655"> |
+| B, opened | <img src="s2-b-open-dark.png" width="655"> |
 
-![Tracks, whole window, light](t8a-tracks-window-light.png)
-![Tracks, whole window, dark](t8a-tracks-window-dark.png)
-![Chart, whole window, light](t8a-chart-window-light.png)
-![Chart, whole window, dark](t8a-chart-window-dark.png)
-![Cells, whole window, light](t8a-cells-window-light.png)
-![Cells, whole window, dark](t8a-cells-window-dark.png)
+![A closed, whole window, light](s2-a-x-window-light.png)
+![A closed, whole window, dark](s2-a-x-window-dark.png)
+![A opened, whole window, light](s2-a-open-window-light.png)
+![A opened, whole window, dark](s2-a-open-window-dark.png)
+![B closed, whole window, light](s2-b-x-window-light.png)
+![B closed, whole window, dark](s2-b-x-window-dark.png)
+![B opened, whole window, light](s2-b-open-window-light.png)
+![B opened, whole window, dark](s2-b-open-window-dark.png)
 
 </details>
 
-## Q11: a header temperature on an isothermal series
+## A dense series: 2000 and 10 000 patterns
 
-Six files, each with a `TEMP` line between 572.9 and 573.2 K, added with Add files. The
-region in question is boxed.
+A synthetic battery-cycling series: eight charge and discharge cycles between 3.0 and
+4.03 V, with the cell parameter following the voltage and warnings bunched at each top of
+charge. The strip is 655 px wide, so 2000 patterns put 3.7 patterns on each pixel and
+10 000 put 18.3.
 
-| Option | What the person sees | Patterns step | Trends after the run |
-|---|---|---|---|
-| **A**, as built | Every file takes its header's temperature, and the axis is named "Temperature (K)". Trends plots against temperature, so six patterns land on four x positions and two pairs sit on top of each other. | <img src="q11-a-patterns-light.png" width="400"> | <img src="q11-a-trends-light.png" width="400"> |
-| **B**, GSAS-II's rule | Where every header states the same temperature, no file takes one. The axis stays the pattern index, and Trends spreads the six patterns evenly. GSAS-II shows a sample parameter's column only where some value differs from the first (`GSASIIseqGUI.py`, `GetSampleParms`, 5.8.4), so these jittered readings would still fill, as in A. | <img src="q11-b-patterns-light.png" width="400"> | <img src="q11-b-trends-light.png" width="400"> |
-| **C**, B plus a mark | Where the temperatures do vary (drawn on a 300-550 K ramp), each cell read from a file carries a small "from file" mark. A typed value carries none. | <img src="q11-c-patterns-light.png" width="400"> | (as B) |
+Drawing one dot per pattern turns each lane into a solid band at this density. So a line
+lane draws, for each pixel column, a vertical stroke from the lowest to the highest value
+of the patterns in it (a min-max envelope). A mark lane draws a mark in a pixel column if
+any pattern in it carries one. A count lane draws the largest count in the column. A
+single failure among 18 patterns in a pixel therefore stays visible. The axis reads in
+voltage. It is not monotonic, so its labels repeat (3, 4.03, 4.02, 3, …), and the lead
+lane shows the cycling plainly.
 
-B is drawn from files without a `TEMP` line, which looks the same as B on files that all
-state one temperature. C's mark is drawn into the page by the driver. Neither is built.
+| What | Light |
+|---|---|
+| 2000 patterns, A closed | <img src="s2-d2000-light.png" width="655"> |
+| 2000 patterns, A opened | <img src="s2-d2000-open-light.png" width="655"> |
+| 2000 patterns, B closed | <img src="s2-d2000-b-light.png" width="655"> |
+| 10 000 patterns, A closed | <img src="s2-d10000-light.png" width="655"> |
+| 10 000 patterns, A opened | <img src="s2-d10000-open-light.png" width="655"> |
+| 10 000 patterns, B closed | <img src="s2-d10000-b-light.png" width="655"> |
+| 10 000 patterns, A opened, one dot per pattern (for comparison). The lanes blur into thick bands. | <img src="s2-d10000-naive-light.png" width="655"> |
+
+How long a redraw takes, the median and the largest of 30 redraws with the pointer moving,
+script time in Chromium on this Mac. A frame at 60 Hz has 16.7 ms, so every case fits in a
+frame with room to spare. The envelope also makes the dense case faster, since it draws
+655 strokes in place of 10 000 dots.
+
+| Case | Median | Largest |
+|---|---|---|
+| 2000, A closed | 0.6 ms | 3.6 ms |
+| 2000, A opened | 1.0 ms | 1.7 ms |
+| 2000, B closed | 0.4 ms | 0.9 ms |
+| 10 000, A closed | 1.2 ms | 1.9 ms |
+| 10 000, A opened | 3.1 ms | 4.1 ms |
+| 10 000, B closed | 0.9 ms | 1.9 ms |
+| 10 000, A opened, one dot per pattern | 8.3 ms | 15 ms |
 
 <details><summary>Dark</summary>
 
-| Option | Patterns step | Trends after the run |
-|---|---|---|
-| A | <img src="q11-a-patterns-dark.png" width="400"> | <img src="q11-a-trends-dark.png" width="400"> |
-| B | <img src="q11-b-patterns-dark.png" width="400"> | <img src="q11-b-trends-dark.png" width="400"> |
-| C | <img src="q11-c-patterns-dark.png" width="400"> | |
+| What | Dark |
+|---|---|
+| 2000, A closed | <img src="s2-d2000-dark.png" width="655"> |
+| 2000, A opened | <img src="s2-d2000-open-dark.png" width="655"> |
+| 10 000, A closed | <img src="s2-d10000-dark.png" width="655"> |
+| 10 000, A opened | <img src="s2-d10000-open-dark.png" width="655"> |
+
+</details>
+
+## Q11 as built (no decision needed)
+
+The coordinate is any quantity. Its name is typed on the Patterns step ("Cell voltage
+(V)", "Pressure (GPa)"), and every label on the page takes the words before the unit.
+Four changes landed:
+
+- **A header fills the coordinate only where it varies.** This is GSAS-II's test: a
+  sample parameter's column shows only where some file's value differs from the first
+  (`GSASIIseqGUI.py`, `GetSampleParms`, 5.8.4). Where every header states one
+  temperature, no file takes it, and a line says why. Readings that jitter by 0.1 K still
+  fill, as GSAS-II's do. Settled by Claude under GSAS-II practice (option B of round 1).
+- **A pasted column fills the coordinate.** Paste a column of numbers into any row's
+  coordinate cell and it fills that row and the ones below in one step. A paste longer
+  than the rows left, or holding a word that is not a number, is refused whole with a
+  line saying which. Nothing is half-filled.
+- **Trends and Map share one switch** between the coordinate and the pattern number
+  (decision 3).
+- **The GUI guide** states the header rule (`docs/docs/reference/gui-guide.md` § Series).
+
+Six files whose headers all state 573 K, added with Add files. The line under the table is
+new.
+
+| Light | Dark |
+|---|---|
+| <img src="q11-withheld-light.png" width="400"> | <img src="q11-withheld-dark.png" width="400"> |
+
+<details><summary>Whole windows</summary>
+
+![Q11, whole window, light](q11-withheld-window-light.png)
+![Q11, whole window, dark](q11-withheld-window-dark.png)
 
 </details>
 
 ## Rulings applied (no decision needed)
+
+From round 1, kept for the record.
 
 **Q5. The Trends inks are the page's own plot colours.** Before, cell a, b and c took three
 new inks, purple and magenta. Now b and c take the blue and green the page already draws
