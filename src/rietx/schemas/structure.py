@@ -880,6 +880,7 @@ class RigidBody(Base):
                     f"rigid body {self.name!r}, torsion {t.name!r}: moves "
                     f"{t.moves} must be body atoms off the axis, and at least "
                     "one — a torsion that moves nothing is not a parameter")
+        self._riding_kept_by_torsions()
         norm = math.sqrt(sum(v * v for v in self.orientation))
         # written to fail on NaN, which every comparison answers False to
         # (``rotation._check_unit_quaternion``'s form; #801)
@@ -888,6 +889,51 @@ class RigidBody(Base):
                 f"rigid body {self.name!r}: orientation {self.orientation} is "
                 f"not a unit quaternion (|q| = {norm!r})")
         return self
+
+    def _riding_kept_by_torsions(self) -> None:
+        """Refuse a torsion that parts a riding H from its parent (WP-2330, #1986).
+
+        A riding H is written ``R``/``calc``, a claim that it sits at its
+        tabulated length from its parent.  A torsion keeps that distance when
+        it turns both atoms or neither, or when either lies on its axis, since
+        a turn about a line through a point keeps every distance to that point
+        (a methyl rotor about its C–C bond is that case).  It parts them when
+        it turns exactly one and neither is on the axis.  The parent is the
+        one ``crystallography.riding.riding_parents`` finds, the rule that
+        placed the H.  A body whose every atom rides has no parent at all.
+        """
+        if not self.riding:
+            return
+        who = f"rigid body {self.name!r}"
+        if set(self.riding) >= set(self.atoms):
+            raise ValueError(
+                f"{who}: every atom rides, so no riding H has a parent to ride "
+                "on; take the heavy atoms out of riding")
+        if not self.torsions:
+            return
+        from ..crystallography.riding import riding_parents
+
+        parents = riding_parents(self)
+        for h, parent in parents.items():
+            for t in self.torsions:
+                if h in t.axis or parent in t.axis:
+                    continue
+                moves = set(t.moves)
+                if (h in moves) == (parent in moves):
+                    continue
+                turned, left = (parent, h) if parent in moves else (h, parent)
+                # the fix moves the parent and all its riders off the axis as
+                # one group, so following it cannot part a sibling H instead
+                group = [parent] + [r for r, p in parents.items()
+                                    if p == parent and r not in t.axis]
+                add = ", ".join(repr(a) for a in group if a not in moves)
+                drop = ", ".join(repr(a) for a in group if a in moves)
+                raise ValueError(
+                    f"{who}, torsion {t.name!r}: moves {turned!r} but not "
+                    f"{left!r}, so a turn parts the riding H {h!r} from its parent "
+                    f"{parent!r} (as crystallography.riding.riding_parents finds it) "
+                    "while the CIF still writes it R/calc. Add "
+                    f"{add} to the torsion's moves, or take {drop} out of them")
 
 
 class TetherRestraint(Base):
@@ -1259,8 +1305,10 @@ class DistortionModes(Base):
     normalised in, so the Å reading is reproducible.
 
     The modes come with the driving irrep first.  Build the record with
-    ``rietx.crystallography.representation.distortion.displacive_statement``;
-    the parameter table refuses one whose stored coordinates disagree with it
+    ``rietx.crystallography.representation.distortion.displacive_statement``,
+    which also states the cell through ``Phase.parent_cell``; the two records
+    must name one parent group and one (P, p), or the phase is refused.  The
+    parameter table refuses one whose stored coordinates disagree with it
     (``DISTORTION_DRIFT_TOL``) or whose mode vector leaves its site's allowed
     subspace.
     """
@@ -1310,13 +1358,68 @@ class ParentCell(Base):
     amplitude per strain the child's group allows, in the order
     ``crystallography.metric.strain_basis`` gives them; the parameter table
     refuses a list of the wrong length and says how long it must be.  Built by
-    ``magnetic_supercell`` with every strain at zero and held.
+    ``magnetic_supercell`` with every strain at zero and held, and by
+    ``displacive_statement`` with the child's own strains held (zero for a
+    child at its parent's metric).
     """
 
     space_group: str
     transform: str
     cell: Cell
     strain: list[Parameter] = Field(default_factory=list)
+
+
+#: The unit each arm reads a phase's **size** pair in, as it is stored on
+#: ``Parameter.unit``.  A size coefficient is (180/π)·K·λ/L, a length only
+#: through a wavelength: a constant-wavelength scan reads it in degrees, and a
+#: time-of-flight bank, which has no single wavelength, reads K/L in Å⁻¹ and
+#: its square (``model.forward_tof.sample_broadening_terms``).  The strain pair
+#: is λ-free and reads the same on both arms, so it is in neither table.
+#: A bank fit writes its unit back on the parameter, and each arm's compile
+#: refuses a non-zero size stored in the other's
+#: (:func:`rietx.model.forward.size_unit_refusal`; #1548's follow-up, ruled
+#: 2026-11-26).
+SCAN_SIZE_UNITS: dict[str, str] = {"lor_size": "deg", "gauss_size": "deg^2"}
+BANK_SIZE_UNITS: dict[str, str] = {"lor_size": "1/A", "gauss_size": "1/A^2"}
+
+
+def _parent_records_disagree(modes: DistortionModes | None,
+                            parent_cell: ParentCell | None) -> str | None:
+    """Why ``Phase.distortion_modes`` and ``Phase.parent_cell`` disagree, or ``None``.
+
+    Both name the parent group and the parent → child transform (WP-1419 C3).
+    The groups are compared as settings (gemmi's extended Hermann–Mauguin
+    symbol, so ``"Pm-3m"`` and ``"P m -3 m"`` agree), the transforms as exact
+    (P, p), with p compared modulo the parent lattice.  ``None`` when either
+    record is absent.  The ``Phase`` validator and the parameter table both ask
+    it, since ``model_copy`` does not re-run validators.
+    """
+    if modes is None or parent_cell is None:
+        return None
+    from ..crystallography.magnetic.operators import parse_transform
+    from ..crystallography.symmetry import get_spacegroup
+
+    def setting(symbol: str) -> str:
+        try:
+            return get_spacegroup(symbol).xhm()
+        except ValueError:
+            return symbol.replace(" ", "")
+
+    if setting(modes.parent_space_group) != setting(parent_cell.space_group):
+        return (f"distortion_modes.parent_space_group {modes.parent_space_group!r} and "
+                f"parent_cell.space_group {parent_cell.space_group!r} name different "
+                "parents; restate the child with displacive_statement, which writes both")
+    try:
+        p_modes, o_modes = parse_transform(modes.transform)
+        p_cell, o_cell = parse_transform(parent_cell.transform)
+    except ValueError as exc:
+        return f"a parent → child transform cannot be read ({exc})"
+    if p_modes != p_cell or any((a - b).denominator != 1 for a, b in zip(o_modes, o_cell)):
+        return (f"distortion_modes.transform {modes.transform!r} and parent_cell.transform "
+                f"{parent_cell.transform!r} are different (P, p), so the modes and the cell "
+                "describe different children; restate the child with displacive_statement, "
+                "which writes both")
+    return None
 
 
 class ExtractedIntensities(Base):
@@ -1657,6 +1760,19 @@ class Phase(_InheritsDeclaredDefaults):
     # default) is exactly off: the cell refines as its own six parameters under
     # ``cell_constraints``, as every earlier version built it.
     parent_cell: ParentCell | None = None
+
+    @model_validator(mode="after")
+    def _one_parent_in_both_records(self) -> "Phase":
+        """``distortion_modes`` and ``parent_cell`` state one parent and one (P, p).
+
+        The two records are two statements of one fact (the parent group and
+        the parent → child transform), so they must agree, or the cell and
+        the modes would describe different children (WP-1419).
+        """
+        reason = _parent_records_disagree(self.distortion_modes, self.parent_cell)
+        if reason is not None:
+            raise ValueError(f"phase {self.name!r}: {reason}")
+        return self
 
     @model_validator(mode="after")
     def _labels_are_unique(self, info: ValidationInfo) -> "Phase":

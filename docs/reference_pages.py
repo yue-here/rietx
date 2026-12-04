@@ -259,8 +259,8 @@ def parameter_map(body: str = "parameters.md") -> str:
 # ----------------------------------------------------------------------
 # The other vocabularies
 #
-# `rietx.help` holds eleven.  Parameters, plans, diagnostic codes and result
-# fields have pages of their own, and the other seven share
+# `rietx.help` holds thirteen.  Parameters, plans, diagnostic codes and result
+# fields have pages of their own, and the other nine share
 # `reference/settings.md`, in the
 # order and under the lead sentences `_VOCABULARIES` gives (the old tree's
 # glossary, WP-1986).  That list is the one hand-written thing here, so an arm
@@ -288,6 +288,14 @@ _VOCABULARIES = [
      "How the GUI's candidate table relates one indexing candidate to another "
      "reported row. The table writes a mark and the row it names, such as "
      "`2× #1`."),
+    ("indexing_caveats", "Indexing caveats",
+     "The reasons an indexing candidate's grade falls short, as "
+     "`CellCandidate.confidence_caveats` names them. Each refutes the "
+     "candidate or caps its grade, and the GUI's Judge step prints the words."),
+    ("indexing_engines", "Indexing engines",
+     "The search engines this build registers, as `CellCandidate.found_by` "
+     "and `IndexingControls.engines` name them. Each description is the "
+     "registry's own, the one `capabilities()` quotes."),
     ("reader_options", "Reader options",
      "Keyword arguments `read_pattern` accepts. A project records which ones "
      "claimed its file, because the same file can hold more than one pattern."),
