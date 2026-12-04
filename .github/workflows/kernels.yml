@@ -47,7 +47,9 @@ name: Kernels
 # loop in src/rietx/indexing/dichotomy.py box by box and leaf by leaf, and the
 # solve engine's three kernels (1.4.0), which tests/test_solve_kernels.py holds
 # to numpy oracles written in the test, and the fogged rasteriser (1.5.0),
-# whose cases test_raster_kernels.py skips without it.
+# whose cases test_raster_kernels.py skips without it, and the monochromator
+# box's four kernels (1.6.0), which test_compiled_kernels.py holds to
+# src/rietx/model/profiles/box.py and skips without them.
 # The numpy path itself lives in
 # src/rietx/model/forward.py.  ci.yml's fast suite tests a change there
 # against the published wheel, so it is not a trigger here.
@@ -75,6 +77,8 @@ on:
       - 'src/rietx/indexing/dichotomy.py'
       # the solve engine's kernels, held to numpy oracles written in the test
       - 'tests/test_solve_kernels.py'
+      # the monochromator box's kernels, and the numpy builder they are held to
+      - 'src/rietx/model/profiles/box.py'
       - '.github/workflows/kernels.yml'
   workflow_dispatch:
 
@@ -171,6 +175,9 @@ jobs:
               "this run's wheel has no dichotomy kernels, so test_indexing_kernels.py would skip them"
           assert all(hasattr(k, n) for n in ("solve_orbit_sums", "solve_orbit_sums_one", "solve_clash")), \
               "this run's wheel has no solve kernels, so test_solve_kernels.py would skip them"
+          assert all(hasattr(k, n) for n in ("omega_sym_box", "omega_fcj_box", "bases_sym_box",
+                                             "bases_fcj_box", "box_erf")), \
+              "this run's wheel has no box kernels, so test_compiled_kernels.py would skip them"
           PY
       - name: The refusals
         run: '"$PY" -m pytest tests/test_rietx_kernels.py'

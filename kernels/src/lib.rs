@@ -73,6 +73,10 @@
 //! box test joined in 1.3.0 (`dichotomy.rs`), and the structure-solution
 //! engine's orbit sums and contact term in 1.4.0 (`solve.rs`, #562).  The
 //! rasteriser's depth-cued twin, `render_rows_cued`, joined in 1.5.0 (WP-1548).
+//! The monochromator box's four kernels joined in 1.6.0 (`boxk.rs`, WP-2324):
+//! the box twins of the four profile kernels above, with the same checks.
+//! They call `erf` and `erfc` from the `libm` crate, which std lacks, so their
+//! bar is the relaxed rule's, a bound per plane that `boxk.rs` states.
 
 use numpy::{
     Element, PyArray1, PyArray2, PyArrayMethods, PyReadonlyArray1, PyReadonlyArray2,
@@ -82,6 +86,7 @@ use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use std::f64::consts::{LN_2, PI};
 
+mod boxk;
 mod dichotomy;
 mod fcj;
 mod raster;
@@ -89,6 +94,7 @@ mod solve;
 #[cfg(target_arch = "x86_64")]
 mod sleef;
 
+use boxk::Consts;
 use fcj::{bases_fcj_loop, exp as fcj_exp, omega_fcj_loop};
 
 pub(crate) const K4LN2: f64 = 4.0 * LN_2;
@@ -565,6 +571,241 @@ fn bases_fcj(
     Ok(())
 }
 
+// --- the monochromator box's kernels (1.6.0, WP-2324; `boxk.rs`) ----------
+
+/// `box.py`'s constants, checked: the quadrature's nodes and weights pair up.
+fn consts<'a>(ratio: f64, gz: f64, gl_t: &'a [f64], gl_w: &'a [f64]) -> PyResult<Consts<'a>> {
+    if gl_t.len() != gl_w.len() {
+        return err(format!("gl_t has {} nodes, gl_w {} weights", gl_t.len(), gl_w.len()));
+    }
+    Ok(Consts { ratio, gz, t: gl_t, w: gl_w })
+}
+
+/// Ω under the monochromator box on symmetric rows `rows[lo..hi]`; `bw` is
+/// each row's box width.  The box has one spelling, so there is no `spell`.
+#[pyfunction]
+#[allow(clippy::too_many_arguments)]
+fn omega_sym_box(
+    py: Python<'_>,
+    out: &Bound<'_, PyArray2<f64>>,
+    x: PyReadonlyArray2<'_, f64>,
+    rows: PyReadonlyArray1<'_, i64>,
+    pos: PyReadonlyArray1<'_, f64>,
+    w1: PyReadonlyArray1<'_, f64>,
+    w2: PyReadonlyArray1<'_, f64>,
+    width: PyReadonlyArray1<'_, i64>,
+    bw: PyReadonlyArray1<'_, f64>,
+    ratio: f64,
+    gz: f64,
+    gl_t: PyReadonlyArray1<'_, f64>,
+    gl_w: PyReadonlyArray1<'_, f64>,
+    lo: usize,
+    hi: usize,
+) -> PyResult<()> {
+    let (x, [n, xw]) = pl("x", &x)?;
+    let (o, os) = out2("out", out, [n, xw])?;
+    let (rows, pos, w1, w2, width, bw) =
+        (sl(&rows)?, sl(&pos)?, sl(&w1)?, sl(&w2)?, sl(&width)?, sl(&bw)?);
+    let (gl_t, gl_w) = (sl(&gl_t)?, sl(&gl_w)?);
+    let k = consts(ratio, gz, gl_t, gl_w)?;
+    per_row(n, "x", &[("pos", pos.len()), ("w1", w1.len()), ("w2", w2.len()),
+                      ("width", width.len()), ("bw", bw.len())])?;
+    check_rows(rows, width, lo, hi, n, xw)?;
+    disjoint(&[os], &[span(x), span(rows), span(pos), span(w1), span(w2), span(width),
+                      span(bw), span(gl_t), span(gl_w)])?;
+    py.detach(|| unsafe {
+        boxk::omega_sym_box_loop(o.get(), xw, x, xw, rows, pos, w1, w2, width, bw, k, lo, hi)
+    });
+    Ok(())
+}
+
+/// Node-weighted Ω under the box on one FCJ bucket's rows `rows[lo..hi]`;
+/// `phi` and `om` are bucket-local, `bw` per row of `x`.
+#[pyfunction]
+#[allow(clippy::too_many_arguments)]
+fn omega_fcj_box(
+    py: Python<'_>,
+    out: &Bound<'_, PyArray2<f64>>,
+    x: PyReadonlyArray2<'_, f64>,
+    rows: PyReadonlyArray1<'_, i64>,
+    w1: PyReadonlyArray1<'_, f64>,
+    w2: PyReadonlyArray1<'_, f64>,
+    width: PyReadonlyArray1<'_, i64>,
+    bw: PyReadonlyArray1<'_, f64>,
+    phi: PyReadonlyArray2<'_, f64>,
+    om: PyReadonlyArray2<'_, f64>,
+    ratio: f64,
+    gz: f64,
+    gl_t: PyReadonlyArray1<'_, f64>,
+    gl_w: PyReadonlyArray1<'_, f64>,
+    lo: usize,
+    hi: usize,
+) -> PyResult<()> {
+    let (x, [n, xw]) = pl("x", &x)?;
+    let (o, os) = out2("out", out, [n, xw])?;
+    let (rows, w1, w2, width, bw) = (sl(&rows)?, sl(&w1)?, sl(&w2)?, sl(&width)?, sl(&bw)?);
+    let ((phi, sp), (om, so)) = (pl("phi", &phi)?, pl("om", &om)?);
+    let (gl_t, gl_w) = (sl(&gl_t)?, sl(&gl_w)?);
+    let k = consts(ratio, gz, gl_t, gl_w)?;
+    per_row(n, "x", &[("w1", w1.len()), ("w2", w2.len()), ("width", width.len()),
+                      ("bw", bw.len())])?;
+    per_row(rows.len(), "rows", &[("phi", sp[0])])?;
+    same_shape(sp, &[("om", so)])?;
+    check_rows(rows, width, lo, hi, n, xw)?;
+    disjoint(&[os], &[span(x), span(rows), span(w1), span(w2), span(width), span(bw),
+                      span(phi), span(om), span(gl_t), span(gl_w)])?;
+    let nn = sp[1];
+    py.detach(|| unsafe {
+        boxk::omega_fcj_box_loop(o.get(), xw, x, xw, rows, w1, w2, width, bw, phi, om, nn,
+                                      k, lo, hi)
+    });
+    Ok(())
+}
+
+/// Ω under the box and its four partials, ∂Ω/∂b the fifth, on symmetric rows
+/// `rows[lo..hi]`.
+#[pyfunction]
+#[allow(clippy::too_many_arguments)]
+fn bases_sym_box(
+    py: Python<'_>,
+    omega: &Bound<'_, PyArray2<f64>>,
+    d_pos: &Bound<'_, PyArray2<f64>>,
+    d_gamma: &Bound<'_, PyArray2<f64>>,
+    d_eta: &Bound<'_, PyArray2<f64>>,
+    d_box: &Bound<'_, PyArray2<f64>>,
+    x: PyReadonlyArray2<'_, f64>,
+    rows: PyReadonlyArray1<'_, i64>,
+    pos: PyReadonlyArray1<'_, f64>,
+    w1: PyReadonlyArray1<'_, f64>,
+    w2: PyReadonlyArray1<'_, f64>,
+    width: PyReadonlyArray1<'_, i64>,
+    bw: PyReadonlyArray1<'_, f64>,
+    ratio: f64,
+    gz: f64,
+    gl_t: PyReadonlyArray1<'_, f64>,
+    gl_w: PyReadonlyArray1<'_, f64>,
+    lo: usize,
+    hi: usize,
+) -> PyResult<()> {
+    let (x, [n, xw]) = pl("x", &x)?;
+    let s = [n, xw];
+    let ((a, sa), (b, sb), (c, sc), (d, sd), (f, sf)) =
+        (out2("omega", omega, s)?, out2("d_pos", d_pos, s)?, out2("d_gamma", d_gamma, s)?,
+         out2("d_eta", d_eta, s)?, out2("d_box", d_box, s)?);
+    let (rows, pos, w1, w2, width, bw) =
+        (sl(&rows)?, sl(&pos)?, sl(&w1)?, sl(&w2)?, sl(&width)?, sl(&bw)?);
+    let (gl_t, gl_w) = (sl(&gl_t)?, sl(&gl_w)?);
+    let k = consts(ratio, gz, gl_t, gl_w)?;
+    per_row(n, "x", &[("pos", pos.len()), ("w1", w1.len()), ("w2", w2.len()),
+                      ("width", width.len()), ("bw", bw.len())])?;
+    check_rows(rows, width, lo, hi, n, xw)?;
+    disjoint(&[sa, sb, sc, sd, sf], &[span(x), span(rows), span(pos), span(w1), span(w2),
+                                      span(width), span(bw), span(gl_t), span(gl_w)])?;
+    py.detach(|| unsafe {
+        boxk::bases_sym_box_loop([a.get(), b.get(), c.get(), d.get(), f.get()], xw, x, xw,
+                                      rows, pos, w1, w2, width, bw, k, lo, hi)
+    });
+    Ok(())
+}
+
+/// Every basis plane under the box for one FCJ bucket's rows `rows[lo..hi]`,
+/// ∂Ω/∂b among them.  Without `has_ax` the four axial node planes and the two
+/// axial outputs are placeholders, neither read nor written nor checked.
+#[pyfunction]
+#[allow(clippy::too_many_arguments)]
+fn bases_fcj_box(
+    py: Python<'_>,
+    omega: &Bound<'_, PyArray2<f64>>,
+    d_pos: &Bound<'_, PyArray2<f64>>,
+    d_gamma: &Bound<'_, PyArray2<f64>>,
+    d_eta: &Bound<'_, PyArray2<f64>>,
+    d_box: &Bound<'_, PyArray2<f64>>,
+    d_sl: &Bound<'_, PyArray2<f64>>,
+    d_hl: &Bound<'_, PyArray2<f64>>,
+    x: PyReadonlyArray2<'_, f64>,
+    rows: PyReadonlyArray1<'_, i64>,
+    w1: PyReadonlyArray1<'_, f64>,
+    w2: PyReadonlyArray1<'_, f64>,
+    width: PyReadonlyArray1<'_, i64>,
+    bw: PyReadonlyArray1<'_, f64>,
+    phi: PyReadonlyArray2<'_, f64>,
+    om: PyReadonlyArray2<'_, f64>,
+    dphi: PyReadonlyArray2<'_, f64>,
+    dom: PyReadonlyArray2<'_, f64>,
+    dphi_sl: PyReadonlyArray2<'_, f64>,
+    dom_sl: PyReadonlyArray2<'_, f64>,
+    dphi_hl: PyReadonlyArray2<'_, f64>,
+    dom_hl: PyReadonlyArray2<'_, f64>,
+    has_ax: bool,
+    ratio: f64,
+    gz: f64,
+    gl_t: PyReadonlyArray1<'_, f64>,
+    gl_w: PyReadonlyArray1<'_, f64>,
+    lo: usize,
+    hi: usize,
+) -> PyResult<()> {
+    let (x, [n, xw]) = pl("x", &x)?;
+    let s = [n, xw];
+    let ((a, sa), (b, sb), (c, sc), (d, sd), (f, sf)) =
+        (out2("omega", omega, s)?, out2("d_pos", d_pos, s)?, out2("d_gamma", d_gamma, s)?,
+         out2("d_eta", d_eta, s)?, out2("d_box", d_box, s)?);
+    let mut outs = vec![sa, sb, sc, sd, sf];
+    let (sl_o, hl_o) = if has_ax {
+        let ((p, sp), (q, sq)) = (out2("d_sl", d_sl, s)?, out2("d_hl", d_hl, s)?);
+        outs.extend([sp, sq]);
+        (p, q)
+    } else {
+        (P(std::ptr::null_mut()), P(std::ptr::null_mut()))
+    };
+    let (rows, w1, w2, width, bw) = (sl(&rows)?, sl(&w1)?, sl(&w2)?, sl(&width)?, sl(&bw)?);
+    let ((phi, sp), (om, so), (dphi, sdp), (dom, sdo)) =
+        (pl("phi", &phi)?, pl("om", &om)?, pl("dphi", &dphi)?, pl("dom", &dom)?);
+    let ((dphi_sl, s1), (dom_sl, s2), (dphi_hl, s3), (dom_hl, s4)) =
+        (pl("dphi_sl", &dphi_sl)?, pl("dom_sl", &dom_sl)?, pl("dphi_hl", &dphi_hl)?,
+         pl("dom_hl", &dom_hl)?);
+    let (gl_t, gl_w) = (sl(&gl_t)?, sl(&gl_w)?);
+    let k = consts(ratio, gz, gl_t, gl_w)?;
+    per_row(n, "x", &[("w1", w1.len()), ("w2", w2.len()), ("width", width.len()),
+                      ("bw", bw.len())])?;
+    per_row(rows.len(), "rows", &[("phi", sp[0])])?;
+    same_shape(sp, &[("om", so), ("dphi", sdp), ("dom", sdo)])?;
+    let mut ins = vec![span(x), span(rows), span(w1), span(w2), span(width), span(bw),
+                       span(phi), span(om), span(dphi), span(dom), span(gl_t), span(gl_w)];
+    if has_ax {
+        same_shape(sp, &[("dphi_sl", s1), ("dom_sl", s2), ("dphi_hl", s3), ("dom_hl", s4)])?;
+        ins.extend([span(dphi_sl), span(dom_sl), span(dphi_hl), span(dom_hl)]);
+    }
+    check_rows(rows, width, lo, hi, n, xw)?;
+    disjoint(&outs, &ins)?;
+    let nn = sp[1];
+    py.detach(|| unsafe {
+        boxk::bases_fcj_box_loop(
+            [a.get(), b.get(), c.get(), d.get(), f.get(), sl_o.get(), hl_o.get()], xw, x, xw,
+            rows, w1, w2, width, bw, phi, om, dphi, dom, dphi_sl, dom_sl, dphi_hl, dom_hl, nn,
+            has_ax, k, lo, hi)
+    });
+    Ok(())
+}
+
+/// `out[i] = erf(x[i])`, or `erfc` with `complement`: the `libm` crate's, which
+/// the box kernels call, so its bound can be measured on each wheel's own
+/// platform and a test can put it behind `box.py`.  No kernel of rietx calls it.
+#[pyfunction]
+fn box_erf(py: Python<'_>, out: &Bound<'_, PyArray1<f64>>, x: PyReadonlyArray1<'_, f64>,
+           complement: bool) -> PyResult<()> {
+    let mut o = out.try_readwrite().map_err(|e| PyValueError::new_err(format!("out: {e}")))?;
+    let os = o.as_slice_mut().map_err(|e| PyValueError::new_err(e.to_string()))?;
+    let xs = sl(&x)?;
+    per_row(xs.len(), "x", &[("out", os.len())])?;
+    disjoint(&[span(os)], &[span(xs)])?;
+    py.detach(|| {
+        for (a, &b) in os.iter_mut().zip(xs) {
+            *a = if complement { libm::erfc(b) } else { libm::erf(b) };
+        }
+    });
+    Ok(())
+}
+
 /// `out[i] = e^x[i]` through the FCJ kernels' exponential, so that its bound
 /// can be measured on each wheel's own platform.  No kernel of rietx calls it.
 #[pyfunction]
@@ -599,6 +840,11 @@ fn rietx_kernels(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(omega_fcj, m)?)?;
     m.add_function(wrap_pyfunction!(bases_sym, m)?)?;
     m.add_function(wrap_pyfunction!(bases_fcj, m)?)?;
+    m.add_function(wrap_pyfunction!(omega_sym_box, m)?)?;
+    m.add_function(wrap_pyfunction!(omega_fcj_box, m)?)?;
+    m.add_function(wrap_pyfunction!(bases_sym_box, m)?)?;
+    m.add_function(wrap_pyfunction!(bases_fcj_box, m)?)?;
+    m.add_function(wrap_pyfunction!(box_erf, m)?)?;
     m.add_function(wrap_pyfunction!(exp, m)?)?;
     m.add_function(wrap_pyfunction!(force_baseline, m)?)?;
     m.add_function(wrap_pyfunction!(raster::render_rows, m)?)?;
