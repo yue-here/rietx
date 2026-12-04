@@ -487,6 +487,7 @@ above, which come from lab and synchrotron single-phase patterns
   tutorial 03's file name (a published URL). The names listed in § Context as
   true either way stay. A renamed result field changes what a fit returns, so
   it goes to the maintainer before merge under the reader-output rule.
+  *(Superseded 2026-12-04: Yue ruled the names Pawley; see the record of that date below.)*
 - 4. **Settled 2026-11-01 by Claude, following decision 0** (this decision
   was written to follow the site choice): WP-1542 drops one priority rung,
   P2 to P3. A user who picks `mode="lebail"` still meets its background.
@@ -610,6 +611,24 @@ ruling.
   the lattice-symmetry field. if we do have it, we don't want it to be distributed with every
   refinement result, since it's often not relevant." So the field is not built now. If it is
   built later, it never goes on `RefinementResult`: it goes on the report or an on-demand call.
+- **Ruled 2026-12-04 (Yue), decision 3**, verbatim: "Yes, rename the family to Pawley.
+  However, we should retain the option of doing Le bail, should someone, however unlikely,
+  want to do that." He weighed three options: A, the field's term for both methods, whole
+  powder pattern decomposition ("structure-free" names); B, Pawley (chosen); C, keep the
+  `lebail` family and record the mode (WP-2011's provisional choice). This replaces Claude's
+  settlement of 2026-11-01, which had picked A. The names: `rietx.LeBailValidation` →
+  `PawleyValidation`, `CellCandidate.lebail` → `.pawley`, `CandidateEvidence.lebail_status`
+  and `.lebail_rwp` → `.pawley_status` and `.pawley_rwp`, `rietx.indexing.validate_by_lebail`
+  → `validate_by_pawley`, and tutorial 03's file → `03_peaks_indexing_pawley`. Each old public
+  name raises an error naming its replacement. The names § Context lists as true either way
+  stay, and `PawleyValidation.mode` keeps its stored default `"lebail"`, so a record written
+  before WP-2011 still reads as the Le Bail fit it was.
+- **"Retain the option" is read as: Le Bail stays wherever it already is, and the cell check
+  can run it on request.** `fit(mode="lebail")` and the GUI's adopt route are untouched.
+  `validate_by_pawley` takes `mode="pawley"` (the default) or `"lebail"`, refuses anything
+  else at the call (WP-2302), and records the mode it ran in `.mode`. `index_pattern` gains
+  no argument, since a new top-level argument name would be Yue's call. Settled by Claude
+  under the ruling's text, 2026-12-04.
 
 ## Tasks
 
