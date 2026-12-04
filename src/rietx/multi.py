@@ -1,4 +1,4 @@
-"""The joint call's module before v1.13, kept only to name its replacement.
+"""The joint call's module before v1.14, kept only to name its replacement.
 
 WP-2305 renamed this module to :mod:`rietx.joint`, ``refine_multi`` to
 ``refine_joint`` and ``MultiHistogramRefinement`` to ``JointRefinement``.  An
@@ -10,6 +10,6 @@ answers it from ``_TOP_LEVEL_HINTS`` as an ``AttributeError``.
 """
 
 raise ModuleNotFoundError(
-    "rietx.multi was renamed in v1.13: import rietx.joint, and call "
+    "rietx.multi was renamed in v1.14: import rietx.joint, and call "
     "refine_joint / JointRefinement (formerly refine_multi / "
     "MultiHistogramRefinement)", name=__name__)

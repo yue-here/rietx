@@ -378,6 +378,50 @@ def test_the_caveat_vocabulary_is_closed_and_the_split_is_a_subset():
     assert members - INDEX_REFUTING_CAVEATS, "some caveats must merely cap"
 
 
+@pytest.mark.parametrize("volume, volume_max, caveat, code", [
+    # under the floor every search keeps: too small to hold an atom
+    (10.0, None, "volume_too_small", "INDEX_VOLUME_TOO_SMALL"),
+    # over 1.5 times Smith's estimate: many more lines than the pattern shows
+    (TRUE_A ** 3, TRUE_A ** 3 / 2, "volume_too_large", "INDEX_VOLUME_TOO_LARGE"),
+])
+def test_each_volume_caveat_names_its_own_cause(volume, volume_max, caveat, code):
+    """One caveat per cause (Yue's ruling of 2026-12-03, WP-2249): each refutes
+    on its own, raises its own code, and leaves the other side unwritten."""
+    from rietx.indexing.diagnostics import candidate_diagnostics
+
+    cand = _candidate(TRUE_A, volume=volume)
+    caveats, verdict = _gate(cand, volume_max=volume_max)
+    assert [c for c in caveats if c.startswith("volume_")] == [caveat], caveats
+    assert caveat in INDEX_REFUTING_CAVEATS
+    assert verdict == "low", caveats
+    cand.confidence_caveats = caveats
+    codes = [d.code for d in candidate_diagnostics(cand)
+             if d.code.startswith("INDEX_VOLUME_")]
+    assert codes == [code]
+    # on the floor, and inside the envelope's slack: neither side fires
+    inside = _candidate(TRUE_A, volume=15.0)
+    assert not [c for c in _gate(inside, volume_max=15.0 / 1.4)[0]
+                if c.startswith("volume_")]
+
+
+@pytest.mark.parametrize("volume, side", [(10.0, "volume_too_small"),
+                                          (900.0, "volume_too_large")])
+def test_a_record_written_before_the_split_reads_its_side(volume, side):
+    """A stored candidate or evidence row carrying the pre-1.13
+    ``volume_unphysical`` still loads, as the side its own volume names."""
+    from rietx.schemas.indexing import CandidateEvidence, candidate_evidence
+
+    old = _candidate(TRUE_A, volume=volume).model_dump(mode="json")
+    old["confidence_caveats"] = ["not_validated", "volume_unphysical"]
+    assert CellCandidate.model_validate(old).confidence_caveats == [
+        "not_validated", side]
+    row = candidate_evidence(0, _candidate(TRUE_A, volume=volume)).model_dump(
+        mode="json")
+    row["caveats"] = [{"name": "volume_unphysical", "kind": "refuting"}]
+    back = CandidateEvidence.model_validate(row)
+    assert [(c.name, c.kind) for c in back.caveats] == [(side, "refuting")]
+
+
 def test_an_assumed_tolerance_caps_confidence_on_its_own():
     """The measured reason: a cell found inside a widened window absorbs the
     shift (+1400 ppm on a certified pattern), so an *assumed* allowance is not a
@@ -937,6 +981,74 @@ def test_the_validation_record_names_its_fit_on_every_path(lab6_pattern,
     monkeypatch.setattr(Refinement, "fit", raises)
     failed = validate_by_lebail(_candidate(TRUE_A), lab6_pattern, _instrument())
     assert failed.status == "failed" and failed.mode == "pawley"
+
+
+def test_a_failed_check_reports_nothing_measured(lab6_pattern, monkeypatch):
+    """A check whose fit raised counts nothing, so it says ``None`` (WP-2329).
+
+    Before, it wrote 0 and ``[]``, which every reader took as "checked, none
+    absent".  Each reader of the four fields is asked here: the evidence row,
+    the result's summary line, the plot title and legend, and the
+    candidate's diagnostics.
+    """
+    import matplotlib
+
+    from rietx.indexing.diagnostics import candidate_diagnostics
+    from rietx.refine import Refinement
+    from rietx.schemas.common import Provenance
+    from rietx.schemas.indexing import candidate_evidence
+    from rietx.viz.indexing import plot_validation
+
+    def raises(self, *a, **kw):
+        raise ValueError("a fit the physics refuses")
+
+    monkeypatch.setattr(Refinement, "fit", raises)
+    failed = validate_by_lebail(_candidate(TRUE_A), lab6_pattern, _instrument())
+    assert failed.status == "failed"
+    assert (failed.predicted_but_absent, failed.unmatched_observed,
+            failed.predicted_but_absent_two_theta,
+            failed.unmatched_observed_two_theta,
+            failed.predicted_but_absent_hkl) == (None,) * 5
+
+    cand = _candidate(TRUE_A, lebail=failed)
+    row = candidate_evidence(0, cand)
+    assert (row.predicted_but_absent, row.unmatched_observed) == (None, None)
+    text = str(IndexingResult(candidates=[cand], engines_run=sorted(engine_names()),
+                              validated=True, provenance=Provenance(package_version="t")))
+    assert "Pawley check failed" in text and "reflections absent" not in text
+    codes = {d.code for d in candidate_diagnostics(cand)}
+    assert not codes & {"INDEX_PREDICTED_BUT_ABSENT", "INDEX_IMPURITY_LINES"}
+
+    matplotlib.use("Agg")
+    fig = plot_validation(failed)
+    ax = fig.axes[0]
+    assert "absences not checked" in ax.get_title() and "Rwp" not in ax.get_title()
+    assert [t.get_text() for t in ax.get_legend().get_texts()] == [
+        "predicted but absent (not checked)", "unmatched observed (not checked)"]
+
+    # a record written before 0.63 carries 0 and [] on its failed check; the
+    # readers go by its status, so it does not read as "none absent" either
+    legacy = failed.model_copy(update={
+        "predicted_but_absent": 0, "unmatched_observed": 0,
+        "predicted_but_absent_two_theta": [], "unmatched_observed_two_theta": []})
+    text = str(IndexingResult(candidates=[_candidate(TRUE_A, lebail=legacy)],
+                              engines_run=sorted(engine_names()), validated=True,
+                              provenance=Provenance(package_version="t")))
+    assert "Pawley check failed" in text and "reflections absent" not in text
+    ax = plot_validation(legacy).axes[0]
+    assert "absences not checked" in ax.get_title()
+    assert [t.get_text() for t in ax.get_legend().get_texts()] == [
+        "predicted but absent (not checked)", "unmatched observed (not checked)"]
+
+    # a check that ran and found nothing keeps 0 and [], which now mean that
+    ran = LeBailValidation(rwp=0.2, gof=1.3, space_group="P m -3 m",
+                           n_reflections=28, predicted_but_absent=0,
+                           unmatched_observed=0, predicted_but_absent_two_theta=[],
+                           predicted_but_absent_hkl=[])
+    assert ran.predicted_but_absent_two_theta == []
+    with pytest.raises(ValueError, match="paired by index"):
+        LeBailValidation(rwp=0.2, gof=1.3, space_group="P m -3 m",
+                         n_reflections=28, predicted_but_absent_hkl=[(1, 0, 0)])
 
 
 def test_layer0_unmatched_calc_cannot_serve_as_the_absent_detector(lab6_pattern):

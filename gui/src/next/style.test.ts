@@ -40,6 +40,82 @@ describe("the rebuilt page's stylesheets", () => {
     expect(next).toMatch(/h2,\s*h3\s*\{[^}]*text-transform:\s*none/);
   });
 
+  // A component that declares its own family, italic or weight adds a style
+  // the page's other text does not share, and enough of them read as chaos
+  // (the maintainer on the History panes, 2026-12-02: "the mixture of fonts
+  // and emphasis in the details panel is chaotic"). The roles are the
+  // page's: words in the body's face and weight, a heading's weight from
+  // `h3`, numbers and code through `.mono`. Setting a heading cell back to
+  // the words' weight adds nothing, so `400`, `normal` and `inherit` pass.
+  // The counts are what each file declared on 2026-12-02 (WP-2211), and they
+  // may only fall: a file going down lowers its line here, and a file not
+  // listed declares none. The sweep behind them is in WP-2211's handover.
+  const ROLE_DECLARATIONS: Record<string, number> = {
+    "ActionBar.svelte": 1, "Ask.svelte": 1, "Background.svelte": 2, "Candidates.svelte": 4,
+    "Console.svelte": 1, "Frame.svelte": 1, "HelpBox.svelte": 1, "Indexing.svelte": 1,
+    "Instrument.svelte": 2, "Interactive.svelte": 2, "Keys.svelte": 1, "Params.svelte": 7,
+    "Pattern.svelte": 2, "PeakFits.svelte": 3, "Peaks.svelte": 2, "Plan.svelte": 7,
+    "Series.svelte": 1, "SeriesMap.svelte": 1, "SeriesTrends.svelte": 2, "Settings.svelte": 1,
+    "SpaceGroup.svelte": 1, "Start.svelte": 2, "Structure.svelte": 4,
+  };
+
+  const resets = /^(font-weight\s*:\s*(400|normal|inherit)|font-style\s*:\s*(normal|inherit)|font(-family)?\s*:\s*inherit)$/;
+
+  it("add no family, italic or weight of a component's own past what each had", () => {
+    const over: string[] = [];
+    for (const [name, text] of sheets()) {
+      if (!name.endsWith(".svelte")) continue;
+      const roles = [...text.matchAll(/(?<![\w-])(font-family|font-style|font-weight|font)\s*:\s*([^;}]+)/g)]
+        .map((m) => `${m[1]}: ${m[2].trim()}`)
+        .filter((d) => !resets.test(d));
+      if (roles.length > (ROLE_DECLARATIONS[name] ?? 0)) over.push(`${name}: ${roles.join("; ")}`);
+    }
+    expect(over).toEqual([]);
+  });
+
+  // The maintainer's word of 2026-12-03, "We should strive for consistency on
+  // font sizes": a pane's words, numbers, fields and controls are all at the
+  // words' size. In a file listed here a size names `--text`, or `--text-xs`
+  // for a number set in a ring (a stage's badge, a step's number), and never
+  // the step below the words. A file joins the list when its pane is done
+  // (WP-2211 History, WP-2252 the rest), and does not leave it.
+  const ONE_SIZE = [
+    "ActionBar.svelte", "Console.svelte", "HelpBox.svelte", "History.svelte", "Indexing.svelte",
+    "Interactive.svelte", "Plan.svelte", "Series.svelte", "Text.svelte", "next.css",
+  ];
+
+  function sizesIn(text: string): string[] {
+    const out: string[] = [];
+    for (const m of text.matchAll(/(?<![\w-])font-size\s*:\s*([^;}]+)/g)) out.push(m[1].trim());
+    for (const m of text.matchAll(/(?<![\w-])font\s*:\s*([^;}]+)/g))
+      for (const v of m[1].matchAll(/var\(--text[\w-]*\)|\d[\d.]*(px|em|rem|%)/g)) out.push(v[0]);
+    return out;
+  }
+
+  it("set every listed pane at the words' size", () => {
+    const all = sheets();
+    const off: string[] = [];
+    for (const [name, text] of all) {
+      if (!ONE_SIZE.includes(name)) continue;
+      for (const size of sizesIn(text))
+        if (size !== "var(--text)" && size !== "var(--text-xs)" && size !== "inherit") off.push(`${name}: ${size}`);
+    }
+    expect(ONE_SIZE.filter((n) => !all.some(([s]) => s === n))).toEqual([]);
+    expect(off).toEqual([]);
+  });
+
+  it("would see a smaller step and a literal, in a shorthand too", () => {
+    expect(sizesIn(".a { font-size: var(--text-sm); }")).toEqual(["var(--text-sm)"]);
+    expect(sizesIn(".a { font: 400 13px / 1 serif; }")).toEqual(["13px"]);
+    expect(sizesIn(".a { font: var(--text) / 1.5 var(--mono-family); }")).toEqual(["var(--text)"]);
+  });
+
+  it("would see a component's own family and weight, and pass a reset", () => {
+    expect(resets.test("font-weight: 400")).toBe(true);
+    expect(resets.test("font-weight: 500")).toBe(false);
+    expect(resets.test("font-family: var(--mono-family)")).toBe(false);
+  });
+
   it("never change a tab's weight when it is selected", () => {
     const next = sheets().find(([n]) => n === "next.css")![1];
     const selected = /\.tab\[aria-selected="true"\][^{]*\{([^}]*)\}/.exec(next)![1];

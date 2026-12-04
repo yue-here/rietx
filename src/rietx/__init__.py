@@ -124,6 +124,7 @@ from .sequential import SequentialRefinement, refine_sequential
 from .strategy.magnetic import (
     MagneticSolution,
     MagneticTrial,
+    MomentMinimum,
     MomentRow,
     solve_magnetic,
 )
@@ -168,6 +169,7 @@ __all__ = [
     "MagneticTrajectory",
     "MagneticSolution",
     "MagneticTrial",
+    "MomentMinimum",
     "MomentRow",
     "Parameter",
     "ParameterCandidate",
@@ -305,11 +307,11 @@ _TOP_LEVEL_HINTS: dict[str, str] = {
     "agent": ("removed in v1.3 — call rietx.refine() or Refinement.fit() and "
               "dump the answer with result.model_dump(mode='json'); the "
               "envelope's ok:false is now a raised ValueError/RuntimeError"),
-    # the joint call's names before v1.13 (WP-2305); the old module is
+    # the joint call's names before v1.14 (WP-2305); the old module is
     # src/rietx/multi.py, which raises on import with the same pointer
-    "refine_multi": "renamed in v1.13: call rietx.refine_joint",
-    "MultiHistogramRefinement": "renamed in v1.13: use rietx.JointRefinement",
-    "multi": "renamed in v1.13: the module is rietx.joint",
+    "refine_multi": "renamed in v1.14: call rietx.refine_joint",
+    "MultiHistogramRefinement": "renamed in v1.14: use rietx.JointRefinement",
+    "multi": "renamed in v1.14: the module is rietx.joint",
 }
 
 

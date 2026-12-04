@@ -96,10 +96,10 @@ assert per_mount.is_shared("phases.0.cell.a")
 
 A per-pattern parameter is named with a `pattern.{h}.` scope (`pattern.0.instrument.zero_shift`, `pattern.1.phases.0.scale`), and a shared one keeps its bare path.
 A stage glob matches either form, so an existing single-pattern plan frees every pattern's copy unchanged, and a scoped glob frees one pattern's.
-Before 1.13 the scope was `hist.{h}.`.
+Before 1.14 the scope was `hist.{h}.`.
 A path or glob that still starts with `hist.` raises naming its `pattern.` spelling, because such a glob would otherwise match nothing and free nothing.
 A plan stage and `set_vary` raise `ValueError`, and `RefinementResult.parameter` raises `KeyError`.
-A result saved before 1.13 opens with its paths in the `pattern.` spelling.
+A result saved before 1.14 opens with its paths in the `pattern.` spelling.
 The joint call was `refine_multi` and `MultiHistogramRefinement`, and each old name raises naming its replacement, as an import of the old module does.
 `JointRefinement.parameters()` lists every parameter under these names, before or after a fit, as `Refinement.parameters()` does for one pattern ([The parameter table](parameter-table.md)).
 A shared parameter is one row and a per-pattern one is a row per pattern.
@@ -359,7 +359,11 @@ report = joint.report(1, plan="mccusker_default")
 
 Each report reads that pattern's curves and statistics through `RefinementResult.for_pattern`, and that pattern's compiled model for Layers 1 and 2.
 The background section reads that pattern's own absorption screen, which the joint result keeps in `Identifiability.background_absorption` under `pattern.<h>.` keys.
-The joint path runs no correlation, soft-mode or extra-peak screen and no screen for exchangeable parameters, so those tables are empty.
+A declared peak is one instrument's, so its screen runs on that pattern's rows too, and `Identifiability.extra_peak_absorption` keeps it under the same keys.
+The worst correlations (`Identifiability.top_correlations`) and the softest modes (`Identifiability.soft_modes`) are measured once, on the joint matrix that was solved, and named by the joint paths.
+A soft mode can then join a shared parameter to each pattern's own: on the two-wavelength LaB6 pair in `tests/test_joint_report.py` the softest mode joins the shared cell with both patterns' zero shifts.
+A pattern's view keeps each pair and mode that touches one of its own rows or a shared one, whole, with its own rows bare (no `pattern.<h>.` prefix), as in its `parameters`, and another pattern's rows still scoped. A pair or mode made only of other patterns' own rows is left out, so pattern 1's report does not quote a trade-off in pattern 0's instrument.
+The joint path runs no screen for exchangeable parameters, so that table is empty.
 
 The specimen has one crystallite size, so every pattern's report carries the joint result's microstructure block, read off the shared column at pattern 0's wavelength.
 On a two-wavelength pair in `tests/test_joint_report.py` both reports quote 408.82(4.86) Å, and the two patterns refined alone give 408.71(8.05) Å and 409.20(6.43) Å.

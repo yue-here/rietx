@@ -30,6 +30,7 @@ from __future__ import annotations
 import math
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import dataclass, field, replace
+from fractions import Fraction
 from typing import Literal
 
 import numpy as np
@@ -76,7 +77,13 @@ from ..schemas.instrument import (
     Instrument,
     ProfileTOF,
 )
-from ..schemas.structure import MOMENT_COMPONENTS, Structure
+from ..schemas.structure import (
+    BANK_SIZE_UNITS,
+    MOMENT_COMPONENTS,
+    SCAN_SIZE_UNITS,
+    Structure,
+    _parent_records_disagree,
+)
 from .derived import DerivedBlock
 
 #: Dot-path suffix of a source line's wavelength row.  One authority for the
@@ -317,6 +324,16 @@ BANK_ABSENT_PATHS: tuple[str, ...] = (
     "instrument.geometry.sample_transparency",
     *(f"instrument.profile.{name}" for name in ("u", "v", "w", "x", "y")),
 )
+
+
+# ``BANK_SIZE_UNITS`` (imported above, defined beside the fields in
+# ``schemas.structure``) is the unit a ``neutron_tof`` table registers each
+# sample **size** width in, and the unit :meth:`ParameterTable.apply_to_models`
+# writes back on the parameter: the schema's ``deg`` and ``deg^2`` are the
+# constant-wavelength reading, (180/π)·K·λ/L; a white beam has no λ, so on a
+# bank ``lor_size`` holds K/L in Å⁻¹ and ``gauss_size`` its square
+# (``model.forward_tof.sample_broadening_terms``).  The strain pair is
+# λ-free and keeps the schema's unit on both arms (#1548 review, item 12).
 
 
 def _bank_absent(instrument: Instrument, path: str) -> bool:
@@ -1043,6 +1060,98 @@ def size_cap(tt_min: float, tt_max: float) -> float:
     return SIZE_CAP_RANGE_FRACTION * span * cos_theta
 
 
+#: (π/360), the one factor between a stored strain **coefficient** and the
+#: Δd/d it means.  A deliberate second spelling of
+#: :func:`~rietx.model.profiles.caglioti.microstrain_width`'s constant,
+#: because this module stays free of a ``params`` → ``model`` import, and held
+#: to it by an equality pin rather
+#: than by this comment (``tests/test_strain_cap.py``).  The physics: the
+#: Stokes-Wilson broadening is Δ2θ = 2·(Δd/d)·tanθ in *radians*, so a
+#: coefficient c in degrees carries Δd/d = (π/180)·c/2.
+_STRAIN_COEFFICIENT_TO_DD = math.pi / 360.0
+
+
+def tof_strain_cap(tof_min: float, tof_max: float, difc: float,
+                   d_max: float) -> float:
+    """:func:`strain_cap` on a **bank**: the widest ``lor_strain`` its own
+    fitted range can express.
+
+    The flight-time twin of the rule one function up, and the same rule: a
+    line whose width exceeds the interval it was measured over carries no
+    information the fit could have got from the data.  What differs is the
+    arithmetic, because a bank's strain broadening is a flight time and not an
+    angle (:func:`~rietx.model.profiles.tof.tof_sample_gamma`):
+
+        ΔT_strain(d) = DIFC·ε·d,   ε = Δd/d as a FWHM
+
+    which is largest at the **longest** fitted d, exactly as the angular
+    ``tanθ`` term is largest at the highest θ.  Holding that contribution to
+    :data:`STRAIN_CAP_RANGE_FRACTION` of the fitted flight-time extent,
+
+        DIFC·ε·d_max ≤ f·(T_max − T_min)
+
+    and converting ε back to the stored degree coefficient
+    (:data:`_STRAIN_COEFFICIENT_TO_DD`) gives what this returns.  With
+    DIFA = DIFB = ZERO = 0 the bound reads exactly as the brief states it —
+    T = DIFC·d makes it ε ≤ f·(d_max − d_min)/d_max, **the fitted d range's own
+    fractional width** — and taking it off the flight-time window rather than
+    off that identity is what keeps it right on a bank whose DIFA is not zero.
+
+    Same three properties as the angular cap, and they are what make it
+    landable: dimensional and self-scaling (no magic constant enters);
+    generous by construction (a GEM bank at DIFC = 2822 µs/Å over
+    3500-22 000 µs, i.e. d = 1.24-7.79 Å, caps ε at 0.841 — **84 % Δd/d**,
+    against the ~10⁻³ a real specimen shows and the ~10⁻² a badly defective
+    one does); and **armed only on a
+    term that has already reached it** (:func:`strain_cap_hi`), so a fit inside
+    the range the data can express gets no bound at all and is bit-identical to
+    an uncapped build.
+
+    Returns ``inf`` when the range cannot state a bound — a degenerate window,
+    a non-positive DIFC or d_max — because "no claim" is the honest output.
+    """
+    span = tof_max - tof_min
+    if not (span > 0.0 and difc > 0.0 and d_max > 0.0):
+        return math.inf
+    dd = STRAIN_CAP_RANGE_FRACTION * span / (difc * d_max)
+    return dd / _STRAIN_COEFFICIENT_TO_DD
+
+
+def tof_size_cap(tof_min: float, tof_max: float, difc: float,
+                 d_max: float) -> float:
+    """:func:`size_cap` on a **bank**: the widest ``lor_size`` allowed, in Å⁻¹.
+
+    The flight-time twin of :func:`size_cap`, and the same single clause, the
+    fitted-range backstop, with its arithmetic changed by the one fact that
+    makes a twin necessary: on a ``neutron_tof`` table ``lor_size`` holds
+    **K/L in Å⁻¹**, not a width in degrees
+    (``model.forward_tof.sample_broadening_terms``).
+
+    **The backstop is the strain rule with d² for d**, because a size
+    broadening is ΔT = DIFC·(K/L)·d² and that is largest at the longest fitted
+    d (:func:`tof_strain_cap` for the flight-time-extent argument):
+
+        DIFC·(K/L)·d_max² ≤ f·(T_max − T_min)
+
+    with f = :data:`SIZE_CAP_RANGE_FRACTION`.
+
+    **There is no size floor**, on a bank as on a scan (:func:`size_cap`, the
+    WP-2002 B8 ruling): a small crystallite is a physical quantity, and a
+    limit on one is the caller's to state with a finite ``max``.
+
+    The Gaussian term takes the square of the same width, and the cap is armed
+    only where the coefficient has already reached it — both
+    :func:`size_cap_hi`, unchanged: it is a statement about the *stored* pair
+    and knows nothing about which arm computed the width.  Returns ``inf``
+    when the range cannot state a bound — a degenerate window, a non-positive
+    DIFC or d_max — because "no claim" is the honest output.
+    """
+    span = tof_max - tof_min
+    if not (span > 0.0 and difc > 0.0 and d_max > 0.0):
+        return math.inf
+    return SIZE_CAP_RANGE_FRACTION * span / (difc * d_max * d_max)
+
+
 def size_cap_hi(name: str, value: float, hi: float, cap: float) -> float:
     """The upper bound one size term takes this stage — ``hi`` unless capped.
 
@@ -1390,11 +1499,13 @@ class ParameterTable:
         #: take-back leaves the row as the caller left it, never silently fixed.
         self._origin_wanted: dict[str, bool] = {}
         #: phase base path → (its amplitude paths, which of them are invariant
-        #: under the whole parent group), for every phase with
+        #: under the whole parent group, which sit at k = Γ, its
+        #: ``Phase.parent_cell`` strain paths), for every phase with
         #: ``Phase.distortion_modes`` (WP-1419).  Built by
         #: :meth:`_collect_distortion_modes`; read by
         #: :meth:`_refuse_unseeded_distortion`.  Empty for every other table.
-        self._distortion: dict[str, tuple[tuple[str, ...], tuple[bool, ...]]] = {}
+        self._distortion: dict[str, tuple[tuple[str, ...], tuple[bool, ...],
+                                          tuple[bool, ...], tuple[str, ...]]] = {}
         # every fixed site at once, before the walk, which would stop at the
         # first (WP-1913, #728 item 4)
         _refuse_fixed_but_free([base for base, _ in fixed_sites_asking_to_vary(structure)])
@@ -1417,19 +1528,40 @@ class ParameterTable:
 
     # -- collection ----------------------------------------------------
     def _add(self, path: str, p: Parameter, *, force_fixed: bool = False,
-             tie: AffineTie | None = None) -> None:
-        # every entry is refined in its own units (WP-1938)
+             tie: AffineTie | None = None, unit: str | None = None) -> None:
+        # every entry is refined in its own units (WP-1938); ``unit`` is the
+        # one this table's pattern gives it where that is not the schema's
+        # (a bank's size pair, #1548 review item 12)
         self.entries.append(Entry(
             path=path, value=p.value, vary=p.vary and not force_fixed and tie is None,
             lo=p.min, hi=p.max, tie=tie,
             locked=force_fixed,
         ))
-        self._units[path] = p.unit
+        self._units[path] = p.unit if unit is None else unit
 
     def _collect(self, structure: Structure, instrument: Instrument) -> None:
+        # **What a time-of-flight bank cannot use, it does not register, or
+        # force-fixes** (#442, WP-1073).  The TOF forward branch
+        # (``model.forward_tof``) shares the reflection list, |F|², the cell and
+        # the background with the constant-wavelength one and shares no
+        # *instrument* width and no *position offset* with it: the resolution
+        # is ``ProfileTOF``'s polynomials in d, and the flight time comes from
+        # DIFC/DIFA/TZERO/DIFB.  The Caglioti terms, the degree ``zero_shift``
+        # and the two 2θ specimen aberrations have a bank-side counterpart and
+        # are absent from a bank's table (``BANK_ABSENT_PATHS``); the phase-side
+        # terms below that branch cannot use are force-fixed rather than
+        # merely unfree — a free entry there is a dead column, one the solver
+        # moves and the model ignores, and ``set_vary`` would hand it out to any
+        # glob without objecting.
+        tof = instrument.source.kind == "neutron_tof"
         for ip, phase in enumerate(structure.phases):
             sg = resolve_group(phase.space_group, phase.symmetry_operations)
             base = f"phases.{ip}"
+            # the two records of one parent agree, or neither can be read
+            # (``model_copy`` skips the ``Phase`` validator that asks this too)
+            reason = _parent_records_disagree(phase.distortion_modes, phase.parent_cell)
+            if reason is not None:
+                raise ValueError(f"{base}: {reason}")
             if phase.parent_cell is not None:
                 self._collect_parent_cell(base, sg, phase)
             else:
@@ -1439,25 +1571,63 @@ class ParameterTable:
                 # than leaving c free (WP-1036, symmetry.CellConstraints).
                 self._collect_cell(f"{base}.cell", sg, phase.cell)
             self._add(f"{base}.scale", phase.scale)
+            # **A declared extinction is refinable on both arms.**  It was
+            # force-fixed on the time-of-flight arm until T-3, because
+            # ``compile_tof_model`` refused a declared one; Sabine's variable x carries λ only as
+            # (λ/V)², so the constant-wavelength function takes an array of
+            # per-reflection wavelengths unchanged and there is nothing left to
+            # refuse.  March-Dollase below is the case that still is: it
+            # averages over a reflection's symmetry orbit at the *measured*
+            # angle, and on a bank every reflection shares one angle, so the
+            # correction has a different form here rather than a different
+            # value.  A parameter the forward branch refuses is force-fixed
+            # rather than merely unfree (WP-1073) — and with a second
+            # consequence that made it visible: ``Refinement.suggest`` probes
+            # every held-but-*refinable* row by seeding it off its softplus
+            # floor, so a merely unfree one is seeded to a non-zero value and
+            # the probe's own recompile is refused mid-``summary()``.
             if phase.extinction is not None:
                 self._add(f"{base}.extinction", phase.extinction)
             if phase.preferred_orientation is not None:
                 self._add(f"{base}.preferred_orientation.r",
-                          phase.preferred_orientation.r)
-            self._collect_texture(base, sg, phase)
+                          phase.preferred_orientation.r, force_fixed=tof)
+            self._collect_texture(base, sg, phase, tof=tof)
             # peak equations (WP-2107): each coefficient is an ordinary entry,
             # so bounds, holds, ties and esds need no new path
             for j, eq in enumerate(phase.peak_equations):
                 for name, p in eq.coefficients.items():
                     self._add(f"{base}.peak_equations.{j}.{name}", p)
-            self._add(f"{base}.lor_size", phase.lor_size)
+            # **The four sample widths are refinable on both arms** (T-3c).
+            # They were force-fixed on the flight-time arm until then, and the
+            # reason given was that the branch could not use them; it can.  A
+            # crystallite size and a microstrain broaden every peak of a phase
+            # on a bank exactly as they do on a scan — ΔT = DIFC·(K/L)·d² and
+            # ΔT = DIFC·ε·d (``model.profiles.tof.tof_sample_gamma``) — and
+            # they are properties of the *specimen*, so they are the columns a
+            # joint constant-wavelength + time-of-flight fit shares.  What
+            # differs between the arms is only the **unit** the size pair is
+            # stored in, and only the size pair: a strain coefficient is
+            # λ-free and means the same number of degrees everywhere, while a
+            # size coefficient is (180/π)·K·λ/L and is a length only through a
+            # wavelength, which a white beam does not have.  So on a
+            # ``neutron_tof`` table ``lor_size`` holds K/L in Å⁻¹ and
+            # ``gauss_size`` its square in Å⁻²
+            # (``model.forward_tof.sample_broadening_terms``).  A mixed fit
+            # sharing the column would convert between the two units the way
+            # WP-1131's map does between two wavelengths; that fit is not
+            # written yet (``JointRefinement`` refuses a bank).
+            # registered in the unit the bank holds, never the schema's deg
+            # (#1548 review, item 12): K/L in Å⁻¹ and its square in Å⁻²
+            self._add(f"{base}.lor_size", phase.lor_size,
+                      unit=(BANK_SIZE_UNITS if tof else SCAN_SIZE_UNITS)["lor_size"])
             # a Stephens block owns the tanθ Lorentzian channel outright: its
             # isotropic direction is the same column, so lor_strain is locked
             # and the width law reads zero for it (the Atom.aniso ⇒ biso
             # bargain, one level up; CompiledModel.lor_strain_term, WP-1467)
             self._add(f"{base}.lor_strain", phase.lor_strain,
                       force_fixed=phase.microstrain is not None)
-            self._add(f"{base}.gauss_size", phase.gauss_size)
+            self._add(f"{base}.gauss_size", phase.gauss_size,
+                      unit=(BANK_SIZE_UNITS if tof else SCAN_SIZE_UNITS)["gauss_size"])
             self._add(f"{base}.gauss_strain", phase.gauss_strain)
             # **The magnetic pair exists only on a phase that has a magnetic
             # component to broaden** (WP-1343).  Registering them on every
@@ -1482,7 +1652,7 @@ class ParameterTable:
                           force_fixed=off)
                 self._add(f"{base}.magnetic_lor_strain",
                           phase.magnetic_lor_strain, force_fixed=off)
-            self._collect_microstrain(base, sg, phase)
+            self._collect_microstrain(base, sg, phase, tof=tof)
             owner = {label: (body.name, f"{base}.rigid_bodies.{b}")
                      for b, body in enumerate(phase.rigid_bodies)
                      for label in body.atoms}
@@ -1664,7 +1834,7 @@ class ParameterTable:
                 self._strain_domain[path] = ((1.0 - PARENT_STRAIN_PD_MARGIN) * lam_min
                                              / (2.0 * len(basis) * norm))
 
-    def _collect_texture(self, base: str, sg, phase) -> None:
+    def _collect_texture(self, base: str, sg, phase, *, tof: bool = False) -> None:
         """One ``phases.i.texture.<name>`` entry per term the Laue class allows.
 
         The coefficients are the parameters, with no DOF indirection, because
@@ -1672,7 +1842,9 @@ class ParameterTable:
         (``crystallography.spherical_harmonics``).  A term the block leaves out
         enters at C = 0, held.  Two refusals need the Laue class, so they are
         made here and not in the schema (WP-1035's rule): an order with no
-        allowed term, and a name the class does not allow.
+        allowed term, and a name the class does not allow.  Force-fixed on a
+        bank, which ``compile_tof_model`` refuses a texture on (the WP-1073
+        rule the March-Dollase row above follows).
         """
         block = phase.texture
         if block is None:
@@ -1691,9 +1863,10 @@ class ParameterTable:
                 f"it allows {', '.join(names)}")
         for name in names:
             p = block.coefficients.get(name) or Parameter(value=0.0)
-            self._add(f"{base}.texture.{name}", p)
+            self._add(f"{base}.texture.{name}", p, force_fixed=tof)
 
-    def _collect_microstrain(self, base: str, sg, phase) -> None:
+    def _collect_microstrain(self, base: str, sg, phase, *,
+                             tof: bool = False) -> None:
         """Stephens S_HKL enter θ through Laue-symmetry-allowed patterns.
 
         The rank-4 twin of :meth:`_collect_atom_adps`: the phase contributes
@@ -1754,8 +1927,14 @@ class ParameterTable:
                     path=f"{base}.microstrain.{name}", value=0.0, vary=False,
                     lo=p.min, hi=p.max, locked=True))
         for k, path in enumerate(dof_paths):
-            self.entries.append(Entry(path=path, value=float(coef[k]), vary=want_vary,
-                                      lo=-np.inf, hi=np.inf))
+            # ``locked`` on a time-of-flight bank: ``strain_width_deg`` returns
+            # a width in deg 2θ, which is not a microsecond, so
+            # ``compile_tof_model`` refuses a declared block outright — the DOF
+            # rows exist for the paths' sake and cannot be freed (WP-1073).
+            self.entries.append(Entry(path=path, value=float(coef[k]),
+                                      vary=want_vary and not tof,
+                                      lo=-np.inf, hi=np.inf,
+                                      locked=tof))
         # S scales as microstrain², so one unit-ppm projection serves any seed
         unit, *_ = lapack.lstsq(
             basis.T.astype(np.float64),
@@ -1817,8 +1996,12 @@ class ParameterTable:
             path = f"{base}.distortion_modes.modes.{m}.amplitude"
             self._add(path, mode.amplitude)
             paths.append(path)
-        self._distortion[base] = (tuple(paths),
-                                  tuple(mode.parent_invariant for mode in modes.modes))
+        strains = () if phase.parent_cell is None else tuple(
+            f"{base}.parent_cell.strain.{j}" for j in range(len(phase.parent_cell.strain)))
+        self._distortion[base] = (
+            tuple(paths), tuple(mode.parent_invariant for mode in modes.modes),
+            tuple(all(Fraction(c).denominator == 1 for c in mode.k) for mode in modes.modes),
+            strains)
         return _mode_moved_atoms(phase)
 
     def _collect_mode_atom_coords(self, base: str, sg, phase, j: int) -> None:
@@ -1899,6 +2082,10 @@ class ParameterTable:
     def _refuse_unseeded_distortion(self) -> None:
         """Refuse a free distortion block sitting exactly at the parent (WP-1419).
 
+        The block is the amplitudes outside the identity irrep and, on a phase
+        whose cell is stated through its parent, the Γ strains
+        (``Phase.parent_cell``).
+
         χ²(D(g)·A) = χ²(A) for every lost parent operation g, D(g) its action on
         the amplitude vector (it maps the child to a domain-related structure
         with the same powder pattern), so at A = 0 the gradient lies in the fixed subspace of the
@@ -1912,24 +2099,68 @@ class ParameterTable:
         identity-irrep (``parent_invariant``) is accepted: its column at the
         parent is not forced to zero.  Asked of what moves (C's rows), so a
         variable driving an amplitude counts as freeing it.
+
+        **The strains share the rule** (WP-1419 C3b), and a held strain
+        narrows it.  With every non-identity amplitude at zero the atoms keep
+        every parent lattice translation, which acts on an amplitude at
+        k ≠ Γ by a phase ≠ 1 and on a metric not at all: such an amplitude's
+        column is exactly zero whatever the strains.  An amplitude at Γ and a
+        strain are exactly zero only when every strain is zero too: the
+        pattern is then invariant under every parent rotation's action
+        Δ ↦ Rᵀ·Δ·R on the metric, and a Γ strain lies in the kernel of the
+        parent's average (``crystallography.metric``).  So with the amplitudes
+        at zero a stage is refused when what it frees is all k ≠ Γ, or when
+        every strain is zero as well; a held non-zero strain can couple to a
+        Γ mode of its own irrep, so those are let through.  The pattern need
+        not be *even* in a strain (a tetragonal strain of a cubic parent is in
+        no parent operation's orbit of its negative, and y(+s) ≠ y(−s) at
+        third order); zero is still stationary.  An amplitude off zero lifts
+        the rule: the strain's column is then not forced to zero.  A k counted
+        as Γ here is any integer one, which errs toward letting a stage run.
+
+        **The refusal is a statement about the start, not about the
+        gradient** (#1533).  The arguments above act with a lost parent
+        operation on the block alone, so they hold only while everything
+        else in the pattern keeps that operation.  Moments, preferred
+        orientation, and unequal ADPs or occupancies on a split orbit break
+        it, and some of the block's columns then have a term at zero.  That
+        term has not been shown to choose the sign reliably: on LaMnO₃'s Pm
+        child at k = (½, ½, 0) with Mn moments on, the strain's odd term is
+        2e-5 of the top at s = 1e-3, and a fit freed from zero took the strain
+        to +0.00200 in 6 of 6 fits whatever the truth's sign; the strongest
+        live Mn mode, freed from zero with the truth at ±0.03 Å, took the
+        truth's sign in 5 of 6.  Neither is measured for preferred
+        orientation, ADP or occupancy breakers.  So the block at
+        the parent is not freed whatever else the phase carries, and the
+        caller states the sign by seeding (Theory: *Distortion-mode
+        amplitudes*, for the measured sizes).
         """
         reach = np.asarray(abs(self._reach).sum(axis=1)).ravel()
-        for base, (paths, invariant) in self._distortion.items():
-            broken = [p for p, inv in zip(paths, invariant, strict=True) if not inv]
-            if not broken:
+        for base, (paths, invariant, at_gamma, strains) in self._distortion.items():
+            broken = [i for i, inv in enumerate(invariant) if not inv]
+            block = [self._paths[paths[i]] for i in broken] + [self._paths[p] for p in strains]
+            freed = [i for i in block if reach[i] > 0.0]
+            if not freed or any(self.entries[self._paths[paths[i]]].value != 0.0
+                                for i in broken):
                 continue
-            idx = [self._paths[p] for p in broken]
-            if not any(reach[i] > 0.0 for i in idx):
+            strained = any(self.entries[self._paths[p]].value != 0.0 for p in strains)
+            couple = {self._paths[paths[i]] for i in broken if at_gamma[i]} | {
+                self._paths[p] for p in strains}
+            if strained and any(i in couple for i in freed):
                 continue
-            if all(self.entries[i].value == 0.0 for i in idx):
-                raise ValueError(
-                    f"{base}.distortion_modes: every amplitude outside the identity "
-                    "irrep is exactly zero, where the pattern is invariant under every "
-                    "lost parent operation's action on the block, so its gradient there "
-                    "is exactly zero and the stage "
-                    "cannot move off the parent.  State the child with "
-                    "displacive_statement, which seeds it, or set_values a small "
-                    "non-zero amplitude before freeing the block")
+            what = ("every amplitude outside the identity irrep" if not strains else
+                    "every amplitude outside the identity irrep and every strain"
+                    if not strained else
+                    "every amplitude outside the identity irrep (the freed ones at k ≠ Γ)")
+            raise ValueError(
+                f"{base}.distortion_modes: {what} is exactly zero: the block "
+                "starts at the parent, where it is not freed.  Its gradient there is "
+                "exactly zero, or set only by what else in the pattern breaks the "
+                "parent's symmetry (moments, preferred orientation, unequal ADPs or "
+                "occupancies on a split orbit), which has not been shown to choose the sign reliably, so "
+                "the sign is the caller's to state.  State the child with "
+                "displacive_statement, which seeds it, or set_values a small "
+                "non-zero amplitude (or strain) before freeing the block")
 
     def _declare_origin(self, ip: int, sg, phase) -> None:
         """Record where phase ``ip``'s origin floats and what could hold it (WP-1912).
@@ -2293,6 +2524,71 @@ class ParameterTable:
                     "atoms' coordinates: move the body (its origin and "
                     "orientation), or rewrite the atoms from it with "
                     "rietx.crystallography.bodies.place_body_atoms")
+
+    def parent_cell_rows(self) -> dict[str, tuple[str, ...]]:
+        """Every child cell row a ``Phase.parent_cell`` block derives → what carries it.
+
+        The carriers are the globs a stage frees it through, and a row lists
+        only those that move it at the table's values
+        (:meth:`~rietx.params.parent_cell.ParentCellBlock.carriers`):
+        ``phases.i.parent_cell.cell.*``, which ``phases.*.cell.*`` reaches,
+        and ``phases.i.parent_cell.strain.*`` where the child's group allows a
+        strain, freed only by naming it (WP-1419; Michael's ruling of
+        2026-11-24; WP-1419 C3b, round 4 of #1533).  A parent edge tied
+        outside its block (``Refinement.tie("phases.1.parent_cell.cell.a",
+        "phases.0.cell.a")``) is no column of the edge glob, which leaves it
+        tied: the rows it moves name the tie's source instead, the path that
+        frees them (Michael's ruling of 2026-12-02; WP-1419 C3b, round 6 of
+        #1533).  A row nothing moves, such as an angle the child's group
+        fixes at 90 deg, maps to ``()``: it is held by symmetry, and
+        ``ParameterRow.held_because`` says that.  Read off the blocks
+        :meth:`_collect_parent_cell` built.
+        """
+        from .parent_cell import ParentCellBlock
+        by_path = {e.path: e for e in self.entries}
+        out: dict[str, tuple[str, ...]] = {}
+        for block in self._cell_blocks:
+            if not isinstance(block, ParentCellBlock):
+                continue
+            edges = block.inputs[0].rsplit(".", 1)[0]
+            strains = f"{edges.rsplit('.', 1)[0]}.strain.*"
+            index = {path: i for i, path in enumerate(block.inputs[:6])}
+            ties: dict[int, int] = {}
+            outside: dict[int, tuple[str, ...]] = {}
+            for path in block.inputs[:6]:
+                tie = by_path[path].tie
+                if tie is None:
+                    continue
+                # a tie moves the child through its source's column when that
+                # source is one of the block's own six edges.  A source
+                # elsewhere (another phase's cell, a strain, a sum of terms)
+                # is no column of this block's globs, but it frees the child
+                # through the tied edge, so a row it moves names it (Michael's ruling of 2026-12-02)
+                sources = tuple(t[0] for t in tie.terms)
+                if len(sources) == 1 and sources[0] in index:
+                    ties[index[path]] = index[sources[0]]
+                else:
+                    outside[index[path]] = sources
+            held = [index[path] for path in block.inputs[:6]
+                    if by_path[path].locked and by_path[path].tie is None]
+            held += outside
+            x = np.array([by_path[path].value for path in block.inputs], dtype=np.float64)
+            for i, src in ties.items():  # a tied entry holds its source's value after the rebuild
+                x[i] = x[src]
+            carried = block.carriers(x, ties, held)
+            # an outside-tied edge, with the in-block edges that follow it, moves
+            # the rows its column reaches; the tie's source frees it
+            named: list[list[str]] = [[] for _ in block.outputs]
+            for j, sources in outside.items():
+                alone = [k for k in range(6) if k != j]
+                reached = block.carriers(x, ties, alone)[:, 0]
+                for r, hit in enumerate(reached):
+                    named[r] += [q for q in sources if hit and q not in named[r]]
+            for i, row in enumerate(carried):
+                found = tuple(g for g, moves in zip((f"{edges}.*", strains), row,
+                                                    strict=True) if moves)
+                out[block.outputs[i]] = found + tuple(named[i])
+        return out
 
     def body_rows(self) -> dict[str, str]:
         """Every derived row a rigid body writes → that body's name (WP-1805)."""
@@ -5192,12 +5488,28 @@ class ParameterTable:
             ) from exc
 
         def _write(p: Parameter, path: str) -> None:
+            before = p.value
             try:
                 p.value = values[path]
             except ValidationError as exc:
                 _refuse(path, values[path], exc)
             if stderr is not None:
                 p.stderr = stderr.get(path)
+            # A size refined on a bank is K/L, and the parameter says so: the
+            # unit the table registered it in goes back with the value, so the
+            # model a bank fit returns is refused on a scan rather than read
+            # there as degrees (#1548's follow-up, ruled 2026-11-26).  Each
+            # arm registers its own unit, so the same relabel runs both ways:
+            # a scan fit that started a size at zero in K/L (the scan's
+            # refusal offers zero as the remedy) comes back in degrees.
+            # **Only a size that was zero is relabelled**, since zero is no
+            # width in any unit: a non-zero size stored in degrees is the
+            # caller's contradiction, left as stored for compile_tof_model to
+            # refuse, never a label this table corrects in silence.
+            if path.rpartition(".")[2] in BANK_SIZE_UNITS:
+                unit = self._units.get(path)
+                if unit is not None and p.unit != unit and before == 0.0:
+                    p.unit = unit
 
         for ip, phase in enumerate(structure.phases):
             base = f"phases.{ip}"
