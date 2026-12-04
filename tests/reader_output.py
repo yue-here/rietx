@@ -25,7 +25,9 @@ shows in the generated `docs/skill/rietx/references/api*.md` instead.
 **The base tree** is `git archive` of :func:`tests.skill_caps.base` (the
 merge-base with `origin/main`, or ``RIETX_CAPS_BASE``) into a temporary
 directory.  This file's probe runs against that tree's ``src`` in a child
-process, so a base that predates this file is still read.  It exits 1 when the
+process, so a base that predates this file is still read.  Where that probe
+fails on the base, because it calls something the base lacks, the base's own
+copy of this file probes it instead.  It exits 1 when the
 texts differ, and 2 when there is no base to compare with.
 
 **The budget** (WP-2238 part 6).  A diff judged one change at a time lets the
@@ -87,10 +89,12 @@ def probe(root: Path) -> str:
     return "\n".join(lines) + "\n"
 
 
-def text_of(root: Path) -> str:
-    """:func:`probe` on ``root``, in a child process so two trees never share imports."""
+def text_of(root: Path, script: Path | None = None) -> str:
+    """:func:`probe` on ``root``, in a child process so two trees never share imports.
+
+    ``script`` is the copy of this file whose probe runs, this one by default."""
     run = subprocess.run(
-        [sys.executable, "-W", "ignore", __file__, "--probe", str(root)],
+        [sys.executable, "-W", "ignore", str(script or __file__), "--probe", str(root)],
         capture_output=True, encoding="utf-8",
         env={**os.environ, "RIETX_TELEMETRY": "0"})
     if run.returncode != 0:
@@ -105,8 +109,15 @@ def base_text(rev: str) -> tuple[str, str]:
                                  capture_output=True, check=True)
         subprocess.run(["tar", "-x", "-C", tmp], input=archive.stdout, check=True)
         mine = Path(tmp) / "tests" / "reader_output.py"
-        return (text_of(Path(tmp)),
-                mine.read_text(encoding="utf-8") if mine.exists() else "")
+        try:
+            before = text_of(Path(tmp))
+        except SystemExit:
+            # this tree's probe may call what the base lacks (a renamed
+            # example function); the base's own probe reads the base
+            if not mine.exists():
+                raise
+            before = text_of(Path(tmp), mine)
+        return before, mine.read_text(encoding="utf-8") if mine.exists() else ""
 
 
 def counts(text: str) -> dict[str, int]:
@@ -123,7 +134,11 @@ def budget_in(source: str) -> dict[str, int] | None:
         target = (node.target if isinstance(node, ast.AnnAssign)
                   else node.targets[0] if isinstance(node, ast.Assign) else None)
         if isinstance(target, ast.Name) and target.id == "PRINTOUT_BUDGET":
-            return dict(ast.literal_eval(node.value))
+            try:
+                return dict(ast.literal_eval(node.value))
+            except ValueError:
+                raise SystemExit("printout budget: the base writes PRINTOUT_BUDGET "
+                                 "as something other than a literal dict") from None
     return None
 
 
@@ -134,7 +149,7 @@ def over_budget(before: str, after: str, budget: dict[str, int]) -> list[str]:
             f"{budget[k]} (the base printed {was[k]}). Cut as many, or raise "
             f"PRINTOUT_BUDGET in a change of its own. A raise is a change to "
             f"what a reader receives, settled in its PR with a blind check."
-            for k in budget if now[k] > budget[k] and now[k] > was[k]]
+            for k in budget if k in now and now[k] > budget[k] and now[k] > was[k]]
 
 
 def cap(rev: str, how: str) -> int:
@@ -145,7 +160,9 @@ def cap(rev: str, how: str) -> int:
         print(f"printout budget: nothing changed against {how} can move the printout")
         return 0
     before, base_source = base_text(rev)
-    budget = budget_in(base_source) or PRINTOUT_BUDGET
+    budget = budget_in(base_source)
+    if budget is None:
+        budget = PRINTOUT_BUDGET
     failures = over_budget(before, text_of(ROOT), budget)
     for failure in failures:
         print(f"printout budget: {failure}")
