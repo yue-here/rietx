@@ -3285,9 +3285,8 @@ class GuiSession:
         where two members share none.
 
         ``unusable`` names each member with nothing the fit can use, and why:
-        ``"range"`` where fewer channels than a stage compiles on
-        (``MIN_FIT_POINTS``) are left once the project's 2θ range, excluded
-        regions and the σ rule apply, ``"counts"`` where every channel left
+        ``"range"`` where no channel is left once the project's 2θ range,
+        excluded regions and the σ rule apply, ``"counts"`` where every channel left
         reads zero.  Either fit fails on every rung, the second with a bare
         division by zero, and the run reports it only after it ends (measured
         2026-12-03, WP-2243 Q7).  No threshold of its own: which channels a
@@ -3298,7 +3297,6 @@ class GuiSession:
         """
         import numpy as np
 
-        from ..model.forward import MIN_FIT_POINTS
         from ..project import fitted_mask
 
         members = self._series.members
@@ -3317,7 +3315,7 @@ class GuiSession:
             run = d.model_copy(update={"excluded_regions": list(d.excluded_regions) + [
                 r for r in regions if r not in d.excluded_regions]})
             keep = fitted_mask(run, limits)
-            if keep.sum() < MIN_FIT_POINTS:
+            if not keep.any():
                 unusable.append({"pattern": i, "why": "range"})
             elif not np.any(np.asarray(run.y())[keep]):
                 unusable.append({"pattern": i, "why": "counts"})

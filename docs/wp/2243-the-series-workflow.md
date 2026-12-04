@@ -253,8 +253,8 @@ the same day (§ Rulings). Q7 and Q11 stay here, each with its lean.
   act on. A file whose esd column is all zero is no such member: the reader drops the
   column and the fit runs under Poisson weights. Built for that narrow case, as a defect
   fix (Rule 4: refuse or name before any work), a warning line under the Patterns table:
-  "Nothing to fit in #2: too few usable channels in the fitted 2θ range", or "…: every count in the
-  fitted 2θ range is zero". Which channels count is `project.fitted_mask`; too few is fewer than the forward model compiles on (`MIN_FIT_POINTS`, 10), with no other
+  "Nothing to fit in #2: no usable channel in the fitted 2θ range", or "…: every count in the
+  fitted 2θ range is zero". Which channels count is `project.fitted_mask`, with no
   threshold. Lean for the rest: no blank-frame verdict; the Map is the check.
 - **Q11 (task 11). Does a header temperature fill the coordinate when it does not vary?**
   A newly staged file without a coordinate takes its header's temperature, and a default axis
@@ -412,14 +412,14 @@ the prototype's (WP-2214 § How the maintainer reviews).
   values take the page's own plot colours, the Lines key stops each segment a small gap short
   of its markers, and More settings quotes the 2θ range and excluded regions with a link to
   edit them in Refinement. Q9 and Q10 are settled as deferrals. Before a run, the Patterns
-  step now names a member the fit cannot use (too few channels in the fitted range, or zero
+  step now names a member the fit cannot use (no usable channel in the fitted range, or zero
   counts there), which until now failed on every rung and was reported only after the run.
   Two calls wait on Yue, each drawn on one review page: the scrubber strip's look (task 8a,
   three variants) and whether a header temperature that barely varies fills the coordinate
   (Q11, three options).
 
-  *Done.* Q7's flag (`GuiSession._series_agreement` → `unusable`, `seriesrun.ts:agreementLines`;
-  the channel minimum is now `model.forward.MIN_FIT_POINTS`, quoted by both). Q8's link (More
+  *Done.* Q7's flag (`GuiSession._series_agreement` → `unusable`, `seriesrun.ts:agreementLines`).
+  Q8's link (More
   settings, "Edit in Refinement"). Q5 (`SeriesTrends.svelte:INKS`, trend tokens removed from
   `viz/theme.py`, `test_gui_palette.py` narrowed to the panel's own marks; `gui/CLAUDE.md`'s
   palette rule records the exception). Q6 (`seriestrends.ts:gappedSegment`, `LINE_GAP` 3 px).
@@ -433,11 +433,14 @@ the prototype's (WP-2214 § How the maintainer reviews).
   no series and serves `NO_SERIES_RESULT`; only `live/<run id>/` telemetry is left.
   GATES
 
-  *Code review* (`/code-review high`, five findings). Taken: a member keeping 1-9 channels
-  fails like one keeping none, so the flag now tests `MIN_FIT_POINTS` (test case added); the
-  "range" reason reworded "too few usable channels", since σ ≤ 0 and the member's own
-  exclusions also remove channels; a ring's gap now counts half its stroke; the palette rule
-  amended. Declined: drawing a segment unshortened where markers sit closer than the gap,
+  *Code review* (`/code-review high`, five findings). Taken: the "range" reason reworded "no
+  usable channel", since σ ≤ 0 and the member's own exclusions also remove channels; a ring's
+  gap now counts half its stroke; the palette rule amended. Declined: a member keeping 1-9
+  channels also fails every rung ("fewer than 10 points"), and is not named before the run.
+  Naming the forward model's inline 10 as a constant puts it in the audit table, where a
+  tier-3 row needs the maintainer's approval (tried: `test_audit_table.py` failed on it, so
+  it was reverted); restating 10 in the GUI would make two copies. The run still names such
+  a member after it ends. Declined too: drawing a segment unshortened where markers sit closer than the gap,
   since such markers touch or overlap and a line between them would touch them, against
   Q6's ruling; the second walk's dash restarting per segment (a short segment reads as one
   dash; noted for Yue's look).

@@ -557,10 +557,6 @@ def axial_lift_start(path: str, partner_value: float) -> float:
 #: round kept 0.5° for WP-2017's second pass.
 REFLECTION_MARGIN_DEG = 0.5
 
-#: The fewest channels a stage compiles a pattern on; a pre-run check that
-#: names an unusable series member quotes it (WP-2243 Q7).
-MIN_FIT_POINTS = 10
-
 #: WP-1343.  When a magnetic broadening term is about to be *refined* from
 #: zero, the magnetic component's windows and FCJ node counts are sized as if
 #: it were at least this wide (deg 2θ).  The exact twin of
@@ -5541,13 +5537,13 @@ def compile_model(structure: Structure, instrument: Instrument, pattern: Pattern
     tt, y_obs, sigma = tt_all[mask], y_all[mask], s_all[mask]
     sigma_rule = pattern.sigma_rule(window)
     sigma_uniform = bool(sigma.size) and bool(np.all(sigma == sigma[0]))
-    if len(tt) < MIN_FIT_POINTS:
+    if len(tt) < 10:
         why = ""
         if sigma_rule.n_nonpositive_excluded:
             why = (f"; {sigma_rule.n_nonpositive_excluded} of them were left out "
                    "because their σ is zero or below (nonpositive_sigma='exclude'), "
                    "so set nonpositive_sigma='poisson' or sigma=None to weight them")
-        raise ValueError(f"fewer than {MIN_FIT_POINTS} points remain in the fit range{why}")
+        raise ValueError(f"fewer than 10 points remain in the fit range{why}")
     tt_min, tt_max = float(tt[0]), float(tt[-1])
 
     lams = tuple(line.wavelength.value for line in instrument.source.lines)

@@ -135,7 +135,7 @@ describe("the check before the run (task 11)", () => {
       unusable: [{ pattern: 4, why: "counts" }, { pattern: 1, why: "range" },
                  { pattern: 3, why: "range" }],
     })).toEqual([
-      "Nothing to fit in #2, #4: too few usable channels in the fitted 2θ range",
+      "Nothing to fit in #2, #4: no usable channel in the fitted 2θ range",
       "Nothing to fit in #5: every count in the fitted 2θ range is zero",
       "Step differs: 0.01° in 4 files, 0.02° in #4",
     ]);
