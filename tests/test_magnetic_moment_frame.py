@@ -159,6 +159,13 @@ def test_the_written_back_moment_is_the_fitted_one_after_the_angle_moved(cw, bet
     On main the written-back |m| sat 0.4σ, 2.2σ and 9σ from the refined
     modulus, scaling with the move, and ``fitted_structure`` re-evaluated
     9.5e-4, 4.8e-3 and 1.9e-2 of the peak height from ``y_calc``.
+
+    The moment stage starts the azimuth at 0, a direction the b-axis mirror
+    fixes, so these rows also pin the angle columns' floor rule (issue
+    #1404): with the forward difference on the floor removed, the fits from
+    101.1° and 103.0° stopped at φ = 0 with |m| 3.1804 and 3.1766 instead of
+    3.1772 at φ = ±0.047 (2026-11-20, darwin/arm64), the first outside the
+    pin below.
     """
     ref, result = _fit(cw, beta0, PLAN_3)
     assert result.status == "converged"
@@ -241,17 +248,97 @@ def test_a_series_moment_row_states_the_written_back_moment(cw):
                                rtol=0, atol=1e-9)
 
 
+@pytest.fixture(scope="module")
+def cw_seed11():
+    """Noise seed 11, where the minimum lies on the symmetric direction."""
+    instrument = rx.Instrument.constant_wavelength_neutron(2.4, fwhm_deg=0.25)
+    data, scale = _simulate(instrument, seed=11)
+    return instrument, data, scale
+
+
+#: σ_φ, the zeroed azimuth's standard error on ``cw_seed11``, read from its
+#: profile interval (±0.108 rad at 95 %, 2026-11-20, darwin/arm64).  A named
+#: constant because a zeroed angle has no esd and the row runs without
+#: intervals (D72, 2026-12-03)
+AZIMUTH_SIGMA = 0.055
+
+
+@pytest.mark.parametrize("beta0", [101.1, 101.5, 103.0])
+def test_a_minimum_on_the_symmetric_direction_is_not_pushed_off(cw_seed11, beta0):
+    """The angle floor rule's negative arm (issue #1404).
+
+    On noise seed 11 the minimum is at φ = 0 itself, so the forward
+    difference the rule hands an angle on the floor must not walk a fit off
+    it.  At the solver's 1e-9 stop (``shift_over_esd_tol=None``) the rule
+    arm's own azimuth stays within 0.1 σ_φ of φ = 0.  The bar is the stop's
+    own promise, every parameter within 0.1 esd of where it stops (DESIGN
+    Rule 5, arithmetic accuracy), so it needs no second fit: the
+    forward-difference arm (``moment_grad_supported`` forced off) is printed
+    beside it, not asserted.  Measured: |φ| ≤ 9.9e-5 rad from all three
+    starts (2026-12-03, darwin/arm64, Python 3.12 and 3.14); a held push of
+    1.1e-2 rad (0.2 σ_φ) fails it.
+    """
+    from rietx.model.forward import CompiledModel
+
+    plan = dataclasses.replace(PLAN_3, shift_over_esd_tol=None)
+
+    def arm(exact):
+        real = CompiledModel.moment_grad_supported
+        if not exact:
+            CompiledModel.moment_grad_supported = lambda self, ip: False
+        try:
+            ref, result = _fit(cw_seed11, beta0, plan)
+        finally:
+            CompiledModel.moment_grad_supported = real
+        # every entry, so the row still reports an azimuth no stage freed
+        azimuth = next(p.value for p in ref.parameters()
+                       if p.path == "phases.0.atoms.0.moment.dof2")
+        zeroed = {q for st in result.stages
+                  for t in (st.moment_angle_tests or []) if t.zeroed
+                  for q in t.paths}
+        return result, azimuth, zeroed
+
+    a, b = arm(True), arm(False)
+    lines = [f"β₀ {beta0}, 1e-9 stop"]
+    for name, (result, azimuth, zeroed) in (("rule", a), ("forward difference", b)):
+        st = result.statistics
+        lines.append(f"{name}: {result.status}, zeroed {sorted(zeroed)}, "
+                     f"χ² {st.chi2 * (st.n_points - st.n_free_parameters):.9f}, "
+                     f"azimuth {azimuth:+.3e} rad = {azimuth / AZIMUTH_SIGMA:+.4f} σ_φ")
+    lines.append(f"bar: |φ_rule| < 0.1 σ_φ = {0.1 * AZIMUTH_SIGMA:.1e} rad")
+    message = "\n".join(lines)
+    print(message)
+    for result, _azimuth, _zeroed in (a, b):
+        assert result.status == "converged", message
+    assert abs(a[1]) < 0.1 * AZIMUTH_SIGMA, message
+    for _result, _azimuth, zeroed in (a, b):
+        assert "phases.0.atoms.0.moment.dof2" in zeroed, message
+
+
 # --------------------------------------------------------------------------
 # the joint path builds its tables once too (params/multi.py)
 # --------------------------------------------------------------------------
-def test_the_joint_path_writes_back_the_moment_it_fitted():
+def test_the_joint_path_writes_back_the_moment_it_fitted(monkeypatch):
     instruments = [rx.Instrument.constant_wavelength_neutron(2.4, fwhm_deg=0.25),
                    rx.Instrument.constant_wavelength_neutron(1.8, fwhm_deg=0.25)]
     sims = [_simulate(ins, seed) for ins, seed in zip(instruments, (7, 11), strict=True)]
     data = [d for d, _ in sims]
     structure = rx.Structure(phases=[_phase(103.0, scale=sims[0][1])])
+    # the joint fit's Jacobians apply the angle floor rule (issue #1404): its
+    # moment stage starts the azimuth on the mirror's direction, so the floor
+    # test fires there, and the rule then gives way to the exact column
+    from rietx.optimize import least_squares as lsq
+
+    real_floor, floor = lsq._moment_angle_on_floor, []
+
+    def floor_spy(column_norm, modulus_norm):
+        floor.append(real_floor(column_norm, modulus_norm))
+        return floor[-1]
+
+    monkeypatch.setattr(lsq, "_moment_angle_on_floor", floor_spy)
     ref = rx.MultiHistogramRefinement(structure, instruments)
     result = ref.fit(data, plan=PLAN_3)
+    assert any(floor) and not all(floor), floor
     dofs = [_dof_value(result, k) for k in range(3)]
     for h in range(len(data)):
         # the joint path has no result-time compile (#272 is single-histogram),
