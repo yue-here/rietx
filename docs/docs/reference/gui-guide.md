@@ -756,7 +756,7 @@ specimens is what makes their trajectories comparable.
 The series coordinate is whatever the series runs along: a temperature, a voltage, a
 pressure or a time, named with its unit as you type it. A file whose header records a
 temperature arrives with it as its coordinate, but only where the staged files' headers
-state different values. Where every header states one setpoint, no file takes it, and the
+state different values. Where every header states one temperature, no file takes it, and the
 axis stays the pattern number. GSAS-II applies the same test to its sequential table.
 
 Run it both ways once. `direction="both"` refines the chain forwards and
