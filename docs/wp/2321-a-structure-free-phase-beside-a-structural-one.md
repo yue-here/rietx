@@ -1,6 +1,6 @@
 # WP-2321 — a structure-free phase beside a structural one, and its weight fraction
 
-Milestone: unscheduled · Status: 🔄 2026-12-02 — tasks 4-5 merged (#1948); PONKCS (task 7) lands by #1969 (replaces #1950), acceptance 2's TOPAS clause open; the GUI display next
+Milestone: unscheduled · Status: 🔄 2026-12-04 — claimed by ghostshift runner (fluorite bias, acceptance 2's TOPAS clause); PONKCS landed by #1969; the GUI display next
 Track: Candidates — named on a use case, not yet on a measurement
 Depends on: 2108 (shipped: declared peaks with formula centres, the route the first task measures); 2062 soft (which structure-free method rietx runs where it chooses one)
 Priority: P3 2026-11-30 — declared peaks cover the case WP-2108 measured, and no user has reported reaching their limits
