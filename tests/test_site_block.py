@@ -1,6 +1,7 @@
-"""WP-2314 angles 5 and 6: every site's orbit images in one block, f₀ once per species.
+"""WP-2314 angles 5 to 7: every site's orbit images in one block, f₀ once per
+species, and the phase factor by axis.
 
-``structure_factor._site_block`` builds A and B from one exponential over every
+``structure_factor._site_block`` builds A and B from one pass over every
 site's orbit images, where the loop it replaced called ``_orbit_terms`` once per
 site, and ``d_f2_d_sites`` reads its brackets off the same block.  The bar on
 the numpy path is the bytes: the block regroups no arithmetic, so A, B, ⟨|F|²⟩
@@ -11,6 +12,10 @@ The oracle is the loop as it stood before the change, copied below, over
 (``solve/moves.py`` reads it).  The fixtures carry what the block must pad or
 branch on: sites of different multiplicity, anisotropic sites, a repeated
 species, dispersion, and neutron scattering lengths.
+
+Angle 7 changes the phase factor of both forms alike, so the bytes still
+hold between them.  Against the direct exponential exp(2πi h·x) it
+regroups arithmetic, and its bar there is rounding (the last section).
 """
 from __future__ import annotations
 
@@ -241,3 +246,64 @@ def test_f0_is_evaluated_once_per_species(monkeypatch):
     atoms = range(sites.n_asym)
     d_f2_d_sites(*args, xyz_atoms=atoms, biso_atoms=atoms, occ_atoms=atoms)
     assert sorted(calls) == sorted(species)
+
+
+# -- angle 7: the phase factor by axis ----------------------------------------
+def _positions(sites, xyz):
+    lay = SF._site_layout(sites)
+    return np.matmul(lay.rot, xyz[:, None, :, None])[..., 0] + lay.tran
+
+
+@pytest.mark.parametrize(("radiation", "special"), CASES, ids=IDS)
+def test_the_phase_by_axis_is_the_direct_exponential_to_rounding(radiation, special):
+    """Angle 7 regroups the phase factor: exp(2πi h·x) as the product of
+    three one-axis factors, each tabulated over the axis's indices.  The bar
+    is a rounding bound, not the bit.  Every image is a unit complex number,
+    and the direct form's own argument rounds at |h·x|·ε ~ 10⁻¹⁴ here, so
+    1e-13 per image, and on A per unit of Σ_j |a_j|·m_j, is the rounding
+    scale.  Neither form is the more accurate one."""
+    hkl, d, sites, xyz, occ, biso, uaniso, astar = _args(radiation, special)
+    h = np.asarray(hkl, dtype=np.float64)
+    pos = _positions(sites, xyz)
+    got = SF._image_phase(pos, SF._hkl_axes(h))
+    want = np.exp(2.0j * np.pi * np.matmul(pos, h.T))
+    assert np.abs(got - want).max() < 1e-13
+    stol = 1.0 / (2.0 * np.asarray(d, dtype=np.float64))
+    A, B = SF._structure_factors_ab(h, stol, sites, xyz, occ, biso, uaniso, astar)
+    lay = SF._site_layout(sites)
+    A0 = np.zeros(len(h), dtype=np.complex128)
+    B0 = None if B is None else np.zeros(len(h), dtype=np.complex128)
+    for j in range(sites.n_asym):
+        amp_a, amp_b, _phase, dw = _orbit_terms(
+            h, stol, sites, xyz, occ, biso, uaniso, astar, j)
+        orbit = _orbit_sum(np.exp(2.0j * np.pi * (pos[j, :lay.m[j]] @ h.T)), dw)
+        A0 = A0 + amp_a * orbit
+        if B0 is not None:
+            B0 = B0 + amp_b * orbit
+    amp_a, amp_b, _f, _t = SF._site_amplitudes(stol, sites, occ, biso)
+    m = np.asarray(lay.m, dtype=np.float64)[:, None]
+    assert np.all(np.abs(A - A0) <= 1e-13 * (np.abs(amp_a) * m).sum(axis=0))
+    if B is not None:
+        assert np.all(np.abs(B - B0) <= 1e-13 * (np.abs(amp_b) * m).sum(axis=0))
+
+
+def test_an_integer_axis_and_a_sorted_axis_give_the_same_bits():
+    """``_hkl_axes`` offsets an integer column and sorts any other.  Both
+    give an index the same table value, so the phase cannot depend on which
+    path ran; a fractional index (a satellite's h + k) takes the sort and
+    stays within the rounding bar of the direct form."""
+    hkl, _d, sites, xyz, *_ = _args("xray", True)
+    h = np.asarray(hkl, dtype=np.float64)
+    pos = _positions(sites, xyz)
+    fast = SF._hkl_axes(h)
+    assert all(len(v) == int(h[:, c].max() - h[:, c].min()) + 1
+               for c, (v, _i) in enumerate(fast))
+    sorted_ = tuple(np.unique(h[:, c], return_inverse=True) for c in range(3))
+    assert (SF._image_phase(pos, fast).tobytes()
+            == SF._image_phase(pos, sorted_).tobytes())
+    frac = h + np.array([0.0, 0.37, -0.21])
+    got = SF._image_phase(pos, SF._hkl_axes(frac))
+    want = np.exp(2.0j * np.pi * np.matmul(pos, frac.T))
+    assert np.abs(got - want).max() < 1e-13
+    empty = SF._image_phase(pos, SF._hkl_axes(np.zeros((0, 3))))
+    assert empty.shape == pos.shape[:-1] + (0,)

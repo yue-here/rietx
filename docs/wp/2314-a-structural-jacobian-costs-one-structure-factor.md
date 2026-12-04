@@ -241,7 +241,12 @@ is held, and rebuilt per evaluation where the cell is free.
       block of sites, and f₀ once per species. Bit-identical on the numpy
       path, so no number moved; the full selection ran under
       `[dev,jax,torch]`. `tests/test_site_block.py`.)*
-- [ ] Angle 7, decided on the remaining structure-factor share.
+- [x] Angle 7, decided on the remaining structure-factor share.
+      *(2026-12-04: the phase factor by axis, `structure_factor._image_phase`,
+      measured against reusing the compiled `solve_orbit_sums`, which covers
+      the forward sum alone, and against a new kernel, which needs a wheel
+      release. A rounding-level regroup under R0 (a);
+      `tests/test_site_block.py`'s last section.)*
 - [x] Tests: the byte-equality test for angle 1, and a **runaway guard**
       against the bench case's cost returning, never a timer.
       *(Angle 1's landed: `tests/test_structural_hoist.py`. 2026-11-27: the
