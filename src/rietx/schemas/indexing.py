@@ -577,17 +577,17 @@ def _migrate_pawley_names(data, renames: dict[str, str]):
     """Read a record's pre-WP-2062 key under its Pawley name (schema 0.63).
 
     The cell check's fields were named for Le Bail until WP-2062 renamed them
-    for the Pawley fit they have held since WP-2011.  A record that carries
-    both spellings is left for the validator to refuse, since it cannot say
-    which one it meant.
+    for the Pawley fit they have held since WP-2011.  As every renamed
+    field's migration does (``RefinementResult._migrate_v1_2_n_background_peaks``,
+    ``results._fold_renamed``), an explicit new-name value wins, the legacy key
+    being a leftover then.
     """
-    if not isinstance(data, dict):
+    if not isinstance(data, dict) or not any(old in data for old in renames):
         return data
-    # per pair, so a record carrying both spellings of one field keeps both
-    # (and is refused) even when another field arrives under its old key only
-    moving = {old: new for old, new in renames.items() if old in data and new not in data}
-    if moving:
-        data = {moving.get(key, key): value for key, value in data.items()}
+    data = dict(data)
+    for old, new in renames.items():
+        if old in data:
+            data.setdefault(new, data.pop(old))
     return data
 
 #: σ(2θ) in degrees assumed by :meth:`PeakList.from_positions`, which receives

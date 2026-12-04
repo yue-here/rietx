@@ -45,12 +45,16 @@ CUTOFF = 0.6
 SYNONYMS: dict[str, str] = {"esd": "stderr", "stderr": "esd"}
 
 #: a word some names were renamed from, mapped old to new only: a missing name
-#: spelled with the old word is offered the real name spelled with the new one
-#: (WP-2062 renamed the indexer's cell check for the Pawley fit it runs, so
-#: ``candidate.lebail`` names ``pawley`` and ``lebail_rwp`` names
-#: ``pawley_rwp``).  Le Bail names that still describe Le Bail keep the word,
-#: and a name that exists is never respelled
-RENAMED_WORDS: dict[str, str] = {"lebail": "pawley"}
+#: spelled with the old word is offered the real name spelled with the new one.
+#: WP-2305 renamed the joint fit's "histogram" to "pattern", so
+#: ``result.histograms`` names ``patterns`` and ``for_histogram`` names
+#: ``for_pattern``.  WP-2062 renamed the indexer's cell check for the Pawley fit
+#: it runs, so ``candidate.lebail`` names ``pawley`` and ``lebail_rwp`` names
+#: ``pawley_rwp``; Le Bail names that still describe Le Bail keep the word, and
+#: a name that exists is never respelled
+RENAMED_WORDS: dict[str, str] = {
+    "histogram": "pattern", "histograms": "patterns", "lebail": "pawley",
+}
 
 
 def _respelled(name: str) -> list[str]:

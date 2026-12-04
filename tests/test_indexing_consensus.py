@@ -1036,12 +1036,11 @@ def test_each_old_name_of_the_cell_check_names_its_replacement():
     stored_row["lebail_status"] = stored_row.pop("pawley_status")
     stored_row["lebail_rwp"] = stored_row.pop("pawley_rwp")
     assert CandidateEvidence.model_validate(stored_row) == row
-    # a record carrying both spellings cannot say which it meant
-    with pytest.raises(ValueError, match="lebail"):
-        CellCandidate.model_validate({**stored, "pawley": stored["lebail"]})
-    # ...and still cannot when another field arrives under its old key alone
-    with pytest.raises(ValueError, match="lebail_rwp"):
-        CandidateEvidence.model_validate({**stored_row, "pawley_rwp": 0.1})
+    # an explicit new-name value wins, as in every renamed field's migration,
+    # and a second field arriving under its old key alone still moves
+    both = CandidateEvidence.model_validate({**stored_row, "pawley_rwp": 0.1})
+    assert both.pawley_rwp == 0.1
+    assert both.pawley_status == row.pawley_status
 
 
 def test_a_failed_check_reports_nothing_measured(lab6_pattern, monkeypatch):
