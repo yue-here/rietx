@@ -5979,18 +5979,20 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.optimize.lm._CURVATURE_STEP", "constant", tier=1, value=0.0001220703125,
         evidence=("arithmetic: eps^(1/4) balances the difference's truncation (h^2 S''''/12) "
                   "against its rounding (4uS/h^2) (docstring)")),
-    Row("rietx.optimize.lm._BLOCK_PASSES", "constant", tier=1, value=4,
+    Row("rietx.optimize.lm._BLOCK_PASSES", "constant", tier=1, value=16,
         evidence=("arithmetic: it chooses which route computes the constrained step. A settled "
                   "pass is certified by an exact read of the eliminated block's optimality "
-                  "conditions, or, where a sign fails, by the projected CG's same active set "
-                  "accepted only within lm._POLISH_FEASIBLE/_POLISH_STATIONARY; an unsettled "
-                  "one takes the dense route, bit for bit "
+                  "conditions, or, where a sign fails by a rounding, by the projected CG's same "
+                  "active set accepted only within lm._POLISH_FEASIBLE/_POLISH_STATIONARY; an "
+                  "unsettled one takes the dense route, bit for bit "
                   "(test_an_unsettled_block_step_is_the_dense_step_bit_for_bit). The two routes "
                   "agree to rounding, not to the bit: WP-2315, on a user's Stephens Pawley fit "
                   "(742 and 1 655 columns, macOS arm64), eight captured steps agreed to "
-                  "1.2e-14-2.8e-11 of the step and refits to 3e-5 esd; all 746 constrained "
-                  "steps of four fits settled, none fell back, and the captured steps took at "
-                  "most two passes")),
+                  "1.2e-14-2.8e-11 of the step and refits to 3e-5 esd. The cap is a cost "
+                  "bound: a pass is one sparse factorisation (0.05-0.08 s at 1 655 columns), "
+                  "the dense route 3.7-4.6 s there. Since the next guess reads the failed signs "
+                  "(6th session) the 54 constrained steps of two such fits took 2-7 passes, "
+                  "none fell back, and 12 captured steps were bit-identical to the CG re-check's")),
     Row("rietx.optimize.lm._EIGEN_CUT_PER_ROW", "constant", tier=1, value=2.220446049250313e-16,
         evidence=("numerical floor: eps*m, the rounding error of one inner product over m terms "
                   "(Higham 2002 §3.1; docstring)")),
