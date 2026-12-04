@@ -1,8 +1,7 @@
 # WP-2247 — the Report tab at `/next`: the fit report in the bottom panel, opened from the findings count
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-03 — built in PR #1967; questions 1 and 2 ruled A, the type after the maintainer's look, two pictures await his look
+Milestone: gui-overhaul · Status: ✅ 2026-12-03 — closed: the Report tab at `/next`, opened from the status bar's findings count (PR #1967)
 Depends on: 2214 (the rebuild's plan and its rulings 2 and 3); 2215 (piece R1's bottom panel and status bar)
-Priority: P2 2026-12-02 — a feature the open milestone was opened for: the last of piece R5's parity gaps, with nothing blocking it
 
 ## Goal
 
@@ -128,6 +127,10 @@ each is one block of `next/Report.svelte`.
   the text face, mono for numbers and dot-paths, column heads at the words' weight. A table row
   is the target, as a History row is, so its 2θ is a plain number rather than a link. Pictures
   and the choices left open: `2247-screenshots/README.md` § What to decide.
+- **Questions 3 and 4, 2026-12-03, the maintainer** (relayed by the shift lead): "#1964 and
+  #1967 look fine." Both leans stand. Codes and kinds are in the text face and column heads at
+  the words' weight, as in the History tab. A table row's 2θ is a plain number, since the row is
+  the target. Keeping codes in mono and keeping the 2θ a bold link were the other options.
 
 ## Tasks
 
@@ -174,6 +177,22 @@ The browser files skip in CI (no playwright there), so the PR quotes their local
 - VS Code's Problems panel and its status-bar count: the practice ruling 2 adopted.
 
 ## Handover log
+
+- **2026-12-03** — closed in PR #2003 (branch `close-gui-wps-2026-12-03`), by a ghostshift
+  close-only runner. The fit report has its home at `/next`: a Report tab beside Console and
+  History, opened by the status bar's count of findings or from the palette. Apply runs a
+  suggestion's stage under its call, and the toast reports the predicted and observed Δχ² with
+  Undo. A worst region, an unpartnered peak or a suggestion's 2θ frames the Pattern graph. The
+  maintainer accepted the last two pictures on 2026-12-03 (§ Rulings). Nothing in this WP waits
+  on anyone.
+  - *Done*: checked that every task is ticked and that PR #1967 merged (`gh pr view`).
+    Recorded the look of 2026-12-03 in § Rulings. Status set to ✅; the Priority line deleted;
+    the narrative moved to the v1.14 record. No `### Inherited` section to empty. The manual's
+    Report section and the panel corpus change at the swap (§ Non-goals), under WP-2214's plan
+    for the manual.
+  - *Measured*: nothing; the close changes docs only.
+
+  Next: none in this WP.
 
 - **2026-12-03** (PR #1967, after the maintainer's look of 2026-12-02) — The Report tab now
   reads in the History tab's voice. Questions 1 and 2 are ruled A, as built, and recorded in

@@ -1360,7 +1360,7 @@ row says otherwise. The problem has three features, and each has its own literat
 | 2 | Sum of squares, exact for a ternary quartic | Hilbert (1888); Stephens (1999, eq. 2); Leineweber (2011, pp. 912-913) | The Gram matrix of the sum of squares is Stephens' covariance of the six metric parameters, so the whole admissibility condition is "some positive semidefinite C maps to S". For 4/m, -3, -3m1, 2/m and -1 that is a 6×6 linear matrix inequality, which a step could hold by sequential semidefinite programming (Fares, Noll & Apkarian 2002; Correa & Ramírez 2004) | checked (abstract) |
 | 2, 3 | Positive fourth-order tensors fitted to data | Diffusion MRI. Barmpoutis et al. (2009) write the tensor as three squared quadratics (Hilbert) and fit by Levenberg-Marquardt. Barmpoutis & Vemuri (2010) fit non-negative weights on a fixed basis by NNLS. Ghosh, Deriche & Moakher (2009) and Qi, Yu & Wu (2010) give further forms. Dela Haije, Özarslan & Feragen (2020) show that for the kurtosis tensor only necessary constraints exist, and enforce them by semidefinite programming; DIPY ships this as `dki` `fit_method="CLS"`/`"CWLS"` through cvxpy | The closest match in any field, and it took WP-1946's route: the Hilbert form under LM. A likely reason it works there, not checked: tissue fits seldom end on the boundary, and rietx's do. Barmpoutis et al. note their earlier Cholesky form was non-unique and included semidefinite boundary cases | checked (paper text for Barmpoutis 2009; abstract and DIPY source for the rest) |
 | 3 | Squared-variable reformulations misbehave at the boundary | Optimisation: Fukuda & Fukushima (2017) say the technique is usually avoided for numerical instability. Ding & Wright (2023, preprint) show its first-order points need not be first-order points of the original problem | WP-1946's no-go (PR #1662) is what this literature predicts | checked (abstract and preprint) |
-| 3 | A boundary estimate is not regular | Statistics: Self & Liang (1987): at a boundary the estimator and likelihood-ratio statistic follow χ² mixtures | An S term or direction on the cone has no ordinary esd. rietx does not mark one the way `at_bound` marks a box bound. Only the fit-level `CONSTRAINT_ACTIVE` note fires (checked in the source and measured, WP-2317, 2026-12-02) | checked (abstract) |
+| 3 | A boundary estimate is not regular | Statistics: Self & Liang (1987): at a boundary the estimator and likelihood-ratio statistic follow χ² mixtures | An S term or direction on the cone has no ordinary esd. rietx does not mark one the way `at_bound` marks a box bound. Only the fit-level `CONSTRAINT_ACTIVE` note fires (checked in the source and measured, WP-2317, 2026-12-02). Ruled 2026-12-02: an esd the floor sets is to be reported absent, with a mark (WP-2317 R11, open) | checked (abstract) |
 
 **What it suggests.** Feature 1 is the crawl's mechanism as WP-2317's crawl runner
 measured it (2026-12-01, in progress), and practice offers two cures: step back from the face, or a
@@ -1705,6 +1705,99 @@ no step of the type scale.
 The practice these add up to: every font size names a step of the scale, and a lint reports a
 literal. Neither lint offers a list of allowed literals. A size the scale lacks becomes a new
 step (recall, from the same design systems' token sets).
+
+## How a code editor colours and sets code
+
+Surveyed 2026-12-03 for WP-2252's question 2, in two rounds. The first read VS Code's defaults
+after the maintainer named them as an example. The second, after he asked for practice rather
+than VS Code's values, read how established colour schemes choose their colours (§ How a colour
+scheme keeps token kinds apart, below). In the first round VS Code's source was read and the
+other editors are recall. VS Code was read at `microsoft/vscode` commit `ea1c06254`: the theme files in
+`extensions/theme-defaults/themes/` and `src/vs/editor/common/config/fontInfo.ts`. Default
+Light Modern and Default Dark Modern include Light+ and Dark+, which include Light (Visual
+Studio) and Dark (Visual Studio). Those four files set every token colour below.
+
+| Scope | Light Modern | Dark Modern | Example |
+|---|---|---|---|
+| `keyword`, `storage`, `constant.language` | `#0000ff` | `#569cd6` | `def`, `class`, `true` |
+| `keyword.control` | `#AF00DB` | `#C586C0` | `if`, `return`, `import` |
+| `keyword.operator` | `#000000` | `#d4d4d4` | `=`, `+` |
+| `constant.numeric` | `#098658` | `#b5cea8` | `1.5e-3` |
+| `string` | `#a31515` | `#ce9178` | `"fap"` |
+| `comment` | `#008000` | `#6A9955` | `# note` |
+| `variable` | `#001080` | `#9CDCFE` | a name |
+| `entity.name.function` | `#795E26` | `#DCDCAA` | a function's name |
+| `entity.name.type`, `storage.type.annotation.java` | `#267f99` | `#4EC9B0` | a class's name, Java's `@Override` |
+| editor text, editor background | `#3B3B3B` on `#FFFFFF` | `#CCCCCC` on `#1F1F1F` | |
+
+(checked (source), the four theme files.) No rule in the four sets a bold or italic token
+except Markdown's emphasis, strong text, headings and the strike and underline marks: keywords
+are upright and normal weight, and comments are not italic (checked (source)). The editor's
+default font is the platform's monospace, `Menlo, Monaco, 'Courier New', monospace` on macOS,
+`Consolas` on Windows and `'Droid Sans Mono'` on Linux, at 12 px on macOS and 14 px elsewhere,
+weight `normal`. The line height is 1.5 times the size on macOS and 1.35 times elsewhere
+(checked (source), `fontInfo.ts`, `EDITOR_FONT_DEFAULTS` and `GOLDEN_LINE_HEIGHT_RATIO`). The
+editor zooms its font with `editor.fontSize` and, when `editor.mouseWheelZoom` is set, with the
+wheel; the whole window zooms with View › Appearance › Zoom In (⌘=) (checked (source),
+`editorOptions.ts` for the first two; recall for the menu).
+
+| Editor | Keywords | Comments |
+|---|---|---|
+| VS Code, default themes | coloured, normal weight | coloured, upright (checked (source)) |
+| JetBrains IDEs, default light theme | coloured, normal weight (recall) | grey and italic (recall) |
+| Xcode, default theme | coloured and bold (recall) | coloured, upright (recall) |
+
+Every editor tells tokens apart by colour, and VS Code uses colour alone. The editors disagree
+on bold keywords and italic comments, so neither is a common default. The GUI keeps its own
+page, ink and monospace face, IBM Plex Mono (`gui/STYLE.md` § Type), where VS Code draws its
+own background, foreground and the platform's face.
+
+### How a colour scheme keeps token kinds apart
+
+The maintainer on the VS Code values drawn on the page: they "make it much easier to read, but
+they're extremely ugly". He asked for colours chosen by best practice to tell the kinds of word
+apart, in rietx's own palette. So this round read how established schemes and the perception
+literature choose token colours.
+
+| Scheme or source | What it does | Mark |
+|---|---|---|
+| Solarized (Schoonover, [ethanschoonover.com/solarized](https://ethanschoonover.com/solarized/)) | 16 colours: 8 monotones and 8 accents. The accents sit in a narrow CIELAB lightness band, L\* 50 to 60, with hues from fixed colour-wheel relations. The monotones are symmetric in L\*, so one set of accents serves the light and the dark mode at the same contrast. It lowers brightness contrast and keeps hue contrast for syntax. | checked (manual) |
+| Nord ([nordtheme.com, Colors and Palettes](https://www.nordtheme.com/docs/colors-and-palettes)) | One colour per kind: keywords, operators and units one blue; types another; functions a third; annotations and decorators orange; strings green; numbers purple. The same assignment in the dark and the bright theme. | checked (manual) |
+| Catppuccin ([style guide](https://github.com/catppuccin/catppuccin/blob/main/docs/style-guide.md)) | Keywords mauve, strings green, numbers and constants peach, comments a grey (Overlay 2), operators sky, functions blue, types yellow. "Legibility always comes first". | checked (manual) |
+| GitHub's theme for VS Code ([`primer/github-vscode-theme`, `src/theme.js`](https://github.com/primer/github-vscode-theme)) | Keywords red, strings dark blue, numbers and constants blue, variables orange, function names purple, comments grey. Light and dark take the same hue at different steps of Primer's scale. | checked (source) |
+| One Dark and One Light (Atom), Tomorrow | Keywords purple, strings green, numbers orange, functions blue, variables red, comments grey. | recall |
+| VS Code, Default Modern | The table above: keywords blue, strings red, numbers green, comments green, variables navy or pale blue. | checked (source) |
+| Tonsky, "I am sorry, but everyone is getting syntax highlighting wrong" ([tonsky.me, 2025-10-15](https://tonsky.me/blog/syntax-highlighting/)) | Colour as few kinds as a reader can remember; his Alabaster theme uses four. Colour constants (strings, numbers), definitions and comments. Leave keywords and every use of a variable plain, as they are the bulk of the text. Comments bright, punctuation dimmed, no bold or italic. A palette at one lightness and chroma is harder to tell apart, since the eye is most sensitive to lightness. | checked (manual) |
+| Szafir, "Modeling Color Difference for Visualization Design", *IEEE TVCG* **24**(1), 2018 ([preprint](https://par.nsf.gov/servlets/purl/10074616)) | A colour difference is seen less as a mark gets smaller, and CIELAB distances assume large fields. A glyph's thin stroke needs a larger distance than a filled area does. | checked (manual), the abstract |
+| Healey, "Choosing effective colours for data visualization", *IEEE Visualization* 1996 | Up to about seven colours can be told apart at a glance. | recall |
+| Machado, Oliveira & Fernandes, *IEEE TVCG* **15**(6), 2009 | The simulation of protanopia, deuteranopia and tritanopia used for the measurements below (severity 1, in linear RGB). | recall (matrices as published) |
+| WCAG 2.2, success criterion 1.4.3 | Text at 4.5:1 against its ground. `gui/STYLE.md` § Colour holds every GUI text colour to it. | recall |
+
+Measured (ran, WP-2252). ΔE is the OKLab distance between two of a scheme's token colours,
+taken over every pair of distinct colours in the light and the dark theme. The colour-blind
+column first passes both colours through Machado's simulation. Contrast is WCAG's ratio on the
+page and on the panel.
+
+| Scheme on rietx's page | Smallest ΔE, normal vision | Smallest ΔE, deuteranopia or protanopia | Worst contrast |
+|---|---|---|---|
+| The branch as first reviewed (keywords in the accent, annotation words grey, numbers in the ink) | 0.055 | 0.032 | 4.95:1 |
+| VS Code's Default Modern values | 0.076 | 0.042 | 4.52:1 |
+| Solarized's construction in rietx's hues (every accent at OKLCH L 0.52 light, 0.80 dark) | 0.104 | 0.016 (a string against a comment) | 5.00:1 |
+| WP-2252's options A, B and C | 0.118 | 0.056 to 0.073 | 5.46:1 to 5.60:1 |
+| Option B, chosen | 0.118 | 0.073 | 5.46:1 |
+
+The practice these add up to. Every scheme gives each kind of token one colour and keeps that
+assignment in its light and dark variants. All of them separate keywords, strings, numbers and
+comments. They differ on names: VS Code and Primer colour variables, while Nord, Catppuccin and
+Tonsky leave most of them in the text colour. Comments are grey in most schemes and coloured in
+VS Code, and Tonsky argues they should be bright. No scheme draws a keyword and a value in one
+hue, and four to seven colours is the range the schemes use and the perception literature
+supports. Solarized holds its accents at one lightness. Measured in rietx's hues, that left a
+string and a comment 0.016 apart for a deuteranope, so the WP-2252 options vary lightness by
+kind, as Tonsky advises. The maintainer chose option B on 2026-12-03 (WP-2252 § Rulings): the
+format's words orange, numbers blue, strings green and a parameter's state violet, four hues
+within Tonsky's four. Names stay in the ink, as Nord, Catppuccin and Tonsky leave them, and
+comments take the muted grey most schemes use.
 
 ## A key drawn over the data, and hover
 

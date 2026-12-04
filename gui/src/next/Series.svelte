@@ -1018,7 +1018,7 @@
     background: var(--bg);
     border-bottom: 1px solid var(--line);
     text-align: left;
-    font-weight: 500;
+    font-weight: 400;
     color: var(--muted);
     white-space: nowrap;
   }
@@ -1115,7 +1115,6 @@
 
   .rows tr.gh td {
     padding-top: 10px;
-    font-weight: 500;
     color: var(--muted);
   }
 
