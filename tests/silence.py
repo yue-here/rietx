@@ -1395,6 +1395,38 @@ def _comparison_silent() -> list:
             + _comparison("converged", "converged", 5886.2, 5888.199))
 
 
+# ---------------------------------------------------- the indexing volume caveats
+def _volume_diagnostics(volume: float, volume_max: float | None) -> list:
+    """``candidate_diagnostics`` for a cubic candidate of ``volume`` Å³, its
+    caveats written by ``consensus.caveats_for`` against ``volume_max``."""
+    from rietx.indexing.consensus import caveats_for
+    from rietx.indexing.diagnostics import candidate_diagnostics
+    from rietx.schemas.indexing import CellCandidate
+
+    a = volume ** (1 / 3)
+    cand = CellCandidate(cell=(a, a, a, 90.0, 90.0, 90.0), cell_esd=(1e-5,) * 6,
+                         system="cubic", centring="P", volume=volume,
+                         found_by=["svd"])
+    cand.confidence_caveats = caveats_for(
+        cand, engines_run=["svd"], panel_disagrees=False, validated=False,
+        search_complete={"cubic": True}, shift_allowance_assumed=False,
+        volume_max=volume_max)
+    return candidate_diagnostics(cand)
+
+
+def _volume_small_fires() -> list:
+    return _volume_diagnostics(10.0, None)
+
+
+def _volume_large_fires() -> list:
+    return _volume_diagnostics(80.0, 40.0)
+
+
+def _volume_silent() -> list:
+    """On the floor, and just inside 1.5 times the estimate."""
+    return _volume_diagnostics(15.0, None) + _volume_diagnostics(59.0, 40.0)
+
+
 SILENCE: dict[str, Pair] = {
     "CIF_CELL_TIE_CORRECTED": Pair(
         _cell_tie_fires, _cell_tie_silent, "tests/test_cell_ties.py"),
@@ -1426,6 +1458,10 @@ SILENCE: dict[str, Pair] = {
     "LINEAR_RESTRAINT_STALE": Pair(
         functools.partial(_linear_stale, 0.9), functools.partial(_linear_stale, 1.0),
         "tests/test_linear_restraint.py"),
+    "INDEX_VOLUME_TOO_LARGE": Pair(
+        _volume_large_fires, _volume_silent, "tests/test_indexing_consensus.py"),
+    "INDEX_VOLUME_TOO_SMALL": Pair(
+        _volume_small_fires, _volume_silent, "tests/test_indexing_consensus.py"),
     "LEBAIL_CYCLES_AT_CAP": Pair(
         functools.partial(_lebail_cap, False), _lebail_settled_or_unasked,
         "tests/test_lebail_cycles.py"),

@@ -1902,13 +1902,27 @@ INDEXING_CAVEAT_HELP: dict[str, HelpEntry] = {
         ),
         anchor=_CONFIDENCE_GATE,
     ),
-    "volume_unphysical": HelpEntry(
-        title="Implausible volume",
-        label="implausible volume",
+    "volume_too_small": HelpEntry(
+        title="Cell too small for one atom",
+        label="cell too small for one atom",
         description=(
-            "The cell volume is below the smallest any cell can have, or above the "
-            "envelope the search prunes at for its crystal system. It refutes the "
-            "candidate."
+            "The cell volume is below 15 Å³, the floor every search keeps unless the "
+            "caller lowers it, and smaller than almost any crystal's cell. Check the "
+            "wavelength, which scales every volume by its cube, then the `min_volume` "
+            "you declared. It refutes the candidate."
+        ),
+        anchor=_CONFIDENCE_GATE,
+    ),
+    "volume_too_large": HelpEntry(
+        title="Predicts many more peaks than observed",
+        label="predicts many more peaks than observed",
+        description=(
+            "The cell volume is over 1.5 times Smith's (1977) estimate for its crystal "
+            "system, so the cell predicts many more lines than the pattern shows down "
+            "to the 20th observed line, or the last on a shorter list. The search "
+            "stops at the same bound, so check "
+            "any `max_volume` you declared, and whether weak lines are missing from the "
+            "peak list. It refutes the candidate."
         ),
         anchor=_CONFIDENCE_GATE,
     ),
@@ -3638,14 +3652,27 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "absorption edge, fails every candidate alike. Check those first."
         ),
     ),
-    "INDEX_VOLUME_UNPHYSICAL": HelpEntry(
-        title="Cell volume outside what the data support",
+    "INDEX_VOLUME_TOO_LARGE": HelpEntry(
+        title="The cell predicts many more peaks than observed",
         description=(
-            "The cell volume is either below the exclusion volume of a single atom, or "
-            "well above the envelope that the number of observed lines can support. The "
-            "first is an artefact of the search and describes no lattice. The second is "
-            "a cell larger than the lines can justify. Narrow the maximum volume, or "
+            "The cell volume is over 1.5 times Smith's (1977) estimate for the lines "
+            "observed. A cell that large predicts many more lines than the pattern "
+            "shows down to its 20th line (its last on a shorter list), so the "
+            "candidate is refuted. The search "
+            "stops at the same bound, so a cell this large is reported only under a "
+            "declared `max_volume` above it. Check the peak list for missed weak lines "
+            "first, since each one raises the estimate. Otherwise narrow `max_volume` "
+            "to the envelope `assess_peak_list` supplied, which drops the cell, or "
             "measure more lines."
+        ),
+    ),
+    "INDEX_VOLUME_TOO_SMALL": HelpEntry(
+        title="The cell is too small for one atom",
+        description=(
+            "The cell volume is below 15 Å³, smaller than almost any crystal's cell, "
+            "so the candidate is refuted. The search keeps that floor unless the "
+            "caller lowers `min_volume`. A wrong wavelength scales every volume by its "
+            "cube, so check it first. A high-pressure phase can have a cell this small."
         ),
     ),
     "INDEX_WEAK_LINE_RETRY": HelpEntry(
