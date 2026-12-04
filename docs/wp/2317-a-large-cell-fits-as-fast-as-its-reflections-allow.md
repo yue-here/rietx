@@ -879,9 +879,19 @@ expected, and the indexing acceptance's wall clock did not move.
 - The generators were re-run on the merged tree: `tests/test_gui_help.py` (the help-key
   fixture), `docs/skill/make_api_index.py`, `rietx skill --install . --copy` and
   `wp_index.py`. None changed a file.
+- Main moved 79 commits while those gates ran, among them `refine.py`, `optimize/lm.py` and
+  `crystallography/structure_factor.py`. Merged again at `ec7b8a148` as `54e3254e3`, with no
+  conflict. The generators again changed nothing, and the lint repeated clean.
+  `tests.reader_output` is unchanged against main.
 
-**Measured** (darwin/arm64, worktree `[dev]` venv, cpython 3.12, compiled tier on, at
-`51cfd1aa1`; every suite through `serial.py`).
+**Measured on the final tree** (`54e3254e3`; darwin/arm64, worktree `[dev]` venv, cpython
+3.12, compiled tier on; through `serial.py`).
+- Fast selection: 16 714 passed, 480 skipped, 31 xfailed, 0 failed, in 564 s.
+- Full suite: 17 691 passed, 491 skipped, 49 xfailed, 1 xpassed, 0 failed, in 1966 s. The
+  slow files the PR lists passed with the same counts as below. `test_acceptance_indexing`
+  again passed 43 and skipped 2, the same two budget-guard skips.
+
+**Measured on the first merge** (`51cfd1aa1`, the same venv and platform).
 - Lint as CI runs it: ruff, `ruff format --check examples/tutorials`, Vale (0 errors; no
   warning on the branch's one manual line), `skill_caps`, `skill_surface`, `audit_delta`,
   `rulebook_limits` and `code_references --delta`, all clean.
