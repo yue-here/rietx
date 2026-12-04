@@ -501,6 +501,7 @@ OTHER_RECORD_FIELDS: frozenset[str] = frozenset({
     "rietx.schemas.indexing.LeBailValidation.predicted_but_absent",
     "rietx.schemas.indexing.LeBailValidation.predicted_but_absent_density_in_window",
     "rietx.schemas.indexing.LeBailValidation.predicted_but_absent_excess_in_window",
+    "rietx.schemas.indexing.LeBailValidation.predicted_but_absent_hkl",
     "rietx.schemas.indexing.LeBailValidation.predicted_but_absent_two_theta",
     "rietx.schemas.indexing.LeBailValidation.predicted_but_absent_uncancellable",
     "rietx.schemas.indexing.LeBailValidation.predicted_but_absent_uncancellable_in_window",
