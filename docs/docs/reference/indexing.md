@@ -474,7 +474,7 @@ The middle one is the classic doubled-cell false positive, which is why validati
 | `PawleyValidation.status` | the fit's status; `"failed"` when the fit raised, which is evidence about the cell and not a crash |
 | `PawleyValidation.n_stages` | the stages the fit ran, of the validation plan's four |
 | `PawleyValidation.diagnostics` | findings from the fit; [`INDEX_VALIDATION_FAILED`](diagnostics-indexing.md#index_validation_failed) when it raised |
-| `PawleyValidation.mode` | the decomposition the fit ran: `"pawley"` since 1.11, `"lebail"` on a record written before it or when asked for |
+| `PawleyValidation.mode` | the decomposition the fit ran: `"pawley"` since 1.11, `"lebail"` before it or on request |
 
 The fit holds the cell.
 The candidate is the hypothesis under test, and letting it walk would validate a different cell from the one reported.
@@ -482,10 +482,7 @@ It frees the background, then exactly one peak-position parameter chosen from th
 When the declared instrument's widths disagree with the picked lines', `W` starts from the lines' median FWHM.
 `freeze_profile=True` drops the two width stages and keeps the profile at the peak list's measured width, shared by every candidate, so a wrong cell cannot broaden a neighbour to cover a line it does not explain.
 The fit is single-phase, since a candidate is one lattice.
-The fit is Pawley.
-`validate_by_pawley(mode="lebail")` runs it as a Le Bail fit instead.
-`PawleyValidation.mode` records which fit ran.
-`index_pattern` always runs Pawley.
+The fit is Pawley unless `mode="lebail"` asks for Le Bail.
 One Le Bail pass re-extracts the intensities only between solves, and on the true cells of nine real patterns it left a width on its lower bound for corundum and zircon and up to four times as many observed lines unmatched.
 A Pawley fit refines the intensities in the same solve.
 
