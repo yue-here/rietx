@@ -52,6 +52,9 @@ pytestmark = pytest.mark.xdist_group("distortion-modes")  # the module fixture i
 DATA = Path(__file__).parent / "data"
 P_ = rx.Parameter
 A_CUBIC = 3.9
+#: the cubic edge AMPLIMODES states for LaMnO₃'s parent (Perez-Mato, Orobengoa &
+#: Aroyo 2010 supplementary tables, LaMnO3-Pnma-300K), the default reference
+LAMNO3_PARENT_A = 3.9475
 
 #: The LaMnO₃ Pnma child in the (a+c, 2b, −a+c) setting of Table 13 (p. 576),
 #: with Mn at the parent origin.
@@ -101,7 +104,7 @@ def _perovskite_a_origin(a=A_CUBIC, a_site="La", b_site="Mn"):
 @pytest.fixture(scope="module")
 def lamno3():
     child = structure_from_cif(DATA / "gsas2_bt1_lamno3.cif").phases[0]
-    parent = _perovskite()
+    parent = _perovskite(LAMNO3_PARENT_A)
     return parent, child, D.mode_amplitudes(parent, child, (LAMNO3_P, LAMNO3_ORIGIN))
 
 
@@ -180,10 +183,14 @@ def _label_lamno3(decomposition, b_site=(0.0, 0.0, 0.0)) -> dict[str, object]:
 def test_lamno3_reproduces_table_13(lamno3):
     """Five irreps, each with Table 13's subgroup and mode count, at 0.03 Å.
 
-    Measured 2026-10-13 (Mac): R4+ 1.194, R5+ 0.090, X5+ 0.554, M2+ 0.336,
-    M3+ 0.896 Å against 1.19 / 0.09 / 0.56 / 0.36 / 0.90.  M2+ is the widest
-    gap, 0.024 Å, and the one the strain moves most (0.371 in the child's own
-    metric, which is the wrong one).
+    The 50 K fixture against the 300 K print, at the parent AMPLIMODES states
+    (3.9475 Å).  Measured 2026-12-04 (Mac): R4+ 1.197, R5+ 0.091, X5+ 0.555,
+    M2+ 0.337, M3+ 0.898 Å against 1.19 / 0.09 / 0.56 / 0.36 / 0.90.  M2+ is
+    the widest gap, 0.024 Å (0.026 under the old Γ-average reference, 0.028
+    against a guessed 3.9 Å parent), and the one the strain moves most (0.371
+    in the child's own metric, which is the wrong one).  The 300 K structure
+    itself reproduces the print at its last digit
+    (``test_the_default_reproduces_the_printed_amplitudes_at_their_last_digit``).
     """
     _, _, dec = lamno3
     rows = _label_lamno3(dec)
@@ -217,7 +224,7 @@ def test_lamno3_decomposes_alike_under_either_origin_of_its_parent(lamno3):
     the comparison is made at the p each description needs.
     """
     _, child, dec_b = lamno3
-    parent_a = _perovskite_a_origin()
+    parent_a = _perovskite_a_origin(LAMNO3_PARENT_A)
     dec_a = D.mode_amplitudes(parent_a, child, (LAMNO3_P, LAMNO3_ORIGIN_A_SITE))
     rows_b = _label_lamno3(dec_b)
     rows_a = _label_lamno3(dec_a, b_site=(0.5, 0.5, 0.5))
@@ -504,17 +511,17 @@ def test_batio3_amm2_reproduces_the_printed_decomposition():
 # --------------------------------------------------------------------------
 
 def test_the_reference_metric_is_the_parent_symmetric_part(lamno3):
-    """'average' is Pᵀ·(tr G/3)·P for a cubic parent; 'parent' is the parent's cell."""
+    """'average' is Pᵀ·(tr G/3)·P for a cubic parent; 'parent', the default, is the parent's cell."""
     parent, child, _ = lamno3
     big = np.array(LAMNO3_P, float)
     inv = np.linalg.inv(big)
     a, b, c = (child.cell.a.value, child.cell.b.value, child.cell.c.value)
     in_parent = inv.T @ np.diag([a * a, b * b, c * c]) @ inv
     expected = big.T @ (np.trace(in_parent) / 3 * np.eye(3)) @ big
-    got = D.reference_metric(parent, child, (LAMNO3_P, LAMNO3_ORIGIN))
+    got = D.reference_metric(parent, child, (LAMNO3_P, LAMNO3_ORIGIN), reference="average")
     assert np.max(np.abs(got - expected)) < 1e-12
-    got = D.reference_metric(parent, child, (LAMNO3_P, LAMNO3_ORIGIN), reference="parent")
-    assert np.max(np.abs(got - big.T @ (A_CUBIC ** 2 * np.eye(3)) @ big)) < 1e-12
+    got = D.reference_metric(parent, child, (LAMNO3_P, LAMNO3_ORIGIN))
+    assert np.max(np.abs(got - big.T @ (LAMNO3_PARENT_A ** 2 * np.eye(3)) @ big)) < 1e-12
 
 
 def test_a_parent_cell_that_breaks_its_own_symmetry_is_refused(lamno3):
@@ -522,7 +529,12 @@ def test_a_parent_cell_that_breaks_its_own_symmetry_is_refused(lamno3):
     bad = _perovskite()
     bad = bad.model_copy(update={"cell": _cell(3.9, 3.9, 4.0)})
     with pytest.raises(ValueError, match="REFERENCE_CELL_NOT_PARENT_SYMMETRIC"):
-        D.mode_amplitudes(bad, child, (LAMNO3_P, LAMNO3_ORIGIN), reference="parent")
+        D.mode_amplitudes(bad, child, (LAMNO3_P, LAMNO3_ORIGIN))
+    # within the table's own tie tolerance the group's value is imposed, as the
+    # table imposes it: 3.9 · (1 + 5e-6) states the 3.9 Å parent
+    near = _perovskite().model_copy(update={"cell": _cell(3.9, 3.9, 3.9 * (1 + 5e-6))})
+    assert np.array_equal(D.reference_metric(near, child, (LAMNO3_P, LAMNO3_ORIGIN)),
+                          D.reference_metric(_perovskite(), child, (LAMNO3_P, LAMNO3_ORIGIN)))
 
 
 # --------------------------------------------------------------------------
