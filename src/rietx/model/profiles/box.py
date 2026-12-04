@@ -36,7 +36,10 @@ Each difference is taken without cancellation.  The Lorentzian one is
 arctan p − arctan q with p − q = 2b/Γ > 0, which is
 atan2(2b/Γ, 1 + (4x² − b²)/Γ²) on every branch.  The Gaussian one is
 ½[erf(z₊) − erf(z₋)] across the centre and a difference of erfc in either
-tail, where erf would lose its digits to 1.
+tail, where erf would lose its digits to 1.  Ω_b is even in x, so the two
+tails are one expression in |x|: with z_hi and z_lo the box's far and near
+edges from |x|, the tail is ½[erfc(z_lo) − erfc(z_hi)] and the centre
+½[erf(z_hi) − erf(z_lo)].
 
 **Small boxes take a quadrature.**  The differences divided by b lose digits
 as b → 0, and ∂Ω_b/∂b loses them fastest (a centred box is even in b, so
@@ -64,14 +67,28 @@ arithmetic.
 Every operation is the backend's (``xp``), the branch choices are element-wise
 ``where`` masks, and each branch is fed safe inputs, so the traced backends
 differentiate it as they do the plain profile.
+
+**numpy evaluates one branch per element; the values are the masks'.**  Both
+choices are known before any transcendental is taken.  The small-box switch
+reads Γ and b alone, which are one number per reflection, so a batched call
+sends each row to the closed form or to the quadrature and never to both.
+The Gaussian difference takes erfc on the tail elements and erf on the centre
+ones through the ufuncs' own ``where=``.  Each element sees the expression
+the mask form would have selected for it, on the same operands, so the two
+forms agree bit for bit (``tests/test_monochromator_box.py`` holds them
+``array_equal``).  The mask form stays: it is the traced backends' path, and
+numpy's own wherever the switch is not one value per leading row.
 """
 
 from __future__ import annotations
 
 import math
 
+import numpy as np
+import scipy.special
+
 from ...backend import get_backend
-from .pseudovoigt import _4LN2, pseudo_voigt_derivs
+from .pseudovoigt import _4LN2, pseudo_voigt_basis, pseudo_voigt_derivs
 
 #: Below this many FWHM, a box's mean is the Gauss–Legendre sum instead of the
 #: closed form.  Arithmetic: the closed form's rounding grows as the box
@@ -116,43 +133,148 @@ def _small(gamma, b):
     return b < BOX_SERIES_RATIO * gamma
 
 
-def _cdf_differences(x, gamma, b):
-    """(ΔC_L, ΔC_G): the two components' cumulative functions differenced
-    across the box [x − b/2, x + b/2], each without cancellation."""
+def _on_numpy() -> bool:
+    """Whether the bound backend is numpy, where a mask can be read before
+    the work it selects is done (module docstring)."""
+    return get_backend().name == "numpy"
+
+
+def _gauss_difference(x, gamma, b):
+    """ΔC_G: the Gaussian's cumulative function differenced across the box
+    [x − b/2, x + b/2], without cancellation.
+
+    Folded onto |x| (Ω_b is even in x): erfc at both edges where the whole
+    box lies in one tail, erf at both where it straddles the centre.
+    """
+    xp = get_backend()
+    ax = xp.abs(x)
+    zhi = _GAUSS_Z * (ax + 0.5 * b) / gamma
+    zlo = _GAUSS_Z * (ax - 0.5 * b) / gamma
+    tail = zlo > 0.0
+    if _on_numpy():
+        zhi, zlo = np.broadcast_arrays(zhi, zlo)
+        tail = np.asarray(tail)
+        centre = ~tail
+        near = np.empty(zlo.shape)
+        far = np.empty(zlo.shape)
+        scipy.special.erfc(zlo, out=near, where=tail)
+        scipy.special.erfc(zhi, out=far, where=tail)
+        scipy.special.erf(zhi, out=near, where=centre)
+        scipy.special.erf(zlo, out=far, where=centre)
+        return 0.5 * (near - far)
+    # both branches are evaluated everywhere and selected; each is finite at
+    # every input, so the unselected one carries no NaN into a trace
+    near = xp.where(tail, xp.erfc(zlo), xp.erf(zhi))
+    far = xp.where(tail, xp.erfc(zhi), xp.erf(zlo))
+    return 0.5 * (near - far)
+
+
+def _closed(x, gamma, eta, b):
+    """(Ω_b, ΔC_L, ΔC_G) by the closed form.  ``b`` is nonzero: a caller
+    selecting between branches lifts the small boxes first."""
     xp = get_backend()
     dcl = xp.arctan2(2.0 * b / gamma,
                      1.0 + (4.0 * x * x - b * b) / (gamma * gamma)) / xp.pi
-    zp = _GAUSS_Z * (x + 0.5 * b) / gamma
-    zm = _GAUSS_Z * (x - 0.5 * b) / gamma
-    # each branch is evaluated everywhere and selected; all three are finite
-    # at every input, so the unselected ones carry no NaN into a trace
-    right = 0.5 * (xp.erfc(zm) - xp.erfc(zp))
-    left = 0.5 * (xp.erfc(-zp) - xp.erfc(-zm))
-    centre = 0.5 * (xp.erf(zp) - xp.erf(zm))
-    dcg = xp.where(zm > 0.0, right, xp.where(zp < 0.0, left, centre))
-    return dcl, dcg
+    dcg = _gauss_difference(x, gamma, b)
+    return (eta * dcl + (1.0 - eta) * dcg) / b, dcl, dcg
 
 
-def _closed_inputs(gamma, b):
-    """b with the small boxes lifted to the switch, so the closed form never
-    divides by a zero box on the branch the mask discards."""
-    xp = get_backend()
-    return xp.where(_small(gamma, b), BOX_SERIES_RATIO * gamma, b)
+def _closed_omega(x, gamma, eta, b):
+    return (_closed(x, gamma, eta, b)[0],)
 
 
-def _omega(x, gamma, eta, b):
-    """Ω_b, and the closed form's (ΔC_L, ΔC_G, b_safe) for the partials."""
-    xp = get_backend()
-    bs = _closed_inputs(gamma, b)
-    dcl, dcg = _cdf_differences(x, gamma, bs)
-    closed = (eta * dcl + (1.0 - eta) * dcg) / bs
-    p0 = pseudo_voigt_derivs(x, gamma, eta)[0]
+def _closed_derivs(x, gamma, eta, b):
+    """The closed form's (Ω_b, ∂/∂x, ∂/∂Γ, ∂/∂η, ∂/∂b), from the pseudo-Voigt
+    at the box's two edges (module docstring)."""
+    omega, dcl, dcg = _closed(x, gamma, eta, b)
+    hi = x + 0.5 * b
+    lo = x - 0.5 * b
+    p_hi = pseudo_voigt_basis(hi, gamma, eta)
+    p_lo = pseudo_voigt_basis(lo, gamma, eta)
+    return (omega,
+            (p_hi - p_lo) / b,
+            -(hi * p_hi - lo * p_lo) / (gamma * b),
+            (dcl - dcg) / b,
+            (0.5 * (p_hi + p_lo) - omega) / b)
+
+
+def _series_omega(x, gamma, eta, b):
+    """Ω_b by the Gauss–Legendre sum, as pV(x) plus the weighted node
+    differences, so that b = 0 gives pV exactly."""
+    p0 = pseudo_voigt_basis(x, gamma, eta)
     series = p0
     for t, w in zip(_GL_T, _GL_W, strict=True):
         s = 0.5 * t * b
-        series = series + w * ((pseudo_voigt_derivs(x + s, gamma, eta)[0] - p0)
-                               + (pseudo_voigt_derivs(x - s, gamma, eta)[0] - p0))
-    return xp.where(_small(gamma, b), series, closed), dcl, dcg, bs
+        series = series + w * ((pseudo_voigt_basis(x + s, gamma, eta) - p0)
+                               + (pseudo_voigt_basis(x - s, gamma, eta) - p0))
+    return (series,)
+
+
+def _series_derivs(x, gamma, eta, b):
+    """The quadrature's five: :func:`.pseudovoigt.pseudo_voigt_derivs`'
+    columns summed over the shifted nodes, and ∂/∂b as
+    Σ w_k (t_k/2)·∂pV/∂x(x ± b·t_k/2)."""
+    p0, d0x, d0g, d0e = pseudo_voigt_derivs(x, gamma, eta)
+    series, s_dx, s_dg, s_de = p0, d0x, d0g, d0e
+    s_db = 0.0 * d0x
+    for t, w in zip(_GL_T, _GL_W, strict=True):
+        s = 0.5 * t * b
+        a, ax, ag, ae = pseudo_voigt_derivs(x + s, gamma, eta)
+        c, cx, cg, ce = pseudo_voigt_derivs(x - s, gamma, eta)
+        series = series + w * ((a - p0) + (c - p0))
+        s_dx = s_dx + w * ((ax - d0x) + (cx - d0x))
+        s_dg = s_dg + w * ((ag - d0g) + (cg - d0g))
+        s_de = s_de + w * ((ae - d0e) + (ce - d0e))
+        s_db = s_db + w * (0.5 * t) * (ax - cx)
+    return series, s_dx, s_dg, s_de, s_db
+
+
+def _by_mask(closed, series, x, gamma, eta, b):
+    """Both branches everywhere, selected element-wise: the traced backends'
+    path.  The closed form is fed the small boxes lifted to the switch, so it
+    never divides by a zero box on the elements the mask discards."""
+    xp = get_backend()
+    small = _small(gamma, b)
+    got_c = closed(x, gamma, eta, xp.where(small, BOX_SERIES_RATIO * gamma, b))
+    got_s = series(x, gamma, eta, b)
+    return tuple(xp.where(small, s, c) for s, c in zip(got_s, got_c, strict=True))
+
+
+def _by_rows(closed, series, x, gamma, eta, b):
+    """numpy: each leading row through its own branch only, or ``None`` where
+    the switch is not one value per leading row (module docstring)."""
+    small = np.asarray(_small(gamma, b))
+    if not small.any():
+        return closed(x, gamma, eta, b)
+    if small.all():
+        return series(x, gamma, eta, b)
+    n = small.shape[0]
+    if small.size != n or np.ndim(x) != small.ndim or np.shape(x)[0] != n:
+        return None
+    rows = small.reshape(n)
+
+    def take(a, sel):
+        a = np.asarray(a)
+        return a[sel] if a.ndim and a.shape[0] == n else a
+
+    shape = np.broadcast_shapes(np.shape(x), np.shape(gamma), np.shape(eta),
+                                np.shape(b))
+    out = None
+    for sel, branch in ((~rows, closed), (rows, series)):
+        got = branch(take(x, sel), take(gamma, sel), take(eta, sel), take(b, sel))
+        if out is None:
+            out = tuple(np.empty(shape) for _ in got)
+        for plane, vals in zip(out, got, strict=True):
+            plane[sel] = vals
+    return out
+
+
+def _evaluate(closed, series, x, gamma, eta, b):
+    if _on_numpy():
+        got = _by_rows(closed, series, x, gamma, eta, b)
+        if got is not None:
+            return got
+    return _by_mask(closed, series, x, gamma, eta, b)
 
 
 def pv_box(x, gamma, eta, b):
@@ -162,7 +284,7 @@ def pv_box(x, gamma, eta, b):
     pseudo-Voigt in :func:`.pseudovoigt.pseudo_voigt_basis`' arithmetic,
     exactly.
     """
-    return _omega(x, gamma, eta, b)[0]
+    return _evaluate(_closed_omega, _series_omega, x, gamma, eta, b)[0]
 
 
 def pv_box_basis(x, gamma, eta, b):
@@ -179,32 +301,4 @@ def pv_box_derivs(x, gamma, eta, b):
     shifted nodes, and ∂/∂b there is Σ w_k (t_k/2)·∂pV/∂x(x + b·t_k/2), so the
     partials, like Ω_b, take pV's own at b = 0.
     """
-    xp = get_backend()
-    omega, dcl, dcg, bs = _omega(x, gamma, eta, b)
-    small = _small(gamma, b)
-    # closed form, at the lifted box
-    p_hi, dx_hi, _g_hi, _e_hi = pseudo_voigt_derivs(x + 0.5 * bs, gamma, eta)
-    p_lo, dx_lo, _g_lo, _e_lo = pseudo_voigt_derivs(x - 0.5 * bs, gamma, eta)
-    c_dx = (p_hi - p_lo) / bs
-    c_de = (dcl - dcg) / bs
-    c_dg = -((x + 0.5 * bs) * p_hi - (x - 0.5 * bs) * p_lo) / (gamma * bs)
-    c_omega = (eta * dcl + (1.0 - eta) * dcg) / bs
-    c_db = (0.5 * (p_hi + p_lo) - c_omega) / bs
-    # the quadrature, at the box itself
-    _p0, s_dx, s_dg, s_de = pseudo_voigt_derivs(x, gamma, eta)
-    d0x, d0g, d0e = s_dx, s_dg, s_de
-    s_db = 0.0 * s_dx
-    for t, w in zip(_GL_T, _GL_W, strict=True):
-        s = 0.5 * t * b
-        _a, ax, ag, ae = pseudo_voigt_derivs(x + s, gamma, eta)
-        _c, cx, cg, ce = pseudo_voigt_derivs(x - s, gamma, eta)
-        s_dx = s_dx + w * ((ax - d0x) + (cx - d0x))
-        s_dg = s_dg + w * ((ag - d0g) + (cg - d0g))
-        s_de = s_de + w * ((ae - d0e) + (ce - d0e))
-        s_db = s_db + w * (0.5 * t) * (ax - cx)
-    return (omega,
-            xp.where(small, s_dx, c_dx),
-            xp.where(small, s_dg, c_dg),
-            xp.where(small, s_de, c_de),
-            xp.where(small, s_db, c_db))
-
+    return _evaluate(_closed_derivs, _series_derivs, x, gamma, eta, b)

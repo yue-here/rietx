@@ -24,6 +24,10 @@ from scipy.integrate import quad
 from rietx.model.forward import WINDOW_AREA_TOL, compile_model, window_loss
 from rietx.model.profiles.box import (
     BOX_SERIES_RATIO,
+    _by_mask,
+    _by_rows,
+    _closed_derivs,
+    _series_derivs,
     box_width,
     pv_box,
     pv_box_basis,
@@ -92,6 +96,62 @@ def test_the_small_box_switch_is_continuous(eta):
     for k, bar in ((0, 1e-14), (1, 1e-12), (2, 1e-12), (3, 1e-12), (4, 1e-10)):
         scale = np.max(np.abs(above[k]))
         assert np.max(np.abs(above[k] - below[k])) < bar * scale, k
+
+
+def _mixed_rows(n_rows=60, n_points=121):
+    """Rows on both sides of the small-box switch, zero boxes and rows a part
+    in 1e6 either side of the switch among them, both signs of x and far
+    tails."""
+    rng = np.random.default_rng(2324)
+    gamma = rng.uniform(0.05, 0.9, (n_rows, 1))
+    eta = rng.uniform(0.0, 1.0, (n_rows, 1))
+    b = np.abs(rng.uniform(-0.3, 2.0, (n_rows, 1)))
+    b[::5] = 0.0
+    b[1::5] = BOX_SERIES_RATIO * gamma[1::5] * (1.0 + 1e-6)
+    b[2::5] = BOX_SERIES_RATIO * gamma[2::5] * (1.0 - 1e-6)
+    x = np.linspace(-1.0, 1.0, n_points)[None, :] * (30.0 * gamma + 2.0 * b)
+    return x, gamma, eta, b
+
+
+@pytest.mark.parametrize("fcj_shaped", [False, True])
+def test_one_branch_per_row_is_the_mask_form_bit_for_bit(fcj_shaped):
+    """numpy sends each row of a batched call to its own branch, and each
+    element of the Gaussian difference to erfc or erf, where the traced
+    backends evaluate both and select.  The two forms are ``array_equal`` in
+    Ω_b and all four partials, on the (rows, points) shape of the symmetric
+    rows and the (rows, nodes, points) shape of an FCJ bucket.  The row form
+    is asked for directly as well, so the comparison cannot pass by both
+    sides having taken the mask."""
+    x, gamma, eta, b = _mixed_rows()
+    if fcj_shaped:
+        nodes = np.linspace(-0.2, 0.2, 4)[None, :, None]
+        x, gamma, eta, b = (x[:, None, :] - nodes, gamma[:, :, None],
+                            eta[:, :, None], b[:, :, None])
+    small = (b < BOX_SERIES_RATIO * gamma).ravel()
+    assert small.any() and not small.all()
+    by_rows = _by_rows(_closed_derivs, _series_derivs, x, gamma, eta, b)
+    assert by_rows is not None
+    by_mask = _by_mask(_closed_derivs, _series_derivs, x, gamma, eta, b)
+    got = pv_box_derivs(x, gamma, eta, b)
+    for k in range(5):
+        assert np.array_equal(by_rows[k], by_mask[k]), k
+        assert np.array_equal(got[k], by_mask[k]), k
+        assert np.all(np.isfinite(got[k])), k
+    assert np.array_equal(pv_box(x, gamma, eta, b), by_mask[0])
+
+
+def test_a_switch_that_is_not_per_row_takes_the_mask():
+    """A box width that varies along a row gives the row form nothing to
+    split on: it declines, and the call is the mask form's answer."""
+    x, gamma, eta, _b = _mixed_rows(n_rows=8)
+    b = 0.2 * np.abs(x)
+    small = b < BOX_SERIES_RATIO * gamma
+    assert small.any() and not small.all()
+    assert _by_rows(_closed_derivs, _series_derivs, x, gamma, eta, b) is None
+    want = _by_mask(_closed_derivs, _series_derivs, x, gamma, eta, b)
+    got = pv_box_derivs(x, gamma, eta, b)
+    for k in range(5):
+        assert np.array_equal(got[k], want[k]), k
 
 
 @pytest.mark.parametrize("eta", ETAS)
