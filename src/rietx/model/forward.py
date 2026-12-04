@@ -6466,8 +6466,9 @@ def _lattice_merge_groups(group, cp: CompiledPhase) -> list[list[int]]:
     group's summed intensity, and the column carries that sum.
 
     **A phase whose model can tell the members apart keeps one column per
-    member**, with the overlap restraint of :meth:`CompiledModel.
-    build_pawley_restraint` on them.  In Pawley mode an intensity is drawn as
+    member**, each free; the overlap restraint of :meth:`CompiledModel.
+    build_pawley_restraint` acts on them only where a caller weights it
+    (``PAWLEY_OVERLAP_LAMBDA``, 0 by default since WP-2062).  In Pawley mode an intensity is drawn as
     ``hkl_intensity`` × the line weight (:meth:`CompiledModel.phase_peaks`):
     no Lp, texture, extinction or absorption factor enters, so the members of
     a group differ only where a term reads hkl rather than d or θ.  Three do,
