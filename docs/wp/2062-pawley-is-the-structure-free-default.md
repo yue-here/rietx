@@ -714,6 +714,11 @@ and fluorite, PbSO₄ X-ray (Hill 1992), a synthetic P2₁/c with 13 noise seeds
 - The extinction screen on corundum, FAP, PbSO₄, NAC and the synthetic, at every variant of
   all three: no best class, abstention or top-two order moved. Probe 9 (WP-2011's sweep of
   the indexer's validation fit) re-run: 2 of 75 variant runs moved a count, none a status.
+- The fast selection on `a4259e445` (`-n auto --dist loadgroup -m "not slow"`, through the
+  suite lock): 16 714 passed, 480 skipped, 31 xfailed, 0 failed, 9 min. This session adds
+  and removes no test. The later review commit changed audit text, the probes and this
+  entry; `tests/test_audit_table.py` and `tests/test_docs_consistency.py` passed on it (85
+  passed, 1 skipped).
 
 *Finding: a silent distortion on a pseudo-symmetric cell.* An indexer can offer NAC's cubic
 cell as a monoclinic one with β 90.003°. WP-2011 called that cell a routine shortlist member.
