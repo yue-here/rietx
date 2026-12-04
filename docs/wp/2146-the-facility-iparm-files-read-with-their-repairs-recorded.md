@@ -178,7 +178,7 @@ output, so its wording goes to the maintainer before merge.
       **Ruled: Yue, 2026-12-04: A** (decline in both spellings). A default
       set of function 2, 4 or 5 now keeps the bank's calibration with an
       all-zero profile and a `GSAS_IPARM_PROFILE_DECLINED` warning, numbered
-      or not, as GSAS-II 5.8.4 loads the bank (`GSASIIfiles.py:308-342`).*
+      or not. GSAS-II 5.8.4 refuses neither spelling (`GSASIIfiles.py:308-342`).*
 - [x] (b): read a CTOF whose overrun is trailing zeros, with a diagnostic.
       Every other overrun is still refused. *Done 2026-11-17
       (`GSAS_IPARM_TRAILING_ZEROS_READ`), for the last field of every

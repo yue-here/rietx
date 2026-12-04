@@ -310,6 +310,8 @@ def test_a_default_set_of_a_function_not_evaluated_is_declined_in_both_spellings
     assert declined.where == ["bank 1", "PRCF1" if numbered else "PRCF"]
     assert f"profile function {ptyp}" in declined.message
     assert "calibration is read" in declined.message
+    # only the Ikeda-Carpenter shape moves the peak origin under the calibration
+    assert ("peak origin" in declined.message) == (ptyp == 2)
     assert not [n for n in notes if n.code == "GSAS_IPARM_PROFILE_READ"]
     # the unnumbered spelling is still recorded as read as set 1
     assumed = [n for n in notes if n.code == "GSAS_IPARM_SET_NUMBER_ASSUMED"]

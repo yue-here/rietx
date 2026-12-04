@@ -3228,7 +3228,7 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "A time-of-flight bank can hold several peak-shape sets. Only the default "
             "set is read, so any other set is skipped. A bank with no set at all comes "
             "back with every profile coefficient at zero, and a fit refuses it by name. "
-            "So does a bank whose one set is a peak shape this package does not "
+            "So does a bank whose default set is a peak shape this package does not "
             "compute. "
             "Enter the profile yourself, or read it from another file for the same bank."
         ),

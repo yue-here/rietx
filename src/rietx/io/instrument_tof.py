@@ -88,8 +88,9 @@ the 2004 edition, WP-2146).  Profile functions 2 (Ikeda-Carpenter), 4 and 5 are 
 not evaluated by this package: a default set of one of them is declined
 in either spelling, numbered or not, so the bank keeps its calibration with an
 all-zero profile, which ``compile_tof_model`` refuses by name (Yue,
-2026-12-04: WP-2146, as GSAS-II 5.8.4 loads the bank); a non-default one is
-reported and skipped.  The anisotropic and
+2026-12-04: WP-2146); for function 2 the warning adds that the calibration
+was refined under another peak origin.  GSAS-II 5.8.4 refuses neither
+spelling either.  A non-default set is reported and skipped.  The anisotropic and
 peak-shift coefficients of functions 1 and 3 belong with the microstructure
 machinery, so a non-zero one is refused rather than dropped.  ``CTOF`` is "a
 cutoff factor" (p. 223) and nothing more in the manual: it is read, reported,
@@ -220,6 +221,16 @@ _PRCF_NOT_EVALUATED: dict[int, str] = {
     2: "the Ikeda-Carpenter function (manual p. 145-147)",
     4: "profile function 4 (manual p. 149)",
     5: "profile function 5 (manual p. 155)",
+}
+
+#: What a declined default set leaves the caller to check, beyond the empty
+#: profile: function 2 is a causal shape whose peak origin differs from the
+#: back-to-back pair's, so a calibration refined under it may place a peak
+#: elsewhere under the shape rietx computes.
+_PRCF_CALIBRATION_CAVEAT: dict[int, str] = {
+    2: (" The calibration was refined under the Ikeda-Carpenter shape, whose "
+        "peak origin differs from the back-to-back pair's, so check ZERO and "
+        "DIFC against a standard before trusting peak positions."),
 }
 
 #: Each parsed record's FORTRAN layout as contiguous ``(first, last, name)``
@@ -674,7 +685,8 @@ def _profile(path: Path, bank: int, headers: dict[int, _Record],
                   f"Bank {bank}: its default PRCF set declares profile "
                   f"function {ptyp}, {_PRCF_NOT_EVALUATED[ptyp]}, which this "
                   f"package does not evaluate; the bank's calibration is read "
-                  f"and the profile coefficients are left at zero.",
+                  f"and the profile coefficients are left at zero."
+                  f"{_PRCF_CALIBRATION_CAVEAT.get(ptyp, '')}",
                   where=[f"bank {bank}", key1])
             chosen = ProfileTOF()
             continue
