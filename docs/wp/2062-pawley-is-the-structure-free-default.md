@@ -591,6 +591,15 @@ ruling.
   reads). The evidence and the warning options considered are in the 8th
   session's handover entry. The field's name and seat go to Yue at
   implementation.
+- **2026-12-04 (Yue), direction on the overlap weight**, given on the 7th session's brief,
+  verbatim: "Any pulling against the cell, I think, is quite detrimental. I think what a
+  human might actually do is try to cut the data to below the point where peaks are clearly
+  distinguishable. Is that something that we can implement as a clearly workable heuristic?
+  Alternatively, in the skill somewhere? The other thing to do, I think, is to test this on
+  a range of data of different symmetry levels if you haven't done so already. ... One is
+  the heuristic either implemented programmatically, if there could be clear rules found,
+  or via judgment through the skill, and then more testing on the default". The 9th
+  session's entry answers both halves and carries the refreshed brief.
 
 ## Tasks
 

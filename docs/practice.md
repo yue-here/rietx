@@ -978,6 +978,30 @@ measures 5-8 esd on synthetic cubic data).
 
 No surveyed powder program warns after the fit. Single-crystal practice does, through checkCIF.
 
+### Where the range of a structure-free fit ends
+
+Surveyed 2026-12-04 for WP-2062 (9th session), one agent, sources read where marked. The
+question is whether a written rule says where to cut the upper 2θ limit (or the lower d) of a
+Pawley or Le Bail fit, so that the reflections left are resolved.
+
+| Program or source | What it says about the range | Status |
+|---|---|---|
+| GSAS-II 5.8.4 | `Pawley dmin` defaults to 1.0 Å and is forced to at least the pattern's own d_min (`GSASIIphsGUI.py:2353`, `:12411`); its help says to set it to match the pattern's limits. Reflections outside the limits must not be refined. No advice to cut inside the data | checked (source and help) |
+| TOPAS (Technical Reference v9) | §20.2 (Pawley, Le Bail) says nothing about range; the reflections follow `start_X`/`finish_X`. §24.1.3 deletes the low-d edge of a Pawley `.A` file before charge flipping, since those intensities "are often in error", with the example `D_spacing < 1.134` | checked (manual) |
+| FullProf (manual) | profile matching should start from the low-angle reflections and "progressively increase the angular domain", a route to convergence. No d_min rule | checked (manual) |
+| RIETAN-FP | widen the Le Bail ranges step by step (§11.1) | checked (manual), from this file's earlier survey |
+| McCusker et al. (1999) | collect to the highest useful 2θ; a Le Bail fit on low-angle data alone "may help" a difficult cell refinement, with no cut stated | checked (manual) |
+| Le Bail (2005) | direct methods use F(obs) to about 1 Å; reflections nearer than about 0.5 FWHM may be discarded for structure solution. Not a rule for the fit's range | checked (manual) |
+| Altomare et al. (2007), ITC H §3.4 | indexing uses the first 20-30 lines, since higher-angle positions overlap | checked (manual) |
+| Pawley (1981) | not read; its range advice, if any, is unknown here | not held |
+| DASH, EXPO | about 1.0-1.2 Å resolution for direct methods, extraction over the whole pattern | recall |
+
+No written rule places a cut by how many reflections are resolved. The programs cut in two
+places only. TOPAS drops a Pawley fit's low-d intensities before using them for structure
+solution. FullProf and RIETAN-FP build the range up from low angle as a way to converge, and
+end at the data's end. The cell side is the other way: McCusker et al. ask for the widest
+useful range, since Δd/d = cot θ·Δθ puts the cell's precision in the high-angle lines.
+
 ## Ranking extinction symbols: which fit, and how a weak line is judged
 
 Surveyed 2026-11-05 for WP-2076, from the GSAS-II source and a web search. The paper corpus
