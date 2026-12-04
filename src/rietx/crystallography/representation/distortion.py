@@ -83,7 +83,7 @@ Conventions, each of which a caller can get wrong silently:
    Γ-point polar irrep, and it is exactly flat in the data.  It is removed
    from that irrep's subspace, and a polar child's displacement field is
    shifted to keep the arithmetic centre of the atoms unmoved: "the choice
-   that makes this global translation zero" (Perez-Mato 2010 p. 560;
+   that makes this global translation zero" (Perez-Mato 2010 p. 561;
    Orobengoa 2009 p. 831, YMnO₃).  The unweighted mean is removed for every
    child; for a non-polar one it is zero by symmetry.
    The polar Γ irrep therefore has one mode fewer than AMPLIMODES lists
@@ -128,7 +128,7 @@ References
 ----------
 Perez-Mato, J. M., Orobengoa, D. & Aroyo, M. I. (2010). *Acta Cryst.* A**66**,
 558 — AMPLIMODES's normalisation (eqs. 3–4, p. 560), the amplitude A_τ
-(eqs. 5–7), the polar origin (p. 560), primary and secondary irreps (p. 561),
+(eqs. 5–7), the polar origin (p. 561), primary and secondary irreps (p. 561),
 and the LaMnO₃ decomposition of Table 13, p. 577.
 Orobengoa, D., Capillas, C., Aroyo, M. I. & Perez-Mato, J. M. (2009).
 *J. Appl. Cryst.* **42**, 820 — eq. (9), the Å unit and the primitive-cell
@@ -871,7 +871,7 @@ def mode_amplitudes(parent, child, transform, *, reference: str = "parent",
     The child's atoms are paired one to one with the parent's images in the
     child cell (same element, nearest in the reference metric, at most
     ``tolerance`` Å apart), the mean displacement is removed (the polar
-    origin of Perez-Mato et al. 2010 p. 560), and the field is projected on
+    origin of Perez-Mato et al. 2010 p. 561), and the field is projected on
     :func:`distortion_basis`'s modes.  A_τ is the norm of each projection
     over the child's primitive cell (eqs. 5–7), so Σ A_τ² equals the field's
     own squared norm and no A_τ depends on the basis inside its irrep.
