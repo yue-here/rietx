@@ -959,6 +959,25 @@ No program surveyed acts on a near overlap by default, except two:
 
 FullProf's one-FWHM cluster rule acts on output alone.
 
+### A cell more symmetric than its space group, after the fit
+
+Surveyed 2026-12-04 for WP-2062 (8th session). The case is a structure-free fit of a cell
+whose lattice has higher symmetry than the space group it was fitted in. There the extra
+intensity parameters are undetermined at the symmetric metric and become free once the cell
+distorts. A distortion therefore looks significant on noise alone (WP-2062's 8th entry
+measures 5-8 esd on synthetic cubic data).
+
+| Program or source | What it does | Status |
+|---|---|---|
+| rietx | nothing after the fit; `indexing.reduce.bravais_screen` judges lattice symmetry for the indexer only | checked (source) |
+| GSAS-II 5.8.4 | a supergroup search through the Bilbao server's PSEUDO program (Capillas et al. 2011, *Z. Kristallogr.* 226, 186), offered as a phase menu action and never run after a fit (`GSASIIphsGUI.OnSuperSearch`) | checked (source) |
+| TOPAS, FullProf | no warning after a Pawley or Le Bail fit known | recall, not checked |
+| Indexing programs (DICVOL and others) | search the highest symmetry first | recall |
+| PLATON ADDSYM, in checkCIF | flags missed symmetry in a refined single-crystal structure as an alert (after Le Page's MISSYM) | recall; not held |
+| Davies (1977, *Biometrika* 64, 247; 1987, 74, 33) | when nuisance parameters exist only under the alternative, the usual esd and likelihood-ratio test overstate significance | recall; not held |
+
+No surveyed powder program warns after the fit. Single-crystal practice does, through checkCIF.
+
 ## Ranking extinction symbols: which fit, and how a weak line is judged
 
 Surveyed 2026-11-05 for WP-2076, from the GSAS-II source and a web search. The paper corpus

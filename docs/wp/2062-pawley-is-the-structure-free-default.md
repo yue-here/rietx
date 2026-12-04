@@ -1,6 +1,6 @@
 # WP-2062 — Pawley is the structure-free default
 
-Milestone: unscheduled · Status: 🔄 2026-12-04 — every site moved to Pawley (A2 in PR #1958); the three constants re-measured (PR #2014), two wait on Yue; the rename and the pseudo-symmetric task remain
+Milestone: unscheduled · Status: 🔄 2026-12-04 — every site moved to Pawley (A2 in PR #1958); the three constants re-measured (PR #2014), two wait on Yue; the pseudo-symmetric distortion explained, its warning waits on Yue; the rename remains
 Track: What fires, and what stays silent
 Depends on: 2011 (the indexer's validation, built provisionally as Pawley); 2311 (the unit dependence, its first bug task); 1910 soft (the extinction screen's fits)
 Priority: P2 2026-11-26 — WP-2311 fixed the unit dependence and left decision 0 standing, so its remaining bug tasks come next; A1 already sends every `index_pattern` user through Pawley
@@ -651,7 +651,11 @@ ruling.
 - [ ] A pseudo-symmetric cell fitted by restrained Pawley lands a distortion
       the data do not support, and nothing at warning level says so (7th
       session's entry, § Finding). Find the mechanism, then decide what
-      should fire.
+      should fire. *(2026-12-04, 8th session: the mechanism is found. The
+      monoclinic description's extra intensity columns become free only
+      when the cell distorts, so noise alone buys a 5-8 esd distortion and
+      real misfit a larger one. What should fire waits on Yue: a warning
+      from the lattice-symmetry screen at 0.5° is the lean.)*
 
 ## Acceptance
 
@@ -673,6 +677,143 @@ green, and no ranking or class decision on the acceptance suites lost.
   issue #740, WP-1910, WP-1953 (large Pawley stages), WP-2011.
 
 ## Handover log
+
+### 2026-12-04 (8th session) — why restrained Pawley distorts a pseudo-symmetric cell
+
+The 7th session found that NAC's cubic cell, described as monoclinic, lands β 0.065° from
+90° at 14.6 esd under the default Pawley fit, with no warning. The mechanism is now measured.
+Describing the cubic cell as monoclinic turns each cubic peak into several monoclinic
+reflections that coincide exactly at β = 90° and a = c, each with its own intensity
+parameter. At that point the pattern cannot tell how a peak's intensity is shared among them.
+Any distortion separates them and hands the fit those shares as free parameters, so the fit
+gains from distorting even where there is nothing to find. On data the cubic model fits
+exactly, noise alone gives two mirror minima at β = 90 ± 0.0028°, each reported at 5-8 esd.
+On the real pattern the spare reflections also fit the profile misfit and the CaF₂ impurity,
+and the distortion grows to 0.065°. Le Bail escapes because its intensities are not
+least-squares parameters. No code changed. A warning that would fire is a decision for Yue
+(§ Decision for Yue). PR to follow.
+
+*Done.* The probe `docs/wp/2062-probe/pseudo_cell.py` (nine commands, one per reading below;
+it reuses `tier3_constants.py`'s cases and variant patch), the practice survey in
+`docs/practice.md` § A cell more symmetric than its space group, and this entry. The task stays
+open: its first half (the mechanism) is answered, its second (what fires) waits on Yue.
+
+*Measured* (`[dev]`, darwin/arm64, a machine shared with other runners; every fit is the GUI
+Adopt's Pawley fit unless named; "esd from 90" is (β − 90°)/esd(β)). The cubic Pawley fit has
+52 intensity columns and the monoclinic description 1328.
+- *Noise alone makes the distortion* (the `synthetic`, `starts`, `noise` and `hold` commands).
+  The data are the cubic Pawley fit's own curve plus Gaussian noise at the data's σ, so the
+  cubic model is exact. Seeds 1-3 land β 90.0028(5), 90.0036(5) and 90.0029(6): +5.1, +8.2
+  and +5.1 esd from 90, with a − c at ±5 to ±7.5 esd. Starts at 90.010 and 90.030 land the
+  same 90.0028(5); a start at 90.000 lands the mirror, 89.9974(5), −4.8 esd. With no noise,
+  the fit from 90.010 returns β 90.000000 and a = b = c to 1e-6 Å, and `FLAT_DIRECTION`
+  fires. At 0.1 σ of noise it lands 89.99933(21), −3.3 esd. The distortion shrinks with the
+  noise, but its significance stays at 3-8 esd. The χ² profile agrees: holding β at 90.000
+  costs Δχ² ≈ 14.5 against the free fit (χ²_red 1.04623 against 1.04552, N − P ≈ 20 660), a
+  likelihood-ratio reading of about 3.8 σ for a parameter whose truth is 90. Le Bail on the
+  same three data sets lands 0.07-1.05 esd from 90, with `FLAT_DIRECTION` and
+  `HIGH_CORRELATION` firing.
+- *The restraint makes that minimum look sharp* (`lam`). With the overlap restraint at weight
+  1e-4 (groups kept), synthetic seed 1 lands 90.0115(53): an esd ten times wider, 2.2 esd from
+  90. On the real pattern the weight does not matter: 0.1, 1 and 10 land 12.6-18.7 esd (7th
+  session).
+- *On the real pattern the spare reflections fit real misfit* (`multiplets`, `caf2`). At β
+  90.065° the 50 allowed cubic multiplets in range are split across a median 3.8 FWHM (largest
+  5.3); 48 of them span more than one FWHM. The intensity centroid of every multiplet stays on
+  the cubic position (weighted mean −0.004 FWHM). The largest member carries a median 57 % of
+  its multiplet, and several carry 99 %. So the fitted cell does not resolve split peaks. It
+  parks one member on each observed peak and uses the others on tails and shoulders. The cubic
+  fit's χ²_red is 26.2 and the distorted fit's 24.5. With CaF₂ added as a second Pawley phase,
+  β lands 90.049(9), 5.3 esd, and a − c 3.3 esd; nothing at warning level fires.
+- *The stage order finds the deeper minimum; it does not make it* (`stages`, `warm`). The
+  cell stage runs at the seeded widths (U = V = Y = 0, against the cubic fit's U 0.0011 and
+  Y 0.0052). β reaches 90.0653(46), +14.2 esd, at the end of that stage and keeps it. Started
+  from the cubic fit's converged instrument, the fit lands 90.0105(33), +3.2 esd, from β
+  90.003, and 89.9891(35), −3.1 esd, from 90.000, with `HIGH_CORRELATION` (and
+  `FLAT_DIRECTION` from 90.000). Those two end at χ²_red 25.18 and 25.13, above the cold fit's
+  24.50, so the cold fit's 0.065° is the deeper minimum on this pattern.
+- *A lattice-symmetry screen separates the cases* (inline, on fitted cells from the 7th
+  session's `fit_*.jsonl`). `indexing.reduce.bravais_screen` at its tightest angular tolerance
+  (0.5°) calls the distorted NAC cell cubic. It returns the declared system for FAP, PbSO₄,
+  corundum, zircon, the synthetic P2₁/c, fluorite and cubic NAC, and for two real monoclinic
+  cells near 90° held in `tests/data/` (bethanechol, β 93.84°; perhydropyrene, β 92.02°). At
+  its loosest tolerance (3°) it calls perhydropyrene orthorhombic.
+- Not explained: Le Bail started from the cubic Pawley fit's instrument lands χ²_red 224
+  (Rwp 0.39), where the cubic cell's cold Le Bail fit lands 29.5. Recorded here for whoever next fits Le Bail from a warm
+  instrument; it does not bear on the mechanism.
+
+*Gotchas.* χ² comparisons on this cell rank minima of one landscape. They are evidence about
+the mechanism, never about a correction (Rules 1 and 4). The held-β fits on the real pattern
+landed in different minima from the free fits (β held at 90.065 gave χ²_red 26.16 against the
+free fit's 24.50 at the same β), so they are not a profile and are left out above.
+
+*Bearing on decision 1 of the 7th session (the overlap weight).* One argument for 0.1 was that
+the pseudo-symmetric fit warns at 0.1 and is silent at 1. The warning at 0.1 is
+`FLAT_DIRECTION` or `HIGH_CORRELATION`, which fire on some starts and not others here, and the
+distortion at 0.1 is still 12.6 esd. Neither weight fixes the case, so it should not weigh in
+that decision.
+
+*Decision for Yue.* One item, a full brief.
+
+*The decision.* Whether a structure-free fit should warn when its refined cell's lattice has
+higher symmetry than its space group declares, and at what tolerance. It comes to you because
+it adds a warning to default fits, names a new diagnostic code, and sets a warning's
+threshold (ruled 2026-11-22, WP-2238).
+
+*Why it matters.* A user who adopts a lower-symmetry cell from the indexer's shortlist, or
+types one, gets a Pawley fit. If the true lattice is more symmetric, that fit reports a
+distortion (here β 90.065(4)°, 14.6 esd from 90°) with only info codes beside it. The user
+would read it as a measured symmetry lowering. Since WP-2062 every structure-free fit rietx
+runs is Pawley, so this reaches every Adopt and typed cell. The cause is in the method
+(above), so no value of the two restraint constants removes it. Importance: moderate.
+
+*Aim.* Rule 1's third kind and the report's "never a confident wrong singleton": a fit whose
+answer the data cannot separate from a more symmetric one says so, for anyone fitting a cell
+structure-free.
+
+*Options.* Dropped: refitting the higher-symmetry cell and ranking the two, because nothing
+can rank them (noise alone favours the distortion, and an Rwp comparison is barred); and
+changing the plan's stage order, which moves every Pawley fit's pinned numbers and still lands
+±3 esd here.
+- *Do nothing.* The 14.6-esd distortion stays silent. Costs nothing. Reversible.
+- *Warn at 0.5°.* After a Pawley or Le Bail fit, run the indexer's lattice-symmetry screen
+  on the refined cell at its tightest tolerance (0.5°). Where it finds a higher system than
+  the space group's, emit a warning with the departure (β − 90° in degrees, the length
+  differences in Å) and the higher lattice, and suggest fitting that cell too. A report and a
+  stop (Rule 1's third kind). Measured: fires on the distorted NAC cell, silent on the seven
+  genuine cases and both real monoclinic cells above. It would also fire on a genuinely
+  monoclinic cell with β within 0.5° of 90°, where the data may well resolve the split; there
+  it costs one comparison fit. Reuses an audited tolerance, so no new constant. Not
+  implemented, so whether it moves a pinned test is not measured. Reversible.
+- *Warn at 3°* (the screen's loosest tolerance). Also fires on perhydropyrene, a real
+  monoclinic cell at β 92°. Measured. Reversible.
+
+*Practice.* In single-crystal work, a check for missed symmetry on a refined cell is
+established: PLATON's ADDSYM (after Le Page's MISSYM) runs inside checkCIF and raises an alert
+(recall; neither paper is held here). For powders, GSAS-II offers a supergroup search through
+the Bilbao server's PSEUDO program (Capillas et al. 2011, *Z. Kristallogr.* 226, 186) as a
+menu action, never after a fit (checked: `GSASIIphsGUI.OnSuperSearch`, GSAS-II 5.8.4).
+Indexing programs search the highest symmetry first (recall). I know of no warning in TOPAS
+or FullProf after a Pawley or Le Bail fit (recall, not checked). The statistics are Davies
+(1977, *Biometrika* 64, 247; 1987, 74, 33): when nuisance parameters exist only under the
+alternative, the usual esd and likelihood-ratio test overstate significance (recall, not held
+here). Pawley (1981) is not held either. A warning at the fit departs from powder practice by
+acting where the programs leave it to the user; it follows single-crystal practice.
+
+*Recommendation.* Lean towards warning at 0.5°. The crux is a value judgement: whether a
+warning that also fires on a genuine sub-0.5° distortion is worth catching the false one. A
+false alarm costs one comparison fit and states something true (the metric is within 0.5° of
+a higher lattice). A miss leaves a fabricated 14-esd distortion unflagged. 3° loses on the
+crux, since it fires on an ordinary monoclinic cell. What would flip the lean: a common class
+of samples routinely fitted structure-free with a real β within 0.5° of 90°, such as some
+pseudo-cubic perovskites. There a test of whether the data resolve the split would be needed
+instead, and no such test is designed.
+
+*Next*, in order:
+1. Yue's rulings: this item, and the 7th session's two (the overlap weight and width).
+2. If the warning is ruled in: implement it in the structure-free branch of the report, with
+   its audit row, help entry and skill row, and send the row to the generality review.
+3. The rename (decision 3), unchanged.
 
 ### 2026-12-04 (7th session) — the three tier-3 Pawley constants re-measured where users now reach them
 
