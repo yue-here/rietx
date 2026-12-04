@@ -3293,6 +3293,49 @@ ROWS: tuple[Row, ...] = (
                  "for a run, and its user's next run is this re-solve (docs/practice.md § Room "
                  "for a peak to move inside its window)."),
         approved="2026-11-27"),
+    Row("rietx.schemas.results.StageResult.pawley_regrouped", "action", tier=3, ambiguity=1,
+        evidence=("the count of Pawley columns whose overlap group or data flag the stage's "
+                  "first solve moved (refine._pawley_relayout: forward.pawley_layout_at at the "
+                  "stage's compile values against its answer, one reading of the peaks for "
+                  "both, so no tolerance enters), on the last stage of a Pawley-mode fit; a "
+                  "positive count compiles the stage again at its answer and solves it once "
+                  "more, as StageResult.window_refit_loss's re-solve does; written by both of "
+                  "Refinement's stage runners, None where nothing re-solved.  Measured "
+                  "2026-11-30: on the user's 41 deg Pawley fit the Stephens stage stopped on "
+                  "slow_descent under groups from its start's widths, and the restraint "
+                  "rebuilt at its answer read 14x the one it solved under while the data "
+                  "block read the same to 0.3 %; one regrouped solve reached 0.92 of its "
+                  "Rwp, below TOPAS's on that pattern, and the same solve on the start's "
+                  "groups reached 0.999 (the gain is the grouping alone), at 557 evaluations "
+                  "against 157 before the cone-crawl fix, ending at the stage's cap on the "
+                  "cone's slow tail.  On the "
+                  "other five contributor Stephens fits from the same start it moved Rwp "
+                  "by 0.995-1.018x and the stage by 1.0-4.1x evaluations.  On the public "
+                  "stand-in (Nb18W16O93, COD 2107344, a synthetic anisotropic strain, "
+                  "tests/test_large_cell_refinement.py) over 10 seeds and strain shapes "
+                  "the strain widths' rms error against the truth fell in 8 (mean 7.2 % "
+                  "against 9.5 %), GoF fell in all 10, the cell stayed within 1.7 esd "
+                  "either way, at 2 more evaluations; it fired in none of 80 stages of "
+                  "tests/test_pawley.py and tests/test_extinction_symbol.py.  Re-measured "
+                  "2026-12-02 after the cone-crawl fix (PR #1944): on the user's 41 deg fit "
+                  "the stage took 43 evaluations against the base's 31 and reached 0.917 "
+                  "of its Rwp; over the six contributor fits it cost 1.3-1.7x the base's "
+                  "wall clock (1.5x on that fit), and the stand-in's strain error fell in "
+                  "9 of 10 seeds (mean 6.8 % against 9.6 %)"),
+        grounds=("Ruled by the maintainer 2026-12-02 (WP-2317 R10, option A): parity with "
+                 "the other programs, none of which was found solving under a width-based "
+                 "grouping frozen at a stage's start, over the 1.2x cost bar it misses on "
+                 "the user's fit (1.5x).  R7 "
+                 "(2026-11-27) re-solves a stage once on windows built at its answer, and this "
+                 "extends that to the overlap groups, which the compile also freezes from the "
+                 "start's peaks (forward._overlap_groups).  Kind 1 as self-consistency: an "
+                 "answer solved under groups that no longer meet the restraint's own 0.5 FWHM "
+                 "definition.  The grouping rule itself stays rietx's own.  Practice: RIETAN-FP's "
+                 "hybrid step sets |F|^2 equal within RWID x FWHM, and whether it regroups as "
+                 "the widths move is not checked; GSAS-II ties only pairs whose d agree within "
+                 "1e-4 (GetPawleyConstr), which no width moves; TOPAS has no automatic rule "
+                 "(docs/practice.md § Structure-free fitting)."),
+        approved="2026-12-02"),
     Row("rietx.schemas.results.StageResult.window_area_tol", "action", tier=2, ambiguity=1,
         evidence=("the record of the closing stage PlanSpec:closing_window_tol runs (that "
                   "row's evidence: BGMN's closing run by default), written by both stage "
@@ -3376,6 +3419,21 @@ ROWS: tuple[Row, ...] = (
                   "alternatives live in the field's help entry. The summary prints one line naming "
                   "the largest gaps and the field (2003-batch/batch.md, C5 q1, ruled by the "
                   "maintainer 2026-11-03)")),
+    Row("rietx.schemas.sequential.SeriesResult.direction_costs", "action", tier=1, ambiguity=3,
+        evidence=("arithmetic: under direction='both', every pattern both chains fitted, paired "
+                  "by label, with each chain's S_y = chi2*max(N-P,1) read back from its "
+                  "SeriesEntry.statistics (the inverse of compute_statistics), forward minus "
+                  "backward and that gap over the lower S_y, None where either chain has no "
+                  "statistics or the two counted different n_points, which chain is lower in "
+                  "words, both free-parameter counts and both kept rungs; largest relative gap "
+                  "first and no threshold (sequential.py _direction_costs). It picks no chain: "
+                  "the automatic pick (option 2) is deferred to be ruled with #1402's B2. "
+                  "Measured (WP-1453 task 1): the two passes sat in opposite basins at 36 "
+                  "pattern pairs of 168 and the lower S_y was the true basin at all 36, while "
+                  "at 132 both passes shared one wrong basin at equal cost, so the row says "
+                  "which fit is lower and never which is right. The summary prints one line "
+                  "naming the largest gap and the field (WP-1453 option 1, ruled by the "
+                  "maintainer 2026-11-21 on PR #1594)")),
     Row("rietx.schemas.sequential.SeriesResult.relative_paths", "action", tier=1,
         ambiguity=1,
         evidence=("arithmetic: a coordinate DOF measured from where its fit began, or a "
@@ -4225,6 +4283,10 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.crystallography.stephens._DEG_PER_RAD", "constant", tier=1, value=57.29577951308232,
         evidence=('arithmetic: 180/pi, the radian-to-degree conversion of the Stephens strain '
                   'width (stephens.py:98)')),
+    Row("rietx.crystallography.structure_factor._SITE_BLOCK_ELEMENTS", "constant", tier='invariant', value=524288,
+        evidence=('answer-invariant: a memory budget that only partitions the sites into blocks of '
+                  'orbit images; tests/test_site_block.py::test_a_one_site_block_changes_no_bit '
+                  'holds one-site blocks to the same structure factor and gradients, to the bit')),
     Row("rietx.crystallography.superspace.generation.N_BRAVAIS_CLASSES_D1", "constant", tier=2, value=24,
         evidence=('published count: de Wolff, Janssen & Janner (1981) Acta Cryst. A37, 625, '
                   'section 4, and Stokes (2011) p. 49: 24 (3+1)D Bravais classes; '
@@ -4730,6 +4792,10 @@ ROWS: tuple[Row, ...] = (
         evidence=("published: Abramowitz & Stegun (1964) NBS AMS 55 eqs 9.8.1-9.8.4, the closest TOPAS spelling of e^(-x)(I0 + I1), which has no Bessel function; within 3.6e-8 of i0e + i1e (tests/test_topas_whole_input.py::test_the_written_laue_factor_is_within_its_stated_bound)")),
     Row("rietx.io.projects.topas_input._LAUE_SPELLING_REL", "constant", tier="invariant", value=3.6e-08,
         evidence=("a measured bound quoted in the file's head note; it decides nothing (tests/test_topas_whole_input.py::test_the_written_laue_factor_is_within_its_stated_bound)")),
+    Row("rietx.io.projects.topas_input._SABINE_NEUTRON", "constant", tier=1, value=0.01,
+        evidence=("physics: (1 fm in A)^2 x 1e8 A^2/um^2 = 1e-10 x 1e8, for a neutron |F|^2 in fm^2; "
+                  "the writer restates rietx's model.extinction._NEUTRON_XPOL so TOPAS computes "
+                  "rietx's extinction")),
     Row("rietx.io.projects.topas_input._SABINE_XPOL", "constant", tier=2, value=0.079411,
         evidence=("GSAS-II's own Sabine polarisation prefactor, 0.079411, named as such in "
                   'model/extinction.py:77 (Sabine, Von Dreele & Jorgensen 1988, Acta Cryst. A44, '
@@ -4875,6 +4941,11 @@ ROWS: tuple[Row, ...] = (
                   "rounds to 1 either way, so no selected value moves; it only sets the slope "
                   "at x = 0 to -1/2, where numpy would read 0/0 and jax and torch +1/2 (WP-2044); "
                   "tests/test_extinction.py::test_laue_shift_never_moves_a_value_that_is_actually_selected")),
+    Row("rietx.model.extinction._NEUTRON_XPOL", "constant", tier=1, value=0.01,
+        evidence=("physics: Sabine's x = (K N_c lambda F D)^2 (Sabine 1988, Acta Cryst. A44, 368, "
+                  "p. 371; Sabine, Von Dreele & Jorgensen 1988, Acta Cryst. A44, 374, eq. 6) with F "
+                  "in fm (1e-5 A) and ext = (KD)^2 in um^2 (1e8 A^2) gives 1e-10 x 1e8 = 0.01; no "
+                  "polarisation factor for neutrons (tests/test_extinction.py)")),
     Row("rietx.model.extinction._XPOL", "constant", tier=1, value=0.079411,
         evidence=("physics: (r_e x 1e4 A/um)^2 with r_e = 2.818 fm is 0.079411; GSAS-II 5.8.4 "
                   "GSASIIstrMath.GetPwdrExt uses the same value (checked)")),
@@ -6003,18 +6074,21 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.optimize.lm._CURVATURE_STEP", "constant", tier=1, value=0.0001220703125,
         evidence=("arithmetic: eps^(1/4) balances the difference's truncation (h^2 S''''/12) "
                   "against its rounding (4uS/h^2) (docstring)")),
-    Row("rietx.optimize.lm._BLOCK_PASSES", "constant", tier=1, value=4,
+    Row("rietx.optimize.lm._BLOCK_PASSES", "constant", tier=1, value=16,
         evidence=("arithmetic: it chooses which route computes the constrained step. A settled "
                   "pass is certified by an exact read of the eliminated block's optimality "
-                  "conditions, or, where a sign fails, by the projected CG's same active set "
-                  "accepted only within lm._POLISH_FEASIBLE/_POLISH_STATIONARY; an unsettled "
-                  "one takes the dense route, bit for bit "
+                  "conditions, or, where a sign fails by a rounding, by the projected CG's same "
+                  "active set accepted only within lm._POLISH_FEASIBLE/_POLISH_STATIONARY; an "
+                  "unsettled one takes the dense route, bit for bit "
                   "(test_an_unsettled_block_step_is_the_dense_step_bit_for_bit). The two routes "
                   "agree to rounding, not to the bit: WP-2315, on a user's Stephens Pawley fit "
                   "(742 and 1 655 columns, macOS arm64), eight captured steps agreed to "
-                  "1.2e-14-2.8e-11 of the step and refits to 3e-5 esd; all 746 constrained "
-                  "steps of four fits settled, none fell back, and the captured steps took at "
-                  "most two passes")),
+                  "1.2e-14-2.8e-11 of the step and refits to 3e-5 esd. The cap is a cost "
+                  "bound: a pass that takes the flipped guess is one sparse factorisation "
+                  "(0.05-0.08 s at 1 655 columns), one handed to the projected CG walks 4-12 "
+                  "more, and the dense route costs 3.7-4.6 s there. Since the next guess reads the failed signs "
+                  "(6th session) the 54 constrained steps of two such fits took 2-7 passes, "
+                  "none fell back, and 12 captured steps were bit-identical to the CG re-check's")),
     Row("rietx.optimize.lm._EIGEN_CUT_PER_ROW", "constant", tier=1, value=2.220446049250313e-16,
         evidence=("numerical floor: eps*m, the rounding error of one inner product over m terms "
                   "(Higham 2002 §3.1; docstring)")),
@@ -6138,8 +6212,11 @@ ROWS: tuple[Row, ...] = (
                   "crossed a row, worst row -7e-13; synthetic only; second pass owed (refits of "
                   "three families on either side). Second use (WP-2315): lm._block_step's "
                   "re-check accepts a free variable outside its box by at most this times "
-                  "max(|s_R|, 1); the failures it rejects measured 1e2-1e7 outside, and the "
-                  "accepted breaches were not measured"),
+                  "max(|s_R|, 1); the failures it rejected measured 1e2-1e7 outside, and the "
+                  "accepted breaches were not measured. Third use (WP-2315, 6th session): a "
+                  "failure past this bound takes the flipped-sign next guess instead of the "
+                  "CG, which moves cost only; on the 54 constrained calls of a user's Stephens "
+                  "Pawley fit at two ranges no failure fell inside it"),
         grounds=("A solver-path switch no refiner has a view on; kept at tier 3 until refits of "
                  "three families on either side give one answer (B10, ruled 2026-10-19)."),
         approved="2026-10-19"),
@@ -6148,8 +6225,11 @@ ROWS: tuple[Row, ...] = (
                   "decades inside; synthetic only; second pass owed (refits of three families on "
                   "either side). Second use (WP-2315): lm._block_step's re-check accepts a held "
                   "variable's gradient into its box by at most this times the larger of |g_R| "
-                  "and |H_R s|; the failures it rejects measured 1e-3 of |g|, and the accepted "
-                  "breaches were not measured"),
+                  "and |H_R s|; the failures it rejected measured 1e-3 of |g|, and the accepted "
+                  "breaches were not measured. Third use (WP-2315, 6th session): a failure "
+                  "past this bound takes the flipped-sign next guess instead of the CG, which "
+                  "moves cost only; on the 54 constrained calls of a user's Stephens Pawley "
+                  "fit at two ranges no failure fell inside it"),
         grounds=("A solver-path switch no refiner has a view on; kept at tier 3 until refits of "
                  "three families on either side give one answer (B10, ruled 2026-10-19)."),
         approved="2026-10-19"),
@@ -8768,7 +8848,7 @@ ROWS: tuple[Row, ...] = (
                   'write into the file, and ranks none (symmetry.py:1436-1438)')),
     Row("SPECIES_FALLBACK_NEUTRAL.suggestion", "suggestion", value=1),
     Row("SPECIMEN_ABSORPTION_TOF.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
-        evidence=("arithmetic: nothing to do, and names the two declared inputs the "
+        evidence=("arithmetic: names the two declared inputs the "
                   "correction reads (geometry.capillary_radius_mm, packing_fraction); "
                   "moves nothing")),
     Row("STAGE_FREED_NOTHING.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
