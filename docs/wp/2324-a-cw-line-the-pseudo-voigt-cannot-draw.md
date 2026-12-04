@@ -1,6 +1,6 @@
 # WP-2324 — A constant-wavelength line the pseudo-Voigt cannot draw: a flat top and an empirical asymmetry, measured first and refined only on a standard
 
-Milestone: unscheduled · Status: ⬜
+Milestone: unscheduled · Status: 🔄 2026-12-04 — the box term's machinery is in review; the code, the lock, the CW calibration plan and the Bérar–Baldinozzi term remain
 Track: The specimen is not an angle, and the neutron follow-through
 Depends on: 2056 soft (its diagnostic, in PR #1493, is the low-angle half's first rung)
 Priority: P3 2026-12-01 — a workaround covers it: the misfit shows in the residual and the asymmetry is held at 0 by protocol; no number is silently wrong that a held term would fix, and the cost to coordinates is unmeasured
@@ -88,14 +88,19 @@ measurement of an instrument's true line shape is held.
 - [ ] Decide with the maintainer, before the terms: the width law (absolute b = β(tan θ − t₀),
       or a fraction of the Gaussian FWHM); box only, or box and doublet ranked in the
       calibration fit; and the sample-fit lock (raise with a named override, or raise with
-      none). Record each as `Decided YYYY-MM-DD`.
-- [ ] The box term: closed form, analytic derivatives, a `test_cross_backend.py` config,
-      `help.py` entries, the Theory tab's equation; bit-identical at b = 0.
+      none). Record each as `Decided YYYY-MM-DD`. *Proposed 2026-12-04, not decided:* see
+      the handover entry of that date.
+- [x] The box term: closed form, analytic derivatives, a `test_cross_backend.py` config,
+      `help.py` entries, the Theory tab's equation; bit-identical at b = 0. (2026-12-04:
+      `model/profiles/box.py`, `ProfileTCHZ.box_a`/`box_b`, config `families_box`,
+      theory § Monochromator box; no lock, no code, no plan — see the handover.)
 - [ ] A constant-wavelength neutron calibration plan beside `lab_calibrate`.
 - [ ] The Bérar–Baldinozzi term (#1499 item 1), the same gates as the box, P = 0 bit-identical.
 - [ ] After #1493 merges: structured fields on `LOW_ANGLE_ASYMMETRY_UNCALIBRATED` (#1499 item 2).
 - [ ] Tests: off-state bit-identity; closed forms against numerical convolution; analytic
-      Jacobian against finite differences; freeing a term on a sample fit raises.
+      Jacobian against finite differences; freeing a term on a sample fit raises. (The
+      box's first three are in `tests/test_monochromator_box.py`, 2026-12-04; the
+      sample-fit refusal waits for the lock decision.)
 - [ ] Skill: the code's row in `references/diagnostics.md` and a routing line for the
       calibration route; say at handover if none is needed.
 
@@ -120,3 +125,240 @@ the fast suite's counts move by exactly the tests added; every existing golden u
   ratios' interchangeability, not a new shape; WP-2074's residual rows were ruled on demand
   only and name no line-shape term. Combined because the two terms share the seam, the NAC
   fixture and the lock decision.
+- **2026-12-04** — the box term's machinery, branch `wp2324-monochromator-box`.
+  A refiner can now give a constant-wavelength instrument a flat-topped line shape: the
+  pseudo-Voigt convolved with a box whose width follows one angle law per instrument,
+  b = |box_a + box_b·tan θ|, refined on a standard and held on samples like U V W. On the
+  public NAC calibration pattern it takes χ² from 2.30 to 1.79 with two parameters and
+  reproduces, from one law, the box widths separate per-window fits had found; on the BT-1
+  corundum standard it helps too, with a different focusing angle, as the physics expects.
+  Nothing yet *tells* a refiner the box is needed (no code), nothing stops it being freed on
+  a sample (no lock), and the box trades with U enough to push the Gaussian width to zero
+  near 149° on NAC: what to do about that is a question for the maintainer.
+  No code, no lock, no calibration plan, no Bérar–Baldinozzi term, no doublet: each stays a
+  task above.
+  - **Built.** `model/profiles/box.py`: Ω_b = [C(x + b/2) − C(x − b/2)]/b over the
+    pseudo-Voigt's cumulative function, the Lorentzian difference by atan2 and the Gaussian
+    one by erf/erfc without cancellation, and the four partials (x, Γ, η, b) in closed
+    form. Below `BOX_SERIES_RATIO` = 0.05 Γ the box mean is a five-point Gauss–Legendre sum
+    written as pV plus node differences, so b = 0 gives pV exactly. erf and erfc joined the
+    backend vocabulary (numpy, jax, torch). `ProfileTCHZ.box_a`/`box_b` are opt-in
+    `Parameter | None`; the per-reflection width b = |box_a + box_b·tan θ| is read at the
+    drawn position (`CompiledModel.box_widths`) and the peak chain differences it against a
+    ∂Ω/∂b plane, so the box columns and the box's coupling into zero, cell, λ and the
+    specimen offsets are analytic. Off (undeclared, or declared at 0 and held) the compile
+    takes the earlier path: residual and Jacobian `array_equal` to it.
+  - **Refusals.** `shape="voigt"` beside a live box; freeing the box from box_a = box_b = 0
+    (a centred box is even in b, so every box column is exactly zero there: the
+    `_collect_microstrain` precedent); a bare number for either coefficient; a declared box
+    on a flight-time bank; FullProf and TOPAS writers on a live box. The .prm and .instprm
+    writers say "not written" rather than refusing.
+  - **Windows.** Half-width + b/2 at the compile values; a stage freeing a coefficient
+    adds it as one more movement family (`_MOVE_SHAPES` "box_a" shape 1, "box_b" shape
+    tan θ) under the existing `WINDOW_MOVE_FWHM` = 3 rule and its 0.3° cap. No new constant.
+  - **Planted recovery** (synthetic LaB₆, CW neutron 1.5 Å, 10-160°, truth 0.8/−0.47, start
+    0.1/0.0, one stage): 0.7985(26)/−0.4690(30), window loss 0.0021. Negative arm: both
+    within 3 esd of 0, widest box under 0.05°. The esd near zero is not meaningful
+    (∂Ω/∂b → 0): a "b > 3 esd" bar for the code would need a profile-likelihood reading.
+  - **Proposed, for the maintainer** (not decided): the law is |box_a + box_b·tan θ|, which
+    holds the sharp-monochromator, mosaic, wavelength-band and constant-box cases as special
+    values (the derivation is in the Theory tab); box only, the doublet left as a ranked
+    alternative for the calibration fit; the sample-fit lock deferred, since a competent
+    refiner with no same-setting standard refines instrument terms on the sample (Rule 1).
+  - **Not yet validated**: no independent measurement of an instrument's line shape is held.
+  - **No floor on box_a.** (a, b) and (−a, −b) draw the same width, so a floor at box_a ≥ 0
+    loses no law, but it is a trap: on the NAC calibration a start at (0.1, 0) walked to
+    the floor and stopped at (0, +0.223), χ² 2.118, because reaching the other
+    representative means passing through a = 0 with b > 0. With both signs open, starts
+    (0.1, 0), (0, 0.1) and (0, −0.1) all reach χ² 1.789. Both coefficients now carry the
+    width ceiling either way; `test_a_law_and_its_mirror_draw_the_same_pattern` holds the
+    identity. The synthetic fits did not reproduce the trap, so the evidence is this
+    real-data run, not a test.
+  - **Real data** (public files, all three now development data in Rule 2's sense: the
+    NAC fit chose the sign rule above; the tree at `e21fe6c6f`; the NAC recipe is the CaF₂
+    calibration's stages plus a final stage freeing box_a and box_b from (0.1, 0)):
+
+    | pattern | arm | χ² | Rwp % | ΔBIC vs off | box_a | box_b | b = 0 at 2θ |
+    |---|---|---|---|---|---|---|---|
+    | NAC (PSI, Ge 511) | off | 2.300 | 7.28 | — | — | — | — |
+    | | box | 1.789 | 6.42 | −1590 | −0.332(22) | 0.367(7) | 84.3° |
+    | | box freed with U V W | 1.789 | 6.42 | −1591 | 0.332(22) | −0.367(7) | 84.3° |
+    | SRM 1976a (BT-1, Ge 311) | off | 1.568 | 10.05 | — | — | — | — |
+    | | box | 1.348 | 9.31 | −671 | −0.113(28) | 0.624(22) | 20.6° |
+    | Cr₂WO₆ 150 K (HB-2A) | off | 2.361 | 9.72 | — | — | — | — |
+    | | box | 2.265 | 9.51 | −163 | −0.437(90) | 0.636(57) | 68.9° |
+
+    The NAC widths the law gives at the four high-angle windows (0.39, 0.75, 1.01, 1.57° at
+    126, 142, 149, 158°) match the separate per-window box fits (0.42, 0.75, 1.02, 1.59°),
+    and the window χ²/pt there falls from 9.9/4.9/10.9/9.3 to 5.7/1.5/2.8/1.3. The two
+    instruments' zeros differ (84° and 21°): one law per instrument, refined on its
+    standard, which the two-parameter form allows. **What the maintainer should see:** the
+    box trades with U (NAC: U 0.090 → 0.016, ρ(U, V) −0.991), and the Gaussian Caglioti
+    width then reaches zero near 149° (`RESOLUTION_NOT_POSITIVE`: 8 points at −8e-6 deg²,
+    144 points on the route that frees the box with U V W). Freeing box_a alone (a constant
+    box) returns to b = 0 with no gain; the esd it prints there (≈ 250) is the
+    meaningless-near-zero esd above.
+  - **Measured** (the fast selection, `-m "not slow" -n 8 --dist loadgroup`, a Linux x86_64
+    workstation, CPython 3.12.14 venv with `[dev,jax]`, no torch; one run's figures):
+    on `9a010bff5`, the final tree, 17034 passed, 310 skipped, 31 xfailed, 0 failed, 332 s,
+    peak 27.0 GB. The first run, on `e21fe6c6f`, failed 3 (the feature registry did not
+    claim the box, and one test read text without `encoding=`), fixed in `064305c3c`.
+    Collect-only against `a9ecb289f`: +74 at `e21fe6c6f`, exactly the added tests
+    (test_monochromator_box 65, test_cross_backend 8 box rows, test_help 1), and the
+    review fixes add 5 more; no new skip. `test_cross_backend.py -k box`: 6 passed and 2
+    torch rows skipped there, 8 passed on the Mac (arm64, `[dev,jax,torch]`). The 26
+    added test functions cost 4.0 s together (`tests.added_test_times`, that run's
+    junit), the slowest 2.9 s; none joins the slow tail.
+  - **Review** (an independent Opus reviewer, read-only, in place of `/code-review`, whose
+    runner writes into the session's own checkout). Sound: the closed form and its five
+    outputs against 140-digit mpmath (worst 1.2e-14 relative in Ω, 1.9e-10 in ∂Ω/∂b),
+    the off state, ties and variables onto the box, every analytic column against FD with
+    the box live, the backends. Fixed, each with a test: a compile with no moving claim
+    (the report's twin, the GUI preview) drew a box declared at 0 and held, so a voigt
+    model holding one raised in its report; a wildcard glob freed a box at (0, 0) and the
+    plan died mid-run (now declined like λ under a free cell; a literal still reaches the
+    refusal, at the stage that names it, as unknown literals are reported at theirs);
+    `PEAK_WIDTH_LAW_MISMATCH` fired on a correct box model (declines under a live box);
+    Pawley overlap groups and M_ind's intervals ignored b (now Γ + b, and b/2 each side).
+    Declined, left as stated: the box costs ~50× in the forward and ~35× in the bases
+    (both branches evaluated per point, the compiled kernels off; correct, a speed WP if a
+    box fit ever matters for time); `instrument_fwhm_deg`, the satellite and magnetic
+    resolution checks, the Layer-1 validity radius and the exporters' width columns read
+    Γ without b (each a diagnostic's scale, not a fitted number); declared extra peaks are
+    drawn without the box (their widths are free); a flight-time compile refuses a box
+    declared at 0 and held (broader than needed, harmless).
+  - **Generality** (generality-review, 2026-12-04; pasted unedited but for its `###` headings, set
+    bold so the session-start scan cannot read them as entries). Author's answer on (c): fixing
+    the sign after each fit is proposed to the maintainer in the PR, not built.
+
+    **`rietx.model.profiles.box.BOX_SERIES_RATIO` (tier 1, 0.05)**
+    **holds.** The case for keeping it is stronger: it is a numerical setting (how accurately rietx computes, not what it decides), and tests hold its error under stated bars.
+
+    | Q | Author's answer | Found | Verdict |
+    |---|---|---|---|
+    | 1 Decides | Where the box mean switches from closed form to quadrature | Below 0.05 Γ, a 5-point Gauss–Legendre sum is used (Γ = FWHM). Nothing about the answer is chosen | — |
+    | 2 Kind | Arithmetic (row `evidence`) | A tier-1 numerical setting, not an ambiguity | agrees |
+    | 3 Against | — | none found | — |
+    | 4 For | "switch moves no value by more than either branch's own error" | `test_closed_form_is_the_box_mean_of_the_pseudo_voigt` checks ratios 1e-6 to 5 against quadrature, both sides of the switch, η 0/0.5/1, within 1e-11. `test_the_small_box_switch_is_continuous` checks Ω within 1e-14 and ∂Ω/∂b within 1e-10 at the switch. Γ is fixed at 0.8, but the form depends only on x/Γ and b/Γ | holds |
+    | 5 Tier | 1 | Meets tier 1's "a test shows its error under a stated bar". The quoted 40-digit figures (2e-12, 4e-13) were "measured when the switch was set" (test docstrings), and no test reruns them. The row's citation of the test file for them overstates | holds |
+    | 7 Record | — | None needed (not an action) | — |
+
+    Would change: a b/Γ or η where the asserted bars fail.
+
+    **`BOX_GL_ORDER` (tier 1, 5)**
+    **holds.** Exactness to degree 9 is a theorem, and the same tests cover the shipped pair (order, switch). The "three points need 3e-3" claim only explains why 3 was not chosen and is not tested. Would change: as above.
+
+    **`_GL_T`, `_GL_W`, `_GAUSS_Z` (tier 1)**
+    **holds.** These are exact arithmetic, and I checked each by hand:
+    - nodes √(5∓2√(10/7))/3 = 0.538469 and 0.906180;
+    - weights (322±13√70)/1800 = 0.239314 and 0.118463, which leave a centre weight of 0.284446 = 128/450, so the five sum to 1;
+    - 2√ln2 = 1.665109, the right erf argument for a Gaussian parameterised by its FWHM.
+
+    Cases 3 and 4: none found. Would change: nothing short of a transcription error.
+
+    **`ProfileTCHZ:box_a`, `ProfileTCHZ:box_b` (tier caller, None)**
+    **holds for the `None` default.** Condition 1 is met. The bounds a declared coefficient takes are a separate question; see (c).
+
+    | Q | Author's answer | Found | Verdict |
+    |---|---|---|---|
+    | 1 Decides | "off until the caller declares a coefficient by name" | `None` registers no parameter. Grep 2026-12-04: no plan in `strategy/` and no reader declares it, and no preset frees `instrument.profile.*`. `test_off_state_is_bit_identical` covers the off state | holds |
+    | 2 Kind | ambiguity=1 | Agrees | holds |
+    | 3 Against | — | none found. Every one of the seven programs ships the box off; TOPAS `hat` is opt-in (practice.md, not checked here) | — |
+    | 4 For | — | Turning it on would be an action on a high χ², which the WP's non-goals exclude | — |
+    | 5 Tier | caller | Condition 2: once declared, the value comes from the caller. The ±180 bounds are package numbers used once the switch is on, so the generality rule tiers them separately. `BOX_BOUNDS` is a dict the constant walk cannot see, has no row of its own, and inherits `TCHZ_CEILING_DEG`'s tier 3 (the widths' 180° ceiling) | holds; the bounds are judged under (c) |
+    | 7 Record | — | `box_in_use`; the writers that refuse or say "not written" | holds |
+
+    Would change: a default path (a plan, a reader, the GUI) that declares a coefficient.
+
+    **(a) Window growth: box_a/box_b as movement families under `WINDOW_MOVE_FWHM`**
+    `WINDOW_MOVE_FWHM` is the per-stage movement allowance, 3 FWHM, capped at 0.3°.
+
+    **holds.** The case for it is stronger: no new constant, and the bound on a stage's movement is the existing re-solve (`StageResult.window_refit_loss`), not the allowance.
+    - **Q1:** it decides how wide a frozen window is while the box grows.
+    - **Q3, against:** the 3 FWHM was measured on *position* shifts on four lab and synchrotron protocols. Box *width* growth is new, and no measurement of it in FWHM is given (**none given**). On NAC the edge moves about 0.7° at 158°, past the 0.3° cap.
+      - The rule sizes only a stage that a later stage refits.
+      - The WP's NAC recipe frees the box in the last stage, so this sizing never ran on real data.
+    - **Q4, for:** the edge moves by Δb/2 with shape 1 or tan θ, which is correct physics. The synthetic planted run lost 0.0021 of the window. An under-sized window costs one re-solve, never a wrong answer.
+    - **Q5:** this is speed, under the Arithmetic-accuracy direction in the design rules.
+    - **Q7:** `window_refit_loss`.
+
+    Would change: a plan that sizes a box stage on real CW neutron data and reports how often it re-solves.
+
+    **(b) Refusal to free the box from box_a = box_b = 0**
+    **holds.** This is kind 1, decided by physics: Ω_b is even in b, so every box column is exactly zero and no step can leave it.
+    - **Q3, against:** none found. The alternative, seeding automatically, would be the package choosing a value.
+    - **Q4, for:**
+      - it raises before any work;
+      - it names the fix (`Parameter(value=0.1, vary=True)`);
+      - it follows the `_collect_microstrain` precedent;
+      - it is tested by `test_freeing_the_box_from_zero_is_refused`;
+      - it uses `moving_paths`, so a tied box is caught.
+    - **Notes:**
+      - `Stage.seed` cannot seed it, because box_a has no floor at or above 0, so only the caller's own edit fixes it. The message already says so.
+      - The test is exact equality. A start at 1e-12 passes and stalls in the same flat direction, and so does a fit that lands at b ≈ 0 (the handover's esd ≈ 250). No code reports either; that lies outside this item.
+
+    Would change: a dissenting program that refines a hat width from zero by default.
+
+    **(c) Bounds ±`TCHZ_CEILING_DEG` on both coefficients, no floor on box_a**
+    **holds.**
+    - **Ceiling:** it inherits a tier-3 constant the maintainer approved, kept for TRF's step scaling and never reached. The largest fitted |coefficient| is 0.64. For box_b the unit is degrees per unit tan θ, so "the widths' own ceiling" is reused rather than derived. That is harmless while it is never reached.
+    - **No floor, case for:** the mirror identity, (a, b) and (−a, −b) drawing the same pattern bit for bit, is tested (`test_a_law_and_its_mirror_draw_the_same_pattern`).
+      - In one NAC run, a floor trapped the fit at χ² 2.118 against 1.789. That is one run on development data, and no test reproduces it, as the author says.
+    - **No floor, case against:** the reported signs depend on the route (NAC: −0.332/0.367 against 0.332/−0.367). This is stated in `help.py`, but a series trajectory or a stored profile could read it as a change.
+      - Fixing the sign after the fit, rather than flooring it, was not considered.
+
+    Would change: a reader of the stored coefficients that compares signs across fits, or a test that reproduces the floor trap.
+  - **Next**, in order: (1) the maintainer rules on the three proposals above and on the
+    box/U trade (accept the zero-width Gaussian at one angle as physics, or bound Γ_G² away
+    from it while the box is free); that ruling decides whether the calibration plan frees
+    the box with U V W or after them. (2) `PEAK_FLAT_TOP_UNMODELLED`, whose ΔBIC column
+    these runs already measure per pattern. (3) The CW-neutron calibration plan, then the
+    lock if ruled. A `rietx compare` row waits for a CW-neutron standard in its registry.
+- **2026-12-04** — the box kernel takes one branch per element on numpy, and the lint check is green.
+  A box fit is about four times faster, and no number changes.
+  - **Built** (`0d2acc676`). `model/profiles/box.py` evaluated both of its branches at every point and selected:
+    the closed form and the five-point quadrature, and inside the closed form three spellings of the Gaussian
+    difference. Both choices are known before any transcendental is taken. The small-box switch reads Γ and b, one
+    number per reflection, so a batched call sends each row to one branch. The Gaussian difference is folded onto
+    |x|, which makes the two tails one expression, and numpy takes erfc on the tail elements and erf on the centre
+    ones, each gathered by boolean index. The closed-form partials read the pseudo-Voigt at the box's two edges
+    through `pseudo_voigt_basis`. The mask form stays as the traced backends' path, and as numpy's wherever the
+    switch is not one value per leading row.
+  - **Verified.** Each element sees the expression the masks would have selected, on the same operands. Against the
+    kernel at `bb55fbb39`, all five outputs are `array_equal` on numpy (288k elements over seven broadcast shapes,
+    with zero boxes, rows a part in 1e6 either side of the switch, and 134 per-reflection scalar calls), on jax and
+    on torch. Two tests hold it: `test_one_branch_per_row_is_the_mask_form_bit_for_bit` (the symmetric and the
+    FCJ-bucket shapes, the row form asked for directly so the comparison cannot pass by both sides taking the mask)
+    and `test_a_switch_that_is_not_per_row_takes_the_mask`. The 140-digit check and the constants' measured errors
+    in the entry above therefore stand as written.
+  - **Measured** (darwin/arm64, `[dev,jax,torch]`, one run each, 1-min load about 3). The kernel alone: 5.1× faster
+    in the forward and 5.3× in the derivative bases (110 → 22 and 190 → 36 ns a point; the plain pseudo-Voigt in
+    numpy is 4.8 and 11.3). The NAC calibration with the box freed, nine stages: 18.3 s → 4.5 s, with χ², Rwp,
+    box_a, box_b and their esds the same to the last printed digit; the same fit without the box is 0.6 s. This
+    replaces the entry above's "~50× in the forward and ~35× in the bases", which was the first kernel.
+  - **Lint** (`ab4ff3cc2`). The `lint` job failed at `bb55fbb39` on eleven Vale spelling errors: the two help
+    entries named `box_a`, `box_b` and `save_instrument_profile` outside backticks, and "collimator", "collimated"
+    and "convolves" were in no list. Identifiers are in backticks, the three words are in `docs/vale/terms.txt`, and
+    the accept list is regenerated. Vale over the manual and the tutorials: 0 errors.
+  - **Counts** (the fast selection, `-m "not slow" -n 8 --dist loadgroup`, a Linux x86_64 workstation, CPython
+    3.12.14 venv with `[dev,jax]`, no torch; one run's figures, on `ab4ff3cc2`): 17037 passed, 310 skipped,
+    31 xfailed, 0 failed, 422 s, peak 25.9 GB: the 17034 of the entry above plus exactly the 3 added cases, no
+    new skip. The 22 touched and guard files with `test_cross_backend.py -k box` ran first (2152 passed, 57
+    skipped, 2 xfailed; box rows 6 passed, 2 torch rows skipped).
+    `test_monochromator_box` is 73 (the 70 above plus the 3 one-branch cases); no other file's count moves.
+  - **A crash on Python 3.11, fixed** (the commit after `19c7851ca`). `0d2acc676` selected the erfc and erf
+    elements through the ufuncs' own `where=`. The `fast py3.11 1/4` job segfaulted in it: scipy 1.17.1, the
+    newest scipy a 3.11 install resolves to, returns wrong values from its special functions under `where=` and
+    corrupts memory (reproduced on darwin/arm64 with numpy 2.4.6 on erf, erfc, i0e and gammaln; numpy's own
+    ufuncs are right, and scipy 1.18.1 is right). The elements are now gathered and scattered by boolean index,
+    which is correct on both and bit-identical to the mask form on both. Under numpy 2.4.6 and scipy 1.17.1 the
+    kernel of `19c7851ca` dies in `tests/test_monochromator_box.py` and the fixed one passes its 73 cases. The
+    package holds no other masked call into `scipy.special`. The index form costs 9-10 % of the kernel against
+    the `where=` form (interleaved, one process), so the timings above are that much optimistic: back to back on
+    a loaded machine the NAC fit was 4.7× and 5.0× faster than with the first kernel (29.4 s → 6.3 s and
+    48.1 s → 9.6 s at a 1-min load of 7 to 8), and the kernel 4.4× in the forward and 5.3× in the bases. The
+    workstation counts above are `ab4ff3cc2`'s; this commit was run on the box, cross-backend box, golden and
+    audit files in both environments, and CI ran the selection on it.
+  - **Next:** compiled kernels for the box. The remaining cost is that a live box declines the compiled tier. A
+    scratch Rust loop over the same closed form, outside this branch, ran the NAC fit in 2.4 s at 8 threads. It
+    needs `erf`, `erfc` and `atan2` held to a stated bound on every wheel, which the crate does not carry yet.

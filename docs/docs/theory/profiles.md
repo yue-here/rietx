@@ -639,6 +639,120 @@ at $s = h$, a genuine non-differentiability with measured consequences for
 refinement when both apertures are equal, worked through in
 {ref}`ch-method`.
 
+## Monochromator box (flat-topped lines)
+
+A constant-wavelength diffractometer with no collimator between monochromator
+and specimen sees the monochromator as an extended source. Each incident
+direction at the specimen, a deviation $\varepsilon$ from the nominal beam,
+comes from a different point of the crystal, so over a uniformly lit crystal
+$\varepsilon$ is uniform over a width $w$. The monochromator also couples
+direction to wavelength. For a reflecting plane of fixed orientation, turning
+the incoming ray by $\varepsilon$ changes the monochromator's Bragg angle by
+$\Delta\theta_M = -\varepsilon$, and Bragg's law at that angle gives
+$\Delta\lambda/\lambda = \cot\theta_M\,\Delta\theta_M$. At the specimen a line
+then lands $\Delta(2\theta) = \pm\varepsilon + 2\tan\theta\,\Delta\lambda/\lambda$
+from its position. Where the two terms oppose,
+
+```{math}
+:label: prof-box-sharp
+
+\Delta(2\theta) = \varepsilon\left(1 - \frac{2\tan\theta}{\tan\theta_M}\right),
+```
+
+{source}`rietx.model.profiles.box`
+
+so a uniform $\varepsilon$ convolves every line with a centred box of full
+width $w\,|1 - 2\tan\theta/\tan\theta_M|$. The width is zero at the focusing
+angle, $\tan\theta = \tan\theta_M/2$, and grows on both sides of it. A mosaic
+crystal fed a collimated beam turns the factor 2 into 1, which moves the
+zero to $2\theta = 2\theta_M$. A pure wavelength band has no constant term
+at all. rietx refines the general linear form, of which these are special
+values:
+
+```{math}
+:label: prof-box-width
+
+b(\theta) = \bigl|\,a_{\rm box} + b_{\rm box}\tan\theta\,\bigr|
+\qquad (\text{deg } 2\theta),
+```
+
+{source}`rietx.model.profiles.box.box_width`
+
+with $a_{\rm box}$ = `instrument.profile.box_a` and $b_{\rm box}$ =
+`instrument.profile.box_b`, the fields `ProfileTCHZ.box_a` and
+`ProfileTCHZ.box_b`. Both are `None` until declared, and a declared
+`Parameter` takes the unit deg and the bounds [−180, 180] where it leaves them
+unset; its default value is 0. When the two have opposite signs the width
+vanishes at $\tan\theta = -a_{\rm box}/b_{\rm box}$. The pairs $(a, b)$ and
+$(-a, -b)$ give the same width, so a fit may end on either; neither sign is
+floored, because a floor at $a_{\rm box} = 0$ can stop a fit between the two:
+seeded with $b_{\rm box} = 0$, the first step widens the high-angle lines by
+raising $|b_{\rm box}|$ with the sign of $a_{\rm box}$, and the law with a
+focusing zero then lies on the far side of the floor. $\theta$ is half the position the line is drawn at, so a zero
+shift or a cell change moves the box with its line.
+
+The line is the pseudo-Voigt of {eq}`prof-pv` convolved with that box, which
+is the difference of the pseudo-Voigt's cumulative function across it:
+
+```{math}
+:label: prof-box-omega
+
+\Omega_b(x) = \frac{1}{b}\int_{-b/2}^{b/2}\Omega(x - s)\,ds
+= \frac{C(x + b/2) - C(x - b/2)}{b},
+\qquad C = \eta\,C_L + (1 - \eta)\,C_G,
+```
+
+{source}`rietx.model.profiles.box.pv_box`
+
+with $C_L(x) = \tfrac12 + \arctan(2x/\Gamma)/\pi$ and
+$C_G(x) = \tfrac12\bigl[1 + \operatorname{erf}(2\sqrt{\ln 2}\,x/\Gamma)\bigr]$.
+Each difference is taken without cancellation. The Lorentzian one is
+$\arctan p - \arctan q$ with $p - q = 2b/\Gamma > 0$, which equals
+$\operatorname{atan2}\bigl(2b/\Gamma,\ 1 + (4x^2 - b^2)/\Gamma^2\bigr)$ on every
+branch. The Gaussian one is a difference of $\operatorname{erf}$ across the
+centre and of $\operatorname{erfc}$ in either tail. The area stays one, so a
+reflection's intensity is still its area. The partials share the same pieces,
+with $P = \Omega$ the pseudo-Voigt:
+
+```{math}
+:label: prof-box-partials
+
+\frac{\partial\Omega_b}{\partial x} = \frac{P(x + \tfrac b2) - P(x - \tfrac b2)}{b},
+\qquad
+\frac{\partial\Omega_b}{\partial b} = \frac{\tfrac12\bigl[P(x + \tfrac b2) + P(x - \tfrac b2)\bigr] - \Omega_b}{b}.
+```
+
+{source}`rietx.model.profiles.box.pv_box_derivs`
+
+A centred box is even in its width, $\Omega_b = \Omega + b^2\,\Omega''/24 + \dots$,
+so $\partial\Omega_b/\partial b$ vanishes at $b = 0$. Two consequences follow.
+The kink of $|\cdot|$ at the focusing angle makes no kink in the residual.
+And a fit cannot leave $a_{\rm box} = b_{\rm box} = 0$, because every box column
+is exactly zero there, so a stage that frees the box from zero is refused and
+names a start. Below {{ BOX_SERIES_RATIO }} of the FWHM the quotients
+{eq}`prof-box-omega` and {eq}`prof-box-partials` lose digits, and the box mean
+is a {{ BOX_GL_ORDER }}-point Gauss-Legendre sum of the pseudo-Voigt instead.
+That sum is written as the pseudo-Voigt plus weighted node differences, so
+$b = 0$ gives the plain line exactly. At the switch both forms agree with
+40-digit arithmetic to a few parts in $10^{12}$ of the slope's peak
+(`tests/test_monochromator_box.py`).
+
+The term is opt-in and off when neither coefficient is declared. Off, the
+model compiles the earlier code path, so every earlier number is reproduced
+bit for bit. It is live when a coefficient is nonzero or free. Its windows
+widen by $b/2$, and by the stage's movement slack for each coefficient a
+stage frees. The axial-divergence quadrature of {eq}`prof-fcj-integral` sums
+shifted $\Omega_b$ in place of shifted $\Omega$, since convolutions commute.
+`shape = "voigt"` beside a live box is refused, because the Voigt's
+cumulative function has no closed form here. A box is an instrument term:
+refine it on a standard and carry it with
+`rietx.save_instrument_profile`, which writes it.
+
+TOPAS offers the same shape as its `hat` convolution with an equation for its
+width (Technical Reference, Table 2-3). The derivation above is rietx's own,
+from Bragg's law. The term is *not yet validated*: rietx holds no independent
+measurement of an instrument's line shape to compare it with.
+
 (sec-tof-profiles)=
 ## Time-of-flight: the back-to-back exponentials
 

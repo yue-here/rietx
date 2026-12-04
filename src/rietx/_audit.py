@@ -5612,6 +5612,22 @@ ROWS: tuple[Row, ...] = (
                  "Rulings: WP-2002, docs/wp/2002-batch/rulings.md "
                  "§ Rulings received (2026-10-19), § Seventh round, § Eighth round."),
         approved="2026-10-21"),
+    Row("rietx.model.profiles.box.BOX_SERIES_RATIO", "constant", tier=1, value=0.05,
+        evidence=("arithmetic: the closed form's rounding in dOmega/db grows as eps*pV/b and the "
+                  "five-point quadrature's truncation shrinks as (b/G)^10; at b = 0.05 G both are "
+                  "measured against 40-digit arithmetic at about 2e-12 and 4e-13 of dOmega/db's peak "
+                  "and 2e-15 and 1e-16 of Omega's (eta 0, 0.5, 1; tests/test_monochromator_box.py), "
+                  "so the switch moves no value by more than either branch's own error (WP-2324)")),
+    Row("rietx.model.profiles.box.BOX_GL_ORDER", "constant", tier=1, value=5,
+        evidence=("arithmetic: n-point Gauss-Legendre is exact to degree 2n-1, so five points leave "
+                  "O((b/G)^10), 1e-16 of Omega at BOX_SERIES_RATIO; three would need a switch near "
+                  "3e-3 G, where the closed form's dOmega/db keeps seven digits (WP-2324)")),
+    Row("rietx.model.profiles.box._GL_T", "constant", tier=1, value=(0.5384693101056831, 0.906179845938664),
+        evidence="arithmetic: the positive nodes of the five-point Gauss-Legendre rule on [-1, 1], sqrt(5 -+ 2 sqrt(10/7))/3"),
+    Row("rietx.model.profiles.box._GL_W", "constant", tier=1, value=(0.23931433524968324, 0.11846344252809454),
+        evidence="arithmetic: that rule's weights (322 +- 13 sqrt 70)/900, halved so the five sum to 1 (a mean over the box)"),
+    Row("rietx.model.profiles.box._GAUSS_Z", "constant", tier=1, value=1.6651092223153954,
+        evidence="arithmetic: 2 sqrt(ln 2), the Gaussian CDF's erf argument per unit x/G for the FWHM-parameterised Gaussian"),
     Row("rietx.model.profiles.pseudovoigt._4LN2", "constant", tier=1, value=2.772588722239781,
         evidence="arithmetic: exp(-4 ln2 x^2/G^2) puts the half maximum at x = G/2"),
     Row("rietx.model.profiles.pseudovoigt._SQRT_LN2_PI", "constant", tier=1, value=0.46971863934982566,
@@ -7493,6 +7509,16 @@ ROWS: tuple[Row, ...] = (
         evidence=("GSAS-II 5.8.4's constant-wavelength peak is the Thompson, Cox & Hastings (1987) "
                   "pseudo-Voigt with the FCJ asymmetry (GSASIIpwd.getFWHM :916, getFCJVoigt3 "
                   ":1316; checked); 'voigt' is the opt-in true Voigt")),
+    Row("rietx.schemas.instrument.ProfileTCHZ:box_a", "default", tier="caller", ambiguity=1, value=None,
+        evidence=("the monochromator box is off until the caller declares a coefficient by name "
+                  "(WP-2324); declared, its value 0.0 is the off state and its bounds [-180, 180] deg are "
+                  "TCHZ_CEILING_DEG either side, the widths' own ceiling; (a, b) and (-a, -b) give one "
+                  "width |a + b tan(theta)|, and no floor on either sign, since a floor at 0 cuts the "
+                  "path a fit takes between the two (BOX_BOUNDS' comment)")),
+    Row("rietx.schemas.instrument.ProfileTCHZ:box_b", "default", tier="caller", ambiguity=1, value=None,
+        evidence=("off until declared by name, like box_a (WP-2324); declared, 0.0 is the off state "
+                  "and [-180, 180] deg is TCHZ_CEILING_DEG either side, since a box narrowing towards "
+                  "a focusing angle has b < 0")),
     Row("rietx.schemas.instrument.ProfileTCHZ:u", "default", tier=3, ambiguity=1, value={"value": 0.0, "vary": False, "min": -32400.0, "max": 32400.0, "unit": "deg^2", "stderr": None},
         evidence=("TCHZ_DEFAULTS' seed 0 and TCHZ_BOUNDS' box, dicts the constant walk cannot see; the "
                   "seed is start-invariant for a freed width (tests/test_seed_invariance.py, LaB6, CPD "

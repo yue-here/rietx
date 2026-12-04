@@ -397,6 +397,8 @@ export const PLACES: Readonly<Record<string, Format>> = {
   // WP-2107: see the phase's peak equation family below
   "instrument.peak_equations.*.*": "exp",
   "instrument.polarization": 4,
+  "instrument.profile.box_a": 4,
+  "instrument.profile.box_b": 4,
   "instrument.profile.u": 6,
   "instrument.profile.v": 6,
   "instrument.profile.w": 6,

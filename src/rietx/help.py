@@ -536,6 +536,38 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
         typical="0-0.05 on a laboratory diffractometer",
         anchor="theory/profiles.html#thompson-cox-hastings-pseudo-voigt",
     ),
+    "instrument.profile.box_a": HelpEntry(
+        title="Monochromator box: constant term",
+        description=(
+            "The constant term of the box width b(θ) = |box_a + box_b·tanθ|. Each "
+            "line is the pseudo-Voigt convolved with a centred box of that full width, "
+            "which flattens its top. A constant-wavelength diffractometer with no "
+            "collimator between monochromator and specimen sees the monochromator as "
+            "an extended source, and that source's image is the box. The width "
+            "vanishes at the focusing angle, tanθ = −box_a/box_b, and grows on either "
+            "side. It is an instrument term: refine it on a standard and carry it "
+            "with `save_instrument_profile`. Opt-in, and refused beside "
+            "`shape=\"voigt\"`. The two coefficients and their negatives are one "
+            "law, so a fit may end on either sign. With both at 0 the box columns "
+            "are exactly zero, so seed one of them before freeing it."
+        ),
+        unit="deg 2θ", default="0.0",
+        typical="−0.5 to 0.5",
+        anchor="theory/profiles.html#monochromator-box-flat-topped-lines",
+    ),
+    "instrument.profile.box_b": HelpEntry(
+        title="Monochromator box: tanθ term",
+        description=(
+            "The tanθ term of the box width b(θ) = |box_a + box_b·tanθ|, in degrees "
+            "2θ per unit tanθ. It is the monochromator's coupling of direction to "
+            "wavelength, and its sign is opposite that of `box_a` where the box "
+            "narrows towards a focusing angle. Alone, with `box_a` at 0, it is a "
+            "wavelength band: a width growing as tanθ from zero at 2θ = 0."
+        ),
+        unit="deg 2θ", default="0.0",
+        typical="−0.5 to 0.5",
+        anchor="theory/profiles.html#monochromator-box-flat-topped-lines",
+    ),
     # ------------------------------------------------------------------
     # The time-of-flight bank.  Fourteen families, one per field, for the
     # reason the five Caglioti terms are five: each carries its own unit —
@@ -1425,6 +1457,10 @@ OPT_IN: tuple[OptIn, ...] = (
            "phases.*.atoms.*.adp.*"),
           "atom.biso.vary = False; atom.aniso = AnisoU.isotropic("
           "atom.biso.value / (8 * math.pi**2), phase.cell)"),
+    OptIn("monochromator box", "instrument.profile",
+          ("instrument.profile.box_a", "instrument.profile.box_b"),
+          "instrument.profile.box_a = Parameter(value=0.1); "
+          "instrument.profile.box_b = Parameter(value=0.0)"),
     OptIn("Suortti surface roughness", "instrument.geometry",
           ("instrument.geometry.surface_roughness.a",
            "instrument.geometry.surface_roughness.b"),
