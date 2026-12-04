@@ -288,6 +288,77 @@ def test_trends_plots_the_ticked_values_and_a_point_selects_its_pattern(browser,
     page.close()
 
 
+def _at(page, k: int, n: int) -> tuple[float, float]:
+    """The middle of pattern ``k`` of ``n`` on the strip's lead lane, in page px
+    (the lane leaves 30 px at its right, `SeriesStrip.svelte`'s RIGHT)."""
+    box = page.locator(".strip .track canvas").bounding_box()
+    return box["x"] + (k + 0.5) / n * (box["width"] - 30), box["y"] + box["height"] / 2
+
+
+def test_the_strip_moves_the_selection_and_opens_every_number(browser, gui):
+    """Task 8 (variant B, ruled 2026-12-04): the strip sits under Pattern, Trends
+    and Map; a drag along it moves the selected pattern and the Pattern graph
+    follows; ← → and Home move it from the keyboard; the hovered pattern is read
+    in the status bar; the lead lane's menu switches it to Rwp; ⌃ opens a drawer
+    over the graph, which keeps its height. Runs on the first test's run."""
+    url, session = gui
+    assert session.series_result()["result"]["entries"], "the run test above runs first"
+    page = _open_next(browser, url, 1440)
+    assert page.locator(".strip").count() == 0          # Refinement has no strip
+    page.locator("button.mbtn.wf").click()
+    page.get_by_role("menuitemradio", name="Series", exact=True).click()
+    page.locator("nav.steps button.step", has_text="Results").click()
+    page.wait_for_selector(".strip .track canvas")
+    slider = page.get_by_role("slider", name="Pattern in the series")
+    assert slider.get_attribute("aria-valuemax") == "3"
+
+    # a drag from the first pattern to the last moves the Pattern graph with it
+    page.mouse.move(*_at(page, 0, 3))
+    page.mouse.down()
+    for k in (1, 2):
+        page.mouse.move(*_at(page, k, 3), steps=4)
+    page.mouse.up()
+    page.wait_for_function("document.querySelector('.pattern .gtitle')?.textContent.includes('ramp2')")
+    assert slider.get_attribute("aria-valuenow") == "3"
+    assert slider.get_attribute("aria-valuetext").startswith("ramp2, 3 of 3")
+    # the pointer's pattern is read in the status bar
+    page.mouse.move(*_at(page, 1, 3))
+    page.wait_for_function("document.querySelector('footer.statusbar')?.textContent.includes('ramp1 · 2 of 3')")
+
+    # the keys, with the focus on the strip
+    slider.focus()
+    page.keyboard.press("Home")
+    page.wait_for_function("document.querySelector('.pattern .gtitle')?.textContent.includes('ramp0')")
+    page.keyboard.press("ArrowRight")
+    page.wait_for_function("document.querySelector('.pattern .gtitle')?.textContent.includes('ramp1')")
+
+    # the lead lane's menu switches it to Rwp
+    page.locator(".strip button.menu").click()
+    page.get_by_role("menuitemradio", name="Rwp", exact=True).click()
+    page.wait_for_function("document.querySelector('.strip .lead .lab')?.textContent.trim().startsWith('Rwp')")
+
+    # the drawer opens over the graph, every other number a lane, and the
+    # graph keeps its height
+    pane = page.locator("section.graphs > .pane").bounding_box()
+    page.get_by_role("button", name="Show every number", exact=True).click()
+    page.wait_for_selector(".strip .drawer canvas")
+    lanes = [" ".join(t.split()) for t in page.locator(".strip .drawer .lab").all_inner_texts()]
+    assert lanes[0] == "index" and lanes[-4:] == ["Iterations", "From model", "Warnings", "Flagged"], lanes
+    assert page.locator("section.graphs > .pane").bounding_box() == pane
+    drawer = page.locator(".strip .drawer").bounding_box()
+    assert drawer["y"] < pane["y"] + pane["height"]      # over the graph, not under it
+    page.get_by_role("button", name="Hide every number", exact=True).click()
+    page.wait_for_selector(".strip .drawer", state="detached")
+
+    # the same strip, with its lead lane, under Trends and Map
+    for tab in ("Trends", "Map"):
+        page.get_by_role("tab", name=tab, exact=True).click()
+        page.wait_for_selector(".strip .track canvas")
+        assert page.locator(".strip .lead .lab").inner_text().strip().startswith("Rwp")
+    assert not page.errors, page.errors
+    page.close()
+
+
 @pytest.fixture(scope="module")
 def map_gui(tmp_path_factory, files):
     """A second project on the ramp, so the Map starts from a list nobody ran."""

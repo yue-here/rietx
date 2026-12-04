@@ -55,6 +55,7 @@
   import Indexing from "./Indexing.svelte";
   import Series from "./Series.svelte";
   import SeriesMap from "./SeriesMap.svelte";
+  import SeriesStrip from "./SeriesStrip.svelte";
   import SeriesTrends from "./SeriesTrends.svelte";
   import type { Against, TrendsView } from "./seriestrends";
   import { arrowStep, type SeriesView } from "./seriespattern";
@@ -179,6 +180,8 @@
   let showModel = $state(true);
   let showBottom = $state(false);
   let graphTab = $state<GraphTab>("pattern");
+  /** the graphs the series strip sits under (WP-2243 task 8) */
+  const SERIES_STRIP_TABS: readonly GraphTab[] = ["pattern", "trends", "map"];
   let modelTab = $state<ModelTab>("params");
   let bottomTab = $state<BottomTab>("console");
   /** The History tab (WP-2211): its view, a view choice kept for the session
@@ -222,6 +225,10 @@
   /** what the series graphs' axis reads, the coordinate or the pattern
    *  number: one choice for Trends and Map (WP-2243 Q11) */
   let seriesAgainst = $state<Against>("x");
+  /** the series strip's drawer and lead lane (WP-2243 task 8), kept here so
+   *  a project switch is the only thing that resets them */
+  let stripOpen = $state(false);
+  let stripLead = $state("x");
   let trendsHidden = $state<string[]>([]);
   let trendsJoined = $state(false);
   /** the row the Map marks, handed up by the Series panel, which holds the
@@ -579,6 +586,8 @@
     textWhy = "";
     // another project's series is not this one's (`GuiSession` drops it)
     seriesZoom = null;
+    stripOpen = false;
+    stripLead = "x";
     project = doc;
     opens += 1;
     result = fit;
@@ -1251,6 +1260,14 @@
           {/if}
           {/key}
         </div>
+        {#if wf === "series" && seriesTrends && SERIES_STRIP_TABS.includes(graphTab)}
+          <!-- the strip under the series graphs (WP-2243 task 8, ruled B):
+               mounted across Pattern, Trends and Map, so its lane and drawer keep -->
+          <SeriesStrip trends={seriesTrends} against={seriesAgainst} {corpus} {theme}
+            bind:open={stripOpen} bind:lead={stripLead}
+            onselect={(i) => seriesPanel?.select(i)}
+            onreadout={(r) => (reading = r)} />
+        {/if}
       </section>
     {/if}
     <!-- mounted while hidden, so hiding the model or choosing a workflow not
