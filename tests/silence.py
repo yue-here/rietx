@@ -1406,6 +1406,26 @@ def _volume_silent() -> list:
     return _volume_diagnostics(15.0, None) + _volume_diagnostics(59.0, 40.0)
 
 
+def _strain_face(on_face: bool) -> list:
+    """Synthetic brucite's Stephens findings at the truth: with its l⁴
+    pattern at zero the 00l reflections sit on the cone's face and that
+    column's esd is the floor's; at the full truth no reflection is there."""
+    import importlib
+    from types import SimpleNamespace
+
+    from rietx.optimize.least_squares import _face_esd_ratios
+    from tests.test_stephens import _L4_ROW, _brucite_coef, _face_state
+
+    coef = _brucite_coef(600.0)
+    if on_face:
+        coef[_L4_ROW] = 0.0
+    model, table, jacobian, x, fun, stderr = _face_state(coef)
+    ratios = _face_esd_ratios(model, table, jacobian, x, fun, [], stderr,
+                              backend="numpy")
+    build = importlib.import_module("rietx.refine")._strain_face_diagnostics
+    return build("strain", SimpleNamespace(face_esd_ratios=ratios), table)
+
+
 SILENCE: dict[str, Pair] = {
     "CIF_CELL_TIE_CORRECTED": Pair(
         _cell_tie_fires, _cell_tie_silent, "tests/test_cell_ties.py"),
@@ -1521,6 +1541,9 @@ SILENCE: dict[str, Pair] = {
     "STAGE_WINDOWS_STALE": Pair(
         functools.partial(_windows_stale, 0.3), functools.partial(_windows_stale, None),
         "tests/test_window_loss.py"),
+    "STEPHENS_ESD_UNAVAILABLE": Pair(
+        functools.partial(_strain_face, True), functools.partial(_strain_face, False),
+        "tests/test_stephens.py"),
     "TOPAS_TOF_FLAG_HELD": Pair(
         functools.partial(_topas_tof_flags, "@"),
         functools.partial(_topas_tof_flags, "!"),

@@ -6047,7 +6047,9 @@ ROWS: tuple[Row, ...] = (
                  "marks 6 of the 109 S esds\"; C \"Same detection as B\"), and he ruled C "
                  "with B's mark. Its second role, the tolerance on a floor-set ratio, "
                  "separates 0.32 from the nearest other ratio, 0.63, at any value from 1 % "
-                 "to 90 %"),
+                 "to 90 %. The ruling covers the mark; that second role is part of the "
+                 "question left to the maintainer (WP-2317, 2026-12-04 handover), where "
+                 "the line between an absent esd and a kept one sits"),
         approved="2026-12-02"),
     Row("rietx.optimize.least_squares.TIED_BOUND_MARGIN", "constant", tier=3, value=1e-09,
         evidence=("arithmetic against lm._POLISH_FEASIBLE (1e-10), the most an accepted step "
