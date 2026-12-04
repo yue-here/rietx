@@ -600,6 +600,12 @@ ruling.
   the heuristic either implemented programmatically, if there could be clear rules found,
   or via judgment through the skill, and then more testing on the default". The 9th
   session's entry answers both halves and carries the refreshed brief.
+- **Ruled 2026-12-04 (Yue), on the 9th session's brief**, verbatim: "pawley: do not add range
+  cut to the skill. it's unncessary tokens. save your findings in the appropriate place. Let's
+  build D and measure, consider if pseudosymmetry can be sped up somehow". So the skill's
+  range-cut paragraph is removed; its findings stay in the 9th session's entry and
+  `docs/practice.md` § Where the range of a structure-free fit ends. Option D (the overlap
+  rows off, the off-data ridge kept at 1) is built and measured in the 10th session.
 
 ## Tasks
 
@@ -677,6 +683,16 @@ ruling.
       session: no rule, since a cut costs the cell precision on every family with
       overlap; a skill paragraph says so. The weight's pull comes from the overlap rows
       alone, and the brief now offers splitting it from the ridge.)*
+- [x] Yue's ruling of 2026-12-04: the skill's range-cut paragraph removed
+      (`references/judging.md` § §2 rule 4), its findings kept in the 9th session's entry and
+      `docs/practice.md`.
+- [ ] Option D: the overlap rows and the off-data ridge get their own named weights and audit
+      rows, the overlap rows at 0 and the ridge at 1; `PAWLEY_OVERLAP_UNRESOLVED` still names
+      an unresolved split.
+- [ ] D measured against main: the goldens and acceptance numbers it moves (Rule 2's test),
+      the per-symmetry cell table, NAC's monoclinic description, the indexing acceptance and
+      the bethanechol benchmark; goldens re-pinned with a release note.
+- [ ] Whether the pseudo-symmetric fit can be made cheaper without a pull on the cell.
 
 ## Acceptance
 
