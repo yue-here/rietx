@@ -60,7 +60,14 @@ Conventions, each of which a caller can get wrong silently:
    (the Γ1 part of the strain of Campbell et al. 2006 § 4.5), which is what a
    virtual parent needs: LaMnO₃ at 300 K has no cubic phase to measure.
    ``reference="parent"`` takes the parent phase's own cell, which must then
-   be invariant under the parent group.
+   be invariant under the parent group.  The two differ by the
+   parent-symmetric part of the strain: for a cubic parent every A_τ under
+   ``"parent"`` is the ``"average"`` one times a_parent/a_rms, with
+   a_rms = (tr G/3)^½ of the child's metric in the parent frame, a pure scale;
+   for a lower parent each block of the metric scales on its own.  The
+   SrZrO₃ (Pnma) amplitudes printed in Perez-Mato 2010's supplementary
+   material are reproduced to every printed digit under ``"parent"``;
+   ``"average"`` reads them ×0.9890.
 
 3. **The uniform translation is not a mode.**  It is the acoustic part of the
    Γ-point polar irrep, and it is exactly flat in the data.  It is removed

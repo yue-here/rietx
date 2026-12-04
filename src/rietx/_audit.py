@@ -242,6 +242,9 @@ DEFAULT_SEATS: dict[str, int] = {
     "rietx.indexing.kvector.kgrid_bound": 2007,
     "rietx.indexing.kvector.kvector_equivalents": 2007,
     "rietx.crystallography.representation.subgroups.maximal": 2006,
+    "rietx.crystallography.representation.distortion.distortion_basis": 2006,
+    "rietx.crystallography.representation.distortion.mode_amplitudes": 2006,
+    "rietx.crystallography.representation.distortion.displacive_statement": 2006,
 }
 
 #: The record schemas whose fields the guard holds.
@@ -4091,8 +4094,28 @@ ROWS: tuple[Row, ...] = (
                   "and LaMnO3 Pnma, two perovskites, untested beyond them; tests/"
                   "test_displacive_statement.py::test_the_seed_magnitude_does_not_move_the_answer")),
     Row("rietx.crystallography.representation.distortion._POSITION_TOL", "constant", value=1e-06),
-    Row("rietx.crystallography.representation.distortion._PROBE_AMPLITUDE", "constant", value=0.05),
-    Row("rietx.crystallography.representation.distortion._PROBE_SYMPREC", "constant", value=0.001),
+    Row("rietx.crystallography.representation.distortion._PROBE_AMPLITUDE", "constant", tier=1, value=0.05,
+        evidence=("numerical scale, 50x _PROBE_SYMPREC, and not answer-invariant: the size of the "
+                  "generic field each component's isotropy group and primary flag are read from with "
+                  "spglib.  Swept over 0.01-0.2 A against a tolerance of 1e-4-1e-2 A on the cubic "
+                  "perovskite's stated children at Gamma, R, X and M and LaMnO3 Pnma (44 children, 70 "
+                  "components; the log is in PR #2010): every group and flag held "
+                  "while the tolerance stayed at or below 5% of the amplitude, and an R-point S6 "
+                  "component read I4/mmm (139) for Fmmm (69) from 6%.  At the shipped tolerance the "
+                  "answer holds over 0.02-0.5 A, 2.5x below the value; one parent, untested beyond it.  "
+                  "tests/test_distortion_candidates.py::test_the_mode_probe_tolerance_and_scale_decide_no_isotropy_group "
+                  "bounds it (0.02 and 0.5 A), "
+                  "tests/test_distortion_candidates.py::test_a_mode_probe_tolerance_near_its_scale_reads_a_supergroup "
+                  "its positive arm (0.01 A)")),
+    Row("rietx.crystallography.representation.distortion._PROBE_SYMPREC", "constant", tier=1, value=0.001,
+        evidence=("numerical tolerance, and not answer-invariant: spglib's tolerance on the "
+                  "_PROBE_AMPLITUDE field.  On the same sweep (log in PR #2010) "
+                  "every group and primary flag held from 1e-6 to 2e-3 A at the shipped amplitude and "
+                  "moved at 3e-3 (6% of it), 2x above the value; one parent, untested beyond it.  "
+                  "tests/test_distortion_candidates.py::test_the_mode_probe_tolerance_and_scale_decide_no_isotropy_group "
+                  "bounds it (1e-6 and 2e-3), "
+                  "tests/test_distortion_candidates.py::test_a_mode_probe_tolerance_near_its_scale_reads_a_supergroup "
+                  "its positive arm (3e-3)")),
     Row("rietx.crystallography.representation.distortion._RANK_TOL", "constant", value=1e-08),
     Row("rietx.crystallography.representation.incommensurate.DELTA_GRID", "constant", tier=1, value=24,
         evidence=('a numerical setting measured against a finer grid: the internal translations of a (3+1)D operation are multiples of 1/2, 1/3, 1/4 and 1/6 (the commensurate part of q takes components 0, 1/2, 1/3, 2/3), and the M.v cross terms of centred and screw operations are not derived to stay on the grid; tests/test_incommensurate_irreps.py::test_the_isotropy_search_finds_the_same_groups_on_a_finer_delta_grid runs isotropy_superspace_groups at 24 and at 72 (which holds the cross products 1/3*1/3 and 1/3*1/6) over P n m a (0,0,g) and (0,g,0), P 63/m m c (0,0,g) and (1/3,1/3,g), C m c a, I 41/a m d, R -3 m, F d -3 m and P 31 2 1 (all (0,0,g) unless stated) and asserts the same groups irrep by irrep, with a positive arm (a grid of 4 finds different groups), so the 1/24 search lost no group on those lines (those cases only, at one lambda)')),
@@ -8430,6 +8453,42 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.crystallography.representation.subgroups.maximal:supercell", "default", tier="caller",
         ambiguity=1, value=None,
         evidence="off by default; a caller names the cell whose translations every subgroup keeps"),
+    Row("rietx.crystallography.representation.distortion.distortion_basis:reference", "default", value="average",
+        evidence=("a convention, not a threshold: the metric the modes are orthonormal in.  Ground: the "
+                  "unstrained reference metric (Orobengoa et al. 2009, J. Appl. Cryst. 42, 820, "
+                  "sec. 2.2, p. 822; ruled on #286).  Not invariant: the two references differ by "
+                  "the parent-symmetric part of the strain, a pure scale a_parent/a_rms for a cubic "
+                  "parent and per block for a lower one, so the gap grows with how far the stated "
+                  "parent cell is from the child's.  Measured: \"parent\" reproduces the SrZrO3 "
+                  "Pnma amplitudes printed in Perez-Mato et al. 2010's supplementary material "
+                  "(Acta Cryst. A66, 558) to every printed digit, \"average\" reads them x0.9890; "
+                  "LaMnO3 Pnma on a 3.9 A parent, \"parent\" reads x0.99087 of \"average\".  "
+                  "Dissenter: a user comparing with AMPLIMODES output, who wants \"parent\".  "
+                  "The kind of ambiguity is the maintainer's")),
+    Row("rietx.crystallography.representation.distortion.mode_amplitudes:reference", "default", value="average",
+        evidence=("passed to distortion_basis; as rietx.crystallography.representation.distortion.distortion_basis:reference")),
+    Row("rietx.crystallography.representation.distortion.mode_amplitudes:tolerance", "default", value=1.5,
+        evidence=("the largest displacement (A) a child atom is paired across.  Ground: "
+                  "Orobengoa et al. 2009, J. Appl. Cryst. 42, 820, pp. 826-827: the tolerance "
+                  "length limits the allowed atomic displacements, and \"reasonable values will "
+                  "rarely exceed 1 A\".  Dissenter: a large-amplitude child (an ordered tilt over 1 A "
+                  "on a light atom) that a lower cap refuses.  The value 1.5 is the maintainer's")),
+    Row("rietx.crystallography.representation.distortion.displacive_statement:child", "default", tier="caller", ambiguity=1, value=None,
+        evidence=("not given: the call names child and transform, or candidate=, and is refused "
+                  "with a ValueError naming both forms when it names neither or both")),
+    Row("rietx.crystallography.representation.distortion.displacive_statement:transform", "default", tier="caller", ambiguity=1, value=None,
+        evidence="not given: as displacive_statement:child, which it travels with"),
+    Row("rietx.crystallography.representation.distortion.displacive_statement:candidate", "default", tier="caller", ambiguity=1, value=None,
+        evidence="not given: as displacive_statement:child, the other form of the call"),
+    Row("rietx.crystallography.representation.distortion.displacive_statement:seed", "default", tier="invariant", ambiguity=1, value=0.01,
+        evidence=("the constant rietx.crystallography.representation.distortion.DISTORTION_SEED as a keyword, answer-invariant by the same "
+                  "measured margin: tests/test_displacive_statement.py::"
+                  "test_the_seed_magnitude_does_not_move_the_answer")),
+    Row("rietx.crystallography.representation.distortion.displacive_statement:reference", "default", value="average",
+        evidence=("as rietx.crystallography.representation.distortion.distortion_basis:reference; a candidate= call refuses any other value, "
+                  "its basis being built in \"average\"")),
+    Row("rietx.crystallography.representation.distortion.displacive_statement:tolerance", "default", value=1.5,
+        evidence=("as rietx.crystallography.representation.distortion.mode_amplitudes:tolerance, on the child= route's pairing")),
     # suggestion: 197
     Row("ABSORPTION_ESTIMATE_UNAVAILABLE.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=("arithmetic: names the field that takes the value by hand, and the one "
@@ -9294,9 +9353,12 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "rietx.crystallography.magnetic.scattering.METRIC_TOL",
     "rietx.crystallography.magnetic.supercell.CHILD_SITE_TOL",
     "rietx.crystallography.representation.distortion._POSITION_TOL",
-    "rietx.crystallography.representation.distortion._PROBE_AMPLITUDE",
-    "rietx.crystallography.representation.distortion._PROBE_SYMPREC",
     "rietx.crystallography.representation.distortion._RANK_TOL",
+    "rietx.crystallography.representation.distortion.displacive_statement:reference",
+    "rietx.crystallography.representation.distortion.displacive_statement:tolerance",
+    "rietx.crystallography.representation.distortion.distortion_basis:reference",
+    "rietx.crystallography.representation.distortion.mode_amplitudes:reference",
+    "rietx.crystallography.representation.distortion.mode_amplitudes:tolerance",
     "rietx.crystallography.representation.irreps.K_FLOAT_TOL",
     "rietx.crystallography.representation.irreps._SEEDS",
     "rietx.crystallography.representation.modes.MODE_ATOL",
