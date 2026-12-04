@@ -265,7 +265,11 @@ the same day (§ Rulings). Q7 and Q11 stay here, each with its lean.
   from a header. Built: the fill as call 14 has it (A). The other options: fill only where
   the staged files' temperatures differ, GSAS-II's test (B), and B with a mark on each cell
   read from the file (C). On 2026-12-03 he asked for a picture ("picture?"). Drawn in
-  `2243-screenshots/task8a/` (q11-*); the behaviour is unchanged until he picks.
+  `2243-screenshots/task8a/` (q11-*); the behaviour is unchanged until he picks. Read
+  while drawing it: GSAS-II's test is any difference from the first value
+  (`GSASIIseqGUI.py:GetSampleParms`, 5.8.4), so a controller's 0.1 K jitter counts as
+  varying, and B differs from A only where every header states one number. Lean: B, a
+  close call; the jitter case would need a tolerance nothing has measured.
 
 ## Non-goals
 
