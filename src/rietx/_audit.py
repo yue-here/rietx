@@ -5093,7 +5093,10 @@ ROWS: tuple[Row, ...] = (
                   "abstention and ranking; probe 9 re-run on that tree moved no status or "
                   "count, bar zircon's scaled run, whose picker found 79 peaks against 78.  "
                   "Failing case: none found; a phase with no on-data reflection at all, where "
-                  "the floor is the whole ridge, is not measured"),
+                  "the floor is the whole ridge, is not measured.  Data status: the four real "
+                  "families it can act on (11-BM NAC, FAP, CPD, PbSO4) are long-used "
+                  "acceptance data, so development data; the synthetic is rietx's own "
+                  "generator"),
         grounds=("On index_pattern's default path since WP-2011, where a validation fit "
                  "carries off-data reflections (four of probe 9's nine true cells, two of "
                  "its four wrong cells): acts only on reflections outside the data, "
@@ -5102,8 +5105,10 @@ ROWS: tuple[Row, ...] = (
                  "ruling 3, 2026-10-28).  Since WP-2062 moved every structure-free site to "
                  "Pawley it also reaches every fit a GUI Adopt or typed cell opens, every "
                  "extinction-screen fit and the fit the skill sends an agent to first; "
-                 "re-measured there over nine decades and kept (WP-2062, 2026-12-04)."),
-        approved="2026-10-28"),
+                 "re-measured there over nine decades and kept; generality review holds, "
+                 "and WP-2311's question whether the floor should be relative closes on that "
+                 "measurement (WP-2062, 2026-12-04)."),
+        approved="2026-12-04", approved_by="checked"),
     Row("rietx.model.forward.PAWLEY_OVERLAP_FWHM_FRAC", "constant", tier=3, value=0.5,
         evidence=("WP-0306: 'the point past which least squares cannot apportion intensity'; LaB6 "
                   "only (synchrotron and Cu, tests/test_pawley.py).  WP-2011 probe 9 "
@@ -5132,7 +5137,15 @@ ROWS: tuple[Row, ...] = (
                   "777 s on the monoclinic NAC cell against 131 and 11-20 s at 0.25-1.0, and "
                   "hit STAGE_MAX_ITER; at every value 0.25-1.0 that cell's restrained fit "
                   "lands beta 90.065(4) deg, 14-17 esd from its cubic truth, where exact ties "
-                  "only lands 0.4 esd from it, so the cell's esd there rests on the restraint"),
+                  "only lands 0.4 esd from it, so the cell's esd there rests on the restraint.  "
+                  "That failure is silent: at 0.25-1.0 no warning-level code fires, where "
+                  "exact ties only fires FLAT_DIRECTION and HIGH_CORRELATION.  Le Bail from "
+                  "the same start, what a GUI Adopt ran before WP-2062, lands beta "
+                  "90.0044(24), 1.9 esd from 90.  From beta 90.000 the restrained fit lands "
+                  "89.989(4), -3.1 esd, so the size of the error depends on the start, and "
+                  "no value of this constant is shown to remove it.  Data status: the real "
+                  "families (FAP, CPD, PbSO4, 11-BM NAC) are long-used acceptance data, so "
+                  "development data; the synthetic is rietx's own generator"),
         grounds=("On three default paths: the peak picker's duplicate and unresolved flags, "
                  "the line screen's testable mask, and "
                  "since WP-2011 every index_pattern validation, where an overlapped group gets "
@@ -5168,7 +5181,17 @@ ROWS: tuple[Row, ...] = (
                   "0.1 and no status.  Failing case: on 11-BM NAC's cell redescribed "
                   "monoclinic every value 0.1-10 lands beta 90.05-90.07 deg, 12-19 esd from "
                   "the cubic truth, where the unrestrained fit lands 0.4 esd from it with a's "
-                  "esd 0.4 A against 9e-4: a cell row whose esd rests on the restraint"),
+                  "esd 0.4 A against 9e-4: a cell row whose esd rests on the restraint.  "
+                  "0.1 against 1: paired seed by seed, the synthetic's a sits 0.12 esd higher "
+                  "at 1 in 12 of 13 seeds; on the monoclinic NAC cell 0.1 fires "
+                  "FLAT_DIRECTION and HIGH_CORRELATION where 1 fires no warning, in 96 "
+                  "Jacobians against 131 (227 at 10).  WP-1459's warm-started ten-pattern "
+                  "FAP series, the case the ridge was built for "
+                  "(docs/wp/2062-probe/lambda_series.py), converges every pattern at 0.01, "
+                  "0.1, 1 and 10 with the same cell to the printed digit, and its largest "
+                  "off-data intensity is 48, 46, 34 and 9 times the phase median: no runaway "
+                  "at 0.1.  Data status: the real families are long-used acceptance data, so "
+                  "development data; the bias rests on rietx's own synthetic"),
         grounds=("On index_pattern's default path since WP-2011: the weight acts only on "
                  "directions the data do not constrain (an overlapped group's split, and the "
                  "off-data ridge toward zero), and the group sum stays free; the "
@@ -5176,9 +5199,10 @@ ROWS: tuple[Row, ...] = (
                  "ruling 3, 2026-10-28).  With every structure-free site on Pawley "
                  "(WP-2062) it also reaches every fit a GUI Adopt or typed cell opens, every "
                  "extinction-screen fit and the fit the skill sends an agent to first; there "
-                 "the cell is unbiased at 0.1 and 1 and biased from 10 up, so 1.0 is the "
-                 "largest value measured that leaves the cell where the data put it, and "
-                 "is kept (WP-2062, 2026-12-04)."),
+                 "the cell is biased from 10 up.  Between 0.1 and 1 neither fails a measured "
+                 "case: 1 pulls the cell 0.12 esd toward the equal split, and 0.1 lets a "
+                 "warning fire on the pseudo-symmetric cell.  Which to keep is the "
+                 "maintainer's (WP-2062 handover, 2026-12-04); 1.0 stands until ruled."),
         approved="2026-10-28"),
     Row("rietx.model.forward.REFLECTION_MARGIN_DEG", "constant", tier=3, value=0.5,
         evidence=("reflection-list margin past the scan; measured 2026-10-21 on SRM 660c, FAP, cpd-1a and 11-BM NAC: fails on FAP (0.124 sigma at "
