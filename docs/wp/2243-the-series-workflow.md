@@ -1,6 +1,6 @@
 # WP-2243 — the series workflow at `/next`: patterns, first fit, run, results, with Trends and Map
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-02 — tasks 3c, 6a, 11, 12 and 13 on PR #1949 (ready for review); Q5-Q11 wait on the maintainer
+Milestone: gui-overhaul · Status: 🔄 2026-12-04 — strip B built (task 8); round 3 built: Lines' gap shrinks on a long series (ruled), the coordinate switch on the strip's axis (settled under delegation) (PR #2002)
 Depends on: 2240 soft (the workflow frame R6 builds on); 2300 soft (what each pattern refines)
 Priority: P2 2026-11-23 — a feature the open milestone was opened for: R7, the rebuild's last piece before the swap
 
@@ -142,17 +142,20 @@ reports where the staged members disagree on 2θ range, median step or stated wa
 and acts on nothing: kind 3, since only the person knows whether a member from another scan
 setting belongs. Each comparison is an identity at 1e-6 (tier 1), a bound that separates
 only float spellings of one number. The action fills a newly staged file's coordinate from
-its header's `temperature_k` and names a default axis "Temperature (K)": kind 1 on round
-12's call 14 (accepted with the round, 2026-11-08). The value lands in the typed column, so
-a person who disagrees retypes it; no threshold. A blank-pattern check is not built: any
+a header quantity in `session.HEADER_COORDINATES` (today `temperature_k`) and names a
+default axis "Temperature (K)": kind 1 on round 12's call 14 (accepted with the round,
+2026-11-08). Since Q11 (2026-12-04) it is gated: it fills only where the staged files'
+headers state more than one value, GSAS-II's exact test (tier 2, checked in its source),
+and otherwise says why on the Patterns step. Withholding is kind 1, since a one-value axis
+separates nothing. Filling on any difference has one named dissenter: a measured
+temperature logged on an isothermal hold differs in its third decimal and fills. The value
+lands in the typed column, so a person who disagrees retypes it, and Against puts the
+pattern number back; no threshold. A filled value carries no mark of where it came from
+(round 1's option C, not picked). A blank-pattern check is not built: any
 "no signal" verdict needs a threshold nothing has measured (§ Open questions).
 
 ### Inherited
 
-- From the milestone's § Owed to the port: a GUI series lives in session memory only. Saving
-  a series with the project is round 12's decision 2, deferred with series file I/O on
-  2026-11-08, and is a stored-format change, so it comes to the maintainer when task 12 is
-  reached.
 - From round 12's flagged list: the Map needs every member's curves, which the route serves
   one at a time; a walk cannot start mid-series (call 18); Trends cannot plot one refined
   value against another (call 21); the coordinate is not read from file headers (call 14).
@@ -198,44 +201,121 @@ chosen with its meaning, and his note verbatim. The follow-ups are tasks 3c, 6a 
   button stays where the design draws it, and its title says why it does nothing.
   Pictures: `docs/wp/2243-screenshots/gui-2-first-fit-stale-light.png` and `-dark.png`;
   the enabled state is `gui-2-first-fit-done-*.png`. No follow-up.
+- **Q9 (2026-12-02, task 12). An interactive HTML page for a series.** Deferred to its own
+  WP, filed when a case needs it. `viz.write_html` takes one fit, so a series page is a
+  new public function, and no program surveyed writes one. When that WP starts, the
+  function's public name goes to Yue. Settled by Claude under Rule 5 *Direction* ("nothing
+  is built before a case needs it"), 2026-12-03, at Yue's request to settle what can be
+  settled. Follow-up: § Non-goals.
+- **Q10 (2026-12-02, task 12). Saving the series with the project.** Deferred until
+  WP-2300 names the declaration the series call takes, so the stored format is designed
+  once. Whether to save it, and in what format, goes to Yue when that work starts, since it
+  is a stored-format change. Today a GUI series lives in session memory (measured
+  2026-12-03): after a run, a closed and reopened project stages no patterns and serves no
+  series result (`NO_SERIES_RESULT`), and the run's only trace in the `.rex` directory is
+  its telemetry record under `live/<run id>/`. Settled by Claude under Rule 5 *Direction*,
+  2026-12-03, at Yue's request to settle what can be settled. Follow-up: § Non-goals.
+- **Q5 (2026-12-02, task 6a). Which three inks does a shared Trends panel take?** The
+  built trio was new colours held 0.13 OKLab (a perceptual colour distance) from every colour
+  a page draws, which left only purples and magentas: light `#e7298a` `#0000aa` `#8833ff`,
+  dark `#e7298a` `#0055ff` `#007700`. The other reading held them apart only from what a
+  Trends panel draws, which allows colours the page already uses. His words (2026-12-03, in
+  chat with the shift lead): "definitely not A. colors need to be consistent with our
+  design style." Chosen: the page's own plot colours, the peak markers' blue
+  (`--plot-peak`), the indexing candidate's green (`--plot-candidate`) and the peak fits'
+  periwinkle (`--plot-peakfit`), after the observed points' ink. `--trend-1` to `--trend-3`
+  are gone from `viz/theme.py`, and `test_gui_palette.py` now holds the four inks 0.13
+  apart, each 0.13 from the panel's own marks and 3:1 on the page. Ruled by Yue
+  2026-12-03. Pictures: `2243-screenshots/task8a/q5-*`.
+- **Q6 (2026-12-02, task 6a). Is "point-to-point markers" a line joining the points?**
+  Built as a Lines key in the walks' gutter, off by default, solid under the first walk and
+  dashed under the second. His words (2026-12-03, in chat with the shift lead): "Yes, I
+  meant lines between markers. A as built is okay. I'd prefer lines that didn't quite
+  contact the markers, like they had a small gap." Applied: each segment now stops 3 px
+  short of each marker's edge (`seriestrends.ts:gappedSegment`), and two markers closer
+  than that stay unjoined. Ruled by Yue 2026-12-03. Pictures: `2243-screenshots/task8a/q6-*`.
+- **Q8 (2026-12-02, task 11). Does the Series workflow offer setting the 2θ range and
+  excluded regions?** They are the project's (`gui/CLAUDE.md` § Series: the protocol is
+  quoted, never offered). Option B: quoted under More settings, with an "Edit in
+  Refinement" link that opens the Refinement workflow, where the Pattern graph's View menu
+  sets both. His words (2026-12-03, in chat with the shift lead): "Let's do B." Built that
+  way the same day. Ruled by Yue 2026-12-03. Pictures: `2243-screenshots/task8a/q78-*`.
+- **Task 8a (2026-12-03 review page). Which strip goes under the Pattern, Trends and Map
+  graphs?** Three variants were drawn: Tracks (the coordinate, failure marks and findings in
+  three lanes), Chart (Rwp in place of the coordinate) and Cells (one shaded cell per
+  pattern). His words (2026-12-04, on the review page
+  `2243-screenshots/task8a/README.md`): "I think we do need to have a plot of the independent
+  variable I guess most commonly that would be something like temperature but also voltage,
+  for example, in a battery cycling experiment. Pressure, the plot could be extremely dense
+  for highly resolved data. So we should consider that. Probably we'll need the ability to
+  switch between the dependent variable and RWP. Let's remember this is a summary and there
+  should be a way to expand it. So you can, view all of the different reporting metrics."
+  Read as: the strip keeps a lane plotting the series coordinate, as Tracks does; that lane
+  can switch to the plotted refined quantity or to Rwp; the strip expands to show every
+  per-pattern reporting metric; and it stays legible on a series of thousands of patterns.
+  He also asked what "findings" are. Not yet a pick: the redesign is drawn as variants on
+  the refreshed review page, and nothing of the strip ships until he picks (task 8).
+- **Task 8a, round 2 (2026-12-04 review page). Strip A or B?** A opened its lanes in place
+  and pushed the graph up; B keeps one lead lane and a rug of warnings under the graph and
+  opens the other lanes in a drawer over the bottom of the graph. His words (2026-12-04, to
+  the shift lead): "I like B for 2002." Chosen: **B**, built in task 8. Two calls on the same
+  page were **settled by Claude**: the count of a fit's problems is labelled "Warnings" and
+  counts the warning and error levels, under convention (the Results table's Warnings column
+  counts exactly those, `seriesresults.ts:warningsOf`); a blank frame still gets no verdict,
+  under Rule 1 (no measured threshold says what a blank frame is; Q7 below). The switch
+  between coordinate and pattern number stays on Trends as built; its move to the strip's
+  axis waits on Yue.
+- **Task 8a, round 3 (2026-12-04 review page). Two calls.** His words (2026-12-04, to the
+  shift lead): "2002: 1. shrink. 2. your call." (1) **Lines on a long series (Q6's gap).**
+  The 3 px gap dropped a segment wherever two markers sat closer than their gaps, so past
+  about 85 patterns a flat stretch drew no line. Chosen: **shrink**. The gap is now the
+  smaller of 3 px and a third of the room between the markers' edges, and a segment drops
+  only where the markers touch (`seriestrends.ts:gappedSegment`). At 200 patterns that
+  draws 397 of 398 segments, against 176. (2) **The home of the switch between coordinate
+  and pattern number.** Delegated by Yue; **settled by Claude under Yue's delegation
+  (2026-12-04, "your call"), on the review page's lean**: the switch moves to the strip's
+  axis, a menu on its label, so every series graph shares one control where all of them
+  sit. The alternative was keeping it on Trends' title line, where the Map and the strip
+  followed a control on another tab.
+- **Q11 (2026-12-02, task 11). Does a header temperature fill the coordinate when it barely
+  varies?** His words (2026-12-04, on the same review page): "the baseline machinery
+  shouldn't just be temperature, it should be robust to a range of different parameters.
+  There should be the option to switch between the dependent parameter and just pattern by
+  index viewing. Think about the user experience." Applied: the coordinate is any quantity
+  under the name and unit typed in the Axis box; the header fill reads a table of header
+  quantities (`session.HEADER_COORDINATES`) rather than a key spelled at the call site; a
+  column of values pasted into one coordinate cell fills the rows below it; and Against,
+  the switch between the coordinate and the pattern number, is one choice the frame holds
+  for Trends and Map alike. The default among A, B and C was **settled by Claude under
+  GSAS-II practice (B)**: a header value fills the coordinate only where the staged files'
+  headers differ (`GSASIIseqGUI.py:GetSampleParms`, 5.8.4), and the Patterns step then says
+  why the axis stayed the pattern number. The switch makes the default reversible: a
+  jittering header still fills, as in A, and Against puts the pattern number back.
 
 ## Open questions for the maintainer
 
 Q4 is ruled (§ Rulings). Seven opened 2026-12-02, each built in its plainest form where it
-could be. Pictures: `docs/wp/2243-screenshots/gui-5-*` to `gui-9-*`.
+could be. Pictures: `docs/wp/2243-screenshots/gui-5-*` to `gui-9-*`. On 2026-12-03 Yue
+asked Claude to settle what it could: Q9 and Q10 are settled, and Yue ruled Q5, Q6 and Q8
+the same day (§ Rulings). Q11 was answered on 2026-12-04 (§ Rulings). Q7 stays here with
+its lean. Task 8a's second round is ruled B, and its third round's two calls (Q6's gap on
+a long series, the switch's home) are ruled and settled (§ Rulings).
 
-- **Q5 (task 6a). Which three inks does a shared Trends panel take?** The ruling asked for
-  new plot colours held apart by `test_gui_palette.py`. Held 0.13 OKLab from every colour a
-  page already draws, the free space is the purples and magentas, with a blue and a green
-  left on the dark ground. Built: light `#e7298a` `#0000aa` `#8833ff`, dark `#e7298a`
-  `#0055ff` `#007700` (the farthest-apart trios a search of sRGB found). The other reading
-  holds them apart only from what a Trends panel draws (the history lanes' precedent),
-  which allows three Okabe-Ito hues the pattern plot already uses. `gui-8-trends-*.png`.
-- **Q6 (task 6a). Is "point-to-point markers" a line joining the points?** Built as a Lines
-  key in the walks' gutter, off by default (call 6), solid under the first walk and dashed
-  under the second. `gui-8-trends-lines-*.png`.
-- **Q7 (task 11). What counts as a pattern with no signal?** Any verdict needs a threshold
-  nothing has measured, so none is built. Before any fit, the Map draws a frame of low
-  counts at the bottom of its colour key. No picture of one is on the branch: row 9 of
-  `gui-9-map-*.png` is a file cut short at 18°, which the agreement line reports. A member
-  with no channel the fit can use would need no threshold, but no such file has been seen.
-- **Q8 (task 11). Does the Series workflow offer setting the 2θ range and excluded
-  regions?** They are the project's, and `gui/CLAUDE.md` § Series says the protocol is
-  quoted, never offered. Built: quoted under More settings. The agreement line names the
-  2θ every member covers.
-- **Q9 (task 12). An interactive page for a series.** `viz.write_html` takes one fit, so a
-  series page is a new public function, and no program surveyed writes one. Not built.
-- **Q10 (task 12). Saving the series with the project** is a stored-format change. Not
-  built.
-- **Q11 (task 11). Does a header temperature fill the coordinate when it does not vary?**
-  A newly staged file without a coordinate takes its header's temperature, and a default axis
-  is renamed "Temperature (K)" (round 12's call 14). The generality judge rated this weak. An
-  isothermal series still records a controller temperature that barely changes, so every
-  point lands near one x. GSAS-II reads header temperatures by default, but its sequential
-  table shows one only where it varies over the series. Nothing marks a coordinate as read
-  from a header. Built: the fill as call 14 has it. The other options: fill only where the
-  staged files' temperatures differ (GSAS-II's test), and mark a filled cell as read from
-  the file.
+- **Q7 (task 11). What counts as a pattern with no signal?** A blank frame (background
+  only) needs a threshold nothing has measured, so no verdict on one is built. Before any
+  fit, the Map draws such a frame at the bottom of its colour key. Measured 2026-12-03 (a
+  three-pattern ramp, the middle member altered, run through the GUI's routes): a member
+  with **no channel the fit can use** fails on every rung the chain tries, and the run
+  reports it only after it ends, as `SERIES_PATTERN_FAILED` naming the pattern. A member
+  read wholly outside the project's 2θ range fails as "fewer than 10 points remain in the
+  fit range". A member reading zero counts fails as a bare `ZeroDivisionError` (Rwp's
+  denominator in `optimize.statistics.compute_statistics`), which says nothing a person can
+  act on. A file whose esd column is all zero is no such member: the reader drops the
+  column and the fit runs under Poisson weights. Built for that narrow case, as a defect
+  fix (Rule 4: refuse or name before any work), a warning line under the Patterns table:
+  "Nothing to fit in #2: fewer than 10 usable channels in the fitted 2θ range", or "…: every count in the
+  fitted 2θ range is zero". Which channels count is `project.fitted_mask`, with no
+  threshold. Lean for the rest: no blank-frame verdict; the Map is the check.
 
 ## Non-goals
 
@@ -243,6 +323,10 @@ could be. Pictures: `docs/wp/2243-screenshots/gui-5-*` to `gui-9-*`.
   the milestone until a series is saved with the project.
 - A joint fit of the patterns (`multi.py`, series rule 2's second call), and a series started
   from a joint fit's result (WP-2103).
+- An interactive HTML page for a series (Q9, § Rulings): its own WP when a case needs it,
+  its public name to Yue.
+- Saving the series with the project (Q10, § Rulings): after WP-2300 names the series
+  call's declaration, the format to Yue.
 - The manual's GUI chapters, rewritten at the swap.
 
 ## Tasks
@@ -301,43 +385,59 @@ could be. Pictures: `docs/wp/2243-screenshots/gui-5-*` to `gui-9-*`.
 - [x] 6a. Trends' inks: a small series palette in `viz/theme.py`, held apart by
   `test_gui_palette.py`, as Q2's ruling (b) (§ Rulings); and a toggle for point-to-point
   markers, from his note: "also useful to be able to toggle point-to-point markers".
-  `--trend-1` to `--trend-3` follow the observed points' ink in a shared panel; each clears
-  0.13 OKLab from every colour a page draws and 3:1 on the page. A Lines key in the walks'
-  gutter, off by default, joins each walk's points (solid first walk, dashed second).
-  The values wait on the maintainer's look (§ Open questions).
+  A Lines key in the walks' gutter, off by default, joins each walk's points (solid first
+  walk, dashed second), each segment stopping 3 px short of both markers (Q6's ruling),
+  the gap shrinking to a third of the room where markers crowd (round 3's ruling).
+  The inks were redrawn 2026-12-03 on Q5's ruling (§ Rulings): the
+  page's own `--plot-peak`, `--plot-candidate` and `--plot-peakfit` follow the observed
+  points' ink in a shared panel.
 - [x] 7. The Map graph tab, with a route serving every member's observed counts and
   difference on one grid: Map and Waterfall, Observed and Difference, cuts and the two
   profiles, the averaging bar, the row window, area averaging, Flip and the colour key; drawn
   from the observed counts before a run too (pre-visualisation).
 - [x] 7a. Map and Pattern sharing one 2θ zoom (§ The design, Map). Task 7 left it to
   task 5 because it moves Pattern, and task 5 merged first without it.
-- [ ] 8. The scrubber's nine features (S1 to S9) placed in the new design: drawn on real
+- [x] 8. The scrubber's nine features (S1 to S9) placed in the new design: drawn on real
   pages and brought to the maintainer, since round 12 predates them and neither the workshop
   nor `gui/STYLE.md` places them; then built as ruled. Placement ruled 2026-12-01: A, a
-  strip under the graphs (§ Rulings).
-- [ ] 8a. Workshop the scrubber strip's exact visualisation with the maintainer before it is
-  built, from his note: "we should workshop the exact visualisation more."
+  strip under the graphs (§ Rulings). Built 2026-12-04 as variant B (`SeriesStrip.svelte`,
+  `seriesstrip.ts`): the lead lane with its coordinate / plotted value / Rwp menu and the
+  flags drawn through it (S1, S2), the warnings rug (S3), each value lane's largest step
+  hatched (S4), drag, click and the slider's keys moving the selection (S5, S6, S9), the
+  status-bar readout (S7), the drawer with every per-pattern number and the flags' key
+  (S8); dense series per pixel column.
+- [x] 8a. Workshop the scrubber strip's exact visualisation with the maintainer before it is
+  built, from his note: "we should workshop the exact visualisation more." Two rounds;
+  ruled B on 2026-12-04 (§ Rulings).
 - [x] 9. The First fit step, with the verb that fits the walk's first pattern alone under the
   project's plan and starts the series from its result; Open in Refinement.
 - [ ] 10. Refined in each pattern, once WP-2300 names the declaration the series call takes.
 - [ ] 11. Loading and cleaning: a check before the run that the members agree on wavelength,
-  range and step; a pattern with no signal found before it is fitted; excluded regions and a
-  2θ range for the whole series; the coordinate from file headers where the reader has it.
+  range and step; a pattern with no signal found before it is fitted; the project's 2θ range
+  and excluded regions quoted for the whole series, with a link to where they are edited
+  (`gui/CLAUDE.md` § Series: the protocol is quoted, never offered); the coordinate from
+  file headers where the reader has it.
   The step check also decides the Map on mixed steps: a coarser member fills every k-th
   cell of the finest grid, and a map zoomed past its step draws the cells between as gaps.
   Built 2026-12-02: the agreement check (a warning line per disagreeing fact under the
   Patterns table, the odd files by their number, the 2θ every member covers); the header
   coordinate on a newly staged file; the project's 2θ range and excluded regions quoted
   under More settings; the Map's mixed steps, which already drew as asked and are now
-  pinned by `seriesmap.test.ts`. Open: the blank-pattern check, and whether the Series
-  workflow offers setting the range and excluded regions (§ Open questions).
-- [ ] 12. Output: Save table… (`SeriesResult.to_table`), an interactive page for a series,
+  pinned by `seriesmap.test.ts`. Built 2026-12-03: a member with nothing the fit can use
+  (no channel left in the fitted 2θ range, or every count there zero) is named on its own
+  warning line (`_series_agreement`'s `unusable`, Q7); an "Edit in Refinement" link under
+  the quoted range and regions (Q8, ruled B). Built 2026-12-04, on Q11's answer (§ Rulings):
+  the header fill under GSAS-II's test with a line saying when it was withheld, a table of
+  header quantities, a column pasted into the coordinate cells, a multi-word axis name kept
+  whole ("Sort by Applied load"), and Against shared by Trends and Map. Open with the
+  maintainer: Q7's blank frame (§ Open questions).
+- [x] 12. Output: Save table… (`SeriesResult.to_table`), an interactive page for a series,
   and saving the series with the project (a stored-format change, to the maintainer first).
   Built 2026-12-02: Save table…, a ghost button in the Results step's foot that opens the
   File menu's Export dialog for a new kind `series_table` (`series.csv`, written by
-  `SeriesResult.write_csv`; gated on a completed series by `_EXPORT_SERIES`). Open: the
-  interactive page (a new public function, since `viz.write_html` takes one fit) and saving
-  the series with the project (§ Open questions).
+  `SeriesResult.write_csv`; gated on a completed series by `_EXPORT_SERIES`). The
+  interactive page and saving the series with the project are deferred (§ Rulings, Q9 and
+  Q10; § Non-goals).
 - [x] 13. Browser passes over the four steps and both graphs by real clicks; screenshots at
   1440 × 900, light and dark, under `docs/wp/2243-screenshots/`, beside the prototype's in the
   runner's scratch, with an inventory of where each of today's Series features lives. The
@@ -362,6 +462,232 @@ The piece closes when every task is ticked and the maintainer has looked at its 
 the prototype's (WP-2214 § How the maintainer reviews).
 
 ## Handover log
+
+### 2026-12-04 (4th session) — round 3 built: Lines' gap shrinks, the switch on the strip's axis (PR #2002)
+
+Yue answered round 3 ("2002: 1. shrink. 2. your call.", § Rulings). With Lines on, a
+segment now drops only where two markers touch, since its gap shrinks to a third of the
+room between them. The switch between coordinate and pattern number left Trends' title
+line for the strip's axis, a menu labelled Against that sets the strip, Trends and the Map
+together. The Map's canvas now names its row axis in its accessible name.
+
+*Done.* `seriestrends.ts:gappedSegment` (the shrink). `SeriesStrip.svelte`'s axis menu,
+present whenever there is an answer, its coordinate item disabled where Trends'
+`hasCoordinates` finds none, so the menu always says and sets what the graphs draw.
+`Frame.svelte` binds `seriesAgainst` on the strip; Trends reads it. The review page's head
+rewritten as round 3 built; the two-option Q6 pictures removed (in history at
+`edd349e5b`).
+
+*Measured.* Lines at 200 patterns: 397 of 398 segments drawn, light and dark. A browser
+test that hashed the Map's left-margin pixels could not repeat itself: two draws of one
+state hashed differently (likely the first frame drawn before the page font arrived; the
+Map had been remounted on every pass before). It now reads the canvas's accessible name.
+Gates on the final tree (arm64 macOS, worktree venv `[dev]` plus playwright 1.65.3, Python
+3.12.10, node 24.22.1, through the suite lock, after merging `origin/main`): fast selection
+16988 passed, 468 skipped, 31 xfailed (712 s); GUI browser files 147 passed and 1 failed,
+`test_gui_layout_browser.py::test_no_parameters_control_moves_the_layout[stacked]`, which
+this branch does not touch and which passed alone (2 passed); `test_gui_manual.py`,
+`test_manual.py`, `test_gui_dist.py`, `test_docs_consistency.py` 153 passed, 1 skipped;
+vitest 1176 passed in 77 files; svelte-check 0 errors over 519 files;
+`tests.reader_output` unchanged.
+
+*Code review* (`/code-review medium` on this round's diff, six findings, all taken). The
+menu used the strip's own coordinate test, which can disagree with Trends' and leave no
+control: it now uses Trends' test. An empty axis name falls back to "index" as Trends'
+control did. Two browser assertions wait instead of reading once. A comment and a
+docstring name the new writer. The Status line.
+
+*Settled by Claude.* The switch's home, under Yue's delegation (§ Rulings). A menu rather
+than a segmented control, since the strip's 120 px label column cannot hold "Cell voltage
+| Pattern" and the lead lane's label is already a menu.
+
+*Next:* task 10 once WP-2300 lands, and task 11.
+
+### 2026-12-04 (3rd session) — strip B built under Pattern, Trends and Map (PR #2002)
+
+Yue picked strip B ("I like B for 2002."), and it is now built in the page in place of the
+prototype. Under Pattern, Trends and Map a series run shows three rows: a lead lane that
+plots one number per pattern (the coordinate by default, or any value Trends plots, or Rwp,
+chosen from a menu on its label), a rug of warning counts, and an axis. A dragged pointer,
+a click or the arrow keys move the selected pattern, and the status bar names the pattern
+under the pointer. A button opens a drawer over the bottom of the graph with every other
+per-pattern number. A series of 10 000 patterns redraws within a frame. Two calls from the
+review page still wait on Yue: Lines on a long series (Q6, drawn at 200 patterns) and the
+home of the coordinate switch.
+
+*Done.* `gui/src/next/seriesstrip.ts` (pure: points from the trace merged with the entries,
+lanes, the per-pixel-column envelope past `DENSE_PX` = 2 px a pattern, keys, readout) and
+`SeriesStrip.svelte` (canvas lanes, the lead menu, a `role="slider"` track, the drawer),
+mounted by `Frame.svelte` under the three graph tabs. `SeriesAnswer` carries the trace and
+whether a first fit seeded the run. Review page `2243-screenshots/task8a/README.md`
+rewritten: strip B as built, the dense series with timing, Q6's two options at 200
+patterns, light and dark; the round-2 prototype pictures removed (in history at
+`3823e5b95`). The lean Q6 build stays in the runner's scratch.
+
+*Measured.* Strip redraw on a pointer move, Chromium script time, median and largest of 30,
+range over two runs: 2000 patterns 0.4-1.0 ms closed and 0.9-1.7 ms open; 10 000 patterns
+0.8-1.5 ms closed and 1.8-3.4 ms open (largest 7.4 ms). Q6 at 200 patterns on a 1296 px
+panel: markers 5.9 px apart and 5.6 px across; of 398 segments, the current gap draws 176
+and the lean one 397. Gates on the final tree (arm64 macOS, worktree venv `[dev]` plus
+playwright 1.65.3, Python 3.12.10, node 24.22.1, through the suite lock): fast selection
+16988 passed, 468 skipped, 31 xfailed (733 s); six added tests 5.75 s in all; GUI browser
+files (`test_gui_*browser`, `test_watch_browser`, `test_compare_browser`) 148 passed;
+`test_gui_manual.py`, `test_manual.py`, `test_gui_dist.py`, `test_docs_consistency.py` 153
+passed, 1 skipped; vitest 1175 passed in 77 files; svelte-check 0 errors over 519 files;
+`tests.reader_output` unchanged against the merge-base.
+
+*Code review* (`/code-review high --fix`, six findings, five fixed). A member left with 1 to
+9 usable channels is now named before the run, since `compile_model` refuses under 10 (the
+check had caught only zero). The withheld-temperature note clears once the axis is named
+for another quantity. → with nothing selected selects the first pattern. The strip parses
+an axis label through `seriesrun.axisParts`, so the two cannot disagree. The count lane
+finds its largest value with a loop (a spread over 100k+ values throws). The sixth, the
+step hatch in `--muted`, is settled below. Not generalised: the floor of 10 is spelled in
+both `model/forward.py` and `gui/session.py`, with no named constant between them.
+
+*Settled by Claude.* The count is labelled Warnings and counts warning and error levels
+(convention: the Results table's column). A blank frame gets no verdict (Rule 1: no
+measured threshold). The hover reads in the status bar rather than a tip (`gui/CLAUDE.md`
+§ Plot). The step hatch takes the chrome `--line-strong` (`gui/CLAUDE.md` § House style,
+WP-1210: a mark that is not data never borrows `--muted`). The drawer's lane names
+"Iterations" and "From model" follow the Results page's words. `LEFT` = 120 px fits the
+lead label's caret; `DENSE_PX` = 2 is where one dot per pattern stops reading.
+
+*Next:* Yue's two calls on the review page (Q6's gap; the switch's home), then task 10 once WP-2300 lands, and task 11.
+
+### 2026-12-04 (2nd session) — Q11 built; task 8a's strip redrawn after Yue's answer (PR #2002)
+
+Yue answered task 8a and Q11 on the review page (§ Rulings, verbatim). The series
+coordinate is now any quantity: a person names it with its unit, pastes a column of values
+into the table in one step, and switches Trends and the Map together between the coordinate
+and the pattern number. A header temperature fills the coordinate only where the files'
+headers differ, which is GSAS-II's test; an isothermal series keeps the pattern number and
+the Patterns step says why. The strip is redrawn as two variants that keep a coordinate
+lane, switch it to the plotted value or Rwp, and open to every per-pattern number, and it
+stays legible and fast at 10 000 patterns. Nothing of the strip ships until Yue picks.
+
+*Done.* `GuiSession._header_coordinates` gated by GSAS-II's any-difference test
+(`HEADER_COORDINATES` names the quantities), `_header_note` → the setup's `header_withheld`
+(axis, value, rows, staged count) and the Patterns line `seriesrun.ts:withheldLine`.
+`pastedColumn` + `Series.svelte:pasteX` (all or nothing; a blank line inside clears its row;
+trailing blank lines dropped). `axisWord` keeps a multi-word name. Against moved to the frame
+(`Frame.svelte:seriesAgainst`), shared by Trends and the Map (`seriesmap.ts:rowLabel`,
+`axisTitle`). `docs/practice.md` § The series coordinate (GSAS-II from its 5.8.4 source,
+TOPAS from recall). Review page `2243-screenshots/task8a/README.md` rewritten for round 2;
+prototype and driver in the runner's scratch only.
+
+*Measured.* Strip redraw, script time in Chromium, median of 30 with the pointer moving:
+2000 patterns 0.6 ms closed and 1.0 ms open; 10 000 patterns 1.2 ms closed and 3.1 ms open
+(largest 4.1 ms), against 8.3 ms (largest 15 ms) drawing one dot per pattern. The envelope
+(min-max per pixel column for a line, any-in-column for a mark, the largest count for a
+count) is what keeps a lone failure visible at 18 patterns a pixel. The Map's title line with
+an Against control of its own carries 891 px of text in 655 px, so it follows Trends.
+Gates (arm64 macOS, worktree venv `[dev]` plus playwright 1.65.3, Python 3.12.10, node
+24.22.1, other runners' suites queued beside it through the suite lock). Fast selection
+before review fixes: 1 failed, 16986 passed, 468 skipped, 31 xfailed (689 s); the failure
+was `test_manual.py`'s page cap, since the GUI-guide paragraph this session added put
+`reference/gui-guide.md` at 50 431 characters over its 50 000 (paragraph withdrawn; the file
+then passed). After the review fixes: `test_gui_server.py` 208 passed, `test_gui_dist.py` and
+`test_manual.py` passed, vitest 1152 passed in 75 files, svelte-check 0 errors over 515
+files, ruff clean, CI's Vale step 0 errors (one `setpoint` spelling error of this session's,
+reworded), `tests.reader_output` unchanged. Added tests: the header test 0.86 s, the table
+test under 0.01 s, the browser paste-and-Against test in the GUI browser files' run: ten files (`test_gui_*_browser`, `test_watch_browser`, `test_compare_browser`), 147 passed.
+
+*Code review* (`/code-review high`, ten findings). Taken: a file added to a series already on
+the header's axis now fills at a shared value (the gate had left it bare and dropped the axis
+to numbers); an axis named for another quantity takes no header value (pre-existing, made
+likelier by "any quantity"); a value typed over a withheld file leaves the withheld set, so a
+later clear is not refilled; the Map reads typed coordinates under the default name as Trends
+does; the withheld line names its rows from the server's counts; trailing whitespace lines of
+a paste are dropped; a paste of unchanged values sends nothing; `LINE_GAP` carries its Chosen
+tag; the dist rebuilt. To Yue: Lines on a long series (Q6's 3 px gap drops every segment
+between dots under 11.6 px apart, so past about 85 patterns on a flat stretch Lines draws
+nothing), item 4 on the review page.
+
+*Generality* (`generality-review`, three items; the audit table untouched). `_header_coordinates`
+**holds**: withholding a one-value axis is kind 1; GSAS-II's test checked at
+`GSASIIseqGUI.py:92-99` (tier 2 for the withhold), but GSAS-II never makes a header value the
+default plot axis (`SelectXaxis`, Cancel gives the sequence number), so the fill itself rests
+on round 12's call 14. Named dissenter: a measured temperature logged on an isothermal hold
+(the D1B reader's `TEMP 298.377`) differs in its third decimal and fills. A filled value
+carries no mark of its source (round 1's option C, not picked). The judge also found
+`_audit.NOT_WALKED["gui"]`'s reason no longer covers what `gui/session.py` decides, as an
+earlier review did; left for whoever next walks `gui/`. `pastedColumn` **holds** (kind 1; the
+docstring now says trailing blanks are dropped). `rowLabel` **holds** (a display format; six
+significant figures collapse epoch-second timestamps, none on disk).
+
+*Settled by Claude.* B as Q11's default under GSAS-II practice (recorded in § Rulings). The
+Map takes no Against control of its own, measured above. A paste is refused whole rather
+than filled part way (Rule 4: refuse before any work). The GUI-guide paragraph withdrawn
+rather than the page split: the page sits at its cap and the WP's non-goal puts `/next`'s
+chapters at the swap.
+
+*For the record, found and left.* The Map's title line already overflows by about 2 px
+without any control (656.9 px of text in 655 px).
+
+Next: Yue's look at `2243-screenshots/task8a/README.md` § What to decide (strip A or B,
+lean A; "Warnings" for the count of a fit's warning- and error-level codes, lean yes; the
+strip's axis as the one home of the coordinate/pattern switch, lean yes once the strip
+ships; Lines on a long series; Q7's blank-frame lean). Task 8 then builds the chosen strip
+from the prototype's envelope drawing.
+
+- **2026-12-04** — ghostshift runner wp-2243 (r7 rulings), Q5-Q11 follow-ups and task 8a's
+  workshop; PR #2002. Yue ruled Q5, Q6 and Q8 on 2026-12-03, and each is applied: the Trends
+  values take the page's own plot colours, the Lines key stops each segment a small gap short
+  of its markers, and More settings quotes the 2θ range and excluded regions with a link to
+  edit them in Refinement. Q9 and Q10 are settled as deferrals. Before a run, the Patterns
+  step now names a member the fit cannot use (fewer than 10 usable channels in the fitted range, or zero
+  counts there), which until now failed on every rung and was reported only after the run.
+  Two calls wait on Yue, each drawn on one review page: the scrubber strip's look (task 8a,
+  three variants) and whether a header temperature that barely varies fills the coordinate
+  (Q11, three options).
+
+  *Done.* Q7's flag (`GuiSession._series_agreement` → `unusable`, `seriesrun.ts:agreementLines`).
+  Q8's link (More
+  settings, "Edit in Refinement"). Q5 (`SeriesTrends.svelte:INKS`, trend tokens removed from
+  `viz/theme.py`, `test_gui_palette.py` narrowed to the panel's own marks; `gui/CLAUDE.md`'s
+  palette rule records the exception). Q6 (`seriestrends.ts:gappedSegment`, `LINE_GAP` 3 px).
+  Task 8a's review page: `2243-screenshots/task8a/README.md`, prototypes in scratch only
+  (nothing shipped).
+
+  *Measured.* Q7 (a three-pattern ramp through the GUI's routes, 2026-12-03): a member read
+  wholly outside the project's 2θ range fails every rung as "fewer than 10 points remain in
+  the fit range"; a member of zero counts fails as a bare `ZeroDivisionError`; an all-zero
+  esd column is dropped by the reader and fits under Poisson. Q10: reopening a project stages
+  no series and serves `NO_SERIES_RESULT`; only `live/<run id>/` telemetry is left.
+  Gates (arm64 macOS, worktree venv `[dev]` plus playwright, Python 3.12.10, node 24.22.1,
+  other sessions' suites queued beside it). Fast selection through the suite lock: 1 failed,
+  16870 passed, 468 skipped, 31 xfailed (682.7 s). The failure was `test_audit_table.py`
+  asking for a row for the named point minimum, since reverted; the audit, GUI-server and
+  palette files then ran 275 passed. Added tests, from that run's junit: the Q7 server test
+  0.49 s, the palette test 0.02 s (2 cases). Browser files touching the series, the GUI or
+  the shared tokens (`test_gui_series_browser`, `test_gui_browser`, `test_gui_layout_browser`,
+  `test_watch_browser`, `test_compare_browser`): 134 passed. vitest 1145 passed (+1, the Q6
+  case), svelte-check 0 errors over 515 files, ruff clean, CI's lint steps clean (Vale,
+  skill caps, audit delta, rulebook limits), `tests.reader_output` unchanged.
+
+  *Code review* (`/code-review high`, five findings). Taken: the "range" reason reworded "no
+  usable channel", since σ ≤ 0 and the member's own exclusions also remove channels; a ring's
+  gap now counts half its stroke; the palette rule amended. Declined: a member keeping 1-9
+  channels also fails every rung ("fewer than 10 points"), and is not named before the run.
+  Naming the forward model's inline 10 as a constant puts it in the audit table, where a
+  tier-3 row needs the maintainer's approval (tried: `test_audit_table.py` failed on it, so
+  it was reverted); restating 10 in the GUI would make two copies. The run still names such
+  a member after it ends. Declined too: drawing a segment unshortened where markers sit closer than the gap,
+  since such markers touch or overlap and a line between them would touch them, against
+  Q6's ruling; the second walk's dash restarting per segment (a short segment reads as one
+  dash; noted for Yue's look).
+
+  *For the record, found and left.* `optimize.statistics.compute_statistics` divides by
+  Σw·y² and raises `ZeroDivisionError` on an all-zero pattern; the GUI now names such a member
+  before the run, but the API still raises bare. Owner: none found; a one-line guard for the
+  next WP touching statistics. The shot drivers read the coordinate column before Add files'
+  PUT answer landed, which looked like a lost header fill; a probe showed the fill arrives
+  (no defect).
+
+  Next: Yue's look at `2243-screenshots/task8a/README.md` (8a's variant, Q11's option, Q7's
+  blank-frame lean), then task 8 builds the chosen strip and Q11's option lands in
+  `_header_coordinates`.
 
 - **2026-12-02** — ghostshift runner wp-2243, tasks 3c, 6a, 11, 12, 13; PR #1949 (ready;
   a second runner ran `/wp-handover` the same day, see *Handover pass*). The Run step's second-walk column now sits beside the

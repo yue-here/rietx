@@ -170,6 +170,15 @@ _EXPORT_MODEL_ONLY = frozenset({"instrument_profile", "script"})
 #: series.  The project's result plays no part in it.
 _EXPORT_SERIES = frozenset({"series_table"})
 
+#: The series coordinates a file's header can supply: each
+#: ``PatternData.metadata`` key a reader records
+#: (``io.formats.base.METADATA_KEYS``), with the axis name and unit it fills
+#: (WP-2243 Q11).  A series runs along any quantity (a temperature, a voltage,
+#: a pressure, a time), so the fill reads this table and spells no key itself.
+#: Today the readers record a temperature only; any other coordinate is typed
+#: or pasted into the Patterns table under an axis name the person types.
+HEADER_COORDINATES: dict[str, str] = {"temperature_k": "Temperature (K)"}
+
 
 def _utcnow() -> str:
     return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -275,6 +284,10 @@ class GuiSession:
         #: one costs ~27 ms (an .xye of 4200 points), so a coordinate edit on a
         #: 34-pattern list would otherwise cost the Map a second (WP-2243)
         self._series_reads: dict[tuple, Any] = {}
+        #: each staged member whose header coordinate was withheld because
+        #: every staged file states one value (``_header_coordinates``,
+        #: WP-2243 Q11), keyed as ``_series_reads``: the axis and the value
+        self._series_withheld: dict[tuple, tuple[str, float]] = {}
         #: the walk's first pattern fitted alone (``run(kind="series_first")``,
         #: WP-2243 task 9): its member's key, the project head it started from,
         #: the result and the refined models a series run then starts from.
@@ -766,6 +779,7 @@ class GuiSession:
             self._series_run = None
             self._series_live = None
             self._series_reads = {}
+            self._series_withheld = {}
             self._series_first = None
             self._cond.notify_all()
         self._write_recent([
@@ -3266,11 +3280,13 @@ class GuiSession:
             "limits": list(p.doc.two_theta_limits) if p.doc.two_theta_limits else None,
             "excluded_regions": [list(r) for r in p.doc.excluded_regions]}
         return {**payload, "first_fit": self._first_fit_payload(p, preset),
-                "agreement": self._series_agreement()}
+                "agreement": self._series_agreement(p),
+                "header_withheld": self._header_note()}
 
-    def _series_agreement(self) -> dict | None:
+    def _series_agreement(self, p: Project) -> dict | None:
         """Where the staged members disagree on 2θ range, step or wavelength,
-        and the 2θ range every member covers (WP-2243 task 11).
+        the 2θ range every member covers, and the members no fit can use
+        (WP-2243 task 11).
 
         A check before the run, reporting and refusing nothing: each member is
         fitted on its own, so a series of mixed steps still runs, but a member
@@ -3281,21 +3297,47 @@ class GuiSession:
         file stating none leaves out, so it disagrees with nothing).  Values
         are compared at 1e-6, which separates only float representations of
         one number.  ``common_range`` is the 2θ every member covers, ``None``
-        where two members share none.  ``None`` with fewer than two members.
+        where two members share none.
+
+        ``unusable`` names each member with nothing the fit can use, and why:
+        ``"range"`` where fewer than the 10 channels ``compile_model`` requires
+        are left once the project's 2θ range, excluded regions and the σ rule
+        apply, ``"counts"`` where every channel left reads zero.  Either fit
+        fails on every rung, the second with a bare division by zero, and the
+        run reports it only after it ends (measured 2026-12-03, WP-2243 Q7).
+        No threshold of its own: which channels a run fits is
+        :func:`rietx.project.fitted_mask`'s answer, asked of the member with
+        the project's regions added as ``series.read_members`` adds them, and
+        the floor is ``model.forward.compile_model``'s "fewer than 10 points
+        remain in the fit range".
+        ``None`` with fewer than two members.
         """
         import numpy as np
+
+        from ..project import fitted_mask
 
         members = self._series.members
         if len(members) < 2:
             return None
-        rows = []
-        for m in members:
+        limits = tuple(p.doc.two_theta_limits) if p.doc.two_theta_limits else None
+        regions = [tuple(r) for r in p.doc.excluded_regions]
+        rows, unusable = [], []
+        for i, m in enumerate(members):
             d = self._series_read(m)
             tt = np.sort(np.asarray(d.x(), dtype=np.float64))
             rows.append({
                 "range": (round(float(tt[0]), 6), round(float(tt[-1]), 6)),
                 "step": round(float(np.median(np.diff(tt))), 6) if tt.size > 1 else None,
                 "wavelength": d.metadata.get("wavelength")})
+            run = d.model_copy(update={"excluded_regions": list(d.excluded_regions) + [
+                r for r in regions if r not in d.excluded_regions]})
+            keep = fitted_mask(run, limits)
+            # compile_model's floor: below it every rung fails as "fewer than
+            # 10 points remain in the fit range"
+            if int(keep.sum()) < 10:
+                unusable.append({"pattern": i, "why": "range"})
+            elif not np.any(np.asarray(run.y())[keep]):
+                unusable.append({"pattern": i, "why": "counts"})
         differs = []
         for what in ("range", "step", "wavelength"):
             groups: dict[Any, list[int]] = {}
@@ -3314,7 +3356,8 @@ class GuiSession:
                     for v, ix in sorted(groups.items(), key=lambda g: -len(g[1]))]})
         lo = max(r["range"][0] for r in rows)
         hi = min(r["range"][1] for r in rows)
-        return {"differs": differs, "common_range": [lo, hi] if lo < hi else None}
+        return {"differs": differs, "common_range": [lo, hi] if lo < hi else None,
+                "unusable": unusable}
 
     def _first_fit_payload(self, p: Project, preset: str | None) -> dict:
         """What the First fit step shows (WP-2243 task 9): where the walk
@@ -3442,30 +3485,80 @@ class GuiSession:
 
     def _header_coordinates(self, members: list, setup, x_label: str) -> tuple[list, str]:
         """A newly staged file's coordinate from its header, where the reader
-        found one (WP-2243 task 11; round 12, call 14).
+        found one and it varies over the series (WP-2243 task 11, Q11).
 
-        Only a file staged by this PUT and arriving without a coordinate takes
-        its header's ``temperature_k`` (``io.formats.base.METADATA_KEYS``), so a
-        value typed over it or cleared later stays as the person left it.  The
-        axis, still at its default ``"index"``, is then named for what the
-        header measured.  The value lands in the list the answer carries, so
-        the Patterns table shows it as a typed one, to keep or retype.
+        The quantity is any row of :data:`HEADER_COORDINATES`, never a key
+        spelled here, so a temperature is one coordinate among the others a
+        series may run along.  A file takes its header's value only where the
+        values the staged files' headers state are not all one number:
+        GSAS-II's test for showing a sample parameter in its sequential table
+        (``GSASIIseqGUI.py:GetSampleParms``, 5.8.4, any difference from the
+        first value).  A header that states one setpoint for a whole
+        isothermal series would otherwise pile every pattern onto one x.  A
+        file whose fill was withheld that way is recorded in
+        ``_series_withheld``, so :meth:`series` can say so, and takes its
+        value once a later file makes the headers differ.  An axis already
+        named for the header's quantity fills on one value too, since the
+        series already runs along it (the other files took theirs while the
+        headers differed); an axis named for anything else takes no header
+        value, so a temperature never lands on a voltage axis.
+
+        Only a file staged by this PUT, or one withheld earlier, and arriving
+        without a coordinate is filled, so a value typed over it or cleared
+        later stays as the person left it.  The axis, still at its default
+        ``"index"``, is then named for what the header measured.  The value
+        lands in the list the answer carries, so the Patterns table shows it
+        as a typed one, to keep or retype.
         """
         import dataclasses
 
         staged = {_member_key(m) for m in setup.members}
-        filled = False
-        for k, m in enumerate(members):
-            if m.x is not None or _member_key(m) in staged:
+        keys = [_member_key(m) for m in members]
+        bare = {keys[k] for k, m in enumerate(members) if m.x is None}
+        withheld = {k: v for k, v in self._series_withheld.items() if k in bare}
+        open_ = [k for k, m in enumerate(members)
+                 if m.x is None and (keys[k] not in staged or keys[k] in withheld)]
+        for meta, axis in HEADER_COORDINATES.items():
+            if x_label not in (series_mod.DEFAULTS["x_label"], axis):
                 continue
-            t = self._series_read(m).metadata.get("temperature_k")
-            if t is None:
+            stated: dict[int, float] = {}
+            for k, m in enumerate(members):
+                value = self._series_read(m).metadata.get(meta)
+                if value is not None:
+                    stated[k] = float(value)
+            here = [k for k in open_ if k in stated]
+            if not here:
                 continue
-            members[k] = dataclasses.replace(m, x=float(t))
-            filled = True
-        if filled and x_label == series_mod.DEFAULTS["x_label"]:
-            x_label = "Temperature (K)"
+            values = list(stated.values())
+            if x_label == axis or any(v != values[0] for v in values[1:]):
+                for k in here:
+                    members[k] = dataclasses.replace(members[k], x=stated[k])
+                    withheld.pop(keys[k], None)
+                if x_label == series_mod.DEFAULTS["x_label"]:
+                    x_label = axis
+            else:
+                withheld.update({keys[k]: (axis, stated[k]) for k in here})
+            break
+        self._series_withheld = withheld
         return members, x_label
+
+    def _header_note(self) -> dict | None:
+        """The header coordinate withheld because every staged file states one
+        value (:meth:`_header_coordinates`), or ``None``: the axis, the value,
+        the rows (from 1) that state it and how many files are staged.  Said
+        once there are two files, since a series of one has nothing to vary
+        along, and only while the axis is still the default: an axis named for
+        another quantity takes no header value, which is a different reason."""
+        members = self._series.members
+        rows = [i + 1 for i, m in enumerate(members)
+                if m.x is None and _member_key(m) in self._series_withheld]
+        if len(rows) < 2:
+            return None
+        axis, value = self._series_withheld[_member_key(members[rows[0] - 1])]
+        if self._series.x_label not in (series_mod.DEFAULTS["x_label"], axis):
+            return None
+        return {"axis": axis, "value": value, "files": len(rows), "rows": rows,
+                "staged": len(members)}
 
     def series_result(self) -> dict:
         """The last series answer: entries, trajectories, and the fences.
@@ -4174,6 +4267,7 @@ class GuiSession:
             self._series_run = None
             self._series_live = None
             self._series_reads = {}
+            self._series_withheld = {}
             self._series_first = None
             self._cond.notify_all()
         self._remember(project)

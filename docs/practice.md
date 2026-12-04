@@ -621,6 +621,25 @@ neighbour, so its stages stay inside one frame. And GSAS-II and FullProf (TOPAS 
 let a phase be fitted without a structure beside one fitted with a structure, where rietx
 sets that for the whole fit.
 
+### The series coordinate: what a series runs along
+
+Surveyed 2026-12-04 for WP-2243 (Q11), one session. GSAS-II 5.8.4 is read in its source:
+`GSASIIobj.py:24-26` and `:1184`, `GSASIImiscGUI.py:812-833`, `GSASIIpwdGUI.py:3597-3668`
+(`OnAllSampleLoad`, the metadata file) and `GSASIIseqGUI.py:60-100` and `:655-671`.
+TOPAS is recall only (the Technical Reference's viewer page did not answer a fetch). The
+other five programs were not surveyed for this topic.
+
+| Program | What a pattern's coordinate can be | Where its value comes from | When the results table shows it | What a series plot runs along |
+|---|---|---|---|---|
+| rietx | any quantity: `refine_sequential(x=, x_label=)`, a number and a free name; the GUI's Axis box takes "Name (unit)" | the caller; in the GUI a typed or pasted value, or a file header where a reader records one (`metadata["temperature_k"]` only, the header table `gui.session.HEADER_COORDINATES`), filled only where the headers differ (WP-2243 Q11) | the coordinate column whenever every pattern has one | the coordinate or the pattern number, Against on Trends (checked (source)) |
+| GSAS-II | fixed sample parameters Temperature, Pressure, Time, Omega, Chi, Phi, Azimuth, plus three free parameters whose labels the user sets (defaults "Sample humidity (%)", "Sample voltage (V)", "Applied load (MN)") | readers set Temperature from headers; image integration scans comment lines for `key=value` and `label_prm`; a metadata file maps file names, or the histogram number, to chosen columns; values can be typed and copied between histograms (checked (source)) | a sample parameter's column only where some value differs from the first, exact comparison (`GetSampleParms`, checked (source)) | the user picks any table column as x; Cancel plots against the sequence number (`SelectXaxis`, checked (source)) |
+| TOPAS | a variable the user names, local to each `xdd` (recall) | the input file, or a `#list` table macro feeding each row's values (recall) | no results table; values are written with `out` to the user's own files (recall) | the user's own plotting (recall) |
+
+GSAS-II's three free parameters are the precedent for a coordinate that is not temperature,
+with a voltage among its defaults, and its x-axis chooser makes the sequence number the
+fallback. rietx departs in one way: the name is free text rather than one of a fixed set, since
+a series has one coordinate and the person names it.
+
 ## A pdCIF weight column with bad entries
 
 Surveyed 2026-10-26 for PR #1173, by the lead. The question: a `_pd_proc_ls_weight` column with
