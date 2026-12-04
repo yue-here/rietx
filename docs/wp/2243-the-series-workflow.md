@@ -255,6 +255,16 @@ chosen with its meaning, and his note verbatim. The follow-ups are tasks 3c, 6a 
   per-pattern reporting metric; and it stays legible on a series of thousands of patterns.
   He also asked what "findings" are. Not yet a pick: the redesign is drawn as variants on
   the refreshed review page, and nothing of the strip ships until he picks (task 8).
+- **Task 8a, round 2 (2026-12-04 review page). Strip A or B?** A opened its lanes in place
+  and pushed the graph up; B keeps one lead lane and a rug of warnings under the graph and
+  opens the other lanes in a drawer over the bottom of the graph. His words (2026-12-04, to
+  the shift lead): "I like B for 2002." Chosen: **B**, built in task 8. Two calls on the same
+  page were **settled by Claude**: the count of a fit's problems is labelled "Warnings" and
+  counts the warning and error levels, under convention (the Results table's Warnings column
+  counts exactly those, `seriesresults.ts:warningsOf`); a blank frame still gets no verdict,
+  under Rule 1 (no measured threshold says what a blank frame is; Q7 below). The switch
+  between coordinate and pattern number stays on Trends as built; its move to the strip's
+  axis waits on Yue.
 - **Q11 (2026-12-02, task 11). Does a header temperature fill the coordinate when it barely
   varies?** His words (2026-12-04, on the same review page): "the baseline machinery
   shouldn't just be temperature, it should be robust to a range of different parameters.
@@ -276,11 +286,10 @@ Q4 is ruled (§ Rulings). Seven opened 2026-12-02, each built in its plainest fo
 could be. Pictures: `docs/wp/2243-screenshots/gui-5-*` to `gui-9-*`. On 2026-12-03 Yue
 asked Claude to settle what it could: Q9 and Q10 are settled, and Yue ruled Q5, Q6 and Q8
 the same day (§ Rulings). Q11 was answered on 2026-12-04 (§ Rulings). Q7 stays here with
-its lean. Task 8a's second round (2026-12-04) asks three calls on its review page,
-`2243-screenshots/task8a/README.md` § What to decide: strip A or B (lean A), "Warnings" or
-"Findings" for the count of a fit's warning- and error-level codes (lean Warnings, the word
-the Results table already uses), and the strip's axis as the one home of the switch between
-coordinate and pattern number (lean yes, once the strip ships).
+its lean. Task 8a's second round is ruled B (§ Rulings). Two calls from its review page,
+`2243-screenshots/task8a/README.md` § What to decide, still wait on Yue: the strip's axis
+as the one home of the switch between coordinate and pattern number (lean yes), and Lines
+on a long series (Q6's gap; two options drawn at 200 patterns, lean: shrink the gap).
 
 - **Q7 (task 11). What counts as a pattern with no signal?** A blank frame (background
   only) needs a threshold nothing has measured, so no verdict on one is built. Before any
