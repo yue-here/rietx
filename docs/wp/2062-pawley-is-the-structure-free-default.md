@@ -716,7 +716,7 @@ at 1 on its own, it keeps the intensities past the scan end bounded while the ov
 to 0. On NAC's cubic cell described as monoclinic, every nonzero overlap weight down to 0.01
 reports β 12-15 esd from 90°. With the overlap rows at 0 the fit reports β as undetermined,
 0.07 esd from 90° with a warning, at ten times the evaluations. That changes the
-recommendation to dropping the overlap rows and keeping the ridge. PR #NNNN.
+recommendation to dropping the overlap rows and keeping the ridge. PR #2017.
 
 *Done.* The probe `docs/wp/2062-probe/range_cut.py` (`run` and `split` commands) and its
 table `range_cut_table.py`. The survey in `docs/practice.md` § Where the range of a
