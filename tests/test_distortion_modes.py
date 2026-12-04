@@ -638,3 +638,79 @@ def test_a_supergroup_with_the_childs_operation_count_is_not_primary():
     assert by_irrep["S4"].primary is False
     assert by_irrep["S6"].isotropy_group == "I4/mmm (139)"  # positive arm: the child's own
     assert by_irrep["S6"].primary is True
+
+
+# --------------------------------------------------------------------------
+# The default reference: the stated parent cell (AMPLIMODES's practice)
+# --------------------------------------------------------------------------
+
+#: Two Pnma perovskites from the Perez-Mato, Orobengoa & Aroyo (2010)
+#: supplement, each as AMPLIMODES was given it: the stated cubic parent edge,
+#: the child (cell, then each atom's x, y, z), and the printed A_τ per Table 13
+#: label, last digit included.  SrZrO₃ at 20 °C is the supplement's
+#: "SrZrO3-Pnma-20C" (data of Howard et al. 2000, Kennedy et al. 1999);
+#: LaMnO₃ at 300 K its "LaMnO3-Pnma-300K" (Rodríguez-Carvajal et al. 1998),
+#: the structure Table 13 decomposes.  B cation at the origin, (a+c, 2b, −a+c).
+PRINTED_PNMA = {
+    "SrZrO3": (4.1514, ("Zr", "Sr"), (5.81981, 8.20664, 5.7963),
+               ((0.0, 0.0, 0.0), (0.0245, 0.25, 0.4941), (0.9849, 0.25, 0.9285),
+                (0.2841, 0.03562, 0.2165)),
+               {"R4+": 1.1851, "R5+": 0.0693, "X5+": 0.3379, "M2+": 0.0070, "M3+": 0.7938}),
+    "LaMnO3": (3.9475, ("Mn", "La"), (5.7473, 7.6929, 5.5367),
+               ((0.0, 0.0, 0.0), (0.049, 0.25, -0.5078), (0.4874, 0.25, -0.4255),
+                (0.3066, 0.0384, 0.2256)),
+               {"R4+": 1.1945, "R5+": 0.0890, "X5+": 0.5649, "M2+": 0.3595, "M3+": 0.9044}),
+}
+
+
+def _printed_pnma(name):
+    edge, (b, a), cell, xyz, printed = PRINTED_PNMA[name]
+    labels = (b, a, "O1", "O2")
+    child = rx.Phase(name=name, space_group="P n m a", cell=_cell(*cell), atoms=[
+        _atom(label, species, *p)
+        for label, species, p in zip(labels, (b, a, "O", "O"), xyz, strict=True)])
+    return _perovskite(edge, a_site=a, b_site=b), child, printed
+
+
+@pytest.mark.parametrize("name", sorted(PRINTED_PNMA))
+def test_the_default_reproduces_the_printed_amplitudes_at_their_last_digit(name):
+    """The default reference is the stated parent cell, and that is AMPLIMODES's.
+
+    Orobengoa et al. (2009) § 2.2, p. 822: the analysis is made in the parent
+    "disregarding any strain"; AMPLIMODES takes that parent as the user states
+    it.  Each printed A_τ is matched within half its last digit.  Positive
+    arm: under ``reference="average"`` (the child's own parent-symmetric
+    cell, 1.1 % smaller for SrZrO₃ and 0.12 % for LaMnO₃) both miss, by
+    0.0130 and 0.0014 Å on R4+.
+    """
+    parent, child, printed = _printed_pnma(name)
+    rows = _label_lamno3(D.mode_amplitudes(parent, child, (LAMNO3_P, [0, 0, 0])))
+    assert {label: round(row.amplitude, 4) for label, row in rows.items()} == pytest.approx(
+        printed, abs=5e-5)
+    average = _label_lamno3(D.mode_amplitudes(parent, child, (LAMNO3_P, [0, 0, 0]),
+                                              reference="average"))
+    assert abs(average["R4+"].amplitude - printed["R4+"]) > 1e-3
+
+
+def test_a_guessed_parent_edge_rescales_every_amplitude_and_the_strain_says_by_how_much(lamno3):
+    """The likeliest misuse: a parent typed at a round edge and A_τ quoted as the crystal's.
+
+    The 50 K fixture's parent-symmetric edge is 3.9359 Å.  Stated against a
+    5.0 Å parent, every A_τ comes out ×1.2704 and the decomposition's
+    ``strain`` reads −0.2128 on each axis; against 3.9 Å, +0.0092 and
+    ×0.9909.  For a cubic parent A_τ(stated)/A_τ(average) is 1/(1 + ε)
+    exactly, so the strain is the whole of the rescaling.  The statement
+    carries the same number (``reference_strain``).
+    """
+    _, child, _ = lamno3
+    average = D.mode_amplitudes(_perovskite(), child, (LAMNO3_P, LAMNO3_ORIGIN),
+                                reference="average")
+    assert average.reference_strain == (0.0, 0.0, 0.0)
+    for edge, strain in ((5.0, -0.2128), (3.9, 0.0092)):
+        dec = D.mode_amplitudes(_perovskite(edge), child, (LAMNO3_P, LAMNO3_ORIGIN))
+        assert dec.reference_strain == pytest.approx((strain,) * 3, abs=5e-5)
+        for row, ref in zip(dec.rows, average.rows, strict=True):
+            assert row.amplitude == pytest.approx(ref.amplitude / (1.0 + dec.reference_strain[0]),
+                                                  rel=1e-9, abs=1e-12)
+        statement = D.displacive_statement(_perovskite(edge), child, (LAMNO3_P, LAMNO3_ORIGIN))
+        assert D.reference_strain(statement.phase) == pytest.approx(dec.reference_strain, abs=1e-9)
