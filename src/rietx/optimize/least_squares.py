@@ -3059,6 +3059,10 @@ def texture_positivity_inequalities(model: CompiledModel, table: ParameterTable,
 #: order :func:`tof_gamma_inequalities` lays its basis ``(1, d, d²)``.
 TOF_GAMMA_PATHS = tuple(f"instrument.source.profile_tof.gam{k}" for k in range(3))
 
+#: The three Gaussian variance coefficients of a bank's ``ProfileTOF``, in the
+#: order :func:`tof_sigma_sq_inequalities` lays its basis ``(1, d², d⁴)``.
+TOF_SIGMA_SQ_PATHS = tuple(f"instrument.source.profile_tof.sig{k}" for k in range(3))
+
 
 def tof_gamma_inequalities(model, table: ParameterTable,
                            x0: np.ndarray) -> list["lm_mod.LinearInequality"]:
@@ -3086,14 +3090,46 @@ def tof_gamma_inequalities(model, table: ParameterTable,
     column reaches; a derived γ.  A row the start violates is dropped.  The
     TRF driver has no rows, and the compile's refusal stays its guard.
     """
+    return _tof_polynomial_inequalities(
+        model, table, x0, TOF_GAMMA_PATHS, (0, 1, 2),
+        "instrument.source.profile_tof γ(d)")
+
+
+def tof_sigma_sq_inequalities(model, table: ParameterTable,
+                              x0: np.ndarray) -> list["lm_mod.LinearInequality"]:
+    """σ²(d) = sig0 + sig1·d² + sig2·d⁴ ≥ 0 on a time-of-flight bank, held
+    inside the step: :func:`tof_gamma_inequalities`' twin for the Gaussian
+    variance (WP-2146).
+
+    Each coefficient's own floor of 0 kept σ² ≥ 0 until WP-2146, whose reader
+    hands a facility file's negative sig-2 (POLARIS bank 5: σ² = 29.2187 d² −
+    1.81041 d⁴) to the fit with no lower bound, because σ²(d) was positive
+    over the bank's range at read.  Freed, a stage could then step σ² below
+    zero inside the data, and ``compile_tof_model`` refuses that at the
+    closing compile after every stage's work.  σ²(d) couples three
+    coefficients, so it is a cone, not a box (root ``CLAUDE.md``; WP-1938 D8).
+    The rows, their d points, their skip rules and the TRF arm are
+    :func:`tof_gamma_inequalities`'; the sample's Gaussian terms are left out
+    for the same reason, since the compile refuses the instrument's σ² alone.
+    """
+    return _tof_polynomial_inequalities(
+        model, table, x0, TOF_SIGMA_SQ_PATHS, (0, 2, 4),
+        "instrument.source.profile_tof σ²(d)")
+
+
+def _tof_polynomial_inequalities(model, table: ParameterTable, x0: np.ndarray,
+                                 paths: tuple[str, ...], powers: tuple[int, ...],
+                                 label: str) -> list["lm_mod.LinearInequality"]:
+    """Σₖ θₖ·d^powers[k] ≥ 0 over a bank's d points, for the three ``paths``
+    (:func:`tof_gamma_inequalities` documents the rows)."""
     from . import lm as lm_mod
 
     if not is_tof_model(model) or not table.free_paths:
         return []
-    if any(q in table.derived_paths() for q in TOF_GAMMA_PATHS):
+    if any(q in table.derived_paths() for q in paths):
         return []
     try:
-        rows = [table._paths[q] for q in TOF_GAMMA_PATHS]
+        rows = [table._paths[q] for q in paths]
     except KeyError:
         return []
     C, d0 = table.constraint_block()
@@ -3113,18 +3149,18 @@ def tof_gamma_inequalities(model, table: ParameterTable,
     if not ds:
         return []
     d = np.unique(np.concatenate(ds))
-    basis = np.stack([np.ones_like(d), d, d * d], axis=1)
+    basis = np.stack([d ** k for k in powers], axis=1)
     T = basis @ C
     c = basis @ d0[rows]
-    label = "instrument.source.profile_tof γ(d)"
     keep = ~lm_mod.LinearInequality(T=T, c=c).violated(x0)
     if not keep.any():
         return []
     T, c = np.ascontiguousarray(T[keep]), c[keep].copy()
-    # each face a margin inside γ = 0, :func:`tied_bound_inequalities`' rule
+    # each face a margin inside zero, :func:`tied_bound_inequalities`' rule
     # and for its reason: the polished step holds a row only to its rounding,
-    # and the closing compile reads γ(d) itself.  A start inside the margin
-    # keeps its face on zero, where the compile's on-face reading covers it.
+    # and the closing compile reads the polynomial itself.  A start inside the
+    # margin keeps its face on zero, where the compile's on-face reading
+    # covers it.
     slack = T @ x0 + c
     margin = TIED_BOUND_MARGIN * (np.abs(T) @ np.abs(x0) + np.abs(c))
     c = np.where(slack >= margin, c - margin, c)
@@ -4153,6 +4189,7 @@ def _drive_single(model: CompiledModel, table: ParameterTable, residual, jacobia
             + gaussian_width_inequalities(model, table, x0[:n_table])
             + lorentzian_width_inequalities(model, table, x0[:n_table])
             + tof_gamma_inequalities(model, table, x0[:n_table])
+            + tof_sigma_sq_inequalities(model, table, x0[:n_table])
             + tied_bound_inequalities(table, x0[:n_table], lo[:n_table],
                                       hi[:n_table]), n_aux)
         from . import lm as lm_mod

@@ -1434,7 +1434,13 @@ def compile_tof_model(structure: Structure, instrument: Instrument,
                  f"width at either limit, so there is no peak to compute. An "
                  f"all-zero ProfileTOF is what a declined GSAS PRCF block "
                  f"leaves behind — seed the coefficients before refining.")
-        _require(n == 0 or np.all(var >= 0.0),
+        # read on the solver's face, as γ(d) is below and for its reason: a
+        # stage the σ²(d) ≥ 0 rows held on zero
+        # (``optimize.least_squares.tof_sigma_sq_inequalities``, WP-2146)
+        # hands back a rounding either side of it
+        from ..optimize.lm import _ON_FACE
+        var_floor = -_ON_FACE * max(1.0, float(np.max(np.abs(var))) if n else 0.0)
+        _require(n == 0 or np.all(var >= var_floor),
                  f"compile_tof_model(): σ²(d) = sig0 + sig1·d² + sig2·d⁴ is "
                  f"negative somewhere in {d_lo:.4g}-{d_hi:.4g} Å "
                  f"(sig0={prof.sig0.value:g}, sig1={prof.sig1.value:g}, "
