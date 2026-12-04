@@ -65,9 +65,10 @@ def _perovskite(a):
 
 @pytest.fixture(scope="module")
 def lamno3():
-    """The Pnma fixture decomposed by C1, and the cubic edge of its reference metric."""
+    """The Pnma fixture decomposed by C1 at its own Γ-average, and that cubic edge."""
     child = structure_from_cif(DATA / "gsas2_bt1_lamno3.cif").phases[0]
-    dec = D.mode_amplitudes(_perovskite(3.9), child, (LAMNO3_P, LAMNO3_ORIGIN))
+    dec = D.mode_amplitudes(_perovskite(3.9), child, (LAMNO3_P, LAMNO3_ORIGIN),
+                            reference="average")
     big = np.array(LAMNO3_P, dtype=float)
     inv = np.linalg.inv(big)
     g_parent = inv.T @ dec.basis.metric @ inv

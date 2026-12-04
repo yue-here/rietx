@@ -238,12 +238,19 @@ def test_a_seed_along_one_mode_of_a_rank_two_direction_keeps_more_than_the_child
 def test_a_refused_or_unverified_candidate_is_refused_by_name():
     """A candidate with no child, or one that failed verification, states nothing.
 
-    Positive arm: the same candidate, unmodified, states.  The two spellings
-    cannot be mixed, a candidate's basis is the ``"average"`` reference's, and
-    a candidate built from another parent is refused.
+    Positive arm: the same candidate, unmodified, states, under either
+    reference to one record (its child sits at the parent's metric, so the
+    parent's cell is its Γ-average).  The two spellings cannot be mixed, an
+    unknown reference is refused, and a candidate built from another parent
+    is refused.
     """
     parent, cand = _howard_stokes("r", "S10", 140)
-    D.displacive_statement(parent, candidate=cand)
+    stated = D.displacive_statement(parent, candidate=cand).phase.distortion_modes
+    average = D.displacive_statement(parent, candidate=cand,
+                                     reference="average").phase.distortion_modes
+    assert stated.reference_cell == pytest.approx(average.reference_cell, rel=1e-12)
+    assert [m.amplitude.value for m in stated.modes] == pytest.approx(
+        [m.amplitude.value for m in average.modes], abs=1e-12)
     refused = dataclasses.replace(cand, child=None, transform=None, basis=None,
                                   refusal=I.DistortionRefusal(
                                       code="DISTORTION_CHILD_LARGER",
@@ -259,8 +266,8 @@ def test_a_refused_or_unverified_candidate_is_refused_by_name():
         D.displacive_statement(parent, cand.child, cand.transform, candidate=cand)
     with pytest.raises(ValueError, match="needs child and transform"):
         D.displacive_statement(parent)
-    with pytest.raises(ValueError, match="'average' reference"):
-        D.displacive_statement(parent, candidate=cand, reference="parent")
+    with pytest.raises(ValueError, match="reference must be one of"):
+        D.displacive_statement(parent, candidate=cand, reference="child")
     other = parent.model_copy(update={"atoms": [
         a.model_copy(update={"species": "Ti" if a.species == "Mn" else a.species})
         for a in parent.atoms]})

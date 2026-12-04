@@ -967,6 +967,13 @@ takes from a calibrated cell mass, beside ``weight_fraction_stderr`` and never
 added to it; on every measured phase of a fit holding a calibrated phase,
 ``None`` otherwise (ruled 2026-12-02).
 
+Also in 0.63 (the parent reference, the maintainer's ruling of 2026-12-04):
+``DistortionTotal.reference_strain`` and ``DistortionTotal.reference_strain_esd``,
+the Γ1 strain per parent axis between the refined ``Phase.parent_cell`` and
+the record's ``DistortionModes.reference_cell``, with its esds.  Additive and
+defaulted to ``None`` (a phase with no ``parent_cell``); no stored record
+changes, ``reference_cell`` being already the reference.
+
 Also in 0.63 (WP-2249, Yue's ruling of 2026-12-03): ``IndexCaveat`` loses
 ``volume_unphysical`` and gains ``volume_too_small`` and ``volume_too_large``,
 one per cause the old member named, in ``CellCandidate.confidence_caveats``

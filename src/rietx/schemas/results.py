@@ -1052,6 +1052,16 @@ class DistortionTotal(Base):
     states which sign the amplitudes carry, and ``largest_displacement`` is the
     largest atomic displacement this block's amplitudes put on any atom of
     the child, in Å in the record's reference metric (ISODISPLACE's figure).
+
+    ``reference_strain`` is the Γ1 strain ε_i = a_i/a_ref,i − 1 per parent
+    axis between the refined parent cell (``Phase.parent_cell``) and the
+    record's fixed ``reference_cell`` (``distortion.reference_strain``), the
+    same on every block of a phase, and ``reference_strain_esd`` each
+    ε_i's esd, σ(a_i)/a_ref,i (an entry ``None`` where the edge was held or
+    the data did not measure it).  ``a_tau`` is in the reference metric, so a
+    parent cell stated off the crystal's rescales it (by 1/(1 + ε) for a
+    cubic parent): the strain says by how much.  Both ``None`` for a phase
+    with no ``parent_cell`` (a parent stated by an operator list).
     No verdict, threshold or correlation field: the block's comparison is
     ``Refinement.distortion_block_tests``.
     """
@@ -1069,6 +1079,8 @@ class DistortionTotal(Base):
     driving: bool | None
     sign_convention: str
     largest_displacement: float
+    reference_strain: tuple[float, float, float] | None = None
+    reference_strain_esd: tuple[float | None, float | None, float | None] | None = None
 
 
 class GeometryTable(Base):
