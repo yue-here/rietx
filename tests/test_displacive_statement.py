@@ -590,7 +590,11 @@ def test_lamno3_from_its_parent_reaches_every_planted_a_tau(lamno3_data):
 
     Pass: each A_τ of the refined structure within 0.01 Å of the planted
     structure's own decomposition.  Measured 2026-10-21: the worst is 0.001 Å,
-    the first row of the interpretation table.
+    the first row of the interpretation table.  And the landing's class
+    (``AmplitudeAction.domain_map``): an image of the planted amplitudes, not a
+    representative of another block-sign class.  Measured 2026-12-04: 0.0007 Å
+    from the nearest image, against 0.17 Å for the nearest other class; the
+    landing differs from the planted amplitudes in the M and R blocks' signs.
     """
     parent, truth = lamno3_parent(), lamno3_child()
     start = at_parent(parent, truth, LAMNO3_T)
@@ -602,6 +606,30 @@ def test_lamno3_from_its_parent_reaches_every_planted_a_tau(lamno3_data):
     got = {(r.irrep, r.k): r.amplitude
            for r in D.mode_amplitudes(parent, ref.fitted_structure.phases[0], LAMNO3_T).rows}
     assert got == pytest.approx(planted, abs=0.01)
+
+    planted_modes = D.displacive_statement(parent, truth, LAMNO3_T).phase.distortion_modes.modes
+    modes = statement.phase.distortion_modes.modes
+    assert [(m.irrep, m.k, m.isotropy_group) for m in planted_modes] == [
+        (m.irrep, m.k, m.isotropy_group) for m in modes]
+    assert np.allclose([m.vectors for m in planted_modes], [m.vectors for m in modes], atol=1e-9)
+    a_true = np.array([m.amplitude.value for m in planted_modes])
+    a_fit = np.array([m.amplitude.value
+                      for m in ref.fitted_structure.phases[0].distortion_modes.modes])
+    dm = D.amplitude_action(statement.phase).domain_map()
+    full = []
+    for mats in dm.actions:
+        m = np.zeros((len(a_fit), len(a_fit)))
+        for idx, mat in zip(dm.modes, mats, strict=True):
+            m[np.ix_(idx, idx)] = mat
+        full.append(m)
+    distance = []
+    for rep in dm.representatives:
+        signed = a_fit.copy()
+        for idx, s in zip(dm.modes, rep, strict=True):
+            signed[list(idx)] *= s
+        distance.append(min(float(np.max(np.abs(m @ signed - a_true))) for m in full))
+    assert distance[0] <= 0.01                 # the landing is an image of the truth
+    assert min(distance[1:]) >= 0.1            # and no other class's representative
 
 
 @pytest.mark.slow
