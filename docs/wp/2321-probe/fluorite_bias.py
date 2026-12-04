@@ -164,7 +164,8 @@ def record(sample, result):
         out[name] = {
             "w": 100 * r.weight_fraction,
             "bias": 100 * r.weight_fraction - weighed,       # measured - weighed
-            "esd": 100 * r.weight_fraction_stderr if r.weight_fraction_stderr else None,
+            "esd": (100 * r.weight_fraction_stderr
+                    if r.weight_fraction_stderr is not None else None),
             "corrected": (100 * r.weight_fraction_corrected
                           if r.weight_fraction_corrected is not None else None),
         }
@@ -176,9 +177,14 @@ def record(sample, result):
     return out
 
 
+def esd_text(value, fmt):
+    """An esd for print, or "none" where the fit recorded none."""
+    return "none" if value is None else format(value, fmt)
+
+
 def show(arm, variant, rec):
     print(f"{arm} {variant} {rec['sample']} {rec['status']} "
-          + " ".join(f"{n}={rec[n]['bias']:+.2f}({rec[n]['esd'] or float('nan'):.2f})"
+          + " ".join(f"{n}={rec[n]['bias']:+.2f}({esd_text(rec[n]['esd'], '.2f')})"
                      for n in NAMES)
           + f" fl/zn={rec['fl_over_zn']:.4f}", flush=True)
 
@@ -193,7 +199,7 @@ def run_pure():
             if p.path.endswith(".biso"):
                 label = phase.atoms[int(p.path.split(".")[3])].label
                 pure[name][label] = p.value
-                print(f"{name} {label} Biso {p.value:.3f}({p.stderr:.3f})")
+                print(f"{name} {label} Biso {p.value:.3f}({esd_text(p.stderr, '.3f')})")
     PURE.write_text(json.dumps(pure, indent=1), encoding="utf-8")
 
 
@@ -216,7 +222,8 @@ def run_ponkcs(variant):
     held = ref.extracted_phase("corundum")
     ref, _ = fit("cpd-1e", three(held), variant, ponkcs=True)
     cal = ref.calibrate_cell_mass("corundum", standard="zincite", weighed=WEIGHED["cpd-1e"])
-    print(f"ponkcs {variant}: ZM = {cal.cell_mass:.1f} +- {cal.stderr:.1f}", flush=True)
+    print(f"ponkcs {variant}: ZM = {cal.cell_mass:.1f} +- {esd_text(cal.stderr, '.1f')}",
+          flush=True)
     recs = []
     for sample in SAMPLE1:
         _r, result = fit(sample, three(cal.calibrated_phase.model_copy(deep=True)),

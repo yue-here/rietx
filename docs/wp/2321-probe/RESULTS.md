@@ -68,12 +68,22 @@ misrepresenting the peak intensities".
 | stephens_zn: Stephens anisotropic strain on zincite | 1.026 | 0.932 | 1.146 | 1.017 | 1.028 | 1.048 | 1.016 | 1.029 | 1.028 |
 | stephens_fl: Stephens anisotropic strain on fluorite | 1.026 | 0.930 | 1.152 | 1.017 | 1.027 | 1.048 | 1.015 | 1.028 | 1.027 |
 
+How large the excess is against the noise. Under `base`, fluorite's and
+zincite's fractions on 1d-1h carry esds of 0.29-0.44 and 0.23-0.42 wt %.
+Propagated through the ratio from the diagonal alone, that puts an esd of
+0.014-0.021 on each mixture's `fl/zn`. The record holds no covariance between
+the two fractions. They normalise to one sum, so the true esd is likely
+larger. Against TOPAS's 0.9986, rietx's 1d-1h values sit 1.3-2.7 of those esds
+high, each the same sign. The weighing's own uncertainty is not taken from the
+papers here. The comparison between variants needs no esd of this kind: every
+variant fits the same counts, so a shift between rows is a model change.
+
 Under `base`, measured − weighed in wt %: corundum +0.82 to +1.23 on 1d-1h,
 zincite −0.64 to −1.37 on 1c-1h, fluorite −0.52 to +0.39 on all eight. The
 Brindley row leaves the uncorrected fractions alone by design; its corrected
 fractions put fluorite 1.8-3.4 wt % high and corundum 2.5-5.0 low on 1d-1h.
 In the `roughness` row the correction returns to the identity (b = 0 after the
-0.3 seed, checked on 1e and 1h). Both Stephens blocks refine to near zero.
+0.3 seed, checked on 1d, 1e and 1h). Both Stephens blocks refine to near zero.
 
 Pure-phase Biso (`pure`, the three single-phase patterns under the same plan),
 in Å²: corundum Al 0.314(36), O 0.202(57); zincite Zn 0.615(28), O 0.441(116);
@@ -125,8 +135,9 @@ handover's "fluorite reads high in both arms" holds for the ratio only.
 **The lever is fluorite's displacement parameters.** Fluorite's own pure pattern,
 fitted under the same plan on the same instrument, gives Ca 0.529(49) and F
 0.726(86) Å². On every mixture with all three phases at 13 wt % or more (1d-1h)
-fluorite's Biso refines higher: Ca 0.61-0.73, F 0.76-0.87, one to two esds
-each and the same sign every time. A larger Biso lowers the high-angle
+fluorite's Biso refines higher: Ca 0.61-0.73, F 0.76-0.87, the same sign every
+time. That is Ca 0.08-0.20 Å² above the pure value, 1.3-2.2 times the
+mixture fit's own esd, and F 0.03-0.15 Å² above, 0.3-1.0 times its esd. A larger Biso lowers the high-angle
 intensity the model draws, and the scale rises to restore it, so fluorite's
 fraction rises with it. Holding fluorite's Biso at the pure value takes the mean
 `fl/zn` on 1d-1h from 1.028 to 1.008. Holding corundum's and zincite's at their
@@ -141,8 +152,8 @@ absorption contrast. Neither was isolated here. Brindley's correction has no
 angular dependence, so it cannot test an absorption effect on Biso.
 
 **Ruled out**, each by what it moved: the closing stage's windows, the
-background's flexibility, surface roughness (Suortti's `a` lands on 1, the
-identity, on every mixture), the Brindley correction at the CPD's particle
+background's flexibility, surface roughness (Suortti's `b` lands on its floor
+of 0, the identity, on 1d, 1e and 1h), the Brindley correction at the CPD's particle
 sizes (it pushes corrected fluorite 1.8-3.4 wt % high on 1d-1h, the
 "severe overcorrection" Madsen et al. 2001 § 6.4 report), and anisotropic
 strain on zincite or fluorite (both blocks refine to near zero).
@@ -153,5 +164,5 @@ value (−1.612, recalled, not checked; rietx's Cromer-Liberman table gives
 −1.546) takes it down by 0.5 %.
 
 **1h.** 1g and 1h were weighed to nearly one composition. In every PONKCS
-variant 1h's corundum reads 0.32-0.36 wt % lower than 1g's, and 1h is the one
+variant 1h's corundum reads 0.31-0.36 wt % lower than 1g's, and 1h is the one
 mixture outside ±0.35 once the Biso are held. Fig. 4 has no 1h point.

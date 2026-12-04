@@ -362,7 +362,7 @@ keyed by index, which a reordered phase silently breaks).
 - **2026-12-04 (ghostshift runner; PR #2012, measurement and diagnosis only)** —
   The fluorite excess that keeps PONKCS corundum outside TOPAS's ±0.35 wt % band
   is no code defect. It sits in fluorite's displacement parameters, which the
-  round-robin protocol refines on every mixture. There they land 0.1-0.2 Å²
+  round-robin protocol refines on every mixture. There they land 0.03-0.20 Å²
   above the value fluorite's own pure pattern gives, and fluorite's scale rises
   with them. So rietx reads fluorite 1-5 % high against zincite, where TOPAS's 1e
   fit reads it 0.1 % low. Holding zincite's and fluorite's Biso at their
@@ -396,7 +396,7 @@ keyed by index, which a reordered phase silently breaks).
   |---|---|
   | none | 1.028 |
   | fluorite's Biso held at its pure-phase value (Ca 0.529, F 0.726 Å²) | 1.008 |
-  | every Biso held at its phase's pure-phase value | 1.010 |
+  | every Biso held at its phase's pure-phase value | 1.009 |
   | corundum's and zincite's held, fluorite's free | 1.029 |
   | fluorite scattering as Ca²⁺ and F⁻ | 1.013 |
   | Zn f′ = −1.612 (ITC, recalled; rietx's table gives −1.546) | 1.023 |
@@ -404,8 +404,9 @@ keyed by index, which a reordered phase silently breaks).
 
   Pure-phase Biso, same instrument and plan: corundum Al 0.314(36), O 0.202(57);
   zincite Zn 0.615(28), O 0.441(116); fluorite Ca 0.529(49), F 0.726(86) Å².
-  The 1d-1h mixtures refine fluorite's Ca to 0.61-0.73 and F to 0.76-0.87, each
-  one to two esds above the pure value and the same sign every time. Zincite's
+  The 1d-1h mixtures refine fluorite's Ca to 0.61-0.73 and F to 0.76-0.87, above the
+  pure value every time. Ca sits 1.3-2.2 times the mixture fit's own esd above
+  it, F 0.3-1.0 times. Zincite's
   Zn stays at 0.62-0.63. With the other two phases' Biso held, fluorite's still
   refines to the same 0.61-0.73, so the shift is fluorite's own.
 
@@ -459,6 +460,13 @@ keyed by index, which a reordered phase silently breaks).
   Rule 2). (b) loses there. Finding the cause of the shift, and a correction for
   it that brings fluorite's Biso back to its pure value, would flip this to (b)
   or better.
+
+  *Review* (`/code-review high --fix`): six fixes taken, to quoted ranges and to
+  the probe's handling of a missing esd. `RESULTS.md` now gives `fl/zn`'s esd,
+  0.014-0.021 per mixture from the diagonal alone. One finding declined: the
+  `range20` arm rebuilds the pattern without σ, harmless here because the `.prn`
+  files carry none. The suite was not run, since the branch changes files under
+  `docs/wp/` only.
 
   Next: (1) the ruling above. (2) If (b), one PR changes the PONKCS acceptance
   test and its docstring and re-measures all eight mixtures. (3) Either way, what

@@ -1,8 +1,13 @@
-"""Print RESULTS.md's tables from fluorite_bias.py's output (tests/output/wp2321/)."""
+"""Print RESULTS.md's tables from fluorite_bias.py's output (tests/output/wp2321/).
+
+Run from the repository root, as ``fluorite_bias.py`` is::
+
+    PYTHONPATH=. .venv/bin/python docs/wp/2321-probe/tables.py
+"""
 import json
 from statistics import mean
 
-from fluorite_bias import OUT, VARIANTS
+from fluorite_bias import OUT, VARIANTS, esd_text
 
 SAMPLES = [f"cpd-1{c}" for c in "abcdefgh"]
 
@@ -34,7 +39,8 @@ def ponkcs_table(variants):
             if runs is None:
                 continue
             b = [runs[s][name]["bias"] for s in SAMPLES]
-            cells = [f"{runs[s][name]['bias']:+.2f} ({runs[s][name]['esd']:.2f})" for s in SAMPLES]
+            cells = [f"{runs[s][name]['bias']:+.2f} ({esd_text(runs[s][name]['esd'], '.2f')})"
+                     for s in SAMPLES]
             inside = sum(abs(x) <= 0.35 for x in b)
             print(f"| {variant} | " + " | ".join(cells) + f" | {inside} of 8 |")
 
@@ -46,4 +52,4 @@ if __name__ == "__main__":
         runs = load("ponkcs", variant)
         if runs:
             r = runs["cpd-1e"]
-            print(f"{variant}: ZM = {r['zm']:.1f} ± {r['zm_esd']:.1f}")
+            print(f"{variant}: ZM = {r['zm']:.1f} ± {esd_text(r['zm_esd'], '.1f')}")
