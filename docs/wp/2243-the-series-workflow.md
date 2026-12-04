@@ -265,6 +265,18 @@ chosen with its meaning, and his note verbatim. The follow-ups are tasks 3c, 6a 
   under Rule 1 (no measured threshold says what a blank frame is; Q7 below). The switch
   between coordinate and pattern number stays on Trends as built; its move to the strip's
   axis waits on Yue.
+- **Task 8a, round 3 (2026-12-04 review page). Two calls.** His words (2026-12-04, to the
+  shift lead): "2002: 1. shrink. 2. your call." (1) **Lines on a long series (Q6's gap).**
+  The 3 px gap dropped a segment wherever two markers sat closer than their gaps, so past
+  about 85 patterns a flat stretch drew no line. Chosen: **shrink**. The gap is now the
+  smaller of 3 px and a third of the room between the markers' edges, and a segment drops
+  only where the markers touch (`seriestrends.ts:gappedSegment`). At 200 patterns that
+  draws 397 of 398 segments, against 176. (2) **The home of the switch between coordinate
+  and pattern number.** Delegated by Yue; **settled by Claude under Yue's delegation
+  (2026-12-04, "your call"), on the review page's lean**: the switch moves to the strip's
+  axis, a menu on its label, so every series graph shares one control where all of them
+  sit. The alternative was keeping it on Trends' title line, where the Map and the strip
+  followed a control on another tab.
 - **Q11 (2026-12-02, task 11). Does a header temperature fill the coordinate when it barely
   varies?** His words (2026-12-04, on the same review page): "the baseline machinery
   shouldn't just be temperature, it should be robust to a range of different parameters.
@@ -286,10 +298,8 @@ Q4 is ruled (§ Rulings). Seven opened 2026-12-02, each built in its plainest fo
 could be. Pictures: `docs/wp/2243-screenshots/gui-5-*` to `gui-9-*`. On 2026-12-03 Yue
 asked Claude to settle what it could: Q9 and Q10 are settled, and Yue ruled Q5, Q6 and Q8
 the same day (§ Rulings). Q11 was answered on 2026-12-04 (§ Rulings). Q7 stays here with
-its lean. Task 8a's second round is ruled B (§ Rulings). Two calls from its review page,
-`2243-screenshots/task8a/README.md` § What to decide, still wait on Yue: the strip's axis
-as the one home of the switch between coordinate and pattern number (lean yes), and Lines
-on a long series (Q6's gap; two options drawn at 200 patterns, lean: shrink the gap).
+its lean. Task 8a's second round is ruled B, and its third round's two calls (Q6's gap on
+a long series, the switch's home) are ruled and settled (§ Rulings).
 
 - **Q7 (task 11). What counts as a pattern with no signal?** A blank frame (background
   only) needs a threshold nothing has measured, so no verdict on one is built. Before any
@@ -376,7 +386,8 @@ on a long series (Q6's gap; two options drawn at 200 patterns, lean: shrink the 
   `test_gui_palette.py`, as Q2's ruling (b) (§ Rulings); and a toggle for point-to-point
   markers, from his note: "also useful to be able to toggle point-to-point markers".
   A Lines key in the walks' gutter, off by default, joins each walk's points (solid first
-  walk, dashed second), each segment stopping 3 px short of both markers (Q6's ruling).
+  walk, dashed second), each segment stopping 3 px short of both markers (Q6's ruling),
+  the gap shrinking to a third of the room where markers crowd (round 3's ruling).
   The inks were redrawn 2026-12-03 on Q5's ruling (§ Rulings): the
   page's own `--plot-peak`, `--plot-candidate` and `--plot-peakfit` follow the observed
   points' ink in a shared panel.

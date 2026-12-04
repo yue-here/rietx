@@ -3,44 +3,45 @@
 Review pictures for `../../2243-the-series-workflow.md`. On 2026-12-04 Yue picked strip B
 ("I like B for 2002."), and the strip is now built in the page. Every picture is the
 rebuilt page at `/next`, driven by clicks in Chromium, 1440 × 900, on synthetic data. The
-round-2 prototypes of A and B are in this folder's history at commit `3823e5b95`.
+round-2 prototypes of A and B are in this folder's history at commit `3823e5b95`, and
+round 3's two drawn options for Lines at commit `edd349e5b`.
 
-## What to decide
+## Round 3, built (2026-12-04)
 
-1. **Lines on a long series (Q6).** With Lines on, Trends joins neighbouring points with
-   a segment that stops 3 px short of each marker. Where two markers sit closer than that,
-   the segment is dropped. Two options are drawn below at 200 patterns. *Current* keeps
-   the 3 px gap and drops what does not fit. *Lean* shrinks the gap to a third of the room
-   between the markers, so a segment shows until the markers touch. Measured at 200
-   patterns on a 1296 px panel: neighbouring markers sit 5.9 px apart and are 5.6 px
-   across. Of the 398 segments the two panels could draw, current draws 176 and lean draws
-   397. On the flat stretches the extra segments are under a pixel long, so the pictures
-   barely differ. Lean: **shrink the gap**, a lean rather than a clear call. It never drops
-   a segment while the markers have room, and a reader who sees a gap in the line can then
-   trust it means a missing point. Nothing is changed until you say.
-2. **Where does the switch between coordinate and pattern number live?** It stays on
-   Trends' title line as built, and the Map and the strip follow it. The strip's axis could
-   carry the switch for all three graphs. Lean: **move it to the strip's axis**. You asked
-   for this one to wait for you.
+Yue's words: "2002: 1. shrink. 2. your call." Nothing on this page waits on a decision.
 
-### 1. Lines at 200 patterns (the left third of each panel, at 2×)
+1. **Lines on a long series (Q6): shrink.** With Lines on, Trends joins neighbouring
+   points with a segment that stops short of each marker. The gap is 3 px, shrunk to a
+   third of the room between the two markers' edges where that is less. A segment drops
+   only where the markers touch. At 200 patterns on a 1296 px panel, neighbouring markers
+   sit 5.9 px apart and are 5.6 px across. Lines now draws 397 of the 398 segments, where
+   the 3 px gap drew 176. On the flat stretches the shrunk segments are under a pixel
+   long.
+2. **The switch between coordinate and pattern number: on the strip's axis.** Yue
+   delegated this call, and it is settled on the page's lean. The axis label at the
+   strip's bottom left is now a menu, "Against", with the coordinate's name and Pattern.
+   One choice sets the strip, Trends and the Map alike, and the control sits under all
+   three. Trends' title line no longer carries it. The alternative was keeping it on
+   Trends, where the Map and the strip followed a control on another tab.
 
-| Current: 3 px gap, dropped where it does not fit | Lean: the gap shrinks to fit |
+### Lines at 200 patterns, as built (the left third of the panel, at 2×)
+
+| Light | Dark |
 |---|---|
-| <img src="q6-200-current-light.png" width="400"> | <img src="q6-200-lean-light.png" width="400"> |
+| <img src="q6-200-built-light.png" width="400"> | <img src="q6-200-built-dark.png" width="400"> |
 
-<details><summary>Dark, and the whole windows</summary>
+<details><summary>The whole windows</summary>
 
-| Current | Lean |
-|---|---|
-| <img src="q6-200-current-dark.png" width="400"> | <img src="q6-200-lean-dark.png" width="400"> |
-
-![Current, whole window, light](q6-200-current-window-light.png)
-![Lean, whole window, light](q6-200-lean-window-light.png)
-![Current, whole window, dark](q6-200-current-window-dark.png)
-![Lean, whole window, dark](q6-200-lean-window-dark.png)
+![Lines at 200 patterns, whole window, light](q6-200-built-window-light.png)
+![Lines at 200 patterns, whole window, dark](q6-200-built-window-dark.png)
 
 </details>
+
+### The Against menu on the strip's axis
+
+| Light | Dark |
+|---|---|
+| <img src="s3-b-against-light.png" width="655"> | <img src="s3-b-against-dark.png" width="655"> |
 
 ## Settled by Claude (no decision needed)
 
@@ -72,8 +73,8 @@ Closed, the strip is three rows under the graph:
   dashed red where it diverged and seeded nothing, dotted where it restarted from the
   model.
 - **The warnings rug.** A bar per pattern, as tall as its count of warnings.
-- **The axis.** It reads in the coordinate, or in pattern numbers when Trends' Against
-  says so.
+- **The axis.** It reads in the coordinate, or in pattern numbers. Its label is the
+  Against menu that switches the strip, Trends and the Map together.
 
 A drag along the strip moves the selected pattern, and the graph above follows it. So do a
 click, ← and →, Page Up and Page Down (a tenth of the series), Home and End. The status bar
@@ -92,7 +93,7 @@ its largest step between neighbours, with the size in esd. Here cell a jumps 19.
 | **Closed, the coordinate in the lead lane.** The pointer rests on pattern 31, and the status bar reads "T030 · 31 of 40 … Flagged failed". | <img src="s3-b-x-light.png" width="655"> |
 | **Lead lane on cell a.** The failed pattern leaves a gap, and the hatched band marks the largest step. | <img src="s3-b-value-light.png" width="655"> |
 | **Lead lane on Rwp.** Rwp climbs from pattern 21 and steps up after the transition. | <img src="s3-b-rwp-light.png" width="655"> |
-| **Under Trends, Against set to Pattern.** The strip's axis reads pattern numbers too. | <img src="s3-b-index-light.png" width="655"> |
+| **Under Trends, Against set to Pattern** from the strip's axis menu. Trends and the strip read pattern numbers. | <img src="s3-b-index-light.png" width="655"> |
 | **The drawer open.** The graph keeps its height, and the drawer covers its bottom. | <img src="s3-b-open-light.png" width="655"> |
 
 <details><summary>Dark, and the whole windows</summary>
@@ -132,13 +133,13 @@ therefore stays visible.
 
 How long one pointer move takes, from the move until the strip and the status bar have
 redrawn. Script time in Chromium on this Mac, the median and the largest of 30 moves, as
-the range over two runs. A frame at 60 Hz has 16.7 ms, so every case fits in one frame.
+the range over three runs. A frame at 60 Hz has 16.7 ms, so every case fits in one frame.
 
 | Case | Median | Largest |
 |---|---|---|
-| 2000, closed | 0.4-1.0 ms | 1.9-2.8 ms |
-| 2000, open | 0.9-1.7 ms | 1.5-2.2 ms |
-| 10 000, closed | 0.8-1.5 ms | 2.3-2.9 ms |
+| 2000, closed | 0.4-2.0 ms | 1.9-2.8 ms |
+| 2000, open | 0.9-1.7 ms | 1.5-3.0 ms |
+| 10 000, closed | 0.8-2.5 ms | 2.3-3.6 ms |
 | 10 000, open | 1.8-3.4 ms | 2.5-7.4 ms |
 
 <details><summary>Dark, and the whole windows</summary>
