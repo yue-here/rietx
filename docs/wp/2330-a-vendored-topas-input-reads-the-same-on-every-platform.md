@@ -80,7 +80,7 @@ The nightly's Windows fast-suite job passes on `main` after the merge.
 
 ## Handover log
 
-- **2026-12-04** — closed (PR #PRNUM). The Windows nightly failed because
+- **2026-12-04** — closed (PR #2006). The Windows nightly failed because
   Windows' C library returns sin(45°) one ulp higher than macOS's and Linux's,
   and the TOPAS writer prints all 17 digits of a scale computed from it. The
   test that checks the vendored TOPAS input is this tree's now compares the
