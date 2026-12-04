@@ -253,8 +253,8 @@ the same day (§ Rulings). Q7 and Q11 stay here, each with its lean.
   act on. A file whose esd column is all zero is no such member: the reader drops the
   column and the fit runs under Poisson weights. Built for that narrow case, as a defect
   fix (Rule 4: refuse or name before any work), a warning line under the Patterns table:
-  "Nothing to fit in #2: no channel in the fitted 2θ range", or "…: every count in the
-  fitted 2θ range is zero". Which channels count is `project.fitted_mask`, with no
+  "Nothing to fit in #2: too few usable channels in the fitted 2θ range", or "…: every count in the
+  fitted 2θ range is zero". Which channels count is `project.fitted_mask`; too few is fewer than the forward model compiles on (`MIN_FIT_POINTS`, 10), with no other
   threshold. Lean for the rest: no blank-frame verdict; the Map is the check.
 - **Q11 (task 11). Does a header temperature fill the coordinate when it does not vary?**
   A newly staged file without a coordinate takes its header's temperature, and a default axis

@@ -202,9 +202,11 @@
         // where the value has no point (`lineRuns`); each segment stops a
         // small gap short of both markers (`gappedSegment`, Q6)
         const order = [...xPx.keys()].sort((a, b) => xPx.get(a)! - xPx.get(b)!);
+        // a marker's outer edge: a dot is filled, a ring adds half its stroke
         const dot = (i: number) => (i === sel ? 3.6 : 2.8);
+        const ring = () => 4.6 + 1.2 / 2;
         const walks: Array<[boolean, (pt: TrendPoint) => number | null, number[], (i: number) => number]> =
-          [[showFirst, (pt) => pt.value, [], dot], [showSecond, (pt) => pt.back, [4, 3], () => 4.6]];
+          [[showFirst, (pt) => pt.value, [], dot], [showSecond, (pt) => pt.back, [4, 3], ring]];
         ctx.lineWidth = 1;
         for (const [shown, valueOf, dash, radius] of walks) {
           if (!shown) continue;

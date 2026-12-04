@@ -4286,6 +4286,8 @@ def test_a_member_with_nothing_to_fit_is_named_before_the_run(blank, tmp_path,
     counts has no signal in the channels it keeps.  Which channels a run fits
     is ``project.fitted_mask``'s, so moving the region frees the first.
     """
+    from rietx.model.forward import MIN_FIT_POINTS
+
     session, client = blank
     _open(session, tmp_path / "empty.rex", series_files[0])
     whole = rx.read_pattern(str(series_files[1]))
@@ -4293,17 +4295,23 @@ def test_a_member_with_nothing_to_fit_is_named_before_the_run(blank, tmp_path,
         "two_theta": [t + 40.0 for t in whole.two_theta], "sigma": None}))
     zero = _write_xye(tmp_path / "zero.xye", whole.model_copy(update={
         "intensity": [0.0] * len(whole.intensity), "sigma": None}), with_sigma=False)
+    # fewer channels than a stage compiles on fails the same way as none
+    short = _write_xye(tmp_path / "short.xye", whole.model_copy(update={
+        "two_theta": whole.two_theta[:MIN_FIT_POINTS - 1],
+        "intensity": whole.intensity[:MIN_FIT_POINTS - 1], "sigma": None}))
     assert client.post("/api/project", {"excluded_regions": [[40.0, 70.0]]})[0] == 200
     tokens = [client.upload("pattern", p.read_bytes(), filename=p.name)[1]["upload"]
-              for p in (series_files[0], shifted, series_files[2], zero)]
+              for p in (series_files[0], shifted, series_files[2], zero, short)]
     status, setup = client.put("/api/series", {"patterns": [{"upload": t} for t in tokens]})
     assert status == 200, setup
     assert setup["agreement"]["unusable"] == [{"pattern": 1, "why": "range"},
-                                              {"pattern": 3, "why": "counts"}]
+                                              {"pattern": 3, "why": "counts"},
+                                              {"pattern": 4, "why": "range"}]
 
     assert client.post("/api/project", {"excluded_regions": []})[0] == 200
     status, setup = client.get("/api/series")
-    assert setup["agreement"]["unusable"] == [{"pattern": 3, "why": "counts"}]
+    assert setup["agreement"]["unusable"] == [{"pattern": 3, "why": "counts"},
+                                              {"pattern": 4, "why": "range"}]
 
 
 def test_a_new_file_takes_its_coordinate_from_its_header(blank, tmp_path,

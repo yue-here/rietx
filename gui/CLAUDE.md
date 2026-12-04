@@ -252,6 +252,8 @@ Each was found in a browser, and jsdom cannot see it.
 - **A placeholder is a word, never a plausible number** (WP-1206). A number reads as a
   filled value, so the instrument form's say `default`; with no default, no placeholder.
 - **Chrome is not a palette** (WP-1210). A plot mark takes a `--plot-*` token of its own.
+  The one exception is the series Trends panel, whose values take the page's own plot
+  colours, held apart only from that panel's marks (WP-2243 Q5).
   `tests/test_gui_palette.py` holds every one 0.13 OKLab from every other plot colour
   (`structure3d._oklab_distance` is the package's one distance) and names the pairs the
   shipped set misses. No free hue is left for a further mark that carries a quantity
