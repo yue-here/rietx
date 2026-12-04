@@ -51,6 +51,10 @@ round-2 prototypes of A and B are in this folder's history at commit `3823e5b95`
 - The pattern under the pointer is read in the **status bar**, where round 2's prototype
   drew a floating tip. Grounds: `gui/CLAUDE.md` § Plot, "the hover readout is a strip,
   never a box".
+- The hatch marking a value's largest step is drawn in the chrome line colour
+  (`--line-strong`). It was the recessive `--muted` until the code review. Grounds:
+  `gui/CLAUDE.md` § House style, "A mark that is not data never borrows the recessive
+  `--muted`" (dotted `--muted` is the excluded-region edge).
 
 ## Strip B as built
 
@@ -127,15 +131,15 @@ therefore stays visible.
 | 10 000 patterns, the drawer open | <img src="s3-d10000-open-light.png" width="655"> |
 
 How long one pointer move takes, from the move until the strip and the status bar have
-redrawn. Script time in Chromium on this Mac, the median and the largest of 30 moves. A
-frame at 60 Hz has 16.7 ms, so every case fits in one frame.
+redrawn. Script time in Chromium on this Mac, the median and the largest of 30 moves, as
+the range over two runs. A frame at 60 Hz has 16.7 ms, so every case fits in one frame.
 
 | Case | Median | Largest |
 |---|---|---|
-| 2000, closed | 1.0 ms | 2.8 ms |
-| 2000, open | 1.7 ms | 2.2 ms |
-| 10 000, closed | 1.5 ms | 2.9 ms |
-| 10 000, open | 3.4 ms | 7.4 ms |
+| 2000, closed | 0.4-1.0 ms | 1.9-2.8 ms |
+| 2000, open | 0.9-1.7 ms | 1.5-2.2 ms |
+| 10 000, closed | 0.8-1.5 ms | 2.3-2.9 ms |
+| 10 000, open | 1.8-3.4 ms | 2.5-7.4 ms |
 
 <details><summary>Dark, and the whole windows</summary>
 
