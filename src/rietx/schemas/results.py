@@ -1052,6 +1052,14 @@ class DistortionTotal(Base):
     states which sign the amplitudes carry, and ``largest_displacement`` is the
     largest atomic displacement this block's amplitudes put on any atom of
     the child, in Å in the record's reference metric (ISODISPLACE's figure).
+
+    Every field is read off the fitted structure.  Where the amplitudes carry
+    an atom a lattice translation, or onto another image of its element, from
+    the structure they describe (the same crystal, pattern and χ²), the block
+    is that structure's, decomposed as ``mode_amplitudes`` decomposes a child,
+    and its esd and T² go through the same linear map; one
+    ``DISTORTION_LATTICE_SHIFTED`` info names the translations.  The
+    parameters keep the values the fit left.
     No verdict, threshold or correlation field: the block's comparison is
     ``Refinement.distortion_block_tests``.
     """

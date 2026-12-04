@@ -34,6 +34,7 @@ from collections.abc import Iterable
 import numpy as np
 
 from ..crystallography.representation import distortion as _dist
+from ..schemas.common import Diagnostic
 from ..schemas.results import DistortionTotal
 from .schemas import DistortionBlockTest, DistortionBlockTests, DistortionRestart
 
@@ -118,7 +119,8 @@ def _largest_displacement(record, modes, amplitudes) -> float:
 
 
 def distortion_totals(table, theta, structure, values, *, stderr_internal=None,
-                      correlation=None, discarded=None) -> list[DistortionTotal] | None:
+                      correlation=None, discarded=None,
+                      diagnostics: list | None = None) -> list[DistortionTotal] | None:
     """One :class:`~rietx.schemas.results.DistortionTotal` per irrep block, at fit close.
 
     ``values`` is the table's decode at ``theta``.  A_τ = ‖A_B‖ (Perez-Mato,
@@ -136,6 +138,18 @@ def distortion_totals(table, theta, structure, values, *, stderr_internal=None,
     :meth:`~rietx.params.vector.ParameterTable.unmeasured_functions`); its
     T² stays ``None``, since Cov⁻¹ of a block the data do not fully
     determine does not exist.
+
+    The blocks are read off the fitted *structure*, decomposed in the
+    record's frozen reference metric
+    (:func:`~rietx.crystallography.representation.distortion.fitted_reading`):
+    where the amplitudes put an atom a lattice translation, or onto another
+    image of its species, from the structure a smaller amplitude vector
+    describes, the block's A_τ, esd, T² and largest displacement are those of
+    the decomposed amplitudes A' = M·A + b, the covariance carried through M
+    (Cov' = M·Cov·Mᵀ over the phase's amplitudes), and one
+    ``DISTORTION_LATTICE_SHIFTED`` info is appended to ``diagnostics`` (when
+    given) naming each such atom.  Elsewhere the parameters are read as
+    they stand.
     """
     out: list[DistortionTotal] = []
     any_modes = False
@@ -145,9 +159,20 @@ def distortion_totals(table, theta, structure, values, *, stderr_internal=None,
             continue
         any_modes = True
         action, tried = None, False
+        all_paths = [_AMP.format(ip, i) for i in range(len(record.modes))]
+        reading = _dist.fitted_reading(
+            phase, np.array([values[p] for p in all_paths], dtype=np.float64))
+        if reading.shifted and diagnostics is not None:
+            diagnostics.append(_lattice_shifted(ip, phase, values, all_paths, reading))
         for (irrep, k, group), modes in distortion_blocks(phase).items():
-            paths = [_AMP.format(ip, i) for i in modes]
-            a = np.array([values[p] for p in paths], dtype=np.float64)
+            if reading.shifted:
+                # the decomposed block, A' = M·A + b: its covariance goes through M's
+                # rows over every amplitude of the phase
+                paths, w = all_paths, reading.linear_map[modes]
+                a = reading.amplitudes[modes]
+            else:
+                paths, w = [_AMP.format(ip, i) for i in modes], None
+                a = np.array([values[p] for p in paths], dtype=np.float64)
             a_tau = float(np.linalg.norm(a))
             esd = t2 = None
             if stderr_internal is not None and (correlation is not None or len(paths) == 1):
@@ -155,17 +180,22 @@ def distortion_totals(table, theta, structure, values, *, stderr_internal=None,
                 blind = table.unmeasured_rows(theta, stderr_internal, rows)
                 if not any(blind):
                     cov = _block_covariance(table, theta, stderr_internal, correlation, paths)
+                    if w is not None:
+                        cov = w @ cov @ w.T
                     t2 = hotelling_t2(a, cov)
                     if t2 is not None and a_tau > 0.0:
                         c = a / a_tau
                         esd = float(math.sqrt(max(float(c @ cov @ c), 0.0)))
                 elif (a_tau > 0.0 and discarded is not None
                       and not table.unmeasured_functions(
-                          theta, stderr_internal, rows, (a / a_tau)[None, :],
+                          theta, stderr_internal, rows,
+                          ((a / a_tau) if w is None else (a / a_tau) @ w)[None, :],
                           correlation=correlation, discarded=discarded)[0]):
                     c = a / a_tau
                     cov = table.physical_covariance(theta, stderr_internal, correlation,
                                                     paths, discarded=discarded)
+                    if w is not None:
+                        cov = w @ cov @ w.T
                     esd = float(math.sqrt(max(float(c @ cov @ c), 0.0)))
             if not tried:
                 # a report field never aborts the fit it describes: a record
@@ -188,6 +218,35 @@ def distortion_totals(table, theta, structure, values, *, stderr_internal=None,
                 sign_convention=SIGN_CONVENTION,
                 largest_displacement=_largest_displacement(record, modes, a)))
     return out if any_modes else None
+
+
+def _lattice_shifted(ip, phase, values, paths, reading) -> Diagnostic:
+    """``DISTORTION_LATTICE_SHIFTED``: the amplitudes describe their structure a lattice translation away."""
+    labels = [a.label for a in phase.atoms]
+    named = []
+    for j, n in reading.shifted.items():
+        text = f"{labels[j]} {n}"
+        if j in reading.repaired:
+            text += ", paired with another image of its species"
+        named.append(text)
+    blocks = distortion_blocks(phase)
+    own = [float(np.linalg.norm([values[paths[i]] for i in m])) for m in blocks.values()]
+    read = [float(np.linalg.norm(reading.amplitudes[m])) for m in blocks.values()]
+    names = [f"{irrep}@{','.join(k)}" for irrep, k, _ in blocks]
+    seat = {p: float(v) for p, v in zip(paths, reading.amplitudes, strict=True)}
+    return Diagnostic(
+        level="info", code="DISTORTION_LATTICE_SHIFTED",
+        message=(f"phase {ip}'s mode amplitudes carry {len(named)} listed atom"
+                 f"{'' if len(named) == 1 else 's'} a lattice translation from the structure "
+                 f"they describe (child fractions: {'; '.join(named)}), so its distortion "
+                 "totals read that structure's decomposed amplitudes, A_tau "
+                 + ", ".join(f"{n} {r:.4f}" for n, r in zip(names, read))
+                 + " A, where the parameters' own block norms are "
+                 + ", ".join(f"{n} {o:.4f}" for n, o in zip(names, own))
+                 + f" A (longest paired move {reading.largest_pair_distance:.3f} A)."),
+        where=list(paths), value=float(len(named)),
+        suggestion=("To start a next fit or a series step from the same structure on the "
+                    f"decomposed amplitudes, ref.set_values({seat!r})."))
 
 
 def block_comparison(chi2_restricted: float, chi2_full: float, n_points: int, m: int, *,
