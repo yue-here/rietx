@@ -10,12 +10,28 @@ resolution.  See :mod:`rietx.params.multi` for the parameter-sharing map and
 :func:`rietx.optimize.least_squares.run_multi_least_squares` for the stacked
 solve.
 
+**Time-of-flight banks included (T-5).**  A time-of-flight experiment is
+several detector banks of one sample, each with its own calibration, angle,
+resolution and channel width, and one structure, so a histogram here is a
+(pattern, instrument) pair compiled through :func:`rietx.refine._compile_for`,
+the single fit's routing point, and a list may mix banks with constant-wavelength
+scans.  Per bank: scale, background, calibration, ``ProfileTOF``; shared: the
+structure, extinction and the sample widths, a size converted between a bank's
+Å⁻¹ and a scan's degrees (``params.multi.size_unit``).  A bank DIFC is free
+only where something holds the d scale: another bank's held DIFC (at most
+N − 1 free beside a free cell), a phase with a held cell seen in that bank,
+or a scan (``params.multi.check_calibration_freedom``), and
+:mod:`rietx.report.tof_banks` says which bank determined which number and
+whether the banks agree.
+
 Rietveld and Pawley modes (WP-2104).  A Pawley joint fit keeps one intensity
 block per histogram, each pattern's own, and couples the patterns only through
 what they share: a cell, an instrument parameter, a parametric equation's
 coefficients.  With nothing shared it would be N single Pawley fits, and it is
 refused saying so.  Le Bail is not built here: its alternation partitions
 between solves, and the joint solve has no seam for it yet.
+A bank refuses Pawley at its own compile (``compile_tof_model``), naming
+the histogram.
 """
 
 from __future__ import annotations
@@ -40,7 +56,6 @@ from .model.forward import (
     apertures_to_lift,
     axial_lift_start,
     axial_partner,
-    compile_model,
     orbit_split_of,
     recorded_window_tol,
     window_loss,
@@ -102,6 +117,7 @@ from .refine import (
     _cell_runaway_diagnostic,
     _cell_runaway_withheld,
     _column_separation,
+    _compile_for,
     _constraint_diagnostics,
     _covariance_diagnostics,
     _data_support_diagnostics,
@@ -120,6 +136,7 @@ from .refine import (
     _harmonic_diagnostics,
     _held_scale_phases,
     _instrument_width_held_diagnostics,
+    _is_tof,
     _judge_magnetic_groups,
     _lineless_phases,
     _low_angle_diagnostics,
@@ -158,6 +175,9 @@ from .refine import (
     _strain_flag_diagnostics,
     _symmetry_silence_diagnostics,
     _tick_rows,
+    _tof_absorption_diagnostics,
+    _tof_background_peak_diagnostics,
+    _tof_intensity_basis_diagnostics,
     _uncorrected,
     _unknown_path_diagnostics,
     _unmeasured_phases,
@@ -170,6 +190,7 @@ from .refine import (
     mode_fixed_column,
     mode_fixed_path,
 )
+from .report import tof_banks
 from .report.magnetic import moment_angle_stationary_diagnostics
 from .report.schemas import THRESHOLDS_VERSION
 from .schemas.common import Diagnostic, Parameter, Provenance, check_mode, phase_modes
@@ -183,7 +204,7 @@ from .schemas.parametric import (
     RefinedParametricEquation,
 )
 from .schemas.params import ParameterRow, TieSpec
-from .schemas.pattern import PatternData, require_counts, require_two_theta
+from .schemas.pattern import PatternData, require_counts, require_matched_axis
 from .schemas.plan import PlanSpec, check_phase_support_sigma
 from .schemas.results import (
     HistogramResult,
@@ -199,6 +220,7 @@ from .strategy.staged import (
     GuardFinding,
     GuardReport,
     RefinementPlan,
+    Stage,
     _correlation_findings,
     _exact_active_bounds,
     biso_over_bound,
@@ -364,6 +386,9 @@ DIAGNOSTIC_SCOPES: dict[str, tuple[tuple[str, ...], str]] = {
     "_peak_equation_sharing_diagnostics": (
         (FIT,), "joint-only (WP-2107): a peak equation's coefficient shared "
                 "across patterns of different λ"),
+    "_size_unit_diagnostics": (
+        (FIT,), "joint-only, T-5c: the same statement where a bank holds the size "
+                "in Å⁻¹ beside a scan's degrees"),
     "_unreached_histogram_diagnostics": (
         (FIT,), "joint-only, and the plan's (WP-1414): a stage's reach is "
                 "decided before any histogram is compiled"),
@@ -502,6 +527,26 @@ GUARD_SCOPES: dict[str, tuple[tuple[str, ...], str]] = {
                                      "off the joint solve's covariance"),
     "at_bounds": ((FIT,), "the joint θ's bounds"),
 }
+
+
+def _refuse_one_window_across_axes(ttl, data: list[PatternData]) -> None:
+    """One ``(lo, hi)`` over histograms that do not share an abscissa (T-5c).
+
+    The window is on each histogram's own axis, degrees on a scan and µs on a
+    bank, so a single pair applied to both would ask for 10-90 µs of a bank.
+    Refused rather than broadcast: the alternative fits an empty grid.
+    """
+    if not (isinstance(ttl, tuple) and len(ttl) == 2
+            and all(isinstance(x, (int, float)) for x in ttl)):
+        return
+    axes = sorted({d.axis for d in data})
+    if len(axes) > 1:
+        raise ValueError(
+            f"two_theta_limits={ttl!r} is one window and these histograms do not "
+            f"share an abscissa ({', '.join(axes)}): each window is on its "
+            f"histogram's own axis, degrees on a scan and microseconds on a bank. "
+            f"Pass one window per histogram (a list of {len(data)}, None to fit "
+            f"one whole).")
 
 
 def _normalize_limits(ttl, n: int) -> list[tuple[float, float] | None]:
@@ -1482,6 +1527,57 @@ def _refuse_centroid_origin(structure: Structure) -> None:
                 "for a joint fit")
 
 
+def _compile_histogram(h: int, n: int, structure, instrument, data, **kw):
+    """``refine._compile_for`` for histogram ``h`` of ``n``, a refusal named.
+
+    A compiler's refusal (an all-zero ``ProfileTOF``, a negative variance law,
+    a window holding no channel) is about one (pattern, instrument) pair, and a
+    joint fit holds several, so the message gains the histogram's address and
+    keeps the compiler's own words verbatim, the original chained as
+    ``__cause__``.
+    """
+    try:
+        return _compile_for(structure, instrument, data, **kw)
+    except ValueError as exc:
+        raise ValueError(f"MultiHistogramRefinement.fit(), histogram {h} of {n}: "
+                         f"{exc}") from exc
+
+
+def _refuse_sigma_less_banks(data: list[PatternData],
+                             weights: list[float] | None) -> None:
+    """A time-of-flight bank with no esd column, in a joint fit (T-5).
+
+    The banks' χ² are summed with unit weights, each point weighted by 1/σ²
+    from the file's propagated counting statistics: the default in GSAS-II,
+    FullProf (equal ``W_PAT``) and every multi-bank TOPAS file read for the
+    survey (``weighting = 1/SigmaYobs^2``).  So the inter-bank balance *is*
+    the σ column.  A bank without one falls back to √max(y, 1), which on
+    vanadium-normalised data is a number in the units the normalisation chose:
+    on the HRPD banks it moved the 30° bank's share of the Bragg weight from
+    about 1 % to 14-16 % (2026-11-06 survey, § 1.3).  One bank alone is
+    weighted the same way and is not refused: a single histogram's weights
+    scale its esds by one factor, the reduced χ², and rank nothing against
+    anything else.  A caller who passes ``weights`` has stated the balance and
+    is not refused either; the weights are recorded in provenance.
+    """
+    if weights is not None or len(data) < 2:
+        return
+    bare = [h for h, d in enumerate(data) if d.axis == "tof" and d.sigma is None]
+    if not bare:
+        return
+    raise ValueError(
+        f"MultiHistogramRefinement.fit(): histogram"
+        f"{'' if len(bare) == 1 else 's'} {', '.join(str(h) for h in bare)} "
+        f"{'is a' if len(bare) == 1 else 'are'} time-of-flight bank"
+        f"{'' if len(bare) == 1 else 's'} with no esd column. A joint fit "
+        f"weights each point by 1/σ² and sums the banks' χ², so σ is what "
+        f"balances one bank against another; the √y fallback on normalised "
+        f"data would make that balance depend on how each bank was "
+        f"normalised rather than on the counts it holds. Read the bank with "
+        f"its esd column (a GSAS reader returns None when every esd is 0), or "
+        f"pass weights= to state the balance yourself.")
+
+
 class MultiHistogramRefinement:
     """Joint Rietveld refinement of a shared structure against several patterns.
 
@@ -1543,12 +1639,12 @@ class MultiHistogramRefinement:
         for start in {id(s): s for s in starts}.values():
             _judge_magnetic_groups(start)       # a caller's statement (issue #597)
             _refuse_centroid_origin(start)
-        for i, ins in enumerate(instruments):
-            # Same reason as ``Refinement.__init__``: MultiParameterTable is
-            # built on the next line and reaches for a wavelength a TOF bank
-            # does not carry.
-            require_two_theta(None, f"MultiHistogramRefinement(), instrument "
-                                    f"{i} of {len(instruments)}", instrument=ins)
+        # No axis refusal here (T-5): ``MultiParameterTable`` registers a
+        # bank's own DIFC/DIFA/TZERO/DIFB and ``ProfileTOF`` rows, as the single
+        # table does.  The pair (this instrument against *this* pattern) is
+        # checked at :meth:`fit`, where the pattern exists, by
+        # :func:`~rietx.schemas.pattern.require_matched_axis` naming the
+        # histogram.
         self.mtable = MultiParameterTable(structure, instruments, sharing=sharing,
                                           parametric=parametric,
                                           coordinates=coordinates,
@@ -1710,8 +1806,14 @@ class MultiHistogramRefinement:
             plan: RefinementPlan | PlanSpec | str = "mccusker_default",
             two_theta_limits=None, weights: list[float] | None = None,
             events=None, cancel=None, telemetry=None, label: str | None = None,
-            progress=None) -> RefinementResult:
+            progress=None, leave_one_out: bool = False) -> RefinementResult:
         """Run a staged joint refinement.
+
+        ``leave_one_out=True`` (T-5, off by default: it costs one refit per
+        histogram) refits the answer's free set without each histogram in
+        turn, from the answer, and reports how far each shared parameter moves
+        in units of its joint esd (``BANK_LEAVE_ONE_OUT``): which histogram the
+        joint answer compromises with (Fujioka et al. 2014's "compromises").
 
         ``events``, ``cancel``, ``telemetry``, ``label`` and ``progress`` mean
         what they mean on :meth:`Refinement.fit <rietx.refine.Refinement.fit>`
@@ -1776,8 +1878,11 @@ class MultiHistogramRefinement:
         # it is about.
         for i, (d, ins) in enumerate(zip(data, self.mtable.instruments,
                                          strict=True)):
-            require_two_theta(d, f"MultiHistogramRefinement.fit(), histogram "
-                                 f"{i} of {n}", instrument=ins)
+            require_matched_axis(d, f"MultiHistogramRefinement.fit(), histogram "
+                                    f"{i} of {n}", instrument=ins)
+        _refuse_sigma_less_banks(data, weights)
+        # whether each histogram's σ is the file's (``BANK_SIGMA_SUSPECT``)
+        self._sigma_measured = [d.sigma is not None for d in data]
         _refuse_joint_mode(self.mtable, mode)
         # the one crossing of the plan mirror (WP-1110, WP-2102): a preset
         # name, a ``PlanSpec`` or a plan, read as ``Refinement.fit`` reads it
@@ -1788,6 +1893,7 @@ class MultiHistogramRefinement:
             raise ValueError("a plan with no stages refines nothing: every "
                              "stage is a group of parameters to free, so an "
                              "empty list frees none")
+        _refuse_one_window_across_axes(two_theta_limits, data)
         limits = _normalize_limits(two_theta_limits, n)
         # every histogram, since each has its own Rwp beside the pooled one
         for i, (d, lim) in enumerate(zip(data, limits, strict=True)):
@@ -1812,10 +1918,10 @@ class MultiHistogramRefinement:
                           for d, lim in zip(data, limits, strict=True)]
                 stream.emit("fit_start", mode=mode,
                             stages=[s.name for s in plan.run_stages()],
-                            n_points=sum(len(d.two_theta) for d in data),
+                            n_points=sum(len(d.intensity) for d in data),
                             n_fitted=sum(fitted), n_histograms=n,
                             histograms=[{"histogram_index": h,
-                                         "n_points": len(d.two_theta),
+                                         "n_points": len(d.intensity),
                                          "n_fitted": fitted[h]}
                                         for h, d in enumerate(data)])
             try:
@@ -1837,6 +1943,13 @@ class MultiHistogramRefinement:
                                                answer_runaway, opening_diags,
                                                plan.phase_support_sigma,
                                                significance=significance)
+            if any(d.code == "BANK_CELL_INCONSISTENT" for d in self.result_.diagnostics):
+                self.result_ = self.result_.model_copy(update={
+                    "diagnostics": self._confirm_cell_offsets(data, limits, weights)})
+            if leave_one_out and n > 1:
+                self.result_ = self.result_.model_copy(update={
+                    "diagnostics": self.result_.diagnostics
+                    + self._leave_one_out(data, limits, weights)})
             self._answer = self._freeze_answer()
             if stream is not None:
                 stream.emit("fit_end", status=self.result_.status,
@@ -2048,12 +2161,13 @@ class MultiHistogramRefinement:
         n_stages = len(stages)
         # what an earlier stage left free: the aperture lift's gate (WP-1955)
         refined_before: set[str] = set()
-        for index, (stage, ftol, shift_tol, window_tol) in enumerate(
+        for index, (stage, ftol, shift_tol, window_tol, lorentz_tol) in enumerate(
                 zip(stages, plan.stage_ftols(),
                     # only the LM driver runs the shift test (WP-2317 R6)
                     plan.stage_shift_tols() if self._solver == "lm"
                     else [None] * len(stages),
-                    plan.stage_window_tols(), strict=True), start=1):
+                    plan.stage_window_tols(), plan.stage_lorentz_window_tols(),
+                    strict=True), start=1):
             with self._abandon_on_cancel(cancel, stage.name, stage_results, stream):
                 freed = self.mtable.set_vary(stage.turn_on, True)
                 # what the glob matched and a hold refused (WP-1435): here only
@@ -2140,14 +2254,19 @@ class MultiHistogramRefinement:
                 # compile reads the DOFs in the table's frames, not its own
                 self.mtable.reframe_moments()
                 previous = models
+                # one compiler per histogram, chosen by the (pattern,
+                # instrument) pair at the single fit's one routing point
+                # (``refine._compile_for``, T-5), so a bank compiles here as it
+                # does there; ``lim`` is on each pattern's own axis
                 models = [
-                    compile_model(s, ins, d, mode=mode, two_theta_limits=lim,
-                                  moving_paths=set(tab.moving_paths),
-                                  window_area_tol=recorded_window_tol(window_tol),
-                                  orbit_split=split)
-                    for s, ins, d, lim, tab, split in zip(
+                    _compile_histogram(
+                        h, len(data), s, ins, d, mode=mode, limits=lim,
+                        moving_paths=set(tab.moving_paths),
+                        window_area_tol=recorded_window_tol(window_tol),
+                        orbit_split=split, lorentz_window_tol=lorentz_tol)
+                    for h, (s, ins, d, lim, tab, split) in enumerate(zip(
                         self.mtable.structures, self.mtable.instruments, data, limits,
-                        self.mtable.tables, orbit_splits, strict=True)]
+                        self.mtable.tables, orbit_splits, strict=True))]
                 self.mtable.push_moment_frames(models)
                 if mode == "pawley":
                     _seed_joint_pawley(models, previous)
@@ -2480,10 +2599,11 @@ class MultiHistogramRefinement:
             self.mtable.tables, self.mtable.split(outcome.theta), strict=True)]
         # each at the solve's orbit split, as the single runner's (WP-2052)
         fresh = [
-            compile_model(s, ins, d, mode="rietveld", two_theta_limits=lim,
-                          moving_paths=set(tab.moving_paths),
-                          window_area_tol=recorded_window_tol(window_tol),
-                          orbit_split=orbit_split_of(old))
+            _compile_for(s, ins, d, mode="rietveld", limits=lim,
+                         moving_paths=set(tab.moving_paths),
+                         window_area_tol=recorded_window_tol(window_tol),
+                         orbit_split=orbit_split_of(old),
+                         lorentz_window_tol=getattr(old, "lorentz_window_tol", None))
             for s, ins, d, lim, tab, old in zip(
                 self.mtable.structures, self.mtable.instruments, data, limits,
                 self.mtable.tables, models, strict=True)]
@@ -2517,10 +2637,10 @@ class MultiHistogramRefinement:
                     freed=list(freed), n_free=len(self.mtable.free_paths),
                     free_paths=list(self.mtable.free_paths), held=list(held),
                     unknown_paths=list(unknown_paths),
-                    n_points=sum(len(m.tt) for m in models),
+                    n_points=sum(m.n_points for m in models),
                     index=index, n_stages=n_stages,
                     n_histograms=self.n_histograms,
-                    histograms=[{"histogram_index": h, "n_points": len(m.tt),
+                    histograms=[{"histogram_index": h, "n_points": m.n_points,
                                  "unreached": list(unreached.get(h, []))}
                                 for h, m in enumerate(models)],
                     **extra)
@@ -2539,7 +2659,7 @@ class MultiHistogramRefinement:
         thetas = mt.split(outcome.theta)
         stderr = outcome.stderr_internal
         corr = outcome.correlation
-        n_data = [len(m.tt) for m in models]
+        n_data = [m.n_points for m in models]
         data_off = np.concatenate([[0], np.cumsum(n_data)]).astype(int)
 
         # each histogram's physical esds, then the one bound test ------------------
@@ -2686,6 +2806,15 @@ class MultiHistogramRefinement:
                                             self._mu_r_skipped[h], values)
             if absorption is not None:
                 diags.extend(_absorption_diagnostics(absorption))
+            # a bank's own two statements (T-5), per histogram as in the single
+            # fit: µR at both ends of its window, and whether its channel width
+            # was applied.  Silent on a constant-wavelength histogram.
+            diags.extend(_tof_absorption_diagnostics(model))
+            diags.extend(_tof_intensity_basis_diagnostics(model))
+            if _is_tof(model) and n > 1:
+                # whether this bank's σ can carry the weight a joint fit gives it
+                diags.extend(tof_banks.sigma_suspect(
+                    h, model, y_calc, measured=self._sigma_measured[h]))
             # A joint fit's shared cell draws from every histogram, so a
             # capillary that could not express its eq (4) offsets folds them
             # into that one cell — the misreading WP-1073 exists to name, at its
@@ -2703,6 +2832,8 @@ class MultiHistogramRefinement:
             if narrow:
                 diags.extend(_guard_diagnostics(
                     GuardReport(narrow_humps=narrow)))
+            # and, on a bank, that the background-peak width guard abstained
+            diags.extend(_tof_background_peak_diagnostics(model))
             # this instrument's resolution function, over this histogram's
             # range (GUARD_SCOPES: HISTOGRAM)
             diags.extend(_guard_diagnostics(GuardReport(
@@ -2757,8 +2888,11 @@ class MultiHistogramRefinement:
             # the measurement's half only: support=None withholds the ratio,
             # which has no joint definition (DIAGNOSTIC_SCOPES says why)
             diags.extend(_data_support_diagnostics(None, model))
-            diags.extend(_low_angle_diagnostics(model, values, y_calc, stats,
-                                                ticks, tick_support))
+            if not _is_tof(model):
+                # reads the Caglioti profile a bank does not carry (the single
+                # fit's abstention, ``refine._build_result``)
+                diags.extend(_low_angle_diagnostics(model, values, y_calc, stats,
+                                                    ticks, tick_support))
             diags.extend(_air_scatter_undeclared_diagnostics(model, values,
                                                              y_calc, stats))
             diags.extend(_reader_diagnostics(model, diags))
@@ -2766,7 +2900,11 @@ class MultiHistogramRefinement:
             histograms.append(HistogramResult(
                 label=model.meta.get("label", "") or f"hist{h}",
                 weight=float(weights[h]), statistics=stats,
-                two_theta=model.tt.tolist(), y_obs=model.y_obs.tolist(),
+                # this histogram's own abscissa, as a matched pair: a
+                # microsecond never reaches a member called ``two_theta``
+                two_theta=None if _is_tof(model) else model.grid.tolist(),
+                tof=model.grid.tolist() if _is_tof(model) else None,
+                y_obs=model.y_obs.tolist(),
                 y_calc=y_calc.tolist(), y_background=y_bkg.tolist(),
                 sigma=model.sigma.tolist(),
                 ticks=ticks, tick_hkl=tick_hkl,
@@ -2800,6 +2938,9 @@ class MultiHistogramRefinement:
                                       outcome.esd_inflation)
         diagnostics = list(opening_diags) + self._top_diagnostics(
             outcome, correlation_guard, top_bg, at_bounds, models)
+        # which bank determined what, and whether the banks agree (T-5, FIT)
+        diagnostics = diagnostics + self._bank_diagnostics(
+            models, outcome, weights, per_values, per_ycalc, per_ybkg, parameters)
         # what a parametric declaration did to each pattern's dependent that
         # no bound the solve saw could stop (WP-1325, FIT)
         diagnostics = diagnostics + _parametric_range_diagnostics(mt)
@@ -2926,7 +3067,8 @@ class MultiHistogramRefinement:
             stages=stage_results, diagnostics=diagnostics, provenance=provenance,
             # top-level arrays mirror histogram 0 so .plot() and existing
             # consumers keep working; the real per-pattern data is in histograms.
-            two_theta=histograms[0].two_theta, y_obs=histograms[0].y_obs,
+            two_theta=histograms[0].two_theta, tof=histograms[0].tof,
+            y_obs=histograms[0].y_obs,
             y_calc=histograms[0].y_calc, y_background=histograms[0].y_background,
             sigma=histograms[0].sigma, ticks=histograms[0].ticks,
             radiation=histograms[0].radiation,
@@ -2945,7 +3087,7 @@ class MultiHistogramRefinement:
                 mt.structures[0], per_values[0],
                 wavelength=_longest_line_wavelength(models[0]),
                 esds=esd_hist0,
-                floors=per_floors[0]),
+                floors=per_floors[0], tof=_is_tof(models[0])),
             # each histogram's background screen, ``hist.<h>.``-scoped, so
             # ``for_histogram`` hands a report its own (WP-1341); ``None``
             # where nothing was screened, the single fit's empty state
@@ -3112,6 +3254,127 @@ class MultiHistogramRefinement:
                         at_bound=(row in on_bound) if row in tested else None,
                         equations=equations.get(row, [])))
         return params
+
+    def _confirm_cell_offsets(self, data, limits, weights) -> list[Diagnostic]:
+        """The result's diagnostics with each ``BANK_CELL_INCONSISTENT`` screen
+        replaced by its refit (``report.tof_banks.cell_inconsistent``).
+
+        One refit, from the joint answer (every table holds it), of the answer's
+        free set plus each flagged bank's DIFC, the reference bank's held: the
+        T-5b recipe the suggestion names.  A bank whose refit Δd/d no longer
+        passes the firing test loses its finding.
+        """
+        res = self.result_
+        mt = self.mtable
+        flagged = {int(d.where[0].split(".")[1]): d for d in res.diagnostics
+                   if d.code == "BANK_CELL_INCONSISTENT"}
+        ref = tof_banks.reference_bank(self._models, mt)
+        turn_on = list(mt.free_paths) + [f"hist.{h}.instrument.source.difc"
+                                         for h in sorted(flagged)]
+        sub = MultiHistogramRefinement(
+            [copy.deepcopy(s) for s in mt.structures],
+            [copy.deepcopy(i) for i in mt.instruments],
+            sharing=mt.sharing, backend=self._backend, solver=self._solver)
+        try:
+            r = sub.fit(data, plan=RefinementPlan(stages=[Stage("bank_offsets", turn_on)]),
+                        two_theta_limits=limits, weights=weights, telemetry=False)
+        except (ValueError, NotImplementedError):
+            return list(res.diagnostics)     # the screen stands, worded as one
+        confirmed: dict[int, Diagnostic | None] = {}
+        for h, screen in flagged.items():
+            row = r.parameter(f"hist.{h}.instrument.source.difc")
+            held = mt.instruments[h].source.difc.value
+            eps = row.value / held - 1.0
+            esd = (row.stderr or math.inf) / held
+            confirmed[h] = (tof_banks.cell_diagnostic(mt, h, ref, eps, esd,
+                                                      screen=screen.value)
+                            if tof_banks.cell_confirmed(eps, esd) else None)
+        out = []
+        for d in res.diagnostics:
+            if d.code != "BANK_CELL_INCONSISTENT":
+                out.append(d)
+            elif (c := confirmed[int(d.where[0].split(".")[1])]) is not None:
+                out.append(c)
+        return out
+
+    def _leave_one_out(self, data, limits, weights) -> list[Diagnostic]:
+        """``BANK_LEAVE_ONE_OUT``: each histogram's pull on the shared answer.
+
+        One refit per histogram, of the others, from the joint answer (every
+        table holds it), freeing the answer's free set with each per-histogram
+        row re-addressed to its histogram's new index; ``telemetry=False``, an
+        internal trial.  A shared parameter's shift is read in units of its
+        joint esd.
+        """
+        if self.mtable.parametric:
+            raise NotImplementedError(
+                "leave_one_out is not built for a parametric joint fit: dropping "
+                "a pattern changes the coordinates its equations were resolved on")
+        res = self.result_
+        mt = self.mtable
+        shared = list(mt.free_paths[:mt.n_shared])
+        esd = {p.path: p.stderr for p in res.parameters}
+        value = {p.path: p.value for p in res.parameters}
+        n = mt.n_histograms
+        out: list[Diagnostic] = []
+        for drop in range(n):
+            keep = [h for h in range(n) if h != drop]
+            index = {h: i for i, h in enumerate(keep)}
+            turn_on = list(shared)
+            for p in mt.free_paths[mt.n_shared:]:
+                _, h, rest = p.split(".", 2)
+                if int(h) != drop:
+                    turn_on.append(f"hist.{index[int(h)]}.{rest}")
+            sub = MultiHistogramRefinement(
+                [copy.deepcopy(mt.structures[h]) for h in keep],
+                [copy.deepcopy(mt.instruments[h]) for h in keep],
+                sharing=mt.sharing, backend=self._backend, solver=self._solver)
+            plan = RefinementPlan(stages=[Stage("leave_one_out", turn_on)])
+            try:
+                r = sub.fit([data[h] for h in keep], plan=plan,
+                            two_theta_limits=[limits[h] for h in keep],
+                            weights=[weights[h] for h in keep], telemetry=False)
+            except (ValueError, NotImplementedError) as exc:
+                out.append(Diagnostic(
+                    level="info", code="BANK_LEAVE_ONE_OUT", where=[f"hist.{drop}"],
+                    message=f"Without histogram {drop} the refit did not run: {exc}"))
+                continue
+            shifts = []
+            for p in shared:
+                e = esd.get(p)
+                if not e:
+                    continue
+                shifts.append(((r.parameter(p).value - value[p]) / e, p))
+            shifts.sort(key=lambda t: -abs(t[0]))
+            worst = abs(shifts[0][0]) if shifts else None
+            out.append(Diagnostic(
+                level="info", code="BANK_LEAVE_ONE_OUT", where=[f"hist.{drop}"],
+                value=worst,
+                message=(f"Without histogram {drop}, the shared parameters move by "
+                         + ", ".join(f"{p} {z:+.2g}σ" for z, p in shifts[:4])
+                         + f" (joint esds; refit {r.status}). A shift of several σ "
+                           f"names the histogram the joint answer compromises with.")))
+        return out
+
+    def _bank_diagnostics(self, models, outcome, weights, per_values, per_ycalc,
+                          per_ybkg, parameters) -> list[Diagnostic]:
+        """The joint statements about banks (``report.tof_banks``), T-5.
+
+        Raised when the list holds a time-of-flight bank and at least two
+        histograms; a constant-wavelength joint fit gets none of them.
+        """
+        if len(models) < 2 or not any(_is_tof(m) for m in models):
+            return []
+        mt = self.mtable
+        esd = {p.path: p.stderr for p in parameters}
+        n_free = [mt.n_shared + len(mt.per_hist_paths[h]) for h in range(len(models))]
+        return (tof_banks.weight_shares(models, mt, per_ycalc, per_ybkg,
+                                        outcome.jac, weights)
+                + tof_banks.dominates_misfit(models, per_ycalc, n_free, weights)
+                + tof_banks.reference_not_highest(models, mt)
+                + tof_banks.cell_inconsistent(models, mt, per_values, outcome.jac,
+                                              weights)
+                + tof_banks.scale_inconsistent(models, mt, per_values, esd.get))
 
     def _top_diagnostics(self, outcome, correlation_guard, bg_scoped,
                          at_bounds, models) -> list[Diagnostic]:
@@ -3453,6 +3716,8 @@ def _size_sharing_diagnostics(mtable) -> list[Diagnostic]:
     scales = getattr(mtable, "value_scales", None)
     if not scales or not any(scales):
         return []
+    if any(ins.source.kind == "neutron_tof" for ins in mtable.instruments):
+        return _size_unit_diagnostics(mtable, scales)
     lams = [_longest_wavelength(ins) for ins in mtable.instruments]
     out: list[Diagnostic] = []
     ref = lams[0]
@@ -3551,6 +3816,42 @@ def _peak_equation_sharing_diagnostics(mtable) -> list[Diagnostic]:
                 + ", ".join(f'"{prefix}.{n}"' for n in names) + "]). "
                 "A term that reads no λ, such as a strain's tan(theta), can "
                 "stay shared."),
+        ))
+    return out
+
+
+def _size_unit_diagnostics(mtable, scales) -> list[Diagnostic]:
+    """``SIZE_NORMALISED_ACROSS_WAVELENGTHS`` on a list holding a bank (T-5c).
+
+    The same statement in each histogram's own unit: K/L in Å⁻¹ on a bank,
+    (180/π)·K·λ/L in degrees on a scan (``params.multi.size_unit``)."""
+    out: list[Diagnostic] = []
+    units = ["Å⁻¹" if ins.source.kind == "neutron_tof"
+             else f"deg at λ = {_longest_wavelength(ins):.5g} Å"
+             for ins in mtable.instruments]
+    for path in sorted(set().union(*(set(sc) for sc in scales))):
+        values = [t.entries[t._paths[path]].value for t in mtable.tables
+                  if path in t._paths]
+        if not any(v != 0.0 for v in values):
+            continue
+        factors = [sc.get(path, 1.0) for sc in scales]
+        square = path.rsplit(".", 1)[-1].startswith("gauss")
+        out.append(Diagnostic(
+            level="info", code="SIZE_NORMALISED_ACROSS_WAVELENGTHS",
+            where=[path], value=float(max(factors) / min(factors)),
+            message=(
+                f"{path} is one specimen size held in each histogram's own unit: "
+                f"K/L in Å⁻¹ on a time-of-flight bank, (180/π)·K·λ/L on a scan. "
+                f"The shared column is histogram 0's ({units[0]}"
+                f"{', squared' if square else ''}); each histogram carries "
+                f"{', '.join(f'{f:.4g}' for f in factors)}× it: "
+                + ", ".join(f"{v:.6g} ({u})" for v, u in zip(values, units, strict=True))
+                + "."),
+            suggestion=(
+                "Read the size off the result's microstructure block. To refine "
+                "an independent size per histogram, use "
+                'SharingMap(per_histogram=["phases.*.lor_size", '
+                '"phases.*.gauss_size"]).'),
         ))
     return out
 

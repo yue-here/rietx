@@ -37,7 +37,7 @@ from pydantic import BaseModel
 from ..schemas.common import Parameter
 from ..schemas.instrument import Instrument
 from ..schemas.parametric import CoordinateTable, ParametricEquation
-from ..schemas.structure import Phase, Structure
+from ..schemas.structure import BANK_SIZE_UNITS, SCAN_SIZE_UNITS, Phase, Structure
 from .expression import RESERVED, Expression, ExpressionError, names_in
 from .parametric import ResolvedParametric, least_squares_start, resolve_parametric
 from .vector import (
@@ -106,9 +106,205 @@ def _longest_wavelength(instrument: Instrument) -> float | None:
     package attributes a coefficient to the longest line, so a Kα2 offset can
     never move an attribution on its own.
     """
-    lams = [line.wavelength.value for line in instrument.source.lines
+    # a time-of-flight bank declares no line (T-5): every d is measured at its
+    # own λ = 2d·sinθ_bank, so the bank has no wavelength to normalise by
+    lams = [line.wavelength.value
+            for line in getattr(instrument.source, "lines", None) or ()
             if line.wavelength.value > 0.0]
     return max(lams) if lams else None
+
+
+#: The bank calibration term whose scale is the cell's: TOF = DIFC·d + …,
+#: so DIFC·(1 + ε) against d/(1 + ε) leaves every DIFC·d position unchanged.
+DIFC_PATH = "instrument.source.difc"
+
+
+def _is_cell_length(path: str) -> bool:
+    return ".cell." in path and path.rsplit(".", 1)[-1] in ("a", "b", "c")
+
+
+def _metric_paths(k: int) -> tuple[str, str]:
+    """The path prefixes that set phase ``k``'s d scale: its cell, or a parent's."""
+    return (f"phases.{k}.cell.", f"phases.{k}.parent_cell.")
+
+
+def _metric_free(free: set[str], h: int, k: int) -> bool:
+    """Whether a free column moves phase ``k``'s d scale in histogram ``h``.
+
+    A shared column arrives bare and moves it in every histogram; a
+    per-histogram one arrives as ``hist.{h}.…`` and moves it in that one only.
+    """
+    prefixes = _metric_paths(k)
+    scoped = f"hist.{h}."
+    for p in free:
+        if p.startswith("hist.") and not p.startswith(scoped):
+            continue
+        tail = _unscoped(p)
+        if tail.startswith(prefixes) and (
+                _is_cell_length(tail) or tail.startswith(prefixes[1])):
+            return True
+    return False
+
+
+def _metric_held(table: ParameterTable, k: int) -> bool:
+    """Whether phase ``k``'s cell lengths are **held** in ``table``: its d scale is known.
+
+    Every cell-length row is fixed, and none is set from outside the cell: a
+    tie to anything but the phase's own cell (a cubic b ← a stays inside it),
+    or a derived block's output (a parent cell, a formula), leaves the scale to
+    something else, which this function does not chase and so does not count.
+    """
+    own = f"phases.{k}.cell."
+    derived = {p for block in table.derived for p in block.outputs}
+    rows = [e for e in table.entries
+            if e.path.startswith(own) and _is_cell_length(e.path)]
+    if not rows:
+        return False
+    for e in rows:
+        if e.vary or e.path in derived:
+            return False
+        if e.tie is not None and not all(src.startswith(own) for src, _ in e.tie.terms):
+            return False
+    return True
+
+
+def _present(mtable: "MultiParameterTable", free: set[str], h: int, k: int) -> bool:
+    """Whether phase ``k`` contributes to histogram ``h``: a non-zero or a free scale.
+
+    A joint fit of a standard and a sample lists every phase in every
+    histogram and holds the absent one's scale at zero.
+    """
+    phase = mtable.structures[h].phases[k]
+    return (phase.scale.value != 0.0 or f"hist.{h}.phases.{k}.scale" in free
+            or f"phases.{k}.scale" in free)
+
+
+def check_calibration_freedom(mtable: "MultiParameterTable",
+                              combined_paths: list[str], *,
+                              cell_shared: bool = True) -> None:
+    """Refuse a bank DIFC free when nothing in the fit holds its d scale (T-5b).
+
+    The time-of-flight form of :func:`~rietx.params.vector.check_wavelength_freedom`.
+    A bank measures TOF = DIFC·d + DIFA·d² + TZERO + DIFB/d, so on one bank
+    DIFC and the d scale of every phase it sees enter as one product:
+    DIFC·(1 + ε) against d/(1 + ε) leaves every position unchanged.  The scale
+    is **pinned** in a bank by anything there whose d spacings are known:
+
+    * a held DIFC, or
+    * a phase present in the bank whose cell is held (a certified standard),
+      whose peaks then measure the DIFC, as in a single-bank calibration.
+
+    A free cell shared across histograms carries a pinned scale to every bank
+    that phase appears in, and that bank's DIFC is then measurable against it.
+    A constant-wavelength scan pins the phases it sees, because
+    ``check_wavelength_freedom`` guarantees a held λ whenever the list has one.
+
+    **The rule:** link each bank's DIFC to the free cell of every phase present
+    in it (one DIFC column when the DIFC is shared, one cell column per phase
+    when the cell is shared, else per histogram).  A set of linked columns that
+    reaches no pinned bank and no scan can be scaled together, DIFCs by
+    1/(1 + ε) and cells by 1 + ε, with every position unchanged: an exactly
+    flat direction, refused by name.  Any other free DIFC is a measurement.
+
+    Across N banks of one specimen sharing one cell, with no standard, this is
+    the N − 1 rule: "allowing all diffractometer constants, except that of the
+    highest-angle detectors, to vary simultaneously with the lattice
+    parameters" (McCusker et al. 1999, *J. Appl. Cryst.* 32, 36, p. 45).  With
+    a standard's cell held, every DIFC of a bank that sees the standard is
+    free to refine beside a sample's free cell, the standard-plus-sample joint
+    fit.  DIFA and DIFB break the flat direction only through the curvature of
+    the calibration, which is the near-flat direction this rule exists to keep
+    out of an answer, so only DIFC is counted; TZERO is an offset and no scale,
+    and every bank may free one.  A phase whose cell is set by a tie or a
+    derived block is neither a pin nor a link here.
+    """
+    kinds = [ins.source.kind for ins in mtable.instruments]
+    banks = [h for h, k in enumerate(kinds) if k == "neutron_tof"]
+    if not banks:
+        return
+    free = set(combined_paths)
+    if not any(_is_cell_length(_unscoped(p)) for p in combined_paths):
+        return
+    difc_shared = mtable.sharing.is_shared(DIFC_PATH)
+
+    def difc_free(h: int) -> bool:
+        return (DIFC_PATH in free and difc_shared) or f"hist.{h}.{DIFC_PATH}" in free
+
+    free_banks = [h for h in banks if difc_free(h)]
+    if not free_banks:
+        return
+
+    parent: dict[tuple, tuple] = {}
+
+    def find(x: tuple) -> tuple:
+        parent.setdefault(x, x)
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+
+    def union(a: tuple, b: tuple) -> None:
+        parent[find(a)] = find(b)
+
+    pinned = ("pinned",)
+
+    def difc_col(h: int) -> tuple:
+        return ("difc",) if difc_shared else ("difc", h)
+
+    def cell_col(h: int, k: int) -> tuple:
+        return ("cell", k) if cell_shared else ("cell", h, k)
+
+    free_cells: set[tuple] = set()
+    for h, kind in enumerate(kinds):
+        bank_h = kind == "neutron_tof"
+        if bank_h and not difc_free(h):
+            union(difc_col(h), pinned)
+        for k in range(len(mtable.structures[h].phases)):
+            if not _present(mtable, free, h, k):
+                continue
+            if _metric_free(free, h, k):
+                free_cells.add(cell_col(h, k))
+                union(cell_col(h, k), difc_col(h) if bank_h else pinned)
+            elif bank_h and _metric_held(mtable.tables[h], k):
+                union(difc_col(h), pinned)
+
+    root_pinned = find(pinned)
+    flat = [h for h in free_banks if find(difc_col(h)) != root_pinned
+            and any(find(c) == find(difc_col(h)) for c in free_cells)]
+    if not flat:
+        return
+    names = {k: mtable.structures[0].phases[k].name or f"phase {k}"
+             for c in free_cells for k in [c[-1]]
+             if any(find(c) == find(difc_col(h)) for h in flat)}
+    standard = ("or include a phase with a held cell (a certified standard) in "
+                "one of these banks")
+    if not cell_shared:
+        raise ValueError(
+            f"hist.{flat[0]}.{DIFC_PATH} cannot vary while the cell is "
+            f"per-histogram and free: TOF = DIFC·d, so a bank's DIFC beside its "
+            f"own free cell is one product, an exactly flat direction. Share the "
+            f"cell (SharingMap's default does), hold the DIFC, {standard}")
+    angles = {h: mtable.instruments[h].source.two_theta_bank_deg for h in banks}
+    ref = max(flat, key=lambda h: angles[h])
+    if len(flat) == len(banks) and len(banks) == len(kinds):
+        raise ValueError(
+            f"{len(free_banks)} of {len(banks)} bank DIFCs are free beside a free "
+            f"cell; hold one. TOF = DIFC·d, so scaling every DIFC and the cell "
+            f"together leaves every position unchanged: across banks sharing one "
+            f"cell, one held DIFC pins the scale and the other N − 1 are measurable "
+            f"against it. Hold hist.{ref}.{DIFC_PATH} (the highest-angle bank, "
+            f"2θ = {angles[ref]:g}°, least sensitive to the sample position: "
+            f"McCusker et al. 1999, p. 45) and leave the others free, hold the "
+            f"cell, {standard}.")
+    paths = ", ".join(f"hist.{h}.{DIFC_PATH}" for h in flat)
+    raise ValueError(
+        f"{paths} {'is' if len(flat) == 1 else 'are'} free beside the free cell "
+        f"of {', '.join(sorted(names.values()))}, and no held DIFC, held cell or "
+        f"held-wavelength scan shares a phase with "
+        f"{'that bank' if len(flat) == 1 else 'those banks'}: TOF = DIFC·d, so "
+        f"scaling {'it' if len(flat) == 1 else 'them'} and that cell together "
+        f"leaves every position unchanged. Hold hist.{ref}.{DIFC_PATH}, hold the "
+        f"cell, {standard}.")
 
 
 def size_value_scales(structure: Structure, instruments: list[Instrument],
@@ -135,6 +331,9 @@ def size_value_scales(structure: Structure, instruments: list[Instrument],
     there is no λ to normalise by; and equal wavelengths, where every factor is
     exactly 1.0 — which is every joint fit that existed before this change.
     """
+    banks = [getattr(ins.source, "kind", None) == "neutron_tof" for ins in instruments]
+    if any(banks):
+        return _mixed_size_scales(structure, instruments, sharing, banks)
     lams = [_longest_wavelength(ins) for ins in instruments]
     if len(lams) < 2 or any(lam is None for lam in lams):
         return [{} for _ in instruments]
@@ -153,6 +352,82 @@ def size_value_scales(structure: Structure, instruments: list[Instrument],
                         one[path] = ratio ** power
         scales.append(one)
     return scales
+
+
+def size_unit(instrument: Instrument) -> float | None:
+    """One size coefficient's unit, per specimen K/L in Å⁻¹ (T-5c).
+
+    A time-of-flight bank holds ``lor_size`` as K/L in Å⁻¹ (T-3c,
+    :func:`~rietx.model.forward_tof.sample_broadening_terms`): 1.  A
+    constant-wavelength histogram holds (180/π)·K·λ/L in degrees (WP-1131): its
+    unit is (180/π)·λ, at the longest declared line.  ``None`` for a source
+    with no declared line, which has no unit to convert by.
+    """
+    if getattr(instrument.source, "kind", None) == "neutron_tof":
+        return 1.0
+    lam = _longest_wavelength(instrument)
+    return None if lam is None else math.degrees(lam)
+
+
+def _mixed_size_scales(structure, instruments, sharing, banks) -> list[dict[str, float]]:
+    """:func:`size_value_scales` for a list holding a time-of-flight bank (T-5c).
+
+    WP-1131's map with each histogram's own unit: the factor between histogram
+    h's coefficient and the shared column (histogram 0's unit) is
+    (u_h/u_0)^p with :func:`size_unit`'s u and ``SIZE_LAMBDA_POWER``'s p, so a
+    bank beside a scan at λ carries the column times (180/π)·λ or its inverse.
+    Every bank alone (all units 1) needs no factor, nor does a source without a
+    line, whose size the column cannot convert (the pre-T-5 empty answer).
+    """
+    if all(banks):
+        return [{} for _ in instruments]
+    units = [size_unit(ins) for ins in instruments]
+    if any(u is None for u in units):
+        return [{} for _ in instruments]
+    scales: list[dict[str, float]] = []
+    for u in units:
+        ratio = u / units[0]
+        one: dict[str, float] = {}
+        if ratio != 1.0:
+            for ip, ph in enumerate(structure.phases):
+                for term, power in SIZE_LAMBDA_POWER.items():
+                    if not _phase_carries(ph, term):
+                        continue
+                    path = f"phases.{ip}.{term}"
+                    if sharing.is_shared(path):
+                        one[path] = ratio ** power
+        scales.append(one)
+    return scales
+
+
+def _name_size_units(start: Structure, structures: list[Structure],
+                     instruments: list[Instrument],
+                     scales: list[dict[str, float]]) -> None:
+    """Each copy's shared size in its own histogram's unit **name** (T-5c).
+
+    :func:`_mixed_size_scales` puts a shared ``lor_size``/``gauss_size`` into
+    each histogram's unit by value; since #1942 the parameter also states its
+    unit (``deg`` on a scan, ``1/A`` on a bank), and each compiler refuses a
+    non-zero size stated in the other arm's.  So the copies a scaled path
+    reaches take their own arm's name.  The column is histogram 0's, so the
+    caller states it in histogram 0's unit: where the start says otherwise
+    (non-zero), nothing is renamed, and histogram 0's compile refuses it by
+    name with the conversion, the single fit's message.
+    """
+    scaled = sorted(set().union(*(set(sc) for sc in scales)))
+    if not scaled:
+        return
+    arms = [BANK_SIZE_UNITS if getattr(ins.source, "kind", None) == "neutron_tof"
+            else SCAN_SIZE_UNITS for ins in instruments]
+    for path in scaled:
+        _, ip, term = path.split(".")
+        if term not in BANK_SIZE_UNITS:
+            continue
+        stated = getattr(start.phases[int(ip)], term)
+        if stated.value != 0.0 and stated.unit != arms[0][term]:
+            continue
+        for struct, arm in zip(structures, arms, strict=True):
+            getattr(struct.phases[int(ip)], term).unit = arm[term]
 
 
 @dataclass
@@ -558,6 +833,8 @@ class MultiParameterTable:
                 param.min, param.max = -math.inf, math.inf
                 param.value = param.value * factor
                 param.min, param.max = lo, hi
+        _name_size_units(starts[0], self.structures, self.instruments,
+                         self.value_scales)
         self.tables: list[ParameterTable] = [
             ParameterTable(s, ins, joint=True)
             for s, ins in zip(self.structures, self.instruments, strict=True)]
@@ -1547,6 +1824,8 @@ class MultiParameterTable:
         check_wavelength_freedom(
             [p for p in combined_paths if _is_wavelength(_unscoped(p))],
             n_wavelengths, len(self.tables), cell_shared=cell_shared)
+        # its time-of-flight form, where a bank's DIFC is the d-scale (T-5b)
+        check_calibration_freedom(self, combined_paths, cell_shared=cell_shared)
 
         self.shared_paths = shared_order
         self.per_hist_paths = per_hist_paths
