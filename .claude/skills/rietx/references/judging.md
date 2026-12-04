@@ -68,6 +68,8 @@ it writes beside them.
 
 **Where reflections crowd, check the Pawley cell against a structure.** A structure-free fit can win on χ² while its cell wanders across a series, and the Rietveld cell from an imperfect model stays consistent (Peterson 2005, *Powder Diffr.* **20**, 14). Rwp cannot judge the cell. Where the reflections are resolved, the two cells agree and the check can be skipped.
 
+**Fit the final cell over the whole range, not only where the lines are resolved.** The high-angle lines carry the cell (Δd/d = cot θ·Δθ), so McCusker et al. (1999, *J. Appl. Cryst.* **32**, 36) ask for the widest useful range. No surveyed program cuts a fit for its cell. A low-angle start widened to the data's end is a route to convergence, not a cut. TOPAS drops a Pawley fit's low-d intensities before structure solution, which is about the intensities. An unresolved group's sum still places its peak. If the cell moves when the range is cut, report both fits.
+
 **Two phases whose lines coincide.** Pawley cannot split their shared intensity, so the two phases' widths and cells are undetermined with it. A broad line in one phase and a sharp line in the other can fit equally well. `PAWLEY_OVERLAP_UNRESOLVED` flags an overlap within one phase, but nothing flags one between phases. Check that each phase's cell follows thermal expansion across a series. Check that a Rietveld fit with the Pawley profile leaves no misfit confined to one family of lines. Start a doubtful pattern from a neighbouring pattern's widths.
 
 ## §3 rule 7 — what tying three oxygens actually bought

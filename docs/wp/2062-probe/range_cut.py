@@ -135,6 +135,9 @@ REFERENCE = {
     "srm660c": {"a": 4.156780},
     # a cross-code reference, GSAS's converged refinement (a model's answer)
     "fap": {"a": 9.371724, "c": 6.885867},
+    # GSAS-II's joint neutron and X-ray refinement (gsas2_pbso4.gpx, P n m a),
+    # axes swapped to the probe's setting: another code's answer, so drift only
+    "pbso4": {"a": 6.960131060380091, "b": 5.398619079305052, "c": 8.480442915781959},
 }
 
 
