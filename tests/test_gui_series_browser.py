@@ -486,3 +486,74 @@ def test_a_first_fit_starts_the_series_and_the_map_shares_its_zoom(browser, map_
     assert map_all.is_disabled()
     assert not page.errors, page.errors
     page.close()
+
+
+@pytest.fixture(scope="module")
+def axis_gui(tmp_path_factory, files):
+    """A third project on the ramp, for a coordinate pasted under a typed axis."""
+    project = _project(tmp_path_factory.mktemp("axis-proj") / "ramp.rex", files[0])
+    session = GuiSession(project, state_dir=tmp_path_factory.mktemp("axis-state"))
+    httpd = _start(session)
+    try:
+        yield f"http://127.0.0.1:{httpd.server_address[1]}/", session
+    finally:
+        session.close()
+        httpd.shutdown()
+
+
+def test_a_pasted_column_of_any_quantity_and_one_against_for_every_graph(browser, axis_gui, files):
+    """WP-2243 Q11: the coordinate is any quantity under the name typed in the
+    Axis box. A column pasted into the first coordinate cell with the keyboard
+    fills every row in one go. After the run, Against on Trends sets what the
+    Map's row axis reads too, since the frame holds one choice for both."""
+    url, session = axis_gui
+    page = _open_next(browser, url, 1440)
+    page.context.grant_permissions(["clipboard-read", "clipboard-write"], origin=url.rstrip("/"))
+    page.locator("button.mbtn.wf").click()
+    page.get_by_role("menuitemradio", name="Series", exact=True).click()
+    page.wait_for_selector(".wfsteps .empty")
+    with page.expect_file_chooser() as chooser:
+        page.get_by_role("button", name="Add files…").click()
+    chooser.value.set_files([str(f) for f in files])
+    page.wait_for_function("document.querySelectorAll('table.rows tbody tr').length === 3")
+
+    axis = page.get_by_role("textbox", name="What the series coordinate is called")
+    axis.click()
+    axis.fill("Cell voltage (V)")
+    axis.press("Tab")
+    page.wait_for_function(
+        "document.querySelector('table.rows thead th:nth-child(3)')?.textContent === 'Cell voltage (V)'")
+    page.evaluate("navigator.clipboard.writeText('3.9\\n3.4\\n3.1\\n')")
+    page.locator("input.coord").first.click()
+    page.keyboard.press("ControlOrMeta+V")
+    page.wait_for_function(
+        "[...document.querySelectorAll('input.coord')].map(b => b.value).join() === '3.9,3.4,3.1'")
+    assert [m["x"] for m in session.series()["patterns"]] == [3.9, 3.4, 3.1]
+    # the name keeps both its words
+    assert page.get_by_role("button", name="Sort by Cell voltage", exact=True).is_enabled()
+
+    page.get_by_role("button", name="Run series").click()
+    page.wait_for_selector(".wfsteps .foot >> text=See results", timeout=180_000)
+    # the row labels sit in the Map's left margin: their pixels say what they read
+    margin = """() => { const cv = document.querySelector('.mapgraph canvas');
+      const d = devicePixelRatio || 1, ctx = cv.getContext('2d');
+      const px = ctx.getImageData(0, 0, Math.round(60 * d), cv.height).data;
+      let h = 0; for (let i = 0; i < px.length; i += 7) h = (h * 31 + px[i]) | 0; return h; }"""
+    page.get_by_role("tab", name="Map", exact=True).click()
+    page.wait_for_selector(".mapgraph canvas")
+    _frames(page)
+    by_voltage = page.evaluate(margin)
+    for words, pressed in (("Pattern", "Pattern"), ("Cell voltage", "Cell voltage")):
+        page.get_by_role("tab", name="Trends", exact=True).click()
+        trends = page.locator(".trends [aria-label=Against]").get_by_role("button", name=words, exact=True)
+        trends.click()
+        assert trends.get_attribute("aria-pressed") == "true"
+        page.get_by_role("tab", name="Map", exact=True).click()
+        page.wait_for_selector(".mapgraph canvas")
+        _frames(page)
+        if pressed == "Pattern":
+            page.wait_for_function(f"({margin})() !== {by_voltage}")
+        else:
+            page.wait_for_function(f"({margin})() === {by_voltage}")
+    assert not page.errors, page.errors
+    page.close()

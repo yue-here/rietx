@@ -1243,7 +1243,7 @@
               onreadout={(r) => (reading = r)} />
           {:else if graphTab === "map" && wf === "series"}
             <SeriesMap {theme} {busy} stamp={seriesStamp} selected={seriesMark} bind:zoom={seriesZoom}
-              bind:against={seriesAgainst}
+              against={seriesAgainst}
               onselect={(i) => seriesPanel?.select(i, "staged")}
               onreadout={(r) => (reading = r)} />
           {:else}

@@ -2,8 +2,21 @@ import { describe, expect, it } from "vitest";
 
 import {
   CIVIDIS, DIFF_HIGH, DIFF_LOW, bandRows, barPart, cividis, columnRanges, countLabel, cutValue,
-  diverging, hexRgb, labelStep, logFraction, lowerBound, nearest, roundWidth, rowColumns, shownRows,
+  axisTitle, diverging, hexRgb, labelStep, logFraction, lowerBound, nearest, roundWidth, rowColumns,
+  rowLabel, shownRows,
 } from "./seriesmap";
+
+describe("the Map's row axis follows Against (Q11)", () => {
+  it("labels a row by its coordinate or its number, and names the axis to match", () => {
+    expect(rowLabel([3.9, 3.45, 3.1], 1, "x")).toBe("3.45");
+    expect(rowLabel([3.9, 3.45, 3.1], 1, "n")).toBe("2");
+    // a coordinate missing on any row: every row reads its number
+    expect(rowLabel([3.9, null, 3.1], 0, "x")).toBe("1");
+    expect(axisTitle("Cell voltage (V)", "x")).toBe("Cell voltage (V)");
+    expect(axisTitle("Cell voltage (V)", "n")).toBe("Pattern");
+    expect(axisTitle("index", "x")).toBe("Pattern");
+  });
+});
 
 describe("the Map's colours (calls 8, 24)", () => {
   it("runs cividis from its first stop to its last", () => {

@@ -64,7 +64,7 @@ describe("the Map graph (WP-2243 task 7)", () => {
     expect(title()).toBe("T400 T 400");
     const groups = [...document.querySelectorAll(".segmented")]
       .map((g) => [...g.querySelectorAll("button")].map((b) => b.textContent!.trim()));
-    expect(groups).toEqual([["T", "Pattern"], ["Map", "Waterfall"], ["Observed", "Difference"]]);
+    expect(groups).toEqual([["Map", "Waterfall"], ["Observed", "Difference"]]);
     // Map and Observed by default, Cuts on, nothing zoomed
     expect(button("Map").getAttribute("aria-pressed")).toBe("true");
     expect(button("Observed").getAttribute("aria-pressed")).toBe("true");
@@ -79,9 +79,6 @@ describe("the Map graph (WP-2243 task 7)", () => {
     await settle(() => title() !== "");
     // the server's axis reads "index" until every pattern has a coordinate
     expect(title()).toBe("T300");
-    // with no coordinate on every row, the rows read their number
-    expect(button("index").disabled).toBe(true);
-    expect(button("Pattern").getAttribute("aria-pressed")).toBe("true");
     button("Difference").click();
     flushSync();
     expect(button("Difference").getAttribute("aria-pressed")).toBe("true");
@@ -89,19 +86,6 @@ describe("the Map graph (WP-2243 task 7)", () => {
     button("Flip vertically").click();
     flushSync();
     expect(button("Flip vertically").getAttribute("aria-pressed")).toBe("true");
-  });
-
-  it("switches the row axis between the coordinate and the pattern number (Q11)", async () => {
-    let against = $state<"x" | "n">("x");
-    app = mount(SeriesMap, { target: document.body, props: {
-      get against() { return against; }, set against(v) { against = v; } } });
-    await settle(() => title() !== "");
-    expect(button("T").getAttribute("aria-pressed")).toBe("true");
-    button("Pattern").click();
-    flushSync();
-    expect(against).toBe("n");
-    expect(button("Pattern").getAttribute("aria-pressed")).toBe("true");
-    expect(button("T").getAttribute("aria-pressed")).toBe("false");
   });
 
   it("draws the zoom it shares with the Pattern graph, and Show all clears it (task 7a)", async () => {
