@@ -909,6 +909,17 @@ Additive and defaulted to ``None``, the 0.25 → 0.26 rule, so a record
 written before reads "not recorded"; an older build refuses a record
 carrying the key.  ``validate_by_lebail`` writes it on both of its paths.
 
+Also in 0.63 (WP-1419 C3b, Yue's review of #1533): ``Phase`` refuses a phase whose ``distortion_modes``
+and ``parent_cell`` name different parent groups, or whose two transforms
+differ by more than a parent lattice vector (``_one_parent_in_both_records``).
+A construction that used to succeed and now doesn't is a bump (the 0.17
+rule): a stored document whose two records disagree no longer opens.
+``displacive_statement`` never writes such a pair.  No field is added.
+
+Also in 0.63 (WP-1419 C3b): ``ParameterRow.carried_by``,
+the paths that move and so refine a ``Phase.parent_cell`` child's derived cell row.
+Additive and defaulted to ``None``, the 0.25 → 0.26 rule.
+
 Also in 0.63 (WP-2329, a failed check measures nothing):
 ``LeBailValidation.predicted_but_absent``, ``unmatched_observed``,
 ``predicted_but_absent_two_theta`` and ``unmatched_observed_two_theta``
@@ -946,3 +957,19 @@ calibrated phase reports ``PhaseQuantity.z`` and ``.molar_mass`` as ``None``.
 takes from a calibrated cell mass, beside ``weight_fraction_stderr`` and never
 added to it; on every measured phase of a fit holding a calibrated phase,
 ``None`` otherwise (ruled 2026-12-02).
+
+Also in 0.63 (WP-2249, Yue's ruling of 2026-12-03): ``IndexCaveat`` loses
+``volume_unphysical`` and gains ``volume_too_small`` and ``volume_too_large``,
+one per cause the old member named, in ``CellCandidate.confidence_caveats``
+and ``CaveatEvidence.name``.  A record written before still loads: a
+``mode="before"`` validator on ``CellCandidate`` and ``CandidateEvidence``
+reads the old name as the side the record's own volume names.  An older build
+refuses a record carrying either new name.
+
+Also in 0.63 (WP-2317, the maintainer's ruling R10 of 2026-12-02):
+``StageResult.pawley_regrouped``, the count of Pawley intensities whose
+overlap group or on-data flag a stage's first solve changed, where the stage
+was compiled again at that answer and solved once more.  Additive and
+defaulted to ``None``, the 0.25 → 0.26 rule; an older build refuses a record
+carrying the key.  The ``stage_end`` event carries it too, an additive field
+on an existing kind.  ``Refinement.fit`` and ``run_stage`` write it.
