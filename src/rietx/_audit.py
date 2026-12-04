@@ -708,6 +708,22 @@ ROWS: tuple[Row, ...] = (
         response='info',
         responds=('note that the child group is carried as its operation list and where its cell '
                   'constraints come from; nothing to do')),
+    Row("CHILD_VARY_RESET", "code", tier=1, ambiguity=1,
+        evidence=("a record of the statement's own act: fires exactly when displacive_statement "
+                  "returns held a row the caller stated free, which happens only on derived rows "
+                  "(a Phase.parent_cell child's six cell rows, which ParameterTable force-fixes, "
+                  "and a mode-moved atom's x, y, z, which it ties to the amplitudes and refuses "
+                  "free); the reset changes no fit, and the message names each reset path with "
+                  "what carries it (distortion.py _vary_reset_diagnostics; "
+                  "tests/test_displacive_candidate.py)"),
+        grounds=("Arithmetic: a derived row is not a column, so its stored flag could free "
+                 "nothing; the level (info, no warning) is Michael's ruling of 2026-11-24 (WP-1419 C3b, round 4 of #1533), "
+                 "since the GSAS and GSAS-II importers state every refined child's cell free."),
+        response='info',
+        responds=("free only what the message names as carrying each reset row: "
+                  "phases.*.cell.* for the parent's edges, a strain only by naming it, and the "
+                  "amplitudes for a moved atom; a row it names as fixed by the child's group "
+                  "has nothing to free; nothing to do if the plan already does")),
     Row("CIF_ADP_SYMMETRY_PROJECTED", "code", tier=1, ambiguity=1,
         evidence=("arithmetic on the file's own digits, CIF_PRINTED_ROUNDING's rule: a U^ij "
                   "printed to d decimals stands for every value within half its last "
@@ -1053,8 +1069,11 @@ ROWS: tuple[Row, ...] = (
         evidence=("warning; fires when the absence-free reference fit leaves more than "
                   "REFERENCE_NET_RWP_MAX of the net weighted power unexplained; the silent side "
                   "holds on four real families; the firing side is shown on synthetic Si and on "
-                  "SRM 676a at x1.02 and the GSAS-II FAP at x0.99 (both 1.00), and misses "
-                  "PbSO4 X-ray at x0.99 (0.45, a wrong class returned)"),
+                  "SRM 676a at x1.02 (0.87) and the GSAS-II FAP at x0.99 (0.85), and on "
+                  "synthetic Si at x1.015 (0.78), all under the Pawley prefit (WP-2062, "
+                  "2026-12-02; about 1.00 under the Le Bail one). Its one measured miss, "
+                  "PbSO4 X-ray at x0.99, is gone: that cell now prefits into the basin and "
+                  "reads 0.12"),
         grounds=("Withholds the pick and keeps the ranking, and no default path calls the "
                  "pick; ruled 2026-10-21 (PR #939)."),
         approved="2026-10-21", response="warning",
@@ -1680,7 +1699,31 @@ ROWS: tuple[Row, ...] = (
         approved="2026-11-01"),
     Row("INDEX_SYSTEMS_NOT_COVERED", "code"),
     Row("INDEX_VALIDATION_FAILED", "code"),
-    Row("INDEX_VOLUME_UNPHYSICAL", "code"),
+    Row("INDEX_VOLUME_TOO_LARGE", "code", tier=2, ambiguity=2,
+        response="warning",
+        responds=("quote the candidate's volume beside the max_volume the search was given, "
+                  "and read the cell as refuted unless missed weak lines or more lines "
+                  "bring it inside the envelope; a narrower max_volume drops it instead"),
+        evidence=("warning; fires exactly when the candidate's volume exceeds "
+                  "quality.VOLUME_ENVELOPE_SLACK (its own row) times Smith's volume estimate "
+                  "from the N-th line for its system (Smith 1977, J. Appl. Cryst. 10, 252, "
+                  "fitted to ~40 triclinic patterns; quality.volume_envelope), the bound the "
+                  "search ceiling applies, so it fires only on a cell a declared max_volume "
+                  "let past it; it refutes the candidate and leaves it in the ranked list; "
+                  "the code tiers its own part and the slack keeps its row; one of the two "
+                  "causes INDEX_VOLUME_UNPHYSICAL named, split by Yue's ruling of 2026-12-03 "
+                  "(WP-2249)")),
+    Row("INDEX_VOLUME_TOO_SMALL", "code", tier=1, ambiguity=2,
+        response="warning",
+        responds=("hold back the candidate's cell as no lattice, and check the wavelength "
+                  "and the min_volume the search was given before searching again"),
+        evidence=("arithmetic: fires exactly when the candidate's volume is below "
+                  "engines.DEFAULT_MIN_VOLUME (its own row), the floor every engine and the "
+                  "prior check keep, so it fires only under a caller's lowered min_volume; it "
+                  "refutes the candidate and leaves it in the ranked list; the code tiers its "
+                  "own part and the floor keeps its row; one of the two causes "
+                  "INDEX_VOLUME_UNPHYSICAL named, split by Yue's ruling of 2026-12-03 "
+                  "(WP-2249)")),
     Row("INDEX_WEAK_LINE_RETRY", "code", tier=2, ambiguity=1,
         evidence=("info; fires when the full list, inlier retry included, ends with no lattice "
                   "two engines agree on (workflow._no_agreement, the inlier retry's own test, "
@@ -4568,7 +4611,15 @@ ROWS: tuple[Row, ...] = (
                   "on WP-2076's Pawley reference (2026-11-07, default path) right cells read "
                   "0.11-0.16 (NAC, FAP, PbSO4, SRM 676a), SRM 676a x1.02 and FAP x0.99 read 1.00, "
                   "PbSO4 x1.02 0.80 and PbSO4 x0.99 0.30; Si, NAC's wrong cells and the held "
-                  "arm were not re-run."),
+                  "arm were not re-run. Re-measured on WP-2062's Pawley prefit (2026-12-02, "
+                  "default path): right cells read 0.02 (Si), 0.11-0.16 (NAC, FAP, PbSO4, "
+                  "SRM 676a); cells outside the basin read 0.78 (Si x1.015, x1.02), 0.82-0.87 "
+                  "(SRM 676a x1.02, FAP x0.98, x0.99, PbSO4 x1.02) and 0.99-1.00 (NAC x0.99, "
+                  "x1.02); held Si x1.004 reads 0.79. PbSO4 x0.99 is now inside the basin "
+                  "(0.12). The narrowest gap above the bound is 0.07 (synthetic Si, 0.29 under "
+                  "the Le Bail prefit); on the cases the 2026-11-07 run shared, 0.11 against "
+                  "0.09. The held right-cell reading (<= 0.36) was not re-run. All "
+                  "development data."),
         grounds="Kept on both grounds, ruled 2026-10-21 (PR #939).",
         approved="2026-10-21"),
     Row("rietx.indexing.extinction._MODULI", "constant", value=(2, 3, 4, 6)),
@@ -6400,6 +6451,14 @@ ROWS: tuple[Row, ...] = (
                   "covariance's pinv would discard the direction anyway (docstring derivation)")),
     Row("rietx.params.parent_cell._DEG", "constant", tier=1, value=0.017453292519943295,
         evidence="arithmetic: degrees to radians"),
+    Row("rietx.params.parent_cell._MOVES_TOL", "constant", tier=1, value=1e-09,
+        evidence=("numerical floor: a Jacobian entry the child's group makes zero (a right angle "
+                  "against an edge or a strain) comes out at round-off, ~1e-14; one that moves a "
+                  "row is of order 1e-2 or more per Å or per unit strain. The carriers it picks "
+                  "equal a finite step's over the six candidate children and the five Pnma "
+                  "children, and the same test asserts the gap: the largest zero is under 1e-12 "
+                  "and the smallest live entry over 1e-6 "
+                  "(test_a_cell_row_lists_only_the_paths_that_move_it)")),
     Row("rietx.params.vector.CELL_MIN_LENGTH_A", "constant", tier=2, value=1.5,
         evidence=("TOPAS Tech Ref Version 9 § 2.17 Table 2-1 (checked 2026-10-19): a, b, c floored "
                   "at Max(1.5, ...)"
@@ -8473,6 +8532,12 @@ ROWS: tuple[Row, ...] = (
                   'or the closest type with the cell beside it) and asks for the transform to be '
                   'checked before a published symbol is compared; ranks neither '
                   '(magnetic/supercell.py:1446-1450)')),
+    Row("CHILD_VARY_RESET.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
+        evidence=("arithmetic: names the paths that carry the reset rows' freedom, each "
+                  "only where a reset row has it as a carrier (phases.*.cell.*, the "
+                  "strains by name, the amplitudes), says nothing to free where none "
+                  "does, and points at DisplaciveStatement.held; ranks nothing "
+                  "(distortion.py _vary_reset_diagnostics)")),
     Row("CIF_CELL_ANGLE_CORRECTED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=('arithmetic: names the one alternative to the correction, a space group that '
                   'leaves the angle free, for a deviation that is real (cif.py:110-111)')),
@@ -8648,7 +8713,14 @@ ROWS: tuple[Row, ...] = (
     Row("INDEX_SUPERCELL_REFUTED.suggestion", "suggestion", value=1),
     Row("INDEX_SYSTEMS_NOT_COVERED.suggestion", "suggestion", value=1),
     Row("INDEX_VALIDATION_FAILED.suggestion", "suggestion", value=1),
-    Row("INDEX_VOLUME_UNPHYSICAL.suggestion", "suggestion", value=1),
+    Row("INDEX_VOLUME_TOO_LARGE.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
+        evidence=("arithmetic: names missed weak lines first, since each raises Smith's "
+                  "estimate, then a narrower max_volume, which drops the cell from the "
+                  "search, or more lines; picks none")),
+    Row("INDEX_VOLUME_TOO_SMALL.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
+        evidence=("physics: a wrong wavelength scales every volume by its cube, so it names "
+                  "the wavelength, and names a high-pressure phase as the reading where "
+                  "the cell is real; picks none")),
     Row("INDEX_WEAK_LINE_RETRY.suggestion", "suggestion", tier=1, ambiguity=2, value=1,
         evidence=("arithmetic: names the set-aside lines and asks whether the leading cell "
                   "predicts them, lists the three readings of a line it does not predict "
@@ -9151,8 +9223,6 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "INDEX_SYSTEMS_NOT_COVERED.suggestion",
     "INDEX_VALIDATION_FAILED",
     "INDEX_VALIDATION_FAILED.suggestion",
-    "INDEX_VOLUME_UNPHYSICAL",
-    "INDEX_VOLUME_UNPHYSICAL.suggestion",
     "LAUE_CLASS_NOT_SEPARABLE",
     "LAUE_CLASS_NOT_SEPARABLE.suggestion",
     "LEBAIL_ALTERNATION_STOPPED",
@@ -9705,7 +9775,6 @@ RESPONSE_BASELINE: tuple[str, ...] = (
     "INDEX_SUPERCELL_REFUTED",
     "INDEX_SYSTEMS_NOT_COVERED",
     "INDEX_VALIDATION_FAILED",
-    "INDEX_VOLUME_UNPHYSICAL",
     "K_VECTOR_UNSEPARATED",
     "LANDE_G_ASSUMED",
     "LAUE_CLASS_NOT_SEPARABLE",
