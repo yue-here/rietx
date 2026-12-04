@@ -74,6 +74,23 @@ def test_each_way_a_channel_leaves_the_fit_is_named_only_when_it_did():
     sigma = np.where(TT > 20.0, 0.0, 1.0)
     with pytest.raises(ValueError, match=r"nonpositive_sigma='poisson'\)\.$"):
         require_counts(_pattern(y, sigma=sigma.tolist()), "here")
+    # counts both outside the limits and inside an excluded region: neither
+    # lever alone reaches one, so the message asks for both
+    with pytest.raises(ValueError,
+                       match=r"widen two_theta_limits=\(3\.0, 19\.0\) and "
+                             r"narrow the excluded regions\.$"):
+        require_counts(_pattern(y, excluded_regions=[(19.5, 24.0)]), "here",
+                       two_theta_limits=(3.0, 19.0))
+
+
+def test_a_refused_fit_keeps_the_refit_state():
+    """Refused before ``fit`` drops the converged-refit key, so a slip onto a
+    blank pattern does not cost the next re-fit its single-stage path."""
+    ref = _refinement()
+    ref._refit_key, ref._refit_frees = "sentinel", frozenset()
+    with pytest.raises(ValueError, match="counts is zero"):
+        ref.fit(_pattern(np.zeros_like(TT)))
+    assert ref._refit_key == "sentinel"
 
 
 def test_a_pattern_with_counts_in_range_passes():

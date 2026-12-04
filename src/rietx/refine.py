@@ -5310,6 +5310,8 @@ class Refinement:
         require_matched_axis(data, "Refinement.cherry_pick()",
                              instrument=self.instrument)
         require_intensity_basis(data, "Refinement.cherry_pick()")
+        require_counts(data, "Refinement.cherry_pick()",
+                       two_theta_limits=self._two_theta_limits)
         tree = self._require_history()
         node = tree[node_id]
         if node.action.kind != "stage":
@@ -6328,6 +6330,11 @@ class Refinement:
         check_mode(mode)
         plan = resolve_plan(plan, mode)
         check_choice("refit", refit, REFIT_MODES)
+        # here rather than in ``_fit_pass``: below this line the refit state is
+        # dropped, and the Le Bail alternation attaches a run recorder before
+        # its first pass, so a refusal there is not "before any work" (WP-2334)
+        require_counts(data, "Refinement.fit()",
+                       two_theta_limits=two_theta_limits)
         # read before anything moves, then dropped: a fit that raises part way
         # has moved the values, and one that returns writes its own below
         converged_here = (refit == "single" and self._refit_key is not None
@@ -6680,8 +6687,6 @@ class Refinement:
         require_matched_axis(data, "Refinement.fit()",
                              instrument=self.instrument)
         require_intensity_basis(data, "Refinement.fit()")
-        require_counts(data, "Refinement.fit()",
-                       two_theta_limits=two_theta_limits)
         self._mode = mode
         self._two_theta_limits = two_theta_limits
         self._free_paths = []

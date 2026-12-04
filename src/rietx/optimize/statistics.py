@@ -1323,9 +1323,10 @@ def compute_statistics(y_obs: np.ndarray, y_calc: np.ndarray, sigma: np.ndarray,
 
     Raises ``ValueError`` when no channel carries a nonzero count with a
     nonzero weight, since Rwp, Rp and the expected R then have no
-    denominator.  Two indices a valid fit can leave unmeasured are ``None``
-    instead: the background-subtracted Rwp where the net counts are zero, and
-    the Durbin-Watson d where the residual is.
+    denominator.  Indices a valid fit can leave unmeasured are ``None``
+    instead: the background-subtracted Rwp where the net counts are zero, the
+    Durbin-Watson d where the residual is, and both the Durbin-Watson d and
+    the Bérar-Lelann factor on two channels or fewer.
     """
     y_obs = np.asarray(y_obs, dtype=np.float64)
     y_calc = np.asarray(y_calc, dtype=np.float64)
@@ -1334,6 +1335,11 @@ def compute_statistics(y_obs: np.ndarray, y_calc: np.ndarray, sigma: np.ndarray,
     diff = y_obs - y_calc
 
     swyo2 = float(w @ (y_obs * y_obs))
+    if np.isnan(swyo2):
+        raise ValueError(
+            f"compute_statistics: Σw·y² over the {n} channels is NaN, so a "
+            f"count or a σ is not a number; Rwp, Rp and the expected R cannot "
+            f"be formed")
     if not swyo2 > 0.0:
         # the doors that fit refuse this first, naming the pattern
         # (``schemas.pattern.require_counts``); this is the backstop for a

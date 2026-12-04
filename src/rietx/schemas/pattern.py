@@ -594,20 +594,27 @@ def require_counts(pattern: PatternData, where: str, *,
     fitted = x[mask]
     # which of the three ways a channel leaves the fit removed the counts, so
     # the message names the lever the caller holds rather than all three
-    levers = []
+    causes = []
     if two_theta_limits is not None:
         lo, hi = two_theta_limits
-        if np.any((x[nonzero] < lo) | (x[nonzero] > hi)):
-            levers.append(f"widen two_theta_limits={tuple(two_theta_limits)}")
-    if np.any(~pattern._region_mask()[nonzero]):
-        levers.append("narrow the excluded regions")
-    if (pattern.nonpositive_sigma == "exclude"
-            and np.any(pattern.nonpositive_sigma_mask()[nonzero])):
-        levers.append("weight the channels whose σ is zero or below "
-                      "(nonpositive_sigma='poisson')")
+        causes.append((f"widen two_theta_limits={tuple(two_theta_limits)}",
+                       (x < lo) | (x > hi)))
+    causes.append(("narrow the excluded regions", ~pattern._region_mask()))
+    if pattern.nonpositive_sigma == "exclude":
+        causes.append(("weight the channels whose σ is zero or below "
+                       "(nonpositive_sigma='poisson')",
+                       pattern.nonpositive_sigma_mask()))
+    causes = [(text, out[nonzero]) for text, out in causes
+              if np.any(out[nonzero])]
+    # a lever reaches a count alone only where no other also removes it;
+    # where none does, every lever is needed, and the message says "and"
+    removed_by = np.sum([out for _, out in causes], axis=0)
+    alone = [text for text, out in causes if np.any(out & (removed_by == 1))]
+    levers, joiner = (alone, " or ") if alone else (
+        [text for text, _ in causes], " and ")
     raise ValueError(
         f"{where}: the {int(mask.sum())} channels this fit would take, from "
         f"{fitted[0]:g}{unit} to {fitted[-1]:g}{unit}, all hold zero counts. "
         f"{why} The pattern's counts lie between {x[nonzero[0]]:g}{unit} and "
         f"{x[nonzero[-1]]:g}{unit}, in channels the fit leaves out. To reach "
-        f"them, {' or '.join(levers)}.")
+        f"them, {joiner.join(levers)}.")
