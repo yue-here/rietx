@@ -233,13 +233,43 @@ chosen with its meaning, and his note verbatim. The follow-ups are tasks 3c, 6a 
   Refinement" link that opens the Refinement workflow, where the Pattern graph's View menu
   sets both. His words (2026-12-03, in chat with the shift lead): "Let's do B." Built that
   way the same day. Ruled by Yue 2026-12-03. Pictures: `2243-screenshots/task8a/q78-*`.
+- **Task 8a (2026-12-03 review page). Which strip goes under the Pattern, Trends and Map
+  graphs?** Three variants were drawn: Tracks (the coordinate, failure marks and findings in
+  three lanes), Chart (Rwp in place of the coordinate) and Cells (one shaded cell per
+  pattern). His words (2026-12-04, on the review page
+  `2243-screenshots/task8a/README.md`): "I think we do need to have a plot of the independent
+  variable I guess most commonly that would be something like temperature but also voltage,
+  for example, in a battery cycling experiment. Pressure, the plot could be extremely dense
+  for highly resolved data. So we should consider that. Probably we'll need the ability to
+  switch between the dependent variable and RWP. Let's remember this is a summary and there
+  should be a way to expand it. So you can, view all of the different reporting metrics."
+  Read as: the strip keeps a lane plotting the series coordinate, as Tracks does; that lane
+  can switch to the plotted refined quantity or to Rwp; the strip expands to show every
+  per-pattern reporting metric; and it stays legible on a series of thousands of patterns.
+  He also asked what "findings" are. Not yet a pick: the redesign is drawn as variants on
+  the refreshed review page, and nothing of the strip ships until he picks (task 8).
+- **Q11 (2026-12-02, task 11). Does a header temperature fill the coordinate when it barely
+  varies?** His words (2026-12-04, on the same review page): "the baseline machinery
+  shouldn't just be temperature, it should be robust to a range of different parameters.
+  There should be the option to switch between the dependent parameter and just pattern by
+  index viewing. Think about the user experience." Applied: the coordinate is any quantity
+  under the name and unit typed in the Axis box; the header fill reads a table of header
+  quantities (`session.HEADER_COORDINATES`) rather than a key spelled at the call site; a
+  column of values pasted into one coordinate cell fills the rows below it; and Against,
+  the switch between the coordinate and the pattern number, is one choice the frame holds
+  for Trends and Map alike. The default among A, B and C was **settled by Claude under
+  GSAS-II practice (B)**: a header value fills the coordinate only where the staged files'
+  headers differ (`GSASIIseqGUI.py:GetSampleParms`, 5.8.4), and the Patterns step then says
+  why the axis stayed the pattern number. The switch makes the default reversible: a
+  jittering header still fills, as in A, and Against puts the pattern number back.
 
 ## Open questions for the maintainer
 
 Q4 is ruled (§ Rulings). Seven opened 2026-12-02, each built in its plainest form where it
 could be. Pictures: `docs/wp/2243-screenshots/gui-5-*` to `gui-9-*`. On 2026-12-03 Yue
 asked Claude to settle what it could: Q9 and Q10 are settled, and Yue ruled Q5, Q6 and Q8
-the same day (§ Rulings). Q7 and Q11 stay here, each with its lean.
+the same day (§ Rulings). Q11 was answered on 2026-12-04 (§ Rulings). Q7 stays here with
+its lean.
 
 - **Q7 (task 11). What counts as a pattern with no signal?** A blank frame (background
   only) needs a threshold nothing has measured, so no verdict on one is built. Before any
@@ -256,20 +286,6 @@ the same day (§ Rulings). Q7 and Q11 stay here, each with its lean.
   "Nothing to fit in #2: no usable channel in the fitted 2θ range", or "…: every count in the
   fitted 2θ range is zero". Which channels count is `project.fitted_mask`, with no
   threshold. Lean for the rest: no blank-frame verdict; the Map is the check.
-- **Q11 (task 11). Does a header temperature fill the coordinate when it does not vary?**
-  A newly staged file without a coordinate takes its header's temperature, and a default axis
-  is renamed "Temperature (K)" (round 12's call 14). The generality judge rated this weak. An
-  isothermal series still records a controller temperature that barely changes, so every
-  point lands near one x. GSAS-II reads header temperatures by default, but its sequential
-  table shows one only where it varies over the series. Nothing marks a coordinate as read
-  from a header. Built: the fill as call 14 has it (A). The other options: fill only where
-  the staged files' temperatures differ, GSAS-II's test (B), and B with a mark on each cell
-  read from the file (C). On 2026-12-03 he asked for a picture ("picture?"). Drawn in
-  `2243-screenshots/task8a/` (q11-*); the behaviour is unchanged until he picks. Read
-  while drawing it: GSAS-II's test is any difference from the first value
-  (`GSASIIseqGUI.py:GetSampleParms`, 5.8.4), so a controller's 0.1 K jitter counts as
-  varying, and B differs from A only where every header states one number. Lean: B, a
-  close call; the jitter case would need a tolerance nothing has measured.
 
 ## Non-goals
 
@@ -373,8 +389,11 @@ the same day (§ Rulings). Q7 and Q11 stay here, each with its lean.
   pinned by `seriesmap.test.ts`. Built 2026-12-03: a member with nothing the fit can use
   (no channel left in the fitted 2θ range, or every count there zero) is named on its own
   warning line (`_series_agreement`'s `unusable`, Q7); an "Edit in Refinement" link under
-  the quoted range and regions (Q8, ruled B). Open with the maintainer: Q7's blank frame
-  and Q11 (§ Open questions).
+  the quoted range and regions (Q8, ruled B). Built 2026-12-04, on Q11's answer (§ Rulings):
+  the header fill under GSAS-II's test with a line saying when it was withheld, a table of
+  header quantities, a column pasted into the coordinate cells, a multi-word axis name kept
+  whole ("Sort by Applied load"), and Against shared by Trends and Map. Open with the
+  maintainer: Q7's blank frame (§ Open questions).
 - [x] 12. Output: Save table… (`SeriesResult.to_table`), an interactive page for a series,
   and saving the series with the project (a stored-format change, to the maintainer first).
   Built 2026-12-02: Save table…, a ghost button in the Results step's foot that opens the
