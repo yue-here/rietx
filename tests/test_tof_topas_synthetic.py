@@ -54,7 +54,7 @@ PLANT_FLOOR = 0.1
 #: ``176.77669529663686`` (nightly, windows-latest, 2026-12-02 and 12-03).
 #: 1e-13 is ~600 ulp at these two scales, room for a short chain of such
 #: steps, and ten orders under TOLERANCE, so any change TOPAS could see still
-#: fails *(Chosen: WP-2330, 2026-12-03 — 1e-13 relative over byte identity
+#: fails *(Chosen: WP-2333, 2026-12-03 — 1e-13 relative over byte identity
 #: and over pinning one platform)*.
 INP_REL_TOL = 1e-13
 #: a number standing alone in ``.inp`` text: not the digit of a name such as

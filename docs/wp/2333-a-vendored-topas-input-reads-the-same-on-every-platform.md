@@ -1,4 +1,4 @@
-# WP-2330 — a vendored TOPAS input reads the same on every platform
+# WP-2333 — a vendored TOPAS input reads the same on every platform
 
 Milestone: unscheduled · Status: ✅ 2026-12-04 — the regenerated TOPAS input is compared in text and to 1e-13 in its numbers
 Track: The repo's own process
@@ -80,6 +80,10 @@ The nightly's Windows fast-suite job passes on `main` after the merge.
 
 ## Handover log
 
+- **2026-12-04** — renumbered from WP-2330, which #2004 filed on `main`
+  first (the rigid-body torsion validator). This branch's earlier commit
+  messages still say WP-2330; they were not rewritten, since the branch is
+  pushed and merged with `main`, never force-pushed.
 - **2026-12-04** — closed (PR #2006). The Windows nightly failed because
   Windows' C library returns sin(45°) one ulp higher than macOS's and Linux's,
   and the TOPAS writer prints all 17 digits of a scale computed from it. The
