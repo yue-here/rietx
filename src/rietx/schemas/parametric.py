@@ -335,7 +335,7 @@ class ParametricCoefficient(Base):
     ``vars.<name>``.  ``value`` and ``esd`` are the variable's own, in the
     variable's ``unit``, and ``reference`` is ``None``.  A variable two
     formulas read is listed under each, once per equation.  A per-pattern
-    variable (one ``SharingMap.per_histogram`` names) has a row per pattern
+    variable (one ``Declaration.per_pattern`` names) has a row per pattern
     of the subset, ``path`` its ``pattern.<h>.vars.<name>`` row.  So this table
     does not count free parameters; ``RefinementResult.parameters`` does.
 

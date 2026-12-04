@@ -537,7 +537,7 @@ def _joint_unsupported_phases(models, mtable,
     flat only where its phase is unseen in all of them: a phase invisible in
     one pattern and plain in another is seen by the joint fit that shares
     its cell, the reason ``_freeze_cell_windows_multi`` gives.  A cell made
-    per-pattern (``SharingMap.per_histogram``, the series and library case)
+    per-pattern (``Declaration.per_pattern``, the series and library case)
     lives in one pattern, so it is flat wherever its own pattern cannot see
     the phase.  Decided per phase, a two-pattern joint fit held nothing of a
     phase absent from one pattern and present in the other
@@ -770,7 +770,7 @@ def _joint_unmeasured_phases(models, mtable,
     every pattern's scale to one value (#1103 round 2; a polynomial link is
     left out, :func:`_constant_link_reach`; on a narrow scan beside a
     wide one, the narrow pattern left iron out under the tie and quoted it
-    under ``SharingMap.shared``).  The stage does not hold such a scale (the
+    under ``Declaration.shared``).  The stage does not hold such a scale (the
     hold needs every pattern out of range), so only the answer's recount
     can put it here, and that recount drops it.
     """
@@ -1052,7 +1052,7 @@ def _scale_b_probe_multi(models, mtable, phases: set[int] | None = None,
     fit's reading.  A joint column is the phase's displacement column only
     where it is one in **every** pattern it reaches (all, never any), and
     the same rule picks the phase's scale columns: a scale shared across
-    patterns (``SharingMap.shared``) is **one** column on every pattern
+    patterns (``Declaration.shared``) is **one** column on every pattern
     it reaches, never one per pattern.  Each pattern's rows carry its
     weight's √w_h, as the joint residual's do.  Returns the separations and,
     per phase, the joint column names a hold would take.
@@ -3273,7 +3273,7 @@ def _refuse_joint_mode(mtable, mode: str) -> None:
         f"{mtable.n_patterns} single Pawley fits: each pattern's intensities "
         "are its own, and so is every other free parameter here. Fit each "
         "pattern with Refinement.fit(mode='pawley'), or share a parameter "
-        "(SharingMap(shared=...)) or declare a parametric equation")
+        "(declare=Declaration(shared=[...])) or declare a parametric equation")
 
 
 def _joint_mode_fixed(mtable, mode: str) -> list[str]:
@@ -3396,7 +3396,7 @@ def _specimen_once(mtable, models, check) -> list[GuardFinding]:
     Before WP-2028 ``_top_diagnostics`` asked pattern 0 alone, on the
     reason "every pattern's gives the same".  That held while the
     structure was one object.  Since WP-1325 a path can be per pattern
-    (``SharingMap.per_histogram``, a parametric target), and a bad value in
+    (``Declaration.per_pattern``, a parametric target), and a bad value in
     another pattern's copy fired nothing.  :func:`_stephens_once`'s shape:
     each pattern is asked, and a finding is kept once per path as the
     joint result spells it, so a shared path is one finding named bare and a
@@ -3455,7 +3455,7 @@ def _occupancy_once(mtable, per_values, per_esds) -> list[Diagnostic]:
     """``OCCUPANCY_ABOVE_ONE`` for the joint fit, asked of every pattern.
 
     :func:`_specimen_once`'s shape (WP-2028).  An occupancy can be per
-    pattern (``SharingMap.per_histogram``), and pattern 0's copy says
+    pattern (``Declaration.per_pattern``), and pattern 0's copy says
     nothing of pattern 1's.  A shared occupancy is one finding named bare,
     a per-pattern one a finding per pattern that holds a value above 1,
     named ``pattern.h.…`` with its own value and esd.
@@ -3562,7 +3562,7 @@ def _size_sharing_diagnostics(mtable) -> list[Diagnostic]:
                 "Read the size with rietx.model.profiles.caglioti."
                 "apparent_size_from_size_coefficient and each pattern's own "
                 "λ. To refine an independent size per pattern, use "
-                'SharingMap(per_histogram=["phases.*.lor_size", '
+                'Declaration(per_pattern=["phases.*.lor_size", '
                 '"phases.*.gauss_size"]).'),
         ))
     return out
@@ -3630,7 +3630,7 @@ def _peak_equation_sharing_diagnostics(mtable) -> list[Diagnostic]:
                 "scales with λ, and a strain-like one does not."),
             suggestion=(
                 "For a wavelength-dependent term, give each pattern its own "
-                "coefficient: SharingMap(per_histogram=["
+                "coefficient: Declaration(per_pattern=["
                 + ", ".join(f'"{prefix}.{n}"' for n in names) + "]). "
                 "A term that reads no λ, such as a strain's tan(theta), can "
                 "stay shared."),

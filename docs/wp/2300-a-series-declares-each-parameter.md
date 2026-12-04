@@ -168,7 +168,7 @@ hold); WP-1441 (`constrain`).
 - [x] The maintainer's ruling on the vocabulary's shape (§ Context, "Ruled"), recorded with
       his words.
 - [x] The names for the object, its argument and its four fields (§ Context, "The names").
-- [ ] The joint call takes the object in place of `SharingMap`.
+- [x] The joint call takes the object in place of `SharingMap`.
 - [ ] The declaration on `SequentialRefinement.fit` and `refine_sequential`: per pattern
       (the default) and fixed, the fixed kind held on every pattern and every rung.
 - [ ] The refusal: a common or equation declaration raises before the first fit, naming the

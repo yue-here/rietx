@@ -92,18 +92,18 @@ Each line of a TOPAS parametric input has its rietx spelling:
 | `prm !theta_b = theta_a;` | the name `theta_a` in both formulas, which is one refined number |
 | `a = zero_a + grad_a/(Exp(theta_a/T) - 1);` | `rx.ParametricEquation(name="a", target="phases.0.cell.a", basis="expression", expression="zero_a + grad_a/(exp(theta_a/T) - 1)")` |
 | `Exp`, `Ln`, `Sqrt`, `ArcTan` | `exp`, `log`, `sqrt`, `atan` |
-| `local dT 0` read by each phase's cell equation | `variables={"dT": rx.Parameter(value=0.0, vary=True)}` with `rx.SharingMap(per_histogram=["vars.dT"])` |
+| `local dT 0` read by each phase's cell equation | `variables={"dT": rx.Parameter(value=0.0, vary=True)}` with `declare=rx.Declaration(per_pattern=["vars.dT"], parametric=...)` |
 | `prm !calib = T + b*(T - 738)/369;` read by the cell equations | `rx.ParametricEquation(name="calib", target=None, basis="expression", expression="T + b*(T - 738)/369")`, declared before the formulas that name `calib` |
 | `min` and `max` on a `prm` | `rx.Parameter(min=..., max=...)` |
 | `for xdds { ... }`, with `existing_prm i += 1;` and `#T_val(i)` | a python loop over the files, with each file's `T` at the same row of the coordinate table |
 | `#define`, `#ifdef` and `macro` | no equivalent: write out what they expand to, or a python function that builds the repeated part |
 | `fn cell_fT(a0, grad, theta, te) = a0 + grad/(Exp(theta/te) - 1);` | no equivalent: write the body into each formula with the arguments substituted, or build the text with a python function |
-| a phase's parameter under one name in every `xdd`, such as its `Strain_L` term or a coordinate | nothing: every pattern shares a phase's parameters unless `SharingMap.per_histogram` names them |
+| a phase's parameter under one name in every `xdd`, such as its `Strain_L` term or a coordinate | nothing: every pattern shares a phase's parameters unless `Declaration.per_pattern` names them |
 | `TCHZ_Peak_Type` on a phase | the phase's `gauss_strain` for the Gaussian tan²θ term U, `gauss_size` for the Gaussian 1/cos²θ term Z, `lor_strain` for the Lorentzian tanθ term X and `lor_size` for the Lorentzian 1/cosθ term Y. A phase's own V and W have no spelling, because rietx's V and W belong to the instrument. |
 | `local height` and `th2_offset = -2 57.2957795 (height) Cos(Th) / Rs;` | `instrument.geometry.sample_displacement`, in mm with the same sign, one per pattern. This is TOPAS's `Specimen_Displacement` written out, and the instrument's `goniometer_radius_mm` takes the place of `Rs`. |
-| `local` on a phase's parameter, such as each temperature's `beq` | `rx.SharingMap(per_histogram=["phases.0.atoms.0.biso"])` |
+| `local` on a phase's parameter, such as each temperature's `beq` | `declare=rx.Declaration(per_pattern=["phases.0.atoms.0.biso"])` |
 | `local` on a scale, a `bkg` term, `th2_offset` or a specimen height | nothing: each phase scale, and every parameter under `instrument.`, is one per pattern already |
-| an instrument term under one name in every `xdd` | `rx.SharingMap(shared=["instrument.zero_shift"])` |
+| an instrument term under one name in every `xdd` | `declare=rx.Declaration(shared=["instrument.zero_shift"])` |
 | `Specimen_Displacement(h_si, =h_zrp2o7;)`, one height for every phase of a pattern | nothing: every phase of a pattern reads its `instrument.geometry.sample_displacement` |
 | `!` on a coordinate the site symmetry leaves free, such as `x !x_O1 0.3064` | a `PlanSpec` stage with `turn_off=["phases.2.atoms.1.dof.*"]` (below) |
 | one B per pattern for every site: `local b` and `scale_pks = Exp(-2*b/(2 D_spacing)^2);` | a formula on each site's `biso` adding a per-pattern variable `b` (below) |
@@ -147,7 +147,7 @@ overall_b = [
 joint = rx.JointRefinement(
     lab6, instruments, coordinates=rx.CoordinateTable(columns={"T": temperatures}),
     variables={"b": rx.Parameter(value=0.0, vary=True, min=-1.0, max=10.0)},
-    parametric=overall_b, sharing=rx.SharingMap(per_histogram=["vars.b"]))
+    declare=rx.Declaration(parametric=overall_b, per_pattern=["vars.b"]))
 plan = PlanSpec(stages=[
     StageSpec(name="scale_bkg", turn_on=["phases.*.scale", "instrument.background.*"]),
     StageSpec(name="cell", turn_on=["phases.*.cell.*", "instrument.zero_shift"]),

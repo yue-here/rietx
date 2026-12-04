@@ -114,7 +114,7 @@ pattern.3.vars.height 0.0100(97)   made with 0.01
 pattern.4.vars.height -0.0600(97)  made with -0.06
 ```
 
-Each variable is one number across the five patterns, unless `SharingMap.per_histogram` names it.
+Each variable is one number across the five patterns, unless `Declaration.per_pattern` names it.
 Here only `height` is named, so it comes back as one row per pattern, `pattern.<k>.vars.height`.
 The zero shift is one number too, because the five patterns come from one instrument.
 Every parameter under `instrument.` is otherwise one per pattern, so each pattern refines its own area and width for each line.

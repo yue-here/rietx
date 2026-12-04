@@ -650,7 +650,6 @@ def test_a_scale_shared_across_histograms_is_one_column(pattern):
     imitate, so nothing is held.  Counted once per pattern, the shared scale
     read as two columns and held B anyway."""
     from rietx.joint import JointRefinement
-    from rietx.params.multi import SharingMap
 
     other = _wide_pattern(np.arange(55.0, 75.0, 0.02))
     stages = [Stage("s", BIG), Stage("b", BIG + BISO)]
@@ -659,7 +658,7 @@ def test_a_scale_shared_across_histograms_is_one_column(pattern):
     structure, instrument = _models(START_SCALES)
     multi = JointRefinement(
         structure, [instrument.model_copy(deep=True) for _ in range(2)],
-        sharing=SharingMap(shared=[f"phases.{FE}.scale"]))
+        declare=rx.Declaration(shared=[f"phases.{FE}.scale"]))
     shared = multi.fit([pattern, other], plan=RefinementPlan(stages=stages))
     assert all(sr.scale_b_held == {} for sr in shared.stages)
     assert FE_B in shared.stages[-1].freed
@@ -751,7 +750,6 @@ def test_a_shared_scale_another_histogram_measures_is_quoted_everywhere():
     several: its value is the wide scan's measurement, so the narrow
     pattern's QPA counts iron too (it left iron out before)."""
     from rietx.joint import JointRefinement
-    from rietx.params.multi import SharingMap
 
     structure, instrument = _models(START_SCALES)
     narrow = _wide_pattern(np.arange(25.0, 33.0, 0.01))
@@ -759,7 +757,7 @@ def test_a_shared_scale_another_histogram_measures_is_quoted_everywhere():
     plan = RefinementPlan(stages=SCALES_ONLY)
     multi = JointRefinement(
         structure, [instrument.model_copy(deep=True) for _ in range(2)],
-        sharing=SharingMap(shared=["phases.*.scale"]))
+        declare=rx.Declaration(shared=["phases.*.scale"]))
     res = multi.fit([narrow, wide], plan=plan)
     assert all(FE_SCALE not in sr.held for sr in res.stages)
     for hist in res.patterns:
@@ -1001,7 +999,7 @@ def test_per_histogram_scales_tied_to_one_variable_are_quoted_everywhere():
     """A constant ``ParametricEquation`` on iron's scale ties each pattern's
     own scale to ``vars.S_fe_0``, which the wide scan measures, so the narrow
     pattern's scale is the wide scan's measurement as a shared one is.  It
-    left iron out under the tie and quoted it under ``SharingMap.shared``."""
+    left iron out under the tie and quoted it under ``Declaration.shared``."""
     from rietx.joint import JointRefinement
     from rietx.schemas.parametric import ParametricEquation
 
@@ -1011,8 +1009,8 @@ def test_per_histogram_scales_tied_to_one_variable_are_quoted_everywhere():
     stages = [Stage(s.name, [*s.turn_on, "vars.*"]) for s in SCALES_ONLY]
     multi = JointRefinement(
         structure, [instrument.model_copy(deep=True) for _ in range(2)],
-        parametric=[ParametricEquation(name="S_fe", target=FE_SCALE,
-                                       basis="constant")])
+        declare=rx.Declaration(parametric=[
+            ParametricEquation(name="S_fe", target=FE_SCALE, basis="constant")]))
     res = multi.fit([narrow, wide], plan=RefinementPlan(stages=stages))
     assert all("vars.S_fe_0" in sr.freed and sr.held == [] for sr in res.stages)
     for hist in res.patterns:
@@ -1033,8 +1031,8 @@ def test_a_variable_no_histogram_with_a_line_reaches_measures_nothing():
     stages = [Stage(s.name, [*s.turn_on, "vars.*"]) for s in SCALES_ONLY]
     multi = JointRefinement(
         structure, [instrument.model_copy(deep=True) for _ in range(2)],
-        parametric=[ParametricEquation(name="S_fe", target=FE_SCALE,
-                                       basis="constant")])
+        declare=rx.Declaration(parametric=[
+            ParametricEquation(name="S_fe", target=FE_SCALE, basis="constant")]))
     res = multi.fit([narrow, narrow], plan=RefinementPlan(stages=stages))
     assert all("vars.S_fe_0" in sr.held for sr in res.stages)
     assert [h.qpa.unmeasured_phases for h in res.patterns] == [["iron"]] * 2
@@ -1057,8 +1055,9 @@ def test_a_polynomial_link_on_a_scale_leaves_the_narrow_scan_unmeasured():
     multi = JointRefinement(
         structure, [instrument.model_copy(deep=True) for _ in range(2)],
         coordinates=CoordinateTable(columns={"T": [300.0, 500.0]}, units={"T": "K"}),
-        parametric=[ParametricEquation(name="S_fe", target=FE_SCALE,
-                                       basis="polynomial", terms=[[], ["T"]])])
+        declare=rx.Declaration(parametric=[
+            ParametricEquation(name="S_fe", target=FE_SCALE,
+                               basis="polynomial", terms=[[], ["T"]])]))
     res = multi.fit([narrow, wide], plan=RefinementPlan(stages=stages))
     narrow_res, wide_res = res.patterns
     assert narrow_res.qpa.unmeasured_phases == ["iron"]

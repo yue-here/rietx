@@ -1003,7 +1003,7 @@ def test_the_joint_hold_needs_every_histogram_to_be_blind():
 def test_a_per_pattern_cell_is_held_where_its_own_pattern_is_blind():
     """WP-1325: a cell made per-pattern lives in one pattern.
 
-    Under ``SharingMap(per_histogram=["phases.*"])``, the series and library
+    Under ``Declaration(per_pattern=["phases.*"])``, the series and library
     shape, each pattern's cell is its own column, so the pattern that cannot
     see the phase holds its copy while the one that can refines its own.
     Decided per phase across the stack, neither was held.
@@ -1033,14 +1033,12 @@ def test_a_joint_series_fit_holds_a_vanished_phase_in_its_own_pattern():
     zero shift (0.008° in the truth), which the cell absorbs, 570 ppm here.
     """
     import rietx as rx
-    from rietx.params.multi import SharingMap
-
     blind, ins = _absent_phase_inputs()
     seen = blind.model_copy(deep=True)
     seen.phases[1].scale.value = blind.phases[0].scale.value
     ref = rx.JointRefinement(
         [blind, seen], [ins, ins.model_copy(deep=True)],
-        sharing=SharingMap(per_histogram=["phases.*"]))
+        declare=rx.Declaration(per_pattern=["phases.*"]))
     result = ref.fit([synthesize(), _pattern_with_both_phases()], plan=rx.RefinementPlan(
         stages=[rx.Stage("scale_bkg", ["phases.*.scale", "instrument.background.*"]),
                 rx.Stage("cell", ["phases.*.cell.*"])]))

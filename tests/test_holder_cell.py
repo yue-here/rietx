@@ -207,7 +207,7 @@ def _joint():
 
     A joint fit has no ``tie``, so each centre is an expression equation
     (WP-2101's shape): ``a_holder``, ``offset`` and ``zero`` are one column
-    each, and ``SharingMap.per_histogram`` gives every pattern its own
+    each, and ``Declaration.per_pattern`` gives every pattern its own
     ``height``.  Line areas and widths sit under ``instrument.`` and so are
     per pattern by default; the profile is one instrument's, shared."""
     instruments = [_with_lines() for _ in HEIGHTS]
@@ -233,8 +233,9 @@ def _joint():
                        f" - 2 * (height + offset) / {radius} * cos({theta}) * 180 / pi"))
     return rx.JointRefinement(
         FLUORAPATITE.model_copy(deep=True), instruments,
-        sharing=rx.SharingMap(shared=["instrument.profile.*"], per_histogram=["vars.height"]),
-        variables=variables, parametric=equations)
+        declare=rx.Declaration(shared=["instrument.profile.*"], per_pattern=["vars.height"],
+                               parametric=equations),
+        variables=variables)
 
 
 @pytest.fixture(scope="module")

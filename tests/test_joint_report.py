@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from rietx import JointRefinement, Refinement, Stage, runs
+from rietx import Declaration, JointRefinement, Refinement, Stage, runs
 from rietx.history.events import as_event_stream, read_events
 from rietx.model.forward import WINDOW_MIN_DEG
 from rietx.optimize.cancel import CancelToken, RefinementCancelled
@@ -329,7 +329,7 @@ def test_a_view_spells_its_own_rows_as_a_single_fit_does(two_patterns):
     structure, instruments = perturbed_inputs()
     ref = JointRefinement(
         structure, instruments,
-        sharing=SharingMap(per_histogram=["phases.*.atoms.*.biso"]))
+        declare=Declaration(per_pattern=["phases.*.atoms.*.biso"]))
     result = ref.fit(two_patterns, plan=RefinementPlan(stages=[
         Stage("scale+bkg", ["phases.*.scale", "instrument.background.*"]),
         Stage("zero", ["instrument.zero_shift"]),
@@ -410,9 +410,9 @@ def _codes(result, code):
     return [d for d in result.diagnostics if d.code == code]
 
 
-def _one_stage(patterns, turn_on, *, sharing=None):
+def _one_stage(patterns, turn_on, *, declare=None):
     structure, instruments = perturbed_inputs()
-    ref = JointRefinement(structure, instruments, sharing=sharing)
+    ref = JointRefinement(structure, instruments, declare=declare)
     return ref.fit(patterns, plan=RefinementPlan(stages=[
         Stage("only", ["phases.*.scale", *turn_on], max_iter=5)]))
 
@@ -459,14 +459,14 @@ def test_a_joint_plan_that_frees_what_it_names_stays_silent(two_patterns, turn_o
 def test_a_per_histogram_row_is_reported_on_its_own_histogram(two_patterns):
     """A cell made per-pattern is one row per table.  A scoped literal
     addresses one of them, and a bare one both, as ``set_vary`` reads them."""
-    sharing = SharingMap(per_histogram=["phases.0.cell.*"])
-    scoped = _one_stage(two_patterns, ["pattern.1.phases.0.cell.b"], sharing=sharing)
+    declare = Declaration(per_pattern=["phases.0.cell.*"])
+    scoped = _one_stage(two_patterns, ["pattern.1.phases.0.cell.b"], declare=declare)
     (found,) = _codes(scoped, "STAGE_PATH_NOT_FREE")
     assert found.where == ["pattern.1.phases.0.cell.b"]
     assert found.message.endswith("in pattern 1.")
     assert found.suggestion.startswith("Free pattern.1.phases.0.cell.a instead")
 
-    bare = _one_stage(two_patterns, ["phases.0.cell.b"], sharing=sharing)
+    bare = _one_stage(two_patterns, ["phases.0.cell.b"], declare=declare)
     assert sorted(d.where[0] for d in _codes(bare, "STAGE_PATH_NOT_FREE")) == [
         "pattern.0.phases.0.cell.b", "pattern.1.phases.0.cell.b"]
 
@@ -484,10 +484,9 @@ def _biso_fit(patterns, b0, b1, *, per_histogram=True):
     other = structure.model_copy(deep=True)
     structure.phases[0].atoms[0].biso.value = b0
     other.phases[0].atoms[0].biso.value = b1
-    sharing = (SharingMap(per_histogram=["phases.0.atoms.*.biso"])
+    declare = (Declaration(per_pattern=["phases.0.atoms.*.biso"])
                if per_histogram else None)
-    ref = JointRefinement([structure, other], instruments,
-                                   sharing=sharing)
+    ref = JointRefinement([structure, other], instruments, declare=declare)
     return ref.fit(patterns, plan=RefinementPlan(stages=[
         Stage("only", ["phases.*.scale", "instrument.background.*"],
               max_iter=5)]))
@@ -532,7 +531,7 @@ def _shared_biso_two_cells(patterns, biso, cell1_scale):
     other.phases[0].cell.b.value = other.phases[0].cell.c.value = other.phases[0].cell.a.value  # the cell's ties follow a
     ref = JointRefinement(
         [structure, other], instruments,
-        sharing=SharingMap(per_histogram=["phases.0.cell.*"]))
+        declare=Declaration(per_pattern=["phases.0.cell.*"]))
     return ref.fit(patterns, plan=RefinementPlan(stages=[
         Stage("only", ["phases.*.scale", "instrument.background.*"],
               max_iter=5)]))
@@ -587,8 +586,9 @@ def test_a_joint_cell_driven_out_of_its_window_names_its_coefficient(
         structure, instruments,
         coordinates=CoordinateTable(columns={"T": [300.0, 500.0]},
                                     units={"T": "K"}),
-        parametric=[ParametricEquation(name="a", target="phases.0.cell.a",
-                                       basis="polynomial", terms=[[], ["T"]])])
+        declare=Declaration(parametric=[
+            ParametricEquation(name="a", target="phases.0.cell.a",
+                               basis="polynomial", terms=[[], ["T"]])]))
     result = ref.fit(two_patterns, plan=RefinementPlan(stages=[
         Stage("only", ["phases.*.scale", "vars.*"], max_iter=3)]))
     (found,) = _codes(result, "CELL_RUNAWAY")
@@ -607,8 +607,9 @@ def test_a_joint_cell_inside_its_window_names_nothing(two_patterns):
         structure, instruments,
         coordinates=CoordinateTable(columns={"T": [300.0, 500.0]},
                                     units={"T": "K"}),
-        parametric=[ParametricEquation(name="a", target="phases.0.cell.a",
-                                       basis="polynomial", terms=[[], ["T"]])])
+        declare=Declaration(parametric=[
+            ParametricEquation(name="a", target="phases.0.cell.a",
+                               basis="polynomial", terms=[[], ["T"]])]))
     result = ref.fit(two_patterns, plan=RefinementPlan(stages=[
         Stage("only", ["phases.*.scale", "vars.*"], max_iter=3)]))
     assert not _codes(result, "CELL_RUNAWAY")
@@ -626,7 +627,7 @@ def _vanished_phase_fit():
     seen.phases[1].scale.value = blind.phases[0].scale.value
     ref = rx.JointRefinement(
         [blind, seen], [ins, ins.model_copy(deep=True)],
-        sharing=SharingMap(per_histogram=["phases.*"]))
+        declare=Declaration(per_pattern=["phases.*"]))
     result = ref.fit([one_phase(), _pattern_with_both_phases()],
                      plan=rx.RefinementPlan(stages=[
                          rx.Stage("scale_bkg", ["phases.*.scale",
@@ -654,7 +655,7 @@ def test_a_hold_made_in_some_patterns_is_named_with_its_count(vanished_phase_fit
 
 def test_a_fit_that_held_nothing_per_pattern_names_nothing(two_patterns):
     result = _one_stage(two_patterns, ["phases.*.cell.*"],
-                        sharing=SharingMap(per_histogram=["phases.*"]))
+                        declare=Declaration(per_pattern=["phases.*"]))
     assert not _codes(result, "PHASE_HELD_IN_PATTERNS")
 
 
@@ -749,7 +750,7 @@ def test_a_phase_held_in_every_pattern_is_unconstrained_not_held_in_patterns():
     blind, ins = _absent_phase_inputs()
     ref = rx.JointRefinement(
         [blind, blind.model_copy(deep=True)], [ins, ins.model_copy(deep=True)],
-        sharing=SharingMap(per_histogram=["phases.*"]))
+        declare=Declaration(per_pattern=["phases.*"]))
     result = ref.fit([one_phase(), one_phase()], plan=rx.RefinementPlan(stages=[
         rx.Stage("scale_bkg", ["phases.*.scale", "instrument.background.*"]),
         rx.Stage("cell", ["phases.*.cell.*"])]))
@@ -813,15 +814,15 @@ def test_an_occupancy_above_one_in_one_histograms_copy_is_named(two_patterns):
     structure.phases[0].atoms[0].occ.value = 0.5
     other.phases[0].atoms[0].occ.value = 1.4
 
-    def fit(sharing):
+    def fit(declare):
         ref = JointRefinement(
             [structure.model_copy(deep=True), other.model_copy(deep=True)],
-            instruments, sharing=sharing)
+            instruments, declare=declare)
         return ref.fit(two_patterns, plan=RefinementPlan(stages=[
             Stage("occ", ["phases.*.scale", "instrument.background.*",
                           "phases.0.atoms.0.occ"], max_iter=2)]))
 
-    own = fit(SharingMap(per_histogram=["phases.0.atoms.*.occ"]))
+    own = fit(Declaration(per_pattern=["phases.0.atoms.*.occ"]))
     (found,) = _codes(own, "OCCUPANCY_ABOVE_ONE")
     assert found.where == ["pattern.1.phases.0.atoms.0.occ"]
     assert "pattern 1" in found.message
@@ -845,7 +846,7 @@ def _blind_pattern_fit(*, free_cell: bool):
     seen.phases[1].scale.value = blind.phases[0].scale.value
     ref = rx.JointRefinement(
         [blind, seen], [ins, ins.model_copy(deep=True)],
-        sharing=SharingMap(per_histogram=["phases.*"]))
+        declare=Declaration(per_pattern=["phases.*"]))
     stages = [rx.Stage("scale_bkg", ["phases.*.scale",
                                      "instrument.background.*"])]
     if free_cell:
@@ -918,17 +919,17 @@ def test_the_scale_rows_count_toward_the_patterns_a_phase_was_held_in(
 # and ``c`` tied rows whose source is per pattern, the one case where the
 # result's spelling (``row_path``) and ``_canonical`` part.
 
-PER_A = SharingMap(per_histogram=["phases.0.cell.a"])
+PER_A = Declaration(per_pattern=["phases.0.cell.a"])
 
 
-def _joint(sharing=None):
+def _joint(declare=None):
     structure, instruments = perturbed_inputs()
-    return JointRefinement(structure, instruments, sharing=sharing)
+    return JointRefinement(structure, instruments, declare=declare)
 
 
-@pytest.mark.parametrize("sharing", [None, PER_A], ids=["default", "per-a"])
-def test_every_joint_parameter_row_round_trips_through_the_joint_names(sharing):
-    ref = _joint(sharing)
+@pytest.mark.parametrize("declare", [None, PER_A], ids=["default", "per-a"])
+def test_every_joint_parameter_row_round_trips_through_the_joint_names(declare):
+    ref = _joint(declare)
     mt = ref.mtable
     rows = ref.parameters()
     paths = [r.path for r in rows]
@@ -957,7 +958,7 @@ def test_every_joint_parameter_row_round_trips_through_the_joint_names(sharing):
     assert paths.count("phases.0.atoms.0.biso") == 1
     assert "instrument.zero_shift" not in paths
     assert {"pattern.0.instrument.zero_shift", "pattern.1.instrument.zero_shift"} <= set(paths)
-    if sharing is PER_A:
+    if declare is PER_A:
         assert "phases.0.cell.b" not in paths
         (b1,) = [r for r in rows if r.path == "pattern.1.phases.0.cell.b"]
         assert b1.tie.sources == ["pattern.1.phases.0.cell.a"]
@@ -966,9 +967,9 @@ def test_every_joint_parameter_row_round_trips_through_the_joint_names(sharing):
         assert paths.count("phases.0.cell.b") == 1
 
 
-@pytest.mark.parametrize("sharing", [None, PER_A], ids=["default", "per-a"])
-def test_joint_parameters_carry_the_fits_values_and_esds(two_patterns, sharing):
-    ref = _joint(sharing)
+@pytest.mark.parametrize("declare", [None, PER_A], ids=["default", "per-a"])
+def test_joint_parameters_carry_the_fits_values_and_esds(two_patterns, declare):
+    ref = _joint(declare)
     result = ref.fit(two_patterns, plan=RefinementPlan(stages=[
         Stage("only", TURN_ON, max_iter=8)]))
     rows = {r.path: r for r in ref.parameters()}
@@ -979,7 +980,7 @@ def test_joint_parameters_carry_the_fits_values_and_esds(two_patterns, sharing):
     measured = {p.path for p in result.parameters if p.stderr is not None}
     assert measured and {p for p, r in rows.items() if r.esd is not None} == measured
     # the per-pattern rows hold each pattern's own value
-    if sharing is PER_A:
+    if declare is PER_A:
         a = [rows[f"pattern.{h}.phases.0.cell.{x}"].value
              for h in (0, 1) for x in "ab"]
         assert a[0] == a[1] and a[2] == a[3]
@@ -1053,7 +1054,7 @@ def test_a_tied_row_copied_from_the_listing_is_answered(two_patterns):
     a stage it is a tied row, so ``STAGE_PATH_NOT_FREE`` answers it with its
     pattern's source.  On main it was ``STAGE_PATH_UNKNOWN``, a typo report
     for a path the result itself spells."""
-    result = _one_stage(two_patterns, ["pattern.1.phases.0.cell.b"], sharing=PER_A)
+    result = _one_stage(two_patterns, ["pattern.1.phases.0.cell.b"], declare=PER_A)
     assert not _codes(result, "STAGE_PATH_UNKNOWN")
     (found,) = _codes(result, "STAGE_PATH_NOT_FREE")
     assert found.where == ["pattern.1.phases.0.cell.b"]

@@ -8,9 +8,9 @@ Declaring the equation puts every pattern in one residual with the equation's co
 Pattern k's value of the target is p<sub>k</sub> = Σ<sub>j</sub> Φ<sub>k,j</sub> c<sub>j</sub>, with Φ built from each pattern's coordinates ({ref}`par-parametric-section`), and each coefficient comes back with an esd from the joint covariance.
 [How to refine a cell edge as a function of temperature](../guides/equation.md) runs one from start to finish.
 
-A declaration is a joint fit, so [Joint refinement](joint.md) applies unchanged: Rietveld mode only, one `JointRefinement` or `refine_joint` call, an `Instrument` per pattern, and a `SharingMap` deciding what else is shared.
-The declaration adds two keywords to both: `coordinates`, a `CoordinateTable`, and `parametric`, a list of `ParametricEquation`.
-`coordinates` with no `parametric` is ignored.
+A declaration is a joint fit, so [Joint refinement](joint.md) applies unchanged: Rietveld mode only, one `JointRefinement` or `refine_joint` call, an `Instrument` per pattern, and a `Declaration` deciding what else is shared.
+Both take `coordinates` and the equations as `declare=rx.Declaration(parametric=[...])`.
+`coordinates` alone is ignored.
 
 ## Precision of the coefficients
 
@@ -43,8 +43,9 @@ Pin the variable at values either side, refit everything else, and read where χ
 
 <!-- api-doc: no-exec — it refits a joint fit at each pinned value -->
 ```python
+decl = rx.Declaration(parametric=equations)
 best = refine_joint(patterns, structure, instruments, plan="mccusker_default",
-                    coordinates=coords, variables=variables, parametric=equations)
+                    coordinates=coords, variables=variables, declare=decl)
 row = next(p for p in best.parameters if p.path == "vars.Tc")
 st = best.statistics
 cut = 4.0 * st.chi2 / (st.n_points - st.n_free_parameters) * st.esd_inflation ** 2
@@ -52,7 +53,7 @@ profile = {}
 for m in (-3, -2, -1, 1, 2, 3):
     pinned = dict(variables, Tc=rx.Parameter(value=row.value + m * row.stderr, vary=False))
     fit = refine_joint(patterns, structure, instruments, plan="mccusker_default",
-                       coordinates=coords, variables=pinned, parametric=equations)
+                       coordinates=coords, variables=pinned, declare=decl)
     profile[m] = fit.statistics.chi2
 ```
 
@@ -127,7 +128,7 @@ coordinates = rx.CoordinateTable(columns={"T": temperatures}, units={"T": "K"})
 expansion = rx.ParametricEquation(name="a", target="phases.0.cell.a",
                                   basis="polynomial", terms=[[], ["T"]])
 joint = rx.JointRefinement(lab6, instruments, coordinates=coordinates,
-                                    parametric=[expansion])
+                           declare=rx.Declaration(parametric=[expansion]))
 
 (resolved,) = joint.parametric
 assert resolved.reference == {"T": 600.0} and resolved.scale == {"T": 300.0}
@@ -200,7 +201,8 @@ def accepted(target):
         instrument.background = rx.BackgroundChebyshev.with_terms(3)
     line = rx.ParametricEquation(name="p", target=target, basis="polynomial", terms=[[], ["T"]])
     try:
-        rx.JointRefinement(lab6, instruments, coordinates=coordinates, parametric=[line])
+        rx.JointRefinement(lab6, instruments, coordinates=coordinates,
+                           declare=rx.Declaration(parametric=[line]))
     except ValueError:
         return False
     return True
@@ -233,9 +235,9 @@ The variables are the refined numbers, declared by the `variables` keyword of `J
   It is an intermediate that a later formula names, such as a temperature calibration that the cell formulas read.
   Declare it before the formulas that name it.
 
-A variable named in `SharingMap.per_histogram` is one free number per pattern.
+A variable named in `Declaration.per_pattern` is one free number per pattern.
 This is Stinton and Evans's temperature offset, refined in every pattern and fed to each phase's cell formula {cite}`stinton2007`.
-The name is matched as a glob, like every other path in the map, so `vars.*` makes every variable per-pattern.
+A glob matches the name, so `vars.*` makes every variable per-pattern.
 Each pattern's value is the row `pattern.<h>.vars.<name>`.
 
 <!-- api-doc: no-exec — it refines the reader's own patterns -->
@@ -251,8 +253,8 @@ equations = [
                           expression="b0 + gb*(T + dT - 300)"),
 ]
 result = refine_joint(patterns, structure, instruments, plan="mccusker_default",
-                      coordinates=coords, variables=variables, parametric=equations,
-                      sharing=rx.SharingMap(per_histogram=["vars.dT"]))
+                      coordinates=coords, variables=variables,
+                      declare=rx.Declaration(parametric=equations, per_pattern=["vars.dT"]))
 ```
 
 Here phase 0 is an internal standard whose expansion is known, so its two variables stay fixed.
@@ -301,7 +303,7 @@ with_intercept = rx.ParametricEquation(name="a", target="phases.0.cell.a",
                                        terms=[[], ["xa"], ["xb"], ["xc"]])
 try:
     rx.JointRefinement(lab6, instruments, coordinates=ternary,
-                                parametric=[with_intercept])
+                       declare=rx.Declaration(parametric=[with_intercept]))
 except ValueError as exc:
     assert "Scheffé" in str(exc)
 else:
@@ -312,7 +314,7 @@ scheffe = rx.ParametricEquation(name="a", target="phases.0.cell.a", basis="polyn
                                 reference={"xa": 0.0, "xb": 0.0, "xc": 0.0},
                                 scale={"xa": 1.0, "xb": 1.0, "xc": 1.0})
 joint = rx.JointRefinement(lab6, instruments, coordinates=ternary,
-                                    parametric=[scheffe])
+                           declare=rx.Declaration(parametric=[scheffe]))
 assert joint.parametric[0].reference == {"xa": 0.0, "xb": 0.0, "xc": 0.0}
 ```
 
@@ -320,7 +322,7 @@ assert joint.parametric[0].reference == {"xa": 0.0, "xb": 0.0, "xc": 0.0}
 
 `structure` may be a list, one `Structure` per pattern, wherever the patterns should start from different values: a library whose cells span a few per cent, or a ramp whose first and last patterns are far apart.
 The structures are one model with different values.
-They must agree on phase count, space group, sites and every shared path, and may differ only where a path is per-pattern: the scales, anything under `instrument.`, a `SharingMap.per_histogram` override, or a parametric target.
+They must agree on phase count, space group, sites and every shared path, and may differ only where a path is per-pattern: the scales, anything under `instrument.`, a `Declaration.per_pattern` entry, or a parametric target.
 The coefficients start from the least-squares fit of the declared form to the targets' starting values, so starting cells placed on the expected line start the coefficients on it.
 A shared path whose starting values differ is refused, naming the path, the patterns and the three ways out.
 
@@ -350,8 +352,8 @@ einstein = rx.ParametricEquation(name="a", target="phases.0.cell.a", basis="expr
 variables = {"a0": rx.Parameter(value=4.15, vary=True),
              "k": rx.Parameter(value=0.02, vary=True),
              "theta": rx.Parameter(value=0.0)}
-joint = rx.JointRefinement(lab6, instruments, coordinates=coordinates,
-                                    parametric=[einstein], variables=variables)
+joint = rx.JointRefinement(lab6, instruments, coordinates=coordinates, variables=variables,
+                           declare=rx.Declaration(parametric=[einstein]))
 (preview,) = joint.preview_equations()
 assert preview.variables == ["vars.a0", "vars.k", "vars.theta"]
 assert preview.coordinates == ["T"]
@@ -383,7 +385,7 @@ The rest need the patterns:
 | a list of starting structures whose length is not the instrument count, or which differ in phases, space group or atoms | one `Structure`, or one per pattern of one model |
 | starting structures that differ in a field that is not a parameter, such as a texture axis, a declared extinction or Stephens block, the restraints or a rigid body's orientation | the same field in every structure wherever it shapes a shared parameter, or that part made per-pattern; parameter values, bounds and vary flags, the phase's `name` and `particle_radius_um` may always differ |
 | starting structures that disagree on a shared path | one value, a per-pattern override, or a declaration on that path |
-| a `SharingMap` that makes a linear equation's coefficient per-pattern | keep its `vars.<name>_<j>` shared; a formula's variable may be per-pattern |
+| a `Declaration` whose `per_pattern` makes a linear equation's coefficient per-pattern | keep its `vars.<name>_<j>` shared; a formula's variable may be per-pattern |
 
 The coefficients are unbounded, unless the basis is `"constant"`, whose one coefficient carries the target's own bounds.
 A sum of terms has no box that holds every pattern's target.
@@ -399,7 +401,7 @@ The fit then finishes and carries `PARAMETRIC_OUT_OF_RANGE`, below.
 <!-- api-doc: no-exec — it refines the reader's own patterns -->
 ```python
 result = rx.refine_joint(patterns, lab6, instruments, plan="mccusker_default",
-                         coordinates=coordinates, parametric=[expansion])
+                         coordinates=coordinates, declare=rx.Declaration(parametric=[expansion]))
 ```
 
 A plan frees the coefficients wherever a stage's glob reaches the target.
@@ -416,7 +418,7 @@ A cell series is often fitted before a structure is known.
 <!-- api-doc: no-exec — it refines the reader's own patterns -->
 ```python
 result = rx.refine_joint(patterns, lab6, instruments, mode="pawley",
-                         coordinates=coordinates, parametric=[expansion])
+                         coordinates=coordinates, declare=rx.Declaration(parametric=[expansion]))
 ```
 
 `"mccusker_default"` becomes `pawley_default` in that mode, as for a single fit.
