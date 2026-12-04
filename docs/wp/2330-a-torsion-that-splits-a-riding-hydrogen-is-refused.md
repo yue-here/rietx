@@ -1,6 +1,6 @@
 # WP-2330 — a torsion that splits a riding hydrogen from its parent is refused
 
-Milestone: unscheduled · Status: ⬜
+Milestone: unscheduled · Status: 🔄 2026-12-04 — claimed by @yue-here (ghostshift runner)
 Track: What fires, and what stays silent
 Depends on: — (1814 soft: a Z-matrix body's torsions, PR #1665)
 Priority: P2 2026-12-03 — a body torsion that turns a riding hydrogen's parent and not the hydrogen writes a 3.21 Å C–H flagged `calc` in the CIF, and nothing fires (a wrong number nothing flags, on a path few fits run)
