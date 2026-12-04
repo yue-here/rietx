@@ -1,6 +1,6 @@
 # WP-2062 — Pawley is the structure-free default
 
-Milestone: unscheduled · Status: 🔄 2026-12-02 — bug tasks done (PR #1927, then PR #1951); every site moved to Pawley (A2 in PR #1958); the rename and the constants remain
+Milestone: unscheduled · Status: 🔄 2026-12-04 — every site moved to Pawley (A2 in PR #1958); the three constants re-measured (PR #2014), two wait on Yue; the rename and the pseudo-symmetric task remain
 Track: What fires, and what stays silent
 Depends on: 2011 (the indexer's validation, built provisionally as Pawley); 2311 (the unit dependence, its first bug task); 1910 soft (the extinction screen's fits)
 Priority: P2 2026-11-26 — WP-2311 fixed the unit dependence and left decision 0 standing, so its remaining bug tasks come next; A1 already sends every `index_pattern` user through Pawley
@@ -253,6 +253,11 @@ above, which come from lab and synchrotron single-phase patterns
     true cell and 7e-7 on corundum's, and none at 1e-10 (WP-2311 Finding 4).
     It is tier 3 at 1.0 by WP-2011 ruling 3. A relative form needs an anchor
     for a phase with no measured on-data intensity, and the ruling is yours.
+    *(2026-12-04: closed on measurement, settled by Claude. Over nine decades
+    of the floor, in counts and with the pattern scaled to a maximum of 1, no
+    cell, zero or width row moved 0.002 esd and no intensity 0.012 esd. The
+    floor stays absolute at 1.0, and the generality review holds. See the
+    7th session's entry.)*
   - `_pawley_unresolved_diagnostics` (`model/forward.py`) divides each esd by
     max(|I|, 1e-10). In small enough units that floor decides
     `PAWLEY_OVERLAP_UNRESOLVED`. Unmeasured: nothing in WP-2311's probes
@@ -639,8 +644,14 @@ ruling.
 - [ ] The rename (decision 3), in the change that makes Pawley the method,
       with old files opening through `schemas/migrate.py`, and the
       reader-output approval before merge.
-- [ ] Reopen the three tier-3 Pawley constants with the generality review
+- [x] Reopen the three tier-3 Pawley constants with the generality review
       if any site moves that a user reaches without asking for Pawley.
+      *(2026-12-04: all three re-measured and kept. The floor holds; the
+      overlap width and weight came back weak and wait on Yue's approval.)*
+- [ ] A pseudo-symmetric cell fitted by restrained Pawley lands a distortion
+      the data do not support, and nothing at warning level says so (7th
+      session's entry, § Finding). Find the mechanism, then decide what
+      should fire.
 
 ## Acceptance
 
@@ -662,6 +673,207 @@ green, and no ranking or class decision on the acceptance suites lost.
   issue #740, WP-1910, WP-1953 (large Pawley stages), WP-2011.
 
 ## Handover log
+
+### 2026-12-04 (7th session) — the three tier-3 Pawley constants re-measured where users now reach them
+
+Every structure-free fit rietx runs unasked is now Pawley, so the three constants that shape a
+Pawley fit's restraint were measured again on those paths and sent to the generality review.
+`PAWLEY_OFF_DATA_SCALE_FLOOR` holds and is now approved as checked. `PAWLEY_OVERLAP_FWHM_FRAC`
+and `PAWLEY_OVERLAP_LAMBDA` came back weak and wait on Yue (§ Decisions for Yue). No value
+moved, so no pinned number, golden or default moved. One finding needs its own task: a
+pseudo-symmetric cell gets a silent spurious distortion (§ Finding). PR #2014.
+
+*Done.* `9e1923671` (the three audit rows re-measured, the probe
+`docs/wp/2062-probe/tier3_constants.py`), then one commit carrying the judge's requested
+sentences in the rows, the floor's approval, WP-1459's series run at each weight
+(`docs/wp/2062-probe/lambda_series.py`), `docs/practice.md`'s rietx row corrected to equal F²
+(stale since WP-2315), WP-2311's inherited floor question closed, the new task, and this entry.
+
+*Measured* (`[dev]`, darwin/arm64, a shared machine at load 5-45; each fit is the Pawley fit a
+GUI Adopt or typed cell opens: `mode="pawley"`, `plan="mccusker_default"`). Cases: SRM 660c,
+11-BM NAC, NAC's cell redescribed monoclinic (β 90.003°), GSAS-II FAP, CPD corundum, zircon
+and fluorite, PbSO₄ X-ray (Hill 1992), a synthetic P2₁/c with 13 noise seeds.
+- Overlap width (`FWHM_FRAC`; reflections closer than this fraction of a FWHM form a group
+  whose split is restrained). At 0.25, 0.35 and 1.0 against 0.5, every cell, zero and width
+  row moved under 0.31 esd and every lone intensity under 0.22 esd. Group sums moved under
+  1.0 %. The cubic cases hold no group at any value. On the synthetic the cell's rms error
+  against its generating cell was 0.85-1.09 esd at every value. Only exact ties (1e-9) cost
+  more: 1469 residual evaluations and 777 s on the monoclinic NAC cell, against 131 and
+  11-20 s.
+- Restraint weight (`LAMBDA`). From 0.01 to 1 every row moved under 0.27 esd. At 10 a cell
+  row moved up to 0.96 esd, and at 100 up to 3.1. On the synthetic the mean error of a was
+  0.00 esd at 0.1, +0.12 at 1, +0.76 at 10 and +2.36 at 100. Paired seed by seed, a at 1
+  sits 0.12 esd above a at 0.1 in 12 of 13 seeds. WP-1459's warm-started ten-pattern FAP
+  series converged every pattern at 0.01, 0.1, 1 and 10, with the same cell to the printed
+  digit. Its largest off-data intensity was 48, 46, 34 and 9 times the phase median; without
+  the ridge it once reached 1.1e12.
+- Off-data floor (`FLOOR`; the narrowest the ridge on reflections beyond the scan can be).
+  At 1e-6 and 1e3 in counts, and at 1e-6 against 1 with the pattern scaled to a maximum of 1
+  (where 1 binds by 9-160×): no cell, zero or width row moved 0.002 esd, no intensity 0.012
+  esd.
+- The extinction screen on corundum, FAP, PbSO₄, NAC and the synthetic, at every variant of
+  all three: no best class, abstention or top-two order moved. Probe 9 (WP-2011's sweep of
+  the indexer's validation fit) re-run: 2 of 75 variant runs moved a count, none a status.
+- The fast selection on `a4259e445` (`-n auto --dist loadgroup -m "not slow"`, through the
+  suite lock): 16 714 passed, 480 skipped, 31 xfailed, 0 failed, 9 min. This session adds
+  and removes no test. The later review commit changed audit text, the probes and this
+  entry; `tests/test_audit_table.py` and `tests/test_docs_consistency.py` passed on it (85
+  passed, 1 skipped).
+
+*Finding: a silent distortion on a pseudo-symmetric cell.* An indexer can offer NAC's cubic
+cell as a monoclinic one with β 90.003°. WP-2011 called that cell a routine shortlist member.
+Fitted by restrained Pawley at any width 0.25-1.0 and any weight 0.1-10, it lands β
+90.065(4)°, 12-19 esd from the cubic 90°, with a − c at −6.5 esd. Nothing at warning level
+fires; only info codes do. The unrestrained fit lands β 0.4 esd from 90° and fires
+`FLAT_DIRECTION` and `HIGH_CORRELATION`, with a's esd 0.4 Å. Le Bail from the same start, which
+a GUI Adopt ran before this WP, lands β 90.0044(24), 1.9 esd from 90°. Pawley from β 90.000
+lands 89.989(4), −3.1 esd, so the size depends on the start. The mechanism is not found. NAC
+carries an unmodelled CaF₂ impurity, which may matter. No value of either constant removes it,
+so it is a new task above, not a reason to change either constant.
+
+*Generality* (the `generality-review` agent's report, pasted unedited; the rows were then
+edited to carry the sentences it asked for, and the λ series it asked for was run):
+
+**`rietx.model.forward.PAWLEY_OVERLAP_FWHM_FRAC` (0.5)**
+
+**weak.** On ordinary data the evidence for 0.5 over any other value is strong. The row understates its one failing case. On that case, at every value the row keeps, a user who never asked for Pawley gets a cell 14-17 esd from its truth with no warning. Le Bail, which that site (the GUI's Adopt) ran before WP-2062, lands within 2 esd there. (WP-2062 is the work package that moved every structure-free fit rietx runs unasked to Pawley.)
+
+| Question | Author's answer (where) | What I found | Verdict |
+|---|---|---|---|
+| 1. What it decides | "On three default paths: the peak picker's duplicate and unresolved flags, the line screen's testable mask, and since WP-2011 every index_pattern validation … with every structure-free site on Pawley it reaches every fit a GUI Adopt or typed cell opens, every extinction-screen fit and the fit the skill sends an agent to first" (`_audit.py:5136-5148`) | Correct. Reflections whose centres lie within 0.5 of their mean FWHM are grouped (`forward.py:6285`). Each group gets restraint rows that pull its split toward equal F² (`forward.py:4636-4647`). Each group is also a candidate for `PAWLEY_OVERLAP_UNRESOLVED`, an info diagnostic saying "these overlap too strongly to split". That code fires only where a member's relative esd passes `PAWLEY_UNRESOLVED_REL` (`refine.py:11540-11542`). In the extinction screen the value sets how many forbidden lines can be tested. On PbSO₄ that count is 10, 9, 8 and 7 at 0.25, 0.35, 0.5 and 1.0, and the top class's ΔBIC goes −84, −75, −67, −58 (`screen_pbso4.jsonl`). | stated |
+| 2. Kind of ambiguity | none (a constant row carries no `ambiguity`) | How the intensity of an unresolved group splits is Rule 1's third kind, since the data cannot settle it. The package regularises the split and flags it. | consistent |
+| 3. Case against | "at every value 0.25-1.0 that cell's restrained fit lands beta 90.065(4) deg, 14-17 esd from its cubic truth, where exact ties only lands 0.4 esd from it, so the cell's esd there rests on the restraint" (`_audit.py:5131-5135`) | **Practice dissents.** GSAS-II ties only coincidences the lattice forces, plus pairs within 1e-4 in d in its three lowest Laue classes. TOPAS and MAUD restrain nothing. RIETAN-FP's RWID×FWHM equipartition sits in an optional hybrid step. Source: `docs/practice.md:917-960`, the repository's survey; I did not check the programs themselves. **The failing case is real**, and `fit_nac_pseudo.jsonl` bears out its numbers. The row leaves out three things. (a) At 0.25, 0.5 and 1.0 the only codes are `PAWLEY_OVERLAP_UNRESOLVED` (info, 114-258 groups), `PAWLEY_OFF_DATA_RIDGED` and `CAPILLARY_OFFSET_UNAVAILABLE`, so nothing at warning level fires. With exact ties only, `FLAT_DIRECTION` fires (a warning: a parameter combination the data do not determine), and so does `HIGH_CORRELATION`. The restraint therefore makes an undetermined β look determined. (b) Le Bail on the same cell lands β 90.0044(24), 1.9 esd from 90°, and a 1.6 esd from the cubic fit's 10.2512 Å (`pseudo_lebail.log` line 1). The restrained Pawley fit's a sits 3.5 esd off. On this case, the move from Le Bail to Pawley put the cell further from its reference. (c) From β = 90.000 instead of 90.003, the shipped values land β 89.989(4), −3.1 esd (line 2). The 14-17 esd therefore depends on the start too. No value of this constant is shown to fix the case. WP-2011 called this cell "a routine shortlist member". | real. The failure is stated, but not that it is silent or that the replaced method got it right. |
+| 4. Case for | "every cell, zero and width row stays within 0.31 esd of 0.5's, every lone intensity within 0.22 esd, and the 0.5 groups' summed intensity within 1.0 % … the cell's rms error against its generating cell is 0.85-1.09 esd at every value … The extinction screen … keeps every best class, abstention and top-two order … Computed: two equal-width peaks 0.5 FWHM apart have amplitude correlation 0.71 (Gaussian) to 0.80 (Lorentzian)" (`_audit.py:5119-5130`) | Borne out where I checked. I compared exact-ties-only and 1.0 against 0.5 on the FAP, corundum, zircon and PbSO₄ cells, and on the corundum and zircon widths. Every row I checked moved under 0.11 esd. Recomputed from `fit_mono*.jsonl` over the 13 seeds, the mean error of a against the generating cell is −0.02 esd with no grouping and +0.12 at 0.5. The correlations follow from the line shapes: exp(−ln2/2) = 0.707 for two Gaussians and 1/(1 + 0.5²) = 0.80 for two Lorentzians. That places the cut where two equal peaks' amplitudes correlate at 0.7-0.8; it does not derive the cut. Of the five screens, three name a class and two abstain (FAP, PbSO₄) at every value. Cost: exact ties only took 777 s on the pseudo cell, against 11-20 s. | strong on ordinary data |
+| 5. Tier | tier 3, "kept at 0.5 (WP-2062, 2026-12-04)" (`_audit.py:5147-5148`) | Tier 3 is right. Near-overlap rules in practice run from none (TOPAS, MAUD), through GSAS-II's 1e-4 in d, to RIETAN-FP's optional RWID (0.35 in its template, 0.05 in a worked example). FullProf clusters at 1.0 FWHM in its output only (`practice.md:919-923`). None restrains at a FWHM fraction by default. Le Bail (2005, p.321) treats reflections nearer than about 0.5 FWHM as discardable for direct methods (`practice.md:942`). The row does not cite this. It is a statement, not a test, so it would not move the tier. No test pins the value's inertness; `tests/` names it only in a comment (`test_peak_picking.py:1075`). Aside: `practice.md:919`'s rietx row still says "toward equal peak intensity". Since WP-2315 the target is equal F². | tier 3 holds |
+| 6. Families and reference | "on the floor row's nine cases bar the monoclinic NAC cell" (`_audit.py:5118`) | The three cubic cases (SRM 660c, 11-BM NAC, CPD fluorite) hold no group at any value, so they cannot test this constant. Groups exist on GSAS-II's FAP (lab), the CPD round robin (corundum and zircon: one instrument, two materials, two symmetries), PbSO₄ X-ray (Hill 1992) and rietx's synthetic P2₁/c. That is three real families, at the bar. **References.** The real cases are compared with the 0.5 fit itself. That shows insensitivity and validates nothing. The synthetic has its generating cell, a known truth, but it comes from rietx's own generator. The failing case's reference is the cubic symmetry. **Development data:** none given. All five real families are long-used acceptance data, so they are development data. The picker paths remain unswept, as at WP-2011, which the maintainer ruled on then. | passes at the bar. Development-data status is missing. |
+| 7. What records that it fired | none given | `PAWLEY_OVERLAP_UNRESOLVED` names a group only where a member's esd is large. A group that was restrained but whose members came out well determined is recorded nowhere in the result. On the picker, each peak carries its `duplicate_line` and `unresolved_shoulder` flags. In the screen, each class carries its count of testable lines. | partly recorded |
+| 8. Approval route | `approved="2026-10-28"` (maintainer) | It sets the threshold of an automatic action: which reflections get the restraint, and on the picker which components leave the line list. It goes to the maintainer whatever my verdict. `approved_by` stays `"maintainer"`. | to the maintainer |
+
+What would change the verdict: the failing-case sentence stating that no warning fires at 0.25-1.0, that Le Bail lands 1.9 esd there, and that the result depends on the start; or a pseudo-symmetric cell on which some value in 0.25-1.0 either warns or lands within 3 esd of its truth.
+
+**`rietx.model.forward.PAWLEY_OVERLAP_LAMBDA` (1.0)**
+
+**weak.** The evidence against values of 10 and above is strong. The row gives no reason for 1.0 over 0.1, and the author's own runs hold two readings where 0.1 does better. λ is the weight of the restraint toward an equal split, and of the off-data ridge (a penalty that pulls toward zero the intensities of reflections centred beyond the scan's end).
+
+| Question | Author's answer (where) | What I found | Verdict |
+|---|---|---|---|
+| 1. What it decides | "the weight acts only on directions the data do not constrain (an overlapped group's split, and the off-data ridge toward zero)" (`_audit.py:5172-5174`) | Correct (`forward.py:4646, 4652`). It also sets the split's esd, about s/√λ, and through that how many groups `PAWLEY_OVERLAP_UNRESOLVED` names. On the synthetic the flagged reflections number 63, 63, 33 and 10 at λ 0.1, 1, 10 and 100. On FAP the flagged groups fall from 4 to 1 at λ 100. | stated |
+| 2. Kind of ambiguity | none (constant row) | As for item 1: a regulariser on a split the data cannot settle. | consistent |
+| 3. Case against | "on 11-BM NAC's cell redescribed monoclinic every value 0.1-10 lands beta 90.05-90.07 deg, 12-19 esd from the cubic truth, where the unrestrained fit lands 0.4 esd from it with a's esd 0.4 A against 9e-4" (`_audit.py:5168-5171`) | No surveyed program applies a soft equal-split weight by default. Pawley's (1981) "slack constraints" are known here only through Le Bail (2005) (`practice.md:933`). The raw output adds three readings. **Warning.** On the pseudo cell at λ 0.1, `FLAT_DIRECTION` (warning) and `HIGH_CORRELATION` fire. At 1 and 10 neither does (`fit_nac_pseudo.jsonl` lines 1, 6, 7). **Bias.** Paired seed by seed, a at λ 1 sits +0.12 esd above a at λ 0.1, in 12 of 13 seeds (my computation from `fit_mono*.jsonl`). So the pull toward the equal split that biases a at 10 and 100 is already present at 1, at about a tenth of an esd. **Cost.** On the pseudo cell the fit took 96 Jacobians at 0.1, 131 at 1 and 227 at 10. The row quotes no cost, although WP-2011's review asked for one. | real. The row omits that 0.1 warns where 1 is silent. |
+| 4. Case for | "between 0.01 and 1 every cell, zero and width row moves by at most 0.27 esd … 10 biases a by +0.76 esd on average and 100 by +2.36 … 1.0 is the largest value measured that leaves the cell where the data put it" (`_audit.py:5159-5165`, `5179-5181`) | My recomputation matches the 0.76 and 2.36. The mean error of a against the truth is 0.00 esd at 0.1 and +0.12 at 1. At λ 100, PbSO₄'s c moves 1.9 esd and Rwp goes 0.0809 → 0.0835. The upper limit is well placed. Against going toward 0 stands WP-1459's failure without a ridge: one intensity reached 1.45e8 against a median of 81. A λ of 0.1 widens the ridge by √10, about 3.2×, and was not run on the warm-started series where that failure appeared. That is the one unmeasured reason to prefer 1 over 0.1, and the row does not give it. | strong against ≥10. **None given** for 1 over 0.1. |
+| 5. Tier | tier 3 (`_audit.py:5150`) | No tier-2 source found. No test pins the value. | tier 3 holds |
+| 6. Families and reference | "the nine cases PAWLEY_OFF_DATA_SCALE_FLOOR's row names" (`_audit.py:5157-5158`) | λ acts only where groups or off-data reflections exist. The real families are FAP, CPD and PbSO₄, plus NAC through its off-data ridge. They show insensitivity only. The claim that λ "leaves the cell where the data put it" rests on the one reference that is a truth: rietx's synthetic P2₁/c, one family and development data. **Development data:** none given. | three real families for insensitivity. One synthetic family for bias. |
+| 7. What records that it fired | none given | Nothing records λ. Its effect shows only in the esds and in how many groups `PAWLEY_OVERLAP_UNRESOLVED` names. | not recorded |
+| 8. Approval route | `approved="2026-10-28"` (maintainer) | It is not a threshold. It is the strength of an action applied wherever a group or an off-data reflection exists, so by the letter a `holds` could be recorded `"checked"`. It does move whether a warning fires: `FLAT_DIRECTION` on the pseudo cell. My verdict is `weak`, so it goes to the maintainer in any case. | to the maintainer |
+
+What would change the verdict: the row weighing 0.1 against 1.0 on the readings where they differ (the paired bias, `FLAT_DIRECTION` on the pseudo cell, the Jacobian counts) and running WP-1459's warm-started FAP series at 0.1. Either 0.1 failing that series, or a stated reason to prefer the larger weight, would make it `holds`.
+
+**`rietx.model.forward.PAWLEY_OFF_DATA_SCALE_FLOOR` (1.0)**
+
+**holds.** The evidence for keeping 1.0 is stronger. Over nine decades, binding by up to 160×, it moved no cell, zero or width by 0.002 esd. The only numbers it sets are ones the package already tells the user not to use.
+
+| Question | Author's answer (where) | What I found | Verdict |
+|---|---|---|---|
+| 1. What it decides | "the off-data ridge is as wide as the phase's largest on-data intensity; the floor of 1 … binds only where that intensity is under 1 or absent" (`_audit.py:5072-5074`) | Correct (`forward.py:4649`). The floor is the narrowest the ridge can be, in the pattern's own intensity units. Where it binds, it sets the ridged intensities and their esds. `PAWLEY_OFF_DATA_RIDGED` tells the user "Do not export or use these intensities" (`refine.py:11591`). | stated |
+| 2. Kind of ambiguity | none (constant row) | Holding the ridge at all is Rule 1's first kind: no refiner wants an intensity beyond the data running to 1e8. The floor's value is rietx's own. | consistent |
+| 3. Case against | "Failing case: none found; a phase with no on-data reflection at all, where the floor is the whole ridge, is not measured" (`_audit.py:5095-5096`) | A unit dependence remains by construction, since the number is in counts. WP-2311 (the work package that traced the old unit dependence to a start) left a "For Yue" question in WP-2062 § Inherited, line 251: should the floor be relative? The new runs give that question's stakes, and they are none on any quoted number. No surveyed program has an off-data ridge (`practice.md`). The unmeasured case is named. | by construction only. No measured harm. |
+| 4. Case for | "the floor at 1e-6 and 1e3 on the counts (1e3 binds wherever the largest on-data intensity is 48-353, six of the nine) and at 1e-6 against 1 with pattern and sigma divided by the maximum (the ridge's scale 0.006-0.11, so 1 binds by 9-160x) moved every cell, zero and width row by under 0.002 esd and every intensity by under 0.012 esd" (`_audit.py:5087-5092`) | The raw output agrees. The largest on-data intensities are 48 (synthetic), 76 (corundum), 257 (PbSO₄) and 292 (FAP). Scaled, they fall to 0.053-0.094. On FAP and corundum, the floor at 1e3 changes the cell in the twelfth figure. The screens and probe 9 (WP-2011's sweep of the indexer's validation fit) did not move. The one change, zircon's unmatched count, is the picker finding 79 peaks against 78, as WP-2311 found. | strong |
+| 5. Tier | tier 3 (`_audit.py:5071`) | No program default or citation exists. It is inert enough that an invariance test could place it in the answer-invariant class. No such test exists, so tier 3 stands. | tier 3 holds |
+| 6. Families and reference | the nine cases (`_audit.py:5085-5087`) | Off-data reflections exist in 7 of the 9; SRM 660c and fluorite have none. The floor can therefore act on 11-BM NAC (APS synchrotron), FAP (GSAS-II lab), CPD (corundum, zircon) and PbSO₄ (Hill 1992), plus the synthetic. That makes four real families, differing in instrument, intensity scale and range end, which are what the floor depends on. The reference is the shipped fit, so the runs show insensitivity; no independent reference is involved, since the numbers it moves are flagged not to use. **Development data:** none given; all four are. | passes |
+| 7. What records that it fired | none given | `PAWLEY_OFF_DATA_RIDGED` names the ridged reflections. Nothing says whether the floor bound. | partly recorded |
+| 8. Approval route | `approved="2026-10-28"` (maintainer) | It sets no threshold of a warning or an action. The ridge acts on every off-data reflection whatever the floor, and `PAWLEY_OFF_DATA_RIDGED` fires whenever such reflections exist. This `holds` may be recorded as `approved_by="checked"` with `approved="2026-12-04"`. One loose end: WP-2062 § Inherited still carries WP-2311's "For Yue" question on this constant's form. The WP should either record that item as settled on this measurement, or leave the item with the maintainer. | may be `checked` |
+
+What would change the verdict: a real pattern in units small enough that the floor binds by 1e4× or more, or a phase with no reflection centred on the data, where status, a cell or the ridged intensities move.
+
+*Review* (`/code-review high`). Fixed: the cost figures are residual evaluations, not
+Jacobians, in the rows and this entry; the series probe paired each pattern with its
+`Refinement` by list position, so it now keys them by the hook's index and counts the calls.
+Re-run, the hook fired once per pattern and every number above held. The overlap width's
+grounds no longer read as a 2026-12-04 approval. The probe's `scaled` docstring names the
+background start it leaves in counts. The weight brief cites Rule 2's test for moved pins in
+place of an ad hoc bar. The floor row counts six of the seven cases with off-data
+reflections. Its 9-160× is right: the judge's 0.053-0.094 left out NAC (0.0063) and
+corundum (0.11).
+
+*Settled by Claude.*
+- `PAWLEY_OFF_DATA_SCALE_FLOOR` is approved `"checked"` on 2026-12-04, on the judge's `holds`.
+  The audit table's rule allows it, since the floor sets no warning's or action's threshold.
+  The alternative was to leave the 2026-10-28 maintainer approval and send it to Yue.
+- WP-2311's inherited question (should the floor be relative?) is closed on the measurement
+  above. Nine decades of the floor moved no quoted number, so a relative form would change
+  nothing a user reads. The alternative was to leave the question with Yue.
+- The judge was not dispatched a second time. The row edits add exactly the sentences it named
+  as what would change its verdict, and the λ series it asked for. The alternative was a
+  second blind review of the edited rows. The pasted `weak` on the overlap width predates
+  those sentences.
+- A blind `decision-check` (general-purpose Opus following `.claude/agents/decision-check.md`)
+  weighed these four calls from their evidence and options. It picked the same option on
+  each: three clear calls or leans to settle, the task filing a lean.
+- The pseudo-symmetric finding is a task in this WP, not a new WP. It came from this WP's
+  switch of the Adopt site from Le Bail to Pawley.
+
+*Decisions for Yue.* Two items need a judgement. The overlap weight gets the full brief.
+
+**1. The overlap weight: keep 1.0, or lower it to 0.1.**
+
+*The decision.* Whether `PAWLEY_OVERLAP_LAMBDA` stays at 1.0 or becomes 0.1. It comes to you
+because it changes a default for every Pawley fit, which is now every structure-free fit rietx
+runs, and because the generality review returned `weak`.
+
+*Why it matters.* In a Pawley fit each reflection's intensity is its own parameter. Where two
+reflections sit closer than half a FWHM, the data fix their summed intensity but barely their
+split. rietx adds one soft penalty row per such group, pulling the split toward equal F², and
+leaves the sum free. λ is that penalty's weight. The same weight pulls toward zero the
+intensities of reflections centred beyond the end of the scan (the off-data ridge), which
+otherwise ran to 1e12 in WP-1459. A stronger weight pulls harder toward the equal split, and
+that pull leaks into the cell. A user of the default fit would see a cell a tenth of an esd
+off at 1, and on a pseudo-symmetric cell no warning at 1 where 0.1 gives one. Importance:
+minor.
+
+*Aim.* Accuracy of the cell a structure-free fit reports, and an honest warning when the data
+cannot determine it, for anyone who clicks Adopt or types a cell.
+
+*Options.* Dropped: 0.01, which gains nothing measured over 0.1 and loosens the ridge 10×; and
+10 or more, which biases the cell by 0.76 esd and up.
+- *Keep 1.0.* Nothing changes. Costs a +0.12 esd pull on a (12 of 13 seeds, synthetic only)
+  and the silent pseudo-symmetric case. Measured.
+- *Lower to 0.1.* Removes that pull (mean error 0.00 esd). On the pseudo-symmetric NAC cell
+  `FLAT_DIRECTION` and `HIGH_CORRELATION` fire, in 96 residual evaluations against 131. The ridge is
+  3.2× looser. On WP-1459's series every pattern still converged, with off-data intensities
+  at most 46× the median against 34× at 1. Every pinned Pawley number with an overlap group
+  moves slightly. A weight changes the model, so each moved pin must pass Rule 2's test: no
+  further from its reference value than before. Reversible. Measured, except the golden
+  moves, which are not run.
+
+*Practice.* From `docs/practice.md`'s survey (2026-11-27), not re-checked: no surveyed program
+applies a soft equal-split restraint by default. GSAS-II ties only pairs within 1e-4 in d, and
+only in the three lowest Laue classes. TOPAS and MAUD restrain nothing. RIETAN-FP's
+equipartition is an optional step. Pawley (1981) introduced "slack constraints", but this
+machine holds the paper only through Le Bail (2005). Practice therefore leans toward a weaker
+restraint. Both options depart from it.
+
+*Recommendation.* Lean 0.1. The crux is whether a looser off-data ridge risks a runaway that a
+0.12 esd pull and a missing warning are worth preventing. The one case built to show a runaway
+converged at 0.1, so the crux falls toward 0.1. What would flip it: 0.1 failing a real series
+with off-data reflections, or a golden moving further from its reference value.
+
+**2. Re-approve the overlap width at 0.5.** It sets the threshold of an automatic action
+(which reflections get the restraint), so its approval is yours whatever the review said. The
+review's `weak` was about the row understating the pseudo-symmetric failure, and the row now
+states it. No value from 0.25 to 1.0 moved a quoted number on ordinary data, and none fixes
+the failure. Exact ties only cost 70× the time there. Recommendation: keep 0.5, clear call.
+
+Also: Pawley (1981), *J. Appl. Cryst.* **14**, 357-361, is not held. With it the row could
+cite what the original method weighted, instead of Le Bail's account of it.
+
+*Next*, in order:
+1. Yue's rulings on the two items above. A ruling for 0.1 is a one-line value change plus
+   re-pinned goldens.
+2. The rename (decision 3). Its footprint is in the 5th session's entry, unchanged.
+3. The pseudo-symmetric task: does the restraint row mask the flat direction that the
+   unrestrained fit reports, and does the CaF₂ impurity drive the distortion? Then decide what
+   should fire.
+4. Optional, from the 6th session: measure the prefit without its background seed.
 
 ### 2026-12-02 (6th session) — site A2's prefit fits Pawley, as ruled
 
