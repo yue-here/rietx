@@ -1,6 +1,6 @@
 # WP-1419 — a child structure refined on its mode amplitudes
 
-Milestone: magnetic · Status: 🔄 2026-10-30 — C1's mode basis (PR #950) and C2's `distortion_candidates` (PR #996) landed from outside, on C0a #842 and C0b #889, with #1002's `primary` fix (PR #1022); task 2 is next; chunk 4's first half (`RefinementResult.distortion_totals`) merged from outside as PR #1238 (`4a93e858`); `distortion_candidates` states a centred parent's children instead of raising, from outside as PR #1275 (`c1bc1975`, #1247); #996's follow-ups (refusals beside the answer) merged as PR #1135 (`f2ca3bc9`); C3a's mode-amplitude block merged as PR #1107 (`e016f187`); C2's derived cell (`Phase.parent_cell`) merged from outside as PR #1108 through #1528 (`8764de9e`), 2026-11-10; the candidate route (3b) remains
+Milestone: magnetic · Status: 🔄 2026-12-03 — C1's mode basis (PR #950) and C2's `distortion_candidates` (PR #996) landed from outside, on C0a #842 and C0b #889, with #1002's `primary` fix (PR #1022); task 2 is next; chunk 4's first half (`RefinementResult.distortion_totals`) merged from outside as PR #1238 (`4a93e858`); `distortion_candidates` states a centred parent's children instead of raising, from outside as PR #1275 (`c1bc1975`, #1247); #996's follow-ups (refusals beside the answer) merged as PR #1135 (`f2ca3bc9`); C3a's mode-amplitude block merged as PR #1107 (`e016f187`); C2's derived cell (`Phase.parent_cell`) merged from outside as PR #1108 through #1528 (`8764de9e`), 2026-11-10; C3b's candidate route merged from outside as PR #1533 (`2545fdfd2`), 2026-12-03; C4b (the verdict) remains
 Depends on: 1418 (the mode vectors: irreps, projection, isotropy subgroups);
 1327 soft (the operator-list phase both would share)
 Priority: P3 2026-09-23 — waits on 1418's mode vectors; P2 when they land
@@ -709,6 +709,29 @@ every shipped fixture are bit-identical.
   `operator-list-basis`, as a reference implementation only.
 
 ## Handover log
+
+- **2026-12-03** — C3b merged from outside as PR #1533 (merge commit `2545fdfd2`)
+  after seven review rounds. A child can now be stated straight from one of
+  `distortion_candidates`' entries. Every displacive statement now states its cell through
+  its parent's (`Phase.parent_cell`), and its Γ strains start held.
+  This closes chunk 3. C4b, the verdict half of chunk 4, is what remains; its 2026-10-31
+  note says what it waits on. No task in the checklist names the candidate route, so none
+  is ticked.
+  - *Gates* run by the merging shift (a `[dev]` venv, macOS arm64, Python 3.12). Fast
+    suite: 16 656 passed, 480 skipped, 31 xfailed, 0 failed. Full suite: 17 633 passed,
+    491 skipped, 49 xfailed, 1 xpassed, 0 failed.
+  - *Open for Mike*, from round 7. None held the merge.
+    1. In `docs/contracts/schema.md` the merge put #1533's two `Also in 0.63` notes
+       before `main`'s. The house order puts `main`'s first. Nothing reads the order, so
+       the fix can ride with his next PR that touches the file.
+    2. When no reset row has a carrier, `CHILD_VARY_RESET`'s suggestion repeats the
+       message's "fixed by the child's group" clause and gives no step to take. That
+       branch should return `suggestion=None`.
+    3. Round 1's follow-up 4, a public inverse of `metric.child_metric`, stays his, as
+       scheduled.
+  - *Unblocked*: the 2026-11-28 item under `### Inherited` (the mirror-well Δχ², #1829)
+    waited on #1533 merging. Its shape, placement and threshold are Mike's.
+  - *Next*: items 1 and 2 with Mike's next PR here; then C4b.
 
 - **2026-11-24** — repair, by a ghostshift runner, PR #1817. The session-start hook
   flagged this WP because a `WP-1419:` commit of 2026-11-21 was newer than the last entry

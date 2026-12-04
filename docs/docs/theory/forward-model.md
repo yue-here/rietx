@@ -194,14 +194,15 @@ leave the group's sum to the data and weigh only its split, whose esd is then of
 order $s_g$: the group intensity itself, or more for a group under the floor. An unresolved split is reported at ≈100 %
 uncertainty, where a bare pseudo-inverse of a singular $J^\top J$ would report a
 spuriously tight one. Such groups come back flagged `PAWLEY_OVERLAP_UNRESOLVED`.
-The floor $\rho\, s_p$ is relative to the phase, never a number of counts. The
-seed partitions $\max(y_\text{obs} - y_\text{bkg}, 0)$, so a declared
-background above the data empties whole groups. With an absolute floor of
-$10^{-10}$ their rows weighed $5\times10^{9}$. Column equilibration then put the
-group's sum out of the trust region's reach, so the fit kept the seed's empty
-groups (WP-2311). Where the seed empties a phase entirely, so that its every
-on-data intensity sits on the partition's floor, no intensity is left to
-scale against. That phase gets no group rows for the stage: its splits are flat
+The floor $\rho\, s_p$ is relative to the phase, never a number of counts.
+Every intensity starts flat at the pattern's median count, and a later stage
+carries the last solve's (WP-2062). Until then a Le Bail seed partitioned
+$\max(y_\text{obs} - y_\text{bkg}, 0)$, so a declared background above the
+data emptied whole groups. With an absolute floor of $10^{-10}$ their rows
+weighed $5\times10^{9}$. Column equilibration then put the group's sum out of
+the trust region's reach, so the fit kept the seed's empty groups (WP-2311).
+Where a phase's every on-data intensity sits on that floor, no
+intensity is left to scale against. That phase gets no group rows for the stage: its splits are flat
 directions the damped step leaves alone, and the next stage builds the rows
 from what this one measured.
 
@@ -228,6 +229,30 @@ $10^{12}$, and TRF's step test, which is relative to $\lVert x\rVert$, ended
 warm refits early (WP-1459). The result names the ridged reflections, one
 `PAWLEY_OFF_DATA_RIDGED` diagnostic per phase, because their intensities are
 the ridge's and not the data's.
+
+### A Pawley phase beside Rietveld phases
+
+In a Rietveld fit, a phase with `Phase.intensities = "pawley"` takes its
+intensities from the block above, and every other phase takes them from its
+structure {cite}`pawley1981`. With $\mathcal R$ the phases fitted from a
+structure and $\mathcal P$ the Pawley phases, the calculated pattern is
+
+```{math}
+:label: fm-pawley-mixed
+
+y_i \;=\; b_i \;+\; \sum_{p \in \mathcal R} S_p \sum_{k} m_k \lvert F_k\rvert^2
+ L_k\, \Omega_{ik} \;+\; \sum_{p \in \mathcal P} \sum_{k} I_k\, \Omega_{ik},
+```
+
+{source}`rietx.model.forward.CompiledModel.phase_peaks`
+
+where $L_k$ collects the Lorentz-polarisation, absorption and extinction
+factors and the line weight, and $\Omega_{ik}$ is the profile. The block holds
+the Pawley phases' columns alone. A Pawley phase's atoms, scale and texture
+are fixed, because its $I_k$ absorb them. Its intensities start flat, as a
+Pawley fit's do. It has no weight fraction,
+since no structure gives its $Z M V$, so the other fractions are relative
+among the phases in $\mathcal R$ {cite}`hill1987`.
 
 ## Peak equations
 

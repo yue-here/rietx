@@ -1,8 +1,7 @@
 # WP-2211 — the History table: Compare on the pattern, Restore as pending edits
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-01 — questions 6 and 7 ruled (a details pane that collapses in a narrow window; the diff in a pane); building rows 155 and 158 next, the practice check on question 7 awaiting the maintainer
+Milestone: gui-overhaul · Status: ✅ 2026-12-03 — closed: History at `/next`, with Compare, Restore, a details pane and a value diff (PRs #1772, #1964)
 Depends on: 2214 (the rebuild's plan: it builds on piece R1's bottom panel)
-Priority: P2 2026-11-17 — was P3: R1's bottom panel landed with WP-2215 (#1534), so nothing blocks it; a feature the open milestone was opened for
 
 ## Goal
 
@@ -143,7 +142,34 @@ prototype with the changed region boxed, on a private page.
   The list and the plot stay in view. Replacing the list (B) and a floating window (C) were the
   other options. Yue's note: "A seems good. can we check against best practice, e.g. vs code's
   multi panel approach with the terminal etc, also any other popular eg IDEs?" The check is
-  § Questions 6 and 7, question 7's practice brief, awaiting Yue.
+  § Questions 6 and 7, question 7's practice brief.
+- **Question 7's practice check, 2026-12-01, the maintainer: go, keep A, and below a width the
+  diff replaces the list** (ruled by Yue 2026-12-01 (chat), after the check below). The width
+  is drawn with question 6's collapse. Keeping A at every width was the other option. Grounds:
+  the two sources that say what a narrow window does, Material's list-detail layout and
+  VS Code's diff editor, both give up the side-by-side layout there.
+- **The maintainer's look at PR #1964, 2026-12-02**, after seeing the pictures:
+  - On the type: "the mixture of fonts and emphasis in the details panel is chaotic and makes it
+    hard to parse. The History panel also seems to have too many fonts. For example, there's a
+    monospace font for the checkout name, and then the compare and restore buttons seem to have
+    different fonts to the checkout title."
+  - On width: "You also need to enforce minimum widths, because at 1000 px, the left panel is
+    completely pointless. It should either be collapsed or limited to a certain size." The left
+    panel is the History list beside the diff in the 1000 px picture.
+  - A general ruling the same day: "We should strive for consistency on font sizes."
+  - Seen by Yue 2026-12-02 without comment, so kept: the diff header's node picker, Compare
+    values… first on the node's menu, × returning to the compared node's details, and the accent
+    bar on the shown row.
+  - Built in the same PR. Every text in the tab is at the words' size. Names (a node's id, a tag)
+    are words in the text face, and mono is kept for numbers that line up and for the call a
+    person copies. One emphasis device per level: the heading's weight, the muted ink for what is
+    secondary, a state colour for a diagnostic's level. The list keeps the width its rows need;
+    below it the diff takes the list's place and the details fold away. Pictures and the open
+    choices: `2211-screenshots/README.md` § What to decide.
+- **The maintainer's look at the four pictures, 2026-12-03** (relayed by the shift lead):
+  "#1964 and #1967 look fine." Every lean on `2211-screenshots/README.md` § What to decide
+  stands, item 4's open part included: below the width the details pane needs, the folded pane
+  leaves nothing on screen. A control that brings it back over the list was the other option.
 
 ### Measured: questions 3 and 4 (2026-11-22)
 
@@ -282,7 +308,7 @@ and the list in view. A keeps both. B hides the list and C covers the plot. If q
 B, one pane holds both views and × on the diff returns to the node's details. If losing 640 px
 in a narrow window matters more, B is the choice that never takes width.
 
-**Question 7's practice check (awaiting Yue; practice survey 2026-12-01).** Yue ruled A and
+**Question 7's practice check (ruled 2026-12-01; practice survey 2026-12-01).** Yue ruled A and
 asked how it compares with VS Code's panels and other IDEs. The rows and their sources are in
 `docs/practice.md` § Where a comparison opens beside a list.
 
@@ -340,8 +366,6 @@ window should keep the list and drop the plot instead.
 
 Nothing here reads the data or decides for a fit, so no row joins `rietx._audit`.
 
-### Inherited
-
 ## Non-goals
 
 - Console lines tagged by kind and the console exported as a script: WP-2212.
@@ -375,22 +399,38 @@ Nothing here reads the data or decides for a fit, so no row joins `rietx._audit`
   ("unchanged until the swap"). The maintainer placed the chapter's History rewrite at the
   swap, 2026-11-22 (§ Rulings, the look's item 5).
 - [x] Skill: none. The GUI is a human surface, and an agent drives the python API.
-- [ ] WP-2214's inventory row 158: the diff panel (filter, metrics, ranked paths; WP-1217),
+- [x] WP-2214's inventory row 158: the diff panel (filter, metrics, ranked paths; WP-1217),
   opened by Compare values… on a node's menu. Where it opens is a placement the prototype
   never drew, so it goes to the maintainer as drawn options first. Added 2026-11-22: R5 owns
   rows 152-173, and this WP's tasks predate the inventory.
   Drawn 2026-11-23 as three options (§ Questions 6 and 7, question 7). Ruled 2026-12-01: A, a
-  pane at the tab's right (§ Rulings). The practice check Yue asked for is written; build A
-  unless his answer to it changes the placement.
-- [ ] WP-2214's inventory row 155: a node's details (its diagnostics, notes and action) in the
+  pane at the tab's right (§ Rulings). The practice check was ruled 2026-12-01: build A, and
+  below a width the diff replaces the list (the collapse task below).
+  Built 2026-12-02 as ruled: Compare values… heads the node's menu and swaps the details pane
+  for the diff at 640 px; × returns to that node's details. The header's picker sets the other
+  node, the current one by default, so any two nodes compare as today's panel allows. Vitest
+  and a browser case (`test_the_history_panes_hold_their_widths_and_move_no_row`).
+- [x] WP-2214's inventory row 155: a node's details (its diagnostics, notes and action) in the
   row's disclosure. Same origin and the same placement question as row 158.
   Drawn 2026-11-23 as three options (§ Questions 6 and 7, question 6). Ruled 2026-12-01: B, a
   details pane at the tab's right (§ Rulings).
-- [ ] The details pane collapses when the window narrows below a width, as Yue asked on
+  Built 2026-12-02 as ruled, in both views: the pane shows the current node until a row is
+  clicked (or Enter on a focused row), and the shown row carries the accent bar. Below a width
+  the list scrolls sideways beside the pane until the collapse task lands. Vitest and the
+  layout browser sweep (a row's click moves no place).
+- [x] The details pane collapses when the window narrows below a width, as Yue asked on
   2026-12-01 ("like many other apps"). Draw the width and the collapsed state, whole window with
   the region boxed, and bring them to the maintainer before building. Question 7's diff pane
-  takes the same collapse, falling back to replacing the list if Yue accepts the practice
-  brief's recommendation.
+  takes the same width: below it the diff replaces the list, as ruled 2026-12-01 (§ Rulings).
+  Draw that state in the same set.
+  Built 2026-12-02 after the maintainer's look asked for minimum widths (§ Rulings): the list
+  keeps the width its rows take, measured off the rows drawn (`next/history.ts:paneSpot`). Below
+  the list's floor plus a pane's width the diff takes the list's place and the details fold
+  away, leaving nothing on screen. What the folded details leave is open for his look.
+- [x] The type in both panes and the list, after the maintainer's look of 2026-12-02: one face
+  for words, mono for numbers and the call, the words' size throughout, one emphasis device per
+  level. The class guard in `next/style.test.ts`: no component may add a family, an italic or a
+  weight beyond its count on 2026-12-02.
 
 ## Acceptance
 
@@ -412,6 +452,107 @@ The browser files skip in CI (no playwright there), so the PR quotes their local
   panel), WP-2209 (edit recovery).
 
 ## Handover log
+
+- **2026-12-03** — closed in PR #2003 (branch `close-gui-wps-2026-12-03`), by a ghostshift
+  close-only runner. The History tab at `/next` is done. A person can draw any node's curve on
+  the Pattern graph and restore its values as pending edits. A details pane says why the node's
+  step ended, and a diff pane lists the values that differ between two nodes. The maintainer
+  accepted the last four pictures on 2026-12-03, so every lean stands (§ Rulings). Nothing in
+  this WP waits on anyone.
+  - *Done*: checked that every task is ticked and that PRs #1772 and #1964 merged
+    (`gh pr view`). Recorded the look of 2026-12-03 in § Rulings. Status set to ✅; the Priority
+    line and the empty `### Inherited` heading deleted; the narrative moved to the v1.14 record.
+    The 2026-12-02 entry's follow-up list (the type in the other `/next` panes) had no owner. No
+    open WP holds it, so it joins `docs/milestones/gui-overhaul.md` § Owed to the port.
+  - *Measured*: nothing; the close changes docs only.
+
+  Next: none in this WP. The other panes' type waits in the gui-overhaul record's owed list.
+
+- **2026-12-03** (PR #1964, after the maintainer's look of 2026-12-02) — The History tab now
+  reads in one voice. Names are words, numbers line up in mono, the call a person copies is the
+  only other mono text, and everything is at the words' size. A narrow window no longer squeezes
+  the list: it keeps the width its rows need, and below that the diff takes its place and the
+  details fold away. Four pictures wait on the maintainer's look in `2211-screenshots/README.md`
+  § What to decide; none blocks the merge.
+  *Done*: § Rulings records the look's words and the general ruling on font sizes. In
+  `next/History.svelte` the node id, tags, the diff header, its picker and its filter are in the
+  text face; Compare, Restore and × take the `.ib.words` variant at the words' size; "current",
+  tags and notes share the muted ink; column heads keep the muted ink at the words' weight; the
+  details pane's heading is the step name in `h3`, with the id and "current" moved into the line
+  of facts; a diagnostic's code is a word in its level's colour. `next/history.ts:paneSpot` and
+  `DETAILS_W`/`DIFF_W` state the width rule once; the list's floor is read off the rows drawn.
+  The class guard is in `next/style.test.ts` (a shrink-only count per component of declared
+  families, italics and weights; History went from 4 to 0, and the pre-fix file fails it); its
+  line is in `gui/STYLE.md` § Checks. A browser case checks the 1000 px window.
+  *Measured* (macOS arm64, `[dev]` venv on Python 3.12 plus playwright, the `fap` tree of the
+  README, light theme at 1440 px; a combination is one family, size, weight, style, ink and case):
+  the Graph list drew 6 combinations at 2 sizes, now 4 at 1; the Table list 8 at 2, now 5 at 1;
+  the details pane 5 at 1 (13 px), now 4 at 1 (14 px); the diff pane 6 at 1 (13 px, the picker in
+  the UA's black), now 4 at 1 (14 px). The list's floor is 593 px in the Graph view and 684 px in
+  the Table view, so the details sit beside it from a 1033 px window (1124 px) and the diff from
+  1233 px (1324 px). Gates on the tree with main merged at
+  ab439b330: vitest 1116 passed in 73 files; svelte-check 0 errors; `tests/*_browser.py` 204
+  passed; the GUI server, manual, dist, style-guide, palette and docs-consistency files 335 passed
+  and 1 skipped; ruff clean; Vale 0 errors.
+  *The follow-up list* (the same measurement over every other `/next` pane, 2026-12-02, before
+  this PR's change; each count includes the pane's own tab strip or step strip and action bar):
+  Pattern 8 combinations at 2 sizes, Parameters 23 at 6, Interactive 13 at 3, Plan 13 at 3,
+  Text 14 at 2, Console 5 at 2, Pick peaks 14 at 3, Fit peaks 11 at 3, the Index form 15 at 3,
+  Candidates 18 at 3, Judge 29 at 5, Series 15 at 3. The worst, with their causes:
+  (1) Judge: step names at medium weight and muted, `#1` at bold, the subscripts of M₂₀ and of
+  space groups at two more sizes, and space groups at 13 and 14 px (serif and italic are their
+  rule, so 12 of the 29 are typesetting); (2) Parameters: the band title at 17 px, units at
+  0.87 em and the space group at 1.06 em (another runner's job), atom names at medium weight,
+  links at 13 px bold in the accent's ink; (3) Candidates: number fields in mono at 13 px in the
+  UA's black beside 14 px words. Three causes are shared by every pane and live in shared
+  drawings: form fields are 13 px (`app.css`) and take the UA's black ink in the light theme;
+  the step strip draws its names at medium weight and muted; the `?` button is 13 px bold and
+  muted. A follow-up WP owns them; nothing outside this PR's files changed.
+  *For the maintainer* (pictures in `2211-screenshots/README.md`, settled under `gui/STYLE.md`
+  and listed for his look): (1) names in the text face, including node ids and tags; (2) one
+  muted ink for "current", tags and notes, where "current" was in the accent's ink; (3) column
+  heads muted at the words' weight, where they were medium and muted; (4) what the folded
+  details leave on screen: nothing, so a window narrower than 1033 px shows no node's details.
+  *Gotchas*: the tab mounts hidden while the bottom panel is closed, so the floor is measured
+  again when the tab first gets a width; a hidden list keeps the floor it had.
+  Next: the maintainer's look at the four pictures; then the merge.
+
+- **2026-12-02** (PR #1964) — A person at `/next` can now read why any step of a fit ended
+  without leaving the History tab. Clicking a row shows that node's call, how its stage ended,
+  its note and its diagnostics in a 440 px pane at the tab's right. Compare values… on a row's
+  menu swaps the pane for the values that differ between that node and the current one, and the
+  pane's header can pick any other node, so every comparison today's panel offers stays
+  reachable. Both panes are the placements the maintainer ruled on 2026-12-01. Below about
+  1000 px the list scrolls sideways beside a pane, because the collapse is not built.
+  *Done*: `next/History.svelte` holds both panes in one `aside` (the details by default, the
+  diff while open, × back to the diffed node's details), in the Graph and the Table views; a row
+  is picked by a click or Enter, and the shown row carries the accent bar at its left. Pure
+  words in `next/history.ts` (`utcText`, `nodeFacts`, `diffMetrics`); the diff reuses
+  `lib/history.ts`'s ranking and formatters. The `?` box names both. A `/code-review high --fix`
+  pass found five defects in the diff pane, all fixed with two regression tests: a repeated
+  Compare values… left the pane blank; a diffed node made current compared itself; the header
+  named a new pair over the old pair's rows while loading; a failed reload left the diff up; a
+  long path was cut at its leaf. Pictures `history-details-*` and `history-diff-*` in
+  `2211-screenshots/`; that README's rows 155 and 158 now say where each lives.
+  *Measured* (macOS arm64, `[dev]` venv on Python 3.12 plus playwright, the `fap` example with
+  the README's fork): the details pane 440 px and the list 1000 px at 1440 wide, 560 px at
+  1000 wide; the diff pane 640 px and the list 800 px and 360 px; no row moved up or down on
+  either open in either view; the page never scrolled sideways. Gates: vitest 1111 passed in 73
+  files (+2 over the build commit's 1109, the review's regression tests; +6 over main's); svelte-check
+  0 errors; `tests/*_browser.py` 201 passed and 1 failed under load
+  (`test_structure3d_browser.py`, untouched here, 8 of 8 alone); fast suite 16783 passed,
+  468 skipped, 31 xfailed with playwright in the venv; the added browser test 3.8 s; ruff clean;
+  Vale 0 errors; `tests.reader_output` unchanged.
+  *Gotchas*: the pane exists before any click, so a row's click changes content only and the
+  layout sweep's "moves no place" holds; opening the diff narrows the list by ruling, so its
+  browser test checks rows and the window's places outside the tab instead.
+  Next: draw the collapse task (the width, the collapsed details pane, and the diff in place of
+  the list below that width), whole window with the region boxed, and bring it to the
+  maintainer before building it.
+
+- **2026-12-01** (PR #1945, docs only) — Yue ruled on question 7's practice check in chat:
+  keep the diff pane (A), and below a window width the diff replaces the list. The width is
+  drawn with question 6's collapse, and the collapse task now covers both panes.
 
 - **2026-12-01** (PR #1939, docs only) — Yue answered questions 6 and 7 on the 2026-12-01
   questions page. A node's details open in a pane at the tab's right, and the pane collapses when

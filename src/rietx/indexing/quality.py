@@ -249,7 +249,7 @@ _MAX_CENTRING: dict[str, int] = {
 #: excludes the true cell below p = 0.71 line-completeness, and 1 − 0.71 is
 #: Smith's own worst case, so as a hard ceiling it carried no margin against
 #: the worst pattern in its own calibration set), and consensus reports
-#: ``volume_unphysical`` only for a candidate *clear of the same slack* — so a
+#: ``volume_too_large`` only for a candidate *clear of the same slack* — so a
 #: cell the search could reach is never flagged for having been reached.
 VOLUME_ENVELOPE_SLACK = 1.5
 

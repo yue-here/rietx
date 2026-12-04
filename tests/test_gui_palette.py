@@ -328,6 +328,61 @@ def test_every_lane_reads_against_the_panel_it_is_drawn_on(themes, theme):
 
 
 # ----------------------------------------------------------------------
+# WP-2243 task 6a — the Trends inks, new plot colours for a shared panel
+# ----------------------------------------------------------------------
+
+#: The inks of a Trends panel holding several values, in order: the first value
+#: keeps the observed points' ink, the others take the series palette.
+TRENDS_INKS = ("--plot-obs", "--trend-1", "--trend-2", "--trend-3")
+
+#: Every colour a page draws that a Trends ink must not be mistaken for: the
+#: curves, the chrome inks and the three state inks.  The phase colours join
+#: them below.  The maintainer chose *new* plot colours over the page's own
+#: (2026-12-01, WP-2243 Q2 (b)), which is what holding them apart from all of
+#: these, rather than only from the panel's own marks, asserts.
+TRENDS_OTHERS = (*CURVES, "--muted", "--fg", "--accent", "--line-strong",
+                 "--ok", "--warn", "--bad")
+
+SERIES_TRENDS = ROOT / "gui" / "src" / "next" / "SeriesTrends.svelte"
+
+
+def test_the_trends_panel_draws_the_series_palette_in_its_order():
+    source = SERIES_TRENDS.read_text(encoding="utf-8")
+    inks = re.search(r"const INKS = \[([^\]]+)\]", source).group(1)
+    assert tuple(re.findall(r'"(--[\w-]+)"', inks)) == TRENDS_INKS
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
+def test_every_pair_of_trends_inks_clears_the_floor(themes, theme):
+    inks = [(name, _oklab(themes[theme][name])) for name in TRENDS_INKS]
+    for i, (one, a) in enumerate(inks):
+        for two, b in inks[i + 1:]:
+            gap = _oklab_distance(a, b)
+            assert gap >= MIN_SEPARATION, f"{theme}: {one} and {two} are {gap:.3f} apart"
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
+def test_every_trends_ink_is_a_new_colour(themes, theme):
+    """Each of the three clears 0.13 from every colour a page already draws."""
+    palette = themes[theme]
+    others = {name: _oklab(palette[name]) for name in TRENDS_OTHERS}
+    others.update({f"phase {i}": _oklab(c) for i, c in enumerate(PHASE_COLOURS)})
+    for ink in TRENDS_INKS[1:]:
+        lab = _oklab(palette[ink])
+        gap, near = min((_oklab_distance(lab, v), k) for k, v in others.items())
+        assert gap >= MIN_SEPARATION, f"{theme}: {ink} is {gap:.3f} from {near}"
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
+def test_every_trends_ink_clears_3_to_1_on_its_grounds(theme):
+    palette = TOKENS[theme]
+    for ink in TRENDS_INKS[1:]:
+        for ground in ("--bg", "--panel"):
+            ratio = _contrast(palette[ink], palette[ground])
+            assert ratio >= 3.0, f"{theme}: {ink} on {ground} is {ratio:.2f}:1"
+
+
+# ----------------------------------------------------------------------
 # WP-1438 — the phase palette, which is categorical rather than a role
 # ----------------------------------------------------------------------
 
@@ -570,7 +625,8 @@ def test_the_filled_controls_ink_legibly_on_their_fill(theme):
 #: and the panel for all of them, and the hover ground for the ink a ghost
 #: button's label is set in.
 TEXT_ON = {ink: ("--bg", "--panel")
-           for ink in ("--muted", "--accent-ink", "--ok", "--warn", "--bad", "--code-string")}
+           for ink in ("--muted", "--accent-ink", "--ok", "--warn", "--bad",
+                       *(t for t in TOKENS["light"] if t.startswith("--code-")))}
 TEXT_ON["--fg"] = ("--bg", "--panel", "--hover")
 
 
@@ -581,8 +637,9 @@ def test_every_text_colour_clears_aa_on_every_ground(theme):
     marks and sets no running words, clears 3:1 as a mark.
 
     `gui/STYLE.md` § Colour states it; before this WP only ink on the accent
-    fill was measured.  The weakest pair is `--ok` on the light page, 4.95:1.
-    A state colour on the hover ground would not clear it (`--ok` is 4.20:1
+    fill was measured.  The weakest pair is `--ok` on the light page, 4.95:1;
+    the weakest code colour is the dark state violet on `--panel`, 5.46:1
+    (WP-2252).  A state colour on the hover ground would not clear it (`--ok` is 4.20:1
     there), so a hovered control keeps its label in the ink.
     """
     palette = TOKENS[theme]
