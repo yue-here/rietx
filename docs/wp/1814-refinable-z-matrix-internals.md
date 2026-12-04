@@ -61,6 +61,14 @@ The proposal (#759 § 1), taken as the plan on 2026-10-16:
   geometry is unaffected today. Decide whether the chooser should take d by the
   best-sine rule there too, or this WP should refuse a refinable angle over a
   collinear triple.
+- **From [2330](2330-a-torsion-that-splits-a-riding-hydrogen-is-refused.md)
+  (2026-12-04, issue #1986): a torsion that parts a riding H from its parent is
+  refused in `RigidBody._consistent`.** It reads each parent from
+  `crystallography.riding.riding_parents`, so a Z-matrix body's torsions meet
+  the check once `riding_parents` answers a Z-matrix body by the H line's `b`
+  (PR #1665 does). Add a Z-matrix case to WP-2330's test pair: a torsion moving
+  the parent line's atom and not the riding H is refused, and with the H in
+  `moves` it keeps the H line's `r` after a 120° turn.
 
 ## Non-goals
 

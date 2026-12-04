@@ -1413,6 +1413,194 @@ def test_a_banks_size_pair_is_registered_in_the_unit_it_holds():
     assert cw["phases.0.gauss_size"] == "deg^2"
 
 
+# ----------------------------------------------------------------------
+# the size unit each arm reads (#1548's follow-up, ruled 2026-11-26)
+# ----------------------------------------------------------------------
+#: A Lorentzian size coefficient a Cu Kα fit can return: 0.005° at 1.5406 Å
+#: is K/L = (π/180)·0.005/1.5406 = 5.66e-5 Å⁻¹, so a bank reading the stored
+#: number as K/L broadens 88 times too much, and gives a plausible width.
+LAB_LOR_SIZE_DEG = 0.005
+CU_KA1 = 1.5406
+
+
+def _one_stage(*paths: str) -> rx.RefinementPlan:
+    return rx.RefinementPlan(stages=[rx.Stage("one", list(paths))])
+
+
+def _cw_blank() -> PatternData:
+    tt = np.arange(10.0, 100.0, 0.05)
+    return PatternData(two_theta=tt.tolist(), intensity=[1.0] * len(tt))
+
+
+def test_a_lab_refined_size_held_on_a_bank_is_refused_naming_the_conversion():
+    """Rule 4's likeliest misuse: a ``Structure`` refined on lab X-rays, its
+    size coefficient in degrees, put on a bank.  The bank reads the number as
+    K/L in Å⁻¹, so the fit used to run on a wrong width without a word; now the
+    call refuses before any work, naming the path and the conversion."""
+    structure = silicon()
+    structure.phases[0].scale.value = 12.0
+    structure.phases[0].lor_size.value = LAB_LOR_SIZE_DEG
+    assert structure.phases[0].lor_size.unit == "deg"
+    with pytest.raises(ValueError, match=r"phases\.0\.lor_size = 0\.005") as err:
+        rx.Refinement(structure, bank(), history=False).fit(
+            _synthetic_pattern(), plan=_one_stage("phases.*.scale"))
+    msg = str(err.value)
+    assert "K/L = (π/180)·value/λ" in msg
+    assert "unit to '1/A'" in msg
+
+
+def test_a_gaussian_size_in_degrees_squared_is_refused_on_a_bank():
+    """The Gaussian half of the same refusal: (K/L)², and its unit."""
+    from rietx.model.forward_tof import compile_tof_model
+
+    structure = silicon()
+    structure.phases[0].gauss_size.value = 1.0e-4
+    assert structure.phases[0].gauss_size.unit == "deg^2"
+    with pytest.raises(ValueError, match=r"phases\.0\.gauss_size") as err:
+        compile_tof_model(structure, bank(), _blank_bank())
+    msg = str(err.value)
+    assert "(K/L)² = (π/180)²·value/λ²" in msg
+    assert "unit to '1/A^2'" in msg
+
+
+def test_a_bank_refined_size_held_on_a_scan_is_refused_naming_the_conversion():
+    """The mirror on a scan: a size stored as K/L, read as degrees, would be a
+    width (180/π)·λ times too small.  The refusal does the arithmetic at this
+    instrument's wavelength, which a constant-wavelength scan has."""
+    from rietx.model.forward import compile_model
+
+    k_over_l = (math.pi / 180.0) * LAB_LOR_SIZE_DEG / CU_KA1
+    structure = silicon()
+    structure.phases[0].lor_size = P(value=k_over_l, min=0.0, unit="1/A")
+    cw = rx.Instrument.debye_scherrer(wavelength=CU_KA1)
+    with pytest.raises(ValueError, match=r"phases\.0\.lor_size") as err:
+        rx.Refinement(structure, cw, history=False).fit(
+            _cw_blank(), plan=_one_stage("phases.*.scale"))
+    msg = str(err.value)
+    assert "(180/π)·value·λ" in msg
+    assert f"{CU_KA1:g} Å" in msg and f"{LAB_LOR_SIZE_DEG:.4g} deg" in msg
+    # the Gaussian half, at the compile
+    gauss = silicon()
+    gauss.phases[0].gauss_size = P(value=k_over_l ** 2, min=0.0, unit="1/A^2")
+    with pytest.raises(ValueError, match=r"phases\.0\.gauss_size") as err:
+        compile_model(gauss, cw, _cw_blank())
+    assert "(180/π)²·value·λ²" in str(err.value)
+    assert f"{LAB_LOR_SIZE_DEG ** 2:.4g} deg²" in str(err.value)
+
+
+def test_a_zero_size_compiles_on_either_arm_whatever_its_unit():
+    """Zero is no width in any unit, so neither arm refuses it; and a non-zero
+    size in the arm's own unit compiles.  The control the refusals need: both
+    tests above would pass against a guard that refused every size."""
+    from rietx.model.forward import compile_model
+    from rietx.model.forward_tof import compile_tof_model
+
+    cw = rx.Instrument.debye_scherrer(wavelength=CU_KA1)
+    for lor, gauss in (("deg", "deg^2"), ("1/A", "1/A^2")):
+        s = silicon()
+        s.phases[0].lor_size = P(value=0.0, min=0.0, unit=lor)
+        s.phases[0].gauss_size = P(value=0.0, min=0.0, unit=gauss)
+        compile_tof_model(s, bank(), _blank_bank())
+        compile_model(s, cw, _cw_blank())
+    on_bank = silicon()
+    on_bank.phases[0].lor_size = P(value=1.5e-3, min=0.0, unit="1/A")
+    on_bank.phases[0].gauss_size = P(value=1.0e-6, min=0.0, unit="1/A^2")
+    compile_tof_model(on_bank, bank(), _blank_bank())
+    on_scan = silicon()
+    on_scan.phases[0].lor_size.value = LAB_LOR_SIZE_DEG
+    on_scan.phases[0].gauss_size.value = 1.0e-4
+    compile_model(on_scan, cw, _cw_blank())
+
+
+def test_a_bank_fits_write_back_stores_the_size_in_the_unit_the_bank_reads():
+    """The write-back half of the ruling.  A bank fit's refined size is K/L,
+    and the ``Structure`` it hands back says so, so refitting it on the bank
+    runs and holding it on a scan is refused.  Before this, the size came back
+    labelled ``deg`` with a K/L in it."""
+    from rietx.model.forward import compile_model
+    from rietx.model.forward_tof import compile_tof_model
+
+    grid = np.arange(TOF_LO, TOF_HI + 0.5 * TOF_STEP, TOF_STEP)
+    blank = PatternData(intensity_basis="density", tof=grid.tolist(),
+                        intensity=[1.0] * len(grid))
+    gen = silicon()
+    gen.phases[0].scale.value = 12.0
+    gen.phases[0].lor_size = P(value=1.5e-3, min=0.0, unit="1/A")
+    ins = bank()
+    ins.background.coefficients[0].value = 40.0
+    model = compile_tof_model(gen, ins, blank)
+    table = ParameterTable(gen, ins)
+    y = np.asarray(model.evaluate(table.decode(table.x0())), dtype=np.float64)
+    data = PatternData(
+        intensity_basis="density", tof=grid.tolist(),
+        intensity=np.random.default_rng(1548).poisson(
+            np.maximum(y, 0.0)).astype(np.float64).tolist())
+
+    start = silicon()
+    start.phases[0].scale.value = 12.0
+    assert start.phases[0].lor_size.unit == "deg"
+    ref = rx.Refinement(start, ins, history=False)
+    plan = rx.RefinementPlan(stages=[
+        rx.Stage("scale_bkg", ["phases.*.scale", "instrument.background.c*"]),
+        rx.Stage("size", ["phases.*.lor_size"])])
+    result = ref.fit(data, plan=plan)
+    assert result.usable
+    refined = ref.structure.phases[0]
+    assert refined.lor_size.value > 0.0
+    assert refined.lor_size.unit == "1/A"
+    assert refined.gauss_size.unit == "1/A^2"
+    # the strain pair is λ-free and keeps the schema's unit
+    assert refined.lor_strain.unit == "deg"
+    # refitting the bank's own answer on the bank is not refused
+    assert rx.Refinement(ref.structure, ins, history=False).fit(
+        data, plan=_one_stage("phases.*.scale")).usable
+    # and the same answer on a scan is
+    with pytest.raises(ValueError, match=r"phases\.0\.lor_size"):
+        compile_model(ref.structure,
+                      rx.Instrument.debye_scherrer(wavelength=CU_KA1),
+                      _cw_blank())
+
+
+def test_a_scan_fit_that_follows_the_refusals_zero_remedy_comes_back_in_degrees():
+    """The scan mirror of the write-back test (Yue's round 1 on #1942, item 1).
+
+    The scan's refusal offers "set its value to 0 to refine the size from zero
+    on this pattern".  A size stored as 0 in ``1/A`` that a scan then refines
+    came back labelled ``1/A`` with degrees in it, so the closing compile
+    refused the fit's own answer.  Each arm now registers its own unit, so the
+    zero relabel runs both ways: the answer comes back in ``deg`` and refits.
+    """
+    from rietx.model.forward import compile_model
+    from rietx.params.vector import ParameterTable
+
+    ins = rx.Instrument.debye_scherrer(wavelength=CU_KA1)
+    blank = _cw_blank()
+    gen = silicon()
+    gen.phases[0].scale.value = 12.0
+    gen.phases[0].lor_size = P(value=0.08, min=0.0)
+    ins.background.coefficients[0].value = 40.0
+    table = ParameterTable(gen, ins)
+    y = np.asarray(compile_model(gen, ins, blank).evaluate(table.decode(table.x0())),
+                   dtype=np.float64)
+    data = PatternData(two_theta=blank.two_theta,
+                       intensity=np.random.default_rng(1942).poisson(
+                           np.maximum(y, 0.0)).astype(np.float64).tolist())
+
+    start = silicon()
+    start.phases[0].scale.value = 12.0
+    start.phases[0].lor_size = P(value=0.0, min=0.0, unit="1/A")
+    ref = rx.Refinement(start, ins, history=False)
+    plan = rx.RefinementPlan(stages=[
+        rx.Stage("scale_bkg", ["phases.*.scale", "instrument.background.c*"]),
+        rx.Stage("size", ["phases.*.lor_size"])])
+    assert ref.fit(data, plan=plan).usable
+    refined = ref.structure.phases[0]
+    assert refined.lor_size.value > 0.0 and refined.lor_size.unit == "deg"
+    assert refined.gauss_size.unit == "deg^2"
+    assert rx.Refinement(ref.structure, ins, history=False).fit(
+        data, plan=_one_stage("phases.*.scale")).usable
+
+
 def test_a_two_theta_reader_refuses_a_bank_and_reads_no_curve_as_empty():
     """Item 13.  ``two_theta`` defaults to ``None`` now, and
     ``np.asarray(None, dtype=float)`` is a one-element NaN array, so a

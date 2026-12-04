@@ -985,7 +985,9 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
             "below 5 nm raises `SIZE_UNUSUALLY_SMALL`. That flag marks the value and "
             "does not bound it. On a time-of-flight bank the same parameter holds K/L "
             "in Å⁻¹, because a white beam has no single wavelength to turn a size into "
-            "an angle, and the bank's parameter table records that unit."
+            "an angle, and a bank fit stores that unit, `1/A`, on the parameter. A "
+            "non-zero size stored in `deg` is refused on a bank, and one stored in "
+            "`1/A` on a scan, each naming the conversion K/L = (π/180)·value/λ."
         ),
         unit="deg 2θ", default="0.0",
         typical="0-0.3 deg; 0.1 deg is roughly a 100 nm domain at Cu Kα",
@@ -1019,7 +1021,9 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
             "the standard's. It has the same default range bound as `lor_size`, "
             "squared. This parameter is a variance, so the limit on the width it "
             "contributes applies to its square root. On a time-of-flight bank it holds "
-            "(K/L)² in Å⁻², the square of `lor_size`'s unit there."
+            "(K/L)² in Å⁻², the square of `lor_size`'s unit there, stored as `1/A^2`; "
+            "a non-zero value stored in the other arm's unit is refused, as for "
+            "`lor_size`."
         ),
         unit="deg² 2θ", default="0.0",
         typical="0-0.05 deg²",
@@ -6730,9 +6734,26 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "first answer, where that passed the stage's window fraction. The stage then "
             "solved once more from that answer on windows sized there, and "
             "`window_loss` is the second solve's. A start with the cell 0.3 % off can "
-            "move peaks past their windows this way. `None` means the stage solved once, "
-            "and a stage with a declared `window_slack_deg` or a joint-fit stage always "
-            "does."
+            "move peaks past their windows this way. `None` means no window re-solve ran: "
+            "the stage solved once, or once more only because its Pawley groups changed "
+            "(`pawley_regrouped`). A stage with a declared `window_slack_deg` or a "
+            "joint-fit stage never re-solves for its windows."
+        ),
+    ),
+    "StageResult.pawley_regrouped": HelpEntry(
+        title="Pawley groups before a re-solve",
+        description=(
+            "How many of this stage's Pawley intensities changed overlap group, or "
+            "moved onto or off the data, during its first solve. Each intensity is one "
+            "reflection, or one set of reflections the lattice forces to coincide. The "
+            "equal-split restraint groups reflections by the peaks where the stage "
+            "starts, so a stage that moves or reshapes the peaks can end under groups "
+            "for peaks it no longer draws. The stage then solved once more from that "
+            "answer on groups built there. Its iterations are then both solves', and "
+            "its cost, Rwp and `window_loss` the second solve's. One re-solve serves "
+            "this and `window_refit_loss` together, and both can be set. `None` means "
+            "no regroup re-solve ran: another mode, nothing changed group, a stage "
+            "a later one follows (the next stage regroups), or a joint-fit stage."
         ),
     ),
     "StageResult.rwp": HelpEntry(
