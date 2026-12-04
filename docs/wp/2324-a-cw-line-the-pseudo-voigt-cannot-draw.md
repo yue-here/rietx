@@ -321,7 +321,7 @@ the fast suite's counts move by exactly the tests added; every existing golden u
     difference. Both choices are known before any transcendental is taken. The small-box switch reads Γ and b, one
     number per reflection, so a batched call sends each row to one branch. The Gaussian difference is folded onto
     |x|, which makes the two tails one expression, and numpy takes erfc on the tail elements and erf on the centre
-    ones through the ufuncs' own `where=`. The closed-form partials read the pseudo-Voigt at the box's two edges
+    ones, each gathered by boolean index. The closed-form partials read the pseudo-Voigt at the box's two edges
     through `pseudo_voigt_basis`. The mask form stays as the traced backends' path, and as numpy's wherever the
     switch is not one value per leading row.
   - **Verified.** Each element sees the expression the masks would have selected, on the same operands. Against the
@@ -346,6 +346,19 @@ the fast suite's counts move by exactly the tests added; every existing golden u
     new skip. The 22 touched and guard files with `test_cross_backend.py -k box` ran first (2152 passed, 57
     skipped, 2 xfailed; box rows 6 passed, 2 torch rows skipped).
     `test_monochromator_box` is 73 (the 70 above plus the 3 one-branch cases); no other file's count moves.
+  - **A crash on Python 3.11, fixed** (the commit after `19c7851ca`). `0d2acc676` selected the erfc and erf
+    elements through the ufuncs' own `where=`. The `fast py3.11 1/4` job segfaulted in it: scipy 1.17.1, the
+    newest scipy a 3.11 install resolves to, returns wrong values from its special functions under `where=` and
+    corrupts memory (reproduced on darwin/arm64 with numpy 2.4.6 on erf, erfc, i0e and gammaln; numpy's own
+    ufuncs are right, and scipy 1.18.1 is right). The elements are now gathered and scattered by boolean index,
+    which is correct on both and bit-identical to the mask form on both. Under numpy 2.4.6 and scipy 1.17.1 the
+    kernel of `19c7851ca` dies in `tests/test_monochromator_box.py` and the fixed one passes its 73 cases. The
+    package holds no other masked call into `scipy.special`. The index form costs 9-10 % of the kernel against
+    the `where=` form (interleaved, one process), so the timings above are that much optimistic: back to back on
+    a loaded machine the NAC fit was 4.7× and 5.0× faster than with the first kernel (29.4 s → 6.3 s and
+    48.1 s → 9.6 s at a 1-min load of 7 to 8), and the kernel 4.4× in the forward and 5.3× in the bases. The
+    workstation counts above are `ab4ff3cc2`'s; this commit was run on the box, cross-backend box, golden and
+    audit files in both environments, and CI ran the selection on it.
   - **Next:** compiled kernels for the box. The remaining cost is that a live box declines the compiled tier. A
     scratch Rust loop over the same closed form, outside this branch, ran the NAC fit in 2.4 s at 8 threads. It
     needs `erf`, `erfc` and `atan2` held to a stated bound on every wheel, which the crate does not carry yet.

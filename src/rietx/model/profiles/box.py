@@ -73,7 +73,7 @@ choices are known before any transcendental is taken.  The small-box switch
 reads Γ and b alone, which are one number per reflection, so a batched call
 sends each row to the closed form or to the quadrature and never to both.
 The Gaussian difference takes erfc on the tail elements and erf on the centre
-ones through the ufuncs' own ``where=``.  Each element sees the expression
+ones, each gathered by boolean index.  Each element sees the expression
 the mask form would have selected for it, on the same operands, so the two
 forms agree bit for bit (``tests/test_monochromator_box.py`` holds them
 ``array_equal``).  The mask form stays: it is the traced backends' path, and
@@ -152,15 +152,20 @@ def _gauss_difference(x, gamma, b):
     zlo = _GAUSS_Z * (ax - 0.5 * b) / gamma
     tail = zlo > 0.0
     if _on_numpy():
+        # gathered, evaluated and scattered back by boolean index.  Never the
+        # ufuncs' ``where=``: scipy 1.17's special functions return wrong
+        # values under it and corrupt memory (measured on erf, erfc, i0e and
+        # gammaln with numpy 2.4.6; scipy 1.18.1 is correct), and 1.17 is the
+        # newest scipy a Python 3.11 install resolves to.
         zhi, zlo = np.broadcast_arrays(zhi, zlo)
-        tail = np.asarray(tail)
+        tail = zlo > 0.0
         centre = ~tail
         near = np.empty(zlo.shape)
         far = np.empty(zlo.shape)
-        scipy.special.erfc(zlo, out=near, where=tail)
-        scipy.special.erfc(zhi, out=far, where=tail)
-        scipy.special.erf(zhi, out=near, where=centre)
-        scipy.special.erf(zlo, out=far, where=centre)
+        near[tail] = scipy.special.erfc(zlo[tail])
+        far[tail] = scipy.special.erfc(zhi[tail])
+        near[centre] = scipy.special.erf(zhi[centre])
+        far[centre] = scipy.special.erf(zlo[centre])
         return 0.5 * (near - far)
     # both branches are evaluated everywhere and selected; each is finite at
     # every input, so the unselected one carries no NaN into a trace
