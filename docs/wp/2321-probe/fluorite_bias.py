@@ -63,7 +63,7 @@ VARIANTS = {
     "brindley": "Brindley correction at the CPD's particle sizes (28, 1.4, 3.6 um diameters)",
     "voigt": "true Voigt peak shape, not TCHZ",
     "range20": "fit 20-150 deg 2theta, not 5-150",
-    "no_monochromator": "no monochromator polarisation term",
+    "no_monochromator": "polarisation K = 0.5, as for no monochromator (the suite: 0.5557)",
     "zn_fprime_itc": "Zn f' = -1.612, f'' = 0.678 (ITC Vol. C Table 4.2.6.8, recalled)",
     "stephens_zn": "Stephens anisotropic strain on zincite",
     "stephens_fl": "Stephens anisotropic strain on fluorite",
@@ -125,7 +125,7 @@ def configure(variant, phases, ins, plan, *, ponkcs):
     elif variant == "voigt":
         ins.profile.shape = "voigt"
     elif variant == "no_monochromator":
-        ins.geometry.monochromator_two_theta = None
+        ins.source.polarization.value = 0.5
     elif variant == "zn_fprime_itc":
         ins.source.dispersion = Dispersion(overrides={"Zn": (-1.612, 0.678)})
     elif variant in ("stephens_zn", "stephens_fl"):

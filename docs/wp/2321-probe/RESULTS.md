@@ -44,7 +44,41 @@ misrepresenting the peak intensities".
 
 ## The all-Rietveld arm
 
-RESULTS_RIETVELD
+`fl/zn` per mixture, and its mean over 1d-1h, where every phase is 13 wt % or more. On 1a-1c one of the two phases is a trace, so the ratio there carries a few per cent of counting noise.
+
+| Variant | 1a | 1b | 1c | 1d | 1e | 1f | 1g | 1h | mean 1d-1h |
+|---|---|---|---|---|---|---|---|---|---|
+| base: the suite's protocol, dispersion on | 1.026 | 0.930 | 1.152 | 1.017 | 1.028 | 1.048 | 1.016 | 1.029 | 1.028 |
+| nodisp: dispersion declined | 1.198 | 1.086 | 1.336 | 1.189 | 1.200 | 1.225 | 1.188 | 1.203 | 1.201 |
+| fl_biso_pure: fluorite's Biso held at its pure-phase value | 1.015 | 0.905 | 1.086 | 0.999 | 1.015 | 1.016 | 1.001 | 1.011 | 1.008 |
+| fl_biso_048_069: fluorite's Biso held at Ca 0.48, F 0.69 (recalled, unsourced) | 1.006 | 0.899 | 1.080 | 0.990 | 1.006 | 1.007 | 0.993 | 1.003 | 1.000 |
+| biso_pure: zincite's and fluorite's Biso held at their pure-phase values; corundum's too in the Rietveld arm | 1.024 | 0.968 | 1.085 | 0.999 | 1.014 | 1.019 | 1.003 | 1.012 | 1.009 |
+| others_biso_pure: corundum's and zincite's Biso held at pure-phase values, fluorite's free | 1.034 | 0.998 | 1.152 | 1.018 | 1.028 | 1.052 | 1.019 | 1.031 | 1.029 |
+| biso_start: no Biso stage: every Biso held at the phase constructors' start | 1.038 | 0.979 | 1.101 | 1.015 | 1.028 | 1.034 | 1.018 | 1.027 | 1.024 |
+| ionic_fl: fluorite scatters as Ca2+ and F1- | 1.012 | 0.917 | 1.135 | 1.003 | 1.013 | 1.033 | 1.002 | 1.015 | 1.013 |
+| ionic_all: every site scatters as its ion | 1.014 | 0.912 | 1.135 | 1.005 | 1.015 | 1.035 | 1.004 | 1.017 | 1.015 |
+| window_1e5: closing-stage windows drop 1e-5 of each peak, not 1e-3 | 1.026 | 0.930 | 1.151 | 1.017 | 1.028 | 1.048 | 1.016 | 1.029 | 1.028 |
+| bkg12: 12 Chebyshev background terms, not 6 | 1.055 | 0.965 | 1.059 | 1.018 | 1.031 | 1.039 | 1.015 | 1.029 | 1.027 |
+| roughness: Suortti surface roughness refined in a last stage | 1.026 | 0.930 | 1.138 | 1.017 | 1.028 | 1.048 | 1.016 | 1.029 | 1.028 |
+| brindley: Brindley correction at the CPD's particle sizes (28, 1.4, 3.6 um diameters) | 1.026 | 0.930 | 1.152 | 1.017 | 1.028 | 1.048 | 1.016 | 1.029 | 1.028 |
+| voigt: true Voigt peak shape, not TCHZ | 1.029 | 0.915 | 1.156 | 1.018 | 1.027 | 1.047 | 1.016 | 1.029 | 1.028 |
+| range20: fit 20-150 deg 2theta, not 5-150 | 1.071 | 0.973 | 1.058 | 1.021 | 1.034 | 1.042 | 1.017 | 1.031 | 1.029 |
+| no_monochromator: polarisation K = 0.5, as for no monochromator (the suite: 0.5557) | 1.028 | 0.950 | 1.145 | 1.015 | 1.027 | 1.045 | 1.014 | 1.027 | 1.026 |
+| zn_fprime_itc: Zn f' = -1.612, f'' = 0.678 (ITC Vol. C Table 4.2.6.8, recalled) | 1.021 | 0.926 | 1.146 | 1.012 | 1.023 | 1.043 | 1.011 | 1.024 | 1.023 |
+| stephens_zn: Stephens anisotropic strain on zincite | 1.026 | 0.932 | 1.146 | 1.017 | 1.028 | 1.048 | 1.016 | 1.029 | 1.028 |
+| stephens_fl: Stephens anisotropic strain on fluorite | 1.026 | 0.930 | 1.152 | 1.017 | 1.027 | 1.048 | 1.015 | 1.028 | 1.027 |
+
+Under `base`, measured − weighed in wt %: corundum +0.82 to +1.23 on 1d-1h,
+zincite −0.64 to −1.37 on 1c-1h, fluorite −0.52 to +0.39 on all eight. The
+Brindley row leaves the uncorrected fractions alone by design; its corrected
+fractions put fluorite 1.8-3.4 wt % high and corundum 2.5-5.0 low on 1d-1h.
+In the `roughness` row the correction returns to the identity (b = 0 after the
+0.3 seed, checked on 1e and 1h). Both Stephens blocks refine to near zero.
+
+Pure-phase Biso (`pure`, the three single-phase patterns under the same plan),
+in Å²: corundum Al 0.314(36), O 0.202(57); zincite Zn 0.615(28), O 0.441(116);
+fluorite Ca 0.529(49), F 0.726(86). Under `base` the 1d-1h mixtures refine
+fluorite to Ca 0.608-0.728 and F 0.760-0.872, and zincite's Zn to 0.62-0.63.
 
 ## The PONKCS arm
 
