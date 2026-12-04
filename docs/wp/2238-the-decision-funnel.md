@@ -1,6 +1,6 @@
 # WP-2238 — The decision funnel: fewer calls reach the maintainer, and each ruling is reused
 
-Milestone: unscheduled · Status: 🔄 2026-12-02 — renamed the decision funnel; the rulings register (part 2) landed as docs/rulings.md; parts 3-6 not built
+Milestone: unscheduled · Status: 🔄 2026-12-04 — claimed by @yue-here (ghostshift runner) for parts 5-6; the rulings register (part 2) landed as docs/rulings.md; parts 3-4 not built
 Track: The repo's own process
 Depends on: 2009 soft (owns the rulebook cleanup this plan feeds)
 Priority: P2 2026-11-21 — the maintainer's attention is the scarcest resource in the workflow, and 11 settled calls were reversed in three weeks
