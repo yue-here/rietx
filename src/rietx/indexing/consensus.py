@@ -78,7 +78,7 @@ from .engines import (
 from .fom import fom_panel_disagrees
 
 # Re-exported from its WP-1045 home beside ``volume_envelope`` itself: the
-# engines' search ceiling and this module's ``volume_unphysical`` flag apply
+# engines' search ceiling and this module's ``volume_too_large`` flag apply
 # the *same* slack, so a cell the search could reach is never flagged for
 # having been reached — the flag fires only when a caller widened
 # ``max_volume`` past the slack too.
@@ -721,10 +721,13 @@ def caveats_for(cand: CellCandidate, *, engines_run: Sequence[str],
     if cand.bravais is None or cand.bravais.ambiguous or \
             cand.bravais.methods_disagree:
         out.append("bravais_ambiguous")
-    if cand.volume < DEFAULT_MIN_VOLUME or (
-            volume_max is not None
-            and cand.volume > VOLUME_ENVELOPE_SLACK * volume_max):
-        out.append("volume_unphysical")
+    # two causes, two caveats (Yue's ruling of 2026-12-03, WP-2249): a cell
+    # too small to hold an atom, and one predicting many more lines than the
+    # pattern shows down to its N-th line's d-spacing
+    if cand.volume < DEFAULT_MIN_VOLUME:
+        out.append("volume_too_small")
+    if volume_max is not None and cand.volume > VOLUME_ENVELOPE_SLACK * volume_max:
+        out.append("volume_too_large")
     if any(c.verdict == "refuted" for c in cand.supercell_checks or []):
         out.append("supercell_refuted")
     return out

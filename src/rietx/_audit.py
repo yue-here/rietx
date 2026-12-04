@@ -1698,7 +1698,31 @@ ROWS: tuple[Row, ...] = (
         approved="2026-11-01"),
     Row("INDEX_SYSTEMS_NOT_COVERED", "code"),
     Row("INDEX_VALIDATION_FAILED", "code"),
-    Row("INDEX_VOLUME_UNPHYSICAL", "code"),
+    Row("INDEX_VOLUME_TOO_LARGE", "code", tier=2, ambiguity=2,
+        response="warning",
+        responds=("quote the candidate's volume beside the max_volume the search was given, "
+                  "and read the cell as refuted unless missed weak lines or more lines "
+                  "bring it inside the envelope; a narrower max_volume drops it instead"),
+        evidence=("warning; fires exactly when the candidate's volume exceeds "
+                  "quality.VOLUME_ENVELOPE_SLACK (its own row) times Smith's volume estimate "
+                  "from the N-th line for its system (Smith 1977, J. Appl. Cryst. 10, 252, "
+                  "fitted to ~40 triclinic patterns; quality.volume_envelope), the bound the "
+                  "search ceiling applies, so it fires only on a cell a declared max_volume "
+                  "let past it; it refutes the candidate and leaves it in the ranked list; "
+                  "the code tiers its own part and the slack keeps its row; one of the two "
+                  "causes INDEX_VOLUME_UNPHYSICAL named, split by Yue's ruling of 2026-12-03 "
+                  "(WP-2249)")),
+    Row("INDEX_VOLUME_TOO_SMALL", "code", tier=1, ambiguity=2,
+        response="warning",
+        responds=("hold back the candidate's cell as no lattice, and check the wavelength "
+                  "and the min_volume the search was given before searching again"),
+        evidence=("arithmetic: fires exactly when the candidate's volume is below "
+                  "engines.DEFAULT_MIN_VOLUME (its own row), the floor every engine and the "
+                  "prior check keep, so it fires only under a caller's lowered min_volume; it "
+                  "refutes the candidate and leaves it in the ranked list; the code tiers its "
+                  "own part and the floor keeps its row; one of the two causes "
+                  "INDEX_VOLUME_UNPHYSICAL named, split by Yue's ruling of 2026-12-03 "
+                  "(WP-2249)")),
     Row("INDEX_WEAK_LINE_RETRY", "code", tier=2, ambiguity=1,
         evidence=("info; fires when the full list, inlier retry included, ends with no lattice "
                   "two engines agree on (workflow._no_agreement, the inlier retry's own test, "
@@ -8462,7 +8486,14 @@ ROWS: tuple[Row, ...] = (
     Row("INDEX_SUPERCELL_REFUTED.suggestion", "suggestion", value=1),
     Row("INDEX_SYSTEMS_NOT_COVERED.suggestion", "suggestion", value=1),
     Row("INDEX_VALIDATION_FAILED.suggestion", "suggestion", value=1),
-    Row("INDEX_VOLUME_UNPHYSICAL.suggestion", "suggestion", value=1),
+    Row("INDEX_VOLUME_TOO_LARGE.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
+        evidence=("arithmetic: names missed weak lines first, since each raises Smith's "
+                  "estimate, then a narrower max_volume, which drops the cell from the "
+                  "search, or more lines; picks none")),
+    Row("INDEX_VOLUME_TOO_SMALL.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
+        evidence=("physics: a wrong wavelength scales every volume by its cube, so it names "
+                  "the wavelength, and names a high-pressure phase as the reading where "
+                  "the cell is real; picks none")),
     Row("INDEX_WEAK_LINE_RETRY.suggestion", "suggestion", tier=1, ambiguity=2, value=1,
         evidence=("arithmetic: names the set-aside lines and asks whether the leading cell "
                   "predicts them, lists the three readings of a line it does not predict "
@@ -8944,8 +8975,6 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "INDEX_SYSTEMS_NOT_COVERED.suggestion",
     "INDEX_VALIDATION_FAILED",
     "INDEX_VALIDATION_FAILED.suggestion",
-    "INDEX_VOLUME_UNPHYSICAL",
-    "INDEX_VOLUME_UNPHYSICAL.suggestion",
     "LAUE_CLASS_NOT_SEPARABLE",
     "LAUE_CLASS_NOT_SEPARABLE.suggestion",
     "LEBAIL_ALTERNATION_STOPPED",
@@ -9498,7 +9527,6 @@ RESPONSE_BASELINE: tuple[str, ...] = (
     "INDEX_SUPERCELL_REFUTED",
     "INDEX_SYSTEMS_NOT_COVERED",
     "INDEX_VALIDATION_FAILED",
-    "INDEX_VOLUME_UNPHYSICAL",
     "K_VECTOR_UNSEPARATED",
     "LANDE_G_ASSUMED",
     "LAUE_CLASS_NOT_SEPARABLE",
