@@ -131,7 +131,13 @@ riding length after a turn.
   edit). The manual's riding paragraph (`theory/parameterisation.md`) gains
   two sentences. No skill row names bodies with torsions and riding H.
 
-  *Measured.* FAST_COUNTS
+  *Measured.* Fast selection (`-m "not slow"`, `[dev]` venv, cpython 3.12
+  arm64, macOS 26, tree 882708123 = origin/main 8a7542bd1 + this branch):
+  16670 passed, 480 skipped, 31 xfailed, 608 s. This branch adds 4 test
+  cases (3 functions, one parametrised over 2), all passing and none
+  skipped; the base was not run. The added tests take 0.01 s together
+  (`tests.added_test_times`, local junit). Full suite not run: the change
+  is a refusal at build and moves no measured number.
 
   *Siblings, and what was not generalised.* Every other path to a body goes
   through `RigidBody` validation (`add_body` and `body_from_atoms` through
