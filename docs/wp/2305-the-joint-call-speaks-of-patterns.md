@@ -265,3 +265,46 @@ so they are reader output and checked blind in the PR.
   files. Facts checked on `bacb7d58b`.
 
   *Next:* the build, before WP-2300's.
+
+- **2026-12-04** — main merged in by a ghostshift runner (Claude), PR #1838, under the
+  maintainer's ruling of 2026-12-04 ("go", on: merge after a sync, move the schema note to
+  main's current number, rerun the full suite). The merge is a merge commit; nothing was
+  rebased or force-pushed.
+
+  *Done.*
+  - 23 conflicts resolved. Main's changes to `multi.py` since 2026-11-25 (WP-2062's flat
+    Pawley start, WP-2321's refusals of a mixed or extracted phase, WP-2028's joint
+    declared-peak and correlation screens, WP-2334's count check) went into `joint.py` by a
+    three-way merge, under the new names; `multi.py` stays the raising stub.
+  - Main's new uses of the old names are renamed: `hist.N.` paths, `for_histogram`,
+    `HistogramResult`, `.histograms`, `MultiHistogramRefinement`, `multi.py`, and
+    "histogram" meaning one dataset of a joint fit, in source, tests, the manual, the skill's
+    `tof.md` and the 1548 release fragment.
+  - The schema note is "Also in 0.63" (main's `SCHEMA_VERSION`, unreleased, so no bump).
+    The milestone entry moved from `v1.13.md`, already cut, to `v1.14.md`. A release
+    fragment `docs/releases/unreleased/1838.code-to-check.md` is added. The rename messages
+    and `reference/joint.md` say v1.14 where they said v1.13, since 1.13.0 shipped without
+    the rename.
+  - WP-2332 and WP-2317 inherit a note on the names: each has an open task in joint code.
+  - The API index and skill copies were regenerated; tutorial 05 was rebuilt (its pointer
+    to `refine_joint`, and two lines main's code already printed).
+
+  *Settled by Claude (rule or ruling named):*
+  1. Prose where "histogram" names a time-of-flight bank's binned data (channel widths, a
+     raw-histogram layout, "a bank is one histogram") is left, as this WP left GSAS's own
+     word. Alternative: rename every "histogram" main added.
+  2. Closed WPs, the published 1.13.0 notes, earlier schema notes and other WPs' milestone
+     entries keep the old names as records. Alternative: rewrite them.
+  3. A release fragment is added under "Code to check" (the fragment README: a break
+     stages its note). Alternative: the milestone entry alone, as on 2026-11-25.
+
+  *Measured.* Worktree `[dev]` venv, darwin/arm64, on the merge commit.
+  - Fast selection (`-m "not slow"`): 16785 passed, 480 skipped, 31 xfailed, 0 failed.
+  - Full suite, through ghostshift's `serial.py` lock: 17762 passed, 491 skipped,
+    49 xfailed, 1 xpassed, 0 failed, 58:43. No golden or pinned number moved.
+  - `python -m tests.reader_output`: exit 0, unchanged against main (`44546d3ff`).
+  - CI's lint steps: ruff, ruff format, `skill_caps`, `skill_surface`, `audit_delta`,
+    `code_references --delta`, `rulebook_limits`, `reader_output --cap` all exit 0;
+    Vale 0 errors, its warnings all on lines this merge did not write.
+  - No indexing file conflicted and `gui/` is identical to main, so the indexing
+    acceptance and the npm gates were not run.
