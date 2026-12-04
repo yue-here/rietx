@@ -300,7 +300,7 @@ def test_profile_round_trip_keeps_the_box_and_holds_it(tmp_path):
     back = load_instrument_profile(tmp_path / "p.json")
     assert back.profile.box_a.value == 0.03 and not back.profile.box_a.vary
     assert back.profile.box_b.value == 0.02 and not back.profile.box_b.vary
-    doc = json.loads((tmp_path / "p.json").read_text())
+    doc = json.loads((tmp_path / "p.json").read_text(encoding="utf-8"))
     assert doc["instrument"]["profile"]["box_a"]["value"] == 0.03
 
 
