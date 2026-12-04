@@ -362,8 +362,9 @@ def _scattering_factor(stol, sites, j):
     416-431; f′ Cromer & Liberman (1970), J. Chem. Phys. 53, 1891-1898; b
     Sears (1992), Neutron News 3(3), 26-37.
     :func:`_orbit_terms` multiplies it by the occupancy and the
-    isotropic Debye-Waller factor; the occupancy column of
-    :func:`d_f2_d_sites` reads it bare.
+    isotropic Debye-Waller factor.  :func:`_site_amplitudes` builds the same
+    amplitude for every site at once, and the occupancy column of
+    :func:`d_f2_d_sites` reads that one bare.
     """
     xp = get_backend()
     if sites.b_coh is None:
@@ -457,11 +458,13 @@ def _site_amplitudes(stol, sites, occ, biso):
 
     ``amp_a`` and ``amp_b`` are :func:`_orbit_terms`' amplitudes stacked, in
     its association order, so each row equals that function's to the bit.
-    ``f`` is the bare scattering amplitude (:func:`_scattering_factor`) and
-    ``t`` the isotropic Debye-Waller factor exp(−B s²), which an anisotropic
-    row computes and never reads.  f₀ is evaluated once per species rather
-    than once per site: it is a function of the species and s alone (WP-2314
-    angle 6).
+    ``f`` is the bare scattering amplitude, :func:`_scattering_factor`'s
+    per site (f₀ Waasmaier & Kirfel, 1995, Acta Cryst. A51, 416-431; f′
+    Cromer & Liberman, 1970, J. Chem. Phys. 53, 1891-1898; b Sears, 1992,
+    Neutron News 3(3), 26-37), and ``t`` the isotropic Debye-Waller factor
+    exp(−B s²), exactly 1 on an anisotropic row.  f₀ is evaluated once per
+    species rather than once per site: it is a function of the species and
+    s alone (WP-2314 angle 6).
     """
     xp = get_backend()
     if sites.b_coh is None:
@@ -474,20 +477,20 @@ def _site_amplitudes(stol, sites, occ, biso):
             f = f + xp.asarray(sites.f_anom.real[:, None], dtype=np.float64)
     else:
         f = xp.stack([xp.full_like(stol, float(b)) for b in sites.b_coh])
-    t = xp.exp(-biso[:, None] * stol * stol)  # exp(−B (sinθ/λ)²)
-    tv = t
+    b = biso[:, None]
     if sites.any_aniso:
         # an anisotropic site's Debye-Waller factor is per image and rides in
-        # its orbit sum, so its amplitude takes 1.0 here: t·0 + 1 is exactly
-        # 1, and t·1 + 0 exactly t
+        # its orbit sum, and its Biso is an inert record that never enters the
+        # model, so its row takes B = 0 here: exp(−0·s²) is exactly 1, and
+        # B·1 is exactly B on an isotropic row
         iso = np.array([[0.0] if a else [1.0] for a in sites.aniso])
-        tv = (t * xp.asarray(iso, dtype=np.float64)
-              + xp.asarray(1.0 - iso, dtype=np.float64))
-    amp_a = occ[:, None] * f * tv
+        b = b * xp.asarray(iso, dtype=np.float64)
+    t = xp.exp(-b * stol * stol)  # exp(−B (sinθ/λ)²)
+    amp_a = occ[:, None] * f * t
     amp_b = None
     if sites.f_anom is not None:
         fb = xp.asarray(sites.f_anom.imag, dtype=np.float64)
-        amp_b = (occ * fb)[:, None] * tv
+        amp_b = (occ * fb)[:, None] * t
     return amp_a, amp_b, f, t
 
 
@@ -539,8 +542,10 @@ def _site_block(h, stol, sites, xyz, occ, biso, uaniso, astar):
     (WP-2314 angles 5 and 6): one exponential over every orbit image, built
     in blocks of :data:`_SITE_BLOCK_ELEMENTS`, and f₀ once per species.  On
     the numpy path every row equals the per-site functions' to the bit
-    (``tests/test_site_block.py``).  The traced backends run the same
-    expression, and their reductions are their own.
+    (``tests/test_site_block.py``), with one exception: with a single
+    reflection numpy sums a padded site's images pairwise, so a site of 9 or
+    more images below m_max may land an ulp away.  The traced backends run
+    the same expression, and their reductions are their own.
     """
     xp = get_backend()
     amp_a, amp_b, _f, _t = _site_amplitudes(stol, sites, occ, biso)
@@ -556,12 +561,15 @@ def _structure_factors_ab(h, stol, sites, xyz, occ, biso, uaniso, astar):
     """(A, B) of the module docstring; ``B`` is ``None`` without dispersion.
 
     The sites are summed in one reduction over :func:`_site_block`'s rows,
-    in site order, as the per-site loop it replaced added them.
+    in site order, as the per-site loop it replaced added them.  The one
+    exception is a single reflection: numpy then sums 9 or more sites
+    pairwise, an ulp away from the loop.
     """
     xp = get_backend()
     if sites.n_asym == 0:
         A = xp.zeros(len(h), dtype=np.complex128)
-        return A, None if sites.f_anom is None else A
+        return A, (None if sites.f_anom is None
+                   else xp.zeros(len(h), dtype=np.complex128))
     amp_a, amp_b, orbit = _site_block(h, stol, sites, xyz, occ, biso,
                                       uaniso, astar)
     A = (amp_a * orbit).sum(axis=0)
