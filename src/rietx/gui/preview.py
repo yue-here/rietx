@@ -82,6 +82,7 @@ from ..model.forward import (
 )
 from ..optimize.statistics import compute_statistics
 from ..params.vector import ParameterTable
+from ..schemas.pattern import require_counts
 from ..viz.packed import Packed
 from .session import GuiError
 
@@ -298,6 +299,14 @@ def evaluate(project, body: Any) -> Packed:
     from ..refine import _tick_rows
 
     edits = _edits(body)
+    # the fit's own refusal, so a preview of a pattern with no counts in its
+    # fitted channels says what the run would say rather than failing in the
+    # Rwp below (WP-2334)
+    try:
+        require_counts(project.data, project.data_ref.filename,
+                       two_theta_limits=project.doc.two_theta_limits)
+    except ValueError as exc:
+        raise GuiError(str(exc)) from None
     base = _base(project)
     with base.lock:
         with _edited(project, base, edits):
