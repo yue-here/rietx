@@ -386,12 +386,18 @@ on a long series (Q6's gap; two options drawn at 200 patterns, lean: shrink the 
   from the observed counts before a run too (pre-visualisation).
 - [x] 7a. Map and Pattern sharing one 2θ zoom (§ The design, Map). Task 7 left it to
   task 5 because it moves Pattern, and task 5 merged first without it.
-- [ ] 8. The scrubber's nine features (S1 to S9) placed in the new design: drawn on real
+- [x] 8. The scrubber's nine features (S1 to S9) placed in the new design: drawn on real
   pages and brought to the maintainer, since round 12 predates them and neither the workshop
   nor `gui/STYLE.md` places them; then built as ruled. Placement ruled 2026-12-01: A, a
-  strip under the graphs (§ Rulings).
-- [ ] 8a. Workshop the scrubber strip's exact visualisation with the maintainer before it is
-  built, from his note: "we should workshop the exact visualisation more."
+  strip under the graphs (§ Rulings). Built 2026-12-04 as variant B (`SeriesStrip.svelte`,
+  `seriesstrip.ts`): the lead lane with its coordinate / plotted value / Rwp menu and the
+  flags drawn through it (S1, S2), the warnings rug (S3), each value lane's largest step
+  hatched (S4), drag, click and the slider's keys moving the selection (S5, S6, S9), the
+  status-bar readout (S7), the drawer with every per-pattern number and the flags' key
+  (S8); dense series per pixel column.
+- [x] 8a. Workshop the scrubber strip's exact visualisation with the maintainer before it is
+  built, from his note: "we should workshop the exact visualisation more." Two rounds;
+  ruled B on 2026-12-04 (§ Rulings).
 - [x] 9. The First fit step, with the verb that fits the walk's first pattern alone under the
   project's plan and starts the series from its result; Open in Refinement.
 - [ ] 10. Refined in each pattern, once WP-2300 names the declaration the series call takes.
