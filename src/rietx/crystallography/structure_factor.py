@@ -439,7 +439,7 @@ def _orbit_sum(phase: np.ndarray, dw: np.ndarray | None) -> np.ndarray:
 #: product three times that.  `bigcell-structural` (43 sites, 4 images, 886
 #: reflections, 152 k) fits in one block.  No number depends on it: each
 #: site's orbit sum is its own, and A sums the sites in one pass after every
-#: block is built.  *(Chosen: WP-2314, 2026-12-03 — a memory bound only;
+#: block is built.  *(Chosen: WP-2314, 2026-12-04 — a memory bound only;
 #: ``test_site_block.py`` holds a one-site block to the same bits.)*
 _SITE_BLOCK_ELEMENTS = 1 << 19
 
