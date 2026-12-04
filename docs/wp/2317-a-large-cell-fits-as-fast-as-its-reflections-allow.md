@@ -730,6 +730,9 @@ what it costs here.
   this already" is corrected. They are not magnetic-path calls: the stop rule reaches
   every fit. At `e63ea4931` this file named neither `FROZEN_COMPILE_STALE` nor a
   row-honouring polish, and the help sentence is still in `help.py`.
+- **From WP-2305 (merged with PR #1838): the joint call's names changed.** `MultiHistogramRefinement` is `JointRefinement`, in `rietx/joint.py` (the old
+  `multi.py` is a stub that raises on import), and a per-pattern path is scoped `pattern.N.`
+  where it was `hist.N.`. Line citations of `multi.py` above point into `joint.py` now.
 
 ## Non-goals
 
@@ -913,7 +916,7 @@ keeps its number and gets an info mark. The refined values do not move.
   `STEPHENS_ESD_FACE_DEPENDENT` (info), each with the column and its S_HKL rows in `where`
   and the ratio in `value`. It runs after `fit` and `run_stage`, and (after the code review)
   in each stage's report and history node.
-- `multi.DIAGNOSTIC_SCOPES` records the joint solve as not running it. A new open task, "R11
+- `joint.DIAGNOSTIC_SCOPES` (in `multi.py` until #1838's rename merged) records the joint solve as not running it. A new open task, "R11
   in a joint fit", carries that.
 - Help entries, four `_audit` rows, two skill rows in `references/abstention.md`, a paragraph
   in the manual's microstructure chapter (the threshold injected from the constant), a
