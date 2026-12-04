@@ -10,6 +10,8 @@ Commands (run from the worktree root; one JSON line per fit on stdout and
 appended to ``$WP2062_OUT/pseudo_cell.jsonl``):
 
 - ``stages``: the plan cut after its cell stage, after the W stage, and whole.
+  A cut plan's last stage converges at the solver's 1e-9 (``stage_ftols``),
+  where the whole plan runs that stage at ``intermediate_ftol`` (1e-6).
 - ``warm``: the pseudo cell started from the cubic Pawley fit's instrument
   (widths, zero, background), from β 90.003 and 90.000; Le Bail beside it.
 - ``synthetic``: data the cubic model fits exactly, the cubic Pawley curve
@@ -20,7 +22,20 @@ appended to ``$WP2062_OUT/pseudo_cell.jsonl``):
 - ``noise``: the cubic curve with no noise, and with noise at 0.1 σ.
 - ``caf2``: the real data with the CaF₂ impurity added as a second Pawley phase.
 - ``multiplets``: where the distorted fit puts each cubic multiplet's
-  intensity (spread and centroid in FWHM, largest member's share).
+  intensity (spread and centroid in FWHM, largest member's share).  The
+  reference position is the cubic Pawley fit's own drawn position for that
+  multiplet (its cell, wavelength and zero shift).
+- ``screen``: ``indexing.reduce.bravais_screen`` on the 7th session's fitted
+  cells (``tier3_constants``' ``fit_<case>.jsonl``, base variant, read from
+  ``$WP2062_TIER3``) and on two
+  real monoclinic cells near 90°.  Prints both arms (gemmi's obliquity sweep,
+  spglib's symprec sweep) and the screen's verdict, ``system``.
+
+``a_minus_c_esd`` is (a − c) over the larger of the two esds.  It is not
+(a − c)/σ(a − c), which needs their covariance.  ``chi2`` is reduced, over
+N − P with P each fit's own free count (``n_free``), so a Δχ² between a held
+and a free fit is ``chi2·(n_points − n_free)`` differenced, never ``Δchi2``
+times one N − P.
 """
 from __future__ import annotations
 
@@ -42,8 +57,6 @@ from rietx.refine import Refinement  # noqa: E402
 
 OUT = Path(os.environ.get("WP2062_OUT", str(Path.home() / ".cache/ghostshift/rietx/wp-2062-beta")))
 OUT.mkdir(parents=True, exist_ok=True)
-A0 = 10.251213   # the cubic Pawley fit's a (Å)
-LAM = 0.4139     # 11-BM NAC's wavelength (Å)
 
 
 def pseudo(beta=90.003):
@@ -54,6 +67,7 @@ def emit(tag, ref, res, secs):
     p = {r.path: (r.value, r.stderr) for r in res.parameters}
     row = dict(tag=tag, secs=round(secs, 1), status=res.status,
                n_jac=sum(s.n_iterations for s in res.stages), chi2=res.statistics.chi2,
+               n_points=res.statistics.n_points, n_free=res.statistics.n_free_parameters,
                codes=sorted({d.code for d in res.diagnostics if d.level != "info"}))
     for k in ("a", "b", "c", "beta"):
         row[k] = p.get(f"phases.0.cell.{k}")
@@ -99,14 +113,27 @@ def synthetic(data, res, noise, seed=1):
                                    "intensity": y.tolist(), "sigma": sg.tolist()})
 
 
-def multiplets(tag, ref, lim):
+def _n_sq(cp):
+    return (np.asarray(cp.reflections.hklm)[:, :3] ** 2).sum(axis=1)
+
+
+def cubic_positions(cref):
+    """h² + k² + l² → the cubic fit's drawn 2θ for that multiplet.
+
+    ``tt_primary`` is compiled at the last stage's start, after the cell and
+    zero stages, so it carries the fit's own cell, wavelength and zero shift.
+    """
+    cp = cref._model.phases[0]
+    return dict(zip(_n_sq(cp).tolist(), np.asarray(cp.tt_primary).tolist(), strict=True))
+
+
+def multiplets(tag, ref, lim, ref_tt):
     cp, pb = ref._model.phases[0], ref._model.pawley
-    hklm = np.asarray(cp.reflections.hklm)
-    n_sq = (hklm[:, :3] ** 2).sum(axis=1)
+    n_sq = _n_sq(cp)
     tt, fw, inten = (np.asarray(cp.tt_primary), np.asarray(cp.fwhm_primary),
                      np.clip(np.asarray(cp.hkl_intensity), 0, None))
-    tt0 = 2 * np.degrees(np.arcsin(LAM * np.sqrt(n_sq) / (2 * A0)))
-    on = (tt > lim[0]) & (tt < lim[1])
+    tt0 = np.array([ref_tt.get(int(n), np.nan) for n in n_sq])
+    on = (tt > lim[0]) & (tt < lim[1]) & np.isfinite(tt0)
     rows = []
     for n in np.unique(n_sq[on & (n_sq % 2 == 0)]):
         sel = on & (n_sq == n)
@@ -126,6 +153,41 @@ def multiplets(tag, ref, lim):
     print(line, flush=True)
     with (OUT / "pseudo_cell.jsonl").open("a", encoding="utf-8") as fh:
         fh.write(line + "\n")
+
+
+#: case → (centring, the angle a fit does not refine: γ for a hexagonal axis set)
+SCREEN_CASES = {"fap": ("P", 120.0), "corundum": ("R", 120.0), "zircon": ("I", 90.0),
+                "fluorite": ("F", 90.0), "nac": ("I", 90.0), "pbso4": ("P", 90.0),
+                "mono": ("P", 90.0), "nac_pseudo": ("P", 90.0)}
+#: two real monoclinic cells near 90° (``tests/data/README.md``)
+SCREEN_REAL = {"bethanechol": (8.875, 16.408, 7.137, 90.0, 93.84, 90.0),
+               "perhydropyrene": (14.3334, 5.56223, 8.53021, 90.0, 92.0219, 90.0)}
+
+
+def screen():
+    """``$WP2062_TIER3`` names the 7th session's output directory; not
+    ``t.OUT``, which follows ``$WP2062_OUT`` to this probe's own directory."""
+    from rietx.indexing.reduce import bravais_screen
+    tier3 = Path(os.environ.get("WP2062_TIER3",
+                                str(Path.home() / ".cache/ghostshift/rietx/wp-2062/tier3")))
+    cells = {}
+    for case, (cen, gamma) in SCREEN_CASES.items():
+        rows = [json.loads(line) for line in
+                (tier3 / f"fit_{case}.jsonl").open(encoding="utf-8")]
+        p = {k.split(".")[-1]: v[0]
+             for k, v in next(r for r in rows if r.get("variant") == "base")["params"].items()
+             if k.startswith("phases.0.cell.")}
+        cells[case] = (cen, (p["a"], p.get("b", p["a"]), p.get("c", p["a"]),
+                             p.get("alpha", 90.0), p.get("beta", 90.0), p.get("gamma", gamma)))
+    cells.update({k: ("P", v) for k, v in SCREEN_REAL.items()})
+    for case, (cen, cell) in cells.items():
+        sc = bravais_screen(cell, cen)
+        line = json.dumps(dict(tag=f"screen {case}", cell=cell,
+                               by_obliquity=sc.by_obliquity, by_symprec=sc.by_symprec,
+                               system=sc.system, system_loosest=sc.system_loosest))
+        print(line, flush=True)
+        with (OUT / "pseudo_cell.jsonl").open("a", encoding="utf-8") as fh:
+            fh.write(line + "\n")
 
 
 if __name__ == "__main__":
@@ -175,6 +237,9 @@ if __name__ == "__main__":
             st = st.model_copy(update={"phases": [*st.phases, _caf2_phase()]})
             fit(f"{name} + CaF2 pawley", st, ins, data, lim)
     if "multiplets" in which:
+        ref_tt = cubic_positions(cubic_fit(data, ins, cubic, lim)[0])
         for beta in (90.003, 90.0):
             ref, _res = fit(f"pseudo pawley from {beta}", s(pseudo(beta)), ins, data, lim)
-            multiplets(f"multiplets, start {beta}", ref, lim)
+            multiplets(f"multiplets, start {beta}", ref, lim, ref_tt)
+    if "screen" in which:
+        screen()
