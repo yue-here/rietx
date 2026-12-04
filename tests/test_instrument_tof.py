@@ -436,6 +436,8 @@ def test_a_lone_set_without_its_number_is_read_as_set_one(tmp_path):
     assert assumed.level == "info"
     assert assumed.where == ["bank 1", "PRCF"]
     assert "read as set 1" in assumed.message
+    (read,) = [n for n in notes if n.code == "GSAS_IPARM_PROFILE_READ"]
+    assert read.where == ["bank 1", "PRCF"]     # the key as the file spelled it
     assert not [n for n in notes if n.code == "GSAS_IPARM_PROFILE_DECLINED"]
     # read as set 1, the lone set meets every later check
     short = [LONE_TYPE3[0].replace("   21", "   14")] + LONE_TYPE3[1:5]

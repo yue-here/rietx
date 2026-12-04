@@ -726,7 +726,7 @@ def _profile(path: Path, bank: int, headers: dict[int, _Record],
               f"coefficients, was read in the order the GSAS Technical Manual "
               f"lists them ({', '.join(names)}). That order is an assumption. "
               f"CTOF = {ctof!r} was read and not used.{sig2_note}",
-              where=[f"bank {bank}", "PRCF1"])
+              where=[f"bank {bank}", key1])
     assert chosen is not None
     return chosen
 
@@ -805,8 +805,11 @@ def read_gsas_tof_iparm(path: str | Path, *,
     Records, columns and refusals are the module docstring's.  ``diagnostics``,
     when given, receives ``GSAS_IPARM_PROFILE_READ`` (the profile set read, the
     order assumption it rests on, CTOF), ``GSAS_IPARM_PROFILE_DECLINED`` (a set
-    not read) and ``GSAS_IPARM_FIELD_DROPPED`` (records and fields with no slot
-    in the schema); what is *returned* never depends on whether it was given.
+    not read), ``GSAS_IPARM_SET_NUMBER_ASSUMED`` (a lone unnumbered set read as
+    set 1), ``GSAS_IPARM_TRAILING_ZEROS_READ`` (a last field's overrun into
+    zeros, read) and ``GSAS_IPARM_FIELD_DROPPED`` (records and fields with no
+    slot in the schema); what is *returned* never depends on whether it was
+    given.
     """
     path = Path(path)
     return _banks_from_records(path, _read_records(path), diagnostics)
