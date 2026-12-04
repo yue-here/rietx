@@ -93,8 +93,7 @@ Read that field before concluding anything from a silence.
 What a binding ceiling cuts is the trailing low-symmetry systems, and the run says so with [`INDEX_BUDGET_EXHAUSTED`](diagnostics-indexing.md#index_budget_exhausted).
 A declared `SearchSpecSpec.total_budget_seconds` is never overridden, and the result then records `IndexingResult.preset` as `"custom"`.
 
-There are two budgets, and they bound different things.
-`SearchSpecSpec.budget_seconds` bounds one slice, one engine on one crystal system, and `SearchSpecSpec.total_budget_seconds` bounds the whole run.
+`SearchSpecSpec.budget_seconds` bounds one slice, one engine on one crystal system, and `SearchSpecSpec.total_budget_seconds` bounds the whole run and caps a slice at the search's time over the engines.
 The slices run system by system: every engine finishes one system before any engine starts the next, cubic first and triclinic last.
 So a binding ceiling cuts trailing systems for every engine alike, and a completed system holds every engine's answer, which the agreement gate needs.
 
@@ -513,7 +512,7 @@ A nonzero count raises [`INDEX_PREDICTED_BUT_ABSENT`](diagnostics-indexing.md#in
 - `medium` otherwise: at least two engines, and only capping caveats.
 
 Every reason a candidate falls short is a member of a closed vocabulary in `CellCandidate.confidence_caveats`.
-Six of the fourteen refute the candidate, each being evidence against the cell or evidence that the data cannot choose.
+Seven of the fifteen refute the candidate, each being evidence against the cell or evidence that the data cannot choose.
 The other eight cap it.
 The count of caveats decides nothing.
 
@@ -522,7 +521,8 @@ The count of caveats decides nothing.
 | `geometric_ambiguity` | the candidate has an ambiguity partner, or the ambiguity walk never reached it | refutes |
 | `fom_panel_disagrees` | the panel's members put different candidates first; written on every candidate of the run | refutes |
 | `indexed_fraction_low` | the intensity share the cell explains (`indexed_intensity_fraction`, falling back to the `indexed_fraction` line count where there is none) is below 0.9, or missing | refutes |
-| `volume_unphysical` | the volume is below 15 Å³, or above 1.5 times Smith's envelope for its system | refutes |
+| `volume_too_small` | the volume is below 15 Å³ | refutes |
+| `volume_too_large` | the volume is above 1.5 times Smith's envelope | refutes |
 | `validation_failed` | the validation fit's status is `"failed"` or `"diverged"` | refutes |
 | `supercell_refuted` | a `SupercellCheck` on this candidate reads `"refuted"` | refutes |
 | `indexed_lines_low` | the intensity share passes 0.9 but the `indexed_fraction` line count is below 0.9, as a sub-cell missing a superstructure would be | caps |
@@ -538,8 +538,7 @@ A candidate the ambiguity walk never reached reads `geometric_ambiguity` with an
 Not enumerated is not the same as none found, and the gate will not read an unasked question as a clean answer.
 On a run whose clock ran out before the walk, every candidate carries this caveat and grades `low`.
 
-`volume_unphysical` uses the same 1.5 times the envelope the search prunes at, so it fires only on a cell a declared `max_volume` let past it.
-It raises [`INDEX_VOLUME_UNPHYSICAL`](diagnostics-indexing.md#index_volume_unphysical).
+The volume caveats raise [`INDEX_VOLUME_TOO_SMALL`](diagnostics-indexing.md#index_volume_too_small) and [`INDEX_VOLUME_TOO_LARGE`](diagnostics-indexing.md#index_volume_too_large).
 
 `not_validated` and `validation_failed` are separate on purpose: the absence of a test and a failed test are different statements, and only the second is evidence about the cell.
 `not_validated` has two causes, and they are not the same news.

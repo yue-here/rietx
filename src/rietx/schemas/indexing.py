@@ -43,7 +43,7 @@ from .structure import Cell
 #: under that number, so a PR rebased onto a ``main`` already bumped keeps
 #: ``main``'s number.  Decided 2026-10-15, after six concurrent PRs had
 #: renumbered one another after every merge.
-INDEXING_THRESHOLDS_VERSION = "1.12"
+INDEXING_THRESHOLDS_VERSION = "1.13"
 
 #: Position esd, in ° 2θ, past which a fitted line locates nothing and is
 #: flagged ``position_unmeasured``.
@@ -479,7 +479,14 @@ Confidence = Literal["high", "medium", "low"]
 #: *assumed* systematic (``INDEX_SHIFT_ALLOWANCE``), and a cell found inside a
 #: widened window absorbs the shift.  ``bravais_ambiguous`` — the lattice
 #: symmetry appears only at a loose tolerance, or the two methods disagree.
-#: ``volume_unphysical`` — outside the volume the data can support.
+#: ``volume_too_small`` — the volume is below
+#: :data:`~rietx.indexing.engines.DEFAULT_MIN_VOLUME`, too small for one atom.
+#: ``volume_too_large`` — the volume is over
+#: :data:`~rietx.indexing.quality.VOLUME_ENVELOPE_SLACK` times Smith's (1977)
+#: estimate, so the cell predicts many more lines than the pattern shows down
+#: to its N-th line's d-spacing.  One caveat until 1.13 (``volume_unphysical``);
+#: a record written before reads the side its volume names
+#: (:func:`_split_legacy_volume_caveat`).
 #: ``validation_failed`` — the Le Bail fit raised or diverged, which is evidence
 #: about the candidate and is kept distinct from ``not_validated`` (no fit was
 #: attempted): absence of a test and a failed test are not the same statement.
@@ -506,7 +513,8 @@ IndexCaveat = Literal[
     "search_incomplete",
     "shift_allowance_assumed",
     "bravais_ambiguous",
-    "volume_unphysical",
+    "volume_too_small",
+    "volume_too_large",
     "supercell_refuted",
 ]
 #: Caveats that **refute** a candidate rather than merely qualifying it: each is
@@ -517,8 +525,52 @@ IndexCaveat = Literal[
 #: a chain of conditions.
 INDEX_REFUTING_CAVEATS: frozenset[str] = frozenset({
     "geometric_ambiguity", "fom_panel_disagrees",
-    "indexed_fraction_low", "volume_unphysical", "validation_failed",
-    "supercell_refuted"})
+    "indexed_fraction_low", "volume_too_small", "volume_too_large",
+    "validation_failed", "supercell_refuted"})
+
+
+#: The caveat both volume tests wrote before thresholds 1.13 split it.
+_LEGACY_VOLUME_CAVEAT = "volume_unphysical"
+
+
+def _split_legacy_volume_caveat(names: list, volume) -> list:
+    """A record's caveat list with the pre-1.13 ``volume_unphysical`` read as
+    the side its own volume names.
+
+    The old caveat fired when the volume was under
+    :data:`~rietx.indexing.engines.DEFAULT_MIN_VOLUME` or over the slack times
+    Smith's estimate, so a volume under the floor is the small side and any
+    other the large side.  A record whose volume was under the floor and over
+    the slack at once (an envelope below 10 Å³) reads the small side alone,
+    since a record does not carry its envelope.  ``names`` holds strings or, in
+    :class:`CandidateEvidence`, ``{"name": …}`` dicts.
+    """
+    from ..indexing.engines import DEFAULT_MIN_VOLUME
+
+    side = ("volume_too_small"
+            if volume is not None and float(volume) < DEFAULT_MIN_VOLUME
+            else "volume_too_large")
+    out = []
+    for item in names:
+        if item == _LEGACY_VOLUME_CAVEAT:
+            item = side
+        elif (isinstance(item, dict)
+              and item.get("name") == _LEGACY_VOLUME_CAVEAT):
+            item = {**item, "name": side}
+        out.append(item)
+    return out
+
+
+def _migrate_volume_caveat(data, field: str):
+    """The ``mode="before"`` body both caveat-carrying models share."""
+    if isinstance(data, dict) and isinstance(data.get(field), list):
+        names = data[field]
+        if any(n == _LEGACY_VOLUME_CAVEAT
+               or (isinstance(n, dict) and n.get("name") == _LEGACY_VOLUME_CAVEAT)
+               for n in names):
+            data = {**data,
+                    field: _split_legacy_volume_caveat(names, data.get("volume"))}
+    return data
 
 #: σ(2θ) in degrees assumed by :meth:`PeakList.from_positions`, which receives
 #: bare positions from a publication or another program.  A typical
@@ -1149,8 +1201,10 @@ class LeBailValidation(Base):
     #: quiet in the peak-list model) and with nothing above the picker's
     #: background envelope at the measured width — inputs the candidate
     #: cannot buy.  With no peak list supplied it is the older count against
-    #: the fit's own background (``absent_source``).
-    predicted_but_absent: int = 0
+    #: the fit's own background (``absent_source``).  ``None`` when the check
+    #: did not run (``status="failed"``), since a count of 0 reads as "none
+    #: absent" (WP-2329; a record written before schema 0.63 carries 0 there)
+    predicted_but_absent: int | None = None
     #: of those, the lines no space group of this lattice could extinguish
     #: (``ambiguity.uncancellable``); ``None`` before C3 (thresholds 1.12) or without a screen
     predicted_but_absent_uncancellable: int | None = None
@@ -1182,11 +1236,22 @@ class LeBailValidation(Base):
     #: for the count.  Written by ``index_pattern``; reported only
     predicted_but_absent_excess_in_window: float | None = None
     #: observed peaks with no calculated reflection nearby — impurity content, or
-    #: a wrong cell.  Layer 0's ``unmatched_obs``
-    unmatched_observed: int = 0
-    #: ° 2θ of each, so the report is actionable rather than a count
-    predicted_but_absent_two_theta: list[float] = Field(default_factory=list)
-    unmatched_observed_two_theta: list[float] = Field(default_factory=list)
+    #: a wrong cell.  Layer 0's ``unmatched_obs``.  ``None`` when the check
+    #: did not run, as for ``predicted_but_absent``
+    unmatched_observed: int | None = None
+    #: ° 2θ of each, so the report is actionable rather than a count.
+    #: ``None`` when the check did not run; ``[]`` is a check that ran and
+    #: found none absent
+    predicted_but_absent_two_theta: list[float] | None = None
+    #: the reflection each of those is, paired with it by index (WP-2329):
+    #: the position is in the check's own frame, so a reader that wants the
+    #: line on another axis (a candidate's ticks) finds it by its hkl, never by
+    #: the nearest position.  A line the screen merged at the resolution
+    #: carries its first member.  ``None`` on a record written before schema
+    #: 0.63 and on a check that failed
+    predicted_but_absent_hkl: list[tuple[int, int, int]] | None = None
+    #: ° 2θ of each unmatched peak; ``None`` when the check did not run
+    unmatched_observed_two_theta: list[float] | None = None
     #: the underlying refinement's status; ``"failed"`` when the fit
     #: raised, which is itself evidence against the candidate but is reported as
     #: a failure rather than converted into a score
@@ -1197,6 +1262,16 @@ class LeBailValidation(Base):
     #: ``"pawley"`` since WP-2011 (schema 0.60).  A record written before then
     #: carries no key and was a Le Bail fit, which is what the default reads.
     mode: Literal["lebail", "pawley"] = "lebail"
+
+    @model_validator(mode="after")
+    def _absent_hkl_pairs_with_its_positions(self):
+        hkl, tt = self.predicted_but_absent_hkl, self.predicted_but_absent_two_theta
+        if hkl is not None and (tt is None or len(hkl) != len(tt)):
+            raise ValueError(
+                f"predicted_but_absent_hkl has {len(hkl)} rows for "
+                f"{'no' if tt is None else len(tt)} positions in "
+                "predicted_but_absent_two_theta; they are paired by index")
+        return self
 
 
 class CellCandidate(Base):
@@ -1280,6 +1355,13 @@ class CellCandidate(Base):
     #: every reason this candidate is not ``"high"``, from the closed
     #: :data:`IndexCaveat` vocabulary
     confidence_caveats: list[IndexCaveat] = Field(default_factory=list)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _split_volume_caveat(cls, data):
+        """A record written before thresholds 1.13 still loads (schema 0.63)."""
+        return _migrate_volume_caveat(data, "confidence_caveats")
+
     diagnostics: list[Diagnostic] = Field(default_factory=list)
     #: formula units this cell's volume holds by Hofmann's (2002) average atomic
     #: volumes (WP-2030): :attr:`volume` over one formula unit's volume at the
@@ -1602,7 +1684,9 @@ class SearchSpecSpec(Base):
         "run: a default three-engine, seven-system call is up to 3x7x30 s of "
         "search before the probe and validation. An engine stopped by it "
         "reports search_complete[system] = false, and a negative result there "
-        "is not evidence. total_budget_seconds is the whole-run bound"))
+        "is not evidence. total_budget_seconds is the whole-run bound, and "
+        "under it no slice runs longer than the search's time divided by "
+        "the number of engines"))
     total_budget_seconds: float | None = Field(None, gt=0.0, description=(
         "wall-clock ceiling for the WHOLE run — search, probe and validation "
         "together. The run still returns a complete IndexingResult over what "
@@ -1830,6 +1914,13 @@ class CandidateEvidence(Base):
     #: every caveat with its refuting/capping kind — the field
     #: ``confidence_caveats`` withholds
     caveats: list[CaveatEvidence] = Field(default_factory=list)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _split_volume_caveat(cls, data):
+        """A record written before thresholds 1.13 still loads (schema 0.63)."""
+        return _migrate_volume_caveat(data, "caveats")
+
     found_by: list[str] = Field(default_factory=list)
     n_indexed: int = 0
     n_lines: int = 0
@@ -2026,12 +2117,19 @@ class IndexingResult(Base):
                          f"   V = {c.volume:.2f} Å³")
             lines.append(f"      found by {', '.join(c.found_by)};  indexed "
                          f"{c.n_indexed}/{c.n_lines} lines;  chi2_red {c.chi2_red:.2f}"
-                         + (f";  {_MODE_NAMES[c.lebail.mode]} Rwp {c.lebail.rwp:.4f}, "
+                         + ("" if c.lebail is None else
+                            # a check that did not run measured no Rwp and
+                            # no absences, so it says that (WP-2329); a record
+                            # written before 0.63 carries 0 there, so the
+                            # status is read too
+                            f";  {_MODE_NAMES[c.lebail.mode]} check {c.lebail.status}"
+                            if (c.lebail.predicted_but_absent is None
+                                or c.lebail.status == "failed") else
+                            f";  {_MODE_NAMES[c.lebail.mode]} Rwp {c.lebail.rwp:.4f}, "
                             f"{c.lebail.predicted_but_absent} of "
                             + (f"{c.lebail.n_lines_screened} lines absent"
                                if c.lebail.n_lines_screened is not None else
-                               f"{c.lebail.n_reflections} reflections absent")
-                            if c.lebail is not None else ""))
+                               f"{c.lebail.n_reflections} reflections absent")))
             if c.confidence_caveats:
                 lines.append(f"      not higher because: {', '.join(c.confidence_caveats)}")
         lines += self._verdict_lines()
@@ -2378,7 +2476,7 @@ class ExtinctionScreen(Base):
     profile_rwp: float = float("inf")
     #: the declared facts the members were filtered by (``restrict=``)
     prior: ExtinctionPrior | None = None
-    #: Rwp of the cell-free ``profile_only`` Le Bail the screen ran first
+    #: Rwp of the cell-free ``pawley_default`` Pawley fit the screen ran first
     #: (``refine_cell=True``, the default); ``None`` when the cell was held
     prefit_rwp: float | None = None
     #: the reference fit's background-subtracted Rwp (Toby 2006): the weighted
@@ -2434,8 +2532,11 @@ class ExtinctionScreen(Base):
         Returns a class only when the reference fit passed its gate (``status``
         is not ``"unreliable"``), the class was fitted, is not refuted, rests on
         at least one absence the data could **test** (or is the absence-free
-        class itself, whose claim is that there is nothing to see), is separated
-        from the next surviving class by a decisive ΔBIC margin, and **no
+        class itself, whose claim is that there is nothing to see), leads the
+        next surviving class by **more than** max(``DECISIVE_DELTA_BIC``,
+        2·ln N + d) in ΔBIC, d the tested positions where the two differ
+        (WP-2076, ruled 2026-11-13: a position that shows nothing buys ln N
+        alone, so two of them never decide), and **no
         unrefuted class was left unfitted** — a ``max_classes`` cap or a
         cancelled run leaves an unasked question, which must not read as a clean
         answer.  Every other situation returns None with the reason in
@@ -2453,7 +2554,7 @@ class ExtinctionScreen(Base):
         accessor anywhere in this module that yields one space group from the
         data alone.
         """
-        from ..indexing.extinction import DECISIVE_DELTA_BIC
+        from ..indexing.extinction import DECISIVE_DELTA_BIC, _decisive_margin
 
         if self.status == "unreliable":
             return None                 # the absence tests read the misfit
@@ -2472,7 +2573,8 @@ class ExtinctionScreen(Base):
             return None                 # the data contradict the declaration
         if top.n_absent and top.n_testable == 0:
             return None
-        if (len(admissible) > 1
-                and admissible[1].delta_bic - top.delta_bic < DECISIVE_DELTA_BIC):
-            return None
+        if len(admissible) > 1:
+            need, _d = _decisive_margin(self.n_points, top, admissible[1])
+            if not admissible[1].delta_bic - top.delta_bic > need:
+                return None             # not strictly exceeded: undecided
         return top

@@ -257,8 +257,9 @@ bank = rx.read_gsas2_instprm("Bank 2.instprm")              # source.kind "neutr
 d = bank.source.d_from_tof(pattern.tof_us())
 ```
 
-This version reads a bank and refines none.
-`Refinement` and every other entry point that computes a pattern refuse a `neutron_tof` instrument by name.
+Both come back with every parameter `vary=False`, because an instrument-parameter file is a calibration refined against a standard, and freeing DIFC beside a free cell reopens the flat direction a free wavelength does.
+A bank refines through `Refinement` like a scan ([Time-of-flight: the back-to-back exponentials](../theory/profiles.md#time-of-flight-the-back-to-back-exponentials) gives its peak shape).
+A joint fit over several banks is refused by name.
 
 ### GSAS-I .iparm
 
@@ -288,6 +289,7 @@ The reader holds to the layout the GSAS manual documents and refuses anything el
 - A non-zero `POLA`, `IPOLA` or `KRATIO` on `ICONS` is refused, naming its columns, since the manual says they are absent for neutron data.
   Each field may be blank or zero, which the record's Fortran format reads identically.
 - A bank with no `PRCF` set keeps its calibration and gets an all-zero `ProfileTOF`, reported as `GSAS_IPARM_PROFILE_DECLINED`.
+  A fit refuses that profile by name, so it stops instead of running on a profile nobody read.
 - A `PRCF` set written without its set number, as ISIS files write it, is read as set 1 where it is the bank's only set, reported as [`GSAS_IPARM_SET_NUMBER_ASSUMED`](diagnostics-files.md#gsas_iparm_set_number_assumed).
   Beside a numbered set, or beside a second unnumbered set, it could be either, so it is declined.
   A bank's one unnumbered set of profile function 2, 4 or 5 is declined too, and the bank keeps its calibration.

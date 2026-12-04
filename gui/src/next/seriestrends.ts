@@ -3,7 +3,8 @@
  * 20 to 23), as pure functions.
  *
  * Each plotted value is one small panel across the series, sharing the
- * coordinate axis: points with esd bars, never joined (call 6). Two values
+ * coordinate axis: points with esd bars, unjoined unless Lines is on (call 6;
+ * the toggle is task 6a). Two values
  * share a panel when they sit in one group, share a unit and their ranges
  * overlap, as b and c do (call 3). The second walk draws as rings over the
  * first walk's dots, and a panel names the largest gap between the walks on
@@ -291,4 +292,47 @@ export function nearestPattern(xs: ReadonlyMap<number, number>, px: number, with
     }
   }
   return d <= within ? best : null;
+}
+
+/** Where Lines draws a walk: runs of [series index, value] in axis order.
+ *  `order` is every pattern on the axis, sorted along it; a run ends at a
+ *  pattern the value has no finite point on, so a value refined on only some
+ *  patterns is never joined across the ones it skipped (call 22). */
+export function lineRuns(order: readonly number[], points: readonly TrendPoint[],
+                         valueOf: (pt: TrendPoint) => number | null): Array<Array<[number, number]>> {
+  const at = new Map(points.map((pt) => [pt.index, pt]));
+  const runs: Array<Array<[number, number]>> = [];
+  let run: Array<[number, number]> = [];
+  for (const i of order) {
+    const pt = at.get(i);
+    const v = pt === undefined ? null : valueOf(pt);
+    if (v === null || !Number.isFinite(v)) {
+      if (run.length) runs.push(run);
+      run = [];
+    } else run.push([i, v]);
+  }
+  if (run.length) runs.push(run);
+  return runs;
+}
+
+/** The gap, in px, Lines leaves between a segment's end and the marker's
+ *  edge (Q6, ruled 2026-12-03: "lines that didn't quite contact the markers").
+ *  *(Chosen: WP-2243, 2026-12-03 — wide enough to read as a gap at the
+ *  page's 1 px line weight, narrow enough to leave a short segment visible.)* */
+export const LINE_GAP = 3;
+
+/** One Lines segment from marker a to marker b, each end pulled back by that
+ *  marker's radius plus a gap. The gap is `LINE_GAP`, shrunk to a third of the
+ *  room between the two markers' edges where that is less, so a segment shows
+ *  until the markers touch (Q6, ruled 2026-12-04: "shrink"). `null` only
+ *  where the markers touch or overlap. */
+export function gappedSegment(ax: number, ay: number, ra: number, bx: number, by: number,
+                              rb: number): [number, number, number, number] | null {
+  const dx = bx - ax, dy = by - ay, len = Math.hypot(dx, dy);
+  const room = len - ra - rb;
+  if (room <= 0) return null;
+  const gap = Math.min(LINE_GAP, room / 3);
+  const ta = ra + gap, tb = rb + gap;
+  const ux = dx / len, uy = dy / len;
+  return [ax + ux * ta, ay + uy * ta, bx - ux * tb, by - uy * tb];
 }

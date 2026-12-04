@@ -101,6 +101,9 @@ class PhaseSites:
     aniso: list[bool] = field(default_factory=list)
     f_anom: np.ndarray | None = None  # (n_asym,) complex128
     b_coh: np.ndarray | None = None   # (n_asym,) float64, fm
+    # the ops stacked for :func:`_site_block`, built on first use (WP-2314)
+    _layout: _SiteLayout | None = field(default=None, init=False, repr=False,
+                                        compare=False)
 
     def __post_init__(self) -> None:
         if not self.aniso:
@@ -130,6 +133,40 @@ class PhaseSites:
     @property
     def any_aniso(self) -> bool:
         return any(self.aniso)
+
+
+@dataclass(frozen=True)
+class _SiteLayout:
+    """Every site's frozen operations, stacked and padded to one image count.
+
+    ``rot`` is (n_asym, m_max, 3, 3) and ``tran`` (n_asym, m_max, 3).  A site
+    with fewer than m_max images is padded with zero operations, and ``mask``
+    (n_asym, m_max, 1) is 1.0 on a site's own images and 0.0 on its padding.
+    It is ``None`` when every site has m_max images, the common case, so that
+    path multiplies by nothing.  ``m`` is each site's image count.
+    """
+
+    rot: np.ndarray
+    tran: np.ndarray
+    mask: np.ndarray | None
+    m: tuple[int, ...]
+
+
+def _site_layout(sites: PhaseSites) -> _SiteLayout:
+    """``sites``' :class:`_SiteLayout`, built once and kept on ``sites``."""
+    if sites._layout is None:
+        m = tuple(len(r) for r, _t in sites.ops)
+        m_max = max(m)
+        rot = np.zeros((len(m), m_max, 3, 3), dtype=np.float64)
+        tran = np.zeros((len(m), m_max, 3), dtype=np.float64)
+        mask = np.zeros((len(m), m_max, 1), dtype=np.float64)
+        for j, (r, t) in enumerate(sites.ops):
+            rot[j, :m[j]] = r
+            tran[j, :m[j]] = t
+            mask[j, :m[j]] = 1.0
+        sites._layout = _SiteLayout(
+            rot=rot, tran=tran, mask=None if min(m) == m_max else mask, m=m)
+    return sites._layout
 
 
 def select_orbit_ops(sg, xyz: np.ndarray, *,
@@ -317,6 +354,35 @@ def _aniso_dw(hkl: np.ndarray, rot: np.ndarray, u6, astar: np.ndarray) -> np.nda
     return xp.exp(-2.0 * xp.pi ** 2 * xp.einsum("mnc,cd,mnd->mn", q, ustar, q))
 
 
+def _scattering_factor(stol, sites, j):
+    """Atom ``j``'s real scattering amplitude per reflection, (N,).
+
+    f₀ + f′ for X-rays (f′ only under dispersion), the coherent length b for
+    neutrons.  Sources: f₀ Waasmaier & Kirfel (1995), Acta Cryst. A51,
+    416-431; f′ Cromer & Liberman (1970), J. Chem. Phys. 53, 1891-1898; b
+    Sears (1992), Neutron News 3(3), 26-37.
+    :func:`_orbit_terms` multiplies it by the occupancy and the
+    isotropic Debye-Waller factor.  :func:`_site_amplitudes` builds the same
+    amplitude for every site at once, and the occupancy column of
+    :func:`d_f2_d_sites` reads that one bare.
+    """
+    xp = get_backend()
+    if sites.b_coh is None:
+        f = f0(sites.species[j], stol)
+        if sites.f_anom is not None:
+            f = f + float(sites.f_anom[j].real)
+        return f
+    # A nucleus is a point scatterer on this scale, so b has no s
+    # dependence.  Broadcast to (N,) anyway rather than passing a scalar:
+    # the anisotropic branch of ``_orbit_terms`` builds ``amp_b`` with
+    # ``full_like(f, …)`` and the derivative kernels index amplitudes as
+    # ``amp[:, None]``, so every amplitude in this module is
+    # reflection-shaped by contract.  ``full_like(stol, …)`` also keeps the
+    # constant off the left of a python operator against a θ-derived value
+    # (see backend/api.py).
+    return xp.full_like(stol, float(sites.b_coh[j]))
+
+
 def _orbit_terms(hkl, stol, sites, xyz, occ, biso, uaniso, astar, j):
     """Per-atom pieces of F: ``(amp_a, amp_b, phase (m,N), dw (m,N) | None)``.
 
@@ -327,9 +393,11 @@ def _orbit_terms(hkl, stol, sites, xyz, occ, biso, uaniso, astar, j):
     that test is compile-time structural (``sites.f_anom``), never a branch on
     θ, so it does not break residual purity.  ``dw`` is the per-image
     Debye-Waller factor, ``None`` for isotropic sites (whose factor is already
-    folded into the amplitudes).  Sharing this between the forward model and
-    the two derivative routines is what keeps their expansions of F literally
-    the same expression.
+    folded into the amplitudes).  This is the one-site form of
+    :func:`_site_block`, which the forward model and :func:`d_f2_d_sites`
+    run, and whose rows equal this function's to the bit on the numpy path
+    (WP-2314; ``tests/test_site_block.py`` holds the block to it).
+    ``solve/moves.py`` expands one site at a time and calls it directly.
 
     The amplitude is deliberately built as ``occ·f·dw`` in that association
     order: fp multiplication is not associative, and regrouping it (say to
@@ -344,19 +412,7 @@ def _orbit_terms(hkl, stol, sites, xyz, occ, biso, uaniso, astar, j):
     positions = xp.matmul(rot, xyz[j]) + xp.asarray(tran, dtype=np.float64)  # (m, 3)
     phase = xp.exp(2.0j * xp.pi * (positions @ hkl.T))  # (m, N)
     fa = None if sites.f_anom is None else sites.f_anom[j]
-    if sites.b_coh is None:
-        f = f0(sites.species[j], stol)
-        if fa is not None:
-            f = f + float(fa.real)
-    else:
-        # A nucleus is a point scatterer on this scale, so b has no s
-        # dependence.  Broadcast to (N,) anyway rather than passing a scalar:
-        # the anisotropic branch below builds ``amp_b`` with ``full_like(f, …)``
-        # and the derivative kernels index amplitudes as ``amp[:, None]``, so
-        # every amplitude in this module is reflection-shaped by contract.
-        # ``full_like(stol, …)`` also keeps the constant off the left of a
-        # python operator against a θ-derived value (see backend/api.py).
-        f = xp.full_like(stol, float(sites.b_coh[j]))
+    f = _scattering_factor(stol, sites, j)
     if sites.aniso[j]:
         dw = _aniso_dw(hkl, rot, uaniso[j], astar)
         # broadcast to (N,) like every other amplitude: f″ is reflection-
@@ -375,18 +431,149 @@ def _orbit_sum(phase: np.ndarray, dw: np.ndarray | None) -> np.ndarray:
     return phase.sum(axis=0) if dw is None else (phase * dw).sum(axis=0)
 
 
-def _structure_factors_ab(h, stol, sites, xyz, occ, biso, uaniso, astar):
-    """(A, B) of the module docstring; ``B`` is ``None`` without dispersion."""
+#: Transient element budget, in complex numbers, for one block of orbit
+#: images (sites × images × reflections) in :func:`_site_block` and
+#: :func:`d_f2_d_sites`.  The per-site loop the block replaced held one site's
+#: (m, N) at a time, so the block is split by sites to stay bounded: 2¹⁹ is
+#: 8 MB a complex array, and the coordinate brackets' (sites, m, N, 3)
+#: product three times that.  `bigcell-structural` (43 sites, 4 images, 886
+#: reflections, 152 k) fits in one block.  No number depends on it: each
+#: site's orbit sum is its own, and A sums the sites in one pass after every
+#: block is built.  *(Chosen: WP-2314, 2026-12-04 — a memory bound only;
+#: ``test_site_block.py`` holds a one-site block to the same bits.)*
+_SITE_BLOCK_ELEMENTS = 1 << 19
+
+
+def _site_blocks(sites: PhaseSites, n_refl: int) -> list[tuple[int, int]]:
+    """Consecutive site ranges ``[j0, j1)`` within :data:`_SITE_BLOCK_ELEMENTS`."""
+    lay = _site_layout(sites)
+    per_site = lay.rot.shape[1] * max(n_refl, 1)
+    step = max(1, _SITE_BLOCK_ELEMENTS // per_site)
+    return [(j0, min(j0 + step, sites.n_asym))
+            for j0 in range(0, sites.n_asym, step)]
+
+
+def _site_amplitudes(stol, sites, occ, biso):
+    """``(amp_a, amp_b, f, t)`` for every site at once, each (n_asym, N).
+
+    ``amp_a`` and ``amp_b`` are :func:`_orbit_terms`' amplitudes stacked, in
+    its association order, so each row equals that function's to the bit.
+    ``f`` is the bare scattering amplitude, :func:`_scattering_factor`'s
+    per site (f₀ Waasmaier & Kirfel, 1995, Acta Cryst. A51, 416-431; f′
+    Cromer & Liberman, 1970, J. Chem. Phys. 53, 1891-1898; b Sears, 1992,
+    Neutron News 3(3), 26-37), and ``t`` the isotropic Debye-Waller factor
+    exp(−B s²), exactly 1 on an anisotropic row.  f₀ is evaluated once per
+    species rather than once per site: it is a function of the species and
+    s alone (WP-2314 angle 6).
+    """
     xp = get_backend()
-    A = xp.zeros(len(h), dtype=np.complex128)
-    B = None if sites.f_anom is None else xp.zeros(len(h), dtype=np.complex128)
-    for j in range(sites.n_asym):
-        amp_a, amp_b, phase, dw = _orbit_terms(
-            h, stol, sites, xyz, occ, biso, uaniso, astar, j)
-        orbit = _orbit_sum(phase, dw)
-        A = A + amp_a * orbit
-        if B is not None:
-            B = B + amp_b * orbit
+    if sites.b_coh is None:
+        per_species: dict[str, object] = {}
+        for sp in sites.species:
+            if sp not in per_species:
+                per_species[sp] = f0(sp, stol)
+        f = xp.stack([per_species[sp] for sp in sites.species])
+        if sites.f_anom is not None:
+            f = f + xp.asarray(sites.f_anom.real[:, None], dtype=np.float64)
+    else:
+        f = xp.stack([xp.full_like(stol, float(b)) for b in sites.b_coh])
+    b = biso[:, None]
+    if sites.any_aniso:
+        # an anisotropic site's Debye-Waller factor is per image and rides in
+        # its orbit sum, and its Biso is an inert record that never enters the
+        # model, so its row takes B = 0 here: exp(−0·s²) is exactly 1, and
+        # B·1 is exactly B on an isotropic row
+        iso = np.array([[0.0] if a else [1.0] for a in sites.aniso])
+        b = b * xp.asarray(iso, dtype=np.float64)
+    t = xp.exp(-b * stol * stol)  # exp(−B (sinθ/λ)²)
+    amp_a = occ[:, None] * f * t
+    amp_b = None
+    if sites.f_anom is not None:
+        fb = xp.asarray(sites.f_anom.imag, dtype=np.float64)
+        amp_b = (occ * fb)[:, None] * t
+    return amp_a, amp_b, f, t
+
+
+def _block_phase(h, sites, xyz, j0, j1):
+    """exp(2πi h·x) over sites ``j0:j1``'s images, (j1 − j0, m_max, N).
+
+    Zero on a site's padding (:class:`_SiteLayout`).  Each element is
+    :func:`_orbit_terms`' ``phase`` to the bit: the same 3×3 matrix-vector
+    products, the same h·x, the same exponential.
+    """
+    xp = get_backend()
+    lay = _site_layout(sites)
+    rot = xp.asarray(lay.rot[j0:j1], dtype=np.float64)
+    tran = xp.asarray(lay.tran[j0:j1], dtype=np.float64)
+    positions = xp.matmul(rot, xyz[j0:j1, None, :, None])[..., 0] + tran
+    phase = xp.exp(2.0j * xp.pi * xp.matmul(positions, h.T))
+    if lay.mask is not None:
+        phase = phase * xp.asarray(lay.mask[j0:j1], dtype=np.float64)
+    return phase
+
+
+def _block_orbits(h, sites, phase, uaniso, astar, j0, j1):
+    """``(orbit (j1 − j0, N), {j: dw (m_j, N)})`` for one block of sites.
+
+    The orbit sum of :func:`_orbit_sum` per site, padding included (it adds
+    exact zeros), and the per-image Debye-Waller factor of each anisotropic
+    site in the block, whose orbit sum carries it.
+    """
+    xp = get_backend()
+    orbit = phase.sum(axis=1)
+    if not any(sites.aniso[j0:j1]):
+        return orbit, {}
+    m = _site_layout(sites).m
+    dws = {}
+    rows = []
+    for j in range(j0, j1):
+        if sites.aniso[j]:
+            dws[j] = _aniso_dw(h, sites.ops[j][0], uaniso[j], astar)
+            rows.append((phase[j - j0, :m[j]] * dws[j]).sum(axis=0))
+        else:
+            rows.append(orbit[j - j0])
+    return xp.stack(rows), dws
+
+
+def _site_block(h, stol, sites, xyz, occ, biso, uaniso, astar):
+    """``(amp_a, amp_b, orbit)`` for every site, each (n_asym, N).
+
+    :func:`_orbit_terms` and :func:`_orbit_sum` for all sites at once
+    (WP-2314 angles 5 and 6): one exponential over every orbit image, built
+    in blocks of :data:`_SITE_BLOCK_ELEMENTS`, and f₀ once per species.  On
+    the numpy path every row equals the per-site functions' to the bit
+    (``tests/test_site_block.py``), with one exception: with a single
+    reflection numpy sums a padded site's images pairwise, so a site of 9 or
+    more images below m_max may land an ulp away.  The traced backends run
+    the same expression, and their reductions are their own.
+    """
+    xp = get_backend()
+    amp_a, amp_b, _f, _t = _site_amplitudes(stol, sites, occ, biso)
+    orbits = []
+    for j0, j1 in _site_blocks(sites, len(h)):
+        phase = _block_phase(h, sites, xyz, j0, j1)
+        orbits.append(_block_orbits(h, sites, phase, uaniso, astar, j0, j1)[0])
+    orbit = orbits[0] if len(orbits) == 1 else xp.concatenate(orbits, axis=0)
+    return amp_a, amp_b, orbit
+
+
+def _structure_factors_ab(h, stol, sites, xyz, occ, biso, uaniso, astar):
+    """(A, B) of the module docstring; ``B`` is ``None`` without dispersion.
+
+    The sites are summed in one reduction over :func:`_site_block`'s rows,
+    in site order, as the per-site loop it replaced added them.  The one
+    exception is a single reflection: numpy then sums 9 or more sites
+    pairwise, an ulp away from the loop.
+    """
+    xp = get_backend()
+    if sites.n_asym == 0:
+        A = xp.zeros(len(h), dtype=np.complex128)
+        return A, (None if sites.f_anom is None
+                   else xp.zeros(len(h), dtype=np.complex128))
+    amp_a, amp_b, orbit = _site_block(h, stol, sites, xyz, occ, biso,
+                                      uaniso, astar)
+    A = (amp_a * orbit).sum(axis=0)
+    B = None if amp_b is None else (amp_b * orbit).sum(axis=0)
     return A, B
 
 
@@ -430,6 +617,155 @@ def structure_factors_squared(
     return _abs2(A) if B is None else _abs2(A) + _abs2(B)
 
 
+def d_f2_d_sites(
+    hkl: np.ndarray,
+    d: np.ndarray,
+    sites: PhaseSites,
+    xyz: np.ndarray,
+    occ: np.ndarray,
+    biso: np.ndarray,
+    uaniso: np.ndarray | None = None,
+    astar: np.ndarray | None = None,
+    *,
+    xyz_atoms=(),
+    u_atoms=(),
+    biso_atoms=(),
+    occ_atoms=(),
+) -> tuple[dict[int, np.ndarray], dict[int, np.ndarray],
+           dict[int, np.ndarray], dict[int, np.ndarray]]:
+    """:func:`d_f2_d_xyz`, :func:`d_f2_d_uaniso`, ∂/∂Biso and ∂/∂occ for
+    several atoms at once.
+
+    Returns ``({j: (N, 3)}, {j: (N, 6)}, {j: (N,)}, {j: (N,)})`` for the atoms
+    in ``xyz_atoms``, ``u_atoms``, ``biso_atoms`` and ``occ_atoms``
+    (structure-factor derivatives per Rietveld, 1969, J. Appl. Cryst. 2, 65;
+    the coordinate and U^ij equations are the two kernels').  Every bracket
+    ∂A/∂p_j is built from the same expansion as A itself (:func:`_site_block`'s
+    pieces, one block of sites at a time), so one pass over the sites serves
+    every atom, where one call per atom repeats the whole expansion
+    (WP-2314).  The arithmetic is the single-atom kernels' as written: the
+    same site order into A and B, the same association in each bracket, so
+    each array is bit-identical to what the single-atom call returns.  The
+    coordinate brackets of a block's wanted atoms are one product, since
+    q = R_mᵀh holds small integers and is exact however it is formed.  The
+    two kernels below are this function asked for one atom.  Host-side
+    Jacobian support like them, never traced, so the U^ij buffers are
+    written in place.
+
+    The two scalar derivatives need no bracket over the orbit.  With
+    A = Σ_j a_j·G_j, a_j = occ_j·f_j·exp(−B_j s²) on an isotropic site and
+    occ_j·f_j on an anisotropic one:
+
+        ∂A/∂B_j   = −s²·a_j·G_j        (isotropic; 0 on an anisotropic site,
+                                        whose Debye-Waller factor never reads
+                                        Biso)
+        ∂A/∂occ_j = (a_j/occ_j)·G_j    (built from f_j, so occ_j = 0 is no
+                                        division)
+
+    and the B term alike with f″ in place of f₀ + f′.  ⟨|F|²⟩ is quadratic in
+    occ_j and in t_j = exp(−B_j s²) per reflection, which is the exact oracle
+    ``tests/test_biso_occ_columns.py`` holds both to.
+    """
+    xp = get_backend()
+    stol = 1.0 / (2.0 * xp.asarray(d, dtype=np.float64))  # s = sinθ/λ = 1/(2d)
+    h = xp.asarray(hkl, dtype=np.float64)
+    want_xyz, want_u = set(xyz_atoms), set(u_atoms)
+    want_b, want_o = set(biso_atoms), set(occ_atoms)
+    for j in want_xyz | want_u | want_b | want_o:
+        if not 0 <= j < sites.n_asym:
+            raise IndexError(f"atom {j} is not one of the phase's {sites.n_asym}")
+    s = xp.asarray(astar, dtype=np.float64) if want_u else None
+    if sites.n_asym == 0:
+        return {}, {}, {}, {}
+    amp_a, amp_b, f, t = _site_amplitudes(stol, sites, occ, biso)
+    lay = _site_layout(sites)
+    orbits = []
+    xyz_blocks: list[tuple[list[int], np.ndarray, np.ndarray | None]] = []
+    d_u: dict[int, tuple] = {}
+    for j0, j1 in _site_blocks(sites, len(h)):
+        phase = _block_phase(h, sites, xyz, j0, j1)
+        orbit, dws = _block_orbits(h, sites, phase, uaniso, astar, j0, j1)
+        orbits.append(orbit)
+        sel = [j for j in range(j0, j1) if j in want_xyz]
+        if sel:
+            # every wanted atom's bracket Σ_m T·(R_mᵀh)·exp(2πi h·x_m) at once;
+            # q = R_mᵀh holds small integers, so it is exact however formed,
+            # and the padding's zero phases add exact zeros to the image sum
+            loc = [j - j0 for j in sel]
+            weighted = phase[loc]
+            for i, j in enumerate(sel):
+                if j in dws:
+                    weighted[i, :lay.m[j]] = phase[j - j0, :lay.m[j]] * dws[j]
+            q = np.matmul(h, lay.rot[sel])  # (k, m_max, N, 3)
+            bracket = (weighted[:, :, :, None] * q).sum(axis=1)  # (k, N, 3)
+            dA = amp_a[sel][:, :, None] * (2.0j * xp.pi) * bracket
+            dB = (None if amp_b is None
+                  else amp_b[sel][:, :, None] * (2.0j * xp.pi) * bracket)
+            xyz_blocks.append((sel, dA, dB))
+        for j in range(j0, j1):
+            if j not in want_u:
+                continue
+            if j not in dws:
+                raise ValueError(f"atom {j} is isotropic: no U^ij to differentiate")
+            q = transposed_rotation_indices(h, sites.ops[j][0])  # (m, N, 3)
+            ph = phase[j - j0, :lay.m[j]]
+            dA = np.zeros((len(h), 6), dtype=np.complex128)
+            dB = None if amp_b is None else np.zeros((len(h), 6), dtype=np.complex128)
+            for v, (c, e) in enumerate(VOIGT):
+                fold = 1.0 if c == e else 2.0
+                de = (-2.0 * xp.pi ** 2 * fold * s[c] * s[e]) * q[:, :, c] * q[:, :, e]
+                bracket = (ph * dws[j] * de).sum(axis=0)
+                dA[:, v] = amp_a[j] * bracket
+                if dB is not None:
+                    dB[:, v] = amp_b[j] * bracket
+            d_u[j] = (dA, dB)
+    orbit = orbits[0] if len(orbits) == 1 else xp.concatenate(orbits, axis=0)
+    A = (amp_a * orbit).sum(axis=0)
+    B = None if amp_b is None else (amp_b * orbit).sum(axis=0)
+
+    d_b: dict[int, tuple] = {}
+    d_o: dict[int, tuple] = {}
+    ds = -(stol * stol)
+    for j in sorted(want_b):
+        if sites.aniso[j]:
+            zero = xp.zeros(len(h), dtype=np.complex128)
+            d_b[j] = (zero, None if B is None else zero)
+        else:
+            d_b[j] = (ds * (amp_a[j] * orbit[j]),
+                      None if B is None else ds * (amp_b[j] * orbit[j]))
+    for j in sorted(want_o):
+        fb = None if B is None else float(sites.f_anom[j].imag)
+        if sites.aniso[j]:
+            d_o[j] = (f[j] * orbit[j], None if B is None else fb * orbit[j])
+        else:
+            d_o[j] = (f[j] * t[j] * orbit[j],
+                      None if B is None else fb * t[j] * orbit[j])
+
+    d_xyz: dict[int, np.ndarray] = {}
+    for sel, dA, dB in xyz_blocks:
+        out = 2.0 * xp.real(xp.conj(A)[None, :, None] * dA)
+        if B is not None:
+            out = out + 2.0 * xp.real(xp.conj(B)[None, :, None] * dB)
+        d_xyz.update(zip(sel, out, strict=True))
+
+    def close(dA, dB):
+        out = 2.0 * xp.real(xp.conj(A)[:, None] * dA)
+        if B is not None:
+            out = out + 2.0 * xp.real(xp.conj(B)[:, None] * dB)
+        return out
+
+    def close1(dA, dB):
+        out = 2.0 * xp.real(xp.conj(A) * dA)
+        if B is not None:
+            out = out + 2.0 * xp.real(xp.conj(B) * dB)
+        return out
+
+    return (d_xyz,
+            {j: close(*t) for j, t in d_u.items()},
+            {j: close1(*t) for j, t in d_b.items()},
+            {j: close1(*t) for j, t in d_o.items()})
+
+
 def d_f2_d_xyz(
     hkl: np.ndarray,
     d: np.ndarray,
@@ -461,31 +797,8 @@ def d_f2_d_xyz(
     bracketed sum: the anomalous term costs one extra multiply-and-accumulate,
     not a second expansion.
     """
-    xp = get_backend()
-    stol = 1.0 / (2.0 * xp.asarray(d, dtype=np.float64))  # s = sinθ/λ = 1/(2d)
-    h = xp.asarray(hkl, dtype=np.float64)
-    A = xp.zeros(len(h), dtype=np.complex128)
-    B = None if sites.f_anom is None else xp.zeros(len(h), dtype=np.complex128)
-    dA = xp.zeros((len(h), 3), dtype=np.complex128)
-    dB = None if B is None else xp.zeros((len(h), 3), dtype=np.complex128)
-    for jj in range(sites.n_asym):
-        amp_a, amp_b, phase, dw = _orbit_terms(
-            h, stol, sites, xyz, occ, biso, uaniso, astar, jj)
-        orbit = _orbit_sum(phase, dw)
-        A = A + amp_a * orbit
-        if B is not None:
-            B = B + amp_b * orbit
-        if jj == j:
-            rth = transposed_rotation_indices(h, sites.ops[jj][0])  # (m, N, 3)
-            weighted = phase if dw is None else phase * dw
-            bracket = (weighted[:, :, None] * rth).sum(axis=0)
-            dA = amp_a[:, None] * (2.0j * xp.pi) * bracket
-            if dB is not None:
-                dB = amp_b[:, None] * (2.0j * xp.pi) * bracket
-    out = 2.0 * xp.real(xp.conj(A)[:, None] * dA)
-    if B is not None:
-        out = out + 2.0 * xp.real(xp.conj(B)[:, None] * dB)
-    return out
+    return d_f2_d_sites(hkl, d, sites, xyz, occ, biso, uaniso, astar,
+                        xyz_atoms=(j,))[0][j]
 
 
 def d_f2_d_uaniso(
@@ -522,33 +835,5 @@ def d_f2_d_uaniso(
     columns, never traced by an autodiff backend (which differentiates the
     residual itself) — so the in-place per-component buffer writes are fine.
     """
-    xp = get_backend()
-    stol = 1.0 / (2.0 * xp.asarray(d, dtype=np.float64))  # s = sinθ/λ = 1/(2d)
-    h = xp.asarray(hkl, dtype=np.float64)
-    s = xp.asarray(astar, dtype=np.float64)
-    A = xp.zeros(len(h), dtype=np.complex128)
-    B = None if sites.f_anom is None else xp.zeros(len(h), dtype=np.complex128)
-    dA = np.zeros((len(h), 6), dtype=np.complex128)
-    dB = None if B is None else np.zeros((len(h), 6), dtype=np.complex128)
-    for jj in range(sites.n_asym):
-        amp_a, amp_b, phase, dw = _orbit_terms(
-            h, stol, sites, xyz, occ, biso, uaniso, astar, jj)
-        orbit = _orbit_sum(phase, dw)
-        A = A + amp_a * orbit
-        if B is not None:
-            B = B + amp_b * orbit
-        if jj == j:
-            if dw is None:
-                raise ValueError(f"atom {j} is isotropic: no U^ij to differentiate")
-            q = transposed_rotation_indices(h, sites.ops[jj][0])  # (m, N, 3)
-            for v, (c, e) in enumerate(VOIGT):
-                fold = 1.0 if c == e else 2.0
-                de = (-2.0 * xp.pi ** 2 * fold * s[c] * s[e]) * q[:, :, c] * q[:, :, e]
-                bracket = (phase * dw * de).sum(axis=0)
-                dA[:, v] = amp_a * bracket
-                if dB is not None:
-                    dB[:, v] = amp_b * bracket
-    out = 2.0 * xp.real(xp.conj(A)[:, None] * dA)
-    if B is not None:
-        out = out + 2.0 * xp.real(xp.conj(B)[:, None] * dB)
-    return out
+    return d_f2_d_sites(hkl, d, sites, xyz, occ, biso, uaniso, astar,
+                        u_atoms=(j,))[1][j]
