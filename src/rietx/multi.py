@@ -172,7 +172,7 @@ from .refine import (
 )
 from .report.magnetic import moment_angle_stationary_diagnostics
 from .report.schemas import THRESHOLDS_VERSION
-from .schemas.common import Diagnostic, Parameter, Provenance, check_mode
+from .schemas.common import Diagnostic, Parameter, Provenance, check_mode, phase_modes
 from .schemas.instrument import Instrument
 from .schemas.parametric import (
     CoordinateTable,
@@ -183,7 +183,7 @@ from .schemas.parametric import (
     RefinedParametricEquation,
 )
 from .schemas.params import ParameterRow, TieSpec
-from .schemas.pattern import PatternData, require_two_theta
+from .schemas.pattern import PatternData, require_counts, require_two_theta
 from .schemas.plan import PlanSpec, check_phase_support_sigma
 from .schemas.results import (
     HistogramResult,
@@ -1688,6 +1688,7 @@ class MultiHistogramRefinement:
             reach = table.entry_reach()
             owned = table.body_rows()
             origin = table.origin_holds
+            carried = table.parent_cell_rows()
             for e in table.entries:
                 path = mt.row_path(h, e)
                 if path in seen:
@@ -1701,7 +1702,7 @@ class MultiHistogramRefinement:
                 rows.append(_parameter_row(
                     e, tie=tie, esd=esd.get(path), mode=mode,
                     blocked=blocked, reach=reach, owned=owned, origin=origin,
-                    path=path, lo=lo, hi=hi))
+                    carried=carried, path=path, lo=lo, hi=hi))
         return rows
 
     # ------------------------------------------------------------------
@@ -1747,6 +1748,24 @@ class MultiHistogramRefinement:
         """
         check_mode(mode)
         _refuse_without_phases(self.mtable.structures[0], "refine_multi")
+        # WP-2321: a Pawley phase beside Rietveld phases is wired for one
+        # pattern; the joint path keys its Pawley block on the fit's mode
+        mixed = sorted({ph.name for s in self.mtable.structures for ph in s.phases
+                        if ph.intensities == "pawley"})
+        if mixed and mode == "rietveld":
+            raise NotImplementedError(
+                f"phase(s) {mixed} declare intensities='pawley', which a joint "
+                "fit does not honour beside Rietveld phases yet. Fit each pattern "
+                "with Refinement.fit, or fit every phase by Pawley with "
+                "mode='pawley'.")
+        held = sorted({ph.name for s in self.mtable.structures for ph in s.phases
+                       if ph.intensities == "extracted"})
+        if held:
+            raise NotImplementedError(
+                f"phase(s) {held} declare intensities='extracted', which a joint "
+                "fit does not honour yet. Fit each pattern with Refinement.fit.")
+        for s in self.mtable.structures:
+            phase_modes(s, mode)          # a Pawley phase in a Le Bail fit raises
         data = list(data)
         n = self.n_histograms
         if len(data) != n:
@@ -1770,6 +1789,10 @@ class MultiHistogramRefinement:
                              "stage is a group of parameters to free, so an "
                              "empty list frees none")
         limits = _normalize_limits(two_theta_limits, n)
+        # every histogram, since each has its own Rwp beside the pooled one
+        for i, (d, lim) in enumerate(zip(data, limits, strict=True)):
+            require_counts(d, f"MultiHistogramRefinement.fit(), histogram "
+                              f"{i} of {n}", two_theta_limits=lim)
         weights = [1.0] * n if weights is None else list(weights)
         if len(weights) != n or any(w <= 0 for w in weights):
             raise ValueError("weights must be one positive number per histogram")

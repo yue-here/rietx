@@ -40,6 +40,26 @@ ranking over one population and is the regression gate, not a family.
 
 ### Inherited
 
+- **2026-12-03, from WP-2249 task 4: the two volume refutations and the 15 Å³ floor.** WP-2249
+  split `volume_unphysical` into `volume_too_small` and `volume_too_large`, keeping both
+  refuting. CI's audit check made the two new codes enter tiered, and the generality judge
+  (WP-2249's handover, *Generality*) found `INDEX_VOLUME_TOO_SMALL` fails and
+  `INDEX_VOLUME_TOO_LARGE` weak. Small side: `engines.DEFAULT_MIN_VOLUME`'s docstring calls a
+  cell under 15 Å³ smaller than one atom, but primitive cells of fcc and bcc metals hold one
+  atom in about 11-12 Å³ (Cu 3.615³/4, Fe 2.866³/2, arithmetic), and a simple-hexagonal Si
+  phase near 16 GPa holds one in about 13 Å³ (recall, unchecked). The caveat tests the fixed
+  15 Å³, never the caller's lowered `min_volume`, so it refutes every cell the caller lowered
+  the floor to find. Unmeasured: whether a default search finds an fcc metal at all, since
+  each engine floors its own fit volume. Large side: by `quality.volume_envelope`'s own
+  reading, Smith's estimate is 1.40·p times the true volume, so 1.5 times it refutes a true
+  cell whenever fewer than about half the possible lines were picked. Both rows need this
+  WP's tier pass, and the floor's row its grounds. Yue's call on whether each side refutes or
+  caps is asked in WP-2249's handover.
+  **Ruled by Yue, 2026-12-03 (on #1999): B, both cap.** A volume caveat lowers the candidate's
+  grade and no longer refutes it, so both leave `INDEX_REFUTING_CAVEATS`. The small side's label
+  "cell too small for one atom" is wrong for real one-atom cells under 15 Å³ (bcc Fe, fcc Cu),
+  so the follow-up brings Yue a corrected label with the change.
+
 - **2026-12-01, from the issue triage (#1496, WP-2113's follow-up): four unmeasured cases
   behind `LeBailValidation.background_terms`.** WP-2113 (PR #1472, mustachefeeling, open)
   sizes the indexing validation fit's Chebyshev background from the data

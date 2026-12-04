@@ -56,7 +56,7 @@ prototype at 1440 × 900:
 | R2 | [WP-2216](../wp/2216-the-refinement-window.md), merged 2026-11-11 (#1537), polish 2026-11-17 (#1538) | the refinement window: the Pattern graph (legend gutter, view menu, the fitted range and excluded regions as plot objects, the plot's context menu), the Parameters tab with the phase and atom menus, the action bar with one Apply, and the recovery offer for the edits it brings (moved from R1 by WP-2215) |
 | R3 | [WP-2218](../wp/2218-hand-fitting-and-the-other-graphs.md), merged 2026-11-18 (#1673) and 2026-11-19 (#1680, #1683, #1684) | hand fitting and the other graphs: the Interactive tab, the Peaks, Background and Structure graphs, the Instrument dialog |
 | R4 | [WP-2231](../wp/2231-the-plan-and-text-tabs.md), in flight | the Plan tab with Free and Fix rows, and the Text tab whose edits ride the action bar |
-| R5 | [2211](../wp/2211-the-history-table.md), [2212](../wp/2212-console-lines-by-kind.md) | History as a table, Console lines by kind, and the report |
+| R5 | [2211](../wp/2211-the-history-table.md), [2212](../wp/2212-console-lines-by-kind.md), [2247](../wp/2247-the-report-tab.md) | History as a table, Console lines by kind, and the report |
 | R6 | [WP-2240](../wp/2240-the-peaks-and-indexing-workflow.md), merged 2026-11-23 (#1788, #1791, #1792) | the peaks-and-indexing workflow in four steps |
 | R7 | [WP-2243](../wp/2243-the-series-workflow.md), in flight | the series workflow in four steps, with Trends and Map, and the scrubbing of WP-1317 redesigned into it, from loading the patterns to the output (§ R7 carries the series scrubber, § R7 is designed from loading to output) |
 | Swap | — | `/` serves the new page; today's shell and the panels nothing imports are deleted; the manual's GUI chapters rewritten and their screenshots retaken; File › Export gains the structure image (inventory row 79), with the POV-Ray, glTF and SVG writers as they land (#1667 item 1), which R3 offers only on the canvas's menus while the File menu is today's panel. Its PR waits on the maintainer, since it deletes |
@@ -199,13 +199,16 @@ rebuild piece that touches it, or a WP of its own.
   PR #1788 (WP-2240).
 - `set_flags(..., use_for_indexing=True)` forgets which flags a person overruled. WP-2329
   records them per component in `peaks.json`, serves them as each row's `overruled`, and no
-  refit puts one back. The Indexing step at `/next` still reads its own per-session map.
+  refit puts one back. The Indexing step at `/next` reads each row's `overruled` since WP-2329's
+  follow-up, so its note survives a reload.
 - The indexing result is lost when the GUI restarts. Keeping it is a stored-format change.
 - Search these, under the Index step's coverage line, waits on a route that searches named
   crystal systems with the rest of the form unchanged (WP-2240 § Non-goals).
 - The Judge step prints a grade's caveats and the engine names as code words with the
   underscores replaced (`next/Candidates.svelte`). The prototype's words ("figures of merit
   disagree", "trial and error") need a `rietx.help` arm, since names are described there.
+  WP-2249 adds the two arms, `indexing_caveats` and `indexing_engines`, and the Judge step and
+  the Index step's engine toggles print their words.
   These three, and the red marks above, come from WP-2202's § Follow-ups, a file that exists
   only on PR #1526's branch (folded 2026-11-24).
 - `--plot-peak` (purple) loses to the data crosses as a mark colour. WP-2130 measured the ruled
@@ -218,7 +221,12 @@ rebuild piece that touches it, or a WP of its own.
   § Layout and panels). Since WP-2231 the graphs keep their tab strip, so below about 740 px the
   model panel is drawn under its grip's 360 px floor and its tab strip's `?` box leaves the
   window (measured at 700 px: the model 319 px wide). No piece owns row 250; the swap's
-  inventory walk reaches it.
+  inventory walk reaches it. WP-2231's fifth PR built it on the maintainer's word of
+  2026-12-02: below 742 px the graphs sit above the model. Below 382 px, the graph strip's
+  floor, the maintainer ruled a minimum window width the same day. The page holds it as a
+  `min-width` from `FRAME_MIN.graphs` in `gui/src/lib/resize.ts` and scrolls sideways under
+  it. The desktop app is not built yet; its window is to take the same number as its
+  minimum width.
 - Right-click on a plot object opens no context menu, and peak edits have no undo, though the
   maintainer adopted both rules on 2026-11-08. R1 builds the context-menu service; R6 owes the
   peak edits' undo. R6 built it in PR #1791 (WP-2240).
@@ -234,15 +242,13 @@ rebuild piece that touches it, or a WP of its own.
 - The popover offers no limits for a coordinate DOF, whose entry stores no `min`/`max`, and
   refuses them by name for a texture or background coefficient. Both need the path-to-model map
   that lives only inside `ParameterTable`'s write-back (WP-2126's follow-up).
-- The panel's Apply sends `PATCH /api/params` and then one `POST /api/structure/position` per
-  moved atom, so a refused position leaves the PATCH applied. A `positions` arm on the PATCH
-  makes it one rehearsed request; the Model panel's value-then-model sequence has the same shape
-  (WP-2126's follow-up).
+- Two applies still send dependent requests one after another, so a refusal of the later one
+  leaves the earlier one applied. Today's Model panel sends its params PATCH, then a whole
+  structure, then a whole instrument. The Instrument dialog at `/next` sends the instrument,
+  then the typed values. The Parameters Apply became one request in WP-2248, with a `positions`
+  arm on `PATCH /api/params`.
 - No group toggle in the Parameters panel shows which plan stage frees it. WP-2126 left the
   badges to the Plan tab and WP-2127 left them to the panel. R2 draws them.
-- `gui/src/lib/spacegroup.ts:typesetSpaceGroup` (WP-2126) and
-  `gui/src/lib/symmetry.ts:symbolTokens` (WP-2131) typeset a space-group symbol by the same
-  rules into two token types. One should go.
 - The Plan tab adds a glob by typing it. The prototype's grouped picker ("Cell (2)", "All Biso")
   and its "never freed" row both need the refinable set, which `GET /api/plan/resolve` does not
   serve. Its "Save as new plan…" needs a store for named plans, and rietx keeps one plan per
@@ -257,6 +263,13 @@ rebuild piece that touches it, or a WP of its own.
 - `rietx watch`'s state pills set their text in a state colour over an 18 % wash of the same
   colour. On the light theme `.running` is 3.90:1 and `.cancelled` 4.45:1, under AA. The fix
   is a pill design call, so WP-2200 left it for whichever piece redraws the chips.
+- Most `/next` panes mix more type styles than the History and Report tabs now draw. WP-2211
+  measured them on 2026-12-02 (its handover log, the follow-up list), counting each mix of face,
+  size, weight, style and ink. The Judge step drew 29 at 5 sizes, Parameters 23 at 6 and
+  Candidates 18 at 3. Three causes are shared by every pane. Form fields are 13 px in
+  `app.css` and take the browser's black ink in the light theme. The step strip draws its names
+  at medium weight and muted. The `?` button is 13 px bold. The class guard in
+  `next/style.test.ts` holds each component at its 2026-12-02 count, so a fix lowers that count.
 
 ## Acceptance
 

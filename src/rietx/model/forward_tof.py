@@ -134,6 +134,7 @@ from .forward import (
     background_penalty_rows,
     compile_background,
     magnetic_wanted,
+    size_unit_refusal,
     window_fwhm_mult,
 )
 from .origin import CompiledOrigin, origin_residual
@@ -1222,6 +1223,14 @@ def compile_tof_model(structure: Structure, instrument: Instrument,
              f"yet; they are a later rung of the time-of-flight track "
              f"(yue-here/rietx issue #193). Rietveld refinement against a "
              f"structure is what this build does.")
+    pawley_phases = [ph.name for ph in structure.phases
+                     if ph.intensities != "structure"]
+    _require(not pawley_phases,
+             f"compile_tof_model(): phase(s) {pawley_phases} declare "
+             f"intensities other than 'structure' (Pawley or extracted), which "
+             f"a time-of-flight bank does not "
+             f"implement yet (yue-here/rietx issue #193). Set them back to "
+             f"'structure' to refine them from their atoms.")
 
     src = instrument.source
     geom = instrument.geometry
@@ -1264,6 +1273,12 @@ def compile_tof_model(structure: Structure, instrument: Instrument,
                  f"is a later rung of the time-of-flight track "
                  f"(yue-here/rietx issue #193); refusing rather than dropping "
                  f"it is the point.")
+        # A size stored in degrees is the constant-wavelength reading, and
+        # this arm reads the number as K/L: refused, naming the conversion
+        # (#1548's follow-up, ruled 2026-11-26; the mirror is compile_model's)
+        refusal = size_unit_refusal(phase, ip, bank=True,
+                                    caller="compile_tof_model()")
+        _require(refusal is None, refusal or "")
         # a phase with a moment asks the one dispatch authority, which refuses
         # a source it does not name rather than drawing the nuclear part alone
         magnetic_wanted(phase, src)
