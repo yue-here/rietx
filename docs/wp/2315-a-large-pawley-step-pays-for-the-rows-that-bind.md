@@ -419,8 +419,9 @@ the shift's suite lock).
   bit-identical to main's, and both agree with the dense route to
   7e-15-1.8e-10 of the step.
 - Passes per call, uncapped, over the 54 constrained calls of both fits:
-  2-7, none unsettled, no CG re-check. Main's calls took 2-3 passes, each
-  failed one with a CG walk.
+  2-7, none unsettled. Re-run at the cap of 16, the same calls took 2-7
+  passes, no CG re-check and no dense route. Main's calls took 2-3 passes,
+  each failed one with a CG walk.
 - Probe 1 (WP-2317's invented structure) now crosses the Γ_L rows 6 times
   at 90° and 120°, against 28 and 31 before WP-2317's cone work. Its
   constrained step took 0.26 → 0.14 s at 90° and 0.90 → 0.43 s at 120°.
@@ -430,16 +431,50 @@ the shift's suite lock).
   step 2.7-3.3 s of it. WP-2317's cone work had already taken this fit from
   75-80 s to about 21 s, and the stage from 117 iterations to 13.
 - On the synthetic nearly coincident pairs at λ = 0 of the test file, the
-  flips oscillate without repeating a guess, so three of the four pair cases
-  spend all 16 passes and then take the dense route. Main took the dense
-  route there after two passes. The extra cost is about 16 factorisations a
-  call, on a case no real fit has produced.
+  flips oscillate, so three of the four pair cases spend up to 16 passes and
+  then take the dense route. Main took the dense route there after two
+  passes. The extra cost is up to 16 factorisations a call, on a case no
+  real fit has produced.
 
-*Tests.* TESTS
+*Tests* (worktree `.venv`, `[dev]`, macOS arm64).
+- Fast selection (`-m "not slow"`), on the branch before the review's
+  fixes: 16 666 passed, 480 skipped, 31 xfailed, 0 failed. The one added
+  test (6 cases) took 0.16 s in that run's junit. The review then added
+  `test_a_guess_the_recheck_returns_to_is_not_solved_again` (2 cases).
+- Full suite on main merged into the branch: FULL.
+- `tests.reader_output`: unchanged against the merge-base (exit 0).
+- CI's lint steps run locally on the merged tree: ruff, the tutorial
+  format check, Vale (0 errors; its 299 warnings are on lines this branch
+  did not touch), skill caps, skill surface, audit delta, code references
+  and rulebook limits all exit 0.
 
-*Review.* REVIEW
+*Review.* `/code-review high --fix` found six things and fixed four.
+- A guess the projected CG returned to was solved again, and the passes then
+  cycled to the cap. A repeated guess now raises at once, and the dense
+  route takes the step. On two synthetic λ = 0 pair cases the probe found
+  one repeated pass each before the fix. A test covers both.
+- The `_block_step` docstring now lists that raise. `_BLOCK_PASSES` carries
+  its *Chosen* tag. A test spy was renamed.
+- Declined: the oscillation cost on synthetic pairs (recorded above), and
+  the entry's placeholders (filled here).
 
-*Generality.* GENERALITY
+*Generality* (the `generality-review` judge, on the branch before the
+fixes below; summarised).
+- `lm._BLOCK_PASSES`, tier 1: **holds**. Every outcome is a certified step
+  or the dense route's, so the cap moves only cost. The row said "a pass is
+  one sparse factorisation", which holds only for a flipped pass, since a
+  pass handed to the CG walks 4-12 more. One family measured. *Fixed:* the
+  row and the code comment now name both costs.
+- The flipped-sign next guess and its fallback chain: **holds**.
+  Certification is unchanged. Hintermüller, Ito & Kunisch's convergence
+  result covers M-matrices, and a Pawley block with overlapping peaks has
+  positive off-diagonal entries, so the theory guarantees nothing here. The
+  synthetic cycling is that gap, and it costs time only.
+- `_POLISH_FEASIBLE`, `_POLISH_STATIONARY`, tier 3: **weak**. Their rows
+  missed the new routing use. *Fixed:* each row now names it, and that no
+  failure on the 54 measured calls fell inside the window.
+- Record field: nothing records the route or the passes (all three items).
+  As in the 5th session, no answer depends on it, so none was added.
 
 *Not generalised.*
 - The box-only step (`_solve_step`'s projected CG) keeps its Cauchy start
