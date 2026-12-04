@@ -48,6 +48,7 @@ import pytest
 from pydantic import ValidationError
 
 import rietx as rx
+from rietx.help import PARAMETER_HELP
 from rietx.model import compiled
 from rietx.model.forward import MAGNETIC_SIZING_FLOOR, compile_model
 from rietx.params.multi import SIZE_LAMBDA_POWER
@@ -632,7 +633,7 @@ def test_the_preset_is_the_three_step_order():
 
 #: Issue #609: the preset's texts said step 2 holds the moment.  Staging is
 #: cumulative, so it refines there; no authored sentence may say otherwise.
-_HOLD_CLAIM = re.compile(r"moment held|holding the moment|moment is held"
+_HOLD_CLAIM = re.compile(r"moment held|hold(?:s|ing)? the moment|moment is held"
                          r"|with the moment\s+held", re.IGNORECASE)
 
 
@@ -669,6 +670,10 @@ def test_the_preset_refines_the_moment_in_its_width_stage_and_says_so():
     # the authored texts
     assert not _HOLD_CLAIM.search(PLAN_INFO["magnetic_width"].description)
     assert not _HOLD_CLAIM.search(rx.RefinementPlan.magnetic_width.__doc__)
+    # the parameter's own help said "hold the moment" until #1841; the old
+    # pattern missed that form, so both the widened pattern and the entry are pinned
+    assert _HOLD_CLAIM.search("step 2 will hold the moment at its start")
+    assert not _HOLD_CLAIM.search(PARAMETER_HELP["phases.*.magnetic_lor_size"].description)
     assert "cumulative" in PLAN_INFO["magnetic_width"].description
 
 

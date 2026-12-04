@@ -77,7 +77,13 @@ from ..schemas.instrument import (
     Instrument,
     ProfileTOF,
 )
-from ..schemas.structure import MOMENT_COMPONENTS, Structure, _parent_records_disagree
+from ..schemas.structure import (
+    BANK_SIZE_UNITS,
+    MOMENT_COMPONENTS,
+    SCAN_SIZE_UNITS,
+    Structure,
+    _parent_records_disagree,
+)
 from .derived import DerivedBlock
 
 #: Dot-path suffix of a source line's wavelength row.  One authority for the
@@ -320,13 +326,14 @@ BANK_ABSENT_PATHS: tuple[str, ...] = (
 )
 
 
-#: The unit a ``neutron_tof`` table registers each sample **size** width in.
-#: The schema's ``deg`` and ``deg^2`` are the constant-wavelength reading,
-#: (180/π)·K·λ/L; a white beam has no λ, so on a bank ``lor_size`` holds K/L
-#: in Å⁻¹ and ``gauss_size`` its square
-#: (``model.forward_tof.sample_broadening_terms``).  The strain pair is
-#: λ-free and keeps the schema's unit on both arms (#1548 review, item 12).
-BANK_SIZE_UNITS: dict[str, str] = {"lor_size": "1/A", "gauss_size": "1/A^2"}
+# ``BANK_SIZE_UNITS`` (imported above, defined beside the fields in
+# ``schemas.structure``) is the unit a ``neutron_tof`` table registers each
+# sample **size** width in, and the unit :meth:`ParameterTable.apply_to_models`
+# writes back on the parameter: the schema's ``deg`` and ``deg^2`` are the
+# constant-wavelength reading, (180/π)·K·λ/L; a white beam has no λ, so on a
+# bank ``lor_size`` holds K/L in Å⁻¹ and ``gauss_size`` its square
+# (``model.forward_tof.sample_broadening_terms``).  The strain pair is
+# λ-free and keeps the schema's unit on both arms (#1548 review, item 12).
 
 
 def _bank_absent(instrument: Instrument, path: str) -> bool:
@@ -1612,7 +1619,7 @@ class ParameterTable:
             # registered in the unit the bank holds, never the schema's deg
             # (#1548 review, item 12): K/L in Å⁻¹ and its square in Å⁻²
             self._add(f"{base}.lor_size", phase.lor_size,
-                      unit=BANK_SIZE_UNITS["lor_size"] if tof else None)
+                      unit=(BANK_SIZE_UNITS if tof else SCAN_SIZE_UNITS)["lor_size"])
             # a Stephens block owns the tanθ Lorentzian channel outright: its
             # isotropic direction is the same column, so lor_strain is locked
             # and the width law reads zero for it (the Atom.aniso ⇒ biso
@@ -1620,7 +1627,7 @@ class ParameterTable:
             self._add(f"{base}.lor_strain", phase.lor_strain,
                       force_fixed=phase.microstrain is not None)
             self._add(f"{base}.gauss_size", phase.gauss_size,
-                      unit=BANK_SIZE_UNITS["gauss_size"] if tof else None)
+                      unit=(BANK_SIZE_UNITS if tof else SCAN_SIZE_UNITS)["gauss_size"])
             self._add(f"{base}.gauss_strain", phase.gauss_strain)
             # **The magnetic pair exists only on a phase that has a magnetic
             # component to broaden** (WP-1343).  Registering them on every
@@ -5481,12 +5488,28 @@ class ParameterTable:
             ) from exc
 
         def _write(p: Parameter, path: str) -> None:
+            before = p.value
             try:
                 p.value = values[path]
             except ValidationError as exc:
                 _refuse(path, values[path], exc)
             if stderr is not None:
                 p.stderr = stderr.get(path)
+            # A size refined on a bank is K/L, and the parameter says so: the
+            # unit the table registered it in goes back with the value, so the
+            # model a bank fit returns is refused on a scan rather than read
+            # there as degrees (#1548's follow-up, ruled 2026-11-26).  Each
+            # arm registers its own unit, so the same relabel runs both ways:
+            # a scan fit that started a size at zero in K/L (the scan's
+            # refusal offers zero as the remedy) comes back in degrees.
+            # **Only a size that was zero is relabelled**, since zero is no
+            # width in any unit: a non-zero size stored in degrees is the
+            # caller's contradiction, left as stored for compile_tof_model to
+            # refuse, never a label this table corrects in silence.
+            if path.rpartition(".")[2] in BANK_SIZE_UNITS:
+                unit = self._units.get(path)
+                if unit is not None and p.unit != unit and before == 0.0:
+                    p.unit = unit
 
         for ip, phase in enumerate(structure.phases):
             base = f"phases.{ip}"

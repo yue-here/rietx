@@ -203,6 +203,13 @@ jobs:
         # it is a change of its own (WP-2233).  The ceiling is in the suite.
         if: ${{ !cancelled() && github.event_name == 'pull_request' }}
         run: .venv/bin/python -m tests.rulebook_limits
+      - name: Printout budget
+        # The standard fit's printed lines and diagnostics against the budget
+        # in the base's tests/reader_output.py (WP-2238).  It runs the LaB6 fit
+        # on the base and on this tree, unless the change touches nothing that
+        # can move the printout.  Same base as above.
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        run: .venv/bin/python -m tests.reader_output --cap
 
   changes:
     # Which suite this run needs, as `scope`: `docs` when every file the PR
