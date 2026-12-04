@@ -58,6 +58,7 @@ from ..schemas.instrument import (
     Parameter,
     ProfileTCHZ,
     Source,
+    box_in_use,
 )
 
 # The GSAS record grammar, not the .EXP reader's: an instrument-parameter file
@@ -211,6 +212,9 @@ def _iter_parameters(ins: Instrument):
     yield from (g.sample_displacement, g.sample_transparency, g.axial_sl, g.axial_hl)
     p = ins.profile
     yield from (p.u, p.v, p.w, p.x, p.y)
+    # the monochromator box is the goniometer's, so a saved profile carries it
+    # and it comes back held like every other instrument term (WP-2324)
+    yield from (b for b in (p.box_a, p.box_b) if b is not None)
 
 
 # ---------------------------------------------------------------------------
@@ -1233,6 +1237,10 @@ def from_instrument(instrument: Instrument, *, header: str = "",
                 f"The peak shape is {profile.shape!r}. PRCF type 3 cannot "
                 f"state it, so the widths were written and the shape model "
                 f"was not.")
+        if box_in_use(profile):
+            clauses.append(
+                "The monochromator box (instrument.profile.box_a, box_b) has "
+                "no PRCF type 3 term, so it was not written.")
         if instrument.extra_components:
             clauses.append(
                 f"{len(instrument.extra_components)} extra component(s) were "
@@ -1862,6 +1870,10 @@ def _instprm_write_reports(instrument: Instrument, shl: float,
         clauses.append(
             f"The peak shape is {profile.shape!r}. An .instprm cannot state "
             f"it, so the widths were written and the shape model was not.")
+    if box_in_use(profile):
+        clauses.append(
+            "The monochromator box (instrument.profile.box_a, box_b) has no "
+            ".instprm item, so it was not written.")
     if instrument.extra_components:
         clauses.append(
             f"{len(instrument.extra_components)} extra component(s) were not "

@@ -1222,6 +1222,11 @@ def compile_tof_model(structure: Structure, instrument: Instrument,
              "compile_tof_model(): surface roughness is declared and this arm "
              "cannot apply it — Instrument's own validator already refuses it "
              "on any non-X-ray source. Set geometry.surface_roughness = None.")
+    _require(instrument.profile.box_a is None and instrument.profile.box_b is None,
+             "compile_tof_model(): instrument.profile declares the "
+             "monochromator box (box_a, box_b), a constant-wavelength line "
+             "shape in degrees 2θ, and a time-of-flight bank has no "
+             "monochromator. Set instrument.profile.box_a and box_b to None.")
     for ip, phase in enumerate(structure.phases):
         _require(phase.preferred_orientation is None,
                  f"compile_tof_model(): phases.{ip} declares preferred "

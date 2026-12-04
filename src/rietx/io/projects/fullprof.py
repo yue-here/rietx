@@ -4500,7 +4500,7 @@ def _widths(phase, instrument: Instrument | None) -> list[float]:
     file ("Zero half-width parameters ... and NO resolution-file provided!",
     issue #557).
     """
-    from ...schemas.instrument import ProfileTCHZ
+    from ...schemas.instrument import ProfileTCHZ, box_in_use
     profile = ProfileTCHZ() if instrument is None else instrument.profile
     if profile.shape != "tchz_pv":
         raise ValueError(
@@ -4510,6 +4510,13 @@ def _widths(phase, instrument: Instrument | None) -> list[float]:
             f"Hastings pseudo-Voigt approximation to it (Npr = 7); FullProf "
             f"has no exact Voigt, so the file would compute a different "
             f"profile. Write it from a 'tchz_pv' instrument")
+    if box_in_use(profile):
+        raise ValueError(
+            "instrument.profile declares the monochromator box "
+            "(box_a, box_b), and this writer has no FullProf statement for a "
+            "pseudo-Voigt convolved with a box; writing the widths without it "
+            "would state narrower, rounder lines than rietx computes. Write "
+            "from an instrument without the box term")
     if phase.microstrain is not None:
         raise ValueError(
             f"phase {phase.name!r} carries a Stephens anisotropic-strain "

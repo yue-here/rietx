@@ -383,6 +383,13 @@ def _profile_items(instrument, ip, phase, refined: RefinedSet, *, magnetic: bool
         raise ValueError(
             f"phase {phase.name!r} carries a Stephens microstrain block, which "
             f"this writer does not state in TOPAS; write without instrument=")
+    from ...schemas.instrument import box_in_use
+
+    if box_in_use(prof):
+        raise ValueError(
+            "instrument.profile declares the monochromator box (box_a, "
+            "box_b), which this writer does not state in TOPAS; write without "
+            "instrument=")
 
     def aff(path, param):
         return refined.affine(path, param.value)

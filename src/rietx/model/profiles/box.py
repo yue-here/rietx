@@ -19,7 +19,10 @@ pure wavelength band has none.  rietx refines the general linear form
     b(θ) = | box_a + box_b · tan θ |           (degrees 2θ)
 
 of which those are special values (``docs/docs/theory/profiles.md``,
-§ Monochromator box).  The line shape is then
+§ Monochromator box).  The derivation is from Bragg's law alone, written
+here; the shape it gives, a convolution with a box whose width follows an
+equation, is what TOPAS's ``hat`` convolution offers (Technical Reference
+Table 2-3; ``docs/practice.md`` § An equation over a reflection).  The line shape is then
 
     Ω_b(x) = (1/b) ∫_{−b/2}^{b/2} pV(x − s) ds = [C(x + b/2) − C(x − b/2)] / b
 
@@ -77,7 +80,7 @@ from .pseudovoigt import _4LN2, pseudo_voigt_derivs
 #: shrinks as (b/Γ)^(2n).  At 0.05 the two are measured at about 2e-12 and
 #: 4e-13 of ∂Ω_b/∂b's peak, and about 2e-15 and 1e-16 of Ω_b's
 #: (η ∈ {0, 0.5, 1}, against 40-digit arithmetic;
-#: ``tests/test_box_profile.py``), so the switch moves no value by more than
+#: ``tests/test_monochromator_box.py``), so the switch moves no value by more than
 #: either branch's own error.
 BOX_SERIES_RATIO = 0.05
 #: The Gauss–Legendre order of the small-box branch.  Five points integrate a

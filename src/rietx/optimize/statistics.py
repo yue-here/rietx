@@ -1565,23 +1565,28 @@ def _reflection_peaks(model: "CompiledModel", values: dict[str, float]):
             lines = [*lines, *model.phase_peaks(ip, values, component=1)]
         seen: np.ndarray | None = None
         cooked = []
-        for line in lines:
+        # WP-2324: each line's monochromator box widths, None while off; a
+        # flight-time bank has no box (``compile_tof_model`` refuses one)
+        boxes = ((model.box_widths(values, lines) if getattr(model, "box", False)
+                  else None) or [None] * len(lines))
+        for line, box in zip(lines, boxes, strict=True):
             pos = np.asarray(line[0], dtype=np.float64)
             widths = [np.asarray(w, dtype=np.float64) for w in line[1:-1]]
             fwhm = model.peak_fwhm(*widths)
             ok = measured_mask(model.grid, pos, fwhm)
             seen = ok if seen is None else (seen | ok)
             cooked.append((pos, widths,
-                           np.asarray(line[-1], dtype=np.float64), fwhm))
+                           np.asarray(line[-1], dtype=np.float64), fwhm,
+                           None if box is None else np.asarray(box, dtype=np.float64)))
         if seen is None:
             continue
         for k in np.flatnonzero(seen):
             peaks, edges = [], []
-            for p, ws, i, f in cooked:
+            for p, ws, i, f, bx in cooked:
                 if not (np.isfinite(p[k]) and np.isfinite(f[k])):
                     continue
                 peaks.append((float(p[k]), tuple(float(w[k]) for w in ws),
-                              float(i[k])))
+                              float(i[k]), None if bx is None else float(bx[k])))
                 edges.append((float(p[k]) - alpha * float(f[k]),
                               float(p[k]) + alpha * float(f[k])))
             if not peaks:
@@ -1693,9 +1698,12 @@ def _peak_sum(model: "CompiledModel", x: np.ndarray, peaks) -> np.ndarray:
     the primary lobe does.
     """
     out = np.zeros(x.shape, dtype=np.float64)
-    for pos, widths, intensity in peaks:
+    for pos, widths, intensity, box in peaks:
+        # the box keyword only where a box is drawn: a flight-time bank's
+        # ``profile_at`` has none (WP-2324)
+        kw = {} if box is None else {"box": box}
         out = out + intensity * np.asarray(
-            model.profile_at(x - pos, *widths), dtype=np.float64)
+            model.profile_at(x - pos, *widths, **kw), dtype=np.float64)
     return out
 
 

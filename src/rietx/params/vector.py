@@ -368,6 +368,23 @@ def extra_component_parameters(components) -> list[tuple[str, Parameter]]:
             for name in COMPONENT_FIELDS[comp.kind]]
 
 
+#: The monochromator box's coefficients (WP-2324), in path order.
+BOX_PARAMETERS: tuple[str, ...] = ("box_a", "box_b")
+
+
+def box_parameters(profile) -> list[tuple[str, Parameter]]:
+    """(name, Parameter) for each monochromator-box coefficient the profile
+    declares, or [] (WP-2324).
+
+    Shared by the collector and by :meth:`ParameterTable.apply_to_models` for
+    the reason :func:`roughness_parameters` is.  An undeclared coefficient is
+    skipped rather than added locked, so a table built from a profile without
+    the term is byte-for-byte the table built before it.
+    """
+    return [(name, p) for name in BOX_PARAMETERS
+            if (p := getattr(profile, name, None)) is not None]
+
+
 def roughness_parameters(rough) -> list[tuple[str, Parameter]]:
     """(sub-path, Parameter) pairs for a surface-roughness block, or [].
 
@@ -3029,6 +3046,9 @@ class ParameterTable:
         for name in ("u", "v", "w", "x", "y"):
             self._add_instrument_row(instrument, f"instrument.profile.{name}",
                                      getattr(instrument.profile, name))
+        # the monochromator box: skipped when undeclared, the roughness idiom
+        for name, cp in box_parameters(instrument.profile):
+            self._add_instrument_row(instrument, f"instrument.profile.{name}", cp)
         for sub, cp in background_parameters(instrument.background):
             self._add(f"instrument.background.{sub}", cp)
         # Additive broad peaks: skipped when none is declared rather than added
@@ -5598,6 +5618,8 @@ class ParameterTable:
             put(cp, f"instrument.geometry.surface_roughness.{sub}")
         for name in ("u", "v", "w", "x", "y"):
             put_row(getattr(instrument.profile, name), f"instrument.profile.{name}")
+        for name, cp in box_parameters(instrument.profile):
+            put_row(cp, f"instrument.profile.{name}")
         for sub, cp in background_parameters(instrument.background):
             put(cp, f"instrument.background.{sub}")
         # the other half of the pair the helper exists for (see
