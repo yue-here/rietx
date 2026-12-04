@@ -1238,11 +1238,13 @@ def test_a_torsion_that_parts_a_riding_h_from_its_parent_is_refused():
     msg = str(err.value)
     assert "rigid body 'ether', torsion 'c1o1': moves 'C2' but not 'H21'" in msg
     assert "riding H 'H21' from its parent 'C2'" in msg
-    assert "Add 'H21' to the torsion's moves, or take 'C2' out of them" in msg
+    # the fix names every rider of the parent, so following it parts no sibling
+    assert "Add 'H21', 'H22', 'H23' to the torsion's moves, or take 'C2' out of them" in msg
     with pytest.raises(ValueError) as err:
         _ether({"name": "c1o1", "axis": ("C1", "O1"), "moves": ["H22"]})
     assert "moves 'H22' but not 'C2'" in str(err.value)
-    assert "Add 'C2' to the torsion's moves, or take 'H22' out of them" in str(err.value)
+    assert ("Add 'C2', 'H21', 'H23' to the torsion's moves, or take 'H22' out of them"
+            in str(err.value))
     # the builder that marks the H riding validates its copy, so it refuses too
     with pytest.raises(ValueError, match="parts the riding H 'H21' from its parent 'C2'"):
         set_riding_lengths(

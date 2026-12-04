@@ -913,7 +913,8 @@ class RigidBody(Base):
             return
         from ..crystallography.riding import riding_parents
 
-        for h, parent in riding_parents(self).items():
+        parents = riding_parents(self)
+        for h, parent in parents.items():
             for t in self.torsions:
                 if h in t.axis or parent in t.axis:
                     continue
@@ -921,12 +922,18 @@ class RigidBody(Base):
                 if (h in moves) == (parent in moves):
                     continue
                 turned, left = (parent, h) if parent in moves else (h, parent)
+                # the fix moves the parent and all its riders off the axis as
+                # one group, so following it cannot part a sibling H instead
+                group = [parent] + [r for r, p in parents.items()
+                                    if p == parent and r not in t.axis]
+                add = ", ".join(repr(a) for a in group if a not in moves)
+                drop = ", ".join(repr(a) for a in group if a in moves)
                 raise ValueError(
                     f"{who}, torsion {t.name!r}: moves {turned!r} but not "
                     f"{left!r}, so a turn parts the riding H {h!r} from its parent "
                     f"{parent!r} (as crystallography.riding.riding_parents finds it) "
                     "while the CIF still writes it R/calc. Add "
-                    f"{left!r} to the torsion's moves, or take {turned!r} out of them")
+                    f"{add} to the torsion's moves, or take {drop} out of them")
 
 
 class TetherRestraint(Base):
