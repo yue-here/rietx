@@ -3186,15 +3186,17 @@ ROWS: tuple[Row, ...] = (
                   "step (other blocks can carry a real block's intensity); the dissenter is "
                   "cost, two refits per triggered block, off by reduced_retest=False; selected "
                   "by DISTORTION_REDUCED_RETEST_P and SOLVE_TIE_DELTA_BIC, which gate no output "
-                  "(SOLVE_TIE_DELTA_BIC's 2026-10-19 approval covered a tie in solve_magnetic's "
-                  "ranking; here it picks the reduced child's members, a different decision, "
-                  "so retuning it moves the retest's members); "
+                  "(the members are the blocks whose own row reads DeltaBIC > "
+                  "SOLVE_TIE_DELTA_BIC, the bar Mike ruled for calling a block supported in "
+                  "the block tests' coming verdict, plus the block and any candidate with no "
+                  "row of its own; retuning it moves the retest's members); "
                   "tests/test_distortion_block_machinery.py::"
                   "test_the_default_retest_equals_the_same_call_made_by_hand"),
         grounds=("Kerman's inclusion step follows from the paper, not from the model: the "
                  "action is the paper's, the selection thresholds are separate tier-3 rows; "
                  "compute only, adds rows and changes none, off by reduced_retest=False. "
-                 "Yue's review (2026-12-03) puts the dated ruling with the maintainer.")),
+                 "Ruled by Mike on PR #1916."),
+        approved="2026-12-04"),
     Row("rietx.schemas.results.StageResult.blocked_by_hold", "action", tier="caller", ambiguity=1,
         evidence=("opt-in: Refinement.hold(), nothing held by default; the caller's hold outranks a"
                   " plan glob (WP-1435)")),
@@ -7343,9 +7345,9 @@ ROWS: tuple[Row, ...] = (
                   "(HB-2A, f 3.38) and 164 on LaMnO3 50 K (BT-1, f 3.22), 1682 and 1704 at raw "
                   "N, verdicts unchanged; Cr2WO6 150 K nothing to solve either way; a ΔBIC tie "
                   "no longer falls to R_mag; also selects the reduced child's members in "
-                  "report.distortion's default retest (compute only, no word; a different "
-                  "decision from the tie the 2026-10-19 approval covered, so retuning it "
-                  "moves the retest's members silently)"),
+                  "report.distortion's default retest (compute only, no word; the same bar "
+                  "Mike ruled for the block tests' coming 'supported' verdict; retuning it "
+                  "moves the retest's members)"),
         grounds=("Rare feature inside solve_magnetic, a pick verb whose whole ranking travels "
                  "with the pick; the Kass-Raftery band is cited, the N/f² count it is applied "
                  "to is rietx's own, so the row stays tier 3 (B12, ruled 2026-10-19)."),
