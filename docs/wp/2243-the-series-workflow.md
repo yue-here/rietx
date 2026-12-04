@@ -482,7 +482,14 @@ rewritten as round 3 built; the two-option Q6 pictures removed (in history at
 test that hashed the Map's left-margin pixels could not repeat itself: two draws of one
 state hashed differently (likely the first frame drawn before the page font arrived; the
 Map had been remounted on every pass before). It now reads the canvas's accessible name.
-GATES-PLACEHOLDER
+Gates on the final tree (arm64 macOS, worktree venv `[dev]` plus playwright 1.65.3, Python
+3.12.10, node 24.22.1, through the suite lock, after merging `origin/main`): fast selection
+16988 passed, 468 skipped, 31 xfailed (712 s); GUI browser files 147 passed and 1 failed,
+`test_gui_layout_browser.py::test_no_parameters_control_moves_the_layout[stacked]`, which
+this branch does not touch and which passed alone (2 passed); `test_gui_manual.py`,
+`test_manual.py`, `test_gui_dist.py`, `test_docs_consistency.py` 153 passed, 1 skipped;
+vitest 1176 passed in 77 files; svelte-check 0 errors over 519 files;
+`tests.reader_output` unchanged.
 
 *Code review* (`/code-review medium` on this round's diff, six findings, all taken). The
 menu used the strip's own coordinate test, which can disagree with Trends' and leave no
