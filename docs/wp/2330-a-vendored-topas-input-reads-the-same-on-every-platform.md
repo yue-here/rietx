@@ -1,9 +1,8 @@
 # WP-2330 — a vendored TOPAS input reads the same on every platform
 
-Milestone: unscheduled · Status: 🔄 2026-12-03
+Milestone: unscheduled · Status: ✅ 2026-12-04 — the regenerated TOPAS input is compared in text and to 1e-13 in its numbers
 Track: The repo's own process
 Depends on: —
-Priority: P1 2026-12-03 — the nightly workflow on `main` is red on Windows (the release pre-upload gate red on main)
 
 ## Goal
 
@@ -43,8 +42,8 @@ vendored input is the model this tree writes, so that the curve comparison is
 not of a stale writer. A last-bit difference does not change that model. So
 the test compares the text outside the numbers exactly and each number to
 1e-13 relative. That is about 600 ulp at the two scales, room for a short
-chain of libm steps, and ten orders below the 1.5e-3 bar the curves are held to. The project's one
-other precedent, `tests/test_backend_shim.py`'s bit-identity goldens, stays
+chain of libm steps, and ten orders below the 1.5e-3 bar the curves are held
+to. The project's one other precedent, `tests/test_backend_shim.py`'s bit-identity goldens, stays
 exact and pins a platform instead. Its job differs: it must see a refactor
 move one ulp, where this test must see a stale writer.
 
@@ -81,6 +80,44 @@ The nightly's Windows fast-suite job passes on `main` after the merge.
 
 ## Handover log
 
+- **2026-12-04** — closed (PR #PRNUM). The Windows nightly failed because
+  Windows' C library returns sin(45°) one ulp higher than macOS's and Linux's,
+  and the TOPAS writer prints all 17 digits of a scale computed from it. The
+  test that checks the vendored TOPAS input is this tree's now compares the
+  text exactly and each number to 1e-13 relative, so a platform's last digit
+  no longer fails it and any change TOPAS could see still does. Nothing in the
+  package changed. Next: the lead may dispatch the nightly on this branch
+  (`nightly.yml` has a `workflow_dispatch` trigger, so `gh workflow run
+  nightly.yml --ref fix-nightly-windows-topas-tof` works); it was not
+  dispatched here.
+  - *Done*: `_inp_mismatch` and `INP_REL_TOL` in
+    `tests/test_tof_topas_synthetic.py`; a new test plants Windows'
+    sin(45°) = 0.7071067811865476 on any platform (the writer then writes
+    windows-latest's digits, and the input agrees) and a 1e-12 move of a scale
+    (fails); the fixture README says why. The true sine of
+    `math.radians(45.0)` is 0.70710678118654750275 (60-digit Taylor sum), so
+    macOS/Linux sit 0.37 ulp from it and Windows 0.63 ulp.
+  - *Review* (`/code-review high --fix`): no correctness bug. Applied:
+    `zip(strict=True)` on the number lists, since a literal `#` in a future
+    `.inp` would read as a placeholder; the Chosen tag on `INP_REL_TOL`;
+    "~600 ulp at these two scales" (was ~450, which used a 2⁻⁵² ulp); the
+    Priority wording. Declined: an `abs_tol` for a number whose true value is
+    zero, since no such number is written today.
+  - *Measured* (`.venv` `[dev]`, macOS arm64, on `main` c6560a076 merged in):
+    fast selection 16661 passed, 480 skipped, 31 xfailed; this branch adds
+    one test (0.04 s, junit). `tests/test_tof_topas_synthetic.py` 9 passed.
+    CI's lint steps clean (Vale: 0 errors). Reader output unchanged.
+  - *Siblings, not changed*: no other test compares a vendored file across
+    platforms with a transcendental upstream.
+    `test_d1b_co3o4_quench.py`'s byte comparison is byte operations only;
+    `test_magcif.py`, `test_topas_p1_ties.py` and `test_projects_topas.py`
+    (~line 4857) compare two writes from one process. Two hold a writer's
+    `repr` of a libm result as a 16-17 digit string and are green on Windows
+    today: `test_projects_topas.py::test_the_written_width_lines_are_the_ones_topas_ran`
+    (the Stephens Λ through the reciprocal metric) and `test_gsas_prm.py`'s
+    `GSAS_PRM_VALUE_NARROWED` message (through `math.log(2)`). If either goes
+    red on a platform, the fix is the same comparator.
+  - *Generality*: no heuristic added and `_audit.py` untouched, so no judge.
 - **2026-12-03** — created. No open WP owns this. The fixture came in with
   PR #1548, the bank fit (commit f52f5174e), whose record is WP-1927's
   2026-12-01 entry, and WP-1927 is closed. WP-2328 holds that PR's review
