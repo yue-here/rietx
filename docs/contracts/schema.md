@@ -909,6 +909,15 @@ Additive and defaulted to ``None``, the 0.25 → 0.26 rule, so a record
 written before reads "not recorded"; an older build refuses a record
 carrying the key.  ``validate_by_lebail`` writes it on both of its paths.
 
+Also in 0.63 (WP-1942): ``Structure.restraints``, a list of
+``LinearRestraint`` (a soft row on Σ c·p over (path, coefficient) pairs,
+which may span phases), with ``RestraintRow.kind`` gaining ``"linear"``;
+``PhaseQuantity.element_counts``;
+``QuantitativePhaseAnalysis.weight_fraction_covariance``; and
+``FitReport.unidentified_phase``.  Additive and defaulted (an empty list,
+``None``), the 0.25 → 0.26 rule, so every stored document opens unchanged;
+an older build refuses a document carrying any of the keys.
+
 Also in 0.63 (WP-1453, option 1, the maintainer's ruling of 2026-11-21 on
 PR #1594): ``SeriesResult.direction_costs``, a ``DirectionCost`` per pattern
 under ``direction="both"``: each chain's least-squares cost S_y, the signed
