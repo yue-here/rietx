@@ -183,6 +183,7 @@ from .schemas.params import ParameterRow, TieSpec
 from .schemas.pattern import (
     PatternData,
     is_tof_model,
+    require_counts,
     require_intensity_basis,
     require_matched_axis,
     require_two_theta,
@@ -5027,6 +5028,8 @@ class Refinement:
         require_matched_axis(data, "Refinement.suggest()",
                              instrument=self.instrument)
         require_intensity_basis(data, "Refinement.suggest()")
+        require_counts(data, "Refinement.suggest()",
+                       two_theta_limits=two_theta_limits or self._two_theta_limits)
         from .strategy.suggest import (
             SUGGEST_SEED_ROUGHNESS,
             SUGGEST_SEED_STEPHENS,
@@ -5342,6 +5345,8 @@ class Refinement:
         require_matched_axis(data, "Refinement.cherry_pick()",
                              instrument=self.instrument)
         require_intensity_basis(data, "Refinement.cherry_pick()")
+        require_counts(data, "Refinement.cherry_pick()",
+                       two_theta_limits=self._two_theta_limits)
         tree = self._require_history()
         node = tree[node_id]
         if node.action.kind != "stage":
@@ -6381,6 +6386,11 @@ class Refinement:
         check_mode(mode)
         plan = resolve_plan(plan, mode)
         check_choice("refit", refit, REFIT_MODES)
+        # here rather than in ``_fit_pass``: below this line the refit state is
+        # dropped, and the Le Bail alternation attaches a run recorder before
+        # its first pass, so a refusal there is not "before any work" (WP-2334)
+        require_counts(data, "Refinement.fit()",
+                       two_theta_limits=two_theta_limits)
         # read before anything moves, then dropped: a fit that raises part way
         # has moved the values, and one that returns writes its own below
         converged_here = (refit == "single" and self._refit_key is not None
@@ -7446,6 +7456,7 @@ class Refinement:
         require_intensity_basis(data, "Refinement.run_stage()")
         mode = mode or self._mode
         ttl = two_theta_limits if two_theta_limits is not None else self._two_theta_limits
+        require_counts(data, "Refinement.run_stage()", two_theta_limits=ttl)
         self._mode = mode
         self._two_theta_limits = ttl
         # the trajectory belongs to the last *fit*: one stage on top of it
@@ -8211,8 +8222,12 @@ class Refinement:
 
             plot_for_vlm(self.result_, report, path=plot)
             return f"  visual check written: {plot}"
+        # a bank has no misfit regions (Layer 0 abstains on a flight-time
+        # axis), so what the montage draws there is the overview and Δ/σ
+        drawn = ("the fit and its Δ/σ" if self.result_.axis == "tof"
+                 else "these regions")
         return ("  visual check: call summary(plot='fit.png') or "
-                "plot_for_vlm(result, report) to draw these regions")
+                f"plot_for_vlm(result, report) to draw {drawn}")
 
     # ------------------------------------------------------------------
     # exporters (WP-0309): reflection table, refinement CIF, QPA table
@@ -14289,6 +14304,7 @@ def replay(tree: RefinementTree, node_id: str, data: PatternData) -> RefinementR
     # compiled: a bank's history replays a flight time, a scan's an angle
     require_matched_axis(data, "replay()", instrument=instrument)
     require_intensity_basis(data, "replay()")
+    require_counts(data, "replay()", two_theta_limits=state.two_theta_limits)
     table = ParameterTable(structure, instrument)
     for name, prm in state.variables.items():
         # ``Refinement._declare_variables`` one rank down, and for its reason:
