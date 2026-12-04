@@ -66,7 +66,8 @@ def near_misses(name: str, candidates: Iterable[str], *, n: int = 3) -> list[str
     """Up to ``n`` of ``candidates`` closest to ``name``, best first.
 
     Exact matches up to case come first, then a match under the other
-    spelling of a :data:`SYNONYMS` word, then ``difflib``'s ranking at
+    spelling of a :data:`SYNONYMS` word or the new one of a
+    :data:`RENAMED_WORDS` word, then ``difflib``'s ranking at
     :data:`CUTOFF`, without repeats.  Empty when nothing is close, which a
     caller renders as no hint at all rather than as a guess.
     """

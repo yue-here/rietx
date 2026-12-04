@@ -82,8 +82,8 @@ from dataclasses import replace
 
 import numpy as np
 
-from ..schemas.common import Diagnostic, Mode
-from ..schemas.indexing import CellCandidate, PawleyValidation, PeakList
+from ..schemas.common import Diagnostic
+from ..schemas.indexing import CellCandidate, PawleyValidation, PeakList, ValidationMode
 from ..schemas.instrument import Instrument
 from ..schemas.pattern import PatternData, require_two_theta
 from ..schemas.results import require_two_theta_grid
@@ -418,7 +418,7 @@ def validate_by_pawley(candidate: CellCandidate, data: PatternData,
                        cancel=None, screen=None,
                        pattern_screen=None,
                        freeze_profile: bool = False,
-                       mode: Mode = VALIDATION_MODE) -> PawleyValidation:
+                       mode: ValidationMode = VALIDATION_MODE) -> PawleyValidation:
     """Fit ``candidate`` to the whole pattern by Pawley and report the three
     detectors.  ``validate_by_lebail`` until WP-2062.
 
@@ -523,8 +523,8 @@ def validate_by_pawley(candidate: CellCandidate, data: PatternData,
 
     from .._nearmiss import check_choice
 
-    # the modes the record can name, read off its own field
-    check_choice("mode", mode, get_args(PawleyValidation.model_fields["mode"].annotation))
+    # the modes the record can name, the alias its own field is typed with
+    check_choice("mode", mode, get_args(ValidationMode))
     require_two_theta(data, "validate_by_pawley()", instrument=instrument)
     from ..optimize.cancel import RefinementCancelled
     from ..refine import Refinement

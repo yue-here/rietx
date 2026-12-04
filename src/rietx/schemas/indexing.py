@@ -581,9 +581,13 @@ def _migrate_pawley_names(data, renames: dict[str, str]):
     both spellings is left for the validator to refuse, since it cannot say
     which one it meant.
     """
-    if isinstance(data, dict) and any(
-            old in data and new not in data for old, new in renames.items()):
-        data = {renames.get(key, key): value for key, value in data.items()}
+    if not isinstance(data, dict):
+        return data
+    # per pair, so a record carrying both spellings of one field keeps both
+    # (and is refused) even when another field arrives under its old key only
+    moving = {old: new for old, new in renames.items() if old in data and new not in data}
+    if moving:
+        data = {moving.get(key, key): value for key, value in data.items()}
     return data
 
 #: σ(2θ) in degrees assumed by :meth:`PeakList.from_positions`, which receives
@@ -1176,6 +1180,10 @@ class BravaisOpinion(Base):
 #: how a summary line names :attr:`PawleyValidation.mode`
 _MODE_NAMES = {"lebail": "Le Bail", "pawley": "Pawley"}
 
+#: the fits a cell check can run: :attr:`PawleyValidation.mode`'s vocabulary
+#: and ``validate_by_pawley``'s ``mode=`` choices, so the two cannot drift
+ValidationMode = Literal["lebail", "pawley"]
+
 
 class PawleyValidation(Base):
     """A candidate cell tested against the **whole pattern** by a structure-free fit.
@@ -1278,7 +1286,7 @@ class PawleyValidation(Base):
     #: ``"pawley"`` unless asked for ``"lebail"``, and has since WP-2011 (schema
     #: 0.60).  A record written before then carries no key and was a Le Bail
     #: fit, which is what the default reads.
-    mode: Literal["lebail", "pawley"] = "lebail"
+    mode: ValidationMode = "lebail"
 
     @model_validator(mode="after")
     def _absent_hkl_pairs_with_its_positions(self):

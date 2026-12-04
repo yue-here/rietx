@@ -749,8 +749,8 @@
           class:bad={refuting.includes(k)}>{caveat(k)}</span>{:else}<span class="muted">no caveats</span>{/each}
       </p>
 
-      <!-- the check's own mode: a Pawley fit since WP-2011, a Le Bail one in a
-           record written before, which carries no mode (`IndexValidation.mode`) -->
+      <!-- the check's own mode (`PawleyValidation.mode`): a Pawley fit since WP-2011,
+           a Le Bail one when asked for or in a record written before, which carries no mode -->
       <h3>{c.pawley && c.pawley.mode !== "pawley" ? "Le Bail" : "Pawley"} check</h3>
       {#if c.pawley && ab}
         <dl class="kv">

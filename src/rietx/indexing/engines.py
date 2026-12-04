@@ -741,7 +741,7 @@ class Deadline(Budget):
     * ``index_pattern``'s engine loop — ``INDEX_BUDGET_EXHAUSTED`` is written
       only when the *clock* stopped the run;
     * ``index_pattern``'s validation loop — same rule; either way the un-run
-      candidates keep ``lebail = None`` and read as ``not_validated``;
+      candidates keep ``pawley = None`` and read as ``not_validated``;
     * :func:`~rietx.indexing.workflow.validate_by_pawley` re-raises
       ``RefinementCancelled`` whoever triggered it — classification is its
       caller's job, and swallowing it into ``status="failed"`` would refute a
