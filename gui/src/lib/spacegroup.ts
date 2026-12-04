@@ -5,10 +5,14 @@
  * with no comma and no spaces — `P6₃/m`, `Fm3̄m`, `I2₁3`. A letter is italic, a
  * `-d` rotoinversion is the digit under an overbar, and a two-digit token is a
  * screw axis, the second digit a subscript. An origin or axes choice after `:`
- * (`R -3 c:H`) is kept, small, after the symbol.
+ * (`R -3 c:H`) is kept, small, after the symbol. Adjacent letters are one
+ * italic run, as print sets a word (the maintainer, 2026-12-03, WP-2250
+ * question 1). A lone `-` is an extinction symbol's empty position, drawn as an
+ * en dash.
  *
- * The output is tokens, so the panel renders them with elements and the
- * function stays testable without a DOM.
+ * The output is tokens, so `SpaceGroup.svelte` renders them with elements and
+ * the function stays testable without a DOM. Every typeset symbol in the GUI
+ * comes from here, through that component (WP-2250).
  */
 export type SgToken =
   | { kind: "italic"; text: string }
@@ -16,9 +20,11 @@ export type SgToken =
   | { kind: "bar"; text: string }
   | { kind: "screw"; text: string; sub: string }
   | { kind: "slash" }
+  | { kind: "dash" }
   | { kind: "ext"; text: string };
 
 function piece(token: string): SgToken[] {
+  if (token === "-") return [{ kind: "dash" }];
   if (/^-\d$/.test(token)) return [{ kind: "bar", text: token[1] }];
   if (/^\d\d$/.test(token)) return [{ kind: "screw", text: token[0], sub: token[1] }];
   if (/^\d$/.test(token)) return [{ kind: "digit", text: token }];
@@ -27,8 +33,8 @@ function piece(token: string): SgToken[] {
   return [{ kind: "italic", text: token }];
 }
 
-export function typesetSpaceGroup(symbol: string): SgToken[] {
-  const [main, ext] = symbol.trim().split(":", 2);
+export function typesetSpaceGroup(symbol: string | null | undefined): SgToken[] {
+  const [main, ext] = (symbol ?? "").trim().split(":", 2);
   const out: SgToken[] = [];
   for (const word of main.split(/\s+/).filter(Boolean)) {
     word.split("/").forEach((part, index) => {
@@ -43,7 +49,7 @@ export function typesetSpaceGroup(symbol: string): SgToken[] {
     if (token.kind === "italic" && last?.kind === "italic") last.text += token.text;
     else merged.push({ ...token });
   }
-  if (ext) merged.push({ kind: "ext", text: `:${ext}` });
+  if (ext?.trim()) merged.push({ kind: "ext", text: `:${ext.trim()}` });
   return merged;
 }
 
@@ -52,6 +58,7 @@ export function typesetSpaceGroup(symbol: string): SgToken[] {
 export function spaceGroupText(symbol: string): string {
   return typesetSpaceGroup(symbol).map((t) => {
     if (t.kind === "slash") return "/";
+    if (t.kind === "dash") return "-";
     if (t.kind === "bar") return `-${t.text}`;
     if (t.kind === "screw") return `${t.text}_${t.sub}`;
     return t.text;
