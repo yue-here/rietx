@@ -85,6 +85,7 @@ from .model.forward import (
     axial_partner,
     compile_model,
     orbit_split_of,
+    pawley_layout_at,
     recorded_window_tol,
     rewindow,
     window_loss,
@@ -182,6 +183,7 @@ from .schemas.params import ParameterRow, TieSpec
 from .schemas.pattern import (
     PatternData,
     is_tof_model,
+    require_counts,
     require_intensity_basis,
     require_matched_axis,
     require_two_theta,
@@ -609,6 +611,15 @@ class _StageHold:
     movement_slack: bool = False
     #: ``StageResult.rwp`` (WP-1334), the same frozen model at the same answer
     rwp: float | None = None
+    #: the Pawley overlap groups and off-data columns at the stage's start
+    #: (``forward.pawley_layout_at``), which ``_run_stage`` compares with
+    #: the answer's.  ``None`` outside Pawley mode and on a stage a later
+    #: one refits.
+    pawley_layout: tuple[list[list[int]], list[int]] | None = None
+    #: ``StageResult.pawley_regrouped`` (WP-2317): the Pawley columns whose
+    #: group or data flag the stage's first solve moved, where the stage was
+    #: solved again on the answer's grouping
+    pawley_regrouped: int | None = None
 
 
 def _improved_on_fresh_windows(model: CompiledModel, found: dict[str, float],
@@ -634,6 +645,31 @@ def _improved_on_fresh_windows(model: CompiledModel, found: dict[str, float],
 
     before, after = rwp(model, found), rwp(rewindow(model, answer), answer)
     return bool(np.isfinite(after) and after < before)
+
+
+def _pawley_relayout(model: CompiledModel,
+                     start: tuple[list[list[int]], list[int]] | None,
+                     answer: dict[str, float]) -> int:
+    """How many Pawley columns a stage moved into another overlap group or
+    across the data's edge (WP-2317).
+
+    ``start`` is the stage's layout where it compiled
+    (``_StageHold.pawley_layout``), ``None`` where the question is not
+    asked.  The restraint the stage solved under was built on that grouping.
+    A column whose group at the answer differs (joined, left or changed
+    partners) or whose peak crossed the data's edge was restrained for a
+    peak the model no longer draws there.
+    """
+    if start is None:
+        return 0
+    end = pawley_layout_at(model, answer)
+
+    def member(groups):
+        return {c: frozenset(g) for g in groups for c in g}
+
+    a, b = member(start[0]), member(end[0])
+    moved = {c for c in a.keys() | b.keys() if a.get(c) != b.get(c)}
+    return len(moved | (set(start[1]) ^ set(end[1])))
 
 
 def _add_formula(table: ParameterTable, path: str, expression) -> None:
@@ -3728,10 +3764,13 @@ class Refinement:
         anything is applied, so a list with one typo leaves the model and the
         history as they were.  An agent reads an exception every time, where a
         warning can scroll past or show once per call site.  A pattern that
-        matches nothing stays silent (WP-1414), since that is how plans reach
-        a component a model may not declare.
+        matches no parameter **warns** (WP-2303), naming the pattern.  A
+        pattern whose matches were declined or already as asked stays silent.
+        A stage's ``turn_on`` does not come through this verb, so a plan's
+        glob reaching a component the model does not declare stays silent
+        (WP-1414).
 
-        A request that changes nothing it named **warns** (issue #896), with
+        A request that changes nothing it named also **warns** (issue #896), with
         the text a stage's ``STAGE_PATH_UNKNOWN`` and ``STAGE_PATH_NOT_FREE``
         give: a pattern under a retired spelling that matches nothing, with its
         current one, and, when freeing, a phase literal or a glob naming one
@@ -3825,11 +3864,13 @@ class Refinement:
         known = [e.path for e in table.entries]
         verb = "freed" if vary else "fixed"
         out = []
-        for path in table.unknown_paths(globs):
+        reported = table.unknown_paths(globs)
+        for path in reported:
             hint = _path_hint(path, known, self.instrument)
-            out.append(f"set_vary {verb} nothing for {path!r}, which names no "
+            out.append(f"set_vary {verb} nothing for {path!r}, which matches no "
                        "parameter of this model."
                        + (f" {hint[:1].upper()}{hint[1:]}" if hint else ""))
+        answered = set(reported)
         if vary:
             request = [Stage("set_vary", globs)]
             subject = "a set_vary call"
@@ -3838,6 +3879,12 @@ class Refinement:
                       + _site_glob_diagnostics(request, table, self._ties,
                                                subject=subject)):
                 out.append(d.message + (f" {d.suggestion}" if d.suggestion else ""))
+                answered.update(d.where or ())
+        # every other pattern naming nothing (WP-2303); a retired one and a
+        # site glob were answered above in #896's words
+        out += _empty_match_findings(f"set_vary {verb}",
+                                     [g for g in globs if g not in answered],
+                                     known)
         return out
 
     def set_values(self, values: dict[str, float]) -> None:
@@ -4456,13 +4503,18 @@ class Refinement:
         sweeps in a locked row is a glob to narrow, and the message names it.
 
         Returns the paths actually tied, source excluded.
+
+        A literal path the model lacks raises with the nearest real path, as
+        :meth:`set_vary` does (WP-1951).  A pattern matching no parameter
+        warns when the others tie a group (WP-2303), and nothing matching at
+        all raises.
         """
         globs = [paths] if isinstance(paths, str) else list(paths)
         table = self._working_table()
-        import fnmatch
-
-        matched = [e.path for e in table.entries
-                   if any(fnmatch.fnmatchcase(e.path, g) for g in globs)]
+        self._refuse_unknown_literals(globs, table)
+        known = [e.path for e in table.entries]
+        matched = [p for p in known
+                   if any(fnmatch.fnmatchcase(p, g) for g in globs)]
         if not matched:
             raise ValueError(f"no parameter matches {globs}")
         src = source if source is not None else matched[0]
@@ -4471,7 +4523,9 @@ class Refinement:
             raise ValueError(
                 f"{globs} matches only {src!r}, so there is nothing to tie to "
                 "it; an equality group needs at least two parameters")
-        return self._declare_ties({p: ([(src, 1.0)], 0.0) for p in targets})
+        tied = self._declare_ties({p: ([(src, 1.0)], 0.0) for p in targets})
+        _warn_each(_empty_match_findings("tie_equal tied", globs, known))
+        return tied
 
     def untie(self, paths: list[str] | str) -> list[str]:
         """Release user ties, recording a ``set_tie`` node.
@@ -4480,7 +4534,9 @@ class Refinement:
         ``untie("phases.0.atoms.*.biso")`` releases what this refinement tied
         and leaves symmetry alone.  A literal path that is not a user tie is
         refused with the reason — that call meant one specific parameter, and a
-        silent no-op would read as success.
+        silent no-op would read as success.  A pattern matching no parameter
+        of the model warns (WP-2303); one matching parameters none of which
+        is a user tie stays silent, so a repeated sweep says nothing.
 
         An untied parameter comes back **held** at the value its tie last gave
         it, not free: releasing a constraint is not a decision to refine, and
@@ -4504,7 +4560,12 @@ class Refinement:
                     f"{glob!r} is tied by symmetry, not by this refinement, and "
                     "cannot be released")
             raise ValueError(f"{glob!r} is not tied")
+        # a pattern naming no parameter at all, against the table rather than
+        # the ties, so a repeated untie matches and stays silent (WP-2303)
+        empty = _empty_match_findings("untie released", globs,
+                                      [*known, *self._ties])
         if not hits:
+            _warn_each(empty)
             return []
         derived = table.derived_paths()
         for path in hits:
@@ -4518,6 +4579,7 @@ class Refinement:
                 # the register entry, holds it there (WP-2118)
                 table.set_tie(path, None)
         self._commit_tie_edit(table, ties={}, untied=hits)
+        _warn_each(empty)
         return hits
 
     # ------------------------------------------------------------------
@@ -4530,8 +4592,9 @@ class Refinement:
         a stage's ``turn_on`` (``"phases.*.cell.*"``).  Returns the paths this
         call **newly** held, sorted, and records a ``set_hold`` node carrying
         them.  A second call over the same glob returns ``[]`` and records
-        nothing, having changed nothing; an unknown literal path raises, while
-        a pattern matching none is an empty sweep rather than an error.
+        nothing, having changed nothing.  An unknown literal path raises, and
+        a pattern matching no parameter warns, naming it (WP-2303): a misspelt
+        glob would otherwise hold nothing while the parameter refines.
 
         **This is not ``set_vary(paths, False)``.**  A plan *replaces* the
         vary flags rather than continuing them (WP-1208), so a stage whose
@@ -4591,11 +4654,14 @@ class Refinement:
                 "origin, rotation and torsions instead "
                 f"({', '.join(_body_dof_globs(b) for b in owners)})")
         new = [p for p in hits if p not in self._user_holds]
+        empty = _empty_match_findings("hold held", globs, known)
         if not new:
+            _warn_each(empty)
             return []
         self._user_holds.update(new)
         table.set_held(new, True)
         self._commit_hold_edit(table, held=new, unheld=[])
+        _warn_each(empty)
         return new
 
     def hold_floating_origin(self) -> list[Diagnostic]:
@@ -4681,7 +4747,9 @@ class Refinement:
         cannot reach anything the space group fixed.  A literal path that is
         not held is refused with the reason, exactly as :meth:`untie` refuses
         one that is not tied: that call meant one parameter, and a silent
-        no-op would read as success.
+        no-op would read as success.  A pattern matching no parameter of the
+        model warns (WP-2303); one matching parameters none of which is held
+        stays silent, so a repeated sweep says nothing.
 
         A released parameter comes back **fixed** at its current value, never
         free.  Withdrawing a declaration that something must not move is not a
@@ -4720,7 +4788,13 @@ class Refinement:
             if glob not in known:
                 raise _unknown_path_error(glob, known, self.instrument)
             raise ValueError(f"{glob!r} is not held by this refinement")
+        # against the table rather than the holds, so a repeated unhold
+        # matches and stays silent (WP-2303)
+        empty = _empty_match_findings(
+            "unhold released", globs,
+            [*(e.path for e in table.entries), *self._user_holds])
         if not hits and not origin_hits:
+            _warn_each(empty)
             return []
         if hits:
             # the register first, then the same table: ``set_held`` re-runs the
@@ -4737,6 +4811,7 @@ class Refinement:
             for ip in released:
                 structure.phases[ip].floating_origin = None
             self.edit(structure=structure, label="unhold: floating origin")
+        _warn_each(empty)
         return sorted(set(hits) | set(origin_hits))
 
     def _commit_hold_edit(self, table: ParameterTable, *,
@@ -4953,6 +5028,8 @@ class Refinement:
         require_matched_axis(data, "Refinement.suggest()",
                              instrument=self.instrument)
         require_intensity_basis(data, "Refinement.suggest()")
+        require_counts(data, "Refinement.suggest()",
+                       two_theta_limits=two_theta_limits or self._two_theta_limits)
         from .strategy.suggest import (
             SUGGEST_SEED_ROUGHNESS,
             SUGGEST_SEED_STEPHENS,
@@ -5268,6 +5345,8 @@ class Refinement:
         require_matched_axis(data, "Refinement.cherry_pick()",
                              instrument=self.instrument)
         require_intensity_basis(data, "Refinement.cherry_pick()")
+        require_counts(data, "Refinement.cherry_pick()",
+                       two_theta_limits=self._two_theta_limits)
         tree = self._require_history()
         node = tree[node_id]
         if node.action.kind != "stage":
@@ -5426,6 +5505,16 @@ class Refinement:
         iterations.  A stage declaring its own ``window_slack_deg`` keeps the
         caller's windows and is not refitted, and neither is a stage stopped
         on a non-finite model, which ended where it started.
+
+        A Pawley stage whose answer is final is solved once more the same way
+        when its first solve moved a column into another overlap group or
+        across the data's edge (``_pawley_relayout``, WP-2317).  Its
+        equal-split restraint was grouped by the peaks where it compiled, and
+        a stage that reshapes the widths ended under groups for peaks it no
+        longer draws: on the user's 41° fit the Stephens stage stopped there
+        while a regrouped solve went on to 0.92 of its Rwp.  A declared
+        ``window_slack_deg`` does not exempt it, the slack being about windows.
+        ``StageResult.pawley_regrouped`` records the count.
         """
         kw = dict(correlation_guard=correlation_guard, events=events,
                   cancel=cancel, stage_index=stage_index, n_stages=n_stages,
@@ -5441,11 +5530,15 @@ class Refinement:
             prior_significance=prior_significance,
             refined_before=refined_before, **kw)
         first_loss = hold.window_loss
-        if (stage.window_slack_deg is None and outcome.non_finite is None
-                and first_loss is not None
-                and first_loss > recorded_window_tol(window_area_tol)
-                and _improved_on_fresh_windows(model, found,
-                                               table.decode(outcome.theta))):
+        stale_windows = (stage.window_slack_deg is None and outcome.non_finite is None
+                         and first_loss is not None
+                         and first_loss > recorded_window_tol(window_area_tol)
+                         and _improved_on_fresh_windows(model, found,
+                                                        table.decode(outcome.theta)))
+        regrouped = (_pawley_relayout(model, hold.pawley_layout,
+                                      table.decode(outcome.theta))
+                     if outcome.non_finite is None else 0)
+        if stale_windows or regrouped:
             first, first_hold = outcome, hold
             # the stage again, from its answer: no seed (a row the solve put
             # back on its floor is where the data put it, WP-1938) and no
@@ -5482,7 +5575,8 @@ class Refinement:
             settled = [x for x in (first_hold.lebail_settled, hold.lebail_settled)
                        if x is not None]
             hold = dataclasses.replace(
-                hold, window_refit_loss=first_loss,
+                hold, window_refit_loss=first_loss if stale_windows else None,
+                pawley_regrouped=regrouped or None,
                 # what the stage did before the refit stays on its record:
                 # its seeds, what it put back, the Le Bail cycles it ran
                 seeded=first_hold.seeded,
@@ -5508,7 +5602,8 @@ class Refinement:
                         cost_final=outcome.cost_final, rwp=hold.rwp,
                         held=list(hold.held), released=list(hold.released),
                         window_loss=hold.window_loss,
-                        window_refit_loss=hold.window_refit_loss)
+                        window_refit_loss=hold.window_refit_loss,
+                        pawley_regrouped=hold.pawley_regrouped)
         return model, outcome, guard, freed, hold
 
     def _solve_stage(self, stage: Stage, data: PatternData, mode: Mode,
@@ -5736,6 +5831,10 @@ class Refinement:
             # equal-split restraint on overlapped groups, scaled to the current
             # intensities (constant within the coming least-squares run)
             model.build_pawley_restraint()
+        # the grouping at the stage's start, read the way _run_stage reads it
+        # at the answer (WP-2317): only a stage whose answer is final asks
+        layout_start = (pawley_layout_at(model, table.decode(table.x0()))
+                        if mode == "pawley" and not later_stages else None)
 
         # A phase the data cannot see is a flat direction, and holding it is
         # cheaper and truer than bounding it (WP-1301).  Decided *after* the
@@ -6189,7 +6288,8 @@ class Refinement:
             # measures on its own compile as it always has
             significance=support if mode == "rietveld" else None,
             window_loss=loss, rwp=stage_rwp, lebail_run=lebail_run,
-            lebail_settled=lebail_settled, movement_slack=movement_slack)
+            lebail_settled=lebail_settled, movement_slack=movement_slack,
+            pawley_layout=layout_start)
 
     def fit(self, data: PatternData, *, mode: Mode = "rietveld",
             plan: RefinementPlan | PlanSpec | str = "mccusker_default",
@@ -6286,6 +6386,11 @@ class Refinement:
         check_mode(mode)
         plan = resolve_plan(plan, mode)
         check_choice("refit", refit, REFIT_MODES)
+        # here rather than in ``_fit_pass``: below this line the refit state is
+        # dropped, and the Le Bail alternation attaches a run recorder before
+        # its first pass, so a refusal there is not "before any work" (WP-2334)
+        require_counts(data, "Refinement.fit()",
+                       two_theta_limits=two_theta_limits)
         # read before anything moves, then dropped: a fit that raises part way
         # has moved the values, and one that returns writes its own below
         converged_here = (refit == "single" and self._refit_key is not None
@@ -7072,7 +7177,8 @@ class Refinement:
                 blocked_by_hold=hold.blocked_by_hold,
                 unknown_paths=hold.unknown_paths, fixed=hold.fixed,
                 window_loss=hold.window_loss,
-                window_refit_loss=hold.window_refit_loss, rwp=hold.rwp,
+                window_refit_loss=hold.window_refit_loss,
+                pawley_regrouped=hold.pawley_regrouped, rwp=hold.rwp,
                 lebail_cycles_run=hold.lebail_run,
                 lebail_settled=hold.lebail_settled,
                 termination=outcome.termination or None,
@@ -7350,6 +7456,7 @@ class Refinement:
         require_intensity_basis(data, "Refinement.run_stage()")
         mode = mode or self._mode
         ttl = two_theta_limits if two_theta_limits is not None else self._two_theta_limits
+        require_counts(data, "Refinement.run_stage()", two_theta_limits=ttl)
         self._mode = mode
         self._two_theta_limits = ttl
         # the trajectory belongs to the last *fit*: one stage on top of it
@@ -7453,7 +7560,8 @@ class Refinement:
                 blocked_by_hold=hold.blocked_by_hold,
                 unknown_paths=hold.unknown_paths, fixed=hold.fixed, unreached_histograms={},
                 window_loss=hold.window_loss,
-                window_refit_loss=hold.window_refit_loss, rwp=hold.rwp,
+                window_refit_loss=hold.window_refit_loss,
+                pawley_regrouped=hold.pawley_regrouped, rwp=hold.rwp,
                 lebail_cycles_run=hold.lebail_run,
                 lebail_settled=hold.lebail_settled,
                 termination=outcome.termination or None,
@@ -9724,7 +9832,7 @@ def _path_hint(path: str, known, instrument=None) -> str:
     """
     current = retired_spelling(path)
     if current is not None:
-        return f"it is a spelling retired after v1.2, now spelled {current!r}."
+        return _retired_words(current)
     if (hit := undeclared_opt_in(path, known, instrument)) is not None:
         row, owner = hit
         # "a parameter of", never "exists once declared": an indexed family
@@ -9732,6 +9840,62 @@ def _path_hint(path: str, known, instrument=None) -> str:
         return (f"it is a parameter of {row.name}, which {_owner_words(owner)} "
                 f"does not declare. Declare it with {row.declaration}.")
     return did_you_mean(path, known, n=1)
+
+
+def _retired_words(current: str) -> str:
+    """The clause naming a retired spelling's current one, for an unknown path."""
+    return f"it is a spelling retired after v1.2, now spelled {current!r}."
+
+
+def _empty_match_findings(verb: str, globs, known) -> list[str]:
+    """What a glob verb warns for each pattern matching no path in ``known``.
+
+    Rule 4's empty match (WP-2303): a pattern the caller passed that names no
+    parameter at all is most likely a typo, and the verb's ``[]`` cannot say
+    so, since ``[]`` is also the answer to a pattern whose rows were declined
+    or were already as asked.  Those stay silent: a repeated ``hold`` matched
+    and changed nothing.  Literals are left out, as every verb has raised on
+    an unknown one before this is asked.  A plan's ``turn_on`` never comes
+    here, because a plan's glob may reach a component the model does not
+    declare (WP-1414).  ``verb`` is the sentence's subject and past tense
+    (``"hold held"``).  Order kept, repeats dropped.
+
+    A retired spelling is named with its current one; any other pattern is
+    pointed at the full list, because the nearest *path* to a pattern is
+    rarely the pattern the caller meant.  A pattern with a ``[`` is told why
+    first, as the manual's parameter-table page warns: fnmatch reads
+    ``phases[0]`` as a set of characters, and no name has brackets.  Where
+    writing each ``[N]`` as ``.N`` gives a pattern that matches, that pattern
+    is named in place of the list.
+    """
+    out = []
+    for glob in dict.fromkeys(globs):
+        if is_literal_path(glob) or any(fnmatch.fnmatchcase(p, glob)
+                                        for p in known):
+            continue
+        current = retired_spelling(glob)
+        if current is not None:
+            words = _retired_words(current)
+            tail = f" {words[:1].upper()}{words[1:]}"
+        else:
+            tail, pointer = "", " Refinement.parameters() lists every path."
+            if "[" in glob:
+                tail = (" No parameter name contains square brackets, and a "
+                        "glob reads [...] as a set of characters.")
+                dotted = re.sub(r"\[(\d+)\]", r".\1", glob)
+                if dotted != glob and any(fnmatch.fnmatchcase(p, dotted)
+                                          for p in known):
+                    pointer = f" Written with dots, the pattern is {dotted!r}."
+            tail += pointer
+        out.append(f"{verb} nothing for {glob!r}, which matches no parameter "
+                   "of this model." + tail)
+    return out
+
+
+def _warn_each(messages: list[str]) -> None:
+    """Warn each of ``messages`` at the caller of the public verb calling this."""
+    for message in messages:
+        warnings.warn(message, UserWarning, stacklevel=3)
 
 
 def _owner_words(owner: str) -> str:
@@ -14136,6 +14300,7 @@ def replay(tree: RefinementTree, node_id: str, data: PatternData) -> RefinementR
     # compiled: a bank's history replays a flight time, a scan's an angle
     require_matched_axis(data, "replay()", instrument=instrument)
     require_intensity_basis(data, "replay()")
+    require_counts(data, "replay()", two_theta_limits=state.two_theta_limits)
     table = ParameterTable(structure, instrument)
     for name, prm in state.variables.items():
         # ``Refinement._declare_variables`` one rank down, and for its reason:

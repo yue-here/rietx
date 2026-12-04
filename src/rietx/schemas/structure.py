@@ -880,6 +880,7 @@ class RigidBody(Base):
                     f"rigid body {self.name!r}, torsion {t.name!r}: moves "
                     f"{t.moves} must be body atoms off the axis, and at least "
                     "one — a torsion that moves nothing is not a parameter")
+        self._riding_kept_by_torsions()
         norm = math.sqrt(sum(v * v for v in self.orientation))
         # written to fail on NaN, which every comparison answers False to
         # (``rotation._check_unit_quaternion``'s form; #801)
@@ -888,6 +889,51 @@ class RigidBody(Base):
                 f"rigid body {self.name!r}: orientation {self.orientation} is "
                 f"not a unit quaternion (|q| = {norm!r})")
         return self
+
+    def _riding_kept_by_torsions(self) -> None:
+        """Refuse a torsion that parts a riding H from its parent (WP-2330, #1986).
+
+        A riding H is written ``R``/``calc``, a claim that it sits at its
+        tabulated length from its parent.  A torsion keeps that distance when
+        it turns both atoms or neither, or when either lies on its axis, since
+        a turn about a line through a point keeps every distance to that point
+        (a methyl rotor about its C–C bond is that case).  It parts them when
+        it turns exactly one and neither is on the axis.  The parent is the
+        one ``crystallography.riding.riding_parents`` finds, the rule that
+        placed the H.  A body whose every atom rides has no parent at all.
+        """
+        if not self.riding:
+            return
+        who = f"rigid body {self.name!r}"
+        if set(self.riding) >= set(self.atoms):
+            raise ValueError(
+                f"{who}: every atom rides, so no riding H has a parent to ride "
+                "on; take the heavy atoms out of riding")
+        if not self.torsions:
+            return
+        from ..crystallography.riding import riding_parents
+
+        parents = riding_parents(self)
+        for h, parent in parents.items():
+            for t in self.torsions:
+                if h in t.axis or parent in t.axis:
+                    continue
+                moves = set(t.moves)
+                if (h in moves) == (parent in moves):
+                    continue
+                turned, left = (parent, h) if parent in moves else (h, parent)
+                # the fix moves the parent and all its riders off the axis as
+                # one group, so following it cannot part a sibling H instead
+                group = [parent] + [r for r, p in parents.items()
+                                    if p == parent and r not in t.axis]
+                add = ", ".join(repr(a) for a in group if a not in moves)
+                drop = ", ".join(repr(a) for a in group if a in moves)
+                raise ValueError(
+                    f"{who}, torsion {t.name!r}: moves {turned!r} but not "
+                    f"{left!r}, so a turn parts the riding H {h!r} from its parent "
+                    f"{parent!r} (as crystallography.riding.riding_parents finds it) "
+                    "while the CIF still writes it R/calc. Add "
+                    f"{add} to the torsion's moves, or take {drop} out of them")
 
 
 class TetherRestraint(Base):
