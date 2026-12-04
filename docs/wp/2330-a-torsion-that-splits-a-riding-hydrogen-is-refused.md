@@ -137,7 +137,9 @@ riding length after a turn.
   cases (3 functions, one parametrised over 2), all passing and none
   skipped; the base was not run. The added tests take 0.01 s together
   (`tests.added_test_times`, local junit). Full suite not run: the change
-  is a refusal at build and moves no measured number.
+  is a refusal at build and moves no measured number. After merging
+  origin/main (11 commits, none in these files), the body, riding, torsion,
+  docs-consistency and params-surface files: 281 passed, 1 skipped.
 
   *Siblings, and what was not generalised.* Every other path to a body goes
   through `RigidBody` validation (`add_body` and `body_from_atoms` through
