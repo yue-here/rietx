@@ -342,7 +342,7 @@ def test_an_undeclared_bank_is_refused_before_any_work(tmp_path):
     msg = _refused(lambda: ref.fit(read, events=events.append),
                    "Refinement.fit()")
     assert ref.history is None and events == []   # no tree opened, no event
-    for needle in ("'counts'", "'density'", "bin width", "0.1 Å²", "true 0.5",
+    for needle in ("'counts'", "'density'", "bin width", "2.8 Å²", "true 0.5",
                    "W(T) varies across the bank", "intensity_basis='counts'"):
         assert needle in msg, needle
     assert "Rwp" not in msg          # an Rwp comparison is never the evidence

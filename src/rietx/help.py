@@ -985,7 +985,9 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
             "below 5 nm raises `SIZE_UNUSUALLY_SMALL`. That flag marks the value and "
             "does not bound it. On a time-of-flight bank the same parameter holds K/L "
             "in Å⁻¹, because a white beam has no single wavelength to turn a size into "
-            "an angle, and the bank's parameter table records that unit."
+            "an angle, and a bank fit stores that unit, `1/A`, on the parameter. A "
+            "non-zero size stored in `deg` is refused on a bank, and one stored in "
+            "`1/A` on a scan, each naming the conversion K/L = (π/180)·value/λ."
         ),
         unit="deg 2θ", default="0.0",
         typical="0-0.3 deg; 0.1 deg is roughly a 100 nm domain at Cu Kα",
@@ -1019,7 +1021,9 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
             "the standard's. It has the same default range bound as `lor_size`, "
             "squared. This parameter is a variance, so the limit on the width it "
             "contributes applies to its square root. On a time-of-flight bank it holds "
-            "(K/L)² in Å⁻², the square of `lor_size`'s unit there."
+            "(K/L)² in Å⁻², the square of `lor_size`'s unit there, stored as `1/A^2`; "
+            "a non-zero value stored in the other arm's unit is refused, as for "
+            "`lor_size`."
         ),
         unit="deg² 2θ", default="0.0",
         typical="0-0.05 deg²",
@@ -1048,7 +1052,8 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
             "domain-wall boundaries, an incompletely grown order parameter near the "
             "Néel temperature and disorder that couples to the exchange all cut the "
             "magnetic coherence below the structural one. Zero is off. Refine it after "
-            "the moment, and hold the moment while it settles. Both lower the "
+            "the moment's own stage is done. The moment keeps refining beside it (issue "
+            "#609) and enters that stage at the value step 1 left it rather than cold. Both lower the "
             "calculated peak height, so freed together from a cold start they trade "
             "against each other, and `STAGE_FREES_MAGNETIC_WIDTH_WITH_MOMENT` says so. "
             "Read `MAGNETIC_WIDTH_MOVED_MOMENT` before dropping the term. A width whose "
@@ -7246,6 +7251,25 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "order. A parameter near zero with an esd near zero can show thousands of "
             "esds with no physical size, so read the two values too. `None` when the "
             "comparison did not run, or in a document written before the field."
+        ),
+    ),
+    "SeriesResult.direction_costs": HelpEntry(
+        title="Costs of the two directions",
+        description=(
+            "Under `direction=\"both\"`, one row per pattern both chains fitted: each "
+            "chain's weighted sum of squares `S_y` = Σw·Δ², the data term the fit "
+            "minimised (χ² units, not Rwp, which goes as its square root), which chain "
+            "is lower, the gap (forward minus backward, so negative means the forward "
+            "fit is lower) and the gap over the lower `S_y`, with each chain's number of "
+            "free parameters and kept attempt. Largest relative gap first. rietx sets "
+            "no threshold on it and picks neither chain. At one pattern with the same "
+            "number of free parameters, the lower `S_y` is the better fit to that "
+            "pattern, so quote that chain's values there. A lower `S_y` with more free "
+            "parameters is not a better fit. Two chains that agree in cost can share "
+            "one wrong answer, which no comparison of the two can see. With a "
+            "measured background each fit's σ is its own, so the two costs can weight "
+            "the residual differently. `None` when the comparison did not run, or in "
+            "a document written before the field."
         ),
     ),
     "SeriesResult.code_counts": HelpEntry(

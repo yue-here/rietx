@@ -8222,8 +8222,12 @@ class Refinement:
 
             plot_for_vlm(self.result_, report, path=plot)
             return f"  visual check written: {plot}"
+        # a bank has no misfit regions (Layer 0 abstains on a flight-time
+        # axis), so what the montage draws there is the overview and Δ/σ
+        drawn = ("the fit and its Δ/σ" if self.result_.axis == "tof"
+                 else "these regions")
         return ("  visual check: call summary(plot='fit.png') or "
-                "plot_for_vlm(result, report) to draw these regions")
+                f"plot_for_vlm(result, report) to draw {drawn}")
 
     # ------------------------------------------------------------------
     # exporters (WP-0309): reflection table, refinement CIF, QPA table
