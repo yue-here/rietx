@@ -61,7 +61,7 @@ from rietx.params.vector import ParameterTable
 from rietx.schemas.common import Parameter as P
 from rietx.schemas.instrument import BackgroundChebyshev, ProfileTOF
 from rietx.schemas.pattern import PatternData
-from rietx.schemas.structure import Atom, Cell, Phase, Structure
+from rietx.schemas.structure import BANK_SIZE_UNITS, Atom, Cell, Phase, Structure
 
 # ----------------------------------------------------------------------
 # a synthetic bank and a constant-wavelength instrument
@@ -157,12 +157,15 @@ DIFC = 12000.0          # µs/Å, the 90° synthetic bank's
 
 def broadened(*, lor_size=0.0, lor_strain=0.0, gauss_size=0.0,
               gauss_strain=0.0):
+    """A bank's phase: the size pair is K/L and its square, stored in the unit
+    the bank reads (a size in degrees is refused there)."""
     s = silicon()
     ph = s.phases[0]
     for name, v in (("lor_size", lor_size), ("lor_strain", lor_strain),
                     ("gauss_size", gauss_size),
                     ("gauss_strain", gauss_strain)):
-        setattr(ph, name, P(value=v, min=0.0, transform="softplus"))
+        setattr(ph, name, P(value=v, min=0.0, transform="softplus",
+                            unit=BANK_SIZE_UNITS.get(name)))
     return s
 
 
