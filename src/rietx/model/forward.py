@@ -851,16 +851,21 @@ PAWLEY_OVERLAP_FWHM_FRAC = 0.5
 #: default: no rows are built, so the data alone set each split, as TOPAS and
 #: MAUD do (WP-2062, ruled 2026-12-04).  Any weight above 0 pulls the cell
 #: toward the equal-F² split, and on a pseudo-symmetric cell turns a flat β
-#: into one reported 12-15 esd from 90° (WP-2062, 9th session).  Unweighted,
+#: into one reported 12-19 esd from 90° (WP-2062, 7th and 9th sessions).  Unweighted,
 #: a split the data cannot see is a direction the covariance discards, so its
 #: members' esds are absent and ``PAWLEY_OVERLAP_UNRESOLVED`` names the group.
 #: A weight λ > 0 gives the split an esd ≈ s/√λ, s the group's intensity.
+#: *(Chosen: WP-2062, 2026-12-04 — TOPAS's and MAUD's default over any
+#: weight, ruled by the maintainer.)*
 PAWLEY_OVERLAP_LAMBDA = 0.0
 #: weight of the off-data ridge in ``build_pawley_restraint``, which pulls a
 #: reflection centred past the data toward zero (WP-1459).  Without it such an
 #: intensity ran to 1.45e8 against a median of 81; at 1 it stays within a few
 #: hundred times the median.  Split from ``PAWLEY_OVERLAP_LAMBDA`` in WP-2062:
-#: the ridge moves the cell by under 0.03 esd on seven crystal families.
+#: the ridge moves the cell by at most 0.036 esd on seven synthetic crystal
+#: families and the real standards (10th session).
+#: *(Chosen: WP-2062, 2026-12-04 — WP-1459's unit weight kept, split from the
+#: overlap weight.)*
 PAWLEY_OFF_DATA_LAMBDA = 1.0
 #: floor on the scale of the off-data ridge in ``build_pawley_restraint``, in
 #: the Pawley block's intensity units: the ridge is as wide as the phase's
@@ -4646,6 +4651,10 @@ class CompiledModel:
             return
         lam_g = PAWLEY_OVERLAP_LAMBDA if overlap is None else float(overlap)
         lam_r = PAWLEY_OFF_DATA_LAMBDA if ridge is None else float(ridge)
+        for name, lam in (("overlap", lam_g), ("ridge", lam_r)):
+            if not (np.isfinite(lam) and lam >= 0.0):
+                raise ValueError(f"build_pawley_restraint: {name} weight {lam!r} "
+                                 "must be finite and >= 0 (0 builds no rows)")
         groups = pb.groups if lam_g > 0.0 else []
         off_rows = pb.off_data if lam_r > 0.0 else []
         if not (groups or off_rows):

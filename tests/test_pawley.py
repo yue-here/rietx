@@ -447,9 +447,10 @@ def test_pawley_intensity_jacobian_matches_fd():
         assert table.set_vary([path], True), path
     model = compile_model(s, ins, blank, mode="pawley",
                           moving_paths=set(table.moving_paths))
-    # realistic intensities + the restraint rows must be live for the check
+    # realistic intensities + the restraint rows must be live for the check;
+    # the overlap rows' default weight is 0 since WP-2062, so weight them
     model.lebail_update(table.decode(table.x0()), n_cycles=3)
-    model.build_pawley_restraint()
+    model.build_pawley_restraint(overlap=1.0)
 
     n_table = len(table.free_paths)
     theta = np.concatenate([table.x0(), model.pawley_x0()])
@@ -505,8 +506,11 @@ def test_the_sparse_pawley_normal_equations_are_the_dense_ones(monkeypatch):
     model = compile_model(s, ins, pattern, mode="pawley",
                           moving_paths=set(table.moving_paths))
     model.lebail_update(table.decode(table.x0()), n_cycles=3)
-    model.build_pawley_restraint()
+    # the overlap rows (0 by default since WP-2062) couple a group's columns,
+    # so the pattern is checked with them weighted as well as the ridge
+    model.build_pawley_restraint(overlap=1.0)
     assert model.pawley.restraint is not None
+    assert model.pawley.groups
 
     n_table = len(table.free_paths)
     theta = np.concatenate([table.x0(), model.pawley_x0()])

@@ -4249,15 +4249,15 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         description=(
             "Several reflections overlap so strongly that the data fix their summed "
             "intensity but not how it divides among them. At least one individual "
-            "intensity has a large relative esd. The split shown comes from a "
-            "restraint towards equal F². Use the summed intensity of the group as the "
+            "intensity has a large relative esd, or none. No restraint sets the split "
+            "by default, so the split shown is wherever the fit stopped. Use the "
+            "summed intensity of the group as the "
             "datum. Individual values from the group are not measurements. Reflections "
             "whose d-spacings agree in every cell of the space group are refined as one "
             "intensity instead, and their sums are in ReflectionState.merged_groups. A "
             "phase with a Stephens strain block, a peak equation, satellites or a "
             "magnetic component keeps them apart, so they can reach this code there. "
-            "Reflections of two phases at one position are reported too. No restraint "
-            "splits those, so their split is wherever the fit stopped."
+            "Reflections of two phases at one position are reported too."
         ),
     ),
     "PEAK_POSITION_AT_BOUND": HelpEntry(

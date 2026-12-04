@@ -35,7 +35,9 @@ def main(lams):
     s0 = rx.Structure.from_cif(str(FAP_CIF)).phases[0].cell
     for lam in lams:
         def build(self, lam_=None, lam=lam):
-            _BUILD(self, lam)
+            # λ weighted both kinds of row when this ran; since the split the
+            # builder takes them apart, and the ridge is this probe's subject
+            _BUILD(self, overlap=lam, ridge=lam)
         fwd.CompiledModel.build_pawley_restraint = build
         refs, calls = {}, {}
         try:
