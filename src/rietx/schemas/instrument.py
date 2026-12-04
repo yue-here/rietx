@@ -2636,7 +2636,23 @@ class Instrument(_InheritsDeclaredDefaults):
         :meth:`rietx.Refinement.fit` refines one such bank against a
         time-of-flight pattern; see :class:`TOFSource` for what the rest of the
         package still refuses.
+
+        ``mu_r`` is accepted only as ``None`` or ``0.0``.  A µR is an
+        absorption at one wavelength and a bank spans many (µ follows the 1/v
+        law), so every fit of a bank refuses a non-zero one; the call refuses
+        it here, before any work.  Declare ``capillary_radius_mm`` instead and
+        the correction is computed per reflection from the composition.
         """
+        if mu_r not in (None, 0.0):
+            raise ValueError(
+                f"Instrument.tof_neutron_bank(): mu_r={mu_r!r} is a "
+                f"dimensionless µR, an absorption at one wavelength, and a "
+                f"time-of-flight bank spans many: µ follows the 1/v law, so a "
+                f"single µR would be right at exactly one channel and every "
+                f"fit of this bank refuses it. Leave mu_r out and pass "
+                f"capillary_radius_mm (the packing fraction is declared on "
+                f"instrument.geometry): the correction is then computed per "
+                f"reflection from the composition.")
         source = TOFSource(difc=difc, difa=difa, tzero=tzero, difb=difb,
                            two_theta_bank_deg=two_theta_bank_deg,
                            l1_m=l1_m, l2_m=l2_m,
