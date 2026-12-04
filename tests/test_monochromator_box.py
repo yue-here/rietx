@@ -393,3 +393,109 @@ def test_no_planted_box_gives_a_box_consistent_with_zero():
         assert abs(val[path]) < 3 * esd[path], path
     widths = box_width(np.linspace(10.0, 160.0, 31), val[BOX[0]], val[BOX[1]])
     assert np.max(widths) < 0.05
+
+
+# ----------------------------------------------------------------------
+# consumers of the width, and the switch with no moving claim (review fixes)
+# ----------------------------------------------------------------------
+def test_a_held_zero_box_is_off_with_no_moving_claim():
+    """A compile that makes no claim about what moves (a report's twin, the
+    GUI's preview: ``moving_paths=None``) reads the declaration's own vary
+    flags, so a box declared at 0 and held stays off, and a voigt model
+    holding one compiles rather than raising after its fit."""
+    structure, ins, pattern = _lab_state()
+    ins.profile.shape = "voigt"
+    ins.profile.box_a = Parameter(value=0.0)
+    ins.profile.box_b = Parameter(value=0.0)
+    model = compile_model(structure, ins, pattern, mode="rietveld")
+    assert not model.box
+    ins.profile.box_a = Parameter(value=0.0, vary=True)
+    with pytest.raises(ValueError, match="shape='tchz_pv'"):
+        compile_model(structure, ins, pattern, mode="rietveld")
+
+
+def test_a_profile_glob_declines_a_box_at_zero_and_a_literal_does_not():
+    """``instrument.profile.*`` over a box declared at zero frees u..y and
+    leaves the box, the wavelength skip's treatment, so a plan freeing the
+    profile does not die at that stage; the dry run agrees.  Named by its
+    literal path, the box is freed and the compile refuses it; off zero, the
+    glob frees it."""
+    structure, ins, _ = _lab_state()
+    ins.profile.box_a = Parameter(value=0.0)
+    table = ParameterTable(structure, ins)
+    table.set_vary(["*"], False)
+    uvwxy = sorted(f"instrument.profile.{n}" for n in "uvwxy")
+    assert sorted(table.would_free(["instrument.profile.*"])) == uvwxy
+    assert sorted(table.set_vary(["instrument.profile.*"], True)) == uvwxy
+    assert table.set_vary(["instrument.profile.box_a"], True) == ["instrument.profile.box_a"]
+    ins.profile.box_a = Parameter(value=0.1)
+    table = ParameterTable(structure, ins)
+    table.set_vary(["*"], False)
+    assert "instrument.profile.box_a" in table.set_vary(["instrument.profile.*"], True)
+
+
+def test_the_width_census_declines_a_live_box():
+    """``PEAK_WIDTH_LAW_MISMATCH`` compares the census's measured FWHM with
+    the Caglioti law, which leaves the box out.  The positive arm: on a wide
+    planted box the raw comparison fires; the fit's gate declines it."""
+    from rietx.indexing.diagnostics import refinement_width_diagnostics
+    from rietx.indexing.peaks import width_census
+    from rietx.refine import _width_census_diagnostics
+
+    box = (1.5, 0.0)
+    pattern = _planted_pattern(box, seed=5)
+    structure, ins = _neutron_state(box)
+    table = ParameterTable(structure, ins)
+    values = table.decode(table.x0())
+    model = compile_model(structure, ins, pattern, mode="rietveld")
+    assert model.box
+    tt = np.asarray(model.tt)
+    positions, measured = width_census(
+        tt, np.asarray(model.y_obs), np.asarray(model.sigma),
+        np.asarray(model.instrument_fwhm_deg(tt, values)))
+    (w1, w2), = model._width_block(0, values, [positions], 0.0)
+    law = float(np.median(np.asarray(model.peak_fwhm(w1, w2))))
+    assert [d.code for d in refinement_width_diagnostics(measured, {0: ("LaB6", law)})] \
+        == ["PEAK_WIDTH_LAW_MISMATCH"]
+    assert _width_census_diagnostics(model, values, structure) == []
+
+
+def test_pawley_overlap_groups_read_the_box():
+    """Two flat-topped lines whose boxes overlap compete for one intensity:
+    the grouping width is Γ + b at compile, and the same at the answer.  The
+    box is 9°, far wider than any instrument's, because LaB₆'s nearest
+    distinct lines are 3.8° apart and group only past half a mean width."""
+    from rietx.model.forward import pawley_layout_at
+
+    box = (9.0, 0.0)
+    pattern = _planted_pattern(box, seed=5)
+    widths = {}
+    for key, declared in (("off", None), ("on", box)):
+        structure, ins = _neutron_state(declared)
+        table = ParameterTable(structure, ins)
+        model = compile_model(structure, ins, pattern, mode="pawley")
+        widths[key] = np.asarray(model.phases[0].fwhm_primary)
+        if declared is not None:
+            pos = np.asarray(model.phases[0].tt_primary)
+            assert np.allclose(widths["on"] - widths["off"], box_width(pos, *box))
+            groups, _ = pawley_layout_at(model, table.decode(table.x0()))
+    structure, ins = _neutron_state(None)
+    table = ParameterTable(structure, ins)
+    model_off = compile_model(structure, ins, pattern, mode="pawley")
+    groups_off, _ = pawley_layout_at(model_off, table.decode(table.x0()))
+    assert sum(map(len, groups)) > sum(map(len, groups_off))
+
+
+def test_the_observation_count_reads_the_box():
+    """Altomare's interval is the line's, so a box widens it: boxes wide
+    enough to overlap cost observations, a vanishing one costs none."""
+    from rietx.optimize.statistics import effective_observations
+
+    counts = {}
+    for box in ((1e-4, 0.0), (6.0, 0.0)):
+        structure, ins = _neutron_state(box)
+        table = ParameterTable(structure, ins)
+        model = compile_model(structure, ins, _planted_pattern(box, seed=5),
+                              mode="rietveld")
+        counts[box[0]] = effective_observations(model, table.decode(table.x0()))
+    assert counts[6.0] < counts[1e-4] - 1.0

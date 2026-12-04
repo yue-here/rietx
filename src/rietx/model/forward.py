@@ -6081,6 +6081,12 @@ def compile_model(structure: Structure, instrument: Instrument, pattern: Pattern
                 if primary:
                     if il == 0:  # primary line drives Pawley overlap grouping
                         tt_primary, fwhm_primary = pos.copy(), gamma_est.copy()
+                        if box_on:
+                            # a flat-topped line is as wide as Γ + b at most,
+                            # and two whose boxes overlap compete for one
+                            # intensity (WP-2324)
+                            fwhm_primary = fwhm_primary + _box_width_np(
+                                pos, box_a0, box_b0)
                     on_data[:] |= (pos >= tt_min) & (pos <= tt_max)
                 if move_families is None:
                     slack = (WINDOW_MIN_DEG if window_slack_deg is None
@@ -6320,14 +6326,17 @@ def _box_width_np(pos: np.ndarray, a: float, b: float) -> np.ndarray:
     return np.where(np.isfinite(w), w, 0.0)
 
 
-def _box_switch(profile, gate_off_states: bool, moving_paths: set[str]
+def _box_switch(profile, gate_off_states: bool, moving_paths: set[str] | None
                 ) -> tuple[bool, float, float]:
     """(live, box_a, box_b) of the monochromator box term for one compile
     (WP-2324).
 
-    Live when a coefficient is declared and either is nonzero, either can
-    move this stage, or the compile makes no claim about what moves (the
-    ``skip_extinction`` rule: ``None`` gates nothing).  Off, the forward runs
+    Live when a coefficient is declared and either is nonzero or either can
+    move this stage.  What can move is ``moving_paths`` where the compile
+    makes that claim and the declaration's own ``vary`` flags where it does
+    not (``None``: a report's twin, the GUI's preview), so a box declared at
+    0 and held is off under both, and a voigt model holding one compiles.
+    Off, the forward runs
     the code it ran before the term existed.  Two declarations are refused
     here, before any work.  ``shape="voigt"`` with the term live: the box
     convolution is written from the pseudo-Voigt's cumulative function, and
@@ -6343,8 +6352,9 @@ def _box_switch(profile, gate_off_states: bool, moving_paths: set[str]
     a = 0.0 if pars[0] is None else float(pars[0].value)
     b = 0.0 if pars[1] is None else float(pars[1].value)
     moving = [q for q, p in zip(paths, pars, strict=True)
-              if p is not None and q in moving_paths]
-    live = (not gate_off_states) or a != 0.0 or b != 0.0 or bool(moving)
+              if p is not None and (q in moving_paths if gate_off_states
+                                    else p.vary)]
+    live = a != 0.0 or b != 0.0 or bool(moving)
     if live and profile.shape == "voigt":
         raise ValueError(
             "instrument.profile.shape is 'voigt' and instrument.profile "
@@ -6624,6 +6634,9 @@ def pawley_layout_at(model: CompiledModel, values: dict[str, float]
         peaks = model.phase_peaks(ip, values)
         pos0, w1, w2, _ = peaks[0]
         gamma, _ = model.peak_gamma_eta(w1, w2)
+        boxes = model.box_widths(values, peaks)
+        if boxes is not None:  # the compile's Γ + b (WP-2324)
+            gamma = np.asarray(gamma, dtype=np.float64) + np.asarray(boxes[0], dtype=np.float64)
         on = np.zeros(r1 - r0, dtype=bool)
         for pos, *_ in peaks:
             pos = np.asarray(pos, dtype=np.float64)

@@ -1530,7 +1530,9 @@ def _reflection_peaks(model: "CompiledModel", values: dict[str, float]):
     census and :func:`count_unique_reflections` are the same set of
     reflections by construction.
 
-    The interval is Altomare et al. (1995) §2(b), ``2θ_k ± α·FWHM_k``,
+    The interval is Altomare et al. (1995) §2(b), ``2θ_k ± α·FWHM_k``, plus
+    half a monochromator box's width each way where one is live (the paper's
+    FWHM is the line's, and a box flattens the line that wide; WP-2324),
     **widened to cover every line**: a Kα doublet's second lobe is part of the
     same reflection's intensity, and an interval around the primary line alone
     would cut it off.  With one emission line this is exactly the paper's
@@ -1587,8 +1589,10 @@ def _reflection_peaks(model: "CompiledModel", values: dict[str, float]):
                     continue
                 peaks.append((float(p[k]), tuple(float(w[k]) for w in ws),
                               float(i[k]), None if bx is None else float(bx[k])))
-                edges.append((float(p[k]) - alpha * float(f[k]),
-                              float(p[k]) + alpha * float(f[k])))
+                # a box widens the line's flanks by half its width each way,
+                # so the interval does too (WP-2324); 0 while the box is off
+                half = alpha * float(f[k]) + (0.0 if bx is None else 0.5 * float(bx[k]))
+                edges.append((float(p[k]) - half, float(p[k]) + half))
             if not peaks:
                 continue
             out.append((min(e[0] for e in edges), max(e[1] for e in edges),
