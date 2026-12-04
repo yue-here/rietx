@@ -1,8 +1,7 @@
 # WP-2250 — one space-group typesetter: `lib/spacegroup.ts:typesetSpaceGroup` for every caller
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-03 — every task landed in PR #1971; Yue ruled all three questions on 2026-12-03 and one component draws every place
+Milestone: gui-overhaul · Status: ✅ 2026-12-03 — closed: one typesetter and one component draw a space-group symbol at every place (PR #1971)
 Depends on: —
-Priority: P4 2026-12-02 — bookkeeping: a second parser of one symbol grammar, whose absence changes no number and no decision; owed by the milestone record
 
 ## Goal
 
@@ -162,6 +161,20 @@ and the symbol's row at 4x below it.
    needs your pick of the bar and the spacing from the pictures above. *No lean.*
 
 ## Handover log
+
+- **2026-12-03 (fourth session)** — closed in PR #2003 (branch `close-gui-wps-2026-12-03`), by
+  a ghostshift close-only runner. The GUI draws a space-group symbol one way. One parser splits
+  it into italic letters, barred rotoinversions and subscripted screw axes, and one component
+  under one stylesheet draws it at every place. The maintainer's two open questions of
+  2026-12-03 were ruled that day ("fine"): one italic run everywhere, and the Parameters
+  header's bar and letter spacing at every place. Nothing in this WP waits on anyone.
+  - *Done*: checked that every task is ticked, that the third session's entry records both
+    rulings, and that PR #1971 merged (`gh pr view`; squash-merged as `c3a95a054`). Status set
+    to ✅; the Priority line deleted; the narrative moved to the v1.14 record. No
+    `### Inherited` section to empty. The milestone's owed item was closed in PR #1971.
+  - *Measured*: nothing; the close changes docs only.
+
+  Next: none in this WP.
 
 - **2026-12-03 (third session)** — the maintainer's rulings are built: one component draws a
   symbol at every place, under one stylesheet. The review page shows each place before and after.

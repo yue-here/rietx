@@ -544,21 +544,28 @@ kbd {
 /* The `.rxt` highlighter (WP-1013).  Global rather than scoped to the panel
    because CodeMirror renders its document outside Svelte's component tree, so a
    `<style>` block's scoping hash never reaches these spans.  The names are
-   `lib/rxt.ts`'s token names, bound to lezer tags in `lib/editor.ts`; the colours
-   are the same custom properties every other surface uses, so the pane follows
-   the system theme with everything else. */
+   `lib/rxt.ts`'s token names, bound to lezer tags in `lib/editor.ts`.  Each
+   kind takes the token named for it, at the normal weight and upright, so a
+   colour scheme is `viz/theme.py`'s nine `--code-*` values and never an edit
+   here (WP-2252). */
 .tok-keyword {
-  color: var(--accent-ink);
-  font-weight: 600;
+  color: var(--code-keyword);
+}
+
+.tok-annotation {
+  color: var(--code-annotation);
+}
+
+.tok-flag {
+  color: var(--code-flag);
 }
 
 .tok-vary {
-  color: var(--ok);
-  font-weight: 700;
+  color: var(--code-vary);
 }
 
 .tok-number {
-  color: var(--fg);
+  color: var(--code-number);
 }
 
 .tok-string {
@@ -566,25 +573,15 @@ kbd {
 }
 
 .tok-comment {
-  color: var(--muted);
-  font-style: italic;
-}
-
-.tok-annotation {
-  color: var(--muted);
-}
-
-.tok-flag {
-  color: var(--muted);
-  font-style: italic;
-}
-
-.tok-operator {
-  color: var(--muted);
+  color: var(--code-comment);
 }
 
 .tok-path {
-  color: var(--fg);
+  color: var(--code-path);
+}
+
+.tok-operator {
+  color: var(--code-operator);
 }
 
 /* CodeMirror's *chrome* — gutter, caret, selection, active line — is not here.
