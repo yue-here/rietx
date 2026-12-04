@@ -2181,6 +2181,7 @@ def test_the_capability_flag_is_derived_from_the_fields():
     # the first change after 1.13.0 shipped 0.62,
     # and WP-2329's ``LeBailValidation.predicted_but_absent_hkl`` in the same number,
     # and WP-1419 C3b's one-parent rule for the two records in the same number,
+    # and #1395's review's one-name-per-pattern refusal,
     # and WP-1453's ``SeriesResult.direction_costs`` in the same number.
     assert caps.schema_version == "0.63"
 

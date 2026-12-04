@@ -909,6 +909,13 @@ Additive and defaulted to ``None``, the 0.25 → 0.26 rule, so a record
 written before reads "not recorded"; an older build refuses a record
 carrying the key.  ``validate_by_lebail`` writes it on both of its paths.
 
+Also in 0.63 (#1395's review): ``SeriesResult`` refuses two patterns, across
+``entries`` and ``failures``, under one name, the label or the index where the
+label is empty, which is how every series diagnostic's ``where`` names its
+pattern.  No field moves; a stored series that gives two patterns one name no
+longer loads, and the error names both.  A run never wrote one except through
+the ``unique_labels`` collision fixed in the same change.
+
 Also in 0.63 (WP-1453, option 1, the maintainer's ruling of 2026-11-21 on
 PR #1594): ``SeriesResult.direction_costs``, a ``DirectionCost`` per pattern
 under ``direction="both"``: each chain's least-squares cost S_y, the signed
