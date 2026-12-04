@@ -169,11 +169,11 @@ hold); WP-1441 (`constrain`).
       his words.
 - [x] The names for the object, its argument and its four fields (§ Context, "The names").
 - [x] The joint call takes the object in place of `SharingMap`.
-- [ ] The declaration on `SequentialRefinement.fit` and `refine_sequential`: per pattern
+- [x] The declaration on `SequentialRefinement.fit` and `refine_sequential`: per pattern
       (the default) and fixed, the fixed kind held on every pattern and every rung.
-- [ ] The refusal: a common or equation declaration raises before the first fit, naming the
+- [x] The refusal: a common or equation declaration raises before the first fit, naming the
       joint call; the acceptance row's test.
-- [ ] The acceptance row "a fixed value stays fixed" through the declaration, on WP-2081's
+- [x] The acceptance row "a fixed value stays fixed" through the declaration, on WP-2081's
       cold-restart fixture.
 - [ ] Audit rows for the new defaults (`DEFAULT_SEATS`), `help.py` entries, the manual's
       `reference/series.md`.

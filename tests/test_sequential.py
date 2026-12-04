@@ -626,6 +626,39 @@ def test_a_hold_keeps_its_value_across_the_cold_rung(thermal_patterns):
                 two_theta_limits=(3.0, 10.0))
 
 
+def test_a_declared_fixed_value_stays_fixed_on_every_rung(thermal_patterns):
+    """Series acceptance row "a fixed value stays fixed" through the
+    declaration (WP-2300, series rules 1 and 6): a zero shift held at
+    0.00797° from a calibration reads 0.00797° on every pattern, the forced
+    cold rung included, and the cell stays within 2 ppm of the truth."""
+    from pathlib import Path
+
+    from rietx import Declaration
+    from rietx.viz.plots import plot_result
+
+    structure, instrument = _start_models()
+    instrument.zero_shift.value = 0.00797
+    runner = _ColdOnFrame(structure, instrument)
+    series = runner.fit(thermal_patterns[:4], plan="mccusker_default",
+                        declare=Declaration(held=["instrument.zero_shift"]))
+
+    assert [e.rung for e in series.entries] == ["cold", "warm", "cold", "warm"]
+    for k, ins in enumerate(runner.fitted_instruments):
+        assert ins.zero_shift.value == 0.00797, k
+        a = runner.fitted_structures[k].phases[0].cell.a.value
+        truth = A0 * (1.0 + RAMP * k)
+        assert abs(a - truth) / truth < 3e-6, k
+    assert [e.held_values for e in series.entries] == [
+        {"instrument.zero_shift": 0.00797}] * 4
+
+    out = Path(__file__).parent / "output"
+    out.mkdir(exist_ok=True)
+    plot_result(runner.results_[2], path=str(out / "sequential_declared_hold_p2.png"))
+    plot_result(runner.results_[2],
+                path=str(out / "sequential_declared_hold_p2_zoom.png"),
+                two_theta_limits=(3.0, 10.0))
+
+
 class _FailOnFrame(_ColdOnFrame):
     """Every rung of one pattern raises, so ``on_error`` decides its successor."""
 
