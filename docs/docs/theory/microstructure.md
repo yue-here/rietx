@@ -337,6 +337,16 @@ never evidence of anisotropy. The guard's test is one-sided, because zero lies
 on the cone itself. An earlier ≤ 0 form that flagged the inert all-zero block
 produced a since-withdrawn claim about isotropic specimens.
 
+An answer on the cone's face has a reflection with $\sigma^2(M) = 0$. The
+square root in {eq}`ms-lambda` has no slope there, so the Jacobian reads
+$\sigma^2(M)$ at a small floor, and an esd resting on that reflection is
+partly the floor's. At the answer the fit takes the Jacobian once more with
+the floor lowered tenfold. A coefficient whose esd moves as the floor's square
+root has no esd in the result, and nor do the $S_{HKL}$ it sets.
+`STEPHENS_ESD_UNAVAILABLE` names them. An esd that moves by more than
+{{ FACE_TEST_MOVE_PCT }} % keeps its number, and `STEPHENS_ESD_FACE_DEPENDENT`
+gives the ratio. A joint fit does not run this test.
+
 TOPAS's shipped Stephens macros take `Sqrt(Max(mhkl, 0))`, the same clamp, and
 report nothing. `Stephens_tetragonal` takes `Abs()` first, which folds a
 negative $\sigma^2(M)$ back into a positive width. A TOPAS Stephens fit

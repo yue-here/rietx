@@ -2738,6 +2738,34 @@ ROWS: tuple[Row, ...] = (
                   "unconfirmed: refit from starting values nearer the data rather than "
                   "polishing, and compare Rwp and the axial terms"),
         scope=("all",)),
+    Row("STEPHENS_ESD_FACE_DEPENDENT", "code", tier=1, ambiguity=1,
+        response="info",
+        responds=("read the named S esd as partly the floor's convention, by the ratio in "
+                  "value; the number stays"),
+        evidence=("arithmetic: one Jacobian at the answer with "
+                  "least_squares._STRAIN_TANGENT_FLOOR lowered by _FACE_TEST_FLOOR_FACTOR; "
+                  "fires where a Stephens column's esd moves past _FACE_TEST_MOVE (tier 3) "
+                  "and short of the floor's square root; keeping the number with a mark "
+                  "follows the at_bound precedent, a row on its bound keeping a marginal esd "
+                  "(WP-1929), settled by Claude in WP-2317 R11. Brucite + Stephens (CPD "
+                  "round-robin), the 2026-12-02 probe: two of four S esds moved 6 % and 37 %; "
+                  "contributor 1 (the user's 41 deg fit) two of six by 7 % and 11 %; "
+                  "acridine IX and four test_stephens fits none")),
+    Row("STEPHENS_ESD_UNAVAILABLE", "code", tier=1, ambiguity=1,
+        response="warning",
+        responds=("quote the named anisotropic strain coefficients without an esd; their "
+                  "RefinedParameter.stderr is None"),
+        evidence=("arithmetic: on the cone's face the square root in the width has no slope, "
+                  "so the esd there is the tangent floor's (least_squares._strain_tangent); "
+                  "one Jacobian at the answer with the floor lowered by "
+                  "_FACE_TEST_FLOOR_FACTOR shows it, the esd moving as the floor's square "
+                  "root to within _FACE_TEST_MOVE; the solve leaves that esd absent "
+                  "(least_squares.floor_sets_esd), as an estimate on a boundary has no "
+                  "ordinary standard error (Self & Liang 1987, abstract). Absent rather than "
+                  "marked was ruled by the maintainer 2026-12-02 (WP-2317 R11). The probe of "
+                  "2026-12-02 found it on brucite + Stephens (one of four S esds, x0.32) and "
+                  "on contributor 6 (one of twelve); a synthetic brucite with its 00l strain "
+                  "at zero lands on the face and shows it (tests/test_stephens.py)")),
     Row("STEPHENS_STRAIN_NOT_POSITIVE", "code", tier=1, ambiguity=1,
         evidence=("physics: sigma^2(M) is a variance and cannot be negative (Stephens 1999); "
                   "fires exactly where the refined coefficients give one below zero past "
@@ -5985,6 +6013,27 @@ ROWS: tuple[Row, ...] = (
                  "holds the cone, docs/practice.md); rietx's own value, inside the window "
                  "measured on two families."),
         approved="2026-12-01", approved_by="checked"),
+    Row("rietx.optimize.least_squares._FACE_TEST_FLOOR_FACTOR", "constant", tier=1,
+        value=0.1,
+        evidence=("arithmetic: an esd the tangent's floor sets moves as the floor's square "
+                  "root, so with the floor lowered by f a floor-set esd reads sqrt(f) whatever "
+                  "f is; for an esd the floor sets in part, a share s of its variance, the "
+                  "ratio is sqrt(1 - (1 - f) s), so _FACE_TEST_MOVE's 5 % reads s = 0.108 at "
+                  "f = 0.1 and 0.098 at f = 0.01. WP-2317 R11")),
+    Row("rietx.optimize.least_squares._FACE_TEST_MOVE", "constant", tier=3, value=0.05,
+        evidence=("WP-2317 R11: the relative move of a Stephens column's esd, with the "
+                  "tangent's floor lowered tenfold, past which STEPHENS_ESD_FACE_DEPENDENT "
+                  "fires; also the tolerance on 'moves as the floor's square root' that makes "
+                  "the esd absent (STEPHENS_ESD_UNAVAILABLE). About a tenth of the esd's "
+                  "variance at the 0.1 factor. The 2026-12-02 probe's ratios over the gate's "
+                  "109 S esds: 0.32 (two, set by the floor), 0.63, 0.89, 0.93 and 0.94 (four, "
+                  "moved in part), every other within 0.97-1.03, so any value between 3.1 % "
+                  "and 6 % gives the same marks; the user's four fits, brucite, corundum, "
+                  "acridine IX and the test_stephens fits. Development data, macOS arm64"),
+        grounds=("A reporting threshold no program has a view on (no program holds the "
+                 "cone, docs/practice.md); the 2026-12-02 brief stated it as the detection "
+                 "of options B and C, and the maintainer ruled C with B's mark"),
+        approved="2026-12-04", approved_by="checked"),
     Row("rietx.optimize.least_squares.TIED_BOUND_MARGIN", "constant", tier=3, value=1e-09,
         evidence=("arithmetic against lm._POLISH_FEASIBLE (1e-10), the most an accepted step "
                   "leaves a row, so the write-back's exact bound check never meets a held tied "

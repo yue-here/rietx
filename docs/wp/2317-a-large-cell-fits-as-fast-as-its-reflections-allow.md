@@ -1,6 +1,6 @@
 # WP-2317 — a large cell fits as fast as its reflections allow: the case, the bar, and the rulings in the way
 
-Milestone: unscheduled · Status: 🔄 2026-12-03 — R10 ruled A and landing (PR #1973): a Pawley fit's last stage re-solves once on its answer's overlap groups; R11 (an S esd the cone's floor sets is reported absent, with a mark) ruled, its implementation open; the cone-crawl fix landed (#1944); R9 ruled C, reducing to A; R0, R2, R3 and R5-R7 ruled, R4 settled by Claude (the in-step floor stays); R10's reach beyond Pawley mode, the joint re-solve, jax and R6's record field open
+Milestone: unscheduled · Status: 🔄 2026-12-03 — R10 ruled A and landing (PR #1973): a Pawley fit's last stage re-solves once on its answer's overlap groups; R11 (an S esd the cone's floor sets is reported absent, with a mark) built for a single fit, the joint fit open; the cone-crawl fix landed (#1944); R9 ruled C, reducing to A; R0, R2, R3 and R5-R7 ruled, R4 settled by Claude (the in-step floor stays); R10's reach beyond Pawley mode, the joint re-solve, jax and R6's record field open
 Track: A large cell
 Depends on: —
 Priority: P2 2026-11-27 — the scoping WP of a track the maintainer opened for a user at the wall (slowdowns on a large cell); 2314, 2315 and 2316 read its case, its bar and its rulings
@@ -840,7 +840,7 @@ what it costs here.
       ones the re-solve ran under (generality judge, 2026-12-02). The
       indexing validation's cost was measured on 2026-12-04 (handover entry):
       no wall-clock change the load noise could not explain.
-- [ ] R11 as ruled: an S esd on the cone's face that the tangent's floor sets
+- [x] R11 as ruled: an S esd on the cone's face that the tangent's floor sets
       is reported absent, with a mark saying it cannot be reported. Detect it
       with one Jacobian at the answer, the floor lowered tenfold, in
       `optimize/least_squares.py` where the covariance is formed (the
@@ -851,6 +851,14 @@ what it costs here.
       precedent, WP-1929; not part of Yue's text). The mark needs its writer
       named at review (root CLAUDE.md, "A declared name is a claim"), an
       audit row, a help entry and a manual sentence.
+      *Done 2026-12-04 for a single fit (R11 runner): `least_squares._face_esd_ratios`
+      writes `LSQOutcome.face_esd_ratios`, and `refine._strain_face_diagnostics`
+      turns it into `STEPHENS_ESD_UNAVAILABLE` and `STEPHENS_ESD_FACE_DEPENDENT`.*
+- [ ] R11 in a joint fit. `run_multi_least_squares` forms its covariance
+      without the test, so a joint Stephens fit's S esds on the face keep the
+      floor's number, unmarked (`multi.DIAGNOSTIC_SCOPES` says so). The test
+      needs each histogram's σ² at the answer and the combined free paths;
+      the ruling's probe saw single fits only.
 - [ ] `backend="jax"` on the three bench cases once, under a runaway guard: wall,
       compile time, Rwp.
 - [ ] Skill: none until a fix lands. The interim advice (Pawley over Le Bail on a

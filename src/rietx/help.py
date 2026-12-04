@@ -5201,6 +5201,33 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "loss as StageResult.window_refit_loss, and this does not fire."
         ),
     ),
+    "STEPHENS_ESD_FACE_DEPENDENT": HelpEntry(
+        title="An anisotropic strain esd rests partly on a convention",
+        description=(
+            "At the answer some reflection's strain variance sits at or near zero, on "
+            "the edge of the allowed set. Its width grows as the variance's square "
+            "root, which has no slope there, so the fit reads the variance at a small "
+            "floor to take the derivative. The named esd moved by more than 5 % when "
+            "that floor was lowered tenfold, and the finding's value is the ratio. "
+            "The number is kept, and part of it is the floor's convention: at a "
+            "ratio of 0.9, about a fifth of its variance."
+        ),
+        anchor="theory/microstructure.html#the-positivity-cone-the-seed-and-the-guard",
+    ),
+    "STEPHENS_ESD_UNAVAILABLE": HelpEntry(
+        title="An anisotropic strain coefficient has no esd",
+        description=(
+            "At the answer some reflection's strain variance sits at zero, on the "
+            "edge of the allowed set. Its width grows as the variance's square root, "
+            "which has no slope there, so the fit reads the variance at a small floor "
+            "to take the derivative. The named coefficient's esd moved as the "
+            "floor's square root when the floor was lowered tenfold, so the floor "
+            "alone set it. Such an esd measures nothing, and the result leaves it "
+            "out, with the coefficients that follow it. Quote those values without "
+            "an esd."
+        ),
+        anchor="theory/microstructure.html#the-positivity-cone-the-seed-and-the-guard",
+    ),
     "STEPHENS_STRAIN_NOT_POSITIVE": HelpEntry(
         title="Anisotropic strain coefficients are unphysical",
         description=(

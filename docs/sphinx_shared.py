@@ -75,7 +75,7 @@ from rietx.model.profiles.fcj import (
     NODES_PER_FWHM,
     SKIP_EXTENT_FWHM_RATIO,
 )
-from rietx.optimize.least_squares import STATIONARY_ANGLE_LEVEL
+from rietx.optimize.least_squares import _FACE_TEST_MOVE, STATIONARY_ANGLE_LEVEL
 from rietx.optimize.lm import INTERIOR_FRACTION
 from rietx.optimize.qpa import BRINDLEY_MU_R_FENCE
 from rietx.optimize.statistics import (
@@ -228,6 +228,8 @@ MYST_SUBSTITUTIONS = {
     "MIN_GAMMA_G2": f"{_MIN_GAMMA_G2:.0e}",
     # the fraction of the way to its face a step may take a Stephens cone row (WP-2317)
     "INTERIOR_FRACTION": INTERIOR_FRACTION,
+    # the move of an S esd, with the tangent's floor lowered, that marks it (WP-2317 R11)
+    "FACE_TEST_MOVE_PCT": f"{_FACE_TEST_MOVE * 100:g}",
     "OBS_PER_PARAMETER_MIN": OBS_PER_PARAMETER_MIN,
     "OBS_PER_PARAMETER_PREFERRED": OBS_PER_PARAMETER_PREFERRED,
     "VARIANCE_CANCELLATION_FLOOR": VARIANCE_CANCELLATION_FLOOR,

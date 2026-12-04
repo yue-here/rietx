@@ -342,6 +342,11 @@ DIAGNOSTIC_SCOPES: dict[str, tuple[tuple[str, ...], str]] = {
         (FIT,), "a stage's budget is spent by the one joint solve"),
     "_lebail_cap_diagnostics": (
         (ABSENT,), "a joint fit refuses lebail, so it runs no partition"),
+    "_strain_face_diagnostics": (
+        (ABSENT,), "not built for the joint solve (WP-2317 R11): its S esds on "
+                   "the cone's face keep the floor's number, unmarked, since "
+                   "the ruling's probe saw single fits only; an open WP-2317 "
+                   "task"),
     "_slow_descent_diagnostics": (
         (FIT,), "the slow-descent rule reads the one joint solve's cost"),
     "_frozen_compile_diagnostics": (
