@@ -1125,14 +1125,18 @@ class DistortionBlockTest(Base):
     (:func:`~rietx.report.block_collinearity`).
     ``collinearity_partners`` names the three outside free parameters whose
     own R² on the held set's span is largest, as ``(path, r2)`` pairs, largest
-    first.  Both are basis-invariant: a rotation of the modes within the block,
-    or a change of units of any parameter, leaves them unchanged.  They
+    first.  ``collinearity`` is invariant to any reparametrisation within the
+    held set and within the rest; each partner's R² is invariant to a rotation
+    of the modes within the block and to rescaling any parameter, but the
+    partner list is not invariant to a change of basis among the other
+    parameters (a partner that is another block's mode amplitude depends on
+    that block's mode basis).  They
     describe the model and the data range, and are about as high on a block
     whose true amplitude is zero; no threshold is read on them.  ``None`` and
     an empty list where the fit kept no covariance or the held set's
     covariance is singular or unmeasured.  Not :class:`~rietx.schemas.results.ExchangeRow`'s
     ``r2``/``partners``, which are a held moment's signed loadings with a cut.
-    The definition is provisional: it is revisited if a sealed family shows
+    The definition is not yet validated: it is revisited if a sealed family shows
     the named partner wrong on more than 10 % of its seeds against a held
     control.
 
@@ -1258,8 +1262,12 @@ class DistortionReducedRetest(Base):
     block the call would hold, so the reduced child is the stated one and
     nothing ran (``tests`` is ``None``).  Otherwise ``tests`` is the result of
     :meth:`~rietx.Refinement.distortion_block_tests` with ``hold=[block]`` and
-    ``reduced_to=members``, made from the final full fit: a call anyone can
-    repeat by hand.
+    ``reduced_to=members``, made from the final full fit.  Without a restart
+    that is the caller's own fit, so the call can be repeated by hand.  After
+    a restart that lowered χ² it is the restarted refinement, which the caller
+    does not hold (only its result, ``DistortionBlockTests.restarted_result``):
+    a call from the caller's own refinement reduces from the pre-restart
+    optimum and gives different numbers.
     """
 
     phase: int

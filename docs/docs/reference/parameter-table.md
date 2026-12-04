@@ -231,12 +231,12 @@ Nothing is refused or withheld on a status: a row whose full fit stopped on its 
 
 `collinearity` is the largest ρ² of S<sub>BR</sub>·S<sub>RR</sub><sup>−1</sup>·S<sub>RB</sub>·w = ρ²·S<sub>BB</sub>·w, with B the held amplitudes and R every other free parameter, the other blocks' amplitudes included, read from the covariance of the fit the row stands against.
 A partner's R² is the same problem with one parameter on one side.
-Both are unchanged by any rotation of the modes inside a block and by any change of units, so they read no basis, where a per-mode R² or a pairwise ρ does.
+`collinearity` is unchanged by any change of parameters within the held set and within the rest. A partner's R² is unchanged by a rotation of the modes inside the held block and by rescaling any parameter, but the partner list is not invariant to a change of basis among the other parameters: a partner that is another block's mode amplitude depends on that block's mode basis.
 They describe the model and the data range, are about as high on a block whose true amplitude is zero, and are read against no threshold.
 They are `None` and an empty list where the fit kept no covariance, or the held set's is singular or touches a column the data did not measure.
 `rietx.report.block_collinearity` computes both from a stated covariance:
 {source}`rietx.report.distortion.block_collinearity`
-The definition is provisional: it is revisited if a sealed family shows the named partner wrong on more than 10 % of its seeds against a held control.
+The definition is not yet validated: it is revisited if a sealed family shows the named partner wrong on more than 10 % of its seeds against a held control.
 
 Canonical correlation is Hotelling's (1936), *Biometrika* 28, 321–377, [doi:10.1093/biomet/28.3-4.321](https://doi.org/10.1093/biomet/28.3-4.321); the eigenvalue problem above is as Uurtio et al. (2017), *ACM Computing Surveys* 50, 95, § 2.2, [doi:10.1145/3136624](https://doi.org/10.1145/3136624), state it.
 Λ is Hamilton's F form on rietx's esd scale: it holds its size on white-noise nulls, but under model misfit it can call a block that absorbs the misfit, so it is not a test of zero.
@@ -256,7 +256,7 @@ An untested block gets no row of empty numbers.
 
 `reduced_to` names the blocks of one phase a reduced child keeps: every other block of that phase that `hold=None` would hold is set to 0 and held, the child is refitted in one stage from the fit's optimum, and the call runs on that child, which is `DistortionBlockTests.reduced_child`.
 By default (`reduced_retest=True`), after the restarts end, every single block whose final row reads ΔBIC ≤ 0 and Λ p ≥ `rietx.report.distortion.DISTORTION_REDUCED_RETEST_P` (0.05, a significance level Hamilton (1965) tabulates) is tested again in the child reduced to the blocks whose own final row reads ΔBIC above `rietx.strategy.magnetic.SOLVE_TIE_DELTA_BIC`, the blocks the call did not test, and itself.
-Each is the same call with `hold=[block]` and `reduced_to=` those members, stored whole as a `DistortionReducedRetest` in `DistortionBlockTests.reduced_retests`; where the members are every block `hold=None` would hold, the reduced child is the stated one, `DistortionReducedRetest.same_as_stated` is `True` and nothing runs.
+Each is the same call with `hold=[block]` and `reduced_to=` those members, made from the final full fit (after a restart that lowered χ², the restarted refinement, which the caller holds only as `restarted_result`, so a by-hand call from the caller's own refinement reduces from the pre-restart optimum and differs), stored whole as a `DistortionReducedRetest` in `DistortionBlockTests.reduced_retests`; where the members are every block `hold=None` would hold, the reduced child is the stated one, `DistortionReducedRetest.same_as_stated` is `True` and nothing runs.
 This is the inclusion step of a mode determination (Kerman et al. 2012 § 3.5): other blocks can carry a real block's intensity, so a block can read flat in the full child and not in a smaller one.
 It adds rows and changes none, and costs two refits per such block (a reduced child and its restricted refit), so `reduced_retest=False` skips it.
 The two numbers select refits only.

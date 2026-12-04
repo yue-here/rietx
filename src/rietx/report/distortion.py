@@ -292,9 +292,12 @@ def block_collinearity(covariance, paths, held) -> tuple[float | None, list[tupl
     the largest R² on B's span, S_jB·S_BB⁻¹·S_Bj/S_jj (=
     1 − 1/(S_jj·((S on {j} ∪ B)⁻¹)_jj)), as ``(path, r2)``, largest first.
 
-    Both are invariant to any invertible reparametrisation within B and
-    within R (a rotation of the modes inside the block, a change of units),
-    so they read no basis.  They describe the model and the data range, are
+    ``collinearity`` is invariant to any invertible reparametrisation within
+    B and within R.  Each partner's R² is invariant to one within B and to
+    rescaling any one parameter, but the partner *list* is not invariant to a
+    change of basis among the other parameters R (a rotation of two R columns
+    can change which are named and their R²), so a partner that is another
+    block's mode amplitude depends on that block's mode basis.  They describe the model and the data range, are
     about as high on a block whose true amplitude is zero, and are read
     against no threshold.  A free column that measured nothing (zero or
     non-finite variance: ``ParameterTable.unmeasured_free``, which a
@@ -304,7 +307,7 @@ def block_collinearity(covariance, paths, held) -> tuple[float | None, list[tupl
     S_RR's inverse is its pseudo-inverse, so an exact degeneracy outside B
     moves nothing.
 
-    **Provisional.**  This definition (canonical R² and partner paths rather
+    **Not yet validated.**  This definition (canonical R² and partner paths rather
     than a per-mode R² or a pairwise ρ) is revisited if a sealed family shows
     the named partner wrong on more than 10 % of its seeds against a held
     control.
@@ -715,7 +718,10 @@ def distortion_block_tests(refinement, data, *, hold=None,
     child reduced to the blocks whose own final row reads ΔBIC above
     :data:`~rietx.strategy.magnetic.SOLVE_TIE_DELTA_BIC`, the blocks the call
     did not test, and itself: the same call with ``hold=[block]`` and
-    ``reduced_to=`` those members, made from the final full fit, its whole
+    ``reduced_to=`` those members, made from the final full fit (after a
+    restart that lowered χ², the restarted refinement, which the caller holds
+    only as ``restarted_result``: a by-hand call from the caller's own
+    refinement reduces from the pre-restart optimum and differs), its whole
     result stored in ``reduced_retests``.  Where the members are every block
     ``hold=None`` would hold, the reduced child is the stated one, which is
     recorded and nothing runs.  This is the inclusion step of a mode

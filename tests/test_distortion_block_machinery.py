@@ -116,6 +116,7 @@ def _instrument(probe):
         inst = T.bt1_nuclear()[1].model_copy(deep=True)
     else:
         inst = rx.Instrument.bragg_brentano(radiation="CuKa")
+        inst.source.dispersion = rx.Dispersion()   # declared: the default, on (pinned numbers)
     inst.background.coefficients = [P_(value=300.0 if i == 0 else 0.0) for i in range(N_BKG)]
     return inst
 
