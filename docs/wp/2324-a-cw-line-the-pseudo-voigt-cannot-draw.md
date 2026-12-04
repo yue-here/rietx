@@ -1,6 +1,6 @@
 # WP-2324 — A constant-wavelength line the pseudo-Voigt cannot draw: a flat top and an empirical asymmetry, measured first and refined only on a standard
 
-Milestone: unscheduled · Status: ⬜
+Milestone: unscheduled · Status: 🔄 2026-12-04
 Track: The specimen is not an angle, and the neutron follow-through
 Depends on: 2056 soft (its diagnostic, in PR #1493, is the low-angle half's first rung)
 Priority: P3 2026-12-01 — a workaround covers it: the misfit shows in the residual and the asymmetry is held at 0 by protocol; no number is silently wrong that a held term would fix, and the cost to coordinates is unmeasured
@@ -88,14 +88,19 @@ measurement of an instrument's true line shape is held.
 - [ ] Decide with the maintainer, before the terms: the width law (absolute b = β(tan θ − t₀),
       or a fraction of the Gaussian FWHM); box only, or box and doublet ranked in the
       calibration fit; and the sample-fit lock (raise with a named override, or raise with
-      none). Record each as `Decided YYYY-MM-DD`.
-- [ ] The box term: closed form, analytic derivatives, a `test_cross_backend.py` config,
-      `help.py` entries, the Theory tab's equation; bit-identical at b = 0.
+      none). Record each as `Decided YYYY-MM-DD`. *Proposed 2026-12-04, not decided:* see
+      the handover entry of that date.
+- [x] The box term: closed form, analytic derivatives, a `test_cross_backend.py` config,
+      `help.py` entries, the Theory tab's equation; bit-identical at b = 0. (2026-12-04:
+      `model/profiles/box.py`, `ProfileTCHZ.box_a`/`box_b`, config `families_box`,
+      theory § Monochromator box; no lock, no code, no plan — see the handover.)
 - [ ] A constant-wavelength neutron calibration plan beside `lab_calibrate`.
 - [ ] The Bérar–Baldinozzi term (#1499 item 1), the same gates as the box, P = 0 bit-identical.
 - [ ] After #1493 merges: structured fields on `LOW_ANGLE_ASYMMETRY_UNCALIBRATED` (#1499 item 2).
 - [ ] Tests: off-state bit-identity; closed forms against numerical convolution; analytic
-      Jacobian against finite differences; freeing a term on a sample fit raises.
+      Jacobian against finite differences; freeing a term on a sample fit raises. (The
+      box's first three are in `tests/test_monochromator_box.py`, 2026-12-04; the
+      sample-fit refusal waits for the lock decision.)
 - [ ] Skill: the code's row in `references/diagnostics.md` and a routing line for the
       calibration route; say at handover if none is needed.
 
@@ -120,3 +125,34 @@ the fast suite's counts move by exactly the tests added; every existing golden u
   ratios' interchangeability, not a new shape; WP-2074's residual rows were ruled on demand
   only and name no line-shape term. Combined because the two terms share the seam, the NAC
   fixture and the lock decision.
+- **2026-12-04** — the box term's machinery, branch `wp2324-monochromator-box`. No code, no
+  lock, no calibration plan, no Bérar–Baldinozzi term, no doublet: each stays a task above.
+  - **Built.** `model/profiles/box.py`: Ω_b = [C(x + b/2) − C(x − b/2)]/b over the
+    pseudo-Voigt's cumulative function, the Lorentzian difference by atan2 and the Gaussian
+    one by erf/erfc without cancellation, and the four partials (x, Γ, η, b) in closed
+    form. Below `BOX_SERIES_RATIO` = 0.05 Γ the box mean is a five-point Gauss–Legendre sum
+    written as pV plus node differences, so b = 0 gives pV exactly. erf and erfc joined the
+    backend vocabulary (numpy, jax, torch). `ProfileTCHZ.box_a`/`box_b` are opt-in
+    `Parameter | None`; the per-reflection width b = |box_a + box_b·tan θ| is read at the
+    drawn position (`CompiledModel.box_widths`) and the peak chain differences it against a
+    ∂Ω/∂b plane, so the box columns and the box's coupling into zero, cell, λ and the
+    specimen offsets are analytic. Off (undeclared, or declared at 0 and held) the compile
+    takes the earlier path: residual and Jacobian `array_equal` to it.
+  - **Refusals.** `shape="voigt"` beside a live box; freeing the box from box_a = box_b = 0
+    (a centred box is even in b, so every box column is exactly zero there: the
+    `_collect_microstrain` precedent); a bare number for either coefficient; a declared box
+    on a flight-time bank; FullProf and TOPAS writers on a live box. The .prm and .instprm
+    writers say "not written" rather than refusing.
+  - **Windows.** Half-width + b/2 at the compile values; a stage freeing a coefficient
+    adds it as one more movement family (`_MOVE_SHAPES` "box_a" shape 1, "box_b" shape
+    tan θ) under the existing `WINDOW_MOVE_FWHM` = 3 rule and its 0.3° cap. No new constant.
+  - **Planted recovery** (synthetic LaB₆, CW neutron 1.5 Å, 10-160°, truth 0.8/−0.47, start
+    0.1/0.0, one stage): 0.7985(26)/−0.4690(30), window loss 0.0021. Negative arm: both
+    within 3 esd of 0, widest box under 0.05°. The esd near zero is not meaningful
+    (∂Ω/∂b → 0): a "b > 3 esd" bar for the code would need a profile-likelihood reading.
+  - **Proposed, for the maintainer** (not decided): the law is |box_a + box_b·tan θ|, which
+    holds the sharp-monochromator, mosaic, wavelength-band and constant-box cases as special
+    values (the derivation is in the Theory tab); box only, the doublet left as a ranked
+    alternative for the calibration fit; the sample-fit lock deferred, since a competent
+    refiner with no same-setting standard refines instrument terms on the sample (Rule 1).
+  - **Not yet validated**: no independent measurement of an instrument's line shape is held.
