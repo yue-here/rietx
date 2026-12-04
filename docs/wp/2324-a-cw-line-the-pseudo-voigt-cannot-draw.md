@@ -314,3 +314,38 @@ the fast suite's counts move by exactly the tests added; every existing golden u
     the box with U V W or after them. (2) `PEAK_FLAT_TOP_UNMODELLED`, whose ΔBIC column
     these runs already measure per pattern. (3) The CW-neutron calibration plan, then the
     lock if ruled. A `rietx compare` row waits for a CW-neutron standard in its registry.
+- **2026-12-04** — the box kernel takes one branch per element on numpy, and the lint check is green.
+  A box fit is about four times faster, and no number changes.
+  - **Built** (`0d2acc676`). `model/profiles/box.py` evaluated both of its branches at every point and selected:
+    the closed form and the five-point quadrature, and inside the closed form three spellings of the Gaussian
+    difference. Both choices are known before any transcendental is taken. The small-box switch reads Γ and b, one
+    number per reflection, so a batched call sends each row to one branch. The Gaussian difference is folded onto
+    |x|, which makes the two tails one expression, and numpy takes erfc on the tail elements and erf on the centre
+    ones through the ufuncs' own `where=`. The closed-form partials read the pseudo-Voigt at the box's two edges
+    through `pseudo_voigt_basis`. The mask form stays as the traced backends' path, and as numpy's wherever the
+    switch is not one value per leading row.
+  - **Verified.** Each element sees the expression the masks would have selected, on the same operands. Against the
+    kernel at `bb55fbb39`, all five outputs are `array_equal` on numpy (288k elements over seven broadcast shapes,
+    with zero boxes, rows a part in 1e6 either side of the switch, and 134 per-reflection scalar calls), on jax and
+    on torch. Two tests hold it: `test_one_branch_per_row_is_the_mask_form_bit_for_bit` (the symmetric and the
+    FCJ-bucket shapes, the row form asked for directly so the comparison cannot pass by both sides taking the mask)
+    and `test_a_switch_that_is_not_per_row_takes_the_mask`. The 140-digit check and the constants' measured errors
+    in the entry above therefore stand as written.
+  - **Measured** (darwin/arm64, `[dev,jax,torch]`, one run each, 1-min load about 3). The kernel alone: 5.1× faster
+    in the forward and 5.3× in the derivative bases (110 → 22 and 190 → 36 ns a point; the plain pseudo-Voigt in
+    numpy is 4.8 and 11.3). The NAC calibration with the box freed, nine stages: 18.3 s → 4.5 s, with χ², Rwp,
+    box_a, box_b and their esds the same to the last printed digit; the same fit without the box is 0.6 s. This
+    replaces the entry above's "~50× in the forward and ~35× in the bases", which was the first kernel.
+  - **Lint** (`ab4ff3cc2`). The `lint` job failed at `bb55fbb39` on eleven Vale spelling errors: the two help
+    entries named `box_a`, `box_b` and `save_instrument_profile` outside backticks, and "collimator", "collimated"
+    and "convolves" were in no list. Identifiers are in backticks, the three words are in `docs/vale/terms.txt`, and
+    the accept list is regenerated. Vale over the manual and the tutorials: 0 errors.
+  - **Counts** (the fast selection, `-m "not slow" -n 8 --dist loadgroup`, a Linux x86_64 workstation, CPython
+    3.12.14 venv with `[dev,jax]`, no torch; one run's figures, on `ab4ff3cc2`): 17037 passed, 310 skipped,
+    31 xfailed, 0 failed, 422 s, peak 25.9 GB: the 17034 of the entry above plus exactly the 3 added cases, no
+    new skip. The 22 touched and guard files with `test_cross_backend.py -k box` ran first (2152 passed, 57
+    skipped, 2 xfailed; box rows 6 passed, 2 torch rows skipped).
+    `test_monochromator_box` is 73 (the 70 above plus the 3 one-branch cases); no other file's count moves.
+  - **Next:** compiled kernels for the box. The remaining cost is that a live box declines the compiled tier. A
+    scratch Rust loop over the same closed form, outside this branch, ran the NAC fit in 2.4 s at 8 threads. It
+    needs `erf`, `erfc` and `atan2` held to a stated bound on every wheel, which the crate does not carry yet.
