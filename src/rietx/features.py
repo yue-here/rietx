@@ -551,6 +551,7 @@ FEATURES: dict[str, Feature] = {
             "subgroups § Conjugacy classes",
             "subgroups § The transformation to a standard setting",
             "subgroups § What the generator is checked against",
+            "subgroups § Every subgroup in a stated cell",
             "subgroups § Wyckoff positions from the operations",
             "subgroups § Splitting a Wyckoff position",
         ),

@@ -116,6 +116,70 @@ found exactly once with its published (P, p), up to the normaliser. Over all
 230 types the generator gives 3767 maximal subgroups of index at most 4, every
 one standardised exactly and rebuilt from its own (P, p) as maximal.
 
+## Every subgroup in a stated cell
+
+A distortion whose superlattice peaks index on a child cell P_c keeps a
+subgroup H of G whose translations contain that cell's lattice L_c. Such an H
+need not be maximal, and a chain of maximal subgroups to it can pass through
+groups whose lattices do not contain L_c, so the subgroups that fit the cell are
+listed directly, as the subgroups of one finite group. Let L₀ be the largest
+sublattice of L_c that the point group P maps onto itself,
+
+```{math}
+:label: sub-l0
+
+L_0 \;=\; \bigcap_{W \in P} W L_c ,
+\qquad
+\lvert G / L_0 \rvert \;=\; \lvert P \rvert \, [L : L_0] ,
+```
+
+{source}`rietx.crystallography.representation.subgroups.in_cell`
+
+computed exactly as the dual of the sum of the duals of the lattices $W L_c$.
+L₀ is a normal subgroup of G, because P maps it onto itself, and every H with
+$T(H) \supseteq L_c$ contains it, since $L_0 \subseteq L_c$. So the
+subgroups that fit the cell are exactly the subgroups of the finite group
+$G/L_0$ that contain $L_c/L_0$. For Pm3̄m with the doubled cell 2a, 2b, 2c, or
+with the a + c, 2b, −a + c cell of the orthorhombic perovskites, L₀ is 2L and
+$G/L_0$ has order 48 · 8 = 384. L₀ is not 2L for every cell: for the R-point
+cell b + c, a + c, a + b it is that face-centred lattice itself, index 2.
+
+The subgroups are found by cyclic extension {cite}`neubuser1960`. From each
+subgroup H found, and each g in the normaliser of H whose order modulo H is a
+prime p,
+
+```{math}
+:label: sub-cyclic
+
+K \;=\; \langle H, g \rangle \;=\; \bigcup_{j=0}^{p-1} g^{j} H ,
+\qquad g H g^{-1} = H, \quad g^{p} \in H ,
+```
+
+{source}`rietx.crystallography.representation.subgroups.in_cell`
+
+is a subgroup with H normal in it at index p. The search starts from
+$L_c/L_0$ and is complete. $G/L_0$ is solvable, because every
+crystallographic point group is a subgroup of m3̄m ≅ S₄ × C₂ or of
+6/mmm ≅ D₆ × C₂, both solvable, and $L/L_0$ is abelian. In a solvable group
+a subnormal series refines to one whose every step is normal of prime index,
+and $L_c/L_0$ is subnormal in any H that contains it, through the abelian
+group of H's translations. So a chain of such steps leads to every H.
+
+The subgroups are then grouped into G-conjugacy classes, and the members of a
+class whose lattice contains $L_c$ are its domains in the cell
+{cite}`campbell2006` (§ 4.6). Each class, and each domain, is stated with its
+(P, p) checked exactly as above. In a centrosymmetric parent a chiral class
+holds both enantiomorphs, since an improper operation of G carries one onto
+the other: in Fd3̄m's cubic cell one class of index 8 holds four P4₃32 domains
+and four P4₁32.
+
+The counts for the cells the tests pin: Pm3̄m has 98 subgroups in 33 classes in
+its own cell (the subgroups of m3̄m), 1199 in 694 in the a + c, 2b, −a + c cell
+and 7082 in 1427 in the 2a, 2b, 2c cell; Fd3̄m has 600 in 99 in its
+conventional cell. The listing is group theory alone: it reads no atoms, so it
+lists a subgroup that no displacement of a given structure can realise like any
+other, and it ranks nothing.
+
 ## Wyckoff positions from the operations
 
 Two points lie on the same Wyckoff position of G when their site-symmetry
