@@ -185,7 +185,7 @@ from .schemas.parametric import (
     RefinedParametricEquation,
 )
 from .schemas.params import ParameterRow, TieSpec
-from .schemas.pattern import PatternData, require_two_theta
+from .schemas.pattern import PatternData, require_counts, require_two_theta
 from .schemas.plan import PlanSpec, check_phase_support_sigma
 from .schemas.results import (
     CorrelationMatrix,
@@ -1792,6 +1792,10 @@ class MultiHistogramRefinement:
                              "stage is a group of parameters to free, so an "
                              "empty list frees none")
         limits = _normalize_limits(two_theta_limits, n)
+        # every histogram, since each has its own Rwp beside the pooled one
+        for i, (d, lim) in enumerate(zip(data, limits, strict=True)):
+            require_counts(d, f"MultiHistogramRefinement.fit(), histogram "
+                              f"{i} of {n}", two_theta_limits=lim)
         weights = [1.0] * n if weights is None else list(weights)
         if len(weights) != n or any(w <= 0 for w in weights):
             raise ValueError("weights must be one positive number per histogram")
