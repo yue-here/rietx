@@ -9,9 +9,12 @@ The decision funnel (WP-2238) works in three steps:
    decide the call. Then settle it on that ground and name the ground.
 2. A trigger may send the call to the maintainer. The general triggers are in his own
    instructions file. The triggers this project adds are in § Triggers below.
-3. Otherwise settle it. A fresh agent checks the batch blind, and he sees one checked call
-   in ten. Each call a reviewer could have made the other way is listed under
-   **Settled for you**.
+3. Otherwise settle it. The `decision-check` agent checks the batch blind: give it each
+   call's evidence and options, never your pick. Where that type is not registered, a
+   general-purpose Opus agent follows `.claude/agents/decision-check.md`. A pick it does not
+   share goes to him, and he sees one checked call in ten. Each call a reviewer could have
+   made the other way is listed under **Settled for you**, with the options the check
+   weighed.
 
 A ruling about one WP's own options stays in that WP. When a ruling becomes a design rule or a
 CLAUDE.md rule, its entry here moves to § Promoted as a one-line pointer.

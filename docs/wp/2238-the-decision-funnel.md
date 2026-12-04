@@ -103,9 +103,15 @@ Each part names its prose cost. "Step-only" means read only by the step that nee
    clean ones; his question sequence; does a measurement's value change the pick) live in
    the checker's prompt, never in the doer's context, and route only by the written
    triggers. *Prose:* step-only. The global instructions' measurement sentence gains one
-   clause, as a replacement.
+   clause, as a replacement. *As built, 2026-12-04:* the checker's prompt is
+   `.claude/agents/decision-check.md`, which adds the subtractive option where the author
+   left it out. `docs/rulings.md` step 3 names it, as a replacement. The global clause is
+   paste text waiting on the maintainer.
 6. **A cap on the printout.** A test caps the lines and diagnostics the standard fits
    print, as `tests/skill_caps.py` caps the skill; growth is paid by a cut or brought.
+   *As built, 2026-12-04:* `tests/reader_output.py --cap` in CI's lint job, over the one
+   standard fit that module defines. A raise is a change of its own, settled under the
+   2026-11-22 delegation for what a reader receives.
 
 ## The hindcast (2026-11-22)
 
@@ -233,7 +239,8 @@ The same reading covers the other tier-3 rows dated by a delegation
 - [x] Global-instructions paste text to the maintainer (another repo); approved 2026-11-22.
 - [x] Printed-output review moved to once per release.
 - [x] The consent-line replacement (part 1): the paste text. The checker is a dispatch prompt, not a saved agent (§ The first blind check).
-- [ ] Settled calls record the options weighed (part 5).
+- [x] Settled calls record the options weighed (part 5): the `decision-check` agent and `docs/rulings.md` step 3.
+- [ ] Part 5's clause in the global instructions: paste text to the maintainer (another repo).
 - [x] The register (part 2): `docs/rulings.md`, its triggers moved from memory, the standing rulings backfilled, and a test that each quote is at its source.
 - [ ] Rule 1's one-word replacement (part 3).
 - [ ] The queue token (part 4), after measuring why the five went stale.
