@@ -1730,12 +1730,21 @@ class DomainMap:
     rotation, ``representatives_reason`` saying which (Perez-Mato, Orobengoa &
     Aroyo 2010, *Acta Cryst.* A**66**, 558, § 7, p. 570).
 
-    The amplitudes are the whole of what is mapped.  An operation keeps the
-    reference cell, the parent's restated in the child frame, but not
-    necessarily the phase's own: where the phase's cell is strained away from
-    the operation's symmetry (LaMnO₃ restated in P2₁/m, a ≠ c, under an
-    operation swapping a and c), the domain carries its cell's image under R
-    too, and its amplitudes alone in the unchanged cell predict another pattern.
+    The amplitudes are the whole of what is mapped: the map neglects strain
+    (Orobengoa et al. 2009, p. 822; Perez-Mato, Orobengoa & Aroyo 2010,
+    p. 570).  Every kept operation keeps the reference cell, the parent's
+    restated in the child frame (parent-symmetric under either ``reference``),
+    but not necessarily the phase's own: where the phase's cell is strained away
+    from the operation's symmetry (LaMnO₃ restated in P2₁/m: a ≠ c under an
+    operation swapping a and c, and, once β refines, β under one reversing it),
+    the domain is the pair (R⁻ᵀ·G·R⁻¹, M·A), R = ``operations[g][0]`` and G the
+    phase's metric, and its amplitudes alone in the unchanged cell predict
+    another pattern.  ``invariant_products`` and ``representatives`` are taken
+    the same way, with the cell carried: in a cell held at such a strain, two
+    members of one class can predict different patterns, and a product every
+    cell-keeping operation leaves unchanged can be missing (LaMnO₃'s two
+    P4/mbm blocks at M: listed for Pnma, not for the same structure restated in
+    P2₁/m).
     """
 
     blocks: tuple[tuple[str, tuple[str, str, str], str], ...]
@@ -1833,8 +1842,9 @@ class AmplitudeAction:
         ⟨f, f⟩.  An operation whose images leave the span is left out.  Numbers
         only: no verdict and no threshold beyond round-off.
 
-        Displacive now.  A magnetic record would add the time-reversal sign of a
-        primed operation inside :meth:`act`; nothing here reads the field's kind.
+        Displacive now.  A magnetic record needs :meth:`act` to apply the axial
+        law det(R)·R and each primed operation's time-reversal sign, and
+        :attr:`operations` to carry that sign; this method reads no field kind.
         """
         fields = self.fields
         n = len(fields)

@@ -37,6 +37,10 @@ amplitude by τ_j(g) = ±1.  What is pinned, and against what:
   operation.
 * On LaMnO₃ every image of the model predicts its powder pattern to round-off, and
   a representative of another class does not.
+* **A proper ferroelastic** (Pnma LaMnO₃ as the parent of a P2₁/m child at
+  β = 90.6°): the classes are taken with the cell carried, the strain neglected
+  (Orobengoa et al. 2009, p. 822; Perez-Mato 2010 p. 570), so with the cell held
+  one class holds two patterns.
 """
 
 from __future__ import annotations
@@ -171,13 +175,15 @@ def _metric(cell) -> np.ndarray:
 
 
 def _carried(phase, rot):
-    """``phase`` with its cell carried by the rotation: G' = R⁻ᵀ·G·R⁻¹ (here diagonal)."""
+    """``phase`` with its cell carried by the rotation: G' = R⁻ᵀ·G·R⁻¹, angles included."""
     inv = np.linalg.inv(rot)
     g = inv.T @ _metric(phase.cell) @ inv
-    assert np.allclose(g, np.diag(np.diag(g)), atol=1e-9)
+    edge = np.sqrt(np.diag(g))
+    values = dict(zip("abc", edge, strict=True))
+    for name, (i, j) in {"alpha": (1, 2), "beta": (0, 2), "gamma": (0, 1)}.items():
+        values[name] = np.degrees(np.arccos(g[i, j] / (edge[i] * edge[j])))
     cell = phase.cell.model_copy(update={
-        n: getattr(phase.cell, n).model_copy(update={"value": float(np.sqrt(g[i, i]))})
-        for i, n in enumerate("abc")})
+        n: getattr(phase.cell, n).model_copy(update={"value": float(v)}) for n, v in values.items()})
     return phase.model_copy(update={"parent_cell": None, "cell": cell})
 
 
@@ -369,6 +375,59 @@ def test_every_image_predicts_the_models_pattern(case):
             assert np.max(np.abs(held - model)) >= 1e-2 * model.max()
         assert np.max(np.abs(got - model)) <= 1e-9 * model.max()
     assert strained == (0 if case == "pnma" else len(images) // 2)
+
+
+@functools.cache
+def _ferroelastic():
+    """A proper ferroelastic: Pnma LaMnO₃ as the parent of a P2₁/m child at β = 90.6°.
+
+    The child is LaMnO₃ restated in P2₁/m (:func:`_p21m`), with each "a" atom
+    except Mn moved by a seeded N(0, 0.004) in x and z, and in y where it is off
+    the mirror (y = ¼, ¾).  Transform: identity.
+    """
+    rng = np.random.default_rng(7)
+    atoms = []
+    for a in _p21m(lamno3_child()).atoms:
+        if a.label.endswith("a") and not str(a.species).startswith("Mn"):
+            dx, dy, dz = rng.normal(0, 0.004, 3)
+            moved = {"x": a.x.model_copy(update={"value": a.x.value + dx}),
+                     "z": a.z.model_copy(update={"value": a.z.value + dz})}
+            if abs(a.y.value % 0.5 - 0.25) >= 1e-6:
+                moved["y"] = a.y.model_copy(update={"value": a.y.value + dy})
+            a = a.model_copy(update=moved)
+        atoms.append(a)
+    child = _p21m(lamno3_child())
+    cell = child.cell.model_copy(update={"beta": child.cell.beta.model_copy(update={"value": 90.6})})
+    child = child.model_copy(update={"atoms": atoms, "cell": cell})
+    return _statement(lamno3_child(), child, ([[1, 0, 0], [0, 1, 0], [0, 0, 1]], [0, 0, 0]))
+
+
+def test_in_a_held_monoclinic_cell_one_class_holds_two_patterns():
+    """The classes are taken with the cell carried; a held strained cell splits one.
+
+    Four of the eight kept operations reverse β.  Over all eight there are two
+    classes; over the four that keep the held cell there would be four
+    (measured 2026-12-04).  An image under a β-reversing operation is in the
+    model's own class: carried with its cell (β → 89.4°) it predicts the model's
+    pattern, and with the cell held at 90.6° it does not (measured 2026-12-04:
+    1.6e-2 of the maximum held, 1e-14 carried).
+    """
+    statement = _ferroelastic()
+    dm = D.amplitude_action(statement.phase).domain_map()
+    assert len(dm.operations) == 8
+    strained = [i for i, (rot, _) in enumerate(dm.operations)
+                if not _keeps_cell(statement.phase, rot)]
+    assert len(strained) == 4
+    assert all(s is not None for row in dm.signs for s in row)
+    assert len(dm.representatives) == 2
+    a = _amplitudes(statement)
+    model = _pattern(statement, a)
+    for i in strained:
+        image = _full(dm, dm.actions[i]) @ a
+        held = _pattern(statement, image)
+        carried = _pattern(statement, image, _carried(statement.phase, dm.operations[i][0]))
+        assert np.max(np.abs(held - model)) >= 1e-3 * model.max(), i
+        assert np.max(np.abs(carried - model)) <= 1e-9 * model.max(), i
 
 
 def test_a_representative_of_another_class_predicts_another_pattern():
