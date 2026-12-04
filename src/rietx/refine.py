@@ -7194,11 +7194,16 @@ class Refinement:
                 # read off the model the stage ran on, never off the schedule
                 lorentz_window_tol=getattr(model, "lorentz_window_tol", None),
             ))
+            # an S esd this stage's solve left absent says why on the stage's
+            # rung and node (WP-2317 R11).  Kept out of ``restated``: a later
+            # stage measures the face again, and the answer's is added below
+            stage_record = stage_diagnostics + _strain_face_diagnostics(
+                stage.name, outcome, table)
             if stage_reports:
                 t_report = time.perf_counter()
                 self.stage_reports_.append(self._stage_report(
                     stage.name, plan, data, mode, table, model, outcome, guard,
-                    stage_diagnostics, significance=hold.significance))
+                    stage_record, significance=hold.significance))
                 self._stage_report_seconds += time.perf_counter() - t_report
             for sink in sinks:
                 # live monitoring (viz.live.LiveSession): rewrite the snapshot
@@ -7231,7 +7236,7 @@ class Refinement:
                     # off a bank, where no schedule applies and a
                     # constant-wavelength node's api_call keeps its text
                     lorentz_window_tol=lorentz_tol if _is_tof(model) else None,
-                ), model, table, outcome, stage_diagnostics,
+                ), model, table, outcome, stage_record,
                     held_scales=_held_scale_phases(stage_results[-1]),
                     window_loss=stage_results[-1].window_loss)
         diagnostics.extend(restated.values())
@@ -9322,6 +9327,9 @@ def _constraint_diagnostics(stage_name: str, outcome) -> list[Diagnostic]:
     )]
 
 
+_STRAIN_ROW = re.compile(r"phases\.\d+\.microstrain\.")
+
+
 def _strain_face_diagnostics(stage_name: str, outcome,
                              table: ParameterTable) -> list[Diagnostic]:
     """The marks on an S esd the strain tangent's floor moves (WP-2317 R11).
@@ -9343,8 +9351,10 @@ def _strain_face_diagnostics(stage_name: str, outcome,
     out = []
     for path, ratio in sorted(ratios.items()):
         rows = [q for q in reach.get(path, [path]) if q != path]
-        coefficients = ("the coefficients it sets "
-                        f"({', '.join(q.rsplit('.', 1)[-1] for q in rows)})")
+        # an S row by its own short name; anything else a named variable
+        # drives beside the block, by its whole path
+        coefficients = ("the coefficients it sets ({})".format(", ".join(
+            q.rsplit(".", 1)[-1] if _STRAIN_ROW.match(q) else q for q in rows)))
         sets = f" and {coefficients}" if rows else ""
         where = [path, *rows]
         if floor_sets_esd(ratio):

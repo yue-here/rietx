@@ -1525,7 +1525,8 @@ _FACE_TEST_FLOOR_FACTOR = 0.1
 #: one, past which the floor counts as setting part of it (WP-2317 R11).  The
 #: 2026-12-02 probe's threshold, 6 of the gate's 109 S esds past it.  The same
 #: tolerance says when an esd moves as √ of the floor, which is set by it
-#: (:func:`floor_sets_esd`).
+#: (:func:`floor_sets_esd`).  *(Chosen: WP-2317, 2026-12-02 — a 5 % move,
+#: the detection the ruled brief stated.)*
 _FACE_TEST_MOVE = 0.05
 
 #: the multiplier :func:`_strain_tangent` applies to its floor, 1 except
@@ -1577,7 +1578,8 @@ def _face_esd_ratios(model: CompiledModel, table: ParameterTable, jacobian,
     reads the floor at ``x``: the lowered Jacobian is then the same matrix,
     and the test costs nothing.  ``None`` where it cannot be asked: no free
     Stephens column; a backend other than numpy, whose Jacobian has no such
-    floor; the lowered Jacobian not finite; its covariance failed.  The
+    floor; the lowered Jacobian not finite, or its difference step meeting a
+    degenerate cell; its covariance failed.  The
     floor exists only in the analytic peak chain, so a column the
     whole-model difference builds (``_column_extras``) reads no floor and is
     not moved here.
@@ -1608,7 +1610,7 @@ def _face_esd_ratios(model: CompiledModel, table: ParameterTable, jacobian,
     token = _FLOOR_FACTOR.set(_FACE_TEST_FLOOR_FACTOR)
     try:
         lowered = jacobian(x)
-    except _NonFiniteJacobian:
+    except (_NonFiniteJacobian, DegenerateCellError):
         return None
     finally:
         _FLOOR_FACTOR.reset(token)
@@ -4338,6 +4340,10 @@ def run_least_squares(model: CompiledModel, table: ParameterTable,
     cell_guard = _DegenerateCellGuard(residual)
     residual = cell_guard
     jacobian = _jacobian_for(model, table, backend)
+    # the face test's Jacobian (WP-2317 R11) is no probe of the search, so it
+    # neither counts as a degenerate-cell probe nor falls back to the last
+    # matrix, which would read as an esd the floor did not move
+    face_jacobian = _FiniteJacobianGuard(jacobian)
     jacobian = _DegenerateCellJacobianGuard(jacobian, cell_guard)
     jacobian = _FiniteJacobianGuard(jacobian)
 
@@ -4440,7 +4446,7 @@ def run_least_squares(model: CompiledModel, table: ParameterTable,
         if stderr_full is not None:
             # an S esd the tangent's floor sets is absent, marked as a
             # discarded column's is (ruled 2026-12-02, WP-2317 R11)
-            face_ratios = _face_esd_ratios(model, table, jacobian, res.x, res.fun,
+            face_ratios = _face_esd_ratios(model, table, face_jacobian, res.x, res.fun,
                                            stationary, stderr_full, backend=backend)
             col = {p: i for i, p in enumerate(table.free_paths)}
             absent = [col[p] for p, r in (face_ratios or {}).items()
