@@ -322,13 +322,17 @@ export function lineRuns(order: readonly number[], points: readonly TrendPoint[]
 export const LINE_GAP = 3;
 
 /** One Lines segment from marker a to marker b, each end pulled back by that
- *  marker's radius plus `LINE_GAP`; `null` where the two would meet or cross,
- *  so markers closer than their gaps are left unjoined. */
+ *  marker's radius plus a gap. The gap is `LINE_GAP`, shrunk to a third of the
+ *  room between the two markers' edges where that is less, so a segment shows
+ *  until the markers touch (Q6, ruled 2026-12-04: "shrink"). `null` only
+ *  where the markers touch or overlap. */
 export function gappedSegment(ax: number, ay: number, ra: number, bx: number, by: number,
                               rb: number): [number, number, number, number] | null {
   const dx = bx - ax, dy = by - ay, len = Math.hypot(dx, dy);
-  const ta = ra + LINE_GAP, tb = rb + LINE_GAP;
-  if (len <= ta + tb) return null;
+  const room = len - ra - rb;
+  if (room <= 0) return null;
+  const gap = Math.min(LINE_GAP, room / 3);
+  const ta = ra + gap, tb = rb + gap;
   const ux = dx / len, uy = dy / len;
   return [ax + ux * ta, ay + uy * ta, bx - ux * tb, by - uy * tb];
 }

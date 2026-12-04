@@ -10,8 +10,9 @@
    * (call 4); a y span over the values and their bars that reaches at most
    * one value-spread past the values (call 23); a sparse value only at its
    * own points (call 22). The Plot menu lists every value, one submenu per
-   * group, and stays open while ticking; × removes a panel; Against switches
-   * the axis between the coordinate and the pattern number (call 21). The
+   * group, and stays open while ticking; × removes a panel; the x axis reads
+   * the coordinate or the pattern number as the strip's axis menu says
+   * (call 21; its home settled 2026-12-04 under Yue's delegation). The
    * title names the selected pattern only, with the Pattern graph's ‹ ›
    * (call 26), and a point click selects its pattern. The rules are
    * `seriestrends.ts`'s; this file draws them.
@@ -27,7 +28,6 @@
   import Menu, { type MenuAt, type MenuEntry } from "./Menu.svelte";
   import type { StatusReadout } from "./readout";
   import type { SeriesAnswer } from "./seriesresults";
-  import { axisWord } from "./seriesrun";
   import {
     gappedSegment, hasCoordinates, lineRuns, nearestPattern, panelGap, panelsOf, plotGroups, powerOf, spanOf, ticks,
     tickText, trendOf, unitOf, unitText, xValues, type Against, type Panel, type Trend,
@@ -40,7 +40,7 @@
     running = false,
     corpus = null,
     theme = "light",
-    against = $bindable<Against>("x"),
+    against = "x",
     hidden = $bindable<string[]>([]),
     joined = $bindable(false),
     onplot = () => {},
@@ -363,14 +363,6 @@
       {/if}
     </div>
     <div class="gctl">
-      <span class="vg">Against
-        <span class="segmented" role="group" aria-label="Against">
-          <button class:on={along === "x"} aria-pressed={along === "x"} disabled={!coords}
-            onclick={() => (against = "x")}>{axisWord(trends?.axis ?? "index")}</button>
-          <button class:on={along === "n"} aria-pressed={along === "n"} disabled={!answer}
-            onclick={() => (against = "n")}>Pattern</button>
-        </span>
-      </span>
       <button class="ghost plotbtn" bind:this={plotButton} aria-haspopup="menu"
         aria-expanded={!!plotAt} disabled={!answer} onclick={openPlot}>Plot
         <svg class="caret" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" /></svg></button>

@@ -800,7 +800,7 @@
   </div>
   <div class="view">
     <div class="plot" bind:clientWidth={boxW} bind:clientHeight={boxH}>
-      <canvas bind:this={canvas} aria-label="Every pattern of the series as a row of colour"
+      <canvas bind:this={canvas} aria-label="Every pattern of the series as a row of colour, against {axisTitle(header?.axis ?? 'index', along)}"
         onpointerdown={down} onpointermove={move} onpointerup={up} onpointerleave={leave}
         ondblclick={showAll}></canvas>
       {#if fieldAt && cuts && cut != null}

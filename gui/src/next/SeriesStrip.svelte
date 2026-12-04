@@ -14,8 +14,9 @@
    * readout's one place (S7; gui/CLAUDE.md § Plot); the strip is a slider to
    * a screen reader (S9). The ⌃ at its right opens a drawer over the bottom
    * of the graph, a lane for every other per-pattern number, with the key to
-   * the flags (S8). The axis reads the coordinate or the pattern number as
-   * Trends' Against says; the switch stays there until Yue rules on moving it.
+   * the flags (S8). The axis's label is the switch between the coordinate and
+   * the pattern number, held by the frame for the strip, Trends and the Map
+   * alike (settled 2026-12-04 under Yue's delegation, "your call").
    *
    * The rules are `seriesstrip.ts`'s; this file draws them, on canvases as
    * Trends does.
@@ -35,7 +36,7 @@
 
   let {
     trends = null,
-    against = "x",
+    against = $bindable<Against>("x"),
     corpus = null,
     theme = "light",
     open = $bindable(false),
@@ -387,6 +388,23 @@
     id: c.key, label: c.label, radio: true, checked: c.key === leadKey,
   })));
 
+  // -- the axis's menu: what every series graph is drawn against -------------
+
+  let axisAt = $state<MenuAt | null>(null);
+  let axisButton: HTMLButtonElement | undefined = $state();
+  const hasX = $derived(stripHasX(pts));
+
+  function openAxis() {
+    if (axisAt) return (axisAt = null);
+    const r = axisButton!.getBoundingClientRect();
+    axisAt = { x: r.left, y: r.top - 4, align: "left" };
+  }
+
+  const axisItems = $derived<MenuEntry[]>([
+    { id: "x", label: splitAxis(axis).name, radio: true, checked: along === "x" },
+    { id: "n", label: "Pattern", radio: true, checked: along === "n" },
+  ]);
+
   const unitOf = (L: Lane | null) => (L?.unit ? L.unit : "");
   const selPoint = $derived(sel === null ? null : pts[sel] ?? null);
   const flagWords: Record<string, string> = {
@@ -445,7 +463,17 @@
         onpointerdown={down} onpointermove={move} onpointerup={up} onpointerleave={leave}></canvas>
     </div>
     <div class="row axis">
-      <span class="lab muted">{along === "x" ? splitAxis(axis).name : "Pattern"}</span>
+      <span class="lab">
+        {#if hasX}
+          <button class="menu" bind:this={axisButton} aria-haspopup="menu" aria-expanded={!!axisAt}
+            aria-label="Against: {along === 'x' ? splitAxis(axis).name : 'Pattern'}"
+            title="What the series graphs are drawn against" onclick={openAxis}>{along === "x"
+            ? splitAxis(axis).name : "Pattern"}<svg class="caret" viewBox="0 0 12 12"
+            aria-hidden="true"><path d="M3 4.5l3 3 3-3" /></svg></button>
+        {:else}
+          <span class="muted">Pattern</span>
+        {/if}
+      </span>
       <canvas bind:this={axisCv} aria-hidden="true"></canvas>
     </div>
   </div>
@@ -454,6 +482,11 @@
 {#if leadAt}
   <Menu at={leadAt} label="Lead lane" anchor={leadButton} items={leadItems}
     onchoose={(id) => { lead = id; leadAt = null; }} onclose={() => (leadAt = null)} />
+{/if}
+
+{#if axisAt}
+  <Menu at={axisAt} label="Against" anchor={axisButton} items={axisItems}
+    onchoose={(id) => { against = id as Against; axisAt = null; }} onclose={() => (axisAt = null)} />
 {/if}
 
 <style>

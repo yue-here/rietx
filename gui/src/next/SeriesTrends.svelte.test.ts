@@ -87,12 +87,12 @@ describe("the Trends graph", () => {
     expect(lines.title).toBe("Unjoin each walk's points");
   });
 
-  it("switches the axis between the coordinate and the pattern number", () => {
+  it("reads its axis as the frame's Against says, and carries no switch of its own", () => {
     const { props } = boot(["rwp"]);
-    expect(byText(".segmented button", "Temperature").getAttribute("aria-pressed")).toBe("true");
-    byText(".segmented button", "Pattern").click();
+    expect(text(document.querySelector(".xlabel"))).toBe("Temperature (K)");
+    expect(document.querySelector(".segmented")).toBeNull();
+    props.against = "n";
     flushSync();
-    expect(props.against).toBe("n");
     expect(text(document.querySelector(".xlabel"))).toBe("Pattern");
   });
 

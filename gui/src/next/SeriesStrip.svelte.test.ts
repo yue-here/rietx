@@ -82,6 +82,21 @@ describe("the series strip", () => {
     expect(lead).toBe("rwp");
   });
 
+  it("switches what every series graph is drawn against from the axis's menu", () => {
+    let against: "x" | "n" = "x";
+    const t = show({ trends: view(1), get against() { return against; },
+                     set against(v: "x" | "n") { against = v; } });
+    const button = t.querySelector(".axis button.menu") as HTMLButtonElement;
+    expect(button.getAttribute("aria-label")).toBe("Against: Temperature");
+    button.click();
+    flushSync();
+    const items = [...document.querySelectorAll("[role=menuitemradio]")].map((e) => e.textContent!.trim());
+    expect(items).toEqual(["Temperature", "Pattern"]);
+    (document.querySelectorAll("[role=menuitemradio]")[1] as HTMLElement).click();
+    flushSync();
+    expect(against).toBe("n");
+  });
+
   it("opens a drawer with every other number and the key to the flags", () => {
     const t = show({ trends: view(1), open: true });
     const lanes = [...t.querySelectorAll(".drawer .lab")].map((e) => e.textContent!.trim());

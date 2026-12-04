@@ -162,7 +162,12 @@ describe("the axes", () => {
     expect(seg[1]).toBeCloseTo(4);
     expect(seg[2]).toBeCloseTo(30 - 0.6 * 7);
     expect(seg[3]).toBeCloseTo(40 - 0.8 * 7);
-    // markers nearer than their two gaps stay unjoined
-    expect(gappedSegment(0, 0, 2.8, 10, 0, 2.8)).toBeNull();
+    // markers nearer than their two gaps: the gap shrinks to a third of the room
+    const near = gappedSegment(0, 0, 2.8, 10, 0, 2.8)!;
+    expect(near[0]).toBeCloseTo(2.8 + 4.4 / 3);
+    expect(near[2]).toBeCloseTo(10 - 2.8 - 4.4 / 3);
+    // markers that touch or overlap stay unjoined
+    expect(gappedSegment(0, 0, 2.8, 5.6, 0, 2.8)).toBeNull();
+    expect(gappedSegment(0, 0, 2.8, 5, 0, 2.8)).toBeNull();
   });
 });

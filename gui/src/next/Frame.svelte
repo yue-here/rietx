@@ -1245,7 +1245,7 @@
               projectPath={project?.path ?? null} onreadout={(r) => (reading = r)} />
           {:else if graphTab === "trends" && wf === "series"}
             <SeriesTrends trends={seriesTrends} running={busy && run?.run?.kind === "series"}
-              {corpus} {theme} bind:against={seriesAgainst} bind:hidden={trendsHidden}
+              {corpus} {theme} against={seriesAgainst} bind:hidden={trendsHidden}
               bind:joined={trendsJoined}
               onplot={(paths, on) => seriesPanel?.plot(paths, on)}
               onselect={(i) => seriesPanel?.select(i)} onstep={(d) => seriesPanel?.move(d)}
@@ -1263,7 +1263,7 @@
         {#if wf === "series" && seriesTrends && SERIES_STRIP_TABS.includes(graphTab)}
           <!-- the strip under the series graphs (WP-2243 task 8, ruled B):
                mounted across Pattern, Trends and Map, so its lane and drawer keep -->
-          <SeriesStrip trends={seriesTrends} against={seriesAgainst} {corpus} {theme}
+          <SeriesStrip trends={seriesTrends} bind:against={seriesAgainst} {corpus} {theme}
             bind:open={stripOpen} bind:lead={stripLead}
             onselect={(i) => seriesPanel?.select(i)}
             onreadout={(r) => (reading = r)} />

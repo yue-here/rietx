@@ -267,10 +267,10 @@ def test_trends_plots_the_ticked_values_and_a_point_selects_its_pattern(browser,
     page.keyboard.press("Escape")
     page.keyboard.press("Escape")
 
-    # Against: the pattern number, then the coordinate again
-    page.get_by_role("group", name="Against").get_by_role("button", name="Pattern", exact=True).click()
+    # Against, on the strip's axis: the pattern number, then the coordinate again
+    _against(page, "Pattern")
     page.wait_for_function("document.querySelector('.trends .xlabel')?.textContent === 'Pattern'")
-    page.get_by_role("group", name="Against").get_by_role("button", name="index", exact=True).click()
+    _against(page, "index")
     page.wait_for_function("document.querySelector('.trends .xlabel')?.textContent === 'index'")
 
     # a point click selects its pattern: the last one, at the plot's right
@@ -286,6 +286,14 @@ def test_trends_plots_the_ticked_values_and_a_point_selects_its_pattern(browser,
     assert "500 · 3 of 3" in _title(page), _title(page)
     assert not page.errors, page.errors
     page.close()
+
+
+def _against(page, words: str) -> None:
+    """Choose what the series graphs are drawn against, from the strip axis's menu."""
+    page.locator(".strip .axis button.menu").click()
+    page.get_by_role("menu", name="Against").get_by_role("menuitemradio", name=words, exact=True).click()
+    # the menu opens over the graph, so the pointer leaves it before anything is read
+    page.mouse.move(1, 1)
 
 
 def _at(page, k: int, n: int) -> tuple[float, float]:
@@ -333,7 +341,7 @@ def test_the_strip_moves_the_selection_and_opens_every_number(browser, gui):
     page.wait_for_function("document.querySelector('.pattern .gtitle')?.textContent.includes('ramp1')")
 
     # the lead lane's menu switches it to Rwp
-    page.locator(".strip button.menu").click()
+    page.locator(".strip .lead button.menu").click()
     page.get_by_role("menuitemradio", name="Rwp", exact=True).click()
     page.wait_for_function("document.querySelector('.strip .lead .lab')?.textContent.trim().startsWith('Rwp')")
 
@@ -575,7 +583,7 @@ def axis_gui(tmp_path_factory, files):
 def test_a_pasted_column_of_any_quantity_and_one_against_for_every_graph(browser, axis_gui, files):
     """WP-2243 Q11: the coordinate is any quantity under the name typed in the
     Axis box. A column pasted into the first coordinate cell with the keyboard
-    fills every row in one go. After the run, Against on Trends sets what the
+    fills every row in one go. After the run, Against on the strip's axis sets what the
     Map's row axis reads too, since the frame holds one choice for both."""
     url, session = axis_gui
     page = _open_next(browser, url, 1440)
@@ -605,26 +613,17 @@ def test_a_pasted_column_of_any_quantity_and_one_against_for_every_graph(browser
 
     page.get_by_role("button", name="Run series").click()
     page.wait_for_selector(".wfsteps .foot >> text=See results", timeout=180_000)
-    # the row labels sit in the Map's left margin: their pixels say what they read
-    margin = """() => { const cv = document.querySelector('.mapgraph canvas');
-      const d = devicePixelRatio || 1, ctx = cv.getContext('2d');
-      const px = ctx.getImageData(0, 0, Math.round(60 * d), cv.height).data;
-      let h = 0; for (let i = 0; i < px.length; i += 7) h = (h * 31 + px[i]) | 0; return h; }"""
     page.get_by_role("tab", name="Map", exact=True).click()
     page.wait_for_selector(".mapgraph canvas")
     _frames(page)
-    by_voltage = page.evaluate(margin)
-    for words, pressed in (("Pattern", "Pattern"), ("Cell voltage", "Cell voltage")):
-        page.get_by_role("tab", name="Trends", exact=True).click()
-        trends = page.locator(".trends [aria-label=Against]").get_by_role("button", name=words, exact=True)
-        trends.click()
-        assert trends.get_attribute("aria-pressed") == "true"
-        page.get_by_role("tab", name="Map", exact=True).click()
-        page.wait_for_selector(".mapgraph canvas")
+    # the switch is the strip's, so the Map is switched from under itself; its
+    # canvas names the row axis, since the margin's pixels differ between two
+    # draws of one state
+    canvas = page.locator(".mapgraph canvas").first
+    for words, title in (("Pattern", "Pattern"), ("Cell voltage", "Cell voltage (V)")):
+        _against(page, words)
+        assert page.get_by_role("button", name=f"Against: {words}", exact=True).is_visible()
+        assert canvas.get_attribute("aria-label").endswith(f", against {title}")
         _frames(page)
-        if pressed == "Pattern":
-            page.wait_for_function(f"({margin})() !== {by_voltage}")
-        else:
-            page.wait_for_function(f"({margin})() === {by_voltage}")
     assert not page.errors, page.errors
     page.close()
