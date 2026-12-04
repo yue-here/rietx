@@ -201,6 +201,16 @@ first.
 
 ### Inherited
 
+- **2026-12-04, from WP-2314 angles 5-6: each |F|² the cell columns rebuild
+  is now cheaper, with no number moved.** The structure
+  factor builds every site's orbit images in one exponential and f₀ once
+  per species (`structure_factor._site_block`, PR #2000), bit-identical on
+  the numpy path. On `bigcell-structural` one call went from 10.4 ms to
+  8.0 ms in a timed loop on a loaded machine. Under cProfile, which
+  weighs the per-site python overhead the change removed, the 542 calls
+  went from 7.0 s to 1.9 s. The entry below therefore overstates what sharing |F|²
+  across the cell columns would now save: re-profile before sizing that
+  task.
 - **2026-11-28, from WP-2314 angle 2: most of the cell columns' cost is
   their structure factor.** On `bigcell-structural` (one cProfile run,
   darwin arm64, loaded machine, shares only) each cell column's
