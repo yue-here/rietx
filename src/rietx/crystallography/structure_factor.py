@@ -387,12 +387,14 @@ def _hkl_axes(hkl) -> tuple[tuple[np.ndarray, np.ndarray], ...]:
     """Each axis's distinct indices and the map back, for :func:`_image_phase`.
 
     Three ``(values, inverse)`` pairs, one per column of ``hkl``, so that
-    ``values[inverse]`` is the column.  Host-side and frozen with the
-    reflection list, so it is built from the numpy ``hkl``, never a traced one.
-    An integer column takes every integer from its least to its greatest
-    index, an offset away from its rows, with no sort; any other takes
-    ``np.unique``.  The two give each index the same value, so the phase
-    does not depend on which ran.
+    ``values[inverse]`` is the column.  A function of the reflection list
+    alone, so it is built host-side from the numpy ``hkl``, never a traced
+    one; each structure-factor call builds it once, an O(N) pass.  An
+    integer column whose range is no wider than the list takes every integer
+    from its least to its greatest index, an offset away from its rows, with
+    no sort; any other takes ``np.unique``, so a table never holds more
+    entries than there are reflections.  The two give each index the same
+    value, so the phase does not depend on which ran.
     """
     h = np.asarray(hkl, dtype=np.float64)
     axes = []
@@ -401,7 +403,8 @@ def _hkl_axes(hkl) -> tuple[tuple[np.ndarray, np.ndarray], ...]:
         if len(col):
             lo = np.floor(col.min())
             offset = col - lo
-            if np.array_equal(offset, np.rint(offset)):
+            if (offset.max() < len(col)
+                    and np.array_equal(offset, np.rint(offset))):
                 axes.append((lo + np.arange(int(offset.max()) + 1, dtype=np.float64),
                              offset.astype(np.intp)))
                 continue
@@ -417,12 +420,12 @@ def _image_phase(positions, axes):
     axis's distinct indices (``axes``, :func:`_hkl_axes`) and gathered onto
     the reflections.  A powder pattern's N reflections take a few tens of
     distinct values per axis, so this takes a few tens of exponentials per
-    image where the direct form takes N, and costs a gather and two complex
-    products per element in their place.  The product of three factors and
-    the exponential of the summed argument agree to rounding, which includes
-    the direct form's own rounding of an argument |2πh·x| ~ 10² rad (WP-2314
-    angle 7; ``tests/test_site_block.py`` holds the two within 1e-13 an
-    image).  The factors multiply in axis order, so a one-site call and a
+    image where the direct form takes N, and costs three gathers and two
+    complex products per element in their place.  The product of three
+    factors and the exponential of the summed argument agree to rounding,
+    which includes the direct form's own rounding of an argument
+    |2πh·x| ~ 10² rad (WP-2314 angle 7; ``tests/test_site_block.py`` holds
+    the two within 1e-13 an image).  The factors multiply in axis order, so a one-site call and a
     block of sites return the same bits.
     """
     xp = get_backend()

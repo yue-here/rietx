@@ -305,5 +305,10 @@ def test_an_integer_axis_and_a_sorted_axis_give_the_same_bits():
     got = SF._image_phase(pos, SF._hkl_axes(frac))
     want = np.exp(2.0j * np.pi * np.matmul(pos, frac.T))
     assert np.abs(got - want).max() < 1e-13
+    wide = np.array([[-40.0, 0.0, 1.0], [40.0, 3.0, 2.0]])
+    assert [len(v) for v, _i in SF._hkl_axes(wide)] == [2, 2, 2]
+    got = SF._image_phase(pos, SF._hkl_axes(wide))
+    want = np.exp(2.0j * np.pi * np.matmul(pos, wide.T))
+    assert np.abs(got - want).max() < 1e-13
     empty = SF._image_phase(pos, SF._hkl_axes(np.zeros((0, 3))))
     assert empty.shape == pos.shape[:-1] + (0,)
