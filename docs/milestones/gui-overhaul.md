@@ -263,6 +263,13 @@ rebuild piece that touches it, or a WP of its own.
 - `rietx watch`'s state pills set their text in a state colour over an 18 % wash of the same
   colour. On the light theme `.running` is 3.90:1 and `.cancelled` 4.45:1, under AA. The fix
   is a pill design call, so WP-2200 left it for whichever piece redraws the chips.
+- Most `/next` panes mix more type styles than the History and Report tabs now draw. WP-2211
+  measured them on 2026-12-02 (its handover log, the follow-up list), counting each mix of face,
+  size, weight, style and ink. The Judge step drew 29 at 5 sizes, Parameters 23 at 6 and
+  Candidates 18 at 3. Three causes are shared by every pane. Form fields are 13 px in
+  `app.css` and take the browser's black ink in the light theme. The step strip draws its names
+  at medium weight and muted. The `?` button is 13 px bold. The class guard in
+  `next/style.test.ts` holds each component at its 2026-12-02 count, so a fix lowers that count.
 
 ## Acceptance
 
