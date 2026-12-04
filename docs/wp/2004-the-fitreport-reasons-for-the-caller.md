@@ -66,6 +66,17 @@ open under the same track; neither tiers a gate.
 
 ### Inherited
 
+- **2026-12-04, from WP-2334 (a pattern with no counts is refused by name): a
+  Layer-0 region with no counts reports a local Rwp of 0.0.** `report/layer0.py`
+  (`build_layer0`, the `local_rwp = ... if denom > 0 else 0.0` line) gives a region
+  whose channels all hold zero counts `Region.local_rwp = 0.0`, which reads as a
+  perfect local fit about a number nothing measured (WP-1076's class). WP-2334 made
+  the whole-pattern case unreachable by refusing the pattern at every fitting door;
+  a zero-count region inside a valid pattern (a detector gap written as zeros) still
+  reaches it. The honest value is `None`. It changes `Region.local_rwp`'s type (a
+  `SCHEMA_VERSION` note), `viz/plots.py`'s `{region.local_rwp:.3f}`, and the two GUI
+  panels that format it (`gui/src/next/Report.svelte`, `gui/src/panels/Report.svelte`,
+  `gui/src/lib/report.ts`, plus a rebuilt dist), so it was not folded into 2334.
 - **2026-11-28, from the issue triage (#1849, a docs proposal): two report texts
   name no class of lines drawn narrower than it is.** Text only; no code path
   changes. Checked at `02341ffdb`. (1) `help.py` § `UnmatchedPeak.flank` (`:6839`)
