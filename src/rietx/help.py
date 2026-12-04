@@ -546,10 +546,10 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
             "an extended source, and that source's image is the box. The width "
             "vanishes at the focusing angle, tanθ = −box_a/box_b, and grows on either "
             "side. It is an instrument term: refine it on a standard and carry it "
-            "with save_instrument_profile. Opt-in, and refused beside "
-            "shape='voigt'. (box_a, box_b) and (−box_a, −box_b) are one law, so a fit "
-            "may end on either sign. At box_a = box_b = 0 the box columns are exactly zero, "
-            "so seed one of them before freeing it."
+            "with `save_instrument_profile`. Opt-in, and refused beside "
+            "`shape=\"voigt\"`. The two coefficients and their negatives are one "
+            "law, so a fit may end on either sign. With both at 0 the box columns "
+            "are exactly zero, so seed one of them before freeing it."
         ),
         unit="deg 2θ", default="0.0",
         typical="−0.5 to 0.5",
@@ -560,9 +560,9 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
         description=(
             "The tanθ term of the box width b(θ) = |box_a + box_b·tanθ|, in degrees "
             "2θ per unit tanθ. It is the monochromator's coupling of direction to "
-            "wavelength, and its sign is opposite box_a's where the box narrows "
-            "towards a focusing angle. Alone, with box_a = 0, it is a wavelength band: a width "
-            "growing as tanθ from zero at 2θ = 0."
+            "wavelength, and its sign is opposite that of `box_a` where the box "
+            "narrows towards a focusing angle. Alone, with `box_a` at 0, it is a "
+            "wavelength band: a width growing as tanθ from zero at 2θ = 0."
         ),
         unit="deg 2θ", default="0.0",
         typical="−0.5 to 0.5",
