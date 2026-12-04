@@ -57,7 +57,9 @@ log of the reversals is kept outside the repo; the trigger each one makes is wri
 - **2026-11-04, Mike.** The magnetic path is Mike's: physics, defaults, diagnostics, names,
   reader output and magCIF reading. Since 2026-11-21 he holds the distortion-mode work too
   ("let mike own the distortion modes work"). That it carries the same terms is Claude's
-  reading, for Yue to correct. Yue keeps anything that reaches a non-magnetic fit,
+  reading, for Yue to correct. He confirmed it for audit rows alone on 2026-12-03, on PR
+  #1916: "B: Mike decides". So the dated `approved` and the tier on a distortion-mode
+  `rietx._audit` row are Mike's, even on a row his own PR adds. Yue keeps anything that reaches a non-magnetic fit,
   releases, stored formats and deletions. A question on either path goes to Mike on issue
   #1075. Source: [magnetic.md § Who decides](milestones/magnetic.md#who-decides).
 - **2026-11-28, Yue.** Each new ambiguous-input case on a magnetic reader is Mike's to place,
