@@ -759,6 +759,16 @@ Adopt's Pawley fit unless named; "esd from 90" is (β − 90°)/esd(β)). The cu
   (Rwp 0.39), where the cubic cell's cold Le Bail fit lands 29.5. Recorded here for whoever next fits Le Bail from a warm
   instrument; it does not bear on the mechanism.
 
+*Review* (`/code-review high --fix b992c3202..HEAD`). Fixed, all in the second commit: the
+screen bullet named only the gemmi arm's reading while the screen's own verdict stays
+monoclinic on NAC; the multiplet centroid used a hand-built cubic position (now the cubic
+fit's drawn one, which moved the largest centroid from 0.26 to 0.31 FWHM); the held-β Δχ² used
+one N − P (14.5 became 15.7); a − c is over the larger esd and is now labelled so; the cut plan
+converges its last stage at 1e-9, now stated; the screen reading gained a command. It also
+found that the brief cited the wrong ruling, which turned the decision into the settled plan
+below. No fast or full suite ran: the branch changes no package code, so no counted number can
+move. `tests/test_docs_consistency.py` passed (62 passed, 1 skipped).
+
 *Gotchas.* χ² comparisons on this cell rank minima of one landscape. They are evidence about
 the mechanism, never about a correction (Rules 1 and 4). The held-β fits on the real pattern
 landed in different minima from the free fits (β held at 90.065 gave χ²_red 26.16 against the
