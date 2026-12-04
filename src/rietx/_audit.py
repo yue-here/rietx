@@ -5989,8 +5989,9 @@ ROWS: tuple[Row, ...] = (
                   "agree to rounding, not to the bit: WP-2315, on a user's Stephens Pawley fit "
                   "(742 and 1 655 columns, macOS arm64), eight captured steps agreed to "
                   "1.2e-14-2.8e-11 of the step and refits to 3e-5 esd. The cap is a cost "
-                  "bound: a pass is one sparse factorisation (0.05-0.08 s at 1 655 columns), "
-                  "the dense route 3.7-4.6 s there. Since the next guess reads the failed signs "
+                  "bound: a pass that takes the flipped guess is one sparse factorisation "
+                  "(0.05-0.08 s at 1 655 columns), one handed to the projected CG walks 4-12 "
+                  "more, and the dense route costs 3.7-4.6 s there. Since the next guess reads the failed signs "
                   "(6th session) the 54 constrained steps of two such fits took 2-7 passes, "
                   "none fell back, and 12 captured steps were bit-identical to the CG re-check's")),
     Row("rietx.optimize.lm._EIGEN_CUT_PER_ROW", "constant", tier=1, value=2.220446049250313e-16,
@@ -6116,8 +6117,11 @@ ROWS: tuple[Row, ...] = (
                   "crossed a row, worst row -7e-13; synthetic only; second pass owed (refits of "
                   "three families on either side). Second use (WP-2315): lm._block_step's "
                   "re-check accepts a free variable outside its box by at most this times "
-                  "max(|s_R|, 1); the failures it rejects measured 1e2-1e7 outside, and the "
-                  "accepted breaches were not measured"),
+                  "max(|s_R|, 1); the failures it rejected measured 1e2-1e7 outside, and the "
+                  "accepted breaches were not measured. Third use (WP-2315, 6th session): a "
+                  "failure past this bound takes the flipped-sign next guess instead of the "
+                  "CG, which moves cost only; on the 54 constrained calls of a user's Stephens "
+                  "Pawley fit at two ranges no failure fell inside it"),
         grounds=("A solver-path switch no refiner has a view on; kept at tier 3 until refits of "
                  "three families on either side give one answer (B10, ruled 2026-10-19)."),
         approved="2026-10-19"),
@@ -6126,8 +6130,11 @@ ROWS: tuple[Row, ...] = (
                   "decades inside; synthetic only; second pass owed (refits of three families on "
                   "either side). Second use (WP-2315): lm._block_step's re-check accepts a held "
                   "variable's gradient into its box by at most this times the larger of |g_R| "
-                  "and |H_R s|; the failures it rejects measured 1e-3 of |g|, and the accepted "
-                  "breaches were not measured"),
+                  "and |H_R s|; the failures it rejected measured 1e-3 of |g|, and the accepted "
+                  "breaches were not measured. Third use (WP-2315, 6th session): a failure "
+                  "past this bound takes the flipped-sign next guess instead of the CG, which "
+                  "moves cost only; on the 54 constrained calls of a user's Stephens Pawley "
+                  "fit at two ranges no failure fell inside it"),
         grounds=("A solver-path switch no refiner has a view on; kept at tier 3 until refits of "
                  "three families on either side give one answer (B10, ruled 2026-10-19)."),
         approved="2026-10-19"),
