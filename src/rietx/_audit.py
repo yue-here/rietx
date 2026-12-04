@@ -4041,7 +4041,7 @@ ROWS: tuple[Row, ...] = (
                   "generic field each component's isotropy group and primary flag are read from with "
                   "spglib.  Swept over 0.01-0.2 A against a tolerance of 1e-4-1e-2 A on the cubic "
                   "perovskite's stated children at Gamma, R, X and M and LaMnO3 Pnma (44 children, 70 "
-                  "components; the log is in the PR that added this row): every group and flag held "
+                  "components; the log is in PR #2010): every group and flag held "
                   "while the tolerance stayed at or below 5% of the amplitude, and an R-point S6 "
                   "component read I4/mmm (139) for Fmmm (69) from 6%.  At the shipped tolerance the "
                   "answer holds over 0.02-0.5 A, 2.5x below the value; one parent, untested beyond it.  "
@@ -4051,7 +4051,7 @@ ROWS: tuple[Row, ...] = (
                   "its positive arm (0.01 A)")),
     Row("rietx.crystallography.representation.distortion._PROBE_SYMPREC", "constant", tier=1, value=0.001,
         evidence=("numerical tolerance, and not answer-invariant: spglib's tolerance on the "
-                  "_PROBE_AMPLITUDE field.  On the same sweep (log in the PR that added this row) "
+                  "_PROBE_AMPLITUDE field.  On the same sweep (log in PR #2010) "
                   "every group and primary flag held from 1e-6 to 2e-3 A at the shipped amplitude and "
                   "moved at 3e-3 (6% of it), 2x above the value; one parent, untested beyond it.  "
                   "tests/test_distortion_candidates.py::test_the_mode_probe_tolerance_and_scale_decide_no_isotropy_group "
