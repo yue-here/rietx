@@ -378,6 +378,50 @@ def test_the_caveat_vocabulary_is_closed_and_the_split_is_a_subset():
     assert members - INDEX_REFUTING_CAVEATS, "some caveats must merely cap"
 
 
+@pytest.mark.parametrize("volume, volume_max, caveat, code", [
+    # under the floor every search keeps: too small to hold an atom
+    (10.0, None, "volume_too_small", "INDEX_VOLUME_TOO_SMALL"),
+    # over 1.5 times Smith's estimate: many more lines than the pattern shows
+    (TRUE_A ** 3, TRUE_A ** 3 / 2, "volume_too_large", "INDEX_VOLUME_TOO_LARGE"),
+])
+def test_each_volume_caveat_names_its_own_cause(volume, volume_max, caveat, code):
+    """One caveat per cause (Yue's ruling of 2026-12-03, WP-2249): each refutes
+    on its own, raises its own code, and leaves the other side unwritten."""
+    from rietx.indexing.diagnostics import candidate_diagnostics
+
+    cand = _candidate(TRUE_A, volume=volume)
+    caveats, verdict = _gate(cand, volume_max=volume_max)
+    assert [c for c in caveats if c.startswith("volume_")] == [caveat], caveats
+    assert caveat in INDEX_REFUTING_CAVEATS
+    assert verdict == "low", caveats
+    cand.confidence_caveats = caveats
+    codes = [d.code for d in candidate_diagnostics(cand)
+             if d.code.startswith("INDEX_VOLUME_")]
+    assert codes == [code]
+    # on the floor, and inside the envelope's slack: neither side fires
+    inside = _candidate(TRUE_A, volume=15.0)
+    assert not [c for c in _gate(inside, volume_max=15.0 / 1.4)[0]
+                if c.startswith("volume_")]
+
+
+@pytest.mark.parametrize("volume, side", [(10.0, "volume_too_small"),
+                                          (900.0, "volume_too_large")])
+def test_a_record_written_before_the_split_reads_its_side(volume, side):
+    """A stored candidate or evidence row carrying the pre-1.13
+    ``volume_unphysical`` still loads, as the side its own volume names."""
+    from rietx.schemas.indexing import CandidateEvidence, candidate_evidence
+
+    old = _candidate(TRUE_A, volume=volume).model_dump(mode="json")
+    old["confidence_caveats"] = ["not_validated", "volume_unphysical"]
+    assert CellCandidate.model_validate(old).confidence_caveats == [
+        "not_validated", side]
+    row = candidate_evidence(0, _candidate(TRUE_A, volume=volume)).model_dump(
+        mode="json")
+    row["caveats"] = [{"name": "volume_unphysical", "kind": "refuting"}]
+    back = CandidateEvidence.model_validate(row)
+    assert [(c.name, c.kind) for c in back.caveats] == [(side, "refuting")]
+
+
 def test_an_assumed_tolerance_caps_confidence_on_its_own():
     """The measured reason: a cell found inside a widened window absorbs the
     shift (+1400 ppm on a certified pattern), so an *assumed* allowance is not a

@@ -707,6 +707,22 @@ ROWS: tuple[Row, ...] = (
         response='info',
         responds=('note that the child group is carried as its operation list and where its cell '
                   'constraints come from; nothing to do')),
+    Row("CHILD_VARY_RESET", "code", tier=1, ambiguity=1,
+        evidence=("a record of the statement's own act: fires exactly when displacive_statement "
+                  "returns held a row the caller stated free, which happens only on derived rows "
+                  "(a Phase.parent_cell child's six cell rows, which ParameterTable force-fixes, "
+                  "and a mode-moved atom's x, y, z, which it ties to the amplitudes and refuses "
+                  "free); the reset changes no fit, and the message names each reset path with "
+                  "what carries it (distortion.py _vary_reset_diagnostics; "
+                  "tests/test_displacive_candidate.py)"),
+        grounds=("Arithmetic: a derived row is not a column, so its stored flag could free "
+                 "nothing; the level (info, no warning) is Michael's ruling of 2026-11-24 (WP-1419 C3b, round 4 of #1533), "
+                 "since the GSAS and GSAS-II importers state every refined child's cell free."),
+        response='info',
+        responds=("free only what the message names as carrying each reset row: "
+                  "phases.*.cell.* for the parent's edges, a strain only by naming it, and the "
+                  "amplitudes for a moved atom; a row it names as fixed by the child's group "
+                  "has nothing to free; nothing to do if the plan already does")),
     Row("CIF_ADP_SYMMETRY_PROJECTED", "code", tier=1, ambiguity=1,
         evidence=("arithmetic on the file's own digits, CIF_PRINTED_ROUNDING's rule: a U^ij "
                   "printed to d decimals stands for every value within half its last "
@@ -1690,7 +1706,31 @@ ROWS: tuple[Row, ...] = (
         approved="2026-11-01"),
     Row("INDEX_SYSTEMS_NOT_COVERED", "code"),
     Row("INDEX_VALIDATION_FAILED", "code"),
-    Row("INDEX_VOLUME_UNPHYSICAL", "code"),
+    Row("INDEX_VOLUME_TOO_LARGE", "code", tier=2, ambiguity=2,
+        response="warning",
+        responds=("quote the candidate's volume beside the max_volume the search was given, "
+                  "and read the cell as refuted unless missed weak lines or more lines "
+                  "bring it inside the envelope; a narrower max_volume drops it instead"),
+        evidence=("warning; fires exactly when the candidate's volume exceeds "
+                  "quality.VOLUME_ENVELOPE_SLACK (its own row) times Smith's volume estimate "
+                  "from the N-th line for its system (Smith 1977, J. Appl. Cryst. 10, 252, "
+                  "fitted to ~40 triclinic patterns; quality.volume_envelope), the bound the "
+                  "search ceiling applies, so it fires only on a cell a declared max_volume "
+                  "let past it; it refutes the candidate and leaves it in the ranked list; "
+                  "the code tiers its own part and the slack keeps its row; one of the two "
+                  "causes INDEX_VOLUME_UNPHYSICAL named, split by Yue's ruling of 2026-12-03 "
+                  "(WP-2249)")),
+    Row("INDEX_VOLUME_TOO_SMALL", "code", tier=1, ambiguity=2,
+        response="warning",
+        responds=("hold back the candidate's cell as no lattice, and check the wavelength "
+                  "and the min_volume the search was given before searching again"),
+        evidence=("arithmetic: fires exactly when the candidate's volume is below "
+                  "engines.DEFAULT_MIN_VOLUME (its own row), the floor every engine and the "
+                  "prior check keep, so it fires only under a caller's lowered min_volume; it "
+                  "refutes the candidate and leaves it in the ranked list; the code tiers its "
+                  "own part and the floor keeps its row; one of the two causes "
+                  "INDEX_VOLUME_UNPHYSICAL named, split by Yue's ruling of 2026-12-03 "
+                  "(WP-2249)")),
     Row("INDEX_WEAK_LINE_RETRY", "code", tier=2, ambiguity=1,
         evidence=("info; fires when the full list, inlier retry included, ends with no lattice "
                   "two engines agree on (workflow._no_agreement, the inlier retry's own test, "
@@ -3261,6 +3301,49 @@ ROWS: tuple[Row, ...] = (
                  "for a run, and its user's next run is this re-solve (docs/practice.md § Room "
                  "for a peak to move inside its window)."),
         approved="2026-11-27"),
+    Row("rietx.schemas.results.StageResult.pawley_regrouped", "action", tier=3, ambiguity=1,
+        evidence=("the count of Pawley columns whose overlap group or data flag the stage's "
+                  "first solve moved (refine._pawley_relayout: forward.pawley_layout_at at the "
+                  "stage's compile values against its answer, one reading of the peaks for "
+                  "both, so no tolerance enters), on the last stage of a Pawley-mode fit; a "
+                  "positive count compiles the stage again at its answer and solves it once "
+                  "more, as StageResult.window_refit_loss's re-solve does; written by both of "
+                  "Refinement's stage runners, None where nothing re-solved.  Measured "
+                  "2026-11-30: on the user's 41 deg Pawley fit the Stephens stage stopped on "
+                  "slow_descent under groups from its start's widths, and the restraint "
+                  "rebuilt at its answer read 14x the one it solved under while the data "
+                  "block read the same to 0.3 %; one regrouped solve reached 0.92 of its "
+                  "Rwp, below TOPAS's on that pattern, and the same solve on the start's "
+                  "groups reached 0.999 (the gain is the grouping alone), at 557 evaluations "
+                  "against 157 before the cone-crawl fix, ending at the stage's cap on the "
+                  "cone's slow tail.  On the "
+                  "other five contributor Stephens fits from the same start it moved Rwp "
+                  "by 0.995-1.018x and the stage by 1.0-4.1x evaluations.  On the public "
+                  "stand-in (Nb18W16O93, COD 2107344, a synthetic anisotropic strain, "
+                  "tests/test_large_cell_refinement.py) over 10 seeds and strain shapes "
+                  "the strain widths' rms error against the truth fell in 8 (mean 7.2 % "
+                  "against 9.5 %), GoF fell in all 10, the cell stayed within 1.7 esd "
+                  "either way, at 2 more evaluations; it fired in none of 80 stages of "
+                  "tests/test_pawley.py and tests/test_extinction_symbol.py.  Re-measured "
+                  "2026-12-02 after the cone-crawl fix (PR #1944): on the user's 41 deg fit "
+                  "the stage took 43 evaluations against the base's 31 and reached 0.917 "
+                  "of its Rwp; over the six contributor fits it cost 1.3-1.7x the base's "
+                  "wall clock (1.5x on that fit), and the stand-in's strain error fell in "
+                  "9 of 10 seeds (mean 6.8 % against 9.6 %)"),
+        grounds=("Ruled by the maintainer 2026-12-02 (WP-2317 R10, option A): parity with "
+                 "the other programs, none of which was found solving under a width-based "
+                 "grouping frozen at a stage's start, over the 1.2x cost bar it misses on "
+                 "the user's fit (1.5x).  R7 "
+                 "(2026-11-27) re-solves a stage once on windows built at its answer, and this "
+                 "extends that to the overlap groups, which the compile also freezes from the "
+                 "start's peaks (forward._overlap_groups).  Kind 1 as self-consistency: an "
+                 "answer solved under groups that no longer meet the restraint's own 0.5 FWHM "
+                 "definition.  The grouping rule itself stays rietx's own.  Practice: RIETAN-FP's "
+                 "hybrid step sets |F|^2 equal within RWID x FWHM, and whether it regroups as "
+                 "the widths move is not checked; GSAS-II ties only pairs whose d agree within "
+                 "1e-4 (GetPawleyConstr), which no width moves; TOPAS has no automatic rule "
+                 "(docs/practice.md § Structure-free fitting)."),
+        approved="2026-12-02"),
     Row("rietx.schemas.results.StageResult.window_area_tol", "action", tier=2, ambiguity=1,
         evidence=("the record of the closing stage PlanSpec:closing_window_tol runs (that "
                   "row's evidence: BGMN's closing run by default), written by both stage "
@@ -4193,6 +4276,10 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.crystallography.stephens._DEG_PER_RAD", "constant", tier=1, value=57.29577951308232,
         evidence=('arithmetic: 180/pi, the radian-to-degree conversion of the Stephens strain '
                   'width (stephens.py:98)')),
+    Row("rietx.crystallography.structure_factor._SITE_BLOCK_ELEMENTS", "constant", tier='invariant', value=524288,
+        evidence=('answer-invariant: a memory budget that only partitions the sites into blocks of '
+                  'orbit images; tests/test_site_block.py::test_a_one_site_block_changes_no_bit '
+                  'holds one-site blocks to the same structure factor and gradients, to the bit')),
     Row("rietx.crystallography.superspace.generation.N_BRAVAIS_CLASSES_D1", "constant", tier=2, value=24,
         evidence=('published count: de Wolff, Janssen & Janner (1981) Acta Cryst. A37, 625, '
                   'section 4, and Stokes (2011) p. 49: 24 (3+1)D Bravais classes; '
@@ -5995,18 +6082,21 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.optimize.lm._CURVATURE_STEP", "constant", tier=1, value=0.0001220703125,
         evidence=("arithmetic: eps^(1/4) balances the difference's truncation (h^2 S''''/12) "
                   "against its rounding (4uS/h^2) (docstring)")),
-    Row("rietx.optimize.lm._BLOCK_PASSES", "constant", tier=1, value=4,
+    Row("rietx.optimize.lm._BLOCK_PASSES", "constant", tier=1, value=16,
         evidence=("arithmetic: it chooses which route computes the constrained step. A settled "
                   "pass is certified by an exact read of the eliminated block's optimality "
-                  "conditions, or, where a sign fails, by the projected CG's same active set "
-                  "accepted only within lm._POLISH_FEASIBLE/_POLISH_STATIONARY; an unsettled "
-                  "one takes the dense route, bit for bit "
+                  "conditions, or, where a sign fails by a rounding, by the projected CG's same "
+                  "active set accepted only within lm._POLISH_FEASIBLE/_POLISH_STATIONARY; an "
+                  "unsettled one takes the dense route, bit for bit "
                   "(test_an_unsettled_block_step_is_the_dense_step_bit_for_bit). The two routes "
                   "agree to rounding, not to the bit: WP-2315, on a user's Stephens Pawley fit "
                   "(742 and 1 655 columns, macOS arm64), eight captured steps agreed to "
-                  "1.2e-14-2.8e-11 of the step and refits to 3e-5 esd; all 746 constrained "
-                  "steps of four fits settled, none fell back, and the captured steps took at "
-                  "most two passes")),
+                  "1.2e-14-2.8e-11 of the step and refits to 3e-5 esd. The cap is a cost "
+                  "bound: a pass that takes the flipped guess is one sparse factorisation "
+                  "(0.05-0.08 s at 1 655 columns), one handed to the projected CG walks 4-12 "
+                  "more, and the dense route costs 3.7-4.6 s there. Since the next guess reads the failed signs "
+                  "(6th session) the 54 constrained steps of two such fits took 2-7 passes, "
+                  "none fell back, and 12 captured steps were bit-identical to the CG re-check's")),
     Row("rietx.optimize.lm._EIGEN_CUT_PER_ROW", "constant", tier=1, value=2.220446049250313e-16,
         evidence=("numerical floor: eps*m, the rounding error of one inner product over m terms "
                   "(Higham 2002 §3.1; docstring)")),
@@ -6130,8 +6220,11 @@ ROWS: tuple[Row, ...] = (
                   "crossed a row, worst row -7e-13; synthetic only; second pass owed (refits of "
                   "three families on either side). Second use (WP-2315): lm._block_step's "
                   "re-check accepts a free variable outside its box by at most this times "
-                  "max(|s_R|, 1); the failures it rejects measured 1e2-1e7 outside, and the "
-                  "accepted breaches were not measured"),
+                  "max(|s_R|, 1); the failures it rejected measured 1e2-1e7 outside, and the "
+                  "accepted breaches were not measured. Third use (WP-2315, 6th session): a "
+                  "failure past this bound takes the flipped-sign next guess instead of the "
+                  "CG, which moves cost only; on the 54 constrained calls of a user's Stephens "
+                  "Pawley fit at two ranges no failure fell inside it"),
         grounds=("A solver-path switch no refiner has a view on; kept at tier 3 until refits of "
                  "three families on either side give one answer (B10, ruled 2026-10-19)."),
         approved="2026-10-19"),
@@ -6140,8 +6233,11 @@ ROWS: tuple[Row, ...] = (
                   "decades inside; synthetic only; second pass owed (refits of three families on "
                   "either side). Second use (WP-2315): lm._block_step's re-check accepts a held "
                   "variable's gradient into its box by at most this times the larger of |g_R| "
-                  "and |H_R s|; the failures it rejects measured 1e-3 of |g|, and the accepted "
-                  "breaches were not measured"),
+                  "and |H_R s|; the failures it rejected measured 1e-3 of |g|, and the accepted "
+                  "breaches were not measured. Third use (WP-2315, 6th session): a failure "
+                  "past this bound takes the flipped-sign next guess instead of the CG, which "
+                  "moves cost only; on the 54 constrained calls of a user's Stephens Pawley "
+                  "fit at two ranges no failure fell inside it"),
         grounds=("A solver-path switch no refiner has a view on; kept at tier 3 until refits of "
                  "three families on either side give one answer (B10, ruled 2026-10-19)."),
         approved="2026-10-19"),
@@ -6305,6 +6401,14 @@ ROWS: tuple[Row, ...] = (
                   "covariance's pinv would discard the direction anyway (docstring derivation)")),
     Row("rietx.params.parent_cell._DEG", "constant", tier=1, value=0.017453292519943295,
         evidence="arithmetic: degrees to radians"),
+    Row("rietx.params.parent_cell._MOVES_TOL", "constant", tier=1, value=1e-09,
+        evidence=("numerical floor: a Jacobian entry the child's group makes zero (a right angle "
+                  "against an edge or a strain) comes out at round-off, ~1e-14; one that moves a "
+                  "row is of order 1e-2 or more per Å or per unit strain. The carriers it picks "
+                  "equal a finite step's over the six candidate children and the five Pnma "
+                  "children, and the same test asserts the gap: the largest zero is under 1e-12 "
+                  "and the smallest live entry over 1e-6 "
+                  "(test_a_cell_row_lists_only_the_paths_that_move_it)")),
     Row("rietx.params.vector.CELL_MIN_LENGTH_A", "constant", tier=2, value=1.5,
         evidence=("TOPAS Tech Ref Version 9 § 2.17 Table 2-1 (checked 2026-10-19): a, b, c floored "
                   "at Max(1.5, ...)"
@@ -8289,6 +8393,12 @@ ROWS: tuple[Row, ...] = (
                   'or the closest type with the cell beside it) and asks for the transform to be '
                   'checked before a published symbol is compared; ranks neither '
                   '(magnetic/supercell.py:1446-1450)')),
+    Row("CHILD_VARY_RESET.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
+        evidence=("arithmetic: names the paths that carry the reset rows' freedom, each "
+                  "only where a reset row has it as a carrier (phases.*.cell.*, the "
+                  "strains by name, the amplitudes), says nothing to free where none "
+                  "does, and points at DisplaciveStatement.held; ranks nothing "
+                  "(distortion.py _vary_reset_diagnostics)")),
     Row("CIF_CELL_ANGLE_CORRECTED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=('arithmetic: names the one alternative to the correction, a space group that '
                   'leaves the angle free, for a deviation that is real (cif.py:110-111)')),
@@ -8467,7 +8577,14 @@ ROWS: tuple[Row, ...] = (
     Row("INDEX_SUPERCELL_REFUTED.suggestion", "suggestion", value=1),
     Row("INDEX_SYSTEMS_NOT_COVERED.suggestion", "suggestion", value=1),
     Row("INDEX_VALIDATION_FAILED.suggestion", "suggestion", value=1),
-    Row("INDEX_VOLUME_UNPHYSICAL.suggestion", "suggestion", value=1),
+    Row("INDEX_VOLUME_TOO_LARGE.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
+        evidence=("arithmetic: names missed weak lines first, since each raises Smith's "
+                  "estimate, then a narrower max_volume, which drops the cell from the "
+                  "search, or more lines; picks none")),
+    Row("INDEX_VOLUME_TOO_SMALL.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
+        evidence=("physics: a wrong wavelength scales every volume by its cube, so it names "
+                  "the wavelength, and names a high-pressure phase as the reading where "
+                  "the cell is real; picks none")),
     Row("INDEX_WEAK_LINE_RETRY.suggestion", "suggestion", tier=1, ambiguity=2, value=1,
         evidence=("arithmetic: names the set-aside lines and asks whether the leading cell "
                   "predicts them, lists the three readings of a line it does not predict "
@@ -8949,8 +9066,6 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "INDEX_SYSTEMS_NOT_COVERED.suggestion",
     "INDEX_VALIDATION_FAILED",
     "INDEX_VALIDATION_FAILED.suggestion",
-    "INDEX_VOLUME_UNPHYSICAL",
-    "INDEX_VOLUME_UNPHYSICAL.suggestion",
     "LAUE_CLASS_NOT_SEPARABLE",
     "LAUE_CLASS_NOT_SEPARABLE.suggestion",
     "LEBAIL_ALTERNATION_STOPPED",
@@ -9503,7 +9618,6 @@ RESPONSE_BASELINE: tuple[str, ...] = (
     "INDEX_SUPERCELL_REFUTED",
     "INDEX_SYSTEMS_NOT_COVERED",
     "INDEX_VALIDATION_FAILED",
-    "INDEX_VOLUME_UNPHYSICAL",
     "K_VECTOR_UNSEPARATED",
     "LANDE_G_ASSUMED",
     "LAUE_CLASS_NOT_SEPARABLE",

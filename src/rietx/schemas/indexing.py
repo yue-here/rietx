@@ -43,7 +43,7 @@ from .structure import Cell
 #: under that number, so a PR rebased onto a ``main`` already bumped keeps
 #: ``main``'s number.  Decided 2026-10-15, after six concurrent PRs had
 #: renumbered one another after every merge.
-INDEXING_THRESHOLDS_VERSION = "1.12"
+INDEXING_THRESHOLDS_VERSION = "1.13"
 
 #: Position esd, in ° 2θ, past which a fitted line locates nothing and is
 #: flagged ``position_unmeasured``.
@@ -479,7 +479,14 @@ Confidence = Literal["high", "medium", "low"]
 #: *assumed* systematic (``INDEX_SHIFT_ALLOWANCE``), and a cell found inside a
 #: widened window absorbs the shift.  ``bravais_ambiguous`` — the lattice
 #: symmetry appears only at a loose tolerance, or the two methods disagree.
-#: ``volume_unphysical`` — outside the volume the data can support.
+#: ``volume_too_small`` — the volume is below
+#: :data:`~rietx.indexing.engines.DEFAULT_MIN_VOLUME`, too small for one atom.
+#: ``volume_too_large`` — the volume is over
+#: :data:`~rietx.indexing.quality.VOLUME_ENVELOPE_SLACK` times Smith's (1977)
+#: estimate, so the cell predicts many more lines than the pattern shows down
+#: to its N-th line's d-spacing.  One caveat until 1.13 (``volume_unphysical``);
+#: a record written before reads the side its volume names
+#: (:func:`_split_legacy_volume_caveat`).
 #: ``validation_failed`` — the Le Bail fit raised or diverged, which is evidence
 #: about the candidate and is kept distinct from ``not_validated`` (no fit was
 #: attempted): absence of a test and a failed test are not the same statement.
@@ -506,7 +513,8 @@ IndexCaveat = Literal[
     "search_incomplete",
     "shift_allowance_assumed",
     "bravais_ambiguous",
-    "volume_unphysical",
+    "volume_too_small",
+    "volume_too_large",
     "supercell_refuted",
 ]
 #: Caveats that **refute** a candidate rather than merely qualifying it: each is
@@ -517,8 +525,52 @@ IndexCaveat = Literal[
 #: a chain of conditions.
 INDEX_REFUTING_CAVEATS: frozenset[str] = frozenset({
     "geometric_ambiguity", "fom_panel_disagrees",
-    "indexed_fraction_low", "volume_unphysical", "validation_failed",
-    "supercell_refuted"})
+    "indexed_fraction_low", "volume_too_small", "volume_too_large",
+    "validation_failed", "supercell_refuted"})
+
+
+#: The caveat both volume tests wrote before thresholds 1.13 split it.
+_LEGACY_VOLUME_CAVEAT = "volume_unphysical"
+
+
+def _split_legacy_volume_caveat(names: list, volume) -> list:
+    """A record's caveat list with the pre-1.13 ``volume_unphysical`` read as
+    the side its own volume names.
+
+    The old caveat fired when the volume was under
+    :data:`~rietx.indexing.engines.DEFAULT_MIN_VOLUME` or over the slack times
+    Smith's estimate, so a volume under the floor is the small side and any
+    other the large side.  A record whose volume was under the floor and over
+    the slack at once (an envelope below 10 Å³) reads the small side alone,
+    since a record does not carry its envelope.  ``names`` holds strings or, in
+    :class:`CandidateEvidence`, ``{"name": …}`` dicts.
+    """
+    from ..indexing.engines import DEFAULT_MIN_VOLUME
+
+    side = ("volume_too_small"
+            if volume is not None and float(volume) < DEFAULT_MIN_VOLUME
+            else "volume_too_large")
+    out = []
+    for item in names:
+        if item == _LEGACY_VOLUME_CAVEAT:
+            item = side
+        elif (isinstance(item, dict)
+              and item.get("name") == _LEGACY_VOLUME_CAVEAT):
+            item = {**item, "name": side}
+        out.append(item)
+    return out
+
+
+def _migrate_volume_caveat(data, field: str):
+    """The ``mode="before"`` body both caveat-carrying models share."""
+    if isinstance(data, dict) and isinstance(data.get(field), list):
+        names = data[field]
+        if any(n == _LEGACY_VOLUME_CAVEAT
+               or (isinstance(n, dict) and n.get("name") == _LEGACY_VOLUME_CAVEAT)
+               for n in names):
+            data = {**data,
+                    field: _split_legacy_volume_caveat(names, data.get("volume"))}
+    return data
 
 #: σ(2θ) in degrees assumed by :meth:`PeakList.from_positions`, which receives
 #: bare positions from a publication or another program.  A typical
@@ -1319,6 +1371,13 @@ class CellCandidate(Base):
     #: every reason this candidate is not ``"high"``, from the closed
     #: :data:`IndexCaveat` vocabulary
     confidence_caveats: list[IndexCaveat] = Field(default_factory=list)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _split_volume_caveat(cls, data):
+        """A record written before thresholds 1.13 still loads (schema 0.63)."""
+        return _migrate_volume_caveat(data, "confidence_caveats")
+
     diagnostics: list[Diagnostic] = Field(default_factory=list)
     #: formula units this cell's volume holds by Hofmann's (2002) average atomic
     #: volumes (WP-2030): :attr:`volume` over one formula unit's volume at the
@@ -1871,6 +1930,13 @@ class CandidateEvidence(Base):
     #: every caveat with its refuting/capping kind — the field
     #: ``confidence_caveats`` withholds
     caveats: list[CaveatEvidence] = Field(default_factory=list)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _split_volume_caveat(cls, data):
+        """A record written before thresholds 1.13 still loads (schema 0.63)."""
+        return _migrate_volume_caveat(data, "caveats")
+
     found_by: list[str] = Field(default_factory=list)
     n_indexed: int = 0
     n_lines: int = 0
