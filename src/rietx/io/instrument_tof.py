@@ -218,19 +218,22 @@ _PRCF_TO_PROFILE: dict[int, dict[str, str]] = {
 
 #: Documented profile functions this package does not evaluate.
 _PRCF_NOT_EVALUATED: dict[int, str] = {
-    2: "the Ikeda-Carpenter function (manual p. 145-147)",
-    4: "profile function 4 (manual p. 149)",
-    5: "profile function 5 (manual p. 155)",
+    2: "Ikeda-Carpenter, manual p. 145-147",
+    4: "manual p. 149",
+    5: "manual p. 155",
 }
 
 #: What a declined default set leaves the caller to check, beyond the empty
 #: profile: function 2 is a causal shape whose peak origin differs from the
 #: back-to-back pair's, so a calibration refined under it may place a peak
-#: elsewhere under the shape rietx computes.
+#: elsewhere under the shape rietx computes.  Functions 4 and 5 convolve the
+#: same back-to-back pair as function 3 (GSAS-II 5.8.4 maps all three onto one
+#: α, β, σ), so no caveat is written for them.
 _PRCF_CALIBRATION_CAVEAT: dict[int, str] = {
-    2: (" The calibration was refined under the Ikeda-Carpenter shape, whose "
-        "peak origin differs from the back-to-back pair's, so check ZERO and "
-        "DIFC against a standard before trusting peak positions."),
+    2: (" The calibration was refined under Ikeda-Carpenter peak origins, "
+        "which sit at a different time offset from the back-to-back pair's, "
+        "so ZERO and DIFC may be biased; refine ZERO on a standard of known "
+        "cell before trusting peak positions."),
 }
 
 #: Each parsed record's FORTRAN layout as contiguous ``(first, last, name)``
@@ -683,7 +686,7 @@ def _profile(path: Path, bank: int, headers: dict[int, _Record],
             # profile is refused by name at compile (Yue, 2026-12-04: WP-2146)
             _note(diagnostics, "warning", "GSAS_IPARM_PROFILE_DECLINED",
                   f"Bank {bank}: its default PRCF set declares profile "
-                  f"function {ptyp}, {_PRCF_NOT_EVALUATED[ptyp]}, which this "
+                  f"function {ptyp} ({_PRCF_NOT_EVALUATED[ptyp]}), which this "
                   f"package does not evaluate; the bank's calibration is read "
                   f"and the profile coefficients are left at zero."
                   f"{_PRCF_CALIBRATION_CAVEAT.get(ptyp, '')}",

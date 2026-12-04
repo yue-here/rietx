@@ -59,6 +59,17 @@ pull `alpha1` down.
 
 ### Inherited
 
+- **2026-12-04, from WP-2146 (PR #1639): a negative `sig2` read from an `.iparm` has no
+  bound in a bank fit.** Once #1639 merges, `read_gsas_tof_iparm` hands a negative sig-2
+  (POLARIS bank 5's shape) to `ProfileTOF.sig2` with `min=-inf`, because σ²(d) =
+  sig0 + sig1·d² + sig2·d⁴ was positive over the bank's range at read. Nothing keeps
+  σ² ≥ 0 once a plan frees the profile, so a step can make it negative inside the data;
+  `compile_tof_model` then refuses at the closing compile and the fit's work is lost.
+  Before #1639 the 0 floor on all three kept σ² ≥ 0. The fix is a σ²(d) ≥ 0 LM
+  inequality on the basis (1, d², d⁴), the twin of
+  `optimize.least_squares.tof_gamma_inequalities` (a bound on a combination is an LM
+  row, never a box: root CLAUDE.md). Found by the code review of 2026-12-04, not
+  reproduced.
 - **2026-12-02, from WP-2132: `reference/instrument.md` has 16 characters to spare.** Its built Markdown twin measured 49 984 characters on 2026-12-02, against the page contract's 50 000 (`tests/test_manual.py`, `PAGE_CHAR_CAP`). The task that adds text there fails that test unless it trims the page or splits it. The cap counts the built twin, rendered equations included, so measure it after a build.
 - **2026-12-03, from the issue triage: #1985, three post-fit verbs raise on a
   bank fit.** `Refinement.reflection_table()`, `write_reflection_table()` and
