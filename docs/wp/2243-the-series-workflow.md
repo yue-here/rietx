@@ -437,6 +437,82 @@ the prototype's (WP-2214 § How the maintainer reviews).
 
 ## Handover log
 
+### 2026-12-04 (2nd session) — Q11 built; task 8a's strip redrawn after Yue's answer (PR #2002)
+
+Yue answered task 8a and Q11 on the review page (§ Rulings, verbatim). The series
+coordinate is now any quantity: a person names it with its unit, pastes a column of values
+into the table in one step, and switches Trends and the Map together between the coordinate
+and the pattern number. A header temperature fills the coordinate only where the files'
+headers differ, which is GSAS-II's test; an isothermal series keeps the pattern number and
+the Patterns step says why. The strip is redrawn as two variants that keep a coordinate
+lane, switch it to the plotted value or Rwp, and open to every per-pattern number, and it
+stays legible and fast at 10 000 patterns. Nothing of the strip ships until Yue picks.
+
+*Done.* `GuiSession._header_coordinates` gated by GSAS-II's any-difference test
+(`HEADER_COORDINATES` names the quantities), `_header_note` → the setup's `header_withheld`
+(axis, value, rows, staged count) and the Patterns line `seriesrun.ts:withheldLine`.
+`pastedColumn` + `Series.svelte:pasteX` (all or nothing; a blank line inside clears its row;
+trailing blank lines dropped). `axisWord` keeps a multi-word name. Against moved to the frame
+(`Frame.svelte:seriesAgainst`), shared by Trends and the Map (`seriesmap.ts:rowLabel`,
+`axisTitle`). `docs/practice.md` § The series coordinate (GSAS-II from its 5.8.4 source,
+TOPAS from recall). Review page `2243-screenshots/task8a/README.md` rewritten for round 2;
+prototype and driver in the runner's scratch only.
+
+*Measured.* Strip redraw, script time in Chromium, median of 30 with the pointer moving:
+2000 patterns 0.6 ms closed and 1.0 ms open; 10 000 patterns 1.2 ms closed and 3.1 ms open
+(largest 4.1 ms), against 8.3 ms (largest 15 ms) drawing one dot per pattern. The envelope
+(min-max per pixel column for a line, any-in-column for a mark, the largest count for a
+count) is what keeps a lone failure visible at 18 patterns a pixel. The Map's title line with
+an Against control of its own carries 891 px of text in 655 px, so it follows Trends.
+Gates (arm64 macOS, worktree venv `[dev]` plus playwright 1.65.3, Python 3.12.10, node
+24.22.1, other runners' suites queued beside it through the suite lock). Fast selection
+before review fixes: 1 failed, 16986 passed, 468 skipped, 31 xfailed (689 s); the failure
+was `test_manual.py`'s page cap, since the GUI-guide paragraph this session added put
+`reference/gui-guide.md` at 50 431 characters over its 50 000 (paragraph withdrawn; the file
+then passed). After the review fixes: `test_gui_server.py` 208 passed, `test_gui_dist.py` and
+`test_manual.py` passed, vitest 1152 passed in 75 files, svelte-check 0 errors over 515
+files, ruff clean, CI's Vale step 0 errors (one `setpoint` spelling error of this session's,
+reworded), `tests.reader_output` unchanged. Added tests: the header test 0.86 s, the table
+test under 0.01 s, the browser paste-and-Against test in the GUI browser files' run: ten files (`test_gui_*_browser`, `test_watch_browser`, `test_compare_browser`), 147 passed.
+
+*Code review* (`/code-review high`, ten findings). Taken: a file added to a series already on
+the header's axis now fills at a shared value (the gate had left it bare and dropped the axis
+to numbers); an axis named for another quantity takes no header value (pre-existing, made
+likelier by "any quantity"); a value typed over a withheld file leaves the withheld set, so a
+later clear is not refilled; the Map reads typed coordinates under the default name as Trends
+does; the withheld line names its rows from the server's counts; trailing whitespace lines of
+a paste are dropped; a paste of unchanged values sends nothing; `LINE_GAP` carries its Chosen
+tag; the dist rebuilt. To Yue: Lines on a long series (Q6's 3 px gap drops every segment
+between dots under 11.6 px apart, so past about 85 patterns on a flat stretch Lines draws
+nothing), item 4 on the review page.
+
+*Generality* (`generality-review`, three items; the audit table untouched). `_header_coordinates`
+**holds**: withholding a one-value axis is kind 1; GSAS-II's test checked at
+`GSASIIseqGUI.py:92-99` (tier 2 for the withhold), but GSAS-II never makes a header value the
+default plot axis (`SelectXaxis`, Cancel gives the sequence number), so the fill itself rests
+on round 12's call 14. Named dissenter: a measured temperature logged on an isothermal hold
+(the D1B reader's `TEMP 298.377`) differs in its third decimal and fills. A filled value
+carries no mark of its source (round 1's option C, not picked). The judge also found
+`_audit.NOT_WALKED["gui"]`'s reason no longer covers what `gui/session.py` decides, as an
+earlier review did; left for whoever next walks `gui/`. `pastedColumn` **holds** (kind 1; the
+docstring now says trailing blanks are dropped). `rowLabel` **holds** (a display format; six
+significant figures collapse epoch-second timestamps, none on disk).
+
+*Settled by Claude.* B as Q11's default under GSAS-II practice (recorded in § Rulings). The
+Map takes no Against control of its own, measured above. A paste is refused whole rather
+than filled part way (Rule 4: refuse before any work). The GUI-guide paragraph withdrawn
+rather than the page split: the page sits at its cap and the WP's non-goal puts `/next`'s
+chapters at the swap.
+
+*For the record, found and left.* The Map's title line already overflows by about 2 px
+without any control (656.9 px of text in 655 px).
+
+Next: Yue's look at `2243-screenshots/task8a/README.md` § What to decide (strip A or B,
+lean A; "Warnings" for the count of a fit's warning- and error-level codes, lean yes; the
+strip's axis as the one home of the coordinate/pattern switch, lean yes once the strip
+ships; Lines on a long series; Q7's blank-frame lean). Task 8 then builds the chosen strip
+from the prototype's envelope drawing.
+
 - **2026-12-04** — ghostshift runner wp-2243 (r7 rulings), Q5-Q11 follow-ups and task 8a's
   workshop; PR #2002. Yue ruled Q5, Q6 and Q8 on 2026-12-03, and each is applied: the Trends
   values take the page's own plot colours, the Lines key stops each segment a small gap short
