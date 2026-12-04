@@ -1,6 +1,6 @@
 # WP-2243 — the series workflow at `/next`: patterns, first fit, run, results, with Trends and Map
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-04 — strip B built under Pattern, Trends and Map (task 8); Q6's gap on a long series and the switch's home drawn for the maintainer (PR #2002)
+Milestone: gui-overhaul · Status: 🔄 2026-12-04 — strip B built (task 8); round 3 built: Lines' gap shrinks on a long series (ruled), the coordinate switch on the strip's axis (settled under delegation) (PR #2002)
 Depends on: 2240 soft (the workflow frame R6 builds on); 2300 soft (what each pattern refines)
 Priority: P2 2026-11-23 — a feature the open milestone was opened for: R7, the rebuild's last piece before the swap
 
@@ -462,6 +462,39 @@ The piece closes when every task is ticked and the maintainer has looked at its 
 the prototype's (WP-2214 § How the maintainer reviews).
 
 ## Handover log
+
+### 2026-12-04 (4th session) — round 3 built: Lines' gap shrinks, the switch on the strip's axis (PR #2002)
+
+Yue answered round 3 ("2002: 1. shrink. 2. your call.", § Rulings). With Lines on, a
+segment now drops only where two markers touch, since its gap shrinks to a third of the
+room between them. The switch between coordinate and pattern number left Trends' title
+line for the strip's axis, a menu labelled Against that sets the strip, Trends and the Map
+together. The Map's canvas now names its row axis in its accessible name.
+
+*Done.* `seriestrends.ts:gappedSegment` (the shrink). `SeriesStrip.svelte`'s axis menu,
+present whenever there is an answer, its coordinate item disabled where Trends'
+`hasCoordinates` finds none, so the menu always says and sets what the graphs draw.
+`Frame.svelte` binds `seriesAgainst` on the strip; Trends reads it. The review page's head
+rewritten as round 3 built; the two-option Q6 pictures removed (in history at
+`edd349e5b`).
+
+*Measured.* Lines at 200 patterns: 397 of 398 segments drawn, light and dark. A browser
+test that hashed the Map's left-margin pixels could not repeat itself: two draws of one
+state hashed differently (likely the first frame drawn before the page font arrived; the
+Map had been remounted on every pass before). It now reads the canvas's accessible name.
+GATES-PLACEHOLDER
+
+*Code review* (`/code-review medium` on this round's diff, six findings, all taken). The
+menu used the strip's own coordinate test, which can disagree with Trends' and leave no
+control: it now uses Trends' test. An empty axis name falls back to "index" as Trends'
+control did. Two browser assertions wait instead of reading once. A comment and a
+docstring name the new writer. The Status line.
+
+*Settled by Claude.* The switch's home, under Yue's delegation (§ Rulings). A menu rather
+than a segmented control, since the strip's 120 px label column cannot hold "Cell voltage
+| Pattern" and the lead lane's label is already a menu.
+
+*Next:* task 10 once WP-2300 lands, and task 11.
 
 ### 2026-12-04 (3rd session) — strip B built under Pattern, Trends and Map (PR #2002)
 

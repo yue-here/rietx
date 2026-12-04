@@ -228,7 +228,7 @@ def _captions(page) -> list[str]:
 def test_trends_plots_the_ticked_values_and_a_point_selects_its_pattern(browser, gui):
     """Task 6: the Trends tab, shown only under Series, draws Rwp and the first
     phase's cell by default; a tick in Results adds a panel and × removes it;
-    Against switches the axis; a summary row's Plot shows Trends; a point
+    Against on the strip's axis switches Trends' axis; a summary row's Plot shows Trends; a point
     click selects its pattern on every view. Runs on the first test's run."""
     url, session = gui
     assert session.series_result()["result"]["entries"], "the run test above runs first"
@@ -619,11 +619,12 @@ def test_a_pasted_column_of_any_quantity_and_one_against_for_every_graph(browser
     # the switch is the strip's, so the Map is switched from under itself; its
     # canvas names the row axis, since the margin's pixels differ between two
     # draws of one state
-    canvas = page.locator(".mapgraph canvas").first
     for words, title in (("Pattern", "Pattern"), ("Cell voltage", "Cell voltage (V)")):
         _against(page, words)
-        assert page.get_by_role("button", name=f"Against: {words}", exact=True).is_visible()
-        assert canvas.get_attribute("aria-label").endswith(f", against {title}")
+        page.get_by_role("button", name=f"Against: {words}", exact=True).wait_for()
+        page.wait_for_function(
+            "t => document.querySelector('.mapgraph canvas')?.getAttribute('aria-label')"
+            ".endsWith(', against ' + t)", arg=title)
         _frames(page)
     assert not page.errors, page.errors
     page.close()

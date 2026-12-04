@@ -29,10 +29,11 @@
   import type { StatusReadout } from "./readout";
   import {
     axisPositions, axisText, columnMarks, columnMax, columnOf, DENSE_PX, drawerKeys, envelope, keyStep, laneOf,
-    laneSpan, leadChoices, markWord, positionAt, splitAxis, stripHasX, stripPoints, stripReadout, valueText,
+    laneSpan, leadChoices, markWord, positionAt, stripHasX, stripPoints, stripReadout, valueText,
     worstMark, type Lane,
   } from "./seriesstrip";
-  import type { Against, TrendsView } from "./seriestrends";
+  import { axisWord } from "./seriesrun";
+  import { hasCoordinates, type Against, type TrendsView } from "./seriestrends";
 
   let {
     trends = null,
@@ -392,7 +393,11 @@
 
   let axisAt = $state<MenuAt | null>(null);
   let axisButton: HTMLButtonElement | undefined = $state();
-  const hasX = $derived(stripHasX(pts));
+  /** the graphs' own test for a coordinate (Trends' `hasCoordinates`), so the
+   *  menu always says, and can change, what Trends and the Map draw */
+  const coords = $derived(answer ? hasCoordinates(answer) : false);
+  const shown = $derived<Against>(against === "x" && coords ? "x" : "n");
+  const axisName = $derived(axisWord(axis));
 
   function openAxis() {
     if (axisAt) return (axisAt = null);
@@ -401,8 +406,8 @@
   }
 
   const axisItems = $derived<MenuEntry[]>([
-    { id: "x", label: splitAxis(axis).name, radio: true, checked: along === "x" },
-    { id: "n", label: "Pattern", radio: true, checked: along === "n" },
+    { id: "x", label: axisName, radio: true, checked: shown === "x", disabled: !coords },
+    { id: "n", label: "Pattern", radio: true, checked: shown === "n" },
   ]);
 
   const unitOf = (L: Lane | null) => (L?.unit ? L.unit : "");
@@ -464,15 +469,11 @@
     </div>
     <div class="row axis">
       <span class="lab">
-        {#if hasX}
-          <button class="menu" bind:this={axisButton} aria-haspopup="menu" aria-expanded={!!axisAt}
-            aria-label="Against: {along === 'x' ? splitAxis(axis).name : 'Pattern'}"
-            title="What the series graphs are drawn against" onclick={openAxis}>{along === "x"
-            ? splitAxis(axis).name : "Pattern"}<svg class="caret" viewBox="0 0 12 12"
-            aria-hidden="true"><path d="M3 4.5l3 3 3-3" /></svg></button>
-        {:else}
-          <span class="muted">Pattern</span>
-        {/if}
+        <button class="menu" bind:this={axisButton} aria-haspopup="menu" aria-expanded={!!axisAt}
+          aria-label="Against: {shown === 'x' ? axisName : 'Pattern'}"
+          title="What the series graphs are drawn against" onclick={openAxis}>{shown === "x"
+          ? axisName : "Pattern"}<svg class="caret" viewBox="0 0 12 12"
+          aria-hidden="true"><path d="M3 4.5l3 3 3-3" /></svg></button>
       </span>
       <canvas bind:this={axisCv} aria-hidden="true"></canvas>
     </div>

@@ -223,7 +223,8 @@
    *  kept here so a tab switch keeps them */
   let seriesTrends = $state.raw<TrendsView | null>(null);
   /** what the series graphs' axis reads, the coordinate or the pattern
-   *  number: one choice for Trends and Map (WP-2243 Q11) */
+   *  number: one choice, written by the strip's axis menu and read by the
+   *  strip, Trends and the Map (WP-2243 Q11; its home settled in round 3) */
   let seriesAgainst = $state<Against>("x");
   /** the series strip's drawer and lead lane (WP-2243 task 8), kept here so
    *  a project switch is the only thing that resets them */
