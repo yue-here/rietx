@@ -820,9 +820,10 @@ what it costs here.
       because the ruling and its numbers cover only the last stage of a
       Pawley-mode fit. Measure both, then settle or bring them. Beside them:
       `_pawley_relayout` ignores `PawleyBlock.cross_groups` (pre-existing),
-      the indexing validation's cost with the re-solve is unmeasured, and
-      nothing reads whether the groups at the final answer match the ones
-      the re-solve ran under (generality judge, 2026-12-02).
+      and nothing reads whether the groups at the final answer match the
+      ones the re-solve ran under (generality judge, 2026-12-02). The
+      indexing validation's cost was measured on 2026-12-04 (handover entry):
+      no wall-clock change the load noise could not explain.
 - [ ] R11 as ruled: an S esd on the cone's face that the tangent's floor sets
       is reported absent, with a mark saying it cannot be reported. Detect it
       with one Jacobian at the answer, the floor lowered tenfold, in
@@ -861,6 +862,53 @@ what it costs here.
 - `docs/practice.md` § Structure-free fitting, § When a fit stops, § Peak-width limits.
 
 ## Handover log
+
+### 2026-12-04 — R10's branch merged with main and gated on the final tree, the full suite and the indexing acceptance included (R10 gate runner; PR #1973)
+
+PR #1973 was conflicting with main. This session merged main into it and ran every gate
+the earlier session had not run. No code changed beyond the merge. No golden or acceptance
+test failed. The re-solve fires inside the indexing validation, as the generality judge
+expected, and the indexing acceptance's wall clock did not move.
+
+**Done.**
+- Merged `origin/main` at `696ed72d4` as `51cfd1aa1`. The one conflict was
+  `docs/contracts/schema.md`, where main had added two more "Also in 0.63" notes (WP-2321's
+  PONKCS fields, WP-2249's volume caveats). Both sides were kept, R10's note last. The
+  schema version stays 0.63, because the file's rule is one number a release cycle and
+  0.63 is the open cycle's number.
+- The generators were re-run on the merged tree: `tests/test_gui_help.py` (the help-key
+  fixture), `docs/skill/make_api_index.py`, `rietx skill --install . --copy` and
+  `wp_index.py`. None changed a file.
+
+**Measured** (darwin/arm64, worktree `[dev]` venv, cpython 3.12, compiled tier on, at
+`51cfd1aa1`; every suite through `serial.py`).
+- Lint as CI runs it: ruff, `ruff format --check examples/tutorials`, Vale (0 errors; no
+  warning on the branch's one manual line), `skill_caps`, `skill_surface`, `audit_delta`,
+  `rulebook_limits` and `code_references --delta`, all clean.
+- Fast selection: 16 668 passed, 480 skipped, 31 xfailed, 1 failed, in 1361 s. The failure
+  was `test_events_aggregator.py::test_a_rerun_into_one_path_is_two_runs_with_their_own_durations`,
+  a wall-clock assertion that missed by 7 ms at a load average near 30. Its file passed alone,
+  12 of 12. It does not touch Pawley code.
+- Full suite: 17 646 passed, 491 skipped, 49 xfailed, 1 xpassed, 0 failed, in 2637 s. The
+  slow files the PR lists all passed in it: `test_large_cell_refinement` 18,
+  `test_acceptance_stephens` 5, `test_acceptance_acridine_ix` 8, `test_acceptance_fap` 5,
+  `test_stephens` 109, `test_pawley` 18, `test_pawley_beside_rietveld` 10,
+  `test_pawley_lattice_merge` 48, `test_extinction_gate` 21. `test_acceptance_indexing`
+  passed 43 and skipped 2 there, both skips its own guard for a search budget cut short
+  under load.
+- `test_acceptance_indexing.py` alone, against a snapshot of main at `696ed72d4` in the same
+  venv: main 45 passed in 787.6 s, the branch 45 passed in 789.6 s. The summed per-test time
+  was 1635 s on main and 1544 s on the branch. Single tests moved by 0.44-1.35× in both
+  directions, including tests where nothing re-solved, so that spread is load (main ran at a
+  load average of 14 falling to 2, the branch at 5 falling to 3).
+- A probe logged every `_pawley_relayout` answer during the branch's indexing run. A
+  validation fit's last stage asked 89 times and re-solved 19 times, moving 5 to 58
+  intensities each time. The re-solves fell in five tests: LaB₆ (7), the QARR tetragonal case
+  (4), two fluorapatite tests (4 and 3) and brucite (1). Every ranking assertion in those
+  tests held.
+
+**Next.** As in the 2026-12-03 entry: R11, R10's reach (less the indexing cost, now
+measured) and the joint re-solve.
 
 ### 2026-12-03 — R10 lands as ruled: a Pawley fit's last stage re-solves once on its answer's overlap groups; R11 and WP-2140's ruling recorded (R10 land runner; PR #1973)
 
