@@ -3037,7 +3037,7 @@ class GuiSession:
 
         **The lattice group, not a space group.**  The symbol is
         :func:`~rietx.indexing.workflow.structure_from_candidate`'s, quoted
-        rather than restated, so what is drawn is what the Le Bail validation
+        rather than restated, so what is drawn is what the Pawley validation
         was scored against: an absence-free group hides nothing, and a group
         carrying reflection conditions would excuse exactly the phantoms an
         oversized cell is caught by.
@@ -3051,7 +3051,7 @@ class GuiSession:
         **``absent`` is indices into these arrays, never positions** (WP-2329).
         The candidate check reports its absent lines in its own frame, about
         0.011° from these ticks on fluorapatite, so each is found by the
-        reflection it is (``LeBailValidation.predicted_but_absent_hkl``):
+        reflection it is (``PawleyValidation.predicted_but_absent_hkl``):
         the primary line's tick in that reflection's orbit
         (:func:`_absent_ticks`).  ``None`` where the candidate was never
         checked or its check recorded no hkl.
@@ -4556,7 +4556,7 @@ def _absent_ticks(candidate, symbol: str, hkl, line) -> list[int] | None:
 
     from ..crystallography.symmetry import reflection_orbits
 
-    check = candidate.lebail
+    check = candidate.pawley
     if check is None or check.predicted_but_absent_hkl is None:
         return None
     wanted: set[tuple[int, int, int]] = set()

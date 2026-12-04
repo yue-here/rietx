@@ -685,9 +685,14 @@ ruling.
       the rename. A2's prefit waits on Yue.)*
       *(2026-12-02, 6th session: A2's prefit moved to Pawley under the
       maintainer's ruling of 2026-12-02. Every site has now moved.)*
-- [ ] The rename (decision 3), in the change that makes Pawley the method,
+- [x] The rename (decision 3), in the change that makes Pawley the method,
       with old files opening through `schemas/migrate.py`, and the
-      reader-output approval before merge.
+      reader-output approval before merge. *(2026-12-04, 11th session: renamed to
+      Pawley under Yue's ruling of that date, with a Le Bail option on
+      `validate_by_pawley`. No project, history or GUI document stores these fields,
+      so `migrate.py` gains no read point. A saved `IndexingResult` reads its old keys
+      through a `mode="before"` validator on the schema, as `migrate.py` records for
+      `RefinementResult`. The reader-output step now runs per PR (WP-2238).)*
 - [x] Reopen the three tier-3 Pawley constants with the generality review
       if any site moves that a user reaches without asking for Pawley.
       *(2026-12-04: all three re-measured and kept. The floor holds; the

@@ -257,7 +257,7 @@ A class asserts absences, so intensity where it forbids one contradicts it; a cl
 A fit that raised refutes nothing, since a solver failure is no evidence about the absences.
 It leaves its class without a score (`screened` is `False`), and `EXTINCTION_SYMBOL_AMBIGUOUS` names the error.
 A testable position carrying intensity refutes a class whatever its ΔBIC.
-A single refuting position can still be an impurity line rather than a violated absence, so check it against the candidate's unmatched observed lines (`LeBailValidation.unmatched_observed_two_theta`) before dropping the class.
+A single refuting position can still be an impurity line rather than a violated absence, so check it against the candidate's unmatched observed lines (`PawleyValidation.unmatched_observed_two_theta`) before dropping the class.
 
 ## Declaring what the chemistry rules out
 

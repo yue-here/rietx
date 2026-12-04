@@ -56,7 +56,7 @@ lattice, so the small cell is the answer and the supercell is not a rival
 hypothesis about it.  What this exclusion genuinely gets wrong is the *weak*
 case — a partially-ordered superstructure whose superlattice reflections are
 non-zero but below the peak picker's detection floor.  That case is not lost,
-it moves: the whole-profile Le Bail validation (WP-1024's
+it moves: the whole-profile Pawley validation (WP-1024's
 ``predicted_but_absent``) asks the same question of the **pattern** rather than of
 the peak list, where a line an order below the detection threshold still shows,
 and ``discriminating_reflections`` says where to count longer.  Read a partner

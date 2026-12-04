@@ -392,7 +392,7 @@ def test_the_schema_version_moved_with_the_field():
     across a bank, the four sample widths becoming refinable there, and the
     γ-polynomial refusal; and an "Also in 0.63" line for the staged
     Lorentzian window tolerance recorded on ``StageResult``/``NodeAction``,
-    and another for WP-2329's ``LeBailValidation.predicted_but_absent_hkl``.
+    and another for WP-2329's ``PawleyValidation.predicted_but_absent_hkl``.
     The number is pinned rather than relaxed on purpose: what this asserts is
     that somebody *noticed*, and a test that accepted any version would assert
     nothing."""

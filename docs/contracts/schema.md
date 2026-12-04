@@ -982,3 +982,13 @@ was compiled again at that answer and solved once more.  Additive and
 defaulted to ``None``, the 0.25 → 0.26 rule; an older build refuses a record
 carrying the key.  The ``stage_end`` event carries it too, an additive field
 on an existing kind.  ``Refinement.fit`` and ``run_stage`` write it.
+
+Also in 0.63 (WP-2062, Yue's ruling of 2026-12-04): the indexer's cell check is
+named for the Pawley fit it runs.  ``LeBailValidation`` is ``PawleyValidation``,
+``CellCandidate.lebail`` is ``pawley``, and ``CandidateEvidence.lebail_status``
+and ``lebail_rwp`` are ``pawley_status`` and ``pawley_rwp``.  A record written
+before still loads: a ``mode="before"`` validator on ``CellCandidate`` and
+``CandidateEvidence`` reads each old key under its new name, and refuses a
+record carrying both.  ``PawleyValidation.mode`` keeps its default ``"lebail"``,
+so a record from before 0.60 still reads as the Le Bail fit it was.  An older
+build refuses a record carrying a new key.

@@ -340,7 +340,7 @@ beside the answer. Per candidate: every caveat with its
 `refuting`/`capping` **kind** (the split `confidence_caveats` alone withholds);
 the panel members that ranked, with values, beside `fom_undefined` — the
 figures that could not be computed, each *absent with its reason*, never
-silently zero; and the whole-profile numbers together — `lebail_rwp` and both
+silently zero; and the whole-profile numbers together — `pawley_rwp` and both
 detector counts, surfaced so a reader can see when a detector has failed (as
 it measurably did on magnetite's rival, whose Le Bail fit bought a negative
 background before the validation became Pawley — §7c's row), and never a
