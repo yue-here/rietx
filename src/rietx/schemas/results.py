@@ -28,6 +28,7 @@ from .pattern import (
     SigmaRule,
     _poisson_where_nonpositive,
 )
+from .structure import Phase
 
 
 # ----------------------------------------------------------------------
@@ -558,18 +559,31 @@ class PhaseQuantity(Base):
     fitted range (WP-1958): its scale is the value handed in, so a number read
     off it would be the caller's start.  Absent rather than zero, the rule its
     esd already followed; :attr:`QuantitativePhaseAnalysis.unmeasured_phases`
-    names it.
+    names it.  So is a phase fitted by Pawley (WP-2321), whose scale is fixed
+    and whose Z·M·V no structure gives.
     """
 
     name: str                                       # matches Phase.name / ticks key
     weight_fraction: float | None                   # W over the measured phases; None: unmeasured (WP-1958)
     weight_fraction_stderr: float | None = None     # σ(W); None if scale esds absent
+    #: the esd W takes from calibrated cell masses (PONKCS, WP-2321), which
+    #: ``weight_fraction_stderr`` leaves out: σ(c)/c propagated through
+    #: ZMV = c·V (``optimize.qpa.calibration_shares``).  Every measured phase of
+    #: a fit holding a calibrated phase carries one, since the constant reaches
+    #: each fraction through the sum; ``None`` where no calibrated phase is
+    #: measured or its calibration recorded no esd.
+    weight_fraction_calibration_stderr: float | None = None
     scale: float                                    # S (refined phases.{i}.scale)
     z: int | None = None                            # formula units per cell (display)
     molar_mass: float | None = None                 # M, g/mol per formula unit
     cell_mass: float                                # Z·M, g/mol per unit cell
     cell_volume: float                              # V, Å³
     zmv: float                                       # cell_mass · V
+    #: how a phase holding extracted intensities got its cell mass (PONKCS,
+    #: WP-2321): the calibration's own record, copied from
+    #: ``ExtractedIntensities.calibration`` by ``optimize.qpa.compute_qpa``.
+    #: ``None`` where the cell mass is summed from the atoms.
+    cell_mass_calibration: str | None = None
 
     # -- Brindley microabsorption (WP-0305); None unless the correction ran --
     weight_fraction_corrected: float | None = None  # W/τ, renormalised
@@ -688,6 +702,11 @@ class QuantitativePhaseAnalysis(Base):
     #: none.  The two read differently to a caller: widening the range helps
     #: only the second (#1103).
     unmeasured_held: list[str] = Field(default_factory=list)
+    #: the subset of ``unmeasured_phases`` left out because the phase is fitted
+    #: by Pawley (``Phase.intensities``, WP-2321): its intensities are refined
+    #: per reflection, so it has no Z·M·V from a structure, and the other
+    #: fractions are relative among the phases fitted from one.
+    structure_free_phases: list[str] = Field(default_factory=list)
 
     # Brindley microabsorption: the mixture-level record when the correction
     # ran, or the reason it was skipped when radii were supplied but the
@@ -960,6 +979,43 @@ class CellVolume(Base):
     volume: float                     # Å³
     stderr: float | None = None
     stderr_diagonal: float | None = None
+
+
+class CellMassCalibration(Base):
+    """A PONKCS calibration of an hkl phase's cell mass (WP-2321).
+
+    Returned by :meth:`rietx.Refinement.calibrate_cell_mass` from a fit of a
+    mixture holding the unknown phase (``phase``, its intensities held
+    extracted) and a standard of known structure (``standard``) at weighed
+    fractions whose ratio is ``weight_ratio`` = W_α/W_s.  ``cell_mass`` is
+    Scarlett & Madsen's (2006) eq. 9, (ZM)_α = (W_α/W_s)·(S_s/S_α)·(ZMV)_s/V_α,
+    from the fit's ``scale`` (S_α), ``scale_standard`` (S_s), ``zmv_standard``
+    ((ZMV)_s, the standard's cell mass from its atoms times its refined cell
+    volume) and ``cell_volume`` (V_α).
+
+    ``stderr`` goes through the whole covariance of the fit (J·Cov·Jᵀ over the
+    two scales, both cells and the standard's occupancies), so the scales'
+    correlation with each other and with the cells reaches it.  It is the
+    fit's precision alone: the weighing is an input, and its error is not in
+    it.  ``None`` when the fit estimated no covariance or a source of the
+    constant measured nothing.
+
+    ``calibrated_phase`` is the unknown phase with the constant written into
+    its table, ready to fit beside other phases in a mixture of unknown
+    composition, where its weight fraction is then measured.  The constant
+    has no physical meaning and belongs to that table.
+    """
+
+    phase: str
+    standard: str
+    weight_ratio: float
+    cell_mass: float
+    stderr: float | None = None
+    scale: float
+    scale_standard: float
+    zmv_standard: float
+    cell_volume: float
+    calibrated_phase: Phase
 
 
 class DistortionTotal(Base):
@@ -1315,12 +1371,25 @@ class StageResult(Base):
     #: can move, and this refit is what bounds a movement past them; the
     #: record's ``window_loss``, cost and iterations are then the second
     #: solve's answer, the first solve's starting cost and both solves'
-    #: iterations.  ``None`` where no refit ran: the first loss was within the
-    #: tolerance (``window_loss`` says by how much), the stage declared its own
+    #: iterations.  ``None`` where no window refit ran (a Pawley regroup
+    #: alone re-solves with this ``None`` and ``pawley_regrouped`` set): the
+    #: first loss was within the tolerance (``window_loss`` says by how much), the stage declared its own
     #: ``window_slack_deg``, it stopped on a non-finite model, or it ran in a
     #: joint fit, whose runner does not refit.  Writers: ``Refinement``'s two
     #: stage runners.
     window_refit_loss: float | None = None
+    #: the Pawley intensities (one per reflection, or per set of reflections the
+    #: lattice forces to coincide) whose overlap group or on-data flag this
+    #: stage's first solve changed, where the stage was compiled again at that
+    #: answer and solved once more from it (WP-2317).  The equal-split
+    #: restraint is grouped by the peaks where the stage compiles, and a stage
+    #: that moves or reshapes the peaks otherwise ends under groups for peaks it
+    #: no longer draws.  The record then reads as ``window_refit_loss``'s does,
+    #: and one re-solve serves both, so both can be set.
+    #: ``None`` where no such refit ran: another mode, no column moved, a
+    #: stage a later one follows (the next compile regroups), a non-finite
+    #: stop, or a joint fit.  Writers: ``Refinement``'s two stage runners.
+    pawley_regrouped: int | None = None
     #: the Le Bail cycles this stage's partitions ran, in order: before the
     #: solve, then after it, a Newton iteration of a settled partition counting
     #: as one (WP-2316).  A stage the

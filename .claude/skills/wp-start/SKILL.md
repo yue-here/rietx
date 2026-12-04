@@ -273,7 +273,9 @@ Run the session-start ritual. The SessionStart hook's report
    § Rules, 1). A WP filed before 2026-10-19 that plans one has no tier line
    in its Context; write the template's line there first (`docs/wp/TEMPLATE.md`,
    "The tier of each rule this WP adds"). Do not pause for the maintainer.
-   The judge still decides at handover (`/wp-handover` step 7).
+   The judge still decides at handover (`/wp-handover` step 7). Any other
+   call the item raises goes through the decision funnel in `docs/rulings.md`,
+   which lists his standing rulings and the triggers this project adds.
 
    Say the trigger out loud too, because `/wp-handover` is missed by drifting
    past it rather than by deciding against it. Run it when **any** of these

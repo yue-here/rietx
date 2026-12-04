@@ -97,7 +97,6 @@
   /* the group's shape is next.css's; the bar's label reads secondary */
   .vg {
     color: var(--muted);
-    font-size: var(--text-sm);
   }
 
   .go {
@@ -109,7 +108,6 @@
 
   .stat {
     color: var(--muted);
-    font-size: var(--text-sm);
   }
 
   /* each number's slot as wide as its widest value, so a run landing moves nothing */
@@ -131,7 +129,6 @@
   .judge {
     width: 11ch;
     color: var(--bad);
-    font-size: var(--text-sm);
   }
 
   /* as wide as "99 pending", so the first edit grows nothing */
@@ -140,7 +137,6 @@
     min-height: 1lh;
     text-align: right;
     color: var(--muted);
-    font-size: var(--text-sm);
   }
 
   .pending.bad {

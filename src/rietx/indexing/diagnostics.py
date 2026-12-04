@@ -730,7 +730,8 @@ BRAGG_BRENTANO_CELL_PPM = 85.0
 #: duplicating the text would let the two copies disagree.
 _PER_CANDIDATE_CODES = ("INDEX_GEOMETRIC_AMBIGUITY", "INDEX_BRAVAIS_AMBIGUOUS",
                         "INDEX_PREDICTED_BUT_ABSENT", "INDEX_IMPURITY_LINES",
-                        "INDEX_VOLUME_UNPHYSICAL", "INDEX_SUPERCELL_REFUTED")
+                        "INDEX_VOLUME_TOO_SMALL", "INDEX_VOLUME_TOO_LARGE",
+                        "INDEX_SUPERCELL_REFUTED")
 
 
 def candidate_diagnostics(cand) -> list[Diagnostic]:
@@ -792,7 +793,7 @@ def candidate_diagnostics(cand) -> list[Diagnostic]:
             in_window = lebail.predicted_but_absent_uncancellable_in_window or 0
             outside = (lebail.predicted_but_absent_uncancellable or 0) - in_window
         else:
-            in_window = lebail.predicted_but_absent
+            in_window = lebail.predicted_but_absent or 0
     if in_window > 0 or outside > 0:
         tt = lebail.predicted_but_absent_two_theta
         if lebail.absent_source == "line_screen":
@@ -865,15 +866,30 @@ def candidate_diagnostics(cand) -> list[Diagnostic]:
                         "phase and index the remainder. If most of the "
                         "pattern is unmatched, treat the cell as wrong.")))
 
-    if "volume_unphysical" in cand.confidence_caveats:
+    if "volume_too_small" in cand.confidence_caveats:
+        from .engines import DEFAULT_MIN_VOLUME
         out.append(Diagnostic(
-            level="warning", code="INDEX_VOLUME_UNPHYSICAL",
-            message=(f"The cell volume {cand.volume:.1f} Å³ is below a single "
-                     "atom's exclusion volume or clear of Smith's (1977) "
-                     "envelope for the number of lines observed."),
+            level="warning", code="INDEX_VOLUME_TOO_SMALL",
+            message=(f"The cell volume {cand.volume:.1f} Å³ is below "
+                     f"{DEFAULT_MIN_VOLUME:g} Å³, the floor a search keeps by "
+                     "default."),
             where=where,
-            suggestion=("Narrow max_volume to the envelope assess_peak_list "
-                        "supplied, or measure more lines.")))
+            suggestion=("Check the wavelength, since a wrong one scales every "
+                        "volume by its cube. A high-pressure phase can have a "
+                        "cell this small.")))
+    if "volume_too_large" in cand.confidence_caveats:
+        from .quality import VOLUME_ENVELOPE_SLACK
+        out.append(Diagnostic(
+            level="warning", code="INDEX_VOLUME_TOO_LARGE",
+            message=(f"The cell volume {cand.volume:.1f} Å³ is over "
+                     f"{VOLUME_ENVELOPE_SLACK:g} times Smith's (1977) estimate "
+                     "for the lines observed, so the cell predicts more lines "
+                     "than the pattern shows."),
+            where=where,
+            suggestion=("Check the peak list for weak lines the picker "
+                        "missed, since each one raises the estimate. Otherwise narrow "
+                        "max_volume to the envelope assess_peak_list supplied, "
+                        "which drops this cell, or measure more lines.")))
     return out
 
 
@@ -1070,7 +1086,7 @@ def extinction_class_diagnostics(cand) -> list[Diagnostic]:
             suggestion=("Check those 2θ positions against IndexingResult's "
                         "unmatched_observed for an impurity line before you "
                         "drop the class. Declare an excess about a degree wide "
-                        "as a HumpComponent in the Le Bail pre-fit.")))
+                        "as a HumpComponent in a Pawley pre-fit.")))
     if cand.n_absent and cand.n_testable == 0:
         out.append(Diagnostic(
             level="info", code="EXTINCTION_SYMBOL_AMBIGUOUS",
@@ -1117,7 +1133,7 @@ def extinction_diagnostics(screen, fit_errors=None) -> list[Diagnostic]:
         net = screen.reference_rwp_net
         perfect = screen.perfect_fit_rwp_net
         prefit = ("" if screen.prefit_rwp is None else
-                  f" (after a cell-free Le Bail prefit at Rwp "
+                  f" (after a cell-free Pawley prefit at Rwp "
                   f"{screen.prefit_rwp:.3f})")
         # which of the two failed, by arithmetic on the screen's own numbers:
         # a fit leaving only the noise reads √(N/(N+S)), past the bound when
@@ -1151,9 +1167,10 @@ def extinction_diagnostics(screen, fit_errors=None) -> list[Diagnostic]:
                      "abstains" + which),
             where=[f"{screen.system} {screen.centring}, cell "
                    f"{_cell_str(screen.cell)}"],
-            suggestion=("any of these, in no order: the cell (a few tenths of a "
-                        "per cent off at synchrotron resolution is outside the "
-                        "basin a Le Bail can refine it from; re-index it from a "
+            suggestion=("any of these, in no order: the cell (at synchrotron "
+                        "resolution, about 1 % off is outside the basin the "
+                        "cell-free Pawley fit can refine it from, and a few tenths "
+                        "of a per cent with refine_cell=False; re-index it from a "
                         "better start), a phase the reference does not model, "
                         "weak data (counting longer helps; re-indexing does "
                         "not), the range, the wavelength, the width law")))

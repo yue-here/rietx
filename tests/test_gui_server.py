@@ -2731,8 +2731,11 @@ def test_a_bulk_glob_is_one_round_trip_and_one_history_node(blank, tmp_path,
     assert status == 200 and payload["changed"]["vary"]["instrument.profile.*"] == freed
     assert len(project.history) == before + 3
 
-    # a glob nobody matches is not an error: it changed nothing, and says so
-    status, payload = client.patch("/api/params", {"vary": {"nothing.at.*": True}})
+    # a glob nobody matches is not an error: it changed nothing, and says so.
+    # The verb's warning (WP-2303) reaches only the server's stderr until the
+    # GUI's message channel carries it, that WP's open task
+    with pytest.warns(UserWarning, match=r"'nothing\.at\.\*'"):
+        status, payload = client.patch("/api/params", {"vary": {"nothing.at.*": True}})
     assert status == 200 and payload["changed"]["vary"]["nothing.at.*"] == []
     assert len(project.history) == before + 4   # …but it is still a recorded move
 
@@ -5492,6 +5495,104 @@ def test_a_refused_params_patch_applies_none_of_its_arms(blank, tmp_path,
         "values": {"phases.0.cell.a": 4.17}, "vary": {"phases.0.cell.a": True}})
     assert status == 200, payload
     assert len(project.history) == before[1] + 2
+
+
+def _diagonal_atom(client) -> None:
+    """Add X1 at (0.3, 0.3, 0.3), Pm-3m's 8g, which moves only along [1 1 1]."""
+    structure = client.get("/api/structure")[1]["structure"]
+    structure["phases"][0]["atoms"].append(
+        {"label": "X1", "species": "B", "x": {"value": 0.3},
+         "y": {"value": 0.3}, "z": {"value": 0.3}})
+    assert client.patch("/api/structure", {"structure": structure})[0] == 200
+
+
+def test_a_refused_position_refuses_the_whole_params_patch(blank, tmp_path,
+                                                           pattern_file):
+    """The Parameters Apply's positions ride in the PATCH (WP-2248).
+
+    The panel used to send the PATCH, then one ``POST /api/structure/position``
+    per moved atom, so a position the site could not reach was refused after
+    the values had landed: a node in the history the user did not get whole.
+    As an arm it is rehearsed with the rest, so nothing lands.
+    """
+    session, client = blank
+    project = _open(session, tmp_path / "positions.rex", pattern_file)
+    _diagonal_atom(client)
+    before = _untouched(project)
+
+    # x alone leaves the [1 1 1] line: the site's sentence, naming the atom
+    status, payload = client.patch("/api/params", {
+        "values": {"phases.0.atoms.1.biso": 0.77},
+        "vary": {"phases.0.cell.a": True},
+        "positions": {"phases.0.atoms.2": [0.31, 0.3, 0.3]}})
+    assert status == 400, payload
+    assert payload["error"]["code"] == "MODEL_REFUSED"
+    assert "phases.0.atoms.2 moves only along [1 1 1]" in payload["error"]["message"]
+    assert payload["error"]["details"][0] == {
+        "arm": "positions", "where": ["phases.0.atoms.2", "xyz"]}
+    assert _untouched(project) == before
+
+    # an atom that is not there is a 404 pinned on the key, a short list a 400
+    status, payload = client.patch("/api/params", {
+        "values": {"phases.0.atoms.1.biso": 0.77},
+        "positions": {"phases.0.atoms.9": [0.1, 0.1, 0.1]}})
+    assert status == 404, payload
+    assert payload["error"]["where"] == ["phases.0.atoms.9"]
+    assert client.patch("/api/params", {
+        "positions": {"phases.0.atoms.2": [0.31, 0.31]}})[0] == 400
+    assert client.patch("/api/params", {"positions": [0.31, 0.31, 0.31]})[0] == 400
+    assert _untouched(project) == before
+
+
+def test_positions_land_as_one_node_after_the_values(blank, tmp_path, pattern_file):
+    """Every atom that moves is one ``set_value`` node, between the values'
+    node and the vary flags', which is the order the two requests had; an atom
+    retyped where it is moves nothing and records nothing (WP-2248)."""
+    session, client = blank
+    project = _open(session, tmp_path / "moved.rex", pattern_file)
+    _diagonal_atom(client)
+    n = len(project.history)
+
+    status, out = client.patch("/api/params", {
+        "values": {"phases.0.atoms.1.biso": 0.77},
+        "vary": {"phases.0.cell.a": True},
+        "positions": {"phases.0.atoms.1": [0.21, 0.5, 0.5],
+                      "phases.0.atoms.2": [0.31, 0.31, 0.31],
+                      "phases.0.atoms.0": [0.0, 0.0, 0.0]}})
+    assert status == 200, out
+    assert set(out["changed"]["positions"]) == {"phases.0.atoms.1", "phases.0.atoms.2"}
+    assert set(out["changed"]["positions"]["phases.0.atoms.2"]) == {
+        "phases.0.atoms.2.dof.0"}
+    assert len(project.history) == n + 3
+    kinds = [node.action.kind
+             for node in project.history.lineage(project.refinement._head_id)[-3:]]
+    assert kinds == ["set_value", "set_value", "set_vary"]
+
+    structure = client.get("/api/structure")[1]
+    assert _atom(structure, 1) == pytest.approx([0.21, 0.5, 0.5], abs=1e-12)
+    assert _atom(structure, 2) == pytest.approx([0.31, 0.31, 0.31], abs=1e-12)
+    rows = {r["path"]: r for r in client.get("/api/params")[1]["parameters"]}
+    assert rows["phases.0.atoms.1.biso"]["value"] == 0.77
+    assert rows["phases.0.atoms.2.dof.0"]["value"] == 0.0   # re-anchored
+
+    # a position retyped where it is: no node
+    n = len(project.history)
+    status, out = client.patch("/api/params", {
+        "positions": {"phases.0.atoms.2": [0.31, 0.31, 0.31]}})
+    assert status == 200 and out["changed"]["positions"] == {}
+    assert len(project.history) == n
+
+    # an axis nobody typed is null: the atom's own where the values arm left
+    # it, so a value moving X1 along [1 1 1] carries y and z with it, where
+    # the client's older copy (0.31) would have been refused as off the line
+    status, out = client.patch("/api/params", {
+        "values": {"phases.0.atoms.2.dof.0": 0.01},
+        "positions": {"phases.0.atoms.2": [0.32, None, None]}})
+    assert status == 200, out
+    assert out["changed"]["positions"] == {}
+    assert len(project.history) == n + 1
+    assert _atom(client.get("/api/structure")[1], 2) == pytest.approx(
+        [0.32, 0.32, 0.32], abs=1e-12)
 
 
 def test_a_refused_settings_patch_changes_no_setting(blank, tmp_path,
