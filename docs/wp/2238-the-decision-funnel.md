@@ -1,6 +1,6 @@
 # WP-2238 — The decision funnel: fewer calls reach the maintainer, and each ruling is reused
 
-Milestone: unscheduled · Status: 🔄 2026-12-04 — parts 2, 5 and 6 built (PR #2009); waits on Yue: the checker-disagreement rule and part 5's global clause; parts 3-4 not built
+Milestone: unscheduled · Status: 🔄 2026-12-04 — parts 2, 5 and 6 built (PR #2009); the checker-disagreement rule ruled; waits on Yue: part 5's global clause; parts 3-4 not built
 Track: The repo's own process
 Depends on: 2009 soft (owns the rulebook cleanup this plan feeds)
 Priority: P2 2026-11-21 — the maintainer's attention is the scarcest resource in the workflow, and 11 settled calls were reversed in three weeks
@@ -77,7 +77,8 @@ Each part names its prose cost. "Step-only" means read only by the step that nee
    approval) still go to him, in a batch, as before-and-after output. One checked call in
    ten goes to him at random, so the reversal log keeps a sample. Deletion stays a
    trigger. *Prose:* the global instructions' consent-line clause is replaced (net
-   shrink); the checker's prompt is step-only.
+   shrink); the checker's prompt is step-only. *As ruled, 2026-12-04:* a disagreement
+   is settled by the checker's reason (handover log, "2026-12-04, ruling").
 2. **A rulings register.** `docs/rulings.md`, one self-contained line a ruling: date, his
    words, area, scope (which sibling cases it covers), link. Written when he rules,
    backfilled once from the ~270 markers in docs and the memory rulings. A test requires
@@ -244,7 +245,7 @@ The same reading covers the other tier-3 rows dated by a delegation
 - [x] The consent-line replacement (part 1): the paste text. The checker was a dispatch prompt (§ The first blind check) until part 5 saved it as `decision-check` (2026-12-04).
 - [x] Settled calls record the options weighed (part 5): the `decision-check` agent and `docs/rulings.md` step 3.
 - [ ] Part 5's clause in the global instructions: paste text to the maintainer (another repo).
-- [ ] What a checker's disagreement does: to the maintainer, or the checker's pick taken (his question, 2026-12-04).
+- [x] What a checker's disagreement does: ruled 2026-12-04, "by reason". `docs/rulings.md` step 3 and `decision-check.md` carry it.
 - [x] The register (part 2): `docs/rulings.md`, its triggers moved from memory, the standing rulings backfilled, and a test that each quote is at its source.
 - [ ] Rule 1's one-word replacement (part 3).
 - [ ] The queue token (part 4), after measuring why the five went stale.
@@ -261,6 +262,17 @@ week fall; the share answered without a request for background rises; the revers
 the audit sample stays under the pre-change rate; no wait is stale (a test).
 
 ## Handover log
+
+- **2026-12-04, ruling** — The maintainer answered question 1 of the PR #2009 entry
+  below. Asked whether a checker's disagreement comes to him or the checker's pick is
+  taken, he answered "by reason". The checker's reason decides. A fact the author
+  missed, such as a stale premise, a ruling or a trigger, makes the author adopt the
+  checker's pick and record both picks. Picks that differ only in judgement go to him.
+  The answer was given to the ghostshift lead's session and is recorded here first.
+  `docs/rulings.md` carries it in funnel step 3 and as a standing ruling under
+  § Process. `.claude/agents/decision-check.md` tells the checker how its reason is
+  used, and its report now says whether the crux is a fact or a judgement. Question 2,
+  part 5's global clause, still waits on him.
 
 - **2026-12-04** — A settled call now gets a checker with a fixed brief. The agent
   `decision-check` sees each call's evidence and options without the author's pick. It
