@@ -325,6 +325,7 @@
   "diagnostics:VARIABLE_NOT_FREED",
   "diagnostics:WARM_REFIT_REJECTED",
   "diagnostics:WAVELENGTH_CALIBRATION",
+  "diagnostics:WAVELENGTH_NOT_FREED",
   "diagnostics:XRDML_ATTENUATOR_APPLIED",
   "diagnostics:XYDATA_INTER_APPLIED",
   "indexing_caveats:bravais_ambiguous",
