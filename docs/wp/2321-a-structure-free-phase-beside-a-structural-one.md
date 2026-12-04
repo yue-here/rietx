@@ -1,6 +1,6 @@
 # WP-2321 — a structure-free phase beside a structural one, and its weight fraction
 
-Milestone: unscheduled · Status: 🔄 2026-12-02 — tasks 4-5 merged (#1948); PONKCS (task 7) lands by #1969 (replaces #1950), acceptance 2's TOPAS clause open; the GUI display next
+Milestone: unscheduled · Status: 🔄 2026-12-04 — PONKCS landed (#1969); acceptance 2's TOPAS clause open, its fluorite excess traced to fluorite's Biso (#2012), a protocol ruling waits; the GUI display next
 Track: Candidates — named on a use case, not yet on a measurement
 Depends on: 2108 (shipped: declared peaks with formula centres, the route the first task measures); 2062 soft (which structure-free method rietx runs where it chooses one)
 Priority: P3 2026-11-30 — declared peaks cover the case WP-2108 measured, and no user has reported reaching their limits
@@ -358,6 +358,121 @@ keyed by index, which a reordered phase silently breaks).
   structure-free default), WP-0304 (Hill-Howard QPA).
 
 ## Handover log
+
+- **2026-12-04 (ghostshift runner; PR #2012, measurement and diagnosis only)** —
+  The fluorite excess that keeps PONKCS corundum outside TOPAS's ±0.35 wt % band
+  is no code defect. It sits in fluorite's displacement parameters, which the
+  round-robin protocol refines on every mixture. There they land 0.03-0.20 Å²
+  above the value fluorite's own pure pattern gives, and fluorite's scale rises
+  with them. So rietx reads fluorite 1-5 % high against zincite, where TOPAS's 1e
+  fit reads it 0.1 % low. Holding zincite's and fluorite's Biso at their
+  pure-phase values brings corundum inside ±0.35 on seven of eight mixtures
+  instead of four. 1h stays outside at −0.52 ± 0.34 wt %, and the paper's Fig. 4
+  has no 1h point for any phase. That hold would move acceptance numbers, so it is
+  not landed: it waits for the maintainer's ruling below. Peak windows,
+  background terms, surface roughness, the Brindley correction and anisotropic
+  strain are ruled out by measurement. Why the mixtures raise fluorite's Biso is
+  not established.
+
+  *Correction to the 2026-12-02 entries.* Fluorite does not read high in the
+  all-Rietveld arm. Its bias there is −0.52 to +0.39 wt % with dispersion on,
+  while zincite reads 0.6-1.4 low on 1c-1h and corundum 0.8-1.2 high on 1d-1h.
+  What reads high in both arms is fluorite **against zincite**. PONKCS pins
+  corundum to zincite through the calibration, so there the ratio's excess lands
+  on fluorite.
+
+  *Measured* (darwin/arm64, `[dev]` venv, numpy, a machine shared with other
+  sessions). `docs/wp/2321-probe/RESULTS.md` has every table, and
+  `fluorite_bias.py` beside it reproduces each one. **CPD sample 1 is development
+  data.** The comparison quantity is `fl/zn`: fluorite's weight fraction over
+  zincite's, divided by the weighed ratio. It needs no corundum, so TOPAS's
+  Table I gives it. TOPAS on 1e (Scarlett & Madsen 2006, Table I): 0.9986.
+  KoalaRiet, the organisers' fit on their own data (Madsen et al. 2001, Table 1):
+  1.004-1.011 on 1d-1h. rietx under the suite's protocol: 1.016-1.048 on 1d-1h,
+  mean 1.028, and 1.028 on 1e. Each lever below is one change to that protocol,
+  given as the mean over 1d-1h, where all three phases are 13 wt % or more:
+
+  | Change | mean `fl/zn` |
+  |---|---|
+  | none | 1.028 |
+  | fluorite's Biso held at its pure-phase value (Ca 0.529, F 0.726 Å²) | 1.008 |
+  | every Biso held at its phase's pure-phase value | 1.009 |
+  | corundum's and zincite's held, fluorite's free | 1.029 |
+  | fluorite scattering as Ca²⁺ and F⁻ | 1.013 |
+  | Zn f′ = −1.612 (ITC, recalled; rietx's table gives −1.546) | 1.023 |
+  | any one of the eight changes ruled out below | 1.026-1.029 |
+
+  Pure-phase Biso, same instrument and plan: corundum Al 0.314(36), O 0.202(57);
+  zincite Zn 0.615(28), O 0.441(116); fluorite Ca 0.529(49), F 0.726(86) Å².
+  The 1d-1h mixtures refine fluorite's Ca to 0.61-0.73 and F to 0.76-0.87, above the
+  pure value every time. Ca sits 1.3-2.2 times the mixture fit's own esd above
+  it, F 0.3-1.0 times. Zincite's
+  Zn stays at 0.62-0.63. With the other two phases' Biso held, fluorite's still
+  refines to the same 0.61-0.73, so the shift is fluorite's own.
+
+  PONKCS corundum, measured − weighed, wt % (esd from the scales):
+
+  | Protocol | 1a | 1b | 1c | 1d | 1e | 1f | 1g | 1h | inside ±0.35 |
+  |---|---|---|---|---|---|---|---|---|---|
+  | as in the test | +0.27 (0.31) | −0.56 (0.25) | −0.02 (0.33) | +0.19 (0.32) | −0.36 (0.34) | −0.42 (0.32) | −0.30 (0.30) | −0.66 (0.37) | 4 of 8 |
+  | zincite's and fluorite's Biso held at pure-phase values | +0.27 (0.31) | −0.32 (0.16) | −0.04 (0.32) | +0.27 (0.32) | −0.23 (0.29) | −0.30 (0.31) | −0.20 (0.28) | −0.52 (0.34) | 7 of 8 |
+
+  Fluorite and zincite under the hold, and the two single-lever arms (fluorite's
+  Biso alone: 6 of 8; ionic fluorite: 6 of 8), are in `RESULTS.md`. Every phase
+  stays inside the participants' spread in every arm.
+
+  *Ruled out*, by what each moved `fl/zn` on 1d-1h. Closing-stage
+  windows dropping 1e-5 of each peak instead of 1e-3, twelve background terms
+  instead of six, refined Suortti roughness (it returns to the identity), a true
+  Voigt shape, a 20-150° range, polarisation K = 0.5 instead of the
+  monochromator's 0.556, and Stephens strain on zincite or on fluorite (both
+  blocks refine to near zero): each leaves the mean between 1.026 and 1.029. The
+  Brindley correction at the CPD's particle sizes (28, 1.4 and 3.6 µm) puts
+  fluorite 1.8-3.4 wt % *higher* on 1d-1h, the wrong way. That is the
+  overcorrection Madsen et al. (2001, § 6.4) report.
+
+  *Decision for the maintainer.* **The decision:** whether the PONKCS acceptance
+  test holds zincite's and fluorite's Biso at the values their pure-phase
+  patterns give. It goes to you because it moves an acceptance number (the
+  runner brief's rule) and rests on a protocol choice no source here settles.
+  **Why it matters:** the test refines every Biso, as the round-robin suite
+  does. A displacement parameter and the phase's scale trade against each other,
+  since both set how much intensity the phase draws at high angle. On the
+  mixtures fluorite's Biso drifts up, so its fraction drifts up by 0.1-0.5 wt %
+  and corundum's down. A user running PONKCS on a similar mixture would see the
+  calibrated phase off by up to 0.7 wt %, against an esd near 0.3. Moderate.
+  **Aim:** an acceptance row that says whether rietx's PONKCS matches TOPAS's
+  on the data the method was published on, for the developers deciding whether
+  it is done. **Options.** (a) Do nothing: the clause stays open with this diagnosis, and no
+  number moves. (b) Hold the two phases' Biso in the acceptance test at the
+  pure-phase values: corundum inside ±0.35 on 7 of 8 (measured above), the clause
+  still unmet on 1h, and the docstring's PONKCS figures re-measured. Reversible.
+  Dropped: holding at literature values (no checked source for CaF₂ or ZnO here).
+  **Practice:** Madsen et al. (2001) and Scarlett et al. (2002) report what
+  participants did and warn against unrealistic or unsupported thermal
+  parameters; neither gives a rule for QPA. Scarlett & Madsen (2006) do not state
+  whether TOPAS refined them. Searched: those three papers in the corpus; other
+  sources not checked. **Recommendation, a lean: (a).** The crux is whether the
+  hold corrects an error or relocates it. Fluorite's Biso moves only in the
+  mixtures, for a reason not found, so whatever moves it is still in the model
+  under the hold; the hold places its effect somewhere the weighing likes. It was
+  also chosen after its numbers on development data were seen (DESIGN-RULES
+  Rule 2). (b) loses there. Finding the cause of the shift, and a correction for
+  it that brings fluorite's Biso back to its pure value, would flip this to (b)
+  or better.
+
+  *Review* (`/code-review high --fix`): six fixes taken, to quoted ranges and to
+  the probe's handling of a missing esd. `RESULTS.md` now gives `fl/zn`'s esd,
+  0.014-0.021 per mixture from the diagonal alone. One finding declined: the
+  `range20` arm rebuilds the pattern without σ, harmless here because the `.prn`
+  files carry none. The suite was not run, since the branch changes files under
+  `docs/wp/` only.
+
+  Next: (1) the ruling above. (2) If (b), one PR changes the PONKCS acceptance
+  test and its docstring and re-measures all eight mixtures. (3) Either way, what
+  moves fluorite's Biso in a mixture is the open question: overlap with the other
+  phases' peaks, or an angle-dependent absorption effect Brindley's model lacks.
+  (4) The GUI display of a per-phase mode is unchanged.
 
 - **2026-12-02 (latest; ghostshift runner; PR #1969, replaces #1950)** —
   PONKCS reaches main by this PR. #1950 was stacked on #1948's branch,
