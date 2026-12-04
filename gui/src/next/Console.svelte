@@ -5,8 +5,8 @@
    * DESIGN.md's console story: what the GUI does is printed as the call a script
    * would have made, so the log doubles as a session transcript a user can
    * paste. Each entry is one action: a timestamp, its calls behind `>>>` (each
-   * further call behind `...`), and what came back, muted. Comments are italic,
-   * and string literals take `--code-string`. A run's engine events fold into
+   * further call behind `...`), and what came back, muted. Comments and string
+   * literals take the Text tab's code colours (WP-2252). A run's engine events fold into
    * one muted line under the call that started it, closed by default (the
    * maintainer's ruling of 2026-11-21); a click lists them. Every field of an
    * event's open `data` dict is rendered, so a field added to a kind shows up
@@ -176,7 +176,8 @@
 
   .log {
     padding: var(--s1) 10px 8px;
-    font: var(--mono);
+    /* app.css's `--mono`, at the words' size (WP-2252) */
+    font: var(--text) / 1.5 var(--mono-family);
     color: var(--fg);
   }
 
@@ -204,10 +205,10 @@
     color: var(--muted);
   }
 
+  /* a comment and a string literal in the Text tab's code colours (WP-2252) */
   .comment,
   .cm {
-    color: var(--muted);
-    font-style: italic;
+    color: var(--code-comment);
   }
 
   .str {

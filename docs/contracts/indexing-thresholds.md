@@ -225,7 +225,15 @@ search's ranking when it finds agreement (``INDEX_WEAK_LINE_RETRY``).  A run
 that found agreement, a declared ``n_unindexed`` and a position-only list
 rank exactly as before.
 
-1.12 → 1.13 (WP-2120): ``PeakFlag`` gains ``tail_shoulder`` and
+1.13 (WP-2249, Yue's ruling of 2026-12-03), the first change after 1.13.0
+shipped 1.12: ``volume_unphysical`` splits into one caveat per cause.
+``volume_too_small`` fires on a volume under ``engines.DEFAULT_MIN_VOLUME``
+and raises ``INDEX_VOLUME_TOO_SMALL``; ``volume_too_large`` fires on a volume
+over ``quality.VOLUME_ENVELOPE_SLACK`` times Smith's estimate and raises
+``INDEX_VOLUME_TOO_LARGE``.  Both refute, as the one caveat did, so no grade
+and no rank moves; ``INDEX_VOLUME_UNPHYSICAL`` is withdrawn.
+
+Also 1.13 (WP-2120): ``PeakFlag`` gains ``tail_shoulder`` and
 ``PEAK_UNUSABLE_FLAGS`` gains it too.  It is a component carrying both
 ``axial_tail`` and ``position_at_bound``: a weak shoulder on a much stronger
 group-mate's axial-tail side, which the fit pushed to its position bound.  On
