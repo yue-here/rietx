@@ -257,6 +257,83 @@ output, so its wording goes to the maintainer before merge.
 
 ## Handover log
 
+- **2026-12-04** — PR #1639, the maintainer's ruling applied. A GSAS
+  instrument file whose default profile set uses a peak shape rietx does not
+  compute (function 2, Ikeda-Carpenter, or 4 or 5) now reads the same way
+  whether or not the file writes the set's number: the bank keeps its
+  calibration, the profile comes back all zero, and a warning says why. Until
+  today the numbered spelling refused the whole file, every bank with it. A
+  fit still cannot run on that empty profile, since the TOF model refuses it
+  by name. For function 2 the warning now adds that the calibration was
+  refined under a shape with another peak origin, so ZERO and DIFC want a
+  check against a standard.
+  - *Ruled:* **Yue, 2026-12-04: A** (decline in both spellings), on the brief
+    in the 2026-11-27 entry. Recorded in task (a). Not in `docs/rulings.md`:
+    it governs this reader alone.
+  - *Done:* merged `origin/main` twice (`071fbe06c`, conflicts in
+    `io/formats/gsas.py`, the manual page and the skill row: the `.gss` bank
+    keeps both this branch's Mantid header metadata and main's intensity
+    basis; `659b05fbb`, clean). Ruling `1abbc5a65`: the lone unnumbered set now
+    goes through set 1's own path, so it meets set 1's checks (NCOF) and is
+    recorded as `GSAS_IPARM_SET_NUMBER_ASSUMED` before it is declined; the
+    numbered set 1 of function 2/4/5 is declined where it raised; the
+    refusal's `_PRCF_WHY_NOT_MAPPED` is gone. Module docstring, the io
+    rulebook's strict-layout bullet (49 315 of 49 324 bytes), the manual page,
+    the skill row (three copies), the audit row, the help entry and the
+    practice survey follow. One parametrised test covers functions 2, 4 and
+    5 in both spellings (6 cases), replacing the 3-case refusal test; two
+    tests change their assertions. Judge follow-ups `af3830e7f`; review fixes
+    `e53895c88`; blind-check fixes `4b2cb8bca`.
+  - *Blind check of the new text* (fresh Sonnet, given only the rendered
+    messages and the junk test): the function-4 warning and the set-number
+    note keep; the function-2 caveat keeps but should name the bias and the
+    step, so it now says ZERO and DIFC "may be biased" and to refine ZERO on
+    a standard of known cell. Applied, with the function name no longer
+    repeated ("profile function 4, profile function 4"). Not applied: its
+    "set 1, the default" repetition, older than today. Nothing goes to the
+    maintainer from it.
+  - *Settled, a reviewer could go the other way:* (1) the lone set is routed
+    through set 1's path rather than declined early, so a lone function-2
+    block with a wrong NCOF is now refused like a numbered one, and the GEM
+    fixture gains a `SET_NUMBER_ASSUMED` note beside its decline; grounds,
+    task (a)'s "a lone set is set 1". (2) `ITYP 10` (spectrum in another file)
+    keeps its refusal, which the brief said Rule 5 would ask about: a declined
+    spectrum would be ITYP 0, which evaluates to 1.0 and reads as a complete
+    model, so the ruling's crux (nothing reads as a whole answer) does not
+    carry over. (3) The function-2 calibration caveat, added on the judge's
+    point; it is reasoning from the shapes' definitions, not measured.
+  - *Generality* (fresh judge on the five rows `audit_delta` lists):
+    `GSAS_IPARM_PROFILE_DECLINED` **weak**: the grounds did not reach the new
+    clause, the GSAS-II citation overstated the numbered spelling (GSAS-II
+    has no function-2 branch there and returns no profile terms; it maps and
+    warns only for the unnumbered one), and the calibration of a function-2
+    file may carry another peak origin. *Answer:* all three applied in
+    `af3830e7f` (grounds name the ruling; GSAS-II stated per spelling; the
+    warning carries the caveat). `GSAS_IPARM_SET_NUMBER_ASSUMED` holds
+    (evidence wording refreshed). `TRAILING_ZEROS_READ`, `FIELD_DROPPED`,
+    `PROFILE_READ` hold; stale line citations refreshed.
+  - *Code review* (`/code-review high --fix`): applied the read report's
+    `where` naming the key as spelled, the reader docstring's two missing
+    codes, the skill row's level text, one citation. Not applied: two
+    pre-existing reader quirks (a duplicated `PRCF` continuation record
+    silently replaces the first; an unnumbered header beside numbered
+    continuations warns, then raises "no PRCF header"), since each turns
+    accepted input into a refusal and is outside the ruling. **One important
+    finding moved to WP-2328's `### Inherited`**: the negative sig-2 that
+    task (d) reads arrives with `min=-inf`, and nothing keeps σ² ≥ 0 once a
+    bank fit frees the profile, so a fit can step to a negative variance and
+    lose its work at the closing compile. It needs an LM inequality in the
+    solver, outside this PR.
+  - *Measured:* fast selection (`-m "not slow"`), `[dev]` venv, macOS arm64, on this branch merged with main at `281db900b` (head `4b2cb8bca`): 16793 passed, 480 skipped, 31 xfailed, 0 failed. This session's tests: +6 cases (the both-spellings test) and −3 (the refusal test it replaces), so +3; the WP's 15 added tests cost 0.07 s together locally. `tests.reader_output` exit 0 (unchanged against
+    the merge-base). Lint as CI runs it: ruff, `ruff format --check
+    examples/tutorials`, skill_caps, skill_surface, audit_delta,
+    code_references, rulebook_limits, `reader_output --cap` all exit 0; Vale
+    0 errors, no alert on a line this session wrote.
+  - *Next:* (1) the maintainer reviews and merges #1639; (2) the sig-2
+    inequality in WP-2328 should land before or with a bank fit on a
+    POLARIS-shaped file; (3) read both real files on a local copy once the
+    download is approved; (4) the #1446 follow-ups in `### Inherited`.
+
 - **2026-11-27** — PR #1639, a ghostshift pass to take it to a merge-ready
   verdict. Main merged cleanly. The reader-facing text went through the
   blind check that the 2026-11-22 routing asks for, and five messages were
