@@ -12918,12 +12918,19 @@ def _qpa_intensity_factor_diagnostics(structure: Structure,
                 if ip not in set(unmeasured)]
     if len(measured) < 2:
         return []
+    # only a phase carrying the factor is read, and only then the 2θ range:
+    # a time-of-flight bank builds no ``peq`` (``compile_tof_model`` refuses
+    # a peak equation) and its ``tt`` raises, so a two-phase bank is silent
+    # here rather than failing its result build
+    carriers = [ip for ip in measured
+                if getattr(model.phases[ip], "peq", None) is not None
+                and model.phases[ip].peq.has("intensity_factor")]
+    if not carriers:
+        return []
     lo, hi = float(np.min(model.tt)), float(np.max(model.tt))
     out: list[Diagnostic] = []
-    for ip in measured:
+    for ip in carriers:
         cp = model.phases[ip]
-        if cp.peq is None or not cp.peq.has("intensity_factor"):
-            continue
         cell = model._phase_cell(ip, values)
         d, tt_lines = model._cell_block(cp, cell, model.line_lambdas(values))
         tt = np.asarray(tt_lines[0], dtype=np.float64)

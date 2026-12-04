@@ -1679,3 +1679,38 @@ def test_the_recipe_fit_profile_refuses_a_bank_by_name(tof_fit, tmp_path):
     with pytest.raises(ValueError, match=r"write_recipe_tables\(\) reads a "
                                          r"fit's abscissa as 2θ"):
         _write_fit_profile(ref, result, tmp_path)
+
+
+def test_a_two_phase_bank_builds_its_result():
+    """A bank holding two measured phases reaches the QPA screens, and
+    ``QPA_INTENSITY_FACTOR`` (WP-2107) read the 2θ range (``model.tt``,
+    which raises on a bank) before asking whether any phase carries an
+    ``intensity_factor``, so every two-phase bank fit raised building its
+    result.  A bank builds no peak equation, so the screen is silent there,
+    and the fit returns both fractions."""
+    from rietx.model.forward_tof import compile_tof_model
+
+    def two_phases(s0: float, s1: float) -> Structure:
+        st = silicon()
+        second = silicon(a=5.6).phases[0].model_copy(update={"name": "Si-b"})
+        st.phases.append(second)
+        st.phases[0].scale.value, st.phases[1].scale.value = s0, s1
+        return st
+
+    grid = np.arange(TOF_LO, TOF_HI + 0.5 * TOF_STEP, TOF_STEP)
+    blank = PatternData(intensity_basis="density", tof=grid.tolist(),
+                        intensity=[1.0] * len(grid))
+    gen, ins = two_phases(12.0, 6.0), bank()
+    ins.background.coefficients[0].value = 40.0
+    table = ParameterTable(gen, ins)
+    y = np.asarray(compile_tof_model(gen, ins, blank).evaluate(table.decode(table.x0())))
+    noisy = np.random.default_rng(3).poisson(np.maximum(y, 0.0)).astype(np.float64)
+    pattern = PatternData(intensity_basis="density", tof=grid.tolist(),
+                          intensity=noisy.tolist(),
+                          sigma=np.sqrt(np.maximum(noisy, 1.0)).tolist())
+    result = rx.Refinement(two_phases(8.0, 8.0), bank()).fit(
+        pattern, plan=rx.RefinementPlan(stages=[
+            rx.Stage("scale_bkg", ["phases.*.scale", "instrument.background.c*"])]),
+        telemetry=False)
+    assert result.qpa is not None and len(result.qpa.phases) == 2
+    assert "QPA_INTENSITY_FACTOR" not in {d.code for d in result.diagnostics}
