@@ -60,15 +60,23 @@ PR #1665) meet the same check once they land.
 
 ## Tasks
 
-- [ ] The refusal: a torsion whose `moves` holds a riding hydrogen's parent
+- [x] The refusal: a torsion whose `moves` holds a riding hydrogen's parent
       and not the hydrogen, or the reverse, raises `ValueError` naming the
       body, the torsion, the hydrogen, its parent and both fixes (add the
       hydrogen to `moves`, or take the parent out).
-- [ ] The edge cases, each refused or accepted by name: a parent that is an
+- [x] The edge cases, each refused or accepted by name: a parent that is an
       axis atom (it never moves, so its hydrogen must stay out of `moves`), and
       a body whose every atom rides (`riding_parents` raises there, so the
       validator handles it before calling it).
-- [ ] Tests in `tests/test_rigid_body.py`: the split is refused; the positive
+      *Superseded in part 2026-12-04: a parent on the axis is **accepted** with
+      its H in `moves`. A turn about a line through a point keeps every
+      distance to that point, so C–H holds, and that is the methyl rotor
+      (SHELXL's rotating `AFIX 137` group, written `R`/`calc`). The rule is
+      "a torsion parts the pair when it turns exactly one and neither is on
+      its axis". A body whose every atom rides is refused outright, with or
+      without torsions: no atom is left to be a parent, and
+      `set_riding_lengths` already refuses to build one.*
+- [x] Tests in `tests/test_rigid_body.py`: the split is refused; the positive
       arm builds the same body with the hydrogen in `moves`, turns it 120°,
       and keeps C–H at its riding length.
 - [ ] A Z-matrix body's torsions under the same check, if PR #1665 has
