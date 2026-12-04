@@ -56,8 +56,11 @@ describe("the Patterns step's helpers", () => {
 
   it("says why a header that states one value fills no coordinate", () => {
     expect(withheldLine(null)).toBeNull();
-    expect(withheldLine({ axis: "Temperature (K)", value: 573, files: 6 })).toBe(
+    expect(withheldLine({ axis: "Temperature (K)", value: 573, files: 6, rows: [1, 2, 3, 4, 5, 6], staged: 6 })).toBe(
       "All 6 files state the same temperature in their headers, 573 K, so the axis stays the pattern number.");
+    // three of five files carry the header; "All" would misstate the list
+    expect(withheldLine({ axis: "Temperature (K)", value: 573, files: 3, rows: [1, 3, 4], staged: 5 })).toBe(
+      "#1, #3, #4 state the same temperature in their headers, 573 K, so the axis stays the pattern number.");
   });
 });
 

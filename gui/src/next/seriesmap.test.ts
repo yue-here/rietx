@@ -14,7 +14,7 @@ describe("the Map's row axis follows Against (Q11)", () => {
     expect(rowLabel([3.9, null, 3.1], 0, "x")).toBe("1");
     expect(axisTitle("Cell voltage (V)", "x")).toBe("Cell voltage (V)");
     expect(axisTitle("Cell voltage (V)", "n")).toBe("Pattern");
-    expect(axisTitle("index", "x")).toBe("Pattern");
+    expect(axisTitle("index", "x")).toBe("index");
   });
 });
 

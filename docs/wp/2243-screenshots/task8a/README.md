@@ -30,7 +30,14 @@ ships until a variant is chosen. Q11's machinery is built and tested.
    left of each strip below) can serve all three graphs at once. Lean: **move the switch
    to the strip's axis** once the strip ships, and drop the one on Trends then. Until then
    Trends keeps it.
-4. **Q7, the rest**, unchanged from round 1. A blank frame (background only) still gets no
+4. **Lines on a long series (Q6's ruling, found in review).** With Lines on, each segment
+   stops 3 px short of both markers, and a segment too short for both gaps is not drawn.
+   Two neighbouring dots therefore need 11.6 px between centres (a 2.8 px radius plus
+   the 3 px gap, at each end). On a flat stretch of a 1000 px-wide plot that fails past
+   about 85 patterns, and Lines then draws nothing there.
+   Lean: shrink the gap to what fits before dropping the segment, so a line shows until
+   the markers themselves touch. No picture yet; nothing is changed until you say.
+5. **Q7, the rest**, unchanged from round 1. A blank frame (background only) still gets no
    verdict, since that would need a threshold nothing has measured. Lean: leave it to the
    Map.
 
@@ -148,20 +155,21 @@ frame with room to spare. The envelope also makes the dense case faster, since i
 
 The coordinate is any quantity. Its name is typed on the Patterns step ("Cell voltage
 (V)", "Pressure (GPa)"), and every label on the page takes the words before the unit.
-Four changes landed:
+Three changes landed:
 
 - **A header fills the coordinate only where it varies.** This is GSAS-II's test: a
   sample parameter's column shows only where some file's value differs from the first
   (`GSASIIseqGUI.py`, `GetSampleParms`, 5.8.4). Where every header states one
-  temperature, no file takes it, and a line says why. Readings that jitter by 0.1 K still
-  fill, as GSAS-II's do. Settled by Claude under GSAS-II practice (option B of round 1).
+  temperature, no file takes it, and a line says why, naming the rows where not every
+  file is among them. Readings that jitter by 0.1 K still fill, as GSAS-II's do. Once
+  the axis runs along temperature, a file added later fills even at a shared value. An
+  axis named for another quantity takes no header value. Settled by Claude under GSAS-II practice (option B of round 1).
 - **A pasted column fills the coordinate.** Paste a column of numbers into any row's
   coordinate cell and it fills that row and the ones below in one step. A paste longer
   than the rows left, or holding a word that is not a number, is refused whole with a
   line saying which. Nothing is half-filled.
 - **Trends and Map share one switch** between the coordinate and the pattern number
   (decision 3).
-- **The GUI guide** states the header rule (`docs/docs/reference/gui-guide.md` § Series).
 
 Six files whose headers all state 573 K, added with Add files. The line under the table is
 new.

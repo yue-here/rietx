@@ -71,7 +71,7 @@ export interface SeriesSetup {
   agreement?: SeriesAgreement | null;
   /** the header coordinate no file took, since every file states one value
    *  (WP-2243 Q11, `GuiSession._header_note`) */
-  header_withheld?: { axis: string; value: number; files: number } | null;
+  header_withheld?: { axis: string; value: number; files: number; rows: number[]; staged: number } | null;
 }
 
 /** The walk's first pattern fitted alone, and what it is fitted with

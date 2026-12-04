@@ -3493,7 +3493,11 @@ class GuiSession:
         isothermal series would otherwise pile every pattern onto one x.  A
         file whose fill was withheld that way is recorded in
         ``_series_withheld``, so :meth:`series` can say so, and takes its
-        value once a later file makes the headers differ.
+        value once a later file makes the headers differ.  An axis already
+        named for the header's quantity fills on one value too, since the
+        series already runs along it (the other files took theirs while the
+        headers differed); an axis named for anything else takes no header
+        value, so a temperature never lands on a voltage axis.
 
         Only a file staged by this PUT, or one withheld earlier, and arriving
         without a coordinate is filled, so a value typed over it or cleared
@@ -3506,10 +3510,13 @@ class GuiSession:
 
         staged = {_member_key(m) for m in setup.members}
         keys = [_member_key(m) for m in members]
-        withheld = {k: v for k, v in self._series_withheld.items() if k in set(keys)}
+        bare = {keys[k] for k, m in enumerate(members) if m.x is None}
+        withheld = {k: v for k, v in self._series_withheld.items() if k in bare}
         open_ = [k for k, m in enumerate(members)
                  if m.x is None and (keys[k] not in staged or keys[k] in withheld)]
         for meta, axis in HEADER_COORDINATES.items():
+            if x_label not in (series_mod.DEFAULTS["x_label"], axis):
+                continue
             stated: dict[int, float] = {}
             for k, m in enumerate(members):
                 value = self._series_read(m).metadata.get(meta)
@@ -3519,7 +3526,7 @@ class GuiSession:
             if not here:
                 continue
             values = list(stated.values())
-            if any(v != values[0] for v in values[1:]):
+            if x_label == axis or any(v != values[0] for v in values[1:]):
                 for k in here:
                     members[k] = dataclasses.replace(members[k], x=stated[k])
                     withheld.pop(keys[k], None)
@@ -3533,15 +3540,18 @@ class GuiSession:
 
     def _header_note(self) -> dict | None:
         """The header coordinate withheld because every staged file states one
-        value (:meth:`_header_coordinates`), or ``None``: the axis, the value
-        and how many files state it.  Said once there are two files, since a
-        series of one has nothing to vary along."""
-        held = [self._series_withheld[_member_key(m)] for m in self._series.members
+        value (:meth:`_header_coordinates`), or ``None``: the axis, the value,
+        the rows (from 1) that state it and how many files are staged.  Said
+        once there are two files, since a series of one has nothing to vary
+        along."""
+        members = self._series.members
+        rows = [i + 1 for i, m in enumerate(members)
                 if m.x is None and _member_key(m) in self._series_withheld]
-        if len(held) < 2:
+        if len(rows) < 2:
             return None
-        axis, value = held[0]
-        return {"axis": axis, "value": value, "files": len(held)}
+        axis, value = self._series_withheld[_member_key(members[rows[0] - 1])]
+        return {"axis": axis, "value": value, "files": len(rows), "rows": rows,
+                "staged": len(members)}
 
     def series_result(self) -> dict:
         """The last series answer: entries, trajectories, and the fences.

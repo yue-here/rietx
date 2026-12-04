@@ -144,7 +144,7 @@
   const titleLabel = $derived(header ? header.labels[sel] ?? "" : "");
   const titleX = $derived(header ? coord(header, sel) ?? "" : "");
   /** every row carries a coordinate, so the axis can read it */
-  const coords = $derived(!!header && header.axis !== "index" && header.x.every((v) => v != null));
+  const coords = $derived(!!header && header.x.every((v) => v != null));
   const along = $derived<Against>(coords ? against : "n");
 
   // ask again when the staged list moves, and when a run starts or ends

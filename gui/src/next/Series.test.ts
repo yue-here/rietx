@@ -180,7 +180,7 @@ describe("the Patterns step", () => {
 
   it("says why a header stating one value for every file filled no coordinate (Q11)", async () => {
     stored = { ...setupOf([pattern("a", null), pattern("b", null)], { x_label: "index" }),
-               header_withheld: { axis: "Temperature (K)", value: 573, files: 2 } };
+               header_withheld: { axis: "Temperature (K)", value: 573, files: 2, rows: [1, 2], staged: 2 } };
     await boot();
     expect(text(document.querySelector("p.withheld")))
       .toBe("All 2 files state the same temperature in their headers, 573 K, so the axis stays the pattern number.");

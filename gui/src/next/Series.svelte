@@ -416,6 +416,7 @@
       return;
     }
     failure = "";
+    if (got.values.every((v, k) => (patterns[index + k].x ?? null) === v)) return;
     patterns = patterns.map((p, i) => (i >= index && i < index + got.values.length
       ? { ...p, x: got.values[i - index] } : p));
     void put();

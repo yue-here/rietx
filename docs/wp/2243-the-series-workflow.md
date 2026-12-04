@@ -1,6 +1,6 @@
 # WP-2243 — the series workflow at `/next`: patterns, first fit, run, results, with Trends and Map
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-04 — Q5, Q6, Q8 applied, Q7 flag built; task 8a and Q11 drawn for the maintainer (PR #2002)
+Milestone: gui-overhaul · Status: 🔄 2026-12-04 — Q11 built (any coordinate, GSAS-II's header test, shared Against); task 8a round 2 (strip A or B, Warnings label, the switch's home) drawn for the maintainer (PR #2002)
 Depends on: 2240 soft (the workflow frame R6 builds on); 2300 soft (what each pattern refines)
 Priority: P2 2026-11-23 — a feature the open milestone was opened for: R7, the rebuild's last piece before the swap
 
@@ -142,9 +142,16 @@ reports where the staged members disagree on 2θ range, median step or stated wa
 and acts on nothing: kind 3, since only the person knows whether a member from another scan
 setting belongs. Each comparison is an identity at 1e-6 (tier 1), a bound that separates
 only float spellings of one number. The action fills a newly staged file's coordinate from
-its header's `temperature_k` and names a default axis "Temperature (K)": kind 1 on round
-12's call 14 (accepted with the round, 2026-11-08). The value lands in the typed column, so
-a person who disagrees retypes it; no threshold. A blank-pattern check is not built: any
+a header quantity in `session.HEADER_COORDINATES` (today `temperature_k`) and names a
+default axis "Temperature (K)": kind 1 on round 12's call 14 (accepted with the round,
+2026-11-08). Since Q11 (2026-12-04) it is gated: it fills only where the staged files'
+headers state more than one value, GSAS-II's exact test (tier 2, checked in its source),
+and otherwise says why on the Patterns step. Withholding is kind 1, since a one-value axis
+separates nothing. Filling on any difference has one named dissenter: a measured
+temperature logged on an isothermal hold differs in its third decimal and fills. The value
+lands in the typed column, so a person who disagrees retypes it, and Against puts the
+pattern number back; no threshold. A filled value carries no mark of where it came from
+(round 1's option C, not picked). A blank-pattern check is not built: any
 "no signal" verdict needs a threshold nothing has measured (§ Open questions).
 
 ### Inherited
@@ -269,7 +276,11 @@ Q4 is ruled (§ Rulings). Seven opened 2026-12-02, each built in its plainest fo
 could be. Pictures: `docs/wp/2243-screenshots/gui-5-*` to `gui-9-*`. On 2026-12-03 Yue
 asked Claude to settle what it could: Q9 and Q10 are settled, and Yue ruled Q5, Q6 and Q8
 the same day (§ Rulings). Q11 was answered on 2026-12-04 (§ Rulings). Q7 stays here with
-its lean.
+its lean. Task 8a's second round (2026-12-04) asks three calls on its review page,
+`2243-screenshots/task8a/README.md` § What to decide: strip A or B (lean A), "Warnings" or
+"Findings" for the count of a fit's warning- and error-level codes (lean Warnings, the word
+the Results table already uses), and the strip's axis as the one home of the switch between
+coordinate and pattern number (lean yes, once the strip ships).
 
 - **Q7 (task 11). What counts as a pattern with no signal?** A blank frame (background
   only) needs a threshold nothing has measured, so no verdict on one is built. Before any

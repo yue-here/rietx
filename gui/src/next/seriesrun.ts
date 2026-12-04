@@ -47,13 +47,14 @@ export function axisParts(label: string): [string, string | null] {
 
 /** A column of coordinates pasted into one row's cell: one value per line,
  *  filling that row and the ones after it, as a spreadsheet pastes a column.
- *  A blank line clears its row. Anything else refuses the whole paste and
+ *  A blank line inside the column clears its row; blank lines at its end
+ *  are dropped, since a copied column ends in one. Anything else refuses the whole paste and
  *  names the line, and so does a column longer than the rows left, so a
  *  paste never lands half way. Null when the text is one line, which the
  *  cell takes as typing. */
 export function pastedColumn(text: string, rowsLeft: number):
     { values: (number | null)[] } | { error: string } | null {
-  const lines = text.replace(/\r\n?/g, "\n").replace(/\n+$/, "").split("\n");
+  const lines = text.replace(/\r\n?/g, "\n").replace(/(\n[ \t]*)+$/, "").split("\n");
   if (lines.length < 2) return null;
   if (lines.length > rowsLeft) {
     return { error: `${lines.length} values pasted, but ${rowsLeft} `
@@ -73,11 +74,16 @@ export function pastedColumn(text: string, rowsLeft: number):
 
 /** Why no file took its header's coordinate: every staged file states one
  *  value (`GuiSession._header_coordinates`, GSAS-II's test), so the axis stays
- *  the pattern number. */
-export function withheldLine(w: { axis: string; value: number; files: number } | null | undefined): string | null {
+ *  the pattern number. Where those files are not every staged one (a file
+ *  with no header value, or one typed over), the line names them by row, as
+ *  the agreement lines do; both counts are the server's. */
+export function withheldLine(w: { axis: string; value: number; files: number; rows: number[]; staged: number }
+                             | null | undefined): string | null {
   if (!w) return null;
   const [name, unit] = axisParts(w.axis);
-  return `All ${w.files} files state the same ${name.toLowerCase()} in their headers, `
+  const who = w.files === w.staged ? `All ${w.files} files`
+    : `${w.rows.map((r) => `#${r}`).join(", ")}`;
+  return `${who} state the same ${name.toLowerCase()} in their headers, `
     + `${w.value}${unit ? ` ${unit}` : ""}, so the axis stays the pattern number.`;
 }
 

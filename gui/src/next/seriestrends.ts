@@ -316,7 +316,9 @@ export function lineRuns(order: readonly number[], points: readonly TrendPoint[]
 }
 
 /** The gap, in px, Lines leaves between a segment's end and the marker's
- *  edge (Q6, ruled 2026-12-03: "lines that didn't quite contact the markers"). */
+ *  edge (Q6, ruled 2026-12-03: "lines that didn't quite contact the markers").
+ *  *(Chosen: WP-2243, 2026-12-03 — wide enough to read as a gap at the
+ *  page's 1 px line weight, narrow enough to leave a short segment visible.)* */
 export const LINE_GAP = 3;
 
 /** One Lines segment from marker a to marker b, each end pulled back by that

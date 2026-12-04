@@ -4368,19 +4368,44 @@ def test_a_header_stating_one_value_for_every_file_fills_no_coordinate(
     setup = client.put("/api/series", {"patterns": [{"upload": t} for t in tokens]})[1]
     assert [m["x"] for m in setup["patterns"]] == [None, None, None]
     assert setup["settings"]["x_label"] == "index"
-    assert setup["header_withheld"] == {"axis": "Temperature (K)", "value": 573.0, "files": 3}
+    assert setup["header_withheld"] == {"axis": "Temperature (K)", "value": 573.0, "files": 3,
+                                        "rows": [1, 2, 3], "staged": 3}
     assert client.get("/api/series")[1]["header_withheld"]["files"] == 3
 
-    # a file at another temperature: the headers now differ, so all four fill
+    # a value typed over a withheld file is the person's: the note drops it
+    typed = [{"upload": t, "x": 10.0 if i == 1 else None} for i, t in enumerate(tokens)]
+    setup = client.put("/api/series", {"patterns": typed})[1]
+    assert setup["header_withheld"]["rows"] == [1, 3]
+    setup = client.put("/api/series", {"patterns": [{"upload": t} for t in tokens]})[1]
+    assert setup["patterns"][1]["x"] is None
+
+    # a file at another temperature: the headers now differ, so the withheld
+    # files fill; the one the person typed over and cleared stays cleared
     tokens += _temp_files(client, tmp_path, series_files[0], [600.0], "hot")
     setup = client.put("/api/series", {"patterns": [{"upload": t} for t in tokens]})[1]
-    assert [m["x"] for m in setup["patterns"]] == [573.0, 573.0, 573.0, 600.0]
+    assert [m["x"] for m in setup["patterns"]] == [573.0, None, 573.0, 600.0]
     assert setup["settings"]["x_label"] == "Temperature (K)"
     assert setup["header_withheld"] is None
 
+    # the axis already runs along temperature: a file added at a value the
+    # others share still takes it, or the series would fall back to numbers
+    kept = [{"upload": t, "x": 573.0} for t in tokens[:3]]
+    late = _temp_files(client, tmp_path, series_files[0], [573.0], "late")
+    setup = client.put("/api/series", {"patterns": [*kept, {"upload": late[0]}]})[1]
+    assert [m["x"] for m in setup["patterns"]] == [573.0] * 4
+    assert setup["settings"]["x_label"] == "Temperature (K)"
+
+    # an axis named for another quantity takes no header value
+    tokens = _temp_files(client, tmp_path, series_files[0], [300.0, 310.0], "volt")
+    setup = client.put("/api/series", {"patterns": [{"upload": t} for t in tokens],
+                                       "x_label": "Cell voltage (V)"})[1]
+    assert [m["x"] for m in setup["patterns"]] == [None, None]
+    assert setup["settings"]["x_label"] == "Cell voltage (V)"
+
     # readings that jitter differ by GSAS-II's test, so they fill
     tokens = _temp_files(client, tmp_path, series_files[0], [572.9, 573.1], "jit")
-    setup = client.put("/api/series", {"patterns": [{"upload": t} for t in tokens]})[1]
+    setup = client.put("/api/series", {"patterns": [{"upload": t} for t in tokens],
+                                       "x_label": "index"})[1]
     assert [m["x"] for m in setup["patterns"]] == [572.9, 573.1]
 
 

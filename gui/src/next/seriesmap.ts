@@ -205,8 +205,9 @@ export function rowLabel(x: readonly (number | null)[], i: number, along: "x" | 
     ? String(Number(x[i]!.toPrecision(6))) : String(i + 1);
 }
 
-/** The Map's row-axis title: the coordinate's name where Against reads it and
- *  the series has one, else "Pattern". */
+/** The Map's row-axis title: the coordinate's name where the rows read it
+ *  (even the default "index", the word Trends' switch shows for typed
+ *  values under it), else "Pattern". */
 export function axisTitle(axis: string, along: "x" | "n"): string {
-  return along === "x" && axis !== "index" ? axis : "Pattern";
+  return along === "x" ? axis : "Pattern";
 }
