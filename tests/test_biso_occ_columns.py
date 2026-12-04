@@ -4,7 +4,7 @@ Before angle 3 a Biso or occupancy column went to the peak chain, which
 re-runs ``phase_peaks`` at a perturbed θ, so every such column re-expanded
 the whole phase's structure factor.  Now ``structure_factor.d_f2_d_sites``
 returns ∂|F|²/∂B_j and ∂|F|²/∂occ_j from the one expansion the coordinate
-columns already share, and ``_site_column`` sums them through C.
+columns already share, and ``_site_df2`` sums them through C.
 
 The oracles are exact, as the root CLAUDE.md asks of a new branch.  ⟨|F|²⟩
 is quadratic in occ_j, so a central difference in occupancy is exact at any
@@ -19,7 +19,6 @@ import numpy as np
 import pytest
 
 from rietx import Instrument, PatternData
-from rietx.crystallography import structure_factor as SF
 from rietx.crystallography.lattice import d_spacings
 from rietx.crystallography.structure_factor import (
     d_f2_d_sites,
@@ -33,6 +32,7 @@ from rietx.params.vector import VAR_PREFIX, AffineTie, ParameterTable
 from rietx.schemas.common import Parameter
 from rietx.schemas.instrument import Dispersion
 from rietx.schemas.structure import AnisoU, Atom, Cell, Phase, Structure
+from tests.test_structural_hoist import count_site_expansions
 
 EPS = np.finfo(np.float64).eps
 
@@ -204,15 +204,15 @@ def test_the_site_scalar_gradients_meet_their_exact_oracles(dispersion):
 
 
 def _claimed(monkeypatch) -> list[int]:
-    """The columns ``_site_column`` builds, in order."""
+    """The columns the site branch claims (``_site_df2``), in order."""
     seen: list[int] = []
-    real = LS._site_column
+    real = LS._site_df2
 
-    def record(model, table, bases, values, c, *a, **k):
+    def record(table, c, *a, **k):
         seen.append(c)
-        return real(model, table, bases, values, c, *a, **k)
+        return real(table, c, *a, **k)
 
-    monkeypatch.setattr(LS, "_site_column", record)
+    monkeypatch.setattr(LS, "_site_df2", record)
     return seen
 
 
@@ -302,17 +302,11 @@ def test_a_reach_past_biso_and_occupancy_takes_the_peak_chain(monkeypatch):
 
 
 def _expansions_per_jacobian(monkeypatch) -> dict[str, tuple[int, int]]:
-    """``_orbit_terms`` calls in one Jacobian evaluation, with one Biso column
-    free and with every Biso and occupancy column, ties included, as
-    ``{name: (calls, columns)}``."""
-    calls = [0]
-    real = SF._orbit_terms
-
-    def counting(*a, **k):
-        calls[0] += 1
-        return real(*a, **k)
-
-    monkeypatch.setattr(SF, "_orbit_terms", counting)
+    """Site expansions (``test_structural_hoist.count_site_expansions``) in
+    one Jacobian evaluation, with one Biso column free and with every Biso
+    and occupancy column, ties included, as ``{name: (expansions,
+    columns)}``."""
+    calls = count_site_expansions(monkeypatch)
     counts = {}
     for name, free, ties in (("one", ("phases.0.atoms.1.biso",), False),
                              ("all", (*ISO_BISO, *OCC), False),
@@ -330,7 +324,7 @@ def _expansions_per_jacobian(monkeypatch) -> dict[str, tuple[int, int]]:
 def test_one_expansion_serves_every_biso_and_occupancy_column(monkeypatch):
     """WP-2314's runaway guard for angle 3, the companion of
     ``test_structural_hoist.test_one_expansion_serves_every_structural_column``,
-    whose fixture frees no Biso.  ``_orbit_terms`` calls per evaluation do not
+    whose fixture frees no Biso.  Site expansions per evaluation do not
     grow with the number of Biso and occupancy columns.  On the peak chain
     each such column re-expanded the phase, one call per atom, so a return to
     it trips this count on every machine where a wall-clock budget would

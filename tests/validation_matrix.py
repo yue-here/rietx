@@ -1057,6 +1057,25 @@ CLAIMS: tuple[Claim, ...] = (
     ),
     Claim(
         "test_acceptance_qpa_roundrobin",
+        "test_sample1_ponkcs_calibrated_on_1e_measures_every_mixture", "qarr",
+        ("spread", "identity"),
+        "weight fractions on the eight sample-1 mixtures with corundum as a "
+        "phase of no known structure (PONKCS): extracted by Pawley on 1e, "
+        "its cell mass calibrated there against zincite, dispersion on",
+        reference="the weighed composition is truth; the tolerance is the "
+                  "published participant spread (Madsen 2001 Fig. 2), 6.0 "
+                  "wt % for majors and 2.0 for traces, the all-Rietveld row's "
+                  "bands.  Scarlett & Madsen (2006) Fig. 4 puts TOPAS's hkl "
+                  "phase within about 0.35 wt %; reported, not asserted",
+        measured="ZM 781.6 +- 14.2 (table scale, 62 reflections); bias RMS "
+                 "0.37 wt %, worst 0.78 (1h fluorite); corundum -0.27 to "
+                 "+0.66, inside 0.35 on four of eight.  The same protocol "
+                 "all-Rietveld: RMS 0.69, worst 1.37",
+        features=("qpa",),
+        domain="the eight sample-1 mixtures (corundum, zincite and fluorite, 1a-1h), one laboratory instrument (Cu Ka doublet, graphite monochromator), one calibration mixture (1e) and one standard (zincite); weight fractions to the participant spread",
+    ),
+    Claim(
+        "test_acceptance_qpa_roundrobin",
         "test_sample1_bias_has_the_dispersion_shape", "qarr",
         ("characterisation",),
         "the sample-1 residual bias is not noise: its sign is fixed per "
@@ -3267,11 +3286,12 @@ FEATURE_TESTS: dict[str, tuple[str, ...]] = {
     ),
     "tof_calibration": (
         "test_tof_axis.py::test_a_synthetic_bank_converts_back_to_the_d_spacings_it_was_built_from",
-        "test_tof_axis.py::test_fit_refuses_a_tof_pattern_against_a_cw_instrument",
+        "test_tof_refine.py::test_the_engine_recovers_the_generating_bank",
     ),
     "tof_profile": (
         "test_instrument_tof.py::test_the_default_type_three_block_is_read_in_the_manuals_order",
-        "test_tof_axis.py::test_fit_refuses_a_tof_pattern_against_a_cw_instrument",
+        "test_profile_tof.py::test_a_zero_gaussian_width_is_the_pure_exponential_pair",
+        "test_tof_intensity_basis.py::test_leaving_out_the_channel_width_biases_biso_and_costs_rwp",
     ),
     "bragg_intensities": (
         "test_crystallography.py::test_structure_factor_against_reference",

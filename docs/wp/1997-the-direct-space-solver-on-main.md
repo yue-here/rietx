@@ -84,6 +84,14 @@ entries at the time):
 
 ### Inherited
 
+- **2026-11-29, from WP-2238: search constants close on a benchmark.**
+  `generality.md` § The rule ("A search heuristic closes on a benchmark") lets the judge
+  approve a solver constant that only shapes the search, and a `rietx.solve` default too,
+  on three conditions. A race round's length is judged with the race's discard, and the
+  race winner keeps the full rule. `MAX_SITE_ASSIGNMENTS` is a search heuristic but does
+  not pass yet: its row gives only the largest case seen (4 000). It needs how often the
+  cap fires on known-answer kits, a synthetic case that reaches it (a 315-atom
+  one-species R -3 m cell does), and whether the kits chose the value.
 - **2026-10-16, from WP-1515 (the #998 triage): `solve_seed` checkpoint, resume
   and progress.** Single seeds on the reporter's blind kit (36 atoms, 4 species,
   lab X-ray) ran past 1 h and then 8 h timeouts, and each kill lost the whole

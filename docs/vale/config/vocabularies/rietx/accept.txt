@@ -16,6 +16,7 @@ Altomare
 [aA]ntiphase
 [aA]ntisite
 [aA]ragonite
+Armijo
 [aA]romaticity
 [aA]spherical
 [aA]symptote
@@ -89,6 +90,7 @@ Cracknell
 [cC]rystallites
 [cC]rystallographer
 [cC]yclohexane
+[cC]yclotomic
 Daams
 Dal
 [dD]e
@@ -174,6 +176,7 @@ IUCr
 Jacobian
 Jacobians
 Jmol
+Jorgensen
 Jupyter
 JupyterLab
 Kapton
@@ -322,6 +325,7 @@ Rp
 Rwp
 SARAh
 [sS]calings
+Scarlett
 [sS]catterer
 [sS]catterers
 Scherrer
@@ -353,6 +357,7 @@ Suortti
 [sS]uperionic
 [sS]uperlattice
 [sS]uperspace
+SVD
 [sS]ymmetrised
 [sS]ynchrotron
 [sS]ystematics
@@ -377,6 +382,7 @@ Uiso
 [uU]ncalibrated
 [uU]ncentred
 [uU]nconverged
+[uU]ndamped
 [uU]nderdetermined
 Ungaretti
 [uU]niaxial

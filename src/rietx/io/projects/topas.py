@@ -173,7 +173,7 @@ from ...crystallography.symmetry import (
     setting_diagnostics,
     site_orbit,
 )
-from ...crystallography.twins import merge_site_twins
+from ...crystallography.twins import labels_renamed, merge_site_twins, renamed_repeats
 from ...schemas.common import Diagnostic, Parameter
 from ...schemas.structure import BISO_SEED
 from ..formats.base import decode
@@ -541,6 +541,12 @@ class TopasModel:
     #: :func:`to_structure`; on the model for the reason ``coverage`` is, and
     #: empty for a file with none.
     time_of_flight: dict = field(default_factory=dict)
+    #: Each time-of-flight dataset read toward a rietx bank
+    #: (:class:`~rietx.io.projects.topas_tof.TopasTOFBank`): its calibration
+    #: and profile mapped onto ``TOFSource``/``ProfileTOF``, and by name
+    #: every construct rietx cannot carry. Keyed like ``time_of_flight``;
+    #: :func:`~rietx.io.projects.topas_tof.to_tof_refinement` builds from it.
+    tof_banks: dict = field(default_factory=dict)
     #: Every parameter the file declares (``prm``, a named value), by name,
     #: each with its value and refine flag: what a name in an equation refers
     #: to. One declared by an equation (``prm u = f*k;``) is here with the value
@@ -3175,6 +3181,9 @@ def read_topas_inp(path: str | Path, *,
     # so a file whose every dataset is one states none — `bragg_brentano` was
     # this reader's default, and on such a file it was a fact nobody wrote.
     model.time_of_flight = _time_of_flight(stripped, active)
+    if model.time_of_flight:
+        from .topas_tof import read_tof_banks
+        model.tof_banks = read_tof_banks(stripped, active, model.time_of_flight)
     if model.time_of_flight and set(model.time_of_flight) >= (
             set(range(model.n_datasets)) or {None}):
         model.geometry = None
@@ -3757,17 +3766,19 @@ def read_topas_inp(path: str | Path, *,
                 suggestion="Read model.phases for what the file states.",
                 where=[f"coverage.refused.{h.feature.name}"
                        for h in model.coverage.refused]))
-        for k, constructs in model.time_of_flight.items():
+        for k, bank in model.tof_banks.items():
+            if not bank.refused:
+                continue
             diagnostics.append(Diagnostic(
                 level="warning", code="TOPAS_FEATURE_REFUSED",
                 message=(f"{path}: "
                          f"{'the file' if k is None else f'dataset {k}'} is "
-                         f"time of flight (it states {', '.join(constructs)}), "
-                         f"and this build models constant-wavelength "
-                         f"diffraction only (issue #193)."),
-                suggestion="Read model.phases for what the file states and "
-                           "model.time_of_flight for the datasets.",
-                where=[f"time_of_flight.{k}"]))
+                         f"time of flight and states "
+                         + "; ".join(f"`{c}` ({why})" for c, why in bank.refused)
+                         + ", each refused rather than approximated, so "
+                           "`topas_tof.to_tof_refinement` refuses this bank."),
+                suggestion="Read model.tof_banks for what the file states.",
+                where=[f"tof_banks.{k}"]))
         for phase_name, raw, canonical in origin_translations:
             diagnostics.append(Diagnostic(
                 level="info", code="TOPAS_ORIGIN_TRANSLATED",
@@ -4333,12 +4344,12 @@ def to_structure(model: TopasModel, *, cell_limits: bool = True,
             f"{', '.join(model.time_of_flight[d])}" for d in tof)
         raise TopasInpError(
             f"{model.path or '<model>'}: the phases asked for belong to a "
-            f"time-of-flight pattern ({stated}), and this build models "
-            f"constant-wavelength diffraction only — neutron time of flight "
-            f"is issue #193. Building them would put a time-of-flight bank's "
-            f"scale and refine flags into a constant-wavelength model. Pass "
-            f"dataset=N for a constant-wavelength dataset of this file, or "
-            f"read `model.phases` for what the file states.")
+            f"time-of-flight pattern ({stated}), whose scale is TOPAS's "
+            f"d⁴-only intensity and not a constant-wavelength one. Build the "
+            f"bank with `rietx.io.projects.topas_tof.to_tof_refinement(model, "
+            f"dataset=N, two_theta_bank_deg=…)`, which converts the scale and "
+            f"builds the instrument, or pass dataset=N for a "
+            f"constant-wavelength dataset of this file.")
     # A merged part is still a phase this call builds from, so every refusal
     # its str states stays in force; the `mag_only` that *makes* it a part is
     # not among them (`lift_magnetic_parts`, at read).
@@ -4504,6 +4515,18 @@ def to_structure(model: TopasModel, *, cell_limits: bool = True,
                            alpha=_p("al", 90.0), beta=_p("be", 90.0),
                            gamma=_p("ga", 90.0))
             atoms = [_atom(s) for s in ph.sites]
+            # A mixed site is written as two `site` lines sharing a name, or
+            # as one line with several `occ` tokens, each built as its own
+            # atom here.  Nothing this reader reads names a site afterwards,
+            # so the repeats are renamed and said; a phase refuses a repeated
+            # label (WP-2140).
+            renames = renamed_repeats([a.label for a in atoms])
+            for k, _, new in renames:
+                atoms[k].label = new
+            if renames and diagnostics is not None:
+                diagnostics.append(labels_renamed(
+                    model.path or "<model>", ph.name, renames,
+                    prefix=f"phases.{len(phases)}"))
             phases.append(rx.Phase(
                 name=ph.name,
                 space_group=(nuclear_groups[ph.name].xhm()
@@ -4897,6 +4920,59 @@ def _snapped_xyz(sg, atom) -> list[float]:
     return (xyz + delta - np.rint(delta)).tolist()
 
 
+def _flags_misstate_the_table(structure: Structure) -> bool:
+    """True when the ``@``/``!`` form would misstate what the stored flags refine.
+
+    The rows are the scale, the cell and each atom's coordinates, occupancy
+    and displacement, which that form writes from each ``Parameter``'s own
+    flag. The table (:func:`~.topas_refined.stored_rows`) says what those flags
+    refine. The form is right when every row moves exactly when its flag is
+    set, and every moving row is a parameter of its own: free itself, or
+    following one site DOF that no other row follows (a general position's
+    ``x``). A tetragonal ``b`` following ``a``, a flagged symmetry-fixed angle
+    and a special position's ``y`` following its ``x`` each fail it (#1853).
+    """
+    from collections import Counter
+
+    from .topas_refined import stored_rows
+
+    plain: dict[str, Parameter] = {}
+    for ip, phase in enumerate(structure.phases):
+        base = f"phases.{ip}"
+        plain[f"{base}.scale"] = phase.scale
+        for name in ("a", "b", "c", "alpha", "beta", "gamma"):
+            plain[f"{base}.cell.{name}"] = getattr(phase.cell, name)
+        for ia, atom in enumerate(phase.atoms):
+            site = f"{base}.atoms.{ia}"
+            for name in ("x", "y", "z", "occ"):
+                plain[f"{site}.{name}"] = getattr(atom, name)
+            if atom.aniso is None:
+                plain[f"{site}.biso"] = atom.biso
+            else:
+                for name in _ADP_KEYS:
+                    plain[f"{site}.{name}"] = getattr(atom.aniso, name)
+    if not any(p.vary for p in plain.values()):
+        return False
+    rows = {r.path: r for r in stored_rows(structure)}
+    free = {path for path, r in rows.items() if r.vary}
+    followers = Counter(src for r in rows.values() if r.tie is not None
+                        for src, _ in r.tie.terms)
+    for path, param in plain.items():
+        row = rows.get(path)
+        if row is None:
+            continue
+        if row.tie is None:
+            moving, own = row.vary, True
+        else:
+            moving = any(src in free for src, _ in row.tie.terms)
+            (src, coeff), *rest = row.tie.terms or (("", 0.0),)
+            own = (not rest and coeff == 1.0 and src not in plain
+                   and followers[src] == 1)
+        if moving != param.vary or (moving and not own):
+            return True
+    return False
+
+
 def from_structure(structure: Structure, *,
                    diagnostics: list[Diagnostic] | None = None,
                    p1_expand: bool | Literal["auto"] = False,
@@ -4912,7 +4988,9 @@ def from_structure(structure: Structure, *,
     ``atom.aniso`` is set, the six ``u11``…``u23`` components alongside a
     held ``beq`` record — the same asymmetry :func:`to_structure` builds).
     Each :class:`~rietx.schemas.Parameter`'s own ``vary`` is written as the
-    format's ``@``/``!`` flag, never a bare backtick, so reading the file back
+    format's ``@``/``!`` flag where that states what the flags refine (else
+    the named form under **After a fit**), never a bare backtick, so reading
+    the file back
     needs no symbol table to recover it (WP-1118's own finding: a *name* also
     means "free" in TOPAS's primary spelling, but that form ties the flag to
     a fresh symbol per parameter for no gain here).
@@ -5002,10 +5080,17 @@ def from_structure(structure: Structure, *,
     "topas"`` writes the scale in TOPAS's convention (× 100 for neutrons, × K for
     X-rays, :func:`~.topas_refined.topas_scale_factor`) and needs
     ``instrument=``, which names the radiation; ``"rietx"`` writes rietx's. Without
-    ``free=`` the stored ``Parameter.vary`` flags are the free set. The
-    file's header says which. ``names=`` a dict to collect ``{TOPAS name: (path,
-    a, b)}``, the named value being ``a·path + b``. Without ``free``, ``scale``
-    and ``instrument`` nothing below changes.
+    ``free=`` the stored ``Parameter.vary`` flags are the free set, read through
+    one ``ParameterTable`` (:func:`~.topas_refined.stored_rows`, #1853). TOPAS
+    imposes no Laue-class tie from ``space_group``, so a tetragonal ``b`` is
+    written as ``a``'s name, a symmetry-fixed angle is held whatever its flag
+    says, and a fully fixed site asking to vary is refused, as the table
+    refuses it. A ``@`` flag cannot state a tie, so where the ``@``/``!`` form
+    above would refine something other than the table does, the file is
+    written this way even with nothing else given
+    (:func:`_flags_misstate_the_table`). The file's header says which. ``names=`` a dict to collect ``{TOPAS name: (path, a, b)}``, the
+    named value being ``a·path + b``. Without ``free``, ``scale``,
+    ``instrument``, and with flags the ``@`` form states, nothing below changes.
 
     **A whole input** (#732): with ``instrument=`` the ``str`` also carries the
     peak shape (rietx's TCHZ width laws as ``pv_fwhm``/``pv_lor`` equations) and
@@ -5053,7 +5138,8 @@ def from_structure(structure: Structure, *,
 
     check_p1_expand(p1_expand)
     refined_path = (free is not None or scale is not None
-                    or instrument is not None or pattern is not None)
+                    or instrument is not None or pattern is not None
+                    or _flags_misstate_the_table(structure))
     if p1_expand == "auto" and not refined_path and not any_phase_needs_p1(structure):
         p1_expand = False    # nothing to restate: the plain form, as False writes it
     if p1_expand is True and not refined_path:

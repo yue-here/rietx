@@ -1318,6 +1318,16 @@ def residual_is_noise(delta: np.ndarray, n_free: int) -> bool:
 
 def compute_statistics(y_obs: np.ndarray, y_calc: np.ndarray, sigma: np.ndarray,
                        n_free: int, y_background: np.ndarray | None = None) -> Statistics:
+    """The agreement indices of one fit (McCusker, Von Dreele, Cox, Louër &
+    Scardi 1999, *J. Appl. Cryst.* **32**, 36-50, eqs 1-5).
+
+    Raises ``ValueError`` when no channel carries a nonzero count with a
+    nonzero weight, since Rwp, Rp and the expected R then have no
+    denominator.  Indices a valid fit can leave unmeasured are ``None``
+    instead: the background-subtracted Rwp where the net counts are zero, the
+    Durbin-Watson d where the residual is, and both the Durbin-Watson d and
+    the Bérar-Lelann factor on two channels or fewer.
+    """
     y_obs = np.asarray(y_obs, dtype=np.float64)
     y_calc = np.asarray(y_calc, dtype=np.float64)
     w = 1.0 / np.asarray(sigma, dtype=np.float64) ** 2
@@ -1325,6 +1335,20 @@ def compute_statistics(y_obs: np.ndarray, y_calc: np.ndarray, sigma: np.ndarray,
     diff = y_obs - y_calc
 
     swyo2 = float(w @ (y_obs * y_obs))
+    if np.isnan(swyo2):
+        raise ValueError(
+            f"compute_statistics: Σw·y² over the {n} channels is NaN, so a "
+            f"count or a σ is not a number; Rwp, Rp and the expected R cannot "
+            f"be formed")
+    if not swyo2 > 0.0:
+        # the doors that fit refuse this first, naming the pattern
+        # (``schemas.pattern.require_counts``); this is the backstop for a
+        # caller who reached here another way, which used to meet a bare
+        # ZeroDivisionError two lines down (WP-2334)
+        raise ValueError(
+            f"compute_statistics: none of the {n} channels holds a nonzero "
+            f"count with a nonzero weight, so Rwp, Rp and the expected R "
+            f"have no denominator")
     swd2 = float(w @ (diff * diff))
     rp = float(np.abs(diff).sum() / np.abs(y_obs).sum())
     rwp = float(np.sqrt(swd2 / swyo2))
@@ -1480,10 +1504,12 @@ OBS_PER_PARAMETER_PREFERRED = 5.0
 
 #: The convergence band of McCusker et al. (1999) §7: a refinement has
 #: converged when the maximum shift/esd in the final cycle is ≤ 0.1.  Quoted,
-#: never tuned, and it gates nothing — it sets the level of one report
-#: sentence, and on a fit that stopped on its iteration budget the measured
-#: quantity (``Statistics.max_shift_over_esd``) says *how far* the solve was
-#: still moving in esd units.
+#: never tuned.  Here it sets the level of one report sentence, and on a fit
+#: that stopped on its iteration budget the measured quantity
+#: (``Statistics.max_shift_over_esd``) says *how far* the solve was still
+#: moving in esd units.  The stop a plan's last stage runs quotes the same
+#: number as ``schemas.plan.SHIFT_OVER_ESD_TOL`` (WP-2317 R6), held equal by
+#: test; that one reads the undamped step, this one the damped step taken.
 MAX_SHIFT_CONVERGED = 0.1
 
 #: Half-width of a reflection's interval, in its own FWHMs — Altomare et al.
@@ -1509,6 +1535,16 @@ def _reflection_peaks(model: "CompiledModel", values: dict[str, float]):
     same reflection's intensity, and an interval around the primary line alone
     would cut it off.  With one emission line this is exactly the paper's
     interval.
+
+    **Axis-blind, and it has to be**: the census is a count of resolved
+    reflections and an integral of one profile against its neighbours, neither
+    of which is a statement about an angle.  So the position is read as slot 0,
+    the intensity as the last slot and *everything between* as the shape's own
+    width parameters — two on the constant-wavelength pseudo-Voigt, four on a
+    time-of-flight bank's back-to-back pair — and handed straight back to the
+    model's own ``peak_fwhm`` and ``profile_at``.  Nothing here knows how many
+    there are, which is what stops this function acquiring a second opinion
+    about the profile.
     """
     out = []
     alpha = EFFECTIVE_OBS_ALPHA
@@ -1529,22 +1565,22 @@ def _reflection_peaks(model: "CompiledModel", values: dict[str, float]):
             lines = [*lines, *model.phase_peaks(ip, values, component=1)]
         seen: np.ndarray | None = None
         cooked = []
-        for pos, w1, w2, intensity in lines:
-            pos = np.asarray(pos, dtype=np.float64)
-            fwhm = model.peak_fwhm(w1, w2)
-            ok = measured_mask(model.tt, pos, fwhm)
+        for line in lines:
+            pos = np.asarray(line[0], dtype=np.float64)
+            widths = [np.asarray(w, dtype=np.float64) for w in line[1:-1]]
+            fwhm = model.peak_fwhm(*widths)
+            ok = measured_mask(model.grid, pos, fwhm)
             seen = ok if seen is None else (seen | ok)
-            cooked.append((pos, np.asarray(w1, dtype=np.float64),
-                           np.asarray(w2, dtype=np.float64),
-                           np.asarray(intensity, dtype=np.float64), fwhm))
+            cooked.append((pos, widths,
+                           np.asarray(line[-1], dtype=np.float64), fwhm))
         if seen is None:
             continue
         for k in np.flatnonzero(seen):
             peaks, edges = [], []
-            for p, a, b, i, f in cooked:
+            for p, ws, i, f in cooked:
                 if not (np.isfinite(p[k]) and np.isfinite(f[k])):
                     continue
-                peaks.append((float(p[k]), float(a[k]), float(b[k]),
+                peaks.append((float(p[k]), tuple(float(w[k]) for w in ws),
                               float(i[k])))
                 edges.append((float(p[k]) - alpha * float(f[k]),
                               float(p[k]) + alpha * float(f[k])))
@@ -1616,7 +1652,7 @@ def effective_observations(model: "CompiledModel", values: dict[str, float]
 def _effective_from_census(model: "CompiledModel", census) -> float | None:
     """:func:`effective_observations` on a census already taken — so
     :func:`data_support` pays for one pass rather than two."""
-    tt = np.asarray(model.tt, dtype=np.float64)
+    tt = np.asarray(model.grid, dtype=np.float64)
     if not census or not len(tt):
         return None
 
@@ -1657,9 +1693,9 @@ def _peak_sum(model: "CompiledModel", x: np.ndarray, peaks) -> np.ndarray:
     the primary lobe does.
     """
     out = np.zeros(x.shape, dtype=np.float64)
-    for pos, w1, w2, intensity in peaks:
+    for pos, widths, intensity in peaks:
         out = out + intensity * np.asarray(
-            model.profile_at(x - pos, w1, w2), dtype=np.float64)
+            model.profile_at(x - pos, *widths), dtype=np.float64)
     return out
 
 
