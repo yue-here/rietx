@@ -1,6 +1,6 @@
 # WP-2249 — the Judge step prints caveats and engines in words, from `rietx.help`
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-03 — every task landed in PR #1970; Yue ruled the five words on 2026-12-03 and the build carries them
+Milestone: gui-overhaul · Status: 🔄 2026-12-03 — task 4 (the volume caveat split) in PR #1999; whether each volume caveat refutes or caps waits on Yue
 Depends on: —
 Priority: P3 2026-12-02 — a view over what the fit already knows: the code words are readable to an expert, and the manual's table translates them
 
@@ -55,6 +55,16 @@ Bail" under it contradicts the heading. The candidates say "whole-pattern" inste
 | `svd` | SVD | prototype |
 | `trial_error` | trial and error | prototype |
 
+**The volume caveat splits in two** (task 4). Yue asked what "implausible volume" means, and the
+fourth session's answer was that one name covers two tests. A cell under 15 Å³
+(`engines.DEFAULT_MIN_VOLUME`) is too small to hold an atom. A cell over 1.5 times Smith's (1977)
+estimate (`quality.VOLUME_ENVELOPE_SLACK` × `quality.volume_envelope`) predicts many more lines than
+the pattern shows down to its 20th line's d-spacing. *Ruled by Yue, 2026-12-03:* split the caveat
+into one member per cause, labelled "cell too small for one atom" and "predicts many more peaks than
+observed". The split reaches past the Judge step: `IndexCaveat`, `INDEX_REFUTING_CAVEATS`,
+`consensus.caveats_for`, the `INDEX_VOLUME_UNPHYSICAL` diagnostic, `rietx.help`, `_audit.py`, the
+manual's gate table and the agent skill's diagnostic rows.
+
 **Where the words live.** `rietx.help` is the one home for what a name is (root CLAUDE.md
 § Conventions). Each arm is crossed against its live vocabulary both ways by `tests/test_help.py`,
 and `GET /api/help` serves the whole registry, so no new route is needed. The precedent is
@@ -92,6 +102,9 @@ reference page), `docs/docs/reference/settings.md` (prints the registry's arm li
 - [x] 2. `next/Candidates.svelte` prints the labels: the caveat list under Grade, the grade line
   beside Adopt, Found by, and the Index step's engine toggles. The dist is rebuilt.
 - [x] 3. The Judge browser test asserts the words, and the indexing GUI browser tests pass locally.
+- [x] 4. Split `volume_unphysical` into one caveat per cause, with Yue's two labels, everywhere
+  the old name lives (§ Context, "The volume caveat splits in two"). A record written before the
+  split still loads.
 - [x] Skill: none. An agent reads `confidence_caveats` and `found_by` as names through the API,
   and the reference row it needs is already the manual's table.
 
@@ -111,6 +124,124 @@ The design prototype's caveat and engine words (the GUI workshop, round 11). The
 table, `docs/docs/reference/indexing.md` § The confidence gate.
 
 ## Handover log
+
+### 2026-12-03 (fifth session) — the volume caveat split in two
+
+An indexing candidate whose volume fails a check now says which check it failed. A cell under
+15 Å³ reads "cell too small for one atom", and a cell over 1.5 times Smith's estimate reads
+"predicts many more peaks than observed", Yue's two labels. Each raises its own diagnostic, with
+a message and a suggestion for its own cause. Grades and ranks do not move, since both sides
+still refute as the one caveat did. The independent review found that neither refutation has
+grounds a competent refiner would accept unanimously, so whether each side should refute or
+only cap is a question for Yue below.
+
+- *Ruled by Yue, 2026-12-03:* split `volume_unphysical` into one caveat per cause, labelled
+  "cell too small for one atom" and "predicts many more peaks than observed".
+- *Settled by Claude, under the caveat naming convention (a quantity and its state, as
+  `indexed_fraction_low`):* the members are `volume_too_small` and `volume_too_large`, and the
+  codes `INDEX_VOLUME_TOO_SMALL` and `INDEX_VOLUME_TOO_LARGE`. The alternative was naming the
+  test (`volume_below_floor`, `volume_above_envelope`), which reads as mechanism rather than
+  cause.
+- *Settled by Claude, under the version rule above each constant:* indexing thresholds
+  1.12 → 1.13, the first change since 1.13.0 shipped 1.12. Schema stays 0.63, already this
+  cycle's bump, with an "Also in 0.63" note. A record written before still loads: a
+  `mode="before"` validator on `CellCandidate` and `CandidateEvidence` reads the old name as the
+  side the record's own volume names. No reader in the package re-reads a stored
+  `IndexingResult` (no `READ_POINTS` entry; the GUI holds one per session), so the validator
+  serves a caller's saved JSON.
+- *Readers of the old name found by `git grep`:* `IndexCaveat` and `INDEX_REFUTING_CAVEATS`
+  (`schemas/indexing.py`), `consensus.caveats_for`, a comment each in `consensus.py` and
+  `quality.py`, `diagnostics.candidate_diagnostics` and `_PER_CANDIDATE_CODES`, `rietx.help`
+  (caveat arm and diagnostic arm), `_audit.py` (two rows and two baselines), the GUI's key
+  corpus `tests/data/gui/help_keys.json` (regenerated; `gui/src` holds no caveat literal, so
+  no dist rebuild), the manual's gate table (`reference/indexing.md`), the skill's three
+  copies of `diagnostics-indexing.md`, tutorial 03b's printed output (rebuilt), and the
+  indexing gallery's glossary (`tests/indexing_gallery.py`). Left as history: WP-1019, 1024,
+  1026, this WP's earlier entries and its review page.
+- *Not generalised:* `bravais_ambiguous`, `geometric_ambiguity` and `not_validated` each name
+  two causes too. Yue's ruling covers the volume caveat only.
+- *Sibling fixed:* the gallery's caveat glossary was a hand-copied list that had drifted
+  (`predicted_but_absent` listed as refuting since C3). It is now read off the vocabulary.
+- *Review.* `/code-review high --fix` returned seven findings and fixed four in one commit: the
+  envelope's line ("the 20th line, or the last on a shorter list"), the large side's `responds`
+  text, a docstring and a misplaced gallery comment. Three were declined. The small side
+  refutes a cell under a caller's lowered floor: that waits on the question below. The help
+  text spells 15 Å³ and 1.5 where the messages read the constants: building help text from
+  `indexing` constants is a layering change to `help.py`. A migrated old record keeps its
+  stored `INDEX_VOLUME_UNPHYSICAL` diagnostic: remapping the code beside its stored message
+  would make the record less consistent.
+- *Reader output.* `python -m tests.reader_output` reports no change: its one fit is a Rietveld
+  fit, which indexes nothing. The two new diagnostics' text went to a fresh subagent blind. It
+  caught one wrong claim: a weak line the picker missed *raises* Smith's estimate, and the
+  draft said lowers. It also cut a clause repeating "below 15 Å³" and a suggestion to check a
+  `min_volume` the caller had just lowered. All three changes were taken.
+- *Generality.*
+  The judge (`generality-review`, dispatched on the branch diff at 542e3e971) returned, per item:
+
+  - `INDEX_VOLUME_TOO_LARGE` (code, tier 2, ambiguity 2): **weak.** "The tier-2 citation tests
+    Smith's volume estimate on triclinic cells. It does not test rejecting a cell, and the code
+    fires only where the caller declared a larger `max_volume`." By the package's own reading of
+    Smith (`quality.py`), the estimate is 1.40·p times the true volume, so the caveat refutes the
+    true cell whenever p < 1/(1.4 × 1.5) ≈ 0.48, fewer than half the possible lines picked down
+    to d_N. A caller who set `max_volume` from a known Z (`SearchSpec.from_formula`) disagrees.
+    The sibling refuting codes are tier 3 with the maintainer's approval; at tier 2 this one
+    needs neither. "Evidence that would change the verdict: a benchmark showing that a true cell
+    is never more than 1.5 × the estimate when lines are missing, or a program that refutes such
+    a cell by default. Otherwise the row belongs at tier 3 with the maintainer's approval, or the
+    caveat should cap the grade instead of refuting."
+  - `INDEX_VOLUME_TOO_LARGE.suggestion` (tier 1, ambiguity 3): **weak.** The evidence said a
+    narrower `max_volume` brings the cell inside the envelope; it drops the cell from the search.
+    The suggestion left out the reading where the cell is real (missed weak lines).
+  - `INDEX_VOLUME_TOO_SMALL` (code, tier 1, ambiguity 2): **fails.** "The tier rests on
+    'arithmetic', but the action rests on a physical claim, 'too small to hold one atom', and
+    arithmetic from known lattice constants contradicts that claim. The code also fires only for
+    a caller who asked for smaller cells." One atom per primitive cell in 11.8 Å³ for Cu, 11.8 Å³
+    for Fe, 10.9 Å³ for Ni, 12.0 Å³ for Cr (recalled constants); simple-hexagonal Si near 16 GPa
+    at about 13 Å³ (recalled). The caveat tests the fixed 15 Å³, never the caller's lowered
+    floor, so it refutes every cell the caller lowered the floor to see. "Evidence that would
+    change the verdict: a measured count showing that candidates between a lowered floor and
+    15 Å³ are artefacts in every family tried, including a high-pressure dataset. Alternatively,
+    a change that tests the caveat against the caller's own `min_volume`, or reports the volume
+    without refuting."
+  - `INDEX_VOLUME_TOO_SMALL.suggestion` (tier 1, ambiguity 3): **holds.** The λ³ scaling is
+    physics. It omitted the reading where the cell is real.
+  - `INDEX_VOLUME_UNPHYSICAL` and its suggestion (deleted, unaudited): **holds** both. "Both
+    tests still fire under the new names, and old records still load."
+
+  *Author's answers.* On both codes: the split keeps the one caveat's refuting behaviour, which
+  was never audited; CI's audit check made the new names enter tiered, so the tiers are the
+  author's and the refutation goes to Yue below. On the suggestions: taken; both now name the
+  reading where the cell is real, and the large side's evidence says what narrowing does. On the
+  "one atom" wording: the help text and the message no longer claim it; Yue's label still does,
+  and the question below says so.
+- *Measured* (`[dev]` venv plus playwright, macOS arm64, Python 3.12). On the tree with
+  `origin/main` merged at the handover: the fast suite 16876 passed, 468 skipped, 31 xfailed,
+  0 failed; the branch adds four test cases in `test_indexing_consensus.py` and two silence
+  pairs (`tests/silence.py`), 0.00 s each in the junit file. Before the merge, on 542e3e971,
+  it had failed three: the manual page over its 50000-character cap, the two codes with no
+  silence pair, and a stale skill API index; all three were fixed. `test_acceptance_indexing.py`
+  45 passed (18 min, on the branch before the merge). Vitest 1133 passed in 74 files;
+  svelte-check 0 errors in 514 files; `test_gui_layout_browser` and `test_gui_peaks_browser` 68
+  passed; ruff, `rulebook_limits`, `audit_delta` and CI's Vale steps clean (0 errors).
+
+**For Yue: should each volume caveat refute the candidate, or only cap its grade?** The split
+kept both refuting, as the one caveat was. Refuting forces the grade to `low`. Capping holds it
+at `medium` at best. The generality judge found the grounds for refuting weak on both sides.
+Small side: the test is a fixed 15 Å³, and it fires only when the caller lowered `min_volume`
+to look below it. The caveat then refutes every cell the caller asked to see. One-atom cells
+under 15 Å³ exist: the primitive cells of fcc and bcc metals are 11-12 Å³, and a high-pressure
+Si phase about 13 Å³. Your label, "cell too small for one atom", rests on that 15 Å³ claim, so
+it is generous at the margin. Large side: by the package's own reading of Smith, a true cell
+lands above 1.5 times the estimate whenever fewer than about half the possible lines were
+picked. The two sibling refuting caveats carry your dated approval; these two never did.
+Options: (A) keep both refuting, and approve the two rows as tier 3 with your date; (B) both
+cap, so the cell stays at `medium` at best and its label still says why. Both are one-line
+changes and undo cleanly. Lean: B, a lean. The crux is whether a fixed bound may call a true
+cell wrong. B loses nothing a reader sees except the forced `low`. A measured case of a true
+cell under either bound would make B a clear call. The finding is folded into WP-2007's
+`### Inherited` either way.
+
+Next: Yue's answer above. A is two `_audit.py` rows; B is `INDEX_REFUTING_CAVEATS`, the manual's gate table and the two rows. Then close this WP.
 
 ### 2026-12-03 (fourth session) — Yue's rulings on the five words applied
 

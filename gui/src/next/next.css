@@ -59,6 +59,23 @@ h3 {
   color: var(--fg);
 }
 
+/* Form fields at the words' size and in the text ink (WP-2252). `app.css`
+   sets them a step down for today's page, and nothing set their ink, so the
+   light theme drew a typed value in the browser's black beside the page's
+   ink. A placeholder is a word in the muted ink (`gui/STYLE.md` § Numbers
+   and words on screen). */
+input,
+select,
+textarea {
+  font-size: var(--text);
+  color: var(--fg);
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: var(--muted);
+}
+
 /* Buttons at the prototype's size: 30 px, at the words' size and weight, the
    filled primary at the weight of a label. The registers keep their meaning
    from app.css (one filled primary, every other action outlined); only the
@@ -94,6 +111,7 @@ button.ghost:not(.pick, .tab, .link, .ib, .mbtn, .step) {
   border-radius: var(--r-control);
   background: none;
   color: var(--fg);
+  font-size: var(--text);
   font-weight: 400;
 }
 
@@ -133,12 +151,14 @@ button.ghost:not(.pick, .tab, .link, .ib, .mbtn, .step) {
 }
 
 /* A segmented choice at the prototype's size: a control on a title line or
-   the action bar, set at the size of the words beside it (`.segmented` is
-   app.css's register; only its geometry is the rebuild's). */
+   the action bar, set at the size and weight of the words beside it
+   (`.segmented` is app.css's register; only its geometry is the
+   rebuild's). */
 .segmented button {
   height: 26px;
   padding: 0 10px;
-  font-size: var(--text-sm);
+  font-size: var(--text);
+  font-weight: 400;
 }
 
 /* A menu button: a word and a chevron, the menu's name on the bar. The File
@@ -237,7 +257,7 @@ button.ghost:not(.pick, .tab, .link, .ib, .mbtn, .step) {
   background: none;
   color: var(--muted);
   font-size: var(--text);
-  font-weight: 500;
+  font-weight: 400;
   white-space: nowrap;
 }
 
@@ -254,12 +274,11 @@ button.ghost:not(.pick, .tab, .link, .ib, .mbtn, .step) {
   height: 18px;
   border: 1px solid currentColor;
   border-radius: 9px;
-  font: 500 var(--text-xs) / 1 var(--mono-family);
+  font: 400 var(--text-xs) / 1 var(--mono-family);
 }
 
 .steps .ar {
   color: var(--muted);
-  font-size: var(--text-sm);
 }
 
 .steps .sright {
@@ -270,7 +289,7 @@ button.ghost:not(.pick, .tab, .link, .ib, .mbtn, .step) {
 }
 
 .steps .loop {
-  font-size: var(--text-sm);
+  font-size: var(--text);
   font-weight: 400;
 }
 
@@ -310,7 +329,6 @@ button.ghost:not(.pick, .tab, .link, .ib, .mbtn, .step) {
 .gtitle > span {
   margin-left: 10px;
   color: var(--muted);
-  font-size: var(--text-sm);
 }
 
 .gtitle .num {
@@ -330,7 +348,6 @@ button.ghost:not(.pick, .tab, .link, .ib, .mbtn, .step) {
   display: flex;
   align-items: center;
   gap: 10px;
-  font-size: var(--text-sm);
   color: var(--muted);
 }
 
@@ -369,7 +386,7 @@ button.op {
   border-radius: 6px;
   background: none;
   color: var(--fg);
-  font-size: var(--text-sm);
+  font-size: var(--text);
   font-weight: 400;
   text-align: left;
   cursor: pointer;

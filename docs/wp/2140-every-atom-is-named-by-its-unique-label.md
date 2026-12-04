@@ -1,6 +1,6 @@
 # WP-2140 — Every atom is named by its unique label
 
-Milestone: unscheduled · Status: 🔄 2026-12-02 — uniqueness and restraint checks landed (#1956); label paths or renumbering waits on Yue's ruling
+Milestone: unscheduled · Status: 🔄 2026-12-02 — Yue ruled (A), label dot-paths; uniqueness and restraint checks landed (#1956); tasks 4-7 and the path-segment task are unblocked
 Track: What fires, and what stays silent
 Depends on: —
 Priority: P2 2026-11-09 — the remedy for a class of silent wrong answers (a reference that lands on another atom after a reorder), ruled by the maintainer; a stored-format change, so it starts with an assessment
@@ -217,6 +217,18 @@ sub-call is settled. If (A) is chosen, `events.jsonl` keeps the old spelling, si
 with Yue's call. Settled by Claude under DESIGN.md Rule 5 Convention and that comment, 2026-11-23;
 checked blind.
 
+*2026-12-02:* **Ruled by Yue, 2026-12-02: (A), label dot-paths** (`phases.0.atoms.O1.biso`),
+landed in the two steps recommended above. The uniqueness and restraint step is #1956. The
+paths are tasks 4-7 below. Two sub-calls were settled by Claude under the recommendation Yue
+accepted:
+- A label holding `.`, `*`, `?`, `[` or `]`, or made only of digits, is renamed at read with a
+  `Diagnostic` naming each rename. This follows how #1956 treats a repeated label from a file. A
+  `Phase` built in python with such a label is refused, as one with a repeated label is.
+  Alternative: refusing the file at read.
+- A result's JSON keeps the old spelling, as `events.jsonl` does (the 2026-11-23 sub-call). A
+  result is an answer already given, and `schemas/migrate.py` leaves `RefinementResult` outside
+  `READ_POINTS` on purpose. Alternative: a fourth read point that migrates it like a project.
+
 ## Non-goals
 
 - Phase keys. Phases are matched by name where unique (WP-1991), and `phases.0` stays an index
@@ -226,6 +238,9 @@ checked blind.
   the same labels and should reuse whatever path form lands here.
 
 ## Tasks
+
+Yue ruled (A) on 2026-12-02. Tasks 4-7 (every reference by label, migration at read, the format
+bumps and the renumbering record) and the path-segment task no longer wait on anything.
 
 - [x] **Assess the remedy.** (2026-11-16, #1625: § Findings; not clear at comparable cost, so
       the brief for Yue closes that section.) Compare (A) label dot-paths against (B) index dot-paths with
@@ -240,7 +255,9 @@ checked blind.
       repeated label is refused, naming the labels, as `sequential._refuse_duplicate_names` does
       today.
 - [ ] **A label that cannot be a path segment** (`.`, `*`, `?`, `[`, `]`, or digits only) is refused
-      too, if (A) wins. Split from the task above on 2026-12-02; it waits on the ruling.
+      at construction, as a repeated one is, and renamed at read with a `Diagnostic` naming each
+      rename. Split from the task above on 2026-12-02; unblocked by the (A) ruling the same day
+      (§ Findings, 2026-12-02).
 - [x] **Labels unique per phase, at read.** (2026-12-02, #1956: renamed with
       `ATOM_LABELS_RENAMED` by `.gpx`, `.EXP`, `.pcr`, `.inp` and CIF; a CIF whose aniso or
       moment loop names a repeated label is refused; a recipe repeating a JSON key is refused.)
@@ -284,6 +301,11 @@ npm --prefix gui test
 
 ## Handover log
 
+- **2026-12-02** — the (A)/(B) ruling recorded, docs only, by the ghostshift runner landing
+  WP-2317 R10 (PR #1973 carries this commit). Ruled by Yue, 2026-12-02: (A), label dot-paths.
+  § Findings holds the ruling and the two sub-calls settled under it; the Status line and the
+  task list say what is unblocked. No code changed for WP-2140. *Next:* task 4, every atom
+  reference by label, then migration at read and the format bumps in the same change.
 - **2026-12-02** — tasks 2, 3 and 8, the three that wait on no ruling, by a ghostshift runner;
   PR #1956. A phase can no longer hold two atoms with one label, and every restraint must name
   an atom the phase has, whatever its kind. A file from another program that repeats a label
