@@ -4091,7 +4091,12 @@ ROWS: tuple[Row, ...] = (
                   "converged amplitudes within 0.01 esd of each other on synthetic NaTaO3 P4/mbm "
                   "and LaMnO3 Pnma, two perovskites, untested beyond them; tests/"
                   "test_displacive_statement.py::test_the_seed_magnitude_does_not_move_the_answer")),
-    Row("rietx.crystallography.representation.distortion._POSITION_TOL", "constant", value=1e-06),
+    Row("rietx.crystallography.representation.distortion._POSITION_TOL", "constant", tier=1, value=1e-06,
+        evidence=("numerical round-off bound: two fractions this close are one position, and a "
+                  "paired displacement field the child's own modes reach leaves a residual of "
+                  "4e-16 to 6e-15 A (WO3 P2_1/n, LaMnO3 Pnma, the hand chains), against 6.6 to "
+                  "7.5 A where the pairing broke the stated group; above it mode_amplitudes and "
+                  "displacive_statement refuse (tests/test_mode_pairing.py)")),
     Row("rietx.crystallography.representation.distortion._PROBE_AMPLITUDE", "constant", value=0.05),
     Row("rietx.crystallography.representation.distortion._PROBE_SYMPREC", "constant", value=0.001),
     Row("rietx.crystallography.representation.distortion._RANK_TOL", "constant", value=1e-08),
@@ -9294,7 +9299,6 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "rietx.crystallography.magnetic.scattering.INVARIANCE_POS_TOL",
     "rietx.crystallography.magnetic.scattering.METRIC_TOL",
     "rietx.crystallography.magnetic.supercell.CHILD_SITE_TOL",
-    "rietx.crystallography.representation.distortion._POSITION_TOL",
     "rietx.crystallography.representation.distortion._PROBE_AMPLITUDE",
     "rietx.crystallography.representation.distortion._PROBE_SYMPREC",
     "rietx.crystallography.representation.distortion._RANK_TOL",
