@@ -1729,6 +1729,13 @@ class DomainMap:
     cover of a fit's minima.  It is ``None`` where some block acts by a
     rotation, ``representatives_reason`` saying which (Perez-Mato, Orobengoa &
     Aroyo 2010, *Acta Cryst.* A**66**, 558, § 7, p. 570).
+
+    The amplitudes are the whole of what is mapped.  An operation keeps the
+    reference cell, the parent's restated in the child frame, but not
+    necessarily the phase's own: where the phase's cell is strained away from
+    the operation's symmetry (LaMnO₃ restated in P2₁/m, a ≠ c, under an
+    operation swapping a and c), the domain carries its cell's image under R
+    too, and its amplitudes alone in the unchanged cell predict another pattern.
     """
 
     blocks: tuple[tuple[str, tuple[str, str, str], str], ...]

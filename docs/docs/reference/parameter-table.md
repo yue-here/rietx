@@ -244,6 +244,9 @@ Measured against the strength at which half of the planted seeds gave ΔBIC abov
 
 `rietx.crystallography.representation.distortion.amplitude_action` returns the `AmplitudeAction` of a phase on mode amplitudes: the parent group acting on its mode fields over the child cell.
 `AmplitudeAction.stabiliser` gives the operations that leave a set of amplitudes unchanged, the structure's own symmetry, and `AmplitudeAction.even` the modes along which the pattern has no first-order term there.
+`AmplitudeAction.domain_map` returns a `DomainMap`: for every operation whose images of the mode fields stay in their span, its matrix on each irrep block and the block's sign θ = ±1 where that matrix is ±identity; the block-sign products every such operation leaves unchanged; and one sign pattern per inequivalent block-sign class, or `None` with the reason where a block acts by a rotation (Perez-Mato et al. 2010, § 7).
+The representatives partition the sign space; they are not a cover of a fit's minima.
+An image of a model under an operation that does not keep its own cell is a domain whose cell is carried too.
 
 ## Restraints
 
