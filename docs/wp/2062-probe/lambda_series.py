@@ -37,12 +37,13 @@ def main(lams):
         def build(self, lam_=None, lam=lam):
             _BUILD(self, lam)
         fwd.CompiledModel.build_pawley_restraint = build
-        refs = []
+        refs, calls = {}, {}
         try:
             sr = SequentialRefinement(rx.Structure.from_cif(str(FAP_CIF)),
                                       _fap_instrument(False), carry_hkl_intensities=True)
             series = sr.fit(patterns, mode="pawley", plan="pawley_default", reseed=False,
-                            constrain=lambda i, ref: refs.append(ref))
+                            constrain=lambda i, ref: (refs.__setitem__(i, ref),
+                                                       calls.__setitem__(i, calls.get(i, 0) + 1)))
         finally:
             fwd.CompiledModel.build_pawley_restraint = _BUILD
         rows = []
@@ -54,14 +55,15 @@ def main(lams):
             za = (a - s0.a.value * (1 + 3e-3 * f)) / ea
             zc = (c - s0.c.value * (1 + 3e-3 * f)) / ec
             ratio = None
-            if k < len(refs) and refs[k]._model is not None:
+            if k in refs and refs[k]._model is not None:
                 cp = refs[k]._model.phases[0]
                 if cp.off_data is not None and cp.off_data.any():
                     ratio = float(cp.hkl_intensity[cp.off_data].max()
                                   / np.median(cp.hkl_intensity))
             rows.append(dict(k=k, status=e.status, rwp=round(e.statistics.rwp, 5),
                              za=round(za, 2), zc=round(zc, 2),
-                             off_over_median=(round(ratio, 3) if ratio is not None else None)))
+                             off_over_median=(round(ratio, 3) if ratio is not None else None),
+                             hook_calls=calls.get(k, 0)))
         print(json.dumps(dict(lam=lam, codes=[str(c) for c in (series.code_counts or [])],
                               rows=rows)), flush=True)
 

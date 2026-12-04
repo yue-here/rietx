@@ -9,7 +9,7 @@ columns) and WP-2317 R10 (the overlap-group re-solve).  This sweeps them on:
 
 - ``fit``: what B1 and B2 run, a ``structure_from_candidate`` scaffold at the
   literature cell fitted ``mode="pawley", plan="mccusker_default"`` (which
-  resolves to ``pawley_default``).  Readings: status, wall clock, Jacobians,
+  resolves to ``pawley_default``).  Readings: status, wall clock, residual evaluations,
   the cell, zero and widths with their esds, every intensity column with its
   esd, the overlap groups, the ridge's scale and the Pawley codes.
 - ``screen``: ``determine_extinction_symbol`` on the extinction suite's
@@ -21,8 +21,9 @@ Variants patch ``model.forward`` for the duration of one call:
 ``_overlap_groups``; the peak picker's imported copy is not patched, so the
 picker is not swept); ``lam=`` replaces ``build_pawley_restraint``'s bound
 default; ``floor=`` sets ``PAWLEY_OFF_DATA_SCALE_FLOOR``; ``scaled`` divides
-intensity and σ by the pattern's maximum, so χ² is unchanged and only the
-intensity units move (the floor binds where the ridge's scale is under it).
+intensity and σ by the pattern's maximum (the floor binds where the ridge's scale
+is under it).  The instrument's declared background start stays in counts, the
+confound WP-2311 found, so compare a scaled run only with another scaled run.
 
 Run from the worktree root:
     .venv/bin/python docs/wp/2062-probe/tier3_constants.py fit <case> [variant ...]

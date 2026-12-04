@@ -5086,7 +5086,7 @@ ROWS: tuple[Row, ...] = (
                   "redescribed monoclinic, GSAS-II FAP, CPD corundum, zircon and fluorite, "
                   "PbSO4 X-ray (Hill 1992) and a synthetic P 21/c: the floor at 1e-6 and 1e3 "
                   "on the counts (1e3 binds wherever the largest on-data intensity is 48-353, "
-                  "six of the nine) and at 1e-6 against 1 with pattern and sigma divided by "
+                  "six of the seven cases that carry off-data reflections) and at 1e-6 against 1 with pattern and sigma divided by "
                   "the maximum (the ridge's scale 0.006-0.11, so 1 binds by 9-160x) moved "
                   "every cell, zero and width row by under 0.002 esd and every intensity by "
                   "under 0.012 esd; the extinction screen on five cases kept every best class, "
@@ -5133,7 +5133,7 @@ ROWS: tuple[Row, ...] = (
                   "class, abstention and top-two order; probe 9 re-run on that tree moves no "
                   "status or count at 0.25 or 1.0.  Computed: two equal-width peaks 0.5 FWHM "
                   "apart have amplitude correlation 0.71 (Gaussian) to 0.80 (Lorentzian).  "
-                  "Failing cases: below the range, exact ties only took 1469 Jacobians and "
+                  "Failing cases: below the range, exact ties only took 1469 residual evaluations and "
                   "777 s on the monoclinic NAC cell against 131 and 11-20 s at 0.25-1.0, and "
                   "hit STAGE_MAX_ITER; at every value 0.25-1.0 that cell's restrained fit "
                   "lands beta 90.065(4) deg, 14-17 esd from its cubic truth, where exact ties "
@@ -5157,8 +5157,9 @@ ROWS: tuple[Row, ...] = (
                  "reflections for that flag alone, with no restraint row, and with every "
                  "structure-free site on Pawley it reaches every fit a GUI Adopt or typed cell "
                  "opens, every extinction-screen fit and the fit the skill sends an agent to "
-                 "first; there no reading a user quotes moved over 0.25-1.0, and kept at 0.5 "
-                 "(WP-2062, 2026-12-04)."),
+                 "first; there no reading a user quotes on ordinary data moved over 0.25-1.0, "
+                 "and no value removes the pseudo-symmetric failure; re-approval is the "
+                 "maintainer's (WP-2062 handover, 2026-12-04), and 0.5 stands until ruled."),
         approved="2026-10-28"),
     Row("rietx.model.forward.PAWLEY_OVERLAP_LAMBDA", "constant", tier=3, value=1.0,
         evidence=("WP-0306, WP-1459: unit weight, per-group intensity scaling; Cu LaB6 (221)/(300) "
@@ -5185,7 +5186,7 @@ ROWS: tuple[Row, ...] = (
                   "0.1 against 1: paired seed by seed, the synthetic's a sits 0.12 esd higher "
                   "at 1 in 12 of 13 seeds; on the monoclinic NAC cell 0.1 fires "
                   "FLAT_DIRECTION and HIGH_CORRELATION where 1 fires no warning, in 96 "
-                  "Jacobians against 131 (227 at 10).  WP-1459's warm-started ten-pattern "
+                  "residual evaluations against 131 (227 at 10).  WP-1459's warm-started ten-pattern "
                   "FAP series, the case the ridge was built for "
                   "(docs/wp/2062-probe/lambda_series.py), converges every pattern at 0.01, "
                   "0.1, 1 and 10 with the same cell to the printed digit, and its largest "

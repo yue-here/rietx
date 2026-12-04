@@ -698,7 +698,8 @@ and fluorite, PbSO₄ X-ray (Hill 1992), a synthetic P2₁/c with 13 noise seeds
   row moved under 0.31 esd and every lone intensity under 0.22 esd. Group sums moved under
   1.0 %. The cubic cases hold no group at any value. On the synthetic the cell's rms error
   against its generating cell was 0.85-1.09 esd at every value. Only exact ties (1e-9) cost
-  more: 1469 Jacobians and 777 s on the monoclinic NAC cell, against 131 and 11-20 s.
+  more: 1469 residual evaluations and 777 s on the monoclinic NAC cell, against 131 and
+  11-20 s.
 - Restraint weight (`LAMBDA`). From 0.01 to 1 every row moved under 0.27 esd. At 10 a cell
   row moved up to 0.96 esd, and at 100 up to 3.1. On the synthetic the mean error of a was
   0.00 esd at 0.1, +0.12 at 1, +0.76 at 10 and +2.36 at 100. Paired seed by seed, a at 1
@@ -779,6 +780,16 @@ What would change the verdict: the row weighing 0.1 against 1.0 on the readings 
 
 What would change the verdict: a real pattern in units small enough that the floor binds by 1e4× or more, or a phase with no reflection centred on the data, where status, a cell or the ridged intensities move.
 
+*Review* (`/code-review high`). Fixed: the cost figures are residual evaluations, not
+Jacobians, in the rows and this entry; the series probe paired each pattern with its
+`Refinement` by list position, so it now keys them by the hook's index and counts the calls.
+Re-run, the hook fired once per pattern and every number above held. The overlap width's
+grounds no longer read as a 2026-12-04 approval. The probe's `scaled` docstring names the
+background start it leaves in counts. The weight brief cites Rule 2's test for moved pins in
+place of an ad hoc bar. The floor row counts six of the seven cases with off-data
+reflections. Its 9-160× is right: the judge's 0.053-0.094 left out NAC (0.0063) and
+corundum (0.11).
+
 *Settled by Claude.*
 - `PAWLEY_OFF_DATA_SCALE_FLOOR` is approved `"checked"` on 2026-12-04, on the judge's `holds`.
   The audit table's rule allows it, since the floor sets no warning's or action's threshold.
@@ -788,7 +799,11 @@ What would change the verdict: a real pattern in units small enough that the flo
   nothing a user reads. The alternative was to leave the question with Yue.
 - The judge was not dispatched a second time. The row edits add exactly the sentences it named
   as what would change its verdict, and the λ series it asked for. The alternative was a
-  second blind review of the edited rows.
+  second blind review of the edited rows. The pasted `weak` on the overlap width predates
+  those sentences.
+- A blind `decision-check` (general-purpose Opus following `.claude/agents/decision-check.md`)
+  weighed these four calls from their evidence and options. It picked the same option on
+  each: three clear calls or leans to settle, the task filing a lean.
 - The pseudo-symmetric finding is a task in this WP, not a new WP. It came from this WP's
   switch of the Adopt site from Le Bail to Pawley.
 
@@ -818,11 +833,12 @@ cannot determine it, for anyone who clicks Adopt or types a cell.
 - *Keep 1.0.* Nothing changes. Costs a +0.12 esd pull on a (12 of 13 seeds, synthetic only)
   and the silent pseudo-symmetric case. Measured.
 - *Lower to 0.1.* Removes that pull (mean error 0.00 esd). On the pseudo-symmetric NAC cell
-  `FLAT_DIRECTION` and `HIGH_CORRELATION` fire, in 96 Jacobians against 131. The ridge is
+  `FLAT_DIRECTION` and `HIGH_CORRELATION` fire, in 96 residual evaluations against 131. The ridge is
   3.2× looser. On WP-1459's series every pattern still converged, with off-data intensities
   at most 46× the median against 34× at 1. Every pinned Pawley number with an overlap group
-  moves slightly, so the goldens re-pin in the same change. Reversible. Measured, except the
-  golden moves, which are not run.
+  moves slightly. A weight changes the model, so each moved pin must pass Rule 2's test: no
+  further from its reference value than before. Reversible. Measured, except the golden
+  moves, which are not run.
 
 *Practice.* From `docs/practice.md`'s survey (2026-11-27), not re-checked: no surveyed program
 applies a soft equal-split restraint by default. GSAS-II ties only pairs within 1e-4 in d, and
@@ -834,7 +850,7 @@ restraint. Both options depart from it.
 *Recommendation.* Lean 0.1. The crux is whether a looser off-data ridge risks a runaway that a
 0.12 esd pull and a missing warning are worth preventing. The one case built to show a runaway
 converged at 0.1, so the crux falls toward 0.1. What would flip it: 0.1 failing a real series
-with off-data reflections, or a golden moving by more than 0.3 esd when re-pinned.
+with off-data reflections, or a golden moving further from its reference value.
 
 **2. Re-approve the overlap width at 0.5.** It sets the threshold of an automatic action
 (which reflections get the restraint), so its approval is yours whatever the review said. The
