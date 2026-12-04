@@ -164,8 +164,8 @@
       ctx.beginPath();
       ctx.rect(wa, 0, wb - wa, H);
       ctx.clip();
-      ctx.strokeStyle = ink.muted;
-      ctx.globalAlpha = 0.5;
+      ctx.strokeStyle = ink.strong; // chrome ink: the band carries no quantity (gui/CLAUDE.md, WP-1210)
+      ctx.globalAlpha = 1;
       ctx.lineWidth = 1;
       for (let k = -H; k < wb - wa + H; k += 4) {
         ctx.beginPath();
@@ -248,7 +248,9 @@
 
   function drawCount(ctx: CanvasRenderingContext2D, L: Lane, top: number, bot: number, colW: number,
                      dense: boolean, cols: number, color: string) {
-    const top_ = Math.max(1, ...L.values.map((v) => v ?? 0));
+    // a loop, not a spread: a spread of every pattern overflows the stack on a long series
+    let top_ = 1;
+    for (const v of L.values) if (v !== null && v > top_) top_ = v;
     ctx.fillStyle = color;
     if (dense) {
       columnMax(L.values, cols).forEach((v, c) => {

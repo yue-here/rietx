@@ -303,7 +303,7 @@ on a long series (Q6's gap; two options drawn at 200 patterns, lean: shrink the 
   act on. A file whose esd column is all zero is no such member: the reader drops the
   column and the fit runs under Poisson weights. Built for that narrow case, as a defect
   fix (Rule 4: refuse or name before any work), a warning line under the Patterns table:
-  "Nothing to fit in #2: no usable channel in the fitted 2θ range", or "…: every count in the
+  "Nothing to fit in #2: fewer than 10 usable channels in the fitted 2θ range", or "…: every count in the
   fitted 2θ range is zero". Which channels count is `project.fitted_mask`, with no
   threshold. Lean for the rest: no blank-frame verdict; the Map is the check.
 
@@ -533,7 +533,7 @@ from the prototype's envelope drawing.
   values take the page's own plot colours, the Lines key stops each segment a small gap short
   of its markers, and More settings quotes the 2θ range and excluded regions with a link to
   edit them in Refinement. Q9 and Q10 are settled as deferrals. Before a run, the Patterns
-  step now names a member the fit cannot use (no usable channel in the fitted range, or zero
+  step now names a member the fit cannot use (fewer than 10 usable channels in the fitted range, or zero
   counts there), which until now failed on every rung and was reported only after the run.
   Two calls wait on Yue, each drawn on one review page: the scrubber strip's look (task 8a,
   three variants) and whether a header temperature that barely varies fills the coordinate

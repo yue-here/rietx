@@ -4308,6 +4308,16 @@ def test_a_member_with_nothing_to_fit_is_named_before_the_run(blank, tmp_path,
     status, setup = client.get("/api/series")
     assert setup["agreement"]["unusable"] == [{"pattern": 3, "why": "counts"}]
 
+    # a few channels are not enough: compile_model fits no fewer than 10
+    short = _write_xye(tmp_path / "short.xye", whole.model_copy(update={
+        "two_theta": list(whole.two_theta[:5]), "intensity": list(whole.intensity[:5]),
+        "sigma": None}))
+    tokens.append(client.upload("pattern", short.read_bytes(), filename=short.name)[1]["upload"])
+    status, setup = client.put("/api/series", {"patterns": [{"upload": t} for t in tokens]})
+    assert status == 200, setup
+    assert setup["agreement"]["unusable"] == [{"pattern": 3, "why": "counts"},
+                                              {"pattern": 4, "why": "range"}]
+
 
 def test_a_new_file_takes_its_coordinate_from_its_header(blank, tmp_path,
                                                          series_files, state_dir):
@@ -4371,6 +4381,9 @@ def test_a_header_stating_one_value_for_every_file_fills_no_coordinate(
     assert setup["header_withheld"] == {"axis": "Temperature (K)", "value": 573.0, "files": 3,
                                         "rows": [1, 2, 3], "staged": 3}
     assert client.get("/api/series")[1]["header_withheld"]["files"] == 3
+    # an axis named for another quantity: the note no longer gives the reason
+    assert client.put("/api/series", {"x_label": "Cell voltage (V)"})[1]["header_withheld"] is None
+    assert client.put("/api/series", {"x_label": "index"})[1]["header_withheld"]["files"] == 3
 
     # a value typed over a withheld file is the person's: the note drops it
     typed = [{"upload": t, "x": 10.0 if i == 1 else None} for i, t in enumerate(tokens)]

@@ -236,7 +236,7 @@ const deg = (v: number) => String(Number(v.toFixed(4)));
 
 /** Why a member has nothing to fit, as the Patterns step words it. */
 const UNUSABLE = {
-  range: "no usable channel in the fitted 2θ range",
+  range: "fewer than 10 usable channels in the fitted 2θ range",
   counts: "every count in the fitted 2θ range is zero",
 } as const;
 

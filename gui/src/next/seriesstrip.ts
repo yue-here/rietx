@@ -24,6 +24,7 @@
  */
 import type { Trace } from "../lib/series";
 import { startedFromAt } from "./seriesfirst";
+import { axisParts } from "./seriesrun";
 import { trendOf } from "./seriestrends";
 import { warningsOf, type SeriesAnswer } from "./seriesresults";
 import type { HelpCorpus } from "../lib/help";
@@ -99,10 +100,11 @@ export interface Lane {
   path?: string;
 }
 
-/** The series coordinate's name and unit, from `Temperature (K)`. */
+/** The series coordinate's name and unit, from `Temperature (K)`: the
+ *  Patterns step's parse (`seriesrun.axisParts`), so the two never disagree. */
 export function splitAxis(axis: string): { name: string; unit: string | null } {
-  const m = /^(.*?)\s*\(([^()]*)\)\s*$/.exec(axis);
-  return m ? { name: m[1], unit: m[2] } : { name: axis, unit: null };
+  const [name, unit] = axisParts(axis);
+  return { name, unit };
 }
 
 /** Whether every pattern on the strip carries a coordinate: without one on
@@ -247,7 +249,8 @@ export function positionAt(px: number, w: number, n: number): number {
 export function keyStep(key: string, at: number | null, n: number): number | null {
   if (n <= 0) return null;
   const big = Math.max(1, Math.round(n / 10));
-  const from = at ?? 0;
+  // with nothing selected, → and Page Up start at the first pattern
+  const from = at ?? -1;
   const to = ({ ArrowLeft: from - 1, ArrowRight: from + 1, PageDown: from - big, PageUp: from + big, Home: 0, End: n - 1 } as Record<string, number>)[key];
   return to === undefined ? null : Math.max(0, Math.min(n - 1, to));
 }

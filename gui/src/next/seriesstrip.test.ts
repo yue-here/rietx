@@ -147,6 +147,8 @@ describe("the pointer and the keys", () => {
     expect(keyStep("PageUp", 3, 40)).toBe(7);
     expect(keyStep("End", 3, 40)).toBe(39);
     expect(keyStep("Home", null, 40)).toBe(0);
+    expect(keyStep("ArrowRight", null, 40)).toBe(0);
+    expect(keyStep("ArrowLeft", null, 40)).toBe(0);
     // ↑ ↓ are the frame's
     expect(keyStep("ArrowUp", 3, 40)).toBeNull();
   });

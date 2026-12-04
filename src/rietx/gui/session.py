@@ -3300,14 +3300,16 @@ class GuiSession:
         where two members share none.
 
         ``unusable`` names each member with nothing the fit can use, and why:
-        ``"range"`` where no channel is left once the project's 2θ range,
-        excluded regions and the σ rule apply, ``"counts"`` where every channel left
-        reads zero.  Either fit fails on every rung, the second with a bare
-        division by zero, and the run reports it only after it ends (measured
-        2026-12-03, WP-2243 Q7).  No threshold of its own: which channels a
-        run fits is :func:`rietx.project.fitted_mask`'s answer, asked of the
-        member with the project's regions added as ``series.read_members``
-        adds them.
+        ``"range"`` where fewer than the 10 channels ``compile_model`` requires
+        are left once the project's 2θ range, excluded regions and the σ rule
+        apply, ``"counts"`` where every channel left reads zero.  Either fit
+        fails on every rung, the second with a bare division by zero, and the
+        run reports it only after it ends (measured 2026-12-03, WP-2243 Q7).
+        No threshold of its own: which channels a run fits is
+        :func:`rietx.project.fitted_mask`'s answer, asked of the member with
+        the project's regions added as ``series.read_members`` adds them, and
+        the floor is ``model.forward.compile_model``'s "fewer than 10 points
+        remain in the fit range".
         ``None`` with fewer than two members.
         """
         import numpy as np
@@ -3330,7 +3332,9 @@ class GuiSession:
             run = d.model_copy(update={"excluded_regions": list(d.excluded_regions) + [
                 r for r in regions if r not in d.excluded_regions]})
             keep = fitted_mask(run, limits)
-            if not keep.any():
+            # compile_model's floor: below it every rung fails as "fewer than
+            # 10 points remain in the fit range"
+            if int(keep.sum()) < 10:
                 unusable.append({"pattern": i, "why": "range"})
             elif not np.any(np.asarray(run.y())[keep]):
                 unusable.append({"pattern": i, "why": "counts"})
@@ -3543,13 +3547,16 @@ class GuiSession:
         value (:meth:`_header_coordinates`), or ``None``: the axis, the value,
         the rows (from 1) that state it and how many files are staged.  Said
         once there are two files, since a series of one has nothing to vary
-        along."""
+        along, and only while the axis is still the default: an axis named for
+        another quantity takes no header value, which is a different reason."""
         members = self._series.members
         rows = [i + 1 for i, m in enumerate(members)
                 if m.x is None and _member_key(m) in self._series_withheld]
         if len(rows) < 2:
             return None
         axis, value = self._series_withheld[_member_key(members[rows[0] - 1])]
+        if self._series.x_label not in (series_mod.DEFAULTS["x_label"], axis):
+            return None
         return {"axis": axis, "value": value, "files": len(rows), "rows": rows,
                 "staged": len(members)}
 
