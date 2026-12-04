@@ -207,6 +207,8 @@ rebuild piece that touches it, or a WP of its own.
 - The Judge step prints a grade's caveats and the engine names as code words with the
   underscores replaced (`next/Candidates.svelte`). The prototype's words ("figures of merit
   disagree", "trial and error") need a `rietx.help` arm, since names are described there.
+  WP-2249 adds the two arms, `indexing_caveats` and `indexing_engines`, and the Judge step and
+  the Index step's engine toggles print their words.
   These three, and the red marks above, come from WP-2202's § Follow-ups, a file that exists
   only on PR #1526's branch (folded 2026-11-24).
 - `--plot-peak` (purple) loses to the data crosses as a mark colour. WP-2130 measured the ruled
@@ -247,9 +249,6 @@ rebuild piece that touches it, or a WP of its own.
   arm on `PATCH /api/params`.
 - No group toggle in the Parameters panel shows which plan stage frees it. WP-2126 left the
   badges to the Plan tab and WP-2127 left them to the panel. R2 draws them.
-- `gui/src/lib/spacegroup.ts:typesetSpaceGroup` (WP-2126) and
-  `gui/src/lib/symmetry.ts:symbolTokens` (WP-2131) typeset a space-group symbol by the same
-  rules into two token types. One should go.
 - The Plan tab adds a glob by typing it. The prototype's grouped picker ("Cell (2)", "All Biso")
   and its "never freed" row both need the refinable set, which `GET /api/plan/resolve` does not
   serve. Its "Save as new plan…" needs a store for named plans, and rietx keeps one plan per
@@ -264,6 +263,13 @@ rebuild piece that touches it, or a WP of its own.
 - `rietx watch`'s state pills set their text in a state colour over an 18 % wash of the same
   colour. On the light theme `.running` is 3.90:1 and `.cancelled` 4.45:1, under AA. The fix
   is a pill design call, so WP-2200 left it for whichever piece redraws the chips.
+- Most `/next` panes mix more type styles than the History and Report tabs now draw. WP-2211
+  measured them on 2026-12-02 (its handover log, the follow-up list), counting each mix of face,
+  size, weight, style and ink. The Judge step drew 29 at 5 sizes, Parameters 23 at 6 and
+  Candidates 18 at 3. Three causes are shared by every pane. Form fields are 13 px in
+  `app.css` and take the browser's black ink in the light theme. The step strip draws its names
+  at medium weight and muted. The `?` button is 13 px bold. The class guard in
+  `next/style.test.ts` holds each component at its 2026-12-02 count, so a fix lowers that count.
 
 ## Acceptance
 
