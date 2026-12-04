@@ -364,6 +364,69 @@ def test_a_polar_child_loses_its_global_translation():
     assert abs(sum(r.amplitude ** 2 for r in base.rows) - base.total ** 2) < 1e-12
 
 
+#: Orobengoa et al. (2009), *J. Appl. Cryst.* 42, 820, § 2.4, pp. 821-825: the
+#: program's default example, BaTiO₃ Pm-3m (4.006 Å) → Amm2 (3.9828 × 5.6745 ×
+#: 5.6916 Å), P with columns a, b−c, b+c (eq. 2), p = 0.
+BATIO3_PRINT = {
+    "total": 0.1650,  # p. 825, after eq. 10
+    "GM4-": 0.1649,  # eq. 11
+    "GM5-": 0.0056,  # eq. 10, |−0.005609|
+    "translation": (0.0, 0.0, -0.00508),  # p. 822, the origin shift
+    "per_atom_u": {"Ba1": 0.0288, "Ti1": 0.1251, "O1": 0.0694, "O1_2": 0.0335},  # p. 822 table
+}
+
+
+def _batio3_amm2():
+    parent = rx.Phase(name="BaTiO3-cubic", space_group="P m -3 m", cell=rx.Cell.cubic(4.006), atoms=[
+        _atom("Ba", "Ba", 0, 0, 0), _atom("Ti", "Ti", 0.5, 0.5, 0.5), _atom("O", "O", 0.5, 0, 0.5)])
+    child = rx.Phase(name="BaTiO3-Amm2", space_group="A m m 2", cell=_cell(3.9828, 5.6745, 5.6916), atoms=[
+        _atom("Ba1", "Ba", 0, 0, 0), _atom("Ti1", "Ti", 0.5, 0, 0.5170),
+        _atom("O1_2", "O", 0, 0, 0.4890), _atom("O1", "O", 0.5, 0.2561, 0.2343)])
+    return parent, child, ([[1, 0, 0], [0, 1, 1], [0, -1, 1]], [0, 0, 0])
+
+
+def _per_atom_u(dec, child, shift=(0.0, 0.0, 0.0)):
+    """|u| in Å of each listed child atom (first image), the field moved by ``shift`` (fractions)."""
+    out = {}
+    for atom in child.atoms:
+        pos = np.array([atom.x.value, atom.y.value, atom.z.value])
+        i = int(np.argmin(np.linalg.norm((dec.basis.positions - pos + 0.5) % 1.0 - 0.5, axis=1)))
+        u = dec.displacements[i] + np.asarray(shift)
+        out[atom.label] = float(np.sqrt(u @ dec.basis.metric @ u))
+    return out
+
+
+def test_batio3_amm2_reproduces_the_printed_decomposition():
+    """ORO09 § 2.4 prints every number to four digits; ours agree at the print's last digit."""
+    parent, child, transform = _batio3_amm2()
+    dec = D.mode_amplitudes(parent, child, transform, reference="parent")
+    assert len(dec.rows) == 2
+    polar = next(r for r in dec.rows if r.isotropy_group.startswith("Amm2"))
+    other = next(r for r in dec.rows if r is not polar)
+    assert dec.total == pytest.approx(BATIO3_PRINT["total"], abs=5e-5)
+    assert polar.amplitude == pytest.approx(BATIO3_PRINT["GM4-"], abs=5e-5)
+    assert other.amplitude == pytest.approx(BATIO3_PRINT["GM5-"], abs=5e-5)
+    assert dec.translation == pytest.approx(BATIO3_PRINT["translation"], abs=5e-6)
+    u = _per_atom_u(dec, child)
+    for label, printed in BATIO3_PRINT["per_atom_u"].items():
+        assert u[label] == pytest.approx(printed, abs=5e-5), label
+    # AMPLIMODES lists four GM4- modes because its basis keeps the global translation
+    # (§ 2.2, p. 822); rietx removes it, so the polar irrep has one mode fewer (3).
+    assert polar.n_modes == 3 and other.n_modes == 1
+
+    # positive arm 1: summing over the conventional (twice-primitive) cell is sqrt(2) too large
+    assert dec.total * 2 ** 0.5 == pytest.approx(0.2334, abs=5e-5)
+    assert abs(dec.total * 2 ** 0.5 - BATIO3_PRINT["total"]) > 0.05
+    # positive arm 2: the centre-of-mass origin of Perez-Mato et al. (2004) instead of the
+    # arithmetic one (eq. 4, p. 822) moves Ba's and Ti's |u| off the print
+    masses = {"Ba": 137.327, "Ti": 47.867, "O": 15.999}
+    weights = np.array([masses[sp] for sp in dec.basis.species])
+    com_z = float(weights @ dec.displacements[:, 2] / weights.sum())
+    moved = _per_atom_u(dec, child, shift=(0.0, 0.0, -com_z))
+    for label in ("Ba1", "Ti1"):
+        assert abs(moved[label] - BATIO3_PRINT["per_atom_u"][label]) > 5e-4, label
+
+
 # --------------------------------------------------------------------------
 # the reference metric
 # --------------------------------------------------------------------------

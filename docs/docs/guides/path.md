@@ -40,6 +40,21 @@ A gap whose two chains kept different attempts measures the restart ladder as we
 
 The downward chain repeats the work of the upward one, so `direction="both"` takes about twice as long.
 
+## Compare the two fits' costs
+
+`SeriesResult.direction_costs` puts each pattern's two fits side by side, one `DirectionCost` per pattern, largest relative gap first.
+`DirectionCost.label` and `DirectionCost.index` name the pattern.
+`DirectionCost.forward` and `DirectionCost.backward` are each chain's weighted sum of squares `S_y` = Σw·Δ², the data term the fit minimised, in χ² units, where Rwp goes as its square root.
+`DirectionCost.gap` is forward minus backward, so a negative gap is a forward fit with the lower cost, and `DirectionCost.gap_over_lower` is the gap over the lower cost.
+`DirectionCost.lower` names the lower chain, `"forward"`, `"backward"` or `"equal"`, and picks neither.
+`DirectionCost.forward_n_free`, `DirectionCost.backward_n_free`, `DirectionCost.forward_rung` and `DirectionCost.backward_rung` are each fit's number of free parameters and the attempt each chain kept.
+The gap is `None` where either chain has no statistics at that pattern or the two fits counted different points, and the field is `None` when `direction_gaps` is.
+
+Where the two chains disagree, quote at each pattern the chain `lower` names, from `series.entries` or `series.backward.entries`.
+At one pattern and one number of free parameters the lower `S_y` is the better fit to that pattern by least squares' own definition.
+With different numbers of free parameters it is not, since one chain held a parameter the other refined.
+Two chains that agree in cost can share one wrong answer, which no comparison of the two can see.
+
 ## Check a step against two independent fits
 
 `series.steps` lists every parameter's step between consecutive patterns, in esds of the later fit, largest first.

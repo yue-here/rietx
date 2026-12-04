@@ -97,7 +97,6 @@
   .help {
     align-self: center;
     margin-left: auto;
-    font-weight: 600;
     color: var(--muted);
   }
 
