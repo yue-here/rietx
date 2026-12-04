@@ -1,6 +1,6 @@
 # WP-2062 — Pawley is the structure-free default
 
-Milestone: unscheduled · Status: 🔄 2026-12-04 — every site moved to Pawley (A2 in PR #1958); the three constants re-measured (PR #PRNUM), two wait on Yue; the rename and the pseudo-symmetric task remain
+Milestone: unscheduled · Status: 🔄 2026-12-04 — every site moved to Pawley (A2 in PR #1958); the three constants re-measured (PR #2014), two wait on Yue; the rename and the pseudo-symmetric task remain
 Track: What fires, and what stays silent
 Depends on: 2011 (the indexer's validation, built provisionally as Pawley); 2311 (the unit dependence, its first bug task); 1910 soft (the extinction screen's fits)
 Priority: P2 2026-11-26 — WP-2311 fixed the unit dependence and left decision 0 standing, so its remaining bug tasks come next; A1 already sends every `index_pattern` user through Pawley
@@ -681,7 +681,7 @@ Pawley fit's restraint were measured again on those paths and sent to the genera
 `PAWLEY_OFF_DATA_SCALE_FLOOR` holds and is now approved as checked. `PAWLEY_OVERLAP_FWHM_FRAC`
 and `PAWLEY_OVERLAP_LAMBDA` came back weak and wait on Yue (§ Decisions for Yue). No value
 moved, so no pinned number, golden or default moved. One finding needs its own task: a
-pseudo-symmetric cell gets a silent spurious distortion (§ Finding). PR #PRNUM.
+pseudo-symmetric cell gets a silent spurious distortion (§ Finding). PR #2014.
 
 *Done.* `9e1923671` (the three audit rows re-measured, the probe
 `docs/wp/2062-probe/tier3_constants.py`), then one commit carrying the judge's requested
