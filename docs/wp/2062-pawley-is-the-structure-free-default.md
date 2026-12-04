@@ -698,7 +698,7 @@ exactly, noise alone gives two mirror minima at β = 90 ± 0.0028°, each report
 On the real pattern the spare reflections also fit the profile misfit and the CaF₂ impurity,
 and the distortion grows to 0.065°. Le Bail escapes because its intensities are not
 least-squares parameters. No code changed. Under Yue's standing ruling nothing new fires;
-a field carrying the cell's lattice-symmetry reading is the next session's work. PR to follow.
+a field carrying the cell's lattice-symmetry reading is the next session's work. PR #2015.
 
 *Done.* The probe `docs/wp/2062-probe/pseudo_cell.py` (ten commands, each named beside its reading below;
 it reuses `tier3_constants.py`'s cases and variant patch), the practice survey in
