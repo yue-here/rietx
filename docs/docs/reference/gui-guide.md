@@ -753,6 +753,12 @@ It runs under this project's protocol: mode, plan, 2θ limits, excluded regions.
 The panel states those rather than offering them, because one protocol over N
 specimens is what makes their trajectories comparable.
 
+The series coordinate is whatever the series runs along: a temperature, a voltage, a
+pressure or a time, named with its unit as you type it. A file whose header records a
+temperature arrives with it as its coordinate, but only where the staged files' headers
+state different values. Where every header states one setpoint, no file takes it, and the
+axis stays the pattern number. GSAS-II applies the same test to its sequential table.
+
 Run it both ways once. `direction="both"` refines the chain forwards and
 backwards and records how far the two passes differ. It is the only check that
 separates a measured trajectory from an ordering artefact, and a smooth curve is
