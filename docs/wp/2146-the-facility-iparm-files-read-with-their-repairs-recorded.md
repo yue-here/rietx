@@ -343,6 +343,7 @@ output, so its wording goes to the maintainer before merge.
     examples/tutorials`, skill_caps, skill_surface, audit_delta,
     code_references, rulebook_limits, `reader_output --cap` all exit 0; Vale
     0 errors, no alert on a line this session wrote.
+  - *Measured, σ² rows:* Fast selection after the σ² rows, same venv and platform, head `e3476ac92` (main at `281db900b`): 16795 passed, 480 skipped, 31 xfailed, 0 failed, +2 passed for the two σ² tests.
   - *Next:* (1) the maintainer reviews and merges #1639; (2) read both
     real files on a local copy once the download is approved; (3) the #1446
     follow-ups in `### Inherited`.
