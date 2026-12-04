@@ -1,6 +1,6 @@
 # WP-2146 — The ISIS iparm files read, with each repair recorded
 
-Milestone: unscheduled · Status: 🔄 2026-11-24 — every task landed (PR #1639); one reconciliation waits on the maintainer, and reading the real files waits on his yes to download them
+Milestone: unscheduled · Status: 🔄 2026-12-04 — every task landed and the open question is ruled (PR #1639); reading the real files waits on the maintainer's yes to download them
 Track: The specimen is not an angle, and the neutron follow-through
 Depends on: — (2032 soft, closed: the T-1 readers' last follow-ups; 1927 soft, closed: the T-1 cut)
 Priority: P3 2026-11-15 — a reader with a workaround (edit three columns of the file by hand); no TOF fit consumes the profile on main yet, but facility-written HRPD and POLARIS files are what TOF users bring
@@ -174,7 +174,11 @@ output, so its wording goes to the maintainer before merge.
       2, which would meet the default-function refusal as set 1; it stays
       declined with its bank read, the decline now naming the function.
       Whether that case should be refused like a numbered set 1 of
-      function 2 is the open question in the handover.*
+      function 2 was the open question in the 2026-11-27 handover.
+      **Ruled: Yue, 2026-12-04: A** (decline in both spellings). A default
+      set of function 2, 4 or 5 now keeps the bank's calibration with an
+      all-zero profile and a `GSAS_IPARM_PROFILE_DECLINED` warning, numbered
+      or not, as GSAS-II 5.8.4 loads the bank (`GSASIIfiles.py:308-342`).*
 - [x] (b): read a CTOF whose overrun is trailing zeros, with a diagnostic.
       Every other overrun is still refused. *Done 2026-11-17
       (`GSAS_IPARM_TRAILING_ZEROS_READ`), for the last field of every

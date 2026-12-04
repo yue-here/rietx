@@ -57,11 +57,10 @@ bank number ``bb`` in columns 5-6.
   the bank's only set: set 1, read as such and recorded
   (``GSAS_IPARM_SET_NUMBER_ASSUMED``).  Beside a numbered set, or beside a
   second unnumbered one, it has two, and it is declined: the bank keeps its
-  calibration, as a bank with no set does.  A lone unnumbered set of a
-  function this package does not evaluate is declined the same way, where a
-  numbered set 1 of one is refused (WP-2146's open question).  So is a lone
-  unnumbered 8-coefficient type-1 block: the legacy reader restates that
-  block only under a numbered key, so the legacy pointer would lead nowhere.
+  calibration, as a bank with no set does.  A lone unnumbered
+  8-coefficient type-1 block is declined the same way: the legacy reader
+  restates that block only under a numbered key, so the legacy pointer would
+  lead nowhere.
 
 **The variance, not its coefficients.**  sig-0 and sig-1 are refused when
 negative.  sig-2 is tested on what it is for: σ²(d) = sig-0 + sig-1·d² +
@@ -86,8 +85,11 @@ record reads ``COF(I), I=1,NCOF`` (p. 223), and only functions 4 and 5 state
 a count that follows the Laue symmetry (14-27 and 14-21, p. 152), so a
 14-coefficient function-3 block has no documented reading (checked against
 the 2004 edition, WP-2146).  Profile functions 2 (Ikeda-Carpenter), 4 and 5 are documented but
-not evaluated by this package: a default set of one of them is refused by
-name; a non-default one is reported and skipped.  The anisotropic and
+not evaluated by this package: a default set of one of them is declined
+in either spelling, numbered or not, so the bank keeps its calibration with an
+all-zero profile, which ``compile_tof_model`` refuses by name (Yue,
+2026-12-04: WP-2146, as GSAS-II 5.8.4 loads the bank); a non-default one is
+reported and skipped.  The anisotropic and
 peak-shift coefficients of functions 1 and 3 belong with the microstructure
 machinery, so a non-zero one is refused rather than dropped.  ``CTOF`` is "a
 cutoff factor" (p. 223) and nothing more in the manual: it is read, reported,
@@ -218,12 +220,6 @@ _PRCF_NOT_EVALUATED: dict[int, str] = {
     2: "the Ikeda-Carpenter function (manual p. 145-147)",
     4: "profile function 4 (manual p. 149)",
     5: "profile function 5 (manual p. 155)",
-}
-
-#: Why a refusal does not map a default set onto the back-to-back pair; said
-#: only where that mapping is refused, since a decline maps nothing.
-_PRCF_WHY_NOT_MAPPED: dict[int, str] = {
-    2: ", a causal shape with a different peak origin from the back-to-back pair",
 }
 
 #: Each parsed record's FORTRAN layout as contiguous ``(first, last, name)``
@@ -578,6 +574,7 @@ def _profile(path: Path, bank: int, headers: dict[int, _Record],
              d_range: tuple[float, float] | None = None
              ) -> ProfileTOF:
     lone_c = lone_c or {}
+    key1 = "PRCF1"          # how the file spelled set 1, for ``where``
     if lone or lone_c:
         if headers or conts or len(lone) > 1:
             # beside a numbered set, or as one of several, an unnumbered set
@@ -596,14 +593,6 @@ def _profile(path: Path, bank: int, headers: dict[int, _Record],
             rec = lone[0]
             rec.check_columns(_PRCF_FIELDS)
             ptyp = rec.integer(13, 17, "PTYP")
-            if ptyp in _PRCF_NOT_EVALUATED:
-                _note(diagnostics, "warning", "GSAS_IPARM_PROFILE_DECLINED",
-                      f"Bank {bank}: its one PRCF set, written without a set "
-                      f"number, declares profile function {ptyp}, "
-                      f"{_PRCF_NOT_EVALUATED[ptyp]}, which this package does not "
-                      f"evaluate; the profile coefficients are left at zero.",
-                      where=[f"bank {bank}", "PRCF"])
-                return ProfileTOF()
             if (ptyp, rec.integer(18, 22, "NCOF")) == (1, 8):
                 # the legacy LANSCE block, which read_lansce_iparm restates
                 # only under a numbered PRCF1 key: refusing it here with the
@@ -623,6 +612,7 @@ def _profile(path: Path, bank: int, headers: dict[int, _Record],
                   f"(GSAS Technical Manual p. 223).",
                   where=[f"bank {bank}", "PRCF"])
             headers, conts = {1: rec}, ({1: lone_c} if lone_c else {})
+            key1 = "PRCF"
     if not headers:
         if conts:
             raise ValueError(f"{path}: bank {bank} has PRCF coefficient records "
@@ -677,12 +667,17 @@ def _profile(path: Path, bank: int, headers: dict[int, _Record],
                   where=[f"bank {bank}", f"PRCF{n}"])
             continue
         if ptyp in _PRCF_NOT_EVALUATED:
-            raise rec.fail(
-                f"the default PRCF set declares PTYP = {ptyp}, "
-                f"{_PRCF_NOT_EVALUATED[ptyp]}"
-                f"{_PRCF_WHY_NOT_MAPPED.get(ptyp, '')}, which this package does not "
-                f"evaluate; refused rather than mapped onto the back-to-back "
-                f"coefficients")
+            # declined, never mapped onto the back-to-back pair: the bank keeps
+            # its calibration, as a bank with no set does, and the all-zero
+            # profile is refused by name at compile (Yue, 2026-12-04: WP-2146)
+            _note(diagnostics, "warning", "GSAS_IPARM_PROFILE_DECLINED",
+                  f"Bank {bank}: its default PRCF set declares profile "
+                  f"function {ptyp}, {_PRCF_NOT_EVALUATED[ptyp]}, which this "
+                  f"package does not evaluate; the bank's calibration is read "
+                  f"and the profile coefficients are left at zero.",
+                  where=[f"bank {bank}", key1])
+            chosen = ProfileTOF()
+            continue
         fields = _sequence(path, bank, f"PRCF{n}", conts.get(n, {}),
                            1 + (ncof - 1) // 4)
         values = _e15_values(path, bank, f"PRCF{n}", fields)

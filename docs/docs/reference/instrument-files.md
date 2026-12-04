@@ -280,7 +280,6 @@ The reader holds to the layout the GSAS manual documents and refuses anything el
 - The first `PRCF` set is the default whatever its profile function, and it is the only set read. A later set of any type is skipped with [`GSAS_IPARM_PROFILE_DECLINED`](diagnostics-files.md#gsas_iparm_profile_declined).
 - A type-1 default set must carry the documented 12 coefficients and a type-3 set 21. A block of another length is refused, never padded or truncated. The manual describes no shorter block for these functions. To read a short one, find out from its writer which terms it holds, then write the full count in the manual's order with zero for each term left out.
 - The coefficients are read in the order the manual lists their names. The manual never states the record order, so [`GSAS_IPARM_PROFILE_READ`](diagnostics-files.md#gsas_iparm_profile_read) says the order is an assumption. The cut-off `CTOF` is read and not used.
-- A default set of profile function 2, 4 or 5, which this package does not evaluate, is refused.
 - A non-zero anisotropic or peak-shift coefficient is refused rather than dropped.
 - A negative `sig-0` or `sig-1` is refused. A negative `sig-2` is tested on the variance it gives, σ²(d) = sig-0 + sig-1·d² + sig-2·d⁴, over the bank's d range, which is the `I ITYP` time window mapped through DIFC, DIFA and ZERO.
   It is read where σ² stays positive over that range, and [`GSAS_IPARM_PROFILE_READ`](diagnostics-files.md#gsas_iparm_profile_read) says where σ² turns negative.
@@ -289,10 +288,10 @@ The reader holds to the layout the GSAS manual documents and refuses anything el
 - A non-zero `POLA`, `IPOLA` or `KRATIO` on `ICONS` is refused, naming its columns, since the manual says they are absent for neutron data.
   Each field may be blank or zero, which the record's Fortran format reads identically.
 - A bank with no `PRCF` set keeps its calibration and gets an all-zero `ProfileTOF`, reported as `GSAS_IPARM_PROFILE_DECLINED`.
+  So does a bank whose default set uses profile function 2, 4 or 5, which this package does not evaluate, whether or not the file writes the set's number.
   A fit refuses that profile by name, so it stops instead of running on a profile nobody read.
 - A `PRCF` set written without its set number, as ISIS files write it, is read as set 1 where it is the bank's only set, reported as [`GSAS_IPARM_SET_NUMBER_ASSUMED`](diagnostics-files.md#gsas_iparm_set_number_assumed).
   Beside a numbered set, or beside a second unnumbered set, it could be either, so it is declined.
-  A bank's one unnumbered set of profile function 2, 4 or 5 is declined too, and the bank keeps its calibration.
 
 Fields with no place in the schema, such as the incident spectrum's `CHKSUM` and `IECOR`, are reported as [`GSAS_IPARM_FIELD_DROPPED`](diagnostics-files.md#gsas_iparm_field_dropped).
 

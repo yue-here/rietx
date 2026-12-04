@@ -1537,18 +1537,21 @@ ROWS: tuple[Row, ...] = (
                   'way GSAS-II reads them; nothing to do'),
         scope=('calibration',)),
     Row("GSAS_IPARM_PROFILE_DECLINED", "code", tier=1, ambiguity=1,
-        evidence=('five sites, one of them either level (instrument_tof.py:576-628 and 666-671), '
+        evidence=('five sites, one of them either level (instrument_tof.py:580-625 and 660-683), '
                   'so levels is two literals and no response is proposed. (a) An unnumbered PRCF '
                   'set beside a numbered set, or one of several unnumbered sets, is declined '
                   '(warning when the bank has no numbered set, info otherwise): the manual numbers '
                   'sets 1..NTYP (Technical Manual p. 223), so which set it is the file does not '
                   'say. A lone unnumbered set is read as set 1 (GSAS_IPARM_SET_NUMBER_ASSUMED) '
-                  'unless it declares function 2, 4 or 5, which the package does not evaluate, or '
-                  'is an 8-coefficient type-1 block, which only the legacy reader reads, as a '
-                  'numbered set 1; those two leave the coefficients at zero (warning). (b) A bank '
+                  'unless it is an 8-coefficient type-1 block, which only the legacy reader reads, '
+                  'as a numbered set 1; that leaves the coefficients at zero (warning). (b) A bank '
                   'with no PRCF set leaves the profile coefficients at zero (warning). (c) Sets '
                   'other than 1 are not read, because set 1 is the default whatever its function '
-                  '(p. 223) (info). Each is fixed by what the file states: nothing is invented'),
+                  '(p. 223) (info). (d) A default set of function 2, 4 or 5, which the package '
+                  'does not evaluate, numbered or not, leaves the coefficients at zero (warning; '
+                  'Yue, 2026-12-04, WP-2146; GSAS-II 5.8.4 GSASIIfiles.py:308-342 also loads the '
+                  'bank), and compile_tof_model refuses that all-zero profile by name. Each is '
+                  'fixed by what the file states: nothing is invented'),
         grounds=('Format definition: the manual makes set 1 the default and numbers the sets; '
                  'where the file states no number or no set the package reads nothing and says '
                  'so.')),

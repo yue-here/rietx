@@ -462,7 +462,7 @@ axis over.
   unnumbered `PRCF` set is set 1; zeros past a record's last field are read.
   sig-2 needs σ²(d) > 0 over the `I ITYP` window. A LANSCE-shaped file
   (8-slot type-1 `PRCF`) is **refused**, read only by `legacy/`. A bank with
-  no `PRCF` reads with an all-zero `ProfileTOF`, which says so. `ICONS`' POLA,
+  no `PRCF`, or a default one of type 2/4/5, gets an all-zero `ProfileTOF`. `ICONS`' POLA,
   IPOLA, KRATIO pass blank **or zero**, FORTRAN's one reading (F77 §13.5.9).
 - **`.instprm` is one public reader on `Type`**: `read_gsas2_instprm` hands
   a file stating `Type: PNT` *by path* to `read_tof_instprm`, before

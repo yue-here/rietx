@@ -721,8 +721,8 @@ short block read?
 
 | Program | What it does |
 |---|---|
-| rietx | A bank's one unnumbered set is read as set 1 and `GSAS_IPARM_SET_NUMBER_ASSUMED` says so; beside a numbered set it is declined. A declared NCOF other than 12 / 15 / 21 is refused by name (checked (source), `io/instrument_tof.py`) |
-| GSAS-II 5.8.4 | Reads the unnumbered key as the bank's profile when present and the numbered `PRCF1 ` key otherwise (`GSASIIfiles.py:308-342`). NCOF is never read: the first seven slots are split by whitespace and mapped by function type, so a short block reads like a full one (checked (source) by reading, not run) |
+| rietx | A bank's one unnumbered set is read as set 1 and `GSAS_IPARM_SET_NUMBER_ASSUMED` says so; beside a numbered set it is declined. A default set of function 2, 4 or 5 is declined in either spelling, so the bank keeps its calibration with an all-zero profile (Yue, 2026-12-04). A declared NCOF other than 12 / 15 / 21 is refused by name (checked (source), `io/instrument_tof.py`) |
+| GSAS-II 5.8.4 | Reads the unnumbered key as the bank's profile when present and the numbered `PRCF1 ` key otherwise (`GSASIIfiles.py:308-342`). NCOF is never read: the first seven slots are split by whitespace and mapped by function type, so a short block reads like a full one. For function 2 it prints that the coefficients are not valid GSAS-II ones and loads the bank; it refuses none (checked (source) by reading, not run) |
 | GSAS-I | The Technical Manual (LAUR 86-748, 2004 edition) reads `(COF(I),I=1,NCOF)`, and the first set is the default (p. 223). It describes no short block: function 3 "has 21 coefficients" (p. 148), and only functions 4 and 5 give a count that follows the Laue symmetry (14-27 and 14-21, p. 152). What GSAS-I does with a 14-coefficient function-3 block is not documented (checked (manual) 2026-11-24, WP-2146) |
 | FullProf, TOPAS, RIETAN-FP, BGMN, MAUD | Not checked |
 

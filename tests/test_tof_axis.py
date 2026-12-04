@@ -1018,15 +1018,19 @@ def test_a_declined_profile_is_refused_or_reported_never_read_past(tmp_path):
     """No silent calibration from a profile the reader did not read.
 
     A default set of a function this package does not evaluate (PTYP 2,
-    Ikeda-Carpenter) is refused at read.  A bank with no ``PRCF`` set at all is
-    read with a ``GSAS_IPARM_PROFILE_DECLINED`` diagnostic and an all-zero
-    ``ProfileTOF``, which says plainly that nothing was calibrated.
+    Ikeda-Carpenter), and a bank with no ``PRCF`` set at all, are each read
+    with a ``GSAS_IPARM_PROFILE_DECLINED`` diagnostic and an all-zero
+    ``ProfileTOF``, which says plainly that no profile was read (Yue,
+    2026-12-04, WP-2146).
     """
     p = tmp_path / "declined.iparm"
     p.write_text(PRCF1_IPARM.replace("     1   12   0.01000",
                                      "     2   15   0.01000"), encoding="utf-8")
-    with pytest.raises(ValueError, match="PTYP = 2"):
-        read_gsas_tof_iparm(str(p))
+    notes = []
+    instrument = read_gsas_tof_iparm(str(p), diagnostics=notes)[1]
+    assert [n.code for n in notes if "PROFILE" in n.code] == [
+        "GSAS_IPARM_PROFILE_DECLINED"]
+    assert instrument.source.profile_tof == ProfileTOF()
 
     bare = "".join(ln + "\n" for ln in PRCF1_IPARM.splitlines()
                    if "PRCF" not in ln)

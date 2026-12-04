@@ -287,13 +287,33 @@ def test_a_non_zero_anisotropic_term_is_refused_not_dropped(tmp_path):
         read_gsas_tof_iparm(write(tmp_path, iparm(bank(1, profile=prcf(1, 1, 1, coeffs)))))
 
 
+@pytest.mark.parametrize("numbered", [True, False], ids=["PRCF1", "PRCF"])
 @pytest.mark.parametrize("ptyp", [2, 4, 5])
-def test_a_default_set_of_a_function_not_evaluated_is_refused(tmp_path, ptyp):
-    """PTYP 4 and 5 (and the Ikeda-Carpenter PTYP 2) are
-    refused by name, PTYP in the message, when they are the default."""
-    coeffs = [0.1] * (15 if ptyp == 2 else 12)
-    with pytest.raises(ValueError, match=f"PTYP = {ptyp}"):
-        read_gsas_tof_iparm(write(tmp_path, iparm(bank(1, profile=prcf(1, 1, ptyp, coeffs)))))
+def test_a_default_set_of_a_function_not_evaluated_is_declined_in_both_spellings(
+        tmp_path, ptyp, numbered):
+    """PTYP 4 and 5 and the Ikeda-Carpenter PTYP 2 are declined when they are
+    the default, whether the file writes the set's number or not (Yue,
+    2026-12-04, WP-2146: one input, one reading, one outcome).  The bank keeps
+    its calibration, the profile is all zero, and the warning names the
+    function and the key as the file spelled it."""
+    records = prcf(1, 1, ptyp, [0.1] * (15 if ptyp == 2 else 12))
+    if not numbered:
+        records = [line.replace("PRCF1", "PRCF ", 1) for line in records]
+    notes = []
+    got = read_gsas_tof_iparm(write(tmp_path, iparm(bank(1, profile=records))),
+                              diagnostics=notes)
+    src = got[1].source
+    assert (src.difc.value, src.difa.value, src.tzero.value) == (5123.45, -1.23, -12.34)
+    assert src.profile_tof == ProfileTOF()
+    (declined,) = [n for n in notes if n.code == "GSAS_IPARM_PROFILE_DECLINED"]
+    assert declined.level == "warning"
+    assert declined.where == ["bank 1", "PRCF1" if numbered else "PRCF"]
+    assert f"profile function {ptyp}" in declined.message
+    assert "calibration is read" in declined.message
+    assert not [n for n in notes if n.code == "GSAS_IPARM_PROFILE_READ"]
+    # the unnumbered spelling is still recorded as read as set 1
+    assumed = [n for n in notes if n.code == "GSAS_IPARM_SET_NUMBER_ASSUMED"]
+    assert len(assumed) == (0 if numbered else 1)
 
 
 #: POLARIS bank 5's shape (issue #1447): sig-0 = 0 and a negative sig-2, so
@@ -426,8 +446,8 @@ def test_a_lone_set_of_a_function_not_evaluated_is_declined_and_the_bank_read(
     """The older GEM shape: its one unnumbered set declares function 2, which
     this package does not evaluate.  The bank's calibration is read and the
     profile is left at zero, as PR #1503 had it, the decline naming the
-    function (the handover's open question: a numbered set 1 of function 2
-    is refused)."""
+    function.  The set is read as set 1 first, so a numbered set 1 of
+    function 2 meets the same decline (Yue, 2026-12-04, WP-2146)."""
     notes = []
     got = read_gsas_tof_iparm(write(tmp_path, UNNUMBERED_PRCF), diagnostics=notes)
     src = got[1].source
@@ -437,7 +457,8 @@ def test_a_lone_set_of_a_function_not_evaluated_is_declined_and_the_bank_read(
     (declined,) = [n for n in notes if n.code == "GSAS_IPARM_PROFILE_DECLINED"]
     assert declined.level == "warning"
     assert "profile function 2" in declined.message
-    assert not [n for n in notes if n.code == "GSAS_IPARM_SET_NUMBER_ASSUMED"]
+    assert [n.code for n in notes if n.code == "GSAS_IPARM_SET_NUMBER_ASSUMED"] == [
+        "GSAS_IPARM_SET_NUMBER_ASSUMED"]
 
 
 def test_a_lone_legacy_type1_block_is_declined_not_sent_to_the_legacy_reader(tmp_path):
