@@ -799,14 +799,26 @@ only in docs since.
   Better starting splits cannot help, since a flat split's start is not what the trace shows
   the solver spending its steps on. Nothing is landed. Option C was never a speed-up of D.
 
-*Generality.* The `generality-review` agent judged the four rows. `PAWLEY_OVERLAP_LAMBDA`
-holds at tier 2. `PAWLEY_OFF_DATA_LAMBDA` was weak as written: its evidence named five real
-cases its `split` run had not covered, and "a few hundred medians" understated 709. Both are
-corrected, with this session's D table cited for the other cases, so `approved_by="checked"`
-stands. `PAWLEY_OVERLAP_FWHM_FRAC` holds for the edit; its grounds sentence that promised a
-restraint row is rewritten. `PAWLEY_GROUP_SCALE_FLOOR_REL` holds. The review also found two
-stale sibling texts, now fixed: `docs/practice.md`'s rietx row and `_lattice_merge_groups`'
-docstring. The overlap row now records the cost of 0 on the pseudo-symmetric cell.
+*Generality.* The `generality-review` agent's verdict, unedited:
+
+> **PAWLEY_OVERLAP_LAMBDA (0.0, tier 2): holds.** TOPAS and MAUD restrain no split by default, so 0 is inside the range of practice. Pawley (1981) and GSAS-II, which ties exact pairs in -1, 2/m and mmm, are named as dissenters, and a dissenter keeps a default at tier 2. The test the row cites exists: `test_an_unmerged_overlap_comes_back_flagged_with_its_split_unresolved` asserts the "has no esd" message. Two text fixes are needed:
+> - "Every weight from 0.01 to 10 … with no warning" is false at 0.1, where FLAT_DIRECTION and HIGH_CORRELATION fire (9th entry).
+> - The row leaves out the cost of 0 on the pseudo-symmetric cell (NAC's cubic cell described as monoclinic): 1497 residual evaluations against 131, about 460 s, STAGE_MAX_ITER fired (a stage hit its iteration cap), and a's esd unmeasured. It should say so.
+>
+> **PAWLEY_OFF_DATA_LAMBDA (1.0, tier 3): weak as written.** The substance would hold, but the row overstates where it was measured, so approved_by="checked" should not stand until the text is fixed. The `split` run it cites covered four synthetic families (hexagonal, orthorhombic, monoclinic, triclinic) plus FAP, PbSO4 and the pseudo-symmetric NAC. It did not cover CPD corundum, zircon or fluorite, SRM 660c, the cubic NAC, or three of the seven synthetic families. Those five real cases were only ever run with both weights equal. The three real families it did cover (GSAS-II's FAP, Hill's PbSO4, 11-BM) still give three by laboratory and instrument. The failing case is only hypothesised, and the data are development data. Also, "within a few hundred medians" understates the 709× measured. Correct the family list and that phrase, and the row holds.
+>
+> **PAWLEY_OVERLAP_FWHM_FRAC: holds for the edit.** The appended sentence is right: the merge reads `lattice_coincidences`, not this width. But the row's earlier grounds sentence ("an overlapped group gets an equal-F² restraint") now contradicts it. Rewrite that sentence; do not just append. The maintainer's re-approval is still pending, as before.
+>
+> **PAWLEY_GROUP_SCALE_FLOOR_REL: holds.** The `weighted_pairs` fixture sets the overlap weight to 1, as the row says.
+>
+> **Sibling text now stale:** `docs/practice.md`'s rietx row still says groups are "held toward equal F² by a restraint row"; the `_lattice_merge_groups` docstring still promises "the overlap restraint" on members it does not merge.
+
+Author's answer: every fix is made. The ridge row now names the four synthetic families and
+three real cases its `split` run covered, cites this session's D table (which ran the shipped
+setting on all seven families and the five other real cases) for the rest, and says "under a
+thousand medians (709 measured)". So `approved_by="checked"` stands. The overlap row records
+the warnings at 0.1 and the cost of 0. The width row's grounds sentence is rewritten, and both
+sibling texts are fixed.
 
 *Settled by Claude.*
 - The bethanechol benchmark was not re-run, under the code path above. The alternative was
