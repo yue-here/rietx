@@ -1,6 +1,6 @@
 # WP-2238 — The decision funnel: fewer calls reach the maintainer, and each ruling is reused
 
-Milestone: unscheduled · Status: 🔄 2026-12-04 — claimed by @yue-here (ghostshift runner) for parts 5-6; the rulings register (part 2) landed as docs/rulings.md; parts 3-4 not built
+Milestone: unscheduled · Status: 🔄 2026-12-04 — parts 2, 5 and 6 built (PR #2009); waits on Yue: the checker-disagreement rule and part 5's global clause; parts 3-4 not built
 Track: The repo's own process
 Depends on: 2009 soft (owns the rulebook cleanup this plan feeds)
 Priority: P2 2026-11-21 — the maintainer's attention is the scarcest resource in the workflow, and 11 settled calls were reversed in three weeks
@@ -244,6 +244,7 @@ The same reading covers the other tier-3 rows dated by a delegation
 - [x] The consent-line replacement (part 1): the paste text. The checker was a dispatch prompt (§ The first blind check) until part 5 saved it as `decision-check` (2026-12-04).
 - [x] Settled calls record the options weighed (part 5): the `decision-check` agent and `docs/rulings.md` step 3.
 - [ ] Part 5's clause in the global instructions: paste text to the maintainer (another repo).
+- [ ] What a checker's disagreement does: to the maintainer, or the checker's pick taken (his question, 2026-12-04).
 - [x] The register (part 2): `docs/rulings.md`, its triggers moved from memory, the standing rulings backfilled, and a test that each quote is at its source.
 - [ ] Rule 1's one-word replacement (part 3).
 - [ ] The queue token (part 4), after measuring why the five went stale.
@@ -260,6 +261,75 @@ week fall; the share answered without a request for background rises; the revers
 the audit sample stays under the pre-change rate; no wait is stale (a test).
 
 ## Handover log
+
+- **2026-12-04** — A settled call now gets a checker with a fixed brief. The agent
+  `decision-check` sees each call's evidence and options without the author's pick. It
+  writes in the option that removes the thing, demotes it to a field or does nothing,
+  wherever the author left that out. It answers the pre-bring questions before it picks,
+  and it routes by the written triggers alone. Those questions now sit in a file only the
+  checker reads. The second change caps the standard fit's printout. A pull request that
+  grows the LaB6 fit's printed lines or diagnostics past the budget fails CI's lint job,
+  so growth costs a cut or a separate raise. Two questions for the maintainer close this
+  entry.
+
+  *Done.* Part 6: `tests/reader_output.py --cap` and `PRINTOUT_BUDGET` (30 lines, 3
+  diagnostics, pinned on macOS arm64). The budget is read from the base's copy of the
+  file, and only a count that grew can fail. A change that touches nothing under `src/`,
+  `examples/`, `tests/` or `pyproject.toml` skips the fit. `tests/test_reader_output.py`
+  plants seven cases. `ci.yml`'s lint job gains the step "Printout budget". Part 5:
+  `.claude/agents/decision-check.md`, and `docs/rulings.md` step 3 names it in place of
+  "a fresh agent", with a fallback for a session that has not registered the type. Plan
+  parts 5 and 6 carry *As built* notes. The part-1 task line no longer calls the checker
+  unsaved.
+
+  *Settled by Claude, checked blind.* The checker ran as a general-purpose Opus agent
+  following the new file, on six calls (about 156k tokens). It agreed on five. (A) The
+  checker's brief is a saved agent file. Rejected: a skill section, the questions in
+  `docs/rulings.md` (every session reads it, against the hindcast's third finding), and
+  no saved text. (B) The cap covers the one fit `reader_output` defines. Rejected: more
+  fits, or all six compare standards; no growth through another path has been seen.
+  (C) A budget against the base in lint, with no ceiling. Rejected: a pinned ceiling in
+  the suite, which a platform printing one more line would fail on every tree. (D) A raise
+  is a change to what a reader receives, so it is settled in its PR under the 2026-11-22
+  delegation. Rejected: every raise brought, or no raise at all. (E) Lines and
+  diagnostics only. Rejected: a character count, which a number's digits move. So one
+  long line, like WP-2010's sentence, is still caught only by the per-PR diff. On the
+  sixth call it disagreed, as below.
+
+  *Review.* `/code-review high --fix`: one important finding and five nits. Four were
+  fixed (0b5775803). When this tree's probe cannot read the base, the base's own copy now
+  probes it, so renaming an example function no longer turns lint red. An empty or
+  non-literal base budget, and a budget key this tree does not count, now fail clearly.
+  Declined: narrowing the base's `git archive` to the files the probe reads, since a
+  missed data file breaks the base fit.
+
+  *Measured.* The fast selection did not run locally: six other runners' suites were
+  queued on this machine's suite lock, one for over 1.5 h, so CI's run is the count. Seven
+  tests added, so passed+skipped should rise by exactly 7. `test_reader_output.py` and
+  `test_docs_consistency.py`: 69 passed, 1 skipped (worktree .venv `[dev]`, macOS arm64).
+  The seven added tests take 0.27 s together. `--cap` against the merge-base: within
+  budget, 30 lines and 3 diagnostics, exit 0. `tests.reader_output`: unchanged. Ruff,
+  `ruff format --check examples/tutorials`, Vale (0 errors), `rulebook_limits` and
+  `audit_delta` clean. The blind check cost about 156k tokens.
+
+  *Generality.* Not dispatched: `_audit.py` untouched, and the budget is a test's
+  constant, not a package heuristic.
+
+  *Questions for the maintainer.* (1) When the blind checker's pick differs from the
+  author's, does the call come to you, or does the author take the checker's pick? Plan
+  part 1 says "disagreement goes to him", but that was Claude's plan text. The paste text
+  you approved does not say. The one batch so far (2026-11-22) adopted the checker's pick
+  on its two disagreements. The rule is left out of both files until you rule. (2) Part
+  5's clause in your instructions file, as paste text. Replace "A measurement chooses only
+  between options found in the rules or in practice." with "A measurement chooses only
+  between options found in the rules or in practice, and one of them always removes the
+  thing, demotes it to a field or does nothing."
+
+  PR #2009.
+
+  Next: the two answers above, then part 4 (the queue token, after measuring why five
+  waits went stale) and part 3 (Rule 1's word, a DESIGN-RULES edit that needs its blind
+  review). The month-on acceptance figures fall due about 2026-12-22.
 
 - **2026-12-02** — The maintainer's standing rulings now have one place a session can find
   them: `docs/rulings.md`, the project half of what he now calls the decision funnel. It
