@@ -11035,10 +11035,15 @@ def _build_result(model: AnyCompiledModel, table: ParameterTable,
 
     # Each irrep block of a child on mode amplitudes (WP-1419): A_τ, its esd and
     # T² off the same final covariance, for geometry's reason.  Quantities only.
+    # A landing whose amplitudes carry a lattice translation is read as the
+    # structure it describes, with one info naming the translation.
+    lattice_shifted: list[Diagnostic] = []
     distortion_totals = _distortion_totals(table, theta, structure, values,
                                            stderr_internal=stderr_internal,
                                            correlation=correlation,
-                                           discarded=discarded)
+                                           discarded=discarded,
+                                           diagnostics=lattice_shifted)
+    diagnostics = diagnostics + lattice_shifted
 
     # The widths read as a coherent domain size and a Δd/d (WP-1131), built
     # here for geometry's reason — the esds come off the same final Jacobian —
