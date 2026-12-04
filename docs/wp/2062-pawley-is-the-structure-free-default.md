@@ -606,6 +606,10 @@ ruling.
   range-cut paragraph is removed; its findings stay in the 9th session's entry and
   `docs/practice.md` § Where the range of a structure-free fit ends. Option D (the overlap
   rows off, the off-data ridge kept at 1) is built and measured in the 10th session.
+- **Ruled 2026-12-04 (Yue), on the 8th session's lattice-symmetry field**, verbatim: "wait on
+  the lattice-symmetry field. if we do have it, we don't want it to be distributed with every
+  refinement result, since it's often not relevant." So the field is not built now. If it is
+  built later, it never goes on `RefinementResult`: it goes on the report or an on-demand call.
 
 ## Tasks
 
@@ -677,7 +681,8 @@ ruling.
       when the cell distorts, so noise alone buys a 5-8 esd distortion and
       real misfit a larger one. Nothing new fires, under Yue's ruling of
       2026-11-16; a field carrying the refined cell's lattice-symmetry
-      reading is the plan, its name and seat to Yue.)*
+      reading is the plan, its name and seat to Yue.)* *(2026-12-04, Yue: wait on the
+      field; if built, never on `RefinementResult`. § Decisions.)*
 - [x] Yue's direction of 2026-12-04: whether a range cut at the resolvability point can be
       a rule, and the overlap weight across six crystal families. *(2026-12-04, 9th
       session: no rule, since a cut costs the cell precision on every family with
@@ -686,9 +691,11 @@ ruling.
 - [x] Yue's ruling of 2026-12-04: the skill's range-cut paragraph removed
       (`references/judging.md` § §2 rule 4), its findings kept in the 9th session's entry and
       `docs/practice.md`.
-- [ ] Option D: the overlap rows and the off-data ridge get their own named weights and audit
+- [x] Option D: the overlap rows and the off-data ridge get their own named weights and audit
       rows, the overlap rows at 0 and the ridge at 1; `PAWLEY_OVERLAP_UNRESOLVED` still names
-      an unresolved split.
+      an unresolved split. *(2026-12-04, 10th session: `PAWLEY_OVERLAP_LAMBDA` 0, tier 2;
+      `PAWLEY_OFF_DATA_LAMBDA` 1, tier 3. An unweighted exact split is a discarded direction,
+      its members' esds absent, and the flag says "has no esd".)*
 - [ ] D measured against main: the goldens and acceptance numbers it moves (Rule 2's test),
       the per-symmetry cell table, NAC's monoclinic description, the indexing acceptance and
       the bethanechol benchmark; goldens re-pinned with a release note.
@@ -1084,10 +1091,16 @@ the Bilbao server's PSEUDO program (Capillas et al. 2011, *Z. Kristallogr.* 226,
 menu action, never after a fit (checked: `GSASIIphsGUI.OnSuperSearch`, GSAS-II 5.8.4).
 Indexing programs search the highest symmetry first (recall). I know of no warning in TOPAS
 or FullProf after a Pawley or Le Bail fit (recall, not checked). The statistics are Davies
-(1977, *Biometrika* 64, 247; 1987, 74, 33): when nuisance parameters exist only under the
-alternative, the usual esd and likelihood-ratio test overstate significance (recall, not held
-here). Pawley (1981) is not held either. A field departs from no surveyed powder program,
-since none acts after the fit.
+(1987, *Biometrika* 74, 33-43), which extends Davies (1977, *Biometrika* 64, 247). When a
+nuisance parameter enters the model only under the alternative, "traditional large sample
+theory is not applicable" (1987, p. 34), and a test that ignores the scan over that parameter
+overstates significance. In the paper's two-phase regression simulation, such a "naive test"
+rejected a true null in 20.8 % of 1000 samples at a nominal 5 % (Table 2, p. 40; the scan's
+text layer, not cropped). The paper treats significance tests, not esds; that the esd is
+overstated too is this WP's measurement, not the paper's claim. *(Corrected 2026-12-04, 10th
+session: the 1987 paper is held and read; the 1977 paper is not held.)* Pawley (1981) is read
+in the 10th session's entry. A field departs from no surveyed powder program, since none acts
+after the fit.
 
 *Next*, in order:
 1. Yue's rulings on the 7th session's two items (the overlap weight and width).

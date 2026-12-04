@@ -176,18 +176,34 @@ def restrained_pairs(monkeypatch):
     monkeypatch.setattr(fwd, "_lattice_merge_groups", lambda group, cp: [])
 
 
+@pytest.fixture
+def weighted_pairs(restrained_pairs, monkeypatch):
+    """The pairs apart, and the equal-split rows built at weight 1.
+
+    The rows' default weight is 0 since WP-2062's 10th session, so a default
+    fit builds none and the group scale's floor (WP-2311) is never read.  The
+    two WP-2311 tests pin that floor, so they weight the rows, which a caller
+    can still do."""
+    import rietx.model.forward as fwd
+
+    monkeypatch.setattr(fwd, "PAWLEY_OVERLAP_LAMBDA", 1.0)
+
+
 def test_an_unmerged_overlap_comes_back_flagged_with_its_split_unresolved(
         restrained_pairs):
-    """An overlap held by the restraint rather than merged, as an accidental
+    """An overlap left as two columns rather than merged, as an accidental
     one is: the split is not resolved and the result names the pair.  This
     is the end-to-end check of ``PAWLEY_OVERLAP_UNRESOLVED`` the merged
-    test above no longer reaches."""
+    test above no longer reaches.  Since WP-2062's 10th session no restraint
+    row weighs the split, so its direction is one the covariance discards and
+    each member's esd is absent, which the message says."""
     pattern, _, _ = _synth_overlapped()
     s, ins = _overlapped_lab6(a=4.160, w=1e-2)
     ref = Refinement(s, ins, history=False)
     result = ref.fit(pattern, mode="pawley")
     pb = ref._model.pawley
     assert not pb.merged and pb.groups
+    assert pb.restraint is None              # no row weighs the split
     d = ref._model.phases[0].reflections.d
     idx = [k for k in range(len(d)) if abs(d[k] - 1.3855) < 1e-3]
     rel = np.asarray(pb.stderr)[idx] / np.maximum(ref._model.pawley_x0()[idx], 1e-9)
@@ -196,6 +212,7 @@ def test_an_unmerged_overlap_comes_back_flagged_with_its_split_unresolved(
                if dg.code == "PAWLEY_OVERLAP_UNRESOLVED"]
     named = " ".join(w for dg in flagged for w in dg.where)
     assert "(2, 2, 1)" in named and "(3, 0, 0)" in named
+    assert any("has no esd" in dg.message for dg in flagged)
 
 
 def _unit_fit(pattern: PatternData, *, intensity_factor: float = 1.0,
@@ -216,7 +233,7 @@ def _unit_fit(pattern: PatternData, *, intensity_factor: float = 1.0,
 
 
 def test_a_pawley_fit_depends_neither_on_the_units_nor_on_a_high_background_start(
-        restrained_pairs):
+        weighted_pairs):
     """WP-2311.  χ² is one function of every parameter but the intensities
     whether the counts are counts or counts × 1e-3, so the cell, the widths,
     the shift and Rwp come back unchanged and the intensities in ratio 1e-3.
@@ -260,7 +277,7 @@ def test_a_pawley_fit_depends_neither_on_the_units_nor_on_a_high_background_star
 
 
 def test_a_one_stage_pawley_fit_from_a_background_far_above_the_data_is_not_locked(
-        restrained_pairs):
+        weighted_pairs):
     """WP-2311, then WP-2062.  Under WP-2311 a Le Bail seed under a background
     100× above the data partitioned nothing, the equal-split rows reached 5e9,
     and a one-stage plan ended at Rwp 0.2365 against 0.1620 from the true
