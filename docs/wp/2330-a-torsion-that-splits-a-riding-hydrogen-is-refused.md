@@ -1,9 +1,8 @@
 # WP-2330 — a torsion that splits a riding hydrogen from its parent is refused
 
-Milestone: unscheduled · Status: 🔄 2026-12-04 — claimed by @yue-here (ghostshift runner)
+Milestone: unscheduled · Status: ✅ 2026-12-04 — the split is refused at build, naming the parent's riding group as the fix (PR #2007)
 Track: What fires, and what stays silent
 Depends on: — (1814 soft: a Z-matrix body's torsions, PR #1665)
-Priority: P2 2026-12-03 — a body torsion that turns a riding hydrogen's parent and not the hydrogen writes a 3.21 Å C–H flagged `calc` in the CIF, and nothing fires (a wrong number nothing flags, on a path few fits run)
 
 ## Goal
 
@@ -49,8 +48,6 @@ run inside the validator. If importing `crystallography.riding` from
 its axis", which needs the body's declared bonds (WP-1816). This WP takes the
 case the package can already see. A Z-matrix body's torsions (WP-1814,
 PR #1665) meet the same check once they land.
-
-### Inherited
 
 ## Non-goals
 
@@ -107,6 +104,58 @@ riding length after a turn.
 
 ## Handover log
 
+- **2026-12-04** — closed (ghostshift runner, PR #2007). A rigid body can no
+  longer hold a torsion that turns a riding hydrogen's parent without the
+  hydrogen, or the reverse. Before, such a body built and the CIF wrote the
+  hydrogen `R`/`calc` 3.21 Å from its carbon. Now building it raises, and the
+  message names the torsion, the hydrogen, its parent and the two fixes. One
+  edge case went the other way from this file's plan: a parent on the
+  torsion's axis is accepted, because that is the methyl rotor and the turn
+  keeps every C–H length.
+
+  *Done.* `RigidBody._riding_kept_by_torsions` (`schemas/structure.py`),
+  called from `_consistent`: for each (H, parent) from `riding_parents`
+  (lazy import, no cycle) and each torsion, refuse when exactly one is in
+  `moves` and neither is on the axis. The fix names the parent's whole riding
+  group (from `/code-review`: naming one H sent a methyl's user round three
+  times). A body whose every atom rides is refused before `riding_parents`
+  is called, with or without torsions. `set_riding_lengths` validates its
+  copy, so it refuses the split too. Tests in `tests/test_rigid_body.py`: the
+  refusal both ways plus the builder path; the positive arm parametrised over
+  "parent and H turn together" and "methyl rotor, parent on the axis", each
+  turned 120° keeping C–H at 0.96 Å to 1e-12 while the H moves; the
+  all-riding refusal. Removing the call turns two of the four red; dropping
+  the axis skip turns the rotor arm red. WP-1814 `### Inherited` carries the
+  Z-matrix case (PR #1665 open and conflicting today; its `riding_parents`
+  answers a Z body by the H line's `b`, so the check reaches Z bodies with no
+  edit). The manual's riding paragraph (`theory/parameterisation.md`) gains
+  two sentences. No skill row names bodies with torsions and riding H.
+
+  *Measured.* FAST_COUNTS
+
+  *Siblings, and what was not generalised.* Every other path to a body goes
+  through `RigidBody` validation (`add_body` and `body_from_atoms` through
+  `Phase.model_validate`, `set_riding_lengths` through `model_validate`, a
+  history or `.rxt` read through the schema). The general "a moved set crosses
+  no bond but its axis" check stays with WP-1816, which needs declared bonds.
+  A rotation about an axis through the H itself is accepted by the same
+  distance argument. Two torsions with identical axis and angle that split a
+  pair between them are refused, though their sum would keep it.
+
+  *Settled calls.* (1) Parent on the axis accepted, amending this file's
+  edge-case line: geometry (a rotation about a line through P keeps |PH|) and
+  practice (SHELXL `AFIX 137` rotating methyl, written riding). (2) An
+  all-riding body refused outright: `set_riding_lengths` already refuses to
+  build one, and no atom can be a parent. (3) A project whose history holds
+  such a body now fails to open: the body was writing wrong numbers, and
+  rietx's users are few and in direct contact (memory). (4) No diagnostic
+  code: the sibling refusals in `_consistent` raise plain `ValueError`, so
+  the audit table gains no row and the generality judge was not triggered.
+
+  *Reader output.* `tests.reader_output` exit 0, unchanged.
+
+  Next: none in this WP. When PR #1665 merges, WP-1814's inherited entry adds
+  a Z-matrix case to the test pair.
 - **2026-12-03** — created, from the 2026-12-03 issue triage (issue #1986).
   Checked against the tree at `81eb1425f`: the validator compares no torsion
   with `riding`, and the parent is inferred by `riding_parents`, not
