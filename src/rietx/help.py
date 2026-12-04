@@ -4460,7 +4460,7 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "and a strain-like one, such as a tan θ term, does not. The package "
             "converts its own size terms, but cannot tell which kind an equation "
             "holds. For a wavelength-dependent term, give each pattern its own "
-            "coefficient with SharingMap(per_histogram=[...]) and refit. Or write the "
+            "coefficient with Declaration(per_pattern=[...]) and refit. Or write the "
             "λ into the expression, as y*wavelength/cos(theta), and keep y shared. This "
             "warning skips an equation that reads wavelength. It then also skips a "
             "size term written in degrees in that equation, as + x/cos(theta)."

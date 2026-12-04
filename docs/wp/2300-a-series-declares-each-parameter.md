@@ -175,10 +175,10 @@ hold); WP-1441 (`constrain`).
       joint call; the acceptance row's test.
 - [x] The acceptance row "a fixed value stays fixed" through the declaration, on WP-2081's
       cold-restart fixture.
-- [ ] Audit rows for the new defaults (`DEFAULT_SEATS`), `help.py` entries, the manual's
+- [x] Audit rows for the new defaults (`DEFAULT_SEATS`), `help.py` entries, the manual's
       `reference/series.md`.
-- [ ] Tests + obs/calc/diff PNGs to `tests/output/`.
-- [ ] Skill: the `constrain` bullet of `references/series.md` gives way to the declaration;
+- [x] Tests + obs/calc/diff PNGs to `tests/output/`.
+- [x] Skill: the `constrain` bullet of `references/series.md` gives way to the declaration;
       the hold stays documented for what the declaration does not cover.
 
 ## Acceptance

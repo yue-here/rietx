@@ -4619,10 +4619,11 @@ class Refinement:
         the next stage would be honoured by everything except the solve
         already running.
 
-        A series declares its holds through the per-pattern ``constrain``
-        hook, the way it declares its ties: a hold lives on the
-        ``Refinement``, and ``refine_sequential`` builds one of those per
-        pattern (WP-1441).
+        A series or a joint fit holds a path on every pattern through
+        ``declare=rietx.Declaration(held=[...])`` (WP-2300).  A hold on some
+        patterns only goes in a series' per-pattern ``constrain`` hook, the
+        way its ties do: a hold lives on the ``Refinement``, and
+        ``refine_sequential`` builds one of those per pattern (WP-1441).
         """
         globs = [path_globs] if isinstance(path_globs, str) else list(path_globs)
         table = self._working_table()
