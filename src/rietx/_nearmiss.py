@@ -44,10 +44,12 @@ CUTOFF = 0.6
 #: where both spellings are real field names somewhere in the schemas
 SYNONYMS: dict[str, str] = {"esd": "stderr", "stderr": "esd"}
 
-#: one word the package renamed, mapped old to new only: a name spelled with
-#: the old word is answered with the one that replaced it (WP-2062 renamed the
-#: indexer's cell check for the Pawley fit it runs, so ``candidate.lebail``
-#: names ``pawley`` and ``lebail_rwp`` names ``pawley_rwp``)
+#: a word some names were renamed from, mapped old to new only: a missing name
+#: spelled with the old word is offered the real name spelled with the new one
+#: (WP-2062 renamed the indexer's cell check for the Pawley fit it runs, so
+#: ``candidate.lebail`` names ``pawley`` and ``lebail_rwp`` names
+#: ``pawley_rwp``).  Le Bail names that still describe Le Bail keep the word,
+#: and a name that exists is never respelled
 RENAMED_WORDS: dict[str, str] = {"lebail": "pawley"}
 
 
