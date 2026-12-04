@@ -287,11 +287,14 @@ _SHIFT_CHI2_CAP = 1.0
 #: crosses it.
 BVLS_MAX_COLUMNS = 128
 #: passes :func:`_block_step` may take re-guessing the active set of the
-#: columns no row reaches before the dense route takes the step.  A pass costs
-#: one sparse factorisation of the free block (about 0.05-0.08 s at 1 655
-#: columns), the dense route an eigensolve and ``nnls`` over every column
-#: (3.7-4.6 s there), so the cap stays well under the route it falls back to;
-#: the most a call took on the user's Stephens fits was 7 (WP-2315)
+#: columns no row reaches before the dense route takes the step.  A pass that
+#: takes the flipped guess costs one sparse factorisation of the free block
+#: (about 0.05-0.08 s at 1 655 columns), one handed to the projected CG 4-12
+#: more, the dense route an eigensolve and ``nnls`` over every column
+#: (3.7-4.6 s there), so the cap stays under the route it falls back to;
+#: the most a call took on the user's Stephens fits was 7 (WP-2315).
+#: *(Chosen: WP-2315, 2026-12-04 — 16 over 8, a cost bound well above the
+#: measured 2-7 passes.)*
 _BLOCK_PASSES = 16
 
 
@@ -1451,7 +1454,8 @@ def _block_step(A, lam: float, inv_d: np.ndarray, g: np.ndarray, lb: np.ndarray,
     on its active set alone.
 
     A free block that is not numerically positive definite, an empty P or R,
-    a re-check agreeing past a rounding, or passes that do not settle raise,
+    a re-check agreeing past a rounding, a re-check returning to a guess
+    already tried, or passes that do not settle raise,
     and the dense route takes the step, as it does where P's least-distance
     solve fails: its exactness never rests on this route alone.
     """
@@ -1551,7 +1555,12 @@ def _block_step(A, lam: float, inv_d: np.ndarray, g: np.ndarray, lb: np.ndarray,
             side[P], side[R] = side_P, side_R
             return s, side
         side_R = side_check
-        tried.add(side_R.tobytes())
+        key = side_R.tobytes()
+        if key in tried:
+            # a pass is a function of its guess alone, so a guess the re-check
+            # returns to repeats its passes to the cap and then falls back
+            raise _BlockUnsettled("the re-check returned to a guess already tried")
+        tried.add(key)
     raise _BlockUnsettled("the intensity active set did not settle")
 
 

@@ -722,12 +722,12 @@ def test_a_failed_guess_is_followed_by_its_flipped_signs(monkeypatch, seed, lam,
         passes.append(len(g))
         return real_lsi(H, g, *a, **k)
 
-    def no_cg(*a, **k):
+    def counted_cg(*a, **k):
         cg.append(1)
         return real_cg(*a, **k)
 
     monkeypatch.setattr(lm, "_least_squares_inequalities", lsi)
-    monkeypatch.setattr(bccg, "projected_cg", no_cg)
+    monkeypatch.setattr(bccg, "projected_cg", counted_cg)
     block, block_side = lm._solve_constrained_step(A, b, lam, x, lo, hi, [rows],
                                                    n_rows=m, box_side=side)
     assert len(passes) >= 3 and max(passes) == 4, "several block passes, no dense route"
@@ -735,6 +735,30 @@ def test_a_failed_guess_is_followed_by_its_flipped_signs(monkeypatch, seed, lam,
     assert np.array_equal(block_side, dense_side)
     np.testing.assert_allclose(block, dense, rtol=0.0,
                                atol=1e-9 * float(np.max(np.abs(dense))))
+
+
+@pytest.mark.parametrize("seed, pair", [(1, 1e-6), (5, 1e-4)])
+def test_a_guess_the_recheck_returns_to_is_not_solved_again(monkeypatch, seed, pair):
+    """A pass is a function of its guess alone, so a guess the projected CG
+    returns to would repeat its passes to the cap.  On these nearly
+    coincident pairs at λ = 0 the re-check returns to one, and the dense
+    route takes the step at once, bit for bit."""
+    A, b, lam, x, lo, hi, rows, side, m = _pawley_crossing_problem(
+        seed, as_sparse=True, lam=0.0, pair=pair, level=(0.5, 1.0))
+    dense = lm._solve_constrained_step(A, b, lam, x, lo, hi, [rows], n_rows=m)
+    seen = []
+    real = lm._least_squares_inequalities
+
+    def lsi(H, g, *a, **k):
+        if len(g) == 4:                 # a block pass, not the dense route
+            seen.append(np.asarray(H).tobytes() + g.tobytes())
+        return real(H, g, *a, **k)
+
+    monkeypatch.setattr(lm, "_least_squares_inequalities", lsi)
+    block = lm._solve_constrained_step(A, b, lam, x, lo, hi, [rows], n_rows=m,
+                                       box_side=side)
+    assert seen and len(seen) == len(set(seen)), "a guess was solved twice"
+    assert all(np.array_equal(p, q) for p, q in zip(dense, block))
 
 
 def test_an_unsettled_block_step_is_the_dense_step_bit_for_bit(monkeypatch):
