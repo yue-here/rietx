@@ -149,17 +149,17 @@ rx.write_gsas2_instprm(ref.fitted_instrument, "refined.instprm")
 Type:PXC
 Lam1:1.54059
 Lam2:1.54443
-Zero:-0.0365497
+Zero:-0.0365507
 I(L2)/I(L1):0.5
 Polariz.:0.5
-U:-1.57916
-V:2.93629
-W:2.28639
-X:2.74811
-Y:3.98994
+U:-1.59458
+V:2.96895
+W:2.27659
+X:2.75011
+Y:3.98437
 ```
 
-The `.instprm` states U = −1.57916 centidegrees², and rietx's own value is −0.000875675 degrees².
+The `.instprm` states U = −1.59458 centidegrees², and rietx's own value is −0.000884223 degrees².
 `rx.read_gsas2_instprm` reads the file back and converts.
 
 GSAS-II states one axial divergence, `SH/L`, as the sum of the specimen and detector terms.
@@ -185,7 +185,7 @@ The atoms and the phase scale are fixed in both modes, and no other code was com
 rietx multiplies every esd by the Bérar-Lelann factor for serially correlated residuals, and GSAS-II does not.
 `RefinedParameter.stderr_uncorrected` is rietx's esd without the factor, so compare a GSAS-II esd with it.
 On the fluorapatite pattern of the `LabData` tutorial the factor is 2.17, so `stderr` is about twice `stderr_uncorrected` there.
-[Estimation](../theory/estimation.md#esds-and-the-bérar-lelann-inflation) says why rietx applies the factor and what each program reports.
+[Esds and intervals](../theory/esds.md#esds-and-the-bérar-lelann-inflation) says why rietx applies the factor and what each program reports.
 
 ## Moving files across
 

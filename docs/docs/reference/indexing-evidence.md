@@ -72,6 +72,11 @@ A `geometric_ambiguity` caveat beside `CandidateEvidence.ambiguity_partners` of 
 The windowed absent count has a density and an excess beside it on `CellCandidate.lebail`, reported and never gating.
 `LeBailValidation.n_lines_screened_in_window` is the lines inside the first twenty observed lines, and `LeBailValidation.predicted_but_absent_density_in_window` is the windowed count over them.
 `LeBailValidation.predicted_but_absent_excess_in_window` is that count above what the run's lowest density implies for this cell's window lines; it is 0 for the cleanest candidate and for a lone one.
+`LeBailValidation.predicted_but_absent_hkl` names the reflection behind each absent line, paired with `LeBailValidation.predicted_but_absent_two_theta` by index.
+A line the screen merged carries its first member's hkl, and the list is `None` on a failed fit or a record written before it existed.
+A failed fit measured nothing, so its `LeBailValidation.predicted_but_absent`, `LeBailValidation.unmatched_observed` and both position lists are `None` too, and `CandidateEvidence` carries `None` for the two counts.
+A count of 0 and an empty list mean the check ran and found none.
+A record written before schema 0.63 carries 0 and an empty list on a failed fit, so read `LeBailValidation.status` first.
 
 Read `CandidateEvidence.lebail_rwp` beside the two counts rather than scoring on it.
 The three together let a reader notice a detector failing: on the magnetite pair recorded in the type's docstring, before indexing thresholds 1.12 the correct cell read `predicted_but_absent` 2 and its wrong rival 0, which is backwards, while Rwp read 0.25 against 0.79.

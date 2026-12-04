@@ -1,7 +1,8 @@
 """The extinction screen's cell margin, per pattern (WP-1910 task 1, #726).
 
 ``determine_extinction_symbol`` holds the cell it is handed (``refine_cell=False``)
-or Le Bail-refines it first in a cell-free prefit (the default since #939).  Either
+or refines it first in a cell-free prefit (the default since #939; Le Bail until
+WP-2062 moved it to Pawley, so the table below is a Le Bail prefit's).  Either
 way the answer depends on how far the handed cell is from the specimen's, and the
 WP asks for that margin per pattern rather than as one number.  Each row below
 scales every axis of the suite's own fixture (``tests/test_extinction_symbol.py``)
@@ -38,8 +39,14 @@ here, re-measured 2026-11-07 on macOS arm64:
   refuted.
 * FAP abstains at every factor, held or not.  ``P 63 - -`` leads unrefuted on
   one testable position, (0 0 5) at 68.0°, and one position buys ΔBIC ln N = 8.2 at most,
-  under the margin of 10.  Ruled by the maintainer on 2026-11-07 (WP-2076's
+  under the margin of 10 (and since 2026-11-13 under 2·ln N + d = 17.5).  Ruled by the maintainer on 2026-11-07 (WP-2076's
   handover log).
+
+**WP-2062 moved the prefit from Le Bail to Pawley** (ruled 2026-12-02), and the
+default's upper edge on corundum came in.  Re-measured 2026-12-02 on macOS arm64:
+``R - c -`` from ×1.005 to ×1.0125, each prefit landing 271 ppm short; at ×1.015
+the prefit runs to 1.87 % long and the screen abstains (``unreliable``), where
+the Le Bail prefit had returned ``R - c -``.
 """
 
 from __future__ import annotations
@@ -166,7 +173,7 @@ def test_a_held_cell_one_step_outside_its_margin_does_not(patterns, name, factor
 # the default prefit: wider on the lab patterns, barely on the monoclinic
 # ----------------------------------------------------------------------
 @pytest.mark.parametrize("name,factor", [
-    ("corundum", 0.9975), ("corundum", 1.0), ("corundum", 1.015),
+    ("corundum", 0.9975), ("corundum", 1.0), ("corundum", 1.0125),
     ("mono", 0.9995), ("mono", 1.001),
 ])
 def test_the_default_returns_the_true_class_across_its_patterns_margin(
@@ -178,7 +185,8 @@ def test_the_default_returns_the_true_class_across_its_patterns_margin(
 
 
 @pytest.mark.parametrize("name,factor", [
-    ("corundum", 0.995), ("fap", 1.0075), ("mono", 0.999), ("mono", 1.002),
+    ("corundum", 0.995), ("corundum", 1.015), ("fap", 1.0075), ("mono", 0.999),
+    ("mono", 1.002),
 ])
 def test_the_default_never_returns_a_wrong_class_confidently(
         patterns, name, factor, monkeypatch):

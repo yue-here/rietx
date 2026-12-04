@@ -234,3 +234,11 @@ silicon 72 unmatched lines go to 0.  ``LeBailValidation.background_terms``
 records the order.  No search, rank or grade reads ``rwp``, ``gof`` or
 ``unmatched_observed``; the grade reads ``status``, and without a peak list
 the fitted-background ``predicted_but_absent``, both of which can move.
+
+1.13 (WP-2249, Yue's ruling of 2026-12-03), the first change after 1.13.0
+shipped 1.12: ``volume_unphysical`` splits into one caveat per cause.
+``volume_too_small`` fires on a volume under ``engines.DEFAULT_MIN_VOLUME``
+and raises ``INDEX_VOLUME_TOO_SMALL``; ``volume_too_large`` fires on a volume
+over ``quality.VOLUME_ENVELOPE_SLACK`` times Smith's estimate and raises
+``INDEX_VOLUME_TOO_LARGE``.  Both refute, as the one caveat did, so no grade
+and no rank moves; ``INDEX_VOLUME_UNPHYSICAL`` is withdrawn.

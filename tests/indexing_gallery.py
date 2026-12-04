@@ -934,6 +934,27 @@ PIPELINE = (
 )
 
 
+def _caveat_glossary() -> str:
+    """The caveat entry, read off the gate's own vocabulary and refuting set,
+    so the glossary cannot name a caveat the gate no longer has."""
+    from typing import get_args
+
+    from rietx.schemas.indexing import INDEX_REFUTING_CAVEATS, IndexCaveat
+
+    names = get_args(IndexCaveat)
+    refuting = [n for n in names if n in INDEX_REFUTING_CAVEATS]
+    capping = [n for n in names if n not in INDEX_REFUTING_CAVEATS]
+
+    def codes(group):
+        return ", ".join(f"<code>{n}</code>" for n in group)
+
+    return (f"A named reservation attached to a candidate cell. {len(refuting)} "
+            "are <b>refuting</b>: they say something is wrong with this cell "
+            f"({codes(refuting)}). The other {len(capping)} merely <b>cap</b>, "
+            "meaning the evidence is incomplete rather than against you "
+            f"({codes(capping)}).")
+
+
 #: Every term this page uses that is not standard crystallography.  It exists
 #: because the first version used *promoted*, *first/present*, *truth rank*,
 #: *flagged*, *Borda* and *caveat* without defining any of them — all six are
@@ -952,17 +973,7 @@ GLOSSARY = (
      "<code>position_at_bound</code> and <code>asymmetry_unmodelled</code> — "
      "these lines are weaker evidence, and their σ says so. In the picked-peak "
      "figures, faint ticks are flagged lines."),
-    ("Caveat",
-     "A named reservation attached to a candidate cell. Seven are "
-     "<b>refuting</b> — they say something is wrong with this cell "
-     "(<code>predicted_but_absent</code>, <code>indexed_fraction_low</code>, "
-     "<code>geometric_ambiguity</code>, <code>fom_panel_disagrees</code>, "
-     "<code>volume_unphysical</code>, <code>validation_failed</code>, "
-     "<code>supercell_refuted</code>) — and the "
-     "rest merely <b>cap</b>, meaning the evidence is incomplete rather than "
-     "against you (<code>not_validated</code>, <code>search_incomplete</code>, "
-     "<code>shift_allowance_assumed</code>, <code>engines_disagree</code>, "
-     "<code>bravais_ambiguous</code>)."),
+    ("Caveat", _caveat_glossary()),
     ("Confidence: low / medium / high",
      "Four lines of logic, no thresholds. <b>low</b> — fewer than two engines "
      "found this lattice, <i>or</i> any refuting caveat stands. <b>high</b> — "
