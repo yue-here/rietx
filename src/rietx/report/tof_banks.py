@@ -17,7 +17,7 @@ measurements: the 2026-11-06 multi-bank practice survey, § 5.3):
 * ``BANK_CELL_INCONSISTENT`` (warning): with every DIFC held, a bank reads the
   shared cell at a different d-scale from the reference bank.
 * ``BANK_SCALE_INCONSISTENT`` (info): vanadium-normalised banks whose
-  absolute-normalisation factors (Paddison 2025, eq. 19) disagree.
+  absolute-normalisation factors (Paddison 2025; eq. 19 of its arXiv v1) disagree.
 * ``BANK_SIGMA_SUSPECT`` (warning): a bank's esd column is not its own
   channel-to-channel scatter.
 * ``BANK_REFERENCE_NOT_HIGHEST_ANGLE`` (warning): the DIFC held to pin the
@@ -42,7 +42,10 @@ MISFIT_SHARE = 0.5
 #: … and its reduced χ² is more than this factor above the others' median.  A
 #: sharper or better-counted bank legitimately shows a larger χ²_red (Toby 2006,
 #: *Powder Diffr.* 21, 67, p. 69), so the factor keeps the ordinary spread of
-#: reduced χ² across HRPD banks (1.0-1.3 on the 2026-11-06 Si fits) out.
+#: reduced χ² across HRPD banks (1.0-1.3 on the 2026-11-06 Si fits) out.  On
+#: one GEM pattern (2026-11-09) the two best-counted banks read 2.26 and 2.42
+#: with no single-bank cause; the code stayed silent there only because
+#: neither held a majority of the excess χ² (:data:`MISFIT_SHARE`).
 MISFIT_CHI2_RATIO = 2.0
 #: ``BANK_CELL_INCONSISTENT`` fires above this |Δd/d| as well as above
 #: :data:`INCONSISTENT_SIGMA` esds: the HRPD era-to-era calibration scatter is
@@ -54,14 +57,21 @@ CELL_SCALE_TOLERANCE = 2e-4
 INCONSISTENT_SIGMA = 3.0
 #: ``BANK_SIGMA_SUSPECT``'s band on (lag-difference scatter)/(propagated σ).
 #: Measured 0.92-1.04 on the three HRPD Si banks and 1.0-1.28 on the LaTaO4
-#: banks (2026-11-06 survey, § 1.3): HRPD only, untested beyond it.
-SIGMA_RATIO_BAND = (0.8, 1.25)
+#: banks (2026-11-06 survey, § 1.3), and 0.77-0.87 at lags 2-3 on ordinarily
+#: reduced GEM and WISH banks (2026-11-09: two GEM banks of one pattern, five
+#: WISH bank pairs), which is why the lower edge is 0.7: ISIS only, untested
+#: beyond it.
+SIGMA_RATIO_BAND = (0.7, 1.25)
 #: The lags of the σ test, in channels.  Short, because the difference is of
 #: y − y_calc and a fitted model misfits between peaks: on the HRPD Si banks
 #: (χ²_red 12-13) the ratio is 1.00 at lag 1 and rises to 2.1-2.2 at lag 20,
 #: which is the misfit's structure and not σ (2026-11-06, T-5 acceptance).
-SIGMA_LAGS = (1, 2, 3)
-#: Pairs a lag needs before it is read.
+#: Not lag 1: on GEM and WISH it read 0.52-0.77 against 0.75-0.89 at lags 2-3,
+#: the neighbour correlation that rebinning leaves, not a σ error (2026-11-09).
+SIGMA_LAGS = (2, 3)
+#: Pairs a lag needs before it is read.  A coverage gap, not only a guard: on a
+#: dense two-phase GEM pattern 3 of 5 banks offer fewer (39, 0 and 0 peak-free
+#: pairs), so the test is silent on them by construction (2026-11-09).
 SIGMA_MIN_PAIRS = 50
 #: Relative step of the central difference giving a bank's ∂y/∂ln DIFC column.
 DIFC_STEP = 1e-5
@@ -355,7 +365,7 @@ def scale_inconsistent(models, mtable, per_values, esd_of) -> list[Diagnostic]:
                 where=[f"hist.{h}.phases.{ip}.scale" for h, _r, _e in bad],
                 value=worst[1],
                 message=(f"Phase {ip}: the banks' normalisation factors "
-                         f"scale·sinθ/DIFC (Paddison 2025, eq. 19) differ from "
+                         f"scale·sinθ/DIFC (Paddison 2025; eq. 19 of its arXiv v1) differ from "
                          f"histogram {ref[0]}'s by "
                          + ", ".join(f"{100 * r:+.2g} % (histogram {h}, ± {100 * e:.2g})"
                                      for h, r, e in bad)
@@ -409,9 +419,9 @@ def sigma_suspect(h: int, model, y_calc, *, measured: bool) -> list[Diagnostic]:
         message=(f"Histogram {h}'s channel-to-channel scatter off the reflections is "
                  f"{ratio:.3g} × its esd column (lags {SIGMA_LAGS[0]}-{SIGMA_LAGS[-1]} "
                  f"channels). A joint fit weights each point by 1/σ², so this bank "
-                 f"carries {1 / ratio ** 2:.2g} × the weight its counts justify "
-                 f"against the others. Measured 0.92-1.28 on HRPD banks; untested "
-                 f"beyond HRPD."),
+                 f"carries {ratio ** 2:.2g} × the weight its counts justify "
+                 f"against the others. Measured 0.92-1.28 on HRPD banks and "
+                 f"0.77-0.87 on GEM and WISH banks; untested beyond ISIS."),
         suggestion=("check how the bank's σ was propagated through reduction "
                     "(rebinning, smoothing, a σ written as √y on normalised data) "
                     "before quoting the joint esds"))]
