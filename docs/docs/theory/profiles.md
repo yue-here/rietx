@@ -681,11 +681,14 @@ b(\theta) = \bigl|\,a_{\rm box} + b_{\rm box}\tan\theta\,\bigr|
 with $a_{\rm box}$ = `instrument.profile.box_a` and $b_{\rm box}$ =
 `instrument.profile.box_b`, the fields `ProfileTCHZ.box_a` and
 `ProfileTCHZ.box_b`. Both are `None` until declared, and a declared
-`Parameter` takes the unit deg and the bounds [0, 180] and [−180, 180] where
-it leaves them unset; its default value is 0. When the two have opposite signs the width
+`Parameter` takes the unit deg and the bounds [−180, 180] where it leaves them
+unset; its default value is 0. When the two have opposite signs the width
 vanishes at $\tan\theta = -a_{\rm box}/b_{\rm box}$. The pairs $(a, b)$ and
-$(-a, -b)$ give the same width, so `box_a` is bounded below by zero, which
-loses no law. $\theta$ is half the position the line is drawn at, so a zero
+$(-a, -b)$ give the same width, so a fit may end on either; neither sign is
+floored, because a floor at $a_{\rm box} = 0$ can stop a fit between the two:
+seeded with $b_{\rm box} = 0$, the first step widens the high-angle lines by
+raising $|b_{\rm box}|$ with the sign of $a_{\rm box}$, and the law with a
+focusing zero then lies on the far side of the floor. $\theta$ is half the position the line is drawn at, so a zero
 shift or a cell change moves the box with its line.
 
 The line is the pseudo-Voigt of {eq}`prof-pv` convolved with that box, which

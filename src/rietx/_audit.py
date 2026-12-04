@@ -7511,9 +7511,10 @@ ROWS: tuple[Row, ...] = (
                   ":1316; checked); 'voigt' is the opt-in true Voigt")),
     Row("rietx.schemas.instrument.ProfileTCHZ:box_a", "default", tier="caller", ambiguity=1, value=None,
         evidence=("the monochromator box is off until the caller declares a coefficient by name "
-                  "(WP-2324); declared, its value 0.0 is the off state and its bounds [0, 180] deg are "
-                  "arithmetic: (a, b) and (-a, -b) give one width |a + b tan(theta)|, so a >= 0 loses no "
-                  "law, and 180 is TCHZ_CEILING_DEG, the widths' own ceiling")),
+                  "(WP-2324); declared, its value 0.0 is the off state and its bounds [-180, 180] deg are "
+                  "TCHZ_CEILING_DEG either side, the widths' own ceiling; (a, b) and (-a, -b) give one "
+                  "width |a + b tan(theta)|, and no floor on either sign, since a floor at 0 cuts the "
+                  "path a fit takes between the two (BOX_BOUNDS' comment)")),
     Row("rietx.schemas.instrument.ProfileTCHZ:box_b", "default", tier="caller", ambiguity=1, value=None,
         evidence=("off until declared by name, like box_a (WP-2324); declared, 0.0 is the off state "
                   "and [-180, 180] deg is TCHZ_CEILING_DEG either side, since a box narrowing towards "

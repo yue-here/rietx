@@ -268,10 +268,25 @@ def test_a_bare_number_is_refused_by_name():
 def test_a_declared_coefficient_inherits_its_box_and_unit():
     p = ProfileTCHZ(box_a=Parameter(value=0.2, vary=True),
                     box_b=Parameter(value=-0.1))
-    assert (p.box_a.min, p.box_a.unit) == (0.0, "deg")
-    assert p.box_b.min < 0.0 < p.box_b.max
-    with pytest.raises(ValueError):
-        ProfileTCHZ(box_a=Parameter(value=-0.1))
+    assert p.box_a.unit == "deg"
+    for c in (p.box_a, p.box_b):
+        assert c.min < 0.0 < c.max
+    # no floor on either sign: (a, b) and (-a, -b) are one law, and a fit
+    # must be free to cross between them (BOX_BOUNDS' comment)
+    assert ProfileTCHZ(box_a=Parameter(value=-0.1)).box_a.value == -0.1
+
+
+def test_a_law_and_its_mirror_draw_the_same_pattern():
+    """(a, b) and (-a, -b) give one width to the bit (negation is exact), so
+    the two signs a free fit may end on draw one pattern."""
+    pattern = _planted_pattern(None, seed=9)
+    curves = []
+    for box in ((0.33, -0.37), (-0.33, 0.37)):
+        structure, ins = _neutron_state(box)
+        model = compile_model(structure, ins, pattern, mode="rietveld")
+        table = ParameterTable(structure, ins)
+        curves.append(model.evaluate(table.decode(table.x0())))
+    assert np.array_equal(curves[0], curves[1])
 
 
 def test_profile_round_trip_keeps_the_box_and_holds_it(tmp_path):

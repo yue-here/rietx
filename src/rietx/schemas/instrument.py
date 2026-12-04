@@ -1455,8 +1455,8 @@ class ProfileTCHZ(_InheritsDeclaredDefaults):
     # Opt-in, the surface-roughness idiom: ``None`` registers no parameter, so
     # a table, a document and every number built without the term are the
     # ones built before it.  A declared Parameter left without bounds takes
-    # BOX_BOUNDS' box and the unit deg; box_a is floored at 0, which loses no
-    # law, since (a, b) and (−a, −b) give the same width.  Constant-wavelength
+    # BOX_BOUNDS' box and the unit deg; (a, b) and (−a, −b) are one law, and
+    # neither sign is floored (BOX_BOUNDS says why).  Constant-wavelength
     # only (a neutron_tof bank does not carry it), and refused with
     # ``shape="voigt"``, whose cumulative function has no closed form.  At
     # box_a = box_b = 0 every box column is exactly zero (a centred box is even
@@ -1584,12 +1584,17 @@ _TCHZ_UNITS = {"u": "deg^2", "v": "deg^2", "w": "deg^2", "x": "deg", "y": "deg"}
 
 
 #: The refinement box of each monochromator-box coefficient (WP-2324), in
-#: degrees 2θ (box_b per unit tanθ).  box_a's floor is 0 because (a, b) and
-#: (−a, −b) give one width, so the floor picks a representative and loses no
-#: law; the ceilings are :data:`TCHZ_CEILING_DEG`, for the reason the widths'
-#: are (finite for ``solver="trf"``'s step scaling, never reached).
+#: degrees 2θ (box_b per unit tanθ): :data:`TCHZ_CEILING_DEG` either side, for
+#: the reason the widths' ceilings are (finite for ``solver="trf"``'s step
+#: scaling, never reached).  (a, b) and (−a, −b) give one width, and neither
+#: sign is floored: a floor at box_a = 0 picks a representative in principle,
+#: but it cuts the path a fit takes.  On a neutron standard a fit seeded at
+#: (0.1, 0) climbed box_b positive, pinned box_a on the floor and stopped at
+#: a law with no focusing zero, while the same seed with the sign free reached
+#: the mirror of the focusing law, which every other seed reached too (WP-2324
+#: handover, 2026-12-04).
 BOX_BOUNDS: dict[str, tuple[float, float]] = {
-    "box_a": (0.0, TCHZ_CEILING_DEG),
+    "box_a": (-TCHZ_CEILING_DEG, TCHZ_CEILING_DEG),
     "box_b": (-TCHZ_CEILING_DEG, TCHZ_CEILING_DEG)}
 
 
