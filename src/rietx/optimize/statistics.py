@@ -1318,6 +1318,15 @@ def residual_is_noise(delta: np.ndarray, n_free: int) -> bool:
 
 def compute_statistics(y_obs: np.ndarray, y_calc: np.ndarray, sigma: np.ndarray,
                        n_free: int, y_background: np.ndarray | None = None) -> Statistics:
+    """The agreement indices of one fit (McCusker, Von Dreele, Cox, Louër &
+    Scardi 1999, *J. Appl. Cryst.* **32**, 36-50, eqs 1-5).
+
+    Raises ``ValueError`` when no channel carries a nonzero count with a
+    nonzero weight, since Rwp, Rp and the expected R then have no
+    denominator.  Two indices a valid fit can leave unmeasured are ``None``
+    instead: the background-subtracted Rwp where the net counts are zero, and
+    the Durbin-Watson d where the residual is.
+    """
     y_obs = np.asarray(y_obs, dtype=np.float64)
     y_calc = np.asarray(y_calc, dtype=np.float64)
     w = 1.0 / np.asarray(sigma, dtype=np.float64) ** 2
@@ -1325,6 +1334,15 @@ def compute_statistics(y_obs: np.ndarray, y_calc: np.ndarray, sigma: np.ndarray,
     diff = y_obs - y_calc
 
     swyo2 = float(w @ (y_obs * y_obs))
+    if not swyo2 > 0.0:
+        # the doors that fit refuse this first, naming the pattern
+        # (``schemas.pattern.require_counts``); this is the backstop for a
+        # caller who reached here another way, which used to meet a bare
+        # ZeroDivisionError two lines down (WP-2334)
+        raise ValueError(
+            f"compute_statistics: none of the {n} channels holds a nonzero "
+            f"count with a nonzero weight, so Rwp, Rp and the expected R "
+            f"have no denominator")
     swd2 = float(w @ (diff * diff))
     rp = float(np.abs(diff).sum() / np.abs(y_obs).sum())
     rwp = float(np.sqrt(swd2 / swyo2))

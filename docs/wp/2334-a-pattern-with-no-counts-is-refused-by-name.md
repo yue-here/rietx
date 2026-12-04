@@ -97,7 +97,7 @@ code, threshold or default, so `_audit` gains no row.
 
 ## Tasks
 
-- [ ] `schemas.pattern.require_counts` and the `compute_statistics` backstop
+- [x] `schemas.pattern.require_counts` and the `compute_statistics` backstop
 - [ ] The doors: `Refinement.fit`, `run_stage`, `suggest`, `replay`,
       `MultiHistogramRefinement.fit` per histogram, GUI preview
 - [ ] Tests: `tests/test_zero_counts.py` (the misuse call, each lever, the

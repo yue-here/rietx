@@ -548,3 +548,66 @@ def require_intensity_basis(pattern: PatternData, where: str) -> None:
         f"readers set it themselves where the file declares it (a GSAS "
         f"STD/ESD layout or TIME_MAP bintype, a SaveGSS header stating the "
         f"multiplication, a stated .xye Y-axis unit).")
+
+
+def require_counts(pattern: PatternData, where: str, *,
+                   two_theta_limits: tuple[float, float] | None = None) -> None:
+    """Refuse a pattern whose fitted channels all hold zero counts, before any
+    work.
+
+    Every agreement index divides by the observed counts: Rwp and the expected
+    R by Σw·y², Rp by Σ|y| (McCusker, Von Dreele, Cox, Louër & Scardi 1999,
+    *J. Appl. Cryst.* **32**, 36-50, eqs 1-5).  A pattern with no count in the
+    fitted channels has none of them, and a fit on it would drive the model
+    towards an empty pattern with nothing to say so.  Before this check the
+    run solved a whole stage and then raised a bare ``ZeroDivisionError`` from
+    :func:`rietx.optimize.statistics.compute_statistics` (WP-2334).
+
+    The channels asked about are :func:`rietx.project.fitted_mask`'s, the one
+    authority for which channels a run fits (WP-1033), so an excluded region
+    or ``two_theta_limits`` that leaves only zeros is refused too, and the
+    message says where the counts are.  A pattern with no fitted channel at
+    all passes here: the compiler refuses it as "fewer than 10 points", which
+    names the σ rule when that was the cause.
+
+    Not a check on the *compile*: :meth:`rietx.Refinement.predict` compiles on
+    a grid of zeros by design, so the refusal sits at the doors that fit
+    against the data (beside :func:`require_intensity_basis`).
+    """
+    from ..project import fitted_mask
+
+    mask = fitted_mask(pattern, two_theta_limits)
+    y = pattern.y()
+    if not mask.any() or np.any(y[mask] != 0.0):
+        return
+    unit = "°" if pattern.axis == "two_theta" else " µs"
+    why = ("Rwp, Rp and the expected R each divide by the observed counts, so "
+           "there is nothing to refine against.")
+    nonzero = np.flatnonzero(y != 0.0)
+    if not nonzero.size:
+        raise ValueError(
+            f"{where}: every one of this pattern's {y.size} counts is zero. "
+            f"{why} Check that the file read is the measurement: a blank "
+            f"export, a dark frame or a reader given the wrong column all "
+            f"arrive like this.")
+    x = pattern.x()
+    fitted = x[mask]
+    # which of the three ways a channel leaves the fit removed the counts, so
+    # the message names the lever the caller holds rather than all three
+    levers = []
+    if two_theta_limits is not None:
+        lo, hi = two_theta_limits
+        if np.any((x[nonzero] < lo) | (x[nonzero] > hi)):
+            levers.append(f"widen two_theta_limits={tuple(two_theta_limits)}")
+    if np.any(~pattern._region_mask()[nonzero]):
+        levers.append("narrow the excluded regions")
+    if (pattern.nonpositive_sigma == "exclude"
+            and np.any(pattern.nonpositive_sigma_mask()[nonzero])):
+        levers.append("weight the channels whose σ is zero or below "
+                      "(nonpositive_sigma='poisson')")
+    raise ValueError(
+        f"{where}: the {int(mask.sum())} channels this fit would take, from "
+        f"{fitted[0]:g}{unit} to {fitted[-1]:g}{unit}, all hold zero counts. "
+        f"{why} The pattern's counts lie between {x[nonzero[0]]:g}{unit} and "
+        f"{x[nonzero[-1]]:g}{unit}, in channels the fit leaves out. To reach "
+        f"them, {' or '.join(levers)}.")
