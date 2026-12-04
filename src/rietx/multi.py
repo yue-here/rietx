@@ -3212,7 +3212,8 @@ def _seed_joint_pawley(models, previous) -> None:
 
     Carried by (hkl, m) from the previous stage's compile of the same
     histogram, or, on the first stage, left at the compile's flat start
-    (WP-2062); then the equal-split and ridge rows are built,
+    (WP-2062); then the ridge rows (and the equal-split rows, where
+    weighted) are built,
     scaled to those intensities and constant through the solve
     (``Refinement._run_stage``).
     """

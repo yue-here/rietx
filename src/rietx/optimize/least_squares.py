@@ -1319,7 +1319,8 @@ def _make_residual(model: CompiledModel, table: ParameterTable):
     In Pawley mode θ = [table θ | per-hkl intensities]; the intensity tail is
     split into per-phase slices and passed *through* the evaluation (never
     written to the buffers — those are committed once, post-solve), and the
-    overlap-restraint rows are appended after the background penalty rows.
+    Pawley restraint rows (the off-data ridge, and the overlap rows where
+    weighted) are appended after the background penalty rows.
 
     The row *layout* is not written here: ``model.rows`` owns it, and the
     traced residuals every autodiff backend uses call the same assembler, so

@@ -1148,9 +1148,9 @@ PLAN_INFO: dict[str, PlanInfo] = {
         title="Pawley whole-pattern",
         description=(
             "The same order as the Le Bail plan. The per-hkl intensities "
-            "refine inside the least squares, so they carry esds. An "
-            "equal-split restraint conditions overlapped groups. The plan "
-            "flags them instead of splitting them with false confidence."),
+            "refine inside the least squares, so they carry esds. No "
+            "restraint splits an overlapped group: the plan flags it, and "
+            "its members' esds say the data cannot split it."),
         modes=("pawley",),
         when_to_use=(
             "Intensities that need uncertainties, for structure solution or a "
