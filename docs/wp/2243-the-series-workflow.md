@@ -431,7 +431,16 @@ the prototype's (WP-2214 § How the maintainer reviews).
   the fit range"; a member of zero counts fails as a bare `ZeroDivisionError`; an all-zero
   esd column is dropped by the reader and fits under Poisson. Q10: reopening a project stages
   no series and serves `NO_SERIES_RESULT`; only `live/<run id>/` telemetry is left.
-  GATES
+  Gates (arm64 macOS, worktree venv `[dev]` plus playwright, Python 3.12.10, node 24.22.1,
+  other sessions' suites queued beside it). Fast selection through the suite lock: 1 failed,
+  16870 passed, 468 skipped, 31 xfailed (682.7 s). The failure was `test_audit_table.py`
+  asking for a row for the named point minimum, since reverted; the audit, GUI-server and
+  palette files then ran 275 passed. Added tests, from that run's junit: the Q7 server test
+  0.49 s, the palette test 0.02 s (2 cases). Browser files touching the series, the GUI or
+  the shared tokens (`test_gui_series_browser`, `test_gui_browser`, `test_gui_layout_browser`,
+  `test_watch_browser`, `test_compare_browser`): 134 passed. vitest 1145 passed (+1, the Q6
+  case), svelte-check 0 errors over 515 files, ruff clean, CI's lint steps clean (Vale,
+  skill caps, audit delta, rulebook limits), `tests.reader_output` unchanged.
 
   *Code review* (`/code-review high`, five findings). Taken: the "range" reason reworded "no
   usable channel", since σ ≤ 0 and the member's own exclusions also remove channels; a ring's
