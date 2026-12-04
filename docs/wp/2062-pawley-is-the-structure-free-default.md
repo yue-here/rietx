@@ -756,7 +756,8 @@ recorded in § Decisions.
 *Measured* (`[dev]`, darwin/arm64, a machine shared with other runners; development data
 throughout). Main is a snapshot of `origin/main` at 1e47a3ba5 with its own venv; main moved
 only in docs since.
-- *Fast suite on D:* 16773 passed, 480 skipped, 31 xfailed. No pinned number moved.
+- *Fast suite on D:* 16773 passed, 480 skipped, 31 xfailed, the same on the final tree after the
+  code review (no test added). No pinned number moved.
 - *Full suite on D* (through the suite lock): 17749 passed, 491 skipped, 49 xfailed, 1
   xpassed (a non-strict Rietveld xfail), 2249 s. One failure, `test_audit_delta`'s import
   check, came from editing `_audit.py` while the suite ran; it passes on the final tree. No
@@ -820,6 +821,19 @@ thousand medians (709 measured)". So `approved_by="checked"` stands. The overlap
 the warnings at 0.1 and the cost of 0. The width row's grounds sentence is rewritten, and both
 sibling texts are fixed.
 
+*Code review* (`/code-review high --fix`, eight findings, seven applied). The help entry for
+`PAWLEY_OVERLAP_UNRESOLVED` and the `pawley_default` plan description no longer promise an
+equal-split restraint; tutorial 01's stored output is rebuilt to match. The three probes that
+called the builder with one weight now pass `overlap=` and `ridge=`, so each again measures
+what its records cite. The Pawley Jacobian and sparse normal-equation tests build the overlap
+rows at weight 1, so the path the release note offers stays checked. A negative or non-finite
+weight is refused. The constants carry Chosen tags and quote the audit's numbers. Declined,
+for measurement: `_pawley_relayout` still re-solves a final stage when overlap groups change,
+though at weight 0 a group builds no row. `tests/test_large_cell_refinement.py` pins the
+re-solve's gain (GoF 1.036 against 1.052), which may now come from its fresh windows alone.
+Not generalised: the same one-weight builder call in WP-2011's and WP-2311's probes, which are
+those WPs' records.
+
 *Settled by Claude.*
 - The bethanechol benchmark was not re-run, under the code path above. The alternative was
   two one-hour runs that cannot move.
@@ -829,8 +843,10 @@ sibling texts are fixed.
 - The overlap weight is tier 2, under the generality rule: two surveyed programs default to
   none. The alternative was keeping it tier 3 with a WP-2062 measurement.
 
-*Next.* Yue's review of PR #2022, which changes a default. The pseudo-symmetric cost
-(about 500 s, three stages at the cap) is the open question D leaves. The rename remains.
+*Next.* Yue's review of PR #2022, which changes a default. Then measure whether the final
+stage's regroup re-solve still pays at weight 0 (counting group moves only where the overlap
+rows are weighted would cut a solve from large-cell stages). The pseudo-symmetric cost (about
+500 s, three stages at the cap) is the open question D leaves. The rename remains.
 
 ### 2026-12-04 (9th session) — cutting the range does not protect the cell; the overlap weight across six crystal families
 
