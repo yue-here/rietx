@@ -1146,7 +1146,7 @@
     border: 0;
     background: none;
     color: var(--fg);
-    font-size: var(--text-sm);
+    font-weight: 400;
     white-space: nowrap;
   }
 
@@ -1171,7 +1171,6 @@
     align-items: center;
     gap: 6px;
     margin: 6px 0 0 26px;
-    font-size: var(--text-sm);
   }
 
   .verb {
@@ -1245,7 +1244,6 @@
 
   .lists {
     margin: 8px 0 0 26px;
-    font-size: var(--text-sm);
   }
 
   .lists p {
@@ -1256,7 +1254,6 @@
     margin: 0;
     padding: 0 0 0 12px;
     list-style: none;
-    font-size: var(--text-sm);
   }
 
   .mono {
@@ -1316,14 +1313,12 @@
   .og {
     margin: 0;
     padding: 6px 2px 2px;
-    font-size: var(--text-sm);
     color: var(--muted);
   }
 
   /* `button.op`, an option row, is drawn in `next.css` (WP-2246) */
   .op .w {
     margin-left: auto;
-    font-size: var(--text-sm);
     color: var(--muted);
     white-space: nowrap;
   }
@@ -1340,7 +1335,6 @@
     grid-template-columns: 1fr 96px;
     gap: 6px 10px;
     align-items: center;
-    font-size: var(--text-sm);
   }
 
   .grid input {

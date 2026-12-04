@@ -183,7 +183,12 @@ for the size pair, which is the asymmetry of
 coefficient carries no $\lambda$, so `lor_strain` and `gauss_strain` are the
 same numbers of degrees on both arms. A size coefficient is
 $(180/\pi)K\lambda/L$, so on a `neutron_tof` histogram `lor_size` holds $K/L$
-in Å⁻¹ and `gauss_size` its square. A joint fit sharing one size between a
+in Å⁻¹ and `gauss_size` its square. The parameter's `unit` says which reading
+it holds: a bank fit stores `1/A` and `1/A^2`, and each arm refuses a non-zero
+size stored in the other's unit rather than read it as its own. A bank cannot
+convert a coefficient $x$ in degrees, since it has no wavelength and does not
+know the one $x$ was refined at; the refusal names $K/L = (\pi/180)\,x/\lambda$.
+A scan's refusal names the inverse at its own wavelength. A joint fit sharing one size between a
 bank and a scan would convert between the two units, as the multi-histogram
 fit already does across two wavelengths; that fit is not written for a bank
 yet. The apparent size is then

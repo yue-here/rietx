@@ -306,6 +306,7 @@ At `0.0` exactly `lebail_cycles` plain cycles run.
 `Stage.window_slack_deg` replaces each window's default margin. `StageResult.window_refit_loss` marks a re-solve.
 The indexing Le Bail validation sets it, because it holds a candidate cell fixed and a wrong candidate displaces peaks by whole degrees.
 Leave it unset in ordinary plans.
+A Pawley stage whose answer is final also re-solves once when its peaks changed which reflections overlap. `StageResult.pawley_regrouped` counts the intensities that changed group.
 
 ## Stored plans
 
