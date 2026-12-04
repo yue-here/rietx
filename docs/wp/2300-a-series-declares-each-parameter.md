@@ -1,6 +1,6 @@
 # WP-2300 — A series declares each parameter, and refuses what it cannot honour
 
-Milestone: series · Status: ⬜
+Milestone: series · Status: 🔄 2026-12-04 — claimed by @yue-here (ghostshift runner)
 Depends on: 2305 (the joint call's names, written once before the declaration reaches it)
 Priority: P2 2026-11-23 — a feature the series milestone was opened for; the vocabulary and names are ruled, so it is ready to build
 
