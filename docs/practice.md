@@ -164,7 +164,7 @@ it is generated and gets a free intensity on a sliver of data (TOPAS, FullProf, 
 is left out and its tail is unmodelled (GSAS-II, RIETAN-FP). FullProf and RIETAN-FP flag edge
 reflections in their output. The literature read (McCusker et al. 1999 §5 and §12.4; Hill
 1992; Le Bail 2005; Toby 2006) treats each peak's own cut-off and says nothing about a peak
-centred outside the data. Pawley (1981) was not read.
+centred outside the data. Pawley (1981), read 2026-12-04, says nothing about one either.
 
 ## Staging and what a stage holds
 
@@ -912,11 +912,11 @@ still walks 0.026° over six passes there.
 
 ### Accidental overlaps during extraction
 
-Surveyed 2026-11-27 for WP-2317 (R6). Reflections that coincide in d without being symmetry equivalents or forced to by the lattice. Examples are b = 3a exactly, and near-equal d. Every program merges symmetry equivalents into one reflection first, so they are not in this table. Pawley (1981), David (1987), Sivia & David (1994), Jansen et al. (1992) and Estermann & Gramlich (1993) are not held on this machine, so what they say is taken from Le Bail (2005) and McCusker et al. (1999) and marked so.
+Surveyed 2026-11-27 for WP-2317 (R6). Reflections that coincide in d without being symmetry equivalents or forced to by the lattice. Examples are b = 3a exactly, and near-equal d. Every program merges symmetry equivalents into one reflection first, so they are not in this table. David (1987), Sivia & David (1994), Jansen et al. (1992) and Estermann & Gramlich (1993) are not held on this machine (Pawley 1981 was read on 2026-12-04), so what they say is taken from Le Bail (2005) and McCusker et al. (1999) and marked so.
 
 | Program | Lattice-forced coincidence | Accidental or near coincidence | Where it acts | Status |
 |---|---|---|---|---|
-| rietx | grouped by position | reflections within 0.5 FWHM (`forward.PAWLEY_OVERLAP_FWHM_FRAC`) are grouped and held toward equal F² by a restraint row (since WP-2315), and flagged `PAWLEY_OVERLAP_UNRESOLVED` | Pawley | checked (source) |
+| rietx | grouped by position | reflections within 0.5 FWHM (`forward.PAWLEY_OVERLAP_FWHM_FRAC`) are grouped and flagged `PAWLEY_OVERLAP_UNRESOLVED`, each intensity free; the equal-F² restraint row (WP-2315) has weight `forward.PAWLEY_OVERLAP_LAMBDA`, 0 since WP-2062 | Pawley | checked (source) |
 | GSAS-II 5.8.4 | in 4/m, 4/mmm, 3, 3m1, 31m, 6/m, 6/mmm, 3R, 3mR, m3, m3m: Pawley intensities with equal index sums (h²+k², \|l\| equal etc.) tied equal | only in -1, 2/m and mmm (the `elif` branch): pairs with \|Δd\|/d < 1e-4 tied equal, so a near overlap in a higher class stays free (`GSASIIstrIO.GetPawleyConstr`) | Pawley; a negative-intensity penalty, `Pawley neg wt` 0 by default | checked (source) |
 | TOPAS | none automatic | none automatic; each `I` is a parameter with a default min of 1e-11 (Table 3-1). For structure solution the Pawley A matrix is carried into charge flipping (`out_A_matrix`, `cf_in_A_matrix`, TR v5 §11.1.3, pp.141-142), so the correlations go downstream instead of being split | Pawley | checked (manual) |
 | FullProf | none in extraction: the Le Bail partition gives exactly overlapping reflections the ratio they start with | the `.int` output clusters reflections i, i+1 when T(i+1) − T(i) < ½(Hᵢ + Hᵢ₊₁) × `Rmub`, or within that width and weak (G < `Rmuc` × the cluster sum); defaults `Rmub` 1.0 and `Rmuc` 0.2, "used to control whether two consecutive reflections belongs to a same cluster" (manual PDF p.93) | output for integrated-intensity refinement only (`Jvi` = 11) | checked (manual) |
@@ -930,7 +930,7 @@ Surveyed 2026-11-27 for WP-2317 (R6). Reflections that coincide in d without bei
 
 | Source | Treatment | Status |
 |---|---|---|
-| Pawley (1981) | the normal matrix is ill-conditioned for overlapped peaks; "slack constraints" (soft restraints toward equal intensity) remove it; when they work they give equipartitioned intensities, and when they fail they give negative intensities beside positive ones that sum correctly | not held; Le Bail (2005) p.317 |
+| Pawley (1981) | two rules (pp. 358-359). Reflections peaking at the same point of a scan grid (Δ = 0.1° in the example) are one parameter, their sum, regrouped each cycle as the cell moves (a "strict constraint"). Reflections 1 to n_λ grid points apart (n_λ = 3) get a "slack constraint" (Waser 1963) on their *difference*, toward zero, so toward equal intensity, not equal F². Its weight is γⁿ·w with γ = 0.5, and w = Σ(y_obs − y_calc)²/(Nσ²) with σ chosen "arbitrarily, but with regard to the average peak intensity" (70 in the example; final w 1.83). So the weight falls as the fit improves, which the paper calls "reasonable in a successful refinement". A negative intensity is reset to zero. The correlation between overlapped intensities "cannot be removed" | checked (paper, 2026-12-04; before then via Le Bail 2005 p.317) |
 | PROFIT (Scott 1987), PROFIN (Will 1988) | "no slack constraints, but equal division of the intensity between expected peaks when the overlap is too close" | not held; Le Bail (2005) p.317 |
 | Le Bail's method (ARITB, 1988) | all-equal starting intensities, so exact overlaps end equipartitioned; any other start keeps its own ratio | checked (manual), Le Bail (2005) p.318 |
 | David (1987) | probabilistic determination of completely overlapping intensities | not held; Le Bail (2005) p.317 |
@@ -993,7 +993,7 @@ Pawley or Le Bail fit, so that the reflections left are resolved.
 | McCusker et al. (1999) | collect to the highest useful 2θ; a Le Bail fit on low-angle data alone "may help" a difficult cell refinement, with no cut stated | checked (paper) |
 | Le Bail (2005) | direct methods use F(obs) to about 1 Å; reflections nearer than about 0.5 FWHM may be discarded for structure solution. Not a rule for the fit's range | checked (manual) |
 | Altomare et al. (2007), ITC H §3.4 | indexing uses the first 20-30 lines, since higher-angle positions overlap | checked (paper) |
-| Pawley (1981) | not read; its range advice, if any, is unknown here | not held |
+| Pawley (1981) | nothing on where a fit's range ends; the scan's limited range "may well prevent the use of direct methods" (p. 357) | checked (paper, 2026-12-04) |
 | DASH, EXPO | about 1.0-1.2 Å resolution for direct methods, extraction over the whole pattern | recall |
 
 No written rule places a cut by how many reflections are resolved. The programs cut in two

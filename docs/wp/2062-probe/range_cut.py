@@ -216,13 +216,9 @@ class split_weight:
     def __enter__(self):
         lov, lridge = self.lov, self.lridge
 
-        def build(model, lam_=fwd.PAWLEY_OVERLAP_LAMBDA):
-            t3._BUILD(model, lridge)
-            pb = model.pawley
-            if pb is None or pb.restraint is None:
-                return
-            n_group = len(pb.restraint) - len(pb.off_data)
-            pb.restraint[:n_group] *= np.sqrt(lov / lridge)
+        def build(model, lam_=None):
+            # the builder takes the two weights apart since WP-2062's split
+            t3._BUILD(model, overlap=lov, ridge=lridge)
 
         fwd.CompiledModel.build_pawley_restraint = build
 

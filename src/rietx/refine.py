@@ -5828,8 +5828,9 @@ class Refinement:
             # 2026-11-30): on every fixture it moved no answer and no iteration
             # count, under LM or TRF: in the preset plans that stage frees the
             # background alone, so it is one linear solve with the intensities.
-            # equal-split restraint on overlapped groups, scaled to the current
-            # intensities (constant within the coming least-squares run)
+            # the off-data ridge, and the equal-split rows where their weight is
+            # above its default of 0, scaled to the current intensities
+            # (constant within the coming least-squares run)
             model.build_pawley_restraint()
         # the grouping at the stage's start, read the way _run_stage reads it
         # at the answer (WP-2317): only a stage whose answer is final asks
@@ -11520,8 +11521,9 @@ def _pawley_unresolved_diagnostics(model: CompiledModel,
     """Flag overlapped groups whose intensity *split* the data cannot resolve.
 
     The summed intensity of an overlapped group is determined; its partition is
-    not, and the equal-split restraint leaves that ambiguity visible as a large
-    per-reflection esd.  A group is reported when *any* member's relative esd
+    not.  With no restraint row on the split (``PAWLEY_OVERLAP_LAMBDA``, 0 by
+    default since WP-2062) that ambiguity shows as a large or absent
+    per-reflection esd; a caller's weighted rows make it large.  A group is reported when *any* member's relative esd
     exceeds :data:`PAWLEY_UNRESOLVED_REL` — a reflection the data cannot pin is a
     confident-wrong-singleton risk even when a stronger neighbour in the same
     group is well determined, so flagging the whole group is the safe report.
