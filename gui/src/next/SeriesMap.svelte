@@ -16,6 +16,9 @@
    * the first pattern at the bottom (call 37). The colour key sits in the
    * empty corner under the profile beside the map (call 38). The 2θ zoom is
    * the frame's, shared with the Pattern graph (task 7a, `bind:zoom`).
+   * Against labels the rows by the series coordinate or by the pattern
+   * number, one choice the frame holds for Trends and Map alike (Q11,
+   * `bind:against`); the rows keep their order and spacing either way.
    *
    * The cells come from `GET /api/series/map` (`rietx.gui.series.map_payload`),
    * which serves the staged list before any run: the counts alone are the
@@ -37,6 +40,8 @@
     CUT_WIDTH, DIFF_LIMIT, bandRows, barPart, cividis, columnRanges, countLabel, cutValue, diverging,
     hexRgb, labelStep, logFraction, roundWidth, rowColumns, shownRows, type Rgb,
   } from "./seriesmap";
+  import { axisWord } from "./seriesrun";
+  import type { Against } from "./seriestrends";
   import { CURVE_WORDS } from "./words";
 
   interface MapHeader {
@@ -60,6 +65,7 @@
     stamp = 0,
     selected = null,
     zoom = $bindable(null),
+    against = $bindable<Against>("x"),
     onselect = () => {},
     onreadout = () => {},
   }: {
@@ -73,6 +79,9 @@
     selected?: number | null;
     /** the 2θ zoom, which the Pattern graph shares (task 7a); null shows it all */
     zoom?: [number, number] | null;
+    /** what the row axis reads, the coordinate or the pattern number; the
+     *  frame's, shared with Trends (Q11) */
+    against?: Against;
     /** a click chose a row: the Series panel moves the selection */
     onselect?: (row: number) => void;
     onreadout?: (r: StatusReadout | null) => void;
@@ -132,6 +141,9 @@
   });
   const titleLabel = $derived(header ? header.labels[sel] ?? "" : "");
   const titleX = $derived(header ? coord(header, sel) ?? "" : "");
+  /** every row carries a coordinate, so the axis can read it */
+  const coords = $derived(!!header && header.axis !== "index" && header.x.every((v) => v != null));
+  const along = $derived<Against>(coords ? against : "n");
 
   // ask again when the staged list moves, and when a run starts or ends
   $effect(() => {
@@ -165,9 +177,10 @@
     return String(Number(x.toPrecision(6)));
   }
 
-  /** a row's label at the axis: its coordinate, else its number */
+  /** a row's label at the axis: its coordinate where Against reads it, else
+   *  its number */
   function rowLabel(h: MapHeader, i: number): string {
-    return h.x.every((v) => v != null) ? fmtX(h.x[i]!) : String(i + 1);
+    return along === "x" ? fmtX(h.x[i]!) : String(i + 1);
   }
 
   /** "T 300", or null while the series has no coordinate: the server's axis
@@ -180,7 +193,7 @@
   // it in an effect of the same flush
   $effect(() => {
     void [theme, boxW, boxH, mode, show, cuts, flip, zoom, rowWindow, cut, width, band, hover,
-          dragBox, sel];
+          dragBox, sel, along];
     const a = answer, cv = canvas;
     if (!a || !cv) return;
     void Promise.resolve().then(() => draw(cv, a));
@@ -312,7 +325,7 @@
     ctx.translate(14, T + Hm / 2);
     ctx.rotate(-Math.PI / 2);
     ctx.textAlign = "center";
-    ctx.fillText(h.axis === "index" ? "Pattern" : h.axis, 0, 0);
+    ctx.fillText(along === "x" ? h.axis : "Pattern", 0, 0);
     ctx.restore();
 
     // the selected row, the hovered row, the averaged rows and the cut
@@ -762,6 +775,14 @@
       {:else if failure}<span class="bad">{failure}</span>{/if}
     </div>
     <div class="gctl">
+      <span class="vg">Against
+        <span class="segmented" role="group" aria-label="Against">
+          <button class:on={along === "x"} aria-pressed={along === "x"} disabled={!coords}
+            onclick={() => (against = "x")}>{axisWord(header?.axis ?? "index")}</button>
+          <button class:on={along === "n"} aria-pressed={along === "n"} disabled={!header}
+            onclick={() => (against = "n")}>Pattern</button>
+        </span>
+      </span>
       <span class="segmented" role="group" aria-label="Draw">
         <button class:on={mode === "map"} aria-pressed={mode === "map"}
           onclick={() => (mode = "map")}>Map</button>

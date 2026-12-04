@@ -156,6 +156,36 @@ describe("the Patterns step", () => {
     expect(putSeries.mock.calls.at(-1)![0].carry).toEqual(["phases.*", "instrument.background.*"]);
   });
 
+  it("pastes a column of coordinates from a cell down in one PUT, or refuses it whole (Q11)", async () => {
+    stored = setupOf([pattern("a", null), pattern("b", null), pattern("c", null)], { x_label: "Voltage (V)" });
+    await boot();
+    const paste = (i: number, data: string) => {
+      const ev = Object.assign(new Event("paste", { bubbles: true, cancelable: true }),
+                               { clipboardData: { getData: () => data } });
+      document.querySelectorAll<HTMLInputElement>("input.coord")[i].dispatchEvent(ev);
+      return ev;
+    };
+    expect(paste(1, "3.1\n3.4\n").defaultPrevented).toBe(true);
+    await settle();
+    expect(putSeries).toHaveBeenCalledTimes(1);
+    expect(putSeries.mock.calls[0][0].patterns.map((p: any) => p.x ?? null)).toEqual([null, 3.1, 3.4]);
+    expect(button("Sort by Voltage")).toBeTruthy();
+    paste(0, "1\n2\n3\n4");
+    await settle();
+    expect(putSeries).toHaveBeenCalledTimes(1);
+    expect(text(document.querySelector("p.bad"))).toContain("4 values pasted, but 3 rows are left");
+    // one line is typing: the cell takes it
+    expect(paste(0, "2.9").defaultPrevented).toBe(false);
+  });
+
+  it("says why a header stating one value for every file filled no coordinate (Q11)", async () => {
+    stored = { ...setupOf([pattern("a", null), pattern("b", null)], { x_label: "index" }),
+               header_withheld: { axis: "Temperature (K)", value: 573, files: 2 } };
+    await boot();
+    expect(text(document.querySelector("p.withheld")))
+      .toBe("All 2 files state the same temperature in their headers, 573 K, so the axis stays the pattern number.");
+  });
+
   it("keeps a coordinate typed while an earlier PUT is on the wire", async () => {
     stored = setupOf([pattern("a", null), pattern("b", null), pattern("c", null)]);
     await boot();

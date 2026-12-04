@@ -219,7 +219,9 @@
   /** what the Trends graph draws (WP-2243 task 6), and its view choices,
    *  kept here so a tab switch keeps them */
   let seriesTrends = $state.raw<TrendsView | null>(null);
-  let trendsAgainst = $state<Against>("x");
+  /** what the series graphs' axis reads, the coordinate or the pattern
+   *  number: one choice for Trends and Map (WP-2243 Q11) */
+  let seriesAgainst = $state<Against>("x");
   let trendsHidden = $state<string[]>([]);
   let trendsJoined = $state(false);
   /** the row the Map marks, handed up by the Series panel, which holds the
@@ -1234,13 +1236,14 @@
               projectPath={project?.path ?? null} onreadout={(r) => (reading = r)} />
           {:else if graphTab === "trends" && wf === "series"}
             <SeriesTrends trends={seriesTrends} running={busy && run?.run?.kind === "series"}
-              {corpus} {theme} bind:against={trendsAgainst} bind:hidden={trendsHidden}
+              {corpus} {theme} bind:against={seriesAgainst} bind:hidden={trendsHidden}
               bind:joined={trendsJoined}
               onplot={(paths, on) => seriesPanel?.plot(paths, on)}
               onselect={(i) => seriesPanel?.select(i)} onstep={(d) => seriesPanel?.move(d)}
               onreadout={(r) => (reading = r)} />
           {:else if graphTab === "map" && wf === "series"}
             <SeriesMap {theme} {busy} stamp={seriesStamp} selected={seriesMark} bind:zoom={seriesZoom}
+              bind:against={seriesAgainst}
               onselect={(i) => seriesPanel?.select(i, "staged")}
               onreadout={(r) => (reading = r)} />
           {:else}

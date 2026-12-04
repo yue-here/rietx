@@ -5,9 +5,9 @@ import { describe, expect, it } from "vitest";
 import type { SeriesEntry, SeriesPattern } from "../lib/series";
 import type { EngineEvent } from "../lib/stream";
 import {
-  agreementLines, axisWord, emptyProgress, excludedText, fitsDone, fittingText, fold, inOrder, merged,
-  rwpText, secondWalkDone, spanOf,
-  startedFrom,
+  agreementLines, axisParts, axisWord, emptyProgress, excludedText, fitsDone, fittingText, fold, inOrder, merged,
+  pastedColumn, rwpText, secondWalkDone, spanOf,
+  startedFrom, withheldLine,
 } from "./seriesrun";
 
 const pattern = (x: number | null, lo = 5, hi = 50): SeriesPattern => ({
@@ -38,6 +38,26 @@ describe("the Patterns step's helpers", () => {
   it("sorts by the axis's name without its unit", () => {
     expect(axisWord("T (K)")).toBe("T");
     expect(axisWord("  ")).toBe("index");
+    // any quantity, its name of several words kept whole (WP-2243 Q11)
+    expect(axisWord("Applied load (MN)")).toBe("Applied load");
+    expect(axisWord("Cell voltage")).toBe("Cell voltage");
+    expect(axisParts("Voltage (V)")).toEqual(["Voltage", "V"]);
+    expect(axisParts("Time")).toEqual(["Time", null]);
+  });
+
+  it("pastes a column into the rows from the cell down, or refuses it whole", () => {
+    expect(pastedColumn("3.1", 5)).toBeNull();
+    expect(pastedColumn("3.10\r\n3.25\r\n\r\n4.2\r\n", 4)).toEqual({ values: [3.1, 3.25, null, 4.2] });
+    expect(pastedColumn("1\n2\n3", 2)).toEqual(
+      { error: "3 values pasted, but 2 rows are left from here. Nothing was changed." });
+    expect(pastedColumn("1\n2 V\n3", 3)).toEqual(
+      { error: 'Line 2 of the paste, "2 V", is not a number. Nothing was changed.' });
+  });
+
+  it("says why a header that states one value fills no coordinate", () => {
+    expect(withheldLine(null)).toBeNull();
+    expect(withheldLine({ axis: "Temperature (K)", value: 573, files: 6 })).toBe(
+      "All 6 files state the same temperature in their headers, 573 K, so the axis stays the pattern number.");
   });
 });
 

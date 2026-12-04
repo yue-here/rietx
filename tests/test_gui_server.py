@@ -4337,6 +4337,60 @@ def test_a_new_file_takes_its_coordinate_from_its_header(blank, tmp_path,
     setup = client.put("/api/series", body)[1]
     assert [m["x"] for m in setup["patterns"]] == [4.25, None]
     assert setup["settings"]["x_label"] == "T"
+    assert setup["header_withheld"] is None
+
+
+def _temp_files(client, tmp_path, source, temps, tag) -> list[str]:
+    """Upload one XYDATA copy of ``source`` per header temperature."""
+    data = rx.read_pattern(str(source))
+    rows = [f"{t!r} {y!r}" for t, y in zip(data.two_theta, data.intensity, strict=True)]
+    tokens = []
+    for i, temp in enumerate(temps):
+        dat = tmp_path / f"{tag}{i}.dat"
+        dat.write_text("\n".join(["XYDATA", "TITLE synthetic", "COND: neutrons",
+                                  f"FILE: {dat.name}", f"TEMP {temp}",
+                                  "INTER 1.0 1.0 0 0", *rows]) + "\n", encoding="utf-8")
+        tokens.append(client.upload("pattern", dat.read_bytes(), filename=dat.name)[1]["upload"])
+    return tokens
+
+
+def test_a_header_stating_one_value_for_every_file_fills_no_coordinate(
+        blank, tmp_path, series_files, state_dir):
+    """WP-2243 Q11, settled by Claude under GSAS-II practice (B): a header
+    coordinate fills only where the staged files' headers differ, GSAS-II's
+    test for showing a sample parameter (``GetSampleParms``).  An isothermal
+    series whose controller states one setpoint keeps the pattern number as
+    its axis, and the setup says why.  A later file at another value makes
+    the headers differ, and every file then takes its own."""
+    session, client = blank
+    _open(session, tmp_path / "iso.rex", series_files[0])
+    tokens = _temp_files(client, tmp_path, series_files[0], [573.0, 573.0, 573.0], "iso")
+    setup = client.put("/api/series", {"patterns": [{"upload": t} for t in tokens]})[1]
+    assert [m["x"] for m in setup["patterns"]] == [None, None, None]
+    assert setup["settings"]["x_label"] == "index"
+    assert setup["header_withheld"] == {"axis": "Temperature (K)", "value": 573.0, "files": 3}
+    assert client.get("/api/series")[1]["header_withheld"]["files"] == 3
+
+    # a file at another temperature: the headers now differ, so all four fill
+    tokens += _temp_files(client, tmp_path, series_files[0], [600.0], "hot")
+    setup = client.put("/api/series", {"patterns": [{"upload": t} for t in tokens]})[1]
+    assert [m["x"] for m in setup["patterns"]] == [573.0, 573.0, 573.0, 600.0]
+    assert setup["settings"]["x_label"] == "Temperature (K)"
+    assert setup["header_withheld"] is None
+
+    # readings that jitter differ by GSAS-II's test, so they fill
+    tokens = _temp_files(client, tmp_path, series_files[0], [572.9, 573.1], "jit")
+    setup = client.put("/api/series", {"patterns": [{"upload": t} for t in tokens]})[1]
+    assert [m["x"] for m in setup["patterns"]] == [572.9, 573.1]
+
+
+def test_the_header_table_names_only_keys_a_reader_records():
+    """Each header coordinate is a declared metadata key, named with a unit."""
+    from rietx.gui.session import HEADER_COORDINATES
+    from rietx.io.formats.base import METADATA_KEYS
+
+    assert set(HEADER_COORDINATES) <= set(METADATA_KEYS)
+    assert all(axis.endswith(")") and " (" in axis for axis in HEADER_COORDINATES.values())
 
 
 def test_a_coordinate_is_all_or_nothing_and_the_axis_says_which(blank, tmp_path,

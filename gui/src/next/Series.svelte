@@ -58,8 +58,8 @@
   import { esdText } from "../lib/series";
   import {
     ORDER, agreementLines, axisWord, emptyProgress, excludedText, fitsDone, fittingText, fold,
-    inOrder, merged, rwpText,
-    secondWalkDone, spanOf, walksOf, type RunProgress,
+    inOrder, merged, pastedColumn, rwpText,
+    secondWalkDone, spanOf, walksOf, withheldLine, type RunProgress,
   } from "./seriesrun";
   import {
     drawnPlace, loadMember, markedIn, sameMembers, stepped, subText,
@@ -405,6 +405,22 @@
     void put();
   }
 
+  /** A column pasted into one row's cell fills that row and the ones below
+   *  it (`pastedColumn`), in one PUT; one line is typing, left to the cell. */
+  function pasteX(index: number, ev: ClipboardEvent) {
+    const got = pastedColumn(ev.clipboardData?.getData("text/plain") ?? "", patterns.length - index);
+    if (!got) return;
+    ev.preventDefault();
+    if ("error" in got) {
+      failure = got.error;
+      return;
+    }
+    failure = "";
+    patterns = patterns.map((p, i) => (i >= index && i < index + got.values.length
+      ? { ...p, x: got.values[i - index] } : p));
+    void put();
+  }
+
   function sort() {
     patterns = sortByX(patterns);
     if (sel?.of === "staged") sel = null;
@@ -649,7 +665,8 @@
                 <td class="fname" title={p.filename}>{p.filename}</td>
                 <td class="r"><input class="num coord" inputmode="decimal" value={xText(p.x)}
                   aria-label="{axis} of {p.label}" disabled={!editable}
-                  onchange={(ev) => setX(i, ev.currentTarget)} /></td>
+                  onchange={(ev) => setX(i, ev.currentTarget)}
+                  onpaste={(ev) => pasteX(i, ev)} /></td>
                 <td class="r num">{p.n_points.toLocaleString("en")}</td>
                 <td class="x"><button class="ib" aria-label="Remove {p.label}" title="Remove from the series"
                   disabled={!editable} onclick={() => remove(i)}>
@@ -665,6 +682,9 @@
         {#each agreementLines(setup?.agreement) as line (line)}
           <p class="warn agree">{line}</p>
         {/each}
+        {#if withheldLine(setup?.header_withheld)}
+          <p class="muted withheld">{withheldLine(setup?.header_withheld)}</p>
+        {/if}
       {:else}
         <p class="muted empty">No patterns yet.</p>
       {/if}
@@ -1086,8 +1106,12 @@
     margin: 14px 0;
   }
 
-  .warn {
+  .warn,
+  .withheld {
     margin: 8px 0;
+  }
+
+  .warn {
     color: var(--warn);
   }
 

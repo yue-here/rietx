@@ -30,9 +30,55 @@ export function inOrder(patterns: readonly SeriesPattern[]): boolean {
   return order.every((p, i) => p === patterns[i]);
 }
 
-/** The axis's first word, for "Sort by T": the name without its unit. */
+/** The axis's name without its unit, for "Sort by Temperature": a label is
+ *  typed as "Name (unit)", so the name is everything before a closing
+ *  parenthesised part, and a name of several words keeps them all
+ *  ("Applied load (MN)" sorts by "Applied load"). */
 export function axisWord(label: string): string {
-  return label.trim().split(/\s+/)[0] || "index";
+  return axisParts(label)[0] || "index";
+}
+
+/** The name and the unit of a typed axis label, "Voltage (V)" → ["Voltage", "V"];
+ *  a label with no parenthesised unit has none. */
+export function axisParts(label: string): [string, string | null] {
+  const m = /^(.*?)\s*\(([^()]*)\)$/.exec(label.trim());
+  return m && m[1] ? [m[1], m[2].trim() || null] : [label.trim(), null];
+}
+
+/** A column of coordinates pasted into one row's cell: one value per line,
+ *  filling that row and the ones after it, as a spreadsheet pastes a column.
+ *  A blank line clears its row. Anything else refuses the whole paste and
+ *  names the line, and so does a column longer than the rows left, so a
+ *  paste never lands half way. Null when the text is one line, which the
+ *  cell takes as typing. */
+export function pastedColumn(text: string, rowsLeft: number):
+    { values: (number | null)[] } | { error: string } | null {
+  const lines = text.replace(/\r\n?/g, "\n").replace(/\n+$/, "").split("\n");
+  if (lines.length < 2) return null;
+  if (lines.length > rowsLeft) {
+    return { error: `${lines.length} values pasted, but ${rowsLeft} `
+      + `${rowsLeft === 1 ? "row is" : "rows are"} left from here. Nothing was changed.` };
+  }
+  const values: (number | null)[] = [];
+  for (const [k, raw] of lines.entries()) {
+    const t = raw.trim();
+    const v = t === "" ? null : Number(t);
+    if (v !== null && !Number.isFinite(v)) {
+      return { error: `Line ${k + 1} of the paste, "${t}", is not a number. Nothing was changed.` };
+    }
+    values.push(v);
+  }
+  return { values };
+}
+
+/** Why no file took its header's coordinate: every staged file states one
+ *  value (`GuiSession._header_coordinates`, GSAS-II's test), so the axis stays
+ *  the pattern number. */
+export function withheldLine(w: { axis: string; value: number; files: number } | null | undefined): string | null {
+  if (!w) return null;
+  const [name, unit] = axisParts(w.axis);
+  return `All ${w.files} files state the same ${name.toLowerCase()} in their headers, `
+    + `${w.value}${unit ? ` ${unit}` : ""}, so the axis stays the pattern number.`;
 }
 
 /** Order's three choices, in the server's vocabulary, with the words and
