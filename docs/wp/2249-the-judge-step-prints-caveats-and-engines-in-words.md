@@ -177,6 +177,13 @@ Under the ruling it now grades `medium`, the same as the true cell ranked below 
     Fe atom. It carries `volume_too_small` and now grades `medium`; before this change it
     graded `low`. The true I cell ranks second at `medium`. The primitive cell (11.78 Å³) is
     never reported.
+  - Gates, on the tree with `origin/main` merged (f54327470), same venv and platform: the fast
+    suite 16861 passed, 480 skipped, 31 xfailed, 0 failed (no test added; two cases changed
+    their expected grade). `test_acceptance_indexing.py` 45 passed (13.5 min, run alone via
+    the shift's serial lock). Ruff, `ruff format --check examples/tutorials`, `skill_caps`
+    (`diagnostics-indexing.md` +360 bytes, 4689 left under its budget), `audit_delta` (3
+    changed, 0 new at `unaudited`), `code_references --delta`, `rulebook_limits` and CI's
+    Vale steps clean (0 errors).
 - *Not generalised.* The small side still tests the fixed 15 Å³, not the caller's
   `min_volume`. That question, and the rows of the floor and the slack themselves, stay
   WP-2007's (noted in its § Inherited).
