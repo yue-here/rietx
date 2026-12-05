@@ -1,6 +1,6 @@
 # WP-1419 — a child structure refined on its mode amplitudes
 
-Milestone: magnetic · Status: 🔄 2026-12-03 — C1's mode basis (PR #950) and C2's `distortion_candidates` (PR #996) landed from outside, on C0a #842 and C0b #889, with #1002's `primary` fix (PR #1022); task 2 is next; chunk 4's first half (`RefinementResult.distortion_totals`) merged from outside as PR #1238 (`4a93e858`); `distortion_candidates` states a centred parent's children instead of raising, from outside as PR #1275 (`c1bc1975`, #1247); #996's follow-ups (refusals beside the answer) merged as PR #1135 (`f2ca3bc9`); C3a's mode-amplitude block merged as PR #1107 (`e016f187`); C2's derived cell (`Phase.parent_cell`) merged from outside as PR #1108 through #1528 (`8764de9e`), 2026-11-10; C3b's candidate route merged from outside as PR #1533 (`2545fdfd2`), 2026-12-03; C4b (the verdict) remains
+Milestone: magnetic · Status: 🔄 2026-12-05 — C1's mode basis (PR #950) and C2's `distortion_candidates` (PR #996) landed from outside, on C0a #842 and C0b #889, with #1002's `primary` fix (PR #1022); task 2 is next; chunk 4's first half (`RefinementResult.distortion_totals`) merged from outside as PR #1238 (`4a93e858`); `distortion_candidates` states a centred parent's children instead of raising, from outside as PR #1275 (`c1bc1975`, #1247); #996's follow-ups (refusals beside the answer) merged as PR #1135 (`f2ca3bc9`); C3a's mode-amplitude block merged as PR #1107 (`e016f187`); C2's derived cell (`Phase.parent_cell`) merged from outside as PR #1108 through #1528 (`8764de9e`), 2026-11-10; C3b's candidate route merged from outside as PR #1533 (`2545fdfd2`), 2026-12-03; the block tests' records (pre-restart rows, statuses, untested list, reduced-child retest, collinearity) merged from outside as PR #1916 (`45e87c26a`), 2026-12-05; C4b (the verdict) remains
 Depends on: 1418 (the mode vectors: irreps, projection, isotropy subgroups);
 1327 soft (the operator-list phase both would share)
 Priority: P3 2026-09-23 — waits on 1418's mode vectors; P2 when they land
@@ -709,6 +709,30 @@ every shipped fixture are bit-identical.
   `operator-list-basis`, as a reference implementation only.
 
 ## Handover log
+
+- **2026-12-05** — the block tests' machinery merged from outside as PR #1916 (merge
+  commit `45e87c26a`) after two review rounds. `distortion_block_tests` now keeps each
+  restart's pre-restart rows, both fits' statuses, the list of blocks it did not test and
+  why, and a collinearity number with its three largest partners. By default it also
+  retests a flat single block in a child reduced to the supported blocks (Kerman et al.
+  2012 § 3.5's inclusion step; `reduced_retest=False` skips it). Every added number is a
+  record. None of them gates a word, so C4b, the verdict, still remains.
+  - *Ruled by Mike on PR #1916* (distortion-mode audit rows are his since Yue's
+    2026-12-03 ruling): `DISTORTION_REDUCED_RETEST_P` = 0.05 at tier 3, and the
+    `reduced_retests` action at tier 2. He also ruled that `SOLVE_TIE_DELTA_BIC`'s
+    2026-10-19 approval covers its second use, picking the reduced child's members, since
+    ΔBIC > 6 is the bar he ruled for C4b's "supported". That bar was question 2 of the
+    2026-10-31 entry below, so question 2 is now answered.
+  - *Gates* on the merged tree before the merge (`main` at `90519cbc2` with this PR and
+    PR #1613, macOS arm64, Python 3.12, a `[dev]` venv): fast suite 16 847 passed, 480
+    skipped, 31 xfailed, 0 failed; full `-m slow` 990 passed, 25 skipped, 18 xfailed,
+    1 xpassed, 0 failed.
+  - *Open, on Mike's side:* round 1's three reader-output questions (`status_full` and
+    `max_shift_over_esd_full` repeated on every row, `untested` listing every strain path,
+    the nested `untested` inside each retest); a raise inside a retest losing the completed
+    rows; the collinearity equation in the Theory tab beside T², Λ and A_det; the shared
+    `c1_seed2` fixture without an `xdist_group`; measured spreads for the two margins of
+    about 2. The two audit rows cite "the bar Mike ruled" without a link to where.
 
 - **2026-12-03** — C3b merged from outside as PR #1533 (merge commit `2545fdfd2`)
   after seven review rounds. A child can now be stated straight from one of
