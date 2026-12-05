@@ -328,10 +328,10 @@ def plot_candidates(candidates: Sequence, peaks, *, path: str | None = None,
 
 def plot_validation(validation, result=None, *, path: str | None = None,
                     dpi: int = 150, title: str | None = None, style: str = "light"):
-    """The whole-pattern validation fit, with both detector lists marked.
+    """The Pawley validation fit, with both detector lists marked.
 
     ``result`` is the :class:`~rietx.schemas.results.RefinementResult` from
-    ``validate_by_lebail(..., with_result=True)``.  Without it only the detector
+    ``validate_by_pawley(..., with_result=True)``.  Without it only the detector
     positions can be drawn, which is a strictly worse picture and is why the
     opt-in return exists.
 
@@ -454,8 +454,8 @@ def plot_indexing(result, peaks, *, data=None, instrument=None,
       matched in the **window the search used**, reconstructed from the
       result's own provenance notes (:func:`_window_from_result`).
     * ``"validation"`` — the validation-fit panel for ``candidates[candidate]``.
-      Pass ``validation=(LeBailValidation, RefinementResult)`` from
-      ``validate_by_lebail(..., with_result=True)`` to draw a fit already in
+      Pass ``validation=(PawleyValidation, RefinementResult)`` from
+      ``validate_by_pawley(..., with_result=True)`` to draw a fit already in
       hand; or pass ``data`` **and** ``instrument`` to run that fit here; or
       neither, and the stored positions-only panel is drawn when the
       candidate carries one.
@@ -504,18 +504,18 @@ def _compose_indexing(result, peaks, *, data, instrument, candidate, n,
             q_match=_window_from_result(result, peaks))
         chosen = cands[candidate]
         if validation is None and data is not None and instrument is not None:
-            from ..indexing.workflow import validate_by_lebail
+            from ..indexing.workflow import validate_by_pawley
 
-            validation = validate_by_lebail(chosen, data, instrument,
+            validation = validate_by_pawley(chosen, data, instrument,
                                             peaks=peaks, with_result=True)
         if validation is not None:
             val, fit = validation
             figures["validation"] = plot_validation(val, fit, dpi=dpi, style=style)
-        elif chosen.lebail is not None:
+        elif chosen.pawley is not None:
             # positions only — strictly worse than the fit panel and drawn
             # anyway: the two detector lists are what separate a wrong metric
             # from an oversized one, and they need no refit
-            figures["validation"] = plot_validation(chosen.lebail, dpi=dpi, style=style)
+            figures["validation"] = plot_validation(chosen.pawley, dpi=dpi, style=style)
     return figures
 
 
