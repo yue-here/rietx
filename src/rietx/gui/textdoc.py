@@ -1205,7 +1205,8 @@ def _glob_row(row: Row, rows: dict, delta: Delta, fail) -> None:
     if not matched:
         fail(row.line, f"no parameter matches {row.path!r}", row.path, row.text)
         return
-    eligible = [path for path in matched if _freeable(rows[path])]
+    # a glob skips a held row, as ``set_vary``'s pattern does (WP-2335)
+    eligible = [path for path in matched if rows[path].refinable]
     if row.vary and not eligible:
         reasons = sorted({rows[path].held_because for path in matched})
         fail(row.line, f"{row.path!r} matches {len(matched)} parameter(s), none "

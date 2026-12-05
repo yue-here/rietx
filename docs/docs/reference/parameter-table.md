@@ -66,7 +66,7 @@ Two atoms and a default instrument make 41 rows, of which 24 could be freed.
 | `ParameterRow.lo`, `ParameterRow.hi` | `float` | the stored bounds, inclusive, ±inf where unbounded; a stage can add one the row does not show ([Bounds a stage adds](#bounds-a-stage-adds)) |
 | `ParameterRow.tie` | `TieSpec` or `None` | what this value follows ([Ties](#ties)) |
 | `ParameterRow.locked` | `bool` | fixed by the structure; no call can free it |
-| `ParameterRow.held` | `bool` | held by `Refinement.hold` or `Refinement.set_vary(..., False)`, or by a floating-origin declaration |
+| `ParameterRow.held` | `bool` | held by `Refinement.hold`, or by a floating-origin declaration |
 | `ParameterRow.esd` | `float` or `None` | the esd from the most recent fit, where the row was free or tied in it |
 | `ParameterRow.mode_fixed` | `bool` | fixed by the Le Bail or Pawley mode |
 | `ParameterRow.needs_held_cell` | `bool` | a wavelength that cannot be freed while this pattern's cell is free |
@@ -92,7 +92,7 @@ A row cannot be freed for one of five reasons, and the remedy differs.
 | `locked` | fixed by the structure: a cell angle the space group fixes, a coordinate on a fully fixed special position, the first emission line's weight, a non-primary line's wavelength, `biso` on a site with an anisotropic tensor, an atom a rigid body places, a position correction the geometry does not have, a cell row derived through `Phase.parent_cell` (`ParameterRow.carried_by` names what moves it) | nothing; for a derived cell row, free its carriers instead |
 | `tie` | an affine function of other rows, or a formula over named variables, so the freedom lives in its sources | `Refinement.untie`, if the tie is your own |
 | `mode_fixed` | refinable in principle, but the Le Bail or Pawley mode fixes it: every atom parameter, each phase's scale and a texture coefficient | switching back to `rietveld` |
-| `held` | you declared it does not move, whatever a plan frees; a coordinate held to fix a polar group's origin reads `held` too, and `ParameterRow.origin_axis` names the direction | `Refinement.unhold`, or `Refinement.set_vary(path, True)` |
+| `held` | you declared it does not move, whatever a plan frees; a coordinate held to fix a polar group's origin reads `held` too, and `ParameterRow.origin_axis` names the direction | `Refinement.unhold` |
 | `ParameterRow.needs_held_cell` | a wavelength, while this pattern's cell is free, since d = λ/(2 sin θ) fixes only their product | holding the cell; the one reason another parameter decides |
 
 `ParameterRow.refinable` is false if any of the five holds.
@@ -387,10 +387,8 @@ assert ref.set_vary("instrument.profile.u", vary=False) == ["instrument.profile.
 ```
 
 A cubic cell returns one path from a name that matches six, and that one hit is the whole of the cell's freedom.
-`set_vary(..., False)` holds every row it fixes, as `Refinement.hold` does, so no later plan frees `instrument.profile.u` here.
-`set_vary(..., True)` releases the hold on every row it names, by a literal path or a wildcard name, whichever call made the hold.
-A row a polar group's floating-origin fix holds is skipped by a wildcard name, and a literal path to one raises `ValueError`.
-The flags a model arrives with hold nothing, so the next plan may free a row whose model says `vary=False`.
+`set_vary(..., False)` holds what it fixes, so no plan frees it.
+A wildcard name skips a held row, and a literal path frees it and lifts the hold.
 A row the current mode fixes is the exception to the matching rule: `set_vary` frees it, and the next stage drops it again and reports it as `mode_fixed`.
 
 A literal path the model lacks raises `ValueError` and names the nearest real path, as `Refinement.hold`, `Refinement.tie`, `Refinement.tie_equal`, `Refinement.untie` and `Refinement.set_values` do.

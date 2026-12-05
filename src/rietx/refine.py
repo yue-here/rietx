@@ -3748,19 +3748,20 @@ class Refinement:
         replaces the vary flags it starts from (WP-1208), so this verb records
         the fix as a hold, the declaration :meth:`hold` makes, and the fit's
         ``HOLD_BLOCKED_PLAN`` says which stage asked for it and was refused.
-        ``set_vary(path, True)`` frees the path for the next fit and lifts the
-        hold, whichever verb made it.  It does not make a plan refine the
-        path: each plan frees only what its stages name, so :meth:`run_stage`
-        is the call that refines exactly the parameters set free.
+        ``set_vary(path, True)`` on a literal path frees it for the next fit
+        and lifts its hold, whichever verb made it.  It does not make a plan
+        refine the path: each plan frees only what its stages name, so
+        :meth:`run_stage` is the call that refines exactly the parameters set
+        free.
 
         Dot-path globs with fnmatch semantics, exactly as a stage's ``turn_on``
         (``"phases.*.cell.*"``).  A glob fixes and holds every parameter it
-        matches, and a glob that frees lifts every hold it matches: the
-        caller's later call wins over the earlier one, where a plan's glob
-        never lifts a hold.  So ``set_vary("*", False)`` then
-        ``set_vary("phases.*.scale")`` leaves the scales free and everything
-        else fixed for every later plan; follow the first call with
-        ``unhold("*")`` to leave the rest to the plan instead.
+        matches.  A glob that frees skips every held parameter, as a plan's
+        glob does, and warns when that leaves it freeing nothing; name the
+        path to free a held one.  So after ``set_vary("*", False)`` the call
+        ``set_vary("phases.*.scale")`` frees nothing and says so.  To clear
+        the free set and leave every row to the plan, follow
+        ``set_vary("*", False)`` with ``unhold("*")``.
         Returns the paths it set, a path already as asked included, and
         records a ``set_vary`` history node.  Only an
         explicit call holds: the ``vary`` flags a model arrives with (the
@@ -3818,6 +3819,7 @@ class Refinement:
         table = self._working_table()
         self._refuse_unknown_literals(globs, table)
         lifted: list[str] = []
+        held_skipped: list[str] = []
         if vary:
             # A literal path is a claim about one parameter, so one the table
             # holds is refused where no caller's word can lift the hold: the
@@ -3850,19 +3852,25 @@ class Refinement:
                 raise ValueError(
                     f"{blocked[0]!r} is held by this refinement and cannot be "
                     "freed; unhold it first if you mean to refine it")
-            # the caller's own later word wins over the caller's earlier one,
-            # literal or glob, as a refine flag does in every program that
-            # keeps one; a *plan's* glob is what a hold outranks.  So
-            # ``set_vary("*", False)`` then ``set_vary("phases.*.scale")``
-            # frees the scales.  The origin fix's rows are skipped (a glob)
-            # or refused (a literal, above): no caller's word made them.  A
-            # tied or locked row keeps its hold, which frees nothing there
-            # and keeps ``held_because`` reporting the reason that binds.
-            lifted = (sorted(p for p in self._user_holds
-                             if p in by_path and by_path[p].tie is None
-                             and not by_path[p].locked
-                             and any(fnmatch.fnmatchcase(p, g) for g in globs))
+            # A literal path is the caller's later word about that one
+            # parameter, so it lifts the caller's hold, whichever verb made
+            # it.  A pattern skips held rows (WP-1435's rule, kept by WP-2335
+            # until the maintainer rules on it): a broad free must not undo a
+            # certified cell ``hold`` pinned, which is issue #211's wrong
+            # number by another route, and GSAS-II's Hold likewise outlasts
+            # a refine flag set over it.  A pattern that frees nothing
+            # because of holds says so, below.  A tied or locked row keeps
+            # its hold, which frees nothing there.
+            lifted = (sorted(g for g in dict.fromkeys(globs)
+                             if is_literal_path(g) and g in self._user_holds
+                             and by_path[g].tie is None and not by_path[g].locked)
                       if declare else [])
+            held_skipped = sorted(
+                p for p in self._user_holds
+                if p not in lifted and p in by_path
+                and by_path[p].tie is None and not by_path[p].locked
+                and any(fnmatch.fnmatchcase(p, g) for g in globs
+                        if not is_literal_path(g)))
             if lifted:
                 self._user_holds.difference_update(lifted)
                 table.set_held(lifted, False)
@@ -3889,6 +3897,14 @@ class Refinement:
         # warned once the call has committed, so a caller turning warnings
         # into errors loses nothing the call did
         findings = self._set_vary_findings(table, globs, vary)
+        if vary and declare and held_skipped and not hits:
+            n = len(held_skipped)
+            findings.append(
+                f"set_vary freed nothing: {n} parameter{'' if n == 1 else 's'} "
+                f"the pattern matched {'is' if n == 1 else 'are'} held "
+                f"({', '.join(held_skipped[:5])}{'…' if n > 5 else ''}), and a "
+                "hold outranks a pattern. Name each path to free it, or "
+                "unhold() the pattern first to leave the rows to the plan.")
         # A carried hold (WP-1301) is lifted at the start of the next stage, so
         # a path the caller has just declared on must leave it: otherwise the
         # lift re-frees a parameter the caller explicitly fixed, and the
@@ -3898,6 +3914,11 @@ class Refinement:
             self._held = [p for p in self._held if p not in declared]
         self._free_paths = list(table.free_paths)
         self._free_set_declared = True
+        if not vary and not declare:
+            # a fix that held nothing: the rendered script, whose
+            # ``set_vary(..., False)`` holds, releases these again, so a
+            # replay of the log ends where this call did (WP-2335)
+            lifted = [p for p in changed if p not in self._user_holds]
         if self.history is not None:
             node = self.history.add(
                 parents=[self._head_id] if self._head_id else [],
@@ -4672,7 +4693,8 @@ class Refinement:
         and record: this one returns only the paths newly held and records a
         ``set_hold`` node.  Two verbs lift the hold: :meth:`unhold` leaves
         the path fixed and freeable by the next plan, and
-        ``set_vary(path, True)`` frees it for the next fit.  A plan
+        ``set_vary(path, True)`` on the literal path frees it for the next
+        fit.  A pattern given to ``set_vary`` never lifts one.  A plan
         *replaces* the vary flags rather than continuing them (WP-1208), so a
         stage whose ``turn_on`` matched a fixed path used to free it and
         refine it.  The value moved while the model still read
@@ -4831,8 +4853,8 @@ class Refinement:
         A released parameter comes back **fixed** at its current value, never
         free, and the next plan may free it.  Withdrawing a declaration that
         something must not move is not a decision to move it, and
-        ``set_vary(path, True)`` is where that decision is spelled; it lifts
-        the hold too.  This releases a hold ``set_vary(path, False)`` made as
+        ``set_vary(path, True)`` on the literal path is where that decision
+        is spelled; it lifts the hold too.  This releases a hold ``set_vary(path, False)`` made as
         well as one :meth:`hold` made, since the two are one register
         (WP-2335).
 
@@ -9751,9 +9773,9 @@ def _hold_diagnostics(stage_results: list[StageResult],
                  f"{', '.join(repr(s) for s in stages)} and stayed fixed: "
                  f"{', '.join(where[:5])}{'…' if n > 5 else ''}."),
         where=where, value=float(n),
-        suggestion=("They were fixed with set_vary(..., False) or hold(); "
-                    "call unhold() on them first if you meant the plan to "
-                    "refine them."),
+        suggestion=("A hold comes from set_vary(..., False), hold() or a "
+                    "declaration; call unhold() on them first if you meant "
+                    "the plan to refine them."),
     )]
 
 

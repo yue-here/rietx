@@ -78,8 +78,7 @@ The full script is `examples/guides/hold.py`.
 `unhold` takes the same names.
 The parameter comes back fixed at its current value, and the next plan that names it frees it.
 `set_vary(path, True)` releases the hold and frees the parameter for the next fit.
-A name with `*` passed to `set_vary(..., True)` releases every hold it matches.
-A plan's stage never releases a hold.
+A name with `*` passed to `set_vary(..., True)` skips every held parameter, as a plan's stage does.
 
 ```python
 import rietx as rx

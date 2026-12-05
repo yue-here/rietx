@@ -120,7 +120,10 @@ class NodeAction(Base):
     against :attr:`RefinementState.holds`.  A ``"set_vary"`` node writes them
     too (WP-2335): the holds its fix declared, and the ones a literal free
     lifted.  Its ``turn_off`` already names every path it held, so
-    :meth:`api_call` renders the one ``set_vary`` call.
+    :meth:`api_call` renders the one ``set_vary`` call.  A fix the package
+    made without a hold (``Refinement._set_vary(declare=False)``) names its
+    paths in ``unheld``, and :meth:`api_call` renders ``unhold`` after the
+    fix, so the script ends unheld as the call did.
 
     ``lebail_cycles`` and ``lebail_tol`` keep the defaults of the stage a node
     without them ran (WP-1542): three cycles, no test.  The stage's own defaults
@@ -229,6 +232,9 @@ class NodeAction(Base):
                 parts.append(f"ref.set_vary({self.turn_on!r}, True)")
             if self.turn_off:
                 parts.append(f"ref.set_vary({self.turn_off!r}, False)")
+                if self.unheld:
+                    # a fix that held nothing (WP-2335): the call above holds
+                    parts.append(f"ref.unhold({self.unheld!r})")
             return "; ".join(parts)
         if self.kind == "set_value":
             return f"ref.set_values({self.values!r})"

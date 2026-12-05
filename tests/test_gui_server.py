@@ -3654,7 +3654,7 @@ def test_an_untick_holds_and_a_tick_lifts_the_hold(blank, tmp_path, pattern_file
 
     An untick holds the row (WP-2335, ruled 2026-12-05), so no later plan
     frees it.  A tick on a held row lifts the hold and frees it, whichever
-    verb made the hold, by literal or by glob.
+    verb made the hold.  A glob skips a held row, as ``set_vary`` does.
     """
     session, client = blank
     project = _open(session, tmp_path / "heldroute.rex", pattern_file)
@@ -3674,9 +3674,9 @@ def test_an_untick_holds_and_a_tick_lifts_the_hold(blank, tmp_path, pattern_file
     status, payload = client.patch("/api/params",
                                    {"vary": {"phases.*.cell.*": True}})
     assert status == 200, payload
-    assert payload["changed"]["vary"]["phases.*.cell.*"] == [cell]
+    assert payload["changed"]["vary"]["phases.*.cell.*"] == []
     row = next(r for r in payload["parameters"] if r["path"] == cell)
-    assert row["vary"] and not row["held"]
+    assert row["held"] and not row["vary"]
 
 
 def test_the_client_draws_a_mark_for_every_reason_a_row_can_be_held():

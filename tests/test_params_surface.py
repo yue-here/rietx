@@ -768,46 +768,52 @@ def test_the_reasons_a_caller_cannot_lift_outrank_a_hold(ref):
     assert rows["phases.0.cell.b"].held and rows["phases.0.cell.alpha"].held
 
 
-def test_set_vary_lifts_the_callers_hold_and_a_plan_does_not(ref):
-    """The caller's later call wins over the earlier one (WP-2335).
+def test_a_literal_free_lifts_the_hold_and_a_pattern_skips_it(ref):
+    """A literal is the caller's later word about one parameter (WP-2335).
 
-    A hold outranks a *plan's* glob, which is the point of it.  The caller's
-    own ``set_vary`` is the refine flag, and a flag goes as it was last set,
-    in every program that keeps one, so a literal or a glob frees the paths
-    it names and lifts their holds, whichever verb made them.
+    It frees the path and lifts its hold, whichever verb made it.  A pattern
+    is a sweep, and skips a held row as a plan's glob does, so a broad free
+    cannot undo a certified cell ``hold`` pinned; one that frees nothing for
+    that reason warns.
     """
     ref.hold(CELL)
     assert ref.set_vary(CELL, True) == [CELL]
     row = {r.path: r for r in ref.parameters()}[CELL]
     assert row.vary and not row.held
     assert CELL not in ref._user_holds
-    # a glob lifts too, and fixing holds again
+    # a pattern fixes and holds; a pattern frees nothing held, and says so
     assert ref.set_vary("phases.*.cell.*", False) == [CELL]
-    assert CELL in ref.set_vary("phases.*.cell.*", True)
-    assert not {r.path: r for r in ref.parameters()}[CELL].held
+    with pytest.warns(UserWarning, match=r"freed nothing.*held.*phases\.0\.cell\.a"):
+        assert ref.set_vary("phases.*.cell.*", True) == []
+    assert {r.path: r for r in ref.parameters()}[CELL].held
     # fixing a fixed, unheld row holds it
-    ref.set_vary(CELL, False)
     assert ref.unhold(CELL) == [CELL]
     assert not {r.path: r for r in ref.parameters()}[CELL].held
     assert ref.set_vary(CELL, False) == [CELL]
     assert {r.path: r for r in ref.parameters()}[CELL].held
 
 
-def test_the_fix_everything_idiom_frees_what_follows_it(ref):
-    """``set_vary("*", False)`` then a free: the second call's rows are free.
-
-    Every other row stays held, so no later plan frees it.  ``unhold("*")``
-    is the spelling that leaves those to the plan instead.
-    """
+def test_clearing_the_free_set_leaves_it_to_the_plan_after_unhold(ref):
+    """``set_vary("*", False)`` holds everything; ``unhold("*")`` hands the
+    rows back to the plan, and a later pattern frees what it names."""
     ref.set_vary("*", False)
-    freed = ref.set_vary("phases.*.scale", True)
-    assert freed == ["phases.0.scale"]
-    rows = {r.path: r for r in ref.parameters()}
-    assert rows["phases.0.scale"].vary and not rows["phases.0.scale"].held
-    assert rows[CELL].held
+    with pytest.warns(UserWarning, match="freed nothing"):
+        assert ref.set_vary("phases.*.scale", True) == []
     released = ref.unhold("*")
-    assert CELL in released and "phases.0.scale" not in released
-    assert not {r.path: r for r in ref.parameters()}[CELL].held
+    assert CELL in released
+    assert ref.set_vary("phases.*.scale", True) == ["phases.0.scale"]
+    rows = {r.path: r for r in ref.parameters()}
+    assert rows["phases.0.scale"].vary and not rows[CELL].held
+
+
+def test_a_package_pin_records_a_script_that_holds_nothing(ref, pattern):
+    """A replayed log ends where the package's pin left it (WP-2335)."""
+    ref.run_stage(pattern, rx.Stage("scale", ["phases.0.scale"], max_iter=2))
+    ref._set_vary(CELL, False, declare=False)
+    action = ref.history[ref._head_id].action
+    assert action.unheld == [CELL]
+    assert action.api_call() == (f"ref.set_vary({[CELL]!r}, False); "
+                                 f"ref.unhold({[CELL]!r})")
 
 
 def test_a_package_pin_holds_nothing(ref):

@@ -422,8 +422,8 @@ at 4.157597 Å comes back at 4.156826 Å, 185 ppm away, while
 `structure.phases[0].cell.a.vary` still reads `False` and
 `result.parameters` says `True`. The model you handed in and the result
 contradict each other about the same parameter, and nothing fires.
-**Say it with `Refinement.set_vary(path, False)` or `Refinement.hold(globs)`
-instead.** Each declares a hold (WP-2335), which outranks the glob,
+**Say it with `ref.set_vary(path, False)` or `ref.hold(globs)`**: a hold
+outranks the glob,
 survives a save and reopen, and makes the stage report what it could not free
 (§7 `HOLD_BLOCKED_PLAN`). This is the failure mode of
 calibrate-on-a-certified-standard: holding the certificate's cell is what

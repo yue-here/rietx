@@ -510,9 +510,9 @@ def apply_ties(refinement, constraints: TopasConstraints) -> list[str]:
         elif row.locked:
             constraints.skipped.append(f"{path}: not applied, the parameter is locked")
         elif freeing and row.held:
-            # `set_vary` raises on a literal held path, which would abort the
-            # call before any tie is declared: a hold is the caller's own
-            # declaration, so it is named and left standing.
+            # `set_vary` would lift a literal held path's hold (WP-2335): a
+            # hold is the caller's own declaration, so the file's flag does
+            # not override it; it is named and left standing.
             constraints.skipped.append(f"{path}: not freed, the refinement holds it "
                                        f"(`unhold` it first if the file's flag should win)")
         else:

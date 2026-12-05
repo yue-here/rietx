@@ -216,6 +216,7 @@ print(cons.skipped)
 
 The file writes Ca2's `beq` under Ca1's name, so it comes back tied to Ca1.
 It writes the hexagonal cell's `b` under `a`'s name too, and that tie is skipped because the space group already makes it.
+A name the file fixes with `!` is fixed with `Refinement.set_vary(path, False)`, which holds it, so no later plan frees it.
 
 A value that is exactly a name, or an equation affine in names, becomes a tie on the first value that carries that name alone.
 A moment stated as one name times a direction becomes a tie on the moment's degrees of freedom: the modulus, and for an antiparallel copy the opposite direction (θ → π − θ, φ → φ + π).
