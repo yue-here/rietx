@@ -36,8 +36,8 @@ low = rx.ParametricEquation(name="a_low", target="phases.0.cell.a", basis="polyn
                             terms=[[], ["T"]], where="T < 800")
 high = rx.ParametricEquation(name="a_high", target="phases.0.cell.a", basis="polynomial",
                              terms=[[], ["T"]], where="T >= 800")
-joint = rx.MultiHistogramRefinement(lab6, instruments, coordinates=coordinates,
-                                    parametric=[low, high])
+joint = rx.JointRefinement(lab6, instruments, coordinates=coordinates,
+                           declare=rx.Declaration(parametric=[low, high]))
 
 resolved_low, resolved_high = joint.parametric
 assert resolved_low.where == "T < 800" and resolved_low.patterns is None
@@ -62,7 +62,7 @@ A glob that matches nothing, or matches only such paths, is refused.
 So is a glob that matches a path refused for another reason, such as a rigid body's increment or a moment component, since that is a path you may have meant to drive.
 The glob is matched against the model of every pattern of the subset, so a path that only some of them have, such as a background term, is a member, and the patterns without it are refused by name.
 
-The declarations as resolved carry the bare targets, so `MultiHistogramRefinement.parametric` lists one per member, and a refit passing them back wires the same equations.
+The declarations as resolved carry the bare targets, so `JointRefinement.parametric` lists one per member, and a refit passing them back wires the same equations.
 An expression equation takes no glob: its variables are shared, so every matched path would take one value.
 
 ```python
@@ -83,8 +83,8 @@ cell = rx.ParametricEquation(name="cell", target="phases.0.cell.*", basis="polyn
                              terms=[[], ["T"]])
 biso = rx.ParametricEquation(name="B", target="phases.0.atoms.*.biso", basis="polynomial",
                              terms=[[], ["T"]])
-joint = rx.MultiHistogramRefinement(lab6, instruments, coordinates=coordinates,
-                                    parametric=[cell, biso])
+joint = rx.JointRefinement(lab6, instruments, coordinates=coordinates,
+                           declare=rx.Declaration(parametric=[cell, biso]))
 
 assert [(e.name, e.target) for e in joint.parametric] == [
     ("cell_a", "phases.0.cell.a"),

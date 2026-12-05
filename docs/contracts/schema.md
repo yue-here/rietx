@@ -915,3 +915,115 @@ to the same length.  A line the screen merged carries its first member.
 Additive and defaulted to ``None``, the 0.25 → 0.26 rule, so a record
 written before reads "not recorded"; an older build refuses a record
 carrying the key.  ``validate_by_lebail`` writes it on both of its paths.
+
+Also in 0.63 (WP-1419, the numbers a block test rests on): ``DistortionBlockTest``
+gains ``status_restricted``, ``status_full`` and ``chi2_ordered`` (as
+``FreedComparison`` spells them), ``max_shift_over_esd_restricted`` and
+``max_shift_over_esd_full``, ``collinearity`` and ``collinearity_partners``;
+``DistortionRestart`` gains ``tests_before``, ``a_tau`` (a list of
+``DistortionAmplitudeChange``), ``jump``, ``status_after`` and
+``max_shift_over_esd_after``; ``DistortionBlockTests`` gains ``untested`` (a
+list of ``DistortionUntested``), ``reduced_retests`` (a list of
+``DistortionReducedRetest``), ``reduced_to`` and ``reduced_child``.  The
+statuses, ``chi2_ordered``, ``tests_before``, ``jump`` and ``status_after`` are
+required, so a record written before 0.63 does not load into a 0.63 build; the
+record is the answer to one call and is not stored in a project.
+
+Also in 0.63 (WP-1453, option 1, the maintainer's ruling of 2026-11-21 on
+PR #1594): ``SeriesResult.direction_costs``, a ``DirectionCost`` per pattern
+under ``direction="both"``: each chain's least-squares cost S_y, the signed
+gap and the gap over the lower cost, which chain is lower, both
+free-parameter counts and both kept rungs.  Additive and defaulted to
+``None``, the 0.25 → 0.26 rule, so every stored series loads as before and
+reads ``None`` ("not recorded"); an older build refuses a series carrying the
+key.
+
+Also in 0.63 (WP-1419 C3b, Yue's review of #1533): ``Phase`` refuses a phase whose ``distortion_modes``
+and ``parent_cell`` name different parent groups, or whose two transforms
+differ by more than a parent lattice vector (``_one_parent_in_both_records``).
+A construction that used to succeed and now doesn't is a bump (the 0.17
+rule): a stored document whose two records disagree no longer opens.
+``displacive_statement`` never writes such a pair.  No field is added.
+
+Also in 0.63 (WP-1419 C3b): ``ParameterRow.carried_by``,
+the paths that move and so refine a ``Phase.parent_cell`` child's derived cell row.
+Additive and defaulted to ``None``, the 0.25 → 0.26 rule.
+
+Also in 0.63 (WP-2329, a failed check measures nothing):
+``LeBailValidation.predicted_but_absent``, ``unmatched_observed``,
+``predicted_but_absent_two_theta`` and ``unmatched_observed_two_theta``
+become optional, defaulting to ``None`` rather than to 0 and ``[]``.  A
+check whose fit raised (``status="failed"``) writes ``None`` for all four,
+and so does ``CandidateEvidence`` for its two counts: 0 and ``[]`` read as
+"checked, none absent", which nothing measured (the WP-1076
+honest-empty-state rule, as 0.63's ``RefinementResult.two_theta``).  A
+check that ran writes all four as before, so no count moves.  A record
+written before still loads, and its failed checks still read 0.  A consumer
+reading a count or a list unconditionally now has a ``None`` case.
+
+Also in 0.63 (WP-2321, the maintainer's ruling A of 2026-12-02):
+``Phase.intensities``, ``"structure"`` or ``"pawley"``, where a phase's
+per-reflection intensities come from. A ``"pawley"`` phase is fitted by
+Pawley beside the phases a ``fit(mode="rietveld")`` fits from their
+structure. Additive, defaulted to ``"structure"``, so a phase written before
+reads as it always fitted; an older build refuses a phase carrying the key.
+Beside it ``QuantitativePhaseAnalysis.structure_free_phases``, the subset of
+``unmeasured_phases`` left out because the phase is fitted by Pawley; empty
+by default, the ``unmeasured_held`` precedent.
+
+Also in 0.63 (WP-2321, PONKCS; Scarlett & Madsen 2006): ``Phase.intensities``
+gains ``"extracted"``, a phase whose |F|² is held from an earlier Pawley fit
+while its scale refines, and ``Phase.extracted_intensities``, the
+``ExtractedIntensities`` table it holds (``hkl``, ``f_squared``, and the
+calibrated ``cell_mass`` with its ``cell_mass_stderr`` and ``calibration``
+record), present exactly when the value is ``"extracted"``.
+``PhaseQuantity.cell_mass_calibration`` names the calibration a phase's Z·M·V
+came from, ``None`` for a phase summed from its atoms. A new result type,
+``CellMassCalibration``, is what ``Refinement.calibrate_cell_mass`` returns.
+All additive and defaulted, so nothing written before reads differently. A
+calibrated phase reports ``PhaseQuantity.z`` and ``.molar_mass`` as ``None``.
+``PhaseQuantity.weight_fraction_calibration_stderr`` is the esd a fraction
+takes from a calibrated cell mass, beside ``weight_fraction_stderr`` and never
+added to it; on every measured phase of a fit holding a calibrated phase,
+``None`` otherwise (ruled 2026-12-02).
+
+Also in 0.63 (WP-2249, Yue's ruling of 2026-12-03): ``IndexCaveat`` loses
+``volume_unphysical`` and gains ``volume_too_small`` and ``volume_too_large``,
+one per cause the old member named, in ``CellCandidate.confidence_caveats``
+and ``CaveatEvidence.name``.  A record written before still loads: a
+``mode="before"`` validator on ``CellCandidate`` and ``CandidateEvidence``
+reads the old name as the side the record's own volume names.  An older build
+refuses a record carrying either new name.
+
+Also in 0.63 (WP-2317, the maintainer's ruling R10 of 2026-12-02):
+``StageResult.pawley_regrouped``, the count of Pawley intensities whose
+overlap group or on-data flag a stage's first solve changed, where the stage
+was compiled again at that answer and solved once more.  Additive and
+defaulted to ``None``, the 0.25 → 0.26 rule; an older build refuses a record
+carrying the key.  The ``stage_end`` event carries it too, an additive field
+on an existing kind.  ``Refinement.fit`` and ``run_stage`` write it.
+
+Also in 0.63 (WP-2305): the joint fit says pattern where it said histogram.
+``RefinementResult.histograms`` is ``RefinementResult.patterns``, its type
+``HistogramResult`` is ``PatternResult``, ``RefinementResult.for_histogram`` is
+``for_pattern``, and ``StageResult.unreached_histograms`` is
+``unreached_patterns``.  A joint fit's per-pattern dot-path scope ``hist.N.`` is
+``pattern.N.`` in every row, ``where`` and glob, and a caller's path or glob
+that still starts with ``hist.`` raises naming its ``pattern.`` spelling.  A
+result JSON written before reads the two old field names into the new ones
+(``results._fold_renamed``), and its ``hist.N.`` paths as ``pattern.N.``
+(``results._rescope_legacy_paths``); an older build refuses a result carrying
+the new names.  ``capabilities().features["multi_histogram"]`` is
+``features["joint_refinement"]``.  The joint fit's ``fit_start`` and
+``stage_start`` events carry ``patterns`` and ``pattern_index`` in their open
+``data`` dict, so ``EVENT_SCHEMA_VERSION`` does not move.
+
+Also in 0.63 (WP-2062, Yue's ruling of 2026-12-04): the indexer's cell check is
+named for the Pawley fit it runs.  ``LeBailValidation`` is ``PawleyValidation``,
+``CellCandidate.lebail`` is ``pawley``, and ``CandidateEvidence.lebail_status``
+and ``lebail_rwp`` are ``pawley_status`` and ``pawley_rwp``.  A record written
+before still loads: a ``mode="before"`` validator on ``CellCandidate`` and
+``CandidateEvidence`` reads each old key under its new name, and an explicit
+new-name value wins, as in every renamed field's migration.  ``PawleyValidation.mode`` keeps its default ``"lebail"``,
+so a record from before 0.60 still reads as the Le Bail fit it was.  An older
+build refuses a record carrying a new key.

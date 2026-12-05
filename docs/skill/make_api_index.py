@@ -164,12 +164,12 @@ SECTIONS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
     (
         "Series, history, projects",
         "`refine_sequential` chains N patterns by warm start (§9b); "
-        "`refine_multi` stacks them into one joint residual. The history verbs "
+        "`refine_joint` stacks them into one joint residual. The history verbs "
         "work the DAG every fit commits to "
         "(§9); a `Project` owns a `.rex` directory; a `CancelToken` cancels "
         "cooperatively, between residual evaluations.",
-        ("rx.refine_sequential", "rx.SequentialRefinement", "rx.refine_multi",
-         "rx.MultiHistogramRefinement", "rx.MultiHistogramRefinement.report",
+        ("rx.refine_sequential", "rx.SequentialRefinement", "rx.refine_joint",
+         "rx.JointRefinement", "rx.JointRefinement.report",
          "rx.Refinement.checkout",
          "rx.Refinement.branch", "rx.Refinement.merge",
          "rx.Refinement.cherry_pick", "rx.replay", "rx.Project",
@@ -503,7 +503,7 @@ TECHNIQUES: dict[str, tuple[str, str, tuple[tuple[str, str, tuple[str, ...]], ..
                 "amplitudes always fit better. Classes inside the tie width "
                 "abstain together rather than name a winner, listed fewest "
                 "moment parameters first, and a class with no "
-                "supported moment cannot win. A non-neutron histogram is refused "
+                "supported moment cannot win. A non-neutron pattern is refused "
                 "by name; everything else, \"nothing to solve\" included, is "
                 "reported. Read `MagneticSolution.verdict` before `.best`, and "
                 "`references/magnetic.md` for what each reading must not be "
@@ -527,7 +527,11 @@ TECHNIQUES: dict[str, tuple[str, str, tuple[tuple[str, str, tuple[str, ...]], ..
                 "small-irrep label: compare a published table on "
                 "`isotropy_group`. `distortion_basis` returns the modes alone, "
                 "per irrep. To **refine** on them, `displacive_statement(parent, "
-                "child, (P, p))` returns the child with `Phase.distortion_modes`: "
+                "child, (P, p))`, or `(parent, candidate=c)` for a "
+                "`distortion_candidates` entry (seeded in its driving irrep), "
+                "returns the child with its cell through `Phase.parent_cell` "
+                "(strains held; a parent stated by an operator list keeps the "
+                "child's own cell) and `Phase.distortion_modes`: "
                 "one absolute amplitude per mode (Å, "
                 "`phases.*.distortion_modes.modes.*.amplitude`), its atoms' "
                 "coordinates derived as base + Σ A·v, freed by "
@@ -595,8 +599,9 @@ TECHNIQUES: dict[str, tuple[str, str, tuple[tuple[str, str, tuple[str, ...]], ..
                 "type in a primitive doubled cell, refused before), and for "
                 "every child with `parent_cell=True`; `False` keeps the old "
                 "refusal. `phases.*.cell.*` frees the parent's edges, never a "
-                "strain: free `phases.*.parent_cell.strain.*` by name, and "
-                "seed it off zero first with `set_values`, since zero is a "
+                "strain (`phases.0.cell.*` reaches only the locked six): free "
+                "`phases.*.parent_cell.strain.*` by name, and seed it off zero "
+                "first with `set_values`, or seed the modes, since zero is a "
                 "stationary point while the child's atoms and moments keep "
                 "the parent's symmetry (a distortion gives the strain a small "
                 "gradient there). The sign of a strain the "
