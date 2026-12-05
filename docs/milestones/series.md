@@ -182,7 +182,8 @@ Two were open, and both were the maintainer's. Answered 2026-11-22 under the mai
 | [2003](../wp/2003-the-chain-actions.md) | the tiers of the series' automatic actions | stays in generality |
 | [2300](../wp/2300-a-series-declares-each-parameter.md) | rule 1's declaration on the series call, and rule 2's refusal | filed 2026-11-22; its shape ruled 2026-11-23 (one object for both calls) and its names settled the same day |
 | [2305](../wp/2305-the-joint-call-speaks-of-patterns.md) | the joint call says pattern and is named `refine_joint`; old names and the `hist.` prefix refused | filed 2026-11-23; the `hist.` rename ruled by the maintainer, the rest settled by Claude at his instruction |
-| [2301](../wp/2301-the-typical-temperature-series.md) | the typical temperature series: one documented route, its preset and a Switching page | filed 2026-11-22; the preset is named `series_sample_refine` (the maintainer, 2026-12-05) |
+| [2301](../wp/2301-the-typical-temperature-series.md) | the typical temperature series: one documented route, its preset and a Switching page | filed 2026-11-22; the preset is named `series_sample_refine` (the maintainer, 2026-12-05); closed 2026-12-05, PR #2036 |
+| [2336](../wp/2336-a-held-parameter-says-how-far-each-pattern-would-move-it.md) | a held parameter's per-pattern score statistic, a rule 5 field (issue #1556 § 5) | filed 2026-12-05 on the maintainer's ruling "own WP on held parameter"; the field's name is his |
 
 The two proposed rows keep `Milestone: unscheduled` in their files until their next edit
 carries the move (the moves were settled 2026-11-22). Each has an open pull request that edits the same header line (#1401
