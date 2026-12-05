@@ -1150,9 +1150,9 @@ def test_a_certified_lab_pattern_indexes_and_is_graded_honestly(corundum_index):
     # the c-glide shows in the screen's count and never in the caveat (C3):
     # every one of its absences is cancellable, and the window holds no
     # uncancellable one (the record measured 5 over the full range, 0 in it)
-    assert best.lebail is not None and best.lebail.predicted_but_absent > 0
-    assert best.lebail.absent_source == "line_screen"
-    assert best.lebail.predicted_but_absent_uncancellable_in_window == 0
+    assert best.pawley is not None and best.pawley.predicted_but_absent > 0
+    assert best.pawley.absent_source == "line_screen"
+    assert best.pawley.predicted_but_absent_uncancellable_in_window == 0
     assert "predicted_but_absent" not in best.confidence_caveats
     assert res.best_or_none() is None, (
         "a cell was returned as the answer with caveats standing")
@@ -1217,7 +1217,7 @@ def test_declaring_the_shift_template_is_what_recovers_the_certificate(
     before, after = plain.candidates[0], best
     assert after.chi2_red < before.chi2_red
     assert after.fom_value("m20") > 3.0 * before.fom_value("m20")
-    assert after.lebail.rwp < before.lebail.rwp
+    assert after.pawley.rwp < before.pawley.rwp
     # the cell is what the template buys, read where the certificate is exact.
     # This asserted that a moves toward the certificate, and that comparison
     # cannot resolve the effect.  The correction carries a from one side of the
@@ -1387,8 +1387,8 @@ def test_a_hexagonal_lab_pattern_recovers_its_lattice(zincite_index):
 
     # the extinction blind spot, third data point: a 6_3 screw and a c-glide,
     # counted and cancellable, so the caveat is silent (C3)
-    assert best.lebail is not None and best.lebail.predicted_but_absent > 0
-    assert best.lebail.predicted_but_absent_uncancellable_in_window == 0
+    assert best.pawley is not None and best.pawley.predicted_but_absent > 0
+    assert best.pawley.predicted_but_absent_uncancellable_in_window == 0
     assert "predicted_but_absent" not in best.confidence_caveats
     assert best.confidence == "low"
     assert res.best_or_none() is None
@@ -1450,7 +1450,7 @@ def test_a_centred_tetragonal_lattice_is_recovered_with_its_centring(zircon_inde
             > 1.5 * twin.fom_value("predicted_seen_fraction"))
 
     # I 4_1/a m d has screw axes and glides on top of its centring
-    assert best.lebail is not None and best.lebail.predicted_but_absent > 0
+    assert best.pawley is not None and best.pawley.predicted_but_absent > 0
     assert best.confidence == "low"
     assert res.best_or_none() is None
 
@@ -1641,26 +1641,26 @@ def test_magnetites_correct_cell_is_ranked_first_and_graded_below_its_rival(
 
     # …and the screen reads them the right way round (C3): the rival's
     # phantoms are absent against an envelope it cannot refit
-    assert best.lebail is not None and rival.lebail is not None
-    assert best.lebail.absent_source == rival.lebail.absent_source == "line_screen"
-    assert best.lebail.predicted_but_absent > 0, (
+    assert best.pawley is not None and rival.pawley is not None
+    assert best.pawley.absent_source == rival.pawley.absent_source == "line_screen"
+    assert best.pawley.predicted_but_absent > 0, (
         "F d -3 m's d-glide should show in the *correct* cell's count here")
-    assert rival.lebail.predicted_but_absent >= 30, (
-        f"{rival.lebail.predicted_but_absent} of "
-        f"{rival.lebail.n_lines_screened}: the screen should read the "
+    assert rival.pawley.predicted_but_absent >= 30, (
+        f"{rival.pawley.predicted_but_absent} of "
+        f"{rival.pawley.n_lines_screened}: the screen should read the "
         "rival's phantoms where its own fit read none")
-    assert rival.lebail.predicted_but_absent_uncancellable_in_window \
-        > best.lebail.predicted_but_absent_uncancellable_in_window
+    assert rival.pawley.predicted_but_absent_uncancellable_in_window \
+        > best.pawley.predicted_but_absent_uncancellable_in_window
     assert "predicted_but_absent" in rival.confidence_caveats
     assert ("predicted_but_absent" in best.confidence_caveats) == (
-        best.lebail.predicted_but_absent_uncancellable_in_window > 0)
-    assert rival.lebail.n_reflections > 3 * best.lebail.n_reflections
+        best.pawley.predicted_but_absent_uncancellable_in_window > 0)
+    assert rival.pawley.n_reflections > 3 * best.pawley.n_reflections
     # the rival indexes every line the truth does, so a converged fit of it
     # is at least as good (WP-2011: 0.174 against 0.180).  One Le Bail pass
     # read 0.65 against 0.21, and this row pinned that stall as a separation
-    assert rival.lebail.mode == best.lebail.mode == "pawley"
-    assert rival.lebail.rwp < 1.05 * best.lebail.rwp, (
-        rival.lebail.rwp, best.lebail.rwp)
+    assert rival.pawley.mode == best.pawley.mode == "pawley"
+    assert rival.pawley.rwp < 1.05 * best.pawley.rwp, (
+        rival.pawley.rwp, best.pawley.rwp)
 
     # the mechanism, regenerated rather than quoted (WP-1043): fit the rival
     # by one Le Bail pass of the validation plan and read the background it
@@ -1669,7 +1669,7 @@ def test_magnetites_correct_cell_is_ranked_first_and_graded_below_its_rival(
     from rietx.indexing.workflow import (
         seed_widths,
         structure_from_candidate,
-        validate_by_lebail,
+        validate_by_pawley,
         validation_plan,
     )
     from rietx.refine import Refinement
@@ -1689,13 +1689,13 @@ def test_magnetites_correct_cell_is_ranked_first_and_graded_below_its_rival(
     assert np.mean(net > 3.0 * np.asarray(lebail_fit.sigma)) > 0.99, (
         "with a negative background every channel reads as net intensity, "
         "and a detector asking 'is there nothing here' can never fire")
-    _val, rival_fit = validate_by_lebail(rival, data, ins, peaks=peaks,
+    _val, rival_fit = validate_by_pawley(rival, data, ins, peaks=peaks,
                                          with_result=True)
     assert np.mean(rival_fit.y_background) > 0.0, (
         "the Pawley fit buys no background (measured mean +13.8 counts)")
     # the count asks neither fit: the same call's screen count is the one on
     # the candidate
-    assert _val.predicted_but_absent == rival.lebail.predicted_but_absent
+    assert _val.predicted_but_absent == rival.pawley.predicted_but_absent
 
     # nothing wrong is returned either way
     assert res.best_or_none() is None
@@ -1800,13 +1800,13 @@ def test_short_wavelength_data_is_indexed_by_the_engines_that_enumerate_nothing(
     # absences are weak high-angle lines, 16 of 837 reflections measured),
     # the P description of the same axes predicts many lines the pattern
     # does not contain
-    assert by_centring["I"].lebail.predicted_but_absent_uncancellable_in_window == 0, (
-        f"{by_centring['I'].lebail.predicted_but_absent} of "
-        f"{by_centring['I'].lebail.n_lines_screened}")
+    assert by_centring["I"].pawley.predicted_but_absent_uncancellable_in_window == 0, (
+        f"{by_centring['I'].pawley.predicted_but_absent} of "
+        f"{by_centring['I'].pawley.n_lines_screened}")
     assert "predicted_but_absent" not in by_centring["I"].confidence_caveats
-    assert by_centring["P"].lebail.predicted_but_absent > 50
-    assert by_centring["P"].lebail.predicted_but_absent \
-        > 2 * by_centring["I"].lebail.predicted_but_absent
+    assert by_centring["P"].pawley.predicted_but_absent > 50
+    assert by_centring["P"].pawley.predicted_but_absent \
+        > 2 * by_centring["I"].pawley.predicted_but_absent
 
     # **The panel's ranking defect, and what answers it** (WP-1041, WP-1449).
     # The whole panel is written out because the margins are the argument
@@ -2111,9 +2111,9 @@ def test_a_certified_cubic_cell_is_recovered_with_no_extinction_caveat(lab6_inde
     assert best.chi2_red < 1.5, best.chi2_red
 
     # the control itself: a phase with no extinctions leaves no absences behind
-    assert best.lebail is not None
-    assert best.lebail.predicted_but_absent == 0, (
-        f"{best.lebail.predicted_but_absent} of {best.lebail.n_reflections} "
+    assert best.pawley is not None
+    assert best.pawley.predicted_but_absent == 0, (
+        f"{best.pawley.predicted_but_absent} of {best.pawley.n_reflections} "
         "reflections predicted where nothing was seen, on P m -3 m")
     assert best.fom_value("predicted_seen_fraction") == pytest.approx(1.0)
     assert "predicted_but_absent" not in best.confidence_caveats
@@ -2699,7 +2699,7 @@ def test_weak_impurity_lines_cost_the_certificate_its_rank_never_and_its_grade_o
     allowed = _cubic_positions(A_SRM660C, clean.wavelength, clean.two_theta_max)
     af_truth = af_from_cell((A_SRM660C,) * 3 + (90.0, 90.0, 90.0))
     # **The pattern is passed, and it has to be.**  Without it there is no
-    # whole-profile validation, every candidate is capped ``not_validated``, and
+    # Pawley validation, every candidate is capped ``not_validated``, and
     # the grade can never reach ``high`` for a reason that has nothing to do with
     # contamination — which is how the first version of this row came to assert a
     # knee it could not have observed.  The curve above was measured with
@@ -2878,7 +2878,7 @@ def test_what_the_unflagged_tail_components_cost_the_certified_cell(
     for rival in res.candidates[1:]:
         ratio = rival.cell[0] / best.cell[0]
         assert ratio == pytest.approx(np.sqrt(2.0), abs=1e-5), ratio
-        assert rival.lebail.rwp > 2.0 * best.lebail.rwp
+        assert rival.pawley.rwp > 2.0 * best.pawley.rwp
         assert rival.fom_value("m_rev") < 0.05 * best.fom_value("m_rev")
 
     # the displacement, taken out of the cell rather than absorbed into it

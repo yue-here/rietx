@@ -233,6 +233,12 @@ over ``quality.VOLUME_ENVELOPE_SLACK`` times Smith's estimate and raises
 ``INDEX_VOLUME_TOO_LARGE``.  Both refute, as the one caveat did, so no grade
 and no rank moves; ``INDEX_VOLUME_UNPHYSICAL`` is withdrawn.
 
+Also 1.13 (WP-2249, Yue's ruling B of 2026-12-03): ``volume_too_small`` and
+``volume_too_large`` leave ``INDEX_REFUTING_CAVEATS`` and cap the grade.  A
+candidate with two engines behind it whose only refuting caveat was a volume
+caveat now grades ``medium`` where it graded ``low``; no rank moves, since the
+ranking reads no caveat.
+
 Also 1.13 (WP-2120): ``PeakFlag`` gains ``tail_shoulder`` and
 ``PEAK_UNUSABLE_FLAGS`` gains it too.  It is a component carrying both
 ``axial_tail`` and ``position_at_bound``: a weak shoulder on a much stronger

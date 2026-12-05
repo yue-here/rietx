@@ -1369,6 +1369,20 @@ class ParentCell(Base):
     strain: list[Parameter] = Field(default_factory=list)
 
 
+#: The unit each arm reads a phase's **size** pair in, as it is stored on
+#: ``Parameter.unit``.  A size coefficient is (180/π)·K·λ/L, a length only
+#: through a wavelength: a constant-wavelength scan reads it in degrees, and a
+#: time-of-flight bank, which has no single wavelength, reads K/L in Å⁻¹ and
+#: its square (``model.forward_tof.sample_broadening_terms``).  The strain pair
+#: is λ-free and reads the same on both arms, so it is in neither table.
+#: A bank fit writes its unit back on the parameter, and each arm's compile
+#: refuses a non-zero size stored in the other's
+#: (:func:`rietx.model.forward.size_unit_refusal`; #1548's follow-up, ruled
+#: 2026-11-26).
+SCAN_SIZE_UNITS: dict[str, str] = {"lor_size": "deg", "gauss_size": "deg^2"}
+BANK_SIZE_UNITS: dict[str, str] = {"lor_size": "1/A", "gauss_size": "1/A^2"}
+
+
 def _parent_records_disagree(modes: DistortionModes | None,
                             parent_cell: ParentCell | None) -> str | None:
     """Why ``Phase.distortion_modes`` and ``Phase.parent_cell`` disagree, or ``None``.
@@ -1690,7 +1704,7 @@ class Phase(_InheritsDeclaredDefaults):
     # every coordinate along it has a flat direction.  ``"hold"`` makes the
     # parameter table hold, per such direction, the first atom DOF a shift
     # along it moves (``ParameterTable`` does it, so
-    # every fit, series pattern and joint histogram builds the same hold), and
+    # every fit, series pattern and joint pattern builds the same hold), and
     # skips a direction the caller's own ties or holds already fix.
     # ``Refinement.unhold`` on that DOF sets this back to ``None``.
     # ``"centroid"`` holds nothing: each stage whose free set can slide the

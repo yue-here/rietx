@@ -369,8 +369,10 @@ fn accum(
     p3: PyReadonlyArray2<'_, f64>,
     n_terms: i64,
 ) -> PyResult<()> {
-    // never split across threads (compiled.accumulate calls it once a part),
-    // so the output can be an ordinary checked borrow
+    // one call is never split by rows, since its rows' windows overlap;
+    // compiled.accumulate_columns runs several calls at once, each on its own
+    // row of one (columns, points) array, and the checked borrow admits that
+    // because the rows' address ranges are disjoint
     let mut y = y.try_readwrite().map_err(|e| PyValueError::new_err(format!("y: {e}")))?;
     let ys = y.as_slice_mut().map_err(|e| PyValueError::new_err(e.to_string()))?;
     let (i0, i1) = (sl(&i0)?, sl(&i1)?);

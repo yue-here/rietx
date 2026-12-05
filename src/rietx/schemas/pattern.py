@@ -431,7 +431,7 @@ def require_two_theta(pattern: PatternData | None, where: str, *,
     d⁴·sinθ Lorentz factor.  What this helper says is that **the entry point
     named in ``where`` is constant-wavelength only**, which is true of peak
     picking, indexing, extinction-symbol determination, the background
-    diagnostics, the project container and the joint multi-histogram path.  The
+    diagnostics, the project container and the joint path.  The
     matched-pair check the routing entry points use instead is
     :func:`require_matched_axis`.
     """
@@ -537,10 +537,9 @@ def require_intensity_basis(pattern: PatternData, where: str) -> None:
         f"told would make it silently. A wrong choice is paid for by the "
         f"displacement parameters rather than the scale: the two readings "
         f"differ by the channel width W(T), a slope across the bank, and a "
-        f"counts bank fitted as a density put Biso more than 0.1 Å² off a "
-        f"true 0.5 (Biso refined to 2.8 Å² against a true 0.5 on a synthetic "
-        f"silicon bank whose W(T) rises 5.6× across it). The bias scales with how much W(T) varies across the "
-        f"bank. Set intensity_basis='counts' if a channel holds what it "
+        f"counts bank fitted as a density put Biso at 2.8 Å² against a true "
+        f"0.5 (a synthetic silicon bank whose W(T) rises 5.6× across it). The "
+        f"bias scales with how much W(T) varies across the bank. Set intensity_basis='counts' if a channel holds what it "
         f"counted (an export that multiplied by the bin width does), or "
         f"'density' if it holds counts per µs (or a ratio already divided "
         f"by the channel width, such as a vanadium-normalised bank), e.g. "
