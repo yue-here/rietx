@@ -106,6 +106,12 @@ npm --prefix gui test && npm --prefix gui run check
 
 ## Handover log
 
+- **2026-12-05** — The post-close commit is logged (close-only bundle, PR #2039). On
+  2026-12-03 `590aaf034` brought `gui/CLAUDE.md` back under its rulebook budget before PR #1968
+  merged (`e356e468d`). Its coordinate rule now names only the PATCH `positions` arm the client
+  sends, and the one-atom POST route stays documented in the manual's `gui-power.md`. The
+  status stays ✅, and nothing is next.
+
 - **2026-12-02** — closed, PR #1968. The Parameters Apply sends one request on both pages, so a
   position an atom's site cannot reach refuses the whole Apply. The model, the head and the
   history stay as they were, and every edit stays pending. Before, the values landed as a node
