@@ -362,23 +362,23 @@ def test_a_result_carrying_both_abscissae_is_refused():
 
 
 def test_a_histogram_slice_carries_its_own_axis():
-    """``for_histogram`` must swap *both* fields, or a joint fit over banks of
-    different kinds hands histogram h the previous one's axis."""
-    from rietx.schemas.results import HistogramResult, Statistics
+    """``for_pattern`` must swap *both* fields, or a joint fit over banks of
+    different kinds hands pattern h the previous one's axis."""
+    from rietx.schemas.results import PatternResult, Statistics
 
     st = Statistics(rwp=0.1, rp=0.08, rexp=0.09, gof=1.1, chi2=1.2,
                     n_points=100, n_free_parameters=3)
     joint = _bare_result(two_theta=[1.0, 2.0])
-    joint.histograms = [
-        HistogramResult(label="cw", statistics=st, two_theta=[1.0, 2.0]),
-        HistogramResult(label="bank", statistics=st, tof=[1000.0, 1010.0]),
+    joint.patterns = [
+        PatternResult(label="cw", statistics=st, two_theta=[1.0, 2.0]),
+        PatternResult(label="bank", statistics=st, tof=[1000.0, 1010.0]),
     ]
-    cw, tof = joint.for_histogram(0), joint.for_histogram(1)
+    cw, tof = joint.for_pattern(0), joint.for_pattern(1)
     assert (cw.axis, cw.two_theta, cw.tof) == ("two_theta", [1.0, 2.0], None)
     assert (tof.axis, tof.two_theta, tof.tof) == ("tof", None,
                                                   [1000.0, 1010.0])
-    assert joint.histograms[1].axis == "tof"
-    assert joint.histograms[1].axis_unit == "microseconds (µs)"
+    assert joint.patterns[1].axis == "tof"
+    assert joint.patterns[1].axis_unit == "microseconds (µs)"
 
 
 def test_the_schema_version_moved_with_the_field():
@@ -392,7 +392,7 @@ def test_the_schema_version_moved_with_the_field():
     across a bank, the four sample widths becoming refinable there, and the
     γ-polynomial refusal; and an "Also in 0.63" line for the staged
     Lorentzian window tolerance recorded on ``StageResult``/``NodeAction``,
-    and another for WP-2329's ``LeBailValidation.predicted_but_absent_hkl``.
+    and another for WP-2329's ``PawleyValidation.predicted_but_absent_hkl``.
     The number is pinned rather than relaxed on purpose: what this asserts is
     that somebody *noticed*, and a test that accepted any version would assert
     nothing."""
@@ -745,7 +745,7 @@ def test_the_result_knows_its_axis(tof_fit):
 def test_no_microsecond_reaches_a_member_called_two_theta(tof_fit):
     """Negative control D(iii), and the one this whole rung exists for.
 
-    ``_build_result`` is the only writer of the field on a single-histogram
+    ``_build_result`` is the only writer of the field on a single-pattern
     fit, and it writes the pair.  The magnitudes make the assertion sharp: a
     flight time here is in the tens of thousands, which is not a 2θ any
     diffractometer measures, so a leak would be visible rather than plausible.
@@ -753,7 +753,7 @@ def test_no_microsecond_reaches_a_member_called_two_theta(tof_fit):
     _ref, result = tof_fit
     assert max(result.tof) > 1000.0
     assert result.two_theta is None
-    for hist in result.histograms:
+    for hist in result.patterns:
         assert hist.two_theta is None
     # the ticks travel on the same axis as the curve beside them
     for positions in result.ticks.values():
@@ -1200,6 +1200,65 @@ def test_the_gamma_rows_exist_only_on_a_bank_with_a_free_gamma():
     assert not block.violated(table.x0()).any()
     # a model that is not a bank gets none, whatever the table frees
     assert tof_gamma_inequalities(object(), table, table.x0()) == []
+
+
+def _sigma_sq_pulled_negative():
+    """A bank started from a POLARIS-bank-5-shaped variance: a negative sig-2
+    with no lower bound, as ``read_gsas_tof_iparm`` hands it over when σ²(d)
+    is positive over the bank's range (WP-2146).  Generated with σ² = 300·d²,
+    started at σ² = 1500·d² − 10·d⁴, so the stage that frees every sig term
+    is pulled through σ² < 0 at the bank's long-d end on its way down."""
+    data = _synthetic_pattern()
+    structure = silicon()
+    structure.phases[0].scale.value = 12.0
+    instrument = bank(sig1=1500.0)
+    instrument.source.profile_tof.sig2 = P(value=-10.0, min=-math.inf, unit=None)
+    instrument.background.coefficients[0].value = 40.0
+    instrument.background.coefficients[1].value = -8.0
+    plan = rx.RefinementPlan(stages=[
+        rx.Stage("scale_bkg", ["phases.*.scale", "instrument.background.c*"]),
+        rx.Stage("gaussian", ["phases.*.scale", "instrument.source.profile_tof.sig*"]),
+    ])
+    return structure, instrument, data, plan
+
+
+def test_a_stage_cannot_step_sigma_sq_below_zero_and_lose_the_fit():
+    """σ²(d) ≥ 0 is held inside the step (``tof_sigma_sq_inequalities``), so a
+    fit started from a negative sig-2 with every sig term free finishes its
+    plan, where without the rows it stepped σ² below zero and raised from the
+    closing compile with no result (measured 2026-12-04 by disabling the
+    builder: sig2 = −103, "σ²(d) … is negative").  The landing is the
+    generating variance, near enough to say the rows did not trap it."""
+    structure, instrument, data, plan = _sigma_sq_pulled_negative()
+    ref = rx.Refinement(structure, instrument, history=False)
+    result = ref.fit(data, plan=plan)
+    prof = ref.instrument.source.profile_tof
+    s0, s1, s2 = prof.sig0.value, prof.sig1.value, prof.sig2.value
+    d = np.linspace(TOF_LO / DIFC_GEN, TOF_HI / DIFC_GEN, 400)
+    assert result.stages[-1].status is not None
+    assert (s0 + s1 * d ** 2 + s2 * d ** 4).min() >= 0.0
+    assert abs(s1 - 300.0) < 30.0
+
+
+def test_the_sigma_sq_rows_exist_only_on_a_bank_with_a_free_sig_term():
+    """The σ² builder's skip rules, its γ twin's: no rows without a free sig
+    coefficient or on a model that is not a bank; with them free, one row per
+    distinct d, each satisfied at the start."""
+    from rietx.model.forward_tof import compile_tof_model
+    from rietx.optimize.least_squares import tof_sigma_sq_inequalities
+
+    structure, instrument = silicon(), bank()
+    table = ParameterTable(structure, instrument)
+    model = compile_tof_model(structure, instrument, _blank_bank())
+    assert tof_sigma_sq_inequalities(model, table, table.x0()) == []
+    table.set_vary(["instrument.source.profile_tof.sig*"], True)
+    model = compile_tof_model(structure, instrument, _blank_bank(),
+                              moving_paths=set(table.moving_paths))
+    (block,) = tof_sigma_sq_inequalities(model, table, table.x0())
+    n_refl = len(model.phases[0].reflections.hkl)
+    assert 2 < block.T.shape[0] <= n_refl + 2
+    assert not block.violated(table.x0()).any()
+    assert tof_sigma_sq_inequalities(object(), table, table.x0()) == []
 
 
 def test_what_the_floor_actually_buys_is_the_sign_and_not_a_live_gradient():

@@ -1,6 +1,6 @@
 # WP-2062 — Pawley is the structure-free default
 
-Milestone: unscheduled · Status: 🔄 2026-12-04 — every site moved to Pawley (A2 in PR #1958); the three constants re-measured (PR #2014), two wait on Yue; the rename and the pseudo-symmetric task remain
+Milestone: unscheduled · Status: 🔄 2026-12-05 — every site moved to Pawley (A2 in PR #1958); the three constants re-measured (PR #2014), two wait on Yue; the pseudo-symmetric distortion explained, a field for it to build; no range-cut rule (9th session); option D built and measured, the overlap rows off by default, the default change merged in PR #2022 (10th session); the cell check renamed Pawley with a Le Bail option, PR #2030 (11th session); its label is Pawley validation and `index_pattern` gets no Le Bail option, as Yue ruled (12th session)
 Track: What fires, and what stays silent
 Depends on: 2011 (the indexer's validation, built provisionally as Pawley); 2311 (the unit dependence, its first bug task); 1910 soft (the extinction screen's fits)
 Priority: P2 2026-11-26 — WP-2311 fixed the unit dependence and left decision 0 standing, so its remaining bug tasks come next; A1 already sends every `index_pattern` user through Pawley
@@ -487,6 +487,7 @@ above, which come from lab and synchrotron single-phase patterns
   tutorial 03's file name (a published URL). The names listed in § Context as
   true either way stay. A renamed result field changes what a fit returns, so
   it goes to the maintainer before merge under the reader-output rule.
+  *(Superseded 2026-12-04: Yue ruled the names Pawley; see the record of that date below.)*
 - 4. **Settled 2026-11-01 by Claude, following decision 0** (this decision
   was written to follow the site choice): WP-1542 drops one priority rung,
   P2 to P3. A user who picks `mode="lebail"` still meets its background.
@@ -585,6 +586,58 @@ ruling.
   accepting the abstention at ×1.005 on the synthetic monoclinic case.** The
   brief is the 4th session's § Question. On that case the Le Bail prefit let
   the screen name `P 1 21/c 1`, and the Pawley prefit leaves it `unreliable`.
+- **2026-12-04: a pseudo-symmetric cell's distortion gets a field, and no warning.**
+  Settled by Claude under Yue's 2026-11-16 trigger (`docs/rulings.md` § Triggers:
+  a thresholded verdict over a fit result is expected as a field the caller
+  reads). The evidence and the warning options considered are in the 8th
+  session's handover entry. The field's name and seat go to Yue at
+  implementation.
+- **2026-12-04 (Yue), direction on the overlap weight**, given on the 7th session's brief,
+  verbatim: "Any pulling against the cell, I think, is quite detrimental. I think what a
+  human might actually do is try to cut the data to below the point where peaks are clearly
+  distinguishable. Is that something that we can implement as a clearly workable heuristic?
+  Alternatively, in the skill somewhere? The other thing to do, I think, is to test this on
+  a range of data of different symmetry levels if you haven't done so already. ... One is
+  the heuristic either implemented programmatically, if there could be clear rules found,
+  or via judgment through the skill, and then more testing on the default". The 9th
+  session's entry answers both halves and carries the refreshed brief.
+- **Ruled 2026-12-04 (Yue), on the 9th session's brief**, verbatim: "pawley: do not add range
+  cut to the skill. it's unncessary tokens. save your findings in the appropriate place. Let's
+  build D and measure, consider if pseudosymmetry can be sped up somehow". So the skill's
+  range-cut paragraph is removed; its findings stay in the 9th session's entry and
+  `docs/practice.md` § Where the range of a structure-free fit ends. Option D (the overlap
+  rows off, the off-data ridge kept at 1) is built and measured in the 10th session.
+- **Ruled 2026-12-04 (Yue), on the 8th session's lattice-symmetry field**, verbatim: "wait on
+  the lattice-symmetry field. if we do have it, we don't want it to be distributed with every
+  refinement result, since it's often not relevant." So the field is not built now. If it is
+  built later, it never goes on `RefinementResult`: it goes on the report or an on-demand call.
+- **Ruled 2026-12-04 (Yue), decision 3**, verbatim: "Yes, rename the family to Pawley.
+  However, we should retain the option of doing Le bail, should someone, however unlikely,
+  want to do that." He weighed three options: A, the field's term for both methods, whole
+  powder pattern decomposition ("structure-free" names); B, Pawley (chosen); C, keep the
+  `lebail` family and record the mode (WP-2011's provisional choice). This replaces Claude's
+  settlement of 2026-11-01, which had picked A. The names: `rietx.LeBailValidation` →
+  `PawleyValidation`, `CellCandidate.lebail` → `.pawley`, `CandidateEvidence.lebail_status`
+  and `.lebail_rwp` → `.pawley_status` and `.pawley_rwp`, `rietx.indexing.validate_by_lebail`
+  → `validate_by_pawley`, and tutorial 03's file → `03_peaks_indexing_pawley`. Each old public
+  name raises an error naming its replacement. The names § Context lists as true either way
+  stay, and `PawleyValidation.mode` keeps its stored default `"lebail"`, so a record written
+  before WP-2011 still reads as the Le Bail fit it was.
+- **"Retain the option" is read as: Le Bail stays wherever it already is, and the cell check
+  can run it on request.** `fit(mode="lebail")` and the GUI's adopt route are untouched.
+  `validate_by_pawley` takes `mode="pawley"` (the default) or `"lebail"`, refuses anything
+  else at the call (WP-2302), and records the mode it ran in `.mode`. `index_pattern` gains
+  no argument, since a new top-level argument name would be Yue's call. Settled by Claude
+  under the ruling's text, 2026-12-04.
+- **Ruled 2026-12-05 (Yue), on the shift brief's item 3**, verbatim: "go". His whole reply
+  to the five-item brief was "1. c 2. go 3. go 4. no. 5. go." Item 3 was the follow-up to
+  PR #2030. The indexer's cell check is labelled "Pawley validation" wherever "Whole-profile
+  validation" named it, and tutorial 03's old address in the new tree redirects to its new
+  one. This reverses two calls the 11th session settled: number 1 (the label stays) and
+  number 4 (no redirect inside the new tree).
+- **Ruled 2026-12-05 (Yue), on the shift brief's item 4**, verbatim: "no". `index_pattern`
+  gets no Le Bail option: declined by Yue 2026-12-05. `validate_by_pawley(mode="lebail")`
+  still accepts Le Bail under the 2026-12-04 ruling above.
 
 ## Tasks
 
@@ -641,9 +694,14 @@ ruling.
       the rename. A2's prefit waits on Yue.)*
       *(2026-12-02, 6th session: A2's prefit moved to Pawley under the
       maintainer's ruling of 2026-12-02. Every site has now moved.)*
-- [ ] The rename (decision 3), in the change that makes Pawley the method,
+- [x] The rename (decision 3), in the change that makes Pawley the method,
       with old files opening through `schemas/migrate.py`, and the
-      reader-output approval before merge.
+      reader-output approval before merge. *(2026-12-04, 11th session: renamed to
+      Pawley under Yue's ruling of that date, with a Le Bail option on
+      `validate_by_pawley`. No project, history or GUI document stores these fields,
+      so `migrate.py` gains no read point. A saved `IndexingResult` reads its old keys
+      through a `mode="before"` validator on the schema, as `migrate.py` records for
+      `RefinementResult`. The reader-output step now runs per PR (WP-2238).)*
 - [x] Reopen the three tier-3 Pawley constants with the generality review
       if any site moves that a user reaches without asking for Pawley.
       *(2026-12-04: all three re-measured and kept. The floor holds; the
@@ -651,7 +709,35 @@ ruling.
 - [ ] A pseudo-symmetric cell fitted by restrained Pawley lands a distortion
       the data do not support, and nothing at warning level says so (7th
       session's entry, § Finding). Find the mechanism, then decide what
-      should fire.
+      should fire. *(2026-12-04, 8th session: the mechanism is found. The
+      monoclinic description's extra intensity columns become free only
+      when the cell distorts, so noise alone buys a 5-8 esd distortion and
+      real misfit a larger one. Nothing new fires, under Yue's ruling of
+      2026-11-16; a field carrying the refined cell's lattice-symmetry
+      reading is the plan, its name and seat to Yue.)* *(2026-12-04, Yue: wait on the
+      field; if built, never on `RefinementResult`. § Decisions.)*
+- [x] Yue's direction of 2026-12-04: whether a range cut at the resolvability point can be
+      a rule, and the overlap weight across six crystal families. *(2026-12-04, 9th
+      session: no rule, since a cut costs the cell precision on every family with
+      overlap; a skill paragraph says so. The weight's pull comes from the overlap rows
+      alone, and the brief now offers splitting it from the ridge.)*
+- [x] Yue's ruling of 2026-12-04: the skill's range-cut paragraph removed
+      (`references/judging.md` § §2 rule 4), its findings kept in the 9th session's entry and
+      `docs/practice.md`.
+- [x] Option D: the overlap rows and the off-data ridge get their own named weights and audit
+      rows, the overlap rows at 0 and the ridge at 1; `PAWLEY_OVERLAP_UNRESOLVED` still names
+      an unresolved split. *(2026-12-04, 10th session: `PAWLEY_OVERLAP_LAMBDA` 0, tier 2;
+      `PAWLEY_OFF_DATA_LAMBDA` 1, tier 3. An unweighted exact split is a discarded direction,
+      its members' esds absent, and the flag says "has no esd".)*
+- [x] D measured against main: the goldens and acceptance numbers it moves (Rule 2's test),
+      the per-symmetry cell table, NAC's monoclinic description, the indexing acceptance and
+      the bethanechol benchmark; goldens re-pinned with a release note.
+      *(2026-12-04, 10th session: no golden moved; the cells move towards their generating
+      cells; the bethanechol benchmark runs no Pawley fit. Release note
+      `2022.numbers-that-move.md`.)*
+- [x] Whether the pseudo-symmetric fit can be made cheaper without a pull on the cell.
+      *(2026-12-04, 10th session: no exact way found. GSAS-II's 1e-4 tie is fast but changes
+      the model and reports β 2.2 esd from 90°. Nothing landed.)*
 
 ## Acceptance
 
@@ -673,6 +759,678 @@ green, and no ranking or class decision on the acceptance suites lost.
   issue #740, WP-1910, WP-1953 (large Pawley stages), WP-2011.
 
 ## Handover log
+
+### 2026-12-05 (12th session) — the cell check is labelled Pawley validation, and tutorial 03's old address redirects
+
+Yue ruled on the shift brief of 2026-12-05 (§ Decisions, verbatim). A user now sees one name
+for the indexer's cell check: "Pawley validation" in the GUI's search controls, the help
+entry, `rietx index --help`, the failure message and the manual. A link to the manual section's
+old anchor still lands on it. A reader following an old link to tutorial 03 in `dev/`, or in
+`stable/` after the next release, reaches the renamed tutorial. `index_pattern` gets no Le Bail
+option. Item 5 of the same reply is recorded in WP-1993 in this PR as bookkeeping: A2 is
+accepted, so N-W3 splits into N-W3a (Mike's PR #1871) and N-W3b.
+
+*Done.* `fdf6cd954`: the step's three spellings ("whole-profile validation", "the
+whole-profile test", "the whole-pattern validation") become "Pawley validation" in
+`help.py`, `gui/src/lib/controls.ts`, `cli.py`, the manual's indexing, extinction, evidence and
+CLI pages, the `INDEX_VALIDATION_FAILED` message and the docstrings; the GUI dist is rebuilt
+(7 bytes shorter per bundle). The manual heading is "The Pawley validation", with
+`(the-whole-profile-test)=` above it, so the built page carries both ids. `f44239ea9`:
+`docs_versions.RENAMED` and its two tests; `assemble` writes a stub inside each hosted tree
+that holds the new page and lacks the old one. `707f388d3`: the two rulings. `91a0be7d6`:
+WP-1993's ruling, one Context paragraph. `git merge-tree` of this branch with #1871's head
+is clean. `16ccba975`: the code-review fixes below.
+
+*Measured* (worktree `.venv`, `[dev]`, darwin/arm64). Fast suite through `serial.py`: 16851 passed, 480 skipped, 31 xfailed. The session adds 2 tests, costing 0.01 s and 0.00 s on that run. vitest 1176 passed in 77
+files; svelte-check 0 errors and 0 warnings over 519 files (node v24.22.1). sphinx `-W` exit 0.
+`test_manual.py`, `test_gui_manual.py`, `test_manual_api.py`: 94 passed. ruff, `ruff format
+--check examples/tutorials`, skill_caps, skill_surface, audit_delta, code_references
+`--delta`, rulebook_limits and release_notes `--check` exit 0. Vale: 0 errors; no warning on a
+line this branch wrote. `tests.reader_output`: unchanged against the merge-base, exit 0. No
+full suite: nothing here moves a measured number.
+
+*Code review* (`/code-review high --fix`, applied in `16ccba975`). Applied: the agent skill's
+indexing reference (and its two copies) and the manual page's opening sentence still said the
+old name; the renamed-page test now reads committed pages only, so a stale build folder cannot
+fail it. Declined: renaming the outcome chips (Settled 1).
+
+*Settled by Claude* (a fresh Opus subagent checked each blind, given the evidence and not the
+pick; it chose the same on all three).
+1. The rename covers the step's three names and stops there, under the ruling's text and
+   `docs/rulings.md` § Triggers (widening a ruling goes to Yue). The outcome chips "not
+   checked by a whole-pattern fit" and "whole-pattern check failed", and the Candidates
+   panel's two matching lines, keep their plain wording, which is true of both modes.
+   Alternative: rename them to "Pawley fit" and "Pawley check", which would be Yue's call.
+2. The manual heading is renamed and the old id is kept by an explicit target, under
+   convention (`result.md`, `magnetic.md` and the Theory chapters use them). Tutorial 03's
+   link keeps the old anchor, since `stable/` (1.13) has no new id yet. Alternatives: keep
+   the heading; or a `MOVED_ANCHORS` row, which serves only the old-tree address.
+3. The redirect is a `RENAMED` table beside `RETIRED`, not a `RETIRED` row as the brief
+   said: main already holds the `RETIRED` row (PR #2030), `RETIRED` stubs land at the site
+   root, and its test admits only old-tree pages. Grounds: Rule 5 *Convention*, since every
+   stub is already written by `assemble` through `redirect_page`. Alternatives: the
+   sphinx-reredirects extension, a new dependency; a `conf.py` hook, a second writer.
+
+*Generality.* Not dispatched: `_audit.py` is untouched, `tests.audit_delta` lists no row, and
+the session added no heuristic (a label, a redirect table, two records).
+
+*Gotchas.* No manual screenshot shows the indexing search controls (`make_screenshots.py`'s
+`SHOTS` has none), so none was regenerated.
+
+*Next.* Nothing owed by this session. The rest of WP-2062 is unchanged: the pseudo-symmetric
+cell field waits on Yue (the 8th session's ruling: "wait on the lattice-symmetry field").
+
+PR: #2035.
+
+### 2026-12-05 (11th session) — decision 3: the cell check's names are Pawley, and Le Bail stays on request
+
+Yue ruled decision 3 on 2026-12-04: the indexer's cell-check names say Pawley, and Le Bail
+stays available. The check's record, its candidate field, its two evidence fields and its
+function now carry Pawley names. Each old name raises an error that names the new one, and
+a result saved under the old names still loads. A caller who wants the check run as Le Bail
+passes `mode="lebail"` to the function, and the record says which fit ran. `index_pattern`
+still always runs Pawley and gains no argument. Tutorial 03 is renamed to match.
+
+*Done.* `PawleyValidation`, `CellCandidate.pawley`, `CandidateEvidence.pawley_status` and
+`.pawley_rwp`, `rietx.indexing.validate_by_pawley`. The old names answer through
+`rietx._TOP_LEVEL_HINTS`, a module `__getattr__` in `rietx.indexing`, and
+`_nearmiss.RENAMED_WORDS` (a `"lebail": "pawley"` entry beside #1838's histogram ones; main
+was merged in and the three conflicts keep both sides). A `mode="before"` validator on
+`CellCandidate` and `CandidateEvidence` reads each old key under its new name. An explicit
+new-name value wins over a leftover old key, as in #1838's `results._fold_renamed` and
+`RefinementResult._migrate_v1_2_n_background_peaks`; the first draft refused such a record,
+and the merge of main aligned it. `validate_by_pawley(mode=)` takes `ValidationMode`
+(`Literal["lebail", "pawley"]`, shared with `PawleyValidation.mode`) and refuses anything else
+before any work through `check_choice`. `PawleyValidation.mode` keeps its stored default
+`"lebail"`. Schema note under 0.63 (no bump: 0.63 is this cycle's number, v1.13.0 shipped
+0.62). Release note `wp2062-names.code-to-check.md`; the two WP-2329 notes now name the new
+class. Manual, skill references (copies re-synced), root CLAUDE.md's telemetry example, the
+GUI's candidate wire (dist rebuilt). Tutorial 03 is `03_peaks_indexing_pawley`; RETIRED's
+old-tree row points at it. Two tests: the Le Bail option and its refusal, and every old name
+with the old-key load.
+
+*Not done, on purpose.* The label: help.py and `controls.ts` already read "Whole-profile
+validation" since WP-2011 (7954836ce), which is true of both fits, so no "Le Bail validation"
+label was left to rename. No redirect for the new tree's own tutorial URL
+(`/docs/stable/start/tutorials/03_peaks_indexing_lebail.html` 404s once 1.14 is stable):
+`RETIRED` covers only the retired old tree, no file in the repository links the new-tree URL,
+and the released trees keep their copy. `from rietx.indexing import validate_by_lebail` gets
+Python's generic `ImportError`, as `from rietx import agent` does under the
+`_TOP_LEVEL_HINTS` precedent; attribute access gets the pointer.
+
+*Measured* (worktree `.venv`, `[dev]`, darwin/arm64, a machine shared with other runners).
+Fast suite before the merge of main: 16777 passed, 480 skipped, 31 xfailed, 1 failed (the
+manual page `reference/indexing`'s twin at 50095 characters against its 50000 cap; the page
+was trimmed in `42d833be9` and that test then passed). The session adds 2 tests; the third
+row `tests.added_test_times` lists is a renamed test. Added tests' cost on that run: 0.21 s
+and 0.00 s. vitest 1176 passed in 77 files; svelte-check 0 errors and 0 warnings over 519
+files; sphinx `-W` exit 0; ruff, `ruff format --check examples/tutorials`, skill_caps,
+skill_surface, audit_delta, code_references `--delta`, rulebook_limits, release_notes
+`--check` and reader_output `--cap` all exit 0; Vale 0 errors (its warnings on the changed
+pages sit on lines this branch did not write). `tests.reader_output`: unchanged against the
+merge-base. After the merge of main: the near-miss, schema and parameter-surface files, 484
+passed. Full suite through `serial.py` on the tree with main merged at `5dcead317`: 17782 passed,
+491 skipped, 49 xfailed, 1 xpassed, 1 failed, 2861 s, under load averages of 45-66 from
+parallel runners. The failure, `test_indexing_unit_share.py::test_1374_cases_monoclinic_all_systems_finds_the_cell`,
+is a CPU-budgeted search run with `validate=False`, so it never reaches the renamed check.
+It passed alone at load 3 (33 s). `tests/test_acceptance_indexing.py` inside that run: 43
+passed, 2 skipped. Tutorial 03's tests after its re-execution: 6 passed.
+
+*Code review* (`/code-review high --fix`, applied in `c0ef2e202` and `a11ef7ce4`). Applied:
+the old-key read is per field, so a record carrying one old and one new evidence key loads
+both rather than losing one; the signature's `mode` is typed `ValidationMode`, so it no
+longer offers `"rietveld"`, which the call refuses; stale docstrings; the Svelte comment now
+cites `PawleyValidation.mode`; the near-miss comment says which `lebail` names were renamed.
+Declined: narrowing `RENAMED_WORDS` to the renamed names alone, because a word-level table is the
+shape of #1838 and the hint only ever appends a suggestion.
+
+*Settled by Claude* (a fresh Opus subagent checked each blind, given the evidence and not the
+pick; it agreed on six of seven and the seventh follows its pick).
+1. The label stays "Whole-profile validation", under the stale-premise check: WP-2011 had
+   already taken "Le Bail" out of it, and the words are true of both modes. Alternative:
+   "Pawley validation", wrong for a `mode="lebail"` run.
+2. Old keys load through a `mode="before"` validator on each schema, under convention
+   (`CellCandidate._migrate_volume_caveat` reads an old caveat the same way). No
+   `schemas/migrate.py` read point reads an `IndexingResult`. Alternative: a new read point.
+3. No schema bump, under `docs/contracts/schema.md`'s rule that the ladder counts observable
+   releases ("one number a release cycle"): 0.63 is already this cycle's number. Alternative: 0.64.
+4. `RETIRED`'s old-tree row is repointed and no new-tree redirect is built, since `RETIRED`
+   covers only the retired tree. Alternative: a stub at the new tree's old tutorial URL.
+5. `RENAMED_WORDS` is word-level, under #1838's precedent. Alternative: whole-name entries.
+6. `mode` is typed `ValidationMode`, under Rule 4 (*A new API*: a signature must not offer a
+   value the call refuses). Alternative: the brief's `Mode`, which offers `"rietveld"`.
+7. Tutorial 03's notebook is re-executed, the checker's pick, under the rule "edit the
+   script, never the `.ipynb`". Alternative: hand-edit the one repr line, the first draft.
+8. A record carrying both an old and a new key loads, the new-name value winning, under
+   Rule 5 (*Convention*): #1838's `_fold_renamed` and the v1.2 count migration do the same,
+   and both landed first. Alternative: refuse the record, which the first draft did. Not
+   blind-checked: it came up at the merge of main, after the check ran.
+
+*Generality.* Not dispatched: `src/rietx/_audit.py` is untouched, `tests.audit_delta` lists
+no row, and the session added no heuristic (a rename, an old-key fold and a refused choice).
+
+*Gotchas.* Re-executing tutorial 03 on a loaded machine (load average 16-18 from parallel
+runners) left its quick indexing search incomplete, and the notebook's verdict abstained.
+Re-executed at load 3 (`4b55cee4e`), the search completes and finds the same cell. Option D,
+merged from main, moves the indexer's Pawley Rwp from 0.0444 to 0.0434, so the prose's quoted
+0.044 now reads 0.043.
+
+*Question for Yue.* Should `index_pattern` reach the Le Bail option? Today only a direct
+`validate_by_pawley(cand, ..., mode="lebail")` runs it, and the ruling's "retain the option"
+is met there. Reaching it from `index_pattern` needs a new argument on a top-level call, which
+the brief kept out of scope.
+
+*Next.* (1) Yue's answer on `index_pattern`. (2) The rest of WP-2062 is unchanged by this session: the pseudo-symmetric-cell
+field, which waits on Yue (option D, PR #2022, merged on 2026-12-04).
+
+PR: #2030.
+
+### 2026-12-04 (10th session) — option D built: no overlap restraint by default, the off-data ridge kept
+
+Yue ruled on 2026-12-04 (§ Decisions, verbatim): no range-cut paragraph in the skill, build
+option D and measure it, and look for a way to make the pseudo-symmetric fit cheaper. D is
+built. The equal-F² rows on overlapped reflections and the ridge on reflections centred past
+the scan end now have separate weights. The overlap weight is 0 by default and the ridge's is
+1. On ordinary patterns D moves the cell little. The largest shifts are in monoclinic and
+triclinic cells, up to 0.67 of an esd, and they move the cell towards the generating cell. No
+warning changes on any ordinary case, and no fast or full-suite pin moved. The cost falls on a
+pseudo-symmetric cell. NAC's cubic cell described as monoclinic now reports β 0.07 esd from
+90° with a flat direction named, where main reported it 14.6 esd from 90° in silence. That
+honest answer takes 1497 residual evaluations and 458-526 s against main's 131 and 19 s, with
+three stages stopped at their iteration cap. No exact way to make it cheaper was found. The
+PR changes a default, so it stays open for Yue. PR #2022.
+
+*Done.* The skill's range-cut paragraph removed and the copies re-synced. `forward.
+PAWLEY_OVERLAP_LAMBDA` (0, tier 2) and `forward.PAWLEY_OFF_DATA_LAMBDA` (1, tier 3) with
+their audit rows; `build_pawley_restraint(overlap=, ridge=)` takes either weight. The Theory
+page's overlap paragraph and equations carry both weights as substitutions. Tests that pin the
+restrained rows now ask for them (`overlap=1.0`, or the `weighted_pairs` fixture). The
+unresolved-split test asserts no restraint is built and the flag says "has no esd". The probe
+`docs/wp/2062-probe/option_d.py` (`fit <case> [seed] [variant]`) and its table
+`option_d_table.py`. Pawley (1981) read and cited directly in `docs/practice.md` and the audit
+row. The Davies citation corrected to the 1987 paper, the one held. Yue's lattice-field ruling
+recorded in § Decisions.
+
+*Measured* (`[dev]`, darwin/arm64, a machine shared with other runners; development data
+throughout). Main is a snapshot of `origin/main` at 1e47a3ba5 with its own venv; main moved
+only in docs since.
+- *Fast suite on D:* 16773 passed, 480 skipped, 31 xfailed, the same on the final tree after the
+  code review (no test added). No pinned number moved.
+- *Full suite on D* (through the suite lock): 17749 passed, 491 skipped, 49 xfailed, 1
+  xpassed (a non-strict Rietveld xfail), 2249 s. One failure, `test_audit_delta`'s import
+  check, came from editing `_audit.py` while the suite ran; it passes on the final tree. No
+  golden moved, so none is re-pinned. The release note lists the numbers D moves.
+- *The cell, main against D* (the GUI Adopt's Pawley fit, the 9th session's cases; z is the
+  error over its esd, rms over cell parameters and seeds; shift is D − main over main's esd,
+  mean and largest). Monoclinic: z 0.90 → 0.73, error 8.0 → 7.6 ppm, esd 9.4 → 11.4 ppm,
+  shift 0.24 (0.63). Triclinic: z 1.04 → 0.96, esd 5.5 → 6.3 ppm, shift 0.26 (0.67).
+  Orthorhombic: z 1.07 → 1.01, shift 0.13 (0.28). Hexagonal 0.03 (0.08). Tetragonal,
+  trigonal and cubic at most 0.025. Real: PbSO₄ shifts 0.08 (0.11) and its offset from
+  GSAS-II's cell goes 121.5 → 123.2 ppm (drift only, under Rule 2); FAP 0.02, zircon 0.04,
+  corundum, fluorite, SRM 660c and NAC under 0.01. These reproduce the 9th session's `split`
+  rows. Evaluations fall or stay level (PbSO₄ 303 → 234, monoclinic 33 → 31). The largest
+  off-data intensity over the on-data median grows where the overlap rows had also held it:
+  monoclinic 213 → 709, triclinic 71 → 132, hexagonal 34 → 42. No warning code changed.
+- *Rule 2 on the moved cells.* Every synthetic family's error over esd falls or holds, so
+  each moved number is no further from its reference than before. PbSO₄'s reference is
+  another code's answer under another protocol, so its 1.7 ppm move measures drift only.
+- *Pseudo-symmetric NAC* (β, its distance from 90° in esd, evaluations, wall clock). Main:
+  90.0648(44), 14.6, silent, 131, 18.6 s. D: 90.0053(791), 0.07, `FLAT_DIRECTION`,
+  `HIGH_CORRELATION` and `STAGE_MAX_ITER`, a's esd unmeasured, 1497, 458-526 s over three
+  runs. The zero, cell and width stages each stop at 400 evaluations. A per-evaluation trace
+  shows every step accepted at zero damping and the cost falling slowly (the zero stage
+  421091 → 363008 over 399 steps).
+- *Indexing acceptance* (`tests/test_acceptance_indexing.py`, run alone through the suite
+  lock): 45 passed on both, 846 s on main and 838 s on D. The slowest test (FAP's formula
+  window) took 77.6 s and 66.3 s. Every ranking assertion passes on both.
+- *The bethanechol benchmark is not reached by D.* It calls `index_pattern` on a peak list
+  with no pattern, and the validation fit runs only with data and an instrument
+  (`indexing/workflow.py`), so no Pawley fit runs. It was not re-run.
+- *Making the pseudo-symmetric fit cheaper* (each a variant of D on that cell). A 10×
+  larger CG budget per variable: 1485 evaluations, 2824 s, β 90.0063(299). So the inner
+  solve's budget is not the cause. `solver="trf"`: 1214 evaluations, 2601 s, three stages at
+  the cap, β 90.0024(3642). GSAS-II's tie, reflections within 1e-4 in d made one column
+  shared by multiplicity: 91 evaluations, 1.3 s, every stage converged, β 89.9928(33), 2.2
+  esd from 90° at an esd 24 times smaller than D's. The tie is fast because it removes the
+  flat directions, but it is a model change. It imposes an equal split, and on this cell it
+  reports β as determined again. So it fails the task's bar ("exact and moves nothing beyond
+  D"). Fixing a flat split at its current value is the same model change with another split.
+  Better starting splits cannot help, since a flat split's start is not what the trace shows
+  the solver spending its steps on. Nothing is landed. Option C was never a speed-up of D.
+
+*Generality.* The `generality-review` agent's verdict, unedited:
+
+> **PAWLEY_OVERLAP_LAMBDA (0.0, tier 2): holds.** TOPAS and MAUD restrain no split by default, so 0 is inside the range of practice. Pawley (1981) and GSAS-II, which ties exact pairs in -1, 2/m and mmm, are named as dissenters, and a dissenter keeps a default at tier 2. The test the row cites exists: `test_an_unmerged_overlap_comes_back_flagged_with_its_split_unresolved` asserts the "has no esd" message. Two text fixes are needed:
+> - "Every weight from 0.01 to 10 … with no warning" is false at 0.1, where FLAT_DIRECTION and HIGH_CORRELATION fire (9th entry).
+> - The row leaves out the cost of 0 on the pseudo-symmetric cell (NAC's cubic cell described as monoclinic): 1497 residual evaluations against 131, about 460 s, STAGE_MAX_ITER fired (a stage hit its iteration cap), and a's esd unmeasured. It should say so.
+>
+> **PAWLEY_OFF_DATA_LAMBDA (1.0, tier 3): weak as written.** The substance would hold, but the row overstates where it was measured, so approved_by="checked" should not stand until the text is fixed. The `split` run it cites covered four synthetic families (hexagonal, orthorhombic, monoclinic, triclinic) plus FAP, PbSO4 and the pseudo-symmetric NAC. It did not cover CPD corundum, zircon or fluorite, SRM 660c, the cubic NAC, or three of the seven synthetic families. Those five real cases were only ever run with both weights equal. The three real families it did cover (GSAS-II's FAP, Hill's PbSO4, 11-BM) still give three by laboratory and instrument. The failing case is only hypothesised, and the data are development data. Also, "within a few hundred medians" understates the 709× measured. Correct the family list and that phrase, and the row holds.
+>
+> **PAWLEY_OVERLAP_FWHM_FRAC: holds for the edit.** The appended sentence is right: the merge reads `lattice_coincidences`, not this width. But the row's earlier grounds sentence ("an overlapped group gets an equal-F² restraint") now contradicts it. Rewrite that sentence; do not just append. The maintainer's re-approval is still pending, as before.
+>
+> **PAWLEY_GROUP_SCALE_FLOOR_REL: holds.** The `weighted_pairs` fixture sets the overlap weight to 1, as the row says.
+>
+> **Sibling text now stale:** `docs/practice.md`'s rietx row still says groups are "held toward equal F² by a restraint row"; the `_lattice_merge_groups` docstring still promises "the overlap restraint" on members it does not merge.
+
+Author's answer: every fix is made. The ridge row now names the four synthetic families and
+three real cases its `split` run covered, cites this session's D table (which ran the shipped
+setting on all seven families and the five other real cases) for the rest, and says "under a
+thousand medians (709 measured)". So `approved_by="checked"` stands. The overlap row records
+the warnings at 0.1 and the cost of 0. The width row's grounds sentence is rewritten, and both
+sibling texts are fixed.
+
+*Code review* (`/code-review high --fix`, eight findings, seven applied). The help entry for
+`PAWLEY_OVERLAP_UNRESOLVED` and the `pawley_default` plan description no longer promise an
+equal-split restraint; tutorial 01's stored output is rebuilt to match. The three probes that
+called the builder with one weight now pass `overlap=` and `ridge=`, so each again measures
+what its records cite. The Pawley Jacobian and sparse normal-equation tests build the overlap
+rows at weight 1, so the path the release note offers stays checked. A negative or non-finite
+weight is refused. The constants carry Chosen tags and quote the audit's numbers. Declined,
+for measurement: `_pawley_relayout` still re-solves a final stage when overlap groups change,
+though at weight 0 a group builds no row. `tests/test_large_cell_refinement.py` pins the
+re-solve's gain (GoF 1.036 against 1.052), which may now come from its fresh windows alone.
+Not generalised: the same one-weight builder call in WP-2011's and WP-2311's probes, which are
+those WPs' records.
+
+*Settled by Claude.*
+- The bethanechol benchmark was not re-run, under the code path above. The alternative was
+  two one-hour runs that cannot move.
+- No speed variant landed, under the task's own bar. The alternative was the GSAS-II tie,
+  which is what GSAS-II does in these classes, but it changes the model and brings back a
+  confident β.
+- The overlap weight is tier 2, under the generality rule: two surveyed programs default to
+  none. The alternative was keeping it tier 3 with a WP-2062 measurement.
+
+*Next.* Yue's review of PR #2022, which changes a default. Then measure whether the final
+stage's regroup re-solve still pays at weight 0 (counting group moves only where the overlap
+rows are weighted would cut a solve from large-cell stages). The pseudo-symmetric cost (about
+500 s, three stages at the cap) is the open question D leaves. The rename remains.
+
+### 2026-12-04 (9th session) — cutting the range does not protect the cell; the overlap weight across six crystal families
+
+Yue asked two things on 2026-12-04 (§ Decisions, verbatim). First, whether a refiner's habit
+of cutting the data where peaks stop being distinguishable can become a rule. Second, how the
+overlap weight behaves across symmetry. On the first, no rule was found, and the measurement
+argues against cutting. A cut placed where half the reflections overlap made the cell's error
+1.5 to 2.6 times larger on synthetic patterns of the four crystal families where it fired, with
+esds that grew to match. On real PbSO₄ it moved the cell 2.4-3.8 esd further from GSAS-II's.
+No surveyed program cuts a fit's range for its cell. So one skill paragraph tells an agent to
+fit the final cell over the whole range, and nothing in the package changes. On the second, the
+pull of the overlap restraint on the cell grows as symmetry falls. At weight 1 it is a fifth
+of an esd on average in monoclinic and triclinic cells, and under 0.02 esd from tetragonal up.
+The off-data ridge, which shares the weight, barely pulls on the cell (under 0.03 esd). Held
+at 1 on its own, it keeps the intensities past the scan end bounded while the overlap rows go
+to 0. On NAC's cubic cell described as monoclinic, every nonzero overlap weight down to 0.01
+reports β 12-15 esd from 90°. With the overlap rows at 0 the fit reports β as undetermined,
+0.07 esd from 90° with a warning, at ten times the evaluations. That changes the
+recommendation to dropping the overlap rows and keeping the ridge. PR #2017.
+
+*Done.* The probe `docs/wp/2062-probe/range_cut.py` (`run` and `split` commands) and its
+table `range_cut_table.py`. The survey in `docs/practice.md` § Where the range of a
+structure-free fit ends. One paragraph in the skill (`references/judging.md` § §2 rule 4).
+Yue's direction in § Decisions. This branch starts from `origin/wp2062-nac-beta`, since
+PRs #2014 and #2015 were not on main when it began.
+
+*Measured* (`[dev]`, darwin/arm64, a machine shared with other runners; development data
+throughout, every real pattern here being long-used acceptance data and the synthetic
+generator rietx's own). Every fit is the GUI Adopt's Pawley fit (`mode="pawley"`,
+`plan="mccusker_default"`, the absence-free lattice group). Synthetic cases: one per crystal
+family, drawn with rietx's profile from three atoms in `P 21 3`, `P 42 21 2`, `P 63`, `R 3`,
+`P 21 21 21`, `P 1 21/c 1` and `P -1`. Each is Cu Kα1, 5-100° 2θ at 0.02°, FWHM about 0.1°,
+with Poisson noise at seeds 1-5. The fit starts 0.05 % long in every length. The model is
+exact there, so an error is noise or the method's. Real cases: SRM 660c, CPD fluorite, 11-BM
+NAC, CPD corundum and zircon, FAP, PbSO₄ X-ray (Hill 1992), and NAC's cell described as
+monoclinic (β 90.003°).
+- *Where reflections overlap* (`census`, at the answer of the full-range fit at weight 1, by
+  the restraint's own test: centres closer than half a FWHM). The fraction of reflections in
+  an overlap group, over the whole range: cubic 0, tetragonal 0.07, trigonal 0.09, hexagonal
+  0.32, orthorhombic 0.55, triclinic 0.67, monoclinic 0.71. It rises with 2θ in every family.
+  Real: SRM 660c, fluorite and NAC 0, corundum 0.03, FAP 0.04, zircon 0.18, PbSO₄ 0.46,
+  pseudo-symmetric NAC 0.92.
+- *The computed cut.* The last reflection before the first run of 20 consecutive reflections
+  of which half are grouped. It falls at 67-74° (hexagonal; it moves with the seed), 36.5°
+  (orthorhombic), 30.6° (monoclinic), 37.2° (triclinic) and 78.5° on PbSO₄'s 15-160°. It does
+  not fire on the other families. On pseudo-symmetric NAC it falls at 2.31° of a 2-24° scan,
+  leaving 3 reflections, since almost every reflection there is grouped.
+- *What the cut does to the cell, at weight 1* (rms error over the lengths and five seeds,
+  against the generating cell; median esd; both in ppm). Hexagonal: full range 2.9 and 3.2,
+  cut 4.4 and 4.6. Orthorhombic: 5.8 and 5.3, cut 9.7 and 14.2. Monoclinic: 9.0 and 9.4, cut
+  23.6 and 31.9. Triclinic: 6.3 and 5.5, cut 15.4 and 15.0. A sweep of fixed upper limits at
+  40, 55, 70 and 85 % of the span gives the same order in all seven families. The error falls
+  as the range grows, and the full range is best or within noise of best (cubic: 8.8 ppm at
+  43°, 2.0 at 86°, 2.0 at 100°). The error over its esd, rms over cell parameters and seeds,
+  is 0.58-1.07 on the full range in every family, and about the same on the cut (triclinic
+  1.04 and 0.95). So the esds are honest on both sides: the cut makes the cell less precise,
+  not biased, and the overlap groups cost the full-range cell nothing measurable.
+- *PbSO₄ against GSAS-II's joint neutron and X-ray cell* (`gsas2_pbso4.gpx`, a model's
+  answer, axes swapped to this setting). The full range lands −96, −123 and −142 ppm (4.3-6.9
+  esd), a uniform offset that the wavelength rietx's preset gives (1.5405 against 1.5405929 Å)
+  explains in part. The computed cut lands −173, −178 and −220 ppm, each further away, and
+  its esds grow from 20-23 to 34-38 ppm. The cut moved the three lengths −77, −56 and −78 ppm,
+  3.5, 2.4 and 3.8 times the full-range esds. Under Rule 2 a reference from another protocol
+  measures drift only. FAP against GSAS's converged cell: 3.7 ppm rms on
+  the full range, 9-22 ppm at every shorter limit.
+- *SRM 660c* has no overlap, so it cannot test the cut. Its full-range Pawley cell sits 69 ppm
+  (17 esd) from NIST's cell for this block, and the shorter ranges swing between 0.5 and 87
+  ppm. That is the fit's aberration model meeting a refined zero, not overlap. The acceptance
+  test holds the zero and refines the specimen displacement.
+- *The overlap weight across symmetry* (`run`, full range; a row is paired seed by seed
+  against weight 0, its shift over weight 0's esd, mean and largest; the table's `pair`
+  section, which also prints the `split` rows below). At weight 1:
+  monoclinic 0.21 (0.55), triclinic 0.24 (0.59), orthorhombic 0.12 (0.26), hexagonal 0.02
+  (0.08), trigonal 0.015, tetragonal 0.005, cubic 0. At 0.1: 0.06 (0.21), 0.04 (0.11), 0.04
+  (0.11), and under 0.005 above. At 0.01: at most 0.014 (0.04). The shift is away from the
+  truth: the error over esd goes 0.73 → 0.90 (monoclinic), 0.96 → 1.04 (triclinic) and 1.01
+  → 1.07 (orthorhombic) from weight 0 to 1. The esd shrinks as the weight grows (monoclinic
+  11.4 → 9.4 ppm). On the real patterns no cell row moves more than 0.11 esd (PbSO₄) at any
+  weight. Every fit converged. No warning changes with the weight on any ordinary case.
+- *Past the scan end* (the largest intensity of a reflection centred off the data, over the
+  on-data median). Weight 0, which also removes the ridge: 1.1e4 (hexagonal), 9.0e3
+  (monoclinic), 1.6e3 (triclinic), 1.1e3 (orthorhombic). Weight 0.01: up to 2.5e3. Weight
+  0.1: up to 1.2e3. Weight 1: up to 213. Real patterns: at most 63 at any weight.
+  Pseudo-symmetric NAC has no ratio at any weight: half its reflections are absent, so its
+  on-data median intensity is zero and the probe records `null`.
+- *The two jobs of the weight apart* (`split`: the overlap rows at 0, 0.01 or 0.1, the ridge
+  held at 1). With the overlap rows at 0 the cell lands within 0.03 esd of the unrestrained
+  fit in every family, and the off-data ratio stays at 42 (hexagonal), 709 (monoclinic), 132
+  (triclinic) and 7.6 (orthorhombic). With them at 0.01 the cell moves at most 0.04 esd. FAP
+  and PbSO₄ move under 0.002 esd. So the pull on the cell comes from the overlap rows alone,
+  and the ridge alone bounds what lies past the scan.
+- *Pseudo-symmetric NAC* (β from 90° in esd; residual evaluations). Weight 1: 90.0648(44),
+  14.6 esd, silent, 131 evaluations. Weight 0.1: 90.0517(41), 12.5 esd, `FLAT_DIRECTION` and
+  `HIGH_CORRELATION` fire, 96. Weight 0.01: 90.0648(55), 11.9 esd, silent, 155. Weight 0:
+  90.0052(789), 0.07 esd, `FLAT_DIRECTION`, `HIGH_CORRELATION` and `STAGE_MAX_ITER` (a stage
+  stopped at its iteration cap), a's esd unmeasured, 1500 evaluations. Cutting the range does
+  not help either: at upper limits from 10.8° to 20.7° β stays at 90.049-90.071°, and only
+  its esd changes. Under `split` (the ridge held at 1) β matches the fit with both weights
+  equal to within 0.0001°: 0.01 gives 90.0648(55) in 158 evaluations, 0.1 gives
+  90.0517(41) in 92, and 0 gives 90.0053(791) in 1497 with the same three codes. Wall clock
+  over the two runs of each: weight 0 took 458-464 s, the overlap rows at 0.01 took 10-29 s,
+  at 0.1 5-15 s. So on this cell every nonzero overlap weight tried, down to 0.01, reports an
+  undetermined β as determined: an esd 15-20 times smaller than the unrestrained fit's, and β
+  12-15 esd from 90°. The 8th session's synthetic runs agree, with 5-8 esd at weight 1 and 2.2
+  esd at 1e-4. Only the unrestrained fit says the direction is flat.
+
+*Range cut: no rule, and the evidence is against one.* Under Rule 1 a cut could act unasked
+only if every competent refiner would cut at one computed point. They would not. McCusker
+et al. (1999) ask for the widest useful range, GSAS-II and TOPAS fit to the data's limits,
+and the measurement shows a cut costing accuracy on every family with overlap. What
+refiners do cut is a Pawley fit's low-d intensities before structure solution (TOPAS
+§24.1.3), which is about the intensities, not the cell. Nor does a reported resolvability
+angle earn a field: it would change no decision about the cell, and
+`RefinementResult.data_support` already carries the overlap-corrected observation count. So the
+skill gets one paragraph telling an agent not to cut for the cell, citing McCusker and
+cot θ, and nothing else lands. The intuition behind Yue's question is right about the
+intensities: past the resolvability point they are indeterminate. But the cell reads peak
+positions, and an unresolved group still has one.
+
+*Generality* (the `generality-review` agent's report on the skill paragraph, pasted with file paths shortened;
+the paragraph was then rescoped to the final fit, "no program" became "no surveyed program",
+and the parenthetical measurement was dropped under the 2026-11-30 ruling that the skill gives
+directions, not evidence. The PbSO₄ reference now sits in the probe's `REFERENCE`.)
+
+**Holds.** The case for the advice is stronger. It rests on sources outside rietx's own runs: the Bragg-law physics, McCusker et al. (1999), and a survey of four programs that all fit to the data's limits. The measurement checks out against the raw output. Three phrases overclaim, and the paragraph has no carve-out for the start-low-and-widen practice. The cited paper itself suggests that practice.
+
+| Question | Author's answer (where) | What I found | Verdict |
+|---|---|---|---|
+| 1. What it decides that the caller did not ask for | The skill "tells an agent not to [cut], and nothing in the package changes" (handover "2026-12-04 (9th session)", opening paragraph). | It steers an agent driving rietx: keep the Pawley fit's full 2θ range rather than truncate it where reflections start to overlap. When a cut moves the cell, report both fits instead of choosing one. No default, code or field changes. I checked the diff: only `judging.md` and `docs/practice.md` change. | Clear |
+| 2. Which kind of ambiguity (Rule 1) | No `ambiguity` field, because a skill row has no audit row. The handover argues kind 1: "a cut could act unasked only if every competent refiner would cut at one computed point. They would not" (§ "Range cut: no rule"). | Kind 1 is the right reading for "do not cut for the cell": the physics and practice settle it. The closing "report both fits" is kind 3 (report and stop). That is a reasonable fallback for a cut made for another reason. | Agrees |
+| 3. Case against | none given. The handover names no dissenter. | Four sources come close. Each is about converging or getting a profile first, not about the final cell. (a) McCusker et al., the paper the paragraph cites, as the survey reports it: a Le Bail fit "on low-angle data alone 'may help' a difficult cell refinement". (b) FullProf "progressively increase the angular domain", and RIETAN-FP §11.1 widens step by step. (c) Yue's ruling of 2026-11-30: "a common practice is to limit the angular range to get a good profile with pawley … before fixing the profile for the full range" (WP § Decisions). It was dropped "for now" on 2026-12-02, not forbidden. (d) GSAS-II defaults the Pawley d_min to 1.0 Å. I confirmed this in the 5.8.4 source: `GSASIIobj.py:194` and `GSASIIphsGUI.py:1643`, raised to the data's own d_min at `:2353` and `:12411`. With Cu Kα that ends the Pawley reflection list near 100.8° 2θ unless the user lowers it. That default is a truncation, but not one made for the cell. One case is untested: a high-angle profile misfit. The synthetic patterns use the fit's own profile ("Gotchas"). The paragraph's heading is unscoped, so an agent could read it as forbidding (a)–(c). | Real but narrow. It argues for a scope sentence, not against the rule |
+| 4. Case for | "McCusker et al. (1999) ask for the widest useful range, GSAS-II and TOPAS fit to the data's limits, and the measurement shows a cut costing accuracy on every family with overlap" (handover). Full-range error over esd is "0.58-1.07 … in every family. So the full-range esds are honest" (handover). | Strong. Δd/d = cot θ·Δθ is Bragg's law differentiated, with the sign dropped. On the full range the overlap costs the cell nothing measurable, so a cut protects nothing. The cut does cost precision. I recomputed triclinic from `range_syn_triclinic.jsonl`: error 6.32 → 15.36 ppm, which matches the 6.3 → 15.4 quoted. Note that the cut fit's error over its own esd is about the same, an rms of about 1.07 in both. So a cut makes the cell less precise, with an esd that says so, not biased. "Error 1.5-2.6 times larger" is true, but read alone it suggests bias. | Strong |
+| 5. Tier and source | McCusker et al. 1999; the programs: GSAS-II "checked (source and help)", TOPAS, FullProf and RIETAN-FP "checked (manual)" (new survey table). | This is practice with outside sources, the tier-2 analogue. I confirmed GSAS-II's default in the source. I could not open the TOPAS, FullProf or RIETAN-FP manuals or McCusker; the paper corpus is local to the maintainer. BGMN, MAUD and EasyDiffraction are not surveyed. Pawley (1981) is "not held". | Supported for 4 of the 7 programs |
+| 6. Families and reference | "development data throughout … the synthetic generator rietx's own"; four synthetic crystal families where the cut fired; PbSO₄ "against GSAS-II's joint neutron and X-ray cell … a model's answer" (handover). | Synthetic: one generator, one instrument and profile, no misfit. The cases differ only in symmetry, which is the one thing overlap depends on. Measured against the generating cell, they show the method's error. Counted by laboratory, instrument and material, that is one family. Real: one pattern, PbSO₄. FAP only had the fixed-limit sweep, since the computed cut does not fire on it. PbSO₄'s reference is a fit under another protocol (joint neutron and X-ray), so by Rule 2 it measures only drift. Its absolute ppm figures cannot be reproduced from the committed probe: `range_cut.py`'s `REFERENCE` has no `pbso4` entry, and the raw rows carry `"err": {}`. All of it is development data, and the WP says so. | Thin, but supplementary: the rule rests on the outside sources |
+| 7. What says it fired | n/a, a skill row with no package action. | The agent's report of both fits is the only record. That fits a skill row. | n/a |
+| Rule 4 skill-row test | The skill paragraph cites McCusker et al. 1999 and cot θ. | It passes on McCusker, the physics and the survey. The parenthetical measurement is rietx's own run, which Rule 3 says cannot carry a skill rule. Here it does not have to. It does conflict with Yue's ruling of 2026-11-30, "the skill gives directions, not supporting evidence" (WP § Decisions). Yue's later ruling suggests cutting the parenthetical and leaving the numbers in the WP. | Passes; the parenthetical is disputable |
+| Is "no program cuts a fit for its cell" supported? | The survey concludes: "No written rule places a cut by how many reflections are resolved". | Supported for GSAS-II, TOPAS, FullProf and RIETAN-FP, plus the literature rows. "No program" reaches beyond them: three of the seven programs were not surveyed. GSAS-II's 1.0 Å default is a truncation by default. The survey states it accurately, so it is not a counterexample to "for its cell". "TOPAS drops … only before structure solution": the survey supports the drop (§24.1.3). The word "only" rests on §20.2 saying nothing. | Supported, with "no program" overreaching to 4 of 7 |
+| Do the numbers match? | "1.5-2.6 times larger … hexagonal to triclinic"; "PbSO₄'s cell 3.8 esd further from GSAS-II's" (skill). | The ratios are hexagonal 1.52, orthorhombic 1.67, monoclinic 2.62 and triclinic 2.44. PbSO₄: the cut-minus-full shifts are −77, −56 and −78 ppm. In the full fit's esds that is 3.5, 2.4 and 3.8. So "3.8" is the largest of three axes. "Hexagonal to triclinic" spans seven families, but the cut fired on four. | Match the WP and raw output; "3.8" and "hexagonal to triclinic" are selective |
+
+Evidence that would change the verdict: McCusker et al.'s text read in context recommending a low-angle-only fit as the final cell, not as a route to convergence, would make this weak. A real pattern where a resolvability cut leaves the cell closer to a certified value would make it fail. Neither is on disk.
+
+*Gotchas.* The synthetic profile is the fit's own, so the synthetic rows show the method's
+error with no profile misfit. The pull on real data with misfit can be larger, as
+pseudo-symmetric NAC shows. Removing the overlap rows makes that case honest but slow; the 8th
+session's field still names what happened. The census rule is sensitive to noise near its threshold (the hexagonal cut moved
+7° between seeds). λ = 0 on pseudo-symmetric NAC took 458-464 s over two runs, ending on
+`STAGE_MAX_ITER`; budget for it.
+
+*Review* (`/code-review high --fix origin/wp2062-nac-beta..HEAD`). Fixed in its own commit:
+the pseudo-symmetric split rows were missing from the entry; option C quoted the both-weights
+run's time instead of its own; the probe wrote the full-range weight-1 row twice per case
+(the table now drops the duplicate); the census now walks each phase's own reflection slice
+and the profile's TCH width; the table gained the `pair` section that reproduces the paired
+shifts; two maxima were rounded the wrong way (0.59 and 0.26); times are ranges led by
+evaluation counts; the sign of Δd/d = −cot θ·Δθ; three paper sources relabelled from
+"manual". Its third finding changed the recommendation: under option C the pseudo-symmetric
+cell keeps the weight-1 distortion, which met the brief's own flip condition, so the lean
+moved from C to D. No fast or full suite ran: the branch changes no package code, so no
+counted number can move. `tests/test_docs_consistency.py`, `tests/test_skill.py` and
+`tests/test_skill_cli.py`: 262 passed, 1 skipped (`[dev]`, darwin/arm64).
+
+*Settled by Claude.*
+- No range-cut rule, field or reported angle; one skill paragraph. Under Rule 1's first kind,
+  on the physics (cot θ), McCusker et al. (1999) and the four surveyed programs, measured on
+  seven families. The generality review rated the paragraph `holds`. The alternative was a
+  reported resolvability angle on the result, which would be a new output field for Yue.
+- The skill paragraph carries no measurement, under Yue's 2026-11-30 ruling that the skill
+  gives directions, not evidence. The alternative was a `(Measured: WP-2062 …)` clause, as
+  other reference rows carry.
+
+*Next*, in order:
+1. Yue's ruling on the overlap weight (the refreshed brief below). A ruling for any option
+   but "keep" is a small code change plus re-pinned goldens, each moved pin held to Rule 2's
+   test.
+2. The 8th session's field (the cell's lattice-symmetry reading), its name and seat to Yue.
+3. The rename (decision 3: the public names Le Bail gave the structure-free path, renamed
+   once for Pawley), unchanged.
+
+**Decision for Yue: the overlap weight (refreshes the 7th session's brief).**
+
+*The decision.* What weight the equal-split restraint on overlapped reflections carries in
+every Pawley fit, and whether the off-data ridge keeps its own. It comes to you because it
+changes a default for every structure-free fit rietx runs.
+
+*Why it matters.* In a Pawley fit each reflection's intensity is a parameter. Where two
+reflections sit within half a FWHM, the data fix their sum but barely their split. rietx adds
+a soft row per group pulling the split toward equal F². One weight, λ, scales those rows and
+also a ridge that pulls toward zero the intensities of reflections centred past the scan's
+end. Without the ridge those ran to 1e12 in WP-1459. The overlap rows leak into the cell:
+the split moves the peak envelope, and the cell follows. A user of the default fit sees a
+cell about a fifth of an esd off in a monoclinic or triclinic cell, up to 0.6 esd in one
+seed, and nothing in higher symmetry. On a pseudo-symmetric cell, such as NAC's cubic cell
+read as monoclinic, the user sees β reported 12-15 esd from 90° with no warning, where the
+data cannot determine it. Importance: moderate. The ordinary shift is under the esd, but the
+pseudo-symmetric case is a confident wrong number, and such cells reach Pawley unasked through
+the indexer's shortlist.
+
+*Aim.* A cell that the data alone set, which is your 2026-12-04 statement that any pull
+against the cell is detrimental, for anyone who clicks Adopt, types a cell or validates an
+indexing candidate.
+
+*Options.* Dropped: weights of 10 and above (7th session: 0.76 esd and up), and λ = 0 for
+both jobs, which lets off-data intensities reach 1e4 times the median.
+- *A. Keep 1 for both.* Nothing changes. The pull stays: 0.21-0.24 esd mean in monoclinic and
+  triclinic, 0.12 in orthorhombic. Measured.
+- *B. 0.1 for both* (the 7th session's lean). The pull falls to 0.04-0.06 esd mean (0.21
+  largest). Off-data intensities reach 1.2e3 times the median, against 213. These are flagged
+  `PAWLEY_OFF_DATA_RIDGED` and never used. Measured. Pins with an overlap group move
+  slightly; not run.
+- *C. Split them: the overlap rows at 0.01, the ridge kept at 1.* On ordinary cells the pull
+  falls to 0.014 esd mean (0.04 largest), nearly the unrestrained fit's. The ridge bounds
+  off-data intensities as now, within a factor of 3.3. An unresolved split keeps a finite
+  esd, about ten times its group's intensity. On the pseudo-symmetric cell it changes
+  nothing: β 90.0648(55), 11.9 esd from 90°, silent, in 158 evaluations. It adds one tier-3
+  constant to the audit table (a number rietx chose, with no outside source). Measured,
+  except the goldens.
+- *D. Split them, overlap rows at 0, the ridge kept at 1.* What TOPAS and MAUD do. The cell
+  is the unrestrained fit's within 0.03 esd. The ridge bounds off-data intensities within a
+  factor of 3.3 of now. On ordinary cells the evaluation counts match weight 1's within
+  about 20 %. On the pseudo-symmetric cell β lands 90.0053(791), 0.07 esd from 90°, with
+  `FLAT_DIRECTION` and `HIGH_CORRELATION`. That cell cost 1497 evaluations against 131, about
+  460 s over two runs, and a stage stopped at its iteration cap. Such a cell is a routine
+  member of an indexing shortlist (WP-2011, the indexer's validation fits), so the time lands
+  on the indexer. Whether `PAWLEY_OVERLAP_UNRESOLVED` still names a split whose esd is
+  unmeasured is not checked. Measured, except the goldens.
+
+*Practice.* From `docs/practice.md` § Accidental overlaps during extraction (2026-11-27), not
+re-checked: TOPAS and MAUD restrain nothing, GSAS-II ties only pairs within 1e-4 in d in its
+three lowest Laue classes, and RIETAN-FP's equipartition is an optional hybrid step. Pawley
+(1981) introduced soft "slack constraints", known here only through Le Bail (2005). No
+surveyed program has an off-data ridge. GSAS-II's help says not to refine reflections outside
+the limits. So practice is D for the overlap. The ridge has no counterpart in practice, and
+D keeps it.
+
+*Recommendation.* D, a lean. The crux is whether any overlap weight lets a cell the data
+cannot determine look determined. It does: on the pseudo-symmetric cell every weight tried,
+down to 0.01, reports β 12-15 esd from 90° with no reliable warning, and only weight 0 says
+the direction is flat. C loses there, since its gain over D is speed on exactly that cell,
+bought by reporting the wrong certainty. A and B lose on the same case and on the ordinary
+pull. The cost of D is time on pseudo-symmetric cells, about ten times the evaluations. What
+would flip it: the indexer's validation running too slowly on such shortlist members, which
+would favour C together with the 8th session's lattice-symmetry field; or a real pattern
+where the overlap rows at 0 fail to converge.
+
+### 2026-12-04 (8th session) — why restrained Pawley distorts a pseudo-symmetric cell
+
+The 7th session found that NAC's cubic cell, described as monoclinic, lands β 0.065° from
+90° at 14.6 esd under the default Pawley fit, with no warning. The mechanism is now measured.
+Describing the cubic cell as monoclinic turns each cubic peak into several monoclinic
+reflections that coincide exactly at β = 90° and a = c, each with its own intensity
+parameter. At that point the pattern cannot tell how a peak's intensity is shared among them.
+Any distortion separates them and hands the fit those shares as free parameters, so the fit
+gains from distorting even where there is nothing to find. On data the cubic model fits
+exactly, noise alone gives two mirror minima at β = 90 ± 0.0028°, each reported at 5-8 esd.
+On the real pattern the spare reflections also fit the profile misfit and the CaF₂ impurity,
+and the distortion grows to 0.065°. Le Bail escapes because its intensities are not
+least-squares parameters. No code changed. Under Yue's standing ruling nothing new fires;
+a field carrying the cell's lattice-symmetry reading is the next session's work. PR #2015.
+
+*Done.* The probe `docs/wp/2062-probe/pseudo_cell.py` (ten commands, each named beside its reading below;
+it reuses `tier3_constants.py`'s cases and variant patch), the practice survey in
+`docs/practice.md` § A cell more symmetric than its space group, and this entry. The task stays
+open: its first half (the mechanism) is answered, and its second (what fires) is settled
+as a field still to build.
+
+*Measured* (`[dev]`, darwin/arm64, a machine shared with other runners; every fit is the GUI
+Adopt's Pawley fit unless named; "esd from 90" is (β − 90°)/esd(β)). The cubic Pawley fit has
+52 intensity columns and the monoclinic description 1328.
+- *Noise alone makes the distortion* (the `synthetic`, `starts`, `noise` and `hold` commands).
+  The data are the cubic Pawley fit's own curve plus Gaussian noise at the data's σ, so the
+  cubic model is exact. Seeds 1-3 land β 90.0028(5), 90.0036(5) and 90.0029(6): +5.1, +8.2
+  and +5.1 esd from 90, with a − c at ±5 to ±7.5 times the larger of the two esds (not
+  σ(a − c), which needs their covariance). Starts at 90.010 and 90.030 land the
+  same 90.0028(5); a start at 90.000 lands the mirror, 89.9974(5), −4.8 esd. With no noise,
+  the fit from 90.010 returns β 90.000000 and a = b = c to 1e-6 Å, and `FLAT_DIRECTION`
+  fires. At 0.1 σ of noise it lands 89.99933(21), −3.3 esd. The distortion shrinks with the
+  noise, but its significance stays at 3-8 esd. The χ² profile agrees: holding β at 90.000
+  costs Δχ² ≈ 15.7 against the free fit (χ²_red 1.04623 over N − P ≈ 20 661 against 1.04552
+  over 20 660, the held fit refining one parameter fewer), a likelihood-ratio reading of about
+  4.0 σ for a parameter whose truth is 90. Le Bail on the
+  same three data sets lands 0.07-1.05 esd from 90, with `FLAT_DIRECTION` and
+  `HIGH_CORRELATION` firing.
+- *The restraint makes that minimum look sharp* (`lam`). With the overlap restraint at weight
+  1e-4 (groups kept), synthetic seed 1 lands 90.0115(53): an esd ten times wider, 2.2 esd from
+  90. On the real pattern the weight does not matter: 0.1, 1 and 10 land 12.6-18.7 esd (7th
+  session).
+- *On the real pattern the spare reflections fit real misfit* (`multiplets`, `caf2`). At β
+  90.065° the 50 allowed cubic multiplets in range are split across a median 3.8 FWHM (largest
+  5.3); 48 of them span more than one FWHM. The intensity centroid of every multiplet stays on
+  the cubic fit's drawn position (weighted mean −0.008 FWHM, largest 0.31). The largest member carries a median 57 % of
+  its multiplet, and several carry 99 %. So the fitted cell does not resolve split peaks. It
+  parks one member on each observed peak and uses the others on tails and shoulders. The cubic
+  fit's χ²_red is 26.2 and the distorted fit's 24.5. With CaF₂ added as a second Pawley phase,
+  β lands 90.049(9), 5.3 esd, and a − c 3.3 times the larger esd; nothing at warning level fires.
+- *The stage order finds the deeper minimum; it does not make it* (`stages`, `warm`). The
+  cell stage runs at the seeded widths (U = V = Y = 0, against the cubic fit's U 0.0011 and
+  Y 0.0052). A plan cut after the cell stage lands β 90.0653(46), +14.2 esd, and the whole
+  plan keeps it. The cut plan converges that stage at 1e-9, where the whole plan runs it at
+  1e-6, so this reads the minimum the cell stage reaches, not the whole plan's state at its
+  end. Started
+  from the cubic fit's converged instrument, the fit lands 90.0105(33), +3.2 esd, from β
+  90.003, and 89.9891(35), −3.1 esd, from 90.000, with `HIGH_CORRELATION` (and
+  `FLAT_DIRECTION` from 90.000). Those two end at χ²_red 25.18 and 25.13, above the cold fit's
+  24.50, so the cold fit's 0.065° is the deeper minimum on this pattern.
+- *A lattice-symmetry screen's angular arm separates the cases* (`screen`, on fitted cells
+  from the 7th session's `fit_*.jsonl`). `indexing.reduce.bravais_screen` has two arms. Its
+  gemmi arm, at its tightest angular tolerance (0.5°), calls the distorted NAC cell cubic. It
+  returns the declared system for FAP, PbSO₄, corundum, zircon, the synthetic P2₁/c, fluorite
+  and cubic NAC, and for two real monoclinic cells near 90° held in `tests/data/`
+  (bethanechol, β 93.84°; perhydropyrene, β 92.02°). At its loosest tolerance (3°) it calls
+  perhydropyrene orthorhombic. Its spglib arm, a length tolerance at the default cell esd of
+  1e-3 Å, calls the distorted NAC cell monoclinic at 1 and 3 esd and orthorhombic at 10. So
+  the screen's own verdict (`BravaisScreen.system`, the more conservative arm) is monoclinic,
+  and only the gemmi arm's 0.5° reading (or `system_loosest`) fires there.
+- Not explained: Le Bail started from the cubic Pawley fit's instrument lands χ²_red 224
+  (Rwp 0.39), where the cubic cell's cold Le Bail fit lands 29.5. Recorded here for whoever next fits Le Bail from a warm
+  instrument; it does not bear on the mechanism.
+
+*Review* (`/code-review high --fix b992c3202..HEAD`). Fixed, all in the second commit: the
+screen bullet named only the gemmi arm's reading while the screen's own verdict stays
+monoclinic on NAC; the multiplet centroid used a hand-built cubic position (now the cubic
+fit's drawn one, which moved the largest centroid from 0.26 to 0.31 FWHM); the held-β Δχ² used
+one N − P (14.5 became 15.7); a − c is over the larger esd and is now labelled so; the cut plan
+converges its last stage at 1e-9, now stated; the screen reading gained a command. It also
+found that the brief cited the wrong ruling, which turned the decision into the settled plan
+below. No fast or full suite ran: the branch changes no package code, so no counted number can
+move. `tests/test_docs_consistency.py` passed (62 passed, 1 skipped).
+
+*Gotchas.* χ² comparisons on this cell rank minima of one landscape. They are evidence about
+the mechanism, never about a correction (Rules 1 and 4). The held-β fits on the real pattern
+landed in different minima from the free fits (β held at 90.065 gave χ²_red 26.16 against the
+free fit's 24.50 at the same β), so they are not a profile and are left out above.
+
+*Bearing on decision 1 of the 7th session (the overlap weight).* One argument for 0.1 was that
+the pseudo-symmetric fit warns at 0.1 and is silent at 1. The warning at 0.1 is
+`FLAT_DIRECTION` or `HIGH_CORRELATION`, which fire on some starts and not others here, and the
+distortion at 0.1 is still 12.6 esd. Neither weight fixes the case, so it should not weigh in
+that decision.
+
+*What should fire: settled, not brought.* A warning here would be a thresholded verdict over
+a fit result. That is Yue's 2026-11-16 trigger (`docs/rulings.md` § Triggers), whose standing
+expectation is a field the caller reads; making such a verdict a field is not brought. So
+nothing new fires. The plan for the next session is a field on the structure-free fit's
+answer carrying the refined cell's lattice-symmetry reading: the higher lattice the screen's
+gemmi arm finds at each tolerance of its existing sweep, and the departure from it (β − 90° in
+degrees, the length differences in Å). No new threshold is applied; the caller decides. An
+agent learns to compare against a fit of the higher lattice through a skill row, whose source
+outside rietx's runs is the single-crystal missed-symmetry check and Davies' statistics
+(§ Practice below). Two things then come to Yue at implementation: the field's name (an
+invented API name), and where it sits (on `RefinementResult` it changes the stored format; on
+the report it does not). The GUI's display of it is a visual question for him too.
+
+The warning options were measured before the ruling was found, and stay here in case Yue wants
+a warning beyond the field. The gemmi arm at 0.5° fires on the distorted NAC cell and is
+silent on the nine genuine cells above. At 3° it also fires on perhydropyrene, a real
+monoclinic cell at β 92°. The screen's own verdict (`BravaisScreen.system`) would not fire on
+NAC, since its spglib arm calls the cell monoclinic. `reduce.BRAVAIS_OBLIQUITIES` is still
+unaudited (`_audit.UNAUDITED_BASELINE`), so a warning built on it would need its row tiered
+first. Dropped outright: refitting the higher-symmetry cell and ranking the two, since nothing
+can rank them (noise alone favours the distortion, and an Rwp comparison is barred); and
+changing the stage order, which moves every Pawley fit's pinned numbers and still lands ±3
+esd here.
+
+*Practice.* In single-crystal work, a check for missed symmetry on a refined cell is
+established: PLATON's ADDSYM (after Le Page's MISSYM) runs inside checkCIF and raises an alert
+(recall; neither paper is held here). For powders, GSAS-II offers a supergroup search through
+the Bilbao server's PSEUDO program (Capillas et al. 2011, *Z. Kristallogr.* 226, 186) as a
+menu action, never after a fit (checked: `GSASIIphsGUI.OnSuperSearch`, GSAS-II 5.8.4).
+Indexing programs search the highest symmetry first (recall). I know of no warning in TOPAS
+or FullProf after a Pawley or Le Bail fit (recall, not checked). The statistics are Davies
+(1987, *Biometrika* 74, 33-43), which extends Davies (1977, *Biometrika* 64, 247). When a
+nuisance parameter enters the model only under the alternative, "traditional large sample
+theory is not applicable" (1987, p. 34), and a test that ignores the scan over that parameter
+overstates significance. In the paper's two-phase regression simulation, such a "naive test"
+rejected a true null in 20.8 % of 1000 samples at a nominal 5 % (Table 2, p. 40; the scan's
+text layer, not cropped). The paper treats significance tests, not esds; that the esd is
+overstated too is this WP's measurement, not the paper's claim. *(Corrected 2026-12-04, 10th
+session: the 1987 paper is held and read; the 1977 paper is not held.)* Pawley (1981) is read
+in the 10th session's entry. A field departs from no surveyed powder program, since none acts
+after the fit.
+
+*Next*, in order:
+1. Yue's rulings on the 7th session's two items (the overlap weight and width).
+2. The field above: bring its name and its seat to Yue with the design, then build it with
+   its help entry and skill row, and measure that it moves no pinned number.
+3. The rename (decision 3), unchanged.
 
 ### 2026-12-04 (7th session) — the three tier-3 Pawley constants re-measured where users now reach them
 

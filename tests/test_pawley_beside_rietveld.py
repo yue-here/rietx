@@ -152,10 +152,10 @@ def test_a_phase_written_before_the_field_reads_as_structure():
 
 
 def test_a_joint_fit_refuses_a_pawley_phase_beside_rietveld_ones():
-    from rietx.multi import MultiHistogramRefinement
+    from rietx.joint import JointRefinement
 
     s, ins = _models()
-    joint = MultiHistogramRefinement(s, [ins, ins.model_copy(deep=True)])
+    joint = JointRefinement(s, [ins, ins.model_copy(deep=True)])
     with pytest.raises(NotImplementedError, match="joint fit"):
         joint.fit([_pattern(), _pattern(2)], mode="rietveld")
 

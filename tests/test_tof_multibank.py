@@ -2,7 +2,7 @@
 
 A time-of-flight experiment is several detector banks of one sample, each with
 its own DIFC/TZERO, angle, resolution and channel width, and one structure.
-This file is the rung where :class:`~rietx.multi.MultiHistogramRefinement`
+This file is the rung where :class:`~rietx.joint.JointRefinement`
 takes that list.
 
 **Every fixture is synthetic and written here.**  No line of any real
@@ -10,7 +10,7 @@ instrument file enters this repository: the banks below are a plausible 90°
 and 150° pair with round constants, and each pattern is generated from the
 model it is then refined against, with Poisson noise.
 
-The constant-wavelength joint path is pinned by ``tests/test_multi_histogram*``
+The constant-wavelength joint path is pinned by ``tests/test_multi_pattern*``
 (unchanged here) and by
 :func:`test_a_constant_wavelength_joint_fit_compiles_the_same_objects`.
 """
@@ -31,7 +31,7 @@ from rietx.schemas.structure import Atom, Cell, Phase, Structure
 pytestmark = pytest.mark.xdist_group("tof_multibank")
 
 # ----------------------------------------------------------------------
-# the two synthetic banks and a constant-wavelength histogram
+# the two synthetic banks and a constant-wavelength pattern
 # ----------------------------------------------------------------------
 #: The generating cell: silicon's, near enough to be recognisable, and compared
 #: against no certificate here.
@@ -127,7 +127,7 @@ def tof_pattern(ins: rx.Instrument, grid: tuple[float, float, float], *,
 def cw_pattern(ins: rx.Instrument, *, seed: int, lo: float = 15.0,
                hi: float = 120.0, step: float = 0.02, scale: float = 0.05,
                background=(40.0, -5.0)) -> PatternData:
-    """The constant-wavelength histogram of the same specimen (small scale,
+    """The constant-wavelength pattern of the same specimen (small scale,
     so the generating and fitted compiles' one-channel window difference stays
     under one σ)."""
     from rietx.model.forward import compile_model
@@ -185,7 +185,7 @@ def patterns() -> list[PatternData]:
 @pytest.fixture(scope="module")
 def two_bank_fit(patterns):
     """Two synthetic banks of one Si cell, refined jointly."""
-    ref = rx.MultiHistogramRefinement(
+    ref = rx.JointRefinement(
         started_structure(),
         [started_bank(**BANK_90), started_bank(**BANK_150)])
     return ref, ref.fit(patterns[:2], plan=joint_plan(), telemetry=False)
@@ -211,7 +211,7 @@ def test_two_banks_refine_one_cell_better_than_either_alone(two_bank_fit,
     """The positive arm.  Two banks are two measurements of one quantity, so
     the joint esd beats both, by the amount two independent measurements
     combine by: the check that says the residual is stacked rather than that
-    one histogram won."""
+    one pattern won."""
     _ref, result = two_bank_fit
     assert result.status == "converged"
     a = result.parameter("phases.0.cell.a")
@@ -228,9 +228,9 @@ def test_each_bank_keeps_its_own_calibration(two_bank_fit):
     numbers sharing one column could not do."""
     _ref, result = two_bank_fit
     for h, gen in enumerate((BANK_90, BANK_150)):
-        row = result.parameter(f"hist.{h}.instrument.source.tzero")
+        row = result.parameter(f"pattern.{h}.instrument.source.tzero")
         assert abs(row.value - gen["tzero"]) < 1.0, (h, row.value)
-    shared = {r.path for r in result.parameters if not r.path.startswith("hist.")}
+    shared = {r.path for r in result.parameters if not r.path.startswith("pattern.")}
     assert not any(".source." in p or ".background." in p or p.endswith(".scale")
                    for p in shared), sorted(shared)
 
@@ -271,7 +271,7 @@ def test_a_profile_term_can_be_constrained_equal_across_banks():
     own = MultiParameterTable(started_structure(), banks)
     own.set_vary(paths, True)
     assert sorted(p for p in own.free_paths if "profile_tof" in p) == sorted(
-        f"hist.{h}.{p}" for h in (0, 1) for p in paths)
+        f"pattern.{h}.{p}" for h in (0, 1) for p in paths)
 
 
 def test_absorption_is_held_and_one_coefficient_across_banks():
@@ -280,7 +280,7 @@ def test_absorption_is_held_and_one_coefficient_across_banks():
     same for two banks of one capillary, each applying it at its own angle."""
     banks = [bank(**BANK_90, capillary_radius_mm=3.0),
              bank(**BANK_150, capillary_radius_mm=3.0)]
-    ref = rx.MultiHistogramRefinement(silicon(), banks)
+    ref = rx.JointRefinement(silicon(), banks)
     for table in ref.mtable.tables:
         assert not any("mu_r" in e.path or "absorption" in e.path
                        for e in table.entries if e.vary or not e.locked)
@@ -290,29 +290,29 @@ def test_absorption_is_held_and_one_coefficient_across_banks():
     assert mus[0] == mus[1]
 
 
-def test_a_bank_histogram_carries_microseconds_and_never_two_theta(two_bank_fit):
+def test_a_bank_pattern_carries_microseconds_and_never_two_theta(two_bank_fit):
     """The T-1 fence at the one member that could break it on this path."""
     _ref, result = two_bank_fit
     for h in range(2):
-        hist = result.histograms[h]
+        hist = result.patterns[h]
         assert hist.axis == "tof"
         assert hist.two_theta is None
         assert hist.tof is not None and len(hist.tof) == len(hist.y_obs)
         assert min(hist.tof) > 1000.0        # microseconds, not degrees
-        view = result.for_histogram(h)
+        view = result.for_pattern(h)
         assert view.axis == "tof" and view.two_theta is None
         assert view.tof == hist.tof
     assert result.axis == "tof"
     assert result.two_theta is None
-    assert result.tof == result.histograms[0].tof
+    assert result.tof == result.patterns[0].tof
 
 
 def test_the_ticks_of_a_bank_come_from_its_own_calibration(two_bank_fit):
     """Two banks of one cell put one reflection at two flight times."""
     _ref, result = two_bank_fit
-    ticks = [sorted(result.histograms[h].ticks["Si"]) for h in range(2)]
+    ticks = [sorted(result.patterns[h].ticks["Si"]) for h in range(2)]
     assert ticks[0] and ticks[1] and ticks[0] != ticks[1]
-    for h, hist in enumerate(result.histograms):
+    for h, hist in enumerate(result.patterns):
         lo, hi = min(hist.tof), max(hist.tof)
         assert sum(lo <= t <= hi for t in ticks[h]) > 5, h
     assert max(ticks[1]) > max(ticks[0])      # the larger DIFC
@@ -320,11 +320,11 @@ def test_the_ticks_of_a_bank_come_from_its_own_calibration(two_bank_fit):
 
 def test_each_bank_reports_its_own_rwp_and_its_own_channel_width(two_bank_fit):
     """A pooled Rwp would hide a badly fitting bank, and the statements a bank
-    owes (its channel width) are per histogram."""
+    owes (its channel width) are per pattern."""
     _ref, result = two_bank_fit
-    rwps = [h.statistics.rwp for h in result.histograms]
+    rwps = [h.statistics.rwp for h in result.patterns]
     assert len(set(rwps)) == 2
-    for hist in result.histograms:
+    for hist in result.patterns:
         assert hist.statistics.chi2 < 1.3
         codes = {d.code for d in hist.diagnostics}
         assert "TOF_CHANNEL_WIDTH_APPLIED" in codes
@@ -340,21 +340,21 @@ def test_a_joint_fit_report_builds_per_bank(two_bank_fit):
 # ----------------------------------------------------------------------
 # 2. negative controls
 # ----------------------------------------------------------------------
-def test_a_crossed_pair_is_refused_naming_its_histogram(patterns):
+def test_a_crossed_pair_is_refused_naming_its_pattern(patterns):
     banks = [started_bank(**BANK_90), started_bank(**BANK_150)]
-    ref = rx.MultiHistogramRefinement(started_structure(), banks)
+    ref = rx.JointRefinement(started_structure(), banks)
     with pytest.raises(ValueError) as exc:
         ref.fit([patterns[0], patterns[2]])          # a 2θ scan on a bank
     message = str(exc.value)
-    assert message.startswith("MultiHistogramRefinement.fit(), histogram 1 of 2")
+    assert message.startswith("JointRefinement.fit(), pattern 1 of 2")
     assert "neutron_tof bank" in message
 
-    mixed = rx.MultiHistogramRefinement(
+    mixed = rx.JointRefinement(
         started_structure(), [started_bank(**BANK_90), cw_instrument()])
     with pytest.raises(ValueError) as exc:
         mixed.fit([patterns[0], patterns[1]])        # a bank on a CW source
     message = str(exc.value)
-    assert message.startswith("MultiHistogramRefinement.fit(), histogram 1 of 2")
+    assert message.startswith("JointRefinement.fit(), pattern 1 of 2")
     assert "time of flight in microseconds" in message
 
 
@@ -362,31 +362,31 @@ def test_a_bank_with_no_esd_column_is_refused_in_a_joint_fit(patterns):
     """Unit inter-bank weights make σ the balance between banks, so a bank
     without one is refused by name, unless the caller states the weights."""
     bare = tof_pattern(bank(**BANK_150), GRID_150, seed=2, sigma=False)
-    ref = rx.MultiHistogramRefinement(
+    ref = rx.JointRefinement(
         started_structure(), [started_bank(**BANK_90), started_bank(**BANK_150)])
-    with pytest.raises(ValueError, match=r"histogram 1 is a time-of-flight bank "
+    with pytest.raises(ValueError, match=r"pattern 1 is a time-of-flight bank "
                                          r"with no esd column"):
         ref.fit([patterns[0], bare], plan=joint_plan(), telemetry=False)
     # stating the balance is accepted, and recorded
     result = ref.fit([patterns[0], bare], plan=joint_plan(), weights=[1.0, 1.0],
                      telemetry=False)
-    assert result.provenance.notes["histogram_weights"]
+    assert result.provenance.notes["pattern_weights"]
 
 
-def test_a_declined_profile_is_refused_naming_its_histogram(patterns):
+def test_a_declined_profile_is_refused_naming_its_pattern(patterns):
     """An all-zero ``ProfileTOF`` has no peak shape: the compiler's refusal,
-    reached through the joint path with the histogram's address."""
+    reached through the joint path with the pattern's address."""
     flat = rx.Instrument.tof_neutron_bank(
         difc=BANK_150["difc"], tzero=BANK_150["tzero"],
         two_theta_bank_deg=BANK_150["two_theta"], profile=ProfileTOF())
     flat.background = BackgroundChebyshev(
         coefficients=[P(value=0.0) for _ in range(4)])
-    ref = rx.MultiHistogramRefinement(started_structure(),
+    ref = rx.JointRefinement(started_structure(),
                                       [started_bank(**BANK_90), flat])
     with pytest.raises(ValueError) as exc:
         ref.fit(patterns[:2], plan=joint_plan(), telemetry=False)
     message = str(exc.value)
-    assert message.startswith("MultiHistogramRefinement.fit(), histogram 1 of 2")
+    assert message.startswith("JointRefinement.fit(), pattern 1 of 2")
     assert "compile_tof_model" in message
     assert str(exc.value.__cause__) in message
 
@@ -394,14 +394,14 @@ def test_a_declined_profile_is_refused_naming_its_histogram(patterns):
 def test_le_bail_and_pawley_are_still_refused(patterns):
     """Le Bail by the joint fit's own door (WP-2104: no seam for its
     partition); Pawley, which a joint fit over 2θ scans now runs, by the
-    flight-time compiler, which states that refusal once, the histogram's
+    flight-time compiler, which states that refusal once, the pattern's
     address added."""
-    ref = rx.MultiHistogramRefinement(
+    ref = rx.JointRefinement(
         started_structure(),
         [started_bank(**BANK_90), started_bank(**BANK_150)])
     with pytest.raises(NotImplementedError, match="Le Bail's partition"):
         ref.fit(patterns[:2], mode="lebail")
-    with pytest.raises(ValueError, match=r"histogram 0 of 2: compile_tof_model\(\): "
+    with pytest.raises(ValueError, match=r"pattern 0 of 2: compile_tof_model\(\): "
                                          r"mode='pawley' is not implemented"):
         ref.fit(patterns[:2], mode="pawley", telemetry=False)
 
@@ -409,7 +409,7 @@ def test_le_bail_and_pawley_are_still_refused(patterns):
 def test_a_joint_fit_over_banks_is_a_legitimate_object():
     """The class no longer refuses a ``neutron_tof`` instrument at
     construction, and each bank registers its own calibration and profile."""
-    ref = rx.MultiHistogramRefinement(
+    ref = rx.JointRefinement(
         silicon(), [bank(**BANK_90), bank(**BANK_150)])
     assert [i.source.kind for i in ref.fitted_instruments] == \
         ["neutron_tof", "neutron_tof"]
@@ -476,11 +476,11 @@ def test_every_bank_difc_free_beside_a_free_cell_is_refused_by_name(offset_patte
     """The positive arm of the N − 1 rule: TOF = DIFC·d, so every DIFC free
     with the shared cell is an exactly flat direction, refused naming the
     count and the bank to hold (the highest-angle one)."""
-    ref = rx.MultiHistogramRefinement(
+    ref = rx.JointRefinement(
         started_structure(), [started_bank(**BANK_90), started_bank(**BANK_150)])
     with pytest.raises(ValueError, match=r"2 of 2 bank DIFCs are free beside a "
                                          r"free cell; hold one\..*Hold "
-                                         r"hist\.1\.instrument\.source\.difc"):
+                                         r"pattern\.1\.instrument\.source\.difc"):
         ref.fit(offset_patterns, plan=_position_plan(["instrument.source.difc"]),
                 telemetry=False)
 
@@ -491,14 +491,14 @@ def test_every_difc_free_against_a_held_cell_is_a_calibration_and_allowed(
     bank's DIFC is measurable, as the single-bank calibration is."""
     s = silicon()
     s.phases[0].scale.value = SCALE_START
-    ref = rx.MultiHistogramRefinement(
+    ref = rx.JointRefinement(
         s, [started_bank(**BANK_90), started_bank(**BANK_150)])
     plan = rx.RefinementPlan(stages=[
         rx.Stage("scale_bkg", ["phases.*.scale", "instrument.background.c*"]),
         rx.Stage("calibration", ["instrument.source.tzero",
                                  "instrument.source.difc"])])
     result = ref.fit(offset_patterns, plan=plan, telemetry=False)
-    d0 = result.parameter("hist.0.instrument.source.difc")
+    d0 = result.parameter("pattern.0.instrument.source.difc")
     assert d0.value / BANK_90["difc"] - 1.0 == pytest.approx(POSITION_OFFSET,
                                                              abs=5e-5)
 
@@ -507,21 +507,21 @@ def test_one_held_reference_bank_recovers_the_offset_and_the_cell(offset_pattern
     """N − 1 free: the 150° bank's DIFC held, the 90° bank's free.  The offset
     comes back as that bank's DIFC and the shared cell at the generating one,
     where holding both splits the offset into the cell."""
-    held = rx.MultiHistogramRefinement(
+    held = rx.JointRefinement(
         started_structure(), [started_bank(**BANK_90), started_bank(**BANK_150)]
     ).fit(offset_patterns, plan=_position_plan([]), telemetry=False)
     a_held = held.parameter("phases.0.cell.a")
     assert abs(a_held.value / A_GEN - 1.0) > 2e-4      # the offset leaks in
-    freed = rx.MultiHistogramRefinement(
+    freed = rx.JointRefinement(
         started_structure(), [started_bank(**BANK_90), started_bank(**BANK_150)]
-    ).fit(offset_patterns, plan=_position_plan(["hist.0.instrument.source.difc"]),
+    ).fit(offset_patterns, plan=_position_plan(["pattern.0.instrument.source.difc"]),
           telemetry=False)
     a = freed.parameter("phases.0.cell.a")
     assert abs(a.value - A_GEN) < 3.0 * a.stderr
-    d0 = freed.parameter("hist.0.instrument.source.difc")
+    d0 = freed.parameter("pattern.0.instrument.source.difc")
     assert d0.value / BANK_90["difc"] - 1.0 == pytest.approx(POSITION_OFFSET,
                                                              abs=2e-5)
-    assert all(h.statistics.chi2 < 1.3 for h in freed.histograms)
+    assert all(h.statistics.chi2 < 1.3 for h in freed.patterns)
 
 
 # ----------------------------------------------------------------------
@@ -537,7 +537,7 @@ def test_one_held_reference_bank_recovers_the_offset_and_the_cell(offset_pattern
 # | negative | the same with the Si cell freed               | refused, naming | the rule lost its teeth: the shared  |
 # |          |                                               | the count       | DIFC and both cells are one product  |
 # | apart    | per-run DIFCs; Si (held) only in run 0, CeO2  | refused, naming | the standard's pin leaked to a bank  |
-# |          | (free) only in run 1                          | hist.1's DIFC   | that shares no phase with it         |
+# |          | (free) only in run 1                          | pattern.1's DIFC   | that shares no phase with it         |
 #
 #: CeO2's generating cell, near ceria's, compared against nothing here.
 A_CEO2 = 5.4111
@@ -593,21 +593,21 @@ def standard_and_sample_runs() -> list[PatternData]:
             _run(_standard_and_sample(0.0, 6.0), seed=12)]
 
 
-def _anchor_refinement(*, shared_difc: bool = True) -> rx.MultiHistogramRefinement:
-    from rietx.params.multi import DIFC_PATH, SharingMap
+def _anchor_refinement(*, shared_difc: bool = True) -> rx.JointRefinement:
+    from rietx.params.multi import DIFC_PATH
 
     starts = [_standard_and_sample(SCALE_START, 0.0, ceo2_a=A_CEO2 * 1.002),
               _standard_and_sample(0.0, SCALE_START, ceo2_a=A_CEO2 * 1.002)]
-    return rx.MultiHistogramRefinement(
+    return rx.JointRefinement(
         starts, [bank(**BANK_90), bank(**BANK_90)],
-        sharing=SharingMap(shared=[DIFC_PATH]) if shared_difc else None)
+        declare=rx.Declaration(shared=[DIFC_PATH]) if shared_difc else None)
 
 
 def _anchor_plan(*, si_cell_free: bool = False,
                  difc: str = "instrument.source.difc") -> rx.RefinementPlan:
     cells = ["phases.1.cell.a"] + (["phases.0.cell.a"] if si_cell_free else [])
     return rx.RefinementPlan(stages=[
-        rx.Stage("scale_bkg", ["hist.0.phases.0.scale", "hist.1.phases.1.scale",
+        rx.Stage("scale_bkg", ["pattern.0.phases.0.scale", "pattern.1.phases.1.scale",
                                "instrument.background.c*"]),
         rx.Stage("calibration", [difc]),
         rx.Stage("cell", [*cells, difc]),
@@ -645,7 +645,7 @@ def test_a_standard_pins_only_the_banks_it_shares_a_phase_with(
     """Per-run DIFCs, Si only in run 0 and CeO2 only in run 1: run 0's DIFC is
     a calibration, but run 1's DIFC and the CeO2 cell are one product that no
     held cell reaches, so that DIFC alone is refused."""
-    with pytest.raises(ValueError, match=r"hist\.1\.instrument\.source\.difc is "
+    with pytest.raises(ValueError, match=r"pattern\.1\.instrument\.source\.difc is "
                                          r"free beside the free cell of CeO2"):
         _anchor_refinement(shared_difc=False).fit(
             standard_and_sample_runs,
@@ -674,11 +674,11 @@ def test_the_weight_shares_name_each_bank_and_each_shared_column(two_bank_fit):
 def test_the_cell_check_reads_the_offset_it_was_given(offset_patterns):
     """Both DIFCs held over a 90° bank offset by −1.5e-3: the one-step reading
     of that bank's d-scale against the 150° reference is the offset to 10 %."""
-    result = rx.MultiHistogramRefinement(
+    result = rx.JointRefinement(
         started_structure(), [started_bank(**BANK_90), started_bank(**BANK_150)]
     ).fit(offset_patterns, plan=_position_plan([]), telemetry=False)
     (cell,) = _codes(result)["BANK_CELL_INCONSISTENT"]
-    assert cell.where == ["hist.0.instrument.source.difc"]
+    assert cell.where == ["pattern.0.instrument.source.difc"]
     # screened by one Gauss-Newton step, then measured by a refit with the
     # bank's DIFC free, which is the number reported
     assert cell.value == pytest.approx(POSITION_OFFSET, rel=0.02)
@@ -687,14 +687,14 @@ def test_the_cell_check_reads_the_offset_it_was_given(offset_patterns):
 
 
 def test_leave_one_out_is_opt_in_and_names_the_compromise(offset_patterns):
-    ref = rx.MultiHistogramRefinement(
+    ref = rx.JointRefinement(
         started_structure(), [started_bank(**BANK_90), started_bank(**BANK_150)])
     plain = ref.fit(offset_patterns, plan=_position_plan([]), telemetry=False)
     assert "BANK_LEAVE_ONE_OUT" not in _codes(plain)
     result = ref.fit(offset_patterns, plan=_position_plan([]), telemetry=False,
                      leave_one_out=True)
     rows = _codes(result)["BANK_LEAVE_ONE_OUT"]
-    assert [d.where for d in rows] == [["hist.0"], ["hist.1"]]
+    assert [d.where for d in rows] == [["pattern.0"], ["pattern.1"]]
     # each bank alone reads a different cell, so dropping either moves it by
     # many joint esds
     assert all(d.value > 10.0 for d in rows)
@@ -713,7 +713,7 @@ def test_the_normalisation_factors_agree_when_the_scales_follow_difc_over_sin_th
     for scales, fires in (((12.0, 12.0 * ratio), False), ((12.0, 12.0), True)):
         pats = [tof_pattern(bank(**BANK_90), GRID_90, seed=1, scale=scales[0]),
                 tof_pattern(bank(**BANK_150), GRID_150, seed=2, scale=scales[1])]
-        result = rx.MultiHistogramRefinement(
+        result = rx.JointRefinement(
             started_structure(), [started_bank(**BANK_90), started_bank(**BANK_150)]
         ).fit(pats, plan=joint_plan(), telemetry=False)
         assert ("BANK_SCALE_INCONSISTENT" in _codes(result)) is fires, scales
@@ -724,8 +724,8 @@ def test_the_normalisation_factors_agree_when_the_scales_follow_difc_over_sin_th
 # ----------------------------------------------------------------------
 @pytest.fixture(scope="module")
 def mixed_fit(patterns):
-    """Two banks and a constant-wavelength histogram of the same structure."""
-    ref = rx.MultiHistogramRefinement(
+    """Two banks and a constant-wavelength pattern of the same structure."""
+    ref = rx.JointRefinement(
         started_structure(),
         [started_bank(**BANK_90), started_bank(**BANK_150), cw_instrument()])
     return ref, ref.fit(patterns, plan=joint_plan(cw=True), telemetry=False)
@@ -734,16 +734,16 @@ def mixed_fit(patterns):
 def test_a_mixed_list_shares_the_cell_and_keeps_both_axes(mixed_fit):
     _ref, result = mixed_fit
     assert result.status == "converged"
-    assert [h.axis for h in result.histograms] == ["tof", "tof", "two_theta"]
+    assert [h.axis for h in result.patterns] == ["tof", "tof", "two_theta"]
     a = result.parameter("phases.0.cell.a")
     assert abs(a.value - A_GEN) < 3.0 * a.stderr
-    assert result.histograms[2].two_theta is not None
-    assert result.histograms[2].tof is None
+    assert result.patterns[2].two_theta is not None
+    assert result.patterns[2].tof is None
 
 
 def test_the_shared_column_is_the_full_finite_difference_on_a_mixed_pair(mixed_fit):
     """The stacked Jacobian's shared cell column against a central difference
-    of the stacked residual: the CW histogram's analytic rows and the banks'
+    of the stacked residual: the CW pattern's analytic rows and the banks'
     finite-difference rows meet in one column."""
     from rietx.optimize.least_squares import _multi_closures
 
@@ -775,12 +775,12 @@ def test_the_size_column_converts_between_a_bank_and_a_scan():
     ``gauss_size``, either way round."""
     import math
 
-    ref = rx.MultiHistogramRefinement(silicon(), [bank(**BANK_90), cw_instrument()])
+    ref = rx.JointRefinement(silicon(), [bank(**BANK_90), cw_instrument()])
     scale = ref.mtable.value_scales
     assert scale[0] == {}
     assert scale[1]["phases.0.lor_size"] == pytest.approx(math.degrees(CW_LAMBDA))
     assert scale[1]["phases.0.gauss_size"] == pytest.approx(math.degrees(CW_LAMBDA) ** 2)
-    back = rx.MultiHistogramRefinement(silicon(), [cw_instrument(), bank(**BANK_90)])
+    back = rx.JointRefinement(silicon(), [cw_instrument(), bank(**BANK_90)])
     assert back.mtable.value_scales[1]["phases.0.lor_size"] == pytest.approx(
         1.0 / math.degrees(CW_LAMBDA))
 
@@ -820,13 +820,13 @@ def test_one_crystallite_size_across_a_bank_and_a_scan():
     start = silicon()
     start.phases[0].scale.value = SCALE_START
     start.phases[0].lor_size.value = 0.5 * k_over_l
-    # the shared column is histogram 0's, the bank's: K/L in Å⁻¹ (#1942)
+    # the shared column is pattern 0's, the bank's: K/L in Å⁻¹ (#1942)
     start.phases[0].lor_size.unit = "1/A"
     plan = rx.RefinementPlan(stages=[
         rx.Stage("scale_bkg", ["phases.*.scale", "instrument.background.c*"]),
         rx.Stage("size", ["phases.*.lor_size"])])
-    joint = rx.MultiHistogramRefinement(start, [bank(**BANK_90), cw_instrument()])
-    # each histogram's copy names its own arm's unit (#1942), so neither
+    joint = rx.JointRefinement(start, [bank(**BANK_90), cw_instrument()])
+    # each pattern's copy names its own arm's unit (#1942), so neither
     # compiler refuses the size the other arm holds
     assert [s.phases[0].lor_size.unit for s in joint.mtable.structures] == ["1/A", "deg"]
     result = joint.fit([tof, cw], plan=plan, telemetry=False)
@@ -836,21 +836,21 @@ def test_one_crystallite_size_across_a_bank_and_a_scan():
 
 
 def test_a_shared_size_stated_in_the_other_arms_unit_is_refused(patterns):
-    """The shared size column is histogram 0's; a non-zero start stated in
-    degrees with a bank as histogram 0 is not renamed, and that bank's compile
-    refuses it with the conversion (#1942's message), histogram named.  The
+    """The shared size column is pattern 0's; a non-zero start stated in
+    degrees with a bank as pattern 0 is not renamed, and that bank's compile
+    refuses it with the conversion (#1942's message), pattern named.  The
     same start in K/L is admitted (the arm above)."""
     start = started_structure()
     start.phases[0].lor_size.value = 1e-3          # unit left at 'deg'
-    joint = rx.MultiHistogramRefinement(start, [started_bank(**BANK_90), cw_instrument()])
+    joint = rx.JointRefinement(start, [started_bank(**BANK_90), cw_instrument()])
     assert [s.phases[0].lor_size.unit for s in joint.mtable.structures] == ["deg", "deg"]
-    with pytest.raises(ValueError, match=r"histogram 0 of 2: compile_tof_model\(\): "
+    with pytest.raises(ValueError, match=r"pattern 0 of 2: compile_tof_model\(\): "
                                          r"phases\.0\.lor_size = 0\.001 is stored in 'deg'"):
         joint.fit([patterns[0], patterns[2]], plan=joint_plan(cw=True), telemetry=False)
 
 
 def test_one_window_across_two_axes_is_refused(patterns):
-    ref = rx.MultiHistogramRefinement(
+    ref = rx.JointRefinement(
         started_structure(), [started_bank(**BANK_90), cw_instrument()])
     with pytest.raises(ValueError, match="do not share an abscissa"):
         ref.fit([patterns[0], patterns[2]], plan=joint_plan(cw=True),
@@ -858,9 +858,9 @@ def test_one_window_across_two_axes_is_refused(patterns):
     result = ref.fit([patterns[0], patterns[2]], plan=joint_plan(cw=True),
                      two_theta_limits=[(10000.0, 30000.0), (20.0, 90.0)],
                      telemetry=False)
-    assert min(result.histograms[0].tof) >= 10000.0
-    assert max(result.histograms[0].tof) <= 30000.0
-    assert min(result.histograms[1].two_theta) >= 20.0
+    assert min(result.patterns[0].tof) >= 10000.0
+    assert max(result.patterns[0].tof) <= 30000.0
+    assert min(result.patterns[1].two_theta) >= 20.0
 
 
 def test_the_sigma_message_states_the_weight_as_the_ratio_squared():

@@ -1,18 +1,18 @@
 """What a joint fit over time-of-flight banks owes its reader about the banks.
 
 A joint fit sums the banks' χ² with unit weights, each point weighted by 1/σ²
-from the file's propagated counting statistics (``multi._refuse_sigma_less_banks``
+from the file's propagated counting statistics (``joint._refuse_sigma_less_banks``
 says why), and shares the structure.  Its answer is one set of numbers, so
 which bank determined which number, whether the banks agree, and whether their
 σ can carry the weight are questions the pooled statistics cannot answer.  Six
-codes answer them, each raised from :class:`rietx.multi.MultiHistogramRefinement`
-when the list holds at least one bank and two histograms (the design and its
+codes answer them, each raised from :class:`rietx.joint.JointRefinement`
+when the list holds at least one bank and two patterns (the design and its
 measurements: the 2026-11-06 multi-bank practice survey, § 5.3):
 
-* ``BANK_WEIGHT_SHARES`` (info): per histogram, the shares of points, χ²,
+* ``BANK_WEIGHT_SHARES`` (info): per pattern, the shares of points, χ²,
   Bragg weight Σ((y_calc − y_bkg)/σ)² and, per shared column, Fisher
   information diag(J_hᵀJ_h)/diag(JᵀJ).
-* ``BANK_DOMINATES_MISFIT`` (warning): one histogram holds most of the excess
+* ``BANK_DOMINATES_MISFIT`` (warning): one pattern holds most of the excess
   χ², with a reduced χ² well above the others'.
 * ``BANK_CELL_INCONSISTENT`` (warning): with every DIFC held, a bank reads the
   shared cell at a different d-scale from the reference bank.
@@ -24,7 +24,7 @@ measurements: the 2026-11-06 multi-bank practice survey, § 5.3):
   cell's scale is not the backscattering bank's.
 
 ``BANK_LEAVE_ONE_OUT`` (info) is the opt-in seventh, ``fit(leave_one_out=True)``,
-built in ``multi.py`` because it refits.
+built in ``joint.py`` because it refits.
 """
 
 from __future__ import annotations
@@ -36,7 +36,7 @@ import numpy as np
 from ..optimize import lapack
 from ..schemas.common import Diagnostic
 
-#: ``BANK_DOMINATES_MISFIT``: a histogram "dominates" when it holds more than
+#: ``BANK_DOMINATES_MISFIT``: a pattern "dominates" when it holds more than
 #: this fraction of the summed excess χ² (a majority) …
 MISFIT_SHARE = 0.5
 #: … and its reduced χ² is more than this factor above the others' median.  A
@@ -118,7 +118,7 @@ def _family(path: str) -> str:
 
 
 def weight_shares(models, mtable, per_ycalc, per_ybkg, jac, weights) -> list[Diagnostic]:
-    """``BANK_WEIGHT_SHARES``: which histogram determines which number.
+    """``BANK_WEIGHT_SHARES``: which pattern determines which number.
 
     The Fisher shares are summed per family of shared column (:func:`_family`):
     cell, coordinates, ADPs, occupancies, and any other shared path by name.
@@ -144,10 +144,10 @@ def weight_shares(models, mtable, per_ycalc, per_ybkg, jac, weights) -> list[Dia
                 continue
             per = [float(np.sum(J[r][:, ks] ** 2)) / total for r in rows]
             parts.append(f"{name} {'/'.join(_pct(s) for s in per)} %")
-    order = ", ".join(f"histogram {h}" for h in range(n))
+    order = ", ".join(f"pattern {h}" for h in range(n))
     return [Diagnostic(
         level="info", code="BANK_WEIGHT_SHARES",
-        message=(f"Shares per histogram ({order}): " + "; ".join(parts) + ". "
+        message=(f"Shares per pattern ({order}): " + "; ".join(parts) + ". "
                  "The Bragg weight is the pull on scale, ADPs and occupancies; a "
                  "column's Fisher share is the pull on that shared parameter. A "
                  "bank's χ² share follows its point count, not its information."),
@@ -155,7 +155,7 @@ def weight_shares(models, mtable, per_ycalc, per_ybkg, jac, weights) -> list[Dia
 
 
 def dominates_misfit(models, per_ycalc, n_free, weights) -> list[Diagnostic]:
-    """``BANK_DOMINATES_MISFIT``: excess χ² concentrated in one histogram."""
+    """``BANK_DOMINATES_MISFIT``: excess χ² concentrated in one pattern."""
     n = len(models)
     if n < 2:
         return []
@@ -172,16 +172,16 @@ def dominates_misfit(models, per_ycalc, n_free, weights) -> list[Diagnostic]:
         if (positive > 0.0 and excess[h] > MISFIT_SHARE * positive
                 and red[h] > MISFIT_CHI2_RATIO * med):
             out.append(Diagnostic(
-                level="warning", code="BANK_DOMINATES_MISFIT", where=[f"hist.{h}"],
+                level="warning", code="BANK_DOMINATES_MISFIT", where=[f"pattern.{h}"],
                 value=excess[h] / positive,
-                message=(f"Histogram {h} holds {_pct(excess[h] / positive)} % of the "
+                message=(f"Pattern {h} holds {_pct(excess[h] / positive)} % of the "
                          f"joint fit's excess χ² (χ² − (N − p)), at χ²_red "
                          f"{red[h]:.3g} against the others' median {med:.3g}. Its "
                          f"misfit is systematic and it pulls the shared parameters "
                          f"toward a compromise. A sharper or better-counted bank "
                          f"legitimately shows a larger χ²_red (Toby 2006, p. 69): "
                          f"this locates the misfit, it does not condemn the bank."),
-                suggestion=(f"look at histogram {h}'s difference curve: crop its "
+                suggestion=(f"look at pattern {h}'s difference curve: crop its "
                             f"window, free its profile or background, or drop it; "
                             f"a smaller weight still biases the shared parameters")))
     return out
@@ -193,13 +193,13 @@ def _bank_angle(mtable, h: int) -> float:
 
 def _difc_free(mtable, h: int) -> bool:
     free = set(mtable.free_paths)
-    return (f"hist.{h}.instrument.source.difc" in free
+    return (f"pattern.{h}.instrument.source.difc" in free
             or "instrument.source.difc" in free)
 
 
 def _cell_length_free(mtable) -> bool:
     return any(".cell." in p and p.rsplit(".", 1)[-1] in ("a", "b", "c")
-               and not p.startswith("hist.") for p in mtable.free_paths)
+               and not p.startswith("pattern.") for p in mtable.free_paths)
 
 
 def reference_bank(models, mtable) -> int | None:
@@ -219,15 +219,15 @@ def reference_not_highest(models, mtable) -> list[Diagnostic]:
         return []
     return [Diagnostic(
         level="warning", code="BANK_REFERENCE_NOT_HIGHEST_ANGLE",
-        where=[f"hist.{top}.instrument.source.difc"],
+        where=[f"pattern.{top}.instrument.source.difc"],
         value=_bank_angle(mtable, ref),
-        message=(f"The DIFC held to pin the cell's scale is histogram {ref}'s "
-                 f"(2θ = {_bank_angle(mtable, ref):g}°), while histogram {top}'s, "
+        message=(f"The DIFC held to pin the cell's scale is pattern {ref}'s "
+                 f"(2θ = {_bank_angle(mtable, ref):g}°), while pattern {top}'s, "
                  f"the highest-angle bank (2θ = {_bank_angle(mtable, top):g}°), is "
                  f"free. dt/t = dL/L + cot θ·dθ, so a sample-position error moves "
                  f"the backscattering bank least, and the cell then carries the "
                  f"held bank's position error."),
-        suggestion=(f"hold hist.{top}.instrument.source.difc and free the others' "
+        suggestion=(f"hold pattern.{top}.instrument.source.difc and free the others' "
                     f"(McCusker et al. 1999, p. 45)"))]
 
 
@@ -250,7 +250,7 @@ def cell_inconsistent(models, mtable, per_values, jac, weights) -> list[Diagnost
     on HRPD LaTaO4 in the furnace (χ²_red 159/169 with both DIFCs held) it read
     −2.37e-3 where a refit with the bank's DIFC free gives −1.75e-3, against
     −1.14e-3 and −1.11e-3 on the 483 K run.  So
-    :meth:`rietx.multi.MultiHistogramRefinement.fit` refits each flagged bank
+    :meth:`rietx.joint.JointRefinement.fit` refits each flagged bank
     from the answer with its DIFC free and reports that refit's Δd/d
     (:func:`cell_diagnostic`), the one-step reading beside it.
     """
@@ -308,14 +308,14 @@ def cell_diagnostic(mtable, h: int, ref: int, eps: float, esd: float, *,
            f"the one-step screen read {screen:+.3g}.")
     return Diagnostic(
         level="warning", code="BANK_CELL_INCONSISTENT",
-        where=[f"hist.{h}.instrument.source.difc"], value=eps,
-        message=(f"Histogram {h} (2θ = {_bank_angle(mtable, h):g}°) reads the shared "
-                 f"cell at Δd/d = {eps:+.3g} ± {esd:.2g} against histogram {ref} "
+        where=[f"pattern.{h}.instrument.source.difc"], value=eps,
+        message=(f"Pattern {h} (2θ = {_bank_angle(mtable, h):g}°) reads the shared "
+                 f"cell at Δd/d = {eps:+.3g} ± {esd:.2g} against pattern {ref} "
                  f"(2θ = {_bank_angle(mtable, ref):g}°, the reference), with every "
                  f"DIFC held. That is a sample-position or calibration offset of the "
                  f"bank, and the joint cell splits it between the banks. {how}"),
-        suggestion=(f"free hist.{h}.instrument.source.difc (or its TZERO) and keep "
-                    f"hist.{ref}.instrument.source.difc held, then refit"))
+        suggestion=(f"free pattern.{h}.instrument.source.difc (or its TZERO) and keep "
+                    f"pattern.{ref}.instrument.source.difc held, then refit"))
 
 
 def cell_confirmed(eps: float, esd: float) -> bool:
@@ -343,7 +343,7 @@ def scale_inconsistent(models, mtable, per_values, esd_of) -> list[Diagnostic]:
     for ip in range(n_phases):
         rows = []
         for h in banks:
-            path = f"hist.{h}.phases.{ip}.scale"
+            path = f"pattern.{h}.phases.{ip}.scale"
             esd = esd_of(path)
             if esd is None:
                 continue
@@ -362,12 +362,12 @@ def scale_inconsistent(models, mtable, per_values, esd_of) -> list[Diagnostic]:
             worst = max(bad, key=lambda b: abs(b[1]))
             out.append(Diagnostic(
                 level="info", code="BANK_SCALE_INCONSISTENT",
-                where=[f"hist.{h}.phases.{ip}.scale" for h, _r, _e in bad],
+                where=[f"pattern.{h}.phases.{ip}.scale" for h, _r, _e in bad],
                 value=worst[1],
                 message=(f"Phase {ip}: the banks' normalisation factors "
                          f"scale·sinθ/DIFC (Paddison 2025; eq. 19 of its arXiv v1) differ from "
-                         f"histogram {ref[0]}'s by "
-                         + ", ".join(f"{100 * r:+.2g} % (histogram {h}, ± {100 * e:.2g})"
+                         f"pattern {ref[0]}'s by "
+                         + ", ".join(f"{100 * r:+.2g} % (pattern {h}, ± {100 * e:.2g})"
                                      for h, r, e in bad)
                          + ". On banks normalised to one vanadium these are one "
                            "quantity; a difference points at absorption, extinction "
@@ -415,8 +415,8 @@ def sigma_suspect(h: int, model, y_calc, *, measured: bool) -> list[Diagnostic]:
     if ratio is None or lo <= ratio <= hi:
         return []
     return [Diagnostic(
-        level="warning", code="BANK_SIGMA_SUSPECT", where=[f"hist.{h}"], value=ratio,
-        message=(f"Histogram {h}'s channel-to-channel scatter off the reflections is "
+        level="warning", code="BANK_SIGMA_SUSPECT", where=[f"pattern.{h}"], value=ratio,
+        message=(f"Pattern {h}'s channel-to-channel scatter off the reflections is "
                  f"{ratio:.3g} × its esd column (lags {SIGMA_LAGS[0]}-{SIGMA_LAGS[-1]} "
                  f"channels). A joint fit weights each point by 1/σ², so this bank "
                  f"carries {ratio ** 2:.2g} × the weight its counts justify "
