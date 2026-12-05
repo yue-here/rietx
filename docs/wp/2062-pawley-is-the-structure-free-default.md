@@ -781,7 +781,7 @@ that holds the new page and lacks the old one. `707f388d3`: the two rulings. `91
 WP-1993's ruling, one Context paragraph. `git merge-tree` of this branch with #1871's head
 is clean. `16ccba975`: the code-review fixes below.
 
-*Measured* (worktree `.venv`, `[dev]`, darwin/arm64). FASTSUITE. vitest 1176 passed in 77
+*Measured* (worktree `.venv`, `[dev]`, darwin/arm64). Fast suite through `serial.py`: 16851 passed, 480 skipped, 31 xfailed. The session adds 2 tests, costing 0.01 s and 0.00 s on that run. vitest 1176 passed in 77
 files; svelte-check 0 errors and 0 warnings over 519 files (node v24.22.1). sphinx `-W` exit 0.
 `test_manual.py`, `test_gui_manual.py`, `test_manual_api.py`: 94 passed. ruff, `ruff format
 --check examples/tutorials`, skill_caps, skill_surface, audit_delta, code_references
