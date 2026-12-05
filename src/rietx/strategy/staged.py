@@ -190,7 +190,7 @@ class Stage:
     #: stay inside its frozen window wherever the stage's start error puts
     #: it.  The default slack covers ordinary refinement (a cold zero error
     #: is ~0.1°); a fit that *tests a hypothesis it must not walk toward* —
-    #: the indexing Le Bail validation, whose candidate may be metrically
+    #: the indexing Pawley validation, whose candidate may be metrically
     #: wrong by design — declares the capture range its verdict needs
     #: (``indexing.workflow.VALIDATION_SLACK_BOUNDS_DEG``).  ``None`` = the
     #: default; frozen at stage compile like every other discrete choice.

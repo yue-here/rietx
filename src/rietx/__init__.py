@@ -94,7 +94,7 @@ from .schemas.indexing import (
     ExtinctionPrior,
     ExtinctionScreen,
     IndexingResult,
-    LeBailValidation,
+    PawleyValidation,
     PeakList,
 )
 from .schemas.interval import ParameterInterval, ParameterIntervalPoint
@@ -165,7 +165,7 @@ __all__ = [
     "NodeAction",
     "PLAN_INFO",
     "PLAN_PRESETS",
-    "LeBailValidation",
+    "PawleyValidation",
     "MagneticOnset",
     "MagneticTrajectory",
     "MagneticSolution",
@@ -315,6 +315,8 @@ _TOP_LEVEL_HINTS: dict[str, str] = {
     # the joint call's sharing argument before v1.14 (WP-2300)
     "SharingMap": ("replaced in v1.14 by rietx.Declaration(per_pattern=[...], "
                    "shared=[...]), passed as declare="),
+    # the indexer's cell check, named for the Pawley fit it runs (WP-2062)
+    "LeBailValidation": "renamed in v1.14: use rietx.PawleyValidation",
 }
 
 

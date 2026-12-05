@@ -1,6 +1,6 @@
 # WP-2238 — The decision funnel: fewer calls reach the maintainer, and each ruling is reused
 
-Milestone: unscheduled · Status: 🔄 2026-12-04 — parts 2, 5 and 6 built (PR #2009); the checker-disagreement rule ruled; waits on Yue: part 5's global clause; parts 3-4 not built
+Milestone: unscheduled · Status: 🔄 2026-12-04 — parts 2, 5 and 6 built (PR #2009); the checker-disagreement rule ruled; part 5's global clause declined; parts 3-4 not built
 Track: The repo's own process
 Depends on: 2009 soft (owns the rulebook cleanup this plan feeds)
 Priority: P2 2026-11-21 — the maintainer's attention is the scarcest resource in the workflow, and 11 settled calls were reversed in three weeks
@@ -244,7 +244,10 @@ The same reading covers the other tier-3 rows dated by a delegation
 - [x] Printed-output review moved to once per release.
 - [x] The consent-line replacement (part 1): the paste text. The checker was a dispatch prompt (§ The first blind check) until part 5 saved it as `decision-check` (2026-12-04).
 - [x] Settled calls record the options weighed (part 5): the `decision-check` agent and `docs/rulings.md` step 3.
-- [ ] Part 5's clause in the global instructions: paste text to the maintainer (another repo).
+- [x] Part 5's clause in the global instructions: paste text to the maintainer (another repo).
+      *(Declined 2026-12-04 by Yue: "yes, let's drop it". His reason: "this is useful for
+      rietx but not necessarily for my other projects? also, doing nothing seems to be one a
+      default option already". The `decision-check` agent still adds the option in rietx.)*
 - [x] What a checker's disagreement does: ruled 2026-12-04, "by reason". `docs/rulings.md` step 3 and `decision-check.md` carry it.
 - [x] The register (part 2): `docs/rulings.md`, its triggers moved from memory, the standing rulings backfilled, and a test that each quote is at its source.
 - [ ] Rule 1's one-word replacement (part 3).
@@ -262,6 +265,15 @@ week fall; the share answered without a request for background rises; the revers
 the audit sample stays under the pre-change rate; no wait is stale (a test).
 
 ## Handover log
+
+- **2026-12-04, ruling** — The maintainer declined question 2 of the PR #2009 entry,
+  part 5's clause in his global instructions: "yes, let's drop it". He gave the reason
+  first: "this is useful for rietx but not necessarily for my other projects? also, doing
+  nothing seems to be one a default option already". The task is ticked as declined. The
+  clause stays out of the global instructions. In rietx the blind checker still adds the
+  option that removes the thing, demotes it to a field or does nothing
+  (`.claude/agents/decision-check.md`), so nothing in this repository changes. Recorded
+  by a WP-2062 runner, at the ghostshift lead's request.
 
 - **2026-12-04, ruling** — The maintainer answered question 1 of the PR #2009 entry
   below. Asked whether a checker's disagreement comes to him or the checker's pick is

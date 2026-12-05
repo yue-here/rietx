@@ -44,11 +44,17 @@ CUTOFF = 0.6
 #: where both spellings are real field names somewhere in the schemas
 SYNONYMS: dict[str, str] = {"esd": "stderr", "stderr": "esd"}
 
-#: one word the package renamed, mapped old to new only: a name spelled with
-#: the old word is answered with the one that replaced it (WP-2305 renamed the
-#: joint fit's "histogram" to "pattern", so ``result.histograms`` names
-#: ``patterns`` and ``for_histogram`` names ``for_pattern``)
-RENAMED_WORDS: dict[str, str] = {"histogram": "pattern", "histograms": "patterns"}
+#: a word some names were renamed from, mapped old to new only: a missing name
+#: spelled with the old word is offered the real name spelled with the new one.
+#: WP-2305 renamed the joint fit's "histogram" to "pattern", so
+#: ``result.histograms`` names ``patterns`` and ``for_histogram`` names
+#: ``for_pattern``.  WP-2062 renamed the indexer's cell check for the Pawley fit
+#: it runs, so ``candidate.lebail`` names ``pawley`` and ``lebail_rwp`` names
+#: ``pawley_rwp``; Le Bail names that still describe Le Bail keep the word, and
+#: a name that exists is never respelled
+RENAMED_WORDS: dict[str, str] = {
+    "histogram": "pattern", "histograms": "patterns", "lebail": "pawley",
+}
 
 
 def _respelled(name: str) -> list[str]:
@@ -66,7 +72,8 @@ def near_misses(name: str, candidates: Iterable[str], *, n: int = 3) -> list[str
     """Up to ``n`` of ``candidates`` closest to ``name``, best first.
 
     Exact matches up to case come first, then a match under the other
-    spelling of a :data:`SYNONYMS` word, then ``difflib``'s ranking at
+    spelling of a :data:`SYNONYMS` word or the new one of a
+    :data:`RENAMED_WORDS` word, then ``difflib``'s ranking at
     :data:`CUTOFF`, without repeats.  Empty when nothing is close, which a
     caller renders as no hint at all rather than as a guess.
     """

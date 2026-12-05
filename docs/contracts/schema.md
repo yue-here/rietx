@@ -997,3 +997,13 @@ the new names.  ``capabilities().features["multi_histogram"]`` is
 ``features["joint_refinement"]``.  The joint fit's ``fit_start`` and
 ``stage_start`` events carry ``patterns`` and ``pattern_index`` in their open
 ``data`` dict, so ``EVENT_SCHEMA_VERSION`` does not move.
+
+Also in 0.63 (WP-2062, Yue's ruling of 2026-12-04): the indexer's cell check is
+named for the Pawley fit it runs.  ``LeBailValidation`` is ``PawleyValidation``,
+``CellCandidate.lebail`` is ``pawley``, and ``CandidateEvidence.lebail_status``
+and ``lebail_rwp`` are ``pawley_status`` and ``pawley_rwp``.  A record written
+before still loads: a ``mode="before"`` validator on ``CellCandidate`` and
+``CandidateEvidence`` reads each old key under its new name, and an explicit
+new-name value wins, as in every renamed field's migration.  ``PawleyValidation.mode`` keeps its default ``"lebail"``,
+so a record from before 0.60 still reads as the Le Bail fit it was.  An older
+build refuses a record carrying a new key.

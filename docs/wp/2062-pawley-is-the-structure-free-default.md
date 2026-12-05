@@ -1,6 +1,6 @@
 # WP-2062 — Pawley is the structure-free default
 
-Milestone: unscheduled · Status: 🔄 2026-12-04 — every site moved to Pawley (A2 in PR #1958); the three constants re-measured (PR #2014), two wait on Yue; the pseudo-symmetric distortion explained, a field for it to build; no range-cut rule (9th session); option D built and measured, the overlap rows off by default, a default change open for Yue in PR #2022 (10th session); the rename remains
+Milestone: unscheduled · Status: 🔄 2026-12-05 — every site moved to Pawley (A2 in PR #1958); the three constants re-measured (PR #2014), two wait on Yue; the pseudo-symmetric distortion explained, a field for it to build; no range-cut rule (9th session); option D built and measured, the overlap rows off by default, the default change merged in PR #2022 (10th session); the cell check renamed Pawley with a Le Bail option, PR #2030 (11th session)
 Track: What fires, and what stays silent
 Depends on: 2011 (the indexer's validation, built provisionally as Pawley); 2311 (the unit dependence, its first bug task); 1910 soft (the extinction screen's fits)
 Priority: P2 2026-11-26 — WP-2311 fixed the unit dependence and left decision 0 standing, so its remaining bug tasks come next; A1 already sends every `index_pattern` user through Pawley
@@ -487,6 +487,7 @@ above, which come from lab and synchrotron single-phase patterns
   tutorial 03's file name (a published URL). The names listed in § Context as
   true either way stay. A renamed result field changes what a fit returns, so
   it goes to the maintainer before merge under the reader-output rule.
+  *(Superseded 2026-12-04: Yue ruled the names Pawley; see the record of that date below.)*
 - 4. **Settled 2026-11-01 by Claude, following decision 0** (this decision
   was written to follow the site choice): WP-1542 drops one priority rung,
   P2 to P3. A user who picks `mode="lebail"` still meets its background.
@@ -610,6 +611,24 @@ ruling.
   the lattice-symmetry field. if we do have it, we don't want it to be distributed with every
   refinement result, since it's often not relevant." So the field is not built now. If it is
   built later, it never goes on `RefinementResult`: it goes on the report or an on-demand call.
+- **Ruled 2026-12-04 (Yue), decision 3**, verbatim: "Yes, rename the family to Pawley.
+  However, we should retain the option of doing Le bail, should someone, however unlikely,
+  want to do that." He weighed three options: A, the field's term for both methods, whole
+  powder pattern decomposition ("structure-free" names); B, Pawley (chosen); C, keep the
+  `lebail` family and record the mode (WP-2011's provisional choice). This replaces Claude's
+  settlement of 2026-11-01, which had picked A. The names: `rietx.LeBailValidation` →
+  `PawleyValidation`, `CellCandidate.lebail` → `.pawley`, `CandidateEvidence.lebail_status`
+  and `.lebail_rwp` → `.pawley_status` and `.pawley_rwp`, `rietx.indexing.validate_by_lebail`
+  → `validate_by_pawley`, and tutorial 03's file → `03_peaks_indexing_pawley`. Each old public
+  name raises an error naming its replacement. The names § Context lists as true either way
+  stay, and `PawleyValidation.mode` keeps its stored default `"lebail"`, so a record written
+  before WP-2011 still reads as the Le Bail fit it was.
+- **"Retain the option" is read as: Le Bail stays wherever it already is, and the cell check
+  can run it on request.** `fit(mode="lebail")` and the GUI's adopt route are untouched.
+  `validate_by_pawley` takes `mode="pawley"` (the default) or `"lebail"`, refuses anything
+  else at the call (WP-2302), and records the mode it ran in `.mode`. `index_pattern` gains
+  no argument, since a new top-level argument name would be Yue's call. Settled by Claude
+  under the ruling's text, 2026-12-04.
 
 ## Tasks
 
@@ -666,9 +685,14 @@ ruling.
       the rename. A2's prefit waits on Yue.)*
       *(2026-12-02, 6th session: A2's prefit moved to Pawley under the
       maintainer's ruling of 2026-12-02. Every site has now moved.)*
-- [ ] The rename (decision 3), in the change that makes Pawley the method,
+- [x] The rename (decision 3), in the change that makes Pawley the method,
       with old files opening through `schemas/migrate.py`, and the
-      reader-output approval before merge.
+      reader-output approval before merge. *(2026-12-04, 11th session: renamed to
+      Pawley under Yue's ruling of that date, with a Le Bail option on
+      `validate_by_pawley`. No project, history or GUI document stores these fields,
+      so `migrate.py` gains no read point. A saved `IndexingResult` reads its old keys
+      through a `mode="before"` validator on the schema, as `migrate.py` records for
+      `RefinementResult`. The reader-output step now runs per PR (WP-2238).)*
 - [x] Reopen the three tier-3 Pawley constants with the generality review
       if any site moves that a user reaches without asking for Pawley.
       *(2026-12-04: all three re-measured and kept. The floor holds; the
@@ -726,6 +750,109 @@ green, and no ranking or class decision on the acceptance suites lost.
   issue #740, WP-1910, WP-1953 (large Pawley stages), WP-2011.
 
 ## Handover log
+
+### 2026-12-05 (11th session) — decision 3: the cell check's names are Pawley, and Le Bail stays on request
+
+Yue ruled decision 3 on 2026-12-04: the indexer's cell-check names say Pawley, and Le Bail
+stays available. The check's record, its candidate field, its two evidence fields and its
+function now carry Pawley names. Each old name raises an error that names the new one, and
+a result saved under the old names still loads. A caller who wants the check run as Le Bail
+passes `mode="lebail"` to the function, and the record says which fit ran. `index_pattern`
+still always runs Pawley and gains no argument. Tutorial 03 is renamed to match.
+
+*Done.* `PawleyValidation`, `CellCandidate.pawley`, `CandidateEvidence.pawley_status` and
+`.pawley_rwp`, `rietx.indexing.validate_by_pawley`. The old names answer through
+`rietx._TOP_LEVEL_HINTS`, a module `__getattr__` in `rietx.indexing`, and
+`_nearmiss.RENAMED_WORDS` (a `"lebail": "pawley"` entry beside #1838's histogram ones; main
+was merged in and the three conflicts keep both sides). A `mode="before"` validator on
+`CellCandidate` and `CandidateEvidence` reads each old key under its new name. An explicit
+new-name value wins over a leftover old key, as in #1838's `results._fold_renamed` and
+`RefinementResult._migrate_v1_2_n_background_peaks`; the first draft refused such a record,
+and the merge of main aligned it. `validate_by_pawley(mode=)` takes `ValidationMode`
+(`Literal["lebail", "pawley"]`, shared with `PawleyValidation.mode`) and refuses anything else
+before any work through `check_choice`. `PawleyValidation.mode` keeps its stored default
+`"lebail"`. Schema note under 0.63 (no bump: 0.63 is this cycle's number, v1.13.0 shipped
+0.62). Release note `wp2062-names.code-to-check.md`; the two WP-2329 notes now name the new
+class. Manual, skill references (copies re-synced), root CLAUDE.md's telemetry example, the
+GUI's candidate wire (dist rebuilt). Tutorial 03 is `03_peaks_indexing_pawley`; RETIRED's
+old-tree row points at it. Two tests: the Le Bail option and its refusal, and every old name
+with the old-key load.
+
+*Not done, on purpose.* The label: help.py and `controls.ts` already read "Whole-profile
+validation" since WP-2011 (7954836ce), which is true of both fits, so no "Le Bail validation"
+label was left to rename. No redirect for the new tree's own tutorial URL
+(`/docs/stable/start/tutorials/03_peaks_indexing_lebail.html` 404s once 1.14 is stable):
+`RETIRED` covers only the retired old tree, no file in the repository links the new-tree URL,
+and the released trees keep their copy. `from rietx.indexing import validate_by_lebail` gets
+Python's generic `ImportError`, as `from rietx import agent` does under the
+`_TOP_LEVEL_HINTS` precedent; attribute access gets the pointer.
+
+*Measured* (worktree `.venv`, `[dev]`, darwin/arm64, a machine shared with other runners).
+Fast suite before the merge of main: 16777 passed, 480 skipped, 31 xfailed, 1 failed (the
+manual page `reference/indexing`'s twin at 50095 characters against its 50000 cap; the page
+was trimmed in `42d833be9` and that test then passed). The session adds 2 tests; the third
+row `tests.added_test_times` lists is a renamed test. Added tests' cost on that run: 0.21 s
+and 0.00 s. vitest 1176 passed in 77 files; svelte-check 0 errors and 0 warnings over 519
+files; sphinx `-W` exit 0; ruff, `ruff format --check examples/tutorials`, skill_caps,
+skill_surface, audit_delta, code_references `--delta`, rulebook_limits, release_notes
+`--check` and reader_output `--cap` all exit 0; Vale 0 errors (its warnings on the changed
+pages sit on lines this branch did not write). `tests.reader_output`: unchanged against the
+merge-base. After the merge of main: the near-miss, schema and parameter-surface files, 484
+passed. Full suite through `serial.py` on the tree with main merged at `5dcead317`: 17782 passed,
+491 skipped, 49 xfailed, 1 xpassed, 1 failed, 2861 s, under load averages of 45-66 from
+parallel runners. The failure, `test_indexing_unit_share.py::test_1374_cases_monoclinic_all_systems_finds_the_cell`,
+is a CPU-budgeted search run with `validate=False`, so it never reaches the renamed check.
+It passed alone at load 3 (33 s). `tests/test_acceptance_indexing.py` inside that run: 43
+passed, 2 skipped. Tutorial 03's tests after its re-execution: 6 passed.
+
+*Code review* (`/code-review high --fix`, applied in `c0ef2e202` and `a11ef7ce4`). Applied:
+the old-key read is per field, so a record carrying one old and one new evidence key loads
+both rather than losing one; the signature's `mode` is typed `ValidationMode`, so it no
+longer offers `"rietveld"`, which the call refuses; stale docstrings; the Svelte comment now
+cites `PawleyValidation.mode`; the near-miss comment says which `lebail` names were renamed.
+Declined: narrowing `RENAMED_WORDS` to the renamed names alone, because a word-level table is the
+shape of #1838 and the hint only ever appends a suggestion.
+
+*Settled by Claude* (a fresh Opus subagent checked each blind, given the evidence and not the
+pick; it agreed on six of seven and the seventh follows its pick).
+1. The label stays "Whole-profile validation", under the stale-premise check: WP-2011 had
+   already taken "Le Bail" out of it, and the words are true of both modes. Alternative:
+   "Pawley validation", wrong for a `mode="lebail"` run.
+2. Old keys load through a `mode="before"` validator on each schema, under convention
+   (`CellCandidate._migrate_volume_caveat` reads an old caveat the same way). No
+   `schemas/migrate.py` read point reads an `IndexingResult`. Alternative: a new read point.
+3. No schema bump, under `docs/contracts/schema.md`'s rule that the ladder counts observable
+   releases ("one number a release cycle"): 0.63 is already this cycle's number. Alternative: 0.64.
+4. `RETIRED`'s old-tree row is repointed and no new-tree redirect is built, since `RETIRED`
+   covers only the retired tree. Alternative: a stub at the new tree's old tutorial URL.
+5. `RENAMED_WORDS` is word-level, under #1838's precedent. Alternative: whole-name entries.
+6. `mode` is typed `ValidationMode`, under Rule 4 (*A new API*: a signature must not offer a
+   value the call refuses). Alternative: the brief's `Mode`, which offers `"rietveld"`.
+7. Tutorial 03's notebook is re-executed, the checker's pick, under the rule "edit the
+   script, never the `.ipynb`". Alternative: hand-edit the one repr line, the first draft.
+8. A record carrying both an old and a new key loads, the new-name value winning, under
+   Rule 5 (*Convention*): #1838's `_fold_renamed` and the v1.2 count migration do the same,
+   and both landed first. Alternative: refuse the record, which the first draft did. Not
+   blind-checked: it came up at the merge of main, after the check ran.
+
+*Generality.* Not dispatched: `src/rietx/_audit.py` is untouched, `tests.audit_delta` lists
+no row, and the session added no heuristic (a rename, an old-key fold and a refused choice).
+
+*Gotchas.* Re-executing tutorial 03 on a loaded machine (load average 16-18 from parallel
+runners) left its quick indexing search incomplete, and the notebook's verdict abstained.
+Re-executed at load 3 (`4b55cee4e`), the search completes and finds the same cell. Option D,
+merged from main, moves the indexer's Pawley Rwp from 0.0444 to 0.0434, so the prose's quoted
+0.044 now reads 0.043.
+
+*Question for Yue.* Should `index_pattern` reach the Le Bail option? Today only a direct
+`validate_by_pawley(cand, ..., mode="lebail")` runs it, and the ruling's "retain the option"
+is met there. Reaching it from `index_pattern` needs a new argument on a top-level call, which
+the brief kept out of scope.
+
+*Next.* (1) Yue's answer on `index_pattern`. (2) The rest of WP-2062 is unchanged by this session: the pseudo-symmetric-cell
+field, which waits on Yue (option D, PR #2022, merged on 2026-12-04).
+
+PR: #2030.
 
 ### 2026-12-04 (10th session) — option D built: no overlap restraint by default, the off-data ridge kept
 

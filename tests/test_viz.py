@@ -555,9 +555,9 @@ def _candidates():
 
 def _validation():
     """A Le Bail verdict carrying both detector lists."""
-    from rietx.schemas.indexing import LeBailValidation
+    from rietx.schemas.indexing import PawleyValidation
 
-    return LeBailValidation(rwp=0.1, gof=1.2, space_group="P m -3 m",
+    return PawleyValidation(rwp=0.1, gof=1.2, space_group="P m -3 m",
                             n_reflections=20, predicted_but_absent=2,
                             unmatched_observed=1,
                             predicted_but_absent_two_theta=[12.0, 21.5],

@@ -46,7 +46,7 @@ cleanly: 0 of 28 against 117 of 153.  Since C3 (#941) a candidate with a peak
 list is counted by the line screen instead (``indexing/screen.py``), and this
 detector serves only a call without one.
 
-**The two detectors and ``lebail_rwp`` catch different failures, which is why all
+**The two detectors and the fit's Rwp catch different failures, which is why all
 three are reported.**  Same synthetic pattern under the Pawley validation
 (WP-2011, noise seed 11, no peak list), four cells:
 
@@ -67,7 +67,7 @@ squares, (111) among them, which is where its 4 unmatched peaks and its Rwp come
 from.  Under the Le Bail validation this table read 0.379 for the doubled cell,
 a gap the stalled fit made rather than the lattice (WP-2011).
 
-``lebail_rwp`` is the figure the literature names; it is **not** a member of the
+The fit's Rwp is the figure the literature names; it is **not** a member of the
 ranking panel.  The panel ranks every candidate and this costs a refinement, so
 it is computed for the shortlist only — and ranking on it would reintroduce the
 blind spot validation exists to close, since a bigger cell with more free
@@ -83,7 +83,7 @@ from dataclasses import replace
 import numpy as np
 
 from ..schemas.common import Diagnostic
-from ..schemas.indexing import CellCandidate, LeBailValidation, PeakList
+from ..schemas.indexing import CellCandidate, PawleyValidation, PeakList, ValidationMode
 from ..schemas.instrument import Instrument
 from ..schemas.pattern import PatternData, require_two_theta
 from ..schemas.results import require_two_theta_grid
@@ -114,9 +114,9 @@ ABSENT_SIGMA = 3.0
 #: *absent*, which is the oversized-cell signal.  1 % is the canonical wrong
 #: metric the separation table grades (``test_indexing_consensus``).
 VALIDATION_METRIC_REL = 0.01
-#: The decomposition the validation fit runs, recorded on every
-#: :class:`~rietx.schemas.indexing.LeBailValidation` it writes.  Pawley since
-#: WP-2011; :func:`validate_by_lebail` says why.
+#: The decomposition the validation fit runs unless its caller asks for the
+#: other, recorded on every :class:`~rietx.schemas.indexing.PawleyValidation`
+#: it writes.  Pawley since WP-2011; :func:`validate_by_pawley` says why.
 VALIDATION_MODE = "pawley"
 #: Bounds on the derived slack: the floor keeps a short-range synchrotron
 #: validation from collapsing to tail-only windows (a candidate also carries
@@ -326,7 +326,7 @@ def validation_plan(candidate: CellCandidate, instrument: Instrument,
     narrows the best rival's Rwp over it on 8 of 13 runs and widens it on
     none, and changes a run's time by -9 to +9 s.  The shared pre-fit F1
     asked for needs a cell-free width law fitted to the peak list; until that
-    lands, ``validate_by_lebail(freeze_profile=True)`` is the caller's choice.
+    lands, ``validate_by_pawley(freeze_profile=True)`` is the caller's choice.
 
     **The cell is held.**  ``profile_only`` — the ordinary structure-free plan — frees
     ``phases.*.cell.*``, and it must not here: the candidate *is* the hypothesis
@@ -408,7 +408,7 @@ def seed_widths(instrument: Instrument, peaks: PeakList) -> tuple[Instrument, bo
     return out, True
 
 
-def validate_by_lebail(candidate: CellCandidate, data: PatternData,
+def validate_by_pawley(candidate: CellCandidate, data: PatternData,
                        instrument: Instrument, *,
                        peaks: PeakList | None = None,
                        space_group: str | None = None,
@@ -417,10 +417,17 @@ def validate_by_lebail(candidate: CellCandidate, data: PatternData,
                        with_result: bool = False,
                        cancel=None, screen=None,
                        pattern_screen=None,
-                       freeze_profile: bool = False) -> LeBailValidation:
+                       freeze_profile: bool = False,
+                       mode: ValidationMode = VALIDATION_MODE) -> PawleyValidation:
     """Fit ``candidate`` to the whole pattern by Pawley and report the three
-    detectors.  The name predates WP-2011's switch from Le Bail, and
-    ``LeBailValidation.mode`` records which fit ran.
+    detectors.  ``validate_by_lebail`` until WP-2062.
+
+    ``mode="lebail"`` runs the same plan as a Le Bail fit instead, for a caller
+    who wants the method the check used before WP-2011 (WP-2062 kept the
+    option).  Any other mode is refused before any work,
+    ``"rietveld"`` included, since a candidate has no structure to fit.
+    ``PawleyValidation.mode`` records which fit ran.  ``index_pattern`` always
+    runs Pawley.
 
     **Since C3 the absent count is the line screen's, not this fit's.**  With
     a ``peaks`` list the candidate is screened against the picker's envelope
@@ -441,7 +448,7 @@ def validate_by_lebail(candidate: CellCandidate, data: PatternData,
     :class:`~rietx.schemas.results.RefinementResult` the fit produced, as
     ``(validation, result)`` — ``result`` is ``None`` when the fit raised, which
     is the state ``status="failed"`` describes.  It is **opt-in and not a field
-    on** :class:`~rietx.schemas.indexing.LeBailValidation` for the reason
+    on** :class:`~rietx.schemas.indexing.PawleyValidation` for the reason
     history nodes store state rather than curves: the validation object is a
     JSON-round-tripped schema of a few hundred bytes, and a result carries
     y_obs/y_calc/y_background over every channel.  So the caller who wants a
@@ -464,7 +471,7 @@ def validate_by_lebail(candidate: CellCandidate, data: PatternData,
     a wrong structure.  That freedom is the point *and* the limit — free
     intensities carry no information about the cell, so ``rwp`` is reported for a
     reader and is **not evidence on its own**.  WP-1020 said the same thing when
-    it kept ``lebail_rwp`` out of the FoM panel: the statistic *rewards
+    it kept the fit's Rwp out of the FoM panel: the statistic *rewards
     flexibility*, and a cell predicting more reflections has more of it.  Reading
     a fit statistic as the evidence for a correction is the habit CLAUDE.md's
     "never an Rwp comparison as its evidence" rule exists to break.
@@ -509,10 +516,16 @@ def validate_by_lebail(candidate: CellCandidate, data: PatternData,
     the generic handler would hand the gate a ``validation_failed`` — a
     **refuting** caveat — for a cell the run merely could not afford to check.
     So it re-raises, the caller stops the loop, and the candidate keeps
-    ``lebail = None``, which reads as ``not_validated`` (capping): the honest
+    ``pawley = None``, which reads as ``not_validated`` (capping): the honest
     state, and the same one an unreached candidate was always in.
     """
-    require_two_theta(data, "validate_by_lebail()", instrument=instrument)
+    from typing import get_args
+
+    from .._nearmiss import check_choice
+
+    # the modes the record can name, the alias its own field is typed with
+    check_choice("mode", mode, get_args(ValidationMode))
+    require_two_theta(data, "validate_by_pawley()", instrument=instrument)
     from ..optimize.cancel import RefinementCancelled
     from ..refine import Refinement
     from ..report.layer0 import build_layer0
@@ -547,7 +560,7 @@ def validate_by_lebail(candidate: CellCandidate, data: PatternData,
 
     ref = Refinement(structure, ins, history=False)
     try:
-        result = ref.fit(data, mode=VALIDATION_MODE, plan=plan,
+        result = ref.fit(data, mode=mode, plan=plan,
                          two_theta_limits=two_theta_limits, cancel=cancel,
                          # one validation fit per candidate: a run directory
                          # each would bury the search that asked for them
@@ -555,9 +568,9 @@ def validate_by_lebail(candidate: CellCandidate, data: PatternData,
     except RefinementCancelled:
         raise                       # before the generic handler — see docstring
     except Exception as exc:                        # noqa: BLE001
-        failed = LeBailValidation(
+        failed = PawleyValidation(
             rwp=float("inf"), gof=float("inf"), space_group=symbol,
-            n_reflections=0, status="failed", mode=VALIDATION_MODE,
+            n_reflections=0, status="failed", mode=mode,
             diagnostics=[Diagnostic(
                 level="warning", code="INDEX_VALIDATION_FAILED",
                 message=(f"The whole-pattern validation of {candidate.system} "
@@ -589,7 +602,7 @@ def validate_by_lebail(candidate: CellCandidate, data: PatternData,
         positions = np.array([r.two_theta for r in rows], dtype=np.float64)
         # the mask, so each verdict keeps its row and the row its hkl
         bad, _ratio = absent_mask(
-            require_two_theta_grid(result, "validate_by_lebail()"),
+            require_two_theta_grid(result, "validate_by_pawley()"),
             np.asarray(result.y_obs),
             np.asarray(result.y_background), np.asarray(result.sigma),
             positions, predicted_fwhm(positions, ref.fitted_instrument),
@@ -601,7 +614,7 @@ def validate_by_lebail(candidate: CellCandidate, data: PatternData,
     layer0 = build_layer0(result)
     unmatched = [u.two_theta for u in layer0.unmatched
                  if u.kind == "unmatched_obs"]
-    validation = LeBailValidation(
+    validation = PawleyValidation(
         rwp=float(result.statistics.rwp), gof=float(result.statistics.gof),
         space_group=symbol, n_reflections=len(rows),
         predicted_but_absent=len(absent_tt),
@@ -610,7 +623,7 @@ def validate_by_lebail(candidate: CellCandidate, data: PatternData,
         predicted_but_absent_hkl=absent_hkl,
         unmatched_observed_two_theta=[round(float(v), 4) for v in unmatched],
         status=result.status, n_stages=len(result.stages),
-        mode=VALIDATION_MODE, **extra)
+        mode=mode, **extra)
     return (validation, result) if with_result else validation
 
 
@@ -761,7 +774,7 @@ def index_pattern(peaks: PeakList | None = None, *,
     whole-profile validation on: without a pattern every candidate caps at
     ``"medium"`` and ``INDEX_NOT_VALIDATED`` fires, because the figure-of-merit
     panel is blind to three things only the profile shows
-    (:func:`validate_by_lebail`).
+    (:func:`validate_by_pawley`).
 
     ``engines`` names which searches to run, from the **live registry**
     (``engines.engine_names()``); the default is all of them, and that default is
@@ -1206,7 +1219,7 @@ def index_pattern(peaks: PeakList | None = None, *,
         order = list(checked)
         if deadline is not None and len(order) > 1 and not bool(run_cancel):
             def size(i: int) -> float:
-                # outside validate_by_lebail's net: a candidate whose list
+                # outside validate_by_pawley's net: a candidate whose list
                 # cannot be counted goes last (unknown cost) and its own fit
                 # still reports what failed, rather than aborting the run
                 try:
@@ -1224,16 +1237,16 @@ def index_pattern(peaks: PeakList | None = None, *,
             label = f"validate:{cand.system} {cand.centring}"
             progress.start(label, system=cand.system, validation=True)
             try:
-                cand.lebail = validate_by_lebail(
+                cand.pawley = validate_by_pawley(
                     cand, data, instrument, peaks=peaks,
                     two_theta_limits=two_theta_limits, cancel=run_cancel,
                     pattern_screen=pattern_screen)
             except RefinementCancelled:
                 # a truncated fit is not evidence about the candidate: leave
-                # ``lebail = None``, which reads ``not_validated`` (capping)
+                # ``pawley = None``, which reads ``not_validated`` (capping)
                 progress.end(label, validation=True, status="cancelled")
                 break
-            progress.end(label, validation=True, status=cand.lebail.status)
+            progress.end(label, validation=True, status=cand.pawley.status)
         validated = True
 
     # the deferred ambiguity pass, on whatever clock validation left — read
@@ -1264,7 +1277,7 @@ def index_pattern(peaks: PeakList | None = None, *,
             systems_not_reached=[s for s in requested
                                  if s not in outcome.systems_searched],
             candidates_not_validated=sum(
-                1 for i in checked if outcome.candidates[i].lebail is None)
+                1 for i in checked if outcome.candidates[i].pawley is None)
             if validated else 0,
             unit_share=unit_share, n_engines=len(names)))
 
@@ -1389,4 +1402,4 @@ def _spec_notes(spec, names: Sequence[str], quality,
 
 __all__ = ["ABSENT_SIGMA", "ABSENT_WINDOW_FWHM", "DUMMY_SPECIES",
            "absent_reflections", "index_pattern", "seed_widths",
-           "structure_from_candidate", "validate_by_lebail", "validation_plan"]
+           "structure_from_candidate", "validate_by_pawley", "validation_plan"]
