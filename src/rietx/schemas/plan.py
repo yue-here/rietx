@@ -339,7 +339,7 @@ class StageSpec(Base):
     window_slack_deg: float | None = Field(None, ge=0.0, description=(
         "absolute window capture slack in deg 2-theta this stage compiles "
         "with, replacing the default WINDOW_MIN_DEG — declared by fits whose "
-        "start may sit far from the data (the indexing Le Bail validation); "
+        "start may sit far from the data (the indexing Pawley validation); "
         "null = the default"))
     lorentz_window_tol: float | None = Field(None, gt=0.0, lt=0.5, description=(
         "time-of-flight only: the per-side area fraction of a peak's "
