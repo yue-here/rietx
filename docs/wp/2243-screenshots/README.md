@@ -41,8 +41,10 @@ file was written at twice the step and the ninth stops at 18° 2θ. The script i
   first, followed by the largest walk gap at that pattern: under 0.1 esd for the first eight,
   then 26.9 and 163.0 esd at 500 and 525 K.
 - `gui-7-results-*.png`: the Results step with Save table… in its foot.
-- `gui-8-trends-*.png` then `gui-8-trends-lines-*.png`: Trends with a, b and c in one panel in
-  the three series inks, Lines off and then on. With Lines on, the second walk's dashed line
-  crosses the first between 500 and 525 K. The two walks disagree there on which length is a
-  and which is b, which is the 163 esd gap.
+- `gui-8-trends-*.png` then `gui-8-trends-lines-*.png`: Trends with a, b and c in one panel,
+  Lines off and then on, against the pattern index. Redrawn 2026-12-03 after Q5 and Q6:
+  b and c take the page's own blue and green, and each line stops short of its markers
+  (the earlier pictures are `task8a/q5-before-*` and `q6-before-*`). With Lines on, the
+  second walk's dashed line crosses the first between patterns 9 and 10. The two walks
+  disagree there on which length is a and which is b, which is the 163 esd gap.
 - `gui-9-map-*.png`: the Map of the observed counts. The ninth row is blank past 18°.
