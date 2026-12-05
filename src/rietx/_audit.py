@@ -1743,31 +1743,44 @@ ROWS: tuple[Row, ...] = (
         approved="2026-11-01"),
     Row("INDEX_SYSTEMS_NOT_COVERED", "code"),
     Row("INDEX_VALIDATION_FAILED", "code"),
-    Row("INDEX_VOLUME_TOO_LARGE", "code", tier=2, ambiguity=2,
+    Row("INDEX_VOLUME_TOO_LARGE", "code", tier=3, ambiguity=2,
         response="warning",
         responds=("quote the candidate's volume beside the max_volume the search was given, "
-                  "and read the cell as refuted unless missed weak lines or more lines "
-                  "bring it inside the envelope; a narrower max_volume drops it instead"),
+                  "check the peak list for missed weak lines, and read the medium cap as "
+                  "the volume's whole verdict; a narrower max_volume drops the cell instead"),
         evidence=("warning; fires exactly when the candidate's volume exceeds "
                   "quality.VOLUME_ENVELOPE_SLACK (its own row) times Smith's volume estimate "
                   "from the N-th line for its system (Smith 1977, J. Appl. Cryst. 10, 252, "
                   "fitted to ~40 triclinic patterns; quality.volume_envelope), the bound the "
                   "search ceiling applies, so it fires only on a cell a declared max_volume "
-                  "let past it; it refutes the candidate and leaves it in the ranked list; "
-                  "the code tiers its own part and the slack keeps its row; one of the two "
-                  "causes INDEX_VOLUME_UNPHYSICAL named, split by Yue's ruling of 2026-12-03 "
-                  "(WP-2249)")),
-    Row("INDEX_VOLUME_TOO_SMALL", "code", tier=1, ambiguity=2,
+                  "let past it; it caps the candidate at medium and leaves it in the ranked "
+                  "list; by quality.volume_envelope's reading the estimate is 1.40*p times "
+                  "the true volume, so a true cell fires it whenever fewer than about half "
+                  "its possible lines were picked; one of the two causes "
+                  "INDEX_VOLUME_UNPHYSICAL named, split by Yue's ruling of 2026-12-03 "
+                  "(WP-2249)"),
+        grounds=("Caps the candidate's confidence and ranks nothing: a fixed bound on "
+                 "Smith's mean line cannot call a true cell wrong, since missed weak lines "
+                 "put a true cell past it; ruled by Yue 2026-12-03 on #1999 (B, both volume "
+                 "caveats cap; WP-2007 § Inherited, WP-2249)."),
+        approved="2026-12-03"),
+    Row("INDEX_VOLUME_TOO_SMALL", "code", tier=3, ambiguity=2,
         response="warning",
-        responds=("hold back the candidate's cell as no lattice, and check the wavelength "
-                  "and the min_volume the search was given before searching again"),
-        evidence=("arithmetic: fires exactly when the candidate's volume is below "
+        responds=("quote the cell only after checking the wavelength and the min_volume the "
+                  "search was given, and read the medium cap as the volume's whole verdict"),
+        evidence=("warning; fires exactly when the candidate's volume is below "
                   "engines.DEFAULT_MIN_VOLUME (its own row), the floor every engine and the "
                   "prior check keep, so it fires only under a caller's lowered min_volume; it "
-                  "refutes the candidate and leaves it in the ranked list; the code tiers its "
-                  "own part and the floor keeps its row; one of the two causes "
-                  "INDEX_VOLUME_UNPHYSICAL named, split by Yue's ruling of 2026-12-03 "
-                  "(WP-2249)")),
+                  "caps the candidate at medium and leaves it in the ranked list; one-atom "
+                  "cells under the floor exist (the primitive cells of fcc Cu and bcc Fe are "
+                  "about 11.8 Å³, arithmetic from their lattice constants); one of the two "
+                  "causes INDEX_VOLUME_UNPHYSICAL named, split by Yue's ruling of 2026-12-03 "
+                  "(WP-2249)"),
+        grounds=("Caps the candidate's confidence and ranks nothing: a fixed 15 Å³ floor "
+                 "cannot call a true cell wrong, since Cu's or Fe's one-atom primitive cell "
+                 "sits under it; ruled by Yue 2026-12-03 on #1999 (B, both volume caveats "
+                 "cap; WP-2007 § Inherited, WP-2249)."),
+        approved="2026-12-03"),
     Row("INDEX_WEAK_LINE_RETRY", "code", tier=2, ambiguity=1,
         evidence=("info; fires when the full list, inlier retry included, ends with no lattice "
                   "two engines agree on (workflow._no_agreement, the inlier retry's own test, "
@@ -5061,7 +5074,9 @@ ROWS: tuple[Row, ...] = (
                   "solve kernels.")),
     Row("rietx.model.compiled._THREAD_MIN_NS", "constant", tier="invariant", value=100000.0,
         evidence=("answer-invariant: rows are disjoint and each computed whole in one chunk; "
-                  "tests/test_compiled_kernels.py::test_a_split_call_lands_on_the_inline_bits")),
+                  "tests/test_compiled_kernels.py::test_a_split_call_lands_on_the_inline_bits; "
+                  "the scatter splits by column, each whole in one task: "
+                  "tests/test_compiled_kernels.py::test_many_columns_land_on_the_one_column_bits")),
     Row("rietx.model.extinction._ARG_SHIFT", "constant", tier="invariant",
         value=1.1754943508222875e-38,
         evidence=("answer-invariant: x + 2^-126 == x in fp64 for x >= 2^-72, and below that E_L "
@@ -8885,8 +8900,12 @@ ROWS: tuple[Row, ...] = (
                   "search, or more lines; picks none")),
     Row("INDEX_VOLUME_TOO_SMALL.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("physics: a wrong wavelength scales every volume by its cube, so it names "
-                  "the wavelength, and names a high-pressure phase as the reading where "
-                  "the cell is real; picks none")),
+                  "the wavelength, then the reading where the cell is a fraction of the true one "
+                  "(a larger candidate indexing the same lines, or formula_units under a "
+                  "declared formula; measured on a synthetic bcc Fe list, WP-2249), then the "
+                  "primitive cell of fcc Cu or bcc Fe (about 11.8 Å³, arithmetic from the "
+                  "lattice constants) and a high-pressure phase as the readings where the "
+                  "cell is real; picks none")),
     Row("INDEX_WEAK_LINE_RETRY.suggestion", "suggestion", tier=1, ambiguity=2, value=1,
         evidence=("arithmetic: names the set-aside lines and asks whether the leading cell "
                   "predicts them, lists the three readings of a line it does not predict "

@@ -207,7 +207,9 @@ def test_the_result_type_has_no_singleton_accessor():
                                  status="failed")}, "low"),
     ({"fom": [FigureOfMerit(name="indexed_fraction", value=0.5, n_lines=23,
                             n_possible=28, k_sigma=3.0)]}, "low"),
-    ({"volume": 1.0}, "low"),
+    # capping since Yue's ruling B of 2026-12-03 (WP-2249): a fixed volume
+    # bound cannot call a true cell wrong
+    ({"volume": 1.0}, "medium"),
     ({"bravais": BravaisOpinion(system="tetragonal", system_loosest="cubic",
                                 system_gemmi="tetragonal",
                                 system_spglib="tetragonal", ambiguous=True)},
@@ -379,21 +381,22 @@ def test_the_caveat_vocabulary_is_closed_and_the_split_is_a_subset():
 
 
 @pytest.mark.parametrize("volume, volume_max, caveat, code", [
-    # under the floor every search keeps: too small to hold an atom
+    # under the floor a search keeps by default
     (10.0, None, "volume_too_small", "INDEX_VOLUME_TOO_SMALL"),
     # over 1.5 times Smith's estimate: many more lines than the pattern shows
     (TRUE_A ** 3, TRUE_A ** 3 / 2, "volume_too_large", "INDEX_VOLUME_TOO_LARGE"),
 ])
 def test_each_volume_caveat_names_its_own_cause(volume, volume_max, caveat, code):
-    """One caveat per cause (Yue's ruling of 2026-12-03, WP-2249): each refutes
-    on its own, raises its own code, and leaves the other side unwritten."""
+    """One caveat per cause (Yue's ruling of 2026-12-03, WP-2249): each caps
+    the grade on its own (his ruling B, the same day), raises its own code, and
+    leaves the other side unwritten."""
     from rietx.indexing.diagnostics import candidate_diagnostics
 
     cand = _candidate(TRUE_A, volume=volume)
     caveats, verdict = _gate(cand, volume_max=volume_max)
     assert [c for c in caveats if c.startswith("volume_")] == [caveat], caveats
-    assert caveat in INDEX_REFUTING_CAVEATS
-    assert verdict == "low", caveats
+    assert caveat not in INDEX_REFUTING_CAVEATS
+    assert verdict == "medium", caveats
     cand.confidence_caveats = caveats
     codes = [d.code for d in candidate_diagnostics(cand)
              if d.code.startswith("INDEX_VOLUME_")]
