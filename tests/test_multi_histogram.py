@@ -577,7 +577,7 @@ def test_a_joint_fit_recovers_one_crystallite_at_both_wavelengths(size_fixture):
 def test_the_lambda_free_strain_control_is_shared_exactly_as_before():
     """The control that makes the size result a measurement, not an argument.
 
-    Microstrain has no λ in it, so ``SharingMap`` is right about it and this WP
+    Microstrain has no λ in it, so the default sharing is right about it and this WP
     must not touch it: one column, both patterns, and the value the joint fit
     lands on is the one each pattern gives alone.  Run with the same machinery
     and the same wavelengths as the size case, which is the point — the
@@ -749,7 +749,7 @@ def test_a_seed_lands_on_one_number_in_the_shared_column():
 def test_a_seed_one_histogram_cannot_hold_is_written_in_none():
     """A shared column is seeded in every pattern or in none.
 
-    A caller may share an instrument row across mounts (``SharingMap.shared``),
+    A caller may share an instrument row across mounts (``Declaration.shared``),
     and each instrument declares its own box.  Here the seed fits under the
     first instrument's ``max`` and not the second's.  Written in the first
     alone, the two tables disagreed about one column and ``x0`` took the last

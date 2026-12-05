@@ -109,6 +109,7 @@ The temperature also appears in its `label`, since the scans of a reel are other
 | `first_rung_factor` | `None` | your own bound on the first attempt, a multiple of the dearest one this chain has converged; none by default |
 | `verify_steps` | 0 | how many pattern pairs with the largest steps to re-measure, each by refitting its two patterns cold and independently ([Steps between patterns](#steps-between-patterns)) |
 | `prepare` | `None` | `(index, data, structure, instrument) -> None`, called on the warmed models before each pattern's fit |
+| `declare` | `None` | a `rietx.Declaration` of each parameter's kind; a series honours `per_pattern` and `held` ([Each parameter's kind](#each-parameters-kind)) |
 | `constrain` | `None` | `(index, ref) -> None`, called on each pattern's `Refinement` before its fit, where a tie, a named variable or a hold is declared |
 | `on_result` | `None` | `(index, result) -> None`, called with each pattern's full result as it finishes |
 | `on_error` | `"carry"` | what a pattern on which every attempt raised does to the chain: `"carry"` warm-starts its successor from the last accepted pattern, `"skip"` starts it cold, `"raise"` ends the chain in the exception |
@@ -118,8 +119,7 @@ The temperature also appears in its `label`, since the scans of a reel are other
 The staged order keeps early stages well conditioned from a poor starting model, and a converged neighbour is not a poor starting model, so the default collapses the plan.
 When the neighbour is not a good start either and the warm fit diverges, the ladder refits it.
 A collapse every pattern shares converges, so nothing refits it, and no Rwp fence would either, because the median rises with it.
-With a plan that frees U, V and W, `"single"` settled 1.04-1.29 times above `"stages"` in Rwp on every round-robin mixture after the first, and no pattern was refitted.
-What named it was `RESOLUTION_UNCONSTRAINED` on U, V and W in six or seven of the eight patterns, and in none under `"stages"` ([Per-pattern codes counted](#per-pattern-codes-counted)).
+With a plan that frees U, V and W, read `RESOLUTION_UNCONSTRAINED` in the code counts ([Per-pattern codes counted](#per-pattern-codes-counted)): on the round-robin mixtures it named six or seven of eight patterns under `"single"` and none under `"stages"`.
 
 ## Carried parameters
 
@@ -138,14 +138,26 @@ A Le Bail or Pawley pattern's per-hkl intensities are not parameters, so no glob
 `SequentialRefinement.carry_hkl_intensities` decides whether they cross.
 The default, `True`, seeds each warm pattern from its predecessor's intensities, matched by hkl.
 With `False`, every pattern's extraction starts afresh, as the first pattern's does.
-On a synthetic ten-pattern fluorapatite ramp, the carried and fresh Pawley chains agree to five digits of Rwp on every pattern, and the carried Le Bail chain ends lower, at 3.95 % against 4.29 %.
 
-Carrying everything is cheap.
-The eight IUCr round-robin sample-1 mixtures share three phases and one goniometer, while their composition swings from about 1 to 94 wt % across the set.
-On rietx 1.9.0 the chain took 365 least-squares iterations against 1214 for the same patterns fitted independently, 3.0 times fewer, at the same weight fractions.
+Carrying everything is cheap: on the eight IUCr round-robin sample-1 mixtures the chain took 3.0 times fewer iterations than independent fits.
 
 `prepare` is for a parameter estimated afresh from each pattern, which no `carry` glob can express.
 Excluding the phase scales from `carry` on that round-robin series would fall back to the first mixture's guess.
+
+### Each parameter's kind
+
+`declare` takes the `rietx.Declaration` of [Joint refinement](joint.md#shared-parameters).
+A series refines every parameter on each pattern, so `per_pattern` changes nothing here.
+`held` holds its paths on every pattern, on every attempt of the restart ladder, at the value your models carry.
+
+<!-- api-doc: no-exec — it refines the reader's own series of patterns -->
+```python
+instrument.zero_shift.value = 0.00797
+series = rx.SequentialRefinement(structure, instrument)
+result = series.fit(patterns, declare=rx.Declaration(held=["instrument.zero_shift"]))
+```
+
+`shared` and `parametric` raise before any fit and name `rietx.refine_joint`, since one value across the patterns needs one least-squares problem.
 
 ### Constraints on every pattern
 
@@ -170,17 +182,14 @@ So the function runs once per fit, and a pattern can be fitted several times: ev
 A raise inside it ends the series, as a raise in `prepare` does.
 
 A held path drops out of that pattern's `SeriesEntry.parameters` and out of the trajectory, because a held value is your input and not a measurement.
-On a two-pattern synthetic chain, the trajectory of a held cell edge comes back empty, against two points with esds without the hold.
 
 `vars.B_site` is an ordinary dot-path, so `carry` governs it like any other parameter, and the variable warm-starts from the last accepted pattern.
-On a seven-pattern synthetic whose tied `biso` walks from 0.4 to 3.4 Å², that saves about 5 % of the chain's iterations, 176 against 186, and moves no fitted value beyond the fourth decimal.
 `carry=["phases.*.cell.*", "vars.*"]` carries exactly what that glob says.
 Only the chain knows which pattern was accepted, so a quarantined pattern seeds no successor here either.
 
 A coordinate's degree of freedom tied to a variable is where the two carries meet.
 The carried coordinate already holds the variable's fitted displacement.
 The chain therefore takes that displacement back out before warming the variable, and the pattern starts where its predecessor left the atom rather than one displacement further on.
-On a synthetic LaB6 ramp that start was 0.1996, against the 0.2092 that warming it naively gave.
 Leave `vars.*` out of `carry` and the coordinate restarts with its variable.
 
 ## Series result
@@ -239,7 +248,7 @@ A series is where one unread warning multiplies: in the in-situ run this diagnos
 | `SeriesEntry.rwp_over_median` | the kept attempt's Rwp over the median Rwp of the patterns accepted before it in the walk, with no threshold; `None` where no median existed, on the first pattern walked or after every earlier pattern was quarantined |
 | `SeriesEntry.seeded_from` | the index of the pattern whose fitted state seeded this pattern's warm rungs: the last one accepted before it in the walk, which skips a quarantined pattern; `None` where there was no warm start |
 | `SeriesEntry.floored` | the moment modulus paths that reached the kept attempt at their floor, because the pattern it warm-started from did not support them; empty when the kept attempt started cold |
-| `SeriesEntry.held_values` | each path the `constrain` hook held on this pattern, with its value, site coordinate DOFs left out; `None` where nothing was held |
+| `SeriesEntry.held_values` | each path `declare` or the `constrain` hook held on this pattern, with its value, site coordinate DOFs left out; `None` where nothing was held |
 | `SeriesEntry.pattern_paths` | this pattern's own path, where it differs |
 | `SeriesEntry.node_id`, `SeriesEntry.tree_id` | where this pattern's history lives |
 

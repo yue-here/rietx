@@ -171,8 +171,10 @@ for j, (hkl, n) in enumerate(reflections.items()):
 
 joint = rx.JointRefinement(
     FLUORAPATITE.model_copy(deep=True), instruments,
-    sharing=rx.SharingMap(shared=["instrument.profile.*"], per_histogram=["vars.height"]),
-    variables=variables, parametric=equations)
+    declare=rx.Declaration(shared=["instrument.profile.*"],
+                           per_pattern=["vars.height"],
+                           parametric=equations),
+    variables=variables)
 joint_result = joint.fit(series, plan=plan, two_theta_limits=(15, 90))
 rows = {p.path: p for p in joint_result.parameters}
 for path, true in (("vars.a_holder", A_HOLDER), ("vars.offset", OFFSET), ("vars.zero", ZERO),

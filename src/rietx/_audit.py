@@ -1913,7 +1913,7 @@ ROWS: tuple[Row, ...] = (
         responds=("quote no value of the dependent (a cell, a width, a scale) at the named "
                   "patterns, where the equation put it outside the target's own min/max; "
                   "narrow the subset or lower the order and refit"),
-        evidence=("opt-in twice: parametric=None by default, inside refine_joint / "
+        evidence=("opt-in twice: no Declaration.parametric by default, inside refine_joint / "
                   "JointRefinement, which no default path calls (searched 2026-10-24: "
                   "no call in src/rietx outside joint.py, the GUI included); it reads the "
                   "caller's own declaration against each target entry's min/max, the schema's "
@@ -2213,7 +2213,7 @@ ROWS: tuple[Row, ...] = (
         response="warning",
         responds=("do not quote the named equation's coefficients as one size or width "
                   "for every pattern; unshare a wavelength-dependent term's coefficient with "
-                  "SharingMap(per_histogram=...) and refit, and keep a term that reads no "
+                  "Declaration(per_pattern=...) and refit, and keep a term that reads no "
                   "wavelength shared")),
     Row("PEAK_WIDTH_NOT_POSITIVE", "code", tier=1, ambiguity=1,
         evidence=("physics: a Gaussian variance and a Lorentzian FWHM cannot be negative; "
@@ -8350,6 +8350,14 @@ ROWS: tuple[Row, ...] = (
                   "included, since a tie resolves its globs against that fit's own table "
                   "(WP-1441). No default path passes one, the GUI series route included "
                   "(gui/session.py:1706-1716; searched 2026-10-24)")),
+    Row("rietx.sequential.SequentialRefinement.fit:declare", "default", tier="caller",
+        ambiguity=1, value=None,
+        evidence=("opt-in: declare=None declares nothing, so every parameter is refined on each "
+                  "pattern as before WP-2300, the default the maintainer kept on 2026-11-16 "
+                  "(series.md § Ruled after the open). A Declaration is the caller's statement "
+                  "of each parameter's kind: held becomes a hold on every pattern, and shared "
+                  "or parametric raises naming refine_joint (series rule 2). No default path "
+                  "passes one, the GUI series route included (searched 2026-12-04)")),
     Row("rietx.sequential.SequentialRefinement.fit:on_result", "default", tier="invariant", ambiguity=1, value=None,
         evidence=("answer-invariant: a callback handed each kept fit; tests/test_answer_invariant_defaults.py asserts a three-pattern chain's every kept value, esd, rung and code equal with it on (WP-2003)")),
     Row("rietx.sequential.SequentialRefinement.fit:on_error", "default", tier=3, ambiguity=1,
@@ -8853,7 +8861,7 @@ ROWS: tuple[Row, ...] = (
                  "bound does not predict (Yue, #993 round 2, 2026-10-21)."),
     Row("PEAK_EQUATION_SHARED_ACROSS_WAVELENGTHS.suggestion", "suggestion", tier=1,
         ambiguity=3, value=1,
-        evidence=("arithmetic: names the SharingMap glob that gives each pattern its own "
+        evidence=("arithmetic: names the Declaration.per_pattern glob that gives each pattern its own "
                   "coefficient, and says a term reading no wavelength can stay shared; "
                   "picks neither")),
     Row("PEAK_WIDTH_NOT_POSITIVE.suggestion", "suggestion", tier=1, ambiguity=3, value=1,

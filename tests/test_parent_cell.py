@@ -1128,7 +1128,7 @@ def _joint_patterns() -> tuple[PatternData, ...]:
     return tuple(out)
 
 
-def _joint_held(stages, sharing=None):
+def _joint_held(stages, declare=None):
     from rietx.joint import JointRefinement
 
     phase = _child((0.5, 0.5, 0), "S1", "(rank 2)#3").phase
@@ -1137,7 +1137,7 @@ def _joint_held(stages, sharing=None):
     seeded.set_values({STRAIN_0: SEED})
     instruments = [Instrument(source=Source(lines=[EmissionLine(wavelength=w)]))
                    for w, _, _ in JOINT_WAVELENGTHS]
-    joint = JointRefinement(seeded.structure, instruments, sharing=sharing)
+    joint = JointRefinement(seeded.structure, instruments, declare=declare)
     plan = rx.RefinementPlan(stages=[rx.Stage(name=n, turn_on=g, max_iter=5)
                                      for n, g in stages])
     result = joint.fit(list(_joint_patterns()), plan=plan, telemetry=False)
@@ -1155,13 +1155,11 @@ def test_a_joint_fit_says_the_strain_was_held_too():
     (measured: removing the call, or both strippings, turns this red).
     Freeing the strain silences it.
     """
-    from rietx.params.multi import SharingMap
-
     scale, cell = ["phases.*.scale"], ["phases.*.scale", "phases.*.cell.*"]
     (shared,) = _joint_held([("scale", scale), ("cell", cell)])
     assert shared.where == [STRAIN_0] and shared.level == "info"
-    per_histogram = SharingMap(per_histogram=["phases.*.parent_cell.cell.*"])
-    (earlier,) = _joint_held([("cell", cell), ("scale", scale)], per_histogram)
+    per_pattern = rx.Declaration(per_pattern=["phases.*.parent_cell.cell.*"])
+    (earlier,) = _joint_held([("cell", cell), ("scale", scale)], per_pattern)
     assert earlier.where == [STRAIN_0]
     assert _joint_held([("scale", scale),
                         ("cell", cell + ["phases.*.parent_cell.strain.*"])]) == []

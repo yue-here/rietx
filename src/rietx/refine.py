@@ -4619,10 +4619,11 @@ class Refinement:
         the next stage would be honoured by everything except the solve
         already running.
 
-        A series declares its holds through the per-pattern ``constrain``
-        hook, the way it declares its ties: a hold lives on the
-        ``Refinement``, and ``refine_sequential`` builds one of those per
-        pattern (WP-1441).
+        A series or a joint fit holds a path on every pattern through
+        ``declare=rietx.Declaration(held=[...])`` (WP-2300).  A hold on some
+        patterns only goes in a series' per-pattern ``constrain`` hook, the
+        way its ties do: a hold lives on the ``Refinement``, and
+        ``refine_sequential`` builds one of those per pattern (WP-1441).
         """
         globs = [path_globs] if isinstance(path_globs, str) else list(path_globs)
         table = self._working_table()
@@ -9901,6 +9902,54 @@ def _warn_each(messages: list[str]) -> None:
     """Warn each of ``messages`` at the caller of the public verb calling this."""
     for message in messages:
         warnings.warn(message, UserWarning, stacklevel=3)
+
+
+def _check_declaration(declare, known, instrument, where: str, *,
+                       targets=(), stacklevel: int = 3,
+                       variables_known: bool = False) -> set[str]:
+    """Check a :class:`~rietx.schemas.declaration.Declaration`'s globs against
+    a model's ``known`` paths, before any fit (WP-2300); return the held paths.
+
+    Rule 4's two refusals, as :meth:`Refinement.hold` makes them: an unknown
+    literal path raises, and a glob matching no parameter warns.  A named
+    variable (``vars.``) is left to the fit unless ``variables_known``, since
+    a series declares one in its ``constrain`` hook, after this check; the
+    joint call has every variable in ``known`` already, so it checks them too.
+    A path both held and named by
+    ``per_pattern`` or ``shared``, or held and a parametric ``targets`` entry,
+    is refused: a parameter is one kind (series rule 1), and the overlap
+    would otherwise settle silently.  ``where`` names the call.
+    """
+    def unchecked(glob: str) -> bool:
+        return not variables_known and is_variable_path(glob)
+
+    kinds = {"per_pattern": declare.per_pattern, "shared": declare.shared,
+             "held": declare.held}
+    for globs in kinds.values():
+        for glob in globs:
+            if (is_literal_path(glob) and glob not in known
+                    and not unchecked(glob)):
+                raise _unknown_path_error(glob, known, instrument)
+    for field, globs in kinds.items():
+        for message in _empty_match_findings(
+                f"Declaration.{field} named",
+                [g for g in globs if not unchecked(g)], known):
+            warnings.warn(f"{where}: {message}", UserWarning, stacklevel=stacklevel)
+    held = {p for p in known if any(fnmatch.fnmatchcase(p, g) for g in declare.held)}
+    for field in ("per_pattern", "shared"):
+        both = sorted(p for p in held
+                      if any(fnmatch.fnmatchcase(p, g) for g in kinds[field]))
+        if both:
+            raise ValueError(
+                f"{where}: {both[0]!r} is declared both held and {field}, and a "
+                "parameter is one kind; narrow the held glob, or take the "
+                f"path out of {field}")
+    if clash := sorted(held.intersection(targets)):
+        raise ValueError(
+            f"{where}: {clash[0]!r} is declared held and is a parametric "
+            "equation's target, and a parameter is one kind; take it out of "
+            "held, or drop the equation")
+    return held
 
 
 def _owner_words(owner: str) -> str:

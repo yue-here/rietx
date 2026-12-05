@@ -34,7 +34,7 @@ Each pattern's own value of the cell edge is in `result.parameters` as `pattern.
 
 `refine_joint` takes one instrument per pattern.
 By default each pattern keeps its own zero shift, peak widths, background and scale.
-If nothing about the mount changed between patterns, share those parameters by passing `sharing=rx.SharingMap(shared=[...])`.
+If nothing about the mount changed between patterns, share those parameters by passing `declare=rx.Declaration(shared=[...], parametric=[...])`.
 On a ten-pattern synthetic ramp, sharing the zero shift and the profile reduced the slope's esd 2.6 times.
 
 ## Check the declared form

@@ -34,7 +34,6 @@ import rietx as rx
 from rietx.joint import refine_joint
 from rietx.model.forward import compile_model
 from rietx.optimize.least_squares import tied_bound_inequalities
-from rietx.params.multi import SharingMap
 from rietx.params.vector import AffineTie, ParameterTable
 from rietx.refine import _constraint_diagnostics
 from rietx.schemas.common import Parameter
@@ -231,10 +230,11 @@ def _biso_ramp(solver: str):
     return patterns, refine_joint(
         patterns, structure, [ins] * len(_TEMPS), plan="mccusker_structural",
         solver=solver,
-        sharing=SharingMap(shared=["instrument.zero_shift", "instrument.profile.*"]),
-        coordinates=CoordinateTable(columns={"T": _TEMPS}, units={"T": "K"}),
-        parametric=[ParametricEquation(name="b", target="phases.0.atoms.0.biso",
-                                       basis="polynomial", terms=[[], ["T"]])])
+        declare=rx.Declaration(
+            shared=["instrument.zero_shift", "instrument.profile.*"],
+            parametric=[ParametricEquation(name="b", target="phases.0.atoms.0.biso",
+                                           basis="polynomial", terms=[[], ["T"]])]),
+        coordinates=CoordinateTable(columns={"T": _TEMPS}, units={"T": "K"}))
 
 
 @pytest.mark.xdist_group("tied-bound-rows")

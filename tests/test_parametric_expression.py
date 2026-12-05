@@ -204,7 +204,8 @@ def test_the_refinement_lists_an_expression_equation_in_the_order_declared():
     line = ParametricEquation(name="w", target="instrument.profile.w", basis="polynomial",
                               terms=[[], ["T"]])
     ref = JointRefinement(s, _lab6_instruments(3), coordinates=_coords(3),
-                                   parametric=[_expression(), line], variables=_variables())
+                          declare=rx.Declaration(parametric=[_expression(), line]),
+                          variables=_variables())
     a, w = ref.parametric
     assert a == _expression()
     assert w.name == "w" and w.reference == {"T": 450.0}
@@ -234,9 +235,10 @@ def test_an_einstein_cell_with_theta_held_recovers_its_two_variables():
                  "theta": rx.Parameter(value=theta, vary=False, min=20.0, max=1000.0)}
     ref = JointRefinement(
         structure, [ins] * len(temps),
-        sharing=SharingMap(shared=["instrument.zero_shift", "instrument.profile.*"]),
+        declare=rx.Declaration(shared=["instrument.zero_shift", "instrument.profile.*"],
+                               parametric=[_expression()]),
         coordinates=CoordinateTable(columns={"T": temps}, units={"T": "K"}),
-        variables=variables, parametric=[_expression()])
+        variables=variables)
     result = ref.fit(patterns, plan="mccusker_default")
     _plot(result, "parametric_expression_einstein", (0, len(temps) - 1))
     assert result.status == "converged"
@@ -312,13 +314,14 @@ def test_a_polynomial_and_the_same_form_as_an_expression_agree_to_a_hundredth_es
     temps = [300.0, 525.0, 750.0, 975.0, 1200.0]
     patterns = _ramp([A0 * (1.0 + RAMP * (t - 300.0) / 100.0) for t in temps], seed=40)
     coords = CoordinateTable(columns={"T": temps}, units={"T": "K"})
-    sharing = SharingMap(shared=["instrument.zero_shift", "instrument.profile.*"])
+    shared = ["instrument.zero_shift", "instrument.profile.*"]
 
     structure, ins = _start_models()
     poly = JointRefinement(
-        structure, [ins] * len(temps), sharing=sharing, coordinates=coords,
-        parametric=[ParametricEquation(name="a", target="phases.0.cell.a",
-                                       basis="polynomial", terms=[[], ["T"]])])
+        structure, [ins] * len(temps), coordinates=coords,
+        declare=rx.Declaration(shared=shared, parametric=[
+            ParametricEquation(name="a", target="phases.0.cell.a",
+                               basis="polynomial", terms=[[], ["T"]])]))
     (resolved,) = poly.parametric
     ref, scale = resolved.reference["T"], resolved.scale["T"]
     assert (ref, scale) == (750.0, 450.0)
@@ -329,12 +332,12 @@ def test_a_polynomial_and_the_same_form_as_an_expression_agree_to_a_hundredth_es
     # the § Goal spelling: refine_joint takes variables= beside coordinates=
     by_expr = refine_joint(
         patterns, structure, [ins] * len(temps), plan="mccusker_default",
-        sharing=SharingMap(shared=list(sharing.shared)), coordinates=coords,
+        declare=rx.Declaration(shared=shared, parametric=[
+            ParametricEquation(name="a", target="phases.0.cell.a", basis="expression",
+                               expression=f"c0 + c1*(T - {ref:g})/{scale:g}")]),
+        coordinates=coords,
         variables={"c0": rx.Parameter(value=start, vary=True),
-                   "c1": rx.Parameter(value=0.0, vary=True)},
-        parametric=[ParametricEquation(name="a", target="phases.0.cell.a",
-                                       basis="expression",
-                                       expression=f"c0 + c1*(T - {ref:g})/{scale:g}")])
+                   "c1": rx.Parameter(value=0.0, vary=True)})
     _plot(by_expr, "parametric_expression_line", (0, len(temps) - 1))
     assert by_poly.status == by_expr.status == "converged"
 
@@ -369,11 +372,11 @@ def test_a_line_written_over_an_einstein_cell_is_rejected_by_the_form_test():
     structure, ins = _start_models()
     result = refine_joint(
         patterns, structure, [ins] * len(temps), plan="mccusker_default",
-        sharing=SharingMap(shared=["instrument.zero_shift", "instrument.profile.*"]),
+        declare=rx.Declaration(shared=["instrument.zero_shift", "instrument.profile.*"],
+                               parametric=[_expression(expression="c0 + c1*T")]),
         coordinates=CoordinateTable(columns={"T": temps}, units={"T": "K"}),
         variables={"c0": rx.Parameter(value=A0, vary=True),
-                   "c1": rx.Parameter(value=0.0, vary=True)},
-        parametric=[_expression(expression="c0 + c1*T")])
+                   "c1": rx.Parameter(value=0.0, vary=True)})
     _plot(result, "parametric_expression_wrong_form", (0, len(temps) - 1))
     (form,) = result.parametric_form
     assert form.rejected is True and form.n_patterns == 5
@@ -409,11 +412,11 @@ def test_a_held_slope_is_named_and_the_rejection_names_it_first():
     for vary in (True, False):
         fits[vary] = refine_joint(
             patterns, structure, instruments, plan="mccusker_default",
-            sharing=SharingMap(shared=["instrument.zero_shift", "instrument.profile.*"]),
+            declare=rx.Declaration(shared=["instrument.zero_shift", "instrument.profile.*"],
+                                   parametric=[_expression(expression="a0 + a1*(T - 300)")]),
             coordinates=coords,
             variables={"a0": rx.Parameter(value=A0, vary=True),
-                       "a1": rx.Parameter(value=0.0, vary=vary)},
-            parametric=[_expression(expression="a0 + a1*(T - 300)")])
+                       "a1": rx.Parameter(value=0.0, vary=vary)})
     free, held = fits[True], fits[False]
     _plot(held, "parametric_expression_held_slope", (0, 4))
     assert held.statistics.rwp > 5 * free.statistics.rwp
@@ -449,8 +452,9 @@ def test_an_equation_on_a_target_no_stage_reaches_is_named():
                               basis="polynomial", terms=[[], ["T"]])
     result = refine_joint(
         patterns, structure, instruments, plan="mccusker_default",
-        sharing=SharingMap(shared=["instrument.zero_shift", "instrument.profile.*"]),
-        coordinates=coords, parametric=[cell, biso])
+        declare=rx.Declaration(shared=["instrument.zero_shift", "instrument.profile.*"],
+                               parametric=[cell, biso]),
+        coordinates=coords)
     (d,) = [d for d in result.diagnostics if d.code == "VARIABLE_NOT_FREED"]
     assert (d.level, d.where, d.value) == ("warning", ["vars.b_0", "vars.b_1"], 2.0)
     start = structure.phases[0].atoms[0].biso.value
@@ -564,14 +568,14 @@ def test_an_order_parameter_through_its_transition_recovers_tc_and_beta():
     structure, ins = _exact_start()
     result = refine_joint(
         patterns, structure, [ins] * len(temps), plan="mccusker_default",
-        sharing=SharingMap(shared=["instrument.zero_shift", "instrument.profile.*"]),
+        declare=rx.Declaration(shared=["instrument.zero_shift", "instrument.profile.*"],
+                               parametric=[_expression(expression=ORDER)]),
         coordinates=CoordinateTable(columns={"T": temps}, units={"T": "K"}),
         variables={"a0": rx.Parameter(value=A0 * 1.0005, vary=True),
                    "k": rx.Parameter(value=A0 * 4e-6, vary=True),
                    "A": rx.Parameter(value=0.003, vary=True, min=0.0, max=0.05),
                    "Tc": rx.Parameter(value=870.0, vary=True, min=500.0, max=1100.0),
-                   "beta": rx.Parameter(value=0.35, vary=True, min=0.05, max=1.0)},
-        parametric=[_expression(expression=ORDER)])
+                   "beta": rx.Parameter(value=0.35, vary=True, min=0.05, max=1.0)})
     _plot(result, "parametric_expression_order", (0, 7, len(temps) - 1))
     assert result.status == "converged"
     rows = {p.path: p for p in result.parameters}
@@ -596,12 +600,12 @@ def test_an_avrami_fraction_recovers_its_rate_and_exponent():
         getattr(structure.phases[0].cell, name).value = A0
     result = refine_joint(
         patterns, structure, [ins] * len(times), plan="mccusker_default",
-        sharing=SharingMap(shared=["instrument.zero_shift", "instrument.profile.*"]),
+        declare=rx.Declaration(shared=["instrument.zero_shift", "instrument.profile.*"],
+                               parametric=[_expression(target="phases.0.scale", expression=AVRAMI)]),
         coordinates=CoordinateTable(columns={"t": times}, units={"t": "s"}),
         variables={"S": rx.Parameter(value=TRUE_SCALE * 1.2, vary=True, min=0.0),
                    "kr": rx.Parameter(value=1.0 / 500.0, vary=True, min=1e-5, max=1.0),
-                   "n": rx.Parameter(value=1.6, vary=True, min=0.5, max=4.0)},
-        parametric=[_expression(target="phases.0.scale", expression=AVRAMI)])
+                   "n": rx.Parameter(value=1.6, vary=True, min=0.5, max=4.0)})
     _plot(result, "parametric_expression_avrami", (0, len(times) - 1))
     assert result.status == "converged"
     rows = {p.path: p for p in result.parameters}
@@ -768,8 +772,8 @@ def test_one_intermediate_feeds_two_equations():
 def test_the_refinement_lists_an_intermediate_in_its_place():
     s, _ = perturbed_inputs()
     ref = JointRefinement(s, _lab6_instruments(3), coordinates=_coords(3),
-                                   parametric=[_calibration(), _fed()],
-                                   variables=_fed_variables())
+                          declare=rx.Declaration(parametric=[_calibration(), _fed()]),
+                          variables=_fed_variables())
     assert ref.parametric == [_calibration(), _fed()]
 
 
@@ -799,9 +803,10 @@ def test_a_temperature_calibration_feeding_the_cell_recovers_its_coefficients():
                  "c1": rx.Parameter(value=0.0, vary=True)}
     ref = JointRefinement(
         structure, [ins] * len(temps),
-        sharing=SharingMap(shared=["instrument.zero_shift", "instrument.profile.*"]),
+        declare=rx.Declaration(shared=["instrument.zero_shift", "instrument.profile.*"],
+                               parametric=[_calibration(), _fed()]),
         coordinates=CoordinateTable(columns={"T": temps}, units={"T": "K"}),
-        variables=variables, parametric=[_calibration(), _fed()])
+        variables=variables)
     result = ref.fit(patterns, plan="mccusker_default")
     _plot(result, "parametric_expression_calibration", (0, len(temps) - 1))
     assert result.status == "converged"
@@ -873,7 +878,7 @@ def test_a_preview_covers_a_linear_equation_too():
 # -- a variable per pattern (task 11) ----------------------------------------
 
 def test_a_per_histogram_glob_makes_a_variable_a_column_per_pattern():
-    """``SharingMap.per_histogram`` naming ``vars.zero_a`` is an ordinary glob
+    """A per-pattern glob (``per_pattern``) naming ``vars.zero_a`` is an ordinary glob
     (the maintainer's ruling of 2026-11-05): the variable becomes one column
     per pattern that reads it, and a glob on the target frees it there only."""
     mt = _table(sharing=SharingMap(per_histogram=["vars.zero_a"]))
@@ -967,10 +972,11 @@ def _stinton_evans(seed: int):
                            expression="b0 + gb*(T + dT - 300)")]
     ref = JointRefinement(
         structure, [ins] * len(TEMPS_SE),
-        sharing=SharingMap(shared=["instrument.zero_shift", "instrument.profile.*"],
-                           per_histogram=["vars.dT"]),
+        declare=rx.Declaration(shared=["instrument.zero_shift", "instrument.profile.*"],
+                               per_pattern=["vars.dT"],
+                               parametric=equations),
         coordinates=CoordinateTable(columns={"T": TEMPS_SE}, units={"T": "K"}),
-        variables=variables, parametric=equations)
+        variables=variables)
     # declared, not inherited: off by default since WP-2222, and both tests
     # reading this were measured with it
     from rietx.schemas.plan import CLOSING_WINDOW_TOL

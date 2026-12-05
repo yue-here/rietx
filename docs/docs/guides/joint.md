@@ -97,17 +97,18 @@ The neutron pattern adds the oxygen, and the aluminium stays the X-ray pattern's
 
 By default a parameter is per-pattern if its name starts with `instrument.` or ends with `.scale`, and shared otherwise.
 The structure is shared, and each pattern keeps its own scale, background, zero shift, peak widths and wavelength.
-`SharingMap` overrides the rule with lists of globs:
+`rx.Declaration` overrides the rule with lists of globs, `per_pattern` for a value each pattern refines on its own and `shared` for one value for every pattern:
 
 ```python
-from rietx.params.multi import SharingMap
+import rietx as rx
 
-per_mount = SharingMap(per_histogram=["phases.*.preferred_orientation.*"])
-assert not per_mount.is_shared("phases.0.preferred_orientation.r")
-assert per_mount.is_shared("phases.0.cell.a")
+per_mount = rx.Declaration(per_pattern=["phases.*.preferred_orientation.*"])
+assert per_mount.per_pattern == ["phases.*.preferred_orientation.*"]
+assert per_mount.shared == [] and per_mount.held == []
 ```
 
-Pass it as `JointRefinement(structure, instruments, sharing=per_mount)`.
+Pass it as `JointRefinement(structure, instruments, declare=per_mount)`.
+`held` keeps a parameter at the value the models carry on every pattern.
 Give each pattern its own preferred orientation when the two specimens were mounted differently.
 Keep the cell shared whenever a wavelength is free, because a cell of one pattern alone and a free wavelength cannot be told apart.
 

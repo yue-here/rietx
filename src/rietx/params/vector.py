@@ -171,8 +171,8 @@ def check_wavelength_freedom(free_wavelengths: list[str], n_wavelengths: int,
 
     "Exactly one held, at most N − 1 free" is that statement's special case
     when every pattern shares one cell, which is the default
-    (:class:`~rietx.params.multi.SharingMap` shares everything that is not
-    ``instrument.*`` or ``*.scale``).  Un-share the cell — a legitimate thing to
+    (a joint call's :class:`~rietx.schemas.declaration.Declaration` shares
+    everything that is not ``instrument.*`` or ``*.scale``).  Un-share the cell — a legitimate thing to
     want, when two patterns are two preparations — and the degeneracy of a
     single-pattern fit is back inside the joint one, per pattern, which is
     why ``cell_shared=False`` refuses every free λ rather than letting the fit
@@ -215,7 +215,7 @@ def check_wavelength_freedom(free_wavelengths: list[str], n_wavelengths: int,
             "pattern's held wavelength has pinned, so a pattern with its "
             "own cell is back in the single-pattern degeneracy — inside a "
             "joint fit, where it looks solved.  Share the cell "
-            "(SharingMap's default does) or hold every wavelength")
+            "(the default does) or hold every wavelength")
     if n_patterns < 2:
         raise ValueError(
             f"{free_wavelengths[0]} cannot vary in a single-pattern fit: "
