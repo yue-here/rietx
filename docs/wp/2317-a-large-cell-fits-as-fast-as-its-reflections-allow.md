@@ -1,6 +1,6 @@
 # WP-2317 — a large cell fits as fast as its reflections allow: the case, the bar, and the rulings in the way
 
-Milestone: unscheduled · Status: 🔄 2026-12-03 — R10 ruled A and landing (PR #1973): a Pawley fit's last stage re-solves once on its answer's overlap groups; R11 (an S esd the cone's floor sets is reported absent, with a mark) built for a single fit, the joint fit open; the cone-crawl fix landed (#1944); R9 ruled C, reducing to A; R0, R2, R3 and R5-R7 ruled, R4 settled by Claude (the in-step floor stays); R10's reach beyond Pawley mode, the joint re-solve, jax and R6's record field open
+Milestone: unscheduled · Status: 🔄 2026-12-03 — R10 ruled A and landing (PR #1973): a Pawley fit's last stage re-solves once on its answer's overlap groups; R11 (an S esd is reported absent where the cone's floor sets more than half its variance, and marked where it sets less; the half ruled 2026-12-05) built for a single fit, the joint fit open; the cone-crawl fix landed (#1944); R9 ruled C, reducing to A; R0, R2, R3 and R5-R7 ruled, R4 settled by Claude (the in-step floor stays); R10's reach beyond Pawley mode, the joint re-solve, jax and R6's record field open
 Track: A large cell
 Depends on: —
 Priority: P2 2026-11-27 — the scoping WP of a track the maintainer opened for a user at the wall (slowdowns on a large cell); 2314, 2315 and 2316 read its case, its bar and its rulings
@@ -559,7 +559,24 @@ what it costs here.
   - An esd the floor only partly moves keeps its number, with a mark.
     Settled by Claude under the `at_bound` precedent (WP-1929: a row on its
     bound keeps a marginal esd and says where it sits). This is not part of
-    Yue's text. Alternative: report it absent too.
+    Yue's text. Alternative: report it absent too. Superseded by the
+    2026-12-05 ruling below.
+  - **Ruled by Yue, 2026-12-05: where the line between absent and kept
+    sits.** The brief was the "For the maintainer" question of the
+    2026-12-05 handover entry (PR #2031), item 1 of that day's five-item
+    brief. In Yue's words: "c". The item he answered, as restated on
+    2026-12-05: "Ruling (c): withhold an S esd once the strain floor sets
+    more than half its variance. That is an esd ratio below about 0.74 when
+    the floor is lowered tenfold. Below that the esd is None with
+    STEPHENS_ESD_UNAVAILABLE. Between that and a 5 % move, keep the number
+    with STEPHENS_ESD_FACE_DEPENDENT." So the line is a share of the
+    variance, `least_squares._FACE_ABSENT_SHARE` = 0.5. Lowered tenfold, an
+    esd whose variance the floor sets a share s of reads √(1 − 0.9·s) of
+    itself, so the esd is absent below √0.55 ≈ 0.742. The branch as first
+    built made an esd absent only where the floor set 99 % or more of its
+    variance (a ratio under 0.332). On brucite (c) moves dof.2 (ratio
+    0.63) from marked to absent; the three esds at 0.89-0.94 keep their
+    numbers with the mark.
 
 **Angles beyond the three WPs** (kept open, not yet measured):
 
@@ -856,7 +873,9 @@ what it costs here.
       audit row, a help entry and a manual sentence.
       *Done 2026-12-04 for a single fit (R11 runner): `least_squares._face_esd_ratios`
       writes `LSQOutcome.face_esd_ratios`, and `refine._strain_face_diagnostics`
-      turns it into `STEPHENS_ESD_UNAVAILABLE` and `STEPHENS_ESD_FACE_DEPENDENT`.*
+      turns it into `STEPHENS_ESD_UNAVAILABLE` and `STEPHENS_ESD_FACE_DEPENDENT`.
+      The line moved to half the variance on 2026-12-05, as ruled (option (c),
+      `_FACE_ABSENT_SHARE`).*
 - [ ] R11 in a joint fit. `run_multi_least_squares` forms its covariance
       without the test, so a joint Stephens fit's S esds on the face keep the
       floor's number, unmarked (`multi.DIAGNOSTIC_SCOPES` says so). The test
