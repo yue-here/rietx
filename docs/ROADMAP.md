@@ -454,7 +454,8 @@ Opened 2026-11-16 by the maintainer ([record](milestones/series.md)), beside par
 
 Opened by evidence — an issue, an agent round, a measurement — and owned by no
 milestone yet. Grouped by what the evidence says; each WP file carries it in
-full, with the issues it closes.
+full, with the issues it closes. The open ones are in
+[the index](wp/README.md#unscheduled).
 
 #### Coming from another code
 

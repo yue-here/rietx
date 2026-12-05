@@ -189,7 +189,14 @@ hold); WP-1441 (`constrain`).
   *Measured* (macOS arm64, worktree `.venv`, `[dev]`). `measure_cold_rung.py`,
   `declared_forced` arm, zero shift held at the free arm's frame-0 value 0.0079744°: frames
   0-3 read it exactly; cell a −1.8, −2.0, −1.9, −2.0 ppm (the hook arm reads the same).
-  COUNTS
+  Tests, the fourteen touched files under `-m "not slow"`: 859 passed, 1 skipped, 1 failed
+  (`test_docs_consistency`: ROADMAP § Unscheduled needed its index link once WP-2335 was filed;
+  fixed, rerun green). The whole fast selection did not run locally: six other runners' suites
+  were queued ahead on the machine's suite lock, so CI's matrix is its gate. Eleven tests
+  added (`tests/test_declaration.py` 10, `tests/test_sequential.py` 1), 15.0 s in all on this
+  machine, the dearest the series acceptance row at 6.6 s. Lanes: one (`lane: joint-callers
+  ~30`, 101 tool uses); `session_usage.py lanes` found no transcript for this runner's
+  session, so it is unmeasured.
 
   *Inherited, pruned.* The joint names (WP-2305) were consumed. #1556's score statistic for a
   held value moved to WP-2301, whose preset is the first route that holds the instrument. The
@@ -208,7 +215,8 @@ hold); WP-1441 (`constrain`).
   into WP-2301 and a new WP-2335, not built or brought. (7) Four misnamed fields refused
   (close call against `fixed` and `per_histogram` only).
 
-  *Generality.* The `generality-review` judge's verdicts, unedited; its tables are in the PR description.
+  *Generality.* The `generality-review` judge's verdicts and its "what would change" lines,
+  unedited; its per-question tables are left out for length.
   `SequentialRefinement.fit:declare` (caller): **holds**. "What would change the verdict: a
   default path, such as the GUI series route or WP-2301's preset, passing a `Declaration`."
   `PEAK_EQUATION_SHARED_ACROSS_WAVELENGTHS` wording: **holds**; it named a stale sibling,
