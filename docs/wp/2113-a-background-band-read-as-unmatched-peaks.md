@@ -73,7 +73,7 @@ the reference. It answers by kind 3: report the number with its meaning.
 ## Tasks
 
 - [x] Measure both routes on the steep and flat silicon and on a two-phase list with real impurity lines: the count, the fit's cost, and whether a real line stays counted. (2026-11-08, table in the handover log; the choice between them waits on a ruling.)
-- [x] Land the chosen route, with its `_audit` row. (2026-11-09: `_size_validation_background`, `validate_by_lebail(size_background=)`, `LeBailValidation.background_terms`; tier-3 action row, approval owed.)
+- [x] Land the chosen route, with its `_audit` row. (2026-11-09: `_size_validation_background`, `validate_by_pawley(size_background=)`, `PawleyValidation.background_terms`; tier-3 action row, approval owed.)
 - [x] Tests: the steep silicon reports no unmatched line below 28°, and a planted impurity line stays reported. PNGs to `tests/output/`. (2026-11-09: `tests/test_indexing_validation_background.py`, with the switch-off arm.)
 - [x] Skill: the `INDEX_IMPURITY_LINES` row if its meaning changes. (2026-11-09: it does not, the count now means what the row says; its LaB6 measurement re-measured unchanged. No edit.)
 
@@ -101,8 +101,8 @@ the reference. It answers by kind 3: report the number with its meaning.
   *Done.* Route A, ruled by Michael 2026-11-09 (recorded under Context): `_size_validation_background`
   (`select_chebyshev_order` over the fitted range, never below the declared order, any other background kind
   or a failed scan left as declared), called once by `index_pattern` when a candidate will be validated and by
-  `validate_by_lebail` unless `size_background=False`; `LeBailValidation.background_terms` (schema 0.62 note;
-  thresholds 1.13, 1.12 having shipped in 1.11.0); tier-3 action row on that field with `LeBailValidation` in
+  `validate_by_pawley` unless `size_background=False`; `PawleyValidation.background_terms` (schema 0.62 note;
+  thresholds 1.13, 1.12 having shipped in 1.11.0); tier-3 action row on that field with `PawleyValidation` in
   `RECORD_SCHEMAS` and its other 19 fields in `OTHER_RECORD_FIELDS`; manual table row and paragraph in
   `reference/indexing.md`; skill API index regenerated (both copies); release note; indexing CLAUDE.md clause;
   the gallery sidecar records the order; `tests/test_indexing_validation_background.py` (4 tests, PNGs
@@ -140,7 +140,7 @@ the reference. It answers by kind 3: report the number with its meaning.
   WP-2074 owns the Layer 0 band for every other report.
 - **2026-11-08** — measured both routes, landed nothing (PR #1472, draft). Tree `63d7c120a`, `[dev]` venv,
   arm64 Mac. Candidate: the cubic F a = 5.4311 Å cell `index_pattern(..., preset="quick")` ranks first on the
-  steep silicon (72 unmatched, Rwp 0.0981, reproduced), validated with `validate_by_lebail(..., peaks=,
+  steep silicon (72 unmatched, Rwp 0.0981, reproduced), validated with `validate_by_pawley(..., peaks=,
   two_theta_limits=(10, 110), with_result=True)`. Route A swaps `Instrument.background` before the fit; route B
   re-reads the default fit's residual with `find_peaks(..., prominence=5)` (B1; adding a 0.5° cap on the width at
   half prominence changed one row by one). "+imp" plants six pseudo-Voigt lines (FWHM 0.06°, 400-1500 counts,

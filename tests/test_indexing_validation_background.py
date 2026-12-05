@@ -21,7 +21,7 @@ import pytest
 
 import rietx as rx
 from rietx.background.select import CHEBYSHEV_MAX_ORDER
-from rietx.indexing.workflow import _size_validation_background, validate_by_lebail
+from rietx.indexing.workflow import _size_validation_background, validate_by_pawley
 from rietx.schemas.indexing import CellCandidate
 from rietx.schemas.instrument import BackgroundChebyshev, BackgroundPSpline
 from tests._synthetic_silicon import A_SI, silicon_pattern
@@ -66,7 +66,7 @@ def candidate():
 
 def _validate(candidate, data, **kw):
     peaks = rx.pick_peaks(data, INSTRUMENT, two_theta_limits=LIMITS)
-    return validate_by_lebail(candidate, data, INSTRUMENT, peaks=peaks,
+    return validate_by_pawley(candidate, data, INSTRUMENT, peaks=peaks,
                               two_theta_limits=LIMITS, with_result=True, **kw)
 
 

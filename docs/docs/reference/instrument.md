@@ -36,7 +36,7 @@ They differ in which aberrations exist at all, and none of them frees anything.
 | `Instrument.bragg_brentano` | flat plate, reflection | an anode name (default `"CuKa"`), Kα1 and Kα2 | goniometer radius (default 217.5 mm), `ka2_ratio` (default 0.5), monochromator angle, µt, thickness |
 | `Instrument.flat_plate_transmission` | flat plate, transmission | an anode name (default `"CuKa1"`, Kα1 alone) | µt, thickness, packing fraction, `ka2_ratio` |
 | `Instrument.constant_wavelength_neutron` | capillary | one neutron wavelength | goniometer and capillary radii, µR, `fwhm_deg`, `harmonics` |
-| `Instrument.tof_neutron_bank` | capillary | a time-of-flight bank's DIFC and angle | DIFA, TZERO, DIFB, flight paths, capillary radius, µR, a `ProfileTOF` |
+| `Instrument.tof_neutron_bank` | capillary | a time-of-flight bank's DIFC and angle | DIFA, TZERO, DIFB, flight paths, capillary radius, a `ProfileTOF` |
 
 ```python
 from rietx import Instrument

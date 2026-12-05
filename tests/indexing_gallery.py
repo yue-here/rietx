@@ -21,8 +21,8 @@ appended manifest would interleave.  One writer per file has no such failure, an
 the assembler is a glob.
 
 **Why the Le Bail panel costs a second fit.**  ``index_pattern`` validates each
-candidate and keeps the verdict, not the curve (``validate_by_lebail``'s docstring
-has the reason: a ``LeBailValidation`` is a few hundred bytes and a
+candidate and keeps the verdict, not the curve (``validate_by_pawley``'s docstring
+has the reason: a ``PawleyValidation`` is a few hundred bytes and a
 ``RefinementResult`` carries y_obs/y_calc over every channel).  So a picture of
 the fit means asking for one, which is exactly what ``with_result=True`` exists
 for.  Measured on corundum, the refit reproduces the stored verdict *exactly* —
@@ -541,9 +541,9 @@ def draw(stem: str, *, peaks, data=None, result=None, instrument=None,
     # same fit rather than running a second one.
     pair = None
     if cands and validate and data is not None and instrument is not None:
-        from rietx.indexing.workflow import validate_by_lebail
+        from rietx.indexing.workflow import validate_by_pawley
 
-        pair = validate_by_lebail(cands[0], data, instrument, peaks=peaks,
+        pair = validate_by_pawley(cands[0], data, instrument, peaks=peaks,
                                   with_result=True)
     figs = plot_indexing(result, peaks, data=data, n=n, validation=pair)
     for key, fig in figs.items():
@@ -573,16 +573,16 @@ def draw(stem: str, *, peaks, data=None, result=None, instrument=None,
         f"confidence {best.confidence}"
         + (" — promoted" if best_or_none is not None else " — not promoted"))
 
-    if best.lebail is not None:
-        card["lebail"] = {
-            "rwp": round(float(best.lebail.rwp), 4),
-            "gof": round(float(best.lebail.gof), 3),
-            "space_group": best.lebail.space_group,
-            "n_reflections": int(best.lebail.n_reflections),
-            "predicted_but_absent": int(best.lebail.predicted_but_absent),
-            "unmatched_observed": int(best.lebail.unmatched_observed),
-            "status": best.lebail.status,
-            "background_terms": best.lebail.background_terms,
+    if best.pawley is not None:
+        card["pawley"] = {
+            "rwp": round(float(best.pawley.rwp), 4),
+            "gof": round(float(best.pawley.gof), 3),
+            "space_group": best.pawley.space_group,
+            "n_reflections": int(best.pawley.n_reflections),
+            "predicted_but_absent": int(best.pawley.predicted_but_absent),
+            "unmatched_observed": int(best.pawley.unmatched_observed),
+            "status": best.pawley.status,
+            "background_terms": best.pawley.background_terms,
         }
 
     if pair is not None:
@@ -596,11 +596,11 @@ def draw(stem: str, *, peaks, data=None, result=None, instrument=None,
             "predicted_but_absent": int(validation.predicted_but_absent),
             "unmatched_observed": int(validation.unmatched_observed),
         }
-        if best.lebail is not None:
+        if best.pawley is not None:
             card["validation_refit"]["reproduces_stored"] = bool(
                 validation.predicted_but_absent
-                == best.lebail.predicted_but_absent
-                and abs(validation.rwp - best.lebail.rwp) < 1e-9)
+                == best.pawley.predicted_but_absent
+                and abs(validation.rwp - best.pawley.rwp) < 1e-9)
 
     _write(stem, card)
     return card
@@ -910,7 +910,7 @@ PIPELINE = (
      "predicts a forest that is not there. In the tick-row figures below, that is "
      "the row which is mostly faint."),
     ("6. Validate against the whole profile (Le Bail)",
-     "<code>indexing/workflow.py</code> — <code>validate_by_lebail</code>",
+     "<code>indexing/workflow.py</code> — <code>validate_by_pawley</code>",
      "The panel sees ≤ 20 lines and <b>cannot see reflections predicted where "
      "there is no intensity</b>, so every surviving candidate is fitted to the "
      "full pattern. This is a <b>Le Bail</b> extraction, not Pawley, and "
@@ -1122,7 +1122,7 @@ def summary_html(cards: list[dict[str, Any]] | None = None, *,
                 f"{', '.join(rf['found_by']) or '—'}")
             caveats = ", ".join(rf["caveats"]) or "none"
             facts.append(f"confidence <b>{rf['confidence']}</b>; caveats: {caveats}")
-        lb = card.get("lebail")
+        lb = card.get("pawley")
         if lb:
             facts.append(
                 f"Le Bail {lb['space_group']}: Rwp={lb['rwp']}, "

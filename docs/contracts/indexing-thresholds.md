@@ -230,7 +230,7 @@ background from the data (``auto_background(kind="chebyshev")`` over the
 fitted range, never fewer terms than declared), so a candidate's
 ``lebail.rwp``, ``gof`` and ``unmatched_observed`` move wherever the
 declared four terms could not follow the background: on a steep synthetic
-silicon 72 unmatched lines go to 0.  ``LeBailValidation.background_terms``
+silicon 72 unmatched lines go to 0.  ``PawleyValidation.background_terms``
 records the order.  No search, rank or grade reads ``rwp``, ``gof`` or
 ``unmatched_observed``; the grade reads ``status``, and without a peak list
 the fitted-background ``predicted_but_absent``, both of which can move.
@@ -242,3 +242,9 @@ and raises ``INDEX_VOLUME_TOO_SMALL``; ``volume_too_large`` fires on a volume
 over ``quality.VOLUME_ENVELOPE_SLACK`` times Smith's estimate and raises
 ``INDEX_VOLUME_TOO_LARGE``.  Both refute, as the one caveat did, so no grade
 and no rank moves; ``INDEX_VOLUME_UNPHYSICAL`` is withdrawn.
+
+Also 1.13 (WP-2249, Yue's ruling B of 2026-12-03): ``volume_too_small`` and
+``volume_too_large`` leave ``INDEX_REFUTING_CAVEATS`` and cap the grade.  A
+candidate with two engines behind it whose only refuting caveat was a volume
+caveat now grades ``medium`` where it graded ``low``; no rank moves, since the
+ranking reads no caveat.

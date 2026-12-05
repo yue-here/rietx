@@ -54,7 +54,7 @@ from rietx.indexing.workflow import (
     _restrict_to_supported,
     absent_reflections,
     structure_from_candidate,
-    validate_by_lebail,
+    validate_by_pawley,
 )
 from rietx.schemas.indexing import (
     INDEX_REFUTING_CAVEATS,
@@ -64,7 +64,7 @@ from rietx.schemas.indexing import (
     CellCandidate,
     FigureOfMerit,
     IndexCaveat,
-    LeBailValidation,
+    PawleyValidation,
     PeakList,
     SupercellCheck,
 )
@@ -161,7 +161,7 @@ def _candidate(a: float, **over) -> CellCandidate:
         found_by=sorted(engine_names()),
         bravais=BravaisOpinion(system="cubic", system_loosest="cubic",
                                system_gemmi="cubic", system_spglib="cubic"),
-        lebail=LeBailValidation(rwp=0.2, gof=1.3, space_group="P m -3 m",
+        pawley=PawleyValidation(rwp=0.2, gof=1.3, space_group="P m -3 m",
                                 n_reflections=28))
     fields.update(over)
     return CellCandidate(**fields)
@@ -196,18 +196,20 @@ def test_the_result_type_has_no_singleton_accessor():
 @pytest.mark.parametrize("break_it,expect", [
     ({}, "high"),
     ({"found_by": ["dichotomy"]}, "low"),
-    ({"lebail": None}, "medium"),
+    ({"pawley": None}, "medium"),
     # capping since thresholds 1.12 (C3): a count a truth's undetected weak
     # lines can raise keeps ``high`` out of reach; the pairwise check refutes
-    ({"lebail": LeBailValidation(rwp=0.4, gof=2.4, space_group="P m -3 m",
+    ({"pawley": PawleyValidation(rwp=0.4, gof=2.4, space_group="P m -3 m",
                                  n_reflections=153, predicted_but_absent=117)},
      "medium"),
-    ({"lebail": LeBailValidation(rwp=float("inf"), gof=float("inf"),
+    ({"pawley": PawleyValidation(rwp=float("inf"), gof=float("inf"),
                                  space_group="P m -3 m", n_reflections=0,
                                  status="failed")}, "low"),
     ({"fom": [FigureOfMerit(name="indexed_fraction", value=0.5, n_lines=23,
                             n_possible=28, k_sigma=3.0)]}, "low"),
-    ({"volume": 1.0}, "low"),
+    # capping since Yue's ruling B of 2026-12-03 (WP-2249): a fixed volume
+    # bound cannot call a true cell wrong
+    ({"volume": 1.0}, "medium"),
     ({"bravais": BravaisOpinion(system="tetragonal", system_loosest="cubic",
                                 system_gemmi="tetragonal",
                                 system_spglib="tetragonal", ambiguous=True)},
@@ -379,21 +381,22 @@ def test_the_caveat_vocabulary_is_closed_and_the_split_is_a_subset():
 
 
 @pytest.mark.parametrize("volume, volume_max, caveat, code", [
-    # under the floor every search keeps: too small to hold an atom
+    # under the floor a search keeps by default
     (10.0, None, "volume_too_small", "INDEX_VOLUME_TOO_SMALL"),
     # over 1.5 times Smith's estimate: many more lines than the pattern shows
     (TRUE_A ** 3, TRUE_A ** 3 / 2, "volume_too_large", "INDEX_VOLUME_TOO_LARGE"),
 ])
 def test_each_volume_caveat_names_its_own_cause(volume, volume_max, caveat, code):
-    """One caveat per cause (Yue's ruling of 2026-12-03, WP-2249): each refutes
-    on its own, raises its own code, and leaves the other side unwritten."""
+    """One caveat per cause (Yue's ruling of 2026-12-03, WP-2249): each caps
+    the grade on its own (his ruling B, the same day), raises its own code, and
+    leaves the other side unwritten."""
     from rietx.indexing.diagnostics import candidate_diagnostics
 
     cand = _candidate(TRUE_A, volume=volume)
     caveats, verdict = _gate(cand, volume_max=volume_max)
     assert [c for c in caveats if c.startswith("volume_")] == [caveat], caveats
-    assert caveat in INDEX_REFUTING_CAVEATS
-    assert verdict == "low", caveats
+    assert caveat not in INDEX_REFUTING_CAVEATS
+    assert verdict == "medium", caveats
     cand.confidence_caveats = caveats
     codes = [d.code for d in candidate_diagnostics(cand)
              if d.code.startswith("INDEX_VOLUME_")]
@@ -927,7 +930,7 @@ def test_le_bail_validation_separates_the_failure_modes(lab6_pattern, factor,
     exact counts are noise-seed-dependent and quoted in the module docstring,
     whereas what must not regress is the *separation*.
     """
-    validation = validate_by_lebail(_candidate(TRUE_A * factor), lab6_pattern,
+    validation = validate_by_pawley(_candidate(TRUE_A * factor), lab6_pattern,
                                    _instrument())
     assert validation.status == "converged"
     assert validation.mode == "pawley"
@@ -953,8 +956,8 @@ def test_the_validation_fits_a_supercell_as_well_as_its_parent(lab6_pattern):
     One Le Bail pass read 0.354 against 0.234 here: a gap its stall made, which
     the diagnostics quoted as if the lattice had.
     """
-    truth = validate_by_lebail(_candidate(TRUE_A), lab6_pattern, _instrument())
-    doubled = validate_by_lebail(_candidate(2.0 * TRUE_A), lab6_pattern,
+    truth = validate_by_pawley(_candidate(TRUE_A), lab6_pattern, _instrument())
+    doubled = validate_by_pawley(_candidate(2.0 * TRUE_A), lab6_pattern,
                                  _instrument())
     assert doubled.rwp == pytest.approx(truth.rwp, rel=0.01), (
         doubled.rwp, truth.rwp)
@@ -962,16 +965,16 @@ def test_the_validation_fits_a_supercell_as_well_as_its_parent(lab6_pattern):
 
 def test_the_validation_record_names_its_fit_on_every_path(lab6_pattern,
                                                             monkeypatch):
-    """``LeBailValidation.mode``'s two writers and its default (WP-2011).
+    """``PawleyValidation.mode``'s two writers and its default (WP-2011).
 
     A record from before schema 0.60 has no key and was a Le Bail fit, so the
-    default reads ``"lebail"``; both writers in ``validate_by_lebail`` name
+    default reads ``"lebail"``; both writers in ``validate_by_pawley`` name
     the fit that ran, the failed path included.
     """
     from rietx.refine import Refinement
-    from rietx.schemas.indexing import LeBailValidation
+    from rietx.schemas.indexing import PawleyValidation
 
-    old = LeBailValidation.model_validate(
+    old = PawleyValidation.model_validate(
         {"rwp": 0.2, "gof": 1.5, "space_group": "P m -3 m", "n_reflections": 28})
     assert old.mode == "lebail"
 
@@ -979,8 +982,68 @@ def test_the_validation_record_names_its_fit_on_every_path(lab6_pattern,
         raise ValueError("a fit the physics refuses")
 
     monkeypatch.setattr(Refinement, "fit", raises)
-    failed = validate_by_lebail(_candidate(TRUE_A), lab6_pattern, _instrument())
+    failed = validate_by_pawley(_candidate(TRUE_A), lab6_pattern, _instrument())
     assert failed.status == "failed" and failed.mode == "pawley"
+
+
+def test_the_cell_check_runs_le_bail_when_asked_and_refuses_any_other_mode(
+        lab6_pattern, monkeypatch):
+    """``validate_by_pawley(mode="lebail")`` runs Le Bail and says so (WP-2062).
+
+    Yue's ruling of 2026-12-04 kept the option of Le Bail.  The likeliest
+    misuse is ``mode="rietveld"``, which a candidate cannot honour, having no
+    structure; it is refused before any fit, naming both modes.
+    """
+    from rietx.refine import Refinement
+
+    lebail = validate_by_pawley(_candidate(TRUE_A), lab6_pattern, _instrument(),
+                                mode="lebail")
+    assert lebail.mode == "lebail" and lebail.status != "failed"
+    assert np.isfinite(lebail.rwp) and lebail.n_reflections > 0
+
+    def reached(self, *a, **kw):
+        raise AssertionError("the fit ran before the refusal")
+
+    monkeypatch.setattr(Refinement, "fit", reached)
+    with pytest.raises(ValueError, match="mode takes 'lebail' or 'pawley'"):
+        validate_by_pawley(_candidate(TRUE_A), lab6_pattern, _instrument(),
+                           mode="rietveld")
+    with pytest.raises(ValueError, match="did you mean 'lebail'"):
+        validate_by_pawley(_candidate(TRUE_A), lab6_pattern, _instrument(),
+                           mode="lebial")
+
+
+def test_each_old_name_of_the_cell_check_names_its_replacement():
+    """The ``lebail`` names WP-2062 renamed raise naming the new one, and a
+    record written under the old keys still reads."""
+    import rietx
+    import rietx.indexing
+    from rietx.schemas.indexing import CandidateEvidence, candidate_evidence
+
+    with pytest.raises(AttributeError, match=r"use rietx\.PawleyValidation"):
+        rietx.LeBailValidation  # noqa: B018
+    with pytest.raises(AttributeError, match=r"call rietx\.indexing\.validate_by_pawley"):
+        rietx.indexing.validate_by_lebail  # noqa: B018
+    cand = _candidate(TRUE_A)
+    with pytest.raises(AttributeError, match="did you mean 'pawley'"):
+        cand.lebail  # noqa: B018
+    row = candidate_evidence(0, cand)
+    for old, new in (("lebail_status", "pawley_status"), ("lebail_rwp", "pawley_rwp")):
+        with pytest.raises(AttributeError, match=f"did you mean '{new}'"):
+            getattr(row, old)
+
+    stored = cand.model_dump(mode="json")
+    stored["lebail"] = stored.pop("pawley")
+    assert CellCandidate.model_validate(stored).pawley == cand.pawley
+    stored_row = row.model_dump(mode="json")
+    stored_row["lebail_status"] = stored_row.pop("pawley_status")
+    stored_row["lebail_rwp"] = stored_row.pop("pawley_rwp")
+    assert CandidateEvidence.model_validate(stored_row) == row
+    # an explicit new-name value wins, as in every renamed field's migration,
+    # and a second field arriving under its old key alone still moves
+    both = CandidateEvidence.model_validate({**stored_row, "pawley_rwp": 0.1})
+    assert both.pawley_rwp == 0.1
+    assert both.pawley_status == row.pawley_status
 
 
 def test_a_failed_check_reports_nothing_measured(lab6_pattern, monkeypatch):
@@ -1003,14 +1066,14 @@ def test_a_failed_check_reports_nothing_measured(lab6_pattern, monkeypatch):
         raise ValueError("a fit the physics refuses")
 
     monkeypatch.setattr(Refinement, "fit", raises)
-    failed = validate_by_lebail(_candidate(TRUE_A), lab6_pattern, _instrument())
+    failed = validate_by_pawley(_candidate(TRUE_A), lab6_pattern, _instrument())
     assert failed.status == "failed"
     assert (failed.predicted_but_absent, failed.unmatched_observed,
             failed.predicted_but_absent_two_theta,
             failed.unmatched_observed_two_theta,
             failed.predicted_but_absent_hkl) == (None,) * 5
 
-    cand = _candidate(TRUE_A, lebail=failed)
+    cand = _candidate(TRUE_A, pawley=failed)
     row = candidate_evidence(0, cand)
     assert (row.predicted_but_absent, row.unmatched_observed) == (None, None)
     text = str(IndexingResult(candidates=[cand], engines_run=sorted(engine_names()),
@@ -1031,7 +1094,7 @@ def test_a_failed_check_reports_nothing_measured(lab6_pattern, monkeypatch):
     legacy = failed.model_copy(update={
         "predicted_but_absent": 0, "unmatched_observed": 0,
         "predicted_but_absent_two_theta": [], "unmatched_observed_two_theta": []})
-    text = str(IndexingResult(candidates=[_candidate(TRUE_A, lebail=legacy)],
+    text = str(IndexingResult(candidates=[_candidate(TRUE_A, pawley=legacy)],
                               engines_run=sorted(engine_names()), validated=True,
                               provenance=Provenance(package_version="t")))
     assert "Pawley check failed" in text and "reflections absent" not in text
@@ -1041,13 +1104,13 @@ def test_a_failed_check_reports_nothing_measured(lab6_pattern, monkeypatch):
         "predicted but absent (not checked)", "unmatched observed (not checked)"]
 
     # a check that ran and found nothing keeps 0 and [], which now mean that
-    ran = LeBailValidation(rwp=0.2, gof=1.3, space_group="P m -3 m",
+    ran = PawleyValidation(rwp=0.2, gof=1.3, space_group="P m -3 m",
                            n_reflections=28, predicted_but_absent=0,
                            unmatched_observed=0, predicted_but_absent_two_theta=[],
                            predicted_but_absent_hkl=[])
     assert ran.predicted_but_absent_two_theta == []
     with pytest.raises(ValueError, match="paired by index"):
-        LeBailValidation(rwp=0.2, gof=1.3, space_group="P m -3 m",
+        PawleyValidation(rwp=0.2, gof=1.3, space_group="P m -3 m",
                          n_reflections=28, predicted_but_absent_hkl=[(1, 0, 0)])
 
 
@@ -1077,7 +1140,7 @@ def test_layer0_unmatched_calc_cannot_serve_as_the_absent_detector(lab6_pattern)
     assert n_calc > 0.4 * n_refl, (
         "if this ever separates a correct cell from an oversized one, "
         "re-measure before reaching for it — it did not in WP-1024")
-    assert validate_by_lebail(cand, lab6_pattern,
+    assert validate_by_pawley(cand, lab6_pattern,
                               _instrument()).predicted_but_absent == 0
 
 
@@ -1096,7 +1159,7 @@ def test_index_pattern_recovers_the_cell_and_refutes_its_supercells(lab6_pattern
     assert best.cell[0] == pytest.approx(TRUE_A, abs=2e-4)
     assert best.confidence == "high"
     assert sorted(best.found_by) == sorted(engine_names())
-    assert best.lebail is not None and best.lebail.predicted_but_absent == 0
+    assert best.pawley is not None and best.pawley.predicted_but_absent == 0
     assert result.validated and result.search_complete == {"cubic": True}
     assert result.provenance.notes["engines"] == ", ".join(engine_names())
 
@@ -1111,14 +1174,14 @@ def test_index_pattern_recovers_the_cell_and_refutes_its_supercells(lab6_pattern
     # claim is the one a widening candidate list can break.
     supercells = [c for c in result.candidates if c.volume > 2 * best.volume]
     assert supercells, "the F/I supercells should be proposed and then refuted"
-    tested = [c for c in supercells if c.lebail is not None]
+    tested = [c for c in supercells if c.pawley is not None]
     assert tested, "no supercell reached validation at all"
     for cand in supercells:
         assert cand.confidence != "high"
-        if cand.lebail is None:
+        if cand.pawley is None:
             assert "not_validated" in cand.confidence_caveats
             continue
-        assert cand.lebail.absent_source == "line_screen"
+        assert cand.pawley.absent_source == "line_screen"
         assert "predicted_but_absent" in cand.confidence_caveats
         assert any(d.code == "INDEX_PREDICTED_BUT_ABSENT"
                    for d in cand.diagnostics)
@@ -1141,15 +1204,15 @@ def test_index_pattern_recovers_the_cell_and_refutes_its_supercells(lab6_pattern
                 and c.cell[0] == pytest.approx(np.sqrt(2) * TRUE_A, rel=1e-3)]
     assert root2.confidence == "medium"
     assert root2.confidence_caveats == ["predicted_but_absent"]
-    assert root2.lebail.predicted_but_absent_uncancellable_in_window >= 1
+    assert root2.pawley.predicted_but_absent_uncancellable_in_window >= 1
     assert result.candidates.index(root2) > result.candidates.index(best)
     # the density compared across candidates (#941's follow-up), written by
     # the run: the truth is the cleanest (excess 0), the a√2 I cell carries
     # its windowed absences over and above it, which the raw count shares
     # with magnetite's and PbSO₄'s true cells
-    assert best.lebail.predicted_but_absent_excess_in_window == 0.0
-    assert root2.lebail.predicted_but_absent_excess_in_window == pytest.approx(
-        root2.lebail.predicted_but_absent_uncancellable_in_window)
+    assert best.pawley.predicted_but_absent_excess_in_window == 0.0
+    assert root2.pawley.predicted_but_absent_excess_in_window == pytest.approx(
+        root2.pawley.predicted_but_absent_uncancellable_in_window)
 
 
 def test_a_peaks_only_run_abstains_by_declaration(cubic_peaks):
@@ -1270,12 +1333,12 @@ def test_the_evidence_view_is_a_projection_with_caveat_kinds():
     refuted = _candidate(
         TRUE_A, confidence="medium",
         confidence_caveats=["predicted_but_absent", "not_validated"],
-        lebail=LeBailValidation(rwp=0.379, gof=2.1, space_group="P m -3 m",
+        pawley=PawleyValidation(rwp=0.379, gof=2.1, space_group="P m -3 m",
                                 n_reflections=153, predicted_but_absent=117,
                                 unmatched_observed=0))
     unreached = _candidate(
         4.9, confidence="medium", confidence_caveats=["fom_panel_reduced"],
-        lebail=None, fom=[])
+        pawley=None, fom=[])
     result = IndexingResult(
         candidates=[refuted, unreached], engines_run=sorted(engine_names()),
         systems_searched=["cubic"], search_complete={"cubic": True},
@@ -1293,10 +1356,10 @@ def test_the_evidence_view_is_a_projection_with_caveat_kinds():
     # the three whole-profile figures travel together, and an unreached
     # validation is None — absent for cause, never zero
     first = ev.candidates[0]
-    assert (first.validated, first.lebail_rwp, first.predicted_but_absent,
+    assert (first.validated, first.pawley_rwp, first.predicted_but_absent,
             first.unmatched_observed) == (True, 0.379, 117, 0)
     second = ev.candidates[1]
-    assert (second.validated, second.lebail_rwp, second.predicted_but_absent,
+    assert (second.validated, second.pawley_rwp, second.predicted_but_absent,
             second.unmatched_observed) == (False, None, None, None)
 
     # panel membership comes from the first candidate that carries one
