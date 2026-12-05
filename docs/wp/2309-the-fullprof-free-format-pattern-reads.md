@@ -83,9 +83,13 @@ Both choose only which cause a refusal names. Every such file is refused either 
 
 ## Tasks
 
-- [ ] The fixture licence of the two Mendeley files, per file; vendor or record in
-      `tests/data/README.md` per § Adding a format step 1.
-- [ ] The spec table: the manual's `Ins = 0` description against the two files.
+- [x] The fixture licence of the two Mendeley files, per file; vendor or record in
+      `tests/data/README.md` per § Adding a format step 1. The deposit states CC BY 4.0 for
+      every file. Three files are vendored byte for byte in `tests/data/fullprof_ins0/`
+      (the two reported, plus `MAB_100K.dat`, whose header holds a bare LF).
+- [x] The spec table: the manual's `Ins = 0` description against the two files.
+      `tests/data/README.md` § FullProf `Ins = 0` pattern files, which also holds FullProf
+      8.20's reading of 19 variants of one file.
 - [ ] `formats/fullprof_ins0.py` (or the name the table suggests), placed above `xy` with the
       reason; `capabilities()` and `READER_OPTIONS` follow by their meta-tests.
 - [x] (a) `xy` refuses a block of more than three numbers a row, naming the count and the line,
