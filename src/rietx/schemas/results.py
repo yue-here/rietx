@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import functools
+import json
+import re
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any, ClassVar, Literal
 
 import numpy as np
@@ -11,7 +14,7 @@ from pydantic import Field, model_validator
 
 from .._about import DIST_NAME
 from ..purposes import PURPOSES
-from .common import Base, Diagnostic, Mode, Provenance
+from .common import Base, Diagnostic, Mode, Provenance, refuse_retired_scope
 from .interval import ParameterInterval
 from .parametric import (
     ParametricCoefficient,
@@ -20,7 +23,103 @@ from .parametric import (
     ParametricValue,
     RefinedParametricEquation,
 )
-from .pattern import POISSON_FLOOR_COUNTS, SigmaRule, _poisson_where_nonpositive
+from .pattern import (
+    AXIS_UNITS,
+    POISSON_FLOOR_COUNTS,
+    AxisKind,
+    SigmaRule,
+    _poisson_where_nonpositive,
+)
+from .structure import Phase
+
+
+# ----------------------------------------------------------------------
+# The abscissa, written once for the two carriers.
+#
+# :class:`RefinementResult` and :class:`PatternResult` hold the same pair of
+# fields for the reason :class:`~rietx.schemas.pattern.PatternData` holds it:
+# a constant-wavelength fit reports degrees and a time-of-flight fit reports
+# microseconds, and the two are related by a per-bank DIFC/DIFA/TZERO/DIFB
+# calibration a *result* does not carry.  So the discriminator is read off
+# which field is set, exactly as ``PatternData`` reads it, and every consumer
+# asks rather than assuming.
+#
+# Three module functions rather than a shared base class, because the derived
+# public surface (``tests/api_surface.py``) attributes a member to the class
+# that **defines** it: a mixin would put ``axis`` and ``x`` on a private name
+# no caller can write, and the manual would document a class nobody has.  The
+# reasoning lives here, once; each class declares four short members that call
+# these.
+# ----------------------------------------------------------------------
+def _refuse_two_abscissae(result):
+    """Refuse a result carrying both abscissae, and return it otherwise.
+
+    **The one thing refused is "both".**  A pattern must have an abscissa; a
+    result need not — a hand-built one, a summary read back without its
+    curves, and every construction reporting only parameters and statistics
+    carry neither, which is what makes ``None`` the third answer of
+    :func:`_axis_of` rather than an impossible state.  Both set is the other
+    end, and it is a claim that somebody converted between them.
+    """
+    if result.two_theta is not None and result.tof is not None:
+        raise ValueError(
+            "a result carries at most one abscissa, and this one carries both "
+            "two_theta (an angle in degrees) and tof (a flight time in "
+            "microseconds). The two are related by a per-bank "
+            "DIFC/DIFA/TZERO/DIFB calibration this container does not hold, so "
+            "a result claiming both would be claiming a conversion nobody "
+            "checked. Set the one the fit ran on and leave the other None.")
+    return result
+
+
+def _axis_of(result) -> AxisKind | None:
+    """Which abscissa a result carries, or ``None`` for one with no curve.
+
+    Read off which field is set, so it cannot drift from the data — and
+    ``None`` is the WP-1076 honest empty state, not a defaulted
+    ``"two_theta"`` that would have every curve-less result assert an abscissa
+    nobody measured.
+    """
+    if result.two_theta is not None:
+        return "two_theta"
+    return "tof" if result.tof is not None else None
+
+
+def require_two_theta_grid(result, where: str) -> np.ndarray:
+    """A result's 2θ grid as float64, refusing a bank's by name.
+
+    For a reader that does arithmetic in degrees: Scherrer widths, a
+    wavelength, a satellite radius, a pattern loop.  Empty where the result
+    carries no curve, so a ``size`` guard fires as it did when the field's
+    default was ``[]`` (``np.asarray(None)`` is a one-element NaN array, and
+    #1548's review item 13 found readers running on it).  A time-of-flight
+    result raises, naming ``where``: the entry point is constant-wavelength
+    only, and an axis-blind reader takes :meth:`RefinementResult.x` instead.
+    """
+    # ``getattr``: a stand-in carrying only ``two_theta`` (a test's
+    # namespace, a hand-built record) is read as the 2θ result it is
+    if getattr(result, "tof", None) is not None:
+        raise ValueError(
+            f"{where} reads a fit's abscissa as 2θ in degrees, and this result "
+            f"is a time-of-flight bank's: its abscissa is result.tof, a flight "
+            f"time in microseconds. {where} is constant-wavelength only (the "
+            f"time-of-flight track, yue-here/rietx issue #193); read result.x() "
+            f"for the bank's own axis.")
+    return np.asarray([] if result.two_theta is None else result.two_theta,
+                      dtype=np.float64)
+
+
+def _x_of(result) -> np.ndarray:
+    """Whichever abscissa is set, as float64 — empty where neither is.
+
+    For code that windows, masks, plots or counts channels, where the quantity
+    does not matter.  Anything doing *arithmetic* on the axis branches on
+    :func:`_axis_of` first, so the wrong one is refused rather than returning
+    plausible nonsense — the reason
+    :meth:`~rietx.schemas.pattern.PatternData.tt` raises.
+    """
+    arr = result.two_theta if result.two_theta is not None else result.tof
+    return np.asarray([] if arr is None else arr, dtype=np.float64)
 
 
 class RefinedParameter(Base):
@@ -80,7 +179,7 @@ class RefinedParameter(Base):
     (``PARAMETRIC_TARGET_UNSEEN``).  On a coefficient row they are in the
     table's units, per unit of the *scaled* coordinate, and
     :attr:`RefinementResult.parametric` holds the same coefficient in the
-    caller's units.  Two writers: ``MultiHistogramRefinement._parameters``,
+    caller's units.  Two writers: ``JointRefinement._parameters``,
     and ``refine._build_result``, which writes it empty because a single fit
     declares no equation (a chain's rows are its fits').  ``None`` says nobody
     recorded it: a hand-built row, or a result written before schema 0.57,
@@ -116,7 +215,7 @@ class RefinedParameter(Base):
     0.07 % (Rietveld) and 0.75 % (Le Bail), and by 4 % on a joint fit
     weighted 1:4.  So ``stderr / Statistics.esd_inflation`` is close to this
     and not equal to it.  Two writers, each beside ``stderr``:
-    ``refine._build_result`` and ``MultiHistogramRefinement._parameters``; a
+    ``refine._build_result`` and ``JointRefinement._parameters``; a
     series copies its fits' rows.  ``None`` wherever ``stderr`` is, and on a
     result stored before the field.
     """
@@ -165,7 +264,10 @@ class Statistics(Base):
 
     ``max_shift_over_esd`` is McCusker et al. (1999) §7's convergence
     quantity: the largest |Δθᵢ|/esd(θᵢ) over the final accepted step of the
-    answer-producing solve, both sides in external parameter units.
+    answer-producing solve, both sides in external parameter units.  Where
+    the shift test (``RefinementPlan.shift_over_esd_tol``) ended that solve,
+    it is the undamped step the test read there, the next cycle the
+    convergence rests on (WP-2317 R6).
     The paper's band — converged when ≤ 0.1
     (``optimize.statistics.MAX_SHIFT_CONVERGED``) — is quoted, never tuned,
     and gates nothing; a TRF solve at ftol 1e-9 satisfies it a fortiori, so
@@ -174,12 +276,12 @@ class Statistics(Base):
     ``run_least_squares`` computes it, ``refine`` copies it, nothing else
     derives it (WP-1076).  ``None`` wherever it cannot be measured: no
     accepted step, no esds, or an evaluate-only ``replay``.  A joint
-    multi-histogram fit has it too (WP-1341): one shift per column of the
+    joint fit has it too (WP-1341): one shift per column of the
     joint θ against the esd the joint covariance gives that column, so the
-    histogram weights change the number and leave its meaning alone
+    pattern weights change the number and leave its meaning alone
     (``run_multi_least_squares`` computes it).  It is whole-fit, so a
-    :class:`HistogramResult`'s own statistics leave it ``None`` and
-    :meth:`RefinementResult.for_histogram` carries the joint figure onto
+    :class:`PatternResult`'s own statistics leave it ``None`` and
+    :meth:`RefinementResult.for_pattern` carries the joint figure onto
     its view, beside the joint stages it prints.
 
     ``identifiability_clause`` is the report's identifiability sentence,
@@ -192,7 +294,7 @@ class Statistics(Base):
     (``report_thresholds_version``), so no fit-time code writes it and a fit
     alone leaves it ``None``.  ``None`` covers both "no report was built"
     and "nothing crossed a comment threshold" — the honest empty state,
-    never a verdict — and per-histogram statistics have no writer (the
+    never a verdict — and per-pattern statistics have no writer (the
     clause is whole-fit).  It is delivered here, beside the numbers, because
     measured agent consumers pipe the JSON response to a file and grep the
     statistics block back, and the summary string is what those greps drop
@@ -402,14 +504,17 @@ class Identifiability(Base):
     history node (evaluate-only, no solve).  Read ``None`` as "not measured
     here", never as "no degeneracy".
 
-    A joint multi-histogram fit (WP-1341) screens each histogram's own rows,
-    so its ``background_absorption`` keys are ``hist.<h>.``-scoped, shared
-    paths included, and :meth:`RefinementResult.for_histogram` hands one
-    histogram's view its own rows, unscoped.  The joint path runs neither
-    the declared-peak screen nor the parameter-space screens, so
-    ``extra_peak_absorption`` and the three tables below it stay empty there,
-    a declared and freed peak included: not measured, the same reading as
-    ``None``.
+    A joint fit (WP-1341) screens each pattern's own rows,
+    so its ``background_absorption`` and ``extra_peak_absorption`` keys are
+    ``pattern.<h>.``-scoped, shared paths included, and
+    :meth:`RefinementResult.for_pattern` hands one pattern's view its own
+    rows, unscoped: a declared peak is one instrument's (WP-2028).
+    ``top_correlations`` and ``soft_modes`` are measured on the joint matrix,
+    the one that was solved, and named by the joint paths (shared bare, a
+    pattern's own ``pattern.<h>.``); a view keeps each entry that touches its
+    own rows or a shared one, whole, its own rows unscoped, and drops one made
+    only of other patterns' own rows.  ``exchangeability`` stays empty on a joint fit: not measured,
+    the same reading as ``None``.
     """
 
     background_absorption: dict[str, float] = Field(default_factory=dict)
@@ -456,18 +561,31 @@ class PhaseQuantity(Base):
     fitted range (WP-1958): its scale is the value handed in, so a number read
     off it would be the caller's start.  Absent rather than zero, the rule its
     esd already followed; :attr:`QuantitativePhaseAnalysis.unmeasured_phases`
-    names it.
+    names it.  So is a phase fitted by Pawley (WP-2321), whose scale is fixed
+    and whose Z·M·V no structure gives.
     """
 
     name: str                                       # matches Phase.name / ticks key
     weight_fraction: float | None                   # W over the measured phases; None: unmeasured (WP-1958)
     weight_fraction_stderr: float | None = None     # σ(W); None if scale esds absent
+    #: the esd W takes from calibrated cell masses (PONKCS, WP-2321), which
+    #: ``weight_fraction_stderr`` leaves out: σ(c)/c propagated through
+    #: ZMV = c·V (``optimize.qpa.calibration_shares``).  Every measured phase of
+    #: a fit holding a calibrated phase carries one, since the constant reaches
+    #: each fraction through the sum; ``None`` where no calibrated phase is
+    #: measured or its calibration recorded no esd.
+    weight_fraction_calibration_stderr: float | None = None
     scale: float                                    # S (refined phases.{i}.scale)
     z: int | None = None                            # formula units per cell (display)
     molar_mass: float | None = None                 # M, g/mol per formula unit
     cell_mass: float                                # Z·M, g/mol per unit cell
     cell_volume: float                              # V, Å³
     zmv: float                                       # cell_mass · V
+    #: how a phase holding extracted intensities got its cell mass (PONKCS,
+    #: WP-2321): the calibration's own record, copied from
+    #: ``ExtractedIntensities.calibration`` by ``optimize.qpa.compute_qpa``.
+    #: ``None`` where the cell mass is summed from the atoms.
+    cell_mass_calibration: str | None = None
 
     # -- Brindley microabsorption (WP-0305); None unless the correction ran --
     weight_fraction_corrected: float | None = None  # W/τ, renormalised
@@ -586,6 +704,11 @@ class QuantitativePhaseAnalysis(Base):
     #: none.  The two read differently to a caller: widening the range helps
     #: only the second (#1103).
     unmeasured_held: list[str] = Field(default_factory=list)
+    #: the subset of ``unmeasured_phases`` left out because the phase is fitted
+    #: by Pawley (``Phase.intensities``, WP-2321): its intensities are refined
+    #: per reflection, so it has no Z·M·V from a structure, and the other
+    #: fractions are relative among the phases fitted from one.
+    structure_free_phases: list[str] = Field(default_factory=list)
 
     # Brindley microabsorption: the mixture-level record when the correction
     # ran, or the reason it was skipped when radii were supplied but the
@@ -644,7 +767,7 @@ class PhaseTexture(Base):
 
     Written by ``refine._phase_texture``, one row per phase that carries a
     texture block in Rietveld mode.  Empty otherwise, and empty for a joint
-    fit, whose shared coefficients meet each histogram at its own ψ.
+    fit, whose shared coefficients meet each pattern at its own ψ.
     """
 
     name: str                         # matches Phase.name
@@ -858,6 +981,43 @@ class CellVolume(Base):
     volume: float                     # Å³
     stderr: float | None = None
     stderr_diagonal: float | None = None
+
+
+class CellMassCalibration(Base):
+    """A PONKCS calibration of an hkl phase's cell mass (WP-2321).
+
+    Returned by :meth:`rietx.Refinement.calibrate_cell_mass` from a fit of a
+    mixture holding the unknown phase (``phase``, its intensities held
+    extracted) and a standard of known structure (``standard``) at weighed
+    fractions whose ratio is ``weight_ratio`` = W_α/W_s.  ``cell_mass`` is
+    Scarlett & Madsen's (2006) eq. 9, (ZM)_α = (W_α/W_s)·(S_s/S_α)·(ZMV)_s/V_α,
+    from the fit's ``scale`` (S_α), ``scale_standard`` (S_s), ``zmv_standard``
+    ((ZMV)_s, the standard's cell mass from its atoms times its refined cell
+    volume) and ``cell_volume`` (V_α).
+
+    ``stderr`` goes through the whole covariance of the fit (J·Cov·Jᵀ over the
+    two scales, both cells and the standard's occupancies), so the scales'
+    correlation with each other and with the cells reaches it.  It is the
+    fit's precision alone: the weighing is an input, and its error is not in
+    it.  ``None`` when the fit estimated no covariance or a source of the
+    constant measured nothing.
+
+    ``calibrated_phase`` is the unknown phase with the constant written into
+    its table, ready to fit beside other phases in a mixture of unknown
+    composition, where its weight fraction is then measured.  The constant
+    has no physical meaning and belongs to that table.
+    """
+
+    phase: str
+    standard: str
+    weight_ratio: float
+    cell_mass: float
+    stderr: float | None = None
+    scale: float
+    scale_standard: float
+    zmv_standard: float
+    cell_volume: float
+    calibrated_phase: Phase
 
 
 class DistortionTotal(Base):
@@ -1118,6 +1278,48 @@ class MomentAngleTest(Base):
     half_widths: dict[str, float] = Field(default_factory=dict)
 
 
+def _fold_renamed(value: Any, old: str, new: str) -> Any:
+    """A stored result's field read under the name WP-2305 gave it.
+
+    WP-2305 renamed the joint fit's "histogram" fields to "pattern"
+    (``RefinementResult.histograms``, ``StageResult.unreached_histograms``).
+    A result JSON written before then still opens, as every renamed field's
+    does (``_migrate_v1_2_n_background_peaks``); an explicit new-name value
+    wins.  A caller's keyword is folded too, since a validator cannot tell the
+    two apart, and the attribute read names the new field (``_nearmiss``).
+    """
+    if isinstance(value, dict) and old in value:
+        value = dict(value)
+        legacy = value.pop(old)
+        value.setdefault(new, legacy)
+    return value
+
+
+#: A joint path's ``hist.<h>.`` scope, or a constraint label's ``hist.<h> ``,
+#: as a result written before WP-2305 spells it.
+_LEGACY_SCOPE = re.compile(r"\bhist\.(?=\d+[. ])")
+
+
+def _rescope_legacy_paths(value: dict) -> dict:
+    """A stored joint result's ``hist.<h>.`` paths in the ``pattern.<h>.`` spelling.
+
+    The fields fold by name (:func:`_fold_renamed`), but a joint result also
+    carries the old scope in its *values*: every per-pattern row of
+    ``parameters``, each finding's ``where``, the background screen's keys.
+    Left alone, :meth:`RefinementResult.for_pattern` keeps every pattern's
+    rows in each view and routes no scoped finding to it.  The repair is on
+    the document's text, as :mod:`rietx.schemas.migrate` repairs a renamed
+    dot-path, since a path is not confined to one field.  Only a document that
+    still carries ``histograms`` is touched, so a current result never is; a
+    document holding live models rather than JSON values is left as it is.
+    """
+    try:
+        text = json.dumps(value)
+    except (TypeError, ValueError):
+        return value
+    return json.loads(_LEGACY_SCOPE.sub("pattern.", text))
+
+
 class StageResult(Base):
     """One stage's outcome.
 
@@ -1151,6 +1353,17 @@ class StageResult(Base):
     #: fits' parameter shifts needs to know whether they were converged the
     #: same way.
     ftol: float | None = None
+    #: the shift test this stage stopped on, in esd: the solve ended at the
+    #: first point where no free parameter's undamped Gauss-Newton shift
+    #: reached this fraction of its esd, ftol still the backstop (WP-2317 R6;
+    #: ``RefinementPlan.shift_over_esd_tol``, which a plan's last declared and
+    #: closing stages take).  ``None`` for a stage that stopped on its ftol
+    #: alone: every intermediate stage, a stage declaring its own ftol, a
+    #: stage under ``solver="trf"``'s plan where the test was asked but the
+    #: driver has none, and every stage of every fit before WP-2317.
+    #: Recorded for ``ftol``'s reason.  ``termination`` reads
+    #: ``shift_over_esd`` where the test, not the ftol, ended the solve.
+    shift_over_esd_tol: float | None = None
     #: the fraction of each peak's area this stage's windows dropped, or
     #: ``None`` for ``forward.WINDOW_AREA_TOL`` — what every declared stage
     #: takes.  A plan's closing stage runs at ``closing_window_tol`` (WP-2002,
@@ -1161,8 +1374,23 @@ class StageResult(Base):
     #: ``forward.recorded_window_tol(this)`` to ``compile_model`` to reproduce
     #: them, ``compile_model``'s own default being the closing stage's
     #: fraction: the 2 % and 0.1 % windows of one answer differ by up to 0.6 %
-    #: in χ².
+    #: in χ².  ``None`` on a time-of-flight bank's stages whatever the plan's
+    #: closing fraction: its windows are sized by ``lorentz_window_tol`` below,
+    #: and no run read this one.
     window_area_tol: float | None = None
+    #: the per-side area fraction of each peak's **Lorentzian component** this
+    #: stage's frozen windows were sized to leave outside on a time-of-flight
+    #: bank (issue #193), read off the model the stage ran on — ``1e-2`` for an
+    #: intermediate stage under the default schedule
+    #: (``RefinementPlan.intermediate_lorentz_window_tol``), ``1e-4``
+    #: (``forward_tof.TOF_WINDOW_AREA_TOL``) for the last declared stage and
+    #: the closing stage.  ``None`` where no Lorentzian window was sized at
+    #: all: a constant-wavelength stage, a Gaussian-branch bank, and a stage
+    #: recorded by a runner that does not write it (``joint.py``, which
+    #: refuses a bank).  Recorded for ``ftol``'s reason: a coarse stage's
+    #: numbers are never the reported ones, and a reader comparing two fits'
+    #: stage trajectories must be able to see which stages were coarse.
+    lorentz_window_tol: float | None = None
     #: the share of the Bragg intensity this stage's frozen windows dropped at
     #: its answer, against windows sized there (``forward.window_loss``,
     #: WP-2047).  Windows are sized when a stage compiles, so a peak that moves
@@ -1180,10 +1408,37 @@ class StageResult(Base):
     #: stage with no Bragg intensity to compare.  Writers: the three runners
     #: that build a ``StageResult``.
     window_loss: float | None = None
+    #: the ``window_loss`` this stage's first solve ended on, where it passed
+    #: ``recorded_window_tol(window_area_tol)`` and the stage was compiled
+    #: again at that answer and solved once more from it (WP-2317 R7).  The
+    #: stage sizes its windows' movement slack from the position parameters it
+    #: can move, and this refit is what bounds a movement past them; the
+    #: record's ``window_loss``, cost and iterations are then the second
+    #: solve's answer, the first solve's starting cost and both solves'
+    #: iterations.  ``None`` where no window refit ran (a Pawley regroup
+    #: alone re-solves with this ``None`` and ``pawley_regrouped`` set): the
+    #: first loss was within the tolerance (``window_loss`` says by how much), the stage declared its own
+    #: ``window_slack_deg``, it stopped on a non-finite model, or it ran in a
+    #: joint fit, whose runner does not refit.  Writers: ``Refinement``'s two
+    #: stage runners.
+    window_refit_loss: float | None = None
+    #: the Pawley intensities (one per reflection, or per set of reflections the
+    #: lattice forces to coincide) whose overlap group or on-data flag this
+    #: stage's first solve changed, where the stage was compiled again at that
+    #: answer and solved once more from it (WP-2317).  The equal-split
+    #: restraint is grouped by the peaks where the stage compiles, and a stage
+    #: that moves or reshapes the peaks otherwise ends under groups for peaks it
+    #: no longer draws.  The record then reads as ``window_refit_loss``'s does,
+    #: and one re-solve serves both, so both can be set.
+    #: ``None`` where no such refit ran: another mode, no column moved, a
+    #: stage a later one follows (the next compile regroups), a non-finite
+    #: stop, or a joint fit.  Writers: ``Refinement``'s two stage runners.
+    pawley_regrouped: int | None = None
     #: the Le Bail cycles this stage's partitions ran, in order: before the
-    #: solve, then after it (a Pawley seed is the one entry).  A stage the
+    #: solve, then after it, a Newton iteration of a settled partition counting
+    #: as one (WP-2316).  A stage the
     #: solve stopped has only the partition before it.  Empty where none ran:
-    #: a Rietveld stage, or a Pawley stage that carried its intensities in.
+    #: a Rietveld or a Pawley stage.
     lebail_cycles_run: list[int] = Field(default_factory=list)
     #: did every partition of this Le Bail stage meet ``lebail_tol`` under its
     #: cap?  ``None`` where nothing was asked: another mode, or a fixed count.
@@ -1191,8 +1446,8 @@ class StageResult(Base):
     #: the stage's Rwp at the values it ended on, measured on its own frozen
     #: compile: the number the ``stage_end`` event carries, so a caller keeping
     #: the best stage reads it here rather than from the event log (WP-1334).
-    #: A joint fit's is pooled over its histograms; the event carries each
-    #: histogram's beside it.  The result's own ``statistics.rwp`` is measured
+    #: A joint fit's is pooled over its patterns; the event carries each
+    #: pattern's beside it.  The result's own ``statistics.rwp`` is measured
     #: on a compile at the answer, so the last stage's differs from it by the
     #: frozen windows alone.  Not comparable across stages that fit different
     #: ranges or modes.
@@ -1207,7 +1462,9 @@ class StageResult(Base):
     #: ``no_descent`` or ``exhausted_fp64`` (nothing downhill the cost can
     #: resolve), ``slow_descent`` (``optimize.lm.SLOW_DESCENT_ESD``: at its
     #: last rate another 300 evaluations would have lowered χ² by less than
-    #: one esd's worth) and ``max_nfev`` (the budget ran out).  ``solver="trf"``
+    #: one esd's worth), ``shift_over_esd`` (no free parameter's undamped
+    #: shift reached :attr:`shift_over_esd_tol` of its esd, WP-2317) and
+    #: ``max_nfev`` (the budget ran out).  ``solver="trf"``
     #: writes scipy's ``ftol``, ``xtol``, ``gtol``, ``ftol+xtol`` and
     #: ``max_nfev``.  A model that stopped being finite writes
     #: ``non_finite_residual`` or ``non_finite_jacobian`` (WP-2048).  The
@@ -1225,7 +1482,9 @@ class StageResult(Base):
     #: WP-2002, or a tied parameter's own bounds of WP-1325) during this
     #: stage, in a joint fit too: the step for the box alone crossed a row, and the step solved
     #: over the box and the rows replaced it (WP-1938 D8; the name is from
-    #: before D8, when such a step was truncated).  Always 0 under
+    #: before D8, when such a step was truncated).  A cone row counts when
+    #: the step for the box alone crosses its face, and not where the step
+    #: is only stopped short of it (WP-2317).  Always 0 under
     #: TRF, which has no such vocabulary.  Nonzero in the *final* stage means
     #: the answer sits on or near a constraint face and additionally raises a
     #: ``CONSTRAINT_ACTIVE`` diagnostic — the only signal that a declared
@@ -1303,7 +1562,7 @@ class StageResult(Base):
     #:
     #: **``None`` means nobody looked**: a result stored before this field, and
     #: every stage of a joint fit, whose runner does not ask the question.
-    #: Both single-histogram runners write a mapping on every stage, so an
+    #: Both single-pattern runners write a mapping on every stage, so an
     #: empty one is a stage that looked and held nothing on this test.
     scale_b_held: dict[int, float] | None = None
     #: per instrument width column this stage **held** because free specimen
@@ -1392,8 +1651,8 @@ class StageResult(Base):
     #: (``instrument.background_peaks.*``, WP-1102), which can only be a
     #: rename the plan missed; nor is a row that exists and was declined (locked, tied or
     #: held), which :attr:`freed` omits and ``ParameterRow.held_because``
-    #: explains.  On a joint fit, known means a bare path of some histogram or
-    #: a scoped ``hist.h.…`` one.  It feeds ``STAGE_PATH_UNKNOWN``.
+    #: explains.  On a joint fit, known means a bare path of some pattern or
+    #: a scoped ``pattern.h.…`` one.  It feeds ``STAGE_PATH_UNKNOWN``.
     #:
     #: **``None`` means nobody looked**, and every runner writes a list, so an
     #: empty one is a stage that was checked and named nothing missing.  The
@@ -1402,19 +1661,19 @@ class StageResult(Base):
     #: that never ran (WP-1076's rule; ``RefinedParameter.at_bound`` is the
     #: precedent).  Writers: the three runners that build a ``StageResult``.
     unknown_paths: list[str] | None = None
-    #: joint fits only: per histogram this stage's globs **reached elsewhere
+    #: joint fits only: per pattern this stage's globs **reached elsewhere
     #: and not there**, the globs that did (WP-1414, issue #265's comment).
-    #: Keyed by histogram index.  Histogram ``h`` is here when no glob
+    #: Keyed by pattern index.  Pattern ``h`` is here when no glob
     #: addressing it matched any of its rows while one of those globs matched
-    #: another histogram's — ``instrument.profile.*`` freeing the
-    #: constant-wavelength histogram and nothing on a bank.  A glob scoped to
-    #: another histogram (``hist.0.…``) does not address ``h``, and a row that
+    #: another pattern's — ``instrument.profile.*`` freeing the
+    #: constant-wavelength pattern and nothing on a bank.  A glob scoped to
+    #: another pattern (``pattern.0.…``) does not address ``h``, and a row that
     #: exists but is locked, tied or held counts as reached, so a deliberate
-    #: plan stays out of it.  Written ``{}`` by a single-histogram fit, where
+    #: plan stays out of it.  Written ``{}`` by a single-pattern fit, where
     #: there is no elsewhere to have reached, and ``None`` — nobody looked —
     #: only on a result stored before the field, for :attr:`unknown_paths`'
     #: reason.  It feeds ``STAGE_FREED_NOTHING``.
-    unreached_histograms: dict[int, list[str]] | None = None
+    unreached_patterns: dict[int, list[str]] | None = None
     #: each row this stage lifted before solving, and the value it started at
     #: in column units (WP-1930).  Three writers put a row here.  The runner
     #: itself starts an FCJ axial ratio the stage newly frees on zero at
@@ -1434,7 +1693,7 @@ class StageResult(Base):
     #: since a Stephens DOF is unbounded below.  The joint fit's runner writes
     #: both seeds through :class:`~rietx.params.multi.MultiParameterTable`'s
     #: twins, keyed by the joint column (WP-2239): a shared block's DOFs under
-    #: their bare paths, a per-histogram one's under ``hist.N.``.
+    #: their bare paths, a per-pattern one's under ``pattern.N.``.
     #: WP-1930's floor seed sized by unit went with WP-1938: it existed because
     #: a softplus column at its floor was twelve orders below its neighbours,
     #: and a row refined in its own units has its physical column there.
@@ -1465,7 +1724,7 @@ class StageResult(Base):
     #: Disjoint from :attr:`freed` and from :attr:`held`: a path the collapse
     #: also holds is in ``held``.  Writers: the three runners that build a
     #: ``StageResult``, ``Refinement.fit`` and ``Refinement.run_stage`` from
-    #: ``Refinement._run_stage``'s record, and ``MultiHistogramRefinement.fit``
+    #: ``Refinement._run_stage``'s record, and ``JointRefinement.fit``
     #: from its own stage loop.  ``None`` means a result stored before the
     #: field; every runner writes a list, and an empty one is a stage that put
     #: nothing back, which is every stage of an ordinary fit.
@@ -1486,7 +1745,7 @@ class StageResult(Base):
     #: :attr:`cell_reset`: a cell the runaway reset and the collapse both reach
     #: is here.  Writers: the three runners that build a ``StageResult``,
     #: ``Refinement.fit`` and ``Refinement.run_stage`` from
-    #: ``Refinement._run_stage``'s record, and ``MultiHistogramRefinement.fit``
+    #: ``Refinement._run_stage``'s record, and ``JointRefinement.fit``
     #: from its own stage loop.  ``None`` means a result stored before the
     #: field; every runner writes a list, and an empty one is a stage whose
     #: answer restored nothing, which is every stage of an ordinary fit.
@@ -1506,7 +1765,7 @@ class StageResult(Base):
         if isinstance(value, dict) and "floor_unseeded" in value:
             value = dict(value)
             value.pop("floor_unseeded")
-        return value
+        return _fold_renamed(value, "unreached_histograms", "unreached_patterns")
 
 
 class Radiation(Base):
@@ -1524,25 +1783,27 @@ class Radiation(Base):
     table entry to the last digit do.
     """
 
-    #: ``Source.kind`` of the histogram: ``"xray_cw"`` or ``"neutron_cw"``.
+    #: ``Source.kind`` of the pattern: ``"xray_cw"``, ``"neutron_cw"`` or
+    #: ``"neutron_tof"``.
     kind: str
-    #: Each emission line's wavelength in Å, in line order, primary first.
+    #: Each emission line's wavelength in Å, in line order, primary first;
+    #: empty on a time-of-flight bank, whose white beam has no line.
     wavelengths: list[float]
 
 
-class HistogramResult(Base):
-    """One pattern's slice of a multi-histogram joint refinement.
+class PatternResult(Base):
+    """One pattern's slice of a joint refinement.
 
     A joint fit stacks several patterns into one residual (Von Dreele, 1997,
     J. Appl. Cryst. 30, 517), so a *single* pooled Rwp would hide a
-    badly-fitting histogram — the failure mode this package's reporting exists
-    to prevent.  Each histogram therefore reports its **own** agreement indices
+    badly-fitting pattern — the failure mode this package's reporting exists
+    to prevent.  Each pattern therefore reports its **own** agreement indices
     and curves here; ``RefinementResult.statistics`` stays the pooled number,
-    never quoted alone.  Empty ``RefinementResult.histograms`` ⇒ an ordinary
-    single-histogram fit (backward compatible).
+    never quoted alone.  Empty ``RefinementResult.patterns`` ⇒ an ordinary
+    single-pattern fit (backward compatible).
 
-    ``weight`` is the inter-histogram relative weight applied to this
-    histogram's residual block (1.0 = unit weight, each point's own esd
+    ``weight`` is the inter-pattern relative weight applied to this
+    pattern's residual block (1.0 = unit weight, each point's own esd
     governs); it is also recorded in ``Provenance.notes`` so a non-unit
     weighting is never silent.
     """
@@ -1550,6 +1811,9 @@ class HistogramResult(Base):
     label: str = ""
     weight: float = 1.0
     statistics: Statistics
+    #: Degrees 2θ: a joint fit refuses a bank, so every pattern is angular.
+    #: The flight-time abscissa arrives with the joint bank fit (T-5), the
+    #: first writer it would have (#1548 review, item 15).
     two_theta: list[float] = Field(default_factory=list)
     y_obs: list[float] = Field(default_factory=list)
     y_calc: list[float] = Field(default_factory=list)
@@ -1574,16 +1838,16 @@ class HistogramResult(Base):
     #: A satellite (WP-1326) is ``[h, k, l, m]`` — its parent H and its order —
     #: because H alone does not identify it; a nuclear row keeps three.
     tick_hkl: dict[str, list[list[int]]] = Field(default_factory=dict)
-    #: This histogram's own radiation, which a joint fit's other histograms
-    #: need not share (WP-2042); :meth:`RefinementResult.for_histogram` swaps
+    #: This pattern's own radiation, which a joint fit's other patterns
+    #: need not share (WP-2042); :meth:`RefinementResult.for_pattern` swaps
     #: it in.  ``None`` on a result written before schema 0.60.
     radiation: Radiation | None = None
     qpa: "QuantitativePhaseAnalysis | None" = None
     restraints: "RestraintReport | None" = None
-    #: this histogram's own R_Bragg/R_F — the partition is of *these* counts
+    #: this pattern's own R_Bragg/R_F — the partition is of *these* counts
     phase_agreement: list[PhaseAgreement] = Field(default_factory=list)
-    #: which σ rule weighted this histogram's channels, counted (WP-1952);
-    #: :meth:`RefinementResult.for_histogram` swaps it in.  ``None`` on a
+    #: which σ rule weighted this pattern's channels, counted (WP-1952);
+    #: :meth:`RefinementResult.for_pattern` swaps it in.  ``None`` on a
     #: result written before the field existed.
     sigma_rule: SigmaRule | None = None
     diagnostics: list[Diagnostic] = Field(default_factory=list)
@@ -1691,11 +1955,11 @@ def _cap_high_correlation(diagnostics: list[Diagnostic]) -> list[Diagnostic]:
 #: neither owns.
 DELIVERABLES = tuple(PURPOSES)
 
-#: The first segment of a parameter dot-path, a joint fit's ``hist.{h}.``
+#: The first segment of a parameter dot-path, a joint fit's ``pattern.{h}.``
 #: scope included.  A ``where`` entry starting with none of them names
 #: something other than a parameter, and :func:`level_under` reads it as no
 #: path at all.
-_PATH_ROOTS = ("phases.", "instrument.", "vars.", "hist.")
+_PATH_ROOTS = ("phases.", "instrument.", "vars.", "pattern.")
 
 
 def _bears_on(path: str, globs: tuple[str, ...]) -> bool:
@@ -1706,7 +1970,7 @@ def _bears_on(path: str, globs: tuple[str, ...]) -> bool:
     a fact of the table, not of the record (WP-1342's blind spot)."""
     from fnmatch import fnmatchcase
 
-    if path.startswith("hist."):
+    if path.startswith("pattern."):
         path = path.split(".", 2)[2] if path.count(".") >= 2 else path
     if path.startswith("vars."):
         return True
@@ -2122,22 +2386,22 @@ def _agreement_line(stats: Statistics) -> str:
 _LEGACY_COUNT_FIELD = "n_background_peaks"
 
 
-#: The joint result's top-level codes every histogram view carries
+#: The joint result's top-level codes every pattern view carries
 #: (WP-2028): fit-wide statements about the shared model or the plan that a
-#: reader of any one pattern must see.  ``for_histogram`` copies each once.
+#: reader of any one pattern must see.  ``for_pattern`` copies each once.
 FINDINGS_IN_EVERY_VIEW = frozenset({
     "SCALE_B_INSEPARABLE", "PARAMETRIC_OUT_OF_RANGE",
     "PARAMETRIC_FORM_REJECTED", "STAGE_PATH_UNKNOWN", "VARIABLE_NOT_FREED"})
 
 
-def _names_histogram(d: Diagnostic, h: int) -> bool:
-    """Whether a joint result's top-level finding belongs in histogram
-    ``h``'s view (:meth:`RefinementResult.for_histogram`, WP-2028)."""
+def _names_pattern(d: Diagnostic, h: int) -> bool:
+    """Whether a joint result's top-level finding belongs in pattern
+    ``h``'s view (:meth:`RefinementResult.for_pattern`, WP-2028)."""
     if d.code == "STAGE_FREED_NOTHING":
         return d.value is not None and int(d.value) == h
     if d.code in FINDINGS_IN_EVERY_VIEW:
         return True
-    prefix = f"hist.{h}."
+    prefix = f"pattern.{h}."
     return any(p.startswith(prefix) for p in d.where)
 
 
@@ -2184,15 +2448,24 @@ class RefinementResult(Base):
 
     # Arrays for plotting/export (kept as lists for JSON round-trip; use
     # the exporters for column files).
-    two_theta: list[float] = Field(default_factory=list)
+    # The abscissa the fit ran on — the axis rules are :class:`PatternData`'s.  ``two_theta``
+    # in degrees for a constant-wavelength fit, ``tof`` in microseconds for a
+    # time-of-flight bank, never both, and neither on a result that carries no
+    # curve.  ``result.axis`` is the discriminator and ``result.x()`` the
+    # axis-blind view; both are ``PatternData``'s, one rank up.
+    two_theta: list[float] | None = None
+    tof: list[float] | None = None
     y_obs: list[float] = Field(default_factory=list)
     y_calc: list[float] = Field(default_factory=list)
     y_background: list[float] = Field(default_factory=list)
     # per-point σ actually used in the fit (file esds when present, Poisson
     # fallback otherwise) — the FitReport weights with these, never re-derives
     sigma: list[float] = Field(default_factory=list)
-    # per-phase reflection tick positions (deg 2θ), where the model draws each
-    # peak: Bragg angle plus zero and the geometry's shift (WP-1908)
+    # Per-phase reflection tick positions, **on the fit's own abscissa**, where
+    # the model draws each peak: deg 2θ where ``two_theta`` is set (Bragg angle
+    # plus zero and the geometry's shift, WP-1908), µs where ``tof`` is.  A
+    # tick list is a set of positions on the curve beside it, so it follows
+    # that curve's axis and is never a second quantity a reader has to convert.
     ticks: dict[str, list[float]] = Field(default_factory=dict)
     #: Which reflection each of those ticks is, index for index, as the orbit
     #: representative ``h k l`` (WP-1438).  A **companion**, not a change of
@@ -2216,7 +2489,7 @@ class RefinementResult(Base):
     #: The source the curves above were fitted with (WP-2042), which
     #: :meth:`plot` names on its 2θ axis.  Two writers: ``refine``'s result
     #: builder, from the compiled model, for every single fit and ``replay``;
-    #: and the joint fit's, which mirrors histogram 0 as the curves do.
+    #: and the joint fit's, which mirrors pattern 0 as the curves do.
     #: ``None`` means not recorded, a result written before schema 0.60, and
     #: never "no radiation".
     radiation: Radiation | None = None
@@ -2236,8 +2509,8 @@ class RefinementResult(Base):
 
     # Observation/parameter evidence (WP-1071) — see :class:`DataSupport`.
     # Present for anything with a compiled model behind it, ``replay``
-    # included.  None for a joint multi-histogram fit, which would need one
-    # count per histogram, and for a result recorded before v1.0 — the
+    # included.  None for a joint fit, which would need one
+    # count per pattern, and for a result recorded before v1.0 — the
     # ``identifiability`` convention: read None as "not measured here".
     data_support: DataSupport | None = None
 
@@ -2251,6 +2524,7 @@ class RefinementResult(Base):
     # otherwise.  Deviations in units of σ surface an over-tight restraint
     # fighting the data even while Rwp looks good.
     restraints: RestraintReport | None = None
+
 
     # Bonding geometry with esds propagated through the full covariance
     # (WP-1072) — see :class:`GeometryTable`.  Rietveld-only, and None when the
@@ -2288,14 +2562,14 @@ class RefinementResult(Base):
     #: joint covariance or ``None`` where that gives it none.  ``None`` means
     #: no parametric equation was declared — never "declared, and nothing to say",
     #: which a declaration cannot be.  One writer:
-    #: ``MultiHistogramRefinement._build_result``.
+    #: ``JointRefinement._build_result``.
     parametric: list[ParametricCoefficient] | None = None
 
     #: Whether each parametric declaration's form survives the data, one
     #: :class:`~rietx.schemas.parametric.ParametricFormTest` per declaration,
     #: in declaration order (WP-1325).  ``None`` exactly when
     #: :attr:`parametric` is.  One writer:
-    #: ``MultiHistogramRefinement._build_result``.
+    #: ``JointRefinement._build_result``.
     parametric_form: list[ParametricFormTest] | None = None
 
     #: The form test of every tested parametric declaration at once
@@ -2305,7 +2579,7 @@ class RefinementResult(Base):
     #: whose targets move the pattern alike can each pass with the other freed
     #: while both are wrong; this reading sees that, and names no equation.
     #: ``None`` unless two or more declarations were tested.  One writer:
-    #: ``MultiHistogramRefinement._build_result``.
+    #: ``JointRefinement._build_result``.
     parametric_form_joint: ParametricFormReading | None = None
 
     #: Each parametric declaration as the fit resolved it, with its
@@ -2314,7 +2588,7 @@ class RefinementResult(Base):
     #: declaration order (WP-1325).  :meth:`parametric_value` evaluates one at
     #: any coordinate.  ``None`` exactly when :attr:`parametric` is, and on a
     #: result written before schema 0.57.  One writer:
-    #: ``MultiHistogramRefinement._build_result``.
+    #: ``JointRefinement._build_result``.
     parametric_equations: list[RefinedParametricEquation] | None = None
 
     # How many explicit :class:`~rietx.schemas.instrument.HumpComponent` terms
@@ -2337,8 +2611,8 @@ class RefinementResult(Base):
     #
     # ``0`` therefore means none was declared, exactly off; ``None`` means
     # nothing here counted — the ``data_support`` convention, and for the same
-    # reason, a joint multi-histogram fit (one count per histogram, reported
-    # through each histogram) or a result recorded before the feature existed.
+    # reason, a joint fit (one count per pattern, reported
+    # through each pattern) or a result recorded before the feature existed.
     n_extra_components: int | None = None
     #: How many of those are **background-landing** — humps, in v1.4's
     #: vocabulary (WP-1103).  Equal to :attr:`n_extra_components` until the seam
@@ -2359,7 +2633,7 @@ class RefinementResult(Base):
     #: inside the range whose σ ≤ 0 left the fit.  Written from
     #: ``CompiledModel.sigma_rule``, which :meth:`PatternData.sigma_rule` built
     #: at compile with the fit's own window, so a ``replay`` carries it too.
-    #: ``None`` means nothing here counted: a joint fit (each histogram has its
+    #: ``None`` means nothing here counted: a joint fit (each pattern has its
     #: own), or a result recorded before the field existed.
     sigma_rule: SigmaRule | None = None
 
@@ -2397,12 +2671,14 @@ class RefinementResult(Base):
                 and value.get("n_background_components") is None):
             value = dict(value)
             value["n_background_components"] = value["n_extra_components"]
-        return value
+        if isinstance(value, dict) and "histograms" in value:
+            value = _rescope_legacy_paths(value)
+        return _fold_renamed(value, "histograms", "patterns")
 
-    # Per-histogram slices of a multi-histogram joint refinement (WP-0308);
-    # empty for an ordinary single-histogram fit.  ``statistics`` above is then
-    # the pooled combined number and ``two_theta``/``y_*`` mirror histogram 0.
-    histograms: list[HistogramResult] = Field(default_factory=list)
+    # Per-pattern slices of a joint refinement (WP-0308);
+    # empty for an ordinary single-pattern fit.  ``statistics`` above is then
+    # the pooled combined number and ``two_theta``/``y_*`` mirror pattern 0.
+    patterns: list[PatternResult] = Field(default_factory=list)
 
     @property
     def usable(self) -> bool:
@@ -2438,6 +2714,40 @@ class RefinementResult(Base):
         return (self.status == "converged"
                 and not any(row.level == "error"
                             for row in diagnostic_view(self.diagnostics, None, levels)))
+
+    # -- the abscissa ------------------------------------------------------
+    @model_validator(mode="after")
+    def _at_most_one_abscissa(self) -> "RefinementResult":
+        return _refuse_two_abscissae(self)
+
+    @property
+    def axis(self) -> AxisKind | None:
+        """Which abscissa this result carries — the discriminator.
+
+        ``"two_theta"`` for a constant-wavelength fit, ``"tof"`` for a
+        time-of-flight bank, ``None`` for a result that carries no curve at
+        all.  Read off which field is set, never off the values: a range of
+        1000-10000 is a plausible 2θ scan and a plausible flight-time window,
+        and which one it is was settled by the fit.  See :func:`_axis_of`.
+        """
+        return _axis_of(self)
+
+    @property
+    def axis_unit(self) -> str | None:
+        """The unit :attr:`axis` is measured in, for a label or a message."""
+        a = _axis_of(self)
+        return None if a is None else AXIS_UNITS[a]
+
+    def x(self) -> np.ndarray:
+        """The fitted abscissa as float64, whichever quantity it is.
+
+        The peer of :meth:`~rietx.schemas.pattern.PatternData.x` one rank up,
+        and the view every axis-blind consumer wants: it is the same array as
+        ``two_theta`` on a constant-wavelength fit and as ``tof`` on a
+        time-of-flight one.  Empty where the result carries no curve.  See
+        :func:`_x_of`.
+        """
+        return _x_of(self)
 
     # -- numpy views -------------------------------------------------------
     def sig(self) -> np.ndarray:
@@ -2478,50 +2788,55 @@ class RefinementResult(Base):
                 np.asarray(self.sigma, dtype=np.float64), y)
         return np.sqrt(np.maximum(y, POISSON_FLOOR_COUNTS))
 
-    def for_histogram(self, h: int) -> "RefinementResult":
-        """A single-histogram-shaped view of histogram ``h`` for reporting/plots.
+    def for_pattern(self, h: int) -> "RefinementResult":
+        """A single-pattern-shaped view of pattern ``h`` for reporting/plots.
 
-        Swaps the top-level curves and statistics for histogram ``h``'s own and
-        clears ``histograms``, so ``build_report(result.for_histogram(h))`` and
-        ``result.for_histogram(h).plot()`` operate per pattern (reports are
-        per-histogram — see :class:`HistogramResult`).
+        Swaps the top-level curves and statistics for pattern ``h``'s own and
+        clears ``patterns``, so ``build_report(result.for_pattern(h))`` and
+        ``result.for_pattern(h).plot()`` operate per pattern (reports are
+        per-pattern — see :class:`PatternResult`).
 
         Paths are spelled as a single fit spells them (WP-1341).  The joint
-        result scopes a per-histogram row ``hist.<h>.``; the view keeps
-        histogram ``h``'s rows, unscoped, and drops every other histogram's,
+        result scopes a per-pattern row ``pattern.<h>.``; the view keeps
+        pattern ``h``'s rows, unscoped, and drops every other pattern's,
         in ``parameters`` and in the background screen alike.  A shared row
         keeps the joint result's value, which for a WP-1131 size term is the
-        coefficient at histogram 0's wavelength.  A negative ``h`` counts from
+        coefficient at pattern 0's wavelength.  A negative ``h`` counts from
         the end, as list indexing does.
 
-        The view's ``diagnostics`` are histogram ``h``'s own, then the
+        The view's ``diagnostics`` are pattern ``h``'s own, then the
         joint result's top-level findings that a reader of this pattern must
         see, each once (WP-2028): a finding whose ``where`` names a
-        ``hist.<h>.`` row, ``STAGE_FREED_NOTHING`` whose ``value`` is ``h``,
+        ``pattern.<h>.`` row, ``STAGE_FREED_NOTHING`` whose ``value`` is ``h``,
         and the fit-wide :data:`FINDINGS_IN_EVERY_VIEW`.  Their ``where``
         keeps the joint spelling.  The rest stay on the joint result.
         """
-        if not self.histograms:
+        if not self.patterns:
             if h == 0:
                 return self
-            raise IndexError("this result has no per-histogram slices")
-        n = len(self.histograms)
+            raise IndexError("this result has no per-pattern slices")
+        n = len(self.patterns)
         if not -n <= h < n:
-            raise IndexError(f"histogram {h} of a {n}-histogram result")
+            raise IndexError(f"pattern {h} of a {n}-pattern result")
         h %= n
-        hr = self.histograms[h]
-        prefix = f"hist.{h}."
+        hr = self.patterns[h]
+        prefix = f"pattern.{h}."
         view = self.model_copy(deep=True)
         view.parameters = [
             p.model_copy(update={"path": p.path[len(prefix):]})
             if p.path.startswith(prefix) else p
             for p in view.parameters
-            if p.path.startswith(prefix) or not p.path.startswith("hist.")]
+            if p.path.startswith(prefix) or not p.path.startswith("pattern.")]
         view.statistics = hr.statistics.model_copy(deep=True)
         # the joint solve's convergence figure belongs to the stages the view
         # keeps, so it travels with them (WP-1341)
         view.statistics.max_shift_over_esd = self.statistics.max_shift_over_esd
-        view.two_theta = list(hr.two_theta)
+        # The slice's own abscissa.  A pattern is angular until the joint
+        # bank fit (T-5) writes a flight time; ``tof`` is cleared so a view of
+        # a joint result never keeps one, and an empty pattern reads as no
+        # curve, as a single fit's result does.
+        view.tof = None
+        view.two_theta = list(hr.two_theta) or None
         view.y_obs = list(hr.y_obs)
         view.y_calc = list(hr.y_calc)
         view.y_background = list(hr.y_background)
@@ -2544,28 +2859,64 @@ class RefinementResult(Base):
         # every pattern shares, each once
         view.diagnostics = list(hr.diagnostics)
         for d in self.diagnostics:
-            if _names_histogram(d, h) and d not in view.diagnostics:
+            if _names_pattern(d, h) and d not in view.diagnostics:
                 view.diagnostics.append(d.model_copy(deep=True))
         if view.identifiability is not None:
-            # this histogram's background screen, as a single fit spells it
-            # (WP-1341): the joint result scopes every row ``hist.<h>.``
-            mine = {k[len(prefix):]: v for k, v in
-                    view.identifiability.background_absorption.items()
-                    if k.startswith(prefix)}
-            view.identifiability = view.identifiability.model_copy(
-                update={"background_absorption": mine})
-        view.histograms = []
+            ident = view.identifiability
+
+            def mine(screen: dict[str, float]) -> dict[str, float]:
+                return {k[len(prefix):]: v for k, v in screen.items()
+                        if k.startswith(prefix)}
+
+            def spelt(path: str) -> str:
+                return path[len(prefix):] if path.startswith(prefix) else path
+
+            def seen(paths) -> bool:
+                # a row of the parameter-space tables belongs to this view
+                # unless it is another pattern's own: a mode or pair that
+                # touches this pattern's rows or a shared one is its to quote,
+                # one whose every loading is another pattern's own row is not
+                return any(path.startswith(prefix) or not path.startswith("pattern.")
+                           for path in paths)
+
+            # this pattern's background and declared-peak screens, as a
+            # single fit spells them (WP-1341, WP-2028): the joint result
+            # scopes every row pattern.<h>..  The joint matrix's tables are
+            # the fit's, one measurement of what was solved, so a view keeps
+            # each entry that touches its own rows or a shared one, whole, its
+            # own rows losing their scope as in parameters and another
+            # pattern's keeping theirs.  An entry made only of other
+            # patterns' own rows is theirs and is dropped (a Caglioti trade-
+            # off in pattern 0's instrument is no part of pattern 1's report).
+            view.identifiability = ident.model_copy(update={
+                "background_absorption": mine(ident.background_absorption),
+                "extra_peak_absorption": mine(ident.extra_peak_absorption),
+                "top_correlations": [
+                    c.model_copy(update={"path_a": spelt(c.path_a),
+                                         "path_b": spelt(c.path_b)})
+                    for c in ident.top_correlations
+                    if seen((c.path_a, c.path_b))],
+                "soft_modes": [
+                    m.model_copy(update={"loadings": {
+                        spelt(k): v for k, v in m.loadings.items()}})
+                    for m in ident.soft_modes if seen(m.loadings)]})
+        view.patterns = []
         return view
 
-    def plot(self, path: str | None = None, **kw):
+    def plot(self, path: str | Path | None = None, **kw):
+        """Draw this result, writing it to the file ``path`` when given:
+        :func:`rietx.viz.plots.plot_result`, forwarding ``**kw``."""
         from ..viz.plots import plot_result
 
         return plot_result(self, path=path, **kw)
 
     def parameter(self, path: str) -> RefinedParameter:
+        """The refined row at the parameter dot-path ``path``; ``KeyError``
+        when no row carries it."""
         for p in self.parameters:
             if p.path == path:
                 return p
+        refuse_retired_scope([path], "RefinementResult.parameter()", KeyError)
         raise KeyError(path)
 
     def parametric_value(self, equation: str, coordinates: dict[str, float] | None = None,
@@ -2579,7 +2930,7 @@ class RefinementResult(Base):
         (:attr:`parametric_equations`), and the form test (:attr:`parametric_form`
         and :attr:`parametric_form_joint`), whose verdicts ride beside the value
         because the esd assumes the form.  At a pattern's own coordinates this is that pattern's
-        ``hist.<h>.`` target row, value and esd.
+        ``pattern.<h>.`` target row, value and esd.
         """
         if self.parametric_equations is None:
             raise ValueError(

@@ -11,11 +11,12 @@ from __future__ import annotations
 
 import numpy as np
 
-from ..schemas.pattern import PatternData
-from ..schemas.results import RefinementResult
+from ..schemas.pattern import TOF_NOT_EVALUATED, PatternData
+from ..schemas.results import RefinementResult, require_two_theta_grid
 from .apply import RECIPES, Recipe, describe_action, recipe, stage_for
 from .background import assess_background
 from .distortion import (
+    block_collinearity,
     block_comparison,
     detectability_amplitude,
     detectability_target,
@@ -76,9 +77,12 @@ from .schemas import (
     BasisCoefficient,
     DeltaChi2Profile,
     DeltaChi2Quantile,
+    DistortionAmplitudeChange,
     DistortionBlockTest,
     DistortionBlockTests,
+    DistortionReducedRetest,
     DistortionRestart,
+    DistortionUntested,
     ExchangeFinding,
     FitReport,
     FlankEvidence,
@@ -116,9 +120,12 @@ __all__ = [
     "BasisCoefficient",
     "DeltaChi2Profile",
     "DeltaChi2Quantile",
+    "DistortionAmplitudeChange",
     "DistortionBlockTest",
     "DistortionBlockTests",
+    "DistortionReducedRetest",
     "DistortionRestart",
+    "DistortionUntested",
     "ExchangeFinding",
     "FitReport",
     "FlankEvidence",
@@ -156,6 +163,7 @@ __all__ = [
     "attribute_regions",
     "background_actions",
     "background_clause",
+    "block_collinearity",
     "block_comparison",
     "build_layer0",
     "build_report",
@@ -267,12 +275,13 @@ def _reading_models(model, structure, instrument):
     declared precision too: it shares a point's misfit over that model's
     windows, and the two must come from one compile.
 
-    For a Pawley model (whose intensity block is the solve's), or one built by
+    For a model with a Pawley block (a Pawley fit, or a Pawley phase beside
+    Rietveld ones, WP-2321: the block is the solve's), or one built by
     hand that records no window fraction, both are ``model``.
     :func:`build_report` refuses a non-Pawley ``model`` without ``structure``
     and ``instrument``, so both are always given here.
     """
-    if model.mode == "pawley" or model.window_area_tol is None:
+    if model.pawley is not None or model.window_area_tol is None:
         return model, model
     from ..model.forward import CLOSING_WINDOW_TOL, WINDOW_AREA_TOL
     misfit = (model if model.window_area_tol <= CLOSING_WINDOW_TOL
@@ -316,7 +325,7 @@ def _nominal_axial(shapes, structure, instrument, values):
     """
     from ..model.profiles.fcj import fcj_live
 
-    if (shapes.mode == "pawley" or shapes.window_area_tol is None
+    if (shapes.pawley is not None or shapes.window_area_tol is None
             or fcj_live(values["instrument.geometry.axial_sl"],
                         values["instrument.geometry.axial_hl"])):
         return None
@@ -491,6 +500,37 @@ def build_report(result: RefinementResult, *, model=None, values=None,
                    else None),
         turned=(result.stages[-1].moment_turned if result.stages else None),
         covariance=covariance)
+    if result.axis == "tof":
+        # **Layer 1 and Layer 2 do not run on a flight-time fit, and the
+        # report says so rather than returning an empty action list.**  Three
+        # independent reasons, each fatal on its own, and none of them is that
+        # the physics is missing:
+        #
+        # * Layer 1 attributes a region's misfit against six regression
+        #   *templates in 2θ* (``layer1.py``'s ``theta = radians(two_theta/2)``
+        #   and the sinθ/tanθ/cosθ shapes built from it).  A flight time has no
+        #   such expansion — the flight-time forms of those aberrations are
+        #   different functions, not the same ones read on another axis.
+        # * It builds them from ``model.derivative_bases``, which a bank
+        #   refuses by name: its Jacobian is finite-difference.
+        # * It has no regions to attribute anyway — Layer 0 abstained above.
+        #
+        # Layer 2's actions are projections of Layer 1's evidence, so they go
+        # with it; ``POSITION_TEMPLATES`` would raise on this arm's
+        # ``geometry_kind`` in any case, which is that table's own guard
+        # working exactly as it was built to.  The texture and strain sections are Layer-1-adjacent
+        # and equally 2θ-shaped, and ``compile_tof_model`` refuses a declared
+        # texture or Stephens block outright, so there is nothing for them to
+        # find either.
+        # A summary can already end in a full stop (a density bank with a
+        # correlated pair does), and "; " after one printed "independent.;
+        # Layer 1" (#1548 round 5, item 3): a sentence then gets a sentence.
+        clause = "Layer 1 and Layer 2 are " + TOF_NOT_EVALUATED
+        base = report.summary.rstrip()
+        report.summary = base + (" " + clause + "." if base.endswith(".")
+                                 else "; " + clause)
+        return report
+
     misfit, shapes = _reading_models(model, structure, instrument)
     nominal_axial = _nominal_axial(shapes, structure, instrument, values)
     attributions = attribute_regions(misfit, values, report.regions,
@@ -518,7 +558,7 @@ def build_report(result: RefinementResult, *, model=None, values=None,
     # every positive residual peak, not Layer 0's ``unmatched_obs`` subset: the
     # arm sorts them itself so one radius decides both the tick test and the
     # satellite test (``report/satellites.py``'s docstring has the measurement)
-    tt_res = np.asarray(result.two_theta)
+    tt_res = require_two_theta_grid(result, "build_report()")
     resid = _resid_norm(result)
     peak_idx = residual_peak_indices(resid, min_peak_sigma=min_peak_sigma)
     report.satellites = analyse_satellites(

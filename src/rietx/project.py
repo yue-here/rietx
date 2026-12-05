@@ -40,13 +40,15 @@ from typing import Any
 import numpy as np
 
 from . import _about
+from ._nearmiss import check_choice
+from .backend.api import check_backend
 from .history.store import fingerprint, holds_a_log
 from .history.tree import RefinementTree
 from .io.formats.gsas import _first_bank_number
 from .io.readers import identify_format, read_pattern, reader_options_for
-from .optimize.least_squares import DEFAULT_SOLVER
+from .optimize.least_squares import DEFAULT_SOLVER, SOLVERS
 from .refine import _VERSION, Refinement
-from .schemas.common import Diagnostic, Mode
+from .schemas.common import Diagnostic, Mode, check_mode
 from .schemas.history import NodeAction
 from .schemas.instrument import Instrument
 from .schemas.migrate import migrate_document_text
@@ -154,6 +156,11 @@ class Project:
         depending on which scan was chosen, and neither the bytes nor the
         fingerprint can say which that was.
         """
+        # every choice before the directory exists: a refusal after the
+        # history log is written strands a create that cannot be retried
+        check_mode(mode)
+        check_backend(backend)
+        check_choice("solver", solver, SOLVERS)
         root = Path(path)
         src = Path(pattern)
         if (root / PROJECT_JSON).exists():
@@ -185,6 +192,9 @@ class Project:
         notes: list[Diagnostic] = []
         options = reader_options_for(fmt, reader_options or {}, diagnostics=notes)
         data = read_pattern(copied, diagnostics=notes, **options)
+        # the options pre-filter above reports an ignored option into
+        # ``notes`` only, so the pattern carries the whole list (WP-2304)
+        data.diagnostics = list(notes)
         # A project is a refinement's durable form, so a pattern it cannot
         # refine has nothing to be one of — and DataRef records a
         # ``two_theta_range``, which is a 2θ by its name.
@@ -243,6 +253,8 @@ class Project:
         one; a container that silently rebound a tree to different data would be
         the confident-wrong-singleton failure one level up.
         """
+        check_backend(backend)
+        check_choice("solver", solver, SOLVERS)
         root = Path(path)
         if root.is_file() and root.name == PROJECT_JSON:
             root = root.parent
@@ -265,7 +277,7 @@ class Project:
         if len(doc.patterns) != 1:
             raise ValueError(
                 f"{doc_path}: this version opens single-pattern projects only, "
-                f"found {len(doc.patterns)}; joint multi-histogram projects are "
+                f"found {len(doc.patterns)}; joint projects are "
                 "a later milestone (the list is the seam, not a feature yet)")
 
         ref_doc = doc.patterns[0]
@@ -447,6 +459,9 @@ class Project:
             # (WP-2002, B1)
             kw.setdefault("phase_support_sigma", self.doc.plan.phase_support_sigma)
             kw.setdefault("correlation_guard", self.doc.plan.correlation_guard)
+            # and its shift test (WP-2317 R6), so a project whose plan keeps
+            # the solver's 1e-9 stop drives its stages by hand at it too
+            kw.setdefault("shift_over_esd_tol", self.doc.plan.shift_over_esd_tol)
         return self.refinement.run_stage(self.data, stage, **kw)
 
     def __repr__(self) -> str:  # pragma: no cover - convenience
@@ -464,17 +479,20 @@ def fitted_mask(data: PatternData,
     the *same* authority answers for a pattern the project does not own.  Public
     because it has a second caller (the GUI's series window) and because a third
     open-coding of ``in_range_mask() & limits`` is the drift WP-1033 measured.
+
+    The limits are on the pattern's own abscissa — degrees on a 2θ pattern,
+    µs on a bank — as they are for :meth:`Refinement.fit`, which is the run
+    this answers for.
     """
     import numpy as np
 
-    require_two_theta(data, "project.fitted_mask()")
     mask = data.in_range_mask()
     if two_theta_limits is not None:
         lo, hi = two_theta_limits
         # compile_model refuses these limits, so this answer must too (WP-1986)
         check_interval("two_theta_limits", lo, hi)
-        tt = data.tt()
-        mask &= (tt >= lo) & (tt <= hi)
+        x = data.x()
+        mask &= (x >= lo) & (x <= hi)
     return np.asarray(mask, dtype=bool)
 
 

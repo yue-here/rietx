@@ -10,6 +10,7 @@ This page gives the pattern formats `read_pattern` opens, how it recognises each
 
 `read_pattern` identifies the format from the file's contents and passes the file to that format's reader.
 Pass a list as `diagnostics=` and every repair or assumption the reader made comes back in it.
+The same notes are kept on `PatternData.diagnostics` whether or not a list was passed, and every fit on the pattern repeats in its own `diagnostics` each note that still bears on that fit. A lossless repair (a reversed scan, a dropped repeat) and a note whose advice was taken before the fit are not repeated.
 
 ```python
 import rietx as rx
@@ -59,6 +60,7 @@ The two peak-list refusals and the total-scattering refusal come next, then the 
 | Powder CIF | `pdcif` | `.cif` | `block`, `nonpositive_sigma` | an `_su` or `_esd` loop, then an uncertainty in parentheses on every intensity, then `_pd_proc_ls_weight` read as 1/σ², else Poisson |
 | GSAS raw powder data | `gsas` | `.fxye`, `.gsas`, `.gda`, `.xra`, `.raw` | `bank`, `nonpositive_sigma` | the third column of an `FXYE` record or the second of an `ESD` record; Poisson for `STD` |
 | FIT2D or pyFAI integrated pattern | `chi` | `.chi` | `nonpositive_sigma` | the third column where written, else Poisson |
+| FullProf `Ins = 0` counts, as WinPLOTR's INSTRM_0 | `fullprof_ins0` | `.dat` | `nonpositive_sigma` | √y, as FullProf assigns it; a count of zero or below has no weight |
 | Two- or three-column ASCII | `xy` | `.xy`, `.xye`, `.dat`, `.prn`, `.txt` | `axis`, `nonpositive_sigma` | the third column where present, else Poisson |
 
 | Refused format | `name` | Suffix | Why |
@@ -79,7 +81,7 @@ caps = capabilities()
 assert [fmt.name for fmt in caps.reader_formats] == [
     "bruker_raw", "philips_rd", "gsas2_gpx", "rasx", "brml", "ras", "uxd", "xrdml",
     "udf", "pdcif", "gsas", "chi", "dif_peaklist", "peak_list", "total_scattering",
-    "xy", "raw_unclaimed"]
+    "fullprof_ins0", "xy", "raw_unclaimed"]
 assert [opt.name for opt in caps.reader_options] == [
     "axis", "bank", "block", "nonpositive_sigma", "scan"]
 ```
@@ -97,8 +99,9 @@ Every reader drops a point whose 2θ, count or σ is NaN or infinite, and report
 - `udf` states no scanned axis, so 2θ is assumed without a diagnostic. Its 2θ values are rebuilt from the stated range and step, and a point count that disagrees with them is refused.
 - `gsas` reads `STD`, `ESD` and `FXYE` records and refuses `ALT` and `FXY` by name. A file whose only bank record is behind a `#` is read from that record, with [`GSAS_BANK_COMMENTED`](diagnostics-files.md#gsas_bank_commented).
 - `chi` requires the point count in its four-line header to match the rows.
-- `xy` keeps the rows at the file's most common column count and drops the rest with [`PATTERN_ROWS_DROPPED`](diagnostics-files.md#pattern_rows_dropped). The same code names, by line, each line between the first and the last data row that does not read as a row of numbers. Columns may be separated by spaces, tabs, commas or semicolons, and a `#` or `!` after a row's numbers starts a comment. A file that writes a comma inside a number, as a decimal comma (`10,02`) or a thousands separator (`1,234`), is refused by name, and so is a file with quoted fields. A file with NUL bytes in its first 4 kB is refused unless a byte-order mark says it is UTF-16.
-- `xy` reads a FullProf `XYDATA` heading, the keyword on line 1 and five heading lines (the FullProf manual, 2001, PDF p. 74, `Ins = 10`). `TEMP` becomes `temperature_k`. The `INTER` multipliers are applied as the manual defines them: x times `fac_x`, the intensities and σ times `fac_y`, reported by [`XYDATA_INTER_APPLIED`](diagnostics-files.md#xydata_inter_applied). A file with no σ column gets the Poisson σ of the multiplied intensity, √(fac_y·y), as FullProf 8.20 computes it. `Interpol = 1`, which asks for an interpolation to a constant step, is refused.
+- `fullprof_ins0` reads FullProf's `Ins = 0` layout: header lines, a line of 2θ start, step and end, then the counts in free format, any number to a line. Any line above the count line is header, as in FullProf, NUL bytes included. The number of counts must be the one the count line gives (`INT((end − start)/step + 1.5)`, the FullProf manual's rule), and a file holding another number is refused, since another of FullProf's layouts or a wrong step gives the same disagreement. σ is √y. A count of zero or below has no weight and leaves the fit, as FullProf fits it, reported by [`PATTERN_SIGMA_NONPOSITIVE`](diagnostics-files.md#pattern_sigma_nonpositive). A header line in which WinPLOTR writes `Sigmas will not be rigourously right` is reported by [`PATTERN_INTENSITY_SCALED`](diagnostics-files.md#pattern_intensity_scaled). The file states no axis, so 2θ is assumed without a diagnostic. FullProf's other `Ins` layouts are not read.
+- `xy` keeps the rows at the file's most common column count and drops the rest with [`PATTERN_ROWS_DROPPED`](diagnostics-files.md#pattern_rows_dropped). The same code names, by line, each line between the first and the last data row that does not read as a row of numbers. Columns may be separated by spaces, tabs, commas or semicolons, and a `#` or `!` after a row's numbers starts a comment. A file that writes a comma inside a number, as a decimal comma (`10,02`) or a thousands separator (`1,234`), is refused by name, and so is a file with quoted fields. A file whose usual row holds more than three numbers is read by its first three columns, as x, y and σ. Where the first column then passes 180°, so it cannot be 2θ, and the read fails, the refusal names the row width and the first such line. A file with NUL bytes in its first 4 kB is refused unless a byte-order mark says it is UTF-16. The refusal names the first NUL's offset and line, and a file that is text apart from its NUL bytes is not called binary. A file with a NUL in every other byte is named as UTF-16 text written without a byte-order mark.
+- `xy` reads a FullProf `XYDATA` heading, the keyword on line 1 and five heading lines (the FullProf manual, 2001, PDF p. 74, `Ins = 10`). `TEMP` becomes `temperature_k`: its first value, the one the manual names. ILL's D1B writes three, and the others are not read, since no document defines them. The `INTER` multipliers are applied as the manual defines them: x times `fac_x`, the intensities and σ times `fac_y`, reported by [`XYDATA_INTER_APPLIED`](diagnostics-files.md#xydata_inter_applied). A file with no σ column gets the Poisson σ of the multiplied intensity, √(fac_y·y), as FullProf 8.20 computes it. `Interpol = 1`, which asks for an interpolation to a constant step, is refused.
 
 ## Reader options
 
@@ -141,6 +144,7 @@ A deviation that makes the measurement ambiguous is refused.
 | the same σ on every point | keeps it, [`PATTERN_SIGMA_CONSTANT`](diagnostics-files.md#pattern_sigma_constant) |
 | a σ of zero or below on some points | keeps the values and leaves the points out of the fit, [`PATTERN_SIGMA_NONPOSITIVE`](diagnostics-files.md#pattern_sigma_nonpositive) |
 | a σ column with no positive entry | does not read the column, so the Poisson σ applies, [`PATTERN_SIGMA_NONPOSITIVE`](diagnostics-files.md#pattern_sigma_nonpositive) |
+| no usable σ, and an intensity between 0 and 1 or below 0 | weights it at the Poisson floor σ = 1, [`PATTERN_INTENSITY_NOT_COUNTS`](diagnostics-files.md#pattern_intensity_not_counts) |
 | dead detector channels | keeps them, [`PATTERN_DEAD_CHANNELS`](diagnostics-files.md#pattern_dead_channels) |
 
 A constant σ makes the fit unweighted.
@@ -159,6 +163,12 @@ So a reader decides which of the two a file holds:
 - A unit the format states structurally is trusted. `.uxd` names it in the token that opens the data block, and `.xrdml` in an attribute of the data element.
 - A unit stated as free text is checked by arithmetic. Counts are whole numbers, and so is a rate multiplied by its counting time. A real `.ras` file declares counts and stores 84.3047.
 - Where neither settles it, σ is withheld and the reader reports [`PATTERN_INTENSITY_SCALED`](diagnostics-files.md#pattern_intensity_scaled).
+
+The fallback's floor is where a scaled column goes wrong.
+An intensity between 0 and 1, or below 0, is no count, and √max(y, 1) gives it σ = 1.
+A pattern normalised below one count is then fitted unweighted.
+So `read_pattern` counts such points and gives their 2θ, [`PATTERN_INTENSITY_NOT_COUNTS`](diagnostics-files.md#pattern_intensity_not_counts).
+A column proportional to counts and never below 1 is weighted right up to one factor, which moves χ² and no parameter or esd, so it is not reported.
 
 The intensities need not be the file's numbers.
 Vendors disagree about whether an attenuator factor is already applied: four formats have one, and they give three answers.
@@ -212,7 +222,32 @@ A GSAS file holding banks on both a 2θ and a flight-time axis is refused, namin
 
 The calibration that converts a flight time to a d-spacing is not in the data file.
 [Instrument files](instrument-files.md#time-of-flight-instrument-files) gives the readers for it, and [Time-of-flight bank](instrument.md#time-of-flight-bank) gives the fields they fill.
-This version reads a time-of-flight pattern and refines none ([Time-of-flight patterns](data.md#time-of-flight-patterns)).
+`Refinement.fit` refines one bank ([Time-of-flight patterns](data.md#time-of-flight-patterns)).
+
+### What a channel holds
+
+The ordinate follows the same rule as the axis.
+GSAS writes the intensity relation as $I_o = I'_o/(W\cdot I_i)$, where $I'_o$ is the number of counts observed in a channel of width $W$.
+A calculated Bragg sum is therefore an intensity *density*: a histogram whose channels hold counts owes it a factor of $W$, and one already divided by $W$ does not.
+The equation and how $W$ is measured are in [The channel width](../theory/corrections.md#the-channel-width).
+On a flight-time bank $W$ is not a constant.
+An ISIS GEM `RALF` bank is Δt/t = 0.004 throughout, so $W$ rises in proportion to the flight time across the whole window.
+The difference is a slope in flight time, not a scale, and a fit that gets it wrong pays for it in the displacement parameters rather than in the phase scale.
+`PatternData.intensity_basis` is `"counts"`, `"density"` or `None`, and a reader sets it only where the file declares it.
+
+| File | What it declares |
+|---|---|
+| GSAS bank whose header says `with Y multiplied by the bin widths` | `"counts"`. Mantid's `SaveGSS` writes that line when, and only when, its `MultiplyByBinWidth` option was on, and that option defaults to on. |
+| GSAS bank of `STD` or `ESD` records | `"counts"`. Neither layout can express a density: an `STD` record is a repeat count and a six-character integer. |
+| GSAS bank of `TIME_MAP` bintype | `"counts"`. A tabulated acquisition-clock map, which is not a form Mantid writes. |
+| `.xy` or `.xye` stating a y-axis unit per unit of flight time | `"density"` |
+| `.xy` or `.xye` stating any other count-like y-axis unit | `"counts"` |
+| anything else | `None`, and on a flight-time pattern a `PATTERN_INTENSITY_BASIS_UNKNOWN` naming both answers |
+
+A Mantid header is not by itself evidence of a density.
+A POWGEN `.xye` states `Counts per microAmp.hour`: a count normalised by an integrated proton charge, which is a scalar and exactly degenerate with the phase scale.
+Only a per-µs unit is a division by the channel's own width.
+A reader leaves `None` as `None`, and a fit of a flight-time pattern at `None` is refused with a `ValueError` naming `intensity_basis` and its two values, before any work. Set it by hand from how the bank was reduced.
 
 ## Metadata
 
@@ -242,6 +277,9 @@ A reader refuses to write any other key, because the GUI's import wizard and a p
 | `goniometer_radius_mm` | the goniometer radius the file records, in mm |
 | `beam_optics` | the optic elements the file lists in its beam paths, named only |
 | `diffracted_beam_optics` | the part of `beam_optics` after the sample, which sets `Source.kbeta` in the GUI's import wizard |
+| `total_flight_path_m` | a time-of-flight bank's total flight path in metres, from the comment line Mantid writes before the bank; recorded and never used |
+| `two_theta_bank_deg` | that bank's scattering angle in degrees, from the same line; recorded and never used |
+| `difc_geometric` | the DIFC that line states, computed from the flight path and angle; recorded and never used as the calibration, which an instrument file's `ICONS` DIFC is |
 
 ```python
 from rietx.io.formats.base import METADATA_KEYS
@@ -251,5 +289,6 @@ assert list(METADATA_KEYS) == [
     "scan_axis", "declared_axis", "scan", "scan_count", "probe", "anode",
     "wavelength", "wavelength_alpha2", "intensity_item", "intensity_unit",
     "count_time_s", "temperature_k", "goniometer_radius_mm", "beam_optics",
-    "diffracted_beam_optics"]
+    "diffracted_beam_optics", "total_flight_path_m", "two_theta_bank_deg",
+    "difc_geometric"]
 ```

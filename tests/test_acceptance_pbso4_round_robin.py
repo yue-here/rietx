@@ -225,9 +225,9 @@ def joint():
     (the protocol of ``test_acceptance_wavelength.py``)."""
     data = [rx.read_pattern(GPX, scan=0), rx.read_pattern(GPX, scan=1)]
     plan = _plan([Stage("wavelength", [
-        "hist.0.instrument.source.lines.0.wavelength",
+        "pattern.0.instrument.source.lines.0.wavelength",
         "phases.*.cell.*", "phases.*.atoms.*.dof.*"])])
-    return rx.refine_multi(data, _single_crystal_structure(),
+    return rx.refine_joint(data, _single_crystal_structure(),
                            [_neutron(data[0]), _xray(data[1])], plan=plan,
                            two_theta_limits=[NEUTRON_LIMITS, XRAY_LIMITS])
 
@@ -326,7 +326,7 @@ def test_the_joint_fit_finds_the_wavelength_hill_back_calculated(joint):
                for bound in TABLE7[e]["neutron"]["range"]]
     lo, hi = min(implied), max(implied)
     assert 1.9105 < lo < hi < 1.9130          # the band the docstring quotes
-    row = joint.parameter("hist.0.instrument.source.lines.0.wavelength")
+    row = joint.parameter("pattern.0.instrument.source.lines.0.wavelength")
     print(f"joint λ_N {row.value:.5f}({row.stderr:.1e}) against [{lo:.5f}, {hi:.5f}]")
     assert lo <= row.value <= hi
     assert row.value - LAMBDA_NEUTRON > 10.0 * row.stderr

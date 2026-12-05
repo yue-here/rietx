@@ -29,6 +29,10 @@ from tests.test_gui_layout_browser import (  # noqa: E402
 )
 from tests.test_watch_browser import _chromium  # noqa: E402
 
+#: the project, the browser and the run the first test leaves are module
+#: fixtures every later test reads, so the file runs on one worker
+pytestmark = pytest.mark.xdist_group("series-browser")
+
 
 @pytest.fixture(scope="module")
 def files(tmp_path_factory):
@@ -69,6 +73,23 @@ def _rows(page) -> list[list[str]]:
     return page.locator("table.rows tbody tr").evaluate_all(
         "trs => trs.map(tr => [...tr.cells].map(td =>"
         " (td.querySelector('input')?.value ?? td.textContent).trim()))")
+
+
+def _gap_tails(session) -> list[str]:
+    """What the Run step prints after each pattern's second-walk Rwp: the
+    record's largest sized walk gap there (`seriesresults.ts:gapAt`), as
+    `lib/series.ts:esdText` writes it, or nothing."""
+    result = session.series_result()["result"]
+    top: dict[int, float] = {}
+    for g in result["direction_gaps"] or []:
+        if g["gap_esd"] is not None and (g["index"] not in top
+                                         or abs(g["gap_esd"]) > abs(top[g["index"]])):
+            top[g["index"]] = g["gap_esd"]
+    def esd(v: float) -> str:
+        a = abs(v)
+        return "0" if a == 0 else "<0.1" if a < 0.1 else f"{a:.1f}"
+    return [f" · {esd(top[e['index']])} esd" if e["index"] in top else ""
+            for e in result["entries"]]
 
 
 def test_a_series_is_loaded_sorted_walked_and_run(browser, gui, files):
@@ -120,8 +141,17 @@ def test_a_series_is_loaded_sorted_walked_and_run(browser, gui, files):
     rows = _rows(page)
     assert [r[1] for r in rows] == ["ramp0", "ramp1", "ramp2"]
     assert all(r[3] for r in rows), rows                      # every Rwp landed
-    assert rows[0][4] == "model" and rows[1][4].startswith("previous"), rows
-    assert [r[5] for r in rows] == ["✓", "✓", "✓"]            # the second walk
+    assert rows[0][5] == "model" and rows[1][5].startswith("previous"), rows
+    # the second walk's Rwp beside the first's, followed live, so every one
+    # landed as a number; the record's largest walk gap at the pattern follows
+    # it once the record is read (task 3c)
+    tails = _gap_tails(session)
+    page.wait_for_function(
+        "tails => [...document.querySelectorAll('table.rows tbody tr')].every((tr, i) =>"
+        " tr.cells[4].textContent.trim().endsWith(tails[i]))", arg=tails)
+    rows = _rows(page)
+    assert all(r[4].split(" · ")[0] not in ("", "✓", "…") and float(r[4].split(" · ")[0]) > 0
+               for r in rows), rows
     assert page.locator(".gauge").get_attribute("aria-valuenow") == "100"
     assert not page.errors, page.errors
     page.close()
@@ -133,7 +163,468 @@ def test_a_series_is_loaded_sorted_walked_and_run(browser, gui, files):
     page.locator("nav.steps button.step", has_text="Run").click()
     page.wait_for_selector(".wfsteps .status >> text=Finished")
     assert [r[3] for r in _rows(page)] == [r[3] for r in rows]
-    assert [r[5] for r in _rows(page)] == ["✓", "✓", "✓"]
+    assert [r[4] for r in _rows(page)] == ["✓" + t for t in tails]
     assert page.locator(".gauge").get_attribute("aria-valuenow") == "100"
+    assert not page.errors, page.errors
+    page.close()
+
+
+def _title(page) -> str:
+    return " ".join(page.locator(".pattern .gtitle").inner_text().split())
+
+
+def test_one_selected_pattern_moves_on_the_graph_and_the_tables(browser, gui):
+    """Task 5: the Pattern graph draws the selected member's fit, ‹ › in its
+    title, ↑ ↓ and a row click all move it, and Series keeps its state across
+    a workflow switch. Runs after the test above, on the run it left."""
+    url, session = gui
+    assert session.series_result()["result"]["entries"], "the run test above runs first"
+    page = _open_next(browser, url, 1440)
+    page.locator("button.mbtn.wf").click()
+    page.get_by_role("menuitemradio", name="Series", exact=True).click()
+    page.wait_for_function(
+        "document.querySelector('.pattern .gtitle')?.textContent.includes('ramp0')")
+    page.wait_for_function("document.querySelector('.pattern .gtitle')?.textContent.includes('Rwp')")
+    assert _title(page).startswith("‹ › ramp0") and "300 · 1 of 3 · Rwp " in _title(page), _title(page)
+    prev = page.get_by_role("button", name="Previous pattern", exact=True)
+    nxt = page.get_by_role("button", name="Next pattern", exact=True)
+    assert prev.is_disabled() and not nxt.is_disabled()
+    # the member's fit is drawn: its calculated curve has a legend switch
+    page.wait_for_selector(".pattern .view canvas")
+
+    nxt.click()
+    page.wait_for_function("document.querySelector('.pattern .gtitle')?.textContent.includes('ramp1')")
+    assert "400 · 2 of 3" in _title(page)
+    # ↓ with the focus on a step button, as after a click on it
+    page.locator("nav.steps button.step", has_text="Results").click()
+    page.locator("nav.steps button.step", has_text="Results").press("ArrowDown")
+    page.wait_for_function("document.querySelector('.pattern .gtitle')?.textContent.includes('ramp2')")
+    assert nxt.is_disabled()
+    rows = page.locator(".wfsteps table.rows").first.locator("tbody tr")
+    assert "sel" in (rows.nth(2).get_attribute("class") or "")
+
+    # a row click moves it too
+    rows.nth(0).click()
+    page.wait_for_function("document.querySelector('.pattern .gtitle')?.textContent.includes('ramp0')")
+
+    # another workflow draws the project's fit; back on Series nothing is lost
+    page.locator("button.mbtn.wf").click()
+    page.get_by_role("menuitemradio", name="Refinement", exact=True).click()
+    page.wait_for_function("!document.querySelector('.pattern .gtitle')?.textContent.includes('ramp0')")
+    page.locator("button.mbtn.wf").click()
+    page.get_by_role("menuitemradio", name="Series", exact=True).click()
+    page.wait_for_function("document.querySelector('.pattern .gtitle')?.textContent.includes('ramp0')")
+    page.locator("nav.steps button.step", has_text="Run").click()
+    page.wait_for_selector(".wfsteps .status >> text=Finished")
+    assert "sel" in (page.locator(".wfsteps table.rows tbody tr").nth(0).get_attribute("class") or "")
+    assert not page.errors, page.errors
+    page.close()
+
+
+def _captions(page) -> list[str]:
+    return [" ".join(t.split()) for t in page.locator(".trends figcaption").all_inner_texts()]
+
+
+def test_trends_plots_the_ticked_values_and_a_point_selects_its_pattern(browser, gui):
+    """Task 6: the Trends tab, shown only under Series, draws Rwp and the first
+    phase's cell by default; a tick in Results adds a panel and × removes it;
+    Against on the strip's axis switches Trends' axis; a summary row's Plot shows Trends; a point
+    click selects its pattern on every view. Runs on the first test's run."""
+    url, session = gui
+    assert session.series_result()["result"]["entries"], "the run test above runs first"
+    page = _open_next(browser, url, 1440)
+    trends = page.get_by_role("tab", name="Trends", exact=True)
+    assert trends.count() == 0                      # Refinement lists no Trends
+    page.locator("button.mbtn.wf").click()
+    page.get_by_role("menuitemradio", name="Series", exact=True).click()
+    page.locator("nav.steps button.step", has_text="Results").click()
+    page.wait_for_selector(".wfsteps .summary")
+
+    # a summary row's Plot shows Trends
+    page.locator(".wfsteps .summary").get_by_role("button", name="Plot", exact=True).first.click()
+    page.wait_for_selector(".trends figure canvas")
+    assert trends.get_attribute("aria-selected") == "true"
+    captions = _captions(page)
+    assert captions[0] == "Rwp (%)", captions
+    assert any("cell.a" in c for c in captions), captions
+    n = len(captions)
+
+    # a tick in the Results list adds a panel, × removes it
+    page.get_by_role("checkbox", name="Plot GoF", exact=True).click()
+    page.wait_for_function(f"document.querySelectorAll('.trends figure').length === {n + 1}")
+    assert "GoF" in _captions(page)
+    page.locator(".trends figure", has_text="GoF").get_by_role(
+        "button", name="Remove this panel", exact=True).click()
+    page.wait_for_function(f"document.querySelectorAll('.trends figure').length === {n}")
+    assert not page.get_by_role("checkbox", name="Plot GoF", exact=True).is_checked()
+
+    # the Plot menu lists the values by group and stays open while ticking
+    page.locator(".trends .gctl").get_by_role("button", name="Plot", exact=True).click()
+    page.get_by_role("menu", name="Plot").get_by_role("menuitem", name="Fit").click()
+    page.get_by_role("menuitemcheckbox", name="GoF", exact=True).click()
+    page.wait_for_function(f"document.querySelectorAll('.trends figure').length === {n + 1}")
+    assert page.get_by_role("menuitemcheckbox", name="GoF", exact=True).is_visible()
+    page.keyboard.press("Escape")
+    page.keyboard.press("Escape")
+
+    # Against, on the strip's axis: the pattern number, then the coordinate again
+    _against(page, "Pattern")
+    page.wait_for_function("document.querySelector('.trends .xlabel')?.textContent === 'Pattern'")
+    _against(page, "index")
+    page.wait_for_function("document.querySelector('.trends .xlabel')?.textContent === 'index'")
+
+    # a point click selects its pattern: the last one, at the plot's right
+    box = page.locator(".trends .stack").bounding_box()
+    width = box["width"]
+    lo, hi, pad = 300.0, 500.0, 8.0                     # the coordinates, 4 % padding
+    x = 64 + (hi - (lo - pad)) / (hi - lo + 2 * pad) * (width - 74)
+    first = page.locator(".trends figure canvas").first.bounding_box()
+    page.mouse.click(box["x"] + x, first["y"] + first["height"] / 2)
+    page.wait_for_function("document.querySelector('.trends .gtitle')?.textContent.includes('ramp2')")
+    page.get_by_role("tab", name="Pattern", exact=True).click()
+    page.wait_for_function("document.querySelector('.pattern .gtitle')?.textContent.includes('ramp2')")
+    assert "500 · 3 of 3" in _title(page), _title(page)
+    assert not page.errors, page.errors
+    page.close()
+
+
+def _against(page, words: str) -> None:
+    """Choose what the series graphs are drawn against, from the strip axis's menu."""
+    page.locator(".strip .axis button.menu").click()
+    page.get_by_role("menu", name="Against").get_by_role("menuitemradio", name=words, exact=True).click()
+    # the menu opens over the graph, so the pointer leaves it before anything is read
+    page.mouse.move(1, 1)
+
+
+def _at(page, k: int, n: int) -> tuple[float, float]:
+    """The middle of pattern ``k`` of ``n`` on the strip's lead lane, in page px
+    (the lane leaves 30 px at its right, `SeriesStrip.svelte`'s RIGHT)."""
+    box = page.locator(".strip .track canvas").bounding_box()
+    return box["x"] + (k + 0.5) / n * (box["width"] - 30), box["y"] + box["height"] / 2
+
+
+def test_the_strip_moves_the_selection_and_opens_every_number(browser, gui):
+    """Task 8 (variant B, ruled 2026-12-04): the strip sits under Pattern, Trends
+    and Map; a drag along it moves the selected pattern and the Pattern graph
+    follows; ← → and Home move it from the keyboard; the hovered pattern is read
+    in the status bar; the lead lane's menu switches it to Rwp; ⌃ opens a drawer
+    over the graph, which keeps its height. Runs on the first test's run."""
+    url, session = gui
+    assert session.series_result()["result"]["entries"], "the run test above runs first"
+    page = _open_next(browser, url, 1440)
+    assert page.locator(".strip").count() == 0          # Refinement has no strip
+    page.locator("button.mbtn.wf").click()
+    page.get_by_role("menuitemradio", name="Series", exact=True).click()
+    page.locator("nav.steps button.step", has_text="Results").click()
+    page.wait_for_selector(".strip .track canvas")
+    slider = page.get_by_role("slider", name="Pattern in the series")
+    assert slider.get_attribute("aria-valuemax") == "3"
+
+    # a drag from the first pattern to the last moves the Pattern graph with it
+    page.mouse.move(*_at(page, 0, 3))
+    page.mouse.down()
+    for k in (1, 2):
+        page.mouse.move(*_at(page, k, 3), steps=4)
+    page.mouse.up()
+    page.wait_for_function("document.querySelector('.pattern .gtitle')?.textContent.includes('ramp2')")
+    assert slider.get_attribute("aria-valuenow") == "3"
+    assert slider.get_attribute("aria-valuetext").startswith("ramp2, 3 of 3")
+    # the pointer's pattern is read in the status bar
+    page.mouse.move(*_at(page, 1, 3))
+    page.wait_for_function("document.querySelector('footer.statusbar')?.textContent.includes('ramp1 · 2 of 3')")
+
+    # the keys, with the focus on the strip
+    slider.focus()
+    page.keyboard.press("Home")
+    page.wait_for_function("document.querySelector('.pattern .gtitle')?.textContent.includes('ramp0')")
+    page.keyboard.press("ArrowRight")
+    page.wait_for_function("document.querySelector('.pattern .gtitle')?.textContent.includes('ramp1')")
+
+    # the lead lane's menu switches it to Rwp
+    page.locator(".strip .lead button.menu").click()
+    page.get_by_role("menuitemradio", name="Rwp", exact=True).click()
+    page.wait_for_function("document.querySelector('.strip .lead .lab')?.textContent.trim().startsWith('Rwp')")
+
+    # the drawer opens over the graph, every other number a lane, and the
+    # graph keeps its height
+    pane = page.locator("section.graphs > .pane").bounding_box()
+    page.get_by_role("button", name="Show every number", exact=True).click()
+    page.wait_for_selector(".strip .drawer canvas")
+    lanes = [" ".join(t.split()) for t in page.locator(".strip .drawer .lab").all_inner_texts()]
+    assert lanes[0] == "index" and lanes[-4:] == ["Iterations", "From model", "Warnings", "Flagged"], lanes
+    assert page.locator("section.graphs > .pane").bounding_box() == pane
+    drawer = page.locator(".strip .drawer").bounding_box()
+    assert drawer["y"] < pane["y"] + pane["height"]      # over the graph, not under it
+    page.get_by_role("button", name="Hide every number", exact=True).click()
+    page.wait_for_selector(".strip .drawer", state="detached")
+
+    # the same strip, with its lead lane, under Trends and Map
+    for tab in ("Trends", "Map"):
+        page.get_by_role("tab", name=tab, exact=True).click()
+        page.wait_for_selector(".strip .track canvas")
+        assert page.locator(".strip .lead .lab").inner_text().strip().startswith("Rwp")
+    assert not page.errors, page.errors
+    page.close()
+
+
+@pytest.fixture(scope="module")
+def map_gui(tmp_path_factory, files):
+    """A second project on the ramp, so the Map starts from a list nobody ran."""
+    project = _project(tmp_path_factory.mktemp("map-proj") / "ramp.rex", files[0])
+    session = GuiSession(project, state_dir=tmp_path_factory.mktemp("map-state"))
+    httpd = _start(session)
+    try:
+        yield f"http://127.0.0.1:{httpd.server_address[1]}/", session
+    finally:
+        session.close()
+        httpd.shutdown()
+
+
+#: Where the Map lays out its rows, in the component's own constants
+#: (`SeriesMap.svelte`'s frame, from the prototype): the left margin, the
+#: top, and with Cuts on the profile beside the map and the one under it.
+MAP_FRAME = """(cv) => {
+  const W = cv.clientWidth, H = cv.clientHeight, Vw = Math.min(170, Math.round(W * 0.2));
+  const R = W - Vw - 14 - 8, Hp = Math.max(90, Math.min(150, Math.round(H * 0.2)));
+  const Hm = H - 8 - 24 - Hp - 10;
+  return { L: 64, R, T: 8, Hm, pT: 8 + Hm + 10, Hp };
+}"""
+
+#: The colour drawn at a point of the canvas, in CSS px.
+PIXEL = """([cv, x, y]) => {
+  const d = devicePixelRatio || 1;
+  return [...cv.getContext("2d").getImageData(Math.round(x * d), Math.round(y * d), 1, 1).data];
+}"""
+
+
+def test_the_map_draws_every_pattern_before_and_after_a_run(browser, map_gui, files):
+    """WP-2243 task 7: the Map graph draws the staged counts before any run, a click
+    sets a cut and selects that pattern, a drag zooms and double-click shows all,
+    and after the run Difference colours every fitted row. No control in the
+    view's title line moves the frame (principle 4)."""
+    url, session = map_gui
+    page = _open_next(browser, url, 1440)
+    page.locator("button.mbtn.wf").click()
+    page.get_by_role("menuitemradio", name="Series", exact=True).click()
+    page.wait_for_selector(".wfsteps .empty")
+    graphs = page.locator("section.graphs > .tabs [role=tab]")
+    assert graphs.all_inner_texts() == ["Pattern", "Trends", "Map"]
+    with page.expect_file_chooser() as chooser:
+        page.get_by_role("button", name="Add files…").click()
+    chooser.value.set_files([str(f) for f in files])
+    page.wait_for_function("document.querySelectorAll('table.rows tbody tr').length === 3")
+
+    page.get_by_role("tab", name="Map", exact=True).click()
+    page.wait_for_function("document.querySelector('.mapgraph .gtitle b')?.textContent === 'ramp0'")
+    _frames(page)
+    canvas = page.locator(".mapgraph canvas")
+    cv = canvas.element_handle()
+    frame = page.evaluate(MAP_FRAME, cv)
+    rh = frame["Hm"] / 3
+    ground = page.evaluate(PIXEL, [cv, frame["L"] / 2, frame["pT"] - 5])
+    # a row of counts is drawn in cividis, and differs from the plot's ground
+    row = page.evaluate(PIXEL, [cv, (frame["L"] + frame["R"]) / 2, frame["T"] + rh * 1.5])
+    assert row[3] == 255 and row[:3] != ground[:3], (row, ground)
+
+    box = canvas.bounding_box()
+    before = page.evaluate(SNAP, NEXT_LANDMARKS)
+    # a click on the third row sets a cut there and selects that pattern
+    x = box["x"] + frame["L"] + 0.4 * (frame["R"] - frame["L"])
+    page.mouse.click(x, box["y"] + frame["T"] + rh * 2.5)
+    page.wait_for_function("document.querySelector('.mapgraph .gtitle b')?.textContent === 'ramp2'")
+    assert page.locator(".mapgraph .width input").is_visible()
+    # one selection for every view (round 12, call 2): the Map's click marks
+    # the Patterns table's row and moves the Pattern graph, and a row click
+    # there moves the Map
+    staged = page.locator(".wfsteps table.rows").first.locator("tbody tr")
+    assert "sel" in (staged.nth(2).get_attribute("class") or "")
+    page.get_by_role("tab", name="Pattern", exact=True).click()
+    page.wait_for_function("document.querySelector('.pattern .gtitle')?.textContent.includes('ramp2')")
+    staged.nth(1).locator("td.fname").click()
+    page.wait_for_function("document.querySelector('.pattern .gtitle')?.textContent.includes('ramp1')")
+    page.get_by_role("tab", name="Map", exact=True).click()
+    page.wait_for_function("document.querySelector('.mapgraph .gtitle b')?.textContent === 'ramp1'")
+    page.mouse.click(x, box["y"] + frame["T"] + rh * 2.5)
+    page.wait_for_function("document.querySelector('.mapgraph .gtitle b')?.textContent === 'ramp2'")
+    width = page.locator(".mapgraph .width input")
+    width.click()
+    width.fill("0.2")
+    width.press("Tab")
+    page.wait_for_function("document.querySelector('.mapgraph .width input').value === '0.2'")
+    # the readout is the status bar's strip, never a box at the pointer
+    page.mouse.move(x + 20, box["y"] + frame["T"] + rh * 0.5)
+    page.wait_for_function(
+        "document.querySelector('footer.statusbar .right')?.textContent.includes('ramp0')")
+
+    show_all = page.get_by_role("button", name="Show all", exact=True)
+    assert show_all.is_disabled()
+    y = box["y"] + frame["T"] + rh * 0.5
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(x + 60, y, steps=6)
+    page.mouse.move(x + 120, y, steps=6)
+    page.mouse.up()
+    page.wait_for_function("!document.querySelector('.mapgraph .ghost').disabled")
+    page.mouse.dblclick(x, y)
+    page.wait_for_function("document.querySelector('.mapgraph .ghost').disabled")
+
+    for name in ("Waterfall", "Difference", "Map", "Observed"):
+        page.get_by_role("button", name=name, exact=True).click()
+        _frames(page)
+    page.get_by_role("button", name="Flip vertically", exact=True).click()
+    page.get_by_role("button", name="Flip vertically", exact=True).click()
+    page.get_by_text("Cuts", exact=True).click()
+    page.get_by_text("Cuts", exact=True).click()
+    _frames(page)
+    assert not _moved(before, page.evaluate(SNAP, NEXT_LANDMARKS))
+
+    # before a run no row has a difference, so every row is the unfitted ground;
+    # after it, the map asks again and colours each fitted row
+    unfit = page.evaluate("getComputedStyle(document.body).getPropertyValue('--hover').trim()")
+    middle = [(frame["L"] + frame["R"]) / 2, frame["T"] + rh * 1.5]
+    drawn = ("([f, x, y, unfit]) => { const cv = document.querySelector('.mapgraph canvas');"
+             " const d = devicePixelRatio || 1; const p = cv.getContext('2d')"
+             ".getImageData(Math.round(x * d), Math.round(y * d), 1, 1).data;"
+             " const hex = '#' + [...p].slice(0, 3).map(v => v.toString(16).padStart(2, '0')).join('');"
+             " return (hex === unfit.toLowerCase()) === f; }")
+    page.get_by_role("button", name="Difference", exact=True).click()
+    page.wait_for_function(drawn, arg=[True, *middle, unfit])
+
+    page.get_by_role("button", name="Run series").click()
+    page.wait_for_selector(".wfsteps .foot >> text=See results", timeout=180_000)
+    page.wait_for_function(drawn, arg=[False, *middle, unfit])
+    assert not page.errors, page.errors
+    page.close()
+
+
+def test_a_first_fit_starts_the_series_and_the_map_shares_its_zoom(browser, map_gui):
+    """Tasks 9 and 7a. First fit refines the walk's first pattern alone, leaves
+    the project where it was, and the series then starts from it ("first fit"
+    under Started from). A drag across the Map zooms the Pattern graph to the
+    same 2θ, and Show all on the Pattern graph shows it all on the Map. Runs on
+    the list the Map test above staged."""
+    url, session = map_gui
+    assert len(session.series()["patterns"]) == 3, "the Map test above stages the list"
+    head = session.project.refinement._head_id
+    page = _open_next(browser, url, 1440)
+    page.locator("button.mbtn.wf").click()
+    page.get_by_role("menuitemradio", name="Series", exact=True).click()
+    page.wait_for_function("document.querySelectorAll('table.rows tbody tr').length === 3")
+
+    page.get_by_role("button", name="First fit", exact=True).click()
+    page.wait_for_selector("nav.steps button.step[aria-current=step] >> text=First fit")
+    kv = page.locator(".wfsteps dl.kv").first
+    assert kv.locator("dt").all_inner_texts() == ["Model", "Plan", "2θ", "Starts from"]
+    assert kv.locator("dd").all_inner_texts()[3] == "the model"
+    assert page.get_by_role("button", name="Open in Refinement", exact=True).is_enabled()
+    page.get_by_role("button", name="Fit ramp0", exact=True).click()
+    page.wait_for_selector(".wfsteps h3 >> text=Result", timeout=180_000)
+    result = page.locator(".wfsteps dl.kv").nth(1).locator("dd").all_inner_texts()
+    assert result[0].endswith(" %") and int(result[2]) > 0, result
+    # the project's own history did not move, and the graph draws the fit
+    assert session.project.refinement._head_id == head
+    page.wait_for_function(
+        "document.querySelector('.pattern .gtitle')?.textContent.includes('Rwp')")
+    assert _title(page).startswith("‹ › ramp0"), _title(page)
+
+    page.get_by_role("button", name="Run series", exact=True).click()
+    # the last run's table shows until this one starts, so wait on its record
+    page.wait_for_selector(".wfsteps .status >> text=Finished", timeout=180_000)
+    page.wait_for_function("document.querySelector('table.rows tbody td:nth-child(5)')?.textContent.trim() !== ''")
+    rows = _rows(page)
+    assert rows[0][4] == "first fit" and rows[1][4].startswith("previous"), rows
+
+    # one 2θ zoom: a drag across the Map zooms the Pattern graph
+    page.get_by_role("tab", name="Map", exact=True).click()
+    page.wait_for_selector(".mapgraph canvas")
+    _frames(page)
+    canvas = page.locator(".mapgraph canvas")
+    frame = page.evaluate(MAP_FRAME, canvas.element_handle())
+    box = canvas.bounding_box()
+    x = box["x"] + frame["L"] + 0.3 * (frame["R"] - frame["L"])
+    y = box["y"] + frame["T"] + frame["Hm"] / 6
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(x + 60, y, steps=6)
+    page.mouse.move(x + 120, y, steps=6)
+    page.mouse.up()
+    map_all = page.locator(".mapgraph").get_by_role("button", name="Show all", exact=True)
+    page.wait_for_function("!document.querySelector('.mapgraph .ghost').disabled")
+    page.get_by_role("tab", name="Pattern", exact=True).click()
+    page.wait_for_selector(".pattern .view canvas")
+    pattern_all = page.locator(".pattern").get_by_role("button", name="Show all", exact=True)
+    pattern_all.wait_for()
+    page.wait_for_function(
+        "[...document.querySelectorAll('.pattern button')].some(b => b.textContent.trim() === 'Show all' && !b.disabled)")
+    # Show all here shows it all on the Map too
+    pattern_all.click()
+    page.wait_for_function(
+        "[...document.querySelectorAll('.pattern button')].some(b => b.textContent.trim() === 'Show all' && b.disabled)")
+    page.get_by_role("tab", name="Map", exact=True).click()
+    page.wait_for_selector(".mapgraph canvas")
+    assert map_all.is_disabled()
+    assert not page.errors, page.errors
+    page.close()
+
+
+@pytest.fixture(scope="module")
+def axis_gui(tmp_path_factory, files):
+    """A third project on the ramp, for a coordinate pasted under a typed axis."""
+    project = _project(tmp_path_factory.mktemp("axis-proj") / "ramp.rex", files[0])
+    session = GuiSession(project, state_dir=tmp_path_factory.mktemp("axis-state"))
+    httpd = _start(session)
+    try:
+        yield f"http://127.0.0.1:{httpd.server_address[1]}/", session
+    finally:
+        session.close()
+        httpd.shutdown()
+
+
+def test_a_pasted_column_of_any_quantity_and_one_against_for_every_graph(browser, axis_gui, files):
+    """WP-2243 Q11: the coordinate is any quantity under the name typed in the
+    Axis box. A column pasted into the first coordinate cell with the keyboard
+    fills every row in one go. After the run, Against on the strip's axis sets what the
+    Map's row axis reads too, since the frame holds one choice for both."""
+    url, session = axis_gui
+    page = _open_next(browser, url, 1440)
+    page.context.grant_permissions(["clipboard-read", "clipboard-write"], origin=url.rstrip("/"))
+    page.locator("button.mbtn.wf").click()
+    page.get_by_role("menuitemradio", name="Series", exact=True).click()
+    page.wait_for_selector(".wfsteps .empty")
+    with page.expect_file_chooser() as chooser:
+        page.get_by_role("button", name="Add files…").click()
+    chooser.value.set_files([str(f) for f in files])
+    page.wait_for_function("document.querySelectorAll('table.rows tbody tr').length === 3")
+
+    axis = page.get_by_role("textbox", name="What the series coordinate is called")
+    axis.click()
+    axis.fill("Cell voltage (V)")
+    axis.press("Tab")
+    page.wait_for_function(
+        "document.querySelector('table.rows thead th:nth-child(3)')?.textContent === 'Cell voltage (V)'")
+    page.evaluate("navigator.clipboard.writeText('3.9\\n3.4\\n3.1\\n')")
+    page.locator("input.coord").first.click()
+    page.keyboard.press("ControlOrMeta+V")
+    page.wait_for_function(
+        "[...document.querySelectorAll('input.coord')].map(b => b.value).join() === '3.9,3.4,3.1'")
+    assert [m["x"] for m in session.series()["patterns"]] == [3.9, 3.4, 3.1]
+    # the name keeps both its words
+    assert page.get_by_role("button", name="Sort by Cell voltage", exact=True).is_enabled()
+
+    page.get_by_role("button", name="Run series").click()
+    page.wait_for_selector(".wfsteps .foot >> text=See results", timeout=180_000)
+    page.get_by_role("tab", name="Map", exact=True).click()
+    page.wait_for_selector(".mapgraph canvas")
+    _frames(page)
+    # the switch is the strip's, so the Map is switched from under itself; its
+    # canvas names the row axis, since the margin's pixels differ between two
+    # draws of one state
+    for words, title in (("Pattern", "Pattern"), ("Cell voltage", "Cell voltage (V)")):
+        _against(page, words)
+        page.get_by_role("button", name=f"Against: {words}", exact=True).wait_for()
+        page.wait_for_function(
+            "t => document.querySelector('.mapgraph canvas')?.getAttribute('aria-label')"
+            ".endsWith(', against ' + t)", arg=title)
+        _frames(page)
     assert not page.errors, page.errors
     page.close()

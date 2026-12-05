@@ -19,7 +19,16 @@ module computes, and decides nothing:
 * a restricted refit that lands below the full fit proves the full fit stopped
   short, so the full fit is refitted from there and every held set tested again
   (Kerman et al. 2012, *Acta Cryst.* A**68**, 222, p. 231: the exclusion refit
-  is the profile at A_B = 0, which cannot lie below the full model's optimum).
+  is the profile at A_B = 0, which cannot lie below the full model's optimum);
+  the rows measured before each restart stay on its record, never as evidence;
+* on every row, the statuses and last shifts of the two fits it rests on, and
+  how collinear the held set is with the rest of the fit
+  (:func:`block_collinearity`);
+* the blocks the call did not hold, each with the reason;
+* by default, the reduced-child retest of every single block whose final row
+  sits at ΔBIC ≤ 0 with Λ p ≥ :data:`DISTORTION_REDUCED_RETEST_P`: the child
+  refitted with only the blocks that read above the tie width, and the block
+  tested again there (Kerman et al. 2012 § 3.5's inclusion step).
 
 No verdict, threshold or warning is raised here; which numbers make a block
 "supported" is a heuristic built on these.
@@ -35,7 +44,14 @@ import numpy as np
 
 from ..crystallography.representation import distortion as _dist
 from ..schemas.results import DistortionTotal
-from .schemas import DistortionBlockTest, DistortionBlockTests, DistortionRestart
+from .schemas import (
+    DistortionAmplitudeChange,
+    DistortionBlockTest,
+    DistortionBlockTests,
+    DistortionReducedRetest,
+    DistortionRestart,
+    DistortionUntested,
+)
 
 # The amplitude (Å) of the one predict per mode that A_det reads λ_j at is the
 # caller's (``detectability_probe``), as the bar is: λ_j(A) ∝ A^p_j holds to
@@ -62,6 +78,13 @@ ESD_LABEL = "linearised; undefined at A_τ = 0 and Rice-biased below about 2 esd
 SIGN_CONVENTION = ("as fitted, unmapped: the domain is the start's (displacive_statement "
                    "seeds the first mode positive); signs relative to it are measured, and "
                    "A_tau is the same in every domain")
+#: The Λ p at or above which a single block whose final row has ΔBIC ≤ 0 gets
+#: the reduced-child retest by default: the 5 % level, one of the significance
+#: points Hamilton's Table 1 tabulates (1965, *Acta Cryst.* **18**, 502; his
+#: Ex. 1 tests at it, his other examples use 0.005 and 0.01).  It selects which blocks get two more refits
+#: and gates no output and no word; it is nominal for a block of even modes,
+#: where Λ is not distributed as χ²_m.
+DISTORTION_REDUCED_RETEST_P = 0.05
 
 BlockKey = tuple[str, tuple[str, str, str], str]
 _AMP = "phases.{}.distortion_modes.modes.{}.amplitude"
@@ -253,6 +276,92 @@ def detectability_amplitude(lambdas, exponents, target: float, *,
     return min(terms) if terms else None
 
 
+def block_collinearity(covariance, paths, held) -> tuple[float | None, list[tuple[str, float]]]:
+    """How collinear a held set is with every other free parameter: (R²_max, partners).
+
+    ``covariance`` is the covariance of a fit's free parameters, in the order
+    of ``paths``; ``held`` names the held set's amplitudes among them.  R²_max
+    is the largest squared canonical correlation between the held set B and
+    the rest R (Hotelling 1936, *Biometrika* **28**, 321), the largest R² any
+    combination of B's amplitudes has on R: the largest ρ² of
+    S_BR·S_RR⁻¹·S_RB·w = ρ²·S_BB·w (the eigenproblem as Uurtio et al. 2017,
+    *ACM Comput. Surv.* **50**, 95, § 2.2 state it), so
+    λ_max(S_BB^{-1/2}·S_BR·S_RR⁻¹·S_RB·S_BB^{-1/2}), which is
+    1 − λ_min(S_BB^{-1/2}·C·S_BB^{-1/2}) with C = ((S⁻¹)_BB)⁻¹, B's
+    covariance given R.  The partners are the three outside parameters j with
+    the largest R² on B's span, S_jB·S_BB⁻¹·S_Bj/S_jj (=
+    1 − 1/(S_jj·((S on {j} ∪ B)⁻¹)_jj)), as ``(path, r2)``, largest first.
+
+    ``collinearity`` is invariant to any invertible reparametrisation within
+    B and within R.  Each partner's R² is invariant to one within B and to
+    rescaling any one parameter, but the partner *list* is not invariant to a
+    change of basis among the other parameters R (a rotation of two R columns
+    can change which are named and their R²), so a partner that is another
+    block's mode amplitude depends on that block's mode basis.  They describe the model and the data range, are
+    about as high on a block whose true amplitude is zero, and are read
+    against no threshold.  A free column that measured nothing (zero or
+    non-finite variance: ``ParameterTable.unmeasured_free``, which a
+    discarded direction marks too) has no covariance with anything and is
+    left out of R; where any of B's columns is one, or S_BB is not positive
+    definite, the held set is unmeasured and the answer is ``(None, [])``.
+    S_RR's inverse is its pseudo-inverse, so an exact degeneracy outside B
+    moves nothing.
+
+    **Not yet validated.**  This definition (canonical R² and partner paths rather
+    than a per-mode R² or a pairwise ρ) is revisited if a sealed family shows
+    the named partner wrong on more than 10 % of its seeds against a held
+    control.
+    """
+    cov = np.asarray(covariance, dtype=np.float64)
+    index = {p: i for i, p in enumerate(paths)}
+    if not held or any(h not in index for h in held):
+        return None, []
+    b = [index[h] for h in held]
+    var = np.diag(cov)
+    if not all(math.isfinite(var[i]) and var[i] > 0.0 for i in b):
+        return None, []
+    inside = set(b)
+    rest = [i for i in range(len(paths))
+            if i not in inside and math.isfinite(var[i]) and var[i] > 0.0]
+    keep = b + rest
+    d = np.sqrt(var[keep])
+    corr = cov[np.ix_(keep, keep)] / np.outer(d, d)
+    k = len(b)
+    try:
+        chol = np.linalg.cholesky(corr[:k, :k])
+    except np.linalg.LinAlgError:
+        return None, []
+    if not rest:
+        return 0.0, []
+    from scipy.linalg import solve_triangular
+
+    from ..optimize import lapack
+
+    # W = L⁻¹·P_BR, so W·Wᵀ-type products are P_BB^{-1/2}-whitened up to a rotation
+    w = solve_triangular(chol, corr[:k, k:], lower=True)
+    m = w @ lapack.pinv(corr[k:, k:]) @ w.T
+    r2_max = float(min(max(lapack.eigvalsh(0.5 * (m + m.T))[-1], 0.0), 1.0))
+    r2_j = np.clip(np.einsum("ij,ij->j", w, w), 0.0, 1.0)
+    order = np.argsort(-r2_j, kind="stable")[:3]
+    return r2_max, [(paths[rest[j]], float(r2_j[j])) for j in order]
+
+
+def _free_covariance(ref) -> tuple[np.ndarray, list[str]] | None:
+    """The free parameters' covariance of ``ref``'s own fit, with their paths.
+
+    Read from :attr:`~rietx.Refinement._answer_covariance`, the
+    answer-producing stage's, and only where that tuple carries the result
+    ``ref`` holds, so a row never reads the covariance of another fit.
+    ``None`` where the fit kept none, or none with correlations.
+    """
+    kept = getattr(ref, "_answer_covariance", None)
+    if (kept is None or kept[0] is not ref.result_ or kept[3] is None
+            or kept[4] is None):
+        return None
+    _result, table, theta, stderr_internal, correlation = kept[:5]
+    return table._cov_free(theta, stderr_internal, correlation), list(table.free_paths)
+
+
 # --------------------------------------------------------------------------
 # the call
 # --------------------------------------------------------------------------
@@ -328,7 +437,10 @@ def _free_paths(result) -> list[str]:
 def _fit_one_stage(ref, data, free: Iterable[str], *, mode, limits, name: str):
     from ..strategy.staged import RefinementPlan, Stage
 
-    plan = RefinementPlan(stages=[Stage(name=name, turn_on=list(free))])
+    # the caller's fit's last-stage stop (``Refinement._plan_settings``,
+    # WP-2317 R6): the row reads this refit against that fit
+    plan = RefinementPlan(stages=[Stage(name=name, turn_on=list(free))],
+                          shift_over_esd_tol=ref._plan_settings["shift_over_esd_tol"])
     return ref.fit(data, mode=mode, plan=plan, two_theta_limits=limits, telemetry=False)
 
 
@@ -339,8 +451,10 @@ def _amplitudes(phase) -> np.ndarray:
 def _a_det(restricted, phase: int, modes: list[int], target: float,
            probe_amplitude: float) -> float | None:
     """A_det of ``modes`` at the restricted optimum: one predict per mode at the probe."""
+    from ..schemas.results import require_two_theta_grid
+
     result = restricted.result_
-    tt = np.asarray(result.two_theta)
+    tt = require_two_theta_grid(result, "distortion_block_tests()")
     sigma = np.asarray(result.sigma)
     even = _dist.amplitude_action(restricted.structure.phases[phase]).even(
         _amplitudes(restricted.structure.phases[phase]))
@@ -361,8 +475,12 @@ def _a_det(restricted, phase: int, modes: list[int], target: float,
 
 
 def _test_one(full, data, phase: int, keys: list[BlockKey], bar: float | None,
-              probe: float | None = None):
-    """One held set's row, and the restricted refinement it came from."""
+              probe: float | None = None, covariance=False):
+    """One held set's row, and the restricted refinement it came from.
+
+    ``covariance`` is :func:`_free_covariance` of ``full``, passed in by a
+    caller testing several sets against one fit; ``False`` reads it here.
+    """
     from .layer2 import compare_freed
 
     result = full.result_
@@ -394,12 +512,20 @@ def _test_one(full, data, phase: int, keys: list[BlockKey], bar: float | None,
         target = detectability_target(fs.chi2, cmp.esd_inflation, cmp.n_points,
                                       len(modes), bar)
         a_det = _a_det(restricted, phase, modes, target, probe)
+    if covariance is False:
+        covariance = _free_covariance(full)
+    r2, partners = (None, []) if covariance is None else block_collinearity(
+        covariance[0], covariance[1], paths)
     row = DistortionBlockTest(
         phase=phase, held=[(i, k, g) for i, k, g in keys], m=cmp.n_added,
         n_points=cmp.n_points, chi2_restricted=cmp.chi2_restricted, chi2_full=cmp.chi2_full,
         esd_inflation_restricted=cmp.esd_inflation, esd_inflation_full=fs.esd_inflation,
         chi2_red_full=fs.chi2, delta_bic=dbic, lambda_=lam, lambda_p=p, a_det=a_det,
-        wall_s=wall)
+        wall_s=wall, status_restricted=cmp.status_restricted, status_full=cmp.status_full,
+        chi2_ordered=cmp.chi2_ordered,
+        max_shift_over_esd_restricted=restricted.result_.statistics.max_shift_over_esd,
+        max_shift_over_esd_full=fs.max_shift_over_esd,
+        collinearity=r2, collinearity_partners=partners)
     return row, restricted
 
 
@@ -418,9 +544,125 @@ def _restart(full, restricted, data, phase: int, keys: list[BlockKey]):
     return new
 
 
+# the reasons an untested entry gives, in words
+_NOT_NAMED = "not named in hold="
+_INVARIANT = ("every mode of this block is invariant under the parent group, so holding it "
+              "at 0 tests no lowering of the parent's symmetry; hold=None holds only blocks "
+              "that lower it")
+_NOT_FREED = ("the fit did not free every amplitude of this block, so a refit holding it at 0 "
+              "compares nothing")
+_STRAIN = "a lattice strain, not a mode-amplitude block; this call holds amplitudes only"
+
+
+def _untested(structure, hold, sets) -> list[DistortionUntested]:
+    """Every block of every phase the call touched that has no row, and the
+    lattice strains of such a phase stated through its parent, with why."""
+    tested = {(p, k) for p, keys in sets for k in keys}
+    if hold is None:
+        phases = [ip for ip, ph in enumerate(structure.phases) if distortion_blocks(ph)]
+    else:
+        phases = sorted({p for p, _ in sets})
+    out = []
+    for ip in phases:
+        ph = structure.phases[ip]
+        for key, modes in distortion_blocks(ph).items():
+            if (ip, key) in tested:
+                continue
+            if hold is not None:
+                reason = _NOT_NAMED
+            elif all(ph.distortion_modes.modes[i].parent_invariant for i in modes):
+                reason = _INVARIANT
+            else:
+                reason = _NOT_FREED
+            out.append(DistortionUntested(phase=ip, block=key, reason=reason))
+        cell = getattr(ph, "parent_cell", None)
+        if cell is not None:
+            out.extend(DistortionUntested(phase=ip, path=f"phases.{ip}.parent_cell.strain.{j}",
+                                          reason=_STRAIN)
+                       for j in range(len(cell.strain)))
+    return out
+
+
+def _candidates(full, phase: int) -> list[BlockKey]:
+    """The blocks of ``phase`` that ``hold=None`` holds against ``full``."""
+    return [keys[0] for p, keys in held_sets(full.structure, None, set(_free_paths(full.result_)))
+            if p == phase]
+
+
+def _reduce(full, data, phase: int, members: list[BlockKey]):
+    """The reduced child: every block ``hold=None`` would hold in ``phase`` and
+    ``members`` does not name set to 0 and held, everything else ``full``
+    freed refitted from ``full``'s optimum in one stage."""
+    blocks = distortion_blocks(full.structure.phases[phase])
+    zero = [k for k in _candidates(full, phase) if k not in members]
+    paths = {_AMP.format(phase, i) for k in zero for i in blocks[k]}
+    child = full._trial(record=False)
+    child.set_values(dict.fromkeys(sorted(paths), 0.0))
+    _fit_one_stage(child, data, [p for p in _free_paths(full.result_) if p not in paths],
+                   mode=full.result_.mode, limits=full._two_theta_limits, name="reduced")
+    return child
+
+
+def _a_tau_changes(before, after, phases) -> list[DistortionAmplitudeChange]:
+    """Every block's A_τ in two fits of one model, for the phases the call touched."""
+    def table(result):
+        return {(t.phase, (t.irrep, tuple(t.k), t.isotropy_group)): t.a_tau
+                for t in (result.distortion_totals or [])}
+    b, a = table(before), table(after)
+    return [DistortionAmplitudeChange(phase=p, block=k, a_tau_before=v, a_tau_after=a[(p, k)])
+            for (p, k), v in b.items() if p in phases and (p, k) in a]
+
+
+def _retest_plan(rows, candidates, order) -> list[tuple[int, BlockKey, list[BlockKey], bool]]:
+    """Which blocks the default reduced-child retest takes, and with which members.
+
+    ``rows`` are a call's final-pass rows; ``candidates`` maps a phase to the
+    blocks ``hold=None`` holds there, and ``order`` a phase to its blocks in
+    record order.  A **single**-block row with ΔBIC ≤ 0 and Λ p ≥
+    :data:`DISTORTION_REDUCED_RETEST_P` is taken; its members are the blocks
+    of its phase whose own single-block row reads ΔBIC above
+    :data:`~rietx.strategy.magnetic.SOLVE_TIE_DELTA_BIC`, the candidates with
+    no row of their own (nothing measured them, so the child keeps them), and
+    the block itself, in record order.  Returns ``(phase, block, members,
+    same_as_stated)``, the last ``True`` where the members are every
+    candidate, so the reduced child is the stated one.  Pure: no fit.
+    """
+    from ..strategy.magnetic import SOLVE_TIE_DELTA_BIC
+
+    single = {(r.phase, tuple(r.held[0])): r for r in rows if len(r.held) == 1}
+    out = []
+    for (phase, block), row in single.items():
+        if not (row.delta_bic <= 0.0 and row.lambda_p >= DISTORTION_REDUCED_RETEST_P):
+            continue
+        keep = {k for (p, k), r in single.items()
+                if p == phase and r.delta_bic > SOLVE_TIE_DELTA_BIC}
+        keep |= {k for k in candidates[phase] if (phase, k) not in single}
+        keep.add(block)
+        members = [k for k in order[phase] if k in keep]
+        out.append((phase, block, members, all(k in keep for k in candidates[phase])))
+    return out
+
+
+def _retest(full, data, rows, bar, probe) -> list[DistortionReducedRetest]:
+    """The default reduced-child retests on the final pass's rows, made from ``full``."""
+    phases = {r.phase for r in rows}
+    candidates = {p: _candidates(full, p) for p in phases}
+    order = {p: list(distortion_blocks(full.structure.phases[p])) for p in phases}
+    out = []
+    for phase, block, members, same in _retest_plan(rows, candidates, order):
+        tests = None if same else distortion_block_tests(
+            full, data, hold=[block], detectability_bar=bar, detectability_probe=probe,
+            reduced_to=members)
+        out.append(DistortionReducedRetest(phase=phase, block=block, members=members,
+                                           same_as_stated=same, tests=tests))
+    return out
+
+
 def distortion_block_tests(refinement, data, *, hold=None,
                            detectability_bar: float | None = None,
-                           detectability_probe: float | None = None) -> DistortionBlockTests:
+                           detectability_probe: float | None = None,
+                           reduced_to=None,
+                           reduced_retest: bool = True) -> DistortionBlockTests:
     """Refit with blocks held at 0 and compare, for any blocks or sets the caller names.
 
     ``refinement`` has been fitted on ``data`` with the blocks' amplitudes
@@ -428,7 +670,10 @@ def distortion_block_tests(refinement, data, *, hold=None,
     everything else the full fit freed free again, from the full optimum, one
     stage.  The row reads it against the full fit through
     :func:`~rietx.report.compare_freed` (:func:`block_comparison` for the
-    numbers).  With ``detectability_bar`` the row also carries A_det at that
+    numbers), and carries both fits' statuses and last shifts,
+    ``chi2_ordered``, and the held set's collinearity with the rest of the fit
+    the row stands against (:func:`block_collinearity` on that fit's own
+    covariance).  With ``detectability_bar`` the row also carries A_det at that
     bar (:func:`detectability_amplitude`; λ_j at the restricted optimum, p_j
     from the symmetry of that structure, :meth:`AmplitudeAction.even
     <rietx.crystallography.representation.distortion.AmplitudeAction.even>`),
@@ -439,7 +684,10 @@ def distortion_block_tests(refinement, data, *, hold=None,
     λ_j ∝ A^p_j holds to leading order only and no one value has been shown to
     hold the error under a stated bar for every block.  ``hold=None`` holds
     every block that is not parent-invariant **and that the fit freed
-    throughout**; a named block the fit did not free raises.
+    throughout**; a named block the fit did not free raises.  Every block of a
+    phase the call touched that gets no row is listed in ``untested`` with the
+    reason, and so is each lattice strain of a phase whose cell is stated
+    through its parent.
 
     **Restart.**  If any restricted χ² lies below the full χ² by more than the
     solver's own stopping tolerance (a relative ``ftol``,
@@ -451,9 +699,46 @@ def distortion_block_tests(refinement, data, *, hold=None,
     held set is tested again against it.  The full χ² falls by more than that
     tolerance at each restart, so the loop ends (it has no cap); a restart that
     does not lower it is recorded and ends the loop, the rows then standing
-    against the fit they were measured on.
+    against the fit they were measured on.  Each restart keeps the rows of the
+    pass that triggered it (``tests_before``), every block's A_τ before and
+    after, and the χ² it removed in ΔBIC units.  **Misuse: reading a
+    pre-restart row as evidence about a block.**  It stands against a fit the
+    restart proved short of its optimum (a truth-zero block can read far above
+    any bar there and below zero after); it is kept so a reader can see what
+    moved, and only ``tests`` stands against the final fit.
+
+    **The reduced child.**  ``reduced_to`` names the blocks of one phase a
+    child keeps: every other block of that phase that ``hold=None`` would hold
+    is set to 0 and held, the child is refitted in one stage from this fit's
+    optimum with everything else this fit freed, and the call then runs as
+    usual on that child (``reduced_child`` on the record; a named block the
+    child does not free raises).  By default (``reduced_retest=True``), once
+    the restarts end, every **single** block whose final row reads ΔBIC ≤ 0
+    and Λ p ≥ :data:`DISTORTION_REDUCED_RETEST_P` is tested again in the
+    child reduced to the blocks whose own final row reads ΔBIC above
+    :data:`~rietx.strategy.magnetic.SOLVE_TIE_DELTA_BIC`, the blocks the call
+    did not test, and itself: the same call with ``hold=[block]`` and
+    ``reduced_to=`` those members, made from the final full fit (after a
+    restart that lowered χ², the restarted refinement, which the caller holds
+    only as ``restarted_result``: a by-hand call from the caller's own
+    refinement reduces from the pre-restart optimum and differs), its whole
+    result stored in ``reduced_retests``.  Where the members are every block
+    ``hold=None`` would hold, the reduced child is the stated one, which is
+    recorded and nothing runs.  This is the inclusion step of a mode
+    determination (Kerman et al. 2012 § 3.5): other blocks can carry a real
+    block's intensity, so a block can read flat in the full child and not in
+    a smaller one.  It adds rows and changes none; it costs two refits per
+    triggered block (a reduced child and its restricted refit, plus any
+    restart), each about as long as a restricted refit, so on a low-symmetry
+    child with many blocks it can multiply the call's time several fold; a
+    caller who will not pay that passes ``reduced_retest=False``.  A ``reduced_to=`` call runs no retest of its
+    own.  **Misuse: thresholding the final rows** ("ΔBIC ≤ 0 and p ≥ 0.05")
+    to pick blocks to drop.  That is what selects the retests, and a planted
+    block can sit there; a reduced row is a number too, not a ruling, and a
+    block whose truth is zero can read high in a reduced child.
     """
     from ..optimize.lm import FTOL
+    from ..optimize.statistics import _chi2_absolute
 
     if refinement.result_ is None:
         raise RuntimeError("run a fit with the blocks free before comparing them")
@@ -465,15 +750,27 @@ def distortion_block_tests(refinement, data, *, hold=None,
         raise ValueError(f"detectability_probe must be a positive amplitude in Å, got "
                          f"{detectability_probe!r}: a probe of 0 gives every λ_j = 0 "
                          "(read as 'no mode moves the pattern') and a negative one a negative A_det")
-    sets = held_sets(refinement.structure, hold, set(_free_paths(refinement.result_)))
+    reduced_child = None
     full = refinement
+    if reduced_to is not None:
+        if _is_key(reduced_to):
+            reduced_to = [reduced_to]
+        if len(reduced_to) == 0:
+            raise ValueError("reduced_to=[] names no phase; name the blocks the reduced child "
+                             "keeps, at least the one to test")
+        [(phase, members)] = held_sets(refinement.structure, [list(reduced_to)])
+        full = _reduce(refinement, data, phase, members)
+        reduced_child = full.result_
+        reduced_to = members
+    sets = held_sets(full.structure, hold, set(_free_paths(full.result_)))
     restarts: list[DistortionRestart] = []
     restarted = None
     while True:
         rows, refits = [], []
+        covariance = _free_covariance(full)
         for phase, keys in sets:
             row, restricted = _test_one(full, data, phase, keys, detectability_bar,
-                                        detectability_probe)
+                                        detectability_probe, covariance)
             rows.append(row)
             refits.append((restricted, phase, keys))
         below = [(r, f) for r, f in zip(rows, refits)
@@ -482,18 +779,28 @@ def distortion_block_tests(refinement, data, *, hold=None,
             break
         row, (restricted, phase, keys) = min(below, key=lambda x: x[0].chi2_restricted)
         new = _restart(full, restricted, data, phase, keys)
-        from ..optimize.statistics import _chi2_absolute
-
-        after = _chi2_absolute(new.result_.statistics)
+        st = new.result_.statistics
+        after = _chi2_absolute(st)
+        f = 1.0 if st.esd_inflation is None else float(st.esd_inflation)
         lowered = after < row.chi2_full * (1.0 - FTOL)
         restarts.append(DistortionRestart(
             held=row.held, chi2_full_before=row.chi2_full,
-            chi2_restricted=row.chi2_restricted, chi2_full_after=after, lowered=lowered))
+            chi2_restricted=row.chi2_restricted, chi2_full_after=after, lowered=lowered,
+            tests_before=rows,
+            a_tau=_a_tau_changes(full.result_, new.result_, {p for p, _ in sets}),
+            jump=(row.chi2_full - after) / (st.chi2 * f * f),
+            status_after=new.result_.status,
+            max_shift_over_esd_after=st.max_shift_over_esd))
         if not lowered:
             break
         full = new
         restarted = new.result_
+    retests = (_retest(full, data, rows, detectability_bar, detectability_probe)
+               if reduced_retest and reduced_to is None else [])
     return DistortionBlockTests(tests=rows, restarts=restarts,
                                 detectability_bar=detectability_bar,
                                 detectability_probe=detectability_probe,
-                                restarted_result=restarted)
+                                restarted_result=restarted,
+                                untested=_untested(full.structure, hold, sets),
+                                reduced_retests=retests,
+                                reduced_to=reduced_to, reduced_child=reduced_child)
