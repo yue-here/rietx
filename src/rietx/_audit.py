@@ -164,6 +164,7 @@ WALKED: dict[str, int] = {
     "solve": 2007,
     "project.py": 2002,
     "io/formats/dif.py": 2006,
+    "io/formats/fullprof_ins0.py": 2006,
     "io/formats/gsas.py": 2006,
     "io/formats/pdcif.py": 2006,
     "io/formats/peaklist.py": 2006,
@@ -1744,31 +1745,44 @@ ROWS: tuple[Row, ...] = (
         approved="2026-11-01"),
     Row("INDEX_SYSTEMS_NOT_COVERED", "code"),
     Row("INDEX_VALIDATION_FAILED", "code"),
-    Row("INDEX_VOLUME_TOO_LARGE", "code", tier=2, ambiguity=2,
+    Row("INDEX_VOLUME_TOO_LARGE", "code", tier=3, ambiguity=2,
         response="warning",
         responds=("quote the candidate's volume beside the max_volume the search was given, "
-                  "and read the cell as refuted unless missed weak lines or more lines "
-                  "bring it inside the envelope; a narrower max_volume drops it instead"),
+                  "check the peak list for missed weak lines, and read the medium cap as "
+                  "the volume's whole verdict; a narrower max_volume drops the cell instead"),
         evidence=("warning; fires exactly when the candidate's volume exceeds "
                   "quality.VOLUME_ENVELOPE_SLACK (its own row) times Smith's volume estimate "
                   "from the N-th line for its system (Smith 1977, J. Appl. Cryst. 10, 252, "
                   "fitted to ~40 triclinic patterns; quality.volume_envelope), the bound the "
                   "search ceiling applies, so it fires only on a cell a declared max_volume "
-                  "let past it; it refutes the candidate and leaves it in the ranked list; "
-                  "the code tiers its own part and the slack keeps its row; one of the two "
-                  "causes INDEX_VOLUME_UNPHYSICAL named, split by Yue's ruling of 2026-12-03 "
-                  "(WP-2249)")),
-    Row("INDEX_VOLUME_TOO_SMALL", "code", tier=1, ambiguity=2,
+                  "let past it; it caps the candidate at medium and leaves it in the ranked "
+                  "list; by quality.volume_envelope's reading the estimate is 1.40*p times "
+                  "the true volume, so a true cell fires it whenever fewer than about half "
+                  "its possible lines were picked; one of the two causes "
+                  "INDEX_VOLUME_UNPHYSICAL named, split by Yue's ruling of 2026-12-03 "
+                  "(WP-2249)"),
+        grounds=("Caps the candidate's confidence and ranks nothing: a fixed bound on "
+                 "Smith's mean line cannot call a true cell wrong, since missed weak lines "
+                 "put a true cell past it; ruled by Yue 2026-12-03 on #1999 (B, both volume "
+                 "caveats cap; WP-2007 § Inherited, WP-2249)."),
+        approved="2026-12-03"),
+    Row("INDEX_VOLUME_TOO_SMALL", "code", tier=3, ambiguity=2,
         response="warning",
-        responds=("hold back the candidate's cell as no lattice, and check the wavelength "
-                  "and the min_volume the search was given before searching again"),
-        evidence=("arithmetic: fires exactly when the candidate's volume is below "
+        responds=("quote the cell only after checking the wavelength and the min_volume the "
+                  "search was given, and read the medium cap as the volume's whole verdict"),
+        evidence=("warning; fires exactly when the candidate's volume is below "
                   "engines.DEFAULT_MIN_VOLUME (its own row), the floor every engine and the "
                   "prior check keep, so it fires only under a caller's lowered min_volume; it "
-                  "refutes the candidate and leaves it in the ranked list; the code tiers its "
-                  "own part and the floor keeps its row; one of the two causes "
-                  "INDEX_VOLUME_UNPHYSICAL named, split by Yue's ruling of 2026-12-03 "
-                  "(WP-2249)")),
+                  "caps the candidate at medium and leaves it in the ranked list; one-atom "
+                  "cells under the floor exist (the primitive cells of fcc Cu and bcc Fe are "
+                  "about 11.8 Å³, arithmetic from their lattice constants); one of the two "
+                  "causes INDEX_VOLUME_UNPHYSICAL named, split by Yue's ruling of 2026-12-03 "
+                  "(WP-2249)"),
+        grounds=("Caps the candidate's confidence and ranks nothing: a fixed 15 Å³ floor "
+                 "cannot call a true cell wrong, since Cu's or Fe's one-atom primitive cell "
+                 "sits under it; ruled by Yue 2026-12-03 on #1999 (B, both volume caveats "
+                 "cap; WP-2007 § Inherited, WP-2249)."),
+        approved="2026-12-03"),
     Row("INDEX_WEAK_LINE_RETRY", "code", tier=2, ambiguity=1,
         evidence=("info; fires when the full list, inlier retry included, ends with no lattice "
                   "two engines agree on (workflow._no_agreement, the inlier retry's own test, "
@@ -1938,6 +1952,19 @@ ROWS: tuple[Row, ...] = (
         approved="2026-10-27", response="info",
         responds=("read the child's cell as the parent's carried through the transform; seed the "
                   "strain off zero with set_values and free it to test for a shear")),
+    Row("PATTERN_COLUMNS_IGNORED", "code", tier=1, ambiguity=3,
+        evidence=("warning; fires exactly when the xy reader's rows hold more than three "
+                  "numbers and the read succeeds (xy.py:624-650). It reports which columns "
+                  "were read: the first three as x, y and sigma, the rest not read. No "
+                  "threshold. Whether column 3 is the esd of column 2 is the writer's fact: "
+                  "it is in the ILL D1B spreadsheet export "
+                  "(tests/data/d1b_co3o4_quench/300q-1p5K_1.dat), and a weight (1/y) in "
+                  "PowderLine's fit_profile.txt. Yue ruled 2026-12-01 'warn and read for now' "
+                  "(WP-2309 (a'); GSAS-II's xye importer refuses such a row). "
+                  "tests/test_readers.py::test_a_wide_file_whose_first_columns_are_a_scan_still_reads"),
+        response="warning",
+        responds=("hold back every esd and the scale until column 3 is checked to be the "
+                  "esd of column 2; if it is not, re-export two or three columns")),
     Row("PATTERN_DEAD_CHANNELS", "code"),
     Row("PATTERN_DUPLICATE_POINTS", "code", tier=1, ambiguity=1,
         evidence=('info; fires exactly when a 2theta (or flight-time) value repeats with an '
@@ -1998,15 +2025,19 @@ ROWS: tuple[Row, ...] = (
                   "carried from the raw counts where the intensities were scaled or had a "
                   "background subtracted")),
     Row("PATTERN_INTENSITY_SCALED", "code", tier=1, ambiguity=1,
-        evidence=('warning; six send sites in five modules, one meaning: the stored values are y '
-                  '= c*s for a scale s the reader cannot establish, so sigma is withheld and the '
+        evidence=('warning; seven send sites in six modules, one meaning: the stored values are y '
+                  '= c*s for a scale s the reader cannot establish. Six sites withhold sigma, so the '
                   'Poisson fallback applies to a quantity that may be a rate (wrong by sqrt(t)). '
                   'Sites: base.py:744-754 (neither y nor y*t whole numbers, or no counting time, '
                   'the Rigaku and Bruker RAW path), brml.py:321-333 (unit not counts), '
                   'uxd.py:210-222 (cps with no usable _STEPTIME), xrdml.py:305-324 (cps with no '
                   'counting time, or an unrecognised unit), gsas.py:1027-1040 (an STD bank with '
                   'counter number above 1, whose value the manual does not say is a total or a '
-                  "mean). generality.md names 'sigma withheld because the scale is unknown' as "
+                  "mean). The seventh, fullprof_ins0.py:242-251, reports a WinPLOTR header "
+                  "saying its sigmas 'will not be rigourously right' and keeps sigma = sqrt(y), "
+                  "the weight FullProf 8.20 (measured) and GSAS-II's G2pwd_FP.py both give the "
+                  "format: withheld, the fallback sqrt(max(y, 1)) would fit the deposit's final "
+                  "zero count at full weight. generality.md names 'sigma withheld because the scale is unknown' as "
                   'the tier-1 example. Measured, not assumed: a .ras declaring counts and '
                   'storing 84.3047 (and 3.4 % integral in a second), two of three real .rasx '
                   'declaring counts and storing values no scale in 1/400..400 makes integral, '
@@ -4810,6 +4841,12 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.io.formats.base.HEAD_BYTES", "constant", value=4096),
     Row("rietx.io.formats.base.INTEGRAL_TOL", "constant", value=0.001),
     Row("rietx.io.formats.dif._MIN_ROWS", "constant", value=3),
+    Row("rietx.io.formats.fullprof_ins0._MIN_POINTS", "constant", tier=1, value=4,
+        evidence=("the format's own rule: FullProf's Ins = 0 code skips a line whose three "
+                  "numbers give fewer than four points (IF(npts < 4) CYCLE, An Introduction "
+                  "to the Program FullProf 2000, section FILE.dat), so such a line is header. "
+                  "Not run against FullProf 8.20: no deposit file holds one "
+                  "(tests/data/README.md, FullProf Ins = 0 fact table)")),
     Row("rietx.io.formats.gsas.ESD_FIELD_CHARS", "constant", tier=1, value=8,
         evidence=('the width of one field of an ESD bank data record, a format fact: eight '
                   'characters per number, ten to an 80-column record (Larson and Von Dreele '
@@ -5039,7 +5076,9 @@ ROWS: tuple[Row, ...] = (
                   "solve kernels.")),
     Row("rietx.model.compiled._THREAD_MIN_NS", "constant", tier="invariant", value=100000.0,
         evidence=("answer-invariant: rows are disjoint and each computed whole in one chunk; "
-                  "tests/test_compiled_kernels.py::test_a_split_call_lands_on_the_inline_bits")),
+                  "tests/test_compiled_kernels.py::test_a_split_call_lands_on_the_inline_bits; "
+                  "the scatter splits by column, each whole in one task: "
+                  "tests/test_compiled_kernels.py::test_many_columns_land_on_the_one_column_bits")),
     Row("rietx.model.extinction._ARG_SHIFT", "constant", tier="invariant",
         value=1.1754943508222875e-38,
         evidence=("answer-invariant: x + 2^-126 == x in fp64 for x >= 2^-72, and below that E_L "
@@ -8863,8 +8902,12 @@ ROWS: tuple[Row, ...] = (
                   "search, or more lines; picks none")),
     Row("INDEX_VOLUME_TOO_SMALL.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("physics: a wrong wavelength scales every volume by its cube, so it names "
-                  "the wavelength, and names a high-pressure phase as the reading where "
-                  "the cell is real; picks none")),
+                  "the wavelength, then the reading where the cell is a fraction of the true one "
+                  "(a larger candidate indexing the same lines, or formula_units under a "
+                  "declared formula; measured on a synthetic bcc Fe list, WP-2249), then the "
+                  "primitive cell of fcc Cu or bcc Fe (about 11.8 Å³, arithmetic from the "
+                  "lattice constants) and a high-pressure phase as the readings where the "
+                  "cell is real; picks none")),
     Row("INDEX_WEAK_LINE_RETRY.suggestion", "suggestion", tier=1, ambiguity=2, value=1,
         evidence=("arithmetic: names the set-aside lines and asks whether the leading cell "
                   "predicts them, lists the three readings of a line it does not predict "
@@ -8927,6 +8970,10 @@ ROWS: tuple[Row, ...] = (
         grounds="Says how to test for the strain the glob left held (PR #1108, ruled 2026-10-27).",
         approved="2026-10-27"),
     Row("PATTERN_DEAD_CHANNELS.suggestion", "suggestion", value=2),
+    Row("PATTERN_COLUMNS_IGNORED.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
+        evidence=("one site (xy.py:648-649): if column 3 is not the esd of column 2, export "
+                  "two or three columns. Conditional on the writer's fact, prescribes no "
+                  "branch and takes no action")),
     Row("PATTERN_INTENSITY_NOT_COUNTS.suggestion", "suggestion", tier=1, ambiguity=3,
         value=1,
         evidence=("names the two ways out: σ carried from the raw counts, or χ² and esds "
@@ -8939,9 +8986,10 @@ ROWS: tuple[Row, ...] = (
                   "and both of its values, with what tells them apart (whether the export "
                   "multiplied by the bin width); ranks neither, the answer being how the "
                   "bank was reduced, and moves nothing")),
-    Row("PATTERN_INTENSITY_SCALED.suggestion", "suggestion", tier=1, ambiguity=1, value=6,
-        evidence=('six sites, all the same advice: export the scan in counts, or supply the esds '
-                  '(base.py:753, brml.py:332, gsas.py:1040, uxd.py:219, xrdml.py:311, 324). Each '
+    Row("PATTERN_INTENSITY_SCALED.suggestion", "suggestion", tier=1, ambiguity=1, value=7,
+        evidence=('seven sites, all the same advice: export the scan in counts, or supply the esds '
+                  '(base.py:753, brml.py:332, gsas.py:1040, uxd.py:219, xrdml.py:311, 324; '
+                  'fullprof_ins0.py:251 reads the original file). Each '
                   'is the arithmetic remedy for a withheld sigma, names two ways out and ranks '
                   'neither; takes no action itself')),
     Row("PATTERN_MULTISCAN_DEFAULTED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
