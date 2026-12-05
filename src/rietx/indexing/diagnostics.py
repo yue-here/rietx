@@ -875,8 +875,9 @@ def candidate_diagnostics(cand) -> list[Diagnostic]:
                      "default."),
             where=where,
             suggestion=("Check the wavelength, since a wrong one scales every "
-                        "volume by its cube. A high-pressure phase can have a "
-                        "cell this small.")))
+                        "volume by its cube. A real cell can be this small: "
+                        "the primitive cell of copper or iron is about 11.8 Å³, "
+                        "and a high-pressure phase can be this small too.")))
     if "volume_too_large" in cand.confidence_caveats:
         from .quality import VOLUME_ENVELOPE_SLACK
         out.append(Diagnostic(

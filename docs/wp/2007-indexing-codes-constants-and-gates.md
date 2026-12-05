@@ -59,6 +59,10 @@ ranking over one population and is the regression gate, not a family.
   grade and no longer refutes it, so both leave `INDEX_REFUTING_CAVEATS`. The small side's label
   "cell too small for one atom" is wrong for real one-atom cells under 15 Å³ (bcc Fe, fcc Cu),
   so the follow-up brings Yue a corrected label with the change.
+  *Built 2026-12-05 by WP-2249 task 5 (PR #2038):* both rows now cap and carry this ruling as
+  `grounds` at tier 3, approved 2026-12-03. Still this WP's: the 15 Å³ floor's own row
+  (`DEFAULT_MIN_VOLUME`, unaudited) and the 1.5 slack's (`VOLUME_ENVELOPE_SLACK`, unaudited),
+  and whether the small side should test the caller's `min_volume` rather than the fixed 15 Å³.
 
 - **2026-12-01, from the issue triage (#1496, WP-2113's follow-up): four unmeasured cases
   behind `LeBailValidation.background_terms`.** WP-2113 (PR #1472, mustachefeeling, open)

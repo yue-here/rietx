@@ -480,13 +480,17 @@ Confidence = Literal["high", "medium", "low"]
 #: widened window absorbs the shift.  ``bravais_ambiguous`` — the lattice
 #: symmetry appears only at a loose tolerance, or the two methods disagree.
 #: ``volume_too_small`` — the volume is below
-#: :data:`~rietx.indexing.engines.DEFAULT_MIN_VOLUME`, too small for one atom.
-#: ``volume_too_large`` — the volume is over
+#: :data:`~rietx.indexing.engines.DEFAULT_MIN_VOLUME`, the floor a search keeps
+#: by default.  ``volume_too_large`` — the volume is over
 #: :data:`~rietx.indexing.quality.VOLUME_ENVELOPE_SLACK` times Smith's (1977)
 #: estimate, so the cell predicts many more lines than the pattern shows down
 #: to its N-th line's d-spacing.  One caveat until 1.13 (``volume_unphysical``);
 #: a record written before reads the side its volume names
-#: (:func:`_split_legacy_volume_caveat`).
+#: (:func:`_split_legacy_volume_caveat`).  **Both cap** since Yue's ruling of
+#: 2026-12-03 (WP-2249): a fixed bound cannot call a true cell wrong.  The
+#: one-atom primitive cell of fcc Cu or bcc Fe is about 11.8 Å³, and Smith's
+#: estimate is 1.40·p times a true cell's volume (p the share of its lines
+#: picked), so a true cell clears the slack whenever p is under about 0.48.
 #: ``validation_failed`` — the validation fit raised or diverged, which is evidence
 #: about the candidate and is kept distinct from ``not_validated`` (no fit was
 #: attempted): absence of a test and a failed test are not the same statement.
@@ -525,8 +529,7 @@ IndexCaveat = Literal[
 #: a chain of conditions.
 INDEX_REFUTING_CAVEATS: frozenset[str] = frozenset({
     "geometric_ambiguity", "fom_panel_disagrees",
-    "indexed_fraction_low", "volume_too_small", "volume_too_large",
-    "validation_failed", "supercell_refuted"})
+    "indexed_fraction_low", "validation_failed", "supercell_refuted"})
 
 
 #: The caveat both volume tests wrote before thresholds 1.13 split it.

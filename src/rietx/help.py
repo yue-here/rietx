@@ -1917,9 +1917,8 @@ INDEXING_CAVEAT_HELP: dict[str, HelpEntry] = {
         label="cell too small for one atom",
         description=(
             "The cell volume is below 15 Å³, the floor every search keeps unless the "
-            "caller lowers it, and smaller than almost any crystal's cell. Check the "
-            "wavelength, which scales every volume by its cube, then the `min_volume` "
-            "you declared. It refutes the candidate."
+            "caller lowers it. Check the wavelength, which scales every volume by its "
+            "cube, then the `min_volume` you declared. It caps the grade at medium."
         ),
         anchor=_CONFIDENCE_GATE,
     ),
@@ -1932,7 +1931,8 @@ INDEXING_CAVEAT_HELP: dict[str, HelpEntry] = {
             "to the 20th observed line, or the last on a shorter list. The search "
             "stops at the same bound, so check "
             "any `max_volume` you declared, and whether weak lines are missing from the "
-            "peak list. It refutes the candidate."
+            "peak list. It caps the grade at medium, since a true cell exceeds the bound when "
+            "fewer than about half its lines were picked."
         ),
         anchor=_CONFIDENCE_GATE,
     ),
@@ -3689,8 +3689,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         description=(
             "The cell volume is over 1.5 times Smith's (1977) estimate for the lines "
             "observed. A cell that large predicts many more lines than the pattern "
-            "shows down to its 20th line (its last on a shorter list), so the "
-            "candidate is refuted. The search "
+            "shows down to its 20th line (its last on a shorter list). The grade is "
+            "capped at medium, since a true cell exceeds the bound when fewer than "
+            "about half its lines were picked. The search "
             "stops at the same bound, so a cell this large is reported only under a "
             "declared `max_volume` above it. Check the peak list for missed weak lines "
             "first, since each one raises the estimate. Otherwise narrow `max_volume` "
@@ -3701,10 +3702,11 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
     "INDEX_VOLUME_TOO_SMALL": HelpEntry(
         title="The cell is too small for one atom",
         description=(
-            "The cell volume is below 15 Å³, smaller than almost any crystal's cell, "
-            "so the candidate is refuted. The search keeps that floor unless the "
-            "caller lowers `min_volume`. A wrong wavelength scales every volume by its "
-            "cube, so check it first. A high-pressure phase can have a cell this small."
+            "The cell volume is below 15 Å³, so the grade is capped at medium. The "
+            "search keeps that floor unless the caller lowers `min_volume`. A wrong "
+            "wavelength scales every volume by its cube, so check it first. A real "
+            "cell can be this small: the primitive cell of copper or iron holds one "
+            "atom in about 11.8 Å³, and a high-pressure phase can be this small too."
         ),
     ),
     "INDEX_WEAK_LINE_RETRY": HelpEntry(

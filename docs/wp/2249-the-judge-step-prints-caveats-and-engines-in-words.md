@@ -117,7 +117,7 @@ reference page), `docs/docs/reference/settings.md` (prints the registry's arm li
 - [x] 4. Split `volume_unphysical` into one caveat per cause, with Yue's two labels, everywhere
   the old name lives (§ Context, "The volume caveat splits in two"). A record written before the
   split still loads.
-- [ ] 5. Both volume caveats leave `INDEX_REFUTING_CAVEATS` and cap the grade (Yue's ruling B,
+- [x] 5. Both volume caveats leave `INDEX_REFUTING_CAVEATS` and cap the grade (Yue's ruling B,
   § Context, "Both volume caveats cap"): the gate, its tests, `rietx.help`, `_audit.py`, the
   indexing-thresholds note, the manual's gate table and the skill rows. A corrected small-side
   label goes to Yue as a brief.
@@ -140,6 +140,96 @@ The design prototype's caveat and engine words (the GUI workshop, round 11). The
 table, `docs/docs/reference/indexing.md` § The confidence gate.
 
 ## Handover log
+
+### 2026-12-05 (sixth session) — both volume caveats cap, per Yue's ruling B
+
+An indexing candidate whose volume fails one of the two volume checks now reads `medium` at
+best instead of `low`. The caveat still names which check failed, and its diagnostic still says
+what to look at. A volume bound alone no longer calls a cell wrong, which was Yue's ruling B of
+2026-12-03. No candidate's rank moves, since the ranking reads no caveat. One measurement cuts
+the other way. On a synthetic bcc Fe list searched below the default floor, the top candidate is
+a wrong cubic P cell of 8.33 Å³, and the small-side caveat is the only thing that flagged it.
+Under the ruling it now grades `medium`, the same as the true cell ranked below it.
+
+- *Ruling applied.* Quoted verbatim in § Context ("Both volume caveats cap") from WP-2007
+  § Inherited, where it was recorded on 2026-12-03 (made on #1999).
+- *Done.* `volume_too_small` and `volume_too_large` left `INDEX_REFUTING_CAVEATS`
+  (`schemas/indexing.py`), with the vocabulary's docstring saying why. Two test cases moved
+  from `low` to `medium` in `test_indexing_consensus.py`: the gate table's volume row and
+  `test_each_volume_caveat_names_its_own_cause`. `rietx.help`'s four volume descriptions say
+  the caveat caps, and the small side's no longer claims a 15 Å³ cell is smaller than almost
+  any crystal's. The two `_audit.py` code rows moved to tier 3 with the ruling as `grounds` and
+  `approved="2026-12-03"`. The indexing-thresholds contract gains an "Also 1.13" note. The
+  manual's gate table moves both rows to "caps" (five refute, ten cap); a paragraph saying why
+  put the page 328 characters over its 50 000 cap, so the reason lives in the help entries. The
+  skill's two rows now name two mistakes: quoting the cell before the check its diagnostic
+  names, and dropping it as refuted. Both copies were re-synced. Tutorial 03b's printed refuting list was rebuilt. The GUI reads the refuting set from
+  the server (`refuting_caveats`), so no GUI text changed and the dist was not rebuilt. The
+  Judge step will now draw a volume caveat in the ordinary colour, not the danger colour.
+- *Measured* (`[dev]` venv, macOS arm64, Python 3.12), synthetic exact-position lists from
+  `generate_reflections` to 145° 2θ, Cu Kα1, `validate=False`, scripts in the runner's scratch:
+  - fcc Cu (a = 3.615 Å, 8 lines): the top candidates are cubic F and P at 47.24 Å³, at the
+    default floor and at `min_volume=5`. No candidate sits under 15 Å³, so the caveat never
+    fires. The primitive cell (11.81 Å³) is never reported.
+  - bcc Fe (a = 2.8665 Å, 6 lines): at the default floor the top candidate is cubic I at
+    23.55 Å³ and no caveat fires. At `min_volume=5`, all systems, the top candidate is cubic P
+    with a = 2.0269 Å (a_Fe/√2), 8.33 Å³, which indexes all six lines and holds 0.71 of an
+    Fe atom. It carries `volume_too_small` and now grades `medium`; before this change it
+    graded `low`. The true I cell ranks second at `medium`. The primitive cell (11.78 Å³) is
+    never reported.
+- *Not generalised.* The small side still tests the fixed 15 Å³, not the caller's
+  `min_volume`. That question, and the rows of the floor and the slack themselves, stay
+  WP-2007's (noted in its § Inherited).
+
+- *Review.* `/code-review high --fix` returned six findings and fixed four: the skill rows
+  forbade both quoting and dropping the cell, so each now names the check to make first; the
+  small side's suggestion named only a high-pressure phase; a help sentence did not parse; the
+  contract note left out the two-engine floor. Two were declined. The label waits on Yue below.
+  A migrated old evidence record keeps its stored kind `refuting`, which agrees with the grade
+  it stored.
+- *Reader output.* `python -m tests.reader_output` exits 0: its one fit is a Rietveld fit,
+  which indexes nothing. The changed diagnostic and help text went to a fresh subagent blind. It
+  caught one wrong claim: "a bcc or fcc metal is 11-12 Å³" holds for Cu, Fe, Cr and Ni only
+  (Al is 16.6 Å³, Mo 15.6 Å³). The text now names copper and iron, about 11.8 Å³. It also asked
+  for "caps the grade at medium" in the caveat entries and for one copy of the metal example;
+  both taken. Its call to rename the label and the title goes to Yue below.
+- *Settled by Claude, under the sibling capping caveat's form (`INDEX_PREDICTED_BUT_ABSENT`,
+  tier 3 with the ruling as grounds):* both volume code rows are tier 3, `approved="2026-12-03"`,
+  the date of Yue's ruling B. The alternative was keeping the small side at tier 1 and the large
+  at tier 2 with "caps" in the evidence; the action is the maintainer's ruling, not arithmetic
+  or Smith's citation.
+- *Settled by Claude, under the version rule above `INDEXING_THRESHOLDS_VERSION`:* no bump.
+  1.13 is this cycle's number (v1.13.0 shipped 1.12), so the change is an "Also 1.13" line.
+- *Settled by Claude, under the manual's 50 000-character page cap:* the gate table says "caps"
+  without a paragraph of reasons; the reasons live in the help entries the table links.
+
+**For Yue: the small side's label.** You asked for a corrected label for `volume_too_small`,
+because "cell too small for one atom" is false for a real one-atom cell under 15 Å³, such as
+the primitive cell of bcc Fe or fcc Cu (about 11.8 Å³ each). This is a name on the GUI's Judge
+step with no standard term in the field, so it is yours. The label is the chip text under
+Grade; the caveat's name in the API does not change. The probe above changes the premise
+slightly. Neither metal's primitive cell was ever reported, because the search reports the
+conventional cubic cell. The caveat fired once, on Fe's wrong 8.33 Å³ cell, where "too small
+for one atom" is true.
+
+What each candidate says on the two metals:
+
+| Label | Cu (never fires) | Fe's wrong P cell, 8.33 Å³ | A real one-atom cell, 11.8 Å³ |
+|---|---|---|---|
+| keep "cell too small for one atom" | nothing shown | true | false |
+| "cell under 15 Å³" | nothing shown | true | true |
+| "below the default volume floor" | nothing shown | true | true |
+
+- *Keep:* no change. It is false only for a cell the probe never saw reported.
+- *"cell under 15 Å³":* states the test and claims nothing about atoms. It carries a number,
+  which goes stale if the floor ever moves.
+- *"below the default volume floor":* names the search setting the caller lowered. It needs the
+  reader to know the search has a floor.
+
+Lean: "cell under 15 Å³", a lean. The crux is whether a chip may state a cause its test cannot
+check. Keeping the label loses there: it is true on every case measured, but the test cannot
+tell a one-atom cell from a fraction of one. A reported primitive metal cell would make it a
+clear call. Each option is a one-line change to `src/rietx/help.py` and the table in § Context.
 
 ### 2026-12-03 (fifth session) — the volume caveat split in two
 
