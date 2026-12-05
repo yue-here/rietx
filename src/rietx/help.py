@@ -2773,6 +2773,20 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "max yourself where it should stay inside the limit."
         ),
     ),
+    "FULLPROF_LIMITS_NOT_WRITTEN": HelpEntry(
+        title="A bound was not written to the FullProf file",
+        description=(
+            "The FullProf writer states a bound on a lattice parameter or on a "
+            "Biso, as a hard limit on that parameter's own refine code, one line each "
+            "after the phases. FullProf then holds the parameter inside it in least "
+            "squares, and reading the file back gives the same bound. This bound could "
+            "not be written, and the message says why. A held parameter has no refine "
+            "code for a limit to name, a limit needs both ends, and a cell entry that "
+            "the space group ties or fixes takes no bound of its own. Read back, the "
+            "parameter has no bound. Set it in FullProf, or free the parameter before "
+            "writing so that the limit can be written."
+        ),
+    ),
     "FULLPROF_MAGNETIC_PHASE_OMITTED": HelpEntry(
         title="A FullProf magnetic phase was left out",
         description=(
