@@ -44,6 +44,15 @@ Checked at `138d55dc`: `crystallography/satellites.py` exists and serves the
 commensurate magnetic track (WP-1326); N-W1's operators are in
 `crystallography/superspace/`.
 
+**Decided 2026-12-05 (Yue): A2 is accepted, so N-W3 splits in two.** His word
+on item 5 of the shift brief was "go"; his whole reply was "1. c 2. go 3. go
+4. no. 5. go." N-W3a is the satellite positions at a real q, which Mike's
+PR #1871 builds. N-W3b is the (h k l m) rows, their dedup under the (3+1)D
+point group, the labelled absences and the commensurate coincidence merge.
+The ruling is posted on #678. This paragraph records the decision the first
+task asks for. The task boxes are left as Mike's branch has them, so that
+branch merges clean.
+
 ### Inherited
 
 - **2026-12-01, from the issue triage (#1452, a proposal): a profile-only rung reads this
