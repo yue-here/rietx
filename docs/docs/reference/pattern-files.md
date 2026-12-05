@@ -59,6 +59,7 @@ The two peak-list refusals and the total-scattering refusal come next, then the 
 | Powder CIF | `pdcif` | `.cif` | `block`, `nonpositive_sigma` | an `_su` or `_esd` loop, then an uncertainty in parentheses on every intensity, then `_pd_proc_ls_weight` read as 1/σ², else Poisson |
 | GSAS raw powder data | `gsas` | `.fxye`, `.gsas`, `.gda`, `.xra`, `.raw` | `bank`, `nonpositive_sigma` | the third column of an `FXYE` record or the second of an `ESD` record; Poisson for `STD` |
 | FIT2D or pyFAI integrated pattern | `chi` | `.chi` | `nonpositive_sigma` | the third column where written, else Poisson |
+| FullProf `Ins = 0` counts, as WinPLOTR's INSTRM_0 | `fullprof_ins0` | `.dat` | `nonpositive_sigma` | √y, as FullProf assigns it; a count of zero or below has no weight |
 | Two- or three-column ASCII | `xy` | `.xy`, `.xye`, `.dat`, `.prn`, `.txt` | `axis`, `nonpositive_sigma` | the third column where present, else Poisson |
 
 | Refused format | `name` | Suffix | Why |
@@ -78,8 +79,8 @@ from rietx import capabilities
 caps = capabilities()
 assert [fmt.name for fmt in caps.reader_formats] == [
     "bruker_raw", "philips_rd", "rasx", "brml", "ras", "uxd", "xrdml", "udf",
-    "pdcif", "gsas", "chi", "dif_peaklist", "peak_list", "total_scattering", "xy",
-    "raw_unclaimed"]
+    "pdcif", "gsas", "chi", "dif_peaklist", "peak_list", "total_scattering",
+    "fullprof_ins0", "xy", "raw_unclaimed"]
 assert [opt.name for opt in caps.reader_options] == [
     "axis", "bank", "block", "nonpositive_sigma", "scan"]
 ```
@@ -96,6 +97,7 @@ Every reader drops a point whose 2θ, count or σ is NaN or infinite, and report
 - `udf` states no scanned axis, so 2θ is assumed without a diagnostic. Its 2θ values are rebuilt from the stated range and step, and a point count that disagrees with them is refused.
 - `gsas` reads `STD`, `ESD` and `FXYE` records and refuses `ALT` and `FXY` by name. A file whose only bank record is behind a `#` is read from that record, with [`GSAS_BANK_COMMENTED`](diagnostics-files.md#gsas_bank_commented).
 - `chi` requires the point count in its four-line header to match the rows.
+- `fullprof_ins0` reads FullProf's `Ins = 0` layout: header lines, a line of 2θ start, step and end, then the counts in free format, any number to a line. Any line above the count line is header, as in FullProf, NUL bytes included. The number of counts must be the one the count line gives (`INT((end − start)/step + 1.5)`, the FullProf manual's rule), and a file holding another number is refused, since another of FullProf's layouts or a wrong step gives the same disagreement. σ is √y. A count of zero or below has no weight and leaves the fit, as FullProf fits it, reported by [`PATTERN_SIGMA_NONPOSITIVE`](diagnostics-files.md#pattern_sigma_nonpositive). A header line in which WinPLOTR says its sigmas "will not be rigourously right" is reported by [`PATTERN_INTENSITY_SCALED`](diagnostics-files.md#pattern_intensity_scaled). The file states no axis, so 2θ is assumed without a diagnostic. FullProf's other `Ins` layouts are not read.
 - `xy` keeps the rows at the file's most common column count and drops the rest with [`PATTERN_ROWS_DROPPED`](diagnostics-files.md#pattern_rows_dropped). The same code names, by line, each line between the first and the last data row that does not read as a row of numbers. Columns may be separated by spaces, tabs, commas or semicolons, and a `#` or `!` after a row's numbers starts a comment. A file that writes a comma inside a number, as a decimal comma (`10,02`) or a thousands separator (`1,234`), is refused by name, and so is a file with quoted fields. A file whose usual row holds more than three numbers is read by its first three columns, as x, y and σ. Where the first column then passes 180°, so it cannot be 2θ, and the read fails, the refusal names the row width and the first such line. A file with NUL bytes in its first 4 kB is refused unless a byte-order mark says it is UTF-16. The refusal names the first NUL's offset and line, and a file that is text apart from its NUL bytes is not called binary. A file with a NUL in every other byte is named as UTF-16 text written without a byte-order mark.
 - `xy` reads a FullProf `XYDATA` heading, the keyword on line 1 and five heading lines (the FullProf manual, 2001, PDF p. 74, `Ins = 10`). `TEMP` becomes `temperature_k`: its first value, the one the manual names. ILL's D1B writes three, and the others are not read, since no document defines them. The `INTER` multipliers are applied as the manual defines them: x times `fac_x`, the intensities and σ times `fac_y`, reported by [`XYDATA_INTER_APPLIED`](diagnostics-files.md#xydata_inter_applied). A file with no σ column gets the Poisson σ of the multiplied intensity, √(fac_y·y), as FullProf 8.20 computes it. `Interpol = 1`, which asks for an interpolation to a constant step, is refused.
 

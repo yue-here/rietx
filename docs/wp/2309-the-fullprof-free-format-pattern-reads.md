@@ -108,8 +108,8 @@ Both choose only which cause a refusal names. Every such file is refused either 
       header line, as of any comment. Every other format keeps (b)'s refusal.
 - [ ] Tests: `test_readers.py` cases for the format, (a) and (b); the fixture in
       `test_readers_robust.py`; `tests.reader_output` reviewed, since reader output changes.
-- [ ] Manual: the formats table in the readers reference page; `ATTRIBUTION.md` § Format
-      specifications row.
+- [x] Manual: the formats table in the readers reference page; `ATTRIBUTION.md` § Format
+      specifications row. Also the `io/CLAUDE.md` § Per format row.
 - [ ] Skill: none expected. A refusal names its own cause, and the format list is generated.
 
 ## Acceptance
