@@ -1517,8 +1517,11 @@ def _peak_chain_column(model: CompiledModel, table: ParameterTable,
 _STRAIN_TANGENT_FLOOR = 1e-4
 
 #: the factor :func:`_face_esd_ratios` lowers :data:`_STRAIN_TANGENT_FLOOR` by,
-#: for one Jacobian at the answer (WP-2317 R11).  Its value cancels from the
-#: test: an esd the floor sets moves as the floor's square root, √0.1 here.
+#: for one Jacobian at the answer (WP-2317 R11).  An esd the floor sets
+#: wholly moves as the floor's square root, √0.1 here.  A partial share read
+#: off one lowering depends on it: brucite's dof.2 reads 0.67 at 0.1 and 0.95
+#: at 0.01, the same side of :data:`_FACE_ABSENT_SHARE` (2026-12-05).  The
+#: ruling states its line at this tenfold lowering.
 _FACE_TEST_FLOOR_FACTOR = 0.1
 
 #: the relative move of an S esd, between the shipped floor and the lowered
@@ -1530,9 +1533,10 @@ _FACE_TEST_FLOOR_FACTOR = 0.1
 _FACE_TEST_MOVE = 0.05
 
 #: the share of an S esd's variance the tangent's floor sets past which the
-#: esd is absent (WP-2317 R11).  The floor's part of the variance scales with
-#: the floor, so lowered by f the esd reads √(1 − (1 − f)·s) of itself for a
-#: share s: past half, a ratio under √0.55 ≈ 0.742 at f = 0.1.  An esd more
+#: esd is absent (WP-2317 R11).  Read as if the floor's part of the variance
+#: scaled with the floor: lowered by f the esd then reads √(1 − (1 − f)·s) of
+#: itself for a share s, so past half is a ratio under √0.55 ≈ 0.742 at
+#: f = 0.1.  An esd more
 #: than half set by an internal constant is the constant's number, not the
 #: data's.  *(Ruled: WP-2317 R11, 2026-12-05 — option (c), "withhold an S
 #: esd once the strain floor sets more than half its variance".)*
