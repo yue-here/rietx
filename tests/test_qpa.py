@@ -1115,7 +1115,7 @@ def test_phase_conditions_reads_the_answer_stage_the_bound_test_and_the_histogra
     last = StageResult(name="b", status="converged", n_iterations=1,
                        cost_initial=1.0, cost_final=1.0,
                        held=["phases.1.lor_strain", "phases.1.scale", "vars.A",
-                             "hist.1.phases.0.lor_size"],
+                             "pattern.1.phases.0.lor_size"],
                        held_reach={"vars.A": ["phases.0.cell.a"]})
     got = _phase_conditions([early, last], ["phases.0.atoms.0.biso"], 2)
     assert got == [["phases.0.atoms.0.biso", "vars.A"], ["phases.1.lor_strain"]]
@@ -1201,20 +1201,20 @@ def test_a_joint_rows_support_is_its_histograms_and_the_finding_reads_the_larges
     that histogram (the scale its fraction is formed from), and the number
     ``PHASE_UNCONSTRAINED``'s joint statement decides on is the largest of
     them: CaF2 plain in the real-weak pattern, absent from the unseen one."""
-    from rietx import MultiHistogramRefinement, multi
+    from rietx import JointRefinement, joint
 
     handed: list[np.ndarray] = []
-    inner = multi._phase_support_diagnostics
+    inner = joint._phase_support_diagnostics
 
     def spy(support, *args, **kw):
         handed.append(np.array(support, dtype=float))
         return inner(support, *args, **kw)
 
-    monkeypatch.setattr(multi, "_phase_support_diagnostics", spy)
+    monkeypatch.setattr(joint, "_phase_support_diagnostics", spy)
     d0, s, i0 = _i1213_case("real weak")
     d1, _, i1 = _i1213_case("unseen")
-    result = MultiHistogramRefinement(s, [i0, i1]).fit([d0, d1], plan=_i1213_plan())
-    rows = np.array([[q.support_sigma for q in result.for_histogram(h).qpa.phases]
+    result = JointRefinement(s, [i0, i1]).fit([d0, d1], plan=_i1213_plan())
+    rows = np.array([[q.support_sigma for q in result.for_pattern(h).qpa.phases]
                      for h in range(2)])
     (decided,) = handed
     assert np.array_equal(decided, rows.max(axis=0))       # pinned, bit for bit

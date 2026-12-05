@@ -63,6 +63,21 @@ none: it is test hygiene, not a heuristic in the package.
 
 ### Inherited
 
+- **2026-12-04, from the funnel pass (Claude): PR #1928 stays a draft until a
+  Linux measurement on this tree, taken on GitHub's Linux runner.** Settled by
+  Claude under this WP's acceptance (peak RSS on Linux falls), checked blind
+  (agreed, a lean). The reporter's 26.2 → 14.2 GB is from WSL2 on 92 cases at
+  `0e79e455f`. The fixture keys on `jax_cases.reaches`, 226 cases, so the
+  selection differs. CI's jax job runs 2 workers with no persistent compile
+  cache across runs, so its recompile cost is unmeasured too. The checker's
+  addition is taken: run the fixture only where `malloc_trim` exists (glibc).
+  On the Mac it gave no measured gain and cost about 40 s, and the reporter
+  found `clear_caches` alone moved RSS by almost nothing. *Next:* narrow the
+  fixture, then one CI run on the branch sampling peak RSS and the jax job's
+  wall clock, with and without it. Merge if RSS falls; close if it does not and
+  the wall clock rises. Alternatives weighed: merge now; ask the reporter (a
+  public comment); close.
+
 ## Non-goals
 
 - Changing `make_jax_jacobian`'s per-call jit. That is a speed question for

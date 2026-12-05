@@ -33,7 +33,7 @@ it picks a k, and a grid record claims nothing about a k off its grid.
 
 `index_pattern(peaks | data+instrument)` (`workflow.py`): quality gate → engines →
 `consensus.py` (merge on the reduced cell, `found_by` union, Borda over the panel,
-two-opinion Bravais, ambiguity) → whole-profile validation → the gate. Three
+two-opinion Bravais, ambiguity) → Pawley validation → the gate. Three
 load-bearing rules. **`high` requires zero caveats**, and
 `IndexCaveat`/`INDEX_REFUTING_CAVEATS` (`schemas/indexing.py`) are the whole gate: any
 caveat in the refuting set drops a cell to `low`, the rest cap at `medium`, and *count*

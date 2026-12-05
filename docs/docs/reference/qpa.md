@@ -45,7 +45,7 @@ for row in result.qpa.phases:
 | `PhaseQuantity.zmv` | their product, the quantity the fractions are proportional to |
 | `PhaseQuantity.z` | formula units per cell |
 | `PhaseQuantity.molar_mass` | one formula unit's mass, in g/mol |
-| `PhaseQuantity.support_sigma` | how many esds from zero the phase's scale is, the number `PHASE_UNCONSTRAINED` decides on (on a joint fit, in this row's histogram, and the finding reads the largest) |
+| `PhaseQuantity.support_sigma` | how many esds from zero the phase's scale is, the number `PHASE_UNCONSTRAINED` decides on (on a joint fit, in this row's pattern, and the finding reads the largest) |
 | `PhaseQuantity.conditional_on` | the phase's paths the answer held at a handed-in value or left on a bound |
 | `PhaseQuantity.cell_mass_calibration` | for a phase holding extracted intensities, the record of the calibration its cell mass came from; `None` where the cell mass is summed from the atoms |
 | `PhaseQuantity.particle_radius_um` | the particle radius you supplied, in µm, when the correction ran |
@@ -58,8 +58,8 @@ The last five fields are `None` unless the microabsorption correction ran.
 
 `PhaseQuantity.support_sigma` and `PhaseQuantity.conditional_on` say what the fraction rests on, so a reader of `result.qpa` alone sees them (WP-2073).
 `PhaseQuantity.support_sigma` is written for every phase of a Rietveld fit, whether or not [`PHASE_UNCONSTRAINED`](diagnostics-refinement.md#phase_unconstrained) fired, and is that finding's own number rather than a second test.
-On a joint fit each `HistogramResult.qpa` row carries the reading in its own histogram, the scale that row's fraction is formed from.
-The joint `PHASE_UNCONSTRAINED` decides on the largest of those readings over the histograms, so a phase plain in one pattern and absent from another has a low `support_sigma` in one row while no finding fires.
+On a joint fit each `PatternResult.qpa` row carries the reading in its own pattern, the scale that row's fraction is formed from.
+The joint `PHASE_UNCONSTRAINED` decides on the largest of those readings over the patterns, so a phase plain in one pattern and absent from another has a low `support_sigma` in one row while no finding fires.
 `PhaseQuantity.conditional_on` lists the phase's paths that the answer stage held (`StageResult.held`) and the phase's paths at a [`BOUND_HIT`](diagnostics-refinement.md#bound_hit).
 A width on its zero floor ([`FLOOR_HIT`](diagnostics-refinement.md#floor_hit)) is not listed, because zero width is the correction off.
 An empty list means that nothing was held and nothing sat on a bound.
@@ -391,5 +391,5 @@ A corrected fraction still 11 wt % from the weighed value is evidence that this 
 
 `Refinement.write_qpa_table` writes the table to a CSV file, or a tab-separated one for a `.tsv` or `.tab` suffix ([Exports and derived tables](exports.md)).
 The file opens with `#` comment lines stating the crystalline-only scope and, where it applies, the microabsorption correction or why it was skipped.
-A joint fit reports a `QuantitativePhaseAnalysis` per pattern on `HistogramResult.qpa`, and a series reports one per pattern on `SeriesEntry.qpa`.
+A joint fit reports a `QuantitativePhaseAnalysis` per pattern on `PatternResult.qpa`, and a series reports one per pattern on `SeriesEntry.qpa`.
 `SeriesResult.qpa_trajectory` turns one phase's fraction into a trajectory across the series ([Sequential refinement](series.md)). `QPATrajectory.support_sigma`, `QPATrajectory.conditional_on` and `QPATrajectory.unconstrained` give, per point, the phase's `PhaseQuantity.support_sigma`, its `PhaseQuantity.conditional_on` as the row carries it (`None` stays `None`, distinct from an empty list) and whether the pattern carried `PHASE_UNCONSTRAINED` on it. A point whose pattern held the phase's structure is kept and marked, not dropped: its scale was still measured, and only its structure was held. No threshold decides the mark. A finding marks the point when a path it names is the phase's own or is on the row's `PhaseQuantity.conditional_on`, so a held variable driving the phase's cell, which the finding names alone, marks it too.
