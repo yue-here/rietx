@@ -82,13 +82,14 @@ patterns no longer needs `vary=False` at all. The single fit's verb is still the
     (`reference/parameter-table.md:386`), and `topas_ties.apply_ties`. The other 34 lines
     the scan found call it on a `ParameterTable`, which no fit reads.
   - **`set_vary`'s docstring never says a fit replaces the flag.** Only `hold`'s does.
-  - **Every fix changes what a verb does for every user**, so task 2 went to the maintainer
-    under that trigger. The options and the brief are in the runner's report of this date;
-    in short: (A) nothing but a docstring line; (B) `fit()` warns when its plan contradicts a
-    `set_vary` made since the last fit; (C) `fit()` refuses before any work in that case,
-    naming `hold`; (D) `set_vary(path, False)` becomes a hold. B and C need a record of the
-    `set_vary` requests since the last fit, since the flag itself cannot tell a request from
-    a default. Claude's lean is C.
+  - **The options, brought to the maintainer 2026-12-05** (brief in the runner's report of
+    this date): (A) nothing but a docstring line; (B) `fit()` warns when its plan contradicts
+    a `set_vary` made since the last fit; (C) `fit()` refuses before any work in that case,
+    naming `hold`; (D) `set_vary(path, False)` becomes a hold. B changes only what a fit
+    prints, which Claude may settle, but DESIGN Rule 4 asks a refusal, not a warning, for a
+    literal the call cannot honour. C and D change what a verb does for every user, his
+    trigger. B and C need a record of the `set_vary` requests since the last fit, since the
+    flag itself cannot tell a request from a default. Claude's lean is C.
   - **Found, not fixed (outside this WP's scope):** `fit(plan=None)` raises an
     `AttributeError` rather than refusing at the call (DESIGN Rule 4; WP-2302's
     `_nearmiss.check_choice` class).
