@@ -344,8 +344,8 @@ is held, and rebuilt per evaluation where the cell is free.
     up to 4.4e-11 of the column's norm, in finite-difference columns, which
     divide a rounding change by their step. `tests/data/README.md` has each
     state.
-  - *Gates:* (darwin arm64, `[dev,jax,torch]` venv, on the final
-    tree; main had not moved since 5dcead317). The fast selection: 17 248
+  - *Gates:* (darwin arm64, `[dev,jax,torch]` venv, on the branch over
+    main at 5dcead317). The fast selection: 17 248
     passed, 72 skipped, 31 xfailed. The full selection, once: 18 236 passed,
     75 skipped, 49 xfailed, 1 xpassed. The xpass is `test_surface_roughness`'s
     corundum case, the non-strict xfail the fifth session also saw. Both ran
@@ -357,7 +357,12 @@ is held, and rebuilt per evaluation where the cell is free.
     tests) had 804 passed, 52 skipped, 3 xfailed and 12 failed: the ten
     numpy-path goldens and two compiled-path ones, all passing after it.
     Ruff and Vale (0 errors) are clean, `tests.reader_output` exits 0
-    unchanged, and no audit-table row changed.
+    unchanged, and no audit-table row changed. Main then moved by WP-2300's
+    series declaration (#2032), which touches no structure-factor code, and
+    was merged in. On the merged tree the golden, site-block, hoist,
+    Biso/occupancy, cross-atom, declaration and docs tests ran: 138 passed,
+    1 skipped. The two selections were not re-run there; CI's fast matrix
+    runs on it.
   - *Generality:* not dispatched. No audit row changed, and the one fallback
     added, `_hkl_axes`' sorted table, returns the bits of the path it stands
     in for, which a test asserts, so it decides nothing.
