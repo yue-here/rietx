@@ -949,6 +949,14 @@ keeps its number and gets an info mark. The refined values do not move.
 - Lint as CI runs it: ruff, Vale (0 errors, no warning on this branch's lines),
   `skill_caps`, `skill_surface`, `audit_delta` (4 added, 0 unaudited), `code_references
   --delta` and `rulebook_limits`, all clean.
+- Merged `origin/main` at `5dcead317` as `97079ac34`. The one conflict was `multi.py`,
+  which #1838's rename left a stub raising `ModuleNotFoundError`. This branch's
+  `DIAGNOSTIC_SCOPES` row moved to `joint.py`. On the merge: ruff clean; the meta-tests
+  (`test_multi_diagnostics`, `test_audit_table`, `test_silence`, `test_gui_help`,
+  `test_docs_consistency`, `test_help`) 326 passed, 1 skipped; `tests.reader_output`
+  unchanged against `5dcead317`; the generators changed nothing.
+- **Final tree** (`97079ac34`), full suite through `serial.py`: 17 788 passed, 491 skipped,
+  49 xfailed, 1 xpassed, 0 failed, in 2007 s.
 
 **Generality** (the `generality-review` judge, run before `7b7b1a7d7`; pasted unedited).
 
