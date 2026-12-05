@@ -142,10 +142,12 @@ build rederives only the symmetry ties); `RefinementState.ties` is why a checkou
 parameter *count*. Symmetry outranks a user tie, enforced in `_apply_ties` and not only in the
 verbs' refusals, since a model edit can symmetry-tie an already-tied path.
 
-**A hold** (WP-1435, #211) is that construction over `vary`, because **`vary=False` does not
-keep a parameter fixed**: a plan *replaces* the vary flags (WP-1208), so any stage whose
-`turn_on` matches frees it. `hold`/`unhold` (`set_hold` nodes), `Refinement._user_holds` the
-authority, `RefinementState.holds` why a checkout restores it, and `Entry.held` read by
+**A hold** (WP-1435, #211) is that construction over `vary`, because **a model's `vary=False`
+does not keep a parameter fixed**: a plan *replaces* the vary flags (WP-1208), so any stage whose
+`turn_on` matches frees it. `hold`/`unhold` (`set_hold` nodes) and, since WP-2335,
+`Refinement.set_vary(..., False)` declare it, because a fix the *caller* makes binds every later
+plan (Yue, 2026-12-05); a fix the *package* makes goes through `_set_vary(..., declare=False)`
+and binds none. `Refinement._user_holds` the authority, `RefinementState.holds` why a checkout restores it, and `Entry.held` read by
 `ParameterTable.set_vary` beside `locked` — **in the table, never at the call sites**.
 Precedence: locked/`mode_fixed` outrank a hold, a hold outranks a glob, and `held_because`
 reports them in that order. A blocked glob is **reported**, not silent

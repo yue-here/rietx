@@ -1425,9 +1425,10 @@ def compare_rivals(refinement, data, finding: "ExchangeFinding | tuple[str, str]
     fits = []
     for freed, other in (pair, pair[::-1]):
         trial = _rival_trial(refinement)
-        trial.set_vary([other], False)
+        # the package's own pin, never a caller's fix, so no hold (WP-2335)
+        trial._set_vary([other], False, declare=False)
         trial.set_values({other: NULL_IDENTITY[other]})
-        trial.set_vary([freed], True)
+        trial._set_vary([freed], True, declare=False)
         result = trial.run_stage(data, Stage(f"rival:{freed}", [freed]),
                                  telemetry=False,   # a trial, not a run
                                  # the caller's fit's plan settings (WP-2002)

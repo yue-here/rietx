@@ -117,7 +117,10 @@ class NodeAction(Base):
     after its ``turn_on``; for the closing stage of a plan that fixes, they are
     the model's paths the declared stages left fixed.
     ``held``/``unheld`` (WP-1435) are ``"set_hold"``'s, on that same pattern,
-    against :attr:`RefinementState.holds`.
+    against :attr:`RefinementState.holds`.  A ``"set_vary"`` node writes them
+    too (WP-2335): the holds its fix declared, and the ones a literal free
+    lifted.  Its ``turn_off`` already names every path it held, so
+    :meth:`api_call` renders the one ``set_vary`` call.
 
     ``lebail_cycles`` and ``lebail_tol`` keep the defaults of the stage a node
     without them ran (WP-1542): three cycles, no test.  The stage's own defaults

@@ -3397,10 +3397,11 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
     "HOLD_BLOCKED_PLAN": HelpEntry(
         title="A hold overrode part of the plan",
         description=(
-            "A stage of the plan asked to refine a parameter that you had held. The hold "
-            "won, so the parameter kept the value you gave it and has no esd. The run "
-            "did what you declared. The plan therefore did less than its name suggests. "
-            "If you meant the plan to refine these parameters, release the hold first."
+            "A stage of the plan asked to refine a parameter that you had fixed, with "
+            "`set_vary(..., False)` or `hold`. Your fix won, so the parameter kept the "
+            "value you gave it and has no esd. The run did what you declared. The plan "
+            "therefore did less than its name suggests. If you meant the plan to refine "
+            "these parameters, release the hold first with `unhold`."
         ),
     ),
     "HUMP_TOO_NARROW": HelpEntry(
@@ -6902,8 +6903,9 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
         title="Blocked by a hold",
         description=(
             "Paths this stage's `turn_on` matched and did not free, because the caller "
-            "declared a hold on them with `Refinement.hold`. A hold outranks a plan's "
-            "pattern and lasts until `Refinement.unhold`. It feeds `HOLD_BLOCKED_PLAN`."
+            "fixed them with `Refinement.set_vary(..., False)` or `Refinement.hold`. "
+            "Either declares a hold. A hold outranks a plan's pattern and lasts until "
+            "`Refinement.unhold` or `set_vary(path, True)`. It feeds `HOLD_BLOCKED_PLAN`."
         ),
     ),
     "StageResult.fixed": HelpEntry(

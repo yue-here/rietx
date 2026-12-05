@@ -3649,33 +3649,34 @@ def test_the_html_export_needs_nothing_a_base_install_lacks(fitted, monkeypatch)
     assert 'id="curves"' in written and "Plotly" not in written
 
 
-def test_patching_vary_on_a_held_path_is_a_refusal_rather_than_a_crash(
-        blank, tmp_path, pattern_file):
-    """``set_vary`` could refuse nothing until WP-1435, so this branch ran bare.
+def test_an_untick_holds_and_a_tick_lifts_the_hold(blank, tmp_path, pattern_file):
+    """The Parameters panel's box is ``set_vary``, so it fixes as the verb does.
 
-    The first refusal it could raise would have left the route with an
-    unhandled ``ValueError``, which is a 500 on a request the caller got
-    wrong — and the message naming ``unhold`` would never have reached them.
-    A glob is a sweep and still succeeds, holding nothing back but the held
-    row, which is the same split ``Refinement.set_vary`` makes.
+    An untick holds the row (WP-2335, ruled 2026-12-05), so no later plan
+    frees it.  A tick on a held row lifts the hold and frees it, whichever
+    verb made the hold, by literal or by glob.
     """
     session, client = blank
     project = _open(session, tmp_path / "heldroute.rex", pattern_file)
-    project.refinement.hold("phases.0.cell.a")
+    cell = "phases.0.cell.a"
 
-    status, payload = client.patch("/api/params",
-                                   {"vary": {"phases.0.cell.a": True}})
-    assert status == 400, payload
-    assert "unhold" in payload["error"]["message"]
-    assert payload["error"]["where"] == ["phases.0.cell.a"]
+    status, payload = client.patch("/api/params", {"vary": {cell: False}})
+    assert status == 200, payload
+    row = next(r for r in payload["parameters"] if r["path"] == cell)
+    assert row["held"] and not row["vary"]
 
+    status, payload = client.patch("/api/params", {"vary": {cell: True}})
+    assert status == 200, payload
+    row = next(r for r in payload["parameters"] if r["path"] == cell)
+    assert row["vary"] and not row["held"]
+
+    project.refinement.hold(cell)
     status, payload = client.patch("/api/params",
                                    {"vary": {"phases.*.cell.*": True}})
     assert status == 200, payload
-    assert payload["changed"]["vary"]["phases.*.cell.*"] == []
-    row = next(r for r in payload["parameters"]
-                if r["path"] == "phases.0.cell.a")
-    assert row["held"] and not row["vary"]
+    assert payload["changed"]["vary"]["phases.*.cell.*"] == [cell]
+    row = next(r for r in payload["parameters"] if r["path"] == cell)
+    assert row["vary"] and not row["held"]
 
 
 def test_the_client_draws_a_mark_for_every_reason_a_row_can_be_held():
@@ -5587,15 +5588,6 @@ def test_a_refused_params_patch_applies_none_of_its_arms(blank, tmp_path,
     assert client.patch("/api/params", {"hold": {held: True}})[0] == 200
     before = _untouched(project)
 
-    # the value lands first, then freeing the held literal refuses
-    status, payload = client.patch("/api/params", {
-        "values": {"phases.0.cell.a": 4.17}, "vary": {held: True}})
-    assert status == 400, payload
-    assert "unhold it first" in payload["error"]["message"]
-    assert payload["error"]["where"] == [held]
-    assert _untouched(project) == before
-    assert payload["error"]["details"][0] == {"arm": "vary", "where": [held]}
-
     # the limits-and-restraints node commits first, then a tied value refuses
     status, payload = client.patch("/api/params", {
         "limits": {"phases.0.cell.a": [4.0, 4.3]},
@@ -5769,9 +5761,9 @@ def test_a_refused_text_apply_runs_none_of_its_verbs(blank, tmp_path,
                                                      pattern_file):
     """``textdoc.apply`` rehearses its two refusing verbs first (WP-2126).
 
-    ``changes`` already refuses freeing a held row by its ``refinable``, so
-    this hands ``apply`` the delta directly: the all-or-nothing promise is
-    ``apply``'s own, and it no longer rests on the two checks agreeing.
+    ``changes`` already refuses a path the model lacks, so this hands
+    ``apply`` the delta directly: the all-or-nothing promise is ``apply``'s
+    own, and it no longer rests on the two checks agreeing.
     """
     from rietx.gui import textdoc as td
 
@@ -5780,8 +5772,11 @@ def test_a_refused_text_apply_runs_none_of_its_verbs(blank, tmp_path,
     held = "phases.0.atoms.0.biso"
     assert client.patch("/api/params", {"hold": {held: True}})[0] == 200
     before = _untouched(project)
-    delta = td.Delta(values={"phases.0.cell.a": 4.17}, vary={held: True})
-    with pytest.raises(ValueError, match="unhold it first"):
+    # the value lands first, then a literal the model lacks refuses: since
+    # WP-2335 freeing a held row lifts the hold rather than refusing
+    delta = td.Delta(values={"phases.0.cell.a": 4.17},
+                     vary={"phases.0.cell.nonsense": True})
+    with pytest.raises(ValueError, match="unknown parameter path"):
         td.apply(project, delta)
     assert _untouched(project) == before
 

@@ -3741,23 +3741,42 @@ class Refinement:
                 if r.path in over else r for r in rows]
 
     def set_vary(self, path_globs: list[str] | str, vary: bool = True) -> list[str]:
-        """Free (or hold) every parameter matching ``path_globs``.
+        """Free, or fix, every parameter matching ``path_globs``.
+
+        ``set_vary(path, False)`` fixes the path **for every later fit**: no
+        plan or stage frees it again (WP-2335, ruled 2026-12-05).  A plan
+        replaces the vary flags it starts from (WP-1208), so this verb records
+        the fix as a hold, the declaration :meth:`hold` makes, and the fit's
+        ``HOLD_BLOCKED_PLAN`` says which stage asked for it and was refused.
+        ``set_vary(path, True)`` frees the path for the next fit and lifts the
+        hold, whichever verb made it.  It does not make a plan refine the
+        path: each plan frees only what its stages name, so :meth:`run_stage`
+        is the call that refines exactly the parameters set free.
 
         Dot-path globs with fnmatch semantics, exactly as a stage's ``turn_on``
-        (``"phases.*.cell.*"``).  Returns the paths actually changed, and
-        records a ``set_vary`` history node — freeing a parameter is a
-        refinement move, so it belongs in the log beside the stages.
+        (``"phases.*.cell.*"``).  A glob fixes and holds every parameter it
+        matches, and a glob that frees lifts every hold it matches: the
+        caller's later call wins over the earlier one, where a plan's glob
+        never lifts a hold.  So ``set_vary("*", False)`` then
+        ``set_vary("phases.*.scale")`` leaves the scales free and everything
+        else fixed for every later plan; follow the first call with
+        ``unhold("*")`` to leave the rest to the plan instead.
+        Returns the paths it set, a path already as asked included, and
+        records a ``set_vary`` history node.  Only an
+        explicit call holds: the ``vary`` flags a model arrives with (the
+        defaults, a file reader's, an instrument profile's) are where the next
+        plan starts, and that plan may free them.
 
-        Delegates to :meth:`ParameterTable.set_vary`, which is where the rules
-        live: a locked or tied entry never matches, however broad the glob.
-        Paths this mode force-fixes (see :func:`mode_fixed_path`) can be freed
-        here but are dropped again when a stage runs, and
-        :meth:`parameters` reports them as ``mode_fixed``.
+        Delegates the flags to :meth:`ParameterTable.set_vary`, which is where
+        the rules live: a locked or tied entry never matches, however broad
+        the glob, and is never held.  Paths this mode force-fixes (see
+        :func:`mode_fixed_path`) can be freed here but are dropped again when
+        a stage runs, and :meth:`parameters` reports them as ``mode_fixed``.
 
         The node is recorded only once the history tree exists — it is created
         on the first ``fit``/``run_stage``, because a tree is pinned to its
         pattern by a fingerprint and no pattern has been seen before then.  The
-        working state changes either way.
+        working state changes either way, and the hold carries into the tree.
 
         A literal path the model lacks **raises** ``ValueError`` naming the
         nearest real path, as :meth:`hold`, :meth:`tie`, :meth:`untie` and
@@ -3769,7 +3788,8 @@ class Refinement:
         pattern whose matches were declined or already as asked stays silent.
         A stage's ``turn_on`` does not come through this verb, so a plan's
         glob reaching a component the model does not declare stays silent
-        (WP-1414).
+        (WP-1414).  Freeing a coordinate a phase's floating-origin fix holds
+        raises, naming that fix.
 
         A request that changes nothing it named also **warns** (issue #896), with
         the text a stage's ``STAGE_PATH_UNKNOWN`` and ``STAGE_PATH_NOT_FREE``
@@ -3779,44 +3799,93 @@ class Refinement:
         rather than a refusal, because a declined row exists and a retired
         pattern is a pattern, so the return value already says what changed.
         """
+        return self._set_vary(path_globs, vary, declare=True, stacklevel=3)
+
+    def _set_vary(self, path_globs: list[str] | str, vary: bool, *,
+                  declare: bool, stacklevel: int = 2) -> list[str]:
+        """:meth:`set_vary`, with or without the hold a caller's fix declares.
+
+        ``declare=False`` sets the flags alone, as every ``set_vary`` did
+        before WP-2335.  It is for a fix the package makes rather than a
+        caller: an internal trial pinning the path it scans
+        (``report.layer2``, ``strategy.fraction_profile``,
+        ``strategy.parameter_interval``), and the GUI carrying a rebuilt
+        instrument path's model flag into the free register.  Neither is a
+        person or an agent fixing a parameter, so neither binds a later plan,
+        and neither lifts a hold.
+        """
         globs = [path_globs] if isinstance(path_globs, str) else list(path_globs)
         table = self._working_table()
         self._refuse_unknown_literals(globs, table)
+        lifted: list[str] = []
         if vary:
-            # A literal path is a claim about one parameter, and a held one
-            # contradicts a declaration this same caller made, so it is
-            # refused with the verb that resolves it.  A *pattern* is a sweep
-            # and its held rows are skipped in silence — the treatment a
-            # symmetry-fixed cell angle gets, for the reason
-            # ``ParameterTable.set_vary`` gives: turning a broad glob into an
-            # error is worse than declining one row of it.
+            # A literal path is a claim about one parameter, so one the table
+            # holds is refused where no caller's word can lift the hold: the
+            # origin fix's, and any hold under ``declare=False``, whose
+            # callers are the package's own.  A *pattern* is a sweep, and
+            # rows it cannot free are skipped in silence, as a symmetry-fixed
+            # cell angle is, for the reason ``ParameterTable.set_vary`` gives:
+            # turning a broad glob into an error is worse than declining one
+            # row of it.
             #
             # Only where the hold is the reason that *bites*, which is the
             # filter ``StageResult.blocked_by_hold`` uses and the order
             # ``ParameterRow.held_because`` reports in.  A broad
             # ``hold("phases.*.cell.*")`` marks the symmetry-tied and locked
-            # rows too, and on those the message below would be false advice:
-            # ``unhold`` gives them back no freer than they were, so they keep
-            # ``set_vary``'s older answer of declining in silence.
-            #
-            # Who holds it is the table's answer (``held_by``), so the table's
-            # own floating-origin hold is refused exactly as the caller's is.
+            # rows too, and on those the refusal would be false advice.
+            # Who holds it is the table's answer (``held_by``).
             by_path = {e.path: e for e in table.entries}
             blocked = [g for g in globs
                        if is_literal_path(g) and g in by_path
                        and by_path[g].tie is None and not by_path[g].locked
                        and table.held_by(g) is not None]
-            if blocked and table.held_by(blocked[0]) == "origin":
+            origin = [g for g in blocked if table.held_by(g) == "origin"]
+            if origin:
                 raise ValueError(
-                    f"{blocked[0]!r} is held to fix its phase's floating origin "
+                    f"{origin[0]!r} is held to fix its phase's floating origin "
                     "(Phase.floating_origin) and cannot be freed; unhold it "
                     "first if you mean to refine it, which withdraws that "
                     "phase's declaration")
-            if blocked:
+            if blocked and not declare:
                 raise ValueError(
                     f"{blocked[0]!r} is held by this refinement and cannot be "
                     "freed; unhold it first if you mean to refine it")
+            # the caller's own later word wins over the caller's earlier one,
+            # literal or glob, as a refine flag does in every program that
+            # keeps one; a *plan's* glob is what a hold outranks.  So
+            # ``set_vary("*", False)`` then ``set_vary("phases.*.scale")``
+            # frees the scales.  The origin fix's rows are skipped (a glob)
+            # or refused (a literal, above): no caller's word made them.  A
+            # tied or locked row keeps its hold, which frees nothing there
+            # and keeps ``held_because`` reporting the reason that binds.
+            lifted = (sorted(p for p in self._user_holds
+                             if p in by_path and by_path[p].tie is None
+                             and not by_path[p].locked
+                             and any(fnmatch.fnmatchcase(p, g) for g in globs))
+                      if declare else [])
+            if lifted:
+                self._user_holds.difference_update(lifted)
+                table.set_held(lifted, False)
         hits = table.set_vary(globs, vary)
+        held: list[str] = []
+        if not vary and declare:
+            # every row the request can claim, whether or not its flag moved:
+            # a path a model left fixed by default is fixed *by this call*
+            # once named, and the next plan must leave it (WP-2335).  A locked
+            # or tied row is never claimable (the table's own rule for
+            # ``set_vary``), nor is one a rigid body places: ``hold`` refuses
+            # those, and here a glob reaching a body's atoms is skipped, since
+            # it fixes nothing there either way.
+            owned = table.body_rows()
+            held = sorted(e.path for e in table.entries
+                          if e.tie is None and not e.locked
+                          and e.path not in owned
+                          and e.path not in self._user_holds
+                          and any(fnmatch.fnmatchcase(e.path, g) for g in globs))
+            if held:
+                self._user_holds.update(held)
+                table.set_held(held, True)
+        changed = hits + [p for p in held if p not in hits]
         # warned once the call has committed, so a caller turning warnings
         # into errors loses nothing the call did
         findings = self._set_vary_findings(table, globs, vary)
@@ -3824,8 +3893,8 @@ class Refinement:
         # a path the caller has just declared on must leave it: otherwise the
         # lift re-frees a parameter the caller explicitly fixed, and the
         # declaration is silently undone by the next ``run_stage``.
-        if self._held and hits:
-            declared = set(hits)
+        if self._held and changed:
+            declared = set(changed)
             self._held = [p for p in self._held if p not in declared]
         self._free_paths = list(table.free_paths)
         self._free_set_declared = True
@@ -3833,13 +3902,14 @@ class Refinement:
             node = self.history.add(
                 parents=[self._head_id] if self._head_id else [],
                 action=NodeAction(kind="set_vary",
-                                  turn_on=hits if vary else [],
-                                  turn_off=[] if vary else hits),
+                                  turn_on=changed if vary else [],
+                                  turn_off=[] if vary else changed,
+                                  held=held, unheld=lifted),
                 state=self.snapshot())
             self._head_id = node.id
         for message in findings:
-            warnings.warn(message, UserWarning, stacklevel=2)
-        return hits
+            warnings.warn(message, UserWarning, stacklevel=stacklevel)
+        return changed
 
     def _refuse_unknown_literals(self, globs, table: ParameterTable | None = None
                                  ) -> None:
@@ -4597,14 +4667,19 @@ class Refinement:
         a pattern matching no parameter warns, naming it (WP-2303): a misspelt
         glob would otherwise hold nothing while the parameter refines.
 
-        **This is not ``set_vary(paths, False)``.**  A plan *replaces* the
-        vary flags rather than continuing them (WP-1208), so a stage whose
-        ``turn_on`` matches a pinned path frees it and refines it.  Before
-        this verb existed there was no way to say otherwise: the value moved
-        while the model still read ``vary=False``, and nothing reported which
-        declaration had won (issue #211).  A hold outranks the glob, and a
-        stage that matched one records it on ``StageResult.blocked_by_hold``
-        and raises ``HOLD_BLOCKED_PLAN``.
+        Since WP-2335 ``set_vary(paths, False)`` records this same hold, so
+        the two verbs fix a parameter alike.  They differ in what they return
+        and record: this one returns only the paths newly held and records a
+        ``set_hold`` node.  Two verbs lift the hold: :meth:`unhold` leaves
+        the path fixed and freeable by the next plan, and
+        ``set_vary(path, True)`` frees it for the next fit.  A plan
+        *replaces* the vary flags rather than continuing them (WP-1208), so a
+        stage whose ``turn_on`` matched a fixed path used to free it and
+        refine it.  The value moved while the model still read
+        ``vary=False``, and nothing reported which declaration had won (issue
+        #211).  A hold outranks the glob, and a stage that matched one
+        records it on ``StageResult.blocked_by_hold`` and raises
+        ``HOLD_BLOCKED_PLAN``.
 
         The case it is for is calibrate-on-a-certified-standard.  Holding the
         certificate's cell is what decorrelates the zero, the displacement and
@@ -4754,9 +4829,12 @@ class Refinement:
         stays silent, so a repeated sweep says nothing.
 
         A released parameter comes back **fixed** at its current value, never
-        free.  Withdrawing a declaration that something must not move is not a
-        decision to move it, and :meth:`set_vary` is where that decision is
-        spelled.
+        free, and the next plan may free it.  Withdrawing a declaration that
+        something must not move is not a decision to move it, and
+        ``set_vary(path, True)`` is where that decision is spelled; it lifts
+        the hold too.  This releases a hold ``set_vary(path, False)`` made as
+        well as one :meth:`hold` made, since the two are one register
+        (WP-2335).
 
         A DOF the table holds to fix a floating origin (``Phase.floating_origin``,
         WP-1912) is released by setting that field back to ``None``, recorded
@@ -9673,7 +9751,9 @@ def _hold_diagnostics(stage_results: list[StageResult],
                  f"{', '.join(repr(s) for s in stages)} and stayed fixed: "
                  f"{', '.join(where[:5])}{'…' if n > 5 else ''}."),
         where=where, value=float(n),
-        suggestion="Call unhold() on them first if you meant the plan to refine them.",
+        suggestion=("They were fixed with set_vary(..., False) or hold(); "
+                    "call unhold() on them first if you meant the plan to "
+                    "refine them."),
     )]
 
 

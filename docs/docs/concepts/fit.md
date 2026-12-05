@@ -60,16 +60,16 @@ The [plan presets](../reference/plans.md) page draws every stage of every preset
 To free something no preset frees, such as an occupancy, append a `Stage` to a preset's `RefinementPlan.stages` list.
 
 A plan sets the refine flags afresh.
-A flag you set by hand before the fit is replaced by the plan's.
-To keep a parameter fixed whatever the plan says, use `Refinement.hold`.
+A flag a model arrives with is replaced by the plan's.
+A parameter you fix with `Refinement.set_vary(path, False)` or `Refinement.hold` stays fixed whatever the plan says.
 
 :::{admonition} Coming from GSAS-II, TOPAS or FullProf
 :class: note
 
 In GSAS-II a refine flag stays as you set it, and in FullProf a codeword does.
 In TOPAS a parameter marked to refine refines from the first iteration.
-In rietx the plan decides which parameters refine in each stage, so `Refinement.set_vary` before a fit has no lasting effect.
-`Refinement.hold` keeps a parameter fixed through every stage, as a cleared refine flag does in GSAS-II.
+In rietx the plan decides which parameters refine in each stage, so a parameter you free with `Refinement.set_vary` refines only in the stages that name it.
+A parameter you fix with `Refinement.set_vary(path, False)` or `Refinement.hold` stays fixed through every stage, as a cleared refine flag does in GSAS-II.
 :::
 
 ## One stage

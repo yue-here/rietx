@@ -284,8 +284,10 @@ class ParameterRow(Base):
                     "changes no intensity, so one coordinate is held "
                     "(Phase.floating_origin); unhold() releases it")
         if self.held:
-            return ("held by this refinement: declared with hold(), so no "
-                    "stage's turn_on frees it until unhold()")
+            return ("held by this refinement: fixed with set_vary(..., False) "
+                    "or hold(), so no stage's turn_on frees it; "
+                    "set_vary(path, True) frees it, unhold() returns it to "
+                    "the plan")
         if self.needs_held_cell:
             return ("a free wavelength needs this pattern's cell held: "
                     "d = lambda/(2 sin theta) fixes only the product")

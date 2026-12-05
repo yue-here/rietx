@@ -1687,11 +1687,13 @@ ROWS: tuple[Row, ...] = (
     Row("HOLD_BLOCKED_PLAN", "code", tier='caller', ambiguity=1,
         response="info",
         responds="nothing: the held paths stayed where the caller held them",
-        evidence=("opt-in: Refinement.hold(), nothing held by default "
-                  "(StageResult.blocked_by_hold's row, caller); the package calls hold only "
-                  "at strategy/magnetic.py:1369, under solve_magnetic(tie_to_parent=True), "
-                  "default False; refine.py:4184 and sequential.py:1412 are docstrings "
-                  "(searched 2026-11-17); reports which turn_on glob met the caller's hold "
+        evidence=("opt-in: Refinement.hold() or Refinement.set_vary(..., False), which "
+                  "holds since WP-2335 (Yue, 2026-12-05); nothing held by default, and a "
+                  "model's own vary=False is no hold (StageResult.blocked_by_hold's row, "
+                  "caller); the package calls hold only at strategy/magnetic.py:1450, under "
+                  "solve_magnetic(tie_to_parent=True), default False, and its own pins go "
+                  "through Refinement._set_vary(declare=False), which holds nothing "
+                  "(searched 2026-12-05); reports which turn_on glob met the caller's hold "
                   "and moves no value")),
     Row("HUMP_TOO_NARROW", "code"),
     Row("INDEX_ABSTAINED", "code"),
@@ -3277,8 +3279,8 @@ ROWS: tuple[Row, ...] = (
                  "Ruled by Mike on PR #1916."),
         approved="2026-12-04"),
     Row("rietx.schemas.results.StageResult.blocked_by_hold", "action", tier="caller", ambiguity=1,
-        evidence=("opt-in: Refinement.hold(), nothing held by default; the caller's hold outranks a"
-                  " plan glob (WP-1435)")),
+        evidence=("opt-in: Refinement.hold() or Refinement.set_vary(..., False) (WP-2335), "
+                  "nothing held by default; the caller's hold outranks a plan glob (WP-1435)")),
     Row("rietx.schemas.results.StageResult.seeded", "action", tier=3, ambiguity=1,
         evidence=("the one shipped seed of a stage's own is _ROUGHNESS_STAGE's 0.3, recorded per "
                   "model; the runner also writes a row here itself, an FCJ axial ratio a stage "
@@ -8825,8 +8827,8 @@ ROWS: tuple[Row, ...] = (
         evidence=("arithmetic: names the skipped tree's line range, which is the whole of "
                   "what reading it needs, and the reader that loads it")),
     Row("HOLD_BLOCKED_PLAN.suggestion", "suggestion", tier='caller', ambiguity=1, value=1,
-        evidence=("opt-in, as its code: names unhold(), the verb that lifts the caller's "
-                  "hold")),
+        evidence=("opt-in, as its code: names the two verbs that declare the caller's hold "
+                  "and unhold(), the verb that returns it to the plan")),
     Row("HUMP_TOO_NARROW.suggestion", "suggestion", value=1),
     Row("INDEX_ABSTAINED.suggestion", "suggestion", value=1),
     Row("INDEX_BRAVAIS_AMBIGUOUS.suggestion", "suggestion", value=1),

@@ -1125,6 +1125,18 @@ def _schema_keeps(models: dict, row: Row) -> dict[str, float]:
     return {"value": kept.value, "min": kept.min, "max": kept.max}
 
 
+def _freeable(row) -> bool:
+    """Whether ``set_vary(path, True)`` frees this row (WP-2335).
+
+    A refinable row, or one whose binding reason is the caller's own hold,
+    which a free lifts: the reasons ``ParameterRow.held_because`` reports
+    ahead of a hold all bind, and the origin fix's hold is the table's.
+    """
+    return row.refinable or (
+        row.held and row.body is None and not row.carried_by and not row.locked
+        and row.tie is None and not row.mode_fixed and row.origin_axis is None)
+
+
 def _row_changes(parsed: ParsedDocument, rows: dict, models: dict, delta: Delta,
                  fail, orphaned: list[str] = ()) -> None:
     for row in parsed.rows:
@@ -1170,7 +1182,7 @@ def _row_changes(parsed: ParsedDocument, rows: dict, models: dict, delta: Delta,
             else:
                 delta.values[row.path] = value
         if row.vary != live.vary:
-            if row.vary and not live.refinable:
+            if row.vary and not _freeable(live):
                 fail(row.line, f"{row.path} cannot be freed: {live.held_because}",
                      row.path, row.text)
             else:
@@ -1193,7 +1205,7 @@ def _glob_row(row: Row, rows: dict, delta: Delta, fail) -> None:
     if not matched:
         fail(row.line, f"no parameter matches {row.path!r}", row.path, row.text)
         return
-    eligible = [path for path in matched if rows[path].refinable]
+    eligible = [path for path in matched if _freeable(rows[path])]
     if row.vary and not eligible:
         reasons = sorted({rows[path].held_because for path in matched})
         fail(row.line, f"{row.path!r} matches {len(matched)} parameter(s), none "
@@ -1275,8 +1287,9 @@ _ANNOTATION_REASONS = {
     "locked": "locked is structural (symmetry, or a representation that owns "
               "this channel)",
     "mode-fixed": "mode-fixed follows the intensity mode; change 'mode' instead",
-    "held": "held is a declaration you made with ref.hold(); ref.unhold() "
-            "takes it back, and until then no plan's glob frees it",
+    "held": "held is a declaration you made with ref.hold() or "
+            "ref.set_vary(..., False); until ref.unhold() or a free takes it "
+            "back, no plan's glob frees it",
     "esd": "an esd is a result of a fit, not an input to one",
 }
 

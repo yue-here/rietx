@@ -1,8 +1,8 @@
 # WP-2335 — A vary flag set before a fit says what the plan did with it
 
-Milestone: unscheduled · Status: 🔄 2026-12-05 — measured; the fix waits on the maintainer's pick
+Milestone: unscheduled · Status: 🔄 2026-12-05 — ruled D; built, in review
 Depends on: —
-Priority: P2 2026-12-05 — was P3: measured, the trap moves NAC's cell 9 esd with nothing fired; a decision waits
+Priority: P2 2026-12-05 — was P3: measured, the trap moves NAC's cell 9 esd with nothing fired
 
 ## Goal
 
@@ -35,13 +35,24 @@ patterns no longer needs `vary=False` at all. The single fit's verb is still the
 - [x] Bring the decision to the maintainer with the measurement, under his trigger "changes
       what a default does for every user", unless the measurement shows a fix that changes
       no default. Brought 2026-12-05: no fix changes no default (entry below).
-- [ ] Build the fix the maintainer picks, with a test that makes the misuse call on NAC.
+- [x] Build the fix the maintainer picks, with a test that makes the misuse call on NAC.
+      Option D (§ Rulings); `tests/test_params_surface.py`'s WP-2335 block.
 
 ## Acceptance
 
 ```sh
 .venv/bin/python -m pytest tests/test_params_surface.py
 ```
+
+## Rulings
+
+- **2026-12-05, Yue**, on the four options of the 2026-12-05 entry, verbatim: "2335: This
+  is important. Consider also what agents would expect when running this. You're absolutely
+  right that if something is fixed by a user, a human or a machine, they wouldn't expect it
+  to be later freed." Read as D — settled by Claude on his words; alternative C (refuse
+  before work). A parameter the caller fixes, a person through the GUI's untick or a script,
+  or an agent, stays fixed through any plan, as a cleared refine flag does in GSAS-II, a
+  codeword in FullProf and a `!` in TOPAS; a plan frees only what nobody fixed.
 
 ## Handover log
 

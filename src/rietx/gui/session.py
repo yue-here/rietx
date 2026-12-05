@@ -1245,8 +1245,9 @@ class GuiSession:
         refused with the rest of the Apply, never after it landed.
 
         **One PATCH is all or nothing.**  Each arm commits its own node, and
-        a later arm can refuse after an earlier one committed (a held literal
-        in ``vary``, a value outside the limits it arrived without), so the
+        a later arm can refuse after an earlier one committed (a literal in
+        ``vary`` a floating-origin fix holds, a value outside the limits it
+        arrived without), so the
         arms are first run on a history-free copy (:func:`rehearse`).  A
         refusal there names its arm's path and leaves the model, the head and
         the history as they were.
@@ -1936,7 +1937,10 @@ class GuiSession:
                     changed["freed"] = sorted(ref.set_vary(free, True))
                     node = ref._head_id
                 if fix:
-                    changed["fixed"] = sorted(ref.set_vary(fix, False))
+                    # a rebuilt path's model flag, not a person's fix, so
+                    # no hold: the next plan may free it (WP-2335)
+                    changed["fixed"] = sorted(
+                        ref._set_vary(fix, False, declare=False))
                     node = ref._head_id
             except ValueError as exc:  # a register verb's refusal, in its words
                 raise GuiError(str(exc), where=release + free + fix) from None

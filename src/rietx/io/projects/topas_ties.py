@@ -491,6 +491,12 @@ def apply_ties(refinement, constraints: TopasConstraints) -> list[str]:
     tied (a symmetry tie, say), one the table holds locked, one the
     caller holds (never freed over a hold), a path
     ``set_vary`` declined, and a tie the table refuses.
+
+    A name the file fixes with ``!`` is fixed with ``set_vary(path, False)``,
+    which holds it (WP-2335), so no later plan frees it: TOPAS refines no
+    ``!`` parameter anywhere in its run, and the ``!`` is a person's explicit
+    fix.  A name the file refines is freed and stays the plan's, as every
+    ``set_vary(path, True)`` is.
     """
     rows = {r.path: r for r in refinement.parameters()}
 
