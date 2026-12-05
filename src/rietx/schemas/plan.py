@@ -182,12 +182,12 @@ CLOSING_WINDOW_TOL = 1e-3
 MAGNETIC_WIDTH_NAMES: tuple[str, ...] = ("magnetic_lor_size", "magnetic_lor_strain")
 
 #: The magnetic width paths as a table spells them, bare and joint-scoped
-#: (``params.multi``'s ``hist.<h>.``), at index 0; a glob's literal indices are
+#: (a joint fit's ``pattern.<h>.``), at index 0; a glob's literal indices are
 #: read as 0 before it is matched against them (:func:`frees_magnetic_width`).
 _MAGNETIC_WIDTH_PROBES = tuple(f"{scope}phases.0.{name}"
-                               for scope in ("", "hist.0.")
+                               for scope in ("", "pattern.0.")
                                for name in MAGNETIC_WIDTH_NAMES)
-_LITERAL_INDEX = re.compile(r"(?<=phases\.)\d+|(?<=hist\.)\d+")
+_LITERAL_INDEX = re.compile(r"(?<=phases\.)\d+|(?<=pattern\.)\d+")
 
 
 def frees_magnetic_width(globs: Iterable[str]) -> bool:
@@ -195,7 +195,7 @@ def frees_magnetic_width(globs: Iterable[str]) -> bool:
 
     Read from the globs alone, as ``fnmatch`` reads them against the path
     shapes ``phases.<i>.magnetic_lor_size`` and ``…_strain``, bare or
-    ``hist.<h>.``-scoped, so a plan answers it before any table exists.  A
+    ``pattern.<h>.``-scoped, so a plan answers it before any table exists.  A
     catch-all such as ``phases.*`` counts, whether or not a phase carries the
     widths: the closing stage it then keeps costs time and moves no answer
     the wrong way.

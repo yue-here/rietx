@@ -70,7 +70,8 @@ def test_the_preset_keeps_the_closing_stage():
 @pytest.mark.parametrize("glob", [
     "phases.*.magnetic_lor_size", "phases.*.magnetic_lor_strain",
     "phases.1.magnetic_lor_size", "phases.*.magnetic_lor_*",
-    "hist.0.phases.0.magnetic_lor_strain", "phases.*"])
+    "pattern.0.phases.0.magnetic_lor_strain",
+    "pattern.*.phases.*.magnetic_lor_size", "pattern.1.*", "phases.*"])
 def test_any_glob_reaching_a_magnetic_width_keeps_it(glob):
     plan = rx.RefinementPlan(stages=[Stage("w", [glob])])
     assert frees_magnetic_width([glob])
