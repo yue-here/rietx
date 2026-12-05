@@ -78,7 +78,7 @@ from .engines import (
 from .fom import fom_panel_disagrees
 
 # Re-exported from its WP-1045 home beside ``volume_envelope`` itself: the
-# engines' search ceiling and this module's ``volume_unphysical`` flag apply
+# engines' search ceiling and this module's ``volume_too_large`` flag apply
 # the *same* slack, so a cell the search could reach is never flagged for
 # having been reached — the flag fires only when a caller widened
 # ``max_volume`` past the slack too.
@@ -264,15 +264,15 @@ def absence_excess(candidates: Sequence[CellCandidate]) -> None:
     read 0 whatever their count, so it cannot replace the cap.
     """
     screened = [c for c in candidates
-                if c.lebail is not None
-                and c.lebail.predicted_but_absent_density_in_window is not None]
+                if c.pawley is not None
+                and c.pawley.predicted_but_absent_density_in_window is not None]
     if not screened:
         return
-    d_min = min(c.lebail.predicted_but_absent_density_in_window for c in screened)
+    d_min = min(c.pawley.predicted_but_absent_density_in_window for c in screened)
     for c in screened:
-        c.lebail.predicted_but_absent_excess_in_window = float(
-            c.lebail.predicted_but_absent_uncancellable_in_window
-            - c.lebail.n_lines_screened_in_window * d_min)
+        c.pawley.predicted_but_absent_excess_in_window = float(
+            c.pawley.predicted_but_absent_uncancellable_in_window
+            - c.pawley.n_lines_screened_in_window * d_min)
 
 
 def _parent_key(check) -> tuple:
@@ -680,19 +680,19 @@ def caveats_for(cand: CellCandidate, *, engines_run: Sequence[str],
         # as the old abstention made it — capping, because a short list is not
         # evidence against the cell
         out.append("fom_panel_reduced")
-    if not validated or cand.lebail is None:
+    if not validated or cand.pawley is None:
         out.append("not_validated")
-    elif cand.lebail.status in ("failed", "diverged"):
+    elif cand.pawley.status in ("failed", "diverged"):
         out.append("validation_failed")
-    elif cand.lebail.predicted_but_absent_uncancellable_in_window is not None:
+    elif cand.pawley.predicted_but_absent_uncancellable_in_window is not None:
         # the line screen's count (C3): the uncancellable absences inside de
         # Wolff's window, which every truth measured reads at 0-2 and every
         # wrong cell at 7-79; capping, since a true cell's weak general
         # reflections below detection are absent for a reason that is not
         # the lattice's
-        if cand.lebail.predicted_but_absent_uncancellable_in_window:
+        if cand.pawley.predicted_but_absent_uncancellable_in_window:
             out.append("predicted_but_absent")
-    elif cand.lebail.predicted_but_absent:
+    elif cand.pawley.predicted_but_absent:
         # no peak list was supplied, so the fitted-background detector's count
         out.append("predicted_but_absent")
     # read on the intensity the cell explains (WP-1969, #933): a cell's own
@@ -721,10 +721,13 @@ def caveats_for(cand: CellCandidate, *, engines_run: Sequence[str],
     if cand.bravais is None or cand.bravais.ambiguous or \
             cand.bravais.methods_disagree:
         out.append("bravais_ambiguous")
-    if cand.volume < DEFAULT_MIN_VOLUME or (
-            volume_max is not None
-            and cand.volume > VOLUME_ENVELOPE_SLACK * volume_max):
-        out.append("volume_unphysical")
+    # two causes, two caveats (Yue's ruling of 2026-12-03, WP-2249): a cell
+    # too small to hold an atom, and one predicting many more lines than the
+    # pattern shows down to its N-th line's d-spacing
+    if cand.volume < DEFAULT_MIN_VOLUME:
+        out.append("volume_too_small")
+    if volume_max is not None and cand.volume > VOLUME_ENVELOPE_SLACK * volume_max:
+        out.append("volume_too_large")
     if any(c.verdict == "refuted" for c in cand.supercell_checks or []):
         out.append("supercell_refuted")
     return out

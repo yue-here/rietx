@@ -99,7 +99,7 @@ Every class is then screened at that cell, and the classes still differ only in 
 A held cell has to be good.
 With `refine_cell=False` a cell off by a few parts in 10⁴ leaves a tan θ position error that the shared fit's one shift cannot absorb, and a line the true class forbids then shows intensity at its position.
 On the IUCr round-robin SRM 676a corundum (`tests/data/qarr/corundum.prn`), the certified cell gives `R - c -` and the same cell scaled by 1.0012 gives `R - - -`, whose members exclude `R -3 c`.
-On the X-ray histogram of `tests/data/gsas2_pbso4.gpx` at a cell 0.06-0.18 % long, the cell-free fit brings each axis to within 0.014 % of GSAS-II's refined cell.
+On the X-ray pattern of `tests/data/gsas2_pbso4.gpx` at a cell 0.06-0.18 % long, the cell-free fit brings each axis to within 0.014 % of GSAS-II's refined cell.
 From an unseeded background it lands on the same cell to 3 parts in 10⁶.
 The screen abstains either way: `P c - a` leads the specimen's `P c - n` by ΔBIC 17, under the bar of 2·ln N + d that [When the screen answers](#when-the-screen-answers) sets, and the two differ at only two positions.
 
@@ -115,7 +115,7 @@ SRM 676a corundum at 1.02 times its certified cell reads 0.87, where the certifi
 The GSAS-II fluorapatite at 0.99 times its cell reads 0.85, where its own cell reads 0.11.
 In both the cell-free fit leaves the cell more than 1 % off.
 The gate is not proved to catch every such cell.
-Under the Le Bail pre-fit the screen ran before 1.14, the PbSO₄ X-ray histogram at 0.99 times its index cell was left 0.2 % short and read 0.26, under the bound.
+Under the Le Bail pre-fit the screen ran before 1.14, the PbSO₄ X-ray pattern at 0.99 times its index cell was left 0.2 % short and read 0.26, under the bound.
 The Pawley pre-fit brings that cell back to within 0.014 %, where it reads 0.12.
 
 `ExtinctionScreen.perfect_fit_rwp_net` is what `reference_rwp_net` would read for a fit that left only the counting noise: √(N/(N+S)), with N the fitted channels and S the weighted net Bragg power, since a background channel's net is that noise.
@@ -257,7 +257,7 @@ A class asserts absences, so intensity where it forbids one contradicts it; a cl
 A fit that raised refutes nothing, since a solver failure is no evidence about the absences.
 It leaves its class without a score (`screened` is `False`), and `EXTINCTION_SYMBOL_AMBIGUOUS` names the error.
 A testable position carrying intensity refutes a class whatever its ΔBIC.
-A single refuting position can still be an impurity line rather than a violated absence, so check it against the candidate's unmatched observed lines (`LeBailValidation.unmatched_observed_two_theta`) before dropping the class.
+A single refuting position can still be an impurity line rather than a violated absence, so check it against the candidate's unmatched observed lines (`PawleyValidation.unmatched_observed_two_theta`) before dropping the class.
 
 ## Declaring what the chemistry rules out
 

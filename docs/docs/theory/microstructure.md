@@ -183,8 +183,13 @@ for the size pair, which is the asymmetry of
 coefficient carries no $\lambda$, so `lor_strain` and `gauss_strain` are the
 same numbers of degrees on both arms. A size coefficient is
 $(180/\pi)K\lambda/L$, so on a `neutron_tof` histogram `lor_size` holds $K/L$
-in Å⁻¹ and `gauss_size` its square. A joint fit sharing one size between a
-bank and a scan would convert between the two units, as the multi-histogram
+in Å⁻¹ and `gauss_size` its square. The parameter's `unit` says which reading
+it holds: a bank fit stores `1/A` and `1/A^2`, and each arm refuses a non-zero
+size stored in the other's unit rather than read it as its own. A bank cannot
+convert a coefficient $x$ in degrees, since it has no wavelength and does not
+know the one $x$ was refined at; the refusal names $K/L = (\pi/180)\,x/\lambda$.
+A scan's refusal names the inverse at its own wavelength. A joint fit sharing one size between a
+bank and a scan would convert between the two units, as the joint
 fit already does across two wavelengths; that fit is not written for a bank
 yet. The apparent size is then
 
@@ -319,7 +324,7 @@ $\sigma^2(M) \ge 0$ for every $hkl$ is a cone coupling all fifteen coefficients,
 so it cannot be a box bound. The default bounded-LM driver carries it as a
 linear inequality, and the guard (`STEPHENS_STRAIN_NOT_POSITIVE`) falls silent
 with nothing left to report ({ref}`ch-estimation`). A joint fit holds each
-histogram's cone. Under `solver="trf"` the guard is the only
+pattern's cone. Under `solver="trf"` the guard is the only
 check, in a single fit and a joint one. The width law clamps a negative $\sigma^2(M)$ to zero
 width, so a fit outside the cone has leaned on the clamp. The reflections past
 it lost all strain width, and the solver can use that set as a free hinge. Read

@@ -2,7 +2,7 @@
 
 Milestone: series · Status: ⬜
 Depends on: 2300 (the declaration a preset bundles)
-Priority: P3 2026-11-22 — a feature the series milestone was opened for (P2), down a rung: waits on WP-2300's declaration and on the maintainer's naming of the preset
+Priority: P3 2026-12-04 — a feature the series milestone was opened for (P2), down a rung: WP-2300's declaration is built (PR #2032); waits on the maintainer's naming of the preset
 
 ## Goal
 
@@ -67,6 +67,20 @@ Its row is `caller` while no default path selects it.
 **Related.** WP-2300 (the declaration, hard dependency); WP-2081 (the measurements);
 WP-2015 (the declared geometry picks the single-fit plan); WP-1317 (the series view, in
 gui-overhaul).
+
+### Inherited
+
+- **2026-12-04, from WP-2300's close: the declaration exists, and a held value's own error
+  has no row (issue #1556 § 5).** `rx.Declaration(held=[...])` on `refine_sequential` holds
+  a path on every pattern and rung at the value the models carry, and
+  `SeriesEntry.held_values` records it (PR #2032). The preset this WP builds is the first
+  default-free route that holds the instrument across a series, so it is where the held
+  value's error reaches users. The reporter's synthetic LaB₆ ramp (7 patterns × 150
+  replicates, not rerun) put each cell esd about 2.4× too small and a series mean's about
+  5.5× too small with zero and profile held. Their candidate is a per-pattern score
+  statistic for each held parameter, a field with no threshold, which series rule 5 admits.
+  Nobody has ruled on it. Decide it with the preset's record, as a new output under DESIGN
+  Rule 4.
 
 ## Non-goals
 
