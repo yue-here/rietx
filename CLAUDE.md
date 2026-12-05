@@ -149,7 +149,7 @@ does not keep a parameter fixed**: a plan *replaces* the vary flags (WP-1208), s
 plan (Yue, 2026-12-05); a fix the *package* makes goes through `_set_vary(..., declare=False)`
 and binds none. `Refinement._user_holds` the authority, `RefinementState.holds` why a checkout restores it, and `Entry.held` read by
 `ParameterTable.set_vary` beside `locked` — **in the table, never at the call sites**.
-Precedence: locked/`mode_fixed` outrank a hold, a hold outranks a glob, and `held_because`
+Precedence: locked/`mode_fixed` outrank a hold, a hold outranks a *plan's* glob, and `held_because`
 reports them in that order. A blocked glob is **reported**, not silent
 (`StageResult.blocked_by_hold`, `HOLD_BLOCKED_PLAN`), keyed on the hold since most entries carry
 `vary` by default. For a new caller: `set_vary` **can refuse**, so read its return; and
