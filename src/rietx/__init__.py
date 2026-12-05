@@ -56,10 +56,9 @@ from .io.projects import (
 )
 from .io.readers import read_pattern, read_pdcif
 from .io.recipe import Recipe, RecipeError, read_recipe, write_recipe_tables
+from .joint import JointRefinement, refine_joint
 from .model.geometry import geometry_table
-from .multi import MultiHistogramRefinement, refine_multi
 from .optimize.cancel import CancelToken, RefinementCancelled
-from .params.multi import SharingMap
 from .project import Project
 
 # ``__version__`` is the universal python spelling of "what am I running", and
@@ -87,6 +86,7 @@ from .schemas import (
     RefinementResult,
     Structure,
 )
+from .schemas.declaration import Declaration
 from .schemas.fraction import FractionProfile, FractionProfilePoint
 from .schemas.history import HistoryNode, NodeAction, RefinementState
 from .schemas.indexing import (
@@ -95,7 +95,7 @@ from .schemas.indexing import (
     ExtinctionPrior,
     ExtinctionScreen,
     IndexingResult,
-    LeBailValidation,
+    PawleyValidation,
     PeakList,
 )
 from .schemas.interval import ParameterInterval, ParameterIntervalPoint
@@ -125,6 +125,7 @@ from .sequential import SequentialRefinement, refine_sequential
 from .strategy.magnetic import (
     MagneticSolution,
     MagneticTrial,
+    MomentMinimum,
     MomentRow,
     solve_magnetic,
 )
@@ -147,6 +148,7 @@ __all__ = [
     "CellCandidate",
     "CoordinateTable",
     "DataRef",
+    "Declaration",
     "DiagnosticsSummary",
     "FitReport",
     "FractionProfile",
@@ -159,16 +161,17 @@ __all__ = [
     "ExtinctionPrior",
     "ExtinctionScreen",
     "IndexingResult",
-    "MultiHistogramRefinement",
+    "JointRefinement",
     "NoPhasesError",
     "NodeAction",
     "PLAN_INFO",
     "PLAN_PRESETS",
-    "LeBailValidation",
+    "PawleyValidation",
     "MagneticOnset",
     "MagneticTrajectory",
     "MagneticSolution",
     "MagneticTrial",
+    "MomentMinimum",
     "MomentRow",
     "Parameter",
     "ParameterCandidate",
@@ -206,7 +209,6 @@ __all__ = [
     "SequentialRefinement",
     "SeriesEntry",
     "SeriesResult",
-    "SharingMap",
     "Stage",
     "StageSpec",
     "Structure",
@@ -244,7 +246,7 @@ __all__ = [
     "reflection_table",
     "refine",
     "refine_sequential",
-    "refine_multi",
+    "refine_joint",
     "replay",
     "save_instrument_profile",
     "solve_magnetic",
@@ -307,6 +309,16 @@ _TOP_LEVEL_HINTS: dict[str, str] = {
     "agent": ("removed in v1.3 — call rietx.refine() or Refinement.fit() and "
               "dump the answer with result.model_dump(mode='json'); the "
               "envelope's ok:false is now a raised ValueError/RuntimeError"),
+    # the joint call's names before v1.14 (WP-2305); the old module is
+    # src/rietx/multi.py, which raises on import with the same pointer
+    "refine_multi": "renamed in v1.14: call rietx.refine_joint",
+    "MultiHistogramRefinement": "renamed in v1.14: use rietx.JointRefinement",
+    "multi": "renamed in v1.14: the module is rietx.joint",
+    # the joint call's sharing argument before v1.14 (WP-2300)
+    "SharingMap": ("replaced in v1.14 by rietx.Declaration(per_pattern=[...], "
+                   "shared=[...]), passed as declare="),
+    # the indexer's cell check, named for the Pawley fit it runs (WP-2062)
+    "LeBailValidation": "renamed in v1.14: use rietx.PawleyValidation",
 }
 
 

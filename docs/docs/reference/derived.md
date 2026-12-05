@@ -4,7 +4,7 @@ This page gives the quantities a fit computes from its refined parameters: inter
 
 All three are fields of the `RefinementResult` a fit returns.
 [The refinement result](result.md) gives the rest of the result.
-Each esd is propagated through the parameter covariance, as [Esds of derived quantities](../theory/estimation.md#esds-of-derived-quantities) derives in equation {eq}`est-derived`.
+Each esd is propagated through the parameter covariance, as [Esds of derived quantities](../theory/esds.md#esds-of-derived-quantities) derives in equation {eq}`est-derived`.
 [About correlations and esds](../concepts/correlations.md#derived-quantities) explains why the whole covariance matters.
 
 ## Bonding geometry
@@ -263,8 +263,8 @@ The two are read separately and compared through `PhaseMicrostructure.size_agree
 ### Size in a joint fit
 
 A joint fit shares the crystallite size and not the degrees it is read in.
-In a multi-histogram fit `MultiHistogramRefinement` normalises the size coefficients by wavelength.
+In a joint fit `JointRefinement` normalises the size coefficients by wavelength.
 A Lorentzian size coefficient goes as λ and a Gaussian one as λ², while a strain coefficient does not depend on λ.
-The shared column is the coefficient at the first histogram's wavelength, and each histogram's own structure copy carries the value it needs.
+The shared column is the coefficient at the first pattern's wavelength, and each pattern's own structure copy carries the value it needs.
 So the crystallite behind them is a single number, and the [`SIZE_NORMALISED_ACROSS_WAVELENGTHS`](diagnostics-series.md#size_normalised_across_wavelengths) diagnostic says so.
-Read a shared `phases.*.lor_size` as histogram 0's coefficient, never as the number your second pattern shows.
+Read a shared `phases.*.lor_size` as pattern 0's coefficient, never as the number your second pattern shows.
