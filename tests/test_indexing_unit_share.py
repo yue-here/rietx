@@ -235,18 +235,44 @@ def test_1374_cases_monoclinic_all_systems_finds_the_cell(monkeypatch):
     x86_64 (i9-14900K, Python 3.12, one pinned core, 2026-11-23).  The
     monoclinic unit alone, on the same list, under a CPU budget: on the Mac
     dichotomy and svd each found the cell at 2 s; on Linux svd found it at
-    1 s and dichotomy between 1 and 2 s.  Against the unit's 10 s share that
-    is a margin of 5 or more on both machines.  A core twice as slow still
-    has about 2.5.  The whole row took 31.8-33.5 s of wall clock against its
-    30 s ceiling on Linux (31.2 s on the Mac): it always spends the ceiling,
-    so that figure is not a margin."""
+    1 s and dichotomy between 1 and 2 s.  The whole row took 31.8-33.5 s of
+    wall clock against its 30 s ceiling on Linux (31.2 s on the Mac): it
+    always spends the ceiling, so that figure is not a margin.
+
+    **The ceiling, not the share, is what bounds the monoclinic units**, as
+    they run last but one: the five systems before them spent 17.9-18.9 s of
+    the 30 s on the Mac (2026-12-05).  With the CPU clock scaled to imitate a
+    slower core the row passed to 2.5 times and found nothing at 3 times.  The nightly's runners without AVX-512 failed this row three runs
+    in three, and those with it passed seven in seven.  So the found-claim is
+    read only where the ceiling left the monoclinic system a whole share, by
+    the result's own unit clocks (``_skip_unless_finished``'s reading in
+    ``test_acceptance_indexing``).  What the share does on any core stays
+    asserted: no unit holds half the ceiling, where #1374's svd unit held all
+    of it."""
     from tests.test_indexing_engines import CASES, assert_same_lattice, spec_for
 
     _cpu_clock(monkeypatch)
     peaks, cell = synthetic_peaks("monoclinic")
+    ceiling = 30.0
     spec = spec_for("monoclinic", systems=tuple(SYSTEM_ORDER),
-                    budget_seconds=30.0, total_budget_seconds=30.0)
+                    budget_seconds=ceiling, total_budget_seconds=ceiling)
     res = index_pattern(peaks, spec=spec, preset="full", validate=False)
+    # each unit's clock, svd's retry counted in its unit (it shares the budget)
+    units: dict[tuple[str, str], float] = {}
+    for key, seconds in res.engine_stats.items():
+        parts = key.split(".")
+        if parts[-1] == "seconds" and parts[1] in SYSTEM_ORDER:
+            unit = (parts[0], parts[1])
+            units[unit] = units.get(unit, 0.0) + seconds
+    assert units and max(units.values()) < ceiling / 2, units
+    share = unit_share_seconds(ceiling, len(res.engines_run))
+    before = sum(s for (_e, system), s in units.items()
+                 if SYSTEM_ORDER.index(system)
+                 < SYSTEM_ORDER.index("monoclinic"))
+    if ceiling - before < share:
+        pytest.skip(f"the systems before monoclinic spent {before:.1f} s of "
+                    f"the {ceiling:.0f} s ceiling, leaving less than one "
+                    f"{share:.0f} s share, so the row reads this core's speed")
     mono = [c for c in res.candidates if c.system == "monoclinic"]
     assert mono, [(c.system, c.cell) for c in res.candidates]
     assert_same_lattice(mono[0].cell, CASES["monoclinic"][1])
