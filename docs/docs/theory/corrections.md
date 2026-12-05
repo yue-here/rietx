@@ -450,7 +450,13 @@ E(hkl) \;=\; E_B \sin^2\theta + E_L \cos^2\theta,
 
 x \;=\; \mathrm{ext} \cdot |F|^2 \cdot \left(\frac{\lambda}{V}\right)^2
 \cdot X_{\mathrm{pol}},
-\qquad X_{\mathrm{pol}} = 0.079411\cdot\frac{1 + \cos^2 2\theta}{2},
+```
+
+```{math}
+:label: corr-sabine-xpol
+
+X_{\mathrm{pol}} = 0.079411\cdot\frac{1 + \cos^2 2\theta}{2}\ \text{(X-ray)},
+\qquad X_{\mathrm{pol}} = 0.01\ \text{(neutron)},
 ```
 
 {source}`rietx.model.extinction.sabine_extinction`
@@ -478,9 +484,20 @@ for $x \le 1$ and an asymptote above. The closed form is derived from their
 stated construction and is printed in neither. It is continuous, with
 $E_L(1) = 0.67367$, where the printed pair steps by 2.2 % at $x = 1$ and
 GSAS-II's six-term series and two-term asymptote step by 3.6 %.
-$\mathrm{ext}$ is the squared mosaic-block size $D^2$ in µm². The constant
-0.079411 is $r_e^2$ in Å² times $10^8$ Å² per µm², to four figures, so $x$ is dimensionless
-with λ in Å and V in Å³.
+$\mathrm{ext}$ is the squared mosaic-block size $D^2$ in µm², for either
+radiation. Sabine's variable is $x = (K N_c \lambda F D)^2$, with $N_c = 1/V$
+cells per unit volume and $F$ the structure factor per cell as a length
+{cite}`sabine1988,sabine1988b`; the papers work in neutron units throughout.
+$X_{\mathrm{pol}}$ converts rietx's $|F|^2$ to that length with λ in Å and V in
+Å³. A neutron $|F|$ is in fm, from the scattering lengths {cite}`sears1992`, so
+$X_{\mathrm{pol}} = (10^{-5}\,\text{Å})^2 \cdot 10^8$ Å² per µm² $= 0.01$, and
+an unpolarised neutron beam has no polarisation factor. An X-ray $|F|$ is in
+electrons, each scattering with amplitude $r_e K$: 0.079411 is $r_e^2$ in Å²
+times $10^8$ Å² per µm², to four figures, and $(1 + \cos^2 2\theta)/2$ is $K^2$
+averaged over an unpolarised beam. So one $D$ gives one $x$ for an X-ray and
+a neutron phase of equal scattering-length density. Until 1.14 rietx applied
+the X-ray prefactor to neutron data too, which made a neutron $x$
+$7.94\cdot(1 + \cos^2 2\theta)/2$ times Sabine's.
 $\mathrm{ext} = 0$ gives $E \equiv \sin^2\theta + \cos^2\theta = 1$ exactly.
 
 ```{warning}
@@ -503,6 +520,8 @@ flight-time bank: this is the one λ-dependent correction that needed no new
 physics at all. λ enters only through $(\lambda/V)^2$, so the same function
 takes an array of per-reflection wavelengths where the constant-wavelength
 model passes one scalar per emission line, and $2\theta$ is the bank's, fixed.
+A bank is always neutron, so $X_{\mathrm{pol}}$ is the neutron 0.01 of
+{eq}`corr-sabine-xpol`, with no polarisation factor.
 
 What changes is that the correction now has a *trend across the histogram*
 where a scan sees one wavelength. $x \propto |F|^2\lambda^2$, so at fixed
@@ -513,20 +532,13 @@ multiplies beside it. On a fixed-angle bank long λ means long $d$, so
 extinction takes intensity out of the same end absorption does and the opposite
 end the Debye-Waller factor does.
 
-Measured on a synthetic Si bank generated with $\mathrm{ext} = 100$ ($E$ from
-0.60 to 1.00 across the window) and refined both ways: with the coefficient
-free, $R_{wp} = 0.0021$, $\mathrm{ext} = 99.8(1)$ and $B_{\text{iso}} =
-0.4989(5)$ against a generating 0.5; with it held at zero, $R_{wp} = 0.0951$
-and $B_{\text{iso}} = -0.164(28)$, negative, which is the classic signature
-this section opens with.
-
-```{note}
-$\mathrm{ext}$ is four orders larger on a neutron phase than the 0.004-2 a
-constant-wavelength X-ray fit uses, and that is a **unit** statement: $x$
-carries $|F|^2$, which is in fm² for a neutron and electrons² for an X-ray.
-Compare an extinction coefficient only against another fit of the same
-radiation.
-```
+Measured on a synthetic Si bank at $2\theta = 90°$ generated with
+$\mathrm{ext} = 400$, a 20 µm block ($E$ from 0.59 to 1.00 across the window),
+and refined both ways: with the coefficient free, $R_{wp} = 0.0021$,
+$\mathrm{ext} = 399.3(4)$ and $B_{\text{iso}} = 0.4989(5)$ against a
+generating 0.5; with it held at zero, $R_{wp} = 0.0955$ and
+$B_{\text{iso}} = -0.166(28)$, negative, which is the classic signature this
+section opens with.
 
 ## Preferred orientation (March-Dollase)
 
@@ -644,6 +656,50 @@ the atomic weight: the IUPAC standard weight for an element, and for a nuclide
 within 0.26 % of the nuclide's mass above A = 4. These are fractions of the modelled
 crystalline content, so they still sum to 1 when an amorphous fraction is
 present.
+
+A phase that indexes but has no structure has no $ZM$ to sum. PONKCS
+{cite}`scarlett2006` holds its extracted intensities as an $\lvert F\rvert^2$
+table, scales them as one entity, and calibrates the missing cell mass on one
+mixture of weighed amounts $W_\alpha$ of the unknown and $W_s$ of a standard of
+known structure. Eq. {eq}`corr-qpa` for the pair, solved for the unknown's cell
+mass with $V_\alpha$ from its refined cell, is
+
+```{math}
+:label: corr-ponkcs
+
+(Z M)_\alpha \;=\; \frac{W_\alpha}{W_s}\cdot\frac{S_s}{S_\alpha}\cdot
+\frac{(Z M V)_s}{V_\alpha},
+```
+
+{source}`rietx.optimize.qpa.calibrated_cell_mass`
+
+the paper's equation 9. The table is the extracting fit's per-reflection intensity
+divided by the phase's scale and by $m L$ on the primary line, so the held phase
+enters {eq}`fm-pawley-mixed` as a phase of $\mathcal R$ whose
+$\lvert F_k\rvert^2$ is the table. The constant is on the table's scale and
+has no physical meaning. Its esd is propagated through the calibration fit's
+covariance of both scales, both cells and the standard's occupancies. In any
+other mixture the phase then takes its place in {eq}`corr-qpa` with
+$(ZMV)_\alpha = (ZM)_\alpha V_\alpha$.
+
+A fraction's esd from the scales is conditional on the constant, which every
+mixture measured with it shares. The constant's own esd reaches each fraction
+through the sum in {eq}`corr-qpa`. Writing $c_\alpha = (ZM)_\alpha$ and
+$r_\alpha = \sigma(c_\alpha)/c_\alpha$, the share it gives phase $p$ is
+
+```{math}
+:label: corr-ponkcs-share
+
+\sigma_c(W_p) \;=\; \Bigl[\sum_\alpha \bigl(W_\alpha\,(\delta_{p\alpha} - W_p)\,
+r_\alpha\bigr)^2\Bigr]^{1/2},
+```
+
+{source}`rietx.optimize.qpa.calibration_shares`
+
+from $\partial W_p/\partial c_\alpha = (W_\alpha/c_\alpha)(\delta_{p\alpha} - W_p)$,
+with constants from separate calibration fits independent. Two phases calibrated
+in one fit share its esds, so for them the sum is an approximation. It is reported
+beside the scales' esd and is not added to it.
 
 When phases differ in absorption, coarse particles of an absorbing phase shadow
 their own interiors. That is the Brindley microabsorption effect

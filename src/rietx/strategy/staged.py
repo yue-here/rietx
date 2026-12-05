@@ -190,7 +190,7 @@ class Stage:
     #: stay inside its frozen window wherever the stage's start error puts
     #: it.  The default slack covers ordinary refinement (a cold zero error
     #: is ~0.1°); a fit that *tests a hypothesis it must not walk toward* —
-    #: the indexing Le Bail validation, whose candidate may be metrically
+    #: the indexing Pawley validation, whose candidate may be metrically
     #: wrong by design — declares the capture range its verdict needs
     #: (``indexing.workflow.VALIDATION_SLACK_BOUNDS_DEG``).  ``None`` = the
     #: default; frozen at stage compile like every other discrete choice.
@@ -284,6 +284,14 @@ _ROUGHNESS_STAGE = (
 #: fractions swapped) and higher under TRF (1.476 against 1.156).  The
 #: measurements disagree, so the fixed seed stands.
 STRAIN_SEED_PPM = 1000.0
+
+#: The specimen's own broadening, freed in one stage by the two presets that
+#: hold the instrument's widths (``lab_sample_refine``,
+#: ``series_sample_refine``).  The Stephens block is freed here and not after,
+#: for the reason ``lab_sample_refine`` states beside its use.
+_SAMPLE_PROFILE_GLOBS = ["phases.*.lor_size", "phases.*.lor_strain",
+                         "phases.*.gauss_size", "phases.*.gauss_strain",
+                         "phases.*.microstrain.dof.*"]
 
 
 #: Additive background peaks (:class:`~rietx.schemas.instrument.HumpComponent`)
@@ -462,7 +470,7 @@ class RefinementPlan:
     #: where the stage found it and held, with one more solve.  The default cell
     #: window (``params.vector.cell_window``) is applied to the same phases.
     #: Read by ``Refinement._run_stage`` through ``fit``,
-    #: ``MultiHistogramRefinement.fit`` and a series, each through
+    #: ``JointRefinement.fit`` and a series, each through
     #: :func:`~rietx.schemas.plan.check_phase_support_sigma`.  ``None`` switches
     #: all of that off: no stage holds, releases or restores a phase for
     #: support, and no cell is windowed.  ``PHASE_UNCONSTRAINED`` still reports
@@ -585,7 +593,7 @@ class RefinementPlan:
         """The tolerance each stage runs at, in order — the one authority.
 
         Both runners ask this rather than reading ``stage.ftol``
-        (``Refinement._run_stage`` through ``fit``, ``MultiHistogramRefinement.fit``),
+        (``Refinement._run_stage`` through ``fit``, ``JointRefinement.fit``),
         because the answer needs a fact no stage has: **whether it is the
         last**.  A plan is the only object that knows, so the rule lives here
         and is applied once per fit instead of restated per call site.
@@ -857,12 +865,62 @@ class RefinementPlan:
             # is the worst possible starting point.  The glob matches only
             # phases that declared a block, and the seed puts an all-zero one
             # on the isotropic ray (Λ ∝ √Σ has unbounded slope at Σ = 0).
-            Stage("sample_profile", ["phases.*.lor_size", "phases.*.lor_strain",
-                                     "phases.*.gauss_size", "phases.*.gauss_strain",
-                                     "phases.*.microstrain.dof.*"],
+            Stage("sample_profile", list(_SAMPLE_PROFILE_GLOBS),
                   strain_seed=STRAIN_SEED_PPM),
             Stage("biso", list(_DISPLACEMENT_GLOBS)),
             *_ROUGHNESS_STAGE,
+        ])
+
+    @classmethod
+    def series_sample_refine(cls) -> "RefinementPlan":
+        """The typical temperature series: each pattern's specimen refined
+        against an instrument **calibrated once and held** (WP-2301; the
+        name is the maintainer's, 2026-12-05).
+
+        It frees the scale and background, the specimen displacement, the
+        cell, then the specimen's own broadening (``lab_sample_refine``'s
+        ``disp`` and ``sample_profile`` stages).  It frees no other
+        ``instrument.`` path: not the zero shift, the five profile terms, the
+        axial ratios or the emission-line weights.  A path no stage frees
+        keeps the value the caller's models carry on every pattern of a
+        series and on every rung of its ladder (series rule 6), so the
+        instrument stays where the calibration put it.
+
+        The displacement is freed because it is a property of the mount, not
+        the instrument (``lab_sample_refine``'s reason): a calibration on a
+        standard measured the standard's mount, and a heating stage moves the
+        specimen's height with temperature.  On a capillary the glob matches
+        nothing, since the capillary geometry locks it.  No displacement
+        parameter (Biso) and no roughness stage: the series default frees no
+        structural parameter either, so the preset differs from it only in
+        which widths belong to the instrument.  A caller who wants Biso per
+        pattern writes a plan with that stage.
+
+        The practice it follows: each program surveyed calibrates the setup
+        and keeps a fixed parameter fixed across a series
+        (``docs/practice.md`` § Sequential refinement).  The widths stay
+        free because a change in the specimen with temperature (a growing
+        strain, a small distortion first seen as broadening) needs somewhere
+        to go: on WP-2081's CuCr₂O₄ ramp, routes holding every width moved
+        the transition, and routes freeing the sample widths did not
+        (development data, so evidence against a route and never proof of
+        one).
+
+        A preset the caller chooses, never a default: whether the setup
+        held still through the experiment is a fact outside the pattern
+        (series rule 4).  The esds it reports are conditional on the held
+        instrument, as every fit's are on what it holds.
+
+        Its likeliest misuse is ``declare="series_sample_refine"``, since
+        series rule 4 calls a preset a bundle of declarations: the series and
+        joint calls refuse it and name ``plan=``.  An uncalibrated instrument
+        passed in is held all the same, so calibrate first."""
+        return cls(stages=[
+            Stage("scale_bkg", ["phases.*.scale", "instrument.background.*"]),
+            Stage("disp", ["instrument.geometry.sample_displacement"]),
+            Stage("cell", ["phases.*.cell.*"]),
+            Stage("sample_profile", list(_SAMPLE_PROFILE_GLOBS),
+                  strain_seed=STRAIN_SEED_PPM),
         ])
 
     @classmethod
@@ -973,6 +1031,7 @@ PLAN_PRESETS = {
         "lab_bragg_brentano": RefinementPlan.lab_bragg_brentano,
         "lab_calibrate": RefinementPlan.lab_calibrate,
         "lab_sample_refine": RefinementPlan.lab_sample_refine,
+        "series_sample_refine": RefinementPlan.series_sample_refine,
         "profile_only": RefinementPlan.profile_only,
         "pawley_default": RefinementPlan.pawley_default,
         "magnetic_width": RefinementPlan.magnetic_width,
@@ -1143,6 +1202,26 @@ PLAN_INFO: dict[str, PlanInfo] = {
             "only plan whose size and strain values mean what they say, "
             "because an uncalibrated fit absorbs the instrument into them."),
     ),
+    "series_sample_refine": PlanInfo(
+        title="Series: refine each specimen",
+        description=(
+            "The typical temperature series. The instrument stays where its "
+            "calibration put it on every pattern: the zero shift, the five "
+            "profile terms, the axial ratios and the emission-line weights. "
+            "Each pattern refines its scale and background, the specimen "
+            "displacement on a flat plate, then its lattice parameters, then "
+            "the specimen's own broadening (size and strain, isotropic or "
+            "Stephens-anisotropic)."),
+        modes=("rietveld", "lebail", "pawley"),
+        when_to_use=(
+            "A series measured on an unchanged instrument, such as a "
+            "temperature ramp. Calibrate the "
+            "instrument first, on a standard with `lab_calibrate` or on chosen "
+            "patterns of the series, and pass the calibrated instrument to "
+            "`refine_sequential`. The widths stay free so that a change in the "
+            "specimen has somewhere to go. The esds are conditional on the "
+            "held instrument."),
+    ),
     "profile_only": PlanInfo(
         title="Cell + profile, no structure",
         description=(
@@ -1161,9 +1240,9 @@ PLAN_INFO: dict[str, PlanInfo] = {
         title="Pawley whole-pattern",
         description=(
             "The same order as the Le Bail plan. The per-hkl intensities "
-            "refine inside the least squares, so they carry esds. An "
-            "equal-split restraint conditions overlapped groups. The plan "
-            "flags them instead of splitting them with false confidence."),
+            "refine inside the least squares, so they carry esds. No "
+            "restraint splits an overlapped group: the plan flags it, and "
+            "its members' esds say the data cannot split it."),
         modes=("pawley",),
         when_to_use=(
             "Intensities that need uncertainties, for structure solution or a "
@@ -1660,7 +1739,7 @@ def check_hump_width(table, model) -> list[GuardFinding]:
     skipped rather than passed.  The instrument model being unphysical at that
     angle is a separate, more fundamental defect and not this guard's to name.
 
-    Under the LM driver a single-histogram fit holds Γ_G² ≥ ``_MIN_GAMMA_G2``
+    Under the LM driver a single-pattern fit holds Γ_G² ≥ ``_MIN_GAMMA_G2``
     at every reflection, so Γ_G ≥ 1e-4° there (WP-1938 D7,
     ``optimize.least_squares.gaussian_width_inequalities``).  This guard's
     floor of 10·√ε, 1e-3°, sits a decade above that, and the inequality also
@@ -1748,7 +1827,7 @@ def check_stephens_positive(table, model) -> list[GuardFinding]:
     driver carries it as a linear inequality (``optimize/lm.py``), and then
     this guard falls silent because there is nothing left to report.  It is
     the only check under ``solver="trf"``.  A joint fit's LM step holds one
-    cone per histogram (``_joint_positivity_inequalities``, WP-2239).
+    cone per pattern (``_joint_positivity_inequalities``, WP-2239).
 
     Zero is *inside* the physical set, and the test is one-sided for that
     reason: an all-zero block is the exact no-broadening identity, and a
@@ -2248,8 +2327,8 @@ def check_resolution_positive(table, model) -> list[GuardFinding]:
     over zero does not make U, V, W quotable.  Read a firing as "this
     resolution function is not quotable", never as a verdict on the sample.
 
-    This is TRF's guard.  The LM driver, on a single histogram and on each
-    histogram of a joint fit, also holds the **total** Γ_G², each phase's
+    This is TRF's guard.  The LM driver, on a single pattern and on each
+    pattern of a joint fit, also holds the **total** Γ_G², each phase's
     Gaussian size and strain included, and a width peak equation's term where
     that term is exact (WP-2153), at or above ``caglioti._MIN_GAMMA_G2`` at every
     reflection, as a linear inequality (WP-1938 D7,
@@ -2381,7 +2460,7 @@ def bound_findings(bounds, free: list[str], theta, *,
     and ``FLOOR_HIT`` diagnostics built from these findings, and
     :attr:`~rietx.schemas.results.RefinedParameter.at_bound`, which is the same
     list projected onto the result rows (WP-1076).  Before that WP the loop was
-    written out twice — here and in ``multi.py`` — which is a duplicate a joint
+    written out twice — here and in ``joint.py`` — which is a duplicate a joint
     refinement would have had to keep in step by hand.
 
     Only *free* paths are testable.  A tied path is not in ``theta`` and is
@@ -2517,7 +2596,7 @@ def bound_findings(bounds, free: list[str], theta, *,
 def pressed_tied_paths(truncated_by) -> set[str]:
     """The tied entries whose bound rows shaped a step, read off the labels
     :func:`~rietx.optimize.least_squares.tied_bound_inequalities` writes
-    (``"<path> bounds"``, a joint fit's ``"hist.<h> <path> bounds"`` and
+    (``"<path> bounds"``, a joint fit's ``"pattern.<h> <path> bounds"`` and
     ``"parametric equation '<name>' (<target> bounds)"``).  A label of any
     other block (the Stephens cone, the width floors) names no tied entry."""
     out: set[str] = set()
@@ -2525,7 +2604,7 @@ def pressed_tied_paths(truncated_by) -> set[str]:
         if not n:
             continue
         m = (re.search(r"\((\S+) bounds\)$", label)
-             or re.fullmatch(r"(?:hist\.\d+ )?(\S+) bounds", label))
+             or re.fullmatch(r"(?:pattern\.\d+ )?(\S+) bounds", label))
         if m:
             out.add(m.group(1))
     return out
@@ -2557,7 +2636,7 @@ def tied_bound_findings(table, pressed: set[str], esd: dict[str, float], *,
 
     ``esd`` is :meth:`~rietx.params.vector.ParameterTable.stderr_physical`'s
     map for this table.  ``scope`` prefixes each finding's path, as a joint
-    fit spells a per-histogram row (``"hist.1."``); a joint caller passes
+    fit spells a per-pattern row (``"pattern.1."``); a joint caller passes
     ``""`` for a shared entry.
     """
     import math
@@ -2776,7 +2855,7 @@ def check_guards(table, outcome, threshold: float,
         report.at_bounds += tied_bound_findings(
             table, pressed,
             # the result's own esds, a tie the data determine included
-            # (WP-2230), as the joint fit's per-histogram build reads them
+            # (WP-2230), as the joint fit's per-pattern build reads them
             table.stderr_physical(
                 outcome.theta, sd_internal, outcome.correlation,
                 discarded=getattr(outcome, "discarded_subspace", None)))
