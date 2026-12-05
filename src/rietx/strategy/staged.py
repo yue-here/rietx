@@ -272,6 +272,14 @@ _ROUGHNESS_STAGE = (
 #: measurements disagree, so the fixed seed stands.
 STRAIN_SEED_PPM = 1000.0
 
+#: The specimen's own broadening, freed in one stage by the two presets that
+#: hold the instrument's widths (``lab_sample_refine``,
+#: ``series_sample_refine``).  The Stephens block is freed here and not after,
+#: for the reason ``lab_sample_refine`` states beside its use.
+_SAMPLE_PROFILE_GLOBS = ["phases.*.lor_size", "phases.*.lor_strain",
+                         "phases.*.gauss_size", "phases.*.gauss_strain",
+                         "phases.*.microstrain.dof.*"]
+
 
 #: Additive background peaks (:class:`~rietx.schemas.instrument.HumpComponent`)
 #: are freed **after the profile and before the structure**, in
@@ -844,12 +852,62 @@ class RefinementPlan:
             # is the worst possible starting point.  The glob matches only
             # phases that declared a block, and the seed puts an all-zero one
             # on the isotropic ray (Λ ∝ √Σ has unbounded slope at Σ = 0).
-            Stage("sample_profile", ["phases.*.lor_size", "phases.*.lor_strain",
-                                     "phases.*.gauss_size", "phases.*.gauss_strain",
-                                     "phases.*.microstrain.dof.*"],
+            Stage("sample_profile", list(_SAMPLE_PROFILE_GLOBS),
                   strain_seed=STRAIN_SEED_PPM),
             Stage("biso", list(_DISPLACEMENT_GLOBS)),
             *_ROUGHNESS_STAGE,
+        ])
+
+    @classmethod
+    def series_sample_refine(cls) -> "RefinementPlan":
+        """The typical temperature series: each pattern's specimen refined
+        against an instrument **calibrated once and held** (WP-2301; the
+        name is the maintainer's, 2026-12-05).
+
+        It frees the scale and background, the specimen displacement, the
+        cell, then the specimen's own broadening (``lab_sample_refine``'s
+        ``disp`` and ``sample_profile`` stages).  It frees no other
+        ``instrument.`` path: not the zero shift, the five profile terms, the
+        axial ratios or the emission-line weights.  A path no stage frees
+        keeps the value the caller's models carry on every pattern of a
+        series and on every rung of its ladder (series rule 6), so the
+        instrument stays where the calibration put it.
+
+        The displacement is freed because it is a property of the mount, not
+        the instrument (``lab_sample_refine``'s reason): a calibration on a
+        standard measured the standard's mount, and a heating stage moves the
+        specimen's height with temperature.  On a capillary the glob matches
+        nothing, since the capillary geometry locks it.  No displacement
+        parameter (Biso) and no roughness stage: the series default frees no
+        structural parameter either, so the preset differs from it only in
+        which widths belong to the instrument.  A caller who wants Biso per
+        pattern writes a plan with that stage.
+
+        The practice it follows: each program surveyed calibrates the setup
+        and keeps a fixed parameter fixed across a series
+        (``docs/practice.md`` § Sequential refinement).  The widths stay
+        free because a change in the specimen with temperature (a growing
+        strain, a small distortion first seen as broadening) needs somewhere
+        to go: on WP-2081's CuCr₂O₄ ramp, routes holding every width moved
+        the transition, and routes freeing the sample widths did not
+        (development data, so evidence against a route and never proof of
+        one).
+
+        A preset the caller chooses, never a default: whether the setup
+        held still through the experiment is a fact outside the pattern
+        (series rule 4).  The esds it reports are conditional on the held
+        instrument, as every fit's are on what it holds.
+
+        Its likeliest misuse is ``declare="series_sample_refine"``, since
+        series rule 4 calls a preset a bundle of declarations: the series and
+        joint calls refuse it and name ``plan=``.  An uncalibrated instrument
+        passed in is held all the same, so calibrate first."""
+        return cls(stages=[
+            Stage("scale_bkg", ["phases.*.scale", "instrument.background.*"]),
+            Stage("disp", ["instrument.geometry.sample_displacement"]),
+            Stage("cell", ["phases.*.cell.*"]),
+            Stage("sample_profile", list(_SAMPLE_PROFILE_GLOBS),
+                  strain_seed=STRAIN_SEED_PPM),
         ])
 
     @classmethod
@@ -960,6 +1018,7 @@ PLAN_PRESETS = {
         "lab_bragg_brentano": RefinementPlan.lab_bragg_brentano,
         "lab_calibrate": RefinementPlan.lab_calibrate,
         "lab_sample_refine": RefinementPlan.lab_sample_refine,
+        "series_sample_refine": RefinementPlan.series_sample_refine,
         "profile_only": RefinementPlan.profile_only,
         "pawley_default": RefinementPlan.pawley_default,
         "magnetic_width": RefinementPlan.magnetic_width,
@@ -1139,6 +1198,26 @@ PLAN_INFO: dict[str, PlanInfo] = {
             "Any specimen measured on a calibrated instrument. This is the "
             "only plan whose size and strain values mean what they say, "
             "because an uncalibrated fit absorbs the instrument into them."),
+    ),
+    "series_sample_refine": PlanInfo(
+        title="Series: refine each specimen",
+        description=(
+            "The typical temperature series. The instrument stays where its "
+            "calibration put it on every pattern: the zero shift, the five "
+            "profile terms, the axial ratios and the emission-line weights. "
+            "Each pattern refines its scale and background, the specimen "
+            "displacement on a flat plate, then its lattice parameters, then "
+            "the specimen's own broadening (size and strain, isotropic or "
+            "Stephens-anisotropic)."),
+        modes=("rietveld", "lebail", "pawley"),
+        when_to_use=(
+            "A series measured on an unchanged instrument, such as a "
+            "temperature ramp. Calibrate the "
+            "instrument first, on a standard with `lab_calibrate` or on chosen "
+            "patterns of the series, and pass the calibrated instrument to "
+            "`refine_sequential`. The widths stay free so that a change in the "
+            "specimen has somewhere to go. The esds are conditional on the "
+            "held instrument."),
     ),
     "profile_only": PlanInfo(
         title="Cell + profile, no structure",

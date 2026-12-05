@@ -8367,7 +8367,10 @@ ROWS: tuple[Row, ...] = (
                   "measured the alternatives: held setups carry frame 0's calibration "
                   "error to every frame, outside every esd (synthetic LaB6, -1.83 ppm), and "
                   "on the CuCr2O4 ramp holding every width put the transition near 60 K, "
-                  "230 K or nowhere, where this default closes it between 111 and 123 K"),
+                  "230 K or nowhere, where this default closes it between 111 and 123 K. "
+                  "The calibrated-instrument route is the caller's opt-in preset "
+                  "series_sample_refine (WP-2301), which closes it between 111.4 and "
+                  "122.7 K and which no default path selects"),
         grounds=("the maintainer kept today's default on 2026-11-16 (docs/milestones/"
                  "series.md § Ruled after the open; WP-2081 question 1, option a). The "
                  "traditional sequential, which calibrates the instrument and holds it "
