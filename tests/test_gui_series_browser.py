@@ -228,7 +228,7 @@ def _captions(page) -> list[str]:
 def test_trends_plots_the_ticked_values_and_a_point_selects_its_pattern(browser, gui):
     """Task 6: the Trends tab, shown only under Series, draws Rwp and the first
     phase's cell by default; a tick in Results adds a panel and × removes it;
-    Against switches the axis; a summary row's Plot shows Trends; a point
+    Against on the strip's axis switches Trends' axis; a summary row's Plot shows Trends; a point
     click selects its pattern on every view. Runs on the first test's run."""
     url, session = gui
     assert session.series_result()["result"]["entries"], "the run test above runs first"
@@ -267,10 +267,10 @@ def test_trends_plots_the_ticked_values_and_a_point_selects_its_pattern(browser,
     page.keyboard.press("Escape")
     page.keyboard.press("Escape")
 
-    # Against: the pattern number, then the coordinate again
-    page.get_by_role("group", name="Against").get_by_role("button", name="Pattern", exact=True).click()
+    # Against, on the strip's axis: the pattern number, then the coordinate again
+    _against(page, "Pattern")
     page.wait_for_function("document.querySelector('.trends .xlabel')?.textContent === 'Pattern'")
-    page.get_by_role("group", name="Against").get_by_role("button", name="index", exact=True).click()
+    _against(page, "index")
     page.wait_for_function("document.querySelector('.trends .xlabel')?.textContent === 'index'")
 
     # a point click selects its pattern: the last one, at the plot's right
@@ -284,6 +284,85 @@ def test_trends_plots_the_ticked_values_and_a_point_selects_its_pattern(browser,
     page.get_by_role("tab", name="Pattern", exact=True).click()
     page.wait_for_function("document.querySelector('.pattern .gtitle')?.textContent.includes('ramp2')")
     assert "500 · 3 of 3" in _title(page), _title(page)
+    assert not page.errors, page.errors
+    page.close()
+
+
+def _against(page, words: str) -> None:
+    """Choose what the series graphs are drawn against, from the strip axis's menu."""
+    page.locator(".strip .axis button.menu").click()
+    page.get_by_role("menu", name="Against").get_by_role("menuitemradio", name=words, exact=True).click()
+    # the menu opens over the graph, so the pointer leaves it before anything is read
+    page.mouse.move(1, 1)
+
+
+def _at(page, k: int, n: int) -> tuple[float, float]:
+    """The middle of pattern ``k`` of ``n`` on the strip's lead lane, in page px
+    (the lane leaves 30 px at its right, `SeriesStrip.svelte`'s RIGHT)."""
+    box = page.locator(".strip .track canvas").bounding_box()
+    return box["x"] + (k + 0.5) / n * (box["width"] - 30), box["y"] + box["height"] / 2
+
+
+def test_the_strip_moves_the_selection_and_opens_every_number(browser, gui):
+    """Task 8 (variant B, ruled 2026-12-04): the strip sits under Pattern, Trends
+    and Map; a drag along it moves the selected pattern and the Pattern graph
+    follows; ← → and Home move it from the keyboard; the hovered pattern is read
+    in the status bar; the lead lane's menu switches it to Rwp; ⌃ opens a drawer
+    over the graph, which keeps its height. Runs on the first test's run."""
+    url, session = gui
+    assert session.series_result()["result"]["entries"], "the run test above runs first"
+    page = _open_next(browser, url, 1440)
+    assert page.locator(".strip").count() == 0          # Refinement has no strip
+    page.locator("button.mbtn.wf").click()
+    page.get_by_role("menuitemradio", name="Series", exact=True).click()
+    page.locator("nav.steps button.step", has_text="Results").click()
+    page.wait_for_selector(".strip .track canvas")
+    slider = page.get_by_role("slider", name="Pattern in the series")
+    assert slider.get_attribute("aria-valuemax") == "3"
+
+    # a drag from the first pattern to the last moves the Pattern graph with it
+    page.mouse.move(*_at(page, 0, 3))
+    page.mouse.down()
+    for k in (1, 2):
+        page.mouse.move(*_at(page, k, 3), steps=4)
+    page.mouse.up()
+    page.wait_for_function("document.querySelector('.pattern .gtitle')?.textContent.includes('ramp2')")
+    assert slider.get_attribute("aria-valuenow") == "3"
+    assert slider.get_attribute("aria-valuetext").startswith("ramp2, 3 of 3")
+    # the pointer's pattern is read in the status bar
+    page.mouse.move(*_at(page, 1, 3))
+    page.wait_for_function("document.querySelector('footer.statusbar')?.textContent.includes('ramp1 · 2 of 3')")
+
+    # the keys, with the focus on the strip
+    slider.focus()
+    page.keyboard.press("Home")
+    page.wait_for_function("document.querySelector('.pattern .gtitle')?.textContent.includes('ramp0')")
+    page.keyboard.press("ArrowRight")
+    page.wait_for_function("document.querySelector('.pattern .gtitle')?.textContent.includes('ramp1')")
+
+    # the lead lane's menu switches it to Rwp
+    page.locator(".strip .lead button.menu").click()
+    page.get_by_role("menuitemradio", name="Rwp", exact=True).click()
+    page.wait_for_function("document.querySelector('.strip .lead .lab')?.textContent.trim().startsWith('Rwp')")
+
+    # the drawer opens over the graph, every other number a lane, and the
+    # graph keeps its height
+    pane = page.locator("section.graphs > .pane").bounding_box()
+    page.get_by_role("button", name="Show every number", exact=True).click()
+    page.wait_for_selector(".strip .drawer canvas")
+    lanes = [" ".join(t.split()) for t in page.locator(".strip .drawer .lab").all_inner_texts()]
+    assert lanes[0] == "index" and lanes[-4:] == ["Iterations", "From model", "Warnings", "Flagged"], lanes
+    assert page.locator("section.graphs > .pane").bounding_box() == pane
+    drawer = page.locator(".strip .drawer").bounding_box()
+    assert drawer["y"] < pane["y"] + pane["height"]      # over the graph, not under it
+    page.get_by_role("button", name="Hide every number", exact=True).click()
+    page.wait_for_selector(".strip .drawer", state="detached")
+
+    # the same strip, with its lead lane, under Trends and Map
+    for tab in ("Trends", "Map"):
+        page.get_by_role("tab", name=tab, exact=True).click()
+        page.wait_for_selector(".strip .track canvas")
+        assert page.locator(".strip .lead .lab").inner_text().strip().startswith("Rwp")
     assert not page.errors, page.errors
     page.close()
 
@@ -484,5 +563,68 @@ def test_a_first_fit_starts_the_series_and_the_map_shares_its_zoom(browser, map_
     page.get_by_role("tab", name="Map", exact=True).click()
     page.wait_for_selector(".mapgraph canvas")
     assert map_all.is_disabled()
+    assert not page.errors, page.errors
+    page.close()
+
+
+@pytest.fixture(scope="module")
+def axis_gui(tmp_path_factory, files):
+    """A third project on the ramp, for a coordinate pasted under a typed axis."""
+    project = _project(tmp_path_factory.mktemp("axis-proj") / "ramp.rex", files[0])
+    session = GuiSession(project, state_dir=tmp_path_factory.mktemp("axis-state"))
+    httpd = _start(session)
+    try:
+        yield f"http://127.0.0.1:{httpd.server_address[1]}/", session
+    finally:
+        session.close()
+        httpd.shutdown()
+
+
+def test_a_pasted_column_of_any_quantity_and_one_against_for_every_graph(browser, axis_gui, files):
+    """WP-2243 Q11: the coordinate is any quantity under the name typed in the
+    Axis box. A column pasted into the first coordinate cell with the keyboard
+    fills every row in one go. After the run, Against on the strip's axis sets what the
+    Map's row axis reads too, since the frame holds one choice for both."""
+    url, session = axis_gui
+    page = _open_next(browser, url, 1440)
+    page.context.grant_permissions(["clipboard-read", "clipboard-write"], origin=url.rstrip("/"))
+    page.locator("button.mbtn.wf").click()
+    page.get_by_role("menuitemradio", name="Series", exact=True).click()
+    page.wait_for_selector(".wfsteps .empty")
+    with page.expect_file_chooser() as chooser:
+        page.get_by_role("button", name="Add files…").click()
+    chooser.value.set_files([str(f) for f in files])
+    page.wait_for_function("document.querySelectorAll('table.rows tbody tr').length === 3")
+
+    axis = page.get_by_role("textbox", name="What the series coordinate is called")
+    axis.click()
+    axis.fill("Cell voltage (V)")
+    axis.press("Tab")
+    page.wait_for_function(
+        "document.querySelector('table.rows thead th:nth-child(3)')?.textContent === 'Cell voltage (V)'")
+    page.evaluate("navigator.clipboard.writeText('3.9\\n3.4\\n3.1\\n')")
+    page.locator("input.coord").first.click()
+    page.keyboard.press("ControlOrMeta+V")
+    page.wait_for_function(
+        "[...document.querySelectorAll('input.coord')].map(b => b.value).join() === '3.9,3.4,3.1'")
+    assert [m["x"] for m in session.series()["patterns"]] == [3.9, 3.4, 3.1]
+    # the name keeps both its words
+    assert page.get_by_role("button", name="Sort by Cell voltage", exact=True).is_enabled()
+
+    page.get_by_role("button", name="Run series").click()
+    page.wait_for_selector(".wfsteps .foot >> text=See results", timeout=180_000)
+    page.get_by_role("tab", name="Map", exact=True).click()
+    page.wait_for_selector(".mapgraph canvas")
+    _frames(page)
+    # the switch is the strip's, so the Map is switched from under itself; its
+    # canvas names the row axis, since the margin's pixels differ between two
+    # draws of one state
+    for words, title in (("Pattern", "Pattern"), ("Cell voltage", "Cell voltage (V)")):
+        _against(page, words)
+        page.get_by_role("button", name=f"Against: {words}", exact=True).wait_for()
+        page.wait_for_function(
+            "t => document.querySelector('.mapgraph canvas')?.getAttribute('aria-label')"
+            ".endsWith(', against ' + t)", arg=title)
+        _frames(page)
     assert not page.errors, page.errors
     page.close()

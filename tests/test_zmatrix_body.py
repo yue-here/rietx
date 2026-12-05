@@ -552,6 +552,22 @@ def test_a_free_internal_may_not_part_an_image_standin_from_its_image():
     table.refuse_free_internals()
 
 
+def test_the_joint_runner_refuses_a_free_internal_that_parts_a_stand_in():
+    """Round 5, follow-up 1: ``JointRefinement`` has its own stage loop, so the
+    refusal must be called there too.  Freeing line 1's length without its
+    stand-in's (line 3) is the shape the single runner refuses; a joint fit
+    that drops the call would run it."""
+    from rietx.joint import JointRefinement
+
+    with pytest.warns(UserWarning, match="special position"):
+        s = zbody_structure(SITE, dummies=(0,), origin=(0.0, 0.0, 0.0))
+    data = [synthesize(s), synthesize(s, seed=4)]
+    joint = JointRefinement(s, [INS, INS.model_copy(deep=True)])
+    plan = RefinementPlan(stages=[Stage("z", [f"{B0}.zmatrix.1.r"])])
+    with pytest.raises(ValueError, match=r"^RIGID_BODY_NOT_INVARIANT: .* line 3 \(dummy\)"):
+        joint.fit(data, plan=plan)
+
+
 def test_the_refusals_run_at_stage_start_for_a_glob():
     """M18: a plan glob frees the internals by name only inside ``_run_stage``,
     so a build-time check of ``vary`` would never see it."""
