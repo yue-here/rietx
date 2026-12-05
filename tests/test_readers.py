@@ -769,6 +769,15 @@ def test_a_wide_file_whose_first_columns_are_a_scan_still_reads(tmp_path):
     rx.read_pattern(three, diagnostics=found)
     assert "PATTERN_COLUMNS_IGNORED" not in {d.code for d in found}
 
+    # a rising first column past 180° is refused, so no columns were taken
+    past = tmp_path / "past.dat"
+    past.write_text("".join(f"{170 + 0.5 * i:.2f} {100 + i} 10.0 {i}\n"
+                            for i in range(50)), encoding="utf-8")
+    found = []
+    with pytest.raises(ValueError, match="No scattering angle exceeds 180"):
+        rx.read_pattern(past, diagnostics=found)
+    assert "PATTERN_COLUMNS_IGNORED" not in {d.code for d in found}
+
 
 def test_a_stitched_wide_scan_inside_180_keeps_the_order_refusal(tmp_path):
     """The width is blamed only on evidence that the first column is no
@@ -921,6 +930,29 @@ def test_a_column_file_is_not_taken_for_counts(tmp_path):
     table = _ins0(tmp_path, "".join(f"0 {i} {i + 3} 2 7.6 0.15\n"
                                     for i in range(8)), "hkl.txt")
     assert identify_format(table).name == "xy"
+
+
+def test_counts_that_repeat_or_are_not_finite_are_not_an_abscissa(tmp_path):
+    """Low counts whose first fields run 4, 4, 5, 5, … step by one constant
+    to the unit, but repeat, so they are counts.  A NaN opening a row of
+    counts reaches the step gate too, and the sniff must not raise on it."""
+    counts = []
+    for r in range(40):
+        counts += [3 + (r + 1) // 2] + [3 + (r + 1) // 2 + j % 3 for j in range(9)]
+    body = "".join(" ".join(f"{c:7d}" for c in counts[i:i + 10]) + "\n"
+                   for i in range(0, 400, 10))
+    rising = _ins0(tmp_path, "! low\n  10.000  0.050  29.950\n" + body,
+                   "rising.dat")
+    assert identify_format(rising).name == "fullprof_ins0"
+    assert len(rx.read_pattern(rising).two_theta) == 400
+
+    for bad in ("nan", "inf"):
+        p = _ins0(tmp_path, f"! t\n 10.0 0.5 14.5\n1 2 3 4 5\n{bad} 7 8 9 10\n",
+                  f"{bad}.dat")
+        assert identify_format(p).name == "fullprof_ins0"
+        assert len(rx.read_pattern(p).two_theta) == 9    # the row dropped
+    huge = _ins0(tmp_path, "! t\n 0 1e-310 1e10\n1 2 3 4 5\n", "huge.dat")
+    assert identify_format(huge).name != "fullprof_ins0"
 
 
 def test_an_unclaimed_binary_raw_names_six_vendors_and_picks_none(tmp_path):

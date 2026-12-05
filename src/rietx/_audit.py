@@ -1939,7 +1939,7 @@ ROWS: tuple[Row, ...] = (
                   "strain off zero with set_values and free it to test for a shear")),
     Row("PATTERN_COLUMNS_IGNORED", "code", tier=1, ambiguity=3,
         evidence=("warning; fires exactly when the xy reader's rows hold more than three "
-                  "numbers and the read succeeds (xy.py:622-650). It reports which columns "
+                  "numbers and the read succeeds (xy.py:624-650). It reports which columns "
                   "were read: the first three as x, y and sigma, the rest not read. No "
                   "threshold. Whether column 3 is the esd of column 2 is the writer's fact: "
                   "it is in the ILL D1B spreadsheet export "
@@ -2018,7 +2018,7 @@ ROWS: tuple[Row, ...] = (
                   'uxd.py:210-222 (cps with no usable _STEPTIME), xrdml.py:305-324 (cps with no '
                   'counting time, or an unrecognised unit), gsas.py:1027-1040 (an STD bank with '
                   'counter number above 1, whose value the manual does not say is a total or a '
-                  "mean). The seventh, fullprof_ins0.py:236-245, reports a WinPLOTR header "
+                  "mean). The seventh, fullprof_ins0.py:242-251, reports a WinPLOTR header "
                   "saying its sigmas 'will not be rigourously right' and keeps sigma = sqrt(y), "
                   "the weight FullProf 8.20 (measured) and GSAS-II's G2pwd_FP.py both give the "
                   "format: withheld, the fallback sqrt(max(y, 1)) would fit the deposit's final "
@@ -8947,7 +8947,7 @@ ROWS: tuple[Row, ...] = (
         approved="2026-10-27"),
     Row("PATTERN_DEAD_CHANNELS.suggestion", "suggestion", value=2),
     Row("PATTERN_COLUMNS_IGNORED.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
-        evidence=("one site (xy.py:646-647): if column 3 is not the esd of column 2, export "
+        evidence=("one site (xy.py:648-649): if column 3 is not the esd of column 2, export "
                   "two or three columns. Conditional on the writer's fact, prescribes no "
                   "branch and takes no action")),
     Row("PATTERN_INTENSITY_NOT_COUNTS.suggestion", "suggestion", tier=1, ambiguity=3,
@@ -8965,7 +8965,7 @@ ROWS: tuple[Row, ...] = (
     Row("PATTERN_INTENSITY_SCALED.suggestion", "suggestion", tier=1, ambiguity=1, value=7,
         evidence=('seven sites, all the same advice: export the scan in counts, or supply the esds '
                   '(base.py:753, brml.py:332, gsas.py:1040, uxd.py:219, xrdml.py:311, 324; '
-                  'fullprof_ins0.py:245 reads the original file). Each '
+                  'fullprof_ins0.py:251 reads the original file). Each '
                   'is the arithmetic remedy for a withheld sigma, names two ways out and ranks '
                   'neither; takes no action itself')),
     Row("PATTERN_MULTISCAN_DEFAULTED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,

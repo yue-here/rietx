@@ -114,9 +114,12 @@ def _count_line(line: bytes, commas: bool = True
         start, step, end = (float(f) for f in _fields(line, commas)[:3])
     except (UnicodeDecodeError, ValueError):
         return None
-    if not (np.isfinite([start, step, end]).all() and step != 0.0):
+    if step == 0.0:
         return None
-    npts = int((end - start) / step + 1.5)
+    span = (end - start) / step       # inf where a field is, or it overflows
+    if not np.isfinite(span):
+        return None
+    npts = int(span + 1.5)
     return (start, step, npts) if npts >= _MIN_POINTS else None
 
 
@@ -132,9 +135,9 @@ def looks_fullprof_ins0(p: Path) -> bool:
     is not one (the reader refuses such a line by name).  Two negative gates
     keep a table of columns out.  Where the rows after it are as wide as the count
     line, the count line is one row of a table (a TOPAS hkl list has one).
-    Where the first fields of three or more rows step by one constant, to the
-    precision they are printed at, they are an abscissa and not counts (a
-    column file below a start-step-end line).
+    Where the first fields of three or more rows are finite, strictly monotone
+    and step by one constant, to the precision they are printed at, they are
+    an abscissa and not counts (a column file below a start-step-end line).
     """
     h = head(p)
     lines = _lines(h.raw)
@@ -155,16 +158,19 @@ def looks_fullprof_ins0(p: Path) -> bool:
         widths = Counter(len(r) for r in rows)
         if widths.most_common(1)[0][0] == len(_fields(line, commas=False)):
             return False
-        firsts = [float(r[0]) for r in rows]
+        firsts = np.array([float(r[0]) for r in rows])
         steps = np.diff(firsts)
+        # An abscissa is finite and strictly monotone: a NaN or a repeated
+        # first field is a count, and counts 3, 4, 4, 5 step by one constant
+        # to the unit below without being one.
+        if (len(steps) < 2 or not np.isfinite(firsts).all()
+                or not (steps * steps[0] > 0.0).all()):
+            return True
         # Two printed values each carry half a unit of their last digit, so a
         # printed step is good to one unit (0.0167113° printed to four places
         # steps 0.0167 and 0.0168).  Slack of 1 % above that unit.
         unit = max(10.0 ** Decimal(r[0]).as_tuple().exponent for r in rows)
-        if len(steps) >= 2 and steps[0] != 0.0 and np.allclose(
-                steps, steps[0], rtol=0.0, atol=1.01 * unit):
-            return False
-        return True
+        return not np.allclose(steps, steps[0], rtol=0.0, atol=1.01 * unit)
     return False
 
 

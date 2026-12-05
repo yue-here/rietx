@@ -619,7 +619,9 @@ def read_xy(path: str | Path, *, axis: str | None = None,
         # column past 180° is left to that check, whose message offers the
         # flight-time and centidegree readings.
         raise ValueError(_too_wide(p, arity, kept[0], lines, hi))
-    if arity > 3 and diagnostics is not None:
+    # not_angle here is a rising column past 180°, which read_pattern refuses
+    # next, so no read took the first three columns
+    if arity > 3 and not not_angle and diagnostics is not None:
         diagnostics.append(_columns_ignored(p, arity, kept[0], lines))
     return data
 
