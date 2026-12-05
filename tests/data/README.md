@@ -1907,7 +1907,7 @@ run on the deposit's own 200 K `.pcr` with 19 variants of `MAB_200K.dat`, measur
 | NUL and other control bytes | not mentioned | read `MAB_100K.dat` unchanged | in line 3 of 8 of the 9 files | allowed in header lines |
 | line ends | not mentioned | read CRLF and LF alike | CRLF; one bare LF | either |
 | `WAVE (A):` line | not part of the format | a comment | `1.54060 1.54060 1.00000` in all 9, for data refined at 2.43645 Å | not read |
-| `Sigmas will not be rigourously right` | not part of the format | a comment | in 3 of the 9 headers | σ withheld, so the Poisson fallback applies, and reported (`PATTERN_INTENSITY_SCALED`), quoting the line |
+| `Sigmas will not be rigourously right` | not part of the format | a comment | in 3 of the 9 headers | reported (`PATTERN_INTENSITY_SCALED`), quoting the line |
 
 GSAS-II 5.8.4's importer (`imports/G2pwd_FP.py`) agrees on the count line and on the free
 format. It gives a count of zero or below no weight, as FullProf does. It reads until the

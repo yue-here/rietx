@@ -164,6 +164,7 @@ WALKED: dict[str, int] = {
     "solve": 2007,
     "project.py": 2002,
     "io/formats/dif.py": 2006,
+    "io/formats/fullprof_ins0.py": 2006,
     "io/formats/gsas.py": 2006,
     "io/formats/pdcif.py": 2006,
     "io/formats/peaklist.py": 2006,
@@ -2010,16 +2011,18 @@ ROWS: tuple[Row, ...] = (
                   "background subtracted")),
     Row("PATTERN_INTENSITY_SCALED", "code", tier=1, ambiguity=1,
         evidence=('warning; seven send sites in six modules, one meaning: the stored values are y '
-                  '= c*s for a scale s the reader cannot establish, so sigma is withheld and the '
+                  '= c*s for a scale s the reader cannot establish. Six sites withhold sigma, so the '
                   'Poisson fallback applies to a quantity that may be a rate (wrong by sqrt(t)). '
                   'Sites: base.py:744-754 (neither y nor y*t whole numbers, or no counting time, '
                   'the Rigaku and Bruker RAW path), brml.py:321-333 (unit not counts), '
                   'uxd.py:210-222 (cps with no usable _STEPTIME), xrdml.py:305-324 (cps with no '
                   'counting time, or an unrecognised unit), gsas.py:1027-1040 (an STD bank with '
                   'counter number above 1, whose value the manual does not say is a total or a '
-                  "mean), fullprof_ins0.py:236-245 (a WinPLOTR header saying its sigmas 'will "
-                  "not be rigourously right', the file's own statement that its values are not "
-                  "counts). generality.md names 'sigma withheld because the scale is unknown' as "
+                  "mean). The seventh, fullprof_ins0.py:236-245, reports a WinPLOTR header "
+                  "saying its sigmas 'will not be rigourously right' and keeps sigma = sqrt(y), "
+                  "the weight FullProf 8.20 (measured) and GSAS-II's G2pwd_FP.py both give the "
+                  "format: withheld, the fallback sqrt(max(y, 1)) would fit the deposit's final "
+                  "zero count at full weight. generality.md names 'sigma withheld because the scale is unknown' as "
                   'the tier-1 example. Measured, not assumed: a .ras declaring counts and '
                   'storing 84.3047 (and 3.4 % integral in a second), two of three real .rasx '
                   'declaring counts and storing values no scale in 1/400..400 makes integral, '
@@ -4823,6 +4826,12 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.io.formats.base.HEAD_BYTES", "constant", value=4096),
     Row("rietx.io.formats.base.INTEGRAL_TOL", "constant", value=0.001),
     Row("rietx.io.formats.dif._MIN_ROWS", "constant", value=3),
+    Row("rietx.io.formats.fullprof_ins0._MIN_POINTS", "constant", tier=1, value=4,
+        evidence=("the format's own rule: FullProf's Ins = 0 code skips a line whose three "
+                  "numbers give fewer than four points (IF(npts < 4) CYCLE, An Introduction "
+                  "to the Program FullProf 2000, section FILE.dat), so such a line is header. "
+                  "Not run against FullProf 8.20: no deposit file holds one "
+                  "(tests/data/README.md, FullProf Ins = 0 fact table)")),
     Row("rietx.io.formats.gsas.ESD_FIELD_CHARS", "constant", tier=1, value=8,
         evidence=('the width of one field of an ESD bank data record, a format fact: eight '
                   'characters per number, ten to an 80-column record (Larson and Von Dreele '
@@ -8956,7 +8965,7 @@ ROWS: tuple[Row, ...] = (
     Row("PATTERN_INTENSITY_SCALED.suggestion", "suggestion", tier=1, ambiguity=1, value=7,
         evidence=('seven sites, all the same advice: export the scan in counts, or supply the esds '
                   '(base.py:753, brml.py:332, gsas.py:1040, uxd.py:219, xrdml.py:311, 324; '
-                  'fullprof_ins0.py:243 reads the original file in counts). Each '
+                  'fullprof_ins0.py:245 reads the original file). Each '
                   'is the arithmetic remedy for a withheld sigma, names two ways out and ranks '
                   'neither; takes no action itself')),
     Row("PATTERN_MULTISCAN_DEFAULTED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,

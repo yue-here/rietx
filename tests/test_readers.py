@@ -784,18 +784,18 @@ def test_a_stitched_wide_scan_inside_180_keeps_the_order_refusal(tmp_path):
         rx.read_pattern(p)
 
 
-@pytest.mark.parametrize("name, n, first, last, y0, counts", [
-    ("MAB_200K.dat", 879, 4.63537, 136.33537, 8787.0, False),   # no NUL
+@pytest.mark.parametrize("name, n, first, last, y0, zero_last", [
+    ("MAB_200K.dat", 879, 4.63537, 136.33537, 8787.0, True),    # no NUL
     ("MAB_1p6K.dat", 880, 4.57399, 136.42399, 25065.0, False),  # 7 NULs
     ("MAB_100K.dat", 879, 4.63537, 136.33537, 7249.0, True),    # NULs, a bare LF
 ])
 def test_the_deposit_files_read_with_the_range_their_count_line_states(
-        name, n, first, last, y0, counts):
+        name, n, first, last, y0, zero_last):
     """WP-2309, issue #1834: the WinPLOTR files of the Mendeley deposit read as
     FullProf reads them, with FullProf's point counts (its ``.out`` files).
-    Where the header does not say the values are other than counts, σ is √y,
-    and the final count of 0 has no weight, as FullProf fits it.  Where it
-    does, σ is withheld."""
+    σ is √y, and a final count of 0 has no weight, as FullProf and GSAS-II fit
+    it.  That holds under WinPLOTR's sigma warning too: withheld, σ would
+    fall back to √max(y, 1) and fit that 0 as a measured zero."""
     path = DATA / "fullprof_ins0" / name
     found: list = []
     pattern = rx.read_pattern(path, diagnostics=found)
@@ -808,15 +808,11 @@ def test_the_deposit_files_read_with_the_range_their_count_line_states(
     assert np.diff(tt) == pytest.approx(0.15, abs=1e-9)
     assert pattern.intensity[0] == y0
     y = np.asarray(pattern.intensity)
-    codes = [d.code for d in found]
-    assert ("PATTERN_INTENSITY_SCALED" in codes) is not counts
-    if not counts:
-        assert pattern.sigma is None
-        return
-    assert y[-1] == 0.0
     assert np.asarray(pattern.sigma)[y > 0] == pytest.approx(np.sqrt(y[y > 0]))
-    assert "PATTERN_SIGMA_NONPOSITIVE" in codes
-    assert list(np.flatnonzero(pattern.nonpositive_sigma_mask())) == [n - 1]
+    codes = [d.code for d in found]
+    assert ("PATTERN_SIGMA_NONPOSITIVE" in codes) is zero_last
+    assert list(np.flatnonzero(pattern.nonpositive_sigma_mask())) == (
+        [n - 1] if zero_last else [])
 
 
 def test_winplotr_s_sigma_warning_is_reported_with_the_file_it_came_from():
@@ -917,6 +913,11 @@ def test_a_column_file_is_not_taken_for_counts(tmp_path):
     columns = _ins0(tmp_path, " 10.0 0.5 30.0\n" + "".join(
         f"{10 + 0.5 * i:.1f} {100 + i}\n" for i in range(41)), "cols.xy")
     assert identify_format(columns).name == "xy"
+    # 0.0167113° printed to four places steps 0.0167 and 0.0168: one
+    # constant to the printed precision
+    printed = _ins0(tmp_path, " 10.0 0.0167113 10.5013\n" + "".join(
+        f"{10 + 0.0167113 * i:.4f} {100 + i}\n" for i in range(31)), "four.xy")
+    assert identify_format(printed).name == "xy"
     table = _ins0(tmp_path, "".join(f"0 {i} {i + 3} 2 7.6 0.15\n"
                                     for i in range(8)), "hkl.txt")
     assert identify_format(table).name == "xy"

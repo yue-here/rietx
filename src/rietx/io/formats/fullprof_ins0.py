@@ -54,16 +54,15 @@ variant, never reaches here: the ``gsas`` reader claims it first.
 **WinPLOTR's header lines are comments.**  ``WAVE (A): 1.54060`` is WinPLOTR's
 own value, written into files measured at 2.436 Å, so it is not recorded as a
 wavelength.  WinPLOTR's line ``Sigmas will not be rigourously right`` is the file
-saying that its values are not counts, so σ = √y does not hold for them.  There
-the scale is unknown, and σ is withheld as every reader withholds it in that
-case (``io/CLAUDE.md`` § σ).  The Poisson fallback applies, and the read says
-so (``PATTERN_INTENSITY_SCALED``), quoting the line.
+saying that σ = √y does not hold for its values.  That one is reported
+(``PATTERN_INTENSITY_SCALED``), quoting the line.
 """
 
 from __future__ import annotations
 
 import re
 from collections import Counter
+from decimal import Decimal
 from pathlib import Path
 
 import numpy as np
@@ -133,8 +132,9 @@ def looks_fullprof_ins0(p: Path) -> bool:
     is not one (the reader refuses such a line by name).  Two negative gates
     keep a table of columns out.  Where the rows after it are as wide as the count
     line, the count line is one row of a table (a TOPAS hkl list has one).
-    Where the first fields of three or more rows step by one constant, they are
-    an abscissa and not counts (a column file below a start-step-end line).
+    Where the first fields of three or more rows step by one constant, to the
+    precision they are printed at, they are an abscissa and not counts (a
+    column file below a start-step-end line).
     """
     h = head(p)
     lines = _lines(h.raw)
@@ -157,8 +157,12 @@ def looks_fullprof_ins0(p: Path) -> bool:
             return False
         firsts = [float(r[0]) for r in rows]
         steps = np.diff(firsts)
+        # Two printed values each carry half a unit of their last digit, so a
+        # printed step is good to one unit (0.0167113° printed to four places
+        # steps 0.0167 and 0.0168).  Slack of 1 % above that unit.
+        unit = max(10.0 ** Decimal(r[0]).as_tuple().exponent for r in rows)
         if len(steps) >= 2 and steps[0] != 0.0 and np.allclose(
-                steps, steps[0], rtol=1e-6, atol=0.0):
+                steps, steps[0], rtol=0.0, atol=1.01 * unit):
             return False
         return True
     return False
@@ -209,8 +213,9 @@ def read_fullprof_ins0(path: str | Path, *,
             f"angle or the data.")
     y = np.asarray(values, dtype=np.float64)
     x = start + step * np.arange(npts, dtype=np.float64)
-    not_counts = _sigma_warning(p, lines[:at], diagnostics)
-    sigma = None if not_counts else np.sqrt(np.where(y > 0.0, y, 0.0))
+    sigma = np.sqrt(np.where(y > 0.0, y, 0.0))
+    if diagnostics is not None:
+        _sigma_warning(p, lines[:at], diagnostics)
     tt, y, sig = ascending(x, y, sigma, path=p, fmt=FULLPROF_INS0,
                            diagnostics=diagnostics)
     return pattern_data(p, tt, y, sig, source_file=p.name,
@@ -218,13 +223,12 @@ def read_fullprof_ins0(path: str | Path, *,
 
 
 def _sigma_warning(p: Path, header: list[bytes],
-                   diagnostics: list[Diagnostic] | None) -> bool:
-    """Whether the header says its σ will not be right.  Where it does, σ is
-    withheld and ``PATTERN_INTENSITY_SCALED`` says so."""
+                   diagnostics: list[Diagnostic]) -> None:
+    """``PATTERN_INTENSITY_SCALED`` where the header says its σ will not be right."""
     hit = next((n for n, line in enumerate(header, 1)
                 if _SIGMA_WARNING.search(line)), None)
-    if hit is None or diagnostics is None:
-        return hit is not None
+    if hit is None:
+        return
     said = header[hit - 1].decode("latin-1").strip(" !\t")
     source = next((m.group(1).decode("latin-1") for line in header
                    if (m := _INITIAL_FILE.match(line))), None)
@@ -235,14 +239,10 @@ def _sigma_warning(p: Path, header: list[bytes],
     diagnostics.append(Diagnostic(
         level="warning", code="PATTERN_INTENSITY_SCALED",
         message=(f"{p.name}: line {hit} of the header says {said!r}. This "
-                 f"format carries no σ, and the file says its values are not "
-                 f"counts, so σ = √y would be wrong for them. No σ was "
-                 f"supplied, so the Poisson fallback applies to values that "
-                 f"are not counts.{origin}"),
+                 f"format carries no σ, so σ is √y, as FullProf takes it, and "
+                 f"the file says that σ is not right for its values.{origin}"),
         where=["sigma"],
-        suggestion=("Read the original file in counts if you have it, or "
-                    "supply the esds.")))
-    return True
+        suggestion="Read the original file if you have it, or supply the esds."))
 
 
 FULLPROF_INS0 = PatternFormat(
@@ -254,8 +254,7 @@ FULLPROF_INS0 = PatternFormat(
            "The file states no axis, so 2θ is assumed. A number of counts "
            "other than the count line's is refused"),
     sigma=("√y, as FullProf assigns it; a count of zero or below has no weight "
-           "and leaves the fit, as in FullProf. A header saying 'Sigmas will "
-           "not be rigourously right' withholds σ"),
+           "and leaves the fit, as in FullProf"),
     options=("nonpositive_sigma",),
     matches=looks_fullprof_ins0,
     read=read_fullprof_ins0,
