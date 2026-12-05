@@ -6,7 +6,7 @@
  "routes": [
   {
    "arm": "preset",
-   "seconds": 50.2,
+   "seconds": 44.0,
    "rows": [
     {
      "T": 6.778,
@@ -761,7 +761,7 @@
   },
   {
    "arm": "preset_short",
-   "seconds": 18.7,
+   "seconds": 16.3,
    "rows": [
     {
      "T": 98.89,
@@ -943,5 +943,5 @@
    "codes": []
   }
  ],
- "seconds": 69.7
+ "seconds": 60.9
 }

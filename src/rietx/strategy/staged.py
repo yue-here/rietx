@@ -864,16 +864,24 @@ class RefinementPlan:
         against an instrument **calibrated once and held** (WP-2301; the
         name is the maintainer's, 2026-12-05).
 
-        It frees the scale and background, the cell, then the specimen's
-        own broadening (``lab_sample_refine``'s ``sample_profile`` stage).
-        It frees no ``instrument.`` path but the background: not the zero
-        shift, the five profile terms, the specimen displacement, the axial
-        ratios or the emission-line weights.  A path no stage frees keeps the
-        value the caller's models carry on every pattern of a series and on
-        every rung of its ladder (series rule 6), so the instrument stays
-        where the calibration put it.  Nor does it free a displacement
-        parameter or the surface roughness, which ``lab_sample_refine``
-        frees.
+        It frees the scale and background, the specimen displacement, the
+        cell, then the specimen's own broadening (``lab_sample_refine``'s
+        ``disp`` and ``sample_profile`` stages).  It frees no other
+        ``instrument.`` path: not the zero shift, the five profile terms, the
+        axial ratios or the emission-line weights.  A path no stage frees
+        keeps the value the caller's models carry on every pattern of a
+        series and on every rung of its ladder (series rule 6), so the
+        instrument stays where the calibration put it.
+
+        The displacement is freed because it is a property of the mount, not
+        the instrument (``lab_sample_refine``'s reason): a calibration on a
+        standard measured the standard's mount, and a heating stage moves the
+        specimen's height with temperature.  On a capillary the glob matches
+        nothing, since the capillary geometry locks it.  No displacement
+        parameter (Biso) and no roughness stage: the series default frees no
+        structural parameter either, so the preset differs from it only in
+        which widths belong to the instrument.  A caller who wants Biso per
+        pattern writes a plan with that stage.
 
         The practice it follows: each program surveyed calibrates the setup
         and keeps a fixed parameter fixed across a series
@@ -896,6 +904,7 @@ class RefinementPlan:
         passed in is held all the same, so calibrate first."""
         return cls(stages=[
             Stage("scale_bkg", ["phases.*.scale", "instrument.background.*"]),
+            Stage("disp", ["instrument.geometry.sample_displacement"]),
             Stage("cell", ["phases.*.cell.*"]),
             Stage("sample_profile", list(_SAMPLE_PROFILE_GLOBS),
                   strain_seed=STRAIN_SEED_PPM),
@@ -1185,15 +1194,15 @@ PLAN_INFO: dict[str, PlanInfo] = {
         description=(
             "The typical temperature series. The instrument stays where its "
             "calibration put it on every pattern: the zero shift, the five "
-            "profile terms, the specimen displacement, the axial ratios and the "
-            "emission-line weights. "
-            "Each pattern refines its scale and background, then its lattice "
-            "parameters, then the specimen's own broadening (size and strain, "
-            "isotropic or Stephens-anisotropic)."),
+            "profile terms, the axial ratios and the emission-line weights. "
+            "Each pattern refines its scale and background, the specimen "
+            "displacement on a flat plate, then its lattice parameters, then "
+            "the specimen's own broadening (size and strain, isotropic or "
+            "Stephens-anisotropic)."),
         modes=("rietveld", "lebail", "pawley"),
         when_to_use=(
-            "A series measured with the specimen in one position and the "
-            "instrument unchanged, such as a temperature ramp. Calibrate the "
+            "A series measured on an unchanged instrument, such as a "
+            "temperature ramp. Calibrate the "
             "instrument first, on a standard with `lab_calibrate` or on chosen "
             "patterns of the series, and pass the calibrated instrument to "
             "`refine_sequential`. The widths stay free so that a change in the "

@@ -64,4 +64,4 @@ assert [(c.code, c.path, c.count) for c in series.code_counts] == [
 assert [f"{r:.4f}" for r in series.rwp] == [
     "0.0409", "0.0410", "0.0400", "0.0406", "0.0407", "0.0403", "0.0404"]
 assert [e.rung for e in series] == ["cold"] + ["warm"] * 6
-assert [e.n_iterations for e in series] == [16, 6, 6, 6, 5, 5, 5]
+assert [e.n_iterations for e in series] == [17, 6, 6, 6, 5, 5, 5]

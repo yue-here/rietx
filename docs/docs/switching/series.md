@@ -5,14 +5,14 @@ This page takes a user of GSAS-II's sequential refinement, a TOPAS batch run or 
 
 ## The route
 
-The typical temperature series has the specimen in one position on an unchanged instrument.
+The typical temperature series runs on an unchanged instrument.
 Each of the three programs runs it the same way: calibrate the instrument, fix its parameters, and refine the specimen on each pattern in turn.
 rietx runs it in three steps:
 
 1. Calibrate the instrument on a standard with `plan="lab_calibrate"`, its certified cell held, or on patterns of the series you choose.
 2. Pass the calibrated instrument to `rx.refine_sequential` with `plan="series_sample_refine"`.
-   The plan refines each pattern's scale, background, lattice parameters and specimen broadening.
-   It refines no instrument parameter but the background, so the zero shift and the profile terms keep the calibrated values on every pattern.
+   The plan refines each pattern's scale, background, lattice parameters and specimen broadening, and on a flat plate the specimen displacement.
+   It refines no other instrument parameter, so the zero shift and the profile terms keep the calibrated values on every pattern.
 3. Read each parameter across the series with `SeriesResult.trajectory`.
 
 Leave out `plan=` when the setup may have changed during the series.
@@ -25,7 +25,7 @@ The default plan refines the zero shift and the profile terms on every pattern t
 In the three programs a parameter's own flag or codeword fixes it, and the series honours that flag on every pattern.
 In rietx a plan's stages free parameters by name, and they replace the `vary` flags.
 So `vary=False` on the instrument does not keep it fixed under a plan that frees it.
-`series_sample_refine` frees no instrument parameter but the background, so the calibration needs no flag.
+`series_sample_refine` frees no instrument parameter but the background and the specimen displacement, so the calibration needs no flag.
 To hold a parameter whatever the plan frees, declare it: `declare=rx.Declaration(held=["instrument.zero_shift"])`.
 
 ### Each pattern starts from the one before

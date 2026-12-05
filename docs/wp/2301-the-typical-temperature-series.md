@@ -72,8 +72,9 @@ models, and series rule 6 lets no retry change what is free. The preset therefor
 instrument as rule 4 asks without a hold. The name the maintainer gave follows
 `lab_sample_refine`'s pattern. *Alternative:* a bundle of declarations
 (`Declaration(held=[instrument setup paths])`) passed beside `plan="lab_sample_refine"`. It
-needs a new public name for the bundle, and it frees displacement, Biso and roughness, which
-the hold would then block with `HOLD_BLOCKED_PLAN` on every pattern.
+needs a new public name for the bundle. `lab_sample_refine` also frees Biso and the surface
+roughness, and a hold over the setup paths would block its displacement stage with
+`HOLD_BLOCKED_PLAN` on every flat-plate pattern.
 
 **Practice** (`docs/practice.md` § Sequential refinement, "Parameters the setup fixes" and
 "How a person works a series"). Every program surveyed keeps a fixed parameter fixed across a

@@ -18,7 +18,7 @@ series = rx.refine_sequential(patterns, structure, calibrated_instrument,
 a_of_T = series.trajectory("phases.0.cell.a")     # x, value, stderr
 ```
 
-`series_sample_refine` frees no instrument path but the background: calibrate
+`series_sample_refine` frees no instrument path but background and displacement: calibrate
 first (`lab_calibrate`).  Uncalibrated or moved setup: leave `plan=` out.
 
 `to_table`/`write_csv` take the **derived** paths too, resolved the same way
@@ -352,7 +352,7 @@ span (§ 9c.11), or read the rungs' own share off `fit_end`'s `stage_report_seco
 ## Microstrain evolves along a chain — leave it free, or it lands in the fractions
 
 Hold the **instrument** profile after calibrating it once, and let the **per-phase** width
-terms refine per pattern (`plan="series_sample_refine"` does both).  That is not a stylistic preference: in an in-situ reaction, an
+terms refine per pattern (`series_sample_refine`).  That is not a stylistic preference: in an in-situ reaction, an
 electrochemical cycle or a temperature ramp, microstrain and domain size genuinely change
 along the series, and a chain that holds sample broadening fixed has nowhere to put that
 change.  It goes into whatever *is* free — usually the scales, and therefore the weight

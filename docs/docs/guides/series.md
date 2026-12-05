@@ -6,8 +6,9 @@ Read `SeriesResult.diagnostics` and `SeriesResult.code_counts`, then read each p
 
 Each pattern gets its own refinement, and each fit starts from the answer of the pattern before it.
 The `series_sample_refine` plan refines each pattern's scale, background, lattice parameters and specimen broadening.
-It holds the zero shift, the profile terms and every other instrument parameter but the background at the values you pass in, on every pattern.
-This is the route for a specimen that stays in one position on an unchanged instrument, such as a temperature ramp.
+It holds the zero shift, the profile terms and every other instrument parameter but the background and the displacement at the values you pass in, on every pattern.
+On a flat plate it also refines the specimen displacement, a property of the mount that a heating stage can move.
+This is the route for a series on an unchanged instrument, such as a temperature ramp.
 
 ## Calibrate the instrument
 
@@ -121,7 +122,7 @@ A pattern that did not refine the parameter has no point in the trajectory, so `
 
 <!-- output of examples/guides/series.py -->
 ```text
-p000  cold   16 evaluations
+p000  cold   17 evaluations
 p001  warm    6 evaluations
 p002  warm    6 evaluations
 p003  warm    6 evaluations
