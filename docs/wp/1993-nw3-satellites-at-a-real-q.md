@@ -107,3 +107,9 @@ branch merges clean.
   merged. Checked against the tree at `138d55dc`: `satellites.py` exists for
   the commensurate track. No open WP owns it: WP-1326 owns commensurate
   satellites. Next: the A2 decision.
+
+- **2026-12-05** — bookkeeping only, in WP-2062's PR #2035: Yue's ruling on A2
+  is recorded in Context ("go": A2 accepted, N-W3 splits into N-W3a and
+  N-W3b). No task box or header changed. This entry sits below the older one
+  so that PR #1871, which adds its own entry at the top, merges clean. Next:
+  #1871 can leave draft as N-W3a alone; N-W3b follows.

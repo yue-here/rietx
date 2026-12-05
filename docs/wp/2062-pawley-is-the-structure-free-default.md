@@ -820,7 +820,7 @@ the session added no heuristic (a label, a redirect table, two records).
 *Next.* Nothing owed by this session. The rest of WP-2062 is unchanged: the pseudo-symmetric
 cell field waits on Yue (the 8th session's ruling: "wait on the lattice-symmetry field").
 
-PR: #PRNUM.
+PR: #2035.
 
 ### 2026-12-05 (11th session) — decision 3: the cell check's names are Pawley, and Le Bail stays on request
 
