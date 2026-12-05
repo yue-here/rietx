@@ -441,3 +441,52 @@ def test_solve_magnetic_reports_a_textured_parent_as_refused_trials():
                for t in solution.trials)
     assert solution.verdict == "abstained"
     assert "not a result about the specimen" in solution.reason
+
+
+# ---------------------------------------------------- a centred parent's cell
+def cmcm_parent() -> Phase:
+    """A one-atom ``C m c m`` parent.  At k = (0, 0, ½) the candidates' child
+    cell is the magnetic lattice's primitive cell, so P has fractional columns
+    (round 1, item 1: ½(a−b), ½(a+b), 2c)."""
+    return Phase(
+        name="synthetic Cmcm", space_group="C m c m", cell=_cell(3.5, 10.5, 6.2, 90, 90, 90),
+        scale=P(value=1.7, min=0.0),
+        atoms=[Atom(label="Fe", species="Fe", x=P(value=0.0), y=P(value=0.2),
+                    z=P(value=0.25), biso=P(value=0.4))])
+
+
+CMCM_BLOCKS = {
+    "po_100": {"preferred_orientation": PreferredOrientation(
+        axis=(1, 0, 0), r=P(value=0.7, min=0.05, max=4.0))},
+    "po_001": {"preferred_orientation": PreferredOrientation(
+        axis=(0, 0, 1), r=P(value=0.7, min=0.05, max=4.0))},
+    "po_111": {"preferred_orientation": PreferredOrientation(
+        axis=(1, 1, 1), r=P(value=0.7, min=0.05, max=4.0))},
+    "microstrain": {"microstrain": _orthorhombic_stephens()},
+}
+
+
+@pytest.mark.parametrize("block", list(CMCM_BLOCKS))
+def test_a_centred_parent_with_a_fractional_child_basis_keeps_its_pattern(block):
+    """child/parent = 1 ± 1e-9 on ``C m c m`` at k = (0, 0, ½), where P is
+    fractional.  Before the fix a preferred-orientation axis raised ``is not
+    integral`` for every candidate, naming no block."""
+    k = (0, 0, Fraction(1, 2))
+    parent = cmcm_parent().model_copy(update=CMCM_BLOCKS[block])
+    cand = candidates(parent.space_group, (0.0, 0.2, 0.25), k).candidates[0]
+    child = magnetic_supercell(parent, cand, magnetic_species="Fe", ion="Fe3+",
+                               magnitude=2.0).phase
+    y_parent = _pattern_with_moments_at_zero(parent)
+    y_child = _pattern_with_moments_at_zero(child)
+    seen = y_parent > 1e-3 * y_parent.max()
+    assert np.abs(y_child[seen] / y_parent[seen] - 1.0).max() < 1e-9
+
+
+def test_child_axis_reads_only_the_direction_of_a_fractional_row():
+    from rietx.crystallography.carrier import child_axis
+
+    half = Fraction(1, 2)
+    basis = ((half, half, 0), (-half, half, 0), (0, 0, 2))
+    assert child_axis((1, 0, 0), basis) == (1, 1, 0)
+    assert child_axis((0, 0, 1), basis) == (0, 0, 1)
+    assert child_axis((1, 1, 1), basis) == (0, 1, 2)

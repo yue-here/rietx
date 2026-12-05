@@ -31,7 +31,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from fractions import Fraction
-from math import gcd, isfinite
+from math import gcd, isfinite, lcm
 
 from ..schemas.common import Parameter
 from ..schemas.structure import Phase, PreferredOrientation, StephensStrain
@@ -47,7 +47,8 @@ CARRIED: dict[str, str] = {
     "magnetic_lor_size": "a width law in 2θ alone, on the magnetic reflections",
     "magnetic_lor_strain": "a width law in 2θ alone, on the magnetic "
                            "reflections",
-    "extinction": "x ∝ ext·|F|²·(λ/V)², and on every parent reflection the "
+    "extinction": "x ∝ ext·|F|²·(λ/V)² (Sabine, Von Dreele & Jørgensen 1988, "
+                  "*Acta Cryst.* A44, 374, eq. 6), and on every parent reflection the "
                   "child's F and V are both |det P| times the parent's",
     "particle_radius_um": "Brindley's radius is the specimen's, and the "
                           "child's linear absorption is the parent's",
@@ -204,11 +205,18 @@ def _row_times(h, m: list[list[Fraction]]) -> list[Fraction]:
 
 def child_axis(axis, basis) -> tuple[int, int, int]:
     """A reciprocal direction's child indices h·P, as the shortest integer
-    triple along it (only the direction is read)."""
+    triple along it (only the direction is read).
+
+    P is fractional for a centred parent's primitive magnetic cell, so h·P
+    may be too (``C m c m`` at k = (0, 0, ½): (1, 0, 0) gives (½, ½, 0)).  The
+    row is scaled by the lcm of its denominators first, which leaves the
+    direction, and so the March-Dollase factor (Dollase 1986, *J. Appl.
+    Cryst.* 19, 267: it reads only the angle between the axis and each
+    reflection), as it was.
+    """
     h = _row_times(axis, _matrix(basis))
-    if any(v.denominator != 1 for v in h):    # pragma: no cover - integer P
-        raise ValueError(f"{tuple(axis)}·P = {h} is not integral")
-    ints = [int(v) for v in h]
+    scale = lcm(*(v.denominator for v in h))
+    ints = [int(v * scale) for v in h]
     g = gcd(*ints)
     return tuple(v // g for v in ints)
 
@@ -219,7 +227,9 @@ def stephens_map(basis) -> list[list[Fraction]]:
     σ²(h) = Σ S_HKL h^H k^K l^L on the parent's indices; on the child's,
     h = h′·P⁻¹, so each monomial expands into the child's monomials with
     exact rational coefficients.  ``map[c][p]`` is the weight of parent
-    coefficient p in child coefficient c.
+    coefficient p in child coefficient c.  The form is Stephens (1999, *J.
+    Appl. Cryst.* 32, 281, eq. 3): σ²(M_hkl) = Σ S_HKL h^H k^K l^L over
+    H + K + L = 4.
     """
     inv = _inverse(_matrix(basis))
     index = {e: i for i, e in enumerate(S_EXPONENTS)}
