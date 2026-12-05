@@ -658,6 +658,21 @@ the old columns were off by exactly that, and the new ones by 5e-13 to 8e-10,
 the oracle's own precision. The other five states reproduced bit-for-bit and
 were not re-captured.
 
+**WP-2314 re-baseline, angle 7 (2026-12-04)**: all ten states, on macOS 26
+arm64 (Python 3.12.10, numpy 2.5.5). The structure factor's phase factor
+exp(2πi h·x) is now the product of three one-axis factors, each read from a
+table over that axis's indices, where it was one exponential of the summed
+argument. The two agree to rounding (`tests/test_site_block.py`), so every
+state that reads a structure factor moved in its last bits. At the
+states' fixed parameters, `y_calc` and `residual` moved by at most 9.7e-16
+of the key's largest value. `theta` is bit-identical except `toy_pawley`'s,
+whose start intensities are seeded from |F|² (5.3e-16, with `pawley_x0`).
+`jacobian` moved by at most 5.9e-13 of its largest value. Measured per
+column against the column's norm, the largest moves are 4.4e-11
+(`toy_roughness`), 1.1e-11 (`srm660c`) and 3.2e-12 (`toy_rich`). Those
+are finite-difference columns, which divide a rounding-level change in the
+pattern by their step. The rest are under 2e-13.
+
 These are *environment-pinned* bit patterns, not physical reference values: a
 different BLAS/numpy build may legitimately differ in final bits.  **WP-1002
 measured which half of that sentence is true.**  The *numpy* half is not:

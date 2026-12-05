@@ -114,7 +114,8 @@ RETIRED: dict[str, str] = {
     "using/tutorials/01_quickstart": "start/tutorials/01_quickstart",
     "using/tutorials/02_simple_rietveld": "start/tutorials/02_simple_rietveld",
     "using/tutorials/02b_steering_a_refinement": "start/tutorials/02b_steering_a_refinement",
-    "using/tutorials/03_peaks_indexing_lebail": "start/tutorials/03_peaks_indexing_lebail",
+    # renamed for the Pawley check it walks through (WP-2062)
+    "using/tutorials/03_peaks_indexing_lebail": "start/tutorials/03_peaks_indexing_pawley",
     "using/tutorials/04_peak_shape_and_microstructure":
         "start/tutorials/04_peak_shape_and_microstructure",
     "using/tutorials/05_sequential_fits": "start/tutorials/05_sequential_fits",

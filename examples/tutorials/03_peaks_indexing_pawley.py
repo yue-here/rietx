@@ -160,7 +160,7 @@ indexing
 #
 # The verdict line names it.
 # rietx names a single cell only when exactly one candidate reaches [high confidence](https://rietx.org/docs/stable/reference/indexing.html#the-confidence-gate), and this one does.
-# Its row indexes 51 of the 54 usable lines, and the indexer's own [whole-pattern fit](https://rietx.org/docs/stable/reference/indexing.html#the-whole-profile-test), a Pawley fit, reaches Rwp 0.044.
+# Its row indexes 51 of the 54 usable lines, and the indexer's own [whole-pattern fit](https://rietx.org/docs/stable/reference/indexing.html#the-whole-profile-test), a Pawley fit, reaches Rwp 0.043.
 # The row also counts 24 of the 87 lines it predicts as absent from the pattern.
 # The gate reads only the absent lines that no space group could remove, inside the first twenty lines, and here there are none.
 # The three lines it leaves are the candidate's [`unindexed_two_theta`](https://rietx.org/docs/stable/reference/indexing.html#one-candidate), printed below.

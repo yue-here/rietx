@@ -164,7 +164,7 @@ it is generated and gets a free intensity on a sliver of data (TOPAS, FullProf, 
 is left out and its tail is unmodelled (GSAS-II, RIETAN-FP). FullProf and RIETAN-FP flag edge
 reflections in their output. The literature read (McCusker et al. 1999 §5 and §12.4; Hill
 1992; Le Bail 2005; Toby 2006) treats each peak's own cut-off and says nothing about a peak
-centred outside the data. Pawley (1981) was not read.
+centred outside the data. Pawley (1981), read 2026-12-04, says nothing about one either.
 
 ## Staging and what a stage holds
 
@@ -493,7 +493,7 @@ Where each pattern starts:
 
 | Program | Series mode | Next pattern starts from | What is carried | Le Bail or Pawley intensities |
 |---|---|---|---|---|
-| rietx | `refine_sequential` | the last accepted pattern's refined values (`carry=("*",)`); the first pattern runs the plan cold, later ones the plan collapsed into one stage freeing the same set (`refit="single"`) | every table entry, a coordinate as its site's displacement, rigid-body orientations and torsions, named variables; ties and holds are re-declared per pattern by `constrain`, never carried | carried (`carry_hkl_intensities=True`), matched by hkl (checked (source)) |
+| rietx | `refine_sequential` | the last accepted pattern's refined values (`carry=("*",)`); the first pattern runs the plan cold, later ones the plan collapsed into one stage freeing the same set (`refit="single"`) | every table entry, a coordinate as its site's displacement, rigid-body orientations and torsions, named variables; ties and holds are re-declared per pattern by `declare` or `constrain`, never carried | carried (`carry_hkl_intensities=True`), matched by hkl (checked (source)) |
 | GSAS-II | Controls, "Select datasets" (`Seq Data`) | the values stored for each histogram: `Copy2Next` ("Copy results to next histogram?") is off by default. A phase parameter starts from that histogram's result in an earlier sequential run, if there is one | with `Copy2Next` on, every varied parameter, renamed to the next histogram | with `Copy2Next` on, a Le Bail phase's F² are copied when the two reflection lists have the same length; otherwise an error is printed and nothing is copied (checked (source)) |
 | EasyDiffraction | `fit_sequential` over a directory | the free parameters of the last successful fit, and the template's values until one succeeds | free parameters only; fixed ones keep the template's values | none: the worker collects parameter values only (checked (source)) |
 | MAUD | no series mode; "Launch batch file" runs a CIF-style instruction loop, one analysis per row | the analysis file the row names, read afresh (checked (source)). The batch dialog's default ("Uses the list (or just one)") names the listed file on every row and saves each result over it, so with one file listed each row reads what the previous row saved (inferred from the code, not run; how the data files then accumulate is not established). "Use from previous analysis for next" names the previous row's saved file outright | whatever the saved analysis file holds | whatever the saved file holds (inferred) |
@@ -587,7 +587,7 @@ MAUD, BGMN with Profex and RIETAN-FP were not surveyed for this topic.
 
 | Program | How a parameter stays fixed down a series | What can free it anyway | One refined value shared by every pattern | "Refine on the first pattern, then freeze" |
 |---|---|---|---|---|
-| rietx | `ref.hold(glob)` inside the `constrain` hook, which runs on every rung and every `verify_steps` refit (checked (source)) | `vary=False` on the models: any plan stage whose `turn_on` matches frees it (WP-1208), and `load_instrument_profile`'s frozen instrument comes back `vary=False` only (checked (source)). A hold blocks the plan and raises `HOLD_BLOCKED_PLAN` (checked (source)) | not in a chain. The joint fit (`multi.py`, `SharingMap`) shares a path across histograms; `instrument.*` is per histogram by default and a `shared=` glob overrides it (checked (source)) | no declaration. Three hooks spell it: `on_result` keeps pattern 0's value, `prepare` writes it in, `constrain` holds it. A hold alone fixes whatever value reaches the rung, and the cold rung starts from the initial models (measured, WP-2081) |
+| rietx | `declare=rx.Declaration(held=[globs])`, a hold on every pattern's fit, every rung and every `verify_steps` refit included; a hold from some patterns on is `ref.hold(glob)` inside the `constrain` hook (checked (source), WP-2300) | `vary=False` on the models: any plan stage whose `turn_on` matches frees it (WP-1208), and `load_instrument_profile`'s frozen instrument comes back `vary=False` only (checked (source)). A hold blocks the plan and raises `HOLD_BLOCKED_PLAN` (checked (source)) | not in a chain: `Declaration.shared` and `.parametric` raise in the series call, naming the joint fit (`joint.py`), which shares a path across patterns; `instrument.*` is per pattern by default and a `shared=` glob overrides it (checked (source)) | the held value is the one the models passed in carry, and the cold rung keeps it (measured, WP-2081 and WP-2300). Holding pattern 0's fitted value spells it with `on_result` and `prepare` |
 | GSAS-II | each histogram's own refine flags build its vary list, histogram by histogram (`SeqRefine` calls `GetHistogramData` per histogram); "Copy flags" copies one histogram's instrument flags to the others (checked (source)) | nothing: there is no plan. With `Copy2Next` on, only parameters in the vary list pass to the next histogram, so a fixed one keeps the value stored in its own histogram (checked (source)). Hold constraints exist; a sequential run applies only constraints whose histogram is the wildcard by default (`_seqmode` `wildcards-only`, checked (source)) | not in a sequential run, which fits one histogram at a time and refuses lattice parameters (use Dij). A plain refinement over several histograms shares phase parameters (recall). Equations can be fitted to the sequential results table afterwards (`SeqParFitEqList`, checked (source)) | by hand: refine, copy the values to the other histograms, turn the flags off (inferred from the menu commands) |
 | FullProf | cyclic mode (`CYC`) runs one PCR and rewrites it after each file, so every file uses the same codewords; a zero codeword fixes a parameter at the value the PCR holds (checked (manual)). An instrumental resolution file (`Res` ≠ 0) supplies the resolution function (checked (manual)) | nothing beyond the codewords (inferred) | the multi-pattern PCR (`NPATT`) refines several patterns at once (checked (manual)); which parameters it shares was not read | by hand: set the codeword to 0 in the PCR after a first run (inferred) |
 | TOPAS | a parameter is refined when named and fixed when its name carries `!` (§ 2.1, checked (manual)). A series is the user's batch file or `num_runs`, passing values through `out` and `#include` (§ 2.26, checked (manual)) | nothing: the flag is on the parameter (checked (manual)) | a parameter named at the top level of one INP is one parameter in every `xdd` (§ 2.7, checked (manual)). Parametric refinement builds on this (Stinton & Evans 2007, recall) | by hand: write the refined value into an include file and mark it `!` (inferred) |
@@ -620,6 +620,25 @@ histogram keeps its own values between runs. rietx's chain starts every later fr
 neighbour, so its stages stay inside one frame. And GSAS-II and FullProf (TOPAS by recall)
 let a phase be fitted without a structure beside one fitted with a structure, where rietx
 sets that for the whole fit.
+
+### The series coordinate: what a series runs along
+
+Surveyed 2026-12-04 for WP-2243 (Q11), one session. GSAS-II 5.8.4 is read in its source:
+`GSASIIobj.py:24-26` and `:1184`, `GSASIImiscGUI.py:812-833`, `GSASIIpwdGUI.py:3597-3668`
+(`OnAllSampleLoad`, the metadata file) and `GSASIIseqGUI.py:60-100` and `:655-671`.
+TOPAS is recall only (the Technical Reference's viewer page did not answer a fetch). The
+other five programs were not surveyed for this topic.
+
+| Program | What a pattern's coordinate can be | Where its value comes from | When the results table shows it | What a series plot runs along |
+|---|---|---|---|---|
+| rietx | any quantity: `refine_sequential(x=, x_label=)`, a number and a free name; the GUI's Axis box takes "Name (unit)" | the caller; in the GUI a typed or pasted value, or a file header where a reader records one (`metadata["temperature_k"]` only, the header table `gui.session.HEADER_COORDINATES`), filled only where the headers differ (WP-2243 Q11) | the coordinate column whenever every pattern has one | the coordinate or the pattern number, Against on Trends (checked (source)) |
+| GSAS-II | fixed sample parameters Temperature, Pressure, Time, Omega, Chi, Phi, Azimuth, plus three free parameters whose labels the user sets (defaults "Sample humidity (%)", "Sample voltage (V)", "Applied load (MN)") | readers set Temperature from headers; image integration scans comment lines for `key=value` and `label_prm`; a metadata file maps file names, or the histogram number, to chosen columns; values can be typed and copied between histograms (checked (source)) | a sample parameter's column only where some value differs from the first, exact comparison (`GetSampleParms`, checked (source)) | the user picks any table column as x; Cancel plots against the sequence number (`SelectXaxis`, checked (source)) |
+| TOPAS | a variable the user names, local to each `xdd` (recall) | the input file, or a `#list` table macro feeding each row's values (recall) | no results table; values are written with `out` to the user's own files (recall) | the user's own plotting (recall) |
+
+GSAS-II's three free parameters are the precedent for a coordinate that is not temperature,
+with a voltage among its defaults, and its x-axis chooser makes the sequence number the
+fallback. rietx departs in one way: the name is free text rather than one of a fixed set, since
+a series has one coordinate and the person names it.
 
 ## A pdCIF weight column with bad entries
 
@@ -691,6 +710,20 @@ text line inside the data and a decimal comma?
 |---|---|
 | rietx | Whitespace, `,` and `;` separate, and a `;` line is a comment. A field opening with `#` or `!` ends the row, without a report. A line between the first and last data row that is not a row of numbers is dropped and reported by line (`PATTERN_ROWS_DROPPED`); a header above the data and a footer below it are skipped silently. Quoted fields and a comma inside a number (a decimal comma or a thousands separator) are refused by name (checked (source), `io/formats/xy.py`) |
 | GSAS-II 5.8.4 | `imports/G2pwd_xye.py:166` and `G2pwd_csv.py:28,73` replace `,` and `;` with spaces, so both importers read either separator. After the header, a line with fewer than two fields is printed to the console and skipped; a field that is not a number refuses the whole file, naming the line (`:187`). Columns past the third are ignored, so `10.0 100 # c` reads while `10.0 100 #c` refuses. A quoted field refuses. A decimal comma or a thousands separator splits the number in two, as rietx did before (checked (source) by reading, not run) |
+| FullProf, TOPAS, RIETAN-FP, BGMN, MAUD | Not checked |
+
+## A GSAS-I time-of-flight instrument file's profile set
+
+Surveyed 2026-11-17 for WP-2146 (issue #1447). The question: an ISIS file writes a bank's `PRCF`
+set without its set number (`INS  1PRCF  `), and declares fewer coefficients than the GSAS manual
+lists for the function (14 for function 3, where the manual lists 21). Which set is it, and is the
+short block read?
+
+| Program | What it does |
+|---|---|
+| rietx | A bank's one unnumbered set is read as set 1 and `GSAS_IPARM_SET_NUMBER_ASSUMED` says so; beside a numbered set it is declined. A default set of function 2, 4 or 5 is declined in either spelling, so the bank keeps its calibration with an all-zero profile (Yue, 2026-12-04). A declared NCOF other than 12 / 15 / 21 is refused by name (checked (source), `io/instrument_tof.py`) |
+| GSAS-II 5.8.4 | Reads the unnumbered key as the bank's profile when present and the numbered `PRCF1 ` key otherwise (`GSASIIfiles.py:308-342`). NCOF is never read: the first seven slots are split by whitespace and mapped by function type, so a short block reads like a full one. For an unnumbered function-2 set it prints that the coefficients are not valid GSAS-II ones and maps them anyway; a numbered one has no branch, so the bank comes back without profile terms. It refuses neither (checked (source) by reading, not run) |
+| GSAS-I | The Technical Manual (LAUR 86-748, 2004 edition) reads `(COF(I),I=1,NCOF)`, and the first set is the default (p. 223). It describes no short block: function 3 "has 21 coefficients" (p. 148), and only functions 4 and 5 give a count that follows the Laue symmetry (14-27 and 14-21, p. 152). What GSAS-I does with a 14-coefficient function-3 block is not documented (checked (manual) 2026-11-24, WP-2146) |
 | FullProf, TOPAS, RIETAN-FP, BGMN, MAUD | Not checked |
 
 ## A magCIF in a non-standard orientation
@@ -912,11 +945,11 @@ still walks 0.026° over six passes there.
 
 ### Accidental overlaps during extraction
 
-Surveyed 2026-11-27 for WP-2317 (R6). Reflections that coincide in d without being symmetry equivalents or forced to by the lattice. Examples are b = 3a exactly, and near-equal d. Every program merges symmetry equivalents into one reflection first, so they are not in this table. Pawley (1981), David (1987), Sivia & David (1994), Jansen et al. (1992) and Estermann & Gramlich (1993) are not held on this machine, so what they say is taken from Le Bail (2005) and McCusker et al. (1999) and marked so.
+Surveyed 2026-11-27 for WP-2317 (R6). Reflections that coincide in d without being symmetry equivalents or forced to by the lattice. Examples are b = 3a exactly, and near-equal d. Every program merges symmetry equivalents into one reflection first, so they are not in this table. David (1987), Sivia & David (1994), Jansen et al. (1992) and Estermann & Gramlich (1993) are not held on this machine (Pawley 1981 was read on 2026-12-04), so what they say is taken from Le Bail (2005) and McCusker et al. (1999) and marked so.
 
 | Program | Lattice-forced coincidence | Accidental or near coincidence | Where it acts | Status |
 |---|---|---|---|---|
-| rietx | grouped by position | reflections within 0.5 FWHM (`forward.PAWLEY_OVERLAP_FWHM_FRAC`) are grouped and held toward equal peak intensity by a restraint row, and flagged `PAWLEY_OVERLAP_UNRESOLVED` | Pawley | checked (source) |
+| rietx | grouped by position | reflections within 0.5 FWHM (`forward.PAWLEY_OVERLAP_FWHM_FRAC`) are grouped and flagged `PAWLEY_OVERLAP_UNRESOLVED`, each intensity free; the equal-F² restraint row (WP-2315) has weight `forward.PAWLEY_OVERLAP_LAMBDA`, 0 since WP-2062 | Pawley | checked (source) |
 | GSAS-II 5.8.4 | in 4/m, 4/mmm, 3, 3m1, 31m, 6/m, 6/mmm, 3R, 3mR, m3, m3m: Pawley intensities with equal index sums (h²+k², \|l\| equal etc.) tied equal | only in -1, 2/m and mmm (the `elif` branch): pairs with \|Δd\|/d < 1e-4 tied equal, so a near overlap in a higher class stays free (`GSASIIstrIO.GetPawleyConstr`) | Pawley; a negative-intensity penalty, `Pawley neg wt` 0 by default | checked (source) |
 | TOPAS | none automatic | none automatic; each `I` is a parameter with a default min of 1e-11 (Table 3-1). For structure solution the Pawley A matrix is carried into charge flipping (`out_A_matrix`, `cf_in_A_matrix`, TR v5 §11.1.3, pp.141-142), so the correlations go downstream instead of being split | Pawley | checked (manual) |
 | FullProf | none in extraction: the Le Bail partition gives exactly overlapping reflections the ratio they start with | the `.int` output clusters reflections i, i+1 when T(i+1) − T(i) < ½(Hᵢ + Hᵢ₊₁) × `Rmub`, or within that width and weak (G < `Rmuc` × the cluster sum); defaults `Rmub` 1.0 and `Rmuc` 0.2, "used to control whether two consecutive reflections belongs to a same cluster" (manual PDF p.93) | output for integrated-intensity refinement only (`Jvi` = 11) | checked (manual) |
@@ -930,7 +963,7 @@ Surveyed 2026-11-27 for WP-2317 (R6). Reflections that coincide in d without bei
 
 | Source | Treatment | Status |
 |---|---|---|
-| Pawley (1981) | the normal matrix is ill-conditioned for overlapped peaks; "slack constraints" (soft restraints toward equal intensity) remove it; when they work they give equipartitioned intensities, and when they fail they give negative intensities beside positive ones that sum correctly | not held; Le Bail (2005) p.317 |
+| Pawley (1981) | two rules (pp. 358-359). Reflections peaking at the same point of a scan grid (Δ = 0.1° in the example) are one parameter, their sum, regrouped each cycle as the cell moves (a "strict constraint"). Reflections 1 to n_λ grid points apart (n_λ = 3) get a "slack constraint" (Waser 1963) on their *difference*, toward zero, so toward equal intensity, not equal F². Its weight is γⁿ·w with γ = 0.5, and w = Σ(y_obs − y_calc)²/(Nσ²) with σ chosen "arbitrarily, but with regard to the average peak intensity" (70 in the example; final w 1.83). So the weight falls as the fit improves, which the paper calls "reasonable in a successful refinement". A negative intensity is reset to zero. The correlation between overlapped intensities "cannot be removed" | checked (paper, 2026-12-04; before then via Le Bail 2005 p.317) |
 | PROFIT (Scott 1987), PROFIN (Will 1988) | "no slack constraints, but equal division of the intensity between expected peaks when the overlap is too close" | not held; Le Bail (2005) p.317 |
 | Le Bail's method (ARITB, 1988) | all-equal starting intensities, so exact overlaps end equipartitioned; any other start keeps its own ratio | checked (manual), Le Bail (2005) p.318 |
 | David (1987) | probabilistic determination of completely overlapping intensities | not held; Le Bail (2005) p.317 |
@@ -939,7 +972,7 @@ Surveyed 2026-11-27 for WP-2317 (R6). Reflections that coincide in d without bei
 | Sivia & David (1994) | Pawley least squares with a Bayesian positivity prior: correct esds and the covariances between overlapping reflections | not held; McCusker et al. (1999) §5, p.42 |
 | David et al. (1998), DASH | carries the Pawley correlated intensities into the structure-solution χ² | not held; Le Bail (2005) p.321 |
 | David (2004), *J. Res. NIST* 109, 107-123 | treats a "clump" of completely overlapped reflections as one observation J_h = ΣI_h, with the Pawley Hessian as its weight matrix, and builds the integrated-intensity R and χ² on clumps (eqs 5-6, p.109) | checked (manual) |
-| Le Bail (2005) | the question "cannot have a definite simple answer but continues to be discussed a lot" (p.317); for direct methods up to half the reflections, those nearer than about 0.5 FWHM, can be discarded (p.321) | checked (manual) |
+| Le Bail (2005) | the question "cannot have a definite simple answer but continues to be discussed a lot" (p.317); for direct methods up to half the reflections, those nearer than about 0.5 FWHM, can be discarded (p.321) | checked (paper) |
 | Altomare et al. (EXPO) | Patterson positivity, pseudotranslation priors, a located fragment, and many Le Bail fits with random partitions instead of equipartition | not held; Le Bail (2005) p.318 |
 | IUCr powder CIF | a peak may hold several reflections: `_pd_refln.peak_id` links each reflection to a `_pd_peak.id`, and "where two peaks are severely overlapped, it may be desirable to list them as a single peak"; `_refln.F_squared_meas` is defined as the Rietveld partition of the net observed intensity in proportion to the calculated contributions | checked (manual) |
 
@@ -958,6 +991,49 @@ No program surveyed acts on a near overlap by default, except two:
 - RIETAN-FP, in its hybrid step at `RWID` × FWHM.
 
 FullProf's one-FWHM cluster rule acts on output alone.
+
+### A cell more symmetric than its space group, after the fit
+
+Surveyed 2026-12-04 for WP-2062 (8th session). The case is a structure-free fit of a cell
+whose lattice has higher symmetry than the space group it was fitted in. There the extra
+intensity parameters are undetermined at the symmetric metric and become free once the cell
+distorts. A distortion therefore looks significant on noise alone (WP-2062's 8th entry
+measures 5-8 esd on synthetic cubic data).
+
+| Program or source | What it does | Status |
+|---|---|---|
+| rietx | nothing after the fit; `indexing.reduce.bravais_screen` judges lattice symmetry for the indexer only | checked (source) |
+| GSAS-II 5.8.4 | a supergroup search through the Bilbao server's PSEUDO program (Capillas et al. 2011, *Z. Kristallogr.* 226, 186), offered as a phase menu action and never run after a fit (`GSASIIphsGUI.OnSuperSearch`) | checked (source) |
+| TOPAS, FullProf | no warning after a Pawley or Le Bail fit known | recall, not checked |
+| Indexing programs (DICVOL and others) | search the highest symmetry first | recall |
+| PLATON ADDSYM, in checkCIF | flags missed symmetry in a refined single-crystal structure as an alert (after Le Page's MISSYM) | recall; not held |
+| Davies (1977, *Biometrika* 64, 247; 1987, 74, 33) | when nuisance parameters exist only under the alternative, the usual esd and likelihood-ratio test overstate significance | recall; not held |
+
+No surveyed powder program warns after the fit. Single-crystal practice does, through checkCIF.
+
+### Where the range of a structure-free fit ends
+
+Surveyed 2026-12-04 for WP-2062 (9th session), one agent, sources read where marked. The
+question is whether a written rule says where to cut the upper 2θ limit (or the lower d) of a
+Pawley or Le Bail fit, so that the reflections left are resolved.
+
+| Program or source | What it says about the range | Status |
+|---|---|---|
+| GSAS-II 5.8.4 | `Pawley dmin` defaults to 1.0 Å and is forced to at least the pattern's own d_min (`GSASIIphsGUI.py:2353`, `:12411`); its help says to set it to match the pattern's limits. Reflections outside the limits must not be refined. No advice to cut inside the data | checked (source and help) |
+| TOPAS (Technical Reference v9) | §20.2 (Pawley, Le Bail) says nothing about range; the reflections follow `start_X`/`finish_X`. §24.1.3 deletes the low-d edge of a Pawley `.A` file before charge flipping, since those intensities "are often in error", with the example `D_spacing < 1.134` | checked (manual) |
+| FullProf (manual) | profile matching should start from the low-angle reflections and "progressively increase the angular domain", a route to convergence. No d_min rule | checked (manual) |
+| RIETAN-FP | widen the Le Bail ranges step by step (§11.1) | checked (manual), from this file's earlier survey |
+| McCusker et al. (1999) | collect to the highest useful 2θ; a Le Bail fit on low-angle data alone "may help" a difficult cell refinement, with no cut stated | checked (paper) |
+| Le Bail (2005) | direct methods use F(obs) to about 1 Å; reflections nearer than about 0.5 FWHM may be discarded for structure solution. Not a rule for the fit's range | checked (manual) |
+| Altomare et al. (2007), ITC H §3.4 | indexing uses the first 20-30 lines, since higher-angle positions overlap | checked (paper) |
+| Pawley (1981) | nothing on where a fit's range ends; the scan's limited range "may well prevent the use of direct methods" (p. 357) | checked (paper, 2026-12-04) |
+| DASH, EXPO | about 1.0-1.2 Å resolution for direct methods, extraction over the whole pattern | recall |
+
+No written rule places a cut by how many reflections are resolved. The programs cut in two
+places only. TOPAS drops a Pawley fit's low-d intensities before using them for structure
+solution. FullProf and RIETAN-FP build the range up from low angle as a way to converge, and
+end at the data's end. The cell side is the other way: McCusker et al. ask for the widest
+useful range, since Δd/d = −cot θ·Δθ puts the cell's precision in the high-angle lines.
 
 ## Ranking extinction symbols: which fit, and how a weak line is judged
 
@@ -2212,7 +2288,7 @@ Measured on rietx at `f9adf0e57` with the NAC example (11-BM, `cod_1000236.cif`)
 - A mode spelled wrong is refused by every fitting call, but late. `refine(mode="rietvled")` ran
   2.8 s of a 4.1 s fit and then raised a pydantic error about `RefinementResult.mode`.
   `Refinement.fit` and `run_stage` raise at once with an error about `RefinementState`. Only
-  `refine_multi` names the argument and its choices. `Refinement.parameters(mode="lebial")`
+  `refine_joint` names the argument and its choices. `Refinement.parameters(mode="lebial")`
   returns a list with no warning.
 - `set_vary("instrument.zero_shift", False)` and then `fit()`: the default plan frees zero shift
   again, with no warning and no diagnostic. `hold` is the verb that holds.

@@ -270,9 +270,9 @@ def count_site_expansions(monkeypatch, *namespaces) -> list[int]:
         calls[0] += 1
         return real_one(*a, **k)
 
-    def block(h, sites, xyz, j0, j1):
+    def block(h, sites, xyz, j0, j1, *a):
         calls[0] += j1 - j0
-        return real_block(h, sites, xyz, j0, j1)
+        return real_block(h, sites, xyz, j0, j1, *a)
 
     monkeypatch.setattr(SF, "_orbit_terms", one)
     monkeypatch.setattr(SF, "_block_phase", block)

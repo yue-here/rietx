@@ -314,3 +314,25 @@ export function lineRuns(order: readonly number[], points: readonly TrendPoint[]
   if (run.length) runs.push(run);
   return runs;
 }
+
+/** The gap, in px, Lines leaves between a segment's end and the marker's
+ *  edge (Q6, ruled 2026-12-03: "lines that didn't quite contact the markers").
+ *  *(Chosen: WP-2243, 2026-12-03 — wide enough to read as a gap at the
+ *  page's 1 px line weight, narrow enough to leave a short segment visible.)* */
+export const LINE_GAP = 3;
+
+/** One Lines segment from marker a to marker b, each end pulled back by that
+ *  marker's radius plus a gap. The gap is `LINE_GAP`, shrunk to a third of the
+ *  room between the two markers' edges where that is less, so a segment shows
+ *  until the markers touch (Q6, ruled 2026-12-04: "shrink"). `null` only
+ *  where the markers touch or overlap. */
+export function gappedSegment(ax: number, ay: number, ra: number, bx: number, by: number,
+                              rb: number): [number, number, number, number] | null {
+  const dx = bx - ax, dy = by - ay, len = Math.hypot(dx, dy);
+  const room = len - ra - rb;
+  if (room <= 0) return null;
+  const gap = Math.min(LINE_GAP, room / 3);
+  const ta = ra + gap, tb = rb + gap;
+  const ux = dx / len, uy = dy / len;
+  return [ax + ux * ta, ay + uy * ta, bx - ux * tb, by - uy * tb];
+}

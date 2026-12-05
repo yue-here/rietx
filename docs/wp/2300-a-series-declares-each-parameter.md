@@ -1,8 +1,7 @@
 # WP-2300 — A series declares each parameter, and refuses what it cannot honour
 
-Milestone: series · Status: ⬜
+Milestone: series · Status: ✅ 2026-12-05 — rx.Declaration on both calls, PR #2032
 Depends on: 2305 (the joint call's names, written once before the declaration reaches it)
-Priority: P2 2026-11-23 — a feature the series milestone was opened for; the vocabulary and names are ruled, so it is ready to build
 
 ## Goal
 
@@ -118,37 +117,6 @@ preset bundles this WP's declarations, rule 4); WP-2103 (a joint fit starting fr
 result, rule 2's other half); WP-1325 and WP-1964 (equations on the joint call); WP-1435 (the
 hold); WP-1441 (`constrain`).
 
-### Inherited
-
-- **2026-11-23, from WP-2081's close: a fixed value's own error reaches every pattern, and
-  the series has no row for it (issue #1556 § 5).** The reporter ran a synthetic LaB₆ ramp,
-  7 patterns × 150 noise replicates, holding zero and profile from pattern 1 on at pattern
-  0's fitted values. Free on every pattern, the cell's pull std is 0.79-0.93 and neighbouring
-  patterns' errors correlate at −0.09 to 0.04. Held, the pull std is 2.30-2.43 and the
-  correlation 0.85-0.90, so each cell esd is about 2.4× too small and a series mean's about
-  5.5× too small. Not rerun. Rule 2 answers the common case: a value common to all patterns
-  goes to the joint call, and the milestone's acceptance row "a common parameter gives honest
-  esds" is built on these numbers. The fixed kind this WP builds still carries a caller's
-  value whose error no esd includes. The reporter's candidate is a per-pattern score
-  statistic for each fixed parameter, a row with no threshold, which series rule 5 (a field,
-  never a code) would admit. Nobody has ruled on it. Decide it with the fixed kind's record.
-- **2026-11-23, from WP-2081's close: `docs/docs/reference/series.md` sits 13 characters
-  under the manual's 50 000-character page cap** (`tests/test_manual.py`). The next row added
-  there splits the page or fails the test, and this WP's manual task adds rows.
-
-- **2026-11-23, from the API review (WP-2302's batch, `2302-batch/plans.md`).** The trap this
-  WP's vocabulary settles reaches a single fit too. On the NAC example (`f9adf0e57`),
-  `Refinement.set_vary("instrument.zero_shift", False)` and then `fit()` refines zero shift
-  again, with no warning and no diagnostic, because a plan starts every fit from nothing free
-  (WP-1208). DESIGN Rule 4 now says a literal the call cannot honour raises before any work,
-  and Rule 5 that a convention letting the likeliest mistake pass in silence is found wrong
-  (both amended 2026-11-23). Three fixes were weighed and none taken outside this WP: a
-  diagnostic when a plan re-frees a path the caller fixed (withdrawn: it needs state outside
-  the models, and no `set_vary` node is recorded before the first fit); making
-  `set_vary(..., False)` a hold (changes the verb for every user); splitting the verb into two
-  named verbs (renames the top-level surface). Measure first which calls still read a vary
-  flag a caller set before a fit, then decide alongside the declaration's vocabulary.
-
 ## Non-goals
 
 - New behaviour for the common and equation kinds on the joint call: they exist there
@@ -162,17 +130,17 @@ hold); WP-1441 (`constrain`).
 - [x] The maintainer's ruling on the vocabulary's shape (§ Context, "Ruled"), recorded with
       his words.
 - [x] The names for the object, its argument and its four fields (§ Context, "The names").
-- [ ] The joint call takes the object in place of `SharingMap`.
-- [ ] The declaration on `SequentialRefinement.fit` and `refine_sequential`: per pattern
+- [x] The joint call takes the object in place of `SharingMap`.
+- [x] The declaration on `SequentialRefinement.fit` and `refine_sequential`: per pattern
       (the default) and fixed, the fixed kind held on every pattern and every rung.
-- [ ] The refusal: a common or equation declaration raises before the first fit, naming the
+- [x] The refusal: a common or equation declaration raises before the first fit, naming the
       joint call; the acceptance row's test.
-- [ ] The acceptance row "a fixed value stays fixed" through the declaration, on WP-2081's
+- [x] The acceptance row "a fixed value stays fixed" through the declaration, on WP-2081's
       cold-restart fixture.
-- [ ] Audit rows for the new defaults (`DEFAULT_SEATS`), `help.py` entries, the manual's
+- [x] Audit rows for the new defaults (`DEFAULT_SEATS`), `help.py` entries, the manual's
       `reference/series.md`.
-- [ ] Tests + obs/calc/diff PNGs to `tests/output/`.
-- [ ] Skill: the `constrain` bullet of `references/series.md` gives way to the declaration;
+- [x] Tests + obs/calc/diff PNGs to `tests/output/`.
+- [x] Skill: the `constrain` bullet of `references/series.md` gives way to the declaration;
       the hold stays documented for what the declaration does not cover.
 
 ## Acceptance
@@ -191,6 +159,96 @@ hold); WP-1441 (`constrain`).
 - `docs/practice.md` § Sequential refinement.
 
 ## Handover log
+
+- **2026-12-05** — built and closed (a ghostshift runner, PR #2032). A caller now writes
+  one `rx.Declaration` to say, by glob, which parameters each pattern refines, which the
+  patterns share, which are held at the caller's values, and which an equation computes. The
+  joint call honours all four. The series call honours the per-pattern and held kinds, and
+  refuses the other two before any fit, naming the joint call. A zero shift held this way
+  reads its calibrated value on every pattern of WP-2081's cold-restart ramp, and the cell
+  stays within 2 ppm of the truth. Nothing changes for a caller who declares nothing.
+
+  *Done.* `rx.Declaration` (`schemas/declaration.py`): four fields, a single string taken as
+  one glob, `fixed`/`per_histogram`/`common`/`global` refused naming the right field, a
+  `pattern.N.`- or `hist.N.`-scoped glob refused naming the bare path. `refine_joint` and
+  `JointRefinement` take `declare=`; `sharing=` and `parametric=` raise `TypeError` naming
+  it, and `rx.SharingMap` raises `AttributeError` naming it (the class stays internal in
+  `params/multi.py`). The joint call's `held` marks `Entry.held` in every pattern's table
+  (`joint._hold_declared`). `SequentialRefinement.fit(declare=)` (and `refine_sequential`)
+  composes a hold after the caller's `constrain` hook, so WP-2081's cold-rung keeping and
+  `SeriesEntry.held_values` come with it. `refine._check_declaration` is the one check both
+  calls make before any fit: an unknown literal raises, a glob matching nothing warns, a path
+  both held and per_pattern/shared, or held and an equation target, is refused. Audit row
+  `SequentialRefinement.fit:declare` (`caller`). Every joint caller in tests, examples, the
+  manual, `help.py` and messages converted (one lane). `reference/series.md` gains "Each
+  parameter's kind"; the skill's `constrain` bullet gives way to a `declare` bullet.
+  `docs/wp/2081-batch/measure_cold_rung.py` gains the `declared_forced` arm. No `help.py`
+  entry was added: its vocabularies are parameters, flags, stage fields, reader options and
+  preset fields, and a declaration's fields are none of these.
+
+  *Measured* (macOS arm64, worktree `.venv`, `[dev]`). `measure_cold_rung.py`,
+  `declared_forced` arm, zero shift held at the free arm's frame-0 value 0.0079744°: frames
+  0-3 read it exactly; cell a −1.8, −2.0, −1.9, −2.0 ppm (the hook arm reads the same).
+  Tests, the fourteen touched files under `-m "not slow"`: 859 passed, 1 skipped, 1 failed
+  (`test_docs_consistency`: ROADMAP § Unscheduled needed its index link once WP-2335 was filed;
+  fixed, rerun green). The whole fast selection did not run locally: six other runners' suites
+  were queued ahead on the machine's suite lock, so CI's matrix is its gate. Eleven tests
+  added (`tests/test_declaration.py` 10, `tests/test_sequential.py` 1), 15.0 s in all on this
+  machine, the dearest the series acceptance row at 6.6 s. Lanes: one (`lane: joint-callers
+  ~30`, 101 tool uses); `session_usage.py lanes` found no transcript for this runner's
+  session, so it is unmeasured.
+
+  *Inherited, pruned.* The joint names (WP-2305) were consumed. #1556's score statistic for a
+  held value moved to WP-2301, whose preset is the first route that holds the instrument. The
+  `set_vary(False)`-then-fit trap on a single fit moved to a new WP-2335: no open WP owned it,
+  and WP-2302, which found it, is closed. The page cap: `reference/series.md` rendered at
+  49 970 of 50 000 characters after three dated measurement sentences were cut (the
+  round-robin "single"/"stages" Rwp ratios, the fluorapatite carried/fresh Rwp, the
+  round-robin iteration counts, compressed to one sentence). The next addition splits it.
+
+  *Settled by Claude, checked blind (all seven picks agreed).* (1) A path both held and
+  per_pattern/shared is refused rather than read as two axes or a carve-out (Rule 1, an open
+  reading is surfaced). (2) per_pattern is read before shared, as `SharingMap` did (convention;
+  the checker's lean). (3) `sharing=`/`parametric=` raise naming `declare=` ("Rename, with
+  refusal"). (4) A scoped glob is refused at construction (Rule 4). (5) The page cap met by
+  trimming measurements, not a split (checker's lean). (6) The two inherited items folded
+  into WP-2301 and a new WP-2335, not built or brought. (7) Four misnamed fields refused
+  (close call against `fixed` and `per_histogram` only).
+
+  *Generality.* The `generality-review` judge's verdicts and its "what would change" lines,
+  unedited; its per-question tables are left out for length.
+  `SequentialRefinement.fit:declare` (caller): **holds**. "What would change the verdict: a
+  default path, such as the GUI series route or WP-2301's preset, passing a `Declaration`."
+  `PEAK_EQUATION_SHARED_ACROSS_WAVELENGTHS` wording: **holds**; it named a stale sibling,
+  `PARAMETRIC_OUT_OF_RANGE`'s evidence, now reworded. 3a, the held overlap refusal: **weak**.
+  "What would change the verdict: a written reason in the WP for refusing the joint call's
+  held∩per_pattern, or a reading that honours it." *Author:* the refusal stays, because in the
+  joint call too `held=["instrument.*"], per_pattern=["instrument.zero_shift"]` most likely
+  means a carve-out, and honouring "hold each pattern's own value" would hold zero shift in
+  silence; the dead end is recorded under *Gotchas*. Its missing test (a held equation target)
+  was added. 3b, per_pattern before shared: **weak**. "What would change the verdict: a
+  warning naming each path that both lists match, or a WP line saying why this overlap settles
+  by order when the held overlap raises." *Author:* the two lists answer one question (one
+  value or one per pattern) and an order is what lets a caller write an exception to a broad
+  glob, which `SharingMap` documented; a held overlap answers two questions at once and has
+  two readings. 3c, a held path spans by the default split: **holds**. 3d, the hold after the
+  hook: **holds**; its missing test (a hook beside a declaration) was added.
+
+  *Review* (`/code-review high --fix`): seven findings, six fixed. The skill's series
+  reference still wrote `refine_joint(parametric=...)`; the joint call skipped checking a
+  misspelt `vars.` glob, which it can check since its tables hold every variable; the series
+  checked its globs against the unmerged structure while each pattern's hook runs merged;
+  three wording nits. Declined: the empty-match warning's stack level points one frame off
+  through the functional wrappers, and threading a level through two constructors to move
+  it was judged out of proportion.
+
+  *Gotchas.* A joint call cannot hold a sample path at different per-pattern values: held
+  spans by the default split, and per_pattern beside held is refused, so the two refusals
+  point at each other (the judge's 3a). No case needs it yet; the fix is to read
+  held+per_pattern as "hold each pattern's own value" in the joint call only, which needs the
+  carve-out misreading weighed again.
+
+  *Next:* none in this WP. WP-2301 (the preset) is unblocked but for the preset's name.
 
 - **2026-11-22** — created (a ghostshift runner, in WP-2081's session). The series rules
   ruled on 2026-11-16 say how a caller declares each parameter, and nothing on the series call

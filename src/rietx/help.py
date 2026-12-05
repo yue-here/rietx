@@ -677,10 +677,15 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
         title="TOF Gaussian variance σ₂²",
         description=(
             "The d⁴ term of the Gaussian variance, σ²(d) = σ₀² + σ₁²·d² + σ₂²·d⁴. It is "
-            "the instrument's share of a variance that grows as d⁴."
+            "the instrument's share of a variance that grows as d⁴. A calibration may "
+            "write it negative, which is legal only while σ²(d) stays positive over the "
+            "bank's d range. The `.iparm` reader checks it over the file's `I ITYP` "
+            "flight-time window, the range the spectrum was fitted over, and reads such "
+            "a value without the floor at zero. Check that your data stay inside that "
+            "range."
         ),
         unit="µs²/Å⁴", default="0.0",
-        typical="0-50 µs²/Å⁴",
+        typical="0-50 µs²/Å⁴; a facility file may write a small negative value",
         anchor="reference/instrument.html#time-of-flight-peak-shape",
     ),
     "instrument.source.profile_tof.gam0": HelpEntry(
@@ -803,7 +808,7 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
             "in degrees 2θ to every phase's peaks as a function of the angle alone, "
             "such as a calibration curve in `two_theta`. Its unit is whatever makes "
             "the expression come out in degrees. In a joint fit it is per pattern "
-            "unless the sharing map shares it, like every instrument parameter. No "
+            "unless Declaration.shared names it, like every instrument parameter. No "
             "preset plan frees it, so a stage names `instrument.peak_equations.*` "
             "itself."
         ),
@@ -1066,7 +1071,7 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
             "the width then comes back with an esd larger than its value. "
             "`MAGNETIC_WIDTH_UNMEASURED` names that case. The parameter exists only on "
             "a phase that declares `magnetic_symmetry`. It is held fixed wherever no "
-            "magnetic component is drawn, which means an X-ray histogram and Le Bail or "
+            "magnetic component is drawn, which means an X-ray pattern and Le Bail or "
             "Pawley."
         ),
         unit="deg 2θ", default="0.0",
@@ -1085,7 +1090,7 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
             "real k ≠ 0 dataset this term can carry the effect in place of the size "
             "term. The `magnetic_width` plan therefore frees both and lets the report "
             "say which was measured. The parameter exists only on a phase that declares "
-            "`magnetic_symmetry`. It is held fixed on an X-ray histogram and under Le "
+            "`magnetic_symmetry`. It is held fixed on an X-ray pattern and under Le "
             "Bail or Pawley."
         ),
         unit="deg 2θ", default="0.0",
@@ -1456,13 +1461,13 @@ def undeclared_opt_in(path: str, known, instrument=None) -> tuple[OptIn, str] | 
     does, and so does an owner the model lacks (``phases.7`` on one phase).
     A row the schema accepts on one geometry or source only answers when
     ``instrument`` is given and is of that kind, since a path cannot say
-    which geometry it is on.  A joint fit's ``hist.N.`` prefix is carried
+    which geometry it is on.  A joint fit's ``pattern.N.`` prefix is carried
     onto the owner, and a shared row is read bare.
     """
     parts = path.split(".")
     scope = ""
-    if len(parts) > 2 and parts[0] == "hist" and parts[1].isdigit():
-        scope, parts = f"hist.{parts[1]}.", parts[2:]
+    if len(parts) > 2 and parts[0] == "pattern" and parts[1].isdigit():
+        scope, parts = f"pattern.{parts[1]}.", parts[2:]
     bare = ".".join(parts)
     known = {k[len(scope):] if scope and k.startswith(scope) else k for k in known}
     for row in OPT_IN:
@@ -2699,7 +2704,7 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "parameter being right. Where the data do not move their difference at "
             "all, neither has an esd. Fix one at an independently known value and refine "
             "the other, or free them in separate stages. A wider range or a second "
-            "histogram can separate them."
+            "pattern can separate them."
         ),
     ),
     "FLAT_DIRECTION_OMITTED": HelpEntry(
@@ -3223,6 +3228,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "A time-of-flight bank can hold several peak-shape sets. Only the default "
             "set is read, so any other set is skipped. A bank with no set at all comes "
             "back with every profile coefficient at zero, and a fit refuses it by name. "
+            "So does a bank whose default set is a peak shape this package does not "
+            "compute. "
             "Enter the profile yourself, or read it from another file for the same bank."
         ),
     ),
@@ -3233,6 +3240,26 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "names the coefficients but never says that the record holds them in that "
             "order, so the order is an assumption. One cutoff value is read and not "
             "used. Check the values against a known profile before you refine from them."
+        ),
+    ),
+    "GSAS_IPARM_SET_NUMBER_ASSUMED": HelpEntry(
+        title="A peak-shape set without its number was read as set 1",
+        description=(
+            "The file wrote a bank's peak-shape set without the set number that the "
+            "GSAS manual puts in column 11. Instrument files written at ISIS do this. "
+            "The bank holds no other set, so the set can only be set 1, the default, "
+            "and it was read as set 1. Nothing to do. Where a bank also holds a "
+            "numbered set, the unnumbered one is skipped instead."
+        ),
+    ),
+    "GSAS_IPARM_TRAILING_ZEROS_READ": HelpEntry(
+        title="A number ran past its columns into trailing zeros",
+        description=(
+            "The reader takes each value from the columns the GSAS manual gives it. "
+            "Here the last value on a record ran past its columns, into columns that "
+            "belong to no field, and the extra characters are zeros. The number in "
+            "the value's own columns and the whole number are the same, so the value "
+            "was read. Nothing to do. Any other overrun is still refused."
         ),
     ),
     "GSAS_PRM_FIELD_DROPPED": HelpEntry(
@@ -3298,7 +3325,7 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         description=(
             "A declared wavelength harmonic refined to a measurable fraction of the "
             "fundamental. The value describes this beam on this monochromator in this "
-            "measurement. Do not carry it to another histogram or instrument. A large "
+            "measurement. Do not carry it to another pattern or instrument. A large "
             "fraction means the harmonic is absorbing intensity the model puts "
             "elsewhere, such as an unindexed impurity or a stiff background. Check the "
             "tick marks against the unfitted peaks."
@@ -4249,15 +4276,15 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         description=(
             "Several reflections overlap so strongly that the data fix their summed "
             "intensity but not how it divides among them. At least one individual "
-            "intensity has a large relative esd. The split shown comes from a "
-            "restraint towards equal F². Use the summed intensity of the group as the "
+            "intensity has a large relative esd, or none. No restraint sets the split "
+            "by default, so the split shown is wherever the fit stopped. Use the "
+            "summed intensity of the group as the "
             "datum. Individual values from the group are not measurements. Reflections "
             "whose d-spacings agree in every cell of the space group are refined as one "
             "intensity instead, and their sums are in ReflectionState.merged_groups. A "
             "phase with a Stephens strain block, a peak equation, satellites or a "
             "magnetic component keeps them apart, so they can reach this code there. "
-            "Reflections of two phases at one position are reported too. No restraint "
-            "splits those, so their split is wherever the fit stopped."
+            "Reflections of two phases at one position are reported too."
         ),
     ),
     "PEAK_POSITION_AT_BOUND": HelpEntry(
@@ -4433,7 +4460,7 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "and a strain-like one, such as a tan θ term, does not. The package "
             "converts its own size terms, but cannot tell which kind an equation "
             "holds. For a wavelength-dependent term, give each pattern its own "
-            "coefficient with SharingMap(per_histogram=[...]) and refit. Or write the "
+            "coefficient with Declaration(per_pattern=[...]) and refit. Or write the "
             "λ into the expression, as y*wavelength/cos(theta), and keep y shared. This "
             "warning skips an equation that reads wavelength. It then also skips a "
             "size term written in degrees in that equation, as + x/cos(theta)."
@@ -5036,8 +5063,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         description=(
             "A size-broadening coefficient scales with wavelength. A joint fit over "
             "several wavelengths therefore shares the crystallite size and gives each "
-            "histogram its own coefficient. The shared value is the coefficient at the "
-            "first histogram's wavelength. Nothing is wrong. Read the crystallite size, "
+            "pattern its own coefficient. The shared value is the coefficient at the "
+            "first pattern's wavelength. Nothing is wrong. Read the crystallite size, "
             "which is one number for the specimen, instead of the raw coefficient."
         ),
     ),
@@ -5098,13 +5125,13 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         ),
     ),
     "STAGE_FREED_NOTHING": HelpEntry(
-        title="A stage freed nothing in one histogram",
+        title="A stage freed nothing in one pattern",
         description=(
-            "A refinement stage freed parameters in other histograms of a joint fit and "
-            "none in this one. The stage's parameter patterns matched only the other "
-            "histograms, so this histogram kept its starting values for that stage. "
+            "A refinement stage freed parameters in other patterns of a joint fit and "
+            "none in this one. The stage's parameter globs matched only the other "
+            "patterns, so this pattern kept its starting values for that stage. "
             "Nothing is wrong if it has no such component. Otherwise its parameters go "
-            "by other names, so widen the patterns or scope the stage to one histogram."
+            "by other names, so widen the globs or scope the stage to one pattern."
         ),
     ),
     "STAGE_FREES_MAGNETIC_WIDTH_WITH_MOMENT": HelpEntry(
@@ -6553,15 +6580,15 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "many points inside the fitted range left the fit because their esd was "
             "zero or negative (`n_nonpositive_excluded`). The first two add up to the "
             "fit's point count. `None` means nothing counted: a joint fit, which "
-            "counts per histogram, or a result recorded before the field existed."
+            "counts per pattern, or a result recorded before the field existed."
         ),
     ),
-    "RefinementResult.histograms": HelpEntry(
-        title="Per-histogram results",
+    "RefinementResult.patterns": HelpEntry(
+        title="Per-pattern results",
         description=(
-            "One slice per pattern of a multi-histogram joint fit, each with its own "
+            "One slice per pattern of a joint fit, each with its own "
             "curves, statistics and diagnostics, while `statistics` is then the pooled "
-            "figure. Empty for an ordinary fit. `RefinementResult.for_histogram` gives "
+            "figure. Empty for an ordinary fit. `RefinementResult.for_pattern` gives "
             "one slice in a single fit's shape."
         ),
     ),
@@ -6689,7 +6716,7 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "fraction, the stage solved once more on fresh windows, and this is the "
             "second solve's (`window_refit_loss` holds the first). Magnetic windows and "
             "extra peaks are not measured. `None` means nobody looked. A joint fit "
-            "records its worst histogram."
+            "records its worst pattern."
         ),
     ),
     "StageResult.window_refit_loss": HelpEntry(
@@ -6726,7 +6753,7 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
         description=(
             "The stage's Rwp at the values it ended on, measured on the stage's own "
             "frozen windows. It is the number the `stage_end` event carries. A joint "
-            "fit pools it over its histograms. The last stage's differs from "
+            "fit pools it over its patterns. The last stage's differs from "
             "`statistics.rwp`, which is measured on a compile at the answer. Stages "
             "that fit different ranges or modes cannot be compared by it. `None` "
             "means a result stored before the field."
@@ -6868,12 +6895,12 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "checked; `None` means nobody looked. It feeds `STAGE_PATH_UNKNOWN`."
         ),
     ),
-    "StageResult.unreached_histograms": HelpEntry(
-        title="Histograms a stage missed",
+    "StageResult.unreached_patterns": HelpEntry(
+        title="Patterns a stage missed",
         description=(
-            "Joint fits only: for each histogram, by index, the patterns of this stage "
-            "that matched rows on another histogram and none on this one. A "
-            "single-histogram fit writes an empty mapping; `None` means nobody looked. "
+            "Joint fits only: for each pattern, by index, the globs of this stage "
+            "that matched rows on another pattern and none on this one. A "
+            "single-pattern fit writes an empty mapping; `None` means nobody looked. "
             "It feeds `STAGE_FREED_NOTHING`."
         ),
     ),

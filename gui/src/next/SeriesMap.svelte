@@ -16,6 +16,11 @@
    * the first pattern at the bottom (call 37). The colour key sits in the
    * empty corner under the profile beside the map (call 38). The 2θ zoom is
    * the frame's, shared with the Pattern graph (task 7a, `bind:zoom`).
+   * The row axis reads the series coordinate or the pattern number as the
+   * frame's one Against says, set on Trends (Q11); the rows keep their order
+   * and spacing either way. The Map's title line has no room for a fourth
+   * group at 1440 px, so its own switch waits for the strip under the graphs
+   * (task 8), where one control serves all three.
    *
    * The cells come from `GET /api/series/map` (`rietx.gui.series.map_payload`),
    * which serves the staged list before any run: the counts alone are the
@@ -37,6 +42,8 @@
     CUT_WIDTH, DIFF_LIMIT, bandRows, barPart, cividis, columnRanges, countLabel, cutValue, diverging,
     hexRgb, labelStep, logFraction, roundWidth, rowColumns, shownRows, type Rgb,
   } from "./seriesmap";
+  import { axisTitle, rowLabel as labelOf } from "./seriesmap";
+  import type { Against } from "./seriestrends";
   import { CURVE_WORDS } from "./words";
 
   interface MapHeader {
@@ -60,6 +67,7 @@
     stamp = 0,
     selected = null,
     zoom = $bindable(null),
+    against = "x",
     onselect = () => {},
     onreadout = () => {},
   }: {
@@ -73,6 +81,9 @@
     selected?: number | null;
     /** the 2θ zoom, which the Pattern graph shares (task 7a); null shows it all */
     zoom?: [number, number] | null;
+    /** what the row axis reads, the coordinate or the pattern number: the
+     *  frame's one choice, set on Trends (Q11) */
+    against?: Against;
     /** a click chose a row: the Series panel moves the selection */
     onselect?: (row: number) => void;
     onreadout?: (r: StatusReadout | null) => void;
@@ -132,6 +143,9 @@
   });
   const titleLabel = $derived(header ? header.labels[sel] ?? "" : "");
   const titleX = $derived(header ? coord(header, sel) ?? "" : "");
+  /** every row carries a coordinate, so the axis can read it */
+  const coords = $derived(!!header && header.x.every((v) => v != null));
+  const along = $derived<Against>(coords ? against : "n");
 
   // ask again when the staged list moves, and when a run starts or ends
   $effect(() => {
@@ -165,9 +179,9 @@
     return String(Number(x.toPrecision(6)));
   }
 
-  /** a row's label at the axis: its coordinate, else its number */
+  /** a row's label at the axis, as Against says (`seriesmap.rowLabel`) */
   function rowLabel(h: MapHeader, i: number): string {
-    return h.x.every((v) => v != null) ? fmtX(h.x[i]!) : String(i + 1);
+    return labelOf(h.x, i, along);
   }
 
   /** "T 300", or null while the series has no coordinate: the server's axis
@@ -180,7 +194,7 @@
   // it in an effect of the same flush
   $effect(() => {
     void [theme, boxW, boxH, mode, show, cuts, flip, zoom, rowWindow, cut, width, band, hover,
-          dragBox, sel];
+          dragBox, sel, along];
     const a = answer, cv = canvas;
     if (!a || !cv) return;
     void Promise.resolve().then(() => draw(cv, a));
@@ -312,7 +326,7 @@
     ctx.translate(14, T + Hm / 2);
     ctx.rotate(-Math.PI / 2);
     ctx.textAlign = "center";
-    ctx.fillText(h.axis === "index" ? "Pattern" : h.axis, 0, 0);
+    ctx.fillText(axisTitle(h.axis, along), 0, 0);
     ctx.restore();
 
     // the selected row, the hovered row, the averaged rows and the cut
@@ -786,7 +800,7 @@
   </div>
   <div class="view">
     <div class="plot" bind:clientWidth={boxW} bind:clientHeight={boxH}>
-      <canvas bind:this={canvas} aria-label="Every pattern of the series as a row of colour"
+      <canvas bind:this={canvas} aria-label="Every pattern of the series as a row of colour, against {axisTitle(header?.axis ?? 'index', along)}"
         onpointerdown={down} onpointermove={move} onpointerup={up} onpointerleave={leave}
         ondblclick={showAll}></canvas>
       {#if fieldAt && cuts && cut != null}
