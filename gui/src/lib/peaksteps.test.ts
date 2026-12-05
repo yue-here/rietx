@@ -30,7 +30,7 @@ const cand = (over: Partial<Candidate> = {}): Candidate => ({
   cell: [9.375, 9.375, 6.89, 90, 90, 120], cell_esd: [3e-4, 3e-4, 2e-4, 0, 0, 0],
   system: "hexagonal", centring: "P", lattice_group: "P 6/m m m", volume: 524.4,
   n_indexed: 18, n_lines: 20, fom: [], found_by: ["svd"], confidence: "low",
-  confidence_caveats: [], ambiguity: [], lebail: null, diagnostics: [],
+  confidence_caveats: [], ambiguity: [], pawley: null, diagnostics: [],
   ...over,
 });
 
@@ -81,9 +81,12 @@ describe("the candidate columns", () => {
   it("count the unindexed lines and the absent share", () => {
     expect(unindexedOf(cand())).toBe(2);
     expect(absentOf(cand())).toBeNull();
-    expect(absentOf(cand({ lebail: { rwp: 0.18, predicted_but_absent: 34, n_reflections: 400,
+    expect(absentOf(cand({ pawley: { rwp: 0.18, predicted_but_absent: 34, n_reflections: 400,
       status: "converged", absent_source: "line_screen", n_lines_screened: 189 } })))
       .toEqual({ absent: 34, of: 189 });
+    // a failed check counted nothing (WP-2329): no share, never "0 of 0"
+    expect(absentOf(cand({ pawley: { rwp: Infinity, predicted_but_absent: null, n_reflections: 0,
+      status: "failed" } }))).toBeNull();
   });
   it("mark a repeated cell and a supercell rietx checked, and nothing else", () => {
     const base = cand();

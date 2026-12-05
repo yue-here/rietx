@@ -173,7 +173,9 @@ def write_workspace(out: Path, n: int = N_PATTERNS) -> list[Path]:
     written = []
     for i, (T, y) in enumerate(zip(temps, counts)):
         path = out / pattern_name(i, T)
-        path.write_text(format_pattern(y), encoding="utf-8")
+        # LF on every platform: the baseline's digest is over these bytes,
+        # and text mode writes CRLF on Windows
+        path.write_text(format_pattern(y), encoding="utf-8", newline="\n")
         written.append(path)
     shutil.copyfile(HOST_CIF, out / "host.cif")
     written.append(out / "host.cif")

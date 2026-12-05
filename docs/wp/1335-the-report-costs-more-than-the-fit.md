@@ -230,7 +230,7 @@ with Rwp bit-identical; a `summary()` + `report()` pair builds one report.
   joint fit waits for this WP to land now say the cut stopped. *2026-11-24,
   PR #1364 review:* the call is settled, not built (below).
 
-  *Done.* `MultiHistogramRefinement.fit`'s docstring and the manual's
+  *Done.* `JointRefinement.fit`'s docstring and the manual's
   `reference/joint.md` no longer say "until WP-1335 lands". The docstring
   keeps the #245 figure as the issue's, in the past tense. The page drops
   its single 0.36 s figure: a report's cost is set by the pattern and its
@@ -280,7 +280,7 @@ with Rwp bit-identical; a `summary()` + `report()` pair builds one report.
   when a user or an agent asks for a joint fit's stage trajectory, under
   DESIGN-RULES Rule 5, Direction (nothing is built before a case needs it);
   WP-2028's Non-goal says the same. If it reopens, the build starts from
-  `MultiHistogramRefinement.report(h)` and `_run_plan`'s stage boundary.
+  `JointRefinement.report(h)` and `_run_plan`'s stage boundary.
 
 - **2026-11-02** (rulings, PR #1349) — The stage reports' cost is not
   cut further. The two cuts left were fewer Gauss-Newton steps in the

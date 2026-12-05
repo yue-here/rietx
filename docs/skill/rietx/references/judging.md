@@ -6,7 +6,7 @@ needs its measurement: before you override one, or quote a number it governs.
 *A reference file of the `rietx` skill. The body it belongs to is
 [`SKILL.md`](../SKILL.md); section numbers are the ones the body cites.*
 
-## Step 9 — what `max_shift_over_esd` separates
+## Step 8 — what `max_shift_over_esd` separates
 
 McCusker et al. (1999) §7 calls a refinement converged when max|Δθ|/esd ≤ 0.1.
 The band is quoted from the paper and gates nothing here, but read the number
@@ -19,7 +19,7 @@ converged stage is the signature of an unbounded or degenerate direction: look
 for a parameter without the range its field declares, or for a
 `HIGH_CORRELATION` pair. After `STAGE_MAX_ITER` it says *how far* the solve was still moving, in esds: just over the band is nearly there, and one stage stopped mid-flight read ≈14.
 
-## Step 9 — `status` is the optimiser's exit; `usable` reads both channels
+## Step 8 — `status` is the optimiser's exit; `usable` reads both channels
 
 `result.status` says how the solver stopped and claims nothing about the fit:
 issue #243's reproduction on the bundled NAC fixture, profile unseeded, returns
@@ -28,7 +28,7 @@ Quality is `result.diagnostics`. A batch driver branches on `result.usable`,
 which is `status == "converged"` with no diagnostic at level `"error"`; `False`
 means read nothing, and `True` still owes every warning its answer (WP-1336).
 
-## Step 9 — the width census runs on the fit
+## Step 8 — the width census runs on the fit
 
 `PEAK_WIDTH_LAW_MISMATCH` also fires on a refinement. The indexing census (the
 median FWHM of the 12 most prominent lines) is compared with the *fitted*
@@ -44,9 +44,9 @@ silent at 1.01–1.32 on the NAC, SRM 660c and FAP examples, WP-1336; fired at
 4.0 beside a 7e-6σ phase whose width came within 3×, silent when that phase
 was visible at 7σ).
 
-## Step 12 — the geometry table's esds
+## Step 11 — the geometry table's esds
 
-McCusker §11 ranks the geometry with the profile fit and above every R value, so it is read before step 16. The number of rows naming an atom is its coordination number.
+McCusker §11 ranks the geometry with the profile fit and above every R value, so it is read before step 15. The number of rows naming an atom is its coordination number.
 
 `stderr` is propagated through the *whole* covariance, as McCusker §10 requires of any derived quantity. `stderr_diagonal` beside it ignores the correlations. Quote the first; use the pair when
 you need to say how much the correlations mattered (measured on 11-BM NAC,
@@ -64,27 +64,13 @@ than a statement about constraint.
 symmetry codes resolvable against the `_space_group_symop_operation_xyz` loop
 it writes beside them.
 
-## §2 rules 4-5 — the two Le Bail measurements
+## §2 rule 4 — Pawley
 
-**Alternate under a cap, and keep the best pass.** On PbSO4 pass 1 ends at Rwp 20.756 % with an unphysical Caglioti **V = +0.0615**; passes 2-4 reach 10.247 % with the curve sane. On Tb2BaCoO5 a later pass rose, 17.3 % → 18.7 %. `plan.lebail_passes` stops at the first pass that does not lower Rwp and keeps the best. `LEBAIL_ALTERNATION_STOPPED` names the stop; `non_monotone` or a cap hit is no fixed point.
+**Where reflections crowd, check the Pawley cell against a structure.** A structure-free fit can win on χ² while its cell wanders across a series, and the Rietveld cell from an imperfect model stays consistent (Peterson 2005, *Powder Diffr.* **20**, 14). Rwp cannot judge the cell. Where the reflections are resolved, the two cells agree and the check can be skipped.
 
-**A known structure is no Le Bail job.** One staged Rietveld calibration took 43.8 s against ~40 min of Le Bail (#210).
+**Two phases whose lines coincide.** Pawley cannot split their shared intensity, so the two phases' widths and cells are undetermined with it. A broad line in one phase and a sharp line in the other can fit equally well. `PAWLEY_OVERLAP_UNRESOLVED` flags an unresolved overlap, within one phase or between two. Check that each phase's cell follows thermal expansion across a series. Check that a Rietveld fit with the Pawley profile leaves no misfit confined to one family of lines. Start a doubtful pattern from a neighbouring pattern's widths.
 
-**Seed the background first.** `auto_background` starts every coefficient at **0.0**, and the first `lebail_update` runs before the background is fitted, so the reflections get the whole pedestal: **571×** their true intensity under a background 5× the strongest peak. `seed=True` starts at a low count percentile.
-
-**Under a broad hump, co-refine the background too**, seeded as above: a Chebyshev or `auto_background`'s P-spline. Each stage partitions against its starting background, so it stops short under the hump and the reflections keep the rest (Measured: WP-1542, background/truth 0.83 there). A held `rx.background.snip` curve rides up into every line's tails, and the absorption screen cannot see it. (Measured: #1569, synthetic LaB₆, SNIP held at 3 FWHMs: La Biso 0.475(14) against a true 0.355, 8.8 esd high; co-refined, 0.379. Same sign on repeats, corundum and FAP.)
-
-**The cell is the weaker half.** Peterson (2005, *Powder Diffr.* **20**, 14)
-fitted triclinic tricalcium silicate at NSLS X7A. Le Bail won on χ² (16.46 against 22.81) and R_p (2.34 against
-3.52) while its cell wandered over a heating and cooling series; the Rietveld cell from an imperfect model stayed
-consistent. Reflection density, not low symmetry, is the cause.
-
-**At the other end of that variable** (11-BM LaB₆, 2-40°, 55 reflections, **0.014 reflections per FWHM**) the modes agree: Rietveld a = 4.1568414(45) Å, Le Bail 4.1568425(44), Pawley 4.1568431(44), a 0.4 ppm spread. Le Bail won on Rwp there too (0.0861 against 0.0879), so Rwp cannot judge the cell. Where reflections crowd, check the cell against a structural model; where resolved, skip it.
-
-**Multi-phase Le Bail** works since v1.0. The shares sum to 1 across all phases at every channel (measured Σ calculated / Σ observed excess **1.79 → 1.0000** on LaB₆ + CaF₂, single-phase path bit-identical). One caveat is the method's own. The data do not split the intensity of two phases whose reflections *coincide*, so the partition splits it by the current model, a starting value. Treat a high multi-phase Le Bail Rwp as a reason to check the
-seeding above.
-
-## §3 rule 8 — what tying three oxygens actually bought
+## §3 rule 7 — what tying three oxygens actually bought
 
 A constraint *removes* a parameter and so raises the observation-to-parameter ratio. A restraint adds a weighted observation and leaves the count alone. The two cases worth reaching for are
 McCusker's: equal displacement parameters across atoms in the same
@@ -108,7 +94,7 @@ cell axis the space group already ties and a coordinate behind its site-symmetry
 direction are refused by name rather than silently ignored. A `lebail`/`pawley`
 mode-fixed path is refused too, because the mode already fixes it.
 
-## Step 13 — why the inflation is not a measurement, and why the trio travels
+## Step 12 — why the inflation is not a measurement, and why the trio travels
 
 Scaling variances by GoF² alone is "highly questionable" (Schwarzenbach, 1989), which is why the trio travels instead of a rescaled esd.
 
@@ -127,7 +113,7 @@ dimensions (Hill, 1992, *J. Appl. Cryst.* **25**, 589; Hill & Cranswick, 1994, *
 explained by §3's first degeneracy row (the cell compensating 2θ-scale errors). Durbin-Watson is in the trio because serial correlation makes the raw esds untrustworthy, and its d stays discriminating where Rwp and
 GoF do not (Hill & Flack, 1987, *J. Appl. Cryst.* **20**, 356).
 
-## Step 14 — the exchange row, the swap, and the ridge
+## Step 13 — the exchange row, the swap, and the ridge
 
 **The row and its verdict.** An `exchangeable=True` row says a **held**
 parameter's signature is reproducible inside the fitted span (`r2` → 1) *and*
@@ -160,7 +146,7 @@ lands on §3's degenerate ridge and reports the unconstrained combination at a
 *better* Rwp. Measured over 30 agent runs, seven of twenty position cells took
 it. The swap runs each rival **alone**; the ridge runs them **together**.
 
-## Step 16 — what background-subtracted Rwp separates
+## Step 15 — what background-subtracted Rwp separates
 
 Rwp is a relative number. Eighteen refinements of one PbSO₄ dataset returned Rwp 8.2–20.0 % (Hill 1992). It is dominated by the strongest peaks and the background level, so it ranks fits of the same data over the same channels and nothing else.
 
@@ -175,7 +161,7 @@ It is published on every report and deliberately never mentioned in `summary`,
 because every background-dominated pattern would trigger it, converged ones
 included.
 
-## Step 17 — a trace phase's R_B
+## Step 16 — a trace phase's R_B
 
 Neither index is weighted, so a reflection the fit barely constrains weighs as much as one that dominates it. The weighted R_WI of Cox & Papoular (1996, *Mater. Sci. Forum* **228–231**, 233) answers this and is not computed here. A minor phase's windows also sit under the major phase's peaks and get the counts the major phase failed to describe. Measured
 on 11-BM NAC with 1.34 wt % CaF₂: 0.048 for the major phase against 0.377 for
@@ -258,7 +244,7 @@ in Rietveld mode. Le Bail and Pawley extraction takes each intensity from
 nothing and most of the residual the detector looks for goes with it. What
 survives is a noise excursion near a tick. Measured on a synthetic LaB₆ pattern
 (WP-1024): 19 of the certified cell's own 28 reflections
-and 84 of a doubled cell's 153, 68 % against 55 %, so it does not separate them. The count that does is `LeBailValidation.predicted_but_absent`, which
+and 84 of a doubled cell's 153, 68 % against 55 %, so it does not separate them. The count that does is `PawleyValidation.predicted_but_absent`, which
 integrates net intensity above the picker's envelope over each predicted
 position. The blind direction is the one de Wolff's M₂₀ has, and it is why
 Oishi-Tomiyasu (2013, *J. Appl. Cryst.* **46**, 1277) reversed the figure.
@@ -433,8 +419,8 @@ into those checks. None of them is a fit statistic, and §4b named none of them.
 
 Two are now the package's:
 
-- **The cold-refit check is `verify_steps=k`.** Each of the *k* largest steps'
-  two patterns are refitted cold and independently, and the step's `cold_ratio`
+- **The cold-refit check is `verify_steps=k`.** The *k* pattern pairs with the
+  largest steps are refitted cold and independently, and each row's `cold_ratio`
   becomes the cold step over the chain's (1.0 a real step, 0 the chain's).
   Measured on that ramp, reproducing the run's own protocol: the chain takes
   11.6–12.0 s and the check adds 1–5 % (12.1–12.2 s) for four flagged steps over
@@ -482,9 +468,9 @@ measurement: far from 1 means the two describe different specimens and neither
 is quotable alone.
 
 **In a joint fit, read the size and never the degrees.** The Lorentzian size coefficient is
-proportional to λ and the Gaussian one to λ² (`SIZE_LAMBDA_POWER`), so `MultiHistogramRefinement` normalises the shared column
-and reports it at histogram 0's wavelength, saying so through
-`SIZE_NORMALISED_ACROSS_WAVELENGTHS`. Each histogram's own structure copy
+proportional to λ and the Gaussian one to λ² (`SIZE_LAMBDA_POWER`), so `JointRefinement` normalises the shared column
+and reports it at pattern 0's wavelength, saying so through
+`SIZE_NORMALISED_ACROSS_WAVELENGTHS`. Each pattern's own structure copy
 carries the coefficient it needs; the crystallite behind them is one number.
 
 **`SIZE_UNUSUALLY_SMALL` and `STRAIN_UNUSUALLY_LARGE` flag a coefficient
@@ -499,5 +485,5 @@ Microstructure check, plus the rows that speak to the intensity model
 directly: per-region intensity coefficients and their angular trends,
 `report.texture` and `report.strain` with their caveats, restraint tension,
 ADP positive-definiteness, and `report.identifiability.exchanges` with
-`.soft_modes` (step 14, above). Here a Le Bail gap over `LEBAIL_GAP_NOTABLE` is a **blocker**: the intensity model *is* the structural claim, and the gap says that model does not carry the pattern,
+`.soft_modes` (step 13, above). Here a Le Bail gap over `LEBAIL_GAP_NOTABLE` is a **blocker**: the intensity model *is* the structural claim, and the gap says that model does not carry the pattern,
 whatever the profile-only fit's Rwp says.

@@ -99,7 +99,7 @@ placement, link resolution, and the size caps on this file and CLAUDE.md.
 
 ## Current focus
 
-**The next release is 1.13** (`pyproject.version` `1.13.0.dev0`), cut from what `main` holds ([record](milestones/v1.13.md), [staged notes](releases/1.13.0.md)). 1.12.0 shipped 2026-11-18 ([notes](releases/1.12.0.md)).
+**The next release is 1.14** (`pyproject.version` `1.14.0.dev0`), cut from what `main` holds ([record](milestones/v1.14.md), [staged notes](releases/1.14.0.md)). 1.13.0 shipped 2026-11-29 ([notes](releases/1.13.0.md)).
 
 **Five milestones are open and three are queued, by name.** [series](#series--a-series-a-scientist-can-predict-and-drive) opened 2026-11-16; [magnetic](#magnetic--the-magnetic-structure)
 opened 2026-09-18 as v1.6; [generality](#generality--every-decision-rietx-makes-holds-beyond-the-data-it-was-tuned-on)
@@ -150,7 +150,8 @@ covers (1119 § Gotchas).
 | v1.10 | Every fit ends in a closing stage: what `main` held on 2026-10-24, completing no milestone | ✅ **shipped 2026-10-24** ([record](milestones/v1.10.md), [notes](releases/1.10.0.md)) | 128 pull requests since v1.9.0, every user-facing change named in the notes or dispositioned in WP-2043's handover; the tag waited on WP-2044, a P1 fix for an esd that depended on the platform; the Windows pre-upload gate, red since 2026-10-20, fixed twice more on the day (#1151) and its suite green on the release commit, the job cut off by its limit in cleanup; VALIDATION.md re-measured on the release tree; suite counts in the record's ship appendix |
 | v1.11 | An indexing candidate is validated by a fit: what `main` held on 2026-11-04, completing no milestone | ✅ **shipped 2026-11-04** ([record](milestones/v1.11.md), [notes](releases/1.11.0.md)) | 183 pull requests since v1.10.0, every user-facing change named in the notes; the tag waited on WP-2086, the noise check that gave tutorial 05's 2 % step back; every nightly job green on the release commit, `full` included; cut on kernel wheel 1.3; suite counts in the record's ship appendix |
 | v1.12 | Extinction is declared per phase, and a formula sets a parameter: what `main` held on 2026-11-18, completing no milestone | ✅ **shipped 2026-11-18** ([record](milestones/v1.12.md), [notes](releases/1.12.0.md)) | 150 pull requests since v1.11.0, every user-facing change named in the notes; the files 1.11.0 refuses measured both ways against its PyPI wheel; the three gate jobs green on the release commit, `full` red on WP-1418's known swapped minimum and macOS given no runner; cut on kernel wheel 1.5; suite counts in the record's ship appendix |
-| v1.13 | The next release: what `main` carries when it is cut, and the milestones complete by then | 🔄 **accumulating since 2026-11-18** ([record](milestones/v1.13.md)) | written at the cut |
+| v1.13 | A default fit is faster, and a peak's width is an equation over its reflection | ✅ **shipped 2026-11-29** ([record](milestones/v1.13.md), [notes](releases/1.13.0.md)) | in the record's appendix |
+| v1.14 | The next release | 🔄 **accumulating since 2026-11-29** ([record](milestones/v1.14.md)) | written at the cut |
 | magnetic | The magnetic structure (was v1.6): the satellite, the moment, the determination, the mode amplitude — [§ magnetic](#magnetic--the-magnetic-structure) | 🔄 **opened 2026-09-18** ([record](milestones/magnetic.md)) | eleven rows written at the open, the record's § Acceptance; the measured half is still to come |
 | rietview | rietview (was v1.7): the structure figure an agent composes — cuts, extents, a figure that reports on itself, a real-agent measurement, the split — [§ rietview](#rietview--the-structure-figure-an-agent-composes) | ⬜ **queued 2026-09-27** | written at the open |
 | rigid-bodies | Rigid bodies (was v1.8): a fragment refined as one body, its atoms reported with esds — [WPs](wp/README.md#rigid-bodies): 1801-1813, the seam decided by 1803 and the rest cut from its record | ⬜ **queued 2026-09-30** | written at the open |
@@ -451,9 +452,9 @@ Opened 2026-11-16 by the maintainer ([record](milestones/series.md)), beside par
 
 ### Unscheduled
 
-Opened by evidence — an issue, an agent round, a measurement — and owned by no
-milestone yet. Grouped by what the evidence says; each WP file carries it in
-full, with the issues it closes.
+Opened by evidence (an issue, an agent round, a measurement) and owned by no
+milestone yet. Each WP file carries the evidence and the issues it closes.
+[The WPs](wp/README.md#unscheduled).
 
 #### Coming from another code
 
@@ -553,7 +554,7 @@ The WPs are in [the index](wp/README.md#unscheduled-data-and-metadata-in-a-struc
 
 #### A large cell
 
-Three slow paths on a 12 × 36 × 4 Å cell; 2317 holds the bar and the rulings.
+Three slow paths on a large cell; 2317 holds the bar and the rulings.
 The WPs are in [the index](wp/README.md#unscheduled-a-large-cell).
 
 #### The repo's own process
@@ -576,10 +577,10 @@ scope creep. Each item names what fenced it.
   ([1122](wp/1122-compiled-peaks-buffer.md) measured shape reuse below break-even
   without one); neutron **TOF** (CW landed in 1134; issue #193; the energy-dependent resonant absorption at S(Q) is #193's rung T-4, from #113;
   raw TOF reduction (per-pixel NeXus, vanadium, empty can, grouping) is out of scope, not fenced: ruled 2026-11-16 on #1446, and [2146](wp/2146-the-facility-iparm-files-read-with-their-repairs-recorded.md) carries the how-to and the refusal) — **decided 2026-09-24: held until magnetic
-  closes**, then cut T-1, T-2/T-3, T-5; **amended 2026-10-08: T-1 (axis, readers) cut as
-  [1927](wp/1927-tof-t1-the-axis-and-its-readers.md)**; **amended 2026-11-11: T-2/T-3 opened
-  (PR #1548), then T-5, then T-6 (magnetic), each after the previous merge** (#1868, 2026-11-27, is
-  T-6's moment term; #1867's absorption factor left this fence that day as [2318](wp/2318-a-tof-bank-refines-its-absorption.md)). Also #442 (a bank's CW
+  closes**, then cut T-1, T-2/T-3, T-5; **amended 2026-10-08: T-1 cut as
+  [1927](wp/1927-tof-t1-the-axis-and-its-readers.md)**; **amended 2026-11-11: T-2/T-3
+  (#1548), then T-5, then T-6 (magnetic), each after the previous merge** (#1868 is
+  T-6's moment term; #1867's absorption factor left it as [2318](wp/2318-a-tof-bank-refines-its-absorption.md)); **amended 2026-12-04: Pawley on a bank (#1982) is a rung after T-5**. Also #442 (a bank's CW
   width rows, decided inside T-1), #618 (Mantid's instrument values: with provenance,
   never the files), #1067 (TOF pulse shapes as a registry, after T-2/T-3) and #362 (an
   accessor seam for the constant-wavelength reads, waiting for the second compiled-model

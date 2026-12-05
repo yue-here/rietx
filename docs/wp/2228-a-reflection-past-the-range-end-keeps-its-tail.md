@@ -104,6 +104,24 @@ approval. Candidates, from what rietx already has:
 
 ### Inherited
 
+- **2026-12-04, from the funnel pass (Claude): the blocking PbSO₄ question is
+  withdrawn as stale.** Settled by Claude under a fact of the tree, checked
+  blind (agreed, a clear call). The question named
+  `test_the_gate_misses_pbso4_at_one_percent_short`, which no longer exists.
+  Since `ec39928cd` (2026-12-02, WP-2062 site A2) the extinction screen fits
+  Pawley throughout (`indexing/extinction.py`, `SCREEN_MODE = "pawley"` and
+  the `pawley_default` prefit). Option B's step sits only in the Le Bail
+  partition (`CompiledModel.lebail_update`). Main's row is now
+  `test_pbso4_at_one_percent_short_comes_back_to_the_index_cells_answer`, which
+  abstains by ΔBIC 17.1 against a 19.3 margin. So B should no longer reach the
+  screen, but only a rerun shows it. *Next:* merge main into #1843 (it
+  conflicts), then rerun that row, the `nudged` row of
+  `test_cell_runaway_safety.py` and the full suite. Re-pin the `nudged` row
+  under its own rule (re-chosen whenever a trajectory moves). If the PbSO₄ row
+  still flips, re-pinning would change the outcome of WP-2076's ruled margin,
+  and the question goes to the maintainer. Alternatives weighed: bring it now;
+  close #1843.
+
 - **From WP-2316 (2026-11-29, angle 5 built): the NAC Le Bail runaway is the
   partition's fixed point.** #1843 waited on WP-2316. Its source diff, applied
   by hand to main and to the Newton branch, gives on 11-BM NAC (default plan,
@@ -113,6 +131,15 @@ approval. Candidates, from what rietx already has:
   reflection whose window holds only its tail. Option B (a Le Bail twin of
   Pawley's off-data ridge) is the route left. Probe:
   `~/.cache/ghostshift/rietx/wp-2316-angle5/nac1843.py` (scratch).
+- **From WP-2003 (2026-11-29): no Le Bail chain rule waits on this WP.** WP-2222 asked
+  WP-2003 whether a carried Le Bail chain drifts without the closing stage, and if so to
+  widen the carried-Pawley rule. Re-measured on main `67c4c2668` (macOS arm64, `[dev]`,
+  `profile_only`, the ten-pattern ramp): carried and re-seeded chains agree to every printed
+  digit, the cell reaching 13.2 esd off at pattern 4 (Rwp 0.1225) without the closing stage
+  and staying within 1.9 esd with it. Independent single fits of patterns 2, 3, 4 and 7 miss
+  by 6.5, 8.9, 6.4 and 21.5 esd without it, all `converged`. Carrying is not the cause, so
+  WP-2003 widened nothing and this WP's fix is the whole answer. The probes are kept:
+  `docs/wp/2003-batch/measure-2026-11-29/` (`lebail_chain_probe.py`, `lebail_single_probe.py`).
 
 ## Non-goals
 
