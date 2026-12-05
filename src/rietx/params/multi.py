@@ -463,7 +463,7 @@ class MultiParameterTable:
     pattern's own starting values.  A list must agree on every **shared**
     path's value (a shared column has one starting value) and may differ
     anywhere a path is per-pattern — instrument, scales, a
-    ``SharingMap.per_histogram`` override, a parametric target.
+    ``Declaration.per_pattern`` override, a parametric target.
 
     ``parametric`` declares targets as functions of ``coordinates``
     (:class:`~rietx.schemas.parametric.ParametricEquation`): each target becomes
@@ -583,7 +583,7 @@ class MultiParameterTable:
         ``phases.i.preferred_orientation.r``; a magnetic symmetry or a
         restraint, holding none of their own, shapes the phase.  Two axes under
         one shared ``r`` are two models under one column, refused naming the
-        field.  Under ``SharingMap(per_histogram=["phases.*.preferred_orientation.*"])``
+        field.  Under ``Declaration(per_pattern=["phases.*.preferred_orientation.*"])``
         each pattern has its own ``r`` and the axes may differ, as GSAS-II
         keeps texture per pattern (``docs/practice.md``).
 
@@ -637,7 +637,7 @@ class MultiParameterTable:
                 f"pattern{'' if len(hs) == 1 else 's'} {', '.join(map(str, hs))} "
                 f"differ from pattern 0{more}. A shared parameter is one column "
                 f"with one starting value; start every structure at one value, "
-                f"make it per-pattern (SharingMap(per_histogram=['{path}'])), "
+                f"make it per-pattern (Declaration(per_pattern=['{path}'])), "
                 f"or declare it a ParametricEquation target")
 
     def _install_parametric(self, declared: list[ParametricEquation],
@@ -832,7 +832,7 @@ class MultiParameterTable:
                     raise ValueError(
                         f"parametric equation {name!r}: target {r.target!r} is not a "
                         f"parameter of pattern {h}'s model. To list them, build the "
-                        "refinement without parametric= and read the paths from its "
+                        "refinement without the parametric declaration and read the paths from its "
                         ".parameters(), dropping any 'pattern.<h>.' prefix")
                 why = _target_refusal(table, table.entries[i])
                 if why:
@@ -865,7 +865,7 @@ class MultiParameterTable:
         until a stage frees it, so it folds onto one shared column
         (``_rebuild_columns`` asserts the shared free sets agree), with its
         value, bounds and unit from the ``Parameter``.  A variable the sharing
-        map makes per-pattern (``SharingMap.per_histogram`` naming
+        map makes per-pattern (``Declaration.per_pattern`` naming
         ``vars.{name}``, an ordinary glob) is a column per pattern, Stinton &
         Evans's (2007) ΔT, and is added only to the tables of the patterns
         whose expressions read it: anywhere else it would be a column no
@@ -943,7 +943,7 @@ class MultiParameterTable:
                     raise ValueError(
                         f"parametric equation {r.name!r}: target {r.target!r} is not a "
                         f"parameter of pattern {h}'s model. To list them, build the "
-                        "refinement without parametric= and read the paths from its "
+                        "refinement without the parametric declaration and read the paths from its "
                         ".parameters(), dropping any 'pattern.<h>.' prefix")
                 why = _target_refusal(table, table.entries[i])
                 if why:
@@ -954,8 +954,8 @@ class MultiParameterTable:
             for path in r.paths:
                 if not self.sharing.is_shared(path):
                     raise ValueError(
-                        f"parametric equation {r.name!r}: the sharing map makes {path} "
-                        "per-pattern (a per_histogram glob matches it), but a "
+                        f"parametric equation {r.name!r}: the declaration makes {path} "
+                        "per-pattern (a per_pattern glob matches it), but a "
                         "coefficient is one number across the subset; narrow the "
                         "glob so vars.* stays shared")
                 if any(path in t._paths for t in self.tables):
@@ -1169,10 +1169,10 @@ class MultiParameterTable:
                 raise ValueError(
                     f"the moment of {base} is shared across patterns but its "
                     f"cell or position is per-pattern "
-                    f"(SharingMap.per_histogram): a moment's DOFs are read in a "
+                    f"(Declaration.per_pattern): a moment's DOFs are read in a "
                     f"frame built from the cell, so one shared DOF would mean a "
                     f"different moment in each pattern. Make the moment "
-                    f"per-pattern too (per_histogram=['{base}.moment.*']) or "
+                    f"per-pattern too (per_pattern=['{base}.moment.*']) or "
                     f"share the cell.")
 
     @property
@@ -1402,7 +1402,7 @@ class MultiParameterTable:
         pattern, and :meth:`seed_floored`'s rule holds: a shared block is
         seeded in every pattern or in none.  It is declined when any
         pattern's copy is not all zero.  The ray reads the cell, so under a
-        per-pattern cell (``SharingMap(per_histogram=["phases.*.cell.*"])``)
+        per-pattern cell (``Declaration(per_pattern=["phases.*.cell.*"])``)
         each pattern would compute its own; a shared block takes
         **pattern 0's ray** in all of them.  That start is inside every
         pattern's cone, which is all a seed needs, while seeding each

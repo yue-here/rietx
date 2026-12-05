@@ -671,7 +671,7 @@ def test_both_tier_2_flags_fire_per_histogram_in_a_joint_fit():
     ``SIZE_UNUSUALLY_SMALL``.
 
     **Per pattern, and the size flag is why that is not a formality.**  The
-    default :class:`~rietx.params.multi.SharingMap` puts size/strain on the
+    default :class:`~rietx.schemas.declaration.Declaration` puts size/strain on the
     *structure*, so there is one shared column — but a coefficient is only a
     crystallite once a λ is chosen, and λ is per pattern.  One reading would
     therefore quote one pattern's wavelength about all of them.

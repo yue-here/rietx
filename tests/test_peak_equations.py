@@ -283,7 +283,7 @@ def test_a_coefficient_shared_across_wavelengths_is_a_warning():
     assert diag.where == ["phases.0.peak_equations.0"]
     assert "shares its coefficients w, x in degrees" in diag.message
     assert "a size-like term scales with λ" in diag.message
-    assert ('SharingMap(per_histogram=["phases.0.peak_equations.0.w", '
+    assert ('Declaration(per_pattern=["phases.0.peak_equations.0.w", '
             '"phases.0.peak_equations.0.x"])') in diag.suggestion
     assert diag.value == pytest.approx(cu.source.lines[0].wavelength.value
                                        / _mo(cu).source.lines[0].wavelength.value)
@@ -477,7 +477,7 @@ def test_a_coefficient_follows_a_coordinate_in_a_joint_fit():
     2026-11-19 ruling, consent item 5).  Measured ([dev], macOS arm64): w0
     -0.63 esd and w1 +0.94 esd from the truth."""
     from rietx.joint import JointRefinement
-    from rietx.params.multi import SharingMap
+    from rietx.schemas.declaration import Declaration
     from rietx.schemas.parametric import CoordinateTable, ParametricEquation
 
     temps, w0, w1 = [300.0, 500.0, 700.0, 900.0], 0.05, 1.5e-4
@@ -495,12 +495,13 @@ def test_a_coefficient_follows_a_coordinate_in_a_joint_fit():
     structure, ins = models(0.08)
     ref = JointRefinement(
         structure, [ins] * len(temps),
-        sharing=SharingMap(shared=["instrument.profile.*"]),
+        declare=Declaration(
+            shared=["instrument.profile.*"],
+            parametric=[ParametricEquation(name="w", target="phases.0.peak_equations.0.w",
+                                           basis="expression", expression="w0 + w1*T")]),
         coordinates=CoordinateTable(columns={"T": temps}, units={"T": "K"}),
         variables={"w0": rx.Parameter(value=0.08, vary=True),
-                   "w1": rx.Parameter(value=0.0, vary=True)},
-        parametric=[ParametricEquation(name="w", target="phases.0.peak_equations.0.w",
-                                       basis="expression", expression="w0 + w1*T")])
+                   "w1": rx.Parameter(value=0.0, vary=True)})
     result = ref.fit(patterns, plan=rx.RefinementPlan(stages=[
         rx.Stage("scale", ["phases.*.scale", "instrument.background.*"]),
         rx.Stage("width", ["phases.*.scale", "instrument.background.*", "vars.*"])]))
@@ -581,7 +582,7 @@ def test_a_calibration_curve_and_per_phase_tchz_are_recovered_jointly():
     Lorentzian tails took a sample x 1.2 esd low on average.
     """
     from rietx.joint import JointRefinement
-    from rietx.params.multi import SharingMap
+    from rietx.schemas.declaration import Declaration
     from rietx.schemas.plan import CLOSING_WINDOW_TOL
 
     patterns = []
@@ -596,8 +597,8 @@ def test_a_calibration_curve_and_per_phase_tchz_are_recovered_jointly():
     ref = JointRefinement(
         _ramp_structure(start, *_ramp_cell(300.0)),
         [_ramp_instrument({"sq": 0.0, "ln": 0.0}) for _ in RAMP_TEMPS],
-        sharing=SharingMap(shared=["instrument.peak_equations.*"],
-                           per_histogram=["phases.1.cell.*"]))
+        declare=Declaration(shared=["instrument.peak_equations.*"],
+                            per_pattern=["phases.1.cell.*"]))
     base = ["phases.*.scale", "instrument.background.*", "phases.1.cell.*"]
     widths = [*base, "phases.*.peak_equations.*"]
     result = ref.fit(patterns, plan=rx.RefinementPlan(stages=[

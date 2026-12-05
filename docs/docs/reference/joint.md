@@ -28,8 +28,8 @@ Both return an ordinary `RefinementResult`, with the per-pattern half on `Refine
 |---|---|---|---|
 | `structure` | constructor, `refine_joint` | required | one `Structure`, or a list of one per pattern with different starting values ([Starting values per pattern](parametric.md#starting-values-per-pattern)) |
 | `instruments` | constructor, `refine_joint` | required | one `Instrument` per pattern |
-| `sharing` | constructor, `refine_joint` | `None`, the default `SharingMap` | which parameters the patterns share ([Shared parameters](#shared-parameters)) |
-| `coordinates`, `parametric` | constructor, `refine_joint` | `None` | a parameter declared as an equation of each pattern's coordinates ([Parametric refinement](parametric.md)) |
+| `declare` | constructor, `refine_joint` | `None`, the empty `rietx.Declaration` | which parameters each pattern refines on its own, which they share, which are held, and which an equation computes ([Shared parameters](#shared-parameters)) |
+| `coordinates`, `variables` | constructor, `refine_joint` | `None` | the coordinate table and the named quantities an equation reads ([Parametric refinement](parametric.md)); the equations themselves go in `declare=rx.Declaration(parametric=[...])` |
 | `backend`, `solver` | constructor, `refine_joint` | `"numpy"`, `"lm"` | as for a single fit ([Entry points](refinement.md#entry-points)) |
 | `plan` | `fit`, `refine_joint` | `"mccusker_default"` | a preset name, a `RefinementPlan` or its `PlanSpec` |
 | `mode` | `fit`, `refine_joint` | `"rietveld"` | `"rietveld"` or `"pawley"` ([Modes](#modes)); `"lebail"` raises `NotImplementedError` |
@@ -70,28 +70,48 @@ On a synthetic LaB6 ramp of 4 200 points and 19 reflections a pattern, 100 patte
 
 ## Shared parameters
 
-`SharingMap` decides which parameters the patterns share.
-The default rule is instrument against sample: a path is per-pattern if it starts with `instrument.` or ends with `.scale`, and shared otherwise, on the reading that there is one specimen and one crystal.
+`rietx.Declaration` says which parameters each pattern refines on its own and which the patterns share, and `declare=` passes it to the constructor or to `refine_joint`.
+Its four fields are lists of globs over the bare parameter paths, written without the `pattern.{h}.` scope.
+
+| Field | Means |
+|---|---|
+| `Declaration.per_pattern` | one value per pattern, each refined on its own |
+| `Declaration.shared` | one value for every pattern |
+| `Declaration.held` | held on every pattern at the value the models carry, whatever a plan's stage frees |
+| `Declaration.parametric` | `ParametricEquation`s that compute their targets from each pattern's coordinates ([Parametric refinement](parametric.md)) |
+
+A parameter named by no list follows the default rule, instrument against sample: a path is per-pattern if it starts with `instrument.` or ends with `.scale`, and shared otherwise, on the reading that there is one specimen and one crystal.
+`per_pattern` is read before `shared`, so `shared=["phases.0.*"], per_pattern=["phases.0.preferred_orientation.*"]` gives each pattern its own texture and shares the rest of the phase.
+`held` keeps a parameter at its starting value on every pattern.
+`vary=False` on a model does not do this, because a plan replaces the `vary` flags.
+A path that is both held and named by `per_pattern` or `shared` raises `ValueError`, since a parameter is one kind.
+Every glob is checked before the fit: a literal path the model does not have raises, and a glob that matches nothing warns.
 
 ```python
-from rietx.params.multi import SharingMap
+import rietx as rx
 
-default = SharingMap()
-assert default.is_shared("phases.0.cell.a")
-assert default.is_shared("phases.0.atoms.0.biso")
-assert not default.is_shared("phases.0.scale")
-assert not default.is_shared("instrument.zero_shift")
-```
+lab6 = rx.Structure(phases=[rx.Phase(
+    name="LaB6", space_group="P m -3 m", cell=rx.Cell.cubic(4.15689),
+    atoms=[rx.Atom(label="La", species="La", x=rx.Parameter(value=0.0),
+                   y=rx.Parameter(value=0.0), z=rx.Parameter(value=0.0))],
+)])
+instruments = [rx.Instrument.debye_scherrer(wavelength=0.4139) for _ in range(2)]
 
-`SharingMap.per_histogram` and `SharingMap.shared` are lists of globs that override the default, checked in that order, and `SharingMap.is_shared` answers for one path.
-Giving each pattern its own preferred-orientation axis is one override, passed as `sharing=`:
 
-```python
-from rietx.params.multi import SharingMap
+def rows(declare=None):
+    joint = rx.JointRefinement(lab6, instruments, declare=declare)
+    return {row.path for row in joint.parameters()}
 
-per_mount = SharingMap(per_histogram=["phases.*.preferred_orientation.*"])
-assert not per_mount.is_shared("phases.0.preferred_orientation.r")
-assert per_mount.is_shared("phases.0.cell.a")
+
+default = rows()
+assert "phases.0.cell.a" in default
+assert "pattern.0.phases.0.scale" in default and "pattern.1.phases.0.scale" in default
+assert "pattern.0.instrument.zero_shift" in default
+
+# each pattern its own cell edge, as two preparations would need
+per_sample = rows(rx.Declaration(per_pattern=["phases.0.cell.a"]))
+assert "phases.0.cell.a" not in per_sample
+assert {"pattern.0.phases.0.cell.a", "pattern.1.phases.0.cell.a"} <= per_sample
 ```
 
 A per-pattern parameter is named with a `pattern.{h}.` scope (`pattern.0.instrument.zero_shift`, `pattern.1.phases.0.scale`), and a shared one keeps its bare path.
@@ -103,7 +123,7 @@ A result saved before 1.14 opens with its paths in the `pattern.` spelling.
 The joint call was `refine_multi` and `MultiHistogramRefinement`, and each old name raises naming its replacement, as an import of the old module does.
 `JointRefinement.parameters()` lists every parameter under these names, before or after a fit, as `Refinement.parameters()` does for one pattern ([The parameter table](parameter-table.md)).
 A shared parameter is one row and a per-pattern one is a row per pattern.
-A row tied to a per-pattern source is that pattern's own and carries its scope too: with `SharingMap(per_histogram=["phases.0.cell.a"])` on a cubic phase, `b` follows each pattern's `a` and lists as `pattern.1.phases.0.cell.b`.
+A row tied to a per-pattern source is that pattern's own and carries its scope too: with `Declaration(per_pattern=["phases.0.cell.a"])` on a cubic phase, `b` follows each pattern's `a` and lists as `pattern.1.phases.0.cell.b`.
 After a fit, each row carries that fit's esd.
 The listing is read-only: a joint fit frees parameters through its plan's globs, and has no `set_vary` or `set_values`.
 
@@ -172,7 +192,7 @@ The remaining N − 1 are then over-determined by the shared cell and measurable
 Holding all of them forces every monochromator's calibration error into the shared cell, and freeing all of them puts the flat direction back.
 So a free wavelength requires its pattern's cell to be shared with at least one pattern whose wavelength is held.
 
-"Exactly one held, at most N − 1 free" is that rule when every pattern shares one cell, which is the `SharingMap` default.
+"Exactly one held, at most N − 1 free" is that rule when every pattern shares one cell, which is the default rule.
 Un-share the cell and the single-pattern degeneracy is back, per pattern, inside a joint fit where it looks solved, so that combination is refused too.
 Each refusal names its cause and states the count: "2 of 2 wavelengths are free; hold one".
 
@@ -238,7 +258,7 @@ Branching per grid point keeps one point from seeding the next.
 `JointRefinement` keeps no history and has no `set_values` or `hold` verb.
 Scan a joint fit with one fit per grid point, each from a structure carrying the grid value, under a plan whose stages do not free the scanned path, and read each result's `RefinementResult.statistics`.
 Set the value on the shared model.
-`SharingMap` decides whether the scanned path is shared, and scanning a per-pattern path pins it in one pattern only, a different experiment.
+`Declaration` decides whether the scanned path is shared, and scanning a per-pattern path pins it in one pattern only, a different experiment.
 
 The minimum gives the value, and the interval where χ² rises by 1 above the minimum is the 1σ range for one parameter.
 A scan measures only the surface it searched.
@@ -293,7 +313,7 @@ So a mixed X-ray and neutron fit whose X-ray source declines anomalous dispersio
 The same holds for `SPECIES_FALLBACK_NEUTRAL`, and `NEUTRON_RESONANT_ABSORBER` goes on the neutron pattern only.
 `STAGE_MAX_ITER` and `SPACE_GROUP_SETTING_ASSUMED` appear at the top level, once each.
 
-A structural path can belong to one pattern (`SharingMap(per_histogram=...)`, or a parametric target).
+A structural path can belong to one pattern (`Declaration(per_pattern=...)`, or a parametric target).
 So the structure's guards, `ADP_NOT_POSITIVE_DEFINITE`, `BISO_NEGATIVE`, `BISO_UNUSUALLY_LARGE` and `OCCUPANCY_ABOVE_ONE`, read every pattern's values.
 A shared path is named once, bare, and a per-pattern one by its `pattern.<h>.` path in each pattern that holds the value.
 `CELL_RUNAWAY` names a cell that a free `vars.` coefficient drives out of its window, with the coefficient, as a single fit does.
