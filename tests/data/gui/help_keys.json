@@ -201,6 +201,7 @@
   "diagnostics:PARAMETRIC_OUT_OF_RANGE",
   "diagnostics:PARAMETRIC_TARGET_UNSEEN",
   "diagnostics:PARENT_STRAIN_HELD",
+  "diagnostics:PATTERN_COLUMNS_IGNORED",
   "diagnostics:PATTERN_DEAD_CHANNELS",
   "diagnostics:PATTERN_DUPLICATE_POINTS",
   "diagnostics:PATTERN_INTENSITY_BASIS_UNKNOWN",

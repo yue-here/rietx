@@ -4040,6 +4040,19 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "`phases.*.parent_cell.strain.*` in a stage's `turn_on`."
         ),
     ),
+    "PATTERN_COLUMNS_IGNORED": HelpEntry(
+        title="Columns past the third were not read",
+        description=(
+            "The two- and three-column text reader found more than three numbers on "
+            "each data row. It read the first three as x, y and the esd of y, and did "
+            "not read the rest. The file does not say what its third column holds. "
+            "Where it is an esd the read is right, as in the ILL D1B spreadsheet "
+            "export. Where it is something else, such as a weight (1/y) or a second "
+            "pattern, every point is weighted wrongly and no esd from the fit can be "
+            "quoted. Check the third column, and re-export two columns (x, y) or three "
+            "(x, y, σ) if it is not the esd."
+        ),
+    ),
     "PATTERN_DEAD_CHANNELS": HelpEntry(
         title="A run of channels measured nothing",
         description=(

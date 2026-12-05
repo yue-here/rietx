@@ -553,6 +553,33 @@ def _weight_unusable_silent() -> list:
     return _weight_read(list(_W))
 
 
+
+def _wide_read(width: int) -> list:
+    """Fifty rows of 2θ, y and σ, then ``width`` − 3 more numbers a row, read
+    (``test_readers.py``'s wide-file test, WP-2309 (a′))."""
+    import rietx as rx
+
+    found: list = []
+    with tempfile.TemporaryDirectory() as tmp:
+        p = pathlib.Path(tmp) / "wide.dat"
+        p.write_text("".join(
+            "\t".join([f"{10 + 0.1 * i:.2f}", f"{100 + i}", "10.0"]
+                      + [f"{i}"] * (width - 3)) + "\n"
+            for i in range(50)), encoding="utf-8")
+        rx.read_pattern(p, diagnostics=found)
+    return found
+
+
+def _columns_ignored_fires() -> list:
+    """Five numbers a row, the first three a scan."""
+    return _wide_read(5)
+
+
+def _columns_ignored_silent() -> list:
+    """The same rows at three numbers, x, y and σ."""
+    return _wide_read(3)
+
+
 # ------------------------------------------------------------ the series and joint fit
 
 
@@ -1474,6 +1501,8 @@ SILENCE: dict[str, Pair] = {
         "tests/test_tie_expression.py, tests/test_parametric_expression.py"),
     "INSTRUMENT_WIDTH_HELD": Pair(
         _width_held_fires, _width_held_silent, "tests/test_width_twin_hold.py"),
+    "PATTERN_COLUMNS_IGNORED": Pair(
+        _columns_ignored_fires, _columns_ignored_silent, "tests/test_readers.py"),
     "PATTERN_NET_HAS_BACKGROUND": Pair(
         _net_background_fires, _net_background_silent, "tests/test_readers.py"),
     "PATTERN_SIGMA_NONPOSITIVE": Pair(

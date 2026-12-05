@@ -164,6 +164,7 @@ WALKED: dict[str, int] = {
     "solve": 2007,
     "project.py": 2002,
     "io/formats/dif.py": 2006,
+    "io/formats/fullprof_ins0.py": 2006,
     "io/formats/gsas.py": 2006,
     "io/formats/pdcif.py": 2006,
     "io/formats/peaklist.py": 2006,
@@ -1949,6 +1950,19 @@ ROWS: tuple[Row, ...] = (
         approved="2026-10-27", response="info",
         responds=("read the child's cell as the parent's carried through the transform; seed the "
                   "strain off zero with set_values and free it to test for a shear")),
+    Row("PATTERN_COLUMNS_IGNORED", "code", tier=1, ambiguity=3,
+        evidence=("warning; fires exactly when the xy reader's rows hold more than three "
+                  "numbers and the read succeeds (xy.py:624-650). It reports which columns "
+                  "were read: the first three as x, y and sigma, the rest not read. No "
+                  "threshold. Whether column 3 is the esd of column 2 is the writer's fact: "
+                  "it is in the ILL D1B spreadsheet export "
+                  "(tests/data/d1b_co3o4_quench/300q-1p5K_1.dat), and a weight (1/y) in "
+                  "PowderLine's fit_profile.txt. Yue ruled 2026-12-01 'warn and read for now' "
+                  "(WP-2309 (a'); GSAS-II's xye importer refuses such a row). "
+                  "tests/test_readers.py::test_a_wide_file_whose_first_columns_are_a_scan_still_reads"),
+        response="warning",
+        responds=("hold back every esd and the scale until column 3 is checked to be the "
+                  "esd of column 2; if it is not, re-export two or three columns")),
     Row("PATTERN_DEAD_CHANNELS", "code"),
     Row("PATTERN_DUPLICATE_POINTS", "code", tier=1, ambiguity=1,
         evidence=('info; fires exactly when a 2theta (or flight-time) value repeats with an '
@@ -2009,15 +2023,19 @@ ROWS: tuple[Row, ...] = (
                   "carried from the raw counts where the intensities were scaled or had a "
                   "background subtracted")),
     Row("PATTERN_INTENSITY_SCALED", "code", tier=1, ambiguity=1,
-        evidence=('warning; six send sites in five modules, one meaning: the stored values are y '
-                  '= c*s for a scale s the reader cannot establish, so sigma is withheld and the '
+        evidence=('warning; seven send sites in six modules, one meaning: the stored values are y '
+                  '= c*s for a scale s the reader cannot establish. Six sites withhold sigma, so the '
                   'Poisson fallback applies to a quantity that may be a rate (wrong by sqrt(t)). '
                   'Sites: base.py:744-754 (neither y nor y*t whole numbers, or no counting time, '
                   'the Rigaku and Bruker RAW path), brml.py:321-333 (unit not counts), '
                   'uxd.py:210-222 (cps with no usable _STEPTIME), xrdml.py:305-324 (cps with no '
                   'counting time, or an unrecognised unit), gsas.py:1027-1040 (an STD bank with '
                   'counter number above 1, whose value the manual does not say is a total or a '
-                  "mean). generality.md names 'sigma withheld because the scale is unknown' as "
+                  "mean). The seventh, fullprof_ins0.py:242-251, reports a WinPLOTR header "
+                  "saying its sigmas 'will not be rigourously right' and keeps sigma = sqrt(y), "
+                  "the weight FullProf 8.20 (measured) and GSAS-II's G2pwd_FP.py both give the "
+                  "format: withheld, the fallback sqrt(max(y, 1)) would fit the deposit's final "
+                  "zero count at full weight. generality.md names 'sigma withheld because the scale is unknown' as "
                   'the tier-1 example. Measured, not assumed: a .ras declaring counts and '
                   'storing 84.3047 (and 3.4 % integral in a second), two of three real .rasx '
                   'declaring counts and storing values no scale in 1/400..400 makes integral, '
@@ -4821,6 +4839,12 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.io.formats.base.HEAD_BYTES", "constant", value=4096),
     Row("rietx.io.formats.base.INTEGRAL_TOL", "constant", value=0.001),
     Row("rietx.io.formats.dif._MIN_ROWS", "constant", value=3),
+    Row("rietx.io.formats.fullprof_ins0._MIN_POINTS", "constant", tier=1, value=4,
+        evidence=("the format's own rule: FullProf's Ins = 0 code skips a line whose three "
+                  "numbers give fewer than four points (IF(npts < 4) CYCLE, An Introduction "
+                  "to the Program FullProf 2000, section FILE.dat), so such a line is header. "
+                  "Not run against FullProf 8.20: no deposit file holds one "
+                  "(tests/data/README.md, FullProf Ins = 0 fact table)")),
     Row("rietx.io.formats.gsas.ESD_FIELD_CHARS", "constant", tier=1, value=8,
         evidence=('the width of one field of an ESD bank data record, a format fact: eight '
                   'characters per number, ten to an 80-column record (Larson and Von Dreele '
@@ -8944,6 +8968,10 @@ ROWS: tuple[Row, ...] = (
         grounds="Says how to test for the strain the glob left held (PR #1108, ruled 2026-10-27).",
         approved="2026-10-27"),
     Row("PATTERN_DEAD_CHANNELS.suggestion", "suggestion", value=2),
+    Row("PATTERN_COLUMNS_IGNORED.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
+        evidence=("one site (xy.py:648-649): if column 3 is not the esd of column 2, export "
+                  "two or three columns. Conditional on the writer's fact, prescribes no "
+                  "branch and takes no action")),
     Row("PATTERN_INTENSITY_NOT_COUNTS.suggestion", "suggestion", tier=1, ambiguity=3,
         value=1,
         evidence=("names the two ways out: σ carried from the raw counts, or χ² and esds "
@@ -8956,9 +8984,10 @@ ROWS: tuple[Row, ...] = (
                   "and both of its values, with what tells them apart (whether the export "
                   "multiplied by the bin width); ranks neither, the answer being how the "
                   "bank was reduced, and moves nothing")),
-    Row("PATTERN_INTENSITY_SCALED.suggestion", "suggestion", tier=1, ambiguity=1, value=6,
-        evidence=('six sites, all the same advice: export the scan in counts, or supply the esds '
-                  '(base.py:753, brml.py:332, gsas.py:1040, uxd.py:219, xrdml.py:311, 324). Each '
+    Row("PATTERN_INTENSITY_SCALED.suggestion", "suggestion", tier=1, ambiguity=1, value=7,
+        evidence=('seven sites, all the same advice: export the scan in counts, or supply the esds '
+                  '(base.py:753, brml.py:332, gsas.py:1040, uxd.py:219, xrdml.py:311, 324; '
+                  'fullprof_ins0.py:251 reads the original file). Each '
                   'is the arithmetic remedy for a withheld sigma, names two ways out and ranks '
                   'neither; takes no action itself')),
     Row("PATTERN_MULTISCAN_DEFAULTED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
