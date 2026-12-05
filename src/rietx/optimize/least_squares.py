@@ -32,6 +32,7 @@ from __future__ import annotations
 
 import math
 import re
+from contextvars import ContextVar
 from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING
 
@@ -393,6 +394,20 @@ class LSQOutcome:
     #: where no covariance was computed, or where a chart matrix moved the
     #: columns, and every consumer then marks such a number absent as before.
     discarded_subspace: DiscardedSubspace | None = None
+    #: the S esds the strain tangent's floor moves (WP-2317 R11):
+    #: :func:`_face_esd_ratios` at the answer, keyed by free path.  Each
+    #: value is a Stephens column's esd with the floor lowered tenfold over
+    #: its esd as computed, kept only where the two differ by more than
+    #: :data:`_FACE_TEST_MOVE`.  Where :func:`floor_sets_esd` says the floor
+    #: sets the esd, it is ``inf`` in :attr:`stderr_internal`, the absent
+    #: one; the rest keep theirs.  ``{}`` where the test ran and moved no
+    #: esd, or found no reflection reading the floor.  ``None`` where it did
+    #: not run: no free column reaches a Stephens block, no covariance was
+    #: computed, a joint solve (not built), or the lowered Jacobian or its
+    #: covariance failed.  Written by :func:`run_least_squares` alone;
+    #: ``refine`` turns it into ``STEPHENS_ESD_UNAVAILABLE`` and
+    #: ``STEPHENS_ESD_FACE_DEPENDENT``.
+    face_esd_ratios: dict[str, float] | None = None
 
 
 @dataclass(frozen=True)
@@ -1501,6 +1516,132 @@ def _peak_chain_column(model: CompiledModel, table: ParameterTable,
 #: 2026-12-01, second session).
 _STRAIN_TANGENT_FLOOR = 1e-4
 
+#: the factor :func:`_face_esd_ratios` lowers :data:`_STRAIN_TANGENT_FLOOR` by,
+#: for one Jacobian at the answer (WP-2317 R11).  An esd the floor sets
+#: wholly moves as the floor's square root, √0.1 here.  A partial share read
+#: off one lowering depends on it: brucite's dof.2 reads 0.67 at 0.1 and 0.95
+#: at 0.01, the same side of :data:`_FACE_ABSENT_SHARE` (2026-12-05).  The
+#: ruling states its line at this tenfold lowering.
+_FACE_TEST_FLOOR_FACTOR = 0.1
+
+#: the relative move of an S esd, between the shipped floor and the lowered
+#: one, past which the floor counts as setting part of it (WP-2317 R11).  The
+#: 2026-12-02 probe's threshold, 6 of the gate's 109 S esds past it.  It marks
+#: an esd and makes none absent: :data:`_FACE_ABSENT_SHARE` draws that line.
+#: *(Chosen: WP-2317, 2026-12-02 — a 5 % move, the detection the ruled brief
+#: stated.)*
+_FACE_TEST_MOVE = 0.05
+
+#: the share of an S esd's variance the tangent's floor sets past which the
+#: esd is absent (WP-2317 R11).  Read as if the floor's part of the variance
+#: scaled with the floor: lowered by f the esd then reads √(1 − (1 − f)·s) of
+#: itself for a share s, so past half is a ratio under √0.55 ≈ 0.742 at
+#: f = 0.1.  An esd more
+#: than half set by an internal constant is the constant's number, not the
+#: data's.  *(Ruled: WP-2317 R11, 2026-12-05 — option (c), "withhold an S
+#: esd once the strain floor sets more than half its variance".)*
+_FACE_ABSENT_SHARE = 0.5
+
+#: the multiplier :func:`_strain_tangent` applies to its floor, 1 except
+#: inside :func:`_face_esd_ratios`' one Jacobian.  A context variable, so a
+#: fit on another thread never reads the lowered floor.
+_FLOOR_FACTOR: ContextVar[float] = ContextVar("rietx_strain_floor_factor", default=1.0)
+
+
+def _tangent_face(var: np.ndarray) -> float:
+    """The σ² :func:`_strain_tangent` reads a reflection's σ² as no less than:
+    :data:`_STRAIN_TANGENT_FLOOR` of the block's largest |σ²| (floored at 1).
+    One spelling for the tangent and for the test of which reflections read
+    it (:func:`_face_esd_ratios`)."""
+    return (_STRAIN_TANGENT_FLOOR * _FLOOR_FACTOR.get()
+            * max(float(np.max(np.abs(var), initial=0.0)), 1.0))
+
+
+def floor_sets_esd(ratio: float) -> bool:
+    """Whether an S esd whose ratio is ``ratio`` in
+    :attr:`LSQOutcome.face_esd_ratios` is set by the tangent's floor: the
+    floor sets more than :data:`_FACE_ABSENT_SHARE` of its variance, read
+    off the ratio as √(1 − (1 − f)·s) with f the
+    :data:`_FACE_TEST_FLOOR_FACTOR`.  Such an esd is absent (ruled
+    2026-12-02, its line 2026-12-05, WP-2317 R11)."""
+    return ratio < math.sqrt(1.0 - (1.0 - _FACE_TEST_FLOOR_FACTOR) * _FACE_ABSENT_SHARE)
+
+
+_STRAIN_BLOCK = re.compile(r"phases\.(\d+)\.microstrain\.")
+
+
+def _face_esd_ratios(model: CompiledModel, table: ParameterTable, jacobian,
+                     x: np.ndarray, fun: np.ndarray, stationary: list[int],
+                     stderr: np.ndarray, *, backend: str
+                     ) -> dict[str, float] | None:
+    """Which S esds the strain tangent's floor moves, by how much (WP-2317 R11).
+
+    Where a reflection's σ² sits on the cone's face, the √ in its width has
+    no slope and :func:`_strain_tangent` reads σ² at a floor, so a column's
+    esd resting on that reflection is the floor's convention.  The test takes
+    the Jacobian once more at the answer ``x`` with the floor lowered by
+    :data:`_FACE_TEST_FLOOR_FACTOR`, forms the covariance as the solve did
+    (``stationary`` columns out), and compares each Stephens column's esd
+    with ``stderr``, the one computed.  An esd the floor sets moves as the
+    floor's square root; one the data set does not move.  A free column is
+    a Stephens column when it reaches a ``phases.i.microstrain.`` entry
+    (:meth:`~rietx.params.vector.ParameterTable.column_reach`), so a named
+    variable driving the block is tested too.
+
+    Returns ``{path: lowered/computed}`` for the columns moved by more than
+    :data:`_FACE_TEST_MOVE`, and ``{}`` where no reflection of a free block
+    reads the floor at ``x``: the lowered Jacobian is then the same matrix,
+    and the test costs nothing.  ``None`` where it cannot be asked: no free
+    Stephens column; a backend other than numpy, whose Jacobian has no such
+    floor; the lowered Jacobian not finite, or its difference step meeting a
+    degenerate cell; its covariance failed.  The
+    floor exists only in the analytic peak chain, so a column the
+    whole-model difference builds (``_column_extras``) reads no floor and is
+    not moved here.
+    """
+    n_table = len(table.free_paths)
+    blocks: set[int] = set()
+    columns: list[int] = []
+    for i, reach in enumerate(table.column_reach().values()):
+        hit = {int(m.group(1)) for q in reach if (m := _STRAIN_BLOCK.match(q))}
+        if hit:
+            blocks |= hit
+            columns.append(i)
+    if not columns or backend != "numpy":
+        return None
+    values = table.decode(np.asarray(x[:n_table], dtype=np.float64))
+
+    def reads_floor(ip: int) -> bool:
+        mono = model.phases[ip].strain_monomials
+        if mono is None:
+            return False
+        s = np.array([values[f"phases.{ip}.microstrain.{n}"] for n in S_NAMES],
+                     dtype=np.float64)
+        var = np.asarray(mono, dtype=np.float64) @ s
+        return bool(np.any(var < _tangent_face(var)))
+
+    if not any(reads_floor(ip) for ip in sorted(blocks)):
+        return {}
+    token = _FLOOR_FACTOR.set(_FACE_TEST_FLOOR_FACTOR)
+    try:
+        lowered = jacobian(x)
+    except (_NonFiniteJacobian, DegenerateCellError):
+        return None
+    finally:
+        _FLOOR_FACTOR.reset(token)
+    low = _guarded_covariance(_without_columns(lowered, stationary), fun, len(x),
+                              n_data=model.n_points)[0]
+    if low is None:
+        return None
+    out: dict[str, float] = {}
+    for i in columns:
+        if not (np.isfinite(stderr[i]) and np.isfinite(low[i]) and stderr[i] > 0.0):
+            continue
+        ratio = float(low[i] / stderr[i])
+        if abs(math.log(ratio)) > math.log1p(_FACE_TEST_MOVE):
+            out[table.free_paths[i]] = ratio
+    return out
+
 
 def _strain_tangent(model: CompiledModel, ip: int, values: dict[str, float],
                     values_p: dict[str, float]) -> np.ndarray | None:
@@ -1527,6 +1668,7 @@ def _strain_tangent(model: CompiledModel, ip: int, values: dict[str, float],
     step's approximation of it.  On the face no derivative exists, so an S esd moved by a row there
     is a convention either way: the secant's scales with the forward
     difference's step, this column's with the floor (WP-2317).
+    :func:`_face_esd_ratios` finds such esds at the answer.
 
     ``None`` when the phase has no block or the step moves anything but its
     coefficients and named variables.
@@ -1545,7 +1687,7 @@ def _strain_tangent(model: CompiledModel, ip: int, values: dict[str, float],
     s1 = np.array([values_p[prefix + n] for n in S_NAMES], dtype=np.float64)
     mono = np.asarray(cp.strain_monomials, dtype=np.float64)
     var0, var1 = mono @ s0, mono @ s1
-    face = _STRAIN_TANGENT_FLOOR * max(float(np.max(np.abs(var0), initial=0.0)), 1.0)
+    face = _tangent_face(var0)
     moved_by = np.sqrt(np.maximum(var1, 0.0)) - np.sqrt(np.maximum(var0, 0.0))
     with np.errstate(divide="ignore", invalid="ignore"):
         return np.where(moved_by != 0.0,
@@ -4250,6 +4392,10 @@ def run_least_squares(model: CompiledModel, table: ParameterTable,
     cell_guard = _DegenerateCellGuard(residual)
     residual = cell_guard
     jacobian = _jacobian_for(model, table, backend)
+    # the face test's Jacobian (WP-2317 R11) is no probe of the search, so it
+    # neither counts as a degenerate-cell probe nor falls back to the last
+    # matrix, which would read as an esd the floor did not move
+    face_jacobian = _FiniteJacobianGuard(jacobian)
     jacobian = _DegenerateCellJacobianGuard(jacobian, cell_guard)
     jacobian = _FiniteJacobianGuard(jacobian)
 
@@ -4335,7 +4481,7 @@ def run_least_squares(model: CompiledModel, table: ParameterTable,
     # esds from the *full* augmented covariance (table ↔ intensity correlation
     # feeds the table esds too), then split: table columns stay in the outcome,
     # the intensity tail lands on the model's Pawley block.
-    stderr = corr = stderr_full = discards = subspace = None
+    stderr = corr = stderr_full = discards = subspace = face_ratios = None
     covariance_error = esd_inflation = None
     moment_angle_tests = None
     if compute_uncertainties and res.jac is not None and len(res.fun) > len(res.x):
@@ -4349,6 +4495,21 @@ def run_least_squares(model: CompiledModel, table: ParameterTable,
          discards, subspace) = _guarded_covariance(
             _without_columns(res.jac, stationary), res.fun, len(res.x),
             n_data=model.n_points)
+        if stderr_full is not None:
+            # an S esd the tangent's floor sets is absent, marked as a
+            # discarded column's is (ruled 2026-12-02, WP-2317 R11)
+            face_ratios = _face_esd_ratios(model, table, face_jacobian, res.x, res.fun,
+                                           stationary, stderr_full, backend=backend)
+            col = {p: i for i, p in enumerate(table.free_paths)}
+            absent = [col[p] for p, r in (face_ratios or {}).items()
+                      if floor_sets_esd(r)]
+            if absent:
+                stderr_full = np.array(stderr_full, dtype=np.float64)
+                stderr_full[absent] = np.inf
+                if subspace is not None:
+                    kept = np.array(subspace.stderr, dtype=np.float64)
+                    kept[absent] = np.inf
+                    subspace = DiscardedSubspace(subspace.lost, kept)
     if stderr_full is not None:
         stderr, corr = stderr_full[:n_table], corr_full[:n_table, :n_table]
         if subspace is not None:
@@ -4381,7 +4542,8 @@ def run_least_squares(model: CompiledModel, table: ParameterTable,
                       discarded=discards,
                       discarded_subspace=subspace,
                       esd_inflation=esd_inflation,
-                      moment_angle_tests=moment_angle_tests)
+                      moment_angle_tests=moment_angle_tests,
+                      face_esd_ratios=face_ratios)
 
 
 def _stacked_rows(models: list[CompiledModel]) -> tuple[int, int]:
