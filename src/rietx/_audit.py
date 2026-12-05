@@ -1913,7 +1913,7 @@ ROWS: tuple[Row, ...] = (
         responds=("quote no value of the dependent (a cell, a width, a scale) at the named "
                   "patterns, where the equation put it outside the target's own min/max; "
                   "narrow the subset or lower the order and refit"),
-        evidence=("opt-in twice: parametric=None by default, inside refine_joint / "
+        evidence=("opt-in twice: no Declaration.parametric by default, inside refine_joint / "
                   "JointRefinement, which no default path calls (searched 2026-10-24: "
                   "no call in src/rietx outside joint.py, the GUI included); it reads the "
                   "caller's own declaration against each target entry's min/max, the schema's "

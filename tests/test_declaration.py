@@ -135,3 +135,35 @@ def test_the_joint_call_holds_a_declared_path_on_every_pattern(two_patterns):  #
     OUT.mkdir(exist_ok=True)
     for h in range(2):
         result.for_pattern(h).plot(OUT / f"declaration_joint_held_h{h}.png")
+
+
+def test_the_joint_call_refuses_a_held_equation_target():
+    """An equation computes its target and a hold fixes it, so a path both
+    held and a parametric target is refused before any solve."""
+    structure, instruments = perturbed_inputs()
+    equation = ParametricEquation(name="a_c", target="phases.0.cell.a",
+                                  basis="constant")
+    with pytest.raises(ValueError, match="held and is a parametric equation's target"):
+        JointRefinement(structure, instruments,
+                        declare=Declaration(held=["phases.0.cell.*"],
+                                            parametric=[equation]))
+
+
+def test_a_declared_hold_and_a_hook_hold_both_reach_the_record(series_patterns):
+    """The declaration's hold runs after the caller's ``constrain`` hook, on
+    every pattern; a hook hold from pattern 1 on joins it there, and
+    ``held_values`` lists both where both held."""
+    structure, instrument = _start_models()
+    instrument.zero_shift.value = 0.008
+
+    def constrain(index, ref):
+        if index > 0:
+            ref.hold("instrument.profile.w")
+
+    result = rx.refine_sequential(
+        series_patterns, structure, instrument, plan="mccusker_default",
+        constrain=constrain, declare=Declaration(held=["instrument.zero_shift"]))
+    first, second = (e.held_values for e in result.entries)
+    assert set(first) == {"instrument.zero_shift"}
+    assert set(second) == {"instrument.zero_shift", "instrument.profile.w"}
+    assert first["instrument.zero_shift"] == second["instrument.zero_shift"] == 0.008
