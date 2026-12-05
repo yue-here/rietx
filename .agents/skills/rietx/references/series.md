@@ -7,16 +7,19 @@ Load it for an in-situ ramp, a parametric sweep or a tray of related specimens.
 An in-situ ramp, a parametric sweep or a tray of related specimens is
 `rx.SequentialRefinement` / `rx.refine_sequential`: N separate refinements,
 each warm-started from its predecessor.  (One *joint* residual is
-`rx.refine_multi`, below.)
+`rx.refine_joint`, below.)
 What comes back is a `SeriesResult` — per-pattern summaries plus
 `trajectory(path)`, `qpa_trajectory(phase)`, `to_table()`, `write_csv()`.
 
 ```python
-series = rx.refine_sequential(patterns, structure, instrument,
+series = rx.refine_sequential(patterns, structure, calibrated_instrument,
                               x=temperatures, x_label="T (K)",
-                              plan="lab_sample_refine")
+                              plan="series_sample_refine")
 a_of_T = series.trajectory("phases.0.cell.a")     # x, value, stderr
 ```
+
+`series_sample_refine` frees no instrument path but background and displacement: calibrate
+first (`lab_calibrate`).  Uncalibrated or moved setup: leave `plan=` out.
 
 `to_table`/`write_csv` take the **derived** paths too, resolved the same way
 the plots are: `paths=["qpa.Rutile"]` exports the weight-fraction curve and
@@ -59,7 +62,8 @@ What an operator must know, all measured:
   established or refuted transition by transition.
 - **An equation across the patterns is a joint fit, not a line through a
   chain**:
-  `rx.refine_multi(..., coordinates=, variables=, parametric=[...])`,
+  `rx.refine_joint(..., coordinates=, variables=,
+  declare=rx.Declaration(parametric=[...]))`,
   read on `result.parametric`, never the scaled `vars.` rows.  No structure:
   `mode="pawley"`.  It pays only where a pattern cannot see the parameter
   alone (slope esd 0.72-0.76× the line's, minor phase); elsewhere it equals
@@ -101,17 +105,21 @@ What an operator must know, all measured:
   the one measured trigger, cpd-1b at `axial_sl` 557.8 on 1.10.0, is gone
   since the last declared stage converges (WP-2045); a runaway the stage
   converges to would still do it.)*
-- **A tie or a named variable reaches a chain only through `constrain=`.**  The
-  chain builds its own `Refinement` per pattern, so a constraint you declare on
-  one you built yourself fits one pattern and nothing after it — there is no
-  `carry` glob for it either, since a tie lives in no model.  Pass
-  `constrain=lambda index, ref: ...` to `fit`/`refine_sequential` and call
-  `ref.add_variable(...)` / `ref.tie(...)` inside it, against that
-  pattern's own table.  It fires once per **fit** and not once per pattern —
-  every escalation rung and the `verify_steps` refit get it — so a
-  hook that counts its own calls counts fits.  A `ref.hold` keeps the last
-  accepted pattern's value on every rung, the cold one too, and
-  `entry.held_values` records it.  The variable's *value* then
+- **Hold a parameter on every pattern with `declare=rx.Declaration(held=[...])`.**
+  `vary=False` on the models does not fix it, since the plan frees it again.
+  The hold keeps the value your models carry on every rung, the cold one too,
+  and `entry.held_values` records it.  `shared=` and `parametric=` raise and
+  name `rx.refine_joint`, which takes the same object: one value across the
+  patterns is a joint fit.
+- **A tie, a named variable or a hold from some patterns on reaches a chain only
+  through `constrain=`.**  The chain builds its own `Refinement` per pattern,
+  so a constraint you declare on one you built yourself fits one pattern and
+  nothing after it.  Pass `constrain=lambda index, ref: ...` to
+  `fit`/`refine_sequential` and call `ref.add_variable(...)` / `ref.tie(...)`
+  inside it, against that pattern's own table.  It fires once per **fit** and
+  not once per pattern — every escalation rung and the `verify_steps` refit
+  get it — so a hook that counts its own calls counts fits.  The variable's
+  *value* then
   rides the `carry` globs like any other path (`vars.<name>`) and warm-starts
   from the last **accepted** pattern, a quarantined one seeding no successor
   here either.  *(Measured: WP-1441, issue #376 — before it, the tie holding
@@ -336,7 +344,7 @@ span (§ 9c.11), or read the rungs' own share off `fit_end`'s `stage_report_seco
 ## Microstrain evolves along a chain — leave it free, or it lands in the fractions
 
 Hold the **instrument** profile after calibrating it once, and let the **per-phase** width
-terms refine per pattern.  That is not a stylistic preference: in an in-situ reaction, an
+terms refine per pattern (`series_sample_refine`).  That is not a stylistic preference: in an in-situ reaction, an
 electrochemical cycle or a temperature ramp, microstrain and domain size genuinely change
 along the series, and a chain that holds sample broadening fixed has nowhere to put that
 change.  It goes into whatever *is* free — usually the scales, and therefore the weight

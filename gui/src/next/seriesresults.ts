@@ -9,7 +9,7 @@
  * call 11): the step prints the size and stops.
  */
 import { formatValue } from "../lib/table";
-import type { DirectionGap, SeriesEntry, SeriesStep, Trajectory } from "../lib/series";
+import type { DirectionGap, SeriesEntry, SeriesStep, Trace, Trajectory } from "../lib/series";
 
 /** What the Results step reads off `GET /api/series/result`. */
 export interface SeriesAnswer {
@@ -20,6 +20,13 @@ export interface SeriesAnswer {
   codes: SeriesCode[] | null;
   phaseNames: string[] | null;
   atomLabels: string[][] | null;
+  /** every pattern on its own axis with the run's verdicts, a failed one
+   *  included (`rietx.gui.series.trace`): what the strip under the graphs
+   *  draws (task 8) */
+  trace?: Trace | null;
+  /** the run started from the First fit's models (task 9), so a cold first
+   *  pattern started from that fit, not from the model */
+  fromFirst?: boolean;
 }
 
 /** One row of `SeriesResult.code_counts`. */
@@ -42,6 +49,8 @@ export function answerOf(payload: any): SeriesAnswer {
     codes: r.code_counts ?? null,
     phaseNames: r.phase_names ?? null,
     atomLabels: r.atom_labels ?? null,
+    trace: payload?.trace ?? null,
+    fromFirst: !!payload?.first_fit,
   };
 }
 
