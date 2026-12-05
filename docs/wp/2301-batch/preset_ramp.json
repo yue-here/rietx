@@ -1,0 +1,947 @@
+{
+ "platform": "Darwin arm64",
+ "python": "3.12.10",
+ "rietx": "1.14.0.dev0",
+ "venv": "worktree .venv, [dev]",
+ "routes": [
+  {
+   "arm": "preset",
+   "seconds": 50.2,
+   "rows": [
+    {
+     "T": 6.778,
+     "rung": "cold",
+     "status": "converged",
+     "gof": 1.674311339143098,
+     "a": [
+      7.713160642499743,
+      0.0002766233315800345
+     ],
+     "b": [
+      8.543258065909173,
+      0.0006481410580803217
+     ],
+     "c": [
+      8.537671349722153,
+      0.0006501023208538457
+     ],
+     "setup": {
+      "instrument.zero_shift": [
+       null,
+       null
+      ],
+      "instrument.profile.u": [
+       null,
+       null
+      ],
+      "instrument.profile.v": [
+       null,
+       null
+      ],
+      "instrument.profile.w": [
+       null,
+       null
+      ],
+      "instrument.profile.x": [
+       null,
+       null
+      ],
+      "instrument.profile.y": [
+       null,
+       null
+      ]
+     }
+    },
+    {
+     "T": 16.702,
+     "rung": "warm",
+     "status": "converged",
+     "gof": 1.6674777093772082,
+     "a": [
+      7.713351231275523,
+      0.00028316460475307507
+     ],
+     "b": [
+      8.543319363188528,
+      0.0006281768546661435
+     ],
+     "c": [
+      8.53767485863624,
+      0.0006322637014386454
+     ],
+     "setup": {
+      "instrument.zero_shift": [
+       null,
+       null
+      ],
+      "instrument.profile.u": [
+       null,
+       null
+      ],
+      "instrument.profile.v": [
+       null,
+       null
+      ],
+      "instrument.profile.w": [
+       null,
+       null
+      ],
+      "instrument.profile.x": [
+       null,
+       null
+      ],
+      "instrument.profile.y": [
+       null,
+       null
+      ]
+     }
+    },
+    {
+     "T": 46.97,
+     "rung": "warm",
+     "status": "converged",
+     "gof": 1.642166522949621,
+     "a": [
+      7.7141620257059955,
+      0.00024212343197576824
+     ],
+     "b": [
+      8.543017200839584,
+      0.0005188060849742742
+     ],
+     "c": [
+      8.53762815304269,
+      0.0005196466552935931
+     ],
+     "setup": {
+      "instrument.zero_shift": [
+       null,
+       null
+      ],
+      "instrument.profile.u": [
+       null,
+       null
+      ],
+      "instrument.profile.v": [
+       null,
+       null
+      ],
+      "instrument.profile.w": [
+       null,
+       null
+      ],
+      "instrument.profile.x": [
+       null,
+       null
+      ],
+      "instrument.profile.y": [
+       null,
+       null
+      ]
+     }
+    },
+    {
+     "T": 75.42,
+     "rung": "warm",
+     "status": "converged",
+     "gof": 1.6262546495818375,
+     "a": [
+      7.71687831689823,
+      0.00023351318236288524
+     ],
+     "b": [
+      8.54224095293128,
+      0.0005245561941418639
+     ],
+     "c": [
+      8.537566699541896,
+      0.0005261331780917106
+     ],
+     "setup": {
+      "instrument.zero_shift": [
+       null,
+       null
+      ],
+      "instrument.profile.u": [
+       null,
+       null
+      ],
+      "instrument.profile.v": [
+       null,
+       null
+      ],
+      "instrument.profile.w": [
+       null,
+       null
+      ],
+      "instrument.profile.x": [
+       null,
+       null
+      ],
+      "instrument.profile.y": [
+       null,
+       null
+      ]
+     }
+    },
+    {
+     "T": 98.89,
+     "rung": "warm",
+     "status": "converged",
+     "gof": 1.6336493746886465,
+     "a": [
+      7.721081593247044,
+      0.00021474982646687148
+     ],
+     "b": [
+      8.540948759995343,
+      0.0005562906670670374
+     ],
+     "c": [
+      8.537308152009167,
+      0.000557313731743175
+     ],
+     "setup": {
+      "instrument.zero_shift": [
+       null,
+       null
+      ],
+      "instrument.profile.u": [
+       null,
+       null
+      ],
+      "instrument.profile.v": [
+       null,
+       null
+      ],
+      "instrument.profile.w": [
+       null,
+       null
+      ],
+      "instrument.profile.x": [
+       null,
+       null
+      ],
+      "instrument.profile.y": [
+       null,
+       null
+      ]
+     }
+    },
+    {
+     "T": 111.43,
+     "rung": "warm",
+     "status": "converged",
+     "gof": 1.6140861591363462,
+     "a": [
+      7.725555736147667,
+      0.00019380238515324206
+     ],
+     "b": [
+      8.539058918132438,
+      0.0009836190678286399
+     ],
+     "c": [
+      8.537403236349304,
+      0.0009803610978930315
+     ],
+     "setup": {
+      "instrument.zero_shift": [
+       null,
+       null
+      ],
+      "instrument.profile.u": [
+       null,
+       null
+      ],
+      "instrument.profile.v": [
+       null,
+       null
+      ],
+      "instrument.profile.w": [
+       null,
+       null
+      ],
+      "instrument.profile.x": [
+       null,
+       null
+      ],
+      "instrument.profile.y": [
+       null,
+       null
+      ]
+     }
+    },
+    {
+     "T": 122.73,
+     "rung": "warm",
+     "status": "converged",
+     "gof": 1.6563124829082556,
+     "a": [
+      7.730489255826612,
+      0.00018125285313753638
+     ],
+     "b": [
+      8.5372100767209,
+      0.026272605982225063
+     ],
+     "c": [
+      8.537227437388657,
+      0.02621157268961901
+     ],
+     "setup": {
+      "instrument.zero_shift": [
+       null,
+       null
+      ],
+      "instrument.profile.u": [
+       null,
+       null
+      ],
+      "instrument.profile.v": [
+       null,
+       null
+      ],
+      "instrument.profile.w": [
+       null,
+       null
+      ],
+      "instrument.profile.x": [
+       null,
+       null
+      ],
+      "instrument.profile.y": [
+       null,
+       null
+      ]
+     }
+    },
+    {
+     "T": 134.02,
+     "rung": "warm",
+     "status": "converged",
+     "gof": 1.6812705111348605,
+     "a": [
+      7.73553776349734,
+      0.0001945291455319099
+     ],
+     "b": [
+      8.536248851387647,
+      0.028435121513720074
+     ],
+     "c": [
+      8.536259312181551,
+      0.02836813891375381
+     ],
+     "setup": {
+      "instrument.zero_shift": [
+       null,
+       null
+      ],
+      "instrument.profile.u": [
+       null,
+       null
+      ],
+      "instrument.profile.v": [
+       null,
+       null
+      ],
+      "instrument.profile.w": [
+       null,
+       null
+      ],
+      "instrument.profile.x": [
+       null,
+       null
+      ],
+      "instrument.profile.y": [
+       null,
+       null
+      ]
+     }
+    },
+    {
+     "T": 145.47,
+     "rung": "warm",
+     "status": "converged",
+     "gof": 1.6698237898157462,
+     "a": [
+      7.741576705222153,
+      0.00019806429366065473
+     ],
+     "b": [
+      8.534790125002141,
+      0.02844351416685432
+     ],
+     "c": [
+      8.534798800357782,
+      0.028374440541534044
+     ],
+     "setup": {
+      "instrument.zero_shift": [
+       null,
+       null
+      ],
+      "instrument.profile.u": [
+       null,
+       null
+      ],
+      "instrument.profile.v": [
+       null,
+       null
+      ],
+      "instrument.profile.w": [
+       null,
+       null
+      ],
+      "instrument.profile.x": [
+       null,
+       null
+      ],
+      "instrument.profile.y": [
+       null,
+       null
+      ]
+     }
+    },
+    {
+     "T": 156.9,
+     "rung": "warm",
+     "status": "converged",
+     "gof": 1.6536821450496184,
+     "a": [
+      7.74663630532336,
+      0.0001867655756351094
+     ],
+     "b": [
+      8.53394138696454,
+      0.02669624445496941
+     ],
+     "c": [
+      8.533949512299063,
+      0.026628139010045803
+     ],
+     "setup": {
+      "instrument.zero_shift": [
+       null,
+       null
+      ],
+      "instrument.profile.u": [
+       null,
+       null
+      ],
+      "instrument.profile.v": [
+       null,
+       null
+      ],
+      "instrument.profile.w": [
+       null,
+       null
+      ],
+      "instrument.profile.x": [
+       null,
+       null
+      ],
+      "instrument.profile.y": [
+       null,
+       null
+      ]
+     }
+    },
+    {
+     "T": 168.43,
+     "rung": "warm",
+     "status": "converged",
+     "gof": 1.641462719711233,
+     "a": [
+      7.750101931360277,
+      0.00017277329753763893
+     ],
+     "b": [
+      8.53338393545518,
+      0.02484135434799531
+     ],
+     "c": [
+      8.53339229145447,
+      0.02477771306867167
+     ],
+     "setup": {
+      "instrument.zero_shift": [
+       null,
+       null
+      ],
+      "instrument.profile.u": [
+       null,
+       null
+      ],
+      "instrument.profile.v": [
+       null,
+       null
+      ],
+      "instrument.profile.w": [
+       null,
+       null
+      ],
+      "instrument.profile.x": [
+       null,
+       null
+      ],
+      "instrument.profile.y": [
+       null,
+       null
+      ]
+     }
+    },
+    {
+     "T": 185.67,
+     "rung": "warm",
+     "status": "converged",
+     "gof": 1.6562910172996648,
+     "a": [
+      7.754770808267168,
+      0.00019075136450323783
+     ],
+     "b": [
+      8.533064773197511,
+      0.027427933331317537
+     ],
+     "c": [
+      8.53307413306524,
+      0.027356912420134757
+     ],
+     "setup": {
+      "instrument.zero_shift": [
+       null,
+       null
+      ],
+      "instrument.profile.u": [
+       null,
+       null
+      ],
+      "instrument.profile.v": [
+       null,
+       null
+      ],
+      "instrument.profile.w": [
+       null,
+       null
+      ],
+      "instrument.profile.x": [
+       null,
+       null
+      ],
+      "instrument.profile.y": [
+       null,
+       null
+      ]
+     }
+    },
+    {
+     "T": 203.0,
+     "rung": "warm",
+     "status": "converged",
+     "gof": 1.657487506788307,
+     "a": [
+      7.759093026933776,
+      0.00017871501673887087
+     ],
+     "b": [
+      8.532688359818009,
+      0.025548040284941592
+     ],
+     "c": [
+      8.532697313145686,
+      0.025481786235619086
+     ],
+     "setup": {
+      "instrument.zero_shift": [
+       null,
+       null
+      ],
+      "instrument.profile.u": [
+       null,
+       null
+      ],
+      "instrument.profile.v": [
+       null,
+       null
+      ],
+      "instrument.profile.w": [
+       null,
+       null
+      ],
+      "instrument.profile.x": [
+       null,
+       null
+      ],
+      "instrument.profile.y": [
+       null,
+       null
+      ]
+     }
+    },
+    {
+     "T": 220.3,
+     "rung": "warm",
+     "status": "converged",
+     "gof": 1.6334408069780322,
+     "a": [
+      7.76308943148534,
+      0.00018124489625375828
+     ],
+     "b": [
+      8.53230329017714,
+      0.025908850179982255
+     ],
+     "c": [
+      8.532310296840603,
+      0.025840567171836543
+     ],
+     "setup": {
+      "instrument.zero_shift": [
+       null,
+       null
+      ],
+      "instrument.profile.u": [
+       null,
+       null
+      ],
+      "instrument.profile.v": [
+       null,
+       null
+      ],
+      "instrument.profile.w": [
+       null,
+       null
+      ],
+      "instrument.profile.x": [
+       null,
+       null
+      ],
+      "instrument.profile.y": [
+       null,
+       null
+      ]
+     }
+    },
+    {
+     "T": 243.4,
+     "rung": "warm",
+     "status": "converged",
+     "gof": 1.6678676925125178,
+     "a": [
+      7.768325925988138,
+      0.00016359436468121126
+     ],
+     "b": [
+      8.532171379301397,
+      0.022862833407229177
+     ],
+     "c": [
+      8.53217994172338,
+      0.022805138638877644
+     ],
+     "setup": {
+      "instrument.zero_shift": [
+       null,
+       null
+      ],
+      "instrument.profile.u": [
+       null,
+       null
+      ],
+      "instrument.profile.v": [
+       null,
+       null
+      ],
+      "instrument.profile.w": [
+       null,
+       null
+      ],
+      "instrument.profile.x": [
+       null,
+       null
+      ],
+      "instrument.profile.y": [
+       null,
+       null
+      ]
+     }
+    },
+    {
+     "T": 266.9,
+     "rung": "warm",
+     "status": "converged",
+     "gof": 1.667381600027212,
+     "a": [
+      7.7736880129009736,
+      0.0001936582875401744
+     ],
+     "b": [
+      8.532006891171033,
+      0.026349840534382274
+     ],
+     "c": [
+      8.53201601829335,
+      0.026286812990303932
+     ],
+     "setup": {
+      "instrument.zero_shift": [
+       null,
+       null
+      ],
+      "instrument.profile.u": [
+       null,
+       null
+      ],
+      "instrument.profile.v": [
+       null,
+       null
+      ],
+      "instrument.profile.w": [
+       null,
+       null
+      ],
+      "instrument.profile.x": [
+       null,
+       null
+      ],
+      "instrument.profile.y": [
+       null,
+       null
+      ]
+     }
+    },
+    {
+     "T": 288.7,
+     "rung": "warm",
+     "status": "converged",
+     "gof": 1.6828227208975524,
+     "a": [
+      7.778472216590014,
+      0.00017107621857850026
+     ],
+     "b": [
+      8.531922688140403,
+      0.022424670841826456
+     ],
+     "c": [
+      8.531933694293587,
+      0.02237464563538723
+     ],
+     "setup": {
+      "instrument.zero_shift": [
+       null,
+       null
+      ],
+      "instrument.profile.u": [
+       null,
+       null
+      ],
+      "instrument.profile.v": [
+       null,
+       null
+      ],
+      "instrument.profile.w": [
+       null,
+       null
+      ],
+      "instrument.profile.x": [
+       null,
+       null
+      ],
+      "instrument.profile.y": [
+       null,
+       null
+      ]
+     }
+    }
+   ],
+   "codes": []
+  },
+  {
+   "arm": "preset_short",
+   "seconds": 18.7,
+   "rows": [
+    {
+     "T": 98.89,
+     "rung": "cold",
+     "status": "converged",
+     "gof": 1.6336851012552926,
+     "a": [
+      7.721081738021212,
+      0.00021465639397056022
+     ],
+     "b": [
+      8.54094926888555,
+      0.000555782948370519
+     ],
+     "c": [
+      8.537307568913267,
+      0.0005568008649032064
+     ],
+     "setup": {
+      "instrument.zero_shift": [
+       null,
+       null
+      ],
+      "instrument.profile.u": [
+       null,
+       null
+      ],
+      "instrument.profile.v": [
+       null,
+       null
+      ],
+      "instrument.profile.w": [
+       null,
+       null
+      ],
+      "instrument.profile.x": [
+       null,
+       null
+      ],
+      "instrument.profile.y": [
+       null,
+       null
+      ]
+     }
+    },
+    {
+     "T": 111.43,
+     "rung": "warm",
+     "status": "converged",
+     "gof": 1.6140849987667778,
+     "a": [
+      7.725555736696242,
+      0.00019380276185908274
+     ],
+     "b": [
+      8.539058891294793,
+      0.000983669826134663
+     ],
+     "c": [
+      8.537403286364507,
+      0.000980410788000621
+     ],
+     "setup": {
+      "instrument.zero_shift": [
+       null,
+       null
+      ],
+      "instrument.profile.u": [
+       null,
+       null
+      ],
+      "instrument.profile.v": [
+       null,
+       null
+      ],
+      "instrument.profile.w": [
+       null,
+       null
+      ],
+      "instrument.profile.x": [
+       null,
+       null
+      ],
+      "instrument.profile.y": [
+       null,
+       null
+      ]
+     }
+    },
+    {
+     "T": 122.73,
+     "rung": "warm",
+     "status": "converged",
+     "gof": 1.6563124776075884,
+     "a": [
+      7.730489258864075,
+      0.00018125261470658627
+     ],
+     "b": [
+      8.537210063337973,
+      0.02626682906412123
+     ],
+     "c": [
+      8.537227466274603,
+      0.026205808808978315
+     ],
+     "setup": {
+      "instrument.zero_shift": [
+       null,
+       null
+      ],
+      "instrument.profile.u": [
+       null,
+       null
+      ],
+      "instrument.profile.v": [
+       null,
+       null
+      ],
+      "instrument.profile.w": [
+       null,
+       null
+      ],
+      "instrument.profile.x": [
+       null,
+       null
+      ],
+      "instrument.profile.y": [
+       null,
+       null
+      ]
+     }
+    },
+    {
+     "T": 134.02,
+     "rung": "warm",
+     "status": "converged",
+     "gof": 1.68127059915513,
+     "a": [
+      7.735537763628185,
+      0.00019452916913388776
+     ],
+     "b": [
+      8.536248851451466,
+      0.02843517221137132
+     ],
+     "c": [
+      8.53625931176938,
+      0.028368189505776756
+     ],
+     "setup": {
+      "instrument.zero_shift": [
+       null,
+       null
+      ],
+      "instrument.profile.u": [
+       null,
+       null
+      ],
+      "instrument.profile.v": [
+       null,
+       null
+      ],
+      "instrument.profile.w": [
+       null,
+       null
+      ],
+      "instrument.profile.x": [
+       null,
+       null
+      ],
+      "instrument.profile.y": [
+       null,
+       null
+      ]
+     }
+    }
+   ],
+   "codes": []
+  }
+ ],
+ "seconds": 69.7
+}
