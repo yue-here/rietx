@@ -890,7 +890,7 @@ what it costs here.
 
 ## Handover log
 
-### 2026-12-04 — R11 built for a single fit: an S esd the strain cone's floor sets is absent, and one it moves in part carries a mark (R11 runner; PR #2031)
+### 2026-12-05 — R11 built for a single fit: an S esd the strain cone's floor sets is absent, and one it moves in part carries a mark (R11 runner; PR #2031)
 
 R11 is the maintainer's 2026-12-02 ruling on an anisotropic strain (Stephens) esd at the
 cone's face. Where a reflection's strain variance σ² sits at zero, the width's square root
