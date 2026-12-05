@@ -407,7 +407,7 @@ SMITH_VOLUME_C1, SMITH_VOLUME_C2 = 0.6, 0.0052
 #: by the first :data:`~rietx.indexing.engines.DEFAULT_SEARCH_LINES` lines and
 #: may leave ``n_unindexed`` of *those* unexplained, so a cell can pass the
 #: search having said nothing at all about lines 21 onwards — the first of the
-#: three blind spots the whole-profile validation exists for.  This bar is what makes the
+#: three blind spots the Pawley validation exists for.  This bar is what makes the
 #: whole list count.
 #:
 #: 0.9 rather than a count derived from ``n_unindexed``, and the difference is
@@ -1370,7 +1370,7 @@ class CellCandidate(Base):
     supercell_checks: list[SupercellCheck] | None = None
     #: the two independent opinions on the lattice symmetry (WP-1020's screen)
     bravais: BravaisOpinion | None = None
-    #: the whole-profile test; ``None`` means no pattern was supplied, which caps
+    #: the Pawley validation; ``None`` means no pattern was supplied, which caps
     #: every candidate at ``"medium"`` rather than being silently ignored.
     #: ``lebail`` until WP-2062; a record carrying that key reads it here
     pawley: PawleyValidation | None = None
@@ -1861,7 +1861,7 @@ class IndexingControls(Base):
         "'high' confidence MEANS every engine that ran found the same "
         "lattice, so naming a subset narrows what the answer can say"))
     validate_candidates: bool = Field(True, description=(
-        "run the whole-profile Pawley validation when a pattern is "
+        "run the Pawley validation when a pattern is "
         "available; turning it off caps every candidate at medium, so do it "
         "only to save time on a first look"))
     check_top: int | None = Field(None, ge=1, description=(
@@ -2025,7 +2025,7 @@ class IndexingEvidence(Base):
     #: members undefined on this list, name → reason — absent for cause is a
     #: different statement from silently zero (WP-1043)
     fom_undefined: dict[str, str] = Field(default_factory=dict)
-    #: was a pattern supplied, i.e. could the whole-profile validation run at all
+    #: was a pattern supplied, i.e. could the Pawley validation run at all
     validated: bool = False
 
 
@@ -2078,7 +2078,7 @@ class IndexingResult(Base):
     #: each grades ``low``
     fom_panel_disagrees: bool = False
     quality: DataQualityReport | None = None
-    #: was a pattern supplied, i.e. did the whole-profile validation run at all?  ``False``
+    #: was a pattern supplied, i.e. did the Pawley validation run at all?  ``False``
     #: caps every candidate at ``"medium"`` and fires ``INDEX_NOT_VALIDATED`` —
     #: the *result* abstains rather than one field being quietly downgraded
     validated: bool = False
