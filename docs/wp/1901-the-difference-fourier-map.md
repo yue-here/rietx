@@ -92,6 +92,15 @@ Amendments from the review:
 
 ## Handover log
 
+- **2026-12-05** — #1613's four round-2 follow-ups, one commit each. The f″ test
+  declares `Source.dispersion` instead of inheriting it (with the default flipped off,
+  the old test fails and the new one passes). `MapPeak.significance` is `None`, not NaN,
+  when σ ≤ 0, with a test that drives `_extrema` at σ = 0 (NaN fails it) and σ = 2.
+  The index arrays are `intp`, and `_synthesis` casts the grid indices it builds from
+  `reflection_orbits`' int64 output; a 64-bit build is unchanged, and no wasm32 run was
+  made. The three fast tests sharing `nac_noiseless` carry `xdist_group("nac-noiseless")`.
+  Still open: the Theory-tab equation and the `_audit.py` rows, with the public entry point.
+
 - **2026-12-05** — the first slice merged from outside as PR #1613 (merge commit
   `989a0ae1e`) after three review rounds. A converged Rietveld fit now gives its observed
   and difference Fourier maps, through `solve.fourier.fourier_maps`, with every peak and
