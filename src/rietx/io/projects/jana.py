@@ -934,8 +934,8 @@ def _tensor_within_print(sg, xyz, u: tuple[float, ...], halves: tuple[float, ...
 
 
 def held_directions(basis, keys: tuple[bool, ...],
-                    names: tuple[str, ...]) -> list[str]:
-    """The site's allowed directions its keys hold, where they free others.
+                    names: tuple[str, ...]) -> list[tuple[int, str]]:
+    """The site's allowed directions its keys leave without one, where they free others.
 
     ``ParameterTable`` frees an atom's symmetry-allowed coordinates on one
     flag, and its allowed Uij on another, so keys that name only some of the
@@ -944,17 +944,19 @@ def held_directions(basis, keys: tuple[bool, ...],
     ``adp_basis``) counts as keyed when any component it moves carries a key,
     since Jana may key one member of a symmetry-tied set (x of an x, x, z
     site) or all of them.  A component the symmetry fixes (z on 4g of Pbam,
-    U13 there) is rightly unkeyed and is in no direction.  Returns each held
-    direction as the components it moves (``"z"``, ``"U11/U22/U12"``); an
-    empty list when no key is set, when every direction is keyed, or when the
-    site allows none.
+    U13 there) is rightly unkeyed and is in no direction.  Returns each
+    unkeyed direction as ``(k, components)``: ``k`` is the row's index in
+    ``basis``, which is the ``k`` of the table's ``dof.k`` (coordinates) or
+    ``adp.k`` (Uij) parameter, and ``components`` the components it moves
+    (``"z"``, ``"U11/U22/U12"``); an empty list when no key is set, when
+    every direction is keyed, or when the site allows none.
     """
     rows = [[abs(float(c)) > 1e-12 for c in row] for row in basis]
     keyed = [any(m and k for m, k in zip(row, keys, strict=True)) for row in rows]
     if not any(keyed) or all(keyed):
         return []
-    return ["/".join(n for n, m in zip(names, row, strict=True) if m)
-            for row, k in zip(rows, keyed, strict=True) if not k]
+    return [(i, "/".join(n for n, m in zip(names, row, strict=True) if m))
+            for i, (row, k) in enumerate(zip(rows, keyed, strict=True)) if not k]
 
 
 def to_structure(model: JanaModel, *, phase: int | str | None = None,
@@ -995,6 +997,7 @@ def to_structure(model: JanaModel, *, phase: int | str | None = None,
     from ...crystallography.wyckoff import (
         adp_basis,
         coordinate_basis,
+        floating_origin_basis,
         stabilizer_rotations,
     )
     from ...params.vector import ParameterTable
@@ -1065,7 +1068,7 @@ def to_structure(model: JanaModel, *, phase: int | str | None = None,
 
     general = len(list(sg.operations()))
     sites, frozen, snapped, moved = [], [], [], []
-    merged: list[tuple[str, str, list[str]]] = []  # (label, "xyz"/"uij", held)
+    merged: list[tuple[str, str, list[tuple[int, str]]]] = []  # (label, "xyz"/"uij", held)
     for atom in model.atoms[index]:
         xyz = np.array(atom.xyz, dtype=float)
         orbit = site_orbit(sg, xyz)
@@ -1091,7 +1094,8 @@ def to_structure(model: JanaModel, *, phase: int | str | None = None,
         # so a key set narrower than the site's allowed directions is merged
         keys_xyz = atom.keys[1:4]
         vary_xyz = any(keys_xyz)
-        directions = coordinate_basis(list(orbit.stabilizer))
+        # the table's own call, so each row index is its dof.k by construction
+        directions = coordinate_basis(stabilizer_rotations(sg, xyz))
         if vary_xyz and len(directions) == 0:
             frozen.append(atom.label)
             vary_xyz = False
@@ -1157,14 +1161,17 @@ def to_structure(model: JanaModel, *, phase: int | str | None = None,
     structure = merge_site_twins(structure, diagnostics=diagnostics, source=named)
     if diagnostics is not None:
         _report_build(model, chosen, label, sites, diagnostics, not_carried=not_carried,
-                      frozen=frozen, merged=merged, snapped=snapped, moved=moved)
+                      frozen=frozen, merged=merged, snapped=snapped, moved=moved,
+                      polar=len(floating_origin_basis(sg)) > 0)
     return structure
 
 
 def _report_build(model: JanaModel, chosen: JanaPhase, label: str, sites: list[dict],
                   diagnostics: list[Diagnostic], *, not_carried: list[str],
-                  frozen: list[str], merged: list[tuple[str, str, list[str]]],
-                  snapped: list[str], moved: list[tuple[str, list[str]]]) -> None:
+                  frozen: list[str],
+                  merged: list[tuple[str, str, list[tuple[int, str]]]],
+                  snapped: list[str], moved: list[tuple[str, list[str]]],
+                  polar: bool) -> None:
     """What a build did, one code per kind (as the ``.EXP`` and ``.gpx`` readers split it).
 
     An action that moves what the Jana run held is a warning of its own
@@ -1180,24 +1187,30 @@ def _report_build(model: JanaModel, chosen: JanaPhase, label: str, sites: list[d
         return f"phases.0.atoms.{labels.index(atom)}.{field}"
 
     if merged:
-        parts = [f"{atom} {'coordinates' if kind == 'xyz' else 'U^ij'} "
-                 f"({', '.join(held)})" for atom, kind, held in merged]
-        polar = any(kind == "xyz" for _, kind, _ in merged)
+        def path(atom: str, kind: str, k: int) -> str:
+            return at(atom, f"dof.{k}" if kind == "xyz" else f"adp.{k}")
+
+        parts = [f"{atom} {'coordinates' if kind == 'xyz' else 'U^ij'}: "
+                 + ", ".join(f"{name} ({path(atom, kind, k)})" for k, name in held)
+                 for atom, kind, held in merged]
+        where = [path(atom, kind, k) for atom, kind, held in merged for k, _ in held]
+        floats = polar and any(kind == "xyz" for _, kind, _ in merged)
         diagnostics.append(Diagnostic(
             level="warning", code="JANA_REFINE_KEY_MERGED",
             message=(
                 f"{named}: phase {label!r}: a key on some of a site's allowed "
                 f"directions frees all of them, since a structure carries one "
                 f"flag for an atom's coordinates and one for its U^ij. These "
-                f"directions the Jana run held will refine: {'; '.join(parts)}."
-                + (" A held coordinate can be what fixed a polar group's "
-                   "origin, and Phase.floating_origin is off by default."
-                   if polar else "")),
-            suggestion=("Hold those atoms' coordinates or U^ij with "
-                        "Refinement.hold, or set Phase.floating_origin, before "
-                        "comparing the fit with the Jana run."),
-            where=[at(atom, "x" if kind == "xyz" else "aniso.u11")
-                   for atom, kind, _ in merged]))
+                f"directions carry no Jana key and will refine: "
+                f"{'; '.join(parts)}."
+                + (" The group is polar, so a coordinate left without a key can "
+                   "be what fixed its origin, and Phase.floating_origin is off "
+                   "by default." if floats else "")),
+            suggestion=(f"To refine only what the Jana run keyed, hold those "
+                        f"parameters: Refinement.hold({where!r})"
+                        + (", or set Phase.floating_origin" if floats else "")
+                        + ". Do it before comparing the fit with the Jana run."),
+            where=where))
     if frozen:
         diagnostics.append(Diagnostic(
             level="info", code="JANA_COORDINATES_SYMMETRY_FIXED",

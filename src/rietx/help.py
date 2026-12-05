@@ -3761,11 +3761,14 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         description=(
             "A structure carries one refine flag for an atom's coordinates and one for "
             "its `U^ij`, each freeing every direction the site's symmetry allows. Jana "
-            "keys each value, so a key on some allowed directions frees the rest, which "
-            "the Jana run held. The message names each atom and the held directions. A "
-            "held coordinate can be what fixed a polar group's origin. Hold them again "
-            "with `Refinement.hold`, or set `Phase.floating_origin`, before you compare "
-            "the fit with the Jana run."
+            "keys each value, so a key on some allowed directions frees the rest, and the "
+            "rest carry no Jana key. The message names each atom, the directions left "
+            "without a key and the parameter path of each (`dof.k` for coordinates, "
+            "`adp.k` for `U^ij`). In a polar group a coordinate left without a key can "
+            "be what fixed the origin. Hold the named paths with `Refinement.hold`, "
+            "and in a polar group consider `Phase.floating_origin`, before you compare "
+            "the fit with the Jana run. Whether the Jana run refined or held them is "
+            "its `.m50`'s `autkeys 0`: without it the keys may not be what the run did."
         ),
     ),
     "JANA_SCALE_NOT_COMPARABLE": HelpEntry(

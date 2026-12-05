@@ -18,6 +18,7 @@ from __future__ import annotations
 import gemmi
 import pytest
 
+import rietx as rx
 from rietx.io.projects import jana
 from rietx.schemas.common import Diagnostic
 
@@ -552,8 +553,9 @@ def test_a_uij_key_on_some_components_is_reported_as_merged(tmp_path):
                       phase="Alpha", diagnostics=diags)
     info = _info(diags, "JANA_REFINE_KEY_MERGED")
     assert info.level == "warning"
-    assert "Ti1 U^ij (U22, U33, U12)" in info.message
-    assert info.where == ["phases.0.atoms.1.aniso.u11"]
+    assert ("Ti1 U^ij: U22 (phases.0.atoms.1.adp.1), U33 (phases.0.atoms.1.adp.2), "
+            "U12 (phases.0.atoms.1.adp.3)") in info.message
+    assert info.where == [f"phases.0.atoms.1.adp.{k}" for k in (1, 2, 3)]
 
 
 def test_a_uij_key_on_every_allowed_component_reports_no_merge(tmp_path):
@@ -679,11 +681,17 @@ def test_a_coordinate_key_on_some_allowed_axes_is_a_merge_warning(tmp_path):
                           phase="Alpha", diagnostics=diags)
     (warn,) = [d for d in diags if d.code == "JANA_REFINE_KEY_MERGED"]
     assert warn.level == "warning"
-    assert "O2 coordinates (z)" in warn.message
+    assert "O2 coordinates: z (phases.0.atoms.3.dof.2)" in warn.message
     assert "Ti1" not in warn.message and "O1" not in warn.message
-    assert "floating_origin" in warn.message
-    assert warn.where == ["phases.0.atoms.3.x"]
+    # Pbam is centrosymmetric: its origin cannot float, so neither text offers it
+    assert "floating_origin" not in warn.message + warn.suggestion
+    assert "polar" not in warn.message
+    assert warn.where == ["phases.0.atoms.3.dof.2"]
+    assert "Refinement.hold(['phases.0.atoms.3.dof.2'])" in warn.suggestion
     assert s.phases[0].atoms[3].z.vary
+    # the named path is the table's own row: holding it holds z and nothing else
+    ref = rx.Refinement(s, rx.Instrument.constant_wavelength_neutron(1.0))
+    assert ref.hold(warn.where) == ["phases.0.atoms.3.dof.2"]
 
 
 def test_held_directions_counts_a_tied_direction_keyed_through_any_member():
@@ -691,7 +699,8 @@ def test_held_directions_counts_a_tied_direction_keyed_through_any_member():
     else of x, y, z, the held direction is z."""
     basis = [[1, 1, 0], [0, 0, 1]]
     assert jana.held_directions(basis, (True, False, True), ("x", "y", "z")) == []
-    assert jana.held_directions(basis, (True, False, False), ("x", "y", "z")) == ["z"]
+    assert jana.held_directions(basis, (True, False, False), ("x", "y", "z")) == [(1, "z")]
+    assert jana.held_directions(basis, (False, False, True), ("x", "y", "z")) == [(0, "x/y")]
     assert jana.held_directions(basis, (False, False, False), ("x", "y", "z")) == []
     assert jana.held_directions([], (True, True, True), ("x", "y", "z")) == []
 
@@ -748,3 +757,48 @@ def test_clauses_that_read_the_same_on_every_file_are_cut(tmp_path):
     jana.to_structure(jana.read_jana(write_set(tmp_path, stem="n", m50=with_neutron)),
                       phase="Alpha", diagnostics=diags)
     assert "fneutron" in _info(diags).message and "f'" not in _info(diags).message
+
+
+def _p1_set(tmp_path, refine: str = "autkeys 0"):
+    """One Zn on the general position of P1, a polar group, keyed on x and y only."""
+    text50 = "\n".join(
+        ["title polar", "lambda 1.5406 radtype 1", "-" * 40,
+         "cell 4.1 5.2 6.3 90 90 90", "spgroup P1 1 1", "lattice P",
+         "symmetry x y z", "atom Zn", "end", "*" * 60, "refine", refine, "end"]) + "\n"
+    text40 = "\n".join([
+        "    1    0    0    0",
+        _keyed([1.0, 0, 0, 0, 0, 0], "100000"), _num(0.0),
+        _keyed([0] * 6, "000000"), _keyed([0] * 6, "000000"),
+        "Zn1       1  1     " + "".join(_num(v) for v in (1.0, 0.11, 0.27, 0.23)),
+        _keyed([0.02, 0, 0, 0, 0, 0], "0110100000")]) + "\n"
+    text41 = "\n".join([
+        "bckgtype 1 bckgnum 3", "end", "*" * 60,
+        "# Cell parameters - a,b,c,alpha,beta,gamma",
+        _keyed([4.1, 5.2, 6.3, 90, 90, 90], "111000")]) + "\n"
+    return write_set(tmp_path, m50=text50, m40=text40, m41=text41, two_phase=False)
+
+
+def test_a_merge_in_a_polar_group_names_the_origin_and_offers_it(tmp_path):
+    """P1's origin floats along every axis, so a coordinate left without a key
+    can be what fixed it: the sentence and the verb are offered here, and only
+    here (the Pbam case above is silent on both)."""
+    diags: list[Diagnostic] = []
+    jana.to_structure(jana.read_jana(_p1_set(tmp_path)), diagnostics=diags)
+    warn = _info(diags, "JANA_REFINE_KEY_MERGED")
+    assert "Zn1 coordinates: z (phases.0.atoms.0.dof.2)" in warn.message
+    assert "The group is polar" in warn.message and "Phase.floating_origin" in warn.message
+    assert ", or set Phase.floating_origin" in warn.suggestion
+
+
+def test_the_merge_warning_holds_whether_or_not_autkeys_is_stated(tmp_path):
+    """Without ``autkeys 0`` the keys may not be what the Jana run held, so the
+    warning says the named directions carry no key, never that the run held them."""
+    for refine in ("autkeys 0", "autkeys 1", ""):
+        diags: list[Diagnostic] = []
+        path = write_set(tmp_path, stem="a" + str(len(refine)),
+                         m50=m50(refine=refine),
+                         m40=m40(o2_adp=_keyed([0.02, 0, 0, 0, 0, 0], "0110100000")))
+        jana.to_structure(jana.read_jana(path), phase="Alpha", diagnostics=diags)
+        warn = _info(diags, "JANA_REFINE_KEY_MERGED")
+        assert "carry no Jana key and will refine" in warn.message, refine
+        assert "the Jana run held" not in warn.message, refine
