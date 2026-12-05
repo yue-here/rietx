@@ -1,6 +1,6 @@
 # WP-2084 — The SRM 660c protocol has two minima in the Gaussian widths, and the shipped start reaches the shallower
 
-Milestone: unscheduled · Status: 🔄 2026-11-16 — three of four tasks landed; the plan choice waits on the maintainer (PR #1583)
+Milestone: unscheduled · Status: 🔄 2026-12-05 — three of four tasks landed and their numbers re-measured on main; task 2, the plan choice, stays open until the maintainer reads today's cost of option (b), raising `lm._ON_FACE` across the fits it acts on (PR #1583)
 Track: What fires, and what stays silent
 Depends on: —
 Priority: P3 2026-11-02 — a start-dependent answer on the absolute anchor's widths; the cell moves 0.18 esd between the two and nothing fires; a reader quotes u, v and w, which `RESOLUTION_UNCONSTRAINED` already says not to quote
@@ -41,11 +41,13 @@ the two were near mirror images in S/L and H/L. With H/L held the gap is the sam
 so the mirror rode along and does not cause it.
 
 **What it fails.** `tests/test_staged_start_invariance.py`'s lab6 axial-floor row reads
-0.582 plain esd on u against a 0.1 bar. WP-2012 marked it a non-strict xfail citing this
+0.602 plain esd on u against a 0.1 bar (0.582 on 2026-11-16, before main moved it; Findings, 2026-12-05). WP-2012 marked it a non-strict xfail citing this
 WP, non-strict because only one platform was measured and rounding has picked these
 minima differently on Linux before (WP-2036).
 
 ### Findings, 2026-11-16: one row of the Γ_G² cone separates them
+
+The numbers in this section are those of 2026-11-16 on bc77a934e. Main has since moved some of them; where this section and the next differ, the next, of 2026-12-05, is today's.
 
 Measured on origin/main bc77a934e with `docs/wp/2084-measure/probe2084.py` (one fit of
 `_protocol("lab6")` through the closing stage, about a second), on macOS arm64 (worktree
@@ -95,7 +97,7 @@ differ almost everywhere, since that floor sizes every compile wider.) Both floo
 their minimum for nudges of the w start up to ±1e-6 relative as well (the read-only
 review's re-run), so the strict xfail does not rest on a rounding.
 
-**Holding a near-face row does not make the answer unique.** With `lm._ON_FACE` raised to
+**Holding a near-face row does not make the answer unique (as of 2026-11-16; it no longer holds, see the next section).** With `lm._ON_FACE` raised to
 1e-7, floors 0.02, 0.04 and 0.05 all land on the Kα2 face, 0.004 plain esd apart. On that
 face the answer still moves with the path: floor 0.03 lands 0.442 esd on w away, and the
 shipped arm refitted from its own answer 0.580 on w. The deep face shows the same spread:
@@ -122,6 +124,53 @@ are not quotable at any of them.
 **The other two LaB6 start rows** both land on the Kα2 face: `intermediate_ftol` 1e-6
 against None reads 0.000 plain esd (1.8e-7 on w), and Biso 0.5 against 1.5 reads 0.009 on x.
 
+### Findings, 2026-12-05: main moved four numbers, and one reads the other way
+
+Measured on a tree of this branch merged with origin/main be3feb419 (the review's main
+was 1e1ae9e30, an ancestor), with the same `probe2084.py` and `probe7.py lab6`, macOS arm64
+(`.venv-test`, compiled tier on, rietx imported from the merged worktree). Every
+number the review quoted reproduces to the printed digit. The tolerance row's wall clock was
+taken with the machine loaded and is not quoted; its evaluation counts do not depend on load.
+
+| arm | χ²_red | largest shift from the shipped answer (plain esd, the larger of the two) |
+|---|---|---|
+| shipped floor 0.02 | 3.557724 | — |
+| floor 0.03 | 3.557733 | **0.024** on `w` (was 0.442) |
+| floor 0.04 | 3.549260 | 0.524 on `u` |
+| floor 0.05 | 3.549277 | **0.602** on `u` (was 0.582) |
+| Biso 0.5 against 1.5 | 3.557726 / 3.557725 | 0.038 on `axial_sl` (was 0.009 on x) |
+| shipped arm refitted from its own answer | 3.549232 | 0.475 on `u`, Γ_G² root at 148.68° |
+| `intermediate_ftol` 1e-6 against None | equal to 7 digits | 6e-6 on `w` (was 1.8e-7), 69 against 94 evaluations (1.36×; was 101/76, 1.33×) |
+
+The Γ_G² roots are still at 149.71° and 148.68° and the 0.05 floor's χ²_red is still
+0.24 % under the shipped one, so the Kα2 / Kα1 row story stands. The closing stage's
+start now reads Γ_G² 2.97e-8 under the shipped floor (slack +2.0e-8, kept), 1.34e-8 under
+0.03 (kept), 6.7e-9 under 0.04 and 4.55e-9 under 0.05 (slack −5.5e-9, dropped).
+Floor 0.03 therefore lands on the Kα2 face and floor 0.04 on the Kα1 face; on 2026-11-16
+the boundary lay between 0.03 and 0.04 as well, but 0.03 had landed 0.442 on `w` away.
+
+**Holding a near-face row now does make the answer nearly unique.** With `lm._ON_FACE` at
+1e-7, floors 0.02, 0.03, 0.04 and 0.05 all land on the Kα2 face within 0.030 plain esd of the
+shipped floor's answer (0.024, 0.030 and 0.018) and within 0.050 of each other at most
+(floors 0.03 and 0.04, on `w`). The shipped arm refitted from its own answer lands 0.022
+away. All of it is inside the 0.1 bar. The 2026-11-16 spread (0.442 on `w` for floor
+0.03, 0.580 for the refit) has gone with the numbers main moved.
+
+**What this does to the options.** Option (b), keeping a cone row the stage's start
+violates by a small margin, would now pass the floor row at the bar the test uses, and
+the start rows too. The cost is not this WP's to settle: `lm._ON_FACE` is a tier-1
+tolerance with several readers (the LM driver applies it to every inequality row,
+`least_squares.py` reads it in a bound test, `forward_tof.py` in its two width floors), so
+a change needs measuring across the fits it acts on. These numbers are evidence for that
+measurement and change nothing here.
+
+**Settled earlier, recorded here.** The maintainer's note on this PR (the decisions walk of 2026-11-16 and
+the answer of 2026-11-17): no plan change, the LaB6 axial-floor row stays a strict xfail (a
+settlement by Claude, not a ruling of the maintainer's); `lm._ON_FACE`'s evidence says it decided a
+row, evidence only, any retier going to WP-2017; and, accepted 2026-11-17, the grounds of
+`AXIAL_SIZING_FLOOR` are re-worded to the facts of the day and the approval re-dated to
+2026-11-17, tier 3 kept. Task 2 stays open because today's numbers change what (b) costs.
+
 ## Tasks
 
 - [x] Find what separates the two minima: the Γ_G² cone's active rows, the FCJ node
@@ -135,7 +184,7 @@ against None reads 0.000 plain esd (1.8e-7 on w), and Biso 0.5 against 1.5 reads
       ruling on the task above makes the floors agree, the mark drops then.*
 - [x] Re-word three `_audit.py` evidence strings that still quote LaB6 from before WP-2012:
       `AXIAL_SIZING_FLOOR` (the floors' answers agreeing behind the closing stage, now
-      0.582 plain esd on u), and `INTERMEDIATE_FTOL` with `StageResult.ftol` ("fails on
+      0.582 plain esd on u, 0.602 on 2026-12-05), and `INTERMEDIATE_FTOL` with `StageResult.ftol` ("fails on
       SRM 660c, 8.82 esd on axial_sl"; the row passes since WP-2036 ordered the pair and
       still passes with H/L held). WP-2012 left them because a table edit sends the
       branch to the generality judge. The three LaB6 strict xfails in
@@ -143,7 +192,7 @@ against None reads 0.000 plain esd (1.8e-7 on w), and Biso 0.5 against 1.5 reads
       expected and were not re-measured. *Done 2026-11-16: `AXIAL_SIZING_FLOOR` gains the
       0.582 and its cause; the same SRM 660c sentence sat in four rows (`INTERMEDIATE_FTOL`,
       `StageResult.ftol`, `PlanSpec:intermediate_ftol`, `StageSpec:ftol`), each now 0.000
-      (1.8e-7 on w) and 101/76 evaluations (1.33×), re-measured three interleaved rounds on
+      (1.8e-7 on w) and 101/76 evaluations (1.33×; on 2026-12-05 6e-6 on w and 94/69, 1.36×), re-measured three interleaved rounds on
       macOS arm64 `[dev]`, None 0.56-0.62 s against 1e-6's 0.50-0.60 s, Rwp equal to 7
       digits. The manual's row and its two sentences (the Inherited item) say the same. Only
       evidence strings moved; `AXIAL_SIZING_FLOOR`'s approved grounds still say the floor
@@ -157,6 +206,18 @@ against None reads 0.000 plain esd (1.8e-7 on w), and Biso 0.5 against 1.5 reads
 ```
 
 ## Handover log
+
+- **2026-12-05** — a pro-queue session's answer to the review of PR #1583 (head
+  `4e524cd98`). The review found that the quoted numbers had moved with main; they were
+  re-measured on a tree merged with main be3feb419 and every place that quotes them
+  updated: `AXIAL_SIZING_FLOOR`'s evidence and grounds (0.602), `lm._ON_FACE`'s evidence
+  (0.60), the four `intermediate_ftol` rows and `schemas/plan.py`'s comment (94/69, 1.36×;
+  6e-6 on `w`), `test_staged_start_invariance.py` (module docstring, `_WIDTH_MINIMA`; the
+  Biso row now passes at 0.038), and the manual's row, which lands on `reference/stopping.md`
+  since #1890 moved the table there. The floor-0.03 sentence is replaced by what floor 0.03
+  and floor 0.04 do today. Task 2 stays open (Findings, 2026-12-05). The approval date of
+  `AXIAL_SIZING_FLOOR` was not changed: only a number in grounds the maintainer accepted
+  moved, with the maintainer's review asking for it.
 
 - **2026-11-16** — a ghostshift runner's session (PR #1583). The two SRM 660c minima are
   not two basins of one fit. They are two stopping places on the guard that keeps the
