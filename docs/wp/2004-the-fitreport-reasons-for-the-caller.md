@@ -98,6 +98,7 @@ open under the same track; neither tiers a gate.
   (feedback teaches, source outside rietx's runs): take both, in the report-text pass
   of this WP's tasks. The reporter's per-row "lobe on the opposite side" flag and a
   satellite width outside Rietveld are not part of it (#1065, #1089 hold those).
+  2026-11-30: the text half landed ahead of the WP, PR #1917 (both items; the WP's other tasks stay open).
 - **2026-11-17, from WP-2005 (part 2, PR #1638): two of this WP's rows hold a `refine.py`
   code's tier.** `DATA_SUPPORT_LOW` fires on `optimize.statistics.OBS_PER_PARAMETER_MIN` and
   `_PREFERRED`, which quote McCusker et al. (1999) § 9 verbatim and are unaudited here. WP-2005

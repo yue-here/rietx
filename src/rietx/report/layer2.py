@@ -768,9 +768,10 @@ def texture_actions(texture, *, harmonic_phases=frozenset()
 
 #: ``increase_background_flexibility`` is capped here however strong the
 #: evidence.  The same off-region signature is produced by a background that
-#: is too stiff, by an amorphous hump, and by an un-modelled broad crystalline
-#: phase — and bending the background over either of the last two *hides* it
-#: while improving every statistic.  The evidence cannot separate them, so
+#: is too stiff, by an amorphous hump, by an un-modelled broad crystalline
+#: phase, and by line tails broader than the drawn profile — and bending the
+#: background over any of the last three *hides* it while improving every
+#: statistic.  The evidence cannot separate them, so
 #: this direction is never a confident call (the never-a-confident-wrong-
 #: singleton rule; ``add_impurity_phase`` rides in ``alternatives``).
 BACKGROUND_INCREASE_CAP = 0.6
@@ -852,9 +853,10 @@ def background_actions(background) -> list[SuggestedAction]:
                 f"({background.off_region_chi2_share:.0%} of total χ²) at "
                 f"Durbin-Watson d={d:.2f} (2 = uncorrelated).  Layer 0's "
                 f"regions are peak clusters, so this misfit sits in no region "
-                f"entry and no attribution can reach it.  An amorphous hump "
-                f"or an un-modelled broad crystalline phase produces exactly "
-                f"this signature, and a background bent over either *hides* "
+                f"entry and no attribution can reach it.  An amorphous hump, "
+                f"an un-modelled broad crystalline phase, or line tails "
+                f"broader than the drawn profile produce exactly this "
+                f"signature, and a background bent over any of them *hides* "
                 f"it while improving every statistic — so check the "
                 f"between-peak shape before adding flexibility.  A hump is "
                 f"declared as instrument.extra_components = "

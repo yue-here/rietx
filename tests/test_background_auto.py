@@ -1715,6 +1715,8 @@ def test_stiff_background_reports_the_misfit_between_the_peaks():
     action = report.action("increase_background_flexibility")
     assert action.active and 0.0 < action.confidence <= 0.6
     assert "amorphous hump" in action.rationale
+    # broadened line tails fill the gaps between clusters too (#1849)
+    assert "line tails broader than the drawn profile" in action.rationale
     assert "add_impurity_phase" in action.alternatives
     assert action.parameter_paths == []
 
