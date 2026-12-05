@@ -20,25 +20,29 @@ The default plan refines the zero shift and the profile terms on every pattern t
 
 ## What is different
 
-**The plan sets the flags.**
+### The plan sets the flags
+
 In the three programs a parameter's own flag or codeword fixes it, and the series honours that flag on every pattern.
 In rietx a plan's stages free parameters by name, and they replace the `vary` flags.
 So `vary=False` on the instrument does not keep it fixed under a plan that frees it.
-`series_sample_refine` frees no instrument parameter, so it needs no flag.
+`series_sample_refine` frees no instrument parameter but the background, so the calibration needs no flag.
 To hold a parameter whatever the plan frees, declare it: `declare=rx.Declaration(held=["instrument.zero_shift"])`.
 
-**Each pattern starts from the one before.**
+### Each pattern starts from the one before
+
 The first pattern runs the whole plan from your starting models.
 Each later pattern starts from its neighbour's answer and runs the plan as one stage.
 A fit that diverges is refitted from the neighbour's answer with the whole plan, and then from your starting models.
 A held parameter keeps your value on every one of these attempts.
 
-**One value shared by every pattern is a joint fit.**
+### One value shared by every pattern is a joint fit
+
 A series fits each pattern alone, so it cannot refine one zero shift for all the patterns.
 `rx.refine_joint` fits the patterns together and takes the same `Declaration`, with `shared=` for a common value and `parametric=` for an equation in temperature.
 The series call refuses both and names the joint call.
 
-**The esds are conditional on what is held.**
+### The esds are conditional on what is held
+
 Each pattern's esds count that pattern's noise.
 They leave out the calibration's error, as any least-squares esd leaves out a parameter the fit holds.
 A calibration error moves every pattern's lattice parameters by the same fraction.
@@ -52,7 +56,7 @@ Each GSAS-II control has a rietx argument:
 | --- | --- |
 | the histograms selected for the sequential refinement, in order | `rx.refine_sequential(patterns, structure, instrument, x=temperatures, x_label="T (K)")`, in the order of `patterns` |
 | the refinement flags, the same for every histogram | `plan=`, run whole on the first pattern |
-| instrument parameters read from an `.instprm` or `.prm` file and left unflagged | the file read with `rx.read_gsas2_instprm` or `rx.read_gsas_prm`, or a calibration, passed as `instrument` with `plan="series_sample_refine"` |
+| instrument parameters read from an `.instprm` or `.prm` file, with no refinement flag set | the file read with `rx.read_gsas2_instprm` or `rx.read_gsas_prm`, or a calibration, passed as `instrument` with `plan="series_sample_refine"` |
 | Copy results to next histogram? | the default, `carry=["*"]`: each pattern starts from the one before |
 | the same box cleared, each histogram from the project's values | `carry=[]` with `refit="stages"`: each pattern starts from the starting models and walks the whole plan. GSAS-II starts a histogram's phase parameters from its own earlier sequential result when one is stored, and rietx keeps none between runs |
 | Reverse order? | `direction="backward"`. `direction="both"` runs both orders and lists each parameter's gap between them in `SeriesResult.direction_gaps` |

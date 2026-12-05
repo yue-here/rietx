@@ -12,7 +12,7 @@ This is the route for a specimen that stays in one position on an unchanged inst
 ## Calibrate the instrument
 
 This page uses seven synthetic LaB6 patterns from 300 K to 900 K, and one LaB6 standard measured on the same setup.
-`_lab6_ramp.py`, beside the script, makes them from a known model with Poisson noise, and the cell edge grows by 0.05 % per 100 K.
+`_lab6_ramp.py`, beside the script, makes them from a known model with Poisson noise, and the lattice parameter grows by 0.05 % per 100 K.
 The starting model has the cell 0.1 % too large and the peaks about 20 % too wide.
 
 Fit the standard with its certified cell held, so that the zero shift and the profile terms are measured against a known lattice:
@@ -105,8 +105,8 @@ Each value lies within 2 esd of the cell edge its pattern was made from.
 
 These esds are conditional on the held instrument.
 They count the noise in each pattern and leave out the calibration's own error, as the esds of any fit leave out what it holds.
-Here the standard pins the zero shift and the profile well, so the cell edges still land within 2 esd.
-A calibration error moves every pattern's cell edge by the same fraction, so a trend along the series is better measured than its absolute level.
+Here the standard pins the zero shift and the profile well, so the lattice parameters still land within 2 esd.
+A calibration error moves every pattern's lattice parameter by the same fraction, so a trend along the series is better measured than its absolute level.
 
 A pattern that did not refine the parameter has no point in the trajectory, so `len(a)` can be shorter than the series.
 `series.plot("phases.0.cell.a")` draws the trajectory with its esds, and `series.write_csv("ramp.csv")` writes every parameter, one row per pattern.
