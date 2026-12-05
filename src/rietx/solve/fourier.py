@@ -81,13 +81,15 @@ class MapPeak:
     ``xyz`` is fractional, refined between grid points by a parabola through
     each axis's three points; ``height`` is the map there, in the map's units;
     ``significance`` is ``height / sigma`` of the map it came from (negative
-    for a hole).  ``nearest_atom`` and ``nearest_distance`` (Å) name the
-    closest image of any model atom, over every symmetry and lattice image.
+    for a hole), and ``None`` when that σ is not positive: there is then no
+    unit to read the height in, and the package's unmeasured state is
+    ``None``, never NaN.  ``nearest_atom`` and ``nearest_distance`` (Å) name
+    the closest image of any model atom, over every symmetry and lattice image.
     """
 
     xyz: tuple[float, float, float]
     height: float
-    significance: float
+    significance: float | None
     nearest_atom: str | None
     nearest_distance: float | None
 
@@ -413,6 +415,6 @@ def _extrema(grid: np.ndarray, sigma: float, group, metric: np.ndarray,
         value = sign * height_fit
         kept.append(MapPeak(xyz=(float(frac[0]), float(frac[1]), float(frac[2])),
                             height=value,
-                            significance=value / sigma if sigma > 0.0 else float("nan"),
+                            significance=value / sigma if sigma > 0.0 else None,
                             nearest_atom=label, nearest_distance=dist))
     return tuple(kept), n_merged

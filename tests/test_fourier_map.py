@@ -30,6 +30,7 @@ from rietx.model.forward import compile_model
 from rietx.params.vector import ParameterTable
 from rietx.schemas.instrument import Dispersion
 from rietx.solve.fourier import (
+    _extrema,
     _fft_size,
     _min_distance,
     fourier_maps,
@@ -88,6 +89,25 @@ def _site(structure, label):
 def test_fft_size_has_no_prime_factor_above_five():
     assert [_fft_size(n) for n in (1, 7, 31, 32, 33, 49, 121)] == [
         1, 8, 32, 32, 36, 50, 125]
+
+
+@pytest.mark.parametrize("sigma, expected", [(0.0, None), (2.0, 1.5)])
+def test_a_peak_on_a_map_with_no_spread_has_no_significance(sigma, expected):
+    """σ ≤ 0 leaves no unit for the height, so ``significance`` is ``None``,
+    the package's unmeasured state, not NaN (PR #1613's round-2 review).
+
+    A map built by ``fourier_maps`` reaches σ = 0 only when it is zero
+    everywhere, and then it has no peak, so the case is driven through
+    ``_extrema`` directly; σ = 2 is the positive arm, height / σ.
+    """
+    grid = np.zeros((8, 8, 8))
+    grid[3, 4, 5] = 3.0
+    peaks, n_merged = _extrema(grid, sigma, get_spacegroup("P 1"),
+                               direct_metric_tensor(5.0, 5.0, 5.0, 90.0, 90.0, 90.0),
+                               [], 5.0 / 8, sign=1.0)
+    assert n_merged == 0 and len(peaks) == 1
+    assert peaks[0].height == 3.0
+    assert peaks[0].significance == expected
 
 
 def test_a_model_partitioning_its_own_pattern_leaves_no_difference_density(
