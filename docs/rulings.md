@@ -11,8 +11,10 @@ The decision funnel (WP-2238) works in three steps:
    instructions file. The triggers this project adds are in § Triggers below.
 3. Otherwise settle it. The `decision-check` agent checks the batch blind: give it each
    call's evidence and options, never your pick. Where that type is not registered, a
-   general-purpose Opus agent follows `.claude/agents/decision-check.md`. He sees one checked
-   call in ten. Each call a reviewer could have made the other way is listed under
+   general-purpose Opus agent follows `.claude/agents/decision-check.md`. Where the two picks
+   differ, the checker's reason decides. A fact the author missed, such as a stale premise,
+   a ruling or a trigger, makes the author adopt the checker's pick and record both. Picks
+   that differ only in judgement go to him. He sees one checked call in ten. Each call a reviewer could have made the other way is listed under
    **Settled for you**, with the options the check weighed.
 
 A ruling about one WP's own options stays in that WP. When a ruling becomes a design rule or a
@@ -68,6 +70,10 @@ log of the reversals is kept outside the repo; the trigger each one makes is wri
   as a refusal or as one reading kept with a warning (Rule 1). On a non-magnetic reader each
   new case still goes to Yue. Whether distortion-mode readers count as magnetic was not said,
   so ask before applying it there. Given in the session triaging issue #1836. (recorded here)
+- **2026-12-04, Yue.** The intensity basis a GSAS `ESD` bank implies (#1980) is Mike's
+  call, because the reader is a time-of-flight one: "send this to mike if it's ToF". This
+  case alone goes to Mike. Other time-of-flight calls still go to Yue, who ruled #1978 and
+  #1982 himself the same day. Source: [WP-2328](wp/2328-the-tof-bank-fit-t2-t3-follow-ups.md).
 - **2026-11-22, Yue.** He withdrew a rule a session had made of his wording note: "program
   names isn't really a rule, it just felt weird there." A wording note applies where it was
   given. Widening one is reading into his words a meaning they do not state, which his own
@@ -175,6 +181,8 @@ Claude, and listed under **Settled for you**.
 
 ### Process
 
+- **2026-12-04, Yue.** When the blind checker's pick differs from the author's, the call is
+  settled "by reason" (funnel step 3). Source: [WP-2238](wp/2238-the-decision-funnel.md).
 - **2026-11-27, Yue.** Every change to [DESIGN-RULES.md](DESIGN-RULES.md) is reviewed by a
   fresh agent before push. It gets the diff and his words, never the drafter's reasoning.
   (recorded here)

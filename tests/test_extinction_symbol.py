@@ -74,7 +74,7 @@ def test_the_absence_free_class_is_the_lattice_group():
     """The reference model must be the group the rest of the indexer uses.
 
     ``fom.lattice_group`` is what the figure-of-merit denominators count and what
-    ``validate_by_lebail`` fits; if the class with no absences chose a different
+    ``validate_by_pawley`` fits; if the class with no absences chose a different
     representative, the screen's reference would be a different model from the
     one the cell was validated against, and every ΔBIC would be measured from a
     moved zero.
