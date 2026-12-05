@@ -1504,8 +1504,7 @@ def _refuse_retired_keywords(where: str, retired: dict) -> None:
     """Raise for a keyword the call does not take, naming its replacement.
 
     The joint call's ``**retired`` catches every unknown keyword, so one this
-    does not know is refused as Python would refuse it, with the closest
-    keyword the call does take.
+    does not know is refused as Python would refuse it, naming the keyword.
     """
     for name in retired:
         if name in _RETIRED_KEYWORDS:
@@ -1540,7 +1539,8 @@ def _hold_declared(mtable: MultiParameterTable, declare: Declaration) -> None:
     known = {e.path for table in mtable.tables for e in table.entries}
     targets = [d.target for d in declare.parametric if d.target is not None]
     held = _check_declaration(declare, known, mtable.instruments[0],
-                              "refine_joint", targets=targets, stacklevel=5)
+                              "refine_joint", targets=targets, stacklevel=5,
+                              variables_known=True)
     if not held:
         return
     for table in mtable.tables:

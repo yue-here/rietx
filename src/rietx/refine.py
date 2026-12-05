@@ -9905,29 +9905,35 @@ def _warn_each(messages: list[str]) -> None:
 
 
 def _check_declaration(declare, known, instrument, where: str, *,
-                       targets=(), stacklevel: int = 3) -> set[str]:
+                       targets=(), stacklevel: int = 3,
+                       variables_known: bool = False) -> set[str]:
     """Check a :class:`~rietx.schemas.declaration.Declaration`'s globs against
     a model's ``known`` paths, before any fit (WP-2300); return the held paths.
 
     Rule 4's two refusals, as :meth:`Refinement.hold` makes them: an unknown
     literal path raises, and a glob matching no parameter warns.  A named
-    variable (``vars.``) is left to the fit, since a series declares one in
-    its ``constrain`` hook, after this check.  A path both held and named by
+    variable (``vars.``) is left to the fit unless ``variables_known``, since
+    a series declares one in its ``constrain`` hook, after this check; the
+    joint call has every variable in ``known`` already, so it checks them too.
+    A path both held and named by
     ``per_pattern`` or ``shared``, or held and a parametric ``targets`` entry,
     is refused: a parameter is one kind (series rule 1), and the overlap
     would otherwise settle silently.  ``where`` names the call.
     """
+    def unchecked(glob: str) -> bool:
+        return not variables_known and is_variable_path(glob)
+
     kinds = {"per_pattern": declare.per_pattern, "shared": declare.shared,
              "held": declare.held}
     for globs in kinds.values():
         for glob in globs:
             if (is_literal_path(glob) and glob not in known
-                    and not is_variable_path(glob)):
+                    and not unchecked(glob)):
                 raise _unknown_path_error(glob, known, instrument)
     for field, globs in kinds.items():
         for message in _empty_match_findings(
                 f"Declaration.{field} named",
-                [g for g in globs if not is_variable_path(g)], known):
+                [g for g in globs if not unchecked(g)], known):
             warnings.warn(f"{where}: {message}", UserWarning, stacklevel=stacklevel)
     held = {p for p in known if any(fnmatch.fnmatchcase(p, g) for g in declare.held)}
     for field in ("per_pattern", "shared"):

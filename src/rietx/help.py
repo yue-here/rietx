@@ -808,7 +808,7 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
             "in degrees 2θ to every phase's peaks as a function of the angle alone, "
             "such as a calibration curve in `two_theta`. Its unit is whatever makes "
             "the expression come out in degrees. In a joint fit it is per pattern "
-            "unless the sharing map shares it, like every instrument parameter. No "
+            "unless Declaration.shared names it, like every instrument parameter. No "
             "preset plan frees it, so a stage names `instrument.peak_equations.*` "
             "itself."
         ),

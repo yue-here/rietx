@@ -226,6 +226,14 @@ hold); WP-1441 (`constrain`).
   two readings. 3c, a held path spans by the default split: **holds**. 3d, the hold after the
   hook: **holds**; its missing test (a hook beside a declaration) was added.
 
+  *Review* (`/code-review high --fix`): seven findings, six fixed. The skill's series
+  reference still wrote `refine_joint(parametric=...)`; the joint call skipped checking a
+  misspelt `vars.` glob, which it can check since its tables hold every variable; the series
+  checked its globs against the unmerged structure while each pattern's hook runs merged;
+  three wording nits. Declined: the empty-match warning's stack level points one frame off
+  through the functional wrappers, and threading a level through two constructors to move
+  it was judged out of proportion.
+
   *Gotchas.* A joint call cannot hold a sample path at different per-pattern values: held
   spans by the default split, and per_pattern beside held is refused, so the two refusals
   point at each other (the judge's 3a). No case needs it yet; the fix is to read

@@ -630,7 +630,7 @@ def test_a_declared_fixed_value_stays_fixed_on_every_rung(thermal_patterns):
     """Series acceptance row "a fixed value stays fixed" through the
     declaration (WP-2300, series rules 1 and 6): a zero shift held at
     0.00797° from a calibration reads 0.00797° on every pattern, the forced
-    cold rung included, and the cell stays within 2 ppm of the truth."""
+    cold rung included, and the cell stays within 3 ppm of the truth."""
     from pathlib import Path
 
     from rietx import Declaration

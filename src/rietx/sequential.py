@@ -2349,7 +2349,9 @@ class SequentialRefinement:
                     f"{what} needs one least-squares problem over all of them. "
                     "Fit it with rietx.refine_joint, which takes the same "
                     "Declaration")
-        known = {e.path for e in ParameterTable(self.structure, self.instrument).entries}
+        # the numbering every pattern's hook runs in (``_constrain_in_declared_numbering``)
+        known = {e.path for e in ParameterTable(merge_site_twins(self.structure),
+                                                self.instrument).entries}
         _check_declaration(declare, known, self.instrument, "refine_sequential",
                            stacklevel=4)
         # a glob the check warned about would warn again on every pattern
