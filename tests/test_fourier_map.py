@@ -28,6 +28,7 @@ from rietx.crystallography.structure_factor import structure_factors_ab
 from rietx.crystallography.symmetry import expand_positions, get_spacegroup
 from rietx.model.forward import compile_model
 from rietx.params.vector import ParameterTable
+from rietx.schemas.instrument import Dispersion
 from rietx.solve.fourier import (
     _fft_size,
     _min_distance,
@@ -44,8 +45,10 @@ NAC_SITES = {"Ca1", "Al1", "Na1", "F1", "F2", "F3"}
 def _nac_model(structure, pattern=None, *, mode="rietveld", wavelength=WAVELENGTH,
                dispersion=False, tt_max=24.0):
     instrument = rx.Instrument.debye_scherrer(wavelength=wavelength)
-    if not dispersion:
-        instrument.source.dispersion = None
+    # declared either way, not inherited: the f'' arm pins phases that move
+    # with f' and f'', so it names the table they come from
+    instrument.source.dispersion = (Dispersion(table="cromer_liberman")
+                                    if dispersion else None)
     if pattern is None:
         tt = np.linspace(2.0, tt_max, 6000)
         pattern = PatternData(two_theta=tt.tolist(), intensity=[0.0] * len(tt))
