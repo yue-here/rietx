@@ -23,13 +23,13 @@ import numpy as np
 import pytest
 
 from rietx import Instrument, PatternData
-from rietx.crystallography import structure_factor as SF
 from rietx.model import compiled
 from rietx.model.forward import accumulate_planes, compile_model
 from rietx.optimize import least_squares as LS
 from rietx.optimize.least_squares import _make_jacobian, _make_residual
 from rietx.params.vector import VAR_PREFIX, AffineTie, ParameterTable
 from tests.test_biso_occ_columns import _structure
+from tests.test_structural_hoist import count_site_expansions
 
 #: C (atom 1) and N (atom 3) are general positions, O (atom 2) is general
 #: and anisotropic; ``_structure``'s P2₁/c
@@ -287,16 +287,10 @@ def test_a_reach_past_the_site_rows_takes_the_peak_chain(monkeypatch):
 
 
 def _expansions_per_jacobian(monkeypatch) -> dict[str, tuple[int, int]]:
-    """``_orbit_terms`` calls in one Jacobian evaluation, with the untied and
-    the tied state, as ``{name: (calls, columns)}``."""
-    calls = [0]
-    real = SF._orbit_terms
-
-    def counting(*a, **k):
-        calls[0] += 1
-        return real(*a, **k)
-
-    monkeypatch.setattr(SF, "_orbit_terms", counting)
+    """Site expansions (``test_structural_hoist.count_site_expansions``) in
+    one Jacobian evaluation, with the untied and the tied state, as
+    ``{name: (expansions, columns)}``."""
+    calls = count_site_expansions(monkeypatch)
     counts = {}
     for name, ties in (("free", False), ("tied", True)):
         model, table = cross_atom_state(ties=ties)
@@ -311,7 +305,7 @@ def _expansions_per_jacobian(monkeypatch) -> dict[str, tuple[int, int]]:
 
 def test_one_expansion_serves_every_cross_atom_column(monkeypatch):
     """WP-2314's runaway guard for angle 4, the companion of the hoist's and
-    the Biso columns' guards.  ``_orbit_terms`` calls per evaluation are the
+    the Biso columns' guards.  Site expansions per evaluation are the
     same with the five cross-atom columns as with the ten independent ones.
     On the peak chain each cross-atom column re-expanded the phase, one call
     per atom, so a return to it trips this count on every machine where a

@@ -79,7 +79,7 @@ S = ε²·[M²] is rank one in this form. M = vᵀg with g = (G\*₁₁, G\*₂�
 
 **A joint fit never seeds the block** (WP-1467's close, carried from WP-2002,
 PR #1113; still true on 2026-11-17 at `7b761b54d`).
-`MultiHistogramRefinement.fit`'s stage loop calls `seed_floored` alone
+`JointRefinement.fit`'s stage loop calls `seed_floored` alone
 (`multi.py` ~2030), never `seed_stephens`, so a joint fit through
 `lab_sample_refine` starts a freed all-zero block at S ≡ 0, where the width's
 square root has unbounded slope, and nothing says so. A joint fit also holds

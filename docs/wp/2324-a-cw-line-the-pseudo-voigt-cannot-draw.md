@@ -73,6 +73,11 @@ measurement of an instrument's true line shape is held.
 
 ### Inherited
 
+- **2026-12-05, from the issue triage (#2019): the HRPT NAC fixture has no reader yet.**
+  `read_pattern` refuses PSI's HRPT `.dat` layout (a counts block, then a σ block) by name at
+  `e40199d9f`. WP-2338 files the reader. Until it lands, this WP's NAC fixture needs a
+  conversion by hand, and once it lands the fixture reads directly with the file's σ.
+
 ## Non-goals
 
 - Turning either term on by default, or any automatic action on a high χ².
