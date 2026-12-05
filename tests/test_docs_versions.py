@@ -259,6 +259,28 @@ def test_a_stub_targets_a_new_tree_page():
         assert _new_tree_page_exists(page), f"{old} -> {new}, which docs/docs/ has no page for"
 
 
+def test_a_renamed_page_gets_a_stub_only_in_trees_built_after_the_rename(tmp_path, monkeypatch):
+    """WP-2062: a tree that still holds the old page keeps it; dev, built after
+    the rename, gets a stub that carries the reader's fragment over."""
+    monkeypatch.setattr(versions, "RENAMED", {"start/old": "start/new"})
+    site = _site(tmp_path / "site")
+    (site / "docs" / "dev" / "start").mkdir()
+    (site / "docs" / "dev" / "start" / "new.html").write_text("new", encoding="utf-8")
+    versions.assemble(site, [("1.11", "1.11.1")],
+                      lambda version: _tarball(tmp_path, version, pages=("start/old",)))
+    stub = (site / "docs" / "dev" / "start" / "old.html").read_text(encoding="utf-8")
+    assert '<script>location.replace("/docs/dev/start/new.html" + location.hash)' in stub
+    for tree in ("stable", "1.11"):
+        assert (site / "docs" / tree / "start" / "old.html").read_text(encoding="utf-8") \
+            == "start/old"
+
+
+def test_a_renamed_page_leaves_the_tree_for_a_new_tree_page():
+    for old, new in versions.RENAMED.items():
+        assert not _new_tree_page_exists(old), f"{old} is still a page, so no stub is written"
+        assert _new_tree_page_exists(new), f"{old} -> {new}, which docs/docs/ has no page for"
+
+
 def test_a_stub_never_overwrites_a_landing_page_file():
     """pages.yml copies the landing page into the site root before the stubs
     are written, so a stub at a landing page's path would replace it.  The
