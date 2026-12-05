@@ -478,6 +478,7 @@
   "plans:mccusker_structural",
   "plans:pawley_default",
   "plans:profile_only",
+  "plans:series_sample_refine",
   "reader_options:axis",
   "reader_options:bank",
   "reader_options:block",

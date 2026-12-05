@@ -31,6 +31,25 @@ _FIELD_FOR: dict[str, str] = {
 _GLOB_FIELDS = ("per_pattern", "shared", "held")
 
 
+def _not_a_declaration(declare: object, example: str) -> TypeError:
+    """The refusal both calls raise for a ``declare=`` that is no
+    :class:`Declaration`, ``example`` being the call's own spelling of one.
+
+    A preset's name is the likeliest such value (WP-2301): series rule 4
+    says a named preset bundles declarations, and ``series_sample_refine``
+    is passed as ``plan=``.  So a plan preset's name is answered with the
+    argument it belongs to."""
+    from ..strategy.staged import PLAN_PRESETS
+
+    if isinstance(declare, str) and declare in PLAN_PRESETS:
+        return TypeError(
+            f"{declare!r} is a plan preset, so it goes to plan=: write "
+            f"plan={declare!r}. declare= takes a rietx.Declaration")
+    return TypeError(
+        f"declare takes a rietx.Declaration, not {type(declare).__name__}; "
+        f"write declare={example}")
+
+
 class Declaration(Base):
     """Each parameter's kind in a fit over several patterns, by glob.
 
