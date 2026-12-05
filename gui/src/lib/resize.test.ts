@@ -213,6 +213,17 @@ describe("the rebuilt frame's one-column threshold (WP-2231)", () => {
     expect(svelte).not.toMatch(/keep=\{360\}|min=\{360\}/);
   });
 
+  it("hands the graphs' floor to the window as one custom property", () => {
+    // `main.ts` writes it and `next.css` reads it; a rename on one side drops
+    // the floor in silence, and no browser test runs in CI (WP-2231)
+    const main = readFileSync(
+      fileURLToPath(new URL("../next/main.ts", import.meta.url)), "utf-8");
+    const css = readFileSync(
+      fileURLToPath(new URL("../next/next.css", import.meta.url)), "utf-8");
+    expect(main).toContain('setProperty("--frame-min-width", `${FRAME_MIN.graphs}px`)');
+    expect(css).toMatch(/#app \{[^}]*min-width: var\(--frame-min-width\);/);
+  });
+
   it("stays side by side while nothing is measurable", () => {
     expect(frameStacks(0)).toBe(false);
   });

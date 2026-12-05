@@ -376,7 +376,7 @@ def test_a_joint_fit_refuses_a_preview(synthetic_pattern):
     structure, ins = perturbed_models()
     with pytest.raises(ValueError,
                        match=r"preview=True\) is not supported on a joint fit"):
-        rx.refine_multi([synthetic_pattern, synthetic_pattern], structure,
+        rx.refine_joint([synthetic_pattern, synthetic_pattern], structure,
                         [ins, ins.model_copy(deep=True)],
                         events=EventStream(callback=lambda e: None,
                                            preview=True))

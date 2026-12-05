@@ -67,6 +67,12 @@ def ramp():
     return [simulate(a, seed=11 + k) for k, a in enumerate(TRUE_A)]
 
 
+def standard():
+    """A LaB6 line-position standard on the same setup at 300 K, its
+    certified cell edge `A0`, measured once before the series."""
+    return simulate(A0, seed=7)
+
+
 def starting_model():
     """What you would have before the first fit: the cell 0.1 % off, no zero
     shift, and W 50 % too large, so the peaks are about 20 % too wide."""
