@@ -1,6 +1,6 @@
 # WP-2062 — Pawley is the structure-free default
 
-Milestone: unscheduled · Status: 🔄 2026-12-04 — every site moved to Pawley (A2 in PR #1958); the three constants re-measured (PR #2014), two wait on Yue; the pseudo-symmetric distortion explained, a field for it to build; no range-cut rule (9th session); option D built and measured, the overlap rows off by default, a default change open for Yue in PR #2022 (10th session); the cell check renamed Pawley with a Le Bail option, PR #2030 (11th session)
+Milestone: unscheduled · Status: 🔄 2026-12-05 — every site moved to Pawley (A2 in PR #1958); the three constants re-measured (PR #2014), two wait on Yue; the pseudo-symmetric distortion explained, a field for it to build; no range-cut rule (9th session); option D built and measured, the overlap rows off by default, the default change merged in PR #2022 (10th session); the cell check renamed Pawley with a Le Bail option, PR #2030 (11th session)
 Track: What fires, and what stays silent
 Depends on: 2011 (the indexer's validation, built provisionally as Pawley); 2311 (the unit dependence, its first bug task); 1910 soft (the extinction screen's fits)
 Priority: P2 2026-11-26 — WP-2311 fixed the unit dependence and left decision 0 standing, so its remaining bug tasks come next; A1 already sends every `index_pattern` user through Pawley
@@ -751,7 +751,7 @@ green, and no ranking or class decision on the acceptance suites lost.
 
 ## Handover log
 
-### 2026-12-04 (11th session) — decision 3: the cell check's names are Pawley, and Le Bail stays on request
+### 2026-12-05 (11th session) — decision 3: the cell check's names are Pawley, and Le Bail stays on request
 
 Yue ruled decision 3 on 2026-12-04: the indexer's cell-check names say Pawley, and Le Bail
 stays available. The check's record, its candidate field, its two evidence fields and its
@@ -798,7 +798,12 @@ skill_surface, audit_delta, code_references `--delta`, rulebook_limits, release_
 `--check` and reader_output `--cap` all exit 0; Vale 0 errors (its warnings on the changed
 pages sit on lines this branch did not write). `tests.reader_output`: unchanged against the
 merge-base. After the merge of main: the near-miss, schema and parameter-surface files, 484
-passed. Full suite on the merged tree (main at `90cedb82c`): FULLSUITE_PENDING.
+passed. Full suite through `serial.py` on the tree with main merged at `5dcead317`: 17782 passed,
+491 skipped, 49 xfailed, 1 xpassed, 1 failed, 2861 s, under load averages of 45-66 from
+parallel runners. The failure, `test_indexing_unit_share.py::test_1374_cases_monoclinic_all_systems_finds_the_cell`,
+is a CPU-budgeted search run with `validate=False`, so it never reaches the renamed check.
+It passed alone at load 3 (33 s). `tests/test_acceptance_indexing.py` inside that run: 43
+passed, 2 skipped. Tutorial 03's tests after its re-execution: 6 passed.
 
 *Code review* (`/code-review high --fix`, applied in `c0ef2e202` and `a11ef7ce4`). Applied:
 the old-key read is per field, so a record carrying one old and one new evidence key loads
@@ -823,8 +828,8 @@ pick; it agreed on six of seven and the seventh follows its pick).
 5. `RENAMED_WORDS` is word-level, under #1838's precedent. Alternative: whole-name entries.
 6. `mode` is typed `ValidationMode`, under Rule 4 (*A new API*: a signature must not offer a
    value the call refuses). Alternative: the brief's `Mode`, which offers `"rietveld"`.
-7. Tutorial 03's notebook: the checker's pick, re-execution, is adopted under the rule "edit
-   the script, never the `.ipynb`". The interim hand edit changed one repr line.
+7. Tutorial 03's notebook is re-executed, the checker's pick, under the rule "edit the
+   script, never the `.ipynb`". Alternative: hand-edit the one repr line, the first draft.
 8. A record carrying both an old and a new key loads, the new-name value winning, under
    Rule 5 (*Convention*): #1838's `_fold_renamed` and the v1.2 count migration do the same,
    and both landed first. Alternative: refuse the record, which the first draft did. Not
@@ -835,19 +840,17 @@ no row, and the session added no heuristic (a rename, an old-key fold and a refu
 
 *Gotchas.* Re-executing tutorial 03 on a loaded machine (load average 16-18 from parallel
 runners) left its quick indexing search incomplete, and the notebook's verdict abstained.
-The committed notebook keeps the earlier run's outputs with one repr line edited by hand
-(`lebail: LeBailValidation` → `pawley: PawleyValidation`); `build.py --check` passes.
+Re-executed at load 3 (`4b55cee4e`), the search completes and finds the same cell. Option D,
+merged from main, moves the indexer's Pawley Rwp from 0.0444 to 0.0434, so the prose's quoted
+0.044 now reads 0.043.
 
 *Question for Yue.* Should `index_pattern` reach the Le Bail option? Today only a direct
 `validate_by_pawley(cand, ..., mode="lebail")` runs it, and the ruling's "retain the option"
 is met there. Reaching it from `index_pattern` needs a new argument on a top-level call, which
 the brief kept out of scope.
 
-*Next.* (1) Re-execute tutorial 03 on a quiet machine
-(`.venv/bin/python examples/tutorials/build.py 03_peaks_indexing_pawley`), check that the search
-completes and that only the renamed lines moved, and commit. (2) Yue's answer on
-`index_pattern`. (3) The rest of WP-2062 is unchanged by this session: Yue's review of PR #2022
-(option D), then the pseudo-symmetric-cell field, which waits on Yue.
+*Next.* (1) Yue's answer on `index_pattern`. (2) The rest of WP-2062 is unchanged by this session: the pseudo-symmetric-cell
+field, which waits on Yue (option D, PR #2022, merged on 2026-12-04).
 
 PR: #2030.
 
