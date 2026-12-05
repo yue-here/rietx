@@ -1,6 +1,6 @@
 # WP-2252 — one type size and weight across the panes
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-03 — the four questions ruled and applied, question 2's code colours as the maintainer's pick B; the PR waits on its merge
+Milestone: gui-overhaul · Status: ✅ 2026-12-05 — closed: the panes at one type size and weight, code in the maintainer's scheme B (PR #1977, merged 2026-12-03); the four held-out panes went to WP-2253
 Depends on: [2211](2211-the-history-table.md)
 
 ## Goal
@@ -61,15 +61,16 @@ The maintainer on the review page's four questions, 2026-12-03:
   heights and type size together) and waits in the gui-overhaul milestone's Settings row, "with
   the first piece that draws what they change". Until then the browser's page zoom (⌘+ and ⌘−)
   scales the whole page. VS Code offers both kinds: `editor.fontSize` for the editor and a
-  window zoom (`docs/practice.md` § How a code editor colours and sets code). Not built here.
+  window zoom (`docs/practice.md` § How a code editor colours and sets code). Not built here;
+  the milestone's Settings row owns it.
 - **The Console's calls in full colour.** The Console colours a call's strings and comments
   only (`next/console.ts` `pieces`). VS Code would also colour Python's keywords, numbers and
-  names. Not built here.
+  names. Not built here; WP-2253 owns it since 2026-12-05.
 
 ## Non-goals
 
 - `Pattern.svelte`, `Params.svelte`, `Candidates.svelte`, `SpaceGroup.svelte` and the space-group
-  helpers. Each follows once its open PR merges.
+  helpers. Each follows once its open PR merges; WP-2253 owns the pass since 2026-12-05.
 - Today's page at `/`. `app.css` keeps its sizes, and `/next` overrides them in `next.css`.
 
 ## Tasks
@@ -109,6 +110,17 @@ npm --prefix gui test && npm --prefix gui run check
 - `gui/STYLE.md` § Type and § Checks.
 
 ## Handover log
+
+- **2026-12-05** — closed (a ghostshift close-only runner, PR #2039). PR #1977 merged on
+  2026-12-03 at `c6560a076`, so every pane no other PR was editing now draws its text at one
+  size and weight, and code in the Text tab and the Console takes the maintainer's scheme B.
+  The status line had said the PR waited on its merge, which no longer held. Two items here
+  still asked for work. The four held-out panes (Pattern, Parameters, Index and Judge, the
+  space-group typesetter) have had their PRs merged since, and the Console's calls are
+  coloured by strings and comments only. No open WP owned either, so both went to a new
+  WP-2253, filed in the same PR. The text-scaling follow-up already has an owner in the
+  milestone's Settings row. The narrative moved to the v1.14 record. No Inherited section or
+  Priority line was left to delete. Next: none here; WP-2253 takes the rest.
 
 - **2026-12-03** (PR #1977, branch `wp2252-pane-type`, by a ghostshift runner) — Every pane no
   open PR edits now draws its words, numbers, fields and controls at 14 px, and the step strip,

@@ -69,6 +69,10 @@ Conventions, each of which a caller can get wrong silently:
    that makes this global translation zero" (Perez-Mato 2010 p. 560;
    Orobengoa 2009 p. 831, YMnO₃).  The unweighted mean is removed for every
    child; for a non-polar one it is zero by symmetry.
+   The polar Γ irrep therefore has one mode fewer than AMPLIMODES lists
+   (BaTiO₃ Amm2: three GM4− modes here, four there, because its basis keeps
+   the translation, Orobengoa 2009 § 2.2), so e(τ) is not comparable
+   component by component; A_τ agrees.
 
 4. **The basis is complete.**  Every irrep with a non-zero subduction
    frequency under H contributes, primary or secondary, Γ-point ones included
@@ -81,10 +85,13 @@ Conventions, each of which a caller can get wrong silently:
    Miller–Love's R4+ or M3+; the comparison with a published table is made on
    the isotropy subgroup each component reports, which does not depend on the
    gauge (the convention :mod:`~rietx.crystallography.magnetic.isotropy`
-   states for its direction labels).  Mode labels also depend on the parent's
+   states for its direction labels).  Two irreps can share an isotropy
+   subgroup and a mode count (a perovskite's M2+ and M3+ both give P4/mbm
+   with one mode), so the subgroup does not always name the row; the
+   displacement pattern does.  Mode labels also depend on the parent's
    origin: with the B cation of a perovskite at the origin the octahedral
-   tilt is R4+, with the A cation there it is R5+ (Campbell 2006 § 4.7; Perez-Mato
-   2010 footnote 8, p. 577).
+   tilt is R4+, with the A cation there it is R5− (Campbell et al. 2006
+   § 4.7, p. 613; Perez-Mato 2010 footnote 8, p. 578).
 
 6. **Scope.**  Every k the child lattice admits is handled, with the arms of
    one star grouped into one irrep by the parent operations that carry one
