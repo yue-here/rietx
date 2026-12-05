@@ -138,7 +138,7 @@ def test_a_joint_fit_carries_no_number_for_a_pair_the_data_do_not_determine(layo
     layout of the joint Jacobian."""
     import copy
 
-    from rietx import MultiHistogramRefinement
+    from rietx import JointRefinement
     from rietx.optimize import blocked
     from rietx.viz import compare
 
@@ -148,7 +148,7 @@ def test_a_joint_fit_carries_no_number_for_a_pair_the_data_do_not_determine(layo
     inputs = standard.build(compare.default_data_dir())
     was = blocked.set_layout(layout)
     try:
-        result = MultiHistogramRefinement(
+        result = JointRefinement(
             inputs.structure, [inputs.instrument, copy.deepcopy(inputs.instrument)]
         ).fit([inputs.data, copy.deepcopy(inputs.data)], plan=inputs.plan,
               two_theta_limits=inputs.two_theta_limits, telemetry=False)
@@ -156,7 +156,7 @@ def test_a_joint_fit_carries_no_number_for_a_pair_the_data_do_not_determine(layo
         blocked.set_layout(was)
     corr = result.identifiability.correlation
     size, strain, w = FLAT_TRIPLE
-    members = {size, strain, f"hist.0.{w}", f"hist.1.{w}"}
+    members = {size, strain, f"pattern.0.{w}", f"pattern.1.{w}"}
     assert members <= set(corr.paths), sorted(corr.paths)
     others = [p for p in corr.paths if p not in members]
     assert len(others) > 1
@@ -169,7 +169,7 @@ def test_a_joint_fit_carries_no_number_for_a_pair_the_data_do_not_determine(layo
     for d in high:
         assert corr.rho(*d.where) == pytest.approx(d.value, abs=1e-12), d.where
     # a view's block keeps the blanks, under its own spelling
-    view = result.for_histogram(1).identifiability.correlation
+    view = result.for_pattern(1).identifiability.correlation
     assert view.rho(w, "phases.0.cell.a") is None
 
 

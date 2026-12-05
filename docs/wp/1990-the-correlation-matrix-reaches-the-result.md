@@ -155,14 +155,14 @@ disagree.
   2026-11-18). The pre-review found that second answer built short twice,
   and this entry records the fix.
 
-  *Done.* (1) `RefinementResult.for_histogram` copied the joint matrix whole
+  *Done.* (1) `RefinementResult.for_pattern` copied the joint matrix whole
   onto each view, under joint paths, so `rho` on the view's own
   `phases.0.scale` raised "was not a free parameter". The view now carries
   the joint matrix's block over the rows its `parameters` keep, unscoped
   (WP-1341's rule, as the background screen already did); a pair with
-  another histogram's own row stays on the joint result. (2) The joint
+  another pattern's own row stays on the joint result. (2) The joint
   matrix was the solver's raw one, while `CorrelationMatrix` promises the
-  WP-2050-resolved one. `multi._resolved_joint_correlation` runs
+  WP-2050-resolved one. `joint._resolved_joint_correlation` runs
   `resolved_correlation` under `check_guards`' guards, and both the field
   and `_top_diagnostics`' `HIGH_CORRELATION` loop read it, so they still
   agree. `resolved_correlation` returned a `BlockJacobian` unprojected; it
@@ -172,7 +172,7 @@ disagree.
 
   *Measured.* Brucite fitted jointly as two copies of its pattern (P = 35):
   `resolved_correlation` names `gauss_size`, `gauss_strain` and both
-  histograms' W unresolved, and the old head stored all 124 of their pairs
+  patterns' W unresolved, and the old head stored all 124 of their pairs
   with the other 31 columns as numbers (±0.0106 against the cell). None of
   the 42 joint `HIGH_CORRELATION` rows was on such a pair there, so that
   fit's findings do not move; the change is to what can fire.
@@ -223,9 +223,9 @@ disagree.
   *Gotchas.* `import rietx.refine` binds the `refine` function, not the
   module (`importlib.import_module("rietx.refine")` in the test's spy). A
   joint fit **does** threshold its own correlation matrix
-  (`multi._top_diagnostics`, since WP-2028), unprojected, so it can emit
+  (`joint._top_diagnostics`, since WP-2028), unprojected, so it can emit
   `HIGH_CORRELATION_OMITTED`; the field is `None` there as this WP rules,
-  and the suggestion says so ("a joint multi-histogram fit carries neither
+  and the suggestion says so ("a joint multi-pattern fit carries neither
   yet").
 
   *Review.* `/code-review` could not be pointed at this worktree from the
@@ -243,7 +243,7 @@ disagree.
   guard only, or not at all? Nothing was built. (2) Should a joint fit carry
   its matrix too? It already forms and thresholds one; carrying it is
   `CorrelationMatrix.from_square(free, outcome.correlation)` in
-  `multi.py`, and would let the suggestion drop its joint-fit clause. The
+  `joint.py`, and would let the suggestion drop its joint-fit clause. The
   WP ruled `None`, so it stays `None` until you say otherwise. (3) The GUI
   Correlations view (non-goal; #992's second half) is yours to file as a WP
   when this lands; no issue was opened for it, since #992 already asks.
