@@ -1744,8 +1744,8 @@ def test_a_stage_naming_a_fixed_path_reports_it(nac_data):
     """``run_stage`` meets the hold a plan meets."""
     ref = rx.Refinement(*_nac())
     ref.set_vary(ZERO, False)
-    result = ref.run_stage(nac_data, rx.Stage("instrument", ["instrument.*"], max_iter=3),
-                           two_theta_limits=NAC_LIMITS)
+    stage = rx.Stage("zero", ["instrument.zero_shift", "phases.0.scale"], max_iter=3)
+    result = ref.run_stage(nac_data, stage, two_theta_limits=NAC_LIMITS)
     assert ZERO in result.stages[-1].blocked_by_hold
     assert any(d.code == "HOLD_BLOCKED_PLAN" for d in result.diagnostics)
     assert ref.instrument.zero_shift.value == 0.0
