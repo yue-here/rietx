@@ -3704,9 +3704,11 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         description=(
             "The cell volume is below 15 Å³, so the grade is capped at medium. The "
             "search keeps that floor unless the caller lowers `min_volume`. A wrong "
-            "wavelength scales every volume by its cube, so check it first. A real "
-            "cell can be this small: the primitive cell of copper or iron holds one "
-            "atom in about 11.8 Å³, and a high-pressure phase can be this small too."
+            "wavelength scales every volume by its cube, so check it first. The cell "
+            "may be a fraction of the true one, which a larger candidate indexing the "
+            "same lines, or `formula_units` under a declared formula, shows. A real "
+            "cell can be this small too: the primitive cell of copper or iron holds "
+            "one atom in about 11.8 Å³, and a high-pressure phase can be this small."
         ),
     ),
     "INDEX_WEAK_LINE_RETRY": HelpEntry(

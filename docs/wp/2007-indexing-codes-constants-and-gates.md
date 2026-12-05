@@ -63,6 +63,11 @@ ranking over one population and is the regression gate, not a family.
   `grounds` at tier 3, approved 2026-12-03. Still this WP's: the 15 Å³ floor's own row
   (`DEFAULT_MIN_VOLUME`, unaudited) and the 1.5 slack's (`VOLUME_ENVELOPE_SLACK`, unaudited),
   and whether the small side should test the caller's `min_volume` rather than the fixed 15 Å³.
+  `DEFAULT_MIN_VOLUME`'s comment (`indexing/engines.py`) still calls a sub-15 Å³ cell "smaller
+  than a single atom's exclusion volume"; the new grounds contradict it, so its row fixes it.
+  WP-2249's generality judge also named a refuter that would be tier 1: the declared formula
+  not fitting (`formula_units` under 1), which catches the wrong 8.33 Å³ cell WP-2249 measured
+  on a synthetic iron list. Whether to build it waits on Yue's answer in WP-2249's handover.
 
 - **2026-12-01, from the issue triage (#1496, WP-2113's follow-up): four unmeasured cases
   behind `LeBailValidation.background_terms`.** WP-2113 (PR #1472, mustachefeeling, open)
