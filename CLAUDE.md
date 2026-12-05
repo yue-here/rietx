@@ -144,17 +144,14 @@ verbs' refusals, since a model edit can symmetry-tie an already-tied path.
 
 **A hold** (WP-1435, #211) is that construction over `vary`, because **a model's `vary=False`
 does not keep a parameter fixed**: a plan *replaces* the vary flags (WP-1208), so any stage
-whose `turn_on` matches frees it. `hold`/`unhold` (`set_hold` nodes) and, since WP-2335,
-`Refinement.set_vary(..., False)` declare it, because a fix the *caller* makes binds every later
-plan (Yue, 2026-12-05); a fix the *package* makes goes through `_set_vary(..., declare=False)`
-and binds none. `Refinement._user_holds` the authority, `RefinementState.holds` why a checkout
-restores it, and `Entry.held` read by `ParameterTable.set_vary` beside `locked` — **in the
-table, never at the call sites**. Precedence: locked/`mode_fixed` outrank a hold, a hold
-outranks a glob (a literal `set_vary(path, True)` lifts it), and `held_because` reports them in
-that order. A blocked glob is **reported**, not silent (`StageResult.blocked_by_hold`,
-`HOLD_BLOCKED_PLAN`), keyed on the hold since most entries carry `vary` by default. For a new
-caller: `set_vary` **can refuse**, so read its return; and `_user_holds` is not `_held`, which
-is WP-1301's stage-scoped reading of what the data can see.
+whose `turn_on` matches frees it. `hold`/`unhold` (`set_hold` nodes) and `set_vary(..., False)`
+declare one, as a caller's fix binds every later plan (WP-2335); a package fix calls
+`_set_vary(declare=False)`. `_user_holds` the authority, `RefinementState.holds`
+why a checkout restores it, `Entry.held` read by `ParameterTable.set_vary` beside `locked`:
+**in the table, never at the call sites**. Precedence: locked/`mode_fixed`, a hold, a glob (a
+literal lifts a hold); `held_because` reports in that order. A blocked glob is **reported**
+(`StageResult.blocked_by_hold`, `HOLD_BLOCKED_PLAN`). `set_vary` **can refuse**, so read its
+return; `_user_holds` is not `_held`, WP-1301's stage-scoped reading of what data can see.
 
 **Plans.** Exactly **one** `StageSpec`/`PlanSpec`, in `schemas/plan.py`; import both from
 there. `PLAN_INFO` (`strategy/staged.py`) carries title/description/modes/when-to-use per
