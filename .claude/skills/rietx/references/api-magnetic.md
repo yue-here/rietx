@@ -19,7 +19,7 @@ this; everything in `rx.` is `import rietx as rx`.*
 - `rx.MomentMinimum` — One place the moment stage's starts stopped (issue #1424).
   Fields: `starts: tuple[str, ...]`, `chi2: float`, `moduli: tuple[tuple[str, float], ...]`, `esds: tuple[tuple[str, float | None], ...]`, `start_chi2: tuple[float, ...]`
 - `rx.MomentRow` — One site's refined moment inside one trial.
-  Fields: `label: str`, `ion: str`, `magnitude: float`, `esd: float | None`, `crystalaxis: tuple[float, float, float]`, `supported: bool`, `unmeasured_directions: tuple[str, ...] = ()`, `paired_with: tuple[str, ...] = ()`, `paired_magnitude: float | None = None`, `paired_magnitude_esd: float | None = None`
+  Fields: `label: str`, `ion: str`, `magnitude: float`, `esd: float | None`, `crystalaxis: tuple[float, float, float]`, `supported: bool`, `unmeasured_directions: tuple[str, ...] = ()`, `paired_with: tuple[str, ...] = ()`, `paired_magnitude: float | None = None`, `paired_magnitude_esd: float | None = None`, `cosited_with: tuple[str, ...] = ()`, `cosited_magnitude: float | None = None`, `cosited_magnitude_esd: float | None = None`
 
 ## Displacive mode amplitudes
 
