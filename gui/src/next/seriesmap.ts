@@ -196,3 +196,18 @@ export function countLabel(v: number): string {
   if (Math.abs(v) < 1e4) return String(Math.round(v));
   return `${Number((v / 1e3).toPrecision(2))}k`;
 }
+
+/** A row's label at the Map's axis (WP-2243 Q11): its coordinate where
+ *  Against reads the coordinate and every row carries one, else its number
+ *  from 1. Six significant figures, as the title prints a coordinate. */
+export function rowLabel(x: readonly (number | null)[], i: number, along: "x" | "n"): string {
+  return along === "x" && x.every((v) => v != null)
+    ? String(Number(x[i]!.toPrecision(6))) : String(i + 1);
+}
+
+/** The Map's row-axis title: the coordinate's name where the rows read it
+ *  (even the default "index", the word Trends' switch shows for typed
+ *  values under it), else "Pattern". */
+export function axisTitle(axis: string, along: "x" | "n"): string {
+  return along === "x" ? axis : "Pattern";
+}
