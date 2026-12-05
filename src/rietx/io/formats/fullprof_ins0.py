@@ -54,8 +54,10 @@ variant, never reaches here: the ``gsas`` reader claims it first.
 **WinPLOTR's header lines are comments.**  ``WAVE (A): 1.54060`` is WinPLOTR's
 own value, written into files measured at 2.436 Å, so it is not recorded as a
 wavelength.  WinPLOTR's line ``Sigmas will not be rigourously right`` is the file
-saying that σ = √y does not hold for its values.  That one is reported
-(``PATTERN_INTENSITY_SCALED``), quoting the line.
+saying that its values are not counts, so σ = √y does not hold for them.  There
+the scale is unknown, and σ is withheld as every reader withholds it in that
+case (``io/CLAUDE.md`` § σ).  The Poisson fallback applies, and the read says
+so (``PATTERN_INTENSITY_SCALED``), quoting the line.
 """
 
 from __future__ import annotations
@@ -207,9 +209,8 @@ def read_fullprof_ins0(path: str | Path, *,
             f"angle or the data.")
     y = np.asarray(values, dtype=np.float64)
     x = start + step * np.arange(npts, dtype=np.float64)
-    sigma = np.sqrt(np.where(y > 0.0, y, 0.0))
-    if diagnostics is not None:
-        _sigma_warning(p, lines[:at], diagnostics)
+    not_counts = _sigma_warning(p, lines[:at], diagnostics)
+    sigma = None if not_counts else np.sqrt(np.where(y > 0.0, y, 0.0))
     tt, y, sig = ascending(x, y, sigma, path=p, fmt=FULLPROF_INS0,
                            diagnostics=diagnostics)
     return pattern_data(p, tt, y, sig, source_file=p.name,
@@ -217,12 +218,13 @@ def read_fullprof_ins0(path: str | Path, *,
 
 
 def _sigma_warning(p: Path, header: list[bytes],
-                   diagnostics: list[Diagnostic]) -> None:
-    """``PATTERN_INTENSITY_SCALED`` where the header says its σ will not be right."""
+                   diagnostics: list[Diagnostic] | None) -> bool:
+    """Whether the header says its σ will not be right.  Where it does, σ is
+    withheld and ``PATTERN_INTENSITY_SCALED`` says so."""
     hit = next((n for n, line in enumerate(header, 1)
                 if _SIGMA_WARNING.search(line)), None)
-    if hit is None:
-        return
+    if hit is None or diagnostics is None:
+        return hit is not None
     said = header[hit - 1].decode("latin-1").strip(" !\t")
     source = next((m.group(1).decode("latin-1") for line in header
                    if (m := _INITIAL_FILE.match(line))), None)
@@ -233,10 +235,14 @@ def _sigma_warning(p: Path, header: list[bytes],
     diagnostics.append(Diagnostic(
         level="warning", code="PATTERN_INTENSITY_SCALED",
         message=(f"{p.name}: line {hit} of the header says {said!r}. This "
-                 f"format carries no σ, so σ is √y, as FullProf takes it, and "
-                 f"the file says that σ is not right for its values.{origin}"),
+                 f"format carries no σ, and the file says its values are not "
+                 f"counts, so σ = √y would be wrong for them. No σ was "
+                 f"supplied, so the Poisson fallback applies to values that "
+                 f"are not counts.{origin}"),
         where=["sigma"],
-        suggestion="Read the original file if you have it, or supply the esds."))
+        suggestion=("Read the original file in counts if you have it, or "
+                    "supply the esds.")))
+    return True
 
 
 FULLPROF_INS0 = PatternFormat(
@@ -248,7 +254,8 @@ FULLPROF_INS0 = PatternFormat(
            "The file states no axis, so 2θ is assumed. A number of counts "
            "other than the count line's is refused"),
     sigma=("√y, as FullProf assigns it; a count of zero or below has no weight "
-           "and leaves the fit, as in FullProf"),
+           "and leaves the fit, as in FullProf. A header saying 'Sigmas will "
+           "not be rigourously right' withholds σ"),
     options=("nonpositive_sigma",),
     matches=looks_fullprof_ins0,
     read=read_fullprof_ins0,

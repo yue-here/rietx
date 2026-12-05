@@ -96,10 +96,10 @@ Both choose only which cause a refusal names. Every such file is refused either 
       first.
 - [x] (a) `xy` refuses a block of more than three numbers a row, naming the count and the line,
       where the first column passes 180° and the read fails (`xy._too_wide`).
-- [ ] (a′) A file of more than three numbers a row whose first three columns *do* read as a scan
+- [x] (a′) A file of more than three numbers a row whose first three columns *do* read as a scan
       reads on, with a diagnostic saying the extra columns were ignored and column 3 was taken
-      as σ. Ruled 2026-12-01 (handover, *Ruling*). A later PR: it changes what a successful read
-      returns, so it stays out of #1933.
+      as σ. Ruled 2026-12-01 (handover, *Ruling*): "warn and read for now". Landed as
+      `PATTERN_COLUMNS_IGNORED` (`xy._columns_ignored`), a warning whose `value` is the row width.
 - [x] (b) The NUL refusal names the offset and the line (`base.binary_note`, both terminal
       refusals: `identify_format` and `identify_project_format`).
 - [x] (b′) Read on and report where the rest of the file is text, if the table supports it.

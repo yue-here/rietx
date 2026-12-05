@@ -742,16 +742,32 @@ def test_rows_of_ten_counts_are_refused_for_their_width(tmp_path, wave, symptom)
 
 def test_a_wide_file_whose_first_columns_are_a_scan_still_reads(tmp_path):
     """The width refusal fires only where the read already failed, so a file
-    that read before reads the same (the D1B spreadsheet export's shape,
-    ``tests/test_d1b_co3o4_quench.py``)."""
+    whose first three columns read as a scan reads by them (the D1B
+    spreadsheet export's shape, ``tests/test_d1b_co3o4_quench.py``).  Ruled
+    2026-12-01, "warn and read for now" (WP-2309 (a′)): the read says which
+    columns it took, since a third column that is a weight fits wrong weights
+    in silence."""
     p = tmp_path / "wide.dat"
     p.write_text("".join(f"{10 + 0.1 * i:.2f}\t{100 + i}\t{10.0}\t\t1.0\t{i}\n"
                          for i in range(50)), encoding="utf-8")
+    found: list = []
 
-    pattern = rx.read_pattern(p)
+    pattern = rx.read_pattern(p, diagnostics=found)
 
     assert len(pattern.two_theta) == 50
     assert list(pattern.sigma) == [10.0] * 50
+    (d,) = [d for d in found if d.code == "PATTERN_COLUMNS_IGNORED"]
+    assert d.level == "warning" and d.value == 5.0 and d.where == ["sigma"]
+    assert "rows hold 5 numbers each (line 1:" in d.message
+    assert "columns 4 to 5 were not read" in d.message
+    assert "Column 3 was taken as the esd of column 2" in d.message
+
+    three = tmp_path / "three.xye"
+    three.write_text("".join(f"{10 + 0.1 * i:.2f} {100 + i} 10.0\n"
+                             for i in range(50)), encoding="utf-8")
+    found = []
+    rx.read_pattern(three, diagnostics=found)
+    assert "PATTERN_COLUMNS_IGNORED" not in {d.code for d in found}
 
 
 def test_a_stitched_wide_scan_inside_180_keeps_the_order_refusal(tmp_path):
@@ -768,16 +784,18 @@ def test_a_stitched_wide_scan_inside_180_keeps_the_order_refusal(tmp_path):
         rx.read_pattern(p)
 
 
-@pytest.mark.parametrize("name, n, first, last, y0, zero_last", [
-    ("MAB_200K.dat", 879, 4.63537, 136.33537, 8787.0, True),    # no NUL
+@pytest.mark.parametrize("name, n, first, last, y0, counts", [
+    ("MAB_200K.dat", 879, 4.63537, 136.33537, 8787.0, False),   # no NUL
     ("MAB_1p6K.dat", 880, 4.57399, 136.42399, 25065.0, False),  # 7 NULs
     ("MAB_100K.dat", 879, 4.63537, 136.33537, 7249.0, True),    # NULs, a bare LF
 ])
 def test_the_deposit_files_read_with_the_range_their_count_line_states(
-        name, n, first, last, y0, zero_last):
+        name, n, first, last, y0, counts):
     """WP-2309, issue #1834: the WinPLOTR files of the Mendeley deposit read as
     FullProf reads them, with FullProf's point counts (its ``.out`` files).
-    σ is √y, and a count of 0 has no weight, as FullProf fits it."""
+    Where the header does not say the values are other than counts, σ is √y,
+    and the final count of 0 has no weight, as FullProf fits it.  Where it
+    does, σ is withheld."""
     path = DATA / "fullprof_ins0" / name
     found: list = []
     pattern = rx.read_pattern(path, diagnostics=found)
@@ -790,11 +808,15 @@ def test_the_deposit_files_read_with_the_range_their_count_line_states(
     assert np.diff(tt) == pytest.approx(0.15, abs=1e-9)
     assert pattern.intensity[0] == y0
     y = np.asarray(pattern.intensity)
-    assert np.asarray(pattern.sigma)[y > 0] == pytest.approx(np.sqrt(y[y > 0]))
     codes = [d.code for d in found]
-    assert ("PATTERN_SIGMA_NONPOSITIVE" in codes) is zero_last
-    assert list(np.flatnonzero(pattern.nonpositive_sigma_mask())) == (
-        [n - 1] if zero_last else [])
+    assert ("PATTERN_INTENSITY_SCALED" in codes) is not counts
+    if not counts:
+        assert pattern.sigma is None
+        return
+    assert y[-1] == 0.0
+    assert np.asarray(pattern.sigma)[y > 0] == pytest.approx(np.sqrt(y[y > 0]))
+    assert "PATTERN_SIGMA_NONPOSITIVE" in codes
+    assert list(np.flatnonzero(pattern.nonpositive_sigma_mask())) == [n - 1]
 
 
 def test_winplotr_s_sigma_warning_is_reported_with_the_file_it_came_from():
