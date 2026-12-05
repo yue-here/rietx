@@ -61,10 +61,10 @@ class EmissionLine(_InheritsDeclaredDefaults):
     """One wavelength component of the incident spectrum.
 
     ``wavelength`` is in Å and **defaults to fixed**, because for a *single*
-    histogram it is exactly degenerate with the cell: d = λ/(2 sin θ) fixes
+    pattern it is exactly degenerate with the cell: d = λ/(2 sin θ) fixes
     only the product, so a free λ beside a free cell is a flat direction and
     the parameter table refuses it (:func:`rietx.params.multi.check_wavelength_freedom`).
-    Across several histograms of **one specimen sharing one cell** the
+    Across several patterns of **one specimen sharing one cell** the
     degeneracy breaks — holding one λ pins the cell's scale and the remaining
     N − 1 are over-determined by that shared cell — so a joint fit may free all
     but one of them.  A bare number is still accepted and becomes a fixed
@@ -148,7 +148,7 @@ class Harmonic(_InheritsDeclaredDefaults):
     to (14,6,6) with h+k+l = 26 ≡ 2, so **Ge(733) passes no λ/2 at all**.  Cu
     is face-centred cubic with one atom per lattice point and no such
     cancellation: Cu(311) doubles to (622), all even, fully allowed — so
-    **Cu(311) does pass λ/2**.  Two histograms of one specimen taken on those
+    **Cu(311) does pass λ/2**.  Two patterns of one specimen taken on those
     two monochromators are therefore a controlled pair by construction, which
     is what this correction is validated against (``tests/test_harmonics.py``).
 
@@ -163,7 +163,7 @@ class Harmonic(_InheritsDeclaredDefaults):
     the **same** *hkl* list with the **same** |F|², which gets positions and
     intensities right together, and costs one refinable number instead of a
     whole phase.  This is also what the published Nd₂Ru₂O₇ pyrochlore
-    refinement did: two wavelengths, λ and exactly λ/2, on one histogram, each
+    refinement did: two wavelengths, λ and exactly λ/2, on one pattern, each
     with its own scale.
 
     ``weight`` follows the package's existing convention — relative to line 0
@@ -292,11 +292,11 @@ class NeutronSource(Base):
     """
 
     kind: Literal["neutron_cw"] = "neutron_cw"
-    #: Å.  **Fixed by default** — for one histogram a powder pattern cannot
+    #: Å.  **Fixed by default** — for one pattern a powder pattern cannot
     #: separate λ from the cell (they enter d = λ/(2 sin θ) as a product),
     #: which is why a certified standard is refined with its cell held to
     #: calibrate λ rather than the other way round.  In a *joint* fit of
-    #: several histograms of one specimen the product splits: see
+    #: several patterns of one specimen the product splits: see
     #: :class:`EmissionLine` and
     #: :func:`rietx.params.multi.check_wavelength_freedom`.  A bare number is
     #: accepted and becomes a fixed parameter.
@@ -500,7 +500,10 @@ class ProfileTOF(_InheritsDeclaredDefaults):
     #: as a box since every parameter is refined in its own units (WP-1938), and
     #: a free row starting on it is what ``Stage(seed=…)`` lifts.  Zero stays
     #: the default: it is a physical statement (no Gaussian broadening), and a
-    #: negative value read from a file is refused by name at read.
+    #: negative sig0 or sig1 read from a file is refused by name at read.  A
+    #: negative sig2 is read only where σ²(d) stays positive over the bank's
+    #: own range, and then without this floor, which describes a coefficient
+    #: alone (:mod:`rietx.io.instrument_tof`, WP-2146).
     sig0: Parameter = Field(default_factory=lambda: Parameter(
         value=0.0, min=0.0, unit="us^2"))
     sig1: Parameter = Field(default_factory=lambda: Parameter(
@@ -553,7 +556,7 @@ class IncidentSpectrum(_InheritsDeclaredDefaults):
     """The moderator spectrum a time-of-flight bank still carries, or none.
 
     A white beam delivers a different number of neutrons at every flight time,
-    so a histogram that has **not** been divided by a vanadium measurement
+    so a pattern that has **not** been divided by a vanadium measurement
     carries the source's own output as a smooth envelope over its Bragg peaks.
     GSAS measures that envelope, fits it with one of five functions and writes
     the choice into an instrument-parameter file's ``ITYP`` record with the
@@ -665,13 +668,13 @@ class TOFSource(_InheritsDeclaredDefaults):
       :class:`Parameter`: it is the detector's placement, it is already folded
       into the refined DIFC, and freeing both would be a flat direction.
     * **The Lorentz factor is d⁴·sin θ**, not 1/(sin²θ·cos θ) (manual p. 140),
-      and the absorption varies *within* one histogram because λ does.
+      and the absorption varies *within* one pattern because λ does.
 
     **This build refines such a bank through** :meth:`rietx.Refinement.fit`,
     which routes a (time-of-flight pattern, ``neutron_tof`` instrument) pair to
     :func:`rietx.model.forward_tof.compile_tof_model`.  What is *not* on that
     route is the rest of the package — peak picking, indexing, the joint
-    multi-histogram fit, the project container and the GUI are angle-shaped
+    fit, the project container and the GUI are angle-shaped
     from end to end and refuse a flight time by name
     (:func:`rietx.schemas.pattern.require_two_theta`); widening them is tracked
     on yue-here/rietx issue #193.
@@ -2381,7 +2384,7 @@ class Instrument(_InheritsDeclaredDefaults):
     #: name** through :func:`rietx.schemas.pattern.require_two_theta` is a
     #: narrower list than "every public entry": ``Project``,
     #: ``refine_sequential``, the background tools and the joint
-    #: multi-histogram fit.  A bank also refuses ``lebail``/``pawley`` mode,
+    #: fit.  A bank also refuses ``lebail``/``pawley`` mode,
     #: and a pattern and an instrument whose axes disagree are refused through
     #: :func:`rietx.schemas.pattern.require_matched_axis`.
     source: Source | NeutronSource | TOFSource = Field(discriminator="kind")
@@ -2585,12 +2588,28 @@ class Instrument(_InheritsDeclaredDefaults):
         DIFA, TZERO and the whole profile differ per bank — that is what a bank
         *is* — so each bank gets its own ``Instrument``.  A joint fit over
         several banks, the way several wavelengths meet today
-        (:class:`rietx.multi.MultiHistogramRefinement`), is not written yet.
+        (:class:`rietx.joint.JointRefinement`), is not written yet.
 
         :meth:`rietx.Refinement.fit` refines one such bank against a
         time-of-flight pattern; see :class:`TOFSource` for what the rest of the
         package still refuses.
+
+        ``mu_r`` is accepted only as ``None`` or ``0.0``.  A µR is an
+        absorption at one wavelength and a bank spans many (µ follows the 1/v
+        law), so every fit of a bank refuses a non-zero one; the call refuses
+        it here, before any work.  Declare ``capillary_radius_mm`` instead and
+        the correction is computed per reflection from the composition.
         """
+        if mu_r not in (None, 0.0):
+            raise ValueError(
+                f"Instrument.tof_neutron_bank(): mu_r={mu_r!r} is a "
+                f"dimensionless µR, an absorption at one wavelength, and a "
+                f"time-of-flight bank spans many: µ follows the 1/v law, so a "
+                f"single µR would be right at exactly one channel and every "
+                f"fit of this bank refuses it. Leave mu_r out and pass "
+                f"capillary_radius_mm (the packing fraction is declared on "
+                f"instrument.geometry): the correction is then computed per "
+                f"reflection from the composition.")
         source = TOFSource(difc=difc, difa=difa, tzero=tzero, difb=difb,
                            two_theta_bank_deg=two_theta_bank_deg,
                            l1_m=l1_m, l2_m=l2_m,

@@ -75,7 +75,7 @@ from pydantic import BaseModel  # noqa: E402
 
 import rietx as rx  # noqa: E402
 from rietx.model import compiled  # noqa: E402
-from rietx.multi import MultiHistogramRefinement  # noqa: E402
+from rietx.joint import JointRefinement  # noqa: E402
 from rietx.optimize import blocked  # noqa: E402
 from rietx.params.multi import SharingMap  # noqa: E402
 from rietx.schemas.common import Parameter  # noqa: E402
@@ -95,7 +95,7 @@ COLD_FRAMES = 7          # OH_00 .. OH_24, below the transition near 130 K
 CPD1 = ("cpd-1a", "cpd-1b", "cpd-1c")
 
 
-class _Probe(MultiHistogramRefinement):
+class _Probe(JointRefinement):
     """Keeps the last stage's solver outcome, which the result does not carry."""
 
     def _build_result(self, models, outcome, *args, **kwargs):
@@ -131,7 +131,7 @@ def _cucr_cold():
     patterns = [rx.read_pattern(p) for p in paths]
     st, ins = group_g.cucr_models()
     instruments = [ins.model_copy(deep=True) for _ in paths]
-    sharing = SharingMap(per_histogram=["phases.*.cell.*", "phases.*.atoms.*.biso"])
+    sharing = Declaration(per_pattern=["phases.*.cell.*", "phases.*.atoms.*.biso"])
     return patterns, st, instruments, rx.RefinementPlan.mccusker_default(), {
         "sharing": sharing, "temperatures": [group_g.temperature(p) for p in paths]}
 
@@ -168,7 +168,7 @@ def _rows(result) -> dict:
 
 def _fractions(result) -> list | None:
     try:
-        return [[[f.name, f.weight_fraction] for f in result.for_histogram(h).qpa.phases]
+        return [[[f.name, f.weight_fraction] for f in result.for_pattern(h).qpa.phases]
                 for h in range(3)]
     except Exception:  # noqa: BLE001  not every fit carries QPA
         return None
@@ -205,7 +205,7 @@ def fit_one(task: dict) -> dict:
         row["wall_s"] = time.perf_counter() - t0
         OUT.mkdir(parents=True, exist_ok=True)
         png = OUT / f"wp2017_groupD_{fit}_{arm}_h0.png"
-        result.for_histogram(0).plot(path=str(png))
+        result.for_pattern(0).plot(path=str(png))
         import matplotlib.pyplot as plt
 
         plt.close("all")
@@ -355,7 +355,7 @@ def summary() -> None:
             axes = {"a": "a", "b": "c", "c": "b"}
             parts = []
             for paper, cif in axes.items():
-                hit = [r["rows"][k] for k in (f"hist.0.phases.0.cell.{cif}",
+                hit = [r["rows"][k] for k in (f"pattern.0.phases.0.cell.{cif}",
                                               f"phases.0.cell.{cif}") if k in r["rows"]]
                 if hit:
                     parts.append(f"{paper} {1e6 * (hit[0][0] / fddd[paper] - 1):+.0f} ppm")

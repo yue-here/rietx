@@ -55,7 +55,7 @@ Held: the last stage's held rows. Flat axis: the stage record's axis (crystal ax
 | `tet` | rng | 0.000000 | 17 | converged | dof2 | — | — | 0 | 0 | no call | 0 `None` (bit-identical); moment rows Δ ≤ 0.0e+00 |
 | `tet` | noise | 0.000000 | 17 | converged | dof2 | — | — | 0 | 0 | no call | 24.8 `phases.0.atoms.0.moment.dof1`; moment rows Δ ≤ 2.2e-16 |
 | `joint` | shipped | 0.000000 | 14 | converged | dof2 | (-0.4449, -0.4449, -0.4449) | 0 | 1 | 4 | True | — |
-| `joint` | rot30 | 0.000000 | 14 | converged | dof2 | (-0.4449, -0.4449, -0.4449) | 1.5e-06 | 1 | 4 | True | 0.00916 `hist.1.phases.0.scale`; moment rows Δ ≤ 2.2e-16 |
+| `joint` | rot30 | 0.000000 | 14 | converged | dof2 | (-0.4449, -0.4449, -0.4449) | 1.5e-06 | 1 | 4 | True | 0.00916 `pattern.1.phases.0.scale`; moment rows Δ ≤ 2.2e-16 |
 | `joint` | rng | 0.000000 | 14 | converged | dof2 | (-0.4449, -0.4449, -0.4449) | 0 | 1 | 4 | True | 0.0215 `phases.0.atoms.0.moment.dof1`; moment rows Δ ≤ 8.9e-16 |
 | `joint` | noise | 0.000000 | 14 | converged | dof2 | (-0.4449, -0.4449, -0.4449) | 0 | 1 | 4 | True | 0.0143 `phases.0.atoms.0.moment.dof1`; moment rows Δ ≤ 8.9e-16 |
 

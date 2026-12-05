@@ -168,7 +168,7 @@ and have no free factor to measure, so this file's old list named them without c
   CuCr₂O₄ ramp, and the Nd₂Ru₂O₇ X-ray and neutron pair, which is evidence for no audit before the
   milestone's close (§ Context).
 - **D, its fits and arms, fixed 2026-11-16 before running** (`2017-batch/group_d.py`). Three
-  joint fits, each a `MultiHistogramRefinement` through its plan's closing stage under the `lm`
+  joint fits, each a `JointRefinement` through its plan's closing stage under the `lm`
   driver (the only one with a blocked path). `cpd1_joint`: cpd-1a, -1b and -1c together, the QPA
   acceptance protocol's three phases, `qarr_instrument` for each pattern, `seed_scales` per
   pattern, `qpa_plan`, the default sharing (scales and instrument per pattern, the specimen

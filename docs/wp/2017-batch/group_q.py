@@ -387,7 +387,7 @@ def _lebail_inputs(pattern: str):
     return data, rx.Structure(phases=[phase]), ins, plan, {"two_theta_limits": CORUNDUM_RANGE}, None
 
 
-def _lebail_fit(task: dict) -> dict:
+def _pawley_fit(task: dict) -> dict:
     return _pair_task(task, _lebail_inputs, "lebail")
 
 
@@ -479,7 +479,7 @@ def run_one(task: dict) -> dict:
     compiled.set_enabled(True)
     row = dict(task)
     try:
-        fn = {"syn": _syn_fit, "real": _real_fit, "lebail": _lebail_fit,
+        fn = {"syn": _syn_fit, "real": _real_fit, "lebail": _pawley_fit,
               "conv": _q2_fit, "tol": _q2_fit, "gap": _q2_fit}[task["part"]]
         row.update(fn(task))
     except Exception as exc:  # noqa: BLE001  a refused fit is a result of the sweep

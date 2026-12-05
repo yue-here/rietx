@@ -23,7 +23,7 @@ so each block below turns on something specific:
 * the powder average is over the **Laue orbit**, not one representative times
   a multiplicity — which is what makes a cubic collinear structure's intensity
   direction-independent and its direction DOFs unmeasured;
-* a moment reaches ``neutron_cw`` histograms and **nothing else**.
+* a moment reaches ``neutron_cw`` patterns and **nothing else**.
 """
 
 from __future__ import annotations
@@ -1484,7 +1484,7 @@ def test_qpa_is_bit_identical_with_and_without_a_moment_block():
 def test_the_term_reaches_a_neutron_histogram_and_nothing_else():
     """Radiation dispatch: ``neutron_cw`` only, X-ray identically zero.
 
-    On an X-ray histogram the magnetic block is not built at all — not built
+    On an X-ray pattern the magnetic block is not built at all — not built
     and evaluated to zero — so the phase's X-ray arithmetic is untouched and
     the moment has no gradient anywhere, which is the state the hold rule
     reports as never observed.
@@ -2179,8 +2179,11 @@ def test_the_capability_flag_is_derived_from_the_fields():
     # and WP-2107's ``Phase.peak_equations`` and ``Instrument.peak_equations`` 0.62,
     # and the time-of-flight profile, spectrum and corrections (issue #193, #1548) 0.63,
     # the first change after 1.13.0 shipped 0.62,
-    # and WP-2329's ``LeBailValidation.predicted_but_absent_hkl`` in the same number,
-    # and WP-1419 C3b's one-parent rule for the two records in the same number.
+    # and WP-2329's ``PawleyValidation.predicted_but_absent_hkl`` in the same number,
+    # and WP-1419 C3b's one-parent rule for the two records in the same number,
+    # and WP-1419's block-test records (statuses, pre-restart rows, untested
+    # list, reduced-child retest, collinearity) in the same number,
+    # and WP-1453's ``SeriesResult.direction_costs`` in the same number.
     assert caps.schema_version == "0.63"
 
 
