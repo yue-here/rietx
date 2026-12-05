@@ -1,6 +1,6 @@
 # WP-2301 — The typical temperature series: one route, a preset, and a Switching page
 
-Milestone: series · Status: 🔄 2026-12-05 — the name ruled; the preset, route, page and tests in progress
+Milestone: series · Status: 🔄 2026-12-05 — preset, route, Switching page and tests landed (PR #2036); the held-value score statistic awaits the maintainer
 Depends on: 2300 (the declaration a preset bundles)
 Priority: P3 2026-12-04 — a feature the series milestone was opened for (P2), down a rung: WP-2300's declaration is built (PR #2032); the name was ruled 2026-12-05
 
@@ -143,6 +143,81 @@ gui-overhaul).
 
 ## Handover log
 
+- **2026-12-05** — the preset, the route, the Switching page and the tests landed (a
+  ghostshift runner, PR #2036). A user with a calibrated instrument now runs a temperature
+  series with `plan="series_sample_refine"`. Every pattern keeps the calibration's zero
+  shift and profile, and refines its own scale, background, cell, specimen widths and (on a
+  flat plate) specimen displacement. On the real CuCr₂O₄ ramp this route closes the b/c split
+  between 111.4 and 122.7 K, where the paper puts the transition near 130 K and where the
+  default route closes it too. The guide, the manual, the skill and a new Switching page all
+  give this one route. One call stays open for the maintainer: whether a held parameter gets a
+  per-pattern score statistic (below), so the WP stays 🔄.
+
+  *Done.* `RefinementPlan.series_sample_refine` in `PLAN_PRESETS` and `PLAN_INFO` (modes
+  rietveld, lebail, pawley; all three converge on the synthetic ramp). Its `help.py` entry is
+  the `plans:` arm's projection of `PLAN_INFO` (`tests/data/gui/help_keys.json` regenerated);
+  `capabilities()` and the generated plan page read the registry. `declare=` given a plan
+  preset's name raises in both calls, naming `plan=` (`schemas/declaration.py`
+  `_not_a_declaration`, the likeliest misuse under Rule 4). Guide `examples/guides/series.py`
+  calibrates on a synthetic LaB₆ standard (`_lab6_ramp.standard`) with `lab_calibrate`, then
+  runs the preset; `guides/series.md` re-quoted, with sections on the conditional esds and on
+  leaving `plan=` out when the setup moved. `switching/series.md` new; the GSAS-II control table
+  moved there from `gsas2.md`. `concepts/plans.md` row. Skill `references/series.md` opens
+  with the preset. `_audit.py`: the `SequentialRefinement.fit:plan` row's evidence names the
+  opt-in preset (no row of its own: a preset is an ordering the table cannot see).
+
+  *Measured* (macOS arm64, worktree `.venv`, `[dev]`). CuCr₂O₄ ramp,
+  `docs/wp/2301-batch/measure_preset_ramp.py` → `preset_ramp.json`: closes between 111.4 and
+  122.7 K, 44 s for 17 frames; at 6.8 K the split is 0.00559 Å against the paper's 0.00746 Å
+  (the default read 0.00554). A four-frame chain from 98.9 K agrees with the 17-frame chain
+  within 6e-7 Å (series rule 3), so `tests/test_series_preset_ramp.py` (slow, 31 s) runs
+  those four. Synthetic LaB₆ guide: esds 1.6-1.7e-6 Å against 4.1-4.4e-6 Å under the
+  default; every lattice parameter within 2 esd of its truth. FAST_COUNTS
+
+  *Settled by Claude* (most important first). (1) The home is a `PLAN_PRESETS` entry, not a
+  bundle of declarations (§ Context, under DESIGN Rule 5 convention and the series call as
+  built). (2) The preset frees the specimen displacement, after the generality judge found a
+  flat-plate series would otherwise hold the standard's mount (grounds: `lab_sample_refine`'s
+  "a property of the mount, not the instrument", and a heating stage moves the specimen's
+  height). Alternative: hold it, as the WP's first wording ("the instrument's setup paths
+  fixed") read. On a capillary the glob matches nothing, so the ramp's numbers did not move.
+  (3) No Biso and no roughness stage (grounds: the series default frees no structural
+  parameter, so the preset differs from it only in which widths are the instrument's).
+  Alternative: `lab_sample_refine`'s Biso stage. (4) The routing row of the skill body is
+  unchanged (task note above). (5) No closing stage (WP-2222's convention).
+
+  *Generality* (the `generality-review` judge; verdicts and "what would change" lines
+  unedited, its tables left out for length). `SequentialRefinement.fit:plan` row: **holds**.
+  "Evidence that would change the verdict: a second family on which the preset and the default
+  close the transition at different frames, or a default path (a GUI route, or the
+  declared-geometry plan pick from WP-2015) that resolves to `series_sample_refine`." The
+  preset: **weak**. "Evidence that would change the verdict: a flat-plate laboratory series run
+  through the documented route against a certified or independently measured cell, showing the
+  standard's displacement does no harm. Failing that, `PLAN_INFO` and the guide could restrict
+  the preset to geometries with no specimen displacement. Either would need a stated reason
+  for leaving Biso out. One reason is available: the series default also omits Biso."
+  *Author:* answered in the code: the displacement is now freed per pattern, and the
+  docstring states the Biso reason the judge names. The single family (capillary, synchrotron)
+  stands; a flat-plate ramp with an independent measurement is the evidence still missing.
+  The judge also corrected the alternative's description (an instrument hold would not block
+  Biso); fixed above. `declare=` refusal: **holds**.
+
+  *Review* (`/code-review high --fix`): four nits, all fixed. `PLAN_INFO` named one axial
+  ratio and no line weights; the guide called the background held; the batch script pointed
+  at a test file that does not exist; the joint misuse test passed one instrument where the
+  call takes a list. Not reported by it: `JointRefinement(...)` refuses in its constructor
+  while `plan=` belongs to `.fit()`.
+
+  *Open for the maintainer: a per-pattern score statistic for each held parameter (issue
+  #1556 § 5).* Under this preset each pattern's esds are conditional on the held calibration.
+  The reporter's synthetic ramp put cell esds about 2.4× too small with zero and profile held.
+  A score statistic is how many esds the pattern's data would push a held parameter if it
+  were freed, computed at the answer from one extra Jacobian column, with no refit and no
+  threshold (series rule 5). It is a new result field, so its name is the maintainer's. Lean:
+  build it in its own WP and name it then. A field nobody computes stays `None`.
+
+  *Next:* the maintainer's answer on the score statistic. Built → close this WP and file the
+  field's WP; declined → close this WP with the docs' conditional-esd sentence as the record.
 - **2026-11-22** — created (a ghostshift runner, in WP-2081's session). The maintainer ruled
   on 2026-11-16 that the typical temperature series is a named preset and a skill recipe, and
   the milestone's acceptance asks one documented route and a Switching page. No open WP owned
