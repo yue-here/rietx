@@ -1,6 +1,6 @@
 # The indexing search and its result
 
-This page gives `index_pattern`: what it takes and refuses, the three engines it runs, the presets and budgets that bound it, the `SearchSpecSpec` controls and a volume window from a formula, and the `IndexingResult` it returns, with each candidate's figures of merit, lattice symmetry, ambiguity partners, supercell checks, whole-profile test and confidence grade.
+This page gives `index_pattern`: what it takes and refuses, the three engines it runs, the presets and budgets that bound it, the `SearchSpecSpec` controls and a volume window from a formula, and the `IndexingResult` it returns, with each candidate's figures of merit, lattice symmetry, ambiguity partners, supercell checks, Pawley validation and confidence grade.
 
 The peak list the search runs on, and the verdict on whether that list can be searched at all, are in [Peak lists for indexing](peaks.md).
 What a consumer reads when it weighs the candidates itself, and how a candidate becomes a phase to refine, are in [Indexing evidence and the route to a phase](indexing-evidence.md).

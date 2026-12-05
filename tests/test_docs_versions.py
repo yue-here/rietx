@@ -277,7 +277,13 @@ def test_a_renamed_page_gets_a_stub_only_in_trees_built_after_the_rename(tmp_pat
 
 def test_a_renamed_page_leaves_the_tree_for_a_new_tree_page():
     for old, new in versions.RENAMED.items():
-        assert not _new_tree_page_exists(old), f"{old} is still a page, so no stub is written"
+        # Committed homes only: a build before the rename leaves the old notebook
+        # in the gitignored start/tutorials/ until the next build prunes it.
+        folder, _, stem = old.rpartition("/")
+        still = (ROOT / "docs" / "docs" / f"{old}.md").is_file() or (
+            folder == "start/tutorials"
+            and (ROOT / "examples" / "tutorials" / f"{stem}.ipynb").is_file())
+        assert not still, f"{old} is still a page, so no stub is written"
         assert _new_tree_page_exists(new), f"{old} -> {new}, which docs/docs/ has no page for"
 
 
