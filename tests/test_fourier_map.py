@@ -67,7 +67,11 @@ def _nac_structure():
 
 @pytest.fixture(scope="module")
 def nac_noiseless():
-    """The complete NAC model's own pattern, evaluated exactly."""
+    """The complete NAC model's own pattern, evaluated exactly.
+
+    **Consumers must carry** ``@pytest.mark.xdist_group("nac-noiseless")``, so
+    one worker builds it rather than each worker that draws a consumer.
+    """
     structure = _nac_structure()
     model, values = _nac_model(structure)
     y = model.evaluate(values)
@@ -110,6 +114,7 @@ def test_a_peak_on_a_map_with_no_spread_has_no_significance(sigma, expected):
     assert peaks[0].significance == expected
 
 
+@pytest.mark.xdist_group("nac-noiseless")
 def test_a_model_partitioning_its_own_pattern_leaves_no_difference_density(
         nac_noiseless):
     """Negative arm, exact: I_obs = I_calc, so every ΔF coefficient is zero.
@@ -128,6 +133,7 @@ def test_a_model_partitioning_its_own_pattern_leaves_no_difference_density(
     assert max(p.nearest_distance for p in top) < 0.10
 
 
+@pytest.mark.xdist_group("nac-noiseless")
 def test_the_atom_a_model_lacks_is_the_top_difference_peak(nac_noiseless):
     """Positive arm, no refit: the complete pattern read by NAC minus Na1."""
     full = _nac_structure()
@@ -203,6 +209,7 @@ def test_a_dispersive_source_states_its_phase_convention():
     assert np.abs(np.angle(coeff[strong] * np.conj(a_pos[strong]))).max() < 1e-9
 
 
+@pytest.mark.xdist_group("nac-noiseless")
 def test_a_le_bail_model_is_refused(nac_noiseless):
     structure = _nac_structure()
     model, values = _nac_model(structure, nac_noiseless, mode="lebail")
