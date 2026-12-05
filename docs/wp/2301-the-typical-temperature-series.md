@@ -172,7 +172,7 @@ gui-overhaul).
   (the default read 0.00554). A four-frame chain from 98.9 K agrees with the 17-frame chain
   within 6e-7 Å (series rule 3), so `tests/test_series_preset_ramp.py` (slow, 31 s) runs
   those four. Synthetic LaB₆ guide: esds 1.6-1.7e-6 Å against 4.1-4.4e-6 Å under the
-  default; every lattice parameter within 2 esd of its truth. FAST_COUNTS
+  default; every lattice parameter within 2 esd of its truth. Fast selection on this tree: 16852 passed, 480 skipped, 31 xfailed in 11 min 9 s, no failure; this branch adds three fast cases (1.5 s together) and one slow test, and no main baseline was run beside it to difference against.
 
   *Settled by Claude* (most important first). (1) The home is a `PLAN_PRESETS` entry, not a
   bundle of declarations (§ Context, under DESIGN Rule 5 convention and the series call as
