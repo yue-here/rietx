@@ -212,7 +212,7 @@ if klass is not None:
 
 Six things about that sequence are load-bearing:
 
-1. **Pass the pattern, not only the peaks.** It is what turns whole-profile
+1. **Pass the pattern, not only the peaks.** It is what turns the Pawley
    validation on, and validation is what catches the oversized cell no figure of
    merit sees. Without it every candidate caps at `medium` and the *result*
    abstains.

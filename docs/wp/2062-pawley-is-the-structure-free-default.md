@@ -1,6 +1,6 @@
 # WP-2062 — Pawley is the structure-free default
 
-Milestone: unscheduled · Status: 🔄 2026-12-05 — every site moved to Pawley (A2 in PR #1958); the three constants re-measured (PR #2014), two wait on Yue; the pseudo-symmetric distortion explained, a field for it to build; no range-cut rule (9th session); option D built and measured, the overlap rows off by default, the default change merged in PR #2022 (10th session); the cell check renamed Pawley with a Le Bail option, PR #2030 (11th session)
+Milestone: unscheduled · Status: 🔄 2026-12-05 — every site moved to Pawley (A2 in PR #1958); the three constants re-measured (PR #2014), two wait on Yue; the pseudo-symmetric distortion explained, a field for it to build; no range-cut rule (9th session); option D built and measured, the overlap rows off by default, the default change merged in PR #2022 (10th session); the cell check renamed Pawley with a Le Bail option, PR #2030 (11th session); its label is Pawley validation and `index_pattern` gets no Le Bail option, as Yue ruled (12th session)
 Track: What fires, and what stays silent
 Depends on: 2011 (the indexer's validation, built provisionally as Pawley); 2311 (the unit dependence, its first bug task); 1910 soft (the extinction screen's fits)
 Priority: P2 2026-11-26 — WP-2311 fixed the unit dependence and left decision 0 standing, so its remaining bug tasks come next; A1 already sends every `index_pattern` user through Pawley
@@ -629,6 +629,15 @@ ruling.
   else at the call (WP-2302), and records the mode it ran in `.mode`. `index_pattern` gains
   no argument, since a new top-level argument name would be Yue's call. Settled by Claude
   under the ruling's text, 2026-12-04.
+- **Ruled 2026-12-05 (Yue), on the shift brief's item 3**, verbatim: "go". His whole reply
+  to the five-item brief was "1. c 2. go 3. go 4. no. 5. go." Item 3 was the follow-up to
+  PR #2030. The indexer's cell check is labelled "Pawley validation" wherever "Whole-profile
+  validation" named it, and tutorial 03's old address in the new tree redirects to its new
+  one. This reverses two calls the 11th session settled: number 1 (the label stays) and
+  number 4 (no redirect inside the new tree).
+- **Ruled 2026-12-05 (Yue), on the shift brief's item 4**, verbatim: "no". `index_pattern`
+  gets no Le Bail option: declined by Yue 2026-12-05. `validate_by_pawley(mode="lebail")`
+  still accepts Le Bail under the 2026-12-04 ruling above.
 
 ## Tasks
 
@@ -750,6 +759,68 @@ green, and no ranking or class decision on the acceptance suites lost.
   issue #740, WP-1910, WP-1953 (large Pawley stages), WP-2011.
 
 ## Handover log
+
+### 2026-12-05 (12th session) — the cell check is labelled Pawley validation, and tutorial 03's old address redirects
+
+Yue ruled on the shift brief of 2026-12-05 (§ Decisions, verbatim). A user now sees one name
+for the indexer's cell check: "Pawley validation" in the GUI's search controls, the help
+entry, `rietx index --help`, the failure message and the manual. A link to the manual section's
+old anchor still lands on it. A reader following an old link to tutorial 03 in `dev/`, or in
+`stable/` after the next release, reaches the renamed tutorial. `index_pattern` gets no Le Bail
+option. Item 5 of the same reply is recorded in WP-1993 in this PR as bookkeeping: A2 is
+accepted, so N-W3 splits into N-W3a (Mike's PR #1871) and N-W3b.
+
+*Done.* `fdf6cd954`: the step's three spellings ("whole-profile validation", "the
+whole-profile test", "the whole-pattern validation") become "Pawley validation" in
+`help.py`, `gui/src/lib/controls.ts`, `cli.py`, the manual's indexing, extinction, evidence and
+CLI pages, the `INDEX_VALIDATION_FAILED` message and the docstrings; the GUI dist is rebuilt
+(7 bytes shorter per bundle). The manual heading is "The Pawley validation", with
+`(the-whole-profile-test)=` above it, so the built page carries both ids. `f44239ea9`:
+`docs_versions.RENAMED` and its two tests; `assemble` writes a stub inside each hosted tree
+that holds the new page and lacks the old one. `707f388d3`: the two rulings. `91a0be7d6`:
+WP-1993's ruling, one Context paragraph. `git merge-tree` of this branch with #1871's head
+is clean. `16ccba975`: the code-review fixes below.
+
+*Measured* (worktree `.venv`, `[dev]`, darwin/arm64). FASTSUITE. vitest 1176 passed in 77
+files; svelte-check 0 errors and 0 warnings over 519 files (node v24.22.1). sphinx `-W` exit 0.
+`test_manual.py`, `test_gui_manual.py`, `test_manual_api.py`: 94 passed. ruff, `ruff format
+--check examples/tutorials`, skill_caps, skill_surface, audit_delta, code_references
+`--delta`, rulebook_limits and release_notes `--check` exit 0. Vale: 0 errors; no warning on a
+line this branch wrote. `tests.reader_output`: unchanged against the merge-base, exit 0. No
+full suite: nothing here moves a measured number.
+
+*Code review* (`/code-review high --fix`, applied in `16ccba975`). Applied: the agent skill's
+indexing reference (and its two copies) and the manual page's opening sentence still said the
+old name; the renamed-page test now reads committed pages only, so a stale build folder cannot
+fail it. Declined: renaming the outcome chips (Settled 1).
+
+*Settled by Claude* (a fresh Opus subagent checked each blind, given the evidence and not the
+pick; it chose the same on all three).
+1. The rename covers the step's three names and stops there, under the ruling's text and
+   `docs/rulings.md` § Triggers (widening a ruling goes to Yue). The outcome chips "not
+   checked by a whole-pattern fit" and "whole-pattern check failed", and the Candidates
+   panel's two matching lines, keep their plain wording, which is true of both modes.
+   Alternative: rename them to "Pawley fit" and "Pawley check", which would be Yue's call.
+2. The manual heading is renamed and the old id is kept by an explicit target, under
+   convention (`result.md`, `magnetic.md` and the Theory chapters use them). Tutorial 03's
+   link keeps the old anchor, since `stable/` (1.13) has no new id yet. Alternatives: keep
+   the heading; or a `MOVED_ANCHORS` row, which serves only the old-tree address.
+3. The redirect is a `RENAMED` table beside `RETIRED`, not a `RETIRED` row as the brief
+   said: main already holds the `RETIRED` row (PR #2030), `RETIRED` stubs land at the site
+   root, and its test admits only old-tree pages. Grounds: Rule 5 *Convention*, since every
+   stub is already written by `assemble` through `redirect_page`. Alternatives: the
+   sphinx-reredirects extension, a new dependency; a `conf.py` hook, a second writer.
+
+*Generality.* Not dispatched: `_audit.py` is untouched, `tests.audit_delta` lists no row, and
+the session added no heuristic (a label, a redirect table, two records).
+
+*Gotchas.* No manual screenshot shows the indexing search controls (`make_screenshots.py`'s
+`SHOTS` has none), so none was regenerated.
+
+*Next.* Nothing owed by this session. The rest of WP-2062 is unchanged: the pseudo-symmetric
+cell field waits on Yue (the 8th session's ruling: "wait on the lattice-symmetry field").
+
+PR: #2035.
 
 ### 2026-12-05 (11th session) — decision 3: the cell check's names are Pawley, and Le Bail stays on request
 
