@@ -1,8 +1,8 @@
 # WP-2335 — A vary flag set before a fit says what the plan did with it
 
-Milestone: unscheduled · Status: ⬜
+Milestone: unscheduled · Status: 🔄 2026-12-05 — measured; the fix waits on the maintainer's pick
 Depends on: —
-Priority: P3 2026-12-04 — a silent trap on a single fit, unmeasured; a fix may change a verb for every user
+Priority: P2 2026-12-05 — was P3: measured, the trap moves NAC's cell 9 esd with nothing fired; a decision waits
 
 ## Goal
 
@@ -29,11 +29,13 @@ patterns no longer needs `vary=False` at all. The single fit's verb is still the
 
 ## Tasks
 
-- [ ] Measure: list the calls that read a vary flag a caller set before a fit (a plan's
+- [x] Measure: list the calls that read a vary flag a caller set before a fit (a plan's
       `turn_on`, `refit`, `fit(plan=None)`, `run_stage`), and on which a flag survives.
-- [ ] Bring the decision to the maintainer with the measurement, under his trigger "changes
+      `2335-measure/measure.py`, output `measure.txt`; numbers in the 2026-12-05 entry.
+- [x] Bring the decision to the maintainer with the measurement, under his trigger "changes
       what a default does for every user", unless the measurement shows a fix that changes
-      no default.
+      no default. Brought 2026-12-05: no fix changes no default (entry below).
+- [ ] Build the fix the maintainer picks, with a test that makes the misuse call on NAC.
 
 ## Acceptance
 
@@ -42,6 +44,57 @@ patterns no longer needs `vary=False` at all. The single fit's verb is still the
 ```
 
 ## Handover log
+
+- **2026-12-05** — measured (a ghostshift runner, branch `wp2335-set-vary-measure`, no PR:
+  the fix waits on the maintainer). `docs/wp/2335-measure/measure.py` on NAC 11-BM
+  (`tests/data/11BM_NAC.fxye`, 2-24°), arm64 macOS, worktree venv; output in `measure.txt`.
+  - **What each call does with `set_vary(P, False)` set before it** (P =
+    `instrument.zero_shift`):
+
+    | Call | P stays fixed? | What the caller is told |
+    |---|---|---|
+    | `fit()`, default plan | no, its `zero` stage frees it: −0.000242(71)° | nothing: no warning, no diagnostic, `summary()` silent, `parameters()` reads `vary=True` |
+    | `fit()` again on the converged model (WP-2224's one-stage re-fit) | no, `warm_refit` frees it | nothing |
+    | `run_stage`, `turn_on` not matching P | yes | — |
+    | `run_stage`, `turn_on=["instrument.*"]` | no | nothing |
+    | `fit(plan=None)` | — | `AttributeError: 'NoneType' object has no attribute 'stages'` |
+    | `hold(P)` then `fit()` | yes | `HOLD_BLOCKED_PLAN`, `StageResult.blocked_by_hold` |
+
+  - **What it costs.** Holding P at 0 against letting the plan refine it moves cell a from
+    10.251394(20) to 10.251212(57) Å, 9 esd of the held fit. That is the size of a silent
+    change to a number a user quotes.
+  - **How many presets undo it.** On NAC, 6 of the 8 rietveld presets free P, and
+    `profile_only` and `pawley_default` free it under Le Bail and Pawley; only
+    `lab_sample_refine` and `magnetic_width` do not. Each preset frees 7-30 of the 44
+    refinable entries, so a `set_vary(path, True)` on any of the other 14-37 is dropped.
+  - **The other direction is the same trap.** `set_vary("phases.*.atoms.*.biso", True)` then
+    `fit(plan="profile_only")` refines no biso, with nothing said (WP-1208's own case). The
+    GUI's plan panel lists such paths as `set_aside`; the python API says nothing.
+  - **Flags on the models are dropped too.** `Instrument.zero_shift.vary=False` (as
+    `load_instrument_profile` and the TOPAS, GSAS and GSAS-II project readers leave a fixed
+    parameter, and as `topas_ties.apply_ties` declares a file's `!`) is refined by `fit()`.
+    A file's refine flags therefore survive only `run_stage`.
+  - **Who writes `set_vary(..., False)` on a `Refinement`.** In the shipped text: the GUI's
+    model-apply arm (`gui/session.py:1939`, an untick), three internal trials
+    (`report/layer2.py:1428`, `strategy/fraction_profile.py:218`,
+    `strategy/parameter_interval.py:277`, each followed by `run_stage`), the skill's
+    width-profile recipe (`references/judging.md:380`, also `run_stage`), one manual line
+    (`reference/parameter-table.md:386`), and `topas_ties.apply_ties`. The other 34 lines
+    the scan found call it on a `ParameterTable`, which no fit reads.
+  - **`set_vary`'s docstring never says a fit replaces the flag.** Only `hold`'s does.
+  - **Every fix changes what a verb does for every user**, so task 2 went to the maintainer
+    under that trigger. The options and the brief are in the runner's report of this date;
+    in short: (A) nothing but a docstring line; (B) `fit()` warns when its plan contradicts a
+    `set_vary` made since the last fit; (C) `fit()` refuses before any work in that case,
+    naming `hold`; (D) `set_vary(path, False)` becomes a hold. B and C need a record of the
+    `set_vary` requests since the last fit, since the flag itself cannot tell a request from
+    a default. Claude's lean is C.
+  - **Found, not fixed (outside this WP's scope):** `fit(plan=None)` raises an
+    `AttributeError` rather than refusing at the call (DESIGN Rule 4; WP-2302's
+    `_nearmiss.check_choice` class).
+  - **Settled by Claude under the TEMPLATE's priority rubric:** P3 → P2. A silent wrong
+    number on a shipped path is P1 only when every run pays it; this one is paid by every
+    fit after the call, and `hold` is a workaround the caller has to know about.
 
 - **2026-12-04** — filed at WP-2300's close (a ghostshift runner). No open WP owns the
   single fit's `set_vary` trap: WP-2302, which found it, is closed, and WP-2300 answered only
