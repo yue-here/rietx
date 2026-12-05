@@ -576,7 +576,7 @@ class EngineCandidate:
     Carries the :class:`~rietx.indexing.qspace.CandidateFit` rather than only
     the schema object because everything downstream needs what the schema drops:
     ``cov_af`` is what makes dedup a χ² test rather than a percentage
-    (``reduce.same_lattice``), and the assignment is what a Le Bail validation
+    (``reduce.same_lattice``), and the assignment is what a Pawley validation
     (WP-1024) starts from.
     """
 
@@ -742,8 +742,8 @@ class Deadline(Budget):
     * ``index_pattern``'s engine loop — ``INDEX_BUDGET_EXHAUSTED`` is written
       only when the *clock* stopped the run;
     * ``index_pattern``'s validation loop — same rule; either way the un-run
-      candidates keep ``lebail = None`` and read as ``not_validated``;
-    * :func:`~rietx.indexing.workflow.validate_by_lebail` re-raises
+      candidates keep ``pawley = None`` and read as ``not_validated``;
+    * :func:`~rietx.indexing.workflow.validate_by_pawley` re-raises
       ``RefinementCancelled`` whoever triggered it — classification is its
       caller's job, and swallowing it into ``status="failed"`` would refute a
       cell the run merely ran out of time on.
@@ -2494,7 +2494,7 @@ QUICK_TOTAL_BUDGET_SECONDS = 120.0
 DEFAULT_SEARCH_PRESET = "quick"
 
 #: Fraction of a whole-run ceiling the *search* may not consume when
-#: whole-profile validation is going to run — the validation reserve
+#: Pawley validation is going to run — the validation reserve
 #: (WP-1045).  Measured before it existed: on three heavy qarr patterns
 #: (corundum, zincite, brucite) the search consumed the full 120 s ceiling on
 #: every run and validation got **zero** fits, while a validation fit costs
@@ -2616,7 +2616,7 @@ SEARCH_PRESET_INFO: dict[str, SearchPresetInfo] = {
 #: 2·``budget_seconds`` per system and quietly falsified this whole arithmetic.
 MODELLED_ENGINES: frozenset[str] = frozenset({"dichotomy", "svd", "trial_error"})
 
-#: Measured seconds per Le Bail validation fit on the eight-dataset known-cell
+#: Measured seconds per validation fit (Le Bail then) on the eight-dataset known-cell
 #: corpus (WP-1037 task 0, darwin/arm64 M4): 0.6–8.5 s on single-phase lab and
 #: synchrotron patterns, 44 s on the round-robin three-phase mixture.  A
 #: **measurement, not arithmetic** — Le Bail cost scales with the pattern's

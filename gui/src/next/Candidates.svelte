@@ -452,7 +452,7 @@
       un: String(unindexedOf(c)),
       abs: ab ? String(ab.absent) : null, of: ab ? `of ${ab.of}` : null,
       // a failed check counted nothing and its Rwp is infinite (WP-2329)
-      rwp: ab && c.lebail ? (c.lebail.rwp * 100).toFixed(1) : "–",
+      rwp: ab && c.pawley ? (c.pawley.rwp * 100).toFixed(1) : "–",
     };
   }));
   const ch = $derived.by(() => {
@@ -749,22 +749,22 @@
           class:bad={refuting.includes(k)}>{caveat(k)}</span>{:else}<span class="muted">no caveats</span>{/each}
       </p>
 
-      <!-- the check's own mode: a Pawley fit since WP-2011, a Le Bail one in a
-           record written before, which carries no mode (`IndexValidation.mode`) -->
-      <h3>{c.lebail && c.lebail.mode !== "pawley" ? "Le Bail" : "Pawley"} check</h3>
-      {#if c.lebail && ab}
+      <!-- the check's own mode (`PawleyValidation.mode`): a Pawley fit since WP-2011,
+           a Le Bail one when asked for or in a record written before, which carries no mode -->
+      <h3>{c.pawley && c.pawley.mode !== "pawley" ? "Le Bail" : "Pawley"} check</h3>
+      {#if c.pawley && ab}
         <dl class="kv">
-          <dt>Rwp</dt><dd class="num">{(c.lebail.rwp * 100).toFixed(1)} %</dd>
+          <dt>Rwp</dt><dd class="num">{(c.pawley.rwp * 100).toFixed(1)} %</dd>
           <dt>Predicted lines with no peak</dt>
           <dd><span class="num">{ab.absent}</span> of <span class="num">{ab.of}</span></dd>
-          <dt>Peaks no line explains</dt><dd class="num">{c.lebail.unmatched_observed ?? "–"}</dd>
+          <dt>Peaks no line explains</dt><dd class="num">{c.pawley.unmatched_observed ?? "–"}</dd>
         </dl>
-      {:else if c.lebail}
+      {:else if c.pawley}
         <!-- the fit raised, so the check counted nothing (WP-2329); why is the
              check's own diagnostic (INDEX_VALIDATION_FAILED), which the cell's
              notes do not carry -->
         <p class="muted">The whole-pattern fit failed, so nothing was checked.</p>
-        {#if c.lebail.diagnostics?.length}{@render noteList(c.lebail.diagnostics)}{/if}
+        {#if c.pawley.diagnostics?.length}{@render noteList(c.pawley.diagnostics)}{/if}
       {:else}
         <p class="muted">Not checked by a whole-pattern fit.</p>
       {/if}

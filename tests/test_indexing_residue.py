@@ -207,7 +207,7 @@ def _structure_and_peaks():
 def test_a_setup_error_raises_where_a_fit_error_is_a_refuted_candidate(monkeypatch):
     """The setup is outside the guard: a bug in it raises (as on main), and only
     the fit's own failure becomes ``INDEX_VALIDATION_FAILED``."""
-    from rietx.indexing import validate_by_lebail, workflow
+    from rietx.indexing import validate_by_pawley, workflow
 
     ins, data, peaks = _structure_and_peaks()
     cell = (SI_A,) * 3 + (90.0,) * 3
@@ -221,10 +221,10 @@ def test_a_setup_error_raises_where_a_fit_error_is_a_refuted_candidate(monkeypat
 
     monkeypatch.setattr(workflow, "validation_plan", boom)
     with pytest.raises(RuntimeError, match="setup bug"):
-        validate_by_lebail(cand, data, ins, peaks=peaks)
+        validate_by_pawley(cand, data, ins, peaks=peaks)
     monkeypatch.undo()
-    monkeypatch.setattr(workflow, "_lebail_fit", boom)
-    out = validate_by_lebail(cand, data, ins, peaks=peaks)
+    monkeypatch.setattr(workflow, "_pawley_fit", boom)
+    out = validate_by_pawley(cand, data, ins, peaks=peaks)
     assert out.status == "failed"
     assert out.diagnostics[0].code == "INDEX_VALIDATION_FAILED"
 

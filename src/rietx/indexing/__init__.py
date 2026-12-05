@@ -49,7 +49,7 @@ WP-1024 closes the loop with :func:`index_pattern`, the public entry point and a
 peer of :func:`rietx.refine`.  It merges the engines' candidates as reduced
 cells, ranks them on the whole figure-of-merit panel, enumerates geometrical
 ambiguity, validates the survivors against the **whole profile** by a Pawley fit
-(:func:`validate_by_lebail`), and gates confidence on **agreement** between the
+(:func:`validate_by_pawley`), and gates confidence on **agreement** between the
 engines (:mod:`rietx.indexing.consensus`).  The rule the whole milestone is built
 around is enforced by the return type rather than by documentation:
 :class:`~rietx.schemas.indexing.IndexingResult` has no ``.cell``, and
@@ -160,7 +160,7 @@ from .workflow import (
     index_pattern,
     index_residue,
     structure_from_candidate,
-    validate_by_lebail,
+    validate_by_pawley,
 )
 
 __all__ = [
@@ -248,6 +248,21 @@ __all__ = [
     "structure_from_candidate",
     "template_collinearity",
     "to_cell_candidate",
-    "validate_by_lebail",
+    "validate_by_pawley",
     "volume_envelope",
 ]
+
+#: A name this package used to export, answered with what replaced it, the
+#: way ``rietx``'s own top-level hints answer one.
+_RENAMED: dict[str, str] = {
+    # the cell check, named for the Pawley fit it runs (WP-2062)
+    "validate_by_lebail": "renamed in v1.14: call rietx.indexing.validate_by_pawley",
+}
+
+
+def __getattr__(name: str) -> object:
+    """PEP 562: a renamed name answered with its replacement."""
+    plain = f"module {__name__!r} has no attribute {name!r}"
+    if name in _RENAMED:
+        raise AttributeError(f"{plain}; {_RENAMED[name]}")
+    raise AttributeError(plain)
