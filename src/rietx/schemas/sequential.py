@@ -1605,7 +1605,7 @@ class SeriesResult(Base):
         deliverable, or without one when none is given (WP-2037).
 
         ``parametric`` is a joint fit of the same patterns with parametric
-        declarations (``refine_joint(..., coordinates=, parametric=)``,
+        declarations (``refine_joint(..., coordinates=, declare=Declaration(parametric=[...]))``,
         WP-1325): its coefficients print after the trajectory, beside the
         curve they describe, and the deliverable's functional-form row reads
         them.  A chain has no coefficients of its own, so without one that
@@ -1685,7 +1685,7 @@ class SeriesResult(Base):
             if parametric.parametric is None:
                 raise ValueError(
                     "parametric= takes a joint fit with parametric declarations "
-                    "(refine_joint(..., coordinates=, parametric=[...])); this "
+                    "(refine_joint(..., coordinates=, declare=rx.Declaration(parametric=[...]))); this "
                     "result declared none, so it has no coefficients to print")
             lines += _parametric_lines(parametric.parametric, parametric.parametric_form,
                                        parametric.parametric_form_joint)
@@ -1794,7 +1794,7 @@ class SeriesResult(Base):
             lines.append(line)
         else:
             lines.append("    functional form: NOT measured — a chain measures "
-                         "points; refine_joint(..., coordinates=, parametric=) "
+                         "points; refine_joint(..., coordinates=, declare=rx.Declaration(parametric=[...])) "
                          "refines the coefficients with a joint esd, and "
                          "summary(parametric=that result) prints them here")
 

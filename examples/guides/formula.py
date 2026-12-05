@@ -82,8 +82,8 @@ equations = [
 ]
 joint = rx.JointRefinement(
     structure, instruments, coordinates=coordinates, variables=variables,
-    parametric=equations,
-    sharing=rx.SharingMap(shared=["instrument.zero_shift", "instrument.profile.*"]))
+    declare=rx.Declaration(shared=["instrument.zero_shift", "instrument.profile.*"],
+                           parametric=equations))
 for preview in joint.preview_equations():
     low, high = preview.span
     print(f"{preview.name}: {low:.5f} to {high:.5f} Å, reads {preview.variables}")

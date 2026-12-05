@@ -625,7 +625,7 @@ def test_a_constant_declaration_is_refine_multi_bit_for_bit(lab6_pair, target, f
     A ``constant`` equation makes the target per-pattern and ties it in each
     table to one shared coefficient at coefficient 1, against a plain joint
     fit that shares the target (the cell by default, the width by
-    ``SharingMap.shared``).  The coefficient takes the column the shared target
+    ``Declaration.shared``).  The coefficient takes the column the shared target
     had (``_rebuild_columns``), starts from its exact value
     (``least_squares_start``), carries its declared box and unit (so the
     width's floor and FD step are its own), and dispatches to the target's
@@ -636,10 +636,10 @@ def test_a_constant_declaration_is_refine_multi_bit_for_bit(lab6_pair, target, f
     try:
         s, ins = perturbed_inputs()
         plain = refine_joint(lab6_pair, s, ins, plan="mccusker_default",
-                             sharing=SharingMap(shared=[target]))
+                             declare=rx.Declaration(shared=[target]))
         s, ins = perturbed_inputs()
-        ref = JointRefinement(
-            s, ins, parametric=[ParametricEquation(name="t", target=target, basis="constant")])
+        ref = JointRefinement(s, ins, declare=rx.Declaration(parametric=[
+            ParametricEquation(name="t", target=target, basis="constant")]))
         tied = ref.fit(lab6_pair, plan="mccusker_default")
     finally:
         compiled.set_enabled(was)
@@ -708,7 +708,8 @@ def test_a_joint_fit_holds_a_coefficient_whose_phase_no_pattern_sees(lab6_pair):
     plain = plain_ref.fit(lab6_pair, plan="mccusker_default")
     _, ins = perturbed_inputs()
     equation = ParametricEquation(name="b", target="phases.1.cell.a", basis="constant")
-    result = refine_joint(lab6_pair, _with_an_unseen_phase(), ins, parametric=[equation],
+    result = refine_joint(lab6_pair, _with_an_unseen_phase(), ins,
+                          declare=rx.Declaration(parametric=[equation]),
                           plan="mccusker_default")
     OUT.mkdir(exist_ok=True)
     result.for_pattern(0).plot(OUT / "parametric_unseen_phase_h0.png")
@@ -760,10 +761,11 @@ def test_a_parametric_slope_recovers_a_known_expansion_within_its_esd():
     structure, ins = _start_models()
     result = refine_joint(
         patterns, structure, [ins] * len(temps), plan="mccusker_default",
-        sharing=SharingMap(shared=["instrument.zero_shift", "instrument.profile.*"]),
-        coordinates=CoordinateTable(columns={"T": temps}, units={"T": "K"}),
-        parametric=[ParametricEquation(name="a", target="phases.0.cell.a",
-                                       basis="polynomial", terms=[[], ["T"]])])
+        declare=rx.Declaration(
+            shared=["instrument.zero_shift", "instrument.profile.*"],
+            parametric=[ParametricEquation(name="a", target="phases.0.cell.a",
+                                           basis="polynomial", terms=[[], ["T"]])]),
+        coordinates=CoordinateTable(columns={"T": temps}, units={"T": "K"}))
     OUT.mkdir(exist_ok=True)
     for h in (0, len(temps) - 1):
         result.for_pattern(h).plot(OUT / f"parametric_ramp_h{h}.png")
@@ -813,10 +815,11 @@ def test_a_line_equation_is_rejected_by_a_ramp_that_bends(bow, rejected):
     structure, ins = _start_models()
     result = refine_joint(
         patterns, structure, [ins] * 10, plan="mccusker_default",
-        sharing=SharingMap(shared=["instrument.zero_shift", "instrument.profile.*"]),
-        coordinates=CoordinateTable(columns={"T": temps.tolist()}, units={"T": "K"}),
-        parametric=[ParametricEquation(name="a", target="phases.0.cell.a",
-                                       basis="polynomial", terms=[[], ["T"]])])
+        declare=rx.Declaration(
+            shared=["instrument.zero_shift", "instrument.profile.*"],
+            parametric=[ParametricEquation(name="a", target="phases.0.cell.a",
+                                           basis="polynomial", terms=[[], ["T"]])]),
+        coordinates=CoordinateTable(columns={"T": temps.tolist()}, units={"T": "K"}))
     (form,) = result.parametric_form
     tied = form.tied
     assert (form.equation, form.target, form.n_patterns, form.n_subset, tied.dof) == (
@@ -1099,7 +1102,8 @@ def test_a_blocked_fit_lands_on_the_dense_answer(n):
         was = blocked.set_layout(layout)
         try:
             s, ins = _start_models()
-            ref = _Probe(s, [ins] * n, coordinates=coords, parametric=[equation])
+            ref = _Probe(s, [ins] * n, coordinates=coords,
+                         declare=rx.Declaration(parametric=[equation]))
             results[layout] = ref.fit(patterns, plan="mccusker_default")
         finally:
             blocked.set_layout(was)
@@ -1145,7 +1149,8 @@ def test_a_targets_column_once_serves_every_coefficient(monkeypatch):
         monkeypatch.setattr(lsq, "_CHAIN_RANK_RTOL", rtol)
         passes["n"] = 0
         s, ins = _start_models()
-        ref = _Probe(s, [ins] * n, coordinates=coords, parametric=[equation])
+        ref = _Probe(s, [ins] * n, coordinates=coords,
+                     declare=rx.Declaration(parametric=[equation]))
         results[label] = ref.fit(patterns, plan="mccusker_default")
         counts[label] = passes["n"]
     old, new = results["per-column"], results["chained"]
@@ -1649,7 +1654,8 @@ def test_a_library_surface_over_a_hundred_patterns_through_the_blocked_solver():
     n = 120
     patterns, coords, equation = library(n)
     s, ins = _start_models()
-    ref = _Probe(s, [ins] * n, coordinates=coords, parametric=[equation])
+    ref = _Probe(s, [ins] * n, coordinates=coords,
+                 declare=rx.Declaration(parametric=[equation]))
     result = ref.fit(patterns, plan="mccusker_default")
     OUT.mkdir(exist_ok=True)
     for h in (0, n - 1):
@@ -1687,7 +1693,7 @@ def pawley_ramp(n: int, *, seed: int = 0, tt_max: float = 24.0):
 
 #: one diffractometer through the ramp, so its zero and profile are shared,
 #: the protocol of the Rietveld ramp above
-_RAMP_SHARING = SharingMap(shared=["instrument.zero_shift", "instrument.profile.*"])
+_RAMP_SHARED = ["instrument.zero_shift", "instrument.profile.*"]
 
 
 def _pawley_joint(n: int, *, seed: int = 0, tt_max: float = 24.0):
@@ -1695,8 +1701,8 @@ def _pawley_joint(n: int, *, seed: int = 0, tt_max: float = 24.0):
 
     patterns, coords, equation, truth = pawley_ramp(n, seed=seed, tt_max=tt_max)
     s, ins = _start_models()
-    ref = _Probe(s, [ins] * n, sharing=_RAMP_SHARING, coordinates=coords,
-                 parametric=[equation])
+    ref = _Probe(s, [ins] * n, coordinates=coords,
+                 declare=rx.Declaration(shared=_RAMP_SHARED, parametric=[equation]))
     result = ref.fit(patterns, mode="pawley", telemetry=False)
     return ref, result, truth
 
@@ -1754,8 +1760,8 @@ def test_a_pawley_joint_stage_drops_what_it_cannot_fit(monkeypatch):
 
     patterns, coords, equation, _ = pawley_ramp(3, tt_max=10.0)
     s, ins = _start_models()
-    ref = _Probe(s, [ins] * 3, sharing=_RAMP_SHARING, coordinates=coords,
-                 parametric=[equation])
+    ref = _Probe(s, [ins] * 3, coordinates=coords,
+                 declare=rx.Declaration(shared=_RAMP_SHARED, parametric=[equation]))
     plan = RefinementPlan(stages=[Stage(name="all", turn_on=[
         "vars.*", "*phases.*.scale", "*phases.*.atoms.*.biso"])])
     result = ref.fit(patterns, mode="pawley", plan=plan, telemetry=False)
@@ -1795,13 +1801,12 @@ def test_a_joint_fit_refuses_what_an_intensity_model_cannot_fit():
     ref = JointRefinement(s, [ins, ins])
     with pytest.raises(NotImplementedError, match="mode='pawley'"):
         ref.fit([dummy, dummy], mode="lebail")
-    alone = JointRefinement(s, [ins, ins],
-                                     sharing=SharingMap(per_histogram=["phases.*"]))
+    alone = JointRefinement(s, [ins, ins], declare=rx.Declaration(per_pattern=["phases.*"]))
     with pytest.raises(NotImplementedError, match="2 single Pawley fits"):
         alone.fit([dummy, dummy], mode="pawley")
     on_b = JointRefinement(
         s, [ins, ins], coordinates=_coords(300.0, 400.0),
-        parametric=[_equation(target="phases.0.atoms.0.biso")])
+        declare=rx.Declaration(parametric=[_equation(target="phases.0.atoms.0.biso")]))
     with pytest.raises(ValueError, match="force-fixes phases.0.atoms.0.biso"):
         on_b.fit([dummy, dummy], mode="pawley")
 

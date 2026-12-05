@@ -24,7 +24,7 @@ line = rx.ParametricEquation(name="a", target="phases.0.cell.a",
                              basis="polynomial", terms=[[], ["T"]])
 
 result = rx.refine_joint(patterns, structure, instruments, plan="mccusker_default",
-                         coordinates=coordinates, parametric=[line])
+                         coordinates=coordinates, declare=rx.Declaration(parametric=[line]))
 for c in result.parametric:
     print(f"[{c.term}] {c.value:.10f} +/- {c.esd:.1e} {c.unit}")
 form = result.parametric_form[0]
@@ -39,7 +39,8 @@ print(result.parametric_value("a", {"T": 293.0}))
 bowed_a = [a - 9.4e-5 * (1 - ((t - 600) / 300) ** 2) for a, t in zip(TRUE_A, TEMPERATURES)]
 bowed = [simulate(a, seed=11 + k) for k, a in enumerate(bowed_a)]
 bent = rx.refine_joint(bowed, starting_model()[0], [starting_model()[1] for _ in bowed],
-                       plan="mccusker_default", coordinates=coordinates, parametric=[line])
+                       plan="mccusker_default", coordinates=coordinates,
+                       declare=rx.Declaration(parametric=[line]))
 form = bent.parametric_form[0]
 print(f"form rejected: {form.rejected} (statistic {form.tied.statistic:.1f}, cut {form.tied.cut:.1f})")
 print([d.code for d in bent.diagnostics if d.code.startswith("PARAMETRIC")])
@@ -53,7 +54,7 @@ formula = rx.ParametricEquation(name="a", target="phases.0.cell.a", basis="expre
                                 expression="a0 + a1*(T - 600)")
 held = rx.refine_joint(patterns, starting_model()[0], [starting_model()[1] for _ in patterns],
                        plan="mccusker_default", coordinates=coordinates,
-                       variables=variables, parametric=[formula])
+                       variables=variables, declare=rx.Declaration(parametric=[formula]))
 print(f"Rwp {held.statistics.rwp:.3f} against {result.statistics.rwp:.3f} with the slope free")
 print(f"slope {held.parametric[1].value} +/- {held.parametric[1].esd}")
 print([d.code for d in held.diagnostics if d.code in WATCHED])
@@ -64,7 +65,8 @@ b_line = rx.ParametricEquation(name="b", target="phases.0.atoms.0.biso",
                                basis="polynomial", terms=[[], ["T"]])
 unreached = rx.refine_joint(patterns, starting_model()[0],
                             [starting_model()[1] for _ in patterns], plan="mccusker_default",
-                            coordinates=coordinates, parametric=[line, b_line])
+                            coordinates=coordinates,
+                            declare=rx.Declaration(parametric=[line, b_line]))
 for c in unreached.parametric:
     esd = "None" if c.esd is None else f"{c.esd:.1e}"
     print(f"{c.equation} [{c.term}] {c.value:.6g} +/- {esd}")

@@ -58,7 +58,6 @@ from .io.readers import read_pattern, read_pdcif
 from .io.recipe import Recipe, RecipeError, read_recipe, write_recipe_tables
 from .joint import JointRefinement, refine_joint
 from .optimize.cancel import CancelToken, RefinementCancelled
-from .params.multi import SharingMap
 from .project import Project
 
 # ``__version__`` is the universal python spelling of "what am I running", and
@@ -86,6 +85,7 @@ from .schemas import (
     RefinementResult,
     Structure,
 )
+from .schemas.declaration import Declaration
 from .schemas.fraction import FractionProfile, FractionProfilePoint
 from .schemas.history import HistoryNode, NodeAction, RefinementState
 from .schemas.indexing import (
@@ -147,6 +147,7 @@ __all__ = [
     "CellCandidate",
     "CoordinateTable",
     "DataRef",
+    "Declaration",
     "DiagnosticsSummary",
     "FitReport",
     "FractionProfile",
@@ -207,7 +208,6 @@ __all__ = [
     "SequentialRefinement",
     "SeriesEntry",
     "SeriesResult",
-    "SharingMap",
     "Stage",
     "StageSpec",
     "Structure",
@@ -312,6 +312,9 @@ _TOP_LEVEL_HINTS: dict[str, str] = {
     "refine_multi": "renamed in v1.14: call rietx.refine_joint",
     "MultiHistogramRefinement": "renamed in v1.14: use rietx.JointRefinement",
     "multi": "renamed in v1.14: the module is rietx.joint",
+    # the joint call's sharing argument before v1.14 (WP-2300)
+    "SharingMap": ("replaced in v1.14 by rietx.Declaration(per_pattern=[...], "
+                   "shared=[...]), passed as declare="),
     # the indexer's cell check, named for the Pawley fit it runs (WP-2062)
     "LeBailValidation": "renamed in v1.14: use rietx.PawleyValidation",
 }
