@@ -144,7 +144,7 @@ root's precedence against `telemetry=` and the working directory.
 
 ## Handover log
 
-- **2026-11-17** — closed (ghostshift runner, PR #1644). An application that
+- **2026-11-17** — built, awaiting merge (ghostshift runner, PR #1644; the WP closes with the maintainer's handover after the merge). An application that
   embeds rietx can now settle where runs go once per process, with
   `RIETX_RUNS_DIR` or `rietx.runs.set_root`, instead of passing `telemetry=`
   on every call, and the telemetry default is unchanged. A PyInstaller freeze
