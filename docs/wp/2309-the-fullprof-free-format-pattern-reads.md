@@ -1,6 +1,6 @@
 # WP-2309 — FullProf's free-format pattern reads, and a misread names its cause
 
-Milestone: unscheduled · Status: 🔄 2026-12-01 — (a) and (b) in PR #1933; (a′) ruled (warn and read), for a later PR; licence, spec table and the reader remain
+Milestone: unscheduled · Status: 🔄 2026-12-05 — claimed by @yue-here (ghostshift runner): licence, spec table, the `Ins = 0` reader and (a′)
 Track: The formats a lab still has
 Depends on: — (2304 soft: its routing carries a reader's notes into the fit)
 Priority: P3 2026-11-25 — a reader nobody else is waiting for; the reporter converts the file by hand, and the two refusals name the wrong cause rather than passing a wrong pattern
