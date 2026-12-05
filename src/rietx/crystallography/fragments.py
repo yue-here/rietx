@@ -70,7 +70,7 @@ rigid-body table's.
 **Writing a Z-matrix** (:func:`to_zmatrix`) is the reverse: each line's
 internal coordinates are measured off the positions in the convention above,
 so :func:`from_zmatrix` rebuilds the fragment up to a rigid motion (never its
-mirror image, the dihedral signs being kept).  The reference atoms are a
+mirror image) when the writer chose the references.  The reference atoms are a
 construction choice, the caller's when given; otherwise each line's b is the
 nearest earlier atom among those *declared* bonded to it, else the nearest
 earlier atom.  c and d are the pair of earlier atoms that puts B, C, D
@@ -654,9 +654,16 @@ def from_xyz(text: str, bonds=None, *, source: str = "XYZ text") -> Fragment:
 
 def read_xyz(path, bonds=None) -> Fragment:
     """A fragment from a bare XYZ file (:func:`from_xyz`, which has the format
-    and the refusals; ``bonds`` are the caller's, in file order)."""
+    and the refusals; ``bonds`` are the caller's, in file order).  The file is
+    read as UTF-8, a byte-order mark allowed; any other encoding is refused
+    (``ValueError`` naming the file and the first byte that does not decode)."""
     p = Path(path)
-    return from_xyz(p.read_text(encoding="utf-8-sig"), bonds, source=str(p))
+    try:
+        text = p.read_text(encoding="utf-8-sig")
+    except UnicodeDecodeError as exc:
+        raise ValueError(f"{p}: not UTF-8 text (byte {exc.object[exc.start]:#04x} "
+                         f"at offset {exc.start})") from exc
+    return from_xyz(text, bonds, source=str(p))
 
 
 def _measure(x, i, ref):
@@ -777,8 +784,10 @@ def to_zmatrix(fragment: Fragment, refs=None) -> list[tuple]:
     ``(species, b, r)``, ``(species, b, r, c, angle)``, then
     ``(species, b, r, c, angle, d, dihedral)``, with r in Å and the angles in
     degrees, measured off the fragment's positions in :func:`from_zmatrix`'s
-    convention.  ``from_zmatrix(to_zmatrix(f), f.bonds)`` is ``f`` up to a
-    rigid motion, its mirror image excluded, with every bond intact.
+    convention.  With the references chosen here,
+    ``from_zmatrix(to_zmatrix(f), f.bonds)`` is ``f`` up to a rigid motion,
+    its mirror image excluded, with every bond intact, less the 0°/180° write
+    below.
 
     ``refs`` gives each line's reference atoms as earlier indices, ``()``,
     ``(b,)``, ``(b, c)``, then ``(b, c, d)``.  Without it they are chosen
@@ -788,7 +797,13 @@ def to_zmatrix(fragment: Fragment, refs=None) -> list[tuple]:
     at C, never three atoms the 0°/180° writes put on one line).  An atom on its
     reference line within :data:`COLLINEAR_TOL` is written at exactly 0° or
     180° with an inert 0° dihedral, the form :func:`from_zmatrix` accepts
-    there, which moves it by at most r·:data:`COLLINEAR_TOL`.
+    there, which moves it by at most r·:data:`COLLINEAR_TOL` (per atom, r its
+    distance to b).  Given ``refs`` carry no such promise: a triple is refused
+    only when collinear as placed, so one the 0°/180° write leaves barely off
+    its line (a sine near :data:`COLLINEAR_TOL`) passes, the dihedral measured
+    from it turns on the way back, and distances move by more than 0.1 Å with
+    no refusal (0.22 Å in ``tests/test_fragments.py``'s
+    ``test_the_writer_takes_the_best_conditioned_dihedral_reference``).
 
     Refusals (``ValueError``): an atom of species :data:`DUMMY`, which
     :func:`from_zmatrix` would drop; with ``refs`` chosen here, an atom off
