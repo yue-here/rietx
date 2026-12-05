@@ -49,6 +49,7 @@ REAL_FIXTURES = [
     ("bruker_absorber.brml", "brml"),           # a zip of XML, 4.5 MB unread
     ("bruker_raw4_scrambled.raw", "bruker_raw"),  # binary TLV, one range, 7134 pts
     ("qarr/corundum.rd", "philips_rd"),    # Philips V3, 250-byte header, packed
+    ("fullprof_ins0/MAB_1p6K.dat", "fullprof_ins0"),  # NULs in a header line, no zero count
 ]
 
 #: Formats with **no vendorable real file**, built here instead.  Kept apart from
@@ -776,7 +777,8 @@ _NF_BAD = (float("nan"), float("inf"), float("-inf"))
 #: from a start and a step has no ``x``.
 _NF_COLUMNS = {"xy": "xys", "chi": "xy", "gsas_fxye": "xys", "gsas_esd": "ys",
                "ras": "xy", "uxd": "xy", "xrdml": "y", "udf": "y", "rasx": "xy",
-               "brml": "xy", "pdcif": "xys", "zip_collection": "xys"}
+               "brml": "xy", "pdcif": "xys", "zip_collection": "xys",
+               "fullprof_ins0": "y"}
 #: Bruker RAW stores float32 counts, and a non-finite one is its evidence that
 #: the stride is wrong: the reader refuses the file, and that refusal stays.
 _NF_REFUSED = {"raw4": "y", "raw3": "x"}
@@ -840,6 +842,13 @@ def _nonfinite_file(kind: str, column: str, bad: float, d: Path) -> Path:
 
         member = write_xy(d / "a.xye", tt, y, s)
         return write_zip_collection(d / "a.zip", [("a.xye", member.read_bytes())])
+    if kind == "fullprof_ins0":
+        body = "".join(" ".join(f"{v}" for v in y[i:i + 6]) + "\n"
+                       for i in range(0, _NF_N, 6))
+        path = d / "a.dat"
+        path.write_text(f"! t\n 10.0 0.02 {_NF_TT[-1]:.2f}\n{body}",
+                        encoding="utf-8")
+        return path
     if kind == "raw4":
         return write_raw4(d / "a.raw", [dict(start=10.0, step=0.02, intensity=y)])
     assert kind == "raw3"

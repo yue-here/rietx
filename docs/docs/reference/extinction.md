@@ -45,7 +45,7 @@ screen = rx.determine_extinction_symbol(data, idx.candidates[0], ins, peaks=peak
 | `two_theta_limits` | `None`, the whole pattern | the range the classes are enumerated over and judged in |
 | `k_sigma` | 3.0 (`rietx.indexing.workflow.ABSENT_SIGMA`) | the detection threshold of the absence test, in σ of the intensity integrated over a window of ±½ FWHM |
 | `max_classes` | `None` | fit at most this many classes, fewest absences first; a value under 1 still fits one |
-| `refine_cell` | `True` | Le Bail-refine the cell first, in a cell-free `profile_only` fit, and screen every class at that cell (`ExtinctionScreen.cell`); `False` holds the candidate's cell |
+| `refine_cell` | `True` | refine the cell first, in a cell-free `pawley_default` Pawley fit, and screen every class at that cell (`ExtinctionScreen.cell`); `False` holds the candidate's cell |
 | `restrict` | `None` | an `ExtinctionPrior`, or its dict, that filters each class's members ([Declaring what the chemistry rules out](#declaring-what-the-chemistry-rules-out)) |
 | `cancel` | `None` | a cancel token, read before each class's fit |
 
@@ -61,7 +61,7 @@ The `cancel` token is not handed to the profile fit; it is read between class fi
 
 Four steps, each on the same pattern and range:
 
-1. One shared profile fit of the absence-free lattice group, as the whole-profile test runs it ([The whole-profile test](indexing.md#the-whole-profile-test)): the background, one peak-position parameter, then `W`, then `U`, `V`, `X` and `Y`.
+1. One shared profile fit of the absence-free lattice group, as the Pawley validation runs it ([The Pawley validation](indexing.md#the-pawley-validation)): the background, one peak-position parameter, then `W`, then `U`, `V`, `X` and `Y`.
    Every class is then fitted with that instrument frozen, so no class can make up for a missing reflection with a wider neighbour.
 2. The reference fit: the absence-free class under the same one-stage protocol as every other class, so all the χ² values compare.
 3. One Pawley fit per class, fewest absences first, freeing the background and every declared hump and nothing else.
@@ -70,7 +70,7 @@ Four steps, each on the same pattern and range:
 
 Each class is scored against the reference by ΔBIC {cite}`schwarz1978` and by Hamilton's ratio test {cite}`hamilton1965`, with the class's testable absences as the parameters removed.
 The ranking is a nested comparison and not lowest Rwp, because a class with fewer absences has more reflections and always fits at least as well.
-That holds only for fits that minimise χ², so every fit the screen compares is a Pawley fit; only the cell-free fit that refines the cell first stays Le Bail.
+That holds only for fits that minimise χ², so every fit the screen compares is a Pawley fit, and so is the cell-free fit that refines the cell first.
 A Le Bail partition hands a weak line in a gap the noise of its whole window, and on a synthetic sweep of 41 space groups at a correct cell the Le Bail screen named a class excluding the true group on 318 of 1082 patterns, against 10 now.
 Scoring on the testable lines alone keeps the comparison to the absences the BIC counts: scored on its own fit, a class gained or lost by lines it was never charged for.
 [Which parameter to free next](../theory/estimation.md#which-parameter-to-free-next) derives both; the screen takes N as the fitted channel count, `ExtinctionScreen.n_points`.
@@ -94,22 +94,29 @@ Each class's representative, the member whose reflections are generated, is the 
 
 ### The cell it is screened at
 
-By default the screen refines the cell before it screens anything: a `profile_only` Le Bail of the lattice group with the cell free, from a seeded background when the instrument's is the preset's all-zero start (`ExtinctionScreen.prefit_rwp` is its Rwp).
+By default the screen refines the cell before it screens anything: a `pawley_default` Pawley fit of the lattice group with the cell free, from a seeded background when the instrument's is the preset's all-zero start (`ExtinctionScreen.prefit_rwp` is its Rwp).
 Every class is then screened at that cell, and the classes still differ only in their reflection sets.
 A held cell has to be good.
 With `refine_cell=False` a cell off by a few parts in 10⁴ leaves a tan θ position error that the shared fit's one shift cannot absorb, and a line the true class forbids then shows intensity at its position.
 On the IUCr round-robin SRM 676a corundum (`tests/data/qarr/corundum.prn`), the certified cell gives `R - c -` and the same cell scaled by 1.0012 gives `R - - -`, whose members exclude `R -3 c`.
-On the X-ray histogram of `tests/data/gsas2_pbso4.gpx` at a cell 0.1-0.2 % long, the held screen abstains, the cell-free fit gives `P c - n`, and the same fit from an unseeded background returns `P - - n`, which is why it seeds one.
+On the X-ray pattern of `tests/data/gsas2_pbso4.gpx` at a cell 0.06-0.18 % long, the cell-free fit brings each axis to within 0.014 % of GSAS-II's refined cell.
+From an unseeded background it lands on the same cell to 3 parts in 10⁶.
+The screen abstains either way: `P c - a` leads the specimen's `P c - n` by ΔBIC 17, under the bar of 2·ln N + d that [When the screen answers](#when-the-screen-answers) sets, and the two differ at only two positions.
 
 ### The reference fit is gated
 
 When the absence-free class's own fit leaves more than half of the net signal's weighted power unexplained, every absence test would read that misfit.
 `ExtinctionScreen.reference_rwp_net` is that quantity, the weighted misfit over the net signal, taken against the peak picker's background envelope so no fit can move it, and `rietx.indexing.extinction.REFERENCE_NET_RWP_MAX` is the bound (1/√2, after Toby {cite}`toby2006`).
 Above it the screen still ranks the classes, sets `ExtinctionScreen.status` to `"unreliable"`, says [`EXTINCTION_SCREEN_UNRELIABLE`](diagnostics-indexing.md#extinction_screen_unreliable), and `ExtinctionScreen.best_or_none` returns `None`.
-A cell outside the basin a Le Bail can refine it from (0.4 % off held, or 1 % off with the cell-free fit, on a synthetic Si pattern at synchrotron resolution) lands there rather than on a confident wrong class.
-So does a real one: SRM 676a corundum at 1.02 times its certified cell reads 1.00 where the certified cell reads 0.19, and the GSAS-II fluorapatite at 0.99 times its cell reads 1.00 where its own reads 0.12; in both the cell-free fit leaves the cell more than 0.5 % off.
-The gate does not catch every such cell.
-The PbSO₄ X-ray histogram at 0.99 times its index cell reads 0.45: the cell-free fit stops about 0.3 % short, and the screen returns `P c - -` where the specimen is `P c - n`.
+A cell outside the basin the screen can refine it from lands there rather than on a confident wrong class.
+On a synthetic Si pattern at synchrotron resolution that basin ends between 1 % and 1.5 % long with the cell-free fit, and below 0.4 % with the cell held; the two out-of-basin cells read 0.78 and 0.79 against 0.02 at the true cell.
+Real patterns behave the same way.
+SRM 676a corundum at 1.02 times its certified cell reads 0.87, where the certified cell reads 0.15.
+The GSAS-II fluorapatite at 0.99 times its cell reads 0.85, where its own cell reads 0.11.
+In both the cell-free fit leaves the cell more than 1 % off.
+The gate is not proved to catch every such cell.
+Under the Le Bail pre-fit the screen ran before 1.14, the PbSO₄ X-ray pattern at 0.99 times its index cell was left 0.2 % short and read 0.26, under the bound.
+The Pawley pre-fit brings that cell back to within 0.014 %, where it reads 0.12.
 
 `ExtinctionScreen.perfect_fit_rwp_net` is what `reference_rwp_net` would read for a fit that left only the counting noise: √(N/(N+S)), with N the fitted channels and S the weighted net Bragg power, since a background channel's net is that noise.
 It is past the bound exactly when S < N.
@@ -127,7 +134,7 @@ When a reference fit that looks good reads above the bound on a low-symmetry pat
 
 A capillary's amorphous halo is about 1° wide and can sit on a forbidden position, and the screen's background cannot take it: a P-spline is stiff by design.
 An undeclared halo there reads as intensity the class forbids, and refutes it.
-Declare it as a `HumpComponent` in `Instrument.extra_components` ([How to add a hump to the background](../guides/hump.md)) and fit it in the Le Bail pre-fit.
+Declare it as a `HumpComponent` in `Instrument.extra_components` ([How to add a hump to the background](../guides/hump.md)) and fit it in a Pawley fit of the lattice group before the screen, since the screen's own cell-free fit holds it.
 The screen refits every declared hump per class, alongside the background, with its width floored at {{ HUMP_MIN_WIDTH_MULT }} instrument widths at its position (`rietx.strategy.staged.HUMP_MIN_WIDTH_MULT`), so a hump cannot narrow onto a forbidden line and explain a real violation away.
 A declared peak is not background and stays held.
 
@@ -150,7 +157,7 @@ Even that returns a class, which lists its space groups, so the type cannot expr
 | `ExtinctionScreen.reference_lines` | distinct lines the lattice group predicts in range |
 | `ExtinctionScreen.n_points` | channels in the fitted range, the N of every ΔBIC |
 | `ExtinctionScreen.profile_rwp` | the shared profile fit every class inherits its instrument from |
-| `ExtinctionScreen.prefit_rwp` | the cell-free Le Bail fit, `None` when the cell was held |
+| `ExtinctionScreen.prefit_rwp` | the cell-free Pawley fit, `None` when the cell was held |
 | `ExtinctionScreen.reference_rwp_net` | the reference fit's misfit over the net signal, the gate's quantity |
 | `ExtinctionScreen.perfect_fit_rwp_net` | what `reference_rwp_net` would read for a fit leaving only the noise, √(N/(N+S)) |
 | `ExtinctionScreen.prior` | the declared `ExtinctionPrior`, or `None` |
@@ -250,7 +257,7 @@ A class asserts absences, so intensity where it forbids one contradicts it; a cl
 A fit that raised refutes nothing, since a solver failure is no evidence about the absences.
 It leaves its class without a score (`screened` is `False`), and `EXTINCTION_SYMBOL_AMBIGUOUS` names the error.
 A testable position carrying intensity refutes a class whatever its ΔBIC.
-A single refuting position can still be an impurity line rather than a violated absence, so check it against the candidate's unmatched observed lines (`LeBailValidation.unmatched_observed_two_theta`) before dropping the class.
+A single refuting position can still be an impurity line rather than a violated absence, so check it against the candidate's unmatched observed lines (`PawleyValidation.unmatched_observed_two_theta`) before dropping the class.
 
 ## Declaring what the chemistry rules out
 
