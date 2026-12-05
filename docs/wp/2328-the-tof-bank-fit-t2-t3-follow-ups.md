@@ -60,6 +60,64 @@ pull `alpha1` down.
 ### Inherited
 
 - **2026-12-02, from WP-2132: `reference/instrument.md` has 16 characters to spare.** Its built Markdown twin measured 49 984 characters on 2026-12-02, against the page contract's 50 000 (`tests/test_manual.py`, `PAGE_CHAR_CAP`). The task that adds text there fails that test unless it trims the page or splits it. The cap counts the built twin, rendered equations included, so measure it after a build.
+- **2026-12-03, from the issue triage: #1985, three post-fit verbs raise on a
+  bank fit.** `Refinement.reflection_table()`, `write_reflection_table()` and
+  `write_cif()` raise `AttributeError: 'CompiledTOFModel' object has no
+  attribute '_nuclear_f2'` after a converged bank fit. Reproduced at
+  `81eb1425f` with the issue's own synthetic-silicon script
+  (`io/exporters.py:217`, `reflection_table`, which also reads the
+  constant-wavelength per-line four-tuples and a wavelength). Siblings probed
+  on the same fit: `predict`, `geometry`, `write_qpa_table`, `parameters`,
+  `summary`, `report`, `profile_interval` and `write_html` run.
+  `result.plot()` with no arguments raises `ValueError`, because its default
+  `x_axis="two_theta"` is refused on a flight-time result and `"tof"` is the
+  only value it accepts there (`viz/plots.py`, `plot_result`). That default is
+  the second defect: it should follow the result's own abscissa. The issue's
+  expected row is h k l, d, multiplicity, |F|², intensity and the flight time,
+  with no wavelength or 2θ, and a refinement CIF whose `_refln` loop holds d
+  and |F|². A task, so the item is ticked or declined at handover.
+- **2026-12-03, from the issue triage: #1978, Layer 0 on a bank.** The
+  report abstains from the residual-peak census and the region list on a
+  bank, by design (`report/layer0.py`, `TOF_LAYER0_ABSTENTION`): `Region`
+  and `UnmatchedPeak` name their positions `two_theta*`, and
+  `match_tol_deg` (0.08) is far too tight in µs. Checked at `81eb1425f`. The
+  issue's option (a) builds the census in the fit's own abscissa; (b) waits
+  for the multi-bank fit (T-5). Either field shape for (a), new fields or a
+  renamed pair, changes `FitReport`, a stored format, so the choice is held
+  for the maintainer (the 2026-12-03 triage batch). It sits beside this WP's
+  `summary()` task, which removes the line pointing at regions a bank does
+  not have. *Ruled 2026-12-04:* "go" on option (a). The task below builds it.
+- **2026-12-03, from the issue triage: #1980, the basis a GSAS `ESD` record
+  implies.** `io/formats/gsas.py`, `_intensity_basis`, reads every `ESD` bank
+  as `counts` because "every obtainable `ESD` file is a data-acquisition
+  histogram". That is a reading chosen by what most files mean, which Rule 1
+  (DESIGN-RULES.md, last paragraph) refuses. The `STD` arm differs: its
+  layout cannot hold a density, so it stays. The two forms Rule 1 allows are
+  `None` (the caller declares the basis, as a bare `RALF` FXYE bank does
+  today) and `counts` kept with a warning naming both readings. A
+  non-magnetic reader's new case goes to the maintainer (`docs/rulings.md`
+  § Triggers, 2026-11-28), so the form is held for him in the 2026-12-03
+  triage batch. Only a flight-time bank changes a number. *Ruled 2026-12-04:*
+  the reader is a time-of-flight one, so Yue sent the call to Mike: "send this
+  to mike if it's ToF". His answer was posted on #1980 that day. The form is
+  Mike's, recorded there as "Ruled by Mike".
+- **2026-12-03, from the issue triage: #1981, the design record still fences
+  time-of-flight.** `docs/DESIGN.md` says "FPA/neutron/TOF fenced in v2"
+  (§ Scope discipline) and lists TOF under "What stays fenced" (the
+  2026-09-02 magnetic-fence entry). `docs/milestones/magnetic.md` says
+  "Neutron time-of-flight stays at v2+". What moved the gate is already
+  recorded in ROADMAP § v2+: decided 2026-09-24 (held until magnetic closes),
+  amended 2026-10-08 (T-1 cut as WP-1927) and 2026-11-11 (T-2/T-3, then T-5,
+  then T-6, each after the previous merge). The three sentences need a
+  pointer to those amendments, so that a reader of the design record does
+  not take the merged bank fit for a breach of the fence.
+- **2026-12-03, from the issue triage: #1982, Pawley and Le Bail on a bank.**
+  A bank refuses both by name, so a bank user has no structure-free route.
+  Where Pawley on a bank enters the rung order ruled 2026-11-11 (T-2/T-3,
+  then T-5, then T-6) amends that ruling, so it is held for the maintainer
+  (the 2026-12-03 triage batch). Not a task here: the answer names the rung
+  that owns it. *Ruled 2026-12-04:* "go" on option (a), a new rung after T-5.
+  ROADMAP § v2+ records the amended order.
 
 ## Non-goals
 
@@ -91,6 +149,21 @@ pull `alpha1` down.
       by name; the `neutron_tof` capabilities note read from a registry rather
       than written by hand; `PatternData.tof` through `TECHNIQUE_FIELDS` into
       `api-tof.md`.
+- [ ] A bank fit's reflection table and refinement CIF (#1985, Inherited
+      2026-12-03): one row per reflection in the bank's own terms, and
+      `result.plot()`'s default axis follows the result's abscissa. A test
+      runs each post-fit verb on a fitted bank.
+- [ ] The `ESD` basis (#1980, Inherited 2026-12-03), in the form Mike picks
+      (Yue's ruling of 2026-12-04). Reader output (`tests.reader_output`).
+- [ ] The design record's three TOF-fence sentences point at ROADMAP § v2+'s
+      amendments (#1981, Inherited 2026-12-03).
+- [ ] Layer 0 on a bank (#1978, Inherited 2026-12-03), built now (ruled
+      2026-12-04). The census and the region list run in the fit's own
+      abscissa. The matching tolerance is read in units of the local FWHM.
+      `FitReport` gains additive fields, so every saved report stays valid.
+      Acceptance from #1978: a two-phase synthetic bank whose minor phase's
+      strongest line is left out of the model is reported unmatched at its
+      flight time. Mike's to build, with the rest of the track.
 
 ## Acceptance
 
@@ -110,6 +183,14 @@ unit, and each other task is ticked or declined with its reason.
   WP-2318 (absorption on a bank).
 
 ## Handover log
+
+- **2026-12-04** — Three rulings from the 2026-12-03 triage batch. Yue
+  answered "go" on #1978's option (a): the census on a bank is built now, as
+  the Layer 0 task. He answered "go" on #1982's option (a): Pawley on a bank
+  is a new rung after T-5, recorded in ROADMAP § v2+. He sent #1980 to Mike,
+  since the reader is a time-of-flight one. That routing covers #1980 alone
+  (`docs/rulings.md` § Triggers). Mike (mustachefeeling) holds the track as
+  PRs off his fork, so the Layer 0 task is his to build. No task was started.
 
 - **2026-12-01** — created, from the bookkeeping after PR #1548 merged. No open
   WP owns these follow-ups: 1927 and 2032 are closed, 2318 is the absorption

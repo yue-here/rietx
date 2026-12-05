@@ -471,7 +471,7 @@
         <details class="notes">
           <summary>Notes from the picker ({payload.diagnostics.length})</summary>
           {#each payload.diagnostics as d, i (i)}
-            <p class="dg"><b>{d.level === "warning" || d.level === "error" ? "Warning." : "Note."}</b> {d.message}</p>
+            <p class="dg"><span class="lvl" data-level={d.level}>{d.level === "warning" || d.level === "error" ? "Warning." : "Note."}</span> {d.message}</p>
           {/each}
         </details>
       {/if}
@@ -588,7 +588,7 @@
     background: var(--bg);
     border-bottom: 1px solid var(--line);
     text-align: left;
-    font-weight: 500;
+    font-weight: 400;
     color: var(--muted);
     white-space: nowrap;
   }
@@ -676,9 +676,17 @@
     white-space: normal;
   }
 
-  .dg b {
-    font-weight: 500;
+  /* a note's level is a word in its level's ink, as History draws a code */
+  .dg .lvl {
     color: var(--fg);
+  }
+
+  .dg .lvl[data-level="warning"] {
+    color: var(--warn);
+  }
+
+  .dg .lvl[data-level="error"] {
+    color: var(--bad);
   }
 
   .why {
