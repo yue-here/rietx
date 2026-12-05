@@ -1130,11 +1130,14 @@ def _freeable(row) -> bool:
 
     A refinable row, or one whose binding reason is the caller's own hold,
     which a free lifts: the reasons ``ParameterRow.held_because`` reports
-    ahead of a hold all bind, and the origin fix's hold is the table's.
+    ahead of a hold all bind, and the origin fix's hold is the table's.  A
+    wavelength beside a free cell stays unfreeable under a hold too, since
+    ``set_vary`` declines it and keeps the hold.
     """
     return row.refinable or (
         row.held and row.body is None and not row.carried_by and not row.locked
-        and row.tie is None and not row.mode_fixed and row.origin_axis is None)
+        and row.tie is None and not row.mode_fixed and row.origin_axis is None
+        and not row.needs_held_cell)
 
 
 def _row_changes(parsed: ParsedDocument, rows: dict, models: dict, delta: Delta,

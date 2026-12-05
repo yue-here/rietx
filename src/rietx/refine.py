@@ -3872,9 +3872,22 @@ class Refinement:
                 and any(fnmatch.fnmatchcase(p, g) for g in globs
                         if not is_literal_path(g)))
             if lifted:
-                self._user_holds.difference_update(lifted)
                 table.set_held(lifted, False)
-        hits = table.set_vary(globs, vary)
+        try:
+            hits = table.set_vary(globs, vary)
+        except BaseException:
+            if lifted:
+                table.set_held(lifted, True)
+            raise
+        if lifted:
+            # the register moves only once the table has freed the row: a
+            # free the table declines (a wavelength beside a free cell, a DOF
+            # the origin fix takes back) or refuses (an unseeded distortion)
+            # keeps the caller's hold, never drops it with nothing freed
+            if kept := [p for p in lifted if p not in hits]:
+                table.set_held(kept, True)
+                lifted = [p for p in lifted if p in hits]
+            self._user_holds.difference_update(lifted)
         held: list[str] = []
         if not vary and declare:
             # every row the request can claim, whether or not its flag moved:

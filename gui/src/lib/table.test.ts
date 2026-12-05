@@ -169,6 +169,20 @@ describe("the filter is the selection", () => {
     });
   });
 
+  it("leaves a held row out of the free count, because a glob free skips it", () => {
+    // a bulk Fix holds what it matches (WP-2335); the bulk Free's glob then
+    // skips those rows, so promising them would promise what does not move
+    const rows = [
+      row("phases.0.cell.a", { held: true }),
+      row("phases.0.cell.c"),
+    ];
+    expect(selection(rows, "phases.*.cell.*")).toMatchObject({
+      freeable: 2,
+      toFree: 1,
+      toFix: 0,
+    });
+  });
+
   it("counts a mode-fixed row as freeable, because set_vary does free it", () => {
     const rows = [row("phases.0.atoms.0.biso", { mode_fixed: true })];
     expect(selection(rows, "*biso*")).toMatchObject({ freeable: 1, toFree: 1 });

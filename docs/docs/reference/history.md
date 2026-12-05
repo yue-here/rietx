@@ -98,7 +98,7 @@ The other fields of `NodeAction` are the arguments of the operation, and the kin
 | `NodeAction.variables` | `dict[str, Parameter]` | `set_variable` | the variables declared, by bare name (`B`, without `vars.`) |
 | `NodeAction.removed_variables` | `list[str]` | `set_variable` | the names removed |
 | `NodeAction.held` | `list[str]` | `set_hold`, `set_vary` | the paths held |
-| `NodeAction.unheld` | `list[str]` | `set_hold`, `set_vary` | the paths released |
+| `NodeAction.unheld` | `list[str]` | `set_hold`, `set_vary` | the paths released; on a `set_vary` node it also names a fix the package made, which held nothing |
 
 Each defaults to empty.
 `set_vary`, `hold` and `unhold` record the paths their globs matched rather than the globs you typed.

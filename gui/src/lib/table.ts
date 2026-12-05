@@ -248,8 +248,11 @@ export function matches(rows: readonly ParamRow[], glob: string): ParamRow[] {
  *
  * `freeable` excludes locked and tied rows because `set_vary` never matches
  * them however broad the glob — showing "free 214" and having 41 move is how a
- * preview loses its meaning. `mode_fixed` rows *are* counted: they can be freed
- * and are dropped again when a stage runs, which is a different fact. */
+ * preview loses its meaning. A held row is left out of `toFree` for the same
+ * reason: a glob `set_vary(..., True)` skips the caller's holds (WP-2335), so
+ * after a bulk Fix, which holds, the rows come back one at a time by name.
+ * `mode_fixed` rows *are* counted: they can be freed and are dropped again
+ * when a stage runs, which is a different fact. */
 export function selection(rows: readonly ParamRow[], glob: string) {
   const hit = matches(rows, glob);
   const freeable = hit.filter((row) => !row.locked && !row.tie);
@@ -257,7 +260,7 @@ export function selection(rows: readonly ParamRow[], glob: string) {
     glob,
     matched: hit.length,
     freeable: freeable.length,
-    toFree: freeable.filter((row) => !row.vary).length,
+    toFree: freeable.filter((row) => !row.vary && !row.held).length,
     toFix: freeable.filter((row) => row.vary).length,
   };
 }

@@ -111,6 +111,34 @@ def test_a_wavelength_is_held_by_the_cell_and_says_so():
     assert not row.needs_held_cell and row.refinable and row.held_because == ""
 
 
+def test_a_literal_free_the_table_declines_keeps_the_hold():
+    """``set_vary(path, True)`` lifts a hold only where the row is freed.
+
+    Beside a free cell the table declines a wavelength, so lifting the hold
+    first would leave the row fixed, the hold gone and nothing recorded
+    (WP-2335's review).
+    """
+    import warnings
+
+    import rietx as rx
+
+    WL = "instrument.source.lines.0.wavelength"
+    st = rx.Structure(phases=[rx.Phase(
+        name="LaB6", space_group="P m -3 m",
+        cell=rx.Cell.cubic(4.15689, vary=True),
+        atoms=[rx.Atom(label="La", species="La", x=rx.Parameter(value=0.0),
+                       y=rx.Parameter(value=0.0), z=rx.Parameter(value=0.0))])])
+    ref = rx.Refinement(st, rx.Instrument.debye_scherrer(wavelength=1.5406),
+                        history=False)
+    ref.hold(WL)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        assert WL not in ref.set_vary(WL, True)
+    row = next(r for r in ref.parameters() if r.path == WL)
+    assert row.held and not row.vary
+    assert WL in ref._user_holds
+
+
 def test_tie_spec_describes_its_right_hand_side():
     tie = TieSpec(terms=[("phases.0.atoms.1.dof.0", 1.0)], const=0.1993)
     assert tie.sources == ["phases.0.atoms.1.dof.0"]
