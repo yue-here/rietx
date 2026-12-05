@@ -2,9 +2,10 @@
  * The Console's lines, each knowing its kind (WP-2212).
  *
  * The prototype's Console is the session as a script: a call the window ran
- * behind a `>>>` prompt, what came back muted under it, comments faint. A
- * plain string cannot say which it is, so every writer hands `say` its kind
- * and the panel draws by it. Copy and the script export read the call lines.
+ * behind a `>>>` prompt, what came back muted under it, comments in the code's
+ * comment colour. A plain string cannot say which it is, so every writer hands
+ * `say` its kind and the panel draws by it. Copy and the script export read
+ * the call lines.
  *
  * The kinds:
  *

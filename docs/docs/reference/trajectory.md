@@ -7,7 +7,7 @@ It is GSAS-II's fit to the sequential table: the equation is fitted after the se
 
 `expression` is text in the [expression grammar](expressions.md) for the value of `path` at each pattern.
 Its free names are the keys of `variables`, each an `rx.Parameter` whose `value` is the start, `vary` whether it is fitted and `min` and `max` its bounds, and the coordinates.
-`coordinates=` takes the `rx.CoordinateTable` that `refine_multi` takes, one row per pattern of the series.
+`coordinates=` takes the `rx.CoordinateTable` that `refine_joint` takes, one row per pattern of the series.
 Without it the series axis, `SeriesResult.x`, is the one coordinate, and the expression calls it `x`.
 `path` is any name `SeriesResult.resolve_trajectory` takes, `qpa.<phase>` included.
 A step path (`SeriesResult.relative_paths`) is refused, since its values are displacements from where each fit began, and so is an angle path (`SeriesResult.angle_paths`), whose values wrap at a turn.

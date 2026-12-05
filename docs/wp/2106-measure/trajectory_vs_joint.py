@@ -11,7 +11,7 @@ Each seed is fitted three ways, from the guides' starting model and plan:
 
 * a chain, ``refine_sequential(direction="both")``, then
   ``fit_trajectory`` of a0 + k·(T − 600) to each chain's cell-edge trajectory;
-* ``refine_multi`` with the same equation as a ``ParametricEquation`` of basis
+* ``refine_joint`` with the same equation as a ``ParametricEquation`` of basis
   ``expression``, so the coefficients are the same two numbers.
 
 Nothing is shared across patterns in either but the coefficients.  The report
@@ -48,7 +48,7 @@ def one_seed(base: int, coords: rx.CoordinateTable) -> dict:
                                   x=TEMPERATURES, x_label="T (K)", direction="both")
     equation = rx.ParametricEquation(name="a", target=PATH, basis="expression",
                                      expression=EXPRESSION)
-    joint = rx.refine_multi(patterns, starting_model()[0],
+    joint = rx.refine_joint(patterns, starting_model()[0],
                             [starting_model()[1] for _ in patterns],
                             plan="mccusker_default", coordinates=coords,
                             parametric=[equation], variables=_start())

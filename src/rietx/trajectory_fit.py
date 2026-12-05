@@ -11,7 +11,7 @@ that fit, over an equation written in the grammar of
 **It is a fit to a trajectory, and the result says so.**  Each point's esd is
 conditional on the rest of its own pattern's fit, and a chain's values depend
 on the direction it walked (root CLAUDE.md § Series), so the result names the
-chain it read.  A joint fit, :func:`rietx.refine_multi` with a
+chain it read.  A joint fit, :func:`rietx.refine_joint` with a
 ``ParametricEquation``, fits the same equation to the patterns themselves and
 is the stronger form (``guides/equation.md``).
 
@@ -70,7 +70,7 @@ def fit_trajectory(series: SeriesResult, path: str, expression: str,
     ``variables``, each an :class:`~rietx.schemas.common.Parameter` whose
     ``value`` is the start, ``vary`` whether it is fitted, and ``min``/``max``
     its bounds, and the columns of ``coordinates``.  The table is the one
-    :func:`rietx.refine_multi` takes: one row per pattern of the series, in
+    :func:`rietx.refine_joint` takes: one row per pattern of the series, in
     the order passed.  Without it the series axis is the one coordinate, named
     ``x`` (:attr:`SeriesResult.x`, the given coordinate or the pattern index).
 

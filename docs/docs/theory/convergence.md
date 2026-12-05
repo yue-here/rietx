@@ -35,11 +35,11 @@ reports how far it was still moving in esd units, and the same stage starved to
 one iteration measures $\approx 14$. The value is withheld wherever it cannot
 be measured: with no accepted step, no esds, or an evaluate-only replay.
 
-A joint multi-histogram fit has the same quantity over its joint $\theta$. Each
+A joint fit has the same quantity over its joint $\theta$. Each
 column has one shift, the joint solve's last accepted step. It has one esd,
-from the covariance of the weighted stacked residual. The histogram weights
+from the covariance of the weighted stacked residual. The pattern weights
 enter both, so they change the number and leave the criterion as it is. A
-shared column appears in every histogram's table with the same ratio, because
+shared column appears in every pattern's table with the same ratio, because
 each table decodes it affinely.
 
 ## The stop on the last stage
