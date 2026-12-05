@@ -133,9 +133,12 @@ faster at 8 workers on darwin/arm64.
 Whether a call splits cannot change its output, so the threshold is a speed
 setting and never a numerical one.
 
-The scatter is the exception and stays single-threaded: its rows write into
+The scatter is the exception and is never split by rows: its rows write into
 overlapping windows, so splitting it by rows is a data race, and the order the
-additions arrive in is the whole of its bit-identity claim.
+additions arrive in is the whole of its bit-identity claim.  Many columns over
+one plane split by *column* instead (:func:`accumulate_columns`, WP-2314).
+Each column has its own output and runs whole inside one task, so its
+additions arrive in the one-column order and the split moves no bit.
 """
 
 from __future__ import annotations
@@ -193,7 +196,11 @@ MAX_TERMS = 4
 #: Measured on darwin/arm64 inside the trigger, nac and cpd-1a fits (WP-1940);
 #: the bases carry three to five partials beside Ω, hence ~2.4× the forward.
 _NS_PER_ELEMENT = {"omega_sym": 1.8, "omega_fcj": 2.7,
-                   "bases_sym": 5.5, "bases_fcj": 6.5}
+                   "bases_sym": 5.5, "bases_fcj": 6.5,
+                   # one window point of one row for one column of the
+                   # one-term scatter: 4.5 ms for 101 columns of 238 201
+                   # points each, bigcell-structural's site block (WP-2314)
+                   "accum": 0.19}
 
 #: A call splits across the pool once its estimated serial time reaches this.
 #: Splitting lost under 80 µs and won over it on every kernel (the pool's
@@ -492,6 +499,39 @@ def accumulate(n_points: int, parts) -> np.ndarray | None:
         k["accum"](y, _c(lay.i0, np.int64), _c(lay.i1, np.int64),
                    coefs[0], planes[0], coefs[1], planes[1],
                    coefs[2], planes[2], coefs[3], planes[3], len(terms))
+    return y
+
+
+def accumulate_columns(n_points: int, lay, plane: np.ndarray,
+                       coefs: np.ndarray) -> np.ndarray | None:
+    """K one-term scatters over one plane, one per row of ``coefs`` (K, rows).
+
+    Row n of the (K, n_points) answer is :func:`accumulate` of the single part
+    ``(lay, [(coefs[n], plane)])``, to the bit, and zeros where ``coefs[n]``
+    has no nonzero entry, as a caller omitting that term gets.  Columns are
+    disjoint outputs, so a call whose estimated work pays for the pool
+    (:data:`_NS_PER_ELEMENT`'s ``"accum"``, :data:`_THREAD_MIN_NS`) splits
+    them across it, each column whole inside one task.  The per-point order
+    of the additions is then the one-column order, whatever the split.
+    """
+    k = _kernels()
+    if k is None:
+        return None
+    coefs = _c(coefs)
+    y = np.zeros((coefs.shape[0], n_points))
+    if not len(lay.i0):
+        return y
+    live = np.flatnonzero(np.any(coefs != 0.0, axis=1))
+    i0, i1, plane = _c(lay.i0, np.int64), _c(lay.i1, np.int64), _c(plane)
+    fn = k["accum"]
+
+    def run(lo: int, hi: int) -> None:
+        for n in live[lo:hi]:
+            fn(y[n], i0, i1, coefs[n], plane, _EMPTY_1D, _EMPTY_2D,
+               _EMPTY_1D, _EMPTY_2D, _EMPTY_1D, _EMPTY_2D, 1)
+
+    work = float((i1 - i0).sum()) * len(live) * _NS_PER_ELEMENT["accum"]
+    _spread(run, len(live), len(live) > 1 and work >= _THREAD_MIN_NS)
     return y
 
 

@@ -55,6 +55,7 @@ from ..crystallography.spherical_harmonics import reflection_directions
 from ..crystallography.stephens import S_NAMES
 from ..model import rows as row_layout
 from ..model.forward import PHASE_SUPPORT_SIGMA, CompiledModel, DerivativeBases
+from ..model.forward import accumulate_columns as _accumulate_columns
 from ..model.forward import accumulate_planes as _accumulate
 from ..model.origin import origin_partials
 from ..model.restraints import restraint_partials
@@ -1848,8 +1849,11 @@ def _site_columns(model: CompiledModel, bases: DerivativeBases,
     multiplies in the same order it met alone
     (:meth:`CompiledModel._f2_derivative_chain`), the same gather and the
     same accumulation onto the pattern, so every column is bit-identical to
-    the one-column build.  A ``None`` entry is a column with no nonzero
-    weight and comes back as zeros.
+    the one-column build.  The accumulation takes every column in one call,
+    which the compiled tier spreads across its pool by column
+    (:func:`~rietx.model.forward.accumulate_columns`), each column still
+    its own one-column scatter.  A ``None`` entry is a column with no
+    nonzero weight and comes back as zeros.
     """
     live = [k for k, df2 in enumerate(df2s) if df2 is not None]
     out = [np.zeros(model.n_points) for _ in df2s]
@@ -1863,10 +1867,10 @@ def _site_columns(model: CompiledModel, bases: DerivativeBases,
     for il in range(len(lay.line_ptr) - 1):
         a, b = int(lay.line_ptr[il]), int(lay.line_ptr[il + 1])
         gathered[a:b] = dint[il][lay.k[a:b]]
+    coefs = np.where(pp.finite[None, :], gathered.T, 0.0)
+    cols = _accumulate_columns(model.n_points, lay, pp.omega, coefs)
     for n, k in enumerate(live):
-        coef = np.where(pp.finite, gathered[:, n], 0.0)
-        terms = [(coef, pp.omega)] if np.any(coef != 0.0) else []
-        out[k] = _accumulate(model.n_points, [(lay, terms)])
+        out[k] = cols[n]
     return out
 
 
