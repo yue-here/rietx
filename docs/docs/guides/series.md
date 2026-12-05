@@ -6,7 +6,7 @@ Read `SeriesResult.diagnostics` and `SeriesResult.code_counts`, then read each p
 
 Each pattern gets its own refinement, and each fit starts from the answer of the pattern before it.
 The `series_sample_refine` plan refines each pattern's scale, background, lattice parameters and specimen broadening.
-It holds the zero shift, the profile terms and every other instrument parameter at the values you pass in, on every pattern.
+It holds the zero shift, the profile terms and every other instrument parameter but the background at the values you pass in, on every pattern.
 This is the route for a specimen that stays in one position on an unchanged instrument, such as a temperature ramp.
 
 ## Calibrate the instrument

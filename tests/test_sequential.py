@@ -703,9 +703,14 @@ def test_the_preset_passed_as_a_declaration_names_plan(thermal_patterns, call):
     preset bundles declarations, so its name is handed to ``declare=``.
     Both calls refuse before any fit and name the argument it belongs to."""
     structure, instrument = _start_models()
-    fit = rx.refine_sequential if call == "sequential" else rx.refine_joint
+    # each call's own argument shape, so the refusal is the declaration's
+    # and not a side effect of a wrong instrument argument
+    if call == "sequential":
+        fit, instruments = rx.refine_sequential, instrument
+    else:
+        fit, instruments = rx.refine_joint, [instrument, instrument]
     with pytest.raises(TypeError, match=r"plan='series_sample_refine'"):
-        fit(thermal_patterns[:2], structure, instrument,
+        fit(thermal_patterns[:2], structure, instruments,
             declare="series_sample_refine")
 
 

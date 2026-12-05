@@ -1185,7 +1185,8 @@ PLAN_INFO: dict[str, PlanInfo] = {
         description=(
             "The typical temperature series. The instrument stays where its "
             "calibration put it on every pattern: the zero shift, the five "
-            "profile terms, the specimen displacement and the axial ratio. "
+            "profile terms, the specimen displacement, the axial ratios and the "
+            "emission-line weights. "
             "Each pattern refines its scale and background, then its lattice "
             "parameters, then the specimen's own broadening (size and strain, "
             "isotropic or Stephens-anisotropic)."),

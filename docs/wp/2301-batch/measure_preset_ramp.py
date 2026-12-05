@@ -11,7 +11,7 @@ instrument from the tutorial's own ``.prm``.  Two chains:
 
 - ``preset``: all 17 frames under ``plan="series_sample_refine"``.
 - ``preset_short``: the four frames from 99 to 134 K, started cold from the
-  CIF at 99 K, the chain ``tests/test_sequential_acceptance.py`` runs.  Series
+  CIF at 99 K, the chain ``tests/test_series_preset_ramp.py`` runs.  Series
   rule 3 says it gives the same values as the long chain's frames.
 
 What is independent of rietx (``tests/data/README.md``, Suchomel et al.
