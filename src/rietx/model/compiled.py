@@ -198,8 +198,9 @@ MAX_TERMS = 4
 _NS_PER_ELEMENT = {"omega_sym": 1.8, "omega_fcj": 2.7,
                    "bases_sym": 5.5, "bases_fcj": 6.5,
                    # one window point of one row for one column of the
-                   # one-term scatter: 4.5 ms for 101 columns of 238 201
-                   # points each, bigcell-structural's site block (WP-2314)
+                   # one-term scatter: 4.5 ms serial for 101 columns of
+                   # 238 201 points each, bigcell-structural's site block,
+                   # darwin/arm64 (WP-2314)
                    "accum": 0.19}
 
 #: A call splits across the pool once its estimated serial time reaches this.

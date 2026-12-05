@@ -1856,7 +1856,7 @@ def _site_columns(model: CompiledModel, bases: DerivativeBases,
     nonzero weight and comes back as zeros.
     """
     live = [k for k, df2 in enumerate(df2s) if df2 is not None]
-    out = [np.zeros(model.n_points) for _ in df2s]
+    out = [np.zeros(model.n_points) if df2 is None else None for df2 in df2s]
     if not live:
         return out
     block = np.stack([df2s[k] for k in live], axis=1)
