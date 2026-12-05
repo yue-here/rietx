@@ -160,6 +160,16 @@ hold); WP-1441 (`constrain`).
 
 ## Handover log
 
+- **2026-12-05** — The release note this close owed is staged (close-only bundle, PR #2039).
+  PR #2032 merged at `d576dc90e` with no fragment, so the 1.14.0 notes said nothing of the
+  break. `docs/releases/unreleased/2032.code-to-check.md` gives a joint-fit caller the
+  migration: `sharing=SharingMap(per_histogram=, shared=)` becomes
+  `declare=rx.Declaration(per_pattern=, shared=)`, `parametric=` moves into the same object,
+  and each old name raises naming its replacement. It also says a glob is now checked before
+  the fit, where `SharingMap` let an unknown path pass. `2032.new.md` announces the series
+  call's `held` kind. `python -m tests.release_notes --check` places both. The status stays
+  ✅, and nothing is next.
+
 - **2026-12-05** — built and closed (a ghostshift runner, PR #2032). A caller now writes
   one `rx.Declaration` to say, by glob, which parameters each pattern refines, which the
   patterns share, which are held at the caller's values, and which an equation computes. The
