@@ -1,6 +1,6 @@
 # WP-2314 — a structural Jacobian costs one structure factor, not one per column
 
-Milestone: unscheduled · Status: 🔄 2026-12-05 — angles 1-7 landed (7, the phase factor by axis, in PR #2033: the bench fit 1.04-1.33× faster, goldens re-pinned at rounding level); the rigid-body columns open
+Milestone: unscheduled · Status: 🔄 2026-12-05 — claimed by ghostshift runner (the site columns' accumulation in one call); angles 1-7 landed; the rigid-body columns open
 Track: A large cell
 Depends on: 2317 soft (its `bigcell-structural` case and ruling R0); 1945 soft (its open task on batched Biso columns, see Context)
 Priority: P2 2026-11-27 — the maintainer's large-cell track, ruled to proceed whatever the user's case shows (cells this size are met in the wild); a 40-atom structural fit spends most of its time rebuilding one structure factor per column, and the user's Rietveld stages take ~25 min each
