@@ -58,6 +58,23 @@ series-level bundle of declarations) follows from WP-2300's vocabulary ruling. T
 `lab_sample_refine` is the nearest preset. Its `PLAN_INFO` title says lab, and on a capillary
 it frees no setup path because displacement is locked there (WP-2081 § The crux).
 
+**Settled by Claude under DESIGN Rule 5 (convention) and the series call as built: the preset
+is a `PLAN_PRESETS` entry** (2026-12-05). `plan="series_sample_refine"`, with its `PLAN_INFO`
+row, beside `lab_sample_refine`. Three grounds. (1) Every named preset a user picks by name in
+rietx is a `plan=` string resolved by `PLAN_PRESETS`. The nine reach `capabilities()`, the
+`plans:` help arm, the manual's generated plan page and the GUI's plan picker from that one
+registry, and no named bundle of declarations exists to copy. (2) In the series call
+`Declaration.per_pattern` changes nothing (`declaration.py`): what each pattern refines is the
+plan's. A declaration bundle alone could not free the specimen widths, so the route would need
+a second name for its plan. (3) A path no stage frees keeps the caller's value on every pattern
+and rung: the warm rung collapses the plan's own globs, the cold rung starts from the caller's
+models, and series rule 6 lets no retry change what is free. The preset therefore holds the
+instrument as rule 4 asks without a hold. The name the maintainer gave follows
+`lab_sample_refine`'s pattern. *Alternative:* a bundle of declarations
+(`Declaration(held=[instrument setup paths])`) passed beside `plan="lab_sample_refine"`. It
+needs a new public name for the bundle, and it frees displacement, Biso and roughness, which
+the hold would then block with `HOLD_BLOCKED_PLAN` on every pattern.
+
 **Practice** (`docs/practice.md` § Sequential refinement, "Parameters the setup fixes" and
 "How a person works a series"). Every program surveyed keeps a fixed parameter fixed across a
 series, and "refine on the first pattern, then freeze" is a manual step in each (inferred).
@@ -93,17 +110,21 @@ gui-overhaul).
 ## Tasks
 
 - [x] The maintainer's name for the preset, recorded here with his words.
-- [ ] The preset, bundling WP-2300's declarations: the instrument's setup paths fixed, the
+- [x] The preset, bundling WP-2300's declarations: the instrument's setup paths fixed, the
       scale, cell, background and sample widths per pattern. Its `help.py` entry and audit row.
-- [ ] One route: the guide `examples/guides/series.py` and the manual's `guides/series.md`
+- [x] One route: the guide `examples/guides/series.py` and the manual's `guides/series.md`
       move to it, and the skill's `references/series.md` names the preset.
-- [ ] The Switching page: from GSAS-II's, TOPAS's and FullProf's sequential modes to a first
+- [x] The Switching page: from GSAS-II's, TOPAS's and FullProf's sequential modes to a first
       series, written with WP-2300's vocabulary; `switching/index.md` links it; the gsas2
       page's sequential section points to it rather than repeating it.
-- [ ] Tests (the preset's route on the synthetic LaB₆ ramp; the CuCr₂O₄ ramp's closure
+- [x] Tests (the preset's route on the synthetic LaB₆ ramp; the CuCr₂O₄ ramp's closure
       between 111 and 135 K, the milestone's real-ramp row) + obs/calc/diff PNGs to
       `tests/output/`.
-- [ ] Skill: the routing row for the typical temperature series names the preset.
+- [x] Skill: the routing row for the typical temperature series names the preset. *Settled
+      (2026-12-05) under the placement rule (`CONTRIBUTING.md` § The agent skill, WP-1338):
+      the §9b row already routes the shape to `references/series.md`, whose opening call
+      names the preset. The body had 3 B of its budget left (`tests/skill_caps.py`), so no
+      body line names it.*
 
 ## Acceptance
 

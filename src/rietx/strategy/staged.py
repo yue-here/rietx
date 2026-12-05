@@ -888,7 +888,12 @@ class RefinementPlan:
         A preset the caller chooses, never a default: whether the setup
         held still through the experiment is a fact outside the pattern
         (series rule 4).  The esds it reports are conditional on the held
-        instrument, as every fit's are on what it holds."""
+        instrument, as every fit's are on what it holds.
+
+        Its likeliest misuse is ``declare="series_sample_refine"``, since
+        series rule 4 calls a preset a bundle of declarations: the series and
+        joint calls refuse it and name ``plan=``.  An uncalibrated instrument
+        passed in is held all the same, so calibrate first."""
         return cls(stages=[
             Stage("scale_bkg", ["phases.*.scale", "instrument.background.*"]),
             Stage("cell", ["phases.*.cell.*"]),
