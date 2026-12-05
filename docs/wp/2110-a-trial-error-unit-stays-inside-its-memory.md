@@ -1,9 +1,8 @@
 # WP-2110 — A trial_error unit stays inside its memory under a raised budget
 
-Milestone: unscheduled · Status: 🔄 2026-11-16 — every task done in PR #1586; `MAX_SEEN` = 4 000 000 was approved at tier 3 on 2026-11-17 (the audit row's `approved` date)
+Milestone: unscheduled · Status: ✅ 2026-12-05 — merged in PR #1586 (`2c44e57e7`): a trial_error unit stops at `MAX_SEEN` = 4 000 000 held solutions, approved at tier 3 on 2026-11-17
 Track: A long run is not one fit
 Depends on: —
-Priority: P2 2026-11-05 — a run killed for memory returns nothing, and the skill's own advice for a unit cut by time (raise `budget_seconds`) is the route to it; the default 30 s slice cuts it short since #1244, which is why it is not P1
 
 ## Goal
 
@@ -184,6 +183,33 @@ on …"), and returns every candidate it had already built.
 
 ## Handover log
 
+- **2026-12-05** — PR #1586 merged as `2c44e57e7`, and the WP is closed.
+  This entry was written by the maintainer's side (ghostshift runner) in a
+  docs-only PR.
+  - *Decisions.* Yue approved `MAX_SEEN` = 4 000 000 at tier 3 on
+    2026-11-17, and the audit row carries that date. On the same day Claude
+    settled 1586-b, the question whether `found` gets a cap of its own.
+    `found` gets no cap in this WP. Settled by Claude under the measurement:
+    the measured problem in bethanechol's manual mode is time, since memory
+    peaked at 0.7 GB there, and time budgets are #1374's work. The
+    alternative was a `MAX_FOUND` cap now, by analogy with dichotomy's
+    `MAX_HARVEST`.
+  - *Checked in review.* Round 1 (2026-11-29, at `ba06ccea9`) read the code
+    and found one docs item: the PR's note in WP-1924's `### Inherited`
+    belongs to the maintainer's side. Mike dropped it, and round 2 (at
+    `03653eaf0`) found the code identical to round 1's. On the merged tree
+    (main `e40199d9f`, macOS arm64, Python 3.12, `[dev]` without jax): the
+    full `-m slow` suite gave 991 passed, 25 skipped, 18 xfailed, 1 xpassed,
+    0 failed. On main `131608eac` the fast suite gave 16 890 passed, 0
+    failed, and `test_acceptance_indexing.py` with its slow rows passed.
+    `tests.reader_output` exited 0.
+  - *Moved.* The time-share note (the in-loop dedup reads no budget; 617 s
+    on a 600 s budget on bethanechol set F) is copied into WP-1924's
+    `### Inherited`, which owns the time share.
+  - *Next, outside this WP.* Mike's follow-up PR puts the centrings a unit
+    reached in `stats`, so a capped unit says which centrings it never
+    searched. The PR did not link issue #1376, so the maintainer's side
+    closes it by hand with a comment naming PR #1586.
 - **2026-11-16** — A trial_error unit's memory now has a ceiling. The profile
   found what grows: the set of solutions the unit has already scored, about
   0.4 KB an entry and never pruned, while the candidates it keeps stay in the
