@@ -1,8 +1,7 @@
 # WP-2301 — The typical temperature series: one route, a preset, and a Switching page
 
-Milestone: series · Status: 🔄 2026-12-05 — preset, route, Switching page and tests landed (PR #2036); the held-value score statistic awaits the maintainer
+Milestone: series · Status: ✅ 2026-12-05 — preset, route, Switching page and tests landed (PR #2036); the held-value statistic moved to WP-2336 (the maintainer, 2026-12-05)
 Depends on: 2300 (the declaration a preset bundles)
-Priority: P3 2026-12-04 — a feature the series milestone was opened for (P2), down a rung: WP-2300's declaration is built (PR #2032); the name was ruled 2026-12-05
 
 ## Goal
 
@@ -88,20 +87,6 @@ Its row is `caller` while no default path selects it.
 WP-2015 (the declared geometry picks the single-fit plan); WP-1317 (the series view, in
 gui-overhaul).
 
-### Inherited
-
-- **2026-12-04, from WP-2300's close: the declaration exists, and a held value's own error
-  has no row (issue #1556 § 5).** `rx.Declaration(held=[...])` on `refine_sequential` holds
-  a path on every pattern and rung at the value the models carry, and
-  `SeriesEntry.held_values` records it (PR #2032). The preset this WP builds is the first
-  default-free route that holds the instrument across a series, so it is where the held
-  value's error reaches users. The reporter's synthetic LaB₆ ramp (7 patterns × 150
-  replicates, not rerun) put each cell esd about 2.4× too small and a series mean's about
-  5.5× too small with zero and profile held. Their candidate is a per-pattern score
-  statistic for each held parameter, a field with no threshold, which series rule 5 admits.
-  Nobody has ruled on it. Decide it with the preset's record, as a new output under DESIGN
-  Rule 4.
-
 ## Non-goals
 
 - Changing the series default (ruled to stay, 2026-11-16).
@@ -142,6 +127,30 @@ gui-overhaul).
 - Suchomel, M. R. et al. (2012), the CuCr₂O₄ ramp's reference (`tests/data/README.md`).
 
 ## Handover log
+
+### 2026-12-05 (2nd session) — closed: the held-value statistic has its own WP
+
+The last open call is placed, so the WP closes on PR #2036. The maintainer answered the
+question of a per-pattern score statistic for each held parameter (issue #1556 § 5) on
+2026-12-05 with "own WP on held parameter". WP-2336 now carries it: how many esds each
+pattern's data would push a held value if it were freed, from one extra Jacobian column, with
+no threshold. It is a new result field, and its name is the maintainer's to give when it is
+built. Until then the guide's sentence on conditional esds is what a user reads.
+
+*Done.* The ruling recorded here with his words. WP-2336 filed with the brief from the entry
+below in its Context, citing #1556. The `### Inherited` entry from WP-2300's close (#1556 § 5)
+is consumed: its facts moved to WP-2336's Context, so the section is deleted. `Priority:`
+deleted. The series record's WP table gains WP-2336's row. The narrative moved to the
+v1.14 record (§ How v1.14 is getting here), and the preset's release note is staged as
+`docs/releases/unreleased/2036.new.md`, which the first session had not written.
+
+*Settled by Claude* (fold-first rule, `docs/wp/TEMPLATE.md`). A new WP, not a fold: no open WP
+owns the statistic (WP-2300, WP-1050 and WP-1325, which hold the declaration and the score
+machinery, are closed), and the ruling says "own WP". WP-2336 is rated P3: a report beside an
+esd the docs already call conditional, with refining the parameter as the workaround.
+Alternative: P2, as a feature the series milestone was opened for.
+
+*Next:* none here. WP-2336 is the successor.
 
 - **2026-12-05** — the preset, the route, the Switching page and the tests landed (a
   ghostshift runner, PR #2036). A user with a calibrated instrument now runs a temperature
