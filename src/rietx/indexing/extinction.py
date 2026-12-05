@@ -1297,7 +1297,7 @@ def determine_extinction_symbol(data: PatternData, candidate: CellCandidate,
 
     # A failure *here* is about the cell, the instrument or the data — every
     # class would inherit it — so it comes back as a failed screen with a reason
-    # rather than as a traceback, the same way ``validate_by_lebail`` reports a
+    # rather than as a traceback, the same way ``validate_by_pawley`` reports a
     # candidate the physics refuses.
     which = "reference"
     try:
@@ -1335,7 +1335,7 @@ def determine_extinction_symbol(data: PatternData, candidate: CellCandidate,
             where=[f"{candidate.system} {candidate.centring}, cell "
                    f"{tuple(round(v, 4) for v in candidate.cell)}"],
             suggestion=("Validate the cell first with index_pattern's "
-                        "validate_by_lebail, and check that the wavelength is "
+                        "validate_by_pawley, and check that the wavelength is "
                         "not on an absorption edge."))]
         return screen
 

@@ -383,6 +383,61 @@ def _scattering_factor(stol, sites, j):
     return xp.full_like(stol, float(sites.b_coh[j]))
 
 
+def _hkl_axes(hkl) -> tuple[tuple[np.ndarray, np.ndarray], ...]:
+    """Each axis's distinct indices and the map back, for :func:`_image_phase`.
+
+    Three ``(values, inverse)`` pairs, one per column of ``hkl``, so that
+    ``values[inverse]`` is the column.  A function of the reflection list
+    alone, so it is built host-side from the numpy ``hkl``, never a traced
+    one; each structure-factor call builds it once, an O(N) pass.  An
+    integer column whose range is no wider than the list takes every integer
+    from its least to its greatest index, an offset away from its rows, with
+    no sort; any other takes ``np.unique``, so a table never holds more
+    entries than there are reflections.  The two give each index the same
+    value, so the phase does not depend on which ran.
+    """
+    h = np.asarray(hkl, dtype=np.float64)
+    axes = []
+    for c in range(3):
+        col = h[:, c]
+        if len(col):
+            lo = np.floor(col.min())
+            offset = col - lo
+            if (offset.max() < len(col)
+                    and np.array_equal(offset, np.rint(offset))):
+                axes.append((lo + np.arange(int(offset.max()) + 1, dtype=np.float64),
+                             offset.astype(np.intp)))
+                continue
+        axes.append(np.unique(col, return_inverse=True))
+    return tuple(axes)
+
+
+def _image_phase(positions, axes):
+    """exp(2πi h·x) for every image in ``positions`` (..., 3), shape (..., N).
+
+    The phase factor separates by axis, exp(2πi h·x) = exp(2πi h x)·
+    exp(2πi k y)·exp(2πi l z), so each one-axis factor is tabulated over that
+    axis's distinct indices (``axes``, :func:`_hkl_axes`) and gathered onto
+    the reflections.  A powder pattern's N reflections take a few tens of
+    distinct values per axis, so this takes a few tens of exponentials per
+    image where the direct form takes N, and costs three gathers and two
+    complex products per element in their place.  The product of three
+    factors and the exponential of the summed argument agree to rounding,
+    which includes the direct form's own rounding of an argument
+    |2πh·x| ~ 10² rad (WP-2314 angle 7; ``tests/test_site_block.py`` holds
+    the two within 1e-13 an image).  The factors multiply in axis order, so a one-site call and a
+    block of sites return the same bits.
+    """
+    xp = get_backend()
+    out = None
+    for c, (values, inverse) in enumerate(axes):
+        table = xp.exp(2.0j * xp.pi * (positions[..., c:c + 1]
+                                       * xp.asarray(values, dtype=np.float64)))
+        factor = table[..., inverse]
+        out = factor if out is None else out * factor
+    return out
+
+
 def _orbit_terms(hkl, stol, sites, xyz, occ, biso, uaniso, astar, j):
     """Per-atom pieces of F: ``(amp_a, amp_b, phase (m,N), dw (m,N) | None)``.
 
@@ -410,7 +465,7 @@ def _orbit_terms(hkl, stol, sites, xyz, occ, biso, uaniso, astar, j):
     # constants must not meet a traced value through a python operator at all
     # (see backend/api.py's module docstring)
     positions = xp.matmul(rot, xyz[j]) + xp.asarray(tran, dtype=np.float64)  # (m, 3)
-    phase = xp.exp(2.0j * xp.pi * (positions @ hkl.T))  # (m, N)
+    phase = _image_phase(positions, _hkl_axes(hkl))  # (m, N)
     fa = None if sites.f_anom is None else sites.f_anom[j]
     f = _scattering_factor(stol, sites, j)
     if sites.aniso[j]:
@@ -494,19 +549,20 @@ def _site_amplitudes(stol, sites, occ, biso):
     return amp_a, amp_b, f, t
 
 
-def _block_phase(h, sites, xyz, j0, j1):
+def _block_phase(h, sites, xyz, j0, j1, axes=None):
     """exp(2πi h·x) over sites ``j0:j1``'s images, (j1 − j0, m_max, N).
 
     Zero on a site's padding (:class:`_SiteLayout`).  Each element is
     :func:`_orbit_terms`' ``phase`` to the bit: the same 3×3 matrix-vector
-    products, the same h·x, the same exponential.
+    products, the same one-axis factors (:func:`_image_phase`).  ``axes`` is
+    :func:`_hkl_axes` of ``h``, built here when the caller has none.
     """
     xp = get_backend()
     lay = _site_layout(sites)
     rot = xp.asarray(lay.rot[j0:j1], dtype=np.float64)
     tran = xp.asarray(lay.tran[j0:j1], dtype=np.float64)
     positions = xp.matmul(rot, xyz[j0:j1, None, :, None])[..., 0] + tran
-    phase = xp.exp(2.0j * xp.pi * xp.matmul(positions, h.T))
+    phase = _image_phase(positions, _hkl_axes(h) if axes is None else axes)
     if lay.mask is not None:
         phase = phase * xp.asarray(lay.mask[j0:j1], dtype=np.float64)
     return phase
@@ -535,12 +591,13 @@ def _block_orbits(h, sites, phase, uaniso, astar, j0, j1):
     return xp.stack(rows), dws
 
 
-def _site_block(h, stol, sites, xyz, occ, biso, uaniso, astar):
+def _site_block(h, stol, sites, xyz, occ, biso, uaniso, astar, axes=None):
     """``(amp_a, amp_b, orbit)`` for every site, each (n_asym, N).
 
     :func:`_orbit_terms` and :func:`_orbit_sum` for all sites at once
-    (WP-2314 angles 5 and 6): one exponential over every orbit image, built
-    in blocks of :data:`_SITE_BLOCK_ELEMENTS`, and f₀ once per species.  On
+    (WP-2314 angles 5 to 7): every orbit image's phase in one pass
+    (:func:`_image_phase`), built in blocks of :data:`_SITE_BLOCK_ELEMENTS`,
+    and f₀ once per species.  On
     the numpy path every row equals the per-site functions' to the bit
     (``tests/test_site_block.py``), with one exception: with a single
     reflection numpy sums a padded site's images pairwise, so a site of 9 or
@@ -549,15 +606,17 @@ def _site_block(h, stol, sites, xyz, occ, biso, uaniso, astar):
     """
     xp = get_backend()
     amp_a, amp_b, _f, _t = _site_amplitudes(stol, sites, occ, biso)
+    axes = _hkl_axes(h) if axes is None else axes
     orbits = []
     for j0, j1 in _site_blocks(sites, len(h)):
-        phase = _block_phase(h, sites, xyz, j0, j1)
+        phase = _block_phase(h, sites, xyz, j0, j1, axes)
         orbits.append(_block_orbits(h, sites, phase, uaniso, astar, j0, j1)[0])
     orbit = orbits[0] if len(orbits) == 1 else xp.concatenate(orbits, axis=0)
     return amp_a, amp_b, orbit
 
 
-def _structure_factors_ab(h, stol, sites, xyz, occ, biso, uaniso, astar):
+def _structure_factors_ab(h, stol, sites, xyz, occ, biso, uaniso, astar,
+                          axes=None):
     """(A, B) of the module docstring; ``B`` is ``None`` without dispersion.
 
     The sites are summed in one reduction over :func:`_site_block`'s rows,
@@ -571,10 +630,36 @@ def _structure_factors_ab(h, stol, sites, xyz, occ, biso, uaniso, astar):
         return A, (None if sites.f_anom is None
                    else xp.zeros(len(h), dtype=np.complex128))
     amp_a, amp_b, orbit = _site_block(h, stol, sites, xyz, occ, biso,
-                                      uaniso, astar)
+                                      uaniso, astar, axes)
     A = (amp_a * orbit).sum(axis=0)
     B = None if amp_b is None else (amp_b * orbit).sum(axis=0)
     return A, B
+
+
+def structure_factors_ab(
+    hkl: np.ndarray,
+    d: np.ndarray,
+    sites: PhaseSites,
+    xyz: np.ndarray,
+    occ: np.ndarray,
+    biso: np.ndarray,
+    uaniso: np.ndarray | None = None,
+    astar: np.ndarray | None = None,
+) -> tuple[np.ndarray, np.ndarray | None]:
+    """The complex pair (A, B) of the module docstring, one entry per row of ``hkl``.
+
+    The public face of the sum :func:`structure_factors_squared` squares,
+    for a caller that needs the **phase** and not only ⟨|F|²⟩: a Fourier map
+    (``rietx.solve.fourier``, WP-1901).  ``A`` carries every real amplitude
+    (f₀ + f′, or b_coh) and ``B`` the f″ part, so F(h) = A + i·B, and the
+    powder intensity is |A|² + |B|².  ``B`` is ``None`` without dispersion,
+    when F = A exactly.  Same arguments, same arithmetic, same order as
+    :func:`structure_factors_squared`: nothing here is a second expansion.
+    """
+    xp = get_backend()
+    stol = 1.0 / (2.0 * xp.asarray(d, dtype=np.float64))  # s = sinθ/λ = 1/(2d)
+    h = xp.asarray(hkl, dtype=np.float64)
+    return _structure_factors_ab(h, stol, sites, xyz, occ, biso, uaniso, astar)
 
 
 def _abs2(z) -> np.ndarray:
@@ -613,7 +698,8 @@ def structure_factors_squared(
     xp = get_backend()
     stol = 1.0 / (2.0 * xp.asarray(d, dtype=np.float64))  # s = sinθ/λ = 1/(2d)
     h = xp.asarray(hkl, dtype=np.float64)
-    A, B = _structure_factors_ab(h, stol, sites, xyz, occ, biso, uaniso, astar)
+    A, B = _structure_factors_ab(h, stol, sites, xyz, occ, biso, uaniso, astar,
+                                 _hkl_axes(hkl))
     return _abs2(A) if B is None else _abs2(A) + _abs2(B)
 
 
@@ -679,11 +765,12 @@ def d_f2_d_sites(
         return {}, {}, {}, {}
     amp_a, amp_b, f, t = _site_amplitudes(stol, sites, occ, biso)
     lay = _site_layout(sites)
+    axes = _hkl_axes(hkl)
     orbits = []
     xyz_blocks: list[tuple[list[int], np.ndarray, np.ndarray | None]] = []
     d_u: dict[int, tuple] = {}
     for j0, j1 in _site_blocks(sites, len(h)):
-        phase = _block_phase(h, sites, xyz, j0, j1)
+        phase = _block_phase(h, sites, xyz, j0, j1, axes)
         orbit, dws = _block_orbits(h, sites, phase, uaniso, astar, j0, j1)
         orbits.append(orbit)
         sel = [j for j in range(j0, j1) if j in want_xyz]

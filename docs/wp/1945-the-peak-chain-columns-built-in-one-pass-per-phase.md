@@ -201,6 +201,19 @@ first.
 
 ### Inherited
 
+- **2026-12-05, from WP-2314 (PR #2040): a batch of one-term columns over one
+  phase's Ω has a scatter that keeps every bit.** `forward.accumulate_columns`
+  takes a (columns, rows) block of coefficients and returns one pattern
+  column per row, each bit-equal to the one-column `accumulate_planes`; the
+  compiled tier runs the columns across the kernel pool. On
+  `bigcell-structural` it cut the site columns' accumulation from 0.32 s to
+  0.10 s of the fit. A one-pass-per-phase batch of peak-chain columns could
+  use it where each column is one term. The four-term columns
+  (`_peak_chain_column`'s intensity, position, width and mixing planes)
+  cannot: the kernel adds a row's terms in turn at each point, so summing
+  four one-term columns regroups the sums. Keeping their bits needs the
+  same pool split over the existing four-term call.
+
 - **2026-12-04, from WP-2314 angles 5-6: each |F|² the cell columns rebuild
   is now cheaper, with no number moved.** The structure
   factor builds every site's orbit images in one exponential and f₀ once

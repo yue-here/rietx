@@ -47,7 +47,7 @@ it ({ref}`sec-tof-spectrum`) are refined today. Several banks as one fit are
 not. Fundamental-parameters profiles are not implemented today. They are
 planned for v2, behind seams the forward model already carries.
 Spherical-harmonics texture,
-{eq}`corr-sh`, assumes cylindrical sample symmetry: one histogram cannot see a
+{eq}`corr-sh`, assumes cylindrical sample symmetry: one pattern cannot see a
 pole figure.
 
 (sec-units)=

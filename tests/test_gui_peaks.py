@@ -787,7 +787,7 @@ def test_the_check_s_absent_lines_are_served_as_tick_indices(ticks_served):
     the hkl were recorded, answer ``None`` rather than "nothing absent".
     """
     from rietx.crystallography.symmetry import reflection_orbits
-    from rietx.schemas.indexing import LeBailValidation
+    from rietx.schemas.indexing import PawleyValidation
 
     session, _project, client = ticks_served
     with session._cond:
@@ -807,7 +807,7 @@ def test_the_check_s_absent_lines_are_served_as_tick_indices(ticks_served):
     tt = [plain["two_theta"][i] + 0.3 for i in chosen]
     for hkl, want in ((others, sorted(chosen)), ([], []), (None, None)):
         n = 0 if hkl == [] else 3
-        candidate = _corundum().model_copy(update={"lebail": LeBailValidation(
+        candidate = _corundum().model_copy(update={"pawley": PawleyValidation(
             **{**check, "predicted_but_absent": n},
             predicted_but_absent_two_theta=tt[:n],
             predicted_but_absent_hkl=hkl)})

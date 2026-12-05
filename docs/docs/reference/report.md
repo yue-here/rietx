@@ -112,7 +112,7 @@ Cluster the positions before counting anything.
 Le Bail and Pawley extraction set each reflection's intensity from the observed counts above the background.
 A reflection predicted where there is nothing then gets almost nothing, and leaves no negative residual to detect.
 In those modes the count does not separate a right cell from a wrong one.
-The indexing validation counts absent reflections directly instead, as `LeBailValidation.predicted_but_absent`.
+The indexing validation counts absent reflections directly instead, as `PawleyValidation.predicted_but_absent`.
 The blind direction is the one de Wolff's M₂₀ has, and Oishi-Tomiyasu's reversed figure of merit exists to close it {cite}`oishitomiyasu2013`.
 
 `FlankEvidence.on_flank` is `True` when the observed curve rises from the residual peak into a calculated peak without falling {{ LAYER0_PEAK_SIGMA }} esds below its running maximum.

@@ -482,7 +482,7 @@ def apertures_to_lift(freed: list[str]) -> list[str]:
     """The paths in ``freed`` that are an FCJ axial ratio, the rows a stage
     may lift when they sit on zero (WP-1955), S/L's before H/L's.
 
-    A path may carry a multi-histogram scope (``hist.{h}.``).  The runner's
+    A path may carry a joint scope (``pattern.{h}.``).  The runner's
     ``seed_floored`` then writes only a row on its floor: a row whose value
     equals its lower bound is moved (a typed 0 and a value = min = 0.005 alike),
     and one above its bound is not.
@@ -506,13 +506,13 @@ def apertures_to_lift(freed: list[str]) -> list[str]:
     walk back to zero: CPD 1b does, ending on its floor.
     """
     return sorted((p for p in freed
-                   if (p.split(".", 2)[2] if p.startswith("hist.") else p)
+                   if (p.split(".", 2)[2] if p.startswith("pattern.") else p)
                    in AXIAL_PATHS),
                   key=lambda p: p.endswith("axial_hl"))
 
 
 def axial_partner(path: str) -> str:
-    """The other FCJ axial ratio of ``path``'s own instrument or histogram."""
+    """The other FCJ axial ratio of ``path``'s own instrument or pattern."""
     scope, name = path.rsplit(".", 1)
     sl_name, hl_name = (p.rsplit(".", 1)[1] for p in AXIAL_PATHS)
     return f"{scope}.{hl_name if name == sl_name else sl_name}"
@@ -532,7 +532,7 @@ def axial_lift_start(path: str, partner_value: float) -> float:
     value, so a partner that was lifted counts at its start and one that
     could not be (a start the caller chose, above its floor) at its own.  Both
     lifted: S/L 0.02, H/L 0.01.  By the symmetry of the pair either order is a
-    valid answer, so two histograms of one instrument may land on opposite
+    valid answer, so two patterns of one instrument may land on opposite
     orders in a joint fit.
     """
     own, other = ((AXIAL_SL_START, AXIAL_HL_START) if path.endswith("axial_sl")
@@ -809,6 +809,29 @@ def accumulate_planes(n_points: int, parts) -> np.ndarray:
     return np.bincount(idx, weights=w, minlength=n_points)
 
 
+def accumulate_columns(n_points: int, lay, plane: np.ndarray,
+                       coefs: np.ndarray) -> np.ndarray:
+    """Many intensity-only columns over one phase's Ω, in one call (WP-2314).
+
+    ``coefs`` is (K, rows): column n's coefficient on each row of ``lay``.
+    Row n of the (K, n_points) answer is
+    ``accumulate_planes(n_points, [(lay, [(coefs[n], plane)])])`` to the bit,
+    and zeros where ``coefs[n]`` has no nonzero entry, which is what that
+    call gives once the caller drops the dead term.  The compiled tier runs
+    the columns across its pool (:func:`~rietx.model.compiled.accumulate_columns`);
+    the numpy expression is the one-column call, once a column.
+    """
+    if compiled.enabled():
+        got = compiled.accumulate_columns(n_points, lay, plane, coefs)
+        if got is not None:
+            return got
+    out = np.zeros((len(coefs), n_points))
+    for n, coef in enumerate(coefs):
+        if np.any(coef != 0.0):
+            out[n] = accumulate_planes(n_points, [(lay, [(coef, plane)])])
+    return out
+
+
 def _window_bounds(tt: np.ndarray, pos: np.ndarray, half: np.ndarray,
                    valid: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """Each peak's window ``[i0, i1)`` on the grid ``tt``, empty where not ``valid``.
@@ -848,14 +871,26 @@ def _batch_layout(win: np.ndarray, fcj_n: np.ndarray, tt: np.ndarray
 #: two reflections are treated as "strongly overlapped" for Pawley conditioning
 #: when their primary-line centres sit within this fraction of their mean FWHM
 PAWLEY_OVERLAP_FWHM_FRAC = 0.5
-#: soft equal-split restraint weight for overlapped Pawley groups.  With the
-#: per-group intensity scaling in ``build_pawley_restraint`` this makes the
-#: split-direction esd ≈ s/√λ, s the group intensity (or, for a group under
-#: ``PAWLEY_GROUP_SCALE_FLOOR_REL`` of its phase, that floor), i.e. an
-#: unresolved split is reported with an esd of order its own value (≈100 % at
-#: λ=1) or larger, rather than the spuriously tight one a bare pseudo-inverse
-#: of a singular JᵀJ would give.
-PAWLEY_OVERLAP_LAMBDA = 1.0
+#: weight of the soft equal-split rows on overlapped Pawley groups, 0 by
+#: default: no rows are built, so the data alone set each split, as TOPAS and
+#: MAUD do (WP-2062, ruled 2026-12-04).  Any weight above 0 pulls the cell
+#: toward the equal-F² split, and on a pseudo-symmetric cell turns a flat β
+#: into one reported 12-19 esd from 90° (WP-2062, 7th and 9th sessions).  Unweighted,
+#: a split the data cannot see is a direction the covariance discards, so its
+#: members' esds are absent and ``PAWLEY_OVERLAP_UNRESOLVED`` names the group.
+#: A weight λ > 0 gives the split an esd ≈ s/√λ, s the group's intensity.
+#: *(Chosen: WP-2062, 2026-12-04 — TOPAS's and MAUD's default over any
+#: weight, ruled by the maintainer.)*
+PAWLEY_OVERLAP_LAMBDA = 0.0
+#: weight of the off-data ridge in ``build_pawley_restraint``, which pulls a
+#: reflection centred past the data toward zero (WP-1459).  Without it such an
+#: intensity ran to 1.45e8 against a median of 81; at 1 it stays within a few
+#: hundred times the median.  Split from ``PAWLEY_OVERLAP_LAMBDA`` in WP-2062:
+#: the ridge moves the cell by at most 0.036 esd on seven synthetic crystal
+#: families and the real standards (10th session).
+#: *(Chosen: WP-2062, 2026-12-04 — WP-1459's unit weight kept, split from the
+#: overlap weight.)*
+PAWLEY_OFF_DATA_LAMBDA = 1.0
 #: floor on the scale of the off-data ridge in ``build_pawley_restraint``, in
 #: the Pawley block's intensity units: the ridge is as wide as the phase's
 #: largest on-data intensity, and never narrower than this, which a phase
@@ -1390,7 +1425,7 @@ class CompiledModel:
     # special case), so it exists only for the post-fit HARMONIC_FRACTION
     # diagnostic, which has to name the order it is reporting.
     harmonic_orders: dict[int, int]
-    #: ``Source.kind`` of the histogram this model was compiled for.  Nothing
+    #: ``Source.kind`` of the pattern this model was compiled for.  Nothing
     #: in the forward model reads it (the radiation's own arithmetic — form
     #: factors or scattering lengths, polarisation — is compiled into the
     #: phases); it is frozen here for the post-fit readers that must ask
@@ -1616,10 +1651,10 @@ class CompiledModel:
 
         The tick half of the member contract's clause 2, written once because
         **two** result builders owe it: ``refine._build_result`` and
-        ``multi.MultiHistogramRefinement._build_result``, through their one
+        ``joint.JointRefinement._build_result``, through their one
         tick builder ``refine._tick_rows`` (WP-2028).  A copy in each is how a
         joint fit ends up reporting a declared peak as an unindexed impurity
-        while a single-histogram fit does not — the ``ticks`` failure this
+        while a single-pattern fit does not — the ``ticks`` failure this
         exists to prevent, one surface over.
 
         **No zero shift**, unlike a phase's ticks: the centre is the *apparent*
@@ -1821,7 +1856,7 @@ class CompiledModel:
         and cap both arrays through one index, never one at a time.
 
         This is the one place that walks a phase's cell, lines and positions
-        for a tick.  ``refine._build_result``, ``multi.MultiHistogramRefinement
+        for a tick.  ``refine._build_result``, ``joint.JointRefinement
         ._build_result`` and ``viz.snapshot.stage_ticks`` each carried their
         own copy until WP-1908's review, and a copy is how a builder forgets
         the shift.  The first two now share ``refine._tick_rows`` (WP-2028).
@@ -2164,7 +2199,7 @@ class CompiledModel:
         every caller wants both: the line positions are ``two_theta_deg(d, λ)``
         and nothing else enters them.  ``d`` depends on the cell alone; the
         per-line angles are where λ enters the model at all, which is why a free
-        λ moves every peak of its histogram and nothing else does.
+        λ moves every peak of its pattern and nothing else does.
         """
         d = d_spacings(cp.reflections.index, *cell)
         return d, [two_theta_deg(d, lam) for lam in lams]
@@ -4569,10 +4604,17 @@ class CompiledModel:
             return None
         return origin_residual(self.origin, values)
 
-    def build_pawley_restraint(self, lam: float = PAWLEY_OVERLAP_LAMBDA) -> None:
-        """Build the equal-split restraint rows for the current intensities.
+    def build_pawley_restraint(self, overlap: float | None = None,
+                               ridge: float | None = None) -> None:
+        """Build the Pawley restraint rows for the current intensities.
 
-        One row per member (column) of every overlapped group:
+        ``overlap`` and ``ridge`` are the two weights, λ below, and default to
+        :data:`PAWLEY_OVERLAP_LAMBDA` and :data:`PAWLEY_OFF_DATA_LAMBDA`, read
+        at the call.  A weight of 0 builds no rows of its kind, which is the
+        overlap rows' default since WP-2062.
+
+        For an overlap weight above 0, one row per member (column) of every
+        overlapped group:
         √λ/s·(δ_kj − m_k/Σm) over the group, where s is the group's current
         mean intensity, floored as the last paragraph says, and m a column's
         multiplicity (:attr:`PawleyBlock.col_mult`).  The rows sum to zero, so
@@ -4602,8 +4644,8 @@ class CompiledModel:
         modelled, and without that margin a later pattern of the same series,
         fitted cold from a cell 0.1 % short, stalled its cell stage at 24 %
         Rwp against 3.4 %.  With the ridge an undetermined
-        intensity stays within s and comes back with an esd of order s — the
-        overlap rows' large-but-honest answer — while a reflection the data
+        intensity stays within s and comes back with an esd of order s, while
+        a reflection the data
         do reach has a column far more precise than a prior as wide as the
         strongest reflection.
 
@@ -4629,7 +4671,18 @@ class CompiledModel:
         0.2365 with the rows at 5e9, against 0.1620 from the true start.
         """
         pb = self.pawley
-        if pb is None or not (pb.groups or pb.off_data):
+        if pb is None:
+            return
+        lam_g = PAWLEY_OVERLAP_LAMBDA if overlap is None else float(overlap)
+        lam_r = PAWLEY_OFF_DATA_LAMBDA if ridge is None else float(ridge)
+        for name, lam in (("overlap", lam_g), ("ridge", lam_r)):
+            if not (np.isfinite(lam) and lam >= 0.0):
+                raise ValueError(f"build_pawley_restraint: {name} weight {lam!r} "
+                                 "must be finite and >= 0 (0 builds no rows)")
+        groups = pb.groups if lam_g > 0.0 else []
+        off_rows = pb.off_data if lam_r > 0.0 else []
+        if not (groups or off_rows):
+            pb.restraint = None
             return
         intens = self.pawley_x0()
         off = np.zeros(pb.n, dtype=bool)
@@ -4641,7 +4694,7 @@ class CompiledModel:
             on = intens[a:b][~off[a:b]]
             top[a:b] = float(on.max()) if len(on) else 0.0
         rows: list[np.ndarray] = []
-        for g in pb.groups:
+        for g in groups:
             if top[g[0]] <= LEBAIL_INTENSITY_FLOOR:
                 continue                 # a phase nothing has measured yet
             s = max(float(np.mean(intens[g])),
@@ -4651,13 +4704,13 @@ class CompiledModel:
             for kk, k in enumerate(g):
                 row = np.zeros(pb.n, dtype=np.float64)
                 for j in g:
-                    row[j] = (np.sqrt(lam) / s) * ((1.0 if j == k else 0.0) - frac[kk])
+                    row[j] = (np.sqrt(lam_g) / s) * ((1.0 if j == k else 0.0) - frac[kk])
                 rows.append(row)
-        for a, b in pb.phase_slices:
+        for a, b in (pb.phase_slices if off_rows else []):
             s = max(float(top[a]) if b > a else 0.0, PAWLEY_OFF_DATA_SCALE_FLOOR)
             for k in np.flatnonzero(off[a:b]):
                 row = np.zeros(pb.n, dtype=np.float64)
-                row[a + k] = np.sqrt(lam) / s
+                row[a + k] = np.sqrt(lam_r) / s
                 rows.append(row)
         pb.restraint = np.array(rows, dtype=np.float64) if rows else None
 
@@ -4674,13 +4727,15 @@ class PawleyBlock:
     each phase to its contiguous slice of the flat intensity vector, concatenated
     in phase order.
 
-    Overlapped reflections make the intensity block of JᵀJ near-singular — at
-    exact overlap the split between two intensities is unconstrained by the data
-    and the naive pseudo-inverse reports a *spuriously tight* esd for it.
-    ``restraint`` (built by :meth:`CompiledModel.build_pawley_restraint`) holds
-    the √λ-scaled equal-split rows that regularise the split so the covariance
-    reports a large-but-honest esd instead; ``groups`` lists the flat-index
-    members of each overlapped group so those splits can be flagged unresolved.
+    Overlapped reflections make the intensity block of JᵀJ near-singular: at
+    exact overlap the split between two intensities is unconstrained by the
+    data.  The covariance then discards that direction and its members' esds
+    are absent (WP-2219), or, near it, large.  ``groups`` lists the flat-index
+    members of each overlapped group so those splits can be flagged
+    unresolved.  ``restraint`` (built by
+    :meth:`CompiledModel.build_pawley_restraint`) holds the √λ-scaled rows: the
+    off-data ridge, and the equal-split rows only where their weight is above
+    its default of 0.
     """
 
     n: int                                   # intensity columns across phases
@@ -5067,13 +5122,13 @@ def _reraise_species_fault(phase, disp, lams, exc, *, neutron=False):
 
 # ----------------------------------------------------------------------
 def magnetic_wanted(phase, source) -> bool:
-    """Whether this phase's moment contributes to *this* histogram (WP-1327).
+    """Whether this phase's moment contributes to *this* pattern (WP-1327).
 
-    **The magnetic term enters a neutron histogram and nothing else.**  A
+    **The magnetic term enters a neutron pattern and nothing else.**  A
     neutron sees the
     magnetization density through its own moment; an X-ray of a laboratory or
     ordinary synchrotron experiment does not, to many orders of magnitude, so
-    on an X-ray histogram of a joint fit the term is identically zero — and it
+    on an X-ray pattern of a joint fit the term is identically zero — and it
     is not *computed* and then found to be zero, it is never built, so the
     phase's X-ray arithmetic is untouched.  A moment refined against X-ray data
     alone therefore has no gradient anywhere, which is exactly the state the
@@ -5099,7 +5154,7 @@ def magnetic_wanted(phase, source) -> bool:
         f"see it to many orders of magnitude. This package computes it for "
         f"neutron_cw, returns False for xray_cw, and refuses "
         f"any other source by name rather than guessing which of the two it "
-        f"resembles. Refine the moment against a neutron histogram, or drop "
+        f"resembles. Refine the moment against a neutron pattern, or drop "
         f"the moment to fit the nuclear structure against this source")
 
 
@@ -6450,8 +6505,9 @@ def _lattice_merge_groups(group, cp: CompiledPhase) -> list[list[int]]:
     group's summed intensity, and the column carries that sum.
 
     **A phase whose model can tell the members apart keeps one column per
-    member**, with the overlap restraint of :meth:`CompiledModel.
-    build_pawley_restraint` on them.  In Pawley mode an intensity is drawn as
+    member**, each free; the overlap restraint of :meth:`CompiledModel.
+    build_pawley_restraint` acts on them only where a caller weights it
+    (``PAWLEY_OVERLAP_LAMBDA``, 0 by default since WP-2062).  In Pawley mode an intensity is drawn as
     ``hkl_intensity`` × the line weight (:meth:`CompiledModel.phase_peaks`):
     no Lp, texture, extinction or absorption factor enters, so the members of
     a group differ only where a term reads hkl rather than d or θ.  Three do,
