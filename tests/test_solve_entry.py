@@ -472,6 +472,31 @@ def test_a_repeated_or_bare_space_group_is_refused_before_any_unit_runs(acr):
     assert wf._repeated_groups(["P 1 21/n 1", "P 1 21/n 1"]) == ["P 1 21/n 1"]
 
 
+def test_the_units_gate_reads_a_spelling_of_the_phases_own_group_as_that_group(acr, monkeypatch):
+    """Round 5, item 1: ``space_groups=["P 21/n"]`` with ``units=`` is the phase's
+    own ``P 1 21/n 1``, so it passes the gate (a sentinel raised by ``_searches``
+    shows it did); ``P 1 21/c 1`` is another setting and is still refused.  The
+    repeated-group message names the first spelling beside the second (round 5,
+    follow-up 1)."""
+    class Passed(Exception):
+        pass
+
+    def stop(*args, **kwargs):
+        raise Passed
+
+    monkeypatch.setattr(wf, "_searches", stop)
+    spec = _spec(seeds=(0,), control_seeds=(), sweeps=1000)
+    kw = dict(instrument=acr.ins, priors=_priors(), units=[], biso=1.0, spec=spec)
+    assert acr.phase.space_group == "P 1 21/n 1"
+    with pytest.raises(Passed):
+        wf.solve_structure(acr.cost, acr.phase, space_groups=["P 21/n"], **kw)
+    with pytest.raises(wf.SolveRefused, match="declared units sit on one group"):
+        wf.solve_structure(acr.cost, acr.phase, space_groups=["P 1 21/c 1"], **kw)
+    with pytest.raises(wf.SolveRefused,
+                       match=r"'P 21/n' \(the same group as 'P 1 21/n 1'\)"):
+        wf.solve_structure(acr.cost, acr.phase, space_groups=["P 1 21/n 1", "P 21/n"], **kw)
+
+
 def test_equal_priors_fingerprint_alike(acr):
     """The spec fingerprint reads the priors by value: two equal priors whose
     ``cn`` was built in another order, or whose σ is a numpy float, resume

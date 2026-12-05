@@ -609,29 +609,45 @@ def _assemble(*, phase, spec: SolveSpec, n_reflections: int, floor: float,
 # ----------------------------------------------------------------------
 # the entry point
 # ----------------------------------------------------------------------
+def _setting(symbol) -> str:
+    """A space-group symbol as gemmi's extended Hermann-Mauguin symbol.
+
+    ``"P 1 21/n 1"`` and ``"P 21/n"`` give the same string; a symbol gemmi
+    cannot read comes back as written, and the search refuses it by name later."""
+    from ..crystallography.symmetry import get_spacegroup
+
+    try:
+        return get_spacegroup(symbol).xhm()
+    except (ValueError, TypeError, RuntimeError):
+        return str(symbol)
+
+
 def _repeated_groups(groups: Sequence[str]) -> list[str]:
     """The symbols of ``groups`` that name a group already named, in order.
 
     Two spellings of one setting (``"P 1 21/n 1"`` and ``"P 21/n"``) count as the
-    same group, compared as gemmi's extended Hermann-Mauguin symbol; a symbol
-    gemmi cannot read is compared as written, and the search refuses it by name
-    later."""
-    from ..crystallography.symmetry import get_spacegroup
-
-    def setting(symbol: str) -> str:
-        try:
-            return get_spacegroup(symbol).xhm()
-        except (ValueError, TypeError, RuntimeError):
-            return str(symbol)
-
+    same group (:func:`_setting`)."""
     seen: set[str] = set()
     twice: list[str] = []
     for g in groups:
-        key = setting(g)
+        key = _setting(g)
         if key in seen:
             twice.append(g)
         seen.add(key)
     return twice
+
+
+def _named_twice(groups: Sequence[str]) -> str:
+    """The repeated symbols for the refusal, each beside the first spelling of
+    its group when the two differ, so the user sees why they count as one."""
+    first: dict[str, str] = {}
+    for g in groups:
+        first.setdefault(_setting(g), g)
+    out = []
+    for g in _repeated_groups(groups):
+        f = first[_setting(g)]
+        out.append(repr(g) if f == g else f"{g!r} (the same group as {f!r})")
+    return ", ".join(out)
 
 
 def solve_structure(cost, phase, *, instrument, priors, spec: SolveSpec | SolveSpecSpec,
@@ -685,10 +701,10 @@ def solve_structure(cost, phase, *, instrument, priors, spec: SolveSpec | SolveS
                            "search the phase's own")
     twice = _repeated_groups(groups)
     if twice:
-        raise SolveRefused(f"space_groups= names {', '.join(map(repr, twice))} more than once: "
+        raise SolveRefused(f"space_groups= names {_named_twice(groups)} more than once: "
                            "a group raced against itself searches twice and its two searches "
                            "share one record; name each group once")
-    if units is not None and any(g != phase.space_group for g in groups):
+    if units is not None and any(_setting(g) != _setting(phase.space_group) for g in groups):
         raise SolveRefused("declared units sit on one group's site classes: search other "
                            "groups through composition=")
     searches = _searches(cost, phase, instrument, priors, groups, composition, units, spec,
