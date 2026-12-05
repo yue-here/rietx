@@ -23,7 +23,7 @@ instrument.profile.x, phases.0.lor_size       gain   320370  dBIC   +783  resolv
 instrument.profile.y, phases.0.lor_strain     gain   187880  dBIC   +329  resolved False
 instrument.profile.w                          gain   156360  dBIC   +263  resolved True
 phases.0.gauss_size, instrument.profile.v     gain   128990  dBIC   +200  resolved False
-instrument.profile.u, phases.0.gauss_strain   gain    39380  dBIC    +45  resolved False
+instrument.geometry.axial_sl                  gain    97210  dBIC   +147  resolved True
 ```
 
 Each group's `gain` is the fall in χ² that freeing the group would give, predicted from the derivatives at the current values.
@@ -56,15 +56,17 @@ This frees the instrument widths and asks again:
 
 <!-- output of examples/guides/next.py -->
 ```text
+instrument.geometry.axial_sl        gain 1385  dBIC +108.9
+instrument.geometry.axial_hl        gain 1141  dBIC +87.7
 instrument.source.lines.1.weight    gain  475  dBIC +31.5
-phases.0.atoms.2.occ                gain  214  dBIC +10.1
-phases.0.atoms.6.occ                gain  180  dBIC  +7.4
 ```
 
 The gain says how far a parameter can move χ², and nothing about whether it should move.
 Toby makes the same point about ranking by derivatives, with an example where the largest derivative is an instrument width and the broadening belongs to the sample {cite}`toby2024`.
+`axial_sl` and `axial_hl` are the two axial-divergence ratios, held at 0 by this instrument.
+A ratio on 0 is scored from where a stage freeing it would start, 0.02 for S/L and 0.01 for H/L, so its `seeded` is true and `seed_value` says from where.
+The two describe one asymmetry, so free one and ask again before freeing the other.
 `instrument.source.lines.1.weight` is the intensity of the Cu Kα2 line relative to Kα1, held at 0.5.
-The two occupancies are of sites that are full in fluorapatite.
 
 ## Narrow the question
 
@@ -135,7 +137,8 @@ The raw-N figure counts every channel as an independent observation and overstat
 
 Whether to keep the parameter is still your decision.
 The data ask for a Kα2 line 7 % weaker than the nominal half.
-A line weight can also absorb a peak asymmetry the model lacks, and the two axial-divergence parameters were among the candidates `suggest` could not separate from the free set.
+A line weight can also absorb a peak asymmetry the model lacks, and `suggest` ranked the two axial-divergence ratios above it.
+Free one of them on the same re-solved branch and compare the two `delta_bic` values before keeping either.
 
 ```{warning}
 Compare against the re-solved branch, never against the fit as the stage left it.
