@@ -115,6 +115,7 @@ from .optimize.least_squares import (
     _jacobian_for,
     _longest_line_wavelength,
     covariance_estimates,
+    floor_sets_esd,
     rechart_outcome,
     run_least_squares,
     stationary_columns,
@@ -6903,6 +6904,8 @@ class Refinement:
                 diagnostics.extend(_pawley_off_data_diagnostics(model, self.structure))
             diagnostics.extend(_constraint_diagnostics(plan.run_stages()[-1].name,
                                                        outcome))
+            diagnostics.extend(_strain_face_diagnostics(plan.run_stages()[-1].name,
+                                                        outcome, table))
             diagnostics.extend(_degenerate_cell_diagnostics(
                 [(sr.name, sr.n_degenerate_cell_probes) for sr in stage_results]))
             diagnostics.extend(_hold_diagnostics(stage_results,
@@ -7215,11 +7218,16 @@ class Refinement:
                 # read off the model the stage ran on, never off the schedule
                 lorentz_window_tol=getattr(model, "lorentz_window_tol", None),
             ))
+            # an S esd this stage's solve left absent says why on the stage's
+            # rung and node (WP-2317 R11).  Kept out of ``restated``: a later
+            # stage measures the face again, and the answer's is added below
+            stage_record = stage_diagnostics + _strain_face_diagnostics(
+                stage.name, outcome, table)
             if stage_reports:
                 t_report = time.perf_counter()
                 self.stage_reports_.append(self._stage_report(
                     stage.name, plan, data, mode, table, model, outcome, guard,
-                    stage_diagnostics, significance=hold.significance))
+                    stage_record, significance=hold.significance))
                 self._stage_report_seconds += time.perf_counter() - t_report
             for sink in sinks:
                 # live monitoring (viz.live.LiveSession): rewrite the snapshot
@@ -7252,7 +7260,7 @@ class Refinement:
                     # off a bank, where no schedule applies and a
                     # constant-wavelength node's api_call keeps its text
                     lorentz_window_tol=lorentz_tol if _is_tof(model) else None,
-                ), model, table, outcome, stage_diagnostics,
+                ), model, table, outcome, stage_record,
                     held_scales=_held_scale_phases(stage_results[-1]),
                     window_loss=stage_results[-1].window_loss)
         diagnostics.extend(restated.values())
@@ -7548,6 +7556,7 @@ class Refinement:
                 diagnostics.extend(_pawley_unresolved_diagnostics(model, self.structure))
                 diagnostics.extend(_pawley_off_data_diagnostics(model, self.structure))
             diagnostics.extend(_constraint_diagnostics(stage.name, outcome))
+            diagnostics.extend(_strain_face_diagnostics(stage.name, outcome, table))
             diagnostics.extend(_degenerate_cell_diagnostics(
                 [(stage.name, outcome.n_degenerate_cell_probes)]))
             runaway_diag = _cell_runaway_diagnostic(hold.cell_runaway, hold.cell_runaway_unresolved)
@@ -9340,6 +9349,62 @@ def _constraint_diagnostics(stage_name: str, outcome) -> list[Diagnostic]:
                  + f" in stage {stage_name!r}."),
         suggestion=suggestion,
     )]
+
+
+_STRAIN_ROW = re.compile(r"phases\.\d+\.microstrain\.")
+
+
+def _strain_face_diagnostics(stage_name: str, outcome,
+                             table: ParameterTable) -> list[Diagnostic]:
+    """The marks on an S esd the strain tangent's floor moves (WP-2317 R11).
+
+    Read off the answer-producing stage's ``LSQOutcome.face_esd_ratios``, the
+    one test (``least_squares._face_esd_ratios``), never re-derived.  One
+    finding per Stephens column, ``where`` the column and every row it
+    reaches (``column_reach``, the C that carries an absent esd to the
+    S_HKL rows), ``value`` the ratio.  Where the floor sets more than half
+    the esd's variance (``floor_sets_esd``) the solve left it absent and
+    ``STEPHENS_ESD_UNAVAILABLE`` says why: "if the number is meaningless and
+    not useful for further work, we should not report it and indicate that
+    it cannot be reported" (ruled 2026-12-02; the half, option (c), ruled
+    2026-12-05).  Where it sets less, the number stays and
+    ``STEPHENS_ESD_FACE_DEPENDENT`` says so.
+    """
+    ratios = getattr(outcome, "face_esd_ratios", None) or {}
+    reach = table.column_reach() if ratios else {}
+    out = []
+    for path, ratio in sorted(ratios.items()):
+        rows = [q for q in reach.get(path, [path]) if q != path]
+        # an S row by its own short name; anything else a named variable
+        # drives beside the block, by its whole path
+        coefficients = ("the coefficients it sets ({})".format(", ".join(
+            q.rsplit(".", 1)[-1] if _STRAIN_ROW.match(q) else q for q in rows)))
+        sets = f" and {coefficients}" if rows else ""
+        where = [path, *rows]
+        if floor_sets_esd(ratio):
+            out.append(Diagnostic(
+                level="warning", code="STEPHENS_ESD_UNAVAILABLE",
+                message=(f"{path}{sets} {'have' if rows else 'has'} no esd. In stage {stage_name!r} a "
+                         f"reflection's strain variance sits on the strain "
+                         f"cone's face, where its width has no slope. The esd "
+                         f"computed there was mostly set by the floor the "
+                         f"derivative reads that variance at: with the floor "
+                         f"lowered tenfold it moved ×{ratio:.2f}, so the floor "
+                         f"set more than half its variance. Quote these values "
+                         f"without an esd."),
+                where=where, value=ratio))
+        else:
+            out.append(Diagnostic(
+                level="info", code="STEPHENS_ESD_FACE_DEPENDENT",
+                message=(f"The esd of {path} rests in part on a reflection at "
+                         f"the strain cone's face in stage {stage_name!r}, "
+                         f"where the derivative reads the strain variance at a "
+                         f"floor: with the floor lowered tenfold it moved "
+                         f"×{ratio:.2f}. That part of it is the floor's "
+                         f"convention" + (f", and {coefficients} carry it too."
+                                          if rows else ".")),
+                where=where, value=ratio))
+    return out
 
 
 def _covariance_diagnostics(stage_name: str, outcome, *,
