@@ -909,6 +909,85 @@ what it costs here.
 
 ## Handover log
 
+### 2026-12-05 (2nd session) — R11's line moved to half the variance, as ruled (c); main merged (R11 (c) runner; PR #2031)
+
+Yue ruled where an anisotropic strain (Stephens) esd stops being reported: once the
+strain floor sets more than half its variance, the esd is withheld. The branch had
+withheld one only where the floor set 99 % or more. On brucite this withholds one more
+coefficient's esd (dof.2, three S_HKL rows with it), and the third esd the floor touches
+keeps its number with the info mark. The refined values do not move. The share is read
+off a single tenfold lowering of the floor, and that reading is a model. On brucite it
+gives the same verdicts at a hundredfold and a thousandfold lowering, and the tenfold one
+reads the smallest share of the three.
+
+**Done.**
+- The ruling recorded in § Context's R11 bullet, verbatim ("c") with the item as restated
+  on 2026-12-05. Not in `docs/rulings.md`: no area there covers it, and that file keeps a
+  WP's own options in the WP.
+- `least_squares._FACE_ABSENT_SHARE` = 0.5, a new constant with a `*(Ruled: …)*` tag.
+  `floor_sets_esd` now withholds below √(1 − (1 − f)·0.5) = √0.55 ≈ 0.742 at f = 0.1, strict
+  as "more than half" reads. `_FACE_TEST_MOVE` is the info mark's line alone, which answers
+  the earlier judge's objection to its second role.
+- Updated to match: the warning's message and `refine._strain_face_diagnostics`' docstring,
+  both help entries, the four `_audit` rows plus the new one (tier 3, approved 2026-12-05),
+  the manual paragraph (a new `FACE_ABSENT_SHARE_PCT` substitution), both skill rows and
+  their two committed copies, the release note and the `docs/practice.md` row.
+- `test_an_esd_the_floor_moves_in_part_keeps_its_number_with_a_mark` asserts both sides of
+  the line (shares 0.49 and 0.51), brucite's 0.63 absent and its 0.94 kept.
+- Merged `origin/main` at `4b4526aba` (#2030, #2033, #1916, #1613, #2034) as `331c4f449`,
+  clean.
+
+**Measured** (darwin/arm64, worktree `[dev]` venv, cpython 3.12, compiled tier on).
+- Brucite + Stephens under LM, the shipped code: Rwp 0.18123. dof.0 (ratio 0.320; s400,
+  s310, s220, s130, s040) and dof.2 (0.628; s202, s112, s022) absent, dof.3 (0.951; s004)
+  marked. Under the old line: dof.0 absent, dof.2 and dof.3 marked.
+- Main's merge moved dof.3 from 0.939 to 0.951 and dof.2 from 0.625 to 0.628, with every
+  refined value within 1e-8 relative. Snapshots of `02acd3352` and `331c4f449` run alone
+  show it is main's change and not this one. dof.3 now sits 0.15 % inside the 5 % mark's
+  line. Nothing here explains a 1.3 % move in the ratio for a 1e-8 move in the answer.
+- The floor factor at three values (brucite, the shipped code): dof.2 reads 0.628, 0.245,
+  0.101 at f = 0.1, 0.01, 0.001, a share of 0.67, 0.95, 0.99; dof.3 reads 0.951, 0.925,
+  0.920 (shares 0.11, 0.15, 0.15); dof.1 moves past 5 % only below 0.1 (0.949, 0.947).
+  The absent and kept sets are the same at all three.
+- Meta-tests (`test_audit_table`, `test_help`, `test_docs_consistency`, `test_silence`,
+  `test_gui_help`, `test_multi_diagnostics`, `test_skill`, `test_skill_surface`,
+  `test_manual`, `test_audit_delta`): 604 passed, 1 skipped. `test_stephens -k "floor or
+  face or esd"`: 10 passed.
+- Fast selection on `7d8910d54` through `serial.py`: 16 856 passed, 480 skipped, 31 xfailed, 0 failed, in 680 s. The branch adds no test, so the count moved only by main's merge.
+- Lint as CI runs it: ruff and the tutorials' format check clean; Vale 0 errors, no warning on this branch's lines; `skill_caps`, `skill_surface`, `audit_delta` (4 changed, 1 added, 0 unaudited), `code_references --delta`, `rulebook_limits` clean. `tests.reader_output` exit 0, unchanged against `4b4526aba`.
+
+**Generality** (the `generality-review` judge on this session's five rows; verdicts, with
+the author's answers).
+- `_FACE_ABSENT_SHARE` **holds**: the ruled value, any line from 0.23 to 0.67 gives the
+  same split (the row says 0.24; 0.23 is the exact bound). It noted the help entry names no families; Rule 2 keeps a validation verdict
+  off the help, so the row carries them.
+- `_FACE_TEST_MOVE` **holds**: its second role is gone. It flagged dof.3's 0.15 % margin
+  and the unexplained 0.939 → 0.951 drift (above).
+- `_FACE_TEST_FLOOR_FACTOR` **weak**: the row claimed f cancels from the share, which holds
+  only if the floor's part of the variance is proportional to the floor. Answer: the claim
+  is gone; the row and the docstring carry the three-factor measurement above, and say the
+  ruling states its line at the tenfold lowering. Tier 1 kept.
+- `STEPHENS_ESD_UNAVAILABLE` **weak**: `ambiguity=1` claims unanimity for a band where a
+  competent alternative (keep with a mark) is on record. Answer: the row now says the line
+  is the maintainer's value choice and names option (a). The kind stays 1.
+- `STEPHENS_ESD_FACE_DEPENDENT` **holds**: the band it asked about is ruled.
+
+**Settled by Claude** (each could have gone the other way).
+- The line is stated as a share (`_FACE_ABSENT_SHARE`) with its ratio derived from the floor
+  factor, under the ruling's words ("sets more than half its variance"). Alternative: a ratio
+  constant at 0.74.
+- Strict `<` at the line, under "more than half". Alternative: `≤`.
+- The ruling stays in the WP, under `docs/rulings.md`'s "A ruling about one WP's own options
+  stays in that WP". Alternative: a standing-ruling entry on withheld esds.
+- `_FACE_TEST_FLOOR_FACTOR` stays tier 1 after the judge's weak verdict, since every factor
+  measured gives the same verdicts and the ruling names the tenfold lowering. Alternative:
+  tier 3 with its own approval.
+- `STEPHENS_ESD_UNAVAILABLE` keeps `ambiguity=1`, the line being ruled. Alternative: kind 2.
+
+**Next.** R11 in a joint fit. R10's reach and the joint re-solve, as in the 2026-12-03 entry.
+Whether the ratio's 1.3 % drift under a 1e-8 move of the answer is noise in the face test is
+open; a second start of the brucite fit would show it.
+
 ### 2026-12-05 — R11 built for a single fit: an S esd the strain cone's floor sets is absent, and one it moves in part carries a mark (R11 runner; PR #2031)
 
 R11 is the maintainer's 2026-12-02 ruling on an anisotropic strain (Stephens) esd at the
