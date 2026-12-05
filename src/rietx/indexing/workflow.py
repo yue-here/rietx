@@ -1,4 +1,4 @@
-""":func:`index_pattern` — the public entry point — and the whole-profile
+""":func:`index_pattern` — the public entry point — and the Pawley
 validation it drives.
 
 ``index_pattern`` runs the engines, deduplicates their candidates as reduced
@@ -153,7 +153,7 @@ ABSENT_WINDOW_FWHM = 0.5
 def structure_from_candidate(candidate: CellCandidate, *,
                              space_group: str | None = None,
                              name: str = "candidate") -> Structure:
-    """A single-phase :class:`Structure` for the whole-pattern validation of a cell.
+    """A single-phase :class:`Structure` for the Pawley validation of a cell.
 
     The scaffold itself — the cell and the mandatory dummy atom — is
     :func:`~rietx.schemas.structure.lebail_scaffold`, shared with the cell a
@@ -573,7 +573,7 @@ def validate_by_pawley(candidate: CellCandidate, data: PatternData,
             n_reflections=0, status="failed", mode=mode,
             diagnostics=[Diagnostic(
                 level="warning", code="INDEX_VALIDATION_FAILED",
-                message=(f"The whole-pattern validation of {candidate.system} "
+                message=(f"The Pawley validation of {candidate.system} "
                          f"{symbol} raised {type(exc).__name__}: "
                          f"{str(exc).rstrip('.')}."),
                 where=[f"cell {candidate.cell}"],
@@ -771,7 +771,7 @@ def index_pattern(peaks: PeakList | None = None, *,
 
     Give it a :class:`~rietx.schemas.indexing.PeakList`, or a ``data`` +
     ``instrument`` pair it will pick peaks from.  Supplying ``data`` is what turns
-    whole-profile validation on: without a pattern every candidate caps at
+    Pawley validation on: without a pattern every candidate caps at
     ``"medium"`` and ``INDEX_NOT_VALIDATED`` fires, because the figure-of-merit
     panel is blind to three things only the profile shows
     (:func:`validate_by_pawley`).
@@ -896,7 +896,7 @@ def index_pattern(peaks: PeakList | None = None, *,
     checked_at = None if formula is None else float(temperature)
     if data is not None:
         # Checked whether or not the peaks are picked here: ``data`` also drives
-        # whole-profile validation below, so a TOF pattern handed in beside a
+        # Pawley validation below, so a TOF pattern handed in beside a
         # ready-made PeakList would still reach a whole-pattern fit.
         require_two_theta(data, "index_pattern()", instrument=instrument)
     if peaks is None:

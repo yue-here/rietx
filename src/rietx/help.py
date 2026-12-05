@@ -5228,6 +5228,34 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "loss as StageResult.window_refit_loss, and this does not fire."
         ),
     ),
+    "STEPHENS_ESD_FACE_DEPENDENT": HelpEntry(
+        title="An anisotropic strain esd rests partly on a convention",
+        description=(
+            "At the answer some reflection's strain variance sits at or near zero, on "
+            "the edge of the allowed set. Its width grows as the variance's square "
+            "root, which has no slope there, so the fit reads the variance at a small "
+            "floor to take the derivative. The named esd moved by more than 5 % when "
+            "that floor was lowered tenfold, and the finding's value is the ratio. "
+            "The floor sets less than half its variance, so the number is kept, and "
+            "that part of it is the floor's convention: at a ratio of 0.9, about a "
+            "fifth of its variance."
+        ),
+        anchor="theory/microstructure.html#the-positivity-cone-the-seed-and-the-guard",
+    ),
+    "STEPHENS_ESD_UNAVAILABLE": HelpEntry(
+        title="An anisotropic strain coefficient has no esd",
+        description=(
+            "At the answer some reflection's strain variance sits at zero, on the "
+            "edge of the allowed set. Its width grows as the variance's square root, "
+            "which has no slope there, so the fit reads the variance at a small floor "
+            "to take the derivative. When the floor was lowered tenfold, the named "
+            "coefficient's esd fell below 0.74 of itself, so the floor set more "
+            "than half its variance. Such an esd is mostly the floor's number, not "
+            "the data's, and the result leaves it out, with the coefficients that "
+            "follow it. Quote those values without an esd."
+        ),
+        anchor="theory/microstructure.html#the-positivity-cone-the-seed-and-the-guard",
+    ),
     "STEPHENS_STRAIN_NOT_POSITIVE": HelpEntry(
         title="Anisotropic strain coefficients are unphysical",
         description=(
@@ -5702,7 +5730,7 @@ STAGE_FIELD_HELP: dict[str, HelpEntry] = {
             "wavelength) and half a point step, at most 0.3° in all. A stage whose peaks "
             "then move past those windows solves once more on fresh ones, and a declared "
             "value never does. A fit whose starting model may sit far from the data "
-            "declares it, such as the whole-pattern validation that an indexing "
+            "declares it, such as the Pawley validation that an indexing "
             "candidate goes through."
         ),
         unit="deg 2θ", default="null",
@@ -6174,26 +6202,26 @@ SEARCH_FIELD_HELP: dict[str, HelpEntry] = {
         anchor="reference/indexing.html#three-engines-and-why-the-default-is-all-of-them",
     ),
     "validate_candidates": HelpEntry(
-        title="Whole-profile validation",
+        title="Pawley validation",
         description=(
-            "Whole-profile validation of the top candidates. Turning it off caps every "
+            "Pawley validation of the top candidates. Turning it off caps every "
             "candidate at medium confidence, because the figure-of-merit panel cannot "
             "see a reflection predicted where the pattern has no intensity. Turn it off "
             "only to save time on a first look."
         ),
         default="true",
         typical="on",
-        anchor="reference/indexing.html#the-whole-profile-test",
+        anchor="reference/indexing.html#the-pawley-validation",
     ),
     "check_top": HelpEntry(
         title="Candidates checked in depth",
         description=(
             "How many candidates get the per-candidate checks: the ambiguity search and "
-            "the whole-pattern validation fit. Empty takes the package default plus "
+            "the Pawley validation fit. Empty takes the package default plus "
             "every candidate that the confidence gate could promote."
         ),
         typical="empty",
-        anchor="reference/indexing.html#the-whole-profile-test",
+        anchor="reference/indexing.html#the-pawley-validation",
     ),
     "formula": HelpEntry(
         title="Specimen formula",
