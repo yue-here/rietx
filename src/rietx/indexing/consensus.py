@@ -86,7 +86,7 @@ from .quality import VOLUME_ENVELOPE_SLACK
 
 #: Candidates that get the **expensive** per-candidate checks — geometrical
 #: ambiguity (which enumerates 55 derivative lattices and predicts reflections for
-#: each) and whole-pattern validation (a refinement, ~0.6 s measured).  Three, plus
+#: each) and Pawley validation (a refinement, ~0.6 s measured).  Three, plus
 #: every candidate an engine consensus could promote, so the cap never removes a
 #: candidate the gate might otherwise call ``high``: see :func:`checked_indices`,
 #: which is one rule read by both call sites so "which candidates were checked"
@@ -413,7 +413,7 @@ def checked_indices(candidates: Sequence[CellCandidate],
     ``SearchSpec.max_candidates``.
 
     One function rather than two similar loops because ambiguity enumeration and
-    whole-pattern validation must cover the *same* candidates: a candidate validated but
+    Pawley validation must cover the *same* candidates: a candidate validated but
     not checked for ambiguity could reach ``high`` with an unenumerated partner.
 
     Since WP-1046 the second set is *mostly* inside the first — agreement is the
@@ -591,7 +591,7 @@ def enumerate_ambiguity(outcome: ConsensusOutcome, peaks: PeakList, *,
     """The geometrical-ambiguity pass over the checked candidates, in place.
 
     Split out of :func:`consensus` in WP-1045 so ``index_pattern`` can run it
-    **after** the budgeted validation: whole-profile validation is the
+    **after** the budgeted validation: Pawley validation is the
     mandatory check, and this enumeration — measured at 45 s of a
     ceiling-bound corundum run, with one candidate's 55-lattice sweep
     uninterruptible — consumed the whole validation reserve whenever it ran

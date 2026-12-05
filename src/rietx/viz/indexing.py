@@ -328,7 +328,7 @@ def plot_candidates(candidates: Sequence, peaks, *, path: str | None = None,
 
 def plot_validation(validation, result=None, *, path: str | None = None,
                     dpi: int = 150, title: str | None = None, style: str = "light"):
-    """The whole-pattern validation fit, with both detector lists marked.
+    """The Pawley validation fit, with both detector lists marked.
 
     ``result`` is the :class:`~rietx.schemas.results.RefinementResult` from
     ``validate_by_pawley(..., with_result=True)``.  Without it only the detector

@@ -2694,7 +2694,7 @@ def test_weak_impurity_lines_cost_the_certificate_its_rank_never_and_its_grade_o
     allowed = _cubic_positions(A_SRM660C, clean.wavelength, clean.two_theta_max)
     af_truth = af_from_cell((A_SRM660C,) * 3 + (90.0, 90.0, 90.0))
     # **The pattern is passed, and it has to be.**  Without it there is no
-    # whole-profile validation, every candidate is capped ``not_validated``, and
+    # Pawley validation, every candidate is capped ``not_validated``, and
     # the grade can never reach ``high`` for a reason that has nothing to do with
     # contamination — which is how the first version of this row came to assert a
     # knee it could not have observed.  The curve above was measured with

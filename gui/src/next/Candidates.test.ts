@@ -340,7 +340,7 @@ describe("the Judge step", () => {
     const failed = { rwp: Infinity, predicted_but_absent: null, unmatched_observed: null,
       n_reflections: 0, status: "failed", mode: "pawley" as const,
       diagnostics: [{ level: "warning", code: "INDEX_VALIDATION_FAILED",
-        message: "The whole-pattern validation of cubic P m -3 m raised ValueError." }] };
+        message: "The Pawley validation of cubic P m -3 m raised ValueError." }] };
     answer = { ...answered, result: { ...answered.result, candidates: [
       cand(9.375, 6.89, { pawley: failed }), cand(9.375, 6.89)] } };
     await boot({ step: 3 });

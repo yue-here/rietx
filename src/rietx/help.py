@@ -5730,7 +5730,7 @@ STAGE_FIELD_HELP: dict[str, HelpEntry] = {
             "wavelength) and half a point step, at most 0.3° in all. A stage whose peaks "
             "then move past those windows solves once more on fresh ones, and a declared "
             "value never does. A fit whose starting model may sit far from the data "
-            "declares it, such as the whole-pattern validation that an indexing "
+            "declares it, such as the Pawley validation that an indexing "
             "candidate goes through."
         ),
         unit="deg 2θ", default="null",
@@ -6202,26 +6202,26 @@ SEARCH_FIELD_HELP: dict[str, HelpEntry] = {
         anchor="reference/indexing.html#three-engines-and-why-the-default-is-all-of-them",
     ),
     "validate_candidates": HelpEntry(
-        title="Whole-profile validation",
+        title="Pawley validation",
         description=(
-            "Whole-profile validation of the top candidates. Turning it off caps every "
+            "Pawley validation of the top candidates. Turning it off caps every "
             "candidate at medium confidence, because the figure-of-merit panel cannot "
             "see a reflection predicted where the pattern has no intensity. Turn it off "
             "only to save time on a first look."
         ),
         default="true",
         typical="on",
-        anchor="reference/indexing.html#the-whole-profile-test",
+        anchor="reference/indexing.html#the-pawley-validation",
     ),
     "check_top": HelpEntry(
         title="Candidates checked in depth",
         description=(
             "How many candidates get the per-candidate checks: the ambiguity search and "
-            "the whole-pattern validation fit. Empty takes the package default plus "
+            "the Pawley validation fit. Empty takes the package default plus "
             "every candidate that the confidence gate could promote."
         ),
         typical="empty",
-        anchor="reference/indexing.html#the-whole-profile-test",
+        anchor="reference/indexing.html#the-pawley-validation",
     ),
     "formula": HelpEntry(
         title="Specimen formula",

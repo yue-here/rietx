@@ -14,7 +14,9 @@
 #   release carries a tree);
 # - copies that tree's llms.txt to the site root;
 # - writes a redirect stub at each page the retired old tree (`docs/manual/`)
-#   published, from RETIRED, so its URLs keep working.
+#   published, from RETIRED, so its URLs keep working;
+# - writes a redirect stub in each hosted tree at a page that RENAMED moved
+#   inside the new tree, where that tree no longer holds the page.
 #
 # Pruning is the same step: a minor outside the newest KEEP_MINORS is simply
 # not fetched.  One version of the new tree measured 7.4 MB on 2026-10-16, and
@@ -120,6 +122,15 @@ RETIRED: dict[str, str] = {
         "start/tutorials/04_peak_shape_and_microstructure",
     "using/tutorials/05_sequential_fits": "start/tutorials/05_sequential_fits",
     "using/tutorials/06_your_own_data": "start/tutorials/06_your_own_data",
+}
+
+#: A page of the new tree renamed inside it, old -> new, both without `.html`.
+#: A tree built before the rename still holds the old page and is left alone.
+#: A tree built after it gets a stub at the old address, so a link into
+#: `stable/`, `dev/` or a kept minor keeps working.
+RENAMED: dict[str, str] = {
+    # renamed for the Pawley check it walks through (WP-2062)
+    "start/tutorials/03_peaks_indexing_lebail": "start/tutorials/03_peaks_indexing_pawley",
 }
 
 #: Where an anchor of a retired page went, when the page RETIRED names does not
@@ -354,6 +365,15 @@ def assemble(site: _Path, kept: list[tuple[str, str]], fetch) -> None:
         stub = site / f"{old}.html"
         stub.parent.mkdir(parents=True, exist_ok=True)
         stub.write_text(redirect_page(path, DOCS_URL + path, moved), encoding="utf-8")
+
+    for tree in ["dev", *(["stable"] if kept else []), *minors]:
+        for old, new in RENAMED.items():
+            stub = docs / tree / f"{old}.html"
+            if stub.exists() or not (docs / tree / f"{new}.html").is_file():
+                continue
+            path = f"/docs/{tree}/{new}.html"
+            stub.parent.mkdir(parents=True, exist_ok=True)
+            stub.write_text(redirect_page(path, DOCS_URL + path), encoding="utf-8")
 
 
 def main(site: _Path) -> None:
