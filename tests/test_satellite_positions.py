@@ -410,3 +410,39 @@ def test_a_harmonic_whose_mq_is_a_lattice_vector_sits_on_the_lattice_points():
     first = satellite_positions("P m m m", cell, LAMBDA, (0.0, 110.0), "(0,0,γ)",
                                 Fraction(1, 2))
     assert len(both) == len(first) + len(got)
+
+
+# ======================================= round 1: one declaration, one answer
+MMM = ("P m m m", (4.0, 5.0, 6.0, 90, 90, 90), CU_KA1, (5.0, 90.0))
+
+
+def test_a_fraction_beside_a_float_is_folded_into_the_exact_part():
+    """Round 1, item 1: ``(a,b,0)`` with λ = (½, 0.3) is ``(1/2,b,0)`` with
+    λ = (0.3,).  Before, the Fraction was read as generic beside the float
+    and every position came twice (220 against 110)."""
+    mixed = satellite_positions(*MMM, "(a,b,0)", (Fraction(1, 2), 0.3))
+    folded = satellite_positions(*MMM, "(1/2,b,0)", (0.3,))
+    assert len(folded) == 110
+    np.testing.assert_array_equal(mixed, folded)
+    # the control: both floats stay generic, so the coinciding pairs stay apart
+    assert len(satellite_positions(*MMM, "(a,b,0)", (0.5, 0.3))) == 220
+
+
+@pytest.mark.parametrize("lam", [0.0, 1.0, Fraction(0), Fraction(1)])
+def test_a_float_that_puts_q_in_the_reciprocal_lattice_is_refused_like_k_zero(lam):
+    """Round 1, item 2: ``(0,0,γ)`` at λ = 0.0 or 1.0 is k = 0 / a lattice
+    point.  The float values are exact there, so the call refuses it as it
+    refuses ``Fraction(0)``."""
+    with pytest.raises(ValueError, match="reciprocal-lattice vector"):
+        satellite_positions(*MMM, "(0,0,γ)", (lam,))
+
+
+@pytest.mark.parametrize("harmonics", [(1,), (1, 2)])
+def test_a_fraction_too_long_to_code_raises_a_value_error_naming_its_denominator(harmonics):
+    """Round 1, item 6: ``Fraction(0.691)`` has denominator 2**53, past the
+    int64 orbit codes.  The positive arm, ``Fraction(691, 1000)``, runs."""
+    args = ("P 4/m c c", (6.5, 6.5, 6.8, 90, 90, 90), CU_KA1, (5.0, 90.0),
+            "(1/2,1/2,γ)")
+    with pytest.raises(ValueError, match=r"denominator 9007199254740992.*float λ"):
+        satellite_positions(*args, [Fraction(0.691)], harmonics=harmonics)
+    assert len(satellite_positions(*args, [Fraction(691, 1000)], harmonics=harmonics)) > 0

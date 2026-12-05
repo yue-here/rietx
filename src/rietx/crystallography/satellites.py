@@ -718,7 +718,34 @@ def _position_orbits(sg, cell, parents: np.ndarray, rational, free, lambdas,
     keys = np.stack([key_code, key_free], axis=1)[by_own]
     first = np.sort(np.unique(keys, axis=0, return_index=True)[1])
     d_reps = d[by_own[first]]
-    return d_reps[np.argsort(-d_reps)]
+    return d_reps[_order_by_d(d_reps)]
+
+
+def _check_code_width(sg, cell, wavelength: float, two_theta_max: float,
+                      rational, orders: tuple[int, ...]) -> None:
+    """Refuse a q whose exact part cannot be coded in int64, before any work.
+
+    A row is den·(H + m·q_r) and is coded with ``radix`` digits per component
+    (:func:`_position_orbits`), so den·(reach of H and m·q_r) must keep
+    radix³ under 2⁶².  The bound is read from the cell alone (|Q_i| ≤ a_i/d_min,
+    the parent grid's reach), so no grid is built to find out.
+    """
+    den = _common_denominator(tuple(Fraction(c) for c in rational))
+    d_min = _d_min(wavelength, two_theta_max)
+    reach = max(int(math.floor(a / d_min)) for a in cell[:3]) + 2
+    m_max = max(abs(o) for o in orders)
+    q_max = max(math.ceil(abs(Fraction(c))) for c in rational)
+    rows_max = den * (reach + m_max * (q_max + 1))
+    ops_max = int(np.abs(_laue_images(sg)).sum(axis=2).max())
+    radix = 2 * (ops_max * rows_max + 1) + 1
+    if radix ** 3 >= 2 ** 62:
+        raise ValueError(
+            f"satellite_positions: the exact part of q has denominator {den}, "
+            "too large to code its orbits exactly (they are int64 integers). "
+            "Declare a float λ for an incommensurate value, or a shorter "
+            "rational (a Fraction built from a float, such as "
+            "Fraction(0.691), has denominator 2**53; Fraction(691, 1000) "
+            "has 1000)")
 
 
 def satellite_positions(space_group,
@@ -782,6 +809,7 @@ def satellite_positions(space_group,
     two_theta_min, two_theta_max = _two_theta_window(two_theta_range)
     if all(isinstance(v, Fraction) for v in values):
         kk = check_propagation_vector(sg, line.value(*values))
+        _check_code_width(sg, cell, wavelength, two_theta_max, kk, orders)
         if orders == _ORDERS:
             # today's exact path, untouched: the positions the report arm
             # and the k-grid already read
@@ -790,9 +818,26 @@ def satellite_positions(space_group,
         rational, free, lams = kk, (), ()
         reach = [abs(float(c)) for c in kk]
     else:
-        rational, free, lams = line.rational, line.free, values
+        # a Fraction λ is exact: fold it into the rational part and leave
+        # only the float directions free (q_r += λ_j·f_j)
+        rational = list(line.rational)
+        free, lams = [], []
+        for v, f in zip(values, line.free):
+            if isinstance(v, Fraction):
+                rational = [c + v * int(fc) for c, fc in zip(rational, f)]
+            else:
+                free.append(f)
+                lams.append(v)
+        rational = tuple(Fraction(c) for c in rational)
+        free, lams = tuple(free), tuple(lams)
+        # a float is a dyadic rational exactly; where q is then integral the
+        # float values are exact and the exact path's k = 0 refusal applies
+        exact = line.value(*(Fraction(v) for v in values))
+        if all(Fraction(c).denominator == 1 for c in exact):
+            check_propagation_vector(sg, exact)
+        _check_code_width(sg, cell, wavelength, two_theta_max, rational, orders)
         shift = np.asarray(lams, dtype=np.float64) @ np.asarray(free, dtype=np.float64)
-        reach = [abs(float(c) + s) for c, s in zip(line.rational, shift)]
+        reach = [abs(float(c) + s) for c, s in zip(rational, shift)]
     # H = Q − m·q, so each index range reaches ⌈max|m·q_i|⌉ past the sphere,
     # plus one for the d filter's slack (the default 2 is |k_i| < 1)
     top = max(abs(o) for o in orders) * max(reach)
