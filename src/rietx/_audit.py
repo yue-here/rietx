@@ -472,8 +472,11 @@ def row_source(name: str, kind: str, value: object = None) -> str:
 OTHER_RECORD_FIELDS: frozenset[str] = frozenset({
     "rietx.report.schemas.DistortionBlockTests.detectability_bar",
     "rietx.report.schemas.DistortionBlockTests.detectability_probe",
+    "rietx.report.schemas.DistortionBlockTests.reduced_child",
+    "rietx.report.schemas.DistortionBlockTests.reduced_to",
     "rietx.report.schemas.DistortionBlockTests.restarted_result",
     "rietx.report.schemas.DistortionBlockTests.tests",
+    "rietx.report.schemas.DistortionBlockTests.untested",
     "rietx.schemas.indexing.IndexingResult.candidates",
     "rietx.schemas.indexing.IndexingResult.diagnostics",
     "rietx.schemas.indexing.IndexingResult.engine_stats",
@@ -3214,6 +3217,27 @@ ROWS: tuple[Row, ...] = (
                   "fit stopped short, every refiner would refit, and the caller's own fit is "
                   "untouched; tests/test_distortion_totals.py::"
                   "test_a_restricted_fit_below_the_full_one_restarts_the_full_fit")),
+    Row("rietx.report.schemas.DistortionBlockTests.reduced_retests", "action", tier=2, ambiguity=1,
+        evidence=("adds rows, changes none: each stored entry is the same call "
+                  "(hold=[block], reduced_to=members) made from the final full fit, which "
+                  "the caller can repeat by hand only when no restart lowered chi2 (after "
+                  "one it is the restarted refinement, held by the caller only as "
+                  "restarted_result) and every other number is unchanged with "
+                  "it off; Kerman et al. 2012, Acta Cryst. A68, 222, section 3.5's inclusion "
+                  "step (other blocks can carry a real block's intensity); the dissenter is "
+                  "cost, two refits per triggered block, off by reduced_retest=False; selected "
+                  "by DISTORTION_REDUCED_RETEST_P and SOLVE_TIE_DELTA_BIC, which gate no output "
+                  "(the members are the blocks whose own row reads DeltaBIC > "
+                  "SOLVE_TIE_DELTA_BIC, the bar Mike ruled for calling a block supported in "
+                  "the block tests' coming verdict, plus the block and any candidate with no "
+                  "row of its own; retuning it moves the retest's members); "
+                  "tests/test_distortion_block_machinery.py::"
+                  "test_the_default_retest_equals_the_same_call_made_by_hand"),
+        grounds=("Kerman's inclusion step follows from the paper, not from the model: the "
+                 "action is the paper's, the selection thresholds are separate tier-3 rows; "
+                 "compute only, adds rows and changes none, off by reduced_retest=False. "
+                 "Ruled by Mike on PR #1916."),
+        approved="2026-12-04"),
     Row("rietx.schemas.results.StageResult.blocked_by_hold", "action", tier="caller", ambiguity=1,
         evidence=("opt-in: Refinement.hold(), nothing held by default; the caller's hold outranks a"
                   " plan glob (WP-1435)")),
@@ -6778,6 +6802,21 @@ ROWS: tuple[Row, ...] = (
         evidence=("arithmetic: a mode with a first-order term moves the pattern linearly, so "
                   "lambda = sum((dy/sigma)^2) ~ A^2 (WP-1419); tests/"
                   "test_distortion_totals.py::test_a_det_meets_the_bisected_crossing")),
+    Row("rietx.report.distortion.DISTORTION_REDUCED_RETEST_P", "constant", tier=3, value=0.05,
+        evidence=("Hamilton (1965) Acta Cryst. 18, 502: 0.05 is one of the "
+                  "significance points Hamilton's Table 1 tabulates (his Ex. 1 tests at it; "
+                  "his other examples use 0.005 and 0.01); it selects which single blocks (final row DeltaBIC <= 0 and Lambda p at "
+                  "or above it) get the reduced-child retest, two more refits each; gates no "
+                  "output and no word; nominal for even modes, where Lambda is not chi2_m; "
+                  "measured on simulated SrTiO3 P-1 (neutron), BaTiO3 P1 and quartz P1 "
+                  "(Cu Ka), development data: on SrTiO3 P-1 the planted block meets the "
+                  "selector on 3 of 3 seeds and reads DeltaBIC +11.6 to +17.1 reduced (test 6); "
+                  "a block with DeltaBIC <= 0 just under p = 0.05 is not retested, case "
+                  "unmeasured"),
+        grounds=("Compute selector only: a block outside it is simply not retested, and every "
+                 "row stays on the record; the level is one Hamilton tabulates, the use ours. "
+                 "Ruled by Mike on PR #1916."),
+        approved="2026-12-04"),
     Row("rietx.report.layer0.LAYER0_MATCH_TOL_DEG", "constant", value=0.08),
     Row("rietx.report.layer2.BACKGROUND_INCREASE_CAP", "constant", value=0.6),
     Row("rietx.report.layer2.IMPURITY_SIGMA", "constant", value=8.0),
@@ -7446,7 +7485,10 @@ ROWS: tuple[Row, ...] = (
                   "(docstring); at N/f² (WP-2002 B12) the winner's lead is 143 on Cr2WO6 4 K "
                   "(HB-2A, f 3.38) and 164 on LaMnO3 50 K (BT-1, f 3.22), 1682 and 1704 at raw "
                   "N, verdicts unchanged; Cr2WO6 150 K nothing to solve either way; a ΔBIC tie "
-                  "no longer falls to R_mag"),
+                  "no longer falls to R_mag; also selects the reduced child's members in "
+                  "report.distortion's default retest (compute only, no word; the same bar "
+                  "Mike ruled for the block tests' coming 'supported' verdict; retuning it "
+                  "moves the retest's members)"),
         grounds=("Rare feature inside solve_magnetic, a pick verb whose whole ranking travels "
                  "with the pick; the Kass-Raftery band is cited, the N/f² count it is applied "
                  "to is rietx's own, so the row stays tier 3 (B12, ruled 2026-10-19)."),

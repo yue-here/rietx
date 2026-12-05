@@ -1106,6 +1106,40 @@ class DistortionBlockTest(Base):
     when one was passed (``None`` otherwise, and where no held mode moves the
     pattern).
 
+    **Which fits the row rests on**, in :class:`FreedComparison`'s spelling
+    and meaning, copied from the comparison the row is built on:
+    ``status_restricted`` and ``status_full`` are the two results' own
+    ``status``, and ``chi2_ordered`` says the full fit's minimised cost sits
+    at or below the restricted one's, within
+    :data:`~rietx.report.layer2.NESTED_COST_MARGIN`.
+    ``max_shift_over_esd_restricted`` and ``max_shift_over_esd_full`` are each
+    result's own ``Statistics.max_shift_over_esd`` (McCusker et al. 1999 § 7's
+    convergence quantity, the last shift), ``None`` where the result has
+    none.  Nothing is refused or withheld on any of them: the row reports.
+
+    **How collinear the held set is with the rest of the fit.**
+    ``collinearity`` is the largest squared canonical correlation between the
+    held amplitudes and every other free parameter of the fit the row stands
+    against, the other blocks' amplitudes included (Hotelling 1936,
+    *Biometrika* **28**, 321), read from that fit's covariance
+    (:func:`~rietx.report.block_collinearity`).
+    ``collinearity_partners`` names the three outside free parameters whose
+    own R² on the held set's span is largest, as ``(path, r2)`` pairs, largest
+    first.  ``collinearity`` is invariant to any reparametrisation within the
+    held set and within the rest; each partner's R² is invariant to a rotation
+    of the modes within the block and to rescaling any parameter, but the
+    partner list is not invariant to a change of basis among the other
+    parameters (a partner that is another block's mode amplitude depends on
+    that block's mode basis).  They
+    describe the model and the data range, and are about as high on a block
+    whose true amplitude is zero; no threshold is read on them.  ``None`` and
+    an empty list where the fit kept no covariance or the held set's
+    covariance is singular or unmeasured.  Not :class:`~rietx.schemas.results.ExchangeRow`'s
+    ``r2``/``partners``, which are a held moment's signed loadings with a cut.
+    The definition is not yet validated: it is revisited if a sealed family shows
+    the named partner wrong on more than 10 % of its seeds against a held
+    control.
+
     **There is deliberately no verdict field**, on :class:`FreedComparison`'s
     precedent: every field is a number, a key or a count.
     """
@@ -1125,6 +1159,23 @@ class DistortionBlockTest(Base):
     a_det: float | None = None
     #: wall time of this row's restricted refit, s
     wall_s: float
+    #: the restricted result's own ``status``, as :class:`FreedComparison` copies it
+    status_restricted: Literal["converged", "max_iter", "diverged"]
+    #: the full result's own ``status`` (the fit the row stands against)
+    status_full: Literal["converged", "max_iter", "diverged"]
+    #: the full fit's minimised cost at or below the restricted one's, within
+    #: ``NESTED_COST_MARGIN`` (:class:`FreedComparison`'s field)
+    chi2_ordered: bool
+    #: the restricted result's ``Statistics.max_shift_over_esd``
+    max_shift_over_esd_restricted: float | None = None
+    #: the full result's ``Statistics.max_shift_over_esd``
+    max_shift_over_esd_full: float | None = None
+    #: the largest squared canonical correlation of the held set with every
+    #: other free parameter; ``None`` where unmeasured
+    collinearity: float | None = None
+    #: the three outside free parameters with the largest R² on the held
+    #: set's span, ``(path, r2)``, largest first
+    collinearity_partners: list[tuple[str, float]] = Field(default_factory=list)
 
 
 class DistortionRestart(Base):
@@ -1135,6 +1186,23 @@ class DistortionRestart(Base):
     restricted optimum with the held blocks re-seeded.  ``held`` is the set
     whose refit triggered it, ``chi2_restricted`` its χ², and ``lowered`` says
     whether the refit took the full χ² below ``chi2_full_before``.
+
+    ``tests_before`` are the rows of the pass that triggered it, each measured
+    against the fit whose χ² is ``chi2_full_before``: ``restarts[0]``'s against
+    the caller's own fit, a later restart's against the previous restart's
+    fit.  **They are not evidence about any block.**  Each stands against a
+    fit this restart proved short of its optimum; they are on the record so a
+    reader can see what the restart moved, and a block is read on
+    :attr:`DistortionBlockTests.tests` only.
+
+    ``a_tau`` gives every block's A_τ in the fit before the restart and in the
+    restarted fit (each fit's own ``distortion_totals``).  ``jump`` is the
+    χ² the restart removed in the units a block's ΔBIC is read in,
+    (``chi2_full_before`` − ``chi2_full_after``)/(χ²_red·f²) with χ²_red and
+    f of the restarted fit, Λ's scale in
+    :func:`~rietx.report.distortion.block_comparison`: a number, read against
+    no bar.  ``status_after`` and ``max_shift_over_esd_after`` are the
+    restarted result's own.
     """
 
     held: list[tuple[str, tuple[str, str, str], str]]
@@ -1142,6 +1210,71 @@ class DistortionRestart(Base):
     chi2_restricted: float
     chi2_full_after: float
     lowered: bool
+    #: the rows against the fit before this restart; never evidence (above)
+    tests_before: list[DistortionBlockTest]
+    #: every block's A_τ before and after, from the two fits' ``distortion_totals``
+    a_tau: list[DistortionAmplitudeChange] = Field(default_factory=list)
+    #: the χ² removed, in ΔBIC units of the restarted fit (above)
+    jump: float
+    #: the restarted result's own ``status``
+    status_after: Literal["converged", "max_iter", "diverged"]
+    #: the restarted result's ``Statistics.max_shift_over_esd``
+    max_shift_over_esd_after: float | None = None
+
+
+class DistortionAmplitudeChange(Base):
+    """One block's A_τ in the fit before a restart and in the restarted fit.
+
+    Read from each fit's own ``distortion_totals``
+    (:class:`~rietx.schemas.results.DistortionTotal`); ``block`` is the
+    ``(irrep, k, isotropy_group)`` key of phase ``phase``.
+    """
+
+    phase: int
+    block: tuple[str, tuple[str, str, str], str]
+    a_tau_before: float
+    a_tau_after: float
+
+
+class DistortionUntested(Base):
+    """A block, or a lattice strain, of a phase the call touched that got no row.
+
+    Exactly one of ``block`` (an ``(irrep, k, isotropy_group)`` key) and
+    ``path`` (a ``phases.<i>.parent_cell.strain.<j>`` path) is set;
+    ``reason`` says in words why it was not held.
+    """
+
+    phase: int
+    block: tuple[str, tuple[str, str, str], str] | None = None
+    path: str | None = None
+    reason: str
+
+
+class DistortionReducedRetest(Base):
+    """The reduced-child retest of one block, run by default (Kerman et al. 2012 § 3.5).
+
+    ``block`` is the single block of phase ``phase`` whose final row had
+    ΔBIC ≤ 0 and Λ p ≥ :data:`~rietx.report.distortion.DISTORTION_REDUCED_RETEST_P`.
+    ``members`` are the blocks the reduced child keeps: the blocks whose own
+    final row reads ΔBIC above
+    :data:`~rietx.strategy.magnetic.SOLVE_TIE_DELTA_BIC`, the blocks the call
+    did not test, and ``block``.  ``same_as_stated`` says the members are every
+    block the call would hold, so the reduced child is the stated one and
+    nothing ran (``tests`` is ``None``).  Otherwise ``tests`` is the result of
+    :meth:`~rietx.Refinement.distortion_block_tests` with ``hold=[block]`` and
+    ``reduced_to=members``, made from the final full fit.  Without a restart
+    that is the caller's own fit, so the call can be repeated by hand.  After
+    a restart that lowered χ² it is the restarted refinement, which the caller
+    does not hold (only its result, ``DistortionBlockTests.restarted_result``):
+    a call from the caller's own refinement reduces from the pre-restart
+    optimum and gives different numbers.
+    """
+
+    phase: int
+    block: tuple[str, tuple[str, str, str], str]
+    members: list[tuple[str, tuple[str, str, str], str]]
+    same_as_stated: bool
+    tests: DistortionBlockTests | None = None
 
 
 class DistortionBlockTests(Base):
@@ -1149,10 +1282,22 @@ class DistortionBlockTests(Base):
 
     ``tests`` holds one :class:`DistortionBlockTest` per held set, each against
     the final full fit.  ``restarts`` lists every restart of the full fit, in
-    order, so its length is the count.  ``restarted_result`` is the full fit
-    the rows compare against when a restart moved it, the caller's own result
-    otherwise being that fit (``None``).  ``detectability_bar`` is the bar and ``detectability_probe`` the probe
-    amplitude (Å) the ``a_det`` column was read at, the caller's arguments.
+    order, so its length is the count, and each carries the rows measured
+    before it (``tests_before``, never evidence).  ``restarted_result`` is the
+    full fit the rows compare against when a restart moved it, the caller's
+    own result otherwise being that fit (``None``), or, on a ``reduced_to=``
+    call, ``reduced_child``.  ``detectability_bar`` is the bar and
+    ``detectability_probe`` the probe amplitude (Å) the ``a_det`` column was
+    read at, the caller's arguments.
+
+    ``untested`` lists every block of every phase the call touched that has
+    no row, and each lattice strain of such a phase whose cell is stated
+    through its parent, with the reason in words.  ``reduced_retests`` holds
+    the reduced-child retests the call ran by default, one per triggered
+    block (:class:`DistortionReducedRetest`); a reduced row is a number, never
+    a ruling on the block.  ``reduced_to`` echoes the caller's argument, and
+    ``reduced_child`` is the reduced child as fitted, the fit the rows stand
+    against when no restart lowered it.
     """
 
     tests: list[DistortionBlockTest]
@@ -1160,6 +1305,15 @@ class DistortionBlockTests(Base):
     detectability_bar: float | None = None
     detectability_probe: float | None = None
     restarted_result: RefinementResult | None = None
+    untested: list[DistortionUntested] = Field(default_factory=list)
+    reduced_retests: list[DistortionReducedRetest] = Field(default_factory=list)
+    reduced_to: list[tuple[str, tuple[str, str, str], str]] | None = None
+    reduced_child: RefinementResult | None = None
+
+
+# a retest nests a whole call, and a restart names a record defined after it
+DistortionRestart.model_rebuild()
+DistortionReducedRetest.model_rebuild()
 
 
 class DeltaChi2Quantile(Base):

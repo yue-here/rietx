@@ -4947,7 +4947,8 @@ class Refinement:
 
     def distortion_block_tests(self, data: PatternData, *, hold=None,
                                detectability_bar: float | None = None,
-                               detectability_probe: float | None = None):
+                               detectability_probe: float | None = None,
+                               reduced_to=None, reduced_retest: bool = True):
         """Refit with irrep blocks held at 0 and compare, for any blocks the caller names (WP-1419).
 
         For a child stated on mode amplitudes and fitted on ``data`` with its
@@ -4964,10 +4965,31 @@ class Refinement:
         χ²_m, both χ², and, when ``detectability_bar`` is given, A_det at that
         bar (no default: without it none is computed) and
         ``detectability_probe``, the amplitude in Å of its one predict per mode
-        (the caller's, required with a bar).  A restricted fit below
-        the full one restarts the full fit from there and tests every set
-        again; each restart is recorded.  No verdict is read and no warning
-        raised.  Opt-in because it refits (one refit per held set).
+        (the caller's, required with a bar).  Each row also carries the two
+        fits' statuses and last shifts, ``chi2_ordered`` (as
+        :class:`~rietx.report.FreedComparison` spells them), and
+        ``collinearity`` with ``collinearity_partners``, from the covariance of
+        the fit the row stands against.  Blocks of a touched phase that get no
+        row are listed in ``untested`` with the reason.
+
+        A restricted fit below the full one restarts the full fit from there
+        and tests every set again; each restart is recorded with the rows
+        measured before it (``tests_before``: never evidence about a block,
+        since they stand against a fit the restart proved short).
+
+        ``reduced_to`` names the blocks of one phase a reduced child keeps;
+        every other block ``hold=None`` would hold there is set to 0 and held,
+        the child is refitted, and the call runs on it.  By default
+        (``reduced_retest=True``) every single block whose final row reads
+        ΔBIC ≤ 0 and Λ p ≥ ``DISTORTION_REDUCED_RETEST_P`` is tested again in
+        the child reduced to the blocks reading above ``SOLVE_TIE_DELTA_BIC``
+        plus itself (``reduced_retests``; Kerman et al. 2012 § 3.5's inclusion
+        step).  It costs two refits per such block; ``reduced_retest=False``
+        skips it.  Thresholding the final rows on those two numbers to drop
+        blocks is the misuse the retest exists for: other blocks can carry a
+        real block's intensity.  No verdict is read and no warning raised.
+        Opt-in because it refits (one refit per held set, and the retests).
+        The whole record is :func:`rietx.report.distortion.distortion_block_tests`'s.
 
         Runs on a private copy: this refinement, its history and its result
         are left as they are, and a restarted full fit is returned on the
@@ -4977,7 +4999,8 @@ class Refinement:
 
         return distortion_block_tests(self, data, hold=hold,
                                       detectability_bar=detectability_bar,
-                                      detectability_probe=detectability_probe)
+                                      detectability_probe=detectability_probe,
+                                      reduced_to=reduced_to, reduced_retest=reduced_retest)
 
     def suggest(self, data: PatternData, *, top_n: int = 5,
                 include: "str | list[str]" = "*",
