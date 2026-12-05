@@ -194,7 +194,7 @@ from .refine import (
 )
 from .report.schemas import THRESHOLDS_VERSION, MomentEvidence
 from .schemas.common import Diagnostic, Mode, Provenance, check_mode
-from .schemas.declaration import Declaration
+from .schemas.declaration import Declaration, _not_a_declaration
 from .schemas.history import ReflectionState
 from .schemas.instrument import Instrument
 from .schemas.pattern import PatternData, require_two_theta
@@ -2337,9 +2337,7 @@ class SequentialRefinement:
         records, so the declaration inherits WP-2081's rule 6 behaviour.
         """
         if not isinstance(declare, Declaration):
-            raise TypeError(
-                f"declare takes a rietx.Declaration, not {type(declare).__name__}; "
-                "write declare=rx.Declaration(held=[...])")
+            raise _not_a_declaration(declare, "rx.Declaration(held=[...])")
         for field, what in (("shared", "a value shared by every pattern"),
                             ("parametric", "a value computed from an equation")):
             if getattr(declare, field):
