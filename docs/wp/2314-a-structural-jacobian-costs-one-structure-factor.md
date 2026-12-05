@@ -344,7 +344,23 @@ is held, and rebuilt per evaluation where the cell is free.
     up to 4.4e-11 of the column's norm, in finite-difference columns, which
     divide a rounding change by their step. `tests/data/README.md` has each
     state.
-  - *Gates:* GATES
+  - *Gates:* (darwin arm64, `[dev,jax,torch]` venv, on the final
+    tree; main had not moved since 5dcead317). The fast selection: 17 248
+    passed, 72 skipped, 31 xfailed. The full selection, once: 18 236 passed,
+    75 skipped, 49 xfailed, 1 xpassed. The xpass is `test_surface_roughness`'s
+    corundum case, the non-strict xfail the fifth session also saw. Both ran
+    under the suite lock with no other suite beside them. Main's selections
+    were not run in this venv: the branch adds 5 cases in
+    `tests/test_site_block.py` and removes none, read off the diff, and they
+    cost 0.06 s in the local fast junit. Before the re-pin, the targeted run
+    (cross-backend, conformance, backend shim, Jacobian, solve and site
+    tests) had 804 passed, 52 skipped, 3 xfailed and 12 failed: the ten
+    numpy-path goldens and two compiled-path ones, all passing after it.
+    Ruff and Vale (0 errors) are clean, `tests.reader_output` exits 0
+    unchanged, and no audit-table row changed.
+  - *Generality:* not dispatched. No audit row changed, and the one fallback
+    added, `_hkl_axes`' sorted table, returns the bits of the path it stands
+    in for, which a test asserts, so it decides nothing.
   - *Review:* `/code-review high --fix` found no correctness bug and four
     nits. Fixed three: an integer axis whose range is wider than the list
     now takes the sorted table, so a short list with far-apart indices
