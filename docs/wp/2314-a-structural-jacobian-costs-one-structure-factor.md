@@ -1,6 +1,6 @@
 # WP-2314 — a structural Jacobian costs one structure factor, not one per column
 
-Milestone: unscheduled · Status: 🔄 2026-12-04 — angles 1-6 landed (5-6, one block of sites and f₀ once per species, in PR #2000, bit-identical); angle 7 and the rigid-body columns open
+Milestone: unscheduled · Status: 🔄 2026-12-05 — angles 1-7 landed (7, the phase factor by axis, in PR #2033: the bench fit 1.04-1.33× faster, goldens re-pinned at rounding level); the rigid-body columns open
 Track: A large cell
 Depends on: 2317 soft (its `bigcell-structural` case and ruling R0); 1945 soft (its open task on batched Biso columns, see Context)
 Priority: P2 2026-11-27 — the maintainer's large-cell track, ruled to proceed whatever the user's case shows (cells this size are met in the wild); a 40-atom structural fit spends most of its time rebuilding one structure factor per column, and the user's Rietveld stages take ~25 min each
@@ -241,7 +241,12 @@ is held, and rebuilt per evaluation where the cell is free.
       block of sites, and f₀ once per species. Bit-identical on the numpy
       path, so no number moved; the full selection ran under
       `[dev,jax,torch]`. `tests/test_site_block.py`.)*
-- [ ] Angle 7, decided on the remaining structure-factor share.
+- [x] Angle 7, decided on the remaining structure-factor share.
+      *(2026-12-04: the phase factor by axis, `structure_factor._image_phase`,
+      measured against reusing the compiled `solve_orbit_sums`, which covers
+      the forward sum alone, and against a new kernel, which needs a wheel
+      release. A rounding-level regroup under R0 (a);
+      `tests/test_site_block.py`'s last section.)*
 - [x] Tests: the byte-equality test for angle 1, and a **runaway guard**
       against the bench case's cost returning, never a timer.
       *(Angle 1's landed: `tests/test_structural_hoist.py`. 2026-11-27: the
@@ -279,6 +284,106 @@ is held, and rebuilt per evaluation where the cell is free.
 - WP-1327's `moment_f2_grads`: the cached-per-evaluation shape this copies.
 
 ## Handover log
+
+- **2026-12-05** (sixth session) — Angle 7 landed. The structure factor now
+  builds each atom image's phase factor exp(2πi h·x) as the product of three
+  one-axis factors, exp(2πi hx)·exp(2πi ky)·exp(2πi lz). Each factor is read
+  from a short table over that axis's indices, so an image costs a few tens
+  of exponentials where it cost one per reflection. On `bigcell-structural`
+  one structure factor costs about half what it did, and the fit runs
+  1.04-1.33× faster. The numbers change at rounding level only: the ten
+  backend goldens were re-pinned, and the bench fit lands within 3.3e-7 of
+  an esd of where it landed before. The compiled kernel this angle named was
+  measured and declined, as the *Decided* bullet says.
+  - *Done:* `structure_factor._image_phase` and `_hkl_axes`. Every caller of
+    the phase runs it: `_block_phase` (the forward model and
+    `d_f2_d_sites`) and the one-site `_orbit_terms`, so the two forms stay
+    bit-equal and `test_site_block.py`'s byte tests hold. Every backend runs
+    it too; a numpy integer gather on a jax or torch array traces and
+    differentiates (checked under `jax.jacfwd` and `torch.func.jacfwd`). An
+    integer column whose index range is no wider than the list takes an
+    offset table with no sort, any other `np.unique`; both give an index the
+    same table value. Five new tests in `tests/test_site_block.py`: the
+    phase and A, B within 1e-13 of the direct exponential on the four
+    fixtures, and the two table paths bit-equal, with a fractional, a wide
+    and an empty index list. `test_structural_hoist.py`'s counter passes the
+    new argument through.
+  - *Decided, on measurement* (one captured structure-factor call of the
+    case, 43 sites, 2 or 4 images, 886 reflections; best of 30, this Mac,
+    loaded): the phase block took 5.35 ms by the direct exponential and
+    1.07 ms by axis. The exponential itself was 4.0 ms of the 5.35. Three
+    other routes lost. `cos` and `sin` in place of the complex exponential
+    took 3.4-3.7 ms. Reusing the shipped compiled `solve_orbit_sums` would
+    cover the forward orbit sum alone and not the coordinate brackets, at an
+    estimated 1.1 ms serial (its own 7.5 ns an image). A new kernel needs a
+    `rietx-kernels` release, a maintainer call, and after this change the
+    whole phase is 6 % of the profiled fit (0.30 s of 5.15 s), which is its
+    ceiling.
+  - *Measured* (darwin arm64, Python 3.12.10, `[dev,jax,torch]` venv,
+    compiled tier on; main at 5dcead317 and the branch at 6e3c0aaaf, each a
+    `git archive` snapshot first on `sys.path`; three runs each,
+    interleaved, under the suite lock; driver
+    `~/.cache/ghostshift/rietx/wp-2314/jachash.py`, outside the tree):
+
+    | | main | branch |
+    |---|---|---|
+    | fit wall | 5.12-5.86 s | 4.40-4.93 s |
+    | all Jacobians | 2.12-2.45 s (106) | 1.71-1.92 s (106) |
+    | one Jacobian | 20.0-23.1 ms | 16.1-18.1 ms |
+    | Rwp | 0.03518363304080347 | 0.035183633040773196 |
+
+    No Jacobian hashes equal main's now, as a regroup predicts. Rwp agrees to
+    8.6e-13 relative. Of the 219 refined values the largest move is 3.3e-7
+    of its esd (`phases.0.atoms.4.y`), and no esd moved by more than 3.4e-8
+    relative. One cProfile run each: the phase block took 1.42 s of 6.81 s
+    on main and 0.30 s of 5.15 s on the branch, and `structure_factors_squared`
+    1.49 s and 0.57 s over its 542 calls.
+  - *Goldens:* the ten `tests/data/backend_goldens` states, re-pinned in
+    eb86eacd1. At fixed parameters `y_calc` and the residual moved by at most
+    9.7e-16 of their largest value and the Jacobian by 5.9e-13; per column,
+    up to 4.4e-11 of the column's norm, in finite-difference columns, which
+    divide a rounding change by their step. `tests/data/README.md` has each
+    state.
+  - *Gates:* (darwin arm64, `[dev,jax,torch]` venv, on the branch over
+    main at 5dcead317). The fast selection: 17 248
+    passed, 72 skipped, 31 xfailed. The full selection, once: 18 236 passed,
+    75 skipped, 49 xfailed, 1 xpassed. The xpass is `test_surface_roughness`'s
+    corundum case, the non-strict xfail the fifth session also saw. Both ran
+    under the suite lock with no other suite beside them. Main's selections
+    were not run in this venv: the branch adds 5 cases in
+    `tests/test_site_block.py` and removes none, read off the diff, and they
+    cost 0.06 s in the local fast junit. Before the re-pin, the targeted run
+    (cross-backend, conformance, backend shim, Jacobian, solve and site
+    tests) had 804 passed, 52 skipped, 3 xfailed and 12 failed: the ten
+    numpy-path goldens and two compiled-path ones, all passing after it.
+    Ruff and Vale (0 errors) are clean, `tests.reader_output` exits 0
+    unchanged, and no audit-table row changed. Main then moved by WP-2300's
+    series declaration (#2032), which touches no structure-factor code, and
+    was merged in. On the merged tree the golden, site-block, hoist,
+    Biso/occupancy, cross-atom, declaration and docs tests ran: 138 passed,
+    1 skipped. The two selections were not re-run there; CI's fast matrix
+    runs on it.
+  - *Generality:* not dispatched. No audit row changed, and the one fallback
+    added, `_hkl_axes`' sorted table, returns the bits of the path it stands
+    in for, which a test asserts, so it decides nothing.
+  - *Review:* `/code-review high --fix` found no correctness bug and four
+    nits. Fixed three: an integer axis whose range is wider than the list
+    now takes the sorted table, so a short list with far-apart indices
+    computes no more exponentials than before; two docstrings. The fourth,
+    the Status line, is this entry's.
+  - *Not generalised:* the magnetic structure factor
+    (`crystallography/magnetic/scattering.py`) and the isotropy search build
+    the same exponential directly. Magnetic-path decisions are Mike's, and
+    neither is on this WP's case.
+  - *Rigid bodies, not started:* the item's precondition still stands, as
+    `_site_reach_ok`'s docstring states it. Meeting it is a change to the
+    body model (`params/bodies.py`) and a choice of how an exact zero is
+    recognised, outside this WP's structure-factor work.
+  - *Next:* (1) The accumulation onto the pattern, one compiled call per
+    column: the compiled scatter took 0.34 s of the 5.15 s profiled branch
+    fit, as large a share as the phase now takes. (2) WP-1945's cell columns.
+    (3) The rigid-body columns, once the body block's partials are exact at
+    a zero.
 
 - **2026-12-04** (fifth session) — Angles 5 and 6 landed in PR #2000 (a
   ghostshift runner). The structure factor no longer loops over the atoms
