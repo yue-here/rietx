@@ -6,7 +6,7 @@ Fortran that reads the file.  FullProf is closed, so where the manual is silent
 the fact was measured on FullProf 8.20 run as a black box, and on the nine files
 of a public deposit written by WinPLOTR ("INSTRM_0").  The table of facts, with
 the source of each, is ``tests/data/README.md`` § FullProf ``Ins = 0`` pattern
-files.  GSAS-II 5.8.4's ``imports/G2pwd_FP.py`` reads the same layout.
+files.  GSAS-II 5.8.4 reads the same layout (its importer ``G2pwd_FP.py``).
 
 The shape::
 

@@ -158,7 +158,7 @@ refusal cases name the column count and the NUL's line.
   `sr-ox.dat`). No file that read before changes. FullProf 8.20 weights this format
   `var = y` (R_exp halves at 4× counts) and gives a count of 0 or below no weight.
   `tests.reader_output`: exit 0, unchanged (the LaB6 fit reads an `.xye`). Fast suite:
-  FAST_COUNTS.
+  16883 passed, 480 skipped, 31 xfailed, 1 failed, on main merged in (54581b62d), arm64 `[dev]` venv, macOS, 9 min 25 s. The failure was this branch's own: a docstring cited `imports/G2pwd_FP.py`, which `test_code_references.py` cannot resolve; reworded, and that file then passes. The 10 added tests cost 0.08 s together (one local run)..
 
   *Review.* The generality judge (sections below, unedited) found that my first take on
   WinPLOTR's "Sigmas will not be rigourously right" line, withholding σ, fitted MAB_200K's
