@@ -614,8 +614,10 @@ def _restricted_and_row(ref, data, hold, bar):
 
     with pytest.MonkeyPatch.context() as mp:
         mp.setattr(RD, "_test_one", spy)
+        # the spy pairs each row with its restricted refit, so no reduced-child
+        # retest may add refits of its own
         tests = ref.distortion_block_tests(data, hold=hold, detectability_bar=bar,
-                                           detectability_probe=PROBE)
+                                           detectability_probe=PROBE, reduced_retest=False)
     return tests, kept
 
 
