@@ -166,7 +166,7 @@ bookkeeping syncs, and nothing beyond them.
 - Outside edit to `docs/ROADMAP.md` / `docs/wp/**` beyond the edits rank 2
   lists → question to the batch; the PR **stays** (its code
   half is reviewable).
-- Touches an execution-shaped path (step 4's list, `execution`) → batch.
+- Touches an execution-shaped path (`execution`, read at step 4) → batch.
 - Already reviewed and nothing since → skip, naming the sha. Test:
   `latestReviews[].commit == headRefOid` **and** `updatedAt` no later than that
   review's `submittedAt` (keyed on the sha alone it skips forever a contributor
@@ -215,8 +215,8 @@ run's waiters (step 5), and name the resume command (`/pr-review all` after
 the user's `/compact` or `/clear`). Nothing is carried in a file.
 
 **The batch**: one numbered message. Triage each question before it joins
-(the maintainer's instructions, § "Before you bring me a decision"). A
-question no trigger covers is settled in the run and listed at the batch's
+(the maintainer's instructions, § "Before you bring me a decision", and
+`docs/rulings.md`). A question no trigger covers is settled in the run and listed at the batch's
 end under "Settled for you": the choice, its grounds, the alternative. A run
 without those instructions batches every question. Per item: the PR and what
 it changes in plain words, the question, which trigger sent it, what it
@@ -268,9 +268,14 @@ line if the checkpoint ended it. Close with
 4. **Bench and merged tree.** One worktree, one venv; never one per PR.
    - **Read before you execute**: the bench runs the branch's code
      (`uv pip install -e .` runs its build config, pytest imports its
-     `conftest.py`). Read every hunk to `pyproject.toml`, `setup.py`, any
-     `conftest.py`, `.github/**`, `.claude/hooks/**` and `.claude/settings*.json`
-     first; a workflow change is a question for the user, not a finding.
+     `conftest.py`, `npm --prefix gui ci` installs what its lockfile resolves).
+     First read every hunk to a path `triage.jq`'s `execution` matches: the
+     Python build and test config, `.github/**`, `.claude/hooks/**`,
+     `.claude/settings*.json`, `.mcp.json`, and the GUI and docs builds'
+     config, scripts and lockfile (WP-2313). Read a lockfile hunk by property:
+     the packages it adds or moves, a new `hasInstallScript`, a `resolved` host
+     off the registry. A workflow change is a question for the user, not a
+     finding.
      **The rest of `.claude/` is text, not execution** — skills, commands and
      agent definitions are markdown the bench never runs, and treating the whole
      directory as execution-shaped batched three PRs that only sync markdown.
@@ -466,10 +471,12 @@ line if the checkpoint ended it. Close with
      class of constants or suggestions that the judge called `holds`, and
      which none of the maintainer's triggers reaches (the maintainer's
      instructions, § "Before you bring me a decision"; a constant setting a
-     warning's or an action's threshold is one), is approved by that verdict.
+     warning's or an action's threshold is one, except a search heuristic's:
+     `docs/milestones/generality.md` § The rule), is approved by that verdict.
      A tier-3 code, action or default row, and a tier-2 action, always goes
-     to the batch (`tests/test_audit_table.py` refuses `approved_by="checked"`
-     on one), and so does a class the judge did not call `holds`. List the
+     to the batch, bar an indexing or solution default the judge calls a search heuristic
+     that `holds` (`tests/test_audit_table.py` refuses `approved_by="checked"`
+     on the others), and so does a class the judge did not call `holds`. List the
      approved classes under **Settled for you**,
      and show the maintainer a random one in ten. Every other class goes to
      the batch as one question. After a settlement or a ruling, write

@@ -2,7 +2,7 @@
 
 ``solver="lm"`` must reach the same physical answer as the scipy TRF reference
 through the *same* residual/Jacobian closures, on both entry points — the
-single-histogram one and the joint multi-histogram one, which WP-0308 warned
+single-pattern one and the joint one, which WP-0308 warned
 is a second driver rather than a wrapper.
 """
 
@@ -11,7 +11,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from rietx import Instrument, MultiHistogramRefinement, Refinement, refine
+from rietx import Instrument, JointRefinement, Refinement, refine
 from rietx.optimize.least_squares import SOLVERS
 from rietx.schemas.plan import CLOSING_WINDOW_TOL
 from tests.test_refine_synthetic import (
@@ -90,7 +90,7 @@ def test_multi_histogram_entry_point_takes_the_solver(pattern):
     second.profile.w.value = ins.profile.w.value
     second.background = ins.background.model_copy(deep=True)
 
-    multi = MultiHistogramRefinement(structure, [ins, second], solver="lm")
+    multi = JointRefinement(structure, [ins, second], solver="lm")
     result = multi.fit([pattern, pattern])
     assert result.status in ("converged", "max_iter")
     assert result.statistics.rwp < 0.15
@@ -98,7 +98,7 @@ def test_multi_histogram_entry_point_takes_the_solver(pattern):
     assert all(s.n_constraint_truncations == 0 for s in result.stages)
 
     with pytest.raises(ValueError, match="unknown solver"):
-        MultiHistogramRefinement(structure, [ins], solver="nope")
+        JointRefinement(structure, [ins], solver="nope")
 
 
 def test_sequential_takes_the_solver(pattern):
@@ -188,7 +188,8 @@ def test_lm_eval_stream_carries_every_measured_trial(pattern):
     terminations = [e["data"]["termination"] for e in seen
                     if e["kind"] == "stage_end"]
     assert terminations and all(
-        t in {"ftol_runs", "exhausted_fp64", "no_descent", "max_nfev"}
+        t in {"ftol_runs", "exhausted_fp64", "no_descent", "shift_over_esd",
+              "max_nfev"}
         for t in terminations), terminations
     for stage, evals in per_stage.items():
         assert all(np.isfinite(e["cost"]) for e in evals)
@@ -327,6 +328,7 @@ def _spy_least_squares(monkeypatch):
         res = original_lm(*args, **kwargs)
         calls.append({"driver": "lm", "max_nfev": kwargs.get("max_nfev"),
                       "ftol": kwargs.get("ftol"), "xtol": None, "gtol": None,
+                      "shift_tol": kwargs.get("shift_tol"),
                       "n_par": len(res.x), "nfev": int(res.nfev),
                       "njev": int(res.njev), "status": int(res.status)})
         return res
@@ -393,6 +395,36 @@ def test_stage_ftol_reaches_the_solver_and_only_its_own_stage(pattern, monkeypat
     # the last declared stage and the closing stage, at the runner's default
     assert calls[-2]["ftol"] == calls[-1]["ftol"]
     assert calls[-1]["ftol"] not in (1e-4, plan.intermediate_ftol)
+
+
+def test_the_shift_test_reaches_the_driver_on_the_endpoints_alone(pattern, monkeypatch):
+    """``RefinementPlan.shift_over_esd_tol`` (WP-2317 R6) arrives at the LM
+    driver on the last declared stage and the closing stage, and on no stage
+    declaring its own ``ftol``; ``None`` sends it nowhere."""
+    import rietx as rx
+
+    calls = _spy_least_squares(monkeypatch)
+    structure, instrument = perturbed_models()
+    plan = rx.RefinementPlan.mccusker_default()
+    plan.closing_window_tol = CLOSING_WINDOW_TOL
+    result = refine(pattern, structure, instrument, plan=plan, solver="lm")
+    assert [c["shift_tol"] for c in calls] == plan.stage_shift_tols()
+    assert [c["shift_tol"] for c in calls][-2:] == [plan.shift_over_esd_tol] * 2
+    assert {c["shift_tol"] for c in calls[:-2]} == {None}
+    assert [s.shift_over_esd_tol for s in result.stages] == plan.stage_shift_tols()
+
+    calls.clear()
+    plan.stages[-1].ftol = 1e-9
+    plan.shift_over_esd_tol = 0.2
+    refine(pattern, *perturbed_models(), plan=plan, solver="lm")
+    # a stage's own ftol is its whole stop, the closing stage inheriting it
+    assert {c["shift_tol"] for c in calls} == {None}
+
+    calls.clear()
+    plan.stages[-1].ftol = None
+    plan.shift_over_esd_tol = None
+    refine(pattern, *perturbed_models(), plan=plan, solver="lm")
+    assert {c["shift_tol"] for c in calls} == {None}
 
 
 @pytest.mark.parametrize("solver", SOLVERS)

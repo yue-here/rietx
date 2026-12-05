@@ -48,7 +48,35 @@ Checked at `138d55dc`: `crystallography/satellites.py` exists and serves the
 commensurate magnetic track (WP-1326); N-W1's operators are in
 `crystallography/superspace/`.
 
+**Decided 2026-12-05 (Yue): A2 is accepted, so N-W3 splits in two.** His word
+on item 5 of the shift brief was "go"; his whole reply was "1. c 2. go 3. go
+4. no. 5. go." N-W3a is the satellite positions at a real q, which Mike's
+PR #1871 builds. N-W3b is the (h k l m) rows, their dedup under the (3+1)D
+point group, the labelled absences and the commensurate coincidence merge.
+The ruling is posted on #678. This paragraph records the decision the first
+task asks for. The task boxes are left as Mike's branch has them, so that
+branch merges clean.
+
 ### Inherited
+
+- **2026-12-01, from the issue triage (#1452, a proposal): a profile-only rung reads this
+  WP's rows.** Mike proposes a Le Bail/Pawley fit whose satellite rows come from N-W3a at a
+  real q, to a stated order cap |m| ≤ m_max, with q refined and no structure factor. It
+  would return the cell and q with esds, intensities per (hklm), and the residual per
+  order. The order cap follows JANA's powder module (Dušek et al. 2001, *J. Appl. Cryst.*
+  34, 398, p. 399). The issue's evidence is four public modulated sets run on `a84379aac`;
+  its numbers are the reporter's and are not reproduced here. Mike ruled the two
+  magnetic-path questions on the thread (2026-11-13, under #1075): the rung may land before
+  N-W4's full schema only as N-W4's own `Modulation.q`, the A3 door, with no precursor
+  field; and the real-q path sits beside `Phase.propagation_vector`, every rational
+  first-order fixture bit-identical. Two calls stay the maintainer's: whether the rung is
+  scheduled under the v2+ fence at all, and the stored form of `Modulation.q` if it lands
+  before N-W4 (a stored format). Questions 2 (default m_max) and 3 (per-order widths, N-W8)
+  are open. Checked against the tree at `adc4fcd79`: `K_MAX_DENOMINATOR` is 64
+  (`representation/irreps.py`); `superspace/operators.ModulationVector` (q as a rational part
+  plus free directions) exists, but no `Phase` field carries a real q. This WP's N-W3a
+  positions are the rung's first piece either way, so nothing here changes until the
+  scheduling call is made.
 
 ## Non-goals
 
@@ -104,3 +132,9 @@ commensurate magnetic track (WP-1326); N-W1's operators are in
   merged. Checked against the tree at `138d55dc`: `satellites.py` exists for
   the commensurate track. No open WP owns it: WP-1326 owns commensurate
   satellites. Next: the A2 decision.
+
+- **2026-12-05** — bookkeeping only, in WP-2062's PR #2035: Yue's ruling on A2
+  is recorded in Context ("go": A2 accepted, N-W3 splits into N-W3a and
+  N-W3b). No task box or header changed. This entry sits below the older one
+  so that PR #1871, which adds its own entry at the top, merges clean. Next:
+  #1871 can leave draft as N-W3a alone; N-W3b follows.

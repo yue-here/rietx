@@ -198,15 +198,17 @@ def _kernel_args(model, values):
     return cp.reflections.hkl, d, cp.sites, xyz, occ, biso, uaniso, astar
 
 
-def _pre_change_grads(self, ip, values, xyz_atoms=(), u_atoms=()):
+def _pre_change_grads(self, ip, values, xyz_atoms=(), u_atoms=(),
+                      biso_atoms=(), occ_atoms=()):
     """``CompiledModel.structural_f2_grads`` built the pre-change way, one
-    whole expansion per atom."""
-    assert ip == 0
+    whole expansion per atom.  No fixture here frees a Biso or an
+    occupancy, so those halves are never asked for."""
+    assert ip == 0 and not biso_atoms and not occ_atoms
     hkl, d, sites, xyz, occ, biso, uaniso, astar = _kernel_args(self, values)
     return ({j: _pre_d_f2_d_xyz(hkl, d, sites, xyz, occ, biso, j, uaniso, astar)
              for j in xyz_atoms},
             {j: _pre_d_f2_d_uaniso(hkl, d, sites, xyz, occ, biso, j, uaniso, astar)
-             for j in u_atoms})
+             for j in u_atoms}, {}, {})
 
 
 @pytest.mark.parametrize("dispersion", [True, False], ids=["dispersion", "none"])
@@ -218,8 +220,8 @@ def test_every_atoms_gradient_is_the_pre_change_kernels_bytes(dispersion):
     atoms = range(sites.n_asym)
     aniso = [j for j in atoms if sites.aniso[j]]
     assert aniso == [0, 2]
-    g_xyz, g_u = d_f2_d_sites(hkl, d, sites, xyz, occ, biso, uaniso, astar,
-                              xyz_atoms=atoms, u_atoms=aniso)
+    g_xyz, g_u, _gb, _go = d_f2_d_sites(hkl, d, sites, xyz, occ, biso, uaniso,
+                                        astar, xyz_atoms=atoms, u_atoms=aniso)
     for j in atoms:
         want = _pre_d_f2_d_xyz(hkl, d, sites, xyz, occ, biso, j, uaniso, astar)
         assert np.any(want != 0.0)
@@ -251,22 +253,43 @@ def test_the_jacobian_is_byte_equal_to_the_pre_change_columns(dispersion, monkey
     assert hoisted.tobytes() == before.tobytes()
 
 
-def _expansions_per_jacobian(monkeypatch) -> dict[str, tuple[int, int]]:
-    """``_orbit_terms`` calls in one Jacobian evaluation, with one structural
-    column free and with all 21, as ``{name: (calls, columns)}``.
+def count_site_expansions(monkeypatch, *namespaces) -> list[int]:
+    """A counter of site expansions, the unit WP-2314's runaway guards count.
 
-    The counter replaces the name in this module too, because the frozen
-    oracle kernels above call it from here.
+    One site's orbit images expanded once is one expansion: a call of the
+    one-site ``_orbit_terms``, or one site of a ``_block_phase`` block, which
+    expands sites ``j0:j1`` at once (WP-2314 angle 5).  Counting sites rather
+    than calls keeps the guards' numbers in one unit whichever form built the
+    expansion.  ``namespaces`` are other module dicts that imported
+    ``_orbit_terms`` by name, such as a test file's frozen oracle kernels.
     """
     calls = [0]
-    real = SF._orbit_terms
+    real_one, real_block = SF._orbit_terms, SF._block_phase
 
-    def counting(*a, **k):
+    def one(*a, **k):
         calls[0] += 1
-        return real(*a, **k)
+        return real_one(*a, **k)
 
-    monkeypatch.setattr(SF, "_orbit_terms", counting)
-    monkeypatch.setitem(globals(), "_orbit_terms", counting)
+    def block(h, sites, xyz, j0, j1, *a):
+        calls[0] += j1 - j0
+        return real_block(h, sites, xyz, j0, j1, *a)
+
+    monkeypatch.setattr(SF, "_orbit_terms", one)
+    monkeypatch.setattr(SF, "_block_phase", block)
+    for namespace in namespaces:
+        monkeypatch.setitem(namespace, "_orbit_terms", one)
+    return calls
+
+
+def _expansions_per_jacobian(monkeypatch) -> dict[str, tuple[int, int]]:
+    """Site expansions (:func:`count_site_expansions`) in one Jacobian
+    evaluation, with one structural column free and with all 21, as
+    ``{name: (expansions, columns)}``.
+
+    The counter replaces ``_orbit_terms`` in this module too, because the
+    frozen oracle kernels above call it from here.
+    """
+    calls = count_site_expansions(monkeypatch, globals())
     counts = {}
     for name, free in (("one", ("phases.0.atoms.1.dof.0",)),
                        ("all", ("phases.0.atoms.*.dof.*", "phases.0.atoms.*.adp.*"))):
@@ -281,7 +304,7 @@ def _expansions_per_jacobian(monkeypatch) -> dict[str, tuple[int, int]]:
 
 
 def test_one_expansion_serves_every_structural_column(monkeypatch):
-    """The cost shape the hoist buys.  ``_orbit_terms`` calls per evaluation
+    """The cost shape the hoist buys.  Site expansions per evaluation
     do not grow with the number of structural columns; before WP-2314 each
     column added one call per atom.
 
