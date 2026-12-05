@@ -1,6 +1,6 @@
-# WP-2238 — The decision machinery: fewer calls reach the maintainer, and each ruling is reused
+# WP-2238 — The decision funnel: fewer calls reach the maintainer, and each ruling is reused
 
-Milestone: unscheduled · Status: 🔄 2026-11-29 — routing rules applied; search constants and search defaults now close on a benchmark with the judge's approval; the register, the queue token, Rule 1's word and the printout cap are not built
+Milestone: unscheduled · Status: 🔄 2026-12-04 — parts 2, 5 and 6 built (PR #2009); the checker-disagreement rule ruled; part 5's global clause declined; parts 3-4 not built
 Track: The repo's own process
 Depends on: 2009 soft (owns the rulebook cleanup this plan feeds)
 Priority: P2 2026-11-21 — the maintainer's attention is the scarcest resource in the workflow, and 11 settled calls were reversed in three weeks
@@ -10,6 +10,9 @@ Priority: P2 2026-11-21 — the maintainer's attention is the scarcest resource 
 A call reaches the maintainer only when it needs him, and arrives with enough to decide.
 A ruling he makes is recorded once, with its scope, where the next session that settles a
 call reads it. No always-loaded text grows to get there.
+
+The maintainer named this the *decision funnel* on 2026-12-02. A call passes the written
+rules and rulings first, then the triggers, and reaches him only if one holds.
 
 ## Context
 
@@ -74,12 +77,20 @@ Each part names its prose cost. "Step-only" means read only by the step that nee
    approval) still go to him, in a batch, as before-and-after output. One checked call in
    ten goes to him at random, so the reversal log keeps a sample. Deletion stays a
    trigger. *Prose:* the global instructions' consent-line clause is replaced (net
-   shrink); the checker's prompt is step-only.
+   shrink); the checker's prompt is step-only. *As ruled, 2026-12-04:* a disagreement
+   is settled by the checker's reason (handover log, "2026-12-04, ruling").
 2. **A rulings register.** `docs/rulings.md`, one self-contained line a ruling: date, his
    words, area, scope (which sibling cases it covers), link. Written when he rules,
    backfilled once from the ~270 markers in docs and the memory rulings. A test requires
    each new "Ruled by Yue" marker to have a row. *Prose:* step-only (the checker and a
-   session bringing a call read it).
+   session bringing a call read it). *As built, 2026-12-02 (superseded in part):* the
+   register holds standing rulings only, about 40 of some 500 markers. A ruling about one
+   WP's own options stays in that WP, and a rulebook that states its own rulings gets one
+   pointer. The marker test became a test that each quote is found at its source, plus a
+   20 KB cap, since a marker cannot say whether its ruling is standing. `/wp-handover`
+   step 9 asks for a line when a session receives a standing ruling. It was built before the
+   month-on figures the 2026-11-22 entry waited for, because the maintainer asked for it on
+   2026-12-02.
 3. **Rulebook cleanup → WP-2009.** No input from here: the hindcast measured no gain from
    DESIGN's purpose paragraph in the always-loaded file, so it stays out. Rule 1's "the
    data" becomes "this pattern's data" (a replacement, untested: its case had leaked).
@@ -93,9 +104,18 @@ Each part names its prose cost. "Step-only" means read only by the step that nee
    clean ones; his question sequence; does a measurement's value change the pick) live in
    the checker's prompt, never in the doer's context, and route only by the written
    triggers. *Prose:* step-only. The global instructions' measurement sentence gains one
-   clause, as a replacement.
+   clause, as a replacement. *As built, 2026-12-04:* the checker's prompt is
+   `.claude/agents/decision-check.md`, which adds the subtractive option where the author
+   left it out. `docs/rulings.md` step 3 names it, as a replacement. The global clause is
+   paste text waiting on the maintainer.
 6. **A cap on the printout.** A test caps the lines and diagnostics the standard fits
    print, as `tests/skill_caps.py` caps the skill; growth is paid by a cut or brought.
+   *As built, 2026-12-04:* `tests/reader_output.py --cap` in CI's lint job, over the one
+   standard fit that module defines. A raise is a change of its own, settled under the
+   2026-11-22 delegation for what a reader receives. It has a budget and no ceiling,
+   because the printout has no physical limit like the Read tool's and the counts differ
+   by platform. It counts no characters, since a number's digits move them. So one long
+   line, like WP-2010's sentence, is caught by the per-PR diff alone.
 
 ## The hindcast (2026-11-22)
 
@@ -222,12 +242,17 @@ The same reading covers the other tier-3 rows dated by a delegation
 - [x] Routing test (above).
 - [x] Global-instructions paste text to the maintainer (another repo); approved 2026-11-22.
 - [x] Printed-output review moved to once per release.
-- [x] The consent-line replacement (part 1): the paste text. The checker is a dispatch prompt, not a saved agent (§ The first blind check).
-- [ ] Settled calls record the options weighed (part 5).
-- [ ] The register, its backfill and its marker test (part 2).
+- [x] The consent-line replacement (part 1): the paste text. The checker was a dispatch prompt (§ The first blind check) until part 5 saved it as `decision-check` (2026-12-04).
+- [x] Settled calls record the options weighed (part 5): the `decision-check` agent and `docs/rulings.md` step 3.
+- [x] Part 5's clause in the global instructions: paste text to the maintainer (another repo).
+      *(Declined 2026-12-04 by Yue: "yes, let's drop it". His reason: "this is useful for
+      rietx but not necessarily for my other projects? also, doing nothing seems to be one a
+      default option already". The `decision-check` agent still adds the option in rietx.)*
+- [x] What a checker's disagreement does: ruled 2026-12-04, "by reason". `docs/rulings.md` step 3 and `decision-check.md` carry it.
+- [x] The register (part 2): `docs/rulings.md`, its triggers moved from memory, the standing rulings backfilled, and a test that each quote is at its source.
 - [ ] Rule 1's one-word replacement (part 3).
 - [ ] The queue token (part 4), after measuring why the five went stale.
-- [ ] The printout cap (part 6).
+- [x] The printout cap (part 6): `tests/reader_output.py --cap` in CI's lint job, a budget of lines and diagnostics read from the base.
 - [x] Log the two 2026-11-21 reversals in memory.
 - [x] Tier-3 approval eased for constants and suggestions (ruled 2026-11-22).
 - [x] A search heuristic closes on a benchmark, approved by the judge (ruled 2026-11-29).
@@ -240,6 +265,152 @@ week fall; the share answered without a request for background rises; the revers
 the audit sample stays under the pre-change rate; no wait is stale (a test).
 
 ## Handover log
+
+- **2026-12-04, ruling** — The maintainer declined question 2 of the PR #2009 entry,
+  part 5's clause in his global instructions: "yes, let's drop it". He gave the reason
+  first: "this is useful for rietx but not necessarily for my other projects? also, doing
+  nothing seems to be one a default option already". The task is ticked as declined. The
+  clause stays out of the global instructions. In rietx the blind checker still adds the
+  option that removes the thing, demotes it to a field or does nothing
+  (`.claude/agents/decision-check.md`), so nothing in this repository changes. Recorded
+  by a WP-2062 runner, at the ghostshift lead's request.
+
+- **2026-12-04, ruling** — The maintainer answered question 1 of the PR #2009 entry
+  below. Asked whether a checker's disagreement comes to him or the checker's pick is
+  taken, he answered "by reason". The checker's reason decides. A fact the author
+  missed, such as a stale premise, a ruling or a trigger, makes the author adopt the
+  checker's pick and record both picks. Picks that differ only in judgement go to him.
+  The answer was given to the ghostshift lead's session and is recorded here first.
+  `docs/rulings.md` carries it in funnel step 3 and as a standing ruling under
+  § Process. `.claude/agents/decision-check.md` tells the checker how its reason is
+  used, and its report now says whether the crux is a fact or a judgement. Question 2,
+  part 5's global clause, still waits on him.
+
+- **2026-12-04** — A settled call now gets a checker with a fixed brief. The agent
+  `decision-check` sees each call's evidence and options without the author's pick. It
+  writes in the option that removes the thing, demotes it to a field or does nothing,
+  wherever the author left that out. It answers the pre-bring questions before it picks,
+  and it routes by the written triggers alone. Those questions now sit in a file only the
+  checker reads. The second change caps the standard fit's printout. A pull request that
+  grows the LaB6 fit's printed lines or diagnostics past the budget fails CI's lint job,
+  so growth costs a cut or a separate raise. Two questions for the maintainer close this
+  entry.
+
+  *Done.* Part 6: `tests/reader_output.py --cap` and `PRINTOUT_BUDGET` (30 lines, 3
+  diagnostics, pinned on macOS arm64). The budget is read from the base's copy of the
+  file, and only a count that grew can fail. A change that touches nothing under `src/`,
+  `examples/`, `tests/` or `pyproject.toml` skips the fit. `tests/test_reader_output.py`
+  plants seven cases. `ci.yml`'s lint job gains the step "Printout budget". Part 5:
+  `.claude/agents/decision-check.md`, and `docs/rulings.md` step 3 names it in place of
+  "a fresh agent", with a fallback for a session that has not registered the type. Plan
+  parts 5 and 6 carry *As built* notes. The part-1 task line no longer calls the checker
+  unsaved.
+
+  *Settled by Claude, checked blind.* The checker ran as a general-purpose Opus agent
+  following the new file, on six calls (about 156k tokens). It agreed on five. (A) The
+  checker's brief is a saved agent file. Rejected: a skill section, the questions in
+  `docs/rulings.md` (every session reads it, against the hindcast's third finding), and
+  no saved text. (B) The cap covers the one fit `reader_output` defines. Rejected: more
+  fits, or all six compare standards; no growth through another path has been seen.
+  (C) A budget against the base in lint, with no ceiling. Rejected: a pinned ceiling in
+  the suite, which a platform printing one more line would fail on every tree. (D) A raise
+  is a change to what a reader receives, so it is settled in its PR under the 2026-11-22
+  delegation. Rejected: every raise brought, or no raise at all. (E) Lines and
+  diagnostics only. Rejected: a character count, which a number's digits move. So one
+  long line, like WP-2010's sentence, is still caught only by the per-PR diff. On the
+  sixth call it disagreed, as below.
+
+  *Review.* `/code-review high --fix`: one important finding and five nits. Four were
+  fixed (0b5775803). When this tree's probe cannot read the base, the base's own copy now
+  probes it, so renaming an example function no longer turns lint red. An empty or
+  non-literal base budget, and a budget key this tree does not count, now fail clearly.
+  Declined: narrowing the base's `git archive` to the files the probe reads, since a
+  missed data file breaks the base fit.
+
+  *Measured.* The fast selection did not run locally: six other runners' suites were
+  queued on this machine's suite lock, one for over 1.5 h, so CI's run is the count. Seven
+  tests added, so passed+skipped should rise by exactly 7. `test_reader_output.py` and
+  `test_docs_consistency.py`: 69 passed, 1 skipped (worktree .venv `[dev]`, macOS arm64).
+  The seven added tests take 0.27 s together. `--cap` against the merge-base: within
+  budget, 30 lines and 3 diagnostics, exit 0. `tests.reader_output`: unchanged. Ruff,
+  `ruff format --check examples/tutorials`, Vale (0 errors), `rulebook_limits` and
+  `audit_delta` clean. The blind check cost about 156k tokens.
+
+  *Generality.* Not dispatched: `_audit.py` untouched, and the budget is a test's
+  constant, not a package heuristic.
+
+  *Questions for the maintainer.* (1) When the blind checker's pick differs from the
+  author's, does the call come to you, or does the author take the checker's pick? Plan
+  part 1 says "disagreement goes to him", but that was Claude's plan text. The paste text
+  you approved does not say. The one batch so far (2026-11-22) adopted the checker's pick
+  on its two disagreements. The rule is left out of both files until you rule. (2) Part
+  5's clause in your instructions file, as paste text. Replace "A measurement chooses only
+  between options found in the rules or in practice." with "A measurement chooses only
+  between options found in the rules or in practice, and one of them always removes the
+  thing, demotes it to a field or does nothing."
+
+  PR #2009.
+
+  Next: the two answers above, then part 4 (the queue token, after measuring why five
+  waits went stale) and part 3 (Rule 1's word, a DESIGN-RULES edit that needs its blind
+  review). The month-on acceptance figures fall due about 2026-12-22.
+
+- **2026-12-02** — The maintainer's standing rulings now have one place a session can find
+  them: `docs/rulings.md`, the project half of what he now calls the decision funnel. It
+  lists the triggers this project adds, the calls he has left to Claude, and about thirty
+  rulings that decide cases beyond their own WP, each quoting his words with a link to where
+  he gave them. Before this, the triggers lived only in Claude's memory, which subagents and
+  ghostshift runners cannot read. The blind check found that a third of the first draft's
+  entries said more than their source. The common faults were a Claude settlement or a
+  Claude reading presented as his ruling, and one WP's pick widened into a principle. Those
+  are now corrected, and the same fault in older memory notes is worth his eye (one
+  question below).
+
+  *Done.* WP-2238 renamed "The decision funnel" (file, title, index) at his request.
+  `docs/rulings.md`: § Triggers, § Delegations, § Standing rulings by area, a pointer to each
+  rulebook that holds its own rulings (generality.md, `gui/STYLE.md`, series.md,
+  parametric.md, the magnetic path's issue #1075), and § Promoted for rulings now in
+  DESIGN-RULES.md or the root CLAUDE.md. Readers: `/wp-start` step 7, `/pr-review`'s batch,
+  `/issue-review`'s batch; writer: `/wp-handover` step 9. `test_docs_consistency.py` gains two
+  tests: each quote in an entry is found in a file the entry links (code spans and
+  unbalanced quote marks handled), and the file stays under 20 KB. `ci.yml`'s PLANNING set
+  includes it. Memory: the reversal log stays there (his instructions name memory) and now
+  points to § Triggers; a note records the term.
+
+  *Settled by Claude, checked blind.* Standing rulings only, not one line per marker (about
+  500 markers, most deciding one WP's own options). The marker test became the quote test
+  plus the cap. Rulebooks that state their own rulings get a pointer. No root CLAUDE.md line.
+  Cap 20 KB against 14.7 KB. The rename is a clear call. The blind checker (Opus, given the
+  evidence and not the picks) chose the same on six of seven; on the seventh it found the
+  draft restating generality.md and Rule 5, and those became pointers. It also asked for
+  the `/wp-handover` writer clause, added.
+
+  *Review.* `/code-review high --fix`: three nits, all fixed (5a5b4b4cc). The quote check
+  read code-span strings as his words; unbalanced quote marks paired the wrong spans; plan
+  part 2 still described the unbuilt design. That commit also carried the WP-2006 inherited
+  entry. The blind check's sixteen entry faults fixed in 6c3cc4565.
+
+  *Measured.* Fast selection (`-m "not slow" -n auto --dist loadgroup`, worktree .venv `[dev]`,
+  macOS arm64, no other suite running), on 5a5b4b4cc: 16541 passed, 475 skipped, 31 xfailed,
+  about 10-11 min. Two tests added; no base count was taken on this tree, so CI's run is the
+  comparison for the +2. Added tests: 0.05 s together. The survey agent cost about 360k
+  tokens, the blind check about 200k.
+
+  *Gotchas.* The survey's line numbers drift; entries link files, not lines. The root
+  CLAUDE.md's closing-stage sentence was flagged as stale by the survey and is not: it
+  describes the stage when a plan runs it. WP-2009 is closed, so a rulebook finding has no
+  open owner.
+
+  *Generality.* Not dispatched: `_audit.py` untouched and no heuristic added.
+
+  Answered the same day: the API-naming delegation covers only the series and joint-call
+  names. `docs/rulings.md` records it, and the memory note is narrowed to match.
+
+  PR #1960.
+
+  Next: part 5 (a settled call records the subtractive option), since the hindcast found
+  that the missing option, not the routing, made most past settlements wrong. Parts 3, 4
+  and 6 after; the month-on acceptance figures fall due about 2026-12-22.
 
 - **2026-11-29** — A search now has its own evidence rule. The maintainer ruled that
   exploratory work (indexing, structure solution) needs more of rietx's own tuned

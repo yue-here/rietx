@@ -141,6 +141,7 @@ at $\alpha = 4$ lands 6.5 % lower on average, so the value tabulated at
 $\alpha = 2$, reported here for comparability with it, runs a little
 generous.
 
+
 ## Staged strategy and series
 
 Parameter groups are freed cumulatively in the IUCr-guideline order
@@ -267,6 +268,7 @@ iteration limit after 906 and 3865 evaluations. This driver converges in 116
 and 224, 11.6–35× faster. {ref}`ch-method` works through two places where
 the Coelho papers disagree with their own text, and how measurement settled
 them.
+
 
 ## The fp64 floor
 
