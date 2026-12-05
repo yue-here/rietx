@@ -1251,6 +1251,11 @@ class GuardFinding:
     #: (WP-1938, WP-1929).  ``None`` on every other finding, which has no
     #: limit.
     limit: tuple[str, float] | None = None
+    #: the finding is stated in a time-of-flight bank's unit, µs.  Written
+    #: only by :meth:`narrow_hump` on a bank, and read by
+    #: ``refine._guard_diagnostics`` to pick the ``HUMP_TOO_NARROW``
+    #: suggestion: a bank has no Layer 0 census to read (#1548 round 6).
+    bank: bool = False
 
     def __str__(self) -> str:
         return self.message
@@ -1424,7 +1429,7 @@ class GuardFinding:
         return cls("HUMP_TOO_NARROW", (path,), float(ratio),
                    f"{path} (FWHM {fwhm:.1f} µs = {ratio:.2g}× the "
                    f"instrumental {gamma_inst:.1f} µs at {position:.1f} µs)",
-                   detail=detail)
+                   detail=detail, bank=True)
 
 
 @dataclass

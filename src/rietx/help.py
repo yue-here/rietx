@@ -3374,7 +3374,10 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "peak parameters. On a time-of-flight bank both widths are µs, the "
             "instrumental one being the bank's peak at the hump's flight time, and a "
             "hump given no width keeps the 5.0 default, 5 µs there, which this reports "
-            "too."
+            "too. The factor of 4 that decides it was measured on one "
+            "constant-wavelength case and is applied unmeasured on a bank, and a "
+            "bank has no unmatched-peak report to read, so compare the hump's width "
+            "with the reflections near it yourself."
         ),
     ),
     "INDEX_ABSTAINED": HelpEntry(

@@ -8948,6 +8948,13 @@ def _guard_diagnostics(guard) -> list[Diagnostic]:
                         "off the pattern, and free it in a stage. Until then "
                         "do not report these peak parameters as measured."
                         if finding.detail else
+                        # a bank's Layer 0 abstains (TOF_LAYER0_ABSTENTION), so
+                        # it has no unmatched-peak report to read (#1548 round 6)
+                        "Add a second phase for a real unindexed line, or "
+                        "compare the hump's width in µs with the narrowest "
+                        "reflection near it in the pattern. Do not report "
+                        "these peak parameters as measured."
+                        if finding.bank else
                         "Add a second phase for a real unindexed line, or read "
                         "the unmatched-peak report in the FitReport's Layer 0. "
                         "Do not report these peak parameters as measured."),

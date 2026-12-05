@@ -1470,6 +1470,7 @@ def test_the_hump_width_guard_runs_on_a_bank_in_microseconds():
     assert found[0].value == pytest.approx(0.5 * HUMP_MIN_WIDTH_MULT)
     assert "µs" in str(found[0]) and "°" not in str(found[0])
     assert found[0].detail == ""            # a width given, not the default
+    assert found[0].bank
 
     table, model, _v = _bank_with_hump(fwhm=2.0 * HUMP_MIN_WIDTH_MULT * gamma)
     assert check_hump_width(table, model) == []
@@ -1479,6 +1480,34 @@ def test_the_hump_width_guard_runs_on_a_bank_in_microseconds():
         if entry.path == "instrument.extra_components.0.position":
             entry.value = TZERO_GEN - 100.0          # before T0: d < 0
     assert check_hump_width(table, model) == []
+
+
+def test_a_narrowed_bank_hump_is_not_sent_to_a_layer_0_that_abstains_on_a_bank():
+    """#2016 round 1, item 1: a bank hump with a width under the bar used to get
+    the constant-wavelength suggestion, whose "unmatched-peak report in the
+    FitReport's Layer 0" is not there on a bank (``TOF_LAYER0_ABSTENTION``), so a
+    reader who followed it found nothing.  The bank arm has its own text; the
+    constant-wavelength arm still names Layer 0 (the positive control)."""
+    from rietx.refine import _guard_diagnostics
+    from rietx.strategy.staged import (
+        HUMP_MIN_WIDTH_MULT,
+        GuardFinding,
+        GuardReport,
+        check_hump_width,
+    )
+
+    _t, model, values = _bank_with_hump()
+    gamma = float(model.instrument_fwhm_us(20000.0, values))
+    table, model, _v = _bank_with_hump(fwhm=0.5 * HUMP_MIN_WIDTH_MULT * gamma)
+    found = check_hump_width(table, model)
+    diag, = _guard_diagnostics(GuardReport(narrow_humps=found))
+    assert "narrowed" in diag.message                # a width the fit could move
+    assert "Layer 0" not in diag.suggestion
+    assert "µs" in diag.suggestion and "second phase" in diag.suggestion
+    scan = GuardFinding.narrow_hump("instrument.extra_components.0.fwhm",
+                                    0.05, 0.1, 30.0)
+    cw, = _guard_diagnostics(GuardReport(narrow_humps=[scan]))
+    assert "Layer 0" in cw.suggestion
 
 
 def test_a_bank_hump_left_at_the_default_width_is_reported():
