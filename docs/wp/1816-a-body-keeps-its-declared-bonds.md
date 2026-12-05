@@ -2,7 +2,7 @@
 
 Milestone: rigid-bodies · Status: ⬜
 Depends on: 2144 (the warning this narrows); 1814 soft (its torsion test, PR #1510, and its Z-matrix reach)
-Priority: P3 2026-11-13 — a workaround covers it (WP-2144's warning names the body, and a hand-written row restrains a pair); the graph has several waiting consumers
+Priority: P2 2026-12-03 — was P3: #1987 folded in, anti-bump rows on a site body's own bonds fire wrongly and blame a contact; the declared-bonds half alone has WP-2144's warning as its workaround
 
 ## Goal
 
@@ -123,6 +123,27 @@ rule), with the field's name.
 
 ### Inherited
 
+- **2026-12-03, from the issue triage: #1987, a site body's own images are
+  read as neighbours.** On a body whose origin sits on a special position,
+  the stored atoms' images under the origin's site group are the same
+  molecule. `anti_bump_restraints`' same-body skip covers only the identity
+  copy: its docstring says "every other image is a neighbouring molecule"
+  (`model/restraints.py:1057-1058`, checked at `81eb1425f`), and
+  `report/body_misfit.py:15` holds the same reading for the released arm. The
+  issue's measured case: half a centrosymmetric chain on a P-1 centre gets
+  rows for its own 1.50 Å bond and 2.67 Å 1-3 pair, each under a 3.0 Å
+  minimum no turn can reach, and `RESTRAINT_TENSION` then blames a contact;
+  the released arm leaves the two 1.51 Å bonds joining the halves of the
+  perhydropyrene half molecule unrestrained. Not re-run here. Its proposal is
+  one definition of "one molecule" for a site body, the stored atoms plus
+  their images under the stabiliser, read by the anti-bump skip,
+  `body_own_rows`, the stale-pair search and the released arm, with a
+  disordered body at occupancy 1/|G_s| as its own test. Folded here because
+  this WP rewrites the same skip and the same stale search: the graph this WP
+  stores has to know which images are the body before it can count bonds
+  across them. Re-rated P2: a restraint row that fires wrongly on a shipped
+  path.
+
 ## Non-goals
 
 - Perceiving bonds from distances (WP-1319's rule).
@@ -158,6 +179,12 @@ rule), with the field's name.
       means the body declared no bonds; `references/` row for declaring them.
 - [ ] Manual: the theory chapter's anti-bump paragraph states the bond-count
       rule with its sources.
+- [ ] A site body is one molecule (#1987, Inherited 2026-12-03): its stored
+      atoms plus their images under the origin's stabiliser, read by the
+      anti-bump skip, `body_own_rows`, the stale-pair search and the released
+      arm. Tests: the P-1 half chain gets no row on its own bonds, the released
+      arm restrains the bonds joining the halves, and a disordered body at
+      occupancy 1/|G_s| keeps its other orientations out of its contacts.
 
 ## Acceptance
 

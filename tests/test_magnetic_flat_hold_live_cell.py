@@ -273,7 +273,7 @@ def test_the_joint_path_keeps_the_hold_too():
     instruments = [rx.Instrument.constant_wavelength_neutron(LAM),
                    rx.Instrument.constant_wavelength_neutron(2.45)]
     patterns = [_pattern(ins, seed) for ins, seed in zip(instruments, (3, 4), strict=True)]
-    joint = rx.MultiHistogramRefinement(
+    joint = rx.JointRefinement(
         rx.Structure(phases=[_with_moment(_child(60.002), (3.0, 0.2, 0.2))]), instruments)
     result = joint.fit(patterns, plan=_plan([ALPHA]))
     assert result.stages[-1].held == [f"{MOMENT}.dof2"], result.stages[-1].held
@@ -423,10 +423,10 @@ def test_a_restore_reads_the_start_values_in_the_start_frames():
 
 def test_the_joint_second_solve_stopped_non_finite_puts_the_frame_back_too(monkeypatch):
     """The joint runner's restore to the stage start
-    (``multi._restore_stage_start``), as the single runner's: two histograms,
+    (``joint._restore_stage_start``), as the single runner's: two patterns,
     α seeded at 60.7 and freed, the third stage's second solve stopped."""
-    multi = importlib.import_module("rietx.multi")
-    real = multi.run_multi_least_squares
+    jointmod = importlib.import_module("rietx.joint")
+    real = jointmod.run_multi_least_squares
     starts: list[list[dict[str, float]]] = []
     frames: list[list[dict[str, np.ndarray]]] = []
 
@@ -441,11 +441,11 @@ def test_the_joint_second_solve_stopped_non_finite_puts_the_frame_back_too(monke
         return dataclasses.replace(outcome, non_finite=NonFiniteStop(
             "jacobian", (), tuple(mtable.free_paths)))
 
-    monkeypatch.setattr(multi, "run_multi_least_squares", solve)
+    monkeypatch.setattr(jointmod, "run_multi_least_squares", solve)
     instruments = [rx.Instrument.constant_wavelength_neutron(LAM),
                    rx.Instrument.constant_wavelength_neutron(2.45)]
     patterns = [_pattern(ins, seed) for ins, seed in zip(instruments, (3, 4), strict=True)]
-    joint = rx.MultiHistogramRefinement(
+    joint = rx.JointRefinement(
         rx.Structure(phases=[_with_moment(_child(60.7), (3.0, 0.2, 0.2))]), instruments)
     result = joint.fit(patterns, plan=_plan([ALPHA]))
     assert len(starts) == 2, "the answer's reframe bought no second solve"

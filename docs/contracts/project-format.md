@@ -40,3 +40,18 @@ the closing stage's window area fraction, unreleased beside it.
 ``1.6`` (WP-2030): the stored indexing controls gained ``formula`` and
 ``temperature``, keys an older build's ``extra="forbid"`` refuses, written
 as null when unset.  Minor, as 1.4 was for ``lebail_passes``.
+
+Also in 1.6 (issue #193): the persisted plan gained
+``intermediate_lorentz_window_tol``, a bank's Lorentzian window tolerance in
+every declared stage but the last, and its stages ``lorentz_window_tol``,
+unreleased beside it.
+
+``1.7`` (WP-2321): a phase may declare ``intensities``, fitted by Pawley
+beside Rietveld phases. ``project.json`` itself is unchanged; what moved is
+one rank down, in the ``history.jsonl`` state an older build's ``Phase``
+refuses, 1.3's precedent. Minor, as 1.3 was: the major gate still opens
+every 1.x and nothing already written means anything different. The 1.6
+line for issue #193 above landed after 1.6 shipped in 1.13.0, so that key is
+new in 1.7 too. Also in 1.7, unreleased beside it: ``intensities`` may be
+``"extracted"``, with the held table in ``extracted_intensities`` (PONKCS),
+in the same ``history.jsonl`` state.

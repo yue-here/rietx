@@ -164,7 +164,7 @@ it is generated and gets a free intensity on a sliver of data (TOPAS, FullProf, 
 is left out and its tail is unmodelled (GSAS-II, RIETAN-FP). FullProf and RIETAN-FP flag edge
 reflections in their output. The literature read (McCusker et al. 1999 §5 and §12.4; Hill
 1992; Le Bail 2005; Toby 2006) treats each peak's own cut-off and says nothing about a peak
-centred outside the data. Pawley (1981) was not read.
+centred outside the data. Pawley (1981), read 2026-12-04, says nothing about one either.
 
 ## Staging and what a stage holds
 
@@ -493,7 +493,7 @@ Where each pattern starts:
 
 | Program | Series mode | Next pattern starts from | What is carried | Le Bail or Pawley intensities |
 |---|---|---|---|---|
-| rietx | `refine_sequential` | the last accepted pattern's refined values (`carry=("*",)`); the first pattern runs the plan cold, later ones the plan collapsed into one stage freeing the same set (`refit="single"`) | every table entry, a coordinate as its site's displacement, rigid-body orientations and torsions, named variables; ties and holds are re-declared per pattern by `constrain`, never carried | carried (`carry_hkl_intensities=True`), matched by hkl (checked (source)) |
+| rietx | `refine_sequential` | the last accepted pattern's refined values (`carry=("*",)`); the first pattern runs the plan cold, later ones the plan collapsed into one stage freeing the same set (`refit="single"`) | every table entry, a coordinate as its site's displacement, rigid-body orientations and torsions, named variables; ties and holds are re-declared per pattern by `declare` or `constrain`, never carried | carried (`carry_hkl_intensities=True`), matched by hkl (checked (source)) |
 | GSAS-II | Controls, "Select datasets" (`Seq Data`) | the values stored for each histogram: `Copy2Next` ("Copy results to next histogram?") is off by default. A phase parameter starts from that histogram's result in an earlier sequential run, if there is one | with `Copy2Next` on, every varied parameter, renamed to the next histogram | with `Copy2Next` on, a Le Bail phase's F² are copied when the two reflection lists have the same length; otherwise an error is printed and nothing is copied (checked (source)) |
 | EasyDiffraction | `fit_sequential` over a directory | the free parameters of the last successful fit, and the template's values until one succeeds | free parameters only; fixed ones keep the template's values | none: the worker collects parameter values only (checked (source)) |
 | MAUD | no series mode; "Launch batch file" runs a CIF-style instruction loop, one analysis per row | the analysis file the row names, read afresh (checked (source)). The batch dialog's default ("Uses the list (or just one)") names the listed file on every row and saves each result over it, so with one file listed each row reads what the previous row saved (inferred from the code, not run; how the data files then accumulate is not established). "Use from previous analysis for next" names the previous row's saved file outright | whatever the saved analysis file holds | whatever the saved file holds (inferred) |
@@ -587,7 +587,7 @@ MAUD, BGMN with Profex and RIETAN-FP were not surveyed for this topic.
 
 | Program | How a parameter stays fixed down a series | What can free it anyway | One refined value shared by every pattern | "Refine on the first pattern, then freeze" |
 |---|---|---|---|---|
-| rietx | `ref.hold(glob)` inside the `constrain` hook, which runs on every rung and every `verify_steps` refit (checked (source)) | `vary=False` on the models: any plan stage whose `turn_on` matches frees it (WP-1208), and `load_instrument_profile`'s frozen instrument comes back `vary=False` only (checked (source)). A hold blocks the plan and raises `HOLD_BLOCKED_PLAN` (checked (source)) | not in a chain. The joint fit (`multi.py`, `SharingMap`) shares a path across histograms; `instrument.*` is per histogram by default and a `shared=` glob overrides it (checked (source)) | no declaration. Three hooks spell it: `on_result` keeps pattern 0's value, `prepare` writes it in, `constrain` holds it. A hold alone fixes whatever value reaches the rung, and the cold rung starts from the initial models (measured, WP-2081) |
+| rietx | `declare=rx.Declaration(held=[globs])`, a hold on every pattern's fit, every rung and every `verify_steps` refit included; a hold from some patterns on is `ref.hold(glob)` inside the `constrain` hook (checked (source), WP-2300) | `vary=False` on the models: any plan stage whose `turn_on` matches frees it (WP-1208), and `load_instrument_profile`'s frozen instrument comes back `vary=False` only (checked (source)). A hold blocks the plan and raises `HOLD_BLOCKED_PLAN` (checked (source)) | not in a chain: `Declaration.shared` and `.parametric` raise in the series call, naming the joint fit (`joint.py`), which shares a path across patterns; `instrument.*` is per pattern by default and a `shared=` glob overrides it (checked (source)) | the held value is the one the models passed in carry, and the cold rung keeps it (measured, WP-2081 and WP-2300). Holding pattern 0's fitted value spells it with `on_result` and `prepare` |
 | GSAS-II | each histogram's own refine flags build its vary list, histogram by histogram (`SeqRefine` calls `GetHistogramData` per histogram); "Copy flags" copies one histogram's instrument flags to the others (checked (source)) | nothing: there is no plan. With `Copy2Next` on, only parameters in the vary list pass to the next histogram, so a fixed one keeps the value stored in its own histogram (checked (source)). Hold constraints exist; a sequential run applies only constraints whose histogram is the wildcard by default (`_seqmode` `wildcards-only`, checked (source)) | not in a sequential run, which fits one histogram at a time and refuses lattice parameters (use Dij). A plain refinement over several histograms shares phase parameters (recall). Equations can be fitted to the sequential results table afterwards (`SeqParFitEqList`, checked (source)) | by hand: refine, copy the values to the other histograms, turn the flags off (inferred from the menu commands) |
 | FullProf | cyclic mode (`CYC`) runs one PCR and rewrites it after each file, so every file uses the same codewords; a zero codeword fixes a parameter at the value the PCR holds (checked (manual)). An instrumental resolution file (`Res` ≠ 0) supplies the resolution function (checked (manual)) | nothing beyond the codewords (inferred) | the multi-pattern PCR (`NPATT`) refines several patterns at once (checked (manual)); which parameters it shares was not read | by hand: set the codeword to 0 in the PCR after a first run (inferred) |
 | TOPAS | a parameter is refined when named and fixed when its name carries `!` (§ 2.1, checked (manual)). A series is the user's batch file or `num_runs`, passing values through `out` and `#include` (§ 2.26, checked (manual)) | nothing: the flag is on the parameter (checked (manual)) | a parameter named at the top level of one INP is one parameter in every `xdd` (§ 2.7, checked (manual)). Parametric refinement builds on this (Stinton & Evans 2007, recall) | by hand: write the refined value into an include file and mark it `!` (inferred) |
@@ -620,6 +620,25 @@ histogram keeps its own values between runs. rietx's chain starts every later fr
 neighbour, so its stages stay inside one frame. And GSAS-II and FullProf (TOPAS by recall)
 let a phase be fitted without a structure beside one fitted with a structure, where rietx
 sets that for the whole fit.
+
+### The series coordinate: what a series runs along
+
+Surveyed 2026-12-04 for WP-2243 (Q11), one session. GSAS-II 5.8.4 is read in its source:
+`GSASIIobj.py:24-26` and `:1184`, `GSASIImiscGUI.py:812-833`, `GSASIIpwdGUI.py:3597-3668`
+(`OnAllSampleLoad`, the metadata file) and `GSASIIseqGUI.py:60-100` and `:655-671`.
+TOPAS is recall only (the Technical Reference's viewer page did not answer a fetch). The
+other five programs were not surveyed for this topic.
+
+| Program | What a pattern's coordinate can be | Where its value comes from | When the results table shows it | What a series plot runs along |
+|---|---|---|---|---|
+| rietx | any quantity: `refine_sequential(x=, x_label=)`, a number and a free name; the GUI's Axis box takes "Name (unit)" | the caller; in the GUI a typed or pasted value, or a file header where a reader records one (`metadata["temperature_k"]` only, the header table `gui.session.HEADER_COORDINATES`), filled only where the headers differ (WP-2243 Q11) | the coordinate column whenever every pattern has one | the coordinate or the pattern number, Against on Trends (checked (source)) |
+| GSAS-II | fixed sample parameters Temperature, Pressure, Time, Omega, Chi, Phi, Azimuth, plus three free parameters whose labels the user sets (defaults "Sample humidity (%)", "Sample voltage (V)", "Applied load (MN)") | readers set Temperature from headers; image integration scans comment lines for `key=value` and `label_prm`; a metadata file maps file names, or the histogram number, to chosen columns; values can be typed and copied between histograms (checked (source)) | a sample parameter's column only where some value differs from the first, exact comparison (`GetSampleParms`, checked (source)) | the user picks any table column as x; Cancel plots against the sequence number (`SelectXaxis`, checked (source)) |
+| TOPAS | a variable the user names, local to each `xdd` (recall) | the input file, or a `#list` table macro feeding each row's values (recall) | no results table; values are written with `out` to the user's own files (recall) | the user's own plotting (recall) |
+
+GSAS-II's three free parameters are the precedent for a coordinate that is not temperature,
+with a voltage among its defaults, and its x-axis chooser makes the sequence number the
+fallback. rietx departs in one way: the name is free text rather than one of a fixed set, since
+a series has one coordinate and the person names it.
 
 ## A pdCIF weight column with bad entries
 
@@ -690,7 +709,21 @@ text line inside the data and a decimal comma?
 | Program | What it does |
 |---|---|
 | rietx | Whitespace, `,` and `;` separate, and a `;` line is a comment. A field opening with `#` or `!` ends the row, without a report. A line between the first and last data row that is not a row of numbers is dropped and reported by line (`PATTERN_ROWS_DROPPED`); a header above the data and a footer below it are skipped silently. Quoted fields and a comma inside a number (a decimal comma or a thousands separator) are refused by name (checked (source), `io/formats/xy.py`) |
-| GSAS-II 5.8.4 | `imports/G2pwd_xye.py:166` and `G2pwd_csv.py:28,73` replace `,` and `;` with spaces, so both importers read either separator. After the header, a line with fewer than two fields is printed to the console and skipped; a field that is not a number refuses the whole file, naming the line (`:187`). Columns past the third are ignored, so `10.0 100 # c` reads while `10.0 100 #c` refuses. A quoted field refuses. A decimal comma or a thousands separator splits the number in two, as rietx did before (checked (source) by reading, not run) |
+| GSAS-II 5.8.4 | `imports/G2pwd_xye.py:166` and `G2pwd_csv.py:28,73` replace `,` and `;` with spaces, so both importers read either separator. After the header, a line with fewer than two fields is printed to the console and skipped; a field that is not a number refuses the whole file, naming the line (`:187`). Its file check (`:107-117`) refuses any line of other than two or three fields, naming the line, so a fourth column refuses the file, `10.0 100 # c` included; its reader function would ignore columns past the third, but the check stops the file first (corrected by WP-2309's generality review, 2026-12-05). A quoted field refuses. A decimal comma or a thousands separator splits the number in two, as rietx did before (checked (source) by reading, not run) |
+| FullProf, TOPAS, RIETAN-FP, BGMN, MAUD | Not checked |
+
+## A GSAS-I time-of-flight instrument file's profile set
+
+Surveyed 2026-11-17 for WP-2146 (issue #1447). The question: an ISIS file writes a bank's `PRCF`
+set without its set number (`INS  1PRCF  `), and declares fewer coefficients than the GSAS manual
+lists for the function (14 for function 3, where the manual lists 21). Which set is it, and is the
+short block read?
+
+| Program | What it does |
+|---|---|
+| rietx | A bank's one unnumbered set is read as set 1 and `GSAS_IPARM_SET_NUMBER_ASSUMED` says so; beside a numbered set it is declined. A default set of function 2, 4 or 5 is declined in either spelling, so the bank keeps its calibration with an all-zero profile (Yue, 2026-12-04). A declared NCOF other than 12 / 15 / 21 is refused by name (checked (source), `io/instrument_tof.py`) |
+| GSAS-II 5.8.4 | Reads the unnumbered key as the bank's profile when present and the numbered `PRCF1 ` key otherwise (`GSASIIfiles.py:308-342`). NCOF is never read: the first seven slots are split by whitespace and mapped by function type, so a short block reads like a full one. For an unnumbered function-2 set it prints that the coefficients are not valid GSAS-II ones and maps them anyway; a numbered one has no branch, so the bank comes back without profile terms. It refuses neither (checked (source) by reading, not run) |
+| GSAS-I | The Technical Manual (LAUR 86-748, 2004 edition) reads `(COF(I),I=1,NCOF)`, and the first set is the default (p. 223). It describes no short block: function 3 "has 21 coefficients" (p. 148), and only functions 4 and 5 give a count that follows the Laue symmetry (14-27 and 14-21, p. 152). What GSAS-I does with a 14-coefficient function-3 block is not documented (checked (manual) 2026-11-24, WP-2146) |
 | FullProf, TOPAS, RIETAN-FP, BGMN, MAUD | Not checked |
 
 ## A magCIF in a non-standard orientation
@@ -734,7 +767,7 @@ calls its Pawley-type mode "LeBail". TOPAS was read at Technical Reference v5 (�
 
 | Program | Offers | Default or first steer | Le Bail re-extraction | Pawley overlap handling |
 |---|---|---|---|---|
-| rietx | both | no default argument picks either (`mode` defaults to `rietveld`); the indexer's validation fit is Pawley since WP-2011 | a partition before and after each least-squares *run*, none inside it, solved to its fixed point: plain cycles to a start, then projected Newton until a step moves 1e-7 of the Bragg counts, under a cap of 25000 cycles (WP-2316; WP-1542 repeated the cycle, and 3 fixed cycles came before that) | seeded from one Le Bail partition; reflections whose d agree in every cell of the setting are one column carrying their sum (WP-2315); other overlapped groups held by a restraint towards equal F² and flagged |
+| rietx | both | no default argument picks either (`mode` defaults to `rietveld`); the indexer's validation fit is Pawley since WP-2011 | a partition before and after each least-squares *run*, none inside it, solved to its fixed point: plain cycles to a start, then projected Newton until a step moves 1e-7 of the Bragg counts, under a cap of 25000 cycles (WP-2316; WP-1542 repeated the cycle, and 3 fixed cycles came before that) | every intensity starts at the pattern's median count (a Le Bail seed until WP-2062, 2026-11-30); reflections whose d agree in every cell of the setting are one column carrying their sum (WP-2315); other overlapped groups held by a restraint towards equal F² and flagged |
 | GSAS-II 5.8.4 | both | neither is on by default (`doPawley` and the histogram's `LeBail` both False); a "Start Le Bail extraction?" button on each histogram, Pawley a Phase › General checkbox | once per least-squares iteration under the default analytic Hessian (checked (source)) | reflections whose d the Laue class's metric forces equal tied to one F² (integer identities), and in -1, 2/m and mmm any pair within 1e-4 in d (`GetPawleyConstr`, checked (source)); a negative-intensity penalty, weight 0 by default |
 | FullProf 8.20 | Le Bail only (`Jbt` = 2, profile matching) | the manual advises profile matching before Rietveld when the model is crude | every least-squares cycle (ran); stops when χ² changes by < 1e-3 | not offered |
 | TOPAS (TR v5) | both | Pawley: "The default is Pawley refinement, the keyword lebail triggers a Le Bail refinement" (§8, p.84) | every iteration, a "two-step cyclic process"; "convergence is usually slow" | each intensity a parameter from 1; no rule stated |
@@ -912,11 +945,11 @@ still walks 0.026° over six passes there.
 
 ### Accidental overlaps during extraction
 
-Surveyed 2026-11-27 for WP-2317 (R6). Reflections that coincide in d without being symmetry equivalents or forced to by the lattice. Examples are b = 3a exactly, and near-equal d. Every program merges symmetry equivalents into one reflection first, so they are not in this table. Pawley (1981), David (1987), Sivia & David (1994), Jansen et al. (1992) and Estermann & Gramlich (1993) are not held on this machine, so what they say is taken from Le Bail (2005) and McCusker et al. (1999) and marked so.
+Surveyed 2026-11-27 for WP-2317 (R6). Reflections that coincide in d without being symmetry equivalents or forced to by the lattice. Examples are b = 3a exactly, and near-equal d. Every program merges symmetry equivalents into one reflection first, so they are not in this table. David (1987), Sivia & David (1994), Jansen et al. (1992) and Estermann & Gramlich (1993) are not held on this machine (Pawley 1981 was read on 2026-12-04), so what they say is taken from Le Bail (2005) and McCusker et al. (1999) and marked so.
 
 | Program | Lattice-forced coincidence | Accidental or near coincidence | Where it acts | Status |
 |---|---|---|---|---|
-| rietx | grouped by position | reflections within 0.5 FWHM (`forward.PAWLEY_OVERLAP_FWHM_FRAC`) are grouped and held toward equal peak intensity by a restraint row, and flagged `PAWLEY_OVERLAP_UNRESOLVED` | Pawley | checked (source) |
+| rietx | grouped by position | reflections within 0.5 FWHM (`forward.PAWLEY_OVERLAP_FWHM_FRAC`) are grouped and flagged `PAWLEY_OVERLAP_UNRESOLVED`, each intensity free; the equal-F² restraint row (WP-2315) has weight `forward.PAWLEY_OVERLAP_LAMBDA`, 0 since WP-2062 | Pawley | checked (source) |
 | GSAS-II 5.8.4 | in 4/m, 4/mmm, 3, 3m1, 31m, 6/m, 6/mmm, 3R, 3mR, m3, m3m: Pawley intensities with equal index sums (h²+k², \|l\| equal etc.) tied equal | only in -1, 2/m and mmm (the `elif` branch): pairs with \|Δd\|/d < 1e-4 tied equal, so a near overlap in a higher class stays free (`GSASIIstrIO.GetPawleyConstr`) | Pawley; a negative-intensity penalty, `Pawley neg wt` 0 by default | checked (source) |
 | TOPAS | none automatic | none automatic; each `I` is a parameter with a default min of 1e-11 (Table 3-1). For structure solution the Pawley A matrix is carried into charge flipping (`out_A_matrix`, `cf_in_A_matrix`, TR v5 §11.1.3, pp.141-142), so the correlations go downstream instead of being split | Pawley | checked (manual) |
 | FullProf | none in extraction: the Le Bail partition gives exactly overlapping reflections the ratio they start with | the `.int` output clusters reflections i, i+1 when T(i+1) − T(i) < ½(Hᵢ + Hᵢ₊₁) × `Rmub`, or within that width and weak (G < `Rmuc` × the cluster sum); defaults `Rmub` 1.0 and `Rmuc` 0.2, "used to control whether two consecutive reflections belongs to a same cluster" (manual PDF p.93) | output for integrated-intensity refinement only (`Jvi` = 11) | checked (manual) |
@@ -930,7 +963,7 @@ Surveyed 2026-11-27 for WP-2317 (R6). Reflections that coincide in d without bei
 
 | Source | Treatment | Status |
 |---|---|---|
-| Pawley (1981) | the normal matrix is ill-conditioned for overlapped peaks; "slack constraints" (soft restraints toward equal intensity) remove it; when they work they give equipartitioned intensities, and when they fail they give negative intensities beside positive ones that sum correctly | not held; Le Bail (2005) p.317 |
+| Pawley (1981) | two rules (pp. 358-359). Reflections peaking at the same point of a scan grid (Δ = 0.1° in the example) are one parameter, their sum, regrouped each cycle as the cell moves (a "strict constraint"). Reflections 1 to n_λ grid points apart (n_λ = 3) get a "slack constraint" (Waser 1963) on their *difference*, toward zero, so toward equal intensity, not equal F². Its weight is γⁿ·w with γ = 0.5, and w = Σ(y_obs − y_calc)²/(Nσ²) with σ chosen "arbitrarily, but with regard to the average peak intensity" (70 in the example; final w 1.83). So the weight falls as the fit improves, which the paper calls "reasonable in a successful refinement". A negative intensity is reset to zero. The correlation between overlapped intensities "cannot be removed" | checked (paper, 2026-12-04; before then via Le Bail 2005 p.317) |
 | PROFIT (Scott 1987), PROFIN (Will 1988) | "no slack constraints, but equal division of the intensity between expected peaks when the overlap is too close" | not held; Le Bail (2005) p.317 |
 | Le Bail's method (ARITB, 1988) | all-equal starting intensities, so exact overlaps end equipartitioned; any other start keeps its own ratio | checked (manual), Le Bail (2005) p.318 |
 | David (1987) | probabilistic determination of completely overlapping intensities | not held; Le Bail (2005) p.317 |
@@ -939,7 +972,7 @@ Surveyed 2026-11-27 for WP-2317 (R6). Reflections that coincide in d without bei
 | Sivia & David (1994) | Pawley least squares with a Bayesian positivity prior: correct esds and the covariances between overlapping reflections | not held; McCusker et al. (1999) §5, p.42 |
 | David et al. (1998), DASH | carries the Pawley correlated intensities into the structure-solution χ² | not held; Le Bail (2005) p.321 |
 | David (2004), *J. Res. NIST* 109, 107-123 | treats a "clump" of completely overlapped reflections as one observation J_h = ΣI_h, with the Pawley Hessian as its weight matrix, and builds the integrated-intensity R and χ² on clumps (eqs 5-6, p.109) | checked (manual) |
-| Le Bail (2005) | the question "cannot have a definite simple answer but continues to be discussed a lot" (p.317); for direct methods up to half the reflections, those nearer than about 0.5 FWHM, can be discarded (p.321) | checked (manual) |
+| Le Bail (2005) | the question "cannot have a definite simple answer but continues to be discussed a lot" (p.317); for direct methods up to half the reflections, those nearer than about 0.5 FWHM, can be discarded (p.321) | checked (paper) |
 | Altomare et al. (EXPO) | Patterson positivity, pseudotranslation priors, a located fragment, and many Le Bail fits with random partitions instead of equipartition | not held; Le Bail (2005) p.318 |
 | IUCr powder CIF | a peak may hold several reflections: `_pd_refln.peak_id` links each reflection to a `_pd_peak.id`, and "where two peaks are severely overlapped, it may be desirable to list them as a single peak"; `_refln.F_squared_meas` is defined as the Rietveld partition of the net observed intensity in proportion to the calculated contributions | checked (manual) |
 
@@ -958,6 +991,49 @@ No program surveyed acts on a near overlap by default, except two:
 - RIETAN-FP, in its hybrid step at `RWID` × FWHM.
 
 FullProf's one-FWHM cluster rule acts on output alone.
+
+### A cell more symmetric than its space group, after the fit
+
+Surveyed 2026-12-04 for WP-2062 (8th session). The case is a structure-free fit of a cell
+whose lattice has higher symmetry than the space group it was fitted in. There the extra
+intensity parameters are undetermined at the symmetric metric and become free once the cell
+distorts. A distortion therefore looks significant on noise alone (WP-2062's 8th entry
+measures 5-8 esd on synthetic cubic data).
+
+| Program or source | What it does | Status |
+|---|---|---|
+| rietx | nothing after the fit; `indexing.reduce.bravais_screen` judges lattice symmetry for the indexer only | checked (source) |
+| GSAS-II 5.8.4 | a supergroup search through the Bilbao server's PSEUDO program (Capillas et al. 2011, *Z. Kristallogr.* 226, 186), offered as a phase menu action and never run after a fit (`GSASIIphsGUI.OnSuperSearch`) | checked (source) |
+| TOPAS, FullProf | no warning after a Pawley or Le Bail fit known | recall, not checked |
+| Indexing programs (DICVOL and others) | search the highest symmetry first | recall |
+| PLATON ADDSYM, in checkCIF | flags missed symmetry in a refined single-crystal structure as an alert (after Le Page's MISSYM) | recall; not held |
+| Davies (1977, *Biometrika* 64, 247; 1987, 74, 33) | when nuisance parameters exist only under the alternative, the usual esd and likelihood-ratio test overstate significance | recall; not held |
+
+No surveyed powder program warns after the fit. Single-crystal practice does, through checkCIF.
+
+### Where the range of a structure-free fit ends
+
+Surveyed 2026-12-04 for WP-2062 (9th session), one agent, sources read where marked. The
+question is whether a written rule says where to cut the upper 2θ limit (or the lower d) of a
+Pawley or Le Bail fit, so that the reflections left are resolved.
+
+| Program or source | What it says about the range | Status |
+|---|---|---|
+| GSAS-II 5.8.4 | `Pawley dmin` defaults to 1.0 Å and is forced to at least the pattern's own d_min (`GSASIIphsGUI.py:2353`, `:12411`); its help says to set it to match the pattern's limits. Reflections outside the limits must not be refined. No advice to cut inside the data | checked (source and help) |
+| TOPAS (Technical Reference v9) | §20.2 (Pawley, Le Bail) says nothing about range; the reflections follow `start_X`/`finish_X`. §24.1.3 deletes the low-d edge of a Pawley `.A` file before charge flipping, since those intensities "are often in error", with the example `D_spacing < 1.134` | checked (manual) |
+| FullProf (manual) | profile matching should start from the low-angle reflections and "progressively increase the angular domain", a route to convergence. No d_min rule | checked (manual) |
+| RIETAN-FP | widen the Le Bail ranges step by step (§11.1) | checked (manual), from this file's earlier survey |
+| McCusker et al. (1999) | collect to the highest useful 2θ; a Le Bail fit on low-angle data alone "may help" a difficult cell refinement, with no cut stated | checked (paper) |
+| Le Bail (2005) | direct methods use F(obs) to about 1 Å; reflections nearer than about 0.5 FWHM may be discarded for structure solution. Not a rule for the fit's range | checked (manual) |
+| Altomare et al. (2007), ITC H §3.4 | indexing uses the first 20-30 lines, since higher-angle positions overlap | checked (paper) |
+| Pawley (1981) | nothing on where a fit's range ends; the scan's limited range "may well prevent the use of direct methods" (p. 357) | checked (paper, 2026-12-04) |
+| DASH, EXPO | about 1.0-1.2 Å resolution for direct methods, extraction over the whole pattern | recall |
+
+No written rule places a cut by how many reflections are resolved. The programs cut in two
+places only. TOPAS drops a Pawley fit's low-d intensities before using them for structure
+solution. FullProf and RIETAN-FP build the range up from low angle as a way to converge, and
+end at the data's end. The cell side is the other way: McCusker et al. ask for the widest
+useful range, since Δd/d = −cot θ·Δθ puts the cell's precision in the high-angle lines.
 
 ## Ranking extinction symbols: which fit, and how a weak line is judged
 
@@ -1265,6 +1341,131 @@ So no program reports a fit that leaned on the clamp, and a TOPAS Stephens fit c
 evidence that σ²(M) stayed positive. A protocol that refines ζ cannot be mirrored in rietx
 (WP-0503's fence).
 
+### σ²(M) < 0 in every program, and whether any holds it (WP-2317)
+
+Extended 2026-11-30 for WP-2317 (practice research). The question was what each program
+does when the Stephens sum σ²(M) = Σ S_HKL h^H k^K l^L goes negative at a reflection, and
+whether any program holds it non-negative during refinement. GSAS-II was read and run.
+FullProf was read and run. TOPAS's Technical Reference and wiki, the BGMN and RIETAN-FP
+manuals, MAUD's source and Stephens (1999) were read.
+
+| Program | What happens at σ²(M) < 0 | Constrains, reports or fails | Source | How settled |
+|---|---|---|---|---|
+| rietx | the width clamps to zero; the default LM driver holds σ²(M) ≥ 0 at every reflection as a linear inequality | constrains by default; `STEPHENS_STRAIN_NOT_POSITIVE` reports the clamped intensity share when the final coefficients sit outside the cone (under `solver="trf"`) | `least_squares.strain_cone_inequalities`, `optimize.lm` | checked (source) |
+| GSAS-II 5.8.4 | `np.sqrt(Sum)` returns NaN (`GSASIIstrMath.py:3265`). NaN then passes through `max(0.001, …)`, which returns 0.001 because a comparison with NaN is false (`:3901`, `:3903`). So the reflection's whole Gaussian and Lorentzian width, the instrument's included, falls to the 0.001 floor: a spike. The derivative carries Mγ/Sum, which is NaN (`:3406-3408`), so every Mustrain column holds NaN | fails. The SVD inversion of the normal matrix fails three times and the cycle gives up: "ouch #2 … giving up", "Refinement failed: SVD inversion failure" (`GSASIImath.py:281-296`). It neither constrains nor reports the sign. Its mustrain surface plot floors the sum at 0.01 for display only (`GSASIIplot.py:3751`, `GSASIIspc.py:3336`) | source above; PbSO₄ X-ray tutorial data (`tests/testinp`), Pnma, generalized mustrain | checked (source) and ran. On PbSO₄, one weak reflection (6 4 0) below zero moved Rwp by 0.003 % (34.484 against 34.487), yet a refinement started there failed outright. Moving S220 by 0.6 % of its value to the positive side converged (Rwp 22.39). A step that leaves only weak reflections negative is accepted on χ², and the next cycle fails (inferred from the same code path) |
+| GSAS-II developers (mailing list) | a negative S220 coefficient (one term, not the sum) | advice: "perhaps improbable"; fix it at zero or about 1, or restart from a small positive value, because least squares "will push a too large initial value negative … and then not be able to return it" (R. B. Von Dreele, gsas-ii list, 1 Nov 2022, mailman.aps.anl.gov/pipermail/gsas-ii/2022/000528.html) | list post | checked (manual) |
+| FullProf 8.20 | the Gaussian strain term enters H_G² as (1−ξ)²·D²_ST with D²_ST ∝ σ²(M)/M², linear in σ², so a negative σ² **subtracts** from the instrument's Gaussian variance with no clamp (manual p. 21). On the shipped `cuf1k.pcr` with S_220 set from −1.74 to −8, the .mic file gives (1 1 0) an observed Gaussian FWHM of 0.4809° against an instrumental 0.4912°, narrower than the resolution. What the Lorentzian ξ·D_ST does at σ² < 0 was not determined | reports, coarsely: each cycle prints "W A R N I N G: negative GAUSSIAN FWHM somewhere in pattern" and "The program continue…", only once the *total* H_G² goes negative. The .mic header blames the IRF for negative HG² or HL. A refinement started there "converged" in 5 cycles with S_220 moved by 1e-6 and Rwp 31.4 %, against 7.15 % from the shipped values. Its older formulations (`Str`=1,3 and Strain-Models 8, 10, 11) refine σ's and correlations, with corr = sin(P) holding each in [−1, 1] (pp. 29-30). That bounds each pair, which is necessary for a positive covariance and not sufficient. The Stephens S_HKL notation (`Str`=1, Strain-Model ≠ 0; p. 22, pcr p. 119) has no such bound | manual pp. 21-22, 29-30, 110, 119; runs | checked (manual) and ran. The shipped values themselves are positive on the whole sphere (minimum 0.137 over 2·10⁶ directions) |
+| TOPAS (Technical Reference V9) | no Stephens model and no mention of Stephens in the reference (grep). Its anisotropic examples bound each scalar coefficient with `min`/`max` (§20.17.2). For a tensor it does offer `ADPs_Keep_PD`, a macro that keeps an ADP matrix positive definite through eigenvalue-derived limits ("this can stabilize refinement", `adps` entry) | nothing for strain | TR V9, `adps` keyword and §20.17.2 | checked (manual) |
+| TOPAS wiki Stephens macros | `Sqrt(Max(mhkl, 0))`: a clamp to zero width, as rietx. `Stephens_tetragonal` wraps the sum in `Abs()` first. The S terms carry no bounds, and the worked example's s202 is negative. The page credits Stephens, Dinnebier and Leineweber | clamps silently; reports nothing | topas.awh.durham.ac.uk/doku.php?id=stephens_peakshape | checked (manual), re-read 2026-11-30; confirms the 2026-09-25 reading |
+| TOPAS on the user's large-cell capillary case | a contributor's six TOPAS fits: the refined quartic was negative along some directions in 5 of 6 | none | WP-2317 handover, 2026-11-30 | ran (by the contributor) |
+| MAUD 3.07 (Popa microstrain, `SizeStrainSymPopa`) | each coefficient enters as p·\|p\| (its signed square), and the width is √\|Σ\| | folds the sign like TOPAS's `Abs()`; reports nothing | luttero/maud v3.07, `src/it/unitn/ing/rista/diffr/sizestrain/SizeStrainSymPopa.java`, `getMicrostrain` (~line 336-347) | checked (source); described, not copied |
+| BGMN 4.2.23 | second-rank anisotropy (`B1=ANISO`, `k2=ANISO`): "a positively definite symmetrical matrix is introduced", and the widths come from the *square* of that matrix, so positive by construction. Fourth-rank `k2=ANISO4` (the Stephens-like tensor) states no such guarantee. `ANISO…^upperlimit` adds an upper bound | constrains the second-rank form by parameterisation; ANISO4 not stated | BGMN manual (2005), PDF p. 40 and p. 101 | checked (manual) |
+| RIETAN-FP 3.12 | Γ_a = (Σ S_HKL h^H k^K l^L)^½ (eq. 3.74), Appendix C per Laue class. No statement on a negative sum | not stated | manual pp. 34-35, 207 | checked (manual); not run |
+| Stephens (1999) | derives σ²(M) as Σ C_ij ∂M/∂α_i ∂M/∂α_j from a covariance matrix C (eq. 2), non-negative by construction. Refining the 15 grouped S_HKL directly (eq. 3) drops that guarantee, and the paper states no positivity requirement and proposes no enforcement. Its Table 2 values are all ≥ 0 (S121 = 0 ± 1·10⁻⁸) | none | J. Appl. Cryst. 32, 281-289, pp. 282-285 (PDF pp. 2-5) | checked (paper, via paper-reader) |
+
+**The practice.** No program holds σ²(M) ≥ 0 during a refinement. TOPAS's macros and MAUD
+clamp or fold the sign silently. FullProf lets a negative variance narrow a peak below the
+instrument, and warns only when the total Gaussian width goes negative. GSAS-II neither
+clamps nor warns: its refinement fails with an SVD error once any in-range reflection's sum
+is negative, so a GSAS-II fit never ends with a negative sum. Where a program does guarantee
+positivity, it does so by parameterising the tensor (BGMN's squared second-rank matrix,
+FullProf's correlation angles, TOPAS's `ADPs_Keep_PD` for ADPs), never for the fourth-rank
+Stephens form. rietx's constrained step is its own. No program reports how much of a fit
+leaned on the clamp.
+
+Leineweber, A. (2011), "Understanding anisotropic microstrain broadening in Rietveld
+refinement", Z. Kristallogr. 226, 905-923 (doi 10.1524/zkri.2011.1413), read from the PDF's
+text layer, the p. 912 bounds passage from the page image. Pages are journal pages.
+
+| Question | What the paper says | Page | How it bears on "off by default, opt-in, reported" |
+|---|---|---|---|
+| Is σ² < 0 physical? | No. The Stephens sum stands for a 6×6 covariance matrix of the metric quantities, whose correlations "must hold" −1 ≤ corr ≤ 1 (eq. 20). In the Cartesian form: "The values of the E_ijpq and the Z_ijpq parameters in Eq. (38) are bounded. It must hold that E1111, E1212 ≥ 0, since these parameters are variances. Moreover, −½E1111 ≤ E1122 ≤ E1111 is required by Eq. (28) and the requirement that the ⟨(Δε_hkl)²⟩ ≥ 0. The latter statement is equivalent with the statement that the covariance matrix is positive semidefinite." For cubic this gives Z1111 ≥ 0 and Z1122 ≥ −⅙Z1111; for hexagonal a lower limit Z1133 ≥ −⅓√(Z1111·Z3333) | 908, 912 (cropped), 912-913 | A fit with σ² < 0 at some hkl describes no strain distribution. Its S_HKL are fitting coefficients, not variances. This supports the diagnostic's "do not report the S_HKL as measured" and withholding derived strain for that phase |
+| Is σ² = 0 physical? | Yes, as a boundary. Fully anti-correlated strains give "a characteristic cone-shaped node in the tensor surface … on which the strains along the e1–e2 and e3 directions fully compensate each other". The cubic extremes give "zero-microstrain broadening for h00 reflections" or for hhh | 912-913 | A width clamped to exactly zero along a cone of directions can be real. Only the region below zero is unphysical. So the guard's one-sided test (zero on the cone, not outside it) matches the paper |
+| Does a sign check on S_HKL capture all of it? | Not stated as such. The paper says the 21 covariances cannot all be recovered from the widths: "an increase in e.g. ⟨Δ200Δ020⟩ can be compensated by a decrease in ⟨Δ110Δ110⟩", so the 21 terms are replaced by the 15 S_HKL | 909 | Inference, not the paper's: a non-negative ternary quartic is a sum of squares of quadratics (Hilbert 1888), so σ² ≥ 0 in every direction is the whole admissibility condition on the 15 S_HKL. rietx checks it at reflections in range only, which is weaker. Not checked against a source here |
+| Constrain, clamp or check afterwards? | No recommendation to constrain during refinement, no penalty, no clamp. The paper frames the bounds as tools for interpreting refined values: "Irrespective of whether the S_HKL or Z_ijpq parameters have been determined in the course of a Rietveld refinement … the first desire may be to inspect these refined parameters by some means", by "consideration of the properties of the covariance matrix/tensor in general", and by plotting the tensor surface. Its own worked example checks after the fit: "The fitted parameters were successfully tested for compatibility with univariateness" | 911, 920 | Consistent with "off by default, report afterwards". The paper treats admissibility as something the analyst tests on the result when strain values are wanted. It offers no evidence for or against holding it during the fit |
+| Abs() on the width | For the spherical-harmonic form, which expands ⟨(Δε)²⟩^½ (the standard deviation, eq. 44), "the 2nd-order polynomial changes its sign so that the absolute of Eq. (44) has to be considered" | 914 | The paper licenses an absolute value on the *standard deviation*, where the sign is a convention. It does not license an absolute value on the *variance*. TOPAS's `Stephens_tetragonal` `Abs()` on the quartic sum (row above) therefore has no support here. A clamp to zero (rietx, TOPAS's `Max(mhkl,0)`) is the milder of the two |
+| What programs do | "Most Rietveld programs (e.g. GSAS, JANA 2000 and FullProf) have built-in (not modifiable by the user) options … Preferentially the S_HKL parametrisation is employed … Note, however, some deviation in 'prefactors'". TOPAS takes a user-defined model. Nothing on how any program handles σ² < 0. "For details on the actual numerical meaning of the refined parameters … the user is referred to the manuals of the employed software." It notes published tensor-surface plots made "with unreasonable scales" by the software used | 915-916, 911 | Adds nothing to the program survey above. The survey's finding that no program holds the cone stands |
+
+**Leineweber's verdict.** The paper does not change the picture. It states plainly that σ²(hkl) ≥ 0 is
+required for the S_HKL to be a variance (p. 912), so a fit leaning on the clamp yields
+coefficients that are not strain values. It recommends no enforcement during refinement and
+treats admissibility as a check on the refined result (pp. 911, 920). That fits "off by
+default, reported, opt-in for strain values". It argues for keeping the report and for
+withholding derived strain when the report fires.
+
+Not read: Popa (1998), Popa & Balzar (2002), Scardi & Leoni (2002) and
+Rodríguez-Carvajal, Fernández-Díaz & Martínez (1991). FullProf's Lorentzian branch at σ² < 0
+was not traced (closed code). RIETAN-FP was not run. Jana was not checked.
+
+**What rietx measured when it tried practice's default** (WP-2317, 2026-11-30). The
+maintainer ruled the cone off by default, behind a measurement gate. With the cone rows
+removed and nothing else changed, two of the test suite's Stephens fits came out worse: on
+the acridine IX known-answer pattern (simulated, so χ²_red 1 is reachable) χ²_red went from
+0.99 to 1.19, and the regular-hexagon arm on the same pattern from 1.89 to 6.57. In the
+hexagon arm the Biso stage ended `exhausted_fp64` (no step could lower the cost in fp64),
+where with the cone held it had converged on the shift test. The guard fired on both. The
+isotropic corundum control stays inside the cone when the cone is held, and left it
+without. So the cone stays on by default. The evidence and the large-cell timings are in
+WP-2317's handover entry of that date.
+
+### The same maths in other fields (WP-2317)
+
+Collected 2026-12-01 for WP-2317's cone task, after the cone was kept on and its fits
+were found to crawl near the cone's face. The question was what other fields do with a
+least-squares fit whose parameters must keep a form non-negative. Each citation was
+checked against its abstract, publisher page, documentation or source, except where the
+row says otherwise. The problem has three features, and each has its own literature.
+
+1. **The data see the square root of the constrained quantity.** Λ ∝ √σ²(M), so the
+   width's slope in S_HKL is 1/(2√σ²), unbounded at the face. A Gauss-Newton model is
+   poor exactly where the optimum sits.
+2. **The constraint is a continuum, held at a sample.** σ² ≥ 0 must hold in every
+   direction; rietx holds it at the reflections in range (about 1 040 rows on the
+   large-cell case). That is an outer polyhedral approximation of a curved cone.
+3. **The optimum often sits on the boundary.** Both large-cell 41° fits and brucite end
+   on the cone's edge.
+
+| Feature | Practice | Field and source | Bearing on rietx | How settled |
+|---|---|---|---|---|
+| 1 | Stop each step short of a constraint | Interior-point NLP: Ipopt, `tau = max(tau_min, 1 − mu)` with `tau_min` 0.99 (Wächter & Biegler 2006; the formula read in Ipopt's source, `IpMonotoneMuUpdate.cpp`). SciPy `least_squares` TRF after Coleman & Li (1996): `theta = max(0.995, 1 − ‖g‖)` (`_lsq/trf.py`) | Keeps iterates off the cusp. Iterates then reach the face only asymptotically, which is why TRF cannot land a value on its bound | checked (source) |
+| 1 | A positive floor, not zero | rietx: the Gaussian width holds Γ_G² ≥ 1e-8 deg² (`caglioti._MIN_GAMMA_G2`) as an LM `LinearInequality` | The same √-of-a-linear-form law. The Stephens rows hold σ² ≥ 0 instead. A floor bounds the slope at 1/(2√ε) and keeps LM's landing exactly on a limit | checked (source) |
+| 1 | Smooth the kink and shrink the smoothing | Nonsmooth optimisation: Chen (2012) | Changes the model by the smoothing width and costs extra solves. The √(x² + μ²) form is recall, not checked in the paper | checked (abstract) |
+| 1 | Bound the parameter on the scale where the boundary is regular | Mixed models: lme4 bounds its Cholesky factor's diagonal at zero to allow singular fits, and says fits on nlme's unconstrained log-Cholesky scale (Pinheiro & Bates 1996) give convergence warnings as the optimiser chases a flat surface (Bates et al. 2015) | A partial analogy only. lme4's data see the variance, smooth in the factor. rietx's data see the width, which is the factor itself, so a one-sided bound is regular along one binding direction and is no general form | checked (paper) |
+| 2 | Discretisation, exchange or local reduction | Semi-infinite programming: Hettich & Kortanek (1993); López & Still (2007) | rietx's rows are the discretisation method. Exchange or local reduction holds a few rows at the true minimising directions, which move smoothly with S. Hettich & Kortanek's abstract names discretisation and local reduction only | checked (abstract) |
+| 2 | The exact cone in closed form | Copositive matrices: a symmetric 3×3 A is copositive iff every a_ii ≥ 0, every ā_ij = a_ij + √(a_ii·a_jj) ≥ 0, and √(a11a22a33) + a12√a33 + a13√a22 + a23√a11 + √(2ā12ā13ā23) ≥ 0 (Chang & Sederberg 1994, read via Hiriart-Urruty & Seeger 2010, Prop. 2.2; Hadeler 1983 gives a variant) | In m-3m, m-3, 4/mmm and mmm every allowed monomial (`stephens_basis`) has even exponents. So σ² = xᵀAx with x = (h², k², l²) ≥ 0, and σ² ≥ 0 in every direction is exactly "A is copositive". In 6/m and 6/mmm the basis is u², u·l², l⁴ with u = h² + hk + k² ≥ 0, a 2×2 copositive form. The cubic and hexagonal limits Leineweber quotes (p. 913) are this test's special cases | measured: the criterion agreed with a brute-force simplex search on 3 988 of 3 988 random matrices |
+| 2 | Sum of squares, exact for a ternary quartic | Hilbert (1888); Stephens (1999, eq. 2); Leineweber (2011, pp. 912-913) | The Gram matrix of the sum of squares is Stephens' covariance of the six metric parameters, so the whole admissibility condition is "some positive semidefinite C maps to S". For 4/m, -3, -3m1, 2/m and -1 that is a 6×6 linear matrix inequality, which a step could hold by sequential semidefinite programming (Fares, Noll & Apkarian 2002; Correa & Ramírez 2004) | checked (abstract) |
+| 2, 3 | Positive fourth-order tensors fitted to data | Diffusion MRI. Barmpoutis et al. (2009) write the tensor as three squared quadratics (Hilbert) and fit by Levenberg-Marquardt. Barmpoutis & Vemuri (2010) fit non-negative weights on a fixed basis by NNLS. Ghosh, Deriche & Moakher (2009) and Qi, Yu & Wu (2010) give further forms. Dela Haije, Özarslan & Feragen (2020) show that for the kurtosis tensor only necessary constraints exist, and enforce them by semidefinite programming; DIPY ships this as `dki` `fit_method="CLS"`/`"CWLS"` through cvxpy | The closest match in any field, and it took WP-1946's route: the Hilbert form under LM. A likely reason it works there, not checked: tissue fits seldom end on the boundary, and rietx's do. Barmpoutis et al. note their earlier Cholesky form was non-unique and included semidefinite boundary cases | checked (paper text for Barmpoutis 2009; abstract and DIPY source for the rest) |
+| 3 | Squared-variable reformulations misbehave at the boundary | Optimisation: Fukuda & Fukushima (2017) say the technique is usually avoided for numerical instability. Ding & Wright (2023, preprint) show its first-order points need not be first-order points of the original problem | WP-1946's no-go (PR #1662) is what this literature predicts | checked (abstract and preprint) |
+| 3 | A boundary estimate is not regular | Statistics: Self & Liang (1987): at a boundary the estimator and likelihood-ratio statistic follow χ² mixtures | An S term or direction on the cone has no ordinary esd. Until 2026-12-04 rietx marked none of them, and only the fit-level `CONSTRAINT_ACTIVE` note fired (checked in the source and measured, WP-2317, 2026-12-02). Ruled 2026-12-02 and built 2026-12-04 (WP-2317 R11): an S esd is absent where the tangent's floor sets more than half its variance (the line ruled 2026-12-05), named by `STEPHENS_ESD_UNAVAILABLE`, and one it moves less keeps its number, marked by `STEPHENS_ESD_FACE_DEPENDENT`. A joint fit is not tested | checked (abstract) |
+
+**What it suggests.** Feature 1 is the crawl's mechanism as WP-2317's crawl runner
+measured it (2026-12-01, in progress), and practice offers two cures: step back from the face, or a
+positive floor as rietx's Gaussian width has. Feature 2 does not obviously cause the crawl.
+The exact cone is cheap where it has the closed form above, but it is stricter than the
+rows at reflections, since it forbids σ² < 0 between them, so it would move fits. Feature 3
+confirms WP-1946's no-go: no field expects a smooth non-negative form to converge well at
+a boundary optimum.
+
+Not covered: bundle methods (the cone turns the kink into a boundary), NNLS block
+pivoting (the step's cost was WP-2315's), Burer-Monteiro low-rank SDP (it inherits feature
+3's blind direction). Hettich & Kortanek, Wächter & Biegler and Chen were read at abstract
+level only.
+
+References: Barmpoutis, Hwang, Howland, Forder & Vemuri (2009), NeuroImage 45, S153-S162,
+doi 10.1016/j.neuroimage.2008.10.056. Barmpoutis & Vemuri (2010), ISBI 2010, 1385-1388.
+Bates, Mächler, Bolker & Walker (2015), J. Stat. Softw. 67(1), 1-48, doi
+10.18637/jss.v067.i01. Chang & Sederberg (1994), Comput. Aided Geom. Design 11, 113-116.
+Chen (2012), Math. Program. B 134, 71-99. Coleman & Li (1996), SIAM J. Optim. 6, 418-445.
+Correa & Ramírez (2004), SIAM J. Optim. 15, 303-318. Dela Haije, Özarslan & Feragen
+(2020), NeuroImage 209, 116405. Ding & Wright (2023), arXiv:2310.01784. Fares, Noll &
+Apkarian (2002), SIAM J. Control Optim. 40, 1791-1820. Fukuda & Fukushima (2017), J. Oper.
+Res. Soc. Japan 60, 262-270. Ghosh, Deriche & Moakher (2009), ISBI 2009, 618-621. Hadeler
+(1983), Linear Algebra Appl. 49, 79-89. Hettich & Kortanek (1993), SIAM Rev. 35, 380-429.
+Hiriart-Urruty & Seeger (2010), SIAM Rev. 52, 593-629. López & Still (2007), SIAM J.
+Optim. 18. Pinheiro & Bates (1996), Stat. Comput. 6, 289-296. Qi, Yu & Wu (2010), SIAM J.
+Imaging Sci. 3, 416-433. Self & Liang (1987), J. Am. Stat. Assoc. 82, 605-610. Wächter &
+Biegler (2006), Math. Program. 106, 25-57.
+
 ## Testing the residual for serial correlation
 
 Surveyed 2026-11-04 for WP-2086, which reads Hill & Flack's test as a decision. Their paper
@@ -1510,6 +1711,192 @@ The practice these add up to: the window shows the work and few controls. An obj
 sit on that object, behind a right-click or a selection. A command palette or a list of keys
 holds every command. The status bar carries facts about the document and the pointer. No
 refinement program draws its window this way, so the rebuild follows the desktop applications.
+
+## Where a comparison opens beside a list
+
+Surveyed 2026-12-01 for WP-2211's question 7, where the History tab's value diff opens. The
+maintainer asked how VS Code's panels and other IDEs place such a view. Desktop applications and
+two design systems rather than refinement programs: TOPAS, GSAS-II and FullProf keep no history
+tree (recall).
+
+| Program | A list and the selected item's detail | Where a comparison opens | A narrow window |
+|---|---|---|---|
+| VS Code | the panel holds views such as the terminal, problems and output, one tab at a time; it moves to the left, right, bottom or top and can be maximised, and views drag between the side bars and the panel (checked (manual), [custom layout](https://code.visualstudio.com/docs/configure/custom-layout), [panel guidelines](https://code.visualstudio.com/api/ux-guidelines/panel)) | in the main editor area (recall), opened from the Explorer's Compare Selected or the Timeline view (checked (manual), [user interface](https://code.visualstudio.com/docs/getstarted/userinterface)); any editor can be moved into a floating window (checked (manual), [custom layout](https://code.visualstudio.com/docs/configure/custom-layout)) | the diff editor switches from two columns to one when it is too narrow, and back when it widens, since 1.82 (checked (manual), [August 2023 notes](https://code.visualstudio.com/updates/v1_82)) |
+| JetBrains IDEs | the Git log puts the commit list in the middle and the selected commit's files and details at its right (checked (manual), [Log tab](https://www.jetbrains.com/help/idea/log-tab.html)); horizontal tool windows suit "master-detail panels" (checked (manual), [tool window guidelines](https://plugins.jetbrains.com/docs/intellij/tool-window.html)) | a diff viewer, or a new window, or a Preview Diff pane inside the tool window (checked (manual), [Log tab](https://www.jetbrains.com/help/idea/log-tab.html)) | not found |
+| Visual Studio | tool windows dock to any edge, float, or auto-hide to a tab at the edge (checked (manual), [window layouts](https://learn.microsoft.com/en-us/visualstudio/ide/customizing-window-layouts-in-visual-studio)) | a document window in the editor frame (recall) | not found |
+| Apple HIG | a split view: selecting in one pane shows the item in the next; panes may be hidden, with a button and a menu command to bring them back (checked (manual), [split views](https://developer.apple.com/design/human-interface-guidelines/split-views)) | "prefer a split view instead of a new window" for supplementary information (checked (manual), same page) | prefer a split view in a regular environment, and design for narrow, compact and intermediate widths (checked (manual), same page) |
+| Material 3 | list-detail: both panes side by side at expanded widths; a supporting pane takes about a third beside the main content (checked (manual), [canonical layouts](https://developer.android.com/develop/ui/compose/layouts/adaptive/canonical-layouts)) | — | under 840 dp the detail replaces the list and Back returns it; a supporting pane moves below the content or into a sheet under 600 dp (checked (manual), same page and [window size classes](https://developer.android.com/develop/ui/compose/layouts/adaptive/use-window-size-classes)) |
+| GitHub Desktop, Sourcetree, Fork | the selected commit's changes in a pane beside the commit list (recall) | in that pane (recall) | not found |
+
+The practice these add up to: while the window is wide, the selected item's detail and a
+comparison sit in a pane beside the list. No source makes a separate window its default.
+JetBrains and VS Code offer one as a choice, and Apple advises against a new window for it. When the window narrows, both sources that say anything
+give up the side-by-side layout. Material shows the detail in place of the list, with one action
+back. VS Code's diff editor merges its two columns into one. Material's breakpoints are 600 and
+840 dp, and VS Code's notes give no width.
+
+## The foot of a square-root intensity axis
+
+Surveyed 2026-12-01 for WP-2245's question 2: whether the lowest label of the Pattern graph's √
+axis reads 1 or 0.
+
+| Program | What the √ axis shows | The foot | The labels above it |
+|---|---|---|---|
+| GSAS-II 5.8.4 | √I itself, titled "√I for …" and labelled "√Intensity"; a negative value plots as −√(−I) | 0, in √I | evenly spaced in √I (checked (source), `GSASIIpwdplot.py`, the `sqrtPlot` branches) |
+| matplotlib | the data, through a function scale with a √ forward map | 0 when the data starts at 0 | `AutoLocator`, the linear axis's rule: evenly spaced in the data (checked (source), [`scale.py`](https://github.com/matplotlib/matplotlib/blob/main/lib/matplotlib/scale.py), `FuncScale`) |
+| d3 | `scaleSqrt`, a power scale with exponent 0.5 | 0 when the domain starts at 0 | the linear scale's ticks over the domain (checked (source), [d3-scale `pow.js` and `linear.js`](https://github.com/d3/d3-scale/tree/main/src); [docs](https://d3js.org/d3-scale/pow)) |
+| WinPLOTR | a SQRT y scale, set in `WinPLOTR.set` since June 2014; Rietveld plot files can be drawn in it | not found | not found (checked (manual), [WinPLOTR news](https://cdifx.univ-rennes1.fr/winplotr/winplotr_news.htm)) |
+| TOPAS, Profex | not found | not found | not found |
+
+The practice these add up to: every source read labels the foot 0. Labels at 1, 2 and 5 times
+each power of ten belong to a log axis, where 0 cannot be drawn. Above the foot, GSAS-II spaces
+labels evenly in √I, and the two libraries space them evenly in the data.
+
+## Where a design system's control styles live during a rebuild
+
+Surveyed 2026-12-01 for WP-2246's question 2: whether `gui/STYLE.md` names `next/next.css` beside
+`app.css` as a home of the controls' drawings until the swap, or the drawings move into `app.css`
+now.
+
+| Source | Where component styles live | During a migration |
+|---|---|---|
+| Primer (GitHub) | one package of component styles (recall), with `@primer/stylelint-config` linting colour, spacing, typography, borders and shadows against its variables (checked (manual), [README](https://github.com/primer/stylelint-config)) | not found |
+| Carbon (IBM) | one package of component styles (recall), with `stylelint-plugin-carbon-tokens` linting theme, layout, type and motion tokens (checked (manual), [README](https://github.com/carbon-design-system/stylelint-plugin-carbon-tokens)) | not found |
+| Strangler fig (Fowler) | — | the new part is built on top of the old code base but kept apart from it, and the old part is retired piece by piece (checked (manual), [bliki](https://martinfowler.com/bliki/StranglerFigApplication.html)) |
+| Svelte | a component's own styles in the component; shared styles in a global sheet (recall) | — |
+
+The practice these add up to: one home for each drawing once a migration ends. While the old
+and new interfaces run side by side, the new part's styles stay apart from the old part's.
+
+## Font sizes off a type scale
+
+Surveyed 2026-12-01 for WP-2246's question 3: two font sizes in the Parameters panel that name
+no step of the type scale.
+
+| Source | The rule | What it accepts |
+|---|---|---|
+| Primer | `primer/typography` enforces typography variables for `font-size`, `font-weight`, `line-height`, `font-family` and `font`, and its message names the nearest variable (checked (source), [`plugins/typography.js`](https://github.com/primer/stylelint-config/blob/main/plugins/typography.js)) | a Primer typography variable |
+| Carbon | `carbon/type-use` validates `font-size`, `font-family`, `font-weight`, `line-height` and the `font` shorthand (checked (manual), [README](https://github.com/carbon-design-system/stylelint-plugin-carbon-tokens)) | a token, its custom property, or `type-scale(n)` |
+
+The practice these add up to: every font size names a step of the scale, and a lint reports a
+literal. Neither lint offers a list of allowed literals. A size the scale lacks becomes a new
+step (recall, from the same design systems' token sets).
+
+## How a code editor colours and sets code
+
+Surveyed 2026-12-03 for WP-2252's question 2, in two rounds. The first read VS Code's defaults
+after the maintainer named them as an example. The second, after he asked for practice rather
+than VS Code's values, read how established colour schemes choose their colours (§ How a colour
+scheme keeps token kinds apart, below). In the first round VS Code's source was read and the
+other editors are recall. VS Code was read at `microsoft/vscode` commit `ea1c06254`: the theme files in
+`extensions/theme-defaults/themes/` and `src/vs/editor/common/config/fontInfo.ts`. Default
+Light Modern and Default Dark Modern include Light+ and Dark+, which include Light (Visual
+Studio) and Dark (Visual Studio). Those four files set every token colour below.
+
+| Scope | Light Modern | Dark Modern | Example |
+|---|---|---|---|
+| `keyword`, `storage`, `constant.language` | `#0000ff` | `#569cd6` | `def`, `class`, `true` |
+| `keyword.control` | `#AF00DB` | `#C586C0` | `if`, `return`, `import` |
+| `keyword.operator` | `#000000` | `#d4d4d4` | `=`, `+` |
+| `constant.numeric` | `#098658` | `#b5cea8` | `1.5e-3` |
+| `string` | `#a31515` | `#ce9178` | `"fap"` |
+| `comment` | `#008000` | `#6A9955` | `# note` |
+| `variable` | `#001080` | `#9CDCFE` | a name |
+| `entity.name.function` | `#795E26` | `#DCDCAA` | a function's name |
+| `entity.name.type`, `storage.type.annotation.java` | `#267f99` | `#4EC9B0` | a class's name, Java's `@Override` |
+| editor text, editor background | `#3B3B3B` on `#FFFFFF` | `#CCCCCC` on `#1F1F1F` | |
+
+(checked (source), the four theme files.) No rule in the four sets a bold or italic token
+except Markdown's emphasis, strong text, headings and the strike and underline marks: keywords
+are upright and normal weight, and comments are not italic (checked (source)). The editor's
+default font is the platform's monospace, `Menlo, Monaco, 'Courier New', monospace` on macOS,
+`Consolas` on Windows and `'Droid Sans Mono'` on Linux, at 12 px on macOS and 14 px elsewhere,
+weight `normal`. The line height is 1.5 times the size on macOS and 1.35 times elsewhere
+(checked (source), `fontInfo.ts`, `EDITOR_FONT_DEFAULTS` and `GOLDEN_LINE_HEIGHT_RATIO`). The
+editor zooms its font with `editor.fontSize` and, when `editor.mouseWheelZoom` is set, with the
+wheel; the whole window zooms with View › Appearance › Zoom In (⌘=) (checked (source),
+`editorOptions.ts` for the first two; recall for the menu).
+
+| Editor | Keywords | Comments |
+|---|---|---|
+| VS Code, default themes | coloured, normal weight | coloured, upright (checked (source)) |
+| JetBrains IDEs, default light theme | coloured, normal weight (recall) | grey and italic (recall) |
+| Xcode, default theme | coloured and bold (recall) | coloured, upright (recall) |
+
+Every editor tells tokens apart by colour, and VS Code uses colour alone. The editors disagree
+on bold keywords and italic comments, so neither is a common default. The GUI keeps its own
+page, ink and monospace face, IBM Plex Mono (`gui/STYLE.md` § Type), where VS Code draws its
+own background, foreground and the platform's face.
+
+### How a colour scheme keeps token kinds apart
+
+The maintainer on the VS Code values drawn on the page: they "make it much easier to read, but
+they're extremely ugly". He asked for colours chosen by best practice to tell the kinds of word
+apart, in rietx's own palette. So this round read how established schemes and the perception
+literature choose token colours.
+
+| Scheme or source | What it does | Mark |
+|---|---|---|
+| Solarized (Schoonover, [ethanschoonover.com/solarized](https://ethanschoonover.com/solarized/)) | 16 colours: 8 monotones and 8 accents. The accents sit in a narrow CIELAB lightness band, L\* 50 to 60, with hues from fixed colour-wheel relations. The monotones are symmetric in L\*, so one set of accents serves the light and the dark mode at the same contrast. It lowers brightness contrast and keeps hue contrast for syntax. | checked (manual) |
+| Nord ([nordtheme.com, Colors and Palettes](https://www.nordtheme.com/docs/colors-and-palettes)) | One colour per kind: keywords, operators and units one blue; types another; functions a third; annotations and decorators orange; strings green; numbers purple. The same assignment in the dark and the bright theme. | checked (manual) |
+| Catppuccin ([style guide](https://github.com/catppuccin/catppuccin/blob/main/docs/style-guide.md)) | Keywords mauve, strings green, numbers and constants peach, comments a grey (Overlay 2), operators sky, functions blue, types yellow. "Legibility always comes first". | checked (manual) |
+| GitHub's theme for VS Code ([`primer/github-vscode-theme`, `src/theme.js`](https://github.com/primer/github-vscode-theme)) | Keywords red, strings dark blue, numbers and constants blue, variables orange, function names purple, comments grey. Light and dark take the same hue at different steps of Primer's scale. | checked (source) |
+| One Dark and One Light (Atom), Tomorrow | Keywords purple, strings green, numbers orange, functions blue, variables red, comments grey. | recall |
+| VS Code, Default Modern | The table above: keywords blue, strings red, numbers green, comments green, variables navy or pale blue. | checked (source) |
+| Tonsky, "I am sorry, but everyone is getting syntax highlighting wrong" ([tonsky.me, 2025-10-15](https://tonsky.me/blog/syntax-highlighting/)) | Colour as few kinds as a reader can remember; his Alabaster theme uses four. Colour constants (strings, numbers), definitions and comments. Leave keywords and every use of a variable plain, as they are the bulk of the text. Comments bright, punctuation dimmed, no bold or italic. A palette at one lightness and chroma is harder to tell apart, since the eye is most sensitive to lightness. | checked (manual) |
+| Szafir, "Modeling Color Difference for Visualization Design", *IEEE TVCG* **24**(1), 2018 ([preprint](https://par.nsf.gov/servlets/purl/10074616)) | A colour difference is seen less as a mark gets smaller, and CIELAB distances assume large fields. A glyph's thin stroke needs a larger distance than a filled area does. | checked (manual), the abstract |
+| Healey, "Choosing effective colours for data visualization", *IEEE Visualization* 1996 | Up to about seven colours can be told apart at a glance. | recall |
+| Machado, Oliveira & Fernandes, *IEEE TVCG* **15**(6), 2009 | The simulation of protanopia, deuteranopia and tritanopia used for the measurements below (severity 1, in linear RGB). | recall (matrices as published) |
+| WCAG 2.2, success criterion 1.4.3 | Text at 4.5:1 against its ground. `gui/STYLE.md` § Colour holds every GUI text colour to it. | recall |
+
+Measured (ran, WP-2252). ΔE is the OKLab distance between two of a scheme's token colours,
+taken over every pair of distinct colours in the light and the dark theme. The colour-blind
+column first passes both colours through Machado's simulation. Contrast is WCAG's ratio on the
+page and on the panel.
+
+| Scheme on rietx's page | Smallest ΔE, normal vision | Smallest ΔE, deuteranopia or protanopia | Worst contrast |
+|---|---|---|---|
+| The branch as first reviewed (keywords in the accent, annotation words grey, numbers in the ink) | 0.055 | 0.032 | 4.95:1 |
+| VS Code's Default Modern values | 0.076 | 0.042 | 4.52:1 |
+| Solarized's construction in rietx's hues (every accent at OKLCH L 0.52 light, 0.80 dark) | 0.104 | 0.016 (a string against a comment) | 5.00:1 |
+| WP-2252's options A, B and C | 0.118 | 0.056 to 0.073 | 5.46:1 to 5.60:1 |
+| Option B, chosen | 0.118 | 0.073 | 5.46:1 |
+
+The practice these add up to. Every scheme gives each kind of token one colour and keeps that
+assignment in its light and dark variants. All of them separate keywords, strings, numbers and
+comments. They differ on names: VS Code and Primer colour variables, while Nord, Catppuccin and
+Tonsky leave most of them in the text colour. Comments are grey in most schemes and coloured in
+VS Code, and Tonsky argues they should be bright. No scheme draws a keyword and a value in one
+hue, and four to seven colours is the range the schemes use and the perception literature
+supports. Solarized holds its accents at one lightness. Measured in rietx's hues, that left a
+string and a comment 0.016 apart for a deuteranope, so the WP-2252 options vary lightness by
+kind, as Tonsky advises. The maintainer chose option B on 2026-12-03 (WP-2252 § Rulings): the
+format's words orange, numbers blue, strings green and a parameter's state violet, four hues
+within Tonsky's four. Names stay in the ink, as Nord, Catppuccin and Tonsky leave them, and
+comments take the muted grey most schemes use.
+
+## A key drawn over the data, and hover
+
+Surveyed 2026-12-03 for WP-2245's task 5, question 2: whether the Pattern graph's key, drawn on
+the plot at 85 % opacity, should turn opaque under the pointer. Plotting libraries for the key
+itself, and map libraries and an editor for overlays that sit on content.
+
+| Source | The overlay's ground | On hover |
+|---|---|---|
+| matplotlib | a frame of the axes' colour at `legend.framealpha` 0.8, edge grey 0.8 (checked (source), [`matplotlibrc`](https://github.com/matplotlib/matplotlib/blob/main/lib/matplotlib/mpl-data/matplotlibrc)) | no change (recall) |
+| Plotly | `legend.bgcolor` defaults to `paper_bgcolor`, opaque; border width 0 (checked (manual), [layout reference](https://plotly.com/python/reference/layout/#layout-legend-bgcolor)) | no setting for it (checked (manual), same page) |
+| Bokeh | `background_fill_alpha` 0.95 (checked (manual), [Legend reference](https://docs.bokeh.org/en/3.10.0/docs/reference/models/annotations/Legend/index.html)) | no hover property found (checked (manual), same page) |
+| Origin | a legend is a text object, whose frame defaults to None; with Box chosen a slider sets the fill's transparency from 0 to 100 (checked (manual), [Frame tab](https://docs.originlab.com/origin-help/textob-prop-frame-tab/)) | not found |
+| Leaflet 1.9.4 | attribution and scale line at white 0.8; the layers control solid white (checked (source), `leaflet.css`) | only a button's ground changes (checked (source), same file) |
+| MapLibre GL 4.7.1 | attribution at white 0.5, scale at white 0.75 (checked (source), `maplibre-gl.css`) | only a button's ground changes (checked (source), same file) |
+| OpenLayers | 6.15.1: a control at white 0.4, and 0.6 under the pointer (checked (source), `ol.css`). 7.1.0 and 10.3.1: grey 0.25, with no hover rule on the control (checked (source), `ol.css`) | 6.15.1 only |
+| VS Code | the fold controls in the gutter hide "unless the mouse is over the gutter", `showFoldingControls: 'mouseover'` (checked (source), [`editorOptions.ts`](https://github.com/microsoft/vscode/blob/main/src/vs/editor/common/config/editorOptions.ts)) | a control appears; nothing drawn over text changes its ground (recall) |
+
+The practice these add up to: a key on the data has a partly see-through ground, between 0.8 and
+0.95 in the plotting libraries, and it does not change under the pointer. The one overlay found
+that turned more opaque on hover, OpenLayers' controls, lost that rule by version 7. Hover in an
+editor reveals a control rather than changing a ground. A hover state also has no equivalent on a
+touch screen (recall).
 
 ## The start screen and the New project flow
 
@@ -1901,7 +2288,7 @@ Measured on rietx at `f9adf0e57` with the NAC example (11-BM, `cod_1000236.cif`)
 - A mode spelled wrong is refused by every fitting call, but late. `refine(mode="rietvled")` ran
   2.8 s of a 4.1 s fit and then raised a pydantic error about `RefinementResult.mode`.
   `Refinement.fit` and `run_stage` raise at once with an error about `RefinementState`. Only
-  `refine_multi` names the argument and its choices. `Refinement.parameters(mode="lebial")`
+  `refine_joint` names the argument and its choices. `Refinement.parameters(mode="lebial")`
   returns a list with no warning.
 - `set_vary("instrument.zero_shift", False)` and then `fit()`: the default plan frees zero shift
   again, with no warning and no diagnostic. `hold` is the verb that holds.
@@ -1969,6 +2356,78 @@ cases the tuning never saw, and measured over many seeds where the search is ran
 on a limit is a reported status everywhere. Constants that decide what counts as success are kept
 apart from those that steer the search, in configuration practice and in blind tests alike.
 Recall only, not checked: TOPAS, GSAS-II and EXPO annealing defaults; Johnson (2002); CASP rules.
+
+## A structure-free phase beside a structural one
+
+Surveyed 2026-11-30 for WP-2321.
+
+Evidence labels: **checked (source)** is code read in a source tree, **checked (manual)** is a manual or reference page read, **ran** is a run of the program (none were made), **inferred** is a reading that no page or line states.
+
+| Program | Mixed in one fit | Where the mode is set | The structure-free phase in QPA | PONKCS | Internal standard / amorphous |
+|---|---|---|---|---|---|
+| TOPAS 9 | Yes. `str`, `hkl_Is`, `xo_Is` and `d_Is` phases sit in one `xdd`. | Per phase, by phase type. In an `hkl_Is` phase, `lebail 1` makes it Le Bail and its absence makes it Pawley. | No weight percent for a non-`str` phase until the user defines one. A `dummy_str` linked to the phase's scale (quant-6.inp), or `MVW(m, v, w)` on an `xo_Is` phase, supplies cell mass and volume. | Not named in the reference. The mechanism exists: `xo_Is` or `hkl_Is` phase, a calibrated mass-volume constant, `dummy_str` link. | `spiked_phase_measured_weight_percent` gives `weight_percent_amorphous`. A `dummy_str` can carry a known amorphous composition. `degree_of_crystallinity` from areas. External standard by macro `K_Factor_*`. |
+| GSAS-II 5.8.4 | Yes. Pawley is per phase; Le Bail is per phase-histogram. | Phase > General: "Do Pawley refinement?" (`doPawley`). Phase > Data tab, per histogram: Le Bail button (`LeBail`). | Pawley phase: skipped in the mass-fraction sums. Le Bail phase: no weight fraction printed, but its mass times stored scale still enters the normaliser. | Not found. | Not found. |
+| FullProf 8.20 | Yes, by the manual's wording. | Per phase, `Jbt` on line 19 of that phase's block. 2 = profile matching with fixed scale and refined intensities. 3 = fixed relative intensities, refined scale. | `ATZ` (line 19) is a user coefficient for the weight percent. The manual's weight-fraction formula assumes Z, M, V known. For `Jbt` = 2 the manual says nothing. | Not named. `Jbt` = 3 with a fixed intensity file is the nearest mechanism. | No keyword found. |
+| MAUD 3.07 | Yes, by the class structure. | Per phase, subordinate model `_riet_structure_factor_extractor` (default "Le Bail"). | Not checked. | Not checked. | Not checked. |
+
+### TOPAS
+
+The Technical Reference calls `str`, `xo_Is`, `d_Is` and `hkl_Is` "phases", and lists them as alternatives inside one `xdd` (**checked (manual)**; reference text near "str, xo_Is, d_Is and hkl_Is are referred to as phases"). The `hkl_Is` phase generates hkl positions from a space group and gives each reflection an intensity parameter that starts at 1. If `lebail` is not defined, those intensities get the refinement code `@`, so the phase is a Pawley phase. With `lebail 1` they are extracted by the Le Bail iteration (**checked (manual)**; entries `hkl_Is` and "Pawley and Le Bail extraction", examples lebail1.inp and pawley1.inp). The choice therefore lives in the phase block. A `str` phase and an `hkl_Is` phase can share a pattern. I did not run a fit to confirm that both appear in one `xdd` without complaint, but the reference describes the phases as interchangeable members of one list (**inferred** for the run, **checked (manual)** for the listing).
+
+Quantification is defined for `str` phases by w_p = Q_p / sum Q, with Q_p = S_p M_p V_p / B_p (S scale, M cell mass, V cell volume, B Brindley factor), (**checked (manual)**, "QUANT Keywords"). The reference states that a phase without lattice parameters or sites needs `cell_volume`, `cell_mass` and `phase_MAC` defined for weight percent to be calculated, and shows `xo_Is` with `MVW(654, 230, 0)` as valid. "This allows for the incorporation of non-structural phases in quantitative analysis" (**checked (manual)**, Brindley section). For `hkl_Is` the reference gives a different route. "If a calibration constant has been determined relating the hkl_Is intensities to the scale parameter of the hkl_Is phase", a `dummy_str` with `scale = hkl_scale;` and `MVW(0,0,0)` carries the quantification (**checked (manual)**, "Quant using hkl_Is or other non-str phases", quant-6.inp). The `dummy_str` mass and volume come from its chemistry and cell, so the calibration constant is folded into the relation between the two scales. The reference does not say how the constant is determined.
+
+PONKCS is absent by name (zero hits for the string in the extracted reference). Bruker's own slides give the TOPAS input for a peaks phase: an `xo_Is` phase with `MVW(394.583, 1.0000, 52.404)`, refinable scale, and fixed `xo` and `I` pairs (**checked (secondary source)**, Bruker slides at the eighth ICDD Pharmaceutical Powder X-ray Diffraction Symposium, listed under Scarlett & Madsen below). In that example the mass slot of `MVW` carries the calibrated product and the volume slot is 1.0.
+
+Internal standard and amorphous content are spelled `spiked_phase_measured_weight_percent` (the known weight percent of the spike in the mixture), which yields `weight_percent_amorphous`, `corrected_weight_percent` and a corrected elemental composition (**checked (manual)**, QUANT keywords and "Amorphous phase composition"). Only one phase per `xdd` may carry the spike. A known amorphous chemistry is described by a `dummy_str` with `Known_Weight_Percent(w)` and `MVW(0,0,0)`. `degree_of_crystallinity` is 100 x crystalline area / (crystalline + amorphous area), with phases marked `amorphous_phase` counted as amorphous. The external-standard method of O'Connor and Raven (1988) is shipped as macros (`K_Factor_MAC_K`, `K_Factor_WP`).
+
+### GSAS-II 5.8.4
+
+Pawley is a phase flag, `General['doPawley']`. Le Bail is a phase-histogram flag, `Phases[p]['Histograms'][h]['LeBail']`. Both are read in `GSASIIstrIO.py:3019-3027`. A Pawley phase sets its Le Bail flag to False ("Pawley supercedes LeBail", line 3020). Any other phase takes the stored per-histogram value (line 3027), so a Le Bail phase and a Rietveld phase can share a histogram, and the same phase can be Le Bail in one histogram and Rietveld in another (**checked (source)**). The forward model uses the flags per phase: `GSASIIstrMath.py:3782-3783` copies the extracted Fobs² into the calculated column when `LeBail` is set, and `GSASIIstrMath.py:4023` runs the structure-factor correction only when neither flag is set (**checked (source)**).
+
+The GUI controls are the "Do Pawley refinement?" checkbox (`GSASIIphsGUI.py:12418`, also `:2357`, in the Pawley sizer) and the "Start Le Bail extraction?" button on the phase's Data tab (`GSASIIddataGUI.py:955-960`, toggle at `:869-879`). Turning Pawley on clears the Le Bail flag in every histogram and the `newLeBail` control (`GSASIIphsGUI.py:2336-2338`, `:12481-12483`) (**checked (source)**). With Le Bail on, the scale ("Phase fraction") control is hidden and its refine flag is forced off (`GSASIIddataGUI.py:989-993`) (**checked (source)**).
+
+Weight fractions come from `calcMassFracs` (`GSASIIstrMath.py:5204-5266`), called at `GSASIIstrIO.py:3601`. The first loop skips magnetic and Pawley phases and sums mass x scale over the rest (`:5224-5232`). It does not test the Le Bail flag. So a Le Bail phase that has atoms contributes its `General['Mass']` (summed from atoms, `GSASIIstrIO.py:2586, 2661`) times its stored, unrefined scale to the normaliser (**checked (source)** for the code path, **inferred** for the effect, since I did not run a mixed fit). The output writer then prints "Performed LeBail extraction" instead of a weight fraction for that phase (`GSASIIstrIO.py:3636-3637`) (**checked (source)**). A guard returns nothing when the mass sum is under 1.0, with the comment "no atoms; probable LeBail" (`:5250`). The Data-tab "Wt. fraction" label has no Le Bail or Pawley test (`GSASIIddataGUI.py:125-129`, via `GSASIIpwd.py:75-93`).
+
+A probable defect: the second loop's Pawley test reads `Phases[phase]` (`GSASIIstrMath.py:5247`) where the loop variable is `phasej`. `phase` is left over from the first loop. If the last phase of the first loop is Pawley, every phase is skipped and no fractions are returned. I did not run it (**checked (source)**, effect **inferred**). Per the project's rule, this belongs in the WP, not fixed anywhere.
+
+No PONKCS, internal-standard or amorphous-content code exists in the `*.py` files of the 5.8.4 tree (**checked (source)**, case-insensitive search for "ponkcs", "internal standard", "amorphous").
+
+### FullProf 8.20
+
+`Jbt` is on line 19 of each phase's block ("Structure factor model and refinement method for the phase", PDF p. 89). Values: 0 Rietveld; 2 profile matching with constant scale and refined intensities; -2 as 2 with |F| in the hkl file; 3 constant relative intensities with refinable scale (requires `Irf` = 2); -3 as 3 with |F| given; 4 rigid body; 5 conical magnetic; 10 and 15 combined cases (**checked (manual)**). Blocks of lines 18 to 46 repeat for every phase (PDF p. 87). The `Dum` flag text covers "some of the phases treated with Profile Matching modes", which assumes a fit with some phases in profile-matching mode and others not (**checked (manual)**, PDF p. 68). `Ias` is forced to 1 "if Jbt=2 for one phase" (PDF p. 68). Together they say that phases with different `Jbt` coexist. I did not run a mixed `.pcr` (**inferred** for "coexist without error").
+
+The manual states the profile-matching procedure: for `Jbt` = 2 the scale is not allowed to vary and all hkl allowed by the space group are included. For `Jbt` = 3 the intensities are fixed and the scale varies, and the run is faster because no structure factors are computed (PDF p. 15) (**checked (manual)**). `Jbt` = -3 with `Irf` = 2 and a file of Fcalc values (`Hkl` = 5 output) is described as a way to do quantitative analysis without recalculating structure factors (PDF p. 11) (**checked (manual)**).
+
+QPA is W_j = S_j Z_j M_j V_j / t_j divided by the same sum over phases, with Brindley factor t (PDF p. 31), and `ATZ` is the per-phase coefficient Z M_w f² / t (PDF p. 91) (**checked (manual)**). The manual's QPA section requires "structure factors must be correctly calculated" (PDF p. 31). It says nothing about a `Jbt` = 2 phase in this sum, where the scale is held. A weight fraction from a profile-matched phase would need the user to supply `ATZ` and a meaningful scale, which `Jbt` = 3 allows (**inferred**). The manual gives no calibration procedure and does not name PONKCS. It has no entry for an amorphous content or an internal standard (zero hits for "amorphous" and "internal standard" in the converted text of all 7095 lines).
+
+### MAUD 3.07
+
+The phase class lists `_riet_structure_factor_extractor` among its subordinate models (`Phase.java:74-75, 102-103`), with `structureFactorExtractorID = 10` (`:141`) and a default of "Le Bail" (`:338`). The Le Bail class is `StructureFactorLeBailExtractor` (`sfm/`), with controls `_riet_lebail_iteration_max`, `_riet_lebail_error_max`, `_riet_lebail_range_factor`, `_riet_lebail_use_bkg`, `_riet_lebail_summation_delta` and `_riet_lebail_use_previous_factors` (**checked (source)**, v3.07). The extractor choice is per phase, so phases with different extractors share one analysis (**inferred** from the class layout). Weight fraction, PONKCS and amorphous handling were not examined.
+
+### Scarlett & Madsen (2006)
+
+Read 2026-11-30 from the PDF in Yue's Zotero library (journal pp. 278-284). No checked conversion existed, so the numbers below are read from the page images and are not cross-checked. Every bias is read off a plot, to about 0.05 wt% (**checked (paper)**).
+
+The method keeps Hill & Howard's (1987) weight fraction, W_α = S_α(ZMV)_α / Σ_k S_k(ZMV)_k (eq. 1, p. 279). It replaces the unknown phase's ZMV with an empirical "phase constant" (p. 279). The unknown is a set of peaks scaled as one entity (p. 279). Where the phase indexes it is an "hkl phase": positions from the cell and space group, intensities from a Le Bail fit of the pure phase (p. 279, p. 281). Where it does not index it is a "peaks phase" from peak fitting, its peak widths tied to one size codeword (p. 281). Intensities measured elsewhere first have the Lorentz-polarisation factor divided out (eqs. 3 and 4, p. 279). The calibration mixture holds weighed amounts W_α of the unknown and W_s of a standard of known structure (eq. 5, p. 280):
+
+(ZMV)_α = (W_α/W_s)·(S_s/S_α)·(ZMV)_s (eq. 6, p. 280).
+
+The constant "has no physical meaning", and TOPAS takes it with V set to 1 (p. 280). For an hkl phase the cell gives V, so (ZM)_α = (W_α/W_s)·(S_s/S_α)·(ZMV)_s/V_α (eq. 9, p. 282). A measured density gives a "true" ZM (eq. 7), and rescaling the intensities by ZM_true/ZM_α is "purely cosmetic" (p. 280). The method needs three things (p. 279): a pure specimen of the phase, or one where it is the main phase; a mixture where the unknown and an internal standard can both be quantified; and an unknown that does not vary much from that specimen.
+
+Example 1 (pp. 280-282) is the IUCr CPD round robin's sample 1. Corundum is the unknown, fluorite a known impurity, and zincite the standard, at 15.25 wt% in mixture 1e. Table I gives 1e's weighed amounts (corundum 55.12, fluorite 29.62, zincite 15.25 wt%) and refined scales (0.352001, 0.004444, 0.015053). It also gives ZM and V for fluorite (312.2, 163.1 Å³) and zincite (162.8, 47.609 Å³). Calibrated on 1e and applied to all eight mixtures, the hkl phase's bias (weighed minus measured) stays within about ±0.35 wt% for all three phases (Fig. 4). The peaks phase stays within about −0.45 to +0.6 wt% (Fig. 5); its largest is corundum at 27 wt%. Example 2 (pp. 282-284) is nontronite, a clay whose published structure misplaces its first peak, calibrated on a 50/50 mixture with corundum. Its bias reaches about 2.1 wt% (Fig. 8), which the authors call "not excessive" given the mineral's variability.
+
+Bruker's slides at the eighth ICDD Pharmaceutical Powder X-ray Diffraction Symposium add one figure, from a secondary source. A blast-furnace slag in three cement mixtures at 25.0, 67.0 and 72.0 wt% was measured at 25.1, 67.2 and 71.7 wt%, with a standard deviation of 0.2 wt% over five runs.
+
+### Practice adds up to
+
+rietx sets the mode per fit (`Refinement.fit(mode=...)`). TOPAS sets it per phase by phase type, GSAS-II per phase (Pawley) or phase-histogram (Le Bail), FullProf per phase (`Jbt`), MAUD per phase (extractor). Four programs mix modes in one fit; none sets it per fit. In both TOPAS and GSAS-II a structure-free phase has no weight fraction of its own accord, so the user supplies the mass and volume (TOPAS) or accepts a normaliser that includes or skips it (GSAS-II).
+
+Not determined:
+- Whether TOPAS runs a `str` phase and an `hkl_Is` phase in one `xdd` with no warning (read, not run), and what the GUI shows.
+- The GSAS-II effect of a Le Bail phase on the other phases' weight fractions, and the stale-variable behaviour at `GSASIIstrMath.py:5247` (read, not run).
+- FullProf's handling of a `Jbt` = 2 phase inside the QPA sum, and whether a mixed-`Jbt` `.pcr` runs cleanly (manual read only).
+- MAUD's weight-fraction computation, PONKCS support and amorphous handling.
+- How TOPAS users derive the calibration constant in the reference's own words (the reference states a constant "has been determined" without describing it).
 
 ## Sources
 
@@ -2053,3 +2512,12 @@ Naming an atom (WP-2140, read 2026-11-16):
   Heuristics* 1, 33-42. Bartz-Beielstein et al. (2020), arXiv 2007.03488. Altomare et al., ITC
   Vol. H ch. 3.4. Gurobi reference (status codes, MIPGap, PoolSolutions). SAT Competition 2024
   rules. FOX manual, objcryst-fox.readthedocs.io, manual-algorithms.
+
+A structure-free phase beside a structural one (WP-2321, read 2026-11-30):
+
+- TOPAS Technical Reference v9, https://topas-academic.com/technical_reference, decoded plain text: the phase list (`str`, `xo_Is`, `d_Is`, `hkl_Is`), `hkl_Is`, "Pawley and Le Bail extraction", QUANT keywords, the Brindley section (`MVW` on an `xo_Is` phase), "Quant using hkl_Is or other non-str phases" (quant-6.inp), "Amorphous phase composition"
+- GSAS-II 5.8.4, `~/Code/rietx-bench/tools/gsas2/GSAS-II-5.8.4/GSASII/`: `GSASIIstrIO.py:3019-3027` (the two flags), `:3601`, `:3636-3637`; `GSASIIstrMath.py:3782-3783`, `:4023`, `:5204-5266` (`calcMassFracs`; the stale `phase` at `:5247`); `GSASIIphsGUI.py:2336-2338`, `:12418`, `:12481-12483`; `GSASIIddataGUI.py:125-129`, `:869-879`, `:955-960`, `:989-993`
+- FullProf 8.20 manual `~/Code/rietx-bench/tools/fullprof/files/Docs/FullProf_Manual.pdf`: PDF pp. 11, 15, 31, 68, 87, 89, 91
+- MAUD 3.07, github `luttero/maud` tag v3.07: `Phase.java:74-75, 102-103, 141, 338`; `sfm/StructureFactorLeBailExtractor`
+- Scarlett, N. V. Y. & Madsen, I. C. (2006), *Powder Diffr.* 21, 278-284, read from the PDF (eqs. 1-9, Table I, Figs. 4, 5 and 8)
+- Bruker AXS, "PONKCS", slides at the eighth ICDD Pharmaceutical Powder X-ray Diffraction Symposium (secondary source; its one slag figure only)

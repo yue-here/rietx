@@ -458,7 +458,6 @@
     flex: 1 1 auto;
     min-height: 0;
     overflow-y: auto;
-    font-size: var(--text-sm);
     /* the three slots every number is drawn in, shared by every slider so the
        decimal points form one column and no digit moves while dragging */
     --int: 5ch;
@@ -680,7 +679,6 @@
     border-radius: 10px;
     background: var(--panel);
     box-shadow: 0 8px 28px color-mix(in srgb, var(--fg) 14%, transparent);
-    font-size: var(--text-sm);
     display: flex;
     flex-direction: column;
     gap: 8px;
@@ -692,7 +690,6 @@
   }
 
   .rangepop .unit {
-    font-size: var(--text-sm);
     font-weight: 400;
     margin-left: 4px;
   }

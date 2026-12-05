@@ -44,7 +44,7 @@ WP-2062."
   cascade a per-cycle extraction reaches.
 
 **The measurement** (WP-2317 probe 1; Linux x86_64, 4 cores, `[dev]`, compiled
-tier on; 12 × 36 × 4 Å, P2₁2₁2₁, Cu Kα doublet + FCJ, `mccusker_default`,
+tier on; a large cell, P2₁2₁2₁, Cu Kα doublet + FCJ, `mccusker_default`,
 `mode="lebail"`). Unprofiled walls, one run each, atoms ≥ 1.5 Å apart:
 
 | | wall | Rwp | Pawley on the same data |
