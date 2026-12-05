@@ -849,7 +849,7 @@ def test_fom_n_is_twenty_lines():
 def test_a_derived_candidate_cell_never_trips_the_symmetry_angle_check():
     """The indexer must not refuse its own answers (WP-1036).
 
-    ``validate_by_lebail`` builds a ``ParameterTable`` from every candidate, and
+    ``validate_by_pawley`` builds a ``ParameterTable`` from every candidate, and
     that now calls ``check_cell_angles``, which refuses a fixed angle more than
     ``SYMMETRY_ANGLE_TOL_DEG`` from the value symmetry demands.  The reason this
     is safe rather than lucky: ``refine_candidate`` solves A..F *inside*

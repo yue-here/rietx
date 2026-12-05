@@ -12,7 +12,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from rietx import Instrument, MultiHistogramRefinement, Refinement
+from rietx import Instrument, JointRefinement, Refinement
 from rietx.optimize.statistics import compute_statistics
 from rietx.schemas.pattern import PatternData, require_counts
 from tests.test_schemas import make_lab6
@@ -104,9 +104,9 @@ def test_a_pattern_with_counts_in_range_passes():
 def test_a_joint_fit_names_the_histogram():
     good = _pattern(np.full_like(TT, 10.0))
     ins = Instrument.debye_scherrer(wavelength=0.4)
-    joint = MultiHistogramRefinement(make_lab6(), [ins, ins.model_copy(deep=True)])
+    joint = JointRefinement(make_lab6(), [ins, ins.model_copy(deep=True)])
     with pytest.raises(ValueError,
-                       match=r"MultiHistogramRefinement\.fit\(\), histogram 1 of 2"):
+                       match=r"JointRefinement\.fit\(\), pattern 1 of 2"):
         joint.fit([good, _pattern(np.zeros_like(TT))])
 
 
