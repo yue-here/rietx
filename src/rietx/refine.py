@@ -9362,13 +9362,13 @@ def _strain_face_diagnostics(stage_name: str, outcome,
     one test (``least_squares._face_esd_ratios``), never re-derived.  One
     finding per Stephens column, ``where`` the column and every row it
     reaches (``column_reach``, the C that carries an absent esd to the
-    S_HKL rows), ``value`` the ratio.  Where the floor sets the esd
-    (``floor_sets_esd``) the solve left it absent and
+    S_HKL rows), ``value`` the ratio.  Where the floor sets more than half
+    the esd's variance (``floor_sets_esd``) the solve left it absent and
     ``STEPHENS_ESD_UNAVAILABLE`` says why: "if the number is meaningless and
     not useful for further work, we should not report it and indicate that
-    it cannot be reported" (ruled 2026-12-02).  Where it only moves the esd,
-    the number stays and ``STEPHENS_ESD_FACE_DEPENDENT`` says so, as a row
-    on its bound keeps a marginal esd (WP-1929; settled by Claude, WP-2317).
+    it cannot be reported" (ruled 2026-12-02; the half, option (c), ruled
+    2026-12-05).  Where it sets less, the number stays and
+    ``STEPHENS_ESD_FACE_DEPENDENT`` says so.
     """
     ratios = getattr(outcome, "face_esd_ratios", None) or {}
     reach = table.column_reach() if ratios else {}
@@ -9387,10 +9387,11 @@ def _strain_face_diagnostics(stage_name: str, outcome,
                 message=(f"{path}{sets} {'have' if rows else 'has'} no esd. In stage {stage_name!r} a "
                          f"reflection's strain variance sits on the strain "
                          f"cone's face, where its width has no slope. The esd "
-                         f"computed there was set by the floor the derivative "
-                         f"reads that variance at: with the floor lowered "
-                         f"tenfold it moved ×{ratio:.2f}, as the floor's square "
-                         f"root. Quote these values without an esd."),
+                         f"computed there was mostly set by the floor the "
+                         f"derivative reads that variance at: with the floor "
+                         f"lowered tenfold it moved ×{ratio:.2f}, so the floor "
+                         f"set more than half its variance. Quote these values "
+                         f"without an esd."),
                 where=where, value=ratio))
         else:
             out.append(Diagnostic(

@@ -341,11 +341,13 @@ An answer on the cone's face has a reflection with $\sigma^2(M) = 0$. The
 square root in {eq}`ms-lambda` has no slope there, so the Jacobian reads
 $\sigma^2(M)$ at a small floor, and an esd resting on that reflection is
 partly the floor's. At the answer the fit takes the Jacobian once more with
-the floor lowered tenfold. A coefficient whose esd moves as the floor's square
-root has no esd in the result, and nor do the $S_{HKL}$ it sets.
-`STEPHENS_ESD_UNAVAILABLE` names them. An esd that moves by more than
-{{ FACE_TEST_MOVE_PCT }} % keeps its number, and `STEPHENS_ESD_FACE_DEPENDENT`
-gives the ratio. A joint fit does not run this test.
+the floor lowered tenfold. The floor's part of an esd's variance falls with the
+floor, so the esd's move gives that part's share. Where the floor sets more than
+{{ FACE_ABSENT_SHARE_PCT }} % of the variance, the coefficient has no esd in the
+result, and nor do the $S_{HKL}$ it sets. `STEPHENS_ESD_UNAVAILABLE` names
+them. An esd that moves by more than {{ FACE_TEST_MOVE_PCT }} % but stays under
+that share keeps its number, and `STEPHENS_ESD_FACE_DEPENDENT` gives the ratio.
+A joint fit does not run this test.
 
 TOPAS's shipped Stephens macros take `Sqrt(Max(mhkl, 0))`, the same clamp, and
 report nothing. `Stephens_tetragonal` takes `Abs()` first, which folds a

@@ -1523,11 +1523,20 @@ _FACE_TEST_FLOOR_FACTOR = 0.1
 
 #: the relative move of an S esd, between the shipped floor and the lowered
 #: one, past which the floor counts as setting part of it (WP-2317 R11).  The
-#: 2026-12-02 probe's threshold, 6 of the gate's 109 S esds past it.  The same
-#: tolerance says when an esd moves as √ of the floor, which is set by it
-#: (:func:`floor_sets_esd`).  *(Chosen: WP-2317, 2026-12-02 — a 5 % move,
-#: the detection the ruled brief stated.)*
+#: 2026-12-02 probe's threshold, 6 of the gate's 109 S esds past it.  It marks
+#: an esd and makes none absent: :data:`_FACE_ABSENT_SHARE` draws that line.
+#: *(Chosen: WP-2317, 2026-12-02 — a 5 % move, the detection the ruled brief
+#: stated.)*
 _FACE_TEST_MOVE = 0.05
+
+#: the share of an S esd's variance the tangent's floor sets past which the
+#: esd is absent (WP-2317 R11).  The floor's part of the variance scales with
+#: the floor, so lowered by f the esd reads √(1 − (1 − f)·s) of itself for a
+#: share s: past half, a ratio under √0.55 ≈ 0.742 at f = 0.1.  An esd more
+#: than half set by an internal constant is the constant's number, not the
+#: data's.  *(Ruled: WP-2317 R11, 2026-12-05 — option (c), "withhold an S
+#: esd once the strain floor sets more than half its variance".)*
+_FACE_ABSENT_SHARE = 0.5
 
 #: the multiplier :func:`_strain_tangent` applies to its floor, 1 except
 #: inside :func:`_face_esd_ratios`' one Jacobian.  A context variable, so a
@@ -1546,10 +1555,12 @@ def _tangent_face(var: np.ndarray) -> float:
 
 def floor_sets_esd(ratio: float) -> bool:
     """Whether an S esd whose ratio is ``ratio`` in
-    :attr:`LSQOutcome.face_esd_ratios` is set by the tangent's floor: it
-    moved as the floor's square root, to within :data:`_FACE_TEST_MOVE`.
-    Such an esd is absent (ruled 2026-12-02, WP-2317 R11)."""
-    return ratio <= math.sqrt(_FACE_TEST_FLOOR_FACTOR) * (1.0 + _FACE_TEST_MOVE)
+    :attr:`LSQOutcome.face_esd_ratios` is set by the tangent's floor: the
+    floor sets more than :data:`_FACE_ABSENT_SHARE` of its variance, read
+    off the ratio as √(1 − (1 − f)·s) with f the
+    :data:`_FACE_TEST_FLOOR_FACTOR`.  Such an esd is absent (ruled
+    2026-12-02, its line 2026-12-05, WP-2317 R11)."""
+    return ratio < math.sqrt(1.0 - (1.0 - _FACE_TEST_FLOOR_FACTOR) * _FACE_ABSENT_SHARE)
 
 
 _STRAIN_BLOCK = re.compile(r"phases\.(\d+)\.microstrain\.")

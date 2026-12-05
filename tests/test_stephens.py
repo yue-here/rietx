@@ -926,9 +926,12 @@ def test_a_fit_on_the_face_reports_that_esd_absent_and_says_why(monkeypatch):
 
 def test_an_esd_the_floor_moves_in_part_keeps_its_number_with_a_mark():
     """The two findings are one test read two ways (``floor_sets_esd``):
-    at the floor's square root the esd is absent and the finding a warning,
-    above it the number stays and the finding is information.  Each names
-    the column and every S_HKL row it sets."""
+    where the floor sets more than half the esd's variance it is absent and
+    the finding a warning (ruled 2026-12-05, WP-2317 R11 option (c)); under
+    half the number stays and the finding is information.  Lowered tenfold,
+    a share s of the variance reads a ratio √(1 − 0.9·s), so the line sits
+    at √0.55 ≈ 0.742: brucite's 0.63 is absent and its 0.94 kept.  Each
+    finding names the column and every S_HKL row it sets."""
     import importlib
     from types import SimpleNamespace
 
@@ -939,8 +942,13 @@ def test_an_esd_the_floor_moves_in_part_keeps_its_number_with_a_mark():
     table.set_vary(["phases.*.microstrain.dof.*"], True)
     l4 = f"phases.0.microstrain.dof.{_L4_ROW}"
     other = next(p for p in table.free_paths if p != l4)
-    assert floor_sets_esd(np.sqrt(0.1) * 1.05)
-    assert not floor_sets_esd(np.sqrt(0.1) * 1.06)
+
+    def ratio(share):
+        return np.sqrt(1.0 - 0.9 * share)
+
+    assert floor_sets_esd(np.sqrt(0.1))
+    assert floor_sets_esd(ratio(0.51)) and floor_sets_esd(0.63)
+    assert not floor_sets_esd(ratio(0.49)) and not floor_sets_esd(0.94)
     outcome = SimpleNamespace(face_esd_ratios={l4: 0.32, other: 0.9})
     found = {d.code: d for d in build("strain", outcome, table)}
     reach = table.column_reach()

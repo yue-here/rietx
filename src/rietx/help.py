@@ -5236,8 +5236,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "root, which has no slope there, so the fit reads the variance at a small "
             "floor to take the derivative. The named esd moved by more than 5 % when "
             "that floor was lowered tenfold, and the finding's value is the ratio. "
-            "The number is kept, and part of it is the floor's convention: at a "
-            "ratio of 0.9, about a fifth of its variance."
+            "The floor sets less than half its variance, so the number is kept, and "
+            "that part of it is the floor's convention: at a ratio of 0.9, about a "
+            "fifth of its variance."
         ),
         anchor="theory/microstructure.html#the-positivity-cone-the-seed-and-the-guard",
     ),
@@ -5247,11 +5248,11 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "At the answer some reflection's strain variance sits at zero, on the "
             "edge of the allowed set. Its width grows as the variance's square root, "
             "which has no slope there, so the fit reads the variance at a small floor "
-            "to take the derivative. The named coefficient's esd moved as the "
-            "floor's square root when the floor was lowered tenfold, so the floor "
-            "alone set it. Such an esd measures nothing, and the result leaves it "
-            "out, with the coefficients that follow it. Quote those values without "
-            "an esd."
+            "to take the derivative. When the floor was lowered tenfold, the named "
+            "coefficient's esd fell below 0.74 of itself, so the floor set more "
+            "than half its variance. Such an esd is mostly the floor's number, not "
+            "the data's, and the result leaves it out, with the coefficients that "
+            "follow it. Quote those values without an esd."
         ),
         anchor="theory/microstructure.html#the-positivity-cone-the-seed-and-the-guard",
     ),
