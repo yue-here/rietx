@@ -356,7 +356,7 @@ def _index(argv: list[str]) -> int:
                    help="the pattern's temperature in K, for --formula's "
                         "volumes (default 298); needs --formula")
     p.add_argument("--no-validate", action="store_true",
-                   help="skip the whole-profile validation fit (caps every "
+                   help="skip the Pawley validation fit (caps every "
                         "candidate at medium)")
     p.add_argument("--json", metavar="FILE", default=None,
                    help="write the full IndexingResult as JSON")

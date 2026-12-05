@@ -105,7 +105,7 @@ one per pattern.
 - [x] Per-histogram `ValueRestraint`: decide, and refuse by name what is not
       built.
 - [x] `_restraint_tension_diagnostics` and `RestraintReport` reach the joint
-      result. Flip its `ABSENT` row in `multi.py`. `HistogramResult.restraints`
+      result. Flip its `ABSENT` row in `multi.py`. `PatternResult.restraints`
       has no writer today, always `None` (`schemas/results.py`, and
       `docs/docs/reference/joint.md` says so), so this is its writer.
 - [x] Tests: a joint fit of two identical patterns with one bond restraint
@@ -167,7 +167,7 @@ one per pattern.
     `√w_h` on the Pawley-restraint rows.
   - *Open gap, owned here.* The stale anti-bump pair search and the body-contact
     check read histogram 0's copy only. With per-pattern coordinates
-    (`SharingMap(per_histogram=["phases.*.atoms.*.dof.*"])`), a contact that
+    (`Declaration(per_pattern=["phases.*.atoms.*.dof.*"])`), a contact that
     comes inside r₀ only in a pattern h > 0 is never reported. Settled by the
     maintainer (round-2 review): the two scope reasons say so now, and the
     per-pattern search is built later, when a case reaches it. That later work
@@ -195,7 +195,7 @@ one per pattern.
     see the 2026-11-24 entry).
     `BlockJacobian` takes `n_restr`, a third stripe. Task 2's decision: a
     `ValueRestraint` on a per-histogram path is every histogram's own row; a
-    `hist.N.`-scoped path is refused by name. `HistogramResult.restraints` gets
+    `hist.N.`-scoped path is refused by name. `PatternResult.restraints` gets
     its writer, and `RefinementResult.restraints` mirrors histogram 0's.
     `RESTRAINT_TENSION` is `(HISTOGRAM, SPECIMEN)`, `RESTRAINT_PAIRS_STALE`
     `SPECIMEN` (histogram 0's copy). Joint compiles now take the stage's

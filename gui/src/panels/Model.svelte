@@ -26,8 +26,8 @@
    *
    * Coordinates **are** typed as x/y/z, and the site answers (WP-1215).  `x` is
    * an affine tie onto `…dof.k`, so what goes over the wire is a displacement:
-   * `POST /api/structure/position` projects the typed position onto the site's
-   * own basis and refuses an unreachable one *naming the nearest it can reach*.
+   * the `positions` arm of `PATCH /api/params` (WP-2248) projects the typed
+   * position onto the site's own basis and refuses an unreachable one *naming the nearest it can reach*.
    * That is a change of shape, not of rule — WP-1014 made a violation
    * unrepresentable by offering the DOF boxes instead, which is the safe form
    * and not a readable one, and the refusal is now what carries the same fact.
@@ -226,7 +226,7 @@
    *  Their own buffer rather than `edits`, because they are the one value in
    *  this panel that is neither a model field nor a parameter row: x is a tie,
    *  so it has no column of its own to set and no place in a whole-model PATCH
-   *  either — it goes to `POST /api/structure/position`, which solves it back
+   *  either — it goes to `PATCH /api/params` as a `positions` arm, solved back
    *  onto the DOFs (WP-1215). */
   let xyzEdits = $state(new Map<string, string>());
   /** which atoms have their U^ij patterns open, by base path.
@@ -499,29 +499,35 @@
       // patches below for the same reason their model is read fresh: a whole
       // model carries every `vary` on it, so a flag set after the read would be
       // reverted by the PATCH that follows.
-      if (Object.keys(values).length || Object.keys(vary).length) {
-        await api.patchParams({ values, vary });
+      // Positions ride in the same PATCH (WP-2248), after its values, and
+      // before the model patches for the reason the values are: a whole-model
+      // PATCH carries the x, y, z of the model it was built from, so a
+      // coordinate moved after that read would be reverted by it.  One
+      // request, so a site that cannot reach its position refuses the values
+      // with it.
+      const body: Record<string, unknown> = { values, vary };
+      if (posDelta.moves.length) {
+        body.positions = Object.fromEntries(posDelta.moves.map((m) => [m.atom, m.xyz]));
+      }
+      if (Object.keys(values).length || Object.keys(vary).length
+          || posDelta.moves.length) {
+        await api.patchParams(body);
         if (Object.keys(values).length) {
           say(`ref.set_values({${Object.entries(values)
             .map(([k, v]) => `"${k}": ${v}`).join(", ")}})`);
           moves.push(`${Object.keys(values).length} value(s)`);
         }
+        for (const move of posDelta.moves) {
+          say(`# ${move.atom} → (${move.xyz.join(", ")})`
+            + `  ref.set_values({…dof…})`);
+        }
+        if (posDelta.moves.length) {
+          moves.push(`${posDelta.moves.length} position(s)`);
+        }
         for (const [path, flag] of varyPending) {
           say(`ref.set_vary(${JSON.stringify(path)}, ${flag ? "True" : "False"})`);
         }
         if (varyPending.size) moves.push(`${varyPending.size} refine flag(s)`);
-      }
-      // Positions next, and before the model patches for the reason the params
-      // PATCH is: a whole-model PATCH carries the x, y, z of the model it was
-      // built from, so a coordinate moved after that read would be reverted by
-      // it.  One route call per atom, because the projection is per site.
-      for (const move of posDelta.moves) {
-        await api.position(move.atom, move.xyz);
-        say(`# ${move.atom} → (${move.xyz.join(", ")})`
-          + `  ref.set_values({…dof…})`);
-      }
-      if (posDelta.moves.length) {
-        moves.push(`${posDelta.moves.length} position(s)`);
       }
       if (strDelta?.fields.length) {
         const fresh = (await api.structure()).structure;

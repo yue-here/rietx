@@ -16,6 +16,7 @@ import pytest
 
 from rietx import Instrument, PatternData, Refinement, Stage
 from rietx.crystallography.structure_factor import compile_phase_sites
+from rietx.joint import JointRefinement
 from rietx.model.forward import compile_model
 from rietx.model.restraints import (
     _atom_xyz,
@@ -23,7 +24,6 @@ from rietx.model.restraints import (
     _resolve_image,
     summarise_restraints,
 )
-from rietx.multi import MultiHistogramRefinement
 from rietx.optimize.least_squares import (
     _make_jacobian,
     _make_residual,
@@ -788,9 +788,9 @@ def test_restraint_tension_flags_conflict_with_data():
 
 
 def test_a_joint_residual_holds_a_shared_restraint_once():
-    """Two histograms compile the one structure, so each model carries the
-    bond's row; the stacked residual holds it once, below every histogram's
-    data and background rows, with no histogram weight (WP-1995)."""
+    """Two patterns compile the one structure, so each model carries the
+    bond's row; the stacked residual holds it once, below every pattern's
+    data and background rows, with no pattern weight (WP-1995)."""
     s = _rutile_with_bond(RUTILE_OX, target=1.95, sigma=0.01)
     models = [compile_model(s, LAB, _blank(20.0, 80.0, 0.1), mode="rietveld")
               for _ in range(2)]
@@ -804,7 +804,7 @@ def test_a_joint_residual_holds_a_shared_restraint_once():
         r = residual(x)
         assert n_data_total == n_data and len(r) == n_data + 1
         single = _make_residual(models[0], mtable.tables[0])(mtable.split(x)[0])
-        assert r[-1] == single[-1], "the restraint row carries a histogram weight"
+        assert r[-1] == single[-1], "the restraint row carries a pattern weight"
         assert jacobian(x).shape == (n_data + 1, len(mtable.free_paths))
 
 
@@ -831,7 +831,7 @@ def test_a_joint_fit_of_one_pattern_twice_is_the_single_fit():
     """Two copies of one pattern at weight ½ each are the single fit's χ²
     exactly, so with the bond held once the joint answer is the single one:
     the same coordinate and the same restraint χ² (WP-1995).  Held once per
-    histogram it would be the single fit at twice the weight, which this
+    pattern it would be the single fit at twice the weight, which this
     test tells apart."""
     pattern = synthesize_rutile()
     bond = BondRestraint(atom_i=0, atom_j=1, target=1.95, sigma=0.005)
@@ -841,7 +841,7 @@ def test_a_joint_fit_of_one_pattern_twice_is_the_single_fit():
         answers[weight] = Refinement(s, ins, history=False).fit(
             pattern, plan="mccusker_structural", telemetry=False)
     s, instruments = _joint_rutile([bond])
-    joint = MultiHistogramRefinement(s, instruments).fit(
+    joint = JointRefinement(s, instruments).fit(
         [pattern, pattern], plan="mccusker_structural", weights=[0.5, 0.5],
         telemetry=False)
     single, doubled = answers[1.0], answers[2.0]
@@ -851,9 +851,9 @@ def test_a_joint_fit_of_one_pattern_twice_is_the_single_fit():
     assert joint.restraints.restraint_chi2 == pytest.approx(
         single.restraints.restraint_chi2, rel=1e-6)
     # each pattern's copy reports its restraints; the top level mirrors the first
-    assert [h.restraints.n_restraints for h in joint.histograms] == [1, 1]
-    assert joint.restraints == joint.histograms[0].restraints
-    assert joint.for_histogram(1).restraints == joint.histograms[1].restraints
+    assert [h.restraints.n_restraints for h in joint.patterns] == [1, 1]
+    assert joint.restraints == joint.patterns[0].restraints
+    assert joint.for_pattern(1).restraints == joint.patterns[1].restraints
 
 
 def test_a_per_pattern_restraint_carries_the_patterns_weight():
@@ -871,12 +871,12 @@ def test_a_per_pattern_restraint_carries_the_patterns_weight():
         answers[weight] = Refinement(s, ins, history=False).fit(
             pattern, plan="mccusker_structural", telemetry=False)
     s, instruments = _joint_rutile([zero])
-    joint = MultiHistogramRefinement(s, instruments).fit(
+    joint = JointRefinement(s, instruments).fit(
         [pattern, pattern], plan="mccusker_structural", weights=[0.5, 0.5],
         telemetry=False)
 
     def zshift(result, h=None):
-        path = "instrument.zero_shift" if h is None else f"hist.{h}.instrument.zero_shift"
+        path = "instrument.zero_shift" if h is None else f"pattern.{h}.instrument.zero_shift"
         return next(p.value for p in result.parameters if p.path == path)
 
     single = zshift(answers[1.0])
@@ -909,7 +909,7 @@ def test_a_per_pattern_restraint_row_is_scaled_in_every_layout():
 
 
 def test_the_stacked_and_blocked_joint_layouts_agree_with_restraints():
-    """The blocked Jacobian carries each histogram's restraint rows as a third
+    """The blocked Jacobian carries each pattern's restraint rows as a third
     stripe, and its dense twin is the stacked matrix entry for entry (WP-1995)."""
     s, instruments = _joint_rutile([
         BondRestraint(atom_i=0, atom_j=1, target=1.95, sigma=0.01),
@@ -934,7 +934,7 @@ def test_the_stacked_and_blocked_joint_layouts_agree_with_restraints():
 
 
 def test_a_per_pattern_value_restraint_is_each_patterns_own():
-    """A value restraint on a per-histogram path restrains every pattern's own
+    """A value restraint on a per-pattern path restrains every pattern's own
     copy, a row each, and a restraint fighting the data is told on the list
     of the pattern it belongs to; one on the shared structure is told once,
     at the top (WP-1995)."""
@@ -943,27 +943,27 @@ def test_a_per_pattern_value_restraint_is_each_patterns_own():
         BondRestraint(atom_i=0, atom_j=1, target=_true_ti_o_bond() + 0.10,
                       sigma=0.004),
         ValueRestraint(path="instrument.zero_shift", target=0.08, sigma=0.002)])
-    result = MultiHistogramRefinement(s, instruments).fit(
+    result = JointRefinement(s, instruments).fit(
         [pattern, pattern], plan="mccusker_structural", telemetry=False)
     top = [d for d in result.diagnostics if d.code == "RESTRAINT_TENSION"]
     assert len(top) == 1 and "bond" in top[0].message
-    for h in result.histograms:
+    for h in result.patterns:
         own = [d for d in h.diagnostics if d.code == "RESTRAINT_TENSION"]
         assert len(own) == 1 and "value" in own[0].message
         assert [r.kind for r in h.restraints.rows] == ["bond", "value"]
     zero = [p for p in result.parameters if p.path.endswith("instrument.zero_shift")]
-    assert sorted(p.path for p in zero) == ["hist.0.instrument.zero_shift",
-                                            "hist.1.instrument.zero_shift"]
+    assert sorted(p.path for p in zero) == ["pattern.0.instrument.zero_shift",
+                                            "pattern.1.instrument.zero_shift"]
 
 
 def test_a_restraint_on_one_pattern_alone_is_refused_by_name():
     """A ``hist.N.``-scoped value path would restrain one pattern alone, which
     a joint fit does not build: refused naming the path (WP-1995)."""
     s, instruments = _joint_rutile([
-        ValueRestraint(path="hist.1.instrument.zero_shift", target=0.0, sigma=0.01)])
+        ValueRestraint(path="pattern.1.instrument.zero_shift", target=0.0, sigma=0.01)])
     models = [compile_model(s, ins, _blank(20.0, 80.0, 0.1), mode="rietveld")
               for ins in instruments]
-    with pytest.raises(ValueError, match=r"hist\.1\.instrument\.zero_shift.*not built"):
+    with pytest.raises(ValueError, match=r"pattern\.1\.instrument\.zero_shift.*not built"):
         _multi_closures(models, MultiParameterTable(s, instruments))
 
 
