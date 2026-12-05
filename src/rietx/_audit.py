@@ -6082,7 +6082,21 @@ ROWS: tuple[Row, ...] = (
                   "the tighter side; worst 0.0012 plain esd (cpd-1a +1 % at 1e-8), no reference moved "
                   "past 3.6e-4 esd; failing case, the starts that miss: on SRM 660c +3 % 1e-8 moves 0.118 esd against "
                   "a noise arm of 0.053 at 0.69x evaluations, and polished, shipped and 1e-8 sit in different wrong "
-                  "minima (Rwp 0.823 and 0.861; the answer reads 0.087); start domain, per family: FAP cells within 3 %, NAC and cpd-1a within 1 %, SRM 660c its shipped start (+1 % already misses)"),
+                  "minima (Rwp 0.823 and 0.861; the answer reads 0.087); start domain, per family: FAP cells within 3 %, NAC and cpd-1a within 1 %, SRM 660c its shipped start (+1 % already misses); "
+                  "WP-2017 group A's synthetic case, 2026-11-30 (docs/wp/2017-batch/group_a_ftol_synthetic.md; "
+                  "macOS arm64; 20 held-out noise draws each, the bars registered before they ran; "
+                  "tests/test_lm_ftol_synthetic.py): the stop decides only where the solver converges "
+                  "linearly, which a misfit model gives; a LaB6 pattern with 0.2 mm displacement and "
+                  "Lorentzian X 0.2 deg fitted Gaussian with a zero shift (Rwp 0.25, each decrease 0.23 of "
+                  "the last) reads 1e-10 at its answer on 19 of 20 draws, ending on ftol_runs one to three "
+                  "iterations after 1e-9 (the 20th on exhausted fp64), and 1e-9 sits 2.3e-4 to 4.7e-4 plain "
+                  "esd from it (noise arm under 2e-8); positive arm, the residual g + a x + b x^2/2 with a "
+                  "Gauss-Newton contraction rho: at rho 0.97 over 1e6 rows 1e-9 stops 0.46 esd short of "
+                  "1e-10 (0.67 and 0.21 from the minimum), at rho 0.9 over 3e5 rows 1e-8 stops 0.27 from "
+                  "the minimum and 1e-9 0.083; the gap grows as the square root of the row count (rho 0.9: "
+                  "0.011, 0.034 and 0.108 esd at 1e4, 1e5 and 1e6 rows); the shift test the plans' last "
+                  "stage runs (SHIFT_OVER_ESD_TOL) ends every case before FTOL is read, so FTOL is the stop "
+                  "only where a plan sets shift_over_esd_tol to None"),
         grounds=("The last tolerance of the schedule rietx chose (WP-1123): B7's class went to "
                  "tier 3 once its invariance test failed on cpd-1a (ruled 2026-10-19), and the "
                  "schedule was kept on four families with that failure stated (the sixth "
@@ -6095,7 +6109,12 @@ ROWS: tuple[Row, ...] = (
                  " failing case and start domain stated in the evidence. The approval condition is not met on"
                  " the tighter side: the maintainer ruled on 2026-11-17 that approved stays 2026-10-23 until"
                  " a synthetic case reaches 1e-10, since an arm that changes nothing measures nothing (the"
-                 " ruling of 2026-11-05); that case is owed."),
+                 " ruling of 2026-11-05)."
+                 "  WP-2017 group A's synthetic case (2026-11-30): a misfit LaB6 fit through the staged"
+                 " runner reads 1e-10 at its answer on 19 of 20 draws and gives one answer within the bar"
+                 " either side, which is the third case the tighter side lacked; the positive arm shows the"
+                 " measure sees a premature stop where one exists (slow contraction, 1e6 rows). The date"
+                 " is the maintainer's."),
         approved="2026-10-23"),
     Row("rietx.optimize.lm.INTERIOR_FRACTION", "constant", tier=3, value=0.5,
         evidence=("the fraction-to-the-boundary rule of Coleman & Li (1996) SIAM J. Optim. 6, "
