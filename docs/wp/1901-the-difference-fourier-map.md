@@ -1,6 +1,6 @@
 # WP-1901 — the difference-Fourier map: a missing atom shows as a peak
 
-Milestone: structure-solution · Status: 🔄 2026-11-29 — first slice in PR #1613; the two test bars were settled 2026-11-16 (`f2d6dcd59`)
+Milestone: structure-solution · Status: 🔄 2026-12-05 — first slice merged from outside as PR #1613 (`989a0ae1e`); the two test bars were settled 2026-11-16 (`f2d6dcd59`); the public entry point, with its Theory-tab equation and audit rows, is next
 Depends on: —
 Priority: P3 2026-09-30 — a view over what a converged fit already knows, and the first user-visible rung of the structure-solution milestone
 
@@ -91,6 +91,28 @@ Amendments from the review:
 - Issue #562, #197; WP-1515; `docs/DESIGN.md` § Structure fence revised.
 
 ## Handover log
+
+- **2026-12-05** — the first slice merged from outside as PR #1613 (merge commit
+  `989a0ae1e`) after three review rounds. A converged Rietveld fit now gives its observed
+  and difference Fourier maps, through `solve.fourier.fourier_maps`, with every peak and
+  hole listed by significance and by its nearest model atom. Nothing exported from
+  `rietx` calls it yet, so no default path reaches it.
+  - *Round 2's defect, fixed:* `_min_distance` searched only the 27 shifts of ±1 cell and
+    overstated the nearest-atom distance in an oblique cell, by up to 4.2 Å on a monoclinic
+    cell at β = 150°. It now sizes the shift box from the metric. Against a brute-force
+    search over ±8 cells, 9000 random cases on six cells (two monoclinic at β 150° and
+    160°, two triclinic, rhombohedral at 40°, hexagonal) all agree to 1e-9 Å.
+  - *Gates* on the merged tree before the merge (`main` at `90519cbc2` with PR #1916 and
+    this PR, macOS arm64, Python 3.12, a `[dev]` venv): fast suite 16 847 passed, 480
+    skipped, 31 xfailed, 0 failed; full `-m slow` 990 passed, 25 skipped, 18 xfailed,
+    1 xpassed, 0 failed. `main` there already held #2033 (WP-2314 angle 7, the per-axis
+    phase tables). This module calls only the public `structure_factors_ab`, which takes
+    that path unchanged.
+  - *Open, on Mike's side:* the f″ test should declare its dispersion; `MapPeak.significance`
+    should be `None` rather than NaN when σ ≤ 0; index arrays cast to `np.int64` should be
+    `intp` for the wasm32 build; the `nac_noiseless` fixture needs an `xdist_group`. The
+    Theory-tab equation and the `_audit.py` rows for the d_min/3 grid and the orbit merge
+    radius land with the public entry point.
 
 - **2026-11-16** — first slice, PR #1613 (ghostshift runner). A
   converged Rietveld fit now gives its observed and difference Fourier maps,
