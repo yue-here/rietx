@@ -57,7 +57,7 @@ patterns no longer needs `vary=False` at all. The single fit's verb is still the
 ## Handover log
 
 - **2026-12-05 (built)** — option D built (a ghostshift runner, same branch, PR
-  #PRNUM). A parameter a caller fixes with `Refinement.set_vary(path, False)`, by script,
+  #2041). A parameter a caller fixes with `Refinement.set_vary(path, False)`, by script,
   agent or the GUI's untick, now stays fixed through every later plan, and the fit says
   which stage asked to free it. On the NAC example the zero shift stays at 0 and cell a
   lands at 10.251394(20) Å, the held value, where before it drifted 9 esd with nothing
