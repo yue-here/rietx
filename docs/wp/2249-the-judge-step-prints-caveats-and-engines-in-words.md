@@ -1,6 +1,6 @@
 # WP-2249 — the Judge step prints caveats and engines in words, from `rietx.help`
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-03 — task 4 (the volume caveat split) in PR #1999; whether each volume caveat refutes or caps waits on Yue
+Milestone: gui-overhaul · Status: 🔄 2026-12-05 — claimed by ghostshift MacBook-Air-c4aacd: task 5, both volume caveats cap (Yue's ruling B of 2026-12-03)
 Depends on: —
 Priority: P3 2026-12-02 — a view over what the fit already knows: the code words are readable to an expert, and the manual's table translates them
 
@@ -65,6 +65,18 @@ observed". The split reaches past the Judge step: `IndexCaveat`, `INDEX_REFUTING
 `consensus.caveats_for`, the `INDEX_VOLUME_UNPHYSICAL` diagnostic, `rietx.help`, `_audit.py`, the
 manual's gate table and the agent skill's diagnostic rows.
 
+**Both volume caveats cap** (task 5). The fifth session kept both sides refuting and asked Yue
+whether each should refute or cap. His answer is recorded in WP-2007 § Inherited, the entry of
+2026-12-03 "from WP-2249 task 4", verbatim:
+
+> **Ruled by Yue, 2026-12-03 (on #1999): B, both cap.** A volume caveat lowers the candidate's
+> grade and no longer refutes it, so both leave `INDEX_REFUTING_CAVEATS`. The small side's label
+> "cell too small for one atom" is wrong for real one-atom cells under 15 Å³ (bcc Fe, fcc Cu),
+> so the follow-up brings Yue a corrected label with the change.
+
+So a candidate whose only shortfall is its volume reads `medium` at best, never `low` for that
+reason alone. The labels stay as ruled until Yue picks a corrected small-side label.
+
 **Where the words live.** `rietx.help` is the one home for what a name is (root CLAUDE.md
 § Conventions). Each arm is crossed against its live vocabulary both ways by `tests/test_help.py`,
 and `GET /api/help` serves the whole registry, so no new route is needed. The precedent is
@@ -105,6 +117,10 @@ reference page), `docs/docs/reference/settings.md` (prints the registry's arm li
 - [x] 4. Split `volume_unphysical` into one caveat per cause, with Yue's two labels, everywhere
   the old name lives (§ Context, "The volume caveat splits in two"). A record written before the
   split still loads.
+- [ ] 5. Both volume caveats leave `INDEX_REFUTING_CAVEATS` and cap the grade (Yue's ruling B,
+  § Context, "Both volume caveats cap"): the gate, its tests, `rietx.help`, `_audit.py`, the
+  indexing-thresholds note, the manual's gate table and the skill rows. A corrected small-side
+  label goes to Yue as a brief.
 - [x] Skill: none. An agent reads `confidence_caveats` and `found_by` as names through the API,
   and the reference row it needs is already the manual's table.
 
