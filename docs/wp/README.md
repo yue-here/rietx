@@ -764,6 +764,7 @@ Not started and rated P1 or P2. The rest are in the tables below.
 | [2330](2330-a-torsion-that-splits-a-riding-hydrogen-is-refused.md) | A torsion that splits a riding hydrogen from its parent is refused | ✅ 2026-12-04 | — | — ([1814](1814-refinable-z-matrix-internals.md) soft) |
 | [2332](2332-rigid-bodies-in-a-joint-fit.md) | Rigid bodies in a joint fit: an answer test, the unsupported-DOF finding, and each body verb added or refused | ⬜ | P3 | — ([2103](2103-a-joint-fit-has-the-verbs-a-single-fit-has.md), [1995](1995-soft-restraints-in-a-joint-fit.md) soft) |
 | [2334](2334-a-pattern-with-no-counts-is-refused-by-name.md) | A pattern with no counts in its fitted channels is refused by name | ✅ 2026-12-04 | — | — |
+| [2337](2337-a-sigma-a-reader-computed-says-so.md) | A σ a reader computed says so | ⬜ | P3 | — ([2309](2309-the-fullprof-free-format-pattern-reads.md) soft) |
 
 ### <a id="unscheduled-a-long-run-is-not-one-fit"></a>A long run is not one fit
 
