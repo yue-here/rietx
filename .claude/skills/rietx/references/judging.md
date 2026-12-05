@@ -68,7 +68,7 @@ it writes beside them.
 
 **Where reflections crowd, check the Pawley cell against a structure.** A structure-free fit can win on χ² while its cell wanders across a series, and the Rietveld cell from an imperfect model stays consistent (Peterson 2005, *Powder Diffr.* **20**, 14). Rwp cannot judge the cell. Where the reflections are resolved, the two cells agree and the check can be skipped.
 
-**Two phases whose lines coincide.** Pawley cannot split their shared intensity, so the two phases' widths and cells are undetermined with it. A broad line in one phase and a sharp line in the other can fit equally well. `PAWLEY_OVERLAP_UNRESOLVED` flags an overlap within one phase, but nothing flags one between phases. Check that each phase's cell follows thermal expansion across a series. Check that a Rietveld fit with the Pawley profile leaves no misfit confined to one family of lines. Start a doubtful pattern from a neighbouring pattern's widths.
+**Two phases whose lines coincide.** Pawley cannot split their shared intensity, so the two phases' widths and cells are undetermined with it. A broad line in one phase and a sharp line in the other can fit equally well. `PAWLEY_OVERLAP_UNRESOLVED` flags an unresolved overlap, within one phase or between two. Check that each phase's cell follows thermal expansion across a series. Check that a Rietveld fit with the Pawley profile leaves no misfit confined to one family of lines. Start a doubtful pattern from a neighbouring pattern's widths.
 
 ## §3 rule 7 — what tying three oxygens actually bought
 
@@ -244,7 +244,7 @@ in Rietveld mode. Le Bail and Pawley extraction takes each intensity from
 nothing and most of the residual the detector looks for goes with it. What
 survives is a noise excursion near a tick. Measured on a synthetic LaB₆ pattern
 (WP-1024): 19 of the certified cell's own 28 reflections
-and 84 of a doubled cell's 153, 68 % against 55 %, so it does not separate them. The count that does is `LeBailValidation.predicted_but_absent`, which
+and 84 of a doubled cell's 153, 68 % against 55 %, so it does not separate them. The count that does is `PawleyValidation.predicted_but_absent`, which
 integrates net intensity above the picker's envelope over each predicted
 position. The blind direction is the one de Wolff's M₂₀ has, and it is why
 Oishi-Tomiyasu (2013, *J. Appl. Cryst.* **46**, 1277) reversed the figure.
@@ -468,9 +468,9 @@ measurement: far from 1 means the two describe different specimens and neither
 is quotable alone.
 
 **In a joint fit, read the size and never the degrees.** The Lorentzian size coefficient is
-proportional to λ and the Gaussian one to λ² (`SIZE_LAMBDA_POWER`), so `MultiHistogramRefinement` normalises the shared column
-and reports it at histogram 0's wavelength, saying so through
-`SIZE_NORMALISED_ACROSS_WAVELENGTHS`. Each histogram's own structure copy
+proportional to λ and the Gaussian one to λ² (`SIZE_LAMBDA_POWER`), so `JointRefinement` normalises the shared column
+and reports it at pattern 0's wavelength, saying so through
+`SIZE_NORMALISED_ACROSS_WAVELENGTHS`. Each pattern's own structure copy
 carries the coefficient it needs; the crystallite behind them is one number.
 
 **`SIZE_UNUSUALLY_SMALL` and `STRAIN_UNUSUALLY_LARGE` flag a coefficient

@@ -301,7 +301,7 @@ export interface Candidate {
     system: string;
     discriminating_two_theta: number[];
   }>;
-  lebail: {
+  pawley: {
     rwp: number;
     /** null when the check's fit failed, so nothing was counted */
     predicted_but_absent: number | null;
@@ -382,19 +382,19 @@ export function caveatTone(caveat: string, refuting: readonly string[]): Tone {
 /**
  * The absent column: a share of the lines the count was taken over.  Since
  * indexing thresholds 1.12 the count is the line screen's, over merged lines
- * (`n_lines_screened`), not the Le Bail fit's reflections; the windowed
+ * (`n_lines_screened`), not the validation fit's reflections; the windowed
  * uncancellable count, the one the caveat caps on, rides beside it.  A
  * validation without a peak list keeps the fitted background's share.
  */
-export function absentText(lebail: NonNullable<Candidate["lebail"]>): string {
+export function absentText(check: NonNullable<Candidate["pawley"]>): string {
   // a failed fit counted nothing, so the cell says what happened, not "0/0"
-  if (lebail.predicted_but_absent == null) return lebail.status;
-  if (lebail.absent_source === "line_screen" && lebail.n_lines_screened != null) {
-    const w = lebail.predicted_but_absent_uncancellable_in_window;
-    return `${lebail.predicted_but_absent}/${lebail.n_lines_screened} lines`
+  if (check.predicted_but_absent == null) return check.status;
+  if (check.absent_source === "line_screen" && check.n_lines_screened != null) {
+    const w = check.predicted_but_absent_uncancellable_in_window;
+    return `${check.predicted_but_absent}/${check.n_lines_screened} lines`
       + (w == null ? "" : ` · ${w} in window`);
   }
-  return `${lebail.predicted_but_absent}/${lebail.n_reflections}`;
+  return `${check.predicted_but_absent}/${check.n_reflections}`;
 }
 
 /** `4.7594(3) 4.7594(3) 12.992(1)` style cell summary — lengths only. */
@@ -622,10 +622,10 @@ export function unindexedOf(c: Candidate): number {
 /** The absent column's count and what it is a share of, or null unchecked:
  *  no check, or one whose fit failed and so counted nothing (WP-2329). */
 export function absentOf(c: Candidate): { absent: number; of: number } | null {
-  if (!c.lebail || c.lebail.predicted_but_absent == null) return null;
-  const of = c.lebail.absent_source === "line_screen" && c.lebail.n_lines_screened != null
-    ? c.lebail.n_lines_screened : c.lebail.n_reflections;
-  return { absent: c.lebail.predicted_but_absent, of };
+  if (!c.pawley || c.pawley.predicted_but_absent == null) return null;
+  const of = c.pawley.absent_source === "line_screen" && c.pawley.n_lines_screened != null
+    ? c.pawley.n_lines_screened : c.pawley.n_reflections;
+  return { absent: c.pawley.predicted_but_absent, of };
 }
 
 /** Seconds as `m:ss`, the search clock's format. */

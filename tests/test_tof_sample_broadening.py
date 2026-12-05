@@ -9,7 +9,7 @@ the *specimen*, which is what those coefficients stand for — a bank broadens b
 
 — so this rung gives the bank its own expression of the same two quantities and
 lifts the force-fix.  It is what a later **joint** fit needs — one crystallite
-size and one microstrain across a constant-wavelength histogram and a bank —
+size and one microstrain across a constant-wavelength pattern and a bank —
 and that fit, with the unit bridge between the two size spellings, is the
 multi-bank cut's; here each arm is tested alone.
 
@@ -372,7 +372,7 @@ def test_the_four_widths_are_free_on_a_bank_and_still_free_on_a_scan():
         by = {e.path: e for e in table.entries}
         for name in WIDTHS:
             assert not by[f"phases.0.{name}"].locked, (name, ins.source.kind)
-    # an X-ray histogram is untouched in every respect the table can show
+    # an X-ray pattern is untouched in every respect the table can show
     xray = ParameterTable(silicon(), rx.Instrument.bragg_brentano())
     for name in WIDTHS:
         e = {x.path: x for x in xray.entries}[f"phases.0.{name}"]
