@@ -1,10 +1,10 @@
 """A joint fit has the verbs a single fit has (WP-2103).
 
-``MultiHistogramRefinement`` gains ``hold``/``unhold``, ``tie``/``tie_equal``/
+``JointRefinement`` gains ``hold``/``unhold``, ``tie``/``tie_equal``/
 ``untie`` (linear and ``expression=``), ``add_variable``, ``set_values`` and
 ``refit``.  Rows are named as ``parameters()`` prints them: a shared row bare,
-a row per pattern ``hist.<h>.``-scoped.  Each test runs the cheap two-pattern
-LaB6 pair of ``test_multi_histogram`` (about 0.1-0.3 s a fit, macOS arm64).
+a row per pattern ``pattern.<h>.``-scoped.  Each test runs the cheap two-pattern
+LaB6 pair of ``test_multi_pattern`` (about 0.1-0.3 s a fit, macOS arm64).
 """
 
 from __future__ import annotations
@@ -12,8 +12,7 @@ from __future__ import annotations
 import pytest
 
 import rietx as rx
-from rietx import MultiHistogramRefinement, RefinementResult
-from rietx.params.multi import SharingMap
+from rietx import JointRefinement, RefinementResult
 from rietx.schemas.parametric import CoordinateTable, ParametricEquation
 from rietx.strategy.staged import RefinementPlan, Stage
 from tests.test_multi_histogram import _cheap_joint_plan, perturbed_inputs, synthesize
@@ -34,9 +33,9 @@ def _plan() -> RefinementPlan:
                                   Stage("adp", ["phases.*.atoms.*.biso"], max_iter=8)])
 
 
-def _ref(**kw) -> MultiHistogramRefinement:
+def _ref(**kw) -> JointRefinement:
     structure, instruments = perturbed_inputs()
-    return MultiHistogramRefinement(structure, instruments, **kw)
+    return JointRefinement(structure, instruments, **kw)
 
 
 def _rows(ref) -> dict:
@@ -49,24 +48,24 @@ def test_a_held_row_stays_put_and_the_blocked_glob_is_said(pair):
     """A plan that frees ``instrument.zero_shift`` leaves pattern 0's at its
     held value, records the block on the stage, and says it once."""
     ref = _ref()
-    assert ref.hold("hist.0.instrument.zero_shift") == ["hist.0.instrument.zero_shift"]
-    assert ref.hold("hist.0.instrument.zero_shift") == []
+    assert ref.hold("pattern.0.instrument.zero_shift") == ["pattern.0.instrument.zero_shift"]
+    assert ref.hold("pattern.0.instrument.zero_shift") == []
     result = ref.fit(pair, plan=_plan(), telemetry=False)
     assert ref.fitted_instruments[0].zero_shift.value == 0.0
     assert ref.fitted_instruments[1].zero_shift.value != 0.0
     cell = next(s for s in result.stages if s.name == "cell")
-    assert cell.blocked_by_hold == ["hist.0.instrument.zero_shift"]
+    assert cell.blocked_by_hold == ["pattern.0.instrument.zero_shift"]
     (said,) = [d for d in result.diagnostics if d.code == "HOLD_BLOCKED_PLAN"]
-    assert said.where == ["hist.0.instrument.zero_shift"]
-    assert _rows(ref)["hist.0.instrument.zero_shift"].held is True
-    assert ref.unhold("hist.0.*") == ["hist.0.instrument.zero_shift"]
-    assert _rows(ref)["hist.0.instrument.zero_shift"].held is False
+    assert said.where == ["pattern.0.instrument.zero_shift"]
+    assert _rows(ref)["pattern.0.instrument.zero_shift"].held is True
+    assert ref.unhold("pattern.0.*") == ["pattern.0.instrument.zero_shift"]
+    assert _rows(ref)["pattern.0.instrument.zero_shift"].held is False
 
 
 def test_a_bare_hold_holds_every_pattern_and_refusals_name_their_fix():
     ref = _ref()
     assert ref.hold("instrument.zero_shift") == [
-        "hist.0.instrument.zero_shift", "hist.1.instrument.zero_shift"]
+        "pattern.0.instrument.zero_shift", "pattern.1.instrument.zero_shift"]
     with pytest.raises(ValueError, match="unknown parameter path"):
         ref.hold("instrument.zero_shfit")
     with pytest.raises(ValueError, match="not held by this refinement"):
@@ -78,32 +77,32 @@ def test_a_bare_hold_holds_every_pattern_and_refusals_name_their_fix():
 def test_tie_equal_ties_each_pattern_to_its_own_source(pair):
     """WP-1325's WO₃ protocol on LaB6: each site's B a row per pattern, the
     sites tied together in each pattern, so one refined B per pattern."""
-    ref = _ref(sharing=SharingMap(per_histogram=["phases.0.atoms.*.biso"]))
+    ref = _ref(declare=rx.Declaration(per_pattern=["phases.0.atoms.*.biso"]))
     assert ref.tie_equal("phases.0.atoms.*.biso") == ["phases.0.atoms.1.biso"]
     rows = _rows(ref)
     for h in (0, 1):
-        tie = rows[f"hist.{h}.phases.0.atoms.1.biso"].tie
+        tie = rows[f"pattern.{h}.phases.0.atoms.1.biso"].tie
         assert tie.user is True
-        assert tie.terms == [(f"hist.{h}.phases.0.atoms.0.biso", 1.0)]
+        assert tie.terms == [(f"pattern.{h}.phases.0.atoms.0.biso", 1.0)]
     result = ref.fit(pair, plan=_plan(), telemetry=False)
     assert result.status == "converged"
     got = {p.path: p.value for p in result.parameters}
     for h in (0, 1):
-        assert got[f"hist.{h}.phases.0.atoms.1.biso"] == got[f"hist.{h}.phases.0.atoms.0.biso"]
-    assert got["hist.0.phases.0.atoms.0.biso"] != got["hist.1.phases.0.atoms.0.biso"]
+        assert got[f"pattern.{h}.phases.0.atoms.1.biso"] == got[f"pattern.{h}.phases.0.atoms.0.biso"]
+    assert got["pattern.0.phases.0.atoms.0.biso"] != got["pattern.1.phases.0.atoms.0.biso"]
     assert ref.untie("phases.0.atoms.*") == ["phases.0.atoms.1.biso"]
-    assert _rows(ref)["hist.0.phases.0.atoms.1.biso"].tie is None
+    assert _rows(ref)["pattern.0.phases.0.atoms.1.biso"].tie is None
 
 
 @pytest.mark.parametrize(("target", "source", "fragment"), [
-    ("phases.0.atoms.1.biso", "hist.1.phases.0.atoms.0.biso", "one pattern's row"),
-    ("hist.0.phases.0.atoms.1.biso", "hist.1.phases.0.atoms.0.biso", "different patterns"),
+    ("phases.0.atoms.1.biso", "pattern.1.phases.0.atoms.0.biso", "one pattern's row"),
+    ("pattern.0.phases.0.atoms.1.biso", "pattern.1.phases.0.atoms.0.biso", "different patterns"),
     ("phases.0.cell.a", "phases.0.atoms.0.biso", "row per pattern too"),
     ("phases.0.cell.b", "phases.0.cell.a", "symmetry"),
-    ("hist.0.phases.0.cell.a", "phases.0.atoms.0.biso", "name it bare"),
+    ("pattern.0.phases.0.cell.a", "phases.0.atoms.0.biso", "name it bare"),
 ])
-def test_a_tie_across_patterns_is_refused_naming_sharing(target, source, fragment):
-    ref = _ref(sharing=SharingMap(per_histogram=["phases.0.atoms.0.biso",
+def test_a_tie_across_patterns_is_refused_naming_declare(target, source, fragment):
+    ref = _ref(declare=rx.Declaration(per_pattern=["phases.0.atoms.0.biso",
                                                  "phases.0.atoms.1.biso"]))
     with pytest.raises(ValueError, match=fragment):
         ref.tie(target, source)
@@ -133,16 +132,16 @@ def test_a_fixed_variable_stays_where_it_was_put(pair):
 
 
 def test_an_expression_tie_runs_once_per_pattern_and_keeps_the_refusals(pair):
-    ref = _ref(sharing=SharingMap(per_histogram=["phases.0.atoms.*.biso"]))
+    ref = _ref(declare=rx.Declaration(per_pattern=["phases.0.atoms.*.biso"]))
     ref.add_variable("b", 0.4, min=0.0)
     assert ref.tie("phases.0.atoms.1.biso", expression="b + 0.1") == "phases.0.atoms.1.biso"
     rows = _rows(ref)
     for h in (0, 1):
-        assert rows[f"hist.{h}.phases.0.atoms.1.biso"].value == pytest.approx(0.5)
-        assert rows[f"hist.{h}.phases.0.atoms.1.biso"].tie.expression == "b + 0.1"
+        assert rows[f"pattern.{h}.phases.0.atoms.1.biso"].value == pytest.approx(0.5)
+        assert rows[f"pattern.{h}.phases.0.atoms.1.biso"].tie.expression == "b + 0.1"
     result = ref.fit(pair, plan=_plan(), telemetry=False)
     got = {p.path: p.value for p in result.parameters}
-    assert got["hist.1.phases.0.atoms.1.biso"] == pytest.approx(got["vars.b"] + 0.1)
+    assert got["pattern.1.phases.0.atoms.1.biso"] == pytest.approx(got["vars.b"] + 0.1)
     with pytest.raises(ValueError, match="not a declared variable"):
         ref.tie("phases.0.atoms.0.biso", expression="nope + 1")
     with pytest.raises(ValueError, match="reads no variable"):
@@ -157,14 +156,14 @@ def test_an_expression_tie_runs_once_per_pattern_and_keeps_the_refusals(pair):
 
 def test_set_values_writes_by_row_name_and_refuses_before_any_write():
     ref = _ref()
-    ref.set_values({"phases.0.cell.a": 4.157, "hist.1.instrument.zero_shift": 0.002})
+    ref.set_values({"phases.0.cell.a": 4.157, "pattern.1.instrument.zero_shift": 0.002})
     rows = _rows(ref)
     assert rows["phases.0.cell.a"].value == 4.157
     assert rows["phases.0.cell.b"].value == 4.157          # the dependent follows
-    assert rows["hist.1.instrument.zero_shift"].value == 0.002
+    assert rows["pattern.1.instrument.zero_shift"].value == 0.002
     assert ref.mtable.structures[1].phases[0].cell.a.value == 4.157
     for values, fragment in (({"instrument.zero_shift": 0.0}, "name one"),
-                             ({"hist.0.phases.0.cell.a": 4.0}, "name it bare"),
+                             ({"pattern.0.phases.0.cell.a": 4.0}, "name it bare"),
                              ({"phases.0.cell.b": 4.0}, "affine tie"),
                              ({"phases.0.cell.a": 4.1, "nope": 1.0}, "unknown")):
         with pytest.raises(ValueError, match=fragment):
@@ -234,18 +233,19 @@ def test_a_tie_onto_an_expression_variable_drops_that_pattern_from_the_form_test
     for tie in (False, True):
         structure, ins = _start_models()
         start = structure.phases[0].cell.a.value
-        ref = MultiHistogramRefinement(
+        ref = JointRefinement(
             structure, [ins] * len(temps),
-            sharing=SharingMap(shared=["instrument.zero_shift", "instrument.profile.*"]),
+            declare=rx.Declaration(
+                shared=["instrument.zero_shift", "instrument.profile.*"],
+                parametric=[ParametricEquation(name="a", target="phases.0.cell.a",
+                                               basis="expression",
+                                               expression="c0 + c1*(T - 750)/450")]),
             coordinates=CoordinateTable(columns={"T": temps}, units={"T": "K"}),
             variables={"c0": rx.Parameter(value=start, vary=True),
-                       "c1": rx.Parameter(value=0.0, vary=True)},
-            parametric=[ParametricEquation(name="a", target="phases.0.cell.a",
-                                           basis="expression",
-                                           expression="c0 + c1*(T - 750)/450")])
+                       "c1": rx.Parameter(value=0.0, vary=True)})
         if tie:
-            bg = _rows(ref)["hist.4.instrument.background.c0"].value
-            ref.tie("hist.4.instrument.background.c0", "vars.c0", offset=bg - start)
+            bg = _rows(ref)["pattern.4.instrument.background.c0"].value
+            ref.tie("pattern.4.instrument.background.c0", "vars.c0", offset=bg - start)
         result = ref.fit(patterns, plan="mccusker_default", telemetry=False)
         assert result.status == "converged"
         (form,) = result.parametric_form
@@ -275,23 +275,23 @@ def test_unhold_takes_back_a_bare_hold_of_rows_per_pattern():
     ref = _ref()
     ref.hold("instrument.zero_shift")
     assert ref.unhold("instrument.zero_shift") == [
-        "hist.0.instrument.zero_shift", "hist.1.instrument.zero_shift"]
+        "pattern.0.instrument.zero_shift", "pattern.1.instrument.zero_shift"]
     assert ref.mtable.user_holds == set()
 
 
 def test_a_refused_formula_leaves_no_table_holding_it():
     """``add_expression`` refuses a follower reading the target beside another
     source; asked in pattern 1 only, pattern 0 must not keep the formula."""
-    ref = _ref(sharing=SharingMap(per_histogram=["phases.0.atoms.*.biso"]))
+    ref = _ref(declare=rx.Declaration(per_pattern=["phases.0.atoms.*.biso"]))
     ref.add_variable("B", 0.5, min=0.0)
     ref.add_variable("b", 0.4, min=0.0)
-    ref.tie("hist.1.phases.0.atoms.0.biso",
-            [("hist.1.phases.0.atoms.1.biso", 1.0), ("vars.B", 1.0)], offset=-0.5)
+    ref.tie("pattern.1.phases.0.atoms.0.biso",
+            [("pattern.1.phases.0.atoms.1.biso", 1.0), ("vars.B", 1.0)], offset=-0.5)
     with pytest.raises(ValueError):
         ref.tie("phases.0.atoms.1.biso", expression="b + 0.1")
     entry = ref.mtable._entry(0, "phases.0.atoms.1.biso")
     assert not entry.locked and entry.tie is None
-    assert list(ref.mtable.user_ties) == ["hist.1.phases.0.atoms.0.biso"]
+    assert list(ref.mtable.user_ties) == ["pattern.1.phases.0.atoms.0.biso"]
 
 
 # --- second review findings (2026-11-17) -------------------------------------
@@ -340,7 +340,7 @@ def test_a_held_tied_row_follows_its_variable_freed_another_way(pair):
 
 
 def test_a_formula_on_a_tied_rows_source_is_refused_naming_the_follower():
-    ref = _ref(sharing=SharingMap(per_histogram=["phases.0.atoms.*.biso"]))
+    ref = _ref(declare=rx.Declaration(per_pattern=["phases.0.atoms.*.biso"]))
     ref.add_variable("b", 0.4, min=0.0)
     ref.tie("phases.0.atoms.1.biso", "phases.0.atoms.0.biso")
     with pytest.raises(ValueError, match="'phases.0.atoms.1.biso' follows it"):
@@ -352,7 +352,7 @@ def test_a_formula_on_a_tied_rows_source_is_refused_naming_the_follower():
 
 
 def test_untie_of_several_names_releases_all_or_none():
-    ref = _ref(sharing=SharingMap(per_histogram=["phases.0.atoms.*.biso"]))
+    ref = _ref(declare=rx.Declaration(per_pattern=["phases.0.atoms.*.biso"]))
     ref.add_variable("B", 0.5, min=0.0)
     ref.add_variable("C", 0.5, min=0.0)
     ref.tie("phases.0.atoms.0.biso", "vars.B")
@@ -369,41 +369,41 @@ def test_untie_of_several_names_releases_all_or_none():
 def test_untie_takes_back_a_tie_by_either_spelling_as_unhold_does():
     """A bare tie released in one pattern leaves the other's declared; a tie
     declared per pattern is released by its bare path."""
-    ref = _ref(sharing=SharingMap(per_histogram=["phases.0.atoms.*.biso"]))
+    ref = _ref(declare=rx.Declaration(per_pattern=["phases.0.atoms.*.biso"]))
     ref.tie("phases.0.atoms.1.biso", "phases.0.atoms.0.biso")
-    assert ref.untie("hist.0.phases.0.atoms.1.biso") == ["hist.0.phases.0.atoms.1.biso"]
+    assert ref.untie("pattern.0.phases.0.atoms.1.biso") == ["pattern.0.phases.0.atoms.1.biso"]
     rows = _rows(ref)
-    assert rows["hist.0.phases.0.atoms.1.biso"].tie is None
-    assert rows["hist.1.phases.0.atoms.1.biso"].tie.user is True
-    assert list(ref.mtable.user_ties) == ["hist.1.phases.0.atoms.1.biso"]
-    ref.tie("hist.0.phases.0.atoms.1.biso", "phases.0.atoms.0.biso")
+    assert rows["pattern.0.phases.0.atoms.1.biso"].tie is None
+    assert rows["pattern.1.phases.0.atoms.1.biso"].tie.user is True
+    assert list(ref.mtable.user_ties) == ["pattern.1.phases.0.atoms.1.biso"]
+    ref.tie("pattern.0.phases.0.atoms.1.biso", "phases.0.atoms.0.biso")
     assert ref.untie("phases.0.atoms.1.biso") == [
-        "hist.1.phases.0.atoms.1.biso", "hist.0.phases.0.atoms.1.biso"]
+        "pattern.1.phases.0.atoms.1.biso", "pattern.0.phases.0.atoms.1.biso"]
     assert ref.mtable.user_ties == {}
     with pytest.raises(ValueError, match="not tied by this refinement"):
-        ref.untie("hist.0.phases.0.atoms.1.biso")
+        ref.untie("pattern.0.phases.0.atoms.1.biso")
 
 
 def test_a_scoped_name_of_a_bare_tie_gets_the_tie_reasons():
-    ref = _ref(sharing=SharingMap(per_histogram=["phases.0.atoms.*.biso"]))
+    ref = _ref(declare=rx.Declaration(per_pattern=["phases.0.atoms.*.biso"]))
     ref.add_variable("b", 0.4, min=0.0)
     ref.tie("phases.0.atoms.1.biso", expression="b + 0.1")
     with pytest.raises(ValueError, match=r"follows b \+ 0.1 \(a user tie\); set the variables"):
-        ref.set_values({"hist.0.phases.0.atoms.1.biso": 0.9})
+        ref.set_values({"pattern.0.phases.0.atoms.1.biso": 0.9})
     with pytest.raises(ValueError, match=r"already follows b \+ 0.1 \(a user tie\)"):
-        ref.tie("hist.0.phases.0.atoms.1.biso", "phases.0.atoms.0.biso")
+        ref.tie("pattern.0.phases.0.atoms.1.biso", "phases.0.atoms.0.biso")
 
 
 def test_a_row_tied_to_itself_in_two_spellings_is_refused_as_a_self_tie():
-    ref = _ref(sharing=SharingMap(per_histogram=["phases.0.atoms.*.biso"]))
+    ref = _ref(declare=rx.Declaration(per_pattern=["phases.0.atoms.*.biso"]))
     with pytest.raises(ValueError, match="cannot be tied to itself"):
-        ref.tie("hist.0.phases.0.atoms.0.biso", "phases.0.atoms.0.biso")
+        ref.tie("pattern.0.phases.0.atoms.0.biso", "phases.0.atoms.0.biso")
     assert ref.mtable.user_ties == {}
 
 
 def test_tie_equal_names_the_pattern_spelling_for_a_bad_scope():
-    with pytest.raises(ValueError, match=r"hist\.<h>\."):
-        _ref().tie_equal("hist.x.phases.0.atoms.*.biso")
+    with pytest.raises(ValueError, match=r"pattern\.<h>\."):
+        _ref().tie_equal("pattern.x.phases.0.atoms.*.biso")
 
 
 def test_a_held_coefficient_is_not_named_as_one_no_stage_freed(pair):
@@ -415,9 +415,9 @@ def test_a_held_coefficient_is_not_named_as_one_no_stage_freed(pair):
     def ref():
         return _ref(coordinates=CoordinateTable(columns={"T": [300.0, 600.0]},
                                                 units={"T": "K"}),
-                    parametric=[ParametricEquation(
+                    declare=rx.Declaration(parametric=[ParametricEquation(
                         name=n, target=f"phases.0.atoms.{j}.biso",
-                        basis="polynomial", terms=[[], ["T"]]) for j, n in enumerate("bc")])
+                        basis="polynomial", terms=[[], ["T"]]) for j, n in enumerate("bc")]))
 
     def idle(held):
         r = ref()
@@ -463,8 +463,8 @@ def test_refit_keeps_a_value_the_caller_set_and_held(pair):
     first = ref.fit(pair, plan=_cheap_joint_plan(), telemetry=False)
     saved = RefinementResult.model_validate_json(first.model_dump_json())
     fresh = _ref()
-    fresh.set_values({"hist.0.instrument.zero_shift": 0.0})
-    fresh.hold("hist.0.instrument.zero_shift")
+    fresh.set_values({"pattern.0.instrument.zero_shift": 0.0})
+    fresh.hold("pattern.0.instrument.zero_shift")
     fresh.refit(pair, result=saved, telemetry=False)
     assert fresh.fitted_instruments[0].zero_shift.value == 0.0
 
@@ -476,50 +476,50 @@ def test_refit_writes_the_saved_value_into_a_row_held_but_never_set(pair):
     calibration was dropped.  Only a value the caller set wins."""
     first = _ref().fit(pair, plan=_cheap_joint_plan(), telemetry=False)
     saved = RefinementResult.model_validate_json(first.model_dump_json())
-    zero = {p.path: p.value for p in saved.parameters}["hist.0.instrument.zero_shift"]
+    zero = {p.path: p.value for p in saved.parameters}["pattern.0.instrument.zero_shift"]
     assert zero != 0.0
     fresh = _ref()
-    fresh.hold("hist.0.instrument.zero_shift")
+    fresh.hold("pattern.0.instrument.zero_shift")
     fresh.refit(pair, result=saved, telemetry=False)
     assert fresh.fitted_instruments[0].zero_shift.value == pytest.approx(zero)
-    assert _rows(fresh)["hist.0.instrument.zero_shift"].held is True
+    assert _rows(fresh)["pattern.0.instrument.zero_shift"].held is True
 
 
-def _per_pattern_a() -> MultiHistogramRefinement:
-    return _ref(sharing=SharingMap(per_histogram=["phases.0.cell.a"]))
+def _per_pattern_a() -> JointRefinement:
+    return _ref(declare=rx.Declaration(per_pattern=["phases.0.cell.a"]))
 
 
 def test_a_scoped_name_of_a_row_tied_onto_per_pattern_sources_is_that_patterns_row():
     """Cubic ``cell.b`` follows ``cell.a``; with ``cell.a`` per pattern,
-    ``parameters()`` prints ``hist.1.phases.0.cell.b``.  That name held
+    ``parameters()`` prints ``pattern.1.phases.0.cell.b``.  That name held
     nothing and ``set_values`` called it 'one column every pattern shares'."""
     ref = _per_pattern_a()
-    assert "hist.1.phases.0.cell.b" in _rows(ref)
-    assert ref.hold("hist.1.phases.0.cell.b") == ["hist.1.phases.0.cell.b"]
-    assert _rows(ref)["hist.1.phases.0.cell.b"].held is True
-    assert _rows(ref)["hist.0.phases.0.cell.b"].held is False
-    assert ref.hold("hist.0.phases.0.cell.b") == ["hist.0.phases.0.cell.b"]
-    assert ref.unhold("hist.1.phases.0.cell.b") == ["hist.1.phases.0.cell.b"]
+    assert "pattern.1.phases.0.cell.b" in _rows(ref)
+    assert ref.hold("pattern.1.phases.0.cell.b") == ["pattern.1.phases.0.cell.b"]
+    assert _rows(ref)["pattern.1.phases.0.cell.b"].held is True
+    assert _rows(ref)["pattern.0.phases.0.cell.b"].held is False
+    assert ref.hold("pattern.0.phases.0.cell.b") == ["pattern.0.phases.0.cell.b"]
+    assert ref.unhold("pattern.1.phases.0.cell.b") == ["pattern.1.phases.0.cell.b"]
     with pytest.raises(ValueError, match="affine tie") as err:
-        ref.set_values({"hist.1.phases.0.cell.b": 4.0})
+        ref.set_values({"pattern.1.phases.0.cell.b": 4.0})
     assert "shares" not in str(err.value)
 
 
 def test_hold_of_an_unknown_literal_raises():
     ref = _per_pattern_a()
     with pytest.raises(ValueError, match="unknown parameter path"):
-        ref.hold("hist.1.phases.0.cell.nope")
+        ref.hold("pattern.1.phases.0.cell.nope")
     with pytest.raises(ValueError, match="unknown parameter path"):
-        ref.hold("hist.1.phases.0.cell.b.extra")
+        ref.hold("pattern.1.phases.0.cell.b.extra")
 
 
 def test_refit_from_a_differently_built_result_is_refused_naming_rows(pair):
-    per_pattern = _ref(sharing=SharingMap(per_histogram=["phases.0.atoms.*.biso"]))
+    per_pattern = _ref(declare=rx.Declaration(per_pattern=["phases.0.atoms.*.biso"]))
     first = per_pattern.fit(pair, plan=_plan(), telemetry=False)
     saved = RefinementResult.model_validate_json(first.model_dump_json())
     with pytest.raises(ValueError, match="has no row for") as err:
         _ref().refit(pair, result=saved, telemetry=False)
-    assert "hist.0.phases.0.atoms" in str(err.value)
+    assert "pattern.0.phases.0.atoms" in str(err.value)
 
 
 def test_refit_of_a_result_of_another_pattern_count_is_refused(pair):
@@ -531,7 +531,7 @@ def test_refit_of_a_result_of_another_pattern_count_is_refused(pair):
     saved = RefinementResult.model_validate_json(first.model_dump_json())
     structure, instruments = perturbed_inputs()
     third = rx.Instrument.debye_scherrer(wavelength=0.56)
-    trio = MultiHistogramRefinement(structure, [*instruments, third])
+    trio = JointRefinement(structure, [*instruments, third])
     before = _rows(trio)
     data = [*pair, synthesize(0.56, 4.0, 34.0, scale=7e-4, zero=0.003,
                               bkg=[55.0, 2.0, -1.0], seed=3)]
@@ -545,13 +545,13 @@ def test_refit_of_a_result_of_another_pattern_count_is_refused(pair):
 def test_refit_restarts_under_the_fits_own_weights(pair):
     """A fit weighted 1:6 restarted bare ran under unit weights and moved
     0.32 esd in 3 iterations (macOS arm64); the weights each
-    ``HistogramResult`` carries are now the restart's, in process and from
+    ``PatternResult`` carries are now the restart's, in process and from
     a saved result."""
     weights = [1.0, 6.0]
     ref = _ref()
     first = ref.fit(pair, plan=_plan(), weights=weights, telemetry=False)
     again = ref.refit(pair, telemetry=False)
-    assert [h.weight for h in again.histograms] == weights
+    assert [h.weight for h in again.patterns] == weights
     assert again.stages[0].n_iterations == 1
     assert _max_move(first, again) < 0.01
     saved = RefinementResult.model_validate_json(first.model_dump_json())
@@ -566,8 +566,8 @@ def test_refit_restarts_under_the_fits_own_limits(pair):
     ref = _ref()
     first = ref.fit(pair, plan=_plan(), two_theta_limits=limits, telemetry=False)
     again = ref.refit(pair, telemetry=False)
-    assert [len(h.two_theta) for h in again.histograms] == [
-        len(h.two_theta) for h in first.histograms]
+    assert [len(h.two_theta) for h in again.patterns] == [
+        len(h.two_theta) for h in first.patterns]
     assert _max_move(first, again) < 0.01
     saved = RefinementResult.model_validate_json(first.model_dump_json())
     with pytest.raises(ValueError, match="pattern 0 on .* pass the ones it "
@@ -576,3 +576,26 @@ def test_refit_restarts_under_the_fits_own_limits(pair):
     restarted = _ref().refit(pair, result=saved, two_theta_limits=limits,
                              telemetry=False)
     assert _max_move(first, restarted) < 0.01
+
+
+# --- the retired scope (WP-2305) --------------------------------------------
+
+@pytest.mark.parametrize("call", [
+    lambda r: r.hold("hist.0.instrument.zero_shift"),
+    lambda r: r.unhold("hist.0.instrument.zero_shift"),
+    lambda r: r.tie("hist.0.phases.0.atoms.1.biso", "phases.0.atoms.0.biso"),
+    lambda r: r.tie("phases.0.atoms.1.biso", "hist.0.phases.0.atoms.0.biso"),
+    lambda r: r.tie_equal("hist.0.phases.0.atoms.*.biso"),
+    lambda r: r.untie("hist.0.phases.0.atoms.1.biso"),
+    lambda r: r.set_values({"hist.0.instrument.zero_shift": 0.004}),
+])
+def test_a_verb_given_the_retired_hist_scope_refuses_naming_pattern(call):
+    """A glob under ``hist.`` would match nothing and the verb would return a
+    plausible answer; each verb refuses it, naming the ``pattern.`` spelling."""
+    with pytest.raises(ValueError, match=r"'hist\.' scope.*pattern\.0\."):
+        call(_ref())
+
+
+def test_the_pattern_spelling_of_the_same_verb_runs():
+    """Positive arm: the refusal is the old scope's, not the verb's."""
+    assert _ref().hold("pattern.0.instrument.zero_shift") == ["pattern.0.instrument.zero_shift"]

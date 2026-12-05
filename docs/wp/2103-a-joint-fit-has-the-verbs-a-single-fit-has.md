@@ -51,11 +51,25 @@ the chain, and its answer on what "held" means should govern here. Read it first
 The code names each parametric equation whose coefficients no plan stage freed. In a
 single fit, a coefficient the caller holds is left out, read off the table with
 `ParameterTable.held_by` (maintainer's ruling 2026-11-19, option (a)). This PR added the
-joint fit's `hold`, so `multi._parametric_not_freed_diagnostics` now leaves out a held
+joint fit's `hold`, so `joint._parametric_not_freed_diagnostics` now leaves out a held
 coefficient the same way, read off every table the row lives in through
 `MultiParameterTable.held_by`; a coefficient at `vary=False` that nobody holds still
 warns. `test_joint_verbs.py::test_a_held_coefficient_is_not_named_as_one_no_stage_freed`
 goes red with the filter removed.
+
+### Inherited
+
+- **From WP-2305 (2026-11-25): the joint call's names changed.** `MultiHistogramRefinement`
+  is `JointRefinement` (module `rietx.joint`), `n_histograms` is `n_patterns`, and the
+  per-pattern scope is `pattern.N.`. A caller's path or glob starting with `hist.` is
+  refused by `schemas.common.refuse_retired_scope`, called today from `JointRefinement.fit`,
+  `MultiParameterTable.set_vary` and `RefinementResult.parameter`. Each verb this WP adds
+  that takes a path (`tie`, `set_values`, `hold`, …) calls it too, or an old `hist.` path
+  given to it is the silent miss that function exists to stop.
+  *Done (2026-12-05, merging main into this PR):* `hold`, `unhold`, `tie` (target and
+  source), `tie_equal`, `untie` and `set_values` call it, and
+  `test_joint_verbs.py::test_a_verb_given_the_retired_hist_scope_refuses_naming_pattern`
+  goes red without the calls.
 
 ## Non-goals
 
@@ -69,7 +83,7 @@ goes red with the filter removed.
   TOPAS and GSAS-II sequential docs. Write the keep and decline list here, each decline
   with its reason. (§ The survey below.)
 - [x] `hold`/`unhold`, reported through `blocked_by_hold` as a single fit is.
-- [x] `tie`/`tie_equal`/`untie` across histograms, or a refusal naming `sharing=`. A
+- [x] `tie`/`tie_equal`/`untie` across patterns, or a refusal naming `declare=`. A
   source atom in each pattern works, as WO₃'s protocol needs.
 - [x] `add_variable` on a joint fit, or a refusal naming `variables=`.
 - [x] `set_values` by canonical path.
@@ -86,7 +100,7 @@ Sources: `docs/practice.md` (GSAS-II's sequential run, its Hold constraint, "Cop
 rerun from stored values, `load_save_locals`), and the WO₃ protocol of
 `docs/wp/1964-measure/wo3_formula.py`. No web source was read in this session.
 
-**Kept**, each built on `MultiHistogramRefinement`:
+**Kept**, each built on `JointRefinement`:
 
 - `hold`/`unhold`: GSAS-II's Hold constraint ("will not be varied, even if vary flag is
   set") and the calibrate-then-hold practice the 2026-11-03 ruling names.
@@ -110,7 +124,7 @@ rerun from stored values, `load_save_locals`), and the WO₃ protocol of
 - `remove_variable`: a variable lives in every pattern's table, which cannot drop a row
   without a rebuild; no task asks for it. The same limit makes `untie` refuse a formula
   tie (the follow-up issue covers both).
-- GSAS-II's "Copy flags" across histograms: a bare glob already reaches every pattern's
+- GSAS-II's "Copy flags" across patterns: a bare glob already reaches every pattern's
   row, so it is the default spelling here.
 
 ## Acceptance
@@ -132,15 +146,15 @@ rerun from stored values, `load_save_locals`), and the WO₃ protocol of
   after the first); `refit(result=)` leaves a value the caller set and held; it refuses a
   refined row with no place on the object; `user_variables` removed. Round 2 (fced1628a):
   `refit(result=)` refuses a result of another pattern count; `refit` restarts under the
-  fit's own `HistogramResult.weight` and `two_theta_limits`; `RIGID_BODY_PARTIAL_TURN`'s
+  fit's own `PatternResult.weight` and `two_theta_limits`; `RIGID_BODY_PARTIAL_TURN`'s
   joint remedy names `hold`, `tie_equal` and `tie`; `reference/joint.md` lost a stale
   `HOLD_BLOCKED_PLAN` row; the release fragment `1643.new.md` added. Round 3, Yue's two
   answers: (1) a held row the caller never set takes the saved value under
   `refit(result=)`; the value the caller set wins. `MultiParameterTable.set_values` records
   the rows it wrote in `user_set`, and the restart writes through `write_values(record=False)`
   so its own writes never count. Test `test_refit_writes_the_saved_value_into_a_row_held_but_never_set`.
-  (2) A scoped name of a row tied onto per-pattern sources (`SharingMap(per_histogram=[
-  "phases.0.cell.a"])` on cubic LaB6, where `parameters()` prints `hist.1.phases.0.cell.b`)
+  (2) A scoped name of a row tied onto per-pattern sources (`Declaration(per_pattern=[
+  "phases.0.cell.a"])` on cubic LaB6, where `parameters()` prints `pattern.1.phases.0.cell.b`)
   resolves through `row_path` in `places()` and `hold`, so `set_values` and `tie` give
   that row's own reasons instead of "one column every pattern shares", and `hold` holds
   pattern 1's row alone. `hold` of a literal that names no row raises. Tests
@@ -154,7 +168,7 @@ rerun from stored values, `load_save_locals`), and the WO₃ protocol of
 
 - **2026-11-20 (post-close, WP-2101's owed item)** — A coefficient the caller holds in a
   joint fit is no longer named by `VARIABLE_NOT_FREED`, as in a single fit; one nobody
-  freed or held still is. `multi._parametric_not_freed_diagnostics` reads
+  freed or held still is. `joint._parametric_not_freed_diagnostics` reads
   `MultiParameterTable.held_by` (new: each table's `held_by` over the row's places). When
   some of an equation's coefficients are held, the message counts over the rest. Test
   `test_a_held_coefficient_is_not_named_as_one_no_stage_freed`, red with the filter
@@ -170,15 +184,15 @@ rerun from stored values, `load_save_locals`), and the WO₃ protocol of
   on a caller's hold. Left for #1649: a joint profile interval, taking a formula tie or a
   variable back, and the mirrored WO₃ run.
 
-  *Done.* `MultiHistogramRefinement.hold`/`unhold`/`tie`/`tie_equal`/`untie`/`add_variable`/
+  *Done.* `JointRefinement.hold`/`unhold`/`tie`/`tie_equal`/`untie`/`add_variable`/
   `set_values`/`refit`, each a thin call onto `MultiParameterTable`, which holds the
   registers (`user_holds`, `user_ties`), the authority every stage reads.
   Rows are named as `parameters()` prints them. A bare tie target is tied in every pattern,
   each to its own source; a source in another pattern, a bare target onto one pattern's row,
-  and a shared target onto a per-pattern source are refused naming `sharing=`. A stage glob
+  and a shared target onto a per-pattern source are refused naming `declare=`. A stage glob
   reaching a row tied onto a variable frees the variable, as a parametric expression's are
   freed (`_parametric_reached`), unless it is declared `vary=False`. `_hold_diagnostics`
-  moved from ABSENT to FIT in `multi.py`'s placement table: a joint result now says
+  moved from ABSENT to FIT in `joint.py`'s placement table: a joint result now says
   `HOLD_BLOCKED_PLAN`. `parameters()` marks a caller's tie `user=True`. `refit` runs one
   stage, `"restart"`, through a private `_RestartPlan` whose stage compiles at the window
   fraction the answer's last stage ran at, with no closing stage. The WP-1964 inherited case
@@ -191,7 +205,7 @@ rerun from stored values, `load_save_locals`), and the WO₃ protocol of
   arm: `cell.a` set 50 esd off comes back within 3e-5 esd in 4 iterations. Form test on the
   five-pattern line: 5 patterns, 3 dof untied; 4 and 2 with pattern 4's background tied onto
   `vars.c0`. `tests/test_joint_verbs.py` is 19 tests, about 6.5 s serial. Related files
-  (multi_histogram, parametric_series, manual_api, multi_diagnostics, audit_table,
+  (multi_pattern, parametric_series, manual_api, multi_diagnostics, audit_table,
   parametric_expression, joint_report) 410 passed serially before the review fixes. On the
   workstation (venv rietx-py312, Linux): canary gs2103c 113 passed in 36 s on d60b979bc.
   Its fast suite was paused for memory beside other jobs and not re-admitted for 20 min, so
@@ -212,7 +226,7 @@ rerun from stored values, `load_save_locals`), and the WO₃ protocol of
 
   *Gotchas.* A joint fit's per-pattern tables are never rebuilt, so the registers stand in
   for `Refinement._ties` only as the list `untie`/`unhold` read; a formula or a variable
-  cannot be taken back (#1649). `tie_equal` with `hist.*.` raises a plain int-conversion
+  cannot be taken back (#1649). `tie_equal` with `pattern.*.` raises a plain int-conversion
   error rather than a worded refusal.
 
   Next: #1649's three items, the WO₃ decision first, since it sets what the milestone row

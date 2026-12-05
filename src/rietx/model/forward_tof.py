@@ -70,7 +70,8 @@ along the bank here, because λ is a property of the channel:
   grain; Sabine, Von Dreele & Jørgensen 1988), whose variable carries λ² and so runs as
   λ⁴-ish across the bank.  Also per reflection, through exactly the
   constant-wavelength :func:`~rietx.model.extinction.sabine_extinction` with an
-  array of wavelengths where a scalar used to go.
+  array of wavelengths where a scalar used to go, called with ``neutron=True``
+  (a flight-time bank is always neutron: |F|² in fm², no polarisation factor).
 
 Absorption is **computed from the composition and the declared radius, and is
 not a refinable parameter in this build**.  That is rietx's choice, not the
@@ -134,6 +135,7 @@ from .forward import (
     background_penalty_rows,
     compile_background,
     magnetic_wanted,
+    size_unit_refusal,
     window_fwhm_mult,
 )
 from .origin import CompiledOrigin, origin_residual
@@ -281,7 +283,7 @@ def sample_broadening_terms(ip: int, values: dict[str, float]) -> tuple:
     (:func:`~rietx.model.profiles.caglioti.apparent_size_from_d_size_coefficient`).
     A joint fit sharing one size column between a bank and a scan has to
     convert between the two units; that fit is not written yet, and
-    ``MultiHistogramRefinement`` refuses a bank by name.
+    ``JointRefinement`` refuses a bank by name.
 
     The Gaussian pair are **variances** in both arms' units and are handed on
     as variances: (K/L)² in Å⁻² and (Δd/d)², which is what
@@ -601,7 +603,7 @@ class CompiledTOFModel:
         nothing for ``background_absorption``/``extra_peak_absorption`` to
         exclude or include on this arm.  Present for the same reason
         :meth:`CompiledModel.peak_component_prefixes` is: callers shared
-        between both arms (``multi.py``, ``strategy.staged``) call it
+        between both arms (``joint.py``, ``strategy.staged``) call it
         unconditionally.
         """
         return frozenset()
@@ -889,6 +891,9 @@ class CompiledTOFModel:
                 # Sabine's (primary, within a grain) extinction, per reflection at **its own**
                 # wavelength — the constant-wavelength function unchanged, with
                 # an array of λ where a scalar per emission line used to go.
+                # ``neutron=True`` always: a flight-time bank is a neutron
+                # bank, so |F|² is in fm² and x takes the 0.01 prefactor with
+                # no polarisation factor, as ``tof_spectrum.sabine_x`` does.
                 # The λ dependence is real and steep: x carries (λ/V)², and the
                 # angular factor is the bank's, fixed, so E runs monotonically
                 # across the histogram in a way a single-wavelength scan never
@@ -898,7 +903,7 @@ class CompiledTOFModel:
                 intensity = intensity * sabine_extinction(
                     f2, self.wavelength_of(d), cell_volume(*cell),
                     self.two_theta_bank_deg,
-                    values[f"phases.{ip}.extinction"])
+                    values[f"phases.{ip}.extinction"], neutron=True)
         return [(pos, alpha, beta, sigma, gamma, intensity)]
 
     def _site_values(self, ip: int, values: dict[str, float], cell: tuple):
@@ -1185,6 +1190,14 @@ def compile_tof_model(structure: Structure, instrument: Instrument,
              f"yet; they are a later rung of the time-of-flight track "
              f"(yue-here/rietx issue #193). Rietveld refinement against a "
              f"structure is what this build does.")
+    pawley_phases = [ph.name for ph in structure.phases
+                     if ph.intensities != "structure"]
+    _require(not pawley_phases,
+             f"compile_tof_model(): phase(s) {pawley_phases} declare "
+             f"intensities other than 'structure' (Pawley or extracted), which "
+             f"a time-of-flight bank does not "
+             f"implement yet (yue-here/rietx issue #193). Set them back to "
+             f"'structure' to refine them from their atoms.")
 
     src = instrument.source
     geom = instrument.geometry
@@ -1227,6 +1240,12 @@ def compile_tof_model(structure: Structure, instrument: Instrument,
                  f"is a later rung of the time-of-flight track "
                  f"(yue-here/rietx issue #193); refusing rather than dropping "
                  f"it is the point.")
+        # A size stored in degrees is the constant-wavelength reading, and
+        # this arm reads the number as K/L: refused, naming the conversion
+        # (#1548's follow-up, ruled 2026-11-26; the mirror is compile_model's)
+        refusal = size_unit_refusal(phase, ip, bank=True,
+                                    caller="compile_tof_model()")
+        _require(refusal is None, refusal or "")
         # a phase with a moment asks the one dispatch authority, which refuses
         # a source it does not name rather than drawing the nuclear part alone
         magnetic_wanted(phase, src)
@@ -1415,7 +1434,13 @@ def compile_tof_model(structure: Structure, instrument: Instrument,
                  f"width at either limit, so there is no peak to compute. An "
                  f"all-zero ProfileTOF is what a declined GSAS PRCF block "
                  f"leaves behind — seed the coefficients before refining.")
-        _require(n == 0 or np.all(var >= 0.0),
+        # read on the solver's face, as γ(d) is below and for its reason: a
+        # stage the σ²(d) ≥ 0 rows held on zero
+        # (``optimize.least_squares.tof_sigma_sq_inequalities``, WP-2146)
+        # hands back a rounding either side of it
+        from ..optimize.lm import _ON_FACE
+        var_floor = -_ON_FACE * max(1.0, float(np.max(np.abs(var))) if n else 0.0)
+        _require(n == 0 or np.all(var >= var_floor),
                  f"compile_tof_model(): σ²(d) = sig0 + sig1·d² + sig2·d⁴ is "
                  f"negative somewhere in {d_lo:.4g}-{d_hi:.4g} Å "
                  f"(sig0={prof.sig0.value:g}, sig1={prof.sig1.value:g}, "
