@@ -304,7 +304,7 @@ At `0.0` exactly `lebail_cycles` plain cycles run.
 `StageResult.lebail_cycles_run` and `StageResult.lebail_settled` record what ran. A cut in the last stage warns `LEBAIL_CYCLES_AT_CAP`.
 `Stage.restraint_weight_scale` weights the restraints against the data for the stage ([How to restrain a bond length or an angle](../guides/restrain.md)).
 `Stage.window_slack_deg` replaces each window's default margin. `StageResult.window_refit_loss` marks a re-solve.
-The indexing Le Bail validation sets it, because it holds a candidate cell fixed and a wrong candidate displaces peaks by whole degrees.
+The indexing Pawley validation sets it, because it holds a candidate cell fixed and a wrong candidate displaces peaks by whole degrees.
 Leave it unset in ordinary plans.
 A Pawley stage whose answer is final also re-solves once when its peaks changed which reflections overlap. `StageResult.pawley_regrouped` counts the intensities that changed group.
 

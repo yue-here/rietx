@@ -4620,10 +4620,11 @@ class Refinement:
         the next stage would be honoured by everything except the solve
         already running.
 
-        A series declares its holds through the per-pattern ``constrain``
-        hook, the way it declares its ties: a hold lives on the
-        ``Refinement``, and ``refine_sequential`` builds one of those per
-        pattern (WP-1441).
+        A series or a joint fit holds a path on every pattern through
+        ``declare=rietx.Declaration(held=[...])`` (WP-2300).  A hold on some
+        patterns only goes in a series' per-pattern ``constrain`` hook, the
+        way its ties do: a hold lives on the ``Refinement``, and
+        ``refine_sequential`` builds one of those per pattern (WP-1441).
         """
         globs = [path_globs] if isinstance(path_globs, str) else list(path_globs)
         table = self._working_table()
@@ -4947,7 +4948,8 @@ class Refinement:
 
     def distortion_block_tests(self, data: PatternData, *, hold=None,
                                detectability_bar: float | None = None,
-                               detectability_probe: float | None = None):
+                               detectability_probe: float | None = None,
+                               reduced_to=None, reduced_retest: bool = True):
         """Refit with irrep blocks held at 0 and compare, for any blocks the caller names (WP-1419).
 
         For a child stated on mode amplitudes and fitted on ``data`` with its
@@ -4964,10 +4966,31 @@ class Refinement:
         χ²_m, both χ², and, when ``detectability_bar`` is given, A_det at that
         bar (no default: without it none is computed) and
         ``detectability_probe``, the amplitude in Å of its one predict per mode
-        (the caller's, required with a bar).  A restricted fit below
-        the full one restarts the full fit from there and tests every set
-        again; each restart is recorded.  No verdict is read and no warning
-        raised.  Opt-in because it refits (one refit per held set).
+        (the caller's, required with a bar).  Each row also carries the two
+        fits' statuses and last shifts, ``chi2_ordered`` (as
+        :class:`~rietx.report.FreedComparison` spells them), and
+        ``collinearity`` with ``collinearity_partners``, from the covariance of
+        the fit the row stands against.  Blocks of a touched phase that get no
+        row are listed in ``untested`` with the reason.
+
+        A restricted fit below the full one restarts the full fit from there
+        and tests every set again; each restart is recorded with the rows
+        measured before it (``tests_before``: never evidence about a block,
+        since they stand against a fit the restart proved short).
+
+        ``reduced_to`` names the blocks of one phase a reduced child keeps;
+        every other block ``hold=None`` would hold there is set to 0 and held,
+        the child is refitted, and the call runs on it.  By default
+        (``reduced_retest=True``) every single block whose final row reads
+        ΔBIC ≤ 0 and Λ p ≥ ``DISTORTION_REDUCED_RETEST_P`` is tested again in
+        the child reduced to the blocks reading above ``SOLVE_TIE_DELTA_BIC``
+        plus itself (``reduced_retests``; Kerman et al. 2012 § 3.5's inclusion
+        step).  It costs two refits per such block; ``reduced_retest=False``
+        skips it.  Thresholding the final rows on those two numbers to drop
+        blocks is the misuse the retest exists for: other blocks can carry a
+        real block's intensity.  No verdict is read and no warning raised.
+        Opt-in because it refits (one refit per held set, and the retests).
+        The whole record is :func:`rietx.report.distortion.distortion_block_tests`'s.
 
         Runs on a private copy: this refinement, its history and its result
         are left as they are, and a restarted full fit is returned on the
@@ -4977,7 +5000,8 @@ class Refinement:
 
         return distortion_block_tests(self, data, hold=hold,
                                       detectability_bar=detectability_bar,
-                                      detectability_probe=detectability_probe)
+                                      detectability_probe=detectability_probe,
+                                      reduced_to=reduced_to, reduced_retest=reduced_retest)
 
     def suggest(self, data: PatternData, *, top_n: int = 5,
                 include: "str | list[str]" = "*",
@@ -9965,6 +9989,54 @@ def _warn_each(messages: list[str]) -> None:
     """Warn each of ``messages`` at the caller of the public verb calling this."""
     for message in messages:
         warnings.warn(message, UserWarning, stacklevel=3)
+
+
+def _check_declaration(declare, known, instrument, where: str, *,
+                       targets=(), stacklevel: int = 3,
+                       variables_known: bool = False) -> set[str]:
+    """Check a :class:`~rietx.schemas.declaration.Declaration`'s globs against
+    a model's ``known`` paths, before any fit (WP-2300); return the held paths.
+
+    Rule 4's two refusals, as :meth:`Refinement.hold` makes them: an unknown
+    literal path raises, and a glob matching no parameter warns.  A named
+    variable (``vars.``) is left to the fit unless ``variables_known``, since
+    a series declares one in its ``constrain`` hook, after this check; the
+    joint call has every variable in ``known`` already, so it checks them too.
+    A path both held and named by
+    ``per_pattern`` or ``shared``, or held and a parametric ``targets`` entry,
+    is refused: a parameter is one kind (series rule 1), and the overlap
+    would otherwise settle silently.  ``where`` names the call.
+    """
+    def unchecked(glob: str) -> bool:
+        return not variables_known and is_variable_path(glob)
+
+    kinds = {"per_pattern": declare.per_pattern, "shared": declare.shared,
+             "held": declare.held}
+    for globs in kinds.values():
+        for glob in globs:
+            if (is_literal_path(glob) and glob not in known
+                    and not unchecked(glob)):
+                raise _unknown_path_error(glob, known, instrument)
+    for field, globs in kinds.items():
+        for message in _empty_match_findings(
+                f"Declaration.{field} named",
+                [g for g in globs if not unchecked(g)], known):
+            warnings.warn(f"{where}: {message}", UserWarning, stacklevel=stacklevel)
+    held = {p for p in known if any(fnmatch.fnmatchcase(p, g) for g in declare.held)}
+    for field in ("per_pattern", "shared"):
+        both = sorted(p for p in held
+                      if any(fnmatch.fnmatchcase(p, g) for g in kinds[field]))
+        if both:
+            raise ValueError(
+                f"{where}: {both[0]!r} is declared both held and {field}, and a "
+                "parameter is one kind; narrow the held glob, or take the "
+                f"path out of {field}")
+    if clash := sorted(held.intersection(targets)):
+        raise ValueError(
+            f"{where}: {clash[0]!r} is declared held and is a parametric "
+            "equation's target, and a parameter is one kind; take it out of "
+            "held, or drop the equation")
+    return held
 
 
 def _owner_words(owner: str) -> str:

@@ -38,7 +38,6 @@ import pytest
 import rietx as rx
 from rietx import joint
 from rietx.model.forward import PHASE_SUPPORT_SIGMA
-from rietx.params.multi import SharingMap
 from tests.test_phase_significance import A0, _assert_prior_holds, _draw, _lab6, _unfitted
 
 pytestmark = pytest.mark.xdist_group("joint-phase-significance")
@@ -46,7 +45,7 @@ pytestmark = pytest.mark.xdist_group("joint-phase-significance")
 OUT = Path(__file__).parent / "output"
 
 
-def _joint_fit(pattern, monkeypatch, *, sharing=None, plan="mccusker_default",
+def _joint_fit(pattern, monkeypatch, *, declare=None, plan="mccusker_default",
                events=None, start=_unfitted):
     """Two copies of ``pattern``, recording ``(screen, significance)`` per
     pattern at every stage answer, and the obs/calc/diff plot per pattern."""
@@ -63,7 +62,7 @@ def _joint_fit(pattern, monkeypatch, *, sharing=None, plan="mccusker_default",
     monkeypatch.setattr(joint, "_joint_answer_significance", spy)
     structure, ins = start()
     ref = rx.JointRefinement(structure, [ins, ins.model_copy(deep=True)],
-                                      sharing=sharing)
+                             declare=declare)
     result = ref.fit([pattern, pattern.model_copy(deep=True)], plan=plan,
                      events=None if events is None else events.append)
     OUT.mkdir(exist_ok=True)
@@ -79,10 +78,10 @@ def blank():
     return _draw(_lab6(A0, 0.0), np.random.default_rng(107))
 
 
-@pytest.mark.parametrize("sharing", [None, SharingMap(per_histogram=["phases.*"])],
-                         ids=["shared", "per_histogram"])
+@pytest.mark.parametrize("declare", [None, rx.Declaration(per_pattern=["phases.*"])],
+                         ids=["shared", "per_pattern"])
 def test_a_blank_pair_past_the_screen_is_judged_by_its_marginal_z(
-        blank, sharing, monkeypatch):
+        blank, declare, monkeypatch):
     """The screen passes at an answer the marginal does not, and the cell stays held.
 
     Shared, the cell is one column of the joint fit, held because neither
@@ -93,11 +92,11 @@ def test_a_blank_pair_past_the_screen_is_judged_by_its_marginal_z(
     # shift test's land under it, so the fixture keeps the old stop (WP-2317 R6)
     plan = dataclasses.replace(rx.RefinementPlan.mccusker_default(),
                                shift_over_esd_tol=None)
-    _, result, record = _joint_fit(blank, monkeypatch, sharing=sharing,
+    _, result, record = _joint_fit(blank, monkeypatch, declare=declare,
                                    plan=plan, events=events)
     assert any(s >= PHASE_SUPPORT_SIGMA > z for row in record for s, z in row), record
     assert all(z < PHASE_SUPPORT_SIGMA for row in record for _, z in row), record
-    cells = ({"phases.0.cell.a"} if sharing is None
+    cells = ({"phases.0.cell.a"} if declare is None
              else {"pattern.0.phases.0.cell.a", "pattern.1.phases.0.cell.a"})
     assert cells <= set(result.stages[-1].held)
     assert not any(cells & set(st.released) for st in result.stages)

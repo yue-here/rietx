@@ -36,7 +36,7 @@ evidence = result.evidence()
 row = evidence.candidates[0]
 assert [(c.name, c.kind) for c in row.caveats] == [
     ("not_validated", "capping"), ("geometric_ambiguity", "refuting")]
-assert row.validated is False and row.lebail_rwp is None
+assert row.validated is False and row.pawley_rwp is None
 ```
 
 | Field | Holds |
@@ -59,7 +59,7 @@ assert row.validated is False and row.lebail_rwp is None
 | `CandidateEvidence.n_indexed`, `CandidateEvidence.n_lines` | its coverage |
 | `CandidateEvidence.fom` | the panel members that ranked it, name to value |
 | `CandidateEvidence.validated` | whether a validation fit ran on this candidate, which `IndexingEvidence.validated` does not say |
-| `CandidateEvidence.lebail_status`, `CandidateEvidence.lebail_rwp` | that fit's status and Rwp; `None` when it did not run |
+| `CandidateEvidence.pawley_status`, `CandidateEvidence.pawley_rwp` | that fit's status and Rwp; `None` when it did not run |
 | `CandidateEvidence.predicted_but_absent`, `CandidateEvidence.unmatched_observed` | that fit's two counts; `None` when it did not run |
 | `CandidateEvidence.ambiguity_partners` | how many ambiguity partners it has |
 
@@ -69,16 +69,16 @@ That split lives in a package constant, `rietx.schemas.indexing.INDEX_REFUTING_C
 A reader told `predicted_but_absent` and `not_validated` in the same breath needs to know that the first argues against the cell while the second only says a question was never asked.
 A `geometric_ambiguity` caveat beside `CandidateEvidence.ambiguity_partners` of 0 means the ambiguity walk never reached the candidate ([The confidence gate](indexing.md#the-confidence-gate)).
 
-The windowed absent count has a density and an excess beside it on `CellCandidate.lebail`, reported and never gating.
-`LeBailValidation.n_lines_screened_in_window` is the lines inside the first twenty observed lines, and `LeBailValidation.predicted_but_absent_density_in_window` is the windowed count over them.
-`LeBailValidation.predicted_but_absent_excess_in_window` is that count above what the run's lowest density implies for this cell's window lines; it is 0 for the cleanest candidate and for a lone one.
-`LeBailValidation.predicted_but_absent_hkl` names the reflection behind each absent line, paired with `LeBailValidation.predicted_but_absent_two_theta` by index.
+The windowed absent count has a density and an excess beside it on `CellCandidate.pawley`, reported and never gating.
+`PawleyValidation.n_lines_screened_in_window` is the lines inside the first twenty observed lines, and `PawleyValidation.predicted_but_absent_density_in_window` is the windowed count over them.
+`PawleyValidation.predicted_but_absent_excess_in_window` is that count above what the run's lowest density implies for this cell's window lines; it is 0 for the cleanest candidate and for a lone one.
+`PawleyValidation.predicted_but_absent_hkl` names the reflection behind each absent line, paired with `PawleyValidation.predicted_but_absent_two_theta` by index.
 A line the screen merged carries its first member's hkl, and the list is `None` on a failed fit or a record written before it existed.
-A failed fit measured nothing, so its `LeBailValidation.predicted_but_absent`, `LeBailValidation.unmatched_observed` and both position lists are `None` too, and `CandidateEvidence` carries `None` for the two counts.
+A failed fit measured nothing, so its `PawleyValidation.predicted_but_absent`, `PawleyValidation.unmatched_observed` and both position lists are `None` too, and `CandidateEvidence` carries `None` for the two counts.
 A count of 0 and an empty list mean the check ran and found none.
-A record written before schema 0.63 carries 0 and an empty list on a failed fit, so read `LeBailValidation.status` first.
+A record written before schema 0.63 carries 0 and an empty list on a failed fit, so read `PawleyValidation.status` first.
 
-Read `CandidateEvidence.lebail_rwp` beside the two counts rather than scoring on it.
+Read `CandidateEvidence.pawley_rwp` beside the two counts rather than scoring on it.
 The three together let a reader notice a detector failing: on the magnetite pair recorded in the type's docstring, before indexing thresholds 1.12 the correct cell read `predicted_but_absent` 2 and its wrong rival 0, which is backwards, while Rwp read 0.25 against 0.79.
 A reader given all three could see that, and the gate, reading one number, could not.
 That argues for showing Rwp, never for ranking on it.
@@ -159,7 +159,7 @@ It returns a dict of figures, in drawing order:
 - `"candidates"`, when the result has any: up to `n` (default 5) ranked candidates as tick rows, matched in the window the search used;
 - `"validation"`: the validation-fit panel for `candidates[candidate]`.
 
-For the validation panel, pass `validation=` a pair from `rietx.indexing.validate_by_lebail` with `with_result=True` to draw a fit already in hand, or `data` and `instrument` to run that fit, or neither to draw the stored positions-only panel when the candidate carries one.
+For the validation panel, pass `validation=` a pair from `rietx.indexing.validate_by_pawley` with `with_result=True` to draw a fit already in hand, or `data` and `instrument` to run that fit, or neither to draw the stored positions-only panel when the candidate carries one.
 `path=` saves each figure as `{path}_{name}.png`, and `style="dark"` draws all three dark.
 A wrong cell that scores well usually looks wrong at once, which is why the picture is part of the answer.
 

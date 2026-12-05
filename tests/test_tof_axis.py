@@ -1308,7 +1308,7 @@ def _remaining_entries(tof_pattern, structure, instrument):
     at a function they never called.
     """
     from rietx.background import select_arpls_lambda, select_chebyshev_order
-    from rietx.indexing import detect_peaks, validate_by_lebail
+    from rietx.indexing import detect_peaks, validate_by_pawley
     from rietx.report.body_misfit import rigid_body_misfit
     from rietx.schemas.indexing import CellCandidate
 
@@ -1322,8 +1322,8 @@ def _remaining_entries(tof_pattern, structure, instrument):
         ("solve_magnetic()", lambda: rx.solve_magnetic(ref, tof_pattern)),
         ("fit_peaks()", lambda: rx.fit_peaks(tof_pattern, instrument, [1500.0])),
         ("detect_peaks()", lambda: detect_peaks(tof_pattern, instrument)),
-        ("validate_by_lebail()",
-         lambda: validate_by_lebail(candidate, tof_pattern, instrument)),
+        ("validate_by_pawley()",
+         lambda: validate_by_pawley(candidate, tof_pattern, instrument)),
         ("select_arpls_lambda()", lambda: select_arpls_lambda(tof_pattern)),
         ("select_chebyshev_order()", lambda: select_chebyshev_order(tof_pattern)),
         ("Refinement.check_rigid_bodies()",

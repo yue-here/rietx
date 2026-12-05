@@ -808,7 +808,7 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
             "in degrees 2θ to every phase's peaks as a function of the angle alone, "
             "such as a calibration curve in `two_theta`. Its unit is whatever makes "
             "the expression come out in degrees. In a joint fit it is per pattern "
-            "unless the sharing map shares it, like every instrument parameter. No "
+            "unless Declaration.shared names it, like every instrument parameter. No "
             "preset plan frees it, so a stage names `instrument.peak_equations.*` "
             "itself."
         ),
@@ -4460,7 +4460,7 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "and a strain-like one, such as a tan θ term, does not. The package "
             "converts its own size terms, but cannot tell which kind an equation "
             "holds. For a wavelength-dependent term, give each pattern its own "
-            "coefficient with SharingMap(per_histogram=[...]) and refit. Or write the "
+            "coefficient with Declaration(per_pattern=[...]) and refit. Or write the "
             "λ into the expression, as y*wavelength/cos(theta), and keep y shared. This "
             "warning skips an equation that reads wavelength. It then also skips a "
             "size term written in degrees in that equation, as + x/cos(theta)."

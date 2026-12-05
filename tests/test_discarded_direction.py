@@ -367,14 +367,14 @@ def test_the_lab6_width_triple_has_no_short_esd_in_a_joint_fit():
     eigenvalue lands on either side of the cut as rounding falls, so each
     parameter has no esd or one thousands of times its value, never a short
     one (measured 2026-11-20: W 2.5e-4 ± 1.56)."""
-    from rietx.params.multi import SharingMap
+    from rietx import Declaration
 
     structure, ins = perturbed_models()
     data = [synthesize(noise_seed=s) for s in (7, 8, 9)]
     mr = JointRefinement(
         structure, [ins.model_copy(deep=True) for _ in data],
-        sharing=SharingMap(shared=["instrument.profile.w"],
-                           per_histogram=["phases.*.gauss_*"]))
+        declare=Declaration(shared=["instrument.profile.w"],
+                            per_pattern=["phases.*.gauss_*"]))
     result = mr.fit(data, plan=_triple_plan())
     rows = {p.path: p for p in result.parameters}
     paths = ["instrument.profile.w",

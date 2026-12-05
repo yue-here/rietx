@@ -109,7 +109,7 @@ def test_one_specimen_needs_two_size_coefficients_and_one_strain_coefficient(siz
 def test_the_strain_conversion_has_no_wavelength_to_be_wrong_about():
     """The control, as a fact about the signature and then about the ratio.
 
-    ``SharingMap`` is right about strain and wrong about size, and the reason is
+    The default sharing is right about strain and wrong about size, and the reason is
     visible before any fit runs: the strain pair takes no wavelength argument at
     all, while the size pair cannot be called without one.  Then the same
     statement as a ratio — one specimen, two wavelengths, strain coefficients

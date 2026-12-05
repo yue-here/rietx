@@ -206,7 +206,7 @@ the counts in the reflection's own window, so a reflection the pattern does
 not show is assigned almost nothing, and nothing in the report reads the
 absence. Reading it takes a count of predicted positions carrying no intensity
 above the fitted background. An indexing run's validation reports that
-count, as `LeBailValidation.predicted_but_absent`
+count, as `PawleyValidation.predicted_but_absent`
 ([`INDEX_PREDICTED_BUT_ABSENT`](../reference/diagnostics-indexing.md#index_predicted_but_absent)).
 Texture can empty a reflection the same way, so either one shows up in the
 Rietveld fit that follows, where the intensity is computed from the structure.
@@ -269,7 +269,7 @@ project = rx.Project.create("unknown.rex", pattern="unknown.xye",
 That project has zero phases. Peak picking and indexing work over it, which is
 how you find the cell. Pick the peaks, index them and adopt a candidate, and the
 project becomes a Pawley one with a scaffold structure.
-[Tutorial notebook 03](tutorials/03_peaks_indexing_lebail.ipynb) walks that
+[Tutorial notebook 03](tutorials/03_peaks_indexing_pawley.ipynb) walks that
 loop, and [the indexing chapter](../theory/indexing.md) is its theory. Until the
 project has a phase, refining it raises `NoPhasesError` and the GUI's Run button
 is disabled. With no phase there is nothing but the background to fit, and a

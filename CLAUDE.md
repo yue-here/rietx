@@ -559,7 +559,7 @@ projects: `gui/CLAUDE.md`, loaded under `gui/`.
   and the status is a **projection**, its stage read off `stage_start.index` and never counted,
   since a released phase emits a second `stage_start` (WP-1301). **An internal trial passes
   `telemetry=False`**: a fit whose result the *package* discards is not a run (a suggestion's
-  verify stage, a rival fit, an extinction screen, a Le Bail validation), one whose result a
+  verify stage, a rival fit, an extinction screen, a Pawley validation), one whose result a
   *caller* reads is, so `viz/compare.py` records and `report/layer2.py` does not (WP-1544). The
   suite declines recording (`conftest`, `RIETX_TELEMETRY=0`), and `test_telemetry.py` owns the
   meta-test that a plain `fit()` under it writes nothing.

@@ -101,6 +101,7 @@ from .refine import (
     _carry_lebail,
     _cell_runaway_diagnostic,
     _cell_runaway_withheld,
+    _check_declaration,
     _column_separation,
     _constraint_diagnostics,
     _covariance_diagnostics,
@@ -180,6 +181,7 @@ from .schemas.common import (
     phase_modes,
     refuse_retired_scope,
 )
+from .schemas.declaration import Declaration
 from .schemas.instrument import Instrument
 from .schemas.parametric import (
     CoordinateTable,
@@ -540,7 +542,7 @@ def _joint_unsupported_phases(models, mtable,
     flat only where its phase is unseen in all of them: a phase invisible in
     one pattern and plain in another is seen by the joint fit that shares
     its cell, the reason ``_freeze_cell_windows_multi`` gives.  A cell made
-    per-pattern (``SharingMap.per_histogram``, the series and library case)
+    per-pattern (``Declaration.per_pattern``, the series and library case)
     lives in one pattern, so it is flat wherever its own pattern cannot see
     the phase.  Decided per phase, a two-pattern joint fit held nothing of a
     phase absent from one pattern and present in the other
@@ -773,7 +775,7 @@ def _joint_unmeasured_phases(models, mtable,
     every pattern's scale to one value (#1103 round 2; a polynomial link is
     left out, :func:`_constant_link_reach`; on a narrow scan beside a
     wide one, the narrow pattern left iron out under the tie and quoted it
-    under ``SharingMap.shared``).  The stage does not hold such a scale (the
+    under ``Declaration.shared``).  The stage does not hold such a scale (the
     hold needs every pattern out of range), so only the answer's recount
     can put it here, and that recount drops it.
     """
@@ -1055,7 +1057,7 @@ def _scale_b_probe_multi(models, mtable, phases: set[int] | None = None,
     fit's reading.  A joint column is the phase's displacement column only
     where it is one in **every** pattern it reaches (all, never any), and
     the same rule picks the phase's scale columns: a scale shared across
-    patterns (``SharingMap.shared``) is **one** column on every pattern
+    patterns (``Declaration.shared``) is **one** column on every pattern
     it reaches, never one per pattern.  Each pattern's rows carry its
     weight's √w_h, as the joint residual's do.  Returns the separations and,
     per phase, the joint column names a hold would take.
@@ -1494,19 +1496,84 @@ def _refuse_centroid_origin(structure: Structure) -> None:
                 "for a joint fit")
 
 
+#: A keyword the joint call took before v1.14, answered with what replaced it
+#: (WP-2300; "Rename, with refusal", the maintainer, 2026-11-23).
+_RETIRED_KEYWORDS: dict[str, str] = {
+    "sharing": ("replaced in v1.14 by declare=rx.Declaration(per_pattern=[...], "
+                "shared=[...]); SharingMap's per_histogram is per_pattern"),
+    "parametric": "moved in v1.14 into declare=rx.Declaration(parametric=[...])",
+}
+
+
+def _refuse_retired_keywords(where: str, retired: dict) -> None:
+    """Raise for a keyword the call does not take, naming its replacement.
+
+    The joint call's ``**retired`` catches every unknown keyword, so one this
+    does not know is refused as Python would refuse it, naming the keyword.
+    """
+    for name in retired:
+        if name in _RETIRED_KEYWORDS:
+            raise TypeError(f"{where} has no keyword {name!r}: {_RETIRED_KEYWORDS[name]}")
+    if retired:
+        name = next(iter(retired))
+        raise TypeError(f"{where} got an unexpected keyword argument {name!r}")
+
+
+def _joint_declaration(declare) -> Declaration:
+    """``declare`` as a :class:`Declaration`, the empty one when ``None``."""
+    if declare is None:
+        return Declaration()
+    if not isinstance(declare, Declaration):
+        raise TypeError(
+            f"declare takes a rietx.Declaration, not {type(declare).__name__}; "
+            "write declare=rx.Declaration(per_pattern=[...], shared=[...])")
+    return declare
+
+
+def _hold_declared(mtable: MultiParameterTable, declare: Declaration) -> None:
+    """Check ``declare``'s globs and hold its ``held`` paths in every pattern.
+
+    A hold is :class:`~rietx.params.vector.Entry`'s ``held`` mark, the one
+    :meth:`Refinement.hold <rietx.refine.Refinement.hold>` sets, so a plan's
+    glob cannot free the row and the stage records it on
+    ``StageResult.blocked_by_hold``.  Every pattern's copy is held, a shared
+    row's included, so the column never forms.  A rigid body's rows are
+    refused as the single fit refuses them, since holding some of a body's
+    atoms would be a partial hold.
+    """
+    known = {e.path for table in mtable.tables for e in table.entries}
+    targets = [d.target for d in declare.parametric if d.target is not None]
+    held = _check_declaration(declare, known, mtable.instruments[0],
+                              "refine_joint", targets=targets, stacklevel=5,
+                              variables_known=True)
+    if not held:
+        return
+    for table in mtable.tables:
+        if owned := sorted(set(table.body_rows()).intersection(held)):
+            raise ValueError(
+                f"refine_joint: cannot hold {owned[0]!r}, which a rigid body "
+                "places; hold the body's own origin, rotation and torsions")
+        table.set_held(sorted(held.intersection(e.path for e in table.entries)), True)
+    mtable._rebuild_columns()
+
+
 class JointRefinement:
     """Joint Rietveld refinement of a shared structure against several patterns.
 
-    ``instruments`` is one instrument per pattern; ``sharing`` (a
-    :class:`~rietx.params.multi.SharingMap`) overrides the default
-    instrument-vs-sample split.  After :meth:`fit`, :attr:`fitted_structures`
+    ``instruments`` is one instrument per pattern.  ``declare`` (a
+    :class:`~rietx.schemas.declaration.Declaration`, WP-2300) says, by glob,
+    which parameters each pattern refines on its own (``per_pattern``), which
+    are one value for every pattern (``shared``), which are held at the value
+    the models carry (``held``) and which an equation computes
+    (``parametric``).  Undeclared, an ``instrument.`` path or a ``.scale`` is
+    per pattern and everything else is shared.  After :meth:`fit`, :attr:`fitted_structures`
     and :attr:`fitted_instruments` hold the per-pattern refined models (their
     shared parameters are identical; scale, background, zero and resolution
     differ).
 
     ``structure`` may be a list, one per pattern (WP-1325): the same model
     with each pattern's own starting values, agreeing on every shared path
-    (:class:`~rietx.params.multi.MultiParameterTable`).  ``parametric``
+    (:class:`~rietx.params.multi.MultiParameterTable`).  ``declare.parametric``
     declares parameters as functions of each pattern's ``coordinates``
     (:class:`~rietx.schemas.parametric.ParametricEquation`,
     :class:`~rietx.schemas.parametric.CoordinateTable`); every refusal is
@@ -1527,13 +1594,15 @@ class JointRefinement:
 
     def __init__(self, structure: Structure | list[Structure],
                  instruments: list[Instrument], *,
-                 sharing: SharingMap | None = None,
+                 declare: Declaration | None = None,
                  coordinates: CoordinateTable | None = None,
-                 parametric: list[ParametricEquation] | None = None,
                  variables: dict[str, Parameter] | None = None,
-                 backend: str = "numpy", solver: str = DEFAULT_SOLVER):
+                 backend: str = "numpy", solver: str = DEFAULT_SOLVER,
+                 **retired):
         from .backend.api import check_backend
 
+        _refuse_retired_keywords("JointRefinement()", retired)
+        declare = _joint_declaration(declare)
         check_backend(backend)
         check_choice("solver", solver, SOLVERS)
         self._backend = backend
@@ -1561,10 +1630,13 @@ class JointRefinement:
             # does not carry.
             require_two_theta(None, f"JointRefinement(), instrument "
                                     f"{i} of {len(instruments)}", instrument=ins)
-        self.mtable = MultiParameterTable(structure, instruments, sharing=sharing,
-                                          parametric=parametric,
-                                          coordinates=coordinates,
-                                          variables=variables)
+        self.mtable = MultiParameterTable(
+            structure, instruments,
+            sharing=SharingMap(per_histogram=list(declare.per_pattern),
+                               shared=list(declare.shared)),
+            parametric=list(declare.parametric) or None,
+            coordinates=coordinates, variables=variables)
+        _hold_declared(self.mtable, declare)
         # Resolve each pattern's specimen absorption (capillary µR or
         # flat-plate µt) from composition, exactly as the single-pattern path
         # does.  Without this a user who set ``capillary_radius_mm`` or
@@ -3206,7 +3278,7 @@ def _refuse_joint_mode(mtable, mode: str) -> None:
         f"{mtable.n_patterns} single Pawley fits: each pattern's intensities "
         "are its own, and so is every other free parameter here. Fit each "
         "pattern with Refinement.fit(mode='pawley'), or share a parameter "
-        "(SharingMap(shared=...)) or declare a parametric equation")
+        "(declare=Declaration(shared=[...])) or declare a parametric equation")
 
 
 def _joint_mode_fixed(mtable, mode: str) -> list[str]:
@@ -3329,7 +3401,7 @@ def _specimen_once(mtable, models, check) -> list[GuardFinding]:
     Before WP-2028 ``_top_diagnostics`` asked pattern 0 alone, on the
     reason "every pattern's gives the same".  That held while the
     structure was one object.  Since WP-1325 a path can be per pattern
-    (``SharingMap.per_histogram``, a parametric target), and a bad value in
+    (``Declaration.per_pattern``, a parametric target), and a bad value in
     another pattern's copy fired nothing.  :func:`_stephens_once`'s shape:
     each pattern is asked, and a finding is kept once per path as the
     joint result spells it, so a shared path is one finding named bare and a
@@ -3388,7 +3460,7 @@ def _occupancy_once(mtable, per_values, per_esds) -> list[Diagnostic]:
     """``OCCUPANCY_ABOVE_ONE`` for the joint fit, asked of every pattern.
 
     :func:`_specimen_once`'s shape (WP-2028).  An occupancy can be per
-    pattern (``SharingMap.per_histogram``), and pattern 0's copy says
+    pattern (``Declaration.per_pattern``), and pattern 0's copy says
     nothing of pattern 1's.  A shared occupancy is one finding named bare,
     a per-pattern one a finding per pattern that holds a value above 1,
     named ``pattern.h.…`` with its own value and esd.
@@ -3495,7 +3567,7 @@ def _size_sharing_diagnostics(mtable) -> list[Diagnostic]:
                 "Read the size with rietx.model.profiles.caglioti."
                 "apparent_size_from_size_coefficient and each pattern's own "
                 "λ. To refine an independent size per pattern, use "
-                'SharingMap(per_histogram=["phases.*.lor_size", '
+                'Declaration(per_pattern=["phases.*.lor_size", '
                 '"phases.*.gauss_size"]).'),
         ))
     return out
@@ -3563,7 +3635,7 @@ def _peak_equation_sharing_diagnostics(mtable) -> list[Diagnostic]:
                 "scales with λ, and a strain-like one does not."),
             suggestion=(
                 "For a wavelength-dependent term, give each pattern its own "
-                "coefficient: SharingMap(per_histogram=["
+                "coefficient: Declaration(per_pattern=["
                 + ", ".join(f'"{prefix}.{n}"' for n in names) + "]). "
                 "A term that reads no λ, such as a strain's tan(theta), can "
                 "stay shared."),
@@ -4178,28 +4250,28 @@ def refine_joint(data: list[PatternData], structure: Structure | list[Structure]
                  instruments: list[Instrument], *,
                  plan: RefinementPlan | PlanSpec | str = "mccusker_default",
                  mode: str = "rietveld",
-                 sharing: SharingMap | None = None,
+                 declare: Declaration | None = None,
                  coordinates: CoordinateTable | None = None,
-                 parametric: list[ParametricEquation] | None = None,
                  variables: dict[str, Parameter] | None = None,
                  two_theta_limits=None,
                  weights: list[float] | None = None,
                  backend: str = "numpy", solver: str = DEFAULT_SOLVER,
                  events=None, cancel=None, telemetry=None,
-                 label: str | None = None, progress=None) -> RefinementResult:
+                 label: str | None = None, progress=None,
+                 **retired) -> RefinementResult:
     """One-shot joint refinement of ``structure`` against several ``data``/
     ``instruments`` pairs.  Functional wrapper over
     :class:`JointRefinement`; ``structure`` (one, or one per
-    pattern), ``coordinates`` and ``parametric`` are its constructor's
+    pattern), ``declare`` (WP-2300) and ``coordinates`` are its constructor's
     (WP-1325), as is ``variables``, the named quantities a
     ``basis="expression"`` equation refines (WP-1964), and ``mode``,
     ``events``, ``cancel``, ``telemetry``, ``label`` and ``progress`` its
     ``fit``'s."""
+    _refuse_retired_keywords("refine_joint()", retired)
     check_mode(mode)
-    ref = JointRefinement(structure, instruments, sharing=sharing,
-                                   coordinates=coordinates, parametric=parametric,
-                                   variables=variables,
-                                   backend=backend, solver=solver)
+    ref = JointRefinement(structure, instruments, declare=declare,
+                          coordinates=coordinates, variables=variables,
+                          backend=backend, solver=solver)
     return ref.fit(data, mode=mode, plan=plan, two_theta_limits=two_theta_limits,
                    weights=weights,
                    events=events, cancel=cancel, telemetry=telemetry, label=label,

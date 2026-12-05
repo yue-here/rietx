@@ -452,9 +452,9 @@ Opened 2026-11-16 by the maintainer ([record](milestones/series.md)), beside par
 
 ### Unscheduled
 
-Opened by evidence — an issue, an agent round, a measurement — and owned by no
-milestone yet. Grouped by what the evidence says; each WP file carries it in
-full, with the issues it closes.
+Opened by evidence (an issue, an agent round, a measurement) and owned by no
+milestone yet. Each WP file carries the evidence and the issues it closes.
+[The WPs](wp/README.md#unscheduled).
 
 #### Coming from another code
 

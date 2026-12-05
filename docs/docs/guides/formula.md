@@ -80,7 +80,7 @@ The esd comes from the formula's gradient in the variables and their covariance,
 ## A number per pattern
 
 A formula can also read a variable that takes its own value in each pattern, such as a temperature offset of each pattern from its nominal temperature.
-Name it in `SharingMap.per_histogram`, for example `rx.SharingMap(per_histogram=["vars.dT"])`.
+Name it in `Declaration.per_pattern`, for example `declare=rx.Declaration(per_pattern=["vars.dT"], parametric=equations)`.
 [Parametric refinement](../reference/parametric.md#formula-equations) gives the details and a worked declaration.
 
 The full script is `examples/guides/formula.py`.

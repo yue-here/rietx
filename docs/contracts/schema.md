@@ -909,6 +909,19 @@ Additive and defaulted to ``None``, the 0.25 → 0.26 rule, so a record
 written before reads "not recorded"; an older build refuses a record
 carrying the key.  ``validate_by_lebail`` writes it on both of its paths.
 
+Also in 0.63 (WP-1419, the numbers a block test rests on): ``DistortionBlockTest``
+gains ``status_restricted``, ``status_full`` and ``chi2_ordered`` (as
+``FreedComparison`` spells them), ``max_shift_over_esd_restricted`` and
+``max_shift_over_esd_full``, ``collinearity`` and ``collinearity_partners``;
+``DistortionRestart`` gains ``tests_before``, ``a_tau`` (a list of
+``DistortionAmplitudeChange``), ``jump``, ``status_after`` and
+``max_shift_over_esd_after``; ``DistortionBlockTests`` gains ``untested`` (a
+list of ``DistortionUntested``), ``reduced_retests`` (a list of
+``DistortionReducedRetest``), ``reduced_to`` and ``reduced_child``.  The
+statuses, ``chi2_ordered``, ``tests_before``, ``jump`` and ``status_after`` are
+required, so a record written before 0.63 does not load into a 0.63 build; the
+record is the answer to one call and is not stored in a project.
+
 Also in 0.63 (WP-1453, option 1, the maintainer's ruling of 2026-11-21 on
 PR #1594): ``SeriesResult.direction_costs``, a ``DirectionCost`` per pattern
 under ``direction="both"``: each chain's least-squares cost S_y, the signed
@@ -997,3 +1010,13 @@ the new names.  ``capabilities().features["multi_histogram"]`` is
 ``features["joint_refinement"]``.  The joint fit's ``fit_start`` and
 ``stage_start`` events carry ``patterns`` and ``pattern_index`` in their open
 ``data`` dict, so ``EVENT_SCHEMA_VERSION`` does not move.
+
+Also in 0.63 (WP-2062, Yue's ruling of 2026-12-04): the indexer's cell check is
+named for the Pawley fit it runs.  ``LeBailValidation`` is ``PawleyValidation``,
+``CellCandidate.lebail`` is ``pawley``, and ``CandidateEvidence.lebail_status``
+and ``lebail_rwp`` are ``pawley_status`` and ``pawley_rwp``.  A record written
+before still loads: a ``mode="before"`` validator on ``CellCandidate`` and
+``CandidateEvidence`` reads each old key under its new name, and an explicit
+new-name value wins, as in every renamed field's migration.  ``PawleyValidation.mode`` keeps its default ``"lebail"``,
+so a record from before 0.60 still reads as the Le Bail fit it was.  An older
+build refuses a record carrying a new key.
