@@ -25,7 +25,7 @@ The instrument's 2θ scale bends along a calibration curve about 60°, which mov
 phases.0.peak_equations.0.w0      0.1529 +/- 0.0055
 phases.0.peak_equations.0.w1      0.0593 +/- 0.0011
 phases.0.peak_equations.1.p       0.7039 +/- 0.0129
-instrument.peak_equations.0.sq    2.4389 +/- 0.0394
+instrument.peak_equations.0.sq    2.4388 +/- 0.0394
 instrument.peak_equations.0.ln   -1.4911 +/- 0.0150
 GoF 1.02
 ```
@@ -94,7 +94,7 @@ Across patterns at different wavelengths, the right value in degrees can differ.
 A size-like term, such as `x/cos(theta)`, scales with λ.
 A strain-like term, such as `w*tan(theta)`, does not.
 There are two ways to write a wavelength-dependent term.
-Give each pattern its own coefficient with `SharingMap(per_histogram=["phases.0.peak_equations.0.w"])`.
+Give each pattern its own coefficient with `declare=rx.Declaration(per_pattern=["phases.0.peak_equations.0.w"])`.
 Or write the λ into the expression, as `y*wavelength/cos(theta)`, and keep `y` shared.
 `y` is then in degrees per Å, one number for one crystallite size at every wavelength.
 TOPAS does the same two ways: a term per pattern, or `Lam` in the expression.

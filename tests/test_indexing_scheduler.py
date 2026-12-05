@@ -203,12 +203,12 @@ def test_quick_is_the_default_and_never_overrides_a_declared_ceiling(
     assert res.preset == "full"
     assert "total_budget_seconds" not in res.provenance.notes
 
-    with pytest.raises(ValueError, match="unknown search preset"):
+    with pytest.raises(ValueError, match="unknown preset .fastest.; preset takes"):
         index_pattern(peaks, preset="fastest")
 
 
 def test_the_search_stops_a_validation_reserve_early(cubic_peaks, monkeypatch):
-    """WP-1045: when whole-profile validation is going to run under a ceiling,
+    """WP-1045: when Pawley validation is going to run under a ceiling,
     the search's deadline ends ``VALIDATION_RESERVE_FRACTION`` early.
 
     Measured before the reserve existed: on three heavy qarr patterns the

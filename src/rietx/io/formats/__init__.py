@@ -50,6 +50,7 @@ from .brml import BRML, read_brml
 from .bruker_raw import BRUKER_RAW, read_bruker_raw
 from .chi import CHI, read_chi
 from .dif import DIF, read_dif
+from .fullprof_ins0 import FULLPROF_INS0, read_fullprof_ins0
 from .gsas import GSAS, GSASBank, gsas_banks, read_gsas
 from .hdf5 import HDF5, list_hdf5_scans, read_hdf5
 from .pdcif import PDCIF, read_pdcif
@@ -87,14 +88,18 @@ from .xy import XY, read_xy
 #: to build an abscissa at all, so a file matching them is a ``.udf`` or is
 #: nothing, and putting it below ``PDCIF``/``GSAS`` would only let a weaker
 #: sniff answer first.  ``PEAK_LIST`` sits beside ``DIF``, the refusal it
-#: copies; ``TOTAL_SCATTERING`` (issue #1240) beside both and directly above
-#: ``XY``, the one entry its files fell to, so it can shadow no reader;
-#: ``RAW_UNKNOWN`` sits below ``XY``, for the reason in the module docstring.
-PATTERN_FORMATS: tuple[PatternFormat, ...] = (BRUKER_RAW, PHILIPS_RD, HDF5, RASX,
-                                              BRML, RAS, UXD, XRDML, UDF, PDCIF,
-                                              GSAS, CHI, DIF, PEAK_LIST,
-                                              TOTAL_SCATTERING, XY,
-                                              RAW_UNKNOWN)
+#: copies; ``TOTAL_SCATTERING`` (issue #1240) beside both, above ``XY``, the
+#: one entry its files fell to, so it can shadow no reader.
+#: ``FULLPROF_INS0`` (issue #1834) sits directly above ``XY``: its sniff is the
+#: loosest of the readers' bar ``XY``'s own (a count line, then rows of
+#: numbers), so every stronger sniff answers first, and ``XY`` is the entry
+#: its files fell to.  ``RAW_UNKNOWN`` sits below ``XY``, for the reason in
+#: the module docstring.
+PATTERN_FORMATS: tuple[PatternFormat, ...] = (BRUKER_RAW, PHILIPS_RD, HDF5, RASX, BRML,
+                                              RAS, UXD, XRDML, UDF, PDCIF, GSAS,
+                                              CHI, DIF, PEAK_LIST,
+                                              TOTAL_SCATTERING, FULLPROF_INS0,
+                                              XY, RAW_UNKNOWN)
 
 __all__ = [
     "HEAD_BYTES",
@@ -121,6 +126,7 @@ __all__ = [
     "read_bruker_raw",
     "read_chi",
     "read_dif",
+    "read_fullprof_ins0",
     "read_gsas",
     "read_hdf5",
     "read_pdcif",

@@ -125,7 +125,7 @@ def test_at_bound_names_exactly_the_paths_bound_hit_names():
     out.mkdir(exist_ok=True)
     plot_result(result, path=str(out / "row_at_bound_capped_cell.png"))
     plot_result(result, path=str(out / "row_at_bound_capped_cell_lowangle.png"),
-                two_theta_range=(2.0, 8.0))
+                two_theta_limits=(2.0, 8.0))
 
 
 def test_a_result_built_without_a_guard_reports_none(lebail):
@@ -308,14 +308,14 @@ def test_a_result_without_esds_has_no_uncorrected_esd(lebail):
 
 
 def test_a_joint_fit_divides_by_the_factor_of_its_weighted_residual(monkeypatch):
-    """The joint writer (``MultiHistogramRefinement._parameters``), shared
-    and per-histogram rows alike.
+    """The joint writer (``JointRefinement._parameters``), shared
+    and per-pattern rows alike.
 
     Weighted 1:4, the joint solve's factor reads the weighted residual and
     ``Statistics.esd_inflation`` the unweighted one: 1.173 against 1.129
     (measured 2026-10-20), so this fixture separates the two divisors.
     """
-    from rietx import MultiHistogramRefinement
+    from rietx import JointRefinement
     from tests.test_multi_histogram import perturbed_inputs, synthesize
 
     patterns = [
@@ -327,12 +327,12 @@ def test_a_joint_fit_divides_by_the_factor_of_its_weighted_residual(monkeypatch)
 
     def joint():
         structure, instruments = perturbed_inputs()
-        return MultiHistogramRefinement(structure, instruments).fit(
+        return JointRefinement(structure, instruments).fit(
             patterns, plan="mccusker_default", weights=[1.0, 4.0])
 
     result = joint()
     assert result.status == "converged"
-    assert any(p.path.startswith("hist.") and p.stderr is not None
+    assert any(p.path.startswith("pattern.") and p.stderr is not None
                for p in result.parameters)
     _without_the_factor(monkeypatch)
     _assert_uncorrected_is_the_plain_esd(result, joint())

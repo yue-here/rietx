@@ -214,29 +214,34 @@ is a detector, not a range of one experiment.
 
 **A format stating no axis at all is a fourth case and emits nothing** (WP-1407,
 `.udf`, following `.xy`): the policy is for formats that *have* a field to
-classify, and a warning firing on every file of a format trains people to
-ignore it. The assumption goes in `sniff`, where a UI shows it, and rests on
-evidence (the real `.udf` files are all powder scans, `tests/data/README.md`).
+classify, and a warning on every file of a format trains people to ignore it.
+The assumption goes in `sniff`, where a UI shows it (`.udf` files are all
+powder scans, `tests/data/README.md`).
 
 The policy is `base.check_axis()` and the **classifying is not part of it**: the
-authority differs per format and is always the field that *means* the axis —
-`.chi`'s line-2 label, `.ras`'s `*MEAS_SCAN_AXIS_X`, `.uxd`'s `_DRIVE`,
-`.xrdml`'s `scan/@scanAxis`, `.raw`'s flagged drive record — and those are
-inputs of five different shapes. So each format classifies for itself and passes
-the verdict in; a sixth adds a vocabulary, never a row to a shared table. And
+authority differs per format and is always the field that *means* the axis
+(`.chi`'s line-2 label, `.ras`'s `*MEAS_SCAN_AXIS_X`, `.uxd`'s `_DRIVE`,
+`.xrdml`'s `scan/@scanAxis`, `.raw`'s flagged drive record). So each format
+classifies for itself and passes the verdict in; a sixth adds a vocabulary,
+never a row to a shared table. And
 where a format states the axis **twice**, both statements are asked and have to
 agree: `.raw`'s scanned drive is the record that is flagged *and* parked at the
 range's start angle, neither being trusted alone. One code for every format,
-because the operator's answer is identical in every case (WP-1047).
+because the operator's answer is the same in every case (WP-1047).
 
 **The range is checked once, for every format, on `read_pattern`'s
 post-dispatch hook** (WP-1332). Past 180° raises; at or below 0° reads and
 reports `PATTERN_X_AXIS_IMPLAUSIBLE`. The split is § What a reader may
 repair's: a contradiction raises, a report says so. It exists because the
 classifying above cannot see a *unit* (a centidegree axis that fell to `xy`).
-A new format inherits it and adds no range check of its own. It abstains on a
-flight-time axis, which violates the bound by construction and was declared
-rather than assumed.
+A new format inherits it. It abstains on a flight-time axis, which violates
+the bound by construction.
+
+## The intensity basis is never inferred
+
+`PatternData.intensity_basis` is set **only from a declaration** (bin-width
+header, raw-histogram form, y-axis unit), never from the values
+(`formats/gsas.py`).
 
 ## Metadata
 
@@ -248,8 +253,7 @@ preview never parses a file twice; `list_scans` is for the CLI and the scan
 picker, not the preview path.
 
 A file's own wavelength is **recorded, never used**: the anode presets are the
-authority on wavelengths, and the files' own values differ from them by a few
-ppm, far inside what acceptance allows (WP-1047).
+authority, and the files' values differ from them by a few ppm (WP-1047).
 
 The **series coordinate is metadata too, and it is a reader's to surface**
 (WP-1110 item 17): on an in-situ run it is the point of the experiment, so a
@@ -282,7 +286,8 @@ a convention, which is the one repair a reader may never make.
 | `dif_peaklist` | `.dif` **and** peak-list content | — | refused; matched on evidence not suffix, so a real profile misnamed `.dif` still reaches `xy` |
 | `peak_list` | the `.pks` (Stoe) or `.udi` (PANalytical) suffix, **unless** the file reads as a plain two-column profile | — | refused; matched on the *name*, because no sample of either format could be obtained — and the message says so rather than implying a content test. The negative gate keeps `.dif`'s escape |
 | `total_scattering` | an `#L` line labelling r against G/g or Q against S/F, or a PDFgetX2 (`History written` + `Get_XPDF` banner) or PDFgetX3 (`[DEFAULT]`, bare in 2.1.0 or behind `#` in 1.0, + `qmaxinst`/a version) header, **whatever the suffix**; with neither, the `.gr`/`.sq`/`.fq` suffix alone — directly above `xy`, the one entry these files fell to (#1240) | — | refused with `PATTERN_TOTAL_SCATTERING` at `error`, appended to `diagnostics=` and carried on `TotalScatteringRefused.diagnostic`: the one refusal with a code, so a caller branches on what the file *is*. PDFgetX2's `#L` line sits past the window, so its **banner** is the content evidence rather than a bounded escalation; and its lines end `\r\n`, which `$` under `re.M` does not match. A suffix-only match says so and offers the rename escape; an `#L` labelling I against Q is a diffraction pattern and not claimed. Reading these files is #192, fenced. No fixture in `test_readers_robust.py` (§ Adding a format, step 4): a refusal parses nothing, as for `dif_peaklist` and `peak_list` |
-| `xy` | text, not binary — **last of the readers** | third column when written | a NUL in the first 4 kB is refused by name unless behind a BOM (ASCII-range UTF-16LE is valid UTF-8 with NULs: `base.py`). **A row is data only at the file's most common column count** (a tie goes to the last row's), and the rest are dropped and reported by line (`PATTERN_ROWS_DROPPED`): a numeric header row was otherwise read as a point (#266), and a *minimum* count lets one short row strip σ from every row. **A line inside the data that is not a row of numbers is reported by line** under the same code (WP-1952): inside is between the first and last row at the file's column count, since a header above is ordinary and a footer below cannot be a lost point. It reads on where GSAS-II refuses, naming the line. `,` and `;` separate like whitespace (GSAS-II's importers read both), so `;` also opens a comment line, as in `.uxd`; a field opening `#` or `!` ends the row silently, since no number changes, while `'` and `/` open a comment only at line start, as inside a row they begin a quote or a path. **A comma inside a number is refused, never converted**, on one row: a whitespace- or `;`-separated field that is a number with its commas (`10,02`, `1,234`) is a decimal comma or a thousands separator and cannot be told apart, and a row without one only held a value that needed none (`10` beside `10,5`). A CSV row is one field or has a field ending in its comma, so it never matches. Quoted fields are refused by name. **A comment stating the x-axis unit is read** (Mantid's `' The X-axis unit is: Time-of-flight` → a TOF pattern; `dSpacing`, `MomentumTransfer`, `Wavelength`, `Energy` → refused by name; anything else stated → `PATTERN_X_AXIS_ASSUMED` quoting it). **A FullProf `XYDATA` heading is read, and its `INTER` multipliers applied** (`XYDATA_INTER_APPLIED`); `Interpol = 1` stays refused by name (`formats/xy.py`). **`axis=` is the caller's declaration** (`AxisKind`'s spellings, #1064), for a headerless bank that has nothing else to say what x is: recorded as `declared_axis`, never inferred, and a unit the file states that contradicts it is **refused quoting both**, never resolved by picking one; every other format states its own axis and drops the option |
+| `fullprof_ins0` | count line, then counts — **just above `xy`** | √y, none at y ≤ 0 | a line above the count line is header; **another value count is refused**: another layout gives one |
+| `xy` | text, not binary — **last of the readers** | third column when written | a NUL in the first 4 kB is refused by name unless behind a BOM (ASCII-range UTF-16LE is valid UTF-8 with NULs: `base.py`). **A row is data only at the file's most common column count** (a tie goes to the last row's), and the rest are dropped and reported by line (`PATTERN_ROWS_DROPPED`): a numeric header row was otherwise read as a point (#266), and a *minimum* count lets one short row strip σ from every row. **A line inside the data that is not a row of numbers is reported by line** under the same code (WP-1952): inside is between the first and last row at the file's column count, since a header above is ordinary and a footer below cannot be a lost point. `,` and `;` separate like whitespace, so `;` also opens a comment line, as in `.uxd`; a field opening `#` or `!` ends the row silently, since no number changes, while `'` and `/` open a comment only at line start, as inside a row they begin a quote or a path. **A comma inside a number is refused, never converted**, on one row: a whitespace- or `;`-separated field that is a number with its commas (`10,02`, `1,234`) is a decimal comma or a thousands separator and cannot be told apart, and a row without one only held a value that needed none (`10` beside `10,5`). A CSV row is one field or has a field ending in its comma, so it never matches. Quoted fields are refused by name. **A comment stating the x-axis unit is read** (Mantid's `' The X-axis unit is: Time-of-flight` → a TOF pattern; `dSpacing`, `MomentumTransfer`, `Wavelength`, `Energy` → refused by name; anything else stated → `PATTERN_X_AXIS_ASSUMED` quoting it). **A FullProf `XYDATA` heading is read, and its `INTER` multipliers applied** (`XYDATA_INTER_APPLIED`); `Interpol = 1` stays refused by name (`formats/xy.py`). **`axis=` is the caller's declaration** (`AxisKind`'s spellings, #1064), for a headerless bank that has nothing else to say what x is: recorded as `declared_axis`, never inferred, and a unit the file states that contradicts it is **refused quoting both**, never resolved by picking one; every other format states its own axis and drops the option |
 | `raw_unclaimed` | a binary `.raw` every reader above declined — **last of everything**, so it can shadow nothing | — | refused, **claiming nothing**: it names the six vendors who write `.raw`, says this build reads Bruker v2 (single-range)/v3/v4 and Philips PC-APD, and picks none. This is where a Stoe reader hangs if files ever arrive — the cheap ask is a few `.raw` files paired with the WinXPOW ASCII export of the *same* scans, which is an exact oracle |
 
 ## `recipe.py` — a whole refinement, and **not** a pattern format
@@ -300,26 +305,23 @@ it. Chapter: `docs/docs/reference/recipe.md`; measured convention table:
 - **A row the format states two ways is refused, not picked** — `Zero` is
   centidegrees in one upstream module and degrees in another, 100× apart. §
   What a reader may repair, one rank up: a contradiction is the caller's.
-- **Magnitude decides drop against refuse, and the refine flag does not.** A
-  value at the model's identity is dropped with a diagnostic even when flagged;
-  a non-zero one raises.
-- **Never adopt the other engine's project defaults, and never carry a quantity
-  normalised in its units** — the Chebyshev coefficients and the phase scale
-  are re-seeded, each saying so.
-- **A flag the model cannot honour as written is dropped at `warning`, naming
-  what it costs**: a half `LG_eta` puts at its off state stays fixed, so the
-  recipe's η stands and the fit is one parameter short (`RECIPE_FLAG_DROPPED`).
+- **Magnitude decides drop against refuse, not the refine flag.** A value at the
+  model's identity is dropped with a diagnostic even when flagged; non-zero raises.
+- **Never adopt the other engine's project defaults or a quantity normalised in
+  its units**: Chebyshev coefficients and phase scale are re-seeded, saying so.
+- **A flag the model cannot honour is dropped at `warning`, naming what it
+  costs**: a half `LG_eta` puts at its off state stays fixed, so the fit is one
+  parameter short (`RECIPE_FLAG_DROPPED`).
 
 ## Adding a format
 
 1. **Check the fixture licence per *file*, before writing the reader.** A repo
-LICENSE covers the repo's own work, not user-contributed instrument output, and
-a repo may have none at all. If a file cannot be vendored, that format's whole
+LICENSE covers the repo's own work, not user-contributed instrument output. If a file cannot be vendored, that format's whole
 test strategy changes — and what the real file established goes in
 `tests/data/README.md` regardless, since that is then the only place the design
 is checkable. 2. **Byte offsets, magic strings, tag names and element
-paths are specification facts** — merger, not expression — so they may be
-written down from any source, including one whose licence would bar a port.
+paths are specification facts** (merger, not expression): write them down from
+any source, even one whose licence would bar a port.
 Extract them into a table first, then write the parser **with the source file
 closed**. `ATTRIBUTION.md` § Format specifications records which source each
 came from. 3. One module, exporting a `PatternFormat`; add it to
@@ -418,6 +420,8 @@ same reason. Rules the pattern readers do not need:
   whose body lives in a library, and a file whose phases belong to different
   patterns — a *selection*, following `read_pattern`'s `scan=`:
   `to_structure(model, dataset=N)`, never concatenated; a TOF one refuses, #193.
+- **A TOPAS TOF bank is read by evaluating its laws, never its spelling**
+  (`projects/topas_tof.py`); a law rietx's lacks is refused.
 - **Where a file states its symmetry twice, the operators outrank the symbol —
   and where it states it once, the reader says so** (WP-1118, issue #101). A
   Hermann-Mauguin symbol is ambiguous for some of gemmi's settings, the `:1`/`:2`
@@ -455,12 +459,12 @@ axis over.
   field is a misread, not a tolerance. A record the manual does not list (`FPATH1`) is read at its observed layout, one token, else refused, like `BNKPAR`.
 - **One instrument per bank, returned as a dict** — several banks are what a
   TOF instrument *is*, so picking one is the silent-selection failure.
-- **Strict to the documented layout, refused by name otherwise**: set 1 the
-  default whatever its `PTYP`; `NCOF` exactly 12 / 15 / 21; a default PTYP
-  2/4/5 refused, a non-default set declined; a non-zero anisotropic term or
-  ITYP 1/2 fifth `ICOFF` pair refused. A LANSCE-shaped file (8-slot type-1
-  `PRCF`) is **refused** here and read only by `legacy/` below. A bank with no
-  `PRCF` reads with an all-zero `ProfileTOF`, which says so. `ICONS`' POLA,
+- **Strict to the documented layout, refused by name otherwise** (each in
+  the docstring). **Two one-reading repairs are recorded** (WP-2146): a lone
+  unnumbered `PRCF` set is set 1; zeros past a record's last field are read.
+  sig-2 needs σ²(d) > 0 over the `I ITYP` window. A LANSCE-shaped file
+  (8-slot type-1 `PRCF`) is **refused**, read only by `legacy/`. A bank with
+  no `PRCF`, or a default one of type 2/4/5, gets an all-zero `ProfileTOF`. `ICONS`' POLA,
   IPOLA, KRATIO pass blank **or zero**, FORTRAN's one reading (F77 §13.5.9).
 - **`.instprm` is one public reader on `Type`**: `read_gsas2_instprm` hands
   a file stating `Type: PNT` *by path* to `read_tof_instprm`, before

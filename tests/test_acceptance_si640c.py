@@ -1,6 +1,6 @@
 """Acceptance: a refined wavelength on 11-BM Si SRM 640c, against XND.
 
-The flagship validation of the single-histogram refinable wavelength (WP-1128
+The flagship validation of the single-pattern refinable wavelength (WP-1128
 made it admissible when the cell is held, WP-1134 gave it the
 ``WAVELENGTH_CALIBRATION`` record).  The specimen is **NIST SRM 640c silicon**,
 whose certified lattice parameter is the internal standard that licenses freeing
@@ -234,7 +234,7 @@ def _fit_with_model(*, limits, asymmetric, free_wavelength=True):
     ref = rx.Refinement(_structure(), _instrument(limits), history=False)
     if asymmetric:
         # S/L and H/L enter the FCJ aberration nearly symmetrically and are
-        # exactly degenerate on one histogram (ρ → −1); tie them equal, which is
+        # exactly degenerate on one pattern (ρ → −1); tie them equal, which is
         # standard practice and what keeps this fit identifiable.
         ref.tie_equal(["instrument.geometry.axial_sl",
                        "instrument.geometry.axial_hl"])
@@ -510,7 +510,7 @@ def test_the_fit_renders(full, symmetric, held):
     # the whole y-scale and no shape is readable — the first attempt at this
     # zoom showed one reflection and was useless for the purpose.
     zoom = OUT / "si640c_symmetric_lowangle.png"
-    plot_result(symmetric, path=str(zoom), two_theta_range=(11.5, 20.0))
+    plot_result(symmetric, path=str(zoom), two_theta_limits=(11.5, 20.0))
     written.append(zoom)
 
     assert all(p.exists() for p in written), (
@@ -1065,7 +1065,7 @@ def test_the_blank_arms_render(blank_held, blank_free):
         full_page = OUT / f"{name}.png"
         fit.result.plot(path=str(full_page))
         zoom = OUT / f"{name}_halo.png"
-        plot_result(fit.result, path=str(zoom), two_theta_range=(2.0, 7.0))
+        plot_result(fit.result, path=str(zoom), two_theta_limits=(2.0, 7.0))
         written += [full_page, zoom]
 
     assert all(p.exists() for p in written), (

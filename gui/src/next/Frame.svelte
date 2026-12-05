@@ -15,7 +15,7 @@
    * Later pieces fill the panes; this one owns where they are and how they
    * show and hide.
    */
-  import { onMount, untrack } from "svelte";
+  import { onMount, tick, untrack } from "svelte";
 
   import { ApiError, api } from "../api";
   import { py } from "../lib/py";
@@ -37,7 +37,9 @@
   import { FALLBACK_FWHM_DEG, type PreviewAnswer, type RangeContext } from "../lib/interactive";
   import { isShortcutTarget, type Command } from "../lib/palette";
   import { peakWindows, widestFwhm } from "../lib/peakwin";
+  import { followApplied, type Applied } from "../lib/report";
   import Splitter from "../panels/Splitter.svelte";
+  import { FRAME_MIN, FRAME_MIN_HEIGHT, frameStacks } from "../lib/resize";
   import { modifier, runWords, toggleTitle } from "../lib/statusbar";
   import { follow, type EngineEvent, type RunState } from "../lib/stream";
   import { applyTheme, readChoice, resolveTheme, type ThemeChoice } from "../lib/theme";
@@ -47,22 +49,24 @@
            type WorkflowId } from "../lib/workflows";
   import ActionBar from "./ActionBar.svelte";
   import Console from "./Console.svelte";
-  import { eventLine, makeLine, pushLine, sessionScript, sharedSay, stageScript, type Line,
+  import { eventLine, makeLine, pushLine, serverScript, sessionScript, sharedSay, stageScript, type Line,
            type LineKind } from "./console";
   import HelpBox from "./HelpBox.svelte";
   import Indexing from "./Indexing.svelte";
   import Series from "./Series.svelte";
   import SeriesMap from "./SeriesMap.svelte";
+  import SeriesStrip from "./SeriesStrip.svelte";
   import SeriesTrends from "./SeriesTrends.svelte";
   import type { Against, TrendsView } from "./seriestrends";
   import { arrowStep, type SeriesView } from "./seriespattern";
   import History from "./History.svelte";
   import { howComment, howWords } from "./howran";
-  import { GRAPH_HELP, HISTORY_HELP, MODEL_HELP, WORKFLOW_HELP } from "./helpbox";
+  import { GRAPH_HELP, HISTORY_HELP, MODEL_HELP, REPORT_HELP, WORKFLOW_HELP } from "./helpbox";
   import Keys from "./Keys.svelte";
   import Menu, { type MenuAt } from "./Menu.svelte";
   import Params from "./Params.svelte";
   import Plan from "./Plan.svelte";
+  import Report from "./Report.svelte";
   import Text from "./Text.svelte";
   import Pattern from "./Pattern.svelte";
   import { dropsFor, type StatusReadout } from "./readout";
@@ -176,6 +180,8 @@
   let showModel = $state(true);
   let showBottom = $state(false);
   let graphTab = $state<GraphTab>("pattern");
+  /** the graphs the series strip sits under (WP-2243 task 8) */
+  const SERIES_STRIP_TABS: readonly GraphTab[] = ["pattern", "trends", "map"];
   let modelTab = $state<ModelTab>("params");
   let bottomTab = $state<BottomTab>("console");
   /** The History tab (WP-2211): its view, a view choice kept for the session
@@ -203,6 +209,8 @@
   let indexingPanel: ReturnType<typeof Indexing> | undefined = $state();
   /** the series workflow's panel, which folds the run's events (WP-2243) */
   let seriesPanel: ReturnType<typeof Series> | undefined = $state();
+  /** the File menu, whose Export dialog Series' Save table… opens (WP-2243 task 12) */
+  let fileMenuRef: ReturnType<typeof FileMenu> | undefined = $state();
   /** what the Pattern graph draws while Series is up: the selected member
    *  (WP-2243 task 5), handed up by the panel */
   let seriesView = $state.raw<SeriesView | null>(null);
@@ -214,25 +222,55 @@
   /** what the Trends graph draws (WP-2243 task 6), and its view choices,
    *  kept here so a tab switch keeps them */
   let seriesTrends = $state.raw<TrendsView | null>(null);
-  let trendsAgainst = $state<Against>("x");
+  /** what the series graphs' axis reads, the coordinate or the pattern
+   *  number: one choice, written by the strip's axis menu and read by the
+   *  strip, Trends and the Map (WP-2243 Q11; its home settled in round 3) */
+  let seriesAgainst = $state<Against>("x");
+  /** the series strip's drawer and lead lane (WP-2243 task 8), kept here so
+   *  a project switch is the only thing that resets them */
+  let stripOpen = $state(false);
+  let stripLead = $state("x");
   let trendsHidden = $state<string[]>([]);
+  let trendsJoined = $state(false);
   /** the row the Map marks, handed up by the Series panel, which holds the
    *  one selection; a count the staged list moves, so the Map asks again
    *  (WP-2243 task 7) */
   let seriesMark = $state<number | null>(null);
   let seriesStamp = $state(0);
-  let frameAt = $state.raw<{ two_theta: number; seq: number } | null>(null);
+  /** the one 2θ zoom the Map and the series' Pattern graph share (WP-2243
+   *  task 7a), null showing it all; kept here, so a tab switch keeps it */
+  let seriesZoom = $state.raw<[number, number] | null>(null);
+  let frameAt = $state.raw<{ two_theta: number; seq: number; span?: number } | null>(null);
+  /** the Report tab's applied suggestion (WP-2247), held here as today's
+   *  `App.svelte` holds it: the tab unmounts when the bottom panel closes,
+   *  and the toast with its Undo must outlive that */
+  let applied = $state.raw<Applied | null>(null);
 
   /** The model panel's width and the bottom panel's height, session-local
    *  until a later piece keeps them with the project (inventory row 251). */
   const MODEL_DEFAULT = 785;
   const BOTTOM_DEFAULT = 200;
   let modelWidth = $state(MODEL_DEFAULT);
+  /** the width the model is drawn at, which a narrow window holds under
+   *  `modelWidth` so the graphs keep their tab strip (WP-2231); a drag starts
+   *  from it, so the grip follows the pointer at once */
+  let modelShown = $state(0);
   /** the person has sized the panel: a workflow's own width no longer opens it */
   let sized = false;
-  /** the workflow's opening width, leaving the graphs the splitter's `keep` */
+  /** the workflow's opening width, leaving the graphs their floor */
   const opening = (id: WorkflowId) =>
-    panelWidth(id, appEl?.clientWidth || Infinity, MODEL_DEFAULT, 360);
+    panelWidth(id, appEl?.clientWidth || Infinity, MODEL_DEFAULT, FRAME_MIN.graphs);
+  /** The window's width, and whether it has dropped to one column, the graphs
+   *  above the model (WP-2214 row 250; the maintainer, 2026-12-02). */
+  let windowWidth = $state(0);
+  const stacked = $derived(frameStacks(windowWidth));
+  /** The model's height while stacked, or `null` for half the frame. The grip
+   *  turns with the layout and keeps a size per arrangement, so a height chosen
+   *  in a narrow window leaves the width chosen in a wide one alone. A stored
+   *  height is drawn under the frame's height less the graphs' floor, since the
+   *  Console opening or the window shortening leaves no drag to clamp it. */
+  let modelHeight = $state<number | null>(null);
+  let modelShownHeight = $state(0);
   let bottomHeight = $state(BOTTOM_DEFAULT);
   let appEl: HTMLDivElement | undefined = $state();
   let mainEl: HTMLDivElement | undefined = $state();
@@ -346,6 +384,51 @@
       calls = calls.filter((l) => l !== line);
       throw error;
     }
+  }
+
+  /**
+   * The Report tab's Apply (WP-2247): the suggestion's stage, started by the
+   * report route under the call the route said it would run, as `startRun`
+   * writes a run's call before its request. The call's runnable form is the
+   * stage the route ran, which only its answer names.
+   */
+  async function applySuggestion(kind: string, paths: string[], text: string): Promise<any> {
+    // as `runStage`: a Refine still applying its edits has not started its
+    // run yet, so `busy` alone would let this stage race it to the route
+    if (refining || applying || busy || !project) return null;
+    const line = write({ ...makeLine("call", text, serverScript(text)), run: true });
+    try {
+      const payload = await api.applyAction(kind, paths);
+      run = payload;
+      const stage = payload?.applied?.stage;
+      if (stage) {
+        const ran = { ...line, script: stageScript(stage) };
+        lines = lines.map((l) => (l === line ? ran : l));
+        calls = calls.map((l) => (l === line ? ran : l));
+      }
+      return payload;
+    } catch (error) {
+      lines = lines.filter((l) => l !== line);
+      calls = calls.filter((l) => l !== line);
+      throw error;
+    }
+  }
+
+  // the applied toast follows the head and the run while the Report tab is
+  // unmounted too (`followApplied`)
+  $effect(() => {
+    const next = followApplied(applied, head, busy);
+    if (next !== applied) applied = next;
+  });
+
+  /** The Report's regions and peaks frame a 2θ window on the Pattern graph,
+   *  bringing the graph forward first: the request waits a tick so a graph
+   *  mounted by the switch takes it as new (`Pattern.svelte`, `framed`). */
+  async function frameWindow(lo: number, hi: number) {
+    if (!showGraphs) showGraphs = true;
+    graphTab = "pattern";
+    await tick();
+    frameAt = { two_theta: (lo + hi) / 2, span: hi - lo, seq: (frameAt?.seq ?? 0) + 1 };
   }
 
   /** The entry the lines written in this turn of the event loop share: one
@@ -481,6 +564,8 @@
     peaksPayload = null;
     selectedPeak = null;
     frameAt = null;
+    // another project's applied suggestion: its Undo names a node of that one
+    applied = null;
     // the Fit and Index steps hand these up from panels `opens` starts over
     candidateLines = null;
     fitGroups = { groups: [], focused: null, total: 0 };
@@ -500,6 +585,10 @@
     planEdited = false;
     textEdited = false;
     textWhy = "";
+    // another project's series is not this one's (`GuiSession` drops it)
+    seriesZoom = null;
+    stripOpen = false;
+    stripLead = "x";
     project = doc;
     opens += 1;
     result = fit;
@@ -829,6 +918,19 @@
     showBottom = !showBottom;
   }
 
+  /** The status bar's count of findings opens the Report tab, and closes the
+   *  panel when the tab is already up, as VS Code's problem count does with
+   *  its Problems panel (WP-2214 question 2). */
+  function toggleReport() {
+    if (!project) return;
+    if (showBottom && bottomTab === "report") {
+      showBottom = false;
+      return;
+    }
+    bottomTab = "report";
+    showBottom = true;
+  }
+
   async function stop() {
     if (!busy) return;
     try {
@@ -880,6 +982,8 @@
       key: `${mod}2`, disabled: !project || !showGraphs, run: toggleModel },
     { id: "console", label: showBottom ? "Hide the console" : "Show the console", echo: "",
       key: `${mod}J`, disabled: !project, run: toggleBottom },
+    { id: "report", label: showBottom && bottomTab === "report" ? "Hide the report" : "Show the report",
+      echo: "ref.report()", disabled: !project, run: toggleReport },
     { id: "stop", label: "Stop the run", echo: "token.cancel()", key: `${mod}.`,
       disabled: !busy, run: stop },
     { id: "refine", label: touched ? "Apply the edits and refine" : "Refine",
@@ -1036,12 +1140,16 @@
   });
 </script>
 
-<svelte:window onkeydown={keydown} onpagehide={pageHidden} />
+<svelte:window onkeydown={keydown} onpagehide={pageHidden} bind:innerWidth={windowWidth} />
 
-{#snippet sideIcon(side: "left" | "right" | "bottom", on: boolean)}
+<!-- stacked, the graphs' toggle draws the top half and the model's the bottom
+     strip, as the prototype's do (round 11) -->
+{#snippet sideIcon(side: "left" | "right" | "top" | "bottom", on: boolean)}
   <svg viewBox="0 0 16 16" aria-hidden="true">
     <rect x="1.5" y="2.5" width="13" height="11" rx="1.5" />
-    {#if side === "left"}
+    {#if side === "top"}
+      <rect class="fill" class:on x="2" y="3" width="12" height="5" /><path d="M1.5 8h13" />
+    {:else if side === "left"}
       <rect class="fill" class:on x="2" y="3" width="4.5" height="10" /><path d="M6.5 2.5v11" />
     {:else if side === "right"}
       <rect class="fill" class:on x="9.5" y="3" width="4.5" height="10" /><path d="M9.5 2.5v11" />
@@ -1055,13 +1163,13 @@
   <button class="ib" aria-pressed={showGraphs} disabled={!project || !showModel}
     onclick={toggleGraphs} aria-label={showGraphs ? "Hide the graphs" : "Show the graphs"}
     title="{showGraphs ? 'Hide' : 'Show'} the graphs&#10;{mod}1"
-    >{@render sideIcon("left", showGraphs)}</button>
+    >{@render sideIcon(stacked ? "top" : "left", showGraphs)}</button>
   <button class="mbtn wf" bind:this={wfButton} aria-haspopup="menu" aria-expanded={!!wfAt}
     disabled={!project} onclick={openWorkflows}>
     {workflow(wf).name}<svg class="chev" viewBox="0 0 16 16" aria-hidden="true"
       ><path d="M4.5 6.5 8 10l3.5-3.5" /></svg></button>
   <span class="proj">
-    <FileMenu {project} {busy} say={sayShared} script={() => sessionScript(calls, project?.path ?? "")}
+    <FileMenu bind:this={fileMenuRef} {project} {busy} hasResult={!!result} hasSeries={!!seriesTrends} say={sayShared} script={() => sessionScript(calls, project?.path ?? "")}
       onnew={() => (newOpen = true)} onopen={open}
       onproject={(doc) => (project = doc)} onclosed={closed} />
   </span>
@@ -1074,7 +1182,7 @@
   <button class="ib" aria-pressed={showModel} disabled={!project || !showGraphs}
     onclick={toggleModel} aria-label={showModel ? "Hide the model" : "Show the model"}
     title="{showModel ? 'Hide' : 'Show'} the model&#10;{mod}2"
-    >{@render sideIcon("right", showModel)}</button>
+    >{@render sideIcon(stacked ? "bottom" : "right", showModel)}</button>
 </header>
 
 <div class="main" bind:this={mainEl}>
@@ -1085,7 +1193,7 @@
       onnew={() => (newOpen = true)} onopen={open} onexample={openExample}
       onremove={removeRecent} />
   {:else}
-  <div class="app" bind:this={appEl}>
+  <div class="app" class:stacked bind:this={appEl}>
     {#if showGraphs}
       <section class="graphs" aria-label="Graphs">
         <div class="tabs" role="tablist" aria-label="Graphs">
@@ -1110,6 +1218,7 @@
               preview={seriesShown ? null : previewAnswer} previewError={seriesShown ? "" : previewError}
               oncurves={(c) => { if (!seriesShown) baseCurves = c; }}
               source={seriesShown?.source ?? null}
+              zoom={seriesZoom} onzoom={seriesShown ? (z) => (seriesZoom = z) : null}
               nav={seriesShown ? { ...seriesShown, onstep: (d: number) => seriesPanel?.move(d) } : null}
               compared={seriesShown ? null : compared} howText={howWords(result?.how, corpus)}
               peaksActive={wf === "index"} peaks={wf === "index" ? peaksPayload?.peaks ?? null : null}
@@ -1137,12 +1246,14 @@
               projectPath={project?.path ?? null} onreadout={(r) => (reading = r)} />
           {:else if graphTab === "trends" && wf === "series"}
             <SeriesTrends trends={seriesTrends} running={busy && run?.run?.kind === "series"}
-              {corpus} {theme} bind:against={trendsAgainst} bind:hidden={trendsHidden}
+              {corpus} {theme} against={seriesAgainst} bind:hidden={trendsHidden}
+              bind:joined={trendsJoined}
               onplot={(paths, on) => seriesPanel?.plot(paths, on)}
               onselect={(i) => seriesPanel?.select(i)} onstep={(d) => seriesPanel?.move(d)}
               onreadout={(r) => (reading = r)} />
           {:else if graphTab === "map" && wf === "series"}
-            <SeriesMap {theme} {busy} stamp={seriesStamp} selected={seriesMark}
+            <SeriesMap {theme} {busy} stamp={seriesStamp} selected={seriesMark} bind:zoom={seriesZoom}
+              against={seriesAgainst}
               onselect={(i) => seriesPanel?.select(i, "staged")}
               onreadout={(r) => (reading = r)} />
           {:else}
@@ -1150,18 +1261,42 @@
           {/if}
           {/key}
         </div>
+        {#if wf === "series" && seriesTrends && SERIES_STRIP_TABS.includes(graphTab)}
+          <!-- the strip under the series graphs (WP-2243 task 8, ruled B):
+               mounted across Pattern, Trends and Map, so its lane and drawer keep -->
+          <SeriesStrip trends={seriesTrends} bind:against={seriesAgainst} {corpus} {theme}
+            bind:open={stripOpen} bind:lead={stripLead}
+            onselect={(i) => seriesPanel?.select(i)}
+            onreadout={(r) => (reading = r)} />
+        {/if}
       </section>
     {/if}
     <!-- mounted while hidden, so hiding the model or choosing a workflow not
          built yet keeps the Parameters panel's pending edits (and the recovery
          copy the effect above writes from them) -->
       <section class="model" class:gone={!showModel} aria-label="Model"
-        style:flex={showGraphs ? `0 0 ${modelWidth}px` : "1 1 auto"}>
+        bind:offsetWidth={modelShown} bind:offsetHeight={modelShownHeight}
+        style:flex={!showGraphs ? "1 1 auto"
+          : stacked ? (modelHeight === null ? null
+            : `0 1 min(${modelHeight}px, calc(100% - ${FRAME_MIN_HEIGHT}px))`)
+          : `0 1 ${modelWidth}px`}>
         {#if showGraphs && project}
-          <Splitter size={modelWidth} grow="left" min={360} keep={360}
-            extent={() => appEl?.clientWidth ?? 0}
-            onsize={(size) => { modelWidth = size; sized = true; }}
-            onreset={() => { sized = false; modelWidth = opening(wf); }}
+          <!-- one grip, turned by the layout: along the model's left edge side
+               by side, along its top edge stacked, as today's page turns its
+               sash (WP-2123); each arrangement keeps its own size -->
+          <Splitter size={stacked ? modelShownHeight : modelShown || modelWidth}
+            grow={stacked ? "up" : "left"}
+            min={stacked ? FRAME_MIN_HEIGHT : FRAME_MIN.model}
+            keep={stacked ? FRAME_MIN_HEIGHT : FRAME_MIN.graphs}
+            extent={() => (stacked ? appEl?.clientHeight : appEl?.clientWidth) ?? 0}
+            onsize={(size) => {
+              if (stacked) modelHeight = size;
+              else { modelWidth = size; sized = true; }
+            }}
+            onreset={() => {
+              if (stacked) modelHeight = null;
+              else { sized = false; modelWidth = opening(wf); }
+            }}
             title="Drag to resize the panels; double-click resets them" />
         {/if}
         {#if wfSteps}
@@ -1227,7 +1362,9 @@
                 onstep={chooseStep} onrun={startRun} onstop={stop}
                 onview={(v) => (seriesView = v)} ontrends={(t) => (seriesTrends = t)}
                 ongraph={(g) => { if (graphTabs.some((t) => t.id === g)) graphTab = g; }}
-                onstaged={() => (seriesStamp += 1)} onmark={(m) => (seriesMark = m)} />
+                onstaged={() => (seriesStamp += 1)} onmark={(m) => (seriesMark = m)}
+                onrefine={() => chooseWorkflow("refine")}
+                onsavetable={() => fileMenuRef?.startExport("series_table")} />
             </div>
           {/key}
         {/if}
@@ -1277,12 +1414,12 @@
 
   {/if}
   {#if project && showBottom}
-    <section class="bottom" aria-label="Console and history" style:flex="0 0 {bottomHeight}px">
+    <section class="bottom" aria-label="Console, history and report" style:flex="0 0 {bottomHeight}px">
       <Splitter size={bottomHeight} grow="up" min={90} keep={240}
         extent={() => mainEl?.clientHeight ?? 0}
         onsize={(size) => (bottomHeight = size)} onreset={() => (bottomHeight = BOTTOM_DEFAULT)}
         title="Drag to resize the console; double-click resets it" />
-      <div class="tabs" role="tablist" aria-label="Console and history">
+      <div class="tabs" role="tablist" aria-label="Console, history and report">
         {#each BOTTOM_TABS as t (t.id)}
           <button class="tab" role="tab" aria-selected={bottomTab === t.id}
             onclick={() => (bottomTab = t.id)}>{t.label}{#if t.id === "history" && historyCount != null}<span
@@ -1298,6 +1435,10 @@
           </span>
           <HelpBox entry={HISTORY_HELP} {docsUrl} label="About the History tab" />
           </span>
+        {:else if bottomTab === "report"}
+          <span class="hright">
+          <HelpBox entry={REPORT_HELP} {docsUrl} label="About the Report tab" />
+          </span>
         {/if}
       </div>
       <div class="pane" class:gone={bottomTab !== "console"}>
@@ -1310,6 +1451,15 @@
           <History {head} {busy} {say} view={historyView} compared={compared?.id ?? null}
             oncount={(n) => (historyCount = n)} oncompare={(c) => (compared = c)}
             onrestore={(plan) => paramsPanel?.loadRestore(plan)} onmoved={structureMoved} />
+        {/key}
+      </div>
+      <div class="pane" class:gone={bottomTab !== "report"}>
+        <!-- keyed on the project, as History is: a head id names a node of
+             one project only -->
+        {#key opens}
+          <Report {head} {busy} {say} bind:applied shown={bottomTab === "report"}
+            chi2={result?.statistics?.chi2 ?? null} diagnostics={result?.diagnostics ?? []}
+            onapply={applySuggestion} onframe={frameWindow} onmoved={structureMoved} />
         {/key}
       </div>
     </section>
@@ -1334,8 +1484,11 @@
           class="k">{it.label}</span><span class="v" class:left={it.left}
           style:min-width="{it.slot}ch">{it.value}</span></span>
       {/each}
-    {:else}
-      {findingsText}
+    {:else if findingsText}
+      <button class="ib words findings" aria-pressed={showBottom && bottomTab === "report"}
+        onclick={toggleReport}
+        title={showBottom && bottomTab === "report" ? "Hide the report" : "Show the report"}
+        >{findingsText}</button>
     {/if}
   </span>
 </footer>
@@ -1414,9 +1567,14 @@
     display: flex;
   }
 
+  /* The graphs never get narrower than their tab strip's words and `?` box:
+     the model gives the width up first (its basis shrinks, below), so a
+     narrow window keeps every graph tab on the strip (WP-2231). The pane under
+     the strip adds nothing to that floor, since a plot's canvas is as wide as
+     it was last drawn. */
   .graphs {
     flex: 1 1 0;
-    min-width: 0;
+    min-width: min-content;
     display: flex;
     flex-direction: column;
     /* the page ground, as the prototype's columns: the plot is a panel-ground card on it */
@@ -1431,8 +1589,36 @@
     background: var(--bg);
   }
 
+  .graphs > .pane {
+    contain: inline-size;
+  }
+
   .graphs + .model {
     border-left: 1px solid var(--line);
+  }
+
+  /* One column below `frameThreshold()` (WP-2214 row 250): the graphs above
+     the model, the grip along the model's top edge, half and half until a
+     drag says otherwise, as the prototype and today's page stack. */
+  .app.stacked {
+    flex-direction: column;
+  }
+
+  .app.stacked > .graphs {
+    min-height: 0;
+  }
+
+  /* `min-height: 0`, since a column flex item's automatic minimum is its
+     content's height, which let today's page's panel column take the whole
+     window (WP-2123) */
+  .app.stacked > .model {
+    flex: 0 0 50%;
+    min-height: 0;
+  }
+
+  .app.stacked > .graphs + .model {
+    border-left: 0;
+    border-top: 1px solid var(--line);
   }
 
   .bottom {
