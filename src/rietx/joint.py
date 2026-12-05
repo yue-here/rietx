@@ -181,7 +181,7 @@ from .schemas.common import (
     phase_modes,
     refuse_retired_scope,
 )
-from .schemas.declaration import Declaration
+from .schemas.declaration import Declaration, _not_a_declaration
 from .schemas.instrument import Instrument
 from .schemas.parametric import (
     CoordinateTable,
@@ -1524,9 +1524,8 @@ def _joint_declaration(declare) -> Declaration:
     if declare is None:
         return Declaration()
     if not isinstance(declare, Declaration):
-        raise TypeError(
-            f"declare takes a rietx.Declaration, not {type(declare).__name__}; "
-            "write declare=rx.Declaration(per_pattern=[...], shared=[...])")
+        raise _not_a_declaration(declare,
+                                "rx.Declaration(per_pattern=[...], shared=[...])")
     return declare
 
 

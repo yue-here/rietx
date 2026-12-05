@@ -659,6 +659,61 @@ def test_a_declared_fixed_value_stays_fixed_on_every_rung(thermal_patterns):
                 two_theta_limits=(3.0, 10.0))
 
 
+def test_the_series_preset_holds_the_calibrated_instrument(thermal_patterns):
+    """The typical temperature series (WP-2301): ``series_sample_refine``
+    keeps a calibrated instrument where the calibration put it on every
+    pattern and every rung, the forced cold one included, and refines the
+    cell and the specimen's widths.  The instrument passed in is the one the
+    ramp was simulated with, so the cell must land on the injected ramp."""
+    from pathlib import Path
+
+    from rietx.viz.plots import plot_result
+
+    structure, instrument = _start_models()
+    instrument.zero_shift.value = TRUE_ZERO
+    instrument.profile.w.value = TRUE_W
+    calibrated = instrument.model_copy(deep=True)
+    runner = _ColdOnFrame(structure, instrument)
+    series = runner.fit(thermal_patterns[:4], plan="series_sample_refine")
+
+    assert [e.rung for e in series.entries] == ["cold", "warm", "cold", "warm"]
+    assert all(e.status == "converged" for e in series.entries)
+    for k, ins in enumerate(runner.fitted_instruments):
+        assert ins.zero_shift.value == calibrated.zero_shift.value, k
+        assert ins.profile.model_dump() == calibrated.profile.model_dump(), k
+        a = runner.fitted_structures[k].phases[0].cell.a.value
+        truth = A0 * (1.0 + RAMP * k)
+        assert abs(a - truth) / truth < 3e-6, k
+        refined = {p.path for p in runner.results_[k].parameters}
+        assert {"phases.0.lor_size", "phases.0.gauss_strain"} <= refined, k
+        assert not any(p.startswith("instrument.") and ".background." not in p
+                       for p in refined), k
+
+    out = Path(__file__).parent / "output"
+    out.mkdir(exist_ok=True)
+    plot_result(runner.results_[2], path=str(out / "sequential_series_preset_p2.png"))
+    plot_result(runner.results_[2],
+                path=str(out / "sequential_series_preset_p2_zoom.png"),
+                two_theta_limits=(3.0, 10.0))
+
+
+@pytest.mark.parametrize("call", ["sequential", "joint"])
+def test_the_preset_passed_as_a_declaration_names_plan(thermal_patterns, call):
+    """The likeliest misuse of the preset (WP-2301): series rule 4 says a
+    preset bundles declarations, so its name is handed to ``declare=``.
+    Both calls refuse before any fit and name the argument it belongs to."""
+    structure, instrument = _start_models()
+    # each call's own argument shape, so the refusal is the declaration's
+    # and not a side effect of a wrong instrument argument
+    if call == "sequential":
+        fit, instruments = rx.refine_sequential, instrument
+    else:
+        fit, instruments = rx.refine_joint, [instrument, instrument]
+    with pytest.raises(TypeError, match=r"plan='series_sample_refine'"):
+        fit(thermal_patterns[:2], structure, instruments,
+            declare="series_sample_refine")
+
+
 class _FailOnFrame(_ColdOnFrame):
     """Every rung of one pattern raises, so ``on_error`` decides its successor."""
 
