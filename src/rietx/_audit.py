@@ -4039,23 +4039,26 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.crystallography.representation.distortion._PROBE_AMPLITUDE", "constant", tier=1, value=0.05,
         evidence=("numerical scale, 50x _PROBE_SYMPREC, and not answer-invariant: the size of the "
                   "generic field each component's isotropy group and primary flag are read from with "
-                  "spglib.  Swept over 0.01-0.2 A against a tolerance of 1e-4-1e-2 A on the cubic "
+                  "spglib.  Swept over 0.01-0.2 A against a tolerance of 1e-4-1e-2 A, and over 0.5 A "
+                  "at tolerances of 1e-6, 1e-5, 1e-3 and 2e-3 A, on the cubic "
                   "perovskite's stated children at Gamma, R, X and M and LaMnO3 Pnma (44 children, 70 "
                   "components; the log is in PR #2010): every group and flag held "
                   "while the tolerance stayed at or below 5% of the amplitude, and an R-point S6 "
                   "component read I4/mmm (139) for Fmmm (69) from 6%.  At the shipped tolerance the "
                   "answer holds over 0.02-0.5 A, 2.5x below the value; one parent, untested beyond it.  "
                   "tests/test_distortion_candidates.py::test_the_mode_probe_tolerance_and_scale_decide_no_isotropy_group "
-                  "bounds it (0.02 and 0.5 A), "
+                  "bounds it at the shipped tolerance (0.02 and 0.5 A) on the cubic perovskite's "
+                  "stated children at Gamma, R, X and M only (not LaMnO3 Pnma), "
                   "tests/test_distortion_candidates.py::test_a_mode_probe_tolerance_near_its_scale_reads_a_supergroup "
                   "its positive arm (0.01 A)")),
     Row("rietx.crystallography.representation.distortion._PROBE_SYMPREC", "constant", tier=1, value=0.001,
         evidence=("numerical tolerance, and not answer-invariant: spglib's tolerance on the "
-                  "_PROBE_AMPLITUDE field.  On the same sweep (log in PR #2010) "
+                  "_PROBE_AMPLITUDE field.  On the same sweep (log in PR #2010, LaMnO3 Pnma included) "
                   "every group and primary flag held from 1e-6 to 2e-3 A at the shipped amplitude and "
                   "moved at 3e-3 (6% of it), 2x above the value; one parent, untested beyond it.  "
                   "tests/test_distortion_candidates.py::test_the_mode_probe_tolerance_and_scale_decide_no_isotropy_group "
-                  "bounds it (1e-6 and 2e-3), "
+                  "bounds it at the shipped amplitude (1e-6 and 2e-3) on the cubic perovskite's "
+                  "stated children at Gamma, R, X and M only (not LaMnO3 Pnma), "
                   "tests/test_distortion_candidates.py::test_a_mode_probe_tolerance_near_its_scale_reads_a_supergroup "
                   "its positive arm (3e-3)")),
     Row("rietx.crystallography.representation.distortion._RANK_TOL", "constant", value=1e-08),
