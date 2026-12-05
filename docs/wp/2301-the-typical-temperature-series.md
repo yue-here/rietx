@@ -1,8 +1,8 @@
 # WP-2301 — The typical temperature series: one route, a preset, and a Switching page
 
-Milestone: series · Status: ⬜
+Milestone: series · Status: 🔄 2026-12-05 — the name ruled; the preset, route, page and tests in progress
 Depends on: 2300 (the declaration a preset bundles)
-Priority: P3 2026-12-04 — a feature the series milestone was opened for (P2), down a rung: WP-2300's declaration is built (PR #2032); waits on the maintainer's naming of the preset
+Priority: P3 2026-12-04 — a feature the series milestone was opened for (P2), down a rung: WP-2300's declaration is built (PR #2032); the name was ruled 2026-12-05
 
 ## Goal
 
@@ -49,8 +49,10 @@ settled that no skill line states the width trap, since no outside source tests 
 (2026-11-21). So the preset frees the sample widths, and the evidence for that stays in
 WP-2081.
 
-**Open for the maintainer: the preset's name.** It is on the main user surface and the field
-has no standard term for it. A session does not pick it. What it bundles depends on WP-2300's
+**Ruled: the preset is named `series_sample_refine`** (the maintainer, 2026-12-05, item 2 of
+the shift brief of that day, answered verbatim "1. c 2. go 3. go 4. no. 5. go."; item 2,
+"go", accepted the name `series_sample_refine`). The name was his to give because it is on
+the main user surface and the field has no standard term for it. What it bundles depends on WP-2300's
 declaration (rule 4), and where it lives (a `PLAN_PRESETS` entry beside the nine, or a
 series-level bundle of declarations) follows from WP-2300's vocabulary ruling. Today's
 `lab_sample_refine` is the nearest preset. Its `PLAN_INFO` title says lab, and on a capillary
@@ -90,7 +92,7 @@ gui-overhaul).
 
 ## Tasks
 
-- [ ] The maintainer's name for the preset, recorded here with his words.
+- [x] The maintainer's name for the preset, recorded here with his words.
 - [ ] The preset, bundling WP-2300's declarations: the instrument's setup paths fixed, the
       scale, cell, background and sample widths per pattern. Its `help.py` entry and audit row.
 - [ ] One route: the guide `examples/guides/series.py` and the manual's `guides/series.md`
