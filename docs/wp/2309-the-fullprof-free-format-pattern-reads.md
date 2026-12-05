@@ -90,8 +90,10 @@ Both choose only which cause a refusal names. Every such file is refused either 
 - [x] The spec table: the manual's `Ins = 0` description against the two files.
       `tests/data/README.md` § FullProf `Ins = 0` pattern files, which also holds FullProf
       8.20's reading of 19 variants of one file.
-- [ ] `formats/fullprof_ins0.py` (or the name the table suggests), placed above `xy` with the
-      reason; `capabilities()` and `READER_OPTIONS` follow by their meta-tests.
+- [x] `formats/fullprof_ins0.py` (or the name the table suggests), placed above `xy` with the
+      reason; `capabilities()` and `READER_OPTIONS` follow by their meta-tests. Directly above
+      `xy`: its sniff is the loosest of the readers' bar `xy`'s, so every stronger one answers
+      first.
 - [x] (a) `xy` refuses a block of more than three numbers a row, naming the count and the line,
       where the first column passes 180° and the read fails (`xy._too_wide`).
 - [ ] (a′) A file of more than three numbers a row whose first three columns *do* read as a scan
@@ -100,8 +102,10 @@ Both choose only which cause a refusal names. Every such file is refused either 
       returns, so it stays out of #1933.
 - [x] (b) The NUL refusal names the offset and the line (`base.binary_note`, both terminal
       refusals: `identify_format` and `identify_project_format`).
-- [ ] (b′) Read on and report where the rest of the file is text, if the table supports it.
-      Left to the reader item: the spec table that decides it is not written yet.
+- [x] (b′) Read on and report where the rest of the file is text, if the table supports it.
+      The table supports it for this format alone: FullProf skips any header line, NULs and
+      all, so the `Ins = 0` reader reads the NUL-bearing deposit files and says nothing of a
+      header line, as of any comment. Every other format keeps (b)'s refusal.
 - [ ] Tests: `test_readers.py` cases for the format, (a) and (b); the fixture in
       `test_readers_robust.py`; `tests.reader_output` reviewed, since reader output changes.
 - [ ] Manual: the formats table in the readers reference page; `ATTRIBUTION.md` § Format
