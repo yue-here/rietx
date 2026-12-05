@@ -187,7 +187,7 @@ def test_a_dispersive_source_states_its_phase_convention():
     assert np.abs(maps.difference.grid).max() < 1e-9 * maps.observed.sigma
 
     cp = model.phases[0]
-    hkl = np.asarray(cp.reflections.hkl, dtype=np.int64)
+    hkl = np.asarray(cp.reflections.hkl, dtype=np.intp)
     hkl = np.concatenate([hkl, -hkl])  # I2₁3 has no inversion: both hands
     d = np.asarray(d_spacings(hkl, *maps.cell))
     site_args = model._site_values(0, values, maps.cell)
