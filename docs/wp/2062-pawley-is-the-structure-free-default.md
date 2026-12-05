@@ -629,6 +629,15 @@ ruling.
   else at the call (WP-2302), and records the mode it ran in `.mode`. `index_pattern` gains
   no argument, since a new top-level argument name would be Yue's call. Settled by Claude
   under the ruling's text, 2026-12-04.
+- **Ruled 2026-12-05 (Yue), on the shift brief's item 3**, verbatim: "go". His whole reply
+  to the five-item brief was "1. c 2. go 3. go 4. no. 5. go." Item 3 was the follow-up to
+  PR #2030. The indexer's cell check is labelled "Pawley validation" wherever "Whole-profile
+  validation" named it, and tutorial 03's old address in the new tree redirects to its new
+  one. This reverses two calls the 11th session settled: number 1 (the label stays) and
+  number 4 (no redirect inside the new tree).
+- **Ruled 2026-12-05 (Yue), on the shift brief's item 4**, verbatim: "no". `index_pattern`
+  gets no Le Bail option: declined by Yue 2026-12-05. `validate_by_pawley(mode="lebail")`
+  still accepts Le Bail under the 2026-12-04 ruling above.
 
 ## Tasks
 
