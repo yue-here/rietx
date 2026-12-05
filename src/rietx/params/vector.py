@@ -77,13 +77,19 @@ from ..schemas.instrument import (
     Instrument,
     ProfileTOF,
 )
-from ..schemas.structure import MOMENT_COMPONENTS, Structure, _parent_records_disagree
+from ..schemas.structure import (
+    BANK_SIZE_UNITS,
+    MOMENT_COMPONENTS,
+    SCAN_SIZE_UNITS,
+    Structure,
+    _parent_records_disagree,
+)
 from .derived import DerivedBlock
 
 #: Dot-path suffix of a source line's wavelength row.  One authority for the
 #: spelling, since three places test for it: the collector, the freedom check
 #: below and the ``WAVELENGTH_CALIBRATION`` diagnostic in ``refine.py`` (shared
-#: with the joint path in ``multi.py``).
+#: with the joint path in ``joint.py``).
 WAVELENGTH_SUFFIX = ".wavelength"
 
 #: The largest esd whose square is still a double (≈ 1.3e+154).  Past it a
@@ -160,28 +166,28 @@ def _cell_length_phase(path: str) -> str | None:
 
 def wavelength_pins(wavelength_held: list[bool],
                     cells: list[Mapping[object, str | None]]) -> list[str | None]:
-    """Per histogram, what pins its d scale — the wavelength fence's one rule.
+    """Per pattern, what pins its d scale — the wavelength fence's one rule.
 
-    A powder pattern measures d = λ/(2 sin θ), so scaling a histogram's λ and
-    every cell length that histogram sees by one factor leaves every computed
+    A powder pattern measures d = λ/(2 sin θ), so scaling a pattern's λ and
+    every cell length that pattern sees by one factor leaves every computed
     position unchanged.  That direction is broken by anything in it that
     cannot move: a **held wavelength**, or the **held cell of a phase in the
-    histogram** — a certified standard in the mixture, which is how a
+    pattern** — a certified standard in the mixture, which is how a
     wavelength is calibrated (WP-2148, issue #1550).  A free cell carries the
-    scale from one histogram to every other that shares it, so the rule is
-    connectivity: a histogram's scale is pinned when the set it is linked to,
+    scale from one pattern to every other that shares it, so the rule is
+    connectivity: a pattern's scale is pinned when the set it is linked to,
     through the free cells of its phases, contains a pin.
 
-    ``wavelength_held[h]`` says histogram *h* has a held wavelength.
-    ``cells[h]`` maps a key per phase in histogram *h* (the same key wherever
+    ``wavelength_held[h]`` says pattern *h* has a held wavelength.
+    ``cells[h]`` maps a key per phase in pattern *h* (the same key wherever
     the cell is shared, so a shared cell is one node) to a length path of
     that phase's cell when the cell is held, or ``None`` when it moves.  The
-    answer per histogram is the path of one pin its set reaches — a held cell
-    length, else ``"hist.{k}"`` for a held wavelength of histogram *k* — or
+    answer per pattern is the path of one pin its set reaches — a held cell
+    length, else ``"pattern.{k}"`` for a held wavelength of pattern *k* — or
     ``None`` where nothing pins it, which is the flat direction.
 
-    One histogram is the case ``ParameterTable`` asks; N sharing one free cell
-    with one λ held is the "N − 1 free" count this replaces; a per-histogram
+    One pattern is the case ``ParameterTable`` asks; N sharing one free cell
+    with one λ held is the "N − 1 free" count this replaces; a per-pattern
     free cell is a set of its own, refused unless its own phases pin it.  The
     time-of-flight twin (a bank's DIFC in λ's place) is the same graph, which
     is why the rule is written over keys rather than over the two tables.
@@ -200,7 +206,7 @@ def wavelength_pins(wavelength_held: list[bool],
         node = ("hist", h)
         find(node)
         if held:
-            pin.setdefault(node, f"hist.{h}")
+            pin.setdefault(node, f"pattern.{h}")
         for key, held_path in phases.items():
             cell = ("cell", key)
             if held_path is not None:
@@ -211,8 +217,8 @@ def wavelength_pins(wavelength_held: list[bool],
     by_root: dict[object, str] = {}
     # a held cell is named before a held wavelength: it is the standard the
     # calibration is taken against, and the more specific answer
-    def is_wavelength_pin(what: str) -> bool:     # "hist.{k}", never a scoped cell
-        return what.startswith("hist.") and what.count(".") == 1
+    def is_wavelength_pin(what: str) -> bool:     # "pattern.{k}", never a scoped cell
+        return what.startswith("pattern.") and what.count(".") == 1
 
     for node, what in sorted(pin.items(), key=lambda kv: is_wavelength_pin(kv[1])):
         by_root.setdefault(find(node), what)
@@ -220,28 +226,42 @@ def wavelength_pins(wavelength_held: list[bool],
 
 
 def check_wavelength_freedom(unpinned: list[str], n_wavelengths: int,
-                             n_histograms: int, *,
+                             n_patterns: int, *,
                              cell_shared: bool = True) -> None:
     """Refuse the free wavelengths whose d scale nothing pins.  Three wordings.
 
     ``unpinned`` are the free wavelength paths :func:`wavelength_pins` left
     without a pin, spelled as the caller's own surface spells them;
     ``n_wavelengths`` is how many wavelength rows the whole problem has and
-    ``n_histograms`` how many patterns it stacks.  Which of them is refused is
+    ``n_patterns`` how many patterns it stacks.  Which of them is refused is
     the pin rule's answer; this function only says why, in the case's words.
 
     A powder pattern measures d = λ/(2 sin θ), which fixes only the *product*
-    λ·(1/d) — so for **one** histogram a free λ beside a free cell is a flat
+    λ·(1/d) — so for **one** pattern a free λ beside a free cell is a flat
     direction, exactly, unless a phase with a held cell is in the pattern.
-    Across **N** histograms of one specimen sharing one cell the degeneracy
+    Across **N** patterns of one specimen sharing one cell the degeneracy
     breaks: holding one λ pins the cell's scale, and the remaining N − 1 are
     then over-determined by that shared cell and genuinely measurable.  Holding
     *all* of them instead forces every monochromator's calibration error into
     the shared cell; freeing all of them restores the flat direction, unless a
     held standard's cell pins it (WP-2148).
 
+    **The shared cell is the whole mechanism, so it is part of the rule**:
+
+        a free wavelength requires its pattern's cell to be *shared* with at
+        least one pattern whose wavelength is held.
+
+    "Exactly one held, at most N − 1 free" is that statement's special case
+    when every pattern shares one cell, which is the default
+    (a joint call's :class:`~rietx.schemas.declaration.Declaration` shares
+    everything that is not ``instrument.*`` or ``*.scale``).  Un-share the cell — a legitimate thing to
+    want, when two patterns are two preparations — and the degeneracy of a
+    single-pattern fit is back inside the joint one, per pattern, which is
+    why ``cell_shared=False`` refuses every free λ rather than letting the fit
+    wander.
+
     **Which one to hold is not arbitrary**: hold the wavelength of the
-    histogram that determines the cell.  On a synchrotron-plus-neutron pair
+    pattern that determines the cell.  On a synchrotron-plus-neutron pair
     that is the synchrotron — its wavelength calibration is the better known
     *and* its angular resolution makes its cell the better determined — and the
     neutron wavelengths then refine against a cell the X-ray data has pinned,
@@ -259,8 +279,8 @@ def check_wavelength_freedom(unpinned: list[str], n_wavelengths: int,
     :class:`~rietx.params.multi.MultiParameterTable` (which sees all of them).
     That is why this is a function and not a validator on ``EmissionLine``.
 
-    ``cell_shared`` picks the wording only: with a per-histogram cell no other
-    histogram's held λ can reach this one, which is the remedy to name.
+    ``cell_shared`` picks the wording only: with a per-pattern cell no other
+    pattern's held λ can reach this one, which is the remedy to name.
 
     **Scope: constant-wavelength only.**  The same rule generalises verbatim to
     a time-of-flight multi-bank fit, a bank's DIFC in λ's place; nothing here
@@ -268,32 +288,32 @@ def check_wavelength_freedom(unpinned: list[str], n_wavelengths: int,
     """
     if not unpinned:
         return
-    if n_histograms < 2:
+    if n_patterns < 2:
         raise ValueError(
-            f"{unpinned[0]} cannot vary in a single-histogram fit with no "
+            f"{unpinned[0]} cannot vary in a single-pattern fit with no "
             "phase's cell held: d = λ/(2 sin θ) fixes only the product, so a "
             "free wavelength beside free cells is an exactly flat direction.  "
             "Hold the cell of a standard in the pattern (how a wavelength is "
-            "calibrated), or fit several histograms of one specimen sharing "
-            "one cell (rietx.refine_multi), where one wavelength is held and "
+            "calibrated), or fit several patterns of one specimen sharing "
+            "one cell (rietx.refine_joint), where one wavelength is held and "
             "the rest are free")
     if not cell_shared:
         raise ValueError(
-            f"{unpinned[0]} cannot vary while the cell is per-histogram and "
-            "no phase in its histogram has a held cell: λ is measurable only "
-            "against a cell something has pinned, and a histogram with its own "
-            "free cell is back in the single-histogram degeneracy — inside a "
-            "joint fit, where it looks solved.  Share the cell (SharingMap's "
-            "default does), hold a standard's cell, or hold every wavelength")
+            f"{unpinned[0]} cannot vary while the cell is per-pattern and "
+            "no phase in its pattern has a held cell: λ is measurable only "
+            "against a cell something has pinned, and a pattern with its own "
+            "free cell is back in the single-pattern degeneracy — inside a "
+            "joint fit, where it looks solved.  Share the cell (the default "
+            "does), hold a standard's cell, or hold every wavelength")
     raise ValueError(
         f"{len(unpinned)} of {n_wavelengths} wavelengths are free; hold one.  "
         "Or hold the cell of a standard in the mixture.  Across "
-        f"{n_histograms} "
-        "histograms of one specimen the shared cell makes N − 1 wavelengths "
+        f"{n_patterns} "
+        "patterns of one specimen the shared cell makes N − 1 wavelengths "
         "measurable, but only because something held pins the cell's scale — "
         "free every wavelength beside every cell and the flat direction of a "
-        f"single-histogram fit is back.  Hold {sorted(unpinned)[0]} (the "
-        "convention is to hold the best-calibrated histogram's) and leave the "
+        f"single-pattern fit is back.  Hold {sorted(unpinned)[0]} (the "
+        "convention is to hold the best-calibrated pattern's) and leave the "
         "others free")
 
 
@@ -371,7 +391,7 @@ def incident_spectrum_parameters(spectrum) -> list[tuple[str, Parameter]]:
 #: ``instrument.source.difc``/``difa`` for the two 2θ position aberrations.
 #: Registering the constant-wavelength rows force-fixed would make a glob like
 #: ``instrument.profile.*`` *match* on a bank and free nothing — silent under
-#: ``MultiParameterTable.unreached_histograms``' "matched, not freed" rule, which
+#: ``MultiParameterTable.unreached_patterns``' "matched, not freed" rule, which
 #: is right for a row with nothing to refine (a capillary's
 #: ``sample_displacement``) and wrong for one whose role the bank fills under
 #: another name.  Absent, the glob matches nothing on the bank and the
@@ -386,13 +406,14 @@ BANK_ABSENT_PATHS: tuple[str, ...] = (
 )
 
 
-#: The unit a ``neutron_tof`` table registers each sample **size** width in.
-#: The schema's ``deg`` and ``deg^2`` are the constant-wavelength reading,
-#: (180/π)·K·λ/L; a white beam has no λ, so on a bank ``lor_size`` holds K/L
-#: in Å⁻¹ and ``gauss_size`` its square
-#: (``model.forward_tof.sample_broadening_terms``).  The strain pair is
-#: λ-free and keeps the schema's unit on both arms (#1548 review, item 12).
-BANK_SIZE_UNITS: dict[str, str] = {"lor_size": "1/A", "gauss_size": "1/A^2"}
+# ``BANK_SIZE_UNITS`` (imported above, defined beside the fields in
+# ``schemas.structure``) is the unit a ``neutron_tof`` table registers each
+# sample **size** width in, and the unit :meth:`ParameterTable.apply_to_models`
+# writes back on the parameter: the schema's ``deg`` and ``deg^2`` are the
+# constant-wavelength reading, (180/π)·K·λ/L; a white beam has no λ, so on a
+# bank ``lor_size`` holds K/L in Å⁻¹ and ``gauss_size`` its square
+# (``model.forward_tof.sample_broadening_terms``).  The strain pair is
+# λ-free and keeps the schema's unit on both arms (#1548 review, item 12).
 
 
 def _bank_absent(instrument: Instrument, path: str) -> bool:
@@ -1293,7 +1314,7 @@ def tie_window(lo: float, hi: float, coeff: float,
 
 
 def _magnetic_component_drawn(phase, instrument) -> bool:
-    """Whether a histogram on ``instrument`` draws ``phase``'s magnetic term.
+    """Whether a pattern on ``instrument`` draws ``phase``'s magnetic term.
 
     :func:`rietx.model.forward.magnetic_wanted` is the one authority on that
     dispatch and this only asks it.  A source it refuses by name is refused
@@ -1436,11 +1457,11 @@ class ParameterTable:
 
     def __init__(self, structure: Structure, instrument: Instrument, *,
                  joint: bool = False):
-        #: ``True`` when this table is one histogram of a joint fit, so the
+        #: ``True`` when this table is one pattern of a joint fit, so the
         #: wavelength count is somebody else's to make —
         #: :class:`~rietx.params.multi.MultiParameterTable`, the only object
         #: that can see the whole set (:func:`check_wavelength_freedom`).
-        #: ``False`` (the default) is a single-histogram fit, where a free
+        #: ``False`` (the default) is a single-pattern fit, where a free
         #: wavelength is refused here, in ``__init__``, like every other
         #: symmetry-of-the-problem refusal.
         self._joint = joint
@@ -1477,7 +1498,7 @@ class ParameterTable:
         self._reanchored: set[str] = set()
         #: path → a fixed positive factor between this table's *physical* value
         #: and the number the free column carries — see :meth:`apply_value_scale`.
-        #: Empty for every single-histogram table, which is why an unscaled
+        #: Empty for every single-pattern table, which is why an unscaled
         #: table's arithmetic is untouched: the rebuild writes the literal 1.0
         #: it always wrote, and ``x0``/``bounds`` skip the lookup's branch.
         self._value_scale: dict[str, float] = {}
@@ -1589,7 +1610,7 @@ class ParameterTable:
     def _add(self, path: str, p: Parameter, *, force_fixed: bool = False,
              tie: AffineTie | None = None, unit: str | None = None) -> None:
         # every entry is refined in its own units (WP-1938); ``unit`` is the
-        # one this table's histogram gives it where that is not the schema's
+        # one this table's pattern gives it where that is not the schema's
         # (a bank's size pair, #1548 review item 12)
         self.entries.append(Entry(
             path=path, value=p.value, vary=p.vary and not force_fixed and tie is None,
@@ -1674,11 +1695,11 @@ class ParameterTable:
             # (``model.forward_tof.sample_broadening_terms``).  A mixed fit
             # sharing the column would convert between the two units the way
             # WP-1131's map does between two wavelengths; that fit is not
-            # written yet (``MultiHistogramRefinement`` refuses a bank).
+            # written yet (``JointRefinement`` refuses a bank).
             # registered in the unit the bank holds, never the schema's deg
             # (#1548 review, item 12): K/L in Å⁻¹ and its square in Å⁻²
             self._add(f"{base}.lor_size", phase.lor_size,
-                      unit=BANK_SIZE_UNITS["lor_size"] if tof else None)
+                      unit=(BANK_SIZE_UNITS if tof else SCAN_SIZE_UNITS)["lor_size"])
             # a Stephens block owns the tanθ Lorentzian channel outright: its
             # isotropic direction is the same column, so lor_strain is locked
             # and the width law reads zero for it (the Atom.aniso ⇒ biso
@@ -1686,7 +1707,7 @@ class ParameterTable:
             self._add(f"{base}.lor_strain", phase.lor_strain,
                       force_fixed=phase.microstrain is not None)
             self._add(f"{base}.gauss_size", phase.gauss_size,
-                      unit=BANK_SIZE_UNITS["gauss_size"] if tof else None)
+                      unit=(BANK_SIZE_UNITS if tof else SCAN_SIZE_UNITS)["gauss_size"])
             self._add(f"{base}.gauss_strain", phase.gauss_strain)
             # **The magnetic pair exists only on a phase that has a magnetic
             # component to broaden** (WP-1343).  Registering them on every
@@ -1697,14 +1718,14 @@ class ParameterTable:
             # schema refuses a non-zero *value* there for the same reason,
             # which is the half a table cannot state.
             if phase.magnetic_symmetry is not None:
-                # **Force-fixed where this histogram carries no magnetic
+                # **Force-fixed where this pattern carries no magnetic
                 # component**, the WP-1073 rule: on an X-ray source (or a
                 # phase declaring no moment) the forward model never draws
                 # the second family, so a free width would be a dead column —
                 # and ``run_least_squares`` refuses one by name, which a plan
                 # freeing ``phases.*.magnetic_lor_*`` would hit with advice
                 # it cannot take.  Not in a joint table: there a neutron
-                # histogram shares the entry and does see it.
+                # pattern shares the entry and does see it.
                 off = (not self._joint
                        and not _magnetic_component_drawn(phase, instrument))
                 self._add(f"{base}.magnetic_lor_size", phase.magnetic_lor_size,
@@ -3070,7 +3091,7 @@ class ParameterTable:
                     if not tof else
                     f"instrument.geometry.{name} cannot vary on a neutron_tof "
                     f"bank: eq (4) is Δ2θ = (−a·sin2θ + b·cos2θ)/R, a shift in "
-                    f"degrees 2θ, and this histogram's abscissa is a flight "
+                    f"degrees 2θ, and this pattern's abscissa is a flight "
                     f"time in microseconds. A bank's position calibration is "
                     f"instrument.source.difc/difa/tzero/difb")
             # force-fixed rather than merely unfree when R is missing, because
@@ -3136,7 +3157,7 @@ class ParameterTable:
         # The wavelength, and the mirror image of the weight rule above it.  A
         # line weight's scale lives inside this source, so **line 0** is the one
         # that must be held; a wavelength's scale lives in the *cell*, which may
-        # be shared across histograms this table cannot see, so line 0 is the
+        # be shared across patterns this table cannot see, so line 0 is the
         # one that may be *free* — and only when somebody else is counting.
         #
         # Two locks and one refusal, in the shape ``CAPILLARY_OFFSETS`` uses
@@ -3146,20 +3167,20 @@ class ParameterTable:
         # this reason, ~20 ppm), so a free secondary line is a second flat
         # direction beside the first — the WP-1073 rule that a parameter which
         # cannot legitimately move is force-fixed rather than merely unfree.  In
-        # a single-histogram table *every* line is force-fixed, because there λ
+        # a single-pattern table *every* line is force-fixed, because there λ
         # is exactly degenerate with the cell whatever the data; that is what
         # lets ``ParameterRow.held_because`` tell the truth about it without a
         # fourth held-reason, and what stops a glob freeing it by accident.  And
         # a *declared* ``vary=True`` there is refused by name rather than
         # quietly swallowed, because it is a claim the caller made.
         wl_params = list(source.wavelength_parameters)
-        # No single-histogram check here: ``_rebuild`` runs at the end of
+        # No single-pattern check here: ``_rebuild`` runs at the end of
         # ``__init__`` and at every stage boundary, and it is the only place
         # that sees both free sets at once.  Checking here as well would be a
         # second authority for one fact, and the weaker of the two — it cannot
         # see a cell freed by a later stage.
         for il, wl in enumerate(wl_params):
-            # Line 0 is NOT force-fixed even in a single-histogram table.  A
+            # Line 0 is NOT force-fixed even in a single-pattern table.  A
             # free λ there is admissible whenever the *cell* is held — which is
             # what a certified standard is for — so "can never legitimately
             # move", which is what force_fixed asserts, would be false.  The
@@ -3484,7 +3505,7 @@ class ParameterTable:
         """Refuse a free λ that nothing pins.  Called once per **solve**.
 
         Pinned means :meth:`wavelength_pin` finds a phase whose cell has a held
-        length (:func:`wavelength_pins`, the rule with one histogram): a
+        length (:func:`wavelength_pins`, the rule with one pattern): a
         certified standard held in the mixture pins the d scale for every other
         phase, whose cells then refine against it (WP-2148).  With no held
         length anywhere, λ and every cell length scale together, an exactly
@@ -3505,8 +3526,8 @@ class ParameterTable:
         an answer would otherwise be produced from a flat direction, which is
         the solve.
 
-        Single-histogram only.  The joint case is ``MultiParameterTable``'s,
-        which asks the same rule over every histogram at once; this one must
+        Single-pattern only.  The joint case is ``MultiParameterTable``'s,
+        which asks the same rule over every pattern at once; this one must
         not second-guess it.
         """
         if getattr(self, "_joint", False):
@@ -3526,9 +3547,9 @@ class ParameterTable:
             "exactly flat direction no amount of data removes.  Hold the cell "
             "of a standard in the pattern (what a certified standard is for, "
             "and how a wavelength is calibrated; one held phase pins the scale "
-            "for the others) or hold λ.  Across several histograms of one "
+            "for the others) or hold λ.  Across several patterns of one "
             "specimen sharing a cell the degeneracy breaks and N − 1 "
-            "wavelengths are measurable: rietx.refine_multi")
+            "wavelengths are measurable: rietx.refine_joint")
 
     def cell_pins(self, *, moving: Collection[str] = ()) -> dict[str, str | None]:
         """Per phase index, its held cell's first length path, or ``None``.
@@ -3584,9 +3605,9 @@ class ParameterTable:
         return False
 
     def wavelength_pin(self, *, moving: Collection[str] = ()) -> str | None:
-        """What pins this histogram's d scale: a held cell's length path, or ``None``.
+        """What pins this pattern's d scale: a held cell's length path, or ``None``.
 
-        The one predicate the single-histogram fence reads, at three seats:
+        The one predicate the single-pattern fence reads, at three seats:
         :meth:`check_wavelength_against_cell` (the refusal at the solve), the
         glob skip in :meth:`set_vary`, and ``ParameterRow.needs_held_cell``
         (``Refinement.parameters``).  Three readers of one answer, so a plan
@@ -3595,7 +3616,7 @@ class ParameterTable:
         sample's cell beside λ dropped λ in silence although a held standard
         pinned it).
 
-        The histogram's own wavelength is never a pin here: it is the row being
+        The pattern's own wavelength is never a pin here: it is the row being
         asked about, and a secondary line's is locked to line 0 by atomic
         physics, so it carries line 0's scale rather than fixing one.
 
@@ -4625,10 +4646,10 @@ class ParameterTable:
 
         **The seed is in column units, not this table's** (WP-1131): a scaled
         entry (:meth:`apply_value_scale`) is seeded to ``value`` times its
-        scale, so the shared column lands on ``value`` in every histogram.
-        Seeding the physical value instead would give the histograms
+        scale, so the shared column lands on ``value`` in every pattern.
+        Seeding the physical value instead would give the patterns
         different internal coordinates for one shared column, and the joint
-        table's *identical values from each histogram* would quietly stop
+        table's *identical values from each pattern* would quietly stop
         being true -- nothing raises, the last write simply wins.
         """
         seeded = []
@@ -4668,9 +4689,9 @@ class ParameterTable:
         actually seeded.
 
         ``ray_from`` reads the ray off another table's cell, for a joint fit
-        sharing one block across histograms whose cells differ
+        sharing one block across patterns whose cells differ
         (:meth:`MultiParameterTable.seed_stephens`).  Any point of one cell's
-        ray is inside every histogram's cone, since σ²(M) is the literal
+        ray is inside every pattern's cone, since σ²(M) is the literal
         monomial sum and the ray makes it (hᵀG*h)², positive for any metric.
         """
         if microstrain <= 0.0:
@@ -4876,14 +4897,14 @@ class ParameterTable:
         column does, and the two cannot disagree about it.
 
         **What it is for** (WP-1131).  A joint fit shares a column between
-        histograms by giving them the same internal coordinate, which is right
-        only for a quantity that is the same number in every histogram.  A
+        patterns by giving them the same internal coordinate, which is right
+        only for a quantity that is the same number in every pattern.  A
         crystallite-size coefficient is not: it is (180/π)·K·λ/L, so one
         specimen needs coefficients in the ratio of the wavelengths
         (:func:`~rietx.model.profiles.caglioti.apparent_size_from_size_coefficient`).
         :class:`~rietx.params.multi.MultiParameterTable` therefore hands each
-        histogram the factor λ_h/λ_ref, and the shared column becomes the
-        coefficient at λ_ref — one specimen, one number, with each histogram's
+        pattern the factor λ_h/λ_ref, and the shared column becomes the
+        coefficient at λ_ref — one specimen, one number, with each pattern's
         structure copy still carrying the coefficient *it* needs.
 
         Three rules, enforced rather than commented:
@@ -4897,7 +4918,7 @@ class ParameterTable:
         * an **unknown** path is a caller's typo, not a silent no-op.
 
         ``{}`` (or a map of exact ``1.0``\\ s) restores the unscaled table bit
-        for bit, and no single-histogram fit ever sets one.
+        for bit, and no single-pattern fit ever sets one.
         """
         cleaned: dict[str, float] = {}
         for path, factor in scale.items():
@@ -5092,7 +5113,7 @@ class ParameterTable:
         """Put the table back as :meth:`_commit_state` found it.
 
         Undoes a commit this table refused (#801), or one it made inside a
-        joint commit that another histogram's table refused
+        joint commit that another pattern's table refused
         (:meth:`MultiParameterTable.commit`).
         """
         old_values, anchors, precommit, phi0s, precommit_torsions = state
@@ -5253,7 +5274,7 @@ class ParameterTable:
         (the maintainer's answer (c) on #801).  A linear body has two
         directions, and one of them free is a turn about a fixed axis.
 
-        ``joint`` words the remedies for ``MultiHistogramRefinement``, which
+        ``joint`` words the remedies for ``JointRefinement``, which
         has no hold or tie verb, so the stage's globs are the only lever.
         """
         turns = self.free_turn_directions()
@@ -5626,12 +5647,28 @@ class ParameterTable:
             ) from exc
 
         def _write(p: Parameter, path: str) -> None:
+            before = p.value
             try:
                 p.value = values[path]
             except ValidationError as exc:
                 _refuse(path, values[path], exc)
             if stderr is not None:
                 p.stderr = stderr.get(path)
+            # A size refined on a bank is K/L, and the parameter says so: the
+            # unit the table registered it in goes back with the value, so the
+            # model a bank fit returns is refused on a scan rather than read
+            # there as degrees (#1548's follow-up, ruled 2026-11-26).  Each
+            # arm registers its own unit, so the same relabel runs both ways:
+            # a scan fit that started a size at zero in K/L (the scan's
+            # refusal offers zero as the remedy) comes back in degrees.
+            # **Only a size that was zero is relabelled**, since zero is no
+            # width in any unit: a non-zero size stored in degrees is the
+            # caller's contradiction, left as stored for compile_tof_model to
+            # refuse, never a label this table corrects in silence.
+            if path.rpartition(".")[2] in BANK_SIZE_UNITS:
+                unit = self._units.get(path)
+                if unit is not None and p.unit != unit and before == 0.0:
+                    p.unit = unit
 
         for ip, phase in enumerate(structure.phases):
             base = f"phases.{ip}"

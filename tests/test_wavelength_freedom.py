@@ -1,12 +1,12 @@
 """The wavelength–cell degeneracy fence, and the parameter path behind it.
 
-Fast tests over synthetic two-histogram fixtures.  The real-data acceptance —
+Fast tests over synthetic two-pattern fixtures.  The real-data acceptance —
 the published joint refinement this feature exists for — is
 ``tests/test_acceptance_wavelength.py``.
 
-Two halves.  The first is the **refusal**: for one histogram λ and the cell are
+Two halves.  The first is the **refusal**: for one pattern λ and the cell are
 exactly degenerate (Bragg's law fixes only λ/2d), so a free λ is refused; for N
-histograms of one specimen the shared cell breaks the degeneracy, so exactly one
+patterns of one specimen the shared cell breaks the degeneracy, so exactly one
 held and at most N − 1 free is admitted and everything else is refused, each
 case naming its own cause.  The second is the **wiring**: a parameter registered
 in ``_collect_instrument`` and forgotten in ``apply_to_models`` loses its
@@ -19,7 +19,7 @@ builds a fresh ``EmissionLine`` per access.
 import numpy as np
 import pytest
 
-from rietx import Instrument, MultiHistogramRefinement, PatternData, Refinement
+from rietx import Declaration, Instrument, JointRefinement, PatternData, Refinement
 from rietx.model.forward import compile_model
 from rietx.params.multi import MultiParameterTable, SharingMap
 from rietx.params.vector import (
@@ -122,7 +122,7 @@ def test_a_held_cell_makes_the_wavelength_measurable():
     """The case the old fence refused, and the reason the feature exists.
 
     Holding a certified cell pins the scale exactly as sharing it across
-    histograms does, so one histogram is enough.  This is how a beamline's
+    patterns does, so one pattern is enough.  This is how a beamline's
     wavelength is calibrated in the first place, and the mirror image of
     ``test_acceptance_srm660c``, which holds a certified cell so the
     *instrument* terms decorrelate.
@@ -203,9 +203,9 @@ def test_two_histograms_admit_one_free_wavelength_and_refuse_two():
     ins = [Instrument.debye_scherrer(wavelength=0.41390),
            Instrument.debye_scherrer(wavelength=0.71070)]
     mt = MultiParameterTable(make_lab6(), list(ins))
-    assert mt.set_vary([f"hist.1.{WL}"], True) == [f"hist.1.{WL}"]
+    assert mt.set_vary([f"pattern.1.{WL}"], True) == [f"pattern.1.{WL}"]
     with pytest.raises(ValueError, match="2 of 2 wavelengths are free"):
-        mt.set_vary([f"hist.0.{WL}"], True)
+        mt.set_vary([f"pattern.0.{WL}"], True)
     # the bare (unscoped) glob frees both copies at once, hence the same refusal
     fresh = MultiParameterTable(make_lab6(), list(ins))
     with pytest.raises(ValueError, match="2 of 2 wavelengths are free"):
@@ -217,34 +217,34 @@ def test_three_histograms_admit_two_free_wavelengths():
     ins = [Instrument.debye_scherrer(wavelength=lam)
            for lam in (0.41390, 0.71070, 1.54060)]
     mt = MultiParameterTable(make_lab6(), ins)
-    mt.set_vary([f"hist.1.{WL}", f"hist.2.{WL}"], True)
+    mt.set_vary([f"pattern.1.{WL}", f"pattern.2.{WL}"], True)
     assert sum(1 for p in mt.free_paths if p.endswith(".wavelength")) == 2
     with pytest.raises(ValueError, match="3 of 3 wavelengths are free"):
-        mt.set_vary([f"hist.0.{WL}"], True)
+        mt.set_vary([f"pattern.0.{WL}"], True)
 
 
 def test_a_one_histogram_joint_fit_is_still_a_single_histogram_fit():
     """``MultiParameterTable`` accepts N = 1, and the physics does not change."""
     ins = Instrument.debye_scherrer(wavelength=0.41390)
     mt = MultiParameterTable(make_lab6(), [ins])
-    with pytest.raises(ValueError, match="single-histogram"):
-        mt.set_vary([f"hist.0.{WL}"], True)
+    with pytest.raises(ValueError, match="single-pattern"):
+        mt.set_vary([f"pattern.0.{WL}"], True)
 
 
 def test_an_unshared_cell_refuses_every_free_wavelength():
     """The general rule, of which "one held, N − 1 free" is the special case.
 
-    λ is measurable only against a cell some *other* histogram's held λ has
-    pinned.  Give each histogram its own cell — a legitimate thing to want when
-    two histograms are two preparations — and the single-histogram degeneracy
-    is back per histogram, inside a joint fit where it would look solved.
+    λ is measurable only against a cell some *other* pattern's held λ has
+    pinned.  Give each pattern its own cell — a legitimate thing to want when
+    two patterns are two preparations — and the single-pattern degeneracy
+    is back per pattern, inside a joint fit where it would look solved.
     """
     ins = [Instrument.debye_scherrer(wavelength=0.41390),
            Instrument.debye_scherrer(wavelength=0.71070)]
     mt = MultiParameterTable(make_lab6(), ins,
                              sharing=SharingMap(per_histogram=["phases.*.cell.*"]))
-    with pytest.raises(ValueError, match="per-histogram"):
-        mt.set_vary([f"hist.1.{WL}"], True)
+    with pytest.raises(ValueError, match="per-pattern"):
+        mt.set_vary([f"pattern.1.{WL}"], True)
 
 
 def test_the_check_is_one_function_with_three_cases():
@@ -254,38 +254,38 @@ def test_the_check_is_one_function_with_three_cases():
     (:func:`wavelength_pins`), and only words the refusal by case.
     """
     check_wavelength_freedom([], 2, 2)                  # nothing unpinned: silent
-    with pytest.raises(ValueError, match="single-histogram"):
+    with pytest.raises(ValueError, match="single-pattern"):
         check_wavelength_freedom([WL], 1, 1)
     with pytest.raises(ValueError, match="hold one"):
-        check_wavelength_freedom([f"hist.0.{WL}", f"hist.1.{WL}"], 2, 2)
-    with pytest.raises(ValueError, match="per-histogram"):
-        check_wavelength_freedom([f"hist.1.{WL}"], 2, 2, cell_shared=False)
+        check_wavelength_freedom([f"pattern.0.{WL}", f"pattern.1.{WL}"], 2, 2)
+    with pytest.raises(ValueError, match="per-pattern"):
+        check_wavelength_freedom([f"pattern.1.{WL}"], 2, 2, cell_shared=False)
 
 
 def test_the_pin_rule_is_connectivity_over_free_cells():
-    """``wavelength_pins``: one rule for one histogram and for N (WP-2148).
+    """``wavelength_pins``: one rule for one pattern and for N (WP-2148).
 
-    A histogram's d scale is pinned by a held wavelength or a held cell length
-    of a phase in it, and a free cell carries a pin to every histogram sharing
-    it.  The old N − 1 count and the single-histogram refusal are two cases.
+    A pattern's d scale is pinned by a held wavelength or a held cell length
+    of a phase in it, and a free cell carries a pin to every pattern sharing
+    it.  The old N − 1 count and the single-pattern refusal are two cases.
     """
     held_si = "phases.0.cell.a"
-    # one histogram: a held standard beside a free sample pins it
+    # one pattern: a held standard beside a free sample pins it
     assert wavelength_pins([False], [{"0": held_si, "1": None}]) == [held_si]
-    # one histogram, every cell free: the flat direction
+    # one pattern, every cell free: the flat direction
     assert wavelength_pins([False], [{"0": None}]) == [None]
-    # two histograms sharing one free cell: one held λ pins both
+    # two patterns sharing one free cell: one held λ pins both
     assert wavelength_pins([True, False], [{"0": None}, {"0": None}]) == [
-        "hist.0", "hist.0"]
+        "pattern.0", "pattern.0"]
     # ... and none held is the flat direction, for both
     assert wavelength_pins([False, False], [{"0": None}, {"0": None}]) == [
         None, None]
-    # a shared held standard pins every histogram with every λ free
+    # a shared held standard pins every pattern with every λ free
     assert wavelength_pins([False, False], [{"0": held_si, "1": None}] * 2) == [
         held_si, held_si]
-    # per-histogram free cells: a held λ elsewhere reaches nothing
+    # per-pattern free cells: a held λ elsewhere reaches nothing
     assert wavelength_pins([True, False], [{(0, "0"): None}, {(1, "0"): None}]
-                           ) == ["hist.0", None]
+                           ) == ["pattern.0", None]
     # a held cell is named before a held wavelength in the same set
     assert wavelength_pins([True], [{"0": held_si}]) == [held_si]
 
@@ -294,7 +294,7 @@ def test_suggest_never_proposes_a_wavelength():
     """A suggestion is "free this next", and a locked row is not freeable.
 
     No special case in ``suggest`` for this: the row is force-fixed in a
-    single-histogram table, so ``ParameterRow.refinable`` is already ``False``
+    single-pattern table, so ``ParameterRow.refinable`` is already ``False``
     and the enumeration drops it — which is also what makes
     ``held_because`` tell the truth about it.
     """
@@ -319,9 +319,9 @@ def test_the_wavelength_is_a_table_row_and_survives_write_back():
     structure = make_lab6()
     ins = Instrument.constant_wavelength_neutron(2.078, fwhm_deg=0.3)
     mt = MultiParameterTable(structure, [ins, ins.model_copy(deep=True)])
-    mt.set_vary([f"hist.1.{WL}"], True)
+    mt.set_vary([f"pattern.1.{WL}"], True)
     theta = mt.x0()
-    col = mt.free_paths.index(f"hist.1.{WL}")
+    col = mt.free_paths.index(f"pattern.1.{WL}")
     theta[col] = 2.0800
     mt.commit(theta)
     mt.apply_to_models()
@@ -390,7 +390,7 @@ def test_the_analytic_column_matches_finite_differences():
     ``scalar_chain_supported`` claims that everything λ touches is one of the
     four per-peak scalars.  Here that claim meets a whole-model finite
     difference — the column that decodes through C exactly as the residual
-    does — on a two-histogram state where λ is genuinely free.
+    does — on a two-pattern state where λ is genuinely free.
     """
     from rietx.optimize.least_squares import _make_jacobian, _make_residual
 
@@ -418,7 +418,7 @@ def test_a_joint_fit_reports_the_calibration_move_in_ppm():
 
     Two patterns of one crystal, the second's λ declared 500 ppm below the
     value it was generated at.  The diagnostic must report roughly +500 ppm,
-    carry it as ``Diagnostic.value``, and fire only on the histogram whose λ
+    carry it as ``Diagnostic.value``, and fire only on the pattern whose λ
     was freed.
     """
     from rietx.strategy.staged import RefinementPlan, Stage
@@ -434,30 +434,30 @@ def test_a_joint_fit_reports_the_calibration_move_in_ppm():
     p = RefinementPlan(stages=[
         Stage("scale_bkg", ["phases.*.scale", "instrument.background.*"]),
         Stage("cell", ["phases.*.cell.*"]),
-        Stage("wavelength", [f"hist.1.{WL}", "phases.*.cell.*"]),
+        Stage("wavelength", [f"pattern.1.{WL}", "phases.*.cell.*"]),
     ])
-    joint = MultiHistogramRefinement(make_lab6(), [ins0, ins1])
+    joint = JointRefinement(make_lab6(), [ins0, ins1])
     result = joint.fit([d0, d1], plan=p)
-    diags = [d for h in result.histograms for d in h.diagnostics
+    diags = [d for h in result.patterns for d in h.diagnostics
              if d.code == "WAVELENGTH_CALIBRATION"]
     assert len(diags) == 1
-    assert diags[0].where == [f"hist.1.{WL}"]
+    assert diags[0].where == [f"pattern.1.{WL}"]
     assert diags[0].value == pytest.approx(500.0, rel=0.25)
     assert "ppm" in diags[0].message
-    # the joint framing names the histogram whose λ is held, not the cell
-    assert "the histogram whose wavelength is held" in diags[0].message
+    # the joint framing names the pattern whose λ is held, not the cell
+    assert "the pattern whose wavelength is held" in diags[0].message
 
 
 def test_a_single_histogram_held_cell_fit_reports_the_calibration_move():
     """``WAVELENGTH_CALIBRATION`` on the case the fence fix exists for.
 
-    A held certified cell pins the scale for one histogram, so a free λ is
+    A held certified cell pins the scale for one pattern, so a free λ is
     admissible and its move *is* the calibration measurement — the SRM 640c
     shape.  One pattern generated at the true λ, its instrument declared 400 ppm
     below it: the diagnostic must fire exactly once, report roughly +400 ppm,
     carry it as ``Diagnostic.value``, resolve the move against its own esd, and
     address the plain (un-prefixed) path.  Its clause is the held **cell**, not
-    a held histogram — the joint framing is false here.  A fit that frees no λ
+    a held pattern — the joint framing is false here.  A fit that frees no λ
     emits none.
     """
     from rietx.strategy.staged import RefinementPlan, Stage
@@ -478,7 +478,7 @@ def test_a_single_histogram_held_cell_fit_reports_the_calibration_move():
     diags = [d for d in result.diagnostics
              if d.code == "WAVELENGTH_CALIBRATION"]
     assert len(diags) == 1
-    assert diags[0].where == [WL]                       # no hist. prefix
+    assert diags[0].where == [WL]                       # no pattern. prefix
     assert diags[0].value == pytest.approx(400.0, rel=0.25)
     assert "ppm" in diags[0].message
     assert "its own esd" in diags[0].message            # the move is resolved
@@ -502,8 +502,8 @@ def test_declared_is_the_constructed_lambda_so_run_stage_reports_cumulatively():
     this ``Refinement`` was *built* with, so a second λ-freeing ``run_stage``
     reports the **cumulative** move from that declared value — not a delta from
     the value the first stage happened to leave behind, which is a number nobody
-    declared.  This is what makes the single-histogram path agree with the joint
-    one (``multi.py`` snapshots at construction).
+    declared.  This is what makes the single-pattern path agree with the joint
+    one (``joint.py`` snapshots at construction).
 
     His measured shape, per-verb snapshotting (the bug): stage 1 ``+417 ppm from
     declared 1.539984``, stage 2 ``−18 ppm from declared 1.540626`` — 1.540626
@@ -725,7 +725,7 @@ def test_the_glob_skip_does_not_depend_on_how_the_caller_batched_it():
 #
 # Si held at its certificate beside CeO₂ with its cell free: the standard's
 # held cell pins the d scale, so λ and the sample's cell refine together, in
-# one histogram or in a joint fit.  Synthetic Debye-Scherrer patterns,
+# one pattern or in a joint fit.  Synthetic Debye-Scherrer patterns,
 # Poisson noise, generated from the model they are fitted with; λ planted
 # 500 ppm above the declared 1.5406 Å (and −300 ppm on the joint Mo pattern).
 
@@ -829,7 +829,7 @@ def test_a_held_standard_pins_the_scale_for_a_free_sample_cell():
 
 
 def test_the_joint_fence_admits_every_wavelength_beside_a_held_standard():
-    """Arm B at table level, and B0: a held shared cell pins every histogram.
+    """Arm B at table level, and B0: a held shared cell pins every pattern.
 
     The N − 1 count refused all N free whatever was held; the pin rule admits
     them when a phase in the shared structure is held, and keeps refusing the
@@ -846,46 +846,47 @@ def test_the_joint_fence_admits_every_wavelength_beside_a_held_standard():
         flat.set_vary([CEO2_A, WL], True)
 
 
-def test_a_per_histogram_held_standard_pins_its_own_histogram():
-    """An unshared held standard pins its own histogram only, scoped by name.
+def test_a_per_pattern_held_standard_pins_its_own_pattern():
+    """An unshared held standard pins its own pattern only, scoped by name.
 
-    With every cell per-histogram, no held λ elsewhere can reach a histogram,
+    With every cell per-pattern, no held λ elsewhere can reach a pattern,
     so each needs a standard of its own: Si held in both admits both λ, and
-    the pin is the scoped ``hist.h.`` path the calibration clause quotes.
-    With Si free the per-histogram refusal stands (review of PR #1575).
+    the pin is the scoped ``pattern.h.`` path the calibration clause quotes.
+    With Si free the per-pattern refusal stands (review of PR #1575).
     """
     per_hist = SharingMap(per_histogram=["phases.*.cell.*"])
     mt = MultiParameterTable(_mixture(), [_ds(1.5406), _ds(0.7107)],
                              sharing=per_hist)
-    mt.set_vary([f"hist.0.{CEO2_A}", f"hist.1.{CEO2_A}", WL], True)
+    mt.set_vary([f"pattern.0.{CEO2_A}", f"pattern.1.{CEO2_A}", WL], True)
     assert sum(1 for p in mt.free_paths if p.endswith(".wavelength")) == 2
-    assert mt.wavelength_pins() == [f"hist.{h}.phases.0.cell.a" for h in (0, 1)]
+    assert mt.wavelength_pins() == [f"pattern.{h}.phases.0.cell.a" for h in (0, 1)]
 
     flat = MultiParameterTable(_mixture(si_free=True), [_ds(1.5406), _ds(0.7107)],
                                sharing=per_hist)
-    with pytest.raises(ValueError, match="per-histogram"):
-        flat.set_vary([f"hist.1.{WL}"], True)
+    with pytest.raises(ValueError, match="per-pattern"):
+        flat.set_vary([f"pattern.1.{WL}"], True)
 
 
-@pytest.mark.parametrize("per_histogram", [False, True])
-def test_the_joint_parameter_rows_read_the_pin_rule(per_histogram):
+@pytest.mark.parametrize("per_pattern", [False, True])
+def test_the_joint_parameter_rows_read_the_pin_rule(per_pattern):
     """``ParameterRow.needs_held_cell`` on a joint fit asks the joint fence.
 
-    A held Si cell pins every histogram, shared or per histogram, so neither
+    A held Si cell pins every pattern, shared or per pattern, so neither
     λ row needs a held cell; with Si free a shared cell is still pinned by the
-    other histogram's held λ (the N − 1 count), while per-histogram cells
+    other pattern's held λ (the N − 1 count), while per-pattern cells
     leave each λ needing one (review of PR #1575, finding 5).
     """
-    sharing = SharingMap(per_histogram=["phases.*.cell.*"]) if per_histogram else None
+    declare = (Declaration(per_pattern=["phases.*.cell.*"])
+               if per_pattern else None)
 
     def needs(structure):
-        joint = MultiHistogramRefinement(structure, [_ds(1.5406), _ds(0.7107)],
-                                         sharing=sharing)
+        joint = JointRefinement(structure, [_ds(1.5406), _ds(0.7107)],
+                                declare=declare)
         rows = {r.path: r for r in joint.parameters()}
-        return [rows[f"hist.{h}.{WL}"].needs_held_cell for h in (0, 1)]
+        return [rows[f"pattern.{h}.{WL}"].needs_held_cell for h in (0, 1)]
 
     assert needs(_mixture()) == [False, False]
-    assert needs(_mixture(si_free=True)) == [per_histogram] * 2
+    assert needs(_mixture(si_free=True)) == [per_pattern] * 2
 
 
 @pytest.mark.parametrize("shape", ["own_stage", "one_stage"])
@@ -1008,38 +1009,38 @@ def test_the_clause_names_the_standard_the_caller_held_not_a_support_hold():
 
 def test_arm_b_refines_both_wavelengths_against_a_held_standard(cu_mixture,
                                                                mo_mixture):
-    """Arm B: two histograms, Si held and shared, both λ free.
+    """Arm B: two patterns, Si held and shared, both λ free.
 
     The N − 1 count refused this; the pin rule admits it, and each λ lands
     within 3 esd of its planted value.  The calibration clause names the held
-    cell, not a held histogram (none is held).
+    cell, not a held pattern (none is held).
     """
     from rietx.strategy.staged import RefinementPlan, Stage
 
     plan = RefinementPlan(stages=[
         Stage("scale_bkg", ["phases.*.scale", "instrument.background.*"]),
         Stage("lam_cell", [CEO2_A, WL])])
-    joint = MultiHistogramRefinement(_start(), [_ds(1.5406), _ds(0.7107)])
+    joint = JointRefinement(_start(), [_ds(1.5406), _ds(0.7107)])
     result = joint.fit([cu_mixture, mo_mixture], plan=plan)
     rows = {p.path: p for p in result.parameters}
-    assert abs(_z(rows[f"hist.0.{WL}"], LAM_CU)) < 3.0
-    assert abs(_z(rows[f"hist.1.{WL}"], LAM_MO)) < 3.0
+    assert abs(_z(rows[f"pattern.0.{WL}"], LAM_CU)) < 3.0
+    assert abs(_z(rows[f"pattern.1.{WL}"], LAM_MO)) < 3.0
     assert abs(_z(rows[CEO2_A], A_CEO2)) < 3.0
-    cal = [d for h in result.histograms for d in h.diagnostics
+    cal = [d for h in result.patterns for d in h.diagnostics
            if d.code == "WAVELENGTH_CALIBRATION"]
     assert len(cal) == 2
     assert all("taken against the held cell of phase 0" in d.message for d in cal)
-    _plot_histograms(result, "wp2148_arm_b")
+    _plot_patterns(result, "wp2148_arm_b")
 
 
-def _plot_histograms(result, stem):
-    """Obs/calc/diff per histogram of a joint result, to ``tests/output``."""
+def _plot_patterns(result, stem):
+    """Obs/calc/diff per pattern of a joint result, to ``tests/output``."""
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
     OUT.mkdir(exist_ok=True)
-    for h, hist in enumerate(result.histograms):
+    for h, hist in enumerate(result.patterns):
         tt, yo, yc = (np.asarray(v) for v in (hist.two_theta, hist.y_obs, hist.y_calc))
         fig, ax = plt.subplots(figsize=(8, 4))
         ax.plot(tt, yo, ".", ms=1.5, label="obs")

@@ -25,7 +25,7 @@ reasons make a row un-refinable and they are distinguishable on purpose:
   (WP-1435), or through ``Phase.floating_origin``, which holds one
   coordinate per floating-origin direction (WP-1912; ``origin_axis`` says
   which).  The only one a caller both created and can lift;
-* ``needs_held_cell`` — a wavelength no held cell in this histogram pins
+* ``needs_held_cell`` — a wavelength no held cell in this pattern pins
   (WP-2148: one phase's held cell is enough).  The only *dynamic* one: another parameter's state decides it.
 
 :attr:`ParameterRow.refinable` is the single predicate over the five, so a
@@ -177,7 +177,7 @@ class ParameterRow(Base):
     esd: float | None = None
     mode_fixed: bool = False
     #: A wavelength that cannot be freed **right now** because no phase in this
-    #: histogram has a held cell, making λ and the cells an exactly flat direction.  The fourth
+    #: pattern has a held cell, making λ and the cells an exactly flat direction.  The fourth
     #: held-reason, and the only *dynamic* one: unlike ``locked`` it is not a
     #: fact about the parameter, and unlike ``mode_fixed`` it is undone by
     #: holding the cell rather than by changing the mode.  It exists because
@@ -289,6 +289,6 @@ class ParameterRow(Base):
             return ("held by this refinement: declared with hold(), so no "
                     "stage's turn_on frees it until unhold()")
         if self.needs_held_cell:
-            return ("a free wavelength needs a phase's cell held in this histogram: "
+            return ("a free wavelength needs a phase's cell held in this pattern: "
                     "d = lambda/(2 sin theta) fixes only the product")
         return ""
