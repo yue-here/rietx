@@ -808,6 +808,29 @@ def accumulate_planes(n_points: int, parts) -> np.ndarray:
     return np.bincount(idx, weights=w, minlength=n_points)
 
 
+def accumulate_columns(n_points: int, lay, plane: np.ndarray,
+                       coefs: np.ndarray) -> np.ndarray:
+    """Many intensity-only columns over one phase's Ω, in one call (WP-2314).
+
+    ``coefs`` is (K, rows): column n's coefficient on each row of ``lay``.
+    Row n of the (K, n_points) answer is
+    ``accumulate_planes(n_points, [(lay, [(coefs[n], plane)])])`` to the bit,
+    and zeros where ``coefs[n]`` has no nonzero entry, which is what that
+    call gives once the caller drops the dead term.  The compiled tier runs
+    the columns across its pool (:func:`~rietx.model.compiled.accumulate_columns`);
+    the numpy expression is the one-column call, once a column.
+    """
+    if compiled.enabled():
+        got = compiled.accumulate_columns(n_points, lay, plane, coefs)
+        if got is not None:
+            return got
+    out = np.zeros((len(coefs), n_points))
+    for n, coef in enumerate(coefs):
+        if np.any(coef != 0.0):
+            out[n] = accumulate_planes(n_points, [(lay, [(coef, plane)])])
+    return out
+
+
 def _window_bounds(tt: np.ndarray, pos: np.ndarray, half: np.ndarray,
                    valid: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """Each peak's window ``[i0, i1)`` on the grid ``tt``, empty where not ``valid``.
