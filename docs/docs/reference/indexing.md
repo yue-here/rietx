@@ -29,14 +29,14 @@ print(result)
 | Argument | Default | Does |
 |---|---|---|
 | `peaks` | `None` | the `PeakList` to index; leave it out and pass `data` and `instrument` to have `pick_peaks` pick one |
-| `data` | `None` | the pattern; passing it is what turns the whole-profile test on |
+| `data` | `None` | the pattern; passing it is what turns the Pawley validation on |
 | `instrument` | `None` | needed with `data`, both to pick peaks and for the validation fits |
 | `spec` | `None` | the search bounds, as the frozen `rietx.indexing.SearchSpec` that `SearchSpecSpec.to_spec` builds; `None` takes every default |
 | `preset` | `None` | the preset that sets the whole-run ceiling; `None` resolves to `quick` |
 | `engines` | `None` | which engines to run; `None` runs every registered one |
 | `quality` | `None` | a `DataQualityReport` you already computed; `None` runs `assess_peak_list` |
 | `shift_from_pairs` | `True` | measure the shift allowance from harmonic reflection pairs, when `quality` is not given |
-| `validate` | `True` | run the whole-profile Pawley test when `data` and `instrument` are both given |
+| `validate` | `True` | run the Pawley validation when `data` and `instrument` are both given |
 | `check_top` | `None` | how many of the top candidates get the expensive checks; `None` is three |
 | `two_theta_limits` | `None` | the range the validation fits run over |
 | `formula` | `None` | a chemical formula each candidate's implied Z is checked against ([A volume window from the formula](#a-volume-window-from-the-formula)) |
@@ -50,7 +50,7 @@ A list that cannot be searched in any crystal system is not an error.
 The answer comes back with no candidates, an empty `IndexingResult.engines_run`, and [`INDEX_DATA_INSUFFICIENT`](diagnostics-indexing.md#index_data_insufficient) from the quality report, before any budget is spent.
 A list that can be searched but is short of the twenty lines the classical figures of merit need is searched over the systems it supports, ranked on the reduced panel, and capped ([Enough lines, and precise enough](peaks.md#enough-lines-and-precise-enough)).
 
-The run goes in this order: the quality report, which may end it; a shift template adopted from the screen when it is safe to name ([The systematic shift](peaks.md#the-systematic-shift-and-the-window-it-opens)); the engines, one crystal system at a time; a second pass under the inlier rule when no lattice has two engines behind it; the declared prior cells; the merge, the ranking, the supercell checks and the lattice-symmetry screen; the whole-profile validation; the geometrical-ambiguity walk on what the clock leaves; and the confidence gate.
+The run goes in this order: the quality report, which may end it; a shift template adopted from the screen when it is safe to name ([The systematic shift](peaks.md#the-systematic-shift-and-the-window-it-opens)); the engines, one crystal system at a time; a second pass under the inlier rule when no lattice has two engines behind it; the declared prior cells; the merge, the ranking, the supercell checks and the lattice-symmetry screen; the Pawley validation; the geometrical-ambiguity walk on what the clock leaves; and the confidence gate.
 
 ### Three engines, and why the default is all of them
 
@@ -210,7 +210,7 @@ Two settings of one lattice, such as an acute and an obtuse monoclinic angle, co
 |---|---|---|
 | `IndexingControls.search` | every default | the `SearchSpecSpec` |
 | `IndexingControls.engines` | `None`, every engine | which engines to run; an unknown name raises `ValidationError` |
-| `IndexingControls.validate_candidates` | `True` | whether to run the whole-profile test |
+| `IndexingControls.validate_candidates` | `True` | whether to run the Pawley validation |
 | `IndexingControls.check_top` | `None`, three | how many top candidates get the expensive checks, at least 1 |
 | `IndexingControls.formula` | `None` | the specimen's formula, for `formula_units` |
 | `IndexingControls.temperature` | `None`, 298 K | its temperature in K |
@@ -314,7 +314,7 @@ Printing a result gives the run line, one block per candidate with its grade and
 | `CellCandidate.ambiguity` | the lattices this data cannot tell from this one, as `AmbiguityPartner` entries |
 | `CellCandidate.supercell_checks` | one `SupercellCheck` per reported candidate this one is a superlattice of; `[]` when there is none, `None` when never asked |
 | `CellCandidate.bravais` | the two opinions on the lattice symmetry, a `BravaisOpinion`, or `None` when gemmi or spglib refused the cell |
-| `CellCandidate.pawley` | the whole-profile test, a `PawleyValidation`, or `None` when it did not run on this candidate |
+| `CellCandidate.pawley` | the Pawley validation, a `PawleyValidation`, or `None` when it did not run on this candidate |
 | `CellCandidate.confidence` | `"high"`, `"medium"` or `"low"` |
 | `CellCandidate.confidence_caveats` | every reason it is not `"high"`, from a closed vocabulary |
 | `CellCandidate.diagnostics` | the findings about this candidate |
@@ -452,7 +452,8 @@ The certified cell's 18 extras over the subcell are seen 8 times, all on lines t
 A real superstructure whose extra lines are too weak to pick is what this check cannot see.
 Before discarding a refuted cell whose chemistry makes it likely, look at the pattern at `SupercellCheck.absent_two_theta`.
 
-### The whole-profile test
+(the-whole-profile-test)=
+### The Pawley validation
 
 Four of the panel's members read only the first twenty lines, and none of the seven sees intensity.
 A Pawley fit against the whole pattern sees three things the panel cannot: lines beyond the twentieth, reflections predicted where there is no intensity, and impurity content.

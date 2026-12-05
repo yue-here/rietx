@@ -166,7 +166,7 @@ A wrong cell that scores well usually looks wrong at once, which is why the pict
 ## From a candidate to a phase
 
 A candidate is a lattice, and a refinement needs a `Structure`.
-`rietx.indexing.structure_from_candidate` builds the single-phase model the whole-pattern validation itself uses.
+`rietx.indexing.structure_from_candidate` builds the single-phase model the Pawley validation itself uses.
 
 <!-- api-doc: no-exec — it needs a candidate from a real search -->
 ```python

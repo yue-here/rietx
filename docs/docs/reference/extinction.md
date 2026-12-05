@@ -61,7 +61,7 @@ The `cancel` token is not handed to the profile fit; it is read between class fi
 
 Four steps, each on the same pattern and range:
 
-1. One shared profile fit of the absence-free lattice group, as the whole-profile test runs it ([The whole-profile test](indexing.md#the-whole-profile-test)): the background, one peak-position parameter, then `W`, then `U`, `V`, `X` and `Y`.
+1. One shared profile fit of the absence-free lattice group, as the Pawley validation runs it ([The Pawley validation](indexing.md#the-pawley-validation)): the background, one peak-position parameter, then `W`, then `U`, `V`, `X` and `Y`.
    Every class is then fitted with that instrument frozen, so no class can make up for a missing reflection with a wider neighbour.
 2. The reference fit: the absence-free class under the same one-stage protocol as every other class, so all the χ² values compare.
 3. One Pawley fit per class, fewest absences first, freeing the background and every declared hump and nothing else.

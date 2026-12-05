@@ -2485,7 +2485,7 @@ QUICK_TOTAL_BUDGET_SECONDS = 120.0
 DEFAULT_SEARCH_PRESET = "quick"
 
 #: Fraction of a whole-run ceiling the *search* may not consume when
-#: whole-profile validation is going to run — the validation reserve
+#: Pawley validation is going to run — the validation reserve
 #: (WP-1045).  Measured before it existed: on three heavy qarr patterns
 #: (corundum, zincite, brucite) the search consumed the full 120 s ceiling on
 #: every run and validation got **zero** fits, while a validation fit costs
