@@ -513,8 +513,8 @@ A nonzero count raises [`INDEX_PREDICTED_BUT_ABSENT`](diagnostics-indexing.md#in
 - `medium` otherwise: at least two engines, and only capping caveats.
 
 Every reason a candidate falls short is a member of a closed vocabulary in `CellCandidate.confidence_caveats`.
-Seven of the fifteen refute the candidate, each being evidence against the cell or evidence that the data cannot choose.
-The other eight cap it.
+Five of the fifteen refute the candidate, each being evidence against the cell or evidence that the data cannot choose.
+The other ten cap it.
 The count of caveats decides nothing.
 
 | Caveat | Written when | Effect |
@@ -522,11 +522,11 @@ The count of caveats decides nothing.
 | `geometric_ambiguity` | the candidate has an ambiguity partner, or the ambiguity walk never reached it | refutes |
 | `fom_panel_disagrees` | the panel's members put different candidates first; written on every candidate of the run | refutes |
 | `indexed_fraction_low` | the intensity share the cell explains (`indexed_intensity_fraction`, falling back to the `indexed_fraction` line count where there is none) is below 0.9, or missing | refutes |
-| `volume_too_small` | the volume is below 15 Å³ | refutes |
-| `volume_too_large` | the volume is above 1.5 times Smith's envelope | refutes |
 | `validation_failed` | the validation fit's status is `"failed"` or `"diverged"` | refutes |
 | `supercell_refuted` | a `SupercellCheck` on this candidate reads `"refuted"` | refutes |
 | `indexed_lines_low` | the intensity share passes 0.9 but the `indexed_fraction` line count is below 0.9, as a sub-cell missing a superstructure would be | caps |
+| `volume_too_small` | the volume is below 15 Å³ | caps |
+| `volume_too_large` | the volume is above 1.5 times Smith's envelope | caps |
 | `predicted_but_absent` | the line screen found lines this lattice predicts, that no extinction could remove, inside the first twenty lines, where the pattern has nothing | caps |
 | `engines_disagree` | some engine that ran did not find this lattice | caps |
 | `not_validated` | this candidate has no validation fit behind it | caps |

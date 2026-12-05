@@ -721,9 +721,10 @@ def caveats_for(cand: CellCandidate, *, engines_run: Sequence[str],
     if cand.bravais is None or cand.bravais.ambiguous or \
             cand.bravais.methods_disagree:
         out.append("bravais_ambiguous")
-    # two causes, two caveats (Yue's ruling of 2026-12-03, WP-2249): a cell
-    # too small to hold an atom, and one predicting many more lines than the
-    # pattern shows down to its N-th line's d-spacing
+    # two causes, two caveats, and both cap (Yue's rulings of 2026-12-03,
+    # WP-2249): a cell under the floor a search keeps by default, and one
+    # predicting many more lines than the pattern shows down to its N-th
+    # line's d-spacing
     if cand.volume < DEFAULT_MIN_VOLUME:
         out.append("volume_too_small")
     if volume_max is not None and cand.volume > VOLUME_ENVELOPE_SLACK * volume_max:
