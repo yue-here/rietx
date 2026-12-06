@@ -2178,6 +2178,7 @@ def test_the_capability_flag_is_derived_from_the_fields():
     # ``Phase.extinction`` 0.61, which WP-1419 C2's ``Phase.parent_cell`` shares,
     # and WP-2107's ``Phase.peak_equations`` and ``Instrument.peak_equations`` 0.62,
     # and the time-of-flight profile, spectrum and corrections (issue #193, #1548) 0.63,
+    # and WP-2080's ``SeriesEntry.warm_gof_over_seed`` in the same number,
     # the first change after 1.13.0 shipped 0.62,
     # and WP-2329's ``PawleyValidation.predicted_but_absent_hkl`` in the same number,
     # and WP-1814's ``RigidBody.zmatrix`` and ``SeriesResult.dihedral_paths`` in the same number,
