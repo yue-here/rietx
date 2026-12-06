@@ -379,8 +379,9 @@ is a live input, so a body keeps its geometry in Å while the cell refines.
 The origin refines like an atom's coordinates, on its site-symmetry degrees of
 freedom. Each body atom's esd comes through the map's exact Jacobian at the
 refined parameters, chained through the covariance of the origin, rotation and
-cell. A distance between two atoms of one body has no esd, because the template
-fixes it.
+cell. A distance between two atoms of a body with no Z-matrix has no esd, because the
+template fixes it; in a Z-matrix body the template follows the refined internals
+and carries their esds.
 
 A body whose origin sits on a special position lists one atom per image under
 the origin's site symmetry $G_o$, and the space group places the rest, as it
@@ -466,7 +467,10 @@ that depends on what the data measure: the SHELXL riding defaults for X-ray
 data (C–H 0.93–0.98 Å, O–H 0.82 Å, the electron-density centroid) and the
 neutron means of the *International Tables* Vol. C § 9.5 for neutron data
 (C–H 1.06–1.10 Å, N–H 1.009 Å, O–H 0.967 Å). A joint X-ray and neutron fit takes the
-neutron lengths, because the hydrogen signal is in the neutron histogram.
+neutron lengths, because the hydrogen signal is in the neutron pattern.
+A torsion keeps that length when it turns the hydrogen and its parent together,
+or when either lies on its axis, as in a methyl rotor. A torsion that turns
+only one of the two is refused when the body is built.
 
 ### Placing the origin
 

@@ -1,6 +1,6 @@
 # WP-1814 — refinable internal geometry: Z-matrix lengths, angles and dihedrals
 
-Milestone: rigid-bodies · Status: 🔄 2026-11-09 — the placement's exact tangent built; design adjudicated (four chunks); chunk C1, the restraint refusal on bodies with no Z-matrix, is on branch `wp1814/c1-restrain-or-refine`; the table, block and refusals wait on #1388
+Milestone: rigid-bodies · Status: 🔄 2026-11-18 — Z-matrix bodies refine, with every stage-start refusal; C1's restraint warning (#1510) is merged and leaves Z bodies alone; acceptance on acridine and the skill row remain
 Depends on: 1815 (the derived-geometry table its esds are reported through); 1805
 Priority: P3 2026-10-16 — TOPAS users expect it, and a refined bond with its esd is what a paper reports; nothing is wrong without it
 
@@ -50,6 +50,8 @@ The proposal (#759 § 1), taken as the plan on 2026-10-16:
   paper's esd is about: decide whether this WP consumes the caller's `refs=` only, or
   asks 1813's chooser to keep bonded chains (c bonded to b, d to c) above a stated
   conditioning floor (the generality judge's reading, quoted in 1813's handover entry).
+  *Answered in the 2026-12-01 handover entries below: the body never calls `to_zmatrix`,
+  and refinable references come from the caller's bond tree (decided 2026-12-01).*
 - **From [1813](1813-fragment-io.md) (2026-11-16, the PR #1610 review): an atom
   written at 0° or 180° takes its d by distance, not by conditioning.** Its dihedral
   is inert, so `to_zmatrix` takes the earlier atom nearest C as d, and that atom can
@@ -59,6 +61,14 @@ The proposal (#759 § 1), taken as the plan on 2026-10-16:
   geometry is unaffected today. Decide whether the chooser should take d by the
   best-sine rule there too, or this WP should refuse a refinable angle over a
   collinear triple.
+- **From [2330](2330-a-torsion-that-splits-a-riding-hydrogen-is-refused.md)
+  (2026-12-04, issue #1986): a torsion that parts a riding H from its parent is
+  refused in `RigidBody._consistent`.** It reads each parent from
+  `crystallography.riding.riding_parents`, so a Z-matrix body's torsions meet
+  the check once `riding_parents` answers a Z-matrix body by the H line's `b`
+  (PR #1665 does). Add a Z-matrix case to WP-2330's test pair: a torsion moving
+  the parent line's atom and not the riding H is refused, and with the H in
+  `moves` it keeps the H line's `r` after a 120° turn.
 
 ## Non-goals
 
@@ -68,10 +78,11 @@ The proposal (#759 § 1), taken as the plan on 2026-10-16:
 ## Tasks
 
 - [ ] `ZLine`/`PointLine` on `RigidBody`, the frozen c₀, and the dot-paths.
-- [ ] The tangent-propagation Jacobian; the six placement partials checked against complex step.
-- [ ] The restrain-or-refine refusals and the torsion-reach refusal.
+- [x] The tangent-propagation Jacobian; the six placement partials checked against complex step.
+- [x] The restrain-or-refine refusals and the torsion-reach refusal.
 - [ ] Tests: placement partials vs complex step < 1e-12; the map's Jacobian vs FD < 1e-9; a freed C–C on acridine IX (COD 2242872) within its published esd
 - [ ] Skill: the routing row for refining a Z-matrix body
+- [ ] Theory tab: the section for the Z(ζ) − c₀ equation, deferred from the refine chunk to the acceptance chunk (a WP that adds physics adds its equation there)
 
 ## Acceptance
 
@@ -87,6 +98,154 @@ The proposal (#759 § 1), taken as the plan on 2026-10-16:
 - Issue #759.
 
 ## Handover log
+
+### 2026-12-03 — review round 3 (Yue on #1665)
+
+*Ruled by Yue, 2026-12-02: the stored form accepted as built.* Each Z-matrix
+line names its atom by the atom's label. The fields are `RigidBody.zmatrix` and
+`RigidBody.zmatrix_origin`. The refinable paths are
+`phases.i.rigid_bodies.b.zmatrix.k.r`, `.angle` and `.dihedral`. Nothing in the
+code changes.
+
+Round 3's other items: the stand-in refusal reads **C**'s coefficients (it read
+`_reach`'s 0/1 pattern, so a tie of slope 2 or 0.5 passed), with the slope cases
+in the test; `SeriesResult.dihedral_paths` moved from `OTHER_RECORD_FIELDS` to a
+tier-1 row beside `angle_paths`; the release fragment says schema 0.63 and
+1.13.0; the skill-page copies were re-synced after the merge of `main`.
+Follow-up, ours: `RIGID_BODY_INERT_INTERNAL` reads the tangent at the anchor, so
+a direction dummy's `r` is refused at stage start (Yue's answer to question 1).
+
+### 2026-12-01 — main merged; the two inherited entries answered
+
+`origin/main` (08a259d3, with 1813's #1610) is merged. The one conflict was
+`src/rietx/crystallography/fragments.py`, two constant blocks after
+`COLLINEAR_TOL`: both stay (1813's `_DUMMY_ADVICE`, this WP's `ZMATRIX_R_FLOOR`
+and `ZMATRIX_ANGLE_EDGE`). The answers to the two `### Inherited` entries, from
+the code as it stands:
+
+- *`refs=` in `to_zmatrix`*: **no, this WP never calls `to_zmatrix`.** Nothing
+  in `src/` outside `fragments.py` does (`grep -rn to_zmatrix src`), so a
+  caller's `refs=` has no path into a body. A body's references are its
+  `ZLine.b`, `.c`, `.d` (`schemas/structure.py:799-828`), and they come from
+  one of two places. `add_body(zmatrix=...)` takes them as the caller wrote
+  them (`crystallography/bodies.py:299-304`; they are the `refs` of
+  `zmatrix_points`, `ZLine.refs()`). `zmatrix_body_from_atoms` chooses them from
+  the caller's bond `tree`, not by 1813's chooser: b is the atom's parent in the
+  tree (`bodies.py:222`), c is b's parent (`bodies.py:228`), and d is the first
+  earlier atom (parent of c, then b's neighbours, then the rest) whose b, c, d
+  sine clears `COLLINEAR_TOL` (`bodies.py:235-238`). So a refined dihedral is a
+  torsion about a bond whenever the tree and the geometry allow it, which is the
+  second option of the inherited entry, kept in the body builder and not in
+  `to_zmatrix`. The gap is narrow and is a design choice the code does not
+  settle: `to_zmatrix`'s default lines (not a bond chain) are not accepted by
+  `add_body` as they stand (it validates `ZLine` records, not 1813's tuples), so
+  feeding an exported Z-matrix back as a refinable body is a manual step whose
+  esds are about whichever refs the writer chose. Decided in the next entry.
+- *An angle at 0° or 180° over a collinear triple*: **refused, never refined.**
+  A free angle on a line whose reference triple is collinear raises
+  `RIGID_BODY_COLLINEAR_ANGLE` at stage start (`params/vector.py:5016-5022`; the
+  lines are found at the anchor by `ZMatrixMap.on_line`,
+  `params/bodies.py:206-208`), and a free dihedral on a line at exactly 0° or
+  180° raises `RIGID_BODY_INERT_DIHEDRAL` (`params/vector.py:5011-5015`). The
+  test is `tests/test_zmatrix_body.py:446`
+  (`test_an_inert_dihedral_and_a_pinned_angle_are_refused`: line 4 of `BENT`
+  sits over the collinear C3, C0, C1 and both refusals fire). The inherited
+  entry's alternative, taking d by the best-sine rule, is what
+  `zmatrix_body_from_atoms` already does (`bodies.py:235-238`), so a body built
+  from atoms has such a line only when no earlier atom opens the triple. The
+  box (`params/vector.py:2131-2138`) is for the other case, an angle strictly
+  inside (0, 180) at the anchor, which is kept `ZMATRIX_ANGLE_EDGE` from the
+  ends.
+- *Decided (Michael, 2026-12-01)*: `add_body` does not take `to_zmatrix`'s
+  lines, and 1813's chooser stays as it is. The two choosers do two jobs.
+  `to_zmatrix` writes geometry and picks references for conditioning, so its
+  round trip is exact; a refinable internal is read as a bond length, bond
+  angle or torsion with its esd (this WP's Priority line), so its references
+  come from the bond tree the caller declares. Which ring bond the tree leaves
+  out decides what a refined internal moves, and no data settles that, so it
+  stays the caller's (Rule 1, third kind). `to_zmatrix`'s docstring now names
+  the misuse (refining its lines) and points to `zmatrix_body_from_atoms`
+  (Rule 4, a new API's likeliest misuse). Not built: a `Fragment` plus a tree
+  giving `ZLine`s for `add_body(zmatrix=...)`, for a molecule the phase does
+  not hold yet (XYZ, or SMILES once #1617's extra lands). That is the tree
+  walk in `zmatrix_body_from_atoms` factored out, and it waits for a case
+  that needs it (Rule 5, Direction); this WP's acceptance case, acridine from
+  its CIF, has its atoms in the phase.
+
+Checks: see the PR comment of this date.
+
+### 2026-11-18 — a restraint on a Z-matrix body is not reported
+
+C1 (#1510) merged with the maintainer's ruling, a warning that keeps the
+row, so this chunk now meets it: `_fixed_body_findings` returns nothing for a
+body with a Z-matrix, whose lines' lengths, angles and dihedrals can change
+any quantity a restraint over its atoms measures (the design review's M20,
+"Z bodies: no structural refusal"). The third task is complete with it.
+
+- *Done*: the guard in `model.restraints._fixed_body_findings`; its
+  docstring, the `help.py` entry, the audit row's evidence and the skill's
+  diagnostics row say so; one line in the release-note fragment. C1's tests
+  renamed from refuse to warn (the maintainer's #1510 round 2, follow-up 2):
+  `tests/test_restraint_body_warning.py`, `_warned`,
+  `test_the_rule_warns_on_exactly_what_the_body_holds_fixed`.
+- *Measured*: a bond (line 1's r) and an angle (line 2's angle) restraint on
+  #759's branched fragment as a Z body raise nothing; the same restraints on
+  the same template with the Z-matrix dropped warn. With the guard removed
+  both cases fail.
+- *Next*: unchanged, the acceptance chunk (T7, T8) and the routing row.
+
+### 2026-11-17 — Z-matrix bodies refine
+
+A body built from a Z-matrix now refines its bond lengths, angles and
+dihedrals as ordinary parameters with esds, and a stage refuses at its start
+every free internal the construction cannot carry.
+
+- *Done*: `ZLine` and `RigidBody.zmatrix`/`zmatrix_origin` (c₀, frozen at
+  declaration; `template` is the record Z(ζ) − c₀, checked at construction);
+  the paths `phases.i.rigid_bodies.b.zmatrix.k.{r,angle,dihedral}`, absolute
+  entries boxed to r ≥ 0 and the angle in [0, 180]; the block reads the
+  internals after the twists and seeds `zmatrix_points`' tangent into the
+  torsion loop, with a traced twin; an unboxed dihedral wraps at commit; the
+  write-back stores the internals, then the template.  Stage-start refusals
+  (`ParameterTable.refuse_free_internals`, beside `refuse_partial_turns`):
+  `RIGID_BODY_TORSION_REACH`, `RIGID_BODY_INERT_DIHEDRAL`,
+  `RIGID_BODY_RIDING_INTERNAL`, `RIGID_BODY_LINEAR_BEND`,
+  `RIGID_BODY_NOT_INVARIANT` for a site body, an angle over a collinear
+  triple, and an internal that moves only dummies.  Builders:
+  `add_body(zmatrix=)` and `zmatrix_body_from_atoms(..., tree=)`.  A riding
+  H on a Z body rides on its line's b.  The misfit check's body arm frees the
+  internals the model frees.  A series compares the dihedrals modulo 360°
+  (`SeriesResult.dihedral_paths`).  Task 2's block half; task 1 lacks
+  `PointLine`, which waits on the maintainer (the review asks to defer it).
+- *Measured* (`tests/test_zmatrix_body.py`, numpy, arm64 macOS, a dev venv):
+  σ of each line's own bond, angle and torsion equals σ of its internal to
+  1e-9 relative through the real table; the composed block against central
+  differences under 1e-9 at three states (two chained torsions, a turned
+  anchor, triclinic), its reach covering every nonzero at 20; a planted
+  r 1.51 → 1.56 Å and a dihedral across ±180° recovered on a simulated
+  pattern.  An expression tie on an internal is refused by `add_derived`
+  (declaration order).
+- *Gotcha*: the numpy fit's columns come from `_peak_chain_column`, which
+  decodes through the block, so a wrong Z tangent moves the esds and the
+  geometry table, not the fit: test the esds, never only a recovery.
+- *Next*: the acceptance chunk (T7 simulated acridine, T8 the real-data
+  record against WP-1806 Part 2's free-atom control) and the skill's routing
+  row; the restraint rule on bodies with no Z-matrix is #1510.
+
+### 2026-11-19 — review round 1 (Yue on #1665)
+
+- *Done*: the box of a refined internal stops short of what `zmatrix_points`
+  refuses mid-solve (a length at 0 raises, and an angle at 0° or 180° makes a
+  later line's reference triple collinear): `ZMATRIX_R_FLOOR` (1e-6 Å) and
+  `ZMATRIX_ANGLE_EDGE` (the angle whose sine is twice `COLLINEAR_TOL`), an
+  anchor already past one keeping its own value in the box; `zmatrix_body_from_atoms`
+  reads 0° for the dihedral of an exactly linear group instead of 0/0; the
+  misfit check's body arm frees a Z body's torsions only where `vary` is set,
+  as it does the internals; the two stage-start refusals without a code
+  now carry `RIGID_BODY_COLLINEAR_ANGLE` and `RIGID_BODY_INERT_INTERNAL`; the
+  theory page's "a distance has no esd" qualified for a Z body.
+- *Next*: unchanged, the acceptance chunk (T7, T8), the routing row and the
+  Theory-tab section (Tasks).
 
 - **2026-11-24** — repair, by a ghostshift runner, PR #1817. The session-start hook
   flagged this WP because a `WP-1814:` commit of 2026-11-13 was newer than the last entry

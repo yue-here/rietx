@@ -145,7 +145,7 @@ the 22xx block, or now lives in a rebuild piece. Where to find each since 2026-1
 | Piece | What it builds | Ruled | Now |
 |---|---|---|---|
 | The palette | the site's palette as the default theme, light and dark: warm neutrals, orange accent and calculated curve, grey difference, the plot palette re-measured against its floor, the peak-mark colour | 2026-11-06, 2026-11-09 | [WP-2200](../wp/2200-the-palette.md), PR #1517, merged 2026-11-11 |
-| Named themes | established themes (Solarized light and dark, Monokai and others) listed in Settings after Match system, Light and Dark, on the seam WP-2200 leaves | 2026-11-06, 2026-11-09 | after the swap |
+| Named themes | established themes (Solarized light and dark, Monokai and others) listed in Settings after Match system, Light and Dark, on the seam WP-2200 leaves. Issue #343 measured Solarized: its accents taken verbatim fail the 0.13 curve floor on 9 pairs light and 6 dark, so its curves are Solarized-derived over Solarized chrome (answered there 2026-09-20; placed here by the 2026-12-06 triage) | 2026-11-06, 2026-11-09 | after the swap |
 | Sentence-case headings | one `app.css` rule at the start screen's register, app-wide | 2026-11-09 | R1; PR #1522 (WP-2201) closes as a source |
 | Peaks and indexing | the redesign in four steps (pick peaks, fit peaks, index, judge), the eight-column candidate table, lens peak marks, per-line curves in the fit windows | 2026-11-08, 2026-11-09 | R6; PR #1526 (WP-2202) stays open as a source until R6 starts |
 | Structure tab | the 3D structure as one of the graph tabs | 2026-11-07 | R3; PR #1519 (WP-2203) closes as a source |
@@ -249,9 +249,6 @@ rebuild piece that touches it, or a WP of its own.
   arm on `PATCH /api/params`.
 - No group toggle in the Parameters panel shows which plan stage frees it. WP-2126 left the
   badges to the Plan tab and WP-2127 left them to the panel. R2 draws them.
-- `gui/src/lib/spacegroup.ts:typesetSpaceGroup` (WP-2126) and
-  `gui/src/lib/symmetry.ts:symbolTokens` (WP-2131) typeset a space-group symbol by the same
-  rules into two token types. One should go.
 - The Plan tab adds a glob by typing it. The prototype's grouped picker ("Cell (2)", "All Biso")
   and its "never freed" row both need the refinable set, which `GET /api/plan/resolve` does not
   serve. Its "Save as new plan…" needs a store for named plans, and rietx keeps one plan per
@@ -266,6 +263,13 @@ rebuild piece that touches it, or a WP of its own.
 - `rietx watch`'s state pills set their text in a state colour over an 18 % wash of the same
   colour. On the light theme `.running` is 3.90:1 and `.cancelled` 4.45:1, under AA. The fix
   is a pill design call, so WP-2200 left it for whichever piece redraws the chips.
+- Most `/next` panes mix more type styles than the History and Report tabs now draw. WP-2211
+  measured them on 2026-12-02 (its handover log, the follow-up list), counting each mix of face,
+  size, weight, style and ink. The Judge step drew 29 at 5 sizes, Parameters 23 at 6 and
+  Candidates 18 at 3. Three causes are shared by every pane. Form fields are 13 px in
+  `app.css` and take the browser's black ink in the light theme. The step strip draws its names
+  at medium weight and muted. The `?` button is 13 px bold. The class guard in
+  `next/style.test.ts` holds each component at its 2026-12-02 count, so a fix lowers that count.
 
 ## Acceptance
 
