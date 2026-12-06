@@ -1,6 +1,6 @@
 # WP-1816 — a rigid body keeps its declared bonds, and anti-bump checks the pairs a torsion folds
 
-Milestone: rigid-bodies · Status: ⬜
+Milestone: rigid-bodies · Status: 🔄 2026-12-06 — claimed by @yue-here (ghostshift runner)
 Depends on: 2144 (the warning this narrows); 1814 soft (its torsion test, PR #1510, and its Z-matrix reach)
 Priority: P2 2026-12-03 — was P3: #1987 folded in, anti-bump rows on a site body's own bonds fire wrongly and blame a contact; the declared-bonds half alone has WP-2144's warning as its workaround
 
