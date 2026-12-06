@@ -121,6 +121,21 @@ need the field too (WP-1812 owns the body's textdoc form; check its state
 first). A stored-format change goes to Yue before merge (the user's standing
 rule), with the field's name.
 
+**A site body is one molecule (#1987, folded 2026-12-03, landed 2026-12-06).**
+A body whose origin sits on a special position lists one atom per image under
+the origin's site group G_o, and the space group places the rest (WP-1807).
+So the body's molecule is its stored atoms plus their images under G_o:
+`model.restraints.body_molecules`, read by the anti-bump skip,
+`body_own_rows`, the end-of-run stale search, the fixed-geometry check
+(`RESTRAINT_ON_FIXED_BODY_GEOMETRY`) and the misfit check's released arm. A
+body disordered across its site carries a `disorder_group` (CIF core
+`_atom_site_disorder_group`; `RIGID_BODY_IMAGE_OVERLAP` reads the field the
+same way): its images are its other orientations, kept out of its contacts
+and never restrained to it. Tier: crystallographic definition (the space
+group places a site body's other atoms) and the CIF dictionary's meaning of a
+disorder group; kind 1, no threshold. The bond-count rule below then counts
+bonds across these images.
+
 ### Inherited
 
 - **2026-12-06, from WP-1515's close (first from WP-1809, closed, PR #1287): a
@@ -131,27 +146,6 @@ rule), with the field's name.
   (`crystallography/radii.py`, landed with #1016) for an r₀, and saying which
   species pairs got no row. It sits here because this WP is the open owner of
   the anti-bump builder. Leave it for its own WP if this one closes first.
-
-- **2026-12-03, from the issue triage: #1987, a site body's own images are
-  read as neighbours.** On a body whose origin sits on a special position,
-  the stored atoms' images under the origin's site group are the same
-  molecule. `anti_bump_restraints`' same-body skip covers only the identity
-  copy: its docstring says "every other image is a neighbouring molecule"
-  (`model/restraints.py:1057-1058`, checked at `81eb1425f`), and
-  `report/body_misfit.py:15` holds the same reading for the released arm. The
-  issue's measured case: half a centrosymmetric chain on a P-1 centre gets
-  rows for its own 1.50 Å bond and 2.67 Å 1-3 pair, each under a 3.0 Å
-  minimum no turn can reach, and `RESTRAINT_TENSION` then blames a contact;
-  the released arm leaves the two 1.51 Å bonds joining the halves of the
-  perhydropyrene half molecule unrestrained. Not re-run here. Its proposal is
-  one definition of "one molecule" for a site body, the stored atoms plus
-  their images under the stabiliser, read by the anti-bump skip,
-  `body_own_rows`, the stale-pair search and the released arm, with a
-  disordered body at occupancy 1/|G_s| as its own test. Folded here because
-  this WP rewrites the same skip and the same stale search: the graph this WP
-  stores has to know which images are the body before it can count bonds
-  across them. Re-rated P2: a restraint row that fires wrongly on a shipped
-  path.
 
 ## Non-goals
 
@@ -188,7 +182,7 @@ rule), with the field's name.
       means the body declared no bonds; `references/` row for declaring them.
 - [ ] Manual: the theory chapter's anti-bump paragraph states the bond-count
       rule with its sources.
-- [ ] A site body is one molecule (#1987, Inherited 2026-12-03): its stored
+- [x] A site body is one molecule (#1987, folded 2026-12-03): its stored
       atoms plus their images under the origin's stabiliser, read by the
       anti-bump skip, `body_own_rows`, the stale-pair search and the released
       arm. Tests: the P-1 half chain gets no row on its own bonds, the released

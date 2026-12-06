@@ -14,7 +14,11 @@ internal trial (``telemetry=False``, no history):
 * the **released** arm: the body removed and its heavy atoms' coordinates
   freed, held near the template by soft restraints on every template bond and
   bonded angle among them (observational restraints, Waser 1963, *Acta Cryst.*
-  **16**, 1091), with the same ``free`` globs.  Each riding hydrogen
+  **16**, 1091), with the same ``free`` globs.  For a body on a special
+  position "among them" includes the atoms' images under the origin's site
+  group, which are the same molecule (``model.restraints.body_molecules``,
+  #1987): the bonds joining a half molecule to its other half are restrained
+  too, and an image is named with a prime (C1–C1′).  Each riding hydrogen
   (``RigidBody.riding``, WP-1810) keeps riding: its coordinate DOFs are tied
   to its parent's, so it takes its parent's every shift and its parent–H
   vector stays as the body placed it.  The arm then adds 3·n_heavy − n_pose
@@ -227,7 +231,10 @@ def released_arm(structure: Structure, body: str, *, phase: int | None = None,
 
     Every template bond and bonded angle with a freed atom in it and no rider
     is restrained at its placed value, bonds at ``bond_sigma`` (Å) and angles
-    at ``angle_sigma`` (deg), by the geometry table's bonding criterion.
+    at ``angle_sigma`` (deg), by the geometry table's bonding criterion.  On a
+    special position that includes the bonds and angles to the atoms' images
+    under the origin's site group, each at the image it joins
+    (:func:`_template_geometry`).
     ``phase`` names the phase when two phases carry a body of that name.
     """
     from ..crystallography.riding import riding_parents
@@ -245,19 +252,24 @@ def released_arm(structure: Structure, body: str, *, phase: int | None = None,
     riders = {h: p for h, p in riding_parents(rb).items() if h not in chosen}
     free_j = {index[lab] for lab in chosen}
     rider_j = {index[h] for h in riders}
-    _, bonds, angles = _template_geometry(ph, rb)
+    _, bonds, angles, places = _template_geometry(ph, rb)
     sites = compile_phase_sites(ph)
-    ident = {j: _identity_op(sites, j) for j in (index[lab] for lab in rb.atoms)}
+    image = {p: _image_op(sites, p[0], np.array([ph.atoms[p[0]].x.value,
+                                                ph.atoms[p[0]].y.value,
+                                                ph.atoms[p[0]].z.value]), y)
+             for p, y in places.items()}
 
     def kept(*js):
         return not rider_j & set(js) and bool(free_j & set(js))
     restraints: list[BondRestraint | AngleRestraint] = [
-        BondRestraint(atom_i=i, atom_j=j, target=d, sigma=bond_sigma, op_index=ident[j])
-        for i, j, d in bonds if kept(i, j)]
-    restraints += [AngleRestraint(atom_i=i, atom_j=k, atom_k=j, target_deg=a,
-                                  sigma=angle_sigma, op_index_i=ident[i],
-                                  op_index_k=ident[j])
-                   for i, k, j, a in angles if kept(i, k, j)]
+        BondRestraint(atom_i=i, atom_j=q[0], target=d, sigma=bond_sigma,
+                      op_index=image[q][0], translation=image[q][1])
+        for i, q, d in bonds if kept(i, q[0])]
+    restraints += [AngleRestraint(atom_i=p[0], atom_j=k, atom_k=q[0], target_deg=a,
+                                  sigma=angle_sigma, op_index_i=image[p][0],
+                                  translation_i=image[p][1], op_index_k=image[q][0],
+                                  translation_k=image[q][1])
+                   for p, k, q, a in angles if kept(p[0], k, q[0])]
     released = structure.model_copy(deep=True)
     released.phases[ip] = ph.model_copy(update={
         "rigid_bodies": [x for x in ph.rigid_bodies if x.name != rb.name],
@@ -281,49 +293,109 @@ def _element(species: str) -> str:
 
 
 def _template_geometry(phase, body):
-    """Bonded pairs and angles of the body as placed, by the geometry table's
-    bonding criterion (covalent radii + ``BOND_SLACK_ANG``)."""
+    """Bonded pairs and angles of the body's molecule as placed, by the
+    geometry table's bonding criterion (covalent radii + ``BOND_SLACK_ANG``).
+
+    The molecule is the stored atoms plus their images under the origin's
+    site group (``model.restraints.body_molecules``, #1987), so a body on a
+    special position gets the bonds and angles that join it to its own
+    images.  An atom with a ``disorder_group`` brings no image: its images
+    are its other orientations, never present beside it (CIF core
+    ``_atom_site_disorder_group``; ``RIGID_BODY_IMAGE_OVERLAP`` reads the
+    field the same way).  A point is ``(atom, e)``, row ``e`` of the atom's
+    molecule positions, 0 the stored atom.  Each bond has a stored end and
+    each angle a stored vertex; one related to another by the site group is
+    the same restraint and is listed once.  Returns ``(members, bonds,
+    angles, places)``: bonds ``(i, q, d)`` with ``i`` stored and ``q`` a
+    point, angles ``(p, k, q, deg)`` with vertex ``k`` stored, and
+    ``places`` each point's fractional position.
+    """
     import gemmi
 
+    from ..crystallography.symmetry import resolve_group, site_orbit
     from ..model.geometry import BOND_SLACK_ANG
+    from ..model.restraints import _COINCIDENT_D2, body_molecules
     from ..params.derived import cartesian_frame
 
     index = {a.label: j for j, a in enumerate(phase.atoms)}
     members = [index[lab] for lab in body.atoms]
+    molecule = body_molecules(phase)
     m = np.asarray(cartesian_frame(phase.cell.lengths_angles()))
-    xyz = {j: m @ np.array([phase.atoms[j].x.value, phase.atoms[j].y.value,
-                            phase.atoms[j].z.value]) for j in members}
+    o = np.asarray(body.origin.values(), dtype=np.float64)
+    group = [r.astype(np.float64) for r in site_orbit(
+        resolve_group(phase.space_group, phase.symmetry_operations), o).stabilizer]
+
+    def point(j, y):
+        # the first row of j's molecule at y: an atom on the site element is
+        # its own image, and stays one point
+        d = (molecule[j] - y) @ m.T
+        return (j, int(np.flatnonzero((d * d).sum(axis=1) < _COINCIDENT_D2)[0]))
+
+    places = {}
+    for j in members:
+        places[(j, 0)] = molecule[j][0]
+        if phase.atoms[j].disorder_group is None:
+            for e in range(1, len(molecule[j])):
+                if point(j, molecule[j][e]) == (j, e):
+                    places[(j, e)] = molecule[j][e]
+    xyz = {p: m @ y for p, y in places.items()}
     rad = {j: float(gemmi.Element(_element(phase.atoms[j].species)).covalent_r)
            for j in members}
-    bonds = []
-    for a_i, i in enumerate(members):
-        for j in members[a_i + 1:]:
-            d = float(np.linalg.norm(xyz[i] - xyz[j]))
-            if d <= rad[i] + rad[j] + BOND_SLACK_ANG:
-                bonds.append((i, j, d))
-    neigh: dict[int, list[int]] = {j: [] for j in members}
-    for i, j, _ in bonds:
-        neigh[i].append(j)
-        neigh[j].append(i)
-    angles = []
+
+    def canonical(ends, vertex=None):
+        # the site group's orbit of a bond or angle, keyed by its least image
+        keys = []
+        for r in group:
+            moved = [point(j, o + r @ (places[(j, e)] - o)) for j, e in ends]
+            keys.append((None if vertex is None else
+                         point(vertex[0], o + r @ (places[vertex] - o)),
+                         tuple(sorted(moved))))
+        return min(keys, key=repr)
+
+    neigh: dict[int, list[tuple[int, int]]] = {j: [] for j in members}
+    bonds, seen = [], set()
+    for i in members:
+        for q in places:
+            if q == (i, 0) or (q[1] == 0 and q[0] in members[:members.index(i) + 1]):
+                continue
+            d = float(np.linalg.norm(xyz[(i, 0)] - xyz[q]))
+            if d > rad[i] + rad[q[0]] + BOND_SLACK_ANG:
+                continue
+            neigh[i].append(q)
+            if q[1] == 0:
+                neigh[q[0]].append((i, 0))
+            key = canonical([(i, 0), q])
+            if key not in seen:
+                seen.add(key)
+                bonds.append((i, q, d))
+    angles, seen = [], set()
     for k, nb in neigh.items():
         for a in range(len(nb)):
             for b in range(a + 1, len(nb)):
-                i, j = nb[a], nb[b]
-                u, v = xyz[i] - xyz[k], xyz[j] - xyz[k]
+                p, q = nb[a], nb[b]
+                u, v = xyz[p] - xyz[(k, 0)], xyz[q] - xyz[(k, 0)]
                 ang = math.degrees(math.acos(np.clip(
                     u @ v / (np.linalg.norm(u) * np.linalg.norm(v)), -1.0, 1.0)))
-                if 5.0 < ang < 175.0:         # a straight angle is not restrainable
-                    angles.append((i, k, j, ang))
-    return members, bonds, angles
+                if not 5.0 < ang < 175.0:         # a straight angle is not restrainable
+                    continue
+                key = canonical([p, q], (k, 0))
+                if key not in seen:
+                    seen.add(key)
+                    angles.append((p, k, q, ang))
+    return members, bonds, angles, places
 
 
-def _identity_op(sites, j) -> int:
+def _image_op(sites, j, x, y) -> tuple[int, tuple[int, int, int]]:
+    """The frozen orbit operation of atom ``j`` (stored at fractional ``x``)
+    and the lattice shift that put it at the fractional point ``y``: a
+    restraint's ``op_index`` and ``translation``."""
     ops_r, ops_t = sites.ops[j]
     for k, (r, t) in enumerate(zip(ops_r, ops_t, strict=True)):
-        if np.array_equal(np.asarray(r), np.eye(3)) and np.allclose(np.asarray(t), 0.0):
-            return k
-    raise ValueError(f"atom {j}'s orbit holds no identity operation")
+        d = np.asarray(y) - (np.asarray(r) @ x + np.asarray(t))
+        n = np.round(d)
+        if np.allclose(d, n, rtol=0.0, atol=1e-6):
+            return k, tuple(int(v) for v in n)
+    raise ValueError(f"atom {j}'s orbit has no operation placing it at {y}")
 
 
 def _later_bodies(ip: int, b: int):
@@ -413,6 +485,7 @@ def rigid_body_misfit(ref, data, *, free: tuple[str, ...] = (
             "would read as a misshapen one. Call ref.fit(...) first.")
     from scipy.stats import f as f_dist
 
+    from ..crystallography.structure_factor import compile_phase_sites
     from ..optimize.statistics import _chi2_absolute, effective_sample_size
     from ..params.derived import cartesian_frame
     from .layer2 import (
@@ -498,21 +571,37 @@ def rigid_body_misfit(ref, data, *, free: tuple[str, ...] = (
             devs = []
             m = np.asarray(cartesian_frame(fitted.cell.lengths_angles()))
 
-            def cart(j, ph=fitted, m=m):
-                return m @ np.array([ph.atoms[j].x.value, ph.atoms[j].y.value,
-                                     ph.atoms[j].z.value])
+            sites = compile_phase_sites(fitted)
+
+            def cart(j, op=None, n=(0, 0, 0), ph=fitted, m=m, sites=sites):
+                x = np.array([ph.atoms[j].x.value, ph.atoms[j].y.value,
+                              ph.atoms[j].z.value])
+                if op is not None:
+                    x = (np.asarray(sites.ops[j][0][op]) @ x
+                         + np.asarray(sites.ops[j][1][op]) + np.asarray(n))
+                return m @ x
+
+            def name(j, op, n, x0):
+                # an image of the stored atom (a site body's other half) is primed
+                return labels[j] + ("" if np.allclose(cart(j, op, n), x0) else "′")
             for r in arm.restraints:
                 if isinstance(r, BondRestraint):
                     i, j, d = r.atom_i, r.atom_j, r.target
-                    d1 = float(np.linalg.norm(cart(i) - cart(j)))
-                    devs.append((f"{labels[i]}–{labels[j]}", d, d1, (d1 - d) / bond_sigma))
+                    xj = cart(j, r.op_index, r.translation)
+                    d1 = float(np.linalg.norm(cart(i) - xj))
+                    devs.append((f"{labels[i]}–{name(j, r.op_index, r.translation, cart(j))}",
+                                 d, d1, (d1 - d) / bond_sigma))
                 else:
                     i, k, j, a = r.atom_i, r.atom_j, r.atom_k, r.target_deg
-                    u, v = cart(i) - cart(k), cart(j) - cart(k)
+                    xi = cart(i, r.op_index_i, r.translation_i)
+                    xj = cart(j, r.op_index_k, r.translation_k)
+                    u, v = xi - cart(k), xj - cart(k)
                     a1 = math.degrees(math.acos(np.clip(
                         u @ v / (np.linalg.norm(u) * np.linalg.norm(v)), -1, 1)))
-                    devs.append((f"{labels[i]}–{labels[k]}–{labels[j]}", a, a1,
-                                 (a1 - a) / angle_sigma))
+                    devs.append((f"{name(i, r.op_index_i, r.translation_i, cart(i))}–"
+                                 f"{labels[k]}–"
+                                 f"{name(j, r.op_index_k, r.translation_k, cart(j))}",
+                                 a, a1, (a1 - a) / angle_sigma))
             devs.sort(key=lambda r: -abs(r[3]))
             row = BodyMisfitRow(
                 phase_index=ip, body=body.name, chi2_body=chi_a, chi2_released=chi_b,

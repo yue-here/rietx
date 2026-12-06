@@ -290,3 +290,31 @@ def test_a_z_body_is_not_reported_and_the_same_template_without_its_zmatrix_is(
 
     assert findings(zbody) == []
     assert findings(plain) == [CODE]
+
+
+def test_a_restraint_across_a_site_body_and_its_image_is_one_copy():
+    """#1987, the fixed-geometry reading of one molecule (WP-1816): on the
+    half chain about the P-1 centre, the bond C1x–C1x′ through the centre and
+    the angle C2x–C1x–C1x′ join the stored atoms to their own inverted image,
+    so the body holds both fixed and they are reported.  The same bond to the
+    image a cell along a is a contact between two molecules, accepted, and so
+    is the bond through the centre of a body with a torsion, which this
+    reading leaves alone."""
+    import tests.test_one_sided_restraints as tos
+
+    def codes(phase, restraint):
+        phase = phase.model_copy(update={"restraints": [restraint]})
+        return [d.code for d in _compile(phase).restraints.findings]
+    phase = tos._half_chain()
+    labels = [a.label for a in phase.atoms]
+    c1, c2 = labels.index("C1x"), labels.index("C2x")
+    inv = next(k for k, r in enumerate(compile_phase_sites(phase).ops[c1][0])
+               if np.allclose(r, -np.eye(3)))
+    bond = BondRestraint(atom_i=c1, atom_j=c1, target=1.5, sigma=0.01, op_index=inv)
+    angle = AngleRestraint(atom_i=c2, atom_j=c1, atom_k=c1, target_deg=112.0,
+                           sigma=1.0, op_index_i=0, op_index_k=inv)
+    assert codes(phase, bond) == [CODE]
+    assert codes(phase, angle) == [CODE]
+    far = bond.model_copy(update={"translation": (1, 0, 0), "target": 9.0})
+    assert codes(phase, far) == []
+    assert codes(tos._half_chain(torsion=True), bond) == []
