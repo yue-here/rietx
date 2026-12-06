@@ -935,6 +935,14 @@ statuses, ``chi2_ordered``, ``tests_before``, ``jump`` and ``status_after`` are
 required, so a record written before 0.63 does not load into a 0.63 build; the
 record is the answer to one call and is not stored in a project.
 
+Also in 0.63 (WP-1340): ``PhaseQuantity.mole_fraction``,
+``.mole_fraction_stderr``, ``.mole_fraction_formula_unit``,
+``.mole_fraction_formula_unit_stderr`` and ``.z_source``;
+``QuantitativePhaseAnalysis.formula_unit_withheld``; and
+``Phase.formula_units``, a caller-declared Z read only by QPA.  Additive and
+defaulted to ``None``, the 0.25 → 0.26 rule: a result stored before reads
+as "not computed"; an older build refuses a document carrying any of them.
+
 Also in 0.63 (WP-1453, option 1, the maintainer's ruling of 2026-11-21 on
 PR #1594): ``SeriesResult.direction_costs``, a ``DirectionCost`` per pattern
 under ``direction="both"``: each chain's least-squares cost S_y, the signed
