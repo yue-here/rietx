@@ -1189,21 +1189,24 @@ def _lost_translations(big, centrings) -> list[np.ndarray]:
     first, so an integral P's list and its order are what they were; a class
     the box misses is reached by a breadth-first walk over steps ±eᵢ, which
     visits each class of the finite group ℤ³ modulo the child lattice once.  Both
-    walks close only on a rational P, so a P further than 1e-9 from a fraction with
-    denominator up to 96 is refused with a ``ValueError`` before either runs.
+    walks close only on a rational P, so P is rationalised once (denominator up to
+    96) and walked as that matrix; a P further than ``_POSITION_TOL`` from it is
+    refused with a ``ValueError`` before either walk runs.
     """
     # Both walks below close only on a rational P: for entries that are decimal
-    # approximations of thirds they never do (period up to 10**6).  Refuse such a
-    # P at once, as `_format_transform` refuses a transform entry that is not a
-    # simple rational (same denominator bound, same 1e-9).
-    rational = np.array([[float(Fraction(float(v)).limit_denominator(96)) for v in row]
-                         for row in np.asarray(big, dtype=float)])
-    if float(np.abs(rational - big).max()) > 1e-9:
+    # approximations of thirds they never do (period up to 10**6).  Rationalise P
+    # once, as `_format_transform` and the limit_denominator(96) step in
+    # `displacive_statement` do, and walk the rational matrix; refuse a P further
+    # than _POSITION_TOL from it.
+    raw = np.asarray(big, dtype=float)
+    big = np.array([[float(Fraction(float(v)).limit_denominator(96)) for v in row]
+                    for row in raw])
+    if float(np.abs(big - raw).max()) > _POSITION_TOL:
         raise ValueError(
-            "the child cell's transform P is not a simple rational matrix (an entry "
-            "differs from every fraction with denominator up to 96 by more than 1e-9): "
-            f"{np.asarray(big).tolist()!r}.  The parent lattice vectors it hides cannot be "
-            "counted from it.  Write each entry as an exact fraction, such as 2/3 for 0.666667.")
+            "the child cell's transform P is not a rational matrix with denominators up to 96 "
+            f"(an entry is further than {_POSITION_TOL:g} from every such fraction): "
+            f"{raw.tolist()!r}.  The parent lattice vectors it hides cannot be counted from it.  "
+            "Write each entry as an exact fraction, such as 2/3 for 0.666667.")
     inv = np.linalg.inv(big)
 
     def key(v) -> tuple:

@@ -225,27 +225,57 @@ def test_the_count_check_still_refuses_a_child_lattice_outside_the_parents():
         D._lost_translations(big, D._centrings(rot, tran))
 
 
-@pytest.mark.parametrize("decimals", [5, 6])
-def test_a_six_decimal_approximation_of_thirds_is_refused_at_once(decimals):
-    """P entries rounded to decimals never close the walks (period up to 10**6): refuse, in seconds.
+def _public(parent, big):
+    return D.displacive_statement(parent, _p1_child(parent, (big, [0, 0, 0])), (big, [0, 0, 0]))
 
-    The positive arm is the exact R matrix, which `test_a_centred_parents_...` states.
-    """
+
+def test_a_six_decimal_approximation_of_thirds_is_read_as_thirds():
+    """Yue's P (6e-7 and 3.3e-7 from thirds, within _POSITION_TOL) gives the exact-thirds result."""
     import time
 
     parent, child, transform = _primitive_case("R")
-    rounded = np.round(np.asarray(transform[0], dtype=float), decimals)
     rot, tran = D._operations(D._group(parent))
+    cen = D._centrings(rot, tran)
+    exact = np.asarray(transform[0], dtype=float)
     start = time.monotonic()
-    with pytest.raises(ValueError, match="not a simple rational"):
-        D._lost_translations(rounded, D._centrings(rot, tran))
+    rounded = D._lost_translations(np.round(exact, 6), cen)
     assert time.monotonic() - start < 5
-    # the public path: P of the same kind, triangular so its determinant is exactly 1/3
-    big = [[1, 0, 0.666667], [0, 1, 0.333333], [0, 0, 1 / 3]]
+    expected = D._lost_translations(exact, cen)
+    assert len(rounded) == len(expected)
+    assert np.allclose(np.asarray(rounded), np.asarray(expected))
+
+
+@pytest.mark.xfail(strict=True, raises=ValueError, reason=(
+    "_format_transform (called at the end of displacive_statement) still refuses an entry more "
+    "than 1e-9 from a fraction; left for the coordinator"))
+def test_yues_six_decimal_p_through_the_public_path_matches_exact_thirds():
+    import time
+
+    parent, child, transform = _primitive_case("R")
+    approx = [[1, 0, 0.666667], [0, 1, 0.333333], [0, 0, 1 / 3]]
+    thirds = [[1, 0, 2 / 3], [0, 1, 1 / 3], [0, 0, 1 / 3]]
     start = time.monotonic()
-    with pytest.raises(ValueError, match="not a simple rational"):
-        D.displacive_statement(parent, _p1_child(parent, (big, [0, 0, 0])), (big, [0, 0, 0]))
+    got = _public(parent, approx)
     assert time.monotonic() - start < 30
-    # the exact matrix passes the gate
+    assert got == _public(parent, thirds)
+
+
+@pytest.mark.parametrize("off", [1e-4, 1e-5])
+def test_a_p_further_than_the_position_tolerance_from_thirds_is_refused_at_once(off):
+    import time
+
+    parent, child, transform = _primitive_case("R")
+    rot, tran = D._operations(D._group(parent))
+    bad = np.asarray(transform[0], dtype=float).copy()
+    bad[0, 0] += off
+    start = time.monotonic()
+    with pytest.raises(ValueError, match="not a rational matrix"):
+        D._lost_translations(bad, D._centrings(rot, tran))
+    assert time.monotonic() - start < 5
+
+
+def test_the_exact_rational_p_still_passes_the_gate():
+    parent, child, transform = _primitive_case("R")
+    rot, tran = D._operations(D._group(parent))
     exact = np.asarray(transform[0], dtype=float)
     assert len(D._lost_translations(exact, D._centrings(rot, tran))) >= 1
