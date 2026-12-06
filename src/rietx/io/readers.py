@@ -28,6 +28,7 @@ from .formats import (
     PatternFormat,
     ReaderOption,
     ScanInfo,
+    _supported_formats,
     head,
     read_pdcif,
     reader_options_for,
@@ -415,8 +416,6 @@ def identify_format(path: str | Path) -> PatternFormat:
         if fmt.matches(p):
             return fmt
     why = binary_note(head(p))
-    known = ", ".join(f"{f.title} [{', '.join(f.extensions) or 'any'}]"
-                      for f in PATTERN_FORMATS if f.refuses is None)
     raise ValueError(
         f"{p.name} is not a powder pattern this build can read{why}. "
-        f"Supported: {known}")
+        f"Supported: {_supported_formats()}")

@@ -28,7 +28,7 @@ counted, so that ``k`` addresses a pattern and not a byte-blob:
 
 A member that cannot be decompressed (corrupt, encrypted, a method ``zipfile``
 cannot undo) is not skipped: whether it is a pattern cannot be known, so the
-archive is claimed and its read refused, naming the member.  A member that
+read is refused, naming the member.  A member that
 holds several scans of its own (a ``.rasx``, an ``.xrdml``) is refused too:
 ``scan=`` already selects the member, so its second scan could not be reached.
 
@@ -326,8 +326,11 @@ def read_zip_collection(path: str | Path, *, scan: int | None = None,
     with _archive(p) as zip_archive, _staging() as directory:
         members = _patterns(zip_archive, directory, path=p)
         if not members:
+            from . import _supported_formats
+
             raise ValueError(f"{p.name} holds no member a reader in this build "
-                             "claims, so it holds 0 patterns")
+                             "claims, so it holds 0 patterns. "
+                             f"Supported: {_supported_formats()}")
         multiscan_default(len(members), scan, path=p, diagnostics=diagnostics)
         index = 0 if scan is None else scan
         if not 0 <= index < len(members):

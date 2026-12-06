@@ -262,6 +262,26 @@ def test_an_archive_with_no_pattern_is_claimed_and_refused_by_the_read(tmp_path)
         rx.read_pattern(path)
 
 
+def test_the_empty_archive_refusal_names_the_formats_a_caller_can_use(tmp_path):
+    """A zip that is no pattern collection (a ``.docx``, a log) was refused by
+    ``identify_format`` with the "Supported:" list before the sniff stopped
+    reading members; the read's refusal carries the same list, built from
+    ``PATTERN_FORMATS``, so a caller learns what to send instead."""
+    from rietx.io.formats import PATTERN_FORMATS
+
+    path = write_zip_collection(tmp_path / "report.docx.zip",
+                                [("notes.log", "started\nfinished\n")])
+    with pytest.raises(ValueError, match=r"report\.docx\.zip holds no member") as got:
+        rx.read_pattern(path)
+    text = str(got.value)
+    assert "Supported:" in text
+    for fmt in PATTERN_FORMATS:
+        if fmt.refuses is None:
+            assert fmt.title in text
+        else:
+            assert f"{fmt.title} [" not in text
+
+
 def test_an_archive_carrying_a_vendor_manifest_is_not_enumerated(tmp_path):
     path = write_zip_collection(tmp_path / "r.zip",
                                 [("root.xml", "<Root/>"), ("a.xye", xye_text(10.0))])

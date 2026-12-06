@@ -79,7 +79,8 @@ from .zip_collection import ZIP_COLLECTION, read_zip_collection
 #: ``RASX`` and ``BRML`` follow, sharing a zip's magic and
 #: separated by their manifests rather than by it.  ``ZIP_COLLECTION`` (WP-1315)
 #: comes straight after them: a zip neither manifest claims is a plain archive,
-#: claimed once a member is claimed by another entry, and it sits above every
+#: claimed when it opens (counting its patterns, and refusing an archive that
+#: holds none, is the read's, as ``looks_zip_collection`` says), and it sits above every
 #: text sniff because a *stored* archive shows its first member's text to them
 #: (``gsas`` claimed one by its ``BANK`` record and failed on the zip's bytes).
 #: Then ``RAS``, ``UXD``,
@@ -103,6 +104,20 @@ PATTERN_FORMATS: tuple[PatternFormat, ...] = (BRUKER_RAW, PHILIPS_RD, RASX, BRML
                                               CHI, DIF, PEAK_LIST,
                                               TOTAL_SCATTERING, FULLPROF_INS0,
                                               XY, RAW_UNKNOWN)
+
+
+def _supported_formats() -> str:
+    """The readers this build has, as a refusal's "Supported:" list.
+
+    Built from :data:`PATTERN_FORMATS`, so a format added tomorrow appears in
+    it; ``refuses`` entries are formats recognised in order to be declined and
+    are left out.  ``identify_format`` and the zip collection's empty-archive
+    refusal both print it, so a file no reader claims and an archive none of
+    whose members a reader claims name the same fix.
+    """
+    return ", ".join(f"{f.title} [{', '.join(f.extensions) or 'any'}]"
+                     for f in PATTERN_FORMATS if f.refuses is None)
+
 
 __all__ = [
     "HEAD_BYTES",
