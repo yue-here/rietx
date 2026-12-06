@@ -183,7 +183,7 @@ round-robin table shows which real lines, if any, the repair removed.
 
 ## Handover log
 
-- **2026-12-06** — Repair of this WP's own record (a ghostshift runner, PR #PRNUM). PR
+- **2026-12-06** — Repair of this WP's own record (a ghostshift runner, PR #2056). PR
   #1380 took two more commits on 2026-11-22, after this WP closed, and merged on
   2026-11-23 as `b8b27f3c8`. The log did not record them, so the session-start scan
   noted post-close commits. The entry below reconstructs them from the commits. This is
