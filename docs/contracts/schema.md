@@ -816,13 +816,6 @@ not move either.  The grammar parses any name, and the names a peak equation
 binds belong to the schema (``schemas.peak_equation.REFLECTION_NAMES``).
 WP-2107 moved the grammar for its two functions and the schema for its names.
 
-Also in 0.62 (WP-1965): ``ParametricEquation.where``, a subset stated as a
-condition on the coordinate columns, stored as written and re-evaluated at
-every resolution.  Additive and defaulted to ``None``, the 0.25 → 0.26 rule;
-an older build refuses a declaration carrying the key.  A glob ``target`` is
-expanded at resolution into one declaration per matched path, so a result
-stores bare targets and nothing new.
-
 Also in 0.62 (WP-2317, ruling R7): ``StageResult.window_refit_loss`` added.
 A stage that a later stage refits now sizes its windows' movement slack from
 the position parameters it can move (``forward.WINDOW_MOVE_FWHM``, at most the
@@ -1040,3 +1033,10 @@ before still loads: a ``mode="before"`` validator on ``CellCandidate`` and
 new-name value wins, as in every renamed field's migration.  ``PawleyValidation.mode`` keeps its default ``"lebail"``,
 so a record from before 0.60 still reads as the Le Bail fit it was.  An older
 build refuses a record carrying a new key.
+
+Also in 0.63 (WP-1965): ``ParametricEquation.where``, a subset stated as a
+condition on the coordinate columns, stored as written and re-evaluated at
+every resolution.  Additive and defaulted to ``None``, the 0.25 → 0.26 rule;
+an older build refuses a declaration carrying the key.  A glob ``target`` is
+expanded at resolution into one declaration per matched path, so a result
+stores bare targets and nothing new.
