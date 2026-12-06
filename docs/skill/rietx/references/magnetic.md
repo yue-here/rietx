@@ -47,7 +47,7 @@ The magnetic diagnostic family lives in this one file rather than in §7's table
 
 ## Mode-amplitude blocks
 
-A child stated on mode amplitudes (`Phase.distortion_modes`) reports per irrep block on `RefinementResult.distortion_totals`; `Refinement.distortion_block_tests` refits with blocks held at 0. Numbers only: no verdict field, no code. `distortion_totals` is `None` on a joint fit's result too (its builder writes none of the per-phase technique fields), so `None` there does not mean no modes.
+A child stated on mode amplitudes (`Phase.distortion_modes`) reports per irrep block on `RefinementResult.distortion_totals`; `Refinement.distortion_block_tests` refits with blocks held at 0. Numbers only: no verdict field, and one `info` code. `distortion_totals` is `None` on a joint fit's result too (its builder writes none of the per-phase technique fields), so `None` there does not mean no modes.
 
 | reading | what you must not assume, and what to do |
 |---|---|
@@ -59,6 +59,7 @@ A child stated on mode amplitudes (`Phase.distortion_modes`) reports per irrep b
 | `DistortionBlockTest.a_det` | Read it as calibrated. On LaMnO₃ white noise it was +2 % (five-mode Γ block), +9 to +12 % (ten-mode zone-boundary block) and +48 % (one mode of a 57-mode P1 child) off the 50 % point at bar 6, and it is uncalibrated on misfit, and it needs your own positive `detectability_probe` (Å) beside the bar: the scaling is leading-order, so the figure depends on it (the three offsets were measured, WP-1419, LaMnO₃ synthetic arms; the dependence on the probe is the leading-order argument, not measured against a second probe) |
 | `DistortionRestart.tests_before` | Read a row there as evidence about its block. It stands against a fit the restart proved short of its optimum (a restricted refit cannot lie below the full model's optimum: Kerman et al. 2012, *Acta Cryst.* A68, 222, p. 231); read `DistortionBlockTests.tests` |
 | `DistortionBlockTest.delta_bic` ≤ 0 with `lambda_p` ≥ 0.05 | Drop those blocks. Other blocks can carry a real block's intensity (the inclusion step of Kerman et al. 2012, *Acta Cryst.* A68, 222, § 3.5); read its `DistortionBlockTests.reduced_retests` entry, a number, not a ruling |
+| `DISTORTION_LATTICE_SHIFTED` | (info) Quote the parameters' block norms, not the totals: the amplitudes carry atoms a lattice translation off the structure the totals read. Run the suggestion's `set_values` before reseeding |
 | `DistortionTotal.driving` `None` | Read it as "not driving". The record's parent operations did not map its reference structure onto itself, so the answer could not be built; the other fields stand |
 | `DistortionBlockTests.restarts` non-empty | Read the rows against the fit you passed in. A restricted refit fell below it, so the full fit was refitted; the rows compare against `DistortionBlockTests.restarted_result` |
 
