@@ -472,3 +472,68 @@ def test_a_unit_suffix_after_a_multi_word_name_is_read(name, refused, tmp_path):
     else:
         pat, found = _read(path)
         assert found == [] and pat.intensity == list(block[0])
+
+
+# ------------------------------------------------- Yue's review of #1607
+@pytest.mark.parametrize("value", [np.inf, -np.inf, np.nan])
+def test_a_non_finite_axis_indices_attribute_is_a_refusal_naming_the_file(value,
+                                                                          tmp_path):
+    """``int()`` of an infinite ``@<axis>_indices`` raises ``OverflowError``
+    (``ArithmeticError``) and of NaN a ``ValueError``; a parser's exception is
+    never the reader's refusal (``io/CLAUDE.md`` § Refusals)."""
+    tt, block = reel(n_scans=2)
+    path = write_nexus(tmp_path / "inf.nxs", tt, block)
+    with h5py.File(path, "a") as f:
+        f["entry/data"].attrs["two_theta_indices"] = np.array([value])
+    with pytest.raises(ValueError, match=r"inf\.nxs") as refusal:
+        rx.read_pattern(path)
+    assert type(refusal.value) is ValueError
+
+
+@pytest.mark.parametrize("error", [AttributeError, NotImplementedError,
+                                   OverflowError])
+def test_every_exception_a_parser_can_raise_leaves_as_a_value_error(error,
+                                                                    tmp_path,
+                                                                    monkeypatch):
+    from rietx.io.formats import hdf5
+
+    tt, block = reel(n_scans=1)
+    path = write_nexus(tmp_path / "x.nxs", tt, block[0])
+
+    def broken(*args, **kwargs):
+        raise error("the parser's own words")
+
+    monkeypatch.setattr(hdf5, "_reel", broken)
+    with pytest.raises(ValueError, match=r"x\.nxs could not be read as HDF5") as r:
+        rx.read_pattern(path)
+    assert type(r.value) is ValueError
+
+
+def test_a_declared_flight_time_axis_is_refused_by_name(tmp_path):
+    """The reader's choice, written in ``io/CLAUDE.md``'s ``hdf5`` row: a bank
+    fit needs an intensity basis no NXdata field states."""
+    tt, block = reel(n_scans=1)
+    path = write_nexus(tmp_path / "t.nxs", np.linspace(1000.0, 20000.0, len(tt)),
+                       block[0], axis_name="tof", axis_units="us")
+    with pytest.raises(ValueError, match="neutron flight time"):
+        rx.read_pattern(path)
+
+
+def test_a_found_span_that_fits_both_2theta_and_q_is_read_and_names_q(tmp_path):
+    """One reading kept and the other named (Rule 1): a span of 5-25 is a scan
+    of 2θ or a Q axis in Å⁻¹, read as 2θ with the warning saying so; a span only
+    Q can have is still refused (``test_a_bare_q_axis_...``)."""
+    _, block = reel(n_scans=2)
+    axis = np.linspace(5.0, 25.0, block.shape[1])
+    pat, found = _read(write_bare_hdf5(tmp_path / "both.h5", axis, block,
+                                       axis_name="x"), scan=0)
+    assert [d.code for d in found] == ["PATTERN_X_AXIS_ASSUMED"]
+    assert "momentum transfer Q" in found[0].message
+    assert "read as 2θ" in found[0].message
+    assert pat.two_theta[0] == pytest.approx(5.0)
+    # a span only 2θ can have names no Q
+    wide = np.linspace(10.0, 80.0, block.shape[1])
+    _, found = _read(write_bare_hdf5(tmp_path / "wide.h5", wide, block,
+                                     axis_name="x"), scan=0)
+    assert [d.code for d in found] == ["PATTERN_X_AXIS_ASSUMED"]
+    assert "momentum transfer" not in found[0].message

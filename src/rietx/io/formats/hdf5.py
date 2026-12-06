@@ -530,9 +530,17 @@ def _check_axis(f: Any, reel: _Reel, *, path: Path,
                    remedy="Export the pattern against 2θ instead.",
                    diagnostics=diagnostics)
         return stated
+    both = ""
     if other is None and not two_theta:
         x = np.asarray(f[reel.axis][()], dtype=np.float64)
         could_be_2theta, could_be_q = _span(x)
+        if could_be_q and could_be_2theta:
+            # one reading kept and the other named (DESIGN-RULES Rule 1): read
+            # as 2θ, which a Q axis would put at the wrong angles
+            both = (f" Its span ({x.min():.4g}–{x.max():.4g}) fits a momentum "
+                    "transfer Q in Å⁻¹ as well as a 2θ scan, and the values "
+                    "cannot say which: it is read as 2θ, and if the axis is Q "
+                    "every line sits at the wrong angle.")
         if could_be_q and not could_be_2theta:
             other = (f"by its span ({x.min():.4g}–{x.max():.4g}) either a "
                      "momentum transfer Q in Å⁻¹ or a 2θ window narrower than a "
@@ -544,7 +552,7 @@ def _check_axis(f: Any, reel: _Reel, *, path: Path,
                note=(" Nothing in the file says which dataset is the axis: it "
                      "was found as the one monotonic 1-D dataset matching a "
                      "dimension of the block with a span a 2θ scan can have, "
-                     "which is inference."),
+                     "which is inference." + both),
                diagnostics=diagnostics)
     return stated
 
@@ -606,7 +614,10 @@ def _guarded(path: Path, work: Any) -> Any:
         if path.name in str(exc):
             raise
         raise ValueError(f"{path.name} could not be read as HDF5: {exc}") from None
-    except (OSError, KeyError, TypeError, RuntimeError, IndexError) as exc:
+    except (OSError, KeyError, TypeError, RuntimeError, IndexError,
+            AttributeError, NotImplementedError, ArithmeticError) as exc:
+        # ArithmeticError is OverflowError's parent: int() of an infinite
+        # ``@<axis>_indices`` raises it, a file's content and not a bug
         raise ValueError(f"{path.name} could not be read as HDF5: {exc}") from None
 
 
