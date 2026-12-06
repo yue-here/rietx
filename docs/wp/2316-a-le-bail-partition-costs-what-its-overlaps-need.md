@@ -1,6 +1,6 @@
 # WP-2316 — a Le Bail partition costs what its overlaps need, not thousands of cycles
 
-Milestone: unscheduled · Status: 🔄 2026-11-29 — angle 5 (a Newton partition) merged (PR #1893), ruled 2026-11-29 with angle 8 held; a Le Bail check's profile terms measured as following the pass count (PR #1896); Le Bail 1.0-16× faster, `bigcell-lebail` at 2θ ≤ 120° 16× on one interleaved run
+Milestone: unscheduled · Status: 🔄 2026-12-06 — the R2-R3 gate answered on 2026-11-27 (follow practice, fence lifted); angle 5, a Newton partition, merged (PR #1893), 16× on `bigcell-lebail` at 2θ ≤ 120° on one interleaved run; angle 8 held by ruling; left: the acceptance's three-run measurement, the bench case's runaway guard, and angles 1-4, 6 and 7
 Track: A large cell
 Depends on: 2317 soft (its `bigcell-lebail` case and rulings R0, R2, R3); 2017 soft (group Q owns `lebail_tol`'s number); 2062 soft (Rule 5's Le Bail fence)
 Priority: P2 2026-11-27 — the maintainer's large-cell track, ruled to proceed whatever the user's case shows (cells this size are met in the wild); 95-97 % of a large-cell Le Bail fit is in the partition, and R2-R3 are ruled: follow practice, fence lifted
@@ -253,8 +253,10 @@ partition's cost. `test_lebail_alternation.py` is a natural second timing case.
       if it is a defect. *Answered 2026-11-27: a valley, entered through the
       probe's unseeded background. No package defect; nothing filed
       ([`2316-probe/diag_gap.py`](2316-probe/diag_gap.py)).*
-- [ ] Wait for WP-2317 task 3's answer on R2-R3. If it is "route to Pawley", close
-      this WP on angle 9 and say so.
+- [x] Wait for WP-2317 task 3's answer on R2-R3. If it is "route to Pawley", close
+      this WP on angle 9 and say so. *Answered 2026-11-27 (WP-2317 R2-R3): follow
+      practice and lift the fence, and the speed work goes ahead whatever the
+      user's case shows. So this WP does not close on angle 9.*
 - [ ] Measure main against the branch on `bigcell-lebail`, interleaved, one
       machine, min-max over at least three runs. Record cycles per update, first
       against second update of each stage, and angle 6's floor count.
@@ -301,6 +303,30 @@ partition's cost. `test_lebail_alternation.py` is a natural second timing case.
   (Anderson acceleration, angle 7).
 
 ## Handover log
+
+### 2026-12-06 — the R2-R3 gate ticked; what is left
+
+A bookkeeping entry, with no code and no measurement. The task that held every angle
+until the maintainer answered R2-R3 was answered on 2026-11-27 and is now ticked: Le
+Bail follows the established programs, and the speed work goes ahead. Angle 5 has
+since merged and made the bench case 16× faster on one run, so the acceptance's 10×
+target is likely met. It is not yet recorded as the acceptance asks.
+
+*Done.* Task 2 ticked with the answer. The Status line restated from the task list.
+`### Inherited` was left for the next working session to prune, since this session
+did no work on the WP. Ghostshift close-only runner, PR #XXXX.
+
+*Checked against the tree at a3caf756b.* WP-2317's R2-R3 ruling (its Context, R3)
+and DESIGN-RULES Rule 5 *Structure-free fitting* both say Le Bail follows practice.
+No task beyond the gate has been done since 2026-11-29.
+
+*Next*, in order:
+1. The acceptance's interleaved min-max over three runs on `bigcell-lebail`, main
+   against the last commit before #1893. It decides whether angles 1-4, 6 and 7
+   are still owed or can be declined on the numbers.
+2. The bench case's runaway guard (the Tests task).
+3. WP-2228's option B, the Le Bail twin of Pawley's off-data ridge, for the
+   tail-only reflection that still runs to the cap (the 2026-11-29 entry).
 
 ### 2026-11-29 (2nd session) — a Le Bail check's profile terms follow the pass count (PR #1896)
 
