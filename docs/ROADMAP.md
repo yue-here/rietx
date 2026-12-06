@@ -592,7 +592,7 @@ scope creep. Each item names what fenced it.
   after T-1 merged, as [1992](wp/1992-nw2-magnetic-superspace-groups.md) and [1993](wp/1993-nw3-satellites-at-a-real-q.md)). **Magnetic structures left this fence 2026-09-02** for § Unscheduled's track (1326–1329); the incommensurate
   case, polarised neutrons and magnetic X-rays stay fenced (1327's non-goals).
   **Rigid bodies (#195), direct-space solution and stacking faults left it
-  2026-09-28** for scoping in § Unscheduled (1514–1516; DESIGN.md has why); body TLS and the TOPAS rigid import stay (#759, 2026-10-16).
+  2026-09-28** for scoping in § Unscheduled (1514–1516; DESIGN.md has why); body TLS and the TOPAS rigid import stay (#759, 2026-10-16; four archive files stop on a rigid body, WP-1433's 2026-10-01 entry).
   **Spherical-harmonics texture (#131) left it 2026-10-14** as [1960](wp/1960-spherical-harmonics-texture.md).
 - **Solution.** Charge flipping (#198; 1515 decides whether it follows, and
   #197 with it); search-match phase identification (#990 asked to unfence it; kept

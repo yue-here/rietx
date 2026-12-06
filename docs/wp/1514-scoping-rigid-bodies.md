@@ -1,9 +1,8 @@
 # WP-1514 — Scoping rigid bodies: the milestone that makes the parameter map nonlinear
 
-Milestone: unscheduled · Status: ⬜
+Milestone: unscheduled · Status: ✅ 2026-12-06 — closed post hoc: the scoping became the rigid-bodies milestone, WPs 1801-1816, with the seam decided by 1803 (#596)
 Track: Data and metadata in, a structure out
 Depends on: — (1319 soft, the fragment file; 1515 and 1516 soft, the sibling scopings it is placed against)
-Priority: P2 2026-09-28 — a scoping WP: the structure-solution milestone 1515 scopes waits on the decision this one takes
 
 ## Goal
 
@@ -69,55 +68,6 @@ in the asymmetric unit.
 refinement wants them. So the first rung stands alone, and 1515's milestone
 builds on it.
 
-### Inherited
-
-- **2026-10-03, from [1433](1433-the-inp-grammar-still-refused.md), closed:
-  four TOPAS files wait on rigid bodies.** PR #587 taught `read_topas_inp`
-  `STR(sg)`, `STR(sg, name)` and `#if` over `#prm`, so four archive files
-  that used to refuse at parse now read their phases and stop at
-  `to_structure` on a rigid body. They are the corpus's first test of a
-  rigid-body reader (the contributor's count over 462 of 606 archive files is
-  in 1433's 2026-10-01 entry).
-
-- **2026-09-30, from the issue triage (issue #561): the reporter's scoping
-  proposal for this WP.** Thirteen independent chunks R0-R12 off `main`, each
-  with a test that can fail; R0 (rotation mathematics) and R1 (`Fragment`)
-  touch no v1.6 file. The design's one load-bearing move is a typed
-  `derived: list[DerivedBlock]` beside the affine block in
-  `params/vector.py`, with `decode`, `local_jacobian` and `reach_pattern()`
-  surfaces, so body-atom coordinates get esds (TOPAS's rule, Coelho 2015
-  § 10.22.8) while the moment keeps its "no C row, no esd" rule. Prior art is
-  clean-room (manuals and papers; FOX is GPL, concepts only). Two public
-  cases: acridine form IX (COD 2242872) and diacetylene at 5 K (COD 1577467).
-  *Checked at `e3e6486a`*: the `vector.py` lines it quotes (`:8-10`, `:1132`,
-  `:1218-1223`) are on `4de25284` and were not re-measured; a cost-only
-  proposal, no code. Seven questions are open and are the maintainer's: where
-  the map lives, orientation convention, the moment migrating later, the
-  anti-bump pair list, whether R0/R1 may start before v1.6 closes, chunk
-  numbering (the next unused number is 1527 here, and 1527 is now taken by
-  the species WP, so 1528), and the skill file. **Decided 2026-09-30:** R0 and R1 start now as WP-1801 and WP-1802, in the new
-  v1.8 block (18xx); 1803 is the seam spike that settles question 1 by
-  measurement before any table change. **Adversarial review the same day**
-  (against `e3e6486a`): the `vector.py` and `least_squares.py` line numbers in
-  #561 are stale (`:1218-1223` is now `:1259-1260`, `:1132-1136` is `:1175-1178`,
-  `:1252` is `:1292`, `_within_atom` is `least_squares.py:768`); the traced twin
-  cannot use `adp.cartesian_basis` (it calls `np.linalg.cholesky`); the
-  zero-rotation derivative is the failure a random test misses; an anchored
-  rotation composes where `rebase_anchored_dofs` subtracts; `_structural_column`
-  never sees a body column, so R5 buys speed and not correctness; the skill's
-  `api.md` headroom is 402 B, not 39 B; DASH is MIT and FOX GPL-2 (this file's
-  References say otherwise and are stale); open v1.6 PRs touching shared files
-  are #522, #564 and #571, #524 having merged. Amended chunk list: R0 tests at
-  zero, near π and the w = 0 tie-break; R1 unexported with declared bonds and
-  ideal-D6h benzene; R2 split into the spike (1803) and the chosen seam, sized
-  L; R3 sized L and carrying the anchored-rotation kind, tie refusals, `help.py`,
-  `gui/src/lib/history.ts` PLACES and the `ParameterRow` field pin; R5 collides
-  with WP-1327's analytic moment branch and WP-1419; R6 writes its own det(R)·R
-  basis and adds a monoclinic case; R8 freezes the pair list per plan and tests
-  at the kink; R11 needs `displace_anchored_dofs` for rotations. R2b onward is
-  cut into WPs from 1803's record. **Decided 2026-09-30: v1.6 ships whole** (every rung, 1419 included), so
-  every chunk after 1803 that edits `params/vector.py` waits for v1.6 to close. Its companion is #562, under WP-1515.
-
 ## What the scoping decides
 
 1. **Where the map lives.** (a) A C that depends on θ, rebuilt from the
@@ -149,20 +99,18 @@ builds on it.
 
 ## Tasks
 
-- [ ] Prior art with licences, searching the maintainer-local paper corpus
-      first (root CLAUDE.md § Roadmap; its location is in the
-      maintainer's memory).
-- [ ] Measure the placements in (1) against the readers of C: what each
-      changes, and what it does to esd propagation.
-- [ ] The public acceptance corpus, with provenance for
-      `tests/data/README.md`.
-- [ ] The smallest first rung that is useful alone.
-- [ ] The milestone draft: WP files, a ROADMAP section with the rows'
-      order, and a DESIGN.md entry if a locked decision moves. **Open the
-      milestone's WPs in the next unused number block, checked against
-      `origin/main` and the open PRs on the day you file.** A sibling
-      scoping may be filing at the same time.
-- [ ] The maintainer's decision recorded here. This WP closes on it.
+- [x] Prior art with licences: the 2026-09-30 review of #561 and WP-1803's
+      record (TOPAS, FullProf and GSAS-II each compute body atoms exactly).
+- [x] Measure the placements in (1) against the readers of C: WP-1803's spike,
+      decided as the typed `derived` block (#596).
+- [x] The public acceptance corpus, with provenance for
+      `tests/data/README.md`: acridine form IX (WP-1806) and diacetylene at 5 K
+      (WP-1807).
+- [x] The smallest first rung that is useful alone: rotation mathematics and
+      the fragment type (WP-1801, WP-1802).
+- [x] The milestone draft: WPs 1801-1816 in the 18xx block, ROADMAP
+      § rigid-bodies and its table row, and DESIGN.md § Parameter system.
+- [x] The maintainer's decision recorded here (the 2026-12-06 entry).
 
 ## Acceptance
 
@@ -183,13 +131,34 @@ python3 .claude/hooks/wp_index.py
   computer-algebra layer, cited in the `ExtraComponent` contract. Verify the
   pages before quoting them.
 - Favre-Nicolin, V. & Černý, R. (2002). *J. Appl. Cryst.* 35, 734–743. FOX
-  (licence unverified; papers only until checked).
+  (GPL-2; concepts only).
 - Toby, B. H. & Von Dreele, R. B. (2013). *J. Appl. Cryst.* 46, 544–549.
   GSAS-II (BSD-style; verify its LICENSE before reading code).
 - David, W. I. F. et al. (2006). *J. Appl. Cryst.* 39, 910–915. DASH
-  (commercial; papers only).
+  (MIT, per the 2026-09-30 review).
 
 ## Handover log
+
+- **2026-12-06** — Closed post hoc. The scoping this file asked for happened in
+  other files. The rigid-bodies milestone is queued with sixteen WPs, 1801 to
+  1816, and eleven of them have shipped. Nothing here asks for work that those
+  WPs do not already carry.
+  *Where each question went:* (1) the map, WP-1803 and the typed `derived`
+  block in DESIGN.md § Parameter system (#596); (2) the parameterisation,
+  WP-1801, 1805, 1807, 1808 and 1814; (3) the tether and planarity, WP-1809;
+  (4) riding hydrogens, WP-1810; (5) where a fragment comes from, WP-1802 and
+  1813; (6) the corpus, WP-1806 (acridine form IX) and WP-1807 (diacetylene
+  at 5 K); (7) the placement, ROADMAP § rigid-bodies. The maintainer decided on
+  2026-09-30 that R0 and R1 start at once as 1801 and 1802, that 1803
+  settles question 1 by measurement, and that v1.6 ships whole first. That
+  day's adversarial review is on issue #561.
+  *The consumed `### Inherited`:* the #561 scoping proposal is the milestone
+  itself. The 2026-10-03 note from WP-1433, that four TOPAS archive files stop
+  on a rigid body, now rides on the ROADMAP § v2+ fence line for the TOPAS
+  rigid import, which #759 fenced on 2026-10-16.
+  *Corrected:* the References' DASH and FOX licences, as the 2026-09-30 review
+  found them.
+  Next: none here. Rigid-body work continues in 1811-1814 and 1816.
 
 - **2026-09-28** — created as an implementation WP and re-scoped the same
   day into this scoping WP, after the measurement in Context put it at
