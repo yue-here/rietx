@@ -1,9 +1,9 @@
 # WP-1453 — both directions name the lower cost
 
-Milestone: unscheduled · Status: 🔄 2026-11-30 — option 1 built (`SeriesResult.direction_costs`), with its test and the skill paragraph; option 2 deferred to #1402's B2
+Milestone: unscheduled · Status: 🔄 2026-12-06 — option 1 (`SeriesResult.direction_costs`), its test and the skill paragraph merged in PR #1926; option 2 waits on the joint ruling with #1402's B2
 Track: A long run is not one fit
 Depends on: — (1420 soft: its fixture may serve this one)
-Priority: P3 2026-11-15 — `SeriesResult.direction_gaps` already lists the gap but does not say which answer to quote; the package's own passes now measured to disagree in cost on one public ramp (issue #1556, relative Rwp up to 1.4e-3), which keeps the row at P3: a diagnostic that says less than it could
+Priority: P3 2026-12-06 — tier kept: option 1 shipped in PR #1926, and what remains, option 2, waits on the maintainer's joint ruling with #1402's B2
 
 ## Goal
 
@@ -198,6 +198,43 @@ the rows.)* *(2026-11-16: was "the finding at the disagreeing pattern"; WP-2003 
   rule), WP-1301 (the holds), WP-1417 (ΔBIC).
 
 ## Handover log
+
+- **2026-12-06** — **Repair: PR #1926 merged with three commits the log did not
+  record** (a ghostshift runner, PR #PRNUM). Option 1, its test and the skill paragraph
+  are on main since 2026-12-04, so a caller of `direction="both"` now reads each
+  pattern's two costs and which chain is lower. The WP stays open on one item: option 2
+  waits on the maintainer's joint ruling with #1402's B2, and nothing here can be built
+  before it. The entry below reconstructs the three commits; this one checks every
+  ticked task against the tree.
+  *Checked on `a3caf756b`:* task 2, `DirectionCost` (`schemas/sequential.py`),
+  `SeriesResult.direction_costs`, its one writer `sequential._direction_costs`, and
+  `SCHEMA_VERSION` 0.63. The tests task, `tests/test_series_direction_cost.py`, seven
+  tests. The skill task, `references/series.md`'s `direction="both"` bullet, which says
+  to quote the chain `lower` names unless the two `*_n_free` differ. Task 3 (option 2
+  or 3) stays unticked and deferred. PR #1401 is still open, so the copied
+  `tests/test_identity_point_seed.py` helpers cannot be deduplicated yet.
+  *Measured* (`[dev]`, darwin arm64, this worktree's venv, `-n auto --dist loadgroup`):
+  `tests/test_sequential.py` and `tests/test_series_direction_cost.py` together, 166
+  passed in 38 s. The acceptance's fast selection was not run, since the WP does not
+  close and this branch changes only WP files.
+  *Next:* the maintainer's joint ruling on option 2 and #1402's B2. If it declines
+  option 2, this WP closes on that ruling; if it takes it, option 2 is built here.
+
+- **2026-12-01** — (reconstructed post hoc) **PR #1926's last three commits, after the
+  2026-11-30 entry.** A diverged fit's cost no longer reads as a ranking, and the test
+  no longer depends on which basin a fixed noise draw lands in on a given platform.
+  - *Done.* `b9db6dc6c` (2026-11-30): a non-finite χ² gives no cost. A NaN gap compares
+    false both ways, so `lower` would have read `"backward"` for a diverged attempt;
+    `_entry_cost` now returns `None` there, and the hand-built test carries the case.
+    `6f4d54e33` (2026-11-30): `tests/test_magnetic.py` re-pinned at schema 0.63.
+    `9c5d2e2f7` (2026-12-01): `S_y` in backticks in `help.py`, the schema docstrings and
+    `guides/path.md`, for Vale. The test now takes the first draw of a fixed list
+    (`DRAWS`) that disagrees and the first that agrees.
+  - *Gotchas.* That last change supersedes the 2026-11-30 entry's "draw 20260904
+    disagrees, draw 3 agrees". CI on Linux py3.11 (run 46540380867, on `6f4d54e`) put
+    both draws in the other basin, so a fixed draw is not a fixed outcome across
+    platforms. The PR also carried `42cebc005`, which pins the time-of-flight schema
+    test at 0.63; it has no `WP-1453:` prefix.
 
 - **2026-11-30** — **Option 1 built: each pattern's two costs, once per pattern, beside
   the gaps.** `SeriesResult.direction_costs` holds one `DirectionCost` per pattern both
