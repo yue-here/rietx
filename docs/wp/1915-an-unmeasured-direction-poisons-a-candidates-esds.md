@@ -97,6 +97,31 @@ clamp" (root CLAUDE.md, the equilibration invariant).
 
 ## Handover log
 
+- **2026-12-06** — Repair of this WP's own record (a ghostshift runner, PR #2056). PR
+  #1393 took four more commits after this WP closed, between 2026-11-06 and
+  2026-11-22, and merged on 2026-11-23 as `bcd72a63e`. The log did not record them, so
+  the session-start scan noted post-close commits. The entry below reconstructs them
+  from the commits. This is a correction to the closed record and asks for no work. The
+  WP stays closed, and nothing else in this file changed.
+
+- **2026-11-22** — (reconstructed post hoc) PR #1393's upkeep while it waited to
+  merge, four commits by the PR's author. The narrative followed two releases, and the
+  indexing rulebook was brought back under its new byte budget. No code path and no
+  test changed.
+  - *Done.* `8a509946b` (2026-11-06) moved the narrative from the v1.11 record to
+    v1.12, since 1.11.0 was cut. `844de61be` (2026-11-19) moved it on to
+    `docs/milestones/v1.13.md` § A metric direction no line constrains stays refused,
+    since 1.12.0 was cut. `ae3ccf03e` and `a51815836` (2026-11-22) shortened
+    `src/rietx/indexing/CLAUDE.md`. The new rule had put the file 162 bytes over the
+    byte budget WP-2233 set. The rule now reads in one clause that a dead cross term
+    enters every length, and the evidence it cut (bit-identical Q while a, b and c move)
+    stays in this file's 2026-11-03 entry. Other bullets were trimmed to pay for it,
+    and some lost their measured counts.
+  - *Checked at the merge.* The 2026-11-03 entry's "cap 361 -> 365, logged" did not
+    survive: main had replaced the line-count cap log with byte limits
+    (`tests/rulebook_limits.py`) before the merge. `src/rietx/indexing/CLAUDE.md` is
+    24 924 bytes on `a3caf756b`, under its 24 935 budget.
+
 - **2026-11-03** — closed, the goal withdrawn by measurement. An indexing fit whose
   lines leave a metric cross term unconstrained looks as if it has only one angle
   unmeasured, and this WP asked for it to survive with its lengths' esds intact. It
