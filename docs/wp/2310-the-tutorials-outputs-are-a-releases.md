@@ -1,6 +1,6 @@
 # WP-2310 — The tutorials' committed outputs are a release's, and main's code has moved under their prose
 
-Milestone: unscheduled · Status: ⬜
+Milestone: unscheduled · Status: 🔄 2026-12-06 — claimed by ghostshift (MacBook-Air-c4aacd)
 Track: Render what the fit already knows
 Depends on: —
 Priority: P3 2026-11-25 — readers of the dev manual and of `/lite/` see 1.12's outputs beside prose that main's code no longer bears out; the cut finds it anyway, at 40 cells to reread
