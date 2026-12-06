@@ -50,6 +50,16 @@ published number, so the fit ships not yet validated.
 GSAS-II's licence is its own (`ATTRIBUTION.md`), and this package takes concepts only from
 its code. Any reader takes the stored format from a file's contents.
 
+### Inherited
+
+- **2026-12-06, from the issue triage (#1489, PR #2055): the follow-ups of PR #1491.** Five pieces
+  the PR leaves: a GSAS-II-written `.gpx` for the milestone row's refused arm, a
+  trajectory fit evaluated at a coordinate, a pseudo-variable as the dependent, GSAS-II's
+  sequential table as a trajectory, and a load test for `TrajectoryVariable.at_bound`.
+  PR #1491's copy of this file cites the issue; this line places it on `main` while that
+  PR is open. Checked against the tree at `a3caf756b`: no `fit_trajectory` is in
+  `src/rietx/`.
+
 ## Non-goals
 
 - A second fitter for the joint case. That is `refine_multi`.
