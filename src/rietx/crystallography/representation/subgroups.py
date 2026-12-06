@@ -7,6 +7,7 @@
     maximal(group, kind="both", max_index=None, *, index=None, supercell=None)
                                               -> tuple[MaximalSubgroup, ...]
     is_maximal(group, symbol, transform)      -> bool
+    in_cell(group, supercell)                 -> CellSubgroups   (WP-2069, chunk A)
     wyckoff_positions(group)                  -> WyckoffPositions
     wyckoff_splitting(group, sub)             -> WyckoffSplitting
 
@@ -56,6 +57,13 @@ the subgroup they describe (:meth:`MaximalSubgroup.describes`), never
 entry by entry.  Two-origin types come out in spglib's default, origin
 choice 1, and rhombohedral ones on hexagonal axes.
 
+**Every subgroup in a stated cell** (:func:`in_cell`, WP-2069): the subgroups
+whose translations contain a cell's are those of the finite group G/L₀, L₀ the
+largest sublattice of the cell's lattice the point group keeps, found by
+cyclic extension (Neubüser 1960) and grouped into classes with their domains
+in the cell; the manual's *Every subgroup in a stated cell* section has the
+method and its completeness.
+
 **Wyckoff positions** (Souvignier et al. 2016, ITA A § 1.4.4.2; A1 ch. 3.1) are the
 classes of points whose site-symmetry groups are conjugate in G, found on the
 1/24 grid of a Hall setting's conventional cell and joined by an exact test
@@ -71,7 +79,7 @@ from __future__ import annotations
 
 import itertools
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from fractions import Fraction
 from functools import lru_cache
 
@@ -84,9 +92,9 @@ from ..symmetry import as_group
 from ..wyckoff import SPGLIB_REFUSALS, coordinate_basis
 from .irreps import _row_hnf
 
-__all__ = ["MAX_INDEX", "MaximalSubgroup", "WyckoffPosition", "WyckoffPositions",
-           "WyckoffSplitting", "is_maximal", "maximal", "wyckoff_positions",
-           "wyckoff_splitting"]
+__all__ = ["MAX_INDEX", "CellDomain", "CellSubgroup", "CellSubgroups", "MaximalSubgroup",
+           "WyckoffPosition", "WyckoffPositions", "WyckoffSplitting", "in_cell", "is_maximal",
+           "maximal", "wyckoff_positions", "wyckoff_splitting"]
 
 #: The largest index :func:`maximal` lists by default.  Every maximal subgroup
 #: of a space group that is not isomorphic to it has index 2, 3 or 4
@@ -722,13 +730,21 @@ def _short_origin(p, H: _Group):
     """
     base = _reduce(p, H.L, H.Linv)
     cols = _columns(H.L)
+    # the 27 candidates in integers over one common denominator: the order of the
+    # key below is unchanged by a positive scale, and Fraction arithmetic was most
+    # of the cost of listing the domains of every subgroup in a cell (in_cell)
+    den = 1
+    for x in (*base, *(v for col in cols for v in col)):
+        den = den * x.denominator // math.gcd(den, x.denominator)
+    b = [int(x * den) for x in base]
+    cs = [[int(v * den) for v in col] for col in cols]
     best = None
     for c in itertools.product((-1, 0, 1), repeat=3):
-        q = tuple(base[i] + sum(c[j] * cols[j][i] for j in range(3)) for i in range(3))
+        q = tuple(b[i] + c[0] * cs[0][i] + c[1] * cs[1][i] + c[2] * cs[2][i] for i in range(3))
         key = (max(abs(x) for x in q), sum(abs(x) for x in q), tuple(x < 0 for x in q), q)
         if best is None or key < best[0]:
             best = (key, q)
-    return best[1]
+    return tuple(Fraction(x, den) for x in best[1])
 
 
 def _text(x) -> str:
@@ -994,6 +1010,520 @@ def is_maximal(group, symbol: str, transform) -> bool:
     if any(_below(U, other, p) for other in _invariant_subspaces(mats, p)):
         return False
     return True
+
+
+# ---------------------------------------------------------------- every subgroup in a stated cell
+
+class _Quotient:
+    """The finite group G/L₀ as integer tables, for a G and an invariant sublattice L₀.
+
+    An element is (W, t): a point-group operation W of G and a translation t
+    modulo L₀, t = w_W + n with n ∈ L.  Translations are held in L's primitive
+    basis, scaled by ``D`` (the common denominator of the w_W there) so every
+    one is an integer vector, and reduced into the half-open parallelepiped of
+    D·B, B the columns of L₀ in L's basis, which makes each a canonical key.
+    W acts on a translation in L's basis as L⁻¹·W·L (a column vector, never
+    the transpose: root CLAUDE.md § Invariants, the Rᵀ trap).
+
+    ``mul[a, b]`` is the index of a·b, ``inv[a]`` of a⁻¹ and ``conj[g, h]`` of
+    g·h·g⁻¹; element 0 is the identity.
+    """
+
+    def __init__(self, G: _Group, B):
+        self.G = G
+        self.rots = sorted(G.reps, key=lambda W: (W != _I3, W))
+        Linv = G.Linv
+        wl = [_mv(Linv, G.reps[W]) for W in self.rots]
+        D = 1
+        for v in wl:
+            for x in v:
+                D = D * x.denominator // math.gcd(D, x.denominator)
+        self.D = D
+        self.basis = B
+        self.B = np.array([[int(B[i][j]) for j in range(3)] for i in range(3)], dtype=np.int64)
+        det = int(round(np.linalg.det(self.B)))
+        if det <= 0:  # pragma: no cover - _lattice returns a positive-diagonal triangular basis
+            raise RuntimeError("the invariant sublattice's basis is not right-handed; this is a bug")
+        self.det = det
+        self.adj = np.rint(np.linalg.inv(self.B) * det).astype(np.int64)
+        self.mats = np.array([_int_mat(_mm(_mm(Linv, W), G.L)) for W in self.rots], dtype=np.int64)
+        index = {W: i for i, W in enumerate(self.rots)}
+        self.rmul = np.array([[index[_int_mat(_mm(a, b))] for b in self.rots] for a in self.rots],
+                             dtype=np.int64)
+        base = np.array([[int(x * D) for x in v] for v in wl], dtype=np.int64)
+        cosets = self._cosets()
+        r = np.repeat(np.arange(len(self.rots)), len(cosets))
+        t = self.reduce(base[r] + D * np.tile(cosets, (len(self.rots), 1)))
+        self.r, self.t = r, t
+        self.n = len(r)
+        self._span = np.abs(D * self.B).sum(axis=1)
+        keys = self._keys(r, t)
+        self._order = np.argsort(keys)
+        self._sorted = keys[self._order]
+        if len(np.unique(keys)) != self.n:  # pragma: no cover - a transversal is a transversal
+            raise RuntimeError("two elements of G/L0 share a key; this is a bug")
+        self.mul = np.empty((self.n, self.n), dtype=np.int32)
+        for a in range(self.n):
+            self.mul[a] = self.find(self.rmul[r[a], r], self.reduce(t @ self.mats[r[a]].T + t[a]))
+        self.inv = np.argmax(self.mul == 0, axis=1).astype(np.int32)
+        self.conj = self.mul[self.mul, self.inv[:, None]]
+
+    def reduce(self, v):
+        """Each row of ``v`` modulo D·L₀, into the parallelepiped of D·B (canonical)."""
+        q = (v @ self.adj.T) // (self.D * self.det)
+        return v - q @ (self.D * self.B).T
+
+    def _cosets(self):
+        """A transversal of L/L₀ in L's basis, (0, 0, 0) first."""
+        found = {(0, 0, 0)}
+        out = [(0, 0, 0)]
+        frontier = [np.zeros(3, dtype=np.int64)]
+        steps = np.vstack([np.eye(3, dtype=np.int64), -np.eye(3, dtype=np.int64)])
+        while frontier:
+            new = []
+            for v in frontier:
+                for w in v + steps:
+                    q = (self.adj @ w) // self.det
+                    w = w - self.B @ q
+                    key = tuple(int(x) for x in w)
+                    if key not in found:
+                        found.add(key)
+                        out.append(key)
+                        new.append(w)
+            frontier = new
+        if len(out) != self.det:  # pragma: no cover - |L/L0| = det B
+            raise RuntimeError("the cosets of the invariant sublattice miscount; this is a bug")
+        return np.array(out, dtype=np.int64)
+
+    def _keys(self, r, t):
+        span = 2 * self._span + 1
+        k = np.asarray(r, dtype=np.int64)
+        for i in range(3):
+            k = k * span[i] + (t[..., i] + self._span[i])
+        return k
+
+    def find(self, r, t):
+        """The index of each element (r, t), t already reduced."""
+        keys = self._keys(r, t)
+        pos = np.searchsorted(self._sorted, keys)
+        if np.any(pos >= self.n) or np.any(self._sorted[np.minimum(pos, self.n - 1)] != keys):
+            raise RuntimeError("a product left G/L0; this is a bug")  # pragma: no cover
+        return self._order[pos]
+
+    def element(self, W, w) -> int:
+        """The index of (W, w), w in G's fractions."""
+        v = _mv(self.G.Linv, tuple(_q(x) for x in w))
+        scaled = [x * self.D for x in v]
+        if not all(x.denominator == 1 for x in scaled):  # pragma: no cover - callers pass G's own
+            raise RuntimeError(f"({W}, {w}) is not an element of the group; this is a bug")
+        vec = self.reduce(np.array([[int(x) for x in scaled]], dtype=np.int64))
+        return int(self.find(np.array([self.rots.index(W)]), vec)[0])
+
+    def rotation(self, e: int):
+        return self.rots[int(self.r[e])]
+
+    def translation(self, e: int):
+        """The translation of element ``e``, in G's fractions (one representative modulo L₀)."""
+        v = tuple(Fraction(int(x), self.D) for x in self.t[e])
+        return _mv(self.G.L, v)
+
+    def closure(self, elements):
+        mask = np.zeros(self.n, dtype=bool)
+        mask[0] = True
+        mask[list(elements)] = True
+        while True:
+            idx = np.flatnonzero(mask)
+            grown = mask.copy()
+            grown[self.mul[np.ix_(idx, idx)].ravel()] = True
+            if (grown == mask).all():
+                return mask
+            mask = grown
+
+
+def _key(mask) -> bytes:
+    return np.packbits(mask).tobytes()
+
+
+def _is_prime(k: int) -> bool:
+    return k > 1 and all(k % q for q in range(2, math.isqrt(k) + 1))
+
+
+def _cyclic_extension(Q: _Quotient, start, order=None) -> list:
+    """Every subgroup of G/L₀ that contains ``start``, by cyclic extension.
+
+    Neubüser (1960), *Numer. Math.* **2**, 280: from each subgroup H found,
+    every K = ⟨H, g⟩ with g in the normaliser of H and the order of g modulo H
+    a prime p, so that H ◁ K with index p.  It is complete for every subgroup
+    S ⊇ ``start`` because of two facts.  First, G/L₀ is solvable: its point
+    group is a subgroup of m-3m ≅ S₄ × C₂ or of 6/mmm ≅ D₆ × C₂, both
+    solvable, and L/L₀ is abelian; so is every subgroup of it.  Second,
+    ``start`` is subnormal in S: it is a group of translations, so
+    start ◁ T(S)/L₀ ◁ S.  A solvable group's subnormal series refines to one
+    whose every step is normal of prime index, so a chain of such steps leads
+    from ``start`` to S, and each step is one extension above.
+
+    ``order`` permutes the order the elements g are tried in; the set found is
+    the same for every order (a test runs two).
+    """
+    order = np.arange(Q.n) if order is None else np.asarray(order)
+    found = {_key(start): start}
+    layer = [start]
+    while layer:
+        nxt = []
+        for H in layer:
+            hi = np.flatnonzero(H)
+            normaliser = H[Q.conj[:, hi]].all(axis=1)
+            covered = H.copy()
+            for g in order[normaliser[order] & ~H[order]]:
+                if covered[g]:  # g lies in an extension already built from H: ⟨H, g⟩ is that one
+                    continue
+                k, x = 1, g
+                while not H[x]:
+                    x = Q.mul[x, g]
+                    k += 1
+                if not _is_prime(k):
+                    continue
+                K = H.copy()
+                x = g
+                for _ in range(k - 1):
+                    K[Q.mul[x, hi]] = True
+                    x = Q.mul[x, g]
+                covered |= K
+                key = _key(K)
+                if key not in found:
+                    found[key] = K
+                    nxt.append(K)
+        layer = nxt
+    return list(found.values())
+
+
+def _invariant_sublattice(G: _Group, rel):
+    """L₀ = ∩ W·L_c over the point group, in L's primitive basis (columns, HNF).
+
+    ``rel`` holds L_c's basis in L's basis.  An intersection of lattices is the
+    dual of the sum of their duals, and the dual of a lattice with column basis
+    A has the basis A⁻ᵀ, so the sum is one HNF and the answer one inverse,
+    exact in ``Fraction`` arithmetic.
+    """
+    def transpose(m):
+        return tuple(tuple(m[j][i] for j in range(3)) for i in range(3))
+
+    duals = []
+    for W in G.reps:
+        m = _int_mat(_mm(_mm(G.Linv, W), G.L))
+        duals += _columns(transpose(_inv(_mm(m, rel))))
+    dual_sum = _lattice(duals)
+    return _lattice(_columns(transpose(_inv(dual_sum))))
+
+
+def _cell_matrix(supercell):
+    """The caller's cell as an exact 3×3 matrix, refused with the fix where it is not one."""
+    if isinstance(supercell, str):
+        raise ValueError(f"supercell must be a 3x3 matrix whose columns are the cell's axes in the "
+                         f"group's fractions, not the string {supercell!r}; for 'a+c,2b,-a+c' pass "
+                         "[[1, 0, -1], [0, 2, 0], [1, 0, 1]]")
+    try:
+        rows = [list(r) for r in supercell]
+    except TypeError:
+        raise ValueError(f"supercell must be a 3x3 matrix whose columns are the cell's axes in "
+                         f"the group's fractions, not {supercell!r}") from None
+    if len(rows) == 2 and np.shape(rows[0]) == (3, 3) and np.shape(rows[1]) == (3,):
+        raise ValueError("supercell is a cell alone, a 3x3 matrix, but this is a (P, p) pair (a "
+                         "transformation with an origin): the subgroups that fit a cell depend on "
+                         "its lattice only, so pass P, supercell=transform[0]; each child's origin "
+                         "comes back in its own (P, p)")
+    if len(rows) != 3 or any(np.shape(r) != (3,) for r in rows):
+        raise ValueError(f"supercell must be a 3x3 matrix whose columns are the cell's axes in the "
+                         f"group's fractions; got shape {np.shape(supercell)}")
+    return _mat(rows)
+
+
+@dataclass(frozen=True)
+class CellDomain:
+    """One domain of a :class:`CellSubgroup`: a conjugate gHg⁻¹ (g ∈ G) whose lattice contains the cell's.
+
+    ``transform`` is its (P, p), r_parent = P·r_child + p, under which the
+    operations of ``symbol``'s standard setting are the domain's exactly: the
+    class representative's checked (P, p) carried by an element of G, or,
+    for the other enantiomorph, its own checked one.  ``number`` and ``symbol`` are the
+    class's, except in a chiral class of a parent with improper operations,
+    where an improper conjugator carries one enantiomorph to the other
+    (P4₃32 and P4₁32 in Fd-3m's cubic cell): each domain names its own.
+    """
+
+    number: int
+    symbol: str
+    transform: tuple[tuple[tuple[Fraction, ...], ...], tuple[Fraction, ...]]
+
+    @property
+    def basis(self) -> str:
+        """The domain's axes as sums of G's, A1's notation: ``"a+c,2b,-a+c"``."""
+        P = self.transform[0]
+        return ",".join(_combination([P[i][j] for i in range(3)], "abc") for j in range(3))
+
+    @property
+    def origin(self) -> str:
+        """The domain's origin in G's fractions: ``"1/2,0,1/2"``."""
+        return ",".join(str(x) for x in self.transform[1])
+
+    def __str__(self) -> str:
+        return f"{self.symbol} ({self.number})  {self.basis}  origin {self.origin}"
+
+
+@dataclass(frozen=True)
+class CellSubgroup:
+    """One G-conjugacy class of the subgroups of G whose translations contain a stated cell's.
+
+    ``number``, ``symbol`` and ``transform`` (P, p) are those of the class's
+    representative, ``domains[0]``, in spglib's standard setting of its type,
+    checked exactly (P⁻¹HP is that setting's operation list and lattice, in
+    ``Fraction`` arithmetic), as :class:`MaximalSubgroup` is.  ``index`` is
+    [G : H].  ``class_size`` is the number of subgroups conjugate to H in G,
+    whether or not their lattice contains the cell's; ``domains`` are those
+    that do, each with its own exact (P, p) (:class:`CellDomain`): the class's
+    domains in the stated cell (Campbell, Stokes, Tanner & Hatch 2006, § 4.6).
+    ``conjugacy_class`` numbers the classes in the order the result lists them.
+    """
+
+    number: int
+    symbol: str
+    transform: tuple[tuple[tuple[Fraction, ...], ...], tuple[Fraction, ...]]
+    index: int
+    conjugacy_class: int
+    class_size: int
+    domains: tuple[CellDomain, ...]
+    _keys: frozenset = field(default=frozenset(), repr=False, compare=False)
+
+    @property
+    def basis(self) -> str:
+        """The representative's axes as sums of G's: ``"a+c,2b,-a+c"``."""
+        return self.domains[0].basis
+
+    @property
+    def origin(self) -> str:
+        """The representative's origin in G's fractions."""
+        return self.domains[0].origin
+
+    def describes(self, symbol: str, transform) -> bool:
+        """Whether ``symbol`` under (P, p) = ``transform`` is one of this class's domains.
+
+        The pair is rebuilt in G's coordinates and compared with each domain
+        as an operation set with its lattice, exactly, as
+        :meth:`MaximalSubgroup.describes` compares, so any (P, p) the affine
+        normaliser relates to a domain's matches it, and a wrong origin or a
+        transposed basis does not.  A conjugate whose lattice does not contain
+        the cell's is not a domain, so the answer for it is ``False``.
+        """
+        P, p = _mat(transform[0]), tuple(_q(x) for x in transform[1])
+        return _rebuilt_key(symbol, P, p) in self._keys
+
+    def __str__(self) -> str:
+        return (f"[{self.index}] {self.symbol} ({self.number})  {self.basis}  origin "
+                f"{self.origin}  {len(self.domains)} of {self.class_size} conjugates in the cell")
+
+
+@dataclass(frozen=True)
+class CellSubgroups:
+    """Every subgroup of a space group G whose translations contain a stated cell's, by class.
+
+    ``supercell`` is the cell P_c as given (columns in G's fractions);
+    ``sublattice`` is L₀, the largest sublattice of the cell's lattice L_c
+    that G's point group maps onto itself (columns in G's fractions), and
+    ``quotient_order`` is |G/L₀|: every subgroup H with T(H) ⊇ L_c contains
+    L₀, so it is one subgroup of the finite group G/L₀.  ``subgroup_count``
+    is the number of those subgroups, Σ len(c.domains) over ``classes``, the
+    G-conjugacy classes with a member in the cell, sorted by index, then by
+    decreasing space-group number.  G itself is the first class and L_c's
+    own P1 the last.
+    """
+
+    group: str
+    supercell: tuple[tuple[Fraction, ...], ...]
+    sublattice: tuple[tuple[Fraction, ...], ...]
+    quotient_order: int
+    subgroup_count: int
+    classes: tuple[CellSubgroup, ...]
+
+    def __str__(self) -> str:
+        head = (f"{self.group} in {_text(self.supercell)}: L0 = {_text(self.sublattice)}, "
+                f"|G/L0| = {self.quotient_order}, {self.subgroup_count} subgroups in "
+                f"{len(self.classes)} classes")
+        return "\n".join([head] + [f"  {c}" for c in self.classes])
+
+
+@lru_cache(maxsize=4096)
+def _rebuilt_key(symbol: str, P, p):
+    """The key of ``symbol`` under (P, p) in the parent's coordinates, ``None`` for no subgroup.
+
+    Cached, since a caller asks every class of a long list about one pair.
+    """
+    try:
+        return _rebuild(symbol, (P, p)).key()
+    except _NotIntegral:
+        return None
+
+
+def _det3(W) -> int:
+    return int(round(np.linalg.det(np.array(W, dtype=float))))
+
+
+def _lattice_ratio(big, small) -> int:
+    """[big : small] for two lattices given by column bases, small inside big."""
+    return abs(int(_rational_determinant(_mm(_inv(big), small))))
+
+
+def _quotient_of(group, supercell):
+    """The checked cell and the quotient G/L₀ with L_c/L₀ in it: (G, P_c, name, Q, start)."""
+    G = _group_of(group)
+    Pc = _cell_matrix(supercell)
+    name = _symbol_of(group)
+    rel = _mm(G.Linv, Pc)
+    for j in range(3):
+        col = tuple(rel[i][j] for i in range(3))
+        if not _integral(col):
+            raise ValueError(
+                f"supercell column {j + 1}, {_text(tuple(Pc[i][j] for i in range(3)))} in "
+                f"{name}'s fractions, is not a lattice vector of {name}, whose lattice has the "
+                f"basis {_text(G.L)} (columns): a cell that fits a child is made of the parent's "
+                "own translations, so give each axis as an integer combination of these "
+                "(for a centred group, in its conventional cell's fractions)")
+    if _rational_determinant(rel) == 0:
+        raise ValueError(f"supercell {_text(Pc)} is singular: its columns span no cell")
+    B = _invariant_sublattice(G, rel)
+    Q = _Quotient(G, B)
+    start = Q.closure(Q.element(_I3, tuple(Pc[i][j] for i in range(3))) for j in range(3))
+    return G, Pc, name, Q, start
+
+
+def in_cell(group, supercell) -> CellSubgroups:
+    """Every subgroup of ``group`` whose translations contain the cell ``supercell``'s, by class.
+
+    ``supercell`` is the child cell P_c, a 3×3 matrix whose columns are its
+    axes in ``group``'s fractions (``maximal``'s ``supercell=``), integer
+    combinations of the group's lattice, centrings included: [[1, 0, -1],
+    [0, 2, 0], [1, 0, 1]] is a+c, 2b, −a+c.  Only its lattice L_c counts, so
+    no origin is taken: each child's origin is its p, and the same group at
+    another origin is listed as a domain.  The three columns span the lattice
+    that counts, so a centred child's conventional cell (I4/mcm's
+    a+b, −a+b, 2c) spans less than the child's own lattice and lists every
+    subgroup that fits that smaller lattice, the child among them; pass the
+    lattice the superlattice peaks index on.
+
+    The method: L₀ = ∩ W·L_c over the point group, the largest sublattice of
+    L_c the point group keeps; every H with T(H) ⊇ L_c contains L₀, so the
+    subgroups are those of the finite group G/L₀ that contain L_c/L₀.  They
+    are all found by cyclic extension (Neubüser 1960, *Numer. Math.* **2**,
+    280), complete because G/L₀ is solvable (``_cyclic_extension``), and
+    grouped into G-conjugacy classes; the members of a class whose lattice
+    contains L_c are its domains in the cell (Campbell, Stokes, Tanner &
+    Hatch 2006, *J. Appl. Cryst.* **39**, 607, § 4.6).  Each class is named
+    by spglib's standard setting of its type (Togo, Shinohara & Tanaka 2024)
+    with (P, p) checked exactly, operation by operation, by
+    :func:`maximal`'s standardiser.  A domain gHg⁻¹ takes (A·P, A·p + a)
+    for a proper g = (A, a) of G, exact by construction, and its operation
+    list is computed in ``Fraction`` arithmetic and compared with the integer
+    tables; a domain only an improper g reaches (the other enantiomorph of a
+    chiral class) is standardised and checked on its own.
+
+    This lists group theory only: no atoms are read, nothing is ranked, and
+    a subgroup no displacement of a given structure can realise is listed
+    like any other (that filter needs the atoms). There is no size limit:
+    the cost grows with |G/L₀| and with the number of subgroups, which the
+    manual's Theory page counts for the cells the tests pin (7082 in 1427
+    classes for Pm-3m in 2a, 2b, 2c).
+
+    Raises ``ValueError``, naming the fix, when ``supercell`` is not a 3×3
+    matrix (a (P, p) pair included), is singular, or has a column that is
+    not a lattice vector of ``group``.
+    """
+    G, Pc, name, Q, start = _quotient_of(group, supercell)
+    found = _cyclic_extension(Q, start)
+
+    keys = {_key(H): H for H in found}
+    movers = [Q.element(W, G.reps[W]) for W in _generators(list(G.reps))]
+    movers += [Q.element(_I3, col) for col in _columns(G.L)]
+    metric = _metric(G)
+    sublattice = _mm(G.L, Q.basis)
+    L0 = _columns(sublattice)
+    group_index = {}
+
+    def as_group(mask) -> _Group:
+        reps, vectors = {}, list(L0)
+        for e in np.flatnonzero(mask):
+            W, t = Q.rotation(e), Q.translation(e)
+            if W == _I3:
+                vectors.append(t)
+            reps.setdefault(W, t)
+        return _Group(list(reps.items()), _lattice(vectors))
+
+    rows = []
+    for key in sorted(keys):
+        if key in group_index:
+            continue
+        H = keys[key]
+        orbit = {key: (H, 0)}  # each conjugate with an element carrying H onto it
+        frontier = [key]
+        while frontier:
+            new = []
+            for k in frontier:
+                K, g = orbit[k]
+                ki = np.flatnonzero(K)
+                for s in movers:
+                    K2 = np.zeros(Q.n, dtype=bool)
+                    K2[Q.conj[s, ki]] = True
+                    k2 = _key(K2)
+                    if k2 not in orbit:
+                        orbit[k2] = (K2, int(Q.mul[s, g]))
+                        new.append(k2)
+            frontier = new
+        members = sorted(k for k in orbit if k in keys)
+        for k in members:
+            group_index[k] = len(rows)
+        rep_key = members[0]
+        rep, g0 = orbit[rep_key]
+        index = Q.n // int(rep.sum())
+        Hg = as_group(rep)
+        number, symbol, (P, p) = _standardise(Hg, metric, index)
+        # an improper element normalising H turns an improper conjugator into a proper one
+        ri = np.flatnonzero(rep)
+        normaliser = np.flatnonzero(rep[Q.conj[:, ri]].all(axis=1))
+        improper = next((int(e) for e in normaliser if _det3(Q.rotation(e)) < 0), None)
+        domains, domain_keys = [], set()
+        for k in members:
+            K, g = orbit[k]
+            g = int(Q.mul[g, Q.inv[g0]])  # carries the representative onto K
+            if _det3(Q.rotation(g)) < 0 and improper is not None:
+                g = int(Q.mul[g, improper])
+            A, a = Q.rotation(g), Q.translation(g)
+            Kg = Hg.conjugate(A, a)  # exact: K = g·H·g⁻¹ in Fraction arithmetic
+            # the integer tables must agree with the exact conjugate (a transposed
+            # action would not): same rotations, same number of translations mod L0
+            if ({Q.rotation(e) for e in np.flatnonzero(K)} != set(Kg.reps)
+                    or int(K.sum()) != len(Kg.reps) * _lattice_ratio(Kg.L, sublattice)):
+                raise RuntimeError(f"a conjugate of {symbol} in the integer tables is not the "
+                                   "exact conjugate; this is a bug")  # pragma: no cover
+            if _det3(A) > 0:
+                P2 = _mm(A, P)
+                p2 = _short_origin(_add(_mv(A, p), a), Kg)
+                domains.append(CellDomain(number, symbol, (P2, p2)))
+            else:  # a chiral class no improper element normalises: the other enantiomorph
+                domains.append(CellDomain(*_standardise(Kg, metric, index)))
+            domain_keys.add(Kg.key())
+        rows.append((index, number, symbol, (P, p), len(orbit), tuple(domains),
+                     frozenset(domain_keys), rep_key))
+    rows.sort(key=lambda r: (r[0], -r[1], r[7]))
+    classes = tuple(CellSubgroup(number=number, symbol=symbol, transform=transform, index=index,
+                                 conjugacy_class=c, class_size=size, domains=domains,
+                                 _keys=dkeys)
+                    for c, (index, number, symbol, transform, size, domains, dkeys, _)
+                    in enumerate(rows))
+    return CellSubgroups(group=name, supercell=Pc, sublattice=sublattice, quotient_order=Q.n,
+                         subgroup_count=len(found), classes=classes)
+
+
+def _symbol_of(spec) -> str:
+    sg = as_group(spec)
+    return str(sg.xhm())
 
 
 # ---------------------------------------------------------------- Wyckoff positions
