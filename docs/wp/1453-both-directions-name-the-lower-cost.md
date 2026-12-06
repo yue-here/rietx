@@ -200,7 +200,7 @@ the rows.)* *(2026-11-16: was "the finding at the disagreeing pattern"; WP-2003 
 ## Handover log
 
 - **2026-12-06** — **Repair: PR #1926 merged with three commits the log did not
-  record** (a ghostshift runner, PR #PRNUM). Option 1, its test and the skill paragraph
+  record** (a ghostshift runner, PR #2056). Option 1, its test and the skill paragraph
   are on main since 2026-12-04, so a caller of `direction="both"` now reads each
   pattern's two costs and which chain is lower. The WP stays open on one item: option 2
   waits on the maintainer's joint ruling with #1402's B2, and nothing here can be built
