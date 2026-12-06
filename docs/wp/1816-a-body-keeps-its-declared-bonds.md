@@ -123,6 +123,15 @@ rule), with the field's name.
 
 ### Inherited
 
+- **2026-12-06, from WP-1515's close (first from WP-1809, closed, PR #1287): a
+  radii-backed default for the anti-bump minimum, a later convenience and not
+  this WP's acceptance.** The maintainer ruled on 2026-11-01 that
+  `anti_bump_restraints` keeps the caller-stated minimum as the settled design.
+  What stays open is reading Shannon, Pyykkö and Pauling radii
+  (`crystallography/radii.py`, landed with #1016) for an r₀, and saying which
+  species pairs got no row. It sits here because this WP is the open owner of
+  the anti-bump builder. Leave it for its own WP if this one closes first.
+
 - **2026-12-03, from the issue triage: #1987, a site body's own images are
   read as neighbours.** On a body whose origin sits on a special position,
   the stored atoms' images under the origin's site group are the same
