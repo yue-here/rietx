@@ -109,7 +109,7 @@ second.
 Option A (settled 2026-11-28; see the note opening Context).
 
 - [x] Prune the Context: the untrue claims it lists were corrected at the 1.13.0 cut.
-- [ ] `docs/docs/conf.py`: say where the rendered outputs come from, and that the tests run the
+- [x] `docs/docs/conf.py`: say where the rendered outputs come from, and that the tests run the
   notebooks without comparing their outputs.
 - [ ] `.github/workflows/pages.yml`: the same for the comment over the `/lite/` step, which says
   the wheel and the notebooks "match by construction".
