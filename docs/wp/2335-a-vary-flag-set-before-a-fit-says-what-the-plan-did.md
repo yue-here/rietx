@@ -1,6 +1,6 @@
 # WP-2335 — A vary flag set before a fit says what the plan did with it
 
-Milestone: unscheduled · Status: 🔄 2026-12-05 — ruled D; built, in review
+Milestone: unscheduled · Status: 🔄 2026-12-06 — held: the maintainer reopened the design; see 2335-design/
 Depends on: —
 Priority: P2 2026-12-05 — was P3: measured, the trap moves NAC's cell 9 esd with nothing fired
 
@@ -58,8 +58,30 @@ patterns no longer needs `vary=False` at all. The single fit's verb is still the
   since scientists may not know a rietx-specific mark. Settled by Claude under that ruling: a
   held value stays editable by hand (`set_values` accepts it), and the tooltip says so.
   Alternative not taken: refuse hand edits while held, as those programs do.
+- **Q3, 2026-12-06, Yue**, verbatim: "Clearly, we should hold them on load. Otherwise, why
+  would we even do a calibration? check how other codes do it as well." Loading an
+  instrument calibration holds its terms. Not built: how the hold is carried waits on the
+  design question below. The survey of other codes is in `2335-design/`.
+- **Q2, 2026-12-06, Yue** (on whether `hold`/`unhold` should stay beside `set_vary`),
+  verbatim: "I don't like the direction this whole thing is going in. It feels like we're
+  adding a lot of nuance into this function which will confuse agentic callers. If we take a
+  step back and look at the architecture, is there a way to make this more clear-cut?" Then:
+  "I don't want to land it in this session. I think it'll require a bit more interactive
+  planning." So this PR does not merge before that planning session. The map, the survey and
+  the options are in `2335-design/refine-flag-design.md`.
 
 ## Handover log
+
+- **2026-12-06 (design reopened)** — Yue reopened the design (§ Rulings, Q2). Two agents
+  mapped every reason a parameter does not move and surveyed TOPAS, GSAS-II, FullProf, MAUD,
+  HighScore Plus and BGMN. The write-up is `2335-design/refine-flag-design.md`: eleven
+  states, the root cause (one two-valued flag with four writers), options (0) merge as is,
+  (A) a three-valued user setting on the session, (D) a three-valued `Parameter.vary` on the
+  model, and eight questions for the planning session. Claude leans D, not a clear call. A
+  draft section for `docs/practice.md` is `2335-design/practice-draft.md`, not yet applied.
+  Found, not fixed: on `main`, a model's `vary=True` counts in `run_stage` only if no verb
+  declared a free set first (`refine.py:3648-3653`). This branch's GUI commits carry over to
+  either design.
 
 - **2026-12-06 (Q1 built)** — Yue's Q1 ruling (§ Rulings) built by a ghostshift runner on
   this branch, commit `2b25973f5` (GUI source, tests and rebuilt dist) and this entry's
