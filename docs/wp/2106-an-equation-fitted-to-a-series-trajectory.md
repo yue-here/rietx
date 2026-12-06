@@ -41,7 +41,7 @@ its code. Any reader takes the stored format from a file's contents.
 
 ### Inherited
 
-- **2026-12-06, from the issue triage (#1489): the follow-ups of PR #1491.** Five pieces
+- **2026-12-06, from the issue triage (#1489, PR #2055): the follow-ups of PR #1491.** Five pieces
   the PR leaves: a GSAS-II-written `.gpx` for the milestone row's refused arm, a
   trajectory fit evaluated at a coordinate, a pseudo-variable as the dependent, GSAS-II's
   sequential table as a trajectory, and a load test for `TrajectoryVariable.at_bound`.

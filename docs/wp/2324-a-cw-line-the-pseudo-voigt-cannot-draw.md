@@ -77,7 +77,7 @@ measurement of an instrument's true line shape is held.
   `read_pattern` refuses PSI's HRPT `.dat` layout (a counts block, then a σ block) by name at
   `e40199d9f`. WP-2338 files the reader. Until it lands, this WP's NAC fixture needs a
   conversion by hand, and once it lands the fixture reads directly with the file's σ.
-- **2026-12-06, from the issue triage (#2027): the box kernels land here, in two PRs.**
+- **2026-12-06, from the issue triage (#2027, PR #2055): the box kernels land here, in two PRs.**
   Mike's fork branch `wp2324-box-kernel` adds four box kernels to `rietx-kernels` 1.6.0
   and the caller that uses them. They land under this WP, as 1.5.0 landed under WP-1548
   (PRs #1557 and #1554). The crate PR goes first: version 1.6.0, `kernels.yml`, and the
