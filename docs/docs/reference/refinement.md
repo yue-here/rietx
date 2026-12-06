@@ -458,7 +458,7 @@ Both lists are empty on every fit whose phases are all visible.
 
 The line between seen and unseen is `RefinementPlan.phase_support_sigma`, mirrored by `PlanSpec.phase_support_sigma`.
 A phase counts as seen when its scale sits at least that many esds from zero, the esd taken against the counting noise.
-Where no stage refines the scale, as under `profile_only`, the stored value is the caller's rather than a measurement.
+Where no stage refines the scale, as under `profile_only` or with the scale held by `Refinement.hold`, the stored value is the caller's rather than a measurement.
 The test then reads the scale the data give: one least-squares step from the stage's answer with the scale freed.
 The default is {{ PHASE_SUPPORT_SIGMA }}.
 A higher number holds more phases, and `None` skips the significance test:

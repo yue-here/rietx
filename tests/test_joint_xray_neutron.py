@@ -189,7 +189,9 @@ def _assert_held_as_unseen(result, stem: Path) -> None:
     assert findings
     assert all(d.value < PHASE_SUPPORT_SIGMA for d in findings), findings
     assert any(p.endswith("phases.0.cell.a") for p in result.stages[-1].held)
-    assert not any("phases.0.scale" in st.freed for st in result.stages)
+    # a joint record scopes a per-pattern scale ``pattern.h.``, so match the tail
+    assert not any(p.endswith("phases.0.scale") for st in result.stages
+                   for p in st.freed)
     OUT.mkdir(exist_ok=True)
     patterns = getattr(result, "patterns", None)
     for h in range(len(patterns) if patterns else 1):

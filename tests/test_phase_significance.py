@@ -496,7 +496,7 @@ def test_a_scale_no_stage_refines_is_read_at_the_data_s_value(case, monkeypatch)
     the caller's stored value, not the data.  The full test reads the scale one
     Gauss-Newton step from the answer would reach.
 
-    Both cases start from the unfitted LaB₆ (cell 0.1 % long) with its scale
+    Every case starts from the unfitted LaB₆ (cell 0.1 % long) with its scale
     held.  On ``main`` before WP-2320, measured 2026-12-06 (macOS arm64,
     ``[dev]``), each answer's ``(screen, significance)``:
 
@@ -506,9 +506,10 @@ def test_a_scale_no_stage_refines_is_read_at_the_data_s_value(case, monkeypatch)
     * blank frame, scale held at 7.5e-4: 76581σ to 2σ, so the cell refined
       against noise until ``CELL_RUNAWAY`` fired.
 
-    With the fix the real phase reads 14-19σ past the first answer and its
-    cell lands 2.6e-7 Å from the planted one.  The blank reads under 2.5σ at
-    every answer and its cell is held from the ``cell`` stage.
+    With the fix the real phase reads 15-19σ past the first answer, one solve
+    per stage, and its cell lands 1.5e-5 Å from the planted one.  The blank
+    reads under 2.5σ at every answer and its cell is held from the ``cell``
+    stage.
 
     A user hold (WP-1435) keeps a scale fixed under a plan that frees it, so
     the third case holds the low scale under ``mccusker_default`` and reads
