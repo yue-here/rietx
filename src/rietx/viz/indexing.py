@@ -543,11 +543,18 @@ def _validation_title(validation) -> str:
         # a check that did not run has no Rwp to quote (its rwp is the inf
         # sentinel) and counted nothing (WP-2329)
         return f"{head}absences not checked  [{validation.status}]"
+    # a peak list with no usable line was declined, not screened: the 0 in
+    # predicted_but_absent is its default, not a count (#1612)
+    if (validation.absent_source == "line_screen"
+            and validation.n_lines_screened is None):
+        absent = "absences not screened (no usable line)"
+    else:
+        absent = (f"{validation.predicted_but_absent}/{validation.n_reflections} "
+                  "predicted but absent")
     unmatched = ("" if validation.unmatched_observed is None
                  else f", {validation.unmatched_observed} unmatched observed")
     return (f"{head}Rwp={validation.rwp:.4f}, GoF={validation.gof:.2f}, "
-            f"{validation.predicted_but_absent}/{validation.n_reflections} "
-            f"predicted but absent{unmatched}  [{validation.status}]")
+            f"{absent}{unmatched}  [{validation.status}]")
 
 
 __all__ = ["CANDIDATE_COLORS", "plot_candidates", "plot_indexing",

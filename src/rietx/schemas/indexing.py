@@ -1239,7 +1239,10 @@ class PawleyValidation(Base):
     #: Q of the 20th usable line, where a true cell's lines are strong enough
     #: to be detected.  The ``predicted_but_absent`` caveat fires on this one.
     predicted_but_absent_uncancellable_in_window: int | None = None
-    #: which detector produced the count
+    #: which detector produced the count.  "line_screen" with
+    #: n_lines_screened None means the screen was asked and measured
+    #: nothing (a peak list with no usable line): predicted_but_absent is
+    #: then its default 0, not a count, and every absence count below is None
     absent_source: Literal["line_screen", "fitted_background"] = "fitted_background"
     #: the screen's denominator: predicted lines merged at the resolution in
     #: the peak list's range.  ``n_reflections`` is the fit's and counts every
@@ -1995,8 +1998,13 @@ def candidate_evidence(index: int, c: CellCandidate) -> CandidateEvidence:
         validated=c.pawley is not None,
         pawley_status=None if c.pawley is None else c.pawley.status,
         pawley_rwp=None if c.pawley is None else c.pawley.rwp,
-        predicted_but_absent=(None if c.pawley is None
-                              else c.pawley.predicted_but_absent),
+        # None where the screen was asked and measured nothing (no usable
+        # line): the validation's own 0 is a default there, not a count
+        predicted_but_absent=(
+            None if c.pawley is None
+            or (c.pawley.absent_source == "line_screen"
+                and c.pawley.n_lines_screened is None)
+            else c.pawley.predicted_but_absent),
         unmatched_observed=(None if c.pawley is None
                             else c.pawley.unmatched_observed),
         ambiguity_partners=len(c.ambiguity))
@@ -2160,9 +2168,12 @@ class IndexingResult(Base):
                             if (c.pawley.predicted_but_absent is None
                                 or c.pawley.status == "failed") else
                             f";  {_MODE_NAMES[c.pawley.mode]} Rwp {c.pawley.rwp:.4f}, "
-                            f"{c.pawley.predicted_but_absent} of "
-                            + (f"{c.pawley.n_lines_screened} lines absent"
+                            + (f"{c.pawley.predicted_but_absent} of "
+                               f"{c.pawley.n_lines_screened} lines absent"
                                if c.pawley.n_lines_screened is not None else
+                               "absences not screened (no usable line)"
+                               if c.pawley.absent_source == "line_screen" else
+                               f"{c.pawley.predicted_but_absent} of "
                                f"{c.pawley.n_reflections} reflections absent")))
             if c.confidence_caveats:
                 lines.append(f"      not higher because: {', '.join(c.confidence_caveats)}")
