@@ -79,33 +79,19 @@ S = ε²·[M²] is rank one in this form. M = vᵀg with g = (G\*₁₁, G\*₂�
 
 **A joint fit never seeds the block** (WP-1467's close, carried from WP-2002,
 PR #1113; still true on 2026-11-17 at `7b761b54d`).
-`JointRefinement.fit`'s stage loop calls `seed_floored` alone
+`MultiHistogramRefinement.fit`'s stage loop calls `seed_floored` alone
 (`multi.py` ~2030), never `seed_stephens`, so a joint fit through
 `lab_sample_refine` starts a freed all-zero block at S ≡ 0, where the width's
 square root has unbounded slope, and nothing says so. A joint fit also holds
 no cone under either driver. **Fixed since by WP-2239 (#1781, closed
-2026-11-22):** `multi.py` now calls `seed_stephens` (line 2113 on main), and a
-joint stage seeds and holds the block as a single fit does; issue #1663 is
-closed. The paragraph is dated and was true when written; it is kept for the
+2026-11-22):** the joint fit's stage loop (`JointRefinement.fit` in `joint.py`
+since WP-2305) now calls `seed_stephens`, and a joint stage seeds and
+holds the block as a single fit does; issue #1663 is closed. The paragraph is dated and was true when written; it is kept for the
 measurements. Fixing the seed moves joint fits that seed a
 block. On brucite (`[dev]`, macOS arm64) the start barely matters under LM
 (χ²_red 7.8939-7.8945 from 1000 ppm, 800 ppm and the isotropic fit's 29 ppm,
 all 0 of 43 reflections outside the cone) and matters under TRF
 (7.7965-7.9267, 19-23 of 43 outside); measured by WP-1467.
-
-- **2026-11-30, from WP-2317 (the cone runner): this WP is now the way to
-  drop the cone's cost.** On the user's large-cell capillary case the cone
-  rows make the Stephens fit about 2.4 times slower than the same fit
-  without them (75 s against 31 s, one width stage 117 iterations against
-  75). Simply removing the rows was measured and declined: two of the
-  suite's Stephens fits ended with Rwp 10 % and 87 % above the cone-held fit.
-  A form that cannot go negative needs no rows, so it would buy the speed
-  without that loss. WP-2317's handover entry of that date has the table.
-  *Answered, 2026-11-30 (PR #1662):* this PR closes the WP at 🛑 (Status line above).
-  WP-2317's 2026-11-30 (3rd session) entry (PR #1922) measured the sum-of-squares
-  forms on the large-cell fits and the cone gate's fits, and they are slower or worse
-  there too, so the speed does not come from here and C reduces to keeping the cone.
-  Handover entry, *Inherited, answered*.
 
 ## Non-goals
 

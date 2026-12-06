@@ -307,8 +307,8 @@ def _install(form: str) -> None:
     fw.strain_width_deg = lambda mono, s, d: width(mono, to_s(s), d)
     collect = pv.ParameterTable._collect_microstrain
 
-    def collect_cell(self, base, sg, phase):
-        collect(self, base, sg, phase)
+    def collect_cell(self, base, sg, phase, **kw):
+        collect(self, base, sg, phase, **kw)
         state.setdefault("cells", {})[base] = phase.cell.lengths_angles()
     pv.ParameterTable._collect_microstrain = collect_cell
 
