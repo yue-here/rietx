@@ -111,9 +111,9 @@ Option A (settled 2026-11-28; see the note opening Context).
 - [x] Prune the Context: the untrue claims it lists were corrected at the 1.13.0 cut.
 - [x] `docs/docs/conf.py`: say where the rendered outputs come from, and that the tests run the
   notebooks without comparing their outputs.
-- [ ] `.github/workflows/pages.yml`: the same for the comment over the `/lite/` step, which says
+- [x] `.github/workflows/pages.yml`: the same for the comment over the `/lite/` step, which says
   the wheel and the notebooks "match by construction".
-- [ ] `/lite/`: when the site serves a rietx wheel built from a commit, its install cell says
+- [x] `/lite/`: when the site serves a rietx wheel built from a commit, its install cell says
   the saved outputs can be older than the rietx it installs. A test in `tests/test_lite.py`.
 - [ ] Measure today's drift: rebuild in scratch, list the changed cells for the next cut, and
   record any message a reader receives by default that departs from the manual. A package

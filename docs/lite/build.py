@@ -13,7 +13,9 @@ The notebooks are the landing page's: the same reader (`docs/landing/build.py`'s
 `notebooks`) at the same ref, the newest `vX.Y.Z` tag by default, so the browser
 copy and the Colab link open the same notebook and install the same release
 from PyPI.  `--rietx-wheel` serves a wheel from the site instead, which is how a
-change reaches the browser before it is released.
+change reaches the browser before it is released.  The saved outputs are then
+older than the rietx that runs them (WP-2310), so the install cell adds
+`UNRELEASED`, which says a rerun can print other numbers.
 
 Each notebook is a *projection*: its install cell, the one cell of nothing but
 `%pip` lines, is replaced by `INSTALL`, and its kernelspec names the Pyodide
@@ -98,10 +100,20 @@ import os
 os.environ["{telemetry_env}"] = "0"
 %pip install {dist}"""
 
+#: Added to `INSTALL` under `--rietx-wheel`.  The committed outputs are the last
+#: rebuild's, usually the last release's (`docs/RELEASING.md` step 1), and the
+#: wheel is the checkout's, so a rerun can print what the saved output does not.
+UNRELEASED = """\
+# The saved outputs below come from the last time this notebook was rebuilt, usually at a release.
+# This site installs the development version of {dist}, so a rerun can print other numbers.
+"""
 
-def install_source() -> str:
-    """`INSTALL` with the package's own names filled in."""
-    return INSTALL.format(dist=ABOUT.DIST_NAME, telemetry_env=ABOUT.TELEMETRY_ENV)
+
+def install_source(unreleased: bool = False) -> str:
+    """`INSTALL` with the package's own names filled in, after `UNRELEASED`
+    when the site serves a wheel of its own."""
+    head = UNRELEASED.format(dist=ABOUT.DIST_NAME) if unreleased else ""
+    return head + INSTALL.format(dist=ABOUT.DIST_NAME, telemetry_env=ABOUT.TELEMETRY_ENV)
 
 
 KERNELSPEC = {"display_name": "Python (Pyodide)", "language": "python", "name": "python"}
@@ -132,7 +144,7 @@ def _is_install(cell: dict) -> bool:
     return cell["cell_type"] == "code" and bool(lines) and all(ln.startswith("%pip ") for ln in lines)
 
 
-def project(data: bytes) -> dict:
+def project(data: bytes, unreleased: bool = False) -> dict:
     """The notebook for the browser: its one install cell replaced, its kernel
     Pyodide's, and its code cells marked trusted.
 
@@ -146,7 +158,7 @@ def project(data: bytes) -> dict:
     if len(installs) != 1:
         raise SystemExit(f"expected one %pip install cell, found {len(installs)}")
     cell = installs[0]
-    cell["source"] = install_source().splitlines(keepends=True)
+    cell["source"] = install_source(unreleased).splitlines(keepends=True)
     cell["outputs"] = []
     cell["execution_count"] = None
     for code in nb["cells"]:
@@ -178,7 +190,7 @@ def build(wheels: Path, out: Path, ref: str, rietx_wheel: Path | None) -> None:
         contents.mkdir()
         projected = []
         for book in LANDING.notebooks(ref):
-            projected.append(project(book.data))
+            projected.append(project(book.data, unreleased=rietx_wheel is not None))
             (contents / book.name).write_text(
                 json.dumps(projected[-1], indent=1, ensure_ascii=False) + "\n",
                 encoding="utf-8", newline="\n")
