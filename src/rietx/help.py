@@ -3744,6 +3744,77 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "`load_instrument_profile`, and refine the sample with `lab_sample_refine`."
         ),
     ),
+    "K_SEARCH_AT_CHANCE": HelpEntry(
+        title="No propagation vector stands above chance",
+        description=(
+            "The k-search scored every propagation vector on its grid against the "
+            "unexplained peaks and held each score to Boole's bound: the score that no "
+            "vector on the grid reaches by chance more often than alpha (0.01 by default), "
+            "whatever the correlation between vectors. No vector reaches it, so the "
+            "positions do not establish any of them. The ranked list is still returned, "
+            "each row with its adjusted p, and each row is a hypothesis. More peaks, a "
+            "second pattern of the same specimen, a temperature series, or a vector known "
+            "from elsewhere can settle it. A moment or modulation model that also fits "
+            "intensities can test one row at a time."
+        ),
+    ),
+    "K_SEARCH_CROWDED": HelpEntry(
+        title="The unexplained peaks crowd the nuclear lines",
+        description=(
+            "The peaks the k-search kept sit nearer the nuclear lines than peaks placed at "
+            "random outside the windows would: a one-sided Kolmogorov-Smirnov test of each "
+            "peak's distance to its nearest nuclear line gives a p below alpha. That is "
+            "what an imperfect nuclear profile leaves: a peak width, shape, asymmetry or "
+            "zero the model has wrong puts shoulders beside the lines, and a vector scored "
+            "on them describes the misfit. A real propagation vector whose satellites sit "
+            "close to nuclear lines, a long period a few grid steps from the zone centre, "
+            "gives the same crowding, so the test does not rule one out. Refine the nuclear "
+            "profile until the residue is flat beside the lines and search again, or test "
+            "the vector by refinement. The rows are returned either way."
+        ),
+    ),
+    "K_SEARCH_CUT": HelpEntry(
+        title="The budget stopped the k-search before it covered the grid",
+        description=(
+            "The k-search reads its time budget before every block of vectors, and the "
+            "budget ran out first: one stratum was cut part-way, or some strata were not "
+            "started. The rows and the chance level cover exactly the vectors scored. A "
+            "vector in the part not searched could score above every row listed, so the "
+            "ranking is not a search of the grid. Pass budget=\"full\" for an unbounded "
+            "search, or restrict strata= to strata chosen before the search. A stratum "
+            "chosen from this ranking makes every adjusted p too small, because the bound "
+            "counts only the vectors scored."
+        ),
+    ),
+    "K_SEARCH_FEW_PEAKS": HelpEntry(
+        title="Too few unexplained peaks to establish the leading propagation vector",
+        description=(
+            "The best vector matches every unexplained peak and still scores under the "
+            "chance threshold. Its adjusted p, the bound on how often a vector with as "
+            "many satellite lines matches this many peaks this well by chance, is above "
+            "alpha, so the search neither finds such a vector nor rules it out. A vector with fewer lines, such as a special point, "
+            "would score higher on peaks that sat on its satellites, and the ranking shows "
+            "that none does. Measure more peaks (longer counting, a paired pattern), or "
+            "search only a stratum named before the search by a symmetry argument or "
+            "another measurement."
+        ),
+    ),
+    "K_SEARCH_NO_PEAKS_KEPT": HelpEntry(
+        title="No unexplained peak was left for the k-search to score",
+        description=(
+            "The k-search sets aside every peak within one nuclear FWHM of a nuclear "
+            "line, since by position a satellite there cannot be told from the line's "
+            "shoulder. Here that left no peak (or none was passed), so the search "
+            "returned before scoring any propagation vector: there are no rows, and "
+            "best_or_none() is None. That is not a finding of no magnetic order. k = 0 is "
+            "not on the search grid, because a k = 0 structure puts its magnetic intensity "
+            "on the nuclear lines, so unexplained intensity there is what k = 0 order "
+            "leaves. A nuclear profile the model has wrong, or a long period close to the "
+            "zone centre, leaves the same. Test a k = 0 magnetic model by refinement, or "
+            "refine the nuclear profile until the residue beside the lines is flat and "
+            "search again."
+        ),
+    ),
     "K_SEARCH_PARTNER": HelpEntry(
         title="The cell's metric pairs this propagation vector with another",
         description=(
@@ -3755,7 +3826,20 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "near-equal axes is the usual case. Score the other vector and its "
             "neighbourhood, and keep every vector that matches as a hypothesis. A moment or "
             "modulation model, which reads intensities, or a sharper instrument separates "
-            "them."
+            "them. On a k-search result it rides only when the top row clears alpha."
+        ),
+    ),
+    "K_SEARCH_UNCONFIRMED": HelpEntry(
+        title="A propagation vector clears chance, and positions do not confirm it",
+        description=(
+            "The leading propagation vector of the k-search scores above Boole's bound: "
+            "its adjusted p is at most alpha, so peaks placed at random would rarely match "
+            "this well. Positions still do not confirm a vector. Peaks a profile misfit "
+            "leaves are not placed at random, and a vector near a partner image of the "
+            "metric can match the same peaks. So best_or_none() returns None, and the "
+            "message names the vector and its adjusted p. Declare it as "
+            "Phase.propagation_vector and refine a moment or modulation model against the "
+            "whole profile; test every row that clears, and its partners, the same way."
         ),
     ),
     "K_VECTOR_UNSEPARATED": HelpEntry(
