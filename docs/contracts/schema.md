@@ -935,6 +935,15 @@ statuses, ``chi2_ordered``, ``tests_before``, ``jump`` and ``status_after`` are
 required, so a record written before 0.63 does not load into a 0.63 build; the
 record is the answer to one call and is not stored in a project.
 
+Also in 0.63 (WP-2073, the maintainer's acceptance of 2026-11-17):
+``PhaseQuantity.support_sigma`` and ``PhaseQuantity.conditional_on``, what a
+fraction rests on, ``QuantitativePhaseAnalysis.esd_basis`` (where an esd came
+from when ``Refinement.qpa`` was handed a covariance), and
+``QPATrajectory.support_sigma`` /
+``.conditional_on`` / ``.unconstrained`` per point.  Additive and defaulted
+(``None``, empty), the 0.25 → 0.26 rule: every stored result opens with
+the fields unmeasured; an older build refuses a document carrying them.
+
 Also in 0.63 (WP-1453, option 1, the maintainer's ruling of 2026-11-21 on
 PR #1594): ``SeriesResult.direction_costs``, a ``DirectionCost`` per pattern
 under ``direction="both"``: each chain's least-squares cost S_y, the signed
