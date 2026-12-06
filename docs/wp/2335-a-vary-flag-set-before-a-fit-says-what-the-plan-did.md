@@ -53,8 +53,55 @@ patterns no longer needs `vary=False` at all. The single fit's verb is still the
   before work). A parameter the caller fixes, a person through the GUI's untick or a script,
   or an agent, stays fixed through any plan, as a cleared refine flag does in GSAS-II, a
   codeword in FullProf and a `!` in TOPAS; a plan frees only what nobody fixed.
+- **Q1, 2026-12-06.** Ruled 2026-12-06 by Yue: a hold is shown as a padlock, following the
+  meaning the mark has in Figma, Photoshop and Excel (a lock the user sets and can release),
+  since scientists may not know a rietx-specific mark. Settled by Claude under that ruling: a
+  held value stays editable by hand (`set_values` accepts it), and the tooltip says so.
+  Alternative not taken: refuse hand edits while held, as those programs do.
 
 ## Handover log
+
+- **2026-12-06 (Q1 built)** — Yue's Q1 ruling (§ Rulings) built by a ghostshift runner on
+  this branch, commit `2b25973f5` (GUI source, tests and rebuilt dist) and this entry's
+  commit. Glyphs and inks are unchanged: the hold's padlock in accent ink, a lock's in
+  muted ink.
+  - **Tooltip.** `gui/src/lib/table.ts` gains `HOLD_TITLE`, `heldTitle` and
+    `holdButtonTitle`, read by both Parameters pages (`panels/`, `next/`) and the model
+    editor. The hold's button says "Held: no fit will change this value. You can still
+    edit it. Click to release."; a pending release says "Release pending: after Apply, a fit
+    may change this value. Click to keep it held."; the model editor's hold mark, which is
+    no button, drops the last sentence. `held_because` follows the hold sentence only for a
+    floating-origin hold, since the generic one names API verbs. A lock says "Locked:
+    <held_because>. It cannot be released.", the model editor's symmetry cause included. A
+    tie, mode or degeneracy mark shows `held_because` as it is. An atom's position padlock
+    says the same with "<label>'s position" for "this value". The claim "you can still edit
+    it" was checked: `Refinement._refuse_value_edits` refuses unknown, locked and tied paths
+    and never a held one, the Parameters panel's `editable` leaves a held row typable, and
+    the model editor fixes a field only when `held_because` says "structurally".
+  - **Header.** A server-held row had `refinable` false, so `paramtree.ts`'s `group` left
+    it out of `members` and the Cell header read `c` alone: a full tick over a held `a`.
+    `isMember` now counts a user hold; `groupState`, moved from the two panels into
+    `paramtree.ts`, is the one computation for every group header and the atom table's
+    Position, Occ and Biso headers, and counts a held member as off. Siblings fixed in the
+    same class: the three atom-column headers had the same exclusion. A header press
+    frees every member the user can reach, or fixes them when each is already free, and
+    draws the box from the state it produced (`pressHeader`).
+  - **Settled by Claude** (Rule: tri-state checkbox convention, a parent shows whether its
+    children are checked). (1) A held member counts as off, so a held `a` with `c` free
+    draws the dash and with `c` fixed draws an empty box. Alternative: the dash whenever any
+    member is held, which would claim some member refines when none does. (2) The header
+    press: with a member held the native "mixed goes on" press could never untick the rest,
+    and Svelte left the browser's own tick standing over a held row; the rule reduces to
+    the native press when nothing is held. Alternative: keep the native press.
+  - **Measured.** vitest 77 files, 1177 → 1181 passed (+4: two `App.test.ts`, one
+    `table.test.ts`, one `paramtree.test.ts`); svelte-check 0 errors; macOS arm64, worktree
+    venv. `tests/test_gui_dist.py`, `test_gui_server.py`, `test_gui_manual.py`: 234 passed;
+    the two browser test files skip (no playwright in the venv).
+  - **Screenshots** (real clicks in headless chromium on the `fap` example, `--scratch`,
+    light and dark): `~/.cache/ghostshift/rietx/wp-2335/q1-shots-after/`. A `title`
+    tooltip is drawn by the OS and never reaches a page screenshot, so the harness draws
+    the element's own `title` text in a box beside it, labelled as such.
+  - **Next.** Merge after CI; Q2-Q4 still wait on the maintainer.
 
 - **2026-12-05 (built)** — option D built (a ghostshift runner, same branch, PR
   #2041). A parameter a caller fixes with `Refinement.set_vary(path, False)`, by script,
