@@ -23,6 +23,7 @@ from rietx.crystallography.bodies import (
     body_from_atoms,
     place_body_atoms,
 )
+from rietx.crystallography.riding import riding_parents, set_riding_lengths
 from rietx.model.forward import compile_model
 from rietx.params.vector import AffineTie, ParameterTable
 from rietx.schemas.common import Parameter
@@ -458,10 +459,10 @@ def test_a_commit_that_skips_the_re_exponentiation_is_refused(monkeypatch):
 
 def test_a_joint_commit_one_histogram_refuses_leaves_every_table_as_it_was(
         monkeypatch):
-    """``MultiParameterTable.commit`` is one commit, not one per histogram: a
+    """``MultiParameterTable.commit`` is one commit, not one per pattern: a
     table that refuses (#801's guard) puts back every table committed before
     it — entries, rotation anchor, and the anchor a later restore steps back
-    to — so the histograms never disagree on a shared column."""
+    to — so the patterns never disagree on a shared column."""
     from rietx.params.multi import MultiParameterTable
 
     ins2 = Instrument.debye_scherrer(wavelength=0.7107)
@@ -1151,12 +1152,12 @@ def test_the_remedies_the_refusal_names_each_run():
 
 
 def test_the_joint_runner_refuses_a_partial_turn_too():
-    from rietx.multi import MultiHistogramRefinement
+    from rietx.joint import JointRefinement
 
     structure = body_structure(Q_TRUE)
     data = [synthesize(structure), synthesize(structure, seed=4)]
     ins2 = INS.model_copy(deep=True)
-    joint = MultiHistogramRefinement(body_structure(_turned(Q_TRUE, 2.0)), [INS, ins2])
+    joint = JointRefinement(body_structure(_turned(Q_TRUE, 2.0)), [INS, ins2])
     plan = RefinementPlan(stages=[Stage("body", [*ORIGIN_GLOBS, f"{ROT}.0", f"{ROT}.1"])])
     with pytest.raises(ValueError, match="RIGID_BODY_PARTIAL_TURN: rigid body 'c6br'"):
         joint.fit(data, plan=plan)
@@ -1195,3 +1196,85 @@ def test_unsupported_advice_never_names_the_refused_hold():
         assert (f"({ROT}.*)" in advice) is whole, advice
         table.set_vary([f"{ROT}.*"] if whole else blind, False)
         table.refuse_partial_turns()
+
+
+# ----------------------------------------- a torsion and a riding H (WP-2330)
+#: an ether, C1–O1–C2, whose methyl H on C2 ride at their X-ray CH3 length
+ETHER = ["C1", "O1", "C2", "H21", "H22", "H23"]
+METHYL = ["H21", "H22", "H23"]
+CUBIC = (10.0, 10.0, 10.0, 90.0, 90.0, 90.0)
+
+
+def _ether(*torsions: dict, riding=METHYL) -> RigidBody:
+    c2 = np.array([1.43 + 1.43 * math.cos(math.radians(68.3)),
+                   1.43 * math.sin(math.radians(68.3)), 0.0])
+    hs = [c2 + 0.96 * np.asarray(u) / np.linalg.norm(u)
+          for u in ((0.3, 0.5, 0.8), (0.6, 0.5, -0.6), (-0.7, 0.6, 0.1))]
+    template = [(0.0, 0.0, 0.0), (1.43, 0.0, 0.0), tuple(c2), *map(tuple, hs)]
+    return RigidBody.model_validate({
+        "name": "ether", "atoms": ETHER, "template": template, "riding": riding,
+        "origin": {"x": {"value": 0.3}, "y": {"value": 0.3}, "z": {"value": 0.3}},
+        "torsions": list(torsions)})
+
+
+def _cart(body: RigidBody) -> dict[str, np.ndarray]:
+    """Each atom's Cartesian point (Å) where the map places it, torsions turned."""
+    frac = body_fractional(body, CUBIC)
+    return {lab: frac[i] * 10.0 for i, lab in enumerate(body.atoms)}
+
+
+def test_a_torsion_that_parts_a_riding_h_from_its_parent_is_refused():
+    """Issue #1986: a torsion turning C2 and not its riding H, or the reverse,
+    would write the H ``R``/``calc`` ångströms from where it rides; refused,
+    naming the body, the torsion, the H, its parent and both fixes."""
+    assert riding_parents(_ether()) == dict.fromkeys(METHYL, "C2")
+    # what the refusal prevents: the reporter's 120° turn parts C2 from H21
+    split = RigidBody.model_validate({**_ether(riding=[]).model_dump(), "torsions": [
+        {"name": "c1o1", "axis": ("C1", "O1"), "moves": ["C2"], "angle": 120.0}]})
+    p = _cart(split)
+    assert np.linalg.norm(p["H21"] - p["C2"]) > 2.0
+    with pytest.raises(ValueError) as err:
+        _ether({"name": "c1o1", "axis": ("C1", "O1"), "moves": ["C2"]})
+    msg = str(err.value)
+    assert "rigid body 'ether', torsion 'c1o1': moves 'C2' but not 'H21'" in msg
+    assert "riding H 'H21' from its parent 'C2'" in msg
+    # the fix names every rider of the parent, so following it parts no sibling
+    assert "Add 'H21', 'H22', 'H23' to the torsion's moves, or take 'C2' out of them" in msg
+    with pytest.raises(ValueError) as err:
+        _ether({"name": "c1o1", "axis": ("C1", "O1"), "moves": ["H22"]})
+    assert "moves 'H22' but not 'C2'" in str(err.value)
+    assert ("Add 'C2', 'H21', 'H23' to the torsion's moves, or take 'H22' out of them"
+            in str(err.value))
+    # the builder that marks the H riding validates its copy, so it refuses too
+    with pytest.raises(ValueError, match="parts the riding H 'H21' from its parent 'C2'"):
+        set_riding_lengths(
+            _ether({"name": "c1o1", "axis": ("C1", "O1"), "moves": ["C2"]}, riding=[]),
+            dict.fromkeys(METHYL, "CH3"), "xray")
+
+
+@pytest.mark.parametrize(("axis", "moves"), [
+    (("C1", "O1"), ["C2", *METHYL]),     # the parent and its H turn together
+    (("O1", "C2"), METHYL),              # a methyl rotor: the parent is on the axis
+])
+def test_a_torsion_that_keeps_the_riding_length_builds(axis, moves):
+    """The positive arm: turned 120°, each C2–H stays at the X-ray CH3 length
+    (0.96 Å) while the H itself moves, whether C2 turns with its H or sits on
+    the axis the H turn about (a turn about a line through a point keeps every
+    distance to that point)."""
+    body = set_riding_lengths(
+        _ether({"name": "t", "axis": axis, "moves": moves}, riding=[]),
+        dict.fromkeys(METHYL, "CH3"), "xray")
+    assert body.riding == METHYL
+    turned = RigidBody.model_validate({**body.model_dump(), "torsions": [
+        {"name": "t", "axis": axis, "moves": moves, "angle": 120.0}]})
+    before, after = _cart(body), _cart(turned)
+    for h in METHYL:
+        assert np.linalg.norm(after[h] - after["C2"]) == pytest.approx(0.96, abs=1e-12)
+        assert np.linalg.norm(after[h] - before[h]) > 0.5
+
+
+def test_a_body_whose_every_atom_rides_is_refused():
+    """No atom is left to be a parent, so no H can ride: ``set_riding_lengths``
+    refuses to build such a body, and the schema refuses to hold one."""
+    with pytest.raises(ValueError, match="every atom rides"):
+        _ether(riding=ETHER)

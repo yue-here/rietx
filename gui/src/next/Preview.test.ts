@@ -2,7 +2,7 @@
 // Hand fitting at /next (WP-2218): the Pattern graph's title line says what it
 // shows in each state, so a preview never reads as a changed fit (milestone
 // acceptance row 6), and the Interactive tab is the rebuild's own. What the
-// chart paints, the legend's reserved slot and a real drag are a real
+// chart paints, the key's Preview label and a real drag are a real
 // browser's question (`tests/test_gui_layout_browser.py`).
 import { flushSync, mount, tick, unmount } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
