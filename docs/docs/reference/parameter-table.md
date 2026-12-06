@@ -199,11 +199,11 @@ A fit of a phase carrying `Phase.distortion_modes` returns one `DistortionTotal`
 | `DistortionTotal.driving` | whether a displacement inside this block alone has the child's own group; `None` where the record's parent operations do not map its reference structure onto itself |
 | `DistortionTotal.sign_convention` | which sign the amplitudes carry: the fitted domain, as the fit left it |
 | `DistortionTotal.largest_displacement` | the largest atomic displacement the block puts on the child, Å |
-| `DistortionTotal.reference_strain` | the Γ1 strain per parent axis, the refined edge over the reference edge minus 1, between the refined parent cell and the record's fixed `reference_cell`, the same on every block of a phase; `a_tau` is read in that reference, so a parent cell stated off the crystal's divides it by 1 plus the strain (cubic parent); `None` without a `parent_cell` |
-| `DistortionTotal.reference_strain_esd` | each strain's esd, the refined edge's esd over the reference edge; an entry is `None` where the edge was held or not measured |
+| `DistortionTotal.reference_strain` | the Γ1 strain per parent axis, refined edge over `reference_cell` edge minus 1, the same on every block of a phase; `a_tau` is read in that reference, so a parent cell stated off the crystal's divides it by 1 plus the strain (cubic parent); `None` without a `parent_cell` |
+| `DistortionTotal.reference_strain_esd` | each strain's esd; `None` where the edge was held or not measured |
 
 `esd` and `t2` are `None` where the fit measured no covariance for the block: an amplitude not freed, a column the data cannot see, or, for `esd`, `a_tau` exactly 0.
-T² carries no p because χ² is even in an amplitude that breaks the parent's symmetry: where a block's truth may be zero, T² is about four times the likelihood ratio, so a p against χ²<sub>m</sub> is wrong exactly where the question is asked.
+T² carries no p: where a block's truth may be zero, T² is about four times the likelihood ratio, so a p against χ²<sub>m</sub> is wrong exactly where the question is asked.
 A correlation inside one block is an artefact of the basis chosen inside it; `a_tau`, its esd, `t2` and the block comparison below are the same in any basis.
 
 ### Comparing blocks by a refit

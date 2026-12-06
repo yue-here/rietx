@@ -820,8 +820,13 @@ every shipped fixture are bit-identical.
     Perez-Mato et al. (2010)'s supplementary tables reproduce all five printed A_τ at the
     last digit; under `"average"` they miss by up to 0.0014 and 0.0130 Å. Table 13's
     M2+ on the 50 K fixture is 0.3365 against 0.36 at the stated 3.9475 Å parent (gap
-    0.0235, bar 0.03). Owed, not in this PR: one public temperature series under the
-    fixed reference against one that tracks the cell.
+    0.0235, bar 0.03). The temperature series ran (2026-12-04): a public Mn₂NiReO₆ WISH series
+    (90–150 K, 8 steps; Solana-Madruga et al. 2020, <https://doi.org/10.1039/d0cc04756b>; data
+    <https://doi.org/10.7488/ds/2926>, CC BY 4.0). Amplitudes under a fixed parent, stated at the
+    150 K scan's own cell, and under each step's own Γ-average differ by at most 0.014 esd. The
+    strain against that parent is at most 0.09 %, so the check had little power. The fit route
+    (`displacive_statement`) refused this Fm-3m parent (#2026); those amplitudes come from
+    `mode_amplitudes` with the fit's covariance.
   - *Next*: C4b.
 
 - **2026-12-03** — C3b merged from outside as PR #1533 (merge commit `2545fdfd2`)
