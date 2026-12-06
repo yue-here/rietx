@@ -3789,8 +3789,8 @@ class Refinement:
         Parameters
         ----------
         path_globs
-            One dot-path or a list of them, each of which may be a glob with ``*`` (the
-            [parameter map](parameters.md) gives the names). A literal path the model
+            A dot-path or a list of them; ``*`` globs
+            ([parameter map](parameters.md)). A literal path the model
             lacks raises; a glob that matches nothing changes nothing.
         vary
             ``True`` frees what matches and ``False`` fixes it. A plan's stage may free
@@ -4598,8 +4598,8 @@ class Refinement:
         Parameters
         ----------
         paths
-            One dot-path or a list of them, each of which may be a glob with ``*`` (the
-            [parameter map](parameters.md) gives the names). Every match becomes one
+            A dot-path or a list of them; ``*`` globs
+            ([parameter map](parameters.md)). Every match becomes one
             parameter.
         source
             The dot-path the matches follow, which need not be one of them. ``None``
@@ -4657,8 +4657,8 @@ class Refinement:
         Parameters
         ----------
         paths
-            One dot-path or a list of them, each of which may be a glob with ``*`` (the
-            [parameter map](parameters.md) gives the names). They match the ties this
+            A dot-path or a list of them; ``*`` globs
+            ([parameter map](parameters.md)). They match the ties this
             refinement declared, never a symmetry tie. A released parameter is fixed at
             its last value.
 
@@ -4725,8 +4725,8 @@ class Refinement:
         Parameters
         ----------
         path_globs
-            One dot-path or a list of them, each of which may be a glob with ``*`` (the
-            [parameter map](parameters.md) gives the names). An unknown literal path
+            A dot-path or a list of them; ``*`` globs
+            ([parameter map](parameters.md)). An unknown literal path
             raises; a glob that matches nothing holds nothing.
 
         Notes
@@ -4889,8 +4889,8 @@ class Refinement:
         Parameters
         ----------
         path_globs
-            One dot-path or a list of them, each of which may be a glob with ``*`` (the
-            [parameter map](parameters.md) gives the names). They match the holds this
+            A dot-path or a list of them; ``*`` globs
+            ([parameter map](parameters.md)). They match the holds this
             refinement declared, and the holds that fix a floating origin; a literal
             path that is not held is refused. A released parameter stays fixed at its
             current value.
@@ -14918,19 +14918,18 @@ def refine(data: PatternData, structure: Structure, instrument: Instrument,
         one already; a ``RefinementTree`` continues that tree; ``True`` keeps it in
         memory, where it is lost with the call.
     events
-        Per-iteration events for the caller: a path they are appended to as JSON lines,
-        a callable given each event as a dict, or an ``EventStream``. ``None`` sends
-        none; the run still records itself (``telemetry``).
+        Per-iteration events: a path (appended as JSON lines), a callable given each
+        event as a dict, or an ``EventStream``. ``None`` sends none; the run still
+        records itself (``telemetry``).
     cancel
         A ``CancelToken`` another thread can set. The stage in flight is abandoned, the
         models go back to their values before it, and ``RefinementCancelled`` is raised
-        carrying the stages that completed. ``None`` passes no token; a recorded run can
-        still be stopped from ``rietx watch``.
+        carrying the stages that completed. ``None``: no token (``rietx watch`` can
+        still stop a recorded run).
     telemetry
-        The directory the run's own directory is created in, which ``rietx watch``
-        reads. ``False`` records nothing; ``None`` uses a project's ``live/`` directory
-        when ``history`` is a project's file, else ``.rietx/runs`` under the working
-        directory.
+        Where the run's directory is created, for ``rietx watch``. ``False`` records
+        nothing; ``None`` is the project's ``live/``, else ``.rietx/runs`` in the
+        working directory.
     label
         What the run is called in ``rietx watch``: the phase, the sample or the
         candidate it fits. ``None`` names it after its directory or its project. It

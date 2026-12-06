@@ -2592,6 +2592,33 @@ class Instrument(_InheritsDeclaredDefaults):
         law), so every fit of a bank refuses a non-zero one; the call refuses
         it here, before any work.  Declare ``capillary_radius_mm`` instead and
         the correction is computed per reflection from the composition.
+
+        Parameters
+        ----------
+        difc
+            The linear term of the time-of-flight relation, in µs/Å. The only
+            required constant, and held by default: it is a calibration.
+        two_theta_bank_deg
+            The bank's fixed scattering angle 2θ, in degrees.
+        difa
+            The quadratic term, in µs/Å². Zero is legitimate and common.
+        tzero
+            The constant offset, in µs. GSAS spells it ``ZERO``, Mantid ``TZERO``.
+        difb
+            GSAS-II's fourth term, ``DIFB/d``, in µs·Å. Zero in most projects.
+        l1_m
+            The source-to-sample flight path, in metres; ``None`` if not stated.
+        l2_m
+            The sample-to-bank flight path, in metres; ``None`` if not stated.
+        capillary_radius_mm
+            The sample's capillary radius, in millimetres. Declaring it computes
+            the absorption per reflection from the composition.
+        mu_r
+            Refused unless ``None`` or ``0.0``: a µR is an absorption at one
+            wavelength and a bank spans many. Declare ``capillary_radius_mm``.
+        profile
+            The bank's :class:`ProfileTOF` peak-shape constants; ``None`` is an
+            all-default :class:`ProfileTOF`.
         """
         if mu_r not in (None, 0.0):
             raise ValueError(
