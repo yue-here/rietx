@@ -901,6 +901,17 @@ the 1e-2 schedule, as one without ``intermediate_ftol`` took 1e-6 at
 constant-wavelength or Gaussian-branch number moves.  ``Refinement.fit``
 and ``run_stage`` write both records on every stage.
 
+Also in 0.63 (#1850, the closing stage on a plan that frees a magnetic width):
+``PlanSpec.closing_window_tol`` omitted now validates to ``CLOSING_WINDOW_TOL``
+(1e-3) when any stage's ``turn_on`` reaches ``phases.<i>.magnetic_lor_size`` or
+``…magnetic_lor_strain`` (bare or ``pattern.<h>.``-scoped; a literal index reads as
+phase 0), where it gave ``None``; every other omitted-key plan still reads
+``None``.  An explicit ``null`` is kept and declines the closing stage.  The field
+is not new and its JSON-schema ``default`` still reads ``null``: the field's
+description says what an omitted value becomes.  The same default holds for
+``RefinementPlan`` read through ``PlanSpec.from_plan``, and for a ``.rxt``
+document with stages and no ``closing`` line.
+
 Also in 0.63 (WP-2329, the hkl of each absent line):
 ``LeBailValidation.predicted_but_absent_hkl``, the reflection each entry of
 ``predicted_but_absent_two_theta`` is, paired with it by index and checked
