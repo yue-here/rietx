@@ -128,7 +128,7 @@ def on_drawn_flank(y_obs: np.ndarray, y_calc: np.ndarray, sigma: np.ndarray,
     refiner reads it so (McCusker et al. 1999): a line standing on its own has
     a valley between it and its neighbour.  Where there is none the data do
     not decide.  A shape or asymmetry misfit, an unmodelled Kα2, a split of
-    the line by lower symmetry and a foreign line all leave an unresolved
+    the line by lower symmetry, a class of lines drawn narrower than it is and a foreign line all leave an unresolved
     shoulder.  So the answer is a measurement Layer 0 records on the row
     (:class:`~rietx.report.schemas.FlankEvidence`), and the row stays listed.
 
