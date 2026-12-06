@@ -1,7 +1,7 @@
 # WP-1811 — bodies in a series
 
 Milestone: rigid-bodies · Status: ⬜
-Depends on: 1805, 1333; 2114 soft (its item 1, the first carried esd of a one-direction turn)
+Depends on: 1805, 1333
 Priority: P3 2026-10-06 — a series with a body is the in-situ case; a single fit is not affected
 
 ## Goal
@@ -39,6 +39,27 @@ from issue #1558 under the 2026-11-17 ruling, sized M.
   under the reader-output rule.
 
 ### Inherited
+
+- **2026-12-06, folded from WP-2114 (its item 1, issue #1390): a series carry
+  writes a held rotation increment.** This replaces the 2026-11-05 entry's
+  "WP-2114 owns the fix": the fix is now this WP's, because the carry is this
+  WP's seam. `_displace_body_rotations` (`params/vector.py`, checked at
+  `a3caf756b`), the rotation half of `displace_anchored_dofs`, writes
+  θ = E⁺·Log(R_target·R₀ᵀ) into every untied rotation entry of the body, held
+  ones included. A body with one free turn direction then starts its stage at
+  δω = a·t + d, with d ≠ 0 on the held components. The stage-start check
+  (`refuse_partial_turns`) counts free directions, so it passes. At the commit
+  the chart on the free column (`_chart_matrix`) stays the identity, which is
+  exact only while ω* ∥ a. So that column's re-charted esd and correlations are
+  approximate, by O(|d|·|δ|), and only at the first commit after the carry,
+  since a commit zeroes every increment. Read, not run. The instrument is
+  `tests/test_rigid_body.py`'s `_recharted_and_fresh`, which measures a
+  re-chart against a fresh solve at the committed values. The two fixes
+  WP-2114 named: compose a carry's held components into R₀ before the stage,
+  or refuse a nonzero held increment beside a free one. A refusal states what
+  the arithmetic cannot do, so it is tier 1 and carries no threshold. WP-2114
+  keeps its items 2-4 (cross-body ties, a late hold, a profile), which share
+  `_chart_matrix` but not the carry.
 
 - **2026-12-02, from the issue triage (issue #1558), re-checked and rerun.** *Checked
   against the tree at `5e8e6a558`.* Every claim of the 2026-11-15 entry below still holds.
@@ -122,6 +143,11 @@ from issue #1558 under the 2026-11-17 ruling, sized M.
   it too.
 - [ ] `fitted_structures`: keyed by pattern index and covering the backward chain, or its
   docstring corrected.
+- [ ] The carry into a body with one free turn direction (folded from WP-2114,
+  `### Inherited`): measure the re-charted esd against a fresh solve on a
+  planted carry with `_recharted_and_fresh`. An error under the esd's own
+  precision closes it as a note. Otherwise compose the held components into
+  R₀, or refuse the shape, with a test in `tests/test_rigid_body.py`.
 - [ ] `help.py`: what the record means, and that `rotation.k` is a step.
 - [ ] Tests (the acceptance below) + obs/calc/diff PNGs to `tests/output/`.
 - [ ] Skill: a row in `references/series.md` for the record.
@@ -137,13 +163,22 @@ from issue #1558 under the 2026-11-17 ruling, sized M.
   the symmetric point. Expected, not yet run.
 - (c) A planted real difference survives the mapping of the orientation row, so the mapping
   cannot hide a real gap. The 2026-12-02 s = 15° backward chain is one such case.
-- The tests use bodies with 0 or 3 free turn directions until WP-2114's item 1 lands.
+- The tests use bodies with 0 or 3 free turn directions until the one-direction carry task
+  above lands.
 
 ## References
 
-- Issue #561; PR #596; WP-1333.
+- Issue #561; PR #596; WP-1333; issue #1390 and WP-2114 (the folded carry item).
 
 ## Handover log
+
+- **2026-12-06** — WP-2114's item 1, the approximate esd at the first commit
+  after a series carry into a body with one free turn direction, folded in as
+  a task. It is the same seam as this WP's carry and has the same dependency
+  (1805). The mechanism and the two candidate fixes are under `### Inherited`.
+  No code changed, and the premise was checked against the code: the
+  function still writes held entries. Next: build, with the carry measurement
+  first, since it decides whether acceptance (a) may use a one-direction body.
 
 - **2026-12-02** — Goal, Context, Tasks and Acceptance rewritten from #1558 by the issue
   triage, as the 2026-11-17 ruling asked. The reporter's ramp was rerun (`### Inherited`).

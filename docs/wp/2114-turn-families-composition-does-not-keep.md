@@ -1,13 +1,13 @@
-# WP-2114 — turn families composition does not keep: a series carry, cross-body ties, a late hold, a profile
+# WP-2114 — turn families composition does not keep: cross-body ties, a late hold, a profile
 
 Milestone: unscheduled · Status: ⬜
 Track: What fires, and what stays silent
-Depends on: 1805 (PR #1388 lands the refusal these items extend); 1811 soft (the series carry)
-Priority: P3 2026-11-05 — a re-charted esd is approximate on shapes few fits reach, nothing here moves a value, and three of the four items are read and not measured
+Depends on: 1805 (PR #1388 lands the refusal these items extend)
+Priority: P3 2026-12-06 — a re-charted esd is approximate on shapes few fits reach, nothing here moves a value, and two of the three items left are read and not measured (item 1 folded into 1811)
 
 ## Goal
 
-Every way into a rigid body's turn family is either exact or refused. A series carry, a cross-body
+Every way into a rigid body's turn family is either exact or refused. A cross-body
 rotation tie and a late package hold cannot make `ParameterTable._chart_matrix` re-chart an esd it
 cannot compute. A profile of one turn direction of three has an answer.
 
@@ -15,20 +15,14 @@ cannot compute. A profile of one turn direction of three has an answer.
 
 **Source.** Issue #1390. WP-1805 closes in PR #1388, which refuses a body whose turn is free in two
 directions of three (`RIGID_BODY_PARTIAL_TURN`). `_chart_matrix` is then exact in the shapes a stage
-allows: no direction free, one, or every direction. Four ways into a turn family remain. Items 1-3 were
-found by reading the code and item 4 was measured. `refuse_partial_turns` and `free_turn_directions`
-are on PR #1388's head and not yet on main. `_chart_matrix`, `_displace_body_rotations` and
+allows: no direction free, one, or every direction. Four ways into a turn family remained. Items 1-3 were
+found by reading the code and item 4 was measured. Item 1 moved to WP-1811 on 2026-12-06. `refuse_partial_turns` and `free_turn_directions`
+reached main with PR #1388 (checked 2026-12-06). `_chart_matrix`, `_displace_body_rotations` and
 `_refuse_body_increment_tie` are on main at `541f0daf7` (`params/vector.py`).
 
-**1. A series carry writes a held rotation increment.** `_displace_body_rotations`, the rotation half of
-`displace_anchored_dofs`, writes θ = E⁺·Log(R_target·R₀ᵀ) into every untied rotation entry of the body,
-held ones included. A body with one free turn direction then starts its stage at δω = a·t + d, with
-d ≠ 0 on the held components. The stage-start check counts free directions, so it passes. At the commit
-the chart on the free column stays the identity, which is exact only while ω* ∥ a. So the re-charted esd
-and correlations of that column are approximate. The error is O(|d|·|δ|) and appears only at the first
-commit after the carry, since a commit zeroes every increment. Options: compose a carry's held
-components into R₀ before the stage, or treat a nonzero held increment beside a free one as the refused
-shape. WP-1811 owns bodies in a series, and its carry goes through this function.
+**1. A series carry writes a held rotation increment: folded into WP-1811 on 2026-12-06.** The carry
+is WP-1811's seam, so the measurement and the fix are a task there, and its `### Inherited` holds this
+item's mechanism and its two candidate fixes.
 
 **2. Rotations tied across bodies at a scale other than 1.** A body DOF may follow another body DOF of the
 same kind. Tie body B's rotation to body A's at c ≠ 1, and both bodies' charts land on A's columns.
@@ -55,19 +49,18 @@ the refusal, or ask a turn's interval another way. WP-2060 owned `profile_interv
 2026-11-07 (PR #1459) without changing it again, so its handover log is the record to read first.
 
 **The instrument.** `tests/test_rigid_body.py`'s `_recharted_and_fresh` measures a re-chart against a fresh
-solve at the committed values. Items 1-3 need it before anything changes.
+solve at the committed values. Items 2 and 3 need it before anything changes.
 
 **Tier.** A refusal states what the arithmetic cannot do, so it is tier 1 and carries no threshold.
 
 ## Non-goals
 
-- A body's series trajectory: WP-1811.
+- A body in a series, the carry of item 1 included: WP-1811.
 - Where a body's origin sits: that question is with the maintainer in issue 1417, which has no WP yet.
 
 ## Tasks
 
-- [ ] Measure items 1-3 with `_recharted_and_fresh`: the esd error against a fresh solve on a planted carry, and on a cross-body tie at c ≠ 1. A measured error under the esd's own precision closes that item as a note.
-- [ ] Item 1: compose a carry's held components into R₀, or refuse the shape.
+- [ ] Measure items 2 and 3 with `_recharted_and_fresh`: the esd error against a fresh solve on a cross-body tie at c ≠ 1. A measured error under the esd's own precision closes that item as a note.
 - [ ] Items 2 and 3: refuse the cross-body ties the charts cannot serve, which also closes item 3, or run the check after the holds.
 - [ ] Item 4: decide and land the profile's route, with its test replacing or keeping `test_a_profile_of_one_turn_direction_of_three_says_why_it_has_no_ends`.
 - [ ] Tests for each shape in `tests/test_rigid_body.py`.
@@ -85,5 +78,12 @@ solve at the committed values. Items 1-3 need it before anything changes.
 - Issue #1390; WP-1805, WP-1811, WP-2060; PR #1388.
 
 ## Handover log
+
+- **2026-12-06** — Item 1, the series carry, folded into WP-1811 as a task,
+  with its mechanism in 1811's `### Inherited`: the carry is 1811's seam and
+  both WPs wait on 1805. This WP keeps items 2-4, which share
+  `_chart_matrix` but not the carry, so it stays open. Its title, goal,
+  tasks, dependency and priority line now name three items. No code changed.
+  Next: the measurement of items 2 and 3, which may retire them.
 
 - **2026-11-05** — created, from the 2026-11-05 issue triage (issue #1390). Checked against the tree at `541f0daf7` and PR #1388's WP file: the named functions exist as the issue says, and items 1-3 were read, not run; no open WP owns the seam: WP-1805 closes in #1388, WP-1811 owns the carry and not the chart, and WP-2060 owns the profile and not the refusal. Combined because all four sit on `_chart_matrix` and `_recharted_and_fresh`. Next: the measurement, which may retire items.
