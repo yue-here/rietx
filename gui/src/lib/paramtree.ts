@@ -15,7 +15,7 @@
  * places still lands somewhere, grouped by its family, so no parameter of the
  * old table becomes unreachable.
  */
-import { leafName, type ParamRow } from "./table";
+import { heldKind, leafName, varyOf, type ParamRow } from "./table";
 
 export interface PhaseInfo {
   name: string;
@@ -70,7 +70,10 @@ export interface Group {
   key: string;
   title: string;
   lines: Line[];
-  /** what the group's toggle frees and fixes: its rows a user may free */
+  /** the rows the group's toggle speaks for: those a user may free, and
+   *  those the user holds. The toggle passes a held one by, and
+   *  `groupState` counts it as off, so a group with a held member never
+   *  draws a full tick (WP-2335). */
   members: ParamRow[];
   fold?: Fold;
   /** a group drawn without its rows (the background's coefficients) */
@@ -206,7 +209,14 @@ function titledLines(members: ParamRow[], info: TreeInfo, column: string): Line[
 }
 
 function group(key: string, title: string, lines: Line[], rows: ParamRow[]): Group {
-  return { kind: "group", key, title, lines, members: rows.filter((r) => r.refinable || r.vary) };
+  return { kind: "group", key, title, lines, members: rows.filter(isMember) };
+}
+
+/** A row a group's or a column's toggle speaks for: one a user may free, or
+ *  one the user holds. A locked, tied or mode-fixed row is no member, since
+ *  nothing the user does frees it. */
+export function isMember(row: ParamRow): boolean {
+  return row.refinable || row.vary || heldKind(row) === "hold";
 }
 
 /** Rows no fixed rule placed, by family: a family of one is a row, of more a
@@ -410,6 +420,20 @@ export function buildTree(rows: readonly ParamRow[], info: TreeInfo): Section[] 
   }
   return sections.filter((s) => s.items.some((it) =>
     it.kind !== "atoms" || it.atoms.length));
+}
+
+/** The tri-state of a group's or a column's header box over its member rows.
+ *
+ * The one place a header's state is computed, for every group and atom
+ * column of both Parameters pages. A held member counts as **off**, because
+ * no fit refines it: so a header over one held row and one free row draws
+ * the mixed dash, never a full tick (WP-2335, from a screenshot of the Cell
+ * group). `held` is the panel's own reading, a pending hold or release
+ * counted. */
+export function groupState(members: readonly ParamRow[],
+                           edits: ReadonlyMap<string, boolean>,
+                           held: (row: ParamRow) => boolean): boolean | null {
+  return triState(members.map((row) => !held(row) && varyOf(row, edits)));
 }
 
 /** The tri-state of a set of boxes: all on, none, or mixed (`null`). */

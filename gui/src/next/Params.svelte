@@ -54,10 +54,11 @@
   import { paramKey, resolve, type HelpCorpus } from "../lib/help";
   import { editText, expText, numParts, slotWidth, slotsFor, type NumParts,
            type Slots } from "../lib/numslot";
-  import { buildTree, triState, type AtomRow, type Group, type Line,
+  import { buildTree, groupState, isMember, type AtomRow, type Group, type Line,
            type Section } from "../lib/paramtree";
   import type { ParamsDraft } from "../lib/recovery";
-  import { asGlob, editState, matches, normalize, selection,
+  import { HOLD_TITLE, asGlob, editState, heldTitle, holdButtonTitle, matches,
+           normalize, selection,
            validateEdit, varyEdit, varyOf, type ParamRow } from "../lib/table";
   import Ask, { type AskField } from "./Ask.svelte";
   import Instrument from "./Instrument.svelte";
@@ -837,8 +838,19 @@
     return atom.dofs.length > 0 && atom.dofs.every((d) => d.held);
   }
 
-  function groupState(members: ParamRow[]): boolean | null {
-    return triState(members.filter((m) => !isHeld(m)).map((m) => varyOf(m, varyEdits)));
+  /** Press a header box: free every member the user can reach, or fix them
+   *  all when each is already free. A held member is out of reach, so with
+   *  one held the header never reaches a full tick and the native "mixed
+   *  goes on" press would leave it stuck; this rule is that press wherever
+   *  nothing is held (WP-2335). The box is drawn at once from the state the
+   *  press produced, since the browser has already toggled it and the
+   *  rendered `checked` may not have changed. */
+  function pressHeader(box: HTMLInputElement, reach: ParamRow[],
+                       state: () => boolean | null) {
+    setVary(reach, !reach.every((m) => varyOf(m, varyEdits)));
+    const now = state();
+    box.checked = now === true;
+    box.indeterminate = now === null;
   }
 
   function indeterminate(node: HTMLInputElement, value: boolean | null) {
@@ -1154,7 +1166,7 @@
 {#snippet box(row: ParamRow, column: string)}
   {#if row.held || holdEdits.has(row.path)}
     <button class="lock" class:on={isHeld(row)} aria-pressed={isHeld(row)}
-      disabled={busy}
+      disabled={busy} title={holdButtonTitle(row, isHeld(row))}
       onclick={() => toggleHold(row.path, isHeld(row), row.held)}
       ><Padlock on={isHeld(row)} /><span class="sr">{isHeld(row) ? "release" : "hold"}</span></button>
   {:else if row.refinable || row.vary}
@@ -1165,7 +1177,7 @@
   {:else}
     <!-- no checkbox: a control that errors on click is worse than an absent
          one, and the mark says which reason holds it (WP-1214) -->
-    <span class="mark muted">
+    <span class="mark muted" title={heldTitle(row)}>
       <Help text={row.held_because} title="This row is held"
         label="why this row is held"><HeldMark {row} /></Help>
     </span>
@@ -1188,7 +1200,7 @@
 {/snippet}
 
 {#snippet groupBlock(g: Group)}
-  {@const state = groupState(g.members)}
+  {@const state = groupState(g.members, varyEdits, (m) => isHeld(m))}
   <div class="head" data-group={g.key}>
     <button class="pick ht" aria-expanded={g.lines.length || g.fold ? isOpen(g.key) : undefined}
       onclick={() => toggleOpen(g.key)}>
@@ -1196,11 +1208,12 @@
     </button>
     <span class="slot">
       {#if g.members.length}
-        <input type="checkbox" class="vary" checked={state === true} disabled={busy}
+        <input type="checkbox" class="vary" checked={state === true}
+          disabled={busy || g.members.every((m) => isHeld(m))}
           aria-label="refine the {g.title.toLowerCase()} group"
           use:indeterminate={state}
-          onclick={(e) => setVary(g.members.filter((m) => !isHeld(m)),
-                                  (e.currentTarget as HTMLInputElement).checked)} />
+          onclick={(e) => pressHeader((e.currentTarget as HTMLInputElement), g.members.filter((m) => !isHeld(m)),
+            () => groupState(g.members, varyEdits, (m) => isHeld(m)))} />
       {/if}
     </span>
     <span class="muted hs">{g.summary ?? (g.members.length ? freeIn(g.members) : "")}</span>
@@ -1228,12 +1241,13 @@
 {/snippet}
 
 {#snippet atomTable(item: { key: string; phase: number; atoms: AtomRow[] })}
+  {@const posRows = item.atoms.flatMap((a) => a.dofs)}
   {@const allDofs = item.atoms.filter((a) => !atomHeld(a)).flatMap((a) => a.dofs)}
-  {@const occs = item.atoms.map((a) => a.occ).filter((r): r is ParamRow => !!r && (r.refinable || r.vary))}
-  {@const bisos = item.atoms.map((a) => a.biso).filter((r): r is ParamRow => !!r && (r.refinable || r.vary))}
-  {@const posState = triState(allDofs.map((d) => varyOf(d, varyEdits)))}
-  {@const occState = triState(occs.map((d) => varyOf(d, varyEdits)))}
-  {@const bisoState = triState(bisos.map((d) => varyOf(d, varyEdits)))}
+  {@const occs = item.atoms.map((a) => a.occ).filter((r): r is ParamRow => !!r && isMember(r))}
+  {@const bisos = item.atoms.map((a) => a.biso).filter((r): r is ParamRow => !!r && isMember(r))}
+  {@const posState = groupState(posRows, varyEdits, (d) => !allDofs.includes(d))}
+  {@const occState = groupState(occs, varyEdits, (r) => isHeld(r))}
+  {@const bisoState = groupState(bisos, varyEdits, (r) => isHeld(r))}
   <div class="atomsw">
     <table class="atomtab">
       <thead>
@@ -1243,22 +1257,28 @@
           <th>Wyckoff</th>
           <th class="lk" aria-label="hold"></th>
           <th colspan="3"><span class="thc">
-            <span class="slot">{#if allDofs.length}<input type="checkbox" class="vary"
-              checked={posState === true} use:indeterminate={posState} disabled={busy}
+            <span class="slot">{#if posRows.length}<input type="checkbox" class="vary"
+              checked={posState === true} use:indeterminate={posState}
+              disabled={busy || !allDofs.length}
               aria-label="refine every position"
-              onclick={(e) => setVary(allDofs, (e.currentTarget as HTMLInputElement).checked)} />{/if}</span>Position
+              onclick={(e) => pressHeader((e.currentTarget as HTMLInputElement), allDofs,
+                () => groupState(posRows, varyEdits, (d) => !allDofs.includes(d)))} />{/if}</span>Position
           </span></th>
           <th><span class="thc">
             <span class="slot">{#if occs.length}<input type="checkbox" class="vary"
-              checked={occState === true} use:indeterminate={occState} disabled={busy}
+              checked={occState === true} use:indeterminate={occState}
+              disabled={busy || occs.every((r) => isHeld(r))}
               aria-label="refine every occupancy"
-              onclick={(e) => setVary(occs, (e.currentTarget as HTMLInputElement).checked)} />{/if}</span>Occ
+              onclick={(e) => pressHeader((e.currentTarget as HTMLInputElement), occs.filter((r) => !isHeld(r)),
+                () => groupState(occs, varyEdits, (r) => isHeld(r)))} />{/if}</span>Occ
           </span></th>
           <th><span class="thc">
             <span class="slot">{#if bisos.length}<input type="checkbox" class="vary"
-              checked={bisoState === true} use:indeterminate={bisoState} disabled={busy}
+              checked={bisoState === true} use:indeterminate={bisoState}
+              disabled={busy || bisos.every((r) => isHeld(r))}
               aria-label="refine every Biso"
-              onclick={(e) => setVary(bisos, (e.currentTarget as HTMLInputElement).checked)} />{/if}</span>Biso Å²
+              onclick={(e) => pressHeader((e.currentTarget as HTMLInputElement), bisos.filter((r) => !isHeld(r)),
+                () => groupState(bisos, varyEdits, (r) => isHeld(r)))} />{/if}</span>Biso Å²
           </span></th>
         </tr>
       </thead>
@@ -1272,7 +1292,9 @@
               {#if atom.dofs.length}
                 <button class="lock" class:on={atomHeld(atom)} aria-pressed={atomHeld(atom)}
                   disabled={busy}
-                  title={atomHeld(atom) ? `release ${atom.label}'s position` : `hold ${atom.label}'s position`}
+                  title={atomHeld(atom)
+                    ? `${HOLD_TITLE.replace("this value", `${atom.label}'s position`)} Click to release.`
+                    : `hold ${atom.label}'s position`}
                   onclick={() => toggleHold(atomGlob(atom), atomHeld(atom),
                     atom.dofs.length > 0 && atom.dofs.every((d) => d.held))}
                   ><Padlock on={atomHeld(atom)} /></button>

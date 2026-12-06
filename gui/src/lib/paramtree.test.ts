@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { buildTree, cellFoldText, triState, type AtomTable, type Group } from "./paramtree";
+import { buildTree, cellFoldText, groupState, triState, type AtomTable,
+         type Group } from "./paramtree";
 import type { ParamRow } from "./table";
 
 function r(path: string, extra: Partial<ParamRow> = {}): ParamRow {
@@ -111,5 +112,27 @@ describe("the Parameters panel tree (WP-2126)", () => {
     expect(triState([true, true])).toBe(true);
     expect(triState([false, false])).toBe(false);
     expect(triState([true, false])).toBeNull();
+  });
+
+  it("draws a group with a held member mixed, never a full tick", () => {
+    // WP-2335: a screenshot showed the Cell header ticked while `a` was held,
+    // because a held row was no member and the header read `c` alone
+    const held = { vary: false, held: true, refinable: false,
+                   held_because: "held by this refinement" };
+    const rows = ROWS.map((row) => row.path === "phases.0.cell.a" ? { ...row, ...held }
+      : row.path === "phases.0.cell.c" ? { ...row, vary: true } : row);
+    const cell = buildTree(rows, INFO)[0].items.find(
+      (it): it is Group => it.kind === "group" && it.title === "Cell")!;
+    expect(cell.members.map((m) => m.path)).toEqual(["phases.0.cell.a", "phases.0.cell.c"]);
+    const byFlag = (m: ParamRow) => m.held;
+    expect(groupState(cell.members, new Map(), byFlag)).toBeNull();
+    // a held member is off, so with the free one off too the header is off
+    expect(groupState(cell.members, new Map([["phases.0.cell.c", false]]), byFlag)).toBe(false);
+    // a pending hold counts as the panel reads it, before any Apply
+    const free = ROWS.filter((row) => row.path.startsWith("phases.0.cell.")
+                                     && (row.path.endsWith(".a") || row.path.endsWith(".c")))
+      .map((row) => ({ ...row, vary: true }));
+    expect(groupState(free, new Map(), () => false)).toBe(true);
+    expect(groupState(free, new Map(), (m) => m.path.endsWith(".a"))).toBeNull();
   });
 });
