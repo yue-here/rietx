@@ -582,6 +582,9 @@ def test_the_corrections_t1b_refused_are_applied_now_and_the_rest_still_refuse()
     st.phases[0].extinction = 1e-4
     assert compile_tof_model(st, bank(), blank_pattern()).n_points > 10
     ins = bank()
+    # a capillary radius is a Debye-Scherrer statement; the default geometry is
+    # now "unstated" (WP-2015), which refuses it
+    ins.geometry.kind = "debye_scherrer"
     ins.geometry.capillary_radius_mm = 3.0
     assert compile_tof_model(silicon(), ins,
                              blank_pattern()).absorption_terms is not None
@@ -589,6 +592,7 @@ def test_the_corrections_t1b_refused_are_applied_now_and_the_rest_still_refuse()
     # still refused: a *scalar* µR (a claim at one wavelength), and texture
     with pytest.raises(ValueError, match="at one wavelength"):
         bad = bank()
+        bad.geometry.kind = "debye_scherrer"
         bad.geometry.mu_r = 0.8
         compile_tof_model(silicon(), bad, blank_pattern())
     st2 = silicon()

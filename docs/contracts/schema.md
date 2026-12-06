@@ -935,6 +935,14 @@ statuses, ``chi2_ordered``, ``tests_before``, ``jump`` and ``status_after`` are
 required, so a record written before 0.63 does not load into a 0.63 build; the
 record is the answer to one call and is not stored in a project.
 
+Also in 0.63 (WP-2015): ``Geometry.kind`` gains ``"unstated"``, the new
+default, where a hand-built geometry was ``"debye_scherrer"``.  A stored
+document that omits the key (or the whole geometry) reads at the old
+``"debye_scherrer"`` through the same readers.  Every writer here writes
+the key, so only a hand-written file meets this.  The new field
+``RefinementResult.assumed_instrument`` is additive and defaults to
+``None``, "a result stored before the field".
+
 Also in 0.63 (WP-1453, option 1, the maintainer's ruling of 2026-11-21 on
 PR #1594): ``SeriesResult.direction_costs``, a ``DirectionCost`` per pattern
 under ``direction="both"``: each chain's least-squares cost S_y, the signed
