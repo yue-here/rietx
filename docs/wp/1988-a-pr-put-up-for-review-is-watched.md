@@ -1,9 +1,8 @@
 # WP-1988 — A PR put up for review is watched by the session that opened it
 
-Milestone: unscheduled · Status: 🔄 2026-10-23 — hook, steward skill and command edits landed; the hook fired unprompted on #1127, and a red check on #1134 was handled unprompted; whether that meets the acceptance is the maintainer's call
+Milestone: unscheduled · Status: ✅ 2026-12-06 — closed with the acceptance's one unobserved clause struck: the hook fired unprompted on #1127 and a red check on #1134 was handled unprompted, but no cloud `/wp-handover` was watched; settled by Claude
 Track: The repo's own process
 Depends on: —
-Priority: P4 2026-10-16 — process: no number moves, but every WP PR waits on someone noticing it went red or conflicted
 
 ## Goal
 
@@ -43,11 +42,55 @@ subscription happen and says how this repo wants the events handled.
 - [x] `/wp-handover` steps 11-12, `/wp-start` step 4b. ROADMAP's protocol
       step 3 is left alone: it sits at its pinned size cap, and the command
       is the authority it points to.
-- [ ] Acceptance: one WP handover in a cloud session subscribes from the hook's
+- [ ] Acceptance: ~~one WP handover in~~ a cloud session subscribes from the hook's
       prompt, and one event on it (a merge conflict or a red check) is handled
       by the skill without the person asking. Record what it cost in context.
+      *(2026-12-06: the box stays open and the WP closes. The struck clause was
+      never seen live: no cloud `/wp-handover` readied its PR with `gh pr ready`
+      and was then watched through an event. The rest was observed on #1127 and
+      #1134, and that trigger is covered by `tests/test_workflow_hooks.py`
+      alone. Settled by Claude; see the 2026-12-06 entry.)*
 
 ## Handover log
+
+- **2026-12-06** — **Closed, settled by Claude** (a ghostshift runner, PR #PRNUM).
+  Since 2026-10-23 the Status line had said that whether the evidence met the
+  acceptance was the maintainer's call. A Claude session wrote that line, and the
+  acceptance too, so under the maintainer's rule of 2026-11-22 a clear answer is
+  settled here rather than sent to him. The evidence shows each part of the mechanism
+  working once in a cloud session. Only the exact path through `/wp-handover` step 11
+  was never watched, and it is the same hook reading a different command. So the WP
+  closes with that clause struck, and nothing waits on a cloud handover that local
+  sessions may never produce.
+  - *The call.* Does the recorded evidence meet the acceptance, or does the WP stay
+    open? Settled by Claude under measurement and verification. Measurement: on #1127
+    the hook fired unprompted on a GitHub-MCP create and the session subscribed; on
+    #1134 a red check woke the subscribed session, which reproduced it, fixed it by the
+    steward skill and pushed with nobody asking; the cost is recorded (one wake, one
+    model turn over the whole conversation, about 150 lines of tool output). Verification:
+    the one step not seen live is the hook matching `gh pr ready`, the command step 11
+    runs. `tests/test_workflow_hooks.py` covers it in its plain, compound, multi-line,
+    `if` and subshell forms, with negatives, and runs the hook as a subprocess. No trigger
+    holds: process tooling only, no default, no ruling read, no release or deletion.
+  - *Alternative.* Keep the WP open until a cloud `/wp-handover` session sees a red check
+    or a conflict on its own PR. It loses because that case may never come: most
+    sessions now run on the maintainer's Mac, where `subscribe_pr_activity` does not
+    exist, and waiting buys little beyond the unit tests. The open row would read as
+    work in flight.
+  - *Blind check* (a fresh Opus agent under `.claude/agents/decision-check.md`, given
+    the evidence and both options without the pick). It agreed on closing, as a clear
+    call on a factual crux, and found no trigger. On the form it added a third option
+    and leaned to it, a close call: leave the box unticked and strike the unobserved
+    clause, as WP-1019 strikes a box and closes. The author had picked ticking the box
+    with a note. The two differ only in wording, and the checker's claims nothing that
+    was not seen, so the author adopted it. Both picks are recorded here.
+  - *Checked on `a3caf756b`:* `.claude/hooks/pr_subscribe.py` is registered in
+    `.claude/settings.json`; `.claude/skills/steward/SKILL.md` exists; step 11 of
+    `.claude/skills/wp-handover/SKILL.md` still readies with `gh pr ready` and
+    subscribes. No later record shows a cloud subscription.
+  - *Observed, not pursued.* In a local session the skill list shows a built-in
+    `steward` command with its own description, not this repo's skill of that name. A
+    session following step 11 reads the skill by its path, so the path is unaffected.
 
 - **2026-10-23 (later)** — The event half of the acceptance happened on this
   WP's own PR, #1134. The maintainer merged main into the branch with GitHub's
