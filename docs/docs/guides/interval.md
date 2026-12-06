@@ -89,5 +89,5 @@ Run the last stage again and profile the new result.
 
 ## See also
 
-- [Estimation](../theory/estimation.md) derives the esd and the Bérar-Lelann inflation f.
+- [Esds and intervals](../theory/esds.md) derives the esd and the Bérar-Lelann inflation f.
 - [How to choose the next parameter to free](next.md) shows how a row on its floor can still score as a candidate.

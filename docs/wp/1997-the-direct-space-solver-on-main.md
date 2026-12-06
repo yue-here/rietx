@@ -84,6 +84,30 @@ entries at the time):
 
 ### Inherited
 
+- **2026-12-06, from WP-1515's close: notes for the S9 (#677) and S8 WPs when
+  they are cut.** Both are this WP's non-goals and neither has a WP yet. (1) From WP-2109's close
+  (2026-11-07): `SolveCost.from_model` builds the orbit layout whenever it gets a
+  `group`, and `from_pawley` always passes one, so every extraction pays for
+  orbits nothing reads until S9 exists. S9 decides whether to build them at
+  first use. The contributor's PR #1420 comment of 2026-11-05 raised this and a
+  redundant `group=` argument; neither has a ruling. (2) From WP-1919's close
+  (2026-11-01): #677 step 7 can start from `subgroups.maximal(group)`
+  (`crystallography/representation/subgroups.py`, PR #1189), which gives each
+  maximal subgroup with its (P, p) to the standard setting in exact arithmetic.
+  Issue #677 holds the whole design and its six open questions. (3) For S8,
+  the corpus, from the 2026-09-30 review of #562: grades are validated on a
+  public held-out set frozen before the run; a corpus file fetched "at test
+  time only" means a network fetch in the suite, and the precedent is that a
+  file with no grant is not vendored; COD (CC0) and IUCrData (CC-BY) each need
+  a `tests/data/README.md` row.
+- **2026-11-29, from WP-2238: search constants close on a benchmark.**
+  `generality.md` § The rule ("A search heuristic closes on a benchmark") lets the judge
+  approve a solver constant that only shapes the search, and a `rietx.solve` default too,
+  on three conditions. A race round's length is judged with the race's discard, and the
+  race winner keeps the full rule. `MAX_SITE_ASSIGNMENTS` is a search heuristic but does
+  not pass yet: its row gives only the largest case seen (4 000). It needs how often the
+  cap fires on known-answer kits, a synthetic case that reaches it (a 315-atom
+  one-species R -3 m cell does), and whether the kits chose the value.
 - **2026-10-16, from WP-1515 (the #998 triage): `solve_seed` checkpoint, resume
   and progress.** Single seeds on the reporter's blind kit (36 atoms, 4 species,
   lab X-ray) ran past 1 h and then 8 h timeouts, and each kill lost the whole
