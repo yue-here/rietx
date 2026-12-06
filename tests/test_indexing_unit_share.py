@@ -257,13 +257,16 @@ def test_1374_cases_monoclinic_all_systems_finds_the_cell(monkeypatch):
     spec = spec_for("monoclinic", systems=tuple(SYSTEM_ORDER),
                     budget_seconds=ceiling, total_budget_seconds=ceiling)
     res = index_pattern(peaks, spec=spec, preset="full", validate=False)
-    # each unit's clock, svd's retry counted in its unit (it shares the budget)
+    # Each unit's clock is the largest it recorded, never their sum.  svd's
+    # retry shares its unit's budget, so ``svd.<system>.trim.seconds`` counts
+    # from the unit's start and already holds ``svd.<system>.seconds``
+    # (``test_acceptance_indexing._clock_cut`` reads each clock alone too).
     units: dict[tuple[str, str], float] = {}
     for key, seconds in res.engine_stats.items():
         parts = key.split(".")
         if parts[-1] == "seconds" and parts[1] in SYSTEM_ORDER:
             unit = (parts[0], parts[1])
-            units[unit] = units.get(unit, 0.0) + seconds
+            units[unit] = max(units.get(unit, 0.0), seconds)
     assert units and max(units.values()) < ceiling / 2, units
     share = unit_share_seconds(ceiling, len(res.engines_run))
     before = sum(s for (_e, system), s in units.items()
