@@ -117,8 +117,9 @@ Conventions, each of which a caller can get wrong silently:
    one star grouped into one irrep by the parent operations that carry one
    arm to another.  Complex irreps (2k not a reciprocal lattice vector) are
    built as the real span of the k and −k fields, which is the physically
-   irreducible pair; no case in the tests exercises that path against a
-   published table.  A child whose atoms do not pair one to one with the
+   irreducible pair; the KNiCl₃ P6₃/mmc → P6₃cm decomposition printed in
+   Perez-Mato 2010's supplementary material (K3 at k = (⅓, ⅓, 0)) checks
+   that path.  A child whose atoms do not pair one to one with the
    parent's (an ordered vacancy, a substitution) is refused.
    Test: tests/test_distortion_modes.py::test_a_k_whose_double_is_not_reciprocal_is_counted_once,
    ::test_a_child_whose_atoms_do_not_pair_is_refused; a complex irrep against
