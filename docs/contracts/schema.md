@@ -935,6 +935,13 @@ statuses, ``chi2_ordered``, ``tests_before``, ``jump`` and ``status_after`` are
 required, so a record written before 0.63 does not load into a 0.63 build; the
 record is the answer to one call and is not stored in a project.
 
+Also in 0.63 (#1395's review): ``SeriesResult`` refuses two patterns, across
+``entries`` and ``failures``, under one name, the label or the index where the
+label is empty, which is how every series diagnostic's ``where`` names its
+pattern.  No field moves; a stored series that gives two patterns one name no
+longer loads, and the error names both.  A run never wrote one except through
+the ``unique_labels`` collision fixed in the same change.
+
 Also in 0.63 (WP-1453, option 1, the maintainer's ruling of 2026-11-21 on
 PR #1594): ``SeriesResult.direction_costs``, a ``DirectionCost`` per pattern
 under ``direction="both"``: each chain's least-squares cost S_y, the signed
