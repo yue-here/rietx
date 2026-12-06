@@ -14323,7 +14323,7 @@ def _body_contacts_unchecked_diagnostics(structure: Structure,
     whose own contacts the anti-bump checks do not search (WP-2144, #1507).
 
     The anti-bump builder skips two atoms of one rigid body in the body's own
-    copy by default, and :func:`_restraint_pairs_stale_diagnostics` skips
+    molecule (:func:`rietx.model.restraints.body_molecules`) by default, and :func:`_restraint_pairs_stale_diagnostics` skips
     them always, so a torsion that folds the molecule onto itself is
     restrained only by a row the caller wrote for that pair, and is never
     named.  One warning per body with a torsion whose ``angle`` moved during

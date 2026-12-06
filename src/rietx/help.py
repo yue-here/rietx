@@ -4855,6 +4855,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         description=(
             "A bond, angle, torsion or planarity restraint names atoms that all belong to one "
             "copy of one rigid body, and no torsion the body declares changes the quantity. "
+            "For a body with no torsion whose origin sits on a special position, the copy is "
+            "its molecule: its atoms plus their images under the site's symmetry, so a "
+            "restraint joining the body to its own image is reported too. "
             "The body places those atoms from its template, so the distance, angle or plane "
             "is the template's whatever the fit does: the restraint's row is a constant, and "
             "it restrains nothing. A quantity is either restrained or refined, never both by "

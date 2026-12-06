@@ -7508,7 +7508,10 @@ ROWS: tuple[Row, ...] = (
                   "disorder_group, and a place whose occupancies sum to 1 or less (the atom and every "
                   "distinct image within the limit of it: two half atoms on a mirror or three "
                   "thirds on a 3-fold axis are a disorder model; a sum over 1 is #876's double "
-                  "count, still refused at full occupancy)"),
+                  "count, still refused at full occupancy). Second reader (WP-1816, #1987): "
+                  "report.body_misfit._template_geometry reads an image within this limit of a "
+                  "stored atom as the body's other orientation, and its released arm then "
+                  "restrains no bond or angle to any image"),
         grounds=("rietx's own factor, chosen below every bond in the sourced list; the judge's "
                  "check held it (the tightest legitimate same-body image distances, N#N 1.10 A "
                  "against 0.99 and C#C 1.18 against 1.02, clear it), and GSAS-II's bond search "

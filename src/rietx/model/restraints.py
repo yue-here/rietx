@@ -313,13 +313,14 @@ def _fixed_body_findings(phase, k: int, kind: str, atoms: list,
     torsions = (f"none of its {len(body.torsions)} declared torsions turns some "
                 "of them and not the others" if body.torsions
                 else "it declares no torsion")
+    copy = "" if one_image else " (its molecule, its images under the site group included)"
     return [Diagnostic(
         level="warning", code="RESTRAINT_ON_FIXED_BODY_GEOMETRY",
         where=[f"{phase.name} {lab}" for lab in unique],
         message=(f"The {kind} restraint {k} of phase {phase.name!r} on "
                  f"{', '.join(labels)} measures geometry rigid body "
                  f"{body.name!r} holds fixed: every atom is in one copy of the "
-                 f"body and {torsions}, so no parameter moves the row. The row "
+                 f"body{copy} and {torsions}, so no parameter moves the row. The row "
                  f"is kept."),
         suggestion=("Drop the restraint, declare a torsion of the body that "
                     "changes it, take the atoms out of the body and restrain "
