@@ -1045,12 +1045,20 @@ class DistortionTotal(Base):
     block, a column the data cannot see, a singular block, or ``esd`` at
     a_tau = 0).
 
-    ``driving`` says a generic displacement inside this block alone has
+    ``primary`` says a generic displacement inside this block alone has
     exactly the child's group (``None`` where the record's parent operations
     do not map its reference structure onto itself, so the action the answer
     is read from cannot be built), the block's isotropy group being the child's
-    own (Perez-Mato 2010 p. 561, primary and secondary); LaMnO₃'s Pnma has no
-    such block, its R4+ and M3+ being needed together.  ``sign_convention``
+    own (Perez-Mato, Orobengoa & Aroyo 2010, p. 561, primary and secondary).
+    It is primary from the symmetry viewpoint (Perez-Mato et al. 2010, § 2),
+    not § 4's energetic sense, which this flag cannot decide.  All ``False``
+    on Pnma means the primaries are coupled (Campbell, Stokes, Tanner & Hatch
+    2006, *J. Appl. Cryst.* **39**, 607, § 4.6); the amplitudes show which.
+    LaMnO₃'s Pnma is that case, its R4+ and M3+ being needed together.  The
+    field was ``driving`` until #2020: ``IrrepModes.primary`` asks the same
+    question, so it carries the same word.  A stored result's ``driving``
+    key reads as ``primary``, and the attribute ``driving`` names it.
+    ``sign_convention``
     states which sign the amplitudes carry, and ``largest_displacement`` is the
     largest atomic displacement this block's amplitudes put on any atom of
     the child, in Å in the record's reference metric (ISODISPLACE's figure).
@@ -1068,9 +1076,15 @@ class DistortionTotal(Base):
     esd: float | None = None
     esd_label: str
     t2: float | None = None
-    driving: bool | None
+    primary: bool | None
     sign_convention: str
     largest_displacement: float
+
+    @model_validator(mode="before")
+    @classmethod
+    def _read_driving_as_primary(cls, value: Any) -> Any:
+        """Open a result stored while this field was ``driving`` (#2020)."""
+        return _fold_renamed(value, "driving", "primary")
 
 
 class GeometryTable(Base):
@@ -1279,10 +1293,11 @@ class MomentAngleTest(Base):
 
 
 def _fold_renamed(value: Any, old: str, new: str) -> Any:
-    """A stored result's field read under the name WP-2305 gave it.
+    """A stored result's field read under the name a rename gave it.
 
     WP-2305 renamed the joint fit's "histogram" fields to "pattern"
-    (``RefinementResult.histograms``, ``StageResult.unreached_histograms``).
+    (``RefinementResult.histograms``, ``StageResult.unreached_histograms``),
+    and #2020 ``DistortionTotal.driving`` to ``primary``.
     A result JSON written before then still opens, as every renamed field's
     does (``_migrate_v1_2_n_background_peaks``); an explicit new-name value
     wins.  A caller's keyword is folded too, since a validator cannot tell the

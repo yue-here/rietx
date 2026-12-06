@@ -1033,3 +1033,11 @@ before still loads: a ``mode="before"`` validator on ``CellCandidate`` and
 new-name value wins, as in every renamed field's migration.  ``PawleyValidation.mode`` keeps its default ``"lebail"``,
 so a record from before 0.60 still reads as the Le Bail fit it was.  An older
 build refuses a record carrying a new key.
+
+Also in 0.63 (#2020, Yue's decision of 2026-12-06): ``DistortionTotal.driving``
+is ``DistortionTotal.primary``, the word ``IrrepModes.primary`` uses for the same
+test.  A result written before reads its ``driving`` key as ``primary``
+(``results._fold_renamed``), and an explicit ``primary`` wins; the attribute
+``driving`` raises naming ``primary``.  An older build refuses a result carrying
+the new key.  ``DistortionCandidate.driving``, the irrep a candidate was built
+from, keeps its name.

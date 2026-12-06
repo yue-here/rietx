@@ -193,21 +193,21 @@ def distortion_totals(table, theta, structure, values, *, stderr_internal=None,
             if not tried:
                 # a report field never aborts the fit it describes: a record
                 # whose parent operations miss the reference structure has no
-                # action to read ``driving`` from, so it is unanswered
+                # action to read ``primary`` from, so it is unanswered
                 tried = True
                 try:
                     action = _dist.amplitude_action(phase)
                 except RuntimeError:
                     action = None
-            driving = None
+            primary = None
             if action is not None:
                 generic = np.zeros(len(record.modes))
                 generic[modes] = _dist._generic_seed(len(modes))[0]
-                driving = len(action.stabiliser(generic)) == action.n_child
+                primary = len(action.stabiliser(generic)) == action.n_child
             out.append(DistortionTotal(
                 phase=ip, irrep=irrep, k=k, isotropy_group=group, modes=list(modes),
                 n_modes=len(modes), a_tau=a_tau, esd=esd, esd_label=ESD_LABEL, t2=t2,
-                driving=driving,
+                primary=primary,
                 sign_convention=SIGN_CONVENTION,
                 largest_displacement=_largest_displacement(record, modes, a)))
     return out if any_modes else None
