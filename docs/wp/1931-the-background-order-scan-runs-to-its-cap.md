@@ -145,7 +145,7 @@ its tasks.
 
 ## Handover log
 
-- **2026-12-06** — closed (ghostshift close-only runner, PR #XXXX). The order
+- **2026-12-06** — closed (ghostshift close-only runner, PR #2053). The order
   scan's half of this WP shipped: the Chebyshev scan says when it ran to its cap,
   and the arPLS scan says when it fell back to its flexible end. The other half,
   choosing the P-spline's stiffness from the data, has been parked since the

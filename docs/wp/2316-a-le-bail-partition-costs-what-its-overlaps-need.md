@@ -314,7 +314,7 @@ target is likely met. It is not yet recorded as the acceptance asks.
 
 *Done.* Task 2 ticked with the answer. The Status line restated from the task list.
 `### Inherited` was left for the next working session to prune, since this session
-did no work on the WP. Ghostshift close-only runner, PR #XXXX.
+did no work on the WP. Ghostshift close-only runner, PR #2053.
 
 *Checked against the tree at a3caf756b.* WP-2317's R2-R3 ruling (its Context, R3)
 and DESIGN-RULES Rule 5 *Structure-free fitting* both say Le Bail follows practice.

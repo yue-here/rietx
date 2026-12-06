@@ -171,7 +171,7 @@ move."
 
 ## Handover log
 
-- **2026-12-06** — filed by the ghostshift close-only runner (PR #XXXX), when
+- **2026-12-06** — filed by the ghostshift close-only runner (PR #2053), when
   WP-1931 closed with its tasks 2-6 parked. The template puts what a closed WP
   did not cover in a new WP, and no open WP owns the P-spline's λ: 1460 is
   about a declared air term beside the spline, 2074 reads the spline's residual

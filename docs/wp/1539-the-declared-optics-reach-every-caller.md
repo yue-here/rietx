@@ -83,7 +83,7 @@ WP-1445's handover log, 2026-10-03; WP-1442's injection ladder.
 
 ## Handover log
 
-- **2026-12-06** — closed (ghostshift close-only runner, PR #XXXX). Two of the three gaps
+- **2026-12-06** — closed (ghostshift close-only runner, PR #2053). Two of the three gaps
   shipped on 2026-10-03 (PR #691), and the third cannot start without data. The brml and rasx
   readers would record the beam optics, but no file in reach has an optic in the beam, so a
   reader written now could not be checked against anything. That task is now fenced, with

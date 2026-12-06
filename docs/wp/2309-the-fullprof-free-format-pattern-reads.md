@@ -133,7 +133,7 @@ refusal cases name the column count and the NUL's line.
 
 ## Handover log
 
-- **2026-12-06** — closed (ghostshift close-only runner, PR #XXXX). Nothing in the reader
+- **2026-12-06** — closed (ghostshift close-only runner, PR #2053). Nothing in the reader
   changes. The two calls the 2026-12-05 entry left for Yue were settled that evening by the
   shift lead, and a fresh Opus reviewer, given each call's evidence without the pick, chose
   the same. So FullProf's `Ins = 0` files read as PR #2037 merged them, and the σ label is
