@@ -526,7 +526,7 @@ instrument.zero_shift ~ instrument.geometry.sample_displacement (ρ=-0.997)
 | `GuardFinding.message` | the rendered finding; `str(finding)` returns it |
 | `GuardFinding.detail` | a clause a bound finding adds to its diagnostic, empty on every other kind |
 | `GuardFinding.limit` | the bound that held the parameter, such as `("lower", 0.0)`, on a bound finding only |
-| `GuardFinding.bank` | `True` when the finding is stated in a time-of-flight bank's unit, µs, and `False` on every other kind |
+| `GuardFinding.bank` | on a hump finding, `True` when it is stated in a time-of-flight bank's unit, µs, and `False` on a constant-wavelength pattern; `None` on every other kind, which is no hump finding |
 
 A program reads `paths` to offer a link and `value` to sort, so nothing has to take a string apart.
 Each kind has one constructor, so each format string is written once:

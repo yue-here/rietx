@@ -1470,7 +1470,7 @@ def test_the_hump_width_guard_runs_on_a_bank_in_microseconds():
     assert found[0].value == pytest.approx(0.5 * HUMP_MIN_WIDTH_MULT)
     assert "µs" in str(found[0]) and "°" not in str(found[0])
     assert found[0].detail == ""            # a width given, not the default
-    assert found[0].bank
+    assert found[0].bank is True
 
     table, model, _v = _bank_with_hump(fwhm=2.0 * HUMP_MIN_WIDTH_MULT * gamma)
     assert check_hump_width(table, model) == []
@@ -1529,6 +1529,50 @@ def test_a_bank_hump_left_at_the_default_width_is_reported():
         in diag.message
     assert "narrowed" not in diag.message
     assert diag.suggestion.startswith("Give the hump's fwhm in µs")
+
+
+def test_a_bank_hump_whose_width_the_caller_typed_as_the_default_is_not_called_default():
+    """#2016 round 2, item 2: "nobody gave a width" is read off the component's
+    ``model_fields_set``, not the value, so a caller who wrote 5 µs is told the
+    hump narrowed and is not asked for the width they gave.  The omitted-width
+    arm, in the same call, is the positive control (it still says default), and
+    a width nobody gave that has since moved no longer "sits at" the default."""
+    from rietx.refine import _guard_diagnostics
+    from rietx.strategy.staged import GuardReport, check_hump_width
+
+    table, model, _v = _bank_with_hump()                 # width left out
+    left, = check_hump_width(table, model)
+    assert "default width" in left.detail
+    table, model, values = _bank_with_hump(fwhm=5.0)     # the same number, typed
+    assert values["instrument.extra_components.0.fwhm"] == 5.0
+    typed, = check_hump_width(table, model)
+    assert typed.detail == ""
+    diag, = _guard_diagnostics(GuardReport(narrow_humps=[typed]))
+    assert "narrowed" in diag.message and "default" not in diag.message
+    assert not diag.suggestion.startswith("Give the hump's fwhm")
+    table, model, _v = _bank_with_hump()                 # omitted, then moved
+    for entry in table.entries:
+        if entry.path == "instrument.extra_components.0.fwhm":
+            entry.value = 6.0
+    moved, = check_hump_width(table, model)
+    assert moved.detail == ""
+
+
+def test_only_the_hump_guard_writes_the_bank_flag():
+    """#2016 round 2, item 1: ``GuardFinding.bank`` is ``None`` where no writer
+    computed it (a correlation, a bound), ``True`` on a bank's hump finding and
+    ``False`` on a constant-wavelength one, so a finding that never asked is
+    not read as "not a bank"."""
+    from rietx.strategy.staged import GuardFinding
+
+    assert GuardFinding.correlation("a", "b", 0.99).bank is None
+    assert GuardFinding.at_bound("phases.0.scale").bank is None
+    cw = GuardFinding.narrow_hump("instrument.extra_components.0.fwhm",
+                                  0.05, 0.1, 30.0)
+    assert cw.bank is False
+    us = GuardFinding.narrow_hump("instrument.extra_components.0.fwhm",
+                                  5.0, 70.0, 20000.0, bank=True)
+    assert us.bank is True
 
 
 def test_a_banks_size_pair_is_registered_in_the_unit_it_holds():

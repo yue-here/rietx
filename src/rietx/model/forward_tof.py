@@ -356,6 +356,12 @@ class CompiledTOFModel:
     bkg_design: np.ndarray
     bkg_penalty: np.ndarray | None
     component_paths: tuple[tuple[str, str, str], ...] = ()
+    #: One flag per member of ``component_paths``: the caller wrote that
+    #: hump's ``fwhm`` (it is in the component's ``model_fields_set``).
+    #: Read only by the hump-width guard, which says "give the width" when
+    #: nobody did and "has narrowed" when somebody did, so a caller who typed
+    #: the schema's default value is not told they left it (#2016 round 2).
+    hump_width_given: tuple[bool, ...] = ()
 
     #: Which GSAS ``ITYP`` incident-spectrum function this bank declared, and
     #: the parameter paths of its coefficients in the order the manual numbers
@@ -1602,6 +1608,9 @@ def compile_tof_model(structure: Structure, instrument: Instrument,
               for name in HUMP_FIELDS)
         for i, comp in enumerate(instrument.extra_components)
         if comp.kind == "hump")
+    hump_width_given = tuple(
+        "fwhm" in comp.model_fields_set
+        for comp in instrument.extra_components if comp.kind == "hump")
 
     absorption_terms = _absorption_terms(structure, instrument, phases)
 
@@ -1635,6 +1644,7 @@ def compile_tof_model(structure: Structure, instrument: Instrument,
         mode=mode, phases=phases, flat_windows=flat_windows,
         fixed_background=fixed, bkg_paths=bkg_paths, bkg_design=design,
         bkg_penalty=penalty, component_paths=component_paths,
+        hump_width_given=hump_width_given,
         profile_kind=profile_kind,
         spectrum_itype=spectrum_itype, spectrum_paths=spectrum_paths,
         absorption_terms=absorption_terms, mu_r_range=mu_r_range,

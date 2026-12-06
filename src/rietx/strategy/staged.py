@@ -1252,10 +1252,12 @@ class GuardFinding:
     #: limit.
     limit: tuple[str, float] | None = None
     #: the finding is stated in a time-of-flight bank's unit, µs.  Written
-    #: only by :meth:`narrow_hump` on a bank, and read by
+    #: only by :meth:`narrow_hump`: ``True`` on a bank, ``False`` on a
+    #: constant-wavelength pattern.  ``None`` on every other finding, which
+    #: never asked (a bound or a correlation is no "bank" claim).  Read by
     #: ``refine._guard_diagnostics`` to pick the ``HUMP_TOO_NARROW``
     #: suggestion: a bank has no Layer 0 census to read (#1548 round 6).
-    bank: bool = False
+    bank: bool | None = None
 
     def __str__(self) -> str:
         return self.message
@@ -1422,7 +1424,8 @@ class GuardFinding:
         if not bank:
             return cls("HUMP_TOO_NARROW", (path,), float(ratio),
                        f"{path} (FWHM {fwhm:.3f}° = {ratio:.1f}× the "
-                       f"instrumental {gamma_inst:.3f}° at {position:.3f}° 2θ)")
+                       f"instrumental {gamma_inst:.3f}° at {position:.3f}° 2θ)",
+                       bank=False)
         detail = (f"sits at HumpComponent's default width, {fwhm!r}, which a "
                   f"time-of-flight bank reads as {fwhm:g} µs"
                   if default_width else "")
@@ -1729,8 +1732,14 @@ def _check_bank_hump_width(model, values: dict[str, float]
     from ..schemas.instrument import HumpComponent
 
     default = HumpComponent.model_fields["fwhm"].default_factory().value
+    # "Nobody gave a width" is the component's own record, not the value: a
+    # caller who typed the default is told the width narrowed.  The value is
+    # still read, because a width nobody gave that a stage has since moved no
+    # longer "sits at" the default (#2016 round 2, item 2).
     out: list[GuardFinding] = []
-    for pos_path, _height_path, fwhm_path in model.component_paths:
+    given = getattr(model, "hump_width_given", ())
+    for k, (pos_path, _height_path, fwhm_path) in enumerate(
+            model.component_paths):
         position = values.get(pos_path)
         fwhm = values.get(fwhm_path)
         if position is None or fwhm is None:
@@ -1745,7 +1754,8 @@ def _check_bank_hump_width(model, values: dict[str, float]
         if fwhm < HUMP_MIN_WIDTH_MULT * gamma:
             out.append(GuardFinding.narrow_hump(
                 fwhm_path, float(fwhm), gamma, float(position), bank=True,
-                default_width=float(fwhm) == default))
+                default_width=(k < len(given) and not given[k]
+                              and float(fwhm) == default)))
     return out
 
 
