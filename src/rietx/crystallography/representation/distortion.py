@@ -1710,6 +1710,55 @@ def _vary_reset_diagnostics(held) -> tuple:
 # --------------------------------------------------------------------------
 
 @dataclass(frozen=True, eq=False)
+class DomainMap:
+    """The parent group on a stated child's mode amplitudes, block by block.
+
+    From :meth:`AmplitudeAction.domain_map`.  ``blocks`` are the irrep blocks,
+    ``(irrep, k, isotropy_group)`` in the record's order, and ``modes[b]`` the
+    amplitude indices of block b.  ``operations`` are the parent operations
+    (R, perm) whose images of the mode fields stay in their span, and for each
+    one ``actions[g][b]`` is its matrix on block b's amplitudes (A_b ↦ M·A_b,
+    orthogonal) and ``signs[g][b]`` its sign θ_B(g), +1 or −1, where that matrix
+    is ±identity and ``None`` where it is not.
+
+    ``invariant_products`` is a basis of the products of block signs every kept
+    operation leaves unchanged, each a tuple of blocks: every domain shares
+    them, and a product of basis members is invariant too.  Only blocks whose
+    every action is ±identity enter.  ``representatives`` holds one sign
+    pattern per inequivalent block-sign class (A_b ↦ s_b·A_b), the all-+1
+    pattern first; the representatives partition the sign space, and are not a
+    cover of a fit's minima.  It is ``None`` where some block acts by a
+    rotation, ``representatives_reason`` saying which (Perez-Mato, Orobengoa &
+    Aroyo 2010, *Acta Cryst.* A**66**, 558, § 7, p. 570).
+
+    The amplitudes are the whole of what is mapped: the map neglects strain
+    (Orobengoa et al. 2009, p. 822; Perez-Mato, Orobengoa & Aroyo 2010,
+    p. 570).  Every kept operation keeps the reference cell, the parent's
+    restated in the child frame (parent-symmetric under either ``reference``),
+    but not necessarily the phase's own: where the phase's cell is strained away
+    from the operation's symmetry (LaMnO₃ restated in P2₁/m: a ≠ c under an
+    operation swapping a and c, and, once β refines, β under one reversing it),
+    the domain is the pair (R⁻ᵀ·G·R⁻¹, M·A), R = ``operations[g][0]`` and G the
+    phase's metric, and its amplitudes alone in the unchanged cell predict
+    another pattern.  ``invariant_products`` and ``representatives`` are taken
+    the same way, with the cell carried: in a cell held at such a strain, two
+    members of one class can predict different patterns, and a product every
+    cell-keeping operation leaves unchanged can be missing (LaMnO₃'s two
+    P4/mbm blocks at M: listed for Pnma, not for the same structure restated in
+    P2₁/m).
+    """
+
+    blocks: tuple[tuple[str, tuple[str, str, str], str], ...]
+    modes: tuple[tuple[int, ...], ...]
+    operations: tuple[tuple[np.ndarray, np.ndarray], ...]
+    actions: tuple[tuple[np.ndarray, ...], ...]
+    signs: tuple[tuple[int | None, ...], ...]
+    invariant_products: tuple[tuple[tuple[str, tuple[str, str, str], str], ...], ...]
+    representatives: tuple[tuple[int, ...], ...] | None
+    representatives_reason: str | None
+
+
+@dataclass(frozen=True, eq=False)
 class AmplitudeAction:
     """The parent group acting on a stated child's mode fields (:func:`amplitude_action`).
 
@@ -1721,13 +1770,18 @@ class AmplitudeAction:
     H counted the same way, and ``parent_invariant`` is the record's flag per
     mode.  An operation that changes the child lattice is left out: it maps a
     field over the child cell to one with another period, which no list of the
-    cell's atoms can hold.
+    cell's atoms can hold.  ``mode_blocks`` is each mode's irrep block,
+    ``(irrep, k, isotropy_group)`` as ``rietx.report.distortion.distortion_blocks``
+    keys it, and ``metric`` the record's reference metric in the child frame,
+    the inner product the fields are compared in.
     """
 
     fields: np.ndarray
     operations: tuple[tuple[np.ndarray, np.ndarray], ...]
     n_child: int
     parent_invariant: np.ndarray
+    mode_blocks: tuple[tuple[str, tuple[str, str, str], str], ...]
+    metric: np.ndarray
 
     def field(self, amplitudes) -> np.ndarray:
         """The displacement field Σ_ν A_ν·fields[ν] over the child cell."""
@@ -1775,6 +1829,118 @@ class AmplitudeAction:
             mean = sum(self.act(g, f) for g in stab) / len(stab)
             out[j] = float(np.abs(mean).max()) <= _RANK_TOL * scale
         return out
+
+    def domain_map(self) -> DomainMap:
+        """The parent group on the amplitude vector, block by block (:class:`DomainMap`).
+
+        Every operation g of :attr:`operations` whose images of the mode fields
+        stay in their span maps the structure of amplitudes A onto an equivalent
+        one, a domain, of amplitudes M(g)·A; M(g) is block diagonal over the
+        irrep blocks, and where each block's part is ±identity the domain is A
+        with each block's sign multiplied by θ_B(g) = ±1 (Perez-Mato, Orobengoa
+        & Aroyo 2010, *Acta Cryst.* A**66**, 558, § 7, p. 570).  M(g) is read off
+        :meth:`act` in the metric inner product, M(g)_{μν} = ⟨f_μ, g·f_ν⟩ over
+        ⟨f, f⟩.  An operation whose images leave the span is left out.  Numbers
+        only: no verdict and no threshold beyond round-off.
+
+        Displacive now.  A magnetic record needs :meth:`act` to apply the axial
+        law det(R)·R and each primed operation's time-reversal sign, and
+        :attr:`operations` to carry that sign; this method reads no field kind.
+        """
+        fields = self.fields
+        n = len(fields)
+        blocks = tuple(dict.fromkeys(self.mode_blocks))
+        modes = tuple(tuple(i for i, b in enumerate(self.mode_blocks) if b == key)
+                      for key in blocks)
+        gram = np.einsum("ani,ij,bnj->ab", fields, self.metric, fields)
+        scale = max(float(np.abs(fields).max()) if fields.size else 0.0, 1e-300)
+        kept: list[tuple[np.ndarray, np.ndarray]] = []
+        actions: list[tuple[np.ndarray, ...]] = []
+        signs: list[tuple[int | None, ...]] = []
+        for g in self.operations:
+            images = np.stack([self.act(g, f) for f in fields]) if n else fields
+            # images[ν] = Σ_μ M_{μν}·fields[μ]
+            mat = np.linalg.solve(gram, np.einsum("ani,ij,bnj->ab", fields, self.metric, images))
+            residual = images - np.einsum("ab,ani->bni", mat, fields)
+            if n and float(np.abs(residual).max()) > _RANK_TOL * scale:
+                continue  # leaves the mode space
+            inside = np.zeros((n, n), dtype=bool)
+            for idx in modes:
+                inside[np.ix_(idx, idx)] = True
+            if n and float(np.abs(mat[~inside]).max(initial=0.0)) > _RANK_TOL:
+                raise RuntimeError(
+                    "a parent operation that keeps the mode space mixes two irrep blocks; "
+                    "this is a bug")
+            parts = tuple(mat[np.ix_(idx, idx)] for idx in modes)
+            kept.append(g)
+            actions.append(parts)
+            signs.append(tuple(_block_sign(part) for part in parts))
+        return _domain_map(blocks, modes, tuple(kept), tuple(actions), tuple(signs))
+
+
+def _block_sign(part: np.ndarray) -> int | None:
+    """+1 or −1 where a block's action is ±identity to round-off, else ``None``."""
+    eye = np.eye(len(part))
+    for sign in (1, -1):
+        if float(np.abs(part - sign * eye).max()) <= _RANK_TOL:
+            return sign
+    return None
+
+
+def _gf2_rref(rows: np.ndarray) -> tuple[np.ndarray, list[int]]:
+    """Reduced row echelon form over GF(2) and its pivot columns."""
+    m = rows.copy() % 2
+    pivots: list[int] = []
+    r = 0
+    for c in range(m.shape[1]):
+        hit = np.flatnonzero(m[r:, c]) + r
+        if not hit.size:
+            continue
+        m[[r, hit[0]]] = m[[hit[0], r]]
+        for i in np.flatnonzero(m[:, c]):
+            if i != r:
+                m[i] ^= m[r]
+        pivots.append(c)
+        r += 1
+        if r == m.shape[0]:
+            break
+    return m[:r], pivots
+
+
+def _domain_map(blocks, modes, operations, actions, signs) -> DomainMap:
+    """The sign products and class representatives of a block action."""
+    sign_blocks = [j for j in range(len(blocks))
+                   if all(row[j] is not None for row in signs)]
+    rotating = [j for j in range(len(blocks)) if j not in sign_blocks]
+    # θ_B(g) = (−1)^bit: a product over a set S of blocks is invariant under every
+    # kept operation when S lies in the GF(2) null space of the bits
+    bits = np.array([[int(row[j] == -1) for j in sign_blocks] for row in signs],
+                    dtype=np.int8).reshape(len(signs), len(sign_blocks))
+    rref, pivots = _gf2_rref(bits)
+    free = [c for c in range(len(sign_blocks)) if c not in pivots]
+    products = []
+    for f in free:
+        vec = np.zeros(len(sign_blocks), dtype=np.int8)
+        vec[f] = 1
+        for row, p in zip(rref, pivots):
+            vec[p] = row[f]
+        products.append(tuple(blocks[sign_blocks[c]] for c in np.flatnonzero(vec)))
+    if rotating:
+        names = "; ".join(f"{blocks[j][0]} at k = ({', '.join(blocks[j][1])}), "
+                          f"{blocks[j][2]}, {len(modes[j])} modes" for j in rotating)
+        return DomainMap(blocks, modes, operations, actions, signs, tuple(products), None,
+                         f"block-sign classes are undefined: an operation acts on {names} "
+                         "by a rotation, not by ±identity")
+    # the sign patterns are the row space of the bits; one representative per coset,
+    # the one zero on every pivot column, enumerated over the free ones (all +1 first)
+    reps = []
+    for choice in itertools.product((0, 1), repeat=len(free)):
+        rep = [1] * len(blocks)
+        for c, bit in zip(free, choice):
+            rep[sign_blocks[c]] = -1 if bit else 1
+        reps.append(tuple(rep))
+    return DomainMap(blocks, modes, operations, actions, signs, tuple(products), tuple(reps),
+                     None)
 
 
 def amplitude_action(phase) -> AmplitudeAction:
@@ -1859,7 +2025,9 @@ def amplitude_action(phase) -> AmplitudeAction:
             seen.setdefault((rc.astype(np.int64).tobytes(), perm.tobytes()), (rc, perm))
     return AmplitudeAction(
         fields=field, operations=tuple(seen.values()), n_child=len(rot_h),
-        parent_invariant=np.array([m.parent_invariant for m in record.modes], dtype=bool))
+        parent_invariant=np.array([m.parent_invariant for m in record.modes], dtype=bool),
+        mode_blocks=tuple((m.irrep, tuple(m.k), m.isotropy_group) for m in record.modes),
+        metric=metric)
 
 
 def _cell_metric_from(cell) -> np.ndarray:
