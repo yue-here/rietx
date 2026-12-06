@@ -4,7 +4,7 @@ Scope: the **pattern readers** — how a file is claimed, what a reader may
 repair, where σ comes from, and the per-format rules. The clauses that change
 behaviour *outside* this subtree stay in the root CLAUDE.md (§ Invariants);
 everything here is detail a session working under `io/` needs and nobody else
-does. Measured stories and provenance are elsewhere: `docs/wp/1047-*.md` for
+does. Measured stories and provenance: `docs/wp/1047-*.md` for
 the decisions, `tests/data/README.md` for what each fixture can prove, each
 format module's docstring for its own measurements, `ATTRIBUTION.md` for the
 licence fences.
@@ -78,14 +78,17 @@ report names a field rather than a file.
 offsets, plus a synthetic arm for formats with no vendorable file. Run it before
 believing a new parser (WP-1047).
 
-A **container** adds one more: nothing is extracted to disk and no member is read
-whole on trust. `ZipInfo.file_size` is a number in the archive's *own* header, so
-each member is read `read(cap + 1)` and refused past `rasx.MAX_MEMBER_BYTES`, and
-`extract()`, which writes files, is never called. A file's size says nothing
-about a member's (`formats/brml.py`). The member read converts
-`rasx.MEMBER_READ_ERRORS` (shared with `.brml`): besides `BadZipFile`, `zipfile`
-raises `NotImplementedError`, `RuntimeError`, `zlib.error` and
-`lzma.LZMAError` there, none of them a `ValueError` (issue #1593).
+A **container** adds one more: no member is read whole on trust, and `extract()`,
+which writes files under the archive's own names, is never called.
+`ZipInfo.file_size` is a number in the archive's *own* header, so each member is
+read `read(cap + 1)` and refused past `rasx.MAX_MEMBER_BYTES`; a file's size says
+nothing about a member's (`formats/brml.py`). **`zip_collection` alone stages**:
+one capped member at a time, in a private temporary file under a safe
+name, because every reader takes a path; identifying it reads the name list
+only. The member read converts `rasx.MEMBER_READ_ERRORS` (shared with `.brml` and
+`zip_collection`): besides `BadZipFile`, `zipfile` raises `NotImplementedError`,
+`RuntimeError`, `zlib.error`, `lzma.LZMAError` and, for bzip2, `OSError`, none of
+them a `ValueError` (#1593, #1592).
 
 `PatternFormat.refuses` marks a format recognised **in order to be declined** —
 a `.dif` peak list is not a profile. One field rather than a side table, so
@@ -223,17 +226,14 @@ authority differs per format and is always the field that *means* the axis
 (`.chi`'s line-2 label, `.ras`'s `*MEAS_SCAN_AXIS_X`, `.uxd`'s `_DRIVE`,
 `.xrdml`'s `scan/@scanAxis`, `.raw`'s flagged drive record). So each format
 classifies for itself and passes the verdict in; a sixth adds a vocabulary,
-never a row to a shared table. And
-where a format states the axis **twice**, both statements are asked and have to
-agree: `.raw`'s scanned drive is the record that is flagged *and* parked at the
-range's start angle, neither being trusted alone. One code for every format,
-because the operator's answer is the same in every case (WP-1047).
+never a row to a shared table. And where a format states the axis **twice**,
+both statements are asked and have to agree: `.raw`'s scanned drive is the record that is flagged *and* parked at the
+range's start angle, neither being trusted alone (WP-1047).
 
 **The range is checked once, for every format, on `read_pattern`'s
 post-dispatch hook** (WP-1332). Past 180° raises; at or below 0° reads and
 reports `PATTERN_X_AXIS_IMPLAUSIBLE`. The split is § What a reader may
-repair's: a contradiction raises, a report says so. It exists because the
-classifying above cannot see a *unit* (a centidegree axis that fell to `xy`).
+repair's: a contradiction raises, a report says so.
 A new format inherits it. It abstains on a flight-time axis, which violates
 the bound by construction.
 
@@ -249,8 +249,7 @@ header, raw-histogram form, y-axis unit), never from the values
 because two consumers *match* on these keys — the import wizard's anode
 pre-selection and a preview's scan count — and neither can match on a name each
 reader spells for itself. `scan_count` travels from the **single** read, so a
-preview never parses a file twice; `list_scans` is for the CLI and the scan
-picker, not the preview path.
+preview never parses a file twice; `list_scans` is for the CLI and the picker.
 
 A file's own wavelength is **recorded, never used**: the anode presets are the
 authority, and the files' values differ from them by a few ppm (WP-1047).
