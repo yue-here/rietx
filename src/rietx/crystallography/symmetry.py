@@ -674,7 +674,7 @@ def setting_from_operators(symbol: str, operators) -> str | None:
 #: candidate arrives with: ``refine_candidate`` solves A..F *inside* the symmetry
 #: subspace, so the derived angles come back within 1.4e-14° of exactly 90/120
 #: across all five constrained systems.  That matters because
-#: ``validate_by_lebail`` builds a ``ParameterTable`` from every candidate — a
+#: ``validate_by_pawley`` builds a ``ParameterTable`` from every candidate — a
 #: tolerance anywhere near the conversion noise would make the indexer refuse its
 #: own answers.
 SYMMETRY_ANGLE_TOL_DEG = 1e-3

@@ -201,6 +201,37 @@ first.
 
 ### Inherited
 
+- **2026-12-05, from WP-2314 (PR #2040): a batch of one-term columns over one
+  phase's Ω has a scatter that keeps every bit.** `forward.accumulate_columns`
+  takes a (columns, rows) block of coefficients and returns one pattern
+  column per row, each bit-equal to the one-column `accumulate_planes`; the
+  compiled tier runs the columns across the kernel pool. On
+  `bigcell-structural` it cut the site columns' accumulation from 0.32 s to
+  0.10 s of the fit. A one-pass-per-phase batch of peak-chain columns could
+  use it where each column is one term. The four-term columns
+  (`_peak_chain_column`'s intensity, position, width and mixing planes)
+  cannot: the kernel adds a row's terms in turn at each point, so summing
+  four one-term columns regroups the sums. Keeping their bits needs the
+  same pool split over the existing four-term call.
+
+- **2026-12-04, from WP-2314 angles 5-6: each |F|² the cell columns rebuild
+  is now cheaper, with no number moved.** The structure
+  factor builds every site's orbit images in one exponential and f₀ once
+  per species (`structure_factor._site_block`, PR #2000), bit-identical on
+  the numpy path. On `bigcell-structural` one call went from 10.4 ms to
+  8.0 ms in a timed loop on a loaded machine. Under cProfile, which
+  weighs the per-site python overhead the change removed, the 542 calls
+  went from 7.0 s to 1.9 s. The entry below therefore overstates what sharing |F|²
+  across the cell columns would now save: re-profile before sizing that
+  task.
+- **2026-11-28, from WP-2314 angle 2: most of the cell columns' cost is
+  their structure factor.** On `bigcell-structural` (one cProfile run,
+  darwin arm64, loaded machine, shares only) each cell column's
+  `phase_peaks` rebuilt the whole |F|² at its perturbed d: 589 `_total_f2`
+  calls, about 3 s of a 13 s profiled fit, and nearly nine tenths of every
+  `_orbit_terms` call in it. So this WP's cell task gains most where it
+  shares |F|² across the batch's cell columns. WP-2314's angles 5-7 would
+  make each of those calls cheaper instead, with re-pinned goldens.
 - **2026-11-28, from WP-2314 angle 4: the cell columns are now the largest
   peak-chain cost on a large structural fit.** A coordinate column whose
   reach crosses atoms (a co-sited tie, a named variable, a distortion-mode

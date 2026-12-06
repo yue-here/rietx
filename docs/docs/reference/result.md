@@ -13,6 +13,34 @@ The two most important criteria for judging a refinement are the fit of the calc
 Rwp is half of the first.
 Each formula this page names is a numbered equation in Theory.
 
+## Which axis the result holds
+
+A result carries the abscissa the fit ran on, and says which one it is.
+It uses the same pair of fields `PatternData` carries, for the same reason ([Pattern](data.md#pattern)).
+Degrees and microseconds are related by a per-bank calibration that a result does not hold, so nothing may convert between them behind a reader's back.
+
+| Member | Holds |
+|---|---|
+| `RefinementResult.two_theta` | 2θ in degrees, on a constant-wavelength fit; `None` otherwise |
+| `RefinementResult.tof` | neutron flight time in µs, on a time-of-flight bank; `None` otherwise |
+| `RefinementResult.axis` | `"two_theta"`, `"tof"` or `None`, the discriminator |
+| `RefinementResult.axis_unit` | the unit that axis is measured in, for a label or a message |
+| `RefinementResult.x` | whichever abscissa is set, as a float64 numpy view |
+
+At most one of the two is set, and a result that sets both is refused.
+Unlike a pattern, a result may have neither.
+A result built without curves, read back as a summary or assembled by hand from parameters and statistics, carries no abscissa at all, and `RefinementResult.axis` answers `None` there rather than naming an axis nobody measured.
+So the three answers are degrees, microseconds and no curve, and a consumer that works in only one of them tests `axis` and never the values.
+
+`RefinementResult.ticks` is on the result's own axis too: degrees where `two_theta` is set, microseconds where `tof` is.
+A tick list is a set of positions on the curve beside it, never a second quantity to convert.
+
+`RefinementResult.x` is what axis-blind code wants: plotting, windowing, counting channels.
+Code that does arithmetic on the abscissa branches on `axis` first, so that a path which can only do trigonometry refuses a flight time instead of returning a plausible wrong answer.
+
+A joint fit refuses a bank today, so a joint result's patterns are all on 2θ, and `PatternResult` has only `two_theta` ([Joint result](joint.md#joint-result)).
+The flight-time members arrive on it with the joint bank fit, the first code that would write them.
+
 ## Fit statistics
 
 `RefinementResult.statistics` is a `Statistics` object.
@@ -29,7 +57,7 @@ The definitions follow Toby {cite}`toby2006`, and [Agreement statistics](../theo
 | `Statistics.durbin_watson` | the serial-correlation statistic | about 2 when neighbouring residuals are independent; far from 2, the misfit is structured whatever Rwp says |
 | `Statistics.esd_inflation` | the Bérar-Lelann factor | what the reported esds were multiplied by to account for that serial correlation; already applied |
 | `Statistics.n_points`, `Statistics.n_free_parameters` | N and P | the counts the rest is read against |
-| `Statistics.max_shift_over_esd` | the largest \|Δθ\|/esd over the last accepted step, both sides in the parameter's own units | the convergence quantity: converged when at most {{ MAX_SHIFT_CONVERGED }} {cite}`mccusker1999` |
+| `Statistics.max_shift_over_esd` | the largest \|Δθ\|/esd over the last accepted step, both sides in the parameter's own units; the step the shift test read, where that test ended the solve | the convergence quantity: converged when at most {{ MAX_SHIFT_CONVERGED }} {cite}`mccusker1999` |
 | `Statistics.identifiability_clause` | the report's identifiability sentence, verbatim | the sentence the report's summary carries, delivered beside the numbers |
 
 `Statistics.chi2` is the reduced χ² and not Σw δ².
@@ -39,7 +67,7 @@ The band on `Statistics.max_shift_over_esd` is quoted from the guidelines and ga
 A converged stage meets it, so the number says most on a stage that stopped on its iteration budget: how far the solve was still moving, in esds.
 It is `None` when it cannot be measured: no accepted step, no esds, or a replay.
 A joint fit measures it over the joint parameter vector.
-A `HistogramResult`'s own statistics leave it `None`, and `RefinementResult.for_histogram` carries the joint figure onto one histogram's view.
+A `PatternResult`'s own statistics leave it `None`, and `RefinementResult.for_pattern` carries the joint figure onto one pattern's view.
 
 `build_report` writes `Statistics.identifiability_clause`, and a fit alone leaves it `None`.
 It is also `None` when nothing crossed a comment threshold.
@@ -63,7 +91,7 @@ A number copied from a paper needs its convention copied with it.
 `Statistics.esd_inflation` does not reach 1 even on a perfect fit.
 Perfectly white residuals land near 1.13, because same-sign neighbours happen by chance, so a value near that is no evidence of serial correlation.
 Lab data with unmodelled profile detail lands near 2 to 3.
-It is Bérar and Lelann's homogeneous correction, one scalar for every parameter ([Esds and the Bérar-Lelann inflation](../theory/estimation.md#esds-and-the-bérar-lelann-inflation)).
+It is Bérar and Lelann's homogeneous correction, one scalar for every parameter ([Esds and the Bérar-Lelann inflation](../theory/esds.md#esds-and-the-bérar-lelann-inflation)).
 Treat it as a measure of how correlated the residual is, and not as a calibrated per-parameter uncertainty.
 
 ### Which esd weighted the fit
@@ -73,7 +101,7 @@ Every statistic above weights a point by 1/σ², and a fit does not show where e
 `SigmaRule.n_file_sigma` points were weighted by the file's own esd, and `SigmaRule.n_poisson_sigma` by the Poisson σ = √max(y, 1).
 The two add up to `Statistics.n_points`.
 `SigmaRule.n_nonpositive_excluded` counts the points inside the fitted range that left the fit because the file gave them an esd of zero or below ([Intensities and esds](pattern-files.md#intensities-and-esds)).
-A joint fit records one per histogram, on `HistogramResult.sigma_rule`, and leaves the top-level field `None`.
+A joint fit records one per pattern, on `PatternResult.sigma_rule`, and leaves the top-level field `None`.
 
 ### Limits of the agreement statistics
 
@@ -99,7 +127,7 @@ They are on `RefinementResult.phase_agreement`, one `PhaseAgreement` row per pha
 | `PhaseAgreement.n_reflections` | how many reflections were summed | smaller than the phase's reflection list whenever one falls off the Ewald sphere |
 
 `PhaseAgreement.r_bragg` and `PhaseAgreement.r_f` are `None` for a phase with no scattering power to partition at all.
-A joint multi-histogram fit reports the indices per histogram, on `HistogramResult.phase_agreement`.
+A joint fit reports the indices per pattern, on `PatternResult.phase_agreement`.
 The partition is of one pattern's counts, so there is no pooled value.
 
 A phase carrying a spherical-harmonics texture gets one more row, on `RefinementResult.texture`, one `PhaseTexture` per textured phase in a Rietveld fit.
@@ -112,7 +140,7 @@ These rows are the correction's evidence, because Rwp is not.
 | `PhaseTexture.min_p_reflections` | the lowest multiplier P over the phase's fitted reflections | the default driver holds it at 0 or above |
 | `PhaseTexture.min_p_sphere` | the lowest P over directions sampled on the whole sphere, the reflections included | below zero, [`TEXTURE_NOT_POSITIVE`](diagnostics-corrections.md#texture_not_positive) fires and the coefficients are not a pole density |
 
-A joint fit leaves `RefinementResult.texture` empty, because its shared coefficients meet each histogram at its own sample angle.
+A joint fit leaves `RefinementResult.texture` empty, because its shared coefficients meet each pattern at its own sample angle.
 
 Both structure indices are biased towards the model you are testing.
 A powder pattern does not measure individual reflection intensities, because overlapped peaks share their counts.
@@ -152,7 +180,7 @@ So the algorithm will refine far more parameters than the data support without c
 The same fit refined them against the same pattern, but the peak positions and shapes determine them.
 
 `RefinementResult.data_support` is present for anything with a compiled model behind it, a replay included.
-It is `None` for a joint multi-histogram fit, which would need one count per histogram, and for a result recorded before v1.0.
+It is `None` for a joint fit, which would need one count per pattern, and for a result recorded before v1.0.
 
 `DataSupport.n_unique_reflections` over-counts on purpose.
 Two reflections at the same 2θ are one observation, and both are counted here.
@@ -223,14 +251,14 @@ Its `ExchangeFinding` carries the fitted partner's value and esd beside the same
 `FitReport.identifiability` is a different type from this one.
 
 The fields are empty when nothing was measurable: fewer than two free parameters, no Jacobian kept by the solver, or no pair or candidate to project.
-`Identifiability.exchangeability` is also empty in Pawley mode.
+In Pawley mode each held candidate is projected onto the free parameters and the whole intensity block, the span the fit moved in.
 `RefinementResult.identifiability` is `None` when nothing measured it, as on a replay of a history node, which solves nothing.
 Read `None` as "not measured here", never as "no degeneracy".
 
-A joint multi-histogram fit screens each histogram's own rows.
-Its `Identifiability.background_absorption` keys carry a `hist.<h>.` prefix, shared paths included, and `RefinementResult.for_histogram` hands one histogram's view its own rows without the prefix.
-A joint fit also runs the declared-peak screen per histogram, keyed `hist.<h>.` like the background screen, and the correlation and soft-mode screens over the joint matrix, so `extra_peak_absorption`, `top_correlations` and `soft_modes` are filled there.
-Only `exchangeability` stays empty, because its held-parameter scan re-compiles one model and a joint fit has one per histogram.
+A joint fit screens each pattern's own rows.
+Its `Identifiability.background_absorption` keys carry a `pattern.<h>.` prefix, shared paths included, and `RefinementResult.for_pattern` hands one pattern's view its own rows without the prefix.
+A joint fit also runs the declared-peak screen per pattern, keyed `pattern.<h>.` like the background screen, and the correlation and soft-mode screens over the joint matrix, so `extra_peak_absorption`, `top_correlations` and `soft_modes` are filled there.
+Only `exchangeability` stays empty, because its held-parameter scan re-compiles one model and a joint fit has one per pattern.
 
 ### Background component counts
 
@@ -249,7 +277,7 @@ Declare no peaks and the two numbers are equal, which is every pattern written b
 Both counts sit on the result, because they are declared values and `Identifiability` holds measurements.
 They are counted from what the compiled instrument carried, so they are there on a replayed node too, where `RefinementResult.identifiability` is `None`.
 `0` means none was declared.
-`None` means nothing was counted: a joint multi-histogram fit, which has one count per histogram, or a result recorded before the field existed.
+`None` means nothing was counted: a joint fit, which has one count per pattern, or a result recorded before the field existed.
 
 ## Restraint report
 
@@ -280,7 +308,7 @@ The deviations are always reported unscaled.
 A row past three σ raises [`RESTRAINT_TENSION`](diagnostics-refinement.md#restraint_tension).
 A plane raises one between its rows, naming the atoms past three σ, worst first.
 The restraint and the data are then pulling against each other, and one of them is wrong.
-A joint fit reports the same object per histogram, on `HistogramResult.restraints`.
+A joint fit reports the same object per pattern, on `PatternResult.restraints`.
 
 ## Absorption correction
 
@@ -575,7 +603,7 @@ A file written with `path=` or `fig.savefig()` keeps the figure's own dpi and fu
 ## Progress lines
 
 `progress=` writes one line per stage boundary to a text stream or a path.
-`Refinement.fit`, `MultiHistogramRefinement.fit`, `refine_multi`, `SequentialRefinement.fit` and `refine_sequential` take it.
+`Refinement.fit`, `JointRefinement.fit`, `refine_joint`, `SequentialRefinement.fit` and `refine_sequential` take it.
 Under a series each line is stamped with the pattern's place in it.
 A path is opened for appending.
 

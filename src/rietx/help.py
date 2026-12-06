@@ -23,7 +23,8 @@ print.
 closed and derivable (``PeakFlag``, the diagnostic codes,
 ``StageSpec``'s fields, ``READER_OPTIONS``, ``INSTRUMENT_PRESETS``,
 ``IndexingControls`` flattened one level, the fields of
-:data:`RESULT_FIELD_TYPES`), so a member added without an entry
+:data:`RESULT_FIELD_TYPES`, ``IndexCaveat``, the registered indexing engines),
+so a member added without an entry
 fails coverage the day it lands.  That is why the arms are
 keyed by name and the parameter families by glob rather than being one flat dict:
 each key set has a different authority to be checked against.
@@ -63,6 +64,7 @@ __all__ = [
     "PEAK_FLAG_HELP",
     "PEAK_ORIGIN_HELP",
     "CELL_RELATION_HELP",
+    "INDEXING_CAVEAT_HELP",
     "READER_OPTION_HELP",
     "SEARCH_FIELD_HELP",
     "RESULT_FIELD_HELP",
@@ -74,6 +76,7 @@ __all__ = [
     "help_for",
     "help_key_for",
     "help_registry",
+    "indexing_engine_help",
     "plan_help",
 ]
 
@@ -109,7 +112,9 @@ class HelpEntry:
     second authored field after ``typical``: nothing in the package reads it.
     ``tests/test_help.py`` names the arms whose members are chips and holds
     every entry there to a label of one to three words, unique within the arm;
-    an arm that draws no chip carries ``None``.
+    an arm that draws no chip carries ``None``.  The indexing caveats are the
+    one arm whose label is a phrase read in a list rather than a chip, so the
+    test holds them to the prototype's seven words (WP-2249).
     """
 
     title: str
@@ -602,8 +607,7 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
             "α₁/d. It describes the rise of the back-to-back pair, which is the "
             "short-flight-time side of the peak. A larger α gives a sharper leading "
             "edge. The shape has amplitude αβ/(α+β), and its width becomes infinite as "
-            "either rate goes to zero. An all-zero block is therefore a profile that "
-            "nobody calibrated."
+            "either rate goes to zero. A fit therefore refuses an all-zero block."
         ),
         unit="µs⁻¹", default="0.0",
         typical="0-1 µs⁻¹; often left at 0 with all of α in α₁",
@@ -673,10 +677,15 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
         title="TOF Gaussian variance σ₂²",
         description=(
             "The d⁴ term of the Gaussian variance, σ²(d) = σ₀² + σ₁²·d² + σ₂²·d⁴. It is "
-            "the instrument's share of a variance that grows as d⁴."
+            "the instrument's share of a variance that grows as d⁴. A calibration may "
+            "write it negative, which is legal only while σ²(d) stays positive over the "
+            "bank's d range. The `.iparm` reader checks it over the file's `I ITYP` "
+            "flight-time window, the range the spectrum was fitted over, and reads such "
+            "a value without the floor at zero. Check that your data stay inside that "
+            "range."
         ),
         unit="µs²/Å⁴", default="0.0",
-        typical="0-50 µs²/Å⁴",
+        typical="0-50 µs²/Å⁴; a facility file may write a small negative value",
         anchor="reference/instrument.html#time-of-flight-peak-shape",
     ),
     "instrument.source.profile_tof.gam0": HelpEntry(
@@ -799,7 +808,7 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
             "in degrees 2θ to every phase's peaks as a function of the angle alone, "
             "such as a calibration curve in `two_theta`. Its unit is whatever makes "
             "the expression come out in degrees. In a joint fit it is per pattern "
-            "unless the sharing map shares it, like every instrument parameter. No "
+            "unless Declaration.shared names it, like every instrument parameter. No "
             "preset plan frees it, so a stage names `instrument.peak_equations.*` "
             "itself."
         ),
@@ -812,6 +821,7 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
         description=(
             "The centre, in °2θ, of an explicit Gaussian background term, such as a "
             "diffuse or amorphous hump or a cryostat or sample-container contribution. "
+            "On a time-of-flight bank it is a flight time in µs. "
             "It has no default value and no default bounds. It is not a Bragg "
             "position, so only the data "
             "constrain it. Set min and max if you know the fitted range. A declared "
@@ -852,7 +862,8 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
             "Its floor exists only because the profile divides by Γ. Each kind has a "
             "small positive floor, 0.1 for a hump and 0.005 for a peak. The floors come "
             "from the coarsest and the finest scan step that anything can be refined "
-            "from."
+            "from. On a time-of-flight bank a hump's width is in µs, so give it: the "
+            "default of 5.0 is read there as 5 µs, often narrower than one channel."
         ),
         unit="deg 2θ", default="5.0 for a hump, 0.1 for a peak",
         typical="a hump: several times the instrumental FWHM at that angle, ~6 "
@@ -977,7 +988,11 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
             "`BOUND_HIT` reports the range bound if reached. Setting max to any finite "
             "value is your own claim and switches that default off. A refined size "
             "below 5 nm raises `SIZE_UNUSUALLY_SMALL`. That flag marks the value and "
-            "does not bound it."
+            "does not bound it. On a time-of-flight bank the same parameter holds K/L "
+            "in Å⁻¹, because a white beam has no single wavelength to turn a size into "
+            "an angle, and a bank fit stores that unit, `1/A`, on the parameter. A "
+            "non-zero size stored in `deg` is refused on a bank, and one stored in "
+            "`1/A` on a scan, each naming the conversion K/L = (π/180)·value/λ."
         ),
         unit="deg 2θ", default="0.0",
         typical="0-0.3 deg; 0.1 deg is roughly a 100 nm domain at Cu Kα",
@@ -1010,7 +1025,10 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
             "Free this parameter when the peak shape is measurably more Gaussian than "
             "the standard's. It has the same default range bound as `lor_size`, "
             "squared. This parameter is a variance, so the limit on the width it "
-            "contributes applies to its square root."
+            "contributes applies to its square root. On a time-of-flight bank it holds "
+            "(K/L)² in Å⁻², the square of `lor_size`'s unit there, stored as `1/A^2`; "
+            "a non-zero value stored in the other arm's unit is refused, as for "
+            "`lor_size`."
         ),
         unit="deg² 2θ", default="0.0",
         typical="0-0.05 deg²",
@@ -1039,7 +1057,8 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
             "domain-wall boundaries, an incompletely grown order parameter near the "
             "Néel temperature and disorder that couples to the exchange all cut the "
             "magnetic coherence below the structural one. Zero is off. Refine it after "
-            "the moment, and hold the moment while it settles. Both lower the "
+            "the moment's own stage is done. The moment keeps refining beside it (issue "
+            "#609) and enters that stage at the value step 1 left it rather than cold. Both lower the "
             "calculated peak height, so freed together from a cold start they trade "
             "against each other, and `STAGE_FREES_MAGNETIC_WIDTH_WITH_MOMENT` says so. "
             "Read `MAGNETIC_WIDTH_MOVED_MOMENT` before dropping the term. A width whose "
@@ -1052,7 +1071,7 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
             "the width then comes back with an esd larger than its value. "
             "`MAGNETIC_WIDTH_UNMEASURED` names that case. The parameter exists only on "
             "a phase that declares `magnetic_symmetry`. It is held fixed wherever no "
-            "magnetic component is drawn, which means an X-ray histogram and Le Bail or "
+            "magnetic component is drawn, which means an X-ray pattern and Le Bail or "
             "Pawley."
         ),
         unit="deg 2θ", default="0.0",
@@ -1071,7 +1090,7 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
             "real k ≠ 0 dataset this term can carry the effect in place of the size "
             "term. The `magnetic_width` plan therefore frees both and lets the report "
             "say which was measured. The parameter exists only on a phase that declares "
-            "`magnetic_symmetry`. It is held fixed on an X-ray histogram and under Le "
+            "`magnetic_symmetry`. It is held fixed on an X-ray pattern and under Le "
             "Bail or Pawley."
         ),
         unit="deg 2θ", default="0.0",
@@ -1211,9 +1230,9 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
             "own. Unit: AMPLIMODES's, the mode normalised over a primitive cell of the "
             "child in the parent metric before any strain. The sign of the driving mode is a "
             "domain label; relative signs inside a basis are measured (Perez-Mato et al. "
-            "2010, § 7). At the parent every amplitude outside the "
-            "identity irrep has an exactly zero gradient, so a block freed there is "
-            "refused: start from the statement's seed."
+            "2010, § 7). A block of amplitudes outside the identity irrep is not freed "
+            "at the parent, since its gradient there is exactly zero or has not been shown to choose "
+            "the sign reliably: start from the statement's seed."
         ),
         unit="Å", default=None,
         typical="0 to about 1.5 Å for an octahedral tilt",
@@ -1442,13 +1461,13 @@ def undeclared_opt_in(path: str, known, instrument=None) -> tuple[OptIn, str] | 
     does, and so does an owner the model lacks (``phases.7`` on one phase).
     A row the schema accepts on one geometry or source only answers when
     ``instrument`` is given and is of that kind, since a path cannot say
-    which geometry it is on.  A joint fit's ``hist.N.`` prefix is carried
+    which geometry it is on.  A joint fit's ``pattern.N.`` prefix is carried
     onto the owner, and a shared row is read bare.
     """
     parts = path.split(".")
     scope = ""
-    if len(parts) > 2 and parts[0] == "hist" and parts[1].isdigit():
-        scope, parts = f"hist.{parts[1]}.", parts[2:]
+    if len(parts) > 2 and parts[0] == "pattern" and parts[1].isdigit():
+        scope, parts = f"pattern.{parts[1]}.", parts[2:]
     bare = ".".join(parts)
     known = {k[len(scope):] if scope and k.startswith(scope) else k for k in known}
     for row in OPT_IN:
@@ -1770,6 +1789,206 @@ CELL_RELATION_HELP: dict[str, HelpEntry] = {
     ),
 }
 
+#: One entry per member of :data:`~rietx.schemas.indexing.IndexCaveat`, the
+#: reasons a candidate's grade falls short (WP-2249).  ``label`` is the words
+#: the GUI's Judge step prints in a list, where the name would read as code
+#: ("figures of merit disagree" for ``fom_panel_disagrees``); the words are
+#: the design prototype's.  Whether a caveat refutes or caps is
+#: :data:`~rietx.schemas.indexing.INDEX_REFUTING_CAVEATS`'s to say, and the
+#: rule each is written by is the manual's table, so the descriptions name
+#: no threshold.
+_CONFIDENCE_GATE = "reference/indexing.html#the-confidence-gate"
+
+INDEXING_CAVEAT_HELP: dict[str, HelpEntry] = {
+    "engines_disagree": HelpEntry(
+        title="Engines disagree",
+        label="engines disagree",
+        description="Some engine that ran did not find this lattice. It caps the grade.",
+        anchor=_CONFIDENCE_GATE,
+    ),
+    "geometric_ambiguity": HelpEntry(
+        title="Another cell fits as well",
+        label="another cell fits as well",
+        description=(
+            "The candidate has an ambiguity partner, a different cell that indexes "
+            "the same lines, or the ambiguity walk never reached it. It refutes the "
+            "candidate."
+        ),
+        anchor=_CONFIDENCE_GATE,
+    ),
+    "fom_panel_disagrees": HelpEntry(
+        title="Figures of merit disagree",
+        label="figures of merit disagree",
+        description=(
+            "The figures of merit put different candidates first. It is written on "
+            "every candidate of the run, and it refutes."
+        ),
+        anchor=_CONFIDENCE_GATE,
+    ),
+    "fom_panel_reduced": HelpEntry(
+        title="Too few lines for the usual figures",
+        label="too few lines for the usual figures",
+        description=(
+            "The peak list is too short for M₂₀ and F_N, so the panel ranks without "
+            "them. It caps the grade."
+        ),
+        anchor=_CONFIDENCE_GATE,
+    ),
+    "not_validated": HelpEntry(
+        title="Not checked by a whole-pattern fit",
+        label="not checked by a whole-pattern fit",
+        description=(
+            "No whole-profile fit was run on this candidate: no pattern was "
+            "supplied, or the candidate was outside the checked set or the time "
+            "ran out first. It caps the grade, since an unasked question is not "
+            "evidence against the cell."
+        ),
+        anchor=_CONFIDENCE_GATE,
+    ),
+    "validation_failed": HelpEntry(
+        title="Whole-pattern check failed",
+        label="whole-pattern check failed",
+        description=(
+            "The whole-profile fit on this candidate failed or diverged. It refutes "
+            "the candidate."
+        ),
+        anchor=_CONFIDENCE_GATE,
+    ),
+    "predicted_but_absent": HelpEntry(
+        title="Predicts lines the data lack",
+        label="predicts lines the data lack",
+        description=(
+            "Among the first lines, this lattice predicts reflections that no "
+            "extinction could remove, where the pattern has nothing. It caps the "
+            "grade, since a correct cell's weak reflections can fall below "
+            "detection."
+        ),
+        anchor=_CONFIDENCE_GATE,
+    ),
+    "indexed_fraction_low": HelpEntry(
+        title="Explains too little intensity",
+        label="explains too little intensity",
+        description=(
+            "The share of the observed intensity this cell indexes is below the "
+            "gate's bar, or could not be measured and the share of lines is below "
+            "it, or neither share could be measured. It refutes the candidate."
+        ),
+        anchor=_CONFIDENCE_GATE,
+    ),
+    "indexed_lines_low": HelpEntry(
+        title="Explains too few lines",
+        label="explains too few lines",
+        description=(
+            "The cell indexes enough of the intensity but too few of the lines, as a "
+            "sub-cell missing a superstructure would. It caps the grade."
+        ),
+        anchor=_CONFIDENCE_GATE,
+    ),
+    "search_incomplete": HelpEntry(
+        title="Search stopped early",
+        label="search stopped early",
+        description=(
+            "The candidate's own crystal system was not searched to completion. It "
+            "caps the grade."
+        ),
+        anchor=_CONFIDENCE_GATE,
+    ),
+    "shift_allowance_assumed": HelpEntry(
+        title="Zero shift not measured",
+        label="zero shift not measured",
+        description=(
+            "The zero shift was not measured, so the matching window was widened by "
+            "an assumed allowance, and a cell found inside it may have absorbed the "
+            "shift. It caps the grade."
+        ),
+        anchor=_CONFIDENCE_GATE,
+    ),
+    "bravais_ambiguous": HelpEntry(
+        title="Lattice symmetry unclear",
+        label="lattice symmetry unclear",
+        description=(
+            "The lattice-symmetry methods disagree, or call the lattice ambiguous, or "
+            "could form no opinion. It caps the grade."
+        ),
+        anchor=_CONFIDENCE_GATE,
+    ),
+    "volume_too_small": HelpEntry(
+        title="Cell too small for one atom",
+        label="cell too small for one atom",
+        description=(
+            "The cell volume is below 15 Å³, the floor every search keeps unless the "
+            "caller lowers it. Check the wavelength, which scales every volume by its "
+            "cube, then the `min_volume` you declared. It caps the grade at medium."
+        ),
+        anchor=_CONFIDENCE_GATE,
+    ),
+    "volume_too_large": HelpEntry(
+        title="Predicts many more peaks than observed",
+        label="predicts many more peaks than observed",
+        description=(
+            "The cell volume is over 1.5 times Smith's (1977) estimate for its crystal "
+            "system, so the cell predicts many more lines than the pattern shows down "
+            "to the 20th observed line, or the last on a shorter list. The search "
+            "stops at the same bound, so check "
+            "any `max_volume` you declared, and whether weak lines are missing from the "
+            "peak list. It caps the grade at medium, since a true cell exceeds the bound when "
+            "fewer than about half its lines were picked."
+        ),
+        anchor=_CONFIDENCE_GATE,
+    ),
+    "supercell_refuted": HelpEntry(
+        title="A smaller cell explains it",
+        label="a smaller cell explains it",
+        description=(
+            "A supercell check on this candidate found that a smaller cell indexes "
+            "the same lines. It refutes the candidate."
+        ),
+        anchor=_CONFIDENCE_GATE,
+    ),
+}
+
+#: The words for each registered indexing engine (WP-2249), as the design
+#: prototype writes them: (title, label).  The description is the registry's
+#: own, projected by :func:`indexing_engine_help`, so it is written once.
+_ENGINE_WORDS: dict[str, tuple[str, str]] = {
+    "dichotomy": ("Dichotomy", "dichotomy"),
+    "svd": ("SVD", "SVD"),
+    "trial_error": ("Trial and error", "trial and error"),
+}
+
+
+def indexing_engine_help() -> dict[str, HelpEntry]:
+    """The registered indexing engines as help entries (WP-2249).
+
+    The description is :func:`~rietx.indexing.engines.engine_descriptions`
+    projected, as :func:`plan_help` projects ``PLAN_INFO``: capitalised and
+    closed with a full stop, and otherwise the registry's sentence.  The
+    title and the label are authored, since the registry carries only the
+    name.  ``tests/test_help.py`` holds :data:`_ENGINE_WORDS` equal to the
+    registry both ways.
+    """
+    from .indexing.engines import engine_descriptions
+
+    described = engine_descriptions()
+    # every registered engine gets an entry, so one added through the public
+    # ``register_engine`` at run time still reaches the corpus, under its name
+    return {
+        name: HelpEntry(
+            title=_ENGINE_WORDS.get(name, (name, name))[0],
+            label=_ENGINE_WORDS.get(name, (name, name))[1],
+            description=_sentence(described[name]),
+            anchor="reference/indexing.html#three-engines-and-why-the-default-is-all-of-them",
+        )
+        for name in sorted(described)
+    }
+
+
+def _sentence(fragment: str) -> str:
+    """A registry fragment as a sentence: first letter up, a full stop at the end."""
+    text = fragment.strip()
+    return text[:1].upper() + text[1:] + ("" if text.endswith(".") else ".")
+
+
 #: One entry per diagnostic code the package raises: what the code means and
 #: why it fires, written once per code and never once per finding (WP-1985).
 #: A :class:`~rietx.schemas.common.Diagnostic` carries the observation and the
@@ -1839,6 +2058,19 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "pattern."
         ),
     ),
+    "ATOM_LABELS_RENAMED": HelpEntry(
+        title="Repeated atom label renamed on reading",
+        description=(
+            "Each atom of a phase needs its own label, because restraints, rigid "
+            "bodies, a series and an edit find an atom by its label. The file "
+            "states one label for two or more atoms of a phase. GSAS-II, GSAS and "
+            "FullProf name an atom by its number, and TOPAS writes a mixed site as "
+            "two sites with one name, so their files may do this. A CIF may not, "
+            "but nothing else in it named the label. The first atom keeps the "
+            "label, the second takes the suffix _2 and the third _3. No position, "
+            "occupancy or displacement changes."
+        ),
+    ),
     "BACKGROUND_ABSORPTION": HelpEntry(
         title="The background can imitate a refined parameter",
         description=(
@@ -1858,6 +2090,18 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "peak-shape misfit leaks into those channels at every order. Check whether "
             "the background absorbs peak intensity, or switch to the penalised spline "
             "background."
+        ),
+    ),
+    "BACKGROUND_PEAK_WIDTH_UNAVAILABLE": HelpEntry(
+        title="The hump-width check did not run on this bank",
+        description=(
+            "A declared hump is checked against the narrowest real reflection at its "
+            "position, using the Caglioti width in degrees 2θ. A time-of-flight bank "
+            "states its resolution as σ(d) and γ(d), so the check did not run. The "
+            "constant-wavelength check calls a hump a peak, not a "
+            "background, when it is narrower than several times the instrument's width "
+            "at its position (`HUMP_MIN_WIDTH_MULT`, quoted in the suggestion). Compare "
+            "its width with the reflections near it yourself."
         ),
     ),
     "BACKGROUND_SMOOTHING_AT_FLEXIBLE_END": HelpEntry(
@@ -1972,6 +2216,22 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "a bracketed label that names the closest group type. The statement is "
             "complete. The leading symbol of the label generates a different group, so "
             "check the cell transform before you compare it with a published symbol."
+        ),
+    ),
+    "CHILD_VARY_RESET": HelpEntry(
+        title="A stated child's free rows come back held",
+        description=(
+            "`displacive_statement` derives some of the child's rows: the six cell "
+            "parameters when the cell is stated through the parent (`Phase.parent_cell`), "
+            "and the coordinates of every atom a distortion mode moves. A derived row is "
+            "not refined directly, so a `vary` flag the child carried on it (the GSAS and "
+            "GSAS-II importers set every refined cell parameter free) is reset. The "
+            "message names each reset row and what now refines it, only where something "
+            "does: `phases.*.cell.*` frees the parent's cell edges, a strain is freed only "
+            "by naming `phases.*.parent_cell.strain.*`, and the mode amplitudes move the "
+            "atoms. A row nothing carries, such as an angle or a coordinate the child's "
+            "group fixes, is named as fixed by the group. "
+            "`DisplaciveStatement.held` lists the same pairs."
         ),
     ),
     "CIF_ADP_SYMMETRY_PROJECTED": HelpEntry(
@@ -2310,7 +2570,7 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         title="Intensity found where the class forbids it",
         description=(
             "The pattern carries intensity, at positions this extinction class says must "
-            "be empty, that the class's own Le Bail fit cannot explain. If the intensity "
+            "be empty, that the class's own Pawley fit cannot explain. If the intensity "
             "is real, the class is wrong and its space groups are unsupported. A flagged "
             "position can also be an impurity line, a broad container hump or the result "
             "of a cell held slightly off. Check those before you drop the class."
@@ -2354,7 +2614,7 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
     "EXTINCTION_SCREEN_FAILED": HelpEntry(
         title="The extinction screen could not run",
         description=(
-            "The reference Le Bail fit that every extinction class is compared against "
+            "The reference Pawley fit that every extinction class is compared against "
             "failed, or the cell predicts no reflections in the measured range. No class "
             "was screened, so an empty ranking says nothing about the symmetry. Every "
             "class would fail the same way. Validate the cell first, then check the "
@@ -2368,9 +2628,10 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "signal, taken against its own background, unexplained. It has not modelled "
             "the allowed lines, so every refutation and ΔBIC below it may measure that "
             "misfit. The classes are ranked, but `best_or_none()` abstains. Any of these "
-            "can cause it, in no order: the cell (a few tenths of a per cent off at "
-            "synchrotron resolution is outside the basin a Le Bail fit can refine it "
-            "from; re-index it from a better start), a phase the reference does not "
+            "can cause it, in no order: the cell (at synchrotron resolution, about 1 % "
+            "off is outside the basin the cell-free Pawley fit can refine it from, and a "
+            "few tenths of a per cent with `refine_cell=False`; re-index it from a "
+            "better start), a phase the reference does not "
             "model, weak data (for a perfect fit the quantity is about √(N/(N+S)), N the "
             "channels and S the weighted net Bragg power, so it passes the bound whenever "
             "S < N; counting longer helps and re-indexing does not), the range, the "
@@ -2403,7 +2664,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         title="The extinction symbol is not settled",
         description=(
             "The data do not pick one extinction symbol. A second class may score within "
-            "the decisive margin, the leading class may have no absence that is testable "
+            "the decisive margin, max(10, 2·ln N + d) with N the points fitted and d the "
+            "tested positions where the two differ, the leading class may have no absence that is testable "
             "in this range, some classes may never have been fitted, or no class could "
             "be screened at all. Counting longer at the positions where the leading "
             "classes disagree, or widening the range, helps with the first two. Rwp is "
@@ -2442,7 +2704,7 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "parameter being right. Where the data do not move their difference at "
             "all, neither has an esd. Fix one at an independently known value and refine "
             "the other, or free them in separate stages. A wider range or a second "
-            "histogram can separate them."
+            "pattern can separate them."
         ),
     ),
     "FLAT_DIRECTION_OMITTED": HelpEntry(
@@ -2481,15 +2743,34 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "multiplicity the returned coordinates would change."
         ),
     ),
+    "FULLPROF_BINDING_LIMIT_NOT_APPLIED": HelpEntry(
+        title="A FullProf limit the file's answer rests on was not applied",
+        description=(
+            "The FullProf file holds a hard limit on a refined parameter, and the "
+            "file's own value sits on that limit or past it. FullProf holds a limited "
+            "parameter inside its interval during least squares. A value on the limit "
+            "is a refinement that ended against it. A value past the limit is one "
+            "FullProf, rerun on this file, would hold at the limit. The reader could "
+            "not carry the limit "
+            "over, and the message says why: the value builds no parameter in "
+            "FullProf's units, or the limit reaches a value where the model is "
+            "undefined. The built parameter is free to leave the limit, so the two fits "
+            "can differ by it. Hold the parameter inside the limit, or compare the two "
+            "fits knowing they differ there."
+        ),
+    ),
     "FULLPROF_LIMITS_NOT_APPLIED": HelpEntry(
-        title="A FullProf file's parameter limits were not applied",
+        title="A FullProf parameter limit was not applied",
         description=(
             "The FullProf file holds hard limits on some refined parameters, one line "
-            "each after the phases, counted by its `Nre` flag. A limit names a FullProf "
-            "parameter number, which can drive several values at once. The reader keeps "
-            "every limit on the model it read and sets no bound from it, so the built "
-            "structure's parameters are free to leave those intervals. Set a "
-            "parameter's min and max where it should stay inside its limit."
+            "each after the phases, counted by its `Nre` flag. The reader sets a limit "
+            "as the built parameter's min and max where FullProf's own rule maps it "
+            "onto one: a cell length or angle, a Biso or the March coefficient r. "
+            "This limit did not map, and the message says why. A scale or an "
+            "occupancy is never in FullProf's units, a coordinate refines through its "
+            "site's free directions, and no instrument or background is built from the "
+            "file. The file's value is inside the limit. Set the parameter's min and "
+            "max yourself where it should stay inside the limit."
         ),
     ),
     "FULLPROF_MAGNETIC_PHASE_OMITTED": HelpEntry(
@@ -2947,6 +3228,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "A time-of-flight bank can hold several peak-shape sets. Only the default "
             "set is read, so any other set is skipped. A bank with no set at all comes "
             "back with every profile coefficient at zero, and a fit refuses it by name. "
+            "So does a bank whose default set is a peak shape this package does not "
+            "compute. "
             "Enter the profile yourself, or read it from another file for the same bank."
         ),
     ),
@@ -2957,6 +3240,26 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "names the coefficients but never says that the record holds them in that "
             "order, so the order is an assumption. One cutoff value is read and not "
             "used. Check the values against a known profile before you refine from them."
+        ),
+    ),
+    "GSAS_IPARM_SET_NUMBER_ASSUMED": HelpEntry(
+        title="A peak-shape set without its number was read as set 1",
+        description=(
+            "The file wrote a bank's peak-shape set without the set number that the "
+            "GSAS manual puts in column 11. Instrument files written at ISIS do this. "
+            "The bank holds no other set, so the set can only be set 1, the default, "
+            "and it was read as set 1. Nothing to do. Where a bank also holds a "
+            "numbered set, the unnumbered one is skipped instead."
+        ),
+    ),
+    "GSAS_IPARM_TRAILING_ZEROS_READ": HelpEntry(
+        title="A number ran past its columns into trailing zeros",
+        description=(
+            "The reader takes each value from the columns the GSAS manual gives it. "
+            "Here the last value on a record ran past its columns, into columns that "
+            "belong to no field, and the extra characters are zeros. The number in "
+            "the value's own columns and the whole number are the same, so the value "
+            "was read. Nothing to do. Any other overrun is still refused."
         ),
     ),
     "GSAS_PRM_FIELD_DROPPED": HelpEntry(
@@ -3022,7 +3325,7 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         description=(
             "A declared wavelength harmonic refined to a measurable fraction of the "
             "fundamental. The value describes this beam on this monochromator in this "
-            "measurement. Do not carry it to another histogram or instrument. A large "
+            "measurement. Do not carry it to another pattern or instrument. A large "
             "fraction means the harmonic is absorbing intensity the model puts "
             "elsewhere, such as an unindexed impurity or a stiff background. Check the "
             "tick marks against the unfitted peaks."
@@ -3056,6 +3359,17 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "readable. This entry counts the weaker pairs left out. The fit used all of "
             "them. The identifiability record on the result holds the full correlation "
             "matrix."
+        ),
+    ),
+    "HISTORY_ATOM_REFERENCES_KEPT": HelpEntry(
+        title="Stored structure breaks an atom-naming rule",
+        description=(
+            "A new structure must give each atom of a phase its own label, and "
+            "each restraint must name an atom the phase has. A history written "
+            "by an earlier release can hold a structure that breaks one of these "
+            "rules. Loading reads it as stored, and a fit from it runs as it "
+            "always ran. The next edit refuses the structure until the label or "
+            "the restraint is put right."
         ),
     ),
     "HISTORY_CELL_TIE_CORRECTED": HelpEntry(
@@ -3370,14 +3684,31 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "absorption edge, fails every candidate alike. Check those first."
         ),
     ),
-    "INDEX_VOLUME_UNPHYSICAL": HelpEntry(
-        title="Cell volume outside what the data support",
+    "INDEX_VOLUME_TOO_LARGE": HelpEntry(
+        title="The cell predicts many more peaks than observed",
         description=(
-            "The cell volume is either below the exclusion volume of a single atom, or "
-            "well above the envelope that the number of observed lines can support. The "
-            "first is an artefact of the search and describes no lattice. The second is "
-            "a cell larger than the lines can justify. Narrow the maximum volume, or "
+            "The cell volume is over 1.5 times Smith's (1977) estimate for the lines "
+            "observed. A cell that large predicts many more lines than the pattern "
+            "shows down to its 20th line (its last on a shorter list). The grade is "
+            "capped at medium, since a true cell exceeds the bound when fewer than "
+            "about half its lines were picked. The search "
+            "stops at the same bound, so a cell this large is reported only under a "
+            "declared `max_volume` above it. Check the peak list for missed weak lines "
+            "first, since each one raises the estimate. Otherwise narrow `max_volume` "
+            "to the envelope `assess_peak_list` supplied, which drops the cell, or "
             "measure more lines."
+        ),
+    ),
+    "INDEX_VOLUME_TOO_SMALL": HelpEntry(
+        title="The cell is too small for one atom",
+        description=(
+            "The cell volume is below 15 Å³, so the grade is capped at medium. The "
+            "search keeps that floor unless the caller lowers `min_volume`. A wrong "
+            "wavelength scales every volume by its cube, so check it first. The cell "
+            "may be a fraction of the true one, which a larger candidate indexing the "
+            "same lines, or `formula_units` under a declared formula, shows. A real "
+            "cell can be this small too: the primitive cell of copper or iron holds "
+            "one atom in about 11.8 Å³, and a high-pressure phase can be this small."
         ),
     ),
     "INDEX_WEAK_LINE_RETRY": HelpEntry(
@@ -3471,8 +3802,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
     "LEBAIL_CYCLES_AT_CAP": HelpEntry(
         title="A Le Bail partition hit its cap",
         description=(
-            "The partition repeats until the intensities stop moving, under the cap "
-            "`lebail_cycles`. A partition in the last stage reached the cap first, so "
+            "The partition solves for the intensities until they stop moving, under "
+            "the cap `lebail_cycles`. A partition in the last stage reached the cap first, so "
             "the intensities and any width that depends on them are not settled. "
             "Raise `lebail_cycles` on the stage."
         ),
@@ -3709,6 +4040,19 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "`phases.*.parent_cell.strain.*` in a stage's `turn_on`."
         ),
     ),
+    "PATTERN_COLUMNS_IGNORED": HelpEntry(
+        title="Columns past the third were not read",
+        description=(
+            "The two- and three-column text reader found more than three numbers on "
+            "each data row. It read the first three as x, y and the esd of y, and did "
+            "not read the rest. The file does not say what its third column holds. "
+            "Where it is an esd the read is right, as in the ILL D1B spreadsheet "
+            "export. Where it is something else, such as a weight (1/y) or a second "
+            "pattern, every point is weighted wrongly and no esd from the fit can be "
+            "quoted. Check the third column, and re-export two columns (x, y) or three "
+            "(x, y, σ) if it is not the esd."
+        ),
+    ),
     "PATTERN_DEAD_CHANNELS": HelpEntry(
         title="A run of channels measured nothing",
         description=(
@@ -3728,6 +4072,20 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "file. A repeat with a different intensity stops the read instead."
         ),
     ),
+    "PATTERN_INTENSITY_BASIS_UNKNOWN": HelpEntry(
+        title="A flight-time file did not say what a channel holds",
+        description=(
+            "This is a time-of-flight bank, and nothing in the file says whether a "
+            "channel holds the counts it recorded or those counts already divided by "
+            "the channel width. The two differ by the width W(T), which grows with the "
+            "flight time on most banks. That is a slope across the bank, not a scale, "
+            "and a displacement parameter pays for it if it is wrong. Set "
+            "`pattern.intensity_basis` by hand from how the bank was reduced: "
+            "'counts' if the export multiplied by the bin width, 'density' if a "
+            "channel holds counts per µs. Until you do, a fit of the bank is "
+            "refused with a `ValueError` that names the argument."
+        ),
+    ),
     "PATTERN_INTENSITY_NET": HelpEntry(
         title="The intensities are the file's net column",
         description=(
@@ -3736,6 +4094,21 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "after background subtraction. The numbers are used as the file states them. "
             "Whether a background still needs refining is your call, and the next "
             "diagnostic says when the column contradicts its label."
+        ),
+    ),
+    "PATTERN_INTENSITY_NOT_COUNTS": HelpEntry(
+        title="Intensities no count can take, weighted as counts",
+        description=(
+            "The pattern carries no usable esds, so each point is weighted by the Poisson σ = "
+            "√max(y, 1), which holds for raw counts. Some intensities lie between 0 and "
+            "1, or below 0, and no count does, so the column is not raw counts. The "
+            "fallback gives each such point σ = 1. On a pattern scaled below one count "
+            "that is every point, and the fit is unweighted. A column proportional to "
+            "counts and never below 1 is weighted correctly up to one factor, which "
+            "moves χ² but no parameter or esd, so it is not reported. The message "
+            "counts the points, how many are below 0, and gives their 2θ; the code's "
+            "value is the count. If the intensities were scaled or had a background "
+            "subtracted, supply esds carried from the raw counts."
         ),
     ),
     "PATTERN_INTENSITY_SCALED": HelpEntry(
@@ -3920,13 +4293,15 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         description=(
             "Several reflections overlap so strongly that the data fix their summed "
             "intensity but not how it divides among them. At least one individual "
-            "intensity has a large relative esd. The split shown comes from a "
-            "restraint towards equal F². Use the summed intensity of the group as the "
+            "intensity has a large relative esd, or none. No restraint sets the split "
+            "by default, so the split shown is wherever the fit stopped. Use the "
+            "summed intensity of the group as the "
             "datum. Individual values from the group are not measurements. Reflections "
             "whose d-spacings agree in every cell of the space group are refined as one "
             "intensity instead, and their sums are in ReflectionState.merged_groups. A "
             "phase with a Stephens strain block, a peak equation, satellites or a "
-            "magnetic component keeps them apart, so they can reach this code there."
+            "magnetic component keeps them apart, so they can reach this code there. "
+            "Reflections of two phases at one position are reported too."
         ),
     ),
     "PEAK_POSITION_AT_BOUND": HelpEntry(
@@ -4102,7 +4477,7 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "and a strain-like one, such as a tan θ term, does not. The package "
             "converts its own size terms, but cannot tell which kind an equation "
             "holds. For a wavelength-dependent term, give each pattern its own "
-            "coefficient with SharingMap(per_histogram=[...]) and refit. Or write the "
+            "coefficient with Declaration(per_pattern=[...]) and refit. Or write the "
             "λ into the expression, as y*wavelength/cos(theta), and keep y shared. This "
             "warning skips an equation that reads wavelength. It then also skips a "
             "size term written in degrees in that equation, as + x/cos(theta)."
@@ -4705,8 +5080,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         description=(
             "A size-broadening coefficient scales with wavelength. A joint fit over "
             "several wavelengths therefore shares the crystallite size and gives each "
-            "histogram its own coefficient. The shared value is the coefficient at the "
-            "first histogram's wavelength. Nothing is wrong. Read the crystallite size, "
+            "pattern its own coefficient. The shared value is the coefficient at the "
+            "first pattern's wavelength. Nothing is wrong. Read the crystallite size, "
             "which is one number for the specimen, instead of the raw coefficient."
         ),
     ),
@@ -4755,14 +5130,25 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "tabulated ion of the same element with a nearby charge."
         ),
     ),
-    "STAGE_FREED_NOTHING": HelpEntry(
-        title="A stage freed nothing in one histogram",
+    "SPECIMEN_ABSORPTION_TOF": HelpEntry(
+        title="Absorption was applied along the bank",
         description=(
-            "A refinement stage freed parameters in other histograms of a joint fit and "
-            "none in this one. The stage's parameter patterns matched only the other "
-            "histograms, so this histogram kept its starting values for that stage. "
+            "Specimen absorption was applied to each reflection at its own wavelength, "
+            "and the message quotes the range of µR across the fitted window. µ follows "
+            "the wavelength on a neutron bank, so one number cannot describe it. It was "
+            "computed from the refined composition and the declared capillary radius, "
+            "and it is not a refinable parameter in this build. Without a capillary "
+            "radius no correction runs, and this line does not appear."
+        ),
+    ),
+    "STAGE_FREED_NOTHING": HelpEntry(
+        title="A stage freed nothing in one pattern",
+        description=(
+            "A refinement stage freed parameters in other patterns of a joint fit and "
+            "none in this one. The stage's parameter globs matched only the other "
+            "patterns, so this pattern kept its starting values for that stage. "
             "Nothing is wrong if it has no such component. Otherwise its parameters go "
-            "by other names, so widen the patterns or scope the stage to one histogram."
+            "by other names, so widen the globs or scope the stage to one pattern."
         ),
     ),
     "STAGE_FREES_MAGNETIC_WIDTH_WITH_MOMENT": HelpEntry(
@@ -4859,6 +5245,34 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "loss as StageResult.window_refit_loss, and this does not fire."
         ),
     ),
+    "STEPHENS_ESD_FACE_DEPENDENT": HelpEntry(
+        title="An anisotropic strain esd rests partly on a convention",
+        description=(
+            "At the answer some reflection's strain variance sits at or near zero, on "
+            "the edge of the allowed set. Its width grows as the variance's square "
+            "root, which has no slope there, so the fit reads the variance at a small "
+            "floor to take the derivative. The named esd moved by more than 5 % when "
+            "that floor was lowered tenfold, and the finding's value is the ratio. "
+            "The floor sets less than half its variance, so the number is kept, and "
+            "that part of it is the floor's convention: at a ratio of 0.9, about a "
+            "fifth of its variance."
+        ),
+        anchor="theory/microstructure.html#the-positivity-cone-the-seed-and-the-guard",
+    ),
+    "STEPHENS_ESD_UNAVAILABLE": HelpEntry(
+        title="An anisotropic strain coefficient has no esd",
+        description=(
+            "At the answer some reflection's strain variance sits at zero, on the "
+            "edge of the allowed set. Its width grows as the variance's square root, "
+            "which has no slope there, so the fit reads the variance at a small floor "
+            "to take the derivative. When the floor was lowered tenfold, the named "
+            "coefficient's esd fell below 0.74 of itself, so the floor set more "
+            "than half its variance. Such an esd is mostly the floor's number, not "
+            "the data's, and the result leaves it out, with the coefficients that "
+            "follow it. Quote those values without an esd."
+        ),
+        anchor="theory/microstructure.html#the-positivity-cone-the-seed-and-the-guard",
+    ),
     "STEPHENS_STRAIN_NOT_POSITIVE": HelpEntry(
         title="Anisotropic strain coefficients are unphysical",
         description=(
@@ -4895,6 +5309,19 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "evidence that the specimen is textured. Lower the order, or hold the "
             "highest terms. The default solver keeps the density positive at the "
             "reflections."
+        ),
+    ),
+    "TOF_CHANNEL_WIDTH_APPLIED": HelpEntry(
+        title="The channel width was in the model",
+        description=(
+            "The pattern declares that its channels hold counts, so the calculated "
+            "Bragg sum was multiplied by each channel's width, measured from the "
+            "pattern's own flight times. The message quotes the width at both ends of "
+            "the window, or the one width when every channel has it. If the export had "
+            "already divided by the bin width, declare `'density'` instead. Where the "
+            "widths vary across the window, applying them twice biases the displacement "
+            "parameters the other way. Where every channel has the same width, it is a "
+            "scale, and applying it twice moves only the phase scale."
         ),
     ),
     "TOPAS_BLOCK_SKIPPED": HelpEntry(
@@ -5058,6 +5485,19 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "Respell the site in TOPAS if you want to refine the ion."
         ),
     ),
+    "TOPAS_TOF_FLAG_HELD": HelpEntry(
+        title="A refined coefficient of the TOPAS bank arrives held",
+        description=(
+            "The file refines a time-of-flight width or calibration term through a "
+            "macro's arguments or an expression, such as the width in `TOF_PV`. The "
+            "bank's coefficient is derived from those arguments, so no one declaration "
+            "carries its refine flag, and it is built held at the file's value. The "
+            "built model then has one free parameter fewer per name the file refines. "
+            "Freeing the named coefficients is not the file's refinement either: where "
+            "one name feeds several coefficients, it frees a larger space than the "
+            "file's. Compare a fit with the file's with that in mind."
+        ),
+    ),
     "VARIABLE_NOT_FREED": HelpEntry(
         title="A variable was never refined",
         description=(
@@ -5207,7 +5647,7 @@ STAGE_FIELD_HELP: dict[str, HelpEntry] = {
         ),
         default="100",
         typical="20-100",
-        anchor="theory/estimation.html#convergence",
+        anchor="theory/convergence.html#the-criterion",
     ),
     "ftol": HelpEntry(
         title="Stage stopping tolerance",
@@ -5215,22 +5655,25 @@ STAGE_FIELD_HELP: dict[str, HelpEntry] = {
             "This stage's own relative tolerance on the decrease in cost. It overrides "
             "the plan's schedule. Empty takes the value from the plan: every declared "
             "stage but the last stops at the plan's `intermediate_ftol`, and the last "
-            "declared stage and the closing stage stop at the solver's 1e-9. The history records the tolerance a stage ran at and "
+            "declared stage and the closing stage stop at the solver's 1e-9 or, "
+            "sooner, on the plan's `shift_over_esd_tol`. A stage that declares its "
+            "own value stops on it alone. The history records the tolerance a stage ran at and "
             "not the one it declared, so a cherry-pick replays what happened."
         ),
         default="null",
         typical="leave empty unless reproducing a specific run",
-        anchor="theory/estimation.html#convergence",
+        anchor="theory/convergence.html#the-criterion",
     ),
     "lebail_cycles": HelpEntry(
         title="Le Bail cycles",
         description=(
             "The most cycles of intensity partitioning that run before and after each "
-            "solve in `lebail` mode. The partition stops earlier once a cycle meets "
-            "`lebail_tol`, and at 0 it runs exactly this many. In `pawley` mode the "
-            "partition seeds the intensities on a stage that carries none in, in at "
-            "most three cycles, and the solve then refines them. The setting is "
-            "ignored in `rietveld` mode, where the intensities come from the structure."
+            "solve in `lebail` mode. A Newton iteration of the partition counts as one "
+            "cycle. The partition stops earlier once it meets `lebail_tol`, and at a "
+            "tolerance of 0 it runs exactly this many plain cycles. The setting is "
+            "ignored in `pawley` mode, where the solve refines every intensity from a "
+            "flat start, and in `rietveld` mode, where the intensities come from the "
+            "structure."
         ),
         default="25000",
         typical="leave as it is; set 3 with a tolerance of 0 for the fixed count of "
@@ -5240,9 +5683,13 @@ STAGE_FIELD_HELP: dict[str, HelpEntry] = {
     "lebail_tol": HelpEntry(
         title="Le Bail stop",
         description=(
-            "The share of the Bragg counts a partition cycle may still move and end "
-            "the partition. Each reflection counts by the area it lays on the pattern. "
-            "0 switches the test off, so the partition runs exactly `lebail_cycles`."
+            "The share of the Bragg counts a Newton step of the partition may still "
+            "move and end the partition. Each reflection counts by the area it lays on "
+            "the pattern. Newton converges quadratically, so the intensities are then "
+            "at their fixed point to about the square of this share. Plain cycles start "
+            "the partition until one moves 1e-3, so a share of 1e-3 or more stops it "
+            "on a plain cycle, short of the fixed point. 0 switches the solve off, so "
+            "the partition runs exactly `lebail_cycles` plain cycles."
         ),
         default="1e-7",
         typical="leave as it is",
@@ -5300,11 +5747,26 @@ STAGE_FIELD_HELP: dict[str, HelpEntry] = {
             "wavelength) and half a point step, at most 0.3° in all. A stage whose peaks "
             "then move past those windows solves once more on fresh ones, and a declared "
             "value never does. A fit whose starting model may sit far from the data "
-            "declares it, such as the whole-pattern validation that an indexing "
+            "declares it, such as the Pawley validation that an indexing "
             "candidate goes through."
         ),
         unit="deg 2θ", default="null",
         typical="leave empty outside indexing validation",
+    ),
+    "lorentz_window_tol": HelpEntry(
+        title="Lorentzian window tolerance",
+        description=(
+            "Time-of-flight only. The fraction of each peak's Lorentzian "
+            "component, per side, this stage's frozen windows may leave "
+            "outside, overriding the plan's schedule. Empty takes it from the "
+            "plan, which runs every declared stage but the last at "
+            "`intermediate_lorentz_window_tol`, and the last and the closing "
+            "stage at 1e-4. The exponential wings and the Gaussian part are "
+            "never loosened, and a Gaussian-branch bank or a 2θ pattern "
+            "ignores it."
+        ),
+        default="null",
+        typical="leave empty; 1e-4 to force a stage to the answer tolerance",
     ),
 }
 
@@ -5581,9 +6043,11 @@ SEARCH_FIELD_HELP: dict[str, HelpEntry] = {
         title="Time per engine and system",
         description=(
             "Wall-clock time for one engine on one crystal system. It does not bound "
-            "the whole run. An engine that this limit stops reports that system as "
-            "incomplete. A negative result from an incomplete search is no evidence "
-            "against a cell."
+            "the whole run. Under a whole-run limit, no engine gets more than an "
+            "equal share of the search's time on one system, whatever this value. "
+            "An engine that this limit stops reports that system as incomplete. A "
+            "negative result from an incomplete search is no evidence against a "
+            "cell."
         ),
         unit="s",
         default="30.0",
@@ -5755,26 +6219,26 @@ SEARCH_FIELD_HELP: dict[str, HelpEntry] = {
         anchor="reference/indexing.html#three-engines-and-why-the-default-is-all-of-them",
     ),
     "validate_candidates": HelpEntry(
-        title="Whole-profile validation",
+        title="Pawley validation",
         description=(
-            "Whole-profile validation of the top candidates. Turning it off caps every "
+            "Pawley validation of the top candidates. Turning it off caps every "
             "candidate at medium confidence, because the figure-of-merit panel cannot "
             "see a reflection predicted where the pattern has no intensity. Turn it off "
             "only to save time on a first look."
         ),
         default="true",
         typical="on",
-        anchor="reference/indexing.html#the-whole-profile-test",
+        anchor="reference/indexing.html#the-pawley-validation",
     ),
     "check_top": HelpEntry(
         title="Candidates checked in depth",
         description=(
             "How many candidates get the per-candidate checks: the ambiguity search and "
-            "the whole-pattern validation fit. Empty takes the package default plus "
+            "the Pawley validation fit. Empty takes the package default plus "
             "every candidate that the confidence gate could promote."
         ),
         typical="empty",
-        anchor="reference/indexing.html#the-whole-profile-test",
+        anchor="reference/indexing.html#the-pawley-validation",
     ),
     "formula": HelpEntry(
         title="Specimen formula",
@@ -5834,7 +6298,7 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "no claim that the fit is good, since a model that matches nothing can "
             "converge. Quality is in `diagnostics`, and `usable` reads both."
         ),
-        anchor="theory/estimation.html#convergence",
+        anchor="theory/convergence.html#the-criterion",
     ),
     "RefinementResult.mode": HelpEntry(
         title="Intensity mode",
@@ -5906,14 +6370,25 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
         description=(
             "The 2θ of every channel the fit used, in order. A channel outside the fit "
             "range or inside an excluded region is absent, so this can be shorter than "
-            "the pattern file."
+            "the pattern file. `None` on a time-of-flight fit, whose channels are in "
+            "`tof`."
         ),
         unit="deg 2θ",
+    ),
+    "RefinementResult.tof": HelpEntry(
+        title="Fitted channels, in flight time",
+        description=(
+            "The flight time of every channel a time-of-flight fit used, in order. It "
+            "takes the place of `two_theta`, which is `None` on such a fit, and "
+            "`axis` says which of the two is set. A channel outside the fit range or "
+            "inside an excluded region is absent."
+        ),
+        unit="µs",
     ),
     "RefinementResult.y_obs": HelpEntry(
         title="Observed intensity",
         description=(
-            "The observed intensity at each channel of `two_theta`, in the pattern's "
+            "The observed intensity at each fitted channel, in the pattern's "
             "own intensity units. It is what the residual was computed against."
         ),
     ),
@@ -6150,15 +6625,15 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "many points inside the fitted range left the fit because their esd was "
             "zero or negative (`n_nonpositive_excluded`). The first two add up to the "
             "fit's point count. `None` means nothing counted: a joint fit, which "
-            "counts per histogram, or a result recorded before the field existed."
+            "counts per pattern, or a result recorded before the field existed."
         ),
     ),
-    "RefinementResult.histograms": HelpEntry(
-        title="Per-histogram results",
+    "RefinementResult.patterns": HelpEntry(
+        title="Per-pattern results",
         description=(
-            "One slice per pattern of a multi-histogram joint fit, each with its own "
+            "One slice per pattern of a joint fit, each with its own "
             "curves, statistics and diagnostics, while `statistics` is then the pooled "
-            "figure. Empty for an ordinary fit. `RefinementResult.for_histogram` gives "
+            "figure. Empty for an ordinary fit. `RefinementResult.for_pattern` gives "
             "one slice in a single fit's shape."
         ),
     ),
@@ -6177,15 +6652,15 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "`diverged`. Earlier stages of a plan stop at a looser tolerance on "
             "purpose (`ftol`), so the last stage's exit is the one about the answer."
         ),
-        anchor="theory/estimation.html#convergence",
+        anchor="theory/convergence.html#the-criterion",
     ),
     "StageResult.lebail_cycles_run": HelpEntry(
         title="Le Bail cycles run",
         description=(
             "The cycles each partition of the stage ran, in order: before the solve, "
-            "then after it. A Pawley seed is the one entry. A stage whose solve "
+            "then after it. A Newton iteration counts as one cycle. A stage whose solve "
             "stopped has only the partition before it. It is empty where none ran: a "
-            "Rietveld stage, or a Pawley stage that carried its intensities in."
+            "Rietveld or a Pawley stage."
         ),
     ),
     "StageResult.lebail_settled": HelpEntry(
@@ -6236,7 +6711,19 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "closing stage take; an earlier stage takes the plan's `intermediate_ftol` "
             "unless it declares its own."
         ),
-        anchor="theory/estimation.html#convergence",
+        anchor="theory/convergence.html#the-criterion",
+    ),
+    "StageResult.shift_over_esd_tol": HelpEntry(
+        title="Shift test the stage stopped on",
+        description=(
+            "The fraction of its esd that every free parameter's undamped shift had to "
+            "fall under for this stage to stop. A plan's last declared stage and its "
+            "closing stage take the plan's `shift_over_esd_tol`, 0.1 by default, the "
+            "convergence test of McCusker et al. (1999). `None` means the stage stopped "
+            "on its `ftol` alone: an earlier stage, a stage declaring its own `ftol`, "
+            "or a plan that sets the field to `None`."
+        ),
+        anchor="theory/convergence.html#the-stop-on-the-last-stage",
     ),
     "StageResult.window_area_tol": HelpEntry(
         title="Profile window fraction",
@@ -6245,7 +6732,20 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "`None` means `model.forward.WINDOW_AREA_TOL`, which every declared stage "
             "takes, and the closing stage runs at the plan's `closing_window_tol`. "
             "`model.forward.recorded_window_tol` turns this into what `compile_model` "
-            "needs to reproduce the result's curves."
+            "needs to reproduce the result's curves. A time-of-flight bank's stages "
+            "all record `None`: its windows are sized by `lorentz_window_tol`."
+        ),
+    ),
+    "StageResult.lorentz_window_tol": HelpEntry(
+        title="Lorentzian window tolerance",
+        description=(
+            "Time-of-flight only. The fraction of each peak's Lorentzian component, "
+            "per side, this stage's windows were sized to leave outside, read off "
+            "the model it ran on: the stage's own `lorentz_window_tol` where it "
+            "declares one, otherwise the plan's `intermediate_lorentz_window_tol` on "
+            "an intermediate stage and 1e-4 on the last declared stage and the "
+            "closing stage. `None` where no Lorentzian window was sized, on a 2θ pattern or "
+            "a Gaussian-branch bank."
         ),
     ),
     "StageResult.window_loss": HelpEntry(
@@ -6261,7 +6761,7 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "fraction, the stage solved once more on fresh windows, and this is the "
             "second solve's (`window_refit_loss` holds the first). Magnetic windows and "
             "extra peaks are not measured. `None` means nobody looked. A joint fit "
-            "records its worst histogram."
+            "records its worst pattern."
         ),
     ),
     "StageResult.window_refit_loss": HelpEntry(
@@ -6271,9 +6771,26 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "first answer, where that passed the stage's window fraction. The stage then "
             "solved once more from that answer on windows sized there, and "
             "`window_loss` is the second solve's. A start with the cell 0.3 % off can "
-            "move peaks past their windows this way. `None` means the stage solved once, "
-            "and a stage with a declared `window_slack_deg` or a joint-fit stage always "
-            "does."
+            "move peaks past their windows this way. `None` means no window re-solve ran: "
+            "the stage solved once, or once more only because its Pawley groups changed "
+            "(`pawley_regrouped`). A stage with a declared `window_slack_deg` or a "
+            "joint-fit stage never re-solves for its windows."
+        ),
+    ),
+    "StageResult.pawley_regrouped": HelpEntry(
+        title="Pawley groups before a re-solve",
+        description=(
+            "How many of this stage's Pawley intensities changed overlap group, or "
+            "moved onto or off the data, during its first solve. Each intensity is one "
+            "reflection, or one set of reflections the lattice forces to coincide. The "
+            "equal-split restraint groups reflections by the peaks where the stage "
+            "starts, so a stage that moves or reshapes the peaks can end under groups "
+            "for peaks it no longer draws. The stage then solved once more from that "
+            "answer on groups built there. Its iterations are then both solves', and "
+            "its cost, Rwp and `window_loss` the second solve's. One re-solve serves "
+            "this and `window_refit_loss` together, and both can be set. `None` means "
+            "no regroup re-solve ran: another mode, nothing changed group, a stage "
+            "a later one follows (the next stage regroups), or a joint-fit stage."
         ),
     ),
     "StageResult.rwp": HelpEntry(
@@ -6281,7 +6798,7 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
         description=(
             "The stage's Rwp at the values it ended on, measured on the stage's own "
             "frozen windows. It is the number the `stage_end` event carries. A joint "
-            "fit pools it over its histograms. The last stage's differs from "
+            "fit pools it over its patterns. The last stage's differs from "
             "`statistics.rwp`, which is measured on a compile at the answer. Stages "
             "that fit different ranges or modes cannot be compared by it. `None` "
             "means a result stored before the field."
@@ -6295,15 +6812,17 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "`exhausted_fp64` when it met its own convergence test. It writes "
             "`slow_descent` when the cost was still falling, but so slowly that "
             "another 300 evaluations would have moved the parameters by less than "
-            "one esd. Both have `status` `converged`, and `STAGE_SLOW_DESCENT` names "
-            "a stage stopped the second way. It writes `max_nfev`, with `status` "
+            "one esd. It writes `shift_over_esd` when no free parameter's undamped "
+            "shift reached the stage's `shift_over_esd_tol` of its esd. All three "
+            "have `status` `converged`, and `STAGE_SLOW_DESCENT` names "
+            "a stage stopped the slow way. It writes `max_nfev`, with `status` "
             "`max_iter`, when the budget ran out. `solver=\"trf\"` writes "
             "scipy's `ftol`, `xtol`, `gtol`, `ftol+xtol` and `max_nfev`. A model "
             "that stopped being finite writes `non_finite_residual` or "
             "`non_finite_jacobian`, with `status` `diverged`. `None` means "
             "a result stored before the field, or a stage with nothing free."
         ),
-        anchor="theory/estimation.html#convergence",
+        anchor="theory/convergence.html#the-criterion",
     ),
     "StageResult.n_constraint_truncations": HelpEntry(
         title="Steps held on a constraint",
@@ -6421,12 +6940,12 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "checked; `None` means nobody looked. It feeds `STAGE_PATH_UNKNOWN`."
         ),
     ),
-    "StageResult.unreached_histograms": HelpEntry(
-        title="Histograms a stage missed",
+    "StageResult.unreached_patterns": HelpEntry(
+        title="Patterns a stage missed",
         description=(
-            "Joint fits only: for each histogram, by index, the patterns of this stage "
-            "that matched rows on another histogram and none on this one. A "
-            "single-histogram fit writes an empty mapping; `None` means nobody looked. "
+            "Joint fits only: for each pattern, by index, the globs of this stage "
+            "that matched rows on another pattern and none on this one. A "
+            "single-pattern fit writes an empty mapping; `None` means nobody looked. "
             "It feeds `STAGE_FREED_NOTHING`."
         ),
     ),
@@ -6744,8 +7263,11 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "model, and only the sample history can say which; rietx enforces no "
             "threshold on it. A symmetry-mode refinement across the step is what "
             "separates a transition from the rest. `fit(verify_steps=k)` refits the "
-            "two patterns of the k largest cold and independently and records "
-            "`cold_ratio`: near 1 the step is in the data, near 0 the chain made it. "
+            "two patterns of the k pairs with the largest steps cold and "
+            "independently and records `cold_ratio` on each of their rows: "
+            "near 1 the step is in the data, near 0 the chain made it. A ratio on a "
+            "row only a fraction of an esd in size divides noise by noise, so read "
+            "it beside `size_esd`. "
             "Steps into or out of a rejected pattern are left out; `None` means a "
             "document written before the field."
         ),
@@ -6764,6 +7286,25 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "order. A parameter near zero with an esd near zero can show thousands of "
             "esds with no physical size, so read the two values too. `None` when the "
             "comparison did not run, or in a document written before the field."
+        ),
+    ),
+    "SeriesResult.direction_costs": HelpEntry(
+        title="Costs of the two directions",
+        description=(
+            "Under `direction=\"both\"`, one row per pattern both chains fitted: each "
+            "chain's weighted sum of squares `S_y` = Σw·Δ², the data term the fit "
+            "minimised (χ² units, not Rwp, which goes as its square root), which chain "
+            "is lower, the gap (forward minus backward, so negative means the forward "
+            "fit is lower) and the gap over the lower `S_y`, with each chain's number of "
+            "free parameters and kept attempt. Largest relative gap first. rietx sets "
+            "no threshold on it and picks neither chain. At one pattern with the same "
+            "number of free parameters, the lower `S_y` is the better fit to that "
+            "pattern, so quote that chain's values there. A lower `S_y` with more free "
+            "parameters is not a better fit. Two chains that agree in cost can share "
+            "one wrong answer, which no comparison of the two can see. With a "
+            "measured background each fit's σ is its own, so the two costs can weight "
+            "the residual differently. `None` when the comparison did not run, or in "
+            "a document written before the field."
         ),
     ),
     "SeriesResult.code_counts": HelpEntry(
@@ -7047,6 +7588,8 @@ def help_registry() -> dict[str, object]:
         "diagnostics": {k: asdict(v) for k, v in DIAGNOSTIC_HELP.items()},
         "peak_origins": {k: asdict(v) for k, v in PEAK_ORIGIN_HELP.items()},
         "cell_relations": {k: asdict(v) for k, v in CELL_RELATION_HELP.items()},
+        "indexing_caveats": {k: asdict(v) for k, v in INDEXING_CAVEAT_HELP.items()},
+        "indexing_engines": {k: asdict(v) for k, v in indexing_engine_help().items()},
         "stage_fields": {k: asdict(v) for k, v in STAGE_FIELD_HELP.items()},
         "reader_options": {k: asdict(v) for k, v in READER_OPTION_HELP.items()},
         "instrument_fields": {k: asdict(v) for k, v in INSTRUMENT_FIELD_HELP.items()},

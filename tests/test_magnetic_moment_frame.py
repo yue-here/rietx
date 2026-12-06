@@ -192,7 +192,9 @@ def test_the_start_at_truth_control_is_unchanged(cw_declared):
     driver's +0.09520 are one minimum, their χ² equal to 4e-13 (WP-1938).
     """
     ref, result = _fit(cw_declared, 101.0,
-                       dataclasses.replace(PLAN_3, closing_window_tol=None))
+                       dataclasses.replace(PLAN_3, closing_window_tol=None,
+                                           # a precision check: the 1e-9 stop (WP-2317 R6)
+                                           shift_over_esd_tol=None))
     m_back, cell = _written_back(ref)
     np.testing.assert_allclose(m_back * [1.0, np.sign(m_back[1]), 1.0],
                                [2.49970, 0.09520, 2.49298], atol=2e-5)
@@ -248,11 +250,11 @@ def test_the_joint_path_writes_back_the_moment_it_fitted():
     sims = [_simulate(ins, seed) for ins, seed in zip(instruments, (7, 11), strict=True)]
     data = [d for d, _ in sims]
     structure = rx.Structure(phases=[_phase(103.0, scale=sims[0][1])])
-    ref = rx.MultiHistogramRefinement(structure, instruments)
+    ref = rx.JointRefinement(structure, instruments)
     result = ref.fit(data, plan=PLAN_3)
     dofs = [_dof_value(result, k) for k in range(3)]
     for h in range(len(data)):
-        # the joint path has no result-time compile (#272 is single-histogram),
+        # the joint path has no result-time compile (#272 is single-pattern),
         # so ``y_calc`` is the last stage's frozen model and differs from a fresh
         # compile by its windows alone; the moment is compared directly instead:
         # the one the stage's model read the refined DOFs as, against the one
@@ -371,7 +373,7 @@ def _two_site_table(beta, ties=False):
     from rietx.params.vector import AffineTie
 
     phase = _phase(beta)
-    phase.atoms.insert(1, _atom("Mn", "Mn", (0.5, 0.0, 0.5), 0.3,
+    phase.atoms.insert(1, _atom("Mn2", "Mn", (0.5, 0.0, 0.5), 0.3,
                                 Moment.from_values((1.0, 0.5, -2.0), "Mn2+", vary=True)))
     structure = rx.Structure(phases=[phase])
     instrument = rx.Instrument.constant_wavelength_neutron(2.4, fwhm_deg=0.25)
@@ -411,7 +413,7 @@ def test_a_shared_moment_over_a_per_histogram_cell_is_refused():
     with pytest.raises(ValueError, match="moment of phases.0.atoms.0 is shared"):
         MultiParameterTable(structure, instruments,
                             sharing=SharingMap(per_histogram=["phases.*.cell.*"]))
-    # positive arms: the moment per-histogram as well, or the default sharing
+    # positive arms: the moment per-pattern as well, or the default sharing
     MultiParameterTable(structure, instruments, sharing=SharingMap(
         per_histogram=["phases.*.cell.*", "phases.*.atoms.*.moment.*"]))
     MultiParameterTable(structure, instruments)

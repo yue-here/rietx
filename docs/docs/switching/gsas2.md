@@ -79,22 +79,7 @@ A plan can add a closing stage that frees all 34 parameters again on tighter pea
 
 GSAS-II refines the histograms a sequential refinement selects one after another, with one set of refinement flags for all of them.
 rietx does the same with `rx.refine_sequential` ([Sequential refinement](../reference/series.md)).
-Each GSAS-II control has a rietx argument:
-
-| GSAS-II | rietx |
-| --- | --- |
-| the histograms selected for the sequential refinement, in order | `rx.refine_sequential(patterns, structure, instrument, x=temperatures, x_label="T (K)")`, in the order of `patterns` |
-| the refinement flags, the same for every histogram | `plan=`, run whole on the first pattern |
-| Copy results to next histogram? | the default, `carry=["*"]`: each pattern starts from the one before |
-| the same box cleared, each histogram from the project's values | `carry=[]` with `refit="stages"`: each pattern starts from the starting models and walks the whole plan. GSAS-II starts a histogram's phase parameters from its own earlier sequential result when one is stored, and rietx keeps none between runs |
-| Reverse order? | `direction="backward"`. `direction="both"` runs both orders and lists each parameter's gap between them in `SeriesResult.direction_gaps` |
-| the sequential results table | `series.to_table(paths=[...])` and `series.write_csv(path)`; `series.trajectory("phases.0.cell.a")` for one column |
-| a pseudo-variable over the table's columns | a derived path such as `qpa.<phase>` in `to_table`; other expressions have no rietx counterpart with an esd |
-
-After the first pattern, rietx collapses the plan into one stage by default (`refit="single"`), since a converged neighbour is a good start.
-GSAS-II refines every histogram with its whole set of flags at once.
-`refit="stages"` walks the whole plan on every pattern.
-On three patterns of a synthetic LaB₆ ramp, `carry=[]` with `refit="stages"` took 107 iterations against 68 for the default, and both gave the same lattice parameters to 10⁻⁶ Å.
+[Sequential refinement from another program](series.md#gsas-ii) maps each GSAS-II control to its rietx argument, and gives the route for a series on a calibrated instrument held fixed.
 
 ### A parametric equation is fitted with the patterns
 
@@ -128,7 +113,7 @@ The log is appended to and never rewritten, so a crash leaves the history up to 
 
 GSAS-II keeps phases, histograms and the pairing of each phase with each histogram in one tree.
 rietx's `Refinement` holds the phases and one instrument, and fits one pattern at a time.
-Several patterns of one specimen go in `MultiHistogramRefinement`, with the structure shared and each pattern keeping its own instrument, wavelength and background.
+Several patterns of one specimen go in `JointRefinement`, with the structure shared and each pattern keeping its own instrument, wavelength and background.
 A joint fit shares the crystallite size and scales each pattern's width in degrees by its wavelength.
 The [joint fit](validation.md#one-specimen-two-radiations) of a synchrotron and a neutron pattern agrees with the published refinement of the same data.
 
@@ -149,17 +134,17 @@ rx.write_gsas2_instprm(ref.fitted_instrument, "refined.instprm")
 Type:PXC
 Lam1:1.54059
 Lam2:1.54443
-Zero:-0.0365497
+Zero:-0.0365507
 I(L2)/I(L1):0.5
 Polariz.:0.5
-U:-1.57916
-V:2.93629
-W:2.28639
-X:2.74811
-Y:3.98994
+U:-1.59458
+V:2.96895
+W:2.27659
+X:2.75011
+Y:3.98437
 ```
 
-The `.instprm` states U = −1.57916 centidegrees², and rietx's own value is −0.000875675 degrees².
+The `.instprm` states U = −1.59458 centidegrees², and rietx's own value is −0.000884223 degrees².
 `rx.read_gsas2_instprm` reads the file back and converts.
 
 GSAS-II states one axial divergence, `SH/L`, as the sum of the specimen and detector terms.
@@ -185,7 +170,7 @@ The atoms and the phase scale are fixed in both modes, and no other code was com
 rietx multiplies every esd by the Bérar-Lelann factor for serially correlated residuals, and GSAS-II does not.
 `RefinedParameter.stderr_uncorrected` is rietx's esd without the factor, so compare a GSAS-II esd with it.
 On the fluorapatite pattern of the `LabData` tutorial the factor is 2.17, so `stderr` is about twice `stderr_uncorrected` there.
-[Estimation](../theory/estimation.md#esds-and-the-bérar-lelann-inflation) says why rietx applies the factor and what each program reports.
+[Esds and intervals](../theory/esds.md#esds-and-the-bérar-lelann-inflation) says why rietx applies the factor and what each program reports.
 
 ## Moving files across
 

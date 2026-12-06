@@ -5,7 +5,7 @@ Before angle 4 such a column went to the peak chain, which re-runs
 structure factor.  Three shapes reach across atoms here: a tie between two
 atoms' coordinates (two species on one site), a named variable over several
 sites or over one atom's coordinate and ADP, and a distortion-mode amplitude.
-Each is now ``_site_column``: the cached ∂|F|²/∂p of every site row the
+Each is now ``_site_df2``: the cached ∂|F|²/∂p of every site row the
 column moves, summed with the row's ∂p/∂θ_c from the table's local Jacobian.
 A rigid body's columns keep the peak chain, for the reason
 ``_site_reach_ok``'s docstring measures.
@@ -23,13 +23,13 @@ import numpy as np
 import pytest
 
 from rietx import Instrument, PatternData
-from rietx.crystallography import structure_factor as SF
 from rietx.model import compiled
 from rietx.model.forward import accumulate_planes, compile_model
 from rietx.optimize import least_squares as LS
 from rietx.optimize.least_squares import _make_jacobian, _make_residual
 from rietx.params.vector import VAR_PREFIX, AffineTie, ParameterTable
 from tests.test_biso_occ_columns import _structure
+from tests.test_structural_hoist import count_site_expansions
 
 #: C (atom 1) and N (atom 3) are general positions, O (atom 2) is general
 #: and anisotropic; ``_structure``'s P2₁/c
@@ -105,15 +105,15 @@ def _theta(table):
 
 
 def _claimed(monkeypatch) -> list[int]:
-    """The columns ``_site_column`` builds, in order."""
+    """The columns the site branch claims (``_site_df2``), in order."""
     seen: list[int] = []
-    real = LS._site_column
+    real = LS._site_df2
 
-    def record(model, table, bases, values, c, *a, **k):
+    def record(table, c, *a, **k):
         seen.append(c)
-        return real(model, table, bases, values, c, *a, **k)
+        return real(table, c, *a, **k)
 
-    monkeypatch.setattr(LS, "_site_column", record)
+    monkeypatch.setattr(LS, "_site_df2", record)
     return seen
 
 
@@ -168,7 +168,7 @@ def _richardson(residual, theta, c: int, h: float) -> np.ndarray:
 @pytest.mark.parametrize("extinction", [0.0, 30.0], ids=["no-ext", "ext"])
 def test_a_cross_atom_column_is_the_chain_rule_over_the_cache(
         dispersion, extinction, monkeypatch):
-    """Every column of the tied state is ``_site_column``'s, and each equals
+    """Every column of the tied state is ``_site_df2``'s, and each equals
     the chain rule over single-atom kernels to rounding: 1e-12 of the
     column's norm, against 1.9e-16 measured on darwin/arm64.  Extinction at
     30 makes the chain's G = E + x·dE/dx factor live.  The co-sited tie, the
@@ -222,7 +222,7 @@ def test_a_tied_column_is_the_sum_of_its_untied_columns():
 
 def test_a_mode_column_is_the_chain_rule_over_the_cache(monkeypatch):
     """A distortion-mode amplitude reaches its atoms' coordinates through C.
-    It is ``_site_column``'s, equals the chain rule over single-atom kernels
+    It is ``_site_df2``'s, equals the chain rule over single-atom kernels
     to 1e-12 of its norm (1.1e-15 measured on darwin/arm64), and meets a
     Richardson-extrapolated difference to 1e-7 of its norm (9.6e-12
     measured)."""
@@ -287,16 +287,10 @@ def test_a_reach_past_the_site_rows_takes_the_peak_chain(monkeypatch):
 
 
 def _expansions_per_jacobian(monkeypatch) -> dict[str, tuple[int, int]]:
-    """``_orbit_terms`` calls in one Jacobian evaluation, with the untied and
-    the tied state, as ``{name: (calls, columns)}``."""
-    calls = [0]
-    real = SF._orbit_terms
-
-    def counting(*a, **k):
-        calls[0] += 1
-        return real(*a, **k)
-
-    monkeypatch.setattr(SF, "_orbit_terms", counting)
+    """Site expansions (``test_structural_hoist.count_site_expansions``) in
+    one Jacobian evaluation, with the untied and the tied state, as
+    ``{name: (expansions, columns)}``."""
+    calls = count_site_expansions(monkeypatch)
     counts = {}
     for name, ties in (("free", False), ("tied", True)):
         model, table = cross_atom_state(ties=ties)
@@ -311,7 +305,7 @@ def _expansions_per_jacobian(monkeypatch) -> dict[str, tuple[int, int]]:
 
 def test_one_expansion_serves_every_cross_atom_column(monkeypatch):
     """WP-2314's runaway guard for angle 4, the companion of the hoist's and
-    the Biso columns' guards.  ``_orbit_terms`` calls per evaluation are the
+    the Biso columns' guards.  Site expansions per evaluation are the
     same with the five cross-atom columns as with the ten independent ones.
     On the peak chain each cross-atom column re-expanded the phase, one call
     per atom, so a return to it trips this count on every machine where a

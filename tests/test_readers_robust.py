@@ -49,6 +49,7 @@ REAL_FIXTURES = [
     ("bruker_absorber.brml", "brml"),           # a zip of XML, 4.5 MB unread
     ("bruker_raw4_scrambled.raw", "bruker_raw"),  # binary TLV, one range, 7134 pts
     ("qarr/corundum.rd", "philips_rd"),    # Philips V3, 250-byte header, packed
+    ("fullprof_ins0/MAB_1p6K.dat", "fullprof_ins0"),  # NULs in a header line, no zero count
 ]
 
 #: Formats with **no vendorable real file**, built here instead.  Kept apart from
@@ -764,7 +765,7 @@ _NF_BAD = (float("nan"), float("inf"), float("-inf"))
 #: from a start and a step has no ``x``.
 _NF_COLUMNS = {"xy": "xys", "chi": "xy", "gsas_fxye": "xys", "gsas_esd": "ys",
                "ras": "xy", "uxd": "xy", "xrdml": "y", "udf": "y", "rasx": "xy",
-               "brml": "xy", "pdcif": "xys"}
+               "brml": "xy", "pdcif": "xys", "fullprof_ins0": "y"}
 #: Bruker RAW stores float32 counts, and a non-finite one is its evidence that
 #: the stride is wrong: the reader refuses the file, and that refusal stays.
 _NF_REFUSED = {"raw4": "y", "raw3": "x"}
@@ -822,6 +823,13 @@ def _nonfinite_file(kind: str, column: str, bad: float, d: Path) -> Path:
         return _write_pdcif(d / "a.cif", {"_pd_meas_2theta_scan": tt,
                                           "_pd_meas_counts_total": y,
                                           "_pd_meas_counts_total_su": s})
+    if kind == "fullprof_ins0":
+        body = "".join(" ".join(f"{v}" for v in y[i:i + 6]) + "\n"
+                       for i in range(0, _NF_N, 6))
+        path = d / "a.dat"
+        path.write_text(f"! t\n 10.0 0.02 {_NF_TT[-1]:.2f}\n{body}",
+                        encoding="utf-8")
+        return path
     if kind == "raw4":
         return write_raw4(d / "a.raw", [dict(start=10.0, step=0.02, intensity=y)])
     assert kind == "raw3"
@@ -1116,3 +1124,81 @@ def test_no_real_fixture_carries_a_nonpositive_sigma(fixture, _reader):
     found = []
     rx.read_pattern(DATA / fixture, diagnostics=found)
     assert "PATTERN_SIGMA_NONPOSITIVE" not in {d.code for d in found}
+
+
+# ------------------------------------------------- intensities no count takes
+def test_a_pattern_normalised_below_one_count_is_reported(tmp_path):
+    """WP-2002 B5.2: with no σ, every point of a pattern scaled below one count
+    took the Poisson floor σ = 1, an unweighted fit, in silence."""
+    from tests.test_readers import write_xy
+
+    y = [v / 1000.0 for v in _NF_Y]
+    found = []
+    rx.read_pattern(write_xy(tmp_path / "norm.xy", _NF_TT, y), diagnostics=found)
+    (d,) = [d for d in found if d.code == "PATTERN_INTENSITY_NOT_COUNTS"]
+    assert d.level == "warning" and d.value == 12.0
+    assert "12 of 12 points have an intensity no count can take (12 between 0 and 1)" in d.message
+    assert "at 2θ 10-10.22°" in d.message
+    # Round 1 (#1659): the message states the weighting once and never restates it.
+    assert "which holds for raw counts" not in d.message and "σ = 1" not in d.message
+    assert d.where == ["10.000-10.220"]
+
+
+def test_a_negative_intensity_is_reported_and_a_zero_is_not(tmp_path):
+    """A background-subtracted point below zero is no count; a zero is, and the
+    floor's one count is its intended σ."""
+    from tests.test_readers import write_xy
+
+    y = [-3.0 if i == 4 else (0.0 if i == 6 else v) for i, v in enumerate(_NF_Y)]
+    found = []
+    rx.read_pattern(write_xy(tmp_path / "net.xy", _NF_TT, y), diagnostics=found)
+    (d,) = [d for d in found if d.code == "PATTERN_INTENSITY_NOT_COUNTS"]
+    assert d.value == 1.0
+    assert "1 of 12 points has an intensity no count can take (1 below 0)" in d.message
+    assert d.where == ["10.080-10.080"]
+
+
+def test_counts_or_a_sigma_column_say_nothing(tmp_path):
+    """Integer counts, a scaled column that never drops below one, and a
+    fractional column that carries its own σ: the Poisson floor binds on no
+    value that is not a count, so nothing is reported."""
+    from tests.test_readers import write_xy
+
+    found = []
+    rx.read_pattern(write_xy(tmp_path / "counts.xy", _NF_TT, _NF_Y), diagnostics=found)
+    rx.read_pattern(write_xy(tmp_path / "scaled.xy", _NF_TT,
+                             [v * 1.37 for v in _NF_Y]), diagnostics=found)
+    rx.read_pattern(write_xy(tmp_path / "own.xye", _NF_TT,
+                             [v / 1000.0 for v in _NF_Y], [0.01] * _NF_N),
+                    diagnostics=found)
+    assert "PATTERN_INTENSITY_NOT_COUNTS" not in {d.code for d in found}
+
+
+#: The real fixtures whose counts are counts.  ``bruker_raw4_scrambled.raw``
+#: holds scrambled values, a third of them negative, and is tested below.
+_COUNTS_FIXTURES = [f for f in REAL_FIXTURES
+                    if f[0] != "bruker_raw4_scrambled.raw"]
+
+
+@pytest.mark.parametrize("fixture,_reader", _COUNTS_FIXTURES)
+def test_no_real_fixture_reads_as_not_counts(fixture, _reader):
+    found = []
+    rx.read_pattern(DATA / fixture, diagnostics=found)
+    assert "PATTERN_INTENSITY_NOT_COUNTS" not in {d.code for d in found}
+
+
+def test_it_fires_beside_an_unsettled_scale_and_on_a_shared_list(tmp_path):
+    """The scrambled v4 ``.raw`` says its scale is unsettled; that code gives no
+    count of the points held at the floor, so this one fires beside it.  A
+    second read into the same list reports its own file."""
+    from tests.test_readers import write_xy
+
+    found = []
+    rx.read_pattern(DATA / "bruker_raw4_scrambled.raw", diagnostics=found)
+    assert [d.code for d in found] == ["PATTERN_INTENSITY_SCALED",
+                                       "PATTERN_INTENSITY_NOT_COUNTS"]
+    assert "below 0" in found[1].message
+    rx.read_pattern(write_xy(tmp_path / "norm.xy", _NF_TT,
+                             [v / 1000.0 for v in _NF_Y]), diagnostics=found)
+    assert [d.code for d in found[2:]] == ["PATTERN_INTENSITY_NOT_COUNTS"]
+    assert found[2].message.startswith("norm.xy:")

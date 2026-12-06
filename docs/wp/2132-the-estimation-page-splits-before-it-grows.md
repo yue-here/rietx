@@ -1,9 +1,8 @@
 # WP-2132 — the Estimation page splits before it grows
 
-Milestone: unscheduled · Status: 🔄 2026-11-16 — measured and reported; the split waits on three maintainer questions (handover log)
+Milestone: unscheduled · Status: ✅ 2026-12-02 — split into Estimation and "Esds and intervals", every inbound link moved (PR #1954)
 Track: The repo's own process
 Depends on: —
-Priority: P3 2026-11-09 — no reader sees a defect yet, but the next sentence added to the Theory tab's Estimation chapter fails the page contract, and two open PRs already edit that page; the workaround is trimming text that is right
 
 ## Goal
 
@@ -52,6 +51,8 @@ second choice leaves both halves near 23 000: moving the esd rows keeps 21 123 s
 moves 24 524, and moving the last group keeps 30 522 and moves 15 125 (first row 5 840 now). Which
 boundary, and the new page's title, is this WP's first decision. The Theory tab's titles are short
 nouns (`Estimation`, `Profiles`, `Background`), so the title should be one too.
+*Settled by Claude, 2026-11-16:* the esd rows move, under the title "Esds and intervals" (handover
+log, 2026-11-28).
 
 **What a move breaks.** 27 links from other manual pages name a section of this page by fragment,
 over 13 of its 16 sections, and 9 places under `src/` cite `theory/estimation`. Sphinx's `-W` build
@@ -98,11 +99,17 @@ a question for this WP to measure and report, never to build unasked.
   2026-11-16: both open, neither approved. #1383 (head `fa35f671d`, last push 2026-11-09, one maintainer review "commented") conflicts with main in `src/rietx/schemas/common.py` and `tests/test_magnetic.py`; its estimation hunk merges clean. #1473 (`eca5fafbc`) is mergeable and green. Merged into main alone or together they move this twin by +1 and 0. The order is the maintainer's call (handover entry).
 - [x] Re-measure every twin on a fresh build (`python -m sphinx -W -q -E -b html docs/docs <out>`, then `len()` of each `.html.md`), since the numbers above move with every merge.
   2026-11-16 at `bc77a934e`: 132 twins, none over; the Context's dated notes carry the numbers, the handover entry the table.
-- [ ] Split the page along one H2 boundary: the new chapter's file, its H1 and answer sentence, both lines in `theory/index.md`, and the old page's answer sentence narrowed to what it keeps.
-- [ ] Move every inbound link: the 27 fragment links in the manual (the `-W` build finds a miss) and the 9 `theory/estimation` citations under `src/` (grep finds them).
-- [ ] Report the headroom of every twin after the split, and whether a growth budget below the cap, on `tests/skill_caps.py`'s pattern, is worth proposing. Propose; build nothing.
-- [ ] Tests: `tests/test_manual.py` and `tests/test_manual_api.py` green on the split tree.
-- [ ] Skill: none. The skill does not cite this page (grep at `9979cee7c`).
+- [x] Split the page along one H2 boundary: the new chapter's file, its H1 and answer sentence, both lines in `theory/index.md`, and the old page's answer sentence narrowed to what it keeps.
+  2026-12-02: `theory/esds.md`, "Esds and intervals" (label `ch-esds`), takes the ten headings from "Esds and the Bérar-Lelann inflation" through "A combination of three or more". It sits after Estimation in both lists. No moved section opens on a back-reference, so the text moved whole, equation labels unchanged.
+- [x] Move every inbound link: the 27 fragment links in the manual (the `-W` build finds a miss) and the 9 `theory/estimation` citations under `src/` (grep finds them).
+  2026-12-02: 15 link lines in 12 manual files moved, 13 by fragment and 2 with none whose sentence is about the esd; a link labelled "Estimation" now reads "Esds and intervals". Two chapter references by name: `representation-analysis.md`'s "(Estimation)" beside `est-derived`, and `parameterisation.md`'s `ch-estimation` for the phase fractions, which pointed at neither half and now names `corr-qpa`. `src/` holds 3 link citations, all `#staged-strategy-and-series`, which stays. `features.py` also names ten moved headings as `estimation § …` theory keys; they now read `esds § …`, which `test_validation_matrix.py`'s partition test checks. The retired tree's `estimation.html` held the moved headings too, so `docs_versions.MOVED_ANCHORS` sends each, both spellings of the Bérar-Lelann id included, to the new page, and `test_manual.py`'s retired-anchor test now checks every row of that map.
+- [x] Report the headroom of every twin after the split, and whether a growth budget below the cap, on `tests/skill_caps.py`'s pattern, is worth proposing. Propose; build nothing.
+  2026-11-16: no budget and no headroom report, settled by Claude (handover log, 2026-11-28); what remains is the after-split headroom.
+  2026-12-02, split tree on `f315b1311`: 138 twins, none over. `theory/estimation` 22 319 characters and `theory/esds` 26 660, each with more than 23 000 to spare. The four nearest the cap are all Reference pages: `instrument` 49 984, `indexing` 49 977, `parametric` 49 970, `series` 49 938. The handover entry has the table.
+- [x] Tests: `tests/test_manual.py` and `tests/test_manual_api.py` green on the split tree.
+  2026-12-02: with `test_docs_consistency.py` and `test_docs_versions.py`, 172 passed, 1 skipped (`[dev]`, macOS arm64).
+- [x] Skill: none. The skill does not cite this page (grep at `9979cee7c`).
+  2026-12-02: still none (`git grep` of `docs/skill` for the page).
 
 ## Acceptance
 
@@ -116,6 +123,105 @@ a question for this WP to measure and report, never to build unasked.
 - Issue #1495; PR #1383 and its review; PR #1473; WP-1978 (the page contract); WP-1975 § F8 (the cap).
 
 ## Handover log
+
+- **2026-12-02** — split, linked and closed (ghostshift runner; PR #1954). The Theory tab's
+  Estimation page is now two chapters. Its ten esd sections moved whole to a new chapter, "Esds
+  and intervals" (`theory/esds.md`). Estimation keeps the objective, the agreement statistics and
+  the staged, solved fit. Each half's built page now has more than 23 000 characters to spare
+  under the 50 000 cap, where the single page had 60 two weeks ago. Every link into a moved
+  section lands on the new chapter, and so does an old-tree URL from before the manual moved
+  under `/docs/`. Five open PRs edit the old page, and each moves its esd hunks to the new file
+  when it rebases.
+
+  *Done.* Task 3 (`4b795080f`): the new page, label `ch-esds`, after Estimation in both of
+  `theory/index.md`'s lists, with each page's answer sentence narrowed to what it holds. No moved
+  section opened on a back-reference, so nothing in the moved text was reworded and every
+  equation label kept its name. Task 4 (`19d39af1d`): 15 link lines in 12 files, two chapter
+  references by name, and one `docs_versions.MOVED_ANCHORS` row per moved id. `src/` cites the
+  page by link 3 times, all at "Staged strategy and series", which stays. The review fix
+  (`2baa79193`): `features.py` keys ten theory headings by page, and the ten moved ones now read
+  `esds § …`. Tasks 5-7 are record only.
+
+  *Review* (`/code-review high --fix`). One real finding: the `features.py` keys above. Left as
+  they were, the partition test in `tests/test_validation_matrix.py` would have failed on ten dead
+  keys and ten orphaned headings. The manual tests this WP's acceptance names do not read that
+  file, so only the fast suite would have caught it. The review also added a second answer
+  sentence to Estimation, for the report and the next-parameter ranking it keeps. Nothing
+  declined.
+
+  *Routed* (step 5). A dated `### Inherited` note on the page's headroom went to the three open
+  WPs whose tasks add text to a near-cap page: WP-1965 (`reference/parametric`, 30 to spare),
+  WP-2070 and WP-2328 (`reference/instrument`, 16). No closed WP written to. *Generality:* no
+  trigger; the branch adds no heuristic and leaves `_audit.py` alone. *Lanes:* none.
+
+  *Settled by Claude.* (1) The file name `esds.md`, under the Theory tab's convention of naming a
+  file after the title's first noun (`parameterisation.md` for "Parameterisation and
+  constraints"). Alternative: `esds-and-intervals.md`. (2) Rows in `MOVED_ANCHORS` for the moved
+  ids, under the WP's goal that every link into the old page lands on its section. The retired
+  tree's `estimation.html` held the same headings. The map's comment had listed only anchors some
+  release is known to link. Alternative: no rows, so such a link opens the top of Estimation.
+  The retired-anchor test in `tests/test_manual.py` now resolves every row of the map against the
+  built manual, so a row naming a missing heading fails. Its 43 rows resolve today. (3)
+  `parameterisation.md` cited the Estimation chapter for the quantitative phase fractions. Neither
+  half holds them, before the split or after, so the reference now names equation `corr-qpa` in
+  Intensity corrections, under the same goal. Alternative: leave it, outside the WP's text.
+
+  *Measured* (`[dev]` venv, Python 3.12, macOS arm64; `python -m sphinx -W -q -E -b html`, then
+  `len()` of each twin):
+  - Split tree on `f315b1311`: 138 twins, none over the cap. `theory/estimation` 22 319,
+    `theory/esds` 26 660. Nearest the cap: `reference/instrument` 49 984 (16 to spare),
+    `reference/indexing` 49 977 (23), `reference/parametric` 49 970 (30), `reference/series`
+    49 938 (62), `reference/gui-guide` 48 871, `reference/result` 48 246,
+    `start/tutorials/03_peaks_indexing_lebail` 47 114, `reference/diagnostics` 47 103,
+    `reference/refinement` 46 874. Median 14 080. Over 49 000: 4; over 48 000: 6; over 45 000: 9;
+    over 38 000: 19.
+  - `tests/test_manual.py`, `test_manual_api.py`, `test_docs_consistency.py` and
+    `test_docs_versions.py`: 172 passed, 1 skipped.
+  - Fast suite (`-m "not slow"`, through ghostshift's serial queue) on the branch merged with
+    main at `ee6eddadc`, after the review fix: 16 515 passed, 475 skipped, 31 xfailed, 16 min.
+    No test was added or removed.
+  - CI's lint steps, run locally on the tree pushed: ruff clean, the tutorials' format check clean,
+    Vale 3.24.0 0 errors and 295 warnings, none on a line this WP wrote.
+    `python -m tests.reader_output`: exit 0, unchanged against the merge-base.
+
+  *Open PRs editing the old page* (`gh pr list`, 2026-12-02): #1838 (yue-here), and #1731, #1473,
+  #1383 and #1332 (mustachefeeling). A hunk inside a moved section now belongs in `esds.md`.
+
+  *Gotchas.* An `{eq}` role resolves across pages, so the moved equations needed no relabelling.
+  A Bérar-Lelann heading carries two ids in the built HTML, `…-bérar-…` from MyST and `…-berar-…`
+  from docutils, so the map has a row for each.
+
+  Next: none in this WP. The four Reference pages within 62 characters of the cap belong to the
+  WPs the Context names.
+
+- **2026-11-28** — post-merge bookkeeping for PR #1578 (maintainer side, ghostshift runner; PR
+  #1889). PR #1578 merged today as `9eb1e3352`. It carried the 2026-11-16 measurement and the three
+  questions in the entry below. All of them, plus the budget, were settled in the maintainer's
+  decisions walk on 2026-11-16 and posted on #1578 on 2026-11-17. Claude settled each call. None is
+  a ruling of Yue's, and Yue may reverse any of them. The split can now be built. Mike said on #1578
+  (2026-11-18) that he will build it as its own PR.
+
+  *Settled* (the four calls, as posted on #1578):
+  - **Boundary.** The esd rows move, from "Esds and the Bérar-Lelann inflation" through "A scale and
+    a B the range cannot separate". Settled by Claude under the 2026-11-16 measurement: halves of
+    21 123 and 24 524 source characters, against 30 522 and 15 125 for the solve-and-steer cut.
+    Alternative: the solve-and-steer rows.
+  - **Title.** "Esds and intervals". Settled by Claude under rietx convention: the manual says "esd"
+    throughout. Alternative: "Standard uncertainties", the IUCr term.
+  - **Timing.** Split now, without waiting for #1383 and #1473. Settled by Claude under the
+    2026-11-16 measurement: #1383 moves this twin by +1 character and #1473 by 0, so their rebase
+    is a hunk move. Alternative: wait for both, as task 1 said.
+  - **Budget.** No growth budget. Settled by Claude under the smallest-thing rule. The only recent
+    overflow came from citation renumbering, which a source-delta budget cannot see, and the cap
+    test already catches an overflow. Alternative: option A, a headroom report with no gate.
+
+  *Checked against `origin/main` at `0f4894d58`:* the page is not split yet (16 H2s, 45 805 source
+  bytes). #1383 and #1473 are both still open. No checklist item landed with #1578, so none is
+  ticked.
+
+  Next: task 3 on the esd-row boundary under the title "Esds and intervals". Then task 4, recounting
+  the links first (28 fragment links and 9 `src/` citations on 2026-11-16). Then task 5's
+  after-split headroom table, and task 6's tests. Mike's claim holds the WP.
 
 - **2026-11-16** — measured and reported, nothing split (ghostshift runner; PR #1578). The page is
   not about to break from the two PRs the WP was waiting on: on current main it has 60 characters to

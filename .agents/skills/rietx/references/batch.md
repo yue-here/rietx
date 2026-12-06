@@ -29,7 +29,7 @@ A batch is N separate `rx.Refinement` runs, or N branches of one history tree
 ([`references/history.md`](history.md)), each a whole §1-§10 job with its own
 deliverable, stop rule and report. It is not `rx.refine_sequential` (§9b: each
 fit is warm-started from its neighbour, so the set has an order and its
-trajectory a path) and not `rx.refine_multi` (one joint residual over patterns
+trajectory a path) and not `rx.refine_joint` (one joint residual over patterns
 that share structural parameters). What the body settles for one fit is
 settled here too and is not restated: the deliverable and its deciding rows
 (§4b), the three stop conditions (§10), abstention (§6). This file holds what
@@ -82,7 +82,7 @@ of four ramp cells stopped on a §4b deliverable row, against 0 of 6 in the
 
 **9c.2 A candidate the data cannot see is unseen, not refuted.**
 `PHASE_UNCONSTRAINED` says the phase was held for the stage because nothing of
-it moved the residual (§6, rule 22): its scale at the floor is not a
+it moved the residual (§6, rule 21): its scale at the floor is not a
 measurement of 0 wt %, and its cell is the one you handed in. Screening
 candidates, sort such a fit into "not testable on this pattern", never into
 the rejects — and never let the batch walk it: before the hold existed, one
@@ -94,7 +94,7 @@ is the other half, and 9c.35 has it. *(Measured: WP-1301, and WP-1307's baseline
 
 **9c.3 Rank candidates only on fits of the same channels, the same excluded
 regions and the same background flexibility.** §4 makes Rwp a relative number
-between fits *of the same data over the same channels*, and §4 step 17 makes
+between fits *of the same data over the same channels*, and §4 step 16 makes
 R_B flatter whichever model partitioned the intensities, so neither ranks
 across protocols. A batch that varies the background order or the excluded
 regions per candidate has ranked protocols, not models: on one fit, the

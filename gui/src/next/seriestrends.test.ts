@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import type { HelpCorpus } from "../lib/help";
 import type { SeriesAnswer } from "./seriesresults";
 import {
-  defaultPlotted, hasCoordinates, nearestPattern, panelGap, panelsOf, plotGroups, powerOf,
+  defaultPlotted, gappedSegment, hasCoordinates, lineRuns, nearestPattern, panelGap, panelsOf, plotGroups, powerOf,
   spanOf, tickText, ticks, trendOf, unitOf, unitText, xValues, type Trend,
 } from "./seriestrends";
 
@@ -141,5 +141,33 @@ describe("the axes", () => {
     const xs = new Map([[0, 100], [1, 200]]);
     expect(nearestPattern(xs, 190)).toBe(1);
     expect(nearestPattern(xs, 150)).toBeNull();
+  });
+
+  it("lifts Lines' pen at a pattern the value skips (call 22)", () => {
+    const pts = [0, 1, 2, 6, 7].map((index) => ({ index, value: index * 10, esd: null,
+                                                  back: index === 7 ? null : index }));
+    const order = [0, 1, 2, 3, 4, 5, 6, 7];
+    expect(lineRuns(order, pts, (p) => p.value))
+      .toEqual([[[0, 0], [1, 10], [2, 20]], [[6, 60], [7, 70]]]);
+    // a null second-walk value lifts it too
+    expect(lineRuns(order, pts, (p) => p.back)).toEqual([[[0, 0], [1, 1], [2, 2]], [[6, 6]]]);
+    // the axis order rules, not the points' order
+    expect(lineRuns([7, 6, 2], pts, (p) => p.value)).toEqual([[[7, 70], [6, 60], [2, 20]]]);
+  });
+
+  it("stops each Lines segment a gap short of both markers (Q6)", () => {
+    // 3-4-5: each end pulled back by its radius plus the 3 px gap
+    const seg = gappedSegment(0, 0, 2, 30, 40, 4)!;
+    expect(seg[0]).toBeCloseTo(3);
+    expect(seg[1]).toBeCloseTo(4);
+    expect(seg[2]).toBeCloseTo(30 - 0.6 * 7);
+    expect(seg[3]).toBeCloseTo(40 - 0.8 * 7);
+    // markers nearer than their two gaps: the gap shrinks to a third of the room
+    const near = gappedSegment(0, 0, 2.8, 10, 0, 2.8)!;
+    expect(near[0]).toBeCloseTo(2.8 + 4.4 / 3);
+    expect(near[2]).toBeCloseTo(10 - 2.8 - 4.4 / 3);
+    // markers that touch or overlap stay unjoined
+    expect(gappedSegment(0, 0, 2.8, 5.6, 0, 2.8)).toBeNull();
+    expect(gappedSegment(0, 0, 2.8, 5, 0, 2.8)).toBeNull();
   });
 });
