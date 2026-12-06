@@ -13,6 +13,17 @@ that pull request.
 
 ## Context
 
+**Superseded in part, 2026-12-06.** The question below was settled for option A on
+2026-11-28, by Claude in a ghostshift and reviewed blind, under `docs/RELEASING.md` step 1
+(today's rule). The 1.13.0 cut then acted on it. Its commit `cd267cad9` rebuilt the notebooks
+and corrected the eighteen sentences the rebuild had made untrue. Those include tutorial 01's
+closing-stage and `STAGE_WINDOWS_STALE` passages, tutorial 04's floor sentence and the landing
+panel's Rwp (0.0893). The untrue claims listed under *What changed* are therefore gone. Under A
+the choice is held by what already exists: `RELEASING.md` step 1 rebuilds at each cut, and
+`tests/test_tutorials.py` fails a notebook whose stamp is another minor's. What A still owed
+is the claims that two surfaces built from `main` make about the outputs: `docs/docs/conf.py`,
+the comment in `pages.yml` and the `/lite/` notebooks. The tasks below correct them.
+
 **The finding (another ghostshift runner, 2026-11-25), reproduced at `fb3795a6c`** in a
 `[dev]` venv on darwin/arm64. `examples/tutorials/build.py` rebuilt every notebook in 59 s.
 The text outputs changed in all seven executed notebooks. Tutorial 06 is a template committed
@@ -95,7 +106,18 @@ second.
 
 ## Tasks
 
-Written once the question is answered.
+Option A (settled 2026-11-28; see the note opening Context).
+
+- [x] Prune the Context: the untrue claims it lists were corrected at the 1.13.0 cut.
+- [ ] `docs/docs/conf.py`: say where the rendered outputs come from, and that the tests run the
+  notebooks without comparing their outputs.
+- [ ] `.github/workflows/pages.yml`: the same for the comment over the `/lite/` step, which says
+  the wheel and the notebooks "match by construction".
+- [ ] `/lite/`: when the site serves a rietx wheel built from a commit, its install cell says
+  the saved outputs can be older than the rietx it installs. A test in `tests/test_lite.py`.
+- [ ] Measure today's drift: rebuild in scratch, list the changed cells for the next cut, and
+  record any message a reader receives by default that departs from the manual. A package
+  change is out of scope.
 
 ## Handover log
 
