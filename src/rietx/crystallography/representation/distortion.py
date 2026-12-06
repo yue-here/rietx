@@ -1188,8 +1188,22 @@ def _lost_translations(big, centrings) -> list[np.ndarray]:
     Vol. A, 6th ed., ch. 1.3, pp. 24–25).  The cell's integer box is walked
     first, so an integral P's list and its order are what they were; a class
     the box misses is reached by a breadth-first walk over steps ±eᵢ, which
-    visits each class of the finite group ℤ³ modulo the child lattice once.
+    visits each class of the finite group ℤ³ modulo the child lattice once.  Both
+    walks close only on a rational P, so a P further than 1e-9 from a fraction with
+    denominator up to 96 is refused with a ``ValueError`` before either runs.
     """
+    # Both walks below close only on a rational P: for entries that are decimal
+    # approximations of thirds they never do (period up to 10**6).  Refuse such a
+    # P at once, as `_format_transform` refuses a transform entry that is not a
+    # simple rational (same denominator bound, same 1e-9).
+    rational = np.array([[float(Fraction(float(v)).limit_denominator(96)) for v in row]
+                         for row in np.asarray(big, dtype=float)])
+    if float(np.abs(rational - big).max()) > 1e-9:
+        raise ValueError(
+            "the child cell's transform P is not a simple rational matrix (an entry "
+            "differs from every fraction with denominator up to 96 by more than 1e-9): "
+            f"{np.asarray(big).tolist()!r}.  The parent lattice vectors it hides cannot be "
+            "counted from it.  Write each entry as an exact fraction, such as 2/3 for 0.666667.")
     inv = np.linalg.inv(big)
 
     def key(v) -> tuple:

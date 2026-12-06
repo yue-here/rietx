@@ -223,3 +223,29 @@ def test_the_count_check_still_refuses_a_child_lattice_outside_the_parents():
     rot, tran = D._operations(resolve_group("P m -3 m", None))
     with pytest.raises(RuntimeError, match="miscount"):
         D._lost_translations(big, D._centrings(rot, tran))
+
+
+@pytest.mark.parametrize("decimals", [5, 6])
+def test_a_six_decimal_approximation_of_thirds_is_refused_at_once(decimals):
+    """P entries rounded to decimals never close the walks (period up to 10**6): refuse, in seconds.
+
+    The positive arm is the exact R matrix, which `test_a_centred_parents_...` states.
+    """
+    import time
+
+    parent, child, transform = _primitive_case("R")
+    rounded = np.round(np.asarray(transform[0], dtype=float), decimals)
+    rot, tran = D._operations(D._group(parent))
+    start = time.monotonic()
+    with pytest.raises(ValueError, match="not a simple rational"):
+        D._lost_translations(rounded, D._centrings(rot, tran))
+    assert time.monotonic() - start < 5
+    # the public path: P of the same kind, triangular so its determinant is exactly 1/3
+    big = [[1, 0, 0.666667], [0, 1, 0.333333], [0, 0, 1 / 3]]
+    start = time.monotonic()
+    with pytest.raises(ValueError, match="not a simple rational"):
+        D.displacive_statement(parent, _p1_child(parent, (big, [0, 0, 0])), (big, [0, 0, 0]))
+    assert time.monotonic() - start < 30
+    # the exact matrix passes the gate
+    exact = np.asarray(transform[0], dtype=float)
+    assert len(D._lost_translations(exact, D._centrings(rot, tran))) >= 1
