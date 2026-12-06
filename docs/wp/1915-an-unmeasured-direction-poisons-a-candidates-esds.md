@@ -97,7 +97,7 @@ clamp" (root CLAUDE.md, the equilibration invariant).
 
 ## Handover log
 
-- **2026-12-06** — Repair of this WP's own record (a ghostshift runner, PR #PRNUM). PR
+- **2026-12-06** — Repair of this WP's own record (a ghostshift runner, PR #2056). PR
   #1393 took four more commits after this WP closed, between 2026-11-06 and
   2026-11-22, and merged on 2026-11-23 as `bcd72a63e`. The log did not record them, so
   the session-start scan noted post-close commits. The entry below reconstructs them
