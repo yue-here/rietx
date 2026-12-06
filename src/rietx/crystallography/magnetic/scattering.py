@@ -58,15 +58,23 @@ References
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field
 
 import gemmi
 import numpy as np
 
 from ..adp import cartesian_basis
-from ..symmetry import SITE_TOL, ReflectionSet, as_group, generate_reflections
+from ..symmetry import (
+    SITE_TOL,
+    ReflectionSet,
+    _order_by_d,
+    as_group,
+    generate_reflections,
+)
 from .form_factor import approximation_name, j0, j2, resolve_g
 from .moments import moment_frame, moment_from_dofs
+from .operators import magnetically_allowed
 
 #: p = γ·r₀/2, the magnetic scattering length of one Bohr magneton, in **fm**
 #: — the unit ``crystallography.neutron``'s Sears table gives b in, which is
@@ -75,7 +83,7 @@ from .moments import moment_frame, moment_from_dofs
 #: is the one this package computes in.
 P_MAGNETIC_FM = 2.695
 
-#: The source kinds whose histograms carry the magnetic term, and the ones that
+#: The source kinds whose patterns carry the magnetic term, and the ones that
 #: do not.  One table, two readers: ``model.forward.magnetic_wanted`` dispatches
 #: on it (and refuses a kind in neither set by name), and
 #: ``capabilities.RadiationCapability.magnetic_scattering`` is derived from it,
@@ -555,6 +563,36 @@ def lattice_allows_orbit(hkl, group, magnetic_group) -> np.ndarray:
     return np.any(np.all(phase == want, axis=2), axis=1)
 
 
+def magnetic_family_rows(magnetic_group, members: np.ndarray, seg: np.ndarray,
+                         n: int) -> np.ndarray:
+    """``(n,)`` bool: the rows the separate magnetic-width family is built on.
+
+    A row's magnetic intensity is the average of |F_⊥|² over its parent Laue
+    orbit (``members``/``seg``, the layout ``preferred_orientation.orbit_layout``
+    freezes), so a row is kept when **any** member h of that orbit is one the magnetic group
+    lets scatter (:func:`~rietx.crystallography.magnetic.operators.magnetically_allowed`,
+    exact).  Testing the representative alone is wrong for the same reason it
+    is in :func:`lattice_allows_orbit`: the magnetic group is lower than the
+    parent, so one member can be forbidden and another allowed.  The members
+    are the parent images g·h, which is also every magnetic domain
+    (g·MSG·g⁻¹ forbids g·h iff the group forbids h) and every arm of the star,
+    so one ``any`` covers domains and arms.
+
+    A row this returns False on has F_⊥ = 0 identically by symmetry, so
+    dropping its window removes work and no physics; the rule is a function of
+    the operator list and the frozen hkl list only, decided at compile
+    (frozen-per-stage discreteness).
+    """
+    rows = np.zeros(n, dtype=bool)
+    if len(members) == 0:
+        return rows
+    unique, inverse = np.unique(np.asarray(members, dtype=np.int64), axis=0,
+                                return_inverse=True)
+    allowed = magnetically_allowed(magnetic_group, unique)[np.ravel(inverse)]
+    np.logical_or.at(rows, np.asarray(seg, dtype=np.int64), allowed)
+    return rows
+
+
 def applied_centrings(group) -> np.ndarray:
     """``(n, 3)`` int — the parent's non-trivial centrings a nuclear-lattice row must obey.
 
@@ -594,12 +632,53 @@ def merge_magnetic(nuclear: ReflectionSet, extra: ReflectionSet
     mult = np.concatenate([nuclear.multiplicity, extra.multiplicity])
     d = np.concatenate([nuclear.d, extra.d])
     nuc = np.concatenate([np.ones(len(nuclear)), np.zeros(len(extra))])
-    sort = np.argsort(-d, kind="stable")
+    sort = _order_by_d(d)  # the nuclear list's tie rule, nuclear rows first
     merged = ReflectionSet(hkl=hkl[sort], multiplicity=mult[sort], d=d[sort],
                            spacegroup=nuclear.spacegroup,
                            operations=nuclear.operations,
                            extra=dict(nuclear.extra))
     return merged, nuc[sort].astype(np.float64)
+
+
+def anti_centring_absences(magnetic_group, hkl, members=None, seg=None
+                           ) -> np.ndarray:
+    """(N,) bool: the rows an anti-centring of the magnetic group gives no
+    nuclear structure factor, whatever the moments.
+
+    A row is a whole Laue orbit of the stated nuclear group, and F_N has one
+    magnitude on every member, so a row is absent if **any** member fails
+    h·t ∈ ℤ.  members (M, 3) and seg (M,) are the frozen orbit layout
+    (orbit_layout); without them the row's own hkl stands for its
+    orbit, which is exact only where the nuclear group has no more point
+    symmetry than the magnetic one (t = (½, 0, 0) and the Pm-3m orbit of
+    (2 1 0): the representative (0 2 1) passes, (1 2 0) and (1 0 2) fail).
+
+    An anti-centring {1 | t}′ is a symmetry of the stated structure, and time
+    reversal does not act on a position, so the nuclear density is invariant
+    under the plain translation t: F_N(h) = e^{2πi h·t}·F_N(h), and F_N(h) is
+    zero unless h·t ∈ ℤ.  That is the k ≠ 0 supercell's case: its strongest
+    magnetic reflections sit in the child group's own list with
+    ``nuclear_mask`` at 1.0, and their nuclear |F|² is zero only to rounding
+    (about 1e-32 of the strongest on the CrSBr ``a,b,2c`` child).  The test
+    here is exact, on the operator list's own rationals, so it needs no
+    tolerance and no moment: at zero moments, the usual first check of k in a
+    Le Bail or Pawley fit, it still says which rows only a moment can light.
+    """
+    h = np.asarray(hkl, dtype=np.int64).reshape(-1, 3)
+    out = np.zeros(len(h), dtype=bool)
+    if members is None:
+        m, row = h, np.arange(len(h))
+    else:
+        m = np.asarray(members, dtype=np.int64).reshape(-1, 3)
+        row = np.asarray(seg, dtype=np.int64)
+    for c in magnetic_group.centerings:
+        if c.time_reversal > 0:
+            continue
+        den = math.lcm(*(int(v.denominator) for v in c.translation))
+        num = np.array([int(v * den) for v in c.translation], dtype=np.int64)
+        fails = (m @ num) % den != 0
+        np.logical_or.at(out, row[fails], True)
+    return out
 
 
 # ---------------------------------------------------------------------------

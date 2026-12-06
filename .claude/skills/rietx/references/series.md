@@ -7,16 +7,19 @@ Load it for an in-situ ramp, a parametric sweep or a tray of related specimens.
 An in-situ ramp, a parametric sweep or a tray of related specimens is
 `rx.SequentialRefinement` / `rx.refine_sequential`: N separate refinements,
 each warm-started from its predecessor.  (One *joint* residual is
-`rx.refine_multi`, below.)
+`rx.refine_joint`, below.)
 What comes back is a `SeriesResult` — per-pattern summaries plus
 `trajectory(path)`, `qpa_trajectory(phase)`, `to_table()`, `write_csv()`.
 
 ```python
-series = rx.refine_sequential(patterns, structure, instrument,
+series = rx.refine_sequential(patterns, structure, calibrated_instrument,
                               x=temperatures, x_label="T (K)",
-                              plan="lab_sample_refine")
+                              plan="series_sample_refine")
 a_of_T = series.trajectory("phases.0.cell.a")     # x, value, stderr
 ```
+
+`series_sample_refine` frees no instrument path but background and displacement: calibrate
+first (`lab_calibrate`).  Uncalibrated or moved setup: leave `plan=` out.
 
 `to_table`/`write_csv` take the **derived** paths too, resolved the same way
 the plots are: `paths=["qpa.Rutile"]` exports the weight-fraction curve and
@@ -59,7 +62,8 @@ What an operator must know, all measured:
   established or refuted transition by transition.
 - **An equation across the patterns is a joint fit, not a line through a
   chain**:
-  `rx.refine_multi(..., coordinates=, variables=, parametric=[...])`,
+  `rx.refine_joint(..., coordinates=, variables=,
+  declare=rx.Declaration(parametric=[...]))`,
   read on `result.parametric`, never the scaled `vars.` rows.  No structure:
   `mode="pawley"`.  It pays only where a pattern cannot see the parameter
   alone (slope esd 0.72-0.76× the line's, minor phase); elsewhere it equals
@@ -101,17 +105,21 @@ What an operator must know, all measured:
   the one measured trigger, cpd-1b at `axial_sl` 557.8 on 1.10.0, is gone
   since the last declared stage converges (WP-2045); a runaway the stage
   converges to would still do it.)*
-- **A tie or a named variable reaches a chain only through `constrain=`.**  The
-  chain builds its own `Refinement` per pattern, so a constraint you declare on
-  one you built yourself fits one pattern and nothing after it — there is no
-  `carry` glob for it either, since a tie lives in no model.  Pass
-  `constrain=lambda index, ref: ...` to `fit`/`refine_sequential` and call
-  `ref.add_variable(...)` / `ref.tie(...)` inside it, against that
-  pattern's own table.  It fires once per **fit** and not once per pattern —
-  every escalation rung and the `verify_steps` refit get it — so a
-  hook that counts its own calls counts fits.  A `ref.hold` keeps the last
-  accepted pattern's value on every rung, the cold one too, and
-  `entry.held_values` records it.  The variable's *value* then
+- **Hold a parameter on every pattern with `declare=rx.Declaration(held=[...])`.**
+  `vary=False` on the models does not fix it, since the plan frees it again.
+  The hold keeps the value your models carry on every rung, the cold one too,
+  and `entry.held_values` records it.  `shared=` and `parametric=` raise and
+  name `rx.refine_joint`, which takes the same object: one value across the
+  patterns is a joint fit.
+- **A tie, a named variable or a hold from some patterns on reaches a chain only
+  through `constrain=`.**  The chain builds its own `Refinement` per pattern,
+  so a constraint you declare on one you built yourself fits one pattern and
+  nothing after it.  Pass `constrain=lambda index, ref: ...` to
+  `fit`/`refine_sequential` and call `ref.add_variable(...)` / `ref.tie(...)`
+  inside it, against that pattern's own table.  It fires once per **fit** and
+  not once per pattern — every escalation rung and the `verify_steps` refit
+  get it — so a hook that counts its own calls counts fits.  The variable's
+  *value* then
   rides the `carry` globs like any other path (`vars.<name>`) and warm-starts
   from the last **accepted** pattern, a quarantined one seeding no successor
   here either.  *(Measured: WP-1441, issue #376 — before it, the tie holding
@@ -127,26 +135,21 @@ What an operator must know, all measured:
   WP-1333 — before it the chain restarted a synthetic LaB6 ramp's boron `x` at
   0.19 on every pattern, and once it carried, the DOF's steps fired both
   then-checks on a clean both-way run until they skipped it.)*
-- **A Le Bail or Pawley chain carries its per-hkl intensities too, and
-  `carry_hkl_intensities=False` turns that off.**  They live outside θ, so no
-  `carry` glob reaches them; the constructor switch does, and `False` starts
-  every pattern's extraction afresh, as the first pattern's is. Keep the
-  default for Pawley: on a synthetic 10-pattern fluorapatite ramp the two
-  chains agree to five digits of Rwp on every pattern. For Le Bail, carrying
-  is the better start (Rwp 3.95 % against 4.29 % on the last pattern of the
-  same ramp). A Pawley reflection centred past the end of the data is ridged
-  toward zero. Where only its tail reaches the data it comes back near zero,
-  with an esd of the order of the strongest reflection (2e-4 ± 3.9e3 against
-  a strongest of 2.6e3). Read that as "not measured", never as an intensity.
+- **A Pawley chain carries its per-hkl intensities too.** No `carry` glob
+  reaches them. Keep the default; `carry_hkl_intensities=False` starts every
+  pattern afresh. A Pawley reflection centred past the end of the data comes
+  back near zero, with an esd of the order of the strongest reflection. Read
+  that as "not measured", never as an intensity.
   *(Measured: WP-1459, issue #440. Before the ridge that one reflection grew to 1.1e12 along the
   carried chain, and warm refits stopped on `xtol`, still `converged`, at up
   to 769× the re-seeded chain's Rwp.)*
 - **A sequential trajectory is path-dependent by construction**, so a smooth
   curve is exactly what a poisoned chain produces.  `direction="both"` runs the
-  series each way and lists every path's gap per pattern in combined esds,
-  largest first, with no threshold (`series.direction_gaps`, each row with
-  both chains' kept rung).  For any trajectory you intend to publish, run it:
-  it is the only check that separates a measurement from an ordering artefact.
+  series each way: `series.direction_gaps` lists every path's gap per pattern
+  in combined esds, `series.direction_costs` each pattern's two least-squares
+  costs.  Where they split, quote at each pattern the chain `lower`
+  names, unless the two `*_n_free` differ.  Run it on any trajectory you
+  publish: it alone separates a measurement from an ordering artefact.
 - **But forward/backward *agreement* is not evidence of correctness**, and the
   two failures it cannot see were both measured.  A flat degenerate band
   reproduces the same wrong answer in both directions — **|Δweight| median
@@ -205,8 +208,9 @@ What an operator must know, all measured:
   issue #224, 20 of 24 patterns lost to one raise before WP-1333; the ladder
   rescue is WP-1333's fixture test, not a re-run of that series.)*
 - **A step can check itself.**  `verify_steps=k` refits the two patterns of
-  each of the *k* largest `series.steps` **cold and independently** and
-  writes the cold step over the chain's step to that step's `cold_ratio`, signed:
+  each of the *k* pattern pairs with the largest `series.steps` **cold and
+  independently** and writes the cold step over the chain's to each row's
+  `cold_ratio`, signed:
   near 1.0 the step is in the data, near 0 the chain made it, negative a cold
   pair that moved the other way.  Off by default because
   a cold fit is the full staged plan from the initial models; measured on a
@@ -348,7 +352,7 @@ span (§ 9c.11), or read the rungs' own share off `fit_end`'s `stage_report_seco
 ## Microstrain evolves along a chain — leave it free, or it lands in the fractions
 
 Hold the **instrument** profile after calibrating it once, and let the **per-phase** width
-terms refine per pattern.  That is not a stylistic preference: in an in-situ reaction, an
+terms refine per pattern (`series_sample_refine`).  That is not a stylistic preference: in an in-situ reaction, an
 electrochemical cycle or a temperature ramp, microstrain and domain size genuinely change
 along the series, and a chain that holds sample broadening fixed has nowhere to put that
 change.  It goes into whatever *is* free — usually the scales, and therefore the weight
@@ -439,7 +443,7 @@ The two moment codes, `SEQUENTIAL_MOMENT_HOLD` and `SEQUENTIAL_MOMENT_ONSET`, ar
 | `SEQUENTIAL_RESEED` | Read this point of a series as evidence that the trajectory is continuous. With `SEQUENTIAL_UNRECOVERED` on the same pattern the cold rung was only the least bad attempt, not a good fit |
 | `entry.rwp_over_median` | Read a high ratio as a measurement before opening its fit, or a low one on the first patterns as clean (a median of one or two). No threshold reads it unless you pass `reseed_factor`. Compare GoF and Rexp with an accepted neighbour: GoF up is a model the pattern outgrew, GoF level with Rexp up is fewer counts. (Measured: #481, a blank frame fitted perfectly, GoF 1.00 against 1.06, Rexp 0.159 against 0.040.) Not quarantined (WP-1469) |
 | `series.code_counts` | Read a per-pattern code as one pattern's problem before reading its count here: each `SeriesCodeCount` gives `code`, `path`, `count` of `n_patterns` and the worst `level`, largest first. On most of the series it is the model or the plan, and refitting single patterns reproduces it. No threshold reads it. (Measured: WP-1110, 425 unread `BOUND_HIT`s were one cell edge pinned in 42 of 68 patterns.) |
-| `series.steps` | Report a large step as physics without opening that pattern's own fit; it is equally the signature of a chain failure, and no threshold says which. `fit(verify_steps=k)` opens the *k* largest for you: both patterns refitted cold and independently, and `cold_ratio` is what that pair reproduces (1.0 in the data, 0 the chain's own); measured cost 5 % of a 68-pattern chain. Each `SeriesStep` carries `path`, `indices` and `size_esd`. Steps into or out of an unrecovered pattern are not listed |
+| `series.steps` | Report a large step as physics without opening that pattern's own fit; it is equally the signature of a chain failure, and no threshold says which. `fit(verify_steps=k)` opens the *k* largest pairs for you: both patterns refitted cold and independently, and `cold_ratio` is what that pair reproduces (1.0 in the data, 0 the chain's own); measured cost 5 % of a 68-pattern chain. Each `SeriesStep` carries `path`, `indices` and `size_esd`. Steps into or out of an unrecovered pattern are not listed |
 | `series.direction_gaps` | Read a top row as "the per-pattern esd is enough"; where the gap is large against its esds, quote the between-chain spread, which is the honest uncertainty |
 | `SEQUENTIAL_CANCELLED` | Read the shortened `entries` list as the series |
 | `SEQUENTIAL_UNRECOVERED` | Read that point's values as a measurement, or its failure as evidence about its neighbours: nothing was chained through it. A converged pattern at a high Rwp with no `error` code is chained through |

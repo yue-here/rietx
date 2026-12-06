@@ -413,7 +413,7 @@ def refinement_figures():
     sys.path.insert(0, str(REPO_ROOT / "examples"))
     from nac_11bm import WAVELENGTH, run
 
-    data, ref, lebail, result = run()
+    data, ref, pawley, result = run()
 
     print("nac-fit / impurity-peak")
     for style in STYLES:
@@ -424,15 +424,15 @@ def refinement_figures():
         fig = result.plot(style=style, wavelength=WAVELENGTH)
         _save(fig, "nac-fit", style)
 
-        # The CaF2 111 line at 7.52 deg: the Le Bail model does not contain the
+        # The CaF2 111 line at 7.52 deg: the Pawley model does not contain the
         # impurity, so the report flags an unmatched observed peak there.  This
-        # is the concrete version of "Le Bail first" in the first refinement.
+        # is the concrete version of "Pawley first" in the first refinement.
         hue = rx.viz.plots.PALETTES[style]
         with _rc(style):
             fig, axes = plt.subplots(1, 2, figsize=(WIDTH, 2.8), sharey=True,
                                      sharex=True)
-            for ax, res, name in zip(axes, (lebail, result),
-                                     ("Le Bail: CaF₂ not in the model",
+            for ax, res, name in zip(axes, (pawley, result),
+                                     ("Pawley: CaF₂ not in the model",
                                       "Rietveld: CaF₂ added"), strict=True):
                 tt = np.asarray(res.two_theta)
                 keep = (tt >= 7.27) & (tt <= 7.70)

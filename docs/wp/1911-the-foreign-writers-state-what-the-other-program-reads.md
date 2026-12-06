@@ -1,9 +1,9 @@
 # WP-1911 — the foreign writers state what the other program reads: the setting, the scale, the free set
 
-Milestone: unscheduled · Status: 🔄 2026-11-03 — PR #1370 lands Part A's reader and writer items; Parts B-D wait on the maintainer's decisions
+Milestone: unscheduled · Status: 🔄 2026-12-01 — PR #1930 ties the TOPAS and `.pcr` writers' stored flags (#1853); Parts B-D wait on the maintainer's decisions
 Track: Coming from another code
 Depends on: — (#713 soft: the P1 restatement Part D builds on)
-Priority: P3 2026-10-06 — was P2 for #716, which PR #733 fixed; the remaining issues cost a user hand edits
+Priority: P3 2026-12-01 — was P2: #1853's silent wrong file is fixed by PR #1930; the rest waits on the maintainer's decisions
 
 ## Goal
 
@@ -213,6 +213,30 @@ a `tests/data/README.md` row.
 
 ### Inherited
 
+- **2026-11-28, from the issue triage (#1853, a bug): with no `free=`, the
+  TOPAS writer frees what the parameter table ties or force-fixes.** The
+  default path, `stored_free_paths` (`io/projects/topas_refined.py:188`), reads
+  each row's own `Parameter.vary` and never builds a `ParameterTable`. So
+  ties and locks never reach the file. Reproduced at `02341ffdb` on a
+  synthetic `P 4/m b m` cell (a = 5.55, c = 3.93) with `from_structure`. With
+  `a.vary` and `c.vary` set, the file writes `a @ 5.55`, `b ! 5.55` and
+  `c @ 3.93`. TOPAS imposes no Laue-class tie from `space_group`, so it
+  refines a with b held: a cell that stops being tetragonal. With all six
+  flags set, the file writes `al @ 90`, `be @ 90` and `ga @ 90`.
+  `diagnostics` stays empty in both arms. The reporter's third row (x free on
+  a fully fixed 2a site, written `x @ 0.0`) was not re-run here. The `free=`
+  path already rederives the ties from the table (`_result_rows`), so the
+  default path is the one route that neither ties nor says it did not. The
+  reporter offers two fixes. One builds the stored-flags rows through one
+  `ParameterTable`, as `_result_rows` does, and refuses a fixed site asked
+  to vary, as the table does. The other keeps the flags and emits a
+  diagnostic per row the table ties or fixes. The first follows *Convention*
+  (Rule 5: the writer's other routes already tie), and the change to a
+  written file is the header note's to state. It is a Part B task. The
+  `.pcr` writer's stored-flags path (`fullprof.py`, Part B's other half) asks
+  the same question and should be checked in the same change. Priority
+  re-rated P3 → P2: a silent wrong file on a path few fits run. *Done
+  2026-12-01, PR #1930: both writers read `stored_rows`.*
 - **2026-10-24, from [2044](2044-the-sabine-laue-factor-is-continuous.md):
   two facts for C3 and the TOPAS writer.** FullProf's powder extinction is one
   empirical parameter (`Extinc`, the SHELX-style form), with no Laue and Bragg
@@ -501,6 +525,8 @@ land alone before the transform exists.
       transform, so `mag_space_group N` can be written
 - [ ] D: ties in the TOPAS writer (`prm` per tied group), and the reader
       keeping the forms the writer emits, if decided
+- [x] #1853: with no `free=`, the TOPAS and `.pcr` writers read the stored
+      flags through one `ParameterTable` *(2026-12-01, PR #1930)*
 - [x] `src/rietx/io/CLAUDE.md` § Project writers: the oracle rule, stated as
       a rule (no findings) *(2026-11-03)*
 - [ ] #732 step 2: the Chebyshev fit domain stored on `BackgroundChebyshev`,
@@ -555,6 +581,94 @@ land alone before the transform exists.
 
 ## Handover log
 
+- **2026-12-01 (2nd session)** (ghostshift runner, #1853 item only, PR
+  #1930). A TOPAS or FullProf file written from a structure's stored refine
+  flags now refines what a rietx fit of the same flags would refine. Before,
+  each flag was written alone. A tetragonal cell with `a` and `c` flagged
+  came out with `b` held, so TOPAS, which takes no cell tie from the space
+  group, refined it into an orthorhombic cell. A flagged 90° angle was
+  written free, and a flagged atom on a fully fixed site was written free.
+  Nothing said so. Now `b` follows `a`, a fixed angle is held, and the fixed
+  site is refused, in both writers. A TOPAS file whose flags `@` and `!`
+  cannot state uses the named form instead. FullProf applies the cell's Laue
+  constraints itself (measured on 8.20, the switching page), so for the
+  `.pcr` the cell half restates what FullProf does; the site half matters
+  only if FullProf does not constrain special positions itself, which is
+  not measured.
+  - Done:
+    - `topas_refined.stored_rows` (replacing `stored_free_paths`) reads the
+      flags through one `ParameterTable`; both TOPAS routes and the `.pcr`
+      codewords read it. A tied `.pcr` value shares its source's parameter
+      number, the tie's coefficient as multiplier (`fullprof._codeword`).
+    - The TOPAS plain form is kept where the table agrees with it
+      (`topas._flags_misstate_the_table`); otherwise the named form, so
+      PbSO4's flagged `y` on the mirror is now `y ! 0.25` beside `x S2_x`.
+    - Two pins follow: the cubic `.pcr` round trip reads `b`, `c` back
+      refined, and `test_site_twin_merged`'s hand edit targets the new form.
+    - Four `.pcr` tests for the issue's rows plus a 4h site; all four fail
+      on the pre-fix writer. `docs/docs/reference/foreign-writers.md`,
+      `docs/docs/switching/fullprof.md` (its quoted `.pcr` cell line is now
+      `41.0 41.0 51.0`, `examples/switching.py` asserting it) and the `.pcr`
+      writer's docstring say what the codewords state.
+    - Not changed, outside this item's fence: the agent skill's
+      `references/api-io.md` says a written file's flags "reproduce the
+      `Structure`'s `vary` exactly". A symmetry-tied flag now does not. The
+      skill's live draft PR #1927 owns that file; a later skill edit should
+      say the flags are read through the space group.
+  - Review: `/code-review high --fix` found one real defect and fixed it
+    (`8218e4ef5`): an (x, x, z) site with only `z` flagged wrote `x` and `y`
+    refined, since a DOF was held only when one row followed it. It also
+    moved the `.pcr` rows after the propagation-vector refusal. It flagged
+    that a flagged sample width now refines on the `scale=` route too, with
+    its bounds, where before neither route wrote it; that is the `free=`
+    route's behaviour, now pinned by a test. Declined, with reasons: a flag on
+    a tied row whose source is held is dropped without a diagnostic (a rietx
+    fit drops it the same way and says nothing either); the plain TOPAS
+    writer raises the table's refusals only when some flag is set (a
+    structure the table refuses is one rietx cannot fit); with
+    `floating_origin="hold"` the table's origin hold can land on a DOF the
+    flags already hold, leaving the origin free (needs a table change,
+    outside this item).
+  - Measured (worktree `[dev]` venv, macOS arm64): fast selection at
+    `8218e4ef5`, 16140 passed, 468 skipped, 30 xfailed, 4 failed. Three are
+    the known spgrep 0.9.0 failures (`…_survive_a_process_that_imported_spgrep`,
+    fixed on main by PR #1929). The fourth was this branch's: the switching
+    example asserted the old `.pcr` cell line, fixed in `1c37ca489`; then
+    `test_manual_api`, `test_manual`, `test_examples`,
+    `test_projects_fullprof`, `test_topas_refined` and
+    `test_docs_consistency` gave 464 passed, 1 skipped, 1 xfailed. The
+    branch adds 12 tests (16 cases), 0.08 s together in that run. The base
+    count was not run. `tests.reader_output` exits 0. Ruff clean; Vale 0
+    errors (its warnings on `foreign-writers.md` are on lines not written
+    here).
+  - Not needed in the GSAS `.EXP`/`.gpx` writers: GSAS states one flag per
+    cell and one per site's coordinates, each meaning "refine as symmetry
+    permits" (`foreign-writers.md` § GSAS).
+  - Next: the #1853 item closes when the PR merges. Parts B-D still wait on
+    the maintainer's decisions (#722, #723, #721).
+- **2026-12-01** (ghostshift runner, paused on quota; #1853 item only, branch
+  `wp1911-topas-stored-free-paths`, no PR yet). Landed `798a6f5b1`: with no
+  `free=`, the TOPAS writer reads the stored flags through one
+  `ParameterTable` (`topas_refined.stored_rows`, replacing
+  `stored_free_paths`). A tetragonal `b` is written under `a`'s name, a
+  flagged symmetry-fixed angle is held, and a flagged fixed site is refused,
+  on both the plain and the `scale=` route. The plain `@`/`!` form is kept
+  where it states the table's reading (`topas._flags_misstate_the_table`).
+  A general position's unflagged `y` stays held beside a free `x`, and the
+  moment rule (modulus only) is kept. Tests added in
+  `tests/test_topas_refined.py`; TOPAS writer tests 747 passed (worktree
+  `[dev]` venv, macOS arm64). WIP `3e4a161fb`: the `.pcr` codewords read the
+  same rows (a tied row shares its source's parameter number, multiplier =
+  the tie's coefficient). **Next:** two tests still expect the old flags.
+  `test_projects_fullprof.py::test_write_fullprof_pcr_round_trips_a_multi_phase_structure`
+  needs the cubic `b`/`c` read back free, as `test_projects_topas.py` now
+  does. `test_site_twins_merged.py::test_a_topas_file_with_the_site_off_the_mirror_reads_four_sulfur`
+  pins TOPAS text that now differs: check it. Then add `.pcr` tests for the
+  three #1853 rows, run the fast suite through `serial.py`,
+  `tests.reader_output`, CI lint with Vale, and `/wp-handover`. Not
+  generalised: the GSAS `.EXP`/`.gpx` writers (GSAS-II imposes site and
+  cell symmetry itself, recall, not checked); the plain path's widths and
+  Stephens block keep their own flags.
 - **2026-11-03** — Part A's remaining reader and writer items are done, and
   the `.pcr` reader now says when it reads a file differently from FullProf.
   A test now reads a written R phase the way FullProf does, and it fails on

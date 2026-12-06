@@ -22,6 +22,9 @@ What is pinned, and against what:
   isotropy subgroup and the mode count Table 13 prints beside each irrep, and
   M2+ against M3+ by the geometry that defines them (a Jahn–Teller stretch
   along the Mn–O bond, a rotation across it).  B cation at the origin.
+* **The parent's origin.**  The same child against the parent with the A
+  cation at the origin (Campbell et al. 2006 § 4.7, p. 613) gives the same
+  A_τ, subgroups and counts, and a different positional label for the tilt.
 """
 
 from __future__ import annotations
@@ -55,6 +58,11 @@ A_CUBIC = 3.9
 LAMNO3_P = [[1, 0, -1], [0, 2, 0], [1, 0, 1]]
 LAMNO3_ORIGIN = [0.5, 0.0, 0.5]
 
+#: The same child with La at the parent origin: the parent's description moves
+#: by (½, ½, ½) (Campbell et al. 2006 § 4.7, p. 613: A:a, B:b, O:c in place of
+#: A:b, B:a, O:d), so the child's origin moves with it, p + (½, ½, ½).
+LAMNO3_ORIGIN_A_SITE = [0.0, 0.5, 0.0]
+
 #: Perez-Mato, Orobengoa & Aroyo (2010) Table 13, p. 577, LaMnO₃ column:
 #: irrep → (isotropy subgroup, number of modes, amplitude in Å).
 TABLE_13 = {
@@ -80,6 +88,14 @@ def _perovskite(a=A_CUBIC, a_site="La", b_site="Mn"):
         _atom(b_site, b_site, 0, 0, 0),
         _atom(a_site, a_site, 0.5, 0.5, 0.5),
         _atom("O", "O", 0.5, 0, 0)])
+
+
+def _perovskite_a_origin(a=A_CUBIC, a_site="La", b_site="Mn"):
+    """The same cubic perovskite described with the A cation at the origin."""
+    return rx.Phase(name="cubic", space_group="P m -3 m", cell=rx.Cell.cubic(a), atoms=[
+        _atom(a_site, a_site, 0, 0, 0),
+        _atom(b_site, b_site, 0.5, 0.5, 0.5),
+        _atom("O", "O", 0, 0.5, 0.5)])
 
 
 @pytest.fixture(scope="module")
@@ -120,22 +136,26 @@ def _inner(u, v, metric, lattice_points=1):
     return float(np.einsum("ni,ij,nj->", u, metric, v)) / lattice_points
 
 
-def _bond_parallel_share(vector, basis) -> float:
-    """Share of the O displacement along the Mn–O bond it sits on (parent frame)."""
+def _bond_parallel_share(vector, basis, b_site=(0.0, 0.0, 0.0)) -> float:
+    """Share of the O displacement along the Mn–O bond it sits on (parent frame).
+
+    ``b_site`` is the B cation's position in the parent cell; the bond axis is
+    the one coordinate along which an O sits half a cell from it.
+    """
     big, small = basis.transform
     num = den = 0.0
     for pos, sp, u in zip(basis.positions, basis.species, vector):
         if sp != "O":
             continue
-        parent = (big @ pos + small) % 1.0
-        axis = int(np.argmin(np.abs(parent - 0.5)))
+        offset = big @ pos + small - np.asarray(b_site)
+        axis = int(np.argmax(np.abs(offset - np.rint(offset))))
         up = big @ u
         num += up[axis] ** 2
         den += float(up @ up)
     return num / den
 
 
-def _label_lamno3(decomposition) -> dict[str, object]:
+def _label_lamno3(decomposition, b_site=(0.0, 0.0, 0.0)) -> dict[str, object]:
     """Table 13's labels for the five rows, from subgroup, count and geometry."""
     rows = {}
     comps = {(c.k, c.irrep): c for c in decomposition.basis.components}
@@ -147,7 +167,7 @@ def _label_lamno3(decomposition) -> dict[str, object]:
         elif group == "Cmcm":
             rows["X5+"] = row
         elif group == "P4/mbm":
-            share = _bond_parallel_share(comp.vectors[0], decomposition.basis)
+            share = _bond_parallel_share(comp.vectors[0], decomposition.basis, b_site)
             assert share < 1e-12 or share > 1 - 1e-12, share
             rows["M2+" if share > 0.5 else "M3+"] = row
     return rows
@@ -179,6 +199,42 @@ def test_lamno3_reproduces_table_13(lamno3):
     la = np.array([s == "La" for s in dec.basis.species])
     assert np.max(np.abs(comps[rows["R4+"].irrep].vectors[:, la])) < 1e-12
     assert np.max(np.abs(comps[rows["R5+"].irrep].vectors[:, la])) > 1e-3
+
+
+def test_lamno3_decomposes_alike_under_either_origin_of_its_parent(lamno3):
+    """B or A cation at the parent origin: the same five A_τ, another tilt label.
+
+    Campbell et al. (2006) § 4.7, p. 613: cubic ABO₃ is A:b, B:a, O:d or, after
+    an origin shift, A:a, B:b, O:c, and one octahedral tilt is R4+ in the first
+    description and R5− in the second.  A_τ is the norm of a projection, so the
+    description cannot move it; the subgroups and mode counts do not move
+    either, while this package's positional label of the tilt does (measured
+    2026-12-03: S10 against S7).  The rows are named by Table 13's
+    (B-origin) labels through subgroup, count and geometry under both.
+
+    Positive arm: the A-origin parent with the B-origin p is refused
+    (``CHILD_ATOMS_UNPAIRED``, a La 3.19 Å from the nearest free image), so
+    the comparison is made at the p each description needs.
+    """
+    _, child, dec_b = lamno3
+    parent_a = _perovskite_a_origin()
+    dec_a = D.mode_amplitudes(parent_a, child, (LAMNO3_P, LAMNO3_ORIGIN_A_SITE))
+    rows_b = _label_lamno3(dec_b)
+    rows_a = _label_lamno3(dec_a, b_site=(0.5, 0.5, 0.5))
+    assert sorted(rows_a) == sorted(rows_b) == sorted(TABLE_13)
+    for label, (group, n_modes, amplitude) in TABLE_13.items():
+        a, b = rows_a[label], rows_b[label]
+        assert a.isotropy_group == b.isotropy_group, label
+        assert a.isotropy_group.split(" ")[0] == group, label
+        assert a.n_modes == b.n_modes == n_modes, label
+        assert abs(a.amplitude - b.amplitude) < 1e-9, label
+        assert a.amplitude == pytest.approx(amplitude, abs=0.03), label
+    assert abs(dec_a.total - dec_b.total) < 1e-9
+    assert dec_a.residual < 1e-12
+    tilt_a, tilt_b = rows_a["R4+"], rows_b["R4+"]
+    assert tilt_a.k == tilt_b.k and tilt_a.irrep != tilt_b.irrep
+    with pytest.raises(ValueError, match="CHILD_NOT_A_SUBGROUP|CHILD_ATOMS_UNPAIRED"):
+        D.mode_amplitudes(parent_a, child, (LAMNO3_P, LAMNO3_ORIGIN))
 
 
 def test_sum_of_squares_is_the_norm_in_the_reference_metric(lamno3):
@@ -322,17 +378,33 @@ def test_normalise_in_cell_keeps_the_span_and_drops_dependent_fields():
 # --------------------------------------------------------------------------
 
 def test_amplitudes_do_not_depend_on_the_basis_inside_an_irrep(lamno3):
-    """A random rotation of the two-mode R5+ and X5+ bases leaves A_τ unchanged."""
+    """A_τ is the projection norm, whatever basis spans the irrep's subspace.
+
+    Each irrep's modes V are replaced by a non-orthonormal basis W = M·V of
+    the same subspace (M a random scale and shear), and the projection of u on
+    it is taken through W's own Gram matrix G, ‖P·u‖ = (bᵀ·G⁻¹·b)^½ with
+    b = ⟨W, u⟩.  That reading assumes nothing about V, so a mode off its unit
+    or two modes of one irrep not orthogonal would fail it (Perez-Mato et al.
+    2010, eqs. 5–7, p. 561: A_τ is basis-free only as a norm of a projection).
+
+    Positive arm: the coefficient norm ‖b‖ on the same W, which is what A_τ
+    would read if the modes were not orthonormal, misses A_τ by more than
+    0.05 Å on every row (measured 2026-12-03: 0.099 to 1.80 Å).
+    """
     _, _, dec = lamno3
     basis, u = dec.basis, dec.displacements
+    lp = basis.lattice_points
     rng = np.random.default_rng(11)
     for comp, row in zip(basis.components, dec.rows):
-        if comp.n_modes < 2:
-            continue
-        q, _ = np.linalg.qr(rng.normal(size=(comp.n_modes, comp.n_modes)))
-        rotated = np.tensordot(q, comp.vectors, axes=1)
-        amps = [_inner(m, u, basis.metric, basis.lattice_points) for m in rotated]
-        assert np.linalg.norm(amps) == pytest.approx(row.amplitude, abs=1e-12)
+        n = comp.n_modes
+        mix = np.diag(rng.uniform(1.5, 3.0, n)) + np.triu(rng.normal(size=(n, n)), 1)
+        w = np.tensordot(mix, comp.vectors, axes=1)
+        gram = np.array([[_inner(x, y, basis.metric, lp) for y in w] for x in w])
+        b = np.array([_inner(x, u, basis.metric, lp) for x in w])
+        assert np.max(np.abs(gram - np.eye(n))) > 0.1  # W is not orthonormal
+        projected = float(np.sqrt(b @ np.linalg.solve(gram, b)))
+        assert projected == pytest.approx(row.amplitude, abs=1e-12), row.irrep
+        assert abs(float(np.linalg.norm(b)) - row.amplitude) > 0.05, row.irrep
 
 
 def test_a_domain_of_the_child_has_the_same_amplitudes(lamno3):
@@ -362,6 +434,69 @@ def test_a_polar_child_loses_its_global_translation():
     assert base.translation[2] == pytest.approx(0.022, abs=1e-12)
     assert moved.translation[2] == pytest.approx(0.072, abs=1e-12)
     assert abs(sum(r.amplitude ** 2 for r in base.rows) - base.total ** 2) < 1e-12
+
+
+#: Orobengoa et al. (2009), *J. Appl. Cryst.* 42, 820, § 2.4, pp. 821-825: the
+#: program's default example, BaTiO₃ Pm-3m (4.006 Å) → Amm2 (3.9828 × 5.6745 ×
+#: 5.6916 Å), P with columns a, b−c, b+c (eq. 2), p = 0.
+BATIO3_PRINT = {
+    "total": 0.1650,  # p. 825, after eq. 10
+    "GM4-": 0.1649,  # eq. 11
+    "GM5-": 0.0056,  # eq. 10, |−0.005609|
+    "translation": (0.0, 0.0, -0.00508),  # p. 822, the origin shift
+    "per_atom_u": {"Ba1": 0.0288, "Ti1": 0.1251, "O1": 0.0694, "O1_2": 0.0335},  # p. 822 table
+}
+
+
+def _batio3_amm2():
+    parent = rx.Phase(name="BaTiO3-cubic", space_group="P m -3 m", cell=rx.Cell.cubic(4.006), atoms=[
+        _atom("Ba", "Ba", 0, 0, 0), _atom("Ti", "Ti", 0.5, 0.5, 0.5), _atom("O", "O", 0.5, 0, 0.5)])
+    child = rx.Phase(name="BaTiO3-Amm2", space_group="A m m 2", cell=_cell(3.9828, 5.6745, 5.6916), atoms=[
+        _atom("Ba1", "Ba", 0, 0, 0), _atom("Ti1", "Ti", 0.5, 0, 0.5170),
+        _atom("O1_2", "O", 0, 0, 0.4890), _atom("O1", "O", 0.5, 0.2561, 0.2343)])
+    return parent, child, ([[1, 0, 0], [0, 1, 1], [0, -1, 1]], [0, 0, 0])
+
+
+def _per_atom_u(dec, child, shift=(0.0, 0.0, 0.0)):
+    """|u| in Å of each listed child atom (first image), the field moved by ``shift`` (fractions)."""
+    out = {}
+    for atom in child.atoms:
+        pos = np.array([atom.x.value, atom.y.value, atom.z.value])
+        i = int(np.argmin(np.linalg.norm((dec.basis.positions - pos + 0.5) % 1.0 - 0.5, axis=1)))
+        u = dec.displacements[i] + np.asarray(shift)
+        out[atom.label] = float(np.sqrt(u @ dec.basis.metric @ u))
+    return out
+
+
+def test_batio3_amm2_reproduces_the_printed_decomposition():
+    """ORO09 § 2.4 prints every number to four digits; ours agree at the print's last digit."""
+    parent, child, transform = _batio3_amm2()
+    dec = D.mode_amplitudes(parent, child, transform, reference="parent")
+    assert len(dec.rows) == 2
+    polar = next(r for r in dec.rows if r.isotropy_group.startswith("Amm2"))
+    other = next(r for r in dec.rows if r is not polar)
+    assert dec.total == pytest.approx(BATIO3_PRINT["total"], abs=5e-5)
+    assert polar.amplitude == pytest.approx(BATIO3_PRINT["GM4-"], abs=5e-5)
+    assert other.amplitude == pytest.approx(BATIO3_PRINT["GM5-"], abs=5e-5)
+    assert dec.translation == pytest.approx(BATIO3_PRINT["translation"], abs=5e-6)
+    u = _per_atom_u(dec, child)
+    for label, printed in BATIO3_PRINT["per_atom_u"].items():
+        assert u[label] == pytest.approx(printed, abs=5e-5), label
+    # AMPLIMODES lists four GM4- modes because its basis keeps the global translation
+    # (§ 2.2, p. 822); rietx removes it, so the polar irrep has one mode fewer (3).
+    assert polar.n_modes == 3 and other.n_modes == 1
+
+    # positive arm 1: summing over the conventional (twice-primitive) cell is sqrt(2) too large
+    assert dec.total * 2 ** 0.5 == pytest.approx(0.2334, abs=5e-5)
+    assert abs(dec.total * 2 ** 0.5 - BATIO3_PRINT["total"]) > 0.05
+    # positive arm 2: the centre-of-mass origin of Perez-Mato et al. (2004) instead of the
+    # arithmetic one (eq. 4, p. 822) moves Ba's and Ti's |u| off the print
+    masses = {"Ba": 137.327, "Ti": 47.867, "O": 15.999}
+    weights = np.array([masses[sp] for sp in dec.basis.species])
+    com_z = float(weights @ dec.displacements[:, 2] / weights.sum())
+    moved = _per_atom_u(dec, child, shift=(0.0, 0.0, -com_z))
+    for label in ("Ba1", "Ti1"):
+        assert abs(moved[label] - BATIO3_PRINT["per_atom_u"][label]) > 5e-4, label
 
 
 # --------------------------------------------------------------------------
