@@ -905,7 +905,7 @@ Also in 0.63 (#1850, the closing stage on a plan that frees a magnetic width):
 ``PlanSpec.closing_window_tol`` omitted now validates to ``CLOSING_WINDOW_TOL``
 (1e-3) when any stage's ``turn_on`` reaches ``phases.<i>.magnetic_lor_size`` or
 ``…magnetic_lor_strain`` (bare or ``pattern.<h>.``-scoped; a literal index reads as
-phase 0), where it gave ``None``; every other omitted-key plan still reads
+phase 0; a catch-all glob such as ``*`` reaches them too), where it gave ``None``; every other omitted-key plan still reads
 ``None``.  An explicit ``null`` is kept and declines the closing stage.  The field
 is not new and its JSON-schema ``default`` still reads ``null``: the field's
 description says what an omitted value becomes.  The same default holds for

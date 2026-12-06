@@ -220,7 +220,9 @@ def default_closing_window_tol(globs: Iterable[str]) -> float | None:
     ``magnetic_width`` preset and 0.25 under one stage freeing the same globs,
     so the answer depends on how the plan was staged.  With it both land on
     one answer (``tests/test_magnetic_width_closing.py``).  The cost falls on
-    those fits alone; an explicit ``None`` still declines it, and
+    the fits whose stages can reach a width, a catch-all glob such as ``*`` or
+    ``phases.*`` included (:func:`frees_magnetic_width`), whether or not a
+    phase carries one; an explicit ``None`` still declines it, and
     ``strategy.magnetic._close`` keeps its own 1e-3 as before.
     """
     return CLOSING_WINDOW_TOL if frees_magnetic_width(globs) else None

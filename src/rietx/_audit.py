@@ -7922,11 +7922,16 @@ ROWS: tuple[Row, ...] = (
                  "exception is the magnetic-path owner's ruling on #1708 of the same day, "
                  "before WP-2222 merged: a plan whose stages free a magnetic width keeps "
                  "the closing stage at 1e-3 by default, as strategy.magnetic._close does; "
-                 "the cost falls on those fits alone, and no value is new (CLOSING_WINDOW_TOL "
-                 "has its own row). A refiner who accepts 2 % windows (TOPAS) is answered "
-                 "by DESIGN-RULES Rule 5, Arithmetic accuracy: other programs' thresholds "
-                 "do not carry over, and an error is read in the quantity's esd, here 0.12 "
-                 "to 0.25 esd on the moment without the stage."),
+                 "a stage glob that can reach a width path counts, a catch-all such as * or "
+                 "phases.* included, so a nuclear-only plan with such a stage takes the "
+                 "closing stage too (frees_magnetic_width reads the glob text); no value is "
+                 "new (CLOSING_WINDOW_TOL has its own row). The exception rests on that "
+                 "ruling, not on Rule 5: the 0.12 and 0.25 esd the moment moves without the "
+                 "stage are smaller than the nuclear moves (0.16 to 2.0 esd) the 2026-11-19 "
+                 "ruling accepted when it turned the stage off, so the arithmetic-accuracy "
+                 "clause (an error is read in the quantity's esd; other programs' "
+                 "thresholds, TOPAS's 2 % windows among them, do not carry over) does not by "
+                 "itself separate the two."),
         approved="2026-11-19"),
     Row("rietx.schemas.plan.PlanSpec:shift_over_esd_tol", "default", tier=2, ambiguity=1,
         value=0.1,

@@ -154,7 +154,7 @@ A `RefinementPlan` holds its stages and six settings.
 | `RefinementPlan.intermediate_ftol` | 1e-6 | the tolerance every declared stage but the last stops at ([Stage tolerances](stopping.md)) |
 | `RefinementPlan.lebail_passes` | 1 | the cap on Le Bail passes ([Le Bail passes](#le-bail-passes)) |
 | `RefinementPlan.phase_support_sigma` | 3 | the number of esds a phase's scale must sit from zero for the stage to treat the phase as seen; `None` skips the test ([Held parameters](#held-parameters)) |
-| `RefinementPlan.closing_window_tol` | `None`; 1e-3 with a magnetic width | `None` runs none; a fraction asks for one whose windows drop that share of each peak ([The closing stage](#the-closing-stage)) |
+| `RefinementPlan.closing_window_tol` | `None`; 1e-3 when a stage glob can reach a magnetic width (a catch-all such as `*` included) | `None` runs none; a fraction asks for one whose windows drop that share of each peak ([The closing stage](#the-closing-stage)) |
 | `RefinementPlan.shift_over_esd_tol` | 0.1 | the last stage stops once no free parameter's undamped shift reaches this fraction of its esd; `None` stops on the solver's 1e-9 alone ([The shift test](stopping.md#the-shift-test)) |
 
 ```python
