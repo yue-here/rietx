@@ -114,6 +114,7 @@ from .optimize.least_squares import (
     _cancel_check,
     _jacobian_for,
     _longest_line_wavelength,
+    _make_residual,
     covariance_estimates,
     floor_sets_esd,
     rechart_outcome,
@@ -1974,15 +1975,35 @@ def _hold_unsupported_phases(model: CompiledModel, table: ParameterTable,
                          dtype=np.float64)
     if prior is not None:
         # one plan, one structure: the two vectors index the same phases
-        prior = np.array(prior, dtype=np.float64)
-        prior[list(seeded_phases)] = np.inf
-        support = np.minimum(support, prior)
+        support = _start_support(support, prior, set(table.moving_paths),
+                                 seeded_phases)
     held = _unsupported_phase_paths(model, table, support, sigma=sigma,
                                     tried=tried)
     reach = _reach_beyond_self(table, held)
     if held:
         table.set_vary(held, False)
     return held, reach, {ip for ip, z in enumerate(support) if z < sigma}
+
+
+def _start_support(screen: np.ndarray, prior, moving: set[str],
+                   seeded_phases) -> np.ndarray:
+    """A stage's starting reading: the screen beside the previous answer's.
+
+    The smaller of the two, as :func:`_hold_unsupported_phases` gives the
+    reason, except for a phase whose scale this stage does not refine.  Its
+    screen is read at the caller's stored scale, and the previous answer read
+    it at the data's (WP-2320), so the prior stands alone: with the minimum,
+    a real phase stored low was held at every start and released at every
+    answer, a second solve per stage.  A seeded phase's prior is dropped
+    (``inf``), and then the screen stands.
+    """
+    prior = np.array(prior, dtype=np.float64)
+    prior[list(seeded_phases)] = np.inf
+    out = np.minimum(np.asarray(screen, dtype=np.float64), prior)
+    caller = [ip for ip in range(len(out))
+              if f"phases.{ip}.scale" not in moving and np.isfinite(prior[ip])]
+    out[caller] = prior[caller]
+    return out
 
 
 def _escaped_cell_paths(table: ParameterTable, start_values: dict[str, float]
@@ -2533,6 +2554,52 @@ def _scale_significance(table: ParameterTable, theta: np.ndarray,
     return float(table.decode(theta)[path]) / esd
 
 
+def _fitted_scale_theta(theta: np.ndarray, jac, resid: np.ndarray,
+                       idx: np.ndarray) -> np.ndarray:
+    """``theta`` moved by one Gauss-Newton step on the columns ``idx`` (WP-2320).
+
+    The step a solve freeing those columns would take first from ``theta``.
+    It is how the support test reads the scale of a phase whose scale no stage
+    refines.  The step moves every column of ``idx`` together, so the scale
+    lands on the linearised joint estimate: the partner of the marginal esd
+    the test divides it by.  The model is linear in a scale, so the step is
+    exact where the other columns are linear too, and a first-order estimate
+    elsewhere, the linearisation every reported esd rests on.
+    ``resid`` is the weighted residual at ``theta`` and ``jac`` its Jacobian,
+    with columns equilibrated before the solve as every esd's are (WP-1110
+    item 14).  A dense ``jac`` is sliced; a
+    :class:`~rietx.optimize.blocked.BlockJacobian` is made dense first.
+    """
+    dense = jac.toarray() if hasattr(jac, "toarray") else np.asarray(jac)
+    sub = np.asarray(dense, dtype=np.float64)[:, idx]
+    norms = np.linalg.norm(sub, axis=0)
+    norms[norms == 0.0] = 1.0
+    step, *_ = lapack.lstsq(sub / norms, -np.asarray(resid, dtype=np.float64),
+                               rcond=None)
+    out = np.array(theta, dtype=np.float64)
+    out[idx] += step / norms
+    return out
+
+
+def _lift_user_holds(tables, paths: set[str]) -> list:
+    """Clear the user hold (WP-1435) on each entry of ``tables`` at ``paths``,
+    returning the entries cleared, for the support test's measurement alone.
+
+    A hold is how a caller keeps a scale fixed under a plan that frees it, so
+    a held scale is the caller's value as much as one no stage frees, and the
+    support test reads it at the data's value too (WP-2320).  ``set_vary``
+    declines a held row, so the measurement lifts the hold around its own
+    ``set_vary`` and :func:`_restore_user_holds` puts it back.  The flag is
+    the table's to write (``ParameterTable._lift_holds``).
+    """
+    return [e for t in tables for e in t._lift_holds(paths)]
+
+
+def _restore_user_holds(lifted: list) -> None:
+    """Put back the holds :func:`_lift_user_holds` cleared."""
+    ParameterTable._restore_holds(lifted)
+
+
 def _reported_support_sigma(phase_support_sigma: float | None) -> float:
     """The threshold ``PHASE_UNCONSTRAINED`` reports against.
 
@@ -2564,8 +2631,13 @@ def _answer_significance(model: CompiledModel, table: ParameterTable,
     The screen ``CompiledModel.phase_support`` comes first.  It is the scale's
     conditional z, which bounds the marginal one, so a phase under it keeps
     the screen value with no Jacobian built.  So does a phase outside
-    Rietveld mode (Le Bail and Pawley fix the scale), one whose scale nothing
-    refines, and one whose covariance cannot be formed.  The solve's own
+    Rietveld mode (Le Bail and Pawley fix the scale), one with no line in
+    range, one whose scale is tied or locked, and one whose covariance cannot
+    be formed.  A phase whose scale this stage does not refine (``profile_only``,
+    a user hold) holds the caller's value, so its screen reads that choice:
+    it is read instead at the scale one Gauss-Newton step freeing it would
+    reach (:func:`_fitted_scale_theta`, WP-2320), with no screen bound and
+    never below zero, where a solve bounded at zero would stop.  The solve's own
     Jacobian is reused unless a held column must be freed; ``set_vary`` can
     decline a row, so only what it freed is held again.
 
@@ -2582,7 +2654,16 @@ def _answer_significance(model: CompiledModel, table: ParameterTable,
     moving = set(table.moving_paths)
     seen = [ip for ip in range(len(out)) if out[ip] >= sigma
             and f"phases.{ip}.scale" in moving]
-    if not seen:
+    # a scale no stage refines holds the caller's value, so the screen reads
+    # the caller's choice rather than the data (WP-2320): its phase is read at
+    # the scale one step of a solve freeing it would give.  A phase with no
+    # line in range is the package's hold (WP-1958), not the caller's value,
+    # and its scale has no column to step along: it keeps the screen
+    lineless = _lineless_phases(model)
+    unfitted = [ip for ip in range(len(out))
+                if f"phases.{ip}.scale" not in moving
+                and model.phases[ip].mode == "rietveld" and ip not in lineless]
+    if not seen and not unfitted:
         return out
     # an instrument column held because no phase was seen (WP-2049) shapes
     # every phase's peaks, so each phase is measured with it freed
@@ -2591,14 +2672,25 @@ def _answer_significance(model: CompiledModel, table: ParameterTable,
                         for n in (c, *reach.get(c, ())))]
     held_of = {ip: [c for c in held
                     if ip in _phases_reached([c], reach) or c in peak_only]
-               for ip in seen}
+               for ip in (*seen, *unfitted)}
+    for ip in unfitted:
+        if f"phases.{ip}.scale" not in held_of[ip]:
+            held_of[ip].append(f"phases.{ip}.scale")
     free = list(table.free_paths)
     # the moment angles the solve's covariance left out at a stationary
     # direction (WP-1929) leave this marginal too, or the significance would
     # be read off the matrix the reported esds were not
     stationary = {free[i] for i in stationary_columns(outcome, free)}
     extra = list(dict.fromkeys(c for cs in held_of.values() for c in cs))
-    freed = table.set_vary(extra, True) if extra else []
+    lifted = _lift_user_holds(
+        [table], {f"phases.{ip}.scale" for ip in unfitted})
+    try:
+        freed = table.set_vary(extra, True) if extra else []
+    except BaseException:
+        _restore_user_holds(lifted)
+        raise
+    # a scale ``set_vary`` declines (a tied or a locked one) keeps the screen
+    unfitted = [ip for ip in unfitted if f"phases.{ip}.scale" in freed]
     try:
         th = table.x0()
         if freed or outcome.jac is None:
@@ -2622,9 +2714,30 @@ def _answer_significance(model: CompiledModel, table: ParameterTable,
                               _scale_significance(table, th, jac, columns, ip))
             except np.linalg.LinAlgError:
                 pass  # no covariance: the screen stands
+        if unfitted:
+            resid = np.asarray(_make_residual(model, table)(th), dtype=np.float64)
+            index = {p: k for k, p in enumerate(table.free_paths)}
+            if not np.all(np.isfinite(resid)):
+                # no step from a non-finite residual (WP-2048): the screen stands
+                unfitted = []
+        for ip in unfitted:
+            columns = [c for c in _significance_columns(
+                free, [c for c in held_of[ip] if c in freed], column_reach, ip)
+                if c not in stationary]
+            idx = np.array([index[c] for c in columns if c in index], dtype=np.intp)
+            try:
+                # the screen bounds nothing here: it was read at a scale the
+                # data did not choose.  A step past zero reads zero, where a
+                # solve holding the scale's bound would stop
+                out[ip] = max(0.0, _scale_significance(
+                    table, _fitted_scale_theta(th, jac, resid, idx), jac,
+                    columns, ip))
+            except np.linalg.LinAlgError:
+                pass  # no covariance: the screen stands
     finally:
         if freed:
             table.set_vary(freed, False)
+        _restore_user_holds(lifted)
     return out
 
 

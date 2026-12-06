@@ -114,6 +114,7 @@ from .refine import (
     _every_phase_unseen,
     _extra_peak_diagnostics,
     _far_from_data_diagnostics,
+    _fitted_scale_theta,
     _fixed_literal_diagnostics,
     _flat_moment_scan,
     _frozen_compile_diagnostics,
@@ -122,6 +123,7 @@ from .refine import (
     _held_scale_phases,
     _instrument_width_held_diagnostics,
     _judge_magnetic_groups,
+    _lift_user_holds,
     _lineless_phases,
     _low_angle_diagnostics,
     _max_iter_diagnostics,
@@ -148,6 +150,7 @@ from .refine import (
     _resolve_specimen_absorption,
     _resonant_absorber_diagnostics,
     _restore_phase_cells,
+    _restore_user_holds,
     _restrained_scale_phases,
     _roughness_regime_diagnostics,
     _scale_b_ridge_diagnostics,
@@ -156,6 +159,7 @@ from .refine import (
     _size_flag_diagnostics,
     _slow_descent_diagnostics,
     _species_fallback_diagnostics,
+    _start_support,
     _strain_flag_diagnostics,
     _symmetry_silence_diagnostics,
     _tick_rows,
@@ -656,7 +660,11 @@ def _joint_answer_significance(models, mtable, outcome, held: list[str],
 
     The screen comes first and bounds the result from above, as there: a
     phase under it keeps the screen value with no Jacobian built, and the
-    marginal is never quoted above it.  A shared scale is one column, so its
+    marginal is never quoted above it.  A phase whose scale this stage does
+    not refine in a pattern is the exception, as there (WP-2320): its screen
+    reads the caller's value, so it is read at the scale one Gauss-Newton
+    step freeing it would reach, unbounded by the screen.  A shared scale
+    is one column, so its
     marginal is one number, and each pattern keeps the smaller of it and
     its own screen.  The support hold's columns (``held``) are freed for the
     measurement and held again, each phase measured with only the held
@@ -670,7 +678,17 @@ def _joint_answer_significance(models, mtable, outcome, held: list[str],
     seen = [(h, ip) for h, (z, t) in enumerate(zip(out, mtable.tables, strict=True))
             for ip in range(len(z)) if z[ip] >= sigma
             and f"phases.{ip}.scale" in set(t.moving_paths)]
-    if not seen:
+    # a scale no stage refines holds the caller's value, so its screen reads
+    # that choice rather than the data: read at the scale one step of a solve
+    # freeing it would give, as the single fit does (WP-2320); a phase with
+    # no line in a pattern's range keeps the screen there, as it does there
+    unfitted = {(h, ip): mtable._canonical(h, f"phases.{ip}.scale")
+                for h, (m, t) in enumerate(zip(models, mtable.tables, strict=True))
+                for lineless in (_lineless_phases(m),)
+                for ip in range(len(m.phases))
+                if f"phases.{ip}.scale" not in set(t.moving_paths)
+                and m.phases[ip].mode == "rietveld" and ip not in lineless}
+    if not seen and not unfitted:
         return out
     # an instrument column held because no phase was seen (WP-2049) shapes
     # every phase's peaks, so each phase is measured with it freed
@@ -679,13 +697,23 @@ def _joint_answer_significance(models, mtable, outcome, held: list[str],
                         for m in models for q in (c, *reach.get(c, ())))]
     held_of = {ip: [c for c in held if ip in _joint_phases_reached([c], reach)
                     or c in peak_only]
-               for ip in {ip for _, ip in seen}}
+               for ip in {ip for _, ip in (*seen, *unfitted)}}
     free = list(mtable.free_paths)
     # the moment angles the solve's covariance left out (WP-1929) leave this
     # marginal too
     stationary = {free[i] for i in stationary_columns(outcome, free)}
-    extra = list(dict.fromkeys(c for cs in held_of.values() for c in cs))
-    freed = mtable.set_vary(extra, True) if extra else []
+    extra = list(dict.fromkeys([*(c for cs in held_of.values() for c in cs),
+                                *unfitted.values()]))
+    lifted = _lift_user_holds(
+        [mtable.tables[h] for h, _ in unfitted],
+        {f"phases.{ip}.scale" for _, ip in unfitted})
+    try:
+        freed = mtable.set_vary(extra, True) if extra else []
+    except BaseException:
+        _restore_user_holds(lifted)
+        raise
+    # a scale ``set_vary`` declines (a tied or a locked one) keeps the screen
+    unfitted = {k: c for k, c in unfitted.items() if c in freed}
     try:
         theta = _joint_theta(mtable)
         jac = _joint_unit_jacobian(models, mtable, theta, backend,
@@ -724,9 +752,37 @@ def _joint_answer_significance(models, mtable, outcome, held: list[str],
                  and esd > 0.0 else 0.0)
             # never above the screen it is bounded by
             out[h][ip] = min(out[h][ip], z)
+        if unfitted:
+            residual, _, _ = _multi_closures(models, mtable, weights=None,
+                                             backend=backend, layout="dense")
+            resid = np.asarray(residual(theta), dtype=np.float64)
+            if not np.all(np.isfinite(resid)):
+                # no step from a non-finite residual (WP-2048): the screen stands
+                unfitted = {}
+            # one dense matrix for every step, never one per phase and pattern
+            dense = jac.toarray() if unfitted and isinstance(jac, BlockJacobian) else jac
+        for (h, ip), scale in unfitted.items():
+            columns = tuple(c for c in _significance_columns(
+                free, list(dict.fromkeys(
+                    [*(c for c in held_of[ip] if c in freed), scale])),
+                column_reach, ip) if c not in stationary and c in index)
+            idx = np.array([index[c] for c in columns], dtype=np.intp)
+            try:
+                fitted = mtable.decode(_fitted_scale_theta(theta, dense, resid, idx))
+                esd = _joint_scale_esds(mtable, jac, idx, theta)[h].get(
+                    f"phases.{ip}.scale")
+            except np.linalg.LinAlgError:
+                continue  # no covariance: the screen stands
+            # the screen bounds nothing here: it was read at a scale the data
+            # did not choose.  A step past zero reads zero, where a solve
+            # holding the scale's bound would stop
+            out[h][ip] = (max(0.0, float(fitted[h][f"phases.{ip}.scale"]) / esd)
+                          if esd is not None and np.isfinite(esd) and esd > 0.0
+                          else 0.0)
     finally:
         if freed:
             mtable.set_vary(freed, False)
+        _restore_user_holds(lifted)
     return out
 
 
@@ -996,12 +1052,9 @@ def _hold_unsupported_phases_multi(models, mtable,
     lineless = _joint_lineless_phases(models)
     support = None
     if sigma is not None and prior is not None:
-        drop = list(seeded_phases)
-        support = []
-        for screen, p in zip(_joint_screen(models, mtable), prior, strict=True):
-            p = np.array(p, dtype=np.float64)
-            p[drop] = np.inf
-            support.append(np.minimum(screen, p))
+        support = [_start_support(screen, p, set(t.moving_paths), seeded_phases)
+                   for screen, p, t in zip(_joint_screen(models, mtable), prior,
+                                           mtable.tables, strict=True)]
     absent = [a | n for a, n in zip(
         _joint_unsupported_phases(models, mtable, sigma, support),
         lineless, strict=True)]

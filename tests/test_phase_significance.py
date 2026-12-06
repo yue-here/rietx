@@ -96,7 +96,7 @@ def issue_481():
 
 
 def _fit(structure, instrument, pattern, monkeypatch, plan="mccusker_default",
-         events=None):
+         events=None, hold=None):
     """Fit, recording ``(screen, significance)`` at every stage's answer.
 
     A stage that releases or collapses a phase solves twice and records twice.
@@ -114,9 +114,11 @@ def _fit(structure, instrument, pattern, monkeypatch, plan="mccusker_default",
         return out
 
     monkeypatch.setattr(_refine, "_answer_significance", spy)
-    result = rx.Refinement(structure, instrument, history=False).fit(
-        pattern, plan=plan,
-        events=None if events is None else events.append)
+    ref = rx.Refinement(structure, instrument, history=False)
+    if hold:
+        assert ref.hold(hold) == hold
+    result = ref.fit(pattern, plan=plan,
+                     events=None if events is None else events.append)
     OUT.mkdir(exist_ok=True)
     name = (os.environ["PYTEST_CURRENT_TEST"].split("::")[-1]
             .split(" ")[0].split("@")[0])
@@ -485,6 +487,78 @@ def test_only_the_partner_scales_leave_the_marginal():
         "phases.0.scale", "phases.1.cell.a", "vars.s"]
     assert _refine._significance_columns(free, [], reach, 1) == [
         "phases.1.scale", "phases.1.cell.a", "vars.s"]
+
+
+@pytest.mark.parametrize("case", ["real_scale_low", "blank_scale_high",
+                                  "real_scale_low_user_held"])
+def test_a_scale_no_stage_refines_is_read_at_the_data_s_value(case, monkeypatch):
+    """WP-2320: ``profile_only`` never frees a scale, so the screen there reads
+    the caller's stored value, not the data.  The full test reads the scale one
+    Gauss-Newton step from the answer would reach.
+
+    Every case starts from the unfitted LaB₆ (cell 0.1 % long) with its scale
+    held.  On ``main`` before WP-2320, measured 2026-12-06 (macOS arm64,
+    ``[dev]``), each answer's ``(screen, significance)``:
+
+    * real phase planted at 2.5e-7, scale held at 2.5e-8: (2.54, 2.54),
+      (2.01, 2.01), (2.54, 2.54), (2.54, 2.54), (1.55, 1.55), (1.38, 1.38).
+      The phase was held from the ``zero`` stage on and reported unseen.
+    * blank frame, scale held at 7.5e-4: 76581σ to 2σ, so the cell refined
+      against noise until ``CELL_RUNAWAY`` fired.
+
+    With the fix the real phase reads 15-19σ past the first answer, one solve
+    per stage, and its cell lands 1.5e-5 Å from the planted one.  The blank
+    reads under 2.5σ at every answer and its cell is held from the ``cell``
+    stage.
+
+    A user hold (WP-1435) keeps a scale fixed under a plan that frees it, so
+    the third case holds the low scale under ``mccusker_default`` and reads
+    the same way.
+    """
+    planted, held_at, seed = {"real_scale_low": (2.5e-7, 2.5e-8, 200),
+                              "blank_scale_high": (0.0, 7.5e-4, 107),
+                              "real_scale_low_user_held": (2.5e-7, 2.5e-8, 200),
+                              }[case]
+    user = case.endswith("user_held")
+    pattern = _draw(_lab6(A0, planted), np.random.default_rng(seed))
+    structure = rx.Structure(phases=[_lab6(A0 * 1.001, held_at)])
+    result, record = _fit(structure, _instrument(0.0, 3.75e-4, (0.0, 0.0, 0.0)),
+                          pattern, monkeypatch,
+                          plan="mccusker_default" if user else "profile_only",
+                          hold=["phases.0.scale"] if user else None)
+    assert not any("phases.0.scale" in st.freed for st in result.stages)
+    if planted:
+        _assert_seen(result)
+        assert all(z >= PHASE_SUPPORT_SIGMA for _, z in record[1:]), record
+    else:
+        _assert_unseen(result, record)
+        assert "CELL_RUNAWAY" not in {d.code for d in result.diagnostics}
+
+
+def test_the_fitted_scale_step_solves_a_linear_problem():
+    """``refine._fitted_scale_theta`` is one Gauss-Newton step, so on a model
+    linear in its columns it lands on the least-squares answer exactly, from
+    any start, through the column equilibration, and leaves the other
+    columns of θ where they were.  A matrix carrying ``toarray`` (the blocked
+    joint Jacobian's interface) is read the same way."""
+    rng = np.random.default_rng(5)
+    a = rng.normal(size=(40, 3)) * np.array([1e-2, 1.0, 1e2])
+    want = np.array([3.0, -2.0, 0.5])
+    y = a @ want
+    jac = -np.hstack([a, rng.normal(size=(40, 1))])  # r = y - A·θ, so J = -A
+    theta = np.array([10.0, 10.0, 10.0, 7.0])
+    idx = np.array([0, 1, 2], dtype=np.intp)
+    resid = y - a @ theta[:3]
+    got = _refine._fitted_scale_theta(theta, jac, resid, idx)
+    assert got[:3] == pytest.approx(want, rel=1e-9)
+    assert got[3] == 7.0
+
+    class Blocked:
+        def toarray(self):
+            return jac
+
+    again = _refine._fitted_scale_theta(theta, Blocked(), resid, idx)
+    assert np.array_equal(again, got)
 
 
 @pytest.fixture(scope="module")

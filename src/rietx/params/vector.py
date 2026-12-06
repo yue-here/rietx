@@ -4404,6 +4404,25 @@ class ParameterTable:
                 and e.tie is None and not e.locked
                 and not (vary and e.held))
 
+    def _lift_holds(self, paths: set[str]) -> list[Entry]:
+        """Clear the hold on each held entry at ``paths``, returning them.
+
+        For a measurement that frees a held row and fixes it again before it
+        returns, the support test's alone (WP-2320); :meth:`_restore_holds`
+        puts each hold back.  Nothing is rebuilt, since only ``set_vary``
+        reads the flag.
+        """
+        lifted = [e for e in self.entries if e.path in paths and e.held]
+        for e in lifted:
+            e.held = False
+        return lifted
+
+    @staticmethod
+    def _restore_holds(lifted: list[Entry]) -> None:
+        """Put back the holds :meth:`_lift_holds` cleared."""
+        for e in lifted:
+            e.held = True
+
     def would_free(self, path_globs: list[str]) -> list[str]:
         """The paths ``set_vary(path_globs, True)`` would match — a dry run.
 
