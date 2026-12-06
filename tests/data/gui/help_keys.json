@@ -502,6 +502,7 @@
   "result_fields:RefinementResult.data_support",
   "result_fields:RefinementResult.diagnostics",
   "result_fields:RefinementResult.distortion_totals",
+  "result_fields:RefinementResult.fit_range",
   "result_fields:RefinementResult.geometry",
   "result_fields:RefinementResult.identifiability",
   "result_fields:RefinementResult.microstructure",
