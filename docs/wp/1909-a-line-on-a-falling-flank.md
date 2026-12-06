@@ -183,6 +183,30 @@ round-robin table shows which real lines, if any, the repair removed.
 
 ## Handover log
 
+- **2026-12-06** — Repair of this WP's own record (a ghostshift runner, PR #PRNUM). PR
+  #1380 took two more commits on 2026-11-22, after this WP closed, and merged on
+  2026-11-23 as `b8b27f3c8`. The log did not record them, so the session-start scan
+  noted post-close commits. The entry below reconstructs them from the commits. This is
+  a correction to the closed record and asks for no work. The WP stays closed, and
+  nothing else in this file changed.
+
+- **2026-11-22** — (reconstructed post hoc) PR #1380's review round, two commits, by
+  the PR's author. The narrative moved with the releases, and the indexing rulebook
+  paid for the new rule within its size limit. No code path changed.
+  - *Done.* `5b61fdc68` moved this WP's narrative from the v1.11 record to
+    `docs/milestones/v1.13.md` § A line on a falling flank, since 1.11.0 and 1.12.0
+    shipped while the PR was open. It re-dated the rulebook cap-log line to the merge,
+    as 2026-11-21 `366 -> 371`: WP-2078 had taken 361 → 366 on 2026-11-13, so the
+    2026-11-03 entry's "cap 361 → 366" no longer held. It also made
+    `test_index_pattern_finds_the_cubic_cell_on_the_steep_flank` assert that a
+    candidate exists before reading the first one. `7ff5942a6` shortened the WP-1110
+    bullet in `src/rietx/indexing/CLAUDE.md` so the WP-1909 rule fits the byte budget.
+  - *Checked at the merge.* Main had replaced the line-count cap log with byte limits
+    (WP-2233, `tests/rulebook_limits.py`) before the merge, so the cap-log line did not
+    survive it. `src/rietx/indexing/CLAUDE.md` is 24 924 bytes on `a3caf756b`, under
+    its 24 935 budget. The commits do not say why the review asked for the candidate
+    assertion beyond their messages.
+
 - **2026-11-03** — closed, PR #1380 (a ghostshift runner, one session).
   The repair this WP asked for had already shipped in #741. What this session
   adds is the evidence for it. Measured on today's tree, the 1σ floor takes
