@@ -114,6 +114,7 @@ from .optimize.least_squares import (
     _cancel_check,
     _jacobian_for,
     _longest_line_wavelength,
+    _make_residual,
     covariance_estimates,
     floor_sets_esd,
     rechart_outcome,
@@ -2533,6 +2534,31 @@ def _scale_significance(table: ParameterTable, theta: np.ndarray,
     return float(table.decode(theta)[path]) / esd
 
 
+def _fitted_scale_theta(theta: np.ndarray, jac, resid: np.ndarray,
+                       idx: np.ndarray) -> np.ndarray:
+    """``theta`` moved by one Gauss-Newton step on the columns ``idx`` (WP-2320).
+
+    The step a solve freeing those columns would take first from ``theta``.
+    It is how the support test reads the scale of a phase whose scale no stage
+    refines.  The model is linear in a scale, and at a stage's answer every
+    other column of ``idx`` is already stationary, so the step lands the scale
+    on the value the data give it, conditional on the rest of the answer.
+    ``resid`` is the weighted residual at ``theta`` and ``jac`` its Jacobian,
+    with columns equilibrated before the solve as every esd's are (WP-1110
+    item 14).  A dense ``jac`` is sliced; a
+    :class:`~rietx.optimize.blocked.BlockJacobian` is made dense first.
+    """
+    dense = jac.toarray() if hasattr(jac, "toarray") else np.asarray(jac)
+    sub = np.asarray(dense, dtype=np.float64)[:, idx]
+    norms = np.linalg.norm(sub, axis=0)
+    norms[norms == 0.0] = 1.0
+    step, *_ = np.linalg.lstsq(sub / norms, -np.asarray(resid, dtype=np.float64),
+                               rcond=None)
+    out = np.array(theta, dtype=np.float64)
+    out[idx] += step / norms
+    return out
+
+
 def _reported_support_sigma(phase_support_sigma: float | None) -> float:
     """The threshold ``PHASE_UNCONSTRAINED`` reports against.
 
@@ -2582,7 +2608,13 @@ def _answer_significance(model: CompiledModel, table: ParameterTable,
     moving = set(table.moving_paths)
     seen = [ip for ip in range(len(out)) if out[ip] >= sigma
             and f"phases.{ip}.scale" in moving]
-    if not seen:
+    # a scale no stage refines holds the caller's value, so the screen reads
+    # the caller's choice rather than the data (WP-2320): its phase is read at
+    # the scale one step of a solve freeing it would give
+    unfitted = [ip for ip in range(len(out))
+                if f"phases.{ip}.scale" not in moving
+                and model.phases[ip].mode == "rietveld"]
+    if not seen and not unfitted:
         return out
     # an instrument column held because no phase was seen (WP-2049) shapes
     # every phase's peaks, so each phase is measured with it freed
@@ -2591,7 +2623,9 @@ def _answer_significance(model: CompiledModel, table: ParameterTable,
                         for n in (c, *reach.get(c, ())))]
     held_of = {ip: [c for c in held
                     if ip in _phases_reached([c], reach) or c in peak_only]
-               for ip in seen}
+               for ip in (*seen, *unfitted)}
+    for ip in unfitted:
+        held_of[ip].append(f"phases.{ip}.scale")
     free = list(table.free_paths)
     # the moment angles the solve's covariance left out at a stationary
     # direction (WP-1929) leave this marginal too, or the significance would
@@ -2599,6 +2633,9 @@ def _answer_significance(model: CompiledModel, table: ParameterTable,
     stationary = {free[i] for i in stationary_columns(outcome, free)}
     extra = list(dict.fromkeys(c for cs in held_of.values() for c in cs))
     freed = table.set_vary(extra, True) if extra else []
+    # a scale ``set_vary`` declines (a lineless phase's, a locked one) keeps
+    # the screen
+    unfitted = [ip for ip in unfitted if f"phases.{ip}.scale" in freed]
     try:
         th = table.x0()
         if freed or outcome.jac is None:
@@ -2620,6 +2657,22 @@ def _answer_significance(model: CompiledModel, table: ParameterTable,
                 # pinv cut discards reads zero variance, which would inflate z
                 out[ip] = min(out[ip],
                               _scale_significance(table, th, jac, columns, ip))
+            except np.linalg.LinAlgError:
+                pass  # no covariance: the screen stands
+        if unfitted:
+            resid = np.asarray(_make_residual(model, table)(th), dtype=np.float64)
+            index = {p: k for k, p in enumerate(table.free_paths)}
+        for ip in unfitted:
+            columns = [c for c in _significance_columns(
+                free, [c for c in held_of[ip] if c in freed], column_reach, ip)
+                if c not in stationary]
+            idx = np.array([index[c] for c in columns if c in index], dtype=np.intp)
+            try:
+                # the screen bounds nothing here: it was read at a scale the
+                # data did not choose
+                out[ip] = _scale_significance(
+                    table, _fitted_scale_theta(th, jac, resid, idx), jac,
+                    columns, ip)
             except np.linalg.LinAlgError:
                 pass  # no covariance: the screen stands
     finally:

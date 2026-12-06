@@ -51,6 +51,7 @@ from __future__ import annotations
 
 import typing
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Callable
 
 import numpy as np
@@ -58,9 +59,11 @@ import pytest
 
 import rietx as rx
 from rietx.crystallography.magnetic.scattering import MAGNETIC_SOURCE_KINDS
+from rietx.model.forward import PHASE_SUPPORT_SIGMA
 from rietx.schemas.instrument import Dispersion
 from rietx.schemas.structure import Moment
 
+OUT = Path(__file__).parent / "output"
 CORUNDUM_CELL = (4.758877, 4.758877, 12.992880)
 LAM_X, LAM_N = 1.5406, 2.0780
 
@@ -176,6 +179,39 @@ def _synthetic(structure, instrument, lo: float, hi: float, step: float,
             scale)
 
 
+def _assert_held_as_unseen(result, stem: Path) -> None:
+    """Corundum is reported unseen in every pattern, under 3σ, and its cell
+    is held at the last stage: a fit whose plan holds the scale has no
+    measured scale to read, so the support test reads the one the data give
+    (WP-2320).  The readings are ~1e-8σ, so no platform's endpoint is near
+    the threshold.  Draws each pattern's obs/calc/diff to ``tests/output``."""
+    findings = [d for d in result.diagnostics if d.code == "PHASE_UNCONSTRAINED"]
+    assert findings
+    assert all(d.value < PHASE_SUPPORT_SIGMA for d in findings), findings
+    assert any(p.endswith("phases.0.cell.a") for p in result.stages[-1].held)
+    assert not any("phases.0.scale" in st.freed for st in result.stages)
+    OUT.mkdir(exist_ok=True)
+    patterns = getattr(result, "patterns", None)
+    for h in range(len(patterns) if patterns else 1):
+        one = result.for_pattern(h) if patterns else result
+        one.plot(Path(f"{stem}_h{h}.png"))
+
+
+def test_a_flat_pattern_holds_a_phase_whose_scale_no_stage_refines():
+    """The single X-ray half of the flat pair (WP-2320).
+
+    Before the fix the support test read corundum at its held scale of 1:
+    3.0e7σ, 1.7e7σ, 1.4e7σ and 7.7e5σ at the first four answers, so its cell
+    refined against a pattern with no peaks.  Read at the scale the data give
+    it, the phase is under 1e-7σ at every answer and the cell is held from
+    the ``cell`` stage.
+    """
+    ref = rx.Refinement(rx.Structure(phases=[corundum()]), _xray(), history=False)
+    result = ref.fit(_flat(20.0, 80.0), plan="profile_only")
+    _assert_held_as_unseen(result, OUT / "flat_xray")
+    assert "phases.0.cell.a" in result.stages[2].held
+
+
 # --------------------------------------------------------------- the seam ---
 def test_a_mixed_joint_fit_runs_at_all():
     """The structural claim, asserted rather than inferred from a grep.
@@ -191,12 +227,18 @@ def test_a_mixed_joint_fit_runs_at_all():
     kinds = [i.source.kind for i in ref.fitted_instruments]
     assert kinds == ["xray_cw", "neutron_cw"], (
         f"the two patterns did not keep their own radiation: {kinds}")
-    # No background value is pinned.  The data are flat at 1, and the
-    # profile_w stage broadens the peaks until the phase stands in for the
-    # background, so its scale reads as measured and the closing stage frees
-    # every column on a fit with no peaks.  Where the background lands is
-    # then where the solver stops: 1.0 on macOS arm64, 2931 on Linux x86-64
-    # (WP-2003 sixth session; the defect is the WP's to fix).
+    # The data are flat at 1, and ``profile_only`` never frees the scale, so
+    # corundum's peaks stay at the stored scale and the widths walk to hide
+    # them: to zero in the X-ray pattern, to a 25° Lorentzian in the neutron
+    # one.  Read at the held scale the phase looked seen and nothing was
+    # reported (WP-2320).  Read at the scale the data give it, it is unseen
+    # in both patterns.
+    _assert_held_as_unseen(result, OUT / "joint_flat_pair")
+    # No background value is pinned.  With the scale held at 1 no answer
+    # puts the background on the data, and where it lands is where the
+    # solver stops: measured 2026-12-06 (macOS arm64) over eight starts
+    # perturbed by k·1e-14, the X-ray constant at 1.0 or -4156, the neutron
+    # one from -6307 to -6946.
 
     # `PatternResult` carries no instrument, so the radiation each pattern
     # was fitted under is not readable from the result at all -- only from the

@@ -71,17 +71,22 @@ peaks in the data refine its widths into the background.
 
 ## Tasks
 
-- [ ] Reproduce on both runners, single X-ray and joint, with the per-stage z and
+- [x] Reproduce on both runners, single X-ray and joint, with the per-stage z and
       the width at each stage. Record the widths the phase reaches against the
       instrument's.
-- [ ] Measure each candidate statistic above on this case and on the real weak
+- [x] Measure each candidate statistic above on this case and on the real weak
       phases the support test must keep (`test_a_weak_real_pair_is_still_refined`,
       WP-1523's suites). Choose by separation, never by Rwp.
-- [ ] The test, in the support test's one authority, on both runners.
+      *Superseded in part, 2026-12-06*: the reproduction found that
+      `profile_only` never frees the scale, so the three candidates were not
+      measured. The test reads the scale the data give instead (handover log).
+- [x] The test, in the support test's one authority, on both runners.
 - [ ] Re-pin the joint flat pair's background at the data level, checked on Linux
-      in CI before the pin lands.
-- [ ] Tests + PNGs to `tests/output/`.
-- [ ] Skill: none expected. A hold already reports itself (`PHASE_UNCONSTRAINED`).
+      in CI before the pin lands. *Blocked 2026-12-06*: with the scale held at
+      1, no answer puts the background on the data. Waits on the question in
+      the handover log.
+- [x] Tests + PNGs to `tests/output/`.
+- [x] Skill: none expected. A hold already reports itself (`PHASE_UNCONSTRAINED`).
 
 ## Acceptance
 
