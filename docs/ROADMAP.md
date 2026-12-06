@@ -594,8 +594,9 @@ scope creep. Each item names what fenced it.
   **Rigid bodies (#195), direct-space solution and stacking faults left it
   2026-09-28** for scoping in § Unscheduled (1514–1516; DESIGN.md has why); body TLS and the TOPAS rigid import stay (#759, 2026-10-16; four archive files stop on a rigid body, WP-1433's 2026-10-01 entry).
   **Spherical-harmonics texture (#131) left it 2026-10-14** as [1960](wp/1960-spherical-harmonics-texture.md).
-- **Solution.** Charge flipping (#198; 1515 decides whether it follows, and
-  #197 with it); search-match phase identification (#990 asked to unfence it; kept
+- **Solution.** Charge flipping (#198) left this fence 2026-09-30 for structure-solution,
+  after direct space (DESIGN.md § Structure fence revised), and waits there for a public case
+  that defeats direct space (1997's non-goals). Still fenced: search-match phase identification (#990 asked to unfence it; kept
   fenced 2026-10-16; prior art: the 36-cell screen at `guillemot-study:studies/guillemot/match_hl2.py`).
 - **Indexing, fenced by 1018–1027.** Multi-phase indexing (index the residual
   after subtracting a solved phase); the full Bayesian extinction-symbol
