@@ -39,6 +39,7 @@ from __future__ import annotations
 
 import functools
 import importlib
+import json
 import math
 from pathlib import Path
 
@@ -755,26 +756,63 @@ def gamma_null():
 
 
 @SYN
-def test_a_phase_whose_action_cannot_be_built_still_fits_with_driving_unanswered(monkeypatch):
+def test_a_phase_whose_action_cannot_be_built_still_fits_with_primary_unanswered(monkeypatch):
     """A record whose parent operations miss its reference structure must not abort the fit.
 
     ``amplitude_action`` raises ``RuntimeError`` there; the fit still returns, every
-    quantity but ``driving`` is the same, and ``driving`` is ``None`` rather than a guess.
-    Positive arm: unpatched, ``driving`` is a bool on every block.
+    quantity but ``primary`` is the same, and ``primary`` is ``None`` rather than a guess.
+    Positive arm: unpatched, ``primary`` is a bool on every block.
     """
     truth, start = child(GAMMA)
     data = synthetic(truth.phase, 0, STREAM["gamma_null"])
     _, normal = native_fit(start, data)
-    assert all(isinstance(t.driving, bool) for t in normal.distortion_totals)
+    assert all(isinstance(t.primary, bool) for t in normal.distortion_totals)
+    # what a reader of the stored result receives: the key is ``primary``
+    doc = normal.model_dump(mode="json")
+    assert all("primary" in row and "driving" not in row for row in doc["distortion_totals"])
+    # a result file written before #2020 carries ``driving``, and still opens
+    for row in doc["distortion_totals"]:
+        row["driving"] = row.pop("primary")
+    reopened = type(normal).model_validate_json(json.dumps(doc))
+    assert reopened.distortion_totals == normal.distortion_totals
 
     def refuse(phase):
         raise RuntimeError("a parent operation did not map the reference structure onto itself")
 
     monkeypatch.setattr(D, "amplitude_action", refuse)
     _, broken = native_fit(start, data)
-    assert [t.driving for t in broken.distortion_totals] == [None] * len(normal.distortion_totals)
+    assert [t.primary for t in broken.distortion_totals] == [None] * len(normal.distortion_totals)
     for a, b in zip(normal.distortion_totals, broken.distortion_totals, strict=True):
         assert (a.a_tau, a.esd, a.t2) == (b.a_tau, b.esd, b.t2)
+
+
+def test_the_old_name_driving_names_primary_and_a_stored_driving_key_still_opens():
+    """``DistortionTotal.driving`` was renamed ``primary`` (#2020), the word
+    ``IrrepModes.primary`` uses for the same test.  As every renamed result field
+    (``results._fold_renamed``; WP-2305, WP-2062): the attribute ``driving``
+    raises naming ``primary``, a result stored with the ``driving`` key opens
+    under ``primary``, and an explicit ``primary`` wins over a leftover
+    ``driving``.  ``DistortionCandidate.driving`` keeps its name."""
+    from rietx.crystallography.magnetic.isotropy import DistortionCandidate
+    from rietx.schemas.results import DistortionTotal
+
+    fields = dict(phase=0, irrep="R4+", k=("1/2", "1/2", "1/2"), isotropy_group="Imma (74)",
+                  modes=[0, 1], n_modes=2, a_tau=0.3, esd=0.01, esd_label=RD.ESD_LABEL,
+                  t2=900.0, sign_convention=RD.SIGN_CONVENTION, largest_displacement=0.12)
+    total = DistortionTotal(**fields, primary=False)
+    assert "primary" in DistortionTotal.model_fields
+    assert "driving" not in DistortionTotal.model_fields
+    with pytest.raises(AttributeError, match="did you mean 'primary'"):
+        total.driving  # noqa: B018
+
+    stored = total.model_dump(mode="json")
+    stored["driving"] = stored.pop("primary")
+    assert DistortionTotal.model_validate(stored) == total
+    assert DistortionTotal.model_validate_json(json.dumps(stored)) == total
+    # an explicit new-name value wins, as in every renamed field's migration
+    assert DistortionTotal.model_validate({**stored, "primary": True}).primary is True
+    # the candidate's own irrep keeps the word
+    assert isinstance(DistortionCandidate.driving, property)
 
 
 @SYN

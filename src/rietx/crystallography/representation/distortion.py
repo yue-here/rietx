@@ -169,6 +169,11 @@ class IrrepModes:
     a generic displacement inside this irrep's modes (Table 13's subgroup
     column), and ``primary`` says whether that group is the child's own, ``None`` when spglib
     named no group for the probe (nothing was checked, so neither answer is given).
+    It is primary from the symmetry viewpoint (Perez-Mato, Orobengoa & Aroyo
+    2010, *Acta Cryst.* A**66**, 558, § 2), not § 4's energetic sense, which
+    this flag cannot decide.  All ``False`` on Pnma means the primaries are
+    coupled (Campbell, Stokes, Tanner & Hatch 2006, *J. Appl. Cryst.* **39**,
+    607, § 4.6); the amplitudes show which.
     """
 
     k: tuple[str, str, str]
