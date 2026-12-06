@@ -909,6 +909,11 @@ Additive and defaulted to ``None``, the 0.25 → 0.26 rule, so a record
 written before reads "not recorded"; an older build refuses a record
 carrying the key.  ``validate_by_lebail`` writes it on both of its paths.
 
+Also in 0.63 (#562 S2b, WP-1997): ``Capabilities.solve_engines``, the
+structure-solution engines the build registers.  Additive and defaulted to
+an empty list, the same rule.  The solver stays unexported, so
+``SolutionResult``'s own schema move waits until it is exported.
+
 Also in 0.63 (WP-1814): ``RigidBody.zmatrix``, a list of ``ZLine`` (an atom
 label or ``None`` for a dummy, its reference lines and its ``r``, ``angle``
 and ``dihedral`` as refinable ``Parameter``s), and ``RigidBody.zmatrix_origin``
