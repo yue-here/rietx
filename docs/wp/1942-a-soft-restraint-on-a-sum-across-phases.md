@@ -178,6 +178,9 @@ carries no closing keyword by design, so #212 is closed by hand once
       the open 0.62 (no bump; its note is `docs/contracts/schema.md`'s
       "Also in 0.62 (WP-1942)"); carried and
       renumbered through `carry_restraints` like a phase's own list.
+      *Note 2026-12-06:* 1.13.0 shipped 0.62 on 2026-11-29, so the note is now
+      `docs/contracts/schema.md`'s "Also in 0.63 (WP-1942)", beside the others
+      added after the cut.
 - [x] Compile, residual and analytic partials; the geometry-esd path
       handles or excludes it; `summarise_restraints` and
       `RESTRAINT_TENSION` report it under one stable `where`. *Done
