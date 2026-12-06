@@ -52,13 +52,14 @@
   import type { Step } from "../lib/workflows";
   import type { Say } from "./console";
   import {
-    answerOf, countText, largestGap, pathName, seriesWarnings, sizedSteps, valueGroups,
+    answerOf, countText, gapAt, largestGap, pathName, seriesWarnings, sizedSteps, valueGroups,
     warningsOf, type SeriesAnswer,
   } from "./seriesresults";
   import { esdText } from "../lib/series";
   import {
-    ORDER, axisWord, emptyProgress, fitsDone, fittingText, fold, inOrder, merged, rwpText,
-    secondWalkDone, spanOf, walksOf, type RunProgress,
+    ORDER, agreementLines, axisWord, emptyProgress, excludedText, fitsDone, fittingText, fold,
+    inOrder, merged, pastedColumn, rwpText,
+    secondWalkDone, spanOf, walksOf, withheldLine, type RunProgress,
   } from "./seriesrun";
   import {
     drawnPlace, loadMember, markedIn, sameMembers, stepped, subText,
@@ -84,6 +85,7 @@
     onstaged = () => {},
     onmark = () => {},
     onrefine = () => {},
+    onsavetable = () => {},
   }: {
     step?: number;
     steps: readonly Step[];
@@ -109,6 +111,8 @@
     onmark?: (staged: number | null) => void;
     /** Open in Refinement: the frame switches to the Refinement workflow */
     onrefine?: () => void;
+    /** Save table…: the File menu's export dialog for the series table (WP-2243 task 12) */
+    onsavetable?: () => void;
   } = $props();
 
   let setup = $state.raw<SeriesSetup | null>(null);
@@ -401,6 +405,23 @@
     void put();
   }
 
+  /** A column pasted into one row's cell fills that row and the ones below
+   *  it (`pastedColumn`), in one PUT; one line is typing, left to the cell. */
+  function pasteX(index: number, ev: ClipboardEvent) {
+    const got = pastedColumn(ev.clipboardData?.getData("text/plain") ?? "", patterns.length - index);
+    if (!got) return;
+    ev.preventDefault();
+    if ("error" in got) {
+      failure = got.error;
+      return;
+    }
+    failure = "";
+    if (got.values.every((v, k) => (patterns[index + k].x ?? null) === v)) return;
+    patterns = patterns.map((p, i) => (i >= index && i < index + got.values.length
+      ? { ...p, x: got.values[i - index] } : p));
+    void put();
+  }
+
   function sort() {
     patterns = sortByX(patterns);
     if (sel?.of === "staged") sel = null;
@@ -645,7 +666,8 @@
                 <td class="fname" title={p.filename}>{p.filename}</td>
                 <td class="r"><input class="num coord" inputmode="decimal" value={xText(p.x)}
                   aria-label="{axis} of {p.label}" disabled={!editable}
-                  onchange={(ev) => setX(i, ev.currentTarget)} /></td>
+                  onchange={(ev) => setX(i, ev.currentTarget)}
+                  onpaste={(ev) => pasteX(i, ev)} /></td>
                 <td class="r num">{p.n_points.toLocaleString("en")}</td>
                 <td class="x"><button class="ib" aria-label="Remove {p.label}" title="Remove from the series"
                   disabled={!editable} onclick={() => remove(i)}>
@@ -657,6 +679,12 @@
         </table>
         {#if setup?.sigma_mixed}
           <p class="warn">Some files carry esds and some do not, so the series is fitted under two weightings.</p>
+        {/if}
+        {#each agreementLines(setup?.agreement) as line (line)}
+          <p class="warn agree">{line}</p>
+        {/each}
+        {#if withheldLine(setup?.header_withheld)}
+          <p class="muted withheld">{withheldLine(setup?.header_withheld)}</p>
         {/if}
       {:else}
         <p class="muted empty">No patterns yet.</p>
@@ -684,6 +712,24 @@
           <input class="carry" value={carryText} disabled={!editable}
             aria-label="Parameters carried from one pattern to the next"
             onchange={(ev) => setCarry(ev.currentTarget)} />
+        </div>
+        <!-- the project's protocol, quoted and never offered here
+             (gui/CLAUDE.md § Series): every member is fitted under it -->
+        <div class="field">
+          <span class="label">2θ range</span>
+          <span class:num={!!setup?.protocol.limits}>{rangeText(setup?.protocol.limits ?? null)}</span>
+        </div>
+        <div class="field">
+          <span class="label">Excluded</span>
+          <span class:num={!!setup?.protocol.excluded_regions?.length}>{excludedText(setup?.protocol.excluded_regions)}</span>
+        </div>
+        <!-- where the two are edited: the Pattern graph's View menu under
+             Refinement (WP-2243 Q8) -->
+        <div class="field">
+          <span class="label"></span>
+          <button class="link" disabled={busy} onclick={onrefine}
+            title="The 2θ range and excluded regions are the project's: set them from the Pattern graph's View menu in the Refinement workflow"
+            >Edit in Refinement</button>
         </div>
       </details>
       {#if failure}<p class="bad">{failure}</p>{/if}
@@ -768,8 +814,9 @@
         <table class="rows">
           <thead>
             <tr><th class="r">#</th><th>Pattern</th><th class="r">{axis}</th>
-              <th class="r">Rwp (%)</th><th>Started from</th>
-              {#if secondPass}<th class="r">Second walk Rwp (%)</th>{/if}</tr>
+              <th class="r">Rwp (%)</th>
+              {#if secondPass}<th class="r">Second walk Rwp (%) · gap</th>{/if}
+              <th>Started from</th></tr>
           </thead>
           <tbody>
             {#each rows as p, i (p.upload + ":" + i)}
@@ -780,15 +827,19 @@
                 <td class="fname">{p.label}</td>
                 <td class="r num">{xText(p.x)}</td>
                 <td class="r num">{fit ? rwpText(fit.rwp) : cur === firstPass ? "…" : ""}</td>
-                <td>{fit ? startedFromAt(fit.rung, ranFromFirst) : ""}</td>
                 {#if secondPass}
                   {@const back = progress.fits[secondPass]?.[i]}
-                  <!-- the second walk's Rwp as its fit lands; a page that did
-                       not follow the run reads only that the walk fitted it,
-                       since the record keeps no second-walk fits -->
+                  {@const walkGap = gapAt(answer?.gaps ?? null, i)}
+                  <!-- the second walk's Rwp as its fit lands, beside the
+                       first's; a page that did not follow the run reads only
+                       that the walk fitted it, since the record keeps no
+                       second-walk fits. Once the record is read, the largest
+                       walk gap at the pattern follows (Q1's ruling (b)). -->
                   <td class="r num">{back ? rwpText(back.rwp) || "✓" : backDone.has(i) ? "✓"
-                    : cur === secondPass ? "…" : ""}</td>
+                    : cur === secondPass ? "…" : ""}{walkGap === null ? ""
+                    : ` · ${esdText(walkGap)} esd`}</td>
                 {/if}
+                <td>{fit ? startedFromAt(fit.rung, ranFromFirst) : ""}</td>
               </tr>
             {/each}
           </tbody>
@@ -907,6 +958,10 @@
         {/if}
         {#if failure}<p class="bad">{failure}</p>{/if}
       </div>
+      <div class="foot">
+        <!-- the server writes no export while any run is in flight -->
+        <button class="ghost" disabled={busy} onclick={onsavetable}>Save table…</button>
+      </div>
     {/if}
   {/if}
 </div>
@@ -992,7 +1047,7 @@
     background: var(--bg);
     border-bottom: 1px solid var(--line);
     text-align: left;
-    font-weight: 500;
+    font-weight: 400;
     color: var(--muted);
     white-space: nowrap;
   }
@@ -1052,8 +1107,12 @@
     margin: 14px 0;
   }
 
-  .warn {
+  .warn,
+  .withheld {
     margin: 8px 0;
+  }
+
+  .warn {
     color: var(--warn);
   }
 
@@ -1089,7 +1148,6 @@
 
   .rows tr.gh td {
     padding-top: 10px;
-    font-weight: 500;
     color: var(--muted);
   }
 

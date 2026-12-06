@@ -2,8 +2,8 @@
 
 An in-situ ramp, a parametric sweep, a tray of related specimens: N patterns
 refined one at a time, each warm-started from its predecessor's converged
-state.  **Not** one joint residual — that is :mod:`rietx.multi`, which stacks
-histograms that *share* structural parameters.  Here nothing is shared; the
+state.  **Not** one joint residual — that is :mod:`rietx.joint`, which stacks
+patterns that *share* structural parameters.  Here nothing is shared; the
 only thing that crosses a pattern boundary is the starting point.
 
 Two consequences shape this module.
@@ -184,6 +184,7 @@ from .params.vector import VAR_PREFIX, ParameterTable, is_variable_path
 from .refine import (
     _VERSION,
     Refinement,
+    _check_declaration,
     _declared_wavelengths,
     _extract_reflections,
     _judge_magnetic_groups,
@@ -193,6 +194,7 @@ from .refine import (
 )
 from .report.schemas import THRESHOLDS_VERSION, MomentEvidence
 from .schemas.common import Diagnostic, Mode, Provenance, check_mode
+from .schemas.declaration import Declaration, _not_a_declaration
 from .schemas.history import ReflectionState
 from .schemas.instrument import Instrument
 from .schemas.pattern import PatternData, require_two_theta
@@ -200,6 +202,7 @@ from .schemas.plan import CLOSING_WINDOW_TOL, PlanSpec
 from .schemas.results import RefinementResult
 from .schemas.sequential import (
     _NAMED_PATH,
+    DirectionCost,
     DirectionGap,
     SeriesCodeCount,
     SeriesEntry,
@@ -1211,6 +1214,7 @@ class SequentialRefinement:
             reseed_factor: float | None = None,
             first_rung_factor: float | None = None,
             verify_steps: int = 0,
+            declare: Declaration | None = None,
             prepare: Callable[[int, PatternData, Structure, Instrument],
                               None] | None = None,
             constrain: Callable[[int, Refinement], None] | None = None,
@@ -1335,6 +1339,28 @@ class SequentialRefinement:
             :class:`~rietx.refine.Refinement` runs writing to their own
             ``<label>.verify`` histories, and no fitted value, entry, ``rung``
             or median in the reported chain moves because of one.
+        declare:
+            A :class:`~rietx.schemas.declaration.Declaration` of each
+            parameter's kind, by glob (WP-2300, series rule 1).  A series
+            honours two kinds.  Every parameter is refined on each pattern
+            unless declared otherwise, so ``per_pattern`` changes nothing.
+            ``held`` holds its paths on every pattern at the value the models
+            passed in carry, through every rung, the cold one included::
+
+                instrument.zero_shift.value = 0.00797   # from a calibration
+                series.fit(patterns, declare=rx.Declaration(
+                    held=["instrument.zero_shift"]))
+
+            ``SeriesEntry.held_values`` records each held value on each
+            pattern.  ``shared`` and ``parametric`` raise before any fit,
+            naming :func:`rietx.refine_joint`, which takes the same object:
+            a series cannot refine one value across the patterns, and does
+            not stand in for one by holding a single pattern's (series
+            rule 2).  An unknown literal path raises, and a glob matching no
+            parameter warns.  A hold declared here is the ``constrain``
+            hook's ``ref.hold`` on every pattern, so the hook is for what the
+            declaration cannot say: ties, named variables, a hold from some
+            patterns on.
         prepare:
             ``(index, data, structure, instrument) -> None``, called on the
             warmed models just before each pattern's fit.  The hook exists for
@@ -1456,6 +1482,8 @@ class SequentialRefinement:
         check_choice("direction", direction, DIRECTIONS)
         check_choice("on_error", on_error, ON_ERROR_POLICIES)
         _check_verify_steps(verify_steps)
+        if declare is not None:
+            constrain = self._declared(declare, constrain)
         _check_factor("reseed_factor", reseed_factor,
                       "the caller's Rwp fence, a multiple of the accepted median",
                       "fence")
@@ -1470,7 +1498,9 @@ class SequentialRefinement:
         if x is not None and x_label == "index":
             x_label = "x"
         base_plan = resolve_plan(plan, mode)
-        if (mode == "pawley" and self.carry_hkl_intensities
+        pawley_any = mode == "pawley" or any(
+            ph.intensities == "pawley" for ph in self.structure.phases)
+        if (pawley_any and self.carry_hkl_intensities
                 and base_plan.closing_window_tol is None):
             # Ruled 2026-11-19 (WP-2222) on a drift along a carried chain:
             # on the ten-pattern ramp of tests/test_pawley.fap_series, Rwp
@@ -1684,6 +1714,9 @@ class SequentialRefinement:
             else:
                 series.direction_gaps, coverage = _direction_gaps(
                     series, back, relative, angles)
+                # and each pattern's two costs, once per pattern beside the
+                # gaps (WP-1453, option 1)
+                series.direction_costs = _direction_costs(series, back)
                 diagnostics += coverage
                 # the onset in *each direction of the chain*, compared: the one
                 # reading a single pass cannot produce (WP-1329)
@@ -2134,7 +2167,9 @@ class SequentialRefinement:
         root_declared = _declared_wavelengths(self.instrument)
         if len(root_declared) == len(ref._declared_wavelengths):
             ref._declared_wavelengths = list(root_declared)
-        if previous_hkl and mode in ("lebail", "pawley") and self.carry_hkl_intensities:
+        # a Pawley phase beside Rietveld ones carries its intensities too
+        # (WP-2321); ``previous_hkl`` holds only structure-free phases
+        if previous_hkl and self.carry_hkl_intensities:
             # Le Bail/Pawley per-hkl intensities are path-dependent state that
             # lives *outside* θ, so `_carry_into` cannot reach them — and a flat
             # re-seed would throw away everything the previous pattern learned,
@@ -2284,6 +2319,52 @@ class SequentialRefinement:
                 cold_step = float(_angle_difference(cold_step))
             s.cold_ratio = cold_step / s.step
 
+    def _declared(self, declare: Declaration, constrain):
+        """The ``constrain`` hook that honours ``declare`` on every pattern (WP-2300).
+
+        Series rule 2: a series accepts the per-pattern and held kinds only,
+        so a shared or parametric declaration raises here, before any fit,
+        naming the joint call.  A series never stands in for a shared value by
+        holding one pattern's.  The globs are checked once against the
+        series' own models (:func:`~rietx.refine._check_declaration`).
+
+        ``per_pattern`` is what a series does to every parameter, so it adds
+        nothing to the hook.  ``held`` becomes a hold on each pattern's
+        :class:`~rietx.refine.Refinement`, declared after the caller's own
+        hook so a variable that hook adds can be held.  A hold is what
+        :func:`_keep_held_values` keeps on the cold rung and a
+        ``verify_steps`` refit, and what :attr:`SeriesEntry.held_values`
+        records, so the declaration inherits WP-2081's rule 6 behaviour.
+        """
+        if not isinstance(declare, Declaration):
+            raise _not_a_declaration(declare, "rx.Declaration(held=[...])")
+        for field, what in (("shared", "a value shared by every pattern"),
+                            ("parametric", "a value computed from an equation")):
+            if getattr(declare, field):
+                raise ValueError(
+                    f"refine_sequential cannot honour Declaration.{field}: a "
+                    "series fits each pattern alone, and "
+                    f"{what} needs one least-squares problem over all of them. "
+                    "Fit it with rietx.refine_joint, which takes the same "
+                    "Declaration")
+        # the numbering every pattern's hook runs in (``_constrain_in_declared_numbering``)
+        known = {e.path for e in ParameterTable(merge_site_twins(self.structure),
+                                                self.instrument).entries}
+        _check_declaration(declare, known, self.instrument, "refine_sequential",
+                           stacklevel=4)
+        # a glob the check warned about would warn again on every pattern
+        held = [g for g in declare.held
+                if is_variable_path(g) or any(fnmatch.fnmatchcase(p, g) for p in known)]
+        if not held:
+            return constrain
+
+        def declared(index: int, ref: Refinement) -> None:
+            if constrain is not None:
+                constrain(index, ref)
+            ref.hold(held)
+
+        return declared
+
     def _refuse_a_reused_history(self, names: Sequence[str]) -> None:
         """Refuse a history directory holding a log this run could write.
 
@@ -2387,6 +2468,9 @@ def _same_objective(a: RefinementResult, b: RefinementResult) -> bool:
     if not (a.stages and b.stages and a.sigma and b.sigma):
         return False
     if a.mode == "pawley" or a.mode != b.mode or a.sigma != b.sigma:
+        return False
+    # a Pawley phase beside Rietveld ones carries the block too (WP-2321)
+    if any(r.qpa is not None and r.qpa.structure_free_phases for r in (a, b)):
         return False
     ra, rb = a.restraints, b.restraints
     if (ra is None) != (rb is None):
@@ -3487,6 +3571,76 @@ def _direction_gaps(forward: SeriesResult,
     out.sort(key=lambda g: (g.gap_esd is None,
                             0.0 if g.gap_esd is None else -abs(g.gap_esd)))
     return out, _path_check_coverage(missing, len(known), unjudged)
+
+
+def _entry_cost(entry: SeriesEntry) -> tuple[float | None, int | None, int | None]:
+    """``entry``'s S_y = Σ w·Δ², its ``n_points`` and its free-parameter count.
+
+    S_y is read back from the entry's ``Statistics`` as
+    ``chi2 · max(n_points − n_free_parameters, 1)``, the inverse of
+    :func:`~rietx.optimize.statistics.compute_statistics`; ``(None, None,
+    None)`` where the entry carries no ``statistics``.  A non-finite χ² (a
+    diverged attempt can carry one) is no cost, so it reads ``None`` too: a
+    NaN gap compares false both ways and would name a chain at random.
+    """
+    st = entry.statistics
+    if st is None:
+        return None, None, None
+    dof = max(st.n_points - st.n_free_parameters, 1)
+    cost = float(st.chi2) * dof
+    return (cost if math.isfinite(cost) else None), st.n_points, st.n_free_parameters
+
+
+def _direction_costs(forward: SeriesResult,
+                     backward: SeriesResult) -> list[DirectionCost]:
+    """Each pattern's least-squares cost in both chains, largest gap first.
+
+    The one writer of ``SeriesResult.direction_costs`` (WP-1453, option 1,
+    ruled by the maintainer 2026-11-21: "once per pattern beside the
+    ``direction_gaps`` rows ... a projection of the costs
+    ``series.backward`` already carries, saying which pass is lower and by
+    how much").  One row per pattern both chains have an entry for, paired
+    by label as :func:`_direction_gaps` pairs them, never by position: a
+    chain that failed a pattern is one entry shorter from there on.
+
+    The cost is :func:`_entry_cost`'s S_y.  ``gap`` is forward minus
+    backward, so negative is a forward fit with the lower cost, and
+    ``gap_over_lower`` is it over the lower cost.  Both are ``None`` where
+    either cost is, and where the two fits counted different ``n_points``:
+    two sums over different channels are not one quantity.  ``lower`` says
+    the sign in words and picks nothing; nothing here thresholds the gap,
+    since the noise a gap is read against depends on the pattern, and the
+    two free-parameter counts ride beside it because a lower cost at a
+    different count is not a better fit (WP-1453 § Context).  Sorted by
+    ``|gap_over_lower|``, largest first, ``None`` after every number, ties
+    in series order.
+    """
+    first_in_b: dict[str, SeriesEntry] = {}
+    for e in backward.entries:
+        first_in_b.setdefault(e.label, e)
+    out: list[DirectionCost] = []
+    for fe in forward.entries:
+        be = first_in_b.get(fe.label)
+        if be is None:
+            continue
+        cf, nf, pf = _entry_cost(fe)
+        cb, nb, pb = _entry_cost(be)
+        gap = rel = lower = None
+        if cf is not None and cb is not None and nf == nb:
+            gap = cf - cb
+            lower = ("equal" if gap == 0.0 else
+                     "forward" if gap < 0.0 else "backward")
+            low = min(cf, cb)
+            rel = gap / low if low > 0.0 else None
+        out.append(DirectionCost(
+            label=fe.label, index=fe.index, forward=cf, backward=cb, gap=gap,
+            gap_over_lower=rel, lower=lower, forward_n_free=pf,
+            backward_n_free=pb, forward_rung=fe.rung, backward_rung=be.rung))
+    # stable, so equal sizes keep series order
+    out.sort(key=lambda c: (c.gap_over_lower is None,
+                            0.0 if c.gap_over_lower is None
+                            else -abs(c.gap_over_lower)))
+    return out
 
 
 def refine_sequential(patterns: Sequence[PatternData], structure: Structure,

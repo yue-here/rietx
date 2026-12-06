@@ -25,3 +25,26 @@ through `rietx.gui.GuiSession`, and every state was reached by clicks in chromiu
 2026-12-01 on macOS (arm64) with the chromium that `tests/test_watch_browser.py` finds,
 against the dist this branch commits, with `RIETX_STATE_DIR` pointed at a temporary
 directory. The script is `shots.py` in the runner's scratch directory.
+
+## Task 13: the four steps and both graphs
+
+A second project, taken 2026-12-02 the same way. Its ten patterns are a simulated cell ramp
+of LaB6's atoms in P m m m, with b 0.04 % and c 0.08 % longer than a, so the three lengths
+share one Trends panel. Each file carries a TEMP line in its heading, 300-525 K. The seventh
+file was written at twice the step and the ninth stops at 18° 2θ. The script is
+`lane13_shots.py` in the runner's scratch directory.
+
+- `gui-5-patterns-agreement-*.png`: the Patterns step with the ten files. Each temperature
+  came from its file's heading. Two warning lines name the range and the step the files
+  disagree on, and More settings is open on the quoted 2θ range and excluded regions.
+- `gui-6-run-both-*.png`: the Run step after a Both run. The second walk's Rwp sits beside the
+  first, followed by the largest walk gap at that pattern: under 0.1 esd for the first eight,
+  then 26.9 and 163.0 esd at 500 and 525 K.
+- `gui-7-results-*.png`: the Results step with Save table… in its foot.
+- `gui-8-trends-*.png` then `gui-8-trends-lines-*.png`: Trends with a, b and c in one panel,
+  Lines off and then on, against the pattern index. Redrawn 2026-12-03 after Q5 and Q6:
+  b and c take the page's own blue and green, and each line stops short of its markers
+  (the earlier pictures are `task8a/q5-before-*` and `q6-before-*`). With Lines on, the
+  second walk's dashed line crosses the first between patterns 9 and 10. The two walks
+  disagree there on which length is a and which is b, which is the 163 esd gap.
+- `gui-9-map-*.png`: the Map of the observed counts. The ninth row is blank past 18°.

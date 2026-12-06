@@ -553,14 +553,41 @@ def _weight_unusable_silent() -> list:
     return _weight_read(list(_W))
 
 
+
+def _wide_read(width: int) -> list:
+    """Fifty rows of 2θ, y and σ, then ``width`` − 3 more numbers a row, read
+    (``test_readers.py``'s wide-file test, WP-2309 (a′))."""
+    import rietx as rx
+
+    found: list = []
+    with tempfile.TemporaryDirectory() as tmp:
+        p = pathlib.Path(tmp) / "wide.dat"
+        p.write_text("".join(
+            "\t".join([f"{10 + 0.1 * i:.2f}", f"{100 + i}", "10.0"]
+                      + [f"{i}"] * (width - 3)) + "\n"
+            for i in range(50)), encoding="utf-8")
+        rx.read_pattern(p, diagnostics=found)
+    return found
+
+
+def _columns_ignored_fires() -> list:
+    """Five numbers a row, the first three a scan."""
+    return _wide_read(5)
+
+
+def _columns_ignored_silent() -> list:
+    """The same rows at three numbers, x, y and σ."""
+    return _wide_read(3)
+
+
 # ------------------------------------------------------------ the series and joint fit
 
 
 def _parametric_range(w_slope: float) -> list:
-    """``multi._parametric_range_diagnostics`` on a three-histogram table whose
+    """``joint._parametric_range_diagnostics`` on a three-pattern table whose
     equation sets Caglioti W = 1e-3 + ``w_slope``·u over the ramp, never fitted
     (``tests/test_parametric_series.py``'s fixture)."""
-    from rietx.multi import _parametric_range_diagnostics
+    from rietx.joint import _parametric_range_diagnostics
     from rietx.params.multi import MultiParameterTable
     from tests.test_parametric_series import (
         _coords,
@@ -597,7 +624,7 @@ def _not_freed(freed: list[str]) -> list:
     from types import SimpleNamespace
 
     import rietx as rx
-    from rietx.multi import _parametric_not_freed_diagnostics
+    from rietx.joint import _parametric_not_freed_diagnostics
     from rietx.refine import _variable_not_freed_diagnostics
     from rietx.schemas.parametric import ParametricCoefficient
     from rietx.schemas.results import StageResult
@@ -1135,6 +1162,31 @@ def _sigma_nonpositive_silent() -> list:
                          nonpositive_sigma="poisson"))
 
 
+def _not_counts_xy(y: list[float]) -> list:
+    """Twelve points of an ``.xy`` with no σ column whose intensities are ``y``, read."""
+    from rietx.io.readers import read_pattern
+    from tests.test_readers import write_xy
+
+    tt = [10.0 + 0.02 * i for i in range(12)]
+    found: list = []
+    with tempfile.TemporaryDirectory() as tmp:
+        read_pattern(write_xy(pathlib.Path(tmp) / "n.xy", tt, y), diagnostics=found)
+    return found
+
+
+def _not_counts_fires() -> list:
+    """A pattern normalised below one count, and one point below zero."""
+    return (_not_counts_xy([(500.0 + i % 7) / 1000.0 for i in range(12)])
+            + _not_counts_xy([-3.0 if i == 4 else 500.0 + i % 7 for i in range(12)]))
+
+
+def _not_counts_silent() -> list:
+    """Integer counts with a zero among them, and a column scaled by 1.37 that
+    never drops below one: the floor binds on no value that is not a count."""
+    return (_not_counts_xy([0.0 if i == 4 else 500.0 + i % 7 for i in range(12)])
+            + _not_counts_xy([1.37 * (500.0 + i % 7) for i in range(12)]))
+
+
 def _pcr_limits(*limits: str) -> list:
     """The ``.pcr`` flags fixture with the given LINE-47 limits, built."""
     from rietx.io.projects.fullprof import read_fullprof_pcr, to_structure
@@ -1349,6 +1401,58 @@ def _comparison_silent() -> list:
             + _comparison("converged", "converged", 5886.2, 5888.199))
 
 
+# ---------------------------------------------------- the indexing volume caveats
+def _volume_diagnostics(volume: float, volume_max: float | None) -> list:
+    """``candidate_diagnostics`` for a cubic candidate of ``volume`` Å³, its
+    caveats written by ``consensus.caveats_for`` against ``volume_max``."""
+    from rietx.indexing.consensus import caveats_for
+    from rietx.indexing.diagnostics import candidate_diagnostics
+    from rietx.schemas.indexing import CellCandidate
+
+    a = volume ** (1 / 3)
+    cand = CellCandidate(cell=(a, a, a, 90.0, 90.0, 90.0), cell_esd=(1e-5,) * 6,
+                         system="cubic", centring="P", volume=volume,
+                         found_by=["svd"])
+    cand.confidence_caveats = caveats_for(
+        cand, engines_run=["svd"], panel_disagrees=False, validated=False,
+        search_complete={"cubic": True}, shift_allowance_assumed=False,
+        volume_max=volume_max)
+    return candidate_diagnostics(cand)
+
+
+def _volume_small_fires() -> list:
+    return _volume_diagnostics(10.0, None)
+
+
+def _volume_large_fires() -> list:
+    return _volume_diagnostics(80.0, 40.0)
+
+
+def _volume_silent() -> list:
+    """On the floor, and just inside 1.5 times the estimate."""
+    return _volume_diagnostics(15.0, None) + _volume_diagnostics(59.0, 40.0)
+
+
+def _strain_face(on_face: bool) -> list:
+    """Synthetic brucite's Stephens findings at the truth: with its l⁴
+    pattern at zero the 00l reflections sit on the cone's face and that
+    column's esd is the floor's; at the full truth no reflection is there."""
+    import importlib
+    from types import SimpleNamespace
+
+    from rietx.optimize.least_squares import _face_esd_ratios
+    from tests.test_stephens import _L4_ROW, _brucite_coef, _face_state
+
+    coef = _brucite_coef(600.0)
+    if on_face:
+        coef[_L4_ROW] = 0.0
+    model, table, jacobian, x, fun, stderr = _face_state(coef)
+    ratios = _face_esd_ratios(model, table, jacobian, x, fun, [], stderr,
+                              backend="numpy")
+    build = importlib.import_module("rietx.refine")._strain_face_diagnostics
+    return build("strain", SimpleNamespace(face_esd_ratios=ratios), table)
+
+
 SILENCE: dict[str, Pair] = {
     "CIF_CELL_TIE_CORRECTED": Pair(
         _cell_tie_fires, _cell_tie_silent, "tests/test_cell_ties.py"),
@@ -1377,6 +1481,10 @@ SILENCE: dict[str, Pair] = {
         _profile_set_fires, _profile_set_silent, "tests/test_gsas_prm.py"),
     "HISTORY_EARLIER_TREE_SKIPPED": Pair(
         _earlier_tree_fires, _earlier_tree_silent, "tests/test_history.py"),
+    "INDEX_VOLUME_TOO_LARGE": Pair(
+        _volume_large_fires, _volume_silent, "tests/test_indexing_consensus.py"),
+    "INDEX_VOLUME_TOO_SMALL": Pair(
+        _volume_small_fires, _volume_silent, "tests/test_indexing_consensus.py"),
     "LEBAIL_CYCLES_AT_CAP": Pair(
         functools.partial(_lebail_cap, False), _lebail_settled_or_unasked,
         "tests/test_lebail_cycles.py"),
@@ -1384,6 +1492,8 @@ SILENCE: dict[str, Pair] = {
         _unsupported_fires, _unsupported_silent, "tests/test_modulus_interval.py"),
     "PARAMETRIC_OUT_OF_RANGE": Pair(
         _parametric_range_fires, _parametric_range_silent, "tests/test_parametric_series.py"),
+    "PATTERN_INTENSITY_NOT_COUNTS": Pair(
+        _not_counts_fires, _not_counts_silent, "tests/test_readers_robust.py"),
     "PATTERN_INTENSITY_BASIS_UNKNOWN": Pair(
         _basis_unknown_fires, _basis_unknown_silent, "tests/test_tof_intensity_basis.py"),
     "VARIABLE_NOT_FREED": Pair(
@@ -1391,6 +1501,8 @@ SILENCE: dict[str, Pair] = {
         "tests/test_tie_expression.py, tests/test_parametric_expression.py"),
     "INSTRUMENT_WIDTH_HELD": Pair(
         _width_held_fires, _width_held_silent, "tests/test_width_twin_hold.py"),
+    "PATTERN_COLUMNS_IGNORED": Pair(
+        _columns_ignored_fires, _columns_ignored_silent, "tests/test_readers.py"),
     "PATTERN_NET_HAS_BACKGROUND": Pair(
         _net_background_fires, _net_background_silent, "tests/test_readers.py"),
     "PATTERN_SIGMA_NONPOSITIVE": Pair(
@@ -1458,6 +1570,9 @@ SILENCE: dict[str, Pair] = {
     "STAGE_WINDOWS_STALE": Pair(
         functools.partial(_windows_stale, 0.3), functools.partial(_windows_stale, None),
         "tests/test_window_loss.py"),
+    "STEPHENS_ESD_UNAVAILABLE": Pair(
+        functools.partial(_strain_face, True), functools.partial(_strain_face, False),
+        "tests/test_stephens.py"),
     "TOPAS_TOF_FLAG_HELD": Pair(
         functools.partial(_topas_tof_flags, "@"),
         functools.partial(_topas_tof_flags, "!"),

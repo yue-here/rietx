@@ -72,6 +72,7 @@ from ..refine import (
     mode_fixed_column,
 )
 from ..report.apply import api_call, describe_action, refusal, stage_for
+from ..schemas.common import phase_modes
 from ..schemas.instrument import Instrument
 from ..schemas.plan import PlanSpec, StageSpec
 from ..schemas.results import require_two_theta_grid
@@ -149,6 +150,7 @@ EXPORT_DEFAULTS = {
     "result_json": "result.json",
     "instrument_profile": "instrument_profile.json",
     "script": "session.py",
+    "series_table": "series.csv",
 }
 
 #: Exports that describe the **model** rather than a fit, and are therefore
@@ -162,6 +164,20 @@ EXPORT_DEFAULTS = {
 #: the session's calls, so the request carries the text and the server only
 #: writes it, through the same destination rules.
 _EXPORT_MODEL_ONLY = frozenset({"instrument_profile", "script"})
+
+#: Exports of the last **series** answer rather than of a fit (WP-2243 task 12).
+#: A series runs beside the project's own fit, so its gate is a completed
+#: series.  The project's result plays no part in it.
+_EXPORT_SERIES = frozenset({"series_table"})
+
+#: The series coordinates a file's header can supply: each
+#: ``PatternData.metadata`` key a reader records
+#: (``io.formats.base.METADATA_KEYS``), with the axis name and unit it fills
+#: (WP-2243 Q11).  A series runs along any quantity (a temperature, a voltage,
+#: a pressure, a time), so the fill reads this table and spells no key itself.
+#: Today the readers record a temperature only; any other coordinate is typed
+#: or pasted into the Patterns table under an axis name the person types.
+HEADER_COORDINATES: dict[str, str] = {"temperature_k": "Temperature (K)"}
 
 
 def _utcnow() -> str:
@@ -268,6 +284,10 @@ class GuiSession:
         #: one costs ~27 ms (an .xye of 4200 points), so a coordinate edit on a
         #: 34-pattern list would otherwise cost the Map a second (WP-2243)
         self._series_reads: dict[tuple, Any] = {}
+        #: each staged member whose header coordinate was withheld because
+        #: every staged file states one value (``_header_coordinates``,
+        #: WP-2243 Q11), keyed as ``_series_reads``: the axis and the value
+        self._series_withheld: dict[tuple, tuple[str, float]] = {}
         #: the walk's first pattern fitted alone (``run(kind="series_first")``,
         #: WP-2243 task 9): its member's key, the project head it started from,
         #: the result and the refined models a series run then starts from.
@@ -759,6 +779,7 @@ class GuiSession:
             self._series_run = None
             self._series_live = None
             self._series_reads = {}
+            self._series_withheld = {}
             self._series_first = None
             self._cond.notify_all()
         self._write_recent([
@@ -1216,6 +1237,13 @@ class GuiSession:
         ``False`` (``unhold``); unholds run before the vary flags and holds
         after them, so "release and free" and "untick and hold" both land.
 
+        ``positions`` (WP-2248) maps an atom path to a typed ``[x, y, z]``,
+        projected onto the site's ``…dof.k`` displacements as
+        :meth:`structure_position` does, and set after the values as one
+        ``set_values`` node for every atom that moves.  It is an arm rather
+        than a second request so that a position the site cannot reach is
+        refused with the rest of the Apply, never after it landed.
+
         **One PATCH is all or nothing.**  Each arm commits its own node, and
         a later arm can refuse after an earlier one committed (a held literal
         in ``vary``, a value outside the limits it arrived without), so the
@@ -1231,20 +1259,22 @@ class GuiSession:
         return {"changed": changed, **self.params()}
 
     @staticmethod
-    def _param_arms(body: dict) -> tuple[dict, dict, dict, dict, dict]:
-        """``PATCH /api/params``'s five arms, each checked to be a map."""
+    def _param_arms(body: dict) -> tuple[dict, dict, dict, dict, dict, dict]:
+        """``PATCH /api/params``'s six arms, each checked to be a map."""
         values = body.get("values") or {}
         vary = body.get("vary") or {}
         hold = body.get("hold") or {}
         limits = body.get("limits") or {}
         restraints = body.get("restraints") or {}
+        positions = body.get("positions") or {}
         if not all(isinstance(arm, dict)
-                   for arm in (values, vary, hold, limits, restraints)):
+                   for arm in (values, vary, hold, limits, restraints, positions)):
             raise GuiError("'values' maps dot-path → number, 'vary' and 'hold' "
                            "map dot-path glob → bool, 'limits' maps dot-path → "
-                           "[lower, upper] and 'restraints' maps dot-path → "
-                           "{target, sigma} or null")
-        return values, vary, hold, limits, restraints
+                           "[lower, upper], 'restraints' maps dot-path → "
+                           "{target, sigma} or null and 'positions' maps an "
+                           "atom path → [x, y, z]")
+        return values, vary, hold, limits, restraints, positions
 
     # ------------------------------------------------------------------
     # plan
@@ -1320,7 +1350,7 @@ class GuiSession:
         nothing a run would see; and calling the real ``set_vary`` — rather
         than a matcher written here — is what keeps the answer honest about the
         rules that live in it (a tied or locked entry never matches however
-        broad the glob, and a wavelength does not match while this histogram's
+        broad the glob, and a wavelength does not match while this pattern's
         cell is free).  The one rule that lives in ``_run_stage`` instead is
         the intensity mode's force-fix, so that is applied here the same way it
         is applied there, through :func:`~rietx.refine.mode_fixed_column` —
@@ -1389,8 +1419,10 @@ class GuiSession:
             # next run drops.  Read after ``set_vary``, while they are columns.
             freed_here = table.set_vary(globs, True)
             reach = table.column_reach() if freed_here else {}
+            # per phase: a Pawley phase beside Rietveld ones (WP-2321)
+            pmodes = phase_modes(p.refinement.structure, mode)
             dropped = [path for path in freed_here
-                       if mode_fixed_column(reach.get(path, [path]), mode)]
+                       if mode_fixed_column(reach.get(path, [path]), pmodes)]
             if dropped:
                 table.set_vary(dropped, False)
             # the stage's fixes, after its frees, as ``_run_stage`` applies
@@ -1938,18 +1970,8 @@ class GuiSession:
         self._require_idle()
         p = self._need_project()
         path = str(_need(body, "atom"))
-        xyz = _need(body, "xyz")
-        if not isinstance(xyz, (list, tuple)):
-            raise GuiError("'xyz' is a list of three numbers", where=["xyz"])
-        try:
-            moved = symmetry.position_values(p.refinement.structure, path,
-                                             [float(v) for v in xyz])
-        except IndexError as exc:
-            raise GuiError(str(exc), code="NOT_FOUND", status=404,
-                           where=["atom"]) from None
-        except (TypeError, ValueError) as exc:
-            raise GuiError(str(exc), code="MODEL_REFUSED",
-                           where=[path, "xyz"]) from None
+        moved = _position_values(p.refinement, path, _need(body, "xyz"),
+                                 where_atom="atom")
         if not moved["values"]:
             return {"node_id": None, "changed": False,
                     "nearest": moved["nearest"], **self.structure()}
@@ -2070,7 +2092,7 @@ class GuiSession:
             # anything starts, and a run *started* is a 200 whose failure only
             # ever reaches the event stream — the caller asked a question that
             # has an answer now (WP-1207).  Only the kinds that *refine the
-            # model* need a phase.  An extinction screen builds its own Le Bail
+            # model* need a phase.  An extinction screen builds its own Pawley
             # fits from the candidate and the instrument, so a pattern-only
             # project, where indexing starts, may screen (WP-2124).
             try:
@@ -3015,7 +3037,7 @@ class GuiSession:
 
         **The lattice group, not a space group.**  The symbol is
         :func:`~rietx.indexing.workflow.structure_from_candidate`'s, quoted
-        rather than restated, so what is drawn is what the Le Bail validation
+        rather than restated, so what is drawn is what the Pawley validation
         was scored against: an absence-free group hides nothing, and a group
         carrying reflection conditions would excuse exactly the phantoms an
         oversized cell is caught by.
@@ -3029,7 +3051,7 @@ class GuiSession:
         **``absent`` is indices into these arrays, never positions** (WP-2329).
         The candidate check reports its absent lines in its own frame, about
         0.011° from these ticks on fluorapatite, so each is found by the
-        reflection it is (``LeBailValidation.predicted_but_absent_hkl``):
+        reflection it is (``PawleyValidation.predicted_but_absent_hkl``):
         the primary line's tick in that reflection's orbit
         (:func:`_absent_ticks`).  ``None`` where the candidate was never
         checked or its check recorded no hkl.
@@ -3251,7 +3273,91 @@ class GuiSession:
             self._series, running=busy, has_result=entry is not None,
             mode=p.doc.mode, plan_preset=preset,
             n_stages=len(plan.stages))
-        return {**payload, "first_fit": self._first_fit_payload(p, preset)}
+        # the 2θ range and excluded regions every member is fitted under are
+        # the project's (gui/CLAUDE.md § Series), quoted beside the protocol
+        payload["protocol"] = {
+            **payload["protocol"],
+            "limits": list(p.doc.two_theta_limits) if p.doc.two_theta_limits else None,
+            "excluded_regions": [list(r) for r in p.doc.excluded_regions]}
+        return {**payload, "first_fit": self._first_fit_payload(p, preset),
+                "agreement": self._series_agreement(p),
+                "header_withheld": self._header_note()}
+
+    def _series_agreement(self, p: Project) -> dict | None:
+        """Where the staged members disagree on 2θ range, step or wavelength,
+        the 2θ range every member covers, and the members no fit can use
+        (WP-2243 task 11).
+
+        A check before the run, reporting and refusing nothing: each member is
+        fitted on its own, so a series of mixed steps still runs, but a member
+        from another instrument or another scan setting is the likeliest wrong
+        file in a list of thirty.  Each fact is an identity read off the
+        member as read: its first and last 2θ, the median of its 2θ steps,
+        and the wavelength its file states (``PatternData.metadata``, which a
+        file stating none leaves out, so it disagrees with nothing).  Values
+        are compared at 1e-6, which separates only float representations of
+        one number.  ``common_range`` is the 2θ every member covers, ``None``
+        where two members share none.
+
+        ``unusable`` names each member with nothing the fit can use, and why:
+        ``"range"`` where fewer than the 10 channels ``compile_model`` requires
+        are left once the project's 2θ range, excluded regions and the σ rule
+        apply, ``"counts"`` where every channel left reads zero.  Either fit
+        fails on every rung, the second with a bare division by zero, and the
+        run reports it only after it ends (measured 2026-12-03, WP-2243 Q7).
+        No threshold of its own: which channels a run fits is
+        :func:`rietx.project.fitted_mask`'s answer, asked of the member with
+        the project's regions added as ``series.read_members`` adds them, and
+        the floor is ``model.forward.compile_model``'s "fewer than 10 points
+        remain in the fit range".
+        ``None`` with fewer than two members.
+        """
+        import numpy as np
+
+        from ..project import fitted_mask
+
+        members = self._series.members
+        if len(members) < 2:
+            return None
+        limits = tuple(p.doc.two_theta_limits) if p.doc.two_theta_limits else None
+        regions = [tuple(r) for r in p.doc.excluded_regions]
+        rows, unusable = [], []
+        for i, m in enumerate(members):
+            d = self._series_read(m)
+            tt = np.sort(np.asarray(d.x(), dtype=np.float64))
+            rows.append({
+                "range": (round(float(tt[0]), 6), round(float(tt[-1]), 6)),
+                "step": round(float(np.median(np.diff(tt))), 6) if tt.size > 1 else None,
+                "wavelength": d.metadata.get("wavelength")})
+            run = d.model_copy(update={"excluded_regions": list(d.excluded_regions) + [
+                r for r in regions if r not in d.excluded_regions]})
+            keep = fitted_mask(run, limits)
+            # compile_model's floor: below it every rung fails as "fewer than
+            # 10 points remain in the fit range"
+            if int(keep.sum()) < 10:
+                unusable.append({"pattern": i, "why": "range"})
+            elif not np.any(np.asarray(run.y())[keep]):
+                unusable.append({"pattern": i, "why": "counts"})
+        differs = []
+        for what in ("range", "step", "wavelength"):
+            groups: dict[Any, list[int]] = {}
+            for i, r in enumerate(rows):
+                v = r[what]
+                if what == "wavelength" and v is not None:
+                    try:
+                        v = round(float(v), 6)
+                    except ValueError:
+                        pass
+                if v is not None:
+                    groups.setdefault(v, []).append(i)
+            if len(groups) > 1:
+                differs.append({"what": what, "values": [
+                    {"value": list(v) if isinstance(v, tuple) else v, "patterns": ix}
+                    for v, ix in sorted(groups.items(), key=lambda g: -len(g[1]))]})
+        lo = max(r["range"][0] for r in rows)
+        hi = min(r["range"][1] for r in rows)
+        return {"differs": differs, "common_range": [lo, hi] if lo < hi else None,
+                "unusable": unusable}
 
     def _first_fit_payload(self, p: Project, preset: str | None) -> dict:
         """What the First fit step shows (WP-2243 task 9): where the walk
@@ -3370,11 +3476,89 @@ class GuiSession:
         except series_mod.SeriesRefused as exc:
             # the field, not the request: a form highlights what to retype
             raise GuiError(str(exc), where=[exc.where]) from None
+        members, x_label = self._header_coordinates(
+            list(members), setup, str(body.get("x_label", setup.x_label) or "index"))
         self._series = series_mod.SeriesSetup(
-            members=list(members), carry=[str(g) for g in carry], refit=refit,
-            direction=direction,
-            x_label=str(body.get("x_label", setup.x_label) or "index"))
+            members=members, carry=[str(g) for g in carry], refit=refit,
+            direction=direction, x_label=x_label)
         return self.series()
+
+    def _header_coordinates(self, members: list, setup, x_label: str) -> tuple[list, str]:
+        """A newly staged file's coordinate from its header, where the reader
+        found one and it varies over the series (WP-2243 task 11, Q11).
+
+        The quantity is any row of :data:`HEADER_COORDINATES`, never a key
+        spelled here, so a temperature is one coordinate among the others a
+        series may run along.  A file takes its header's value only where the
+        values the staged files' headers state are not all one number:
+        GSAS-II's test for showing a sample parameter in its sequential table
+        (``GSASIIseqGUI.py:GetSampleParms``, 5.8.4, any difference from the
+        first value).  A header that states one setpoint for a whole
+        isothermal series would otherwise pile every pattern onto one x.  A
+        file whose fill was withheld that way is recorded in
+        ``_series_withheld``, so :meth:`series` can say so, and takes its
+        value once a later file makes the headers differ.  An axis already
+        named for the header's quantity fills on one value too, since the
+        series already runs along it (the other files took theirs while the
+        headers differed); an axis named for anything else takes no header
+        value, so a temperature never lands on a voltage axis.
+
+        Only a file staged by this PUT, or one withheld earlier, and arriving
+        without a coordinate is filled, so a value typed over it or cleared
+        later stays as the person left it.  The axis, still at its default
+        ``"index"``, is then named for what the header measured.  The value
+        lands in the list the answer carries, so the Patterns table shows it
+        as a typed one, to keep or retype.
+        """
+        import dataclasses
+
+        staged = {_member_key(m) for m in setup.members}
+        keys = [_member_key(m) for m in members]
+        bare = {keys[k] for k, m in enumerate(members) if m.x is None}
+        withheld = {k: v for k, v in self._series_withheld.items() if k in bare}
+        open_ = [k for k, m in enumerate(members)
+                 if m.x is None and (keys[k] not in staged or keys[k] in withheld)]
+        for meta, axis in HEADER_COORDINATES.items():
+            if x_label not in (series_mod.DEFAULTS["x_label"], axis):
+                continue
+            stated: dict[int, float] = {}
+            for k, m in enumerate(members):
+                value = self._series_read(m).metadata.get(meta)
+                if value is not None:
+                    stated[k] = float(value)
+            here = [k for k in open_ if k in stated]
+            if not here:
+                continue
+            values = list(stated.values())
+            if x_label == axis or any(v != values[0] for v in values[1:]):
+                for k in here:
+                    members[k] = dataclasses.replace(members[k], x=stated[k])
+                    withheld.pop(keys[k], None)
+                if x_label == series_mod.DEFAULTS["x_label"]:
+                    x_label = axis
+            else:
+                withheld.update({keys[k]: (axis, stated[k]) for k in here})
+            break
+        self._series_withheld = withheld
+        return members, x_label
+
+    def _header_note(self) -> dict | None:
+        """The header coordinate withheld because every staged file states one
+        value (:meth:`_header_coordinates`), or ``None``: the axis, the value,
+        the rows (from 1) that state it and how many files are staged.  Said
+        once there are two files, since a series of one has nothing to vary
+        along, and only while the axis is still the default: an axis named for
+        another quantity takes no header value, which is a different reason."""
+        members = self._series.members
+        rows = [i + 1 for i, m in enumerate(members)
+                if m.x is None and _member_key(m) in self._series_withheld]
+        if len(rows) < 2:
+            return None
+        axis, value = self._series_withheld[_member_key(members[rows[0] - 1])]
+        if self._series.x_label not in (series_mod.DEFAULTS["x_label"], axis):
+            return None
+        return {"axis": axis, "value": value, "files": len(rows), "rows": rows,
+                "staged": len(members)}
 
     def series_result(self) -> dict:
         """The last series answer: entries, trajectories, and the fences.
@@ -3959,9 +4143,11 @@ class GuiSession:
         Idle-only, and not because it writes: ``write_cif`` and the reflection
         table read the *compiled model*, which a running stage owns.
 
-        Two gates, not one.  Everything here describes a fit and needs a result;
+        Three gates.  Everything here describes a fit and needs a result.
         ``_EXPORT_MODEL_ONLY`` names the kinds that describe the model instead
-        and are answered from the project alone.
+        and are answered from the project alone.  ``_EXPORT_SERIES`` names the
+        kinds that describe the last series answer and need one (WP-2243 task
+        12).
 
         ``directory`` is the File menu's Export dialog (WP-2133), which starts
         in the folder holding the project, after File › Export in the document
@@ -3977,7 +4163,9 @@ class GuiSession:
             raise GuiError(f"unknown export {kind!r}; "
                            f"available: {sorted(EXPORT_DEFAULTS)}",
                            code="NOT_FOUND", status=404)
-        res = None if kind in _EXPORT_MODEL_ONLY else self._need_result()
+        series = self._need_series_answer() if kind in _EXPORT_SERIES else None
+        res = (None if kind in _EXPORT_MODEL_ONLY or kind in _EXPORT_SERIES
+               else self._need_result())
         if kind == "script" and not isinstance(body.get("script"), str):
             raise GuiError("a script export carries the script's text as `script`",
                            where=["script"])
@@ -3992,6 +4180,8 @@ class GuiSession:
         try:
             if kind == "script":
                 target.write_text(body["script"], encoding="utf-8")
+            elif kind == "series_table":
+                series.write_csv(target)  # type: ignore[union-attr]
             elif kind == "instrument_profile":
                 from ..io.instrument_profile import save_instrument_profile
 
@@ -4021,6 +4211,21 @@ class GuiSession:
                            where=["directory"]) from None
         return {"kind": kind, "path": str(target), "name": target.name,
                 "bytes": target.stat().st_size}
+
+    def _need_series_answer(self) -> Any:
+        """The last completed series answer, or the refusal ``series_result`` gives.
+
+        The Save table export reads it (WP-2243 task 12).  Export is idle-only,
+        so no series is in flight here.
+        """
+        with self._cond:
+            entry = self._series_run
+        if entry is None:
+            raise GuiError(
+                "no series has completed in this session yet; stage the "
+                "patterns with PUT /api/series, then POST /api/series/run",
+                code="NO_SERIES_RESULT", status=409)
+        return entry["result"]
 
     def _export_elsewhere(self, directory: Any, filename: str) -> Path:
         """``directory/filename`` for the Export dialog, refused where it may not go."""
@@ -4062,6 +4267,7 @@ class GuiSession:
             self._series_run = None
             self._series_live = None
             self._series_reads = {}
+            self._series_withheld = {}
             self._series_first = None
             self._cond.notify_all()
         self._remember(project)
@@ -4350,7 +4556,7 @@ def _absent_ticks(candidate, symbol: str, hkl, line) -> list[int] | None:
 
     from ..crystallography.symmetry import reflection_orbits
 
-    check = candidate.lebail
+    check = candidate.pawley
     if check is None or check.predicted_but_absent_hkl is None:
         return None
     wanted: set[tuple[int, int, int]] = set()
@@ -4655,8 +4861,39 @@ def _arm(name: str):
         raise
 
 
+def _position_values(ref, path: str, xyz: Any, *, where_atom: str) -> dict:
+    """:func:`symmetry.position_values` for one typed position, refusals addressed.
+
+    The one projection both ``POST /api/structure/position`` and the PATCH's
+    ``positions`` arm go through (WP-2248).  ``where_atom`` is what a missing
+    atom is pinned on: the route's ``atom`` field, or the arm's own key.
+
+    A ``None`` coordinate is the atom's own at this point of the request, so
+    an axis nobody typed follows a value an earlier arm set, where the
+    client's copy would put it back.
+    """
+    if not (isinstance(xyz, (list, tuple)) and len(xyz) == 3):
+        raise GuiError(f"the position of {path} is a list of three numbers",
+                       where=[path, "xyz"])
+    if any(v is None for v in xyz):
+        match = re.fullmatch(r"phases\.(\d+)\.atoms\.(\d+)", path)
+        try:
+            atom = ref.structure.phases[int(match.group(1))].atoms[int(match.group(2))]
+            stored = [atom.x.value, atom.y.value, atom.z.value]
+        except (AttributeError, IndexError):
+            stored = [0.0, 0.0, 0.0]   # no such atom: the projection says so
+        xyz = [s if v is None else v for v, s in zip(xyz, stored)]
+    try:
+        return symmetry.position_values(ref.structure, path, [float(v) for v in xyz])
+    except IndexError as exc:
+        raise GuiError(str(exc), code="NOT_FOUND", status=404,
+                       where=[where_atom]) from None
+    except (TypeError, ValueError) as exc:
+        raise GuiError(str(exc), code="MODEL_REFUSED", where=[path, "xyz"]) from None
+
+
 def _apply_param_arms(ref, values: dict, vary: dict, hold: dict, limits: dict,
-                      restraints: dict) -> dict:
+                      restraints: dict, positions: dict) -> dict:
     """``PATCH /api/params``'s arms applied to ``ref``, in the route's order.
 
     Returns the ``changed`` map.  Called twice per request: on a rehearsal copy
@@ -4664,7 +4901,7 @@ def _apply_param_arms(ref, values: dict, vary: dict, hold: dict, limits: dict,
     """
     values = dict(values)   # a limit's value is taken out of it below
     changed: dict[str, Any] = {"values": [], "vary": {}, "hold": {},
-                               "limits": [], "restraints": []}
+                               "limits": [], "restraints": [], "positions": {}}
     # a literal vary key the model lacks is a typo, refused before the
     # values or any earlier key commit a node (WP-1951)
     for name, arm in (("vary", vary), ("hold", hold)):
@@ -4705,6 +4942,24 @@ def _apply_param_arms(ref, values: dict, vary: dict, hold: dict, limits: dict,
                 # a different fix, so the message travels intact
                 raise GuiError(str(exc), where=sorted(values)) from None
         changed["values"] = sorted({*changed["values"], *values})
+    if positions:
+        # after the values, as the panel sent them before the arm existed, and
+        # projected on the structure those values left: one node for every
+        # atom that moves, none for a position retyped where it already is
+        moves: dict[str, dict[str, float]] = {}
+        with _arm("positions"):
+            for atom, xyz in positions.items():
+                moved = _position_values(ref, str(atom), xyz, where_atom=str(atom))
+                if moved["values"]:
+                    moves[str(atom)] = {k: float(v) for k, v in moved["values"].items()}
+            if moves:
+                flat = {k: v for one in moves.values() for k, v in one.items()}
+                try:
+                    ref.set_values(flat)
+                except ValueError as exc:
+                    # a locked DOF, or a bound: the message travels intact
+                    raise GuiError(str(exc), where=sorted(flat)) from None
+        changed["positions"] = moves
     with _arm("vary"):
         for glob, flag in vary.items():
             try:

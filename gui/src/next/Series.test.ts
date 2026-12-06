@@ -156,6 +156,36 @@ describe("the Patterns step", () => {
     expect(putSeries.mock.calls.at(-1)![0].carry).toEqual(["phases.*", "instrument.background.*"]);
   });
 
+  it("pastes a column of coordinates from a cell down in one PUT, or refuses it whole (Q11)", async () => {
+    stored = setupOf([pattern("a", null), pattern("b", null), pattern("c", null)], { x_label: "Voltage (V)" });
+    await boot();
+    const paste = (i: number, data: string) => {
+      const ev = Object.assign(new Event("paste", { bubbles: true, cancelable: true }),
+                               { clipboardData: { getData: () => data } });
+      document.querySelectorAll<HTMLInputElement>("input.coord")[i].dispatchEvent(ev);
+      return ev;
+    };
+    expect(paste(1, "3.1\n3.4\n").defaultPrevented).toBe(true);
+    await settle();
+    expect(putSeries).toHaveBeenCalledTimes(1);
+    expect(putSeries.mock.calls[0][0].patterns.map((p: any) => p.x ?? null)).toEqual([null, 3.1, 3.4]);
+    expect(button("Sort by Voltage")).toBeTruthy();
+    paste(0, "1\n2\n3\n4");
+    await settle();
+    expect(putSeries).toHaveBeenCalledTimes(1);
+    expect(text(document.querySelector("p.bad"))).toContain("4 values pasted, but 3 rows are left");
+    // one line is typing: the cell takes it
+    expect(paste(0, "2.9").defaultPrevented).toBe(false);
+  });
+
+  it("says why a header stating one value for every file filled no coordinate (Q11)", async () => {
+    stored = { ...setupOf([pattern("a", null), pattern("b", null)], { x_label: "index" }),
+               header_withheld: { axis: "Temperature (K)", value: 573, files: 2, rows: [1, 2], staged: 2 } };
+    await boot();
+    expect(text(document.querySelector("p.withheld")))
+      .toBe("All 2 files state the same temperature in their headers, 573 K, so the axis stays the pattern number.");
+  });
+
   it("keeps a coordinate typed while an earlier PUT is on the wire", async () => {
     stored = setupOf([pattern("a", null), pattern("b", null), pattern("c", null)]);
     await boot();
@@ -222,6 +252,32 @@ describe("the Patterns step", () => {
     expect(steps).toEqual([1, 2]);
     expect(runs[0][0]).toEqual({ kind: "series" });
     expect(runs[0][1]).toContain('rx.refine_sequential(patterns, structure, instrument, x=[…], x_label="T (K)"');
+  });
+});
+
+describe("the project's protocol under More settings (Q8)", () => {
+  it("quotes the 2θ range and excluded regions, with a link to where they are edited", async () => {
+    const refine = vi.fn();
+    stored = { ...setupOf([pattern("OH_00", 300), pattern("OH_01", 310)]),
+               protocol: { mode: "rietveld", plan: "mccusker_default", n_stages: 5,
+                           limits: [10, 80], excluded_regions: [[30.02, 30.04]] } } as SeriesSetup;
+    app = mount(Series, { target: document.body, props: {
+      step: 0, steps: workflow("series").steps!, onrefine: refine } });
+    await settle();
+    const more = document.querySelector<HTMLDetailsElement>("details.more")!;
+    more.open = true;
+    await settle();
+    const rows = [...more.querySelectorAll(".field")].map(text);
+    expect(rows).toContain("Excluded 30.02–30.04°");
+    expect(rows[rows.length - 1]).toBe("Edit in Refinement");
+    button("Edit in Refinement").click();
+    expect(refine).toHaveBeenCalledOnce();
+  });
+
+  it("holds the link while a run is in flight", async () => {
+    stored = setupOf([pattern("OH_00", 300), pattern("OH_01", 310)]);
+    await boot(0, { state: "running", run: { kind: "fit" } } as RunState);
+    expect(button("Edit in Refinement").disabled).toBe(true);
   });
 });
 
@@ -323,8 +379,8 @@ describe("the Run step", () => {
     // counted per walk, as the Console counts: the pattern's place in the series
     expect(text(document.querySelector(".status"))).toBe("Fitting T1 · 20 · first walk · 2 of 2");
     expect([...document.querySelectorAll(".rows th")].map(text))
-      .toEqual(["#", "Pattern", "T (K)", "Rwp (%)", "Started from", "Second walk Rwp (%)"]);
-    expect(cells(0)).toEqual(["1", "T0", "10", "22.41", "model", ""]);
+      .toEqual(["#", "Pattern", "T (K)", "Rwp (%)", "Second walk Rwp (%) · gap", "Started from"]);
+    expect(cells(0)).toEqual(["1", "T0", "10", "22.41", "", "model"]);
     expect(cells(1)).toEqual(["2", "T1", "20", "…", "", ""]);
     expect(document.querySelector(".gauge")!.getAttribute("aria-valuenow")).toBe("25");
     expect(button("Stop").title).toBe("Patterns already fitted keep their results");
@@ -338,8 +394,40 @@ describe("the Run step", () => {
     app.event(ev(7, "fit_start", 0, "backward"));
     flushSync();
     expect(text(document.querySelector(".status"))).toBe("Fitting T0 · 10 · second walk · 1 of 2");
-    expect(cells(1)).toEqual(["2", "T1", "20", "23.02", "previous", "22.99"]);
-    expect(cells(0)[5]).toBe("…");
+    expect(cells(1)).toEqual(["2", "T1", "20", "23.02", "22.99", "previous"]);
+    expect(cells(0)[4]).toBe("…");
+  });
+
+  it("puts each pattern's largest walk gap beside the second walk's Rwp (task 3c)", async () => {
+    stored = { ...setupOf([pattern("T0", 10), pattern("T1", 20)], { direction: "both" }),
+               has_result: true };
+    const gap = (path: string, index: number, gap_esd: number | null) => ({
+      path, label: `T${index}`, index, forward: 1, backward: 1, gap: 0, gap_esd,
+      forward_rung: "warm", backward_rung: "warm" });
+    seriesResult.mockImplementationOnce(async () => ({
+      result: {
+        entries: [0, 1].map((index) => ({
+          index, label: `T${index}`, x: 10 * (index + 1), status: "converged",
+          statistics: { rwp: 0.0419 + index / 1000, gof: 1.9 }, n_iterations: 8, reseeded: false,
+          rwp_warm: null, rung: index ? "warm" : "cold", rungs_tried: [], node_id: null,
+          tree_id: null, diagnostics: [] })),
+        diagnostics: [], steps: [], code_counts: [], phase_names: ["LaB6"], atom_labels: [[]],
+        // the record sorts by size; the cell takes the largest at its pattern
+        direction_gaps: [gap("phases.0.cell.a", 1, -3.14), gap("phases.0.scale", 1, 0.8),
+                         gap("phases.0.scale", 0, null)],
+      },
+      trajectories: [{ path: "phases.0.cell.a", x: [10, 20], x_label: "T (K)", value: [4.1, 4.2],
+                       stderr: [0.01, 0.01], labels: ["T0", "T1"], backward: [4.1, 4.2],
+                       n_sigma: 3.14, gap_at: null }],
+      has_backward: true,
+    }) as any);
+    await boot(2);
+    expect([...document.querySelectorAll(".rows th")].map(text))
+      .toEqual(["#", "Pattern", "T (K)", "Rwp (%)", "Second walk Rwp (%) · gap", "Started from"]);
+    // the first walk's Rwp and the second's sit side by side; a pattern with
+    // no sized gap prints the Rwp alone
+    expect(cells(0)).toEqual(["1", "T0", "10", "4.19", "✓", "model"]);
+    expect(cells(1)).toEqual(["2", "T1", "20", "4.29", "✓ · 3.1 esd", "previous"]);
   });
 });
 

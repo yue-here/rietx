@@ -39,6 +39,17 @@ export interface SeriesSettings {
   x_label: string;
 }
 
+/** Where the staged members disagree, as `GuiSession._series_agreement`
+ *  serves it (task 11): each fact's values, the commonest first; and each
+ *  member no fit can use, with why (no channel left in the fitted range, or
+ *  every count there zero). */
+export interface SeriesAgreement {
+  differs: { what: "range" | "step" | "wavelength";
+             values: { value: number | string | [number, number]; patterns: number[] }[] }[];
+  common_range: [number, number] | null;
+  unusable?: { pattern: number; why: "range" | "counts" }[];
+}
+
 export interface SeriesSetup {
   patterns: SeriesPattern[];
   n_patterns: number;
@@ -46,13 +57,21 @@ export interface SeriesSetup {
   choices: { refit: string[]; direction: string[] };
   carry_help: string;
   defaults: SeriesSettings;
-  protocol: { mode: string; plan: string | null; n_stages: number };
+  /** the project's protocol every member is fitted under; the 2θ limits and
+   *  excluded regions are quoted from the project (gui/CLAUDE.md § Series) */
+  protocol: { mode: string; plan: string | null; n_stages: number;
+              limits?: [number, number] | null; excluded_regions?: [number, number][] };
   has_x: boolean;
   sigma_mixed: boolean;
   has_result: boolean;
   running: boolean;
   /** what the `/next` First fit step shows (WP-2243 task 9) */
   first_fit?: FirstFit;
+  /** where the members disagree on range, step or wavelength (task 11) */
+  agreement?: SeriesAgreement | null;
+  /** the header coordinate no file took, since every file states one value
+   *  (WP-2243 Q11, `GuiSession._header_note`) */
+  header_withheld?: { axis: string; value: number; files: number; rows: number[]; staged: number } | null;
 }
 
 /** The walk's first pattern fitted alone, and what it is fitted with

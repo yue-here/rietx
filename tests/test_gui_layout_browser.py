@@ -945,7 +945,7 @@ def test_the_file_menu_moves_nothing(browser, filemenu, state):
 
     assert labels == ["New project…", "Open…", "Open recent", "Save a copy…", "Rename…",
                       "Move to…", "Export", "Close project"], labels
-    assert len(kinds) == 6, kinds
+    assert len(kinds) == 7, kinds          # the series table joined (WP-2243 task 12)
     assert fields[0] == "sample copy", fields
     assert status == 200 and doc["path"].endswith("sample2.rex"), doc
     assert not moved, moved
@@ -1120,6 +1120,151 @@ def test_a_narrow_window_keeps_every_graph_tab_on_its_strip(browser, gui):
     page.close()
 
 
+def _frame_min() -> dict[str, int]:
+    """The rebuilt frame's floors as ``lib/resize.ts`` states them, read rather than restated."""
+    from pathlib import Path
+
+    text = (Path(__file__).resolve().parents[1] / "gui/src/lib/resize.ts").read_text(encoding="utf-8")
+    m = re.search(r"FRAME_MIN = \{ graphs: (\d+), model: (\d+) \}", text)
+    assert m, "FRAME_MIN moved in lib/resize.ts"
+    return {"graphs": int(m[1]), "model": int(m[2])}
+
+
+#: The graph strip's min-content width, the floor `.graphs` holds in CSS.
+STRIP_MIN = """() => { const s = document.querySelector('section.graphs > .tabs');
+  const w = s.style.width; s.style.width = 'min-content';
+  const m = s.getBoundingClientRect().width; s.style.width = w; return m; }"""
+
+
+def _box(page, sel: str) -> dict:
+    return page.locator(sel).bounding_box()
+
+
+def test_a_narrow_window_stacks_the_graphs_over_the_model(browser, gui):
+    """Below the two floors side by side, the graphs sit above the model (WP-2231).
+
+    The maintainer, 2026-12-02: "we'll also have to build the single column mode".
+    At 700 px the model was drawn at 319 px, under its 360 px floor, and its
+    strip's ``?`` box left the window. Stacked, both panels take the window's
+    width, the grip turns to the model's top edge and follows a real drag, and
+    every tab on both strips takes a real click without moving either panel. The
+    two arrangements keep their own sizes across a resize. The threshold is
+    the sum of the floors in ``lib/resize.ts``, and the graphs' floor is crossed
+    against the strip's measured min-content here, the one place it can be.
+    """
+    url, _ = gui
+    floor = _frame_min()
+    page = _open_next(browser, url, 700)
+    assert page.locator(".app.stacked").count() == 1
+    graphs, model = _box(page, "section.graphs"), _box(page, "section.model")
+    assert graphs["y"] + graphs["height"] <= model["y"] + 1, (graphs, model)
+    assert abs(graphs["width"] - 700) <= 1 and abs(model["width"] - 700) <= 1, (graphs, model)
+    assert model["height"] >= 200, model
+    assert page.evaluate(STRIP_OVERRUN) == []
+    assert page.evaluate("(() => { const a = document.querySelector('.app');"
+                         " return a.scrollWidth - a.clientWidth; })()") <= 0
+    assert page.evaluate(STRIP_MIN) <= floor["graphs"]
+
+    # the turned grip follows a real drag upward, one pixel for one
+    grip = _box(page, "section.model > .grip")
+    assert abs(grip["width"] - 700) <= 1, grip
+    x, y = grip["x"] + grip["width"] / 2, grip["y"] + grip["height"] / 2
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(x, y - 40, steps=4)
+    page.mouse.move(x, y - 80, steps=4)
+    page.mouse.up()
+    _frames(page)
+    tall = _box(page, "section.model")
+    assert abs(tall["height"] - (model["height"] + 80)) <= 1, (model, tall)
+
+    # every tab on both strips, and both ? boxes, by real clicks: nothing moves
+    panels = {"graphs": _box(page, "section.graphs"), "model": tall}
+    for strip in ("graphs", "model"):
+        for name in page.locator(f"section.{strip} > .tabs [role=tab]").all_text_contents():
+            tab = page.locator(f"section.{strip} > .tabs").get_by_role("tab", name=name.strip(), exact=True)
+            tab.click()
+            _frames(page)
+            assert tab.get_attribute("aria-selected") == "true", (strip, name)
+            for k, sel in (("graphs", "section.graphs"), ("model", "section.model")):
+                box = _box(page, sel)
+                assert all(abs(box[c] - panels[k][c]) <= 1 for c in box), (strip, name, k, box)
+        page.locator(f"section.{strip} > .tabs button.help").click()
+        assert page.locator(".helpbox[role=dialog]").is_visible(), strip
+        page.keyboard.press("Escape")
+        _frames(page)
+
+    # one size per arrangement: widening restores the width, narrowing the height
+    page.set_viewport_size({"width": 1300, "height": 900})
+    _frames(page)
+    assert page.locator(".app.stacked").count() == 0
+    side = _box(page, "section.model")
+    assert abs(side["y"] - _box(page, "section.graphs")["y"]) <= 1, side
+    page.set_viewport_size({"width": 700, "height": 900})
+    _frames(page)
+    assert abs(_box(page, "section.model")["height"] - tall["height"]) <= 1
+
+    # a dragged height never squeezes the graphs under their floor afterwards:
+    # drag the grip to the top bar, open the Console, shorten the window
+    grip = _box(page, "section.model > .grip")
+    x, y = grip["x"] + grip["width"] / 2, grip["y"] + grip["height"] / 2
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(x, 40, steps=8)
+    page.mouse.up()
+    page.locator("footer.statusbar > button.console").click()
+    page.set_viewport_size({"width": 700, "height": 650})
+    _frames(page)
+    assert _box(page, "section.graphs")["height"] >= 199, _box(page, "section.graphs")
+    page.locator("footer.statusbar > button.console").click()
+    page.set_viewport_size({"width": 700, "height": 900})
+    _frames(page)
+
+    # the threshold is the floors' sum: one pixel under it stacks, at it the
+    # model keeps its floor and the graph strip keeps every tab
+    page.set_viewport_size({"width": floor["graphs"] + floor["model"] - 1, "height": 900})
+    _frames(page)
+    assert page.locator(".app.stacked").count() == 1
+    page.set_viewport_size({"width": floor["graphs"] + floor["model"], "height": 900})
+    _frames(page)
+    assert page.locator(".app.stacked").count() == 0
+    assert _box(page, "section.model")["width"] >= floor["model"] - 1
+    assert page.evaluate(STRIP_OVERRUN) == []
+    assert not page.errors, page.errors
+    page.close()
+
+
+def test_a_window_under_the_graphs_floor_scrolls_to_the_help_box(browser, gui):
+    """At 360 px the page keeps the graph strip's floor and scrolls sideways (WP-2231).
+
+    The maintainer, 2026-12-02: "minimum window width". The strip clipped at
+    its floor, so its ``?`` box sat past the window's edge and no click reached
+    it. The frame now refuses to lay out narrower than ``FRAME_MIN.graphs``, and
+    a person scrolls to the box and clicks it.
+    """
+    url, _ = gui
+    floor = _frame_min()
+    page = _open_next(browser, url, 360)
+    root = page.evaluate("document.getElementById('app').getBoundingClientRect().width")
+    assert abs(root - floor["graphs"]) <= 1, root
+    assert page.evaluate(STRIP_MIN) <= floor["graphs"]
+    help_button = page.locator("section.graphs > .tabs button.help")
+    box = help_button.bounding_box()
+    assert box["x"] + box["width"] > 360, box  # past the window's edge at rest
+    page.mouse.move(180, 450)
+    page.mouse.wheel(floor["graphs"], 0)
+    # a wheel's scroll can animate past a few frames under load: wait on the offset
+    page.wait_for_function("n => scrollX >= n", arg=floor["graphs"] - 360 - 1)
+    _frames(page)
+    box = help_button.bounding_box()
+    assert box["x"] + box["width"] <= 360 + 0.5, box
+    page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+    assert page.locator(".helpbox[role=dialog]").is_visible()
+    page.keyboard.press("Escape")
+    assert not page.errors, page.errors
+    page.close()
+
+
 #: Whether the open help popover is the topmost thing at its own centre, so a
 #: click there reaches it rather than a panel or a layer under it.
 POPOVER_ON_TOP = """() => {
@@ -1128,6 +1273,55 @@ POPOVER_ON_TOP = """() => {
   const r = pop.getBoundingClientRect();
   return !!document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest('.popover');
 }"""
+
+
+#: How far each typeset space group's baseline sits below its neighbours', in px,
+#: and how far its subscript drops below it. An empty inline-block's bottom edge
+#: sits on the baseline of the run it is dropped into, so two such probes compare
+#: baselines exactly, which no element box can.
+SG_BASELINES = """() => {
+  const at = (host, before) => {
+    const p = document.createElement('span');
+    p.style.cssText = 'display:inline-block;width:0;height:0;padding:0;margin:0;border:0';
+    host.insertBefore(p, before ?? host.firstChild);
+    const y = p.getBoundingClientRect().bottom;
+    p.remove();
+    return y;
+  };
+  return [...document.querySelectorAll('.sg')].filter((sg) => sg.getClientRects().length)
+    .map((sg) => {
+      const base = at(sg);
+      const par = sg.parentElement;
+      const near = /flex|grid/.test(getComputedStyle(par).display)
+        ? [sg.previousElementSibling, sg.nextElementSibling]
+          .filter((s) => s && s.getClientRects().length && s.textContent.trim())
+          .map((s) => base - at(s))
+        : [base - at(par, sg)];
+      const sub = sg.querySelector('sub');
+      return {symbol: sg.getAttribute('aria-label') || sg.textContent, near,
+              drop: sub ? at(sub, null) - base : null};
+    });
+}"""
+
+
+def test_a_space_group_sits_on_its_neighbours_baseline(browser, gui):
+    """The phase band's symbol shares the name's baseline (the maintainer, 2026-12-02).
+
+    The phase name, the symbol and the crystal system were three flex items, each
+    centred on its own box, and the serif symbol sat about 3 px above the words.
+    Both pages' Parameters panels are read: the symbol's baseline is the words', and
+    a subscript, where the symbol has one, drops below it as in print.
+    """
+    url, _ = gui
+    for name, page in (("/next", _open_next(browser, url, 1300)), ("today", _open(browser, url, 1300))):
+        page.wait_for_selector(".sg")
+        rows = page.evaluate(SG_BASELINES)
+        assert rows, name
+        for row in rows:
+            assert row["near"] and all(abs(d) <= 0.5 for d in row["near"]), (name, row)
+            assert row["drop"] is None or row["drop"] > 1, (name, row)
+        assert not page.errors, page.errors
+        page.close()
 
 
 def test_a_help_term_at_next_opens_its_explanation(browser, gui):
@@ -1197,9 +1391,9 @@ def test_a_help_term_in_the_stage_settings_leaves_them_open(browser, gui):
 
 
 #: The refinement window's own places (WP-2216): the graph's title line and its
-#: controls, the plot, the legend gutter, the action bar and the status bar.
+#: controls, the plot, the legend on it, the action bar and the status bar.
 WINDOW_LANDMARKS = NEXT_LANDMARKS + [
-    ".ghead", ".gctl", ".gctl > *", ".plot", ".plot .host", ".gutter",
+    ".ghead", ".gctl", ".gctl > *", ".plot", ".plot .host", ".legend",
     ".actions", ".actions .segmented", ".actions .go > *", "footer.statusbar .right",
 ]
 
@@ -1210,7 +1404,7 @@ def _open_window(browser, url: str):
     page.on("pageerror", lambda exc: page.errors.append(str(exc)))
     _keep_no_edits(page)
     page.goto(url + "next")
-    page.wait_for_selector(".gutter .gut")
+    page.wait_for_selector(".legend .gut")
     page.evaluate("document.fonts.ready")
     _frames(page)
     return page
@@ -1237,7 +1431,7 @@ def test_no_pattern_control_moves_the_refinement_window(browser, gui):
     page.get_by_role("button", name="View", exact=True).click()
     check("view menu")
     page.keyboard.press("Escape")
-    background = page.locator(".gutter .gut", has_text="Background")
+    background = page.locator(".legend .gut", has_text="Background")
     background.click()
     check("a legend label")
     assert background.get_attribute("aria-pressed") == "false"
@@ -1271,12 +1465,13 @@ _INK = """([i, x0, x1, y0, y1]) => {
 }"""
 
 
-def test_the_rebuilt_plot_reaches_its_gutter_and_labels_only_what_it_draws(browser, tmp_path_factory):
-    """WP-2245, on a project that has never been fitted. The plot area ends where
-    the legend gutter starts, as the prototype's does: uPlot padded it 25 px
-    short, a fifth of the pane blank with the gutter. The difference pane draws
-    nothing before a fit, so its axis prints nothing: it read 100 and 0, the
-    range uPlot gives a pane with no data, under the intensity's labels."""
+def test_the_legend_lies_on_the_plot_and_an_empty_pane_labels_nothing(browser, tmp_path_factory):
+    """WP-2245, on a project that has never been fitted. The legend lies on the
+    plot (question 1, ruled 2026-12-01), so the plot spans the card: its right
+    edge sits uPlot's own 25 px padding from the host's, where a 112 px gutter
+    stood beside it, and the key sits inside the main pane's plot area. The
+    difference pane draws nothing before a fit, so its axis prints nothing: it
+    read 100 and 0, the range uPlot gives a pane with no data."""
     from tests.test_project import _write_xye
     from tests.test_refine_synthetic import synthesize
 
@@ -1289,14 +1484,135 @@ def test_the_rebuilt_plot_reaches_its_gutter_and_labels_only_what_it_draws(brows
             const r = (e) => { const b = e.getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom]; };
             return { over: [...document.querySelectorAll('.host .u-over')].map(r),
                      uplot: [...document.querySelectorAll('.host .uplot')].map(r),
-                     gutter: r(document.querySelector('.gutter')) }; }""")
+                     host: r(document.querySelector('.plot .host')),
+                     key: r(document.querySelector('.legend .key')) }; }""")
         for over in boxes["over"]:
-            assert abs(over[2] - boxes["gutter"][0]) <= 1, (over, boxes["gutter"])
+            assert boxes["host"][2] - over[2] <= 26, (over, boxes["host"])
+        main, key = boxes["over"][0], boxes["key"]
+        assert main[0] <= key[0] and key[2] <= main[2] and main[1] <= key[1] < main[3], (main, key)
+        assert [t.strip() for t in page.locator(".legend .gut").all_text_contents()] == ["Observed"]
         # the tick-label column left of each plot area: the intensity's holds
         # its labels, the empty difference pane's holds no ink at all
         main, resid = boxes["over"][0], boxes["over"][1]
         assert page.evaluate(_INK, [0, boxes["uplot"][0][0], main[0] - 1, main[1], main[3]]) > 0
         assert page.evaluate(_INK, [1, boxes["uplot"][1][0], resid[0] - 1, boxes["uplot"][1][1], resid[3]]) == 0
+        assert not page.errors, page.errors
+        page.close()
+    finally:
+        httpd.shutdown()
+
+
+#: The phase labels and the tick band they label, as boxes in the viewport.
+_ROWS = """() => {
+    const r = (e) => { const b = e.getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom]; };
+    const over = [...document.querySelectorAll('.host .u-over')].map(r);
+    const roots = [...document.querySelectorAll('.host .uplot')].map(r);
+    return { over, root: roots[roots.length - 1],
+             rows: [...document.querySelectorAll('.legend .gut.row')].map(r),
+             names: [...document.querySelectorAll('.legend .gut.row')].map((b) => b.textContent.trim()),
+             cut: [...document.querySelectorAll('.legend .gut.row .t')].map((t) => t.scrollWidth > t.clientWidth),
+             key: r(document.querySelector('.legend .key')),
+             words: [...document.querySelectorAll('.legend .key .gut')].map((b) => b.textContent.trim()) }; }"""
+
+
+def _phase_labels_in_the_margin(page) -> dict:
+    """Each phase's label sits in the left margin at the height of its own row
+    of reflection ticks (WP-2245, question 3, ruled 2026-12-02): inside the
+    pane, wholly left of the plot area, so it covers no tick, and inside its
+    own row, so three labels do not overlap. The curves stay in the key."""
+    got = page.evaluate(_ROWS)
+    ticks = max(got["over"], key=lambda o: o[1])   # the band at the foot
+    main = got["over"][0]
+    assert got["rows"], "no phase label"
+    row = (ticks[3] - ticks[1]) / len(got["rows"])
+    for k, box in enumerate(got["rows"]):
+        assert got["root"][0] <= box[0] and box[2] <= ticks[0], (box, ticks)
+        assert ticks[1] + k * row - 0.5 <= box[1] and box[3] <= ticks[1] + (k + 1) * row + 0.5, (k, box, ticks)
+    assert main[2] - 8 <= got["key"][2] <= main[2] and got["key"][1] <= main[1] + 8, (got["key"], main)
+    assert "Difference" in got["words"], got["words"]
+    return got
+
+
+def test_each_phase_label_sits_in_the_margin_by_its_row_of_ticks(browser, gui):
+    """One phase under a short name: its label sits in the margin by its row
+    and is drawn whole."""
+    url, _ = gui
+    page = _open_window(browser, url)
+    got = _phase_labels_in_the_margin(page)
+    assert got["names"] == ["LaB6"] and got["cut"] == [False], got
+    assert not page.errors, page.errors
+    page.close()
+
+
+#: Three phases under names longer than the margin holds.
+LONG_NAMES = ["Lanthanum hexaboride (SRM 660c)", "Cerium dioxide, cubic fluorite", "Silicon (SRM 640f)"]
+
+
+def _tip(page):
+    return page.evaluate("document.querySelector('#row-tip')?.textContent ?? null")
+
+
+def test_a_long_phase_name_is_cut_to_the_margin_and_shown_whole_on_hover_and_focus(
+        browser, tmp_path_factory):
+    """Three phases under long names (WP-2245, question 3, ruled 2026-12-02).
+    Each label is cut with an ellipsis to the margin's width, and holds its
+    whole name. Hovering one, or reaching one with Tab, shows the whole name
+    in a tip, which leaves with the pointer or the focus. A real click on a
+    label still hides its ticks."""
+    import copy
+
+    from tests.test_project import _write_xye
+    from tests.test_refine_synthetic import perturbed_models, synthesize
+
+    structure, ins = perturbed_models()
+    structure.phases[0].name = LONG_NAMES[0]
+    for name, a in zip(LONG_NAMES[1:], (4.33, 4.52)):
+        phase = copy.deepcopy(structure.phases[0])
+        phase.name = name
+        for k in ("a", "b", "c"):
+            getattr(phase.cell, k).value = a
+        structure.phases.append(phase)
+    data = _write_xye(tmp_path_factory.mktemp("phases-data") / "synth.xye",
+                      synthesize(extra_phases=[copy.deepcopy(p) for p in structure.phases[1:]]))
+    project = _project(tmp_path_factory.mktemp("phases") / "sample.rex", data, structure=structure)
+    httpd = _start(GuiSession(project, state_dir=tmp_path_factory.mktemp("phases-state")))
+    try:
+        client = Client(httpd.server_address[1])
+        status, run = client.post("/api/run", {"kind": "stage", "stage": {
+            "name": "scale", "turn_on": ["phases.*.scale"], "max_iter": 5}})
+        assert status == 200, run
+        _wait_idle(client)
+        page = _open_window(browser, f"http://127.0.0.1:{httpd.server_address[1]}/")
+        got = _phase_labels_in_the_margin(page)
+        assert got["names"] == LONG_NAMES and got["cut"] == [True] * 3, got
+        labels = page.locator(".legend .gut.row")
+        box = labels.nth(0).bounding_box()
+        page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+        page.wait_for_function("document.querySelector('#row-tip') !== null")
+        assert LONG_NAMES[0] in _tip(page), _tip(page)
+        assert labels.nth(0).get_attribute("aria-describedby") == "row-tip"
+        page.mouse.move(2, 2)
+        _frames(page)
+        assert _tip(page) is None
+        # the keyboard reaches the second label and gets the same tip
+        for _ in range(120):
+            page.keyboard.press("Tab")
+            if page.evaluate("document.activeElement === document.querySelectorAll('.legend .gut.row')[1]"):
+                break
+        else:
+            raise AssertionError("Tab never reached the second phase label")
+        _frames(page)
+        assert LONG_NAMES[1] in _tip(page), _tip(page)
+        page.keyboard.press("Escape")   # a tip is dismissed without moving the focus
+        _frames(page)
+        assert _tip(page) is None
+        page.keyboard.press("Tab")
+        _frames(page)
+        assert LONG_NAMES[1] not in (_tip(page) or "")
+        box = labels.nth(2).bounding_box()
+        page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+        _frames(page)
+        assert labels.nth(2).get_attribute("aria-pressed") == "false"
         assert not page.errors, page.errors
         page.close()
     finally:
@@ -1449,15 +1765,19 @@ NEXT_SLIDERS = ["section.model .interactive .slider", "section.model .interactiv
 
 def test_a_slider_drag_previews_in_the_rebuilt_window_and_moves_nothing(browser, gui):
     """WP-2218: a real drag on the rebuilt Interactive tab draws a preview the
-    title line names, fills the legend's reserved Preview slot and the action
-    bar's pending slot, and moves no place in the window. The range pop-up
+    title line names, adds the Preview label at the key's foot (WP-2245 task
+    5), fills the action bar's pending slot, and moves no place in the window. The range pop-up
     floats over it. Revert brings the title back to the last fit."""
     url, _ = gui
     page = _open_window(browser, url)
     page.locator("section.model .tabs button", has_text="Interactive").first.click()
     page.wait_for_selector("section.model .interactive .slider")
     _frames(page)
-    marks = WINDOW_LANDMARKS + NEXT_SLIDERS
+    # the key's labels too: the Show choice arriving under them moves none (WP-2245)
+    marks = WINDOW_LANDMARKS + NEXT_SLIDERS + [".legend .key .gut"]
+    words = lambda: [w.strip() for w in page.locator(".legend .key .gut").all_text_contents()]  # noqa: E731
+    # no preview, no Preview row: the key keeps no blank slot (WP-2245 task 5)
+    assert "Preview" not in words(), words()
     before = page.evaluate(SNAP, marks)
     failures = []
 
@@ -1469,7 +1789,8 @@ def test_a_slider_drag_previews_in_the_rebuilt_window_and_moves_nothing(browser,
     _frames(page)
     failures += [f"drag: {m}" for m in _moved(before, page.evaluate(SNAP, marks))]
     assert "pending" in page.locator(".actions .pending").text_content()
-    assert page.locator(".gutter .gut", has_text="Preview").is_visible()
+    assert page.locator(".legend .gut", has_text="Preview").is_visible()
+    assert words()[-1] == "Preview", words()
 
     page.locator("section.model .interactive button.pname").first.click()
     page.wait_for_selector(".rangepop")
@@ -1484,7 +1805,7 @@ def test_a_slider_drag_previews_in_the_rebuilt_window_and_moves_nothing(browser,
     redraws = page.evaluate(REDRAWS)
     page.locator(".actions button", has_text="Revert").click()
     page.wait_for_function("document.querySelector('.gtitle b')?.textContent === 'Last fit'")
-    assert not page.locator(".gutter .gut", has_text="Preview").is_visible()
+    assert not page.locator(".legend .gut", has_text="Preview").is_visible()
     assert not page.errors, page.errors
     page.close()
     assert redraws, "no preview was drawn"
@@ -1646,7 +1967,7 @@ def test_the_rebuilt_peaks_and_background_graphs_move_nothing(browser, tmp_path_
         # A preview up while the Pattern graph is built again draws, at the
         # last fit's view: a graph tab's trip once left it empty.
         page.locator("section.graphs .tabs").get_by_role("tab", name="Pattern", exact=True).click()
-        page.wait_for_selector("section.graphs .gutter .gut")
+        page.wait_for_selector("section.graphs .legend .gut")
         page.wait_for_timeout(500)
         _frames(page, 4)
         rest = page.evaluate(PAINTED)
@@ -2231,7 +2552,7 @@ def test_the_rebuilt_text_tab_applies_a_typed_value_from_the_bar(browser, tmp_pa
 #: choice and every row with its two buttons.
 HISTORY_LANDMARKS = WINDOW_LANDMARKS + [
     "section.bottom", "section.bottom > .tabs", "section.bottom > .tabs > *",
-    "table.hist tr", "table.hist button", ".gutter .gut",
+    "table.hist tr", "table.hist button", ".legend .key .gut", ".legend .gut.row",
 ]
 
 
@@ -2325,14 +2646,14 @@ def test_compare_draws_the_node_s_curve_and_moves_nothing(browser, tmp_path_fact
         row = _row(page, "scale")
         compare = row.get_by_role("button", name="Compare", exact=True)
         compare.click()
-        page.wait_for_selector(".gutter .gut:has-text('scale')")
+        page.wait_for_selector(".legend .gut:has-text('scale')")
         _frames(page)
         assert compare.get_attribute("aria-pressed") == "true"
         moved = _moved(before, page.evaluate(SNAP, HISTORY_LANDMARKS))
         drawn = _ink_pixels(page, ink)
         assert drawn > drawn_before + 50, (drawn_before, drawn)
         compare.click()
-        page.wait_for_function("() => ![...document.querySelectorAll('.gutter .gut')]"
+        page.wait_for_function("() => ![...document.querySelectorAll('.legend .gut')]"
                                ".some((b) => b.textContent.trim() === 'scale')")
         _frames(page)
         moved += _moved(before, page.evaluate(SNAP, HISTORY_LANDMARKS))
@@ -2403,11 +2724,16 @@ def test_no_history_control_moves_the_window(browser, tmp_path_factory):
         _row(page, "scale").click(button="right")
         page.wait_for_selector(".rx-menu")
         names = page.locator(".rx-menu [role^=menuitem]").all_text_contents()
-        assert [n.strip() for n in names] == ["Make current", "Branch from here…", "Name…", "Note…"]
+        assert [n.strip() for n in names] == [
+            "Compare values…", "Make current", "Branch from here…", "Name…", "Note…"]
         menu = page.locator(".rx-menu").bounding_box()
         assert menu["y"] >= 0 and menu["y"] + menu["height"] <= 900, menu
         check("a row's menu")
         page.keyboard.press("Escape")
+        # a row's click shows its details in the pane already there (row 155)
+        _row(page, "scale").locator("td.what").click()
+        page.wait_for_selector('aside[aria-label="Node details"] .dth:has-text("scale")')
+        check("a row's click")
         page.get_by_role("button", name="About the History tab", exact=True).click()
         page.wait_for_selector(".helpbox")
         box = page.locator(".helpbox").bounding_box()
@@ -2417,6 +2743,87 @@ def test_no_history_control_moves_the_window(browser, tmp_path_factory):
         check("Esc")
         assert not page.errors, page.errors
         assert not failures, "\n".join(failures)
+    finally:
+        page.close()
+        httpd.shutdown()
+
+
+def test_the_history_panes_hold_their_widths_and_move_no_row(browser, tmp_path_factory):
+    """A node's details sit in a 440 px pane at the History tab's right, and
+    Compare values… swaps it for the value diff at 640 px (WP-2211, questions 6
+    and 7, ruled 2026-12-01). Opening the diff narrows the list as ruled and
+    moves no row up or down, nor any place outside the tab; × puts every place
+    back."""
+    httpd, client, page = _history_window(browser, tmp_path_factory)
+    try:
+        side = page.locator("aside.side")
+        assert round(side.bounding_box()["width"]) == 440
+        head = client.get("/api/history")[1]["head"]
+        assert page.locator('aside[aria-label="Node details"] .facts').text_content().startswith(head)
+        before = page.evaluate(SNAP, HISTORY_LANDMARKS)
+        window_before = page.evaluate(SNAP, WINDOW_LANDMARKS)
+        _row(page, "scale").locator("td.what").click(button="right")
+        page.get_by_role("menuitem", name="Compare values…", exact=True).click()
+        page.wait_for_selector('aside[aria-label="Compare values"] .dtab tbody tr')
+        _frames(page)
+        assert round(side.bounding_box()["width"]) == 640
+        assert page.evaluate("document.documentElement.scrollWidth") <= 1440
+        assert page.locator(".dtab thead th").all_text_contents()[3:] == ["Δ", "Δ %"]
+        moved = _moved(window_before, page.evaluate(SNAP, WINDOW_LANDMARKS))
+        assert not moved, moved
+        after = page.evaluate(SNAP, HISTORY_LANDMARKS)
+        rows = [k for k in before if k.startswith("table.hist tr")]
+        shifted = [k for k in rows if k in after and (abs(after[k][1] - before[k][1]) > 1
+                                                       or abs(after[k][3] - before[k][3]) > 1)]
+        assert not shifted, shifted
+        side.get_by_role("button", name="Close", exact=True).click()
+        page.wait_for_selector('aside[aria-label="Node details"] .dth:has-text("scale")')
+        _frames(page)
+        assert round(side.bounding_box()["width"]) == 440
+        moved = _moved(before, page.evaluate(SNAP, HISTORY_LANDMARKS))
+        assert not moved, moved
+        assert not page.errors, page.errors
+    finally:
+        page.close()
+        httpd.shutdown()
+
+
+_LIST_WIDTHS = """() => { const h = document.querySelector('.history');
+  return h && h.offsetParent ? [h.scrollWidth, h.clientWidth] : null; }"""
+
+
+def test_a_narrow_window_keeps_the_history_rows_whole(browser, tmp_path_factory):
+    """The list keeps the width its rows need (the maintainer, 2026-12-02: at
+    1000 px the list beside the diff was "completely pointless"). Where a pane
+    cannot sit beside that floor, the details fold away and the diff, which
+    was asked for, takes the list's place; × brings the list back (WP-2211,
+    ruled 2026-12-01). The window never scrolls sideways."""
+    httpd, client, page = _history_window(browser, tmp_path_factory)
+    try:
+        page.set_viewport_size({"width": 1000, "height": 900})
+        _frames(page)
+        scroll, client_w = page.evaluate(_LIST_WIDTHS)
+        assert scroll <= client_w, (scroll, client_w)
+        assert page.locator('aside[aria-label="Node details"]').count() == 0
+        _row(page, "scale").locator("td.what").click(button="right")
+        page.get_by_role("menuitem", name="Compare values…", exact=True).click()
+        page.wait_for_selector('aside[aria-label="Compare values"] .dtab tbody tr')
+        _frames(page)
+        assert page.evaluate(_LIST_WIDTHS) is None
+        side = page.locator('aside[aria-label="Compare values"]').bounding_box()
+        assert side["x"] == 0 and round(side["width"]) == 1000, side
+        assert page.evaluate("document.documentElement.scrollWidth") <= 1000
+        page.locator("aside.side").get_by_role("button", name="Close", exact=True).click()
+        page.wait_for_selector("table.hist tbody tr")
+        _frames(page)
+        scroll, client_w = page.evaluate(_LIST_WIDTHS)
+        assert scroll <= client_w, (scroll, client_w)
+        # wide again: the details return beside the list at their width
+        page.set_viewport_size({"width": 1440, "height": 900})
+        page.wait_for_selector('aside[aria-label="Node details"]')
+        _frames(page)
+        assert round(page.locator("aside.side").bounding_box()["width"]) == 440
+        assert not page.errors, page.errors
     finally:
         page.close()
         httpd.shutdown()
@@ -2466,6 +2873,54 @@ def test_the_pick_step_picks_frames_a_line_and_a_tick_moves_nothing(browser, tmp
         _frames(page)
         assert "sel" in (page.locator("table.lines tbody tr").nth(1).get_attribute("class") or "")
         assert show_all.is_enabled()
+        assert not page.errors, page.errors
+    finally:
+        page.close()
+        httpd.shutdown()
+
+
+def test_an_overrule_note_is_read_off_the_stored_list(browser, tmp_path_factory):
+    """A line ticked over rietx's flag says so, and still says so after a reload (WP-2329).
+
+    The Pick step's "used by you over …" note was a per-session map, so a
+    reload lost it while the server kept the overrule.  Now the page reads
+    each row's served ``overruled``.  The flag is put on through the route a
+    ``.rxt`` flag edit takes, since the synthetic pattern's picker flags none
+    of its lines; the tick is a real click.
+    """
+    httpd, client = _serve(tmp_path_factory, "next-overrule")
+    url = f"http://127.0.0.1:{httpd.server_address[1]}/"
+    status, picked = client.post("/api/peaks", {})
+    assert status == 200, picked
+    status, flagged = client.post("/api/peaks/flag", {"index": 2, "flags": ["duplicate_line"]})
+    assert status == 200 and not flagged["peaks"][2]["usable"], flagged
+
+    def open_pick(page):
+        if page.locator("nav.steps button.step").count() == 0:
+            page.locator("button.mbtn.wf").click()
+            page.get_by_role("menuitemradio", name="Peaks and indexing", exact=True).click()
+        page.wait_for_selector("table.lines tbody tr")
+        _frames(page)
+
+    def note(page) -> str:
+        return page.locator("table.lines tbody tr[data-row='2'] td.note").inner_text()
+
+    page = _open_next(browser, url, 1440)
+    try:
+        open_pick(page)
+        row = page.locator("table.lines tbody tr[data-row='2']")
+        assert "used by you over" not in note(page)
+        box = row.locator("input[type=checkbox]")
+        box.scroll_into_view_if_needed()
+        with page.expect_response("**/api/peaks/flag"):
+            box.click()
+        _frames(page)
+        assert box.is_checked()
+        assert "used by you over" in note(page), note(page)
+        page.reload()
+        page.wait_for_selector("section.graphs .tabs button")
+        open_pick(page)
+        assert "used by you over" in note(page), note(page)
         assert not page.errors, page.errors
     finally:
         page.close()
@@ -2666,6 +3121,14 @@ def test_the_fit_index_and_judge_steps_run_to_an_adopted_cell(browser, tmp_path_
         foot = page.locator(".steppane:not(.gone) .foot")
         foot.get_by_role("button", name=re.compile(r"^Judge #1")).click()
         assert "Å" in page.locator(".cellline").inner_text()
+        # caveats and engines print rietx.help's words, never the code's
+        # names (WP-2249): "trial and error", not "trial_error"
+        judged = page.locator(".steppane:not(.gone)").inner_text()
+        assert "trial and error" in judged, judged
+        assert "_" not in judged, judged
+        assert "_" not in foot.locator(".why").inner_text()
+        assert page.locator('[aria-label="Engines"] button').all_text_contents() == [
+            "dichotomy", "SVD", "trial and error"]
         page.get_by_role("button", name="Screen extinctions", exact=True).click()
         page.wait_for_selector("table.classes tbody tr", timeout=180_000)
         assert page.locator("table.classes .mark").count() == 1
@@ -2680,6 +3143,101 @@ def test_the_fit_index_and_judge_steps_run_to_an_adopted_cell(browser, tmp_path_
             "document.querySelector('button.mbtn.wf').innerText.includes('Refinement')")
         assert client.get("/api/project")[1]["doc"]["mode"] == "pawley"
         assert not page.errors, page.errors
+    finally:
+        page.close()
+        httpd.shutdown()
+
+
+# -- the Report tab (WP-2247) ---------------------------------------------------
+
+#: The Report tab's places, beside the window's: the bottom panel and its strip.
+REPORT_LANDMARKS = WINDOW_LANDMARKS + [
+    "section.bottom", "section.bottom > .tabs", "section.bottom > .tabs > *",
+]
+
+
+def _report_window(browser, tmp_path_factory):
+    """A fitted project's window, its Report tab opened from the status bar's
+    count of findings by a real click."""
+    httpd, client = _serve(tmp_path_factory, "report")
+    url = f"http://127.0.0.1:{httpd.server_address[1]}/"
+    page = _open_window(browser, url)
+    count = page.locator("footer.statusbar button.findings")
+    assert re.fullmatch(r"(No|\d+) findings?", count.inner_text().strip()), count.inner_text()
+    count.click()
+    page.wait_for_selector(".report .summary")
+    _frames(page)
+    return httpd, client, page
+
+
+def _plot_centre_two_theta(page) -> float:
+    """The 2θ the status bar reads with the pointer at the plot's centre."""
+    box = page.locator(".plot .host .u-over").first.bounding_box()
+    page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+    _frames(page)
+    text = page.locator('footer.statusbar .ro[data-id="pos"] .v').inner_text()
+    page.mouse.move(box["x"] + box["width"] / 2, 5)
+    return float(text.replace("°", "").replace("−", "-"))
+
+
+def test_the_findings_count_opens_the_report_and_a_region_frames_the_plot(
+        browser, tmp_path_factory):
+    """The count opens the Report tab, which leads with the summary; a worst
+    region's 2θ, clicked, frames that window on the Pattern graph; the count,
+    clicked again, closes the panel."""
+    httpd, client, page = _report_window(browser, tmp_path_factory)
+    try:
+        tab = page.locator("section.bottom > .tabs").get_by_role("tab", name="Report", exact=True)
+        assert tab.get_attribute("aria-selected") == "true"
+        summary = client.get("/api/report")[1]["report"]["summary"]
+        assert page.locator(".report .summary").inner_text().strip() == summary.strip()
+        region = client.get("/api/report")[1]["report"]["regions"][0]
+        page.locator(".report table.regions tbody tr").first.get_by_role("button").click()
+        _frames(page, 6)
+        at = _plot_centre_two_theta(page)
+        assert region["two_theta_lo"] <= at <= region["two_theta_hi"], (at, region)
+        page.locator("footer.statusbar button.findings").click()
+        _frames(page)
+        assert page.locator("section.bottom").count() == 0
+        assert not page.errors, page.errors
+    finally:
+        page.close()
+        httpd.shutdown()
+
+
+def test_no_report_control_moves_the_window(browser, tmp_path_factory):
+    """Inside the Report tab, the ? box, the Advanced disclosure and a
+    diagnostic's disclosure move no place of the window or the panel's strip."""
+    httpd, client, page = _report_window(browser, tmp_path_factory)
+    try:
+        before = page.evaluate(SNAP, REPORT_LANDMARKS)
+        failures = []
+
+        def check(label):
+            _frames(page)
+            moved = _moved(before, page.evaluate(SNAP, REPORT_LANDMARKS))
+            if moved:
+                failures.append(f"{label!r}: " + "; ".join(moved[:4]))
+
+        page.get_by_role("button", name="About the Report tab", exact=True).click()
+        page.wait_for_selector(".helpbox")
+        box = page.locator(".helpbox").bounding_box()
+        assert box["y"] + box["height"] <= 900, box
+        check("the ? box")
+        page.keyboard.press("Escape")
+        check("Esc")
+        summary = page.locator(".report details.advanced > summary")
+        summary.scroll_into_view_if_needed()
+        summary.click()
+        check("Advanced, opened")
+        summary.click()
+        check("Advanced, closed")
+        diag = page.locator(".report details.fitdiag > summary").first
+        diag.scroll_into_view_if_needed()
+        diag.click()
+        check("a diagnostic's disclosure")
+        assert not page.errors, page.errors
+        assert not failures, "\n".join(failures)
     finally:
         page.close()
         httpd.shutdown()
