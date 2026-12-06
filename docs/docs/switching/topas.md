@@ -92,30 +92,30 @@ Each line of a TOPAS parametric input has its rietx spelling:
 | `prm !theta_b = theta_a;` | the name `theta_a` in both formulas, which is one refined number |
 | `a = zero_a + grad_a/(Exp(theta_a/T) - 1);` | `rx.ParametricEquation(name="a", target="phases.0.cell.a", basis="expression", expression="zero_a + grad_a/(exp(theta_a/T) - 1)")` |
 | `Exp`, `Ln`, `Sqrt`, `ArcTan` | `exp`, `log`, `sqrt`, `atan` |
-| `local dT 0` read by each phase's cell equation | `variables={"dT": rx.Parameter(value=0.0, vary=True)}` with `rx.SharingMap(per_histogram=["vars.dT"])` |
+| `local dT 0` read by each phase's cell equation | `variables={"dT": rx.Parameter(value=0.0, vary=True)}` with `declare=rx.Declaration(per_pattern=["vars.dT"], parametric=...)` |
 | `prm !calib = T + b*(T - 738)/369;` read by the cell equations | `rx.ParametricEquation(name="calib", target=None, basis="expression", expression="T + b*(T - 738)/369")`, declared before the formulas that name `calib` |
 | `min` and `max` on a `prm` | `rx.Parameter(min=..., max=...)` |
 | `for xdds { ... }`, with `existing_prm i += 1;` and `#T_val(i)` | a python loop over the files, with each file's `T` at the same row of the coordinate table |
 | `#define`, `#ifdef` and `macro` | no equivalent: write out what they expand to, or a python function that builds the repeated part |
 | `fn cell_fT(a0, grad, theta, te) = a0 + grad/(Exp(theta/te) - 1);` | no equivalent: write the body into each formula with the arguments substituted, or build the text with a python function |
-| a phase's parameter under one name in every `xdd`, such as its `Strain_L` term or a coordinate | nothing: every pattern shares a phase's parameters unless `SharingMap.per_histogram` names them |
+| a phase's parameter under one name in every `xdd`, such as its `Strain_L` term or a coordinate | nothing: every pattern shares a phase's parameters unless `Declaration.per_pattern` names them |
 | `TCHZ_Peak_Type` on a phase | the phase's `gauss_strain` for the Gaussian tan²θ term U, `gauss_size` for the Gaussian 1/cos²θ term Z, `lor_strain` for the Lorentzian tanθ term X and `lor_size` for the Lorentzian 1/cosθ term Y. A phase's own V and W have no spelling, because rietx's V and W belong to the instrument. |
 | `local height` and `th2_offset = -2 57.2957795 (height) Cos(Th) / Rs;` | `instrument.geometry.sample_displacement`, in mm with the same sign, one per pattern. This is TOPAS's `Specimen_Displacement` written out, and the instrument's `goniometer_radius_mm` takes the place of `Rs`. |
-| `local` on a phase's parameter, such as each temperature's `beq` | `rx.SharingMap(per_histogram=["phases.0.atoms.0.biso"])` |
+| `local` on a phase's parameter, such as each temperature's `beq` | `declare=rx.Declaration(per_pattern=["phases.0.atoms.0.biso"])` |
 | `local` on a scale, a `bkg` term, `th2_offset` or a specimen height | nothing: each phase scale, and every parameter under `instrument.`, is one per pattern already |
-| an instrument term under one name in every `xdd` | `rx.SharingMap(shared=["instrument.zero_shift"])` |
+| an instrument term under one name in every `xdd` | `declare=rx.Declaration(shared=["instrument.zero_shift"])` |
 | `Specimen_Displacement(h_si, =h_zrp2o7;)`, one height for every phase of a pattern | nothing: every phase of a pattern reads its `instrument.geometry.sample_displacement` |
 | `!` on a coordinate the site symmetry leaves free, such as `x !x_O1 0.3064` | a `PlanSpec` stage with `turn_off=["phases.2.atoms.1.dof.*"]` (below) |
 | one B per pattern for every site: `local b` and `scale_pks = Exp(-2*b/(2 D_spacing)^2);` | a formula on each site's `biso` adding a per-pattern variable `b` (below) |
 | `be = b0*(1 + b1*1e-6*te + b2*1e-9*te^2);` on a monoclinic cell | a formula on `phases.0.cell.beta`, in degrees |
 | `a0 (1 + ax1 (T - 273))`, a product written with a space | `a0*(1 + ax1*(T - 273))`: a name before a parenthesis reads as a function call, and the formula is refused as an unknown function |
 | `range 3` of a multi-range RAW file | `rx.read_pattern(path, scan=2)`, since `scan` counts from 0 |
-| `Get(r_wp)`, `Out(Get(a), ...)` and `MVW(...)` | `result.histograms[h].statistics`, the rows of `result.parameters` (a per-pattern row is `hist.<h>.<path>`), and `result.histograms[h].qpa` |
+| `Get(r_wp)`, `Out(Get(a), ...)` and `MVW(...)` | `result.patterns[h].statistics`, the rows of `result.parameters` (a per-pattern row is `pattern.<h>.<path>`), and `result.patterns[h].qpa` |
 | `val_on_continue = Val*Rand(0.99, 1.01);` | no equivalent: rietx refines once from its starting values, so a python loop over starting values repeats the fit |
 | `load_save_locals` or `use_stored_values`, which start each value from the last run's | no equivalent: a joint fit starts from the values its models carry |
 
 A formula is evaluated in radians, and `pi` is the constant.
-`MultiHistogramRefinement.preview_equations` evaluates every formula at its starting values before any fit.
+`JointRefinement.preview_equations` evaluates every formula at its starting values before any fit.
 Comparing that with the cells a TOPAS input stores checks a port line by line.
 
 TOPAS's `scale_pks` factor exp(−2b/(2d)²) is the Debye-Waller factor on the intensity, exp(−2bs²) with s = 1/(2d).
@@ -144,10 +144,10 @@ overall_b = [
     rx.ParametricEquation(name="b_b", target="phases.0.atoms.1.biso", basis="expression",
                           expression="0.40 + b"),
 ]
-joint = rx.MultiHistogramRefinement(
+joint = rx.JointRefinement(
     lab6, instruments, coordinates=rx.CoordinateTable(columns={"T": temperatures}),
     variables={"b": rx.Parameter(value=0.0, vary=True, min=-1.0, max=10.0)},
-    parametric=overall_b, sharing=rx.SharingMap(per_histogram=["vars.b"]))
+    declare=rx.Declaration(parametric=overall_b, per_pattern=["vars.b"]))
 plan = PlanSpec(stages=[
     StageSpec(name="scale_bkg", turn_on=["phases.*.scale", "instrument.background.*"]),
     StageSpec(name="cell", turn_on=["phases.*.cell.*", "instrument.zero_shift"]),
@@ -158,7 +158,7 @@ print([row.path for row in joint.parameters() if row.path.endswith("vars.b")])
 ```
 
 ```text
-['hist.0.vars.b', 'hist.1.vars.b', 'hist.2.vars.b', 'hist.3.vars.b', 'hist.4.vars.b']
+['pattern.0.vars.b', 'pattern.1.vars.b', 'pattern.2.vars.b', 'pattern.3.vars.b', 'pattern.4.vars.b']
 ```
 
 `joint.fit(patterns, plan=plan)` then refines one `b` per pattern and keeps the boron coordinate where it started.
@@ -256,7 +256,7 @@ The neutron constant was measured against TOPAS 6.
 rietx multiplies every esd by the Bérar-Lelann factor for serially correlated residuals.
 The TOPAS Technical Reference (Version 9) describes no such factor for `do_errors` or `bootstrap_errors`.
 So compare a TOPAS esd with `RefinedParameter.stderr_uncorrected`, which is rietx's esd without the factor.
-[Estimation](../theory/estimation.md#esds-and-the-bérar-lelann-inflation) says why rietx applies it and how large it gets.
+[Esds and intervals](../theory/esds.md#esds-and-the-bérar-lelann-inflation) says why rietx applies it and how large it gets.
 
 ### Rwp is for looking, and the report is for judging
 
@@ -330,7 +330,7 @@ These steps port such an input:
    `for xdds { ... }` is its body once per `xdd`.
 3. Translate each line with the table in [A parametric equation is a formula](#a-parametric-equation-is-a-formula) and with [Names in other programs](../reference/foreign-names.md).
    A construct in the list under that table has no rietx spelling yet.
-4. Call `MultiHistogramRefinement.preview_equations` before fitting.
+4. Call `JointRefinement.preview_equations` before fitting.
    It evaluates every formula at its starting values, so compare its cells with the ones the input states.
 5. Fit, and compare a refined value the input states, such as a lattice parameter, with rietx's in ppm, with both esds beside it.
    Two programs can differ by more than either esd.

@@ -1,9 +1,9 @@
 # WP-1453 — both directions name the lower cost
 
-Milestone: unscheduled · Status: 🔄 2026-11-28 — task 1 measured (#1594); option 1 ruled (one cost pair per pattern) and not started; option 2 deferred to #1402's B2
+Milestone: unscheduled · Status: 🔄 2026-12-06 — option 1 (`SeriesResult.direction_costs`), its test and the skill paragraph merged in PR #1926; option 2 waits on the joint ruling with #1402's B2
 Track: A long run is not one fit
 Depends on: — (1420 soft: its fixture may serve this one)
-Priority: P3 2026-11-15 — `SeriesResult.direction_gaps` already lists the gap but does not say which answer to quote; the package's own passes now measured to disagree in cost on one public ramp (issue #1556, relative Rwp up to 1.4e-3), which keeps the row at P3: a diagnostic that says less than it could
+Priority: P3 2026-12-06 — tier kept: option 1 shipped in PR #1926, and what remains, option 2, waits on the maintainer's joint ruling with #1402's B2
 
 ## Goal
 
@@ -151,7 +151,7 @@ its writer named at review (root CLAUDE.md, a declared name is a claim).
       never disagree in cost, close this WP on that measurement.
       *(2026-11-16: they do, in 9 of 42 series, so the WP stays open;
       § Context, "The package's own passes, measured".)*
-- [ ] Option 1: the two costs **once per pattern, beside the
+- [x] Option 1: the two costs **once per pattern, beside the
       `direction_gaps` rows**, not repeated on every row (ruled by the
       maintainer, 2026-11-21: a cost belongs to a pattern's fit, not to one
       path's gap). A projection of the costs `series.backward` already
@@ -160,17 +160,21 @@ its writer named at review (root CLAUDE.md, a declared name is a claim).
       finding and on the entry"; WP-2003 removed the
       `SEQUENTIAL_PATH_DEPENDENT` finding, and the entry's backward cost is
       already reachable through `series.backward`.)*
+      *(2026-11-30: `SeriesResult.direction_costs`, one `DirectionCost`
+      per pattern, written by `sequential._direction_costs`; schema 0.63.)*
 - [ ] ~~Decide whether option 2 or 3 ships~~ **Deferred** (ruled
       2026-11-21): option 2 is to be ruled together with #1402's B2 (the
       automatic two-start probe) on one set of measurements, both being
       automatic picks between basins of one failure. #1402's own ruling is A
       now and B1 after WP-1419, "and see what comes up as we develop".
       Nothing to build here until that joint ruling.
-- [ ] Tests: the fixture reports the right pass at the right pattern.
+- [x] Tests: the fixture reports the right pass at the right pattern.
       *(Waits on PR #1401's `tests/test_identity_point_seed.py` helpers,
       unmerged on 2026-11-16, which build the fixture and which the task 1
       probe imported: land #1401 first, or copy the helpers.)*
-- [ ] Skill: `references/series.md`'s `direction="both"` paragraph says
+      *(2026-11-30: `tests/test_series_direction_cost.py`, the helpers
+      copied from #1401, still open.)*
+- [x] Skill: `references/series.md`'s `direction="both"` paragraph says
       which pass to quote when the two disagree.
 
 ## Acceptance
@@ -194,6 +198,75 @@ the rows.)* *(2026-11-16: was "the finding at the disagreeing pattern"; WP-2003 
   rule), WP-1301 (the holds), WP-1417 (ΔBIC).
 
 ## Handover log
+
+- **2026-12-06** — **Repair: PR #1926 merged with three commits the log did not
+  record** (a ghostshift runner, PR #2056). Option 1, its test and the skill paragraph
+  are on main since 2026-12-04, so a caller of `direction="both"` now reads each
+  pattern's two costs and which chain is lower. The WP stays open on one item: option 2
+  waits on the maintainer's joint ruling with #1402's B2, and nothing here can be built
+  before it. The entry below reconstructs the three commits; this one checks every
+  ticked task against the tree.
+  *Checked on `a3caf756b`:* task 2, `DirectionCost` (`schemas/sequential.py`),
+  `SeriesResult.direction_costs`, its one writer `sequential._direction_costs`, and
+  `SCHEMA_VERSION` 0.63. The tests task, `tests/test_series_direction_cost.py`, seven
+  tests. The skill task, `references/series.md`'s `direction="both"` bullet, which says
+  to quote the chain `lower` names unless the two `*_n_free` differ. Task 3 (option 2
+  or 3) stays unticked and deferred. PR #1401 is still open, so the copied
+  `tests/test_identity_point_seed.py` helpers cannot be deduplicated yet.
+  *Measured* (`[dev]`, darwin arm64, this worktree's venv, `-n auto --dist loadgroup`):
+  `tests/test_sequential.py` and `tests/test_series_direction_cost.py` together, 166
+  passed in 38 s. The acceptance's fast selection was not run, since the WP does not
+  close and this branch changes only WP files.
+  *Next:* the maintainer's joint ruling on option 2 and #1402's B2. If it declines
+  option 2, this WP closes on that ruling; if it takes it, option 2 is built here.
+
+- **2026-12-01** — (reconstructed post hoc) **PR #1926's last three commits, after the
+  2026-11-30 entry.** A diverged fit's cost no longer reads as a ranking, and the test
+  no longer depends on which basin a fixed noise draw lands in on a given platform.
+  - *Done.* `b9db6dc6c` (2026-11-30): a non-finite χ² gives no cost. A NaN gap compares
+    false both ways, so `lower` would have read `"backward"` for a diverged attempt;
+    `_entry_cost` now returns `None` there, and the hand-built test carries the case.
+    `6f4d54e33` (2026-11-30): `tests/test_magnetic.py` re-pinned at schema 0.63.
+    `9c5d2e2f7` (2026-12-01): `S_y` in backticks in `help.py`, the schema docstrings and
+    `guides/path.md`, for Vale. The test now takes the first draw of a fixed list
+    (`DRAWS`) that disagrees and the first that agrees.
+  - *Gotchas.* That last change supersedes the 2026-11-30 entry's "draw 20260904
+    disagrees, draw 3 agrees". CI on Linux py3.11 (run 46540380867, on `6f4d54e`) put
+    both draws in the other basin, so a fixed draw is not a fixed outcome across
+    platforms. The PR also carried `42cebc005`, which pins the time-of-flight schema
+    test at 0.63; it has no `WP-1453:` prefix.
+
+- **2026-11-30** — **Option 1 built: each pattern's two costs, once per pattern, beside
+  the gaps.** `SeriesResult.direction_costs` holds one `DirectionCost` per pattern both
+  chains fitted, paired by label: each chain's S_y = Σw·Δ² (read back as
+  `Statistics.chi2 · max(N − P, 1)`), the signed gap forward minus backward, the gap over
+  the lower S_y, `lower` (`"forward"`, `"backward"`, `"equal"`), both free-parameter counts
+  and both kept rungs, largest relative gap first, no threshold. Its one writer is
+  `sequential._direction_costs`, called beside `_direction_gaps`. The gap is `None` where
+  either entry has no statistics or the two fits counted different `n_points`. The summary
+  prints one line naming the largest gap. Schema 0.62 → 0.63 (1.13.0 shipped 0.62); a
+  help entry, an `_audit` row (tier 1, ambiguity 3, as `direction_gaps`), a section of
+  the path guide (`guides/path.md`; `reference/series.md` sits 16 characters under its
+  50 000-character cap, so its field row waits for that page's split), the skill
+  paragraph (no net growth: the file sits at its budget) and two release-note fragments. PR #1401 is still open, so the test copies its
+  `tests/test_identity_point_seed.py` helpers; they can be deduplicated once it merges.
+  *Measured* (`[dev]`, darwin arm64, branch off `1be51bedf`; the WP-1420 construction,
+  seven draws × two signs × three fractions, 42 series, about 2-5 s a series): ten
+  series sit on opposite sides of the identity point after the onset, 37 pattern pairs,
+  and the lower S_y is the true side at all 37, by 4.0-7.0 % of the lower S_y at 0.15,
+  13-17 % at 0.25 and 33-37 % at 0.40. A case the 2026-11-16 run did not have: in six
+  series (draw 5, both signs, every fraction) the forward chain stays at the identity
+  point and the backward chain sits on the wrong side, lower by 2.4-17.5 %, so a lower
+  cost ranks the two fits and does not find the basin. Same-side pairs after the onset
+  agree within 1.0e-4 of S_y but one (0.15, sign +1, draw 2, p004) differs by 9.3e-3 at
+  equal P. Before the onset P differs by up to 3 and S_y by up to 2.1e-3.
+  The test runs sign −1 at 0.15: draw 20260904 disagrees (forward lower by 307-386 χ²
+  units at p004-p007), draw 3 agrees (within 0.06). On `origin/main` it fails at import
+  (`cannot import name 'DirectionCost'`).
+  *Not done:* option 2, deferred. Each cost is under its own fit's σ, which differs
+  between the two only where a measured background widened σ at a different scale
+  (WP-1309); the field says so and does not detect it.
+  *Next:* the maintainer's joint ruling on option 2 and #1402's B2; then this WP closes.
 
 - **2026-11-28** — **Repair, close-only bookkeeping** (ghostshift runner; PR #1886). PR #1594
   merged on 2026-11-23 and left the session-start scan flagging this WP. The flag came from

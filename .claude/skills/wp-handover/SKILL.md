@@ -225,7 +225,9 @@ re-reading its own diff.
 9. **Sweep session memory notes**: anything in the assistant memory
    directory that corrects or extends the repo record gets ported into the
    repo now — a memory note is not a channel to the next session's repo
-   state.
+   state. A ruling the maintainer gave this session that reaches beyond its
+   own case, or a reversal that makes an area a trigger, also gets a line in
+   `docs/rulings.md`.
 10. **Verify**: run `python3 .claude/hooks/session_start.py` — the scan the
     *next* session starts from. It must come back with no flag for this WP; a
     flag here means the entry was written in a form it cannot read, or that
