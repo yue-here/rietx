@@ -2180,6 +2180,7 @@ def test_the_capability_flag_is_derived_from_the_fields():
     # and the time-of-flight profile, spectrum and corrections (issue #193, #1548) 0.63,
     # the first change after 1.13.0 shipped 0.62,
     # and WP-2329's ``PawleyValidation.predicted_but_absent_hkl`` in the same number,
+    # and WP-1814's ``RigidBody.zmatrix`` and ``SeriesResult.dihedral_paths`` in the same number,
     # and WP-1419 C3b's one-parent rule for the two records in the same number,
     # and WP-1419's block-test records (statuses, pre-restart rows, untested
     # list, reduced-child retest, collinearity) in the same number,
