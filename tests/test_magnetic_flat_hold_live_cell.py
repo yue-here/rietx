@@ -148,9 +148,10 @@ def _plan(extra):
                                      rx.Stage("third", MOM + extra)])
 
 
-def _fit(data, alpha0, extra):
+def _fit(data, alpha0, extra, *, auto_intervals=True):
     ref = rx.Refinement(rx.Structure(phases=[_with_moment(_child(alpha0), (3.0, 0.2, 0.2))]),
                         rx.Instrument.constant_wavelength_neutron(LAM))
+    ref._auto_intervals = auto_intervals
     return ref, ref.fit(data, plan=_plan(extra))
 
 
@@ -308,7 +309,9 @@ def _third_stage_patched(data, monkeypatch, second_call):
         return second_call(real, model, table, **kwargs)
 
     monkeypatch.setattr(refine, "run_least_squares", solve)
-    ref, result = _fit(data, 60.7, [ALPHA])
+    # Neither caller reads an interval; at α 60.7 the automatic profile interval
+    # would refit two moment DOFs and cost ~25 s (as ``Refinement._trial`` does).
+    ref, result = _fit(data, 60.7, [ALPHA], auto_intervals=False)
     assert len(starts) == 2, "the answer's reframe bought no second solve"
     return ref, result, starts[0]
 
