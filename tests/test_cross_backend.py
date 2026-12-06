@@ -1973,20 +1973,37 @@ def test_the_angle_config_s_reference_claims_every_moment_column(monkeypatch):
     matrix the peak chain's angle columns and still agree with the ``fd`` row
     at its bar, which is the guard going quiet this test exists against — so
     the spy is asked of the matrix's own reference (``_analytic_jacobian``),
-    never of a ``_make_jacobian`` built here."""
+    never of a ``_make_jacobian`` built here.
+
+    The floor's fallback is a second way the reference can go quiet: a column
+    on ``MOMENT_DIRECTION_SUPPORT``'s floor takes the forward difference, and
+    the matrix would still agree with the ``fd`` row at its bar (forcing
+    ``_moment_angle_on_floor`` to ``True`` leaves every other assert here
+    green; the two references then differ by 3.5e-5 and 1.9e-5 in the angle
+    columns).  So the floor test is spied too, and each answer must be
+    ``False``: the matrix meets the exact columns."""
     from rietx.optimize import least_squares as lsq
 
     config = "magnetic_angles_analytic"
     model, table = _state(config)
     taken: list[int] = []
+    on_floor: list[bool] = []
     real = lsq._moment_column
+    real_floor = lsq._moment_angle_on_floor
 
     def spy(*args, **kwargs):
         taken.append(args[4])
         return real(*args, **kwargs)
 
+    def floor_spy(*args, **kwargs):
+        on_floor.append(real_floor(*args, **kwargs))
+        return on_floor[-1]
+
     monkeypatch.setattr(lsq, "_moment_column", spy)
+    monkeypatch.setattr(lsq, "_moment_angle_on_floor", floor_spy)
     _analytic_jacobian(config, model, table)(_theta(model, table))
+    assert on_floor, "the reference never asked whether an angle column is on the floor"
+    assert not any(on_floor), on_floor
     extras = lsq._column_extras(table)
     moment = [c for c, p in enumerate(table.free_paths)
               if any(lsq._MOMENT_PATH.match(q) for q in [p, *extras[c]])]
