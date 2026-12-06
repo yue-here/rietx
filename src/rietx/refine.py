@@ -9945,7 +9945,8 @@ def _retired_words(current: str) -> str:
     return f"it is a spelling retired after v1.2, now spelled {current!r}."
 
 
-def _empty_match_findings(verb: str, globs, known) -> list[str]:
+def _empty_match_findings(verb: str, globs, known, *,
+                           lists: str = "Refinement.parameters()") -> list[str]:
     """What a glob verb warns for each pattern matching no path in ``known``.
 
     Rule 4's empty match (WP-2303): a pattern the caller passed that names no
@@ -9956,7 +9957,9 @@ def _empty_match_findings(verb: str, globs, known) -> list[str]:
     an unknown one before this is asked.  A plan's ``turn_on`` never comes
     here, because a plan's glob may reach a component the model does not
     declare (WP-1414).  ``verb`` is the sentence's subject and past tense
-    (``"hold held"``).  Order kept, repeats dropped.
+    (``"hold held"``).  Order kept, repeats dropped.  ``lists`` names the call that prints every
+    path, for the pointer: a joint fit's rows are named as
+    ``JointRefinement.parameters()`` prints them.
 
     A retired spelling is named with its current one; any other pattern is
     pointed at the full list, because the nearest *path* to a pattern is
@@ -9976,7 +9979,7 @@ def _empty_match_findings(verb: str, globs, known) -> list[str]:
             words = _retired_words(current)
             tail = f" {words[:1].upper()}{words[1:]}"
         else:
-            tail, pointer = "", " Refinement.parameters() lists every path."
+            tail, pointer = "", f" {lists} lists every path."
             if "[" in glob:
                 tail = (" No parameter name contains square brackets, and a "
                         "glob reads [...] as a set of characters.")

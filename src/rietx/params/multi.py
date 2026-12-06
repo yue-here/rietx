@@ -1450,7 +1450,8 @@ class MultiParameterTable:
 
         Globs match as :meth:`set_vary` matches them, so a shared row is held
         in every pattern and ``pattern.<h>.…`` holds pattern ``h``'s own.  An
-        unknown literal raises; a pattern matching nothing is an empty sweep.
+        unknown literal raises; a pattern matching nothing is an empty sweep here,
+        and ``JointRefinement.hold`` warns for it, as ``Refinement.hold`` does.
         Returns the joint names newly held, sorted.  A row a rigid body places
         is refused, as the single fit refuses it.
         """

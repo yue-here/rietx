@@ -25,6 +25,7 @@ import dataclasses
 import fnmatch
 import math
 import re
+import warnings
 from collections.abc import Iterable, Sequence
 from contextlib import contextmanager
 
@@ -111,6 +112,7 @@ from .refine import (
     _degenerate_cell_diagnostics,
     _dispersion_diagnostics,
     _displacement_columns,
+    _empty_match_findings,
     _escaped_cell_paths,
     _every_phase_unseen,
     _extra_peak_diagnostics,
@@ -1833,14 +1835,30 @@ class JointRefinement:
         the same way.  The row still follows its variable when the variable
         is freed another way: a glob naming ``vars.<name>``, or a glob reaching
         another row tied onto it that is not held.
+
+        An unknown literal path raises, and a pattern matching no row of the
+        joint fit warns, naming it (WP-2303), as
+        :meth:`Refinement.hold <rietx.refine.Refinement.hold>` does: a
+        misspelt glob would otherwise hold nothing while the row refines.
         """
         refuse_retired_scope(_globs(path_globs), "JointRefinement.hold")
-        return self.mtable.hold(path_globs)
+        new = self.mtable.hold(path_globs)
+        self._warn_empty("hold held", path_globs)
+        return new
 
     def unhold(self, path_globs: list[str] | str) -> list[str]:
-        """Take back :meth:`hold`; the rows come back fixed, never free."""
+        """Take back :meth:`hold`; the rows come back fixed, never free.
+
+        A pattern matching no row of the joint fit warns, as
+        :meth:`Refinement.unhold <rietx.refine.Refinement.unhold>` does; one
+        matching rows none of which is held stays silent, so a repeated sweep
+        says nothing.
+        """
         refuse_retired_scope(_globs(path_globs), "JointRefinement.unhold")
-        return self.mtable.unhold(path_globs)
+        released = self.mtable.unhold(path_globs)
+        self._warn_empty("unhold released", path_globs,
+                         also=self.mtable.user_holds)
+        return released
 
     def tie(self, path: str,
             source: "str | dict[str, float] | Sequence[tuple[str, float]] | None" = None,
@@ -1895,7 +1913,9 @@ class JointRefinement:
         the rows are per pattern: one equality group per pattern, never one
         across them (that is ``declare=``).  Globs scoped to one pattern
         (``pattern.<h>.…``) tie that pattern's alone.  The first match carries
-        the freedom unless ``source`` names another.  Returns the targets.
+        the freedom unless ``source`` names another.  Returns the targets.  An
+        unknown literal path raises, whatever else the globs match, as
+        :meth:`Refinement.tie_equal <rietx.refine.Refinement.tie_equal>` does.
         """
         globs = [paths] if isinstance(paths, str) else list(paths)
         refuse_retired_scope([*globs, *([source] if source else [])],
@@ -1915,6 +1935,7 @@ class JointRefinement:
         h0 = int(next(iter(scoped))) if scoped else 0
         if not 0 <= h0 < self.n_patterns:
             raise ValueError(f"no pattern {h0} in this {self.n_patterns}-pattern fit")
+        self.mtable._refuse_unknown_literals(globs)
         matched = [e.path for e in self.mtable.tables[h0].entries
                    if any(fnmatch.fnmatchcase(e.path, g) for g in bare)]
         if not matched:
@@ -1934,10 +1955,30 @@ class JointRefinement:
         :meth:`unhold` matches holds: ``untie("pattern.0.<path>")`` releases
         pattern 0's copy of a tie declared bare, and the other patterns keep
         theirs.  A formula tie is refused, since a joint fit's tables cannot
-        take one back: build the fit again.
+        take one back: build the fit again.  A pattern matching no row of the
+        joint fit warns; one matching rows none of which is a user tie stays
+        silent, so a repeated sweep says nothing.
         """
         refuse_retired_scope(_globs(paths), "JointRefinement.untie")
-        return self.mtable.untie(paths)
+        released = self.mtable.untie(paths)
+        self._warn_empty("untie released", paths, also=self.mtable.user_ties)
+        return released
+
+    def _warn_empty(self, verb: str, path_globs: list[str] | str, *,
+                    also=()) -> None:
+        """Warn for each pattern of a glob verb that names no row of this fit.
+
+        The single verbs' empty-match warning (WP-2303), against the joint
+        names: bare and ``pattern.<h>.``-scoped, as ``parameters()`` prints
+        them.  ``also`` adds a register's names, so a repeated ``unhold`` or
+        ``untie`` matches and stays silent.  It warns at the caller of the
+        public verb that called this.
+        """
+        known = self.mtable.known_paths() | set(also)
+        for message in _empty_match_findings(
+                verb, _globs(path_globs), known,
+                lists="JointRefinement.parameters()"):
+            warnings.warn(message, UserWarning, stacklevel=3)
 
     def add_variable(self, name: str, value: float, *, vary: bool = True,
                      min: float = -math.inf, max: float = math.inf,

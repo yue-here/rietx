@@ -279,6 +279,60 @@ def test_unhold_takes_back_a_bare_hold_of_rows_per_pattern():
     assert ref.mtable.user_holds == set()
 
 
+def _said(record) -> list[str]:
+    return [str(w.message) for w in record if issubclass(w.category, UserWarning)]
+
+
+@pytest.mark.parametrize("verb", ["hold", "unhold", "untie"])
+def test_a_glob_verb_warns_for_a_pattern_matching_no_row(verb):
+    """Round 3, item 1 (#1643): ``Refinement.hold`` warns for a glob that
+    matches no parameter, and the joint verbs returned ``[]`` in silence, so a
+    misspelt glob held nothing while the row refined.  Each of ``hold``,
+    ``unhold`` and ``untie`` warns, at the caller, naming the pattern and
+    ``JointRefinement.parameters()``, bare and ``pattern.<h>.``-scoped."""
+    ref = _ref()
+    for glob in ("instrument.zero_shfit*", "pattern.0.instrument.zero_shfit*",
+                 "phases.9.*"):
+        with pytest.warns(UserWarning, match="matches no parameter") as record:
+            assert getattr(ref, verb)(glob) == []
+        (message,) = _said(record)
+        assert repr(glob) in message
+        assert "JointRefinement.parameters() lists every path" in message
+        assert record[0].filename == __file__
+
+
+def test_unhold_and_untie_stay_silent_on_rows_that_are_not_held_or_tied(recwarn):
+    """The positive control: a pattern naming rows, none of them held or tied,
+    answers ``[]`` without a word, so a repeated sweep is quiet.  After the
+    verb has taken the rows back, the same call matches the register no more
+    and still says nothing (the register's names count as known)."""
+    ref = _ref(declare=rx.Declaration(per_pattern=["phases.0.atoms.*.biso"]))
+    assert ref.unhold("instrument.zero_*") == []
+    assert ref.untie("phases.0.atoms.*") == []
+    ref.hold("instrument.zero_*")
+    assert ref.hold("instrument.zero_*") == []
+    ref.unhold("instrument.zero_*")
+    assert ref.unhold("instrument.zero_*") == []
+    ref.tie_equal("phases.0.atoms.*.biso")
+    ref.untie("phases.0.atoms.*")
+    assert ref.untie("phases.0.atoms.*") == []
+    assert _said(recwarn) == []
+
+
+def test_tie_equal_refuses_an_unknown_literal_when_another_glob_matches():
+    """Round 3, item 2 (#1643): the group dropped a misspelt literal when a
+    glob beside it matched, and tied the rest.  It now refuses, as
+    ``Refinement.tie_equal`` does, and ties nothing."""
+    ref = _ref(declare=rx.Declaration(per_pattern=["phases.0.atoms.*.biso"]))
+    with pytest.raises(ValueError, match="unknown parameter path"):
+        ref.tie_equal(["phases.0.atoms.0.biso", "phases.0.atoms.1.biso",
+                       "phases.0.atoms.1.bisoo"])
+    assert _rows(ref)["pattern.0.phases.0.atoms.1.biso"].tie is None
+    assert ref.mtable.user_ties == {}
+    assert ref.tie_equal(["phases.0.atoms.0.biso", "phases.0.atoms.1.biso"]) == [
+        "phases.0.atoms.1.biso"]
+
+
 def test_a_refused_formula_leaves_no_table_holding_it():
     """``add_expression`` refuses a follower reading the target beside another
     source; asked in pattern 1 only, pattern 0 must not keep the formula."""
