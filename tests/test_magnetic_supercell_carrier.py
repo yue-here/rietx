@@ -446,8 +446,8 @@ def test_solve_magnetic_reports_a_textured_parent_as_refused_trials():
 # ---------------------------------------------------- a centred parent's cell
 def cmcm_parent() -> Phase:
     """A one-atom ``C m c m`` parent.  At k = (0, 0, ½) the candidates' child
-    cell is the magnetic lattice's primitive cell, so P has fractional columns
-    (round 1, item 1: ½(a−b), ½(a+b), 2c)."""
+    cell is the magnetic lattice's primitive cell, so P has fractional columns:
+    ½(a−b), ½(a+b), 2c."""
     return Phase(
         name="synthetic Cmcm", space_group="C m c m", cell=_cell(3.5, 10.5, 6.2, 90, 90, 90),
         scale=P(value=1.7, min=0.0),
