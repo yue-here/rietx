@@ -199,11 +199,10 @@ A fit of a phase carrying `Phase.distortion_modes` returns one `DistortionTotal`
 | `DistortionTotal.driving` | whether a displacement inside this block alone has the child's own group; `None` where the record's parent operations do not map its reference structure onto itself |
 | `DistortionTotal.sign_convention` | which sign the amplitudes carry: the fitted domain, as the fit left it |
 | `DistortionTotal.largest_displacement` | the largest atomic displacement the block puts on the child, Å |
-| `DistortionTotal.reference_strain` | the Γ1 strain per parent axis, refined edge over `reference_cell` edge minus 1, the same on every block of a phase; `a_tau` is read in that reference, so a parent cell stated off the crystal's divides it by 1 plus the strain (cubic parent); `None` without a `parent_cell` |
-| `DistortionTotal.reference_strain_esd` | each strain's esd; `None` where the edge was held or not measured |
+| `DistortionTotal.reference_strain`, `DistortionTotal.reference_strain_esd` | the Γ1 strain per parent axis and its esd, `None` where the edge was held or not measured; the same on every block; `None` without a `parent_cell` |
 
 `esd` and `t2` are `None` where the fit measured no covariance for the block: an amplitude not freed, a column the data cannot see, or, for `esd`, `a_tau` exactly 0.
-T² carries no p: where a block's truth may be zero, T² is about four times the likelihood ratio, so a p against χ²<sub>m</sub> is wrong exactly where the question is asked.
+T² carries no p, and the theory chapter says why.
 A correlation inside one block is an artefact of the basis chosen inside it; `a_tau`, its esd, `t2` and the block comparison below are the same in any basis.
 
 ### Comparing blocks by a refit
@@ -211,7 +210,7 @@ A correlation inside one block is an artefact of the basis chosen inside it; `a_
 `Refinement.distortion_block_tests(data, hold=..., detectability_bar=..., detectability_probe=..., reduced_to=..., reduced_retest=...)` holds blocks at 0 and refits, after a fit that freed them.
 `hold` is a list whose items are a block or a set of blocks held together, each named by its `(irrep, k, isotropy_group)` key or by its `DistortionTotal`; `None` holds every block that is not the identity irrep's and that the fit freed throughout, each alone; a block the fit freed only in part is skipped, and a named one raises.
 Each item gets one restricted refit: its amplitudes at 0, everything else the fit freed free again, starting from the fit's optimum.
-It runs on a private copy, so the refinement, its history and its result are unchanged, and it costs one refit per item (0.5 to 1.4 s each on the five blocks of the BT-1 LaMnO₃ `Pnma` fit, macOS arm64).
+It runs on a private copy, so the refinement, its history and its result are unchanged, and it costs one refit per item (0.5 to 1.4 s each on the BT-1 LaMnO₃ fit).
 
 It returns a `DistortionBlockTests`, with one `DistortionBlockTest` per item in `DistortionBlockTests.tests`:
 
@@ -233,7 +232,6 @@ It returns a `DistortionBlockTests`, with one `DistortionBlockTest` per item in 
 Nothing is refused or withheld on a status: a row whose full fit stopped on its budget still reports its numbers.
 
 `collinearity` is the largest ρ² of S<sub>BR</sub>·S<sub>RR</sub><sup>−1</sup>·S<sub>RB</sub>·w = ρ²·S<sub>BB</sub>·w, with B the held amplitudes and R every other free parameter, the other blocks' amplitudes included, read from the covariance of the fit the row stands against.
-A partner's R² is the same problem with one parameter on one side.
 `collinearity` is unchanged by any change of parameters within the held set and within the rest. A partner's R² is unchanged by a rotation inside the held block and by rescaling; the partner list is not invariant to a change of basis among the other parameters, so a partner that is another block's mode depends on that block's basis.
 They describe the model and the data range, are about as high on a block whose true amplitude is zero, and are read against no threshold.
 They are `None` and an empty list where the fit kept no covariance, or the held set's is singular or touches a column the data did not measure.
