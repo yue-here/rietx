@@ -170,10 +170,11 @@ def test_the_written_back_moment_is_the_fitted_one_after_the_angle_moved(cw, bet
     row = ref.report().magnetic[0]
     np.testing.assert_allclose(row.crystalaxis, m_back, rtol=0, atol=1e-12)
     assert row.magnitude == pytest.approx(abs(_dof0(result)), abs=1e-12)
-    # the last stage moves β by ~0.01° on this plan, so the refined modulus (in
-    # the metric that stage started at) and |m| at the fitted cell agree to that
-    # order and no better; before the fix the gap was 0.4σ-9σ
-    assert abs(moment_magnitude(m_back, cell) - abs(_dof0(result))) < 0.1 * row.magnitude_esd
+    # the last stage moves β by ~0.01° on this plan, and its answer rebuilds the
+    # frame at the cell it reached before solving again, so the refined modulus
+    # is |m| at the fitted cell (measured: a gap of 0 to 4e-16 μB); before the
+    # answer-time reframe the gap was that 0.01° move's, and before #598 0.4σ-9σ
+    assert abs(moment_magnitude(m_back, cell) - abs(_dof0(result))) < 1e-9
     np.testing.assert_allclose(moment_magnitude(m_back, cell), 3.1772, atol=5e-4)
 
 
