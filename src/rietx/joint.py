@@ -2194,6 +2194,7 @@ class JointRefinement:
                 # turn free in two directions of three, in any pattern's table
                 for tab in self.mtable.tables:
                     tab.refuse_partial_turns(joint=True)
+                    tab.refuse_free_internals(joint=True)
                 seeded: dict[str, float] = {}
                 # the single-pattern runner's lift (``_run_stage``,
                 # WP-1955): an FCJ aperture this stage frees on zero starts
