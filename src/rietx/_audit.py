@@ -2510,7 +2510,10 @@ ROWS: tuple[Row, ...] = (
                   "penalty"),
         evidence=("arithmetic, no threshold: every atom of the restraint is in one copy of one "
                   "rigid body (one frozen image, an isometry of the template, which is in "
-                  "Angstrom so the cell does not move it either), and no declared torsion of "
+                  "Angstrom so the cell does not move it either), or, for a body with no "
+                  "torsion, in one copy of its molecule, its images under the origin's site "
+                  "group included (model.restraints._one_molecule, #1987, WP-1816; one test, "
+                  "tests/test_restraint_body_warning.py), and no declared torsion of "
                   "the body turns some of its atoms other than the two axis atoms and not the "
                   "others; each such torsion is a rotation fixing the axis and moving the rest "
                   "together, so the bond, angle, torsion or plane distance is the template's "

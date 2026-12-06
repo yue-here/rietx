@@ -299,10 +299,13 @@ def _template_geometry(phase, body):
     The molecule is the stored atoms plus their images under the origin's
     site group (``model.restraints.body_molecules``, #1987), so a body on a
     special position gets the bonds and angles that join it to its own
-    images.  An atom with a ``disorder_group`` brings no image: its images
-    are its other orientations, never present beside it (CIF core
-    ``_atom_site_disorder_group``; ``RIGID_BODY_IMAGE_OVERLAP`` reads the
-    field the same way).  A point is ``(atom, e)``, row ``e`` of the atom's
+    images.  Two inputs say the images are the body's other orientations,
+    never present beside it, and then bring none.  An atom in a disorder
+    group with a minus prefix brings no image (CIF core
+    ``_atom_site_disorder_group``: its symmetry copies are alternatives).  A
+    body any of whose images lies within ``RIGID_BODY_IMAGE_OVERLAP``'s limit
+    of a stored atom brings none at all, which covers a body disordered by
+    occupancy alone.  A point is ``(atom, e)``, row ``e`` of the atom's
     molecule positions, 0 the stored atom.  Each bond has a stored end and
     each angle a stored vertex; one related to another by the site group is
     the same restraint and is listed once.  Returns ``(members, bonds,
@@ -312,18 +315,18 @@ def _template_geometry(phase, body):
     """
     import gemmi
 
-    from ..crystallography.symmetry import resolve_group, site_orbit
+    from ..crystallography.symmetry import resolve_group
     from ..model.geometry import BOND_SLACK_ANG
-    from ..model.restraints import _COINCIDENT_D2, body_molecules
+    from ..model.restraints import _COINCIDENT_D2, _site_group, body_molecules
     from ..params.derived import cartesian_frame
+    from ..schemas.structure import RIGID_BODY_OVERLAP_FACTOR
 
     index = {a.label: j for j, a in enumerate(phase.atoms)}
     members = [index[lab] for lab in body.atoms]
     molecule = body_molecules(phase)
     m = np.asarray(cartesian_frame(phase.cell.lengths_angles()))
-    o = np.asarray(body.origin.values(), dtype=np.float64)
-    group = [r.astype(np.float64) for r in site_orbit(
-        resolve_group(phase.space_group, phase.symmetry_operations), o).stabilizer]
+    o, group = _site_group(resolve_group(phase.space_group, phase.symmetry_operations),
+                           body)
 
     def point(j, y):
         # the first row of j's molecule at y: an atom on the site element is
@@ -331,16 +334,21 @@ def _template_geometry(phase, body):
         d = (molecule[j] - y) @ m.T
         return (j, int(np.flatnonzero((d * d).sum(axis=1) < _COINCIDENT_D2)[0]))
 
-    places = {}
-    for j in members:
-        places[(j, 0)] = molecule[j][0]
-        if phase.atoms[j].disorder_group is None:
-            for e in range(1, len(molecule[j])):
-                if point(j, molecule[j][e]) == (j, e):
-                    places[(j, e)] = molecule[j][e]
-    xyz = {p: m @ y for p, y in places.items()}
     rad = {j: float(gemmi.Element(_element(phase.atoms[j].species)).covalent_r)
            for j in members}
+    places = {(j, 0): molecule[j][0] for j in members}
+    images = {(j, e): molecule[j][e] for j in members for e in range(1, len(molecule[j]))
+              if point(j, molecule[j][e]) == (j, e)
+              and not str(phase.atoms[j].disorder_group or "").startswith("-")}
+    # an image overlapping a stored atom (RIGID_BODY_IMAGE_OVERLAP's limit) is
+    # another orientation of a body disordered across its site, declared by
+    # occupancy alone or by a group: such a body brings no image
+    overlap = any(np.linalg.norm(m @ (y - places[(k, 0)]))
+                  < RIGID_BODY_OVERLAP_FACTOR * (rad[q[0]] + rad[k])
+                  for q, y in images.items() for k in members)
+    if not overlap:
+        places.update(images)
+    xyz = {p: m @ y for p, y in places.items()}
 
     def canonical(ends, vertex=None):
         # the site group's orbit of a bond or angle, keyed by its least image

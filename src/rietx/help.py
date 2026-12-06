@@ -4834,7 +4834,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         title="A torsion turned, and the body's own contacts are not checked",
         description=(
             "A rigid body's torsion turned during the run, and the anti-bump checks do not "
-            "search the pairs inside one copy of that body. The builder, "
+            "search the pairs inside that body's own molecule (its atoms, plus their images "
+            "under the site's symmetry when its origin sits on a special position). The builder, "
             "`anti_bump_restraints`, skips those pairs by default, and the end-of-run contact "
             "check always skips them, because a rigid body keeps its template distances. "
             "A torsion breaks that: it turns part of the molecule about a bond, and two atoms "

@@ -1055,17 +1055,18 @@ def body_molecules(phase) -> dict[int, np.ndarray]:
     atoms plus their images under G_o**.  Each g ∈ G_o fixes the origin o, so
     the image of a stored x is o + R_g·(x − o), with no lattice shift to
     choose.  At a general origin G_o is the identity alone and the molecule is
-    the stored atoms, the body's own copy.  A body disordered across its site
-    (its atoms carry a ``disorder_group`` at occupancy 1/|G_o|; CIF core
-    ``_atom_site_disorder_group``) is one molecule in the same sense: its
-    images are its other orientations, never present beside it.
+    the stored atoms, the body's own copy.  The images are those of the origin
+    snapped onto its element, as the space group places them.  A body
+    disordered across its site (occupancy 1/|G_o|, with or without a
+    ``disorder_group``) is one molecule in the same sense: its images are its
+    other orientations, never present beside it.
 
     Returns ``{atom index: (h, 3) fractional positions}``, the stored position
     first, for every atom of every body; atoms of no body are absent.  The
     anti-bump skip, :func:`body_own_rows`, the end-of-run search and the fixed
     geometry check read it, and so does the misfit check's released arm.
     """
-    from ..crystallography.symmetry import resolve_group, site_orbit
+    from ..crystallography.symmetry import resolve_group
 
     bodies = getattr(phase, "rigid_bodies", [])
     if not bodies:
@@ -1074,16 +1075,28 @@ def body_molecules(phase) -> dict[int, np.ndarray]:
     index = {a.label: k for k, a in enumerate(phase.atoms)}
     out: dict[int, np.ndarray] = {}
     for body in bodies:
-        o = np.asarray(body.origin.values(), dtype=np.float64)
-        rots = [r for r in site_orbit(sg, o).stabilizer
-                if not np.array_equal(r, np.eye(3))]
+        o, rots = _site_group(sg, body)
+        rots = [r for r in rots if not np.array_equal(r, np.eye(3))]
         for label in body.atoms:
             if label not in index:
                 continue
             x = _atom_xyz(phase, index[label])
-            out[index[label]] = np.array(
-                [x, *(o + r.astype(np.float64) @ (x - o) for r in rots)])
+            out[index[label]] = np.array([x, *(o + r @ (x - o) for r in rots)])
     return out
+
+
+def _site_group(sg, body) -> tuple[np.ndarray, np.ndarray]:
+    """The body's origin snapped onto its site element, and the rotations of
+    the origin's site group.  The table accepts an origin up to ``SITE_TOL``
+    off its element, and the space group's images are those of the snapped
+    point, so o + R·(x − o) is measured about it, on the stored lattice branch.
+    """
+    from ..crystallography.symmetry import site_orbit
+
+    o = np.asarray(body.origin.values(), dtype=np.float64)
+    orbit = site_orbit(sg, o)
+    snapped = o + ((np.asarray(orbit.position) - o + 0.5) % 1.0 - 0.5)
+    return snapped, orbit.stabilizer.astype(np.float64)
 
 
 def _in_molecule(y, images, g) -> bool:

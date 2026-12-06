@@ -328,7 +328,7 @@ def test_rows_inside_the_body_are_counted_and_do_not_silence_it():
     rows = body_own_rows(kept[0].phases[0])
     assert list(rows) == ["chain"] and rows["chain"] > 0
     (d,) = _body_contacts_unchecked_diagnostics(*kept)
-    assert f"holds {rows['chain']} row(s) inside one copy" in d.message
+    assert f"holds {rows['chain']} row(s) inside the body's own molecule" in d.message
     assert "contacts inside the molecule are not checked" in d.message
 
 
@@ -462,7 +462,7 @@ def test_a_site_body_counts_rows_inside_its_molecule():
     assert body_own_rows(phase) == {"chain": 7}
 
 
-def _disordered() -> Phase:
+def _disordered(group: str | None = "-1") -> Phase:
     """A bent N–C–O unit with its centroid on the P-1 centre, at occupancy 1/2
     in disorder group −1 (CIF core ``_atom_site_disorder_group``): the inverted
     copy is the other orientation, never present beside it."""
@@ -476,7 +476,7 @@ def _disordered() -> Phase:
     frac = cart @ np.asarray(fractional_frame(cell.cell.lengths_angles())).T
     P = Parameter
     atoms = [Atom(label=lab, species=sp, x=P(value=float(f[0])), y=P(value=float(f[1])),
-                  z=P(value=float(f[2])), occ=P(value=0.5), disorder_group="-1")
+                  z=P(value=float(f[2])), occ=P(value=0.5), disorder_group=group)
              for lab, sp, f in zip(("N1", "C1", "O1"), "NCO", frac, strict=True)]
     phase = _site_cell(atoms)
     body = body_from_atoms(phase, ["N1", "C1", "O1"], "nco", origin=(0.0, 0.0, 0.0))
@@ -495,3 +495,46 @@ def test_a_disordered_site_body_keeps_its_other_orientation_out_of_its_contacts(
     _stored_only(monkeypatch)
     before = _distances(phase, anti_bump_restraints(phase, SITE_RULE, margin=1.0))
     assert before == [0.523, 1.047, 1.174, 1.186, 2.347, 2.373]
+
+
+def test_an_origin_off_its_element_within_the_site_tolerance_is_one_molecule():
+    """The table accepts a body origin up to ``SITE_TOL`` (1e-4) off its
+    element, and the space group then places the images about the element
+    itself.  Measured about the stored origin they would miss by 1.2e-3 Å,
+    past the coincidence radius, and the bond through the centre would come
+    back; measured about the snapped origin, as ``body_molecules`` does, the
+    list is the exact origin's, and the released arm builds."""
+    from rietx.crystallography.bodies import place_body_atoms
+    from rietx.report.body_misfit import released_arm
+    from rietx.schemas.structure import BondRestraint
+
+    exact = _half_chain()
+    d = exact.model_dump()
+    for c in "xyz":
+        d["rigid_bodies"][0]["origin"][c]["value"] = 5e-5
+    off = place_body_atoms(Phase.model_validate(d))
+    ParameterTable(Structure(phases=[off]), LAB)
+    found = _distances(off, anti_bump_restraints(off, SITE_RULE, margin=1.0))
+    assert len(found) == 3 and min(found) > 3.5     # neighbouring molecules only
+    arm = released_arm(Structure(phases=[off]), "chain")
+    labels = [a.label for a in off.atoms]
+    assert [(labels[r.atom_i], labels[r.atom_j], round(r.target, 2))
+            for r in arm.restraints if isinstance(r, BondRestraint)
+            and r.op_index != 0] == [("C1x", "C1x", 1.5)]
+
+
+def test_a_body_disordered_by_occupancy_alone_restrains_nothing_to_its_image():
+    """The overlap check admits a body disordered across its site with no
+    disorder group, its occupancies summing to 1 or less.  Its inverted copy
+    overlaps it (0.52-1.19 Å), so the released arm brings no image, as for a
+    group with a minus prefix; its contacts skip the images either way."""
+    from rietx.report.body_misfit import released_arm
+
+    for group in ("-1", None):
+        phase = _disordered(group)
+        ParameterTable(Structure(phases=[phase]), LAB)
+        assert anti_bump_restraints(phase, SITE_RULE, margin=1.0) == []
+        arm = released_arm(Structure(phases=[phase]), "nco")
+        assert len(arm.restraints) == 3
+        assert all(getattr(r, "op_index", getattr(r, "op_index_k", 0)) == 0
+                   and getattr(r, "op_index_i", 0) in (0, None) for r in arm.restraints)

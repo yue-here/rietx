@@ -14362,10 +14362,10 @@ def _body_contacts_unchecked_diagnostics(structure: Structure,
             body = next(b for b in phase.rigid_bodies if b.name == name)
             moved = turned_in[name]
             turned = ", ".join(f"{t} {a:.1f}° → {b:.1f}°" for t, a, b in moved)
-            held = ("the anti-bump list has no row between two atoms of one "
-                    "copy of the body" if rows == 0 else
-                    f"the anti-bump list holds {rows} row(s) inside one copy "
-                    "of the body and the end-of-run search skips its other "
+            held = ("the anti-bump list has no row between two atoms of the "
+                    "body's own molecule" if rows == 0 else
+                    f"the anti-bump list holds {rows} row(s) inside the body's "
+                    "own molecule and the end-of-run search skips its other "
                     "pairs")
             out.append(Diagnostic(
                 level="warning", code="RESTRAINT_BODY_CONTACTS_UNCHECKED",
