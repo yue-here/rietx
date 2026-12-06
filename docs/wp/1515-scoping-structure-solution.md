@@ -170,6 +170,7 @@ Verify each citation before quoting it in code.
   References' DASH and FOX licences now match the review.
   *Checked:* PR #1262 edits no WP file and does not rest on this one staying
   open. It is WP-1997's S2b chunk.
+  PR #2054 (the 2026-12-06 planning cleanup).
   Next: none here. Solver work continues in WP-1997, then the S8 and S9 WPs
   when they are cut.
 

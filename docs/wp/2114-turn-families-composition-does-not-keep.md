@@ -84,6 +84,7 @@ solve at the committed values. Items 2 and 3 need it before anything changes.
   both WPs wait on 1805. This WP keeps items 2-4, which share
   `_chart_matrix` but not the carry, so it stays open. Its title, goal,
   tasks, dependency and priority line now name three items. No code changed.
+  PR #2054.
   Next: the measurement of items 2 and 3, which may retire them.
 
 - **2026-11-05** — created, from the 2026-11-05 issue triage (issue #1390). Checked against the tree at `541f0daf7` and PR #1388's WP file: the named functions exist as the issue says, and items 1-3 were read, not run; no open WP owns the seam: WP-1805 closes in #1388, WP-1811 owns the carry and not the chart, and WP-2060 owns the profile and not the refusal. Combined because all four sit on `_chart_matrix` and `_recharted_and_fresh`. Next: the measurement, which may retire items.

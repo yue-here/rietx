@@ -158,6 +158,7 @@ python3 .claude/hooks/wp_index.py
   rigid import, which #759 fenced on 2026-10-16.
   *Corrected:* the References' DASH and FOX licences, as the 2026-09-30 review
   found them.
+  PR #2054 (the 2026-12-06 planning cleanup).
   Next: none here. Rigid-body work continues in 1811-1814 and 1816.
 
 - **2026-09-28** — created as an implementation WP and re-scoped the same

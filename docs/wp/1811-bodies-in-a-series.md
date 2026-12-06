@@ -177,7 +177,7 @@ from issue #1558 under the 2026-11-17 ruling, sized M.
   a task. It is the same seam as this WP's carry and has the same dependency
   (1805). The mechanism and the two candidate fixes are under `### Inherited`.
   No code changed, and the premise was checked against the code: the
-  function still writes held entries. Next: build, with the carry measurement
+  function still writes held entries. PR #2054. Next: build, with the carry measurement
   first, since it decides whether acceptance (a) may use a one-direction body.
 
 - **2026-12-02** — Goal, Context, Tasks and Acceptance rewritten from #1558 by the issue
