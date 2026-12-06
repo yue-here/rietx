@@ -80,9 +80,20 @@ def test_a_site_serving_its_own_wheel_says_the_outputs_can_differ():
     install = [c for c in served["cells"] if "".join(c["source"]) == LITE.install_source(True)]
     assert len(install) == 1
     assert LITE.install_source(True) == \
-        LITE.UNRELEASED.format(dist="rietx") + LITE.install_source()
+        LITE.UNRELEASED.format(dist=LITE.ABOUT.DIST_NAME) + LITE.install_source()
     assert "development version" in LITE.install_source(True)
     assert "development version" not in plain
+
+
+def test_only_a_development_wheel_is_unreleased():
+    """WP-2310: the wheel built from a release cut's own commit carries the
+    release's version, and its notebooks were rebuilt in that commit."""
+    def wheel(version):
+        return Path(f"{LITE.ABOUT.DIST_NAME}-{version}-py3-none-any.whl")
+    assert not LITE.unreleased(None)
+    assert not LITE.unreleased(wheel("1.13.0"))
+    assert LITE.unreleased(wheel("1.14.0.dev0"))
+    assert LITE.unreleased(wheel("1.14.0.dev0+g1234abc"))
 
 
 def test_the_site_follows_the_reader_only_when_every_figure_can():

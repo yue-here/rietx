@@ -13,9 +13,10 @@ The notebooks are the landing page's: the same reader (`docs/landing/build.py`'s
 `notebooks`) at the same ref, the newest `vX.Y.Z` tag by default, so the browser
 copy and the Colab link open the same notebook and install the same release
 from PyPI.  `--rietx-wheel` serves a wheel from the site instead, which is how a
-change reaches the browser before it is released.  The saved outputs are then
-older than the rietx that runs them (WP-2310), so the install cell adds
-`UNRELEASED`, which says a rerun can print other numbers.
+change reaches the browser before it is released.  When that wheel is a
+development build the saved outputs are older than the rietx that runs them
+(WP-2310), so the install cell adds `UNRELEASED`, which says a rerun can print
+other numbers.
 
 Each notebook is a *projection*: its install cell, the one cell of nothing but
 `%pip` lines, is replaced by `INSTALL`, and its kernelspec names the Pyodide
@@ -100,8 +101,9 @@ import os
 os.environ["{telemetry_env}"] = "0"
 %pip install {dist}"""
 
-#: Added to `INSTALL` under `--rietx-wheel`.  The committed outputs are the last
-#: rebuild's, usually the last release's (`docs/RELEASING.md` step 1), and the
+#: Added to `INSTALL` when `--rietx-wheel` is a development build (`unreleased`).
+#: The committed outputs are the last rebuild's, usually the last release's
+#: (`docs/RELEASING.md` steps 1 and 11), and the
 #: wheel is the checkout's, so a rerun can print what the saved output does not.
 UNRELEASED = """\
 # The saved outputs below come from the last time this notebook was rebuilt, usually at a release.
@@ -114,6 +116,19 @@ def install_source(unreleased: bool = False) -> str:
     when the site serves a wheel of its own."""
     head = UNRELEASED.format(dist=ABOUT.DIST_NAME) if unreleased else ""
     return head + INSTALL.format(dist=ABOUT.DIST_NAME, telemetry_env=ABOUT.TELEMETRY_ENV)
+
+
+def unreleased(rietx_wheel: Path | None) -> bool:
+    """Whether the site installs a rietx no release tag names: a served wheel
+    whose version is a development or local one.  The wheel built from a
+    release cut's own commit carries that release's version, and its notebooks
+    were rebuilt in that commit, so its site says nothing."""
+    if rietx_wheel is None:
+        return False
+    from packaging.utils import parse_wheel_filename
+
+    version = parse_wheel_filename(rietx_wheel.name)[1]
+    return version.is_devrelease or version.local is not None
 
 
 KERNELSPEC = {"display_name": "Python (Pyodide)", "language": "python", "name": "python"}
@@ -190,7 +205,7 @@ def build(wheels: Path, out: Path, ref: str, rietx_wheel: Path | None) -> None:
         contents.mkdir()
         projected = []
         for book in LANDING.notebooks(ref):
-            projected.append(project(book.data, unreleased=rietx_wheel is not None))
+            projected.append(project(book.data, unreleased=unreleased(rietx_wheel)))
             (contents / book.name).write_text(
                 json.dumps(projected[-1], indent=1, ensure_ascii=False) + "\n",
                 encoding="utf-8", newline="\n")
