@@ -1,6 +1,6 @@
 # WP-2320 — Broadened peaks standing in for a flat background read as a seen phase
 
-Milestone: unscheduled · Status: 🔄 2026-12-06 — claimed by @yue-here (ghostshift runner)
+Milestone: unscheduled · Status: 🔄 2026-12-06 — the support test reads a scale no stage refines at the data's value (PR #2057); the background re-pin waits on whether `profile_only` refines the scale in Rietveld mode
 Track: What fires, and what stays silent
 Depends on: —
 Priority: P2 2026-11-29 — a silent wrong answer on a path few fits take: on data with no peaks, the background lands wherever the last solve stops (1.0 on macOS arm64, 2931 on Linux x86-64), reported `converged` or `max_iter` with no code naming the cause
@@ -96,6 +96,65 @@ peaks in the data refine its widths into the background.
 ```
 
 ## Handover log
+
+- **2026-12-06** — ghostshift runner, PR #2057. The defect was not the widths.
+  The `profile_only` plan never refines a phase's scale, so corundum stayed at the
+  scale it was handed. The support test then read that stored value as a measurement
+  and called a phase with no peaks seen. The same reading called a real phase unseen
+  when its stored scale was low. The test now reads a scale that no stage refines at
+  the value the data give it. Both runners now report the flat pair's phase as unseen.
+  The background still cannot land on the data while the scale stays held, so the
+  re-pin waits on one question for the maintainer (below).
+
+  *Done.* `refine._answer_significance` and `joint._joint_answer_significance` read
+  a phase whose scale is not in `moving_paths` at the scale one Gauss-Newton step
+  with it freed would reach (`refine._fitted_scale_theta`), over the same marginal
+  esd as before, with no screen bound. A scale the solve refines keeps its solved
+  value, so every fit that frees its scales is bit-identical. Tests: two cases in
+  `test_phase_significance.py` (a real phase held low, a blank held high), the step's
+  exactness on a linear problem, and the flat pair held as unseen on both runners in
+  `test_joint_xray_neutron.py`. One sentence in the manual's `reference/refinement.md`.
+
+  *Measured* (macOS arm64, `[dev]`, py3.12; eight starts with the X-ray W multiplied by
+  1 + k·1e-14, k = 0, ±1, ±3, ±7, 20).
+  - Before: the scale stayed at 1.0 in every stage. The test read 3.0e7σ, 1.7e7σ,
+    1.4e7σ and 7.7e5σ at the first four answers, which is the screen at the stored scale.
+  - Widths against the instrument's. Single X-ray: W 0.001 → 0 and X 0.001 → 0 deg², so
+    the peaks fell between the 0.05° channels. The background landed at 1.0 at 8 of 8 k.
+    Joint neutron: W 0.09 → 6.98 deg², X 0.001 → 25.3, Y 0 → −37.6, so the peaks widened
+    into the background and read 40σ. The collapse then restored the X-ray widths and
+    their peaks came back. The X-ray constant landed at −7775, −655, −7299 or −11483,
+    with no `PHASE_UNCONSTRAINED`.
+  - After: single, under 1e-7σ at every answer, the cell held from the `cell` stage, the
+    background at 1.0 at 8 of 8 k. Joint, `PHASE_UNCONSTRAINED` at 8 of 8 k. The X-ray
+    constant lands at 1.0 (k = 0) or −4155.72 (seven k), the neutron one between −6307
+    and −6946.
+  - The same fixture with `phases.*.scale` added to the `bkg` stage: both constants
+    exactly 1.0 at k = 0, 1, −3, with `PHASE_UNCONSTRAINED`.
+  - LaB₆ from `test_phase_significance.py`, scale held. A real phase planted at 2.5e-7
+    and held at 2.5e-8: main held it as unseen (1.4σ to 2.5σ); now 14σ to 19σ, the cell
+    2.6e-7 Å from the planted one. The blank frame held at 7.5e-4: main read 76581σ and
+    the cell ran away (`CELL_RUNAWAY`); now under 2.5σ, the cell held. Held at 10× the
+    truth, both trees end with the phase held and reported.
+  - `python -m tests.reader_output`: exit 0, unchanged.
+  - The WP's three candidate statistics were not measured. Each assumed a free scale.
+
+  *Not generalised.* The stage-start hold still reads the screen at the stored scale.
+  There a high reading only keeps a phase free, and a low one means its paths are
+  flat, which is what the hold needs. The QPA, the default cell window and the
+  collapse's restore of a held-scale phase are unchanged.
+
+  *Question for the maintainer* (the re-pin task waits on it): should `profile_only`
+  refine each phase's scale when the fit is in Rietveld mode? The plan's description
+  says "Background, zero shift, lattice parameters and widths only". Under it a
+  Rietveld phase keeps whatever scale it was handed. RIETAN-FP's and MAUD's staged
+  plans start with scale and background (`docs/practice.md`). Yes changes a preset for
+  every user, and moves the numbers of every Rietveld-mode `profile_only` fit. No
+  keeps this fixture's background where the solver stops, and the pin stays withdrawn.
+
+  *Next:* the maintainer's answer. Yes: add the scale to the plan's first stage in
+  Rietveld mode, then pin the flat pair's backgrounds at 1.0, checked on Linux in CI.
+  No: close the WP with the re-pin dropped.
 
 - **2026-11-29** — created by WP-2003's session (issue #1411 item 4). No open WP owns
   the mechanism (Context, last paragraph but two). The evidence is WP-2003's sixth-session
