@@ -60,22 +60,20 @@ here takes a path, and gemmi reads one too.
 full name inside the archive and ``scan``/``scan_count`` the archive's own.
 ``scan_count`` comes from the one pass over the archive that the read makes.
 
-**What a read costs.** That pass decompresses and stages every candidate member
-to count the patterns, so one read of a large archive costs a pass over all of
-it (measured on synthetic members: ~0.4 ms a small member), and reading every
-pattern of an archive in turn is quadratic in its size.  ``list_scans`` reads
-every member whole.  Nothing is cached between calls, for the reason
+**What a read costs.** Identifying an archive reads its name list and no
+member, so a gigabyte archive is identified as fast as a small one.  The read
+makes one pass that decompresses and stages every candidate member to count the
+patterns (measured on synthetic members: ~0.4 ms a small member), so reading
+every pattern of an archive in turn is quadratic in its size.  ``list_scans``
+reads every member whole.  Nothing is cached between calls, for the reason
 ``base.head`` gives.
 """
 
 from __future__ import annotations
 
-import lzma
 import re
-import struct
 import tempfile
 import zipfile
-import zlib
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -164,14 +162,13 @@ def _member_bytes(zip_archive: zipfile.ZipFile, info: zipfile.ZipInfo, *,
     try:
         with zip_archive.open(info) as fh:
             raw = fh.read(MAX_MEMBER_BYTES + 1)
-    except (zipfile.BadZipFile, EOFError, OSError, zlib.error, lzma.LZMAError,
-            struct.error) as exc:
-        raise ValueError(f"{path.name}: member {info.filename!r} could not be "
-                         f"decompressed ({exc})") from None
     except (RuntimeError, NotImplementedError) as exc:
         # an encrypted member, or a compression method zipfile cannot undo
         raise ValueError(f"{path.name}: member {info.filename!r} cannot be "
                          f"read ({exc})") from None
+    except rasx.MEMBER_READ_ERRORS as exc:
+        raise ValueError(f"{path.name}: member {info.filename!r} could not be "
+                         f"decompressed ({exc})") from None
     return None if len(raw) > MAX_MEMBER_BYTES else raw
 
 
@@ -368,14 +365,16 @@ def list_zip_collection_scans(path: str | Path) -> list[ScanInfo]:
 
 
 def looks_zip_collection(p: Path) -> bool:
-    """Zip magic; then no vendor manifest, and a member some reader claims.
+    """Zip magic, and no vendor manifest: the archive is claimed on opening.
 
-    An archive that begins with the magic and is not readable is claimed, so
-    its refusal names it as a zip: left unclaimed, a stored one reaches
+    The sniff reads the archive's name list and nothing else, so what it costs
+    does not grow with the members' bytes (``io/CLAUDE.md``, dispatch).  No
+    reader below this entry reads a zip, so there is nothing for the sniff to
+    decide that the read cannot: counting the patterns, and refusing an
+    archive that holds none, is the read's (kind 1, ``DESIGN-RULES.md`` Rule 1).
+    An archive that begins with the magic and is not readable is claimed too,
+    so its refusal names it as a zip: left unclaimed, a stored one reaches
     ``gsas`` through its first member's text and fails on the archive's bytes.
-    A member that cannot be decompressed claims it for the same reason.  An
-    archive that opens is otherwise claimed only once a member is, and the
-    search stops at the first.
     """
     if not head(p, n=len(ZIP_MAGIC)).raw.startswith(ZIP_MAGIC):
         return False
@@ -385,31 +384,18 @@ def looks_zip_collection(p: Path) -> bool:
         return True
     except OSError:
         return False
-    with zip_archive, _staging() as directory:
-        if any(_VENDOR_MANIFEST.search(n) for n in zip_archive.namelist()):
-            return False
-        for info in _candidates(zip_archive):
-            try:
-                staged = _stage(directory, zip_archive, info, path=p)
-            except ValueError:
-                return True                 # claimed, so the read refuses by name
-            if staged is None:
-                continue
-            try:
-                if _claim(*staged) is not None:
-                    return True
-            finally:
-                staged[0].unlink()
-    return False
+    with zip_archive:
+        return not any(_VENDOR_MANIFEST.search(n) for n in zip_archive.namelist())
 
 
 ZIP_COLLECTION = PatternFormat(
     name="zip_collection",
     title="Zip archive of pattern files (.zip)",
     extensions=(".zip",),
-    sniff=("a zip archive with no .rasx or .brml manifest, holding at least one "
-           "member another reader claims; an archive that begins like a zip "
-           "and cannot be opened is claimed in order to refuse it by name"),
+    sniff=("a zip archive with no .rasx or .brml manifest, claimed on opening; "
+           "the read counts the members another reader claims and refuses an "
+           "archive that holds none. An archive that begins like a zip and "
+           "cannot be opened is claimed in order to refuse it by name"),
     sigma=("the member's own reader's, unchanged — the archive adds no σ and "
            "no axis"),
     matches=looks_zip_collection,

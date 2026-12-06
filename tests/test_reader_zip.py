@@ -10,6 +10,7 @@ reader claims.
 
 from __future__ import annotations
 
+import random
 import struct
 import zipfile
 from contextlib import contextmanager
@@ -250,13 +251,15 @@ def test_a_member_past_the_cap_is_skipped(tmp_path, monkeypatch):
     assert [s.label for s in list_scans(path)] == ["b.xye"]
 
 
-def test_an_archive_with_no_pattern_is_not_claimed(tmp_path):
+def test_an_archive_with_no_pattern_is_claimed_and_refused_by_the_read(tmp_path):
+    """Claimed on opening (the sniff reads no member), so the refusal is the
+    read's and names the archive and what it found."""
     path = write_zip_collection(tmp_path / "none.zip",
                                 [("image.bin", b"\x00\x01" * 100), ("dir/", "")])
-    assert not zip_collection.looks_zip_collection(path)
-    with pytest.raises(ValueError) as exc:
+    assert zip_collection.looks_zip_collection(path)
+    assert identify_format(path).name == "zip_collection"
+    with pytest.raises(ValueError, match=r"none\.zip holds no member .* 0 patterns"):
         rx.read_pattern(path)
-    assert "none.zip" in str(exc.value)
 
 
 def test_an_archive_carrying_a_vendor_manifest_is_not_enumerated(tmp_path):
@@ -450,3 +453,48 @@ def test_a_nested_zip_of_an_unknown_version_does_not_break_the_read(tmp_path):
     assert identify_format(path).name == "zip_collection"
     assert rx.read_pattern(path, scan=0).tt()[0] == pytest.approx(10.0)
     assert [s.label for s in list_scans(path)] == ["b.xy"]
+
+
+# ------------------------------------- Yue's round 2 on #1592 (2026-12-05)
+def test_identifying_an_archive_reads_no_member(tmp_path, monkeypatch):
+    """The sniff reads the archive's name list and nothing else (``io/CLAUDE.md``,
+    dispatch): a gigabyte archive is claimed as fast as a small one, and the read
+    counts the patterns.  Failed on the parent commit, whose sniff decompressed and
+    staged every member sorting before the first one a reader claims."""
+    path = write_zip_collection(tmp_path / "big.zip",
+                                [("a.bin", b"\x00\x01\x02" * 100),
+                                 ("b.xye", xye_text(10.0))])
+
+    def refuse(*args, **kwargs):
+        raise AssertionError("the sniff read a member")
+
+    monkeypatch.setattr(zip_collection, "_stage", refuse)
+    monkeypatch.setattr(zip_collection, "_member_bytes", refuse)
+    assert identify_format(path).name == "zip_collection"
+
+
+@pytest.mark.parametrize("module", ["rasx", "brml"])
+def test_a_corrupt_bzip2_member_is_refused_by_name_in_the_vendor_containers(
+        module, tmp_path):
+    """A corrupt bzip2 stream raises ``OSError`` ("Invalid data stream"), which was
+    in ``zip_collection``'s own list but not in the shared ``MEMBER_READ_ERRORS``,
+    so ``.rasx`` and ``.brml`` leaked it without the file's name (20,000 fuzzed
+    archives, #1592).  Failed on the parent commit."""
+    from importlib import import_module
+
+    from rietx.io.formats import rasx
+
+    assert OSError in rasx.MEMBER_READ_ERRORS
+    path = tmp_path / f"bad.{module}"
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_BZIP2) as archive:
+        archive.writestr("m.xml", random.Random(0).randbytes(3000))   # incompressible
+    raw = bytearray(path.read_bytes())
+    start = 30 + len("m.xml")
+    for i in range(start + 20, start + 60):
+        raw[i] ^= 0xFF
+    path.write_bytes(bytes(raw))
+    reader = import_module(f"rietx.io.formats.{module}")
+    with zipfile.ZipFile(path) as archive, pytest.raises(ValueError) as exc:
+        reader._member(archive, "m.xml", path=path)
+    assert path.name in str(exc.value)
+    assert "decompressed" in str(exc.value)

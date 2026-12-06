@@ -1,8 +1,9 @@
 # WP-1315 — a zip of patterns is N scans
 
-Milestone: unscheduled · Status: ✅ 2026-11-16 — PR #1592; follow-ups in #1593
+Milestone: unscheduled · Status: 🔄 2026-12-06 — PR #1592 open; follow-ups in #1593
 Track: One file, many patterns
 Depends on: —
+Priority: P3 2026-09-23 — a reader nobody is waiting for; members open one at a time
 
 ## Goal
 
@@ -113,6 +114,17 @@ The shipping PR carries `Closes #134`.
   `scan=`, `ScanInfo`).
 
 ## Handover log
+
+- **2026-12-06** — round 2 on #1592 (Yue, 2026-12-05). Merged main (two add/add files, kept both).
+  The sniff is bounded: `looks_zip_collection` reads the archive's name list and claims an
+  archive with no vendor manifest on opening, so identifying one decompresses no member (Rule 1,
+  kind 1: no reader below this entry reads a zip); counting the patterns, and refusing an archive
+  that holds none, is the read's. `io/CLAUDE.md`'s container clause now names `zip_collection` as
+  the one container that stages a capped member to a private temporary file. `rasx.MEMBER_READ_ERRORS`
+  gains `OSError` (a corrupt bzip2 member), and `.rasx`, `.brml` and the zip collection build their
+  `except` clauses from it. The milestone narrative moved from `v1.13.md` to `v1.14.md`, the
+  stale sentences dropped; this file's `Status:` is open again with its `Priority:` line; the
+  `api.md` zip sentence is dropped, since `capabilities()` and the diagnostics carry it.
 
 - **2026-11-17** — decisions-walk item 1 made in #1592: a member claimed only by the ASCII
   catch-all or by the `.cif` suffix counts as a pattern only on content evidence (a row of
