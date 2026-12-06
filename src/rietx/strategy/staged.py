@@ -1059,8 +1059,18 @@ def resolve_plan(plan: "RefinementPlan | PlanSpec | str", mode: Mode) -> Refinem
     """
     if isinstance(plan, PlanSpec):
         return plan.to_plan()
-    if not isinstance(plan, str):
+    if isinstance(plan, RefinementPlan):
         return plan
+    if not isinstance(plan, str):
+        # refused here, before any work, for every caller at once (WP-2335):
+        # ``fit(plan=None)`` reached the first stage loop as an
+        # AttributeError naming ``.stages``, which says nothing of the fix
+        raise TypeError(
+            f"plan={plan!r} is not a plan; plan takes a preset name "
+            f"({', '.join(repr(n) for n in sorted(PLAN_PRESETS))}), a "
+            "RefinementPlan or a PlanSpec. To refine exactly the parameters "
+            "set free, run one stage: ref.run_stage(data, "
+            "rx.Stage('mine', [...]))")
     name = _MODE_SUBSTITUTES.get((plan, mode), plan)
     try:
         return PLAN_PRESETS[name]()

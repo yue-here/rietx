@@ -73,6 +73,7 @@
     editState,
     formatEsd,
     formatValue,
+    heldTitle,
     normalize,
     varyEdit,
     varyEditFor,
@@ -799,7 +800,8 @@
         onchange={(e) =>
           toggleVary(row, (e.currentTarget as HTMLInputElement).checked)} />
     {:else if row}
-      <span class="vary muted" data-vary={path} title={why(path)}><HeldMark {row} /></span>
+      <span class="vary muted" data-vary={path} title={heldTitle(row, why(path))}
+        ><HeldMark {row} /></span>
     {/if}
   {/snippet}
 
@@ -1149,7 +1151,7 @@
                            the mark rather than a box, which is what `varyBox`
                            draws for every other flag in this row -->
                       <span class="vary muted" data-vary={glob}
-                        title={why(row.dofs[0].path)}
+                        title={heldTitle(row.dofs[0], why(row.dofs[0].path))}
                         ><HeldMark row={row.dofs[0]} /></span>
                     {/if}
                   {:else}

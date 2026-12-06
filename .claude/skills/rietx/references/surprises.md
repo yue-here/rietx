@@ -414,15 +414,16 @@ nothing warns you.** Check `len(instrument.extra_components)` after the load if
 you are driving that workflow unattended.
 (Measured: WP-1103.)
 
-**8.25 `vary=False` does not keep a parameter fixed, because a plan replaces
-the vary flags rather than continuing them.** A stage's `turn_on` glob frees
+**8.25 A model's `vary=False` does not keep a parameter fixed, because a plan
+replaces the vary flags rather than continuing them.** A stage's `turn_on` glob frees
 whatever it matches, so a cell you pinned is refined by any plan carrying
 `phases.*.cell.*` — measured on the shipped LaB6 over 2-30° 2θ: a cell declared
 at 4.157597 Å comes back at 4.156826 Å, 185 ppm away, while
 `structure.phases[0].cell.a.vary` still reads `False` and
 `result.parameters` says `True`. The model you handed in and the result
 contradict each other about the same parameter, and nothing fires.
-**Say it with `Refinement.hold(globs)` instead**, which outranks the glob,
+**Say it with `ref.set_vary(path, False)` or `ref.hold(globs)`**: a hold
+outranks the glob,
 survives a save and reopen, and makes the stage report what it could not free
 (§7 `HOLD_BLOCKED_PLAN`). This is the failure mode of
 calibrate-on-a-certified-standard: holding the certificate's cell is what

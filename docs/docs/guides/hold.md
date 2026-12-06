@@ -2,16 +2,19 @@
 # How to keep a parameter fixed whatever the plan frees
 
 Call `Refinement.hold` on the parameter before the fit, and no stage of any plan will refine it until you call `Refinement.unhold`.
+`Refinement.set_vary(path, False)` does the same.
 
 Use it for a value you know from elsewhere, such as a standard's certified lattice parameters during an instrument calibration.
 
-## Why a cleared refine flag is not enough
+## Why a model's refine flag is not enough
 
 Each stage of a plan sets the refine flags afresh from its own list of parameters.
-A parameter you set to `vary=False` by hand is freed again by the first stage whose list includes it.
-The fit refines it, and nothing reports that your setting was replaced.
+A parameter whose model says `vary=False` is freed again by the first stage whose list includes it.
+That covers a model as rietx builds it, one a file reader returns and an instrument profile.
+The fit refines it, and nothing reports that the flag was replaced.
 A stage's `turn_off` list fixes a parameter inside one plan, and a later stage of that plan can free it again ([Fix parameters in a stage](plan.md#fix-parameters-in-a-stage)).
 A hold lasts across every plan.
+`Refinement.set_vary(path, False)` records a hold, so a parameter you fix with it stays fixed.
 
 ## Hold the parameter
 
@@ -74,6 +77,8 @@ The full script is `examples/guides/hold.py`.
 
 `unhold` takes the same names.
 The parameter comes back fixed at its current value, and the next plan that names it frees it.
+`set_vary(path, True)` releases the hold and frees the parameter for the next fit.
+A name with `*` passed to `set_vary(..., True)` skips every held parameter, as a plan's stage does.
 
 ```python
 import rietx as rx

@@ -1224,6 +1224,78 @@ describe("the parameter table", () => {
     expect(patch?.body).toEqual({ values: {}, vary: {}, hold: { "phases.0.scale": false } });
   });
 
+  it("says on each padlock which it is, and takes a hand edit while held", async () => {
+    // Yue's ruling of 2026-12-06 (WP-2335): a hold is a lock the user set and
+    // can release, a lock is one nothing releases, and hover says which
+    const heldParams = { ...PARAMS, parameters: PARAMS.parameters.map((p) =>
+      p.path === "phases.0.scale"
+        ? { ...p, vary: false, held: true, refinable: false,
+            held_because: "held by this refinement: fixed with set_vary(..., False) or hold()" }
+        : p) };
+    const stub = server({ ...boot(ADVANCED), "/api/params": () => ({ body: heldParams }) });
+    vi.stubGlobal("fetch", stub.fetcher);
+    app = mount(App, { target: host });
+    await flush();
+
+    const lock = rowLabelled("Scale").querySelector<HTMLButtonElement>("button.lock")!;
+    expect(lock.title).toBe(
+      "Held: no fit will change this value. You can still edit it. Click to release.");
+    lock.click();
+    await flush();
+    expect(lock.title).toBe(
+      "Release pending: after Apply, a fit may change this value. Click to keep it held.");
+    lock.click();
+    await flush();
+    expect(lock.title).toContain("Held:");
+
+    // the tooltip's claim: a held value is still typed and sent
+    await editValue("phases.0.scale", "1.5");
+    button("Apply")!.click();
+    await flush();
+    const patch = stub.calls.find((call) => call.method === "PATCH");
+    expect(patch?.body.values).toEqual({ "phases.0.scale": 1.5 });
+
+    // a symmetry lock names its reason and says nothing releases it
+    host.querySelector<HTMLElement>(".params .fold")!.click();
+    await flush();
+    expect(rowLabelled("α").querySelector<HTMLElement>(".mark")!.title).toBe(
+      "Locked: structurally fixed by symmetry or by the model. It cannot be released.");
+    expect(rowLabelled("b").querySelector<HTMLElement>(".mark")!.title)
+      .toBe("tied: = 1·phases.0.cell.a");
+  });
+
+  it("draws the Cell header mixed while one of its members is held", async () => {
+    // WP-2335: a screenshot showed a full tick over a held `a`
+    const cellParams = { ...PARAMS, parameters: [
+      ...PARAMS.parameters.map((p) => p.path === "phases.0.cell.a"
+        ? { ...p, vary: false, held: true, refinable: false, held_because: "held" } : p),
+      param("phases.0.cell.c", { value: 4.15678, vary: true, help_key: "phases.*.cell.c" }),
+    ] };
+    const stub = server({ ...boot(ADVANCED), "/api/params": () => ({ body: cellParams }) });
+    vi.stubGlobal("fetch", stub.fetcher);
+    app = mount(App, { target: host });
+    await flush();
+
+    const head = [...host.querySelectorAll<HTMLElement>(".params .head")]
+      .find((h) => h.querySelector(".ht")?.textContent?.includes("Cell"))!;
+    const box = () => head.querySelector<HTMLInputElement>("input.vary")!;
+    expect(box().indeterminate).toBe(true);
+    expect(box().checked).toBe(false);
+
+    // a press reaches the free member alone: every reachable one is free, so
+    // it fixes them, and the held `a` keeps the header off rather than mixed
+    box().click();
+    await flush();
+    expect(box().indeterminate).toBe(false);
+    expect(box().checked).toBe(false);
+    // and a second press frees `c` again, which is mixed, never a full tick
+    box().click();
+    await flush();
+    expect(box().indeterminate).toBe(true);
+    expect(box().checked).toBe(false);
+    expect(host.textContent).not.toContain("pending edit");
+  });
+
   it("sets limits and a restraint from the popover, in one PATCH", async () => {
     const stub = server(boot(ADVANCED));
     vi.stubGlobal("fetch", stub.fetcher);

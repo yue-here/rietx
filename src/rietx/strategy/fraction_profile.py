@@ -215,7 +215,8 @@ def profile_fraction(refinement, data, phase: int | str, *,
         for axis in axes:
             term = axis.rsplit(".", 1)[1]
             trial = refinement._trial()
-            trial.set_vary([axis], False)
+            # the scan's own pin, never a caller's fix, so no hold (WP-2335)
+            trial._set_vary([axis], False, declare=False)
             for f in grid:
                 value = width_value(term, f, theta_mid)
                 point = dict(axis=axis, value=value, fwhm=f, admissible=False)

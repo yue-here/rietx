@@ -111,6 +111,34 @@ def test_a_wavelength_is_held_by_the_cell_and_says_so():
     assert not row.needs_held_cell and row.refinable and row.held_because == ""
 
 
+def test_a_literal_free_the_table_declines_keeps_the_hold():
+    """``set_vary(path, True)`` lifts a hold only where the row is freed.
+
+    Beside a free cell the table declines a wavelength, so lifting the hold
+    first would leave the row fixed, the hold gone and nothing recorded
+    (WP-2335's review).
+    """
+    import warnings
+
+    import rietx as rx
+
+    WL = "instrument.source.lines.0.wavelength"
+    st = rx.Structure(phases=[rx.Phase(
+        name="LaB6", space_group="P m -3 m",
+        cell=rx.Cell.cubic(4.15689, vary=True),
+        atoms=[rx.Atom(label="La", species="La", x=rx.Parameter(value=0.0),
+                       y=rx.Parameter(value=0.0), z=rx.Parameter(value=0.0))])])
+    ref = rx.Refinement(st, rx.Instrument.debye_scherrer(wavelength=1.5406),
+                        history=False)
+    ref.hold(WL)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        assert WL not in ref.set_vary(WL, True)
+    row = next(r for r in ref.parameters() if r.path == WL)
+    assert row.held and not row.vary
+    assert WL in ref._user_holds
+
+
 def test_tie_spec_describes_its_right_hand_side():
     tie = TieSpec(terms=[("phases.0.atoms.1.dof.0", 1.0)], const=0.1993)
     assert tie.sources == ["phases.0.atoms.1.dof.0"]
@@ -763,25 +791,71 @@ def test_the_reasons_a_caller_cannot_lift_outrank_a_hold(ref):
     with pytest.warns(UserWarning, match="fixed by symmetry") as more:
         assert ref.set_vary("phases.0.cell.alpha", True) == []
     assert not any("unhold" in str(w.message) for w in [*caught, *more])
-    with pytest.raises(ValueError, match="held by this refinement"):
-        ref.set_vary(CELL, True)
+    # the tied and locked rows keep the hold, which binds nothing there
+    rows = {r.path: r for r in ref.parameters()}
+    assert rows["phases.0.cell.b"].held and rows["phases.0.cell.alpha"].held
 
 
-def test_set_vary_refuses_a_held_path_and_sweeps_past_it(ref):
-    """A literal path is a claim, a pattern is a sweep.
+def test_a_literal_free_lifts_the_hold_and_a_pattern_skips_it(ref):
+    """A literal is the caller's later word about one parameter (WP-2335).
 
-    The rule ``ParameterTable.set_vary`` already applies to a wavelength the
-    free cell makes degenerate: turning a broad glob into an error is worse
-    than declining one row of it, while a named path that cannot be honoured
-    has to say so.
+    It frees the path and lifts its hold, whichever verb made it.  A pattern
+    is a sweep, and skips a held row as a plan's glob does, so a broad free
+    cannot undo a certified cell ``hold`` pinned; one that frees nothing for
+    that reason warns.
     """
     ref.hold(CELL)
+    assert ref.set_vary(CELL, True) == [CELL]
+    row = {r.path: r for r in ref.parameters()}[CELL]
+    assert row.vary and not row.held
+    assert CELL not in ref._user_holds
+    # a pattern fixes and holds; a pattern frees nothing held, and says so
+    assert ref.set_vary("phases.*.cell.*", False) == [CELL]
+    with pytest.warns(UserWarning, match=r"freed nothing.*held.*phases\.0\.cell\.a"):
+        assert ref.set_vary("phases.*.cell.*", True) == []
+    assert {r.path: r for r in ref.parameters()}[CELL].held
+    # fixing a fixed, unheld row holds it
+    assert ref.unhold(CELL) == [CELL]
+    assert not {r.path: r for r in ref.parameters()}[CELL].held
+    assert ref.set_vary(CELL, False) == [CELL]
+    assert {r.path: r for r in ref.parameters()}[CELL].held
+
+
+def test_clearing_the_free_set_leaves_it_to_the_plan_after_unhold(ref):
+    """``set_vary("*", False)`` holds everything; ``unhold("*")`` hands the
+    rows back to the plan, and a later pattern frees what it names."""
+    ref.set_vary("*", False)
+    with pytest.warns(UserWarning, match="freed nothing"):
+        assert ref.set_vary("phases.*.scale", True) == []
+    released = ref.unhold("*")
+    assert CELL in released
+    assert ref.set_vary("phases.*.scale", True) == ["phases.0.scale"]
+    rows = {r.path: r for r in ref.parameters()}
+    assert rows["phases.0.scale"].vary and not rows[CELL].held
+
+
+def test_a_package_pin_records_a_script_that_holds_nothing(ref, pattern):
+    """A replayed log ends where the package's pin left it (WP-2335)."""
+    ref.run_stage(pattern, rx.Stage("scale", ["phases.0.scale"], max_iter=2))
+    ref._set_vary(CELL, False, declare=False)
+    action = ref.history[ref._head_id].action
+    assert action.unheld == [CELL]
+    assert action.api_call() == (f"ref.set_vary({[CELL]!r}, False); "
+                                 f"ref.unhold({[CELL]!r})")
+
+
+def test_a_package_pin_holds_nothing(ref):
+    """``_set_vary(declare=False)`` is the flag alone, as before WP-2335.
+
+    The package's own trials pin the path they scan through it, so a scan
+    leaves no hold behind, and it refuses a held literal rather than lifting
+    the caller's hold."""
+    ref._set_vary(CELL, False, declare=False)
+    assert not ref._user_holds and not {r.path: r for r in ref.parameters()}[CELL].vary
+    ref.hold(CELL)
     with pytest.raises(ValueError, match="held by this refinement"):
-        ref.set_vary(CELL, True)
-    assert ref.set_vary("phases.*.cell.*", True) == []
-    assert not {r.path: r for r in ref.parameters()}[CELL].vary
-    # holding does not block fixing, which a held row already is
-    assert CELL in ref.set_vary("phases.*.cell.*", False)
+        ref._set_vary(CELL, True, declare=False)
+    assert CELL in ref._user_holds
 
 
 def test_unhold_gives_it_back_fixed_rather_than_free(ref):
@@ -1595,3 +1669,103 @@ def test_replay_skips_a_recorded_tie_whose_source_is_now_fixed(pattern):
                                          r"phases\.0\.cell\.alpha now structurally fixed"):
         result = replay(ref.history, node.id, pattern)
     assert result.statistics.n_free_parameters == len(node.state.free_paths)
+
+
+# ------------------------------------ a caller's fix outlasts the plan (WP-2335)
+#: NAC on 11-BM over 2-24°, the manual's example and the WP's measurement
+#: (``docs/wp/2335-measure/measure.py``), dispersion declared as the default
+NAC_DATA = Path(__file__).parent / "data"
+ZERO = "instrument.zero_shift"
+NAC_LIMITS = (2.0, 24.0)
+
+
+def _nac():
+    from rietx.schemas.instrument import BackgroundChebyshev, Dispersion
+
+    structure = rx.Structure.from_cif(str(NAC_DATA / "cod_1000236.cif"))
+    structure.phases[0].name = "NAC"
+    ins = rx.Instrument.debye_scherrer(wavelength=0.4139090)
+    ins.source.dispersion = Dispersion()
+    ins.profile.w.value = 2e-5
+    ins.profile.x.value = 2e-3
+    ins.background = BackgroundChebyshev.with_terms(6)
+    return structure, ins
+
+
+@pytest.fixture(scope="module")
+def nac_data():
+    return rx.read_pattern(NAC_DATA / "11BM_NAC.fxye")
+
+
+def test_set_vary_false_keeps_zero_fixed_through_the_default_plan(nac_data):
+    """The misuse call itself: fix the zero, then ``fit()`` with no plan named.
+
+    Before WP-2335 the default plan's ``zero`` stage freed it, refined it to
+    −0.000242(71)° and moved cell a 9 esd, to 10.251212(57) Å, with nothing
+    said.  The fix is a hold, so the cell lands where a held zero puts it,
+    and the fit says which stage asked for the zero.
+    """
+    ref = rx.Refinement(*_nac())
+    assert ref.set_vary(ZERO, False) == [ZERO]
+    result = ref.fit(nac_data, two_theta_limits=NAC_LIMITS)
+    OUT.mkdir(exist_ok=True)
+    result.plot(path=str(OUT / "wp2335_nac_zero_held.png"))
+    assert result.status == "converged"
+    assert ref.instrument.zero_shift.value == 0.0
+    assert not any(ZERO in s.freed for s in result.stages)
+    assert {s.name for s in result.stages if ZERO in s.blocked_by_hold} == {"zero"}
+    hit = [d for d in result.diagnostics if d.code == "HOLD_BLOCKED_PLAN"]
+    assert len(hit) == 1 and hit[0].where == [ZERO]
+    assert "set_vary" in hit[0].suggestion
+    a = result.parameter("phases.0.cell.a")
+    # measured 10.251394(20) Å on arm64 macOS; a quarter-esd window
+    assert abs(a.value - 10.251394) < 5e-6
+    assert 1.5e-5 < a.stderr < 2.5e-5
+    row = {r.path: r for r in ref.parameters()}[ZERO]
+    assert row.held and not row.vary
+    assert row.held_because.startswith("held by this refinement")
+
+    # a re-fit on the converged model (WP-2224's one stage) keeps it too
+    again = ref.fit(nac_data, two_theta_limits=NAC_LIMITS)
+    assert ref.instrument.zero_shift.value == 0.0
+    assert not any(ZERO in s.freed for s in again.stages)
+
+    # the root was recorded after the call, and restores the hold
+    ref.checkout(ref.history.root.id)
+    assert ZERO in ref._user_holds
+
+    # naming it frees it for the next fit and lifts the hold
+    assert ZERO in ref.set_vary(ZERO, True)
+    freed = ref.fit(nac_data, two_theta_limits=NAC_LIMITS)
+    assert any(ZERO in s.freed for s in freed.stages)
+
+
+def test_a_stage_naming_a_fixed_path_reports_it(nac_data):
+    """``run_stage`` meets the hold a plan meets."""
+    ref = rx.Refinement(*_nac())
+    ref.set_vary(ZERO, False)
+    stage = rx.Stage("zero", ["instrument.zero_shift", "phases.0.scale"], max_iter=3)
+    result = ref.run_stage(nac_data, stage, two_theta_limits=NAC_LIMITS)
+    assert ZERO in result.stages[-1].blocked_by_hold
+    assert any(d.code == "HOLD_BLOCKED_PLAN" for d in result.diagnostics)
+    assert ref.instrument.zero_shift.value == 0.0
+
+
+def test_a_models_own_fixed_flag_stays_the_plans_to_free(nac_data):
+    """Only a call holds.  66 of NAC's 72 rows start ``vary=False``, and a
+    reader or an instrument profile leaves its fixed rows that way: those are
+    where a plan starts, so the default plan still frees the zero."""
+    structure, ins = _nac()
+    ins.zero_shift.vary = False
+    ref = rx.Refinement(structure, ins)
+    assert not ref._user_holds
+    result = ref.fit(nac_data, two_theta_limits=NAC_LIMITS)
+    assert any(ZERO in s.freed for s in result.stages)
+
+
+def test_fit_refuses_a_plan_of_none_before_any_work(nac_data):
+    """Was an ``AttributeError`` naming ``.stages`` from inside the run."""
+    ref = rx.Refinement(*_nac())
+    with pytest.raises(TypeError, match=r"plan=None is not a plan.*run_stage"):
+        ref.fit(nac_data, plan=None)
+    assert ref.history is None, "refused before the tree exists"

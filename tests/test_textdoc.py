@@ -230,9 +230,9 @@ def test_a_hold_renders_as_an_annotation_and_refuses_the_at_marker(
     has typed one and been refused. That is the gap the four before it do not
     have.
 
-    The refusal itself needed no work here, which is the point of
-    ``ParameterRow.refinable`` being one predicate: the vary check reads it
-    and inherited the new reason.
+    Freeing it by hand lifts the hold, as ``set_vary(path, True)`` does
+    (WP-2335): the hold is the caller's, and the ``@`` is the caller's later
+    word.
     """
     project = _project(tmp_path / "held.rex", pattern_file)
     project.refinement.hold("phases.0.cell.a")
@@ -245,12 +245,14 @@ def test_a_hold_renders_as_an_annotation_and_refuses_the_at_marker(
     delta, errors = td.changes(td.parse(text), project)
     assert (errors, delta.is_empty()) == ([], True)
 
-    # and freeing it by hand is refused with the sentence that names the verb
+    # and freeing it by hand lifts the hold
     edited = _edit(text, "cell.a", "  cell.a @ " + f"{rows['phases.0.cell.a'].value}"
                    + "  held")
-    _, errors = _changes(edited, project)
-    assert errors and "cannot be freed" in errors[0].message
-    assert "unhold()" in errors[0].message
+    delta, errors = _changes(edited, project)
+    assert errors == [] and delta.vary == {"phases.0.cell.a": True}
+    td.apply(project, delta)
+    row = {r.path: r for r in project.refinement.parameters()}["phases.0.cell.a"]
+    assert row.vary and not row.held
 
 
 def test_a_user_tie_renders_as_a_tie_and_stays_read_only(project):

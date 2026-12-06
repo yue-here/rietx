@@ -274,7 +274,8 @@ def _walk(refinement, data, path: str, start: float, sign: int, limit: float,
         # may still hold more, since a lower pinned scale can hide a phase the
         # fit saw.
         t = refinement._trial(record=record)
-        t.set_vary([path, *frozen], False)
+        # the profile's own pin, never a caller's fix, so no hold (WP-2335)
+        t._set_vary([path, *frozen], False, declare=False)
         return t
 
     trial = fresh()

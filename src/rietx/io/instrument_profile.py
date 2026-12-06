@@ -156,10 +156,16 @@ def save_instrument_profile(instrument: Instrument, path: str | Path) -> None:
 
 def load_instrument_profile(path: str | Path, *,
                             diagnostics: list[Diagnostic] | None = None) -> Instrument:
-    """Read a profile file back as a **frozen** instrument.
+    """Read a profile file back as a calibrated instrument, every flag off.
 
     Every stored parameter comes back with ``vary=False`` — the calibration
-    is data, not a starting guess.  The background is a fresh default
+    is data, not a starting guess.  A flag is where the next plan starts and
+    holds nothing (WP-2335): ``lab_sample_refine`` frees none of these, while
+    the default plan refines the zero shift and the profile terms again.  To
+    keep them fixed through any plan, name them to
+    ``ref.set_vary([...], False)`` or ``ref.hold`` after building the
+    ``Refinement``, as ``["instrument.zero_shift", "instrument.profile.*"]``;
+    ``instrument.*`` would hold the new background too.  The background is a fresh default
     (attach the model the new measurement needs); displacement and
     transparency are 0 and refinable per the sample plan, and surface roughness
     and specimen absorption are absent (declare them per specimen if the fit

@@ -22,7 +22,7 @@ reasons make a row un-refinable and they are distinguishable on purpose:
 * ``mode_fixed`` — refinable in principle, but force-fixed by the intensity
   mode currently in force;
 * ``held`` — the caller declared it does not move, with ``Refinement.hold``
-  (WP-1435), or through ``Phase.floating_origin``, which holds one
+  (WP-1435) or ``Refinement.set_vary(path, False)`` (WP-2335), or through ``Phase.floating_origin``, which holds one
   coordinate per floating-origin direction (WP-1912; ``origin_axis`` says
   which).  The only one a caller both created and can lift;
 * ``needs_held_cell`` — a wavelength this pattern's free cell makes
@@ -230,7 +230,12 @@ class ParameterRow(Base):
 
     @property
     def refinable(self) -> bool:
-        """Whether ``set_vary`` could free this row in the current mode."""
+        """Whether a plan's glob could free this row in the current mode.
+
+        A caller's hold reads ``False`` here although ``set_vary`` on the
+        literal path lifts it and frees the row (WP-2335): a glob, a plan's
+        or ``set_vary``'s, skips it.
+        """
         return (not self.locked and self.tie is None and not self.mode_fixed
                 and not self.held and not self.needs_held_cell)
 
@@ -284,8 +289,10 @@ class ParameterRow(Base):
                     "changes no intensity, so one coordinate is held "
                     "(Phase.floating_origin); unhold() releases it")
         if self.held:
-            return ("held by this refinement: declared with hold(), so no "
-                    "stage's turn_on frees it until unhold()")
+            return ("held by this refinement: fixed with set_vary(..., False) "
+                    "or hold(), so no stage's turn_on frees it; "
+                    "set_vary(path, True) frees it, unhold() returns it to "
+                    "the plan")
         if self.needs_held_cell:
             return ("a free wavelength needs this pattern's cell held: "
                     "d = lambda/(2 sin theta) fixes only the product")

@@ -18,7 +18,10 @@ import {
   formatEsd,
   formatValue,
   groupOf,
+  HOLD_TITLE,
   heldGlyph,
+  heldTitle,
+  holdButtonTitle,
   PADLOCK,
   leafName,
   heldKind,
@@ -169,6 +172,20 @@ describe("the filter is the selection", () => {
     });
   });
 
+  it("leaves a held row out of the free count, because a glob free skips it", () => {
+    // a bulk Fix holds what it matches (WP-2335); the bulk Free's glob then
+    // skips those rows, so promising them would promise what does not move
+    const rows = [
+      row("phases.0.cell.a", { held: true }),
+      row("phases.0.cell.c"),
+    ];
+    expect(selection(rows, "phases.*.cell.*")).toMatchObject({
+      freeable: 2,
+      toFree: 1,
+      toFix: 0,
+    });
+  });
+
   it("counts a mode-fixed row as freeable, because set_vary does free it", () => {
     const rows = [row("phases.0.atoms.0.biso", { mode_fixed: true })];
     expect(selection(rows, "*biso*")).toMatchObject({ freeable: 1, toFree: 1 });
@@ -223,6 +240,35 @@ describe("the refine flag", () => {
     // …and a reason this client does not know still gets a mark: an empty box
     // reads as a control that failed to render
     expect(heldGlyph(row("a", { refinable: false }))).toBe("·");
+  });
+
+  it("says on hover which padlock a mark is and why (Yue, 2026-12-06)", () => {
+    const generic = "held by this refinement: fixed with set_vary(..., False) or hold()";
+    const hold = row("a", { held: true, refinable: false, held_because: generic });
+    // a hold: the fit leaves it alone, a hand edit is taken; the generic
+    // reason names API verbs, so it is left out
+    expect(heldTitle(hold)).toBe(HOLD_TITLE);
+    expect(heldTitle(hold, generic, true))
+      .toBe("Held: no fit will change this value. You can still edit it. Click to release.");
+    // the floating origin's reason says something the hold sentence does not
+    const origin = row("a", { held: true, refinable: false, origin_axis: [0, 0, 1],
+                              held_because: "holds the phase's floating origin along [0, 0, 1]" });
+    expect(heldTitle(origin)).toBe(
+      `${HOLD_TITLE} holds the phase's floating origin along [0, 0, 1].`);
+    // a lock: why, and that nothing releases it
+    const lock = row("a", { locked: true, refinable: false,
+                            held_because: "structurally fixed by symmetry or by the model" });
+    expect(heldTitle(lock)).toBe(
+      "Locked: structurally fixed by symmetry or by the model. It cannot be released.");
+    expect(heldTitle(lock, "structurally fixed — 4a site m-3m"))
+      .toBe("Locked: structurally fixed — 4a site m-3m. It cannot be released.");
+    // the typed marks show the server's sentence as it is
+    expect(heldTitle(row("a", { tie: { sources: ["b"] }, held_because: "tied: = 1·b" })))
+      .toBe("tied: = 1·b");
+    expect(heldTitle(row("a", { vary: true }))).toBe("");
+    // the hold button: held, or a release waiting for Apply
+    expect(holdButtonTitle(hold, true)).toBe(heldTitle(hold, generic, true));
+    expect(holdButtonTitle(hold, false)).toContain("Click to keep it held.");
   });
 
   it("shows what was toggled, else what the row has", () => {

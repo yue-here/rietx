@@ -41,6 +41,9 @@ export interface ParamRow {
   needs_held_cell: boolean;
   refinable: boolean;
   held_because: string;
+  /** a hold the package placed on a phase's floating origin (WP-1912): the
+   *  one hold whose `held_because` says more than that the user held it */
+  origin_axis?: number[] | null;
   /** the corpus family glob this path belongs to (WP-1202), or null when no
    *  family claims it.  Matched server-side by `help_key_for`, so a client
    *  never re-derives it — the row holds the key rather than the entry because
@@ -127,6 +130,39 @@ export function heldGlyph(row: ParamRow): string {
   if (kind === "tied") return "=";
   if (kind === "degenerate") return "≈";
   return kind === "" && row.refinable ? "" : "·";
+}
+
+/** What a hold says on hover, whichever panel draws it (Yue's ruling of
+ *  2026-12-06, WP-2335): the fit leaves the value alone, a hand edit is still
+ *  taken (`Refinement.set_values` refuses a locked or tied path, never a held
+ *  one). */
+export const HOLD_TITLE = "Held: no fit will change this value. You can still edit it.";
+
+/** The tooltip of a held row's mark, or "" for a free row.
+ *
+ * A hold gets `HOLD_TITLE`, with `held_because` after it only where that
+ * sentence adds a reason (the floating origin); the generic one names API
+ * verbs a GUI user never calls. A lock says why and that nothing releases
+ * it. The other marks show the server's sentence as it is. `reason` lets a
+ * panel pass `held_because` with more appended (the model editor's symmetry
+ * cause); `release` says the mark is a button that releases the hold. */
+export function heldTitle(row: ParamRow, reason = row.held_because,
+                          release = false): string {
+  const kind = heldKind(row);
+  const why = reason.replace(/[.\s]+$/, "");
+  if (kind === "hold") {
+    const extra = row.origin_axis && why ? ` ${why}.` : "";
+    return `${HOLD_TITLE}${release ? " Click to release." : ""}${extra}`;
+  }
+  if (kind === "locked") return `Locked${why ? `: ${why}` : ""}. It cannot be released.`;
+  return reason;
+}
+
+/** The hold button's tooltip, by what pressing it would do. Not held: a
+ *  release waits for Apply, and a second press keeps the hold. */
+export function holdButtonTitle(row: ParamRow, held: boolean): string {
+  return held ? heldTitle({ ...row, held: true }, row.held_because, true)
+    : "Release pending: after Apply, a fit may change this value. Click to keep it held.";
 }
 
 /** The vary flag a row would be sent with: what was toggled, else what it has. */
@@ -248,8 +284,11 @@ export function matches(rows: readonly ParamRow[], glob: string): ParamRow[] {
  *
  * `freeable` excludes locked and tied rows because `set_vary` never matches
  * them however broad the glob — showing "free 214" and having 41 move is how a
- * preview loses its meaning. `mode_fixed` rows *are* counted: they can be freed
- * and are dropped again when a stage runs, which is a different fact. */
+ * preview loses its meaning. A held row is left out of `toFree` for the same
+ * reason: a glob `set_vary(..., True)` skips the caller's holds (WP-2335), so
+ * after a bulk Fix, which holds, the rows come back one at a time by name.
+ * `mode_fixed` rows *are* counted: they can be freed and are dropped again
+ * when a stage runs, which is a different fact. */
 export function selection(rows: readonly ParamRow[], glob: string) {
   const hit = matches(rows, glob);
   const freeable = hit.filter((row) => !row.locked && !row.tie);
@@ -257,7 +296,7 @@ export function selection(rows: readonly ParamRow[], glob: string) {
     glob,
     matched: hit.length,
     freeable: freeable.length,
-    toFree: freeable.filter((row) => !row.vary).length,
+    toFree: freeable.filter((row) => !row.vary && !row.held).length,
     toFix: freeable.filter((row) => row.vary).length,
   };
 }

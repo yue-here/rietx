@@ -119,10 +119,11 @@ SECTIONS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
         "one-shot function form. Plans are named in `rx.PLAN_INFO` or built as "
         "a `rx.RefinementPlan` of `rx.Stage`s; `ref.parameters()` lists every "
         "entry, fixed, locked and tied included, and the editing verbs "
-        "auto-commit a history node each. **`vary=False` is not a pin**: a "
-        "plan replaces the vary flags rather than continuing them, so a "
-        "stage's `turn_on` glob frees whatever it matches. Say it with "
-        "`ref.hold(globs)`, which outranks the glob, survives a save and "
+        "auto-commit a history node each. **A model's `vary=False` is not a "
+        "pin**: a plan replaces the vary flags rather than continuing them, so "
+        "a stage's `turn_on` glob frees whatever it matches. "
+        "`ref.set_vary(path, False)` and `ref.hold(globs)` are pins: each "
+        "declares a hold, which outranks the glob, survives a save and "
         "reopen, and makes the stage report what it could not free "
         "(§8.25, §7 `HOLD_BLOCKED_PLAN`).",
         ("rx.Refinement", "rx.Refinement.fit", "rx.Refinement.report",

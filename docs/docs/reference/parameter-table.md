@@ -387,8 +387,8 @@ assert ref.set_vary("instrument.profile.u", vary=False) == ["instrument.profile.
 ```
 
 A cubic cell returns one path from a name that matches six, and that one hit is the whole of the cell's freedom.
-A held row is skipped by a wildcard name, as a locked one is.
-A literal path to a row you held raises `ValueError`, saying to `Refinement.unhold` it first.
+`set_vary(..., False)` holds what it fixes, so no plan frees it.
+A wildcard name skips a held row, and a literal path frees it and lifts the hold.
 A row the current mode fixes is the exception to the matching rule: `set_vary` frees it, and the next stage drops it again and reports it as `mode_fixed`.
 
 A literal path the model lacks raises `ValueError` and names the nearest real path, as `Refinement.hold`, `Refinement.tie`, `Refinement.tie_equal`, `Refinement.untie` and `Refinement.set_values` do.

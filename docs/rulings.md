@@ -145,6 +145,11 @@ Claude, and listed under **Settled for you**.
   default to staged if a new parameter is released, it is a cold start". A re-fit of a model
   already converged runs one stage. The user can see which ran. Source:
   [WP-2224](wp/2224-a-refit-of-a-converged-model-runs-one-stage.md).
+- **2026-12-05, Yue.** A parameter a user fixes stays fixed through every later plan: "if
+  something is fixed by a user, a human or a machine, they wouldn't expect it to be later
+  freed". WP-2335 reads it as binding a call such as `set_vary(path, False)` or the GUI's
+  untick, never the flags a model arrives with. Source:
+  [WP-2335](wp/2335-a-vary-flag-set-before-a-fit-says-what-the-plan-did.md).
 - **2026-10-23, Yue.** Accuracy comes first: "physics and best practice take precedence over
   our existing workflows". A shipped test or workflow is no reason to keep a choice; a proof
   from physics is. Source: [WP-2002](wp/2002-the-single-fit-actions.md).

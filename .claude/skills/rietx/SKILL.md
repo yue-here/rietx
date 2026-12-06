@@ -105,7 +105,7 @@ Free parameters in groups, cumulatively, each group converged before the next (M
 6. **Above a correlation of 0.98 (`HIGH_CORRELATION`), fix one member or extend the range.** Widening bounds does not help.
 7. **Constrain what chemistry makes one quantity**: `ref.tie_equal([paths])`, `ref.tie(path, source, scale=, offset=)` (`occ₁ = 1 − occ₀` is `scale=-1, offset=1`), `ref.untie`. Tie only values within their combined esds in the free fit, never judged by Rwp (judging.md § rule 7).
 
-To keep a parameter fixed through a plan, call `ref.hold(globs)`: a plan replaces `vary` flags, so `vary=False` alone does not hold (§8.25). `ref.set_vary` can refuse, so read its return.
+`ref.set_vary(path, False)` and `ref.hold(globs)` keep a parameter fixed through every later plan; a model's own `vary=False` does not (§8.25). `ref.set_vary` can refuse, so read its return.
 
 ---
 

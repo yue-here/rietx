@@ -280,7 +280,10 @@ export function registerEcho(answer: Partial<InstrumentEdit>, edit: string): str
     edit,
     ...(answer.release_after ? release : []),
     ...(freed.length ? [`ref.set_vary(${py(freed)}, True)`] : []),
-    ...(fixed.length ? [`ref.set_vary(${py(fixed)}, False)`] : []),
+    // a rebuilt path's model flag holds nothing, and set_vary(False) holds,
+    // so the script releases it again (WP-2335)
+    ...(fixed.length ? [`ref.set_vary(${py(fixed)}, False)`,
+                        `ref.unhold(${py(fixed)})`] : []),
   ];
 }
 

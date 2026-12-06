@@ -1,0 +1,100 @@
+WP-2335 measurement on 1.14.0.dev0 — NAC 11-BM, limits (2.0, 24.0)
+
+## A. What each preset frees, on the NAC model (static)
+table: 72 entries; vary=True on a fresh model: 6
+
+rietveld: 44 refinable entries
+  lab_bragg_brentano     frees 15/44 (zero_shift yes); never frees: instrument.geometry, instrument.polarization, instrument.source, phases.*.atoms.biso(6), phases.*.atoms.dof(10), phases.*.atoms.occ(6), phases.*.gauss_size, phases.*.gauss_strain, phases.*.lor_size, phases.*.lor_strain
+  lab_calibrate          frees 20/44 (zero_shift yes); never frees: instrument.geometry, instrument.polarization, instrument.source, phases.*.atoms.dof(10), phases.*.atoms.occ(6), phases.*.cell, phases.*.gauss_size, phases.*.gauss_strain, phases.*.lor_size, phases.*.lor_strain
+  lab_sample_refine      frees 18/44 (zero_shift no); never frees: instrument.geometry(2), instrument.polarization, instrument.profile(5), instrument.source, instrument.zero_shift, phases.*.atoms.dof(10), phases.*.atoms.occ(6)
+  magnetic_structural    frees 30/44 (zero_shift yes); never frees: instrument.geometry(2), instrument.polarization, instrument.source, phases.*.atoms.occ(6), phases.*.gauss_size, phases.*.gauss_strain, phases.*.lor_size, phases.*.lor_strain
+  magnetic_width         frees  7/44 (zero_shift no); never frees: instrument.geometry(2), instrument.polarization, instrument.profile(5), instrument.source, instrument.zero_shift, phases.*.atoms.biso(6), phases.*.atoms.dof(10), phases.*.atoms.occ(6), phases.*.cell, phases.*.gauss_size, phases.*.gauss_strain, phases.*.lor_size, phases.*.lor_strain
+  mccusker_default       frees 14/44 (zero_shift yes); never frees: instrument.geometry(2), instrument.polarization, instrument.source, phases.*.atoms.biso(6), phases.*.atoms.dof(10), phases.*.atoms.occ(6), phases.*.gauss_size, phases.*.gauss_strain, phases.*.lor_size, phases.*.lor_strain
+  mccusker_structural    frees 30/44 (zero_shift yes); never frees: instrument.geometry(2), instrument.polarization, instrument.source, phases.*.atoms.occ(6), phases.*.gauss_size, phases.*.gauss_strain, phases.*.lor_size, phases.*.lor_strain
+  profile_only           frees 13/44 (zero_shift yes); never frees: instrument.geometry(2), instrument.polarization, instrument.source, phases.*.atoms.biso(6), phases.*.atoms.dof(10), phases.*.atoms.occ(6), phases.*.gauss_size, phases.*.gauss_strain, phases.*.lor_size, phases.*.lor_strain, phases.*.scale
+  fit(mode='rietveld') default plan's stages: ['scale_bkg', 'zero', 'cell', 'profile_w', 'profile']
+
+lebail: 21 refinable entries
+  profile_only           frees 13/21 (zero_shift yes); never frees: instrument.geometry(2), instrument.polarization, instrument.source, phases.*.gauss_size, phases.*.gauss_strain, phases.*.lor_size, phases.*.lor_strain
+  fit(mode='lebail') default plan's stages: ['bkg', 'zero', 'cell', 'profile_w', 'profile']
+
+pawley: 21 refinable entries
+  pawley_default         frees 13/21 (zero_shift yes); never frees: instrument.geometry(2), instrument.polarization, instrument.source, phases.*.gauss_size, phases.*.gauss_strain, phases.*.lor_size, phases.*.lor_strain
+  fit(mode='pawley') default plan's stages: ['bkg', 'zero', 'cell', 'profile_w', 'profile']
+
+## B. What each call does with set_vary(path, False) set before it
+
+B0 fresh model, set_vary('instrument.zero_shift', False) -> returns ['instrument.zero_shift']; warnings: 0 []
+B1 set_vary(False) then fit(): status=converged Rwp=0.1404 1s; zero_shift refined=True +0.00000 -> -0.00024
+   freed by stage ['zero']; warnings naming it: []; diagnostics naming it: []
+   all diagnostic codes: ['CAPILLARY_OFFSET_UNAVAILABLE']
+   parameters() after: vary=True held=False
+   summary() lines naming it: []
+   zero_shift -0.000242(0.000071) deg = -3.4 esd from where set_vary left it; cell a 10.251212(0.000057) A
+
+B2 after B1, set_vary(False) -> ['instrument.zero_shift']; then fit() again
+   status=converged 0s; refit path='single'; stages=['warm_refit']; zero_shift refined=True -0.000242 -> -0.000242
+   warnings naming it: []; diagnostics naming it: []
+
+B3 after B2, set_vary(False) -> ['instrument.zero_shift']
+   run_stage(turn_on=['instrument.profile.*']): zero_shift refined=False; warnings naming it: []
+   run_stage(turn_on=['instrument.*']):         zero_shift refined=True; warnings naming it: []; diagnostics naming it: []
+
+B4 fresh: set_vary(['instrument.*','phases.*.cell.*'], True), set_vary('instrument.zero_shift', False), run_stage(scale): zero_shift refined=False; free columns=18
+
+B5 fit(plan=None): AttributeError: 'NoneType' object has no attribute 'stages'
+
+B6 hold('instrument.zero_shift') -> ['instrument.zero_shift']; fit(): zero_shift refined=False; blocked_by_hold=[['instrument.zero_shift']]
+   warnings naming it: []; diagnostics naming it: ['HOLD_BLOCKED_PLAN']
+   Rwp=0.1425 against B1's 0.1404; 1s
+   cell a 10.251394(0.000020) A held vs 10.251212 refined: differ by -9.0 esd
+
+B7 set_vary('phases.*.atoms.*.biso', True) -> 6 paths; fit(plan='profile_only'): any biso refined=False; warnings naming biso: []; diagnostics naming biso: []
+
+B8 models' own zero_shift.vary=False, fit(): zero_shift refined=True; warnings naming it: []
+   models' own U,V,W,zero vary=True, fit(plan='profile_only'): U refined=True
+
+## C. Who calls set_vary(..., False) before a fit, in the shipped text
+42 lines with set_vary(... False ...):
+  examples/bench_series_predictor.py:203: table.set_vary(["*"], False)
+  examples/bench_series_predictor.py:239: table.set_vary(["*"], False)
+  examples/bench_torch_mps.py:214: table.set_vary(["*"], False)
+  examples/validate_cuda_mixed_precision.py:132: table.set_vary(["*"], False)
+  docs/docs/reference/parameter-table.md:386: assert ref.set_vary("instrument.profile.u", vary=False) == ["instrument.profile.u"]
+  docs/skill/rietx/references/diagnostics-gsas.md:50: | `GSAS2_GPX_CONSTRAINT_NOT_CARRIED` | (warning — from the GSAS-II `.gpx` reader, same channel) They
+  docs/skill/rietx/references/judging.md:380: the same scan is `ref.branch()`, `trial.set_vary([axis], False)`, then per value
+  src/rietx/gui/background.py:117: table.set_vary([path], False)
+  src/rietx/gui/session.py:1427: table.set_vary(dropped, False)
+  src/rietx/gui/session.py:1431: fixed_here = (set(table.set_vary(list(stage.turn_off), False))
+  src/rietx/gui/session.py:1939: changed["fixed"] = sorted(ref.set_vary(fix, False))
+  src/rietx/joint.py:724: mtable.set_vary(freed, False)
+  src/rietx/joint.py:1016: mtable.set_vary(held, False)
+  src/rietx/joint.py:1032: mtable.set_vary(held, False)
+  src/rietx/joint.py:1131: mtable.set_vary(held, False)
+  src/rietx/joint.py:1197: mtable.set_vary(collapsed, False)
+  src/rietx/joint.py:1339: mtable.set_vary(held, False)
+  src/rietx/joint.py:1388: mtable.set_vary(collapsed, False)
+  src/rietx/joint.py:2100: self.mtable.set_vary(["*"], False)
+  src/rietx/joint.py:2174: fixed = [p for p in self.mtable.set_vary(stage.turn_off, False)
+  src/rietx/joint.py:2185: self.mtable.set_vary(dead, False)
+  src/rietx/joint.py:2382: reset_hold = self.mtable.set_vary(reset_hold, False)
+  src/rietx/optimize/identifiability.py:321: table.set_vary(candidates, False)
+  src/rietx/refine.py:1239: table.set_vary(held, False)
+  src/rietx/refine.py:1412: table.set_vary(held, False)
+  src/rietx/refine.py:1787: table.set_vary(held, False)
+  src/rietx/refine.py:1970: table.set_vary(held, False)
+  src/rietx/refine.py:1983: table.set_vary(held, False)
+  src/rietx/refine.py:2626: table.set_vary(freed, False)
+  src/rietx/refine.py:4599: **This is not ``set_vary(paths, False)``.**  A plan *replaces* the
+  src/rietx/refine.py:5076: table.set_vary([path], False)
+  src/rietx/refine.py:5413: table.set_vary(["*"], False)
+  src/rietx/refine.py:5716: fixed = [p for p in table.set_vary(stage.turn_off, False)
+  src/rietx/refine.py:5735: table.set_vary([path], False)
+  src/rietx/refine.py:6109: table.set_vary(collapsed, False)
+  src/rietx/refine.py:6117: reset_hold = table.set_vary(reset_hold, False)
+  src/rietx/refine.py:14392: table.set_vary(["*"], False)
+  src/rietx/report/layer2.py:1428: trial.set_vary([other], False)
+  src/rietx/schemas/history.py:228: parts.append(f"ref.set_vary({self.turn_off!r}, False)")
+  src/rietx/sequential.py:723: table.set_vary(["*"], False)
+  src/rietx/strategy/fraction_profile.py:218: trial.set_vary([axis], False)
+  src/rietx/strategy/parameter_interval.py:277: t.set_vary([path, *frozen], False)
