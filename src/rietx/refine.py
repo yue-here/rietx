@@ -155,6 +155,8 @@ from .params.vector import (
 )
 from .report.distortion import distortion_totals as _distortion_totals
 from .report.magnetic import (
+    _magnetic_fraction,
+    low_angle_asymmetry_findings,
     magnetic_width_findings,
     moment_angle_stationary_diagnostics,
     moment_unsupported_diagnostics,
@@ -4654,7 +4656,7 @@ class Refinement:
                    f": placed by rigid bodies {', '.join(map(repr, names))}")
                 + f"; hold {'the' if len(owners) == 1 else 'each'} body's own "
                 "origin, rotation and torsions instead "
-                f"({', '.join(_body_dof_globs(b) for b in owners)})")
+                f"({', '.join(_body_dof_globs(b, table) for b in owners)})")
         new = [p for p in hits if p not in self._user_holds]
         empty = _empty_match_findings("hold held", globs, known)
         if not new:
@@ -5740,6 +5742,8 @@ class Refinement:
         # caller's holds and ties and the mode's force-fix have all settled
         # the free set and before anything is written (WP-1805, answer (c))
         table.refuse_partial_turns()
+        # and a free Z-matrix internal the construction cannot carry (WP-1814)
+        table.refuse_free_internals()
         # the free set is settled, so whether a later stage refits every path
         # of it is too: only then may the windows' slack be sized from the
         # stage's moves (WP-2317 R7).  A bank's windows are sized in flight
@@ -10300,7 +10304,7 @@ def _site_glob_diagnostics(stages, table: ParameterTable, user_ties, *,
         if reaches and f"{site}.x" in owned:
             why = f" Rigid body {owned[f'{site}.x']!r} places {site}."
             fix = ("Free the body's own origin, rotation and torsions instead "
-                   f"({_body_dof_globs(owned_bases[f'{site}.x'])}).")
+                   f"({_body_dof_globs(owned_bases[f'{site}.x'], table)}).")
         elif (reaches and not dofs
               and all(e is not None and e.locked for e in coords)):
             why = (f" Every coordinate of {site} is fixed by its site symmetry, "
@@ -10936,8 +10940,6 @@ def _tick_rows(model: CompiledModel, structure: Structure,
     tick_support = {}
     for ip, cp in enumerate(model.phases):
         name = structure.phases[ip].name
-        cell = tuple(values[f"phases.{ip}.cell.{k}"]
-                     for k in ("a", "b", "c", "alpha", "beta", "gamma"))
         # where the forward model puts each peak, and which reflection each
         # position is, from the one walk every tick builder shares
         # (`CompiledModel.reflection_positions`, WP-1908): the zero shift and
@@ -10967,14 +10969,12 @@ def _tick_rows(model: CompiledModel, structure: Structure,
             # ``tick_hkl`` and ``tick_support`` are carried through the same
             # mask and the same sort as the positions, so a split row keeps its
             # Miller indices and its support.
-            d = np.asarray(cp.reflections.d, dtype=np.float64)
-            f_nuc = np.asarray(model._nuclear_f2(ip, d, values, cell),
-                               dtype=np.float64)
-            f_mag = np.asarray(model._magnetic_f2(ip, d, values, cell),
-                               dtype=np.float64)
-            total = f_nuc + f_mag
-            with np.errstate(invalid="ignore", divide="ignore"):
-                frac = np.where(total > 0.0, f_mag / total, 0.0)
+            # the fraction is the finding's own (`_magnetic_fraction`, one
+            # reader for both): a row the stated group gives no nuclear
+            # structure factor is magnetic whatever the moments, so the
+            # tick row and the low-angle finding agree on it at zero moments
+            # (Yue's review of #1493, before-merge item 3)
+            frac = _magnetic_fraction(model, values, ip)[2]
             mag_hkl = frac >= 1.0 - MAGNETIC_TICK_PURITY
             mag_row = np.tile(mag_hkl, n_lines)
             rows_out = ((name, keep & ~mag_row),
@@ -11208,6 +11208,12 @@ def _build_result(model: AnyCompiledModel, table: ParameterTable,
         moved={q for d in diagnostics
                if d.code == "MAGNETIC_WIDTH_MOVED_MOMENT"
                for q in d.where if "magnetic_lor" in q})
+
+    # WP-2056: the lowest lines the data sees are magnetic-only, so no
+    # nuclear line in this sample checks the low-angle asymmetry; reports
+    # their position shifts and decides nothing (issue #1090)
+    diagnostics = diagnostics + low_angle_asymmetry_findings(
+        model, values, y_calc=y_calc, moving=table.moving_paths)
 
     # WP-1929: the moment angles the answer stage's covariance left out at a
     # stationary direction, read off its own record.  The rows carry no
@@ -13963,11 +13969,14 @@ def _rigid_body_unsupported(table: ParameterTable,
         for bbase, paths in blind.items()]
 
 
-def _body_dof_globs(bbase: str) -> str:
+def _body_dof_globs(bbase: str, table: ParameterTable | None = None) -> str:
     """One body's own DOFs as the globs advice names, for the body at ``bbase``
-    alone rather than every body in every phase (WP-1951's follow-up)."""
+    alone rather than every body in every phase (WP-1951's follow-up); with
+    ``table``, a Z body's internals too (WP-1814)."""
+    zmatrix = (f", {bbase}.zmatrix.*"
+               if table is not None and table.body_has_zmatrix(bbase) else "")
     return (f"{bbase}.origin.dof.*, {bbase}.rotation.*, "
-            f"{bbase}.torsions.*.twist")
+            f"{bbase}.torsions.*.twist{zmatrix}")
 
 
 def _unsupported_body_advice(table: ParameterTable, bbase: str,
