@@ -961,18 +961,422 @@ def test_a_hundredfold_cell_is_listed_without_a_search_of_the_cube():
     assert sorted(c[0] % 100 for c in cosets) == list(range(100))
 
 
-def test_a_child_lattice_outside_the_integer_lattice_is_a_contradiction():
-    """A fractional P whose lattice is not inside ℤ³ has more classes than |det P|.
+def test_a_child_axis_off_the_parent_lattice_is_refused_before_any_work():
+    """½a, b, 40c is not a supercell of any parent: ½a is no lattice vector (D104).
 
-    ½a, b, 40c has |det P| = 20 while ℤ³ modulo its lattice has 40 classes
-    (a is not a child translation, 40c is).  The walk stops short of 20 and the
-    group's own count refuses it by name, never as a search that ran out.
+    Before D104 ``lattice_cosets`` refused it as "not a sublattice of the
+    parent's integer lattice", and only because the walk ran out; ½a, b, 2c,
+    which the walk does reach, built a one-atom child on ``'magnetic'``
+    (``test_a_child_lattice_outside_the_parents_is_refused``).  The refusal now
+    comes from :func:`magnetic_supercell` on that branch, before any work,
+    naming the transform and the axis, and ``lattice_cosets`` lists the h =
+    |det P| × 2 = 40 classes ℤ³ falls into modulo this lattice, which is the
+    arithmetic it is asked and no longer a judgement it cannot make (it is not
+    told the parent's centring).
     """
+    from rietx.crystallography.magnetic.isotropy import _exact_inverse
     from rietx.crystallography.magnetic.supercell import _parse_basis, lattice_cosets
 
-    with pytest.raises(ValueError, match="not a sublattice of the parent's integer"):
-        lattice_cosets(_parse_basis("1/2a,b,40c;0,0,0"))
-    assert len(lattice_cosets(_parse_basis("a,b,40c;0,0,0"))) == 40   # positive arm
+    with pytest.raises(ValueError) as caught:
+        _built_identity("1/2a,b,40c;0,0,0", "P 1", (0.1234, 0.2718, 0.3141))
+    text = str(caught.value)
+    assert "nuclear_group='magnetic'" in text and "'a/2,b,40c;0,0,0'" in text
+    assert "its a axis (column 1 of P) is (1/2, 0, 0)" in text
+    assert "not a lattice vector of 'P 1'" in text
+    # positive arm: the same call with a whole axis builds, 40 atoms
+    assert len(_built_identity("a,b,40c;0,0,0", "P 1", (0.1234, 0.2718, 0.3141))) == 40
+    # and a centred parent's own lattice vector is not refused: (½, ½, 0) on C
+    assert len(_built_identity("1/2a-1/2b,1/2a+1/2b,2c;0,0,0", "C 1",
+                               (0.1234, 0.2718, 0.3141))) == 2
+    basis = _parse_basis("1/2a,b,40c;0,0,0")
+    cosets = lattice_cosets(basis)
+    inverse = _exact_inverse(basis)
+    classes = {tuple(sum(r[j] * v[j] for j in range(3)) % 1 for r in inverse)
+               for v in cosets}
+    assert len(cosets) == len(classes) == 40
+
+
+# ------------------------------------------- fractional P: every class, once (D104)
+#: The parents' lattice translations, written here, not read from the builder.
+I_CENTRING = ((0, 0, 0), (0.5, 0.5, 0.5))
+C_CENTRING = ((0, 0, 0), (0.5, 0.5, 0.0))
+
+
+def _one_atom_parent(space_group, xyz, *, hexagonal=False) -> Phase:
+    cell = (_cell(5.0, 5.0, 12.0, 90.0, 90.0, 120.0) if hexagonal
+            else _cell(5.0, 5.5, 6.5, 90.0, 90.0, 90.0))
+    return Phase(name="parent", space_group=space_group, cell=cell,
+                 atoms=[Atom(label="Fe", species="Fe", x=P(value=xyz[0]),
+                             y=P(value=xyz[1]), z=P(value=xyz[2]))])
+
+
+def _built_identity(transform, space_group, xyz, **kwargs):
+    """The child's atoms under the identity magnetic group, on ``'magnetic'``.
+
+    The child group is then P 1, so its atom list is exactly the positions the
+    partition kept: no orbit can supply an atom the list missed.
+    """
+    from rietx.crystallography.magnetic.operators import MagneticGroup
+
+    statement = magnetic_supercell(
+        _one_atom_parent(space_group, xyz, **kwargs),
+        group=MagneticGroup.from_xyz(["x,y,z,+1"]), transform=transform,
+        nuclear_group="magnetic", magnetic_species="Fe", ion="Fe3+")
+    return [np.array([a.x.value, a.y.value, a.z.value]) % 1.0
+            for a in statement.phase.atoms]
+
+
+def _expected_child(orbit, transform) -> list[np.ndarray]:
+    """Every parent atom o + z, z in ℤ³, modulo the child lattice: P⁻¹·(o + z) mod 1.
+
+    The independent rule, never :func:`lattice_cosets`: ``orbit`` is the
+    parent's conventional orbit with its centring images, written by the
+    caller, and z runs over a product of ranges along the three axes, each
+    as long as the order of that axis in ℤ³ modulo the child lattice, which
+    reaches every class.  The count is asserted against |orbit| · |det P|.
+    """
+    from rietx.crystallography.magnetic.supercell import _exact_det, _parse_basis
+
+    basis = _parse_basis(transform)
+    inverse = np.linalg.inv(np.array([[float(Fraction(v)) for v in row]
+                                      for row in basis]))
+    exact = [[Fraction(v) for v in row] for row in basis]
+    det = _exact_det(exact)
+    orders = []
+    for i in range(3):
+        unit = np.zeros(3)
+        unit[i] = 1.0
+        column = inverse @ unit
+        n = 1
+        while not np.allclose(n * column, np.round(n * column), atol=1e-9):
+            n += 1
+        orders.append(n)
+    z = np.array(np.meshgrid(*(np.arange(n) for n in orders), indexing="ij")
+                 ).reshape(3, -1).T
+    points: dict[tuple[int, ...], np.ndarray] = {}
+    for o in orbit:
+        moved = ((np.asarray(o, dtype=np.float64) + z) @ inverse.T) % 1.0
+        for q in moved:
+            points.setdefault(tuple(np.round(q * 1e6).astype(np.int64) % 1_000_000), q)
+    assert len(points) == len(orbit) * det, (len(points), len(orbit), det)
+    return list(points.values())
+
+
+def _same_set(built, expected) -> bool:
+    if len(built) != len(expected):
+        return False
+    want = np.array(expected)
+    for q in built:
+        d = np.abs(want - q)
+        if not np.any(np.all(np.minimum(d, 1.0 - d) <= 1e-6, axis=1)):
+            return False
+    return True
+
+
+def _shifted(xyz, centrings):
+    return [tuple(np.asarray(xyz) + np.asarray(c)) for c in centrings]
+
+
+@pytest.mark.parametrize("xyz", [(0.1234, 0.2718, 0.3141), (0.1234, 0.2718, 0.8141)])
+def test_a_centred_parents_primitive_child_does_not_depend_on_where_the_orbit_wraps(xyz):
+    """I 1 with a, 2b, (a+b+c)/2: |det P| = 1, two classes of ℤ³ (D104).
+
+    Before D104 ``lattice_cosets`` listed one of them, and the atom's I image,
+    wrapped into [0, 1) by ``expand_positions``, either supplied the other
+    class or landed on the atom itself, depending on z: at z = 0.3141 the list
+    held one site twice and missed one, and the build was refused late as "the
+    orbit … has 1 members but only 2 of them are in the child position list";
+    at z = 0.8141 the same cell built.  It now builds both, with both atoms.
+    """
+    transform = "a,2b,1/2a+1/2b+1/2c;0,0,0"
+    assert _same_set(_built_identity(transform, "I 1", xyz),
+                     _expected_child(_shifted(xyz, I_CENTRING), transform))
+
+
+def test_a_c_parents_four_layer_cell_holds_every_layer():
+    """C 1 with ½a−½b, ½a+½b, 4c (the op1826 report's own cell): h = 4, |det P| = 2.
+
+    ``lattice_cosets`` listed (0,0,0) and (0,0,−1), whose C images coincide
+    with them, so layers z ≡ 1, 2 (mod 4) of the child were missing and the
+    build was refused at the orbit partition.  Every layer is now there.
+    """
+    transform = "1/2a-1/2b,1/2a+1/2b,4c;0,0,0"
+    xyz = (0.1234, 0.2718, 0.3141)
+    assert _same_set(_built_identity(transform, "C 1", xyz),
+                     _expected_child(_shifted(xyz, C_CENTRING), transform))
+
+
+def test_a_child_lattice_outside_the_parents_is_refused():
+    """½a, b, 2c on P 1 built a one-atom child on ``'magnetic'`` (D104).
+
+    ½a is not a lattice vector of a primitive parent, so the cell is not a
+    supercell: the child put an atom at o + a/2, where the parent has none, and
+    none at o + c.  The ``'parent'`` branch refused it already (#787); this
+    branch now refuses it by name before any work.
+    """
+    with pytest.raises(ValueError, match=r"not a supercell of the parent: its a axis"):
+        _built_identity("1/2a,b,2c;0,0,0", "P 1", (0.1234, 0.2718, 0.3141))
+
+
+@pytest.mark.parametrize("transform, group, centrings", [
+    ("a,b,2c;0,0,0", "C 1", C_CENTRING),
+    ("2a,b,c;0,0,0", "I 1", I_CENTRING),
+    ("a+b,-a+b,2c;0,0,0", "C 1", C_CENTRING)])
+def test_control_an_integer_p_on_a_centred_parent(transform, group, centrings):
+    """Positive arm: an integer P was right before D104 and stays right."""
+    for xyz in [(0.1234, 0.2718, 0.3141), (0.6234, 0.7718, 0.8141)]:
+        assert _same_set(_built_identity(transform, group, xyz),
+                         _expected_child(_shifted(xyz, centrings), transform))
+
+
+@pytest.mark.parametrize("transform, group, centrings, atoms", [
+    ("1/2a-1/2b,1/2a+1/2b,40c;0,0,0", "C 1", C_CENTRING, 40),
+    ("a,46b,1/2a+1/2b+1/2c;0,0,0", "I 1", I_CENTRING, 46)])
+def test_a_centred_parents_primitive_child_past_the_walk_builds(transform, group,
+                                                                centrings, atoms):
+    """18 or more cells long, a centred parent's primitive child builds (D104).
+
+    The C cell was refused by ``lattice_cosets`` (the walk could not find |det P|
+    classes); the I cell got a list and was refused at the orbit partition.
+    Both now hold every atom.  The 5 s is a runaway guard (``tests/CLAUDE.md``),
+    catching a search that grows with the cell, not a timer: each builds in a
+    few hundredths of a second.
+    """
+    import time
+
+    xyz = (0.1234, 0.2718, 0.3141)
+    start = time.perf_counter()
+    built = _built_identity(transform, group, xyz)
+    assert time.perf_counter() - start < 5.0
+    assert len(built) == atoms
+    assert _same_set(built, _expected_child(_shifted(xyz, centrings), transform))
+
+
+@pytest.mark.parametrize("transform", [
+    "2/3a+1/3b+1/3c,-1/3a+1/3b+1/3c,-a-2b+c;0,0,0",
+    "2/3a+1/3b+1/3c,-1/3a+1/3b+1/3c,-2a-4b+2c;0,0,0"])
+def test_an_obverse_rhombohedral_parents_child_holds_every_atom(transform):
+    """R 3 (obverse, hexagonal axes) with a child on two primitive R vectors (D104).
+
+    Two columns are rhombohedral lattice vectors (⅔, ⅓, ⅓) and (−⅓, ⅓, ⅓), so
+    ℤ³ falls into 3·|det P| classes modulo the child lattice; none of the R
+    cells the cosets1937chk check built was right before D104.  The orbit is
+    R 3's nine images (three rotations, each with the two centring
+    translations), which ``expand_positions`` lists and this test does not
+    exercise.
+    """
+    from rietx.crystallography.symmetry import expand_positions, get_spacegroup
+
+    xyz = (0.1234, 0.2718, 0.3141)
+    orbit = expand_positions(get_spacegroup("R 3"), np.array(xyz))
+    assert len(orbit) == 9
+    assert _same_set(_built_identity(transform, "R 3", xyz, hexagonal=True),
+                     _expected_child(orbit, transform))
+
+
+def _lattice_cosets_before_d104(basis):
+    """``lattice_cosets`` as it stood before D104, verbatim but for the messages.
+
+    The oracle of the equivalence test below: the walk stopped at |det P|
+    classes and the completion was counted against |det P|.
+    """
+    from collections import deque
+    from math import lcm
+
+    from rietx.crystallography.magnetic import supercell
+
+    det = supercell._exact_det(basis)
+    if det == 0 or det.denominator != 1:
+        raise ValueError("fractional |det P|")
+    want = int(det)
+    inverse = supercell._isotropy._exact_inverse(basis)
+    scale = lcm(*(v.denominator for row in inverse for v in row))
+    rows = [[int(v * scale) for v in row] for row in inverse]
+
+    def key(vector):
+        return tuple((r[0] * vector[0] + r[1] * vector[1] + r[2] * vector[2]) % scale
+                     for r in rows)
+
+    seen = {}
+    span = 1
+    while len(seen) < want and span <= 8:
+        box = [tuple(int(v) - span for v in n)
+               for n in np.ndindex(2 * span + 1, 2 * span + 1, 2 * span + 1)]
+        for vector in sorted(box, key=lambda v: (sum(c * c for c in v), v)):
+            seen.setdefault(key(vector), vector)
+            if len(seen) == want:
+                break
+        span += 1
+    if len(seen) == want:
+        return tuple(seen.values())
+    group = {key((0, 0, 0)): (0, 0, 0)}
+    queue = deque([(0, 0, 0)])
+    steps = [tuple(s if j == i else 0 for j in range(3)) for i in range(3) for s in (1, -1)]
+    while queue and len(group) <= want:
+        here = queue.popleft()
+        for step in steps:
+            there = (here[0] + step[0], here[1] + step[1], here[2] + step[2])
+            if (k := key(there)) not in group:
+                group[k] = there
+                queue.append(there)
+    if len(group) != want:
+        raise ValueError("not a sublattice of the parent's integer lattice")
+    rest = sorted((v for k, v in group.items() if k not in seen),
+                  key=lambda v: (sum(c * c for c in v), v))
+    return tuple(seen.values()) + tuple(rest)
+
+
+def _child_positions_before_d104(parent_phase, basis, shift, cosets):
+    """``_child_positions`` as it stood before D104, verbatim: no deduplication."""
+    from rietx.crystallography.magnetic import supercell
+    from rietx.crystallography.symmetry import expand_positions, resolve_group
+
+    sg = resolve_group(parent_phase.space_group, parent_phase.symmetry_operations)
+    inverse = supercell._isotropy._fraction_inverse(basis)
+    origin = np.array([float(v) for v in shift], dtype=np.float64)
+    out = []
+    for j, atom in enumerate(parent_phase.atoms):
+        xyz = np.array([atom.x.value, atom.y.value, atom.z.value], dtype=np.float64)
+        for image in expand_positions(sg, xyz):
+            for c, coset in enumerate(cosets):
+                moved = inverse @ (image + np.array(coset, dtype=np.float64) - origin)
+                out.append((j, c, moved % 1.0))
+    return out
+
+
+def _fingerprint(statement):
+    phase = statement.phase
+    return (phase.space_group, tuple(phase.symmetry_operations or ()),
+            tuple((a.label, a.species, a.x.value, a.y.value, a.z.value,
+                   None if a.moment is None else a.moment.model_dump_json())
+                  for a in phase.atoms),
+            statement.site_map, statement.index, phase.scale.value)
+
+
+def _equivalence_calls():
+    """Every call of the equivalence test: (parent, args, kwargs), seeded.
+
+    The module's own parents through the candidate route, one-atom centred
+    parents through it at five positions (Cmcm at k = (0, 0, ½), whose
+    ``child_basis`` cell is fractional, among them), and explicit fractional
+    and integer transforms on I, C, A, F and R parents at seeded positions;
+    each on both branches.
+    """
+    import random
+
+    from rietx.crystallography.magnetic.operators import MagneticGroup
+
+    calls = []
+    own = [(pbcm_parent(), (0.25, 0.125, 0.25), HALF_A, "Fe", "Fe3+"),
+           (p4mmm_parent(), (0.0, 0.0, 0.0), HALF_C, "Mn", "Mn2+"),
+           (pnnn_parent(), (0.0, 0.0, 0.0), HALF_A, "Fe", "Fe3+"),
+           (p6mmm_parent(), (0.5, 0.0, 0.0), HALF_C, "Mn", "Mn2+")]
+    for parent, site, k, species, ion in own:
+        for cand in candidates(parent.space_group, site, k).candidates:
+            for branch in ("parent", "magnetic"):
+                calls.append((parent, (cand,), dict(magnetic_species=species, ion=ion,
+                                                    nuclear_group=branch)))
+    half = Fraction(1, 2)
+    for group, k in [("C m c m", (0, 0, half)), ("I 4/m m m", (half, half, 0)),
+                     ("I m m m", (half, 0, 0)), ("F m m m", (half, 0, 0))]:
+        for xyz in [(0.0, 0.0, 0.0), (0.1234, 0.2718, 0.3141), (0.6234, 0.2718, 0.8141),
+                    (0.0, 0.2718, 0.25)]:
+            parent = _one_atom_parent(group, xyz)
+            try:
+                found = candidates(group, xyz, k).candidates
+            except ValueError:
+                continue
+            for cand in found:
+                for branch in ("parent", "magnetic"):
+                    calls.append((parent, (cand,), dict(magnetic_species="Fe", ion="Fe3+",
+                                                        nuclear_group=branch)))
+    rng = random.Random(1937)
+    explicit = [("I 1", "a,2b,1/2a+1/2b+1/2c"), ("I 1", "2a,b,1/2a+1/2b+1/2c"),
+                ("I 1", "a,b,c"), ("I 1", "2a,b,c"), ("C 1", "2a,1/2a+1/2b,c"),
+                ("C 1", "1/2a-1/2b,1/2a+1/2b,2c"), ("C 1", "a+b,-a+b,2c"),
+                ("A 1", "a,2b,1/2b+1/2c"), ("A 1", "2a,b,1/2b+1/2c"),
+                ("F 1", "1/2b+1/2c,1/2a+1/2c,a+b"), ("F 1", "1/2a+1/2b,b+c,2c"),
+                ("R 3", "2/3a+1/3b+1/3c,-1/3a+1/3b+1/3c,-a-2b+c"), ("R 3", "a,b,2c")]
+    for group, transform in explicit:
+        for _ in range(4):
+            xyz = tuple(round(rng.random(), 4) for _ in range(3))
+            parent = _one_atom_parent(group, xyz, hexagonal=group == "R 3")
+            for branch in ("parent", "magnetic"):
+                calls.append((parent, (), dict(group=MagneticGroup.from_xyz(["x,y,z,+1"]),
+                                               transform=transform + ";0,0,0",
+                                               nuclear_group=branch,
+                                               magnetic_species="Fe", ion="Fe3+")))
+    return calls
+
+
+def _child_positions_extra_cosets_first(parent_phase, basis, shift, cosets,
+                                        _today=None):
+    """The deduplication with its order broken on purpose: the extra classes first.
+
+    The equivalence test's positive arm.  The same entries and the same coset
+    indices, deduplicated with the classes past |det P| ahead of today's, so a
+    coincident pair keeps the extra class's entry instead of today's.
+    """
+    from rietx.crystallography.magnetic import supercell
+
+    det = int(supercell._exact_det(basis))
+    if len(cosets) == det:
+        return _today(parent_phase, basis, shift, cosets)
+    order = list(range(det, len(cosets))) + list(range(det))
+    entries = _today(parent_phase, basis, shift, tuple(cosets[c] for c in order))
+    return [(j, order[c], q) for j, c, q in entries]
+
+
+def test_every_cell_built_before_d104_builds_identically(monkeypatch):
+    """D104 changes no cell that built before it: atoms, labels, moments, site_map, index, scale.
+
+    The before arm runs :func:`magnetic_supercell` with ``lattice_cosets`` and
+    ``_child_positions`` as they stood before D104 (verbatim, above); the
+    rest of the builder changed only in its index and scale, which read |det P|
+    now and read the old list's length, which was |det P|, before.  Every
+    call that built before must build to the same statement, field for field
+    and float for float.  **Positive arm:** the same comparison with the
+    deduplication's order broken on purpose
+    (:func:`_child_positions_extra_cosets_first`) must find a difference, so
+    the comparison sees the order it guards.
+    """
+    from rietx.crystallography.magnetic import supercell
+
+    today = supercell._child_positions
+
+    def build(parent, args, kwargs):
+        try:
+            return _fingerprint(magnetic_supercell(parent, *args, **kwargs))
+        except ValueError:
+            return None
+
+    compared = fractional = broken = 0
+    for parent, args, kwargs in _equivalence_calls():
+        with monkeypatch.context() as patch:
+            patch.setattr(supercell, "lattice_cosets", _lattice_cosets_before_d104)
+            patch.setattr(supercell, "_child_positions", _child_positions_before_d104)
+            before = build(parent, args, kwargs)
+        if before is None:
+            continue
+        assert build(parent, args, kwargs) == before, (parent.space_group, args, kwargs)
+        compared += 1
+        transform = _parse_transform_of(parent, args, kwargs)
+        if any(Fraction(v).denominator != 1 for row in transform for v in row):
+            fractional += 1
+            with monkeypatch.context() as patch:
+                patch.setattr(supercell, "_child_positions",
+                              lambda *a: _child_positions_extra_cosets_first(*a, _today=today))
+                broken += build(parent, args, kwargs) != before
+    assert compared >= 100 and fractional >= 20, (compared, fractional)
+    assert broken > 0          # the positive arm: a broken order is seen
+
+
+def _parse_transform_of(parent, args, kwargs):
+    from rietx.crystallography.magnetic.supercell import _parse_basis
+
+    if args:
+        return child_basis(parent.space_group, args[0].cell.k)
+    return _parse_basis(kwargs["transform"])
 
 
 def test_the_issues_ca2con2_approximant_builds():

@@ -806,18 +806,31 @@ def _group_from_nuclear_ops(ops) -> MagneticGroup:
 # the atoms
 # ---------------------------------------------------------------------------
 def lattice_cosets(basis) -> tuple[tuple[int, int, int], ...]:
-    """The integer lattice modulo the child lattice: |det P| coset representatives.
+    """The integer lattice modulo the child lattice: one representative per class.
 
     **ℤ³/L_child, not L/L_child**, and the distinction is the difference between
     the right atom count and twice it for a centred parent.
     :func:`~rietx.crystallography.symmetry.expand_positions` returns a site's
     orbit in the *conventional* cell — the centring images already listed among
     them, because gemmi's operation list carries the centring — so what is left
-    to add is the conventional cell's own translations modulo the child lattice,
-    and there are exactly |det P| of those.  Adding L/L_child on top of an orbit
-    that already contains the centring image counts every atom of a centred
-    parent twice, and the child cell's volume ratio is the arithmetic that says
-    so.
+    to add is the conventional cell's own translations modulo the child lattice.
+    Adding L/L_child on top of an orbit that already contains the centring image
+    counts every atom of a centred parent twice, and the child cell's volume
+    ratio is the arithmetic that says so.
+
+    **h classes, which is |det P| only for an integer P** (D104, the #1937
+    follow-up).  The classes are those of ℤ³ modulo ℤ³ ∩ L_child, and there are
+    h = |det P| · [ℤ³ + L_child : ℤ³] of them: the second factor is the order of
+    P's columns modulo ℤ³, 1 for an integer P, and 2 to 4 for a centred
+    parent's primitive child cell (a column such as (½, ½, ½) is not an integer
+    vector).  Listing only |det P| of them for such a cell, as this function did
+    before, left whether each atom was placed once to where its centring image
+    wrapped into [0, 1): the I-parent cell ``a,2b,(a+b+c)/2`` held every atom
+    with the atom at z = 0.81 and missed one at z = 0.31.  So all h are listed,
+    and the h − |det P| images that then coincide are dropped by
+    :func:`_child_positions`.  The child's volume ratio stays |det P|, which is
+    what :func:`magnetic_supercell`'s ``index`` and ``scale`` read, never the
+    length of this list.
 
     Enumerated by class rather than by a fundamental-domain test, so a transform
     with negative entries — which is what a database setting routinely gives,
@@ -842,9 +855,11 @@ def lattice_cosets(basis) -> tuple[tuple[int, int, int], ...]:
     (O(|det P|)) and gives it a shortest-L1 representative; those follow the
     walk's in (|v|², v) order.  A breadth-first walk rather than the Hermite
     normal form of P because it reuses the exact class key, so its count of the
-    group is independent of how P was factored, and a count that differs from
-    |det P| is a contradiction (the child lattice is not inside ℤ³), refused,
-    never a search that ran out.
+    group is independent of how P was factored, and it is checked against h,
+    which is counted from P's columns without the walk: two counts that differ
+    are a bug, refused by name, never a search that ran out.  Whether the child
+    lattice lies inside the parent's lattice is not this function's question
+    (it is not told the centring): :func:`magnetic_supercell` asks it first.
 
     **|det P| must be a whole number**, and a fraction is refused by name
     (issue #612).  A primitive cell of the magnetic lattice of a centred parent
@@ -860,7 +875,7 @@ def lattice_cosets(basis) -> tuple[tuple[int, int, int], ...]:
             f"|det P| = {det}, which is not a whole number of conventional "
             f"parent cells, so the integer lattice modulo the child lattice is "
             f"not a set of cosets this function can list")
-    want = int(det)
+    want = int(det) * _columns_modulo_integers(basis)
     inverse = _isotropy._exact_inverse(basis)
     scale = lcm(*(v.denominator for row in inverse for v in row))
     rows = [[int(v * scale) for v in row] for row in inverse]
@@ -899,12 +914,36 @@ def lattice_cosets(basis) -> tuple[tuple[int, int, int], ...]:
             f"lattice_cosets(): the integer lattice modulo the child lattice "
             f"{_transform_string(basis)!r} has "
             f"{f'more than {want}' if queue else len(group)} classes where "
-            f"|det P| = {want}: the child lattice is not a sublattice of the "
-            f"parent's integer lattice, so its cosets are not |det P| translations "
-            f"of the conventional cell")
+            f"|det P| = {det} times the order of P's columns modulo the integers "
+            f"gives {want}. The two counts are the same group's, so this is a "
+            f"bug in this function, not a property of the transform")
     rest = sorted((v for k, v in group.items() if k not in seen),
                   key=lambda v: (sum(c * c for c in v), v))
     return tuple(seen.values()) + tuple(rest)
+
+
+def _columns_modulo_integers(basis) -> int:
+    """[ℤ³ + L_child : ℤ³]: how many classes P's columns make modulo ℤ³.
+
+    The subgroup of ℚ³/ℤ³ the three columns generate, closed exactly over
+    ``Fraction``.  1 for an integer P; for a centred parent's primitive child
+    cell it is the number of the parent's centring translations the child
+    lattice reaches (2 to 4).  It does not use :func:`lattice_cosets`' walk or
+    key, so it is an independent count of the group that function lists.
+    """
+    zero = (Fraction(0), Fraction(0), Fraction(0))
+    group = {zero}
+    for j in range(3):
+        column = tuple(Fraction(basis[i][j]) % 1 for i in range(3))
+        multiples, x = [], zero
+        while True:
+            multiples.append(x)
+            x = tuple((a + b) % 1 for a, b in zip(x, column))
+            if x == zero:
+                break
+        group = {tuple((a + b) % 1 for a, b in zip(g, m))
+                 for g in group for m in multiples}
+    return len(group)
 
 
 def _exact_det(basis) -> Fraction:
@@ -920,6 +959,20 @@ def _child_positions(parent_phase, basis, shift, cosets):
 
     ``x_child = P⁻¹·(x_parent + n − p)`` with ``n`` a coset of ℤ³/L_child and
     ``p`` the origin shift of the transform.
+
+    **A coinciding position is dropped, and today's entries come first** (D104).
+    For an integer P :func:`lattice_cosets` lists |det P| classes, no two
+    entries coincide, and this is the list it always was.  For a centred
+    parent's fractional P it lists h > |det P| classes, and a site's centring
+    image, already in the conventional orbit, lands on an entry another class
+    gives too: so the entries of the first |det P| cosets come first, in the
+    order this function always used (atom, image, coset), then those of the
+    rest, and a position equal to an earlier one of the same parent atom is
+    dropped.  The first entry of each child orbit is then the one it was
+    before, so a cell that built before keeps its atoms, labels and order, and
+    one whose short list missed a layer now has it.  Only the same parent
+    atom's entries are compared, because two parent atoms sharing a site are
+    two atoms, not one counted twice.
     """
     from ..symmetry import resolve_group
 
@@ -927,16 +980,31 @@ def _child_positions(parent_phase, basis, shift, cosets):
                        parent_phase.symmetry_operations)
     inverse = _isotropy._fraction_inverse(basis)
     origin = np.array([float(v) for v in shift], dtype=np.float64)
+    det = int(_exact_det(basis))
+    blocks = (range(min(det, len(cosets))), range(det, len(cosets)))
+    images = [expand_positions(sg, np.array([atom.x.value, atom.y.value,
+                                             atom.z.value], dtype=np.float64))
+              for atom in parent_phase.atoms]
     out = []
-    for j, atom in enumerate(parent_phase.atoms):
-        xyz = np.array([atom.x.value, atom.y.value, atom.z.value],
-                       dtype=np.float64)
-        for image in expand_positions(sg, xyz):
-            for c, coset in enumerate(cosets):
-                moved = inverse @ (image + np.array(coset, dtype=np.float64)
-                                   - origin)
-                out.append((j, c, moved % 1.0))
-    return out
+    for block in blocks:
+        for j, orbit in enumerate(images):
+            for image in orbit:
+                for c in block:
+                    moved = inverse @ (image + np.array(cosets[c], dtype=np.float64)
+                                       - origin)
+                    out.append((j, c, moved % 1.0))
+    if len(cosets) == det:
+        return out
+    keep = []
+    for j in range(len(parent_phase.atoms)):
+        rows = [n for n, entry in enumerate(out) if entry[0] == j]
+        positions = np.array([out[n][2] for n in rows], dtype=np.float64)
+        for i, n in enumerate(rows):
+            # :func:`_same_site`, against every earlier entry of this atom at once
+            d = np.abs(positions[:i] - positions[i])
+            if not np.any(np.all(np.minimum(d, 1.0 - d) <= CHILD_SITE_TOL, axis=1)):
+                keep.append(n)
+    return [out[n] for n in sorted(keep)]
 
 
 def _same_site(a, b, tol: float = CHILD_SITE_TOL) -> bool:
@@ -1372,6 +1440,12 @@ def magnetic_supercell(parent: Phase, candidate=None, *, group=None,
 
         basis, origin = parse_transform(transform)
         transform = format_transform([list(row) for row in basis], origin)
+    if nuclear_group == "magnetic":
+        # the 'parent' branch refuses such a cell when it carries the parent's
+        # group across (#787); this branch carries no parent operation, so
+        # nothing else would see it (D104)
+        _refuse_a_child_lattice_outside_the_parents(basis, transform, parent,
+                                                    parent_group)
     _refuse_a_contradicting_bns_number(group, bns_number)
     p_child = [[Fraction(v) for v in row] for row in basis]
     parent_values = parent.cell.lengths_angles()
@@ -1459,6 +1533,9 @@ def magnetic_supercell(parent: Phase, candidate=None, *, group=None,
     _refuse_a_child_cell_smaller_than_the_parents(basis, transform, parent, k,
                                                   nuclear_group)
     cosets = lattice_cosets(basis)
+    # |det P|, the volume ratio: for a centred parent's fractional P the coset
+    # list is longer (h classes, :func:`lattice_cosets`), so its length is not it
+    index = int(_exact_det(basis))
     off_grid = sorted({str(v) for op in nuclear.all_operations()
                        for v in op.translation if 24 % Fraction(v).denominator})
     if off_grid:
@@ -1565,7 +1642,7 @@ def magnetic_supercell(parent: Phase, candidate=None, *, group=None,
         # |det P|² is |F_child / F_parent|² on every parent reflection (the
         # docstring's scale sentence), so this is the parent's intensity scale
         # restated, not a seed
-        scale=Parameter(value=parent.scale.value / len(cosets) ** 2),
+        scale=Parameter(value=parent.scale.value / index ** 2),
         # the declaration, not a hold: the child's table derives which DOF
         # fixes the child group's origin (WP-1912)
         floating_origin=parent.floating_origin,
@@ -1576,7 +1653,7 @@ def magnetic_supercell(parent: Phase, candidate=None, *, group=None,
     # is not (``check_group_is_structure_symmetry``)
     check_group_is_structure_symmetry(phase)
     return SupercellStatement(
-        phase=phase, transform=transform, index=len(cosets),
+        phase=phase, transform=transform, index=index,
         parent_space_group=parent.space_group, child_space_group=symbol,
         group=group, site_map=tuple(site_map),
         k=None if k is None else tuple(str(c) for c in k),
@@ -1610,6 +1687,45 @@ def _parent_cell(parent: Phase, transform: str, child_group) -> ParentCell:
                                   max=getattr(parent.cell, n).max)
                      for n in names}),
         strain=[Parameter(value=0.0) for _ in range(len(basis))])
+
+
+def _refuse_a_child_lattice_outside_the_parents(basis, transform: str, parent,
+                                                parent_group) -> None:
+    """Refuse, by name, a child axis that is not a lattice vector of the parent.
+
+    A child cell is a supercell only when each of its axes (a column of P) is
+    a lattice vector of the parent: an integer vector, plus one of the parent's
+    centring translations.  ``a/2,b,2c`` on a primitive parent is not, and
+    ``nuclear_group='magnetic'`` built it before D104 as a one-atom child with
+    an atom at o + a/2, where the parent has none, and none at o + c: a
+    structure that is not the parent's, with no word.  The parent's lattice
+    translations are read from its own operations (every one whose rotation is
+    the identity), so an unnamed parent stated as an operation list is judged
+    by the same translations.
+    """
+    import gemmi
+
+    den = gemmi.Op.DEN
+    translations = set()
+    for op in parent_group.operations():
+        if op.rot == [[den, 0, 0], [0, den, 0], [0, 0, den]]:
+            translations.add(tuple(Fraction(int(t), den) % 1 for t in op.tran))
+    for j, axis in enumerate("abc"):
+        column = tuple(Fraction(basis[i][j]) for i in range(3))
+        if tuple(v % 1 for v in column) in translations:
+            continue
+        stated = ", ".join(str(v) for v in column)
+        centrings = ", ".join("(" + ", ".join(str(v) for v in t) + ")"
+                              for t in sorted(translations))
+        raise ValueError(
+            f"magnetic_supercell(nuclear_group='magnetic'): the child cell "
+            f"{transform!r} is not a supercell of the parent: its {axis} axis "
+            f"(column {j + 1} of P) is ({stated}) in the parent's axes, which "
+            f"is not a lattice vector of {parent.space_group!r} (an integer "
+            f"vector plus one of its lattice translations {centrings}). Such a "
+            f"cell would put atoms where the parent has none and leave out "
+            f"atoms it has. Check the transform: each axis of the child cell "
+            f"has to be a lattice vector of the parent.")
 
 
 def _refuse_a_child_cell_smaller_than_the_parents(basis, transform: str, parent,
