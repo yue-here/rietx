@@ -134,7 +134,20 @@ pull `alpha1` down.
       `references/tof.md` row move with it.
 - [ ] The hump-width guard run on a bank in µs, against the FWHM from σ(d) and
       γ(d) at the hump's position, with a warning when a bank's hump keeps the
-      5.0 default (review round 5 item 4, round 6 item 2).
+      5.0 default (review round 5 item 4, round 6 item 2). *Ruled 2026-12-05
+      (Yue), on PR #2016*, verbatim: "post any drafts, accept any clear
+      calls". The bar `HUMP_MIN_WIDTH_MULT` (a hump under 4 instrument FWHMs
+      is a peak) was measured on one constant-wavelength pattern (NIST BT-1,
+      WP-1102). It applies on a bank as built. The `HUMP_TOO_NARROW` help
+      entry says the bar is unmeasured on a bank. The shift lead brought it
+      as a clear call, because time-of-flight design calls stay Yue's
+      (`docs/rulings.md` § Triggers, 2026-12-04).
+- [ ] A bank hump's stored unit. On a bank a `HumpComponent`'s `position` and
+      `fwhm` are µs, but the stored `Parameter.unit` still reads `"deg"` on
+      both (Mike's flag in PR #2016's description). PR #1942 wrote the bank
+      unit back for a phase's `lor_size` and `gauss_size` and left the hump.
+      Write `µs` back on a bank hump the same way. The round-1 review of
+      #2016 (follow-up 4) promised this item an owner here.
 - [ ] `summary()` on a bank: no "to draw these regions" line, since a bank has
       none (round 5 item 2).
 - [ ] Three text trims (round 4 item 3, round 5 item 3):
@@ -183,6 +196,13 @@ unit, and each other task is ticked or declined with its reason.
   WP-2318 (absorption on a bank).
 
 ## Handover log
+
+- **2026-12-05** — One ruling and one new task. Yue accepted the shift
+  lead's clear calls ("post any drafts, accept any clear calls"). On PR
+  #2016 that keeps the 4× hump-width bar on a bank as built, with the help
+  entry saying it is unmeasured there (the hump-width task). The task list
+  gains the bank hump's stored unit, which Mike flagged on #2016. No task was
+  started here.
 
 - **2026-12-04** — Three rulings from the 2026-12-03 triage batch. Yue
   answered "go" on #1978's option (a): the census on a bank is built now, as
