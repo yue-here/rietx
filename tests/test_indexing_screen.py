@@ -907,6 +907,7 @@ def test_a_list_with_no_usable_line_reads_zero_width_rather_than_raising(si):
         assert not screen_candidate(pattern, cell, system, centring).testable.any()
         v = validate_by_pawley(_candidate(system, centring, cell), norm, ins, peaks=peaks)
         assert v.status == "converged" and v.absent_source == "line_screen"
+        assert v.predicted_but_absent is None
         assert v.predicted_but_absent_uncancellable is None
         assert v.predicted_but_absent_uncancellable_in_window is None
         assert v.n_lines_screened is None and v.n_lines_screened_in_window is None
@@ -920,11 +921,11 @@ def test_a_list_with_no_usable_line_reads_zero_width_rather_than_raising(si):
 
 
 def test_the_declined_state_is_not_printed_as_a_count_by_the_title_or_the_evidence(si):
-    """#1612 round 2: the declined state keeps ``predicted_but_absent`` at its
-    default 0, so the two readers that copied it printed "0/N predicted but
-    absent" (``plot_validation``'s title) and a 0 count in the agent-facing
-    ``CandidateEvidence``.  Both now say it was not screened / carry None; a
-    screened validation still prints its count."""
+    """#1612 round 4: the declined state writes ``predicted_but_absent=None``,
+    not a count of 0 (WP-1076; WP-2329), so every reader carries the empty
+    state without a test of its own: ``CandidateEvidence`` copies the None,
+    ``plot_validation``'s title and the candidate line of ``str(IndexingResult)``
+    say it was not screened.  A screened validation still prints its count."""
     from rietx.indexing.workflow import validate_by_pawley
     from rietx.schemas.indexing import candidate_evidence
     from rietx.viz.indexing import _validation_title
@@ -937,11 +938,19 @@ def test_the_declined_state_is_not_printed_as_a_count_by_the_title_or_the_eviden
     system, centring, cell = SI_CELLS["truth cF"]
     cand = _candidate(system, centring, cell)
     cand.pawley = validate_by_pawley(cand, norm, ins, peaks=peaks)
-    assert cand.pawley.predicted_but_absent == 0
+    assert cand.pawley.predicted_but_absent is None
     title = _validation_title(cand.pawley)
     assert "absences not screened (no usable line)" in title
     assert "predicted but absent" not in title
+    assert "Rwp=" in title                      # the fit ran: its Rwp is a measurement
     assert candidate_evidence(0, cand).predicted_but_absent is None
+    from rietx.schemas.common import Provenance
+    from rietx.schemas.indexing import IndexingResult
+    text = str(IndexingResult(candidates=[cand], engines_run=sorted(engine_names()),
+                              validated=True, provenance=Provenance(package_version="t")))
+    assert "absences not screened (no usable line)" in text
+    assert "check ok" not in text and "check converged" not in text
+    assert "0 of" not in text
     # a screened validation keeps its count in both readers
     cand.pawley = validate_by_pawley(cand, data, ins, peaks=peaks_ok)
     assert "predicted but absent" in _validation_title(cand.pawley)

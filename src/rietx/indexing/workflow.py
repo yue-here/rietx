@@ -591,9 +591,10 @@ def validate_by_pawley(candidate: CellCandidate, data: PatternData,
     rows = [r for r in ref.reflection_table() if r.line == 0]
     extra: dict = {}
     if not_screened:
-        # the honest empty state is None, never a count (WP-1076): the four
-        # counts stay None, absent_source names the detector that was
-        # asked, and consensus.caveats_for reads that pair as capping
+        # the honest empty state is None, never a count (WP-1076): the
+        # absence count and the four counts beside it stay None,
+        # absent_source names the detector that was asked, and
+        # consensus.caveats_for reads that pair as capping
         extra = dict(absent_source="line_screen")
         absent_tt = []
         absent_hkl = []             # paired by index with absent_tt (WP-2329)
@@ -630,7 +631,7 @@ def validate_by_pawley(candidate: CellCandidate, data: PatternData,
     validation = PawleyValidation(
         rwp=float(result.statistics.rwp), gof=float(result.statistics.gof),
         space_group=symbol, n_reflections=len(rows),
-        predicted_but_absent=len(absent_tt),
+        predicted_but_absent=None if not_screened else len(absent_tt),
         unmatched_observed=len(unmatched),
         predicted_but_absent_two_theta=[round(v, 4) for v in absent_tt],
         predicted_but_absent_hkl=absent_hkl,

@@ -357,8 +357,11 @@ def plot_validation(validation, result=None, *, path: str | None = None,
             fig, ax = plt.subplots(figsize=(11, 3.2), dpi=dpi, FigureClass=_figure_class())
             ax.vlines(absent, 0.0, 1.0, lw=1.0, color=hue["absent"],
                       label=("predicted but absent ("
-                             + _count(validation, validation.predicted_but_absent_two_theta,
-                                      validation.predicted_but_absent) + ")"))
+                             + ("not screened" if _screen_declined(validation)
+                                and _check_ran(validation) else
+                                _count(validation,
+                                       validation.predicted_but_absent_two_theta,
+                                       validation.predicted_but_absent)) + ")"))
             ax.vlines(unmatched, -1.0, 0.0, lw=1.0, color=hue["unmatched"],
                       label=("unmatched observed ("
                              + _count(validation, validation.unmatched_observed_two_theta,
@@ -519,10 +522,20 @@ def _compose_indexing(result, peaks, *, data, instrument, candidate, n,
     return figures
 
 
+def _screen_declined(validation) -> bool:
+    """The line screen was asked and measured nothing (a peak list with no
+    usable line, #1612): the fit ran, and its absence count is ``None``."""
+    return (validation.absent_source == "line_screen"
+            and validation.n_lines_screened is None)
+
+
 def _check_ran(validation) -> bool:
-    """Whether the check counted anything: ``None`` counts since 0.63, and a
-    ``failed`` status on a record written before, which carries 0 (WP-2329)."""
-    return validation.predicted_but_absent is not None and validation.status != "failed"
+    """Whether the check ran: ``None`` counts since 0.63, and a ``failed``
+    status on a record written before, which carries 0 (WP-2329).  A declined
+    screen (:func:`_screen_declined`) has no absence count and its fit ran."""
+    if validation.status == "failed":
+        return False
+    return validation.predicted_but_absent is not None or _screen_declined(validation)
 
 
 def _count(validation, values, count) -> str:
@@ -539,14 +552,14 @@ def _count(validation, values, count) -> str:
 
 def _validation_title(validation) -> str:
     head = f"{_MODE_NAMES[validation.mode]} validation of {validation.space_group}: "
+    declined = _screen_declined(validation) and validation.status != "failed"
     if not _check_ran(validation):
         # a check that did not run has no Rwp to quote (its rwp is the inf
         # sentinel) and counted nothing (WP-2329)
         return f"{head}absences not checked  [{validation.status}]"
-    # a peak list with no usable line was declined, not screened: the 0 in
-    # predicted_but_absent is its default, not a count (#1612)
-    if (validation.absent_source == "line_screen"
-            and validation.n_lines_screened is None):
+    # a peak list with no usable line was declined, not screened: the fit
+    # ran and its absence count is None (#1612)
+    if declined:
         absent = "absences not screened (no usable line)"
     else:
         absent = (f"{validation.predicted_but_absent}/{validation.n_reflections} "
