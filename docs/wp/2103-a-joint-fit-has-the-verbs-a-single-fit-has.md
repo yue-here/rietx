@@ -220,7 +220,8 @@ rerun from stored values, `load_save_locals`), and the WO₃ protocol of
 
   *Decisions.* Inherited from WP-2101: the mirrored WO₃ run moves out of this WP to #1649,
   and which spelling of one B per pattern the milestone row judges (this WP's tie, or
-  WP-2101's formula) is the maintainer's; #1649 recommends the tie. `add_variable` defaults
+  WP-2101's formula). Decided 2026-12-01: the WO₃ row judges the tie spelling (the input's
+  own protocol; root CLAUDE.md, Conventions). `add_variable` defaults
   to `vary=True`, unlike `Refinement.add_variable`, matching the constructor's `variables=`
   rule that a stage frees a variable through the rows it drives.
 
