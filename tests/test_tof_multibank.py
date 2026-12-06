@@ -1,0 +1,921 @@
+"""Several banks, one structure: the joint fit admits time of flight (T-5).
+
+A time-of-flight experiment is several detector banks of one sample, each with
+its own DIFC/TZERO, angle, resolution and channel width, and one structure.
+This file is the rung where :class:`~rietx.joint.JointRefinement`
+takes that list.
+
+**Every fixture is synthetic and written here.**  No line of any real
+instrument file enters this repository: the banks below are a plausible 90°
+and 150° pair with round constants, and each pattern is generated from the
+model it is then refined against, with Poisson noise.
+
+The constant-wavelength joint path is pinned by ``tests/test_multi_pattern*``
+(unchanged here) and by
+:func:`test_a_constant_wavelength_joint_fit_compiles_the_same_objects`.
+"""
+
+from __future__ import annotations
+
+import numpy as np
+import pytest
+
+import rietx as rx
+from rietx.params.multi import MultiParameterTable
+from rietx.params.vector import ParameterTable
+from rietx.schemas.common import Parameter as P
+from rietx.schemas.instrument import BackgroundChebyshev, ProfileTOF
+from rietx.schemas.pattern import PatternData
+from rietx.schemas.structure import Atom, Cell, Phase, Structure
+
+pytestmark = pytest.mark.xdist_group("tof_multibank")
+
+# ----------------------------------------------------------------------
+# the two synthetic banks and a constant-wavelength pattern
+# ----------------------------------------------------------------------
+#: The generating cell: silicon's, near enough to be recognisable, and compared
+#: against no certificate here.
+A_GEN = 5.4311946
+
+#: The two banks differ in every per-bank quantity there is, which is what makes
+#: "nothing per-bank is shared" a test rather than a hope.
+BANK_90 = dict(difc=12000.0, tzero=-5.0, two_theta=90.0)
+BANK_150 = dict(difc=15500.0, tzero=3.0, two_theta=150.0,
+                alpha1=0.35, beta0=0.040, sig1=180.0)
+GRID_90 = (8000.0, 45000.0, 5.0)
+GRID_150 = (10000.0, 52000.0, 6.0)
+
+#: How far out the fits start: 0.5 % on the cell, 20 µs on each TZERO, 2x on
+#: the scale (``tests.test_tof_refine``'s displacement, so the arms compare).
+CELL_OFFSET, TZERO_OFFSET, SCALE_START = 1.005, -20.0, 6.0
+
+CW_LAMBDA = 1.5406
+
+
+def silicon(a: float = A_GEN) -> Structure:
+    """Si, Fd-3m:2, one atom on 8a: no free coordinate, one Biso."""
+    return Structure(phases=[Phase(
+        name="Si", space_group="F d -3 m :2",
+        cell=Cell(a=P(value=a), b=P(value=a), c=P(value=a),
+                  alpha=P(value=90.0), beta=P(value=90.0),
+                  gamma=P(value=90.0)),
+        scale=P(value=1.0, min=0.0),
+        atoms=[Atom(label="Si", species="Si", x=P(value=0.125),
+                    y=P(value=0.125), z=P(value=0.125),
+                    biso=P(value=0.5, min=0.0, max=5.0))])])
+
+
+def bank(*, difc: float, tzero: float, two_theta: float, n_background: int = 4,
+         capillary_radius_mm: float | None = None, **profile) -> rx.Instrument:
+    """One synthetic bank with a Chebyshev background."""
+    coeffs = dict(alpha1=0.45, beta0=0.055, beta1=0.003, sig1=300.0)
+    coeffs.update(profile)
+    ins = rx.Instrument.tof_neutron_bank(
+        difc=difc, tzero=tzero, two_theta_bank_deg=two_theta,
+        capillary_radius_mm=capillary_radius_mm,
+        profile=ProfileTOF(**{k: P(value=v, unit=None)
+                              for k, v in coeffs.items()}))
+    ins.background = BackgroundChebyshev(
+        coefficients=[P(value=0.0) for _ in range(n_background)])
+    return ins
+
+
+def cw_instrument(wavelength: float = CW_LAMBDA,
+                  n_background: int = 4) -> rx.Instrument:
+    ins = rx.Instrument.debye_scherrer(wavelength=wavelength)
+    ins.background = BackgroundChebyshev(
+        coefficients=[P(value=0.0) for _ in range(n_background)])
+    ins.profile.u.value, ins.profile.v.value = 0.02, -0.01
+    ins.profile.w.value = 0.008
+    return ins
+
+
+def _poisson_from(model, structure, instrument, seed: int) -> np.ndarray:
+    table = ParameterTable(structure, instrument)
+    y = np.asarray(model.evaluate(table.decode(table.x0())), dtype=np.float64)
+    return np.random.default_rng(seed).poisson(
+        np.maximum(y, 0.0)).astype(np.float64)
+
+
+def tof_pattern(ins: rx.Instrument, grid: tuple[float, float, float], *,
+                seed: int, scale: float = 12.0, background=(40.0, -8.0),
+                a: float = A_GEN, sigma: bool = True) -> PatternData:
+    """A bank generated from the model it will be refined against.
+
+    ``intensity_basis="counts"`` (a Mantid ``SaveGSS`` export's declaration),
+    and σ = √y from the Poisson draw, written as the file's esd column, as a
+    reduction would write it.
+    """
+    from rietx.model.forward_tof import compile_tof_model
+
+    lo, hi, step = grid
+    x = np.arange(lo, hi + 0.5 * step, step)
+    blank = PatternData(tof=x.tolist(), intensity=[1.0] * len(x),
+                        intensity_basis="counts")
+    gen = ins.model_copy(deep=True)
+    for k, v in enumerate(background):
+        gen.background.coefficients[k].value = v
+    structure = silicon(a)
+    structure.phases[0].scale.value = scale
+    y = _poisson_from(compile_tof_model(structure, gen, blank), structure, gen,
+                      seed)
+    return PatternData(tof=x.tolist(), intensity=y.tolist(),
+                       sigma=np.sqrt(np.maximum(y, 1.0)).tolist() if sigma else None,
+                       intensity_basis="counts")
+
+
+def cw_pattern(ins: rx.Instrument, *, seed: int, lo: float = 15.0,
+               hi: float = 120.0, step: float = 0.02, scale: float = 0.05,
+               background=(40.0, -5.0)) -> PatternData:
+    """The constant-wavelength pattern of the same specimen (small scale,
+    so the generating and fitted compiles' one-channel window difference stays
+    under one σ)."""
+    from rietx.model.forward import compile_model
+
+    x = np.arange(lo, hi + 0.5 * step, step)
+    blank = PatternData(two_theta=x.tolist(), intensity=[1.0] * len(x))
+    gen = ins.model_copy(deep=True)
+    for k, v in enumerate(background):
+        gen.background.coefficients[k].value = v
+    structure = silicon()
+    structure.phases[0].scale.value = scale
+    y = _poisson_from(compile_model(structure, gen, blank), structure, gen, seed)
+    return PatternData(two_theta=x.tolist(), intensity=y.tolist())
+
+
+def started_bank(**gen) -> rx.Instrument:
+    """The bank as the fit starts from it: TZERO 20 µs out, nothing else."""
+    off = dict(gen)
+    off["tzero"] = gen["tzero"] + TZERO_OFFSET
+    return bank(**off)
+
+
+def started_structure() -> Structure:
+    s = silicon(a=A_GEN * CELL_OFFSET)
+    s.phases[0].scale.value = SCALE_START
+    return s
+
+
+def joint_plan(*, cw: bool = False) -> rx.RefinementPlan:
+    """Per-bank scale, background and TZERO free, the cell shared.
+
+    The profile stays at its calibrated values, which is what a bank standard
+    is for: with α free as well the cell and ``profile_tof.alpha1`` correlate
+    at ρ ≈ −1 on the 90° bank (a rise rate moves a centroid), and the esd this
+    file compares would measure that degeneracy rather than the joint gain.
+    """
+    calibration = ["instrument.source.tzero"]
+    if cw:
+        calibration.append("instrument.zero_shift")
+    return rx.RefinementPlan(stages=[
+        rx.Stage("scale_bkg", ["phases.*.scale", "instrument.background.c*"]),
+        rx.Stage("calibration", calibration),
+        rx.Stage("cell", ["phases.*.cell.a"]),
+        rx.Stage("displacement", ["phases.*.atoms.*.biso"]),
+    ])
+
+
+@pytest.fixture(scope="module")
+def patterns() -> list[PatternData]:
+    return [tof_pattern(bank(**BANK_90), GRID_90, seed=1),
+            tof_pattern(bank(**BANK_150), GRID_150, seed=2),
+            cw_pattern(cw_instrument(), seed=3)]
+
+
+@pytest.fixture(scope="module")
+def two_bank_fit(patterns):
+    """Two synthetic banks of one Si cell, refined jointly."""
+    ref = rx.JointRefinement(
+        started_structure(),
+        [started_bank(**BANK_90), started_bank(**BANK_150)])
+    return ref, ref.fit(patterns[:2], plan=joint_plan(), telemetry=False)
+
+
+@pytest.fixture(scope="module")
+def single_bank_esds(patterns):
+    """esd(a) from refining each bank alone, for the joint-vs-single check."""
+    out = []
+    for gen, data in ((BANK_90, patterns[0]), (BANK_150, patterns[1])):
+        res = rx.Refinement(started_structure(), started_bank(**gen),
+                            history=False).fit(data, plan=joint_plan(),
+                                               telemetry=False)
+        out.append(res.parameter("phases.0.cell.a").stderr)
+    return out
+
+
+# ----------------------------------------------------------------------
+# 1. two banks, one structure
+# ----------------------------------------------------------------------
+def test_two_banks_refine_one_cell_better_than_either_alone(two_bank_fit,
+                                                            single_bank_esds):
+    """The positive arm.  Two banks are two measurements of one quantity, so
+    the joint esd beats both, by the amount two independent measurements
+    combine by: the check that says the residual is stacked rather than that
+    one pattern won."""
+    _ref, result = two_bank_fit
+    assert result.status == "converged"
+    a = result.parameter("phases.0.cell.a")
+    assert a.stderr is not None and a.stderr > 0.0
+    assert abs(a.value - A_GEN) < 3.0 * a.stderr
+    assert a.stderr < min(single_bank_esds), (a.stderr, single_bank_esds)
+    combined = 1.0 / np.sqrt(sum(1.0 / e ** 2 for e in single_bank_esds))
+    assert a.stderr == pytest.approx(combined, rel=0.15)
+
+
+def test_each_bank_keeps_its_own_calibration(two_bank_fit):
+    """Per-bank stays per-bank: both TZEROs started 20 µs out in the same
+    direction, and each returns to *its own* generating value, which two
+    numbers sharing one column could not do."""
+    _ref, result = two_bank_fit
+    for h, gen in enumerate((BANK_90, BANK_150)):
+        row = result.parameter(f"pattern.{h}.instrument.source.tzero")
+        assert abs(row.value - gen["tzero"]) < 1.0, (h, row.value)
+    shared = {r.path for r in result.parameters if not r.path.startswith("pattern.")}
+    assert not any(".source." in p or ".background." in p or p.endswith(".scale")
+                   for p in shared), sorted(shared)
+
+
+def test_the_sharing_defaults_are_the_practice_split(two_bank_fit):
+    """Per bank: scale, background, calibration, instrument profile.  Shared:
+    the structure (cell, coordinates, ADPs), extinction and the sample widths.
+    Attfield (2004, p. 100): "an individual background and peak shape
+    function, but the sample parameters are common"."""
+    ref, _result = two_bank_fit
+    sharing = ref.mtable.sharing
+    for path in ("phases.0.scale", "instrument.background.c0",
+                 "instrument.source.difc", "instrument.source.tzero",
+                 "instrument.source.profile_tof.alpha1",
+                 "instrument.source.profile_tof.sig1"):
+        assert not sharing.is_shared(path), path
+    for path in ("phases.0.cell.a", "phases.0.atoms.0.biso",
+                 "phases.0.extinction", "phases.0.lor_size",
+                 "phases.0.gauss_strain"):
+        assert sharing.is_shared(path), path
+
+
+def test_a_profile_term_can_be_constrained_equal_across_banks():
+    """The default keeps each bank's profile its own; a ``SharingMap``
+    override makes a term one column across banks, as a moderator's α₁ and
+    β₀ are constrained equal over the banks of an MgO TOF refinement (the
+    practice the checks register lists as TOF-P168).  The negative arm is
+    the default: one column per bank."""
+    from rietx.params.multi import SharingMap
+
+    paths = ["instrument.source.profile_tof.alpha1",
+             "instrument.source.profile_tof.beta0"]
+    banks = [started_bank(**BANK_90), started_bank(**BANK_150)]
+    shared = MultiParameterTable(started_structure(), banks,
+                                 sharing=SharingMap(shared=paths))
+    shared.set_vary(paths, True)
+    assert sorted(p for p in shared.free_paths if "profile_tof" in p) == paths
+    own = MultiParameterTable(started_structure(), banks)
+    own.set_vary(paths, True)
+    assert sorted(p for p in own.free_paths if "profile_tof" in p) == sorted(
+        f"pattern.{h}.{p}" for h in (0, 1) for p in paths)
+
+
+def test_absorption_is_held_and_one_coefficient_across_banks():
+    """Absorption is computed from composition and held (no refinable row on
+    either bank), and it is one sample coefficient: µR per ångström is the
+    same for two banks of one capillary, each applying it at its own angle."""
+    banks = [bank(**BANK_90, capillary_radius_mm=3.0),
+             bank(**BANK_150, capillary_radius_mm=3.0)]
+    ref = rx.JointRefinement(silicon(), banks)
+    for table in ref.mtable.tables:
+        assert not any("mu_r" in e.path or "absorption" in e.path
+                       for e in table.entries if e.vary or not e.locked)
+    mus = [ins.geometry.mu_r for ins in ref.fitted_instruments]
+    sources = set(ref._mu_r_source)
+    assert len(sources) == 1, sources
+    assert mus[0] == mus[1]
+
+
+def test_a_bank_pattern_carries_microseconds_and_never_two_theta(two_bank_fit):
+    """The T-1 fence at the one member that could break it on this path."""
+    _ref, result = two_bank_fit
+    for h in range(2):
+        hist = result.patterns[h]
+        assert hist.axis == "tof"
+        assert hist.two_theta is None
+        assert hist.tof is not None and len(hist.tof) == len(hist.y_obs)
+        assert min(hist.tof) > 1000.0        # microseconds, not degrees
+        view = result.for_pattern(h)
+        assert view.axis == "tof" and view.two_theta is None
+        assert view.tof == hist.tof
+    assert result.axis == "tof"
+    assert result.two_theta is None
+    assert result.tof == result.patterns[0].tof
+
+
+def test_the_ticks_of_a_bank_come_from_its_own_calibration(two_bank_fit):
+    """Two banks of one cell put one reflection at two flight times."""
+    _ref, result = two_bank_fit
+    ticks = [sorted(result.patterns[h].ticks["Si"]) for h in range(2)]
+    assert ticks[0] and ticks[1] and ticks[0] != ticks[1]
+    for h, hist in enumerate(result.patterns):
+        lo, hi = min(hist.tof), max(hist.tof)
+        assert sum(lo <= t <= hi for t in ticks[h]) > 5, h
+    assert max(ticks[1]) > max(ticks[0])      # the larger DIFC
+
+
+def test_each_bank_reports_its_own_rwp_and_its_own_channel_width(two_bank_fit):
+    """A pooled Rwp would hide a badly fitting bank, and the statements a bank
+    owes (its channel width) are per pattern."""
+    _ref, result = two_bank_fit
+    rwps = [h.statistics.rwp for h in result.patterns]
+    assert len(set(rwps)) == 2
+    for hist in result.patterns:
+        assert hist.statistics.chi2 < 1.3
+        codes = {d.code for d in hist.diagnostics}
+        assert "TOF_CHANNEL_WIDTH_APPLIED" in codes
+
+
+def test_a_joint_fit_report_builds_per_bank(two_bank_fit):
+    ref, _result = two_bank_fit
+    for h in range(2):
+        report = ref.report(h)
+        assert report is not None
+
+
+# ----------------------------------------------------------------------
+# 2. negative controls
+# ----------------------------------------------------------------------
+def test_a_crossed_pair_is_refused_naming_its_pattern(patterns):
+    banks = [started_bank(**BANK_90), started_bank(**BANK_150)]
+    ref = rx.JointRefinement(started_structure(), banks)
+    with pytest.raises(ValueError) as exc:
+        ref.fit([patterns[0], patterns[2]])          # a 2θ scan on a bank
+    message = str(exc.value)
+    assert message.startswith("JointRefinement.fit(), pattern 1 of 2")
+    assert "neutron_tof bank" in message
+
+    mixed = rx.JointRefinement(
+        started_structure(), [started_bank(**BANK_90), cw_instrument()])
+    with pytest.raises(ValueError) as exc:
+        mixed.fit([patterns[0], patterns[1]])        # a bank on a CW source
+    message = str(exc.value)
+    assert message.startswith("JointRefinement.fit(), pattern 1 of 2")
+    assert "time of flight in microseconds" in message
+
+
+def test_a_bank_with_no_esd_column_is_refused_in_a_joint_fit(patterns):
+    """Unit inter-bank weights make σ the balance between banks, so a bank
+    without one is refused by name, unless the caller states the weights."""
+    bare = tof_pattern(bank(**BANK_150), GRID_150, seed=2, sigma=False)
+    ref = rx.JointRefinement(
+        started_structure(), [started_bank(**BANK_90), started_bank(**BANK_150)])
+    with pytest.raises(ValueError, match=r"pattern 1 is a time-of-flight bank "
+                                         r"with no esd column"):
+        ref.fit([patterns[0], bare], plan=joint_plan(), telemetry=False)
+    # stating the balance is accepted, and recorded
+    result = ref.fit([patterns[0], bare], plan=joint_plan(), weights=[1.0, 1.0],
+                     telemetry=False)
+    assert result.provenance.notes["pattern_weights"]
+
+
+def test_a_declined_profile_is_refused_naming_its_pattern(patterns):
+    """An all-zero ``ProfileTOF`` has no peak shape: the compiler's refusal,
+    reached through the joint path with the pattern's address."""
+    flat = rx.Instrument.tof_neutron_bank(
+        difc=BANK_150["difc"], tzero=BANK_150["tzero"],
+        two_theta_bank_deg=BANK_150["two_theta"], profile=ProfileTOF())
+    flat.background = BackgroundChebyshev(
+        coefficients=[P(value=0.0) for _ in range(4)])
+    ref = rx.JointRefinement(started_structure(),
+                                      [started_bank(**BANK_90), flat])
+    with pytest.raises(ValueError) as exc:
+        ref.fit(patterns[:2], plan=joint_plan(), telemetry=False)
+    message = str(exc.value)
+    assert message.startswith("JointRefinement.fit(), pattern 1 of 2")
+    assert "compile_tof_model" in message
+    assert str(exc.value.__cause__) in message
+
+
+def test_le_bail_and_pawley_are_still_refused(patterns):
+    """Le Bail by the joint fit's own door (WP-2104: no seam for its
+    partition); Pawley, which a joint fit over 2θ scans now runs, by the
+    flight-time compiler, which states that refusal once, the pattern's
+    address added."""
+    ref = rx.JointRefinement(
+        started_structure(),
+        [started_bank(**BANK_90), started_bank(**BANK_150)])
+    with pytest.raises(NotImplementedError, match="Le Bail's partition"):
+        ref.fit(patterns[:2], mode="lebail")
+    with pytest.raises(ValueError, match=r"pattern 0 of 2: compile_tof_model\(\): "
+                                         r"mode='pawley' is not implemented"):
+        ref.fit(patterns[:2], mode="pawley", telemetry=False)
+
+
+def test_a_joint_fit_over_banks_is_a_legitimate_object():
+    """The class no longer refuses a ``neutron_tof`` instrument at
+    construction, and each bank registers its own calibration and profile."""
+    ref = rx.JointRefinement(
+        silicon(), [bank(**BANK_90), bank(**BANK_150)])
+    assert [i.source.kind for i in ref.fitted_instruments] == \
+        ["neutron_tof", "neutron_tof"]
+    paths = {e.path for e in ref.mtable.tables[0].entries}
+    assert "instrument.source.difc" in paths
+    assert "instrument.source.profile_tof.sig1" in paths
+    # and a bank list declares no wavelength scaling of the size column
+    assert all(not s for s in ref.mtable.value_scales)
+
+
+# ----------------------------------------------------------------------
+# 3. the constant-wavelength path, unmoved
+# ----------------------------------------------------------------------
+def test_a_constant_wavelength_joint_fit_compiles_the_same_objects():
+    """A 2θ-only joint refinement reaches exactly the objects it did before the
+    routing: the same compiler, class and grid."""
+    from rietx.model.forward import CompiledModel, compile_model
+    from rietx.refine import _compile_for
+
+    data = [cw_pattern(cw_instrument(1.0), seed=31, lo=20.0, hi=60.0, step=0.1),
+            cw_pattern(cw_instrument(2.0), seed=32, lo=20.0, hi=60.0, step=0.1)]
+    mtable = MultiParameterTable(started_structure(),
+                                 [cw_instrument(1.0), cw_instrument(2.0)])
+    mtable.apply_to_models()
+    for s, i, d in zip(mtable.structures, mtable.instruments, data, strict=True):
+        routed = _compile_for(s, i, d)
+        direct = compile_model(s, i, d)
+        assert isinstance(routed, CompiledModel)
+        assert routed.axis == "two_theta"
+        assert np.array_equal(routed.tt, direct.tt)
+
+
+# ----------------------------------------------------------------------
+# 4. the reference bank (T-5b): at most N − 1 DIFCs free beside a free cell
+# ----------------------------------------------------------------------
+#: A sample-position offset on the 90° bank: its peaks sit where a DIFC 1.5e-3
+#: smaller puts them, which the file's DIFC (the fit's start) does not know.
+#: The HRPD furnace run measured −1.65e-3 on its 90° bank.
+POSITION_OFFSET = -1.5e-3
+
+
+def _offset_patterns() -> list[PatternData]:
+    gen90 = dict(BANK_90)
+    gen90["difc"] = BANK_90["difc"] * (1.0 + POSITION_OFFSET)
+    return [tof_pattern(bank(**gen90), GRID_90, seed=1),
+            tof_pattern(bank(**BANK_150), GRID_150, seed=2)]
+
+
+def _position_plan(extra: list[str]) -> rx.RefinementPlan:
+    return rx.RefinementPlan(stages=[
+        rx.Stage("scale_bkg", ["phases.*.scale", "instrument.background.c*"]),
+        rx.Stage("calibration", ["instrument.source.tzero"]),
+        rx.Stage("cell", ["phases.*.cell.a", *extra]),
+        rx.Stage("displacement", ["phases.*.atoms.*.biso"]),
+    ])
+
+
+@pytest.fixture(scope="module")
+def offset_patterns() -> list[PatternData]:
+    return _offset_patterns()
+
+
+def test_every_bank_difc_free_beside_a_free_cell_is_refused_by_name(offset_patterns):
+    """The positive arm of the N − 1 rule: TOF = DIFC·d, so every DIFC free
+    with the shared cell is an exactly flat direction, refused naming the
+    count and the bank to hold (the highest-angle one)."""
+    ref = rx.JointRefinement(
+        started_structure(), [started_bank(**BANK_90), started_bank(**BANK_150)])
+    with pytest.raises(ValueError, match=r"2 of 2 bank DIFCs are free beside a "
+                                         r"free cell; hold one\..*Hold "
+                                         r"pattern\.1\.instrument\.source\.difc"):
+        ref.fit(offset_patterns, plan=_position_plan(["instrument.source.difc"]),
+                telemetry=False)
+
+
+def test_every_difc_free_against_a_held_cell_is_a_calibration_and_allowed(
+        offset_patterns):
+    """The negative arm: with the cell held (a certified standard), every
+    bank's DIFC is measurable, as the single-bank calibration is."""
+    s = silicon()
+    s.phases[0].scale.value = SCALE_START
+    ref = rx.JointRefinement(
+        s, [started_bank(**BANK_90), started_bank(**BANK_150)])
+    plan = rx.RefinementPlan(stages=[
+        rx.Stage("scale_bkg", ["phases.*.scale", "instrument.background.c*"]),
+        rx.Stage("calibration", ["instrument.source.tzero",
+                                 "instrument.source.difc"])])
+    result = ref.fit(offset_patterns, plan=plan, telemetry=False)
+    d0 = result.parameter("pattern.0.instrument.source.difc")
+    assert d0.value / BANK_90["difc"] - 1.0 == pytest.approx(POSITION_OFFSET,
+                                                             abs=5e-5)
+
+
+def test_one_held_reference_bank_recovers_the_offset_and_the_cell(offset_patterns):
+    """N − 1 free: the 150° bank's DIFC held, the 90° bank's free.  The offset
+    comes back as that bank's DIFC and the shared cell at the generating one,
+    where holding both splits the offset into the cell."""
+    held = rx.JointRefinement(
+        started_structure(), [started_bank(**BANK_90), started_bank(**BANK_150)]
+    ).fit(offset_patterns, plan=_position_plan([]), telemetry=False)
+    a_held = held.parameter("phases.0.cell.a")
+    assert abs(a_held.value / A_GEN - 1.0) > 2e-4      # the offset leaks in
+    freed = rx.JointRefinement(
+        started_structure(), [started_bank(**BANK_90), started_bank(**BANK_150)]
+    ).fit(offset_patterns, plan=_position_plan(["pattern.0.instrument.source.difc"]),
+          telemetry=False)
+    a = freed.parameter("phases.0.cell.a")
+    assert abs(a.value - A_GEN) < 3.0 * a.stderr
+    d0 = freed.parameter("pattern.0.instrument.source.difc")
+    assert d0.value / BANK_90["difc"] - 1.0 == pytest.approx(POSITION_OFFSET,
+                                                             abs=2e-5)
+    assert all(h.statistics.chi2 < 1.3 for h in freed.patterns)
+
+
+# ----------------------------------------------------------------------
+# 4b. a held-cell standard anchors its bank (the standard-plus-sample joint fit)
+# ----------------------------------------------------------------------
+# Interpretation table, written before the arms ran:
+#
+# | arm      | the fit                                       | expected        | a miss would mean                    |
+# |----------|-----------------------------------------------|-----------------|--------------------------------------|
+# | positive | Si cell held + CeO2 cell free + one DIFC      | admitted; the   | the rule still refuses a standard    |
+# |          | shared by the Si and CeO2 runs, free          | planted DIFC    | beside a sample, or the pair cannot  |
+# |          |                                               | back within 3σ  | carry a calibration                  |
+# | negative | the same with the Si cell freed               | refused, naming | the rule lost its teeth: the shared  |
+# |          |                                               | the count       | DIFC and both cells are one product  |
+# | apart    | per-run DIFCs; Si (held) only in run 0, CeO2  | refused, naming | the standard's pin leaked to a bank  |
+# |          | (free) only in run 1                          | pattern.1's DIFC   | that shares no phase with it         |
+#
+#: CeO2's generating cell, near ceria's, compared against nothing here.
+A_CEO2 = 5.4111
+
+#: Both runs are on one bank (the 90° one), which put every peak where a DIFC
+#: 1.5e-3 smaller than the file's does; the fit starts from the file's.
+DIFC_PLANTED = BANK_90["difc"] * (1.0 + POSITION_OFFSET)
+
+
+def ceria(a: float = A_CEO2) -> Phase:
+    """CeO2, Fm-3m: Ce on 4a, O on 8c, no free coordinate."""
+    return Phase(
+        name="CeO2", space_group="F m -3 m",
+        cell=Cell(a=P(value=a), b=P(value=a), c=P(value=a),
+                  alpha=P(value=90.0), beta=P(value=90.0),
+                  gamma=P(value=90.0)),
+        scale=P(value=1.0, min=0.0),
+        atoms=[Atom(label="Ce", species="Ce", x=P(value=0.0), y=P(value=0.0),
+                    z=P(value=0.0), biso=P(value=0.4, min=0.0, max=5.0)),
+               Atom(label="O", species="O", x=P(value=0.25), y=P(value=0.25),
+                    z=P(value=0.25), biso=P(value=0.6, min=0.0, max=5.0))])
+
+
+def _standard_and_sample(si_scale: float, ceo2_scale: float, *,
+                         ceo2_a: float = A_CEO2) -> Structure:
+    """Both phases in one run's structure; the absent one's scale is zero."""
+    si = silicon().phases[0]
+    si.scale.value = si_scale
+    ce = ceria(ceo2_a)
+    ce.scale.value = ceo2_scale
+    return Structure(phases=[si, ce])
+
+
+def _run(structure: Structure, *, seed: int) -> PatternData:
+    """One run on the 90° bank at the planted DIFC, from ``structure``."""
+    from rietx.model.forward_tof import compile_tof_model
+
+    lo, hi, step = GRID_90
+    x = np.arange(lo, hi + 0.5 * step, step)
+    blank = PatternData(tof=x.tolist(), intensity=[1.0] * len(x),
+                        intensity_basis="counts")
+    gen = bank(**dict(BANK_90, difc=DIFC_PLANTED))
+    gen.background.coefficients[0].value = 40.0
+    y = _poisson_from(compile_tof_model(structure, gen, blank), structure, gen, seed)
+    return PatternData(tof=x.tolist(), intensity=y.tolist(),
+                       sigma=np.sqrt(np.maximum(y, 1.0)).tolist(),
+                       intensity_basis="counts")
+
+
+@pytest.fixture(scope="module")
+def standard_and_sample_runs() -> list[PatternData]:
+    return [_run(_standard_and_sample(12.0, 0.0), seed=11),
+            _run(_standard_and_sample(0.0, 6.0), seed=12)]
+
+
+def _anchor_refinement(*, shared_difc: bool = True) -> rx.JointRefinement:
+    from rietx.params.multi import DIFC_PATH
+
+    starts = [_standard_and_sample(SCALE_START, 0.0, ceo2_a=A_CEO2 * 1.002),
+              _standard_and_sample(0.0, SCALE_START, ceo2_a=A_CEO2 * 1.002)]
+    return rx.JointRefinement(
+        starts, [bank(**BANK_90), bank(**BANK_90)],
+        declare=rx.Declaration(shared=[DIFC_PATH]) if shared_difc else None)
+
+
+def _anchor_plan(*, si_cell_free: bool = False,
+                 difc: str = "instrument.source.difc") -> rx.RefinementPlan:
+    cells = ["phases.1.cell.a"] + (["phases.0.cell.a"] if si_cell_free else [])
+    return rx.RefinementPlan(stages=[
+        rx.Stage("scale_bkg", ["pattern.0.phases.0.scale", "pattern.1.phases.1.scale",
+                               "instrument.background.c*"]),
+        rx.Stage("calibration", [difc]),
+        rx.Stage("cell", [*cells, difc]),
+    ])
+
+
+def test_a_held_standard_cell_anchors_a_shared_difc_beside_a_free_sample_cell(
+        standard_and_sample_runs):
+    """Positive arm: the Si cell held pins the d scale of the bank it is seen
+    on, so the DIFC that Si and CeO2 share is a calibration, and the CeO2 cell
+    beside it a measurement.  Before the anchor, this was refused."""
+    result = _anchor_refinement().fit(standard_and_sample_runs, plan=_anchor_plan(),
+                                      telemetry=False)
+    difc = result.parameter("instrument.source.difc")
+    assert abs(difc.value - DIFC_PLANTED) < 3.0 * difc.stderr
+    assert difc.value / BANK_90["difc"] - 1.0 == pytest.approx(POSITION_OFFSET,
+                                                               abs=5e-5)
+    a = result.parameter("phases.1.cell.a")
+    assert abs(a.value - A_CEO2) < 3.0 * a.stderr
+
+
+def test_the_same_pair_with_the_standard_cell_free_is_refused_by_name(
+        standard_and_sample_runs):
+    """Negative arm: free the Si cell too and nothing in the fit knows a d
+    spacing, so the shared DIFC and both cells are one product."""
+    with pytest.raises(ValueError, match=r"2 of 2 bank DIFCs are free beside a "
+                                         r"free cell; hold one\..*held cell"):
+        _anchor_refinement().fit(standard_and_sample_runs,
+                                 plan=_anchor_plan(si_cell_free=True),
+                                 telemetry=False)
+
+
+def test_a_standard_pins_only_the_banks_it_shares_a_phase_with(
+        standard_and_sample_runs):
+    """Per-run DIFCs, Si only in run 0 and CeO2 only in run 1: run 0's DIFC is
+    a calibration, but run 1's DIFC and the CeO2 cell are one product that no
+    held cell reaches, so that DIFC alone is refused."""
+    with pytest.raises(ValueError, match=r"pattern\.1\.instrument\.source\.difc is "
+                                         r"free beside the free cell of CeO2"):
+        _anchor_refinement(shared_difc=False).fit(
+            standard_and_sample_runs,
+            plan=_anchor_plan(difc="instrument.source.difc"), telemetry=False)
+
+
+# ----------------------------------------------------------------------
+# 5. what the joint fit says about its banks (report.tof_banks)
+# ----------------------------------------------------------------------
+def _codes(result) -> dict[str, list]:
+    out: dict[str, list] = {}
+    for d in result.diagnostics:
+        out.setdefault(d.code, []).append(d)
+    return out
+
+
+def test_the_weight_shares_name_each_bank_and_each_shared_column(two_bank_fit):
+    _ref, result = two_bank_fit
+    (shares,) = _codes(result)["BANK_WEIGHT_SHARES"]
+    assert shares.level == "info"
+    for word in ("points", "χ²", "Bragg weight", "cell",
+                 "ADPs"):
+        assert word in shares.message
+
+
+def test_the_cell_check_reads_the_offset_it_was_given(offset_patterns):
+    """Both DIFCs held over a 90° bank offset by −1.5e-3: the one-step reading
+    of that bank's d-scale against the 150° reference is the offset to 10 %."""
+    result = rx.JointRefinement(
+        started_structure(), [started_bank(**BANK_90), started_bank(**BANK_150)]
+    ).fit(offset_patterns, plan=_position_plan([]), telemetry=False)
+    (cell,) = _codes(result)["BANK_CELL_INCONSISTENT"]
+    assert cell.where == ["pattern.0.instrument.source.difc"]
+    # screened by one Gauss-Newton step, then measured by a refit with the
+    # bank's DIFC free, which is the number reported
+    assert cell.value == pytest.approx(POSITION_OFFSET, rel=0.02)
+    assert "Measured by a refit" in cell.message
+    assert "BANK_DOMINATES_MISFIT" in _codes(result)
+
+
+def test_leave_one_out_is_opt_in_and_names_the_compromise(offset_patterns):
+    ref = rx.JointRefinement(
+        started_structure(), [started_bank(**BANK_90), started_bank(**BANK_150)])
+    plain = ref.fit(offset_patterns, plan=_position_plan([]), telemetry=False)
+    assert "BANK_LEAVE_ONE_OUT" not in _codes(plain)
+    result = ref.fit(offset_patterns, plan=_position_plan([]), telemetry=False,
+                     leave_one_out=True)
+    rows = _codes(result)["BANK_LEAVE_ONE_OUT"]
+    assert [d.where for d in rows] == [["pattern.0"], ["pattern.1"]]
+    # each bank alone reads a different cell, so dropping either moves it by
+    # many joint esds
+    assert all(d.value > 10.0 for d in rows)
+
+
+def test_the_normalisation_factors_agree_when_the_scales_follow_difc_over_sin_theta():
+    """Paddison's s_t ∝ scale·sinθ/DIFC: banks generated with scales in that
+    ratio read one factor (silent); equal scales on these two banks, whose
+    flight paths differ by 5 %, do not (fires)."""
+    import math
+
+    def q(g):
+        return g["difc"] / math.sin(math.radians(0.5 * g["two_theta"]))
+
+    ratio = q(BANK_150) / q(BANK_90)
+    for scales, fires in (((12.0, 12.0 * ratio), False), ((12.0, 12.0), True)):
+        pats = [tof_pattern(bank(**BANK_90), GRID_90, seed=1, scale=scales[0]),
+                tof_pattern(bank(**BANK_150), GRID_150, seed=2, scale=scales[1])]
+        result = rx.JointRefinement(
+            started_structure(), [started_bank(**BANK_90), started_bank(**BANK_150)]
+        ).fit(pats, plan=joint_plan(), telemetry=False)
+        assert ("BANK_SCALE_INCONSISTENT" in _codes(result)) is fires, scales
+
+
+# ----------------------------------------------------------------------
+# 6. a bank beside a constant-wavelength scan (T-5c)
+# ----------------------------------------------------------------------
+@pytest.fixture(scope="module")
+def mixed_fit(patterns):
+    """Two banks and a constant-wavelength pattern of the same structure."""
+    ref = rx.JointRefinement(
+        started_structure(),
+        [started_bank(**BANK_90), started_bank(**BANK_150), cw_instrument()])
+    return ref, ref.fit(patterns, plan=joint_plan(cw=True), telemetry=False)
+
+
+def test_a_mixed_list_shares_the_cell_and_keeps_both_axes(mixed_fit):
+    _ref, result = mixed_fit
+    assert result.status == "converged"
+    assert [h.axis for h in result.patterns] == ["tof", "tof", "two_theta"]
+    a = result.parameter("phases.0.cell.a")
+    assert abs(a.value - A_GEN) < 3.0 * a.stderr
+    assert result.patterns[2].two_theta is not None
+    assert result.patterns[2].tof is None
+
+
+def test_the_shared_column_is_the_full_finite_difference_on_a_mixed_pair(mixed_fit):
+    """The stacked Jacobian's shared cell column against a central difference
+    of the stacked residual: the CW pattern's analytic rows and the banks'
+    finite-difference rows meet in one column."""
+    from rietx.optimize.least_squares import _multi_closures
+
+    ref, _result = mixed_fit
+    mt = ref.mtable
+    mt.set_vary(["phases.*.cell.a", "phases.*.scale"], True)
+    resid, jac, _n = _multi_closures(ref._models, mt)
+    theta = np.asarray(mt.x0(), dtype=float)
+    k = list(mt.free_paths).index("phases.0.cell.a")
+    h = 1e-7 * abs(theta[k])
+    up, dn = theta.copy(), theta.copy()
+    up[k] += h
+    dn[k] -= h
+    fd = (resid(up) - resid(dn)) / (2 * h)
+    col = jac(theta)[:, k]
+    n = [m.n_points for m in ref._models]
+    cw = slice(n[0] + n[1], n[0] + n[1] + n[2])
+    banks = slice(0, n[0] + n[1])
+    # the scan's rows are its analytic column, exact against a central difference
+    assert np.max(np.abs(col[cw] - fd[cw])) <= 1e-5 * np.max(np.abs(fd[cw]))
+    # the banks' rows are the arm's own (forward) finite difference, O(h)
+    assert np.max(np.abs(col[banks] - fd[banks])) <= 2e-3 * np.max(np.abs(fd[banks]))
+    assert np.any(fd[banks] != 0.0)
+
+
+def test_the_size_column_converts_between_a_bank_and_a_scan():
+    """K/L in Å⁻¹ on a bank, (180/π)·K·λ/L in degrees on a scan: the factor
+    between the two copies is (180/π)·λ for ``lor_size`` and its square for
+    ``gauss_size``, either way round."""
+    import math
+
+    ref = rx.JointRefinement(silicon(), [bank(**BANK_90), cw_instrument()])
+    scale = ref.mtable.value_scales
+    assert scale[0] == {}
+    assert scale[1]["phases.0.lor_size"] == pytest.approx(math.degrees(CW_LAMBDA))
+    assert scale[1]["phases.0.gauss_size"] == pytest.approx(math.degrees(CW_LAMBDA) ** 2)
+    back = rx.JointRefinement(silicon(), [cw_instrument(), bank(**BANK_90)])
+    assert back.mtable.value_scales[1]["phases.0.lor_size"] == pytest.approx(
+        1.0 / math.degrees(CW_LAMBDA))
+
+
+def test_one_crystallite_size_across_a_bank_and_a_scan():
+    """Patterns of one 500 Å crystallite (K = 1), each in its own unit, refit
+    jointly with one shared ``lor_size``: the column comes back at the size."""
+    import math
+
+    from rietx.model.forward import compile_model
+    from rietx.model.forward_tof import compile_tof_model
+
+    k_over_l = 1.0 / 500.0
+    gen = silicon()
+    gen.phases[0].scale.value = 12.0
+    gen.phases[0].lor_size.value = k_over_l
+    gen.phases[0].lor_size.unit = "1/A"      # a bank's K/L (#1942)
+    b = bank(**BANK_90)
+    for kk, v in enumerate((40.0, -8.0)):
+        b.background.coefficients[kk].value = v
+    x = np.arange(8000.0, 45000.0, 5.0)
+    blank = PatternData(tof=x.tolist(), intensity=[1.0] * len(x), intensity_basis="counts")
+    y = _poisson_from(compile_tof_model(gen, b, blank), gen, b, 11)
+    tof = PatternData(tof=x.tolist(), intensity=y.tolist(),
+                      sigma=np.sqrt(np.maximum(y, 1.0)).tolist(), intensity_basis="counts")
+    gen_cw = silicon()
+    gen_cw.phases[0].scale.value = 0.05
+    gen_cw.phases[0].lor_size.value = math.degrees(CW_LAMBDA) * k_over_l
+    c = cw_instrument()
+    for kk, v in enumerate((40.0, -5.0)):
+        c.background.coefficients[kk].value = v
+    tt = np.arange(15.0, 120.0, 0.02)
+    blank = PatternData(two_theta=tt.tolist(), intensity=[1.0] * len(tt))
+    y = _poisson_from(compile_model(gen_cw, c, blank), gen_cw, c, 12)
+    cw = PatternData(two_theta=tt.tolist(), intensity=y.tolist())
+
+    start = silicon()
+    start.phases[0].scale.value = SCALE_START
+    start.phases[0].lor_size.value = 0.5 * k_over_l
+    # the shared column is pattern 0's, the bank's: K/L in Å⁻¹ (#1942)
+    start.phases[0].lor_size.unit = "1/A"
+    plan = rx.RefinementPlan(stages=[
+        rx.Stage("scale_bkg", ["phases.*.scale", "instrument.background.c*"]),
+        rx.Stage("size", ["phases.*.lor_size"])])
+    joint = rx.JointRefinement(start, [bank(**BANK_90), cw_instrument()])
+    # each pattern's copy names its own arm's unit (#1942), so neither
+    # compiler refuses the size the other arm holds
+    assert [s.phases[0].lor_size.unit for s in joint.mtable.structures] == ["1/A", "deg"]
+    result = joint.fit([tof, cw], plan=plan, telemetry=False)
+    row = result.parameter("phases.0.lor_size")
+    assert row.value == pytest.approx(k_over_l, rel=0.05)
+    assert "SIZE_NORMALISED_ACROSS_WAVELENGTHS" in _codes(result)
+
+
+def test_a_shared_size_stated_in_the_other_arms_unit_is_refused(patterns):
+    """The shared size column is pattern 0's; a non-zero start stated in
+    degrees with a bank as pattern 0 is not renamed, and that bank's compile
+    refuses it with the conversion (#1942's message), pattern named.  The
+    same start in K/L is admitted (the arm above)."""
+    start = started_structure()
+    start.phases[0].lor_size.value = 1e-3          # unit left at 'deg'
+    joint = rx.JointRefinement(start, [started_bank(**BANK_90), cw_instrument()])
+    assert [s.phases[0].lor_size.unit for s in joint.mtable.structures] == ["deg", "deg"]
+    with pytest.raises(ValueError, match=r"pattern 0 of 2: compile_tof_model\(\): "
+                                         r"phases\.0\.lor_size = 0\.001 is stored in 'deg'"):
+        joint.fit([patterns[0], patterns[2]], plan=joint_plan(cw=True), telemetry=False)
+
+
+def test_one_window_across_two_axes_is_refused(patterns):
+    ref = rx.JointRefinement(
+        started_structure(), [started_bank(**BANK_90), cw_instrument()])
+    with pytest.raises(ValueError, match="do not share an abscissa"):
+        ref.fit([patterns[0], patterns[2]], plan=joint_plan(cw=True),
+                two_theta_limits=(20.0, 90.0), telemetry=False)
+    result = ref.fit([patterns[0], patterns[2]], plan=joint_plan(cw=True),
+                     two_theta_limits=[(10000.0, 30000.0), (20.0, 90.0)],
+                     telemetry=False)
+    assert min(result.patterns[0].tof) >= 10000.0
+    assert max(result.patterns[0].tof) <= 30000.0
+    assert min(result.patterns[1].two_theta) >= 20.0
+
+
+def test_the_sigma_message_states_the_weight_as_the_ratio_squared():
+    """ratio = scatter/σ, and a point's weight is 1/σ², so the weight a bank
+    carries over the weight its scatter justifies is ratio², not 1/ratio²: σ
+    twice the scatter (ratio 0.5) gives the bank a quarter of its due."""
+    from types import SimpleNamespace
+
+    from rietx.report.tof_banks import sigma_suspect
+
+    rng = np.random.default_rng(3)
+    n = 4000
+    y = 100.0 + 0.5 * 10.0 * rng.standard_normal(n)
+    model = SimpleNamespace(n_points=n, flat_windows=[], y_obs=y,
+                            sigma=np.full(n, 10.0))
+    (d,) = sigma_suspect(0, model, np.full(n, 100.0), measured=True)
+    assert d.value == pytest.approx(0.5, abs=0.03)
+    assert f"carries {d.value ** 2:.2g} × the weight its counts justify" in d.message
+    assert d.value ** 2 < 0.3
+
+
+def test_one_extinction_means_the_same_block_on_banks_at_any_angle():
+    """TOF-X1 across banks.  Extinction is shared in a joint fit, so
+    ``phases.*.extinction`` (D², µm²) must be one quantity on every bank.
+    Since #1906 a bank's Sabine x is 0.01·ext·|F|²·(λ/V)² with no
+    polarisation factor, so x/λ² is the same number on a 90° and a 150° bank
+    for every reflection; with the X-ray prefactor, 0.079411·(1 + cos²2θ)/2,
+    the two would differ by (1 + cos²180°)/(1 + cos²300°) = 1.6, and this
+    fails.  Each bank's model ratio to its ext = 0 twin is the E that x
+    gives at that bank's own angle, so the bank call site is on the path."""
+    from rietx.model.extinction import sabine_extinction_and_dx
+    from rietx.model.forward_tof import compile_tof_model
+    from tests.test_tof_corrections import _f2_and_volume, blank_pattern, values_of
+    from tests.test_tof_corrections import bank as corr_bank
+    from tests.test_tof_corrections import silicon as corr_silicon
+
+    ext = 400.0
+    per_bank = []
+    for angle in (90.0, 150.0):
+        st = corr_silicon(biso=0.0)
+        st.phases[0].extinction = ext
+        ins = corr_bank(two_theta=angle)
+        m = compile_tof_model(st, ins, blank_pattern())
+        v = values_of(st, ins)
+        f2, volume, d = _f2_and_volume(m, v)
+        lam = np.asarray(m.wavelength_of(d))
+        e, _, x = sabine_extinction_and_dx(f2, lam, volume, angle, ext, neutron=True)
+        plain_st = corr_silicon(biso=0.0)
+        plain = compile_tof_model(plain_st, ins, blank_pattern())
+        ratio = (np.asarray(m.phase_peaks(0, v)[0][-1])
+                 / np.asarray(plain.phase_peaks(0, values_of(plain_st, ins))[0][-1]))
+        np.testing.assert_allclose(ratio, e, rtol=1e-12)
+        np.testing.assert_allclose(x / lam ** 2, 0.01 * ext * f2 / volume ** 2, rtol=1e-12)
+        per_bank.append(dict(zip(map(tuple, m.phases[0].reflections.hkl), x / lam ** 2)))
+    common = set(per_bank[0]) & set(per_bank[1])
+    assert len(common) >= 3
+    for hkl in common:
+        assert per_bank[0][hkl] == pytest.approx(per_bank[1][hkl], rel=1e-12)

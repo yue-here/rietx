@@ -1941,7 +1941,7 @@ def _moment_column(model: CompiledModel, table: ParameterTable,
         term = w * grads[(int(m.group(2)), int(m.group(3)))]
         df2 = term if df2 is None else df2 + term
     if df2 is None:
-        return np.zeros(len(model.tt))
+        return np.zeros(model.n_points)
     parts = []
     for pp, dint in zip(bases.components(ip),
                         model.moment_intensity_grad(ip, df2, values),
@@ -1949,7 +1949,7 @@ def _moment_column(model: CompiledModel, table: ParameterTable,
         coef = np.where(pp.finite, _gather_per_line(pp.layout, dint), 0.0)
         parts.append((pp.layout,
                       [(coef, pp.omega)] if np.any(coef != 0.0) else []))
-    return _accumulate(len(model.tt), parts)
+    return _accumulate(model.n_points, parts)
 
 
 def _moment_reach_ok(path: str, extra: list[str], *,
@@ -2032,7 +2032,7 @@ def _analytic_angle_block(model: CompiledModel, table: ParameterTable):
     reach = list(table.column_reach().values())
     n_table = len(table.free_paths)
     sqrt_w = 1.0 / model.sigma
-    n_pts = len(model.tt)
+    n_pts = model.n_points
     frozen: dict[int, list] = {}
 
     def freeze(values: dict[str, float], phases) -> None:
@@ -4242,7 +4242,26 @@ def _freeze_size_cap_multi(models: list[CompiledModel],
     pattern's units.  Only a pattern whose copy has reached its cap arms
     it, and the arming asymmetry decides where the intersection lands.
     """
-    caps = [size_cap(m.tt_min, m.tt_max) for m in models]
+    axes = {getattr(m, "axis", "two_theta") for m in models}
+    caps = [size_cap(m.tt_min, m.tt_max)
+            if getattr(m, "axis", "two_theta") == "two_theta"
+            else _tof_model_size_cap(m)
+            for m in models]
+    if len(axes) > 1:
+        # a bank beside a scan (T-5c): the caps are in two units, K/L in Å⁻¹
+        # and degrees at λ, so each is taken into the shared column's unit by
+        # its pattern's value scale, the widest is chosen there, and every
+        # table is handed it back in its own unit; the intersection is then
+        # that one bound
+        scales = [mtable.value_scales[h].get("phases.0.lor_size", 1.0)
+                  if h < len(mtable.value_scales) else 1.0
+                  for h in range(len(models))]
+        col = [c / s for c, s in zip(caps, scales, strict=True) if c is not None]
+        widest = max(col) if col else None
+        for table, s in zip(mtable.tables, scales, strict=True):
+            table.freeze_size_cap(None if widest is None else widest * s)
+        return
+    caps = [c for c in caps if c is not None]
     cap = max(caps) if caps else None
     for table in mtable.tables:
         table.freeze_size_cap(cap)
@@ -4553,7 +4572,8 @@ def run_least_squares(model: CompiledModel, table: ParameterTable,
 def _stacked_rows(models: list[CompiledModel]) -> tuple[int, int]:
     """``(n_data_total, n_rows)`` of the stacked joint residual: every
     pattern's data rows, then every pattern's rows below its data."""
-    n_data = sum(len(m.tt) for m in models)
+    # ``n_points``, the axis-blind channel count: ``tt`` raises on a bank (T-5)
+    n_data = sum(m.n_points for m in models)
     return n_data, n_data + sum(_rows_below_data(m) for m in models)
 
 
@@ -4561,7 +4581,7 @@ def _rows_below_data(model: CompiledModel) -> int:
     """One pattern's rows after its data: the background penalty, then a
     Pawley model's restraint rows (``model/rows.py``'s order).  A joint fit
     refuses soft restraints and a floating origin, so nothing else sits there."""
-    return row_layout.n_rows(model) - len(model.tt)
+    return row_layout.n_rows(model) - model.n_points
 
 
 def _joint_aux_counts(models: list[CompiledModel]) -> list[int]:

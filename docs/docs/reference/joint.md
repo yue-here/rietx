@@ -56,6 +56,7 @@ Le Bail's partition runs between solves, and the joint solve has no place for it
 In Pawley mode each pattern keeps its own block of per-reflection intensities, and no intensity is shared.
 The patterns are coupled only through what else they share: the cell, an instrument parameter, or a parametric equation's coefficients.
 A Pawley fit that shares none of these is N single fits, and `fit` refuses it with a `NotImplementedError` that says so.
+A time-of-flight bank has no Pawley mode yet, so a joint Pawley fit holding one is refused by the bank's compile, which names the pattern.
 A parametric equation on a parameter Pawley cannot refine, such as an atom's `biso`, is refused with a `ValueError`.
 
 Every stage leaves out what a single Pawley fit leaves out: each atom parameter, each phase scale and each texture coefficient.
@@ -231,8 +232,60 @@ So a free λ moves peaks inside their frozen windows, as a free cell does.
 That holds while the motion is small against the window, and a few hundred ppm is: 250 ppm of λ moves a peak at 2θ = 150° by 0.11°, against a 0.30° FWHM.
 
 All of this is constant wavelength.
-The same rule carries to a time-of-flight multi-bank fit, where each bank carries its own DIFC calibration and one of them has to be held to pin the cell.
-Nothing here implements it.
+Its time-of-flight form, for a bank's DIFC, is in the next section.
+
+## Time-of-flight banks
+
+A time-of-flight experiment is several detector banks of one sample, and a joint fit takes them as a list: one `Instrument` per bank (`rietx.read_gsas_tof_iparm` returns one per bank), one pattern per bank.
+A bank may also sit beside a constant-wavelength scan of the same specimen.
+Each (pattern, instrument) pair must match: a flight-time pattern on a `neutron_tof` source, a 2θ scan on a constant-wavelength one.
+A crossed pair is refused, naming its pattern.
+
+### What a bank shares
+
+The default `SharingMap` keeps each bank's scale, background, calibration (DIFC, DIFA, TZERO, DIFB) and instrument profile (`instrument.source.profile_tof.*`) per bank, and shares the structure, the extinction and the sample widths.
+One extinction column serves every bank: a bank's Sabine $x$ takes the neutron prefactor with no polarisation factor, so the extinction coefficient, D² in µm², is the same block size at every bank angle, and only the angular mixing of $E_B$ and $E_L$ differs between banks, as the physics says.
+A bank holds a crystallite size as K/L in Å⁻¹, and a scan holds (180/π)·K·λ/L in degrees, so a shared size column carries the factor (180/π)·λ between them (its square for `gauss_size`).
+Absorption is computed from the composition and each bank's own angle and held, never refined: on HRPD banks 1 and 2, sin θ differs only 1.4× and the displacement parameters cannot be separated from it.
+
+### Weights
+
+Each point is weighted by 1/σ² from the file's propagated σ, and the banks' χ² are summed with unit weights, the default in GSAS-II, FullProf and every multi-bank TOPAS file surveyed.
+So σ is what balances one bank against another, and a bank with no esd column is refused in a joint fit unless `weights=` states the balance.
+`weights=` is recorded in provenance, and no automatic balancing by points or peaks is done: a bank's weight is not its number of points.
+
+### Bank calibration
+
+TOF = DIFC·d + …, so DIFC and the cell's scale trade exactly, as λ and the cell do.
+With a shared cell free, at most N − 1 of the banks' DIFC values may be free, and the refusal counts them (`2 of 2 bank DIFCs are free beside a free cell; hold one`).
+Hold the highest-angle bank's DIFC: a sample-position error moves the bank nearest 180° least (McCusker et al. 1999, p. 45).
+Hold that bank's `profile_tof.alpha1` too while the other banks' DIFC values are free: α = α₀ + α₁/d moves each peak by about −d/α₁, in proportion to d as DIFC does, so a free α₁ on the held bank unpins the cell's scale again, and `FLAT_DIRECTION` names the cell against that α₁ (ρ = −1).
+A scan with its λ held pins the scale too.
+So does a phase whose cell is held, a certified standard, in every bank it is seen in: a standard and a sample fitted together may free each such bank's DIFC beside the sample's free cell.
+A free DIFC is refused when no held DIFC, held cell or scan shares a phase with its bank, and the refusal names that DIFC.
+Calibrations are held from a standard by default; free a bank's DIFC (or TZERO) with a scoped path such as `pattern.1.instrument.source.difc` when the banks disagree.
+
+### What the result says about its banks
+
+The pooled statistics cannot say which bank determined which number, so these codes do (the reference is [the time-of-flight diagnostics](diagnostics-tof.md)):
+
+- `BANK_WEIGHT_SHARES` gives each bank's share of points, χ², Bragg weight and Fisher information per kind of shared parameter.
+  On HRPD Si the 168.6° bank carried 83 % of the cell's information and 28 % of the Bragg weight.
+- `BANK_CELL_INCONSISTENT` fires when, with every DIFC held, a bank reads the shared cell at another d-scale than the reference bank, by more than three esds and more than 2 × 10⁻⁴.
+  It is measured by a refit with that bank's DIFC free.
+- `BANK_DOMINATES_MISFIT` names a bank holding most of the excess χ² at a reduced χ² well above the others'.
+  A sharper or better-counted bank legitimately shows a larger reduced χ² (Toby 2006, p. 69), so read it as where to look, not as a verdict.
+- `BANK_SIGMA_SUSPECT`, `BANK_SCALE_INCONSISTENT` and `BANK_REFERENCE_NOT_HIGHEST_ANGLE` check the σ column, the banks' normalisation factors and the choice of reference bank.
+- `fit(leave_one_out=True)` refits without each bank in turn and reports `BANK_LEAVE_ONE_OUT`, how far each shared parameter moves in units of its joint esd.
+
+### One bank on its own
+
+One bank on its own is an ordinary single fit.
+It gives the cell to that bank's calibration, the coordinates of a structure whose reflections it resolves, and peak positions.
+It cannot tell a calibration or sample-position error from the cell, and it says nothing beyond its own d range.
+Two banks hold more information about the displacement parameters than one, and neither separates them from absorption, so hold absorption.
+The esd a fit reports also scales with its own reduced χ², so a joint esd need not come out smaller when one bank fits worse.
+On HRPD the 90° bank, not the 168.6° one, carries most of the intensity weight.
 
 ## Profile scan
 
