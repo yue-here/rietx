@@ -1,9 +1,8 @@
 # WP-2309 — FullProf's free-format pattern reads, and a misread names its cause
 
-Milestone: unscheduled · Status: 🔄 2026-12-05 — every task landed in PR #2037; two calls wait for Yue (count mismatch, a derived σ read as from file)
+Milestone: unscheduled · Status: ✅ 2026-12-06 — every task merged in PR #2037; both open calls settled by Claude (a count mismatch is refused; σ = √y stays, and the derived-σ label is WP-2337's class fix)
 Track: The formats a lab still has
 Depends on: — (2304 soft: its routing carries a reader's notes into the fit)
-Priority: P3 2026-11-25 — a reader nobody else is waiting for; the reporter converts the file by hand, and the two refusals name the wrong cause rather than passing a wrong pattern
 
 ## Goal
 
@@ -133,6 +132,34 @@ refusal cases name the column count and the NUL's line.
 - GSAS-II 5.8.4, `GSASII/imports/G2pwd_FP.py` (practice; spec facts only).
 
 ## Handover log
+
+- **2026-12-06** — closed (ghostshift close-only runner, PR #XXXX). Nothing in the reader
+  changes. The two calls the 2026-12-05 entry left for Yue were settled that evening by the
+  shift lead, and a fresh Opus reviewer, given each call's evidence without the pick, chose
+  the same. So FullProf's `Ins = 0` files read as PR #2037 merged them, and the σ label is
+  carried by WP-2337 for every reader that computes σ.
+
+  *Settled by Claude* (each could have gone the other way; checked blind on 2026-12-05):
+  1. Question 1, a value count that disagrees with the count line: **refused**, as built.
+     Settled by Claude under DESIGN-RULES Rule 1's last paragraph, which surfaces or refuses
+     an input that leaves a choice open. A wrong step and another layout produce the same
+     disagreement, and the reader cannot tell them apart. The alternative was to read the
+     stated count and warn, as FullProf does. Measured on 12-05, that reads FullProf's own
+     `Ins = 1` example and two `.spr` files as wrong patterns. The cost is one FullProf
+     example, `rutana.dat`, which a user reads after editing its end angle.
+  2. Question 2, a σ the reader computed reads as "σ from file": **kept as built** (option
+     a). Settled by Claude under the standing rule to fix a defect's class: `uxd` and five
+     other readers already return a computed σ under the same label, so one reader's
+     exception would split the class. The class fix is WP-2337 (filed 2026-12-05, PR
+     #2042). Its stored-format option, a flag on the pattern saying σ was derived, stays a
+     call for Yue there. The alternative was σ `None` here (option b), which weights each
+     file's final zero count at σ = 1 and lets one point dominate χ².
+
+  *Gates.* `tests/test_docs_consistency.py` and the WP index, on this branch (counts in the
+  PR). No code moved, so no suite ran.
+
+  Next: none here. WP-2337 owns the label, and WP-2338 (PSI HRPT files) reads beside this
+  reader.
 
 - **2026-12-05** — the `Ins = 0` reader, and ruling (a′), land in PR #2037 (ghostshift runner).
   FullProf's free-format count files now read. The file from issue #1834 and both deposit
