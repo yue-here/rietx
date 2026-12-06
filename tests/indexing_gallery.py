@@ -21,8 +21,8 @@ appended manifest would interleave.  One writer per file has no such failure, an
 the assembler is a glob.
 
 **Why the Le Bail panel costs a second fit.**  ``index_pattern`` validates each
-candidate and keeps the verdict, not the curve (``validate_by_lebail``'s docstring
-has the reason: a ``LeBailValidation`` is a few hundred bytes and a
+candidate and keeps the verdict, not the curve (``validate_by_pawley``'s docstring
+has the reason: a ``PawleyValidation`` is a few hundred bytes and a
 ``RefinementResult`` carries y_obs/y_calc over every channel).  So a picture of
 the fit means asking for one, which is exactly what ``with_result=True`` exists
 for.  Measured on corundum, the refit reproduces the stored verdict *exactly* —
@@ -541,9 +541,9 @@ def draw(stem: str, *, peaks, data=None, result=None, instrument=None,
     # same fit rather than running a second one.
     pair = None
     if cands and validate and data is not None and instrument is not None:
-        from rietx.indexing.workflow import validate_by_lebail
+        from rietx.indexing.workflow import validate_by_pawley
 
-        pair = validate_by_lebail(cands[0], data, instrument, peaks=peaks,
+        pair = validate_by_pawley(cands[0], data, instrument, peaks=peaks,
                                   with_result=True)
     figs = plot_indexing(result, peaks, data=data, n=n, validation=pair)
     for key, fig in figs.items():
@@ -573,15 +573,15 @@ def draw(stem: str, *, peaks, data=None, result=None, instrument=None,
         f"confidence {best.confidence}"
         + (" — promoted" if best_or_none is not None else " — not promoted"))
 
-    if best.lebail is not None:
-        card["lebail"] = {
-            "rwp": round(float(best.lebail.rwp), 4),
-            "gof": round(float(best.lebail.gof), 3),
-            "space_group": best.lebail.space_group,
-            "n_reflections": int(best.lebail.n_reflections),
-            "predicted_but_absent": int(best.lebail.predicted_but_absent),
-            "unmatched_observed": int(best.lebail.unmatched_observed),
-            "status": best.lebail.status,
+    if best.pawley is not None:
+        card["pawley"] = {
+            "rwp": round(float(best.pawley.rwp), 4),
+            "gof": round(float(best.pawley.gof), 3),
+            "space_group": best.pawley.space_group,
+            "n_reflections": int(best.pawley.n_reflections),
+            "predicted_but_absent": int(best.pawley.predicted_but_absent),
+            "unmatched_observed": int(best.pawley.unmatched_observed),
+            "status": best.pawley.status,
         }
 
     if pair is not None:
@@ -595,11 +595,11 @@ def draw(stem: str, *, peaks, data=None, result=None, instrument=None,
             "predicted_but_absent": int(validation.predicted_but_absent),
             "unmatched_observed": int(validation.unmatched_observed),
         }
-        if best.lebail is not None:
+        if best.pawley is not None:
             card["validation_refit"]["reproduces_stored"] = bool(
                 validation.predicted_but_absent
-                == best.lebail.predicted_but_absent
-                and abs(validation.rwp - best.lebail.rwp) < 1e-9)
+                == best.pawley.predicted_but_absent
+                and abs(validation.rwp - best.pawley.rwp) < 1e-9)
 
     _write(stem, card)
     return card
@@ -909,7 +909,7 @@ PIPELINE = (
      "predicts a forest that is not there. In the tick-row figures below, that is "
      "the row which is mostly faint."),
     ("6. Validate against the whole profile (Le Bail)",
-     "<code>indexing/workflow.py</code> — <code>validate_by_lebail</code>",
+     "<code>indexing/workflow.py</code> — <code>validate_by_pawley</code>",
      "The panel sees ≤ 20 lines and <b>cannot see reflections predicted where "
      "there is no intensity</b>, so every surviving candidate is fitted to the "
      "full pattern. This is a <b>Le Bail</b> extraction, not Pawley, and "
@@ -933,6 +933,27 @@ PIPELINE = (
 )
 
 
+def _caveat_glossary() -> str:
+    """The caveat entry, read off the gate's own vocabulary and refuting set,
+    so the glossary cannot name a caveat the gate no longer has."""
+    from typing import get_args
+
+    from rietx.schemas.indexing import INDEX_REFUTING_CAVEATS, IndexCaveat
+
+    names = get_args(IndexCaveat)
+    refuting = [n for n in names if n in INDEX_REFUTING_CAVEATS]
+    capping = [n for n in names if n not in INDEX_REFUTING_CAVEATS]
+
+    def codes(group):
+        return ", ".join(f"<code>{n}</code>" for n in group)
+
+    return (f"A named reservation attached to a candidate cell. {len(refuting)} "
+            "are <b>refuting</b>: they say something is wrong with this cell "
+            f"({codes(refuting)}). The other {len(capping)} merely <b>cap</b>, "
+            "meaning the evidence is incomplete rather than against you "
+            f"({codes(capping)}).")
+
+
 #: Every term this page uses that is not standard crystallography.  It exists
 #: because the first version used *promoted*, *first/present*, *truth rank*,
 #: *flagged*, *Borda* and *caveat* without defining any of them — all six are
@@ -951,17 +972,7 @@ GLOSSARY = (
      "<code>position_at_bound</code> and <code>asymmetry_unmodelled</code> — "
      "these lines are weaker evidence, and their σ says so. In the picked-peak "
      "figures, faint ticks are flagged lines."),
-    ("Caveat",
-     "A named reservation attached to a candidate cell. Seven are "
-     "<b>refuting</b> — they say something is wrong with this cell "
-     "(<code>predicted_but_absent</code>, <code>indexed_fraction_low</code>, "
-     "<code>geometric_ambiguity</code>, <code>fom_panel_disagrees</code>, "
-     "<code>volume_unphysical</code>, <code>validation_failed</code>, "
-     "<code>supercell_refuted</code>) — and the "
-     "rest merely <b>cap</b>, meaning the evidence is incomplete rather than "
-     "against you (<code>not_validated</code>, <code>search_incomplete</code>, "
-     "<code>shift_allowance_assumed</code>, <code>engines_disagree</code>, "
-     "<code>bravais_ambiguous</code>)."),
+    ("Caveat", _caveat_glossary()),
     ("Confidence: low / medium / high",
      "Four lines of logic, no thresholds. <b>low</b> — fewer than two engines "
      "found this lattice, <i>or</i> any refuting caveat stands. <b>high</b> — "
@@ -1110,7 +1121,7 @@ def summary_html(cards: list[dict[str, Any]] | None = None, *,
                 f"{', '.join(rf['found_by']) or '—'}")
             caveats = ", ".join(rf["caveats"]) or "none"
             facts.append(f"confidence <b>{rf['confidence']}</b>; caveats: {caveats}")
-        lb = card.get("lebail")
+        lb = card.get("pawley")
         if lb:
             facts.append(
                 f"Le Bail {lb['space_group']}: Rwp={lb['rwp']}, "

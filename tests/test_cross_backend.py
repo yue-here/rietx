@@ -30,10 +30,10 @@ WP-0401 golden states — ``toy_lebail`` (Le Bail snapshot + P-spline penalty
 rows), ``toy_pawley`` (aux intensity block + overlap-restraint rows),
 ``toy_rich`` (aniso ADPs + March-Dollase + *nonzero* extinction + displacement/
 transparency), and the real-data ``srm660c`` / ``nac`` (marked ``slow``).
-Multi-histogram (stacked ``run_multi_least_squares`` layout) and the
+Joint (stacked ``run_multi_least_squares`` layout) and the
 stage-boundary recompiles get their own tests below, the stacked layout in
-Rietveld and in Pawley mode (WP-2104: each histogram's intensity block rides
-after the table's columns).  Le Bail is single-histogram only.
+Rietveld and in Pawley mode (WP-2104: each pattern's intensity block rides
+after the table's columns).  Le Bail is single-pattern only.
 
 **Every compile declares its windows** (WP-2002), as ``test_backend_shim``'s
 do.  ``compile_model``'s default is the closing stage's ``CLOSING_WINDOW_TOL``,
@@ -104,7 +104,6 @@ from rietx.optimize.least_squares import (
     run_least_squares,
 )
 from rietx.params.vector import VAR_PREFIX, AffineTie, ParameterTable
-from rietx.refine import _pawley_seed_cycles
 from rietx.strategy.staged import Stage
 from tests.test_backend_shim import STATES
 from tests.test_schemas import make_lab6
@@ -130,8 +129,8 @@ KINK_PATHS = frozenset({"instrument.geometry.axial_sl",
 #: scale, within 2.4e-7.
 DEAD_COL_FRAC = 1e-6
 
-#: the multi-histogram reference's FD step, the v0.2 harness's rule (applied
-#: ±h, centrally); the single-histogram reference takes the package's own
+#: the joint reference's FD step, the v0.2 harness's rule (applied
+#: ±h, centrally); the single-pattern reference takes the package's own
 #: ``fd_step`` (WP-1936)
 FD_STEP = 1e-6
 
@@ -1092,6 +1091,68 @@ def _state_bodies():
     return model, table, {}
 
 
+def _state_bodies_zmatrix():
+    """A Z-matrix body (WP-1814): its internals are block inputs after the twists.
+
+    The new derivative path: each internal's column is the closed-form
+    Z-matrix tangent (``fragments.zmatrix_points``) carried through a torsion
+    and the pose, and the traced backends differentiate
+    ``ZMatrixMap.points_traced``.  #759's branched 8-atom fragment in WP-1803's
+    triclinic cell, every r, angle and dihedral free and moved off its anchor,
+    beside a torsion whose axis an internal moves, the rotation and the cell
+    free too.  A 180° dihedral sits on line 5 (its angle is open, so the
+    general formula holds there); no refusal is asked for here, only columns.
+    """
+    from rietx.crystallography.bodies import add_body
+    from rietx.schemas.common import Parameter
+    from rietx.schemas.pattern import PatternData
+    from rietx.schemas.structure import Atom, BodyTorsion, Cell, Phase, Structure
+    from tests.test_zmatrix_body import BRANCHED, zlines
+
+    P = Parameter
+    cell = Cell(a=P(value=7.21), b=P(value=8.13), c=P(value=9.47),
+                alpha=P(value=84.3), beta=P(value=97.6), gamma=P(value=104.2))
+    phase = Phase(name="zbody", space_group="P-1", cell=cell, atoms=[
+        Atom(label="Li", species="Li", x=P(value=0.71), y=P(value=0.12),
+             z=P(value=0.63))], scale=P(value=1e-2, min=0.0))
+    zm = zlines(BRANCHED, vary=True)
+    phase = add_body(phase, "zb", [z.atom for z in zm], [ln[0] for ln in BRANCHED],
+                     None, (0.31, 0.42, 0.27), orientation=(0.9, 0.1, 0.2, 0.3),
+                     biso=2.0, zmatrix=zm,
+                     torsions=[BodyTorsion(name="t0", axis=("C1", "C3"),
+                                           moves=["H6", "H7"], angle=12.0)])
+    structure = Structure(phases=[Phase.model_validate(phase.model_dump())])
+    _, ins, _ = _lab_state()
+    tt = np.arange(10.0, 30.0, 0.02)
+    rng = np.random.default_rng(5)
+    pattern = PatternData(two_theta=tt.tolist(),
+                          intensity=(50.0 + 10.0 * rng.random(len(tt))).tolist())
+    table = ParameterTable(structure, ins)
+    table.set_vary(["*"], False)
+    for glob in ("phases.0.rigid_bodies.0.origin.dof.*",
+                 "phases.0.rigid_bodies.0.rotation.*", "phases.0.cell.*",
+                 "phases.0.scale", "phases.0.rigid_bodies.0.torsions.*.twist",
+                 "phases.0.rigid_bodies.0.zmatrix.*"):
+        assert table.set_vary([glob], True), glob
+    theta = table.x0()
+    for k, v in enumerate((0.07, -0.04, 0.05)):
+        theta[table.free_paths.index(f"phases.0.rigid_bodies.0.rotation.{k}")] = v
+    theta[table.free_paths.index("phases.0.rigid_bodies.0.torsions.0.twist")] = 9.0
+    off = {"r": 0.03, "angle": 2.5, "dihedral": -4.0}
+    for path in table.free_paths:
+        if ".zmatrix." in path:
+            theta[table.free_paths.index(path)] += off[path.rsplit(".", 1)[1]]
+    table.commit(theta)
+    for k, v in enumerate((0.03, 0.02, -0.06)):
+        table.entries[table._paths[f"phases.0.rigid_bodies.0.rotation.{k}"]].value = v
+    table.entries[table._paths["phases.0.rigid_bodies.0.torsions.0.twist"]].value = 4.0
+    table.refresh_ties()
+    model = compile_model(structure, ins, pattern, mode="rietveld",
+                          moving_paths=set(table.moving_paths),
+                          window_area_tol=WINDOW_AREA_TOL)
+    return model, table, {}
+
+
 def _state_bodies_site():
     """A rigid body on a special position (WP-1807): k = 1 rotation DOF.
 
@@ -1332,7 +1393,7 @@ def _state_extinction_strong():
     lam = sim.line_wavelengths[0]
     _, _, x = sabine_extinction_and_dx(f2, lam, cell_volume(*cell),
                                        cp.reflections.two_theta(cell, lam),
-                                       values["phases.0.extinction"])
+                                       values["phases.0.extinction"], neutron=cp.sites.b_coh is not None)
     assert (x > 1.0).sum() >= 2 and (x[x < 1.0] > 0.5).any(), np.sort(x)[-6:]
 
     table = ParameterTable(structure, ins)
@@ -1398,7 +1459,10 @@ def _state_distortion_modes():
     amplitude column reaches O2's x and y through C, and numpy takes
     ``_site_df2`` for it (WP-2314 angle 4; the peak chain before).  The
     traced backends differentiate the same affine rows.
-    The cell, scale and Biso free beside it.
+    The statement's cell is derived (C3b), so the parent's edge and the held
+    tetragonal strain free beside it through the ``ParentCellBlock``, with the
+    scale and Biso.  The glob names the parent's cell: ``phases.0.cell.*``
+    reaches only the child's six, which the block writes.
     """
     from rietx.crystallography.representation.distortion import displacive_statement
     from rietx.schemas.structure import Atom, Cell, Phase, Structure
@@ -1428,7 +1492,8 @@ def _state_distortion_modes():
                           intensity=(50.0 + 10.0 * rng.random(len(tt))).tolist())
     table = ParameterTable(structure, ins)
     table.set_vary(["*"], False)
-    for glob in ("phases.0.distortion_modes.modes.*.amplitude", "phases.0.cell.*",
+    for glob in ("phases.0.distortion_modes.modes.*.amplitude",
+                 "phases.0.parent_cell.cell.*", "phases.0.parent_cell.strain.*",
                  "phases.0.scale", "phases.0.atoms.*.biso"):
         assert table.set_vary([glob], True), glob
     amp = table.free_paths.index("phases.0.distortion_modes.modes.0.amplitude")
@@ -1562,8 +1627,44 @@ def _state_pawley_merged():
     return model, table, {}
 
 
+def _state_pawley_mixed():
+    """WP-2321: a Pawley phase beside a Rietveld phase.  The block owns the
+    Pawley phase's columns alone (the Rietveld phase's slices are empty), the
+    Rietveld phase keeps its scale, displacement and cell columns, and the
+    structure-free phase's Le Bail seed partitions the data net of the
+    structural phase's curve."""
+    from rietx.schemas.structure import Atom, Cell, Phase
+    from tests.test_pawley import _overlapped_lab6
+
+    structure, instrument = _overlapped_lab6(w=8e-3)
+    instrument.source.dispersion = None
+    structure.phases[0].intensities = "pawley"
+    structure.phases.append(Phase(
+        name="Si", space_group="F d -3 m", cell=Cell.cubic(5.4311, vary=True),
+        atoms=[Atom(label="Si", species="Si", x=Parameter(value=0.125),
+                    y=Parameter(value=0.125), z=Parameter(value=0.125))],
+        scale=Parameter(value=6e-4, min=0.0)))
+    grid = np.arange(20.0, 90.0, 0.05)
+    pattern = PatternData(two_theta=grid.tolist(),
+                          intensity=(50.0 + 0.0 * grid).tolist())
+    table = ParameterTable(structure, instrument)
+    table.set_vary(["*"], False)
+    for path in ("phases.0.cell.a", "phases.1.cell.a", "phases.1.scale",
+                 "phases.1.atoms.0.biso", "instrument.profile.w",
+                 "instrument.background.c0"):
+        assert table.set_vary([path], True), path
+    model = compile_model(structure, instrument, pattern, mode="rietveld",
+                          moving_paths=set(table.moving_paths),
+                          window_area_tol=WINDOW_AREA_TOL)
+    assert model.pawley.phase_slices[1][0] == model.pawley.phase_slices[1][1]
+    model.lebail_update(table.decode(table.x0()), n_cycles=3)
+    model.build_pawley_restraint()
+    return model, table, {}
+
+
 CONFIGS = {"families": _state_families,
            "pawley_merged": _state_pawley_merged,
+           "pawley_mixed": _state_pawley_mixed,
            "peak_equations": _state_peak_equations,
            "peak_equations_wavelength": _state_peak_equations_wavelength,
            "distortion_modes": _state_distortion_modes,
@@ -1572,6 +1673,7 @@ CONFIGS = {"families": _state_families,
            "texture": _state_texture,
            "bodies": _state_bodies,
            "bodies_site": _state_bodies_site,
+           "bodies_zmatrix": _state_bodies_zmatrix,
            "parent_cell": _state_parent_cell,
            "bodies_site_fixed": _state_bodies_site_fixed,
            "families_voigt": _state_families_voigt,
@@ -1646,6 +1748,7 @@ CONFIG_PARAMS = [
     _config("site_scalars"),
     _config("site_cross_atom"),
     _config("bodies_site"),
+    _config("bodies_zmatrix"),
     # the state imports test_parent_cell's LaMnO₃ child, whose candidate search
     # is cached per process: sharing that module's group pays it once
     # (tests/CLAUDE.md § Shared fixtures)
@@ -1654,6 +1757,7 @@ CONFIG_PARAMS = [
     _config("toy_lebail"),
     _config("toy_pawley"),
     _config("pawley_merged"),
+    _config("pawley_mixed"),
     _config("toy_rich"),
     _config("toy_restraints"),
     _config("toy_capillary"),
@@ -2091,33 +2195,33 @@ def test_axial_columns_are_not_silently_fd_routed(config):
 
 
 # ----------------------------------------------------------------------
-# multi-histogram: the stacked layout
+# joint: the stacked layout
 # ----------------------------------------------------------------------
 #: the free set for the joint state — one shared structural column (the cubic
-#: cell) plus per-histogram scale, background, zero, width and **wavelength**.
+#: cell) plus per-pattern scale, background, zero, width and **wavelength**.
 #:
-#: The wavelength can only live here.  A single-histogram table refuses a free λ
+#: The wavelength can only live here.  A single-pattern table refuses a free λ
 #: by construction (exactly degenerate with the cell —
 #: ``params.vector.check_wavelength_freedom``), so the joint state is the only
 #: config in this file able to free one, and it has to: λ is a derivative path
 #: like any other and this file's rule is that its configs grow whenever one
-#: does.  Scoped to histogram 1, because freeing both copies is the degeneracy
+#: does.  Scoped to pattern 1, because freeing both copies is the degeneracy
 #: back again.
 MULTI_GLOBS = ["phases.*.scale", "instrument.background.*", "phases.*.cell.*",
                "instrument.zero_shift", "instrument.profile.w",
-               "hist.1.instrument.source.lines.0.wavelength"]
+               "pattern.1.instrument.source.lines.0.wavelength"]
 
 _MULTI_CACHE: dict[str, tuple] = {}
 
 #: the joint modes, each its own state: Pawley's free set is the Rietveld one
-#: less the scales it force-fixes, and its θ carries each histogram's
+#: less the scales it force-fixes, and its θ carries each pattern's
 #: intensity block after the table's columns (WP-2104)
 MULTI_MODES = ("rietveld", "pawley")
 
 
 def _multi_state(mode: str = "rietveld"):
     """Two LaB6 patterns of one crystal at two wavelengths (the WP-0308 state),
-    compiled per histogram and wired through a ``MultiParameterTable``:
+    compiled per pattern and wired through a ``MultiParameterTable``:
     ``(models, mtable, theta, labels)``."""
     key = f"state:{mode}"
     if key not in _MULTI_CACHE:
@@ -2143,10 +2247,8 @@ def _multi_state(mode: str = "rietveld"):
                                           data, mtable.tables, strict=True)]
         theta = mtable.x0()
         if mode == "pawley":
-            # the joint runner's seed (``multi._seed_joint_pawley``)
-            for m, t in zip(models, mtable.tables, strict=True):
-                m.lebail_update(t.decode(t.x0()),
-                                n_cycles=_pawley_seed_cycles(Stage("seed", [])))
+            # the joint runner's first stage (``joint._seed_joint_pawley``)
+            for m in models:
                 m.build_pawley_restraint()
             theta = np.concatenate([theta, *[m.pawley_x0() for m in models]])
         labels = list(mtable.free_paths) + _joint_aux_paths(models)
@@ -2168,7 +2270,7 @@ def test_multi_histogram_stacked_jacobian_matches_analytic(method, mode):
     """The same matrix over the stacked ``run_multi_least_squares`` layout.
 
     Rietveld and Pawley (WP-2104).  Le Bail is not a joint mode:
-    ``multi.py`` refuses it, its partition having no seam in the joint solve.
+    ``joint.py`` refuses it, its partition having no seam in the joint solve.
     """
     models, mtable, theta, labels = _multi_state(mode)
     J_ref = _multi_jacobian("numpy", mode)(theta)
@@ -2202,7 +2304,7 @@ def test_multi_histogram_stacked_jacobian_matches_analytic(method, mode):
 
 def test_multi_histogram_stacked_layout():
     """The layout the agreement above is measured on: one shared column fed by
-    *every* histogram's rows, per-histogram columns confined to their own."""
+    *every* pattern's rows, per-pattern columns confined to their own."""
     models, mtable, _theta, _labels = _multi_state()
     J = _multi_jacobian("numpy")(mtable.x0())
     n_data = [len(m.tt) for m in models]
@@ -2212,9 +2314,9 @@ def test_multi_histogram_stacked_layout():
     shared = paths.index("phases.0.cell.a")
     assert all(np.linalg.norm(J[b, shared]) > 0 for b in blocks), (
         "the shared cell column must receive contributions from every "
-        "histogram — that is what refines it better than one pattern can")
+        "pattern — that is what refines it better than one pattern can")
 
-    own = paths.index("hist.1.phases.0.scale")
+    own = paths.index("pattern.1.phases.0.scale")
     assert np.linalg.norm(J[blocks[0], own]) == 0.0
     assert np.linalg.norm(J[blocks[1], own]) > 0.0
 
@@ -2296,10 +2398,8 @@ def _stage_boundaries(data, structure, instrument, stages, *, mode="rietveld",
         fresh = compile_model(structure, instrument, data, mode=mode,
                               moving_paths=set(table.moving_paths),
                               window_area_tol=WINDOW_AREA_TOL)
-        carried = False
         if model is not None and mode in ("lebail", "pawley"):
             _carry_lebail(model, fresh)
-            carried = True
         if mode == "pawley":
             fresh.build_pawley_restraint()
 
@@ -2336,10 +2436,6 @@ def _stage_boundaries(data, structure, instrument, stages, *, mode="rietveld",
         if mode == "lebail":
             model.lebail_update(table.decode(table.x0()),
                                 n_cycles=stage.lebail_cycles, tol=stage.lebail_tol)
-        elif mode == "pawley" and not carried:
-            model.lebail_update(table.decode(table.x0()),
-                                n_cycles=_pawley_seed_cycles(stage))
-            model.build_pawley_restraint()
 
         before = _frozen_signature(model)
         outcome = run_least_squares(model, table, max_iter=stage.max_iter)

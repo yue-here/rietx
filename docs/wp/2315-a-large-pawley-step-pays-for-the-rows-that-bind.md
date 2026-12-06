@@ -1,9 +1,9 @@
 # WP-2315 — a large Pawley step pays for the rows that bind, not for every intensity
 
-Milestone: unscheduled · Status: 🔄 2026-11-30 — task 1, the cached |T|, Angle 9, the shared covariance eigensolve, the complete sparse factor, cancel inside the constrained step and Angle 3 done (a user's 41° Stephens Pawley fit 10-11× faster, 788-835 s to 75-80 s); Angles 0-2 superseded; whether the cone stays in the step is with the maintainer; the 3× target on the bench open
+Milestone: unscheduled · Status: 🔄 2026-12-04 — task 1, the cached |T|, Angle 9, the shared covariance eigensolve, the complete sparse factor, cancel inside the constrained step, Angle 3 and the flipped-sign guesses done (a user's 41° Stephens Pawley fit 788-835 s on 2026-11-30, 16.4-18.4 s now, with WP-2317's cone fixes); Angles 0-2 superseded; the 3× target on the bench open, since that case crosses no row
 Track: A large cell
 Depends on: 2317 soft (its `bigcell-pawley` case and rulings R0, R4 (settled 2026-11-28), R5)
-Priority: P2 2026-11-30 — the maintainer's large-cell track, ruled to proceed whatever the user's case shows; the constrained step now costs 35 s of the user's 75-80 s Stephens fit, and the cone question waits on the maintainer
+Priority: P2 2026-12-04 — the maintainer's large-cell track, ruled to proceed whatever the user's case shows; the constrained step now costs 2.7-3.3 s of the user's 16.4-18.4 s Stephens fit
 
 ## Goal
 
@@ -234,6 +234,17 @@ free swap under LM.
    cubic, tetragonal, trigonal and hexagonal phases. It cannot shrink probe 1,
    whose P2₁2₁2₁ metric forces no coincidence.
 
+### Inherited
+
+- **2026-11-30, from WP-2317 (the cone runner): the cone decision came back
+  to the maintainer.** The maintainer ruled option B (the cone off by
+  default, with an opt-in) behind a measurement gate. The gate stopped it:
+  with the cone rows removed, two of the suite's Stephens fits ended with Rwp
+  10 % and 87 % above the cone-held fit, and one stage ended
+  `exhausted_fp64` where the cone had converged. So option A stands for now
+  and nothing here changes. WP-2317's R9 and its handover entry of that date
+  carry the numbers, and a draft of option B is kept outside the tree.
+
 ## Non-goals
 
 - Which structure-free method is the default: WP-2062.
@@ -296,6 +307,12 @@ free swap under LM.
       their free block's complete factor, solves the rows in the 7 columns
       they reach, and re-checks the intensity active set by the projected CG;
       the dense route stays the fallback. The handover log has the numbers.*
+- [x] The shift test's undamped (λ = 0) constrained calls (the 5th session's
+      Next 2). *Done 2026-12-04 (6th session): the cost was the re-check's
+      walk, not a missing factor. A failed block pass now takes its flipped
+      signs as the next guess. On the user's 41° Stephens fit the
+      constrained step went from 7.0 s to 2.7-3.3 s and the fit from
+      20.6-21.0 s to 16.4-18.4 s, bit-identical.*
 - [ ] Put angles 5-7 to the maintainer only if 0-4 miss the target, with the
       measured remainder and each one's Rule 1 kind.
 - [ ] Tests: the FAP.XRA and NAC Pawley protocols within their recorded envelope;
@@ -340,6 +357,157 @@ free swap under LM.
   (variable projection, angle 7).
 
 ## Handover log
+
+### 2026-12-04 (6th session) — a failed block pass takes its flipped signs as the next guess (ghostshift runner; PR #2001)
+
+The shift test solves an undamped step at every iteration, and on a large
+Stephens Pawley fit that step crosses the strain cone. The 5th session's
+block route solved it, but each call then spent most of its time checking
+which intensities sit on their zero floor. It walked to the answer one
+face at a time, refactoring the intensity block at each face. The next
+guess is now read straight off the failed check: an intensity that went
+negative is held on its floor, and a held one that wants to rise is freed.
+On the user's 41° Stephens fit the constrained step went from 7.0 s to
+2.7-3.3 s and the fit from 20.6-21.0 s to 16.4-18.4 s. Every step and the
+fit's answer are bit-identical to main's.
+
+*The lead was not the cause.* The 5th session's *Next* 2 read the cost as
+shifted factorisations and proposed reusing the box step's factor. Traced on
+current main (macOS arm64, `[dev]`, compiled tier on), no factorisation was
+shifted. Each λ = 0 call ran 2-3 block passes, and every failed pass handed
+its re-check to `bccg.projected_cg` from the Cauchy point. That walk
+refactored the free intensity block (about 1 200 columns) at every face, 4-12
+times a re-check. One call took 6-29 sparse factorisations, most of its
+time. A warm start from the guess, with its factor handed in, cut one call
+from 26 to 11 factorisations and lengthened another from 6 to 11. Clipping
+the guess fixes the variables its face solution overshoots, and the CG then
+frees them again one face at a time. It was dropped.
+
+*Done.*
+- `lm._block_step`: where a pass fails by more than a rounding, the next
+  guess holds each free variable that left its box on the bound it crossed
+  and frees each held one whose gradient points inward. This is the
+  primal-dual active set strategy (Hintermüller, Ito & Kunisch 2002, SIAM J.
+  Optim. 13, 865-888), one factorisation a pass. The projected CG still
+  takes a failure within rounding (certifying as before) and any guess the
+  flips have tried already. Certification is unchanged: an exact read of
+  the signs, or the CG's same active set within `_POLISH_FEASIBLE` and
+  `_POLISH_STATIONARY`.
+- `lm._BLOCK_PASSES` 4 → 16, with its audit row rewritten. A pass costs one
+  sparse factorisation (0.05-0.08 s at 1 655 columns), the dense fallback
+  3.7-4.6 s, so the cap is a cost bound. At 4, 8 of the 12 captured calls
+  would fall back; the one timed that way took 26 s on a loaded machine.
+- Test `test_a_failed_guess_is_followed_by_its_flipped_signs` (6 cases):
+  several passes, no projected CG, the dense step's active set and step to
+  1e-9. It fails on main, where every failed pass calls the CG.
+
+*Measured* (macOS arm64, `[dev]`, compiled tier on; "main" is an archive of
+`origin/main` at c3a95a054 run from this venv; timed runs interleaved under
+the shift's suite lock).
+
+| the user's fit 2 (Stephens) | main | branch |
+|---|---|---|
+| 5-41°, fit (3 runs each) | 20.6-21.0 s | 16.4-18.4 s |
+| widths stage, 13 it both | 13.2-13.3 s | 8.8-10.9 s |
+| constrained step, 24 calls | 7.03-7.07 s | 2.68-3.32 s |
+| of which the 13 at λ = 0 | 4.88-4.90 s | 1.71-2.10 s |
+| 5-30°, fit (2 runs each) | 3.52 s | 2.91 s |
+| constrained step, 30 calls | 1.23 s | 0.60-0.61 s |
+
+- Every run's Rwp, χ² and refined parameters are bit-identical to main's,
+  at both ranges. On 12 captured calls (8 at λ = 0) the block step is
+  bit-identical to main's, and both agree with the dense route to
+  7e-15-1.8e-10 of the step.
+- Passes per call, uncapped, over the 54 constrained calls of both fits:
+  2-7, none unsettled. Re-run at the cap of 16, the same calls took 2-7
+  passes, no CG re-check and no dense route. Main's calls took 2-3 passes,
+  each failed one with a CG walk.
+- Probe 1 (WP-2317's invented structure) now crosses the Γ_L rows 6 times
+  at 90° and 120°, against 28 and 31 before WP-2317's cone work. Its
+  constrained step took 0.26 → 0.14 s at 90° and 0.90 → 0.43 s at 120°.
+  The Rwp agrees to the six digits printed and the iterations per stage
+  are the same. FAP.XRA's `index_pattern` validations cross nothing.
+- What is left: the widths stage is 8.8-10.9 s of the fit, the constrained
+  step 2.7-3.3 s of it. WP-2317's cone work had already taken this fit from
+  75-80 s to about 21 s, and the stage from 117 iterations to 13.
+- On the synthetic nearly coincident pairs at λ = 0 of the test file, the
+  flips oscillate, so three of the four pair cases spend up to 16 passes and
+  then take the dense route. Main took the dense route there after two
+  passes. The extra cost is up to 16 factorisations a call, on a case no
+  real fit has produced.
+
+*Tests* (worktree `.venv`, `[dev]`, macOS arm64).
+- Fast selection (`-m "not slow"`), on the branch before the review's
+  fixes: 16 666 passed, 480 skipped, 31 xfailed, 0 failed. The one added
+  test (6 cases) took 0.16 s in that run's junit. The review then added
+  `test_a_guess_the_recheck_returns_to_is_not_solved_again` (2 cases).
+- Full suite on main (at 2919f942c) merged into the branch: 17 663 passed,
+  491 skipped, 49 xfailed, 1 xpassed, 0 failed. No golden or acceptance
+  test was edited, so no pinned number moved.
+- `tests.reader_output`: unchanged against the merge-base (exit 0).
+- CI's lint steps run locally on the merged tree: ruff, the tutorial
+  format check, Vale (0 errors; its 299 warnings are on lines this branch
+  did not touch), skill caps, skill surface, audit delta, code references
+  and rulebook limits all exit 0.
+
+*Review.* `/code-review high --fix` found six things and fixed four.
+- A guess the projected CG returned to was solved again, and the passes then
+  cycled to the cap. A repeated guess now raises at once, and the dense
+  route takes the step. On two synthetic λ = 0 pair cases the probe found
+  one repeated pass each before the fix. A test covers both.
+- The `_block_step` docstring now lists that raise. `_BLOCK_PASSES` carries
+  its *Chosen* tag. A test spy was renamed.
+- Declined: the oscillation cost on synthetic pairs (recorded above), and
+  the entry's placeholders (filled here).
+
+*Generality* (the `generality-review` judge, on the branch before the
+fixes below; summarised).
+- `lm._BLOCK_PASSES`, tier 1: **holds**. Every outcome is a certified step
+  or the dense route's, so the cap moves only cost. The row said "a pass is
+  one sparse factorisation", which holds only for a flipped pass, since a
+  pass handed to the CG walks 4-12 more. One family measured. *Fixed:* the
+  row and the code comment now name both costs.
+- The flipped-sign next guess and its fallback chain: **holds**.
+  Certification is unchanged. Hintermüller, Ito & Kunisch's convergence
+  result covers M-matrices, and a Pawley block with overlapping peaks has
+  positive off-diagonal entries, so the theory guarantees nothing here. The
+  synthetic cycling is that gap, and it costs time only.
+- `_POLISH_FEASIBLE`, `_POLISH_STATIONARY`, tier 3: **weak**. Their rows
+  missed the new routing use. *Fixed:* each row now names it, and that no
+  failure on the 54 measured calls fell inside the window.
+- Record field: nothing records the route or the passes (all three items).
+  As in the 5th session, no answer depends on it, so none was added.
+
+*Not generalised.*
+- The box-only step (`_solve_step`'s projected CG) keeps its Cauchy start
+  and its refactoring walk. It is the same walk on a different problem, but
+  changing it moves every large Pawley fit's arithmetic, and no fit measured
+  here was slow in it.
+- An oscillating flip sequence is not detected before the cap, only an
+  exact repeat. No real call oscillated.
+- The `### Inherited` note (the cone stays) is still true and was kept.
+
+*Settled by Claude* (for blind review):
+- Solve the λ = 0 cost in the re-check rather than by reusing the box
+  step's factor, which the 5th session's *Next* proposed. Grounds: the
+  trace above; no factorisation was shifted, and the box step's factor is
+  over a different free set. Alternative: the proposed reuse.
+- Verify it under R0 as the same problem solved another way. Grounds:
+  certification is unchanged, and steps and fits came out bit-identical.
+  Alternative: judge it as a change of method.
+- `_BLOCK_PASSES = 16`, tier 1. Grounds: the measured 2-7 passes, and a
+  cost bound (16 passes cost about a quarter of one dense fallback).
+  Alternative: 8, nearer the measured maximum.
+- Keep the projected CG for rounding failures and repeated guesses.
+  Grounds: certification by the CG's agreement within rounding is the
+  reviewed rule, and a repeat is where the flips cannot progress.
+  Alternative: certify rounding failures on the tolerances alone.
+
+*Next.*
+1. The 3× target on `bigcell-pawley-120` is still untouched: that case
+   crosses no row, so its cost is the box step and the Jacobian.
+2. NAC's 2224-reflection candidate on the complete factor, once a candidate
+   cache exists (the 5th session's *Next* 4).
 
 ### 2026-11-30 (5th session) — the constrained step solves the rows in the columns they reach (ghostshift runner; PR #1903)
 

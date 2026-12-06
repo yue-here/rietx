@@ -182,6 +182,42 @@ def _merge_stored_twins(pending: Sequence[Any]) -> list[Diagnostic]:
     return out
 
 
+def _stored_atom_references(pending: Sequence[Any]) -> list[Diagnostic]:
+    """Say where a stored structure names its atoms as construction now refuses.
+
+    Construction refuses a repeated atom label within a phase and a restraint
+    naming an atom the phase lacks (WP-2140).  A history written before either
+    rule may hold one, and an old file always opens, so its reader skips both
+    checks (:data:`~rietx.schemas.common.STORED_DOCUMENT`) and this says so,
+    once per finding, as ``HISTORY_ATOM_REFERENCES_KEPT``.  Nothing is
+    repaired and no number moves: a fit of such a node does what it did before
+    this release, and the next edit refuses until the structure is put right.
+    ``info``, since the finding guards no result number.
+    """
+    found: dict[str, list[str]] = {}
+    for item in pending:
+        if not isinstance(item, HistoryNode):
+            continue
+        try:
+            item.state.structure._check_atom_references()
+        except ValueError as exc:
+            found.setdefault(str(exc), []).append(item.id)
+    out: list[Diagnostic] = []
+    for message, nodes in found.items():
+        held = (f"node {nodes[0]}" if len(nodes) == 1 else
+                f"{len(nodes)} nodes, {nodes[0]} to {nodes[-1]}")
+        out.append(Diagnostic(
+            level="info", code="HISTORY_ATOM_REFERENCES_KEPT",
+            message=(f"this history's structure in {held} breaks a rule a new "
+                     f"structure is held to, and is read as stored: {message}."),
+            suggestion=("To edit this structure, first give each atom of a "
+                        "phase its own label and point each restraint at an "
+                        "atom the phase has, then apply it with "
+                        "Refinement.edit, which refuses until then."),
+            value=float(len(nodes))))
+    return out
+
+
 def _earlier_tree_skipped(path: str | Path, n_trees: int, loaded_from: int,
                           header: TreeHeader, first: int, last: int,
                           n: int) -> Diagnostic:
@@ -228,7 +264,7 @@ class RefinementTree:
             refuse_existing_log(path)
         created = _utcnow()
         # The pattern's abscissa **as measured** — ``x()`` rather than
-        # ``two_theta``, which is ``None`` on a time-of-flight histogram.  The
+        # ``two_theta``, which is ``None`` on a time-of-flight pattern.  The
         # fingerprint is a hash of the bytes and the count is a channel count,
         # so neither is a statement about the quantity: what a tree pins is
         # *this data*, and it pins it the same way on either axis.
@@ -333,6 +369,7 @@ class RefinementTree:
         notes.extend(restore_declared_ranges(found, "this history"))
         notes.extend(_tie_stored_cells(pending))
         notes.extend(_merge_stored_twins(pending))
+        notes.extend(_stored_atom_references(pending))
         if diagnostics is not None:
             diagnostics.extend(notes)
 
