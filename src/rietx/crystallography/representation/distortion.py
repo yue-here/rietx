@@ -384,29 +384,51 @@ def _k_text(k) -> tuple[str, str, str]:
 # the metric and the normalisation
 # --------------------------------------------------------------------------
 
+def _stated_parent_metric(parent, *, takes_reference: bool) -> np.ndarray:
+    """The parent's stated cell as its own table reads it, as a metric.
+
+    Ties imposed within ``SYMMETRY_LENGTH_RTOL`` and refused beyond
+    (``_tied_cell``), and the metric checked invariant under the parent group
+    to 1e-9 (relative), the one bound a parent stated by an operator list
+    meets, since it has no symbol to take ties from.  The ``"parent"``
+    reference and ``distortion_candidates`` read the parent's cell here, and
+    ``_from_candidate`` checks a candidate against the same ``_tied_cell``, so
+    the package has one reading of it.
+    ``takes_reference`` says whether the caller has a ``reference=`` argument:
+    when it has, the refusal also names ``reference='average'``;
+    :func:`~rietx.crystallography.magnetic.isotropy.distortion_candidates` has
+    none, so its refusal names only the edit to the cell (#2024, item 2).
+    """
+    rot, _ = _operations(_group(parent))
+    if takes_reference:
+        why = "the parent's stated cell is the unstrained reference"
+        average = ("reference='average' to take the parent-symmetric part of the child's cell")
+    else:
+        why = ("distortion_candidates builds each child's cell and its mode basis from the "
+               "parent's stated cell")
+    try:
+        metric = _cell_metric(_tied_cell(parent, "parent.cell"))
+    except ValueError as exc:
+        fix = f", or pass {average}" if takes_reference else ""
+        raise ValueError(f"REFERENCE_CELL_NOT_PARENT_SYMMETRIC: {exc}; {why}, so state it in "
+                         f"its group's setting{fix}") from exc
+    drift = max(float(np.max(np.abs(r.T @ metric @ r - metric))) for r in rot)
+    if drift > 1e-9 * float(np.max(np.abs(metric))):
+        head = ("REFERENCE_CELL_NOT_PARENT_SYMMETRIC: the parent phase's cell is not invariant "
+                f"under its own group (R^T G R - G up to {drift:.3g} A^2)")
+        if takes_reference:
+            raise ValueError(f"{head}, so it cannot be the unstrained reference; pass {average}")
+        raise ValueError(f"{head}, and {why}, so state a cell its operations leave unchanged "
+                         "(to 1e-9, relative)")
+    return metric
+
+
 def _parent_metric(parent, child, big, reference: str) -> np.ndarray:
     if reference not in REFERENCES:
         raise ValueError(f"reference must be one of {REFERENCES}, got {reference!r}")
-    rot, _ = _operations(_group(parent))
     if reference == "parent":
-        # the parent's cell as its own table reads it: ties imposed within
-        # SYMMETRY_LENGTH_RTOL, refused beyond (the table's own reading)
-        try:
-            metric = _cell_metric(_tied_cell(parent, "parent.cell"))
-        except ValueError as exc:
-            raise ValueError(
-                f"REFERENCE_CELL_NOT_PARENT_SYMMETRIC: {exc}; the parent's stated cell is the "
-                "unstrained reference, so state it in its group's setting, or pass "
-                "reference='average' to take the parent-symmetric part of the child's cell"
-            ) from exc
-        drift = max(float(np.max(np.abs(r.T @ metric @ r - metric))) for r in rot)
-        if drift > 1e-9 * float(np.max(np.abs(metric))):
-            raise ValueError(
-                "REFERENCE_CELL_NOT_PARENT_SYMMETRIC: the parent phase's cell is not invariant "
-                f"under its own group (R^T G R - G up to {drift:.3g} A^2), so it cannot be the "
-                "unstrained reference; pass reference='average' to take the parent-symmetric "
-                "part of the child's cell")
-        return metric
+        return _stated_parent_metric(parent, takes_reference=True)
+    rot, _ = _operations(_group(parent))
     inv = np.linalg.inv(big)
     child_in_parent = inv.T @ _cell_metric(child.cell) @ inv
     return sum(r.T @ child_in_parent @ r for r in rot) / len(rot)
@@ -675,13 +697,18 @@ def distortion_basis(parent, child, transform, *, reference: str = "parent") -> 
     return _distortion_basis(parent, child, transform, reference)[0]
 
 
-def _distortion_basis(parent, child, transform, reference: str
+def _distortion_basis(parent, child, transform, reference: str, *, metric=None
                       ) -> tuple[ModeBasis, _Reference]:
-    """:func:`distortion_basis`, with the reference structure it was built on."""
+    """:func:`distortion_basis`, with the reference structure it was built on.
+
+    ``metric`` is the parent's metric when the caller has already read it
+    (``distortion_candidates`` reads the parent's cell once and builds the
+    child's cell at the same metric); ``None`` reads it here, by ``reference``.
+    """
     big, small = _transform(transform)
     inv = np.linalg.inv(big)
     group = _group(parent)
-    g_parent = _parent_metric(parent, child, big, reference)
+    g_parent = _parent_metric(parent, child, big, reference) if metric is None else metric
     g_ref = big.T @ g_parent @ big
     ref = _reference(parent, big, small)
     n_atoms = len(ref.species)

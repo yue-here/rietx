@@ -36,9 +36,12 @@ from __future__ import annotations
 
 import dataclasses
 import functools
+import inspect
 import math
+import re
 from fractions import Fraction
 
+import gemmi
 import numpy as np
 import pytest
 from pydantic import ValidationError
@@ -282,7 +285,10 @@ def test_a_parent_whose_cell_moved_since_the_candidate_was_built_is_refused():
     (the same sites, species and fractional positions) but is not the parent
     the candidate was built on; the statement used to return the old parent's
     edge.  Positive arm: the unmoved parent states, and a shift of the order of
-    round-off (1e-9) is not a move.
+    round-off (1e-9) is not a move.  The refusal's fix works: rerun on the moved
+    parent, the candidate states (#2024 item 2: a parent ``distortion_candidates``
+    accepts builds its children at the cell the statement reads, so this refusal
+    is reached only by a parent whose cell moved after the call).
     """
     parent, cand, _, _ = _natao3_route()
     D.displacive_statement(parent, candidate=cand)
@@ -291,6 +297,10 @@ def test_a_parent_whose_cell_moved_since_the_candidate_was_built_is_refused():
     moved = natao3_parent(parent.cell.a.value * 1.01)
     with pytest.raises(ValueError, match=r"another parent cell.*rerun distortion_candidates"):
         D.displacive_statement(moved, candidate=cand)
+    # the message's fix works: rerun on the moved parent, its candidate states
+    (rerun,) = [c for c in I.distortion_candidates(moved, K_M, sites=list(cand.sites))
+                if c.label == cand.label]
+    D.displacive_statement(moved, candidate=rerun)
 
 
 def test_a_tied_edge_is_refused_as_the_parameter_table_refuses_it():
@@ -325,14 +335,92 @@ def test_a_tied_edge_is_refused_as_the_parameter_table_refuses_it():
                 D.displacive_statement(natao3_parent(), child, NATAO3_T)
 
     parent, cand, _, _ = _natao3_route()
-    for rel, refused in ((1e-9, False), (1e-3, True)):
+    exact = D.displacive_statement(parent, candidate=cand).phase
+    for rel, refused in ((1e-9, False), (5e-6, False), (1e-3, True)):
         skewed = parent.model_copy(update={"cell": parent.cell.model_copy(update={
             "b": parent.cell.b.model_copy(update={"value": parent.cell.a.value * (1.0 + rel)})})})
         if refused:
             with pytest.raises(ValueError, match="ties parent.cell.b to a"):
                 D.displacive_statement(skewed, candidate=cand)
+            with pytest.raises(ValueError, match="ties parent.cell.b to a"):
+                I.distortion_candidates(skewed, K_M, sites=list(cand.sites))
         else:
+            # the parent skewed after the candidate was built, and before (#2024
+            # item 2: built on the skewed parent, the 5e-6 one did not state)
             D.displacive_statement(skewed, candidate=cand)
+            (again,) = [c for c in I.distortion_candidates(skewed, K_M, sites=list(cand.sites))
+                        if c.label == cand.label]
+            got = D.displacive_statement(skewed, candidate=again).phase
+            assert got.model_dump() == exact.model_dump(), rel
+
+
+def test_distortion_candidates_reads_the_parent_cell_as_its_table_reads_it():
+    """#2024, round 1, item 2: one reading of the parent's cell, from candidate to statement.
+
+    A cubic 3.9475 Å parent at R (Yue's case), c stored off a by 0, 5e-6, 5e-5
+    and 1e-3.  Inside ``SYMMETRY_LENGTH_RTOL`` (1e-5) the parent's table imposes
+    c = a, and so does ``distortion_candidates``: all 22 candidates state through
+    ``candidate=``, each record equal to the exact parent's.  Before, the child's
+    cell was built at the point-group average of the raw cell and the basis at the
+    tied cell, 3.3e-6 apart at 5e-6, so 0 of 22 stated, each refused with "rerun
+    distortion_candidates on this parent", which returned the same candidates.
+    Past the tolerance the call is refused before any work, with the table's own
+    fix and no argument the call lacks (it named ``reference='average'``, which
+    ``distortion_candidates`` does not take).
+    """
+    from rietx.crystallography.symmetry import SYMMETRY_LENGTH_RTOL
+
+    exact = perovskite(3.9475)
+    expected = I.distortion_candidates(exact, K_R)
+    assert len(expected) == 22 and all(c.refusal is None for c in expected)
+    records = [D.displacive_statement(exact, candidate=c).phase.model_dump() for c in expected]
+    takes = set(inspect.signature(I.distortion_candidates).parameters)
+    for rel in (0.0, 5e-6, 5e-5, 1e-3):
+        parent = perovskite(3.9475)
+        parent.cell.c.value = 3.9475 * (1.0 + rel)
+        if rel <= SYMMETRY_LENGTH_RTOL:
+            got = I.distortion_candidates(parent, K_R)
+            assert [c.label for c in got] == [c.label for c in expected], rel
+            for c, record in zip(got, records, strict=True):
+                stated = D.displacive_statement(parent, candidate=c).phase.model_dump()
+                assert stated == record, (rel, c.label)
+            continue
+        with pytest.raises(ValueError) as info:
+            I.distortion_candidates(parent, K_R)
+        message = str(info.value)
+        assert message.startswith("REFERENCE_CELL_NOT_PARENT_SYMMETRIC: "), message
+        assert "ties parent.cell.c to a" in message and "Set c to 3.9475" in message, message
+        assert "reference" not in message, message
+        assert set(re.findall(r"\b(\w+)=", message)) <= takes, message
+
+
+def test_an_operator_list_parent_is_refused_without_naming_reference():
+    """#2024 item 2, the second raise site: a parent stated by an operator list.
+
+    It has no symbol to take ties from, so its cell is checked invariant under its
+    operations, to 1e-9 (relative; the bound is unchanged here).  Past it
+    ``distortion_candidates`` is refused with its own message, which names no
+    ``reference=``; the routes that take ``reference=`` still offer
+    ``reference='average'``.  Positive arm: the exact parent enumerates and its
+    candidates state.
+    """
+    ops = [op.triplet() for op in gemmi.SpaceGroup("P m -3 m").operations()]
+    exact = perovskite(3.9475).model_copy(update={"symmetry_operations": ops})
+    cands = I.distortion_candidates(exact, K_R, sites=["O"])
+    assert cands and all(c.refusal is None for c in cands)
+    for c in cands:
+        D.displacive_statement(exact, candidate=c)
+    for rel in (5e-9, 5e-6):
+        parent = perovskite(3.9475).model_copy(update={"symmetry_operations": ops})
+        parent.cell.c.value = 3.9475 * (1.0 + rel)
+        with pytest.raises(ValueError) as info:
+            I.distortion_candidates(parent, K_R, sites=["O"])
+        message = str(info.value)
+        assert message.startswith("REFERENCE_CELL_NOT_PARENT_SYMMETRIC: the parent phase's "
+                                  "cell is not invariant under its own group"), message
+        assert "reference" not in message and "leave unchanged" in message, message
+        with pytest.raises(ValueError, match=r"pass reference='average'"):
+            D.distortion_basis(parent, cands[0].child, cands[0].transform)
 
 
 def test_a_symmetry_fixed_angle_is_refused_as_the_parameter_table_refuses_it():

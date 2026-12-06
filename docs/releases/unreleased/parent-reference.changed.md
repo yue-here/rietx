@@ -7,4 +7,5 @@
   A fit still refines the amplitudes in the record's fixed `reference_cell` and never re-decomposes them against the refined cell.
   The parent's cell is read with its group's ties imposed, as its parameter table reads it, so a tied edge more than 1e-5 (relative) from its source is refused (`REFERENCE_CELL_NOT_PARENT_SYMMETRIC`).
   `displacive_statement(parent, candidate=...)` now accepts either reference, since a candidate's child sits at its parent's metric.
+  `distortion_candidates` reads the stated parent cell the same way: ties within that tolerance are imposed, and a cell beyond it is refused before any candidate is built, with a message naming the edit to the cell. Its candidates on a parent stored a little off its ties (inside 1e-5) now state through `candidate=`; before, none did.
   This corrects the 1.10.0 note's "the parent's unstrained metric": under the 1.10.0 default it was the parent-symmetric part of the child's metric.
