@@ -2554,7 +2554,7 @@ def _fitted_scale_theta(theta: np.ndarray, jac, resid: np.ndarray,
     sub = np.asarray(dense, dtype=np.float64)[:, idx]
     norms = np.linalg.norm(sub, axis=0)
     norms[norms == 0.0] = 1.0
-    step, *_ = np.linalg.lstsq(sub / norms, -np.asarray(resid, dtype=np.float64),
+    step, *_ = lapack.lstsq(sub / norms, -np.asarray(resid, dtype=np.float64),
                                rcond=None)
     out = np.array(theta, dtype=np.float64)
     out[idx] += step / norms

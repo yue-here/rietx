@@ -3151,7 +3151,14 @@ ROWS: tuple[Row, ...] = (
                   "seed-107 blank frame the screen alone released the shared cell at "
                   "3.25 sigma (marginal 2.61) and reported it 4.1517 +/- 0.0168 A with no "
                   "finding, and aligned it is held from the cell stage on, every stage's "
-                  "evaluation count the single fit's"),
+                  "evaluation count the single fit's; WP-2320: a scale no stage refines "
+                  "(profile_only, or a user hold) is read at its one-step least-squares "
+                  "value over the same marginal esd, both runners, released and "
+                  "collapsed reading the same statistic: at the stored scale a flat "
+                  "pattern's corundum read 3.0e7 sigma and refined its cell, and a real "
+                  "LaB6 stored 10x low read 1.4-2.5 sigma and was held, against under "
+                  "1e-7 and 14-19 sigma read at the data's scale; a tied or locked "
+                  "scale, which set_vary declines, keeps the stored reading"),
         grounds=("No competent refiner lets a phase the data cannot see refine its cell, nor "
                  "lets a frame of pure noise refine the instrument terms that reach the "
                  "pattern only through phase peaks (zero shift, displacement, U..Y, the axial "
