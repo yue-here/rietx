@@ -1,9 +1,8 @@
 # WP-1539 — the declared optics reach every caller and every reader
 
-Milestone: unscheduled · Status: 🔄 2026-10-03 — two of the three gaps closed; brml and rasx wait for a fixture with an optic in the beam
+Milestone: unscheduled · Status: ✅ 2026-12-06 — `auto_background(source=)` and the wizard's optics mapping shipped; brml and rasx optics fenced until a file with an optic in the beam is in hand
 Track: What fires, and what stays silent
 Depends on: — (1445 shipped the field)
-Priority: P4 2026-10-03 — was P3: what remains cannot start until a brml or rasx file with a diffracted-beam monochromator or a filter is in hand
 
 ## Goal
 
@@ -41,6 +40,12 @@ screen work closed with 1445. Checked against the index on 2026-10-03.
 - A `kbeta_filter=` preset argument. WP-1445 dropped it on purpose: it would cost the wizard a
   field and a rebuilt dist for a value that changes nothing.
 - Making a filter or a mirror skip a search. The injection ladder says it would hide real findings.
+- brml and rasx readers recording optics, fenced 2026-12-06 (task 3). Every vendored file
+  has no optic in the beam, so a reader written now could only guess at the values the
+  category takes. It reopens when a `.brml` with a diffracted-beam monochromator or a filter
+  mounted, or a `.rasx` whose `DetectorMonochromator SelectedUnit` is not `"None"`, is in
+  hand with a licence to vendor it. The reopening is a new WP, built from task 3's note.
+  `tests/data/README.md` names the trigger under each format's fixtures.
 
 ## Tasks
 
@@ -50,7 +55,7 @@ screen work closed with 1445. Checked against the index on 2026-10-03.
       public name, and none could be cut for this one (`tests/skill_caps.py`).*
 - [x] The wizard maps `beam_optics` to `Source.kbeta`, after deciding incident versus
       diffracted monochromator. State what a file with neither says.
-- [ ] brml and rasx record optics, when a fixture carrying them is in hand.
+- [ ] *(Fenced 2026-12-06; Non-goals.)* brml and rasx record optics, when a fixture carrying them is in hand.
       **Checked 2026-10-03, left open:** the three fixtures hold no positive case.
       Both rasx files say `DetectorMonochromator SelectedUnit="None"` (so a
       diffracted-beam monochromator is a named category there, and `"None"` is
@@ -77,6 +82,28 @@ screen work closed with 1445. Checked against the index on 2026-10-03.
 WP-1445's handover log, 2026-10-03; WP-1442's injection ladder.
 
 ## Handover log
+
+- **2026-12-06** — closed (ghostshift close-only runner, PR #XXXX). Two of the three gaps
+  shipped on 2026-10-03 (PR #691), and the third cannot start without data. The brml and rasx
+  readers would record the beam optics, but no file in reach has an optic in the beam, so a
+  reader written now could not be checked against anything. That task is now fenced, with
+  its reopening condition in Non-goals and beside each format's fixtures in
+  `tests/data/README.md`, where a person adding a file reads.
+  - *Checked against the tree at a3caf756b.* The fixtures are still the three of 2026-10-03
+    (`bruker_absorber.brml`, `rigaku_powder.rasx`, `rigaku_zno_counts.rasx`). Neither reader
+    has learnt optics since; their commits since then are zip refusals and unit votes. No
+    `.brml` or `.rasx` is under `~/rietx-local-data` or rietx-bench's data.
+  - *Settled by Claude:* a fence over a new WP. The task waits on data nobody has asked
+    for, so a ⬜ WP would sit unstartable, and a fence that names its trigger where the
+    data arrives reaches the person who can act on it. The alternative was a P4 WP, as
+    WP-2339 is for WP-1931's remainder, whose blocker is a method a session can work on.
+  - The `api.md` ceiling question in the 2nd session's Next (a raise against a technique
+    split) was answered by WP-1920, which split the index by task shape on 2026-10-11
+    (`tests/skill_caps.py` records it).
+  - Left unfiled: carrying `kbeta` through `suggest_instrument` (that Next's item 2). It was
+    conditional on the extra parse at project creation showing on a large file, and nothing
+    has measured that.
+  - Next: none here.
 
 ### 2026-10-03 (2nd session) — the wizard and auto_background reach Source.kbeta
 
