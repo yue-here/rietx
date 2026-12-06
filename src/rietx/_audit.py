@@ -1843,6 +1843,31 @@ ROWS: tuple[Row, ...] = (
         responds=("raise lebail_cycles on the stage until StageResult.lebail_settled reads True, "
                   "and read the intensities and widths as unsettled until then"),
         scope=("all",)),
+    Row("LOW_ANGLE_ASYMMETRY_UNCALIBRATED", "code", tier=3, ambiguity=3,
+        evidence=("geometry and arithmetic, reported only (WP-2056): fires exactly when a "
+                  "magnetic-only line the data sees (MAGNETIC_WIDTH_PURITY's cut, seen at "
+                  "MIN_COEF_SIGNIFICANCE) lies below the lowest seen nuclear-only line; "
+                  "quotes each such line's position shift by linear least squares on its "
+                  "own position derivative and profile with the counting-noise esd, and a one-term "
+                  "cot 2theta shape through them; no threshold on any number. Ba2FeSbSe5 "
+                  "G4.1 1.5 K: -51.3(2.2) mdeg at 9.38 deg, the nuclear line at 21.67 deg "
+                  "-5.1(2.1); LaMnO3 BT-1 50 K: +19.6(1.8) mdeg at 11.53 deg. The tier "
+                  "covers the reported numbers; the firing rests on four constants "
+                  "unaudited on main (MAGNETIC_WIDTH_PURITY, MIN_COEF_SIGNIFICANCE, "
+                  "VALIDITY_RADIUS_FWHM, MAGNETIC_WIDTH_TAIL_FWHM), so the row follows "
+                  "their pending tier. One level in every state it fires in; where names "
+                  "the moment of each site of the phases whose lines are listed, so "
+                  "level_under reads warning under the magnetic purpose (ruled on #1493)"),
+        grounds=("Rule 1's third kind: a number with its meaning. The same geometry needs "
+                 "opposite treatment on the two measured samples (issue #1090), so the "
+                 "finding decides nothing. Rare feature, two families; re-tiered with "
+                 "MAGNETIC_WIDTH_PURITY, MIN_COEF_SIGNIFICANCE, VALIDITY_RADIUS_FWHM and "
+                 "MAGNETIC_WIDTH_TAIL_FWHM, on which the firing rests (Yue's review of "
+                 "#1493, round 3, item 5). Ruled by Mike on PR #1493 under #1075."),
+        approved="2026-12-04", response="warning",
+        responds=("before quoting the moment, compare the lowest line's drawn and observed "
+                  "FWHM, eta and position under the asymmetry used; where they disagree, "
+                  "quote the listed shift as a systematic on the moment")),
     Row("LOW_ANGLE_UNMODELLED", "code"),
     Row("MAGNETIC_ION_ASSUMED", "code", tier=1, ambiguity=3,
         evidence=("arithmetic: fires exactly when the substitution was made (info); the "
@@ -2492,8 +2517,10 @@ ROWS: tuple[Row, ...] = (
                   "zero against each. Verified exactly, not sampled: over all 546 bonds, angles and "
                   "torsions of a generic seven-atom body with a chained torsion, the rule "
                   "reports the 45 that stay put when every torsion twists and the pose and "
-                  "cell move, and no other (tests/test_restraint_body_refusal.py). Read off the declaration, never "
-                  "vary, so a held torsion keeps its restraint. Only the two axis atoms count "
+                  "cell move, and no other (tests/test_restraint_body_warning.py). Read off the declaration, never "
+                  "vary, so a held torsion keeps its restraint. A body with a Z-matrix is not "
+                  "checked: its lines' lengths, angles and dihedrals are declared parameters "
+                  "that can change the quantity (design review M20). Only the two axis atoms count "
                   "as on the axis, so an error lands on accepting. Action: a warning "
                   "that keeps the row, because a competent refiner who would act otherwise "
                   "can be named (the WP-1814 design review, 2026-11-09): one keeping a "
@@ -3582,6 +3609,12 @@ ROWS: tuple[Row, ...] = (
                   "(sequential._angle_paths, #604). Moved from OTHER_RECORD_FIELDS, settled "
                   "by Claude 2026-11-21 on the generality judge's 2026-11-03 finding "
                   "(docs/milestones/generality.md § Decisions)")),
+    Row("rietx.schemas.sequential.SeriesResult.dihedral_paths", "action", tier=1,
+        ambiguity=1,
+        evidence=("arithmetic: a Z-matrix dihedral is compared across patterns modulo "
+                  "360 degrees (sequential._dihedral_paths, WP-1814); the sibling of "
+                  "angle_paths, ruled into ROWS 2026-11-21 (docs/milestones/generality.md "
+                  "§ Decisions)")),
     Row("rietx.schemas.sequential.SeriesResult.steps", "action", tier=1, ambiguity=3,
         evidence=("arithmetic: every refined path's step between consecutive accepted "
                   "patterns over the later fit's esd, largest first and no threshold "
@@ -3999,6 +4032,19 @@ ROWS: tuple[Row, ...] = (
                   'DOF (fragments.py:101-102, 190); '
                   'tests/test_fragments.py::test_the_rotation_dof_count_is_the_inertia_rank_with_a_near_linear_tolerance '
                   'holds a single atom and two coincident atoms at 0')),
+    Row("rietx.crystallography.fragments.ZMATRIX_ANGLE_EDGE", "constant", tier=1,
+        value=0.00011459155902616463,
+        evidence=("arithmetic: a Z-matrix line at 0 or 180 degrees leaves a later line's reference "
+                  "triple collinear (sine 0, refused by zmatrix_points below COLLINEAR_TOL); the "
+                  "angle whose sine is 2 x COLLINEAR_TOL keeps the sine above that test "
+                  "(test_zmatrix_body.py, edge and bounds tests); root inherits "
+                  "fragments.COLLINEAR_TOL (tier 1 on main); the factor 2 is a margin over that "
+                  "test and moves a bound by at most 1.15e-4 degrees, below any angle esd; "
+                  "WP-1814, review of #1665")),
+    Row("rietx.crystallography.fragments.ZMATRIX_R_FLOOR", "constant", tier=1, value=1e-06,
+        evidence=("arithmetic: zmatrix_points refuses r <= 0, so a refined length's box stops "
+                  "above 0, at MARCH_R_MIN's 1e-6 where every placement and tangent is finite "
+                  "(test_zmatrix_body.py, edge test); WP-1814, review of #1665")),
     Row("rietx.crystallography.magcif.MOMENT_FORM_AGREEMENT_MU_B", "constant", value=0.02,
         evidence=("unaudited by ruling: Mike retires the constant on PR #1636 (2026-11-23, "
                   "corrected 11:47Z). A number within half a unit of its last printed digit "
@@ -6999,6 +7045,16 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.report.layer2.TEXTURE_AXIS_AMBIGUITY", "constant", value=0.8),
     Row("rietx.report.localisation.SPLIT_TOLERANCE_DEG", "constant", value=1e-06),
     Row("rietx.report.magnetic._MAGNETIC_WIDTH_FLOOR_DEG", "constant", value=1e-12),
+    Row("rietx.report.magnetic._SHIFT_STEP_FWHM", "constant", tier=1, value=0.0001,
+        evidence=("arithmetic: the central-difference step for a line's position derivative "
+                  "(WP-2056), 1e-4 of its FWHM, so the O(h^2) truncation is ~1e-8 of the "
+                  "derivative and round-off stays far below the counting noise; the shift "
+                  "it feeds is reported and moves no fitted value. Tested under a stated bar "
+                  "(tests/test_low_angle_asymmetry.py::test_the_derivative_step_is_converged"
+                  "_to_a_millionth_with_the_asymmetry_live): with S/L = H/L = 0.03, where the "
+                  "Finger-Cox-Jephcoat tail is live, the column at 1e-4 differs from the one "
+                  "at 1e-5 by under 1e-6 of its peak on every line, about 6e-8 measured, "
+                  "and a step of 1e-3 misses the bar")),
     Row("rietx.report.satellites._FWHM_FALLBACK_DEG", "constant", value=0.2),
     Row("rietx.report.schemas.BACKGROUND_ABSORPTION_NOTABLE", "constant", value=0.25),
     Row("rietx.report.schemas.COLLECT_DATA_CONFIDENCE", "constant", value=0.5),
@@ -8953,6 +9009,17 @@ ROWS: tuple[Row, ...] = (
     Row("LEBAIL_ALTERNATION_STOPPED.suggestion", "suggestion", value=1),
     Row("LEBAIL_CYCLES_AT_CAP.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence="arithmetic: names the stage setting that lifts the cap"),
+    Row("LOW_ANGLE_ASYMMETRY_UNCALIBRATED.suggestion", "suggestion", tier=2, ambiguity=3,
+        value=1,
+        evidence=("an instrument's asymmetry taken from a standard's calibration (same "
+                  "container and fill, since S/L carries the specimen's axial length) is the "
+                  "instrument-parameter workflow GSAS-II (.instprm) and FullProf (the "
+                  "resolution file) run, and rietx's own lab_calibrate -> "
+                  "load_instrument_profile. The check every branch names, one tied S/L = "
+                  "H/L judged on the lowest line's FWHM, eta and position with no "
+                  "tolerance, is the one measured on the two samples of issue #1090: "
+                  "LaMnO3 BT-1, where it matched the 11.5 deg line, and Ba2FeSbSe5 G4.1, "
+                  "where it drew a tail the 9.35 deg line lacks")),
     Row("LOW_ANGLE_UNMODELLED.suggestion", "suggestion", value=1),
     Row("MAGNETIC_ION_ASSUMED.suggestion", "suggestion", tier=1, ambiguity=3, value=2,
         evidence="arithmetic: names the argument that overrides the default"),

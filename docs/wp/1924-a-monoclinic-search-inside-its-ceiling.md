@@ -60,6 +60,30 @@ The reporter's figures, not re-run here: the 2026-10-30 pattern is private and g
 
 ### Inherited
 
+- 2026-12-05, from the run that fixed #1374's nightly row (PR #2047, merged
+  as `d7e84cac6`). That run read svd's orthorhombic unit at 43.5 s of CPU
+  under a 30 s budget with the share disabled, and filed it as an overrun.
+  Re-measured on `d7e84cac6` (macOS arm64, `[dev]`, CPU clock, one BLAS
+  thread), the 43.5 s is a double count. svd's retry shares its unit's
+  `Budget`, so `svd.<system>.trim.seconds` is the unit's clock since it
+  started and already holds `svd.<system>.seconds`. On #1374's CASES
+  monoclinic list over all seven systems, 30 s ceiling, share disabled: the
+  ladder read 15.8 s, the retry's clock 27.7 s, and the unit's measured CPU
+  27.7 s. `test_1374_cases_monoclinic_all_systems_finds_the_cell` sums the
+  two clocks per unit, which gives 43.5. The unit alone on the same list
+  keeps its budget: 10.26 s of CPU against 10 s, and 30.11 s against 30 s.
+  svd reads its budget once per volume rung and once per perturbation round,
+  200 trials apart at orthorhombic (Coelho's N₁). The longest gap was 0.67 s
+  of CPU at 10 s and 0.92 s at 30 s, and 1.4-1.5 s under a load average of
+  82. So svd meets the Goal's "within one unit's slice". What is wrong is the
+  test's sum. Its `max < ceiling / 2` assertion still separates the two
+  rules, since 27.7 s exceeds 15 s. On a core where the orthorhombic ladder
+  finishes inside its 10 s share and finds nothing, the retry runs to the
+  share and the sum reads up to twice the unit's clock. By that arithmetic,
+  not observed, the row fails wrongly on a core 1.5 to 3 times faster than
+  this Mac. `test_acceptance_indexing._clock_cut` compares each clock with
+  the budget on its own, which is right for a cumulative clock. Probes:
+  `~/.cache/ghostshift/rietx/file-svd-deadline/`.
 - 2026-11-29, from WP-2238: `MAX_HARVEST` and `MAX_GRID_BYTES` are search heuristics
   under `generality.md` § The rule ("A search heuristic closes on a benchmark"), so the
   judge's `holds` can approve them in place of the maintainer. Neither passes yet. Each
@@ -115,6 +139,7 @@ The reporter's figures, not re-run here: the 2026-10-30 pattern is private and g
 - [x] A dichotomy unit's harvest is bounded inside `_search_one`; reaching the bound takes the capped path. Finished searches replay to their digests. Done 2026-10-31: `MAX_HARVEST` = 20 000 accepted leaves, tier 3 approved; the unit's count rides in `stats["<system>.harvest"]`.
 - [x] A cancel is honoured within seconds after a unit stops: the harvest's dedup and ranking read the token. Done 2026-10-31: `dedup_groups(cancel=, keep=)` ends its walk once the token is set and `keep` candidates are walked; dichotomy's between-system dedup and every engine's final `rank_candidates` pass the token. The in-loop dedups of svd and trial_error hold a unit `Budget`, not the token, and are left alone.
 - [x] trial_error reads its budget inside one base's work, so a unit stops within seconds of its slice; check dichotomy's phase 2 the same way. Done 2026-10-31: a read before each `_score` (the long step: 42 s of scoring against a 1.3 s solve in one synthetic triclinic base); a 60 s triclinic unit now stops at 60.17 s, longest gap 1.52 s. Dichotomy's phase 2 has no gap over 0.32 s on any public case, so it is unchanged; the reporter's dichotomy overrun is not reproduced.
+- [x] `test_1374_cases_monoclinic_all_systems_finds_the_cell` reads each unit's largest clock, not the sum of `seconds` and svd's cumulative `trim.seconds` (Inherited 2026-12-05). The test changes and the stat does not, since `_clock_cut` reads it correctly. Done 2026-12-05 in PR #2049 (2026-12-05 handover).
 - [ ] Scheduling on the kernel path: re-measure whether a declared ceiling should cap each unit at a share (the reporter's 2026-10-14 proposal), so a second engine can corroborate inside it.
 - [x] Skill: the indexing reference row for a monoclinic or hexagonal search with a large volume bound (cap the volume, search one system at a time, read `INDEX_SEARCH_INCOMPLETE` per engine), tagged Measured or Hypothesis.
 
@@ -133,6 +158,10 @@ The reporter's figures, not re-run here: the 2026-10-30 pattern is private and g
 - WP-1508, WP-1509, WP-1519 (the unit replay harness), WP-1520.
 
 ## Handover log
+
+### 2026-12-05 — #1374's CASES row reads each unit's largest clock (PR #2049)
+
+The row now takes each unit's largest clock, as `_clock_cut` does, and the skip's spend before monoclinic sums those. No other reader in `tests/`, `src/`, `docs/*.py` or `examples/` adds two clocks of one unit. Measured on macOS arm64, `[dev]`, CPU clock, one BLAS thread, load 120-135, with the clock scaled to imitate a core speed. With the share disabled the row fails at 24.6 s against the 15 s bar. With the share it skips at x1 (23.4 s spent before monoclinic at this load) and passes at x0.5 and x0.33. At x0.33 the orthorhombic ladder read 7.2 s and its retry 10.3 s, so the old sum read 17.5 s and would have failed the row: the case the Inherited note predicted by arithmetic. Probe: `~/.cache/ghostshift/rietx/main-health-2047-clock/rowcheck.py`.
 
 ### 2026-11-21 — review round on #1700 (the per-unit share, #1374)
 
