@@ -1,9 +1,8 @@
 # WP-1931 — the background order scan runs to its cap
 
-Milestone: unscheduled · Status: 🔄 2026-11-03 — tasks 1, 7 and 8 done (PRs #871, #1368); the REML selector (tasks 2-6) is parked by the 2026-10-11 ruling
+Milestone: unscheduled · Status: ✅ 2026-12-06 — tasks 1, 7 and 8 shipped (PRs #871, #1368); the REML selector (tasks 2-6), parked by the 2026-10-11 ruling, moved to WP-2339
 Track: What fires, and what stays silent
 Depends on: — (1542 soft: the same `auto_background` call and its seed default)
-Priority: P3 2026-10-08 — the selector returns its cap on both shipped 11-BM standards and says nothing; measured harmless there (bias ≤ 0.7 % of a background ≤ 0.4 % of the peak), so the cost is a choice that reads as made and was not
 
 ## Goal
 
@@ -73,83 +72,6 @@ fit's Bayesian covariance has whole-curve coverage (Marra & Wood 2012).
 **Licensing:** mgcv, the reference implementation of Wood's method, is
 GPL, so this is built from the papers only.
 
-**What a session must square first.** WP-1454 made λ a number weighed
-against the data (√(λ·m)/σ̄, frozen at compile), and WP-1055 measures the
-too-flexible side as `BACKGROUND_ABSORPTION`. A data-chosen λ changes what
-every P-spline fit frees by default, so `FitReport.background`'s absorption
-table on the acceptance suites is read before and after. Choosing λ at the Le
-Bail stage and then holding it through the Rietveld stages is a protocol
-claim the proposal makes and has not measured.
-
-### The REML selector, parked (pruned from Inherited 2026-11-03)
-
-The three entries below arrived as `### Inherited` and all still hold. The
-second records the maintainer's ruling of 2026-10-11 (commit `24850ea95`):
-tasks 2-6 wait for a criterion that does not read profile misfit as
-background. Tasks 7 and 8 are outside that ruling.
-
-
-- **2026-10-11, from the issue triage (#833): task 1 is in PR #871, and the
-  reporter measured task 2, which undercuts the selector and this WP's
-  acceptance.** PR #871 (open, 2026-10-10) adds `BACKGROUND_ORDER_AT_CAP`
-  with its manual and skill rows. The reporter's comment of 2026-10-10 is a
-  spike on `33fe516e`, no code proposed. They ran exact Gaussian REML (Wood
-  2011 § 2 eq. 4) on the Le Bail stage's linear problem, checked against a
-  dense evaluation on a 300-point synthetic. λ is `lambda_smooth` (default 1).
-  - **Standards: interior, and reading misfit as background.** Si 640c and
-    LaB₆ 660a at auto and 1° knots: REML λ 1.8e-5 to 1.3e-3, tr(H) at the
-    coefficient count, φ̂ 1.3 and 3.1-3.3. Misfit-free replicates of the same
-    problem give φ̂ 1.0 and λ 1.9e-3 to 2.1e-2: 6-350× above REML on the
-    real data, and still 50-540× below the default.
-  - **WP-1055's fixture: the right answer is the edge.** Its true background
-    is flat, which is in the penalty's null space. At the generating profile
-    REML runs to λ ≥ 2.6e12 and Biso lands at 0.688(194) and 0.685(964)
-    against 0.5. With the profile fitted beside a 1° spline the Le Bail stage
-    degenerates first (Rwp 0.21, five `BOUND_HIT`), and REML follows it to
-    1.9e-4, where Biso B goes to −0.185 with `BACKGROUND_ABSORPTION`.
-  - **This WP's acceptance cannot tell the arms apart.** "Interior" fails on
-    the fixture exactly where REML is right. "Biso within 2 esd of 0.5" is met
-    by λ = 0 too, since B's esd is 1.15. `worst_absorption` separates them,
-    0.46 against 0.08.
-  - Not measured: a Le Bail-stage λ carried through the Rietveld stages.
-
-  Whether tasks 3-4 go ahead, and on which criterion, is the maintainer's
-  call. Not reproduced here. Checked against the tree at 7d9be3cb:
-  `select_pspline_lambda` does not exist under `src/`, and
-  `BACKGROUND_ORDER_AT_CAP` exists only on PR #871's branch.
-
-- **Decided 2026-10-11 (#833): the REML selector is parked.** Task 1
-  (`BACKGROUND_ORDER_AT_CAP`, PR #871) goes ahead on its own. Tasks 3-4
-  (`select_pspline_lambda` and its default) wait until a criterion exists that
-  does not read profile misfit as background. The reporter's measurement above
-  is the reason: on both standards REML makes the background more flexible
-  than the default, which is the harm `BACKGROUND_ABSORPTION` guards. When the
-  work resumes, the acceptance is rewritten around `worst_absorption`, the one
-  measure that separated the arms (0.46 against 0.08). The maintainer also
-  noted that λ is the package's wavelength symbol. So any new name, message or
-  document for the smoothing strength must not be readable as a wavelength.
-  `lambda_smooth` (WP-1454) is the existing case.
-
-- 2026-10-31, from the issue triage (issue #833): a case for the parked
-  selector's acceptance, with no profile misfit at all (reporter, 2026-10-29,
-  synthetic, no code proposed). Two families come from rietx's own forward
-  model, with the truth's profile equal to the model's. One is a cubic
-  perovskite on a capillary with a 4-term Chebyshev background. The other is
-  rutile in Bragg-Brentano with Kα1+Kα2. Each has 20 seeds.
-  `auto_background(data, seed=True)` leaves an edge error of a few tenths of a
-  percent of the background. It alternates in sign within the first 15° and
-  returns at the top end. A truth-form Chebyshev control shows none. A
-  coherent-residual scan (#1215) fires on 17/20 and 20/20 with the auto
-  P-spline, and on 0/20 with the control. `AIR_SCATTER_UNDECLARED` fires on
-  clean rutile on 20/20 with the P-spline and 0/20 with the control. The
-  error's significance grows with counts (9.0σ to 25.5σ at 10× counts), while
-  its size stays near +0.8 %. The reporter suggests that the selector's
-  acceptance include the error in the first and last ~15° against a truth-form
-  control, read with `worst_absorption`. No threshold is proposed. Checked
-  against the tree at d87c8cc91: `auto_background` exists
-  (`background/auto.py:92`) and the REML tasks are unticked. The figures were
-  not re-run. They come from one source, the same forward model.
-
 ## Non-goals
 
 - The seed default (#725, #833 item 3): WP-1542.
@@ -161,16 +83,7 @@ background. Tasks 7 and 8 are outside that ruling.
 - [x] `BACKGROUND_ORDER_AT_CAP` from `select_chebyshev_order` (and through
       `auto_background(kind="chebyshev")`), naming the cap and the last d.
       Independently landable.
-- [ ] *(Parked, ruling of 2026-10-11, tasks 2-6.)* Measure REML's λ on Si640c, LaB₆ 660a and WP-1055's fixture before
-      building the selector: interior or not, tr(H), and Biso on the fixture.
-- [ ] `select_pspline_lambda`, with its reference in the docstring, and the
-      decision whether `auto_background` calls it by default (the
-      maintainer's).
-- [ ] tr(H) on `FitReport.background`.
-- [ ] Tests, and the acceptance suites' `BACKGROUND_ABSORPTION` table before
-      and after, with obs/calc/diff PNGs to `tests/output/`.
-- [ ] Skill: the new code's `references/judging.md` row; a SKILL.md line only
-      if the default changes.
+- [ ] *(Moved 2026-12-06 to WP-2339, with the parked Context: tasks 2-6, the REML selector.)*
 - [x] Score the order scan's BIC at the effective sample size of the masked
       residual, as `report.body_misfit` does for its ΔBIC, and measure where
       FAP.XRA and Si 640c then stop. *Measured 2026-11-03 and declined; the
@@ -213,10 +126,9 @@ background. Tasks 7 and 8 are outside that ruling.
 .venv/bin/python -m ruff check src tests examples
 ```
 
-The selected λ is interior on both standards and on WP-1055's fixture, whose
-Biso lands within 2 esd of 0.5 at that λ. Replicate coverage on the two
-standards does not move. `select_chebyshev_order` at its default on Si640c
-emits `BACKGROUND_ORDER_AT_CAP`.
+`select_chebyshev_order` at its default on Si640c emits
+`BACKGROUND_ORDER_AT_CAP`. The λ half of this acceptance moved to WP-2339 with
+its tasks.
 
 ## References
 
@@ -232,6 +144,25 @@ emits `BACKGROUND_ORDER_AT_CAP`.
 - Craven, P. & Wahba, G. (1979). *Numer. Math.* 31, 377-403.
 
 ## Handover log
+
+- **2026-12-06** — closed (ghostshift close-only runner, PR #XXXX). The order
+  scan's half of this WP shipped: the Chebyshev scan says when it ran to its cap,
+  and the arPLS scan says when it fell back to its flexible end. The other half,
+  choosing the P-spline's stiffness from the data, has been parked since the
+  maintainer's ruling of 2026-10-11, and nothing since has proposed the
+  criterion it waits for. It now lives in WP-2339, so this WP can close.
+  - *Done.* WP-2339 filed (P4): the parked Context, tasks 2-6, the λ half of
+    the acceptance and the references moved there whole. No open WP owned the
+    P-spline's λ (1460, 2074, 2113 and 1963 checked). WP-2074's soft dependency
+    on this WP, the auto P-spline's low-edge error, now points at 2339. No
+    `### Inherited` section was left to consume.
+  - *Settled by Claude:* a new WP over a fence in this file. Under the
+    template's rule, what a closed WP did not cover is a new WP, and
+    `closed_wp_writes.py` exists because a note asking for work in a closed WP
+    is lost. The alternative was to leave tasks 2-6 parked here, as WP-1325 did
+    under its milestone's scope; no scope says so here. P4 under the rubric's
+    down-a-rung move: nothing in WP-2339 can start until a criterion exists.
+  - Next: none here. WP-2339's first task is the criterion.
 
 - **2026-11-03** — PR #1368 (ghostshift runner). The order scan's
   remaining idea is now measured and refuted. Charging its BIC at the
