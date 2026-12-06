@@ -84,7 +84,7 @@ def m50(*, extra_global: str = "", extra_phase: str = "", refine: str = "autkeys
 
 def m40(*, two_phase: bool = True, header_a: str = "    4    0    0    0",
         ba_line: str | None = None, ti_adp: str | None = None,
-        o2_adp: str | None = None) -> str:
+        o2_adp: str | None = None, o2_z: float = 0.23) -> str:
     lines = [header_a]
     if two_phase:
         lines.append("    2    0    0    0")
@@ -106,7 +106,7 @@ def m40(*, two_phase: bool = True, header_a: str = "    4    0    0    0",
     lines.append(_keyed([0.02, 0, 0, 0, 0, 0], "0110100000"))
     # O on 8i, the general position: ai = 1
     lines.append("O2        3  1     " + "".join(
-        _num(v) for v in (1.0, 0.11, 0.27, 0.23)))
+        _num(v) for v in (1.0, 0.11, 0.27, o2_z)))
     lines.append(o2_adp or _keyed([0.02, 0, 0, 0, 0, 0], "0111100000"))
     if two_phase:
         lines += ["Na1       1  1     " + "".join(_num(v) for v in (1 / 48, 0, 0, 0)),
@@ -692,6 +692,43 @@ def test_a_coordinate_key_on_some_allowed_axes_is_a_merge_warning(tmp_path):
     # the named path is the table's own row: holding it holds z and nothing else
     ref = rx.Refinement(s, rx.Instrument.constant_wavelength_neutron(1.0))
     assert ref.hold(warn.where) == ["phases.0.atoms.3.dof.2"]
+
+
+def test_a_site_the_build_moves_onto_a_special_position_is_judged_where_it_lands(tmp_path):
+    """O2 at z = 0.0002 is 8i of Pbam, 0.0017 A from 4g: ``merge_site_twins`` moves
+    it to z = 0, where z is fixed by symmetry and its ``dof.2`` no longer exists.
+    Keys on x and y are then every allowed direction, so no key is merged and no
+    path is named; judged on the coordinates as read, the warning named z
+    (``phases.0.atoms.3.dof.2``), which the table lacks and which
+    ``Refinement.hold`` refuses (PR #1627, round 6)."""
+    o2 = _keyed([0.02, 0, 0, 0, 0, 0], "0110100000")
+    diags: list[Diagnostic] = []
+    s = jana.to_structure(
+        jana.read_jana(write_set(tmp_path, m40=m40(o2_adp=o2, o2_z=0.0002))),
+        phase="Alpha", diagnostics=diags)
+    assert "SITE_TWINS_MERGED" in _codes(diags)
+    assert s.phases[0].atoms[3].z.value == 0.0
+    assert "JANA_REFINE_KEY_MERGED" not in _codes(diags)
+    # the same site left at 0.23, keyed the same way, is the merge warning
+    kept: list[Diagnostic] = []
+    jana.to_structure(jana.read_jana(write_set(tmp_path, stem="b", m40=m40(o2_adp=o2))),
+                      phase="Alpha", diagnostics=kept)
+    assert "JANA_REFINE_KEY_MERGED" in _codes(kept)
+
+
+def test_a_merge_onto_a_special_position_names_only_paths_the_table_has(tmp_path):
+    """Keyed on x alone, the moved site still leaves y held by the Jana run, and
+    the path named for it is a row ``ParameterTable`` carries."""
+    o2 = _keyed([0.02, 0, 0, 0, 0, 0], "0100100000")
+    diags: list[Diagnostic] = []
+    s = jana.to_structure(
+        jana.read_jana(write_set(tmp_path, m40=m40(o2_adp=o2, o2_z=0.0002))),
+        phase="Alpha", diagnostics=diags)
+    (warn,) = [d for d in diags if d.code == "JANA_REFINE_KEY_MERGED"]
+    assert warn.where == ["phases.0.atoms.3.dof.1"]
+    assert "O2 coordinates: y (phases.0.atoms.3.dof.1)" in warn.message
+    ref = rx.Refinement(s, rx.Instrument.constant_wavelength_neutron(1.0))
+    assert ref.hold(warn.where) == ["phases.0.atoms.3.dof.1"]
 
 
 def test_held_directions_counts_a_tied_direction_keyed_through_any_member():

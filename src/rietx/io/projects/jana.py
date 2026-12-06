@@ -1099,17 +1099,6 @@ def to_structure(model: JanaModel, *, phase: int | str | None = None,
         if vary_xyz and len(directions) == 0:
             frozen.append(atom.label)
             vary_xyz = False
-        held = held_directions(directions, keys_xyz, ("x", "y", "z"))
-        if held:
-            merged.append((atom.label, "xyz", held))
-        if atom.adp_type == 2:
-            try:
-                tensor = adp_basis(stabilizer_rotations(sg, xyz))
-            except ValueError:
-                tensor = []
-            held = held_directions(tensor, atom.keys[4:10], U_LABELS)
-            if held:
-                merged.append((atom.label, "uij", held))
         u = atom.adp
         if atom.adp_type == 2:
             u, components = _tensor_within_print(sg, xyz, u, atom.adp_half)
@@ -1159,6 +1148,25 @@ def to_structure(model: JanaModel, *, phase: int | str | None = None,
                         f"model") from exc
 
     structure = merge_site_twins(structure, diagnostics=diagnostics, source=named)
+    # The keys the merge to all of a site's directions leaves unmentioned are
+    # read on the sites as built.  merge_site_twins ran first because it can move
+    # a site onto a special position, which renumbers its ``dof.k`` and drops
+    # the directions the position fixes; a path named before it could be one the
+    # table lacks.  It keeps the atoms in order, one for one.
+    for atom, built in zip(model.atoms[index], structure.phases[0].atoms, strict=True):
+        final = np.array([built.x.value, built.y.value, built.z.value], dtype=float)
+        held = held_directions(coordinate_basis(stabilizer_rotations(sg, final)),
+                               atom.keys[1:4], ("x", "y", "z"))
+        if held:
+            merged.append((atom.label, "xyz", held))
+        if atom.adp_type == 2:
+            try:
+                tensor = adp_basis(stabilizer_rotations(sg, final))
+            except ValueError:
+                tensor = []
+            held = held_directions(tensor, atom.keys[4:10], U_LABELS)
+            if held:
+                merged.append((atom.label, "uij", held))
     if diagnostics is not None:
         _report_build(model, chosen, label, sites, diagnostics, not_carried=not_carried,
                       frozen=frozen, merged=merged, snapped=snapped, moved=moved,
