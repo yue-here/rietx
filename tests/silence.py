@@ -1142,11 +1142,11 @@ def _bare_ion_silent() -> list:
 
 def _restraint_compile(*restraints) -> list:
     """``RESTRAINT_ON_FIXED_BODY_GEOMETRY`` from ``resolve_phase_restraints``
-    on the bodies of ``tests/test_restraint_body_refusal.py``, one restraint
+    on the bodies of ``tests/test_restraint_body_warning.py``, one restraint
     at a time: the warning arrives with the compiled restraints."""
     from rietx.crystallography.structure_factor import compile_phase_sites
     from rietx.model.restraints import resolve_phase_restraints
-    from tests.test_restraint_body_refusal import _phase
+    from tests.test_restraint_body_warning import _phase
 
     found: list = []
     for r in restraints:
@@ -1159,7 +1159,7 @@ def _restraint_compile(*restraints) -> list:
 def _fixed_body_fires() -> list:
     """A bond inside a body with no torsion, and one no declared torsion splits."""
     from rietx.schemas.structure import BondRestraint
-    from tests.test_restraint_body_refusal import _index
+    from tests.test_restraint_body_warning import _index
 
     return _restraint_compile(
         BondRestraint(atom_i=_index("T0"), atom_j=_index("T1"), target=1.2, sigma=0.01),
@@ -1170,7 +1170,7 @@ def _fixed_body_silent() -> list:
     """A bond a torsion splits, one to a free atom, one across two bodies and
     one between two copies of the body."""
     from rietx.schemas.structure import BondRestraint
-    from tests.test_restraint_body_refusal import _index
+    from tests.test_restraint_body_warning import _index
 
     return _restraint_compile(
         BondRestraint(atom_i=_index("K0"), atom_j=_index("K3"), target=3.0, sigma=0.01),
@@ -1412,6 +1412,39 @@ def _qpa_factor_silent() -> list:
     return _qpa_factor(0.7, [1])
 
 
+# ------------------------------------------------------------ the low-angle asymmetry
+
+
+def _low_angle(ref, res) -> list:
+    """``low_angle_asymmetry_findings`` on a fitted model, read at its answer
+    (``tests/test_low_angle_asymmetry.py`` reads the line shifts the same way)."""
+    from rietx.report.magnetic import low_angle_asymmetry_findings
+
+    return low_angle_asymmetry_findings(ref._model, ref._answer["values"])
+
+
+def _low_angle_fires() -> list:
+    """CrSBr's child with an axial asymmetry the start model lacks: the lowest
+    lines the data sees are magnetic-only."""
+    from tests import test_low_angle_asymmetry as T
+
+    return _low_angle(*T._fit(T._truth(T.ASYMMETRY)))
+
+
+def _low_angle_silent() -> list:
+    """The same data cut above 12°, where the lowest line is nuclear, and the
+    paramagnetic pattern fitted with no moment."""
+    import rietx as rx
+    from tests import _synthetic_crsbr as G
+    from tests import test_low_angle_asymmetry as T
+
+    nuc = rx.Refinement(rx.Structure(phases=[G.nuclear_phase()]), G.instrument())
+    res = nuc.fit(G.pattern("paramagnetic"), plan=rx.RefinementPlan(stages=[rx.Stage(
+        "nuclear", ["phases.*.scale", "instrument.background.c*"])]))
+    return (_low_angle(*T._fit(T._truth(T.ASYMMETRY), limits=(12.0, 130.0)))
+            + _low_angle(nuc, res))
+
+
 # ------------------------------------------------------------ a nested comparison
 
 
@@ -1537,6 +1570,8 @@ SILENCE: dict[str, Pair] = {
     "LEBAIL_CYCLES_AT_CAP": Pair(
         functools.partial(_lebail_cap, False), _lebail_settled_or_unasked,
         "tests/test_lebail_cycles.py"),
+    "LOW_ANGLE_ASYMMETRY_UNCALIBRATED": Pair(
+        _low_angle_fires, _low_angle_silent, "tests/test_low_angle_asymmetry.py"),
     "MAGNETIC_FORM_FACTOR_COMPUTED_TAIL": Pair(
         _ff_range_fires, _ff_range_silent, "tests/test_magnetic_form_factor_range.py"),
     "MAGNETIC_ION_ASSUMED": Pair(
@@ -1579,7 +1614,7 @@ SILENCE: dict[str, Pair] = {
     "QPA_INTENSITY_FACTOR": Pair(
         _qpa_factor_fires, _qpa_factor_silent, "tests/test_peak_equations.py"),
     "RESTRAINT_ON_FIXED_BODY_GEOMETRY": Pair(
-        _fixed_body_fires, _fixed_body_silent, "tests/test_restraint_body_refusal.py"),
+        _fixed_body_fires, _fixed_body_silent, "tests/test_restraint_body_warning.py"),
     "RESOLUTION_UNCONSTRAINED": Pair(
         _resolution_fires, _resolution_silent,
         "strategy.staged.check_resolution_supported (no test pinned it before)"),

@@ -75,6 +75,7 @@ from ..crystallography.magnetic.scattering import (
     MAGNETIC_SOURCE_KINDS,
     NON_MAGNETIC_SOURCE_KINDS,
     MagneticSites,
+    anti_centring_absences,
     check_form_factor_range,
     compile_magnetic_sites,
     d_magnetic_f2_d_dofs,
@@ -1342,6 +1343,16 @@ class CompiledPhase:
     # identically zero by the absence condition — so the mask is exact
     # arithmetic rather than a tolerance.
     magnetic: MagneticSites | None = None
+    # ``nuclear_absent`` is (N,) bool for a magnetic phase, ``None`` otherwise:
+    # the rows on which the stated magnetic group leaves **no** nuclear
+    # structure factor, whatever the moments — the ``nuclear_mask`` zeros, and
+    # the rows an anti-centring forbids (``anti_centring_absences``; a k ≠ 0
+    # supercell's magnetic reflections, which the mask leaves at 1.0).  Read
+    # by ``report.magnetic._magnetic_fraction`` only, so that a magnetic-only
+    # line stays magnetic-only at zero moments, where a Le Bail or Pawley fit
+    # still extracts its intensity (#1493).  Nothing in the forward model
+    # reads it.
+    nuclear_absent: np.ndarray | None = None
     mag_members: np.ndarray | None = None   # (M_total, 3) int
     mag_seg: np.ndarray | None = None       # (M_total,) int → reflection index
     mag_counts: np.ndarray | None = None    # (N,) int orbit sizes
@@ -6104,6 +6115,11 @@ def compile_model(structure: Structure, instrument: Instrument, pattern: Pattern
             # same ``reflection_orbits``.
             cp.mag_members, cp.mag_seg, cp.mag_counts = orbit_layout(
                 reflection_orbits(group, refl.hkl))
+            # a row is a whole orbit and F_N is one magnitude on all of it, so
+            # the anti-centring is tested on every member (PR #1493 round 3)
+            cp.nuclear_absent = (magnetic_mask == 0.0) | anti_centring_absences(
+                phase.magnetic_symmetry.group(), refl.hkl,
+                cp.mag_members, cp.mag_seg)
         cp.batch = _batch_layout(win, fcj_n, tt)
         if mag_split:
             # The second family covers only the rows the magnetic group lets
