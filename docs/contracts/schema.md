@@ -916,6 +916,19 @@ Additive and defaulted to ``None``, the 0.25 → 0.26 rule, so a record
 written before reads "not recorded"; an older build refuses a record
 carrying the key.  ``validate_by_lebail`` writes it on both of its paths.
 
+Also in 0.63 (WP-1814): ``RigidBody.zmatrix``, a list of ``ZLine`` (an atom
+label or ``None`` for a dummy, its reference lines and its ``r``, ``angle``
+and ``dihedral`` as refinable ``Parameter``s), and ``RigidBody.zmatrix_origin``
+(c₀, the Z-frame point the template is measured from).  Additive and
+defaulted to an empty list and the Z-frame origin, the 0.25 → 0.26 rule, so
+every stored body loads as the constant template it was; an older build
+refuses a body carrying either key.  And ``SeriesResult.dihedral_paths``, the
+paths a run's models make dihedrals, which ``moved_paths`` wraps beside
+``.angle_paths``.  Additive and defaulted to ``None``, "not recorded", the
+0.25 → 0.26 rule;
+``SequentialRefinement.fit`` writes it on every result (``[]`` with no Z
+body), so an older build refuses every series result this one writes.
+
 Also in 0.63 (WP-1419, the numbers a block test rests on): ``DistortionBlockTest``
 gains ``status_restricted``, ``status_full`` and ``chi2_ordered`` (as
 ``FreedComparison`` spells them), ``max_shift_over_esd_restricted`` and
