@@ -123,6 +123,7 @@ from .refine import (
     _held_scale_phases,
     _instrument_width_held_diagnostics,
     _judge_magnetic_groups,
+    _lift_user_holds,
     _lineless_phases,
     _low_angle_diagnostics,
     _max_iter_diagnostics,
@@ -149,6 +150,7 @@ from .refine import (
     _resolve_specimen_absorption,
     _resonant_absorber_diagnostics,
     _restore_phase_cells,
+    _restore_user_holds,
     _restrained_scale_phases,
     _roughness_regime_diagnostics,
     _scale_b_ridge_diagnostics,
@@ -695,8 +697,15 @@ def _joint_answer_significance(models, mtable, outcome, held: list[str],
     stationary = {free[i] for i in stationary_columns(outcome, free)}
     extra = list(dict.fromkeys([*(c for cs in held_of.values() for c in cs),
                                 *unfitted.values()]))
-    freed = mtable.set_vary(extra, True) if extra else []
-    # a scale ``set_vary`` declines keeps the screen
+    lifted = _lift_user_holds(
+        [mtable.tables[h] for h, _ in unfitted],
+        {f"phases.{ip}.scale" for _, ip in unfitted})
+    try:
+        freed = mtable.set_vary(extra, True) if extra else []
+    except BaseException:
+        _restore_user_holds(lifted)
+        raise
+    # a scale ``set_vary`` declines (a tied or a locked one) keeps the screen
     unfitted = {k: c for k, c in unfitted.items() if c in freed}
     try:
         theta = _joint_theta(mtable)
@@ -759,6 +768,7 @@ def _joint_answer_significance(models, mtable, outcome, held: list[str],
     finally:
         if freed:
             mtable.set_vary(freed, False)
+        _restore_user_holds(lifted)
     return out
 
 

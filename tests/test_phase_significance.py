@@ -96,7 +96,7 @@ def issue_481():
 
 
 def _fit(structure, instrument, pattern, monkeypatch, plan="mccusker_default",
-         events=None):
+         events=None, hold=None):
     """Fit, recording ``(screen, significance)`` at every stage's answer.
 
     A stage that releases or collapses a phase solves twice and records twice.
@@ -114,9 +114,11 @@ def _fit(structure, instrument, pattern, monkeypatch, plan="mccusker_default",
         return out
 
     monkeypatch.setattr(_refine, "_answer_significance", spy)
-    result = rx.Refinement(structure, instrument, history=False).fit(
-        pattern, plan=plan,
-        events=None if events is None else events.append)
+    ref = rx.Refinement(structure, instrument, history=False)
+    if hold:
+        assert ref.hold(hold) == hold
+    result = ref.fit(pattern, plan=plan,
+                     events=None if events is None else events.append)
     OUT.mkdir(exist_ok=True)
     name = (os.environ["PYTEST_CURRENT_TEST"].split("::")[-1]
             .split(" ")[0].split("@")[0])
@@ -487,7 +489,8 @@ def test_only_the_partner_scales_leave_the_marginal():
         "phases.1.scale", "phases.1.cell.a", "vars.s"]
 
 
-@pytest.mark.parametrize("case", ["real_scale_low", "blank_scale_high"])
+@pytest.mark.parametrize("case", ["real_scale_low", "blank_scale_high",
+                                  "real_scale_low_user_held"])
 def test_a_scale_no_stage_refines_is_read_at_the_data_s_value(case, monkeypatch):
     """WP-2320: ``profile_only`` never frees a scale, so the screen there reads
     the caller's stored value, not the data.  The full test reads the scale one
@@ -506,13 +509,22 @@ def test_a_scale_no_stage_refines_is_read_at_the_data_s_value(case, monkeypatch)
     With the fix the real phase reads 14-19σ past the first answer and its
     cell lands 2.6e-7 Å from the planted one.  The blank reads under 2.5σ at
     every answer and its cell is held from the ``cell`` stage.
+
+    A user hold (WP-1435) keeps a scale fixed under a plan that frees it, so
+    the third case holds the low scale under ``mccusker_default`` and reads
+    the same way.
     """
     planted, held_at, seed = {"real_scale_low": (2.5e-7, 2.5e-8, 200),
-                              "blank_scale_high": (0.0, 7.5e-4, 107)}[case]
+                              "blank_scale_high": (0.0, 7.5e-4, 107),
+                              "real_scale_low_user_held": (2.5e-7, 2.5e-8, 200),
+                              }[case]
+    user = case.endswith("user_held")
     pattern = _draw(_lab6(A0, planted), np.random.default_rng(seed))
     structure = rx.Structure(phases=[_lab6(A0 * 1.001, held_at)])
     result, record = _fit(structure, _instrument(0.0, 3.75e-4, (0.0, 0.0, 0.0)),
-                          pattern, monkeypatch, plan="profile_only")
+                          pattern, monkeypatch,
+                          plan="mccusker_default" if user else "profile_only",
+                          hold=["phases.0.scale"] if user else None)
     assert not any("phases.0.scale" in st.freed for st in result.stages)
     if planted:
         _assert_seen(result)

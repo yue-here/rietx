@@ -2540,9 +2540,11 @@ def _fitted_scale_theta(theta: np.ndarray, jac, resid: np.ndarray,
 
     The step a solve freeing those columns would take first from ``theta``.
     It is how the support test reads the scale of a phase whose scale no stage
-    refines.  The model is linear in a scale, and at a stage's answer every
-    other column of ``idx`` is already stationary, so the step lands the scale
-    on the value the data give it, conditional on the rest of the answer.
+    refines.  The step moves every column of ``idx`` together, so the scale
+    lands on the linearised joint estimate: the partner of the marginal esd
+    the test divides it by.  The model is linear in a scale, so the step is
+    exact where the other columns are linear too, and a first-order estimate
+    elsewhere, the linearisation every reported esd rests on.
     ``resid`` is the weighted residual at ``theta`` and ``jac`` its Jacobian,
     with columns equilibrated before the solve as every esd's are (WP-1110
     item 14).  A dense ``jac`` is sliced; a
@@ -2557,6 +2559,28 @@ def _fitted_scale_theta(theta: np.ndarray, jac, resid: np.ndarray,
     out = np.array(theta, dtype=np.float64)
     out[idx] += step / norms
     return out
+
+
+def _lift_user_holds(tables, paths: set[str]) -> list:
+    """Clear the user hold (WP-1435) on each entry of ``tables`` at ``paths``,
+    returning the entries cleared, for the support test's measurement alone.
+
+    A hold is how a caller keeps a scale fixed under a plan that frees it, so
+    a held scale is the caller's value as much as one no stage frees, and the
+    support test reads it at the data's value too (WP-2320).  ``set_vary``
+    declines a held row, so the measurement lifts the hold around its own
+    ``set_vary`` and :func:`_restore_user_holds` puts it back.
+    """
+    lifted = [e for t in tables for e in t.entries if e.path in paths and e.held]
+    for e in lifted:
+        e.held = False
+    return lifted
+
+
+def _restore_user_holds(lifted: list) -> None:
+    """Put back the holds :func:`_lift_user_holds` cleared."""
+    for e in lifted:
+        e.held = True
 
 
 def _reported_support_sigma(phase_support_sigma: float | None) -> float:
@@ -2632,9 +2656,14 @@ def _answer_significance(model: CompiledModel, table: ParameterTable,
     # be read off the matrix the reported esds were not
     stationary = {free[i] for i in stationary_columns(outcome, free)}
     extra = list(dict.fromkeys(c for cs in held_of.values() for c in cs))
-    freed = table.set_vary(extra, True) if extra else []
-    # a scale ``set_vary`` declines (a lineless phase's, a locked one) keeps
-    # the screen
+    lifted = _lift_user_holds(
+        [table], {f"phases.{ip}.scale" for ip in unfitted})
+    try:
+        freed = table.set_vary(extra, True) if extra else []
+    except BaseException:
+        _restore_user_holds(lifted)
+        raise
+    # a scale ``set_vary`` declines (a tied or a locked one) keeps the screen
     unfitted = [ip for ip in unfitted if f"phases.{ip}.scale" in freed]
     try:
         th = table.x0()
@@ -2678,6 +2707,7 @@ def _answer_significance(model: CompiledModel, table: ParameterTable,
     finally:
         if freed:
             table.set_vary(freed, False)
+        _restore_user_holds(lifted)
     return out
 
 
