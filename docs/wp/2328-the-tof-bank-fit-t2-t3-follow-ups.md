@@ -1,0 +1,220 @@
+# WP-2328 — the time-of-flight bank fit's T-2/T-3 follow-ups: the size unit, and what the reviews left
+
+Milestone: unscheduled · Status: ⬜
+Track: The specimen is not an angle, and the neutron follow-through
+Depends on: — (#1548, merged 2026-12-01: the bank fit these come from)
+Priority: P2 2026-12-01 — a crystallite size carried from a scan to a bank is read about 88 times too wide and nothing flags it (a wrong number nothing flags, on a path few fits run); the size unit is owed before the 1.14.0 cut
+
+## Goal
+
+A crystallite size cannot cross between a constant-wavelength scan and a
+time-of-flight bank in the wrong unit without a refusal. The smaller follow-ups
+the PR #1548 reviews listed are done or recorded as declined.
+
+## Context
+
+PR #1548 (mustachefeeling, merged 2026-12-01 as `bf76c1009`) made one bank
+refine: T-2/T-3 of issue #193. No WP owned the cut; WP-1927's 2026-12-01 entry
+is its record. Its eight review rounds ended with a follow-up list that none of
+its commits carried. No open WP owned those items: WP-1927 and WP-2032 are
+closed, WP-2318 is the absorption factor, WP-2061 fences bank widths out
+(its AS-4), and WP-2146 is the ISIS iparm reader. So they are combined here,
+since all touch the bank fit's surface and the contributor holds them as PRs
+off `main`. The one refusal of `mu_r` went to WP-2318, which owns `mu_r` on a
+bank.
+
+**The size unit.** On a bank, `phases.N.lor_size` holds K/L in Å⁻¹ and
+`gauss_size` its square, because a white beam states no λ (the skill's
+`references/tof.md` says so). On a scan they hold degrees of 2θ. A `Structure`
+carried from a scan to a bank is read about 88 times too wide, and nothing
+warns. The diagnosis is the contributor's, confirmed in review round 4. The fix
+changes what a bank's `Structure` stores, so its diff goes to the maintainer,
+as review round 2's question 12 did. Round 4 settled that it comes as its own
+PR, before the next release is cut, so the first release that ships bank fits
+ships the guard. The contributor confirmed on 2026-12-01 that it opens soon
+after #1548. One time-of-flight PR is open at a time (ruled 2026-11-11), and
+this one goes first.
+
+**Checked against the tree at `bf76c1009`.**
+- `Instrument.tof_neutron_bank(..., mu_r=0.3)` constructs. The fit refuses it
+  later, at compile (`model/forward_tof.py`, `_require(geom.mu_r in (None,
+  0.0), …)`).
+- `Refinement._visual_check_line` (`refine.py`) ends `summary()` with "… to
+  draw these regions" on every fit, a bank included.
+- `SPECIMEN_ABSORPTION_TOF`'s suggestion opens "nothing to do"
+  (`report/tof.py`). The undeclared-basis refusal says "a true 0.5" twice
+  (`schemas/pattern.py`).
+- `TOFSource` has no `lines`, `primary_wavelength` or `wavelength_parameters`.
+  The `neutron_tof` arm of `capabilities()` is a hand-written sentence.
+- `docs/skill/make_api_index.py`'s `TECHNIQUE_FIELDS` names no `PatternData`
+  field, so `PatternData.tof` renders in `api.md`. WP-1920's decision of
+  2026-10-11 sends it to `api-tof.md`.
+
+**Unmeasured, from review round 4** (no task; the contributor looks here first
+if a bank fit raises). A stage freeing the cell beside γ holds γ(d) ≥ 0 only to
+first order, so the closing compile could refuse a fit whose data pull γ
+negative over part of the range. α(d) and β(d) carry neither a bound nor a row,
+and the compile refuses either at or below `_MIN_RATE`. No test has data that
+pull `alpha1` down.
+
+### Inherited
+
+- **2026-12-02, from WP-2132: `reference/instrument.md` has 16 characters to spare.** Its built Markdown twin measured 49 984 characters on 2026-12-02, against the page contract's 50 000 (`tests/test_manual.py`, `PAGE_CHAR_CAP`). The task that adds text there fails that test unless it trims the page or splits it. The cap counts the built twin, rendered equations included, so measure it after a build.
+- **2026-12-03, from the issue triage: #1985, three post-fit verbs raise on a
+  bank fit.** `Refinement.reflection_table()`, `write_reflection_table()` and
+  `write_cif()` raise `AttributeError: 'CompiledTOFModel' object has no
+  attribute '_nuclear_f2'` after a converged bank fit. Reproduced at
+  `81eb1425f` with the issue's own synthetic-silicon script
+  (`io/exporters.py:217`, `reflection_table`, which also reads the
+  constant-wavelength per-line four-tuples and a wavelength). Siblings probed
+  on the same fit: `predict`, `geometry`, `write_qpa_table`, `parameters`,
+  `summary`, `report`, `profile_interval` and `write_html` run.
+  `result.plot()` with no arguments raises `ValueError`, because its default
+  `x_axis="two_theta"` is refused on a flight-time result and `"tof"` is the
+  only value it accepts there (`viz/plots.py`, `plot_result`). That default is
+  the second defect: it should follow the result's own abscissa. The issue's
+  expected row is h k l, d, multiplicity, |F|², intensity and the flight time,
+  with no wavelength or 2θ, and a refinement CIF whose `_refln` loop holds d
+  and |F|². A task, so the item is ticked or declined at handover.
+- **2026-12-03, from the issue triage: #1978, Layer 0 on a bank.** The
+  report abstains from the residual-peak census and the region list on a
+  bank, by design (`report/layer0.py`, `TOF_LAYER0_ABSTENTION`): `Region`
+  and `UnmatchedPeak` name their positions `two_theta*`, and
+  `match_tol_deg` (0.08) is far too tight in µs. Checked at `81eb1425f`. The
+  issue's option (a) builds the census in the fit's own abscissa; (b) waits
+  for the multi-bank fit (T-5). Either field shape for (a), new fields or a
+  renamed pair, changes `FitReport`, a stored format, so the choice is held
+  for the maintainer (the 2026-12-03 triage batch). It sits beside this WP's
+  `summary()` task, which removes the line pointing at regions a bank does
+  not have. *Ruled 2026-12-04:* "go" on option (a). The task below builds it.
+- **2026-12-03, from the issue triage: #1980, the basis a GSAS `ESD` record
+  implies.** `io/formats/gsas.py`, `_intensity_basis`, reads every `ESD` bank
+  as `counts` because "every obtainable `ESD` file is a data-acquisition
+  histogram". That is a reading chosen by what most files mean, which Rule 1
+  (DESIGN-RULES.md, last paragraph) refuses. The `STD` arm differs: its
+  layout cannot hold a density, so it stays. The two forms Rule 1 allows are
+  `None` (the caller declares the basis, as a bare `RALF` FXYE bank does
+  today) and `counts` kept with a warning naming both readings. A
+  non-magnetic reader's new case goes to the maintainer (`docs/rulings.md`
+  § Triggers, 2026-11-28), so the form is held for him in the 2026-12-03
+  triage batch. Only a flight-time bank changes a number. *Ruled 2026-12-04:*
+  the reader is a time-of-flight one, so Yue sent the call to Mike: "send this
+  to mike if it's ToF". His answer was posted on #1980 that day. The form is
+  Mike's, recorded there as "Ruled by Mike".
+- **2026-12-03, from the issue triage: #1981, the design record still fences
+  time-of-flight.** `docs/DESIGN.md` says "FPA/neutron/TOF fenced in v2"
+  (§ Scope discipline) and lists TOF under "What stays fenced" (the
+  2026-09-02 magnetic-fence entry). `docs/milestones/magnetic.md` says
+  "Neutron time-of-flight stays at v2+". What moved the gate is already
+  recorded in ROADMAP § v2+: decided 2026-09-24 (held until magnetic closes),
+  amended 2026-10-08 (T-1 cut as WP-1927) and 2026-11-11 (T-2/T-3, then T-5,
+  then T-6, each after the previous merge). The three sentences need a
+  pointer to those amendments, so that a reader of the design record does
+  not take the merged bank fit for a breach of the fence.
+- **2026-12-03, from the issue triage: #1982, Pawley and Le Bail on a bank.**
+  A bank refuses both by name, so a bank user has no structure-free route.
+  Where Pawley on a bank enters the rung order ruled 2026-11-11 (T-2/T-3,
+  then T-5, then T-6) amends that ruling, so it is held for the maintainer
+  (the 2026-12-03 triage batch). Not a task here: the answer names the rung
+  that owns it. *Ruled 2026-12-04:* "go" on option (a), a new rung after T-5.
+  ROADMAP § v2+ records the amended order.
+
+## Non-goals
+
+- The joint fit over several banks (T-5) and the magnetic term on a bank (T-6).
+- A refinable absorption factor on a bank (WP-2318), and refusing `mu_r` at
+  construction (folded there).
+- Size or strain anisotropy on a bank (WP-2061's AS-4).
+
+## Tasks
+
+- [ ] **The size unit, before the 1.14.0 cut.** A scan's degrees are refused on
+      a bank, by name, before any work. The stored-format change goes to the
+      maintainer with its own diff. Help entry, audit row and the skill's
+      `references/tof.md` row move with it.
+- [ ] The hump-width guard run on a bank in µs, against the FWHM from σ(d) and
+      γ(d) at the hump's position, with a warning when a bank's hump keeps the
+      5.0 default (review round 5 item 4, round 6 item 2). *Ruled 2026-12-05
+      (Yue), on PR #2016*, verbatim: "post any drafts, accept any clear
+      calls". The bar `HUMP_MIN_WIDTH_MULT` (a hump under 4 instrument FWHMs
+      is a peak) was measured on one constant-wavelength pattern (NIST BT-1,
+      WP-1102). It applies on a bank as built. The `HUMP_TOO_NARROW` help
+      entry says the bar is unmeasured on a bank. The shift lead brought it
+      as a clear call, because time-of-flight design calls stay Yue's
+      (`docs/rulings.md` § Triggers, 2026-12-04).
+- [ ] A bank hump's stored unit. On a bank a `HumpComponent`'s `position` and
+      `fwhm` are µs, but the stored `Parameter.unit` still reads `"deg"` on
+      both (Mike's flag in PR #2016's description). PR #1942 wrote the bank
+      unit back for a phase's `lor_size` and `gauss_size` and left the hump.
+      Write `µs` back on a bank hump the same way. The round-1 review of
+      #2016 (follow-up 4) promised this item an owner here.
+- [ ] `summary()` on a bank: no "to draw these regions" line, since a bank has
+      none (round 5 item 2).
+- [ ] Three text trims (round 4 item 3, round 5 item 3):
+      `SPECIMEN_ABSORPTION_TOF`'s suggestion without "nothing to do";
+      `TOPAS_TOF_FLAG_HELD` naming `TOF_PV`'s two arguments once; the
+      undeclared-basis refusal stating the Biso figure once. Each is reader
+      output (`tests.reader_output`).
+- [ ] "where it needs giving" back into `reference/instrument.md`'s hump-width
+      row if the page gains room (round 6 item 1). Declining it is an answer.
+- [ ] From WP-1927 § What T-1 leaves for T-2: `TOFSource.lines`,
+      `primary_wavelength` and `wavelength_parameters` as properties that refuse
+      by name; the `neutron_tof` capabilities note read from a registry rather
+      than written by hand; `PatternData.tof` through `TECHNIQUE_FIELDS` into
+      `api-tof.md`.
+- [ ] A bank fit's reflection table and refinement CIF (#1985, Inherited
+      2026-12-03): one row per reflection in the bank's own terms, and
+      `result.plot()`'s default axis follows the result's abscissa. A test
+      runs each post-fit verb on a fitted bank.
+- [ ] The `ESD` basis (#1980, Inherited 2026-12-03), in the form Mike picks
+      (Yue's ruling of 2026-12-04). Reader output (`tests.reader_output`).
+- [ ] The design record's three TOF-fence sentences point at ROADMAP § v2+'s
+      amendments (#1981, Inherited 2026-12-03).
+- [ ] Layer 0 on a bank (#1978, Inherited 2026-12-03), built now (ruled
+      2026-12-04). The census and the region list run in the fit's own
+      abscissa. The matching tolerance is read in units of the local FWHM.
+      `FitReport` gains additive fields, so every saved report stays valid.
+      Acceptance from #1978: a two-phase synthetic bank whose minor phase's
+      strongest line is left out of the model is reported unmatched at its
+      flight time. Mike's to build, with the rest of the track.
+
+## Acceptance
+
+A `Structure` whose size came from a scan is refused on a bank, naming the
+unit, and each other task is ticked or declined with its reason.
+
+```sh
+.venv/bin/python -m pytest -n auto --dist loadgroup -m "not slow"
+.venv/bin/python -m tests.reader_output
+.venv/bin/python -m ruff check src tests examples
+```
+
+## References
+
+- Issue #193; PR #1548 and its review rounds 2 to 8.
+- WP-1927 (T-1 and the T-2/T-3 record), WP-1920 (the API index placement),
+  WP-2318 (absorption on a bank).
+
+## Handover log
+
+- **2026-12-05** — One ruling and one new task. Yue accepted the shift
+  lead's clear calls ("post any drafts, accept any clear calls"). On PR
+  #2016 that keeps the 4× hump-width bar on a bank as built, with the help
+  entry saying it is unmeasured there (the hump-width task). The task list
+  gains the bank hump's stored unit, which Mike flagged on #2016. No task was
+  started here.
+
+- **2026-12-04** — Three rulings from the 2026-12-03 triage batch. Yue
+  answered "go" on #1978's option (a): the census on a bank is built now, as
+  the Layer 0 task. He answered "go" on #1982's option (a): Pawley on a bank
+  is a new rung after T-5, recorded in ROADMAP § v2+. He sent #1980 to Mike,
+  since the reader is a time-of-flight one. That routing covers #1980 alone
+  (`docs/rulings.md` § Triggers). Mike (mustachefeeling) holds the track as
+  PRs off his fork, so the Layer 0 task is his to build. No task was started.
+
+- **2026-12-01** — created, from the bookkeeping after PR #1548 merged. No open
+  WP owns these follow-ups: 1927 and 2032 are closed, 2318 is the absorption
+  factor (it took the `mu_r` refusal), 2061 fences bank widths out, and 2146 is
+  a reader. Each premise was checked against `bf76c1009` (Context). The
+  contributor holds the work as PRs off `main`, the size-unit PR first. Next:
+  review that PR when it opens.

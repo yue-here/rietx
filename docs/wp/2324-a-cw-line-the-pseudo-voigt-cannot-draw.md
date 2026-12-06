@@ -73,6 +73,48 @@ measurement of an instrument's true line shape is held.
 
 ### Inherited
 
+- **2026-12-05, from the issue triage (#2019): the HRPT NAC fixture has no reader yet.**
+  `read_pattern` refuses PSI's HRPT `.dat` layout (a counts block, then a σ block) by name at
+  `e40199d9f`. WP-2338 files the reader. Until it lands, this WP's NAC fixture needs a
+  conversion by hand, and once it lands the fixture reads directly with the file's σ.
+- **2026-12-06, from the issue triage (#2027, PR #2055): the box kernels land here, in two PRs.**
+  Mike's fork branch `wp2324-box-kernel` adds four box kernels to `rietx-kernels` 1.6.0
+  and the caller that uses them. They land under this WP, as 1.5.0 landed under WP-1548
+  (PRs #1557 and #1554). The crate PR goes first: version 1.6.0, `kernels.yml`, and the
+  raw-kernel tests, which skip on a 1.5 wheel. After `kernels-v1.6.0` is tagged and
+  published, the caller PR raises `KERNEL_FLOOR` to 1.6 and the pin to `>=1.6,<2`, since
+  `docs/RELEASING.md` § The kernel wheel raises the floor when rietx starts calling a new
+  kernel. The tag and the `pypi` approval are the maintainer's. The platforms the branch
+  has not built (Linux aarch64, Windows, macOS x86-64) are the crate PR's own `kernels.yml`
+  matrix, which builds and tests all five wheels before any tag, so they need no WP of
+  their own. A red `test macos-x86_64` job is WP-1987's open defect until shown otherwise.
+  `kernels.yml` asserts that each earlier kernel set is present, so its tests cannot skip
+  on a wheel; the box kernels need the same line. Neither PR opens before #2025 merges.
+  Checked against the tree at `a3caf756b`: the crate is 1.5.0, `KERNEL_FLOOR = "1.5"`, and
+  no box kernel is in `kernels/src/`.
+  Mike's five calls, each settled by Claude on 2026-12-06 and checked blind:
+  (1) `erf` and `erfc` come from the `libm` crate, under the compiled tier's rule 3 (one
+  stated bound asserted on every wheel, the reason SLEEF was ported); the platform C
+  library differs per platform and scipy's capsule ties the wheel to scipy's internals.
+  (2) Rows under the small-box switch are computed in Rust too, under rule 4 (one path
+  per process, never per call); a per-row numpy fallback splits finer than a call.
+  (3) The two-PR order above, under the floor rule; the one-PR 1.4.0 shape would run box
+  fits on numpy under a 1.5 wheel without saying so.
+  (4) The five-term scatter stays on `np.bincount`: all of `accumulate_planes` is 0.056 s
+  of a profiled 1.8 s box fit, and both paths are bit-identical. A fix need not be a major
+  bump, since a new N-term kernel is a minor; it waits for a fit where the time matters.
+  (5) The 1.6.0 wheel ships a notices file covering every crate it links statically
+  (`libm`, pyo3, rust-numpy and their run-time dependencies) through `license-files`, as
+  `sleef.LICENSE` is shipped. The MIT notice condition reaches a binary copy, and the
+  1.0-1.5 wheels already omitted pyo3's and rust-numpy's, so the class is fixed at once.
+  The runner-up was `libm`'s notice alone.
+  Found on the way, and reproduced at `a3caf756b`:
+  `tests/test_docs_consistency.py::test_a_path_is_judged_by_what_a_commit_holds_never_the_disk`
+  asserts that `kernels/target` does not exist. `kernels/README.md`'s build creates it, so
+  the test fails in every checkout that built the crate, while CI never builds it there.
+  The crate PR's session meets it first, so the fix is its: plant the directory-only rule's
+  absent path in the test instead of asking the disk.
+
 ## Non-goals
 
 - Turning either term on by default, or any automatic action on a high χ².
