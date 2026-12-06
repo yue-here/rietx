@@ -53,7 +53,7 @@ subscription happen and says how this repo wants the events handled.
 
 ## Handover log
 
-- **2026-12-06** — **Closed, settled by Claude** (a ghostshift runner, PR #PRNUM).
+- **2026-12-06** — **Closed, settled by Claude** (a ghostshift runner, PR #2056).
   Since 2026-10-23 the Status line had said that whether the evidence met the
   acceptance was the maintainer's call. A Claude session wrote that line, and the
   acceptance too, so under the maintainer's rule of 2026-11-22 a clear answer is
