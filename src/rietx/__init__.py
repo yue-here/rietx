@@ -57,6 +57,7 @@ from .io.projects import (
 from .io.readers import read_pattern, read_pdcif
 from .io.recipe import Recipe, RecipeError, read_recipe, write_recipe_tables
 from .joint import JointRefinement, refine_joint
+from .model.geometry import geometry_table
 from .optimize.cancel import CancelToken, RefinementCancelled
 from .project import Project
 
@@ -221,6 +222,7 @@ __all__ = [
     "diagnose",
     "diagnostics_summary",
     "format_su",
+    "geometry_table",
     "help_for",
     "help_key_for",
     "help_registry",
