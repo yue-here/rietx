@@ -4011,25 +4011,28 @@ ROWS: tuple[Row, ...] = (
         evidence=('numerical floor on a Z-matrix reference triple: below a sine of 1e-6 at C the '
                   "dihedral's reference direction is undefined and the line is refused by name; "
                   'at 1e-6 that direction is still good to ~1e-9 rad from a 15-digit template '
-                  '(fragments.py:119-123). '
+                  '(fragments.py:118-123). '
                   'tests/test_fragments.py::test_a_collinear_reference_triple_is_refused_naming_it '
                   'refuses a 180 deg triple and accepts the same triple at 170 deg and with an '
                   'off-line dummy point; ::test_zmatrix_tangent_over_a_collinear_triple_at_180 '
                   'reads it at 0 and 180; to_zmatrix writes an atom within it of its reference '
-                  'line at exactly 0 or 180 deg, moving it by at most r*1e-6 A, a numerical floor '
-                  'far below any coordinate esd (fragments.py:786-791; '
-                  'tests/test_fragments.py::test_acetylene_is_written_at_exactly_180_degrees)')),
+                  'line at exactly 0 or 180 deg, moving that atom by at most r*1e-6 A (a bound per '
+                  'atom, r its distance to its first reference), a numerical floor far below any '
+                  'coordinate esd (fragments.py:797-801; '
+                  'tests/test_fragments.py::test_the_writer_takes_the_best_conditioned_dihedral_reference '
+                  'snaps an atom 1e-6 rad off its line and holds every distance of the round trip '
+                  'under 5*COLLINEAR_TOL)')),
     Row("rietx.crystallography.fragments.INERTIA_RANK_TOL", "constant", tier=1, value=1e-06,
         evidence=('numerical setting for the inertia rank: an eigenvalue under 1e-6 of the '
                   "largest is a null rotation, i.e. atoms within ~1e-3 of the fragment's size "
-                  'from one line (fragments.py:94-99). '
+                  'from one line (fragments.py:129-134). '
                   'tests/test_fragments.py::test_the_rotation_dof_count_is_the_inertia_rank_with_a_near_linear_tolerance '
                   'holds both arms: CO2 with +-5e-5 A noise keeps 2 rotations, CO2 bent by 1 deg '
                   'has 3')),
     Row("rietx.crystallography.fragments._COINCIDENT_A2", "constant", tier=1, value=1e-20,
         evidence=('numerical floor: a largest inertia eigenvalue under 1e-20 A^2 (atoms within '
                   '1e-10 A of each other) has no rotation axis, so the fragment gets no rotation '
-                  'DOF (fragments.py:101-102, 190); '
+                  'DOF (fragments.py:136-137, 232); '
                   'tests/test_fragments.py::test_the_rotation_dof_count_is_the_inertia_rank_with_a_near_linear_tolerance '
                   'holds a single atom and two coincident atoms at 0')),
     Row("rietx.crystallography.fragments.ZMATRIX_ANGLE_EDGE", "constant", tier=1,
