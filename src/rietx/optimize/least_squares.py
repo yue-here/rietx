@@ -4550,18 +4550,130 @@ def run_least_squares(model: CompiledModel, table: ParameterTable,
                       face_esd_ratios=face_ratios)
 
 
+#: The row blocks the stacked joint residual places (``rows.BLOCK_ORDER`` names).
+#: A model carrying rows in any other block is refused by name rather than
+#: stacked into the wrong place: the centroid
+#: origin is refused by ``joint._refuse_centroid_origin`` (WP-1912, its lift WP-2029's).
+_JOINT_BLOCKS = ("data", "background_penalty", "pawley_restraint", "soft_restraint")
+
+
+def _joint_blocks(model: CompiledModel) -> dict[str, slice]:
+    """One model's row blocks the joint residual places, read off ``rows.layout``."""
+    out = {}
+    for b in row_layout.layout(model):
+        if b.name in _JOINT_BLOCKS:
+            out[b.name] = b.rows
+        elif b.n:
+            raise NotImplementedError(
+                f"a joint refinement does not stack the {b.name!r} row block "
+                f"({b.n} rows); it places only {', '.join(_JOINT_BLOCKS)}")
+    return out
+
+
+def _joint_restraint_shared(models: list[CompiledModel],
+                            mtable: "MultiParameterTable") -> list[bool]:
+    """Per compiled restraint item, whether a joint fit holds it once.
+
+    Each pattern compiles the one structure, so each model carries every
+    restraint's rows.  Stacked as they are, a restraint on the shared
+    structure would count once per pattern and weigh N times against the
+    data (WP-1995; the problem ``joint._refuse_centroid_origin`` names).  So a
+    restraint is held **once per quantity it restrains**:
+
+    * one whose every path is one column of the joint fit (the default for a
+      structure: ``MultiParameterTable.row_path`` names it bare), and that no
+      pattern's own row reaches, free or fixed, is one function of θ in every model:
+      ``True``, held once;
+    * one reading a per-pattern row (a ``ValueRestraint`` on
+      ``instrument.zero_shift``, a bond under a per-pattern or parametric
+      cell) restrains a different quantity in each pattern: ``False``, each
+      pattern holding its own row.
+
+    Empty when no model carries restraints.  Refused: models that disagree
+    about their restraints, and a path that is no row of a pattern's table
+    (a ``hist.N.``-scoped value path, which would restrain one pattern alone,
+    is not built).
+    """
+    compiled = [m.restraints for m in models]
+    if all(c is None for c in compiled):
+        return []
+    items = [None if c is None else c.item_rows() for c in compiled]
+    if any(it is None or [p for _, p in it] != [p for _, p in items[0]]
+           for it in items):
+        raise ValueError(
+            "the patterns of a joint refinement compile different soft "
+            "restraints; a joint fit restrains one structure, so every "
+            "pattern's copy must declare the same restraints")
+    from ..params.multi import row_shared
+
+    shared = [True] * len(items[0])
+    for h, table in enumerate(mtable.tables):
+        # every entry a per-pattern row moves, free or fixed: read off the
+        # declarations (``entry_reach``) rather than C, so a derived row (a
+        # body atom) whose per-pattern inputs a stage holds still counts,
+        # and the answer does not depend on which columns are free
+        reach = table.entry_reach()
+        own = {d for e in table.entries if not row_shared(mtable.sharing, e)
+               for d in reach.get(e.path, ())}
+        for k, (_, paths) in enumerate(items[h]):
+            for path in paths:
+                i = table._paths.get(path)
+                if i is None:
+                    raise ValueError(
+                        f"a soft restraint reads {path!r}, which is no parameter "
+                        f"of pattern {h}'s model; a joint fit restrains each "
+                        "pattern's own copy of an unscoped path, and a "
+                        "restraint on one pattern alone (a hist.N. path) is "
+                        "not built")
+                if (mtable.row_path(h, table.entries[i]).startswith("pattern.")
+                        or path in own):
+                    shared[k] = False
+    return shared
+
+
+def _joint_restraint_rows(models: list[CompiledModel],
+                          mtable: "MultiParameterTable") -> list[np.ndarray]:
+    """Per pattern, which of its soft-restraint rows the joint residual holds.
+
+    Indices into each model's soft-restraint block: a shared restraint's rows
+    from pattern 0 alone, every other restraint's from each pattern
+    (:func:`_joint_restraint_shared`).
+    """
+    return [rows for rows, _ in _joint_restraint_layout(models, mtable)]
+
+
+def _joint_restraint_layout(models: list[CompiledModel],
+                            mtable: "MultiParameterTable"
+                            ) -> list[tuple[np.ndarray, np.ndarray]]:
+    """Per pattern, ``(rows, held_per_pattern)``: the soft-restraint row
+    indices the joint residual holds (:func:`_joint_restraint_rows`) and, per
+    row, whether it is a per-pattern prior (``True``) or a shared one held once
+    (``False``).  A per-pattern row carries ``√w_h`` in the joint residual."""
+    shared = _joint_restraint_shared(models, mtable)
+    if not shared:
+        return [(np.zeros(0, dtype=np.int64), np.zeros(0, dtype=bool))
+                for _ in models]
+    out = []
+    for h, m in enumerate(models):
+        idx: list[int] = []
+        own: list[bool] = []
+        for (rows, _), once in zip(m.restraints.item_rows(), shared, strict=True):
+            if h == 0 or not once:
+                idx.extend(range(rows.start, rows.stop))
+                own.extend([not once] * (rows.stop - rows.start))
+        out.append((np.asarray(idx, dtype=np.int64), np.asarray(own, dtype=bool)))
+    return out
+
+
 def _stacked_rows(models: list[CompiledModel]) -> tuple[int, int]:
-    """``(n_data_total, n_rows)`` of the stacked joint residual: every
-    pattern's data rows, then every pattern's rows below its data."""
-    n_data = sum(len(m.tt) for m in models)
-    return n_data, n_data + sum(_rows_below_data(m) for m in models)
-
-
-def _rows_below_data(model: CompiledModel) -> int:
-    """One pattern's rows after its data: the background penalty, then a
-    Pawley model's restraint rows (``model/rows.py``'s order).  A joint fit
-    refuses soft restraints and a floating origin, so nothing else sits there."""
-    return row_layout.n_rows(model) - len(model.tt)
+    """``(n_data_total, n_rows)`` of the stacked joint residual, for sizing:
+    every pattern's data, background-penalty and Pawley-restraint rows,
+    and every model's soft-restraint rows, of which the residual holds a shared restraint's
+    once (:func:`_joint_restraint_rows`), so ``n_rows`` is a bound."""
+    sizes = [row_layout.block_sizes(m) for m in models]
+    n_data = sum(s["data"] for s in sizes)
+    return n_data, n_data + sum(s["background_penalty"] + s["pawley_restraint"]
+                                + s["soft_restraint"] for s in sizes)
 
 
 def _joint_aux_counts(models: list[CompiledModel]) -> list[int]:
@@ -4611,8 +4723,21 @@ def _multi_closures(models: list[CompiledModel], mtable: "MultiParameterTable",
     reachable without running a solve — WP-0404's cross-backend matrix compares
     this Jacobian across backends exactly as the solver would build it.
 
+    The rows are ``[every pattern's data | every pattern's background
+    penalty | the soft-restraint rows]``, each model's blocks read off
+    ``rows.layout`` (WP-1995).  Data and penalty rows carry ``√w_h``.  A
+    restraint on the shared structure carries none and is held once rather
+    than once per pattern, being a prior on no pattern's measurement; a
+    restraint row held per pattern (a prior on that pattern's own parameter,
+    :func:`_joint_restraint_layout`) carries ``√w_h`` like the background
+    penalty, so each pattern minimises ``w_h·(S_y,h + S_G,h)``, whose minimiser is the
+    single fit's: the prior's strength against its data does not move with
+    the weight.
+    Everything past ``n_data_total`` is the penalty side, so the restraint
+    rows are in JᵀJ and out of χ², Rwp and Bérar-Lelann, as in a single fit.
+
     ``layout="blocked"`` returns the same Jacobian as a
-    :class:`~.blocked.BlockJacobian`, each pattern's weighted rows against
+    :class:`~.blocked.BlockJacobian`, each pattern's rows against
     its own columns, whose :meth:`~.blocked.BlockJacobian.toarray` is the
     dense matrix entry for entry (WP-1325).
 
@@ -4625,13 +4750,6 @@ def _multi_closures(models: list[CompiledModel], mtable: "MultiParameterTable",
         raise ValueError(f"unknown Jacobian layout {layout!r}; "
                          f"available: {', '.join(blocked.LAYOUTS)}")
     n_hist = len(models)
-    if any(m.restraints is not None for m in models):
-        # The stacked layout sizes the below-data slot from the background
-        # penalty rows only, and a shared structure's restraints would land
-        # once per pattern.  Deferred since WP-0406; owned by WP-1995.
-        raise NotImplementedError(
-            "soft restraints are not yet supported in a joint "
-            "refinement; run each restrained phase in a single-pattern fit")
     weights = [1.0] * n_hist if weights is None else list(weights)
     if len(weights) != n_hist:
         raise ValueError("weights must have one entry per pattern")
@@ -4640,16 +4758,26 @@ def _multi_closures(models: list[CompiledModel], mtable: "MultiParameterTable",
     residuals = [_make_residual(m, t) for m, t in zip(models, mtable.tables, strict=True)]
     jacobians = [_jacobian_for(m, t, backend)
                  for m, t in zip(models, mtable.tables, strict=True)]
-    # ``n_points``, not ``len(m.tt)``: the count is the number of channels and
-    # is axis-blind, while ``tt`` is a 2θ-only accessor that *raises* on a
-    # time-of-flight bank.  The same substitution the single-pattern driver
-    # took in T-1c, and the eighth site of it.
-    n_data = [m.n_points for m in models]
-    n_pen = [_rows_below_data(m) for m in models]
+    blocks = [_joint_blocks(m) for m in models]
+    data = [b["data"] for b in blocks]
+    # the rows below the data that carry √w_h: the background penalty, then a
+    # Pawley model's restraint rows (adjacent in ``rows.BLOCK_ORDER``, WP-2104)
+    pen = [slice(b["background_penalty"].start, b["pawley_restraint"].stop)
+           for b in blocks]
+    rlayout = _joint_restraint_layout(models, mtable)
+    restr = [b["soft_restraint"].start + k
+             for b, (k, _) in zip(blocks, rlayout, strict=True)]
+    # √w_h on a per-pattern restraint row (a prior on that pattern's own
+    # parameter, pulling against data scaled by w_h); 1 on a shared one
+    restr_scale = [np.where(own, sqrt_w[h], 1.0) for h, (_, own) in enumerate(rlayout)]
+    n_data = [s.stop - s.start for s in data]
+    n_pen = [s.stop - s.start for s in pen]
+    n_restr = [len(r) for r in restr]
     data_off = np.concatenate([[0], np.cumsum(n_data)])
     n_data_total = int(data_off[-1])
     pen_off = n_data_total + np.concatenate([[0], np.cumsum(n_pen)])
-    n_rows = int(pen_off[-1])
+    restr_off = int(pen_off[-1]) + np.concatenate([[0], np.cumsum(n_restr)])
+    n_rows = int(restr_off[-1])
     # a Pawley pattern's intensity block rides after the table's columns,
     # one block per pattern (WP-2104); outside Pawley every slice is empty
     n_table = len(mtable.free_paths)
@@ -4669,12 +4797,16 @@ def _multi_closures(models: list[CompiledModel], mtable: "MultiParameterTable",
         thetas = split(theta)
         data_parts: list[np.ndarray] = []
         pen_parts: list[np.ndarray] = []
+        restr_parts: list[np.ndarray] = []
         for h in range(n_hist):
             r = residuals[h](thetas[h])
-            data_parts.append(sqrt_w[h] * r[:n_data[h]])
+            data_parts.append(sqrt_w[h] * r[data[h]])
             if n_pen[h]:
-                pen_parts.append(sqrt_w[h] * r[n_data[h]:])
-        return np.concatenate(data_parts + pen_parts) if n_rows else np.zeros(0)
+                pen_parts.append(sqrt_w[h] * r[pen[h]])
+            if n_restr[h]:
+                restr_parts.append(restr_scale[h] * r[restr[h]])
+        return (np.concatenate(data_parts + pen_parts + restr_parts) if n_rows
+                else np.zeros(0))
 
     def jacobian(theta: np.ndarray) -> np.ndarray:
         thetas = split(theta)
@@ -4683,19 +4815,29 @@ def _multi_closures(models: list[CompiledModel], mtable: "MultiParameterTable",
             Jh = jacobians[h](thetas[h])
             cm = col_maps[h]
             do = int(data_off[h])
-            J[do:do + n_data[h], cm] = sqrt_w[h] * Jh[:n_data[h]]
+            J[do:do + n_data[h], cm] = sqrt_w[h] * Jh[data[h]]
             if n_pen[h]:
                 po = int(pen_off[h])
-                J[po:po + n_pen[h], cm] = sqrt_w[h] * Jh[n_data[h]:]
+                J[po:po + n_pen[h], cm] = sqrt_w[h] * Jh[pen[h]]
+            if n_restr[h]:
+                ro = int(restr_off[h])
+                J[ro:ro + n_restr[h], cm] = restr_scale[h][:, None] * Jh[restr[h]]
         return J
 
     def block_jacobian(theta: np.ndarray) -> BlockJacobian:
         # the dense closure's entries, never scattered: each pattern's rows
         # stay against its own columns (WP-1325)
         thetas = split(theta)
-        return BlockJacobian(
-            [sqrt_w[h] * jacobians[h](thetas[h]) for h in range(n_hist)],
-            col_maps, n_data, n_pen, n_cols)
+        parts = []
+        for h in range(n_hist):
+            Jh = jacobians[h](thetas[h])
+            if not n_restr[h] and pen[h].stop == Jh.shape[0]:
+                parts.append(sqrt_w[h] * Jh)
+                continue
+            parts.append(np.concatenate([sqrt_w[h] * Jh[:pen[h].stop],
+                                         restr_scale[h][:, None] * Jh[restr[h]]]))
+        return BlockJacobian(parts, col_maps,
+                             n_data, n_pen, n_cols, n_restr=n_restr)
 
     return (residual, jacobian if layout == "dense" else block_jacobian,
             n_data_total)
@@ -4723,7 +4865,8 @@ def run_multi_least_squares(models: list[CompiledModel],
     quantity better than any single pattern could.
 
     Row layout is [all patterns' data rows] then [all patterns' background-
-    penalty rows], so :func:`covariance_estimates` (which treats the first
+    penalty rows] then [the soft-restraint rows, a shared structure's once]
+    (:func:`_multi_closures`), so :func:`covariance_estimates` (which treats the first
     ``n_data`` rows as data for χ² and the Bérar-Lelann factor) is reused
     verbatim.  The BL run-of-signs statistic is therefore evaluated on the
     *concatenated* data residual: WP-0407 examined this and kept it as-is —
