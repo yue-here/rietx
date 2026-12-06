@@ -370,6 +370,23 @@ def extra_component_parameters(components) -> list[tuple[str, Parameter]]:
             for name in COMPONENT_FIELDS[comp.kind]]
 
 
+#: The monochromator box's coefficients (WP-2324), in path order.
+BOX_PARAMETERS: tuple[str, ...] = ("box_a", "box_b")
+
+
+def box_parameters(profile) -> list[tuple[str, Parameter]]:
+    """(name, Parameter) for each monochromator-box coefficient the profile
+    declares, or [] (WP-2324).
+
+    Shared by the collector and by :meth:`ParameterTable.apply_to_models` for
+    the reason :func:`roughness_parameters` is.  An undeclared coefficient is
+    skipped rather than added locked, so a table built from a profile without
+    the term is byte-for-byte the table built before it.
+    """
+    return [(name, p) for name in BOX_PARAMETERS
+            if (p := getattr(profile, name, None)) is not None]
+
+
 def roughness_parameters(rough) -> list[tuple[str, Parameter]]:
     """(sub-path, Parameter) pairs for a surface-roughness block, or [].
 
@@ -3084,6 +3101,9 @@ class ParameterTable:
         for name in ("u", "v", "w", "x", "y"):
             self._add_instrument_row(instrument, f"instrument.profile.{name}",
                                      getattr(instrument.profile, name))
+        # the monochromator box: skipped when undeclared, the roughness idiom
+        for name, cp in box_parameters(instrument.profile):
+            self._add_instrument_row(instrument, f"instrument.profile.{name}", cp)
         for sub, cp in background_parameters(instrument.background):
             self._add(f"instrument.background.{sub}", cp)
         # Additive broad peaks: skipped when none is declared rather than added
@@ -4444,6 +4464,8 @@ class ParameterTable:
                         and not getattr(self, "_joint", False)
                         and self._cell_is_free()):
                     continue
+                if vary and self._box_glob_skip(e, path_globs):
+                    continue
                 e.vary = vary
                 hits.append(e.path)
         self._rebuild()
@@ -4476,7 +4498,32 @@ class ParameterTable:
         for a plan check that runs before the stage does).
         """
         return [e.path for e in self.entries
-                if self._glob_reaches(e, path_globs, True)]
+                if self._glob_reaches(e, path_globs, True)
+                and not self._box_glob_skip(e, path_globs)]
+
+    _BOX_PATHS = ("instrument.profile.box_a", "instrument.profile.box_b")
+
+    def _box_glob_skip(self, e: Entry, path_globs: list[str]) -> bool:
+        """A box coefficient a *wildcard* glob reaches while both sit at 0.
+
+        Every box column is exactly zero at box_a = box_b = 0 (a centred box
+        is even in its width), so freeing one there is refused at the stage's
+        compile (``forward._box_switch``).  A broad glob such as
+        ``instrument.profile.*`` declines the row instead, the wavelength
+        skip's treatment above, so a plan that frees the profile does not die
+        at the stage that reaches a box declared at zero (WP-2324).  A literal
+        path is a claim and still reaches the refusal.  Read from the entries,
+        not the schema, so a value set since the build is seen.
+        """
+        if e.path not in self._BOX_PATHS:
+            return False
+        import fnmatch
+
+        if any(g == e.path for g in path_globs):
+            return False
+        if not any(fnmatch.fnmatchcase(e.path, g) for g in path_globs):
+            return False
+        return all(x.value == 0.0 for x in self.entries if x.path in self._BOX_PATHS)
 
     def unknown_paths(self, path_globs: list[str]) -> list[str]:
         """The paths among ``path_globs`` that name no entry (WP-1414).
@@ -5856,6 +5903,8 @@ class ParameterTable:
             put(cp, f"instrument.geometry.surface_roughness.{sub}")
         for name in ("u", "v", "w", "x", "y"):
             put_row(getattr(instrument.profile, name), f"instrument.profile.{name}")
+        for name, cp in box_parameters(instrument.profile):
+            put_row(cp, f"instrument.profile.{name}")
         for sub, cp in background_parameters(instrument.background):
             put(cp, f"instrument.background.{sub}")
         # the other half of the pair the helper exists for (see

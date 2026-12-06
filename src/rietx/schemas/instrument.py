@@ -1442,12 +1442,31 @@ class ProfileTCHZ(_InheritsDeclaredDefaults):
     (:meth:`_w_floor_is_reachable`).
     """
 
+    _declared_optional: ClassVar[dict] = {
+        "box_a": lambda: _declared_box("box_a"),
+        "box_b": lambda: _declared_box("box_b")}
+
     shape: Literal["tchz_pv", "voigt"] = "tchz_pv"
     u: Parameter = Field(default_factory=lambda: _tchz_width("u"))
     v: Parameter = Field(default_factory=lambda: _tchz_width("v"))
     w: Parameter = Field(default_factory=lambda: _tchz_width("w"))
     x: Parameter = Field(default_factory=lambda: _tchz_width("x"))
     y: Parameter = Field(default_factory=lambda: _tchz_width("y"))
+    # The monochromator box (WP-2324): the line is the pseudo-Voigt convolved
+    # with a centred box of full width b(θ) = |box_a + box_b·tanθ| in degrees
+    # 2θ (``model/profiles/box.py``, the manual's Theory § Monochromator box).
+    # Opt-in, the surface-roughness idiom: ``None`` registers no parameter, so
+    # a table, a document and every number built without the term are the
+    # ones built before it.  A declared Parameter left without bounds takes
+    # BOX_BOUNDS' box and the unit deg; (a, b) and (−a, −b) are one law, and
+    # neither sign is floored (BOX_BOUNDS says why).  Constant-wavelength
+    # only (a neutron_tof bank does not carry it), and refused with
+    # ``shape="voigt"``, whose cumulative function has no closed form.  At
+    # box_a = box_b = 0 every box column is exactly zero (a centred box is even
+    # in its width), so a stage freeing it from there is refused: seed one of
+    # the two first.
+    box_a: Parameter | None = None
+    box_b: Parameter | None = None
 
     @model_validator(mode="before")
     @classmethod
@@ -1469,6 +1488,16 @@ class ProfileTCHZ(_InheritsDeclaredDefaults):
         """
         if not isinstance(data, dict):
             return data
+        box_bare = {name: v for name, v in data.items()
+                    if name in BOX_BOUNDS and isinstance(v, (int, float))
+                    and not isinstance(v, bool)}
+        if box_bare:
+            said = ", ".join(f"{n}={float(v)!r}" for n, v in box_bare.items())
+            raise ValueError(
+                f"ProfileTCHZ: {said} is a bare number, and the monochromator "
+                f"box term is a Parameter. State it as Parameter(value=..., "
+                f"vary=...), which takes the box {BOX_BOUNDS} and the unit "
+                f"deg where it leaves them unset")
         bare = {name: v for name, v in data.items()
                 if name in TCHZ_DEFAULTS and isinstance(v, (int, float))
                 and not isinstance(v, bool)}
@@ -1555,6 +1584,36 @@ TCHZ_BOUNDS: dict[str, tuple[float, float]] = {
     "y": (-_TCHZ_CEILING["y"], _TCHZ_CEILING["y"])}
 
 _TCHZ_UNITS = {"u": "deg^2", "v": "deg^2", "w": "deg^2", "x": "deg", "y": "deg"}
+
+
+#: The refinement box of each monochromator-box coefficient (WP-2324), in
+#: degrees 2θ (box_b per unit tanθ): :data:`TCHZ_CEILING_DEG` either side, for
+#: the reason the widths' ceilings are (finite for ``solver="trf"``'s step
+#: scaling, never reached).  (a, b) and (−a, −b) give one width, and neither
+#: sign is floored: a floor at box_a = 0 picks a representative in principle,
+#: but it cuts the path a fit takes.  On a neutron standard a fit seeded at
+#: (0.1, 0) climbed box_b positive, pinned box_a on the floor and stopped at
+#: a law with no focusing zero, while the same seed with the sign free reached
+#: the mirror of the focusing law, which every other seed reached too (WP-2324
+#: handover, 2026-12-04).
+BOX_BOUNDS: dict[str, tuple[float, float]] = {
+    "box_a": (-TCHZ_CEILING_DEG, TCHZ_CEILING_DEG),
+    "box_b": (-TCHZ_CEILING_DEG, TCHZ_CEILING_DEG)}
+
+
+def box_in_use(profile) -> bool:
+    """Whether a profile's monochromator box draws anything or may (WP-2324):
+    a coefficient declared and either nonzero or free.  What a writer that
+    has no statement for the term asks before writing a profile without it."""
+    return any(p is not None and (p.value != 0.0 or p.vary)
+               for p in (getattr(profile, "box_a", None),
+                         getattr(profile, "box_b", None)))
+
+
+def _declared_box(name: str) -> Parameter:
+    """The range and unit a declared box coefficient takes (WP-2324)."""
+    lo, hi = BOX_BOUNDS[name]
+    return Parameter(value=0.0, min=lo, max=hi, unit="deg")
 
 
 def _tchz_width(name: str, value: float | None = None) -> Parameter:

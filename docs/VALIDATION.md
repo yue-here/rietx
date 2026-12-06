@@ -207,6 +207,14 @@ Finger-Cox-Jephcoat axial divergence.
 
 **State:** not yet validated.
 
+### `monochromator_box`
+
+Monochromator box: the pseudo-Voigt convolved with a box of width |box_a + box_b tan theta|.
+
+**Verified by:** unit tests `tests/test_monochromator_box.py::test_closed_form_is_the_box_mean_of_the_pseudo_voigt`, `tests/test_monochromator_box.py::test_a_planted_box_is_recovered_in_one_stage`
+
+**State:** not yet validated.
+
 ### `bragg_intensities`
 
 Bragg intensities: structure factor, X-ray f0, occupancy, Lorentz-polarisation, Rietveld mode.

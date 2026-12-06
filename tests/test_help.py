@@ -145,6 +145,8 @@ def _default_models() -> tuple[Structure, Instrument]:
     instrument = Instrument(
         source=Source(lines=[EmissionLine(wavelength=1.540598),
                              EmissionLine(wavelength=1.544426)]),
+        # the monochromator box is opt-in (WP-2324), declared at its default
+        profile=rx.ProfileTCHZ(box_a=p(0.0), box_b=p(0.0)),
         peak_equations=[rx.PeakEquation(target="shift", expression="z*cos(theta)",
                                         coefficients={"z": p(0.0)})])
     return Structure(phases=[phase]), instrument
@@ -531,6 +533,7 @@ def _undeclared_models() -> tuple[Structure, Instrument]:
     phase.atoms[0].aniso = None
     phase.peak_equations = []
     instrument.peak_equations = []
+    instrument.profile.box_a = instrument.profile.box_b = None
     return structure, instrument
 
 

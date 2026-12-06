@@ -3293,6 +3293,10 @@ FEATURE_TESTS: dict[str, tuple[str, ...]] = {
         "test_profile_tof.py::test_a_zero_gaussian_width_is_the_pure_exponential_pair",
         "test_tof_intensity_basis.py::test_leaving_out_the_channel_width_biases_biso_and_costs_rwp",
     ),
+    "monochromator_box": (
+        "test_monochromator_box.py::test_closed_form_is_the_box_mean_of_the_pseudo_voigt",
+        "test_monochromator_box.py::test_a_planted_box_is_recovered_in_one_stage",
+    ),
     "bragg_intensities": (
         "test_crystallography.py::test_structure_factor_against_reference",
         "test_lorentz_polarization.py::test_the_factor_matches_the_published_form_at_both_polarisations",

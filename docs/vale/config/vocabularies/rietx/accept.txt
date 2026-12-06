@@ -66,6 +66,8 @@ Cmmm
 [cC]odewords
 Coelho
 Colab
+[cC]ollimated
+[cC]ollimator
 [cC]ollinear
 [cC]ollinearity
 [cC]ombinatorial
@@ -79,6 +81,7 @@ Conograph
 [cC]ontrapositive
 [cC]ontravariant
 [cC]onvolved
+[cC]onvolves
 [cC]oset
 [cC]ovariances
 Cracknell

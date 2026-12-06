@@ -175,6 +175,32 @@ def _state_families_voigt():
     return _families_state(shape="voigt")
 
 
+def _state_families_box():
+    """The analytic families with the monochromator box live and free (WP-2324).
+
+    The box width b = |box_a + box_b·tanθ| is a fifth per-reflection scalar the
+    peak chain differences against a ∂Ω/∂b plane, so its two columns, and its
+    coupling into the zero, cell, displacement and transparency columns through
+    the drawn position, are a derivative path no other row evaluates.  The
+    coefficients put the box's zero at tanθ = 0.5 (2θ ≈ 53°), inside the
+    pattern, so reflections near it take the small-box quadrature and the rest
+    the closed form, under the FCJ quadrature the lab state carries.
+    """
+    structure, ins, pattern = _lab_state()
+    ins.profile.box_a = Parameter(value=0.2)
+    ins.profile.box_b = Parameter(value=-0.4)
+    table = ParameterTable(structure, ins)
+    table.set_vary(["*"], False)
+    for path in [*ANALYTIC_FAMILIES, "instrument.profile.box_a",
+                 "instrument.profile.box_b"]:
+        assert table.set_vary([path], True), path
+    model = compile_model(structure, ins, pattern, mode="rietveld",
+                          moving_paths=set(table.moving_paths),
+                          window_area_tol=WINDOW_AREA_TOL)
+    assert model.box
+    return model, table, {}
+
+
 def _state_axial_one_zero():
     """H/L on its bound of zero beside a positive S/L (WP-1953): a live
     aberration whose axial columns take the node-FD path, and where a traced
@@ -1677,6 +1703,7 @@ CONFIGS = {"families": _state_families,
            "parent_cell": _state_parent_cell,
            "bodies_site_fixed": _state_bodies_site_fixed,
            "families_voigt": _state_families_voigt,
+           "families_box": _state_families_box,
            "axial_one_zero": _state_axial_one_zero,
            "sharp_widths": _state_sharp_widths,
            "families_tied": _state_families_tied,
@@ -1719,6 +1746,7 @@ def _config(name: str, *marks, group: str | None = None):
 CONFIG_PARAMS = [
     _config("families"),
     _config("families_voigt"),
+    _config("families_box"),
     _config("texture"),
     _config("peak_equations"),
     _config("peak_equations_wavelength"),

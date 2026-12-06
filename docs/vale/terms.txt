@@ -44,6 +44,8 @@ chirality
 CIF
 CIFs
 Cmmm
+collimated
+collimator
 collinear
 collinearity
 conjugacy
@@ -268,6 +270,7 @@ containments
 contrapositive
 contravariant
 convolved
+convolves
 covariances
 decorrelate
 decorrelates

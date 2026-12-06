@@ -13882,8 +13882,10 @@ def _width_census_diagnostics(model: CompiledModel, values: dict[str, float],
     gathers the two numbers.  Declines, rather than guessing, where the model's
     width is not one number per angle: a phase with a Stephens ``microstrain``
     block or a width peak equation (its width is per reflection, and the
-    isotropic law alone would under-read it; WP-2107), or a width law that is
-    not finite and positive on the grid.
+    isotropic law alone would under-read it; WP-2107), a live monochromator
+    box (the line is a pseudo-Voigt convolved with a box of its own width,
+    which the census's FWHM reads and the Caglioti law leaves out; WP-2324),
+    or a width law that is not finite and positive on the grid.
     Only phases the data can see (``significance`` at or above
     :data:`~rietx.model.forward.PHASE_SUPPORT_SIGMA`, with a line in range)
     take part: an invisible phase's width explains no line of the census.
@@ -13897,7 +13899,7 @@ def _width_census_diagnostics(model: CompiledModel, values: dict[str, float],
 
     # constant wavelength only: the census reads the Caglioti instrument
     # width in deg 2θ, which a bank's profile_tof is not
-    if not model.phases or _is_tof(model) or any(
+    if not model.phases or _is_tof(model) or getattr(model, "box", False) or any(
             ph.microstrain is not None
             or any(eq.target in WIDTH_TARGETS for eq in ph.peak_equations)
             for ph in structure.phases):

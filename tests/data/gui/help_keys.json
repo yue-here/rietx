@@ -383,6 +383,8 @@
   "parameters:instrument.geometry.surface_roughness.tau",
   "parameters:instrument.peak_equations.*.*",
   "parameters:instrument.polarization",
+  "parameters:instrument.profile.box_a",
+  "parameters:instrument.profile.box_b",
   "parameters:instrument.profile.u",
   "parameters:instrument.profile.v",
   "parameters:instrument.profile.w",
