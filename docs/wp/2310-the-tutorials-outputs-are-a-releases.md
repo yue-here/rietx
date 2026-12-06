@@ -1,9 +1,8 @@
 # WP-2310 — The tutorials' committed outputs are a release's, and main's code has moved under their prose
 
-Milestone: unscheduled · Status: 🔄 2026-12-06 — claimed by ghostshift (MacBook-Air-c4aacd)
+Milestone: unscheduled · Status: ✅ 2026-12-06 — closed under option A: the manual's config, the Pages workflow and `/lite/`'s install cell say where the tutorials' outputs come from (PR #2052)
 Track: Render what the fit already knows
 Depends on: —
-Priority: P3 2026-11-25 — readers of the dev manual and of `/lite/` see 1.12's outputs beside prose that main's code no longer bears out; the cut finds it anyway, at 40 cells to reread
 
 ## Goal
 
@@ -113,14 +112,56 @@ Option A (settled 2026-11-28; see the note opening Context).
   notebooks without comparing their outputs.
 - [x] `.github/workflows/pages.yml`: the same for the comment over the `/lite/` step, which says
   the wheel and the notebooks "match by construction".
-- [x] `/lite/`: when the site serves a rietx wheel built from a commit, its install cell says
-  the saved outputs can be older than the rietx it installs. A test in `tests/test_lite.py`.
-- [ ] Measure today's drift: rebuild in scratch, list the changed cells for the next cut, and
+- [x] `/lite/`: when the site serves a development build of rietx, its install cell says the
+  saved outputs can be older than the rietx it installs. A test in `tests/test_lite.py`.
+- [x] Measure today's drift: rebuild in scratch, list the changed cells for the next cut, and
   record any message a reader receives by default that departs from the manual. A package
   change is out of scope.
 
 ## Handover log
 
+- **2026-12-06** (ghostshift runner, PR #2052). Closed under option A. The tutorials' saved
+  outputs on `main` stay those of each notebook's last rebuild, which is usually the last
+  release's. The 1.13.0 cut had already rebuilt the notebooks and corrected the sentences the
+  rebuild made untrue, so the two untrue claims this WP named were gone before this session.
+  What was still untrue was what two surfaces said about the outputs. Both now say where the
+  outputs come from. While `main` is a development version, the browser copy's install cell
+  also tells a reader that a rerun can print other numbers. A rebuild today changes no
+  tutorial's text once numbers are masked, so the 1.14 cut has nothing to reread yet.
+  *Settled:* option A, by Claude in a ghostshift on 2026-11-28 and reviewed blind, under
+  `docs/RELEASING.md` step 1. The 1.13.0 cut acted on it (`cd267cad9`). The alternative was B:
+  each pull request rebuilds from main's code, gated by a numbers-masked comparison. Also
+  settled by Claude, under this WP's own option-A text, which names both routes: `/lite/` keeps
+  serving main's wheel and says so. WP-1966's reason for that wheel stands, since a fix
+  reaches the browser on merge. The alternative was to install the release from PyPI there.
+  *Done:* the Context note; the comments in `docs/docs/conf.py` and `pages.yml`;
+  `docs/lite/build.py`'s `UNRELEASED` lines, added by `unreleased()` only for a wheel whose
+  version is a development or local one; the `docs/lite/README.md` row; two tests in
+  `tests/test_lite.py`.
+  *Code review* (`/code-review high --fix`): three findings, all fixed in `adff0d198`. The
+  release cut's own commit builds `/lite/` from a wheel carrying the release's version, so the
+  first version warned on every push to `main` (it keyed on `--rietx-wheel` being given). The
+  comments cited `RELEASING.md` step 1 alone, where step 11's `.dev0` rebuild is usually the
+  latest. The new test spelled the distribution name.
+  *Measured:* all eight notebooks rebuilt in a scratch snapshot of `1fb88acf4` (`[dev]` venv,
+  darwin/arm64, Python 3.12). With numbers masked, every text output equals the committed one.
+  Exact differences are in two notebooks. Tutorial 02's Out[5] lists two P3–O7 bonds of
+  equal length, 1.5258(47) Å, in the other order. Tutorial 05's Out[13], Out[18] and Out[22]
+  differ in the last printed digit, about 1e-12 relative. A second rebuild of 02 and 05 on this
+  machine matched the first byte for byte. The differences therefore come from the machine
+  that last committed those notebooks, not from run-to-run noise. Neither touches a sentence
+  the prose makes, and no package change was needed.
+  Fast selection (`[dev]` venv, darwin/arm64, Python 3.12, at `adff0d198` plus this entry's
+  uncommitted edits): 16 895 passed, 492 skipped, 31 xfailed, 1 failed. The failure was
+  `test_the_wp_index_is_the_generators_output`, which read the WP index between this entry's
+  Status edit and its regeneration; it passes on the committed tree. The two added tests are
+  the whole change in `tests/test_lite.py` (14 + 1 skipped before, 16 + 1 after) and cost
+  0.02 s together. `python -m tests.reader_output` exits 0: unchanged against `a3caf756b`.
+  *Not run:* the full selection, since nothing here can move a measured number. The
+  generality judge, since nothing here adds a heuristic.
+  *Next:* none in this WP. At the 1.14 cut, `RELEASING.md` step 1 rebuilds the notebooks and
+  lists the cells to reread. Should the maintainer want B, a new WP starts from this one's
+  option-B text and its masked comparison.
 - **2026-11-25** (ghostshift runner, filed in PR #1846). The tutorial outputs on `main` are 1.12.0's,
   on purpose. Main's code has since changed the stages or diagnostics six of the seven executed notebooks
   print. Tutorial 01's prose and one cell of 04's are now untrue for anyone who runs them
