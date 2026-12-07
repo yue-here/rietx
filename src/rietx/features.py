@@ -541,6 +541,8 @@ FEATURES: dict[str, Feature] = {
         theory=(
             "parameterisation § Distortion-mode amplitudes",
             "representation-analysis § The irrep blocks of a child on mode amplitudes",
+            "representation-analysis § Which modes have no first-order term",
+            "representation-analysis § Domains of a child on mode amplitudes",
         ),
     ),
     "subgroup_enumeration": Feature(
