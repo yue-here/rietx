@@ -1053,3 +1053,10 @@ test.  A result written before reads its ``driving`` key as ``primary``
 ``driving`` raises naming ``primary``.  An older build refuses a result carrying
 the new key.  ``DistortionCandidate.driving``, the irrep a candidate was built
 from, keeps its name.
+
+Also in 0.63 (WP-1965): ``ParametricEquation.where``, a subset stated as a
+condition on the coordinate columns, stored as written and re-evaluated at
+every resolution.  Additive and defaulted to ``None``, the 0.25 → 0.26 rule;
+an older build refuses a declaration carrying the key.  A glob ``target`` is
+expanded at resolution into one declaration per matched path, so a result
+stores bare targets and nothing new.
