@@ -1,6 +1,6 @@
 # WP-2243 — the series workflow at `/next`: patterns, first fit, run, results, with Trends and Map
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-04 — strip B built (task 8); round 3 built: Lines' gap shrinks on a long series (ruled), the coordinate switch on the strip's axis (settled under delegation) (PR #2002)
+Milestone: gui-overhaul · Status: 🔄 2026-12-07 — claimed by @ghostshift (runner MacBook-Air-c4aacd): task 10 on WP-2300's declaration
 Depends on: 2240 soft (the workflow frame R6 builds on); 2300 soft (what each pattern refines)
 Priority: P2 2026-11-23 — a feature the open milestone was opened for: R7, the rebuild's last piece before the swap
 
