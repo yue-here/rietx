@@ -1770,12 +1770,26 @@ def test_a_scan_is_selected_never_concatenated(tmp_path):
 
 
 def test_a_real_multi_scan_file_read_with_no_scan_is_refused():
-    with pytest.raises(ScanNotChosen, match=r"(?s)holds 2 scans.*scan=0: 10–11°, "
-                       r"step 0\.5°, 3 points, Low angle scan.*scan=1: 20–21°"):
+    with pytest.raises(ScanNotChosen, match=r"(?s)holds 2 scans.*Shared by every scan: "
+                       r"step 0\.5°, 3 points\..*list_scans\(path\).*"
+                       r"scan=0: 10–11°, Low angle scan\n  scan=1: 20–21°, High"):
         rx.read_pattern(DATA / "rigaku_multiscan.ras")
     chosen: list = []
     rx.read_pattern(DATA / "rigaku_multiscan.ras", scan=1, diagnostics=chosen)
     assert chosen == [] or all(d.where != ["scan"] for d in chosen)
+
+
+def test_what_every_scan_shares_is_said_once():
+    """A reel of 101 scans differing only in ω: the range, step and point count
+    tell none of them apart, so they are said once and each line carries what
+    does."""
+    with pytest.raises(ScanNotChosen) as refused:
+        rx.read_pattern(DATA / "panalytical_mesh.xrdml")
+    head, *lines = str(refused.value).split("\n")
+    assert "Shared by every scan: 67.45–69.95°, step 0.009846°, 255 points." in head
+    assert len(lines) == 101
+    assert lines[0] == "  scan=0: 2Theta 67.45–69.95°, Omega 60.97°"
+    assert not any("points" in line for line in lines)
 
 
 def test_the_index_command_refuses_in_its_own_spelling_and_takes_scan(capsys):
@@ -1788,6 +1802,7 @@ def test_the_index_command_refuses_in_its_own_spelling_and_takes_scan(capsys):
     assert stop.value.code == 2
     err = capsys.readouterr().err
     assert "Pass --scan <n>" in err and "--scan 1: 20–21°" in err
+    assert "list_scans" not in err                     # no python call on a shell
 
 
 def test_a_scan_the_file_does_not_have_is_refused_by_number():

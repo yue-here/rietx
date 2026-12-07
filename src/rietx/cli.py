@@ -394,6 +394,7 @@ def _index(argv: list[str]) -> int:
     except ScanNotChosen as exc:
         # the reader's listing in the command line's own spelling
         p.error(str(exc).replace("scan=<n>", "--scan <n>")
+                .replace(", or call list_scans(path) for them as data", "")
                 .replace("  scan=", "  --scan "))
     for note in read_notes:
         print(note, file=sys.stderr)

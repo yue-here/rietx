@@ -327,14 +327,31 @@ class ScanNotChosen(ValueError):
         self.scans = list(scans)
 
 
-def _scan_line(s: ScanInfo) -> str:
+def _scan_parts(s: ScanInfo) -> list[str]:
     lo, hi = s.two_theta_range
-    step = f", step {(hi - lo) / (s.n_points - 1):.4g}°" if s.n_points > 1 else ""
-    # the temperature is what tells the scans of an in-situ reel apart, whose
-    # ranges, steps and labels are otherwise identical (ScanInfo.temperature_k)
-    temp = "" if s.temperature_k is None else f", {s.temperature_k:g} K"
-    return (f"  scan={s.index}: {lo:.4g}–{hi:.4g}°{step}, {s.n_points} points"
-            f"{temp}, {s.label}")
+    step = f"step {(hi - lo) / (s.n_points - 1):.4g}°" if s.n_points > 1 else ""
+    return [f"{lo:.4g}–{hi:.4g}°", step, f"{s.n_points} points"]
+
+
+def _scan_listing(scans: list[ScanInfo]) -> tuple[str, list[str]]:
+    """The facts every scan shares, said once, and a line per scan of the rest.
+
+    A range, step or point count the scans all share tells none of them apart,
+    so it is stated once rather than on each of a reel's hundred lines.  The
+    temperature tells the scans of an in-situ reel apart, whose ranges, steps
+    and labels are otherwise identical, so it is never folded.
+    """
+    parts = [_scan_parts(s) for s in scans]
+    shared = [len({p[k] for p in parts}) == 1 for k in range(3)]
+    common = ", ".join(v for v, keep in zip(parts[0], shared) if keep and v)
+    lines = []
+    for s, p in zip(scans, parts):
+        own = [v for v, keep in zip(p, shared) if not keep and v]
+        if s.temperature_k is not None:
+            own.append(f"{s.temperature_k:g} K")
+        own.append(s.label)
+        lines.append(f"  scan={s.index}: " + ", ".join(own))
+    return common, lines
 
 
 def require_scan(n_scans: int, requested: int | None, *, path: str | Path,
@@ -354,11 +371,12 @@ def require_scan(n_scans: int, requested: int | None, *, path: str | Path,
     if n_scans <= 1 or requested is not None:
         return
     listing = scans()
-    name = Path(path).name
+    common, lines = _scan_listing(listing)
+    each = f" Shared by every scan: {common}." if common else ""
     raise ScanNotChosen(
-        f"{name} holds {n_scans} scans and none was named. Which one is the "
-        "pattern is a choice the file cannot make, so nothing was read. Pass "
-        "scan=<n> to read one of:\n" + "\n".join(_scan_line(s) for s in listing),
+        f"{Path(path).name} holds {n_scans} scans and none was named, so nothing "
+        f"was read.{each} Pass scan=<n> to read one of these, or call "
+        "list_scans(path) for them as data:\n" + "\n".join(lines),
         listing)
 
 
