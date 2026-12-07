@@ -411,7 +411,8 @@ class CorrelationMatrix(Base):
     matrix's lower triangle, diagonal included, packed row by row:
     ρ(0,0), ρ(1,0), ρ(1,1), ρ(2,0), … — P(P+1)/2 entries for P paths.  It is
     the matrix :class:`CorrelationPair` is cut from and the
-    ``HIGH_CORRELATION`` guard thresholds, so the three cannot disagree: the
+    ``HIGH_CORRELATION`` guard thresholds, so on a fit's own result the three
+    cannot disagree: the
     solver's final one, with any direction the Jacobian cannot resolve
     projected out (WP-2050,
     :func:`~rietx.optimize.statistics.resolved_correlation`).  ``None`` is a
@@ -421,6 +422,12 @@ class CorrelationMatrix(Base):
     Bérar-Lelann factor cancel in it.  It is carried on the result only,
     never on a history node: at P = 300 the triangle is 45 150 numbers,
     about 120 history nodes' worth (WP-1990's storage measurement).
+
+    On a joint fit's :meth:`RefinementResult.for_pattern` view the matrix
+    covers that pattern's own rows and the shared ones, spelled as the view's
+    ``parameters`` are.  A pair with another pattern's own row, and the
+    ``where`` of any diagnostic that keeps the ``pattern.<h>.`` spelling, is
+    looked up on the joint result's matrix, not the view's.
     """
 
     paths: list[str]
@@ -465,12 +472,13 @@ class CorrelationMatrix(Base):
 
     def rho(self, path_a: str, path_b: str) -> float | None:
         """ρ between two free paths, ``None`` where the data does not
-        determine it.  Raises ``KeyError`` naming a path that was not free."""
+        determine it.  Raises ``KeyError`` naming a path that is not one of this
+        matrix's paths."""
         try:
             i, j = self.paths.index(path_a), self.paths.index(path_b)
         except ValueError:
             missing = path_a if path_a not in self.paths else path_b
-            raise KeyError(f"{missing!r} was not a free parameter at the answer") from None
+            raise KeyError(f"{missing!r} is not one of this matrix's paths") from None
         if i < j:
             i, j = j, i
         return self.lower[i * (i + 1) // 2 + j]
@@ -2018,12 +2026,11 @@ def _cap_one_code(diagnostics: list[Diagnostic], code: str, omitted_code: str,
         value=float(len(omitted)),
         message=f"{len(omitted)} more {noun}(s) below the "
                 f"{HIGH_CORRELATION_MAX} shown here, weaker than all of them.",
-        # every name here is a declared field (WP-1990's test resolves them),
-        # (a joint fit carries the matrix but not the top list, so it is named
-        # as the single fit's extra)
+        # every name here is a declared field (WP-1990's test resolves them);
+        # a joint fit carries both, the top list cut from the same matrix
         suggestion="Read every pair's correlation in "
-                   "result.identifiability.correlation, the full matrix; a "
-                   "single fit's worst few are also in "
+                   "result.identifiability.correlation, the full matrix; the "
+                   "worst few are also in "
                    "result.identifiability.top_correlations.",
     )]
     return out

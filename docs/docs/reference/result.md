@@ -245,12 +245,13 @@ Rwp and the residual differ, because anyone can recompute them from the arrays a
 
 `CorrelationMatrix.matrix` unpacks the triangle into the symmetric P × P array, with NaN where a pair is not determined.
 `CorrelationMatrix.rho` returns one pair's value by dot-path, and `CorrelationMatrix.from_square` packs a square array.
-The matrix is the one `top_correlations` is cut from, so a pair quoted there has the same value here.
+The matrix is the one `top_correlations` is cut from, so a pair quoted there has the same value here (on a pattern's view of a joint fit, see below).
 It is carried on the result and never on a history node, because at 300 free parameters the triangle is 45 150 numbers.
 `Refinement.write_correlation_table` writes it to a file ([Exports and derived tables](exports.md)).
-A joint multi-histogram fit carries the joint solve's matrix, over the joint free parameters, with an undetermined pair `None` as in a single fit.
+A joint fit carries the joint solve's matrix, over the joint free parameters, with an undetermined pair `None` as in a single fit.
 Its `top_correlations` and `soft_modes` are measured on that same matrix (WP-2028), and `exchangeability` stays empty there.
-`RefinementResult.for_pattern` hands each histogram's view the block over its own rows and the shared ones, spelled as its `parameters` spell them.
+`RefinementResult.for_pattern` hands each pattern's view the block over its own rows and the shared ones, spelled as its `parameters` spell them.
+A pair with another pattern's own row, and the `where` of any diagnostic that keeps the `pattern.<h>.` spelling, is looked up on the joint result's matrix, not the view's: `rho` raises `KeyError` for a path that is not one of the matrix's own.
 
 The two absorption tables partition the declared extra components by kind.
 A hump is in the background span and a declared sharp peak in its own.

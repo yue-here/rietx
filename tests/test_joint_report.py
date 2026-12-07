@@ -316,6 +316,13 @@ def test_each_histogram_gets_its_own_report(two_patterns):
         for a in mine.paths:
             for b in mine.paths:
                 assert mine.rho(a, b) == corr.rho(joint_of[a], joint_of[b])
+        # another pattern's own row is not in the view's matrix: the lookup
+        # says so, and the joint result's matrix answers it (review of #1475)
+        other = f"pattern.{1 - h}.instrument.zero_shift"
+        assert other in corr.paths
+        with pytest.raises(KeyError, match="is not one of this matrix's paths"):
+            mine.rho(mine.paths[0], other)
+        corr.rho(joint_of[mine.paths[0]], other)   # the joint matrix has it
 
 
 def test_a_cancelled_second_fit_leaves_the_first_report_alone(two_patterns):

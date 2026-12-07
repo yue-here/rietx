@@ -61,6 +61,10 @@ def test_a_path_that_was_not_free_is_named():
     c = CorrelationMatrix.from_square(PATHS, SQUARE)
     with pytest.raises(KeyError, match="phases.0.atoms.0.biso"):
         c.rho("phases.0.scale", "phases.0.atoms.0.biso")
+    # the message says what the matrix holds, so a view's lookup of another
+    # pattern's row is told to use the joint result's matrix (review of #1475)
+    with pytest.raises(KeyError, match="is not one of this matrix's paths"):
+        c.rho("phases.0.scale", "phases.0.atoms.0.biso")
 
 
 def test_the_table_is_a_labelled_square_with_blank_undetermined_cells(tmp_path):
@@ -130,6 +134,8 @@ def test_the_omitted_rows_suggestion_names_a_field_that_exists():
     for row in rows:
         named = re.findall(r"result(?:\.\w+)+", row.suggestion)
         assert "result.identifiability.correlation" in named, row.suggestion
+        # a joint fit carries the top list too, so it is not "a single fit's"
+        assert "single fit" not in row.suggestion, row.suggestion
         for dotted in named:
             _resolve(dotted)
 
