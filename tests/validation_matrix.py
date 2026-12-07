@@ -3361,6 +3361,8 @@ FEATURE_TESTS: dict[str, tuple[str, ...]] = {
     ),
     "distortion_modes": (
         "test_distortion_modes.py::test_lamno3_reproduces_table_13",
+        "test_distortion_complex_irrep.py::"
+        "test_knicl3_reproduces_the_printed_amplimodes_decomposition",
     ),
     "subgroup_enumeration": (
         "test_subgroups.py::test_each_published_subgroup_is_present_with_its_transformation",

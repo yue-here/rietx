@@ -1079,6 +1079,10 @@ of the very same `*MEAS_SCAN_*` keys — and both formats decide σ by
 * `Omega-2Theta_scan_high_temperature.rasx` — `TwoThetaOmega`, 44–49° at
   0.0048°, the second non-integral "counts" file above.
 
+Neither vendored `.rasx` has an optic in the beam: both say
+`DetectorMonochromator SelectedUnit="None"`. So the reader records no optics. A `.rasx`
+with a diffracted-beam monochromator or a filter in the beam reopens WP-1539's fenced task.
+
 ### `bruker_absorber.brml` — the third answer to the attenuator question
 
 `.brml` is what DIFFRAC.MEASUREMENT writes: a zip of XML in which
@@ -1117,6 +1121,10 @@ orders the scans. And its `RecordedRawDataView` has `Length="1280"` — each row
 a whole position-sensitive-detector frame — while its `ScanAxes` still declares
 `AxisId="TwoTheta"`, so the axis check passes and **only the recorded view's own
 length says the rows are not a profile**.
+
+The vendored `.brml`'s one mounted optic is a slit and an absorber. Its `AvailableOptics`
+lists optics that are not mounted, so the reader records no optics. A `.brml` with a
+diffracted-beam monochromator or a filter mounted reopens WP-1539's fenced task.
 
 ### `bruker_raw4_scrambled.raw` — a real header whose intensities are not real
 

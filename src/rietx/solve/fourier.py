@@ -81,13 +81,15 @@ class MapPeak:
     ``xyz`` is fractional, refined between grid points by a parabola through
     each axis's three points; ``height`` is the map there, in the map's units;
     ``significance`` is ``height / sigma`` of the map it came from (negative
-    for a hole).  ``nearest_atom`` and ``nearest_distance`` (Å) name the
-    closest image of any model atom, over every symmetry and lattice image.
+    for a hole), and ``None`` when that σ is not positive: there is then no
+    unit to read the height in, and the package's unmeasured state is
+    ``None``, never NaN.  ``nearest_atom`` and ``nearest_distance`` (Å) name
+    the closest image of any model atom, over every symmetry and lattice image.
     """
 
     xyz: tuple[float, float, float]
     height: float
-    significance: float
+    significance: float | None
     nearest_atom: str | None
     nearest_distance: float | None
 
@@ -200,7 +202,7 @@ def fourier_maps_from_model(model: CompiledModel, values: dict[str, float],
         raise ValueError("no reflection of this phase has an observed share")
     f_obs = np.sqrt(np.maximum(i_obs[live], 0.0) / mult[live])
     f_calc = np.sqrt(np.maximum(i_calc[live], 0.0) / mult[live])
-    hkl = np.asarray(refl.hkl, dtype=np.int64)[live]
+    hkl = np.asarray(refl.hkl, dtype=np.intp)[live]
     d = np.asarray(d_spacings(hkl, *cell), dtype=np.float64)
     d_min = float(d.min())
 
@@ -294,10 +296,12 @@ def _synthesis(hkl: np.ndarray, coeff: np.ndarray, shape: tuple[int, int, int],
     numpy's ``fftn`` is X[k] = Σ_n x[n] e^{−2πi k·n/N}, so the coefficient of
     index h goes at n = h mod N and the transform is the synthesis at
     x = k/N.  The orbits hold each Friedel pair, so the imaginary part is
-    roundoff and is dropped.
+    roundoff and is dropped.  The grid indices are ``intp``, numpy's index
+    type, whatever integer type ``hkl`` arrives in (``reflection_orbits``
+    returns int64), since the wasm32 build's ``intp`` is 32 bits.
     """
     grid = np.zeros(shape, dtype=np.complex128)
-    idx = tuple(np.mod(hkl[:, i], shape[i]) for i in range(3))
+    idx = tuple(np.mod(hkl[:, i], shape[i]).astype(np.intp) for i in range(3))
     np.add.at(grid, idx, coeff)
     return np.fft.fftn(grid).real / volume
 
@@ -372,7 +376,7 @@ def _extrema(grid: np.ndarray, sigma: float, group, metric: np.ndarray,
     order = np.argsort(-g[tuple(idx.T)])
     shape = np.array(grid.shape)
     reach = np.ceil(merge * np.sqrt(np.diag(np.linalg.inv(metric))) * shape
-                    + 1.0).astype(np.int64)
+                    + 1.0).astype(np.intp)
     windows = [np.arange(n) if 2 * r + 1 >= n else np.arange(-r, r + 1)
                for r, n in zip(reach, shape)]
     filed: dict[tuple[int, int, int], list[np.ndarray]] = {}
@@ -402,7 +406,7 @@ def _extrema(grid: np.ndarray, sigma: float, group, metric: np.ndarray,
             n_merged += 1
             continue
         own = np.array(expand_positions(group, frac))
-        for im, point in zip(own, np.mod(np.rint(own * shape), shape).astype(np.int64)):
+        for im, point in zip(own, np.mod(np.rint(own * shape), shape).astype(np.intp)):
             filed.setdefault((int(point[0]), int(point[1]), int(point[2])), []).append(im)
             occupied[tuple(point)] = True
         label, dist = None, None
@@ -413,6 +417,6 @@ def _extrema(grid: np.ndarray, sigma: float, group, metric: np.ndarray,
         value = sign * height_fit
         kept.append(MapPeak(xyz=(float(frac[0]), float(frac[1]), float(frac[2])),
                             height=value,
-                            significance=value / sigma if sigma > 0.0 else float("nan"),
+                            significance=value / sigma if sigma > 0.0 else None,
                             nearest_atom=label, nearest_distance=dist))
     return tuple(kept), n_merged

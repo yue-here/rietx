@@ -61,6 +61,16 @@ table kept the first stage's frame for the whole fit while each compile built
 a new one, and a 2° move in β put the written-back modulus 9σ from the
 refined one.
 
+**And rebuilt once more at a stage's answer.**  Inside a stage the frame stays
+put while a free angle moves the cell, so at the answer it is no longer
+orthonormal in the metric the structure factor reads the components through:
+a turn on its coefficient sphere is not a rigid rotation, the modulus DOF is
+not |m|, and the flat rotation about [111] on R-3m:R read as moving the
+pattern once α had moved 1.2e-4°, which released the flat-moment hold.  So the
+answer's moment questions are asked in a frame rebuilt at the answer's cell
+(``ParameterTable.reframe_moments_at_values``, ``refine._reframe_at_answer``),
+and the stage solves again in it: the stage-start freeze, one boundary later.
+
 **Dimension by dimension.**
 
 ===  ===================================  ==========================
@@ -121,6 +131,12 @@ MOMENT_DOF_PATH = re.compile(r"^phases\.\d+\.atoms\.\d+\.moment\.dof\d+$")
 #: its sites' largest modulus column, and then decides by Δχ² whether the fit
 #: stopped at that direction.  An angle that passes stays free and keeps its value.
 #: Only its column leaves the covariance.
+#:
+#: **The Jacobian's floor** (``optimize.least_squares._moment_angle_on_floor``,
+#: issue #1404) reads the same ratio at every build: an exact angle column at or
+#: under this fraction of its sites' largest modulus column takes the forward
+#: difference for that build, because a solver handed the zero column cannot
+#: leave a direction that is a maximum along the angle.
 #:
 #: **Measured, not chosen.**  On the cubic collinear test structure the
 #: orbit-averaged intensity is provably independent of the moment direction.

@@ -909,6 +909,24 @@ Additive and defaulted to ``None``, the 0.25 → 0.26 rule, so a record
 written before reads "not recorded"; an older build refuses a record
 carrying the key.  ``validate_by_lebail`` writes it on both of its paths.
 
+Also in 0.63 (#562 S2b, WP-1997): ``Capabilities.solve_engines``, the
+structure-solution engines the build registers.  Additive and defaulted to
+an empty list, the same rule.  The solver stays unexported, so
+``SolutionResult``'s own schema move waits until it is exported.
+
+Also in 0.63 (WP-1814): ``RigidBody.zmatrix``, a list of ``ZLine`` (an atom
+label or ``None`` for a dummy, its reference lines and its ``r``, ``angle``
+and ``dihedral`` as refinable ``Parameter``s), and ``RigidBody.zmatrix_origin``
+(c₀, the Z-frame point the template is measured from).  Additive and
+defaulted to an empty list and the Z-frame origin, the 0.25 → 0.26 rule, so
+every stored body loads as the constant template it was; an older build
+refuses a body carrying either key.  And ``SeriesResult.dihedral_paths``, the
+paths a run's models make dihedrals, which ``moved_paths`` wraps beside
+``.angle_paths``.  Additive and defaulted to ``None``, "not recorded", the
+0.25 → 0.26 rule;
+``SequentialRefinement.fit`` writes it on every result (``[]`` with no Z
+body), so an older build refuses every series result this one writes.
+
 Also in 0.63 (WP-1419, the numbers a block test rests on): ``DistortionBlockTest``
 gains ``status_restricted``, ``status_full`` and ``chi2_ordered`` (as
 ``FreedComparison`` spells them), ``max_shift_over_esd_restricted`` and
@@ -988,6 +1006,13 @@ takes from a calibrated cell mass, beside ``weight_fraction_stderr`` and never
 added to it; on every measured phase of a fit holding a calibrated phase,
 ``None`` otherwise (ruled 2026-12-02).
 
+Also in 0.63 (the parent reference, the maintainer's ruling of 2026-12-04):
+``DistortionTotal.reference_strain`` and ``DistortionTotal.reference_strain_esd``,
+the Γ1 strain per parent axis between the refined ``Phase.parent_cell`` and
+the record's ``DistortionModes.reference_cell``, with its esds.  Additive and
+defaulted to ``None`` (a phase with no ``parent_cell``); no stored record
+changes, ``reference_cell`` being already the reference.
+
 Also in 0.63 (WP-2249, Yue's ruling of 2026-12-03): ``IndexCaveat`` loses
 ``volume_unphysical`` and gains ``volume_too_small`` and ``volume_too_large``,
 one per cause the old member named, in ``CellCandidate.confidence_caveats``
@@ -1028,3 +1053,10 @@ before still loads: a ``mode="before"`` validator on ``CellCandidate`` and
 new-name value wins, as in every renamed field's migration.  ``PawleyValidation.mode`` keeps its default ``"lebail"``,
 so a record from before 0.60 still reads as the Le Bail fit it was.  An older
 build refuses a record carrying a new key.
+
+Also in 0.63 (WP-1965): ``ParametricEquation.where``, a subset stated as a
+condition on the coordinate columns, stored as written and re-evaluated at
+every resolution.  Additive and defaulted to ``None``, the 0.25 → 0.26 rule;
+an older build refuses a declaration carrying the key.  A glob ``target`` is
+expanded at resolution into one declaration per matched path, so a result
+stores bare targets and nothing new.
