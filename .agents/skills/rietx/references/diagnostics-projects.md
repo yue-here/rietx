@@ -32,8 +32,8 @@ criterion.
 The TOPAS `.inp` reader's magnetic rows (`TOPAS_MAGNETIC_GROUP_READ`, `TOPAS_MOMENT_CONVENTION`,
 `TOPAS_MOMENT_ION_UNCHARGED`) and the FullProf `.pcr` reader's
 `FULLPROF_MAGNETIC_PHASE_OMITTED` are in §7j,
-[`references/magnetic.md`](magnetic.md), beside the rest of the magnetic
-family. They fire at import and never reach `result.diagnostics`.
+[`references/magnetic-interchange.md`](magnetic-interchange.md), the magnetic
+family's import-time table. They fire at import and never reach `result.diagnostics`.
 
 Each row states, as the others do, what you must *not* assume once it fires.
 Two conventions run across the family. A reader **repairs and reports** where
