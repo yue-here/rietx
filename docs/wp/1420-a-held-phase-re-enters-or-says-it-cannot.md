@@ -403,7 +403,7 @@ series golden is bit-identical.
 
 ## Handover log
 
-- **2026-12-07** — PR #1401 merged (a ghostshift runner, close-only PR #XXXX). The
+- **2026-12-07** — PR #1401 merged (a ghostshift runner, close-only PR #2065). The
   docs half of this WP is now on `main`. The series guide and the skill row say that a
   subgroup started at its parent's cell is a bet on a sign, with the counts of the
   2026-11-29 entry, and `tests/test_identity_point_seed.py` pins the two-start test. No

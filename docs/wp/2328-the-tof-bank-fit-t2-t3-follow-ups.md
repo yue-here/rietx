@@ -202,7 +202,7 @@ unit, and each other task is ticked or declined with its reason.
 ## Handover log
 
 - **2026-12-07** — PRs #1942 and #2016 merged from outside (a ghostshift runner,
-  close-only PR #XXXX). The first two follow-ups of the bank fit are on `main`. A
+  close-only PR #2065). The first two follow-ups of the bank fit are on `main`. A
   crystallite size carried from a scan to a bank was read about 88 times too wide; now a
   bank stores its size as K/L in Å⁻¹, and a size stored in the other geometry's unit is
   refused with the conversion named. The 1.14.0 cut no longer waits on this WP. A

@@ -199,7 +199,7 @@ ranking over one population and is the regression gate, not a family.
 ## Handover log
 
 - **2026-12-07** — repair, and the merge of PR #1591 (a ghostshift runner, close-only
-  PR #XXXX). Part 1 is now on `main`: the inventory, the proposed tiers, the
+  PR #2065). Part 1 is now on `main`: the inventory, the proposed tiers, the
   `best_or_none` call sites and the clash table, all under `docs/wp/2007-batch/`. No tier,
   value or code moved with it, so nothing a user sees has changed. The WP stays open: five
   tasks remain, and the first of them is the refresh the 2026-11-24 note asks for. The

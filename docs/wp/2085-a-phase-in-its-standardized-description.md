@@ -203,7 +203,7 @@ nothing.
 ## Handover log
 
 - **2026-12-07** — PR #1332 merged from outside (a ghostshift runner, close-only PR
-  #XXXX). S0 is on `main`. `rietx.crystallography.setting.change_basis` restates a phase
+  #2065). S0 is on `main`. `rietx.crystallography.setting.change_basis` restates a phase
   in new axes and origin, and `standard_setting` gives the ITA standard setting with
   Parthé & Gelato's reduced cell, keeping the input's hand unless the caller asks for the
   mirror (`smaller_screw=False`, as ruled on 2026-11-19). This WP's S1 and S2 build on it.

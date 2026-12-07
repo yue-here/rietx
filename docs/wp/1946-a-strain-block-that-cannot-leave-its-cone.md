@@ -154,7 +154,7 @@ spread under 1e-9, the bar of WP-1938's grid, with no cone inequality built.
 
 ## Handover log
 
-- **2026-12-07** — PR #1662 merged (a ghostshift runner, close-only PR #XXXX). The close
+- **2026-12-07** — PR #1662 merged (a ghostshift runner, close-only PR #2065). The close
   is now on `main`: the probe `examples/probe_stephens_sos.py`, the manual's sentence that
   the cone holds only at the fitted reflections, and the narrative in the v1.14 record.
   The verdict did not change between the close and the merge. The numbers did, and the

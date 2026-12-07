@@ -213,7 +213,7 @@ bonds across these images.
 
 ## Handover log
 
-- **2026-12-07** — PR #2059 merged (a ghostshift runner, close-only PR #XXXX). The
+- **2026-12-07** — PR #2059 merged (a ghostshift runner, close-only PR #2065). The
   entry below is now on `main` as written: a rigid body whose origin sits on a special
   position is read as one molecule. Nothing else in the WP moved.
   *Done.* Merged on 2026-12-07 as `deeeaac4b`, with the 2026-12-06 session's six commits.

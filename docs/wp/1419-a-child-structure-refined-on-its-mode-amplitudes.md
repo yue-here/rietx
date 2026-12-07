@@ -775,7 +775,7 @@ every shipped fixture are bit-identical.
 ## Handover log
 
 - **2026-12-07** — PRs #2046 and #2024 merged from outside (a ghostshift runner,
-  close-only PR #XXXX). Two changes reach a user of mode amplitudes. A double perovskite
+  close-only PR #2065). Two changes reach a user of mode amplitudes. A double perovskite
   stated on its Fm-3m aristotype, or any centred parent whose child cell is smaller than
   the conventional one, is now stated instead of raising "this is a bug" (#2026). And
   amplitudes are now read against the stated parent cell by default, as AMPLIMODES and

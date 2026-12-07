@@ -133,7 +133,7 @@ its writer named at review (root CLAUDE.md, a declared name is a claim).
 
 ### Inherited
 
-- **From WP-1420 (2026-12-07, close-only PR #XXXX): #1401 has merged, so the copied
+- **From WP-1420 (2026-12-07, close-only PR #2065): #1401 has merged, so the copied
   helpers can go.** `tests/test_identity_point_seed.py` is on `main` since `2b0ad3dc1`.
   `tests/test_series_direction_cost.py` carries its own copies of `_cell`, `_phase`,
   `_subgroup`, `_parent` and `_instrument`, which the 2026-11-30 entry made because #1401

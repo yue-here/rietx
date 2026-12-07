@@ -103,7 +103,7 @@ branch merges clean.
 
 ## Handover log
 
-- **2026-12-07** — PR #1871 merged (a ghostshift runner, close-only PR #XXXX). N-W3a is
+- **2026-12-07** — PR #1871 merged (a ghostshift runner, close-only PR #2065). N-W3a is
   on `main`: `satellites.satellite_positions` gives the satellite positions of a phase at
   a modulation vector that may be incommensurate, so the k-search and the future forward
   models have one position call to read. The package does not export it, so no user-facing

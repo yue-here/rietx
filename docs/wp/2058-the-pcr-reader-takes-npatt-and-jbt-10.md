@@ -138,7 +138,7 @@ outside the new scope still refuses by name.
 
 ## Handover log
 
-- **2026-12-07** — PR #1923 merged (a ghostshift runner, close-only PR #XXXX). The three
+- **2026-12-07** — PR #1923 merged (a ghostshift runner, close-only PR #2065). The three
   follow-ups Yue left on #1285 are on `main`. A caller of the `.pcr` reader can now pass
   `cell_limits=False` to keep a file's cell limits off the `Structure`, as the TOPAS
   reader already allows. A limit on W now gives its own reason. The `.pcr` writer writes

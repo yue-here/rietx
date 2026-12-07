@@ -650,7 +650,7 @@ rule above applies to the form factors.
 ## Handover log
 
 - **2026-12-07** — PRs #1908 and #1731 merged (a ghostshift runner, close-only PR
-  #XXXX). Two magnetic fixes are now on `main`. A fit that lets a stage move a cell angle
+  #2065). Two magnetic fixes are now on `main`. A fit that lets a stage move a cell angle
   now keeps the flat-moment hold, so the reporter's synthetic NiO reports its modulus with
   an esd instead of none or one of hundreds of μB. And every solve now builds a moment's
   angle columns exactly, taking the forward difference only where symmetry zeroes the
