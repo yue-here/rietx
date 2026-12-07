@@ -69,6 +69,7 @@ __all__ = [
     "SEARCH_FIELD_HELP",
     "RESULT_FIELD_HELP",
     "RESULT_FIELD_TYPES",
+    "SOLVE_FIELD_HELP",
     "INSTRUMENT_FIELD_HELP",
     "STAGE_FIELD_HELP",
     "UNIT_DISPLAY",
@@ -2126,18 +2127,6 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "background."
         ),
     ),
-    "BACKGROUND_PEAK_WIDTH_UNAVAILABLE": HelpEntry(
-        title="The hump-width check did not run on this bank",
-        description=(
-            "A declared hump is checked against the narrowest real reflection at its "
-            "position, using the Caglioti width in degrees 2θ. A time-of-flight bank "
-            "states its resolution as σ(d) and γ(d), so the check did not run. The "
-            "constant-wavelength check calls a hump a peak, not a "
-            "background, when it is narrower than several times the instrument's width "
-            "at its position (`HUMP_MIN_WIDTH_MULT`, quoted in the suggestion). Compare "
-            "its width with the reflections near it yourself."
-        ),
-    ),
     "BACKGROUND_SMOOTHING_AT_FLEXIBLE_END": HelpEntry(
         title="Baseline smoothing stopped at its most flexible setting",
         description=(
@@ -2807,6 +2796,20 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "max yourself where it should stay inside the limit."
         ),
     ),
+    "FULLPROF_LIMITS_NOT_WRITTEN": HelpEntry(
+        title="A bound was not written to the FullProf file",
+        description=(
+            "The FullProf writer states a bound on a lattice parameter or on a "
+            "Biso, as a hard limit on that parameter's own refine code, one line each "
+            "after the phases. FullProf then holds the parameter inside it in least "
+            "squares, and reading the file back gives the same bound. This bound could "
+            "not be written, and the message says why. A held parameter has no refine "
+            "code for a limit to name, a limit needs both ends, and a cell entry that "
+            "the space group ties or fixes takes no bound of its own. Read back, the "
+            "parameter has no bound. Set it in FullProf, or free the parameter before "
+            "writing so that the limit can be written."
+        ),
+    ),
     "FULLPROF_MAGNETIC_PHASE_OMITTED": HelpEntry(
         title="A FullProf magnetic phase was left out",
         description=(
@@ -3445,7 +3448,13 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "behind it. A free peak improves Rwp whether or not anything is there. "
             "Background peaks are for diffuse or amorphous scattering, whose width comes "
             "from disorder. A real unindexed line needs a second phase. Do not quote the "
-            "peak parameters."
+            "peak parameters. On a time-of-flight bank both widths are µs, the "
+            "instrumental one being the bank's peak at the hump's flight time, and a "
+            "hump given no width keeps the 5.0 default, 5 µs there, which this reports "
+            "too. The factor of 4 that decides it was measured on one "
+            "constant-wavelength case and is applied unmeasured on a bank, and a "
+            "bank has no unmatched-peak report to read, so compare the hump's width "
+            "with the reflections near it yourself."
         ),
     ),
     "INDEX_ABSTAINED": HelpEntry(
@@ -4845,7 +4854,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         title="A torsion turned, and the body's own contacts are not checked",
         description=(
             "A rigid body's torsion turned during the run, and the anti-bump checks do not "
-            "search the pairs inside one copy of that body. The builder, "
+            "search the pairs inside that body's own molecule (its atoms, plus their images "
+            "under the site's symmetry when its origin sits on a special position). The builder, "
             "`anti_bump_restraints`, skips those pairs by default, and the end-of-run contact "
             "check always skips them, because a rigid body keeps its template distances. "
             "A torsion breaks that: it turns part of the molecule about a bond, and two atoms "
@@ -4865,6 +4875,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         description=(
             "A bond, angle, torsion or planarity restraint names atoms that all belong to one "
             "copy of one rigid body, and no torsion the body declares changes the quantity. "
+            "For a body with no torsion whose origin sits on a special position, the copy is "
+            "its molecule: its atoms plus their images under the site's symmetry, so a "
+            "restraint joining the body to its own image is reported too. "
             "The body places those atoms from its template, so the distance, angle or plane "
             "is the template's whatever the fit does: the restraint's row is a constant, and "
             "it restrains nothing. A quantity is either restrained or refined, never both by "
@@ -6588,7 +6601,11 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "an amplitude that breaks the parent's symmetry, so where the block's truth "
             "may be zero T² is about 4 × the likelihood ratio and a χ²_m p is wrong "
             "exactly there; whether the block alone has the child's group; the sign "
-            "convention; and the largest displacement. A correlation inside one irrep "
+            "convention; the largest displacement; and the Γ1 strain between the refined "
+            "parent cell and the record's fixed reference, per parent axis with its esd "
+            "(`reference_strain`), since A_τ is read in that reference and never "
+            "re-decomposed: a parent cell stated off the crystal's rescales every A_τ (by "
+            "1/(1 + ε) for a cubic parent). A correlation inside one irrep "
             "block is a basis artefact; A_τ, its esd, T² and the block comparison are "
             "basis-invariant. `Refinement.distortion_block_tests` refits with any blocks "
             "held at 0 and reports ΔBIC at N/f² and Λ = Δχ²/(χ²_red·f²) with its p. Λ is "
@@ -7555,6 +7572,116 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "`None` where `on_flank` is False."
         ),
     ),
+}
+
+
+#: One entry per field of :class:`~rietx.solve.solution.SolveSpecSpec`, the
+#: structure-solution run's settings (#562 S2b).  Settings, not refined
+#: quantities: ``default`` is the schema's own value rendered as JSON, crossed
+#: by ``tests/test_solve_entry.py`` as the search arm's are by
+#: ``tests/test_help.py``, and ``None`` for the search settings, which have no
+#: default: the engine chooses none of them (yue-here/rietx#1224).  ``typical``
+#: quotes what the engine's tests ran at, as a measurement, not a
+#: recommendation.  Not yet in :func:`help_registry`: the route's arms are the
+#: GUI's (``gui/src/lib/help.ts``), and the solve form is S7b's.
+SOLVE_FIELD_HELP: dict[str, HelpEntry] = {
+    "engine": HelpEntry(
+        title="Solve engine",
+        description=("The search that runs. One is built, parallel tempering in direct "
+                     "space (tempering); charge flipping is planned."),
+        typical='"tempering"'),
+    "seeds": HelpEntry(
+        title="Seeds",
+        description=("The independent starts, by index. A candidate's seeds say how many of "
+                     "them reached it. Run seeds as separate processes with one index each "
+                     "and merge the results; the merge is the in-process answer."),
+        typical="four in the engine's tests"),
+    "control_seeds": HelpEntry(
+        title="Control seeds",
+        description=("Seeds run with every prior at zero weight: the data alone. Each "
+                     "candidate reports its RMSD from the control arm's best structure and "
+                     "that structure's chi-squared. Empty runs no control, and both read "
+                     "none."),
+        typical="two in the engine's tests"),
+    "replicas": HelpEntry(
+        title="Replicas per seed",
+        description=("Temperatures on the planned geometric ladder of one seed. The top "
+                     "temperature is the spread of J over random structures, measured on "
+                     "each run."),
+        typical="6 in the engine's tests"),
+    "sweeps": HelpEntry(
+        title="Sweeps per seed",
+        description=("One move per replica per sweep, for each seed and control seed."),
+        typical="2 000 recovered a rigid 14-atom fragment, 20 000 NAC's six free sites"),
+    "race_sweeps": HelpEntry(
+        title="First race round",
+        description=("When a composition is declared, its site-class assignments race: each "
+                     "runs this many sweeps, the better half by lowest J continues until "
+                     "each chain's total is twice the last round's, until one is left. A "
+                     "multiple of 1 000, the boundary a round continues from."),
+        typical="2 000 on NAC"),
+    "span": HelpEntry(
+        title="Ladder span",
+        description=("Top over bottom temperature of the geometric ladder "
+                     "(tempering.Ladder.planned's span). Above 1."),
+        typical="30 on the engine's two cases"),
+    "step": HelpEntry(
+        title="Move sizes",
+        description=("The move size at the bottom and the top rung, geometric between "
+                     "(Ladder.planned's step). Two positive lengths."),
+        unit="Å",
+        typical="[0.05, 1.0] on the engine's two cases"),
+    "swap_every": HelpEntry(
+        title="Swap cadence",
+        description=("Sweeps between two rounds of neighbour swaps on the ladder "
+                     "(tempering.temper's swap_every)."),
+        typical="10 in the engine's tests"),
+    "exchange": HelpEntry(
+        title="Exchange probability",
+        description=("The probability that a move on a free site is an exchange with a free "
+                     "site of the same class holding another species, instead of a "
+                     "displacement (tempering.temper's exchange). In [0, 1]."),
+        typical="0.1 on NAC"),
+    "n_random": HelpEntry(
+        title="Random structures for the ladder",
+        description=("How many uniform random structures the top temperature is measured "
+                     "from (tempering.random_spread's n). At least 2."),
+        typical="64 in the engine's tests"),
+    "cluster_tol": HelpEntry(
+        title="Clustering tolerance",
+        description=("The RMSD after the best equivalent alignment within which two "
+                     "polished states are one solution (cluster.cluster's tol)."),
+        unit="Å",
+        typical="0.35 in the engine's tests"),
+    "polish_maxiter": HelpEntry(
+        title="Polish iterations",
+        description=("The cap on L-BFGS-B iterations when each rung's best state is taken "
+                     "to its local minimum (tempering.polish's maxiter)."),
+        typical="200 in the engine's tests"),
+    "seed": HelpEntry(
+        title="Base seed",
+        description=("Every unit's random generator is drawn from this, the unit's kind and "
+                     "its index, so seed k is the same chain in any run that names it.")),
+    "heartbeat_sweeps": HelpEntry(
+        title="Heartbeat",
+        description=("Sweeps between two solve_step events inside a unit, each carrying the "
+                     "leader, its change and the ladder's acceptance; none sends no "
+                     "heartbeat. Changes nothing the run computes."),
+        default=None),
+    "checkpoint_every_s": HelpEntry(
+        title="Checkpoint interval",
+        description=("The shortest time between two checkpoint writes at the engine's "
+                     "boundaries; 0 writes at every one. A finished unit always writes. "
+                     "Read only with a checkpoint path, and changes nothing the run "
+                     "computes."),
+        unit="s",
+        default="0.0"),
+    "total_budget_seconds": HelpEntry(
+        title="Whole-run ceiling",
+        description=("Wall-clock seconds for the whole run, or none. A run the ceiling stops "
+                     "returns what it has, every candidate marked partial, and names the "
+                     "units it did not reach."),
+        unit="s"),
 }
 
 

@@ -324,7 +324,9 @@ def _fixed_body_findings(phase, k: int, kind: str, atoms: list,
 
     * every entry is an atom of one body, all at one image (one copy of the
       body: an isometry of the template, which keeps every distance, angle,
-      torsion and plane distance); and
+      torsion and plane distance), or, for a body with no torsion, all in one
+      copy of its molecule, its images under the origin's site group included
+      (:func:`_one_molecule`, #1987); and
     * no **declared** torsion of the body changes it.  A torsion turns its
       ``moves`` rigidly about the line through its two axis atoms, which it
       leaves in place, so it keeps the quantity unless the restraint's atoms
@@ -347,14 +349,16 @@ def _fixed_body_findings(phase, k: int, kind: str, atoms: list,
     if not phase.rigid_bodies:
         return []
     r0, s0 = images[0]
-    for rot, shift in images[1:]:
-        if not (np.array_equal(rot, r0)
-                and np.allclose(shift, s0, rtol=0.0, atol=_SAME_IMAGE_TOL)):
-            return []
+    one_image = all(np.array_equal(rot, r0)
+                    and np.allclose(shift, s0, rtol=0.0, atol=_SAME_IMAGE_TOL)
+                    for rot, shift in images[1:])
     labels = [phase.atoms[j].label for j in atoms]
     named = set(labels)
     body = next((b for b in phase.rigid_bodies if named <= set(b.atoms)), None)
     if body is None or body.zmatrix:
+        return []
+    if not one_image and (body.torsions
+                          or not _one_molecule(phase, atoms, images)):
         return []
     for t in body.torsions:
         off_axis = named - set(t.axis)
@@ -365,19 +369,40 @@ def _fixed_body_findings(phase, k: int, kind: str, atoms: list,
     torsions = (f"none of its {len(body.torsions)} declared torsions turns some "
                 "of them and not the others" if body.torsions
                 else "it declares no torsion")
+    copy = "" if one_image else " (its molecule, its images under the site group included)"
     return [Diagnostic(
         level="warning", code="RESTRAINT_ON_FIXED_BODY_GEOMETRY",
         where=[f"{phase.name} {lab}" for lab in unique],
         message=(f"The {kind} restraint {k} of phase {phase.name!r} on "
                  f"{', '.join(labels)} measures geometry rigid body "
                  f"{body.name!r} holds fixed: every atom is in one copy of the "
-                 f"body and {torsions}, so no parameter moves the row. The row "
+                 f"body{copy} and {torsions}, so no parameter moves the row. The row "
                  f"is kept."),
         suggestion=("Drop the restraint, declare a torsion of the body that "
                     "changes it, take the atoms out of the body and restrain "
                     "them as free atoms, or keep the row as the template's "
                     "penalty."),
     )]
+
+
+def _one_molecule(phase, atoms: list, images: list) -> bool:
+    """Whether the entries, each atom ``atoms[m]`` at ``images[m]`` = (R, t + n),
+    lie in one copy of a site body's molecule (#1987).
+
+    Mapped back by entry 0's operation, every entry must land in the body's
+    own molecule (:func:`body_molecules`): a stored atom or one of its images
+    under the origin's site group.  The molecule of a body with no torsion is
+    an isometry of its template, so the restraint's quantity is fixed.
+    """
+    molecule = body_molecules(phase)
+    g = _metric_g(phase.cell.lengths_angles())
+    r0, s0 = images[0]
+    back = np.linalg.inv(np.asarray(r0, dtype=np.float64))
+    for j, (rot, shift) in zip(atoms, images, strict=True):
+        y = np.asarray(rot) @ _atom_xyz(phase, j) + np.asarray(shift)
+        if not _in_molecule(back @ (y - s0), molecule[j], g):
+            return False
+    return True
 
 
 def _resolve_plane(phase, ip, sites, cell, g, r) -> _Plane:
@@ -1087,17 +1112,63 @@ def summarise_restraints(compiled: CompiledRestraints | None, values: dict,
 # ----------------------------------------------------------------------
 # building an anti-bump pair list (WP-1809)
 # ----------------------------------------------------------------------
-def _is_own_copy(rot, tr, n) -> bool:
-    """Whether the image R·x + t + n of an atom is the atom's own copy.
+def body_molecules(phase) -> dict[int, np.ndarray]:
+    """Per rigid-body atom, where the atom sits in its own molecule (#1987).
 
-    The identity operation (a pure lattice translation in ``t`` counts) and
-    the shift ``n`` that undoes it, so two atoms of one rigid body measured
-    this way sit in the same molecule.  The builder's same-body skip and
-    :func:`body_own_rows` both read it.
+    A body lists one atom per image under its origin's site group G_o, and
+    the space group places the rest (WP-1807), so **the molecule is the stored
+    atoms plus their images under G_o**.  Each g ∈ G_o fixes the origin o, so
+    the image of a stored x is o + R_g·(x − o), with no lattice shift to
+    choose.  At a general origin G_o is the identity alone and the molecule is
+    the stored atoms, the body's own copy.  The images are those of the origin
+    snapped onto its element, as the space group places them.  A body
+    disordered across its site (occupancy 1/|G_o|, with or without a
+    ``disorder_group``) is one molecule in the same sense: its images are its
+    other orientations, never present beside it.
+
+    Returns ``{atom index: (h, 3) fractional positions}``, the stored position
+    first, for every atom of every body; atoms of no body are absent.  The
+    anti-bump skip, :func:`body_own_rows`, the end-of-run search and the fixed
+    geometry check read it, and so does the misfit check's released arm.
     """
-    return bool(np.array_equal(rot, np.eye(3))
-                and np.allclose(tr - np.round(tr), 0.0)
-                and np.array_equal(np.asarray(n), -np.round(tr)))
+    from ..crystallography.symmetry import resolve_group
+
+    bodies = getattr(phase, "rigid_bodies", [])
+    if not bodies:
+        return {}
+    sg = resolve_group(phase.space_group, phase.symmetry_operations)
+    index = {a.label: k for k, a in enumerate(phase.atoms)}
+    out: dict[int, np.ndarray] = {}
+    for body in bodies:
+        o, rots = _site_group(sg, body)
+        rots = [r for r in rots if not np.array_equal(r, np.eye(3))]
+        for label in body.atoms:
+            if label not in index:
+                continue
+            x = _atom_xyz(phase, index[label])
+            out[index[label]] = np.array([x, *(o + r @ (x - o) for r in rots)])
+    return out
+
+
+def _site_group(sg, body) -> tuple[np.ndarray, np.ndarray]:
+    """The body's origin snapped onto its site element, and the rotations of
+    the origin's site group.  The table accepts an origin up to ``SITE_TOL``
+    off its element, and the space group's images are those of the snapped
+    point, so o + R·(x − o) is measured about it, on the stored lattice branch.
+    """
+    from ..crystallography.symmetry import site_orbit
+
+    o = np.asarray(body.origin.values(), dtype=np.float64)
+    orbit = site_orbit(sg, o)
+    snapped = o + ((np.asarray(orbit.position) - o + 0.5) % 1.0 - 0.5)
+    return snapped, orbit.stabilizer.astype(np.float64)
+
+
+def _in_molecule(y, images, g) -> bool:
+    """Whether the fractional point ``y`` is one of ``images`` (a row of
+    :func:`body_molecules`), to the coincidence distance."""
+    dx = np.asarray(images) - np.asarray(y)
+    return bool((np.einsum("ki,ij,kj->k", dx, g, dx) < _COINCIDENT_D2).any())
 
 
 def anti_bump_restraints(phase, min_distance, *, sigma: float = 0.05,
@@ -1121,8 +1192,10 @@ def anti_bump_restraints(phase, min_distance, *, sigma: float = 0.05,
     stated — #677's rule).  ``atoms`` restricts the first atom of each pair
     to those indices; every atom is then a second atom, so a pair of two
     listed atoms comes back once per order.  Two atoms of one rigid body are skipped by default **in
-    the same copy of the body** (identity operation, no lattice shift); every
-    other image is a neighbouring molecule and keeps its row.  The skip assumes
+    the body's own molecule**: the stored atoms and, for a body whose origin
+    sits on a special position, their images under the origin's site group
+    (:func:`body_molecules`, #1987).  Every other image is a neighbouring
+    molecule and keeps its row.  The skip assumes
     the pair's distance is the template's, which holds for a pair no declared
     torsion moves.  A torsion turns its ``moves`` about its axis, so two atoms
     on opposite sides of it change distance, and such a pair is skipped too:
@@ -1161,6 +1234,7 @@ def anti_bump_restraints(phase, min_distance, *, sigma: float = 0.05,
     g = _metric_g(phase.cell.lengths_angles())
     body_of = {label: b.name for b in getattr(phase, "rigid_bodies", [])
                for label in b.atoms}
+    molecule = body_molecules(phase) if exclude_same_body else {}
     first = range(len(phase.atoms)) if atoms is None else atoms
     astar = np.sqrt(np.diag(np.linalg.inv(g)))      # reciprocal axis lengths, 1/Å
     rows = []
@@ -1194,8 +1268,8 @@ def anti_bump_restraints(phase, min_distance, *, sigma: float = 0.05,
                 d2 = np.einsum("ki,ij,kj->k", dx, g, dx)
                 hit = (d2 >= _COINCIDENT_D2) & (np.sqrt(d2) < r0 + margin)
                 for n in shifts[hit]:
-                    if same_body and _is_own_copy(rot, tr, n):
-                        # the body's own copy: its geometry is the
+                    if same_body and _in_molecule(img + n, molecule[j], g):
+                        # the body's own molecule: its geometry is the
                         # template's; every other image is another
                         # molecule and is kept
                         continue
@@ -1207,11 +1281,11 @@ def anti_bump_restraints(phase, min_distance, *, sigma: float = 0.05,
 
 
 def body_own_rows(phase) -> dict[str, int]:
-    """Per rigid body with a torsion, its anti-bump rows inside one copy (WP-2144).
+    """Per rigid body with a torsion, its anti-bump rows inside its molecule (WP-2144).
 
-    A row is inside the body's own copy when both atoms are the body's and the
-    image is the identity operation with the lattice shift that keeps it in
-    the same molecule (:func:`_is_own_copy`, the builder's skip).  Under
+    A row is inside the body's own molecule when both atoms are the body's and
+    the image is the stored atom or one of its images under the origin's site
+    group (:func:`body_molecules`, the builder's skip, #1987).  Under
     ``exclude_same_body=True`` (the default) the count is 0.  Whatever the
     count, :func:`stale_anti_bump_pairs` skips the body's own pairs, so a pair
     a torsion folds and no row holds is never reported: that is why a body is
@@ -1228,6 +1302,7 @@ def body_own_rows(phase) -> dict[str, int]:
     index = {a.label: k for k, a in enumerate(phase.atoms)}
     sites = compile_phase_sites(phase)
     g = _metric_g(phase.cell.lengths_angles())
+    molecule = body_molecules(phase)
     out: dict[str, int] = {}
     for body in bodies:
         members = {index[label] for label in body.atoms if label in index}
@@ -1235,11 +1310,10 @@ def body_own_rows(phase) -> dict[str, int]:
         for r in listed:
             if r.atom_i not in members or r.atom_j not in members:
                 continue
-            x_i = _atom_xyz(phase, r.atom_i)
-            rot, tr, n = _resolve_image(sites, r.atom_j, x_i,
-                                        _atom_xyz(phase, r.atom_j),
+            x_i, x_j = _atom_xyz(phase, r.atom_i), _atom_xyz(phase, r.atom_j)
+            rot, tr, n = _resolve_image(sites, r.atom_j, x_i, x_j,
                                         r.op_index, r.translation, g)
-            count += _is_own_copy(rot, tr, n)
+            count += _in_molecule(rot @ x_j + tr + n, molecule[r.atom_j], g)
         out[body.name] = count
     return out
 
@@ -1315,8 +1389,9 @@ def stale_anti_bump_pairs(phase, *, since=None) -> list[tuple[int, int, float, f
     stated, not necessarily one for its atoms.  A contact is matched to a row
     of the same two atoms whose image sits at the same distance (to
     ``_SAME_CONTACT_A``), so a symmetry copy of a listed contact is not
-    named.  A body's own pairs in its own copy are skipped, as the builder
-    skips them, including a pair a declared torsion has folded together
+    named.  A body's own pairs inside its own molecule (:func:`body_molecules`)
+    are skipped, as the builder skips them, including a pair a declared
+    torsion has folded together
     (WP-2144): those are never named here.  Empty when the phase has no
     anti-bump row.
     """
