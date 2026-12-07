@@ -23,7 +23,7 @@ A guard finding such as `HIGH_CORRELATION` is neither, since it fires on converg
 
 A GoF step is not a trigger.
 A collapsed warm fit can converge with no `error` code and still stop in a wrong minimum.
-On a two-phase synthetic chain it kept the minor phase's c axis 0.34 Å off, at a GoF of 2.05 where the pattern it started from reached 1.02, while the staged plan from the same start found the truth.
+On a two-phase synthetic chain, run with the closing stage on (`closing_window_tol`) and a 1e-9 stop, it kept the minor phase's c axis 0.34 Å off, at a GoF of 2.05 where the pattern it started from reached 1.02, while the staged plan from the same start found the truth.
 The ladder does not retry such a pattern, because two refiners would act differently on the same ratio, and GoF is Rwp over its expected value, which is no evidence for an automatic action.
 `SeriesEntry.warm_gof_over_seed` records the ratio on every warm pattern: the first warm attempt's GoF over the GoF of the pattern its warm start came from.
 A ratio near 1 says the warm fit fitted as well as its seed.

@@ -109,7 +109,9 @@ this session).
 - [x] The maintainer's ruling (Handover log, 2026-11-02): option A, B or C, and the
       factor if B. Option B at 1.25, settled by Claude under Yue's delegation,
       2026-11-02 (handover entry of that date). The tier-3 audit row task 3 lands is
-      approved under the same delegation.
+      approved under the same delegation. *The 2026-11-16 ruling reversed this
+      to option A: the ratio is a record and nothing is retried on it (handover
+      entry of that date).*
 - [x] After PR #1310 merges: land the ruled option on `schemas.sequential._rejected`'s
       seam. Under B: the trigger joins the ladder's escalation test only (never the
       quarantine), escalates to `warm_staged` and not to `cold`, names the fact in a
@@ -122,6 +124,10 @@ this session).
       `.escalated_on_gof`; three `_audit` rows (the constant and the flag at
       tier 3, approved 2026-11-02; the ratio at tier 1); two `help.py` entries;
       the series guide's § Restart ladder; a skill row; a release note.
+      *The 2026-11-16 ruling removed the climb: `GOF_STEP_FACTOR`,
+      `.escalated_on_gof` and the factor's two `_audit` rows are not in the tree.
+      Only the ratio field and its tier-1 row, its `help.py` entry, the guide
+      paragraph, the skill row and the note remain.*
 - [x] Tests: the issue's seed-2 chain as a fixture (two patterns, about 3 s), asserting
       the kept rung and the hex `cell.c` within its esd of the truth; a planted-null
       chain asserting no escalation. *Landed 2026-11-08:* in
@@ -131,8 +137,12 @@ this session).
       escalation) and issue #1214's draw-2 chain; in
       `tests/test_planted_series.py`, the 24-pattern null takes no step. With
       the factor set to 1e9 the climb row and the #1214 row fail (the positive
-      arm).
-- [x] Re-measure on the tree with the ruling in: the issue's 20 seeds and the
+      arm). *The 2026-11-16 ruling removed the climb tests: the tree asserts
+      the ratio is recorded and nothing is retried on it (`test_the_gof_step_is_gone`,
+      `test_a_high_warm_gof_is_recorded_and_the_pattern_is_not_retried`, the
+      issue's draw-2 chain as a record, and the planted null's ratio near 1).*
+- [x] Re-measure on the tree with the ruling in (*option B's record: this was measured
+      before the 2026-11-16 ruling, on a tree whose climb is no longer in the code*): the issue's 20 seeds and the
       nine families' `off` arm via `2003-batch/measure_reseed.py`, the table judged
       per pattern (WP-1124). *Measured 2026-11-08* on `3f9215121`, macOS arm64,
       `[dev]`, compiled tier on, `OPENBLAS_NUM_THREADS=1` (pearl did not answer,
