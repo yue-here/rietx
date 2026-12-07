@@ -968,8 +968,8 @@ def _child_positions(parent_phase, basis, shift, cosets):
     image, already in the conventional orbit, lands on an entry another class
     gives too: so the entries of the first |det P| cosets come first, in the
     order this function always used (atom, image, coset), then those of the
-    rest, and a position equal to an earlier one of the same parent atom is
-    dropped.  The first entry of each child orbit is then the one it was
+    rest, and a position equal to an earlier one of the same parent atom, to
+    ``CHILD_SITE_TOL`` of a parent axis, is dropped.  The first entry of each child orbit is then the one it was
     before, so a cell that built before keeps its atoms, labels and order, and
     one whose short list missed a layer now has it.  Only the same parent
     atom's entries are compared, because two parent atoms sharing a site are
@@ -997,13 +997,18 @@ def _child_positions(parent_phase, basis, shift, cosets):
     if len(cosets) == det:
         return out
     keep = []
+    parent_axes = np.array([[float(v) for v in row] for row in basis], dtype=np.float64)
     for j in range(len(parent_phase.atoms)):
         rows = [n for n, entry in enumerate(out) if entry[0] == j]
         positions = np.array([out[n][2] for n in rows], dtype=np.float64)
         for i, n in enumerate(rows):
-            # :func:`_same_site`, against every earlier entry of this atom at once
-            d = np.abs(positions[:i] - positions[i])
-            if not np.any(np.all(np.minimum(d, 1.0 - d) <= CHILD_SITE_TOL, axis=1)):
+            # :func:`_same_site`, against every earlier entry of this atom at once,
+            # in the parent's frame: a fraction of the child axis shrinks a parent
+            # separation by the axis length (40 cells: 0.003 reads 7.5e-5), and a
+            # genuine second image of a split site would be dropped
+            d = positions[:i] - positions[i]
+            d -= np.round(d)
+            if not np.any(np.all(np.abs(d @ parent_axes.T) <= CHILD_SITE_TOL, axis=1)):
                 keep.append(n)
     return [out[n] for n in sorted(keep)]
 

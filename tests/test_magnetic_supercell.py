@@ -1198,6 +1198,25 @@ def test_a_centred_parents_primitive_child_past_the_walk_builds(transform, group
     assert _same_set(built, _expected_child(_shifted(xyz, centrings), transform))
 
 
+def test_a_near_split_site_in_a_long_fractional_cell_is_refused_not_thinned():
+    """Two images of a split site 0.003 apart in parent z are two atoms (D104, round 1 of #1983).
+
+    ``C m m m`` with Fe at (0.1234, 0.2718, 0.0015): the site has 16 images in
+    the conventional cell, and |det P| = 20 for ``1/2a-1/2b,1/2a+1/2b,40c``, so
+    the child holds 320 atoms.  The dedup compared positions to a tolerance on
+    the child's fractional axis, where 40 parent cells shrink 0.003 to 7.5e-5,
+    kept one of each such pair and built 160 atoms without a word.  Compared in
+    the parent's frame the pair stays, and the cell is refused at the orbit
+    partition as its integer control ``a,b,40c`` is.  This is the arm that
+    tells a tight comparison from a loose one; the 0.0015 is 0.003 from its
+    mirror image.
+    """
+    xyz = (0.1234, 0.2718, 0.0015)
+    for transform in ("a,b,40c;0,0,0", "1/2a-1/2b,1/2a+1/2b,40c;0,0,0"):
+        with pytest.raises(ValueError):
+            _built_identity(transform, "C m m m", xyz)
+
+
 @pytest.mark.parametrize("transform", [
     "2/3a+1/3b+1/3c,-1/3a+1/3b+1/3c,-a-2b+c;0,0,0",
     "2/3a+1/3b+1/3c,-1/3a+1/3b+1/3c,-2a-4b+2c;0,0,0"])
