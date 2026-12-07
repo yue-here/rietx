@@ -882,3 +882,41 @@ def test_the_census_refuses_coordinates_it_cannot_place():
     # a Refinement handed in by mistake is named, not passed on to pydantic
     with pytest.raises(TypeError, match=r"not Refinement .*\.structure"):
         rx.geometry_table(Refinement(structure, LAB, history=False))
+
+
+def _refused_both_ways(structure, match: str) -> None:
+    """The census and the parameter table's own geometry refuse one structure
+    with the same words (round 1 of #1608: a census equals ``geometry()``)."""
+    with pytest.raises(ValueError, match=match):
+        rx.geometry_table(structure)
+    with pytest.raises(ValueError, match=match):
+        Refinement(structure, LAB, history=False).geometry()
+
+
+def test_the_census_refuses_a_tied_cell_length_off_its_source():
+    """WP-2150's tied-length check, which the census applied the ties without:
+    a mistyped b under ``P 63 m c`` was measured as b = a, with no note."""
+    ok = _phase_in("P 63 m c", (3.2499, 3.2499, 5.2066, 90.0, 90.0, 120.0),
+                   [("Zn1", "Zn", 1 / 3, 2 / 3, 0.0), ("O1", "O", 1 / 3, 2 / 3, 0.382)])
+    assert rx.geometry_table(ok) is not None
+    typo = ok.model_copy(update={"cell": ok.cell.model_copy(update={
+        "b": ok.cell.b.model_copy(update={"value": 3.26})})})
+    _refused_both_ways(Structure(phases=[typo]),
+                       r"ties phases\.0\.cell\.b to a by symmetry")
+
+
+def test_the_census_refuses_a_child_cell_off_its_parent():
+    """The drift test the table makes of a ``parent_cell`` phase: a stored
+    child cell that is not the one the parent's cell and strains give."""
+    from rietx.crystallography.representation import distortion as D
+    from tests.test_displacive_candidate import _howard_stokes
+
+    parent, cand = _howard_stokes("r", "S10", 140)
+    child = D.displacive_statement(parent, candidate=cand).phase
+    assert child.parent_cell is not None
+    assert rx.geometry_table(Structure(phases=[child])) is not None
+    edited = child.model_copy(deep=True)
+    edited.cell.c.value *= 1.02
+    _refused_both_ways(Structure(phases=[edited]),
+                       r"phases\.0\.cell\.c is stored as .* cannot tell which was edited")
+

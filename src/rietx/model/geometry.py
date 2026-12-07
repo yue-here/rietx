@@ -800,13 +800,20 @@ def geometry_table(structure, coordinates=None):
     covalent radii alone.
 
     What a fit does to the model before it measures anything is done here too,
-    so the census equals :meth:`~rietx.Refinement.geometry` before a fit.  A
+    so the census equals :meth:`~rietx.Refinement.geometry` before a fit, row
+    for row (past :data:`MAX_ASYM_ATOMS` atoms the fit keeps its cap and the
+    census does not, as above).  A
     space group that fixes an angle the cell disagrees with is refused, with
     the parameter table's message
     (:func:`~rietx.crystallography.symmetry.check_cell_angles`).  The cell
     takes its setting's ties (b ← a and the rest, from
     :func:`~rietx.crystallography.symmetry.cell_constraints`, the parameter
-    table's one authority).  A site within
+    table's one authority), after the table's check that a tied length sits
+    within :data:`~rietx.crystallography.symmetry.SYMMETRY_LENGTH_RTOL` of its
+    source (:func:`~rietx.crystallography.symmetry.check_cell_ties`).  A phase
+    that states its cell through ``parent_cell`` is refused when its stored cell
+    is not the one its parent's cell and strains give
+    (:func:`~rietx.params.vector.child_cell_block`).  A site within
     :data:`~rietx.crystallography.symmetry.TWIN_COORD_TOL` of a special
     position is moved onto it (:func:`~rietx.crystallography.twins.
     merge_site_twins`), its message joining the notes, unless its occupancy
@@ -823,7 +830,11 @@ def geometry_table(structure, coordinates=None):
     to a special position is measured on it.
     """
     from ..crystallography.structure_factor import PhaseSites, phase_orbit_split
-    from ..crystallography.symmetry import cell_constraints, check_cell_angles
+    from ..crystallography.symmetry import (
+        cell_constraints,
+        check_cell_angles,
+        check_cell_ties,
+    )
     from ..crystallography.twins import merge_site_twins
     from ..schemas.structure import Phase, Structure
 
@@ -846,6 +857,10 @@ def geometry_table(structure, coordinates=None):
         cell = {k: float(getattr(phase.cell, k).value) for k in _CELL_NAMES}
         sg = resolve_group(phase.space_group, phase.symmetry_operations)
         check_cell_angles(sg, {k: cell[k] for k in ("alpha", "beta", "gamma")})
+        if phase.parent_cell is None:
+            check_cell_ties(sg, cell, prefix=f"phases.{ip}.cell")
+        else:
+            _check_child_cell(f"phases.{ip}", phase, sg)
         ties = cell_constraints(sg).ties
         for dependent, source in ties.items():
             cell[dependent] = cell[source]
@@ -862,6 +877,34 @@ def geometry_table(structure, coordinates=None):
         table = table.model_copy(update={"notes": [d.message for d in merged]
                                          + list(table.notes)})
     return table
+
+
+def _check_child_cell(base: str, phase, sg) -> None:
+    """Refuse a ``parent_cell`` phase whose stored cell is not the one its
+    parent's cell and strains give, as the parameter table does at build.
+
+    The parent's own cell meets the table's two cell checks (angles and ties
+    under the parent's group), then the table's own readings of the transform
+    and of the drift (``parent_cell_basis``, ``child_cell_block``), so a
+    census equals :meth:`~rietx.Refinement.geometry` on a distortion child
+    before a fit, refusals included.  The child's group is never asked for
+    cell ties here, as in the table."""
+    from ..crystallography.symmetry import check_cell_angles, check_cell_ties
+    from ..params.vector import child_cell_block, parent_cell_basis
+
+    declared = phase.parent_cell
+    try:
+        parent_sg = resolve_group(declared.space_group)
+    except (RuntimeError, ValueError) as exc:
+        raise ValueError(
+            f"{base}.parent_cell.space_group {declared.space_group!r} is not "
+            f"a space group this package resolves ({exc})") from exc
+    stored = {k: float(getattr(declared.cell, k).value) for k in _CELL_NAMES}
+    check_cell_angles(parent_sg, {k: stored[k] for k in ("alpha", "beta", "gamma")})
+    check_cell_ties(parent_sg, stored, prefix=f"{base}.parent_cell.cell")
+    p_matrix, basis = parent_cell_basis(base, sg, declared, parent_sg)
+    strains = [f"{base}.parent_cell.strain.{j}" for j in range(len(basis))]
+    child_cell_block(base, phase, parent_sg, p_matrix, basis, strains)
 
 
 def _coordinates_per_phase(coordinates, phases) -> list:

@@ -118,6 +118,35 @@ with a planted clash and on none of the bundled acceptance structures.
 
 ## Handover log
 
+- **2026-12-07** — task 1, round 1 of Yue's review on PR #1608. The entry
+  below describes the head before his ruling and before this round; where
+  the two differ, this entry wins.
+  - *The name.* Yue ruled it on 2026-11-17: the public verb is
+    `rx.geometry_table`, not `rx.geometry_census` (question 1 below is
+    answered). The internal builder the fit closes with is now
+    `fit_geometry_table`; `geometry_census` survives only in the entry below
+    and the PR title.
+  - *Question 2 (the asymmetric-unit cap), settled by Claude on 2026-11-16*,
+    not ruled by the maintainer: the census lifts `MAX_ASYM_ATOMS`
+    (`_assemble(..., capped=False)`), because the caller asked for it and pays
+    the time, and the fit-close table keeps the cap and its note.
+    `test_the_explicit_census_runs_past_the_asym_cap_and_fit_close_does_not`
+    covers both arms. The *Tier* line below ("reads `MAX_ASYM_ATOMS` as it
+    is") holds only for the fit-close table.
+  - *Question 3 (the merge moves coordinates), settled by Claude the same
+    day*: the twin merge runs on the coordinates handed in, with no switch, as
+    a fit would. Task 4 no longer waits on question 2.
+  - *Round 1, item 1.* The census applied the setting's ties without two
+    refusals the parameter table makes at build. It now refuses a tied cell
+    length more than `SYMMETRY_LENGTH_RTOL` off its source (`check_cell_ties`,
+    WP-2150) and, for a phase with `parent_cell`, a stored cell that is not
+    the one its parent and strains give (`child_cell_block`, the table's own
+    drift test, now a function both call). Not built: the rigid-body drift
+    test (`_check_body_drift`), which would refuse a trial coordinate that a
+    search loop must be able to hand in. Each refusal has a row in
+    `tests/test_geometry_table.py`, beside the `Refinement.geometry()` call
+    that refuses the same structure.
+
 - **2026-11-16** — task 1 (ghostshift runner, PR #1608). Anyone can now ask
   rietx for the bond and contact list of a structure without fitting it,
   including for coordinates a search loop is trying, and gets the very table a

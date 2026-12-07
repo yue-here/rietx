@@ -111,6 +111,7 @@ The covariance it needs comes from the final Jacobian, and the Jacobian is not s
 
 `rietx.geometry_table` returns the same table for a `Structure` or a single `Phase`, with no refinement, pattern or instrument.
 Its search and its assembly are the fit's, so it equals `Refinement.geometry()` before a fit, row for row, and every esd is `None`.
+The one difference is a phase of more than `MAX_ASYM_ATOMS` asymmetric-unit atoms: the census searches it, and `Refinement.geometry()` keeps the cap and says so in a note.
 `coordinates=` replaces the stored fractional coordinates: an array of shape (atoms, 3) for a one-phase structure, or one entry per phase, `None` keeping that phase's own.
 The coordinates follow the order of `Phase.atoms`, and the structure itself is not changed.
 A search loop that moves atoms calls it in place of contact code of its own.
