@@ -1,7 +1,7 @@
 (guide-next)=
 # How to choose the next parameter to free
 
-Call `Refinement.suggest` after a stage, free its top group if the group is resolved, its `delta_bic` is positive and the parameter is not on a bound, then measure the move with `rietx.report.compare_freed` against a re-solved copy of the fit.
+Call `Refinement.suggest` after a stage, free its top group if the group is resolved, its `delta_bic` is positive and the parameter is not on a bound (or it is `seeded`, which says where a stage would start it), then measure the move with `rietx.report.compare_freed` against a re-solved copy of the fit.
 
 `suggest` changes nothing.
 It scores copies of the model and records no history node.
