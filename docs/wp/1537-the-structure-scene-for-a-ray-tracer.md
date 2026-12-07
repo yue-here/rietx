@@ -251,7 +251,7 @@ open: the maintainer closes it at the post-merge handover (review of #1666,
   only when used; tests now pin both lights, a bond half's ends and the
   letters' plane. Its note that a one-object `union` draws a POV-Ray parse
   warning is left, being harmless.
-- **Measured**: the new tests, 11 passed (arm64 Mac, `[dev]` venv); lint and Vale clean; `tests.reader_output` exit 0. The fast suite was running when the shift paused (2026-11-17T16:25Z) and is not quoted: the next session runs it, then marks the PR ready.
+- **Measured**: the new tests, 11 passed (arm64 Mac, `[dev]` venv); lint and Vale clean; `tests.reader_output` exit 0. The fast suite was running when the shift paused (2026-11-17T16:25Z) and was not quoted then. Latest count, 2026-12-06 at `243797532` (a merge of main `ead61a56`): `-m "not slow" -n 4`, 17113 passed, 293 skipped, 31 xfailed, 0 failed (macOS arm64, `.venv-test` with `PYTHONPATH` on the tree; four `tests/test_gui_dist.py` wheel-build tests errored at setup with the network down and pass on a rerun, 16 passed).
 - **Gotchas**: `npx gltf-validator` does not run, since the npm package has
   no command-line entry point; it needs a Node script calling
   `validateBytes` (#1667). Homebrew is not on this Mac and pearl has neither

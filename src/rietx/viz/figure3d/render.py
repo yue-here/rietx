@@ -87,7 +87,7 @@ class StructureFigure:
     :meth:`to_px` applies.
     ``atoms`` has one entry per atom drawn, ``letters`` one per a, b, c: where
     each landed, in pixels from the top-left corner, so a caller can annotate
-    without re-projecting.  ``path`` is the PNG written, if any.
+    without re-projecting.  ``path`` is the file written (PNG, SVG, POV-Ray scene or glTF binary), if any.
     ``palette`` is each site label drawn and the colour it is drawn in, as
     ``#rrggbb`` before any dimming of the images outside the cell, for a legend
     drawn beside the figure.  A site recoloured in part
@@ -833,7 +833,7 @@ def render_structure(structure, phase: int = 0, *, mode: str = "ball", view="ope
                          "block artifacts smear the thin rings and lines a structure "
                          "figure is read by")
     if suffix in (".pov", ".glb") and (outline or depth_cue):
-        raise ValueError(f"outline= and depth_cue= are the PNG renderer's own and a "
+        raise ValueError(f"outline= and depth_cue= belong to the PNG and SVG drawings and a "
                          f"{suffix} scene does not carry them: leave them off, and let "
                          "the ray tracer draw edges and depth (POV-Ray's fog, "
                          "Blender's mist)")

@@ -100,7 +100,7 @@ The call returns a `StructureFigure`.
 | `origin` | the view-plane position of pixel (0, 0), the top-left corner, in Å |
 | `atoms` | one entry per atom drawn: its index into the geometry, its site, label and species, whether it is an image outside the cell, its x and y in pixels from the top-left corner, and its depth |
 | `letters` | the a, b and c on the cell's edges, each with its x and y in pixels |
-| `path` | the PNG written, or `None` |
+| `path` | the file written, or `None` |
 | `palette` | each site label drawn and its colour as `#rrggbb`, for a legend beside the figure |
 | `polyhedron_palette` | each polyhedron formula drawn, such as `"CuO₅"`, and its centre's colour as `#rrggbb` |
 | `report` | the numbers a look at the picture would give ([What the figure reports](#what-the-figure-reports)) |

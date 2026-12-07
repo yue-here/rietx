@@ -1826,7 +1826,7 @@ def test_the_ringed_sphere_lays_its_triangles_on_the_rings_edges():
 @pytest.mark.parametrize("suffix", [".pov", ".glb"])
 @pytest.mark.parametrize("kw", [{"outline": True}, {"depth_cue": True}])
 def test_a_png_only_switch_is_refused_with_a_scene(nac, tmp_path, suffix, kw):
-    with pytest.raises(ValueError, match="PNG renderer's own"):
+    with pytest.raises(ValueError, match="belong to the PNG and SVG drawings"):
         render_structure(nac, path=tmp_path / f"nac{suffix}", **kw)
 
 
