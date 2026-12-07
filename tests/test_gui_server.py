@@ -2276,6 +2276,31 @@ def test_plan_resolve_names_what_a_stage_fixes(blank, tmp_path, pattern_file):
                 == stage["n_matched"]), stage["name"]
 
 
+def test_plan_resolve_settles_the_wavelength_fence_as_the_run_does(
+        blank, tmp_path, pattern_file):
+    """The panel replays a stage's frees and fixes, and the λ fence settles on
+    the set the stage leaves free (WP-2148).  A stage that frees every cell and
+    fixes the first phase's, beside a held second cell, frees λ in the run, so
+    the panel must list it under ``frees`` and not under ``held`` with the
+    reason "a free wavelength needs a phase's cell held"."""
+    from tests.test_wavelength_freedom import WL, _ds, _mixture
+
+    session, client = blank
+    root = tmp_path / "fence.rex"
+    rx.Project.create(root, pattern=pattern_file, structure=_mixture(),
+                      instrument=_ds(1.5406), plan="mccusker_default")
+    session.project_open({"path": str(root)})
+    plan = {"stages": [
+        {"name": "lam_cell", "turn_on": ["phases.*.cell.*", WL],
+         "turn_off": ["phases.0.cell.*"]}],
+        "closing_window_tol": CLOSING_WINDOW_TOL}
+    status, payload = client.put("/api/plan", {"plan": plan})
+    assert status == 200, payload
+    stage = _ladder(client)["stages"][0]
+    assert WL in stage["frees"], stage
+    assert WL not in [h["path"] for h in stage["held"]], stage
+
+
 def test_plan_resolve_names_what_no_stage_frees(blank, tmp_path, pattern_file):
     """``never_freed`` (WP-2231, the Plan tab's last row) is every refinable row
     outside every stage's frees, and nothing a stage frees or a row that cannot

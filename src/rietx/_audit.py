@@ -3158,8 +3158,8 @@ ROWS: tuple[Row, ...] = (
     Row("WAVELENGTH_NOT_FREED", "code", tier=1, ambiguity=1,
         evidence=("info; a record of an act the package took (WP-2148, issue #1550). Fires "
                   "exactly when a stage's turn_on reached a wavelength and set_vary declined "
-                  "it because no phase in the pattern had a held cell length "
-                  "(ParameterTable.wavelength_pin), the path riding on "
+                  "it because no phase in the pattern had its whole cell held "
+                  "(ParameterTable.wavelength_pin, over cell_pins), the path riding on "
                   "StageResult.blocked_by_hold beside the caller's holds. Before it the skip "
                   "was silent: a synthetic Si-held + CeO2 pattern freeing the CeO2 cell and "
                   "lambda in one stage reported converged with lambda dropped and the CeO2 "

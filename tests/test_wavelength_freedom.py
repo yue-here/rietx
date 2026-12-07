@@ -1007,6 +1007,35 @@ def test_the_clause_names_the_standard_the_caller_held_not_a_support_hold():
     assert "phase 0" not in cal[0].message
 
 
+def test_the_joint_clause_names_the_standard_the_caller_held_not_a_support_hold():
+    """The joint twin of the test above (review of PR #1575, item 2).
+
+    Si sits first with its cell free and neither pattern can see it (scale 0);
+    CeO₂ is the held standard, and both wavelengths are free.  The fence admits
+    each λ against ``phases.1.cell.a``, then the closing stage's support hold
+    freezes the invisible Si cell.  Each pattern's clause must still name the
+    standard the caller held and not that frozen cell.
+    """
+    from rietx.strategy.staged import RefinementPlan, Stage
+
+    cu = _synth(LAM_CU, 15.0, 140.0, seed=14, si_scale=0.0)
+    mo = _synth(LAM_MO, 7.0, 70.0, seed=15, si_scale=0.0)
+    start = _mixture(si_free=True)
+    start.phases[0].scale.value = 1e-6
+    start.phases[1].cell.a.vary = False                # CeO₂, the standard
+    plan = RefinementPlan(stages=[
+        Stage("scale_bkg", ["phases.*.scale", "instrument.background.*"]),
+        Stage("lam", [WL, "phases.0.cell.*"])],
+        closing_window_tol=CLOSING_WINDOW_TOL)
+    result = JointRefinement(start, [_ds(1.5406), _ds(0.7107)]).fit([cu, mo], plan=plan)
+    assert any("phases.0.cell" in p for s in result.stages for p in s.held)
+    cal = [d for h in result.patterns for d in h.diagnostics
+           if d.code == "WAVELENGTH_CALIBRATION"]
+    assert len(cal) == 2
+    assert all("held cell of phase 1 (phases.1.cell.a)" in d.message for d in cal)
+    assert not any("phase 0" in d.message for d in cal)
+
+
 def test_arm_b_refines_both_wavelengths_against_a_held_standard(cu_mixture,
                                                                mo_mixture):
     """Arm B: two patterns, Si held and shared, both λ free.

@@ -2950,6 +2950,10 @@ class JointRefinement:
         # against: the hold's own, or the default with the hold off (WP-2002 B1)
         support_sigma = _reported_support_sigma(phase_support_sigma)
         n = mt.n_patterns
+        # what the last stage's own holds froze, read as free where the
+        # wavelength clause names its pin (review of PR #1575, item 2)
+        run_held = ({*stage_results[-1].held, *(stage_results[-1].cell_reset or [])}
+                    if stage_results else set())
         thetas = mt.split(outcome.theta)
         stderr = outcome.stderr_internal
         corr = outcome.correlation
@@ -3125,8 +3129,11 @@ class JointRefinement:
             diags.extend(_wavelength_calibration_diagnostics(
                 self._declared_wavelengths[h], table, values, esd_h,
                 # the clause names what pins this pattern's d scale: the
-                # fence's own answer (WP-2148)
-                pinned_by=_wavelength_pinned_by(mt.wavelength_pins()[h]), h=h))
+                # fence's own answer (WP-2148), which settled before the last
+                # stage's own holds, so those read as free (the single fit's
+                # ``_build_result`` does the same)
+                pinned_by=_wavelength_pinned_by(
+                    mt.wavelength_pins(moving=run_held)[h]), h=h))
             # The two tier-2 flags, per pattern — without which a joint fit
             # gets the tier-1 bound (``_freeze_strain_cap_multi`` /
             # ``_freeze_size_cap_multi``) and none of the interpretation the

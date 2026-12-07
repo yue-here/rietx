@@ -70,6 +70,7 @@ from ..refine import (
     NoPhasesError,
     _refuse_without_phases,
     mode_fixed_column,
+    settle_wavelength_fence,
 )
 from ..report.apply import api_call, describe_action, refusal, stage_for
 from ..schemas.common import phase_modes
@@ -1351,8 +1352,10 @@ class GuiSession:
         than a matcher written here — is what keeps the answer honest about the
         rules that live in it (a tied or locked entry never matches however
         broad the glob, and a wavelength does not match while no phase in this
-        pattern has a held cell).  The one rule that lives in ``_run_stage`` instead is
-        the intensity mode's force-fix, so that is applied here the same way it
+        pattern has a held cell), and the fence's settle on the set a stage leaves free
+        is the one function ``_run_stage`` calls too
+        (:func:`~rietx.refine.settle_wavelength_fence`).  The one rule that lives in
+        ``_run_stage`` alone is the intensity mode's force-fix, so that is applied here the same way it
         is applied there, through :func:`~rietx.refine.mode_fixed_column` —
         which asks what each column moves, so a tie cannot carry a structural
         parameter past it in either place (WP-1342).
@@ -1430,6 +1433,9 @@ class GuiSession:
             pre_fix = set(table.free_paths)
             fixed_here = (set(table.set_vary(list(stage.turn_off), False))
                           if stage.turn_off else set())
+            # the λ fence on the set the stage leaves free, as ``_run_stage``
+            # settles it, through the same function (WP-2148)
+            settle_wavelength_fence(table, stage)
             after = set(table.free_paths)
             fixes = [path for path in rows
                      if path in fixed_here and path in pre_fix]

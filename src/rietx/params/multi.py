@@ -30,6 +30,7 @@ from __future__ import annotations
 import copy
 import fnmatch
 import math
+from collections.abc import Collection
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -2254,7 +2255,8 @@ class MultiParameterTable:
             return [int(path.split(".", 2)[1])]
         return range(len(self.tables))
 
-    def wavelength_pins(self, *, freed: int | None = None) -> list[str | None]:
+    def wavelength_pins(self, *, freed: int | None = None,
+                        moving: Collection[str] = ()) -> list[str | None]:
         """Per pattern, what pins its d scale (:func:`wavelength_pins`).
 
         The joint fence's one predicate, read by the refusal in the column
@@ -2267,6 +2269,12 @@ class MultiParameterTable:
 
         ``freed`` asks the question a row's ``needs_held_cell`` asks: would the
         scale stay pinned if pattern ``freed``'s wavelength were free too?
+
+        ``moving`` is :meth:`ParameterTable.wavelength_pin`'s, in this table's
+        scoped spelling: the run's own holds (a support hold, a collapse),
+        read as free in each pattern that owns them, so a clause worded after
+        the last stage names the pin the fence admitted λ against and not a
+        phase the run froze (review of PR #1575, item 2).
         """
         held: list[bool] = []
         cells: list[dict[object, str | None]] = []
@@ -2276,7 +2284,9 @@ class MultiParameterTable:
             held.append(h != freed and bool(rows)
                         and not any(table._row_moves(e) for e in rows))
             own: dict[object, str | None] = {}
-            for ip, path in table.cell_pins().items():
+            own_moving = {q for p in moving
+                          if (q := self._unscope(h, p)) is not None}
+            for ip, path in table.cell_pins(moving=own_moving).items():
                 shared = self.sharing.is_shared(f"phases.{ip}.cell.a")
                 own[ip if shared else (h, ip)] = (
                     None if path is None

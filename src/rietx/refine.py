@@ -5788,24 +5788,13 @@ class Refinement:
         # floating-origin hold is (a row the table held against a glob), and
         # ``WAVELENGTH_NOT_FREED`` reports it rather than ``HOLD_BLOCKED_PLAN``.
         # Before this the stage dropped it in silence and read ``converged``.
-        asked = [p for p in table.would_free(stage.turn_on)
-                 if _is_wavelength(p)
-                 and not any(fnmatch.fnmatchcase(p, g) for g in stage.turn_off)]
-        if asked:
-            free_now = set(table.free_paths)
-            if table.wavelength_pin() is None:
-                drop = [p for p in asked if p in free_now]
-                if drop:
-                    table.set_vary(drop, False)
-                    freed = [p for p in freed if p not in set(drop)]
-            else:
-                add = [p for p in asked if p not in free_now]
-                if add:
-                    freed = freed + [p for p in table.set_vary(add, True)
-                                     if p not in freed]
-            free_now = set(table.free_paths)
-            blocked_by_hold = sorted({*blocked_by_hold,
-                                      *(p for p in asked if p not in free_now)})
+        added, dropped, declined = settle_wavelength_fence(table, stage)
+        if dropped:
+            freed = [p for p in freed if p not in set(dropped)]
+        if added:
+            freed = freed + [p for p in added if p not in freed]
+        if declined:
+            blocked_by_hold = sorted({*blocked_by_hold, *declined})
         pmodes = phase_modes(self.structure, mode)
         if _force_fixes(pmodes):
             # never refine what ``mode_fixed_path`` force-fixes against the
@@ -9809,6 +9798,40 @@ def _hold_diagnostics(stage_results: list[StageResult],
         where=where, value=float(n),
         suggestion="Call unhold() on them first if you meant the plan to refine them.",
     )]
+
+
+def settle_wavelength_fence(table, stage) -> tuple[list[str], list[str], list[str]]:
+    """The λ fence settled on the set a stage leaves free (WP-2148).
+
+    Call it on ``table`` after the stage's frees and its fixes are applied.
+    ``set_vary``'s glob skip asked while the turn_on was being applied, before
+    a lift re-freed a cell the last stage held and before the turn_off held
+    one, and either can move whether a held cell pins the scale.  So a
+    wavelength the turn_on reached is asked again here: freed if a held cell
+    now pins it, fixed for the stage if none does.  Returns the wavelength
+    paths it freed, the ones it fixed, and the ones the stage asked for and
+    leaves fixed (what ``StageResult.blocked_by_hold`` records, as the
+    floating-origin hold is).  ``_run_stage`` and the GUI's plan panel both
+    call it, so the panel promises what the run does.
+    """
+    asked = [p for p in table.would_free(stage.turn_on)
+             if _is_wavelength(p)
+             and not any(fnmatch.fnmatchcase(p, g) for g in stage.turn_off)]
+    if not asked:
+        return [], [], []
+    free_now = set(table.free_paths)
+    added: list[str] = []
+    dropped: list[str] = []
+    if table.wavelength_pin() is None:
+        dropped = [p for p in asked if p in free_now]
+        if dropped:
+            table.set_vary(dropped, False)
+    else:
+        add = [p for p in asked if p not in free_now]
+        if add:
+            added = list(table.set_vary(add, True))
+    free_now = set(table.free_paths)
+    return added, dropped, [p for p in asked if p not in free_now]
 
 
 def _fence_declined(stage_results: list[StageResult], table) -> set[str]:
