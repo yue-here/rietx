@@ -2904,6 +2904,77 @@ class ParameterTable:
                 phase.cell.lengths_angles())
         return self._reseed_moments(frames)
 
+    def reframe_moments_at_values(self) -> list[str]:
+        """:meth:`reframe_moments` at the cell this table's own values hold.
+
+        A stage's answer.  The frame is frozen at the cell the stage started
+        from, and a stage that moved a cell angle leaves it orthonormal in a
+        metric the forward model no longer uses: the structure factor reads
+        the components through the cell it is handed, which is the live one.
+        A turn on the frame's coefficient sphere is then not a rigid rotation
+        of the moment, so a rotation the powder cannot see reads as one it
+        can, and the modulus DOF is no longer |m|.  Here each frame is rebuilt
+        at the cell the decoded values give the phase, and the DOFs re-seeded
+        to the same components, as at a stage start.
+
+        Gram-Schmidt of the held frame's rows rather than of the allowed
+        basis: the rows span the basis's nested subspaces in the same order
+        and sense, so the result is the frame :meth:`reframe_moments` builds
+        at the same cell, to rounding, and no structure is needed.  Returns
+        the atom base paths whose frame was rebuilt, ``[]`` wherever no angle
+        moved.
+        """
+        if not self._moment_frames:
+            return []
+        values = self.decode(self.x0())
+        frames: dict[str, np.ndarray] = {}
+        for base, held in self._moment_frames.items():
+            phase = base.split(".")[1]
+            keys = [f"phases.{phase}.cell.{k}"
+                    for k in ("a", "b", "c", "alpha", "beta", "gamma")]
+            if all(k in values for k in keys):
+                frames[base] = moment_frame(held, [values[k] for k in keys])
+        return self._reseed_moments(frames)
+
+    def restore_stage_start(self, values: Mapping[str, float], paths: Iterable[str],
+                            frames: Mapping[str, np.ndarray]) -> list[str]:
+        """Put ``paths`` back at ``values``, a stage's start, read in ``frames``.
+
+        ``values`` and ``frames`` are what the stage started from
+        (``decode(x0())`` and :meth:`moment_frames`, kept together).  A moment
+        DOF is a number in its frame, so once :meth:`reframe_moments_at_values`
+        has rebuilt a frame at the answer, a start value written into it
+        states another moment.  So each site with a DOF in ``paths`` is first
+        restated in its start frame (the moment it holds now, in the frame its
+        start values were taken in), the values are written, and then every
+        frame is rebuilt at the cell the values now hold: a site whose DOFs
+        and cell all went back keeps its start frame, one whose cell alone
+        went back gets a frame at the restored cell, the same moment.
+
+        Where every frame is still the start's, nothing but the write runs, so
+        a stage that rebuilt no frame restores exactly as before.  The body
+        anchors and the ties are put back with the values, as every restore
+        at a stage's answer does.  Returns the atom base paths whose frame
+        changed, for the caller to push to the model.
+        """
+        paths = list(paths)
+        changed = {b: f for b, f in frames.items()
+                   if b in self._moment_frames
+                   and not np.array_equal(f, self._moment_frames[b])}
+        touched = [b for b in changed
+                   if any(p.startswith(f"{b}.moment.") for p in paths)]
+        restated = self._reseed_moments({b: changed[b] for b in touched})
+        by_path = {e.path: e for e in self.entries}
+        for path in paths:
+            by_path[path].value = values[path]
+        self.restore_body_anchors(paths)
+        self.refresh_ties()
+        if not changed:
+            return []
+        moved = self.reframe_moments_at_values()
+        self._refresh_moment_components()
+        return list(dict.fromkeys([*restated, *moved]))
+
     def pull_moment_frames(self, model) -> list[str]:
         """Seat this table's moment DOFs in ``model``'s frames (#598).
 
