@@ -2633,9 +2633,8 @@ ROWS: tuple[Row, ...] = (
                   "flagged. tests/test_recipe.py::test_the_plan_is_staged_but_ends_at_the_"
                   "recipes_own_free_set checks the free set on example_DRX_33, not the "
                   "refined values; no measurement that one pass fails on any recipe, or "
-                  "that staging lands at the same values. Cumulative staging moves a "
-                  "converged value by up to 0.0004 esd on one fit (root CLAUDE.md, "
-                  "WP-2045)"),
+                  "that staging lands at the same values. The generality judge "
+                  "(2026-12-07) called the row weak for that reason"),
         grounds=("Rare feature, judged on the judgement ground alone (the record's "
                  "rare-feature clause), one family: PowderLine's recipe format, its two "
                  "committed examples (tests/data/powderline/example_DRX_33, "
@@ -4232,7 +4231,7 @@ ROWS: tuple[Row, ...] = (
         evidence=('physical constant: the Avogadro constant 6.02214076e23 mol^-1 (exact in SI '
                   'since 2019) times 1e-24 cm^2 per barn, so mu/rho[cm^2/g] = sigma[barn] x '
                   '0.602214076 / A')),
-    Row("rietx.crystallography.cif.CIF_ANGLE_CORRECT_MAX_DEG", "constant", tier=3, value=0.1,
+    Row("rietx.crystallography.cif.CIF_ANGLE_CORRECT_MAX_DEG", "constant", value=0.1,
         evidence=("decides correct-and-record against refuse in "
                   "cif._correct_symmetry_angles: a symmetry-fixed angle stored more than "
                   "SYMMETRY_ANGLE_TOL_DEG and at most 0.1 deg from its value is set to it "
@@ -4252,16 +4251,8 @@ ROWS: tuple[Row, ...] = (
                   "a deviation of any size once the cell refines. The constant predates "
                   "the WP-1066 rename and no record of the alternatives first weighed "
                   "survives (WP-2006 § Inherited, 2026-11-28): this row is the record of "
-                  "2026-12-07 and reconstructs none"),
-        grounds=("Every refiner puts 90.002(3) on 90, and none silently snaps 93.2; "
-                 "between those two cases two careful people differ (a GSAS-II user "
-                 "expects 0.5 deg snapped, a refiner who suspects a mislabelled "
-                 "monoclinic phase wants 0.08 deg refused). The 0.1 deg edge is rietx's "
-                 "own, sized by its consequence in d (at most 830 ppm), with no dataset "
-                 "family behind it. Kept at tier 3: settled by Claude 2026-11-22, checked "
-                 "blind (WP-2006 § Rulings 16); approved_by records the generality "
-                 "judge's check."),
-        approved="2026-12-07", approved_by="checked"),
+                  "2026-12-07 and reconstructs none"
+                  ". The generality judge (2026-12-07) found the value holds: an angle delta off its value moves d by at most delta/2 in radians, 873 ppm at 0.1 deg for any cell. It sets the line between a recorded repair and a refusal, so its approval is the maintainer's")),
     Row("rietx.crystallography.cif.CIF_PRINTED_ROUNDING", "constant", tier=1,
         evidence="arithmetic: a number printed to d decimals by rounding to the nearest "
                  "digit stands for every value within half its last digit, ties included "
@@ -4272,7 +4263,7 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.crystallography.cif.CIF_STATED_MULTIPLICITY_SNAP_TOL", "constant", value=0.001),
     Row("rietx.crystallography.cif.DUPLICATE_U_TOLERANCE", "constant", value=0.0002),
     Row("rietx.crystallography.cif.OCCUPANCY_TOLERANCE", "constant", value=0.01),
-    Row("rietx.crystallography.dispersion.LINE_DISPERSION_TOL", "constant", tier=3, value=0.01,
+    Row("rietx.crystallography.dispersion.LINE_DISPERSION_TOL", "constant", value=0.01,
         evidence=("dispersion.resolve shares one |F|^2 across a source's emission lines, so "
                   "f' and f'' come from the primary line, and refuses a line whose f' or "
                   "f'' differs from the primary's by more than 1 % of Z. The constant's "
@@ -4282,15 +4273,9 @@ ROWS: tuple[Row, ...] = (
                   "family: the rationale is the Cu line spacing, not a measurement. Its "
                   "failing side is a refusal, so no value moves. Not checked whether any "
                   "program evaluates f' and f'' per line (GSAS-II computes them once per "
-                  "histogram wavelength)"),
-        grounds=("That some bar is needed is unanimous, since the shared |F|^2 is an "
-                 "approximation; the 1 % of Z is rietx's own. A refiner fitting Kb with a "
-                 "light element far from edges loses nothing at 2 %; one near an edge "
-                 "wants it tighter. Kept at tier 3: settled by Claude 2026-11-22, checked "
-                 "blind (WP-2006 § Rulings 16); approved_by records the generality "
-                 "judge's check."),
-        approved="2026-12-07", approved_by="checked"),
-    Row("rietx.crystallography.dispersion.NEAR_EDGE_EV", "constant", tier=3, value=50.0,
+                  "histogram wavelength)"
+                  ". The generality judge (2026-12-07) called it weak: tests/test_dispersion.py pins a census of 7 refused element-and-anode doublets of 576, Eu and Ho at Cu among them, which this row does not cite, and which of the 7 this constant refuses rather than the edge-interval check is unmeasured. Rerun the census at 0.5 % and 2 % of Z before tiering")),
+    Row("rietx.crystallography.dispersion.NEAR_EDGE_EV", "constant", value=50.0,
         evidence=("within 50 eV of an absorption edge dispersion.near_edge flags the "
                   "Cromer-Liberman values, which are still returned, since f'' there is "
                   "the compound's near-edge structure; the caller warns and should prefer "
@@ -4298,14 +4283,8 @@ ROWS: tuple[Row, ...] = (
                   "xanes_region asserts Zn K + 30 eV is flagged and + 500 eV is not, "
                   "which brackets the value without fixing it. No dataset family. A "
                   "warning only: the values are returned either way. The 50 eV width "
-                  "carries no citation in the docstring"),
-        grounds=("That the near-edge region cannot be tabulated is unanimous; the 50 eV "
-                 "width is a convention with no citation, so it is rietx's own. It moves "
-                 "no value, only whether the caller is warned. A citation for the XANES "
-                 "width in an XAFS text would move it to tier 2. Kept at tier 3: settled "
-                 "by Claude 2026-11-22, checked blind (WP-2006 § Rulings 16); approved_by "
-                 "records the generality judge's check."),
-        approved="2026-12-07", approved_by="checked"),
+                  "carries no citation in the docstring"
+                  ". The generality judge (2026-12-07) found it fails: dispersion.near_edge has no caller under src, so no warning fires on any default path, and docs/docs/theory/intensities.md says such a request is refused, which no code does. Wire a warning with its own code row, or say the constant gates only a helper called by name, before tiering")),
     Row("rietx.crystallography.fragments.COLLINEAR_TOL", "constant", tier=1, value=1e-06,
         evidence=('numerical floor on a Z-matrix reference triple: below a sine of 1e-6 at C the '
                   "dihedral's reference direction is undefined and the line is refused by name; "
@@ -4842,7 +4821,7 @@ ROWS: tuple[Row, ...] = (
                   "row's once given); that test compared the tilt with "
                   "this fractional tolerance itself until #1226's finding, refusing a CO2-like "
                   "body on the P n m a mirror whose atoms all passed the site check")),
-    Row("rietx.crystallography.symmetry.SYMMETRY_ANGLE_TOL_DEG", "constant", tier=3,
+    Row("rietx.crystallography.symmetry.SYMMETRY_ANGLE_TOL_DEG", "constant",
         value=0.001,
         evidence=("largest deviation of a symmetry-fixed angle from its value that "
                   "symmetry.check_cell_angles accepts (cell_tie_tolerance returns it for "
@@ -4860,15 +4839,8 @@ ROWS: tuple[Row, ...] = (
                   "value once the cell refines, with no band. The constant predates the "
                   "WP-1066 rename and no record of the alternatives first weighed "
                   "survives (WP-2006 § Inherited, 2026-11-28): this row is the record of "
-                  "2026-12-07 and reconstructs none"),
-        grounds=("Both arms are unanimous: round-off is accepted and a real disagreement "
-                 "refused. Where the line falls between them is rietx's own, chosen by "
-                 "its consequence (at most 8.3 ppm in d) on a constructed cell and the "
-                 "indexer's candidates, not on a dataset family; a refiner quoting a cell "
-                 "to 10 ppm would want the angle snapped rather than held. Kept at tier "
-                 "3: settled by Claude 2026-11-22, checked blind (WP-2006 § Rulings 16); "
-                 "approved_by records the generality judge's check."),
-        approved="2026-12-07", approved_by="checked"),
+                  "2026-12-07 and reconstructs none"
+                  ". The generality judge (2026-12-07) found the value holds: at most 8.7 ppm in d for any cell. It is the lower edge of CIF_CELL_ANGLE_CORRECTED's repair band, so its approval is the maintainer's")),
     Row("rietx.crystallography.symmetry.SYMMETRY_LENGTH_RTOL", "constant", tier=1, value=1e-05,
         evidence=("arithmetic on its consequence, as SYMMETRY_ANGLE_TOL_DEG was sized: the table "
                   "builds a tied length from its source, so a stored length a relative eps off "
@@ -4895,7 +4867,7 @@ ROWS: tuple[Row, ...] = (
                   "0.2 A apart enters the reach is 200 A (0.2 / (2 x 5e-4); P m m m, "
                   "c = 200 A, a site at z = 5e-4 gives a pair 0.200 A apart and merges "
                   "8 -> 4)")),
-    Row("rietx.crystallography.symmetry.TWIN_DISTANCE", "constant", tier=3, value=0.02,
+    Row("rietx.crystallography.symmetry.TWIN_DISTANCE", "constant", value=0.02,
         evidence=("decides whether one listed site is another's image: same species, "
                   "occupancies summing past 1 + OCCUPANCY_TOLERANCE, and an operation "
                   "carrying one within 0.02 A of the other (cif._sites_listed_twice); "
@@ -4908,16 +4880,8 @@ ROWS: tuple[Row, ...] = (
                   "site or cell codes. A fixed Cartesian bar, unlike TWIN_COORD_TOL's "
                   "fractional one; fails on a duplicate typed to two decimals in a 20 A "
                   "cell (0.1 A apart, outside: both copies kept, the orbit counted "
-                  "twice). GSAS-II has no duplicate test"),
-        grounds=("Two rows 0.02 A apart describing an overfilled place are one orbit: two "
-                 "real atoms of one species are never that close, while a split site "
-                 "refined 0.05 A apart is real and stays outside. The 0.02 A is rietx's "
-                 "own distance convention, with no dataset family behind it; it moves "
-                 "whether an orbit is counted twice (a site count, hence weight "
-                 "fractions), with no case on disk. Kept at tier 3: settled by Claude "
-                 "2026-11-22, checked blind (WP-2006 § Rulings 16); approved_by records "
-                 "the generality judge's check."),
-        approved="2026-12-07", approved_by="checked"),
+                  "twice). GSAS-II has no duplicate test"
+                  ". The generality judge (2026-12-07) called it weak: a split site never reaches the distance test, since a pair whose occupancies sum to at most 1 + OCCUPANCY_TOLERANCE is skipped first, so the narrow reach protects nothing, while a duplicate typed to two decimals in a large cell is counted twice in silence. It sets the reach of an automatic action, so its tier is the maintainer's")),
     Row("rietx.crystallography.symmetry._TWIN_SEARCH_FACTOR", "constant", tier=1, value=3.0,
         evidence=("arithmetic: a rotation of a crystal-axes site group has entries 0 and +-1, so "
                   "its rows sum to at most 2 in absolute value and |(R - I) d|inf <= 3 |d|inf; "
@@ -10008,9 +9972,12 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "rietx.background.diagnostics._ANODE_MATCH_TOL",
     "rietx.background.diagnostics._DEAD_INTERVAL_DECIMALS",
     "rietx.background.diagnostics._DEAD_REPAIR_PASSES",
+    "rietx.crystallography.cif.CIF_ANGLE_CORRECT_MAX_DEG",
     "rietx.crystallography.cif.CIF_STATED_MULTIPLICITY_SNAP_TOL",
     "rietx.crystallography.cif.DUPLICATE_U_TOLERANCE",
     "rietx.crystallography.cif.OCCUPANCY_TOLERANCE",
+    "rietx.crystallography.dispersion.LINE_DISPERSION_TOL",
+    "rietx.crystallography.dispersion.NEAR_EDGE_EV",
     "rietx.crystallography.magcif.MOMENT_FORM_AGREEMENT_MU_B",
     "rietx.crystallography.magnetic.isotropy.CROSS_IRREP_DRAWS",
     "rietx.crystallography.magnetic.isotropy.DEFAULT_CELL_SCALE",
@@ -10035,6 +10002,8 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "rietx.crystallography.representation.order_parameter.ISOTROPY_ATOL",
     "rietx.crystallography.spherical_harmonics._TOL",
     "rietx.crystallography.symmetry.SITE_TOL",
+    "rietx.crystallography.symmetry.SYMMETRY_ANGLE_TOL_DEG",
+    "rietx.crystallography.symmetry.TWIN_DISTANCE",
     "rietx.crystallography.symmetry._SNAP_MESSAGE_SITES",
     "rietx.gui.imports.MAX_UPLOAD_BYTES",
     "rietx.gui.imports.PREVIEW_POINTS",
