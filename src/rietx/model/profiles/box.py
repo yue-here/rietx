@@ -19,10 +19,25 @@ pure wavelength band has none.  rietx refines the general linear form
     b(θ) = | box_a + box_b · tan θ |           (degrees 2θ)
 
 of which those are special values (``docs/docs/theory/profiles.md``,
-§ Monochromator box).  The derivation is from Bragg's law alone, written
-here; the shape it gives, a convolution with a box whose width follows an
-equation, is what TOPAS's ``hat`` convolution offers (Technical Reference
-Table 2-3; ``docs/practice.md`` § An equation over a reflection).  The line shape is then
+§ Monochromator box).
+
+**Source.**  The coupling of the specimen's angle to the monochromator's
+through tan θ / tan θ_M is the one of Caglioti, Paoletti & Ricci (1958),
+*Nucl. Instrum.* 3, 223-228 (doi:10.1016/0369-643X(58)90029-X), whose
+resolution law (the U, V, W of :mod:`.caglioti`) treats Gaussian
+transmissions.  The flat-topped case here, a uniform ε over a crystal of
+narrow mosaic, is not stated there as far as we know: the paper is not held
+as full text, so that is not checked.  The derivation above is from Bragg's
+law, written here; the shape it gives, a convolution with a box whose width
+follows an equation, is what TOPAS's ``hat`` convolution offers (Technical
+Reference Table 2-3; ``docs/practice.md`` § An equation over a reflection).
+
+**One sign.**  (box_a, box_b) and (-box_a, -box_b) draw one width to the bit.
+The derivation's form has box_a = w, the monochromator's full angular
+width, so a stage that frees box_a leaves it at box_a >= 0: its commit flips
+both coefficients when the fit ended on the mirror
+(``ParameterTable._canonicalise_box_sign``), and a saved profile or a series
+trajectory carries one sign.  The line shape is then
 
     Ω_b(x) = (1/b) ∫_{−b/2}^{b/2} pV(x − s) ds = [C(x + b/2) − C(x − b/2)] / b
 

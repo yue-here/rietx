@@ -2892,6 +2892,65 @@ class ParameterTable:
                     moved = True
         return signs if moved else None
 
+    def _canonicalise_box_sign(self) -> np.ndarray | None:
+        """A stored box takes the sign its derivation gives: box_a >= 0 (WP-2324).
+
+        ``(box_a, box_b)`` and ``(-box_a, -box_b)`` draw one width
+        ``|box_a + box_b tan(theta)|``, to the bit, so a fit that frees them
+        may end on either, by the route it took.  A saved instrument profile
+        and a series trajectory would then carry a sign that means nothing.
+        The derivation's own form has ``box_a = w`` (the monochromator's
+        full angular width, a positive number: ``box.py``'s module docstring),
+        so the representative is ``box_a >= 0``, and a commit flips both
+        coefficients when ``box_a`` ends below zero (Yue, review of #2025,
+        2026-12-07).
+
+        It acts only on a stage that freed ``box_a``: a negative ``box_a`` the
+        caller declared and held is theirs.  ``box_b`` goes with it when it is
+        untied, unlocked, not held by the caller and no tie's source (the
+        rule :meth:`_canonicalise_moment_dofs` uses), or when it is exactly
+        zero, which a flip leaves where it was.  Where it cannot follow, the
+        pair stays as the fit left it, since flipping ``box_a`` alone would
+        draw another law.  ``box_a == 0`` is not flipped (both signs of
+        ``box_b`` then draw one width, and the rule is silent on which).
+
+        Returns the ±1 per free column that the flip multiplied by, for
+        :func:`~rietx.optimize.least_squares.rechart_outcome`, or ``None``.
+        """
+        by_path = {e.path: e for e in self.entries}
+        a = by_path.get(self._BOX_PATHS[0])
+        b = by_path.get(self._BOX_PATHS[1])
+        if a is None or b is None or not a.value < 0.0:
+            return None
+        column = {self.entries[i].path: k for k, i in enumerate(self._free_idx)}
+        if a.path not in column:
+            return None
+        sources = {path for e in self.entries if e.tie is not None
+                   for path, _ in e.tie.terms}
+
+        def movable(e: Entry) -> bool:
+            return e.tie is None and not e.locked and not e.held \
+                and e.path not in sources
+
+        if not movable(a) or not (movable(b) or b.value == 0.0):
+            return None
+        signs = np.ones(len(self._free_idx), dtype=np.float64)
+        for e in (a, b):
+            if e is b and not movable(b):
+                continue
+            e.value = -e.value
+            if e.path in column:
+                signs[column[e.path]] = -1.0
+        return signs
+
+    @staticmethod
+    def _merge_signs(first: np.ndarray | None,
+                     second: np.ndarray | None) -> np.ndarray | None:
+        """Two chart moves on disjoint columns, as one ±1 vector (or ``None``)."""
+        if first is None:
+            return second
+        return first if second is None else first * second
+
     def reframe_moments(self, structure: Structure) -> list[str]:
         """Rebuild every moment frame from ``structure``'s cell; keep the moment.
 
@@ -5019,6 +5078,7 @@ class ParameterTable:
         for e in self.entries:
             e.value = values[e.path]
         signs = self._canonicalise_moment_dofs()
+        signs = self._merge_signs(signs, self._canonicalise_box_sign())
         # the moment components are locked entries fed by a *non-affine* map,
         # so the constraint block cannot carry them and they are derived here
         self._refresh_moment_components()

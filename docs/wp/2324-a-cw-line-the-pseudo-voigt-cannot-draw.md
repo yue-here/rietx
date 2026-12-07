@@ -171,9 +171,11 @@ the fast suite's counts move by exactly the tests added; every existing golden u
   A refiner can now give a constant-wavelength instrument a flat-topped line shape: the
   pseudo-Voigt convolved with a box whose width follows one angle law per instrument,
   b = |box_a + box_b·tan θ|, refined on a standard and held on samples like U V W. On the
-  public NAC calibration pattern it takes χ² from 2.30 to 1.79 with two parameters and
-  reproduces, from one law, the box widths separate per-window fits had found; on the BT-1
-  corundum standard it helps too, with a different focusing angle, as the physics expects.
+  public NAC calibration pattern the one law reproduces the box widths separate per-window
+  fits had found (0.42/0.39, 0.75/0.75, 1.02/1.01, 1.59/1.57° at 126, 142, 149, 158°); that
+  agreement is the evidence, and the χ² (2.30 to 1.79 with two parameters) only follows it.
+  On the BT-1 corundum standard it helps too, with a different focusing angle, as the
+  physics expects.
   Nothing yet *tells* a refiner the box is needed (no code), nothing stops it being freed on
   a sample (no lock), and the box trades with U enough to push the Gaussian width to zero
   near 149° on NAC: what to do about that is a question for the maintainer.
@@ -356,6 +358,17 @@ the fast suite's counts move by exactly the tests added; every existing golden u
     the box with U V W or after them. (2) `PEAK_FLAT_TOP_UNMODELLED`, whose ΔBIC column
     these runs already measure per pattern. (3) The CW-neutron calibration plan, then the
     lock if ruled. A `rietx compare` row waits for a CW-neutron standard in its registry.
+- **2026-12-07** — review round 1 (the maintainer's review of #2025 at `07cad585a`).
+  - **One stored sign.** A commit after a stage that frees `box_a` flips both coefficients
+    when `box_a` ended below zero (`ParameterTable._canonicalise_box_sign`), so a saved
+    profile and a series trajectory carry the derivation's form, box_a = w >= 0. A negative
+    `box_a` the caller held, or a pair whose `box_b` the caller held, is left alone; at
+    `box_a` = 0 the rule is silent. The no-floor reasoning above stands for the path a
+    stage takes; the sign is fixed after the stage, never as a bound.
+  - **A source for the tan θ / tan θ_M coupling:** Caglioti, Paoletti & Ricci (1958) in the
+    module docstring and the Theory section, with the flat-topped case stated as derived here.
+  - **`rietx compare`:** no row for the box while the registry holds no constant-wavelength
+    neutron standard; the row is added with the first one.
 - **2026-12-04** — the box kernel takes one branch per element on numpy, and the lint check is green.
   A box fit is about four times faster, and no number changes.
   - **Built** (`0d2acc676`). `model/profiles/box.py` evaluated both of its branches at every point and selected:

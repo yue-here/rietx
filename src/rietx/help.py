@@ -548,7 +548,8 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
             "side. It is an instrument term: refine it on a standard and carry it "
             "with `save_instrument_profile`. Opt-in, and refused beside "
             "`shape=\"voigt\"`. The two coefficients and their negatives are one "
-            "law, so a fit may end on either sign. With both at 0 the box columns "
+            "law, so a stage that frees `box_a` stores the one with `box_a` "
+            "not negative. With both at 0 the box columns "
             "are exactly zero, so seed one of them before freeing it."
         ),
         unit="deg 2θ", default="0.0",

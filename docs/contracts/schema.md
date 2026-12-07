@@ -1041,7 +1041,8 @@ line is convolved with.  Opt-in ``Parameter | None`` fields, absent by
 default, so an instrument written before reads as it always fitted and its
 parameter table, residual and Jacobian are unchanged bit for bit; a declared
 coefficient takes 0.0, the unit ``deg`` and the bounds [−180, 180] where it
-leaves them unset.  ``save_instrument_profile``
+leaves them unset.  A stage that frees ``box_a`` stores the pair with ``box_a`` not negative (``(a, b)`` and
+``(-a, -b)`` draw one width). ``save_instrument_profile``
 writes them and ``load_instrument_profile`` holds them.  A profile that
 declares neither stores ``null`` for both (``Phase.extinction``'s precedent,
 0.61), which an older build refuses, as it refuses 0.63's other new keys.

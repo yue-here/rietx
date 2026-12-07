@@ -21,6 +21,7 @@ import numpy as np
 import pytest
 from scipy.integrate import quad
 
+from rietx.model import compiled
 from rietx.model.forward import WINDOW_AREA_TOL, compile_model, window_loss
 from rietx.model.profiles.box import (
     BOX_SERIES_RATIO,
@@ -204,6 +205,21 @@ def test_width_law_and_its_focusing_zero():
 # ----------------------------------------------------------------------
 # the model: off state, Jacobian, refusals
 # ----------------------------------------------------------------------
+@pytest.fixture
+def numpy_path():
+    """The tier a bit-identity assertion declares (``tests/CLAUDE.md``): the
+    numpy builder, with the caller's setting restored.  A live box declines
+    the compiled kernels, and the off state compiles the earlier code path, so
+    both sides of the two assertions below run on the same path either way;
+    the declaration is the rule's, and a kernel that learns the box cannot
+    change what these tests compare."""
+    was = compiled.set_enabled(False)
+    try:
+        yield
+    finally:
+        compiled.set_enabled(was)
+
+
 def _compiled(ins, structure, pattern, frees):
     table = ParameterTable(structure, ins)
     table.set_vary(["*"], False)
@@ -215,7 +231,7 @@ def _compiled(ins, structure, pattern, frees):
 
 
 @pytest.mark.parametrize("declared", ["absent", "zero_held"])
-def test_off_state_is_bit_identical(declared):
+def test_off_state_is_bit_identical(declared, numpy_path):
     """A box absent, or declared at 0 and held, compiles the term off: the
     residual and the analytic Jacobian are array_equal to the model without
     the field, on a TCHZ + FCJ lab state with every analytic family free."""
@@ -336,7 +352,7 @@ def test_a_declared_coefficient_inherits_its_box_and_unit():
     assert ProfileTCHZ(box_a=Parameter(value=-0.1)).box_a.value == -0.1
 
 
-def test_a_law_and_its_mirror_draw_the_same_pattern():
+def test_a_law_and_its_mirror_draw_the_same_pattern(numpy_path):
     """(a, b) and (-a, -b) give one width to the bit (negation is exact), so
     the two signs a free fit may end on draw one pattern."""
     pattern = _planted_pattern(None, seed=9)
@@ -347,6 +363,72 @@ def test_a_law_and_its_mirror_draw_the_same_pattern():
         table = ParameterTable(structure, ins)
         curves.append(model.evaluate(table.decode(table.x0())))
     assert np.array_equal(curves[0], curves[1])
+
+
+def _signed_table(a, b, *, free=BOX, held=()):
+    structure, ins = _neutron_state((a, b))
+    table = ParameterTable(structure, ins)
+    table.set_vary(["*"], False)
+    for path in free:
+        assert table.set_vary([path], True), path
+    for path in held:
+        table.set_held([path], True)
+    return table
+
+
+def test_a_commit_stores_the_box_with_box_a_not_negative():
+    """A stage that frees both coefficients and ends on the mirror stores the
+    other representative: box_a >= 0 (the derivation's w), both flipped, the
+    drawn width unchanged to the bit, and the chart move is reported as the
+    -1 on each free column that ``rechart_outcome`` carries an outcome by."""
+    table = _signed_table(-0.33, 0.37)
+    theta = table.x0()
+    before = box_width(np.array([30.0, 90.0, 150.0]), -0.33, 0.37)
+    signs = table.commit(theta)
+    values = {e.path: e.value for e in table.entries}
+    assert (values[BOX[0]], values[BOX[1]]) == (0.33, -0.37)
+    assert signs is not None
+    assert [signs[table.free_paths.index(p)] for p in BOX] == [-1.0, -1.0]
+    after = box_width(np.array([30.0, 90.0, 150.0]), values[BOX[0]], values[BOX[1]])
+    assert np.array_equal(before, after)
+
+
+def test_a_commit_leaves_a_box_already_on_the_representative():
+    table = _signed_table(0.33, -0.37)
+    assert table.commit(table.x0()) is None
+    assert [e.value for e in table.entries if e.path in BOX] == [0.33, -0.37]
+
+
+@pytest.mark.parametrize("case", ["a_not_freed", "b_held_by_caller"])
+def test_a_commit_never_changes_what_the_caller_set(case):
+    """A negative box_a the stage did not free is the caller's, and a box_a
+    that would flip beside a box_b the caller held would draw another law, so
+    the pair stays as the fit left it."""
+    if case == "a_not_freed":
+        table = _signed_table(-0.33, 0.37, free=(BOX[1],))
+    else:
+        table = _signed_table(-0.33, 0.37, free=(BOX[0],), held=(BOX[1],))
+    assert table.commit(table.x0()) is None
+    assert [e.value for e in table.entries if e.path in BOX] == [-0.33, 0.37]
+
+
+def test_a_fit_that_ends_on_the_mirror_is_restated_on_the_representative():
+    """End to end, from a start on the negative side: the planted law is
+    (0.8, -0.47), a fit seeded at (-0.1, 0) climbs to its mirror, and the
+    commit restates it.  The esds are unchanged (an esd takes no sign) and the
+    correlation between the two coefficients is as it was."""
+    from rietx.optimize.least_squares import rechart_outcome
+
+    pattern = _planted_pattern((TRUE_A, TRUE_B), seed=5)
+    _model, table, out, val, esd = _fit_box(pattern, start=(-0.1, 0.0))
+    assert val[BOX[0]] < 0.0, "the start must end on the mirror for this test"
+    signs = table.commit(out.theta)
+    assert signs is not None
+    restated = rechart_outcome(out, table.x0(), signs, table.free_paths)
+    new = dict(zip(table.free_paths, restated.theta, strict=True))
+    assert new[BOX[0]] == -val[BOX[0]] and new[BOX[1]] == -val[BOX[1]]
+    assert new[BOX[0]] > 0.0
+    assert np.array_equal(restated.stderr_internal, out.stderr_internal)
 
 
 def test_profile_round_trip_keeps_the_box_and_holds_it(tmp_path):

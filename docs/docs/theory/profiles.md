@@ -685,10 +685,16 @@ with $a_{\rm box}$ = `instrument.profile.box_a` and $b_{\rm box}$ =
 unset; its default value is 0. When the two have opposite signs the width
 vanishes at $\tan\theta = -a_{\rm box}/b_{\rm box}$. The pairs $(a, b)$ and
 $(-a, -b)$ give the same width, so a fit may end on either; neither sign is
-floored, because a floor at $a_{\rm box} = 0$ can stop a fit between the two:
+floored during a stage, because a floor at $a_{\rm box} = 0$ can stop a fit
+between the two:
 seeded with $b_{\rm box} = 0$, the first step widens the high-angle lines by
 raising $|b_{\rm box}|$ with the sign of $a_{\rm box}$, and the law with a
-focusing zero then lies on the far side of the floor. $\theta$ is half the position the line is drawn at, so a zero
+focusing zero then lies on the far side of the floor. The stored box takes the
+sign of the derivation, in which $a_{\rm box} = w$ is the monochromator's
+full angular width: when a stage that frees $a_{\rm box}$ ends with
+$a_{\rm box} < 0$, the commit flips both coefficients, so a saved
+instrument profile and a series trajectory carry one sign. A negative
+$a_{\rm box}$ that you declared and held is left as you set it. $\theta$ is half the position the line is drawn at, so a zero
 shift or a cell change moves the box with its line.
 
 The line is the pseudo-Voigt of {eq}`prof-pv` convolved with that box, which
@@ -750,7 +756,10 @@ refine it on a standard and carry it with
 
 TOPAS offers the same shape as its `hat` convolution with an equation for its
 width (Technical Reference, Table 2-3). The derivation above is rietx's own,
-from Bragg's law. The term is *not yet validated*: rietx holds no independent
+from Bragg's law. Its coupling of the specimen's angle to the monochromator's
+through $\tan\theta/\tan\theta_M$ is that of {cite}`caglioti1958`, whose
+resolution law assumes Gaussian transmissions; the flat-topped case is not
+stated there as far as we know. The term is *not yet validated*: rietx holds no independent
 measurement of an instrument's line shape to compare it with.
 
 (sec-tof-profiles)=

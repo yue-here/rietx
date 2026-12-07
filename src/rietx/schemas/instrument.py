@@ -1458,8 +1458,10 @@ class ProfileTCHZ(_InheritsDeclaredDefaults):
     # Opt-in, the surface-roughness idiom: ``None`` registers no parameter, so
     # a table, a document and every number built without the term are the
     # ones built before it.  A declared Parameter left without bounds takes
-    # BOX_BOUNDS' box and the unit deg; (a, b) and (−a, −b) are one law, and
-    # neither sign is floored (BOX_BOUNDS says why).  Constant-wavelength
+    # BOX_BOUNDS' box and the unit deg; (a, b) and (−a, −b) are one law,
+    # neither sign is floored (BOX_BOUNDS says why), and a stage that frees
+    # box_a stores the pair with box_a not negative at its commit
+    # (``ParameterTable._canonicalise_box_sign``).  Constant-wavelength
     # only (a neutron_tof bank does not carry it), and refused with
     # ``shape="voigt"``, whose cumulative function has no closed form.  At
     # box_a = box_b = 0 every box column is exactly zero (a centred box is even
