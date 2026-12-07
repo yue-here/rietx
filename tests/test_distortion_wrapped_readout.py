@@ -159,8 +159,16 @@ def test_a_freed_lattice_shifted_fit_carries_the_unshifted_esd_and_t2(shifted_st
 # --------------------------------------------------------------------------
 
 def _cu_pattern(peak: float, noise_seed: int):
+    """The review's reproducer, in the ``reference="average"`` metric it was measured in.
+
+    At ``reference="parent"`` (the default since #2024) the same eight starts all
+    land unshifted (block norms 1.2-1.3 Å): the amplitudes' scale differs by the
+    Γ1 strain, and so does which starts the staged plan sends across a lattice
+    translation.  The mechanism under test does not read the reference, and
+    the exact constructions above run at the default.
+    """
     parent, truth = lamno3_parent(), lamno3_child()
-    st_truth = D.displacive_statement(parent, truth, LAMNO3_T)
+    st_truth = D.displacive_statement(parent, truth, LAMNO3_T, reference="average")
     inst = rx.Instrument.bragg_brentano(radiation="CuKa")
     tt = np.arange(15.0, 90.0, 0.02)
     y = np.asarray(rx.Refinement(Structure(phases=[st_truth.phase]), inst, history=False)
@@ -169,7 +177,8 @@ def _cu_pattern(peak: float, noise_seed: int):
     counts = np.random.default_rng(noise_seed).poisson(y).astype(float)
     data = rx.PatternData(two_theta=tt.tolist(), intensity=counts.tolist(),
                           sigma=np.sqrt(np.maximum(counts, 1.0)).tolist())
-    start = D.displacive_statement(parent, at_parent(parent, truth, LAMNO3_T), LAMNO3_T)
+    start = D.displacive_statement(parent, at_parent(parent, truth, LAMNO3_T), LAMNO3_T,
+                                   reference="average")
     return start.phase, inst, data
 
 
