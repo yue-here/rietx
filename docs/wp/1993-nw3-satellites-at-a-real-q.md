@@ -1,6 +1,6 @@
 # WP-1993 — N-W3: satellites at a real q, to order m, with (h k l m) rows
 
-Milestone: unscheduled · Status: ⬜
+Milestone: unscheduled · Status: 🔄 2026-12-05 — N-W3a (`satellite_positions`, positions at a real q) is in PR #1871, under A2 as ruled; N-W3b (the (h k l m) rows) remains
 Track: Data and metadata in, a structure out
 Depends on: — (N-W1 landed as PR #682; 1992 soft, the same package)
 Priority: P3 2026-10-16 — library code with a contributor ready to build it; the k-search (#795, WP-1418) and both future forward models read it
@@ -44,6 +44,15 @@ Checked at `138d55dc`: `crystallography/satellites.py` exists and serves the
 commensurate magnetic track (WP-1326); N-W1's operators are in
 `crystallography/superspace/`.
 
+**Decided 2026-12-05 (Yue): A2 is accepted, so N-W3 splits in two.** His word
+on item 5 of the shift brief was "go"; his whole reply was "1. c 2. go 3. go
+4. no. 5. go." N-W3a is the satellite positions at a real q, which Mike's
+PR #1871 builds. N-W3b is the (h k l m) rows, their dedup under the (3+1)D
+point group, the labelled absences and the commensurate coincidence merge.
+The ruling is posted on #678. This paragraph records the decision the first
+task asks for. The task boxes are left as Mike's branch has them, so that
+branch merges clean.
+
 ### Inherited
 
 - **2026-12-01, from the issue triage (#1452, a proposal): a profile-only rung reads this
@@ -73,7 +82,7 @@ commensurate magnetic track (WP-1326); N-W1's operators are in
 ## Tasks
 
 - [ ] Decide A2 with the maintainer and record it here as `Decided YYYY-MM-DD`.
-- [ ] Satellite positions at a real q (N-W3a, or the whole chunk if A2 is declined).
+- [x] Satellite positions at a real q (N-W3a).
 - [ ] The (h k l m) rows, dedup, absences and coincidence merge.
 - [ ] Tests: the 1326 fixtures bit-identical at m = ±1; the three de Wolff conditions; the negative control
 - [ ] Skill: none expected while the package stays unexported; say why at handover
@@ -93,8 +102,47 @@ commensurate magnetic track (WP-1326); N-W1's operators are in
 
 ## Handover log
 
+- **2026-12-05** — round 1 on #1871 (Yue). *Done:* a `Fraction` λ beside a
+  float is folded into the exact part (q_r += λ_j·f_j) before the real path;
+  a float λ that puts q in L* goes through `check_propagation_vector`, so it
+  is refused as k = 0 like `Fraction(0)`; `_position_orbits` sorts with
+  `_order_by_d`; a `Fraction` whose orbit codes would not fit int64 raises a
+  `ValueError` naming its denominator (`_check_code_width`), on both paths;
+  the `_ORDERS` evidence line cites 375-377; the A2 proposal text is gone and
+  the Status line says N-W3a is in #1871; the Theory tab states Q = H + m·q
+  at a real q and at declared harmonics. *Next:* N-W3b. Not done, not for
+  this PR (Yue's follow-ups): a set for `harmonics` and `lambdas`, and a
+  warning for a float λ on a low-denominator rational (N-W3b's merge).
+
+- **2026-11-27** — N-W3a built: `satellites.satellite_positions(space_group,
+  cell, wavelength, two_theta_range, q, lambdas=None, harmonics=(1,))` gives
+  the positions Q = H + m·q of a phase at a modulation vector that may be
+  incommensurate, one d per Laue orbit, so the k-search's real-q form (K3)
+  and the forward models have one position call to read. *Done:* `q` is a
+  `ModulationVector` or its text, refused as a vector of numbers; `lambdas`
+  declared, never inferred; an all-`Fraction` q takes today's exact path,
+  so at `harmonics=(1,)` it returns `satellite_d_spacings` bit for bit;
+  a float λ takes the real path, an exact orbit merge on integer codes with
+  the free part read as generic; `harmonics` the declared |m|, both signs;
+  `_parent_grid` gained `margin` (default unchanged) for |m·q_i| ≥ 1;
+  `_ORDERS` unchanged. *Measured* (`tests/test_satellite_positions.py`, 35
+  tests): every WP-1326 k (133 cases over 17 group/cell/window fixtures)
+  bit-identical, and the real path's merge with no free part bit-identical
+  too; NbTe₄ P4/mcc(½,½,0.691), Cu Kα₁, 5-140°: 156 positions at m = ±1
+  and 356 to m = ±2, equal to a brute force with the 4/mmm orbit read off
+  by hand; with the c glides applied to the parents the brute force finds
+  fewer. *Gotchas:* a float λ at a commensurate value (0.5) keeps the
+  coinciding ±q positions apart (64 against 32 on P m m m), as the
+  docstring says. *Next:* N-W3b.
+
 - **2026-10-16** — created, from the 2026-10-16 issue triage (issue #678).
   The maintainer decided to cut N-W2's group half and N-W3 now that T-1 has
   merged. Checked against the tree at `138d55dc`: `satellites.py` exists for
   the commensurate track. No open WP owns it: WP-1326 owns commensurate
   satellites. Next: the A2 decision.
+
+- **2026-12-05** — bookkeeping only, in WP-2062's PR #2035: Yue's ruling on A2
+  is recorded in Context ("go": A2 accepted, N-W3 splits into N-W3a and
+  N-W3b). No task box or header changed. This entry sits below the older one
+  so that PR #1871, which adds its own entry at the top, merges clean. Next:
+  #1871 can leave draft as N-W3a alone; N-W3b follows.

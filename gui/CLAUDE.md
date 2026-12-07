@@ -251,11 +251,10 @@ Each was found in a browser, and jsdom cannot see it.
   and stretches in a block parent.
 - **A placeholder is a word, never a plausible number** (WP-1206). A number reads as a
   filled value, so the instrument form's say `default`; with no default, no placeholder.
-- **Chrome is not a palette** (WP-1210). A plot mark takes a `--plot-*` token of its own.
-  `tests/test_gui_palette.py` holds every one 0.13 OKLab from every other plot colour
-  (`structure3d._oklab_distance` is the package's one distance) and names the pairs the
-  shipped set misses. No free hue is left for a further mark that carries a quantity
-  (WP-1211).
+- **Chrome is not a palette** (WP-1210). A plot mark takes a `--plot-*` token of its own
+  (bar Trends values, WP-2243 Q5). `tests/test_gui_palette.py` holds every one 0.13 OKLab
+  from every other plot colour (`structure3d._oklab_distance`) and names any pair under it.
+  No free hue is left for a further mark that carries a quantity (WP-1211).
 - **State rides on the mark's shape, never a second colour** (WP-1210): one ink per layer,
   hollow for unusable, diamond for human-placed. A mark that is not data never borrows
   the recessive `--muted`.
