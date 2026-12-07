@@ -111,6 +111,12 @@ WP-2025 and WP-2026 then write the rest without deciding anything.
 - [x] The split of the everyday page under `PAGE_CHAR_CAP`, if the measurement says it is owed now
   (else the measurement and the split's plan go to WP-2025's `### Inherited`) — not owed: twin
   49 676 of 50 000 after the pilot; measurement and a three-page plan in WP-2025's `### Inherited`
+  *Re-measured 2026-12-07 (the maintainer, `main` `1f57c0a7a`):* the twin is 49 945 with this PR (55 under the
+  cap) and 50 044 with #1642's two signature fields on the everyday page too (44 over; 91 characters of
+  signature, which a trim cannot touch). Still not owed on this PR alone, and it passes on `main` `be05e4760`
+  with this PR. Owed once #1642 lands: a trim of at least 50 characters clears the cap but leaves it about 6
+  under, and the three-page split in WP-2025's `### Inherited` does not. Which of the two is chosen when #1642
+  lands, and the note changed to match, are open.
 - [x] The Refinement section's 18 calls written (71 parameters), their entries out of the baseline;
   help.py-owned arguments linked or generated, never restated
 - [ ] Tests (above) green; the manual builds `-W`; looked at in chromium, both themes, 390 px
