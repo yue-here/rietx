@@ -1481,12 +1481,18 @@ def _shared_names(equations: list[Gsas2SequentialEquation]) -> dict[str, list[st
     """Each variable name more than one of ``equations`` fits, with the text of
     each that does.  GSAS-II fits every equation of one item's list in one least
     squares, keyed by the variable's name, so such a name is one variable there
-    (WP-2106 review); :func:`rietx.fit_trajectory` fits one equation."""
+    (WP-2106 review).  Only a name some equation varies is fitted at all, so a
+    name every equation holds is not counted; a held copy of a varied name is
+    (GSAS-II looks every label up by its name, so the copy takes the fitted
+    value).  :func:`rietx.fit_trajectory` fits one equation."""
     texts: dict[str, list[str]] = {}
+    varied: set[str] = set()
     for eq in equations:
         for name in dict.fromkeys(eq.names.values()):
             texts.setdefault(name, []).append(eq.text)
-    return {name: t for name, t in texts.items() if len(t) > 1}
+        varied.update(eq.names[label] for label, par in eq.variables.items()
+                      if par.vary and label in eq.names)
+    return {name: t for name, t in texts.items() if len(t) > 1 and name in varied}
 
 
 def read_gsas2_gpx(path: str | Path, *,

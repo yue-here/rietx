@@ -19,6 +19,7 @@ import numpy as np
 import pytest
 
 import rietx as rx
+from rietx.crystallography.cif import format_su
 from rietx.schemas.common import Diagnostic
 from rietx.schemas.results import RefinedParameter
 from rietx.schemas.sequential import SeriesEntry, SeriesResult, TrajectoryFit
@@ -139,6 +140,20 @@ def test_the_fit_round_trips_through_json_and_prints_its_chain():
     text = str(fit)
     assert "fitted to the forward chain's trajectory (7 points)" in text
     assert "unscaled ±" in text
+
+
+def test_the_printed_value_stops_at_the_digits_its_esd_carries():
+    """Every view prints a number to the digits that carry meaning (WP-2039): the
+    value to the smaller of its two esds, a held value through ``_number``."""
+    fit = rx.fit_trajectory(_series(), PATH, "a0 + k*(x - 600)",
+                            {"a0": _free(4.16), "k": _free(0.0)})
+    for v, line in zip(fit.variables, str(fit).splitlines()[2:]):
+        shown = line.split(" = ")[1].split(" ± ")[0]
+        assert shown == format_su(v.value, min(v.esd, v.esd_unscaled))
+    held = rx.fit_trajectory(_series(), PATH, "a0 + k*(x - x0)",
+                             {"a0": _free(4.16), "k": _free(0.0),
+                              "x0": rx.Parameter(value=600.0)})
+    assert "  x0 = 600 (held)" in str(held)
 
 
 @pytest.mark.parametrize("expression, variables, kw, fragment", [

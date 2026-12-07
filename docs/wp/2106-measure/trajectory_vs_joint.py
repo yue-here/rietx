@@ -51,7 +51,7 @@ def one_seed(base: int, coords: rx.CoordinateTable) -> dict:
     joint = rx.refine_joint(patterns, starting_model()[0],
                             [starting_model()[1] for _ in patterns],
                             plan="mccusker_default", coordinates=coords,
-                            parametric=[equation], variables=_start())
+                            declare=rx.Declaration(parametric=[equation]), variables=_start())
     rows = {p.path: p for p in joint.parameters}
     row = {"seed": base,
            "joint": {n: (rows[f"vars.{n}"].value, rows[f"vars.{n}"].stderr) for n in ("a0", "k")}}

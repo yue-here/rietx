@@ -1945,6 +1945,8 @@ class TrajectoryFit(Base):
         skipped = (f", {len(self.skipped)} left out "
                    f"({', '.join(sorted({s.reason for s in self.skipped}))})"
                    if self.skipped else "")
+        from .._display import _number
+
         lines = [f"{self.path} = {self.expression}, fitted to the {self.chain} "
                  f"chain's trajectory ({self.n_points} points{skipped})"]
         red = "n/a" if self.reduced_chi2 is None else f"{self.reduced_chi2:.3g}"
@@ -1952,10 +1954,15 @@ class TrajectoryFit(Base):
                      + ("" if self.converged else f"; not converged: {self.message}"))
         for v in self.variables:
             if not v.vary:
-                lines.append(f"  {v.name} = {v.value:.10g} (held)")
+                lines.append(f"  {v.name} = {_number(v.value)} (held)")
                 continue
             esd = "n/a" if v.esd is None else f"{v.esd:.1e}"
             raw = "n/a" if v.esd_unscaled is None else f"{v.esd_unscaled:.1e}"
-            lines.append(f"  {v.name} = {v.value:.10g} ± {esd} (unscaled ± {raw})"
+            # the value to the digits of the smaller of its two esds, as the
+            # other views print a number (WP-2039)
+            smaller = [e for e in (v.esd, v.esd_unscaled)
+                       if e is not None and math.isfinite(e) and e > 0]
+            shown = _number(v.value, min(smaller) if smaller else None)
+            lines.append(f"  {v.name} = {shown} ± {esd} (unscaled ± {raw})"
                          + (" at its bound" if v.at_bound else ""))
         return "\n".join(lines)

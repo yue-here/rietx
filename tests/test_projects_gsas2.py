@@ -1424,6 +1424,38 @@ def test_a_variable_stored_as_nan_refuses_its_equation_and_no_other(tmp_path, mo
     assert sum("is not finite" in d.message for d in notes) == 2
 
 
+def test_a_name_every_equation_holds_is_not_shared_and_a_held_copy_of_a_varied_one_is(
+        tmp_path, monkeypatch):
+    """GSAS-II's fitted names hold only variables whose refine flag is set (WP-2106
+    review, round 3): a reference temperature held in both equations is fitted in
+    neither, so it is not reported shared; a name varied in one equation and held
+    in the other stays shared, since every label takes the fitted value."""
+    a = _expression_obj(monkeypatch, expression="a0 + g*(T - t0)", depVar="a",
+                        freeVars={"a0": ["a0", 4.0, True], "g": ["g", 1e-3, True],
+                                  "t0": ["T0", 300.0, False]}, assgnVars={"T": "Temp"})
+    c = _expression_obj(monkeypatch, expression="c0 + h*(T - u0)", depVar="c",
+                        freeVars={"c0": ["c0", 9.0, True], "h": ["h", 1e-3, True],
+                                  "u0": ["T0", 300.0, False]}, assgnVars={"T": "Temp"})
+    notes: list = []
+    model = read_gsas2_gpx(_write_gpx(tmp_path / "held.gpx",
+                                      _sequential_project(monkeypatch, a, c)),
+                           diagnostics=notes)
+    assert [e.shared for e in model.sequential_equations] == [(), ()]
+    assert not [d for d in notes if "share the variable" in d.message]
+
+    held = _expression_obj(monkeypatch, expression="c0 + h*(T - u0)", depVar="c",
+                           freeVars={"c0": ["c0", 9.0, True], "h": ["h", 1e-3, True],
+                                     "u0": ["T0", 300.0, False]}, assgnVars={"T": "Temp"})
+    varied = _expression_obj(monkeypatch, expression="a0 + g*(T - t0)", depVar="a",
+                             freeVars={"a0": ["a0", 4.0, True], "g": ["g", 1e-3, True],
+                                       "t0": ["T0", 300.0, True]}, assgnVars={"T": "Temp"})
+    notes = []
+    model = read_gsas2_gpx(_write_gpx(tmp_path / "mixed.gpx",
+                                      _sequential_project(monkeypatch, varied, held)),
+                           diagnostics=notes)
+    assert [e.shared for e in model.sequential_equations] == [("t0",), ("u0",)]
+
+
 def test_equations_sharing_a_variable_name_it_and_the_read_says_so(tmp_path, monkeypatch):
     """GSAS-II fits one item's equations in one least squares, keyed by each
     variable's name, so a(T) and c(T) naming one Debye temperature share it
