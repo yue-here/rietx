@@ -908,6 +908,10 @@ def test_a_list_with_no_usable_line_reads_zero_width_rather_than_raising(si):
         v = validate_by_pawley(_candidate(system, centring, cell), norm, ins, peaks=peaks)
         assert v.status == "converged" and v.absent_source == "line_screen"
         assert v.predicted_but_absent is None
+        # the two lists keep the count's empty state: ``[]`` would say the
+        # check ran and found none absent
+        assert v.predicted_but_absent_two_theta is None
+        assert v.predicted_but_absent_hkl is None
         assert v.predicted_but_absent_uncancellable is None
         assert v.predicted_but_absent_uncancellable_in_window is None
         assert v.n_lines_screened is None and v.n_lines_screened_in_window is None
@@ -939,6 +943,8 @@ def test_the_declined_state_is_not_printed_as_a_count_by_the_title_or_the_eviden
     cand = _candidate(system, centring, cell)
     cand.pawley = validate_by_pawley(cand, norm, ins, peaks=peaks)
     assert cand.pawley.predicted_but_absent is None
+    assert cand.pawley.predicted_but_absent_two_theta is None
+    assert cand.pawley.predicted_but_absent_hkl is None
     title = _validation_title(cand.pawley)
     assert "absences not screened (no usable line)" in title
     assert "predicted but absent" not in title
