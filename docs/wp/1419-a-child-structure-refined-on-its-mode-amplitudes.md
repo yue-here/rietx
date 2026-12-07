@@ -1,9 +1,9 @@
 # WP-1419 — a child structure refined on its mode amplitudes
 
-Milestone: magnetic · Status: 🔄 2026-10-30 — C1's mode basis (PR #950) and C2's `distortion_candidates` (PR #996) landed from outside, on C0a #842 and C0b #889, with #1002's `primary` fix (PR #1022); task 2 is next; chunk 4's first half (`RefinementResult.distortion_totals`) merged from outside as PR #1238 (`4a93e858`); `distortion_candidates` states a centred parent's children instead of raising, from outside as PR #1275 (`c1bc1975`, #1247); #996's follow-ups (refusals beside the answer) merged as PR #1135 (`f2ca3bc9`); C3a's mode-amplitude block merged as PR #1107 (`e016f187`); C2's derived cell (`Phase.parent_cell`) merged from outside as PR #1108 through #1528 (`8764de9e`), 2026-11-10; the candidate route (3b) remains
+Milestone: magnetic · Status: 🔄 2026-12-07 — C1's mode basis (PR #950) and C2's `distortion_candidates` (PR #996) landed from outside, on C0a #842 and C0b #889, with #1002's `primary` fix (PR #1022); task 2 is next; chunk 4's first half (`RefinementResult.distortion_totals`) merged from outside as PR #1238 (`4a93e858`); `distortion_candidates` states a centred parent's children instead of raising, from outside as PR #1275 (`c1bc1975`, #1247); #996's follow-ups (refusals beside the answer) merged as PR #1135 (`f2ca3bc9`); C3a's mode-amplitude block merged as PR #1107 (`e016f187`); C2's derived cell (`Phase.parent_cell`) merged from outside as PR #1108 through #1528 (`8764de9e`), 2026-11-10; C3b's candidate route merged from outside as PR #1533 (`2545fdfd2`), 2026-12-03; the block tests' records (pre-restart rows, statuses, untested list, reduced-child retest, collinearity) merged from outside as PR #1916 (`45e87c26a`), 2026-12-05; the stated parent cell as the amplitude reference merged from outside as PR #2024 (`a05d5cad3`), and a centred parent's smaller child stated as PR #2046 (`f7cc67329`, #2026), 2026-12-07; C4b (the verdict) remains
 Depends on: 1418 (the mode vectors: irreps, projection, isotropy subgroups);
 1327 soft (the operator-list phase both would share)
-Priority: P3 2026-09-23 — waits on 1418's mode vectors; P2 when they land
+Priority: P2 2026-12-05 — was P3: 1418's mode vectors landed (C1, PR #950), so this line's own "P2 when they land" applies; and #2026 is a raise that costs every double-perovskite user a workaround (`mode_amplitudes` with the fit's covariance), the rubric's P2 row
 
 ## Goal
 
@@ -160,6 +160,101 @@ the span* of the derived subspace, never that the dimension is right, since
 the transposed rotation set is a group too and passes any dimension count.
 
 ### Inherited
+
+- **2026-12-05, from the issue triage (#2026, a defect, reproduced): `displacive_statement`
+  raises on a centred parent whose child cell is smaller than the conventional one.** The
+  reporter's case is a P2₁/n double perovskite from Fm-3m, child a and b along the parent's
+  face diagonals, P = [[½, −½, 0], [½, ½, 0], [0, 0, 1]], det P = ½. Reproduced at
+  `e40199d9f` with the issue's own script: `mode_amplitudes` returns, and
+  `displacive_statement` raises `RuntimeError: the parent lattice vectors in the child cell
+  miscount; this is a bug`. The cause, read in the code: `_lost_translations`
+  (`crystallography/representation/distortion.py:1155`) enumerates integer parent vectors
+  only. An F parent's conventional cell holds four lattice points, so the child cell holds
+  |det P| × 4 = 2 and the loop finds 1. The count check raises, and the coset list would be
+  short even without it. The reporter's likely fix: enumerate t + c over the parent's
+  centring vectors and expect |det P| × (number of centring vectors) cosets; the two callers
+  (`_parent_actions` at :1188, and :1844) then act with the whole parent lattice.
+  `mode_amplitudes` already counts these right, so it is the reference for the count. Scope:
+  every double perovskite stated on its Fm-3m aristotype (P2₁/n, I2/m, R-3, I4/m children),
+  and likely other F-, I- and C-centred parents with a child cell smaller than the
+  conventional one. The workaround is `mode_amplitudes` with the fit's covariance, which the
+  reporter used on a public Mn₂NiReO₆ WISH series. Mike's open PR #2024 carries the function
+  unchanged. This entry re-rates the Priority line. The fix is on the distortion-mode path,
+  which is Mike's since 2026-11-21.
+  *Answered 2026-12-07:* PR #2046 merged as `f7cc67329` and closed #2026.
+  `_lost_translations` now counts a centred parent's classes, and an integral P's list is
+  unchanged.
+- **2026-12-05, from the issue triage (#2021, a measured report with Mike's provisional
+  ruling): a model on mode amplitudes can have several minima the data barely separate.** On
+  a synthetic X-ray SrZrO₃ Pnma pattern (Cu Kα, 1 000 counts), a fit on mode amplitudes lands
+  on the planted structure or on one with the two R-point blocks exchanged (one seed: R4+
+  0.01 Å and R5+ 1.13 Å, against the planted 1.17 and 0.07). Both are true minima, and on
+  most seeds every landing carries the same diagnostic codes. The exchanged one ranks first
+  on 4 of 10 and 6 of 12 noise seeds at 1 000 counts, and 0 of 6 at 3 000. The eight
+  block-sign starts symmetry gives do not cover the minima; uniform random starts reach all
+  four. On LaMnO₃ (X-ray, 300 to 30 000 counts) the exchanged minimum appeared in 24 of 25
+  patterns and ranked first in one (300 counts). Not re-run here: the census is the
+  reporter's, on synthetic data only. Checked at `e40199d9f`: no multi-start search exists
+  for mode amplitudes (`MomentMinimum` is in `strategy/magnetic.py`, for moments only).
+  **Ruled by Mike, provisional:** an on-call search in `solve_magnetic`'s `MomentMinimum`
+  shape (class starts, hold-then-release starts, seeded uniform starts; landings merged at 3
+  combined esds; per landing χ², ΔBIC at N/f², block A_τ with esds, codes, "reached by k of
+  n", a geometry column beside χ²; no pick). A tie row at ΔBIC 6 comes in its own later PR.
+  One `info` at fit close fires only on fits started from `displacive_statement`'s generic
+  seed, and ships with the search call. Restraints stay the user's remedy. Revisit triggers
+  are in the issue. Yue's part is the stored format: the new call's record (schema) is
+  reviewed in the PR that adds it. A LaMnO₃ census in ΔBIC at N/f², with the geometry column
+  on its Jahn–Teller octahedra, is owed.
+- **2026-12-05, from the issue triage (#2020, a naming proposal with Mike's ruling):
+  `DistortionTotal.driving` and `primary` are one test under two words.**
+  `IrrepModes.primary`, `ModeAmplitude.primary` and `DistortionTotal.driving` all say
+  whether a block's own isotropy group is the child's group. That is Perez-Mato, Orobengoa &
+  Aroyo (2010, p. 561)'s symmetry sense of "primary", which can disagree with the energetic
+  sense (Campbell et al. 2006, p. 610): LaMnO₃ Pnma's R4+ and M3+ read False, and BaTiO₃
+  Amm2's GM5− reads True. **Ruled by Mike:** keep `primary`; both docstrings say "primary
+  from the symmetry viewpoint (Perez-Mato et al. 2010 § 2), not § 4's energetic sense, which
+  this flag cannot decide", and that all False on Pnma means the primaries are coupled
+  (Campbell et al. 2006 § 4.6). `DistortionCandidate.driving` (the irrep a candidate was
+  built from) stays. The minimal sets of blocks whose isotropy groups intersect to the
+  child's group come later, with #1962. Checked at `e40199d9f`: the ruled docstring wording
+  is not on `main` (`schemas/results.py:1048` cites Perez-Mato p. 561 without the
+  symmetry-viewpoint sentence). Held for Yue, in the 2026-12-05 triage batch: renaming the
+  stored field `DistortionTotal.driving` to `primary` (a stored-format change, with refusal
+  of the old name in one release), and whether `DistortionCandidate.driving` (a frozen
+  dataclass at `crystallography/magnetic/isotropy.py:2160`, not stored) should read
+  `built_from`.
+- **2026-11-28, from the issue triage (#1829, a proposal): report the mirror-well
+  Δχ² for a distortion block.** A mode amplitude or a strain whose sign only a
+  weak symmetry breaker sets converges to whichever well its start points at,
+  and comes back `converged` with a tight esd. The proposal: after a fit with
+  a distortion block, for each parent operation g the child has lost, evaluate
+  χ² at the block's image D(g)A (de-duplicated, every other parameter at its
+  fitted value, no refit), and report the smallest Δχ² and
+  Δχ²/(χ²_red·f²) beside the amplitude with the operation that gives it. One
+  diagnostic fires below a stated level, with an `_audit` row; a small Δχ²
+  means "sign not determined by the data", never "no distortion". Rule 1's
+  second kind: it reports and does not pick. The reporter's evidence is on
+  Mike's open PR #1533 (C3b, the candidate route) at `e4a5bbb26`, on a
+  synthetic LaMnO₃ Pm child at k = (½ ½ 0) in CW neutron. Freed from 0, the
+  strain lands at +0.00200 in 6 of 6 seeds with esd 5e-6, while the two wells
+  differ by about 0.1 in total χ². Mn mode 9's sign follows the noise seed,
+  3 of 6 wrong, one 6.8 esd from the truth. Not re-run here, since the block
+  is on #1533's branch and not on `main` (checked at `02341ffdb`: no
+  mirror-image test exists; `distortion_block_tests` refits with a block held
+  at 0, not at its image). That verb, which already compares a block's χ² on
+  a caller's request, is one seat on offer. Placed here because it reads this
+  WP's block. Its shape, placement and threshold are distortion-mode calls, which
+  are Mike's since 2026-11-21, so the issue's "your call" goes back to him
+  rather than being ruled here. It waits on #1533 merging.
+- **2026-11-23, from WP-2220 (closed; PR #1717): the restart test still orders at `FTOL`
+  relative.** Yue ruled on 2026-11-20 that a nested comparison's ordering flag
+  (`report.layer2._chi2_ordered`) allows the fuller fit an absolute margin of 2 cost units
+  (`NESTED_COST_MARGIN`, the lower edge of Kass & Raftery's "positive evidence" band).
+  `distortion_block_tests` triggers its restart when a restricted χ² sits below the full one
+  by more than `optimize.lm.FTOL` (1e-9) relative, and reads the data χ², not the minimised
+  cost. WP-2220 left it alone, since the ruling named only `chi2_ordered` and a restart
+  trigger is a different job. Whether the restart takes the same margin is a distortion-mode
+  decision, so it is Mike's.
 
 - **2026-11-01, from WP-2067: the purpose table reads every `distortion_modes`
   path as one that moves atoms.** `purposes._ATOM_DRIVERS` lists
@@ -633,9 +728,11 @@ the reporter's fork.
       with 1327.
 - [x] `Phase.distortion_modes` and `displacive_statement`; the child's
       coordinates derived through C; the Biso ties per parent site.
-- [ ] `DISTORTION_MODE_UNSUPPORTED` and `CHILD_GROUP_UNNAMED` as
+- [ ] ~~`DISTORTION_MODE_UNSUPPORTED` and~~ `CHILD_GROUP_UNNAMED` as
       `GuardFinding`s with `help.py` entries; their skill rows in
       `references/diagnostics.md` § 7 per #287's ruling.
+      (`DISTORTION_MODE_UNSUPPORTED` retired: C4b ships no unsupported-block
+      warning, Ruled by Mike, 2026-11-23.)
 - [x] The metric subspace: `MetricConstraints` as the fallback, esds
       propagated, the span test on all 39 children and the ten settings
       bit-identical.
@@ -653,7 +750,7 @@ et al. 2010 Table 13 within 0.03 Å, the bar `test_lamno3_reproduces_table_13`
 holds the shipped decomposition to, and Hotelling's T² is reported for the
 block (decided 2026-10-11, #286; the bar ruled by Yue 2026-10-31 on #1238,
 replacing "within its esds": the pattern is at 50 K and Table 13 at 300 K, so
-an esd bar measures the temperature difference, and M2+ sits 3.9 esd off at
+an esd bar measures the temperature difference, and M2+ sits 3.8 esd off at
 0.3334(69) Å against 0.36);
 every A = 0 control equals |det P|² × parent; the ten named settings and
 every shipped fixture are bit-identical.
@@ -677,12 +774,164 @@ every shipped fixture are bit-identical.
 
 ## Handover log
 
+- **2026-12-07** — PRs #2046 and #2024 merged from outside (a ghostshift runner,
+  close-only PR #2065). Two changes reach a user of mode amplitudes. A double perovskite
+  stated on its Fm-3m aristotype, or any centred parent whose child cell is smaller than
+  the conventional one, is now stated instead of raising "this is a bug" (#2026). And
+  amplitudes are now read against the stated parent cell by default, as AMPLIMODES and
+  ISODISPLACE read them, with the Γ1 strain against that cell printed beside A_τ. On a
+  strained child this moves A_τ by the strain, about 1 % on SrZrO₃. `reference="average"`
+  keeps the old reading. C4b, the verdict, remains.
+  *Done.* #2046 merged as `f7cc67329` (one commit, `8131dbaf8`, 2026-12-05). #2024 merged
+  as `a05d5cad3`. Its commits after the 2026-12-04 entry: `c488d5f69` (2026-12-06, round
+  2: the Theory equations for the reference metric and the Γ1 strain, the parameter-table
+  page under its cap, the temperature series recorded in that entry), `cae7e40c2` (the
+  page's twin under its cap on the merged tree) and `d4b370403` (round 1 item 2:
+  `distortion_candidates` reads the parent cell as its table reads it). The #2026 note in
+  `### Inherited` is marked answered. Status line extended. The session-start hook
+  flagged this WP because the round commits of 2026-12-06 had no entry; this entry is that
+  record. Not run here.
+  *Next.* C4b, the verdict, on the 2026-10-31 entry's questions that remain. The #2021
+  multi-start search and the #2020 naming question stay in `### Inherited`.
+
+- **2026-12-05** — the block tests' machinery merged from outside as PR #1916 (merge
+  commit `45e87c26a`) after two review rounds. `distortion_block_tests` now keeps each
+  restart's pre-restart rows, both fits' statuses, the list of blocks it did not test and
+  why, and a collinearity number with its three largest partners. By default it also
+  retests a flat single block in a child reduced to the supported blocks (Kerman et al.
+  2012 § 3.5's inclusion step; `reduced_retest=False` skips it). Every added number is a
+  record. None of them gates a word, so C4b, the verdict, still remains.
+  - *Ruled by Mike on PR #1916* (distortion-mode audit rows are his since Yue's
+    2026-12-03 ruling): `DISTORTION_REDUCED_RETEST_P` = 0.05 at tier 3, and the
+    `reduced_retests` action at tier 2. He also ruled that `SOLVE_TIE_DELTA_BIC`'s
+    2026-10-19 approval covers its second use, picking the reduced child's members, since
+    ΔBIC > 6 is the bar he ruled for C4b's "supported". That bar was question 2 of the
+    2026-10-31 entry below, so question 2 is now answered.
+  - *Gates* on the merged tree before the merge (`main` at `90519cbc2` with this PR and
+    PR #1613, macOS arm64, Python 3.12, a `[dev]` venv): fast suite 16 847 passed, 480
+    skipped, 31 xfailed, 0 failed; full `-m slow` 990 passed, 25 skipped, 18 xfailed,
+    1 xpassed, 0 failed.
+  - *Open, on Mike's side:* round 1's three reader-output questions (`status_full` and
+    `max_shift_over_esd_full` repeated on every row, `untested` listing every strain path,
+    the nested `untested` inside each retest); a raise inside a retest losing the completed
+    rows; the collinearity equation in the Theory tab beside T², Λ and A_det; the shared
+    `c1_seed2` fixture without an `xdist_group`; measured spreads for the two margins of
+    about 2. The two audit rows cite "the bar Mike ruled" without a link to where.
+
+- **2026-12-04** — the amplitude reference (branch
+  `fix/distortion-parent-reference`). Three rulings, each Ruled by Mike on 2026-12-04:
+  1. *The stated parent cell is the default Å reference.* `mode_amplitudes`,
+     `displacive_statement`, `distortion_basis` and `reference_metric` default to
+     `reference="parent"`, the parent's cell carried through (P, p) and read through
+     `_tied_cell` (ties within `SYMMETRY_LENGTH_RTOL`, refused beyond). The reference is
+     fixed for the record's life (`reference_cell`). `"average"` stays the explicit choice
+     for a parent with no measured cell. `Phase.parent_cell` is unchanged: it is the
+     parent-symmetric part of the child's cell, refined, and it is not the reference. The
+     Γ1 strain between the two is reported per parent axis with its esd, computed from
+     `reference_cell` and `parent_cell.cell`; no stored field is added.
+     `_from_candidate` accepts `"parent"`.
+  2. *With a fixed reference, A_τ = ‖A‖ of the refined amplitudes.* Nothing is
+     re-decomposed at fit close, and the strain is printed beside A_τ
+     (`DistortionTotal.reference_strain`, `reference_strain_esd`).
+  3. *The derived child cell starts from the parent-symmetric part of the stated child's
+     cell*, which is the stated parent cell where the child is built at the parent's
+     metric. The amplitude reference is a separate fixed cell (ruling 1).
+  - *Conventions*: each numbered convention in `representation/distortion.py`'s
+    docstring now ends with the test that fails if it flips. Owed: a complex irrep
+    (convention 6) against a published table.
+  - *Measured*: under `"parent"` the 300 K LaMnO₃ and the SrZrO₃ structures of
+    Perez-Mato et al. (2010)'s supplementary tables reproduce all five printed A_τ at the
+    last digit; under `"average"` they miss by up to 0.0014 and 0.0130 Å. Table 13's
+    M2+ on the 50 K fixture is 0.3365 against 0.36 at the stated 3.9475 Å parent (gap
+    0.0235, bar 0.03). The temperature series ran (2026-12-04): a public Mn₂NiReO₆ WISH series
+    (90–150 K, 8 steps; Solana-Madruga et al. 2020, <https://doi.org/10.1039/d0cc04756b>; data
+    <https://doi.org/10.7488/ds/2926>, CC BY 4.0). Amplitudes under a fixed parent, stated at the
+    150 K scan's own cell, and under each step's own Γ-average differ by at most 0.014 esd. The
+    strain against that parent is at most 0.09 %, so the check had little power. The fit route
+    (`displacive_statement`) refused this Fm-3m parent (#2026); those amplitudes come from
+    `mode_amplitudes` with the fit's covariance.
+  - *Next*: C4b.
+
+- **2026-12-03** — C3b merged from outside as PR #1533 (merge commit `2545fdfd2`)
+  after seven review rounds. A child can now be stated straight from one of
+  `distortion_candidates`' entries. Every displacive statement now states its cell through
+  its parent's (`Phase.parent_cell`), and its Γ strains start held.
+  This closes chunk 3. C4b, the verdict half of chunk 4, is what remains; its 2026-10-31
+  note says what it waits on. No task in the checklist names the candidate route, so none
+  is ticked.
+  - *Gates* run by the merging shift (a `[dev]` venv, macOS arm64, Python 3.12). Fast
+    suite: 16 656 passed, 480 skipped, 31 xfailed, 0 failed. Full suite: 17 633 passed,
+    491 skipped, 49 xfailed, 1 xpassed, 0 failed.
+  - *Open for Mike*, from round 7. None held the merge.
+    1. In `docs/contracts/schema.md` the merge put #1533's two `Also in 0.63` notes
+       before `main`'s. The house order puts `main`'s first. Nothing reads the order, so
+       the fix can ride with his next PR that touches the file.
+    2. When no reset row has a carrier, `CHILD_VARY_RESET`'s suggestion repeats the
+       message's "fixed by the child's group" clause and gives no step to take. That
+       branch should return `suggestion=None`.
+    3. Round 1's follow-up 4, a public inverse of `metric.child_metric`, stays his, as
+       scheduled.
+  - *Unblocked*: the 2026-11-28 item under `### Inherited` (the mirror-well Δχ², #1829)
+    waited on #1533 merging. Its shape, placement and threshold are Mike's.
+  - *Next*: items 1 and 2 with Mike's next PR here; then C4b.
+
+- **2026-11-24** — repair, by a ghostshift runner, PR #1817. The session-start hook
+  flagged this WP because a `WP-1419:` commit of 2026-11-21 was newer than the last entry
+  (2026-11-19). Two entries below are reconstructed from `git log`: the 2026-11-21 one,
+  and the 2026-11-17 one for PR #1532, which landed with no entry and which the hook could
+  not see, since its date was older than the 2026-11-19 entry. No task and no Status line
+  changed. Mike's PR #1533 (C3b, the candidate route) is open and in flight, so it is not
+  recorded here. *Next*: #1533's review under `/pr-review`. Since the 2026-11-21 ruling,
+  a question on this WP goes to Mike on #1075, including #1532's open choice on the
+  null-strain bound.
+
+- **2026-11-21** (reconstructed post hoc) — PR #1767 (Yue's session), one commit
+  `acfae54d`, merged the same day. It is docs only and touches `docs/milestones/magnetic.md`
+  alone, adding § Who decides. That section records two ownership rulings. The magnetic
+  path has been Mike's since 2026-11-04 (#1075). Yue's words on 2026-11-21 give him this
+  WP's distortion-mode work too: "let mike own the distortion modes work". That covers
+  `distortion_candidates`, `Phase.parent_cell`, `RefinementResult.distortion_totals` and
+  what follows from them. The section marks the terms as Claude's reading, for Yue to
+  correct. On that reading Mike holds the work and its design decisions, and Yue keeps
+  releases, stored formats, deletions and anything that reaches a fit with no distortion
+  model. No task in this file is ticked by it.
+
 - **2026-11-19** — Ruled by Yue 2026-11-19, in chat, answering a shift's
   brief on PR #1533 (C3b): approved. From release 1.13, under schema 0.62, a
   phase saved under 0.61 fails to open when its `distortion_modes` and its
   `parent_cell` name different parents or different (P, p) transforms. The
   refusal says how to restate the phase. Nothing else in this WP changes.
   Next: #1533's review and merge under `/pr-review`.
+
+- **2026-11-17** (reconstructed post hoc) — C2's follow-ups from the #1108 review were
+  merged from outside as PR #1532 (merge `2069fe91`). Its six `WP-1419:` commits are dated
+  2026-11-11, one of them a release note for the writers' refusal. They answer the 2026-11-10 entry's "Owed to this WP" list as follows.
+  - Built: `gui/symmetry.py`'s `held_causes` names the derivation for a parent-cell
+    child's cell. It no longer skips the whole phase for an unnamed child, so that phase's
+    atoms get their causes too.
+  - Built: a stage naming both `phases.<i>.cell.*` and `phases.<i>.parent_cell.cell.*`
+    stays silent, as the `biso`/`adp.*` pair does.
+  - Built: the TOPAS, GSAS and FullProf writers refuse `Phase.parent_cell` by name.
+    `crystallography.symmetry.refuse_parent_cell` sits beside `refuse_distortion_modes` at
+    all five sites.
+  - Built: `STAGE_PATH_NOT_FREE`'s three coverage lists name the cell arm.
+  - Built: `_parent_strain_held_diagnostics` moves out of `DIAGNOSTIC_SCOPES`' "deliberately
+    not computed" heading.
+  - Built: a joint-fit `PARENT_STRAIN_HELD` test, shown to fail.
+  - Measured, not changed: the null-strain bound of 1e-4. On the test's noise draw, 20
+    independent starts all land at |s| = 1.81557e-5, with a spread of 3.0e-10. That value
+    is the draw's own least-squares minimum. Twelve other draws reach at most 3.33e-5. The
+    numbers are in the test's docstring. The PR left one choice to the maintainer: keep the
+    bound, or widen it toward 3.3e-5. No answer is recorded in this file.
+  - Left: the joint fit's cell-glob report goes to WP-2028, whose `### Inherited` already
+    owns wiring `_site_glob_diagnostics` into `multi.py`.
+  - Dropped: the `Refinement.edit()` drift item and WP-2010's referent line. The PR found
+    both already recorded in the 2026-11-10 entry.
+
+  No task here is ticked. The PR's own gate ran on Mac arm64 (Python 3.12, `[dev,jax]`):
+  fast suite 14 721 passed, 248 skipped, 32 xfailed, 0 failed; ruff, `sphinx -W`, Vale and
+  `audit_delta` clean (1 changed, evidence text only). The commits do not record the
+  merge's own gate.
 
 - **2026-11-10** (`/pr-review`) — C2 merged from outside as PR #1108, landed through #1528 (`8764de9e`) after seven review rounds. `main` had moved 218 commits past the PR's last sync, and its fork branch could not be pushed from the session, so #1528 carried #1108's 45 commits unchanged plus three on top, and GitHub marks #1108 merged. A child phase now states its cell as `Phase.parent_cell`: the parent's group, the (P, p) transform, the parent's cell and one amplitude per Γ strain the child's group allows. The child's metric is G′ = Pᵀ(G + 2LEL)P, built by a second `DerivedBlock` kind (`params/parent_cell.py`), and the child's six cell entries are locked outputs. `phases.*.cell.*` frees the parent's edges and never a strain, and `PARENT_STRAIN_HELD` (tier 3, approved 2026-10-27) reports the held strain on every such stage. `magnetic_supercell` builds the 5 of 36 displacive LaMnO₃ Pnma children, and P4/mmm 63.466, that it refused before. Schema `Also in 0.61`. This ticks the metric-subspace task in the derived-cell form (2026-10-11's chunk 2, replacing #293's `MetricConstraints`). The span test covers 242 children and 11 settings, and the 95 children that build both ways predict bit-identically.
   - **The three commits on top.** `4de9bd62` merges main. Main's WP-2087 had already split the parameter map, so #1108's own `parameters-tof` page was dropped and its strain row kept in the Cell group. Both `STAGE_PATH_*` suggestion counts are now 3. `9694589b` puts `phases.*.parent_cell.strain.*` in `test_help.NOT_OPT_IN`, for WP-2087's opt-in test, which landed after the PR's last sync. `da3a2d30` trims `theory/estimation` back under the 50 000-character cap: the PR's `{cite}` in `peak-positions` renumbers Sphinx's global citation ids. That gotcha is general: a citation added early in the Theory tab can push any page sitting near the cap over it.

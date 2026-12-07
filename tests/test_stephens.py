@@ -825,3 +825,136 @@ def test_isotropic_start_does_not_invent_anisotropy():
     ]))
     got = np.array(list(_lambda(ref.fitted_structure).values()))
     assert got.std() / got.mean() < 0.15
+
+
+# ----------------------------------------------------------------------
+# an S esd on the cone's face (WP-2317 R11)
+# ----------------------------------------------------------------------
+def _face_state(coef):
+    """The truth's own state, its pattern synthetic, every Stephens DOF and
+    the scale free: the point the test is asked at, with no solve between."""
+    from rietx.optimize.least_squares import _guarded_covariance
+
+    truth, inst = _injection_state(coef)
+    data = _synthetic(truth, inst)
+    table = ParameterTable(truth, inst)
+    table.set_vary(["*"], False)
+    table.set_vary(["phases.0.microstrain.dof.*", "phases.0.scale"], True)
+    model = compile_model(truth, inst, data, mode="rietveld",
+                          moving_paths=set(table.moving_paths))
+    x = table.x0()
+    jacobian = _make_jacobian(model, table)
+    fun = _make_residual(model, table)(x)
+    stderr = _guarded_covariance(jacobian(x), fun, len(x), n_data=model.n_points)[0]
+    return model, table, jacobian, x, fun, stderr
+
+
+def test_an_s_esd_the_tangents_floor_sets_moves_as_its_square_root():
+    """With the l⁴ pattern at zero, brucite's 00l reflections sit on the
+    face, σ² = 0, and only that pattern reaches them.  Its column's esd is
+    then the floor's alone: lowered tenfold, the esd moves ×√0.1, and the
+    test calls it set by the floor.  No other column moves that far."""
+    from rietx.optimize.least_squares import _face_esd_ratios, floor_sets_esd
+
+    coef = _brucite_coef(600.0)
+    coef[_L4_ROW] = 0.0
+    model, table, jacobian, x, fun, stderr = _face_state(coef)
+    ratios = _face_esd_ratios(model, table, jacobian, x, fun, [], stderr,
+                              backend="numpy")
+    l4 = f"phases.0.microstrain.dof.{_L4_ROW}"
+    assert ratios[l4] == pytest.approx(np.sqrt(0.1), rel=0.01)
+    assert {p for p, r in ratios.items() if floor_sets_esd(r)} == {l4}
+
+
+def test_no_reflection_at_the_floor_moves_no_esd_and_costs_no_jacobian():
+    """The isotropic ray keeps every σ² well inside the cone, so the
+    lowered Jacobian would be the same matrix: the answer is ``{}`` without
+    one.  A backend without the floor is not asked (``None``)."""
+    from rietx.optimize.least_squares import _face_esd_ratios
+
+    model, table, _jacobian, x, fun, stderr = _face_state(_brucite_coef(600.0))
+
+    def refuse(_x):
+        raise AssertionError("the lowered Jacobian was taken")
+
+    assert _face_esd_ratios(model, table, refuse, x, fun, [], stderr,
+                            backend="numpy") == {}
+    assert _face_esd_ratios(model, table, refuse, x, fun, [], stderr,
+                            backend="jax") is None
+
+
+def test_a_fit_on_the_face_reports_that_esd_absent_and_says_why(monkeypatch):
+    """End to end: a specimen with no 00l strain, fitted from the isotropic
+    ray, ends on the face.  The l⁴ coefficient and its S004 row carry no
+    esd, and ``STEPHENS_ESD_UNAVAILABLE`` names both with the ratio.
+    Turning the test off changes the esds alone: the answer is the same to
+    the bit."""
+    from rietx.optimize import least_squares as ls
+
+    truth_coef = _brucite_coef(600.0)
+    truth_coef[_L4_ROW] = 0.0
+    truth, inst = _injection_state(truth_coef)
+    data = _synthetic(truth, inst)
+    plan = RefinementPlan(stages=[
+        Stage("scale_bkg", ["phases.*.scale", "instrument.background.*"]),
+        Stage("microstrain", ["phases.*.microstrain.dof.*"])])
+
+    def fit():
+        start, start_inst = _injection_state(_brucite_coef(600.0))
+        return Refinement(start, start_inst, history=False).fit(data, plan=plan)
+
+    result = fit()
+    rows = {p.path: p for p in result.parameters}
+    l4 = f"phases.0.microstrain.dof.{_L4_ROW}"
+    (finding,) = [d for d in result.diagnostics
+                  if d.code == "STEPHENS_ESD_UNAVAILABLE"]
+    assert finding.level == "warning"
+    assert set(finding.where) == {l4, "phases.0.microstrain.s004"}
+    assert finding.value == pytest.approx(np.sqrt(0.1), rel=0.05)
+    assert rows[l4].stderr is None
+    assert rows["phases.0.microstrain.s004"].stderr is None
+    assert all(rows[p].stderr is not None for p in rows
+               if ".microstrain.dof." in p and p != l4)
+
+    monkeypatch.setattr(ls, "_face_esd_ratios", lambda *a, **k: None)
+    unmarked = fit()
+    assert [p.value for p in unmarked.parameters] == [p.value for p in result.parameters]
+    assert unmarked.statistics.rwp == result.statistics.rwp
+    assert {p.path: p.stderr for p in unmarked.parameters}[l4] > 0.0
+    assert not any(d.code.startswith("STEPHENS_ESD") for d in unmarked.diagnostics)
+
+
+def test_an_esd_the_floor_moves_in_part_keeps_its_number_with_a_mark():
+    """The two findings are one test read two ways (``floor_sets_esd``):
+    where the floor sets more than half the esd's variance it is absent and
+    the finding a warning (ruled 2026-12-05, WP-2317 R11 option (c)); under
+    half the number stays and the finding is information.  Lowered tenfold,
+    a share s of the variance reads a ratio √(1 − 0.9·s), so the line sits
+    at √0.55 ≈ 0.742: brucite's 0.63 is absent and its 0.94 kept.  Each
+    finding names the column and every S_HKL row it sets."""
+    import importlib
+    from types import SimpleNamespace
+
+    from rietx.optimize.least_squares import floor_sets_esd
+
+    build = importlib.import_module("rietx.refine")._strain_face_diagnostics
+    table = table_for(brucite(_strain_from_coef(_brucite_coef(600.0))))
+    table.set_vary(["phases.*.microstrain.dof.*"], True)
+    l4 = f"phases.0.microstrain.dof.{_L4_ROW}"
+    other = next(p for p in table.free_paths if p != l4)
+
+    def ratio(share):
+        return np.sqrt(1.0 - 0.9 * share)
+
+    assert floor_sets_esd(np.sqrt(0.1))
+    assert floor_sets_esd(ratio(0.51)) and floor_sets_esd(0.63)
+    assert not floor_sets_esd(ratio(0.49)) and not floor_sets_esd(0.94)
+    outcome = SimpleNamespace(face_esd_ratios={l4: 0.32, other: 0.9})
+    found = {d.code: d for d in build("strain", outcome, table)}
+    reach = table.column_reach()
+    gone = found["STEPHENS_ESD_UNAVAILABLE"]
+    assert gone.level == "warning" and set(gone.where) == set(reach[l4])
+    mark = found["STEPHENS_ESD_FACE_DEPENDENT"]
+    assert mark.level == "info" and mark.value == 0.9
+    assert set(mark.where) == set(reach[other]) and len(mark.where) > 1
+    assert build("strain", SimpleNamespace(face_esd_ratios=None), table) == []

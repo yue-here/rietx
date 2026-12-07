@@ -29,11 +29,10 @@ from .formats import (
     ReaderOption,
     ScanInfo,
     head,
-    looks_binary,
     read_pdcif,
     reader_options_for,
 )
-from .formats.base import _point_runs
+from .formats.base import _point_runs, binary_note
 
 __all__ = [
     "PATTERN_FORMATS",
@@ -65,13 +64,15 @@ def read_pattern(path: str | Path, *, diagnostics: list[Diagnostic] | None = Non
     an option *no* format takes is a typo and raises.  See
     :func:`~rietx.io.formats.base.reader_options_for` for that distinction.
 
-    ``diagnostics``, when a list is passed, collects what the reader **repaired
-    or assumed** — a scan stored high→low and reversed, a duplicated point
-    dropped, an option that did not apply.  It is the same channel
+    What the reader **repaired or assumed** (a scan stored high→low and
+    reversed, a duplicated point dropped, an option that did not apply) is
+    kept on the pattern's own ``diagnostics`` on every call, and appended to
+    ``diagnostics`` when a list is passed.  It is the same channel
     :func:`~rietx.crystallography.cif.structure_from_cif` takes and exists
     for the same reason: a reader is the one layer that may silently correct a
     stranger's file, and it may only do so where it can say that it did.
-    Returning a bare :class:`PatternData` was an accident, not a design.
+    A fit on the pattern hands the notes on in ``RefinementResult.diagnostics``
+    (WP-2304), so a caller who passed no list still meets them.
 
     ``PATTERN_DEAD_CHANNELS`` is the one entry on that channel that is neither
     a repair nor an assumption, and it is here rather than only at compile
@@ -79,8 +80,8 @@ def read_pattern(path: str | Path, *, diagnostics: list[Diagnostic] | None = Non
     fourteen parameters at their bounds several minutes later, and none of the
     fourteen is the problem (issue #274).  It is format-agnostic — a dead cell
     is a property of the measurement and not of the file — so it is raised
-    once here rather than in each reader, and only when a caller passed the
-    list, which keeps it off the path of everyone who did not ask.
+    once here rather than in each reader.  A fit does not hand this one on: it
+    asks the question again on the channels it fits.
 
     **The axis every reader hands back is checked here**, whatever the format,
     because a wrong one parses perfectly: a GSAS file whose ``BANK`` record is
@@ -96,8 +97,7 @@ def read_pattern(path: str | Path, *, diagnostics: list[Diagnostic] | None = Non
       sides, but no Bragg reflection lies there, and a header row read as data
       lands there too (issue #266's lands at exactly 0).
 
-    The refusal runs on every call; the report, like the two below, only when
-    a caller passed the list.
+    The refusal and the report both run on every call, as do the two below.
 
     ``PATTERN_SIGMA_CONSTANT`` is here for the dead-channel reason: a σ
     identical on every point makes the fit unweighted whichever reader
@@ -118,23 +118,47 @@ def read_pattern(path: str | Path, *, diagnostics: list[Diagnostic] | None = Non
     σ at all states no weight anywhere and is not read, and the same code says
     so.  The ``xy`` and ``chi`` readers declined one in silence until WP-1952;
     they now hand it here.
+
+    **A pattern with no usable σ whose intensities no count can take says so**
+    (``PATTERN_INTENSITY_NOT_COUNTS``, WP-1952, WP-2002 B5.2).  With no σ the
+    fit weights each point by the Poisson σ = √max(y, 1), which is right for
+    raw counts and, up to one constant factor that moves χ² but no parameter
+    and no esd (an esd carries √χ²_red), for any column proportional to them
+    and never below 1.  Where it is wrong is the floor: an intensity between 0
+    and 1, or below 0, is not a count, and the fallback gives it σ = 1.  A
+    pattern normalised below one count gets weight 1 on every point that way,
+    an unweighted fit, in silence.  So such points are counted and placed,
+    with no threshold: one of them is already proof the column is not raw
+    counts.  A zero is not counted: on raw counts one count at a zero count is
+    the floor's purpose, and on a scaled column the fractional or negative
+    values are what show the scale.  It fires beside
+    ``PATTERN_INTENSITY_SCALED`` too, since that code cannot say how many
+    points sit at the floor.
     """
     p = Path(path)
     fmt = identify_format(p)
-    kwargs = reader_options_for(fmt, options, diagnostics=diagnostics)
-    # ruled here rather than in each reader: every format's σ meets it
-    rule = kwargs.pop("nonpositive_sigma", "exclude")
-    if rule not in NONPOSITIVE_SIGMA_RULES:
-        raise ValueError(f"reader option nonpositive_sigma= takes one of "
-                         f"{list(NONPOSITIVE_SIGMA_RULES)}, got {rule!r}")
-    data = fmt.read(p, diagnostics=diagnostics, **kwargs)
-    sigma_notes = _apply_nonpositive_sigma(data, rule, p.name)
-    axis = _axis_diagnostics(data, fmt, p.name)
-    if diagnostics is not None:
-        diagnostics.extend(sigma_notes)
-        diagnostics.extend(axis)
-        diagnostics.extend(_constant_sigma_diagnostics(data, fmt, p.name))
-        diagnostics.extend(_dead_channel_diagnostics(data, p.name))
+    # Collected on every call and kept on the pattern (WP-2304), so a fit
+    # meets them whether or not the caller passed a list.  The caller's list
+    # is extended in ``finally``: a refusal's notes reach it, as they did when
+    # the readers wrote into it directly.
+    notes: list[Diagnostic] = []
+    try:
+        kwargs = reader_options_for(fmt, options, diagnostics=notes)
+        # ruled here rather than in each reader: every format's σ meets it
+        rule = kwargs.pop("nonpositive_sigma", "exclude")
+        if rule not in NONPOSITIVE_SIGMA_RULES:
+            raise ValueError(f"reader option nonpositive_sigma= takes one of "
+                             f"{list(NONPOSITIVE_SIGMA_RULES)}, got {rule!r}")
+        data = fmt.read(p, diagnostics=notes, **kwargs)
+        notes.extend(_apply_nonpositive_sigma(data, rule, p.name))
+        notes.extend(_not_counts_diagnostics(data, p.name))
+        notes.extend(_axis_diagnostics(data, fmt, p.name))
+        notes.extend(_constant_sigma_diagnostics(data, fmt, p.name))
+        notes.extend(_dead_channel_diagnostics(data, p.name))
+    finally:
+        if diagnostics is not None:
+            diagnostics.extend(notes)
+    data.diagnostics = list(notes)
     return data
 
 
@@ -189,6 +213,37 @@ def _apply_nonpositive_sigma(data: PatternData, rule: str,
                     "wrote σ = √0, read it with nonpositive_sigma='poisson' "
                     "to weight them at σ = √max(y, 1), one count at a zero "
                     "count."))]
+
+
+def _not_counts_diagnostics(data: PatternData, name: str) -> list[Diagnostic]:
+    """``PATTERN_INTENSITY_NOT_COUNTS`` — :func:`read_pattern` says why it is here."""
+    if data.sigma is not None:
+        return []
+    y = np.asarray(data.y(), dtype=np.float64)
+    frac = np.isfinite(y) & (y > 0) & (y < 1)
+    neg = np.isfinite(y) & (y < 0)
+    bad = frac | neg
+    if not bad.any():
+        return []
+    n_frac, n_neg = int(frac.sum()), int(neg.sum())
+    parts = ([f"{n_frac} between 0 and 1"] if n_frac else []) + (
+        [f"{n_neg} below 0"] if n_neg else [])
+    unit = "°" if data.axis == "two_theta" else " µs"
+    label = "2θ" if data.axis == "two_theta" else "flight time"
+    spans, shown = _point_runs(data.x(), np.flatnonzero(bad), unit)
+    n = int(bad.sum())
+    has = "has" if n == 1 else "have"
+    return [Diagnostic(
+        level="warning", code="PATTERN_INTENSITY_NOT_COUNTS",
+        message=(f"{name}: the pattern carries no usable σ, so each point is "
+                 f"weighted by the Poisson σ = √max(y, 1). "
+                 f"{n} of {y.size} points {has} an intensity no count can "
+                 f"take ({' and '.join(parts)}), at {label} {shown}."),
+        where=[f"{lo:.3f}-{hi:.3f}" for lo, hi in spans],
+        value=float(n),
+        suggestion=("If the intensities were scaled or had a background "
+                    "subtracted, supply σ carried from the raw counts, or quote "
+                    "χ² and esds knowing the weights are assumed."))]
 
 
 def _constant_sigma_diagnostics(data: PatternData, fmt: PatternFormat,
@@ -349,7 +404,7 @@ def identify_format(path: str | Path) -> PatternFormat:
     for fmt in PATTERN_FORMATS:
         if fmt.matches(p):
             return fmt
-    why = " (it looks binary)" if looks_binary(head(p)) else ""
+    why = binary_note(head(p))
     known = ", ".join(f"{f.title} [{', '.join(f.extensions) or 'any'}]"
                       for f in PATTERN_FORMATS if f.refuses is None)
     raise ValueError(

@@ -243,10 +243,10 @@ describe("createBody", () => {
 });
 
 describe("the mode follows from the phases", () => {
-  it("is Le Bail when any phase is a typed cell, else Rietveld", () => {
+  it("is Pawley when any phase is a typed cell, else Rietveld", () => {
     expect(modeFor(staged())).toBe("rietveld");
     expect(modeFor({ ...staged(), phases: [] })).toBe("rietveld");
-    expect(modeFor(addTypedCell({ ...staged(), cellDraft: draft() }))).toBe("lebail");
+    expect(modeFor(addTypedCell({ ...staged(), cellDraft: draft() }))).toBe("pawley");
   });
 });
 

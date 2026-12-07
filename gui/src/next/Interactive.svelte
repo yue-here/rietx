@@ -30,6 +30,8 @@
    * each range nobody set is rebuilt at the new values, and an edit equal to
    * the new value is no longer an edit.
    */
+  import { type Say } from "./console";
+  import { py } from "../lib/py";
   import { untrack } from "svelte";
   import type { Curves } from "rxplot";
 
@@ -77,7 +79,7 @@
     /** the last fit's widest window peak and highest angle, the ranges' unit */
     context: RangeContext;
     phaseNames?: readonly string[];
-    say?: (line: string) => void;
+    say?: Say;
     /** how many slider values are pending */
     onpending?: (n: number) => void;
     /** the preview to draw, or null when nothing is pending; `error` is a refusal */
@@ -330,7 +332,6 @@
   export async function apply(): Promise<boolean> {
     if (!edits.size) return true;
     const values = Object.fromEntries(edits);
-    say(`ref.set_values(${JSON.stringify(values)})`);
     try {
       await api.patchParams({ values });
     } catch (exc) {
@@ -339,6 +340,7 @@
         : (exc as Error).message;
       return false;
     }
+    say("call", `ref.set_values(${py(values)})`);
     edits = new Map();
     error = "";
     ask();
@@ -456,7 +458,6 @@
     flex: 1 1 auto;
     min-height: 0;
     overflow-y: auto;
-    font-size: var(--text-sm);
     /* the three slots every number is drawn in, shared by every slider so the
        decimal points form one column and no digit moves while dragging */
     --int: 5ch;
@@ -678,7 +679,6 @@
     border-radius: 10px;
     background: var(--panel);
     box-shadow: 0 8px 28px color-mix(in srgb, var(--fg) 14%, transparent);
-    font-size: var(--text-sm);
     display: flex;
     flex-direction: column;
     gap: 8px;
@@ -690,7 +690,6 @@
   }
 
   .rangepop .unit {
-    font-size: var(--text-sm);
     font-weight: 400;
     margin-left: 4px;
   }

@@ -609,6 +609,26 @@ def test_the_tolerance_line_is_always_shown_and_switches_the_schedule(project):
     assert delta.plan["plan"]["intermediate_ftol"] == 1e-4
 
 
+def test_a_plan_setting_no_line_carries_survives_an_apply(project):
+    """``PlanSpec.intermediate_lorentz_window_tol`` has no document line, so an
+    apply keeps the project's own value.  Rebuilt from the default instead, a
+    project that declined the schedule got it back on the next save, and an
+    untouched render read as a plan edit."""
+    from rietx.schemas.plan import PlanSpec
+
+    plan = project.doc.plan
+    assert plan is not None
+    project.doc.plan = plan.model_copy(update={"intermediate_lorentz_window_tol": None})
+    text = td.render(project)
+    delta, errors = _changes(text, project)
+    assert errors == [] and delta.plan is None, "an untouched document edited the plan"
+
+    delta, errors = _changes(_edit(text, "tolerance", "tolerance 1e-4"), project)
+    assert errors == []
+    assert delta.plan["plan"]["intermediate_lorentz_window_tol"] is None
+    assert PlanSpec().intermediate_lorentz_window_tol is not None
+
+
 def test_a_tolerance_that_cannot_be_a_tolerance_is_refused(project):
     """Zero and a negative stop nothing, and a word that is not ``none`` is a
     typo, not a schedule.  Refused with the line number every other refusal in
@@ -679,6 +699,34 @@ def test_the_support_line_carries_the_hold_threshold_and_refuses_nonsense(projec
         assert delta.plan is None, bad
 
 
+def test_the_shift_line_carries_the_stop_and_refuses_nonsense(project):
+    """``shift_over_esd_tol`` (WP-2317 R6) has a line, on the ``support``
+    line's rule: absent at its default, so every stored document renders byte
+    for byte as before, and ``none`` a value, the stop on the solver's ftol."""
+    text = td.render(project)
+    assert not any(ln.startswith("shift ") for ln in text.splitlines())
+
+    for typed, stored in (("none", None), ("0.05", 0.05)):
+        delta, errors = _changes(
+            _edit(text, "tolerance", f"tolerance 1e-06\nshift {typed}"), project)
+        assert errors == []
+        assert delta.plan["plan"]["shift_over_esd_tol"] == stored
+
+    for value, shown in ((None, "none"), (0.05, "0.05")):
+        project.doc.plan = project.doc.plan.model_copy(
+            update={"shift_over_esd_tol": value})
+        line = next(ln for ln in td.render(project).splitlines()
+                    if ln.startswith("shift "))
+        assert line.split()[1] == shown and "shift_over_esd_tol" in line
+
+    for bad in ("shift 0", "shift -1", "shift inf", "shift nan", "shift many",
+                "shift", "shift 0.1 0.2"):
+        delta, errors = _changes(
+            _edit(text, "tolerance", f"tolerance 1e-06\n{bad}"), project)
+        assert errors and errors[0].where == "shift", bad
+        assert delta.plan is None, bad
+
+
 def test_a_stage_line_round_trips_every_key_stage_spec_has(project):
     """The keys are derived from ``StageSpec``, so this is the whole set at once.
 
@@ -693,7 +741,8 @@ def test_a_stage_line_round_trips_every_key_stage_spec_has(project):
     assert set(td.STAGE_KEYS) | {"name", "turn_on", "turn_off"} == set(StageSpec.model_fields)
     non_default = {"max_iter": 40, "ftol": 1e-06, "lebail_cycles": 5, "lebail_tol": 0.0,
                    "seed": 0.0001, "strain_seed": 1e-06,
-                   "restraint_weight_scale": 25.0, "window_slack_deg": 2.5}
+                   "restraint_weight_scale": 25.0, "window_slack_deg": 2.5,
+                   "lorentz_window_tol": 0.003}
     assert set(non_default) == set(td.STAGE_KEYS), "a key has no value to try"
 
     line = "stage every  free phases.*.cell.*   " + "   ".join(

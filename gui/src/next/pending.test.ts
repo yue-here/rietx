@@ -77,7 +77,7 @@ describe("the Parameters panel's pending edits (WP-2229 case 3)", () => {
   it("drops every kind of pending edit on a gone path, positions and restraints included", async () => {
     const lines: string[] = [];
     app = mount(Params, { target: document.body, props: {
-      head: "n1", onmoved: () => {}, say: (line: string) => lines.push(line) } });
+      head: "n1", onmoved: () => {}, say: (_kind: string, line: string) => lines.push(line) } });
     await settle();
     const panel = app as any;
     panel.restoreDraft({
@@ -121,7 +121,7 @@ describe("a restored draft (review of #1683, finding 1)", () => {
   it("drops a pending edit on a path the head no longer has", async () => {
     const lines: string[] = [];
     app = mount(Params, { target: document.body, props: {
-      head: "n1", onmoved: () => {}, say: (line: string) => lines.push(line) } });
+      head: "n1", onmoved: () => {}, say: (_kind: string, line: string) => lines.push(line) } });
     await settle();
     const panel = app as any;
     // kept while the background had eight terms; the head now has c4 and c5
@@ -139,7 +139,7 @@ describe("the Instrument dialog's Load profile (WP-2229 case 1)", () => {
     const lines: string[] = [];
     const ondropped = vi.fn();
     app = mount(Instrument, { target: document.body, props: {
-      rows: ROWS, anodes: [], say: (line: string) => lines.push(line), ondropped,
+      rows: ROWS, anodes: [], say: (_kind: string, line: string) => lines.push(line), ondropped,
       onlanded: () => {}, onclose: () => {} } });
     await settle();
     const input = document.querySelector<HTMLInputElement>('input[type="file"]')!;
@@ -151,7 +151,7 @@ describe("the Instrument dialog's Load profile (WP-2229 case 1)", () => {
     expect(lines).toEqual([
       'ref.unhold(["instrument.background.c1"])',
       'ref.edit(instrument=load_instrument_profile("spline.json"))',
-      'ref.set_vary(["instrument.background.c0","instrument.background.c1"], True)',
+      'ref.set_vary(["instrument.background.c0", "instrument.background.c1"], True)',
     ]);
     expect(ondropped).toHaveBeenCalledTimes(1);
     const ended = ondropped.mock.calls[0][0] as (path: string) => boolean;
@@ -167,7 +167,7 @@ describe("the Instrument dialog's Apply (WP-2229 review)", () => {
     patchInstrument.mockImplementationOnce(async () => ({
       ...EDIT, released: [], freed: [], ended: ["instrument.geometry.axial_sl"] }));
     app = mount(Instrument, { target: document.body, props: {
-      rows, anodes: [], say: (line: string) => lines.push(line), ondropped: () => {},
+      rows, anodes: [], say: (_kind: string, line: string) => lines.push(line), ondropped: () => {},
       onlanded: () => {}, onclose: () => {} } });
     await settle();
     const typeInto = (field: string, value: string) => {
@@ -186,5 +186,47 @@ describe("the Instrument dialog's Apply (WP-2229 review)", () => {
     expect(patchInstrument).toHaveBeenCalledTimes(1);
     expect(patchParams).toHaveBeenCalledWith({ values: { "instrument.geometry.axial_hl": 0.04 } });
     expect(lines).toContain("# typed values dropped: instrument.geometry.axial_sl");
+  });
+});
+
+describe("the Parameters Apply is one request (WP-2248)", () => {
+  /** A pending Biso and a pending y for atom 1, as a person leaves them. */
+  async function twoEdits(lines: string[]) {
+    app = mount(Params, { target: document.body, props: {
+      head: "n1", onmoved: () => {}, say: (_kind: string, line: string) => lines.push(line) } });
+    await settle();
+    const panel = app as any;
+    panel.restoreDraft({ edits: { "phases.0.atoms.1.biso": "0.77" }, vary: {}, hold: {},
+                         limits: {}, restraints: {},
+                         positions: { "phases.0.atoms.1": { y: "0.3" } } });
+    flushSync();
+    return panel;
+  }
+
+  it("sends the values and the typed position in one PATCH, an untyped axis as null", async () => {
+    const lines: string[] = [];
+    patchParams.mockResolvedValueOnce({ parameters: ROWS, n_free: 0, changed: {
+      positions: { "phases.0.atoms.1": { "phases.0.atoms.1.dof.0": -0.2 } } } } as any);
+    const panel = await twoEdits(lines);
+    expect(await panel.apply()).toBe(true);
+    expect(patchParams).toHaveBeenCalledTimes(1);
+    expect(patchParams.mock.calls[0][0]).toMatchObject({
+      values: { "phases.0.atoms.1.biso": 0.77 },
+      positions: { "phases.0.atoms.1": [null, 0.3, null] } });
+    // the console repeats what landed: one set_values for the position's node
+    expect(lines.some((l) => l.includes("phases.0.atoms.1.dof.0")
+      && l.includes("phases.0.atoms.1 to"))).toBe(true);
+    expect(panel.draft()).toBeNull();
+  });
+
+  it("keeps every edit and echoes nothing when the PATCH is refused", async () => {
+    const lines: string[] = [];
+    patchParams.mockRejectedValueOnce(new Error("phases.0.atoms.1 moves only along [1 0 0]"));
+    const panel = await twoEdits(lines);
+    expect(await panel.apply()).toBe(false);
+    expect(patchParams).toHaveBeenCalledTimes(1);
+    expect(panel.draft()).toMatchObject({ edits: { "phases.0.atoms.1.biso": "0.77" },
+                                          positions: { "phases.0.atoms.1": { y: "0.3" } } });
+    expect(lines.filter((l) => l.startsWith("ref."))).toEqual([]);
   });
 });

@@ -15,6 +15,7 @@
    * This component owns the debounce timer, the fetches and the DOM, and holds
    * no rule of its own.
    */
+  import { serverScript, type Say } from "./console";
   import { untrack } from "svelte";
   import { ApiError, api } from "../api";
   import { commentLines } from "../lib/rxt";
@@ -32,7 +33,7 @@
     active = false,
     dark = false,
     name = "project",
-    say = (_line: string) => {},
+    say = () => {},
     onmoved = () => {},
     onpending = (_edited: boolean, _why: string) => {},
     onapply = () => {},
@@ -45,7 +46,7 @@
     dark?: boolean;
     /** the project's name, which titles the file */
     name?: string;
-    say?: (line: string) => void;
+    say?: Say;
     onmoved?: () => void;
     /** whether the buffer differs from the rendering, and why it cannot be
      *  applied when it cannot ("" when it can) */
@@ -263,7 +264,7 @@
     try {
       const payload = await api.putTextdoc(text, sync.revision, false);
       const verbs: string[] = payload.applied ?? [];
-      for (const call of verbs) say(call);
+      for (const call of verbs) say("call", call, serverScript(call));
       dispatch({ kind: "applied", text: payload.text, revision: payload.revision, verbs });
       if (verbs.length) onmoved();
       return true;
@@ -403,7 +404,6 @@
     box-sizing: border-box;
     padding: 0 12px;
     border-bottom: 1px solid var(--line);
-    font-size: var(--text-sm);
     color: var(--muted);
   }
 
@@ -424,7 +424,6 @@
     margin: 0;
     padding: 6px 12px;
     border-bottom: 1px solid var(--line);
-    font-size: var(--text-sm);
   }
 
   .notice.bad {
@@ -455,6 +454,18 @@
     overflow: hidden;
   }
 
+  /* the document at the words' size, as every other number and call on the
+     page is (WP-2252); `lib/editor.ts` keeps today's page's size */
+  .editor :global(.cm-editor) {
+    font-size: var(--text);
+  }
+
+  /* lines 1.5 times the size apart, VS Code's default on macOS and the
+     Console's (WP-2252) */
+  .editor :global(.cm-scroller) {
+    line-height: 1.5;
+  }
+
   .problems {
     flex: none;
     max-height: 22%;
@@ -463,7 +474,6 @@
     padding: 4px 12px 6px;
     list-style: none;
     border-top: 1px solid var(--line);
-    font-size: var(--text-sm);
   }
 
   .problems li {

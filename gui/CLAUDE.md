@@ -2,19 +2,18 @@
 
 Scope: the refinement GUI's rulebook. It loads when a session works under `gui/`;
 `src/rietx/gui/CLAUDE.md` points here. The root CLAUDE.md holds the pipeline and the
-package-wide invariants. Sections follow the files a session edits.
+package-wide invariants.
 
-Each rule names its WP. The measurement, story or example behind it is in that WP file:
-its § "Moved from gui/CLAUDE.md" holds the paragraph this file carried until WP-2134,
-verbatim. A rule enters here only as a standing rule with its identifiers and anchor
+Each rule names its WP, which holds its evidence (since WP-2134, under § "Moved from
+gui/CLAUDE.md"). A rule enters here only as a standing rule with its identifiers and anchor
 (`docs/milestones/process.md` § The rule); its evidence goes to the WP.
-`tests/test_docs_consistency.py::test_rulebook_paths_and_names_resolve` fails on a path written
-here with a directory (`lib/plot.ts`, `gui/session.py`) that no longer exists, and on a
-`file:symbol` whose symbol has left the file. Write paths that way, so a rename breaks the
-test and never silently the rule.
+`tests/test_docs_consistency.py::test_rulebook_paths_and_names_resolve` fails on a path with
+a directory (`lib/plot.ts`) or a `file:symbol` that has gone. Write paths that way, so a
+rename breaks the test and never silently the rule.
 
 How the GUI looks and behaves, with each rule's motive, is `gui/STYLE.md` (WP-2142):
-read it before changing either.
+read it before changing either. A visual question goes as
+`docs/wp/TEMPLATE-screenshots.md`, one link read inline (WP-2251).
 
 ## Defaults
 
@@ -45,9 +44,8 @@ read it before changing either.
   each copy's version in `VENDORED.json`: bump the pin in `gui/package.json`, then build.
 - **The node floor is the strictest `engines` entry in `gui/package-lock.json`**
   (WP-1442, WP-2134).
-  Under an older node, rolldown fails at import with a message naming neither node nor
-  a version. A `node_modules` installed under the old node fails under the new one, so
-  `npm ci` again after switching.
+  Under an older node, rolldown fails at import naming neither node nor a version. After
+  switching node, `npm ci` again.
 - **The rebuild is `gui/src/next/`, a second page built in a second pass**
   (`vite build --mode next`, served at `/next`, WP-2215): one multi-entry pass makes
   today's page load a shared chunk. A shared panel the new page must change moves
@@ -216,14 +214,13 @@ Each was found in a browser, and jsdom cannot see it.
 
 ## House style and help
 
-`gui/src/app.css`, `gui/src/tokens.css`, `gui/src/Help.svelte`, `lib/help.ts`. The visual
-rules in this section are listed in WP-2134 for the GUI style guide.
+`gui/src/app.css`, `gui/src/tokens.css`, `gui/src/Help.svelte`, `lib/help.ts`.
 
 - **The token values are Python and `gui/src/tokens.css` is generated** (WP-1429;
   root § Conventions). Regenerate with `python -m rietx.viz.theme > gui/src/tokens.css`,
   then rebuild. `app.css` imports it and keeps everything that is not a colour.
   `tests/test_gui_palette.py` holds the committed file equal to the emitter byte for byte.
-- **One token layer and nine registers; size, padding and radius belong to the register,
+- **One token layer and eleven registers; size, padding and radius belong to the register,
   never the call site** (WP-1201). A panel wanting a smaller button wants a different
   register. `lib/style.test.ts` fails on a panel declaring any of the three on a register,
   and on a `font-size` that is not a step of the scale.
@@ -239,6 +236,8 @@ rules in this section are listed in WP-2134 for the GUI style guide.
   | `.pick` | select this row: a button that gave up its box, because the row is the target |
   | `.link` | inline navigation, at the size of the line it sits in |
   | `.help` | an explanation one click away; the cursor is the whole mark |
+  | `.ib` | an icon button |
+  | `.mbtn` | a menu button: a word and a chevron |
 
 - **Three type steps** (WP-1201): `--text` prose; `--text-sm` a control and everything on
   its row; `--text-xs` a chip and a section heading. Secondary is `.muted`, never a size.
@@ -252,11 +251,10 @@ rules in this section are listed in WP-2134 for the GUI style guide.
   and stretches in a block parent.
 - **A placeholder is a word, never a plausible number** (WP-1206). A number reads as a
   filled value, so the instrument form's say `default`; with no default, no placeholder.
-- **Chrome is not a palette** (WP-1210). A plot mark takes a `--plot-*` token of its own.
-  `tests/test_gui_palette.py` holds every one 0.13 OKLab from every other plot colour
-  (`structure3d._oklab_distance` is the package's one distance) and names the pairs the
-  shipped set misses. No free hue is left for a further mark that carries a quantity
-  (WP-1211).
+- **Chrome is not a palette** (WP-1210). A plot mark takes a `--plot-*` token of its own
+  (bar Trends values, WP-2243 Q5). `tests/test_gui_palette.py` holds every one 0.13 OKLab
+  from every other plot colour (`structure3d._oklab_distance`) and names any pair under it.
+  No free hue is left for a further mark that carries a quantity (WP-1211).
 - **State rides on the mark's shape, never a second colour** (WP-1210): one ink per layer,
   hollow for unusable, diamond for human-placed. A mark that is not data never borrows
   the recessive `--muted`.
@@ -275,11 +273,12 @@ rules in this section are listed in WP-2134 for the GUI style guide.
 - **GUI prose is written under `/yue-docs-style`** (WP-1201): help entries, wizard lines,
   empty states, error text.
 - **What a name means is an entry in `rietx.help`, reached through `<Help>`** (WP-1203).
-  One instance in `App.svelte`. A key is `arm:name`, crossed against
+  One per page, `HelpPopover.svelte`. A key is `arm:name`, crossed against
   `tests/data/gui/help_keys.json`. A field inventory derives its key from the field's
   name where the arm shares the vocabulary (`lib/controls.ts`, `lib/wizard.ts`) and
-  carries it as data otherwise (`lib/model.ts`). `<Help text=…>` is for a sentence the
-  server wrote about one row (`held_because`, a refutation).
+  carries it as data otherwise (`lib/model.ts`). `<Help text=…>` is for the
+  server's sentence about one row (`held_because`, a refutation); `for` with `title`
+  is one row's one-line summary, keeping the entry's manual link (WP-2240).
 - **`title=` is what is left over** (WP-1203): a value the layout truncated, or a verb
   phrase on a `<button>`, never authored prose. `lib/help.test.ts` holds an exact
   per-file count, failing both ways.
@@ -352,6 +351,8 @@ rules in this section are listed in WP-2134 for the GUI style guide.
 - **Hiding a curve is by exception** (WP-1032): `curveToggles`/`hidden`, unpersisted.
 - **A layer is drawn where it can be edited** (WP-1210): peak markers and their curve
   only while the Peaks tab is up, so `peaksActive` is a drawing input of the repaint.
+- **At `/next` a peak mark is a lens echoing the ticks** (WP-2240,
+  `lib/plot.ts:LENS_HEIGHT`). Today's Peaks tab keeps § House style's shapes.
 - **A curve that cannot be drawn is listed, disabled, with its reason** (WP-1210):
   `CurveToggle.absent`; `dataOnlyHidden` covers absent ids too.
 - **A hover link never repaints the pattern** (WP-1032): the ring is a DOM mark.
@@ -475,9 +476,9 @@ rules in this section are listed in WP-2134 for the GUI style guide.
 - **The editor offers DOFs, never x/y/z** (WP-1014). A site-symmetry violation is
   unrepresentable; a fully fixed site gets no control. `GET /api/structure`'s `sites`
   arm says which, without the Wyckoff letter.
-- **A coordinate is typed and the site answers** (WP-1215). `POST
-  /api/structure/position` least-squares a whole position onto the site's basis and
-  refuses an unreachable one, naming the allowed directions and the nearest position;
+- **A coordinate is typed and the site answers** (WP-1215, WP-2248). `PATCH
+  /api/params`' `positions` arm least-squares a whole position onto the site's basis
+  and refuses an unreachable one, naming the allowed directions and nearest one;
   never snapped. It is a `set_value` node. The client computes none of it.
 - **A preview is a judgement where it can be** (WP-1014): a pattern names its reader in
   the reader's words; `aniso_available` is measured by a second read with `aniso=True`;
@@ -490,7 +491,7 @@ rules in this section are listed in WP-2134 for the GUI style guide.
 - **The `structure` argument's forms are told apart by disjoint keys at one boundary**
   (WP-1206, WP-1207): `phases`, `cif`/`upload`, `space_group`, and `null`. A new form is
   added at `_as_structure`, which reaches `project_new` and `PATCH /api/structure` alike.
-- **A typed cell builds the Le Bail scaffold Adopt lands**
+- **A typed cell builds the scaffold Adopt lands**
   (`schemas.structure.lebail_scaffold`, shared with `structure_from_candidate`), and
   **carries only what the setting leaves free** (WP-1206):
   `crystallography.symmetry.free_cell_names` decides, the route serves it, the form draws
@@ -510,7 +511,7 @@ rules in this section are listed in WP-2134 for the GUI style guide.
 - **The start screen keeps a moved recent project listed as `missing`**, with Locate…
   and Remove (`POST /api/recent/remove`) (WP-2131).
 - **New project's mode follows the phases, never asked** (WP-2131): a typed cell gives
-  Le Bail, so WP-1206's `rietveld` refusal stays unreachable.
+  Pawley, so WP-1206's `rietveld` refusal stays unreachable.
 - **An assumed instrument is tagged `assumed` wherever it is shown** (WP-2131): unmarked,
   a wrong anode moves every cell.
 - **A File-menu rename or move keeps the session's `Project`** and repoints the two paths
@@ -661,6 +662,6 @@ rules in this section are listed in WP-2134 for the GUI style guide.
   does not serve fails too.
 - **A screenshot is generated by `make_screenshots.py`** (WP-1017), driving this server
   over a shipped example. Its `SHOTS` table is what a chapter may reference. A picture is
-  judged by looking. The `*.png` negation in `.gitignore` is asserted.
+  judged by looking.
 - **A first-run aid states what is true** (WP-1017): the checklist's steps are derived
   from the project; only the dismissal persists.

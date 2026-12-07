@@ -239,8 +239,9 @@ def test_a_pending_hold_is_held_for_that_answer_alone(tmp_path_factory, tmp_path
 def test_a_pending_glob_hold_is_held_as_the_hold_verb_resolves_it(tmp_path_factory, tmp_path):
     """A pending hold may be a glob, as the hold verb takes one (WP-2218 review):
     the band is the one every matching path held gives. A glob matching
-    nothing is an empty sweep, as ``Refinement.hold`` takes it, so the band
-    accepts what Apply accepts (review of #1683, finding 2)."""
+    nothing is an empty sweep, which ``Refinement.hold`` accepts with a warning
+    (WP-2303), so the band accepts what Apply accepts (review of #1683,
+    finding 2)."""
     project = _unfitted(tmp_path_factory)
     session = GuiSession(project, state_dir=tmp_path)
     paths = ["instrument.background.c4", "instrument.background.c5"]
@@ -252,7 +253,9 @@ def test_a_pending_glob_hold_is_held_as_the_hold_verb_resolves_it(tmp_path_facto
     np.testing.assert_array_equal(swept.arrays["band_esd"],
                                   session.background().arrays["band_esd"])
     assert swept.header["pending_holds"] == ["phases.0.atoms.*.adp.*"]
-    assert project.refinement.hold("phases.0.atoms.*.adp.*") == []  # the verb's sweep
+    # the verb's sweep, which since WP-2303 warns that the pattern names nothing
+    with pytest.warns(UserWarning, match=r"'phases\.0\.atoms\.\*\.adp\.\*'"):
+        assert project.refinement.hold("phases.0.atoms.*.adp.*") == []
 
 
 def test_releasing_a_pending_hold_reuses_the_unheld_answer(tmp_path_factory, tmp_path, monkeypatch):
@@ -381,6 +384,57 @@ def test_an_emission_line_removed_takes_its_hold_with_it(tmp_path_factory, tmp_p
     session.instrument_patch({"instrument": ins})
     held = {r.path for r in project.parameters() if r.held}
     assert "instrument.source.lines.1.weight" not in held
+
+
+def test_the_answer_names_what_set_vary_changed(tmp_path_factory, tmp_path, monkeypatch):
+    """WP-2229's finding 8, closed by WP-2212: ``freed`` is what ``set_vary``
+    returned, not the list offered to it. ``set_vary`` can refuse a locked or
+    force-fixed path, and the console line, which the Console's script repeats,
+    would then name a path that stayed fixed."""
+    from rietx.refine import Refinement
+
+    project = _unfitted(tmp_path_factory)
+    session = GuiSession(project, state_dir=tmp_path)
+    _declared(project)
+    ins = session.instrument()["instrument"]
+    original = Refinement.set_vary
+
+    def partly(self, globs, vary=True):
+        # the verb declines the last path it is offered, as it declines a held one
+        globs = [globs] if isinstance(globs, str) else list(globs)
+        return original(self, globs[:-1], vary)
+
+    monkeypatch.setattr(Refinement, "set_vary", partly)
+    answer = session.instrument_patch({"instrument": _with_terms(ins, 8)})
+    assert answer["freed"] == ["instrument.background.c6"]
+    rows = _coefficients(project)
+    assert rows["instrument.background.c6"] == (True, False)
+    assert rows["instrument.background.c7"][0] is False
+
+
+def test_an_old_model_with_no_table_is_tidied_from_the_registers(tmp_path_factory, tmp_path):
+    """WP-2229's finding 5, closed by WP-2212. A ``vary`` set after
+    construction can leave the stored instrument with no parameter table (a
+    free capillary offset with no goniometer radius), and an edit that fixes it
+    still lands. The registers are then tidied without the old table: a held
+    path the new table lacks is released, so a later model's path of that name
+    does not inherit the hold."""
+    project = _unfitted(tmp_path_factory)
+    session = GuiSession(project, state_dir=tmp_path)
+    ins = session.instrument()["instrument"]
+    if len(ins["source"]["lines"]) < 2:
+        pytest.skip("the example's source has one emission line")
+    project.refinement.hold("instrument.source.lines.1.weight")
+    # the old model past its validator, as a vary set after construction leaves it
+    project.refinement.instrument.geometry.capillary_offset_along_beam.vary = True
+    single = {**ins, "source": {**ins["source"], "lines": ins["source"]["lines"][:1]}}
+    answer = session.instrument_patch({"instrument": single})
+    assert answer["released"] == ["instrument.source.lines.1.weight"]
+    # the release ran after the edit, and the console's echo says so
+    assert answer["release_after"] is True
+    assert answer["ended"] == ["instrument.source.lines.1.weight"]
+    assert answer["freed"] == [] and answer["fixed"] == []
+    assert project.refinement.snapshot().holds == []
 
 
 def test_a_refused_register_verb_leaves_everything_as_it_was(tmp_path_factory, tmp_path,

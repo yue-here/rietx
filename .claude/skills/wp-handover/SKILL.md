@@ -198,7 +198,14 @@ re-reading its own diff.
    `.claude/agents/generality-review.md` first and follow it. Paste its
    sections into the handover entry under *Generality*, unedited, with the
    author's one-line answer under any `fails`.
-   The maintainer reads both.
+   The maintainer reads both, except on a tier-3 constant or suggestion row,
+   or an indexing or solution default the judge calls a search heuristic,
+   that `holds`: write that row's `approved` (today) and
+   `approved_by="checked"` on this branch, unless the constant sets a
+   warning's or an action's threshold (ruled 2026-11-22, WP-2238) and is no
+   search heuristic (`generality.md` § The rule, ruled 2026-11-29). A
+   search-heuristic row's `grounds` opens with "Search heuristic", or the
+   audit test refuses the judge's approval on a default.
 8. **If the WP is closing** (✅/🛑): delete its consumed `### Inherited`
    section and its `Priority:` line (a closed WP's priority is moot), and
    MOVE its narrative to the record of the release in flight
@@ -218,7 +225,9 @@ re-reading its own diff.
 9. **Sweep session memory notes**: anything in the assistant memory
    directory that corrects or extends the repo record gets ported into the
    repo now — a memory note is not a channel to the next session's repo
-   state.
+   state. A ruling the maintainer gave this session that reaches beyond its
+   own case, or a reversal that makes an area a trigger, also gets a line in
+   `docs/rulings.md`.
 10. **Verify**: run `python3 .claude/hooks/session_start.py` — the scan the
     *next* session starts from. It must come back with no flag for this WP; a
     flag here means the entry was written in a form it cannot read, or that
@@ -275,8 +284,11 @@ re-reading its own diff.
     - **Say what a reader now receives** (ruled 2026-11-01: no junk passed
       back to a reader, a person or an agent). Run `.venv/bin/python -m
       tests.reader_output`. On exit 1, the body gains a section headed
-      `What a reader receives` with its diff, and step 12 shows the diff to
-      the person and asks whether each added line belongs. A field added to
+      `What a reader receives` with its diff and your reading of whether
+      each added line belongs. A fresh subagent given the diff without your
+      reading judges the same; step 12 brings only a disagreement, since the
+      person reads the whole diff once per release (ruled 2026-11-22,
+      WP-2238). A field added to
       a result or report type gets the same section, read off the generated
       `docs/skill/rietx/references/api*.md`. On exit 0 with no such field,
       the body says so in one line.

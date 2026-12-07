@@ -40,7 +40,7 @@ temporary directory.
 `rietx gui` with no project named reopens the project you had open last, unless
 you closed it from the File menu. Otherwise it shows the start screen. On the left are `New project…`, `Open…`, and
 links to this manual and its tutorials. On the right are the projects you opened
-recently and the example projects shipped inside the package. A first run has no
+recently and the example projects included in the package. A first run has no
 recent list, so it shows the examples alone. Start from an example if you have
 no data of your own.
 
@@ -61,12 +61,12 @@ refinement starts to need a plan rather than a button.
 
 ```{image} ../screenshots/empty-state-light.png
 :class: only-light
-:alt: The start screen: the wordmark, New project, Open and the two links on the left, and the shipped example projects with their descriptions on the right
+:alt: The start screen: the wordmark, New project, Open and the two links on the left, and the included example projects with their descriptions on the right
 ```
 
 ```{image} ../screenshots/empty-state-dark.png
 :class: only-dark
-:alt: The start screen: the wordmark, New project, Open and the two links on the left, and the shipped example projects with their descriptions on the right
+:alt: The start screen: the wordmark, New project, Open and the two links on the left, and the included example projects with their descriptions on the right
 ```
 
 ## What is on the screen
@@ -228,7 +228,7 @@ a confident wrong number.
    the data file until you type in them.
 
 The dialog asks for no intensity mode and no plan. A typed cell has no atoms,
-so a project with one is Le Bail and every other project is Rietveld. The plan
+so a project with one is Pawley and every other project is Rietveld. The plan
 is the default until you open the Plan tab. Nothing is written until you press
 `Create project`, and the sentence beside the button says what is still missing.
 

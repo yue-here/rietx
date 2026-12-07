@@ -2,7 +2,7 @@
   /**
    * The rebuild's Pattern graph (WP-2216, piece R2 of WP-2214's plan).
    *
-   * One title line, the plot, and a legend gutter at its right, with every
+   * One title line and the plot, its legend inside it, with every
    * rarer control one gesture away (WP-2214 rows 25-58):
    *
    * - the title line says what the graph shows, with Rwp and GoF, and holds
@@ -15,8 +15,11 @@
    *   difference axis opens a small menu of that axis's choices, the one
    *   place each is chosen. The choice is kept per project in
    *   `ProjectDoc.ui` (the maintainer's ruling of 2026-11-11, "Yes, build it");
-   * - each legend label sits beside the pane its curve is drawn in and is its
-   *   curve's switch (`gui/STYLE.md` § Plots). The excluded points have no
+   * - the legend lies on the plot (WP-2245, question 1, ruled 2026-12-01):
+   *   the curves in one key at the main pane's top right, and each phase's
+   *   label in the left margin beside its own row of ticks (question 3,
+   *   ruled 2026-12-02). Each label is its curve's switch
+   *   (`gui/STYLE.md` § Plots). The excluded points have no
    *   label: the shading marks where they are (interaction rule 4), and the
    *   Observed switch shows and hides them with the rest of the data (the
    *   maintainer's ruling of 2026-11-13);
@@ -32,9 +35,22 @@
    *   project remembers another choice.
    *
    * The chart is today's `lib/pattern.ts` figure, through its `/next` copy
-   * (`next/pattern.ts`, drawn to the prototype by the polish), drawn without the peak layer,
-   * which the peaks-and-indexing workflow brings (R6). The three-effect split
+   * (`next/pattern.ts`, drawn to the prototype by the polish). Its peak layer
+   * shows while the peaks-and-indexing workflow is up (R6, WP-2240): the
+   * picked lines' lenses and their fitted curve, the line chosen in the Pick
+   * step's table, and a frame request that zooms to a line. The three-effect split
    * (fetch, knob, mode) is `panels/Plot.svelte`'s, for the same reasons.
+   *
+   * While the workflow has lines, the plot is their editing surface under
+   * interaction rules 1 to 12: a click on empty space adds a line (after
+   * 300 ms, so a double-click can still show everything, round 11c call 27),
+   * a hover shows where it would land, a click on a lens selects it and opens
+   * its bar, a drag moves it with the mark under the pointer, Option-click
+   * removes it, right-click opens its menu, Esc puts a drag back or takes a
+   * just-finished move back, and the main pane keeps 96 px clear above the
+   * data for the lenses and the bar (call 28). The hover mark, the dragged
+   * mark and the danger mark are DOM marks, so pointing repaints no pane
+   * (gui/CLAUDE.md § Plot). The verbs are the workflow panel's (`onpeakedit`).
    */
   import { untrack } from "svelte";
 
@@ -42,11 +58,15 @@
   import { exportFigure, type ExportKind } from "../lib/exports";
   import { isShortcutTarget } from "../lib/palette";
   import {
-    curveColors, curveToggles, dataOnlyHidden, isDataOnly, mergeRegions, normalizeRegion,
+    curveColors, curveToggles, dataOnlyHidden, isDataOnly, LENS_HEIGHT, LENS_WIDTH, mergeRegions,
+    normalizeRegion,
     residual, shows, toggleCurve,
-    type Protocol, type ResidualKind, type Scale, type Window,
+    type CandidateOverlay, type Protocol, type ResidualKind, type Scale, type Window,
   } from "../lib/plot";
   import type { PreviewAnswer } from "../lib/interactive";
+  import {
+    formatPosition, UNUSED_REACH_DEG, type GroupCurve, type PeakEdit, type PeakRow,
+  } from "../lib/peaks";
   import type { Curves, Overlay, PatternChart } from "./pattern";
   import type { Theme } from "../lib/theme";
   import Menu, { type MenuAt, type MenuEntry } from "./Menu.svelte";
@@ -69,7 +89,21 @@
     onui = () => {},
     preview = null,
     previewError = "",
+    compared = null,
     oncurves = () => {},
+    howText = "",
+    peaks = null,
+    groups = null,
+    peaksActive = false,
+    candidate = null,
+    selectedPeak = $bindable(null),
+    frameAt = null,
+    onpeakedit = async () => false,
+    onpeakundo = async () => false,
+    source = null,
+    nav = null,
+    zoom = null,
+    onzoom = null,
   }: {
     result: any;
     /** bumped when the curves moved: a run landed or the history moved */
@@ -101,6 +135,41 @@
     previewError?: string;
     /** the curves each fetch drew, which the sliders' ranges are measured from */
     oncurves?: (curves: Curves | null) => void;
+    /** the History tab's compared node: its step's name and its curve on its
+     *  own channels (WP-2211), or null */
+    compared?: { label: string; tt: Float64Array; y: Float64Array } | null;
+    /** how the last fit ran, in words (`./howran.ts`, WP-2227), said beside its Rwp */
+    howText?: string;
+    /** the peak list's rows and its group fits (WP-2240), drawn while `peaksActive` */
+    peaks?: readonly PeakRow[] | null;
+    groups?: readonly GroupCurve[] | null;
+    /** the peaks-and-indexing workflow is up: the peak layer is drawn */
+    peaksActive?: boolean;
+    /** the candidate cell chosen in the Index step: its lines (round 11, call 9) */
+    candidate?: CandidateOverlay | null;
+    /** the line chosen, in the Pick step's table or by a click on its lens */
+    selectedPeak?: number | null;
+    /** one edit to the peak list, through the workflow panel's verbs */
+    onpeakedit?: (edit: PeakEdit) => Promise<boolean>;
+    /** take the last peak edit back (Esc right after a drag, rule 2) */
+    onpeakundo?: () => Promise<boolean>;
+    /** a request to frame a line: 2θ, with a count so the same line asked
+     *  twice frames twice; `span`, when given, is the window's whole width
+     *  (the report's regions, WP-2247) */
+    frameAt?: { two_theta: number; seq: number; span?: number } | null;
+    /** where the curves come from instead of the project's: a series member
+     *  (WP-2243). The graph fetches again when its `key` moves. */
+    source?: { key: string; load: () => Promise<ArrayBuffer> } | null;
+    /** the title line for a member of a series: its name, the rest of the
+     *  line, and ‹ › stepping the selection (round 12, call 2) */
+    nav?: { name: string; sub: string; canPrev: boolean; canNext: boolean;
+            onstep: (delta: number) => void } | null;
+    /** a 2θ zoom this graph shares with another (the series' Map, WP-2243
+     *  task 7a): null shows it all. Read only while `onzoom` is given */
+    zoom?: [number, number] | null;
+    /** the zoom moved here, by a drag, a wheel or Show all; null while the
+     *  graph shares no zoom */
+    onzoom?: ((zoom: [number, number] | null) => void) | null;
   } = $props();
 
   /** The difference axis's choices: the three today's page draws
@@ -116,8 +185,12 @@
   /** The `ProjectDoc.ui` keys the axes' choices are kept under. */
   const UI_SCALE = "intensity_scale";
   const UI_DIFFERENCE = "difference";
-  const GUTTER = 112;
+  /** A legend label's height. The legend sits inside the plot (WP-2245,
+   *  question 1, ruled 2026-12-01), so the plot spans the whole card. */
   const LEGEND_ROW = 20;
+  /** A phase label in the left margin ends this far left of the plot area.
+   *  The tick band draws no tick marks, so the label needs no room for them. */
+  const ROW_GAP = 4;
 
   let host: HTMLDivElement | undefined = $state();
   let chart: PatternChart | null = null;
@@ -147,6 +220,9 @@
   let axisButtons: Record<"y" | "resid", HTMLButtonElement | undefined> = $state({ y: undefined, resid: undefined });
   /** A hint's explanation, floating beside it while it is hovered or focused. */
   let tip = $state<{ axis: "x" | "y" | "resid"; left: number; top: number } | null>(null);
+  /** The phase label whose whole name floats over it while it is hovered or
+   *  focused. The tip is placed from `layout`, so it follows a relayout. */
+  let rowTip = $state<string | null>(null);
   /** The x axis's tick labels take this height under the plot, and the strip
    *  uPlot keeps for a title sits under them (`rxplot.mjs`, X_LABELS, TITLE). */
   const X_TICKS = 24;
@@ -159,6 +235,7 @@
   const LABEL_INSET = 15;
   const X_STRIP = 18;
   let tipTimer: ReturnType<typeof setTimeout> | undefined;
+  let rowTipTimer: ReturnType<typeof setTimeout> | undefined;
   /** An SVG export redraws the panes from their spec, and a figure that
    *  leaves the window keeps its axis titles: the label functions return them
    *  only while one is being made. */
@@ -166,7 +243,7 @@
   let colors = $state.raw<ReturnType<typeof curveColors> | null>(null);
   let viewAt = $state<MenuAt | null>(null);
   let viewButton: HTMLButtonElement | undefined = $state();
-  let ctx = $state<{ at: MenuAt; region: Selection | null } | null>(null);
+  let ctx = $state<{ at: MenuAt; region: Selection | null; peak?: number | null } | null>(null);
   /** The plot object selected: the fitted range, or one excluded region. */
   type Selection = { kind: "range" } | { kind: "region"; index: number };
   let selection = $state<Selection | null>(null);
@@ -188,6 +265,9 @@
     loadError ? "The pattern could not be drawn"
     : !held ? "" : held.raw ? "Observed pattern" : "Last fit");
 
+  /** Whether the title line describes the last fit, its Rwp and GoF. */
+  const fitShown = $derived(!!held && !(held as Window).raw && !!stats);
+
   /** Whether a preview is in hand: values nobody has applied (WP-2128). */
   const hasPreview = $derived(!!preview && !!held && !loadError);
   /** Which of the two the graph draws while a preview is in hand: a view
@@ -207,20 +287,58 @@
   const previewing = $derived(hasPreview && shown === "preview");
   /** Data only also hides the preview, which has no toggle in `toggles`. */
   const dataOnly = $derived(isDataOnly(toggles, hidden)
-    && (!previewing || hidden.includes("preview")));
+    && (!previewing || hidden.includes("preview"))
+    && (!compared || hidden.includes("compare")));
   const pct = (x: number | null | undefined) => (x == null ? "" : `${(x * 100).toFixed(2)} %`);
   /** The whole title line as its tooltip, since the title is what gives way
    *  (B1); a refused preview's reason is said there, in the route's words. */
-  const titleTip = $derived(previewing ? "Preview, not refined"
+  const titleTip = $derived(nav ? `${nav.name} · ${nav.sub}`
+    : previewing ? "Preview, not refined"
     : previewError ? `${title}. Preview refused: ${previewError}`
-    : (held as Window | null)?.stale ? `${title}, fitted over other channels` : title);
+    : (held as Window | null)?.stale ? `${title}, fitted over other channels`
+    : fitShown && howText ? `${title}. ${howText}` : title);
 
   // -- the chart ---------------------------------------------------------
 
   function overlayNow(): Overlay {
-    return { protocol, extent, peaks: null, groups: null, peaksActive: false,
-             candidate: null, hidden: drawn, held: untrack(() => held) };
+    return { protocol, extent, peaks, groups, peaksActive, selected: selectedPeak,
+             dragging: drag?.moved ? drag.index : landing?.index ?? null,
+             candidate, hidden: drawn, held: untrack(() => held) };
   }
+
+  // the peak layer is a repaint, never a refetch (gui/CLAUDE.md § Plot)
+  $effect(() => {
+    void peaks; void groups; void peaksActive; void selectedPeak; void candidate;
+    void drag?.moved; void landing;
+    untrack(() => {
+      chart?.update(overlayNow());
+      relayout();
+    });
+  });
+
+  /** A row click frames its line at 2° of 2θ, or keeps a narrower zoom
+   *  centred on it (round 11b), and leaves the line where it was asked for. */
+  const FRAME_DEG = 2;
+  /** the last request framed, so a request made before the chart was built
+   *  (the Report tab brought the graph forward, WP-2247) frames once it is.
+   *  A request already standing when the graph mounts is an old one, and
+   *  framing it again would undo the view the tab came back to. */
+  let framed = untrack(() => frameAt?.seq ?? 0);
+  function frameTo(f: { two_theta: number; seq: number; span?: number }) {
+    if (!chart) return;
+    framed = f.seq;
+    const { min, max } = chart.fig.panes.main.scales.x;
+    const span = f.span ?? Math.min(FRAME_DEG, Math.abs(max - min) || FRAME_DEG);
+    chart.fig.setX(f.two_theta - span / 2, f.two_theta + span / 2);
+  }
+  $effect(() => {
+    const f = frameAt;
+    if (!f) return;
+    untrack(() => frameTo(f));
+  });
+
+  /** Bumped after each draw, so the DOM marks re-read where the lenses went. */
+  let painted = $state(0);
 
   let fetchSeq = 0;
   let applied: { kind: ResidualKind; scale: Scale; theme: Theme } | null = null;
@@ -232,7 +350,8 @@
     let c: Curves;
     try {
       mod = chartModule ??= await import("./pattern");
-      c = await mod.fetchCurves();
+      const from = untrack(() => source);
+      c = from ? mod.unpackCurves(await from.load()) : await mod.fetchCurves();
     } catch (exc) {
       if (seq !== fetchSeq) return;
       dropChart();
@@ -281,8 +400,17 @@
       // has no view yet to keep: keeping one drew an empty plot (WP-2218)
       const p = untrack(() => (shown === "preview" ? preview : null));
       if (p) chart.setPreview(p.curves, false);
+      const cmp = untrack(() => compared);
+      if (cmp) chart.setCompared(cmp);
+      const z = untrack(sharedZoom);
+      if (z) chart.fig.setX(z[0], z[1]);
+      const f = untrack(() => frameAt);
+      if (f && f.seq !== framed) frameTo(f);
     } else {
+      // read before the new curves reset the view, which reports "all"
+      const z = untrack(sharedZoom);
       chart.setCurves(c, keep);
+      if (!keep && z) chart.fig.setX(z[0], z[1]);
       chart.update(overlayNow());
     }
     oncurves(c);
@@ -309,10 +437,33 @@
       const x = curves?.arrays?.two_theta ?? held?.two_theta;
       const n = x?.length ?? 0;
       zoomed = n > 1 && (lo > x![0] + 1e-9 || hi < x![n - 1] - 1e-9);
+      reported = zoomed ? [lo, hi] : null;
+      onzoom?.(reported);
       // the y range follows the x range, and the scale marks its top tick
       relayout();
     };
   }
+
+  /** The shared zoom, while one is shared. */
+  const sharedZoom = () => (onzoom ? zoom : null);
+  /** The zoom this graph last handed out, as it was asked for. */
+  let reported: [number, number] | null = null;
+  const sameZoom = (a: [number, number] | null, b: [number, number] | null) =>
+    a === b || (!!a && !!b && Math.abs(a[0] - b[0]) < 1e-9 && Math.abs(a[1] - b[1]) < 1e-9);
+
+  // A zoom set on the other graph is this one's too (WP-2243 task 7a): Map
+  // and Pattern share one 2θ zoom. This graph's own moves go out through
+  // `onzoom` and come back here as the zoom it reported, which moves nothing.
+  // The test is against what was reported, never the scale's own min and
+  // max, which the chart may round: that loop set the zoom without end.
+  $effect(() => {
+    const z = sharedZoom();
+    untrack(() => {
+      if (!chart || !curves || !onzoom || sameZoom(z, reported)) return;
+      if (z) chart.fig.setX(z[0], z[1]);
+      else chart.fig.reset();
+    });
+  });
 
   /** Where `v` sits from the plot area's top in CSS px, or null out of view. */
   function inView(u: any, v: number): number | null {
@@ -333,12 +484,13 @@
   }
 
   /** Each pane's plot area from the top of the host, which places the legend
-   *  beside the pane its curve is drawn in. Read after a draw, since a scale
+   *  on the plot. Read after a draw, since a scale
    *  switch builds a new pane. A preview redraws at every slider answer, so
    *  an unchanged layout is not published again. */
   function relayout() {
     requestAnimationFrame(() => {
       if (!chart) return;
+      painted++;
       const dpr = devicePixelRatio, out: any = {};
       for (const key of ["main", "ticks", "resid"] as const) {
         const u = chart.fig.panes[key];
@@ -366,6 +518,8 @@
   });
 
   $effect(() => () => {
+    clearTimeout(tipTimer);
+    clearTimeout(rowTipTimer);
     fetchSeq++;
     chart?.destroy();
     chart = null;
@@ -374,11 +528,15 @@
   const protocolKey = $derived(JSON.stringify([protocol.limits, protocol.regions]));
   const extentKey = $derived(JSON.stringify(extent));
 
-  // fetch on what moves the curves: a run, a move in the history, the mask
+  const sourceKey = $derived(source?.key ?? null);
+
+  // fetch on what moves the curves: a run, a move in the history, the mask,
+  // another series member or its fit landing
   $effect(() => {
     void plotKey;
     void protocolKey;
     void result;
+    void sourceKey;
     untrack(() => drawChart());
   });
 
@@ -437,6 +595,16 @@
     });
   });
 
+  // A compared node is a repaint too (WP-2211). A new one arrives drawn, as a
+  // curve a later build adds does: a hidden curve is not remembered.
+  $effect(() => {
+    const cmp = compared;
+    untrack(() => {
+      if (hidden.includes("compare")) hidden = hidden.filter((id) => id !== "compare");
+      chart?.setCompared(cmp);
+    });
+  });
+
   // -- the readout, handed to the frame's status bar ----------------------
 
   $effect(() => {
@@ -459,8 +627,9 @@
       beforeDataOnly = null;
     } else {
       beforeDataOnly = hidden;
-      // the preview has no toggle of its own but is no data either
-      hidden = [...dataOnlyHidden(toggles), "preview"];
+      // the preview and a compared node have no toggle of their own but are
+      // no data either
+      hidden = [...dataOnlyHidden(toggles), "preview", "compare"];
     }
   }
 
@@ -557,6 +726,20 @@
     tip = null;
   }
 
+  /** A phase label's tip sits over the label, starting at its left edge, at
+   *  once on keyboard focus and after the axis hints' delay on hover. A click
+   *  focuses the label too, and waits for the hover's delay like any pointer. */
+  function showRowTip(id: string, now: boolean) {
+    clearTimeout(rowTipTimer);
+    if (now) rowTip = id;
+    else rowTipTimer = setTimeout(() => (rowTip = id), 450);
+  }
+
+  function hideRowTip() {
+    clearTimeout(rowTipTimer);
+    rowTip = null;
+  }
+
   function openAxis(axis: "y" | "resid") {
     hideTip();
     if (axisAt?.axis === axis) return (axisAt = null);
@@ -590,6 +773,11 @@
       selection = null;
     } else if (id === "delete" && ctx?.region) {
       remove(ctx.region);
+    } else if (id === "peak:delete" && ctx?.peak != null) {
+      removePeak(ctx.peak);
+    } else if (id === "peak:use" && ctx?.peak != null) {
+      const row = peakRow(ctx.peak);
+      if (row) void peakEdit({ kind: "use", index: row.index, on: !row.usable });
     } else if (id.startsWith("export:")) {
       void exportAs(id.slice(7) as ExportKind);
     }
@@ -641,12 +829,124 @@
 
   let downAt: { x: number; y: number } | null = null;
 
+  // -- the peak lines as objects (WP-2240) ---------------------------------
+
+  /** A press must travel this far, in CSS px, to be a drag, as for a region. */
+  const DRAG_PX = 3;
+  /** A click on empty space adds its line this long after, so a second
+   *  click can make it a double-click, which shows everything (call 27). */
+  const ADD_DELAY_MS = 300;
+  const DOUBLE_MS = 350;
+
+  /** Whether the plot edits peak lines: the workflow is up with a list, its
+   *  layer is shown (a hidden layer would take lines nobody can see), and no
+   *  range gesture is armed. */
+  const peakMode = $derived(peaksActive && !!peaks?.length && !arm && !drawn.includes("peaks"));
+  /** A lens being dragged: its line, where it started and where it is. */
+  let drag = $state<{ index: number; from: number; at: number; x0: number; y0: number;
+                      moved: boolean; pointer: number } | null>(null);
+  /** A dropped lens waiting for the move's answer, drawn where it landed. */
+  let landing = $state<{ index: number; at: number } | null>(null);
+  /** The move a drag just made, while its line stays chosen: Esc takes it
+   *  back (rule 2, call 35), and any other press ends that chance. */
+  let moved: { after: number; before: number } | null = null;
+  /** A click on empty space, waiting its 300 ms to add a line. */
+  let pending = $state<{ at: number; x: number; y: number; t: number;
+                         timer: ReturnType<typeof setTimeout> } | null>(null);
+  /** The lens under the pointer, and whether Option is held over it. */
+  let overMark = $state<number | null>(null);
+  let altHeld = $state(false);
+
+  const peakRow = (i: number | null | undefined) =>
+    i == null ? null : peaks?.find((p) => p.index === i) ?? null;
+
+  /** The unused line within reach of 2θ `x`, which a click there chooses
+   *  rather than adding its twin (call 33). */
+  function unusedNear(x: number): PeakRow | null {
+    let best: PeakRow | null = null;
+    for (const p of peaks ?? []) {
+      if (p.usable || Math.abs(p.two_theta - x) > UNUSED_REACH_DEG) continue;
+      if (!best || Math.abs(p.two_theta - x) < Math.abs(best.two_theta - x)) best = p;
+    }
+    return best;
+  }
+
+  /** Any edit ends Esc's chance to take a drag's move back, since Esc
+   *  undoes the stack's last step, which is then this edit's. */
+  async function peakEdit(e: PeakEdit): Promise<boolean> {
+    moved = null;
+    return onpeakedit(e);
+  }
+
+  function removePeak(index: number) {
+    if (selectedPeak === index) selectedPeak = null;
+    void peakEdit({ kind: "remove", index });
+  }
+
   function down(ev: PointerEvent) {
     downAt = ev.button === 0 ? { x: ev.clientX, y: ev.clientY } : null;
+    moved = null;
+    if (!peakMode || !chart || ev.button !== 0 || busy) return;
+    const m = chart.markAt(ev.clientX, ev.clientY);
+    const row = peakRow(m);
+    if (m == null || !row) return;
+    // the press is the lens's: no box zoom starts under it (preventing the
+    // pointerdown withholds the mouse events the chart listens to)
+    ev.preventDefault();
+    ev.stopPropagation();
+    host?.setPointerCapture?.(ev.pointerId);
+    drag = { index: m, from: row.two_theta, at: row.two_theta, x0: ev.clientX, y0: ev.clientY,
+             moved: false, pointer: ev.pointerId };
+  }
+
+  function move(ev: PointerEvent) {
+    altHeld = ev.altKey;
+    if (drag && chart) {
+      if (!drag.moved && Math.hypot(ev.clientX - drag.x0, ev.clientY - drag.y0) > DRAG_PX) {
+        drag.moved = true;
+      }
+      if (drag.moved) drag.at = chart.thetaOf(ev.clientX) ?? drag.at;
+      return;
+    }
+    overMark = peakMode && chart && !busy ? chart.markAt(ev.clientX, ev.clientY) : null;
+  }
+
+  function leave() {
+    hoverAt = null;
+    if (!drag) overMark = null;
+  }
+
+  /** End a drag: a press that did not travel is a click on the lens. */
+  async function dropLens(ev: PointerEvent) {
+    const d = drag!;
+    drag = null;
+    host?.releasePointerCapture?.(d.pointer);
+    if (!d.moved) {
+      if (ev.altKey) removePeak(d.index);
+      else {
+        selection = null;
+        selectedPeak = d.index;
+      }
+      return;
+    }
+    if (Math.abs(d.at - d.from) < 1e-9) return;
+    landing = { index: d.index, at: d.at };
+    try {
+      if (await peakEdit({ kind: "move", index: d.index, two_theta: d.at }) && selectedPeak != null) {
+        moved = { after: selectedPeak, before: d.index };
+      }
+    } finally {
+      landing = null;
+    }
   }
 
   /** A click, not a drag: select the object under it, or clear the selection. */
   function up(ev: PointerEvent) {
+    if (drag) {
+      downAt = null;
+      void dropLens(ev);
+      return;
+    }
     const d = downAt;
     downAt = null;
     if (arm || !d || !chart || Math.hypot(ev.clientX - d.x, ev.clientY - d.y) > 3) return;
@@ -656,19 +956,109 @@
       remove(hit);
       return;
     }
-    selection = hit;
+    if (!peakMode || hit || x === null) {
+      selection = hit;
+      // the chosen line is the workflow's: outside it a click leaves it be
+      if (peaksActive) selectedPeak = null;
+      return;
+    }
+    // a click elsewhere closes a region's bar and does nothing more (rule 3)
+    if (selection) {
+      selection = null;
+      return;
+    }
+    // a second click on the spot is a double-click: no line, and the chart
+    // shows everything
+    if (pending && ev.timeStamp - pending.t < DOUBLE_MS
+        && Math.hypot(ev.clientX - pending.x, ev.clientY - pending.y) < 6) {
+      clearTimeout(pending.timer);
+      pending = null;
+      return;
+    }
+    // with a line chosen, a click on empty space only lets it go (round 11b)
+    if (selectedPeak != null) {
+      selectedPeak = null;
+      return;
+    }
+    const near = unusedNear(x);
+    if (near) {
+      selectedPeak = near.index;
+      return;
+    }
+    if (busy) return;
+    if (pending) clearTimeout(pending.timer);
+    const at = x;
+    pending = { at, x: ev.clientX, y: ev.clientY, t: ev.timeStamp, timer: setTimeout(async () => {
+      try {
+        await peakEdit({ kind: "add", two_theta: at });
+      } finally {
+        if (pending?.at === at) pending = null;
+      }
+    }, ADD_DELAY_MS) };
   }
 
   function context(ev: MouseEvent) {
     if (!chart || arm) return;
     ev.preventDefault();
+    const m = peakMode ? chart.markAt(ev.clientX, ev.clientY) : null;
+    if (m != null) {
+      selection = null;
+      selectedPeak = m;
+      ctx = { at: { x: ev.clientX, y: ev.clientY }, region: null, peak: m };
+      return;
+    }
     const x = chart.thetaOf(ev.clientX);
     const hit = x === null ? null : objectAt(x);
     if (hit) selection = hit;
-    ctx = { at: { x: ev.clientX, y: ev.clientY }, region: hit };
+    ctx = { at: { x: ev.clientX, y: ev.clientY }, region: hit, peak: null };
   }
 
+  /** The chosen line's row, its lens, and where its bar sits over the plot. */
+  const chosenPeak = $derived(peakMode ? peakRow(selectedPeak) : null);
+  const peakSpot = $derived.by(() => {
+    void painted;
+    if (!chosenPeak || !chart || !geom || !plotX) return null;
+    const mark = chart.markOf(chosenPeak.index);
+    const x = mark?.x ?? chart.xOf(chosenPeak.two_theta);
+    if (x == null) return null;
+    // above its lens, or at the plot's top for a line with no lens
+    const top = mark ? Math.max(2, mark.y - mark.h / 2 - 6) : 2;
+    return { left: plotX.left + x, bottom: geom.main.top + top };
+  });
+  let barWidth = $state(0);
+  let hostWidth = $state(0);
+  let peakBarWidth = $state(0);
+  const peakBarLeft = $derived(peakSpot
+    ? Math.max(peakBarWidth / 2, Math.min(hostWidth - peakBarWidth / 2, peakSpot.left)) : 0);
+
+  /** The DOM marks: a dashed lens where a click would add a line (rule 9),
+   *  the dragged or pending lens, and the danger lens under Option. */
+  const lensOf = (tt: number) => {
+    void painted;
+    const at = chart?.lensAt(tt);
+    return at && plotX && geom ? { left: plotX.left + at.x, top: geom.main.top + at.y } : null;
+  };
+  const hoverLens = $derived.by(() => {
+    if (!peakMode || busy || drag || landing || pending || overMark != null || hoverAt == null
+        || selectedPeak != null || objectAt(hoverAt) || unusedNear(hoverAt)) return null;
+    return lensOf(hoverAt);
+  });
+  const movingLens = $derived.by(() => {
+    const at = drag?.moved ? drag.at : landing?.at ?? pending?.at ?? null;
+    return at == null ? null : lensOf(at);
+  });
+  const dangerLens = $derived.by(() => {
+    void painted;
+    if (!altHeld || overMark == null || drag || !chart || !plotX || !geom) return null;
+    const m = chart.markOf(overMark);
+    return m ? { left: plotX.left + m.x, top: geom.main.top + m.y, h: m.h } : null;
+  });
+
   const ctxItems = $derived<MenuEntry[]>([
+    ...(ctx?.peak != null && peakRow(ctx.peak)
+      ? [{ id: "peak:use", label: peakRow(ctx.peak)!.usable ? "Leave out of the search" : "Use in the search" },
+         { id: "peak:delete", label: "Delete the line" }, "-" as const]
+      : []),
     ...(ctx?.region
       ? [{ id: "delete", label: ctx.region.kind === "region" ? "Delete the region" : "Fit the whole pattern" }, "-" as const]
       : []),
@@ -681,15 +1071,32 @@
   ]);
 
   function keydown(ev: KeyboardEvent) {
+    if (ev.key === "Alt") altHeld = true;
     if (!isShortcutTarget(ev)) return;
-    if (ev.key === "Escape" && arm) {
+    if (ev.key === "Escape" && drag) {
+      // a drag backs out: the lens goes back where it started (rule 2)
+      host?.releasePointerCapture?.(drag.pointer);
+      drag = null;
+      ev.preventDefault();
+    } else if (ev.key === "Escape" && moved && selectedPeak === moved.after) {
+      // right after a drag, the first Esc takes the move back (call 35)
+      const m = moved;
+      moved = null;
+      ev.preventDefault();
+      void onpeakundo().then((ok) => { if (ok) selectedPeak = m.before; });
+    } else if (ev.key === "Escape" && arm) {
       arm = null;
       ev.preventDefault();
     } else if (ev.key === "Escape" && selection) {
       selection = null;
+    } else if (ev.key === "Escape" && peakMode && selectedPeak != null) {
+      selectedPeak = null;
     } else if ((ev.key === "Delete" || ev.key === "Backspace") && selection && !busy) {
       ev.preventDefault();
       remove(selection);
+    } else if ((ev.key === "Delete" || ev.key === "Backspace") && chosenPeak && !busy) {
+      ev.preventDefault();
+      removePeak(chosenPeak.index);
     }
   }
 
@@ -769,8 +1176,6 @@
 
   /** Where a selected object's bar sits: over the object's middle, at the top
    *  of the plot area, kept inside the plot. */
-  let barWidth = $state(0);
-  let hostWidth = $state(0);
   const span = $derived.by(() => {
     if (!chosen || !chart || !geom) return null;
     void zoomed;
@@ -795,54 +1200,57 @@
 
   // -- the legend ------------------------------------------------------------
 
-  /** Each label's top, beside its pane: the main pane's curves from its top,
-   *  the difference at its pane's middle, one tick row per phase. */
-  const legend = $derived.by(() => {
-    if (!geom) return [];
-    const out: { id: string; label: string; top: number; absent?: string; reserved?: boolean }[] = [];
-    let main = geom.main.top, tick = 0;
+  /** The legend (WP-2245): the curves listed in one key at the main pane's
+   *  top right (question 1, ruled 2026-12-01), and each phase's label in the
+   *  plot's left margin at the height of its own row of reflection ticks
+   *  (question 3, ruled 2026-12-02), so a row is told apart by where it is and
+   *  no label covers a tick. A label is as tall as its row, at most a legend
+   *  label's height, so three rows' labels do not overlap. */
+  const layout = $derived.by(() => {
+    const key: { id: string; label: string; absent?: string; reserved?: boolean }[] = [];
+    const rows: { id: string; label: string; top: number; height: number }[] = [];
     const phases = toggles.filter((t) => t.id.startsWith("ticks:")).length;
+    let tick = 0;
     for (const t of toggles) {
       const label = CURVE_WORDS[t.id] ?? t.label;
-      if (t.id === "diff") {
-        // centred on the trace: its zero line, the ±3 esd band's middle,
-        // else the strip's (the maintainer's look, 2026-11-21, item 2)
-        const mid = kind !== "cumulative" && geom.resid.zero != null
-          ? geom.resid.zero : geom.resid.height / 2;
-        out.push({ id: t.id, label, top: geom.resid.top + mid - LEGEND_ROW / 2 });
-      } else if (t.id.startsWith("ticks:")) {
-        const row = geom.ticks.height / Math.max(phases, 1);
-        out.push({ id: t.id, label, top: geom.ticks.top + row * (tick + 0.5) - LEGEND_ROW / 2 });
+      if (t.id.startsWith("ticks:")) {
+        if (!geom) continue;
+        const row = geom.ticks.height / Math.max(phases, 1), height = Math.min(row, LEGEND_ROW);
+        rows.push({ id: t.id, label, top: geom.ticks.top + row * (tick + 0.5) - height / 2, height });
         tick++;
-      } else {
-        out.push({ id: t.id, label, top: main, absent: t.absent });
-        main += LEGEND_ROW;
-        // the preview's slot under the last fit, kept while no preview is
-        // drawn, so one appearing moves no label (the prototype's legend)
-        if (t.id === "calc") {
-          out.push({ id: "preview", label: CURVE_WORDS.preview, top: main, reserved: !previewing });
-          main += LEGEND_ROW;
-        }
+        continue;
       }
+      key.push({ id: t.id, label, absent: t.absent });
     }
-    return out;
+    // the compared node after the curves, so one appearing moves no other label
+    if (compared) key.push({ id: "compare", label: compared.label });
+    // the Preview label joins at the key's foot while a preview is in hand, so
+    // the key keeps no blank row and a preview arriving moves no label above it
+    // (task 5, ruled 2026-12-03). While the Show choice under it draws the last
+    // fit, its slot stays, blank, so that choice does not move under the pointer
+    if (hasPreview) key.push({ id: "preview", label: CURVE_WORDS.preview, reserved: !previewing });
+    return { key, rows };
   });
 
   function swatchColor(id: string): string {
     const c = colors;
     if (!c) return "currentColor";
-    if (id.startsWith("ticks:")) {
-      const phases = toggles.filter((t) => t.id.startsWith("ticks:"));
-      const i = phases.findIndex((t) => t.id === id);
-      return phases.length > 1 ? c.phase[i % c.phase.length] : c.obs;
-    }
     return ({ obs: c.obs, calc: previewing ? c.last : c.calc, preview: c.calc, bkg: c.bkg,
-              diff: c.diff } as any)[id]
+              diff: c.diff, compare: c.compare } as any)[id]
       ?? "currentColor";
   }
 </script>
 
-<svelte:window onkeydown={keydown} />
+<svelte:window onkeydown={keydown} onkeyup={(e) => { if (e.key === "Alt") altHeld = false; }}
+  onblur={() => (altHeld = false)} />
+
+<!-- a lens as a DOM mark, the canvas's `lens` (`lib/plot.ts`) at 18 by 4.5 px -->
+{#snippet lensMark(cls: string, left: number, top: number, scale: number)}
+  <svg class="lensmark {cls}" style:left="{left}px" style:top="{top}px"
+    width={2 * LENS_WIDTH * scale + 4} height={LENS_HEIGHT * scale + 4} aria-hidden="true">
+    <path d="M {LENS_WIDTH * scale + 2} 2 Q {2 * LENS_WIDTH * scale + 2} {LENS_HEIGHT * scale / 2 + 2} {LENS_WIDTH * scale + 2} {LENS_HEIGHT * scale + 2} Q 2 {LENS_HEIGHT * scale / 2 + 2} {LENS_WIDTH * scale + 2} 2 Z" />
+  </svg>
+{/snippet}
 
 <div class="pattern">
   <div class="ghead">
@@ -854,28 +1262,30 @@
         <b class="pv">Preview, not refined</b>
         <span class="stat">Rwp <span class="num">{pct(preview?.curves?.header?.rwp)}</span>{#if stats?.rwp != null},
           last fit <span class="num">{pct(stats.rwp)}</span>{/if}</span>
+      {:else if nav}
+        <!-- a series member: ‹ › step the one selection every view shares,
+             then its name and the prototype's line (round 12, call 2) -->
+        <span class="sstep">
+          <button class="ib" aria-label="Previous pattern" title="Previous pattern (↑)"
+            disabled={!nav.canPrev} onclick={() => nav.onstep(-1)}>‹</button>
+          <button class="ib" aria-label="Next pattern" title="Next pattern (↓)"
+            disabled={!nav.canNext} onclick={() => nav.onstep(1)}>›</button>
+        </span>
+        <b>{nav.name}</b><span class="stat">{nav.sub}</span>
       {:else}
       {#if title}<b>{title}</b>{/if}
       {#if previewError}<span class="bad">Preview refused</span>{/if}
-      {#if held && !held.raw && stats}
+      {#if fitShown}
         <span class="stat">Rwp <span class="num">{stats.rwp == null ? "" : `${(stats.rwp * 100).toFixed(2)} %`}</span></span>
         <span class="stat">GoF <span class="num">{stats.gof?.toFixed(2)}</span></span>
+        <!-- how the fit ran (WP-2227): one stage, or in stages and why -->
+        {#if howText}<span class="how">{howText}</span>{/if}
       {/if}
       {#if held && !held.raw && immature}<span class="bad">Not a fit yet</span>{/if}
       {#if held?.stale}<span>fitted over other channels</span>{/if}
       {/if}
     </div>
     <div class="gctl">
-      <!-- laid out while no preview is in hand, unseen, so a preview
-           appearing moves no control (as the legend keeps the Preview slot) -->
-      <span class="vg" class:reserved={!hasPreview} aria-hidden={hasPreview ? undefined : "true"}>Show
-        <span class="segmented" role="group" aria-label="Show">
-          {#each SHOWN as s (s.id)}
-            <button class:on={shown === s.id} aria-pressed={shown === s.id} title={s.title}
-              disabled={!hasPreview} onclick={() => (shown = s.id)}>{s.label}</button>
-          {/each}
-        </span>
-      </span>
       <button class="ghost" disabled={!zoomed} onclick={showAll}
         title="Show the whole pattern">Show all</button>
       <button class="ib" bind:this={viewButton} aria-label="View" aria-haspopup="menu"
@@ -891,12 +1301,15 @@
     {:else if loadError}
       <p class="empty bad">{loadError}</p>
     {/if}
-    <div class="plot" class:armed={!!arm} style:--gutter="{GUTTER}px"
-      style:--inset="{LABEL_INSET}px" style:--mark-line="{MARK_LINE}px">
+    <div class="plot" class:armed={!!arm} style:--inset="{LABEL_INSET}px" style:--mark-line="{MARK_LINE}px">
       <!-- svelte-ignore a11y_no_static_element_interactions -->
-      <div class="host" bind:this={host} bind:clientWidth={hostWidth} onpointerdowncapture={down}
-        onpointerupcapture={up} oncontextmenu={context}
-        onpointerleave={() => (hoverAt = null)}></div>
+      <div class="host" class:onmark={overMark != null && !altHeld} class:dragging={!!drag?.moved}
+        bind:this={host} bind:clientWidth={hostWidth} onpointerdowncapture={down}
+        onpointerupcapture={up} onpointermove={move} oncontextmenu={context}
+        onpointerleave={leave}></div>
+      {#if hoverLens}{@render lensMark("ghost", hoverLens.left, hoverLens.top, 1)}{/if}
+      {#if movingLens}{@render lensMark("moving", movingLens.left, movingLens.top, drag || landing ? 1.4 : 1)}{/if}
+      {#if dangerLens}{@render lensMark("danger", dangerLens.left, dangerLens.top, dangerLens.h / LENS_HEIGHT)}{/if}
       {#if geom && plotX && held}
         <!-- each axis is its own control: its tick labels and its hint open its
              choices, the hint's explanation shows on hover and on focus -->
@@ -941,26 +1354,70 @@
           {#if tips[tip.axis][1]}<span class="muted">{tips[tip.axis][1]}</span>{/if}
         </div>
       {/if}
-      <div class="gutter" aria-label="Curves">
-        {#each legend as l (l.id)}
-          <button class="gut" class:reserved={!!l.reserved} style:top="{l.top}px"
-            aria-pressed={shows(hidden, l.id)} aria-hidden={l.reserved ? "true" : undefined}
-            disabled={!!l.absent || !!l.reserved} title={l.absent ?? `${shows(hidden, l.id) ? "Hide" : "Show"} ${l.label}`}
-            onclick={() => toggle(l.id)}>
-            <svg class="sw" viewBox="0 0 16 12" aria-hidden="true" style:color={swatchColor(l.id)}>
-              {#if l.id === "obs"}
-                <path d="M5 3l6 6M11 3l-6 6" />
-              {:else if l.id.startsWith("ticks:")}
-                <path d="M8 1.5v9" />
-              {:else if l.id === "bkg"}
-                <path d="M0 6h4M6 6h4M12 6h4" />
-              {:else}
-                <path d="M0 6h16" />
-              {/if}
-            </svg><span class="t">{l.label}</span>
-          </button>
-        {/each}
-      </div>
+      {#snippet label(l: { id: string; label: string })}
+        <svg class="sw" viewBox="0 0 16 12" aria-hidden="true" style:color={swatchColor(l.id)}>
+          {#if l.id === "obs"}
+            <path d="M5 3l6 6M11 3l-6 6" />
+          {:else if l.id === "bkg" || l.id === "compare"}
+            <path d="M0 6h4M6 6h4M12 6h4" />
+          {:else}
+            <path d="M0 6h16" />
+          {/if}
+        </svg><span class="t">{l.label}</span>
+      {/snippet}
+      {#if geom && plotX}
+        <!-- the legend on the plot (WP-2245): each label is its curve's switch,
+             the curves in one key at the top right, each phase on its row -->
+        <div class="legend" aria-label="Curves">
+          <div class="key" style:top="{geom.main.top + 4}px"
+            style:right="calc(100% - {plotX.left + plotX.width - 4}px)">
+            {#each layout.key as l (l.id)}
+              <button class="gut" class:reserved={!!l.reserved}
+                aria-pressed={shows(hidden, l.id)} aria-hidden={l.reserved ? "true" : undefined}
+                disabled={!!l.absent || !!l.reserved} title={l.absent ?? `${shows(hidden, l.id) ? "Hide" : "Show"} ${l.label}`}
+                onclick={() => toggle(l.id)}>{@render label(l)}</button>
+            {/each}
+            {#if hasPreview}
+              <!-- the choice between the preview and the last fit, under the
+                   curves it chooses between, so the title line keeps its room
+                   for the fit's words (WP-2227; the maintainer's fallback of
+                   2026-11-22). Placed by the key, it moves nothing as it comes -->
+              <span class="vg">Show
+                <span class="segmented" role="group" aria-label="Show">
+                  {#each SHOWN as s (s.id)}
+                    <button class:on={shown === s.id} aria-pressed={shown === s.id} title={s.title}
+                      onclick={() => (shown = s.id)}>{s.label}</button>
+                  {/each}
+                </span>
+              </span>
+            {/if}
+          </div>
+          <!-- each phase in the left margin, beside its row of ticks (question 3,
+               ruled 2026-12-02): cut with an ellipsis to the margin's measured
+               width, its whole name in the tip on hover or focus -->
+          {#each layout.rows as l (l.id)}
+            <button class="gut row" style:top="{l.top}px" style:height="{l.height}px"
+              style:width="{Math.max(plotX.left - ROW_GAP, 0)}px"
+              aria-pressed={shows(hidden, l.id)}
+              aria-describedby={rowTip === l.id ? "row-tip" : undefined}
+              onclick={() => toggle(l.id)}
+              onpointerenter={() => showRowTip(l.id, false)} onpointerleave={hideRowTip}
+              onfocus={(e) => { if (e.currentTarget.matches(":focus-visible")) showRowTip(l.id, true); }}
+              onblur={hideRowTip}
+              onkeydown={(e) => { if (e.key === "Escape") hideRowTip(); }}
+              ><span class="t">{l.label}</span></button>
+          {/each}
+        </div>
+        {#if rowTip}
+          {@const l = layout.rows.find((r) => r.id === rowTip)}
+          {#if l}
+            <div id="row-tip" class="tip over" role="tooltip" style:left="0px" style:top="{l.top - 4}px">
+              <span>{l.label}</span>
+              <span class="muted">Click to {shows(hidden, l.id) ? "hide" : "show"} its reflection ticks</span>
+            </div>
+          {/if}
+        {/if}
+      {/if}
       {#if arm}
         <div class="armnote" role="status">Drag across the plot to {arm === "limits" ? "set the fitted range" : "exclude a region"}. Esc cancels.</div>
       {/if}
@@ -989,6 +1446,25 @@
           </button>
         </div>
       {/if}
+      {#if chosenPeak && peakSpot}
+        <div class="selbar peakbar" style:left="{peakBarLeft}px" style:top="{peakSpot.bottom}px"
+          bind:clientWidth={peakBarWidth} role="toolbar" aria-label="Peak line">
+          <span class="num">{formatPosition(chosenPeak.two_theta, null).value}</span><span class="unit">° 2θ</span>
+          <span class="segmented" role="group" aria-label="In the search">
+            <button class:on={chosenPeak.usable} aria-pressed={chosenPeak.usable} disabled={busy}
+              onclick={() => !chosenPeak!.usable && peakEdit({ kind: "use", index: chosenPeak!.index, on: true })}>Used</button>
+            <button class:on={!chosenPeak.usable} aria-pressed={!chosenPeak.usable} disabled={busy}
+              onclick={() => chosenPeak!.usable && peakEdit({ kind: "use", index: chosenPeak!.index, on: false })}>Not used</button>
+          </span>
+          <button class="ib" aria-label="Delete the line" title="Delete the line" disabled={busy}
+            onclick={() => removePeak(chosenPeak!.index)}>
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.7 8.5h5.6l.7-8.5" /></svg>
+          </button>
+          <button class="ib" aria-label="Close" title="Close" onclick={() => (selectedPeak = null)}>
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7" /></svg>
+          </button>
+        </div>
+      {/if}
       {#if note || protocolError}
         <div class="toast" role="status" class:bad={!note && !!protocolError}>{note || protocolError}</div>
       {/if}
@@ -1012,6 +1488,15 @@
 {/if}
 
 <style>
+  /* ‹ › before a series member's name, the prototype's place for them */
+  .gtitle > .sstep {
+    display: inline-flex;
+    gap: 2px;
+    margin: 0 8px 0 0;
+    color: var(--fg);
+    vertical-align: middle;
+  }
+
   .pattern {
     flex: 1 1 auto;
     min-height: 0;
@@ -1047,7 +1532,7 @@
 
   .host {
     position: absolute;
-    inset: 0 var(--gutter) 0 0;
+    inset: 0;
   }
 
   .plot.armed .host :global(.u-over) {
@@ -1135,23 +1620,70 @@
     transform: translate(-100%, -100%);
   }
 
-  .gutter {
+  .tip.over {
+    transform: translateY(-100%);
+  }
+
+  /* the legend lies over the plot and takes only the pointer its labels
+     cover, so the plot under the rest of it keeps every gesture */
+  .legend {
     position: absolute;
-    top: 0;
-    right: 0;
-    bottom: 0;
-    width: var(--gutter);
+    inset: 0;
+    pointer-events: none;
+  }
+
+  /* the key sits on the plot's own ground, a little see-through, so a curve
+     under it stays in sight; it keeps that ground under the pointer, as the
+     plotting libraries' legends do (task 5, ruled 2026-12-03; docs/practice.md
+     § A key drawn over the data, and hover) */
+  .key {
+    position: absolute;
+    border-radius: 4px;
+    background: color-mix(in srgb, var(--panel) 85%, transparent);
+  }
+
+  /* only a control takes the pointer: the key's padding and the Preview
+     label's hidden slot pass it to the plot under them */
+  .key > *,
+  .gut.row {
+    pointer-events: auto;
+  }
+
+  /* a phase label in the left margin, its right edge by the plot: a short
+     name sits against its row and a long one ends in an ellipsis. No
+     symbol, since the margin holds a few characters and the row beside it
+     is the phase's own ticks */
+  .gut.row {
+    position: absolute;
+    left: 0;
+    justify-content: flex-end;
+    max-width: none;
+    padding: 0 2px;
+    line-height: 1;
+  }
+
+  .gut.row .t {
+    min-width: 0;
+  }
+
+  /* one width whatever it lists, since the key hangs from its right edge: a
+     wider label arriving (a compared node, the Show choice) would otherwise
+     widen it and move every label in it */
+  .key {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    width: 112px;
+    padding: 2px 0;
   }
 
   /* a legend reads symbol first: symbols in one column, labels aligned after
      them (2026-11-08); the label is the switch (2026-11-07) */
   .gut {
-    position: absolute;
-    left: 4px;
     display: flex;
     align-items: center;
     gap: 6px;
-    max-width: calc(var(--gutter) - 4px);
+    max-width: 112px;
     height: 20px;
     padding: 0 4px;
     border: 0;
@@ -1192,9 +1724,19 @@
     cursor: default;
   }
 
-  /* the Show choice's slot while no preview is in hand: laid out, unseen */
-  .vg.reserved {
-    visibility: hidden;
+  /* the Show choice in the key: its word over the two views, stacked to
+     the key's width, the labels' left edge its own */
+  .key .vg {
+    margin: 4px 4px 2px;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+    color: var(--muted);
+    font-size: var(--text-sm);
+  }
+
+  .key .vg .segmented {
+    flex-direction: column;
   }
 
   /* the Preview label's slot while no preview is drawn: laid out, unseen */
@@ -1238,6 +1780,44 @@
   .selbar {
     top: 4px;
     transform: translateX(-50%);
+  }
+
+  /* a line's bar stands on its lens: `top` is the bar's foot */
+  .selbar.peakbar {
+    transform: translate(-50%, -100%);
+  }
+
+  .lensmark {
+    position: absolute;
+    z-index: 2;
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+    overflow: visible;
+  }
+
+  .lensmark path {
+    fill: var(--plot-peak);
+  }
+
+  /* where a click would add a line (rule 9) */
+  .lensmark.ghost path {
+    fill: none;
+    stroke: var(--plot-peak);
+    stroke-width: 1.2;
+    stroke-dasharray: 2 2;
+  }
+
+  /* the lens Option-click would remove (rule 9) */
+  .lensmark.danger path {
+    fill: var(--bad);
+  }
+
+  .host.onmark :global(.u-over) {
+    cursor: grab;
+  }
+
+  .host.dragging :global(.u-over) {
+    cursor: grabbing;
   }
 
   .chosen {

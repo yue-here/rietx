@@ -26,8 +26,8 @@
    *
    * Coordinates **are** typed as x/y/z, and the site answers (WP-1215).  `x` is
    * an affine tie onto `…dof.k`, so what goes over the wire is a displacement:
-   * `POST /api/structure/position` projects the typed position onto the site's
-   * own basis and refuses an unreachable one *naming the nearest it can reach*.
+   * the `positions` arm of `PATCH /api/params` (WP-2248) projects the typed
+   * position onto the site's own basis and refuses an unreachable one *naming the nearest it can reach*.
    * That is a change of shape, not of rule — WP-1014 made a violation
    * unrepresentable by offering the DOF boxes instead, which is the safe form
    * and not a readable one, and the refusal is now what carries the same fact.
@@ -36,6 +36,7 @@
    */
   import { ApiError, api } from "../api";
   import Help from "../Help.svelte";
+  import HeldMark from "../HeldMark.svelte";
   import {
     applyFields,
     atomRows,
@@ -72,7 +73,6 @@
     editState,
     formatEsd,
     formatValue,
-    heldGlyph,
     normalize,
     varyEdit,
     varyEditFor,
@@ -89,6 +89,7 @@
 
   let {
     project = null,
+    opens = 0,
     capabilities = null,
     head = null,
     busy = false,
@@ -101,6 +102,9 @@
     onmoved = () => {},
   }: {
     project?: any;
+    /** the shell's count of projects opened, which tells two projects apart
+     *  where `head` cannot (WP-2242) */
+    opens?: number;
     capabilities?: any;
     head?: string | null;
     busy?: boolean;
@@ -222,7 +226,7 @@
    *  Their own buffer rather than `edits`, because they are the one value in
    *  this panel that is neither a model field nor a parameter row: x is a tie,
    *  so it has no column of its own to set and no place in a whole-model PATCH
-   *  either — it goes to `POST /api/structure/position`, which solves it back
+   *  either — it goes to `PATCH /api/params` as a `positions` arm, solved back
    *  onto the DOFs (WP-1215). */
   let xyzEdits = $state(new Map<string, string>());
   /** which atoms have their U^ij patterns open, by base path.
@@ -334,13 +338,12 @@
    *  `projectKey`, not `project`: a `ui`-only PATCH (a theme, a pane width)
    *  replaces the project *object* without moving the head, and reading the
    *  object here made every such write reload three routes and refetch the 3D
-   *  geometry (WP-1029 q).  The *path* rather than a boolean, because the head
-   *  cannot tell two projects apart — node ids are sequential (`n0000`), so
-   *  two fresh projects share a head — and a switch must reload even when the
-   *  heads collide.  (Today `App.opened()` also forces `mode = "panes"`, so a
-   *  switch re-enters through `active` anyway; the key means this effect stays
-   *  correct the day that side effect changes.) */
-  const projectKey = $derived(project?.path ?? null);
+   *  geometry (WP-1029 q).  The shell's `opens` rather than a boolean, because
+   *  the head cannot tell two projects apart — node ids are sequential
+   *  (`n0000`), so two fresh projects share a head — and a switch must reload
+   *  even when the heads collide.  Not the path, which a reset example keeps
+   *  and a File-menu rename moves (WP-2242). */
+  const projectKey = $derived(project ? opens : null);
   $effect(() => {
     void head;
     if (projectKey !== null && active) load();
@@ -367,6 +370,9 @@
       const [s, i, p] = await Promise.all([api.structure(), api.instrument(),
                                            api.params()]);
       structure = s.structure;
+      // a phase removed since, or another project's index: the form reads
+      // `structure.phases[phase]` unguarded
+      if (phase >= (structure?.phases?.length ?? 0)) phase = 0;
       sites = s.sites ?? [];
       symmetry = s.symmetry ?? [];
       causes = s.causes ?? {};
@@ -450,6 +456,11 @@
     structure = null;
     instrument = null;
     rows = [];
+    // the chosen phase and the open ADP rows are this project's too: an index
+    // past the next project's last phase reads `structure.phases[phase]` as
+    // undefined (WP-2242)
+    phase = 0;
+    openAdp = new Set();
     symbolDraft = null;
     symPreview = null;
     symError = "";
@@ -488,29 +499,35 @@
       // patches below for the same reason their model is read fresh: a whole
       // model carries every `vary` on it, so a flag set after the read would be
       // reverted by the PATCH that follows.
-      if (Object.keys(values).length || Object.keys(vary).length) {
-        await api.patchParams({ values, vary });
+      // Positions ride in the same PATCH (WP-2248), after its values, and
+      // before the model patches for the reason the values are: a whole-model
+      // PATCH carries the x, y, z of the model it was built from, so a
+      // coordinate moved after that read would be reverted by it.  One
+      // request, so a site that cannot reach its position refuses the values
+      // with it.
+      const body: Record<string, unknown> = { values, vary };
+      if (posDelta.moves.length) {
+        body.positions = Object.fromEntries(posDelta.moves.map((m) => [m.atom, m.xyz]));
+      }
+      if (Object.keys(values).length || Object.keys(vary).length
+          || posDelta.moves.length) {
+        await api.patchParams(body);
         if (Object.keys(values).length) {
           say(`ref.set_values({${Object.entries(values)
             .map(([k, v]) => `"${k}": ${v}`).join(", ")}})`);
           moves.push(`${Object.keys(values).length} value(s)`);
         }
+        for (const move of posDelta.moves) {
+          say(`# ${move.atom} → (${move.xyz.join(", ")})`
+            + `  ref.set_values({…dof…})`);
+        }
+        if (posDelta.moves.length) {
+          moves.push(`${posDelta.moves.length} position(s)`);
+        }
         for (const [path, flag] of varyPending) {
           say(`ref.set_vary(${JSON.stringify(path)}, ${flag ? "True" : "False"})`);
         }
         if (varyPending.size) moves.push(`${varyPending.size} refine flag(s)`);
-      }
-      // Positions next, and before the model patches for the reason the params
-      // PATCH is: a whole-model PATCH carries the x, y, z of the model it was
-      // built from, so a coordinate moved after that read would be reverted by
-      // it.  One route call per atom, because the projection is per site.
-      for (const move of posDelta.moves) {
-        await api.position(move.atom, move.xyz);
-        say(`# ${move.atom} → (${move.xyz.join(", ")})`
-          + `  ref.set_values({…dof…})`);
-      }
-      if (posDelta.moves.length) {
-        moves.push(`${posDelta.moves.length} position(s)`);
       }
       if (strDelta?.fields.length) {
         const fresh = (await api.structure()).structure;
@@ -782,7 +799,7 @@
         onchange={(e) =>
           toggleVary(row, (e.currentTarget as HTMLInputElement).checked)} />
     {:else if row}
-      <span class="vary muted" data-vary={path} title={why(path)}>{heldGlyph(row)}</span>
+      <span class="vary muted" data-vary={path} title={why(path)}><HeldMark {row} /></span>
     {/if}
   {/snippet}
 
@@ -1133,7 +1150,7 @@
                            draws for every other flag in this row -->
                       <span class="vary muted" data-vary={glob}
                         title={why(row.dofs[0].path)}
-                        >{heldGlyph(row.dofs[0])}</span>
+                        ><HeldMark row={row.dofs[0]} /></span>
                     {/if}
                   {:else}
                     {@render varyBox(`${row.base}.x`)}

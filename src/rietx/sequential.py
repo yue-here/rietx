@@ -2,8 +2,8 @@
 
 An in-situ ramp, a parametric sweep, a tray of related specimens: N patterns
 refined one at a time, each warm-started from its predecessor's converged
-state.  **Not** one joint residual — that is :mod:`rietx.multi`, which stacks
-histograms that *share* structural parameters.  Here nothing is shared; the
+state.  **Not** one joint residual — that is :mod:`rietx.joint`, which stacks
+patterns that *share* structural parameters.  Here nothing is shared; the
 only thing that crosses a pattern boundary is the starting point.
 
 Two consequences shape this module.
@@ -42,9 +42,11 @@ replaces did, from a 5×-median-and-3σ threshold no measurement set).  The same
 holds for ``SeriesResult.direction_gaps`` under ``direction="both"``: every
 path's forward-backward gap in combined esds, largest first, with no 3σ
 verdict (the removed ``SEQUENTIAL_PATH_DEPENDENT``).
-``fit(..., verify_steps=k)`` re-measures the k largest by refitting each
-pair's two patterns cold and independently, and writes what the pair
-reproduces as ``SeriesStep.cold_ratio`` (WP-1305's check).
+``fit(..., verify_steps=k)`` re-measures the k pattern pairs with the
+largest steps by refitting each pair's two patterns cold and
+independently, and writes what the pair reproduces as
+``SeriesStep.cold_ratio`` on each of its rows (WP-1305's check; pairs,
+not rows, since issue #1590).
 
 Two more belong to the magnetic arm (WP-1329), and they are fences of exactly
 the same kind — a series through an ordering transition is a series whose
@@ -162,6 +164,7 @@ from typing import Any, Literal
 import numpy as np
 
 from . import runs
+from ._nearmiss import check_choice
 from .backend.api import backend_dtype_note
 from .crystallography.twins import (
     CoordinateSnapshot,
@@ -177,11 +180,13 @@ from .history.store import holds_a_log
 from .history.tree import RefinementTree
 from .optimize.cancel import RefinementCancelled
 from .optimize.least_squares import DEFAULT_SOLVER, NFEV_PER_ITERATION, SOLVERS
-from .params.vector import VAR_PREFIX, ParameterTable
+from .params.vector import VAR_PREFIX, ParameterTable, is_variable_path
 from .refine import (
     _VERSION,
     Refinement,
+    _check_declaration,
     _declared_wavelengths,
+    _empty_match_findings,
     _extract_reflections,
     _judge_magnetic_groups,
     _refined_state,
@@ -189,7 +194,8 @@ from .refine import (
     _utcnow,
 )
 from .report.schemas import THRESHOLDS_VERSION, MomentEvidence
-from .schemas.common import Diagnostic, Mode, Provenance
+from .schemas.common import Diagnostic, Mode, Provenance, check_mode
+from .schemas.declaration import Declaration, _not_a_declaration
 from .schemas.history import ReflectionState
 from .schemas.instrument import Instrument
 from .schemas.pattern import PatternData, require_two_theta
@@ -197,6 +203,7 @@ from .schemas.plan import CLOSING_WINDOW_TOL, PlanSpec
 from .schemas.results import RefinementResult
 from .schemas.sequential import (
     _NAMED_PATH,
+    DirectionCost,
     DirectionGap,
     SeriesCodeCount,
     SeriesEntry,
@@ -209,6 +216,7 @@ from .schemas.structure import (
     MOMENT_COMPONENTS,
     MOMENT_FLOOR_MU_B,
     Structure,
+    repeated_labels,
 )
 from .strategy.parameter_interval import attach_stationary_intervals
 from .strategy.refit import REFIT_MODES, _collapse, _unseeded
@@ -278,7 +286,9 @@ DIRECTIONS = ("forward", "backward", "both")
 #: refinements, and one that cannot be fitted is no reason to throw away the
 #: others, the same argument that makes a cancelled series *return*.
 #: ``"skip"`` records it the same way but fits the successor **cold**, for a
-#: caller who reads the failure as evidence against the warm state too.
+#: caller who reads the failure as evidence against the warm state too.  A
+#: path the caller held keeps the last accepted pattern's value there, as on
+#: any cold rung (WP-2081): a held value is the caller's, not the warm state's.
 #: ``"raise"`` ends the chain in the last rung's exception, with the partial
 #: results kept: ``SequentialRefinement.results_``/``.failures_`` and the
 #: exception's own ``series_results``/``series_failures``/``series_failed``.
@@ -573,8 +583,9 @@ def _refuse_duplicate_names(structure: Structure, where: str) -> None:
             f"{where}: the phase name(s) {twice} are used more than once. A series "
             f"follows each phase by its name, so give every phase its own name.")
     for ph in structure.phases:
-        labels = [a.label for a in ph.atoms]
-        twice = sorted({n for n in labels if labels.count(n) > 1})
+        # a phase refuses this at construction (WP-2140); a label changed in
+        # place since, or a stored structure read as it was, reaches here
+        twice = repeated_labels(a.label for a in ph.atoms)
         if twice:
             raise ValueError(
                 f"{where}: phase {ph.name!r} uses the atom label(s) {twice} more than "
@@ -851,6 +862,31 @@ def _reanchor_carried(ref: Refinement, displaced: Sequence[str],
         ref._write_back(table)
 
 
+def _carry_findings(structure: Structure, instrument: Instrument,
+                    carry: Sequence[str]) -> list[str]:
+    """What ``fit`` warns for each ``carry`` pattern matching no parameter (WP-2303).
+
+    Rule 4's empty match, as the glob verbs judge it: a misspelt ``carry``
+    glob carries nothing, and every parameter it meant restarts from the
+    initial models on every pattern.  Literals are judged too, since
+    ``carry`` never raised on an unknown one.  ``known`` is both numberings,
+    the declared one :func:`_carry_into` matches and the twin-merged one the
+    ``constrain`` hook runs in, so neither warns on a path the other carries.
+
+    A ``vars.`` pattern is left out, because a series declares a variable
+    in its hook, after this check, and :func:`~rietx.refine._check_declaration`
+    leaves the same patterns for the same reason.  A variable is carried
+    under its ``vars.`` name, so a pattern reaching one only through a
+    leading ``*`` (``*B_site``) is judged against the model and warns.
+    """
+    known = {e.path for model in (structure, merge_site_twins(structure))
+             for e in ParameterTable(model, instrument).entries}
+    return _empty_match_findings(
+        "carry moved", [g for g in carry if not is_variable_path(g)], known,
+        lists="Refinement(structure, instrument).parameters()", literals=True,
+        instrument=instrument)
+
+
 def _carry_variables(ref: Refinement, previous: dict[str, float],
                      carry: Sequence[str]) -> None:
     """Warm this pattern's named variables from the last accepted one.
@@ -902,6 +938,74 @@ def _carry_variables(ref: Refinement, previous: dict[str, float],
             values[path] = value
     if values:
         ref.set_values(values)
+
+
+def _keep_held_values(ref: Refinement, source: tuple[Structure, Instrument] | None,
+                      source_vars: dict[str, float],
+                      declared: tuple[Structure, Instrument],
+                      carry: Sequence[str]) -> None:
+    """Give each path held on a cold fit the value ``source`` gave it (WP-2081).
+
+    A hold fixes whatever value reaches the fit (``Refinement.hold``).  A warm
+    rung receives the last accepted pattern's values through
+    :func:`_carry_into`, but a cold rung and a ``verify_steps`` refit start
+    from the initial models, so a hold there fixed the *caller's* value: on
+    WP-2081's LaB6 ramp a zero shift held at 0.00797° read 0.0 on the
+    restarted pattern, its cell 546 ppm off, and the next pattern carried it.
+    Series rule 6 says a retry does not change what value a fixed parameter
+    has, so this writes ``source``'s value onto every path the ``constrain``
+    hook held, after the hook, the order :func:`_carry_variables` uses.
+
+    ``source`` is the last accepted pattern's fitted models on a cold rung and
+    the pattern's own on a verify refit, so the hold reads what it would have
+    read warm.  Limited by ``carry`` as the warm start is.  A value a hook set
+    for this pattern on purpose wins: a held path whose value no longer equals
+    ``declared``'s (the caller's models) was moved by ``prepare`` or by
+    ``constrain``, and is left alone.  A hook that writes the caller's own
+    value cannot be told from one that wrote nothing, so that value is
+    replaced as if no hook had run.  A named variable has no declared value
+    to compare, so a held one takes ``source_vars``' value, as a warm rung's
+    does.  A site DOF is a step from where its fit began and a tied or locked
+    path follows something else, so neither is written.
+    """
+    holds = getattr(ref, "_user_holds", None)
+    if not holds or (source is None and not source_vars):
+        return
+    table = ref._working_table()
+    anchored = table.anchored_dof_paths
+    by_path = {e.path: e for e in table.entries}
+    kept = _values_onto(source, ref.structure) if source is not None else {}
+    kept.update({f"{VAR_PREFIX}{name}": v for name, v in source_vars.items()})
+    caller = _values_onto(declared, ref.structure)
+    values: dict[str, float] = {}
+    for path in sorted(holds):
+        e = by_path.get(path)
+        if (e is None or path not in kept or path in anchored or e.locked
+                or e.tie is not None
+                or not any(fnmatch.fnmatchcase(path, g) for g in carry)):
+            continue
+        if not is_variable_path(path) and e.value != caller.get(path):
+            continue
+        if e.value != kept[path]:
+            values[path] = kept[path]
+    if values:
+        ref.set_values(values)
+
+
+def _held_values(ref: Refinement, moves: dict[str, str | None]) -> dict[str, float] | None:
+    """Every path ``ref``'s caller held, at its value, in the series numbering.
+
+    The writer of :attr:`SeriesEntry.held_values`.  ``None`` where nothing was
+    held.  A site DOF is left out, since its value is a step from where the fit
+    began (WP-1333).
+    """
+    holds = getattr(ref, "_user_holds", None)
+    if not holds:
+        return None
+    table = ref._working_table()
+    anchored = table.anchored_dof_paths
+    return {renumber_path(e.path, moves) or e.path: float(e.value)
+            for e in table.entries if e.path in holds and e.path not in anchored}
 
 
 def _value_of(result: RefinementResult, path: str) -> float | None:
@@ -1052,7 +1156,9 @@ class SequentialRefinement:
     ``carry`` is a list of dot-path globs (fnmatch, the ``set_vary``
     convention) naming which parameters cross the pattern boundary; the default
     ``["*"]`` carries everything, and anything excluded restarts from the
-    *initial* models on every pattern.
+    *initial* models on every pattern.  A pattern matching no parameter warns
+    before the first fit, except a ``vars.`` one, which the ``constrain`` hook
+    declares later (WP-2303).
 
     ``carry_hkl_intensities`` decides the same thing for the state a glob
     cannot name: a Le Bail or Pawley pattern's per-hkl intensities, which live
@@ -1084,16 +1190,10 @@ class SequentialRefinement:
                  carry: Sequence[str] = ("*",),
                  carry_hkl_intensities: bool = True,
                  history: bool | str | Path = False):
-        if backend != "numpy":
-            from .backend import resolve_backend
+        from .backend.api import check_backend
 
-            try:
-                resolve_backend(backend)  # fail fast with the install hint
-            except ValueError as exc:
-                raise NotImplementedError(str(exc)) from exc
-        if solver not in SOLVERS:
-            raise ValueError(f"unknown solver {solver!r}; "
-                             f"available: {', '.join(SOLVERS)}")
+        check_backend(backend)
+        check_choice("solver", solver, SOLVERS)
         self._backend = backend
         self._solver = solver
         # the caller's statement is judged once, here; each pattern's
@@ -1101,7 +1201,9 @@ class SequentialRefinement:
         _judge_magnetic_groups(structure)
         self.structure = structure.model_copy(deep=True)
         self.instrument = instrument.model_copy(deep=True)
-        self.carry = list(carry)
+        # a bare string is one pattern: split into characters, its ``*``
+        # carried everything whatever the caller narrowed it to
+        self.carry = [carry] if isinstance(carry, str) else list(carry)
         self.carry_hkl_intensities = bool(carry_hkl_intensities)
         self._history = history
         self.results_: list[RefinementResult] = []
@@ -1142,6 +1244,7 @@ class SequentialRefinement:
             reseed_factor: float | None = None,
             first_rung_factor: float | None = None,
             verify_steps: int = 0,
+            declare: Declaration | None = None,
             prepare: Callable[[int, PatternData, Structure, Instrument],
                               None] | None = None,
             constrain: Callable[[int, Refinement], None] | None = None,
@@ -1239,11 +1342,13 @@ class SequentialRefinement:
             than a bet, and under ``reseed=False``, where a bitten rung could
             only escalate against the switch or be kept truncated.
         verify_steps:
-            How many of ``SeriesResult.steps`` to re-measure, an ``int`` ≥ 0:
-            the ``verify_steps`` first rows, which are the largest in esds, each
-            have their two patterns refitted **cold and independently** — no
-            warm start, no neighbour — and what that pair reproduces is written
-            as the row's ``cold_ratio``: the cold step over the chain's,
+            How many pattern pairs of ``SeriesResult.steps`` to re-measure, an
+            ``int`` ≥ 0: the first ``verify_steps`` distinct pairs in its order,
+            which are the largest in esds, each have their two patterns refitted
+            **cold and independently** — no warm start, no neighbour — and what
+            that pair reproduces is written as each of its rows' ``cold_ratio``
+            (pairs, not rows, so a cubic cell's tied a, b and c spend one of k;
+            issue #1590): the cold step over the chain's,
             **signed**.  Near 1.0 the step is in the data; near 0 the chain
             made it; negative is a pair that moved the other way, which is
             neither.  The count is the caller's (WP-2003): nothing here decides
@@ -1254,8 +1359,8 @@ class SequentialRefinement:
             **Off by default because it is not cheap**, and the count exists so
             the cost is the caller's decision rather than a surprise: a cold fit
             is the full staged plan from the initial models, roughly triple a
-            warm one, and k steps pay up to 2k of them (once per pattern, since
-            two paths stepping between the same pair share a refit).  Measured
+            warm one, and k pairs pay up to 2k of them (once per pattern, so two
+            pairs sharing a pattern share its refit).  Measured
             on the 68-pattern thermal ramp, four steps over four patterns, the
             check adds ~5 %: WP-1305's handover has the ranges.
 
@@ -1264,6 +1369,28 @@ class SequentialRefinement:
             :class:`~rietx.refine.Refinement` runs writing to their own
             ``<label>.verify`` histories, and no fitted value, entry, ``rung``
             or median in the reported chain moves because of one.
+        declare:
+            A :class:`~rietx.schemas.declaration.Declaration` of each
+            parameter's kind, by glob (WP-2300, series rule 1).  A series
+            honours two kinds.  Every parameter is refined on each pattern
+            unless declared otherwise, so ``per_pattern`` changes nothing.
+            ``held`` holds its paths on every pattern at the value the models
+            passed in carry, through every rung, the cold one included::
+
+                instrument.zero_shift.value = 0.00797   # from a calibration
+                series.fit(patterns, declare=rx.Declaration(
+                    held=["instrument.zero_shift"]))
+
+            ``SeriesEntry.held_values`` records each held value on each
+            pattern.  ``shared`` and ``parametric`` raise before any fit,
+            naming :func:`rietx.refine_joint`, which takes the same object:
+            a series cannot refine one value across the patterns, and does
+            not stand in for one by holding a single pattern's (series
+            rule 2).  An unknown literal path raises, and a glob matching no
+            parameter warns.  A hold declared here is the ``constrain``
+            hook's ``ref.hold`` on every pattern, so the hook is for what the
+            declaration cannot say: ties, named variables, a hold from some
+            patterns on.
         prepare:
             ``(index, data, structure, instrument) -> None``, called on the
             warmed models just before each pattern's fit.  The hook exists for
@@ -1336,7 +1463,8 @@ class SequentialRefinement:
             records the pattern on ``SeriesResult.failures`` (and this
             instance's ``.failures_``) with ``SERIES_PATTERN_FAILED`` and
             warm-starts its successor from the last accepted pattern;
-            ``"skip"`` starts the successor cold; ``"raise"`` ends the chain in
+            ``"skip"`` starts the successor cold, each held path still at the
+            last accepted pattern's value; ``"raise"`` ends the chain in
             the exception, keeping what completed on ``.results_``/``.trees_``
             and on the exception.  A chain that fitted no pattern at all raises
             whichever is chosen.  The caller's own ``prepare``/``constrain``
@@ -1379,13 +1507,15 @@ class SequentialRefinement:
         for i, pat in enumerate(patterns):
             require_two_theta(pat, f"refine_sequential(), pattern {i} of "
                                    f"{len(patterns)}", instrument=self.instrument)
-        if refit not in REFIT_MODES:
-            raise ValueError(f"refit must be one of {REFIT_MODES}")
-        if direction not in DIRECTIONS:
-            raise ValueError(f"direction must be one of {DIRECTIONS}")
-        if on_error not in ON_ERROR_POLICIES:
-            raise ValueError(f"on_error must be one of {ON_ERROR_POLICIES}")
+        check_mode(mode)
+        check_choice("refit", refit, REFIT_MODES)
+        check_choice("direction", direction, DIRECTIONS)
+        check_choice("on_error", on_error, ON_ERROR_POLICIES)
         _check_verify_steps(verify_steps)
+        if declare is not None:
+            constrain = self._declared(declare, constrain)
+        for message in _carry_findings(self.structure, self.instrument, self.carry):
+            warnings.warn(f"refine_sequential: {message}", UserWarning, stacklevel=2)
         _check_factor("reseed_factor", reseed_factor,
                       "the caller's Rwp fence, a multiple of the accepted median",
                       "fence")
@@ -1400,7 +1530,9 @@ class SequentialRefinement:
         if x is not None and x_label == "index":
             x_label = "x"
         base_plan = resolve_plan(plan, mode)
-        if (mode == "pawley" and self.carry_hkl_intensities
+        pawley_any = mode == "pawley" or any(
+            ph.intensities == "pawley" for ph in self.structure.phases)
+        if (pawley_any and self.carry_hkl_intensities
                 and base_plan.closing_window_tol is None):
             # Ruled 2026-11-19 (WP-2222) on a drift along a carried chain:
             # on the ten-pattern ramp of tests/test_pawley.fap_series, Rwp
@@ -1412,8 +1544,12 @@ class SequentialRefinement:
             # unmodelled.  Cut the data at 72 deg and the carried chain
             # without the closing stage lands within 0.05 esd.  WP-2228's
             # fix replaces this rule.  A plan's None cannot be told from the
-            # default, so the way out is carry_hkl_intensities=False.
-            base_plan = replace(base_plan, closing_window_tol=CLOSING_WINDOW_TOL)
+            # default, so the way out is carry_hkl_intensities=False.  The
+            # same chain keeps the solver's 1e-9 stop rather than the shift
+            # test, for the same reason (WP-2317 R6): what one pattern leaves
+            # in its intensities, the next one inherits.
+            base_plan = replace(base_plan, closing_window_tol=CLOSING_WINDOW_TOL,
+                                shift_over_esd_tol=None)
         # A plan that fixes is refit stage by stage (WP-2208): one stage cannot
         # replay a fix a later stage undoes, so the collapse would free what
         # the plan left fixed.  The entry's ``rung`` reads "warm_staged".
@@ -1516,20 +1652,28 @@ class SequentialRefinement:
                                   report_thresholds_version=THRESHOLDS_VERSION))
         relative = _relative_paths(self.structure, self.instrument)
         angles = _angle_paths(self.structure, self.instrument)
+        dihedrals = _dihedral_paths(self.structure, self.instrument)
         # recorded, so a judgement across patterns made outside this run
         # (``SeriesResult.moved_paths``) skips and wraps what the fences do
         series.relative_paths = sorted(relative)
         series.angle_paths = sorted(angles)
+        series.dihedral_paths = sorted(dihedrals)
         # every step, largest first, and no threshold (WP-2003)
-        series.steps = _series_steps(series, relative, angles)
+        series.steps = _series_steps(series, relative, angles, dihedrals)
         # WP-1305 (c): the cold re-measurement, on the caller's k largest.  A
         # cancelled chain gets none — it starts new fits, and a chain that
         # stopped early is not the trajectory the steps were measured on.
         if verify_steps and series.steps and not cancelled:
             self._verify_steps(
-                series.steps[:verify_steps], patterns, names, mode, base_plan,
+                _rows_of_first_pairs(series.steps, verify_steps), patterns, names,
+                mode, base_plan,
                 two_theta_limits, prepare, constrain, stream=stream,
-                cancel=cancel)
+                cancel=cancel,
+                fitted={e.index: m for e, m in zip(entries, models)},
+                fitted_vars={e.index: {p[len(VAR_PREFIX):]: v
+                                       for p, v in (e.held_values or {}).items()
+                                       if is_variable_path(p)}
+                             for e in entries})
         # what the per-pattern diagnostics could not say: "42 of 68" (WP-1110),
         # every count and no threshold (WP-2003, C6)
         series.code_counts = _code_counts(series)
@@ -1582,13 +1726,14 @@ class SequentialRefinement:
                                 direction="backward", failures=back_failures,
                                 n_failed=len(back_failures),
                                 relative_paths=sorted(relative),
-                                angle_paths=sorted(angles))
+                                angle_paths=sorted(angles),
+                                dihedral_paths=sorted(dihedrals))
             diagnostics += [_series_pattern_failed_diagnostic(f, pass_name="backward")
                             for f in back_failures]
             back.diagnostics = _moment_diagnostics(back)
             # the reverse chain's own steps, measured as the reported chain's
             # are; never verified, as the reverse chain is itself the check
-            back.steps = _series_steps(back, relative, angles)
+            back.steps = _series_steps(back, relative, angles, dihedrals)
             back.code_counts = _code_counts(back)
             if cancel is not None and bool(cancel):
                 diagnostics.append(
@@ -1603,7 +1748,10 @@ class SequentialRefinement:
                     f"{in_flight}"))
             else:
                 series.direction_gaps, coverage = _direction_gaps(
-                    series, back, relative, angles)
+                    series, back, relative, angles, dihedrals)
+                # and each pattern's two costs, once per pattern beside the
+                # gaps (WP-1453, option 1)
+                series.direction_costs = _direction_costs(series, back)
                 diagnostics += coverage
                 # the onset in *each direction of the chain*, compared: the one
                 # reading a single pass cannot produce (WP-1329)
@@ -1699,6 +1847,14 @@ class SequentialRefinement:
         #: one, and ``carry``'s default ``["*"]`` would be a claim nothing kept
         #: (WP-1441).
         previous_vars: dict[str, float] = {}
+        #: the last accepted pattern's carry source (``previous``, moments
+        #: floored) and variables, where a cold rung's held paths read their
+        #: values, so they read what a warm rung would (WP-2081, rule 6).
+        #: Beside ``previous`` and unlike it never cleared by
+        #: ``on_error="skip"``, since a skip stops a warm start and leaves a
+        #: fixed value fixed
+        hold_source: tuple[Structure, Instrument] | None = None
+        hold_vars: dict[str, float] = {}
         previous_tag: tuple[str | None, str | None] = (None, None)
         accepted_rwp: list[float] = []
         # WP-1127's sample: the dearest stage of every first rung that was
@@ -1775,7 +1931,9 @@ class SequentialRefinement:
                         previous_vars=previous_vars if rung_warm else {},
                         stream=stream, cancel=cancel,
                         stamp={**stamp,
-                               **_rung_stamp(rung, escalation=bool(tried))})
+                               **_rung_stamp(rung, escalation=bool(tried))},
+                        hold_source=None if rung_warm else hold_source,
+                        hold_vars=None if rung_warm else hold_vars)
                 except RefinementCancelled:
                     cancelled = True
                     break
@@ -1801,7 +1959,7 @@ class SequentialRefinement:
                 rwp_of[rung] = result.statistics.rwp
                 rung_peak.append(_stage_peak(result))
                 iterations += spent
-                if _prefer(result, truncated, best, best_truncated):
+                if _prefer(result, truncated, best, best_truncated, data):
                     best, best_ref, best_rung = result, ref, rung
                     best_truncated = truncated
 
@@ -1882,7 +2040,9 @@ class SequentialRefinement:
             # every path now in the series numbering, so a pattern whose
             # ``prepare`` added or removed a phase or an atom joins each
             # trajectory by name (WP-1991)
-            _into_series_numbering(entry, self._numbering.moves(best_ref.structure))
+            moves = self._numbering.moves(best_ref.structure)
+            _into_series_numbering(entry, moves)
+            entry.held_values = _held_values(best_ref, moves)
             if len(tried) > 1:
                 entry.rwp_warm = rwp_of.get(tried[0])
                 # only the *cold* rung breaks the chain — a staged refit from
@@ -1937,6 +2097,7 @@ class SequentialRefinement:
                 previous_hkl = _extract_reflections(best_ref._model)
                 previous_vars = {name: prm.value
                                  for name, prm in best_ref._variables.items()}
+                hold_source, hold_vars = previous, dict(previous_vars)
                 previous_tag = (entry.tree_id, entry.node_id)
                 if entry.statistics is not None:
                     accepted_rwp.append(entry.statistics.rwp)
@@ -1986,8 +2147,15 @@ class SequentialRefinement:
                  prepare, constrain, index: int, history_suffix: str = "", *,
                  previous_vars: dict[str, float] | None = None,
                  stream: EventStream | None = None,
-                 stamp: dict | None = None, cancel=None):
-        """One pattern: warm the models from ``previous``, then run ``plan``."""
+                 stamp: dict | None = None, cancel=None,
+                 hold_source: tuple[Structure, Instrument] | None = None,
+                 hold_vars: dict[str, float] | None = None):
+        """One pattern: warm the models from ``previous``, then run ``plan``.
+
+        ``hold_source`` and ``hold_vars`` are where a cold fit's held paths
+        read their values (:func:`_keep_held_values`); ``None`` leaves each
+        hold at the value the models brought.
+        """
         structure = self.structure.model_copy(deep=True)
         instrument = self.instrument.model_copy(deep=True)
         displaced: list[str] = []
@@ -2034,7 +2202,9 @@ class SequentialRefinement:
         root_declared = _declared_wavelengths(self.instrument)
         if len(root_declared) == len(ref._declared_wavelengths):
             ref._declared_wavelengths = list(root_declared)
-        if previous_hkl and mode in ("lebail", "pawley") and self.carry_hkl_intensities:
+        # a Pawley phase beside Rietveld ones carries its intensities too
+        # (WP-2321); ``previous_hkl`` holds only structure-free phases
+        if previous_hkl and self.carry_hkl_intensities:
             # Le Bail/Pawley per-hkl intensities are path-dependent state that
             # lives *outside* θ, so `_carry_into` cannot reach them — and a flat
             # re-seed would throw away everything the previous pattern learned,
@@ -2053,6 +2223,9 @@ class SequentialRefinement:
             _constrain_in_declared_numbering(ref, self.structure, constrain, index)
             if previous is not None:
                 _reanchor_carried(ref, displaced, previous, previous_vars or {})
+            if hold_source is not None or hold_vars:
+                _keep_held_values(ref, hold_source, hold_vars or {},
+                                  (self.structure, self.instrument), self.carry)
         _carry_variables(ref, previous_vars or {}, self.carry)
         try:
             result = ref.fit(data, mode=mode, plan=plan,
@@ -2073,12 +2246,16 @@ class SequentialRefinement:
                       names, mode, base_plan, two_theta_limits,
                       prepare, constrain, *,
                       stream: EventStream | None = None,
-                      cancel=None) -> None:
+                      cancel=None,
+                      fitted: dict[int, tuple[Structure, Instrument]] | None = None,
+                      fitted_vars: dict[int, dict[str, float]] | None = None,
+                      ) -> None:
         """Refit each given step's two patterns cold, and record the ratio.
 
-        ``steps`` are the first ``verify_steps`` rows of
-        ``SeriesResult.steps`` (WP-2003; until then the pairs
-        ``SEQUENTIAL_DISCONTINUITY`` flagged), and each gets its
+        ``steps`` are every row of the first ``verify_steps`` pattern pairs
+        of ``SeriesResult.steps`` (:func:`_rows_of_first_pairs`; WP-2003, and
+        until then the pairs ``SEQUENTIAL_DISCONTINUITY`` flagged), and each
+        gets its
         :attr:`~rietx.schemas.sequential.SeriesStep.cold_ratio` written in
         place.  The measurement the ramp agent ran by hand: a step that
         survives two *independent* fits is in the specimen, and one that does
@@ -2091,8 +2268,11 @@ class SequentialRefinement:
         Each pattern is refitted **once** however many of the given steps
         touch it, and ``cold_ratio`` is left ``None`` when a cold fit raised or
         does not determine the path (a held phase, a stage that returned
-        nothing for it), or the chain's step is exactly 0: a ratio needs both
-        ends, and an absent one is not a zero.
+        nothing for it), or the chain's step is exactly 0 or under the noise
+        floor (``size_esd == 0.0``, which a pair's rows can carry beside its
+        large step): a ratio needs both ends, an absent one is not a zero, and
+        a rounding-level step divided into a cold one is a number about the
+        rounding.
 
         ``prepare`` and ``constrain`` are threaded through for the same reason
         the plan and the models are: a cold refit that dropped the caller's own
@@ -2104,6 +2284,13 @@ class SequentialRefinement:
         must be able to stop the check.  A cancel here leaves every row it had
         not reached at ``cold_ratio=None``, so a stopped check reports nothing
         about a step rather than a half-measured something.
+
+        ``fitted`` is each pattern's fitted models by series index: a path the
+        hook holds is held at the value the chain held it at on that pattern
+        (:func:`_keep_held_values`, WP-2081), since a refit holding the
+        caller's value instead would be a different model too.  ``fitted_vars``
+        is the same for a held named variable, by bare name, which the models
+        cannot carry.
         """
         cold: dict[int, RefinementResult | _PatternRaised] = {}
         result_structures: dict[int, Structure | None] = {}
@@ -2118,7 +2305,9 @@ class SequentialRefinement:
                         k, ".verify", stream=stream, cancel=cancel,
                         stamp={"series_index": k, "series_label": names[k],
                                "series_n": len(patterns),
-                               "series_pass": "verify"})
+                               "series_pass": "verify"},
+                        hold_source=(fitted or {}).get(k),
+                        hold_vars=(fitted_vars or {}).get(k))
                     # a stand-in fit (a test's) may hand back no ``Refinement``
                     result_structures[k] = getattr(_ref, "structure", None)
                 except _PatternRaised as exc:
@@ -2139,6 +2328,7 @@ class SequentialRefinement:
             return series_paths[k].get(path)
 
         angles = _angle_paths(self.structure, self.instrument)
+        dihedrals = _dihedral_paths(self.structure, self.instrument)
         for s in steps:
             if cancel is not None and bool(cancel):
                 return
@@ -2154,7 +2344,7 @@ class SequentialRefinement:
                 # A check the caller asked for is not worth the finished
                 # series it is checking (WP-1333): the step stays unmeasured.
                 continue
-            if va is None or vb is None or not s.step:
+            if va is None or vb is None or not s.step or s.size_esd == 0.0:
                 continue
             # signed, both sides: a cold pair stepping as far the *other* way
             # is not a reproduction, and two magnitudes divided would call it
@@ -2163,7 +2353,55 @@ class SequentialRefinement:
             if path in angles:
                 # measured as the chain's step was measured (#604)
                 cold_step = float(_angle_difference(cold_step))
+            elif path in dihedrals:
+                cold_step = float(_angle_difference(cold_step, 360.0))
             s.cold_ratio = cold_step / s.step
+
+    def _declared(self, declare: Declaration, constrain):
+        """The ``constrain`` hook that honours ``declare`` on every pattern (WP-2300).
+
+        Series rule 2: a series accepts the per-pattern and held kinds only,
+        so a shared or parametric declaration raises here, before any fit,
+        naming the joint call.  A series never stands in for a shared value by
+        holding one pattern's.  The globs are checked once against the
+        series' own models (:func:`~rietx.refine._check_declaration`).
+
+        ``per_pattern`` is what a series does to every parameter, so it adds
+        nothing to the hook.  ``held`` becomes a hold on each pattern's
+        :class:`~rietx.refine.Refinement`, declared after the caller's own
+        hook so a variable that hook adds can be held.  A hold is what
+        :func:`_keep_held_values` keeps on the cold rung and a
+        ``verify_steps`` refit, and what :attr:`SeriesEntry.held_values`
+        records, so the declaration inherits WP-2081's rule 6 behaviour.
+        """
+        if not isinstance(declare, Declaration):
+            raise _not_a_declaration(declare, "rx.Declaration(held=[...])")
+        for field, what in (("shared", "a value shared by every pattern"),
+                            ("parametric", "a value computed from an equation")):
+            if getattr(declare, field):
+                raise ValueError(
+                    f"refine_sequential cannot honour Declaration.{field}: a "
+                    "series fits each pattern alone, and "
+                    f"{what} needs one least-squares problem over all of them. "
+                    "Fit it with rietx.refine_joint, which takes the same "
+                    "Declaration")
+        # the numbering every pattern's hook runs in (``_constrain_in_declared_numbering``)
+        known = {e.path for e in ParameterTable(merge_site_twins(self.structure),
+                                                self.instrument).entries}
+        _check_declaration(declare, known, self.instrument, "refine_sequential",
+                           stacklevel=4)
+        # a glob the check warned about would warn again on every pattern
+        held = [g for g in declare.held
+                if is_variable_path(g) or any(fnmatch.fnmatchcase(p, g) for p in known)]
+        if not held:
+            return constrain
+
+        def declared(index: int, ref: Refinement) -> None:
+            if constrain is not None:
+                constrain(index, ref)
+            ref.hold(held)
+
+        return declared
 
     def _refuse_a_reused_history(self, names: Sequence[str]) -> None:
         """Refuse a history directory holding a log this run could write.
@@ -2269,6 +2507,9 @@ def _same_objective(a: RefinementResult, b: RefinementResult) -> bool:
         return False
     if a.mode == "pawley" or a.mode != b.mode or a.sigma != b.sigma:
         return False
+    # a Pawley phase beside Rietveld ones carries the block too (WP-2321)
+    if any(r.qpa is not None and r.qpa.structure_free_phases for r in (a, b)):
+        return False
     ra, rb = a.restraints, b.restraints
     if (ra is None) != (rb is None):
         return False
@@ -2276,7 +2517,27 @@ def _same_objective(a: RefinementResult, b: RefinementResult) -> bool:
         rb.n_restraints, rb.weight_scale)
 
 
-def _better(a: RefinementResult, b: RefinementResult) -> bool:
+def _data_chi2(result: RefinementResult, data: PatternData) -> float | None:
+    """The data rows' χ² of ``result`` under ``data``'s own σ, or ``None``.
+
+    ``data.sig()`` is the σ before compile widens it by a measured
+    background's counting statistics (WP-1309), so it is one array for every
+    rung of a pattern.  The result's channels are looked up in the pattern by
+    2θ, which compile copies exactly; ``None`` where they cannot be.
+    """
+    rt = np.asarray(result.two_theta, dtype=np.float64)
+    if not rt.size or len(result.y_obs) != rt.size or len(result.y_calc) != rt.size:
+        return None
+    tt = data.tt()
+    idx = np.searchsorted(tt, rt)
+    if idx.max() >= tt.size or not np.array_equal(tt[idx], rt):
+        return None
+    resid = (np.asarray(result.y_obs) - np.asarray(result.y_calc)) / data.sig()[idx]
+    return float(resid @ resid)
+
+
+def _better(a: RefinementResult, b: RefinementResult,
+            data: PatternData | None = None) -> bool:
     """Is ``a`` the fit to keep?  Not rejected first, then the full cost.
 
     *Rejected* is :func:`~rietx.schemas.sequential._rejected`, the test the
@@ -2290,7 +2551,11 @@ def _better(a: RefinementResult, b: RefinementResult) -> bool:
     is what the solver minimised, and Rwp sees the data rows alone, so of two
     minima of one objective the lower S is the better fit by that
     objective's definition.  Where the two did not minimise one objective
-    (:func:`_same_objective`) S compares nothing, and Rwp decides.  A
+    (:func:`_same_objective`) S compares nothing, and Rwp decides while the
+    two σ agree.  Where they differ, Rwp would compare two weightings, so the
+    data rows' χ² under the pattern's own σ decides (:func:`_data_chi2`;
+    settled by Claude 2026-11-21 under the root CLAUDE.md rule that a column
+    of Rwp across σ ranks nothing until one σ is chosen for all of it).  A
     ``max_iter`` attempt ties a ``converged`` one: the status can mean the
     closing stage's last iterations at a good answer.
     """
@@ -2298,11 +2563,16 @@ def _better(a: RefinementResult, b: RefinementResult) -> bool:
         return _rejected(b)
     if _same_objective(a, b):
         return a.stages[-1].cost_final < b.stages[-1].cost_final
+    if data is not None and a.sigma != b.sigma:
+        ca, cb = _data_chi2(a, data), _data_chi2(b, data)
+        if ca is not None and cb is not None:
+            return ca < cb
     return a.statistics.rwp < b.statistics.rwp
 
 
 def _prefer(result: RefinementResult, truncated: bool,
-            best: RefinementResult | None, best_truncated: bool) -> bool:
+            best: RefinementResult | None, best_truncated: bool,
+            data: PatternData | None = None) -> bool:
     """Is ``result`` the attempt to keep, given which of the two was cut short?
 
     :func:`_better` ranks a rejected fit below an accepted one and then goes on
@@ -2332,7 +2602,7 @@ def _prefer(result: RefinementResult, truncated: bool,
         return _rejected(best)
     if truncated != best_truncated:
         return best_truncated
-    return _better(result, best)
+    return _better(result, best, data)
 
 
 def _rwp_over_median(result: RefinementResult,
@@ -2622,6 +2892,22 @@ def _noise_floor(*values) -> float:
     return NOISE_FLOOR_REL * max(1.0, magnitude)
 
 
+def _rows_of_first_pairs(steps: list[SeriesStep], k: int) -> list[SeriesStep]:
+    """Every row of ``steps`` whose pattern pair is among its first ``k`` pairs.
+
+    ``verify_steps=k`` buys k different pairs of cold refits (issue #1590,
+    decided 2026-11-29).  ``steps`` keeps a row per path, so a cubic cell's
+    tied a, b and c step together as three rows of one pair; counting rows,
+    those three spent the whole of ``k=3`` on one pair of refits.  Every row of
+    a chosen pair is returned, so each tied row gets its ``cold_ratio``.
+    """
+    pairs: list[tuple[int, int]] = []
+    for step in steps:
+        if step.indices not in pairs and len(pairs) < k:
+            pairs.append(step.indices)
+    return [step for step in steps if step.indices in pairs]
+
+
 def _check_verify_steps(verify_steps: object) -> None:
     """Refuse a ``verify_steps`` that is not a count (WP-2003).
 
@@ -2697,20 +2983,34 @@ def _angle_paths(structure: Structure, instrument: Instrument) -> frozenset[str]
     return ParameterTable(structure, instrument).angle_dof_paths
 
 
-def _angle_difference(delta: np.ndarray) -> np.ndarray:
-    """A difference of two angles, in radians, moved by whole turns into (−π, π].
+def _dihedral_paths(structure: Structure, instrument: Instrument) -> frozenset[str]:
+    """The Z-matrix dihedrals (:attr:`ParameterTable.dihedral_paths`, WP-1814).
 
-    Issue #604: a moment along −a refined to φ = 3.13 in one pattern and
-    −3.14 in the next, and both fences read the 2π between the two numbers as
-    a jump in the specimen.  The direction moved by 0.01 rad.
+    The sibling of :func:`_angle_paths` in degrees: wrapped into (−180, 180]
+    at every commit, so a chain crossing ±180° steps by a turn in value while
+    the dihedral barely moves, and its differences are taken modulo 360°.
+    """
+    return ParameterTable(structure, instrument).dihedral_paths
+
+
+def _angle_difference(delta: np.ndarray, turn: float = 2.0 * np.pi) -> np.ndarray:
+    """A difference of two angles moved by whole turns into (−turn/2, turn/2].
+
+    In radians by default (a moment's angles); ``turn=360.0`` for degrees (a
+    Z-matrix dihedral, WP-1814).  Issue #604: a moment along −a refined to
+    φ = 3.13 in one pattern and −3.14 in the next, and both fences read the
+    2π between the two numbers as a jump in the specimen.  The direction
+    moved by 0.01 rad.
     """
     d = np.asarray(delta, dtype=np.float64)
-    return np.pi - np.mod(np.pi - d, 2.0 * np.pi)
+    half = turn / 2.0
+    return half - np.mod(half - d, turn)
 
 
 def _series_steps(series: SeriesResult,
                   relative: frozenset[str] = frozenset(),
-                  angles: frozenset[str] = frozenset()) -> list[SeriesStep]:
+                  angles: frozenset[str] = frozenset(),
+                  dihedrals: frozenset[str] = frozenset()) -> list[SeriesStep]:
     """Every refined path's step between consecutive patterns, largest first.
 
     The one writer of ``SeriesResult.steps`` (WP-2003), and the arithmetic of
@@ -2773,6 +3073,8 @@ def _series_steps(series: SeriesResult,
         signed = np.diff(value)
         if path in angles:
             signed = _angle_difference(signed)
+        elif path in dihedrals:
+            signed = _angle_difference(signed, 360.0)
         floor = _noise_floor(value[kept]) if kept.any() else 0.0
         # consecutive *entries* only: a pattern the path is absent from (a
         # held cell) is not in the trajectory at all, and the two points
@@ -3217,7 +3519,8 @@ def _with_onset_agreement(diagnostics: list[Diagnostic], forward: SeriesResult,
 def _direction_gaps(forward: SeriesResult,
                     backward: SeriesResult,
                     relative: frozenset[str] = frozenset(),
-                    angles: frozenset[str] = frozenset()
+                    angles: frozenset[str] = frozenset(),
+                    dihedrals: frozenset[str] = frozenset()
                     ) -> tuple[list[DirectionGap], list[Diagnostic]]:
     """Every path's gap between the forward and backward chains, largest first.
 
@@ -3255,7 +3558,7 @@ def _direction_gaps(forward: SeriesResult,
     neighbours, so a coordinate DOF's value has opposite signs in the two by
     construction (WP-1333).  The coordinate rows are compared instead.
     ``angles`` paths are compared modulo a turn (:func:`_angle_difference`,
-    #604).
+    #604), and ``dihedrals`` modulo 360° (WP-1814).
 
     The second return is ``SEQUENTIAL_PATH_CHECK_INCOMPLETE`` at ``info``
     (:func:`_path_check_coverage`): the patterns one chain has no entry for,
@@ -3298,7 +3601,9 @@ def _direction_gaps(forward: SeriesResult,
         vb, sb = vb_all[bj], sb_all[bj]
         comparable = np.isfinite(sf) & np.isfinite(sb)
         combined = np.sqrt(np.nan_to_num(sf) ** 2 + np.nan_to_num(sb) ** 2)
-        signed = _angle_difference(vf - vb) if path in angles else vf - vb
+        signed = (_angle_difference(vf - vb) if path in angles
+                  else _angle_difference(vf - vb, 360.0) if path in dihedrals
+                  else vf - vb)
         floor = _noise_floor(vf, vb)
         if measured and not np.any(comparable & (combined > 0.0)) \
                 and np.any(np.abs(signed) > floor):
@@ -3323,6 +3628,76 @@ def _direction_gaps(forward: SeriesResult,
     out.sort(key=lambda g: (g.gap_esd is None,
                             0.0 if g.gap_esd is None else -abs(g.gap_esd)))
     return out, _path_check_coverage(missing, len(known), unjudged)
+
+
+def _entry_cost(entry: SeriesEntry) -> tuple[float | None, int | None, int | None]:
+    """``entry``'s S_y = Σ w·Δ², its ``n_points`` and its free-parameter count.
+
+    S_y is read back from the entry's ``Statistics`` as
+    ``chi2 · max(n_points − n_free_parameters, 1)``, the inverse of
+    :func:`~rietx.optimize.statistics.compute_statistics`; ``(None, None,
+    None)`` where the entry carries no ``statistics``.  A non-finite χ² (a
+    diverged attempt can carry one) is no cost, so it reads ``None`` too: a
+    NaN gap compares false both ways and would name a chain at random.
+    """
+    st = entry.statistics
+    if st is None:
+        return None, None, None
+    dof = max(st.n_points - st.n_free_parameters, 1)
+    cost = float(st.chi2) * dof
+    return (cost if math.isfinite(cost) else None), st.n_points, st.n_free_parameters
+
+
+def _direction_costs(forward: SeriesResult,
+                     backward: SeriesResult) -> list[DirectionCost]:
+    """Each pattern's least-squares cost in both chains, largest gap first.
+
+    The one writer of ``SeriesResult.direction_costs`` (WP-1453, option 1,
+    ruled by the maintainer 2026-11-21: "once per pattern beside the
+    ``direction_gaps`` rows ... a projection of the costs
+    ``series.backward`` already carries, saying which pass is lower and by
+    how much").  One row per pattern both chains have an entry for, paired
+    by label as :func:`_direction_gaps` pairs them, never by position: a
+    chain that failed a pattern is one entry shorter from there on.
+
+    The cost is :func:`_entry_cost`'s S_y.  ``gap`` is forward minus
+    backward, so negative is a forward fit with the lower cost, and
+    ``gap_over_lower`` is it over the lower cost.  Both are ``None`` where
+    either cost is, and where the two fits counted different ``n_points``:
+    two sums over different channels are not one quantity.  ``lower`` says
+    the sign in words and picks nothing; nothing here thresholds the gap,
+    since the noise a gap is read against depends on the pattern, and the
+    two free-parameter counts ride beside it because a lower cost at a
+    different count is not a better fit (WP-1453 § Context).  Sorted by
+    ``|gap_over_lower|``, largest first, ``None`` after every number, ties
+    in series order.
+    """
+    first_in_b: dict[str, SeriesEntry] = {}
+    for e in backward.entries:
+        first_in_b.setdefault(e.label, e)
+    out: list[DirectionCost] = []
+    for fe in forward.entries:
+        be = first_in_b.get(fe.label)
+        if be is None:
+            continue
+        cf, nf, pf = _entry_cost(fe)
+        cb, nb, pb = _entry_cost(be)
+        gap = rel = lower = None
+        if cf is not None and cb is not None and nf == nb:
+            gap = cf - cb
+            lower = ("equal" if gap == 0.0 else
+                     "forward" if gap < 0.0 else "backward")
+            low = min(cf, cb)
+            rel = gap / low if low > 0.0 else None
+        out.append(DirectionCost(
+            label=fe.label, index=fe.index, forward=cf, backward=cb, gap=gap,
+            gap_over_lower=rel, lower=lower, forward_n_free=pf,
+            backward_n_free=pb, forward_rung=fe.rung, backward_rung=be.rung))
+    # stable, so equal sizes keep series order
+    out.sort(key=lambda c: (c.gap_over_lower is None,
+                            0.0 if c.gap_over_lower is None
+                            else -abs(c.gap_over_lower)))
+    return out
 
 
 def refine_sequential(patterns: Sequence[PatternData], structure: Structure,

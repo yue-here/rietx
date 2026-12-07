@@ -6,7 +6,7 @@ general-purpose package. The block 20xx is claimed for it. [`../ROADMAP.md`](../
 § generality carries the short prose, and the WP index lists the rows.
 
 Narrative about the WPs below goes to the record of the release in flight,
-[v1.13](v1.13.md) today, as for every other WP (protocol rule 5).
+[v1.14](v1.14.md) today, as for every other WP (protocol rule 5).
 
 ## Scope
 
@@ -96,9 +96,11 @@ inherits `rcond`'s tier, the 2 is tiered on its own evidence).
      action leaves the number no further from it. For a flag it is a known truth
      (an injected misfit, a weighed impurity), and the flag fires where the fault is and
      stays silent where it is not; and
-   - the judgement ground, answered by the implementing agent and approved in a batch
-     (by Claude where the answer is clear, with a blind check; otherwise by the
-     maintainer; ruled 2026-11-22): **shown this statistic, would every competent refiner take
+   - the judgement ground, answered by the implementing agent and approved by the
+     maintainer in a batch on a code, action or default row. On a constant or a
+     suggestion the `generality-review` judge's agreement is the approval, the row says
+     so (`approved_by="checked"`), and a disagreement goes to the maintainer (ruled
+     2026-11-22, WP-2238: none of his reversals was a constant's value): **shown this statistic, would every competent refiner take
      this action?** This is DESIGN.md § Rules, 1's unanimity gate. An action is kept only
      where the answer is yes. Where two careful people could respond differently to the
      same number, the action moves to Rule 1's second or third kind. Where the
@@ -163,6 +165,58 @@ inherits `rcond`'s tier, the 2 is tiered on its own evidence).
    either side cannot show such a constant holds. The row stays at tier 3 and names a
    synthetic case that does reach it. A paper that tests a formula does not test the
    numbers inside it, so a printed value is the row's source and does not move it to tier 2.
+
+   **A search heuristic closes on a benchmark** (ruled 2026-11-29, WP-2238). A refinement
+   converges on one answer, so a heuristic inside it can move a reported number and leave
+   no trace. A search explores: indexing, structure solution, a multi-start. It returns
+   candidates, and each is checked afterwards, since a cell must index the peaks and a
+   structure must refine. The clause sorts a constant by one test, wherever it lives: could
+   it lose the true answer while the search reads complete? Where it cannot, the constant
+   is a search heuristic. It decides only where a search looks, in what order, and when the
+   search or one unit of it stops or refuses: a time or evaluation budget on the search, a
+   cap on the candidates held or enumerated that ends the search at that size, a move
+   schedule, a visiting order in a search that does not stop at its first acceptable
+   candidate. Such a constant row is kept at tier 3 on three conditions.
+   They replace the mechanical ground.
+   1. Each firing is reported with a count: the units or regions cut, or the size the cap
+      met (a harvest count in the search's stats, a refusal that states the exact count). A
+      bare flag does not meet it. A schedule or a run count of a randomised search never
+      fires, so for one the result reports how many of its runs reached the best answer.
+   2. A benchmark with known answers measures it, and each answer found is checked against
+      the known one. For a budget or a schedule it measures how often the known answer is
+      found, and at what cost. The cost counts the failed runs, in evaluations or on a named
+      machine. A randomised search states its seeds per case and reports k of n. For a cap
+      that ends a unit or refuses, it measures how often the cap fires and what it saves. A
+      cap the benchmark never reaches names a synthetic case that does, as the
+      solver-constant clause asks. The row says whether the benchmark chose the value. If
+      it did, the row reports cases held out of that choice, or says none exist. The row
+      names the benchmark, its families and the numbers. Fewer than three families is
+      stated, as for a rare feature.
+   3. The row names the override that lifts it, or says why none is cheap.
+
+   The judge answers the judgement ground for the stop on the constant's own row, and its
+   `holds` is the approval. That holds also where the constant sets the threshold of the
+   search's stop or of the warning that reports it. The row's `grounds` opens with "Search
+   heuristic", which `tests/test_audit_table.py` reads on a default row. A new code or action row that reports or takes the stop still goes to the
+   maintainer. The held-out cases measure a benchmark's overfit, and condition 1 tells a
+   user when a constant cost them a search. Practice behind each condition:
+   [practice.md](../practice.md) § The tuned constants of a search.
+
+   The test excludes the following, and each faces the full rule. A constant that discards
+   a candidate on its score or fit (an acceptance tolerance, a race that drops the weaker
+   half) can lose the true answer while the search reads complete. So can a visiting order
+   in a search that stops at its first acceptable candidate, one that keeps
+   the best N (a shortlist length, a pool cut before ranking), and one that merges two
+   candidates into one (a dedup tolerance). A constant that sets how much evidence a discard
+   or a ranking sees (a race round's length) is judged with that discard. A stop criterion
+   or tolerance of a least-squares fit is refinement, even inside a search module, and
+   stays under the solver-constant clause above. A constant that ranks candidates or names
+   a winner decides the answer, under Rule 1's ranking clause. A cap on what a report lists
+   stays under tier 1's clause. In indexing and structure solution (`rietx.indexing`,
+   `rietx.solve`, `rietx.crystallography.site_classes`) the judge's `holds` also approves
+   a default argument of a public call that is a search heuristic, and a change to a
+   search heuristic's value (ruled 2026-11-29). Elsewhere both stay with the maintainer
+   (CONTRIBUTING.md § A heuristic needs its tier).
 
    **A caller pays in tokens and a fit in seconds**, so the default is the one that
    reaches a right answer in the fewest calls (DESIGN.md § Rules, 1). Where a rerun is
@@ -390,7 +444,8 @@ sharpens its own row here.
   2017 measures the single-fit thresholds' three families, 2018 the clash table).
   Every hold, carry, refit, fence and always-on correction that survives names its
   evidence (the families, or for tier 2 the citation or program), the record field that
-  says it fired, and its dated approval; every other one is
+  says it fired, and the maintainer's dated approval (a tier-3 constant or suggestion
+  carries the judge's, § The rule); every other one is
   demoted to a ranking or a number by its kind, or made opt-in. No default path calls a
   pick verb (§ A pick on top of a ranking).
 - **A new heuristic cannot land unaudited** (2001, 2014). A diff that adds a diagnostic code, a
@@ -794,12 +849,24 @@ reverse it knowing what it would be giving up.
   histograms' own. `SharingMap.is_shared`'s default is not settled here. Its tier needs a
   survey of what each program shares across histograms by default, and
   `docs/practice.md` has none.
-- **Awaiting the maintainer from the same pass, 2026-11-21.** Nothing below is recorded
-  as approved. (1) `SeriesEntry.rungs_tried` and `SeriesEntry.rungs_raised` at tier 3,
-  their approval dated to the maintainer's acceptance of series Rule 6 on 2026-11-16
-  ("each act is recorded"). (2) Whether the maintainer's merge of PR #1310 on 2026-11-04
-  closes the review of its series-panel sentences and of the joint fit's ten moved test
-  records. (3) The agent run that § The rule asks of a contested demotion, a spend.
+- **Three items from the same pass, answered 2026-11-22.** They waited on the maintainer
+  from 2026-11-21.
+
+  Answered 2026-11-22 under the maintainer's routing rules of that day (WP-2238): each item was
+  settled by Claude and checked by a fresh agent that did not see the pick, or brought to the
+  maintainer, who answered "All as recommended".
+
+  (1) `SeriesEntry.rungs_tried` and `SeriesEntry.rungs_raised` at tier 3, their approval
+  dated to the maintainer's acceptance of series Rule 6 on 2026-11-16 ("each act is
+  recorded"). **Ruled by Yue 2026-11-22:** tier 3 approved, dated 2026-11-22 (his own date, not one read from his
+  Rule 6 acceptance). (2) Whether the maintainer's merge of PR #1310 on 2026-11-04 closes
+  the review of its series-panel sentences and of the joint fit's ten moved test records.
+  **Settled by Claude 2026-11-22, checked blind:** closed: the merge of PR #1310 closes its review, and its printed sentences join the
+  once-per-release read of printed output (`docs/RELEASING.md` step 2). (3) The agent run
+  that § The rule asks of a contested demotion, a spend. **Ruled by Yue 2026-11-22:** deferred. The contested
+  demotions (`HIGH_CORRELATION` and this one) wait for one agent run on
+  `tests/eval_report_agent` after WP-2008 rewrites skill rule 7, so one spend measures both.
+  It flips if the warning is found causing harm in fits today.
 
 ## The two reviews at the open
 

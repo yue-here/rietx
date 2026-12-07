@@ -123,12 +123,12 @@ def _candidate() -> CellCandidate:
 
 
 def _screen(data, *, hump=None, free_hump=True):
-    """The documented protocol: a seeded background, a ``profile_only`` Le Bail
-    of the lattice group (with the declared hump freed in a last stage), then the
-    screen on the fitted instrument and the refined cell."""
+    """The documented protocol: a seeded background, a ``pawley_default`` Pawley
+    fit of the lattice group (with the declared hump freed in a last stage), then
+    the screen on the fitted instrument and the refined cell."""
     ins = Instrument.debye_scherrer(wavelength=LAM)
     ins.background = auto_background(data, two_theta_limits=RANGE, seed=True).background
-    plan = "profile_only"
+    plan = "pawley_default"
     if hump is not None:
         position, height, fwhm = hump
         ins.extra_components = [HumpComponent(
@@ -136,14 +136,14 @@ def _screen(data, *, hump=None, free_hump=True):
             height=Parameter(value=height, min=0.0, unit="counts"),
             fwhm=Parameter(value=fwhm, min=HUMP_FWHM_MIN, unit="deg"))]
         if free_hump:
-            plan = copy.deepcopy(resolve_plan("profile_only", "lebail"))
+            plan = copy.deepcopy(resolve_plan("pawley_default", "pawley"))
             plan.stages.append(Stage("extra_components",
                                      ["instrument.extra_components.*"]))
-    peaks = pick_peaks(data, ins, two_theta_range=RANGE)
+    peaks = pick_peaks(data, ins, two_theta_limits=RANGE)
     ins, _seeded = seed_widths(ins, peaks)
     cand = _candidate()
     pre = Refinement(structure_from_candidate(cand), ins, history=False)
-    pre.fit(data, mode="lebail", plan=plan, two_theta_limits=RANGE,
+    pre.fit(data, mode="pawley", plan=plan, two_theta_limits=RANGE,
             telemetry=False)
     cell = tuple(float(v)
                  for v in pre.fitted_structure.phases[0].cell.lengths_angles())

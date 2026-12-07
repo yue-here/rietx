@@ -61,6 +61,15 @@ can reach the caller's callback and skip the recorder.
 
 ### Inherited
 
+- **2026-12-02, from the issue triage (#1626): two cases PR #1623 leaves, each stated in
+  its docs.** A joint fit refuses `preview=True` (one `{two_theta, y_calc}` pair per
+  histogram would serve it), and a moment's Cartesian components are not in `values`,
+  being locked entries refreshed only at commit. Neither is needed by #892, the report
+  that started this WP. PR #1623's copy of this file names #1626, and its status line says
+  the WP closes with the maintainer's handover after the merge. That handover folds or
+  files these two cases before ✅. Checked against the tree at `e63ea4931`: no `preview`
+  in `history/events.py` yet.
+
 - **2026-11-21, issue triage (#1652 item 2): the "36 of 4200 channels at up
   to 8e-6" bullet above is stale.** At `c1033a0e8`, after a default fit on
   the fluorapatite tutorial, `predict()` equals `result.y_calc` bit for bit,
@@ -72,6 +81,15 @@ can reach the caller's callback and skip the recorder.
   the event's values compiles at the window the stage ran at, with the recipe
   in `predict`'s docstring (`compile_model(..., window_area_tol=...)`). A bar
   of 8e-6 against `predict(grid)` cannot pass today.
+  **Superseded in part, 2026-11-22 (WP-2235, Yue's ruling A).** On a fitted
+  `Refinement`, `predict(grid)` now compiles at the last fit's peak cut and
+  slack, so `predict(result.two_theta)` equals `result.y_calc` bit for bit
+  (0 of 5751 channels differ on the fluorapatite tutorial). The recipe is no
+  longer needed on the fitted object itself. A twin that has not been
+  fitted, such as a `_trial`, still compiles at 1e-3. What remains between
+  an `eval` event's curve and `predict` at its values is that the event's
+  windows were sized at the stage's start values: the class the stale
+  bullet's 36-of-4200 figure measured, not re-measured since.
 
 ## Non-goals
 

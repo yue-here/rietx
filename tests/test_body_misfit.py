@@ -8,7 +8,9 @@ package's own model-comparison functions, pinned rather than re-derived.
 The released arm with riding hydrogens (WP-1989, #1008) is checked on acridine
 form IX's deposited structure over a synthetic pattern: its parameter count,
 each rider's parent vector, and the check fitting the public builder's arm.
-Whether the stretched body then fires is WP-1989's second part.
+Then the verdict (WP-1989 part 2): the body with C2–C3 stretched fires and
+names that bond, the same stretch does not fire with every member freed, and
+the deposited body does not fire.
 """
 
 from __future__ import annotations
@@ -22,15 +24,16 @@ from scipy.stats import f as f_dist
 import tests.test_rigid_body as trb
 from rietx import Refinement
 from rietx.optimize.statistics import _chi2_absolute
-from rietx.report.body_misfit import _element, rigid_body_misfit
+from rietx.report.body_misfit import MISFIT_ALPHA, MISFIT_BIC, _element, rigid_body_misfit
 from rietx.report.layer2 import _hamilton_f, delta_bic, hamilton_justified
 from rietx.strategy.staged import RefinementPlan, Stage
 
 pytestmark = pytest.mark.xdist_group("body-misfit")
 
 
-def _fitted(stretch: float):
-    """The truth pattern, fitted with a body whose C–Br is ``stretch`` Å long."""
+def _fitted(stretch: float, **plan_kw):
+    """The truth pattern, fitted with a body whose C–Br is ``stretch`` Å long;
+    ``plan_kw`` are the fit's plan settings, which the check's arms inherit."""
     pattern = trb.synthesize(trb.body_structure(trb.Q_TRUE))
     orig = trb.c6br
 
@@ -47,7 +50,7 @@ def _fitted(stretch: float):
         trb.c6br = orig
     ref = Refinement(start, trb.INS, history=False)
     ref.fit(pattern, plan=RefinementPlan(stages=[
-        Stage("body", trb.BODY_GLOBS, max_iter=200)]))
+        Stage("body", trb.BODY_GLOBS, max_iter=200)], **plan_kw))
     return ref, pattern
 
 
@@ -106,8 +109,10 @@ def test_the_right_body_does_not_fire(right):
 
 def test_a_silence_from_a_short_refit_is_not_judged():
     """One iteration per arm: a released arm stopped on its budget has not
-    shown the body fits, so the row reads ``None`` and says why (WP-2220)."""
-    ref, pattern = _fitted(0.0)
+    shown the body fits, so the row reads ``None`` and says why (WP-2220).
+    The fit keeps the solver's 1e-9 stop, which its arms inherit: from the
+    truth the shift test (WP-2317 R6) would call one iteration converged."""
+    ref, pattern = _fitted(0.0, shift_over_esd_tol=None)
     out = ref.check_rigid_bodies(pattern, max_iter=1)
     (row,) = out.rows
     # a silence stays open only where the released arm stopped short
@@ -261,7 +266,9 @@ def acridine():
 
 def _by_hand(ref, pattern, arm, stem, globs=RIDING_GLOBS):
     """The arm fitted through the public verbs only, as the manual spells it;
-    its obs/calc/diff goes to ``tests/output/{stem}.png``."""
+    its obs/calc/diff goes to ``tests/output/{stem}.png``.  It carries none of
+    ``ref``'s own ties, holds, 2θ limits or plan settings, so it matches the
+    check's arm only where those are defaults or not refined."""
     hand = Refinement(arm.structure, ref.instrument, history=False)
     for path, source in arm.ties.items():
         hand.tie(path, source)
@@ -356,6 +363,88 @@ def test_the_builder_refuses_what_it_cannot_build(acridine):
         ref.released_arm("acridine", freed=["C1", "Q7"])
 
 
+# ------------------------------------- the verdict with riding H (WP-1989 part 2)
+#: How far C3 moves along C2→C3 on the synthetic pattern.  #1008 stretched
+#: 0.3 Å, but on this cleaner pattern 0.3 Å also fires with every member freed
+#: (ΔBIC +25 at the fixture's seed, +9 at seed 7), so only a smaller stretch
+#: tells the riding arm from the 63-parameter one.  At 0.2 Å the riding arm gave
+#: ΔBIC +77 to +95 and the all-freed arm −79 to −100 over seeds 1989, 7, 11
+#: and 23.  #1008's own 0.3 Å on the deposited pattern is asserted in
+#: ``tests/test_acceptance_acridine_ix.py``.
+ACRIDINE_STRETCH = 0.2
+
+
+def _stretch_c2c3(body, stretch: float):
+    """``body`` with C3 moved ``stretch`` Å along C2→C3 in its template and H3
+    moved with it, so the C3–H3 vector is kept: #1008's positive arm."""
+    tpl = np.array(body.template, dtype=float)
+    i2, i3, ih3 = (body.atoms.index(lab) for lab in ("C2", "C3", "H3"))
+    u = (tpl[i3] - tpl[i2]) / np.linalg.norm(tpl[i3] - tpl[i2])
+    tpl[[i3, ih3]] += stretch * u
+    return body.model_copy(update={"template": [tuple(map(float, t)) for t in tpl]})
+
+
+@pytest.fixture(scope="module")
+def acridine_stretched(acridine):
+    """The deposited structure's synthetic pattern, fitted with a body whose
+    C2–C3 is ``ACRIDINE_STRETCH`` Å too long."""
+    from rietx.crystallography.bodies import place_body_atoms
+
+    _, pattern, _, _ = acridine
+    ph = _acridine().phases[0]
+    ph = place_body_atoms(ph.model_copy(update={
+        "rigid_bodies": [_stretch_c2c3(ph.rigid_bodies[0], ACRIDINE_STRETCH)]}))
+    ref = Refinement(trb.Structure(phases=[ph]), trb.INS, history=False)
+    ref.fit(pattern, plan=RefinementPlan(stages=[Stage("body", trb.BODY_GLOBS, max_iter=200)]))
+    out = ref.check_rigid_bodies(pattern, free=RIDING_GLOBS,
+                                 on_arm=_png([], "body_misfit_acridine_stretched"))
+    return ref, pattern, out
+
+
+def test_a_stretched_body_with_riding_h_fires_and_names_its_bond(acridine_stretched):
+    """#1008's verdict: with each H riding, the stretched body fires on both
+    tests and its stretched bond is named first."""
+    _, _, out = acridine_stretched
+    (row,) = out.rows
+    assert row.n_added == 36
+    assert row.fires
+    assert row.p_value < MISFIT_ALPHA and row.delta_bic > MISFIT_BIC
+    label, template, released, dev = row.deviations[0]
+    assert label == "C2–C3"
+    assert template == pytest.approx(1.4045 + ACRIDINE_STRETCH, abs=1e-4)
+    # the data pull it most of the way back to the deposited 1.405 Å
+    assert released < template - ACRIDINE_STRETCH / 2 and dev < -5.0
+    (diag,) = out.diagnostics
+    assert diag.code == "RIGID_BODY_MISFIT" and diag.level == "warning"
+    assert "C2–C3" in diag.message and diag.value == pytest.approx(row.delta_bic)
+
+
+def test_the_stretch_does_not_fire_with_every_member_freed(acridine_stretched):
+    """The control for the test above: the arm 1.11.0 fitted, with the H freed
+    too, charges 63 parameters and falls short of the threshold on the same
+    fits, so the verdict is the riding arm's."""
+    ref, pattern, out = acridine_stretched
+    (row,) = out.rows
+    arm = ref.released_arm("acridine", freed=ACRIDINE_HEAVY + ACRIDINE_H)
+    _, res = _by_hand(ref, pattern, arm, "body_misfit_acridine_stretched_all_freed")
+    # a stalled control would pass the threshold below for the wrong reason
+    assert res.status == "converged"
+    assert _chi2_absolute(res.statistics) < row.chi2_body
+    added = res.statistics.n_free_parameters - row.n_free_body
+    assert added == 63
+    assert delta_bic(row.chi2_body, _chi2_absolute(res.statistics), row.n_points, added,
+                     n_effective=row.n_effective) < MISFIT_BIC
+
+
+def test_the_deposited_body_with_riding_h_does_not_fire(acridine):
+    """The negative arm: the body the pattern was made from stays silent."""
+    _, _, out, _ = acridine
+    (row,) = out.rows
+    assert row.n_added == 36
+    assert not row.fires and out.diagnostics == []
+    assert row.p_value > MISFIT_ALPHA and row.delta_bic < 0.0
+
+
 # ---------------------------- a rider and its parent on different sites (review)
 def _mirror_phase(parent_y: float, rider_y: float):
     """P 1 m 1 (the mirror at y = 0): a C and an H that may sit on it or off."""
@@ -384,3 +473,93 @@ def test_a_rider_that_cannot_follow_its_parent_names_a_call_that_can_act():
     with pytest.raises(ValueError, match="released_arm") as e:
         _rider_ties(_mirror_phase(0.1, 0.0), 0, 1, 0)
     assert "check_rigid_bodies takes no freed=" in str(e.value)
+
+
+# ------------------------------- a site body is one molecule (WP-1816, #1987)
+def _perhydropyrene_body():
+    """COD 1550439's half molecule of C₁₆H₂₆ on the P2₁/n centre, as one body."""
+    import tests.test_rigid_body_special as trs
+    from rietx.crystallography.bodies import body_from_atoms
+
+    phase = trs._perhydropyrene()
+    body = body_from_atoms(phase, [a.label for a in phase.atoms], "C16H26",
+                           origin=(0.0, 0.0, 0.0))
+    return trs._with_body(phase, body)
+
+
+def _restrained(arm):
+    """Each released-arm restraint's value at the placed geometry, through
+    the compiled model (so each image is the one the fit would measure)."""
+    from rietx import Instrument, PatternData
+    from rietx.model.forward import compile_model
+    from rietx.model.restraints import summarise_restraints
+    from rietx.params.vector import ParameterTable
+
+    tt = np.arange(10.0, 30.0, 0.05)
+    blank = PatternData(two_theta=tt.tolist(), intensity=np.zeros_like(tt).tolist())
+    lab = Instrument.debye_scherrer(wavelength=1.5406)
+    table = ParameterTable(arm.structure, lab)
+    model = compile_model(arm.structure, lab, blank, mode="rietveld")
+    return summarise_restraints(model.restraints, table.decode(table.x0())).rows
+
+
+def test_the_released_arm_restrains_the_bonds_joining_a_site_body_to_its_image():
+    """#1987: the half molecule's 21 own bonds, and the two bonds that join it
+    to its inverted half, C1–C1′ (1.511 Å) and C3–C8′ (1.505 Å; its image
+    C8–C3′ is the same restraint).  Each restraint measures its target at the
+    placed geometry.  The arm before the fix restrained the 21 alone, so
+    ``joining`` was empty."""
+    from rietx.report.body_misfit import released_arm
+    from rietx.schemas.structure import BondRestraint
+
+    structure = _perhydropyrene_body()
+    arm = released_arm(structure, "C16H26")
+    labels = [a.label for a in structure.phases[0].atoms]
+    bonds = [r for r in arm.restraints if isinstance(r, BondRestraint)]
+    joining = sorted((labels[r.atom_i], labels[r.atom_j], round(r.target, 3))
+                     for r in bonds if r.op_index != 0 or r.translation != (0, 0, 0))
+    assert joining == [("C1", "C1", 1.511), ("C3", "C8", 1.505)]
+    assert len(bonds) == 23
+    rows = _restrained(arm)
+    assert len(rows) == len(arm.restraints)
+    assert max(abs(r.deviation) for r in rows) < 1e-9
+
+
+def test_a_disordered_site_body_restrains_nothing_to_its_other_orientation():
+    """A body disordered across the centre (``disorder_group`` −1) is one
+    molecule for contacts, but its inverted copy is its other orientation:
+    the released arm restrains only the bonds among the stored atoms."""
+    import tests.test_one_sided_restraints as tos
+    from rietx.report.body_misfit import released_arm
+    from rietx.schemas.structure import Structure
+
+    arm = released_arm(Structure(phases=[tos._disordered()]), "nco")
+    assert [(type(r).__name__, r.op_index if hasattr(r, "op_index") else r.op_index_k)
+            for r in arm.restraints] == [
+        ("BondRestraint", 0), ("BondRestraint", 0), ("AngleRestraint", 0)]
+    assert all(getattr(r, "translation", (0, 0, 0)) == (0, 0, 0) for r in arm.restraints)
+
+
+def test_the_check_names_a_site_body_image_with_a_prime():
+    """The check on the perhydropyrene site body over its own synthetic
+    pattern: the released arm's deviations carry the two joining bonds, the
+    image primed (C1–C1′, C3–C8′), each measured at its image, and the right
+    body does not fire."""
+    import tests.test_rigid_body_special as trs
+
+    structure = _perhydropyrene_body()
+    tt = np.arange(8.0, 40.0, 0.02)
+    pattern = trs._synthesize(structure, trs.LAB, tt, peak=1e5, background=50.0, seed=11)
+    ref = Refinement(structure, trs.LAB, history=False)
+    ref.fit(pattern, plan=RefinementPlan(stages=[
+        Stage("scale", ["phases.*.scale", "instrument.background.*"], max_iter=50)]))
+    arms: list = []
+    out = ref.check_rigid_bodies(pattern, on_arm=_png(arms, "body_misfit_site"))
+    (row,) = out.rows
+    named = {lab: (t, r) for lab, t, r, _ in row.deviations}
+    assert named["C1–C1′"][0] == pytest.approx(1.511, abs=1e-3)
+    assert named["C3–C8′"][0] == pytest.approx(1.505, abs=1e-3)
+    assert all(abs(r - t) < 0.05 for lab, (t, r) in named.items() if "–" in lab
+               and lab.count("–") == 1)
+    assert any("′" in lab for lab in named if lab.count("–") == 2)
+    assert not row.fires

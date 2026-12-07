@@ -93,7 +93,7 @@ ref
 
 # %%
 # ✏️ any 10° with strong peaks
-data.plot(model=ref, two_theta_range=(25, 35))
+data.plot(model=ref, two_theta_limits=(25, 35))
 
 # %% [markdown]
 # Every observed peak in the window should have a tick under it.
@@ -104,27 +104,27 @@ data.plot(model=ref, two_theta_range=(25, 35))
 # A peak with no tick points to a phase you have not given a CIF for.
 # [Check the starting cell against the peaks](https://rietx.org/docs/stable/guides/check.html#check-the-starting-cell-against-the-peaks) shows what a wrong cell looks like.
 #
-# ## Le Bail: does the cell index the pattern?
+# ## Pawley: does the cell index the pattern?
 #
-# [Le Bail](https://rietx.org/docs/stable/reference/refinement.html#modes) fits the cell and the peak shapes with free intensities.
+# [Pawley](https://rietx.org/docs/stable/reference/refinement.html#modes) fits the cell and the peak shapes with one free intensity per reflection.
 # If it cannot fit the pattern, a Rietveld fit will not either.
 # It runs on its own [`Refinement`](https://rietx.org/docs/stable/reference/refinement.html#entry-points), so the Rietveld fit below starts from the CIF.
 
 # %%
-lebail = rx.Refinement(structure, instrument).fit(
+pawley = rx.Refinement(structure, instrument).fit(
     data,
-    mode="lebail",
-    plan="profile_only",
+    mode="pawley",
+    plan="pawley_default",
     two_theta_limits=TWO_THETA_LIMITS,
 )
-lebail.plot()
+pawley.plot()
 
 # %% [markdown]
 # A flat difference curve here means the cell and the peak shapes are right.
-# The [plot's title](https://rietx.org/docs/stable/reference/figures.html#the-fit-figure) carries the Le Bail Rwp, so note it.
+# The [plot's title](https://rietx.org/docs/stable/reference/figures.html#the-fit-figure) carries the Pawley Rwp, so note it.
 # A Rietveld Rwp well above it points at the structure model rather than the cell or the peaks.
 # It is not a floor.
-# The [`profile_only`](https://rietx.org/docs/stable/reference/plans.html#profile-only) plan frees fewer instrument terms than the Rietveld one, so a Rietveld Rwp a little below it is normal.
+# The [`pawley_default`](https://rietx.org/docs/stable/reference/plans.html#pawley-default) plan frees fewer instrument terms than the Rietveld one, so a Rietveld Rwp a little below it is normal.
 #
 # ## Rietveld
 #
@@ -140,7 +140,7 @@ result = ref.fit(
 result.plot()
 
 # %% [markdown]
-# Set the Rwp in the title beside the Le Bail one.
+# Set the Rwp in the title beside the Pawley one.
 #
 # ## What the fit says about itself
 #

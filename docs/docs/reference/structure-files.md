@@ -63,6 +63,10 @@ A reader repairs a stranger's file only where it can say that it did, and each r
 
 A species label that is not a recognised scatterer is rewritten, such as `O1` in the type-symbol field or a charge written before its digit (`O-2`), and reported as [`CIF_SPECIES_NORMALISED`](diagnostics-structures.md#cif_species_normalised).
 
+Each atom of a phase needs its own label, because restraints, rigid bodies and a series find an atom by its label.
+A site label the file states twice is renamed for every repeat after the first (`O1` to `O1_2`), and reported as [`ATOM_LABELS_RENAMED`](diagnostics-structures.md#atom_labels_renamed).
+Where the anisotropic or the moment loop names a repeated label, the file does not say which site that row belongs to, and the read raises, naming the labels.
+
 A cell angle that differs from its space group's fixed value by a small amount is set to that value, and reported as [`CIF_CELL_ANGLE_CORRECTED`](diagnostics-structures.md#cif_cell_angle_corrected).
 A β of 90.002(3) under `P m m m` is an experimenter quoting a refined number.
 Past `rietx.crystallography.cif.CIF_ANGLE_CORRECT_MAX_DEG` the symbol and the angle contradict each other, and one of the two is wrong.
@@ -243,8 +247,10 @@ Applying it would move the group away from the atoms beside it.
 Where no tabulated magnetic group matches, it is `None`, with [`CIF_MAGNETIC_UNIDENTIFIED`](diagnostics-structures.md#cif_magnetic_unidentified).
 A stated `number_BNS` or `number_OG` is checked against the same identification.
 A number labels the group's type in every setting, so one the operators are not is a contradiction.
-The operators are what is refined, so their numbers are stored, the stated `name_BNS` is dropped, and [`CIF_MAGNETIC_NUMBER_MISMATCH`](diagnostics-structures.md#cif_magnetic_number_mismatch) names both.
-The reader cannot tell which side is wrong: a forgotten anti-centring makes the operators a smaller group while the number stays right.
+The reader cannot tell which side is wrong: a typing error in the number leaves the operators right, and a forgotten anti-centring makes the operators a smaller group while the number stays right.
+So the file is refused with a `MagCifError`, [`CIF_MAGNETIC_NUMBER_MISMATCH`](diagnostics-structures.md#cif_magnetic_number_mismatch), naming the file, each stated number with its tag, the group the loops generate, and each side's operation count per cell.
+Correcting the one line that disagrees with the file's source makes it readable.
+A file in a non-standard setting of its stated group is not a mismatch, and a group spglib cannot identify is not checked.
 
 A file's `_atom_site_moment.symmform`, the constraint its producer applied to each moment, is kept for reference and compared with the allowed directions the operators give, [`CIF_MAGNETIC_SYMMFORM`](diagnostics-structures.md#cif_magnetic_symmform).
 Four tags are read and deliberately not used: `_space_group_magn.name_OG`, `_parent_space_group.IT_number`, `_parent_space_group.transform_Pp_abc` and `_atom_site_moment.refinement_flags_magnetic`.

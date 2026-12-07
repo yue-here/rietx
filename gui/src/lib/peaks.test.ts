@@ -28,6 +28,7 @@ import {
   intensityScale,
   joinCurves,
   nearestPeak,
+  RELATION_KINDS,
   searchCoverage,
   type Candidate,
   type GroupCurve,
@@ -216,7 +217,7 @@ const CANDIDATE: Candidate = {
   confidence: "medium",
   confidence_caveats: ["shift_allowance_assumed"],
   ambiguity: [],
-  lebail: { rwp: 0.21, predicted_but_absent: 0, n_reflections: 28, status: "converged" },
+  pawley: { rwp: 0.21, predicted_but_absent: 0, n_reflections: 28, status: "converged" },
   diagnostics: [],
 };
 
@@ -236,12 +237,15 @@ describe("the candidate table's shape", () => {
   });
 
   it("reads the absent column off the lines screened, with the windowed count", () => {
-    const fitted = CANDIDATE.lebail!;
+    const fitted = CANDIDATE.pawley!;
     expect(absentText(fitted)).toBe("0/28");
     const screened = { ...fitted, predicted_but_absent: 6, n_reflections: 87,
       absent_source: "line_screen" as const, n_lines_screened: 23,
       predicted_but_absent_uncancellable_in_window: 0 };
     expect(absentText(screened)).toBe("6/23 lines · 0 in window");
+    // a failed check counted nothing, so the cell names the failure (WP-2329)
+    expect(absentText({ ...fitted, predicted_but_absent: null, n_reflections: 0,
+      status: "failed" })).toBe("failed");
   });
 
   it("summarises a cell as lengths and angles", () => {
@@ -285,5 +289,13 @@ describe("what the search covered (WP-1042, WP-2130)", () => {
   it("says nothing was searched rather than failing on an empty result", () => {
     expect(searchCoverage(null)).toEqual({ searched: [], incomplete: [] });
     expect(searchCoverage({})).toEqual({ searched: [], incomplete: [] });
+  });
+});
+
+describe("the candidate table's relations (WP-2240, the third look)", () => {
+  it("open a corpus entry python wrote, one per relation the table names", () => {
+    for (const kind of RELATION_KINDS) expect(HELP_KEYS).toContain(`cell_relations:${kind}`);
+    expect(HELP_KEYS.filter((k) => k.startsWith("cell_relations:")).length)
+      .toBe(RELATION_KINDS.length);
   });
 });

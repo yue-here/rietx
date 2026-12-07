@@ -5,7 +5,9 @@ schemas, gemmi for CIF/symmetry. Import name `rietx`, aliased `rx` (`import riet
 
 **This file is for changing the package.** To *use* it (refine someone's data):
 `docs/skill/rietx/SKILL.md` (the agent skill) + the manual, `docs/docs/`. Nothing here
-substitutes for either.
+substitutes for either. The design rules load with this file, and every change answers
+to them:
+@docs/DESIGN-RULES.md
 
 Each rule below is stated with its identifiers, a one-clause reason and a pointer; the
 derivation, the run that found it and the numbers behind it stay in the WP file, module
@@ -103,7 +105,7 @@ snapshot too; `runs.liveness_of` weighs them.
 **Series** = N refinements chained by warm start (in-situ ramp, parametric sweep, tray of
 related specimens). `sequential.py` (`SequentialRefinement`/`refine_sequential`) →
 `SeriesResult`: per-pattern summaries + parameter *trajectories*, one history tree per pattern
-(pinned by `TreeHeader.data_fingerprint`), linked by annotation notes. Not `multi.py`, which
+(pinned by `TreeHeader.data_fingerprint`), linked by annotation notes. Not `joint.py`, which
 stacks patterns into **one joint residual**. Chaining buys iterations, not accuracy (v1.1
 record), and its trajectory is path-dependent → `direction="both"` runs the chain each way and
 records every path's gap, unthresholded (`SeriesResult.direction_gaps`), the only check
@@ -261,14 +263,14 @@ projects: `gui/CLAUDE.md`, loaded under `gui/`.
 - **A staged plan does not converge its intermediate stages; the last declared one does**
   (WP-2045), and so does the closing stage `run_stages()` appends (WP-2002), recompiled at the
   answer on windows dropping 1e-3 of each peak. `intermediate_ftol` (1e-6 vs the solver's 1e-9,
-  WP-1123) is the schedule; `stage_ftols()` and `stage_window_tols()`, parallel to
-  `run_stages()`, are the one authority, since the plan alone knows which stage is last — no
-  runner reads `Stage.ftol` or `plan.stages`. **Cumulative staging bounds the cost** on **one fit**,
-  since every later stage refines an intermediate stage's parameters again, but along a *chain* it is unbounded
-  and of either sign: a series is measured, never assumed (WP-2045). `None` for either is the
+  WP-1123) is the schedule; `stage_ftols()`, `stage_window_tols()`, `stage_lorentz_window_tols()`, parallel to
+  `run_stages()`, are the one authority (the plan knows the last):
+  no runner reads `Stage.ftol` or `plan.stages`. **Cumulative staging bounds the cost** on **one fit**
+  (every later stage refines an intermediate stage's parameters again), but along a *chain* it is unbounded
+  and of either sign: a series is measured (WP-2045). `None` for either is the
   bit-identical way back and what a golden declares; the record says what a stage **ran** at
-  (`StageResult.ftol`, `.window_area_tol`, `NodeAction`'s twins), or a cherry-pick replays what
-  never happened.
+  (`StageResult.ftol`, `.window_area_tol`, `.lorentz_window_tol`, `NodeAction`), or a cherry-pick replays
+  what never ran.
 - **An unconstrained linear block is already solved jointly; profiling it out cannot buy an
   evaluation** (WP-1125, `docs/solver-survey.md` §2.A1). What VarPro still offers: *correctness*
   (esds marginalised over the block, not conditional on it) and Pawley **dimension**, a per-step
@@ -312,8 +314,8 @@ projects: `gui/CLAUDE.md`, loaded under `gui/`.
   `caglioti.py`; the answer is a **coherent domain size**, never `particle_radius_um`, quoted as
   an order of magnitude with its K and beside its separability verdict.
 - **Weights**: the file's esd column when present (readers), Poisson √max(y,1) only as fallback; a
-  σ ≤ 0 is no weight and leaves the fit, never a floor (WP-1952). Never subtract an estimated
-  background — hold it additively (`BackgroundFixedPlusChebyshev`) or co-refine it under a smoothness penalty (`BackgroundPSpline`).
+  σ ≤ 0 is no weight and leaves the fit, never a floor (WP-1952). Subtract no background: hold a
+  measured blank (`BackgroundFixedPlusChebyshev`), co-refine an estimate (`BackgroundPSpline`); a held one biases Biso (#1657).
 - **The observation count is reflections, not points — and it gates nothing** (WP-1071).
   `n_points` is the algorithm's N, and refining against it outruns the data in silence (McCusker
   §9). `optimize.statistics` is the one authority: `count_unique_reflections`,
@@ -456,12 +458,9 @@ projects: `gui/CLAUDE.md`, loaded under `gui/`.
   the *scale-normalised* Gram, 0.4·FWHM validity radius) and share-based global maturity. Collinear angular templates are compared
   as *nested single fits* and reported non-separable. Confidence weights importance (share of χ²),
   not just statistical significance.
-- **A new correction, default or automatic action answers by its kind** (DESIGN.md § Rules, 1 and
-  4): where every competent refiner would act, act and record it in a field; where the data can
-  rank the alternatives, rank them with evidence, picking only in Rule 1's two cases; otherwise
-  report the number with its meaning.
-  **Never an Rwp comparison as its evidence**: several corrections cannot move Rwp, or move it the
-  wrong way when right (`docs/milestones/v0.5.md`). **Nor an R_Bragg comparison** (WP-1069): I(obs) is
+- **A new correction, default or automatic action answers by its kind** (Rules 1 and 4). **Never
+  an Rwp comparison as its evidence**: several corrections cannot move Rwp, or move it the wrong
+  way when right (`docs/milestones/v0.5.md`). **Nor an R_Bragg comparison** (WP-1069): I(obs) is
   I(calc) times the reflection's own obs/calc ratio, so it flatters whatever model partitioned it.
 - **Every heuristic has a row in `rietx._audit` with its tier** (WP-2001, `docs/milestones/
   generality.md` § The rule): each diagnostic code, action-reporting record field, number under
@@ -470,6 +469,8 @@ projects: `gui/CLAUDE.md`, loaded under `gui/`.
   to the table enters at `unaudited` (CI's `tests/audit_delta.py`, against the base), and the
   shrink-only `UNAUDITED_BASELINE` holds rows awaiting audit. `/wp-handover` step 7 and `/pr-review`
   send a table change, or one adding what the table cannot see, to the `generality-review` agent.
+- **A choice argument is refused at the call, before any work** (WP-2302): `_nearmiss.check_choice`, a
+  live registry; `tests/test_api_choices.py` finds the choices.
 - **Licensing**: port code only from permissive sources, with ATTRIBUTION.md updates.
   BGMN/Profex/xrayutilities are GPL — concepts only, never code. TOPAS/FullProf are closed —
   papers only. ChimeraX's source is never opened, only its user docs (WP-1537, 1538). **Data
@@ -485,12 +486,12 @@ projects: `gui/CLAUDE.md`, loaded under `gui/`.
 ## Conventions
 
 - **Never spell the distribution name, a format token or the state dir — import it from
-  `_about.py`** (WP-1062, 1066): its docstring says which is which, and why no test can enforce
-  it.
+  `_about.py`** (WP-1062, 1066): its docstring says which.
+- **A chosen value is tagged `*(Chosen: WP-NNNN, YYYY-MM-DD — …)*`** (WP-1448).
 - **What a name *is* is written in `src/rietx/help.py` and nowhere else** (WP-1202): parameters,
   peak flags, stage fields, reader options, instrument preset fields, with unit, default and
   typical range. Every arm is crossed against its live vocabulary **both ways**
-  (`tests/test_help.py`), so neither a new member nor a rename slips past. `unit`/`default` are
+  (`tests/test_help.py`). `unit`/`default` are
   the schema's own through `UNIT_DISPLAY`; `typical` and `label` (the short words a chip carries,
   WP-1209) are the only authored fields. A `ParameterRow` carries `help_key`, the family glob,
   never the entry, since an entry describes a *family*. The manual's `reference/parameters.md`
@@ -523,7 +524,7 @@ projects: `gui/CLAUDE.md`, loaded under `gui/`.
   is the axis still untested (a Debye term proves it). A reader of the list can be right only
   while the union has one kind, and no single-kind test sees it (WP-1103: `n_extra_components`
   and **one of the two tick builders** among them), so **a third member audits every reader of
-  the list before writing an evaluator**; a second builder of anything (`multi.py` keeps its
+  the list before writing an evaluator**; a second builder of anything (`joint.py` keeps its
   own) is the miss.
 - **A renamed dot-path is migrated on the document *text*, at the read points** (WP-1102,
   `schemas/migrate.py`, `READ_POINTS`). A stored **value** under a vanished name fails loudly; a
@@ -558,7 +559,7 @@ projects: `gui/CLAUDE.md`, loaded under `gui/`.
   and the status is a **projection**, its stage read off `stage_start.index` and never counted,
   since a released phase emits a second `stage_start` (WP-1301). **An internal trial passes
   `telemetry=False`**: a fit whose result the *package* discards is not a run (a suggestion's
-  verify stage, a rival fit, an extinction screen, a Le Bail validation), one whose result a
+  verify stage, a rival fit, an extinction screen, a Pawley validation), one whose result a
   *caller* reads is, so `viz/compare.py` records and `report/layer2.py` does not (WP-1544). The
   suite declines recording (`conftest`, `RIETX_TELEMETRY=0`), and `test_telemetry.py` owns the
   meta-test that a plain `fit()` under it writes nothing.
@@ -714,7 +715,7 @@ projects: `gui/CLAUDE.md`, loaded under `gui/`.
   S = ε²·[M²] is both the seed and the only legal start: at S ≡ 0 the √ has unbounded slope, so
   `Stage.strain_seed`, not `Stage.seed`, which lifts only a row sitting on a floor at or above 0.
   σ²(M) ≥ 0 is a *cone* coupling all fifteen, so it cannot be a box bound. The default LM driver
-  holds it as a linear inequality. Under `solver="trf"`, and in a joint fit (no cone), it is a
+  holds it as a linear inequality, per histogram in a joint fit. Under `solver="trf"` it is a
   guard (`STEPHENS_STRAIN_NOT_POSITIVE`). Read a firing as "not quotable, and the fit leaned on
   the clamp" (σ² < 0 → zero strain width, a free hinge; `detail` carries the m·|F|² share), never
   as evidence *of* anisotropy. **Zero is on the cone, not outside it**: the guard's test is
@@ -810,7 +811,7 @@ Planning docs are split so a session loads only what it needs; do not read all:
   each WP section's prose. The WP index is `docs/wp/README.md`, **generated** (`wp_index.py`, WP-1507).
 - `docs/wp/NNNN-*.md` — one **self-contained** WP per task (context, commit-sized checklist,
   acceptance command, handover log); its header lines are what the index reads, never hand-copied.
-- `docs/DESIGN.md` — design record; read only the section a WP links.
+- `docs/DESIGN.md` — design record beyond the rules; read only the section a WP links.
 - `docs/practice.md` — the seven programs' defaults by topic, cited: read before designing a default, add each survey.
 - `docs/milestones/vX.Y.md` — one record per release: the measured ship block, plus (while in
   flight) the running "How vX.Y is getting here" narrative; `<name>.md` holds a named milestone's
@@ -880,9 +881,8 @@ whole triage record: the command's table reads it, and so does `wp_claim.py` abo
 Every shipped release has one record in `docs/milestones/`; ROADMAP's table carries the
 acceptance one-liners, restated in neither place. Since WP-1117 the compatibility promise
 (`docs/docs/reference/compatibility.md`) is a **preview**: anything may change in any release,
-versions bumping per observable change. **1.0.2 was written and never published**, folded into v1.1
-(2026-08-23), so `docs/releases/1.0.2.md` describes a
-release that never existed. **A milestone is named, a release is numbered at its cut** (WP-1540,
+versions bumping per observable change. **1.0.2 was never published** (folded into v1.1), so
+`docs/releases/1.0.2.md` describes no release. **A milestone is named, a release is numbered at its cut** (WP-1540,
 ROADMAP rule 6), so `pyproject.version` is the next release's `.dev0` except on the tree a tag is
 cut from. Every `RefinementResult.provenance` and history node stamps it; it moves after each cut.
 
@@ -902,12 +902,12 @@ clause here only if it changes behavior outside `indexing/`.** Three do:
   the fast indexing tests have stayed green over a real ranking regression (WP-1030).
 
 **Backends (v0.4).** `backend=` takes `"numpy"` (the default and the only one anyone needs),
-`"jax"`, or the **experimental** `"torch"` (CPU fp64) / `"torch-mps"` (Apple GPU, necessarily fp32)
+`"jax"`, or the experimental `"torch"` (CPU fp64) / `"torch-mps"` (Apple GPU, necessarily fp32)
 — never installed by default, kept as an independent opinion in the agreement matrix. Every backend
 is held to per-column agreement with the analytic Jacobian in `tests/test_cross_backend.py` —
 **whose configs must grow whenever a new derivative path does**, or no backend row covers it.
-Apple-GPU execution is *slower* than numpy (launch-latency-bound), so `torch-mps` buys precision
+Apple-GPU execution is slower than numpy (launch-latency-bound), so `torch-mps` buys precision
 verification, not speed (v0.4 record). Also since v0.4: true Voigt (`shape="voigt"`, TCHZ still
-the default), soft restraints, the Bérar-Lelann esd inflation. v2 fence: FPA, neutron **TOF** —
-and the **peaks buffer with FPA**, never before, since shape reuse needs more than 2.8-4.2 FCJ
+the default), soft restraints, the Bérar-Lelann esd inflation. v2 fence: FPA, multi-bank and magnetic TOF —
+and the peaks buffer with FPA, never before, since shape reuse needs more than 2.8-4.2 FCJ
 images a window point (WP-1122).

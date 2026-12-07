@@ -1,8 +1,9 @@
 # WP-1924 — A monoclinic search stays inside its ceiling and its memory
 
-Milestone: unscheduled · Status: ✅ 2026-11-03 — memory bounded, stops honoured; the scheduling re-measure says a unit budget at the ceiling starves the other engines, and the share rule went to the maintainer as #1374
+Milestone: unscheduled · Status: 🔄 2026-12-07 — memory bounded, stops honoured; the scheduling re-measure (2026-11-03) led to the share rule, accepted 2026-11-17 and built in #1700; open: the two items in `### Inherited` that arrived after (the caps' benchmark rows, WP-2238; trial_error's in-loop dedup and the time share, WP-2110)
 Track: A long run is not one fit
 Depends on: 1959 (the grid compiled, this WP's last task); 1520 soft (the same units' leaf cost)
+Priority: P2 2026-10-08 — a defect that fires wrongly: a declared ceiling overrun and a multi-GB peak on a clean 61-line monoclinic pattern, with the workaround of capping the volume and the systems by hand; the reporter's 9 GB and 25.8 GB are the reason it is not P3
 
 ## Goal
 
@@ -59,6 +60,55 @@ The reporter's figures, not re-run here: the 2026-10-30 pattern is private and g
 
 **The scheduling question after WP-1959** (2026-10-14). At load ~3 the grid cost 57 s of CPU, not the Profile's 157 s (load 110-180). WP-1959 compiled the box test and refused boxes outside the obliquity bound, and on #780 dichotomy now returns the cell at an 8 s CPU ceiling. svd still never starts under such ceilings, because dichotomy holds the whole ceiling until its unit completes, so the run's candidate has no second finder and cannot reach `high`. The reporter's 2026-10-14 measurements (numpy grid, before WP-1959) put the starvation in the per-unit budget equalling the run's ceiling, and propose capping each (engine × system) unit at a share of `total_budget_seconds` (per-engine thirds, or the 30 s slice, which behaved the same on ten lists). A d cut and fewer driving lines left dichotomy's grid unchanged (273 871 survivors under every rule). Two follow-ups they placed outside this WP: the consensus list's 12-cell cap can drop a cell its only finder ranks first (devitrite, COD 1535730), and trial_error's monoclinic unit reached 9.2 GB on glutaric acid-isonicotinamide Form II (COD 1567181). *Superseded in part 2026-11-03* (the re-measure, handover entry of that date): with the unit budget at the ceiling, dichotomy holds it only when the truth's system is searched alone; over all seven systems svd's orthorhombic unit holds it and the run reaches no monoclinic unit. The two follow-ups are #1375 and #1376.
 
+### Inherited
+
+- **2026-11-16, from [2007](2007-indexing-codes-constants-and-gates.md) (part 1, PR #1591): the
+  default-mode benchmark this WP owed.** `python -m tests.bethanechol_benchmark`, whole protocol, on
+  `bc77a934e` (a shared Linux x86_64 workstation, one pinned core, Python 3.12): default **−3** (Bb, E, F
+  rank 1; Db rank 2), manual −2, global −5 over 20 runs, ceiling +8, 3735 s. Against the 2026-10-13
+  default −6 on the same machine class it is no worse, so this WP's 2026-10-31 verdict stands. It was
+  not alone: the machine carried load 12-23 from other sessions, another bethanechol run until about 12:35Z
+  and a test suite, and the budgets are wall-clock, so a quiet machine can only find more.
+
+- 2026-12-05, from the run that fixed #1374's nightly row (PR #2047, merged
+  as `d7e84cac6`). That run read svd's orthorhombic unit at 43.5 s of CPU
+  under a 30 s budget with the share disabled, and filed it as an overrun.
+  Re-measured on `d7e84cac6` (macOS arm64, `[dev]`, CPU clock, one BLAS
+  thread), the 43.5 s is a double count. svd's retry shares its unit's
+  `Budget`, so `svd.<system>.trim.seconds` is the unit's clock since it
+  started and already holds `svd.<system>.seconds`. On #1374's CASES
+  monoclinic list over all seven systems, 30 s ceiling, share disabled: the
+  ladder read 15.8 s, the retry's clock 27.7 s, and the unit's measured CPU
+  27.7 s. `test_1374_cases_monoclinic_all_systems_finds_the_cell` sums the
+  two clocks per unit, which gives 43.5. The unit alone on the same list
+  keeps its budget: 10.26 s of CPU against 10 s, and 30.11 s against 30 s.
+  svd reads its budget once per volume rung and once per perturbation round,
+  200 trials apart at orthorhombic (Coelho's N₁). The longest gap was 0.67 s
+  of CPU at 10 s and 0.92 s at 30 s, and 1.4-1.5 s under a load average of
+  82. So svd meets the Goal's "within one unit's slice". What is wrong is the
+  test's sum. Its `max < ceiling / 2` assertion still separates the two
+  rules, since 27.7 s exceeds 15 s. On a core where the orthorhombic ladder
+  finishes inside its 10 s share and finds nothing, the retry runs to the
+  share and the sum reads up to twice the unit's clock. By that arithmetic,
+  not observed, the row fails wrongly on a core 1.5 to 3 times faster than
+  this Mac. `test_acceptance_indexing._clock_cut` compares each clock with
+  the budget on its own, which is right for a cumulative clock. Probes:
+  `~/.cache/ghostshift/rietx/file-svd-deadline/`.
+- 2026-11-29, from WP-2238: `MAX_HARVEST` and `MAX_GRID_BYTES` are search heuristics
+  under `generality.md` § The rule ("A search heuristic closes on a benchmark"), so the
+  judge's `holds` can approve them in place of the maintainer. Neither passes yet. Each
+  needs a benchmark row: how often each cap fires on cases with known cells, what it saves,
+  a synthetic case that reaches it, and whether the benchmark chose the value (held-out
+  cases if so). The approval dates now on both rows have no ruling text behind them, only
+  this WP's handover lines.
+- 2026-11-16, from WP-2110 (PR #1586, merged 2026-12-05 as `2c44e57e7`), for
+  the time share. On bethanechol set F in manual mode, a trial_error unit on a
+  600 s CPU budget read 617 s. Its in-loop dedup (`len(found) > 2000`, once
+  per base) ran on every base, on up to 17 000 raw candidates, and kept 4 980
+  distinct ones. That step reads no budget, so one base's dedup is a stretch
+  the per-`_score` read cannot cut. Measured on a Linux x86-64 workstation,
+  with `--cpu-clock`. WP-2110's `MAX_SEEN` does not bound `found`.
+
 ## Non-goals
 
 - Shrinking the metric box to buy speed (`indexing/CLAUDE.md`).
@@ -78,6 +128,7 @@ The reporter's figures, not re-run here: the 2026-10-30 pattern is private and g
 - [x] A dichotomy unit's harvest is bounded inside `_search_one`; reaching the bound takes the capped path. Finished searches replay to their digests. Done 2026-10-31: `MAX_HARVEST` = 20 000 accepted leaves, tier 3 approved; the unit's count rides in `stats["<system>.harvest"]`.
 - [x] A cancel is honoured within seconds after a unit stops: the harvest's dedup and ranking read the token. Done 2026-10-31: `dedup_groups(cancel=, keep=)` ends its walk once the token is set and `keep` candidates are walked; dichotomy's between-system dedup and every engine's final `rank_candidates` pass the token. The in-loop dedups of svd and trial_error hold a unit `Budget`, not the token, and are left alone.
 - [x] trial_error reads its budget inside one base's work, so a unit stops within seconds of its slice; check dichotomy's phase 2 the same way. Done 2026-10-31: a read before each `_score` (the long step: 42 s of scoring against a 1.3 s solve in one synthetic triclinic base); a 60 s triclinic unit now stops at 60.17 s, longest gap 1.52 s. Dichotomy's phase 2 has no gap over 0.32 s on any public case, so it is unchanged; the reporter's dichotomy overrun is not reproduced.
+- [x] `test_1374_cases_monoclinic_all_systems_finds_the_cell` reads each unit's largest clock, not the sum of `seconds` and svd's cumulative `trim.seconds` (Inherited 2026-12-05). The test changes and the stat does not, since `_clock_cut` reads it correctly. Done 2026-12-05 in PR #2049 (2026-12-05 handover).
 - [x] Scheduling on the kernel path: re-measure whether a declared ceiling should cap each unit at a share (the reporter's 2026-10-14 proposal), so a second engine can corroborate inside it. Done 2026-11-03: on 15 synthetic rows a share (a third of the ceiling, or the 30 s slice) is never worse than a unit budget equal to the ceiling, finds the cell in 3 of the 5 rows where that returns nothing and adds a finder in 9 of the other 10. Which rule draws the share is a new tier-3 scheduling rule, so it went to the maintainer as #1374 rather than into the code.
 - [x] Skill: the indexing reference row for a monoclinic or hexagonal search with a large volume bound (cap the volume, search one system at a time, read `INDEX_SEARCH_INCOMPLETE` per engine), tagged Measured or Hypothesis.
 
@@ -97,7 +148,23 @@ The reporter's figures, not re-run here: the 2026-10-30 pattern is private and g
 
 ## Handover log
 
-### 2026-11-03 — the scheduling re-measure, and the WP closes
+### 2026-12-07 — the record brought up to date; the WP stays open
+
+This branch (#1373) proposed closing the WP on 2026-11-03. Since then the share rule was accepted (2026-11-17) and built in #1700, and the bethanechol default-mode run this WP owed was done under WP-2007 (Inherited, 2026-11-16). The `Status:` line and the 2026-11-03 entry's *Next* now say so. Two items reached `### Inherited` after the close was proposed: WP-2238's benchmark rows for `MAX_HARVEST` and `MAX_GRID_BYTES` (2026-11-29), and WP-2110's note that trial_error's in-loop dedup reads no budget (2026-11-16). Both WPs name this one as the owner, and a closed WP may not carry `### Inherited`, so the WP stays 🔄 and this branch no longer adds a milestone section. The 2026-10-31 Inherited entry is the one folded into § Unbounded routes; the other four are kept as main has them.
+
+*Next.* (1) The two open Inherited items, or the maintainer moves them to issues and the WP closes. (2) The orthorhombic acceptance in § Unbounded routes (6 402 lattices accepted, best M₂₀ 6.18 against 2243 for the truth) is still the maintainer's judgement, and it is what keeps issue #780 open besides this WP. (3) #1375, re-run on current `main` first.
+
+### 2026-12-05 — #1374's CASES row reads each unit's largest clock (PR #2049)
+
+The row now takes each unit's largest clock, as `_clock_cut` does, and the skip's spend before monoclinic sums those. No other reader in `tests/`, `src/`, `docs/*.py` or `examples/` adds two clocks of one unit. Measured on macOS arm64, `[dev]`, CPU clock, one BLAS thread, load 120-135, with the clock scaled to imitate a core speed. With the share disabled the row fails at 24.6 s against the 15 s bar. With the share it skips at x1 (23.4 s spent before monoclinic at this load) and passes at x0.5 and x0.33. At x0.33 the orthorhombic ladder read 7.2 s and its retry 10.3 s, so the old sum read 17.5 s and would have failed the row: the case the Inherited note predicted by arithmetic. Probe: `~/.cache/ghostshift/rietx/main-health-2047-clock/rowcheck.py`.
+
+### 2026-11-21 — review round on #1700 (the per-unit share, #1374)
+
+Yue's review of 2026-11-21 accepted the share rule and the reworded `INDEX_SEARCH_INCOMPLETE` remedy for a shared unit. The accepted rule adds one sentence to `INDEX_BUDGET_EXHAUSTED`; the remedy rewrite is reader text beyond that sentence, so it went to Yue under the 2026-11-01 ruling, and **Yue accepted it on 2026-11-21**. The two `slow` rows' margins are now stated in their docstrings (macOS arm64, CPU seconds). Linux x86_64 was measured on 2026-11-23 on an i9-14900K under WSL2 (the numbers match the Mac's: the #780 row's limiting finder, dichotomy, needs 8 s of its share).
+
+Round 2 (Yue, 2026-11-23): the #780 row's dichotomy margin of 2.5 to 3.3 was under tests/CLAUDE.md § Budgets, and the nightly runner's core speed is unmeasured, so the row's ceiling went from 60 s to 120 s. The share is then 40 s and dichotomy's margin 5 (8 s of CPU against 40 s); the row's docstring says so. Both finders stay in the assertion. Revert check on 2026-11-24 (macOS arm64, CPU-clocked, one thread): at 120 s with the share the row passes and the cell has both finders; with the share disabled (`unit_share_seconds` returning `None`) the run finds the cell by dichotomy alone, so the second assertion fails. The CASES row is unchanged.
+
+### 2026-11-03 — the scheduling re-measure
 
 When a caller sets the per-unit time limit as high as the whole run's ceiling, one unit that does not finish takes the whole ceiling, and the run ends with one engine's answer or with none. The compiled grid has not removed this. It has moved it: over all seven systems the unit that holds the ceiling is now svd's orthorhombic one, and the run never reaches the monoclinic truth. Giving each unit a share of the ceiling, either a third or the default 30 s, was never worse on 15 synthetic rows. It found the cell in 3 of the 5 rows where today's behaviour returns nothing, and it added a second or third finder in 9 of the other 10. Default `quick` runs are not affected. Which rule should draw the share is a new scheduling rule and the maintainer's call, so it is issue #1374, not code. This branch changes no code. PR #1373.
 
@@ -127,7 +194,7 @@ When a caller sets the per-unit time limit as high as the whole run's ceiling, o
 - `budget_seconds = total_budget_seconds` is how `tests/repro_780.py` runs. Read its single-finder answer as the starvation, not as the engines' reach.
 - svd's `<system>.seconds` is its first pass. When that pass finds nothing, the silence retry runs on the same budget, and `<system>.trim.seconds` is then the unit's clock. Adding the two counts the first pass twice (on #780 all at 120 s: 63 s and 112 s).
 
-*Next.* (1) The maintainer rules on #1374. If option 1 is chosen, it is a few lines in `workflow.run_units` and a tier-3 audit row, and finished units stay bit-identical. (2) The bethanechol default-mode run, before or with that change. (3) #1375 and #1376, each re-run on current `main` first.
+*Next.* (1) Done: the maintainer accepted the share rule (#1374) on 2026-11-17 and #1700 built it (the 2026-11-21 entry above). (2) Done: the bethanechol default-mode run (Inherited, 2026-11-16, from WP-2007). (3) #1375 and #1376, each re-run on current `main` first.
 
 ### 2026-10-31 — dichotomy's memory bounded when the unit limit is lifted, and a stop honoured inside the dedup and inside one trial_error base
 
