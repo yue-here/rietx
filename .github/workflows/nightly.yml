@@ -14,7 +14,8 @@ name: nightly
 # What each job is *for*:
 #
 # * `full` is the only place the slow real-data acceptance suites run in CI,
-#   and it installs `[dev,jax]`, so it *is* the scheduled jax coverage.
+#   and it installs `[dev,jax,smiles]`, so it *is* the scheduled jax coverage
+#   and the only CI run of the SMILES tests that need RDKit (WP-1813).
 # * `middle` is the fast suite on Python 3.12 and on 3.13, which left ci.yml's
 #   per-push matrix (WP-1547).  A break on a middle version alone shows here,
 #   and these two jobs and `windows` are the release gate (docs/RELEASING.md
@@ -69,7 +70,11 @@ jobs:
           enable-cache: true
           cache-dependency-glob: pyproject.toml
       - run: uv venv --python 3.13
-      - run: uv pip install -e ".[dev,jax]"
+      - run: uv pip install -e ".[dev,jax,smiles]"
+      - name: The smiles extra imports
+        # the SMILES tests importorskip RDKit, so a broken install would
+        # read as skips here, the only CI job that runs them
+        run: .venv/bin/python -c "import rdkit.Chem.AllChem"
       - name: Record the environment
         run: .venv/bin/python -m tests.record_environment
       - name: Full suite
