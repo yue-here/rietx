@@ -77,7 +77,6 @@ import rietx as rx  # noqa: E402
 from rietx.model import compiled  # noqa: E402
 from rietx.joint import JointRefinement  # noqa: E402
 from rietx.optimize import blocked  # noqa: E402
-from rietx.params.multi import SharingMap  # noqa: E402
 from rietx.schemas.common import Parameter  # noqa: E402
 from tests import test_window_domain as w  # noqa: E402
 
@@ -131,9 +130,9 @@ def _cucr_cold():
     patterns = [rx.read_pattern(p) for p in paths]
     st, ins = group_g.cucr_models()
     instruments = [ins.model_copy(deep=True) for _ in paths]
-    sharing = Declaration(per_pattern=["phases.*.cell.*", "phases.*.atoms.*.biso"])
+    declare = rx.Declaration(per_pattern=["phases.*.cell.*", "phases.*.atoms.*.biso"])
     return patterns, st, instruments, rx.RefinementPlan.mccusker_default(), {
-        "sharing": sharing, "temperatures": [group_g.temperature(p) for p in paths]}
+        "declare": declare, "temperatures": [group_g.temperature(p) for p in paths]}
 
 
 BUILDERS = {"library20": _library, "cpd1_joint": _cpd_joint, "cucr_cold": _cucr_cold}
