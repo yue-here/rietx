@@ -3,7 +3,7 @@
 Milestone: unscheduled · Status: ⬜
 Track: The fit has no reference
 Depends on: 2010 (the feature registry and the `reference_kind` join, PR #1266); 2076 soft (PR #1738 moves the PbSO₄ row's answer)
-Priority: P3 2026-11-25 — a validation-matrix row over data already in the tree; changes no number a user gets
+Priority: P3 2026-11-29 — a validation-matrix row over data already in the tree; changes no number a user gets; nothing blocks it since PR #1738 merged (WP-2076)
 
 ## Goal
 
@@ -38,6 +38,14 @@ Settle both the same way.
 found that `qarr/corundum.prn` is documented as a corundum specimen and not as 676a
 (`tests/data/README.md`). Check which file `corundum_screen` loads before the row cites a
 certificate.
+
+### Inherited
+
+- **2026-11-29, from [2076](2076-the-extinction-screen-names-a-wrong-class-at-a-correct-cell.md)
+  at its close: PR #1738 merged as `465ecdc51`.** The PbSO₄ row above now pins `None`, with the
+  right class `P c - n` as runner-up, so the third task may start. The ×0.99 PbSO₄ cell
+  (`test_the_gate_misses_pbso4_at_one_percent_short`) moved from a strict xfail to a plain test
+  pinned at `None`. WP-2076 is closed, so WP-1910 alone owns the screen's behaviour now.
 
 ## Non-goals
 

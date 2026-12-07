@@ -10,9 +10,10 @@ Two claims, each with an arm that must come out a known way:
   return is ``F - - -`` with every rival's absences "untestable", a confident
   wrong answer.  Negative arm: the same pattern at its own cell answers ``F d - -``.
 * **the prefit** (``refine_cell=True``, the default) — a cell-free
-  ``profile_only`` Le Bail of the lattice group before the screen, so the same
-  0.4 %-off cell is brought back and the screen answers at the sample's cell.
-  A cell outside any Le Bail's basin (1 % off) still reaches the gate.
+  ``pawley_default`` Pawley fit of the lattice group before the screen (Le Bail
+  until WP-2062), so the same 0.4 %-off cell is brought back and the screen
+  answers at the sample's cell.  A cell outside the prefit's basin (2 % off)
+  still reaches the gate.
 
 Synthetic Si (F d -3 m, a = 5.4311 Å) at λ = 0.8257 Å and a 0.004° step,
 generated here from the structure — public, and the generator of the drafted
@@ -21,7 +22,9 @@ issue's reproducer.  The public rows behind
 synthetic P 2₁/c, FAP, 11-BM NAC, SRM 676a corundum, PbSO₄): every right or
 nearly right cell read ≤ 0.36, and every cell outside the refinable basin read
 ≥ 1.0 but one, PbSO₄ X-ray at ×0.99, which reads 0.45 and passes (a known miss,
-pinned below).
+pinned below).  That was the Le Bail prefit's record.  Under the Pawley prefit
+(WP-2062, 2026-12-02) the out-of-basin cells here read 0.78-0.87, closer to the
+bound of 0.707, and PbSO₄ at ×0.99 comes back into the basin and reads 0.12.
 
 Round 4 of #939's review asked for three follow-ups, all here: the perfect-fit
 value beside ``reference_rwp_net`` (weak data or misfit), the gate firing on a
@@ -137,9 +140,11 @@ def test_the_same_pattern_at_its_own_cell_passes_the_gate(si):
 
 
 def test_a_cell_outside_the_prefits_basin_reaches_the_gate(si):
-    """1 % off at this resolution: the prefit cannot bring it back, and the
-    screen says so rather than ranking on the wreckage."""
-    screen = _screen(si, 1.01)
+    """2 % off at this resolution: the prefit cannot bring it back, and the
+    screen says so rather than ranking on the wreckage.  Since WP-2317 (R7)
+    the prefit's re-solve on fresh windows brings a 1 % cell back (prefit Rwp
+    0.012), so the case starts at 2 %, where the cell lands 8 % long."""
+    screen = _screen(si, 1.02)
     assert screen.prefit_rwp is not None
     assert screen.status == "unreliable"
     assert screen.best_or_none() is None
@@ -151,7 +156,7 @@ def test_a_cell_outside_the_prefits_basin_reaches_the_gate(si):
 def test_the_unreliable_suggestion_lists_the_causes_without_ranking_them(si):
     """Round 4 (#939): a second phase and weak data trip the gate at a right
     cell, so the suggestion may not name the cell the first suspect."""
-    screen = _screen(si, 1.01)
+    screen = _screen(si, 1.02)
     diag = next(d for d in screen.diagnostics
                 if d.code == "EXTINCTION_SCREEN_UNRELIABLE")
     text = diag.suggestion
@@ -239,9 +244,9 @@ def test_the_message_says_weak_data_when_no_fit_could_pass(si):
 
 
 def test_the_message_says_misfit_when_the_data_could_pass(si):
-    """S ≫ N: the 1 % cell the prefit cannot bring back.  A noise-only fit would
-    read 0.024, so the gate's 1.17 is misfit, and the message says by how much."""
-    screen = _screen(si, 1.01)
+    """S ≫ N: the 2 % cell the prefit cannot bring back.  A noise-only fit would
+    read 0.024, so the gate's reading is misfit, and the message says by how much."""
+    screen = _screen(si, 1.02)
     assert screen.status == "unreliable"
     assert screen.perfect_fit_rwp_net < 0.1 * REFERENCE_NET_RWP_MAX
     message = next(d.message for d in screen.diagnostics
@@ -290,8 +295,8 @@ def _pbso4_arrays():
 
 
 def _pbso4_inputs(factor: float = 1.0):
-    """The issue's reproducer: the X-ray histogram on the preset instrument at
-    the cell ``index_pattern`` returned for its neutron twin (0.1-0.2 % long),
+    """The issue's reproducer: the X-ray pattern on the preset instrument at
+    the cell ``index_pattern`` returned for its neutron twin (0.06-0.18 % long),
     scaled by ``factor``."""
     from rietx.schemas.instrument import EmissionLine, Source
 
@@ -313,33 +318,41 @@ def _pbso4_inputs(factor: float = 1.0):
 
 
 @pytest.mark.slow
-def test_pbso4_xray_gets_its_class_only_through_the_seeded_prefit():
+def test_pbso4_xray_abstains_on_two_silent_positions():
     """The X-ray histogram of ``tests/data/gsas2_pbso4.gpx`` (Hill 1992) at the
-    cell ``index_pattern`` returned for its neutron twin, 0.1-0.2 % long, on the
+    cell ``index_pattern`` returned for its neutron twin, 0.06-0.18 % long, on the
     preset instrument — the issue's reproducer.
 
     Measured (M-C7-3): held, the screen abstains with ``P 21 21 21`` on top; the
     default prefit gave ``P c - n`` (P n m a in this setting) at ΔBIC −564;
     the same prefit from the preset's all-zero background returns ``P - - n``,
-    confidently and wrongly, which is why the prefit seeds it.
+    confidently and wrongly, which is why the prefit seeds it.  Re-measured
+    2026-12-02, neither holds: from the all-zero background the Le Bail prefit
+    and the Pawley one (WP-2062) each rank as seeded, and the Pawley one lands
+    on the seeded cell to 3 parts in 10⁶.
 
-    **A known wrong answer since WP-2076, accepted by ruling.**  The nested
-    screen names ``P c - a``, the specimen being ``P c - n``.  The two classes'
-    scores differ by 0.8 in χ², and ``P c - a`` has eight testable positions to
-    ``P c - n``'s six, so its margin of 17 is the count of silent positions alone.
-    The maintainer ruled on 2026-11-07 (WP-2076's handover log) to land the
-    repair at the margin of 10 with this row wrong, and to measure a margin
-    derived from the count of silent positions before tightening.  The
-    assertion pins today's answer so that tightening shows here.
+    **Abstains since the margin WP-2076 landed.**  The nested screen leads
+    with ``P c - a``, the specimen being ``P c - n``.  The two classes' scores
+    differ by 0.8 in χ², and ``P c - a`` has eight testable positions to
+    ``P c - n``'s six, so its lead of 17 is the count of silent positions
+    alone.  At the margin of 10 that named the wrong class (accepted by the
+    ruling of 2026-11-07); the maintainer ruled on 2026-11-13 that the lead
+    must strictly exceed max(10, 2·ln N + d), here 2·ln 5800 + 2 = 19.3, so
+    the screen abstains and names the two positions where the classes differ.
     """
     data, instrument, limits, peaks, candidate = _pbso4_inputs()
 
     screen = determine_extinction_symbol(data, candidate, instrument, peaks=peaks,
                                          two_theta_limits=limits)
-    best = screen.best_or_none()
-    assert best is not None, [(c.symbol, c.delta_bic) for c in screen.candidates[:4]]
-    assert best.symbol == "P c - a"          # wrong: the specimen is P c - n
+    ranked = [(c.symbol, c.delta_bic) for c in screen.candidates[:4]]
+    assert screen.best_or_none() is None, ranked
+    assert screen.candidates[0].symbol == "P c - a", ranked
     assert screen.status == "converged"
+    ambiguous = next(d for d in screen.diagnostics
+                     if d.code == "EXTINCTION_SYMBOL_AMBIGUOUS")
+    assert (f"2·ln N + d with N = {screen.n_points} points and d = 2"
+            in ambiguous.message), ambiguous.message
+    assert "tested position" in ambiguous.message, ambiguous.message
 
     held = determine_extinction_symbol(data, candidate, instrument, peaks=peaks,
                                        two_theta_limits=limits, refine_cell=False)
@@ -370,18 +383,21 @@ def _fap():
     return data, instrument, (15.0, 90.0), cand.cell, "hexagonal", "P", "P 63 - -"
 
 
-@pytest.mark.parametrize(("inputs", "factor"), [(_corundum, 1.02), (_fap, 0.99)],
-                         ids=["srm676a-x1.02", "fap-x0.99"])
+@pytest.mark.parametrize(("inputs", "factor"), [(_corundum, 1.02), (_fap, 0.98)],
+                         ids=["srm676a-x1.02", "fap-x0.98"])
 def test_the_gate_fires_on_a_real_family_outside_the_prefits_basin(inputs, factor):
     """The firing side on real patterns, not only synthetic Si.
 
     The cell is the right one scaled past the prefit's basin: for SRM 676a
-    corundum the basin is measured from ×0.998 to ×1.01
-    (``test_extinction_refine_cell``), so ×1.02 is the next step out; for the
-    GSAS-II fluorapatite ×0.99 is the first of ±0.5 %, ±1 % that the prefit does
-    not bring back.  The prefit's own cell is the evidence: it stays ≥ 0.5 %
-    off.  Measured: 1.00 against 0.19 at the right cell (corundum), 1.00
-    against 0.12 (FAP), with a perfect fit reading 0.09 and 0.07, so misfit.
+    corundum the basin is measured from ×0.9975 to ×1.0125
+    (``test_extinction_margin``), so ×1.02 is past it; for the
+    GSAS-II fluorapatite ×0.98: ×0.99 was the first of ±0.5 %, ±1 % the Le Bail
+    prefit did not bring back until WP-2316's Newton partition, which brought it
+    to 0.33 % off; the Pawley prefit (WP-2062) leaves it 1.6 % off.  The prefit's
+    own cell is the evidence: it stays ≥ 0.5 % off.  Measured under the Pawley
+    prefit, 2026-12-02: 0.87 against 0.15 at the right cell (corundum), 0.82
+    against 0.11 (FAP), with a perfect fit reading 0.09 and 0.07, so misfit.
+    The Le Bail prefit read 1.00 at both wrong cells.
 
     Fast tier on purpose: it runs two real fits per case, measured at 0.96 s and
     2.95 s alone (``tests/CLAUDE.md``: a fast test that runs real fits says why).
@@ -411,19 +427,31 @@ def test_the_gate_fires_on_a_real_family_outside_the_prefits_basin(inputs, facto
     assert wrong.perfect_fit_rwp_net < 0.2 * REFERENCE_NET_RWP_MAX   # misfit
 
 
-@pytest.mark.parametrize("nudge", [1e-14, -1e-12, 1e-10, 1e-8, -1e-6])
-def test_a_prefit_whose_widths_left_no_reflection_reads_unreliable(nudge):
-    """FAP at ×0.99 is outside the prefit's basin, and the prefit runs its Caglioti
-    W to the 32 400 deg² bound there: a Gaussian about 180° 2θ wide.  Whether any
-    reflection then keeps its area inside the window filter flips on rounding,
-    and these relative nudges to the start each left **none** on macOS arm64 (6
-    of 12 tried; Linux CI hit it at the unnudged start).  The screen took the
+def test_a_prefit_whose_widths_left_no_reflection_reads_unreliable(monkeypatch):
+    """FAP at ×0.99 is outside the prefit's basin, and the Le Bail prefit ran its
+    Caglioti W to the 32 400 deg² bound there: a Gaussian about 180° 2θ wide.  Whether any
+    reflection then kept its area inside the window filter flipped on rounding,
+    and relative nudges to the start left **none** on macOS arm64 (6 of 12
+    tried; Linux CI hit it at the unnudged start).  The screen took the
     "predicts no reflections" branch and reported ``failed`` with advice about
     the cell being too small.  The reference gate is read first now, so the
-    screen says what it says at every other cell outside the basin (WP-2076)."""
+    screen says what it says at every other cell outside the basin (WP-2076).
+
+    The Pawley prefit (WP-2062) leaves W at 0.035 deg² there, so no nudge
+    empties the window any more.  The reference fit's reflection table is
+    emptied here instead, so the order of the two checks stays pinned."""
+    from rietx.indexing import extinction
+
+    real = extinction._fit_class
+
+    def emptied(*args, **kw):
+        fit, result = real(*args, **kw)
+        monkeypatch.setattr(fit, "reflection_table", lambda: [])
+        return fit, result
+
+    monkeypatch.setattr(extinction, "_fit_class", emptied)
     data, instrument, limits, cell, system, centring, _truth = _fap()
-    f = 0.99 * (1.0 + nudge)
-    scaled = tuple(v * f for v in cell[:3]) + tuple(cell[3:])
+    scaled = tuple(v * 0.99 for v in cell[:3]) + tuple(cell[3:])
     screen = determine_extinction_symbol(data, CellCandidate(
         cell=scaled, cell_esd=(0.0,) * 6, system=system, centring=centring,
         volume=1.0), instrument, two_theta_limits=limits)
@@ -436,24 +464,26 @@ def test_a_prefit_whose_widths_left_no_reflection_reads_unreliable(nudge):
 
 
 @pytest.mark.slow
-@pytest.mark.xfail(strict=True, reason=(
-    "known miss: PbSO4 X-ray at x0.99 of its index cell; the prefit stops about "
-    "0.3 % short, the reference reads 0.45 (below 1/sqrt(2)) and the screen "
-    "returns P c - - confidently, where the specimen is P c - n; belongs to "
-    "WP-1910's open task (re-screen at the prefit's cell, held, flag a "
-    "disagreement between the two screens, ruled 2026-10-26), which may not "
-    "flag it either, since a held re-screen with no decisive class is "
-    "recorded, not flagged: strict until a run shows it does"))
-def test_the_gate_misses_pbso4_at_one_percent_short():
-    """The counter-example to "every cell outside the basin reads ≥ 1.6": an
-    out-of-basin cell inside the 0.36-1.6 gap.  The prefit moves 6.895 Å to
-    6.935 (the specimen's is 6.959), short on every axis, and the reference
-    fit's widths absorb the rest.  Pinned strict, so a fix shows up as a pass."""
+def test_pbso4_at_one_percent_short_comes_back_to_the_index_cells_answer():
+    """Under the Le Bail prefit this was the gate's known miss: an out-of-basin
+    cell that passed it.  The prefit moved 6.895 Å to 6.935 (the specimen's is
+    6.960), short on every axis, the reference fit's widths absorbed the rest,
+    and the wrong class P c - a led the right one, P c - n.  Under 2·ln N + 2 =
+    19.3 (WP-2076, ruled 2026-11-13) the screen abstained.
+
+    The Pawley prefit (WP-2062, 2026-12-02) brings this cell back to within
+    0.014 % of GSAS-II's refined cell, the same cell it reaches from the index
+    cell, so the screen reads 0.12 and ranks as it does there: P c - a ahead of
+    P c - n by ΔBIC 17.1, and it abstains.  Pinned at the cell and at None, so a
+    change shows up."""
     data, instrument, limits, peaks, candidate = _pbso4_inputs(0.99)
     screen = determine_extinction_symbol(data, candidate, instrument, peaks=peaks,
                                          two_theta_limits=limits)
-    best = screen.best_or_none()
-    assert best is None or best.symbol == "P c - n"
+    refined = (6.96013, 5.39862, 8.48044)       # the .gpx's phase, these axes
+    assert screen.cell[:3] == pytest.approx(refined, rel=5e-4)
+    assert screen.status != "unreliable"
+    assert [c.symbol for c in screen.candidates[:2]] == ["P c - a", "P c - n"]
+    assert screen.best_or_none() is None
 
 
 # ----------------------------------------------------------------------
@@ -504,7 +534,7 @@ def test_a_late_stop_keeps_the_gates_verdict(si):
 
 
 def test_a_stop_reaches_the_prefit(si):
-    """Without ``cancel=`` on the prefit's fit the five-stage Le Bail ran to the
+    """Without ``cancel=`` on the prefit's fit its five stages ran to the
     end before the stop was read, and the screen came back with its cell moved."""
     from rietx.optimize.cancel import CancelToken
 

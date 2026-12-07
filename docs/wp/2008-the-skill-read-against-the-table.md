@@ -1,6 +1,6 @@
 # WP-2008 — The skill slimmed to the API, the feedback surface and sourced traps
 
-Milestone: generality · Status: 🔄 2026-11-19 — one ruled slice landed (#1630, the held-SNIP recipe withdrawn); every task still open
+Milestone: generality · Status: 🔄 2026-12-07 — one ruled slice landed (#1630, the held-SNIP recipe withdrawn; #1657 and #1925 carried it into the code's prose); every task still open
 Track: The prose
 Depends on: 2001, 2002, 2003, 2004 (2005, 2006, 2007 soft: those three move few skill rows)
 Priority: P3 2026-10-18 — down a rung from P2: nothing here can start until the audits have ruled; lifts when 2002–2004 close
@@ -106,6 +106,15 @@ and goes through the harness.
 
 ### Inherited
 
+- **From WP-2062 (2026-11-30): Yue ruled that the skill gives directions, without the
+  supporting evidence, and asked whether it can be trimmed further in general.** Verbatim: "Can't
+  we just put the directions in the skill without loads of unused supporting evidence (this is
+  also a general point—can we trim the skill more)?" WP-2062 applied it to the sections it
+  touched (SKILL.md §2, judging.md §2, series.md's Pawley chain row). The rest of the skill is
+  this WP's. The ruling reads against root CLAUDE.md's rule that a reference written from runs
+  tags every row `(Measured: …)`: a trimmed row may keep a short source tag in place of its
+  numbers. Settling how the two fit is the first act here.
+
 - **From WP-2003 (2026-11-02, fifth session, PR #1310): three more series verdicts gone from
   the default, their skill lines renamed and owed a read.** `SEQUENTIAL_RWP_OUTLIER` and the
   default Rwp fence are gone (batch C1): `reseed_factor` is the caller's (`None`), and the ratio
@@ -145,6 +154,36 @@ and goes through the harness.
   than a row measured on rietx's own data. The issue's open question 1 (make
   the card a recorded `Instrument` provenance field that `summary()` checks)
   is a stored-format change and the maintainer's call.
+- 2026-11-16, from the issue triage (issue #1569): the judging rule "Under a
+  broad hump, hold SNIP" (`references/judging.md:75`, routed from `SKILL.md:87`
+  and from the `BACKGROUND_SMOOTHING_AT_FLEXIBLE_END` row,
+  `references/abstention.md:32`) rests on one synthetic fixture judged on
+  background/truth at the hump (WP-1542), a row measured on rietx's own data.
+  The issue ran the recipe (`w` = 3 FWHM in points, 4-term Chebyshev
+  correction, FCJ) on a synthetic LaB₆ with a broad hump: it passes the rule's
+  own check (0.983 at the hump) and puts La Biso at 0.475(16) against a truth
+  of 0.355, 7.3σ high, where co-refined Chebyshev and P-spline arms read
+  0.369-0.379. On SRM 1976a and FAP every Biso rises under the held curve too.
+  The issue's mechanism: at 3 FWHM the SNIP curve rises under each line's
+  tails, and Biso grows to remove the tail intensity the model lost.
+  `BACKGROUND_ABSORPTION` cannot see it, since the screen sees only the freed
+  background correction, never what the held SNIP curve absorbed. Checked
+  against the tree at bc77a934e with the issue's own harness, synthetic arm
+  only: La Biso 0.4749(163) held against 0.3789(158) co-refined,
+  `worst_absorption` 0.0111; the real patterns were not re-run, and a larger
+  `w` was not tried against Biso. The issue proposed three changes: the rule's
+  evidence names a structural check (Biso against truth) beside
+  background/truth, and says meanwhile that the held SNIP biases Biso up at 3
+  FWHM; the abstention row stops naming the held SNIP as the fallback; one
+  docstring sentence that `worst_absorption` does not see a held curve.
+  **Ruled by Yue, 2026-11-16 (decisions walk, decision 1):** withdraw the
+  "under a broad hump, hold SNIP" recipe everywhere now (`judging.md:75`,
+  `SKILL.md:87`, the `BACKGROUND_SMOOTHING_AT_FLEXIBLE_END` row of
+  `abstention.md`); the recipe becomes a co-refined background; add the
+  docstring sentence that the absorption screen cannot see a held curve. The
+  three changes are therefore ruled; PR #1630 (merged 2026-11-17) carries
+  them out. WP-2017's row Q (the held SNIP not re-measured on PbSO₄ and #726)
+  stays the measurement twin.
 
 ## Non-goals
 
@@ -205,6 +244,20 @@ star, puts it back, because the skill's role is now narrower than interpreting v
 - `docs/milestones/generality.md`; WP-1330, 1338, 1905, 1985; `tests/skill_caps.py`.
 
 ## Handover log
+
+- **2026-12-07** — Two outside PRs carried the held-SNIP ruling of 2026-11-16 from the skill
+  into the code's own prose, and this entry records both. The package now says in its
+  docstrings, its manual and the `BACKGROUND_ABSORPTION` suggestion that a measured blank is
+  what is held and that an estimate is co-refined. Holding an estimated curve stays possible,
+  and it is not recommended. Written by a ghostshift runner in the close-only PR #2061.
+  - *Done.* PR #1657 (Michael's) merged on 2026-11-28 as `4971a227d`: SNIP stays available,
+    and the docstrings, the manual and the diagnostic's remedy name a measured blank. Its
+    follow-up PR #1925 merged on 2026-12-06: two comments (`rietx/__init__.py`,
+    `background/select.py`) say the same, and the test reads the suggestion off the
+    `Diagnostic` a fit builds. Neither changes behaviour. This PR brings the root
+    `CLAUDE.md` Weights bullet in line, at the same length: a background is never
+    subtracted, a measured blank is held and an estimate is co-refined.
+  - *Next.* Unchanged from the 2026-11-19 entry. The tasks wait on 2003 (🔄) and 2004 (⬜).
 
 - **2026-11-19 (repair)** — A repair by a ghostshift runner, in the close-only PR #1719.
   The session-start scan flagged this WP because commit `3f5d58d23` (2026-11-17 02:07Z)

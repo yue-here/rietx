@@ -5,8 +5,9 @@ import { describe, expect, it } from "vitest";
 import type { SeriesEntry, SeriesPattern } from "../lib/series";
 import type { EngineEvent } from "../lib/stream";
 import {
-  axisWord, emptyProgress, fitsDone, fittingText, fold, inOrder, merged, rwpText, secondWalkDone, spanOf,
-  startedFrom,
+  agreementLines, axisParts, axisWord, emptyProgress, excludedText, fitsDone, fittingText, fold, inOrder, merged,
+  pastedColumn, rwpText, secondWalkDone, spanOf,
+  startedFrom, withheldLine,
 } from "./seriesrun";
 
 const pattern = (x: number | null, lo = 5, hi = 50): SeriesPattern => ({
@@ -37,6 +38,29 @@ describe("the Patterns step's helpers", () => {
   it("sorts by the axis's name without its unit", () => {
     expect(axisWord("T (K)")).toBe("T");
     expect(axisWord("  ")).toBe("index");
+    // any quantity, its name of several words kept whole (WP-2243 Q11)
+    expect(axisWord("Applied load (MN)")).toBe("Applied load");
+    expect(axisWord("Cell voltage")).toBe("Cell voltage");
+    expect(axisParts("Voltage (V)")).toEqual(["Voltage", "V"]);
+    expect(axisParts("Time")).toEqual(["Time", null]);
+  });
+
+  it("pastes a column into the rows from the cell down, or refuses it whole", () => {
+    expect(pastedColumn("3.1", 5)).toBeNull();
+    expect(pastedColumn("3.10\r\n3.25\r\n\r\n4.2\r\n", 4)).toEqual({ values: [3.1, 3.25, null, 4.2] });
+    expect(pastedColumn("1\n2\n3", 2)).toEqual(
+      { error: "3 values pasted, but 2 rows are left from here. Nothing was changed." });
+    expect(pastedColumn("1\n2 V\n3", 3)).toEqual(
+      { error: 'Line 2 of the paste, "2 V", is not a number. Nothing was changed.' });
+  });
+
+  it("says why a header that states one value fills no coordinate", () => {
+    expect(withheldLine(null)).toBeNull();
+    expect(withheldLine({ axis: "Temperature (K)", value: 573, files: 6, rows: [1, 2, 3, 4, 5, 6], staged: 6 })).toBe(
+      "All 6 files state the same temperature in their headers, 573 K, so the axis stays the pattern number.");
+    // three of five files carry the header; "All" would misstate the list
+    expect(withheldLine({ axis: "Temperature (K)", value: 573, files: 3, rows: [1, 3, 4], staged: 5 })).toBe(
+      "#1, #3, #4 state the same temperature in their headers, 573 K, so the axis stays the pattern number.");
   });
 });
 
@@ -98,5 +122,53 @@ describe("the Run step's fold", () => {
       .toEqual(["model", "previous", "previous, whole plan", ""]);
     expect(rwpText(0.22414)).toBe("22.41");
     expect(rwpText(null)).toBe("");
+  });
+});
+
+describe("the check before the run (task 11)", () => {
+  it("names each fact the members disagree on, the odd files by their number", () => {
+    const lines = agreementLines({
+      differs: [
+        { what: "range", values: [{ value: [5, 49.9], patterns: [0, 1, 3] },
+                                  { value: [5, 50.05], patterns: [2] }] },
+        { what: "step", values: [{ value: 0.01, patterns: [0, 1, 2] },
+                                 { value: 0.02, patterns: [3] }] },
+        { what: "wavelength", values: [{ value: 1.54056, patterns: [0, 1, 2] },
+                                       { value: 0.7093, patterns: [3] }] },
+      ],
+      common_range: [5, 49.9],
+    });
+    expect(lines).toEqual([
+      "2θ range differs: 5–49.9° in 3 files, 5–50.05° in #3 · all cover 5–49.9°",
+      "Step differs: 0.01° in 3 files, 0.02° in #4",
+      "Wavelength differs: 1.54056 Å in 3 files, 0.7093 Å in #4",
+    ]);
+    expect(agreementLines({ differs: [{ what: "range", values: [
+      { value: [5, 10], patterns: [0] }, { value: [20, 30], patterns: [1] }] }],
+      common_range: null })).toEqual(["2θ range differs: 5–10° in 1 file, 20–30° in #2 · no 2θ common to all"]);
+    expect(agreementLines(null)).toEqual([]);
+    expect(agreementLines({ differs: [], common_range: [5, 50] })).toEqual([]);
+  });
+
+  it("names the members with nothing to fit first, grouped by why", () => {
+    expect(agreementLines({
+      differs: [{ what: "step", values: [{ value: 0.01, patterns: [0, 1, 2, 4] },
+                                         { value: 0.02, patterns: [3] }] }],
+      common_range: [5, 49.9],
+      unusable: [{ pattern: 4, why: "counts" }, { pattern: 1, why: "range" },
+                 { pattern: 3, why: "range" }],
+    })).toEqual([
+      "Nothing to fit in #2, #4: fewer than 10 usable channels in the fitted 2θ range",
+      "Nothing to fit in #5: every count in the fitted 2θ range is zero",
+      "Step differs: 0.01° in 4 files, 0.02° in #4",
+    ]);
+    expect(agreementLines({ differs: [], common_range: [5, 50], unusable: [] })).toEqual([]);
+  });
+
+  it("quotes the project's excluded regions", () => {
+    expect(excludedText([[10, 11.25], [30, 30.5]])).toBe("10–11.25°, 30–30.5°");
+    expect(excludedText([[30.02, 30.04]])).toBe("30.02–30.04°");
+    expect(excludedText([])).toBe("none");
+    expect(excludedText(undefined)).toBe("none");
   });
 });

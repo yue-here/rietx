@@ -64,7 +64,17 @@ chunk 2 is computed there.
 
 ### Inherited
 
-(none)
+- **2026-12-02, from the issue triage (#1481): this WP's follow-ups, in PR #1480's
+  copy of this file.** Mike's issue lists what PR #1480 leaves: `signal_cutoffs` where
+  the caller ran it (a design call), reflections past a range end (2 listed against
+  about 40 on 11-BM LaB6 above 60°), `fit_range` on joint and replayed results, three
+  review notes, and item 5, Durbin-Watson and Bérar-Lelann per contiguous fitted run.
+  Item 5 is measured on the issue (2026-11-25, `bacb7d58b`): per-run factors only lower
+  esds, by 0 to 1.3 % on SRM 1976a and SRM 660c, and d moves 0 to −1.1 %, every arm
+  below Hill-Flack's Q. Its two questions (build the per-run form; does a data seam
+  break a run) wait on the maintainer. PR #1480 keeps this WP 🔄 and its status line
+  names #1481. Checked against the tree at `e63ea4931`: `RefinementResult` has no
+  `fit_range` yet, so none of the items can start before #1480 merges.
 
 ## Non-goals
 

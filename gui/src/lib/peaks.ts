@@ -22,6 +22,9 @@ export interface PeakRow {
   flags: string[];
   origin: "fitted" | "manual" | "edited";
   usable: boolean;
+  /** the picker's flags a person removed from this line, which the refits
+   *  keep off; served on every row (WP-2329) */
+  overruled?: string[];
 }
 
 export interface GroupCurve {
@@ -298,18 +301,22 @@ export interface Candidate {
     system: string;
     discriminating_two_theta: number[];
   }>;
-  lebail: {
+  pawley: {
     rwp: number;
-    predicted_but_absent: number;
+    /** null when the check's fit failed, so nothing was counted */
+    predicted_but_absent: number | null;
     n_reflections: number;
     status: string;
     absent_source?: "line_screen" | "fitted_background";
     n_lines_screened?: number | null;
     predicted_but_absent_uncancellable_in_window?: number | null;
     /** observed peaks no calculated line explains */
-    unmatched_observed?: number;
+    unmatched_observed?: number | null;
     /** the decomposition the check ran: "pawley" since WP-2011 */
     mode?: "lebail" | "pawley";
+    /** the check's own notes: a failed fit's reason rides here, not on the
+     *  candidate's `diagnostics` */
+    diagnostics?: Array<{ level: string; code?: string; message: string; where?: string[] }>;
   } | null;
   diagnostics: Array<{ level: string; code: string; message: string }>;
   supercell_checks?: Array<{ parent_cell: number[]; index: number; relation?: string;
@@ -375,17 +382,19 @@ export function caveatTone(caveat: string, refuting: readonly string[]): Tone {
 /**
  * The absent column: a share of the lines the count was taken over.  Since
  * indexing thresholds 1.12 the count is the line screen's, over merged lines
- * (`n_lines_screened`), not the Le Bail fit's reflections; the windowed
+ * (`n_lines_screened`), not the validation fit's reflections; the windowed
  * uncancellable count, the one the caveat caps on, rides beside it.  A
  * validation without a peak list keeps the fitted background's share.
  */
-export function absentText(lebail: NonNullable<Candidate["lebail"]>): string {
-  if (lebail.absent_source === "line_screen" && lebail.n_lines_screened != null) {
-    const w = lebail.predicted_but_absent_uncancellable_in_window;
-    return `${lebail.predicted_but_absent}/${lebail.n_lines_screened} lines`
+export function absentText(check: NonNullable<Candidate["pawley"]>): string {
+  // a failed fit counted nothing, so the cell says what happened, not "0/0"
+  if (check.predicted_but_absent == null) return check.status;
+  if (check.absent_source === "line_screen" && check.n_lines_screened != null) {
+    const w = check.predicted_but_absent_uncancellable_in_window;
+    return `${check.predicted_but_absent}/${check.n_lines_screened} lines`
       + (w == null ? "" : ` · ${w} in window`);
   }
-  return `${lebail.predicted_but_absent}/${lebail.n_reflections}`;
+  return `${check.predicted_but_absent}/${check.n_reflections}`;
 }
 
 /** `4.7594(3) 4.7594(3) 12.992(1)` style cell summary — lengths only. */
@@ -610,12 +619,13 @@ export function unindexedOf(c: Candidate): number {
   return Math.max(0, c.n_lines - c.n_indexed);
 }
 
-/** The absent column's count and what it is a share of, or null unchecked. */
+/** The absent column's count and what it is a share of, or null unchecked:
+ *  no check, or one whose fit failed and so counted nothing (WP-2329). */
 export function absentOf(c: Candidate): { absent: number; of: number } | null {
-  if (!c.lebail) return null;
-  const of = c.lebail.absent_source === "line_screen" && c.lebail.n_lines_screened != null
-    ? c.lebail.n_lines_screened : c.lebail.n_reflections;
-  return { absent: c.lebail.predicted_but_absent, of };
+  if (!c.pawley || c.pawley.predicted_but_absent == null) return null;
+  const of = c.pawley.absent_source === "line_screen" && c.pawley.n_lines_screened != null
+    ? c.pawley.n_lines_screened : c.pawley.n_reflections;
+  return { absent: c.pawley.predicted_but_absent, of };
 }
 
 /** Seconds as `m:ss`, the search clock's format. */

@@ -1,8 +1,8 @@
 """Schemas for a sequential (in-situ / parametric) refinement series.
 
 A series is N separate refinements, ordered, each warm-started from its
-predecessor — not one joint residual (that is the multi-histogram path,
-``rietx.multi``).  What the user wants back is therefore not N unrelated
+predecessor — not one joint residual (that is the joint path,
+``rietx.joint``).  What the user wants back is therefore not N unrelated
 results but a **trajectory**: a(T), Biso(t), the weight fractions against the
 series coordinate, with esds, and with the per-pattern status of the fit that
 produced each point.
@@ -155,7 +155,7 @@ class SeriesEntry(Base):
     #:
     #: Empty for the three reasons ``FitReport.magnetic`` is empty — no phase
     #: declares a moment, no compiled model reached the writer, or the
-    #: histogram carries no magnetic term at all — and never "no moment was
+    #: pattern carries no magnetic term at all — and never "no moment was
     #: found".
     magnetic: list[MomentEvidence] = Field(default_factory=list)
     diagnostics: list[Diagnostic] = Field(default_factory=list)
@@ -505,9 +505,11 @@ class SeriesStep(Base):
     #: refitted cold and independently, no warm start and no neighbour.  Near
     #: 1.0 the step is in the data, near 0 the chain made it, and negative is
     #: a pair that moved the other way, which is neither.  Written only by
-    #: ``SequentialRefinement._verify_steps``, on the ``verify_steps`` largest
-    #: rows; ``None`` everywhere else, and on a verified row whose cold pair
-    #: raised or did not determine the path — "not re-measured", never 0.
+    #: ``SequentialRefinement._verify_steps``, on every row of the
+    #: ``verify_steps`` pattern pairs with the largest steps; ``None``
+    #: everywhere else, and on a verified row whose cold pair raised, did not
+    #: determine the path or whose chain step sat under the noise floor —
+    #: "not re-measured", never 0.
     cold_ratio: float | None = None
 
 
@@ -545,6 +547,71 @@ class DirectionGap(Base):
     #: sorts ``None`` after every number.
     gap_esd: float | None = None
     #: :attr:`SeriesEntry.rung` of this pattern in each chain
+    forward_rung: Literal["warm", "warm_staged", "cold"]
+    backward_rung: Literal["warm", "warm_staged", "cold"]
+
+
+class DirectionCost(Base):
+    """One pattern's least-squares cost in the forward and backward chains
+    (WP-1453, option 1, ruled by the maintainer 2026-11-21).
+
+    A row of :attr:`SeriesResult.direction_costs`, written by
+    ``sequential._direction_costs`` under ``direction="both"``.  A cost
+    belongs to a pattern's fit, not to one path's gap, so there is one row
+    per pattern beside the :class:`DirectionGap` rows, never one per path.
+    It projects the two entries' :class:`~rietx.schemas.results.Statistics`
+    and asserts nothing beyond which is lower and by how much: no threshold,
+    no verdict and no code, for the reason :class:`DirectionGap`'s docstring
+    gives.
+
+    **The cost is the data term ``S_y`` = Σ w·(y_obs − y_calc)²**, the weighted
+    sum of squares the fit minimised, restraint rows excluded, read back as
+    ``Statistics.chi2 · max(n_points − n_free_parameters, 1)``, the inverse
+    of ``optimize.statistics.compute_statistics``.  It is not Rwp, which
+    goes as √``S_y`` at one N: a gap of 39 % of the lower ``S_y`` is one of 18 % in
+    Rwp.  Each cost is under the σ its own fit used.  Two fits of one
+    pattern use one σ except where a measured background widened it at a
+    different background scale (WP-1309), and the two costs then weight the
+    residual differently.
+
+    A lower ``S_y`` at the same N and the same number of free parameters is
+    the better fit to the data by least squares' own definition.  At a
+    different :attr:`forward_n_free` and :attr:`backward_n_free` it is not
+    one: WP-1301 holds an unseen phase in one walk and not the other, and
+    the walk with more free parameters can reach a lower ``S_y`` with no better
+    model (WP-1453 § Context).
+    """
+
+    #: the pattern's label, the key both chains share
+    label: str
+    #: its :attr:`SeriesEntry.index`
+    index: int
+    #: ``S_y`` of the pattern's fit in each chain; ``None`` where that chain's
+    #: entry carries no ``statistics`` or a non-finite χ² — not measured,
+    #: never 0
+    forward: float | None = None
+    backward: float | None = None
+    #: :attr:`forward` minus :attr:`backward`, **signed**, in ``S_y``'s own units
+    #: (χ², not Rwp): negative where the forward fit is lower.  ``None``
+    #: where either cost is, and where the two fits counted different
+    #: ``n_points``, since two sums over different channels are not one
+    #: quantity
+    gap: float | None = None
+    #: :attr:`gap` over the lower of the two costs, signed as :attr:`gap`:
+    #: −0.05 is a forward ``S_y`` 5 % below the backward one.  ``None`` where
+    #: :attr:`gap` is, or where the lower cost is 0
+    gap_over_lower: float | None = None
+    #: the chain whose ``S_y`` is lower, ``"equal"`` where the two are the same
+    #: number, ``None`` where :attr:`gap` is.  The sign of :attr:`gap`, said
+    #: in words; it ranks the two fits and picks neither
+    lower: Literal["forward", "backward", "equal"] | None = None
+    #: ``Statistics.n_free_parameters`` of the pattern's fit in each chain;
+    #: ``None`` where that entry carries no ``statistics``
+    forward_n_free: int | None = None
+    backward_n_free: int | None = None
+    #: :attr:`SeriesEntry.rung` of this pattern in each chain: a pattern kept
+    #: cold in one walk and warm in the other measures the ladder as well as
+    #: the order
     forward_rung: Literal["warm", "warm_staged", "cold"]
     backward_rung: Literal["warm", "warm_staged", "cold"]
 
@@ -610,11 +677,14 @@ class MagneticOnset(Base):
     the last pattern that supported a moment and the first that did not.
     :attr:`x` is the midpoint of that pair and :attr:`x_esd` **half its width**,
     which is the honest uncertainty of a bracket and is set by the *spacing of
-    the measurements*: a ramp with 50 K steps cannot locate T_N to better than
-    ±25 K however good each fit is.  Quoting it as a critical temperature with
-    a fitted esd would be a claim about a curve nothing here fits — the
-    parametric form of m(T) is WP-1325's question and this WP's explicit
-    non-goal.
+    the measurements*: a ramp with 50 K steps cannot place the loss of support
+    to better than ±25 K however good each fit is.  It brackets where the moment
+    drops below detection, not where it vanishes: for a continuous transition
+    the moment shrinks below the support cut before it reaches zero at T_N, so
+    the last supported pattern is a lower bound on the ordering temperature,
+    not a located T_N.  Quoting it as a critical temperature with a fitted esd would
+    be a claim about a curve nothing here fits — the parametric form of m(T) is
+    WP-1325's question and this WP's explicit non-goal.
 
     :attr:`monotone` is the check that makes the bracket meaningful.  A series
     whose ``supported`` flags switch more than once along the axis has no single
@@ -891,14 +961,14 @@ def locate_onset(traj: MagneticTrajectory) -> MagneticOnset:
     return onset
 
 
-def _arc_spread(angles: list[float]) -> float:
-    """The shortest arc, in radians, covering every angle in ``angles``.
+def _arc_spread(angles: list[float], turn: float = 2.0 * math.pi) -> float:
+    """The shortest arc covering every angle in ``angles``, in radians (or
+    degrees with ``turn=360.0``, a Z-matrix dihedral's, WP-1814).
 
     A turn less the widest empty gap between neighbours on the circle — the
     spread :meth:`SeriesResult.moved_paths` takes of an angle path, for the
     reason ``sequential._angle_difference`` takes a step modulo a turn (#604).
     """
-    turn = 2.0 * math.pi
     points = sorted(a % turn for a in angles)
     gaps = [b - a for a, b in zip(points, points[1:])]
     gaps.append(points[0] + turn - points[-1])
@@ -966,6 +1036,18 @@ class SeriesResult(Base):
     #: the comparison did not run (a one-way chain, a cancel, a backward chain
     #: that raised) and in a document written before the field.
     direction_gaps: list[DirectionGap] | None = None
+    #: Under ``direction="both"``, one :class:`DirectionCost` per pattern both
+    #: chains fitted, paired by label: each chain's least-squares cost ``S_y``,
+    #: which is lower and by how much, with each walk's free-parameter count
+    #: and kept rung, largest :attr:`DirectionCost.gap_over_lower` in
+    #: magnitude first and the rows with no size last (WP-1453, option 1,
+    #: ruled by the maintainer 2026-11-21).  No threshold and no diagnostic:
+    #: the help entry carries the reading.  A projection of the two chains'
+    #: ``SeriesEntry.statistics``, so :attr:`backward` already holds every
+    #: number in it.  Written by ``SequentialRefinement.fit`` beside
+    #: :attr:`direction_gaps`, when both chains completed; ``None`` when the
+    #: comparison did not run and in a document written before the field.
+    direction_costs: list[DirectionCost] | None = None
     #: The paths whose values are **steps, not positions** (WP-1317): a
     #: coordinate DOF measured from where its fit began, a rigid body's
     #: rotation DOF (``sequential._relative_paths``, WP-1333).  Nothing in an
@@ -978,6 +1060,10 @@ class SeriesResult(Base):
     #: (``sequential._angle_paths``, #604).  Written and read as
     #: :attr:`relative_paths` is.
     angle_paths: list[str] | None = None
+    #: The Z-matrix dihedrals (degrees), whose differences are taken modulo
+    #: 360° (``sequential._dihedral_paths``, WP-1814): :attr:`angle_paths`'
+    #: sibling, written and read as it is.
+    dihedral_paths: list[str] | None = None
     #: every pattern on which every rung of the ladder raised, so the chain
     #: has no entry for it — see :class:`SeriesFailure`.  Populated under the
     #: default ``on_error="carry"`` and under ``"skip"``; under ``"raise"``
@@ -1363,6 +1449,7 @@ class SeriesResult(Base):
             raise ValueError(f"min_sigma must be ≥ 0, got {min_sigma}")
         relative = set(self.relative_paths or ())
         angles = set(self.angle_paths or ())
+        dihedrals = set(self.dihedral_paths or ())
         phases: list[str] = []
         for e in self.entries:
             for row in (e.qpa.phases if e.qpa is not None else []):
@@ -1388,6 +1475,7 @@ class SeriesResult(Base):
             curves.add(curve)
             values = [v for v, _ in points]
             spread = (_arc_spread(values) if path in angles
+                      else _arc_spread(values, 360.0) if path in dihedrals
                       else max(values) - min(values))
             esds = sorted(s for _, s in points)
             mid = len(esds) // 2
@@ -1523,7 +1611,7 @@ class SeriesResult(Base):
         deliverable, or without one when none is given (WP-2037).
 
         ``parametric`` is a joint fit of the same patterns with parametric
-        declarations (``refine_multi(..., coordinates=, parametric=)``,
+        declarations (``refine_joint(..., coordinates=, declare=Declaration(parametric=[...]))``,
         WP-1325): its coefficients print after the trajectory, beside the
         curve they describe, and the deliverable's functional-form row reads
         them.  A chain has no coefficients of its own, so without one that
@@ -1567,6 +1655,19 @@ class SeriesResult(Base):
                             for g in named)
             lines.append(f"    largest forward-backward gaps: {top} "
                          f"(series.direction_gaps)")
+        # the costs' one line (WP-1453): the field's first row, which is
+        # sorted largest first, with both free-parameter counts where they
+        # differ, since a lower cost at another count is not a better fit
+        cost = next((c for c in self.direction_costs or []
+                     if c.gap_over_lower is not None), None)
+        if cost is not None:
+            counts = ("" if cost.forward_n_free == cost.backward_n_free else
+                      f", {cost.forward_n_free}/{cost.backward_n_free} free")
+            size = ("equal S_y" if cost.lower == "equal" else
+                    f"{cost.lower} lower by {abs(cost.gap_over_lower):.2%} "
+                    "of its S_y")
+            lines.append(f"    largest forward-backward cost gap: {cost.label} "
+                         f"{size}{counts} (series.direction_costs)")
         # and the counts' one line (WP-2003, C6): the three largest, read
         # off the field, which is sorted largest first
         if self.code_counts:
@@ -1590,7 +1691,7 @@ class SeriesResult(Base):
             if parametric.parametric is None:
                 raise ValueError(
                     "parametric= takes a joint fit with parametric declarations "
-                    "(refine_multi(..., coordinates=, parametric=[...])); this "
+                    "(refine_joint(..., coordinates=, declare=rx.Declaration(parametric=[...]))); this "
                     "result declared none, so it has no coefficients to print")
             lines += _parametric_lines(parametric.parametric, parametric.parametric_form,
                                        parametric.parametric_form_joint)
@@ -1699,7 +1800,7 @@ class SeriesResult(Base):
             lines.append(line)
         else:
             lines.append("    functional form: NOT measured — a chain measures "
-                         "points; refine_multi(..., coordinates=, parametric=) "
+                         "points; refine_joint(..., coordinates=, declare=rx.Declaration(parametric=[...])) "
                          "refines the coefficients with a joint esd, and "
                          "summary(parametric=that result) prints them here")
 
@@ -1716,7 +1817,7 @@ class SeriesResult(Base):
                 # pair did not determine the path.  Naming only the first
                 # tells a caller who already ran it to run it again.
                 lines.append("    steps: none re-measured cold — "
-                             "fit(verify_steps=k) refits the k largest, or "
+                             "fit(verify_steps=k) refits the k largest pairs, or "
                              "their cold pair did not determine the path")
             else:
                 lines.append(f"    steps: {len(verified)} re-measured cold")

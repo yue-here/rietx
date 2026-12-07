@@ -1,7 +1,7 @@
 (guide-equation)=
 # How to refine a cell edge as a function of temperature
 
-Declare the equation with `rietx.ParametricEquation`, give each pattern's temperature in a `rietx.CoordinateTable`, and pass both to `rietx.refine_multi`, which refines the equation's coefficients against every pattern at once.
+Declare the equation with `rietx.ParametricEquation`, give each pattern's temperature in a `rietx.CoordinateTable`, and pass both to `rietx.refine_joint`, which refines the equation's coefficients against every pattern at once.
 
 This is parametric refinement {cite}`stinton2007`.
 All the patterns share one residual, as in a joint fit, and the refined parameters are the coefficients of the equation.
@@ -18,7 +18,7 @@ This fits a straight line a(T) = a₀ + a₁(T − T<sub>ref</sub>) to the seven
 
 <!-- output of examples/guides/equation.py -->
 ```text
-[1] 4.1628327080 +/- 1.6e-06 Å
+[1] 4.1628327014 +/- 1.6e-06 Å
 [T] 0.0000207819 +/- 8.2e-09 Å/K
 form rejected: False (statistic 9.3, cut 11.1)
 ```
@@ -30,11 +30,11 @@ The true slope is 2.0783 × 10⁻⁵ Å/K, 0.1 esd from the fitted one.
 
 Read the coefficients from `result.parametric`.
 The coefficient rows in `result.parameters` are per unit of the centred and scaled temperature, so their numbers differ.
-Each pattern's own value of the cell edge is in `result.parameters` as `hist.<k>.phases.0.cell.a`, with an esd propagated from the coefficients.
+Each pattern's own value of the cell edge is in `result.parameters` as `pattern.<k>.phases.0.cell.a`, with an esd propagated from the coefficients.
 
-`refine_multi` takes one instrument per pattern.
+`refine_joint` takes one instrument per pattern.
 By default each pattern keeps its own zero shift, peak widths, background and scale.
-If nothing about the mount changed between patterns, share those parameters by passing `sharing=rx.SharingMap(shared=[...])`.
+If nothing about the mount changed between patterns, share those parameters by passing `declare=rx.Declaration(shared=[...], parametric=[...])`.
 On a ten-pattern synthetic ramp, sharing the zero shift and the profile reduced the slope's esd 2.6 times.
 
 ## Check the declared form
@@ -76,7 +76,7 @@ A pattern that cannot see the phase adds nothing to the statistic, and `PARAMETR
 
 <!-- output of examples/guides/equation.py -->
 ```text
-a: phases.0.cell.a at T=293 = 4.1564527(30) Å (extrapolating in T; form not rejected)
+a: phases.0.cell.a at T=293 = 4.1564526(30) Å (extrapolating in T; form not rejected)
 ```
 
 293 K lies below the fitted range of 300-900 K, so the line says it is extrapolating.

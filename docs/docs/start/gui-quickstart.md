@@ -228,7 +228,7 @@ a confident wrong number.
    the data file until you type in them.
 
 The dialog asks for no intensity mode and no plan. A typed cell has no atoms,
-so a project with one is Le Bail and every other project is Rietveld. The plan
+so a project with one is Pawley and every other project is Rietveld. The plan
 is the default until you open the Plan tab. Nothing is written until you press
 `Create project`, and the sentence beside the button says what is still missing.
 

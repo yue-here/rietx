@@ -326,7 +326,8 @@ def _index(argv: list[str]) -> int:
                         "of the search (default 30 — so an unbounded "
                         "three-engine, seven-system run is up to 3x7x30 s of "
                         "search, before the probe and validation; --ceiling "
-                        "prints the arithmetic)")
+                        "prints the arithmetic). Under --total-budget no slice "
+                        "runs past the search's time over the engines")
     p.add_argument("--total-budget", type=float, default=None,
                    help="wall-clock ceiling for the WHOLE run — search, probe "
                         "and validation. The run returns what was reached and "
@@ -355,7 +356,7 @@ def _index(argv: list[str]) -> int:
                    help="the pattern's temperature in K, for --formula's "
                         "volumes (default 298); needs --formula")
     p.add_argument("--no-validate", action="store_true",
-                   help="skip the whole-profile validation fit (caps every "
+                   help="skip the Pawley validation fit (caps every "
                         "candidate at medium)")
     p.add_argument("--json", metavar="FILE", default=None,
                    help="write the full IndexingResult as JSON")

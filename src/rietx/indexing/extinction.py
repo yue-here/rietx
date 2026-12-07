@@ -120,6 +120,7 @@ is the v1.0 form of the same logic; the posterior is a v2 fence.
 
 from __future__ import annotations
 
+import math
 import re
 from dataclasses import dataclass, field, replace
 
@@ -138,6 +139,7 @@ from ..schemas.indexing import (
 )
 from ..schemas.instrument import Instrument
 from ..schemas.pattern import PatternData, require_two_theta
+from ..schemas.results import require_two_theta_grid
 from .fom import LINE_COINCIDENCE_RTOL, lattice_group
 from .workflow import (
     ABSENT_SIGMA,
@@ -146,11 +148,28 @@ from .workflow import (
     structure_from_candidate,
 )
 
-#: ΔBIC below which two classes are **not** separated.  Kass & Raftery (1995),
-#: *J. Am. Stat. Assoc.* **90**, 773, call a difference above 10 "very strong"
-#: evidence; anything less is reported as an ambiguity rather than resolved,
-#: which is the same posture ``ShiftScreen.separable`` takes one module over.
+#: The floor of the ΔBIC lead two classes need to be separated.  Kass & Raftery
+#: (1995), *J. Am. Stat. Assoc.* **90**, 773, call a difference above 10 "very
+#: strong" evidence; anything less is reported as an ambiguity rather than
+#: resolved, which is the same posture ``ShiftScreen.separable`` takes one module
+#: over.  Since WP-2076 the bar is max(this, :data:`SILENT_POSITIONS_UNDECIDED`·ln N
+#: + d) (:func:`_decisive_margin`), so this floor binds only where 2·ln N + d < 10,
+#: about N < 150 points.
 DECISIVE_DELTA_BIC = 10.0
+
+#: The number of silent positions' worth of ln N that never decides between two
+#: extinction classes (the factor on ln N, not a count of positions; WP-2076,
+#: ruled 2026-11-13).  Under the nested scoring a tested
+#: forbidden position moves its class's ΔBIC by z² − ln N (Schwarz 1978), so a
+#: position that shows nothing buys ln N and nothing else, and the d positions
+#: where two classes differ carry χ²_d by chance, whose mean is d.
+#: :meth:`~rietx.schemas.indexing.ExtinctionScreen.best_or_none` therefore
+#: names the leading class only when its lead over the runner-up strictly
+#: exceeds max(:data:`DECISIVE_DELTA_BIC`, value·ln N + d)
+#: (:func:`_decisive_margin`).  The value 2 is ours, measured on one synthetic
+#: family (rietx's forward model, Cu Bragg-Brentano, Ca/Si/O) and thirteen
+#: real patterns, untested beyond.
+SILENT_POSITIONS_UNDECIDED = 2
 
 #: Background-subtracted Rwp of the **reference** fit (the absence-free class
 #: under the frozen shared profile) above which the screen abstains, reported
@@ -1032,6 +1051,10 @@ def _background_unseeded(background) -> bool:
     """Is this the preset's all-zero start, which a Le Bail extraction hands to
     the reflections (``auto_background``'s ``seed`` docstring, WP-1542)?
 
+    The seed was added for the Le Bail prefit and is carried over unchanged to
+    the Pawley one (WP-2062), with no Pawley measurement that needs it: on
+    PbSO₄ the two starts reach one cell and one ranking (:func:`_prefit`).
+
     Only the two coefficient-only kinds can be unseeded; a fixed or measured
     curve is the caller's declaration and is never replaced.
     """
@@ -1042,9 +1065,9 @@ def _background_unseeded(background) -> bool:
 
 def _prefit(data: PatternData, candidate: CellCandidate, instrument: Instrument,
             symbol: str, two_theta_limits, cancel=None):
-    """The screen's own cell-free Le Bail of the lattice group (``refine_cell``).
+    """The screen's own cell-free Pawley fit of the lattice group (``refine_cell``).
 
-    ``profile_only`` — background, zero, **cell**, then the widths — from a
+    ``pawley_default`` — background, zero, **cell**, then the widths — from a
     seeded background when the caller's is the preset's all-zero start.  This is
     the route the extinction-screen harness measured on PbSO₄ (#726): the true
     ``P c - n`` at ΔBIC −560 where a cell stage inside the shared fit alone gave
@@ -1058,6 +1081,9 @@ def _prefit(data: PatternData, candidate: CellCandidate, instrument: Instrument,
     ``R - - -`` on the certified corundum cell and at every offset up to ×1.005
     where the seeded P-spline returns ``R - c -`` (WP-1910's fixture).  A
     Chebyshev with any non-zero coefficient is a declaration and is kept.
+    Both measurements were made on the Le Bail prefit this replaced (WP-2062,
+    2026-12-02).  On PbSO₄ the Pawley prefit from an unseeded background lands
+    on the seeded cell to 3 parts in 10⁶ and ranks the same two classes first.
     ``cancel`` reaches the fit, which raises
     :class:`~rietx.optimize.cancel.RefinementCancelled` out of it.
     """
@@ -1075,24 +1101,18 @@ def _prefit(data: PatternData, candidate: CellCandidate, instrument: Instrument,
     # the prefit's answer is the cell and widths every class is then compared
     # at, so it pays for no closing stage either (WP-2002, the sixth round's
     # Q1 and Q2; the screen's own fits and the validation's run without one).
-    # Its partition settles like every other Le Bail fit's (WP-2076, 2026-11-07).
-    # Three fixed cycles were measured against it on eleven screens: two prefit
-    # cells better each way, and one answer changed, inside the margin's known
-    # failure near the right cell.  A partition stopped on its cap is reported
-    # on the screen, since the caller has no stage to raise it on
-    plan = replace(resolve_plan("profile_only", "lebail"), closing_window_tol=None)
-    result = ref.fit(data, mode="lebail", plan=plan,
+    # Pawley, like the screen's own fits (WP-2062, ruled 2026-12-02).  On the
+    # eleven screens WP-2076 settled the partition on, ten answered as under Le
+    # Bail and the synthetic P 2₁/c started 0.5 % long abstains where Le Bail
+    # named its class; the ruling accepted that loss
+    plan = replace(resolve_plan("pawley_default", SCREEN_MODE), closing_window_tol=None)
+    result = ref.fit(data, mode=SCREEN_MODE, plan=plan,
                      two_theta_limits=two_theta_limits, telemetry=False,
                      cancel=cancel if hasattr(cancel, "is_set") else None)
     cell = tuple(float(v) for v in
                  ref.fitted_structure.phases[0].cell.lengths_angles())
-    capped = [d.model_copy(update={
-        "message": "The extinction screen's cell-free prefit: " + d.message,
-        "suggestion": ("Refine the cell with a Le Bail fit of your own and pass it "
-                       "with refine_cell=False.")})
-        for d in result.diagnostics if d.code == "LEBAIL_CYCLES_AT_CAP"]
     return (ref.fitted_instrument, candidate.model_copy(update={"cell": cell}),
-            float(result.statistics.rwp), capped)
+            float(result.statistics.rwp))
 
 
 def _reference_net_rwp(result) -> tuple[float | None, float | None]:
@@ -1143,7 +1163,7 @@ def _reference_net_rwp(result) -> tuple[float | None, float | None]:
     """
     from .peaks import _debiased_envelope
 
-    tt = np.asarray(result.two_theta, dtype=np.float64)
+    tt = require_two_theta_grid(result, "determine_extinction_symbol()")
     y_obs = np.asarray(result.y_obs, dtype=np.float64)
     w = 1.0 / np.asarray(result.sigma, dtype=np.float64) ** 2
     net = y_obs - _debiased_envelope(tt, y_obs)
@@ -1167,8 +1187,8 @@ def determine_extinction_symbol(data: PatternData, candidate: CellCandidate,
     """Rank the extinction classes of a lattice.
 
     2θ only: every step below is a whole-pattern fit, which is the forward
-    model.  The cell-free prefit is a Le Bail; every fit the screen compares is
-    a Pawley (:data:`SCREEN_MODE`, WP-2076).
+    model.  Every fit, the cell-free prefit included, is a Pawley
+    (:data:`SCREEN_MODE`, WP-2076, WP-2062).
 
     The pipeline, and the reason for each step:
 
@@ -1196,7 +1216,7 @@ def determine_extinction_symbol(data: PatternData, candidate: CellCandidate,
     reading, and a screen run in the higher symmetry would enumerate classes the
     lattice may not have.
 
-    ``refine_cell=True`` (default) runs a cell-free ``profile_only`` Le Bail of
+    ``refine_cell=True`` (default) runs a cell-free ``pawley_default`` Pawley fit of
     the lattice group first (:func:`_prefit`, from a seeded background when the
     caller's is the preset's all-zero start), and screens every class at its
     refined cell with its fitted instrument as the shared fit's start
@@ -1239,9 +1259,10 @@ def determine_extinction_symbol(data: PatternData, candidate: CellCandidate,
     one it emptied.
 
     Cost is one or two refinements per surviving class (~0.1 s each on a
-    3750-point pattern), after **two** profile fits: the cell-free Le Bail
-    prefit and the shared Pawley one (the pair took about 1 s on SRM 676a's 7251 points, numpy, warm
-    Apple-silicon Mac; ``refine_cell=False`` skips the first).  ``max_classes`` caps it; the classes left
+    3750-point pattern), after **two** profile fits: the cell-free Pawley
+    prefit and the shared one (a whole screen of SRM 676a over 3501 fitted
+    points took 0.3 s, numpy, warm Apple-silicon Mac, 2026-12-02, as with the Le
+    Bail prefit; ``refine_cell=False`` skips the first).  ``max_classes`` caps it; the classes left
     unfitted are reported with ``screened=False`` and, because an unasked question
     must not read as a clean answer, :meth:`ExtinctionScreen.best_or_none` then
     abstains.
@@ -1276,14 +1297,13 @@ def determine_extinction_symbol(data: PatternData, candidate: CellCandidate,
 
     # A failure *here* is about the cell, the instrument or the data — every
     # class would inherit it — so it comes back as a failed screen with a reason
-    # rather than as a traceback, the same way ``validate_by_lebail`` reports a
+    # rather than as a traceback, the same way ``validate_by_pawley`` reports a
     # candidate the physics refuses.
     which = "reference"
-    prefit_capped: list[Diagnostic] = []
     try:
         if refine_cell:
             which = "cell-free prefit"
-            ins, candidate, screen.prefit_rwp, prefit_capped = _prefit(
+            ins, candidate, screen.prefit_rwp = _prefit(
                 data, candidate, ins, symbol, two_theta_limits, cancel)
             screen.cell = candidate.cell
             which = "reference"
@@ -1315,7 +1335,7 @@ def determine_extinction_symbol(data: PatternData, candidate: CellCandidate,
             where=[f"{candidate.system} {candidate.centring}, cell "
                    f"{tuple(round(v, 4) for v in candidate.cell)}"],
             suggestion=("Validate the cell first with index_pattern's "
-                        "validate_by_lebail, and check that the wavelength is "
+                        "validate_by_pawley, and check that the wavelength is "
                         "not on an absorption edge."))]
         return screen
 
@@ -1338,7 +1358,8 @@ def determine_extinction_symbol(data: PatternData, candidate: CellCandidate,
         # lattice that does predict lines in range reaches the gate here.
         from ..crystallography.symmetry import generate_reflections
 
-        tt_data = np.asarray(ref_result.two_theta, dtype=np.float64)
+        tt_data = require_two_theta_grid(ref_result,
+                                         "determine_extinction_symbol()")
         screen.two_theta_range = (float(tt_data.min()), float(tt_data.max()))
         predicted = len(generate_reflections(
             symbol, tuple(candidate.cell), wavelength, screen.two_theta_range[1],
@@ -1349,7 +1370,7 @@ def determine_extinction_symbol(data: PatternData, candidate: CellCandidate,
         if predicted and (screen.reference_rwp_net is None
                           or not screen.reference_rwp_net <= REFERENCE_NET_RWP_MAX):
             screen.status = "unreliable"
-            screen.diagnostics = extinction_diagnostics(screen) + prefit_capped
+            screen.diagnostics = extinction_diagnostics(screen)
             return screen
         screen.status = "failed"
         screen.diagnostics = [Diagnostic(
@@ -1377,7 +1398,7 @@ def determine_extinction_symbol(data: PatternData, candidate: CellCandidate,
         [[True], np.diff(labels[by_line]) > 0]))
     first_row_of_line = by_line[starts]
     fwhm_all = predicted_fwhm(tt_all, frozen)
-    tt_data = np.asarray(ref_result.two_theta, dtype=np.float64)
+    tt_data = require_two_theta_grid(ref_result, "determine_extinction_symbol()")
 
     screen.two_theta_range = (float(tt_data.min()), float(tt_data.max()))
     screen.reference_rwp = float(ref_result.statistics.rwp)
@@ -1576,8 +1597,43 @@ def determine_extinction_symbol(data: PatternData, candidate: CellCandidate,
     screen.candidates = sorted(
         entries, key=lambda e: (e.refuted, not e.screened, e.delta_bic,
                                 e.n_absent))
-    screen.diagnostics = extinction_diagnostics(screen, fit_errors) + prefit_capped
+    screen.diagnostics = extinction_diagnostics(screen, fit_errors)
     return screen
+
+
+def _differing_positions(a: ExtinctionCandidate, b: ExtinctionCandidate
+                         ) -> list[tuple[float, tuple[int, int, int]]]:
+    """The tested forbidden positions one of two classes has and the other lacks.
+
+    Read off :attr:`~rietx.schemas.indexing.ExtinctionCandidate.tested_two_theta`
+    at 1e-3° (WP-2076), because two classes can name different hkl at one
+    position.  Sorted by 2θ, one reflection each.  These are the positions the
+    margin between the two rests on, so they are where counting longer would
+    separate them, and their count is the d of :func:`_decisive_margin`.
+    """
+    seen = {}
+    keys = []
+    for c in (a, b):
+        k = {round(float(t), 3) for t in c.tested_two_theta}
+        keys.append(k)
+        for h, t in zip(c.tested_hkl, c.tested_two_theta):
+            seen.setdefault(round(float(t), 3), tuple(h))
+    return sorted((t, seen[t]) for t in keys[0] ^ keys[1])
+
+
+def _decisive_margin(n_points: int, a: ExtinctionCandidate,
+                     b: ExtinctionCandidate) -> tuple[float, int]:
+    """The lead over ``b`` that ``a`` must strictly exceed to be named, and d.
+
+    max(:data:`DECISIVE_DELTA_BIC`, :data:`SILENT_POSITIONS_UNDECIDED`·ln N + d),
+    N the points both ΔBIC were taken at and d the tested positions where the
+    two classes differ (:func:`_differing_positions`).  Ruled by Yue
+    2026-11-13 (WP-2076).  ln N is guarded at N ≥ 2, as
+    :func:`~rietx.report.layer2.delta_bic` guards it.
+    """
+    d = len(_differing_positions(a, b))
+    silent = SILENT_POSITIONS_UNDECIDED * math.log(max(float(n_points), 2.0)) + d
+    return max(DECISIVE_DELTA_BIC, silent), d
 
 
 def _content_notes(entry: ExtinctionCandidate, z: int,
