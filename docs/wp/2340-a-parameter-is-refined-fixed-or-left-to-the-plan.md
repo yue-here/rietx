@@ -2,7 +2,7 @@
 
 Milestone: unscheduled · Status: ⬜
 Depends on: —
-Priority: P2 2026-12-07 — the scoping WP for a silent wrong number on a shipped path (NAC's cell moves 9 esd, `hold` is the workaround); its build waits on § For the maintainer, D1, D3 and D4
+Priority: P2 2026-12-07 — the scoping WP for a silent wrong number on a shipped path (NAC's cell moves 9 esd, `hold` is the workaround); D1, D3 and D4 ruled 2026-12-07, so part A can start; D2 gates task B2, D5 part C
 
 ## Goal
 
@@ -52,7 +52,10 @@ claims are corrected below: "one field replaces the registers" (§ Rows that hav
    is the default.
 2. A plan's `turn_on` frees only rows whose setting is `None`. It skips a `False` row and
    records it, as a hold is recorded today (`StageResult.blocked_by_hold`).
-3. A row set `True` is refined in every fit. Where it joins a staged plan is D1.
+3. A row set `True` is refined in every fit. A staged plan must free it at one of its own
+   stages. A plan that frees it at none is refused before any work, and the message names
+   the row and the fix: a plan that includes it, the caller's own plan, or
+   `set_vary(..., None)` (D1, ruled). The package never chooses a stage for it.
 4. A plan's `turn_off` does not fix a row set `True`. The stage records the row.
 5. `Refinement.set_vary(globs, vary=True)` writes the setting, for `True`, `False` and
    `None`. The default stays `True`, so a bare `set_vary(globs)` means what it means today.
@@ -197,14 +200,30 @@ RIETAN-FP's `NAUTO=2` and MAUD's wizard also order the stages for the user
 - The three-valued setting and "a plan acts only on rows left to it": kind 1 (Rule 1). Yue's
   ruling of 2026-12-05 says no competent refiner expects a fix to be freed later. Named
   practice: TOPAS, GSAS-II, FullProf.
-- Where a row set to refine joins (D1): a new automatic action. The order of the families
-  McCusker (1999) and the presets place is named practice. The rank of a family no preset
-  places is new judgement, unmeasured. It needs an `_audit` row at its tier. No Rwp
-  comparison is its evidence: the table compares parameter values in esd.
+- A row set to refine that the plan does not free (D1, ruled): a refusal before any work,
+  Rule 4's form for a request the call cannot honour. No automatic action, so no `_audit`
+  row for a placement. The family order is published as advice (task A6). It states the
+  order McCusker (1999) and the presets place, with that source. A family no preset places
+  is listed with no established place, and no rank is invented for it.
 - A calibration arrives fixed: ruled (Q3 below). Named practice: GSAS-II, FullProf.
 
 ## Rulings
 
+- **2026-12-07, Yue**, on D1, D3 and D4, verbatim: "Confirm D1. Advice only. D3, stamp the
+  model. D4, A free. B defer." What each confirms, from the brief it answered:
+  - D1. Yue's view, verbatim: "if people want different parameters in a plan, they should
+    make a new plan rather than us assuming for them where freeing that parameter goes.
+    Separately, having a ranked list of parameter families by refinement order would be
+    useful, if only as advice for people or agents writing their own plans." A row set
+    `True` that the plan never frees is refused before any work, naming the row and the fix.
+    No join rule is built. "Own place", "last stage" and "stage one" are all dropped.
+  - "Advice only": the family order is published for people and agents writing plans. No
+    helper builds a plan from it (one was offered and declined for now).
+  - D3: `Structure` and `Instrument` gain a `schema_version`; a dump without one, or with an
+    older one, has its flags read as `None`. The key stays `vary`.
+  - D4(a): the `parameters()` row's field for "free in the working table now" is `free`.
+    `vary` is the caller's setting everywhere. D4(b), the `.rxt` third mark, is deferred to
+    part C's worked examples.
 - **2026-12-07, Yue**, on where the setting lives, verbatim: "I think you're right. On the
   model is the way to go." The design above (the write-up's option D).
 - **2026-12-05, Yue** (from WP-2335), verbatim: "2335: This is important. Consider also what
@@ -221,10 +240,14 @@ RIETAN-FP's `NAUTO=2` and MAUD's wizard also order the stages for the user
 
 ## For the maintainer
 
-Seven items. D1, D3 and D4 gate part A. D2 gates only task B2. D5 gates only part C. Each is
+Seven items. D1, D3 and D4 gated part A and were ruled 2026-12-07 (§ Rulings), except
+D4(b), deferred to part C. D2 gates only task B2. D5 gates only part C. Each is
 briefed for a reader without this session.
 
 ### D1. Where a parameter set to refine joins a staged plan
+
+*Ruled 2026-12-07: it joins nowhere. A plan that does not free it is refused (§ Rulings).
+The brief is kept as it was put.*
 
 *Trigger: a default for every user.* A staged plan releases parameters in order so that a
 rough starting model reaches the right answer. When a caller sets a parameter to refine and
@@ -281,6 +304,8 @@ This is Yue's knowledge of users. The readers already carry a three-valued flag 
 
 ### D3. How an old file's flags are told from a new file's
 
+*Ruled 2026-12-07: stamp the model (§ Rulings). The brief is kept as it was put.*
+
 *Trigger: a stored-format change.* Every model saved today writes `"vary": true` or `false`
 on every parameter, and no fit ever read it. After the change those same words mean "refine
 in every fit" and "fixed in every fit". An old file read naively would arrive with most rows
@@ -306,6 +331,8 @@ script that writes `rx.Parameter(value=…, vary=False)` and then calls `fit()` 
 parameter where it got a plan-decided one before (31 such lines in the docs and examples).
 
 ### D4. Two names
+
+*Ruled 2026-12-07: (a) `free`; (b) deferred to part C (§ Rulings).*
 
 *Trigger: names on the main user surface with no standard term.*
 
@@ -367,7 +394,9 @@ evidence and the options without the picks and chose the same option on all six
 - **Direction.** Yue raised on 2026-12-07 that staged plans cause friction between ways of
   using the package. The session's view: staging earns its place (the table above), and the
   friction came from a plan also choosing the parameters and wiping the caller's choice. With
-  this WP a plan decides only the rows nobody set, plus the order. If D1 is "own place", the
+  this WP a plan decides only the rows nobody set, plus the order. (D1's ruling, 2026-12-07:
+the package orders no set of parameters on its own; a caller who wants others writes a
+plan, with the published order as advice. The rest of this item predates it.) If D1 is "own place", the
   package can order most sets of parameters, so a person who ticks boxes and an agent that
   sets switches both call `fit()`. Whether that sentence becomes the stated direction for
   plans, and whether presets such as `lab_sample_refine` then shrink, is Yue's. This WP
@@ -408,7 +437,8 @@ part C. The size is not yet known: task A3 measures it, and part A may need two 
       hold and the flat-moment hold (`refine.py`, the block after a stage's solve).
 - [ ] A3. Spike on a scratch branch: the three-valued field with `fit()` reading it, then the
       fast suite. Record how many tests move and why. This count sets the size of part A.
-- [ ] A4. Schema and stored format, per D3. The three-valued field; the plain booleans of
+- [ ] A4. Schema and stored format, per D3 (ruled: stamp the model). The three-valued field;
+      a `schema_version` on `Structure` and `Instrument`; the plain booleans of
       A2(a) made three-valued; the schema defaults to `None`; `SCHEMA_VERSION` bumped; old
       flags read as `None` and old hold records as `False`; the `set_vary` node records a
       `None`; `set_hold` stays readable and its docstring says nothing writes it. **In the
@@ -421,11 +451,13 @@ part C. The size is not yet known: task A3 measures it, and part A may need two 
 - [ ] A5. Table: each entry carries its setting. Derived rows compute theirs by the
       three-valued rule and `set_vary` writes through per DOF. A `False` row is skipped by a
       stage's glob through the path `Entry.held` uses today.
-- [ ] A6. If D1 is "own place": one registry in `strategy/staged.py` of family, globs and
-      rank. A meta-test holds every family a preset frees in the registry. The registry
-      places only rows the plan does not name, so the magnetic presets keep their own order.
-      Placement: before the plan's first stage of a later family, else a final stage. A
-      family no preset places joins in a final stage. An `_audit` row for the join rule.
+- [ ] A6. The family order as advice (D1 ruling, "advice only"). One list in
+      `strategy/staged.py` beside `PLAN_INFO`: family, its globs, its place in McCusker's
+      order, and the source. A family no preset places (occupancy, a free wavelength, rigid
+      bodies, named variables) is listed with no established place. A meta-test holds every
+      family a preset frees in the list. It reaches readers through the help entries and the
+      manual's plans page, and the refusal of clause 3 points to it. No code places a
+      parameter from it.
 - [ ] A7. Plans honour the setting in `fit`, `run_stage`, the one-stage re-fit and the
       closing stage: clauses 2, 3, 4 and 9 of § The design. The warm re-fit's release gate
       (`_plan_frees`) counts rows set `True`. The wavelength conflict is refused before the
@@ -433,13 +465,14 @@ part C. The size is not yet known: task A3 measures it, and part A may need two 
 - [ ] A8. Verbs: `Refinement.set_vary(globs, vary=True)` per clause 5. `hold(p)` and
       `unhold(p)` call it and keep their two special behaviours (D6, call 2). The
       `_user_holds` and `_free_set_declared` registers go. `parameters()` rows carry the
-      setting and say who decided, with the name D4 gives.
+      setting and say who decided, in a field named `free` (D4(a), ruled); `vary` is the setting.
 - [ ] A9. Package trials. The trial fits (rivals, fraction profiles, parameter intervals,
       the magnetic screens) run on a copy of the models (`Refinement._trial`), so nothing on
       the caller needs restoring. The rule to build: a trial honours the settings it copied,
       and a trial asked to scan a row the caller fixed refuses, naming `set_vary`.
 - [ ] A10. Tests. The misuse calls on NAC from #2041's block (zero fixed stays at 0, cell a
-      10.251394(20)). A row set to refine that the plan lacks is refined. The join rule on
+      10.251394(20)). A row set to refine that the plan lacks is refused before any work, and the message
+      names the row and the fix (D1, ruled). The join rule on
       the nine `late_join.py` cases with placement taken from the registry, plus one
       magnetic preset with an extra, one out-of-order custom plan, and one extra occupancy:
       each must return to its shipped-start answer from the rough starts, or the case is
@@ -473,7 +506,7 @@ part C. The size is not yet known: task A3 measures it, and part A may need two 
 ### Part C: the surfaces, and retiring the old verbs
 
 - [ ] C1. GUI server: `PATCH /api/params` takes the three values and the Plan tab's
-      `set_aside` goes. The `.rxt` text takes D4's mark. Its `fix` clause is a stage's
+      `set_aside` goes. The `.rxt` text takes D4(b)'s mark, brought to Yue with worked examples first. Its `fix` clause is a stage's
       `turn_off` and is not a parameter setting, so it is untouched.
 - [ ] C2. GUI page: the three states per D5, with #2041's padlock commits carried over.
       Real-click browser checks, whole-window screenshots, dist rebuilt.
@@ -505,6 +538,13 @@ measured number.
 
 ## Handover log
 
+- **2026-12-07 (rulings recorded, decisions session)** — Yue ruled D1, D3 and D4 (§ Rulings).
+  Recorded: clause 3, the tier note, tasks A4, A6, A8, A10 and C1 rewritten to match; the D1,
+  D3 and D4 briefs marked ruled and kept. Still to rewrite when part A starts: A10's sentence
+  on the nine `late_join.py` cases and the magnetic and custom-plan checks, since no join rule
+  exists to test (keep the refusal test and the NAC misuse tests). The number 2340 is taken on
+  `main` by #2062's strain-surface WP, so this file needs a new number before it lands. Open:
+  D2, D5, D6 (confirm), D7. No code.
 - **2026-12-07 (filed, planning session)** — no open WP owns this: WP-2335 owns the single
   fit's `set_vary` trap and its ruled fix was a hold, which the 2026-12-07 ruling replaces
   with a setting on the model that spans readers, series, joint fits and the GUI and changes
