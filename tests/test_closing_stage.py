@@ -79,7 +79,12 @@ def test_a_plan_runs_its_stages_then_one_freeing_every_glob_at_tight_windows():
 
 def test_none_runs_the_declared_stages_alone():
     # the default since WP-2222, on both mirrors
-    assert _plan().closing_window_tol is None
+    # a plan left unset is unset: it equals None and is falsy but is not None,
+    # and a fit settles it from its table, to None on a nuclear one (#1850)
+    unset = _plan()
+    assert unset.closing_window_tol == None and not unset.closing_window_tol  # noqa: E711
+    assert unset._settled_closing_tol is None
+    assert unset._settled_for([]).closing_window_tol is None
     assert PlanSpec().closing_window_tol is None
     plan = _plan(closing_window_tol=None)
     assert plan.closing_stage() is None
