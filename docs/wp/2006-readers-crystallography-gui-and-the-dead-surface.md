@@ -1,6 +1,6 @@
 # WP-2006 — Readers, crystallography and GUI codes, and the dead surface
 
-Milestone: generality · Status: 🔄 2026-11-24 — PR #1636 merged with main and carries Mike's magnetic rows; three rows and a 4-fold reader defect back to Mike, a read-time tier question to Yue; the successor writes the 2026-11-21/22 rulings
+Milestone: generality · Status: 🔄 2026-12-07 — claimed by a ghostshift runner: the multi-scan refusal, the wizard's scan picker, and the approved tier-3 rows of § Rulings 16-17
 Track: The audits
 Depends on: 2001
 Priority: P3 2026-10-19 — 2001 closed, so nothing blocks it; expected mostly tier 1 (records of what was done to a file); the fast one
