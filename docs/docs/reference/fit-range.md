@@ -6,7 +6,7 @@ The rest of the result is on [The refinement result](result.md).
 A result holds only the channels it fitted, so on its own it cannot say that a cut happened or what the cut removed.
 `RefinementResult.fit_range` is a `FitRange` record that says both.
 `Refinement.fit` and `Refinement.run_stage` write it, because they are the calls that hold the whole pattern.
-It is `None` on a joint fit, a replay, and a result saved before schema 0.62.
+It is `None` on a joint fit, a replay, a time-of-flight bank's fit (its cuts are in microseconds, and the record is in degrees 2θ), and a result saved before schema 0.63.
 Each fact restates the limits and exclusions the fit was handed, and nothing in the package reads one to decide anything.
 
 | Field | Is | Reads as |

@@ -6646,7 +6646,8 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "reflections the model put in it or within 3 of their own FWHM of its "
             "edge (`straddle_fwhm`). Facts, with no "
             "threshold: nothing reads them to decide anything. `None` when the "
-            "result did not come from `fit` or `run_stage`."
+            "result did not come from `fit` or `run_stage`, or came from a "
+            "time-of-flight bank (its cuts are in microseconds)."
         ),
     ),
     "RefinementResult.microstructure": HelpEntry(

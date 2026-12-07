@@ -2527,7 +2527,8 @@ class FitRange(Base):
     Every angle is in degrees 2θ (``fit`` is a 2θ-only entry).  ``None`` on
     the result for anything not built by :meth:`Refinement.fit
     <rietx.refine.Refinement.fit>` or ``run_stage``: a joint
-    fit, a replay, a result written before schema 0.62.
+    fit, a replay, a time-of-flight bank's fit, a result written before schema
+    0.63.
     """
 
     file_range: tuple[float, float]
@@ -2851,7 +2852,7 @@ class RefinementResult(Base):
     #: :class:`~rietx.schemas.pattern.PatternData` is at hand; ``None`` for
     #: any other result, for a time-of-flight bank's (its cuts are in
     #: microseconds, and the record is in 2θ degrees), and for one written before
-    #: 0.62.
+    #: 0.63.
     fit_range: FitRange | None = None
 
     # Per-pattern slices of a joint refinement (WP-0308);
