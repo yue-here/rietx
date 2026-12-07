@@ -1,6 +1,6 @@
 # WP-1965 — a parametric equation declared by condition and glob
 
-Milestone: parametric · Status: ✅ 2026-11-16 — a subset by condition (`where=`) and a glob target land in PR #1619; leftovers in #1621
+Milestone: parametric · Status: ✅ 2026-11-16 — a subset by condition (`where=`) and a glob target land in PR #1619 (merged 2026-12-07); leftovers in #1621
 Depends on: 1325 (the declaration this lowers onto); 1964 soft (an expression as what a glob expands)
 
 ## Goal
@@ -140,6 +140,17 @@ one declaration per matched path, each with its own coefficients.
 - WP-1325 § Prior art and § The shape.
 
 ## Handover log
+
+- **2026-12-07** — PR #1619 merged from outside (a ghostshift runner, close-only PR
+  #2068). A condition subset (`where=`) and a glob target are on `main`, so this WP's
+  work has landed. The WP was already ✅, and nothing in it is open. #1621 holds the
+  leftovers and is still open.
+  *Done.* Merged on 2026-12-07 as `cbd3f05d1`. The status line now says merged. No task
+  box changed. Not run here.
+  *Left for Mike.* The merge review asked for one word fix in the 2026-11-16 entry. It
+  says "schema 0.61 note", but the note now sits under 0.63 (`SCHEMA_VERSION` on `main`
+  is `"0.63"`). The entry is Mike's, so this record leaves the word to him.
+  *Next.* Nothing in this WP; #1621.
 
 - **2026-11-16** — A parametric equation can now say which patterns it covers by a
   condition on the coordinates, `where="T < 800"`, and drive a whole family of
