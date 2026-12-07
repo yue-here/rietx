@@ -15,6 +15,7 @@ fitted value, so every test here asserts on the reported diagnostics and on
 values that were fitted independently of them.
 """
 
+import fnmatch
 import json
 from typing import get_args
 
@@ -33,6 +34,7 @@ from rietx.schemas.structure import Atom
 from rietx.sequential import (
     SequentialRefinement,
     _better,
+    _carry_findings,
     _carry_into,
     _collapse,
     _direction_gaps,
@@ -287,6 +289,32 @@ def test_carry_globs_move_only_matching_paths():
     assert cell.c.value == pytest.approx(cell.a.value)
 
 
+def test_a_carry_pattern_matching_nothing_warns_before_the_first_fit():
+    """Rule 4 (WP-2303): a misspelt ``carry`` glob carried nothing, and the
+    parameter it meant restarted from the initial models on every pattern,
+    without a word.  Named variables are the hook's, so they are not judged;
+    a literal is, since ``carry`` never raised on an unknown one."""
+    structure, instrument = _start_models()
+    said = "which matches no parameter of this model."
+    assert _carry_findings(structure, instrument,
+                           ["phases.*.cell.*", "phases.*.cel.*",
+                            "instrument.zero_shif", "vars.*"]) == [
+        f"carry moved nothing for 'phases.*.cel.*', {said} "
+        "Refinement(structure, instrument).parameters() lists every path.",
+        f"carry moved nothing for 'instrument.zero_shif', {said} "
+        "Did you mean 'instrument.zero_shift'?"]
+    # a bare string is one pattern; split, its "*" carried everything
+    assert SequentialRefinement(structure, instrument,
+                                carry="phases.*").carry == ["phases.*"]
+    series = rx.SequentialRefinement(structure, instrument, carry=["phases.*.cel.*"])
+    with pytest.warns(UserWarning, match=r"^refine_sequential: carry moved "
+                                         r"nothing for 'phases\.\*\.cel\.\*'"):
+        # warned before any fit: the refusal one line later stops this one
+        with pytest.raises(ValueError, match="reseed_factor"):
+            series.fit([_simulate(A0, seed=11)], reseed_factor=True)
+    assert _carry_findings(structure, instrument, ["*"]) == []
+
+
 def test_carrying_every_entry_equals_carrying_the_refined_ones(thermal_patterns,
                                                                thermal_series):
     """``carry=("*",)`` against the plan's own globs, value for value.
@@ -300,6 +328,11 @@ def test_carrying_every_entry_equals_carrying_the_refined_ones(thermal_patterns,
     """
     plan = staged.RefinementPlan.mccusker_default()
     refined = sorted({g for stage in plan.stages for g in stage.turn_on})
+    # a glob naming a component LaB6 lacks carries nothing, and since
+    # WP-2303 says so; dropping it leaves the carried set as it was
+    known = [e.path for e in ParameterTable(*_start_models()).entries]
+    refined = [g for g in refined
+               if any(fnmatch.fnmatchcase(p, g) for p in known)]
     narrow = _thermal_series(thermal_patterns, carry=refined)
     assert len(narrow) == len(thermal_series)
     for wide_entry, narrow_entry in zip(thermal_series, narrow):
