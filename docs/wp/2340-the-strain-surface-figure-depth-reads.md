@@ -128,6 +128,12 @@ Plus Yue's recorded pick in this file's handover, quoted with its date.
 
 ## Handover log
 
+- **2026-12-07** — PR #2062 merged from outside (a ghostshift runner, close-only PR
+  #XXXX). It filed this WP with its survey plan and changed no code. Merged on 2026-12-07
+  as `12308fa96`. No task box changed. Not run here.
+  *Next.* Unchanged: WP-1318's PR #1620 is still open, so the first task waits on its
+  merge.
+
 - **2026-12-07** — created, from Yue's ruling on PR #1620 (quoted in Context). No open WP owns
   the strain figure's renderer: WP-1318 closes with #1620, which Yue told to merge on
   matplotlib; WP-2234 is the GUI view, a different surface; WP-1538 is `render_structure`'s
