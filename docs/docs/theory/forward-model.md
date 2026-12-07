@@ -173,14 +173,20 @@ peaks differ: a Stephens strain block, a peak equation, satellites or a magnetic
 component.
 
 Columns whose primary-line centres sit within
-{{ PAWLEY_OVERLAP_FWHM_FRAC }} × their mean FWHM form an overlapped group and
-receive a soft restraint towards equal $F^2$, one row per member $k$ of a group
-$g$,
+{{ PAWLEY_OVERLAP_FWHM_FRAC }} × their mean FWHM form an overlapped group. By
+default nothing restrains a group's split, as in TOPAS and MAUD: the data alone
+set it (weight $\lambda_g$ = {{ PAWLEY_OVERLAP_LAMBDA }}, WP-2062). Any
+restraint toward equal $F^2$ pulls the cell toward the equal split. On a
+pseudo-symmetric cell it also reports a monoclinic $\beta$ the data cannot
+determine as determined. Where the data cannot split a group, the covariance
+discards that direction, the members' esds are absent, and the group comes
+back flagged `PAWLEY_OVERLAP_UNRESOLVED`. A weight $\lambda_g > 0$, passed to
+the builder below, adds one soft row per member $k$ of a group $g$,
 
 ```{math}
 :label: fm-pawley-split
 
-r_{gk} \;=\; \frac{\sqrt{\lambda}}{s_g}
+r_{gk} \;=\; \frac{\sqrt{\lambda_g}}{s_g}
   \Big(I_k - \frac{m_k}{\sum_{j\in g} m_j}\textstyle\sum_{j\in g} I_j\Big),
 \qquad s_g = \max\!\big(\bar I_g,\; \rho\, s_p\big),
 ```
@@ -191,10 +197,7 @@ where $\bar I_g$ is the group's mean intensity when the stage starts, $s_p$ the
 phase's largest on-data intensity of equation {eq}`fm-pawley-ridge`, and
 $\rho$ = {{ PAWLEY_GROUP_SCALE_FLOOR_REL }}. The rows sum to zero, so they
 leave the group's sum to the data and weigh only its split, whose esd is then of
-order $s_g$: the group intensity itself, or more for a group under the floor. An unresolved split is reported at ≈100 %
-uncertainty, where a bare pseudo-inverse of a singular $J^\top J$ would report a
-spuriously tight one. Such groups come back flagged `PAWLEY_OVERLAP_UNRESOLVED`.
-The floor $\rho\, s_p$ is relative to the phase, never a number of counts.
+order $s_g/\sqrt{\lambda_g}$. The floor $\rho\, s_p$ is relative to the phase, never a number of counts.
 Every intensity starts flat at the pattern's median count, and a later stage
 carries the last solve's (WP-2062). Until then a Le Bail seed partitioned
 $\max(y_\text{obs} - y_\text{bkg}, 0)$, so a declared background above the
@@ -215,13 +218,14 @@ gets one more row in the same block, a ridge toward zero,
 ```{math}
 :label: fm-pawley-ridge
 
-r_k \;=\; \frac{\sqrt{\lambda}}{s_p}\, I_k,
+r_k \;=\; \frac{\sqrt{\lambda_r}}{s_p}\, I_k,
 \qquad s_p = \max_{j\,\text{on the data}} I_j ,
 ```
 
 {source}`rietx.model.forward.CompiledModel.build_pawley_restraint`
 
-where $s_p$ is the phase's largest on-data intensity when the stage starts.
+where $s_p$ is the phase's largest on-data intensity when the stage starts
+and $\lambda_r$ = {{ PAWLEY_OFF_DATA_LAMBDA }}.
 An intensity the data do not determine then stays within $s_p$, with an esd of
 that order. One the data do reach has a column far more precise than a prior
 that wide. Without the ridge, a synthetic series refined one such intensity to
@@ -229,6 +233,30 @@ $10^{12}$, and TRF's step test, which is relative to $\lVert x\rVert$, ended
 warm refits early (WP-1459). The result names the ridged reflections, one
 `PAWLEY_OFF_DATA_RIDGED` diagnostic per phase, because their intensities are
 the ridge's and not the data's.
+
+### A Pawley phase beside Rietveld phases
+
+In a Rietveld fit, a phase with `Phase.intensities = "pawley"` takes its
+intensities from the block above, and every other phase takes them from its
+structure {cite}`pawley1981`. With $\mathcal R$ the phases fitted from a
+structure and $\mathcal P$ the Pawley phases, the calculated pattern is
+
+```{math}
+:label: fm-pawley-mixed
+
+y_i \;=\; b_i \;+\; \sum_{p \in \mathcal R} S_p \sum_{k} m_k \lvert F_k\rvert^2
+ L_k\, \Omega_{ik} \;+\; \sum_{p \in \mathcal P} \sum_{k} I_k\, \Omega_{ik},
+```
+
+{source}`rietx.model.forward.CompiledModel.phase_peaks`
+
+where $L_k$ collects the Lorentz-polarisation, absorption and extinction
+factors and the line weight, and $\Omega_{ik}$ is the profile. The block holds
+the Pawley phases' columns alone. A Pawley phase's atoms, scale and texture
+are fixed, because its $I_k$ absorb them. Its intensities start flat, as a
+Pawley fit's do. It has no weight fraction,
+since no structure gives its $Z M V$, so the other fractions are relative
+among the phases in $\mathcal R$ {cite}`hill1987`.
 
 ## Peak equations
 

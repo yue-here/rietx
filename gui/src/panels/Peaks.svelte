@@ -819,8 +819,10 @@ and this cell's predicted lines through the data"
                   {@const v = fomOf(c, name)}
                   <td>{v === null ? "—" : v.toFixed(1)}</td>
                 {/each}
-                <td>{c.lebail ? (c.lebail.rwp * 100).toFixed(1) + "%" : "—"}</td>
-                <td>{c.lebail ? absentText(c.lebail) : "—"}</td>
+                <!-- a failed check's Rwp is infinite: no fit stands behind it -->
+                <td>{c.pawley && c.pawley.predicted_but_absent != null
+                  ? (c.pawley.rwp * 100).toFixed(1) + "%" : "—"}</td>
+                <td>{c.pawley ? absentText(c.pawley) : "—"}</td>
                 <td class="flags">
                   {#each c.found_by as e (e)}<span class="chip note">{e}</span>{/each}
                 </td>

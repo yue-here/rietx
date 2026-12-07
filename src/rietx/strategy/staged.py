@@ -190,7 +190,7 @@ class Stage:
     #: stay inside its frozen window wherever the stage's start error puts
     #: it.  The default slack covers ordinary refinement (a cold zero error
     #: is ~0.1°); a fit that *tests a hypothesis it must not walk toward* —
-    #: the indexing Le Bail validation, whose candidate may be metrically
+    #: the indexing Pawley validation, whose candidate may be metrically
     #: wrong by design — declares the capture range its verdict needs
     #: (``indexing.workflow.VALIDATION_SLACK_BOUNDS_DEG``).  ``None`` = the
     #: default; frozen at stage compile like every other discrete choice.
@@ -271,6 +271,14 @@ _ROUGHNESS_STAGE = (
 #: fractions swapped) and higher under TRF (1.476 against 1.156).  The
 #: measurements disagree, so the fixed seed stands.
 STRAIN_SEED_PPM = 1000.0
+
+#: The specimen's own broadening, freed in one stage by the two presets that
+#: hold the instrument's widths (``lab_sample_refine``,
+#: ``series_sample_refine``).  The Stephens block is freed here and not after,
+#: for the reason ``lab_sample_refine`` states beside its use.
+_SAMPLE_PROFILE_GLOBS = ["phases.*.lor_size", "phases.*.lor_strain",
+                         "phases.*.gauss_size", "phases.*.gauss_strain",
+                         "phases.*.microstrain.dof.*"]
 
 
 #: Additive background peaks (:class:`~rietx.schemas.instrument.HumpComponent`)
@@ -449,7 +457,7 @@ class RefinementPlan:
     #: where the stage found it and held, with one more solve.  The default cell
     #: window (``params.vector.cell_window``) is applied to the same phases.
     #: Read by ``Refinement._run_stage`` through ``fit``,
-    #: ``MultiHistogramRefinement.fit`` and a series, each through
+    #: ``JointRefinement.fit`` and a series, each through
     #: :func:`~rietx.schemas.plan.check_phase_support_sigma`.  ``None`` switches
     #: all of that off: no stage holds, releases or restores a phase for
     #: support, and no cell is windowed.  ``PHASE_UNCONSTRAINED`` still reports
@@ -572,7 +580,7 @@ class RefinementPlan:
         """The tolerance each stage runs at, in order — the one authority.
 
         Both runners ask this rather than reading ``stage.ftol``
-        (``Refinement._run_stage`` through ``fit``, ``MultiHistogramRefinement.fit``),
+        (``Refinement._run_stage`` through ``fit``, ``JointRefinement.fit``),
         because the answer needs a fact no stage has: **whether it is the
         last**.  A plan is the only object that knows, so the rule lives here
         and is applied once per fit instead of restated per call site.
@@ -844,12 +852,62 @@ class RefinementPlan:
             # is the worst possible starting point.  The glob matches only
             # phases that declared a block, and the seed puts an all-zero one
             # on the isotropic ray (Λ ∝ √Σ has unbounded slope at Σ = 0).
-            Stage("sample_profile", ["phases.*.lor_size", "phases.*.lor_strain",
-                                     "phases.*.gauss_size", "phases.*.gauss_strain",
-                                     "phases.*.microstrain.dof.*"],
+            Stage("sample_profile", list(_SAMPLE_PROFILE_GLOBS),
                   strain_seed=STRAIN_SEED_PPM),
             Stage("biso", list(_DISPLACEMENT_GLOBS)),
             *_ROUGHNESS_STAGE,
+        ])
+
+    @classmethod
+    def series_sample_refine(cls) -> "RefinementPlan":
+        """The typical temperature series: each pattern's specimen refined
+        against an instrument **calibrated once and held** (WP-2301; the
+        name is the maintainer's, 2026-12-05).
+
+        It frees the scale and background, the specimen displacement, the
+        cell, then the specimen's own broadening (``lab_sample_refine``'s
+        ``disp`` and ``sample_profile`` stages).  It frees no other
+        ``instrument.`` path: not the zero shift, the five profile terms, the
+        axial ratios or the emission-line weights.  A path no stage frees
+        keeps the value the caller's models carry on every pattern of a
+        series and on every rung of its ladder (series rule 6), so the
+        instrument stays where the calibration put it.
+
+        The displacement is freed because it is a property of the mount, not
+        the instrument (``lab_sample_refine``'s reason): a calibration on a
+        standard measured the standard's mount, and a heating stage moves the
+        specimen's height with temperature.  On a capillary the glob matches
+        nothing, since the capillary geometry locks it.  No displacement
+        parameter (Biso) and no roughness stage: the series default frees no
+        structural parameter either, so the preset differs from it only in
+        which widths belong to the instrument.  A caller who wants Biso per
+        pattern writes a plan with that stage.
+
+        The practice it follows: each program surveyed calibrates the setup
+        and keeps a fixed parameter fixed across a series
+        (``docs/practice.md`` § Sequential refinement).  The widths stay
+        free because a change in the specimen with temperature (a growing
+        strain, a small distortion first seen as broadening) needs somewhere
+        to go: on WP-2081's CuCr₂O₄ ramp, routes holding every width moved
+        the transition, and routes freeing the sample widths did not
+        (development data, so evidence against a route and never proof of
+        one).
+
+        A preset the caller chooses, never a default: whether the setup
+        held still through the experiment is a fact outside the pattern
+        (series rule 4).  The esds it reports are conditional on the held
+        instrument, as every fit's are on what it holds.
+
+        Its likeliest misuse is ``declare="series_sample_refine"``, since
+        series rule 4 calls a preset a bundle of declarations: the series and
+        joint calls refuse it and name ``plan=``.  An uncalibrated instrument
+        passed in is held all the same, so calibrate first."""
+        return cls(stages=[
+            Stage("scale_bkg", ["phases.*.scale", "instrument.background.*"]),
+            Stage("disp", ["instrument.geometry.sample_displacement"]),
+            Stage("cell", ["phases.*.cell.*"]),
+            Stage("sample_profile", list(_SAMPLE_PROFILE_GLOBS),
+                  strain_seed=STRAIN_SEED_PPM),
         ])
 
     @classmethod
@@ -960,6 +1018,7 @@ PLAN_PRESETS = {
         "lab_bragg_brentano": RefinementPlan.lab_bragg_brentano,
         "lab_calibrate": RefinementPlan.lab_calibrate,
         "lab_sample_refine": RefinementPlan.lab_sample_refine,
+        "series_sample_refine": RefinementPlan.series_sample_refine,
         "profile_only": RefinementPlan.profile_only,
         "pawley_default": RefinementPlan.pawley_default,
         "magnetic_width": RefinementPlan.magnetic_width,
@@ -1130,6 +1189,26 @@ PLAN_INFO: dict[str, PlanInfo] = {
             "only plan whose size and strain values mean what they say, "
             "because an uncalibrated fit absorbs the instrument into them."),
     ),
+    "series_sample_refine": PlanInfo(
+        title="Series: refine each specimen",
+        description=(
+            "The typical temperature series. The instrument stays where its "
+            "calibration put it on every pattern: the zero shift, the five "
+            "profile terms, the axial ratios and the emission-line weights. "
+            "Each pattern refines its scale and background, the specimen "
+            "displacement on a flat plate, then its lattice parameters, then "
+            "the specimen's own broadening (size and strain, isotropic or "
+            "Stephens-anisotropic)."),
+        modes=("rietveld", "lebail", "pawley"),
+        when_to_use=(
+            "A series measured on an unchanged instrument, such as a "
+            "temperature ramp. Calibrate the "
+            "instrument first, on a standard with `lab_calibrate` or on chosen "
+            "patterns of the series, and pass the calibrated instrument to "
+            "`refine_sequential`. The widths stay free so that a change in the "
+            "specimen has somewhere to go. The esds are conditional on the "
+            "held instrument."),
+    ),
     "profile_only": PlanInfo(
         title="Cell + profile, no structure",
         description=(
@@ -1148,9 +1227,9 @@ PLAN_INFO: dict[str, PlanInfo] = {
         title="Pawley whole-pattern",
         description=(
             "The same order as the Le Bail plan. The per-hkl intensities "
-            "refine inside the least squares, so they carry esds. An "
-            "equal-split restraint conditions overlapped groups. The plan "
-            "flags them instead of splitting them with false confidence."),
+            "refine inside the least squares, so they carry esds. No "
+            "restraint splits an overlapped group: the plan flags it, and "
+            "its members' esds say the data cannot split it."),
         modes=("pawley",),
         when_to_use=(
             "Intensities that need uncertainties, for structure solution or a "
@@ -1232,12 +1311,14 @@ class GuardFinding:
     #: rendered form, identical to the pre-v1.0 list entry
     message: str
     #: a clause a *diagnostic* appends to its own sentence, already rendered.
-    #: Three writers, each read only where its own code builds the
+    #: Four writers, each read only where its own code builds the
     #: ``Diagnostic`` (WP-1076 wants both ends of a field named):
     #: :meth:`at_bound` and :meth:`tied_at_bound`, read by ``BOUND_HIT`` and
     #: ``FLOOR_HIT`` (WP-1434 gives that finding evidence to carry, WP-1325 a
-    #: tied value's), and :meth:`nonpositive_strain`, read by
-    #: ``STEPHENS_STRAIN_NOT_POSITIVE`` (the intensity share, WP-1467).  It
+    #: tied value's), :meth:`nonpositive_strain`, read by
+    #: ``STEPHENS_STRAIN_NOT_POSITIVE`` (the intensity share, WP-1467), and
+    #: :meth:`narrow_hump` on a bank, read by ``HUMP_TOO_NARROW`` (a hump at
+    #: the schema's default width, #1548 round 6).  It
     #: is deliberately not part of :meth:`__str__`, which is the pre-v1.0 text
     #: byte for byte and is what the other diagnostics are built from.
     detail: str = ""
@@ -1249,6 +1330,13 @@ class GuardFinding:
     #: (WP-1938, WP-1929).  ``None`` on every other finding, which has no
     #: limit.
     limit: tuple[str, float] | None = None
+    #: the finding is stated in a time-of-flight bank's unit, µs.  Written
+    #: only by :meth:`narrow_hump`: ``True`` on a bank, ``False`` on a
+    #: constant-wavelength pattern.  ``None`` on every other finding, which
+    #: never asked (a bound or a correlation is no "bank" claim).  Read by
+    #: ``refine._guard_diagnostics`` to pick the ``HUMP_TOO_NARROW``
+    #: suggestion: a bank has no Layer 0 census to read (#1548 round 6).
+    bank: bool | None = None
 
     def __str__(self) -> str:
         return self.message
@@ -1402,11 +1490,28 @@ class GuardFinding:
 
     @classmethod
     def narrow_hump(cls, path: str, fwhm: float, gamma_inst: float,
-                               position: float) -> "GuardFinding":
+                               position: float, *, bank: bool = False,
+                               default_width: bool = False) -> "GuardFinding":
+        """A declared hump narrower than ``HUMP_MIN_WIDTH_MULT`` instrument
+        widths.  ``bank`` renders the three widths and the position in µs, a
+        time-of-flight bank's unit; the constant-wavelength text is unchanged.
+        ``default_width`` (a bank only) writes :attr:`detail`, the clause
+        ``HUMP_TOO_NARROW`` says instead of "has narrowed": the width sits at
+        :class:`~rietx.schemas.instrument.HumpComponent`'s default, which a
+        bank reads as µs (#1548 round 6, follow-up 2)."""
         ratio = fwhm / gamma_inst if gamma_inst > 0.0 else float("inf")
+        if not bank:
+            return cls("HUMP_TOO_NARROW", (path,), float(ratio),
+                       f"{path} (FWHM {fwhm:.3f}° = {ratio:.1f}× the "
+                       f"instrumental {gamma_inst:.3f}° at {position:.3f}° 2θ)",
+                       bank=False)
+        detail = (f"sits at HumpComponent's default width, {fwhm!r}, which a "
+                  f"time-of-flight bank reads as {fwhm:g} µs"
+                  if default_width else "")
         return cls("HUMP_TOO_NARROW", (path,), float(ratio),
-                   f"{path} (FWHM {fwhm:.3f}° = {ratio:.1f}× the instrumental "
-                   f"{gamma_inst:.3f}° at {position:.3f}° 2θ)")
+                   f"{path} (FWHM {fwhm:.1f} µs = {ratio:.2g}× the "
+                   f"instrumental {gamma_inst:.1f} µs at {position:.1f} µs)",
+                   detail=detail, bank=True)
 
 
 @dataclass
@@ -1586,6 +1691,11 @@ ROUGHNESS_ABSORPTION_GUARD = 0.9
 #: diagnostic carries ``value`` as the measured multiple so a reader can make
 #: that distinction rather than taking the boundary as sharp.
 #:
+#: **On a time-of-flight bank it is applied unmeasured** (#1548 round 5,
+#: follow-up 4): the multiple is taken over unchanged against the bank's own
+#: instrument width in µs, since the question (is this width a reflection's?)
+#: is the same, but no bank carrying a known diffuse feature has been fitted.
+#:
 #: **Why a guard and not a bound.** The threshold is a function of U, V, W, X, Y
 #: *and* of the peak's own position, so it is not a box the solver can be handed
 #: — the :data:`STEPHENS_CONE_TOL` situation, and resolved the same way: report,
@@ -1620,18 +1730,27 @@ def check_hump_width(table, model) -> list[GuardFinding]:
     Needs the compiled model for the frozen peak paths, so it returns ``[]``
     without one — the ``check_stephens_positive`` convention one function up.
 
-    **Abstains on a time-of-flight bank, and the caller says so.**  Γ_instrument
-    is the Caglioti total FWHM in deg 2θ, which a bank has no term for: its
-    resolution is ``ProfileTOF``'s σ(d) and γ(d) polynomials and a declared
-    background peak's ``position``/``fwhm`` are microseconds, so the comparison
-    has no common unit.  Until this gate the whole function was reached on that
-    arm and died on ``instrument_fwhm_deg``, which
-    :class:`~rietx.model.forward_tof.CompiledTOFModel` does not define — an
-    ``AttributeError`` from inside a guard scan, on any bank that declared a
-    background peak.  ``[]`` here is not the guard passing: the two
-    ``_build_result`` paths pair it with a ``BACKGROUND_PEAK_WIDTH_UNAVAILABLE``
-    line (``report.tof._tof_background_peak_diagnostics``) so an unrun check cannot
-    read as a clean one.
+    **On a time-of-flight bank the same question, in µs** (#1548 round 5,
+    follow-up 4).  A declared hump's ``position`` and ``fwhm`` are flight times
+    there, and Γ_instrument is
+    :meth:`~rietx.model.forward_tof.CompiledTOFModel.instrument_fwhm_us`: the
+    bank's own instrument peak, the back-to-back exponential pair convoluted
+    with σ(d) and γ(d), at the d the hump's flight time maps to, again with no
+    phase's size or strain, for the constant-wavelength width's reason.  The
+    exponentials are in it because a real reflection on a bank carries them:
+    the guard asks how narrow a reflection can be, and leaving them out would
+    under-read that width (by up to 8 % on the suite's synthetic bank, more
+    where σ is small).  The bar is the same ``HUMP_MIN_WIDTH_MULT``.
+
+    A bank's hump given no width keeps the schema's 5.0, read as 5 µs, often
+    narrower than one channel (round 6, follow-up 2).  That case needs no
+    guard of its own: 5 µs is under four instrument widths wherever the bank's
+    width exceeds 1.25 µs, and this guard reports it.  The finding then says
+    the width is the default (``detail``), since "has narrowed" would describe
+    a width nobody gave.  Abstains, as below, where the width is not evaluable:
+    a flight time the calibration does not reach, a non-positive d, or the
+    ``nan`` ``instrument_fwhm_us`` returns where α or β is at the compile's
+    rate floor.
 
     **Abstains where the resolution is not evaluable.**  Γ_instrument is only a
     real width while the Caglioti quadratic Γ_G² = U·tan²θ + V·tanθ + W stays
@@ -1647,7 +1766,7 @@ def check_hump_width(table, model) -> list[GuardFinding]:
     skipped rather than passed.  The instrument model being unphysical at that
     angle is a separate, more fundamental defect and not this guard's to name.
 
-    Under the LM driver a single-histogram fit holds Γ_G² ≥ ``_MIN_GAMMA_G2``
+    Under the LM driver a single-pattern fit holds Γ_G² ≥ ``_MIN_GAMMA_G2``
     at every reflection, so Γ_G ≥ 1e-4° there (WP-1938 D7,
     ``optimize.least_squares.gaussian_width_inequalities``).  This guard's
     floor of 10·√ε, 1e-3°, sits a decade above that, and the inequality also
@@ -1664,9 +1783,9 @@ def check_hump_width(table, model) -> list[GuardFinding]:
 
     if model is None or not model.component_paths:
         return []
-    if is_tof_model(model):
-        return []  # see the docstring: no common unit, and the caller says so
     values = {e.path: e.value for e in table.entries}
+    if is_tof_model(model):
+        return _check_bank_hump_width(model, values)
     out: list[GuardFinding] = []
     for pos_path, _height_path, fwhm_path in model.component_paths:
         position = values.get(pos_path)
@@ -1680,6 +1799,42 @@ def check_hump_width(table, model) -> list[GuardFinding]:
         if fwhm < HUMP_MIN_WIDTH_MULT * gamma:
             out.append(GuardFinding.narrow_hump(
                 fwhm_path, float(fwhm), gamma, float(position)))
+    return out
+
+
+def _check_bank_hump_width(model, values: dict[str, float]
+                           ) -> list[GuardFinding]:
+    """:func:`check_hump_width` on a time-of-flight bank, in µs (its
+    docstring says what is compared and where it abstains)."""
+    import math
+
+    from ..schemas.instrument import HumpComponent
+
+    default = HumpComponent.model_fields["fwhm"].default_factory().value
+    # "Nobody gave a width" is the component's own record, not the value: a
+    # caller who typed the default is told the width narrowed.  The value is
+    # still read, because a width nobody gave that a stage has since moved no
+    # longer "sits at" the default (#2016 round 2, item 2).
+    out: list[GuardFinding] = []
+    given = getattr(model, "hump_width_given", ())
+    for k, (pos_path, _height_path, fwhm_path) in enumerate(
+            model.component_paths):
+        position = values.get(pos_path)
+        fwhm = values.get(fwhm_path)
+        if position is None or fwhm is None:
+            continue
+        try:
+            gamma = float(model.instrument_fwhm_us(position, values))
+        except ValueError:
+            # the calibration does not reach this flight time, or d <= 0
+            continue
+        if not math.isfinite(gamma) or gamma <= 0.0:
+            continue  # not evaluable here: abstain, do not endorse
+        if fwhm < HUMP_MIN_WIDTH_MULT * gamma:
+            out.append(GuardFinding.narrow_hump(
+                fwhm_path, float(fwhm), gamma, float(position), bank=True,
+                default_width=(k < len(given) and not given[k]
+                              and float(fwhm) == default)))
     return out
 
 
@@ -1735,7 +1890,7 @@ def check_stephens_positive(table, model) -> list[GuardFinding]:
     driver carries it as a linear inequality (``optimize/lm.py``), and then
     this guard falls silent because there is nothing left to report.  It is
     the only check under ``solver="trf"``.  A joint fit's LM step holds one
-    cone per histogram (``_joint_positivity_inequalities``, WP-2239).
+    cone per pattern (``_joint_positivity_inequalities``, WP-2239).
 
     Zero is *inside* the physical set, and the test is one-sided for that
     reason: an all-zero block is the exact no-broadening identity, and a
@@ -2235,8 +2390,8 @@ def check_resolution_positive(table, model) -> list[GuardFinding]:
     over zero does not make U, V, W quotable.  Read a firing as "this
     resolution function is not quotable", never as a verdict on the sample.
 
-    This is TRF's guard.  The LM driver, on a single histogram and on each
-    histogram of a joint fit, also holds the **total** Γ_G², each phase's
+    This is TRF's guard.  The LM driver, on a single pattern and on each
+    pattern of a joint fit, also holds the **total** Γ_G², each phase's
     Gaussian size and strain included, and a width peak equation's term where
     that term is exact (WP-2153), at or above ``caglioti._MIN_GAMMA_G2`` at every
     reflection, as a linear inequality (WP-1938 D7,
@@ -2368,7 +2523,7 @@ def bound_findings(bounds, free: list[str], theta, *,
     and ``FLOOR_HIT`` diagnostics built from these findings, and
     :attr:`~rietx.schemas.results.RefinedParameter.at_bound`, which is the same
     list projected onto the result rows (WP-1076).  Before that WP the loop was
-    written out twice — here and in ``multi.py`` — which is a duplicate a joint
+    written out twice — here and in ``joint.py`` — which is a duplicate a joint
     refinement would have had to keep in step by hand.
 
     Only *free* paths are testable.  A tied path is not in ``theta`` and is
@@ -2504,7 +2659,7 @@ def bound_findings(bounds, free: list[str], theta, *,
 def pressed_tied_paths(truncated_by) -> set[str]:
     """The tied entries whose bound rows shaped a step, read off the labels
     :func:`~rietx.optimize.least_squares.tied_bound_inequalities` writes
-    (``"<path> bounds"``, a joint fit's ``"hist.<h> <path> bounds"`` and
+    (``"<path> bounds"``, a joint fit's ``"pattern.<h> <path> bounds"`` and
     ``"parametric equation '<name>' (<target> bounds)"``).  A label of any
     other block (the Stephens cone, the width floors) names no tied entry."""
     out: set[str] = set()
@@ -2512,7 +2667,7 @@ def pressed_tied_paths(truncated_by) -> set[str]:
         if not n:
             continue
         m = (re.search(r"\((\S+) bounds\)$", label)
-             or re.fullmatch(r"(?:hist\.\d+ )?(\S+) bounds", label))
+             or re.fullmatch(r"(?:pattern\.\d+ )?(\S+) bounds", label))
         if m:
             out.add(m.group(1))
     return out
@@ -2544,7 +2699,7 @@ def tied_bound_findings(table, pressed: set[str], esd: dict[str, float], *,
 
     ``esd`` is :meth:`~rietx.params.vector.ParameterTable.stderr_physical`'s
     map for this table.  ``scope`` prefixes each finding's path, as a joint
-    fit spells a per-histogram row (``"hist.1."``); a joint caller passes
+    fit spells a per-pattern row (``"pattern.1."``); a joint caller passes
     ``""`` for a shared entry.
     """
     import math
@@ -2763,7 +2918,7 @@ def check_guards(table, outcome, threshold: float,
         report.at_bounds += tied_bound_findings(
             table, pressed,
             # the result's own esds, a tie the data determine included
-            # (WP-2230), as the joint fit's per-histogram build reads them
+            # (WP-2230), as the joint fit's per-pattern build reads them
             table.stderr_physical(
                 outcome.theta, sd_internal, outcome.correlation,
                 discarded=getattr(outcome, "discarded_subspace", None)))

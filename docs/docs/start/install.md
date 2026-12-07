@@ -120,6 +120,7 @@ uv pip install -e ".[dev]"         # from a source checkout
 | `gui` | nothing | Empty, and kept so an existing `rietx[gui]` install line still works. The refinement GUI, `rietx gui`, runs on a base install. Its built front end is committed inside the package with every library it draws with. |
 | `jax` | `jax` | The `backend="jax"` Jacobian (`jacfwd`, chunked). |
 | `torch` | `torch` | Experimental. `backend="torch"` (CPU fp64) and `backend="torch-mps"` (Apple GPU, necessarily fp32). About 500 MB, and slower than numpy on this hardware. It gives an independent opinion in the Jacobian-agreement matrix, and the forward model as a differentiable layer. It does not make a fit faster. |
+| `smiles` | `rdkit` | A rigid-body template built from a SMILES string (`crystallography.fragments.from_smiles`). Without it the call refuses and names the extra. |
 | `docs` | `sphinx`, `myst-nb`, `sphinxcontrib-bibtex`, `sphinx-design`, `pydata-sphinx-theme`, `sphinx-markdown-builder` | Builds this manual. |
 | `notebooks` | `ipykernel`, `nbclient`, `nbformat` | Executes notebooks headless: the tutorial builder in `examples/tutorials/` and the display tests. Jupyter itself is yours to install. |
 | `dev` | the `docs` and `notebooks` extras, `pytest`, `pytest-xdist`, `hypothesis`, `ruff` | The test suite. |
@@ -260,8 +261,8 @@ and take tens of minutes:
 `--dist loadgroup` is not optional. It honours the marks that keep a shared
 refinement fixture on one worker; plain `--dist load` refits it on every worker and says nothing, so the
 suite refuses a parallel run without it and names what to pass. The suite
-prints its own counts, and those counts depend on the extras installed: `jax` and
-`torch` turn skips into passes.
+prints its own counts, and those counts depend on the extras installed: `jax`,
+`torch` and `smiles` turn skips into passes.
 
 ## Troubleshooting
 

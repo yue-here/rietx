@@ -247,10 +247,14 @@ def exchangeability_scan(model, table) -> list[ExchangeRow]:
     pawley = model.pawley
     if not free_before and pawley is None:
         return []
+    # an hkl phase (PONKCS) compiles as "rietveld" with a held |F|² table;
+    # its force-fix is the "extracted" one (``schemas.common.phase_modes``)
+    pmodes = tuple("extracted" if getattr(cp, "f2_table", None) is not None
+                   else cp.mode for cp in model.phases)
     candidates = [
         e.path for e in table.entries
         if not e.vary and e.tie is None and not e.locked
-        and not mode_fixed_path(e.path, model.mode)
+        and not mode_fixed_path(e.path, pmodes)
         and any(fnmatch.fnmatchcase(e.path, g)
                 for g in EXCHANGE_CANDIDATE_GLOBS)
     ]

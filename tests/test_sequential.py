@@ -15,6 +15,7 @@ fitted value, so every test here asserts on the reported diagnostics and on
 values that were fitted independently of them.
 """
 
+import fnmatch
 import json
 from typing import get_args
 
@@ -33,6 +34,7 @@ from rietx.schemas.structure import Atom
 from rietx.sequential import (
     SequentialRefinement,
     _better,
+    _carry_findings,
     _carry_into,
     _collapse,
     _direction_gaps,
@@ -287,6 +289,32 @@ def test_carry_globs_move_only_matching_paths():
     assert cell.c.value == pytest.approx(cell.a.value)
 
 
+def test_a_carry_pattern_matching_nothing_warns_before_the_first_fit():
+    """Rule 4 (WP-2303): a misspelt ``carry`` glob carried nothing, and the
+    parameter it meant restarted from the initial models on every pattern,
+    without a word.  Named variables are the hook's, so they are not judged;
+    a literal is, since ``carry`` never raised on an unknown one."""
+    structure, instrument = _start_models()
+    said = "which matches no parameter of this model."
+    assert _carry_findings(structure, instrument,
+                           ["phases.*.cell.*", "phases.*.cel.*",
+                            "instrument.zero_shif", "vars.*"]) == [
+        f"carry moved nothing for 'phases.*.cel.*', {said} "
+        "Refinement(structure, instrument).parameters() lists every path.",
+        f"carry moved nothing for 'instrument.zero_shif', {said} "
+        "Did you mean 'instrument.zero_shift'?"]
+    # a bare string is one pattern; split, its "*" carried everything
+    assert SequentialRefinement(structure, instrument,
+                                carry="phases.*").carry == ["phases.*"]
+    series = rx.SequentialRefinement(structure, instrument, carry=["phases.*.cel.*"])
+    with pytest.warns(UserWarning, match=r"^refine_sequential: carry moved "
+                                         r"nothing for 'phases\.\*\.cel\.\*'"):
+        # warned before any fit: the refusal one line later stops this one
+        with pytest.raises(ValueError, match="reseed_factor"):
+            series.fit([_simulate(A0, seed=11)], reseed_factor=True)
+    assert _carry_findings(structure, instrument, ["*"]) == []
+
+
 def test_carrying_every_entry_equals_carrying_the_refined_ones(thermal_patterns,
                                                                thermal_series):
     """``carry=("*",)`` against the plan's own globs, value for value.
@@ -300,6 +328,11 @@ def test_carrying_every_entry_equals_carrying_the_refined_ones(thermal_patterns,
     """
     plan = staged.RefinementPlan.mccusker_default()
     refined = sorted({g for stage in plan.stages for g in stage.turn_on})
+    # a glob naming a component LaB6 lacks carries nothing, and since
+    # WP-2303 says so; dropping it leaves the carried set as it was
+    known = [e.path for e in ParameterTable(*_start_models()).entries]
+    refined = [g for g in refined
+               if any(fnmatch.fnmatchcase(p, g) for p in known)]
     narrow = _thermal_series(thermal_patterns, carry=refined)
     assert len(narrow) == len(thermal_series)
     for wide_entry, narrow_entry in zip(thermal_series, narrow):
@@ -624,6 +657,94 @@ def test_a_hold_keeps_its_value_across_the_cold_rung(thermal_patterns):
     plot_result(runner.results_[2], path=str(out / "sequential_cold_hold_p2.png"))
     plot_result(runner.results_[2], path=str(out / "sequential_cold_hold_p2_zoom.png"),
                 two_theta_limits=(3.0, 10.0))
+
+
+def test_a_declared_fixed_value_stays_fixed_on_every_rung(thermal_patterns):
+    """Series acceptance row "a fixed value stays fixed" through the
+    declaration (WP-2300, series rules 1 and 6): a zero shift held at
+    0.00797° from a calibration reads 0.00797° on every pattern, the forced
+    cold rung included, and the cell stays within 3 ppm of the truth."""
+    from pathlib import Path
+
+    from rietx import Declaration
+    from rietx.viz.plots import plot_result
+
+    structure, instrument = _start_models()
+    instrument.zero_shift.value = 0.00797
+    runner = _ColdOnFrame(structure, instrument)
+    series = runner.fit(thermal_patterns[:4], plan="mccusker_default",
+                        declare=Declaration(held=["instrument.zero_shift"]))
+
+    assert [e.rung for e in series.entries] == ["cold", "warm", "cold", "warm"]
+    for k, ins in enumerate(runner.fitted_instruments):
+        assert ins.zero_shift.value == 0.00797, k
+        a = runner.fitted_structures[k].phases[0].cell.a.value
+        truth = A0 * (1.0 + RAMP * k)
+        assert abs(a - truth) / truth < 3e-6, k
+    assert [e.held_values for e in series.entries] == [
+        {"instrument.zero_shift": 0.00797}] * 4
+
+    out = Path(__file__).parent / "output"
+    out.mkdir(exist_ok=True)
+    plot_result(runner.results_[2], path=str(out / "sequential_declared_hold_p2.png"))
+    plot_result(runner.results_[2],
+                path=str(out / "sequential_declared_hold_p2_zoom.png"),
+                two_theta_limits=(3.0, 10.0))
+
+
+def test_the_series_preset_holds_the_calibrated_instrument(thermal_patterns):
+    """The typical temperature series (WP-2301): ``series_sample_refine``
+    keeps a calibrated instrument where the calibration put it on every
+    pattern and every rung, the forced cold one included, and refines the
+    cell and the specimen's widths.  The instrument passed in is the one the
+    ramp was simulated with, so the cell must land on the injected ramp."""
+    from pathlib import Path
+
+    from rietx.viz.plots import plot_result
+
+    structure, instrument = _start_models()
+    instrument.zero_shift.value = TRUE_ZERO
+    instrument.profile.w.value = TRUE_W
+    calibrated = instrument.model_copy(deep=True)
+    runner = _ColdOnFrame(structure, instrument)
+    series = runner.fit(thermal_patterns[:4], plan="series_sample_refine")
+
+    assert [e.rung for e in series.entries] == ["cold", "warm", "cold", "warm"]
+    assert all(e.status == "converged" for e in series.entries)
+    for k, ins in enumerate(runner.fitted_instruments):
+        assert ins.zero_shift.value == calibrated.zero_shift.value, k
+        assert ins.profile.model_dump() == calibrated.profile.model_dump(), k
+        a = runner.fitted_structures[k].phases[0].cell.a.value
+        truth = A0 * (1.0 + RAMP * k)
+        assert abs(a - truth) / truth < 3e-6, k
+        refined = {p.path for p in runner.results_[k].parameters}
+        assert {"phases.0.lor_size", "phases.0.gauss_strain"} <= refined, k
+        assert not any(p.startswith("instrument.") and ".background." not in p
+                       for p in refined), k
+
+    out = Path(__file__).parent / "output"
+    out.mkdir(exist_ok=True)
+    plot_result(runner.results_[2], path=str(out / "sequential_series_preset_p2.png"))
+    plot_result(runner.results_[2],
+                path=str(out / "sequential_series_preset_p2_zoom.png"),
+                two_theta_limits=(3.0, 10.0))
+
+
+@pytest.mark.parametrize("call", ["sequential", "joint"])
+def test_the_preset_passed_as_a_declaration_names_plan(thermal_patterns, call):
+    """The likeliest misuse of the preset (WP-2301): series rule 4 says a
+    preset bundles declarations, so its name is handed to ``declare=``.
+    Both calls refuse before any fit and name the argument it belongs to."""
+    structure, instrument = _start_models()
+    # each call's own argument shape, so the refusal is the declaration's
+    # and not a side effect of a wrong instrument argument
+    if call == "sequential":
+        fit, instruments = rx.refine_sequential, instrument
+    else:
+        fit, instruments = rx.refine_joint, [instrument, instrument]
+    with pytest.raises(TypeError, match=r"plan='series_sample_refine'"):
+        fit(thermal_patterns[:2], structure, instruments,
+            declare="series_sample_refine")
 
 
 class _FailOnFrame(_ColdOnFrame):

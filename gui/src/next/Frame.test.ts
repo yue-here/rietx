@@ -12,6 +12,13 @@ let run: any = { state: "idle", run: {} };
 let fit: any = null;
 const patchSettings = vi.fn(async (_ui: unknown) => ({}));
 const cancel = vi.fn(async () => ({ state: "cancelling", run: {} }));
+const report = vi.fn(async (): Promise<any> => ({ report: {
+  summary: "One region holds most of the misfit.", rwp: 0.1, gof: 1.5, attribution: [],
+  suggested_actions: [], regions: [], unmatched: [] }, apply: [] }));
+const applyAction = vi.fn(async (kind: string, _paths?: string[]) => ({
+  applied: { kind, expected_delta_chi2: 16.19, stage: { name: "zero" } },
+  api_call: 'ref.run_stage(Stage("zero"))', undo: "n0001", chi2_before: 90,
+  state: "running", run: {}, head: "n0001" }));
 
 vi.mock("../api", () => ({
   ApiError: class extends Error { code = ""; },
@@ -33,6 +40,8 @@ vi.mock("../api", () => ({
     recent: async () => ({ recent: [] }),
     examples: async () => ({ examples: [{ name: "fap", title: "Fluorapatite", built: false }] }),
     cancel: () => cancel(),
+    report: () => report(),
+    applyAction: (kind: string, paths?: string[]) => applyAction(kind, paths),
     events: async () => ({ events: [] }),
     history: async () => ({ head: "n0001", n_nodes: 2, nodes: [
       { id: "n0000", parents: [], children: ["n0001"], label: "", created_utc: "2026-11-22T10:00:00+00:00",
@@ -130,7 +139,7 @@ describe("the panels", () => {
 
   it("show the bottom panel from the status bar and ⌘J, hidden at first", async () => {
     await boot();
-    const bottom = () => document.querySelector('section[aria-label="Console and history"]');
+    const bottom = () => document.querySelector('section[aria-label="Console, history and report"]');
     expect(bottom()).toBeNull();
     byLabel("Show the console")!.click();
     flushSync();
@@ -144,7 +153,7 @@ describe("the panels", () => {
     byLabel("Show the console")!.click();
     for (let i = 0; i < 16; i++) await tick();
     flushSync();
-    const tab = [...document.querySelectorAll<HTMLButtonElement>('section[aria-label="Console and history"] [role="tab"]')]
+    const tab = [...document.querySelectorAll<HTMLButtonElement>('section[aria-label="Console, history and report"] [role="tab"]')]
       .find((t) => t.textContent!.startsWith("History"))!;
     expect(tab.textContent!.replace(/\s+/g, " ").trim()).toBe("History2");
     expect(tab.querySelector(".count")!.textContent).toBe("2");
@@ -159,6 +168,81 @@ describe("the panels", () => {
     (view.querySelectorAll("button")[1] as HTMLButtonElement).click();
     flushSync();
     expect(document.querySelectorAll("table.hist tbody tr").length).toBe(2);
+  });
+});
+
+describe("the Report tab (WP-2247)", () => {
+  const FIT = { statistics: { rwp: 0.1, gof: 1.5, chi2: 90 }, diagnostics: [
+    { level: "warning", code: "BOUND_HIT", message: "on its bound" },
+    { level: "error", code: "DIVERGED", message: "diverged" },
+    { level: "note", code: "SOMETHING", message: "a note" },
+  ] };
+  const panel = () => document.querySelector('section[aria-label="Console, history and report"]');
+  const current = () => panel()?.querySelector('[role="tab"][aria-selected="true"]')?.textContent;
+
+  it("opens from the status bar's count of findings, which closes it again", async () => {
+    fit = FIT;
+    report.mockClear();
+    await boot();
+    const count = document.querySelector<HTMLButtonElement>(".statusbar button.findings")!;
+    expect(count.textContent).toBe("2 findings");
+    expect(panel()).toBeNull();
+    count.click();
+    for (let i = 0; i < 16; i++) await tick();
+    flushSync();
+    expect(current()).toBe("Report");
+    expect(report).toHaveBeenCalledTimes(1);
+    expect(panel()!.textContent).toContain("One region holds most of the misfit.");
+    expect(count.getAttribute("aria-pressed")).toBe("true");
+    count.click();
+    flushSync();
+    expect(panel()).toBeNull();
+  });
+
+  it("is read only while it shows, and the Console tab leaves it unread", async () => {
+    fit = FIT;
+    report.mockClear();
+    await boot();
+    byLabel("Show the console")!.click();
+    for (let i = 0; i < 16; i++) await tick();
+    expect(current()).toBe("Console");
+    expect(report).not.toHaveBeenCalled();
+  });
+
+  it("keeps the applied toast and its Undo when the panel closes and opens again", async () => {
+    fit = FIT;
+    report.mockImplementationOnce(async () => ({ report: {
+      summary: "The peaks lean one way.", rwp: 0.1, gof: 1.5, attribution: [], regions: [], unmatched: [],
+      suggested_actions: [{ kind: "refine_zero_shift", confidence: 0.8, rationale: "lean",
+        parameter_paths: ["instrument.zero"], alternatives: [], expected_delta_chi2: 16.19,
+        two_theta_range: null }] },
+      apply: [{ can_apply: true, how: "stage", api_call: 'ref.run_stage(Stage("zero"))', refusal: null }] }));
+    await boot();
+    const count = () => document.querySelector<HTMLButtonElement>(".statusbar button.findings")!;
+    count().click();
+    for (let i = 0; i < 16; i++) await tick();
+    flushSync();
+    [...panel()!.querySelectorAll<HTMLButtonElement>(".action button")]
+      .find((b) => b.textContent === "Apply")!.click();
+    for (let i = 0; i < 16; i++) await tick();
+    flushSync();
+    expect(applyAction).toHaveBeenCalledWith("refine_zero_shift", ["instrument.zero"]);
+    expect(panel()!.querySelector(".toast")).not.toBeNull();
+    count().click();
+    flushSync();
+    expect(panel()).toBeNull();
+    count().click();
+    for (let i = 0; i < 16; i++) await tick();
+    flushSync();
+    expect(panel()!.querySelector(".toast")?.textContent).toContain("refine_zero_shift");
+  });
+
+  it("is a palette command", async () => {
+    fit = FIT;
+    await boot();
+    key("k");
+    const labels = [...document.querySelectorAll(".panel li .label")].map((e) => e.textContent);
+    expect(labels).toContain("Show the report");
   });
 });
 
@@ -220,7 +304,7 @@ describe("the palette and the keys", () => {
     expect(console_.querySelector("kbd")!.textContent).toMatch(/J$/);
     console_.querySelector("button")!.click();
     flushSync();
-    expect(document.querySelector('section[aria-label="Console and history"]')).not.toBeNull();
+    expect(document.querySelector('section[aria-label="Console, history and report"]')).not.toBeNull();
   });
 
   it("lists the keys on ?, and not while typing", async () => {

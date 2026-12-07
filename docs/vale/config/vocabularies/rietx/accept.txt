@@ -30,6 +30,7 @@ Bergmann
 [bB]ijection
 [bB]intype
 [bB]intypes
+Biometrika
 Biso
 [bB]kg
 Bmmm
@@ -177,6 +178,7 @@ Jupyter
 JupyterLab
 Kapton
 Kass
+Kerman
 Kessler
 Kirfel
 Kissel
@@ -318,6 +320,7 @@ Rp
 Rwp
 SARAh
 [sS]calings
+Scarlett
 [sS]catterer
 [sS]catterers
 Scherrer
@@ -349,6 +352,7 @@ Suortti
 [sS]uperionic
 [sS]uperlattice
 [sS]uperspace
+SVD
 [sS]ymmetrised
 [sS]ynchrotron
 [sS]ystematics
@@ -386,6 +390,7 @@ Ungaretti
 [uU]nrecovered
 [uU]nscaled
 [uU]ntransposed
+Uurtio
 Villars
 Voigt
 Von

@@ -206,10 +206,11 @@ package's frozen-per-stage rule is enforced structurally rather than by
 discipline.
 
 A request that changes several things is applied whole or not at all.
-`PATCH /api/params` with values, vary flags, holds, limits and restraints
-records a history node per verb, and a refusal from any of them leaves the
-model and the history as they were. The refusal names the path in `where` and
-the arm it came from in `details`. `POST /api/project`, `PUT /api/textdoc` and
+`PATCH /api/params` with values, vary flags, holds, limits, restraints and
+atom positions records a history node per verb, and a refusal from any of them
+leaves the model and the history as they were. The refusal names the path in
+`where` and the arm it came from in `details`. A position the atom's site
+cannot reach is refused with the nearest position it can reach. `POST /api/project`, `PUT /api/textdoc` and
 `POST /api/history/branch` follow the same rule.
 
 Non-finite floats are spelled as strings (`"Infinity"`, `"-Infinity"`, `"NaN"`)
@@ -249,12 +250,12 @@ indices int32, so a browser reads each array without copying it.
 | `POST /api/project/rename` · `POST /api/project/move` | rename the folder in place; move it into another `directory` |
 | `POST /api/project/close` | close the project; the next launch shows the start screen |
 | `GET /api/recovery` · `PUT /api/recovery` | the open project's pending edits, kept in the state directory apart from the project; `PUT` takes `{project, head, draft}` for any project folder, including the one that closed a moment ago, and `draft: null` deletes the copy; not behind the 409 |
-| `GET /api/params` · `PATCH /api/params` | every parameter row; value, vary, hold, limit and restraint edits |
+| `GET /api/params` · `PATCH /api/params` | every parameter row; value, vary, hold, limit, restraint and position edits |
 | `GET /api/plan` · `PUT /api/plan` · `GET /api/plans` | the plan; replace it; the presets |
 | `GET /api/plan/resolve` | the ladder: per stage, what it frees and what stays held |
 | `GET /api/structure` · `PATCH /api/structure` | the model, its sites and its symmetry; a whole validated replacement |
 | `POST /api/structure/aniso` | switch one atom between isotropic and anisotropic displacement |
-| `POST /api/structure/position` | a typed coordinate, projected onto the site's own directions |
+| `POST /api/structure/position` | one atom's typed coordinate, projected onto the site's own directions; the Parameters Apply sends positions in `PATCH /api/params` instead, so a refused one refuses the whole edit |
 | `GET /api/structure/symmetry` | the Wyckoff letter per atom, which costs a search per atom |
 | `POST /api/structure/symmetry/preview` · `POST /api/structure/symmetry` | what a space-group change would invalidate; the change |
 | `GET /api/structure3d` | the model as the geometry the 3D view draws |

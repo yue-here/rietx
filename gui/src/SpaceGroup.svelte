@@ -1,16 +1,22 @@
 <script lang="ts">
   /**
-   * A space-group symbol, typeset (WP-2131; the maintainer's ruling of
-   * 2026-11-08). The pieces are `lib/symmetry.ts:symbolTokens`'s, so the
-   * typesetting is tested without a DOM; the face is app.css's `.sg`.
+   * A space-group or extinction symbol, typeset (WP-2131; the maintainer's
+   * ruling of 2026-11-08). Every place that draws a typeset symbol draws it
+   * through this component (WP-2250): the start screen, the New project
+   * dialog, both Parameters headers and the Judge step. The pieces are
+   * `lib/spacegroup.ts:typesetSpaceGroup`'s, so the typesetting is tested
+   * without a DOM; the face is app.css's `.sg`, one sheet for every place. The
+   * setting (`:H`) is set small in the serif face after the symbol (the
+   * maintainer, 2026-12-03, WP-2250 question 2). A caller sets only where the
+   * symbol stands and its size, never its drawing.
    */
-  import { symbolTokens } from "./lib/symmetry";
+  import { typesetSpaceGroup } from "./lib/spacegroup";
 
   let { symbol }: { symbol: string } = $props();
-  const parts = $derived(symbolTokens(symbol));
+  const tokens = $derived(typesetSpaceGroup(symbol));
 </script>
 
-<span class="sg">{#each parts.tokens as t, i (i)}{#if t.kind === "bar"}<span
+<span class="sg" aria-label={symbol}>{#each tokens as t, i (i)}{#if t.kind === "bar"}<span
   class="bar">{t.text}</span>{:else if t.kind === "screw"}{t.text}<sub>{t.sub}</sub>{:else if t.kind
-  === "letter"}<i>{t.text}</i>{:else}{t.text}{/if}{/each}</span>{#if parts.ext}<span
-  class="muted"> :{parts.ext}</span>{/if}
+  === "italic"}<i>{t.text}</i>{:else if t.kind === "slash"}/{:else if t.kind === "dash"}–{:else if t.kind
+  === "ext"}<small>{t.text}</small>{:else}{t.text}{/if}{/each}</span>

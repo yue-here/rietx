@@ -217,7 +217,7 @@ const CANDIDATE: Candidate = {
   confidence: "medium",
   confidence_caveats: ["shift_allowance_assumed"],
   ambiguity: [],
-  lebail: { rwp: 0.21, predicted_but_absent: 0, n_reflections: 28, status: "converged" },
+  pawley: { rwp: 0.21, predicted_but_absent: 0, n_reflections: 28, status: "converged" },
   diagnostics: [],
 };
 
@@ -237,12 +237,15 @@ describe("the candidate table's shape", () => {
   });
 
   it("reads the absent column off the lines screened, with the windowed count", () => {
-    const fitted = CANDIDATE.lebail!;
+    const fitted = CANDIDATE.pawley!;
     expect(absentText(fitted)).toBe("0/28");
     const screened = { ...fitted, predicted_but_absent: 6, n_reflections: 87,
       absent_source: "line_screen" as const, n_lines_screened: 23,
       predicted_but_absent_uncancellable_in_window: 0 };
     expect(absentText(screened)).toBe("6/23 lines · 0 in window");
+    // a failed check counted nothing, so the cell names the failure (WP-2329)
+    expect(absentText({ ...fitted, predicted_but_absent: null, n_reflections: 0,
+      status: "failed" })).toBe("failed");
   });
 
   it("summarises a cell as lengths and angles", () => {

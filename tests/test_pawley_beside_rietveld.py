@@ -1,0 +1,197 @@
+"""A Pawley phase beside Rietveld phases (WP-2321, the maintainer's ruling A).
+
+``Phase.intensities = "pawley"`` fits one phase by per-reflection intensities
+in a ``fit(mode="rietveld")``, beside phases fitted from their structure.
+Synthetic Cu-Kα LaB6 (the structure-free phase) and Si (the structural one):
+the pattern is drawn with both from their structures, then LaB6 is refitted by
+Pawley.  Both cells and the Si scale must come back, the Pawley phase's
+structural paths are force-fixed and nobody else's, and the Pawley phase has
+no weight fraction while Si is 100 % of the phases fitted from a structure.
+"""
+
+from __future__ import annotations
+
+import numpy as np
+import pytest
+
+from rietx import Instrument, PatternData, Refinement
+from rietx.model.forward import compile_model
+from rietx.params.vector import ParameterTable
+from rietx.schemas.common import Parameter, phase_modes
+from rietx.schemas.instrument import BackgroundChebyshev
+from rietx.schemas.structure import Atom, Cell, Phase, Structure
+from tests.test_pawley import _save
+
+TRUE = {"LaB6": 4.1566, "Si": 5.4311}
+SI_SCALE = 6e-4
+
+
+def _models(a_lab6: float = TRUE["LaB6"], a_si: float = TRUE["Si"], *,
+            pawley: bool = True) -> tuple[Structure, Instrument]:
+    lab6 = Phase(name="LaB6", space_group="P m -3 m",
+                 cell=Cell.cubic(a_lab6, vary=True),
+                 atoms=[Atom(label="La", species="La", x=Parameter(value=0.0),
+                             y=Parameter(value=0.0), z=Parameter(value=0.0)),
+                        Atom(label="B", species="B", x=Parameter(value=0.1993),
+                             y=Parameter(value=0.5), z=Parameter(value=0.5))],
+                 scale=Parameter(value=4e-4, min=0.0),
+                 intensities="pawley" if pawley else "structure")
+    si = Phase(name="Si", space_group="F d -3 m", cell=Cell.cubic(a_si, vary=True),
+               atoms=[Atom(label="Si", species="Si", x=Parameter(value=0.125),
+                           y=Parameter(value=0.125), z=Parameter(value=0.125))],
+               scale=Parameter(value=SI_SCALE, min=0.0))
+    ins = Instrument.debye_scherrer(wavelength=1.5406)
+    ins.source.dispersion = None
+    ins.profile.w.value = 8e-3
+    ins.background = BackgroundChebyshev(
+        coefficients=[Parameter(value=v) for v in (30.0, -4.0, 1.0)])
+    return Structure(phases=[lab6, si]), ins
+
+
+def _pattern(seed: int = 1) -> PatternData:
+    s, ins = _models(pawley=False)
+    tt = np.arange(15.0, 100.0, 0.02)
+    blank = PatternData(two_theta=tt.tolist(), intensity=np.zeros_like(tt).tolist())
+    model = compile_model(s, ins, blank, mode="rietveld")
+    table = ParameterTable(s, ins)
+    y = model.evaluate(table.decode(table.x0()))
+    y = np.random.default_rng(seed).poisson(np.maximum(y, 1.0)).astype(float)
+    return PatternData(two_theta=tt.tolist(), intensity=y.tolist())
+
+
+@pytest.fixture(scope="module")
+def mixed_fit():
+    s, ins = _models(a_lab6=4.1580, a_si=5.4295)
+    ref = Refinement(s, ins)
+    result = ref.fit(_pattern(), mode="rietveld")
+    _save(result, "pawley_beside_rietveld.png")
+    return ref, result
+
+
+def test_both_cells_and_the_structural_scale_come_back(mixed_fit):
+    ref, result = mixed_fit
+    assert result.status == "converged"
+    assert result.mode == "rietveld"          # the fit's mode is unchanged
+    for ip, name in enumerate(("LaB6", "Si")):
+        row = result.parameter(f"phases.{ip}.cell.a")
+        assert row.stderr is not None and row.stderr > 0
+        assert abs(row.value - TRUE[name]) < 4 * row.stderr, (name, row)
+    scale = result.parameter("phases.1.scale")
+    assert abs(scale.value - SI_SCALE) < 4 * scale.stderr
+    # the block holds the Pawley phase's columns alone
+    pb = ref._model.pawley
+    assert pb.n == len(ref._model.phases[0].reflections) - sum(
+        len(g) - 1 for g in ref._model.phases[0].lattice_groups)
+    assert pb.phase_slices[1][0] == pb.phase_slices[1][1]
+
+
+def test_the_pawley_phase_alone_is_force_fixed(mixed_fit):
+    ref, _ = mixed_fit
+    rows = {r.path: r for r in ref.parameters()}
+    assert rows["phases.0.scale"].mode_fixed
+    assert rows["phases.0.atoms.0.biso"].mode_fixed
+    assert not rows["phases.1.scale"].mode_fixed
+    assert not rows["phases.1.atoms.0.biso"].mode_fixed
+    assert not rows["phases.0.cell.a"].mode_fixed
+
+
+def test_the_pawley_phase_has_no_weight_fraction(mixed_fit):
+    _, result = mixed_fit
+    qpa = result.qpa
+    w = {q.name: q.weight_fraction for q in qpa.phases}
+    assert w == {"LaB6": None, "Si": 1.0}
+    assert qpa.structure_free_phases == ["LaB6"]
+    assert qpa.unmeasured_phases == ["LaB6"]
+    assert qpa.unmeasured_held == []
+    # R_Bragg is a statement about a structure, so the Pawley phase has none
+    assert [a.name for a in result.phase_agreement] == ["Si"]
+
+
+def test_the_history_records_the_pawley_phase_alone(mixed_fit):
+    ref, _ = mixed_fit
+    from rietx.refine import replay
+
+    head = ref.history.head
+    states = ref.history.nodes[head].state.reflections
+    assert [(r.phase_index, r.kind, r.varied) for r in states] == [
+        (0, "pawley_refined", True)]
+    assert states[0].stderr is not None
+    # a replay recompiles at the values the stage ended on, so it may differ
+    # marginally from the as-optimised figure (root CLAUDE.md, history nodes)
+    redone = replay(ref.history, head, _pattern())
+    assert redone.statistics.rwp == pytest.approx(ref.result_.statistics.rwp,
+                                                  rel=1e-4)
+
+
+def test_a_pawley_phase_in_a_lebail_fit_is_refused_before_any_work():
+    s, ins = _models()
+    with pytest.raises(ValueError, match=r"\['LaB6'\].*mode='lebail'"):
+        phase_modes(s, "lebail")
+    with pytest.raises(ValueError, match="Le Bail and Pawley do not mix"):
+        Refinement(s, ins, history=False).fit(_pattern(), mode="lebail")
+
+
+def test_the_fit_mode_still_governs_every_phase():
+    s, _ = _models(pawley=False)
+    assert phase_modes(s, "pawley") == ("pawley", "pawley")
+    assert phase_modes(s, "rietveld") == ("rietveld", "rietveld")
+    s.phases[0].intensities = "pawley"
+    assert phase_modes(s, "rietveld") == ("pawley", "rietveld")
+    assert phase_modes(s, "pawley") == ("pawley", "pawley")
+
+
+def test_a_phase_written_before_the_field_reads_as_structure():
+    s, _ = _models()
+    old = s.phases[1].model_dump(mode="json")
+    old.pop("intensities")
+    assert Phase.model_validate(old).intensities == "structure"
+    again = Phase.model_validate_json(s.phases[0].model_dump_json())
+    assert again.intensities == "pawley"
+    with pytest.raises(ValueError):
+        Phase.model_validate({**old, "intensities": "lebail"})
+
+
+def test_a_joint_fit_refuses_a_pawley_phase_beside_rietveld_ones():
+    from rietx.joint import JointRefinement
+
+    s, ins = _models()
+    joint = JointRefinement(s, [ins, ins.model_copy(deep=True)])
+    with pytest.raises(NotImplementedError, match="joint fit"):
+        joint.fit([_pattern(), _pattern(2)], mode="rietveld")
+
+
+def test_a_report_reads_a_mixed_fit(mixed_fit):
+    """The report reads the solved model: its Pawley block holds the esds.
+
+    The Le Bail gap partitions every phase, the Pawley one with the rest, and
+    leaves each phase's mode as the fit compiled it.
+    """
+    ref, result = mixed_fit
+    modes = [cp.mode for cp in ref._model.phases]
+    report = ref.report()
+    assert [cp.mode for cp in ref._model.phases] == modes == ["pawley",
+                                                               "rietveld"]
+    gap = report.lebail_gap
+    assert gap is not None
+    assert gap.rwp_rietveld == pytest.approx(result.statistics.rwp)
+    # the data were drawn from both structures, so freeing Si's intensities
+    # buys almost nothing
+    assert 0.9 < gap.ratio < 1.2
+
+
+def test_two_pawley_phases_after_a_structural_one_group_as_without_it():
+    """WP-2062's cross-phase overlap groups skip a structural phase, which owns
+    no reflection row: counted, it shifted every later phase's rows and the
+    compile raised IndexError."""
+    s, ins = _models()
+    lab6, si = s.phases
+    lab6b = lab6.model_copy(deep=True)
+    lab6b.name = "LaB6b"
+    lab6b.cell.a.value = 4.1600
+    pat = _pattern()
+    mixed = compile_model(Structure(phases=[si, lab6, lab6b]), ins, pat,
+                          mode="rietveld").pawley
+    pure = compile_model(Structure(phases=[lab6, lab6b]), ins, pat,
+                         mode="pawley").pawley
+    assert pure.cross_groups
+    assert mixed.cross_groups == pure.cross_groups

@@ -698,6 +698,69 @@ def test_a_nearly_singular_block_step_is_the_dense_step_or_none(seed, pair, as_s
     assert float(np.min(x[4:] + block[4:])) > -1e-9
 
 
+@pytest.mark.parametrize("as_sparse", [False, True])
+@pytest.mark.parametrize("seed, lam, pair", [(1, 1e-3, None), (2, 0.1, None), (1, 0.0, 1e-4)])
+def test_a_failed_guess_is_followed_by_its_flipped_signs(monkeypatch, seed, lam, pair,
+                                                         as_sparse):
+    """WP-2315, 6th session: where a pass fails by more than a rounding, the
+    next guess holds each free intensity that left its box on the bound it
+    crossed and frees each held one whose gradient points inward (the
+    primal-dual active set strategy).  No projected CG runs, and the step
+    is the dense route's to rounding.  On the user's Stephens fit the CG
+    re-check took 6-29 factorisations a call where the flips take 2-7."""
+    from rietx.optimize import bccg
+
+    A, b, lam, x, lo, hi, rows, side, m = _pawley_crossing_problem(
+        seed, as_sparse=as_sparse, lam=lam, pair=pair,
+        level=(0.0, 0.05) if pair is None else (0.5, 1.0))
+    dense, dense_side = lm._solve_constrained_step(A, b, lam, x, lo, hi, [rows],
+                                                   n_rows=m)
+    passes, cg = [], []
+    real_lsi, real_cg = lm._least_squares_inequalities, bccg.projected_cg
+
+    def lsi(H, g, *a, **k):
+        passes.append(len(g))
+        return real_lsi(H, g, *a, **k)
+
+    def counted_cg(*a, **k):
+        cg.append(1)
+        return real_cg(*a, **k)
+
+    monkeypatch.setattr(lm, "_least_squares_inequalities", lsi)
+    monkeypatch.setattr(bccg, "projected_cg", counted_cg)
+    block, block_side = lm._solve_constrained_step(A, b, lam, x, lo, hi, [rows],
+                                                   n_rows=m, box_side=side)
+    assert len(passes) >= 3 and max(passes) == 4, "several block passes, no dense route"
+    assert not cg
+    assert np.array_equal(block_side, dense_side)
+    np.testing.assert_allclose(block, dense, rtol=0.0,
+                               atol=1e-9 * float(np.max(np.abs(dense))))
+
+
+@pytest.mark.parametrize("seed, pair", [(1, 1e-6), (5, 1e-4)])
+def test_a_guess_the_recheck_returns_to_is_not_solved_again(monkeypatch, seed, pair):
+    """A pass is a function of its guess alone, so a guess the projected CG
+    returns to would repeat its passes to the cap.  On these nearly
+    coincident pairs at λ = 0 the re-check returns to one, and the dense
+    route takes the step at once, bit for bit."""
+    A, b, lam, x, lo, hi, rows, side, m = _pawley_crossing_problem(
+        seed, as_sparse=True, lam=0.0, pair=pair, level=(0.5, 1.0))
+    dense = lm._solve_constrained_step(A, b, lam, x, lo, hi, [rows], n_rows=m)
+    seen = []
+    real = lm._least_squares_inequalities
+
+    def lsi(H, g, *a, **k):
+        if len(g) == 4:                 # a block pass, not the dense route
+            seen.append(np.asarray(H).tobytes() + g.tobytes())
+        return real(H, g, *a, **k)
+
+    monkeypatch.setattr(lm, "_least_squares_inequalities", lsi)
+    block = lm._solve_constrained_step(A, b, lam, x, lo, hi, [rows], n_rows=m,
+                                       box_side=side)
+    assert seen and len(seen) == len(set(seen)), "a guess was solved twice"
+    assert all(np.array_equal(p, q) for p, q in zip(dense, block))
+
+
 def test_an_unsettled_block_step_is_the_dense_step_bit_for_bit(monkeypatch):
     """The dense route stays the fallback, so the step's exactness never
     rests on the block route alone: with no pass allowed, the step is the
@@ -1126,7 +1189,7 @@ def test_a_joint_stage_with_max_iter_0_is_refused_on_either_driver(solver):
     plan = rx.RefinementPlan(stages=[rx.Stage("scale", ["phases.*.scale"],
                                               max_iter=0)])
     with pytest.raises(ValueError, match="max_nfev"):
-        rx.refine_multi([_flat(20.0, 80.0), _flat(20.0, 80.0)],
+        rx.refine_joint([_flat(20.0, 80.0), _flat(20.0, 80.0)],
                         rx.Structure(phases=[corundum()]), [_xray(), _neutron()],
                         plan=plan, solver=solver)
 

@@ -1,6 +1,6 @@
 # WP-2317 — a large cell fits as fast as its reflections allow: the case, the bar, and the rulings in the way
 
-Milestone: unscheduled · Status: 🔄 2026-12-02 — the cone-crawl fix merged (#1944); reading the unshortened step in the shift test changes no stop; how an S esd on the cone's face is reported waits on the maintainer (PR #1953); the early-stop branch (R10) re-measures on top of it; R9 ruled C, reducing to A; R0, R2, R3 and R5-R7 ruled, R4 unruled; the joint re-solve, jax and R6's record field open
+Milestone: unscheduled · Status: 🔄 2026-12-03 — R10 ruled A and landing (PR #1973): a Pawley fit's last stage re-solves once on its answer's overlap groups; R11 (an S esd is reported absent where the cone's floor sets more than half its variance, and marked where it sets less; the half ruled 2026-12-05) built for a single fit, the joint fit open; the cone-crawl fix landed (#1944); R9 ruled C, reducing to A; R0, R2, R3 and R5-R7 ruled, R4 settled by Claude (the in-step floor stays); R10's reach beyond Pawley mode, the joint re-solve, jax and R6's record field open
 Track: A large cell
 Depends on: —
 Priority: P2 2026-11-27 — the scoping WP of a track the maintainer opened for a user at the wall (slowdowns on a large cell); 2314, 2315 and 2316 read its case, its bar and its rulings
@@ -362,6 +362,20 @@ what it costs here.
   - *Cost here:* a dense step past `BVLS_MAX_COLUMNS`, which WP-1938 left because
     no fit it ran crossed a row. The probe's crossings may come from its instrument
     (U = V = Y = 0 truth) and need confirming on real data (WP-2315 task 1).
+  - **Settled by Claude 2026-12-04, under the maintainer's D8 (2026-10-11), a
+    measurement and the sibling ruling R9: the in-step floor stays, and R4 is
+    closed.** The cost that put R4 on this list is not there on real data. The
+    real-structure bench cases `bigcell-pawley` and `bigcell-pawley-120` carry 3 544
+    and 6 272 width rows and cross none. Real patterns on the tree reached the
+    constrained step once in 32 least-squares runs. Probe 1's crossings came from
+    its invented structure (§ Inherited, WP-2315's notes of 2026-11-27 and
+    2026-11-28). Without the row, LM stalls at 1.3-4.7 times TRF's Rwp on the
+    three cases above. R9 kept the Stephens cone, the sibling in-step inequality,
+    for the same reason. The task line asking for R0-R7 as one batch was Claude's
+    plan, so it sends nothing to the maintainer by itself. Alternatives: a
+    per-reflection value clamp, as GSAS-II and FullProf do, which amends D8 and
+    brings back the measured stalls; or R4 left open. Checked blind (funnel pass,
+    2026-12-04): agreed, a clear call.
 - **R5 — every Pawley intensity is a full column of θ** (WP-0306). WP-1125's
   invariant says profiling a linear block out "cannot buy an evaluation", but that
   Pawley *dimension* is "a per-step cost", and that a bounded block leaves the
@@ -514,6 +528,55 @@ what it costs here.
     clamp, so it should buy back the cone's 2.4× on the user's 41° fit without
     the four worse fits and three stalls. The flip condition named with C is
     WP-1946 proving infeasible.
+- **R10 — re-solve a final Pawley stage on its answer's overlap groups.**
+  A Pawley fit holds reflections whose peaks overlap (within 0.5 FWHM) toward
+  an equal split. The compile builds those groups from the peaks where a stage
+  starts, so a stage that reshapes the widths ends under groups for peaks it
+  no longer draws. The user's second 41° fit stopped there. Built on
+  `wp2317-stephens-early-stop`: the stage whose answer is final solves once
+  more on groups built at its answer, as R7 does for windows. The brief is
+  the handover entry of 2026-12-02 (R10 runner).
+  - **Ruled by Yue, 2026-12-02: A.** A Pawley fit's last stage solves once
+    more, at its own tolerance, when its solve changed which reflections
+    overlap. This is the one-solve re-solve, `f5acc0c68`'s mechanism; the
+    two-solve form is reverted. It lands although it misses the 1.2× cost
+    bar on contributor 2 (1.5× the base's wall clock): Yue chose parity
+    with the other programs. None of the programs checked solves under a
+    width-based grouping frozen at a stage's start: GSAS-II groups by d
+    alone, TOPAS, MAUD and BGMN have no overlap rule, and whether RIETAN-FP
+    regroups is not checked (generality judge, 2026-12-02).
+- **R11 — how an S esd on the cone's face is reported.** Where a
+  reflection's strain variance σ² sits on the cone's face, the √ in its
+  width has no slope, and the solver's tangent reads σ² at a floor. That
+  floor sets 2 of the gate's 109 S esds outright and moves 4 more by 6-37 %.
+  The brief is the handover entry of 2026-12-02 (esd runner, PR #1953).
+  - **Ruled by Yue, 2026-12-02.** In Yue's words: "if the number is
+    meaningless and not useful for further work, we should not report it
+    and indicate that it cannot be reported". So an S esd set entirely by
+    the tangent's floor is reported absent, with a mark saying it cannot be
+    reported. This is the brief's option C with B's mark. The open task
+    below implements it.
+  - An esd the floor only partly moves keeps its number, with a mark.
+    Settled by Claude under the `at_bound` precedent (WP-1929: a row on its
+    bound keeps a marginal esd and says where it sits). This is not part of
+    Yue's text. Alternative: report it absent too. Superseded by the
+    2026-12-05 ruling below.
+  - **Ruled by Yue, 2026-12-05: where the line between absent and kept
+    sits.** The brief was the "For the maintainer" question of the
+    2026-12-05 handover entry (PR #2031), item 1 of that day's five-item
+    brief. In Yue's words: "c". The item he answered, as restated on
+    2026-12-05: "Ruling (c): withhold an S esd once the strain floor sets
+    more than half its variance. That is an esd ratio below about 0.74 when
+    the floor is lowered tenfold. Below that the esd is None with
+    STEPHENS_ESD_UNAVAILABLE. Between that and a 5 % move, keep the number
+    with STEPHENS_ESD_FACE_DEPENDENT." So the line is a share of the
+    variance, `least_squares._FACE_ABSENT_SHARE` = 0.5. Lowered tenfold, an
+    esd whose variance the floor sets a share s of reads √(1 − 0.9·s) of
+    itself, so the esd is absent below √0.55 ≈ 0.742. The branch as first
+    built made an esd absent only where the floor set 99 % or more of its
+    variance (a ratio under 0.332). On brucite (c) moves dof.2 (ratio
+    0.63) from marked to absent; the three esds at 0.89-0.94 keep their
+    numbers with the mark.
 
 **Angles beyond the three WPs** (kept open, not yet measured):
 
@@ -684,6 +747,9 @@ what it costs here.
   this already" is corrected. They are not magnetic-path calls: the stop rule reaches
   every fit. At `e63ea4931` this file named neither `FROZEN_COMPILE_STALE` nor a
   row-honouring polish, and the help sentence is still in `help.py`.
+- **From WP-2305 (merged with PR #1838): the joint call's names changed.** `MultiHistogramRefinement` is `JointRefinement`, in `rietx/joint.py` (the old
+  `multi.py` is a stub that raises on import), and a per-pattern path is scoped `pattern.N.`
+  where it was `hist.N.`. Line citations of `multi.py` above point into `joint.py` now.
 
 ## Non-goals
 
@@ -722,10 +788,12 @@ what it costs here.
       four keys, modes, ranges, instrument and start protocol, on Nb₁₈W₁₆O₉₃
       (COD 2107344, Pbam, 12.195 × 36.740 × 3.951 Å, 43 sites). The new
       ranges are in Context, § The bench cases on a real structure.*
-- [ ] Put R0-R7 to the maintainer as one batch, each with the cost above and what
+- [x] Put R0-R7 to the maintainer as one batch, each with the cost above and what
       practice does. Record each answer here as a dated ruling, and push each into
       the `### Inherited` of the WP it unblocks: 2314-2316, and WP-2017 for R2's
       number.
+      *Done 2026-12-04: R4, the last, settled by Claude and checked blind
+      (Context, R4).*
 - [x] R6 as re-settled: the last declared stage stops when every free shift of
       the undamped Gauss-Newton step is under 0.1 esd, and a plan field keeps 1e-9
       in WP-2222's three compounding places. Re-pin the goldens in the
@@ -775,6 +843,44 @@ what it costs here.
       *Done 2026-12-01 (cone-crawl runners 1-2, PR #1944): the crawl was the
       square root's cusp at the face; interior cone rows and the √'s tangent
       cut the width stage 157 → 31 and 117 → 13 evaluations.*
+- [x] The Stephens stage stops under stale Pawley overlap groups (R10). The
+      re-solve is built and measured on `wp2317-stephens-early-stop`.
+      *Ruled A by Yue 2026-12-02: the one-solve re-solve lands; the two-solve
+      commits are reverted. Done 2026-12-03, PR #1973.*
+- [ ] R10's reach beyond what was ruled and measured (review of 2026-12-02).
+      Two cases still end under start-width groups: a Pawley phase fitted
+      beside Rietveld phases (WP-2321), whose restraint is the same, and a
+      stage that has later stages but whose strain a later stage switches off
+      (R7's `refit_later` test would call it final). The review's fix gated
+      on `model.pawley is not None` and on `refit_later`; it was not taken,
+      because the ruling and its numbers cover only the last stage of a
+      Pawley-mode fit. Measure both, then settle or bring them. Beside them:
+      `_pawley_relayout` ignores `PawleyBlock.cross_groups` (pre-existing),
+      and nothing reads whether the groups at the final answer match the
+      ones the re-solve ran under (generality judge, 2026-12-02). The
+      indexing validation's cost was measured on 2026-12-04 (handover entry):
+      no wall-clock change the load noise could not explain.
+- [x] R11 as ruled: an S esd on the cone's face that the tangent's floor sets
+      is reported absent, with a mark saying it cannot be reported. Detect it
+      with one Jacobian at the answer, the floor lowered tenfold, in
+      `optimize/least_squares.py` where the covariance is formed (the
+      2026-12-02 esd entry's options B and C; that probe marked 6 of 109 S
+      esds at a 5 % threshold). An esd the floor sets moves as √ of the floor
+      (×0.32): that one is absent. An esd the floor only partly moves keeps
+      its number with a mark (settled by Claude under the `at_bound`
+      precedent, WP-1929; not part of Yue's text). The mark needs its writer
+      named at review (root CLAUDE.md, "A declared name is a claim"), an
+      audit row, a help entry and a manual sentence.
+      *Done 2026-12-04 for a single fit (R11 runner): `least_squares._face_esd_ratios`
+      writes `LSQOutcome.face_esd_ratios`, and `refine._strain_face_diagnostics`
+      turns it into `STEPHENS_ESD_UNAVAILABLE` and `STEPHENS_ESD_FACE_DEPENDENT`.
+      The line moved to half the variance on 2026-12-05, as ruled (option (c),
+      `_FACE_ABSENT_SHARE`).*
+- [ ] R11 in a joint fit. `run_multi_least_squares` forms its covariance
+      without the test, so a joint Stephens fit's S esds on the face keep the
+      floor's number, unmarked (`multi.DIAGNOSTIC_SCOPES` says so). The test
+      needs each histogram's σ² at the answer and the combined free paths;
+      the ruling's probe saw single fits only.
 - [ ] `backend="jax"` on the three bench cases once, under a runaway guard: wall,
       compile time, Rwp.
 - [ ] Skill: none until a fix lands. The interim advice (Pawley over Le Bail on a
@@ -802,6 +908,523 @@ what it costs here.
 - `docs/practice.md` § Structure-free fitting, § When a fit stops, § Peak-width limits.
 
 ## Handover log
+
+### 2026-12-05 (2nd session) — R11's line moved to half the variance, as ruled (c); main merged (R11 (c) runner; PR #2031)
+
+Yue ruled where an anisotropic strain (Stephens) esd stops being reported: once the
+strain floor sets more than half its variance, the esd is withheld. The branch had
+withheld one only where the floor set 99 % or more. On brucite this withholds one more
+coefficient's esd (dof.2, three S_HKL rows with it), and the third esd the floor touches
+keeps its number with the info mark. The refined values do not move. The share is read
+off a single tenfold lowering of the floor, and that reading is a model. On brucite it
+gives the same verdicts at a hundredfold and a thousandfold lowering, and the tenfold one
+reads the smallest share of the three.
+
+**Done.**
+- The ruling recorded in § Context's R11 bullet, verbatim ("c") with the item as restated
+  on 2026-12-05. Not in `docs/rulings.md`: no area there covers it, and that file keeps a
+  WP's own options in the WP.
+- `least_squares._FACE_ABSENT_SHARE` = 0.5, a new constant with a `*(Ruled: …)*` tag.
+  `floor_sets_esd` now withholds below √(1 − (1 − f)·0.5) = √0.55 ≈ 0.742 at f = 0.1, strict
+  as "more than half" reads. `_FACE_TEST_MOVE` is the info mark's line alone, which answers
+  the earlier judge's objection to its second role.
+- Updated to match: the warning's message and `refine._strain_face_diagnostics`' docstring,
+  both help entries, the four `_audit` rows plus the new one (tier 3, approved 2026-12-05),
+  the manual paragraph (a new `FACE_ABSENT_SHARE_PCT` substitution), both skill rows and
+  their two committed copies, the release note and the `docs/practice.md` row.
+- `test_an_esd_the_floor_moves_in_part_keeps_its_number_with_a_mark` asserts both sides of
+  the line (shares 0.49 and 0.51), brucite's 0.63 absent and its 0.94 kept.
+- Merged `origin/main` at `4b4526aba` (#2030, #2033, #1916, #1613, #2034) as `331c4f449`,
+  clean.
+
+**Measured** (darwin/arm64, worktree `[dev]` venv, cpython 3.12, compiled tier on).
+- Brucite + Stephens under LM, the shipped code: Rwp 0.18123. dof.0 (ratio 0.320; s400,
+  s310, s220, s130, s040) and dof.2 (0.628; s202, s112, s022) absent, dof.3 (0.951; s004)
+  marked. Under the old line: dof.0 absent, dof.2 and dof.3 marked.
+- Main's merge moved dof.3 from 0.939 to 0.951 and dof.2 from 0.625 to 0.628, with every
+  refined value within 1e-8 relative. Snapshots of `02acd3352` and `331c4f449` run alone
+  show it is main's change and not this one. dof.3 now sits 0.15 % inside the 5 % mark's
+  line. Nothing here explains a 1.3 % move in the ratio for a 1e-8 move in the answer.
+- The floor factor at three values (brucite, the shipped code): dof.2 reads 0.628, 0.245,
+  0.101 at f = 0.1, 0.01, 0.001, a share of 0.67, 0.95, 0.99; dof.3 reads 0.951, 0.925,
+  0.920 (shares 0.11, 0.15, 0.15); dof.1 moves past 5 % only below 0.1 (0.949, 0.947).
+  The absent and kept sets are the same at all three.
+- Meta-tests (`test_audit_table`, `test_help`, `test_docs_consistency`, `test_silence`,
+  `test_gui_help`, `test_multi_diagnostics`, `test_skill`, `test_skill_surface`,
+  `test_manual`, `test_audit_delta`): 604 passed, 1 skipped. `test_stephens -k "floor or
+  face or esd"`: 10 passed.
+- Fast selection on `7d8910d54` through `serial.py`: 16 856 passed, 480 skipped, 31 xfailed, 0 failed, in 680 s. The branch adds no test, so the count moved only by main's merge.
+- Lint as CI runs it: ruff and the tutorials' format check clean; Vale 0 errors, no warning on this branch's lines; `skill_caps`, `skill_surface`, `audit_delta` (4 changed, 1 added, 0 unaudited), `code_references --delta`, `rulebook_limits` clean. `tests.reader_output` exit 0, unchanged against `4b4526aba`.
+
+**Generality** (the `generality-review` judge on this session's five rows; verdicts, with
+the author's answers).
+- `_FACE_ABSENT_SHARE` **holds**: the ruled value, any line from 0.23 to 0.67 gives the
+  same split (the row says 0.24; 0.23 is the exact bound). It noted the help entry names no families; Rule 2 keeps a validation verdict
+  off the help, so the row carries them.
+- `_FACE_TEST_MOVE` **holds**: its second role is gone. It flagged dof.3's 0.15 % margin
+  and the unexplained 0.939 → 0.951 drift (above).
+- `_FACE_TEST_FLOOR_FACTOR` **weak**: the row claimed f cancels from the share, which holds
+  only if the floor's part of the variance is proportional to the floor. Answer: the claim
+  is gone; the row and the docstring carry the three-factor measurement above, and say the
+  ruling states its line at the tenfold lowering. Tier 1 kept.
+- `STEPHENS_ESD_UNAVAILABLE` **weak**: `ambiguity=1` claims unanimity for a band where a
+  competent alternative (keep with a mark) is on record. Answer: the row now says the line
+  is the maintainer's value choice and names option (a). The kind stays 1.
+- `STEPHENS_ESD_FACE_DEPENDENT` **holds**: the band it asked about is ruled.
+
+**Settled by Claude** (each could have gone the other way).
+- The line is stated as a share (`_FACE_ABSENT_SHARE`) with its ratio derived from the floor
+  factor, under the ruling's words ("sets more than half its variance"). Alternative: a ratio
+  constant at 0.74.
+- Strict `<` at the line, under "more than half". Alternative: `≤`.
+- The ruling stays in the WP, under `docs/rulings.md`'s "A ruling about one WP's own options
+  stays in that WP". Alternative: a standing-ruling entry on withheld esds.
+- `_FACE_TEST_FLOOR_FACTOR` stays tier 1 after the judge's weak verdict, since every factor
+  measured gives the same verdicts and the ruling names the tenfold lowering. Alternative:
+  tier 3 with its own approval.
+- `STEPHENS_ESD_UNAVAILABLE` keeps `ambiguity=1`, the line being ruled. Alternative: kind 2.
+
+**Next.** R11 in a joint fit. R10's reach and the joint re-solve, as in the 2026-12-03 entry.
+Whether the ratio's 1.3 % drift under a 1e-8 move of the answer is noise in the face test is
+open; a second start of the brucite fit would show it.
+
+### 2026-12-05 — R11 built for a single fit: an S esd the strain cone's floor sets is absent, and one it moves in part carries a mark (R11 runner; PR #2031)
+
+R11 is the maintainer's 2026-12-02 ruling on an anisotropic strain (Stephens) esd at the
+cone's face. Where a reflection's strain variance σ² sits at zero, the width's square root
+has no slope, so the derivative reads σ² at a small floor. An esd resting on that reflection
+is then the floor's number and not the data's. The ruling: such a number is not reported,
+and the report says it cannot be. This session built that for a single fit. At the answer,
+the fit takes one more Jacobian with the floor lowered tenfold and compares the esds. An esd
+that moves as the floor's square root (×0.316) is absent. One that moves by more than 5 %
+keeps its number and gets an info mark. The refined values do not move.
+
+**Done.**
+- `least_squares._face_esd_ratios` takes the extra Jacobian and returns each moved column's
+  ratio. It runs only where a free Stephens column exists and some reflection sits at the
+  floor, and only on the numpy backend (the traced backends' Jacobian has no floor). The
+  floor multiplier is a `ContextVar`, so a fit on another thread never sees it.
+  `LSQOutcome.face_esd_ratios` records the ratios, written only by `run_least_squares`;
+  `None` means the test did not run.
+- `floor_sets_esd` decides the absent case. Such a column's esd becomes infinite, as for a
+  discarded column (WP-2219), so the column and every S_HKL row it reaches report
+  `stderr=None`. The discarded-subspace esds are set the same way, or the WP-2230 rescue of
+  estimable combinations would bring the number back.
+- `refine._strain_face_diagnostics` writes `STEPHENS_ESD_UNAVAILABLE` (warning) and
+  `STEPHENS_ESD_FACE_DEPENDENT` (info), each with the column and its S_HKL rows in `where`
+  and the ratio in `value`. It runs after `fit` and `run_stage`, and (after the code review)
+  in each stage's report and history node.
+- `joint.DIAGNOSTIC_SCOPES` (in `multi.py` until #1838's rename merged) records the joint solve as not running it. A new open task, "R11
+  in a joint fit", carries that.
+- Help entries, four `_audit` rows, two skill rows in `references/abstention.md`, a paragraph
+  in the manual's microstructure chapter (the threshold injected from the constant), a
+  release note, and the `docs/practice.md` boundary-estimate row.
+- Four tests in `tests/test_stephens.py`: the √0.1 ratio on a floor-set column; no Jacobian
+  where nothing sits at the floor; an end-to-end synthetic brucite with its 00l strain at
+  zero (dof.3 and s004 come back `None`, and with the test off every value and Rwp is
+  bit-identical); the info mark's builder.
+- `/code-review high --fix` found four items and fixed all four in `0a0b06d9e`: stage reports
+  lacked the findings, the face test's Jacobian went through the degenerate-cell wrapper
+  (a stale matrix and a miscount on a degenerate cell), a non-S row printed as a
+  coefficient, and `_FACE_TEST_MOVE` lacked its Chosen tag. Left as a note: the help text,
+  skill rows, release note and messages write "tenfold" and "5 %" as text.
+- No schema bump: `LSQOutcome` is internal and diagnostic codes are an open vocabulary.
+  `tests.reader_output` is unchanged against the merge-base.
+
+**Measured** (darwin/arm64, worktree `[dev]` venv, cpython 3.12, compiled tier on).
+- Brucite + Stephens under LM on the shipped code: converged, Rwp 0.18123, 7.6 s. The test
+  cost 0.032 s over 10 calls, 8 of them in stages with no free block. At the answer dof.0 is
+  absent (ratio 0.320, naming s400, s310, s220, s130, s040). dof.2 (0.625; s202, s112, s022)
+  and dof.3 (0.939; s004) carry the info mark. These match the 2026-12-02 probe's 0.32, 0.63
+  and 0.94.
+- Full suite on `0a0b06d9e` (the branch is level with main at `281db900b`), through
+  `serial.py`: 17 757 passed, 491 skipped, 49 xfailed, 1 xpassed, 2 failed, in 4502 s
+  under other runners' load. Both failures were the new codes' bookkeeping. The GUI's
+  help-key fixture needed regenerating, and `STEPHENS_ESD_UNAVAILABLE` needed its pair in
+  `tests/silence.py`, now built from the synthetic brucite fixtures. Both files then passed
+  alone, 57 of 57. No golden, pinned number or acceptance test failed, `test_stephens` and
+  `test_acceptance_stephens` included.
+- Lint as CI runs it: ruff, Vale (0 errors, no warning on this branch's lines),
+  `skill_caps`, `skill_surface`, `audit_delta` (4 added, 0 unaudited), `code_references
+  --delta` and `rulebook_limits`, all clean.
+- Merged `origin/main` at `5dcead317` as `97079ac34`. The one conflict was `multi.py`,
+  which #1838's rename left a stub raising `ModuleNotFoundError`. This branch's
+  `DIAGNOSTIC_SCOPES` row moved to `joint.py`. On the merge: ruff clean; the meta-tests
+  (`test_multi_diagnostics`, `test_audit_table`, `test_silence`, `test_gui_help`,
+  `test_docs_consistency`, `test_help`) 326 passed, 1 skipped; `tests.reader_output`
+  unchanged against `5dcead317`; the generators changed nothing.
+- **Final tree** (`97079ac34`), full suite through `serial.py`: 17 788 passed, 491 skipped,
+  49 xfailed, 1 xpassed, 0 failed, in 2007 s.
+
+**Generality** (the `generality-review` judge, run before `7b7b1a7d7`; pasted unedited).
+
+**`STEPHENS_ESD_UNAVAILABLE`**
+
+**holds.** The case for acting is stronger. The arithmetic shows the withheld esd is the floor's number and not the data's, and the maintainer ruled such an esd absent.
+
+Terms used below:
+- An S term is a Stephens anisotropic-strain coefficient.
+- The cone's face is where a reflection's strain variance σ² is exactly 0.
+- The tangent's floor is the smallest σ² the derivative reads: `_STRAIN_TANGENT_FLOOR`, 1e-4 of the block's largest σ².
+- The ratio is an esd computed with that floor lowered tenfold, divided by the esd computed at the shipped floor.
+
+| Question | Author's answer (where) | What I found | Verdict |
+|---|---|---|---|
+| 1. What it decides | "quote the named anisotropic strain coefficients without an esd; their RefinedParameter.stderr is None" (`_audit.py`, row `responds`) | Where an S column's esd shrinks by √0.1 when the floor is lowered, the solve sets that esd to infinity. The column then reports no esd, and nor does every S_HKL row it reaches (`run_least_squares`, `refine._strain_face_diagnostics`). Refined values do not move: `test_a_fit_on_the_face_reports_that_esd_absent_and_says_why` asserts the values and Rwp bit-identical with the test switched off. | clear |
+| 2. Kind of ambiguity | `ambiguity=1` | Agree. The ratio is arithmetic, and so is the reading "moves as √floor, so the floor set it". Whether to show such a number was the value question. The maintainer ruled it on 2026-12-02: "if the number is meaningless and not useful for further work, we should not report it and indicate that it cannot be reported" (WP-2317 § Context, R11). R11 is the WP's eleventh ruling. | agree |
+| 3. Case against acting | The author's own brief, option B: "B keeps the order of magnitude, which C discards". Option C: "a reader loses a real upper scale" (handover 2026-12-02). | The brief is the only named dissent, and its own measurements answer it. An esd that moves as √floor takes its size from the 1e-4 setting: it changes by a factor of 3.2 for each decade of floor. Option D read the upside the data actually allow, and it differed from the shipped esds by ×1.4 to ×36 on brucite. The programs: TOPAS's Stephens macros clamp silently and report an unmarked esd. GSAS-II's derivative is NaN below zero and its fit fails (`docs/practice.md`:1341-1345, checked in this repository). Neither gives a number with a known meaning at the face. Stephens (1999) Table 2 quotes S121 = 0 ± 1e-8 (practice.md:1350). That is a coefficient at zero, not a reflection on the face. | weak |
+| 4. Case for acting | "an estimate on a boundary has no ordinary standard error (Self & Liang 1987, abstract). Absent rather than marked was ruled by the maintainer 2026-12-02" (row `evidence`) | The arithmetic is exact for a column whose only information comes from reflections on the face. The end-to-end test lands on √0.1 to within 5 %. The package already reports an esd as absent where linear propagation fails: the straight angle, and "a direction the data does not move has no esd rather than a small one" (root CLAUDE.md). Leaving it to the caller costs a quoted number that is an internal setting. Reach on the gate fits: 2 of 109 S esds (the 2026-12-02 probe). | strong |
+| 5. Tier and source | tier 1 | Tier 1 is defensible for the statistic and for the action. The line, however, is `floor_sets_esd`: ratio ≤ √0.1 × (1 + `_FACE_TEST_MOVE`), and `_FACE_TEST_MOVE` is tier 3. The rule tiers each part separately, so the action's line rests on a tier-3 number. In practice the dependence is nominal. On the gate the floor-set esds read 0.32 and the next nearest reads 0.63, so any tolerance from about 1 % to 90 % gives the same absences. No tier-2 source exists, because no program holds the cone (practice.md:1352, checked). | holds; the tolerance is judged under item 4 |
+| 6. Families and reference | "brucite + Stephens (one of four S esds, x0.32) and on contributor 6 (one of twelve); a synthetic brucite with its 00l strain at zero lands on the face and shows it (tests/test_stephens.py)" (row `evidence`) | It fires on two real families: brucite and contributor 6. Contributor 6 is one of the user's large-cell fits, cited by number. Its laboratory and instrument are not given. Reference: the synthetic test has a known truth, since the 00l strain was injected at zero. The real fits have no independent reference, so the ratio is its own. All of this is development data, and this row does not say so. The 2-of-109 count comes from a scratch patch of `origin/main` at `f315b1311`. This branch has no handover entry that re-runs the gate on the shipped code. | adequate for an arithmetic action; the re-run on the shipped code is missing |
+| 7. What says it fired | "RefinedParameter.stderr is None" | The warning code: `where` holds the column and its S_HKL rows, and `value` holds the ratio. The record field is `LSQOutcome.face_esd_ratios`. **Joint fit:** the test does not run. The esds there keep the floor's number and no code fires. `multi.DIAGNOSTIC_SCOPES` (the table of which diagnostics a joint fit runs) records this as `ABSENT`, and the manual and the release note say so too. A backend other than numpy also returns `None` silently, and only the function's docstring says so. Neither case is in the row's evidence. I would add one clause naming both. A new row is not needed, because skipping the test keeps the old behaviour and decides nothing new. | holds, with a gap in the evidence text |
+
+Would change the verdict: a re-run of the shipped code on the gate that makes a different set of esds absent than the probe did, or a fit where an esd at a ratio near 0.32 changes with the data rather than with the floor.
+
+**`STEPHENS_ESD_FACE_DEPENDENT`**
+
+**weak.** On the band where the floor sets most of an esd's variance, the case against keeping the number is stronger. The row claims kind 1 for a line the WP itself records as Claude's settlement, with an alternative named.
+
+| Question | Author's answer (where) | What I found | Verdict |
+|---|---|---|---|
+| 1. What it decides | "read the named S esd as partly the floor's convention, by the ratio in value; the number stays" (row `responds`) | The code keeps the esd and fires an info code for ratios between 0.332 and 0.952, and above 1.05. By the row's own formula, ratio = √(1 − 0.9·s), that band runs from s = 10 % to s = 99 %, where s is the share of the esd's variance the floor sets. Brucite's ratio of 0.63 means about two-thirds of that esd's variance is the floor's. The number stays with an info mark. | clear |
+| 2. Kind of ambiguity | `ambiguity=1` | Disagree for the line between keeping and dropping. The WP-2317 § Context R11 record reads: "Settled by Claude under the `at_bound` precedent … This is not part of Yue's text. Alternative: report it absent too." A named alternative is Rule 1's dissent, so this is not kind 1. (`at_bound` is the field marking a parameter that rests on its bound.) The report itself is kind-3 shaped: it states the ratio and stops. | disagree |
+| 3. Case against acting | The row gives none. The WP names "report it absent too". | The maintainer's principle ("if the number is meaningless … we should not report it") applies by degree inside this band. At s = 0.67 the number is mostly not the data's. The `at_bound` precedent fits imperfectly: a parameter on its bound keeps an esd computed from the data, but here part of the esd comes from an internal constant. The level also mismatches the advice. Info means "nothing to do for this purpose" (generality.md, Attention clause 2). Yet `responds` asks the reader to discount the esd before quoting it, which is a warning's job. From the other direction, a TOPAS or GSAS-II user expects the plain number, since no program marks one (practice.md, checked). | moderate |
+| 4. Case for acting | "keeping the number with a mark follows the at_bound precedent, a row on its bound keeping a marginal esd (WP-1929), settled by Claude in WP-2317 R11". The brief leaned to B: "B keeps the order of magnitude". | At the low end of the band the number is mostly the data's, and dropping it would lose information. Contributor 1's 7 % and 11 % moves correspond to s of about 15-23 %. An info mark fits those cases. The case holds at that end and not across the whole band. | moderate |
+| 5. Tier and source | tier 1 | The statistic is tier 1 (arithmetic). Its firing threshold is `_FACE_TEST_MOVE`, which is tier 3 (item 4). Keeping every esd below 99 % floor share is a choice, not arithmetic. No program has a view on it (practice.md:1352, checked). Tier 1 on this row lets a call Claude settled skip the maintainer's approval, which a tier-3 code row would need. | weak |
+| 6. Families and reference | "Brucite + Stephens (CPD round-robin), the 2026-12-02 probe: two of four S esds moved 6 % and 37 %; contributor 1 (the user's 41 deg fit) two of six by 7 % and 11 %; acridine IX and four test_stephens fits none" (row `evidence`) | It fires on two families: brucite and the user's data. It is silent on acridine IX, corundum and the synthetic fits. It is also silent on brucite's TRF fit and on corundum, which have 19 and 3 reflections on the face but no esd moved. That shows the code does not fire merely because a reflection touches the face. The floor share has no independent truth to check against. The data are development data, which this row does not say. The counts come from the probe, not the shipped code. Stephens falls under the rule's "Where three families do not exist" clause, but the row does not invoke it. | weak |
+| 7. What says it fired | the info code | `value` holds the ratio, and `where` holds the column and its S_HKL rows. The source is `LSQOutcome.face_esd_ratios`. It has the same blind spots as item 1: a joint fit and a backend other than numpy. Esds of other parameters that rest on a face reflection, such as a scale or profile term correlated with it, are not tested. The 2026-12-02 probe saw esds of other parameters move by up to 64 % when the floor was *raised*. It reported nothing for the lowered floor. | holds for S columns; a gap beyond them |
+
+Would change the verdict: a maintainer ruling on where the line between kept and absent sits (for example, at half the variance), or a measurement showing that esds marked at ratios of 0.6-0.95 stay within their own quoted size. That measurement could be option D's data-derived esd or a third floor value.
+
+**`rietx.optimize.least_squares._FACE_TEST_FLOOR_FACTOR`**
+
+**holds.** The case for tier 1 is stronger. The value cancels out of the test that makes an esd absent, and it shifts the info line only slightly.
+
+| Question | Author's answer (where) | What I found | Verdict |
+|---|---|---|---|
+| 1. What it decides | "an esd the tangent's floor sets moves as the floor's square root, so with the floor lowered by f a floor-set esd reads sqrt(f) whatever f is" (row `evidence`) | It sets how far the floor is lowered for the one extra Jacobian at the answer. It decides nothing inside the fit. A context variable restores the factor after that Jacobian, and the end-to-end test asserts the answer bit-identical. | clear |
+| 2. Kind of ambiguity | not asked of a constant row | n/a | n/a |
+| 3. Case against acting | none given | Two effects of f do not cancel. (a) A reflection whose σ² lies between f × floor and the floor switches from reading the floor to its own slope, so the esds resting on it move by a ratio other than √f. (b) The row's shares are slightly off. The code fires at \|ln r\| > ln 1.05, i.e. r < 0.952, which gives s = 0.103 at f = 0.1 and 0.094 at f = 0.01. The row's 0.108 and 0.098 use r = 0.95. The share formula also assumes the floor's part of the variance scales linearly with the floor, which is a model and is not tested. None of these changes a mark on the gate. | weak |
+| 4. Case for acting | the same `evidence` | For an esd the floor sets, the ratio is √f at any f, so the absent test does not depend on f by construction. At f = 0.1, √f = 0.316 sits well clear of 1. The lowered column grows at most 3.2×, which avoids the conditioning trouble a much smaller f might bring. That last point is my reasoning, not a measurement. `test_an_s_esd_the_tangents_floor_sets_moves_as_its_square_root` pins √0.1 to within 1 %. | strong |
+| 5. Tier and source | tier 1 | Agree, as arithmetic. The rule says "a factor is a threshold of its own", and this factor passes that test: its value cancels out of the absent test and moves the info line's share by about 0.01. Only f = 0.1 is tested. | holds |
+| 6. Families and reference | none given | Tier 1 needs none. Only one value was probed. | n/a |
+| 7. What says it fired | none given | It has no field of its own. It shows as the √0.1 in `face_esd_ratios` and in both codes' `value`. | adequate |
+
+Would change the verdict: a run at f = 0.01 that changes which esds are marked or made absent. Separately, the row's 0.108 and 0.098 should read 0.103 and 0.094.
+
+**`rietx.optimize.least_squares._FACE_TEST_MOVE`**
+
+**weak.** The value sits well on the data the probe saw. The `approved_by="checked"` does not stand, however. This constant also sets the line of an automatic action, which the 2026-11-22 rule leaves to the maintainer, and the R11 ruling does not cover that role.
+
+| Question | Author's answer (where) | What I found | Verdict |
+|---|---|---|---|
+| 1. What it decides | "the relative move … past which STEPHENS_ESD_FACE_DEPENDENT fires; also the tolerance on 'moves as the floor's square root' that makes the esd absent" (row `evidence`) | It decides two things. (a) The info mark fires for ratios outside 0.952-1.05, i.e. a floor share above about 10 %. (b) The absent action fires at ratio ≤ √0.1 × 1.05 = 0.332, i.e. a floor share of at least 98.9 %. | clear |
+| 2. Kind of ambiguity | not asked of a constant row | Role (b) is the line of a kind-1 action. | n/a |
+| 3. Case against acting | "A reporting threshold no program has a view on" (row `grounds`) | 5 % is rietx's own. A refiner could mark any measurable move, or only moves larger than the esd's own sampling error. Role (b) uses a reporting threshold as a numerical tolerance for "equals √f". The two jobs have nothing in common, so a later retune of the mark would silently move the action. The 3.1-6 % window rests on development data only. No case is stated where the value fails, and the mechanical ground asks for one. | moderate |
+| 4. Case for acting | "any value between 3.1 % and 6 % gives the same marks" (row `evidence`) | Checked against the probe's ratios. The ratio nearest the line from above is 0.94, which needs a threshold under 6.4 %. The nearest from below are 0.97 and 1.03, which need a threshold over 3.1 %. Role (b) is insensitive: the gaps are 0.32 to 0.63. The 5 % was in the brief the maintainer ruled on. Option B there reads: "At a 5 % threshold it marks 6 of the 109 S esds". | moderate |
+| 5. Tier, source and approval | tier 3, `approved="2026-12-04"`, `approved_by="checked"`. Grounds: "the 2026-12-02 brief stated it as the detection of options B and C, and the maintainer ruled C with B's mark" | Tier 3 is right: no program holds the cone (practice.md:1352, checked in this repository). **Does the 2026-11-22 rule apply? Yes.** CONTRIBUTING.md § A heuristic needs its tier lists "a constant that sets the threshold of a warning or an automatic action" among the rows that wait for the maintainer. Through `floor_sets_esd`, this constant sets the line of an automatic action (the esd made absent), and a warning reports that action. The info role alone would not trigger the rule. **Does the R11 ruling cover it? Only for the mark.** The brief's options B and C state "At a 5 % threshold it marks" and "Same detection as B". But the brief's test for "set by the floor" was "moves as √ of the floor (×0.32)", with no tolerance stated. The kept-number branch the mark serves is recorded as "Settled by Claude … not part of Yue's text" (WP-2317 § Context, R11). So the ruling never saw the 5 % as the action's tolerance. One fix: give `floor_sets_esd` a tolerance of its own as a tier-1 arithmetic line, for example "nearer √f than 1 on a log scale", which the gate's gap leaves untouched. `_FACE_TEST_MOVE` would then be the info line alone, which the judge can approve. | tier holds; approval fails |
+| 6. Families and reference | "the user's four fits, brucite, corundum, acridine IX and the test_stephens fits. Development data, macOS arm64" (row `evidence`) | It fires on two families: brucite (ratios 0.63 and 0.94) and contributor 1 (0.89 and 0.93). Contributor 6 falls in the absent band. The user's fits are one contributor's data, and the row does not say whether their laboratories, instruments or materials differ, so I count them as one family. It is silent on acridine IX, corundum, synthetic brucite and the brucite TRF fit. Two families that fire is under the three the mechanical ground asks for. Stephens is a rare feature, so the rule's "Where three families do not exist" clause allows this. That clause also asks the grounds to say so, and the help text to name the families and say the value is untested beyond them. Neither does. The share has no independent truth. The probe ran on a scratch patch of `origin/main` at `f315b1311`, not on the shipped code. | weak |
+| 7. What says it fired | the two codes | It shows as the `value` of both codes. `face_esd_ratios` keeps only the esds past this line. | adequate |
+
+Would change the verdict, any of: the maintainer approves the action role; or `floor_sets_esd` gets its own tolerance. Either way, the grounds should name the rare-feature clause, the two firing families and a case where 5 % fails.
+
+Author's answers. `STEPHENS_ESD_UNAVAILABLE` holds. Its row now names the development data
+and the joint and non-numpy gaps, and the shipped-code re-run is the brucite line above (the
+same esd absent at 0.320). `STEPHENS_ESD_FACE_DEPENDENT` (weak): retiered to ambiguity 3, its
+evidence names development data, and the band question goes to the maintainer below.
+`_FACE_TEST_FLOOR_FACTOR`: the shares now read 0.103 and 0.094. `_FACE_TEST_MOVE` (weak):
+`approved_by="checked"` is gone. The row carries the maintainer's 2026-12-02 approval for
+the mark and quotes the brief. It names the rare-feature clause, the two families and a
+failing case, and says the absent-tolerance role waits on the question below.
+
+**Settled by Claude** (each could have gone the other way).
+- An esd the floor moves in part keeps its number with an info mark, under the `at_bound`
+  precedent (WP-1929). Alternative: absent too. This is the question below.
+- Single fit only, and the joint solve is a new open task. Grounds: the brief's scope and
+  the `DIAGNOSTIC_SCOPES` convention. Alternative: build both now.
+- Numpy only. Grounds: the traced Jacobian has no floor to lower. Alternative: run it on
+  every backend.
+- Code names `STEPHENS_ESD_UNAVAILABLE` and `STEPHENS_ESD_FACE_DEPENDENT`, after the
+  existing `STEPHENS_STRAIN_NOT_POSITIVE`. Alternative: one code with a level field.
+- The skill rows sit in `references/abstention.md`, since `diagnostics.md` had 49 bytes of
+  budget left. Alternative: cut elsewhere to fit `diagnostics.md`.
+
+**For the maintainer.** Should an S esd the floor sets only in part also be absent? The
+ruling as recorded makes absent an esd "set entirely by the tangent's floor", and this
+branch builds that: an esd that moves as the floor's square root, in practice 99 % or more
+of its variance from the floor. An esd the floor moves in part keeps its number with a mark,
+which Claude settled and the judge rated weak. On brucite that keeps dof.2 at ratio 0.625,
+about two-thirds of its variance from the floor, and dof.3 at 0.939, about an eighth.
+Options: (a) as built; (b) absent at any move past 5 %, which drops 4 more of the gate's 109
+S esds; (c) a line between, such as half the variance (ratio 0.74), which drops brucite's
+dof.2 and keeps the three at 0.89-0.94, a quarter or less of their variance from the floor.
+Recommendation: (c) at half, a lean. A number more than half set by an internal constant
+fails the ruling's "meaningless" test, while one a quarter set is mostly the data's. The
+crux is a value judgement. Any of the three is one constant to change.
+
+**Next.** R11 in a joint fit. R10's reach and the joint re-solve, as in the 2026-12-03 entry.
+
+### 2026-12-04 — R10's branch merged with main and gated on the final tree, the full suite and the indexing acceptance included (R10 gate runner; PR #1973)
+
+PR #1973 was conflicting with main. This session merged main into it and ran every gate
+the earlier session had not run. No code changed beyond the merge. No golden or acceptance
+test failed. The re-solve fires inside the indexing validation, as the generality judge
+expected, and the indexing acceptance's wall clock did not move.
+
+**Done.**
+- Merged `origin/main` at `696ed72d4` as `51cfd1aa1`. The one conflict was
+  `docs/contracts/schema.md`, where main had added two more "Also in 0.63" notes (WP-2321's
+  PONKCS fields, WP-2249's volume caveats). Both sides were kept, R10's note last. The
+  schema version stays 0.63, because the file's rule is one number a release cycle and
+  0.63 is the open cycle's number.
+- The generators were re-run on the merged tree: `tests/test_gui_help.py` (the help-key
+  fixture), `docs/skill/make_api_index.py`, `rietx skill --install . --copy` and
+  `wp_index.py`. None changed a file.
+- Main moved 79 commits while those gates ran, among them `refine.py`, `optimize/lm.py` and
+  `crystallography/structure_factor.py`. Merged again at `ec7b8a148` as `54e3254e3`, with no
+  conflict. The generators again changed nothing, and the lint repeated clean.
+  `tests.reader_output` is unchanged against main.
+
+**Measured on the final tree** (`54e3254e3`; darwin/arm64, worktree `[dev]` venv, cpython
+3.12, compiled tier on; through `serial.py`).
+- Fast selection: 16 714 passed, 480 skipped, 31 xfailed, 0 failed, in 564 s.
+- Full suite: 17 691 passed, 491 skipped, 49 xfailed, 1 xpassed, 0 failed, in 1966 s. The
+  slow files the PR lists passed with the same counts as below. `test_acceptance_indexing`
+  again passed 43 and skipped 2, the same two budget-guard skips.
+
+**Measured on the first merge** (`51cfd1aa1`, the same venv and platform).
+- Lint as CI runs it: ruff, `ruff format --check examples/tutorials`, Vale (0 errors; no
+  warning on the branch's one manual line), `skill_caps`, `skill_surface`, `audit_delta`,
+  `rulebook_limits` and `code_references --delta`, all clean.
+- Fast selection: 16 668 passed, 480 skipped, 31 xfailed, 1 failed, in 1361 s. The failure
+  was `test_events_aggregator.py::test_a_rerun_into_one_path_is_two_runs_with_their_own_durations`,
+  a wall-clock assertion that missed by 7 ms at a load average near 30. Its file passed alone,
+  12 of 12. It does not touch Pawley code.
+- Full suite: 17 646 passed, 491 skipped, 49 xfailed, 1 xpassed, 0 failed, in 2637 s. The
+  slow files the PR lists all passed in it: `test_large_cell_refinement` 18,
+  `test_acceptance_stephens` 5, `test_acceptance_acridine_ix` 8, `test_acceptance_fap` 5,
+  `test_stephens` 109, `test_pawley` 18, `test_pawley_beside_rietveld` 10,
+  `test_pawley_lattice_merge` 48, `test_extinction_gate` 21. `test_acceptance_indexing`
+  passed 43 and skipped 2 there, both skips its own guard for a search budget cut short
+  under load.
+- `test_acceptance_indexing.py` alone, against a snapshot of main at `696ed72d4` in the same
+  venv: main 45 passed in 787.6 s, the branch 45 passed in 789.6 s. The summed per-test time
+  was 1635 s on main and 1544 s on the branch. Single tests moved by 0.44-1.35× in both
+  directions, including tests where nothing re-solved, so that spread is load (main ran at a
+  load average of 14 falling to 2, the branch at 5 falling to 3).
+- A probe logged every `_pawley_relayout` answer during the branch's indexing run. A
+  validation fit's last stage asked 89 times and re-solved 19 times, moving 5 to 58
+  intensities each time. The re-solves fell in five tests: LaB₆ (7), the QARR tetragonal case
+  (4), two fluorapatite tests (4 and 3) and brucite (1). Every ranking assertion in those
+  tests held.
+
+**Next.** As in the 2026-12-03 entry: R11, R10's reach (less the indexing cost, now
+measured) and the joint re-solve.
+
+### 2026-12-03 — R10 lands as ruled: a Pawley fit's last stage re-solves once on its answer's overlap groups; R11 and WP-2140's ruling recorded (R10 land runner; PR #1973)
+
+Yue ruled R10 = A on 2026-12-02, so the one-solve re-solve now ships. When a Pawley fit's last
+stage changes which reflections overlap, the stage solves once more at its own tolerance on
+groups built at its answer. Converged values move on every Pawley fit whose last stage
+regroups. On the user's second 41° fit the answer reaches 0.917 of the old Rwp for about a dozen more
+evaluations. Yue also ruled how an S esd on the cone's face is reported (R11, recorded above
+with an open task), and chose label dot-paths for WP-2140 (recorded there, docs only). A code
+review found two cases the re-solve still misses: a Pawley phase inside a Rietveld fit, and a
+stage that later stages follow but do not refit. Both are outside the ruling's measured scope,
+so they are an open task rather than a change here.
+
+**Done.**
+- Merged `origin/main` (`c7fc24447`). The only conflict was this file: the Status line and the
+  two 2026-12-02 entries, all kept.
+- Reverted `a70731dc6`, `9b259a799` and `00807c3a0` (the two-solve form) as one commit. The
+  conflicts were the generated `api.md` copies (regenerated), and `refine.py` and
+  `schemas/history.py`, where the time-of-flight Lorentzian window tolerance (issue #193) sat
+  beside `regroup_ftol`. The tolerance was kept and `regroup_ftol` dropped in all four places,
+  including the stage loop's `zip`. `_run_stage`'s re-solve block is now identical to
+  `f5acc0c68`'s.
+- The audit row for `StageResult.pawley_regrouped` carries the ruling (`approved` 2026-12-02),
+  the post-#1944 numbers, and, after the judge, a practice clause the survey supports.
+- `/code-review high --fix`: accepted the `None` wording of `window_refit_loss` and
+  `pawley_regrouped` (a regroup alone re-solves with `window_refit_loss` `None`), and the 0.63
+  note for `StageResult.pawley_regrouped` in `docs/contracts/schema.md`. Declined the review's
+  gate change (any `model.pawley`, and R7's `refit_later` in place of "no later stage"): it
+  widens the re-solve to fits the ruling and its numbers do not cover. Filed as the open task
+  "R10's reach", with the review's pre-existing `cross_groups` finding. Not taken, as cost
+  nits: the second solve's unused `layout_start`, `pawley_layout_at` building intensities it
+  does not read, and the count read from drawn widths while the groups come from the compile's
+  estimate (pinned equal for Stephens by
+  `test_the_drawn_grouping_is_the_compiles_where_it_compiled`).
+- A release-note fragment, `wp2317-r10.numbers-that-move.md`.
+- R10 recorded as ruled in § Context's rulings list; R11 added there with its open task;
+  `docs/practice.md`'s boundary-estimate row notes R11. WP-2140's ruling is its own commit.
+
+**Measured** (darwin/arm64, worktree `[dev]` venv, cpython 3.12, compiled tier on; every job
+through `serial.py`).
+- Fast selection at `c120c7e82`: 16 580 passed, 480 skipped, 31 xfailed in 884 s. The branch's
+  two added tests (three cases) cost 4.34 s together, the slower 3.82 s
+  (`test_a_pawley_stage_that_reshapes_its_peaks_is_solved_on_their_grouping`), under the
+  fast tier's slow tail of tens of seconds.
+- Slow selection, the same tree: `test_large_cell_refinement.py`,
+  `test_acceptance_stephens.py`, `test_acceptance_acridine_ix.py`, `test_acceptance_fap.py`,
+  `test_stephens.py`, `test_pawley.py`, `test_pawley_beside_rietveld.py`,
+  `test_pawley_lattice_merge.py` and `test_extinction_gate.py`: 242 passed in 311 s. No golden or
+  acceptance number moved. The full suite and `test_acceptance_indexing.py` did not run.
+- `tests.reader_output`: unchanged against the merge-base. `tests.audit_delta`: one row added,
+  none new at `unaudited`. `tests.release_notes --check` and `wp_index.py --check` clean.
+- Contributor 2 re-measured once on the final code (a snapshot of `5c9b37ae5`; later commits
+  changed text only), with the isotropic fit's regroup off as the 2026-12-02 bench ran it: the
+  Stephens stage took 44 evaluations (43 on 2026-12-02), regrouped 768 intensities and reached
+  Rwp 0.04087, 0.917 of the base's 0.04459. The earlier stages moved too (the Stephens fit's
+  cell stage 19 evaluations against 24), which is main's merge, not the re-solve. Its wall clock
+  (74 s) ran at load 18-27 and is not comparable.
+
+**Generality** (the judge on the one added row, unedited):
+
+*`rietx.schemas.results.StageResult.pawley_regrouped` (action, tier 3, ambiguity 1)*
+
+**Verdict: weak.** The case for acting is the stronger side. No one is named who would want the answer left under groups that no longer fit its peaks, and the stand-in against its known truth improves. But the row's evidence does not carry the ruling as written. Only one family is measured against a reference. The practice claim the ruling rests on goes further than the survey supports. And nothing checks or records whether the one re-solve actually ends under groups that match its own answer.
+
+Terms used below:
+- **Overlap group**: a set of Pawley intensities whose peaks lie within 0.5 FWHM of each other. A soft restraint pulls each group toward an equal split.
+- **Stand-in**: the public synthetic Nb₁₈W₁₆O₉₃ pattern (COD 2107344) with a known anisotropic strain.
+- **R7**: the 2026-11-27 ruling that a stage re-solves once on fresh peak windows.
+- **R10**: this ruling.
+- **WP-2045**: the rule that the last declared stage converges fully.
+
+| Question | Author's answer (where) | What I found | Verdict |
+|---|---|---|---|
+| 1. What it decides that the caller did not ask for | Help entry and `results.py` comment: on the last stage of a Pawley fit, when the first solve "changed overlap group, or moved onto or off the data", the stage "solved once more from that answer on groups built there". Release note: "Converged values move on every Pawley fit whose last stage changes groups." | Confirmed in the diff. `_run_stage` re-solves whenever `_pawley_relayout` returns any positive count. There is no threshold and no switch, because the test monkeypatches the function to turn it off. Isotropic fits regroup too (37-485 intensities, 2026-12-01 entry), so this reaches every Pawley fit, not only Stephens ones. The indexing validation fit is Pawley, so its last stage can now re-solve as well (2026-12-01 entry). | Stated correctly |
+| 2. Kind of ambiguity | Row `grounds`: "Kind 1 as self-consistency: an answer solved under groups that no longer meet the restraint's own 0.5 FWHM definition." | I agree it is kind 1. The question is whether the restraint matches its own definition at the answer, and that is not a judgement between hypotheses. One gap: one re-solve is one step toward consistency, not consistency itself. Groups can move again during the second solve. The 2026-12-01 (2nd) entry says so: "The two-solve form's final solve rebuilds the groups again … a second regroup is not free of effect." Nothing reads the groups at the final answer, so the kind-1 premise may still hold after the action. | Agrees, with that gap |
+| 3. Case against acting | Handover 2026-12-01 under "Declined": no threshold, because "any count would be chosen by eye". It names no dissenter on the action itself. | Dissent on the answer: none found. No surveyed program has a width-based restraint that a refiner could choose to keep frozen. Dissent on cost: (a) an indexing validation under a wall-clock `quick` budget now pays for the re-solve on each candidate. The earlier judge asked for that measurement, and the author answered "no before-and-after timing was taken" (2026-12-01 entry). It is still unmeasured in the 2026-12-02 entry. (b) On the stand-in's 60° range the strain error got worse (8.6 % against 8.3 %). On "the other 30° fit" Rwp rose 1.019×, which is no evidence either way. | Cost unmeasured on indexing; otherwise none found |
+| 4. Case for acting | Row `evidence`: "the gain is the grouping alone" (0.999 on the start's groups against 0.920 on the answer's). Stand-in: "strain widths' rms error against the truth fell in 9 of 10 seeds (mean 6.8 % against 9.6 %)". R10 brief, option C: "contributor 2 stays 9 % above its matching-groups Rwp". | The only measurement against a reference is the stand-in's error against its truth. The contributor evidence is Rwp only, which Rule 4 bars as the evidence for an action. The mechanism isolation (same solve, start groups against answer groups) is a clean experiment, but it also reads Rwp. Leaving it to the caller means the caller must read the field and rerun the last stage, one extra call costing seconds to a minute. Cost of acting, measured: 1.3-1.7× the Stephens fit's wall clock over six fits (12-02 table). Since #1944 the default stays converged. One stale line: the row's `evidence` still quotes "557 evaluations against 157, ending at the stage's cap" (before #1944) next to the current 43 against 31. | Stronger side, but thinly measured |
+| 5. Tier and source | `tier=3`. `grounds`: "Ruled by the maintainer 2026-12-02 (WP-2317 R10, option A): parity with the other programs, whose groups follow the final widths … GSAS-II ties only pairs whose d agree within 1e-4 … which no width moves; TOPAS has no automatic rule; RIETAN-FP … whether it regroups as the widths move is not checked." | Tier 3 is right. I checked the programs in this repository, in `docs/practice.md` § Structure-free fitting (l.735-744) and § Accidental overlaps (l.917-927, 956-960). GSAS-II groups by d alone. TOPAS, MAUD and BGMN have no overlap rule. FullProf clusters only in its output. RIETAN-FP's hybrid step groups by `RWID` × FWHM, and whether it regroups is unchecked. So no checked program has groups that "follow the final widths". Most have no near-overlap groups at all. The parity is real only in a weaker sense: no checked program solves under a frozen width-based grouping. The ruling's quoted reason, and the R10 brief's Practice line ("A user of those programs therefore gets an answer on groups that match the final widths"), go further than the survey. The grounds row itself says RIETAN-FP is unchecked. Its opening clause contradicts that. | Tier right; the stated practice basis is overstated |
+| 6. Families and references | Row: six contributor Stephens fits (Rwp, evaluations, wall). One public stand-in, 10 seeds. "Fired in none of 80 stages of tests/test_pawley.py and tests/test_extinction_symbol.py." | One family has a reference: the synthetic stand-in, one material against its own truth. It is development data, since the change was built and re-run on it. The contributor fits have no reference value, and the change does not say what they differ in (laboratory, instrument, material). Contributors 1 and 2 are both "the user's 41° fits". Comparing to TOPAS "from rietx's endpoint" uses another protocol, so it measures only drift. The rare-feature clause does not cover this, because the action reaches every Pawley fit, not only Stephens ones. The 80 silent stages show it stays quiet on ordinary fits. The injected case that does trigger it is `test_a_pawley_stage_that_reshapes_its_peaks_is_solved_on_their_grouping` (`tests/test_large_cell_refinement.py`). That test asserts a GoF ordering, not the strain error against truth. | Mechanical ground not met (1 of 3) |
+| 7. Record that it fired | `StageResult.pawley_regrouped` (int, `None` where nothing re-solved), also on the `stage_end` event (`docs/contracts/schema.md`). | Present and written by both stage runners. It counts the groups that changed before the re-solve. It does not say whether the groups at the final answer match the ones the second solve ran under. A joint-fit last stage under stale groups reads `None`, which cannot be told apart from "nothing changed". | Present; misses the final consistency and the joint-fit case |
+
+Evidence that would change the verdict:
+- **Toward holds:**
+  - a second and third unrelated family with a reference (a certified cell, or a strain or size from another probe), with the re-solve leaving each number no further from it;
+  - a count, read at the final answer, showing the groups match after the one re-solve;
+  - the indexing benchmark timed before and after the change.
+- **Toward fails:** a RIETAN-FP or other check showing a program deliberately keeps its width-based groups fixed through a refinement.
+
+*Author's answer:* the practice clause is corrected in the row and in R10's record (no checked
+program solves under a frozen width-based grouping; none was found whose groups follow the final
+widths), and the 557-evaluation line is dated before #1944. The ruling is Yue's and stands. A
+second family with a reference, a final-groups count and the indexing timing are in the open
+task "R10's reach".
+
+**Next.**
+1. R11: one detection Jacobian at the answer, the field and its mark (task list).
+2. R10's reach: measure the two declined gate cases, the cross-phase groups, a final-groups
+   count and the indexing validation's cost, then settle or bring them.
+3. As before: the joint re-solve, jax, and R6's record field.
+
+### 2026-12-02 — R10 re-measured on top of the cone-crawl fix: no form meets the 1.2× bar on the fit it helps, and the one-solve form now beats the two-solve form everywhere (R10 runner; branch `wp2317-stephens-early-stop`, no PR)
+
+The cone-crawl fix (PR #1944) made the base Stephens stage much faster, so the regroup re-solve
+was measured again on top of it. The maintainer's bar was the same Rwp to about 0.5 % at about
+1.2× the base's cost. No form meets it on contributor 2, the fit the re-solve exists for. There
+the one-solve form costs 1.5× the base's wall clock and the probe form 1.7×. Since the crawl fix,
+the one-solve form (`f5acc0c68`'s mechanism) costs fewer evaluations than the two-solve form on all
+six fits, and less wall clock on four of them. The two forms' Rwp agree within 0.4 % on five
+fits, and on the sixth the two-solve form lands 0.9 % higher. The two-solve form drops out. R10 goes back to the maintainer with options A, C and D, below.
+
+**Done.**
+- Merged `origin/main` (`f315b1311`, with #1944) into the branch. The conflicts were the Lorentzian
+  window tolerance for time-of-flight banks (issue #193) beside the regroup tolerance in
+  `refine.py` and `schemas/history.py`, both kept. The skill API index was regenerated.
+- Measured three forms against the base on the six contributor Stephens fits, two interleaved
+  rounds each. A probe arm (A3) ran the same way. Nothing in the package changed.
+
+**Measured** (darwin/arm64, worktree `[dev]` venv, cpython 3.12, compiled tier on; every run
+through the shift's serial lock, load 2.6-6.1). Snapshots: base is `origin/main` at `f315b1311`.
+A (one solve) is the merged head with the regroup schedule set to `None`, so the regroup is one
+solve at the stage's tolerance, as `f5acc0c68` built it. A2 (two solves) is the merged head as
+committed. A3 is the merged head with the 1e-6 regroup solve taken as the stage's answer. Each
+fit starts from the same isotropic answer, and the isotropic fit runs without the regroup in every
+arm. Each cell gives the last stage's evaluations, then the whole Stephens fit's wall clock over
+both runs. The last column gives Rwp over the base's for A / A2 / A3. Counts and Rwp repeated
+exactly between rounds.
+
+| fit | base | A, one solve | A2, two solves (head) | A3, probe | Rwp vs base |
+|---|---|---|---|---|---|
+| contributor 1, 41° | 13, 20.6-21.0 s | 23, 27.5-27.8 s | 41, 33.0-37.8 s | 30, 24.8-25.5 s | 1.002 / 1.001 / 1.002 |
+| contributor 2, 41° | 31, 32.4-32.6 s | 43, 48.9-50.3 s | 52, 59.5-59.8 s | 47, 55.0-56.3 s | 0.917 / 0.920 / 0.917 |
+| contributor 3, 30° | 10, 2.2 s | 17, 3.0-3.1 s | 25, 2.8 s | 22, 2.5-2.8 s | 1.001 / 1.001 / 1.001 |
+| a 30° fit | 30, 6.0-6.5 s | 51, 8.1-8.5 s | 84, 9.2-9.4 s | 63, 7.4-7.9 s | 0.997 / 0.993 / 0.997 |
+| the other 30° fit | 23, 4.2-4.3 s | 70, 7.1-7.2 s | 89, 6.6-7.7 s | 61, 4.9-5.3 s | 1.019 / 1.028 / 1.019 |
+| contributor 6, 55° | 6, 3.7-3.9 s | 11, 5.1-5.6 s | 21, 6.0-6.4 s | 15, 4.5-4.7 s | 1.004 / 1.003 / 1.004 |
+
+Every arm ends `converged` on every fit. The base and A stop on the shift test, except A on the
+other 30° fit (`exhausted_fp64`). A3 stops on `ftol_runs`. The regroup counts are unchanged in all
+three forms (745, 768, 9, 220, 274, 352).
+
+Wall clock over the base's, per fit in the table's order:
+- A: 1.33, 1.51-1.54, 1.36-1.41, 1.31-1.35, 1.67-1.69, 1.38-1.44.
+- A3: 1.20-1.21, 1.70-1.73, 1.14-1.27, 1.22-1.23, 1.17-1.23, 1.20-1.22.
+
+On contributor 2, A now costs 12 more evaluations and about 17 s. Its wall clock (49-50 s) is
+below the base's before #1944 (85-86 s), and its Rwp ratio (0.917) is below where TOPAS ended from
+rietx's endpoint (0.938). A3 met the bar before #1944 because the one-solve form then crawled to
+557 evaluations. Since the fix, A's re-solve on contributor 2 stops on the shift test 12
+evaluations past the base, and A3's 1e-6 stop takes 16. On the other five fits A3 costs less wall
+clock than A.
+
+Stand-in against its truth (public, the same 10 seeds and strain shapes as the last two entries,
+on the merged tree): with A the strain widths' rms error
+fell against the regroup off in 9 of 10 (mean 6.8 % against 9.6 %), and GoF fell in 10 of 10. The
+exception is the 60° range again (8.6 % against 8.3 %). A3 lands at the same mean. A costs 2-3
+evaluations more than the regroup off. The cell stayed within 1.6 esd of the truth in every arm.
+
+Gates not run: no PR is opened on a miss. The merged tree passed `test_large_cell_refinement.py`,
+`test_docs_consistency.py` and `test_help.py` (113 passed, 1 skipped).
+
+**Question for the maintainer (R10, after the crawl fix).**
+
+*The decision.* Whether a Pawley fit's last stage solves once more, at its own tolerance, when its
+solve changed which reflections overlap. It comes to you because you set a cost bar that no form
+meets on the fit it helps, and because it changes what every Pawley fit does.
+
+*Why it matters.* A Pawley fit pulls the intensities of overlapping peaks toward an equal split.
+rietx groups the overlapping peaks once per stage, from the widths where the stage starts. A
+Stephens stage reshapes the widths, so it ends under groups for peaks it no longer draws. On
+contributor 2 the base ends 9 % above the Rwp it reaches on matching groups. All six fits here
+changed groups, so every one would pay for the re-solve. Importance: moderate.
+
+*Aim.* Accuracy for Pawley users at the level other programs give theirs, then speed on large
+cells.
+
+*Options.*
+- A. Land the one-solve re-solve: revert the two-solve commits (`a70731dc6`, `9b259a799`,
+  `00807c3a0`) and keep `f5acc0c68`'s mechanism. It costs 1.3-1.7× the base's wall on these six
+  fits (+0.8 to +17 s), and changes converged values on every Pawley fit whose last stage
+  regroups. It can be undone by reverting one PR.
+- C. Report only. Count the changed groups on the stage record and leave the refit to the caller.
+  No cost, and contributor 2 stays 9 % above its matching-groups Rwp.
+- D. Nothing.
+Dropped: A2 (more evaluations than A on all six fits and more wall clock on four), and A3 (slower
+than A on contributor 2 since the crawl fix, and its 1e-6 stop departs WP-2045's converged last
+stage). A threshold on the regroup count stays dropped, for the reason in the first R10 entry.
+
+*Practice.* As the first R10 entry. GSAS-II ties reflections only when their d agree within
+1e-4, and RIETAN-FP groups by `RWID` × FWHM. No program surveyed freezes a width-based grouping
+for a whole stage. A user of those programs therefore gets an answer on groups that match the
+final widths, which here is A's answer.
+
+*Recommendation.* A, a lean. The crux is whether the regrouped answer is accuracy beyond the
+other programs or parity with them. Rwp cannot settle that (CLAUDE.md, rule against Rwp evidence).
+The stand-in against its truth can, and its strain error falls with the re-solve. The other
+programs keep their groups matched to the widths, so A buys parity, which Rule 5 asks for. C loses
+on that crux: it leaves the stale grouping in place by default. What would flip the pick: holding
+the 1.2× bar as hard. Then C, since every form here costs at least 1.5× on contributor 2.
+
+**Next.**
+0. R10. On A: revert `a70731dc6`, `9b259a799` and `00807c3a0` on the merged branch (the merge
+   added the Lorentzian tolerance beside `regroup_ftol` in `refine.py` and `schemas/history.py`,
+   so the revert conflicts there), then run the gates and `/wp-handover`. The PR changes converged
+   values, so it is held for the maintainer. On C or D: revert the re-solve and keep the record.
+1. As before: the joint re-solve, jax, and R6's record field.
 
 ### 2026-12-02 — the shift test's shortened step stops no fit early; an S esd on the cone's face is set by the floor on two fits, and how to report it goes to the maintainer (esd runner; PR #1953)
 
@@ -1249,6 +1872,267 @@ How the pieces were found, each on the instrumented solver:
 - `case.sh`'s private fits need `serial.py`. A batch outside it was refused.
 - A cone row now counts in `n_constraint_truncations` once a step goes more
   than halfway to its face. The field's docstring says so.
+
+### 2026-12-01 (2nd session) — the cheaper regroup misses its bar: two solves halve the user's crawl but still cost twice the evaluations (cheaper-form runner; branch `wp2317-stephens-early-stop`, no PR)
+
+The maintainer asked for the cheaper form of the regroup re-solve to be tested. In that form the
+regroup's first solve stops at the plan's intermediate tolerance (1e-6). The stage's own final
+solve then runs from that answer, on groups rebuilt there. It does not meet the bar set for it, on
+two counts. On contributor 2 it ends converged at the one-solve form's Rwp to 0.2 %. It costs
+2.0× the old stage's evaluations, though, and about 2.2-2.4× its wall clock, against a bar of
+about 1.5×. On the other 30° fit it lands 1.026× the old Rwp, past the one-solve form's 1.017×.
+The branch head runs this form. The one-solve form is `f5acc0c68`.
+
+**Done.**
+- `RefinementPlan.stage_regroup_ftols` is the schedule, parallel to `stage_ftols`. It gives
+  `intermediate_ftol` to an endpoint stage that declares no `ftol`, and `None` elsewhere. `None`
+  makes the regroup one solve at the stage's tolerance, as before.
+- `Refinement._run_stage(regroup_ftol=)` runs the regroup solve at it, with no shift test, then
+  the stage's final solve. At most three solves, never a loop. `_fold_solves` folds every earlier
+  solve into the last one's record, replacing the inline merge.
+- The record: `StageResult.pawley_regroup_ftol` (the first re-solve's tolerance; `ftol` stays the
+  final solve's) and `NodeAction.regroup_ftol`. `run_stage` takes `regroup_ftol`, default
+  `INTERMEDIATE_FTOL`; `cherry_pick`, `Project.run_stage`, the plan settings a trial reads and the
+  apply tooltip carry it.
+- Tests: the schedule's endpoints, and the stand-in test now asserts the recorded tolerance.
+  Help entry, `reference/stopping.md` § The Pawley regroup, a row in `reference/history.md`, the
+  skill API index, the GUI help-key fixture. Audit rows `run_stage:regroup_ftol` and
+  `StageResult.pawley_regroup_ftol`, tier 3, both marked pending R10.
+
+**Measured** (darwin/arm64, worktree `[dev]` venv, cpython 3.12, compiled tier on; every run
+through the shift's serial lock, load 4-8 from other sessions, so walls are indicative). The six
+contributor Stephens fits from the same isotropic answer, two interleaved runs per arm; evaluations
+and end are the last stage's, wall the whole Stephens fit's. Counts and Rwp repeated exactly
+between runs.
+
+| fit | base | one solve (`f5acc0c68`) | two solves (head) | Rwp one / two vs base |
+|---|---|---|---|---|
+| contributor 1, 41° | 117 `slow_descent`, 73.9-99.3 s | 149 `ftol_runs`, 96.8-115.2 s | 169 `ftol_runs`, 96.7-110.3 s | 1.002 / 1.002 |
+| contributor 2, 41° | 157 `slow_descent`, 85.1-179.1 s | 557 `max_nfev` (fit `max_iter`), 438.1-605.3 s | 314 `slow_descent`, 200.8-212.1 s | 0.919 / 0.920 |
+| contributor 3, 30° | 400 `max_nfev`, 23.0-31.2 s | 411 `shift_over_esd`, 23.8-30.6 s | 430 `shift_over_esd`, 24.1-31.1 s | 1.000 / 0.999 |
+| a 30° fit | 35 `shift_over_esd`, 6.3-7.9 s | 142 `slow_descent`, 11.7-14.7 s | 159 `slow_descent`, 12.5-14.8 s | 0.995 / 0.993 |
+| the other 30° fit | 70 `shift_over_esd`, 6.1 s | 101 `shift_over_esd`, 8.0-11.8 s | 113 `shift_over_esd`, 7.4-10.3 s | 1.017 / 1.026 |
+| contributor 6, 55° | 15 `shift_over_esd`, 6.3-7.8 s | 20 `shift_over_esd`, 7.6-9.6 s | 30 `shift_over_esd`, 8.7-11.3 s | 1.004 / 1.003 |
+
+The regroup counts are the same in both forms (574, 768, 8, 220, 257, 347). Base's 179.1 s on
+contributor 2 ran beside a load spike; the other base run and the last entry's two read 85.1-96.9 s.
+On contributor 2 the two solves are the last entry's REPEAT=2 path to the evaluation (157, then 35,
+then 122): the final solve at 1e-9 crawls the cone's slow tail for 122 evaluations to buy under
+0.1 % of Rwp.
+
+A probe, for R10 only: the regroup solve at 1e-6 taken as the stage's answer, with no final solve
+(one run each). Contributor 2: 192 evaluations, `ftol_runs`, 114.7 s, 0.920 of base's Rwp. The
+other five land at the one-solve form's Rwp ratios (1.002, 1.000, 0.995, 1.017, 1.004) at 24-416
+evaluations. It meets every count of the bar. It is not built, because it leaves the last stage's
+answer at 1e-6. WP-2045 (ruled 2026-10-24) has the last declared stage converge.
+
+Stand-in against its truth (public, 10 seeds and strain shapes, re-run here on the same configs):
+the strain widths' rms error fell against the regroup off in 9 of 10 for both forms (mean 6.8 %
+against 9.5 %), and the two-solve form's was at or below the one-solve form's in 9 of 10. GoF fell
+in 10 of 10 for both. The cell stayed within 1.6 esd of the truth. Two solves cost 4-6 more
+evaluations than one. The exception is the 60° range, 8.5-8.7 % against 8.3 % off. The last
+entry's "8 of 10" was on an earlier build; the configs are the same. The stand-in tests pass (4).
+
+Gates not run: the fast selection, the slow rows, `tests.reader_output`, CI lint and Vale. The
+docs and audit tests the change touches pass (259). The shift's instruction was to open no PR on a
+miss.
+
+**Question for the maintainer (R10, restated).**
+
+*The decision.* What a Pawley fit's last stage does when its solve changed which reflections
+overlap. It comes to you because it reads R7 (a ruling about windows) as covering the overlap
+groups, because it changes what every Pawley fit does, and because the measured way to make it
+cheap departs from WP-2045's converged last stage.
+
+*Why it matters.* As the last entry: the overlap restraint's groups are built where a stage
+starts, and a Stephens stage that reshapes the widths ends under groups for peaks it no longer
+draws. On contributor 2 that leaves the fit 9 % above the Rwp it reaches on matching groups, and
+above TOPAS from rietx's endpoint. Every form below reaches 0.92 there. They differ in cost, and on
+the other 30° fit by under 1 % of Rwp. Importance: moderate.
+
+*Aim.* Accuracy for Pawley users first, then speed on large cells.
+
+*Options.*
+- A. One solve at 1e-9 (`f5acc0c68`). 557 evaluations against 157 on contributor 2, about 4.5-6×
+  the wall, status `max_iter`.
+- A2. Two solves (the head). 314 evaluations, about 2.2-2.4× the wall, converged. Misses the
+  shift's 1.5× bar, and the other 30° fit lands 1.026× base against A's 1.017×.
+- A3. One solve at 1e-6 as the answer (probed, not built). 192 evaluations, about 1.3× the wall,
+  every Rwp ratio equal to A's. The stage's answer stops at 1e-6 with no shift test, which WP-2045
+  ruled out for a last declared stage. The difference it leaves is the cone's crawl, under 0.1 %
+  of Rwp on contributor 2.
+- B. Any of these after the cone's slow tail is fixed (Next 1). A then costs what A3 costs.
+- C. Report only, warn, leave the refit to the caller.
+- D. Nothing.
+
+*Practice.* As the last entry: no program surveyed freezes a width-based grouping per stage.
+TOPAS stops each refinement on its own convergence test; whether that is tighter than 1e-6 on a
+fit like this is not measured here.
+
+*Recommendation.* B, lean, as before. The crux is the cone's crawl, which every form inherits on
+its final solve. A3 is the cheap form that meets the bar, but it buys speed by reading WP-2045
+narrowly, which is yours to decide.
+
+**Gotchas.**
+- The two-solve form's final solve rebuilds the groups again. On the other 30° fit that moved
+  Rwp the wrong way (1.017 → 1.026), so a second regroup is not free of effect.
+- A Bash command holding a multi-line python heredoc was refused in this worktree as unverifiable.
+  Write the script to the scratch directory and run it by path.
+
+**Next.**
+0. R10. On A: revert `a70731dc6`, `9b259a799` and `00807c3a0`. On A2: run the gates, `/wp-handover`.
+   On A3: build it on this branch (the probe is a three-line change in `_run_stage`), then the gates.
+   On C or D: revert the re-solve and keep the record.
+1. The cone's slow tail, unchanged from the last entry's Next 1: its reproducer is contributor 2's
+   final solve.
+2. As before: the joint re-solve, jax, and R6's record field.
+
+### 2026-12-01 — the Stephens stage stopped under stale Pawley overlap groups; a re-solve on the answer's groups is built and waits on R10 (early-stop runner; branch `wp2317-stephens-early-stop`, no PR)
+
+The user's second 41° fit stopped short because of how rietx restrains overlapped Pawley
+intensities. It was not the stop rule or the solver's state. The restraint groups reflections
+whose peaks overlap, and it builds the groups from the peak widths where a stage starts. The
+Stephens stage then reshapes the widths, so it ended under groups for peaks it no longer drew.
+The branch makes a final Pawley stage check whether its solve moved any intensity into another
+group, and if so solve once more on groups built at its answer. It waits on the maintainer (R10)
+because its evidence is mixed and it changes what every Pawley fit does. On the user's fit that reaches 0.92 of
+the old Rwp, below where TOPAS ended from rietx's endpoint (0.938). It costs that fit 557
+evaluations against 157, because the second solve crawls the cone's slow tail to the stage's
+cap, and the fit's status then reads `max_iter`.
+
+**Done.**
+- Measured the mechanism on contributor 2 with an instrumented driver (the
+  runner's scratch). The data block of the residual read the same to 0.3 % when the stage was
+  recompiled at its answer, so the windows were not stale. The overlap restraint rebuilt there
+  read 14× the one the stage solved under. A second solve on groups rebuilt at the answer
+  reached 0.920 of the stage's Rwp in 35 evaluations. The same second solve with the stage's
+  start groups kept reached 0.999. So the gain is the grouping alone. Between the stage's start
+  and its answer 108 intensities joined a group and 44 left one (contributor 1: 79 and 9).
+- Ruled out: the Moré scale memory (a fresh scale each iteration crawls the same way), and
+  the solver's state (a reset at the stop gained 4e-5 of S on its first Gauss-Newton step).
+- `Refinement._run_stage` re-solves a Pawley stage whose answer is final once, on R7's path,
+  when `_pawley_relayout` counts any column that changed group or crossed the data's edge.
+  Both readings go through `forward.pawley_layout_at`, which reads the peaks the model draws
+  and shares `_pawley_columns` with the compile. `StageResult.pawley_regrouped` records the
+  count; `None` where nothing re-solved. A stage a later stage refits is not asked, since the
+  next compile regroups it. A declared `window_slack_deg` does not exempt a stage.
+- Audit row `StageResult.pawley_regrouped`, tier 3, ambiguity 1, its grounds marked as
+  proposed and pending R10. Help entry, a sentence in the refinement reference, the skill API index.
+- Tests: `test_a_pawley_stage_that_reshapes_its_peaks_is_solved_on_their_grouping` (the
+  public stand-in: Nb₁₈W₁₆O₉₃ with a synthetic k⁴-heavy Stephens strain, against the same fit
+  with the regroup off) and `test_the_drawn_grouping_is_the_compiles_where_it_compiled` (at the
+  compile's values the two readings agree, under both shapes).
+- `/code-review high --fix`: it regenerated the stale GUI help-key fixture. It also asked for
+  the stand-in test to assert an ordering rather than a GoF line 0.008 from each arm, and for a
+  check that the two readings of the groups agree; both landed. Declined: a threshold on the
+  count (a re-solve that finds nothing to move costs about two evaluations, and any count would
+  be chosen by eye), and exempting a declared slack (the slack is about windows).
+
+**Measured** (darwin/arm64, worktree `[dev]` venv, cpython 3.12; walls shared the machine at
+load 3-30, so they are indicative).
+
+The six contributor Stephens fits, each from the same isotropic answer (the regroup off for the
+isotropic fit, so both arms start the Stephens fit alike). Evaluations and end are the last
+stage's.
+
+| fit | before: evaluations, end | after: evaluations, end, regrouped | Rwp after / before |
+|---|---|---|---|
+| contributor 1, 41° | 117, `slow_descent` | 149, `ftol_runs`, 574 | 1.002 |
+| contributor 2, 41° | 157, `slow_descent` | 557, `max_nfev`, 768 | 0.918 |
+| contributor 3, 30° | 400, `max_nfev` | 411, `shift_over_esd`, 8 | 1.000 |
+| a 30° fit | 35, `shift_over_esd` | 142, `slow_descent`, 220 | 0.995 |
+| the other 30° fit | 70, `shift_over_esd` | 101, `shift_over_esd`, 257 | 1.018 |
+| contributor 6, 55° | 15, `shift_over_esd` | 20, `shift_over_esd`, 347 | 1.004 |
+
+Contributor 2's Stephens fit took 436.8 s against 87.6-96.9 s before. The isotropic fits
+regroup too (37-485 intensities, 2-20 more evaluations), so run whole, each protocol starts its
+Stephens fit elsewhere and lands within 0.995-1.021 of the old Rwp. On contributor 2 two refined
+values moved by more than 1 esd (up to 3.2), the rest by less.
+
+On the stand-in, against its truth, over 10 seeds and strain shapes: the strain widths' rms
+error fell in 8 of 10 (mean 7.2 % against 9.5 %), GoF fell in all 10, and the cell stayed
+within 1.7 esd of the truth either way. Each re-solve cost about two evaluations.
+
+Suite (the same machine, worktree venv): the fast selection at `e90e2a110` (the fix before the
+review's changes) gave 3 failed, 16 127 passed, 468 skipped, 30 xfailed in 670 s. The three
+failures were the help, manual and skill partitions of the new field, fixed since. The final
+tree's fast selection did not run here; the changes after it are tests and text. Slow selections on the fix:
+`test_acceptance_stephens.py` with `test_acceptance_fap.py` 10 passed; the slow Pawley rows of
+twelve files 3 passed; `test_acceptance_indexing.py` 45 passed (13 min 27 s). No golden or
+acceptance number moved. The indexing validation's last stage can now re-solve, and its
+acceptance passes.
+
+**Generality.** The judge read both items as weak. On the row: the grounds misstated practice
+(RIETAN-FP's hybrid step groups by `RWID` × FWHM; corrected), the real-data evidence leans on Rwp,
+it stretches R7's text (windows) to all frozen state, and it has no guard where R7 needed one. Its
+strongest support is the stand-in against its truth. On the unexempted `window_slack_deg`: the
+indexing validation's last stage can now re-solve, and its cost on the `quick` budget and its effect
+on grades were not measured before and after. Author's answer: the indexing acceptance passes on
+the branch (45), but no before-and-after timing was taken; the R7 stretch is why this goes to the
+maintainer. A fresh reader judged the new field worth carrying, and its help text now says what it
+counts.
+
+**Question for the maintainer (R10).**
+
+*The decision.* Whether a Pawley fit's last stage solves once more when its solve changed which
+reflections overlap. It comes to you because it reads R7 (a ruling about windows) as covering the
+overlap groups, and because it changes what every Pawley fit does.
+
+*Why it matters.* A Pawley fit refines one intensity per reflection. Where two peaks sit within
+half a width of each other the data cannot split their intensity, so rietx pulls each such group
+toward an equal split. It builds the groups once per stage, from the peaks where the stage starts.
+A stage that changes the widths a lot, such as a Stephens strain stage, ends with groups that no
+longer match its own peaks. On the user's second 41° fit that left the Stephens stage stuck 9 %
+above the Rwp it reaches on matching groups, and above where TOPAS ended. On the other five fits
+the answer moves by under 2 % in Rwp either way. Importance: moderate.
+
+*Aim.* Accuracy for Pawley users first, then speed on large cells (this track's subject).
+
+*Options.*
+- A. Land the re-solve as built. Every final Pawley stage whose groups changed solves once more.
+  The user's fit lands at 0.92 of its old Rwp, below TOPAS from rietx's endpoint (0.938). It costs
+  557 evaluations against 157 there, about 4.5× the wall, and the fit reports `max_iter`, because
+  the second solve crawls the cone's slow tail to its cap. Other fits cost 1.0-4.1× evaluations in
+  the stage. On the synthetic stand-in the strain error against the truth fell in 8 of 10 runs.
+  Undoable by reverting one branch.
+- B. Land A after the cone's slow tail is fixed (Next 1 below). The same answers. The cost on the
+  user's fit falls to the first 35 evaluations of the re-solve, which reach 0.920; the remaining
+  520 buy 0.2 %. It waits on a fix not yet designed.
+- C. Report only. Count the changed groups on the stage record and warn, and leave the refit to
+  the caller. No default changes and no time spent; the user's fit stays stuck unless someone acts.
+- D. Do nothing. The user's fit stays 9 % above its matching-groups Rwp.
+Dropped: a threshold on how many intensities must change group (any number would be chosen by
+eye; a re-solve that finds nothing costs about two evaluations).
+
+*Practice.* GSAS-II ties only reflections whose d agree within 1e-4, which no width change
+moves. RIETAN-FP's hybrid step sets intensities equal within `RWID` × FWHM; whether it regroups
+as the widths move is not checked. TOPAS has no automatic rule. FullProf groups only in its
+output (`docs/practice.md` § Structure-free fitting). No program surveyed freezes a width-based
+grouping per stage, so none has this defect to fix.
+
+*Recommendation.* B, a lean. The crux is cost: the re-solve's own value arrives in its first 35
+evaluations, and the rest of its time is the cone's crawl, which is a separate defect already on
+this WP. A trades the user's speed for 0.2 % of Rwp until that lands. A wins if you weigh the
+user's fit reaching below TOPAS now above its time. Evidence that would flip it: TOPAS's refined
+cell and strain on the user's fit, set beside both rietx answers.
+
+**Gotchas.**
+- The re-solve's long tail on contributor 2 is the cone's crawl, item 2 of the last entry's
+  Next. The shift test cannot end it there: past `BVLS_MAX_COLUMNS` it reads the joint bound
+  √(ΔᵀAΔ/χ²_red) over 1 762 columns, which a crawl never brings under 0.1.
+- The path matters on these fits. Recompiling contributor 2 twice (an intermediate solve,
+  then the final one) reached the same Rwp to 0.2 % in 109 s, where one re-solve ran 437 s.
+- `rietx.refine` is shadowed by the function `rx.refine`; patch the module through
+  `importlib.import_module("rietx.refine")`.
+
+**Next.**
+0. R10 from the maintainer. On A, open the PR from the branch (CI lint and Vale not yet run, the
+   final tree's fast selection not yet run). On C or D, revert the re-solve and keep the
+   mechanism's record here.
+1. Contributor 2's cost: the cone's slow tail in the re-solve (Next 2 of the last entry). Its
+   reproducer is now this fit: the re-solve reaches 0.920 in 35 evaluations and spends 520 more
+   for 0.2 %. The shift test's joint bound on a large Pawley block is the first thing to read.
+2. As before: the joint re-solve, jax, and R6's record field.
 
 ### 2026-11-30 (3rd session) — a form that cannot leave the cone buys no speed on the user's fits, and the cone is not what holds the user's fit above TOPAS (SOS runner; PR #1922)
 
