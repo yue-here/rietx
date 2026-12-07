@@ -230,6 +230,24 @@ def default_project_dir() -> Path:
     return Path.home() / PROJECTS_DIR_NAME
 
 
+def scan_facts(scan: Any) -> dict:
+    """One :class:`~rietx.io.formats.base.ScanInfo` as the scan picker reads it."""
+    return {"index": scan.index, "label": scan.label, "n_points": scan.n_points,
+            "two_theta_range": list(scan.two_theta_range),
+            "temperature_k": scan.temperature_k}
+
+
+def _suggested_project(upload: Upload, suggest_in: Path | None) -> str:
+    # a project is a directory on *this* machine and the browser cannot pick
+    # one, so the server suggests where.  NOT the working directory, which
+    # is only "somewhere the user has pointed at" for a person who typed
+    # ``rietx gui`` there on purpose: run from a checkout it is the
+    # repository root, and every project the wizard makes lands untracked
+    # in someone's source tree (WP-1204).
+    return str((Path(suggest_in) if suggest_in is not None else default_project_dir())
+               / f"{Path(upload.filename).stem}{PROJECT_SUFFIX}")
+
+
 def preview_pattern(upload: Upload, *, reader_options: dict[str, Any] | None = None,
                     suggest_in: Path | None = None) -> dict:
     """Read a staged pattern and describe it — reader included.
@@ -246,6 +264,13 @@ def preview_pattern(upload: Upload, *, reader_options: dict[str, Any] | None = N
     esd column or fall back to Poisson √max(y,1), which is invisible once the
     file is read.
 
+    **A file of several scans with none named is not read** (WP-2006, § Rulings
+    23).  The reader refuses it, and the preview says so instead of failing:
+    ``scan_required`` is true, ``scans`` lists what there is to choose between,
+    and the fields of a read (``n_points``, ``curve`` and the rest) are absent,
+    because nothing was read.  The wizard offers the scans with none chosen and
+    re-reads with the one the person picks.
+
     ``reader_options`` are :data:`~rietx.io.readers.READER_OPTIONS` keys, and
     the preview echoes back the **effective** ones rather than the requested
     ones — a form carries a ``block`` across a change of file, and what the
@@ -253,6 +278,7 @@ def preview_pattern(upload: Upload, *, reader_options: dict[str, Any] | None = N
     """
     import numpy as np
 
+    from ..io.formats.base import ScanNotChosen
     from ..io.readers import identify_format, read_pattern, reader_options_for
     from ..schemas.pattern import require_two_theta
     from ..viz.compare import decimation_index
@@ -266,8 +292,20 @@ def preview_pattern(upload: Upload, *, reader_options: dict[str, Any] | None = N
         options = reader_options_for(fmt, reader_options or {}, diagnostics=notes)
     except ValueError as exc:
         raise UploadRefused(str(exc), where=["reader_options"]) from None
+    facts = {"name": fmt.name, "title": fmt.title, "sniff": fmt.sniff,
+             "sigma": fmt.sigma, "options": list(fmt.options)}
     try:
         data = read_pattern(upload.path, diagnostics=notes, **options)
+    except ScanNotChosen as exc:
+        return {
+            **upload.as_dict(),
+            "format": facts,
+            "reader_options": {k: str(v) for k, v in options.items()},
+            "diagnostics": [d.model_dump() for d in notes],
+            "scan_required": True,
+            "scans": [scan_facts(s) for s in exc.scans],
+            "suggested_project": _suggested_project(upload, suggest_in),
+        }
     except READER_FAILURES as exc:
         raise UploadRefused(
             f"{upload.filename} looks like {fmt.title} but could not be read: "
@@ -287,9 +325,9 @@ def preview_pattern(upload: Upload, *, reader_options: dict[str, Any] | None = N
     steps = np.diff(tt)
     return {
         **upload.as_dict(),
-        "format": {"name": fmt.name, "title": fmt.title, "sniff": fmt.sniff,
-                   "sigma": fmt.sigma, "options": list(fmt.options)},
+        "format": facts,
         "reader_options": {k: str(v) for k, v in options.items()},
+        "scan_required": False,
         # what the reader repaired or assumed.  The wizard is where a human
         # should see a repair — a project records no such field, because these
         # are a deterministic function of bytes + reader + options and all three
@@ -305,15 +343,7 @@ def preview_pattern(upload: Upload, *, reader_options: dict[str, Any] | None = N
         "instrument_hint": suggest_instrument(data.metadata),
         "curve": {"two_theta": tt[idx].tolist(), "intensity": y[idx].tolist(),
                   "n_returned": int(len(idx))},
-        # a project is a directory on *this* machine and the browser cannot pick
-        # one, so the server suggests where.  NOT the working directory, which
-        # is only "somewhere the user has pointed at" for a person who typed
-        # ``rietx gui`` there on purpose: run from a checkout it is the
-        # repository root, and every project the wizard makes lands untracked
-        # in someone's source tree (WP-1204).
-        "suggested_project": str(
-            (Path(suggest_in) if suggest_in is not None else default_project_dir())
-            / f"{Path(upload.filename).stem}{PROJECT_SUFFIX}"),
+        "suggested_project": _suggested_project(upload, suggest_in),
     }
 
 

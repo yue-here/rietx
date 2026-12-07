@@ -226,6 +226,14 @@ def members_from(entries: Any, uploads: UploadStore,
         seen = cached.get(_key(token, requested))
         if seen is None:
             preview = preview_pattern(staged, reader_options=requested)
+            if preview["scan_required"]:
+                # a member reads one scan, and this list has no control to
+                # name it, so the file is refused rather than read as scan 0
+                raise SeriesRefused(
+                    f"patterns[{i}]: {staged.filename} holds "
+                    f"{len(preview['scans'])} scans and none was named; a "
+                    "series member reads one, chosen with its 'scan' reader "
+                    "option", f"patterns.{i}.reader_options")
             seen = SeriesMember(
                 token=token, path=staged.path, filename=staged.filename,
                 label=label, x=x, reader=preview["format"]["name"],

@@ -136,9 +136,12 @@ Pruned 2026-11-17 (part 2's session; the handover entry says why each other entr
       place of `PATTERN_MULTISCAN_DEFAULTED`'s scan 0 (ruled by Yue 2026-11-21, § Rulings 23).
       (2026-12-07: `base.require_scan` raises `ScanNotChosen` in the six multi-scan readers;
       the code is retired; `rietx index --scan`; an old project reopens on scan 0.)
-- [ ] The import wizard's scan picker for a file holding several scans (ruled by Yue
+- [x] The import wizard's scan picker for a file holding several scans (ruled by Yue
       2026-11-21, § Rulings 23). It may move to a gui-overhaul WP if the rebuilt page
-      owns the wizard by then.
+      owns the wizard by then. (2026-12-07: the preview of such a file reads nothing and
+      lists the scans; New project's Scan picker starts on "Choose a scan…" and Create
+      waits for it; a series member of several scans is refused. Its look is a question
+      for Yue, `2006-screenshots/README.md`.)
 - [ ] Tests; the fast count moved by exactly the tests added.
 - [x] Skill: `references/diagnostics-projects.md` and the io rows of `diagnostics.md`
       checked against the table; none expected to move. (2026-11-17: no level, message or

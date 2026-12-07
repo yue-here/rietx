@@ -33,6 +33,7 @@ import {
   presetSpec,
   projectPath,
   scanCount,
+  scanRequired,
   sourceTag,
   sparkline,
   structureArgument,
@@ -64,6 +65,15 @@ const PATTERN = {
   upload: "p1", filename: "lab6.xy", n_points: 4200, two_theta_range: [10, 90],
   step: 0.02, has_sigma: true, suggested_project: "/data/lab6.rex",
   format: { name: "xy", title: "Two/three-column ASCII (.xy / .xye)" },
+};
+
+/** A two-scan file staged with no scan named: listed, not read (WP-2006). */
+const UNCHOSEN = {
+  upload: "p2", filename: "two.ras", suggested_project: "/data/two.rex",
+  format: { name: "ras", title: "Rigaku RAS" }, reader_options: {},
+  scan_required: true,
+  scans: [{ index: 0, label: "Low angle scan", n_points: 3, two_theta_range: [10, 11] },
+          { index: 1, label: "High angle scan", n_points: 3, two_theta_range: [20, 21] }],
 };
 
 const CIF = {
@@ -447,5 +457,20 @@ describe("scanCount", () => {
     expect(scanCount({ metadata: { scan_count: "3" } })).toBe(3);
     expect(scanCount({ metadata: {} })).toBe(1);
     expect(scanCount(null)).toBe(1);
+  });
+
+  it("counts the listed scans of a file not yet read", () => {
+    expect(scanCount(UNCHOSEN)).toBe(2);
+  });
+});
+
+describe("a file of several scans", () => {
+  it("is a choice still to make, and blocks the project until it is made", () => {
+    expect(scanRequired(UNCHOSEN)).toBe(true);
+    expect(scanRequired(PATTERN)).toBe(false);
+    const state = absorbPattern(emptyWizard(), UNCHOSEN);
+    expect(blocked(state)).toBe("Choose which scan to read.");
+    expect(patternSummary(UNCHOSEN)).toBe("");
+    expect(blocked(absorbPattern(state, PATTERN, false))).toBe("");
   });
 });

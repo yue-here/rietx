@@ -365,6 +365,12 @@
       reading = file.name;
       try {
         const preview = await api.uploadFile("pattern", file);
+        if (preview.scan_required) {
+          // the reader read nothing (WP-2006), and this list has no scan control
+          failure = `${file.name} holds ${preview.scans.length} scans, and a `
+            + "series member reads one. A scan cannot be chosen here yet.";
+          break;
+        }
         added.push({
           upload: preview.upload, filename: preview.filename,
           label: preview.filename.replace(/\.[^.]+$/, ""), x: null,

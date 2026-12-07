@@ -43,6 +43,7 @@
     presetHelp,
     projectPath,
     scanCount,
+    scanRequired,
     seedPreset,
     sourceTag,
     sparkline,
@@ -113,12 +114,26 @@
   }
 
   function takePattern(preview: any, fresh: boolean) {
-    wiz = absorbPattern(wiz, preview, fresh);
+    // the first read after a scan is chosen is the file's first read, so its
+    // header may seed the instrument as a fresh file's does
+    const firstRead = fresh || scanRequired(wiz.pattern);
+    wiz = absorbPattern(wiz, preview, firstRead);
     if (fresh) {
+      if (scanRequired(preview)) {
+        // several scans and none named: the reader read nothing, and the
+        // listing it refused with is the picker's (WP-2006)
+        scanChoices = preview.scans;
+        say(`list_scans("${preview.filename}")  # ${preview.scans.length} scans; `
+          + "choose one to read");
+        return;
+      }
       scanChoices = [];
       if (scanCount(preview) > 1) loadScans();
-      say(`read_pattern("${preview.filename}")  # ${preview.format.name}, `
-        + `${preview.n_points} points`);
+    }
+    if (firstRead) {
+      const scan = preview.reader_options?.scan;
+      say(`read_pattern("${preview.filename}"${scan === undefined ? "" : `, scan=${scan}`})`
+        + `  # ${preview.format.name}, ${preview.n_points} points`);
     }
   }
 
@@ -266,16 +281,21 @@
               <span>{staging === "pattern" ? "Reading…" : "Replace…"}</span>
             </label>
           </div>
-          <p class="muted summary">{patternSummary(wiz.pattern)}</p>
-          <svg class="spark" viewBox="0 0 260 34" preserveAspectRatio="none"
-            role="img" aria-label="the pattern, intensity on a square-root axis">
-            <path d={sparkline(wiz.pattern.curve)} />
-          </svg>
+          {#if !scanRequired(wiz.pattern)}
+            <p class="muted summary">{patternSummary(wiz.pattern)}</p>
+            <svg class="spark" viewBox="0 0 260 34" preserveAspectRatio="none"
+              role="img" aria-label="the pattern, intensity on a square-root axis">
+              <path d={sparkline(wiz.pattern.curve)} />
+            </svg>
+          {/if}
           {#if scanCount(wiz.pattern) > 1}
             <label class="inline">
               <span class="muted">Scan</span>
-              <select class="mono" value={wiz.readerOptions.scan ?? "0"}
+              <select class="mono" value={wiz.readerOptions.scan ?? ""}
                 onchange={(e) => rereadPattern("scan", (e.currentTarget as HTMLSelectElement).value)}>
+                {#if scanRequired(wiz.pattern)}
+                  <option value="" disabled>Choose a scan…</option>
+                {/if}
                 {#each Array.from({ length: scanCount(wiz.pattern) }, (_, i) => i) as i (i)}
                   <option value={String(i)}>{scanChoices[i]?.label ?? `scan ${i}`}</option>
                 {/each}

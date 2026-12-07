@@ -194,11 +194,23 @@ export function applyInstrumentHint(state: WizardState, hint: any): WizardState 
  *
  * From the preview's own metadata, which the single read already carried, so
  * asking costs nothing. What each scan *is* costs a second walk and is fetched
- * separately, only when someone opens the picker.
+ * separately, only when someone opens the picker. A file whose scan is still
+ * to be chosen was not read, and its preview lists the scans instead.
  */
 export function scanCount(pattern: any): number {
+  if (scanRequired(pattern)) return pattern.scans.length;
   const n = Number(pattern?.metadata?.scan_count);
   return Number.isFinite(n) && n > 0 ? n : 1;
+}
+
+/** Whether the staged file holds several scans and none has been chosen.
+ *
+ * The reader refuses such a read (WP-2006, ruled 2026-11-21), so the preview
+ * carries the scans and no pattern: the person picks one, and nothing is
+ * read or created until they do.
+ */
+export function scanRequired(pattern: any): boolean {
+  return pattern?.scan_required === true && Array.isArray(pattern?.scans);
 }
 
 /** The preset arguments, empty fields dropped and numbers made numbers.
@@ -359,6 +371,7 @@ export function createBody(state: WizardState): Record<string, unknown> {
 /** Why this cannot be created yet, or "": one sentence, naming the row. */
 export function blocked(state: WizardState): string {
   if (!state.pattern) return "Choose a pattern file.";
+  if (scanRequired(state.pattern)) return "Choose which scan to read.";
   if (state.cellDraft) return "Add the typed cell, or cancel it.";
   if (!state.instrument) {
     for (const field of PRESET_FIELDS[state.preset] ?? []) {
@@ -414,7 +427,7 @@ export function sourceTag(state: WizardState): string {
 
 /** A staged pattern in rietx's words: reader, points, range and step, esds. */
 export function patternSummary(preview: any): string {
-  if (!preview) return "";
+  if (!preview || scanRequired(preview)) return "";
   const [lo, hi] = (preview.two_theta_range ?? [0, 0]).map(Number);
   const step = preview.step ? `, step ${Number(Number(preview.step).toPrecision(4))}°` : "";
   return `${preview.format.title} · ${preview.n_points} points · `
