@@ -96,7 +96,9 @@ a WP sharpens its row here, because a bar set before reading a WP is a bar set t
   phases, `parametric_06.inp` in the local data root) runs under the input's own
   protocol: each cell edge an Einstein equation, each angle its equation, one B per
   pattern tied across every atom, and the W coordinates and strains shared as the input
-  shares them. WP-1325's run held the coordinates and B and left strains per pattern, so
+  shares them. The B is spelled as the tie, the input's own protocol; WP-2101's formula
+  is the same model only where every site starts at one B (settled by Claude on #1649,
+  2026-12-01, under root CLAUDE.md § Conventions). WP-1325's run held the coordinates and B and left strains per pattern, so
   this row is the first mirrored run. The exact gate: with θ held at 125.37 K, the
   equations written as text reproduce the `design` fit on the same protocol to 0.01 esd.
   With θ free, the run reports a profile of θ and whether it reaches a bound. On the

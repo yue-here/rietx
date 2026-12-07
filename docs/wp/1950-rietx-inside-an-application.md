@@ -76,6 +76,14 @@ records under the working directory's `.rietx/runs`, as WP-1403 chose.
 #893 brought no evidence WP-1403 had not weighed, and the three switches
 cover an embedder. This WP adds a process-wide root and changes no default.
 
+**Ruled 2026-12-05 (Yue), on PR #1644's three public names**, verbatim: "post
+any drafts, accept any clear calls". The shift lead brought the names to him as
+a clear call, because a public API name with no standard term is his to rule.
+The environment variable `RIETX_RUNS_DIR`, `rietx.runs.set_root` and
+`rietx.runs.configured_root` stay as the PR wrote them. They mirror
+`runs.set_enabled`, `RIETX_TELEMETRY` and `RIETX_STATE_DIR`, and they follow
+the `<APP>_<THING>_DIR` pattern of `PIP_CACHE_DIR` and `JUPYTER_RUNTIME_DIR`.
+
 **Prior art.** PyInstaller's documented way for a library to ship its own
 hook is the `pyinstaller40` entry point: `hook-dirs =
 "rietx.__pyinstaller:get_hook_dirs"`, returning absolute paths. A hook uses

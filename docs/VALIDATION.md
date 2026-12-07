@@ -613,7 +613,7 @@ A user-written term per reflection (peak equations).
 
 Distortion-mode amplitudes in a stated child.
 
-**Verified by:** unit tests `tests/test_distortion_modes.py::test_lamno3_reproduces_table_13`
+**Verified by:** unit tests `tests/test_distortion_modes.py::test_lamno3_reproduces_table_13`, `tests/test_distortion_complex_irrep.py::test_knicl3_reproduces_the_printed_amplimodes_decomposition`
 
 **State:** not yet validated.
 
