@@ -1,6 +1,6 @@
 # WP-2243 — the series workflow at `/next`: patterns, first fit, run, results, with Trends and Map
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-07 — claimed by @ghostshift (runner MacBook-Air-c4aacd): task 10 on WP-2300's declaration
+Milestone: gui-overhaul · Status: 🔄 2026-12-07 — task 10 built (Refined in each pattern, every group ticked); task 11 open on Q7; two affordances for Yue's look (PR #2064)
 Depends on: 2240 soft (the workflow frame R6 builds on); 2300 soft (what each pattern refines)
 Priority: P2 2026-11-23 — a feature the open milestone was opened for: R7, the rebuild's last piece before the swap
 
@@ -507,6 +507,63 @@ The piece closes when every task is ticked and the maintainer has looked at its 
 the prototype's (WP-2214 § How the maintainer reviews).
 
 ## Handover log
+
+### 2026-12-07 — task 10 built: Refined in each pattern, every group ticked (PR #2064)
+
+A person can now choose, on the Patterns step, which groups each pattern of a series
+refines: each phase's scale and cell, the background, the zero shift and the profile. An
+unticked group is held on every pattern at the value the series starts from, through the
+library's `rx.Declaration(held=...)`. Every group starts ticked, so a default GUI series
+runs exactly as the library's does. The first build left the zero shift and the profile
+unticked, as round 12 drew them, and the generality judge found that contradicted Yue's
+later ruling of 2026-11-16 (§ Rulings, task 10). Task 11 stays open on Q7 alone.
+
+*Done.* `series.py`: `DEFAULTS["held"]`, `REFINED_GROUPS`, `refined_groups`, the held
+check in `check_settings` (in `Declaration`'s own words). `session.py`: the setup serves
+`refined` and `held_unmatched`; `PUT /api/series` takes `held`; the run passes
+`declare=Declaration(held=...)`, or nothing when nothing is held (`_series_held`).
+`Series.svelte`: the table under Walk, a row click ticking as the box does, and the
+Console's call naming the declaration. The Series ? box's Patterns item says what an
+untick does. Screens `gui-10-refined-*` (README section "Task 10"). § Inherited pruned
+(three of four items done or merged). The #1786 note in § Context amended.
+
+*Measured.* GATES
+
+*Code review* (`/code-review high --fix`, five findings, four taken). A second tick
+while the first PUT was on the wire lost the first; a refused PUT left the box showing
+the asked state; a wider held glob read as ticked; pydantic's wrapper reached the
+person. The fifth, the Console showing a glob the run drops, was declined by the review
+and then fixed on the generality judge's same finding (`held_unmatched`).
+
+*Generality* (judge's sections, unedited in substance, summarised by verdict).
+`DEFAULTS["held"] = [zero shift, profile]`: **fails**. A later maintainer ruling
+(2026-11-16, "keep today's default", `docs/milestones/series.md` § Ruled after the open)
+keeps the series default at refine-all and makes a held instrument opt-in; call 28 was
+"settled by Claude, reversible" and still open at round 12's close; the `fit:declare`
+audit row (tier `caller`) says no default path passes a declaration. Author's answer:
+taken, the default is now `[]` and the run passes no declaration (`713dd188d`).
+`REFINED_GROUPS`/`refined_groups`: **holds** (tier 1, a lookup; a hidden group is never
+freed on any rung). Dropping an unmatched held glob: **weak**, silent where Rule 4 asks
+for a word, and the Console's call disagreed with the run. Author's answer: taken, the
+setup names it (`held_unmatched`) and the Console's call leaves it out.
+
+*Blind check* (`decision-check`, six calls, without the author's picks). It agreed on
+four, settled: every group ticked (the 2026-11-16 ruling); a parameter in no group refines
+as the plan frees it (series rule 1); an unmatched glob dropped and named; editing
+`gui/series.py` outside #1786's hunks, with the Context sentence amended. Two it routes
+to Yue's whole-screen review, as affordances: rows the plan never frees are hidden
+rather than drawn disabled (Q4's sibling ruling chose disabled for a fixed button); the
+heading's prototype tooltip moved, corrected, into the ? box, since `help.test.ts` holds
+authored titles to a shrinking budget and its words ("the rest keep the first fit's
+values") are false under series rule 1.
+
+*Gotchas.* A held glob names a phase by place and survives a model edit (task 10's
+known-and-not-generalised note). `npm --prefix gui exec vitest` run from the repository
+root leaves a `node_modules/` cache there; run vitest from `gui/`.
+
+*Next:* Yue's look at `gui-10-refined-*` with the two review items above; then Q7 (task
+11), the piece's last open question; then the whole-piece review beside the prototype
+(§ Acceptance).
 
 ### 2026-12-04 (4th session) — round 3 built: Lines' gap shrinks, the switch on the strip's axis (PR #2002)
 
