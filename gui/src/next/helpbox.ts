@@ -166,7 +166,7 @@ export const WORKFLOW_HELP: Partial<Record<WorkflowId, HelpBoxEntry>> = {
     title: "Series",
     lead: "Refine many patterns in turn, each starting from its neighbour's result: a temperature ramp, an in-situ run.",
     items: [
-      "Patterns: the files in series order and how to walk them. Type each pattern's value of the series axis; Sort by puts them in that order.",
+      "Patterns: the files in series order and how to walk them. Type each pattern's value of the series axis; Sort by puts them in that order. Untick a group under Refined in each pattern to hold it on every pattern at the value the series starts from; the rest refine as the plan frees them.",
       "Run: each fit as it lands. Stop keeps the patterns already fitted.",
     ],
     anchor: "series",

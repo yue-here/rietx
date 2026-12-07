@@ -35,8 +35,11 @@ already follows. What the server lacks is named in the task that needs it.
 
 WP-1317 belongs to another contributor. Its follow-up PR #1786 is open and edits
 `src/rietx/gui/series.py`, `gui/src/panels/Series.svelte` and the trace's drawing in
-`src/rietx/viz/static/rxplot.mjs`. R7 reads what is on `main` and edits none of the three
-until #1786 has merged. Today's Series tab stays as it is until the swap deletes it.
+`src/rietx/viz/static/rxplot.mjs`. R7 reads what is on `main` and edits none of #1786's
+hunks until it has merged. *Amended 2026-12-07:* tasks 7 and 10 add lines to
+`gui/series.py` (the map route; the held setting and its groups), none touching #1786's
+import line, its comment in the trace vocabulary or `trace()`, so a merge either way is
+clean. Today's Series tab stays as it is until the swap deletes it.
 
 ### The rulings R7 rests on, restated
 
@@ -449,7 +452,11 @@ a long series, the switch's home) are ruled and settled (§ Rulings).
   `settings.held` on `PUT /api/series`, checked by `Declaration`'s own validator, and the
   run passes them as `declare=Declaration(held=...)`. A parameter in no group (atoms,
   displacement parameters, the specimen's broadening) is refined on each pattern as the
-  plan frees it, the series call's default. Pictures: `2243-screenshots/gui-10-refined-*`.
+  plan frees it, the series call's default. The Series ? box's Patterns item says what an
+  untick does; the heading carries no tooltip. Pictures: `2243-screenshots/gui-10-refined-*`.
+  Known and not generalised: the held globs name phases by place, and survive a model
+  edit, so deleting phase 0 while phase 1's cell is unticked leaves the old phase 1, now
+  phase 0, held. No case has asked for a reset on a change of phases.
 - [ ] 11. Loading and cleaning: a check before the run that the members agree on wavelength,
   range and step; a pattern with no signal found before it is fitted; the project's 2θ range
   and excluded regions quoted for the whole series, with a link to where they are edited
@@ -485,7 +492,7 @@ a long series, the switch's home) are ruled and settled (§ Rulings).
   the Map's draw effect (`SeriesMap.svelte`), so each move repaints the raster and rescans
   the colour scale. Median over 30 moves: 48 patterns × 4 200 points, 8.5 ms (14.2 ms at
   2× pixels), inside one 60 Hz frame; 200 patterns, 26-40 ms, about two frames a move.
-- [ ] Skill: none. The skill drives the Python API, and this piece changes only the GUI.
+- [x] Skill: none. The skill drives the Python API, and this piece changes only the GUI.
 
 ## Acceptance
 
