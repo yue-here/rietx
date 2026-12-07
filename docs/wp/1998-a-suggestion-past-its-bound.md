@@ -173,3 +173,11 @@ template line):
   an `Also in 0.61 (WP-1998)` note and the pin's comment in
   `tests/test_magnetic.py` lists it; the number stays 0.61. No code changed.
 
+- **2026-12-07** — Review round 2 (Yue, 2026-12-07). The milestone narrative moved
+  from `docs/milestones/v1.13.md` to `v1.14.md`, since 1.13.0 is cut and
+  `pyproject.version` is `1.14.0.dev0`; the 2026-11-06 entry's `v1.12.md`,
+  `docs/releases/1.12.0.md` and schema 0.61 are no longer where the record is.
+  The fragments (`1383.code-to-check.md`, `1383.changed.md`) and the schema note
+  now compare with 1.13.0, which shipped without this change, and the fluorapatite
+  guide's number is the current 106. The schema number stays main's 0.63. No code
+  changed.
