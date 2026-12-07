@@ -150,7 +150,8 @@ def fit_peaks(data: PatternData, instrument: Instrument,
     (``unresolved_split``, ``width_capped``, ``tail_shoulder``) are **not**
     made: the components are the caller's, so a named pair closer than
     Sparrow's limit comes back as two lines, and a named shoulder on a tail
-    keeps its ``axial_tail`` and ``position_at_bound`` and stays usable.
+    keeps its ``axial_tail`` and ``position_at_bound`` without the
+    ``tail_shoulder`` flag (every shoulder stays usable).
     (4) Where the window holds a component the list did not name, its named
     lines are flagged ``unnamed_neighbour``: the unnamed intensity had nowhere
     to go but into them.  The question is asked of the caller's own fit, and
@@ -426,8 +427,9 @@ def _axial_tail(fit: GroupFit, j: int) -> bool:
     **Reported, not refused** — the flag is absent from
     ``PEAK_UNUSABLE_FLAGS``: the side test is evidence, not proof, and a real
     weak line can sit there too (measured, the screen reaches 11 unverified
-    usable components across the six other real lab patterns).  **Refused only
-    together with** ``position_at_bound``, as ``tail_shoulder`` (WP-2120): on
+    usable components across the six other real lab patterns).  **Reported
+    together with** ``position_at_bound``, as ``tail_shoulder`` (WP-2120), and
+    still usable (ruled report-only by the maintainer on 2026-11-16): on
     three lab families every component the fit pushed from detection's seed to
     its bound sat below its mate's reflection (a census finding, not a property
     of the conjunction: a real weak line 0.6-1.0 FWHM below a strong one can
@@ -437,10 +439,11 @@ def _axial_tail(fit: GroupFit, j: int) -> bool:
     fresh refit (``PeakEditor.refit`` without ``n_components``) runs
     :func:`fit_group` again and judges anew: seeded at the fitted positions, 9
     of the 10 development shoulders converge off their bound and come back
-    usable with ``axial_tail`` alone.  Measured on
+    usable with ``axial_tail`` alone.  No action rides on the flag, so the refit
+    changes a report and never the usable set.  Measured on
     SRM 660c it catches exactly the five tails, worth 125 ppm of
-    certified-cell bias, and excluding the flagged components is what took the
-    gate to ``high`` at −2 ppm.
+    certified-cell bias, and excluding the flagged components
+    (``use_for_indexing=False``) is what took the gate to ``high`` at −2 ppm.
     """
     if fit.n < 2:
         return False

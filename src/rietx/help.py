@@ -1621,8 +1621,8 @@ PEAK_FLAG_HELP: dict[str, HelpEntry] = {
             "shoulder on the axial-divergence tail of a much stronger line ends here "
             "too, because the peak shape does not carry all of that tail. That tail is "
             "on the low-2θ side below 90° and the high-2θ side above it. On a list "
-            "detection picked, one also flagged `axial_tail` is treated as such a "
-            "shoulder: it is flagged `tail_shoulder` and is unusable."
+            "detection picked, one also flagged `axial_tail` is flagged "
+            "`tail_shoulder`, and stays usable."
         ),
     ),
     "asymmetry_unmodelled": HelpEntry(
@@ -1664,8 +1664,8 @@ PEAK_FLAG_HELP: dict[str, HelpEntry] = {
             "points to. That side is low 2θ below 90° and high 2θ above it. The screen "
             "looks on one side only, because nothing else in a powder pattern flips "
             "sign at 90°. The line stays usable, since a real line can coincide with a "
-            "tail, unless, on a list detection picked, it also sits on its position "
-            "bound (`tail_shoulder`)."
+            "tail; on a list detection picked, one that also sits on its position "
+            "bound is flagged `tail_shoulder`, and stays usable too."
         ),
         anchor="theory/profiles.html#finger-cox-jephcoat-axial-divergence",
     ),
@@ -1765,10 +1765,10 @@ PEAK_FLAG_HELP: dict[str, HelpEntry] = {
             "1976a) every such component sat below the stronger line's own reflection; "
             "untested on synchrotron or dense low-symmetry patterns. That is a finding "
             "on those patterns, not a property of the two flags: in a synthetic sweep "
-            "the rule also took 16 of 112 real weak lines 0.6-1.0 FWHM below a strong "
-            "one (S/L = 0.03). It stays in the list as part of that line's shape and "
-            "is unusable. Detection judges it on a list it picked; a position you named "
-            "is never flagged."
+            "the rule also flagged 16 of 112 real weak lines 0.6-1.0 FWHM below a strong "
+            "one (S/L = 0.03). The flag reports it and the line stays usable; exclude it "
+            "with `use_for_indexing=False` if you judge it a tail. Detection judges it on "
+            "a list it picked; a position you named is never flagged."
         ),
         anchor="theory/profiles.html#finger-cox-jephcoat-axial-divergence",
     ),
@@ -4439,9 +4439,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         description=(
             "Weak components lie within 3.5 FWHM of a stronger group-mate on the side "
             "axial divergence points. They may be real lines and are reported rather "
-            "than removed, except, on a list detection picked, those the fit also "
-            "pushed to their position bound, which are flagged `tail_shoulder` and "
-            "are unusable."
+            "than removed; on a list detection picked, those the fit also pushed to "
+            "their position bound are flagged `tail_shoulder`, and stay usable."
         ),
         anchor="theory/profiles.html#finger-cox-jephcoat-axial-divergence",
     ),

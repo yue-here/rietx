@@ -1,6 +1,6 @@
 # WP-2120 — a tail shoulder on its position bound is offered as a line
 
-Milestone: unscheduled · Status: 🔄 2026-11-16 — class 1 landed with synthetic arms (#1579); its approval and reach, and class 2's edge bar, wait on the maintainer
+Milestone: unscheduled · Status: 🔄 2026-12-07 — class 1 is a report-only flag (the maintainer's ruling of 2026-11-16, applied in #1579); class 2 stays usable (no edge bar); both rulings recorded, ready for the maintainer to close
 Track: What fires, and what stays silent
 Depends on: —
 Priority: P3 2026-11-06 — false lines reach the engines at full weight, but no case yet moves a cell or costs an indexing row
@@ -47,8 +47,9 @@ diffractometer only (the round robin), so the first task is a second family: the
 real lab patterns in `tests/data/` (SRM 660c, the FAP pattern, the certified corundum).
 A change to `usable()` moves what every engine is driven by, so it runs
 `tests/test_acceptance_indexing.py` and goes to the maintainer as a reader-output change.
-Tier of what landed (2026-11-16): class 1's action (`tail_shoulder` in `PEAK_UNUSABLE_FLAGS`)
-is a new judgement, **tier 3, awaiting the maintainer's dated approval**. It was measured
+Tier of what landed (2026-11-16, updated 2026-12-07): class 1's first version put `tail_shoulder`
+in `PEAK_UNUSABLE_FLAGS`, a new judgement at tier 3; the maintainer ruled report-only the same
+day, so the flag takes no action and no approval is owed. It was measured
 on three unrelated lab families (the round robin, SRM 660c, SRM 1976a), with fluorapatite as
 a fourth that has no case. The reference is the phases' lattice lines, and every family is
 development data. It adds no number: its two flags' constants are the ones already in use,
@@ -184,16 +185,27 @@ What the two arms say (no bar set here):
       usable window-edge re-seeds and whether a neighbouring group already holds their line.
 - [x] Decide, per class, whether it leaves `usable()`, is undriven only
       (`PEAK_UNDRIVEN_FLAGS`), or stays. Record as `Decided YYYY-MM-DD:`.
-      **Decided 2026-11-16 (class 1): it leaves `usable()`.** A new flag, `tail_shoulder`,
-      is raised on the conjunction and is in `PEAK_UNUSABLE_FLAGS`, while neither flag
-      alone moves. The rule is no bar of ours: it combines two existing flags, and the
+      **Ruled 2026-11-16 by the maintainer (class 1, decision 7 of the decisions walk, on
+      PR #1579): "Option 3, REPORT ONLY (keep flag, line stays usable; no audit action row
+      needed beyond the flag)."** The flag `tail_shoulder` is raised on the conjunction and
+      is not in `PEAK_UNUSABLE_FLAGS`, so such a line stays in `usable()` as `axial_tail`'s
+      does. The first version below (it leaves `usable()`) was ours and is overruled.
+      The grounds were this WP's own synthetic arm: where the rule acts it took 16 of 112
+      resolved real lines at a lab-like axial divergence, against 5 of 19 pure-tail shoulders,
+      and no indexing acceptance row changed its answer either way. Our first reading:
+      A new flag, `tail_shoulder`, was raised on the conjunction and was in
+      `PEAK_UNUSABLE_FLAGS`, while neither flag alone moved. The rule is no bar of ours: it combines two existing flags, and the
       acceptance above sets the outcome. Task 1 found every such component on three lab
       families to be its mate's own tail. Undriven-only was weighed and rejected: it keeps
       the shoulder in scoring, so every candidate would be charged for not indexing a
       "line" that is the strong line's tail. That is the case `PEAK_UNUSABLE_FLAGS`
       exists for (`not_separable`'s "a shape, not a line"). It is still a new judgement
       (tier 3) and a reader-output change, so it goes to the maintainer.
-      **Not decided (class 2): it stays usable, and the question goes to the maintainer.**
+      **Class 2: it stays usable, settled by Claude on 2026-11-16 (no edge-distance bar;
+      the maintainer may reverse it).** On the round robin, 6 of the 46 re-seeds above the
+      false-discovery bar sit on a lattice line no other group holds, and the WP sets no bar.
+      The alternative, a cut at 0.25 seed-FWHM from the edge, catches 38 of 46. Our first
+      reading, kept for the record: not decided, the question goes to the maintainer.
       Placing it needs a bar the WP does not set: how near a window's edge a re-seed must
       sit (WP-2055's 0.25 seed FWHM was a census window, not a rule). On the round robin
       that bar would also take six on-lattice lines no other group holds. The second
@@ -220,6 +232,8 @@ WP records why such a component stays usable.
 - WP-2055 (the census and the direction test); issue #1166.
 
 ## Handover log
+
+- **2026-12-07 (review round 1 of PR #1579)** — the maintainer's ruling of 2026-11-16 is applied. `tail_shoulder` is a report: it is out of `PEAK_UNUSABLE_FLAGS`, so `usable()` is `main`'s again and no usable list, indexing answer or acceptance row moves. The census, the second instrument family and the two synthetic arms stay as the record of where the flag fires, and the tests now assert that every flagged line is usable (the helpers are renamed for what they measure). The comments, the `_axial_tail` and `fit_peaks` docstrings, the `PEAK_AXIAL_TAIL` message, four help texts, the peaks reference page, the skill row and the 1.13 contract note say so; the release note moved from `numbers-that-move` to `new`. Rulings recorded above: class 1 (his words, 2026-11-16) and class 2 (settled by Claude: no edge-distance bar, 6 of 46 re-seeds on an otherwise unheld lattice line). *Left:* the peak editor's fresh refit returns 9 of the 10 development shoulders with `axial_tail` alone; under the ruling that changes a report and never the usable set, so no test is added.
 
 - **2026-11-16 (review fix-ups, PR #1579)** — A second review found that the editor's
   *fresh* refit (`PeakEditor.refit(doc, g)` with no `n_components`, which runs `fit_group`

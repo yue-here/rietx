@@ -680,18 +680,22 @@ PEAK_ASSUMED_ESD_DEG = 0.02
 #: ``tail_shoulder`` — the component carries both ``axial_tail`` and
 #: ``position_at_bound`` (WP-2120).  It is a weak shoulder on the axial-tail side
 #: of a much stronger group-mate, and the fit pushed it from detection's seed to
-#: its position bound.  Either flag alone is reported, not
-#: refused (``axial_tail`` for WP-1043's reason, ``position_at_bound`` because
-#: real lines carry it alone at I/σ_I up to 29).  On the development data every
+#: its position bound.  The flag **reports** the conjunction and the line stays
+#: usable, as ``axial_tail`` and ``position_at_bound`` alone do (``axial_tail``
+#: for WP-1043's reason, ``position_at_bound`` because real lines carry it
+#: alone at I/σ_I up to 29): the maintainer ruled report-only on 2026-11-16
+#: (decision 7, "keep flag, line stays usable").  On the development data every
 #: component carrying both was the strong line's own tail (a census finding, not
 #: a property of the conjunction: a real weak line 0.6-1.0 FWHM below a strong
-#: one can carry both), so the conjunction **is** unusable.  Measured on three
+#: one can carry both), which is why it is reported and a caller may exclude
+#: it with ``use_for_indexing=False``.  Measured on three
 #: unrelated lab families (the IUCr round robin, SRM 660c and SRM 1976a; the
 #: fluorapatite pattern has none), 11 of 11 sit 0.62-0.95 FWHM below a mate that
 #: is on the lattice line nearest to them.  Ten have no other lattice line there,
 #: and the eleventh (brucite 71.80°) has one with 0.25 % of its mate's
-#: intensity where the component carries 24 %.  It stays in ``peaks`` for the
-#: reason ``not_separable`` does: it is shape that lets the strong line fit.
+#: intensity where the component carries 24 %.  It stays in ``peaks``, and in
+#: ``usable()``, for the reason ``not_separable`` stays in ``peaks``: it is shape
+#: that lets the strong line fit.
 PeakFlag = Literal[
     "ghost_kbeta",
     "ghost_tungsten",
@@ -747,13 +751,12 @@ PEAK_AXIAL_TAIL_MAX_FWHM = 3.5
 #: shows why ``unresolved_shoulder``'s exemption needed a companion: "their σ
 #: already says so" holds while σ is finite and a consumer can act on it, and
 #: stops holding at ±1 961° (WP-1442).
-#: ``tail_shoulder`` is here and neither of the two flags that define it is
-#: (WP-2120): on the development data the conjunction was always a strong line's
-#: tail, while each flag alone also marks real lines.
+#: ``tail_shoulder`` is **not** here (WP-2120, ruled report-only on 2026-11-16):
+#: neither flag that defines it is, and the conjunction only reports.
 PEAK_UNUSABLE_FLAGS: frozenset[str] = frozenset(
     {"ghost_kbeta", "ghost_tungsten", "excluded", "fit_failed", "not_separable",
      "no_intensity", "position_unmeasured", "duplicate_line",
-     "unresolved_split", "width_capped", "tail_shoulder"})
+     "unresolved_split", "width_capped"})
 
 #: Flags that keep a line in :meth:`PeakList.usable` (scored, reported) and out
 #: of the set a search is **driven** by
