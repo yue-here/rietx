@@ -527,7 +527,7 @@ Console's call naming the declaration. The Series ? box's Patterns item says wha
 untick does. Screens `gui-10-refined-*` (README section "Task 10"). § Inherited pruned
 (three of four items done or merged). The #1786 note in § Context amended.
 
-*Measured.* GATES
+*Measured.* Gates on arm64 macOS, worktree venv `[dev]` plus playwright 1.65.3, Python 3.12.10, node 24.22.1. Fast selection through the suite lock, on this branch merged with `origin/main` at `1064e5a52`: 17500 passed, 485 skipped, 31 xfailed (726 s). The three added server tests cost 1.17 s together (local junit). The Series ? box's text changed after that run, which vitest covers. On the final tree: vitest 1180 passed in 77 files; svelte-check 0 errors over 519 files; `test_gui_series_browser.py` and `test_gui_layout_browser.py` 73 passed; `test_docs_consistency.py` passed; CI's lint steps, Vale included, exit 0; `tests.reader_output` unchanged. The count check against main was not run: main moved 13 commits under the branch, so its own count is not this one's.
 
 *Code review* (`/code-review high --fix`, five findings, four taken). A second tick
 while the first PUT was on the wire lost the first; a refused PUT left the box showing
