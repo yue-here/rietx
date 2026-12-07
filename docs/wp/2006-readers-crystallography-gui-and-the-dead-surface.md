@@ -131,7 +131,10 @@ Pruned 2026-11-17 (part 2's session; the handover entry says why each other entr
 - [x] The batch to the maintainer: tier-3 rows with grounds, plus the unreached-entry
       table with a recommendation per row. (2026-11-17: `2006-batch/tiers.md` and
       `2006-batch/surface.md`.)
-- [ ] Approved demotions (expected few); rulings dated into the table.
+- [ ] Approved demotions (expected few); rulings dated into the table. (2026-12-07, in
+      part: § Rulings 16-17's thirteen rows written at tier 3, the six constants
+      judge-checked. Rulings 7-15 and 18-22 change code or wait on a measurement, and are
+      the successor's.)
 - [x] `read_pattern` refuses a multi-scan file read with no `scan=`, listing the scans, in
       place of `PATTERN_MULTISCAN_DEFAULTED`'s scan 0 (ruled by Yue 2026-11-21, § Rulings 23).
       (2026-12-07: `base.require_scan` raises `ScanNotChosen` in the six multi-scan readers;
