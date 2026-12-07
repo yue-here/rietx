@@ -197,6 +197,17 @@ opt-in switch, so it is tiered in the batch before it lands (the judge's item 5,
 Two entries became tasks below: the Le Bail chain measurement (from WP-2222) and issue #1590,
 which Yue decided on 2026-11-29.
 
+### Inherited
+
+- **2026-12-07, from the issue triage (issue #1556 § 3).** Next item 2's "size a step over
+  the combined esd √(σ₁²+σ₂²)" is the change #1556 § 3 measured. Checked against the tree at
+  `cbd3f05d1`: `_series_steps` still divides by the later pattern's esd alone
+  (`sequential.py`, its docstring). The reporter's synthetic LaB₆ ramp, 7 patterns × 150
+  noise replicates, gives `size_esd` a standard deviation of 1.30 for `zero_shift` and 1.20
+  for `profile.w`, whose truth is constant (a normal reading is 1.0), with 12.2 % and 10.9 %
+  of steps past 2 against the normal 4.6 %; the combined esd brings it to about 0.9-1.0.
+  Cite #1556 in the commit that lands it.
+
 ## Non-goals
 
 - The holds inside one stage: 2002, already landed when this starts.
