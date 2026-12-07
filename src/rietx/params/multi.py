@@ -37,8 +37,8 @@ from pydantic import BaseModel
 
 from ..schemas.common import Parameter, refuse_retired_scope
 from ..schemas.instrument import Instrument
-from ..schemas.params import TieSpec
 from ..schemas.parametric import CoordinateTable, ParametricEquation
+from ..schemas.params import TieSpec
 from ..schemas.structure import BANK_SIZE_UNITS, SCAN_SIZE_UNITS, Phase, Structure
 from .expression import RESERVED, Expression, ExpressionError, names_in
 from .parametric import ResolvedParametric, least_squares_start, resolve_parametric
