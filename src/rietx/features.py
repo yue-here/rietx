@@ -237,6 +237,9 @@ FEATURES: dict[str, Feature] = {
             "phases.*.rigid_bodies.*.origin.dof.*",
             "phases.*.rigid_bodies.*.rotation.*",
             "phases.*.rigid_bodies.*.torsions.*.twist",
+            "phases.*.rigid_bodies.*.zmatrix.*.r",
+            "phases.*.rigid_bodies.*.zmatrix.*.angle",
+            "phases.*.rigid_bodies.*.zmatrix.*.dihedral",
         ),
         theory=(
             "parameterisation § Rigid bodies",
@@ -448,6 +451,7 @@ FEATURES: dict[str, Feature] = {
         theory=(
             "forward-model § Le Bail mode",
             "forward-model § Pawley mode",
+            "forward-model § A Pawley phase beside Rietveld phases",
         ),
     ),
     "indexing": Feature(
@@ -513,8 +517,8 @@ FEATURES: dict[str, Feature] = {
         ),
     ),
     "joint_refinement": Feature(
-        "Joint multi-histogram refinement (refine_multi)",
-        no_theory="one objective summed over histograms, each term estimation § Objective and weights; the sharing of a size across wavelengths is the invariant in CLAUDE.md, not a new equation",
+        "Joint refinement (refine_joint)",
+        no_theory="one objective summed over patterns, each term estimation § Objective and weights; the sharing of a size across wavelengths is the invariant in CLAUDE.md, not a new equation",
     ),
     "parametric_refinement": Feature(
         "A parameter as a function of each pattern's coordinates",
@@ -549,6 +553,7 @@ FEATURES: dict[str, Feature] = {
             "subgroups § The k-subgroups over a prime field",
             "subgroups § Conjugacy classes",
             "subgroups § The transformation to a standard setting",
+            "subgroups § A phase in its standard setting",
             "subgroups § What the generator is checked against",
             "subgroups § Wyckoff positions from the operations",
             "subgroups § Splitting a Wyckoff position",

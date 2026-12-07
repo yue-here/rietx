@@ -282,9 +282,10 @@ def _state_toy_pawley():
                           window_area_tol=WINDOW_AREA_TOL)
     # a Le Bail partition gives the intensities a realistic spread (the
     # runner itself starts them flat since WP-2062), then the equal-split
-    # restraint on that scale
+    # restraint on that scale, at weight 1: its default is 0 since WP-2062's
+    # 10th session, and this state is the rows' bit-identity cover
     model.lebail_update(table.decode(table.x0()), n_cycles=3)
-    model.build_pawley_restraint()
+    model.build_pawley_restraint(overlap=1.0)
     return model, table, {"pawley_x0": model.pawley_x0()}
 
 
