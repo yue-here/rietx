@@ -298,6 +298,10 @@ def _index(argv: list[str]) -> int:
     p.add_argument("pattern", help="pattern file — " + ", ".join(
         sorted({e for f in PATTERN_FORMATS if f.refuses is None
                 for e in f.extensions})) + ", or any two/three-column ASCII")
+    p.add_argument("--scan", type=int, default=None,
+                   help="which scan to read, counting from 0, in a file that "
+                        "holds several; such a file is refused without it, "
+                        "and the refusal lists each scan's range and step")
     p.add_argument("--wavelength", type=float, required=True,
                    help="primary wavelength in Å. A single line: for a lab Kα "
                         "doublet build the Instrument in python "
@@ -375,6 +379,7 @@ def _index(argv: list[str]) -> int:
     temperature = TABLE_TEMPERATURE if args.temperature is None else args.temperature
 
     from .indexing import SearchSpec, index_pattern
+    from .io.formats.base import ScanNotChosen
     from .io.readers import read_pattern
     from .schemas.instrument import Geometry, Instrument
 
@@ -383,7 +388,13 @@ def _index(argv: list[str]) -> int:
     # the CLI is one of the two consumers the GUI preview would otherwise leave
     # blind (the other is the API)
     read_notes: list = []
-    data = read_pattern(args.pattern, diagnostics=read_notes)
+    try:
+        data = read_pattern(args.pattern, diagnostics=read_notes,
+                            **({} if args.scan is None else {"scan": args.scan}))
+    except ScanNotChosen as exc:
+        # the reader's listing in the command line's own spelling
+        p.error(str(exc).replace("scan=<n>", "--scan <n>")
+                .replace("  scan=", "  --scan "))
     for note in read_notes:
         print(note, file=sys.stderr)
     instrument = Instrument.debye_scherrer(wavelength=args.wavelength)

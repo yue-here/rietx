@@ -31,9 +31,15 @@ from rietx.io.formats import (
     PATTERN_FORMATS,
     head,
     metadata,
-    multiscan_default,
+    require_scan,
 )
-from rietx.io.formats.base import PatternFormat, ascending, reader_options_for
+from rietx.io.formats.base import (
+    PatternFormat,
+    ScanInfo,
+    ScanNotChosen,
+    ascending,
+    reader_options_for,
+)
 from rietx.io.readers import identify_format, list_scans
 
 
@@ -208,19 +214,33 @@ def test_an_int_option_arrives_as_an_int_however_it_was_stored():
         ReaderOption(name="scan", kind="int", help="").coerce("first")
 
 
-def test_the_default_scan_is_never_a_silent_one(tmp_path):
-    """Reading one of a file's scans is a choice, and a default only the GUI
-    preview reveals leaves the API and the CLI blind — ``INDEX_SHIFT_ALLOWANCE``
-    one seam over: an assumed selection must not look like a deliberate one."""
-    notes: list = []
-    multiscan_default(3, None, path=tmp_path / "m.ras", diagnostics=notes)
-    assert [d.code for d in notes] == ["PATTERN_MULTISCAN_DEFAULTED"]
-    assert "scan 0 of 3" in notes[0].message
+def test_no_scan_named_in_a_file_of_several_is_refused_listing_them(tmp_path):
+    """Which scan is the pattern is a choice the file cannot make, so a read
+    with no ``scan=`` stops and lists each scan's range and step (WP-2006,
+    § Rulings 23).  The listing is asked for only on the refusal."""
+    listing = [ScanInfo(index=0, label="survey", n_points=3501,
+                        two_theta_range=(10.0, 80.0)),
+               ScanInfo(index=1, label="slow rescan", n_points=201,
+                        two_theta_range=(28.0, 30.0))]
+    asked: list = []
 
-    quiet: list = []
-    multiscan_default(3, 1, path=tmp_path / "m.ras", diagnostics=quiet)   # chosen
-    multiscan_default(1, None, path=tmp_path / "m.ras", diagnostics=quiet)  # only one
-    assert quiet == []
+    def scans():
+        asked.append(1)
+        return listing
+
+    with pytest.raises(ScanNotChosen) as refused:
+        require_scan(2, None, path=tmp_path / "m.ras", scans=scans)
+    assert isinstance(refused.value, ValueError)   # every reader catch still holds
+    assert refused.value.scans == listing
+    message = str(refused.value)
+    assert "m.ras holds 2 scans and none was named" in message
+    assert "scan=0: 10–80°, step 0.02°, 3501 points, survey" in message
+    assert "scan=1: 28–30°, step 0.01°, 201 points, slow rescan" in message
+
+    asked.clear()
+    require_scan(2, 1, path=tmp_path / "m.ras", scans=scans)      # chosen
+    require_scan(1, None, path=tmp_path / "m.ras", scans=scans)   # only one
+    assert asked == []
 
 
 # ---------------------------------------------------------------------- chi
@@ -1749,14 +1769,25 @@ def test_a_scan_is_selected_never_concatenated(tmp_path):
     assert second.metadata["scan_count"] == "2"
 
 
-def test_the_defaulted_scan_says_so_on_a_real_multi_scan_file():
-    notes: list = []
-    rx.read_pattern(DATA / "rigaku_multiscan.ras", diagnostics=notes)
+def test_a_real_multi_scan_file_read_with_no_scan_is_refused():
+    with pytest.raises(ScanNotChosen, match=r"(?s)holds 2 scans.*scan=0: 10–11°, "
+                       r"step 0\.5°, 3 points, Low angle scan.*scan=1: 20–21°"):
+        rx.read_pattern(DATA / "rigaku_multiscan.ras")
     chosen: list = []
     rx.read_pattern(DATA / "rigaku_multiscan.ras", scan=1, diagnostics=chosen)
+    assert chosen == [] or all(d.where != ["scan"] for d in chosen)
 
-    assert "PATTERN_MULTISCAN_DEFAULTED" in [d.code for d in notes]
-    assert "PATTERN_MULTISCAN_DEFAULTED" not in [d.code for d in chosen]
+
+def test_the_index_command_refuses_in_its_own_spelling_and_takes_scan(capsys):
+    """The command line has no ``scan=``, so its refusal says ``--scan`` and a
+    usage error replaces the traceback."""
+    from rietx.cli import main
+
+    with pytest.raises(SystemExit) as stop:
+        main(["index", str(DATA / "rigaku_multiscan.ras"), "--wavelength", "1.54"])
+    assert stop.value.code == 2
+    err = capsys.readouterr().err
+    assert "Pass --scan <n>" in err and "--scan 1: 20–21°" in err
 
 
 def test_a_scan_the_file_does_not_have_is_refused_by_number():
@@ -2283,14 +2314,14 @@ def test_ranges_of_different_counting_time_are_selected_never_joined(tmp_path):
              rows=[(20.0 + 0.1 * i, 400 + i) for i in range(4)]),
     ])
 
-    notes: list = []
-    first = rx.read_pattern(p, diagnostics=notes)
+    with pytest.raises(ScanNotChosen, match="COUPLED 20–20.3°"):
+        rx.read_pattern(p)
+    first = rx.read_pattern(p, scan=0)
     second = rx.read_pattern(p, scan=1)
 
     assert first.two_theta[0] == 10.0 and second.two_theta[0] == 20.0
     assert first.metadata["count_time_s"] == "2.0"
     assert second.metadata["count_time_s"] == "20.0"
-    assert "PATTERN_MULTISCAN_DEFAULTED" in [d.code for d in notes]
     assert [s.label for s in list_scans(p)] == ["COUPLED 10–10.3°", "COUPLED 20–20.3°"]
 
 
@@ -2382,14 +2413,16 @@ def test_the_beam_attenuator_is_applied_and_sigma_goes_through_it():
     assert "66.1" in notes[0].message and "188" in notes[0].message
 
 
-def test_a_reciprocal_space_map_is_scans_and_says_which_one_it_read():
-    """101 scans in one file, so the default is a choice and is never silent."""
-    notes: list = []
-    data = rx.read_pattern(DATA / "panalytical_mesh.xrdml", diagnostics=notes)
+def test_a_reciprocal_space_map_is_scans_and_one_must_be_named():
+    """101 scans in one file, so reading one is a choice the call makes."""
+    with pytest.raises(ScanNotChosen) as refused:
+        rx.read_pattern(DATA / "panalytical_mesh.xrdml")
+    assert len(refused.value.scans) == 101
+    assert "scan=100:" in str(refused.value)
 
+    data = rx.read_pattern(DATA / "panalytical_mesh.xrdml", scan=0)
     assert data.metadata["scan_count"] == "101"
     assert data.metadata["scan"] == "0"
-    assert [d.code for d in notes] == ["PATTERN_MULTISCAN_DEFAULTED"]
     assert rx.read_pattern(DATA / "panalytical_mesh.xrdml",
                            scan=100).metadata["scan"] == "100"
 
@@ -2667,15 +2700,14 @@ def test_the_manifest_is_the_authority_not_the_name_list(tmp_path):
     assert rx.read_pattern(p, scan=1).two_theta == [20.0, 20.02, 20.04]
 
 
-def test_the_default_scan_of_a_rasx_is_never_silent(tmp_path):
+def test_a_rasx_of_two_scans_read_with_no_scan_is_refused(tmp_path):
     p = write_rasx(tmp_path / "two.rasx",
                    [dict(rows=[(10.0, 5.0), (10.02, 6.0)]),
                     dict(rows=[(20.0, 1.0), (20.02, 2.0)])])
-    notes: list = []
-    data = rx.read_pattern(p, diagnostics=notes)
+    with pytest.raises(ScanNotChosen, match="holds 2 scans"):
+        rx.read_pattern(p)
 
-    assert data.metadata["scan_count"] == "2"
-    assert [d.code for d in notes] == ["PATTERN_MULTISCAN_DEFAULTED"]
+    assert rx.read_pattern(p, scan=0).metadata["scan_count"] == "2"
 
 
 def test_a_manifest_naming_a_member_the_archive_lacks_is_refused_by_name(tmp_path):
@@ -2916,13 +2948,13 @@ def test_the_manifest_orders_the_scans_because_the_name_list_does_not(tmp_path):
                                for i in range(4)]),
                     dict(rows=[(1, 1, 30.0 + 0.01 * i, 5.0, 200 + i)
                                for i in range(4)])])
-    notes: list = []
+    with pytest.raises(ScanNotChosen, match="holds 2 scans"):
+        rx.read_pattern(p)
 
-    first = rx.read_pattern(p, diagnostics=notes)
+    first = rx.read_pattern(p, scan=0)
     second = rx.read_pattern(p, scan=1)
 
     assert first.two_theta[0] == 10.0 and second.two_theta[0] == 30.0
-    assert [d.code for d in notes] == ["PATTERN_MULTISCAN_DEFAULTED"]
     assert [s.index for s in list_scans(p)] == [0, 1]
 
 
@@ -3234,12 +3266,12 @@ def test_a_second_range_is_a_scan_to_choose_between_never_a_continuation(tmp_pat
         dict(start=40.0, step=0.05, intensity=[50.0 + i % 5 for i in range(150)]),
     ])
 
-    diagnostics = []
-    first = rx.read_pattern(p, diagnostics=diagnostics)
+    with pytest.raises(ScanNotChosen, match="holds 2 scans"):
+        rx.read_pattern(p)
+    first = rx.read_pattern(p, scan=0)
     assert len(first.two_theta) == 200
     assert first.two_theta[0] == pytest.approx(10.0)
     assert first.metadata["scan_count"] == "2"
-    assert "PATTERN_MULTISCAN_DEFAULTED" in [x.code for x in diagnostics]
 
     second = rx.read_pattern(p, scan=1, diagnostics=[])
     assert len(second.two_theta) == 150
@@ -3666,7 +3698,7 @@ def test_a_v3_record_length_disagreeing_with_its_varying_bits_is_refused(tmp_pat
         rx.read_pattern(p)
 
 
-def test_v3_ranges_are_scans_and_the_default_says_so(tmp_path):
+def test_v3_ranges_are_scans_and_one_must_be_named(tmp_path):
     from tests.writers_xrd import write_raw3
 
     p = write_raw3(tmp_path / "two.raw", [
@@ -3674,9 +3706,9 @@ def test_v3_ranges_are_scans_and_the_default_says_so(tmp_path):
         dict(start=40.0, step=0.01, intensity=[50.0] * 300, extras=[(150, 24)]),
     ])
 
-    diagnostics = []
-    assert len(rx.read_pattern(p, diagnostics=diagnostics).two_theta) == 200
-    assert "PATTERN_MULTISCAN_DEFAULTED" in [x.code for x in diagnostics]
+    with pytest.raises(ScanNotChosen, match="holds 2 scans"):
+        rx.read_pattern(p)
+    assert len(rx.read_pattern(p, scan=0).two_theta) == 200
     assert len(rx.read_pattern(p, scan=1).two_theta) == 300
     assert [s.n_points for s in list_scans(p)] == [200, 300]
 

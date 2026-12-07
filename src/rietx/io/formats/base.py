@@ -311,25 +311,52 @@ def reader_options_for(fmt: PatternFormat, requested: dict[str, Any], *,
     return out
 
 
-def multiscan_default(n_scans: int, requested: int | None, *, path: str | Path,
-                      diagnostics: list[Diagnostic] | None = None) -> None:
-    """Say so when scan 0 of several was taken because nobody chose.
+class ScanNotChosen(ValueError):
+    """A file holds several scans and the call named none of them.
 
-    Reading one of a file's scans is a *choice*, and a default that only the GUI
-    preview reveals leaves the API and the CLI blind.  Same rule as
-    ``INDEX_SHIFT_ALLOWANCE`` one seam over: an assumed selection must never
-    look like a deliberate one.  Silent when the file holds one scan (there is
-    nothing to choose) or when ``scan`` was given (the choice was made).
+    A ``ValueError``, so every caller that already catches a reader's refusal
+    catches this one.  The subclass exists for the two callers that act on it
+    rather than report it: the import wizard, which offers :attr:`scans` as a
+    picker with nothing chosen, and ``Project.open``, which finds a project
+    recorded before the refusal.  :attr:`scans` is the format's own listing,
+    so the message and a picker quote the same ranges.
     """
-    if n_scans <= 1 or requested is not None or diagnostics is None:
+
+    def __init__(self, message: str, scans: list[ScanInfo]):
+        super().__init__(message)
+        self.scans = list(scans)
+
+
+def _scan_line(s: ScanInfo) -> str:
+    lo, hi = s.two_theta_range
+    step = f", step {(hi - lo) / (s.n_points - 1):.4g}°" if s.n_points > 1 else ""
+    return (f"  scan={s.index}: {lo:.4g}–{hi:.4g}°{step}, {s.n_points} points, "
+            f"{s.label}")
+
+
+def require_scan(n_scans: int, requested: int | None, *, path: str | Path,
+                 scans: Callable[[], list[ScanInfo]]) -> None:
+    """Refuse a file of several scans read with no ``scan=``, listing them.
+
+    Which scan is the pattern depends on the experiment, and the file cannot
+    say: a low-angle and a high-angle range, a survey and a slow rescan, the
+    steps of a temperature ramp.  Scan 0 is a fit-ready pattern of the wrong
+    data whenever the person meant another, so the read stops and names each
+    scan's range and step (ruled by the maintainer 2026-11-21, WP-2006
+    § Rulings 23; DESIGN-RULES Rule 1).  Silent when the file holds one scan
+    or when ``scan`` was given.  ``scans`` is the format's listing function,
+    called only on the refusal, so a read that needs no choice never walks the
+    ranges twice.
+    """
+    if n_scans <= 1 or requested is not None:
         return
-    diagnostics.append(Diagnostic(
-        level="warning", code="PATTERN_MULTISCAN_DEFAULTED",
-        message=(f"{Path(path).name} holds {n_scans} scans and none was named, "
-                 f"so scan 0 of {n_scans} was read."),
-        where=["scan"],
-        suggestion=(f"Pass scan=<0…{n_scans - 1}> to choose, or run "
-                    "list_scans(path) to see what each one is.")))
+    listing = scans()
+    name = Path(path).name
+    raise ScanNotChosen(
+        f"{name} holds {n_scans} scans and none was named. Which one is the "
+        "pattern is a choice the file cannot make, so nothing was read. Pass "
+        "scan=<n> to read one of:\n" + "\n".join(_scan_line(s) for s in listing),
+        listing)
 
 
 #: How much of a file a *sniff* may look at.  Every text dispatch goes through

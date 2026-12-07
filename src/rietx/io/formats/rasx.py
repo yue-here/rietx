@@ -58,8 +58,8 @@ from .base import (
     check_axis,
     decode,
     head,
-    multiscan_default,
     pattern_data,
+    require_scan,
     sigma_by_arithmetic,
 )
 from .ras import RIGAKU_OTHER_AXES, RIGAKU_TWO_THETA_AXES, rigaku_attenuator
@@ -272,7 +272,8 @@ def read_rasx(path: str | Path, *, scan: int | None = None,
     p = Path(path)
     with _archive(p) as zip_archive:
         groups = _groups(zip_archive, p)
-        multiscan_default(len(groups), scan, path=p, diagnostics=diagnostics)
+        require_scan(len(groups), scan, path=p,
+                     scans=lambda: list_rasx_scans(p))
 
         index = 0 if scan is None else scan
         if not 0 <= index < len(groups):

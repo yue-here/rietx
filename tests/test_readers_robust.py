@@ -158,6 +158,16 @@ def _synthesize(kind: str, path: Path) -> Path:
 CUTS = (0.0, 0.0005, 0.001, 0.002, 0.004, 0.008, 0.015, 0.03, 0.05, 0.08,
         0.12, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 0.999)
 
+#: The fixtures holding several scans, which a read must name one of (WP-2006,
+#: § Rulings 23).  Scan 0 is the one these tests have always exercised.
+_MULTISCAN = {"panalytical_mesh.xrdml"}
+
+
+def _read_fixture(fixture, **kw):
+    if fixture in _MULTISCAN:
+        kw["scan"] = 0
+    return rx.read_pattern(DATA / fixture, **kw)
+
 
 def test_the_offsets_are_the_twenty_the_docstring_claims():
     assert len(CUTS) == 20 and CUTS == tuple(sorted(set(CUTS)))
@@ -169,7 +179,7 @@ def test_the_fixture_reads_whole_and_is_claimed_by_the_reader_named(fixture, rea
     would pass by asserting nothing."""
     path = DATA / fixture
     assert identify_format(path).name == reader
-    assert len(rx.read_pattern(path).two_theta) > 100
+    assert len(_read_fixture(fixture).two_theta) > 100
 
 
 @pytest.mark.parametrize("fixture,reader", REAL_FIXTURES)
@@ -748,7 +758,7 @@ _WP1332_CODES = {"GSAS_BANK_COMMENTED", "PATTERN_X_AXIS_IMPLAUSIBLE",
 def test_no_real_fixture_trips_a_check_on_what_its_reader_hands_back(
         fixture, _reader):
     found = []
-    rx.read_pattern(DATA / fixture, diagnostics=found)
+    _read_fixture(fixture, diagnostics=found)
     assert not {d.code for d in found} & _WP1332_CODES
 
 
@@ -1122,7 +1132,7 @@ def test_a_column_with_no_positive_sigma_is_not_read(kind, tmp_path):
 @pytest.mark.parametrize("fixture,_reader", REAL_FIXTURES)
 def test_no_real_fixture_carries_a_nonpositive_sigma(fixture, _reader):
     found = []
-    rx.read_pattern(DATA / fixture, diagnostics=found)
+    _read_fixture(fixture, diagnostics=found)
     assert "PATTERN_SIGMA_NONPOSITIVE" not in {d.code for d in found}
 
 
@@ -1183,7 +1193,7 @@ _COUNTS_FIXTURES = [f for f in REAL_FIXTURES
 @pytest.mark.parametrize("fixture,_reader", _COUNTS_FIXTURES)
 def test_no_real_fixture_reads_as_not_counts(fixture, _reader):
     found = []
-    rx.read_pattern(DATA / fixture, diagnostics=found)
+    _read_fixture(fixture, diagnostics=found)
     assert "PATTERN_INTENSITY_NOT_COUNTS" not in {d.code for d in found}
 
 

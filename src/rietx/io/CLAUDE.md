@@ -119,8 +119,8 @@ passed `scan=2` believed they selected something). `DataRef` records the
 
 `fmt.scans` and `"scan" in fmt.options` are held in **biconditional** by
 meta-test: a format that lets a caller choose must be able to say what there is
-to choose between. Reading scan 0 by default is never silent —
-`base.multiscan_default()` emits `PATTERN_MULTISCAN_DEFAULTED`.
+to choose between. A file of several scans read with no `scan=` is
+refused by `base.require_scan()`, listing them (`ScanNotChosen`, WP-2006).
 
 ## σ, and how much a file's own word is worth
 

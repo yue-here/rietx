@@ -4184,15 +4184,6 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "esds or χ² from it unless you re-export in counts or supply the esds."
         ),
     ),
-    "PATTERN_MULTISCAN_DEFAULTED": HelpEntry(
-        title="Only the first of several scans was read",
-        description=(
-            "The file holds more than one scan and you chose none, so the reader took "
-            "the first. The others are not in the pattern, and a fit to it describes one "
-            "measurement of several. Pass `scan=` to choose, or list the scans first to "
-            "see what each one is."
-        ),
-    ),
     "PATTERN_NET_HAS_BACKGROUND": HelpEntry(
         title="A net intensity column still carries background",
         description=(

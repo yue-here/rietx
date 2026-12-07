@@ -209,7 +209,6 @@
   "diagnostics:PATTERN_INTENSITY_NET",
   "diagnostics:PATTERN_INTENSITY_NOT_COUNTS",
   "diagnostics:PATTERN_INTENSITY_SCALED",
-  "diagnostics:PATTERN_MULTISCAN_DEFAULTED",
   "diagnostics:PATTERN_NET_HAS_BACKGROUND",
   "diagnostics:PATTERN_ROWS_DROPPED",
   "diagnostics:PATTERN_SCAN_REVERSED",

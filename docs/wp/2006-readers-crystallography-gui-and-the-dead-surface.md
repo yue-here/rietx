@@ -132,8 +132,10 @@ Pruned 2026-11-17 (part 2's session; the handover entry says why each other entr
       table with a recommendation per row. (2026-11-17: `2006-batch/tiers.md` and
       `2006-batch/surface.md`.)
 - [ ] Approved demotions (expected few); rulings dated into the table.
-- [ ] `read_pattern` refuses a multi-scan file read with no `scan=`, listing the scans, in
+- [x] `read_pattern` refuses a multi-scan file read with no `scan=`, listing the scans, in
       place of `PATTERN_MULTISCAN_DEFAULTED`'s scan 0 (ruled by Yue 2026-11-21, § Rulings 23).
+      (2026-12-07: `base.require_scan` raises `ScanNotChosen` in the six multi-scan readers;
+      the code is retired; `rietx index --scan`; an old project reopens on scan 0.)
 - [ ] The import wizard's scan picker for a file holding several scans (ruled by Yue
       2026-11-21, § Rulings 23). It may move to a gui-overhaul WP if the rebuilt page
       owns the wizard by then.
