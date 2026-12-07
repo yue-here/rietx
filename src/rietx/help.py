@@ -4835,7 +4835,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         title="A torsion turned, and the body's own contacts are not checked",
         description=(
             "A rigid body's torsion turned during the run, and the anti-bump checks do not "
-            "search the pairs inside one copy of that body. The builder, "
+            "search the pairs inside that body's own molecule (its atoms, plus their images "
+            "under the site's symmetry when its origin sits on a special position). The builder, "
             "`anti_bump_restraints`, skips those pairs by default, and the end-of-run contact "
             "check always skips them, because a rigid body keeps its template distances. "
             "A torsion breaks that: it turns part of the molecule about a bond, and two atoms "
@@ -4855,6 +4856,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         description=(
             "A bond, angle, torsion or planarity restraint names atoms that all belong to one "
             "copy of one rigid body, and no torsion the body declares changes the quantity. "
+            "For a body with no torsion whose origin sits on a special position, the copy is "
+            "its molecule: its atoms plus their images under the site's symmetry, so a "
+            "restraint joining the body to its own image is reported too. "
             "The body places those atoms from its template, so the distance, angle or plane "
             "is the template's whatever the fit does: the restraint's row is a constant, and "
             "it restrains nothing. A quantity is either restrained or refined, never both by "

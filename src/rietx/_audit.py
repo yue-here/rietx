@@ -2516,7 +2516,8 @@ ROWS: tuple[Row, ...] = (
                   "distances between its own atoms in result.geometry.distances (a folded "
                   "pair can be short enough to be listed as a bond): no check searched them"),
         evidence=("arithmetic: a fact about the pair list, not a threshold.  The anti-bump "
-                  "builder skips two atoms of one rigid body in the body's own copy by default "
+                  "builder skips two atoms of one rigid body in the body's own molecule by default "
+                  "(its stored atoms and their images under the origin's site group, #1987) "
                   "(model.restraints.anti_bump_restraints, exclude_same_body=True), the "
                   "end-of-run search (stale_anti_bump_pairs) skips them always, and a declared "
                   "torsion moves such a pair (WP-1808), so a fold no row holds is never reported "
@@ -2535,7 +2536,10 @@ ROWS: tuple[Row, ...] = (
                   "penalty"),
         evidence=("arithmetic, no threshold: every atom of the restraint is in one copy of one "
                   "rigid body (one frozen image, an isometry of the template, which is in "
-                  "Angstrom so the cell does not move it either), and no declared torsion of "
+                  "Angstrom so the cell does not move it either), or, for a body with no "
+                  "torsion, in one copy of its molecule, its images under the origin's site "
+                  "group included (model.restraints._one_molecule, #1987, WP-1816; one test, "
+                  "tests/test_restraint_body_warning.py), and no declared torsion of "
                   "the body turns some of its atoms other than the two axis atoms and not the "
                   "others; each such torsion is a rotation fixing the axis and moving the rest "
                   "together, so the bond, angle, torsion or plane distance is the template's "
@@ -7550,7 +7554,10 @@ ROWS: tuple[Row, ...] = (
                   "disorder_group, and a place whose occupancies sum to 1 or less (the atom and every "
                   "distinct image within the limit of it: two half atoms on a mirror or three "
                   "thirds on a 3-fold axis are a disorder model; a sum over 1 is #876's double "
-                  "count, still refused at full occupancy)"),
+                  "count, still refused at full occupancy). Second reader (WP-1816, #1987): "
+                  "report.body_misfit._template_geometry reads an image within this limit of a "
+                  "stored atom as the body's other orientation, and its released arm then "
+                  "restrains no bond or angle to any image"),
         grounds=("rietx's own factor, chosen below every bond in the sourced list; the judge's "
                  "check held it (the tightest legitimate same-body image distances, N#N 1.10 A "
                  "against 0.99 and C#C 1.18 against 1.02, clear it), and GSAS-II's bond search "
