@@ -37,18 +37,16 @@ puts a scan's own temperature in `data.metadata["temperature_k"]`, and
 `rx.io.readers.list_scans(path)` reports the same number per scan before any of
 them is read.  Today only the Bruker `.raw` v3 range header has such a field,
 and none is guessed from an axis named for something else.  A missing key is a
-file that recorded nothing — **refuse rather than substitute an ambient value**, because
-an invented coordinate makes the trajectory a fiction while every fit in it
-stays perfectly good.
+file that recorded nothing: **refuse rather than substitute an ambient value**,
+or the trajectory is a fiction made of good fits.
 
 What an operator must know, all measured:
 
 - **Chaining is worth ~3x in iterations, not in accuracy.**  On the eight
   round-robin sample-1 mixtures: 1826 iterations unchained, 627 chained,
-  weight fractions within 0.15 wt %.  Use it to make a long series
-  affordable, never to make an individual fit better.
-- **What licenses a chain is physical continuity, and a *tray* has none** — so
-  of the three cases above, the tray is the one to think twice about.  Chaining
+  weight fractions within 0.15 wt %.  It makes a long series affordable,
+  never a fit better.
+- **What licenses a chain is physical continuity, and a *tray* has none**.  Chaining
   eight ex-situ YBaCo₄O₇ specimens that shared only a method *created* the
   disagreement it was then used to measure: refitting them as independent cold
   points shrank the referenced pattern's Rwp gap by **13×** and its cell-*a* gap
@@ -73,6 +71,8 @@ What an operator must know, all measured:
   `vary` False, no code**: `mccusker_default` frees scales, background,
   zero, cell, U-Y. *(Measured: WP-1325, synthetic, ZrMo₂O₈; WP-2104;
   WP-2101.)*
+  Steer it like a single fit: `hold`, `tie`/`tie_equal`, `set_values`;
+  `refit()` reruns it in one stage.  *(Measured: WP-2103.)*
 - **The default `refit="single"` collapses the plan into one stage** for every
   pattern after the first.  The staged turn-on order exists to keep early
   stages conditioned from a *poor* starting model; a converged neighbour is not
@@ -271,22 +271,14 @@ What an operator must know, all measured:
   middle two: corundum read 71.55, 72.94, 72.94, 71.55 % with no change in the
   specimen.)*
 
-Driving one: **`fit()` is all-or-nothing, so wire `on_result=` before starting
-anything long.**  The per-pattern loop catches `RefinementCancelled` and nothing
-else and returns its `SeriesResult` only at the very end, so one exception
-discards every pattern already fitted — measured as a `LinAlgError: SVD did not
-converge` at pattern 217 of 531 taking all 216 with it, and a deterministic
-`LinAlgError: Eigenvalues did not converge` at index 78 destroying **103
-already-fitted patterns whose values were fine, because the fit had converged
-and only the error bars failed**.  Cell lengths carry no physical upper bound,
-so a pattern reaching `a = −347.644 Å` raises out of the reflection enumerator
-and takes the chain with it (**3 of 9 chains** on one tranche, one losing 20 of
-24 patterns).  The failure mode is reassuringly narrow — across **1846
-`fit_start`/`fit_end` pairs the only exceptions raised anywhere were those
-reflection-enumeration guards**, no hangs, no NaNs, no silent wrong-shape
-results — so a driver only has to survive that one.  `on_result=(index,
-result)` fires as each pattern lands; persisting there is what saved the 103
-above, and it is the single highest-value line in a series driver.
+Driving one: **wire `on_result=` before starting anything long.**  A
+pattern every rung of which raised costs that pattern under the default
+`on_error="carry"` (above), but `on_error="raise"` still ends the chain, and
+before WP-1333 one `LinAlgError` at pattern 217 of 531 took all 216 with it.
+On another job's **1846 `fit_start`/`fit_end` pairs the only exceptions were
+reflection-enumeration guards** on a runaway cell (`a = −347.644 Å`).
+`on_result=(index, result)` fires as each pattern lands; persisting there is
+the single highest-value line in a series driver.
 
 **`on_result` fires on the forward pass only, and so does `results_`.**  With
 `direction="both"` the backward chain is passed `None` for the callback, so

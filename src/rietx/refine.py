@@ -155,6 +155,8 @@ from .params.vector import (
 )
 from .report.distortion import distortion_totals as _distortion_totals
 from .report.magnetic import (
+    _magnetic_fraction,
+    low_angle_asymmetry_findings,
     magnetic_width_findings,
     moment_angle_stationary_diagnostics,
     moment_unsupported_diagnostics,
@@ -167,7 +169,6 @@ from .report.schemas import (
 )
 from .report.tof import (
     _tof_absorption_diagnostics,
-    _tof_background_peak_diagnostics,
     _tof_intensity_basis_diagnostics,
 )
 from .schemas.common import Diagnostic, Parameter, Provenance, check_mode, phase_modes
@@ -1757,6 +1758,50 @@ def _turn_onto_meridians(model: CompiledModel, table: ParameterTable,
         turned[_site(base)] = _axis_in_crystal_axes(axis, frames[_site(base)])
     table.refresh_ties()
     return turned
+
+
+def _asks_moment_angle(free_paths: Iterable[str],
+                       moment_held: Iterable[str]) -> bool:
+    """Whether a stage's answer asks a moment-direction question: a moment
+    angle DOF free, or held by the moment hold."""
+    return any(_MOMENT_DOF.match(p) and not p.endswith(".dof0")
+               for p in (*free_paths, *moment_held))
+
+
+def _reframe_at_answer(model: CompiledModel, table: ParameterTable,
+                       moment_held: list[str]) -> list[str]:
+    """The moment frames rebuilt at the answer's cell, before its questions.
+
+    The frame is frozen per stage at the cell the stage started from
+    (:mod:`~rietx.crystallography.magnetic.moments`, "The frame is frozen per
+    stage"), and :func:`~rietx.crystallography.magnetic.scattering.magnetic_f2`
+    reads the components through the live cell.  Once the stage moves a cell
+    angle the frame is no longer orthonormal in that metric, so a turn on its
+    coefficient sphere is not a rigid rotation of the moment.  The flat
+    rotation of a uniaxial structure then reads as moving the pattern, and
+    :func:`_flat_rotation_axis`'s finite turn fails its floor: on R-3m:R the
+    residual grows by about 8e-3 of the modulus response per degree of α and
+    crosses :data:`MOMENT_DIRECTION_SUPPORT` at about 1.2e-4°, so the
+    release question let go of a hold the data still could not see, and the
+    stage ended with a singular covariance along the flat rotation.
+
+    So the answer's moment questions are asked in a frame rebuilt at the
+    answer's cell (:meth:`ParameterTable.reframe_moments_at_values`, the
+    stage-start reframe of #598 at the values the solve reached) and pushed to
+    the stage's model.  The moment is unchanged and its DOFs are restated, so
+    the solve's θ, Jacobian and covariance no longer describe the table: a
+    frame rebuilt here is a reason to solve again, as a release is, and the
+    caller does.  The modulus DOF is then |m| at the cell the stage hands on.
+    Nothing moves where no cell angle moved (``_MOMENT_REFRAME_TOL``), so an
+    orthogonal, tetragonal, hexagonal or cubic cell, and a stage that holds
+    its angles, is bit-identical.  Returns the atom base paths reframed.
+    """
+    if not _asks_moment_angle(table.free_paths, moment_held):
+        return []
+    moved = table.reframe_moments_at_values()
+    if moved:
+        table.push_moment_frames(model)
+    return moved
 
 
 def _site(base: str) -> str:
@@ -4654,7 +4699,7 @@ class Refinement:
                    f": placed by rigid bodies {', '.join(map(repr, names))}")
                 + f"; hold {'the' if len(owners) == 1 else 'each'} body's own "
                 "origin, rotation and torsions instead "
-                f"({', '.join(_body_dof_globs(b) for b in owners)})")
+                f"({', '.join(_body_dof_globs(b, table) for b in owners)})")
         new = [p for p in hits if p not in self._user_holds]
         empty = _empty_match_findings("hold held", globs, known)
         if not new:
@@ -5740,6 +5785,8 @@ class Refinement:
         # caller's holds and ties and the mode's force-fix have all settled
         # the free set and before anything is written (WP-1805, answer (c))
         table.refuse_partial_turns()
+        # and a free Z-matrix internal the construction cannot carry (WP-1814)
+        table.refuse_free_internals()
         # the free set is settled, so whether a later stage refits every path
         # of it is too: only then may the windows' slack be sized from the
         # stage's moves (WP-2317 R7).  A bank's windows are sized in flight
@@ -5933,8 +5980,11 @@ class Refinement:
         # and the shift test (WP-2317 R6), decided by the same caller
         if shift_tol is not None:
             stage_ftol["shift_tol"] = shift_tol
-        # what the stage starts from, kept for the collapse case below
+        # what the stage starts from, kept for the collapse case below, with
+        # the moment frames its DOFs are numbers in: the answer can rebuild
+        # them (``_reframe_at_answer``), and a restore puts back both
         start_values = table.decode(table.x0())
+        start_frames = table.moment_frames()
         # and for a solve stopped on a non-finite model (WP-2048): the Pawley
         # intensities, which live outside the table
         pawley_start = model.pawley_x0() if model.pawley is not None else None
@@ -6026,6 +6076,14 @@ class Refinement:
         # released, its azimuth still held — and a held azimuth that was never
         # turned leaves the polar angle on a meridian that need not pass near
         # the flat axis, which is #599's trap.
+        # the questions below are about the moment's direction, and asked in
+        # the answer's frame: a stage that moved a cell angle left the frame
+        # it started with non-orthonormal, and its flat rotation would read
+        # as visible (``_reframe_at_answer``).  A site reframed here is turned
+        # onto its flat meridian again, in the new frame, before the solve
+        # the reframe calls for.
+        reframed = ([] if stopped
+                    else _reframe_at_answer(model, table, moment_held))
         late_axes: dict[str, np.ndarray] = {}
         still_flat: set[str] = set()
         if moment_held and not stopped:
@@ -6033,7 +6091,8 @@ class Refinement:
             still_flat = set(still)
             released = released + [p for p in moment_held if p not in still_flat]
             late_axes.update({b: a for b, a in still_axes.items()
-                              if _site(b) not in moment_turned})
+                              if _site(b) not in moment_turned
+                              or _site(b) in reframed})
         # the same question the hold asked, asked again of the answer: what is
         # free now and belongs to a phase the data cannot see, and what moment
         # direction went flat while the stage ran
@@ -6080,7 +6139,8 @@ class Refinement:
         cell_reset = list(reset_hold)
         if stopped:
             released, collapsed, late_turned, reset_hold = [], [], [], []
-        if released or collapsed or late_turned or reset_hold:
+            reframed = []
+        if released or collapsed or late_turned or reset_hold or reframed:
             if collapsed:
                 # Restore before holding.  A phase whose scale is not 3σ from
                 # zero (``_answer_significance``) is one the data cannot tell
@@ -6093,13 +6153,15 @@ class Refinement:
                 # restore changed nothing.  Without it the stage would freeze
                 # the walk it was trying to prevent (measured on the ramp:
                 # cells at 20.3 Å and −6.5 Å).
-                by_path = {e.path: e for e in table.entries}
-                for path in collapsed:
-                    by_path[path].value = start_values[path]
-                # a body's rotation restarts at zero either side of the
-                # commit, which composed the turn into its anchor (WP-1805)
-                table.restore_body_anchors(collapsed)
-                table.refresh_ties()  # dependents follow (b←a on a cubic cell)
+                # A body's rotation restarts at zero either side of the
+                # commit, which composed the turn into its anchor (WP-1805),
+                # and the dependents follow (b←a on a cubic cell).  A moment
+                # DOF goes back in the frame its start value was taken in,
+                # and a frame rebuilt at the answer is rebuilt again at the
+                # values restored (review of #1908, item 1).
+                if table.restore_stage_start(start_values, collapsed,
+                                             start_frames):
+                    table.push_moment_frames(model)
                 # a collapsed combination is turned at the restored values,
                 # then held — the stage-start order
                 moment_turned.update(_turn_onto_meridians(
@@ -6193,11 +6255,12 @@ class Refinement:
                 # start.  Nothing is committed first: the solve handed back
                 # the values the table holds, and a commit would replace the
                 # anchor a rigid body's restore reads.
-                by_path = {e.path: e for e in table.entries}
-                for path, value in start_values.items():
-                    by_path[path].value = value
-                table.restore_body_anchors(list(start_values))
-                table.refresh_ties()
+                # The moment frames go back with the values, since the DOFs
+                # are numbers in the start's frames and an answer's reframe
+                # (``_reframe_at_answer``) replaced them (review of #1908).
+                if table.restore_stage_start(start_values, list(start_values),
+                                             start_frames):
+                    table.push_moment_frames(model)
                 if pawley_start is not None:
                     model.set_pawley_intensities(pawley_start)
                 second = dataclasses.replace(second, theta=table.x0(),
@@ -6214,6 +6277,13 @@ class Refinement:
             second_runaway = [CellReset(*c, escaped=c.escaped, held=False)
                               for c in reset_cell_runaway(table, start_values)]
             if second_runaway:
+                # A frame the answer rebuilt was built at the escaped cell,
+                # so it is rebuilt at the cell put back, the same moment, and
+                # the modulus DOF is |m| at the cell the stage hands on
+                # (review of #1908).  A stage that rebuilt none has its
+                # start frames, already the restored cell's.
+                if reframed and table.reframe_moments_at_values():
+                    table.push_moment_frames(model)
                 cell_runaway = cell_runaway + second_runaway
                 put_back = [p for p, _, _ in second_runaway]
                 cell_reset = cell_reset + put_back
@@ -8971,14 +9041,28 @@ def _guard_diagnostics(guard) -> list[Diagnostic]:
         ))
     for finding in guard.narrow_humps:
         msg = str(finding)
+        # ``detail`` is a bank hump at the schema's default width, which no
+        # fit narrowed: say so, and ask for the width (#1548 round 6)
+        what = (finding.detail
+                or "has narrowed towards the instrumental resolution")
         out.append(Diagnostic(
             level="warning", code="HUMP_TOO_NARROW",
             where=list(finding.paths), value=finding.value,
-            message=f"The declared background peak {msg} has narrowed "
-                    "towards the instrumental resolution.",
-            suggestion="Add a second phase for a real unindexed line, or read "
-                       "the unmatched-peak report in the FitReport's Layer 0. "
-                       "Do not report these peak parameters as measured.",
+            message=f"The declared background peak {msg} {what}.",
+            suggestion=("Give the hump's fwhm in µs, the feature's width read "
+                        "off the pattern, and free it in a stage. Until then "
+                        "do not report these peak parameters as measured."
+                        if finding.detail else
+                        # a bank's Layer 0 abstains (TOF_LAYER0_ABSTENTION), so
+                        # it has no unmatched-peak report to read (#1548 round 6)
+                        "Add a second phase for a real unindexed line, or "
+                        "compare the hump's width in µs with the narrowest "
+                        "reflection near it in the pattern. Do not report "
+                        "these peak parameters as measured."
+                        if finding.bank else
+                        "Add a second phase for a real unindexed line, or read "
+                        "the unmatched-peak report in the FitReport's Layer 0. "
+                        "Do not report these peak parameters as measured."),
         ))
     for finding in guard.background_correlations:
         msg = str(finding)
@@ -9941,7 +10025,8 @@ def _retired_words(current: str) -> str:
     return f"it is a spelling retired after v1.2, now spelled {current!r}."
 
 
-def _empty_match_findings(verb: str, globs, known) -> list[str]:
+def _empty_match_findings(verb: str, globs, known, *,
+                           lists: str = "Refinement.parameters()") -> list[str]:
     """What a glob verb warns for each pattern matching no path in ``known``.
 
     Rule 4's empty match (WP-2303): a pattern the caller passed that names no
@@ -9952,7 +10037,9 @@ def _empty_match_findings(verb: str, globs, known) -> list[str]:
     an unknown one before this is asked.  A plan's ``turn_on`` never comes
     here, because a plan's glob may reach a component the model does not
     declare (WP-1414).  ``verb`` is the sentence's subject and past tense
-    (``"hold held"``).  Order kept, repeats dropped.
+    (``"hold held"``).  Order kept, repeats dropped.  ``lists`` names the call that prints every
+    path, for the pointer: a joint fit's rows are named as
+    ``JointRefinement.parameters()`` prints them.
 
     A retired spelling is named with its current one; any other pattern is
     pointed at the full list, because the nearest *path* to a pattern is
@@ -9972,7 +10059,7 @@ def _empty_match_findings(verb: str, globs, known) -> list[str]:
             words = _retired_words(current)
             tail = f" {words[:1].upper()}{words[1:]}"
         else:
-            tail, pointer = "", " Refinement.parameters() lists every path."
+            tail, pointer = "", f" {lists} lists every path."
             if "[" in glob:
                 tail = (" No parameter name contains square brackets, and a "
                         "glob reads [...] as a set of characters.")
@@ -10300,7 +10387,7 @@ def _site_glob_diagnostics(stages, table: ParameterTable, user_ties, *,
         if reaches and f"{site}.x" in owned:
             why = f" Rigid body {owned[f'{site}.x']!r} places {site}."
             fix = ("Free the body's own origin, rotation and torsions instead "
-                   f"({_body_dof_globs(owned_bases[f'{site}.x'])}).")
+                   f"({_body_dof_globs(owned_bases[f'{site}.x'], table)}).")
         elif (reaches and not dofs
               and all(e is not None and e.locked for e in coords)):
             why = (f" Every coordinate of {site} is fixed by its site symmetry, "
@@ -10936,8 +11023,6 @@ def _tick_rows(model: CompiledModel, structure: Structure,
     tick_support = {}
     for ip, cp in enumerate(model.phases):
         name = structure.phases[ip].name
-        cell = tuple(values[f"phases.{ip}.cell.{k}"]
-                     for k in ("a", "b", "c", "alpha", "beta", "gamma"))
         # where the forward model puts each peak, and which reflection each
         # position is, from the one walk every tick builder shares
         # (`CompiledModel.reflection_positions`, WP-1908): the zero shift and
@@ -10967,14 +11052,12 @@ def _tick_rows(model: CompiledModel, structure: Structure,
             # ``tick_hkl`` and ``tick_support`` are carried through the same
             # mask and the same sort as the positions, so a split row keeps its
             # Miller indices and its support.
-            d = np.asarray(cp.reflections.d, dtype=np.float64)
-            f_nuc = np.asarray(model._nuclear_f2(ip, d, values, cell),
-                               dtype=np.float64)
-            f_mag = np.asarray(model._magnetic_f2(ip, d, values, cell),
-                               dtype=np.float64)
-            total = f_nuc + f_mag
-            with np.errstate(invalid="ignore", divide="ignore"):
-                frac = np.where(total > 0.0, f_mag / total, 0.0)
+            # the fraction is the finding's own (`_magnetic_fraction`, one
+            # reader for both): a row the stated group gives no nuclear
+            # structure factor is magnetic whatever the moments, so the
+            # tick row and the low-angle finding agree on it at zero moments
+            # (Yue's review of #1493, before-merge item 3)
+            frac = _magnetic_fraction(model, values, ip)[2]
             mag_hkl = frac >= 1.0 - MAGNETIC_TICK_PURITY
             mag_row = np.tile(mag_hkl, n_lines)
             rows_out = ((name, keep & ~mag_row),
@@ -11214,6 +11297,12 @@ def _build_result(model: AnyCompiledModel, table: ParameterTable,
                if d.code == "MAGNETIC_WIDTH_MOVED_MOMENT"
                for q in d.where if "magnetic_lor" in q})
 
+    # WP-2056: the lowest lines the data sees are magnetic-only, so no
+    # nuclear line in this sample checks the low-angle asymmetry; reports
+    # their position shifts and decides nothing (issue #1090)
+    diagnostics = diagnostics + low_angle_asymmetry_findings(
+        model, values, y_calc=y_calc, moving=table.moving_paths)
+
     # WP-1929: the moment angles the answer stage's covariance left out at a
     # stationary direction, read off its own record.  The rows carry no
     # interval yet: ``attach_stationary_intervals`` rebuilds this finding
@@ -11241,9 +11330,6 @@ def _build_result(model: AnyCompiledModel, table: ParameterTable,
     # same reason as above: nothing else in the result says it was unavailable
     # rather than measured at zero.
     diagnostics = diagnostics + _capillary_offset_diagnostics(model, table)
-
-    # The background-peak width guard, and — on a bank — that it abstained.
-    diagnostics = diagnostics + _tof_background_peak_diagnostics(model)
 
     # Surface-roughness regime fences (WP-0502): whether the fitted range can
     # see the correction at all, and whether it left its derivation's domain.
@@ -13966,11 +14052,14 @@ def _rigid_body_unsupported(table: ParameterTable,
         for bbase, paths in blind.items()]
 
 
-def _body_dof_globs(bbase: str) -> str:
+def _body_dof_globs(bbase: str, table: ParameterTable | None = None) -> str:
     """One body's own DOFs as the globs advice names, for the body at ``bbase``
-    alone rather than every body in every phase (WP-1951's follow-up)."""
+    alone rather than every body in every phase (WP-1951's follow-up); with
+    ``table``, a Z body's internals too (WP-1814)."""
+    zmatrix = (f", {bbase}.zmatrix.*"
+               if table is not None and table.body_has_zmatrix(bbase) else "")
     return (f"{bbase}.origin.dof.*, {bbase}.rotation.*, "
-            f"{bbase}.torsions.*.twist")
+            f"{bbase}.torsions.*.twist{zmatrix}")
 
 
 def _unsupported_body_advice(table: ParameterTable, bbase: str,
@@ -14319,7 +14408,7 @@ def _body_contacts_unchecked_diagnostics(structure: Structure,
     whose own contacts the anti-bump checks do not search (WP-2144, #1507).
 
     The anti-bump builder skips two atoms of one rigid body in the body's own
-    copy by default, and :func:`_restraint_pairs_stale_diagnostics` skips
+    molecule (:func:`rietx.model.restraints.body_molecules`) by default, and :func:`_restraint_pairs_stale_diagnostics` skips
     them always, so a torsion that folds the molecule onto itself is
     restrained only by a row the caller wrote for that pair, and is never
     named.  One warning per body with a torsion whose ``angle`` moved during
@@ -14358,10 +14447,10 @@ def _body_contacts_unchecked_diagnostics(structure: Structure,
             body = next(b for b in phase.rigid_bodies if b.name == name)
             moved = turned_in[name]
             turned = ", ".join(f"{t} {a:.1f}° → {b:.1f}°" for t, a, b in moved)
-            held = ("the anti-bump list has no row between two atoms of one "
-                    "copy of the body" if rows == 0 else
-                    f"the anti-bump list holds {rows} row(s) inside one copy "
-                    "of the body and the end-of-run search skips its other "
+            held = ("the anti-bump list has no row between two atoms of the "
+                    "body's own molecule" if rows == 0 else
+                    f"the anti-bump list holds {rows} row(s) inside the body's "
+                    "own molecule and the end-of-run search skips its other "
                     "pairs")
             out.append(Diagnostic(
                 level="warning", code="RESTRAINT_BODY_CONTACTS_UNCHECKED",
