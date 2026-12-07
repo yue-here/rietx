@@ -957,13 +957,13 @@ def test_a_per_pattern_value_restraint_is_each_patterns_own():
 
 
 def test_a_restraint_on_one_pattern_alone_is_refused_by_name():
-    """A ``hist.N.``-scoped value path would restrain one pattern alone, which
+    """A ``pattern.N.``-scoped value path would restrain one pattern alone, which
     a joint fit does not build: refused naming the path (WP-1995)."""
     s, instruments = _joint_rutile([
         ValueRestraint(path="pattern.1.instrument.zero_shift", target=0.0, sigma=0.01)])
     models = [compile_model(s, ins, _blank(20.0, 80.0, 0.1), mode="rietveld")
               for ins in instruments]
-    with pytest.raises(ValueError, match=r"pattern\.1\.instrument\.zero_shift.*not built"):
+    with pytest.raises(ValueError, match=r"pattern\.1\.instrument\.zero_shift.*\(a pattern\.N\. path\).*not built"):
         _multi_closures(models, MultiParameterTable(s, instruments))
 
 

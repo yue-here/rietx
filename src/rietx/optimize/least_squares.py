@@ -4642,7 +4642,7 @@ def _joint_restraint_shared(models: list[CompiledModel],
 
     Empty when no model carries restraints.  Refused: models that disagree
     about their restraints, and a path that is no row of a pattern's table
-    (a ``hist.N.``-scoped value path, which would restrain one pattern alone,
+    (a ``pattern.N.``-scoped value path, which would restrain one pattern alone,
     is not built).
     """
     compiled = [m.restraints for m in models]
@@ -4674,7 +4674,7 @@ def _joint_restraint_shared(models: list[CompiledModel],
                         f"a soft restraint reads {path!r}, which is no parameter "
                         f"of pattern {h}'s model; a joint fit restrains each "
                         "pattern's own copy of an unscoped path, and a "
-                        "restraint on one pattern alone (a hist.N. path) is "
+                        "restraint on one pattern alone (a pattern.N. path) is "
                         "not built")
                 if (mtable.row_path(h, table.entries[i]).startswith("pattern.")
                         or path in own):

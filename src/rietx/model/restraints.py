@@ -213,7 +213,7 @@ class CompiledRestraints:
         One pair per item, in item order: the slice of the soft-restraint
         block its rows fill, and the dot-paths its value depends on.  A joint
         fit reads it to tell a row it holds once per structure from a row
-        each histogram holds of its own (WP-1995).
+        each pattern holds of its own (WP-1995).
         """
         out, start = [], 0
         for it in self.items:

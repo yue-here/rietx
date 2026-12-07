@@ -168,8 +168,10 @@ one per pattern.
   - *Open gap, owned here.* The stale anti-bump pair search and the body-contact
     check read histogram 0's copy only. With per-pattern coordinates
     (`Declaration(per_pattern=["phases.*.atoms.*.dof.*"])`), a contact that
-    comes inside r₀ only in a pattern h > 0 is never reported. Settled by the
-    maintainer (round-2 review): the two scope reasons say so now, and the
+    comes inside r₀ only in a pattern h > 0 is never reported. Settled by Claude
+    in the round-2 review, on two written grounds (this WP's own rule for
+    `RESTRAINT_TENSION`, and root `CLAUDE.md`'s "a declared name is a claim"),
+    not a ruling of the maintainer's: the two scope reasons say so now, and the
     per-pattern search is built later, when a case reaches it. That later work
     belongs to this WP.
   - *Task 6.* Its two questions (the weight, and one row per pattern or once)
