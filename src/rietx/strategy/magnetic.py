@@ -2208,6 +2208,19 @@ def _rank(trials: list[MagneticTrial], tie_width: float):
                    + ", ".join(f"class {t.class_index}" for t in short) + ")")
         if refined and not any(t.supported for t in refined):
             cosited = any(m.cosited_with for t in refined for m in t.moments)
+            from ..schemas.structure import MOMENT_FLOOR_MU_B
+
+            # a position above the floor with no esd was never tested (a
+            # combination over a modulus nothing measured is not tested, the
+            # ruling on #1692), which is not the same as failing the test
+            untested = sorted({
+                m.label for t in refined for m in t.moments
+                if m.cosited_with and m.cosited_magnitude_esd is None
+                and (m.cosited_magnitude or 0.0) > MOMENT_FLOOR_MU_B})
+            said = ("" if not untested else
+                    f" (the mixed-occupancy position of {', '.join(untested)} "
+                    f"was not tested, its moment having no esd, which is not "
+                    f"the same as failing the test)")
             return (tuple(ordered), (), "nothing to solve",
                     f"{len(refined)} candidate(s) refined and not one came "
                     f"back with a supported moment — every modulus (and "
@@ -2217,7 +2230,7 @@ def _rank(trials: list[MagneticTrial], tie_width: float):
                     + f") is at its "
                     f"floor or below MOMENT_SUPPORT_SIGMA of its own esd, "
                     f"which is what an unmagnetised pattern looks like under a "
-                    f"magnetic model{stopped}")
+                    f"magnetic model{said}{stopped}")
         n_supported = sum(1 for t in refined if t.supported)
         return (tuple(ordered), (), "nothing to solve",
                 f"{n_supported} of {len(refined)} refined candidate(s) came back "

@@ -162,7 +162,7 @@ class CositedMoment:
 
 
 def cosited_moments(model, values, esd: dict[str, float],
-                    covariance=None) -> list[CositedMoment]:
+                    covariance=None, *, stationary=None) -> list[CositedMoment]:
     """The moment per position of every mixed-occupancy magnetic site.
 
     Ruled by Mike on issue #1692 (2026-11-18): where magnetic atoms share one
@@ -194,6 +194,15 @@ def cosited_moments(model, values, esd: dict[str, float],
     the data determine the combination, read through the pseudo-inverse's
     covariance (:func:`_cosited_sigma`).
 
+    **A moment angle the covariance left out at a symmetry-fixed direction**
+    (WP-1929, ``MOMENT_ANGLE_STATIONARY``) is left out of the position's
+    gradient too, as it is out of each modulus's own esd (WP-2060, ruled by
+    Mike on #1075: the esd assumes the angles sit on the direction).  On that
+    direction ∂|M|/∂angle is zero for every atom of a collinear group, so the
+    position's esd is the same reading, not a looser one.  ``stationary`` is
+    those paths; ``None`` reads them off ``covariance``'s result, when it is
+    the one whose answer stage recorded them (round 2 of #1725).
+
     Source: the atom sum of the magnetic structure factor, F_m(Q) = Σ_j occ_j·f_j(Q)·T_j·m_j
     (Halpern & Johnson, 1939, *Phys. Rev.* **55**, 898, the same F_m
     :mod:`~rietx.crystallography.magnetic.scattering` evaluates); the
@@ -204,6 +213,10 @@ def cosited_moments(model, values, esd: dict[str, float],
     out: list[CositedMoment] = []
     if model is None:
         return out
+    if stationary is None:
+        stages = getattr(covariance[0], "stages", None) if covariance else None
+        stationary = stationary_angle_paths(stages[-1]) if stages else ()
+    stationary = set(stationary)
     for ip, cp in enumerate(model.phases):
         msites = getattr(cp, "magnetic", None)
         for group in getattr(msites, "cosited", ()) if msites is not None else ():
@@ -230,6 +243,8 @@ def cosited_moments(model, values, esd: dict[str, float],
                 for site, d, occ, c in parts:
                     jac = _coefficient_jacobian(d)
                     for k in range(n):
+                        if f"{site}.moment.dof{k}" in stationary:
+                            continue
                         paths.append(f"{site}.moment.dof{k}")
                         grad.append(occ * float(unit @ jac[:, k]))
                     paths.append(f"{site}.occ")
@@ -238,6 +253,13 @@ def cosited_moments(model, values, esd: dict[str, float],
                                        np.asarray(grad))
             out.append(CositedMoment(tuple(dof0), magnitude, sigma))
     return out
+
+
+def stationary_angle_paths(stage) -> tuple[str, ...]:
+    """The moment angles ``stage``'s covariance left out at a symmetry-fixed
+    direction (``stage.moment_angle_tests``, the solve's own record, WP-1929)."""
+    tests = getattr(stage, "moment_angle_tests", None) or []
+    return tuple(dict.fromkeys(p for t in tests if t.zeroed for p in t.paths))
 
 
 def _cosited_sigma(covariance, esd: dict[str, float], dof0: list[str],

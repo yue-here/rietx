@@ -386,3 +386,67 @@ def test_a_cosited_pair_is_not_quadrature_paired_even_at_rho_one():
                            covariance=answer_tuple(lambda paths: np.eye(len(paths)) * 1e-4))
     assert all(r.paired_with == [] for r in rows)
     assert all(r.cosited_magnitude == pytest.approx(2.5) for r in rows)
+
+
+# ============================ moment angles free, moments along a crystal axis
+
+def _ortho_mixed(m1, m2) -> Phase:
+    """``mixed`` on an orthorhombic cell (5, 6, 7 Å), so a direction is seen."""
+    phase = mixed(m1, m2)
+    cell = Cell(a=Parameter(value=5.0), b=Parameter(value=6.0),
+                c=Parameter(value=7.0), alpha=Parameter(value=90.0),
+                beta=Parameter(value=90.0), gamma=Parameter(value=90.0))
+    return phase.model_copy(update={"cell": cell})
+
+
+@pytest.fixture(scope="module")
+def axis_fe_cr():
+    """Fe³⁺ 1.2 and Cr³⁺ 0.8 μ_B along a at half occupancy each, from 2.0 and
+    1.0 μ_B, moduli *and* angles free (round 2 of #1725): every angle of the
+    group sits at a symmetry-fixed direction, so WP-1929 zeroes its column in
+    the covariance."""
+    plan = rx.RefinementPlan(stages=[
+        rx.Stage("scale", ["phases.*.scale", "instrument.background.c*"]),
+        rx.Stage("moment", ["phases.*.atoms.*.moment.*"])])
+    ref = rx.Refinement(rx.Structure(phases=[_ortho_mixed(2.0, 1.0)]), neutron())
+    ref.fit(simulate(_ortho_mixed(1.2, 0.8)), plan=plan)
+    assert ref.result_.status == "converged"
+    return ref
+
+
+def test_a_position_on_a_crystal_axis_with_free_angles_keeps_its_esd(axis_fe_cr):
+    """The position's moment does not depend on a stationary angle (every
+    atom's ∂|M|/∂angle is zero when the group is collinear), so the zeroed
+    angle columns add nothing to its esd and the position is tested, not
+    dropped.  Red where ``_cosited_sigma`` returned ``None`` on the unmeasured
+    reach of a column the gradient does not touch."""
+    row = _rows(axis_fe_cr)[PAIR[0]]
+    assert row.cosited_magnitude_esd is not None
+    assert row.cosited_magnitude == pytest.approx(1.0, abs=4 * row.cosited_magnitude_esd)
+    assert row.supported is True
+    assert not [d for d in axis_fe_cr.result_.diagnostics
+                if d.code == "MOMENT_UNSUPPORTED"]
+    trial = _trial(axis_fe_cr)
+    assert trial.supported
+    assert _rank([trial], 6.0)[2] != "nothing to solve"
+
+
+def test_a_position_never_tested_is_said_untested_not_below_the_floor():
+    """The ruling's "a combination over a modulus nothing measured is not
+    tested": the reason names a position with no esd as untested."""
+    from rietx.strategy.magnetic import MomentRow
+
+    row = MomentRow(label="Fe1", ion="Fe3+", magnitude=1.2, esd=0.1,
+                    crystalaxis=(1.0, 0.0, 0.0), supported=False,
+                    unmeasured_directions=(), cosited_with=("b.dof0",),
+                    cosited_magnitude=0.99, cosited_magnitude_esd=None)
+    trial = MagneticTrial(
+        class_index=0, representative="S0(a)", members=("1.1 S0(a)",),
+        site="Fe1", irrep="S0", direction="(a)", bns_number="1.1",
+        uni_number=None, msg_type=1, free_amplitudes=2,
+        determinable_amplitudes=1, status="refined", rwp=0.1, gof=1.0,
+        delta_bic=500.0, r_magnetic=0.1, n_moment_parameters=2,
+        n_free_parameters=7, moments=(row,))
+    _o, _t, verdict, reason = _rank([trial], 6.0)
+    assert verdict == "nothing to solve"
+    assert "not tested" in reason

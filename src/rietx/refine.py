@@ -161,6 +161,7 @@ from .report.magnetic import (
     magnetic_width_findings,
     moment_angle_stationary_diagnostics,
     moment_unsupported_diagnostics,
+    stationary_angle_paths,
 )
 from .report.schemas import (
     MAGNETIC_WIDTH_MOMENT_SHIFT_SIGMA,
@@ -11314,7 +11315,9 @@ def _build_result(model: AnyCompiledModel, table: ParameterTable,
         params, cosited_moments(
             model, values, stderr_phys,
             None if stderr_internal is None else
-            (None, table, theta, stderr_internal, correlation, discarded)))
+            (None, table, theta, stderr_internal, correlation, discarded),
+            stationary=(stationary_angle_paths(stage_results[-1])
+                        if stage_results else ())))
 
     # Specimen absorption: report what was applied and, crucially, the Biso
     # bias it removed — for a capillary Rwp is provably unchanged by it, so
