@@ -1,8 +1,7 @@
 """Automatic background-complexity selection.
 
-Two knobs need choosing before a refinement: the Chebyshev order (or
-P-spline stiffness λ) of the co-refined background, and the arPLS λ of a
-fixed estimated baseline.  Both use the same two ingredients:
+Two knobs are chosen here: the Chebyshev order of the co-refined background,
+and the arPLS λ of an estimated baseline.  Both use the same two ingredients:
 
 * **BIC on peak-masked channels** — background flexibility must be justified
   by the *background* channels only, so Bragg-peak channels (net > 3σ above
@@ -22,9 +21,13 @@ and says so: ``BACKGROUND_ORDER_AT_CAP`` (issue #833).  The arPLS scan's twin
 is ``BACKGROUND_SMOOTHING_AT_FLEXIBLE_END``: no candidate reached its floor,
 and it returned the grid's most flexible end (WP-1931).
 
-A declared fixed curve (a measured blank, an estimated baseline) is passed to
+A declared fixed curve, normally a measured blank, is passed to
 :func:`select_chebyshev_order` as ``fixed``, because the order worth choosing is
-the order of the *remainder*.  :func:`select_arpls_lambda` takes no such
+the order of the *remainder*.  An estimated baseline, the arPLS scan's included,
+can be declared the same way, but holding one is not recommended: a held SNIP
+curve takes intensity from the tails of the reflections and biases Biso high
+(:class:`~rietx.schemas.instrument.BackgroundFixedPlusChebyshev`, #1657).
+:func:`select_arpls_lambda` takes no such
 argument on purpose: it chooses how stiffly to **estimate** a baseline, which is
 the question somebody with a measured one has already answered.
 """
@@ -105,9 +108,10 @@ def select_chebyshev_order(data: PatternData, *, max_order: int = CHEBYSHEV_MAX_
                            ) -> BackgroundSelection:
     """Pick the Chebyshev background order by masked-channel BIC + DW stop.
 
-    ``fixed`` is a declared measured or estimated curve the polynomial sits on
-    top of, and it changes the question: the order being chosen is the order of
-    what the curve does **not** describe.  Without it the scan measures the
+    ``fixed`` is a declared curve the polynomial sits on top of, normally a
+    measured blank (holding an estimate is not recommended; see the module
+    docstring), and it changes the question: the order being chosen is the
+    order of what the curve does **not** describe.  Without it the scan measures the
     curve's own shape as though the polynomial had to reproduce it, and picks
     the flexibility to do so — which is the opposite of why anybody measured a
     blank (WP-1309, issue #171 note 4).
