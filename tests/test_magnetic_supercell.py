@@ -211,6 +211,52 @@ def test_the_restated_scale_reproduces_the_parents_pattern(k, index):
     assert np.allclose(y_child[live] / y_parent[live], 1.0, rtol=1e-9, atol=0.0)
 
 
+@pytest.mark.parametrize(("k", "index"), [((0, 0, 0), 1), (HALF_A, 2)])
+def test_the_parents_sample_broadening_reaches_the_child(k, index):
+    """A width set on the parent is the child's too, so the identity above holds.
+
+    Main before this test built the child with every specimen width at its
+    zero default: the k = (½,0,0) child of a parent with these four widths
+    computed between 0.00 and 1.40 of its parent's pattern with every moment
+    at zero, and a child fitted from a converged parent started with the
+    sample broadening it had already measured thrown away.  k = 0 restates
+    the same cell, so it fails on main as well; the arm that cannot fail is
+    the test above, whose parent has no width.
+    """
+    parent = pbcm_parent().model_copy(update={"scale": P(value=1.7)})
+    widths = {"lor_size": 0.0468, "lor_strain": 0.031, "gauss_size": 0.012,
+              "gauss_strain": 0.007}
+    for name, value in widths.items():
+        setattr(parent, name, P(value=value, min=0.0, max=0.5, unit="deg",
+                                vary=True))
+    parent.extinction = P(value=40.0, min=0.0, max=900.0, unit="um^2")
+    parent.particle_radius_um = 3.0
+    cand = candidates(parent.space_group, (0.25, 0.125, 0.25), k).candidates[0]
+    child = magnetic_supercell(parent, cand, magnetic_species="Fe",
+                               ion="Fe3+", magnitude=2.0).phase
+    for name in (*widths, "extinction"):
+        p_, c_ = getattr(parent, name), getattr(child, name)
+        assert (c_.value, c_.min, c_.max, c_.unit) == (p_.value, p_.min,
+                                                       p_.max, p_.unit)
+        # which parameters move is the plan's call, as for every other
+        # number the builder restates
+        assert c_.vary is False
+    assert child.particle_radius_um == 3.0
+    y_parent = _pattern_with_moments_at_zero(parent)
+    y_child = _pattern_with_moments_at_zero(child)
+    live = y_parent > 1e-3 * y_parent.max()
+    assert live.sum() > 100
+    assert np.allclose(y_child[live] / y_parent[live], 1.0, rtol=1e-9, atol=0.0)
+
+
+def test_a_parent_with_no_extinction_gives_a_child_with_none():
+    """Extinction is opt-in, so an undeclared one stays undeclared."""
+    statement, _cand = _statement(pbcm_parent(), (0.25, 0.125, 0.25), HALF_A,
+                                  species="Fe", ion="Fe3+")
+    assert statement.phase.extinction is None
+    assert statement.phase.particle_radius_um is None
+
+
 def test_the_restated_scale_keeps_the_weight_fraction():
     """S·Z·M·V is the parent's: the cell mass and volume each grow by |det P|."""
     from rietx.optimize.qpa import phase_zmv
