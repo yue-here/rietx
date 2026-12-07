@@ -112,6 +112,14 @@ jax = ["jax>=0.4.30"]
 # the route to using the forward model as a differentiable layer; nobody
 # running refinements needs it installed.
 torch = ["torch>=2.2"]
+# A rigid-body template built from a SMILES string (WP-1813, issue #1617;
+# `crystallography.fragments.from_smiles`).  RDKit is BSD-3, inside the
+# licence fence; OpenBabel (GPL-2) is not.  The floor is measured, not
+# chosen: under numpy 2 the 2023.9.1, 2023.9.6 and 2024.3.1 wheels crash on
+# import, and 2024.3.2 is the first to pass tests/test_fragments.py's SMILES
+# tests (macOS arm64, Python 3.12, numpy 2.5.5, 2026-12-02).  Not part of
+# [dev]: those tests skip without it, and the nightly `full` job installs it.
+smiles = ["rdkit>=2024.3.2"]
 docs = [
     "sphinx>=7.4",
     # Stays a direct pin: myst-nb asks only for myst-parser>=1, and conf.py's

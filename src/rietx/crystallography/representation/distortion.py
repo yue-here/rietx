@@ -10,16 +10,17 @@ decomposes a given child into amplitudes A_τ per (k, irrep, direction).
 
 ::
 
-    reference_metric(parent, child, transform, *, reference="average") -> (3, 3) float
+    reference_metric(parent, child, transform, *, reference="parent")  -> (3, 3) float
     normalise_in_cell(fields, metric, *, lattice_points=1)            -> (m, N, 3) float
-    distortion_basis(parent, child, transform, *, reference="average") -> ModeBasis
-    mode_amplitudes(parent, child, transform, *, reference="average", tolerance=1.5)
+    distortion_basis(parent, child, transform, *, reference="parent")  -> ModeBasis
+    mode_amplitudes(parent, child, transform, *, reference="parent", tolerance=1.5)
                                                                       -> ModeDecomposition
     displacive_statement(parent, child, transform, *, seed=DISTORTION_SEED,
-                         reference="average", tolerance=1.5)        -> DisplaciveStatement
+                         reference="parent", tolerance=1.5)         -> DisplaciveStatement
     displacive_statement(parent, candidate=DistortionCandidate, *, seed=DISTORTION_SEED)
                                                                       -> DisplaciveStatement
     parent_site_ties(site_map, *, phase_index=0)                     -> tuple of Biso ties
+    reference_strain(phase)                                          -> (ε_a, ε_b, ε_c)
 
 ``displacive_statement`` is WP-1419 chunk 3 (2026-10-21): the child as its
 parent plus absolute, refinable mode amplitudes (``Phase.distortion_modes``),
@@ -46,73 +47,99 @@ Conventions, each of which a caller can get wrong silently:
    irrep's subspace, so it does not depend on the basis chosen inside it
    (eqs. 5–7).  No mass and no occupancy weight enters: a partially occupied
    site counts once.
+   Test: tests/test_distortion_modes.py::test_an_i_centred_child_sums_over_half_its_conventional_cell
 
 2. **The metric is the unstrained reference metric**, G_ref = Pᵀ·G_parent·P,
    never the child's own cell.  Orobengoa 2009 § 2.2, p. 822: "for full
    mathematical consistency (orthogonality and completeness of the set of
    symmetry-adapted modes etc.), the symmetry-mode analysis of the distorted
-   structure should be performed disregarding the strain component"; the
-   strain is a separate Γ-point term.  In the child's strained metric the
-   parent point group is not an isometry, the irrep subspaces at one k are not
-   orthogonal, and Σ A_τ² ≠ ‖u‖² (0.007 Å on the shipped LaMnO₃ fixture).
-   ``reference="average"`` takes G_parent as the parent-symmetric part of the
-   child's metric, the Reynolds average ⟨Rᵀ·G·R⟩ over the parent point group
-   (the Γ1 part of the strain of Campbell et al. 2006 § 4.5), which is what a
-   virtual parent needs: LaMnO₃ at 300 K has no cubic phase to measure.
-   ``reference="parent"`` takes the parent phase's own cell, which must then
-   be invariant under the parent group.  The two differ by the
-   parent-symmetric part of the strain: for a cubic parent every A_τ under
-   ``"parent"`` is the ``"average"`` one times a_parent/a_rms, with
-   a_rms = (tr G/3)^½ of the child's metric in the parent frame, a pure scale;
-   for a lower parent each block of the metric scales on its own.  The
-   SrZrO₃ (Pnma) amplitudes printed in Perez-Mato 2010's supplementary
-   material are reproduced to every printed digit under ``"parent"``;
-   ``"average"`` reads them ×0.9890.
+   structure should be performed disregarding the strain component".  In the
+   child's strained metric the parent point group is not an isometry, the
+   irrep subspaces at one k are not orthogonal, and Σ A_τ² ≠ ‖u‖² (0.007 Å
+   on the shipped LaMnO₃ fixture).  **The default, ``reference="parent"``,
+   takes G_parent from the parent phase's stated cell**, read with the parent
+   group's ties imposed as its parameter table reads them (``_tied_cell``: a
+   tied edge more than ``SYMMETRY_LENGTH_RTOL`` from its source is refused,
+   ``REFERENCE_CELL_NOT_PARENT_SYMMETRIC``).  That is AMPLIMODES's reference
+   structure, the parent the user states (Orobengoa 2009 § 2.2, p. 822), and
+   under it the printed amplitudes of Perez-Mato 2010's supplementary tables
+   are reproduced at their last digit (SrZrO₃ and LaMnO₃ at 300 K; under
+   ``"average"`` they miss by up to 0.013 Å).  ``reference="average"`` takes
+   G_parent as the parent-symmetric part of the child's metric, the Reynolds
+   average ⟨Rᵀ·G·R⟩ over the parent point group: the explicit choice for a
+   parent with no measured cell.  The two differ by the Γ1 strain between the
+   child's parent-symmetric cell and the stated one (Campbell et al. 2006
+   § 4.5: strain is a Γ-point order parameter).  For a cubic parent
+   A_τ(parent) = A_τ(average)/(1 + ε) exactly, with 1 + ε = a_rms/a_parent and
+   a_rms = (tr G/3)^½ of the child's metric in the parent frame, a pure scale
+   (for a lower parent each block of the metric scales on its own), so a
+   guessed parent cell rescales every A_τ; ``ModeDecomposition.reference_strain``
+   and :func:`reference_strain` print ε per parent axis.  SrZrO₃ (Pnma) read
+   under ``"average"`` is ×0.9890 of the printed amplitudes.  The reference is
+   fixed for the life of a ``DistortionModes`` record (``reference_cell``): a fit
+   refines the parent's cell and the amplitudes, never re-decomposes, and
+   reports A_τ = ‖A‖ in the stated reference with the strain beside it.
+   Test: tests/test_distortion_modes.py::test_the_default_reproduces_the_printed_amplitudes_at_their_last_digit,
+   ::test_a_guessed_parent_edge_rescales_every_amplitude_and_the_strain_says_by_how_much
 
 3. **The uniform translation is not a mode.**  It is the acoustic part of the
    Γ-point polar irrep, and it is exactly flat in the data.  It is removed
    from that irrep's subspace, and a polar child's displacement field is
    shifted to keep the arithmetic centre of the atoms unmoved: "the choice
-   that makes this global translation zero" (Perez-Mato 2010 p. 560;
+   that makes this global translation zero" (Perez-Mato 2010 p. 561;
    Orobengoa 2009 p. 831, YMnO₃).  The unweighted mean is removed for every
    child; for a non-polar one it is zero by symmetry.
+   The polar Γ irrep therefore has one mode fewer than AMPLIMODES lists
+   (BaTiO₃ Amm2: three GM4− modes here, four there, because its basis keeps
+   the translation, Orobengoa 2009 § 2.2), so e(τ) is not comparable
+   component by component; A_τ agrees.
+   Test: tests/test_distortion_modes.py::test_a_polar_child_loses_its_global_translation
 
 4. **The basis is complete.**  Every irrep with a non-zero subduction
    frequency under H contributes, primary or secondary, Γ-point ones included
    (Campbell et al. 2006 p. 611; Perez-Mato 2010 p. 561), so Σ_τ n_modes is the
    number of free coordinates of the child.  This is asserted before a basis
    is returned.
+   Test: tests/test_distortion_modes.py::test_the_basis_is_complete
 
 5. **Labels are this package's.**  ``irrep`` is the small-irrep label of
    :mod:`.irreps` at the first arm of the star present in the child, not
    Miller–Love's R4+ or M3+; the comparison with a published table is made on
    the isotropy subgroup each component reports, which does not depend on the
    gauge (the convention :mod:`~rietx.crystallography.magnetic.isotropy`
-   states for its direction labels).  Mode labels also depend on the parent's
+   states for its direction labels).  Two irreps can share an isotropy
+   subgroup and a mode count (a perovskite's M2+ and M3+ both give P4/mbm
+   with one mode), so the subgroup does not always name the row; the
+   displacement pattern does.  Mode labels also depend on the parent's
    origin: with the B cation of a perovskite at the origin the octahedral
-   tilt is R4+, with the A cation there it is R5+ (Campbell 2006 § 4.7; Perez-Mato
-   2010 footnote 8, p. 577).
+   tilt is R4+, with the A cation there it is R5− (Campbell et al. 2006
+   § 4.7, p. 613; Perez-Mato 2010 footnote 8, p. 578).
+   Test: tests/test_distortion_modes.py::test_lamno3_decomposes_alike_under_either_origin_of_its_parent
 
 6. **Scope.**  Every k the child lattice admits is handled, with the arms of
    one star grouped into one irrep by the parent operations that carry one
    arm to another.  Complex irreps (2k not a reciprocal lattice vector) are
    built as the real span of the k and −k fields, which is the physically
-   irreducible pair; no case in the tests exercises that path against a
-   published table.  A child whose atoms do not pair one to one with the
+   irreducible pair; the KNiCl₃ P6₃/mmc → P6₃cm decomposition printed in
+   Perez-Mato 2010's supplementary material (K3 at k = (⅓, ⅓, 0)) checks
+   that path.  A child whose atoms do not pair one to one with the
    parent's (an ordered vacancy, a substitution) is refused.
+   Test: tests/test_distortion_modes.py::test_a_k_whose_double_is_not_reciprocal_is_counted_once,
+   ::test_a_child_whose_atoms_do_not_pair_is_refused; a complex irrep against
+   a published table: owed.
 
 References
 ----------
 Perez-Mato, J. M., Orobengoa, D. & Aroyo, M. I. (2010). *Acta Cryst.* A**66**,
 558 — AMPLIMODES's normalisation (eqs. 3–4, p. 560), the amplitude A_τ
-(eqs. 5–7), the polar origin (p. 560), primary and secondary irreps (p. 561),
+(eqs. 5–7), the polar origin (p. 561), primary and secondary irreps (p. 561),
 and the LaMnO₃ decomposition of Table 13, p. 577.
 Orobengoa, D., Capillas, C., Aroyo, M. I. & Perez-Mato, J. M. (2009).
 *J. Appl. Cryst.* **42**, 820 — eq. (9), the Å unit and the primitive-cell
 multiplicity; § 2.2, p. 822, the unstrained reference structure.
 Campbell, B. J., Stokes, H. T., Tanner, D. E. & Hatch, D. M. (2006).
-*J. Appl. Cryst.* **39**, 607 — the strain as a separate term (§ 4.5) and the
-complete mode set of a subgroup (p. 611).
+*J. Appl. Cryst.* **39**, 607 — strain as a Γ-point order parameter (§ 4.5)
+and the complete mode set of a subgroup (p. 611).
 """
 
 from __future__ import annotations
@@ -221,6 +248,11 @@ class ModeDecomposition:
     cell in the reference metric, after ``translation`` (the mean
     displacement, child fractions) was removed; ``residual`` is what the modes
     do not reach, which is round-off for a child that has its stated symmetry.
+    ``reference_strain`` is the Γ1 strain per parent axis between the child's
+    parent-symmetric cell and the reference, ε_i = √(G_avg,ii/G_ref,ii) − 1
+    in the parent's frame: exactly zero under ``reference="average"``, and
+    under ``"parent"`` the factor a guessed parent cell rescales every A_τ by
+    (1/(1 + ε) for a cubic parent; module docstring, convention 2).
     """
 
     rows: tuple[ModeAmplitude, ...]
@@ -229,6 +261,7 @@ class ModeDecomposition:
     translation: tuple[float, float, float]
     displacements: np.ndarray  # (N, 3) child fractions, translation removed
     basis: ModeBasis
+    reference_strain: tuple[float, float, float]
 
 
 # --------------------------------------------------------------------------
@@ -279,6 +312,18 @@ def _wrap(x: np.ndarray) -> np.ndarray:
 def _is_lattice(delta: np.ndarray, centrings: np.ndarray) -> bool:
     shifted = delta[None, :] - centrings
     return bool(np.any(np.all(np.abs(shifted - np.rint(shifted)) < _POSITION_TOL, axis=1)))
+
+
+def _centrings(rot: np.ndarray, tran: np.ndarray) -> np.ndarray:
+    """The group's centring translations: those of its identity-rotation operations.
+
+    gemmi's operation list carries the conventional cell's centring, so these
+    are (0, 0, 0) and the centring vectors: coset representatives of the
+    lattice relative to the conventional cell's integer lattice, as many as the
+    lattice points in one conventional cell (Souvignier 2016, *International
+    Tables for Crystallography* Vol. A, 6th ed., ch. 1.3, pp. 24–25).
+    """
+    return tran[np.all(rot == np.eye(3, dtype=np.int64), axis=(1, 2))]
 
 
 def _orth(columns: np.ndarray) -> np.ndarray:
@@ -354,33 +399,65 @@ def _k_text(k) -> tuple[str, str, str]:
 # the metric and the normalisation
 # --------------------------------------------------------------------------
 
+def _stated_parent_metric(parent, *, takes_reference: bool) -> np.ndarray:
+    """The parent's stated cell as its own table reads it, as a metric.
+
+    Ties imposed within ``SYMMETRY_LENGTH_RTOL`` and refused beyond
+    (``_tied_cell``), and the metric checked invariant under the parent group
+    to 1e-9 (relative), the one bound a parent stated by an operator list
+    meets, since it has no symbol to take ties from.  The ``"parent"``
+    reference and ``distortion_candidates`` read the parent's cell here, and
+    ``_from_candidate`` checks a candidate against the same ``_tied_cell``, so
+    the package has one reading of it.
+    ``takes_reference`` says whether the caller has a ``reference=`` argument:
+    when it has, the refusal also names ``reference='average'``;
+    :func:`~rietx.crystallography.magnetic.isotropy.distortion_candidates` has
+    none, so its refusal names only the edit to the cell (#2024, item 2).
+    """
+    rot, _ = _operations(_group(parent))
+    if takes_reference:
+        why = "the parent's stated cell is the unstrained reference"
+        average = ("reference='average' to take the parent-symmetric part of the child's cell")
+    else:
+        why = ("distortion_candidates builds each child's cell and its mode basis from the "
+               "parent's stated cell")
+    try:
+        metric = _cell_metric(_tied_cell(parent, "parent.cell"))
+    except ValueError as exc:
+        fix = f", or pass {average}" if takes_reference else ""
+        raise ValueError(f"REFERENCE_CELL_NOT_PARENT_SYMMETRIC: {exc}; {why}, so state it in "
+                         f"its group's setting{fix}") from exc
+    drift = max(float(np.max(np.abs(r.T @ metric @ r - metric))) for r in rot)
+    if drift > 1e-9 * float(np.max(np.abs(metric))):
+        head = ("REFERENCE_CELL_NOT_PARENT_SYMMETRIC: the parent phase's cell is not invariant "
+                f"under its own group (R^T G R - G up to {drift:.3g} A^2)")
+        if takes_reference:
+            raise ValueError(f"{head}, so it cannot be the unstrained reference; pass {average}")
+        raise ValueError(f"{head}, and {why}, so state a cell its operations leave unchanged "
+                         "(to 1e-9, relative)")
+    return metric
+
+
 def _parent_metric(parent, child, big, reference: str) -> np.ndarray:
     if reference not in REFERENCES:
         raise ValueError(f"reference must be one of {REFERENCES}, got {reference!r}")
-    rot, _ = _operations(_group(parent))
     if reference == "parent":
-        metric = _cell_metric(parent.cell)
-        drift = max(float(np.max(np.abs(r.T @ metric @ r - metric))) for r in rot)
-        if drift > 1e-9 * float(np.max(np.abs(metric))):
-            raise ValueError(
-                "REFERENCE_CELL_NOT_PARENT_SYMMETRIC: the parent phase's cell is not invariant "
-                f"under its own group (R^T G R - G up to {drift:.3g} A^2), so it cannot be the "
-                "unstrained reference; pass reference='average' to take the parent-symmetric "
-                "part of the child's cell")
-        return metric
+        return _stated_parent_metric(parent, takes_reference=True)
+    rot, _ = _operations(_group(parent))
     inv = np.linalg.inv(big)
     child_in_parent = inv.T @ _cell_metric(child.cell) @ inv
     return sum(r.T @ child_in_parent @ r for r in rot) / len(rot)
 
 
-def reference_metric(parent, child, transform, *, reference: str = "average") -> np.ndarray:
+def reference_metric(parent, child, transform, *, reference: str = "parent") -> np.ndarray:
     """G_ref = Pᵀ·G_parent·P, the unstrained metric the modes live in (child frame).
 
-    ``reference="average"`` takes G_parent as the Reynolds average ⟨Rᵀ·G·R⟩
-    of the child's metric over the parent point group, at the child's own
-    scale; ``"parent"`` takes the parent phase's cell, refused when that cell
-    is not invariant under the parent group.  Orobengoa et al. (2009) § 2.2,
-    p. 822.
+    ``reference="parent"`` (the default) takes the parent phase's stated cell,
+    its group's ties imposed as its table imposes them, refused when that
+    cell is not invariant under the parent group; ``"average"`` takes the
+    Reynolds average ⟨Rᵀ·G·R⟩ of the child's metric over the parent point
+    group, at the child's own scale, for a parent with no measured cell.
+    Orobengoa et al. (2009) § 2.2, p. 822; module docstring, convention 2.
     """
     big, _ = _transform(transform)
     return big.T @ _parent_metric(parent, child, big, reference) @ big
@@ -527,7 +604,7 @@ def _child_operations(child, big, small, parent_group):
     """H's operations restated in the parent frame, checked to lie in G."""
     rot_h, tran_h = _operations(_group(child))
     rot_g, tran_g = _operations(parent_group)
-    cen_g = tran_g[np.all(rot_g == np.eye(3, dtype=np.int64), axis=(1, 2))]
+    cen_g = _centrings(rot_g, tran_g)
     inv = np.linalg.inv(big)
     out = []
     for r, t in zip(rot_h, tran_h):
@@ -550,7 +627,7 @@ def _child_operations(child, big, small, parent_group):
 def _commensurate_kvectors(group, big, child_centrings) -> list:
     """Every k of the parent that is a reciprocal vector of the child lattice."""
     rot_g, tran_g = _operations(group)
-    n_cen = int(np.sum(np.all(rot_g == np.eye(3, dtype=np.int64), axis=(1, 2))))
+    n_cen = len(_centrings(rot_g, tran_g))
     det = abs(np.linalg.det(big))
     denominators = [Fraction(float(v)).limit_denominator(48).denominator for v in big.ravel()]
     q = math.lcm(*denominators)
@@ -615,7 +692,7 @@ def _isotropy(field_frac, ref: _Reference, metric) -> tuple[str, int | None, int
     return f"{data.international} ({data.number})", int(data.number), len(data.rotations)
 
 
-def distortion_basis(parent, child, transform, *, reference: str = "average") -> ModeBasis:
+def distortion_basis(parent, child, transform, *, reference: str = "parent") -> ModeBasis:
     """Every symmetry-adapted mode a child of ``parent`` admits, in Å.
 
     The modes are the displacement fields of the parent structure, periodic
@@ -629,18 +706,24 @@ def distortion_basis(parent, child, transform, *, reference: str = "average") ->
     secondary irreps are both returned, so the basis is complete: Σ n_modes is
     the child's number of free coordinates, which is asserted.  Each mode is
     normalised over the child's primitive cell in the reference metric
-    (Perez-Mato, Orobengoa & Aroyo 2010, eqs. 3–4; module docstring).
+    (Perez-Mato, Orobengoa & Aroyo 2010, eqs. 3–4; module docstring), the
+    parent's stated cell by default (convention 2).
     """
     return _distortion_basis(parent, child, transform, reference)[0]
 
 
-def _distortion_basis(parent, child, transform, reference: str
+def _distortion_basis(parent, child, transform, reference: str, *, metric=None
                       ) -> tuple[ModeBasis, _Reference]:
-    """:func:`distortion_basis`, with the reference structure it was built on."""
+    """:func:`distortion_basis`, with the reference structure it was built on.
+
+    ``metric`` is the parent's metric when the caller has already read it
+    (``distortion_candidates`` reads the parent's cell once and builds the
+    child's cell at the same metric); ``None`` reads it here, by ``reference``.
+    """
     big, small = _transform(transform)
     inv = np.linalg.inv(big)
     group = _group(parent)
-    g_parent = _parent_metric(parent, child, big, reference)
+    g_parent = _parent_metric(parent, child, big, reference) if metric is None else metric
     g_ref = big.T @ g_parent @ big
     ref = _reference(parent, big, small)
     n_atoms = len(ref.species)
@@ -658,7 +741,7 @@ def _distortion_basis(parent, child, transform, reference: str
 
     # the parent's operations, one per rotation, and their actions on the child cell
     rot_g, tran_g = _operations(group)
-    cen_g = tran_g[np.all(rot_g == np.eye(3, dtype=np.int64), axis=(1, 2))]
+    cen_g = _centrings(rot_g, tran_g)
     coset: dict = {}
     for r, t in zip(rot_g, tran_g):
         coset.setdefault(r.tobytes(), (r, t))
@@ -824,17 +907,23 @@ def _child_atoms(child) -> tuple[np.ndarray, tuple[str, ...]]:
     return np.array(pos), tuple(species)
 
 
-def mode_amplitudes(parent, child, transform, *, reference: str = "average",
+def mode_amplitudes(parent, child, transform, *, reference: str = "parent",
                     tolerance: float = 1.5) -> ModeDecomposition:
     """Decompose a child structure into ``A_τ`` per (k, irrep, direction), in Å.
 
     The child's atoms are paired one to one with the parent's images in the
     child cell (same element, nearest in the reference metric, at most
     ``tolerance`` Å apart), the mean displacement is removed (the polar
-    origin of Perez-Mato et al. 2010 p. 560), and the field is projected on
+    origin of Perez-Mato et al. 2010 p. 561), and the field is projected on
     :func:`distortion_basis`'s modes.  A_τ is the norm of each projection
     over the child's primitive cell (eqs. 5–7), so Σ A_τ² equals the field's
     own squared norm and no A_τ depends on the basis inside its irrep.
+
+    The reference is the parent's stated cell by default, AMPLIMODES's
+    (convention 2).  Its likeliest misuse is a parent typed at a round edge:
+    every A_τ is then rescaled by the strain between that edge and the
+    child's, which ``reference_strain`` prints per parent axis (−0.21 for a
+    5.0 Å parent of LaMnO₃, whose amplitudes all come out ×1.27).
     """
     from scipy.optimize import linear_sum_assignment
 
@@ -884,9 +973,51 @@ def mode_amplitudes(parent, child, transform, *, reference: str = "average",
     total = math.sqrt(max(inner(disp, disp), 0.0))
     left = disp - reached
     residual = math.sqrt(max(inner(left, left), 0.0))
+    big, _ = _transform(transform)
     return ModeDecomposition(
         rows=tuple(rows_out), total=total, residual=residual,
-        translation=tuple(float(v) for v in shift), displacements=disp, basis=basis)
+        translation=tuple(float(v) for v in shift), displacements=disp, basis=basis,
+        reference_strain=_strain(_parent_metric(parent, child, big, "average"),
+                                 _parent_metric(parent, child, big, reference)))
+
+
+def _strain(g_cell, g_ref) -> tuple[float, float, float]:
+    """ε_i = √(G_cell,ii/G_ref,ii) − 1 per parent axis, both metrics in the parent's frame."""
+    return tuple(math.sqrt(float(g_cell[i, i]) / float(g_ref[i, i])) - 1.0
+                 for i in range(3))  # type: ignore[return-value]
+
+
+def reference_strain(phase) -> tuple[float, float, float]:
+    """The Γ1 strain per parent axis between a statement's parent cell and its reference.
+
+    ``phase`` carries ``distortion_modes`` (the reference, ``reference_cell``,
+    fixed when the record was written) and ``parent_cell`` (the parent's cell,
+    refined by a fit), both as :func:`displacive_statement` writes them.
+    ε_i = a_i/a_ref,i − 1 for the parent's edges a, b, c, with a_ref the
+    reference cell carried back into the parent's frame through the record's
+    ``transform``.  Zero where the statement was made with
+    ``reference="average"`` and the parent's cell has not moved; otherwise
+    every A_τ the record reports is in a metric that much off the parent cell
+    the fit measures (for a cubic parent A_τ scales as 1/(1 + ε); module
+    docstring, convention 2).  Campbell, Stokes, Tanner & Hatch (2006),
+    *J. Appl. Cryst.* **39**, 607, § 4.5, for strain as a Γ-point order
+    parameter.  Raises for a phase lacking either record (a parent stated by
+    an operator list has no ``parent_cell``).
+    """
+    from ..magnetic.operators import parse_transform
+
+    record = getattr(phase, "distortion_modes", None)
+    if record is None:
+        raise ValueError(f"phase {phase.name!r} has no distortion_modes, so no reference")
+    if phase.parent_cell is None:
+        raise ValueError(
+            f"phase {phase.name!r} has no parent_cell (a parent stated by an operator list "
+            "keeps the child's own cell), so there is no parent cell to compare the "
+            "reference with")
+    big = np.asarray(parse_transform(record.transform)[0], dtype=np.float64)
+    inv = np.linalg.inv(big)
+    g_ref = inv.T @ _cell_metric_from(record.reference_cell) @ inv
+    return _strain(_cell_metric(phase.parent_cell.cell), g_ref)
 
 
 def _count(species) -> str:
@@ -1152,25 +1283,84 @@ def _site_modes(comp: IrrepModes, ref: _Reference, labels, whiten) -> list[tuple
     return out
 
 
-def _lost_translations(big) -> list[np.ndarray]:
-    """The parent lattice vectors inside one child cell, one per coset of the child lattice.
+def _lost_translations(big, centrings) -> list[np.ndarray]:
+    """The integer vectors modulo the child lattice, one per class.
 
     The translations the child's cell hides: the parent group acts on a field
     over the child cell only with them included, so the symmetry-adapted modes
     are those of the whole parent group (Perez-Mato, Orobengoa & Aroyo 2010,
     *Acta Cryst.* A**66**, 558, eqs. 3–4; Orobengoa et al. 2009, *J. Appl.
-    Cryst.* **42**, 820, § 2.2).
+    Cryst.* **42**, 820, § 2.2).  The callers add them to every parent
+    operation, and gemmi's operation list already carries the parent's
+    ``centrings`` (:func:`_centrings`), so together they reach every parent
+    lattice point modulo the child lattice: the shape
+    ``magnetic.supercell.lattice_cosets`` takes for the same job.
+
+    **Two counts are checked.**  The classes number h = |det P| × the order of
+    P's columns modulo ℤ³: |det P| where P is integral, more where a centred
+    parent's child cell is smaller than its conventional cell (Fm-3m → P2₁/n,
+    |det P| = ½, h = 1, #2026).  With the centrings they cover |det P| × (lattice
+    points per conventional parent cell) parent lattice points, the centring
+    vectors being coset representatives of the parent lattice relative to the
+    integer one (Souvignier 2016, *International Tables for Crystallography*
+    Vol. A, 6th ed., ch. 1.3, pp. 24–25).  The cell's integer box is walked
+    first, so an integral P's list and its order are what they were; a class
+    the box misses is reached by a breadth-first walk over steps ±eᵢ, which
+    visits each class of the finite group ℤ³ modulo the child lattice once.  Both
+    walks close only on a rational P, so a P further than 1e-9 from a fraction with
+    denominator up to 96 is refused with a ``ValueError`` before either runs.
     """
+    # Both walks below close only on a rational P: for entries that are decimal
+    # approximations of thirds they never do (period up to 10**6).  Refuse such a
+    # P at once, as `_format_transform` refuses a transform entry that is not a
+    # simple rational (same denominator bound, same 1e-9).
+    rational = np.array([[float(Fraction(float(v)).limit_denominator(96)) for v in row]
+                         for row in np.asarray(big, dtype=float)])
+    if float(np.abs(rational - big).max()) > 1e-9:
+        raise ValueError(
+            "the child cell's transform P is not a simple rational matrix (an entry "
+            "differs from every fraction with denominator up to 96 by more than 1e-9): "
+            f"{np.asarray(big).tolist()!r}.  The parent lattice vectors it hides cannot be "
+            "counted from it.  Write each entry as an exact fraction, such as 2/3 for 0.666667.")
     inv = np.linalg.inv(big)
+
+    def key(v) -> tuple:
+        return tuple(np.round(_wrap(inv @ v), 6))
+
     corners = np.array([big @ np.array(c, float) for c in itertools.product((0, 1), repeat=3)])
     lo = np.floor(corners.min(axis=0)).astype(int)
     hi = np.ceil(corners.max(axis=0)).astype(int)
     seen: dict[tuple, np.ndarray] = {}
     for t in itertools.product(*(range(a, b + 1) for a, b in zip(lo, hi))):
-        c = _wrap(inv @ np.array(t, float))
-        key = tuple(np.round(c, 6))
-        seen.setdefault(key, np.array(t, float))
-    if abs(len(seen) - abs(np.linalg.det(big))) > 1e-6:
+        seen.setdefault(key(np.array(t, float)), np.array(t, float))
+    steps = np.vstack([np.eye(3), -np.eye(3)])
+    frontier = list(seen.values())
+    while frontier:
+        found = []
+        for v in frontier:
+            for w in v[None, :] + steps:
+                if key(w) not in seen:
+                    seen[key(w)] = w
+                    found.append(w)
+        frontier = found
+
+    # the order of P's columns modulo Z^3: the group they generate in (R/Z)^3
+    columns = [_wrap(big[:, i].copy()) for i in range(3)]
+    reached = {tuple(np.round(np.zeros(3), 6)): np.zeros(3)}
+    frontier = [np.zeros(3)]
+    while frontier:
+        found = []
+        for v in frontier:
+            for c in columns:
+                w = _wrap(v + c)
+                if tuple(np.round(w, 6)) not in reached:
+                    reached[tuple(np.round(w, 6))] = w
+                    found.append(w)
+        frontier = found
+    det = abs(np.linalg.det(big))
+    points = {key(t + np.asarray(c, float)) for t in seen.values() for c in centrings}
+    if (abs(len(seen) - det * len(reached)) > 1e-6
+            or abs(len(points) - det * len(centrings)) > 1e-6):
         raise RuntimeError("the parent lattice vectors in the child cell miscount; this is a bug")
     return list(seen.values())
 
@@ -1185,7 +1375,7 @@ def _parent_actions(parent, ref: _Reference, big, small) -> list[tuple[np.ndarra
     """
     inv = np.linalg.inv(big)
     rot_g, tran_g = _operations(_group(parent))
-    lost_all = _lost_translations(big)
+    lost_all = _lost_translations(big, _centrings(rot_g, tran_g))
     seen: dict[tuple, tuple[np.ndarray, np.ndarray]] = {}
     for r, t in zip(rot_g, tran_g):
         rc = inv @ r.astype(float) @ big
@@ -1268,11 +1458,13 @@ def _from_candidate(parent, candidate, reference: str):
     ``magnetic/`` (#418's layering).  A candidate the probe refused has no
     child, and one whose isotropy group failed verification is not a child of
     its direction; both are refused, naming why.  The basis is the
-    candidate's own, built in the ``"average"`` reference, and it must have
-    been built from this parent: the same atoms and the same cell (the
-    parent's metric carried through P is the candidate child's, to
-    ``_RANK_TOL``, relative), so a parent whose cell has moved since
-    ``distortion_candidates`` ran is refused rather than stated on the old one.
+    candidate's own, and it must have been built from this parent: the same
+    atoms and the same cell (the parent's metric carried through P is the
+    candidate child's, to ``_RANK_TOL``, relative), so a parent whose cell has
+    moved since ``distortion_candidates`` ran is refused rather than stated on
+    the old one.  That check is also why either ``reference`` is accepted: the
+    candidate's child sits at the parent's metric, so its parent-symmetric
+    part is the parent's cell and the two references are one metric.
     """
     name = getattr(candidate, "label", repr(candidate))
     refusal = getattr(candidate, "refusal", None)
@@ -1284,10 +1476,8 @@ def _from_candidate(parent, candidate, reference: str):
             f"candidate {name} failed verification ({inner.verification_reason}): its "
             "isotropy group is not the stabiliser of its direction, so its child is not "
             "this candidate's to state")
-    if reference != "average":
-        raise ValueError(
-            f"a candidate's basis is built in the 'average' reference, not {reference!r}; "
-            "pass its child and transform instead to state it in another")
+    if reference not in REFERENCES:
+        raise ValueError(f"reference must be one of {REFERENCES}, got {reference!r}")
     big, small = _transform(candidate.transform)
     ref = _reference(parent, big, small)
     basis = candidate.basis
@@ -1409,7 +1599,7 @@ def _parent_cell_of(parent, child, big, small):
 
 
 def displacive_statement(parent, child=None, transform=None, *, candidate=None,
-                         seed: float = DISTORTION_SEED, reference: str = "average",
+                         seed: float = DISTORTION_SEED, reference: str = "parent",
                          tolerance: float = 1.5) -> DisplaciveStatement:
     """State ``child`` as ``parent`` plus refinable mode amplitudes (WP-1419).
 
@@ -1490,6 +1680,15 @@ def displacive_statement(parent, child=None, transform=None, *, candidate=None,
     Not a warning, since the GSAS and GSAS-II importers state every refined
     child's cell free; not a refusal.  An operator-list parent's child keeps
     its own cell flags.
+
+    **The reference** is the parent's stated cell by default
+    (``reference="parent"``, AMPLIMODES's; module docstring, convention 2),
+    written to the record as ``reference_cell`` and fixed for its life: a fit
+    refines the parent's cell and the amplitudes against it, never
+    re-decomposing.  ``reference="average"`` is the explicit choice for a
+    parent with no measured cell.  :func:`reference_strain` reads the strain
+    between the two off the returned phase, and a fit reports it beside each
+    A_τ (``DistortionTotal.reference_strain``).
 
     A mixed-occupancy parent site is refused (two parent atoms on one site,
     ``_reference``), as are atoms that do not pair one to one
@@ -1841,7 +2040,7 @@ def amplitude_action(phase) -> AmplitudeAction:
         return None if best is None else best[1]
 
     rot_g, tran_g = _operations(resolve_group(record.parent_space_group, None))
-    lost_all = _lost_translations(big)
+    lost_all = _lost_translations(big, _centrings(rot_g, tran_g))
     seen: dict[tuple, tuple[np.ndarray, np.ndarray]] = {}
     for r, t in zip(rot_g, tran_g):
         rc = inv @ r.astype(np.float64) @ big

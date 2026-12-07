@@ -180,7 +180,7 @@ class RadiationCapability(Base):
     #: own refusal reads — so this cannot claim a support the validator denies.
     #: False for X-rays, where one shared f′/f″ cannot serve λ and λ/n.
     harmonic_contamination: bool
-    #: ``True`` where a histogram of this radiation carries the magnetic
+    #: ``True`` where a pattern of this radiation carries the magnetic
     #: structure factor of a phase that declares a moment (WP-1327).  Read off
     #: ``crystallography.magnetic.scattering.MAGNETIC_SOURCE_KINDS``, the table
     #: ``model.forward.magnetic_wanted`` dispatches on, so it cannot claim a
@@ -297,6 +297,9 @@ class Capabilities(Base):
     #: registries so the GUI form, the agent schema and ``SearchSpec`` cannot
     #: disagree about what may be asked for
     indexing_engines: list[EngineCapability] = Field(default_factory=list)
+    #: the structure-solution engines (#562 S2b), quoted from the live
+    #: registry, as the indexing ones are
+    solve_engines: list[EngineCapability] = Field(default_factory=list)
     #: ``SYSTEM_ORDER`` verbatim — the order *is* information (cheapest first)
     crystal_systems: list[str] = Field(default_factory=list)
     #: Bravais centrings each system admits, ``engines.CENTRINGS`` verbatim
@@ -348,6 +351,7 @@ def capabilities() -> Capabilities:
     from .gui.textdoc import FORMAT_VERSION as TEXTDOC_FORMAT_VERSION
     from .model import compiled
     from .skill import skill_path
+    from .solve.engines import engine_descriptions as solve_engine_descriptions
 
     _skill = skill_path()
 
@@ -379,6 +383,8 @@ def capabilities() -> Capabilities:
         indexing_engines=[
             EngineCapability(name=name, description=desc)
             for name, desc in sorted(engine_descriptions().items())],
+        solve_engines=[EngineCapability(name=name, description=desc)
+                       for name, desc in solve_engine_descriptions().items()],
         crystal_systems=list(SYSTEM_ORDER),
         centrings={system: list(letters)
                    for system, letters in CENTRINGS.items()},
@@ -528,7 +534,7 @@ def _anode(name: str) -> AnodeCapability:
 #: test asserting the same ``hasattr``, which is how ``indexing`` stayed
 #: ``False`` from the day the feature shipped (see the module docstring).
 _SURFACE_FLAGS: dict[str, str] = {
-    "multi_histogram": "refine_multi",
+    "joint_refinement": "refine_joint",
     "sequential_series": "refine_sequential",
     "project_container": "Project",
     "background_estimation": "auto_background",
@@ -592,7 +598,7 @@ def _features() -> dict[str, bool]:
         # exactly as the rest of this arm does.
         "satellites": "propagation_vector" in Phase.model_fields,
         # a magnetic moment on a site under a magnetic space group, refined
-        # against a neutron histogram (WP-1327).  Derived from the fields, like
+        # against a neutron pattern (WP-1327).  Derived from the fields, like
         # every flag here: the two together are what makes a moment model
         # expressible at all, and either alone is not.  Which *radiations* carry
         # the term is reported per source kind, as

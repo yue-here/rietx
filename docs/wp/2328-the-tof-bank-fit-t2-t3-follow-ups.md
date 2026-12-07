@@ -86,7 +86,7 @@ pull `alpha1` down.
   renamed pair, changes `FitReport`, a stored format, so the choice is held
   for the maintainer (the 2026-12-03 triage batch). It sits beside this WP's
   `summary()` task, which removes the line pointing at regions a bank does
-  not have.
+  not have. *Ruled 2026-12-04:* "go" on option (a). The task below builds it.
 - **2026-12-03, from the issue triage: #1980, the basis a GSAS `ESD` record
   implies.** `io/formats/gsas.py`, `_intensity_basis`, reads every `ESD` bank
   as `counts` because "every obtainable `ESD` file is a data-acquisition
@@ -97,7 +97,10 @@ pull `alpha1` down.
   today) and `counts` kept with a warning naming both readings. A
   non-magnetic reader's new case goes to the maintainer (`docs/rulings.md`
   § Triggers, 2026-11-28), so the form is held for him in the 2026-12-03
-  triage batch. Only a flight-time bank changes a number.
+  triage batch. Only a flight-time bank changes a number. *Ruled 2026-12-04:*
+  the reader is a time-of-flight one, so Yue sent the call to Mike: "send this
+  to mike if it's ToF". His answer was posted on #1980 that day. The form is
+  Mike's, recorded there as "Ruled by Mike".
 - **2026-12-03, from the issue triage: #1981, the design record still fences
   time-of-flight.** `docs/DESIGN.md` says "FPA/neutron/TOF fenced in v2"
   (§ Scope discipline) and lists TOF under "What stays fenced" (the
@@ -113,7 +116,8 @@ pull `alpha1` down.
   Where Pawley on a bank enters the rung order ruled 2026-11-11 (T-2/T-3,
   then T-5, then T-6) amends that ruling, so it is held for the maintainer
   (the 2026-12-03 triage batch). Not a task here: the answer names the rung
-  that owns it.
+  that owns it. *Ruled 2026-12-04:* "go" on option (a), a new rung after T-5.
+  ROADMAP § v2+ records the amended order.
 
 ## Non-goals
 
@@ -130,7 +134,20 @@ pull `alpha1` down.
       `references/tof.md` row move with it.
 - [ ] The hump-width guard run on a bank in µs, against the FWHM from σ(d) and
       γ(d) at the hump's position, with a warning when a bank's hump keeps the
-      5.0 default (review round 5 item 4, round 6 item 2).
+      5.0 default (review round 5 item 4, round 6 item 2). *Ruled 2026-12-05
+      (Yue), on PR #2016*, verbatim: "post any drafts, accept any clear
+      calls". The bar `HUMP_MIN_WIDTH_MULT` (a hump under 4 instrument FWHMs
+      is a peak) was measured on one constant-wavelength pattern (NIST BT-1,
+      WP-1102). It applies on a bank as built. The `HUMP_TOO_NARROW` help
+      entry says the bar is unmeasured on a bank. The shift lead brought it
+      as a clear call, because time-of-flight design calls stay Yue's
+      (`docs/rulings.md` § Triggers, 2026-12-04).
+- [ ] A bank hump's stored unit. On a bank a `HumpComponent`'s `position` and
+      `fwhm` are µs, but the stored `Parameter.unit` still reads `"deg"` on
+      both (Mike's flag in PR #2016's description). PR #1942 wrote the bank
+      unit back for a phase's `lor_size` and `gauss_size` and left the hump.
+      Write `µs` back on a bank hump the same way. The round-1 review of
+      #2016 (follow-up 4) promised this item an owner here.
 - [ ] `summary()` on a bank: no "to draw these regions" line, since a bank has
       none (round 5 item 2).
 - [ ] Three text trims (round 4 item 3, round 5 item 3):
@@ -149,13 +166,17 @@ pull `alpha1` down.
       2026-12-03): one row per reflection in the bank's own terms, and
       `result.plot()`'s default axis follows the result's abscissa. A test
       runs each post-fit verb on a fitted bank.
-- [ ] The `ESD` basis (#1980, Inherited 2026-12-03), in the form the
-      maintainer picks. Reader output (`tests.reader_output`).
+- [ ] The `ESD` basis (#1980, Inherited 2026-12-03), in the form Mike picks
+      (Yue's ruling of 2026-12-04). Reader output (`tests.reader_output`).
 - [ ] The design record's three TOF-fence sentences point at ROADMAP § v2+'s
       amendments (#1981, Inherited 2026-12-03).
-- [ ] Layer 0 on a bank (#1978, Inherited 2026-12-03), once the maintainer
-      has chosen between building it now and waiting for T-5. Declining it
-      with that choice recorded is an answer.
+- [ ] Layer 0 on a bank (#1978, Inherited 2026-12-03), built now (ruled
+      2026-12-04). The census and the region list run in the fit's own
+      abscissa. The matching tolerance is read in units of the local FWHM.
+      `FitReport` gains additive fields, so every saved report stays valid.
+      Acceptance from #1978: a two-phase synthetic bank whose minor phase's
+      strongest line is left out of the model is reported unmatched at its
+      flight time. Mike's to build, with the rest of the track.
 
 ## Acceptance
 
@@ -175,6 +196,21 @@ unit, and each other task is ticked or declined with its reason.
   WP-2318 (absorption on a bank).
 
 ## Handover log
+
+- **2026-12-05** — One ruling and one new task. Yue accepted the shift
+  lead's clear calls ("post any drafts, accept any clear calls"). On PR
+  #2016 that keeps the 4× hump-width bar on a bank as built, with the help
+  entry saying it is unmeasured there (the hump-width task). The task list
+  gains the bank hump's stored unit, which Mike flagged on #2016. No task was
+  started here.
+
+- **2026-12-04** — Three rulings from the 2026-12-03 triage batch. Yue
+  answered "go" on #1978's option (a): the census on a bank is built now, as
+  the Layer 0 task. He answered "go" on #1982's option (a): Pawley on a bank
+  is a new rung after T-5, recorded in ROADMAP § v2+. He sent #1980 to Mike,
+  since the reader is a time-of-flight one. That routing covers #1980 alone
+  (`docs/rulings.md` § Triggers). Mike (mustachefeeling) holds the track as
+  PRs off his fork, so the Layer 0 task is his to build. No task was started.
 
 - **2026-12-01** — created, from the bookkeeping after PR #1548 merged. No open
   WP owns these follow-ups: 1927 and 2032 are closed, 2318 is the absorption

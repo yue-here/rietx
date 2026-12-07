@@ -65,9 +65,10 @@ def _perovskite(a):
 
 @pytest.fixture(scope="module")
 def lamno3():
-    """The Pnma fixture decomposed by C1, and the cubic edge of its reference metric."""
+    """The Pnma fixture decomposed by C1 at its own Γ-average, and that cubic edge."""
     child = structure_from_cif(DATA / "gsas2_bt1_lamno3.cif").phases[0]
-    dec = D.mode_amplitudes(_perovskite(3.9), child, (LAMNO3_P, LAMNO3_ORIGIN))
+    dec = D.mode_amplitudes(_perovskite(3.9), child, (LAMNO3_P, LAMNO3_ORIGIN),
+                            reference="average")
     big = np.array(LAMNO3_P, dtype=float)
     inv = np.linalg.inv(big)
     g_parent = inv.T @ dec.basis.metric @ inv
@@ -544,31 +545,25 @@ def test_a_stated_child_carries_no_refusal(at_r, at_gamma, at_x_and_m):
         assert cands and all(c.refusal is None and c.child is not None for c in cands)
 
 
-def test_fewer_operations_than_the_group_is_not_reported_as_more(at_gamma, monkeypatch):
+def test_fewer_operations_than_the_group_is_not_reported_as_more(at_gamma):
     """A draw keeping fewer operations than the isotropy group is a tolerance miss.
 
-    The probe's lattice is the parent's metric averaged over the parent's point
-    group.  Skipping the average on a parent whose c is 1.3 % longer than a
-    hands spglib a tetragonal lattice for the R3m child at Γ, which the field
-    (rms 0.05 Å, 50× the tolerance) cannot hide: spglib keeps fewer than the
-    group's 6 operations on every draw.  On main this read as
+    The probe's lattice is the parent's cell with its group's ties imposed
+    (``distortion_candidates`` refuses a cell they do not hold).  Handing the
+    probe instead a metric whose c is 1.3 % longer than a gives spglib a
+    tetragonal lattice for the R3m child at Γ, which the field (rms 0.05 Å,
+    50× the tolerance) cannot hide: spglib keeps fewer than the group's 6
+    operations on every draw.  On main this read as
     ``DISTORTION_CHILD_LARGER`` ("these atoms cannot realise the direction's
     group"), which points the user the wrong way (review round 1).
     """
     parent, cands = at_gamma
     rhombohedral = [c for c in cands if _number(c) == 160]  # R3m, Γ4− (a,a,a)
     assert len(rhombohedral) == 1, [(c.label, c.child_group) for c in cands]
-    strained = parent.model_copy(deep=True)
-    strained.cell.c.value = 1.013 * parent.cell.a.value
-
-    def unaveraged(phase, _rotations):
-        a, b, c, al, be, ga = phase.cell.lengths_angles()
-        assert al == be == ga == 90.0
-        return np.diag([a * a, b * b, c * c])
-
-    monkeypatch.setattr(I, "_parent_metric_symmetric", unaveraged)
+    a = parent.cell.a.value
+    untied = np.diag([a * a, a * a, (1.013 * a) ** 2])
     with pytest.raises(ValueError) as info:
-        I._standard_child(strained, _parent_group(strained), rhombohedral[0].candidate)
+        I._standard_child(parent, _parent_group(parent), rhombohedral[0].candidate, untied)
     message = str(info.value)
     assert message.startswith("DISTORTION_CHILD_SMALLER: "), message
     assert "cannot realise" not in message

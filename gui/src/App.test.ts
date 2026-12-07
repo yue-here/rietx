@@ -4300,7 +4300,7 @@ const MEDIUM_CANDIDATE = {
   n_indexed: 20, n_lines: 20,
   fom: [{ name: "M20", value: 43.1, n_lines: 20, blind_spot: "" }],
   found_by: ["dichotomy", "trial_error"], confidence: "medium",
-  confidence_caveats: ["shift_allowance_assumed"], ambiguity: [], lebail: null,
+  confidence_caveats: ["shift_allowance_assumed"], ambiguity: [], pawley: null,
   diagnostics: [],
 };
 
