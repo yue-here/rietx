@@ -39,7 +39,7 @@ If a stage made things worse, `Refinement.checkout` returns the model to an earl
 
 The `profile` stage above frees all five width terms together.
 `mccusker_default` frees `w` alone first and then `u`, `v`, `x` and `y`, and on this pattern it ends at the same Rwp as the hand-run stage.
-To see where the preset pulls ahead, ask it for a report at each stage:
+To compare the two stage by stage, ask the preset for a report at each stage:
 
 ```{literalinclude} ../../../examples/guides/stage.py
 :language: python

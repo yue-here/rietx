@@ -543,6 +543,13 @@ class PlanSpec(Base):
         if mode is not None:
             check_mode(mode)
         for name, build in PLAN_PRESETS.items():
+            if geometry is not None and PlanSpec.from_plan(
+                    resolve_plan(name, "rietveld", geometry)
+            ) != PlanSpec.from_plan(build()):
+                # under this geometry the name no longer runs its bare plan, so
+                # a stored bare expansion (made before the name swapped) must
+                # not wear it: a fresh pick of the name would run something else
+                continue
             if PlanSpec.from_plan(build()) == self:
                 return name
         if geometry is None:

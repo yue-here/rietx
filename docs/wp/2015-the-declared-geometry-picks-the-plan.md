@@ -1,6 +1,6 @@
 # WP-2015 — The declared geometry picks the plan, and a geometry can be unstated
 
-Milestone: generality · Status: 🔄 2026-11-04 — in review (PR #1405): Bragg-Brentano's default frees the displacement, a hand-built geometry is `unstated` and warns; seven provisional choices await the maintainer, leftovers in #1409
+Milestone: generality · Status: 🔄 2026-11-04 — in review (PR #1405): Bragg-Brentano's default frees the displacement, a hand-built geometry is `unstated` and warns; the maintainer's ruling of 2026-11-16 is built (displacement in place of the zero); questions 1, 5 and 9 await him, leftovers in #1409
 Track: The audits
 Depends on: —
 Priority: P2 2026-10-19 — a generality-audit ruling (WP-2002 B7, B9) waits on it; a Bragg-Brentano pattern on the default plan leaves specimen displacement unrefined and nothing says so, and an instrument built without a geometry is read as a capillary
@@ -8,7 +8,8 @@ Priority: P2 2026-10-19 — a generality-audit ruling (WP-2002 B7, B9) waits on 
 ## Goal
 
 The default plan follows the geometry the caller declared. A Bragg-Brentano instrument
-frees specimen displacement with the zero, and an unstated geometry frees nothing
+frees specimen displacement in place of the zero (the maintainer's ruling of 2026-11-16: the
+plan never frees both), and an unstated geometry frees nothing
 geometry-specific. `Geometry.kind` gains an unstated value, which a hand-built instrument
 gets by default, and a fit on it tells the user to state the geometry.
 
@@ -73,7 +74,7 @@ for; every other row is a change this WP makes.
 | `indexing/diagnostics` `INDEX_CELL_SYSTEMATIC_UNQUANTIFIED` | the "geometry unknown" variant, as for no instrument |
 | `indexing/workflow`, `viz/compare` | fall through |
 | `gui/src/lib/model.ts` (geometry select) | lists `unstated` and shows no geometry-specific field under it; dist rebuilt |
-| `multi.py` | **not changed**: it runs `PLAN_PRESETS` directly, with no mode substitution either, so it bypasses this WP's geometry addition; left to an issue |
+| `joint.py` (`JointRefinement.fit`, `report`) | resolves the name with the mode and the geometry the patterns share (`joint.py`, `kinds`): all Bragg-Brentano gives the swap, so the default plan holds every pattern's zero and frees every pattern's displacement; a mixed set shares none, so it claims nothing and runs the name unchanged. Tested for both branches (`test_geometry_unstated.py`); no joint fit was measured on a real pattern set |
 
 **Old files.** A stored instrument should keep its stated kind on load (inferred, not
 checked). Check whether `_InheritsDeclaredDefaults` writes a default kind into
@@ -191,7 +192,7 @@ that it did not.
       written into this file before any code.
 - [x] The unstated value, the default for a hand-built `Geometry`; old projects open with
       their stated kind (a test on a file written before this WP).
-- [x] The default plan picks by geometry: Bragg-Brentano frees displacement with the zero,
+- [x] The default plan picks by geometry: Bragg-Brentano frees displacement in place of the zero,
       and keeps a calibrated instrument's Kα2 ratio and axial terms fixed; unstated runs
       `mccusker_default`.
 - [x] The notification asking the user to state the geometry, and the report's position
@@ -224,6 +225,28 @@ that it did not.
 - WP-2002 `2002-batch/rulings.md` § B7, § B9 and § Third round.
 
 ## Handover log
+
+- **2026-12-07 (review round 1 of PR #1405)** — answers the maintainer's review at `7fb08ad76`.
+  The maintainer's ruling of 2026-11-16 on question 7 (decision 3 of the decisions walk) reads:
+  "On Bragg-Brentano the default plan holds the zero and refines specimen displacement (never
+  both); measure the three families (NIST LaB6, corundum, FAP) before merge; a family that gets
+  worse comes back to Yue. #1555 (axial asymmetry default) stays a separate question." The
+  plan therefore frees `instrument.geometry.sample_displacement` in place of
+  `instrument.zero_shift`, in a stage named `displacement`, under all three modes; the first
+  version (a `zero_disp` stage freeing both) is superseded, and its `HIGH_CORRELATION` on every
+  Bragg-Brentano arm with it. *Measured, displacement only* (the PR body's table): SRM 660c LaB6
+  +70.3 → −11.8 ppm (−3.8 esd), corundum a −329 → −130, c −297 → −105 ppm, fluorapatite a
+  −6.5 → +95.6 ppm (+12.8 esd), the family that lands further and goes back to the maintainer.
+  *Settled by Claude* (the maintainer's notes name them as such, and he may reverse them): Q3, a
+  stored file with no `kind` opens as `debye_scherrer`; Q4, the schema note sits under "Also in
+  0.63"; Q6, the importers keep their stated geometry fallbacks. Questions 1, 5 and 9 are with the
+  maintainer. *Done in the round*: the skill row says what the code forbids; `preset_name`
+  compares a stored plan only against the geometry-resolved presets when a geometry is given, so a
+  Bragg-Brentano plan stored before this WP reads as edited instead of wearing a name that now
+  means the displacement plan; two tests for the joint-fit branches; the release-note fragments
+  `1405.code-to-check.md` and `1405.numbers-that-move.md`; three stale sentences. *Not measured*:
+  no joint fit on a real pattern set. The skill budget of `references/diagnostics.md` is over
+  after the merge of `main`; that is open on the PR.
 
 - **2026-11-04 (3rd and 4th sessions)** — handed over, PR #1405 ready for review, leftovers in issue #1409.
   A Bragg-Brentano fit on the default plan now refines the specimen

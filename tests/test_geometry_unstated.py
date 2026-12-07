@@ -126,6 +126,69 @@ def test_a_stored_bragg_brentano_default_is_still_named_by_its_preset(mode):
     assert spec.preset_name(mode, "bragg_brentano") == "mccusker_default"
 
 
+@pytest.mark.parametrize("mode", ["rietveld", "lebail", "pawley"])
+def test_a_stored_zero_only_expansion_is_no_longer_named_by_the_resolved_preset(mode):
+    """A Bragg-Brentano project created before WP-2015 stored the bare
+    expansion of the default name, which frees the zero.  A fresh pick of the
+    name now runs the displacement instead, so the stored plan must not wear
+    the name: given the geometry it reads as anything else (``None`` under
+    Rietveld, ``profile_only``, which has no swap, under the structure-free
+    modes)."""
+    bare = rx.PlanSpec.from_plan(resolve_plan("mccusker_default", mode))
+    assert bare.preset_name(mode, "bragg_brentano") != "mccusker_default"
+    # with no geometry claimed, the bare preset is the plain match as before
+    assert bare.preset_name(mode) is not None
+
+
+class _Resolved(Exception):
+    """Raised by the spy once the joint fit has resolved its plan."""
+
+    def __init__(self, geometry, plan):
+        super().__init__(geometry)
+        self.geometry, self.plan = geometry, plan
+
+
+def _joint_plan_resolved(monkeypatch, instruments):
+    """The geometry ``JointRefinement.fit`` hands ``resolve_plan``, and the
+    plan that came back, read without running the fit."""
+    import rietx.joint as joint
+
+    real = joint.resolve_plan
+
+    def spy(plan, mode, geometry=None):
+        raise _Resolved(geometry, real(plan, mode, geometry))
+
+    monkeypatch.setattr(joint, "resolve_plan", spy)
+    structure, _, data = _truth(lo=20.0, hi=60.0, step=0.1, axial=0.0)
+    ref = rx.JointRefinement(structure, instruments)
+    with pytest.raises(_Resolved) as caught:
+        ref.fit([data, data], plan="mccusker_default")
+    return caught.value
+
+
+def test_a_joint_fit_of_bragg_brentano_patterns_frees_displacement_not_zero(
+        monkeypatch):
+    """Every pattern states Bragg-Brentano, so the pair shares a geometry and
+    the default name swaps as a single fit's does."""
+    seen = _joint_plan_resolved(
+        monkeypatch, [Instrument.bragg_brentano(), Instrument.bragg_brentano()])
+    assert seen.geometry == "bragg_brentano"
+    on = _turn_on(seen.plan)
+    assert _DISPLACEMENT in on and _ZERO not in on
+
+
+def test_a_joint_fit_of_mixed_geometries_runs_the_name_unchanged(monkeypatch):
+    """A Bragg-Brentano pattern beside a capillary one shares no geometry, so
+    no claim is made and the name runs stage for stage as the bare preset."""
+    seen = _joint_plan_resolved(
+        monkeypatch,
+        [Instrument.bragg_brentano(), Instrument.debye_scherrer(1.5406)])
+    assert seen.geometry is None
+    assert seen.plan == resolve_plan("mccusker_default", "rietveld")
+    on = _turn_on(seen.plan)
+    assert _ZERO in on and _DISPLACEMENT not in on
+
+
 def test_a_plan_object_is_run_as_given():
     """Only a name is resolved: a caller's plan object, the preset's included,
     is the caller's statement and gains nothing."""

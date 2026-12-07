@@ -1229,7 +1229,7 @@ class Geometry(_InheritsDeclaredDefaults):
     ``Geometry()`` means.  The package then acts on nothing geometry-specific:
     no displacement, transparency, offset, absorption or texture ψ, and the
     default plan frees nothing a geometry would add.  A fit says so
-    (``GEOMETRY_UNSTATED``).  Before 1.11 the default was ``debye_scherrer``,
+    (``GEOMETRY_UNSTATED``).  Before WP-2015 (schema 0.63) the default was ``debye_scherrer``,
     which read every hand-built instrument as a capillary; a stored document
     without the key still reads that way
     (:meth:`_stored_kind_was_a_capillary`).
