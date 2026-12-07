@@ -122,6 +122,21 @@ bound on what sticks add. The multishadow number is the WP's to measure.
 - `gui/src/panels/Structure3D.svelte`: the toggle.
 - `scene.LOOK`, if D2's constants become shared look values.
 
+### Inherited
+
+- **2026-12-07, from the issue triage (issue #1647, the follow-ups PR #1641 files).**
+  Checked against the tree at `cbd3f05d1`: PR #1641 (this WP's ambient occlusion,
+  `render_structure(..., ambient_occlusion=True)` and the GUI toggle, both off by default)
+  is open and unmerged, so `src/rietx` draws no occlusion yet. The issue names three things
+  the PR leaves: (1) a `rietx-kernels` function for the occluded picture, since
+  `raster.draw` falls back to `_band_numpy` whenever `occlusion=` is given (measured in the
+  PR: 2.39-15.68 s occluded against 0.05-0.31 s plain at 3000 px on 21 phases); (2) reading
+  Tarini, Cignoni & Montani (2006), closed access, whose constants the PR fixed by
+  measurement instead (mean darkening moved at most 0.1 % across map sizes and 1.6 % across
+  depth biases); (3) D6, whether occlusion is on by default, a maintainer's call on the
+  committed before-and-after pairs. Each becomes a task here, or a follow-up WP, when
+  #1641 merges.
+
 ## Non-goals
 
 - Ambient occlusion in the SVG (WP-1536). Darkening per pixel has no vector

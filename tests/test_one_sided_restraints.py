@@ -328,7 +328,7 @@ def test_rows_inside_the_body_are_counted_and_do_not_silence_it():
     rows = body_own_rows(kept[0].phases[0])
     assert list(rows) == ["chain"] and rows["chain"] > 0
     (d,) = _body_contacts_unchecked_diagnostics(*kept)
-    assert f"holds {rows['chain']} row(s) inside one copy" in d.message
+    assert f"holds {rows['chain']} row(s) inside the body's own molecule" in d.message
     assert "contacts inside the molecule are not checked" in d.message
 
 
@@ -355,3 +355,186 @@ def test_an_unturned_torsion_or_a_rigid_body_stays_silent():
     assert body_own_rows(folded) == {"chain": 0}
     assert _body_contacts_unchecked_diagnostics(
         Structure(phases=[folded]), [None]) == []              # nothing searched
+
+
+# ------------------------------- a site body is one molecule (WP-1816, #1987)
+SITE_RULE = {("C", "C"): 3.0, ("C", "N"): 3.0, ("C", "O"): 3.0,
+             ("N", "O"): 3.0, ("N", "N"): 3.0, ("O", "O"): 3.0}
+
+
+def _site_cell(atoms, *, abc=(9.6, 5.2, 4.9)) -> Phase:
+    P = Parameter
+    return Phase(name="p", space_group="P -1", cell=Cell(**{
+        k: P(value=v) for k, v in zip(("a", "b", "c", "alpha", "beta", "gamma"),
+                                      (*abc, 92.0, 97.0, 101.0), strict=True)}),
+        atoms=atoms, scale=P(value=1e-2))
+
+
+def _half_chain(*, torsion: bool = False) -> Phase:
+    """A zigzag C3′–C2′–C1′–C1–C2–C3 (bonds 1.50 Å, angles 112°) centred on
+    the P-1 origin.  ``add_body`` keeps one atom per image, so the body lists
+    C3x, C2x, C1x and the inversion places the rest: C1x–C1x′ is the 1.50 Å
+    bond through the centre and C2x–C1x′ its 2.49 Å 1-3 pair (#1987's case)."""
+    from rietx.schemas.structure import BodyTorsion
+
+    th = np.radians(112.0)
+    rot = np.array([[np.cos(th), -np.sin(th), 0.0], [np.sin(th), np.cos(th), 0.0],
+                    [0.0, 0.0, 1.0]])
+    c1 = np.array([0.72, 0.21, 0.0])
+    c2 = c1 + 1.50 * (rot @ (-c1 / np.linalg.norm(c1)))
+    c3 = c2 + 1.50 * (rot.T @ ((c1 - c2) / 1.50))
+    template = np.array([c3, c2, c1, -c1, -c2, -c3])
+    seed = Atom(label="Li", species="Li", x=Parameter(value=0.5),
+                y=Parameter(value=0.5), z=Parameter(value=0.5))
+    tors = ([BodyTorsion(name="t", axis=("C1x", "C2x"), moves=["C3x"], angle=0.0)]
+            if torsion else [])
+    with pytest.warns(UserWarning, match="its origin is on a special position"):
+        return add_body(_site_cell([seed]), "chain",
+                        ["C3x", "C2x", "C1x", "C1", "C2", "C3"], ["C"] * 6,
+                        template, (0.0, 0.0, 0.0), torsions=tors)
+
+
+def _distances(phase: Phase, rows) -> list[float]:
+    """Each row's image distance (Å, to 1e-3), sorted."""
+    from rietx.crystallography.structure_factor import compile_phase_sites
+    from rietx.params.derived import cartesian_frame
+
+    sites = compile_phase_sites(phase)
+    m = np.asarray(cartesian_frame(phase.cell.lengths_angles()))
+
+    def xyz(j):
+        a = phase.atoms[j]
+        return np.array([a.x.value, a.y.value, a.z.value])
+    out = []
+    for r in rows:
+        rot, t = sites.ops[r.atom_j][0][r.op_index], sites.ops[r.atom_j][1][r.op_index]
+        y = np.asarray(rot) @ xyz(r.atom_j) + np.asarray(t) + np.asarray(r.translation)
+        out.append(round(float(np.linalg.norm(m @ (y - xyz(r.atom_i)))), 3))
+    return sorted(out)
+
+
+def _stored_only(monkeypatch):
+    """The skip before #1987: a body's molecule is its stored atoms alone."""
+    from rietx.model import restraints
+
+    whole = restraints.body_molecules
+    monkeypatch.setattr(restraints, "body_molecules",
+                        lambda phase: {k: v[:1] for k, v in whole(phase).items()})
+
+
+def test_a_site_body_gets_no_row_on_its_own_bonds(monkeypatch):
+    """#1987: the half chain's own 1.50 Å bond and 2.49 Å 1-3 pair are inside
+    its molecule, so neither gets a row under a 3.0 Å minimum; the contacts
+    to the neighbouring molecules keep theirs, and the end-of-run search
+    names none.  The positive control reads the molecule as the stored atoms
+    alone, the skip before the fix, and gets the rows back."""
+    from rietx.model.restraints import stale_anti_bump_pairs
+
+    phase = _half_chain()
+    assert [a.label for a in phase.atoms] == ["Li", "C3x", "C2x", "C1x"]
+    rows = anti_bump_restraints(phase, SITE_RULE, margin=1.0)
+    found = _distances(phase, rows)
+    assert found == [3.593, 3.919, 3.927]           # neighbouring molecules only
+    phase.restraints = rows
+    assert stale_anti_bump_pairs(phase) == []
+    _stored_only(monkeypatch)
+    before = _distances(phase, anti_bump_restraints(phase, SITE_RULE, margin=1.0))
+    # the bond through the centre, its 1-3 pair and the two 1-4 pairs
+    assert sorted(set(before) - set(found)) == [1.5, 2.487, 3.824]
+    assert [round(p[2], 3) for p in stale_anti_bump_pairs(phase)] == [1.5, 2.487]
+
+
+def test_a_site_body_counts_rows_inside_its_molecule():
+    """``body_own_rows`` reads the same molecule: a list built with
+    ``exclude_same_body=False`` holds the rows across the centre, and they
+    count as the body's own."""
+    from rietx.model.restraints import body_own_rows
+
+    phase = _half_chain(torsion=True)
+    assert body_own_rows(phase) == {}                          # no anti-bump row
+    phase.restraints = anti_bump_restraints(phase, SITE_RULE, margin=1.0)
+    assert body_own_rows(phase) == {"chain": 0}
+    phase.restraints = anti_bump_restraints(phase, SITE_RULE, margin=1.0,
+                                            exclude_same_body=False)
+    # the three neighbour rows of the default list, and seven inside the molecule
+    assert _distances(phase, phase.restraints) == [
+        1.5, 1.5, 1.5, 2.487, 2.487, 3.593, 3.824, 3.824, 3.919, 3.927]
+    assert body_own_rows(phase) == {"chain": 7}
+
+
+def _disordered(group: str | None = "-1") -> Phase:
+    """A bent N–C–O unit with its centroid on the P-1 centre, at occupancy 1/2
+    in disorder group −1 (CIF core ``_atom_site_disorder_group``): the inverted
+    copy is the other orientation, never present beside it."""
+    from rietx.crystallography.bodies import body_from_atoms
+    from rietx.params.derived import fractional_frame
+
+    cart = np.array([[-1.10, -0.35, 0.10], [0.05, 0.45, -0.05], [1.20, -0.30, 0.05]])
+    cart -= cart.mean(axis=0)
+    cell = _site_cell([Atom(label="Li", species="Li", x=Parameter(value=0.5),
+                            y=Parameter(value=0.5), z=Parameter(value=0.5))])
+    frac = cart @ np.asarray(fractional_frame(cell.cell.lengths_angles())).T
+    P = Parameter
+    atoms = [Atom(label=lab, species=sp, x=P(value=float(f[0])), y=P(value=float(f[1])),
+                  z=P(value=float(f[2])), occ=P(value=0.5), disorder_group=group)
+             for lab, sp, f in zip(("N1", "C1", "O1"), "NCO", frac, strict=True)]
+    phase = _site_cell(atoms)
+    body = body_from_atoms(phase, ["N1", "C1", "O1"], "nco", origin=(0.0, 0.0, 0.0))
+    return phase.model_copy(update={"rigid_bodies": [body]})
+
+
+def test_a_disordered_site_body_keeps_its_other_orientation_out_of_its_contacts(
+        monkeypatch):
+    """The inverted copy of a body disordered across the centre is its other
+    orientation, overlapping the stored one, and none of it gets a row.  The
+    table builds (the disorder group declares the overlap).  The stored-only
+    reading lists the overlap as contacts."""
+    phase = _disordered()
+    ParameterTable(Structure(phases=[phase]), LAB)
+    assert anti_bump_restraints(phase, SITE_RULE, margin=1.0) == []
+    _stored_only(monkeypatch)
+    before = _distances(phase, anti_bump_restraints(phase, SITE_RULE, margin=1.0))
+    assert before == [0.523, 1.047, 1.174, 1.186, 2.347, 2.373]
+
+
+def test_an_origin_off_its_element_within_the_site_tolerance_is_one_molecule():
+    """The table accepts a body origin up to ``SITE_TOL`` (1e-4) off its
+    element, and the space group then places the images about the element
+    itself.  Measured about the stored origin they would miss by 1.2e-3 Å,
+    past the coincidence radius, and the bond through the centre would come
+    back; measured about the snapped origin, as ``body_molecules`` does, the
+    list is the exact origin's, and the released arm builds."""
+    from rietx.crystallography.bodies import place_body_atoms
+    from rietx.report.body_misfit import released_arm
+    from rietx.schemas.structure import BondRestraint
+
+    exact = _half_chain()
+    d = exact.model_dump()
+    for c in "xyz":
+        d["rigid_bodies"][0]["origin"][c]["value"] = 5e-5
+    off = place_body_atoms(Phase.model_validate(d))
+    ParameterTable(Structure(phases=[off]), LAB)
+    found = _distances(off, anti_bump_restraints(off, SITE_RULE, margin=1.0))
+    assert len(found) == 3 and min(found) > 3.5     # neighbouring molecules only
+    arm = released_arm(Structure(phases=[off]), "chain")
+    labels = [a.label for a in off.atoms]
+    assert [(labels[r.atom_i], labels[r.atom_j], round(r.target, 2))
+            for r in arm.restraints if isinstance(r, BondRestraint)
+            and r.op_index != 0] == [("C1x", "C1x", 1.5)]
+
+
+def test_a_body_disordered_by_occupancy_alone_restrains_nothing_to_its_image():
+    """The overlap check admits a body disordered across its site with no
+    disorder group, its occupancies summing to 1 or less.  Its inverted copy
+    overlaps it (0.52-1.19 Å), so the released arm brings no image, as for a
+    group with a minus prefix; its contacts skip the images either way."""
+    from rietx.report.body_misfit import released_arm
+
+    for group in ("-1", None):
+        phase = _disordered(group)
+        ParameterTable(Structure(phases=[phase]), LAB)
+        assert anti_bump_restraints(phase, SITE_RULE, margin=1.0) == []
+        arm = released_arm(Structure(phases=[phase]), "nco")
+        assert len(arm.restraints) == 3
+        assert all(getattr(r, "op_index", getattr(r, "op_index_k", 0)) == 0
+                   and getattr(r, "op_index_i", 0) in (0, None) for r in arm.restraints)
