@@ -667,9 +667,14 @@ coordinates and any such pair is named (`RESTRAINT_PAIRS_STALE`). A contact
 already inside $d_{\min}$ where the run started, such as a bonded pair the
 caller left out of the list, is not named: it did not drift in.
 
-By default the list has no row between two atoms of one copy of a rigid body,
-and the search at plan end always skips those pairs. A rigid body keeps the
-distances of its template, so such a row could never change. A declared
+By default the list has no row between two atoms of one molecule of a rigid
+body, and the search at plan end always skips those pairs. The molecule is the
+body's stored atoms. A body whose origin sits on a special position lists one
+atom per image under the origin's site group, and the space group places the
+rest, so its molecule also holds those images. For a body disordered across
+its site, the images are its other orientations, which are never present
+beside it. A rigid body keeps the distances of its template, so such a row
+could never change. A declared
 torsion breaks that. It turns part of the body about a bond, and two atoms on
 either side of the bond can come together. Contacts inside the molecule are
 then not checked, except by a row written for that pair. A run in
