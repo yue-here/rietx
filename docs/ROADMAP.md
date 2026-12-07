@@ -533,9 +533,9 @@ pattern (1339); a mole fraction from the scale and the cell volume, on a basis
 that travels with it (1340); and the report a joint fit has never had (1341).
 The 2026-09-21 triage adds 1444, the pattern drawn before any model exists and
 a title on a figure (issues #394, #405). Issue **#343**, a third colour scheme
-(Solarized) over 1429's token module, is answered on its thread rather than
-filed: welcome as a PR carrying a measured token set that meets the one
-separability floor, and not scheduled here. 2124 is the server half of the GUI port's indexing step (gui-overhaul, opened by 2123): the screen without a phase, any cell adopted, the pick's three options.
+(Solarized) over 1429's token module, was answered on its thread and is now one of
+the gui-overhaul milestone's named themes, after the swap (placed 2026-12-06,
+with its measured floor). 2124 is the server half of the GUI port's indexing step (gui-overhaul, opened by 2123): the screen without a phase, any cell adopted, the pick's three options.
 
 The WPs are in [the index](wp/README.md#unscheduled-render-what-the-fit-already-knows).
 
