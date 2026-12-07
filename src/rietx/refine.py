@@ -7946,13 +7946,16 @@ class Refinement:
         2026-11-17): after :meth:`set_values`, or on a structure typed in, the
         fractions are ``S·ZMV`` normalised over the phases with a reflection in
         ``data``'s range, the same builder a fit calls
-        (:func:`~rietx.optimize.qpa.compute_qpa`).  Nothing is refined and
+        (:func:`~rietx.optimize.qpa.compute_qpa`).  A phase fitted by Pawley
+        beside Rietveld ones, or holding extracted intensities with no cell
+        mass, has no Z·M·V: its fraction is ``None`` and it leaves the sum, as
+        in a fit's own QPA (WP-2321).  Nothing is refined and
         ``result_`` and the history are untouched.  Rietveld scales only: a
         Le Bail or Pawley model has none.
 
         **Esds are absent unless the caller supplies them.**  ``scale_cov`` is
         the physical covariance of the scales of the phases that have a line in
-        range, in phase order (``len(measured)`` square), and the esds are
+        range and a Z·M·V, in phase order (``len(measured)`` square), and the esds are
         propagated through the whole of it, correlations included (WP-1072).  A
         fit's own ``result.qpa`` takes that block from the full covariance,
         which marginalises the background and every other parameter; a block
@@ -7984,8 +7987,23 @@ class Refinement:
                               mode="rietveld", moving_paths=set(table.moving_paths))
         values = table.decode(table.x0())
         unmeasured = sorted(_lineless_phases(model))
-        n_measured = len(self.structure.phases) - len(unmeasured)
+        # a phase fitted by Pawley beside Rietveld ones, or holding extracted
+        # intensities with no cell mass, has no Z·M·V and so no fraction,
+        # exactly as in a fit's own QPA (WP-2321)
+        free = _pawley_phase_indices(model, self.structure)
+        measured = [ip for ip in range(len(self.structure.phases))
+                    if ip not in unmeasured and ip not in free]
+        n_measured = len(measured)
         if n_measured == 0:
+            if free - set(unmeasured):
+                raise ValueError(
+                    "qpa() has no fraction to form: every phase with a "
+                    "reflection in the data's range takes its intensities from "
+                    "a fit (Pawley or extracted), not from a scale, so none has "
+                    "a Z·M·V: "
+                    + ", ".join(f"phase {ip} ({self.structure.phases[ip].name})"
+                                for ip in sorted(free - set(unmeasured)))
+                    + ".")
             raise ValueError(
                 "qpa() has no fraction to form: no reflection of "
                 + ", ".join(f"phase {ip} ({self.structure.phases[ip].name})"
@@ -8000,13 +8018,15 @@ class Refinement:
                 raise ValueError(
                     f"scale_cov must be the {n_measured} x {n_measured} "
                     f"covariance of the scales of the phases with a reflection "
-                    f"in range, in phase order (phases {unmeasured or 'none'} "
-                    f"have none), and has shape {cov.shape}.")
+                    f"in range, in phase order"
+                    + (f" (phases {sorted({*unmeasured, *free})} have none)"
+                       if unmeasured or free else "")
+                    + f", and has shape {cov.shape}.")
         multiplicities = [[len(op[0]) for op in cp.sites.ops] for cp in model.phases]
         wavelength = model.line_wavelengths[0] if model.line_wavelengths else None
         qpa = compute_qpa(self.structure, values, cov, multiplicities,
                           wavelength=wavelength, source_kind=model.source_kind,
-                          unmeasured=unmeasured)
+                          unmeasured=unmeasured, structure_free=sorted(free))
         if qpa is None:
             # compute_qpa's one remaining None here: more than one phase in
             # range and Σ S·ZMV ≤ 0, the fit path's QPA_UNAVAILABLE

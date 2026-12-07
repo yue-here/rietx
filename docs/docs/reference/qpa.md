@@ -222,9 +222,9 @@ print(qpa.phases[1].weight_fraction_stderr)  # None: no covariance was given
 
 With no covariance every esd is `None`.
 An esd on a fraction comes from the covariance of the scales a fit refined, and nothing here refined one.
-Pass `scale_cov` to propagate one: the covariance of the scales of the phases that have a reflection in range, in phase order, square.
+Pass `scale_cov` to propagate one: the covariance of the scales of the phases that have a reflection in range and a Z·M·V (a Pawley phase has none), in phase order, square.
 The esds are then propagated through the whole of it, correlations included.
-Take it from the full covariance of a fit, which marginalises the background and every other parameter.
+The covariance that marginalises the background and every other parameter is a fit's own, and the package exposes no fit's scale covariance today.
 A block from a solve that held them drops the scales' correlations with them, and an esd then moves by ×0.71 to ×1.15, in both directions.
 `QuantitativePhaseAnalysis.esd_basis` says so whenever `scale_cov` was given, and the QPA table repeats it.
 

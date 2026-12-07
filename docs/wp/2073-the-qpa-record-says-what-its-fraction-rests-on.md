@@ -1,6 +1,6 @@
 # WP-2073 — The QPA record says what its fraction rests on, and QPA at given values has a route
 
-Milestone: unscheduled · Status: 🔄 2026-11-09 — held-at wording and the docs landed (#1477); the record fields, trajectory flag and QPA-at-values API wait on the rulings in the handover log
+Milestone: unscheduled · Status: 🔄 2026-12-07 — held-at wording, docs, the record fields, the trajectory flag and `Refinement.qpa` are built (#1477, rulings of 2026-11-16/17 applied); one acceptance clause has no test yet (a supplied scale covariance reproducing a fit's own esd)
 Track: Render what the fit already knows
 Depends on: — (2060 soft: a one-sided limit for a sub-3σ phase is its profile interval)
 Priority: P3 2026-10-31 — a view over what the fit already knows: `PHASE_UNCONSTRAINED` fires on the unseen phase, but the QPA row, the exported table and the series trajectory carry none of it
@@ -135,11 +135,11 @@ The 1b docs recipe rests on one synthetic family and says so.
 
 ## Tasks
 
-- [ ] `PhaseQuantity.support_sigma` for every phase (the hold's significance, written whether
+- [x] `PhaseQuantity.support_sigma` for every phase (the hold's significance, written whether
       or not it fired) and `PhaseQuantity.conditional_on` (the phase's paths held at a handed-in
       value or ending at a bound, at the answer). Name the writer of each default at review;
       `None` where unmeasured.
-- [ ] `write_qpa_table` adds a `#` caveat per such phase; `qpa_trajectory` carries the flag per
+- [x] `write_qpa_table` adds a `#` caveat per such phase; `qpa_trajectory` carries the flag per
       point (mark or skip, as ruled).
 - [x] `STRAIN_UNUSUALLY_LARGE` and `SIZE_UNUSUALLY_SMALL` say "held at" when the hold kept the
       value.
@@ -147,9 +147,9 @@ The 1b docs recipe rests on one synthetic family and says so.
       confirms the esd does not establish the phase exists; the rival-model refit, measured on
       one synthetic family) and a "Fractions at given values" section (the empty-stage route,
       why its esds are `None`, the `run_stage` trap, the values on `ref.structure`).
-- [ ] The QPA-at-values API as ruled, documented in the manual partition.
-- [ ] Tests (the issue's four cases as fixtures) + obs/calc/diff PNGs to `tests/output/`.
-- [ ] Skill: the `PHASE_UNCONSTRAINED` reference row names the new field; else none.
+- [x] The QPA-at-values API as ruled, documented in the manual partition.
+- [x] Tests (the issue's four cases as fixtures) + obs/calc/diff PNGs to `tests/output/`.
+- [x] Skill: a `QPA_FRACTION_RANGE` row (what to quote); the `PHASE_UNCONSTRAINED` row needed no change.
 
 ## Acceptance
 
@@ -171,6 +171,8 @@ caveat. A QPA at given values with a supplied scale covariance reproduces the fi
   numbers. Not re-read in triage.
 
 ## Handover log
+
+- **2026-12-07 (rulings round and round-2 answers, PR #1477, review round 3)** — the 2026-11-09 entry's "waits on the rulings" is out of date; this entry is the current state. *Built:* `PhaseQuantity.support_sigma` and `.conditional_on` (written by `_build_result` and the joint builder; `None` where nothing measured them; a joint row carries its own histogram's reading and the finding decides on the largest); the table's `#` caveat; `QPATrajectory.support_sigma`, `.conditional_on` and `.unconstrained` (a point whose pattern held the phase's structure is kept and marked, and a `conditional_on` of `None` is kept as `None`); `Refinement.qpa(data, scale_cov=None)`, which raises `ValueError` naming the case where there is no fraction to form and sets `QuantitativePhaseAnalysis.esd_basis` where a covariance was given; the skill's `QPA_FRACTION_RANGE` row (quotes the range only where `fit_admissible`). Schema fields are additive, under 0.63. *Round 3 (the maintainer's review at `7c6f404aa`):* `Refinement.qpa` now leaves a Pawley phase, or one with extracted intensities and no cell mass, out of the sum as a fit does (WP-2321), so its fraction is `None`; the scale-covariance shape counts only the phases with a Z·M·V; a test on the WP-2321 model pins it and a second pins the all-Pawley refusal. The fragment says schema 0.63. *Remains:* the acceptance's last clause, that a supplied scale covariance reproduce the fit's own esd (0.3649 % in the issue), has no test, because no public field or method hands a caller a fit's scale covariance (`RefinedParameter` carries only `stderr`, and `RefinementResult` has no covariance field); the qpa reference page says a caller who builds a diagonal block from the esds drops the scale-scale correlations. An accessor for the fit's scale covariance is the piece that would let that test be written. The `diagnostics.md` skill budget is over after the merge of `main` and is open on the PR.
 
 - **2026-11-09** — first build session (ghostshift runner), PR #1477. The two flags that
   quote a phase's width no longer say a held value was refined: on the issue's unseen phase,
