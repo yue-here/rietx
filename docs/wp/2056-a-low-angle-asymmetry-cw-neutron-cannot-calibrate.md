@@ -164,12 +164,12 @@ term at P = 0 is bit-identical to today, and the cross-backend matrix covers its
   carries tier 3 with Michael's ruling. Round 5 (`84f2e2285`, 2026-12-05): the skill row was
   trimmed in all three copies to meet `references/magnetic.md`'s byte budget.
 
-  *Open, not blocking.* The 2026-11-24 entry's open items stand. The skill row's "its shift" has
-  no clear antecedent; a fix needs a cut elsewhere in the file, which has 1 B of budget left.
-  Michael's question whether the two measured cases belong in `references/surprises.md` was
-  answered no in review: the suggestion text already carries the check.
+  *Settled in review.* Michael asked whether the two measured cases belong in
+  `references/surprises.md`. The review answered no, since the suggestion text already carries
+  the check. A wording nit in the skill row went to Michael as a PR follow-up.
 
-  *Next.* None here: the WP is closed. Point 1 lives on #1499.
+  *Next.* None here. The WP is closed, and this entry corrects its own record only. Point 1 lives
+  on #1499.
 
 - **2026-11-24** — review rounds 1 to 3 on #1493 (WP closed 2026-11-09; this entry is the record Yue's
   round 2 asked for, item 4). *Ruling.* Yue ruled on 2026-11-17 that the PR closes the WP and that
