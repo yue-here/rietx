@@ -176,6 +176,8 @@ definition otherwise. The WP says which bar was used.
 
 ## Handover log
 
+- **2026-12-07 (review round 1 of PR #1646)** — answers the maintainer's review at `c1ab30b3f`. The `Rs` reading (the secondary radius, from the Technical Reference's text) is tagged a hypothesis in the skill row, the manual and the field's comment: both TOPAS runs state `Rp` and `Rs` equal, and no run has them differ, so the oracle cannot tell the radii apart. `Rs` with no readable value is refused as an unresolved `Radius(…)` is (`radius_unread` holds `("Rs",)`). The peak-profile stance row names the split (`to_instrument` reads a TCHZ call, `to_structure` still reports it). `tchz_widths` and `to_instrument` cite Thompson, Cox & Hastings (1987), J. Appl. Cryst. 20, 79-83 (Crossref-checked). The manual's reader page no longer says `to_instrument` has nothing to report: it names the W clamp and the box widening. *Not done:* a `diagnostics=` channel on `to_instrument` (or a refusal in place of the two adjustments) and stance rows for `Radius` and `Rs`, which are design calls for the maintainer; a TOPAS run with `Rs` different from `Rp`.
+
 - **2026-11-17** — closed. A TOPAS input that states its instrument profile
   as one `TCHZ_Peak_Type(…)` call now reads into an `Instrument` with no hand
   translation: the six values map by the position TOPAS 6 actually computes,

@@ -571,7 +571,9 @@ class TopasModel:
     #: (§ 2.11, p. 15; the keyword ``[Rp #] [Rs #]``, p. 139, "in mm. The
     #: default is 217.5 mm") and divides a specimen displacement by it (the
     #: ``th2_offset`` entry, p. 144: ``th2_offset = -2 Rad (c) Cos(Th) / Rs;``),
-    #: which is what rietx's ``goniometer_radius_mm`` does too. That field
+    #: which is what rietx's ``goniometer_radius_mm`` does too. That reading of
+    #: ``Rs`` is the manual's, a hypothesis: both TOPAS runs the tests measure
+    #: state ``Rp`` and ``Rs`` equal, so they cannot tell the radii apart. That field
     #: above is set from this list where it holds one value however often
     #: stated and positive, and is ``None`` otherwise: where it holds two
     #: values, which :func:`to_instrument` then refuses rather than picks, or
@@ -592,6 +594,8 @@ class TopasModel:
     #: The ``Radius(…)`` calls not read as one radius, each as its argument
     #: values (``None`` for one that did not resolve): a call with two
     #: different values, or with an argument this reader could not evaluate.
+    #: An ``Rs`` statement whose value does not resolve is listed as
+    #: ``("Rs",)``.
     #: The printed signature is ``Radius(rp, rs)``, but the TCHZ macro's
     #: printed signature turned out not to be its argument order
     #: (:class:`TopasTCHZ`), and no TOPAS run has measured this one, so which
@@ -2805,7 +2809,11 @@ TCHZ_SLOT_TERMS = (("u",), ("v",), ("w",), ("u", "w"), ("y",), ("x",))
 
 def tchz_widths(values) -> dict[str, float]:
     """rietx's ``u, v, w, x, y`` from a ``TCHZ_Peak_Type`` call's six slot
-    values (:data:`TCHZ_SLOT_TERMS`), with slot 4's Z folded into U and W."""
+    values (:data:`TCHZ_SLOT_TERMS`), with slot 4's Z folded into U and W.
+
+    The widths are those of the Thompson-Cox-Hastings pseudo-Voigt: a Gaussian
+    FWHM² of U·tan²θ + V·tanθ + W and a Lorentzian FWHM of X/cosθ + Y·tanθ
+    (Thompson, Cox & Hastings 1987, J. Appl. Cryst. 20, 79-83)."""
     out = dict.fromkeys(("u", "v", "w", "x", "y"), 0.0)
     for value, terms in zip(values, TCHZ_SLOT_TERMS, strict=True):
         for term in terms:
@@ -2915,7 +2923,8 @@ def _tchz_calls(unquoted: str, active: str, symbols: dict[str, float],
 def _secondary_radii(unquoted: str, symbols: dict[str, float], openers: list
                      ) -> tuple[list[float], list[tuple], list]:
     """The secondary radii the file states (``TopasModel.secondary_radii``),
-    the ``Radius`` calls not read as one radius (``radius_unread``), and the
+    the ``Radius`` calls and ``Rs`` statements not read as one radius
+    (``radius_unread``), and the
     dataset each radius is stated in (``secondary_radius_datasets``).
 
     ``Rs`` is a statement only where it opens one: where the text before it
@@ -2936,6 +2945,11 @@ def _secondary_radii(unquoted: str, symbols: dict[str, float], openers: list
         if read is not None and read.value is not None:
             radii.append(read.value)
             datasets.append(_dataset_at(openers, m.start()))
+        else:
+            # an ``Rs`` that opens a statement and has no value this reader
+            # can read is refused as a ``Radius`` that does not resolve is,
+            # not dropped: the file would otherwise read as stating no radius
+            unread.append(("Rs",))
     for m in re.finditer(r"\bRadius\s*\(", unquoted):
         args = _call_args(unquoted, m.end() - 1) or []
         values = tuple(_slot_value(a, symbols) for a in args)
@@ -4915,6 +4929,8 @@ def to_instrument(model: TopasModel, instrument, *,
     :func:`~rietx.io.instrument_profile.read_gsas_prm` and every other
     calibration reader: the file is a calibration, not a starting guess.
 
+    The widths follow the Thompson-Cox-Hastings pseudo-Voigt (Thompson, Cox &
+    Hastings 1987, J. Appl. Cryst. 20, 79-83), as :class:`ProfileTCHZ` states.
     The six slots are mapped **by position**, as TOPAS 6 computes them
     (:class:`TopasTCHZ`), never by the names the file gives them:
     U = v1 + v4, V = v2, W = v3 + v4, Y = v5 (the tanθ Lorentzian term) and
@@ -5099,6 +5115,10 @@ def _the_radius(model: TopasModel, where: str, radius_mm, in_scope,
         if not 0.0 < float(radius_mm) < math.inf:
             raise ValueError(f"{where}: radius_mm={radius_mm!r} is not a radius")
         return float(radius_mm)
+    if model.radius_unread and model.radius_unread[0] == ("Rs",):
+        raise ValueError(
+            f"{where}: states an Rs whose value does not resolve to a number, "
+            f"so the file's secondary radius is not known. {way_out}")
     if model.radius_unread:
         raise ValueError(
             f"{where}: states Radius{tuple(model.radius_unread[0])}, which this "

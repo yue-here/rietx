@@ -178,6 +178,8 @@ def test_the_secondary_radius_is_read(tmp_path):
     ("Radius(217.5, 200)", "not read as one secondary radius"),
     ("Radius(rr)", "not read as one secondary radius"),
     ("Rs -5", "not a radius"),
+    # an Rs with no value this reader can read is not "no radius stated"
+    ("Rp 217.5 Rs rr", "Rs whose value does not resolve"),
 ])
 def test_a_radius_stated_two_ways_or_not_a_radius_is_refused(tmp_path, cards, match):
     ref, _ = case_nacl_xray()

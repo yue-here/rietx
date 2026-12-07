@@ -215,7 +215,9 @@ FEATURES: tuple[Feature, ...] = (
        "numerical_lor_ymin_on_ymax", "pk_xo", "th2_offset",
        "lpsd_th2_angular_range_degrees", "WPPM_ft_conv",
        why="rietx's own profile is fitted from the pattern, and the two codes' "
-           "convolution stacks do not correspond term for term",
+           "convolution stacks do not correspond term for term. A "
+           "`TCHZ_Peak_Type(…)` call is read by `topas.to_instrument`, "
+           "which is not `to_structure`, so a structure import still reports it",
        # §19.3.5 (the phase peak types) and §19.3.4 (the instrument and its
        # convolutions).
        macros=("PV_Peak_Type", "PVII_Peak_Type", "TCHZ_Peak_Type",

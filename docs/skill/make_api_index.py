@@ -426,7 +426,7 @@ TECHNIQUES: dict[str, tuple[str, str, tuple[tuple[str, str, tuple[str, ...]], ..
                 "included, so do not translate the letters by hand: the six values "
                 "map by position, the fourth (Z/cos²θ) folds into U and W, and the "
                 "TOPAS formula's X and Y are this package's Y and X "
-                "(Measured: WP-1455, against TOPAS 6's own output).",
+                "(Measured: WP-1455, the six values against TOPAS 6's own output; Hypothesis: the radius is the `Rs` keyword, read from the manual, with no run that has `Rs` differ from `Rp`).",
                 ("rx.read_recipe", "rx.write_recipe_tables",
                  "rx.read_gsas_prm", "rx.write_gsas_prm", "rx.read_gsas_tof_iparm",
                  "rx.read_gsas2_instprm", "rx.write_gsas2_instprm",

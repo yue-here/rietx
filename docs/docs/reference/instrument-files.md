@@ -8,7 +8,7 @@ Freeing the zero shift or a bank's DIFC beside a free cell reopens the correlati
 [The instrument](instrument.md) gives the fields each reader fills.
 [How to calibrate an instrument on a standard and reuse it](../guides/calibrate.md) gives the procedure the profile file serves.
 
-Each reader and writer takes `diagnostics=`, except the TOPAS profile, which reads a value or refuses and has nothing to report.
+Each reader and writer takes `diagnostics=`, except the TOPAS profile (`topas.to_instrument`), which has no such channel: it reads a value or refuses, and it raises a W between 0 and 1e-8 to the Γ_G² floor and widens the caller's min/max box to take a value, saying so only in its docstring and this page.
 Pass a list and the reader's assumptions and dropped fields come back in it.
 Pass none and the read is silent and returns the same instrument.
 [Diagnostics: reading files](diagnostics-files.md) gives every code this page names.
@@ -296,6 +296,7 @@ In the reference's formula the tanθ Lorentzian term is X and the 1/cosθ one is
 
 The secondary radius is the `Rs` keyword, or a `Radius(r)` call.
 It is the radius the reference divides a specimen displacement by, so it becomes `geometry.goniometer_radius_mm`.
+That reading is a hypothesis taken from the Technical Reference's text: both TOPAS runs behind the six values state `Rp` and `Rs` equal, so they cannot tell the two radii apart, and no run has measured it with `Rs` different from `Rp`.
 `radius_mm=` states the radius instead of reading it.
 
 A file with several datasets can state a profile and a radius for each, and an instrument describes one pattern.
@@ -309,7 +310,7 @@ A file with several datasets can state a profile and a radius for each, and an i
 - calls stating different values, naming what tells them apart: datasets (`dataset=` chooses), phases (`phase=` chooses), or a phase's own call against a dataset-level one;
 - a negative W (value 3 plus value 4) or X, which this package's profile bounds at zero. What TOPAS does with a negative width has not been measured;
 - a Lorentzian width X/cosθ + Y·tanθ that turns negative below 2θ = 180°;
-- unless `radius_mm=` is passed: two different secondary radii, a radius that is not positive, or a `Radius(a, b)` with two different values, whose argument order has not been measured.
+- unless `radius_mm=` is passed: two different secondary radii, an `Rs` or a `Radius(…)` whose value does not resolve to a number, a radius that is not positive, or a `Radius(a, b)` with two different values, whose argument order has not been measured.
 
 ## Time-of-flight instrument files
 
