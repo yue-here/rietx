@@ -330,7 +330,7 @@ def read_zip_collection(path: str | Path, *, scan: int | None = None,
 
             raise ValueError(f"{p.name} holds no member a reader in this build "
                              "claims, so it holds 0 patterns. "
-                             f"Supported: {_supported_formats()}")
+                             f"Supported: {_supported_formats(without=(ZIP_COLLECTION,))}")
         multiscan_default(len(members), scan, path=p, diagnostics=diagnostics)
         index = 0 if scan is None else scan
         if not 0 <= index < len(members):

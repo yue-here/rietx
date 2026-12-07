@@ -276,10 +276,13 @@ def test_the_empty_archive_refusal_names_the_formats_a_caller_can_use(tmp_path):
     text = str(got.value)
     assert "Supported:" in text
     for fmt in PATTERN_FORMATS:
-        if fmt.refuses is None:
+        if fmt.refuses is None and fmt is not zip_collection.ZIP_COLLECTION:
             assert fmt.title in text
         else:
             assert f"{fmt.title} [" not in text
+    # a member that is itself a plain zip is skipped, so naming the zip collection
+    # as a format to send would meet the same refusal (Yue's round 4)
+    assert "Zip archive of pattern files" not in text
 
 
 def test_an_archive_carrying_a_vendor_manifest_is_not_enumerated(tmp_path):

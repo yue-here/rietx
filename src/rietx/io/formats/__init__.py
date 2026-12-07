@@ -106,17 +106,20 @@ PATTERN_FORMATS: tuple[PatternFormat, ...] = (BRUKER_RAW, PHILIPS_RD, RASX, BRML
                                               XY, RAW_UNKNOWN)
 
 
-def _supported_formats() -> str:
+def _supported_formats(*, without: tuple[PatternFormat, ...] = ()) -> str:
     """The readers this build has, as a refusal's "Supported:" list.
 
     Built from :data:`PATTERN_FORMATS`, so a format added tomorrow appears in
     it; ``refuses`` entries are formats recognised in order to be declined and
     are left out.  ``identify_format`` and the zip collection's empty-archive
     refusal both print it, so a file no reader claims and an archive none of
-    whose members a reader claims name the same fix.
+    whose members a reader claims name the same fix.  ``without`` leaves out
+    formats that would not help this caller: the empty-archive refusal drops the
+    zip collection, since a member that is itself a plain zip is skipped and a
+    caller told a zip is supported would send the same archive again.
     """
     return ", ".join(f"{f.title} [{', '.join(f.extensions) or 'any'}]"
-                     for f in PATTERN_FORMATS if f.refuses is None)
+                     for f in PATTERN_FORMATS if f.refuses is None and f not in without)
 
 
 __all__ = [
