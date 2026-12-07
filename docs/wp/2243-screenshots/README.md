@@ -58,3 +58,12 @@ directory, on five patterns of the LaB6 ramp with their temperatures typed in.
   and cell, the background, the zero shift and the profile, every one ticked, which is the
   series call's default. An unticked group is held on every pattern at the value the
   series starts from. The step lists only groups the project's plan frees.
+
+Two things to look at, both affordances the blind check sent to this review:
+
+- A group the project's plan never frees has no row. The plan in these pictures frees all
+  five, so every row shows. The alternative is a disabled row, as Q4 chose for Open in
+  Refinement.
+- The heading carries no tooltip. The prototype's tooltip said "the rest keep the first
+  fit's values", which series rule 1 makes false for a parameter in no group. A corrected
+  sentence sits in the Series ? box's Patterns item instead.
