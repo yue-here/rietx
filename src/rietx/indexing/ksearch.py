@@ -76,10 +76,12 @@ import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from functools import lru_cache
+from typing import get_args
 
 import numpy as np
 from scipy.stats import kstest
 
+from .._nearmiss import check_choice
 from ..crystallography.representation.irreps import K_MAX_DENOMINATOR, KVector
 from ..crystallography.satellites import (
     format_kvector,
@@ -413,9 +415,7 @@ def _resolve_radius(kp: KPeaks, radius, width, lines) -> tuple[float, str]:
 def _resolve_budget(budget) -> tuple[Budget | None, str]:
     if budget is None or isinstance(budget, str):
         name = DEFAULT_SEARCH_PRESET if budget is None else budget
-        if name not in SEARCH_PRESETS:
-            raise ValueError(f"unknown preset {name!r}; one of {sorted(SEARCH_PRESETS)}, or "
-                             "pass a Budget")
+        check_choice("budget", name, SEARCH_PRESETS)
         seconds = SEARCH_PRESETS[name]
         return (None if seconds is None else Deadline(seconds)), name
     if isinstance(budget, Budget):
@@ -599,8 +599,7 @@ def search_kvector(peaks, parent: KParent, radius: float | None = None,
     a = float(alpha)
     if not 0.0 < a < 1.0:
         raise ValueError(f"alpha must lie in (0, 1), got {alpha!r}")
-    if weighting not in ("flat", "stratum"):
-        raise ValueError(f"weighting must be 'flat' or 'stratum', got {weighting!r}")
+    check_choice("weighting", weighting, get_args(Weighting))
     band = _positive(band_deg, "band_deg")
     kp_in = as_kpeaks(peaks)
     _peak_array(kp_in, parent)

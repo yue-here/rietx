@@ -113,13 +113,13 @@ def grid16():
 @pytest.fixture(scope="module")
 def planted16(grid16):
     return search_kvector(_planted(PNMA, K_LINE16, 10, 0), PNMA, RADIUS, strata=grid16,
-                          nuclear_fwhm=FWHM)
+                          nuclear_fwhm=FWHM, budget="full")
 
 
 @pytest.fixture(scope="module")
 def random16(grid16):
     return search_kvector(_random_off_nuclear(PNMA, 4, 0), PNMA, RADIUS, strata=grid16,
-                          nuclear_fwhm=FWHM)
+                          nuclear_fwhm=FWHM, budget="full")
 
 
 # ============================================================ no singleton
@@ -333,7 +333,7 @@ def test_a_cut_search_abstains_with_its_own_reason_and_a_caller_restriction_does
     assert full.preset == "full" and full.strata_left == () and full.budget_seconds is None
     quick = search_kvector(pk, PNMA, RADIUS, strata=strata, nuclear_fwhm=FWHM)
     assert quick.preset == "quick" and quick.budget_seconds == 120.0
-    with pytest.raises(ValueError, match="unknown preset"):
+    with pytest.raises(ValueError, match="unknown budget"):
         search_kvector(pk, PNMA, RADIUS, budget="slow", strata=strata)
     with pytest.raises(RuntimeError, match="nothing was"):
         search_kvector(pk, PNMA, RADIUS, budget=Budget(3600.0, cancel=_FlipAfter(0)),
@@ -614,7 +614,8 @@ def test_misuse_a_misfit_residue_whose_top_clears_reads_none_and_warns_crowded(
     neither), so ``rows[0]`` looks like an answer.  The pick is held and
     ``K_SEARCH_CROWDED`` names the misfit; ``K_SEARCH_AT_CHANCE`` is silent."""
     pk = _residual_picks(*make(seed, counts))
-    res = search_kvector(pk, PNMA, RADIUS, strata=grid16, nuclear_fwhm=width)
+    res = search_kvector(pk, PNMA, RADIUS, strata=grid16, nuclear_fwhm=width,
+                         budget="full")
     assert res.best_or_none() is None and "position_only" in res.withheld
     assert res.p_adjusted[0] <= res.alpha, "the misuse needs a false k that clears: re-pick the seed"
     assert res.sorted_out                                   # the shoulders inside a window
@@ -659,7 +660,8 @@ def test_misuse_a_mixture_through_mains_picker_is_characterised():
 @pytest.mark.xdist_group("kvector-pnma64")
 def test_the_default_grid_ranks_k1as_planted_line_k_first():
     """K1a's V4 arm through the default search, under the bound."""
-    res = search_kvector(_planted(PNMA, K_LINE64, 10, 0), PNMA, RADIUS, nuclear_fwhm=FWHM)
+    res = search_kvector(_planted(PNMA, K_LINE64, 10, 0), PNMA, RADIUS, nuclear_fwhm=FWHM,
+                         budget="full")
     assert res.grid_step == pytest.approx(1 / 64) and res.strata_left == ()
     assert ksearch._steps_apart("P n m a", res.rows[0].equivalents, K_LINE64, 64) == 0
     assert res.p_adjusted[0] < res.alpha and res.margin > 1.0
