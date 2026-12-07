@@ -29,7 +29,6 @@
   "diagnostics:ATOM_LABELS_RENAMED",
   "diagnostics:BACKGROUND_ABSORPTION",
   "diagnostics:BACKGROUND_ORDER_AT_CAP",
-  "diagnostics:BACKGROUND_PEAK_WIDTH_UNAVAILABLE",
   "diagnostics:BACKGROUND_SMOOTHING_AT_FLEXIBLE_END",
   "diagnostics:BISO_NEGATIVE",
   "diagnostics:BISO_UNUSUALLY_LARGE",

@@ -909,6 +909,11 @@ Additive and defaulted to ``None``, the 0.25 → 0.26 rule, so a record
 written before reads "not recorded"; an older build refuses a record
 carrying the key.  ``validate_by_lebail`` writes it on both of its paths.
 
+Also in 0.63 (#562 S2b, WP-1997): ``Capabilities.solve_engines``, the
+structure-solution engines the build registers.  Additive and defaulted to
+an empty list, the same rule.  The solver stays unexported, so
+``SolutionResult``'s own schema move waits until it is exported.
+
 Also in 0.63 (WP-1814): ``RigidBody.zmatrix``, a list of ``ZLine`` (an atom
 label or ``None`` for a dummy, its reference lines and its ``r``, ``angle``
 and ``dihedral`` as refinable ``Parameter``s), and ``RigidBody.zmatrix_origin``
@@ -992,6 +997,13 @@ calibrated phase reports ``PhaseQuantity.z`` and ``.molar_mass`` as ``None``.
 takes from a calibrated cell mass, beside ``weight_fraction_stderr`` and never
 added to it; on every measured phase of a fit holding a calibrated phase,
 ``None`` otherwise (ruled 2026-12-02).
+
+Also in 0.63 (the parent reference, the maintainer's ruling of 2026-12-04):
+``DistortionTotal.reference_strain`` and ``DistortionTotal.reference_strain_esd``,
+the Γ1 strain per parent axis between the refined ``Phase.parent_cell`` and
+the record's ``DistortionModes.reference_cell``, with its esds.  Additive and
+defaulted to ``None`` (a phase with no ``parent_cell``); no stored record
+changes, ``reference_cell`` being already the reference.
 
 Also in 0.63 (WP-2249, Yue's ruling of 2026-12-03): ``IndexCaveat`` loses
 ``volume_unphysical`` and gains ``volume_too_small`` and ``volume_too_large``,
