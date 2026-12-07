@@ -133,6 +133,21 @@ its writer named at review (root CLAUDE.md, a declared name is a claim).
 
 ### Inherited
 
+- **2026-12-07, from the issue triage (issue #1556 §§ 2 and 4, still unowned).** § 1 (the
+  cost pair) landed here as PR #1926 and § 5 is WP-2336's. Two sections had no owner.
+  Checked against the tree at `cbd3f05d1`: `direction_gaps` still compares raw values. (§ 2)
+  Two exactly equivalent answers read as a gap: largest |gap|/esd 10 695 raw against 0.00
+  after global time reversal on the synthetic MnF₂ moment ramp, 45.2 against 2.76 on the LLB
+  Ba₂FeSbSe₅ ramp, and 5.76 against 2.10 under b ↔ c on the 11-BM CuCr₂O₄ + CuO ramp
+  (reporter's numbers, not re-run). The issue proposes mapping each backward row by the
+  element that makes it match and recording the element on the row; time reversal is cheap,
+  b ↔ c needs the affine normaliser, which `solve/cluster.equivalences` lacks. The
+  `direction_gaps` help entry would then stop calling the spread an uncertainty. (§ 4) At a
+  symmetry point (CuCr₂O₄ at b = c, OH_53) the free fit's esd means nothing (0.0248 Å
+  with `FLAT_DIRECTION` against 0.00027 Å tied); the proposal marks such a point not
+  measured, so steps and gaps there read `None` with a reason. Both are the issue's
+  questions 1 (second half) and 4, unanswered.
+
 - **From WP-1420 (2026-12-07, close-only PR #2065): #1401 has merged, so the copied
   helpers can go.** `tests/test_identity_point_seed.py` is on `main` since `2b0ad3dc1`.
   `tests/test_series_direction_cost.py` carries its own copies of `_cell`, `_phase`,
