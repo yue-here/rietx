@@ -30,10 +30,10 @@ WP-0401 golden states — ``toy_lebail`` (Le Bail snapshot + P-spline penalty
 rows), ``toy_pawley`` (aux intensity block + overlap-restraint rows),
 ``toy_rich`` (aniso ADPs + March-Dollase + *nonzero* extinction + displacement/
 transparency), and the real-data ``srm660c`` / ``nac`` (marked ``slow``).
-Multi-histogram (stacked ``run_multi_least_squares`` layout) and the
+Joint (stacked ``run_multi_least_squares`` layout) and the
 stage-boundary recompiles get their own tests below, the stacked layout in
-Rietveld and in Pawley mode (WP-2104: each histogram's intensity block rides
-after the table's columns).  Le Bail is single-histogram only.
+Rietveld and in Pawley mode (WP-2104: each pattern's intensity block rides
+after the table's columns).  Le Bail is single-pattern only.
 
 **Every compile declares its windows** (WP-2002), as ``test_backend_shim``'s
 do.  ``compile_model``'s default is the closing stage's ``CLOSING_WINDOW_TOL``,
@@ -129,8 +129,8 @@ KINK_PATHS = frozenset({"instrument.geometry.axial_sl",
 #: scale, within 2.4e-7.
 DEAD_COL_FRAC = 1e-6
 
-#: the multi-histogram reference's FD step, the v0.2 harness's rule (applied
-#: ±h, centrally); the single-histogram reference takes the package's own
+#: the joint reference's FD step, the v0.2 harness's rule (applied
+#: ±h, centrally); the single-pattern reference takes the package's own
 #: ``fd_step`` (WP-1936)
 FD_STEP = 1e-6
 
@@ -900,10 +900,11 @@ def _state_magnetic_angles_tied():
     affine tie between two sites' moduli, and a named variable driving one of
     them, are new ways to widen C onto it, which is what obliges a row here
     (root CLAUDE.md § Backends).  The angles
-    beside it — a site's own azimuth, and a named variable driving the other
-    site's — are columns the dispatch declines by name and builds on the peak
-    chain (``_moment_reach_ok``), so this row also holds that the decline
-    leaves them right.  ``test_moment_jacobian`` holds every column of the
+    beside it are a site's own azimuth, which the branch claims, and a named
+    variable driving the other site's, a column the dispatch declines by its
+    name (``vars.PHI`` is no moment path) and builds on the peak chain, so
+    this row also holds that the decline leaves it right.
+    ``test_moment_jacobian`` holds every column of the
     same state to an exact oracle; here the ``fd`` opinion meets the
     assembled Jacobian, and the traced rows decline by name as on
     ``magnetic``.
@@ -926,10 +927,10 @@ def _state_magnetic_angles_tied():
 def _state_magnetic_angles_analytic():
     """WP-1327's analytic moment branch with the angle columns claimed.
 
-    The reference of this config is ``_make_jacobian(..., moment_angles=True)``
-    (``MOMENT_ANGLE_CONFIGS``), so the angle columns every row meets are the
-    analytic ones, a derivative path ``magnetic_angles_tied`` (whose angles
-    the default dispatch declines) never reaches.  The shapes: site 0 free in
+    The reference claims every moment column here, angles included, and no
+    angle starts on the symmetry floor (issue #1404), so the angle columns
+    every row meets are the analytic ones, including an angle column reaching
+    two sites, which ``magnetic_angles_tied`` lacks.  The shapes: site 0 free in
     all three DOFs (modulus, polar, azimuth, n = 3); site 1's polar angle
     following site 0's by an affine tie (−1, + 0.4), so one angle column
     reaches two sites; the scale, a background term and the zero shift beside
@@ -1084,6 +1085,68 @@ def _state_bodies():
         table.entries[table._paths[f"phases.0.rigid_bodies.0.rotation.{k}"]].value = v
     for t, v in enumerate((4.0, -3.0)):
         table.entries[table._paths[f"phases.0.rigid_bodies.0.torsions.{t}.twist"]].value = v
+    table.refresh_ties()
+    model = compile_model(structure, ins, pattern, mode="rietveld",
+                          moving_paths=set(table.moving_paths),
+                          window_area_tol=WINDOW_AREA_TOL)
+    return model, table, {}
+
+
+def _state_bodies_zmatrix():
+    """A Z-matrix body (WP-1814): its internals are block inputs after the twists.
+
+    The new derivative path: each internal's column is the closed-form
+    Z-matrix tangent (``fragments.zmatrix_points``) carried through a torsion
+    and the pose, and the traced backends differentiate
+    ``ZMatrixMap.points_traced``.  #759's branched 8-atom fragment in WP-1803's
+    triclinic cell, every r, angle and dihedral free and moved off its anchor,
+    beside a torsion whose axis an internal moves, the rotation and the cell
+    free too.  A 180° dihedral sits on line 5 (its angle is open, so the
+    general formula holds there); no refusal is asked for here, only columns.
+    """
+    from rietx.crystallography.bodies import add_body
+    from rietx.schemas.common import Parameter
+    from rietx.schemas.pattern import PatternData
+    from rietx.schemas.structure import Atom, BodyTorsion, Cell, Phase, Structure
+    from tests.test_zmatrix_body import BRANCHED, zlines
+
+    P = Parameter
+    cell = Cell(a=P(value=7.21), b=P(value=8.13), c=P(value=9.47),
+                alpha=P(value=84.3), beta=P(value=97.6), gamma=P(value=104.2))
+    phase = Phase(name="zbody", space_group="P-1", cell=cell, atoms=[
+        Atom(label="Li", species="Li", x=P(value=0.71), y=P(value=0.12),
+             z=P(value=0.63))], scale=P(value=1e-2, min=0.0))
+    zm = zlines(BRANCHED, vary=True)
+    phase = add_body(phase, "zb", [z.atom for z in zm], [ln[0] for ln in BRANCHED],
+                     None, (0.31, 0.42, 0.27), orientation=(0.9, 0.1, 0.2, 0.3),
+                     biso=2.0, zmatrix=zm,
+                     torsions=[BodyTorsion(name="t0", axis=("C1", "C3"),
+                                           moves=["H6", "H7"], angle=12.0)])
+    structure = Structure(phases=[Phase.model_validate(phase.model_dump())])
+    _, ins, _ = _lab_state()
+    tt = np.arange(10.0, 30.0, 0.02)
+    rng = np.random.default_rng(5)
+    pattern = PatternData(two_theta=tt.tolist(),
+                          intensity=(50.0 + 10.0 * rng.random(len(tt))).tolist())
+    table = ParameterTable(structure, ins)
+    table.set_vary(["*"], False)
+    for glob in ("phases.0.rigid_bodies.0.origin.dof.*",
+                 "phases.0.rigid_bodies.0.rotation.*", "phases.0.cell.*",
+                 "phases.0.scale", "phases.0.rigid_bodies.0.torsions.*.twist",
+                 "phases.0.rigid_bodies.0.zmatrix.*"):
+        assert table.set_vary([glob], True), glob
+    theta = table.x0()
+    for k, v in enumerate((0.07, -0.04, 0.05)):
+        theta[table.free_paths.index(f"phases.0.rigid_bodies.0.rotation.{k}")] = v
+    theta[table.free_paths.index("phases.0.rigid_bodies.0.torsions.0.twist")] = 9.0
+    off = {"r": 0.03, "angle": 2.5, "dihedral": -4.0}
+    for path in table.free_paths:
+        if ".zmatrix." in path:
+            theta[table.free_paths.index(path)] += off[path.rsplit(".", 1)[1]]
+    table.commit(theta)
+    for k, v in enumerate((0.03, 0.02, -0.06)):
+        table.entries[table._paths[f"phases.0.rigid_bodies.0.rotation.{k}"]].value = v
+    table.entries[table._paths["phases.0.rigid_bodies.0.torsions.0.twist"]].value = 4.0
     table.refresh_ties()
     model = compile_model(structure, ins, pattern, mode="rietveld",
                           moving_paths=set(table.moving_paths),
@@ -1611,6 +1674,7 @@ CONFIGS = {"families": _state_families,
            "texture": _state_texture,
            "bodies": _state_bodies,
            "bodies_site": _state_bodies_site,
+           "bodies_zmatrix": _state_bodies_zmatrix,
            "parent_cell": _state_parent_cell,
            "bodies_site_fixed": _state_bodies_site_fixed,
            "families_voigt": _state_families_voigt,
@@ -1685,6 +1749,7 @@ CONFIG_PARAMS = [
     _config("site_scalars"),
     _config("site_cross_atom"),
     _config("bodies_site"),
+    _config("bodies_zmatrix"),
     # the state imports test_parent_cell's LaMnO₃ child, whose candidate search
     # is cached per process: sharing that module's group pays it once
     # (tests/CLAUDE.md § Shared fixtures)
@@ -1749,21 +1814,10 @@ def _kink_paths(model, table) -> frozenset[str]:
 _JACOBIAN_CACHE: dict[tuple[str, str], object] = {}
 
 
-#: configs whose numpy reference lets the analytic moment branch claim the
-#: moment **angle** columns (``_make_jacobian(..., moment_angles=True)``,
-#: WP-1327), so every row of ``test_jacobian_matches_analytic`` meets that
-#: branch rather than the default dispatch's forward difference.  The FD-oracle
-#: tests further down build their own default Jacobian and so still read the
-#: forward-difference angle columns here, as on ``magnetic_angles_tied``
-MOMENT_ANGLE_CONFIGS = frozenset({"magnetic_angles_analytic"})
-
-
 def _for_backend(config: str, model, table, name: str):
     key = (config, name)
     if key not in _JACOBIAN_CACHE:
-        _JACOBIAN_CACHE[key] = _jacobian_for(
-            model, table, name,
-            moment_angles=name == "numpy" and config in MOMENT_ANGLE_CONFIGS)
+        _JACOBIAN_CACHE[key] = _jacobian_for(model, table, name)
     return _JACOBIAN_CACHE[key]
 
 
@@ -1979,30 +2033,46 @@ def test_the_angle_config_s_reference_claims_every_moment_column(monkeypatch):
     """``magnetic_angles_analytic``'s reference is the analytic angle branch,
     asserted rather than assumed: every column moving a moment DOF goes
     through ``_moment_column``, the angles and the tied angle included.  A
-    reference that silently fell back to the default dispatch would hand the
+    reference that silently fell back to the pre-branch dispatch would hand the
     matrix the peak chain's angle columns and still agree with the ``fd`` row
     at its bar, which is the guard going quiet this test exists against — so
     the spy is asked of the matrix's own reference (``_analytic_jacobian``),
-    never of a ``_make_jacobian`` built here."""
+    never of a ``_make_jacobian`` built here.
+
+    The floor's fallback is a second way the reference can go quiet: a column
+    on ``MOMENT_DIRECTION_SUPPORT``'s floor takes the forward difference, and
+    the matrix would still agree with the ``fd`` row at its bar (forcing
+    ``_moment_angle_on_floor`` to ``True`` leaves every other assert here
+    green; the two references then differ by 3.5e-5 and 1.9e-5 in the angle
+    columns).  So the floor test is spied too, and each answer must be
+    ``False``: the matrix meets the exact columns."""
     from rietx.optimize import least_squares as lsq
 
     config = "magnetic_angles_analytic"
     model, table = _state(config)
     taken: list[int] = []
+    on_floor: list[bool] = []
     real = lsq._moment_column
+    real_floor = lsq._moment_angle_on_floor
 
     def spy(*args, **kwargs):
         taken.append(args[4])
         return real(*args, **kwargs)
 
+    def floor_spy(*args, **kwargs):
+        on_floor.append(real_floor(*args, **kwargs))
+        return on_floor[-1]
+
     monkeypatch.setattr(lsq, "_moment_column", spy)
+    monkeypatch.setattr(lsq, "_moment_angle_on_floor", floor_spy)
     _analytic_jacobian(config, model, table)(_theta(model, table))
+    assert on_floor, "the reference never asked whether an angle column is on the floor"
+    assert not any(on_floor), on_floor
     extras = lsq._column_extras(table)
     moment = [c for c, p in enumerate(table.free_paths)
               if any(lsq._MOMENT_PATH.match(q) for q in [p, *extras[c]])]
     assert len(moment) == 3, table.free_paths
     assert sorted(taken) == moment, (taken, moment)
-    assert MOMENT_ANGLE_CONFIGS <= set(CONFIGS)
 
 
 #: S/L on its bound of zero beside a positive H/L: the mirror of
@@ -2131,33 +2201,33 @@ def test_axial_columns_are_not_silently_fd_routed(config):
 
 
 # ----------------------------------------------------------------------
-# multi-histogram: the stacked layout
+# joint: the stacked layout
 # ----------------------------------------------------------------------
 #: the free set for the joint state — one shared structural column (the cubic
-#: cell) plus per-histogram scale, background, zero, width and **wavelength**.
+#: cell) plus per-pattern scale, background, zero, width and **wavelength**.
 #:
-#: The wavelength can only live here.  A single-histogram table refuses a free λ
+#: The wavelength can only live here.  A single-pattern table refuses a free λ
 #: by construction (exactly degenerate with the cell —
 #: ``params.vector.check_wavelength_freedom``), so the joint state is the only
 #: config in this file able to free one, and it has to: λ is a derivative path
 #: like any other and this file's rule is that its configs grow whenever one
-#: does.  Scoped to histogram 1, because freeing both copies is the degeneracy
+#: does.  Scoped to pattern 1, because freeing both copies is the degeneracy
 #: back again.
 MULTI_GLOBS = ["phases.*.scale", "instrument.background.*", "phases.*.cell.*",
                "instrument.zero_shift", "instrument.profile.w",
-               "hist.1.instrument.source.lines.0.wavelength"]
+               "pattern.1.instrument.source.lines.0.wavelength"]
 
 _MULTI_CACHE: dict[str, tuple] = {}
 
 #: the joint modes, each its own state: Pawley's free set is the Rietveld one
-#: less the scales it force-fixes, and its θ carries each histogram's
+#: less the scales it force-fixes, and its θ carries each pattern's
 #: intensity block after the table's columns (WP-2104)
 MULTI_MODES = ("rietveld", "pawley")
 
 
 def _multi_state(mode: str = "rietveld"):
     """Two LaB6 patterns of one crystal at two wavelengths (the WP-0308 state),
-    compiled per histogram and wired through a ``MultiParameterTable``:
+    compiled per pattern and wired through a ``MultiParameterTable``:
     ``(models, mtable, theta, labels)``."""
     key = f"state:{mode}"
     if key not in _MULTI_CACHE:
@@ -2183,7 +2253,7 @@ def _multi_state(mode: str = "rietveld"):
                                           data, mtable.tables, strict=True)]
         theta = mtable.x0()
         if mode == "pawley":
-            # the joint runner's first stage (``multi._seed_joint_pawley``)
+            # the joint runner's first stage (``joint._seed_joint_pawley``)
             for m in models:
                 m.build_pawley_restraint()
             theta = np.concatenate([theta, *[m.pawley_x0() for m in models]])
@@ -2206,7 +2276,7 @@ def test_multi_histogram_stacked_jacobian_matches_analytic(method, mode):
     """The same matrix over the stacked ``run_multi_least_squares`` layout.
 
     Rietveld and Pawley (WP-2104).  Le Bail is not a joint mode:
-    ``multi.py`` refuses it, its partition having no seam in the joint solve.
+    ``joint.py`` refuses it, its partition having no seam in the joint solve.
     """
     models, mtable, theta, labels = _multi_state(mode)
     J_ref = _multi_jacobian("numpy", mode)(theta)
@@ -2240,7 +2310,7 @@ def test_multi_histogram_stacked_jacobian_matches_analytic(method, mode):
 
 def test_multi_histogram_stacked_layout():
     """The layout the agreement above is measured on: one shared column fed by
-    *every* histogram's rows, per-histogram columns confined to their own."""
+    *every* pattern's rows, per-pattern columns confined to their own."""
     models, mtable, _theta, _labels = _multi_state()
     J = _multi_jacobian("numpy")(mtable.x0())
     n_data = [len(m.tt) for m in models]
@@ -2250,9 +2320,9 @@ def test_multi_histogram_stacked_layout():
     shared = paths.index("phases.0.cell.a")
     assert all(np.linalg.norm(J[b, shared]) > 0 for b in blocks), (
         "the shared cell column must receive contributions from every "
-        "histogram — that is what refines it better than one pattern can")
+        "pattern — that is what refines it better than one pattern can")
 
-    own = paths.index("hist.1.phases.0.scale")
+    own = paths.index("pattern.1.phases.0.scale")
     assert np.linalg.norm(J[blocks[0], own]) == 0.0
     assert np.linalg.norm(J[blocks[1], own]) > 0.0
 

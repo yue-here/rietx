@@ -199,17 +199,18 @@ A fit of a phase carrying `Phase.distortion_modes` returns one `DistortionTotal`
 | `DistortionTotal.driving` | whether a displacement inside this block alone has the child's own group; `None` where the record's parent operations do not map its reference structure onto itself |
 | `DistortionTotal.sign_convention` | which sign the amplitudes carry: the fitted domain, as the fit left it |
 | `DistortionTotal.largest_displacement` | the largest atomic displacement the block puts on the child, Å |
+| `DistortionTotal.reference_strain`, `DistortionTotal.reference_strain_esd` | the Γ1 strain per parent axis and its esd, `None` where the edge was held or not measured; the same on every block; `None` without a `parent_cell` |
 
 `esd` and `t2` are `None` where the fit measured no covariance for the block: an amplitude not freed, a column the data cannot see, or, for `esd`, `a_tau` exactly 0.
-T² carries no p because χ² is even in an amplitude that breaks the parent's symmetry: where a block's truth may be zero, T² is about four times the likelihood ratio, so a p against χ²<sub>m</sub> is wrong exactly where the question is asked.
+T² carries no p, and the theory chapter says why.
 A correlation inside one block is an artefact of the basis chosen inside it; `a_tau`, its esd, `t2` and the block comparison below are the same in any basis.
 
 ### Comparing blocks by a refit
 
-`Refinement.distortion_block_tests(data, hold=..., detectability_bar=..., detectability_probe=...)` holds blocks at 0 and refits, after a fit that freed them.
+`Refinement.distortion_block_tests(data, hold=..., detectability_bar=..., detectability_probe=..., reduced_to=..., reduced_retest=...)` holds blocks at 0 and refits, after a fit that freed them.
 `hold` is a list whose items are a block or a set of blocks held together, each named by its `(irrep, k, isotropy_group)` key or by its `DistortionTotal`; `None` holds every block that is not the identity irrep's and that the fit freed throughout, each alone; a block the fit freed only in part is skipped, and a named one raises.
 Each item gets one restricted refit: its amplitudes at 0, everything else the fit freed free again, starting from the fit's optimum.
-It runs on a private copy, so the refinement, its history and its result are unchanged, and it costs one refit per item (0.5 to 1.4 s each on the five blocks of the BT-1 LaMnO₃ `Pnma` fit, macOS arm64).
+It runs on a private copy, so the refinement, its history and its result are unchanged, and it costs one refit per item (0.5 to 1.4 s each on the BT-1 LaMnO₃ fit).
 
 It returns a `DistortionBlockTests`, with one `DistortionBlockTest` per item in `DistortionBlockTests.tests`:
 
@@ -223,8 +224,22 @@ It returns a `DistortionBlockTests`, with one `DistortionBlockTest` per item in 
 | `DistortionBlockTest.esd_inflation_restricted`, `DistortionBlockTest.esd_inflation_full`, `DistortionBlockTest.chi2_red_full`, `DistortionBlockTest.n_points` | the numbers the two statistics were computed from |
 | `DistortionBlockTest.a_det` | the predicted smallest amplitude of the held set whose ΔBIC reaches the bar, Å, when a bar was passed |
 | `DistortionBlockTest.wall_s` | the restricted refit's wall time |
+| `DistortionBlockTest.status_restricted`, `DistortionBlockTest.status_full`, `DistortionBlockTest.chi2_ordered` | the two fits' own `status`, and whether the full fit's minimised cost sits at or below the restricted one's, as `FreedComparison` spells them |
+| `DistortionBlockTest.max_shift_over_esd_restricted`, `DistortionBlockTest.max_shift_over_esd_full` | each fit's last shift over its esd, `Statistics.max_shift_over_esd` |
+| `DistortionBlockTest.collinearity`, `DistortionBlockTest.collinearity_partners` | the largest squared canonical correlation between the held amplitudes and every other free parameter of the fit the row stands against, and the three outside parameters with the largest R² on the held set's span, as `(path, r2)` |
 
 `rietx.report.block_comparison` computes `delta_bic`, `lambda_` and `lambda_p` from stated numbers.
+Nothing is refused or withheld on a status: a row whose full fit stopped on its budget still reports its numbers.
+
+`collinearity` is the largest ρ² of S<sub>BR</sub>·S<sub>RR</sub><sup>−1</sup>·S<sub>RB</sub>·w = ρ²·S<sub>BB</sub>·w, with B the held amplitudes and R every other free parameter, the other blocks' amplitudes included, read from the covariance of the fit the row stands against.
+`collinearity` is unchanged by any change of parameters within the held set and within the rest. A partner's R² is unchanged by a rotation inside the held block and by rescaling; the partner list is not invariant to a change of basis among the other parameters, so a partner that is another block's mode depends on that block's basis.
+They describe the model and the data range, are about as high on a block whose true amplitude is zero, and are read against no threshold.
+They are `None` and an empty list where the fit kept no covariance, or the held set's is singular or touches a column the data did not measure.
+`rietx.report.block_collinearity` computes both from a stated covariance:
+{source}`rietx.report.distortion.block_collinearity`
+The definition is not yet validated: it is revisited if a sealed family shows the named partner wrong on more than 10 % of its seeds against a held control.
+
+Canonical correlation is Hotelling's (1936), *Biometrika* 28, 321–377, [doi:10.1093/biomet/28.3-4.321](https://doi.org/10.1093/biomet/28.3-4.321); the eigenvalue problem above is as Uurtio et al. (2017), *ACM Computing Surveys* 50, 95, § 2.2, [doi:10.1145/3136624](https://doi.org/10.1145/3136624), state it.
 Λ is Hamilton's F form on rietx's esd scale: it holds its size on white-noise nulls, but under model misfit it can call a block that absorbs the misfit, so it is not a test of zero.
 No row carries a verdict.
 
@@ -233,6 +248,21 @@ The call then refits the full model from that restricted optimum, with the held 
 `DistortionBlockTests.restarts` records each restart as a `DistortionRestart`: `DistortionRestart.held` names the set that triggered it, `DistortionRestart.chi2_full_before`, `DistortionRestart.chi2_restricted` and `DistortionRestart.chi2_full_after` the three χ², and `DistortionRestart.lowered` whether the refit lowered the full χ².
 The full χ² falls by more than that tolerance at every restart, so the loop ends without a cap; a restart that does not lower it is recorded and ends the loop.
 After a restart the rows compare against the restarted fit, which is `DistortionBlockTests.restarted_result`; otherwise that field is `None`.
+Each restart keeps the rows of the pass that triggered it in `DistortionRestart.tests_before`, every block's A<sub>τ</sub> before and after in `DistortionRestart.a_tau` (a list of `DistortionAmplitudeChange`), the χ² it removed in ΔBIC units in `DistortionRestart.jump` (the χ² drop over the restarted fit's χ²<sub>red</sub>·f², the scale of Λ), and the restarted fit's `DistortionRestart.status_after` and `DistortionRestart.max_shift_over_esd_after`.
+A row in `tests_before` is not evidence about its block: it stands against a fit the restart proved short of its optimum, and a block whose truth is zero can read far above any bar there and below zero after.
+Only `DistortionBlockTests.tests` stands against the final fit.
+
+`DistortionBlockTests.untested` lists, as `DistortionUntested` entries, every block of a phase the call touched that got no row, and each lattice strain (`phases.<i>.parent_cell.strain.<j>`) of such a phase whose cell is stated through its parent, each with a `reason` in words: every mode invariant under the parent group, not freed throughout by the fit, not named in `hold=`, or a strain, which this call does not hold.
+An untested block gets no row of empty numbers.
+
+`reduced_to` names the blocks of one phase a reduced child keeps: every other block of that phase that `hold=None` would hold is set to 0 and held, the child is refitted in one stage from the fit's optimum, and the call runs on that child, which is `DistortionBlockTests.reduced_child`.
+By default (`reduced_retest=True`), after the restarts end, every single block whose final row reads ΔBIC ≤ 0 and Λ p ≥ `rietx.report.distortion.DISTORTION_REDUCED_RETEST_P` (0.05, a significance level Hamilton (1965) tabulates) is tested again in the child reduced to the blocks whose own final row reads ΔBIC above `rietx.strategy.magnetic.SOLVE_TIE_DELTA_BIC`, the blocks the call did not test, and itself.
+Each is the same call with `hold=[block]` and `reduced_to=` those members, made from the final full fit (after a restart that lowered χ², the restarted refinement, held by the caller only as `restarted_result`; a call from the caller's own refinement reduces from the pre-restart optimum), stored whole as a `DistortionReducedRetest` in `DistortionBlockTests.reduced_retests`; where the members are every block `hold=None` would hold, the reduced child is the stated one, `DistortionReducedRetest.same_as_stated` is `True` and nothing runs.
+This is the inclusion step of a mode determination (Kerman et al. 2012 § 3.5): other blocks can carry a real block's intensity, so a block can read flat in the full child and not in a smaller one.
+It adds rows and changes none, and costs two refits per such block (a reduced child and its restricted refit), so `reduced_retest=False` skips it.
+The two numbers select refits only.
+Reading "ΔBIC ≤ 0 and p ≥ 0.05" on the final rows as a list of blocks to drop is the misuse the retest exists for: a planted block can sit there.
+A reduced row is a number too, not a ruling: a block whose truth is zero can read high in a reduced child.
 
 `detectability_bar` and `detectability_probe` have no default: without a bar `a_det` is not computed, and a bar without a probe raises (`DistortionBlockTests.detectability_bar` and `DistortionBlockTests.detectability_probe` record the ones used).
 The smallest detectable amplitude is the minimum over the held modes j of A<sub>0</sub>·[χ²<sub>red</sub>·f²·(m·ln(N/f²) + bar)/λ<sub>j</sub>(A<sub>0</sub>)]<sup>1/p<sub>j</sub></sup>, with χ²<sub>red</sub> the full fit's and f the restricted fit's.

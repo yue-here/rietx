@@ -553,14 +553,41 @@ def _weight_unusable_silent() -> list:
     return _weight_read(list(_W))
 
 
+
+def _wide_read(width: int) -> list:
+    """Fifty rows of 2θ, y and σ, then ``width`` − 3 more numbers a row, read
+    (``test_readers.py``'s wide-file test, WP-2309 (a′))."""
+    import rietx as rx
+
+    found: list = []
+    with tempfile.TemporaryDirectory() as tmp:
+        p = pathlib.Path(tmp) / "wide.dat"
+        p.write_text("".join(
+            "\t".join([f"{10 + 0.1 * i:.2f}", f"{100 + i}", "10.0"]
+                      + [f"{i}"] * (width - 3)) + "\n"
+            for i in range(50)), encoding="utf-8")
+        rx.read_pattern(p, diagnostics=found)
+    return found
+
+
+def _columns_ignored_fires() -> list:
+    """Five numbers a row, the first three a scan."""
+    return _wide_read(5)
+
+
+def _columns_ignored_silent() -> list:
+    """The same rows at three numbers, x, y and σ."""
+    return _wide_read(3)
+
+
 # ------------------------------------------------------------ the series and joint fit
 
 
 def _parametric_range(w_slope: float) -> list:
-    """``multi._parametric_range_diagnostics`` on a three-histogram table whose
+    """``joint._parametric_range_diagnostics`` on a three-pattern table whose
     equation sets Caglioti W = 1e-3 + ``w_slope``·u over the ramp, never fitted
     (``tests/test_parametric_series.py``'s fixture)."""
-    from rietx.multi import _parametric_range_diagnostics
+    from rietx.joint import _parametric_range_diagnostics
     from rietx.params.multi import MultiParameterTable
     from tests.test_parametric_series import (
         _coords,
@@ -597,7 +624,7 @@ def _not_freed(freed: list[str]) -> list:
     from types import SimpleNamespace
 
     import rietx as rx
-    from rietx.multi import _parametric_not_freed_diagnostics
+    from rietx.joint import _parametric_not_freed_diagnostics
     from rietx.refine import _variable_not_freed_diagnostics
     from rietx.schemas.parametric import ParametricCoefficient
     from rietx.schemas.results import StageResult
@@ -616,7 +643,7 @@ def _not_freed(freed: list[str]) -> list:
                                   path=f"vars.b_{j}", value=0.4 * (1 - j), esd=None,
                                   vary=False, unit=None, reference=None)
             for j, term in enumerate(("1", "T"))]
-    mtable = SimpleNamespace(parametric=[line], expressions=[])
+    mtable = SimpleNamespace(parametric=[line], expressions=[], held_by=lambda path: None)
     return (_variable_not_freed_diagnostics([stage], ref._working_table())
             + _parametric_not_freed_diagnostics(mtable, rows, [stage]))
 
@@ -1066,11 +1093,11 @@ def _unsupported_silent() -> list:
 
 def _restraint_compile(*restraints) -> list:
     """``RESTRAINT_ON_FIXED_BODY_GEOMETRY`` from ``resolve_phase_restraints``
-    on the bodies of ``tests/test_restraint_body_refusal.py``, one restraint
+    on the bodies of ``tests/test_restraint_body_warning.py``, one restraint
     at a time: the warning arrives with the compiled restraints."""
     from rietx.crystallography.structure_factor import compile_phase_sites
     from rietx.model.restraints import resolve_phase_restraints
-    from tests.test_restraint_body_refusal import _phase
+    from tests.test_restraint_body_warning import _phase
 
     found: list = []
     for r in restraints:
@@ -1083,7 +1110,7 @@ def _restraint_compile(*restraints) -> list:
 def _fixed_body_fires() -> list:
     """A bond inside a body with no torsion, and one no declared torsion splits."""
     from rietx.schemas.structure import BondRestraint
-    from tests.test_restraint_body_refusal import _index
+    from tests.test_restraint_body_warning import _index
 
     return _restraint_compile(
         BondRestraint(atom_i=_index("T0"), atom_j=_index("T1"), target=1.2, sigma=0.01),
@@ -1094,7 +1121,7 @@ def _fixed_body_silent() -> list:
     """A bond a torsion splits, one to a free atom, one across two bodies and
     one between two copies of the body."""
     from rietx.schemas.structure import BondRestraint
-    from tests.test_restraint_body_refusal import _index
+    from tests.test_restraint_body_warning import _index
 
     return _restraint_compile(
         BondRestraint(atom_i=_index("K0"), atom_j=_index("K3"), target=3.0, sigma=0.01),
@@ -1336,6 +1363,39 @@ def _qpa_factor_silent() -> list:
     return _qpa_factor(0.7, [1])
 
 
+# ------------------------------------------------------------ the low-angle asymmetry
+
+
+def _low_angle(ref, res) -> list:
+    """``low_angle_asymmetry_findings`` on a fitted model, read at its answer
+    (``tests/test_low_angle_asymmetry.py`` reads the line shifts the same way)."""
+    from rietx.report.magnetic import low_angle_asymmetry_findings
+
+    return low_angle_asymmetry_findings(ref._model, ref._answer["values"])
+
+
+def _low_angle_fires() -> list:
+    """CrSBr's child with an axial asymmetry the start model lacks: the lowest
+    lines the data sees are magnetic-only."""
+    from tests import test_low_angle_asymmetry as T
+
+    return _low_angle(*T._fit(T._truth(T.ASYMMETRY)))
+
+
+def _low_angle_silent() -> list:
+    """The same data cut above 12°, where the lowest line is nuclear, and the
+    paramagnetic pattern fitted with no moment."""
+    import rietx as rx
+    from tests import _synthetic_crsbr as G
+    from tests import test_low_angle_asymmetry as T
+
+    nuc = rx.Refinement(rx.Structure(phases=[G.nuclear_phase()]), G.instrument())
+    res = nuc.fit(G.pattern("paramagnetic"), plan=rx.RefinementPlan(stages=[rx.Stage(
+        "nuclear", ["phases.*.scale", "instrument.background.c*"])]))
+    return (_low_angle(*T._fit(T._truth(T.ASYMMETRY), limits=(12.0, 130.0)))
+            + _low_angle(nuc, res))
+
+
 # ------------------------------------------------------------ a nested comparison
 
 
@@ -1406,6 +1466,26 @@ def _volume_silent() -> list:
     return _volume_diagnostics(15.0, None) + _volume_diagnostics(59.0, 40.0)
 
 
+def _strain_face(on_face: bool) -> list:
+    """Synthetic brucite's Stephens findings at the truth: with its l⁴
+    pattern at zero the 00l reflections sit on the cone's face and that
+    column's esd is the floor's; at the full truth no reflection is there."""
+    import importlib
+    from types import SimpleNamespace
+
+    from rietx.optimize.least_squares import _face_esd_ratios
+    from tests.test_stephens import _L4_ROW, _brucite_coef, _face_state
+
+    coef = _brucite_coef(600.0)
+    if on_face:
+        coef[_L4_ROW] = 0.0
+    model, table, jacobian, x, fun, stderr = _face_state(coef)
+    ratios = _face_esd_ratios(model, table, jacobian, x, fun, [], stderr,
+                              backend="numpy")
+    build = importlib.import_module("rietx.refine")._strain_face_diagnostics
+    return build("strain", SimpleNamespace(face_esd_ratios=ratios), table)
+
+
 SILENCE: dict[str, Pair] = {
     "CIF_CELL_TIE_CORRECTED": Pair(
         _cell_tie_fires, _cell_tie_silent, "tests/test_cell_ties.py"),
@@ -1441,6 +1521,8 @@ SILENCE: dict[str, Pair] = {
     "LEBAIL_CYCLES_AT_CAP": Pair(
         functools.partial(_lebail_cap, False), _lebail_settled_or_unasked,
         "tests/test_lebail_cycles.py"),
+    "LOW_ANGLE_ASYMMETRY_UNCALIBRATED": Pair(
+        _low_angle_fires, _low_angle_silent, "tests/test_low_angle_asymmetry.py"),
     "MOMENT_UNSUPPORTED": Pair(
         _unsupported_fires, _unsupported_silent, "tests/test_modulus_interval.py"),
     "PARAMETRIC_OUT_OF_RANGE": Pair(
@@ -1454,6 +1536,8 @@ SILENCE: dict[str, Pair] = {
         "tests/test_tie_expression.py, tests/test_parametric_expression.py"),
     "INSTRUMENT_WIDTH_HELD": Pair(
         _width_held_fires, _width_held_silent, "tests/test_width_twin_hold.py"),
+    "PATTERN_COLUMNS_IGNORED": Pair(
+        _columns_ignored_fires, _columns_ignored_silent, "tests/test_readers.py"),
     "PATTERN_NET_HAS_BACKGROUND": Pair(
         _net_background_fires, _net_background_silent, "tests/test_readers.py"),
     "PATTERN_SIGMA_NONPOSITIVE": Pair(
@@ -1477,7 +1561,7 @@ SILENCE: dict[str, Pair] = {
     "QPA_INTENSITY_FACTOR": Pair(
         _qpa_factor_fires, _qpa_factor_silent, "tests/test_peak_equations.py"),
     "RESTRAINT_ON_FIXED_BODY_GEOMETRY": Pair(
-        _fixed_body_fires, _fixed_body_silent, "tests/test_restraint_body_refusal.py"),
+        _fixed_body_fires, _fixed_body_silent, "tests/test_restraint_body_warning.py"),
     "RESOLUTION_UNCONSTRAINED": Pair(
         _resolution_fires, _resolution_silent,
         "strategy.staged.check_resolution_supported (no test pinned it before)"),
@@ -1521,6 +1605,9 @@ SILENCE: dict[str, Pair] = {
     "STAGE_WINDOWS_STALE": Pair(
         functools.partial(_windows_stale, 0.3), functools.partial(_windows_stale, None),
         "tests/test_window_loss.py"),
+    "STEPHENS_ESD_UNAVAILABLE": Pair(
+        functools.partial(_strain_face, True), functools.partial(_strain_face, False),
+        "tests/test_stephens.py"),
     "TOPAS_TOF_FLAG_HELD": Pair(
         functools.partial(_topas_tof_flags, "@"),
         functools.partial(_topas_tof_flags, "!"),

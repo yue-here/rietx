@@ -1,6 +1,6 @@
 # WP-2317 — a large cell fits as fast as its reflections allow: the case, the bar, and the rulings in the way
 
-Milestone: unscheduled · Status: 🔄 2026-12-03 — R10 ruled A and landing (PR #1973): a Pawley fit's last stage re-solves once on its answer's overlap groups; R11 (an S esd the cone's floor sets is reported absent, with a mark) ruled, its implementation open; the cone-crawl fix landed (#1944); R9 ruled C, reducing to A; R0, R2, R3 and R5-R7 ruled, R4 settled by Claude (the in-step floor stays); R10's reach beyond Pawley mode, the joint re-solve, jax and R6's record field open
+Milestone: unscheduled · Status: 🔄 2026-12-03 — R10 ruled A and landing (PR #1973): a Pawley fit's last stage re-solves once on its answer's overlap groups; R11 (an S esd is reported absent where the cone's floor sets more than half its variance, and marked where it sets less; the half ruled 2026-12-05) built for a single fit, the joint fit open; the cone-crawl fix landed (#1944); R9 ruled C, reducing to A; R0, R2, R3 and R5-R7 ruled, R4 settled by Claude (the in-step floor stays); R10's reach beyond Pawley mode, the joint re-solve, jax and R6's record field open
 Track: A large cell
 Depends on: —
 Priority: P2 2026-11-27 — the scoping WP of a track the maintainer opened for a user at the wall (slowdowns on a large cell); 2314, 2315 and 2316 read its case, its bar and its rulings
@@ -559,7 +559,24 @@ what it costs here.
   - An esd the floor only partly moves keeps its number, with a mark.
     Settled by Claude under the `at_bound` precedent (WP-1929: a row on its
     bound keeps a marginal esd and says where it sits). This is not part of
-    Yue's text. Alternative: report it absent too.
+    Yue's text. Alternative: report it absent too. Superseded by the
+    2026-12-05 ruling below.
+  - **Ruled by Yue, 2026-12-05: where the line between absent and kept
+    sits.** The brief was the "For the maintainer" question of the
+    2026-12-05 handover entry (PR #2031), item 1 of that day's five-item
+    brief. In Yue's words: "c". The item he answered, as restated on
+    2026-12-05: "Ruling (c): withhold an S esd once the strain floor sets
+    more than half its variance. That is an esd ratio below about 0.74 when
+    the floor is lowered tenfold. Below that the esd is None with
+    STEPHENS_ESD_UNAVAILABLE. Between that and a 5 % move, keep the number
+    with STEPHENS_ESD_FACE_DEPENDENT." So the line is a share of the
+    variance, `least_squares._FACE_ABSENT_SHARE` = 0.5. Lowered tenfold, an
+    esd whose variance the floor sets a share s of reads √(1 − 0.9·s) of
+    itself, so the esd is absent below √0.55 ≈ 0.742. The branch as first
+    built made an esd absent only where the floor set 99 % or more of its
+    variance (a ratio under 0.332). On brucite (c) moves dof.2 (ratio
+    0.63) from marked to absent; the three esds at 0.89-0.94 keep their
+    numbers with the mark.
 
 **Angles beyond the three WPs** (kept open, not yet measured):
 
@@ -730,6 +747,9 @@ what it costs here.
   this already" is corrected. They are not magnetic-path calls: the stop rule reaches
   every fit. At `e63ea4931` this file named neither `FROZEN_COMPILE_STALE` nor a
   row-honouring polish, and the help sentence is still in `help.py`.
+- **From WP-2305 (merged with PR #1838): the joint call's names changed.** `MultiHistogramRefinement` is `JointRefinement`, in `rietx/joint.py` (the old
+  `multi.py` is a stub that raises on import), and a per-pattern path is scoped `pattern.N.`
+  where it was `hist.N.`. Line citations of `multi.py` above point into `joint.py` now.
 
 ## Non-goals
 
@@ -840,7 +860,7 @@ what it costs here.
       ones the re-solve ran under (generality judge, 2026-12-02). The
       indexing validation's cost was measured on 2026-12-04 (handover entry):
       no wall-clock change the load noise could not explain.
-- [ ] R11 as ruled: an S esd on the cone's face that the tangent's floor sets
+- [x] R11 as ruled: an S esd on the cone's face that the tangent's floor sets
       is reported absent, with a mark saying it cannot be reported. Detect it
       with one Jacobian at the answer, the floor lowered tenfold, in
       `optimize/least_squares.py` where the covariance is formed (the
@@ -851,6 +871,16 @@ what it costs here.
       precedent, WP-1929; not part of Yue's text). The mark needs its writer
       named at review (root CLAUDE.md, "A declared name is a claim"), an
       audit row, a help entry and a manual sentence.
+      *Done 2026-12-04 for a single fit (R11 runner): `least_squares._face_esd_ratios`
+      writes `LSQOutcome.face_esd_ratios`, and `refine._strain_face_diagnostics`
+      turns it into `STEPHENS_ESD_UNAVAILABLE` and `STEPHENS_ESD_FACE_DEPENDENT`.
+      The line moved to half the variance on 2026-12-05, as ruled (option (c),
+      `_FACE_ABSENT_SHARE`).*
+- [ ] R11 in a joint fit. `run_multi_least_squares` forms its covariance
+      without the test, so a joint Stephens fit's S esds on the face keep the
+      floor's number, unmarked (`multi.DIAGNOSTIC_SCOPES` says so). The test
+      needs each histogram's σ² at the answer and the combined free paths;
+      the ruling's probe saw single fits only.
 - [ ] `backend="jax"` on the three bench cases once, under a runaway guard: wall,
       compile time, Rwp.
 - [ ] Skill: none until a fix lands. The interim advice (Pawley over Le Bail on a
@@ -878,6 +908,261 @@ what it costs here.
 - `docs/practice.md` § Structure-free fitting, § When a fit stops, § Peak-width limits.
 
 ## Handover log
+
+### 2026-12-05 (2nd session) — R11's line moved to half the variance, as ruled (c); main merged (R11 (c) runner; PR #2031)
+
+Yue ruled where an anisotropic strain (Stephens) esd stops being reported: once the
+strain floor sets more than half its variance, the esd is withheld. The branch had
+withheld one only where the floor set 99 % or more. On brucite this withholds one more
+coefficient's esd (dof.2, three S_HKL rows with it), and the third esd the floor touches
+keeps its number with the info mark. The refined values do not move. The share is read
+off a single tenfold lowering of the floor, and that reading is a model. On brucite it
+gives the same verdicts at a hundredfold and a thousandfold lowering, and the tenfold one
+reads the smallest share of the three.
+
+**Done.**
+- The ruling recorded in § Context's R11 bullet, verbatim ("c") with the item as restated
+  on 2026-12-05. Not in `docs/rulings.md`: no area there covers it, and that file keeps a
+  WP's own options in the WP.
+- `least_squares._FACE_ABSENT_SHARE` = 0.5, a new constant with a `*(Ruled: …)*` tag.
+  `floor_sets_esd` now withholds below √(1 − (1 − f)·0.5) = √0.55 ≈ 0.742 at f = 0.1, strict
+  as "more than half" reads. `_FACE_TEST_MOVE` is the info mark's line alone, which answers
+  the earlier judge's objection to its second role.
+- Updated to match: the warning's message and `refine._strain_face_diagnostics`' docstring,
+  both help entries, the four `_audit` rows plus the new one (tier 3, approved 2026-12-05),
+  the manual paragraph (a new `FACE_ABSENT_SHARE_PCT` substitution), both skill rows and
+  their two committed copies, the release note and the `docs/practice.md` row.
+- `test_an_esd_the_floor_moves_in_part_keeps_its_number_with_a_mark` asserts both sides of
+  the line (shares 0.49 and 0.51), brucite's 0.63 absent and its 0.94 kept.
+- Merged `origin/main` at `4b4526aba` (#2030, #2033, #1916, #1613, #2034) as `331c4f449`,
+  clean.
+
+**Measured** (darwin/arm64, worktree `[dev]` venv, cpython 3.12, compiled tier on).
+- Brucite + Stephens under LM, the shipped code: Rwp 0.18123. dof.0 (ratio 0.320; s400,
+  s310, s220, s130, s040) and dof.2 (0.628; s202, s112, s022) absent, dof.3 (0.951; s004)
+  marked. Under the old line: dof.0 absent, dof.2 and dof.3 marked.
+- Main's merge moved dof.3 from 0.939 to 0.951 and dof.2 from 0.625 to 0.628, with every
+  refined value within 1e-8 relative. Snapshots of `02acd3352` and `331c4f449` run alone
+  show it is main's change and not this one. dof.3 now sits 0.15 % inside the 5 % mark's
+  line. Nothing here explains a 1.3 % move in the ratio for a 1e-8 move in the answer.
+- The floor factor at three values (brucite, the shipped code): dof.2 reads 0.628, 0.245,
+  0.101 at f = 0.1, 0.01, 0.001, a share of 0.67, 0.95, 0.99; dof.3 reads 0.951, 0.925,
+  0.920 (shares 0.11, 0.15, 0.15); dof.1 moves past 5 % only below 0.1 (0.949, 0.947).
+  The absent and kept sets are the same at all three.
+- Meta-tests (`test_audit_table`, `test_help`, `test_docs_consistency`, `test_silence`,
+  `test_gui_help`, `test_multi_diagnostics`, `test_skill`, `test_skill_surface`,
+  `test_manual`, `test_audit_delta`): 604 passed, 1 skipped. `test_stephens -k "floor or
+  face or esd"`: 10 passed.
+- Fast selection on `7d8910d54` through `serial.py`: 16 856 passed, 480 skipped, 31 xfailed, 0 failed, in 680 s. The branch adds no test, so the count moved only by main's merge.
+- Lint as CI runs it: ruff and the tutorials' format check clean; Vale 0 errors, no warning on this branch's lines; `skill_caps`, `skill_surface`, `audit_delta` (4 changed, 1 added, 0 unaudited), `code_references --delta`, `rulebook_limits` clean. `tests.reader_output` exit 0, unchanged against `4b4526aba`.
+
+**Generality** (the `generality-review` judge on this session's five rows; verdicts, with
+the author's answers).
+- `_FACE_ABSENT_SHARE` **holds**: the ruled value, any line from 0.23 to 0.67 gives the
+  same split (the row says 0.24; 0.23 is the exact bound). It noted the help entry names no families; Rule 2 keeps a validation verdict
+  off the help, so the row carries them.
+- `_FACE_TEST_MOVE` **holds**: its second role is gone. It flagged dof.3's 0.15 % margin
+  and the unexplained 0.939 → 0.951 drift (above).
+- `_FACE_TEST_FLOOR_FACTOR` **weak**: the row claimed f cancels from the share, which holds
+  only if the floor's part of the variance is proportional to the floor. Answer: the claim
+  is gone; the row and the docstring carry the three-factor measurement above, and say the
+  ruling states its line at the tenfold lowering. Tier 1 kept.
+- `STEPHENS_ESD_UNAVAILABLE` **weak**: `ambiguity=1` claims unanimity for a band where a
+  competent alternative (keep with a mark) is on record. Answer: the row now says the line
+  is the maintainer's value choice and names option (a). The kind stays 1.
+- `STEPHENS_ESD_FACE_DEPENDENT` **holds**: the band it asked about is ruled.
+
+**Settled by Claude** (each could have gone the other way).
+- The line is stated as a share (`_FACE_ABSENT_SHARE`) with its ratio derived from the floor
+  factor, under the ruling's words ("sets more than half its variance"). Alternative: a ratio
+  constant at 0.74.
+- Strict `<` at the line, under "more than half". Alternative: `≤`.
+- The ruling stays in the WP, under `docs/rulings.md`'s "A ruling about one WP's own options
+  stays in that WP". Alternative: a standing-ruling entry on withheld esds.
+- `_FACE_TEST_FLOOR_FACTOR` stays tier 1 after the judge's weak verdict, since every factor
+  measured gives the same verdicts and the ruling names the tenfold lowering. Alternative:
+  tier 3 with its own approval.
+- `STEPHENS_ESD_UNAVAILABLE` keeps `ambiguity=1`, the line being ruled. Alternative: kind 2.
+
+**Next.** R11 in a joint fit. R10's reach and the joint re-solve, as in the 2026-12-03 entry.
+Whether the ratio's 1.3 % drift under a 1e-8 move of the answer is noise in the face test is
+open; a second start of the brucite fit would show it.
+
+### 2026-12-05 — R11 built for a single fit: an S esd the strain cone's floor sets is absent, and one it moves in part carries a mark (R11 runner; PR #2031)
+
+R11 is the maintainer's 2026-12-02 ruling on an anisotropic strain (Stephens) esd at the
+cone's face. Where a reflection's strain variance σ² sits at zero, the width's square root
+has no slope, so the derivative reads σ² at a small floor. An esd resting on that reflection
+is then the floor's number and not the data's. The ruling: such a number is not reported,
+and the report says it cannot be. This session built that for a single fit. At the answer,
+the fit takes one more Jacobian with the floor lowered tenfold and compares the esds. An esd
+that moves as the floor's square root (×0.316) is absent. One that moves by more than 5 %
+keeps its number and gets an info mark. The refined values do not move.
+
+**Done.**
+- `least_squares._face_esd_ratios` takes the extra Jacobian and returns each moved column's
+  ratio. It runs only where a free Stephens column exists and some reflection sits at the
+  floor, and only on the numpy backend (the traced backends' Jacobian has no floor). The
+  floor multiplier is a `ContextVar`, so a fit on another thread never sees it.
+  `LSQOutcome.face_esd_ratios` records the ratios, written only by `run_least_squares`;
+  `None` means the test did not run.
+- `floor_sets_esd` decides the absent case. Such a column's esd becomes infinite, as for a
+  discarded column (WP-2219), so the column and every S_HKL row it reaches report
+  `stderr=None`. The discarded-subspace esds are set the same way, or the WP-2230 rescue of
+  estimable combinations would bring the number back.
+- `refine._strain_face_diagnostics` writes `STEPHENS_ESD_UNAVAILABLE` (warning) and
+  `STEPHENS_ESD_FACE_DEPENDENT` (info), each with the column and its S_HKL rows in `where`
+  and the ratio in `value`. It runs after `fit` and `run_stage`, and (after the code review)
+  in each stage's report and history node.
+- `joint.DIAGNOSTIC_SCOPES` (in `multi.py` until #1838's rename merged) records the joint solve as not running it. A new open task, "R11
+  in a joint fit", carries that.
+- Help entries, four `_audit` rows, two skill rows in `references/abstention.md`, a paragraph
+  in the manual's microstructure chapter (the threshold injected from the constant), a
+  release note, and the `docs/practice.md` boundary-estimate row.
+- Four tests in `tests/test_stephens.py`: the √0.1 ratio on a floor-set column; no Jacobian
+  where nothing sits at the floor; an end-to-end synthetic brucite with its 00l strain at
+  zero (dof.3 and s004 come back `None`, and with the test off every value and Rwp is
+  bit-identical); the info mark's builder.
+- `/code-review high --fix` found four items and fixed all four in `0a0b06d9e`: stage reports
+  lacked the findings, the face test's Jacobian went through the degenerate-cell wrapper
+  (a stale matrix and a miscount on a degenerate cell), a non-S row printed as a
+  coefficient, and `_FACE_TEST_MOVE` lacked its Chosen tag. Left as a note: the help text,
+  skill rows, release note and messages write "tenfold" and "5 %" as text.
+- No schema bump: `LSQOutcome` is internal and diagnostic codes are an open vocabulary.
+  `tests.reader_output` is unchanged against the merge-base.
+
+**Measured** (darwin/arm64, worktree `[dev]` venv, cpython 3.12, compiled tier on).
+- Brucite + Stephens under LM on the shipped code: converged, Rwp 0.18123, 7.6 s. The test
+  cost 0.032 s over 10 calls, 8 of them in stages with no free block. At the answer dof.0 is
+  absent (ratio 0.320, naming s400, s310, s220, s130, s040). dof.2 (0.625; s202, s112, s022)
+  and dof.3 (0.939; s004) carry the info mark. These match the 2026-12-02 probe's 0.32, 0.63
+  and 0.94.
+- Full suite on `0a0b06d9e` (the branch is level with main at `281db900b`), through
+  `serial.py`: 17 757 passed, 491 skipped, 49 xfailed, 1 xpassed, 2 failed, in 4502 s
+  under other runners' load. Both failures were the new codes' bookkeeping. The GUI's
+  help-key fixture needed regenerating, and `STEPHENS_ESD_UNAVAILABLE` needed its pair in
+  `tests/silence.py`, now built from the synthetic brucite fixtures. Both files then passed
+  alone, 57 of 57. No golden, pinned number or acceptance test failed, `test_stephens` and
+  `test_acceptance_stephens` included.
+- Lint as CI runs it: ruff, Vale (0 errors, no warning on this branch's lines),
+  `skill_caps`, `skill_surface`, `audit_delta` (4 added, 0 unaudited), `code_references
+  --delta` and `rulebook_limits`, all clean.
+- Merged `origin/main` at `5dcead317` as `97079ac34`. The one conflict was `multi.py`,
+  which #1838's rename left a stub raising `ModuleNotFoundError`. This branch's
+  `DIAGNOSTIC_SCOPES` row moved to `joint.py`. On the merge: ruff clean; the meta-tests
+  (`test_multi_diagnostics`, `test_audit_table`, `test_silence`, `test_gui_help`,
+  `test_docs_consistency`, `test_help`) 326 passed, 1 skipped; `tests.reader_output`
+  unchanged against `5dcead317`; the generators changed nothing.
+- **Final tree** (`97079ac34`), full suite through `serial.py`: 17 788 passed, 491 skipped,
+  49 xfailed, 1 xpassed, 0 failed, in 2007 s.
+
+**Generality** (the `generality-review` judge, run before `7b7b1a7d7`; pasted unedited).
+
+**`STEPHENS_ESD_UNAVAILABLE`**
+
+**holds.** The case for acting is stronger. The arithmetic shows the withheld esd is the floor's number and not the data's, and the maintainer ruled such an esd absent.
+
+Terms used below:
+- An S term is a Stephens anisotropic-strain coefficient.
+- The cone's face is where a reflection's strain variance σ² is exactly 0.
+- The tangent's floor is the smallest σ² the derivative reads: `_STRAIN_TANGENT_FLOOR`, 1e-4 of the block's largest σ².
+- The ratio is an esd computed with that floor lowered tenfold, divided by the esd computed at the shipped floor.
+
+| Question | Author's answer (where) | What I found | Verdict |
+|---|---|---|---|
+| 1. What it decides | "quote the named anisotropic strain coefficients without an esd; their RefinedParameter.stderr is None" (`_audit.py`, row `responds`) | Where an S column's esd shrinks by √0.1 when the floor is lowered, the solve sets that esd to infinity. The column then reports no esd, and nor does every S_HKL row it reaches (`run_least_squares`, `refine._strain_face_diagnostics`). Refined values do not move: `test_a_fit_on_the_face_reports_that_esd_absent_and_says_why` asserts the values and Rwp bit-identical with the test switched off. | clear |
+| 2. Kind of ambiguity | `ambiguity=1` | Agree. The ratio is arithmetic, and so is the reading "moves as √floor, so the floor set it". Whether to show such a number was the value question. The maintainer ruled it on 2026-12-02: "if the number is meaningless and not useful for further work, we should not report it and indicate that it cannot be reported" (WP-2317 § Context, R11). R11 is the WP's eleventh ruling. | agree |
+| 3. Case against acting | The author's own brief, option B: "B keeps the order of magnitude, which C discards". Option C: "a reader loses a real upper scale" (handover 2026-12-02). | The brief is the only named dissent, and its own measurements answer it. An esd that moves as √floor takes its size from the 1e-4 setting: it changes by a factor of 3.2 for each decade of floor. Option D read the upside the data actually allow, and it differed from the shipped esds by ×1.4 to ×36 on brucite. The programs: TOPAS's Stephens macros clamp silently and report an unmarked esd. GSAS-II's derivative is NaN below zero and its fit fails (`docs/practice.md`:1341-1345, checked in this repository). Neither gives a number with a known meaning at the face. Stephens (1999) Table 2 quotes S121 = 0 ± 1e-8 (practice.md:1350). That is a coefficient at zero, not a reflection on the face. | weak |
+| 4. Case for acting | "an estimate on a boundary has no ordinary standard error (Self & Liang 1987, abstract). Absent rather than marked was ruled by the maintainer 2026-12-02" (row `evidence`) | The arithmetic is exact for a column whose only information comes from reflections on the face. The end-to-end test lands on √0.1 to within 5 %. The package already reports an esd as absent where linear propagation fails: the straight angle, and "a direction the data does not move has no esd rather than a small one" (root CLAUDE.md). Leaving it to the caller costs a quoted number that is an internal setting. Reach on the gate fits: 2 of 109 S esds (the 2026-12-02 probe). | strong |
+| 5. Tier and source | tier 1 | Tier 1 is defensible for the statistic and for the action. The line, however, is `floor_sets_esd`: ratio ≤ √0.1 × (1 + `_FACE_TEST_MOVE`), and `_FACE_TEST_MOVE` is tier 3. The rule tiers each part separately, so the action's line rests on a tier-3 number. In practice the dependence is nominal. On the gate the floor-set esds read 0.32 and the next nearest reads 0.63, so any tolerance from about 1 % to 90 % gives the same absences. No tier-2 source exists, because no program holds the cone (practice.md:1352, checked). | holds; the tolerance is judged under item 4 |
+| 6. Families and reference | "brucite + Stephens (one of four S esds, x0.32) and on contributor 6 (one of twelve); a synthetic brucite with its 00l strain at zero lands on the face and shows it (tests/test_stephens.py)" (row `evidence`) | It fires on two real families: brucite and contributor 6. Contributor 6 is one of the user's large-cell fits, cited by number. Its laboratory and instrument are not given. Reference: the synthetic test has a known truth, since the 00l strain was injected at zero. The real fits have no independent reference, so the ratio is its own. All of this is development data, and this row does not say so. The 2-of-109 count comes from a scratch patch of `origin/main` at `f315b1311`. This branch has no handover entry that re-runs the gate on the shipped code. | adequate for an arithmetic action; the re-run on the shipped code is missing |
+| 7. What says it fired | "RefinedParameter.stderr is None" | The warning code: `where` holds the column and its S_HKL rows, and `value` holds the ratio. The record field is `LSQOutcome.face_esd_ratios`. **Joint fit:** the test does not run. The esds there keep the floor's number and no code fires. `multi.DIAGNOSTIC_SCOPES` (the table of which diagnostics a joint fit runs) records this as `ABSENT`, and the manual and the release note say so too. A backend other than numpy also returns `None` silently, and only the function's docstring says so. Neither case is in the row's evidence. I would add one clause naming both. A new row is not needed, because skipping the test keeps the old behaviour and decides nothing new. | holds, with a gap in the evidence text |
+
+Would change the verdict: a re-run of the shipped code on the gate that makes a different set of esds absent than the probe did, or a fit where an esd at a ratio near 0.32 changes with the data rather than with the floor.
+
+**`STEPHENS_ESD_FACE_DEPENDENT`**
+
+**weak.** On the band where the floor sets most of an esd's variance, the case against keeping the number is stronger. The row claims kind 1 for a line the WP itself records as Claude's settlement, with an alternative named.
+
+| Question | Author's answer (where) | What I found | Verdict |
+|---|---|---|---|
+| 1. What it decides | "read the named S esd as partly the floor's convention, by the ratio in value; the number stays" (row `responds`) | The code keeps the esd and fires an info code for ratios between 0.332 and 0.952, and above 1.05. By the row's own formula, ratio = √(1 − 0.9·s), that band runs from s = 10 % to s = 99 %, where s is the share of the esd's variance the floor sets. Brucite's ratio of 0.63 means about two-thirds of that esd's variance is the floor's. The number stays with an info mark. | clear |
+| 2. Kind of ambiguity | `ambiguity=1` | Disagree for the line between keeping and dropping. The WP-2317 § Context R11 record reads: "Settled by Claude under the `at_bound` precedent … This is not part of Yue's text. Alternative: report it absent too." A named alternative is Rule 1's dissent, so this is not kind 1. (`at_bound` is the field marking a parameter that rests on its bound.) The report itself is kind-3 shaped: it states the ratio and stops. | disagree |
+| 3. Case against acting | The row gives none. The WP names "report it absent too". | The maintainer's principle ("if the number is meaningless … we should not report it") applies by degree inside this band. At s = 0.67 the number is mostly not the data's. The `at_bound` precedent fits imperfectly: a parameter on its bound keeps an esd computed from the data, but here part of the esd comes from an internal constant. The level also mismatches the advice. Info means "nothing to do for this purpose" (generality.md, Attention clause 2). Yet `responds` asks the reader to discount the esd before quoting it, which is a warning's job. From the other direction, a TOPAS or GSAS-II user expects the plain number, since no program marks one (practice.md, checked). | moderate |
+| 4. Case for acting | "keeping the number with a mark follows the at_bound precedent, a row on its bound keeping a marginal esd (WP-1929), settled by Claude in WP-2317 R11". The brief leaned to B: "B keeps the order of magnitude". | At the low end of the band the number is mostly the data's, and dropping it would lose information. Contributor 1's 7 % and 11 % moves correspond to s of about 15-23 %. An info mark fits those cases. The case holds at that end and not across the whole band. | moderate |
+| 5. Tier and source | tier 1 | The statistic is tier 1 (arithmetic). Its firing threshold is `_FACE_TEST_MOVE`, which is tier 3 (item 4). Keeping every esd below 99 % floor share is a choice, not arithmetic. No program has a view on it (practice.md:1352, checked). Tier 1 on this row lets a call Claude settled skip the maintainer's approval, which a tier-3 code row would need. | weak |
+| 6. Families and reference | "Brucite + Stephens (CPD round-robin), the 2026-12-02 probe: two of four S esds moved 6 % and 37 %; contributor 1 (the user's 41 deg fit) two of six by 7 % and 11 %; acridine IX and four test_stephens fits none" (row `evidence`) | It fires on two families: brucite and the user's data. It is silent on acridine IX, corundum and the synthetic fits. It is also silent on brucite's TRF fit and on corundum, which have 19 and 3 reflections on the face but no esd moved. That shows the code does not fire merely because a reflection touches the face. The floor share has no independent truth to check against. The data are development data, which this row does not say. The counts come from the probe, not the shipped code. Stephens falls under the rule's "Where three families do not exist" clause, but the row does not invoke it. | weak |
+| 7. What says it fired | the info code | `value` holds the ratio, and `where` holds the column and its S_HKL rows. The source is `LSQOutcome.face_esd_ratios`. It has the same blind spots as item 1: a joint fit and a backend other than numpy. Esds of other parameters that rest on a face reflection, such as a scale or profile term correlated with it, are not tested. The 2026-12-02 probe saw esds of other parameters move by up to 64 % when the floor was *raised*. It reported nothing for the lowered floor. | holds for S columns; a gap beyond them |
+
+Would change the verdict: a maintainer ruling on where the line between kept and absent sits (for example, at half the variance), or a measurement showing that esds marked at ratios of 0.6-0.95 stay within their own quoted size. That measurement could be option D's data-derived esd or a third floor value.
+
+**`rietx.optimize.least_squares._FACE_TEST_FLOOR_FACTOR`**
+
+**holds.** The case for tier 1 is stronger. The value cancels out of the test that makes an esd absent, and it shifts the info line only slightly.
+
+| Question | Author's answer (where) | What I found | Verdict |
+|---|---|---|---|
+| 1. What it decides | "an esd the tangent's floor sets moves as the floor's square root, so with the floor lowered by f a floor-set esd reads sqrt(f) whatever f is" (row `evidence`) | It sets how far the floor is lowered for the one extra Jacobian at the answer. It decides nothing inside the fit. A context variable restores the factor after that Jacobian, and the end-to-end test asserts the answer bit-identical. | clear |
+| 2. Kind of ambiguity | not asked of a constant row | n/a | n/a |
+| 3. Case against acting | none given | Two effects of f do not cancel. (a) A reflection whose σ² lies between f × floor and the floor switches from reading the floor to its own slope, so the esds resting on it move by a ratio other than √f. (b) The row's shares are slightly off. The code fires at \|ln r\| > ln 1.05, i.e. r < 0.952, which gives s = 0.103 at f = 0.1 and 0.094 at f = 0.01. The row's 0.108 and 0.098 use r = 0.95. The share formula also assumes the floor's part of the variance scales linearly with the floor, which is a model and is not tested. None of these changes a mark on the gate. | weak |
+| 4. Case for acting | the same `evidence` | For an esd the floor sets, the ratio is √f at any f, so the absent test does not depend on f by construction. At f = 0.1, √f = 0.316 sits well clear of 1. The lowered column grows at most 3.2×, which avoids the conditioning trouble a much smaller f might bring. That last point is my reasoning, not a measurement. `test_an_s_esd_the_tangents_floor_sets_moves_as_its_square_root` pins √0.1 to within 1 %. | strong |
+| 5. Tier and source | tier 1 | Agree, as arithmetic. The rule says "a factor is a threshold of its own", and this factor passes that test: its value cancels out of the absent test and moves the info line's share by about 0.01. Only f = 0.1 is tested. | holds |
+| 6. Families and reference | none given | Tier 1 needs none. Only one value was probed. | n/a |
+| 7. What says it fired | none given | It has no field of its own. It shows as the √0.1 in `face_esd_ratios` and in both codes' `value`. | adequate |
+
+Would change the verdict: a run at f = 0.01 that changes which esds are marked or made absent. Separately, the row's 0.108 and 0.098 should read 0.103 and 0.094.
+
+**`rietx.optimize.least_squares._FACE_TEST_MOVE`**
+
+**weak.** The value sits well on the data the probe saw. The `approved_by="checked"` does not stand, however. This constant also sets the line of an automatic action, which the 2026-11-22 rule leaves to the maintainer, and the R11 ruling does not cover that role.
+
+| Question | Author's answer (where) | What I found | Verdict |
+|---|---|---|---|
+| 1. What it decides | "the relative move … past which STEPHENS_ESD_FACE_DEPENDENT fires; also the tolerance on 'moves as the floor's square root' that makes the esd absent" (row `evidence`) | It decides two things. (a) The info mark fires for ratios outside 0.952-1.05, i.e. a floor share above about 10 %. (b) The absent action fires at ratio ≤ √0.1 × 1.05 = 0.332, i.e. a floor share of at least 98.9 %. | clear |
+| 2. Kind of ambiguity | not asked of a constant row | Role (b) is the line of a kind-1 action. | n/a |
+| 3. Case against acting | "A reporting threshold no program has a view on" (row `grounds`) | 5 % is rietx's own. A refiner could mark any measurable move, or only moves larger than the esd's own sampling error. Role (b) uses a reporting threshold as a numerical tolerance for "equals √f". The two jobs have nothing in common, so a later retune of the mark would silently move the action. The 3.1-6 % window rests on development data only. No case is stated where the value fails, and the mechanical ground asks for one. | moderate |
+| 4. Case for acting | "any value between 3.1 % and 6 % gives the same marks" (row `evidence`) | Checked against the probe's ratios. The ratio nearest the line from above is 0.94, which needs a threshold under 6.4 %. The nearest from below are 0.97 and 1.03, which need a threshold over 3.1 %. Role (b) is insensitive: the gaps are 0.32 to 0.63. The 5 % was in the brief the maintainer ruled on. Option B there reads: "At a 5 % threshold it marks 6 of the 109 S esds". | moderate |
+| 5. Tier, source and approval | tier 3, `approved="2026-12-04"`, `approved_by="checked"`. Grounds: "the 2026-12-02 brief stated it as the detection of options B and C, and the maintainer ruled C with B's mark" | Tier 3 is right: no program holds the cone (practice.md:1352, checked in this repository). **Does the 2026-11-22 rule apply? Yes.** CONTRIBUTING.md § A heuristic needs its tier lists "a constant that sets the threshold of a warning or an automatic action" among the rows that wait for the maintainer. Through `floor_sets_esd`, this constant sets the line of an automatic action (the esd made absent), and a warning reports that action. The info role alone would not trigger the rule. **Does the R11 ruling cover it? Only for the mark.** The brief's options B and C state "At a 5 % threshold it marks" and "Same detection as B". But the brief's test for "set by the floor" was "moves as √ of the floor (×0.32)", with no tolerance stated. The kept-number branch the mark serves is recorded as "Settled by Claude … not part of Yue's text" (WP-2317 § Context, R11). So the ruling never saw the 5 % as the action's tolerance. One fix: give `floor_sets_esd` a tolerance of its own as a tier-1 arithmetic line, for example "nearer √f than 1 on a log scale", which the gate's gap leaves untouched. `_FACE_TEST_MOVE` would then be the info line alone, which the judge can approve. | tier holds; approval fails |
+| 6. Families and reference | "the user's four fits, brucite, corundum, acridine IX and the test_stephens fits. Development data, macOS arm64" (row `evidence`) | It fires on two families: brucite (ratios 0.63 and 0.94) and contributor 1 (0.89 and 0.93). Contributor 6 falls in the absent band. The user's fits are one contributor's data, and the row does not say whether their laboratories, instruments or materials differ, so I count them as one family. It is silent on acridine IX, corundum, synthetic brucite and the brucite TRF fit. Two families that fire is under the three the mechanical ground asks for. Stephens is a rare feature, so the rule's "Where three families do not exist" clause allows this. That clause also asks the grounds to say so, and the help text to name the families and say the value is untested beyond them. Neither does. The share has no independent truth. The probe ran on a scratch patch of `origin/main` at `f315b1311`, not on the shipped code. | weak |
+| 7. What says it fired | the two codes | It shows as the `value` of both codes. `face_esd_ratios` keeps only the esds past this line. | adequate |
+
+Would change the verdict, any of: the maintainer approves the action role; or `floor_sets_esd` gets its own tolerance. Either way, the grounds should name the rare-feature clause, the two firing families and a case where 5 % fails.
+
+Author's answers. `STEPHENS_ESD_UNAVAILABLE` holds. Its row now names the development data
+and the joint and non-numpy gaps, and the shipped-code re-run is the brucite line above (the
+same esd absent at 0.320). `STEPHENS_ESD_FACE_DEPENDENT` (weak): retiered to ambiguity 3, its
+evidence names development data, and the band question goes to the maintainer below.
+`_FACE_TEST_FLOOR_FACTOR`: the shares now read 0.103 and 0.094. `_FACE_TEST_MOVE` (weak):
+`approved_by="checked"` is gone. The row carries the maintainer's 2026-12-02 approval for
+the mark and quotes the brief. It names the rare-feature clause, the two families and a
+failing case, and says the absent-tolerance role waits on the question below.
+
+**Settled by Claude** (each could have gone the other way).
+- An esd the floor moves in part keeps its number with an info mark, under the `at_bound`
+  precedent (WP-1929). Alternative: absent too. This is the question below.
+- Single fit only, and the joint solve is a new open task. Grounds: the brief's scope and
+  the `DIAGNOSTIC_SCOPES` convention. Alternative: build both now.
+- Numpy only. Grounds: the traced Jacobian has no floor to lower. Alternative: run it on
+  every backend.
+- Code names `STEPHENS_ESD_UNAVAILABLE` and `STEPHENS_ESD_FACE_DEPENDENT`, after the
+  existing `STEPHENS_STRAIN_NOT_POSITIVE`. Alternative: one code with a level field.
+- The skill rows sit in `references/abstention.md`, since `diagnostics.md` had 49 bytes of
+  budget left. Alternative: cut elsewhere to fit `diagnostics.md`.
+
+**For the maintainer.** Should an S esd the floor sets only in part also be absent? The
+ruling as recorded makes absent an esd "set entirely by the tangent's floor", and this
+branch builds that: an esd that moves as the floor's square root, in practice 99 % or more
+of its variance from the floor. An esd the floor moves in part keeps its number with a mark,
+which Claude settled and the judge rated weak. On brucite that keeps dof.2 at ratio 0.625,
+about two-thirds of its variance from the floor, and dof.3 at 0.939, about an eighth.
+Options: (a) as built; (b) absent at any move past 5 %, which drops 4 more of the gate's 109
+S esds; (c) a line between, such as half the variance (ratio 0.74), which drops brucite's
+dof.2 and keeps the three at 0.89-0.94, a quarter or less of their variance from the floor.
+Recommendation: (c) at half, a lean. A number more than half set by an internal constant
+fails the ruling's "meaningless" test, while one a quarter set is mostly the data's. The
+crux is a value judgement. Any of the three is one constant to change.
+
+**Next.** R11 in a joint fit. R10's reach and the joint re-solve, as in the 2026-12-03 entry.
 
 ### 2026-12-04 — R10's branch merged with main and gated on the final tree, the full suite and the indexing acceptance included (R10 gate runner; PR #1973)
 

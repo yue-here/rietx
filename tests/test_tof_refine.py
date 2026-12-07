@@ -362,21 +362,21 @@ def test_a_result_carrying_both_abscissae_is_refused():
 
 
 def test_a_histogram_slice_carries_its_own_axis():
-    """A histogram is angular until the joint bank fit (T-5) writes a flight
+    """A pattern is angular until the joint bank fit (T-5) writes a flight
     time (#1548 review, item 15: a field nothing writes is dropped), so
-    ``for_histogram`` hands back a 2θ view and never a stale ``tof``; an
-    empty histogram reads as no curve, as a single fit's result does."""
-    from rietx.schemas.results import HistogramResult, Statistics
+    ``for_pattern`` hands back a 2θ view and never a stale ``tof``; an
+    empty pattern reads as no curve, as a single fit's result does."""
+    from rietx.schemas.results import PatternResult, Statistics
 
     st = Statistics(rwp=0.1, rp=0.08, rexp=0.09, gof=1.1, chi2=1.2,
                     n_points=100, n_free_parameters=3)
-    assert "tof" not in HistogramResult.model_fields
+    assert "tof" not in PatternResult.model_fields
     joint = _bare_result(two_theta=[1.0, 2.0])
-    joint.histograms = [
-        HistogramResult(label="cw", statistics=st, two_theta=[1.0, 2.0]),
-        HistogramResult(label="empty", statistics=st),
+    joint.patterns = [
+        PatternResult(label="cw", statistics=st, two_theta=[1.0, 2.0]),
+        PatternResult(label="empty", statistics=st),
     ]
-    cw, empty = joint.for_histogram(0), joint.for_histogram(1)
+    cw, empty = joint.for_pattern(0), joint.for_pattern(1)
     assert (cw.axis, cw.two_theta, cw.tof) == ("two_theta", [1.0, 2.0], None)
     assert (empty.axis, empty.two_theta, empty.tof) == (None, None, None)
 
@@ -392,7 +392,7 @@ def test_the_schema_version_moved_with_the_field():
     across a bank, the four sample widths becoming refinable there, and the
     γ-polynomial refusal; and an "Also in 0.63" line for the staged
     Lorentzian window tolerance recorded on ``StageResult``/``NodeAction``,
-    and another for WP-2329's ``LeBailValidation.predicted_but_absent_hkl``.
+    and another for WP-2329's ``PawleyValidation.predicted_but_absent_hkl``.
     The number is pinned rather than relaxed on purpose: what this asserts is
     that somebody *noticed*, and a test that accepted any version would assert
     nothing."""
@@ -745,7 +745,7 @@ def test_the_result_knows_its_axis(tof_fit):
 def test_no_microsecond_reaches_a_member_called_two_theta(tof_fit):
     """Negative control D(iii), and the one this whole rung exists for.
 
-    ``_build_result`` is the only writer of the field on a single-histogram
+    ``_build_result`` is the only writer of the field on a single-pattern
     fit, and it writes the pair.  The magnitudes make the assertion sharp: a
     flight time here is in the tens of thousands, which is not a 2θ any
     diffractometer measures, so a leak would be visible rather than plausible.
@@ -753,7 +753,7 @@ def test_no_microsecond_reaches_a_member_called_two_theta(tof_fit):
     _ref, result = tof_fit
     assert max(result.tof) > 1000.0
     assert result.two_theta is None
-    for hist in result.histograms:
+    for hist in result.patterns:
         assert hist.two_theta is None
     # the ticks travel on the same axis as the curve beside them
     for positions in result.ticks.values():
@@ -1202,6 +1202,65 @@ def test_the_gamma_rows_exist_only_on_a_bank_with_a_free_gamma():
     assert tof_gamma_inequalities(object(), table, table.x0()) == []
 
 
+def _sigma_sq_pulled_negative():
+    """A bank started from a POLARIS-bank-5-shaped variance: a negative sig-2
+    with no lower bound, as ``read_gsas_tof_iparm`` hands it over when σ²(d)
+    is positive over the bank's range (WP-2146).  Generated with σ² = 300·d²,
+    started at σ² = 1500·d² − 10·d⁴, so the stage that frees every sig term
+    is pulled through σ² < 0 at the bank's long-d end on its way down."""
+    data = _synthetic_pattern()
+    structure = silicon()
+    structure.phases[0].scale.value = 12.0
+    instrument = bank(sig1=1500.0)
+    instrument.source.profile_tof.sig2 = P(value=-10.0, min=-math.inf, unit=None)
+    instrument.background.coefficients[0].value = 40.0
+    instrument.background.coefficients[1].value = -8.0
+    plan = rx.RefinementPlan(stages=[
+        rx.Stage("scale_bkg", ["phases.*.scale", "instrument.background.c*"]),
+        rx.Stage("gaussian", ["phases.*.scale", "instrument.source.profile_tof.sig*"]),
+    ])
+    return structure, instrument, data, plan
+
+
+def test_a_stage_cannot_step_sigma_sq_below_zero_and_lose_the_fit():
+    """σ²(d) ≥ 0 is held inside the step (``tof_sigma_sq_inequalities``), so a
+    fit started from a negative sig-2 with every sig term free finishes its
+    plan, where without the rows it stepped σ² below zero and raised from the
+    closing compile with no result (measured 2026-12-04 by disabling the
+    builder: sig2 = −103, "σ²(d) … is negative").  The landing is the
+    generating variance, near enough to say the rows did not trap it."""
+    structure, instrument, data, plan = _sigma_sq_pulled_negative()
+    ref = rx.Refinement(structure, instrument, history=False)
+    result = ref.fit(data, plan=plan)
+    prof = ref.instrument.source.profile_tof
+    s0, s1, s2 = prof.sig0.value, prof.sig1.value, prof.sig2.value
+    d = np.linspace(TOF_LO / DIFC_GEN, TOF_HI / DIFC_GEN, 400)
+    assert result.stages[-1].status is not None
+    assert (s0 + s1 * d ** 2 + s2 * d ** 4).min() >= 0.0
+    assert abs(s1 - 300.0) < 30.0
+
+
+def test_the_sigma_sq_rows_exist_only_on_a_bank_with_a_free_sig_term():
+    """The σ² builder's skip rules, its γ twin's: no rows without a free sig
+    coefficient or on a model that is not a bank; with them free, one row per
+    distinct d, each satisfied at the start."""
+    from rietx.model.forward_tof import compile_tof_model
+    from rietx.optimize.least_squares import tof_sigma_sq_inequalities
+
+    structure, instrument = silicon(), bank()
+    table = ParameterTable(structure, instrument)
+    model = compile_tof_model(structure, instrument, _blank_bank())
+    assert tof_sigma_sq_inequalities(model, table, table.x0()) == []
+    table.set_vary(["instrument.source.profile_tof.sig*"], True)
+    model = compile_tof_model(structure, instrument, _blank_bank(),
+                              moving_paths=set(table.moving_paths))
+    (block,) = tof_sigma_sq_inequalities(model, table, table.x0())
+    n_refl = len(model.phases[0].reflections.hkl)
+    assert 2 < block.T.shape[0] <= n_refl + 2
+    assert not block.violated(table.x0()).any()
+    assert tof_sigma_sq_inequalities(object(), table, table.x0()) == []
+
+
 def test_what_the_floor_actually_buys_is_the_sign_and_not_a_live_gradient():
     """The discriminating control: what the floor buys is the sign, not a
     revived gradient.
@@ -1411,31 +1470,168 @@ def test_a_humps_units_are_stated_for_a_bank():
         assert "about one channel" not in text
 
 
-def test_a_hump_on_a_bank_says_the_width_guard_did_not_run():
-    """Items 4 and 16.  The hump-width guard compares against a Caglioti
-    width in deg 2θ, which a bank does not have, so it abstains there and
-    says so at info, naming the hump; with no hump it is silent."""
+def _bank_with_hump(**fwhm):
+    """The synthetic bank with one hump at 20 000 µs, compiled, and the
+    values its table decodes; ``fwhm=`` gives the width, absent keeps the
+    schema's default."""
     from rietx.model.forward_tof import compile_tof_model
-    from rietx.report.tof import _tof_background_peak_diagnostics
 
     ins = bank()
-    ins.extra_components = [HumpComponent(position=P(value=20000.0))]
-    got = _tof_background_peak_diagnostics(
-        compile_tof_model(silicon(), ins, _blank_bank()))
-    assert [(d.code, d.level) for d in got] == [
-        ("BACKGROUND_PEAK_WIDTH_UNAVAILABLE", "info")]
-    assert got[0].where == ["instrument.extra_components.0.fwhm"]
-    assert TOF_NOT_EVALUATED in got[0].message
-    # #1548 round 5, item 5: the suggestion asks for the comparison in µs, so
-    # the message does not say the two widths cannot be compared
-    assert "common unit" not in got[0].message
-    assert "narrowest" in got[0].suggestion
-    # the constant-wavelength guard's own factor, quoted from the constant
-    # (#1548 round-2 item 6), so the two cannot drift
-    from rietx.strategy.staged import HUMP_MIN_WIDTH_MULT
-    assert f"{HUMP_MIN_WIDTH_MULT:g} times" in got[0].suggestion
-    assert _tof_background_peak_diagnostics(
-        compile_tof_model(silicon(), bank(), _blank_bank())) == []
+    kw = {"fwhm": P(value=fwhm["fwhm"])} if "fwhm" in fwhm else {}
+    ins.extra_components = [HumpComponent(position=P(value=20000.0), **kw)]
+    structure = silicon()
+    table = ParameterTable(structure, ins)
+    model = compile_tof_model(structure, ins, _blank_bank())
+    return table, model, {e.path: e.value for e in table.entries}
+
+
+def test_a_banks_instrument_width_is_its_own_peak_with_no_sample_term():
+    """#1548 round 5, follow-up 4.  The width a bank's hump is judged against
+    is the bank's instrument peak at the hump's flight time:
+    ``peak_fwhm`` of α, β, σ, γ at the d that flight time maps to, with no
+    phase's size or strain, as the constant-wavelength guard's
+    ``instrument_fwhm_deg`` carries none.  Where a rate is at the compile's
+    floor the width is ``nan``, never the ~1e12 µs a clamped rate gives."""
+    from rietx.model.forward_tof import _MIN_RATE
+
+    table, model, values = _bank_with_hump()
+    t = 20000.0
+    d = (t - TZERO_GEN) / DIFC_GEN
+    want = float(model.peak_fwhm(*model.shape_parameters(np.asarray(d), values)))
+    got = float(model.instrument_fwhm_us(t, values))
+    assert got == pytest.approx(want, rel=1e-12)
+    assert 60.0 < got < 80.0        # σ = √300·d ≈ 29 µs dominates here
+    # a sample width moves the phase's peak, never the instrument's
+    sized = dict(values, **{"phases.0.lor_size": 0.05})
+    assert float(model.instrument_fwhm_us(t, sized)) == got
+    assert float(model.peak_fwhm(*model.shape_parameters(
+        np.asarray(d), sized, 0))) > got
+    flat = dict(values, **{"instrument.source.profile_tof.alpha0": 0.0,
+                           "instrument.source.profile_tof.alpha1": 0.0})
+    assert _MIN_RATE > 0.0 and np.isnan(model.instrument_fwhm_us(t, flat))
+
+
+def test_the_hump_width_guard_runs_on_a_bank_in_microseconds():
+    """#1548 round 5, follow-up 4: ``HUMP_TOO_NARROW`` fires on a bank whose
+    hump is under ``HUMP_MIN_WIDTH_MULT`` instrument widths, the finding in
+    µs; a hump twice over the bar stays silent (the positive arm); and a hump
+    at a flight time the calibration does not reach is skipped, not
+    raised."""
+    from rietx.strategy.staged import HUMP_MIN_WIDTH_MULT, check_hump_width
+
+    _t, model, values = _bank_with_hump()
+    gamma = float(model.instrument_fwhm_us(20000.0, values))
+
+    table, model, _v = _bank_with_hump(fwhm=0.5 * HUMP_MIN_WIDTH_MULT * gamma)
+    found = check_hump_width(table, model)
+    assert [f.code for f in found] == ["HUMP_TOO_NARROW"]
+    assert found[0].paths == ("instrument.extra_components.0.fwhm",)
+    assert found[0].value == pytest.approx(0.5 * HUMP_MIN_WIDTH_MULT)
+    assert "µs" in str(found[0]) and "°" not in str(found[0])
+    assert found[0].detail == ""            # a width given, not the default
+    assert found[0].bank is True
+
+    table, model, _v = _bank_with_hump(fwhm=2.0 * HUMP_MIN_WIDTH_MULT * gamma)
+    assert check_hump_width(table, model) == []
+
+    table, model, values = _bank_with_hump(fwhm=1.0)
+    for entry in table.entries:
+        if entry.path == "instrument.extra_components.0.position":
+            entry.value = TZERO_GEN - 100.0          # before T0: d < 0
+    assert check_hump_width(table, model) == []
+
+
+def test_a_narrowed_bank_hump_is_not_sent_to_a_layer_0_that_abstains_on_a_bank():
+    """#2016 round 1, item 1: a bank hump with a width under the bar used to get
+    the constant-wavelength suggestion, whose "unmatched-peak report in the
+    FitReport's Layer 0" is not there on a bank (``TOF_LAYER0_ABSTENTION``), so a
+    reader who followed it found nothing.  The bank arm has its own text; the
+    constant-wavelength arm still names Layer 0 (the positive control)."""
+    from rietx.refine import _guard_diagnostics
+    from rietx.strategy.staged import (
+        HUMP_MIN_WIDTH_MULT,
+        GuardFinding,
+        GuardReport,
+        check_hump_width,
+    )
+
+    _t, model, values = _bank_with_hump()
+    gamma = float(model.instrument_fwhm_us(20000.0, values))
+    table, model, _v = _bank_with_hump(fwhm=0.5 * HUMP_MIN_WIDTH_MULT * gamma)
+    found = check_hump_width(table, model)
+    diag, = _guard_diagnostics(GuardReport(narrow_humps=found))
+    assert "narrowed" in diag.message                # a width the fit could move
+    assert "Layer 0" not in diag.suggestion
+    assert "µs" in diag.suggestion and "second phase" in diag.suggestion
+    scan = GuardFinding.narrow_hump("instrument.extra_components.0.fwhm",
+                                    0.05, 0.1, 30.0)
+    cw, = _guard_diagnostics(GuardReport(narrow_humps=[scan]))
+    assert "Layer 0" in cw.suggestion
+
+
+def test_a_bank_hump_left_at_the_default_width_is_reported():
+    """#1548 round 6, follow-up 2: a bank's hump given no width keeps the
+    schema's 5.0, read as 5 µs, which nothing warned about.  The same guard
+    reports it, and the diagnostic says the width is the default and asks for
+    it, rather than saying the hump narrowed."""
+    from rietx.refine import _guard_diagnostics
+    from rietx.strategy.staged import GuardReport, check_hump_width
+
+    table, model, values = _bank_with_hump()
+    assert values["instrument.extra_components.0.fwhm"] == 5.0
+    found = check_hump_width(table, model)
+    assert [f.code for f in found] == ["HUMP_TOO_NARROW"]
+    assert "default width" in found[0].detail
+    diag, = _guard_diagnostics(GuardReport(narrow_humps=found))
+    assert (diag.code, diag.level) == ("HUMP_TOO_NARROW", "warning")
+    assert "default width, 5.0, which a time-of-flight bank reads as 5 µs" \
+        in diag.message
+    assert "narrowed" not in diag.message
+    assert diag.suggestion.startswith("Give the hump's fwhm in µs")
+
+
+def test_a_bank_hump_whose_width_the_caller_typed_as_the_default_is_not_called_default():
+    """#2016 round 2, item 2: "nobody gave a width" is read off the component's
+    ``model_fields_set``, not the value, so a caller who wrote 5 µs is told the
+    hump narrowed and is not asked for the width they gave.  The omitted-width
+    arm, in the same call, is the positive control (it still says default), and
+    a width nobody gave that has since moved no longer "sits at" the default."""
+    from rietx.refine import _guard_diagnostics
+    from rietx.strategy.staged import GuardReport, check_hump_width
+
+    table, model, _v = _bank_with_hump()                 # width left out
+    left, = check_hump_width(table, model)
+    assert "default width" in left.detail
+    table, model, values = _bank_with_hump(fwhm=5.0)     # the same number, typed
+    assert values["instrument.extra_components.0.fwhm"] == 5.0
+    typed, = check_hump_width(table, model)
+    assert typed.detail == ""
+    diag, = _guard_diagnostics(GuardReport(narrow_humps=[typed]))
+    assert "narrowed" in diag.message and "default" not in diag.message
+    assert not diag.suggestion.startswith("Give the hump's fwhm")
+    table, model, _v = _bank_with_hump()                 # omitted, then moved
+    for entry in table.entries:
+        if entry.path == "instrument.extra_components.0.fwhm":
+            entry.value = 6.0
+    moved, = check_hump_width(table, model)
+    assert moved.detail == ""
+
+
+def test_only_the_hump_guard_writes_the_bank_flag():
+    """#2016 round 2, item 1: ``GuardFinding.bank`` is ``None`` where no writer
+    computed it (a correlation, a bound), ``True`` on a bank's hump finding and
+    ``False`` on a constant-wavelength one, so a finding that never asked is
+    not read as "not a bank"."""
+    from rietx.strategy.staged import GuardFinding
+
+    assert GuardFinding.correlation("a", "b", 0.99).bank is None
+    assert GuardFinding.at_bound("phases.0.scale").bank is None
+    cw = GuardFinding.narrow_hump("instrument.extra_components.0.fwhm",
+                                  0.05, 0.1, 30.0)
+    assert cw.bank is False
+    us = GuardFinding.narrow_hump("instrument.extra_components.0.fwhm",
+                                  5.0, 70.0, 20000.0, bank=True)
+    assert us.bank is True
 
 
 def test_a_banks_size_pair_is_registered_in_the_unit_it_holds():

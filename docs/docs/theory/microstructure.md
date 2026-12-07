@@ -189,7 +189,7 @@ size stored in the other's unit rather than read it as its own. A bank cannot
 convert a coefficient $x$ in degrees, since it has no wavelength and does not
 know the one $x$ was refined at; the refusal names $K/L = (\pi/180)\,x/\lambda$.
 A scan's refusal names the inverse at its own wavelength. A joint fit sharing one size between a
-bank and a scan would convert between the two units, as the multi-histogram
+bank and a scan would convert between the two units, as the joint
 fit already does across two wavelengths; that fit is not written for a bank
 yet. The apparent size is then
 
@@ -321,11 +321,15 @@ so a protocol that refines the split cannot be mirrored here.
 ## The positivity cone, the seed and the guard
 
 $\sigma^2(M) \ge 0$ for every $hkl$ is a cone coupling all fifteen coefficients,
-so it cannot be a box bound. The default bounded-LM driver carries it as a
-linear inequality, and the guard (`STEPHENS_STRAIN_NOT_POSITIVE`) falls silent
-with nothing left to report ({ref}`ch-estimation`). A joint fit holds each
-histogram's cone. Under `solver="trf"` the guard is the only
-check, in a single fit and a joint one. The width law clamps a negative $\sigma^2(M)$ to zero
+so it cannot be a box bound. The default bounded-LM driver carries it as one
+linear inequality per reflection of the stage, and the guard
+(`STEPHENS_STRAIN_NOT_POSITIVE`) falls silent with nothing left to report
+({ref}`ch-estimation`). Both read the fitted reflections only. Between them the
+quartic can still go negative: at LM's answer on round-robin brucite it does so
+over about 18 % of directions sampled uniformly in reciprocal space (about 30 %
+of directions Gaussian in $hkl$ index space), where no reflection in the fitted
+range sits (WP-1946). A joint fit holds each pattern's cone. Under `solver="trf"`
+the guard is the only check, in a single fit and a joint one. The width law clamps a negative $\sigma^2(M)$ to zero
 width, so a fit outside the cone has leaned on the clamp. The reflections past
 it lost all strain width, and the solver can use that set as a free hinge. Read
 a firing as "these coefficients are not quotable, and the fit leaned on the
@@ -336,6 +340,18 @@ absorption or texture factor. A firing is
 never evidence of anisotropy. The guard's test is one-sided, because zero lies
 on the cone itself. An earlier ≤ 0 form that flagged the inert all-zero block
 produced a since-withdrawn claim about isotropic specimens.
+
+An answer on the cone's face has a reflection with $\sigma^2(M) = 0$. The
+square root in {eq}`ms-lambda` has no slope there, so the Jacobian reads
+$\sigma^2(M)$ at a small floor, and an esd resting on that reflection is
+partly the floor's. At the answer the fit takes the Jacobian once more with
+the floor lowered tenfold. The floor's part of an esd's variance falls with the
+floor, so the esd's move gives that part's share. Where the floor sets more than
+{{ FACE_ABSENT_SHARE_PCT }} % of the variance, the coefficient has no esd in the
+result, and nor do the $S_{HKL}$ it sets. `STEPHENS_ESD_UNAVAILABLE` names
+them. An esd that moves by more than {{ FACE_TEST_MOVE_PCT }} % but stays under
+that share keeps its number, and `STEPHENS_ESD_FACE_DEPENDENT` gives the ratio.
+A joint fit does not run this test.
 
 TOPAS's shipped Stephens macros take `Sqrt(Max(mhkl, 0))`, the same clamp, and
 report nothing. `Stephens_tetragonal` takes `Abs()` first, which folds a

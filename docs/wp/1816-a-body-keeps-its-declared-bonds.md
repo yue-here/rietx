@@ -1,8 +1,8 @@
 # WP-1816 — a rigid body keeps its declared bonds, and anti-bump checks the pairs a torsion folds
 
-Milestone: rigid-bodies · Status: ⬜
+Milestone: rigid-bodies · Status: 🔄 2026-12-07 — the #1987 task merged (PR #2059, `deeeaac4b`); the declared-bonds half waits on Mike's view on #1507 and the stored-format approval
 Depends on: 2144 (the warning this narrows); 1814 soft (its torsion test, PR #1510, and its Z-matrix reach)
-Priority: P2 2026-12-03 — was P3: #1987 folded in, anti-bump rows on a site body's own bonds fire wrongly and blame a contact; the declared-bonds half alone has WP-2144's warning as its workaround
+Priority: P3 2026-12-06 — was P2 for #1987, which PR #2059 lands; the declared-bonds half has WP-2144's warning as its workaround
 
 ## Goal
 
@@ -121,28 +121,31 @@ need the field too (WP-1812 owns the body's textdoc form; check its state
 first). A stored-format change goes to Yue before merge (the user's standing
 rule), with the field's name.
 
+**A site body is one molecule (#1987, folded 2026-12-03, landed 2026-12-06).**
+A body whose origin sits on a special position lists one atom per image under
+the origin's site group G_o, and the space group places the rest (WP-1807).
+So the body's molecule is its stored atoms plus their images under G_o:
+`model.restraints.body_molecules`, read by the anti-bump skip,
+`body_own_rows`, the end-of-run stale search, the fixed-geometry check
+(`RESTRAINT_ON_FIXED_BODY_GEOMETRY`) and the misfit check's released arm. A
+body disordered across its site carries a `disorder_group` (CIF core
+`_atom_site_disorder_group`; `RIGID_BODY_IMAGE_OVERLAP` reads the field the
+same way): its images are its other orientations, kept out of its contacts
+and never restrained to it. Tier: crystallographic definition (the space
+group places a site body's other atoms) and the CIF dictionary's meaning of a
+disorder group; kind 1, no threshold. The bond-count rule below then counts
+bonds across these images.
+
 ### Inherited
 
-- **2026-12-03, from the issue triage: #1987, a site body's own images are
-  read as neighbours.** On a body whose origin sits on a special position,
-  the stored atoms' images under the origin's site group are the same
-  molecule. `anti_bump_restraints`' same-body skip covers only the identity
-  copy: its docstring says "every other image is a neighbouring molecule"
-  (`model/restraints.py:1057-1058`, checked at `81eb1425f`), and
-  `report/body_misfit.py:15` holds the same reading for the released arm. The
-  issue's measured case: half a centrosymmetric chain on a P-1 centre gets
-  rows for its own 1.50 Å bond and 2.67 Å 1-3 pair, each under a 3.0 Å
-  minimum no turn can reach, and `RESTRAINT_TENSION` then blames a contact;
-  the released arm leaves the two 1.51 Å bonds joining the halves of the
-  perhydropyrene half molecule unrestrained. Not re-run here. Its proposal is
-  one definition of "one molecule" for a site body, the stored atoms plus
-  their images under the stabiliser, read by the anti-bump skip,
-  `body_own_rows`, the stale-pair search and the released arm, with a
-  disordered body at occupancy 1/|G_s| as its own test. Folded here because
-  this WP rewrites the same skip and the same stale search: the graph this WP
-  stores has to know which images are the body before it can count bonds
-  across them. Re-rated P2: a restraint row that fires wrongly on a shipped
-  path.
+- **2026-12-06, from WP-1515's close (first from WP-1809, closed, PR #1287): a
+  radii-backed default for the anti-bump minimum, a later convenience and not
+  this WP's acceptance.** The maintainer ruled on 2026-11-01 that
+  `anti_bump_restraints` keeps the caller-stated minimum as the settled design.
+  What stays open is reading Shannon, Pyykkö and Pauling radii
+  (`crystallography/radii.py`, landed with #1016) for an r₀, and saying which
+  species pairs got no row. It sits here because this WP is the open owner of
+  the anti-bump builder. Leave it for its own WP if this one closes first.
 
 ## Non-goals
 
@@ -179,7 +182,7 @@ rule), with the field's name.
       means the body declared no bonds; `references/` row for declaring them.
 - [ ] Manual: the theory chapter's anti-bump paragraph states the bond-count
       rule with its sources.
-- [ ] A site body is one molecule (#1987, Inherited 2026-12-03): its stored
+- [x] A site body is one molecule (#1987, folded 2026-12-03): its stored
       atoms plus their images under the origin's stabiliser, read by the
       anti-bump skip, `body_own_rows`, the stale-pair search and the released
       arm. Tests: the P-1 half chain gets no row on its own bonds, the released
@@ -209,6 +212,105 @@ rule), with the field's name.
   Distribution Bias).
 
 ## Handover log
+
+- **2026-12-07** — PR #2059 merged (a ghostshift runner, close-only PR #2065). The
+  entry below is now on `main` as written: a rigid body whose origin sits on a special
+  position is read as one molecule. Nothing else in the WP moved.
+  *Done.* Merged on 2026-12-07 as `deeeaac4b`, with the 2026-12-06 session's six commits.
+  Status line dated. *Next.* Unchanged: the declared-bonds half waits on Mike's view on
+  #1507 and the stored-format approval.
+
+- **2026-12-06** — ghostshift runner, PR #2059. A rigid body whose origin
+  sits on a special position is now one molecule everywhere the package asks.
+  Its stored half and the half the space group places are no longer read as
+  two neighbouring molecules. On #1987's case, half a chain about a P-1
+  centre, the anti-bump builder stops listing the 1.50 Å bond through the
+  centre and its 2.49 Å 1-3 pair under a 3.0 Å minimum, so
+  `RESTRAINT_TENSION` no longer blames a contact that is a bond. The misfit
+  check's released arm now restrains the bonds joining the halves. A body
+  disordered across its site keeps its other orientations out of its
+  contacts and restrains nothing to them. The declared-bonds half of this WP
+  did not start: its first task asks Mike's view on #1507, which a runner
+  cannot post, and #1507 has no comment yet.
+
+  *Done.* `model.restraints.body_molecules` (stored atoms plus their images
+  under the origin's site group, measured about the origin snapped onto its
+  element) is read by the anti-bump skip, `body_own_rows`, the stale search
+  through the builder, and `_fixed_body_findings` through `_one_molecule`
+  (torsion-free bodies only; a body with a torsion and a cross-image
+  restraint is accepted, as its docstring says errors land). The released
+  arm's `_template_geometry` adds bonds with a stored end and angles with a
+  stored vertex to the images, deduplicated by the site group's orbit, each
+  frozen at its image (`_image_op`); deviations prime an image (C1–C1′). An
+  atom in a minus-prefixed disorder group brings no image, and a body whose
+  images overlap its stored atoms (`RIGID_BODY_IMAGE_OVERLAP`'s limit)
+  brings none, which covers occupancy-only disorder. Help, the
+  `RESTRAINT_BODY_CONTACTS_UNCHECKED` message, the skill row, the theory
+  page and two audit rows' evidence now say "molecule". `_is_own_copy` and
+  `_identity_op` are gone.
+
+  *Measured* (`.venv` [dev], macOS arm64). Half chain on P-1: rows before
+  the fix at 1.500, 2.487 and 3.824 Å (×2) besides three neighbour contacts
+  at 3.59-3.93 Å; after, the neighbour contacts alone; the stale search
+  before named 1.500 and 2.487. Perhydropyrene (COD 1550439): released-arm
+  bonds 21 → 23, adding C1–C1′ 1.511 Å and C3–C8′ 1.505 Å; every restraint
+  measures its target at the placed geometry to 1e-9. The misfit check on
+  it does not fire (released arm GoF 1.05). An origin 5e-5 off its element
+  on each axis brought four inside rows back when measured about the raw
+  origin; snapped, none. The WP acceptance plus the body and misfit suites:
+  337 passed. Fast selection: see the PR.
+
+  *Generality.* The `generality-review` judge, on the first commit: the
+  `RESTRAINT_BODY_CONTACTS_UNCHECKED` evidence change **holds**;
+  `body_molecules` and the released arm's disorder rule **weak**, for three
+  reasons: (1) any `disorder_group` withheld images while the CIF dictionary
+  gives that meaning to the minus prefix only, and an occupancy-only
+  disordered body got restrained to its other orientation; (2) the images
+  were measured about the stored origin, which the table accepts up to
+  `SITE_TOL` off its element; (3) the help entry and the message still said
+  "one copy", and the fixed-geometry row's evidence was not updated.
+  Author: all three fixed in the second commit, each with a test; the
+  raw-origin version fails the new origin test. Not done: an
+  `exclude_same_body` seat in `_audit.DEFAULT_SEATS`. A seat audits every
+  default of `anti_bump_restraints` (`sigma`, `weight`, `margin` too), and
+  the Context ties it to the bond-count rule, so it goes with that half.
+
+  *Review* (`/code-review high --fix`): four findings, three fixed in their
+  own commit (the `RESTRAINT_ON_FIXED_BODY_GEOMETRY` help and message name
+  the molecule when the entries sit at different images; the
+  `RIGID_BODY_OVERLAP_FACTOR` row names its second reader; a docstring in
+  `refine.py`). Declined: a site body only partly disordered (one atom 0.3 Å
+  from its own image, the rest ordered) brings no image at all, so the
+  released arm restrains none of its joining bonds, the behaviour before
+  this change. A per-atom rule would restrain an occupancy-only disordered
+  body to its other orientation, because not every image of such a body
+  lies within the overlap limit; the all-or-nothing rule fails safe. The
+  review's evidence edit to the `RIGID_BODY_OVERLAP_FACTOR` row came after
+  the judge ran and was not judged again. After the fixes the six touched
+  files ran 185 passed, and `tests.reader_output` exited 0 (unchanged). The
+  full selection did not run: no acceptance suite fits a site body.
+
+  *Fast selection* (`.venv` [dev], macOS arm64, before the skill trim and
+  the review fixes): 1 failed, 16960 passed, 497 skipped, 31 xfailed; the
+  failure was the skill byte budget (`diagnostics.md` 64 B over), trimmed in
+  its own commit, after which `test_skill.py`, `test_skill_cli.py` and
+  `test_docs_consistency.py` passed (262 passed, 1 skipped). The nine added
+  tests cost 3.48 s locally, 3.30 s of it the one misfit check that runs two
+  short fits; it stays in the fast tier beside the file's other fits.
+
+  *Settled by Claude* (grounds in brackets): images of a site body are its
+  molecule [crystallographic definition, WP-1807's listing rule]; a
+  minus-prefixed group or an overlapping image means other orientations
+  [CIF core `_atom_site_disorder_group`; `RIGID_BODY_IMAGE_OVERLAP`'s
+  existing limit]; the fixed-geometry check widened to site molecules
+  [generalise-the-fix: the fifth reader of "one copy"]; a primed label for an
+  image [crystallographic convention]; the bonds half not started [its own
+  first task, coordination with Mike].
+
+  Next: decide whether a partly disordered site body should drop only its
+  overlapping atoms' images (above); then post the draft comment to Mike on #1507 (the WP-2144 runner's
+  scratch holds it), fold his answer into Context, then the `RigidBody.bonds`
+  field, which goes to Yue as a stored-format change before merge.
 
 - **2026-11-13** — created by the WP-2144 runner from Yue's ruling of
   2026-11-13 on #1507. No open WP owns the bond list: WP-1814 (Mike's)

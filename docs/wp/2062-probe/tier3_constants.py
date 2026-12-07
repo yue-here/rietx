@@ -74,8 +74,11 @@ VARIANTS = {
 def variant(frac=None, lam=None, floor=None, scaled=False):
     old = (fwd.PAWLEY_OVERLAP_FWHM_FRAC, fwd.PAWLEY_OFF_DATA_SCALE_FLOOR)
 
-    def build(self, lam_=fwd.PAWLEY_OVERLAP_LAMBDA):
-        _BUILD(self, lam if lam is not None else lam_)
+    def build(self, lam_=None):
+        # one λ for both kinds of row, as when this ran (1.0 then); since
+        # WP-2062's split the builder takes the two weights apart
+        w = lam if lam is not None else (lam_ if lam_ is not None else 1.0)
+        _BUILD(self, overlap=w, ridge=w)
         pb = self.pawley
         if pb is None:
             return

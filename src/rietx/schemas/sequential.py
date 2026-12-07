@@ -1,8 +1,8 @@
 """Schemas for a sequential (in-situ / parametric) refinement series.
 
 A series is N separate refinements, ordered, each warm-started from its
-predecessor — not one joint residual (that is the multi-histogram path,
-``rietx.multi``).  What the user wants back is therefore not N unrelated
+predecessor — not one joint residual (that is the joint path,
+``rietx.joint``).  What the user wants back is therefore not N unrelated
 results but a **trajectory**: a(T), Biso(t), the weight fractions against the
 series coordinate, with esds, and with the per-pattern status of the fit that
 produced each point.
@@ -155,7 +155,7 @@ class SeriesEntry(Base):
     #:
     #: Empty for the three reasons ``FitReport.magnetic`` is empty — no phase
     #: declares a moment, no compiled model reached the writer, or the
-    #: histogram carries no magnetic term at all — and never "no moment was
+    #: pattern carries no magnetic term at all — and never "no moment was
     #: found".
     magnetic: list[MomentEvidence] = Field(default_factory=list)
     diagnostics: list[Diagnostic] = Field(default_factory=list)
@@ -961,14 +961,14 @@ def locate_onset(traj: MagneticTrajectory) -> MagneticOnset:
     return onset
 
 
-def _arc_spread(angles: list[float]) -> float:
-    """The shortest arc, in radians, covering every angle in ``angles``.
+def _arc_spread(angles: list[float], turn: float = 2.0 * math.pi) -> float:
+    """The shortest arc covering every angle in ``angles``, in radians (or
+    degrees with ``turn=360.0``, a Z-matrix dihedral's, WP-1814).
 
     A turn less the widest empty gap between neighbours on the circle — the
     spread :meth:`SeriesResult.moved_paths` takes of an angle path, for the
     reason ``sequential._angle_difference`` takes a step modulo a turn (#604).
     """
-    turn = 2.0 * math.pi
     points = sorted(a % turn for a in angles)
     gaps = [b - a for a, b in zip(points, points[1:])]
     gaps.append(points[0] + turn - points[-1])
@@ -1060,6 +1060,10 @@ class SeriesResult(Base):
     #: (``sequential._angle_paths``, #604).  Written and read as
     #: :attr:`relative_paths` is.
     angle_paths: list[str] | None = None
+    #: The Z-matrix dihedrals (degrees), whose differences are taken modulo
+    #: 360° (``sequential._dihedral_paths``, WP-1814): :attr:`angle_paths`'
+    #: sibling, written and read as it is.
+    dihedral_paths: list[str] | None = None
     #: every pattern on which every rung of the ladder raised, so the chain
     #: has no entry for it — see :class:`SeriesFailure`.  Populated under the
     #: default ``on_error="carry"`` and under ``"skip"``; under ``"raise"``
@@ -1445,6 +1449,7 @@ class SeriesResult(Base):
             raise ValueError(f"min_sigma must be ≥ 0, got {min_sigma}")
         relative = set(self.relative_paths or ())
         angles = set(self.angle_paths or ())
+        dihedrals = set(self.dihedral_paths or ())
         phases: list[str] = []
         for e in self.entries:
             for row in (e.qpa.phases if e.qpa is not None else []):
@@ -1470,6 +1475,7 @@ class SeriesResult(Base):
             curves.add(curve)
             values = [v for v, _ in points]
             spread = (_arc_spread(values) if path in angles
+                      else _arc_spread(values, 360.0) if path in dihedrals
                       else max(values) - min(values))
             esds = sorted(s for _, s in points)
             mid = len(esds) // 2
@@ -1605,7 +1611,7 @@ class SeriesResult(Base):
         deliverable, or without one when none is given (WP-2037).
 
         ``parametric`` is a joint fit of the same patterns with parametric
-        declarations (``refine_multi(..., coordinates=, parametric=)``,
+        declarations (``refine_joint(..., coordinates=, declare=Declaration(parametric=[...]))``,
         WP-1325): its coefficients print after the trajectory, beside the
         curve they describe, and the deliverable's functional-form row reads
         them.  A chain has no coefficients of its own, so without one that
@@ -1685,7 +1691,7 @@ class SeriesResult(Base):
             if parametric.parametric is None:
                 raise ValueError(
                     "parametric= takes a joint fit with parametric declarations "
-                    "(refine_multi(..., coordinates=, parametric=[...])); this "
+                    "(refine_joint(..., coordinates=, declare=rx.Declaration(parametric=[...]))); this "
                     "result declared none, so it has no coefficients to print")
             lines += _parametric_lines(parametric.parametric, parametric.parametric_form,
                                        parametric.parametric_form_joint)
@@ -1794,7 +1800,7 @@ class SeriesResult(Base):
             lines.append(line)
         else:
             lines.append("    functional form: NOT measured — a chain measures "
-                         "points; refine_multi(..., coordinates=, parametric=) "
+                         "points; refine_joint(..., coordinates=, declare=rx.Declaration(parametric=[...])) "
                          "refines the coefficients with a joint esd, and "
                          "summary(parametric=that result) prints them here")
 
