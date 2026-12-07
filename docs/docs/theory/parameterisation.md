@@ -215,7 +215,7 @@ its size need not divide $|G|$. A coordinate within the tolerance of a special
 position is therefore projected onto it before the images are generated, by the
 Reynolds average over $G_{\mathbf{x}}$, which moves the coordinate only along
 the directions {eq}`par-coord` forbids. Multiplicities feed $ZMV$ and hence
-every quantitative phase fraction of {ref}`ch-estimation`, and none of that
+every quantitative phase fraction of {eq}`corr-qpa`, and none of that
 reaches $R_{wp}$.
 
 ## Magnetic moment constraints
@@ -347,6 +347,15 @@ or the caller holds is left where it is. The chart still has a cut at
 $\phi = \pm\pi$, so the series fences compare an angle across patterns
 modulo a turn.
 
+At a direction the site symmetry fixes, the pattern is even in each angle, so
+the angle's exact Jacobian column is zero there while its curvature is not.
+Where that direction is a maximum along the angle, a zero column gives the
+solver nothing to leave it with. So at an evaluation where an angle's column is
+at most {{ MOMENT_DIRECTION_SUPPORT }} of the largest of its sites' modulus
+columns, that column alone is a forward difference, which reads half the
+curvature times the step. Away from such a direction the column is far above
+that floor and stays exact.
+
 ## Rigid bodies
 
 A rigid body is a set of a phase's atoms placed by one template. The atoms'
@@ -379,8 +388,9 @@ is a live input, so a body keeps its geometry in Å while the cell refines.
 The origin refines like an atom's coordinates, on its site-symmetry degrees of
 freedom. Each body atom's esd comes through the map's exact Jacobian at the
 refined parameters, chained through the covariance of the origin, rotation and
-cell. A distance between two atoms of one body has no esd, because the template
-fixes it.
+cell. A distance between two atoms of a body with no Z-matrix has no esd, because the
+template fixes it; in a Z-matrix body the template follows the refined internals
+and carries their esds.
 
 A body whose origin sits on a special position lists one atom per image under
 the origin's site symmetry $G_o$, and the space group places the rest, as it
@@ -466,7 +476,10 @@ that depends on what the data measure: the SHELXL riding defaults for X-ray
 data (C–H 0.93–0.98 Å, O–H 0.82 Å, the electron-density centroid) and the
 neutron means of the *International Tables* Vol. C § 9.5 for neutron data
 (C–H 1.06–1.10 Å, N–H 1.009 Å, O–H 0.967 Å). A joint X-ray and neutron fit takes the
-neutron lengths, because the hydrogen signal is in the neutron histogram.
+neutron lengths, because the hydrogen signal is in the neutron pattern.
+A torsion keeps that length when it turns the hydrogen and its parent together,
+or when either lies on its axis, as in a methyl rotor. A torsion that turns
+only one of the two is refused when the body is built.
 
 ### Placing the origin
 
@@ -573,7 +586,58 @@ would leave every mode that sub-direction forbids at a stationary point of the
 residual symmetry. The first mode's sign is positive, which chooses one domain;
 the sign of a driving amplitude is a domain label and only the relative signs
 inside a basis are measured {cite}`perezmato2010`. A child that is already
-distorted starts at its own decomposition and is never re-seeded.
+distorted starts at its own decomposition and is never re-seeded. A child
+stated from one of
+{func}`~rietx.crystallography.magnetic.isotropy.distortion_candidates`'
+candidates is seeded in its driving irrep alone, whose isotropy group is $H$ by
+definition, so the irreps it couples to start at zero and move once it has.
+
+The statement's cell is the parent's carried through $P$ plus the Γ strains the
+child's group allows, held, the metric of {eq}`pos-child-metric`. The parent's
+cell is the parent-symmetric part of the child's metric and the strains the
+rest, so a child at its parent's metric holds every strain at zero. A strain shares the parent's stationary point. With every
+non-identity amplitude at zero the atoms keep the parent's symmetry, so the
+pattern is invariant under each parent rotation $R$ acting on the metric
+change $\Delta$, and a Γ strain $\Delta_s$ lies in the kernel of the parent's
+average $\langle\cdot\rangle_{\text{parent}}$ {cite}`campbell2006`:
+
+```{math}
+:label: par-modes-strain
+
+\chi^2\bigl(R^{\mathsf{T}}\Delta R\bigr) = \chi^2(\Delta)
+\;\;\forall R
+\quad\Longrightarrow\quad
+\frac{\partial\chi^2}{\partial s}\Big|_{\Delta = 0}
+= \nabla\chi^2(0)\cdot\langle\Delta_s\rangle_{\text{parent}} = 0 .
+```
+
+{source}`rietx.params.vector.ParameterTable`
+
+The parameter table refuses a stage that frees the strains there too. The
+pattern is even in a strain only where a parent operation maps that strain to
+its negative, as it does for a shear. A tetragonal strain of a cubic parent is
+not mapped to its negative by any parent operation, so its sign is physical and
+not a domain label, and zero is still stationary. With the amplitudes at zero,
+an amplitude whose $\mathbf{k}$ is not Γ also stays stationary under a held non-zero
+strain, because a lost parent translation acts on it by a phase other than 1 and
+leaves the metric alone. The seeded amplitudes lift the strain's stationary
+point, so no strain is seeded, since a held strain moved off zero would bias
+every fit that keeps it held.
+
+The refusal is a statement about the start: the block at the parent is not
+freed, and its sign is stated by seeding it. Both arguments act with a
+parent operation on the block alone, so the gradient there is exactly zero, or
+set only by what else in the pattern breaks the parent's symmetry, which has
+not been shown to choose the sign reliably. On LaMnO₃'s Pm child at $\mathbf{k} = (\tfrac12, \tfrac12, 0)$,
+the strain's odd term $\max|y(+s) - y(-s)|/\max y$ at $s = 10^{-3}$ is
+$2\times10^{-5}$ with Mn moments on, $2.4\times10^{-2}$ with March–Dollase
+$r = 0.8$ along (1,1,1), $3.1\times10^{-3}$ with one La $B_{\text{iso}}$
+0.5 Å² off its orbit mates, and $1.5$ to $2.1\times10^{-3}$ with one O3 or Mn
+occupancy at 0.9, each with the moments at zero. With the moments on, a stage
+that freed the strain from zero ended at $+0.00200$ in 6 of 6 fits, whichever
+sign the planted strain had. The strongest live Mn mode, freed from zero with
+the planted amplitude at $\pm 0.03$ Å, took the planted sign in 5 of 6 fits.
+Neither is measured for preferred orientation, ADP or occupancy breakers.
 
 ## Soft restraints
 
@@ -612,9 +676,14 @@ coordinates and any such pair is named (`RESTRAINT_PAIRS_STALE`). A contact
 already inside $d_{\min}$ where the run started, such as a bonded pair the
 caller left out of the list, is not named: it did not drift in.
 
-By default the list has no row between two atoms of one copy of a rigid body,
-and the search at plan end always skips those pairs. A rigid body keeps the
-distances of its template, so such a row could never change. A declared
+By default the list has no row between two atoms of one molecule of a rigid
+body, and the search at plan end always skips those pairs. The molecule is the
+body's stored atoms. A body whose origin sits on a special position lists one
+atom per image under the origin's site group, and the space group places the
+rest, so its molecule also holds those images. For a body disordered across
+its site, the images are its other orientations, which are never present
+beside it. A rigid body keeps the distances of its template, so such a row
+could never change. A declared
 torsion breaks that. It turns part of the body about a bond, and two atoms on
 either side of the bond can come together. Contacts inside the molecule are
 then not checked, except by a row written for that pair. A run in

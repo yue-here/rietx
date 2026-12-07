@@ -11,7 +11,7 @@ Each esd is multiplied by the Bérar-Lelann factor, which accounts for neighbour
 GSAS-II, FullProf and TOPAS do not apply it to their esds.
 `RefinedParameter.stderr_uncorrected` is each esd without the factor, so compare another program's esd with it.
 The correlation matrix is not inflated, so a degenerate pair reads |ρ| ≈ 1.
-The [esd section of the theory](../theory/estimation.md#esds-and-the-bérar-lelann-inflation) gives both formulas.
+The [esd section of the theory](../theory/esds.md#esds-and-the-bérar-lelann-inflation) gives both formulas.
 
 An esd describes the minimum the fit stopped in.
 A trace phase whose scale trades against its peak width can have several minima at one χ², each with a tight esd.
@@ -71,7 +71,7 @@ This is the rule of linear models: a parameter the data cannot estimate has no s
 A parameter tied to one of them, and a quantity derived from one, has no esd, even where the combination itself is determined.
 The CIF writes `?`, unknown, in such a value's standard-uncertainty item.
 
-The [scale-and-B section](../theory/estimation.md#a-scale-and-a-b-the-range-cannot-separate) derives the test.
+The [scale-and-B section](../theory/esds.md#a-scale-and-a-b-the-range-cannot-separate) derives the test.
 
 ## Derived quantities
 
@@ -82,14 +82,14 @@ So the diagonal-only esd is not a safe upper bound, and rietx reports both.
 
 A derived esd is empty when linear propagation cannot give one.
 That happens with no covariance (a replayed node), with no free parameter behind the quantity, at an angle the symmetry fixes, and at an angle within {{ ANGLE_LINEARISATION_LIMIT_DEG }}° of 0° or 180°.
-The [derived-quantities section](../theory/estimation.md#esds-of-derived-quantities) lists the four cases.
+The [derived-quantities section](../theory/esds.md#esds-of-derived-quantities) lists the four cases.
 
 ## Parameters on a bound
 
 A parameter that finishes on its `min` or `max` stays in the covariance, and `RefinedParameter.at_bound` is true.
 Its esd is not an interval, since the value cannot go past the bound.
 `Refinement.profile_interval` gives a one-sided interval with the bound as one end.
-The [bound section](../theory/estimation.md#an-interval-for-a-parameter-on-its-bound) gives the quantile it uses.
+The [bound section](../theory/esds.md#an-interval-for-a-parameter-on-its-bound) gives the quantile it uses.
 
 ## What to do about a correlation
 

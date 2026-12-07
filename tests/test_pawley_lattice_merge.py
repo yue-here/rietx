@@ -221,14 +221,15 @@ def test_each_hkl_reading_term_declines_the_merge(term):
 def test_a_stephens_block_keeps_the_members_apart_under_an_equal_f2_restraint():
     """Λ(hkl) differs between (2 2 1) and (3 0 0) (Σh⁴ = 33 against 81), so a
     Stephens block can in principle tell the pair apart: they stay two
-    columns, held by the overlap restraint, whose target is equal F²."""
+    columns, which an overlap restraint, weighted, holds toward equal F²
+    (its default weight is 0 since WP-2062, so the rows are built at 1)."""
     model = _lab6_pawley(stephens=True)
     pb = model.pawley
     assert pb.merged == [] and pb.n == len(model.phases[0].reflections)
     k = _pair(model, [(2, 2, 1), (3, 0, 0)])
     group = next(g for g in pb.groups if k[0] in g)
     assert k[1] in group
-    model.build_pawley_restraint()
+    model.build_pawley_restraint(overlap=1.0)
     mult = np.asarray(pb.col_mult)[group]
     frac = mult / mult.sum()
     rows = np.array([r[group] for r in pb.restraint if np.any(r[group])])

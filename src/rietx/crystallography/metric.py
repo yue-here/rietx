@@ -151,6 +151,13 @@ def strain_basis(parent_rotations, child_rotations, fixed_angles=None
     ``"gamma"`` to the angle the parent's symmetry fixes (``cell_constraints``);
     an angle it does not fix is taken at 90° for the orthonormalisation only.
 
+    On m-3m, 4/mmm and 6/mmm parents each Eⱼ lies in a single Γ irrep of the
+    parent's point group (Eg or T2g; B1g, B2g or Eg; E1g or E2g), tested on
+    thirteen children against the characters printed by Prince (2004,
+    *Mathematical Techniques in Crystallography and Materials Science*, 3rd
+    ed., pp. 34-37); no label names the irrep, and the property is not shown
+    for other parents.
+
     Refuses a child rotation that is not a parent rotation, and a parent
     rotation that mixes axes whose lengths its symmetry does not tie (the
     length scaling would then not preserve S; see the module docstring).

@@ -405,6 +405,9 @@ def test_every_known_anchor_of_a_retired_page_lands_on_a_page_holding_it(built_d
     known += [(page.removesuffix(".html"), anchor)
               for page, _, anchor in (link.partition("#") for link in
                                       RELEASED_HELP_ANCHORS + RELEASED_README_ANCHORS)]
+    # A row added for a section that moved, with no known link behind it (WP-2132).
+    known += [(old, anchor) for old, moved in versions.MOVED_ANCHORS.items()
+              for anchor in moved if (old, anchor) not in known]
     assert all(old in versions.RETIRED for old, _ in known), "an anchor of no retired page"
     texts = {}
     for old, anchor in known:

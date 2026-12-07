@@ -16,18 +16,27 @@
    *   row) holds the verbs that act at once, in plain words (question 5):
    *   Make current, Name…, Note… and Branch from here. Each tooltip says what
    *   the click does with the Python call on its second line, and the Console
-   *   echoes the call.
+   *   echoes the call. Compare values… opens the diff pane.
+   * - **The pane at the tab's right** (questions 6 and 7, ruled 2026-12-01)
+   *   shows the clicked node's details, 440 px wide, the current node until a
+   *   row is clicked (WP-2214 inventory row 155). Compare values… swaps it for
+   *   the values that differ between that node and another, the current one
+   *   by default, 640 px wide; × returns to the details (row 158). Neither
+   *   writes anything, so neither echoes.
    */
+  import { tick } from "svelte";
   import { api } from "../api";
   import type { LineKind } from "./console";
   import { normalize, type ParamRow } from "../lib/table";
   import Ask, { type AskField } from "./Ask.svelte";
   import Menu, { type MenuAt, type MenuEntry } from "./Menu.svelte";
   import {
-    freeText, gofText, lanes, restoreCount, restorePlan, rwpText, stepName, whenText,
-    type HistoryNode, type HistoryPayload, type RestorePlan, ROW_PX,
+    DETAILS_W, DIFF_W, diffMetrics, freeText, gofText, lanes, nodeFacts, paneSpot, restoreCount, restorePlan,
+    rwpText, stepName, whenText, type HistoryNode, type HistoryPayload, type RestorePlan, ROW_PX,
   } from "./history";
-  import { laneColor } from "../lib/history";
+  import {
+    DIFF_CAP, diffRows, formatDelta, formatPercent, formatSide, laneColor, passVerdict,
+  } from "../lib/history";
 
   let {
     head,
@@ -67,6 +76,120 @@
   const nodes = $derived(payload?.nodes ?? []);
   const current = $derived(payload?.head ?? null);
   const drawn = $derived(lanes(nodes));
+  const byId = $derived(new Map(nodes.map((n) => [n.id, n])));
+
+  /** The node the details pane shows: the clicked one, else the current one. */
+  let picked = $state<string | null>(null);
+  const shown = $derived(byId.get(picked ?? "") ?? byId.get(current ?? "") ?? null);
+
+  /** The diff pane: `diffOf` against `against`, the current node when null. */
+  let diffOf = $state<string | null>(null);
+  let against = $state<string | null>(null);
+  let diff = $state.raw<Record<string, Array<number | string | null>> | null>(null);
+  /** The pair the drawn rows answer, which the table's header names: until a
+   *  new pair's answer arrives, the rows are still the old pair's. */
+  let pair = $state<[string, string]>(["", ""]);
+  let diffError = $state("");
+  let query = $state("");
+  const other = $derived(against ?? current);
+  const drows = $derived(diff ? diffRows(diff, query) : []);
+  let diffing = 0;
+
+  // a node the history no longer holds, after another project opened; and a
+  // diffed node made current, whose diff against itself would be empty
+  $effect(() => {
+    if (!payload) {
+      if (diffOf) closeDiff();
+      return;
+    }
+    if (picked && !byId.has(picked)) picked = null;
+    if (against && !byId.has(against)) against = null;
+    if (diffOf && (!byId.has(diffOf) || diffOf === other)) closeDiff();
+  });
+
+  // the pair re-reads when either side changes, or the current node moves
+  $effect(() => {
+    const a = diffOf, b = other;
+    void payload;
+    if (a && b && a !== b) void loadDiff(a, b);
+  });
+
+  async function loadDiff(a: string, b: string) {
+    const seq = ++diffing;
+    try {
+      const answer = await api.historyDiff(a, b);
+      if (seq !== diffing) return;
+      diff = answer.diff;
+      pair = [a, b];
+      diffError = "";
+    } catch (exc) {
+      if (seq !== diffing) return;
+      diff = null;
+      diffError = (exc as Error).message;
+    }
+  }
+
+  /** The diffed node is picked too, so × returns to its details. */
+  function openDiff(node: HistoryNode) {
+    const same = diffOf === node.id && against === null;
+    picked = node.id;
+    diffOf = node.id;
+    against = null;
+    diff = null;
+    diffError = "";
+    query = "";
+    // the same pair again changes no state the effect reads, so it asks here
+    if (same && current && current !== node.id) void loadDiff(node.id, current);
+  }
+
+  function closeDiff() {
+    ++diffing;
+    diffOf = null;
+    against = null;
+    diff = null;
+    diffError = "";
+  }
+
+  /** The tab's width, and the list's floor: the width its rows take whole,
+   *  read off the rows drawn (their content laid out at its own width, then
+   *  put back), so a longer step name raises it. */
+  let tabW = $state(0);
+  let floor = $state(0);
+  let scroller = $state<HTMLElement | undefined>();
+  const spot = $derived(paneSpot(tabW, floor, diffOf !== null));
+
+  function measureFloor() {
+    const rows = scroller?.firstElementChild as HTMLElement | null | undefined;
+    // a list folded away has no width to read; it keeps the floor it had
+    if (!rows || !rows.offsetParent) return;
+    const { width, minWidth } = rows.style;
+    rows.style.width = "max-content";
+    rows.style.minWidth = "0";
+    floor = Math.ceil(rows.getBoundingClientRect().width);
+    rows.style.width = width;
+    rows.style.minWidth = minWidth;
+  }
+
+  // the rows change, or the tab first gets a width (it mounts hidden while the
+  // bottom panel is closed) or a new one
+  $effect(() => {
+    void nodes;
+    void view;
+    void current;
+    void compared;
+    void tabW;
+    void tick().then(measureFloor);
+  });
+
+  $effect(() => {
+    void document.fonts?.ready.then(measureFloor);
+  });
+
+  /** A click on a row shows its details; a click on one of its buttons does not. */
+  function pick(event: MouseEvent, node: HistoryNode) {
+    if ((event.target as HTMLElement).closest("button")) return;
+    picked = node.id;
+  }
 
   async function load() {
     const seq = ++loading;
@@ -172,6 +295,10 @@
 
   function rowKey(event: KeyboardEvent, node: HistoryNode) {
     if (event.key === "ContextMenu" || (event.key === "F10" && event.shiftKey)) openMenu(event, node);
+    else if ((event.key === "Enter" || event.key === " ") && event.target === event.currentTarget) {
+      event.preventDefault();
+      picked = node.id;
+    }
   }
 
   const call = (id: string) => JSON.stringify(id);
@@ -179,6 +306,10 @@
   function menuItems(node: HistoryNode): MenuEntry[] {
     const isHead = node.id === current;
     return [
+      { id: "values", label: "Compare values…", disabled: isHead,
+        title: isHead ? "This is the current state"
+          : `Show which values differ from the current state\np.history.diff(${call(node.id)}, ${call(current ?? "")})` },
+      "-",
       { id: "current", label: "Make current", disabled: busy || isHead,
         title: isHead ? "This is the current state"
           : `Make this the working state now\nref.checkout(${call(node.id)})` },
@@ -195,14 +326,15 @@
   function choose(id: string) {
     const target = menu;
     if (!target) return;
-    if (id === "current") void makeCurrent(target.node.id);
+    if (id === "values") openDiff(target.node);
+    else if (id === "current") void makeCurrent(target.node.id);
     else ask = { at: target.at, node: target.node, verb: id as "name" | "note" | "branch" };
   }
 
   const askFields = (a: NonNullable<typeof ask>): AskField[] =>
     a.verb === "note"
       ? [{ id: "text", label: "Note", value: a.node.label ?? "" }]
-      : [{ id: "text", label: "Name", value: "", mono: true }];
+      : [{ id: "text", label: "Name", value: "" }];
 
   async function submitAsk(values: Record<string, string>): Promise<string> {
     const a = ask;
@@ -235,21 +367,79 @@
 {#snippet actions(node: HistoryNode)}
   {#if node.kind !== "root"}
     <!-- a curve is a replay, refused while a run is in flight; taking one off is not -->
-    <button class="ib act" aria-pressed={compared === node.id} disabled={busy && compared !== node.id}
+    <button class="ib words act" aria-pressed={compared === node.id} disabled={busy && compared !== node.id}
       title="Overlay this fit on the pattern" onclick={() => compare(node)}>Compare</button>
-    <button class="ib act" disabled={busy || node.id === current} title={node.id === current
+    <button class="ib words act" disabled={busy || node.id === current} title={node.id === current
       ? "This is the current state" : "Load this fit's values as pending edits"}
       onclick={() => restore(node)}>Restore</button>
   {/if}
 {/snippet}
 
 {#snippet step(node: HistoryNode)}
-  {stepName(node)}{#each node.tags as tag (tag)}<span class="tag">{tag}</span>{/each}{#if node.label}<span
-    class="note-text muted">{node.label}</span>{/if}{#if node.id === current}<span class="cur-mark">current</span>{/if}
+  {stepName(node)}{#each node.tags as tag (tag)}<span class="tag muted">{tag}</span>{/each}{#if node.label}<span
+    class="note-text muted">{node.label}</span>{/if}{#if node.id === current}<span class="cur-mark muted">current</span>{/if}
 {/snippet}
 
-<div class="hwrap">
-<div class="history">
+{#snippet details(n: HistoryNode)}
+  <div class="dt">
+    <h3 class="dth">{stepName(n)}</h3>
+    <p class="muted facts">{n.id}{n.id === current ? " · current" : ""} · {nodeFacts(n)}</p>
+    <p class="mono call">{n.api_call}</p>
+    {#if passVerdict(n)}<p class="muted">{passVerdict(n)}.</p>{/if}
+    {#if n.label}<p>Note: {n.label}</p>{/if}
+    {#each n.diagnostics as d, i (i)}
+      <p class="dg"><span class="code" data-level={d.level}>{d.code}</span> {d.message}{#if d.where?.length}{" "}<span
+        class="mono muted">{d.where.slice(0, 3).join(" ")}{d.where.length > 3 ? " …" : ""}</span>{/if}</p>
+    {:else}
+      <p class="muted">No diagnostics</p>
+    {/each}
+  </div>
+{/snippet}
+
+{#snippet diffPane(a: HistoryNode | null)}
+  <div class="dv">
+    <div class="dvhead">
+      <span class="pair">{diffOf} {a ? stepName(a) : ""} against</span>
+      <select aria-label="Compare against" value={other ?? ""}
+        onchange={(e) => { const v = (e.currentTarget as HTMLSelectElement).value; against = v === current ? null : v; }}>
+        {#each nodes as n (n.id)}
+          {#if n.id !== diffOf}
+            <option value={n.id}>{n.id} {stepName(n)}{n.id === current ? " (current)" : ""}</option>
+          {/if}
+        {/each}
+      </select>
+      <span class="spacer"></span>
+      <input class="filt" placeholder="filter" bind:value={query} aria-label="Filter parameters" />
+      <button class="ib words" aria-label="Close" title={spot === "over" ? "Back to the list" : "Back to the node's details"}
+        onclick={closeDiff}>×</button>
+    </div>
+    {#if diffError}
+      <p class="muted dvm">{diffError}</p>
+    {:else if diff}
+      <p class="muted dvm">{diffMetrics(byId.get(pair[0]) ?? null, byId.get(pair[1]) ?? null, drows.length,
+        DIFF_CAP)}</p>
+      <div class="dscroll">
+        <table class="dtab">
+          <thead><tr><th>Parameter</th><th class="num">{pair[0]}</th><th class="num">{pair[1]}</th>
+            <th class="num">Δ</th><th class="num">Δ %</th></tr></thead>
+          <tbody>
+            {#each drows.slice(0, DIFF_CAP) as r (r.path)}
+              <tr><td class="mono path" title={r.path}><span>{r.path}</span></td>
+                <td class="num mono muted">{formatSide(r.path, r.a)}</td>
+                <td class="num mono">{formatSide(r.path, r.b)}</td>
+                <td class="num mono">{formatDelta(r.path, r.delta)}</td>
+                <td class="num mono muted">{formatPercent(r.a, r.delta)}</td></tr>
+            {/each}
+          </tbody>
+        </table>
+      </div>
+    {/if}
+  </div>
+{/snippet}
+
+<div class="hwrap" bind:clientWidth={tabW} style:--details-w="{DETAILS_W}px" style:--diff-w="{DIFF_W}px">
+<div class="hlist" class:gone={spot === "over"}>
+<div class="history" bind:this={scroller}>
   {#if error}
     <p class="empty muted">{error}</p>
   {:else if view === "table"}
@@ -261,9 +451,10 @@
       <tbody>
         {#each nodes as node (node.id)}
           <tr class:cur={node.id === current} class:cmp={node.id === compared && node.id !== current}
-            title={node.api_call} tabindex="0" data-node={node.id}
+            class:sel={node.id === shown?.id} aria-selected={node.id === shown?.id}
+            title={node.api_call} tabindex="0" data-node={node.id} onclick={(e) => pick(e, node)}
             oncontextmenu={(e) => openMenu(e, node)} onkeydown={(e) => rowKey(e, node)}>
-            <td class="mono">{node.id}</td>
+            <td>{node.id}</td>
             <td class="what">{@render step(node)}</td>
             <td class="num mono">{rwpText(node.rwp)}</td>
             <td class="num mono">{gofText(node.gof)}</td>
@@ -290,9 +481,10 @@
       </svg>
       {#each nodes as node (node.id)}
         <div class="grow" class:cur={node.id === current} class:cmp={node.id === compared && node.id !== current}
-          title={node.api_call} tabindex="0" role="row" data-node={node.id}
+          class:sel={node.id === shown?.id} aria-selected={node.id === shown?.id}
+          title={node.api_call} tabindex="0" role="row" data-node={node.id} onclick={(e) => pick(e, node)}
           oncontextmenu={(e) => openMenu(e, node)} onkeydown={(e) => rowKey(e, node)}>
-          <span class="mono id">{node.id}</span>
+          <span class="id">{node.id}</span>
           <span class="what">{@render step(node)}</span>
           <span class="num mono">{rwpText(node.rwp)}</span>
           <span class="acts">{@render actions(node)}</span>
@@ -310,8 +502,16 @@
       <button class="ghost" disabled={busy} onclick={() => offer && makeCurrent(offer)}
         title={`Make this the working state now\nref.checkout(${call(offer)})`}>Make current</button>
     {/if}
-    <button class="ib" aria-label="Dismiss" onclick={() => (note = "")}>×</button>
+    <button class="ib words" aria-label="Dismiss" onclick={() => (note = "")}>×</button>
   </div>
+{/if}
+</div>
+
+{#if diffOf}
+  <aside class="side wide" class:over={spot === "over"} aria-label="Compare values">{@render
+    diffPane(byId.get(diffOf) ?? null)}</aside>
+{:else if shown && spot === "beside"}
+  <aside class="side" aria-label="Node details">{@render details(shown)}</aside>
 {/if}
 </div>
 
@@ -328,11 +528,23 @@
 
 <style>
   .hwrap {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+  }
+
+  /* the list and the note floating over it; the pane beside it never takes
+     the width its rows need (`./history.ts:paneSpot`) */
+  .hlist {
     position: relative;
     display: flex;
     flex-direction: column;
-    flex: 1;
-    min-height: 0;
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .hlist.gone {
+    display: none;
   }
 
   .history {
@@ -358,7 +570,7 @@
     height: 30px;
     padding: 0 12px 0 0;
     background: var(--bg);
-    font-weight: 500;
+    font-weight: 400;
     color: var(--muted);
     text-align: left;
     white-space: nowrap;
@@ -392,8 +604,17 @@
   }
 
   .what {
-    white-space: normal;
-    min-width: 14em;
+    white-space: nowrap;
+  }
+
+  table.hist,
+  .graph {
+    min-width: max-content;
+  }
+
+  .hist tr.sel td:first-child,
+  .graph .grow.sel {
+    box-shadow: inset 3px 0 0 var(--accent);
   }
 
   .when {
@@ -414,14 +635,6 @@
   .tag,
   .note-text {
     margin-left: 8px;
-  }
-
-  .cur-mark {
-    color: var(--accent-ink);
-  }
-
-  .tag {
-    font-family: var(--mono-family);
   }
 
   tr:focus-visible,
@@ -503,5 +716,132 @@
 
   .hnote > span {
     flex: 1;
+  }
+
+  /* the pane at the tab's right: a node's details at 440 px, the value diff
+     at 640 px (questions 6 and 7, ruled 2026-12-01) */
+  .side {
+    flex: 0 0 var(--details-w);
+    min-width: 0;
+    overflow: auto;
+    border-left: 1px solid var(--line);
+    background: var(--panel);
+  }
+
+  .side.wide {
+    flex-basis: var(--diff-w);
+    overflow: hidden;
+  }
+
+  /* the diff in the list's place, where the two cannot sit side by side */
+  .side.wide.over {
+    flex: 1 1 auto;
+    border-left: 0;
+  }
+
+  .dt {
+    padding: 8px 12px;
+  }
+
+  .dt p,
+  .dt h3 {
+    margin: 0 0 4px;
+  }
+
+  .call {
+    overflow-wrap: anywhere;
+  }
+
+  .code[data-level="warning"] {
+    color: var(--warn);
+  }
+
+  .code[data-level="error"] {
+    color: var(--bad);
+  }
+
+  .dv {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+  }
+
+  .dvhead {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 12px 2px;
+    white-space: nowrap;
+  }
+
+  .spacer {
+    flex: 1;
+  }
+
+  /* a form field is control-sized in app.css; here it sits in a line of
+     words, so it takes the words' size and ink */
+  .dvhead select,
+  .dvhead input {
+    font-size: var(--text);
+    color: inherit;
+  }
+
+  .filt {
+    width: 14ch;
+  }
+
+  .dvm {
+    margin: 0;
+    padding: 2px 12px 6px;
+  }
+
+  .dscroll {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+  }
+
+  .dtab {
+    border-collapse: collapse;
+  }
+
+  .dtab th {
+    position: sticky;
+    top: 0;
+    height: 26px;
+    padding: 0 12px 0 0;
+    background: var(--panel);
+    font-weight: 400;
+    color: var(--muted);
+    text-align: left;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .dtab td {
+    height: 26px;
+    padding: 0 12px 0 0;
+    border-top: 1px solid var(--line);
+    white-space: nowrap;
+  }
+
+  .dtab td:first-child,
+  .dtab th:first-child {
+    padding-left: 12px;
+  }
+
+  .dtab .num {
+    text-align: right;
+  }
+
+  /* a table cell ignores max-width, so the span carries it; the path gives
+     from its left, drawn rtl so its leaf survives (gui/CLAUDE.md, WP-1217) */
+  .dtab .path > span {
+    display: block;
+    max-width: 30ch;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    direction: rtl;
+    text-align: left;
   }
 </style>

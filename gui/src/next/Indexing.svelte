@@ -74,10 +74,6 @@
   let filter = $state<PeakFilter>("all");
   /** rows ticked or unticked since the filter was chosen (call 22) */
   let keep = $state<Set<number>>(new Set());
-  /** the flags rietx had on a line a person ticked, for its note: the
-   *  overrule drops them (`set_flags(..., use_for_indexing=True)`), and the
-   *  stored list does not remember them (WP-2240 § Inherited) */
-  let overruled = $state<Map<number, string[]>>(new Map());
   let asking = $state(false);
   let settingsOpen = $state(false);
   /** the picker's options as typed: the 2θ range's two ends are text, so a
@@ -91,15 +87,17 @@
   let table: HTMLTableElement | undefined = $state();
 
   const rows = $derived(payload?.peaks ?? null);
+  /** the flags that leave a line out: only these make a tick an overrule */
   const unusable = $derived(new Set(payload?.unusable_flags ?? []));
   const imax = $derived(rows ? intensityScale(rows) : 0);
   const nUsed = $derived(rows ? rows.filter((p) => p.usable).length : 0);
   const shown = $derived(rows ? filterPeaks(rows, filter, keep) : []);
   /** what picking again would replace: lines added, moved or left out by a
-   *  person, and the lines they ticked over rietx's flags */
+   *  person, and the lines they ticked over rietx's flags (each row's stored
+   *  `overruled`, WP-2329) */
   const edits = $derived(rows
-    ? rows.filter((p) => p.origin !== "fitted" || p.flags.includes("excluded")).length
-      + overruled.size : 0);
+    ? rows.filter((p) => p.origin !== "fitted" || p.flags.includes("excluded")
+        || (p.overruled?.length ?? 0) > 0).length : 0);
   const range = $derived.by((): [number, number] | null | "bad" => {
     if (!lo.trim() && !hi.trim()) return null;
     const a = Number(lo), b = Number(hi);
@@ -149,7 +147,7 @@
 
   /** Run one verb. An add or a removal renumbers the list, so everything
    *  this panel keys by row number (the chosen row, the rows kept in a
-   *  filtered list, the overrule notes) follows its line by 2θ: `follow`
+   *  filtered list) follows its line by 2θ: `follow`
    *  names the 2θ to choose instead, `moved` where a moved line went, and
    *  `gone` a removed line. */
   function verb(run: () => Promise<unknown>, follow?: number | null,
@@ -170,12 +168,6 @@
           if (j != null) kept.add(j);
         }
         keep = kept;
-        const notes = new Map<number, string[]>();
-        for (const [i, flags] of overruled) {
-          const j = rowAt(at.get(i));
-          if (j != null) notes.set(j, flags);
-        }
-        overruled = notes;
         return true;
       } catch (exc) {
         say("refusal", `refused: ${(exc as Error).message}`);
@@ -195,7 +187,6 @@
       ...(range ? { two_theta_range: range } : {}),
     };
     if (await verb(() => api.pickPeaks(body))) {
-      overruled = new Map();
       keep = new Set();
       selected = null;
       asking = false;
@@ -218,15 +209,9 @@
     if (!(await setUse(row, box.checked))) box.checked = row.usable;
   }
 
-  async function setUse(row: PeakRow, on: boolean): Promise<boolean> {
-    const hard = row.flags.filter((f) => unusable.has(f) && f !== "excluded");
+  function setUse(row: PeakRow, on: boolean): Promise<boolean> {
     keep = new Set([...keep, row.index]);
-    if (!(await verb(() => api.flagPeak(row.index, { use_for_indexing: on })))) return false;
-    const next = new Map(overruled);
-    if (on && hard.length) next.set(row.index, hard);
-    else if (!on) next.delete(row.index);
-    overruled = next;
-    return true;
+    return verb(() => api.flagPeak(row.index, { use_for_indexing: on }));
   }
 
   /** One edit from the plot or the typed row. A move chooses the line where
@@ -252,15 +237,12 @@
     return row ? setUse(row, e.on) : false;
   }
 
-  /** Step back or forward through the stored lists. The session's notes on
-   *  overruled lines are kept only for lines still used. */
+  /** Step back or forward through the stored lists; each list carries its
+   *  own overrules. */
   async function travel(back: boolean): Promise<boolean> {
     if (busy || working) return false;
     const ok = await verb(back ? api.undoPeaks : api.redoPeaks);
-    if (ok) {
-      overruled = new Map([...overruled].filter(([i]) => rows?.find((r) => r.index === i)?.usable));
-      keep = new Set();
-    }
+    if (ok) keep = new Set();
     return ok;
   }
 
@@ -320,8 +302,11 @@
       const key = `peak_origins:${row.origin}`;
       out.push({ key, text: labelFor(corpus, key) });
     }
-    const over = overruled.get(row.index);
-    if (over && row.usable) {
+    // the stored overrule (WP-2329), said only while the line is used, and
+    // only for flags that left it out: the server also records an
+    // informational flag a `flags` edit removed, which no tick overruled
+    const over = (row.overruled ?? []).filter((f) => unusable.has(f));
+    if (over.length && row.usable) {
       out.push({ key: null, text: `used by you over “${over.map((f) => labelFor(corpus, `peak_flags:${f}`)).join(", ")}”` });
     }
     for (const f of row.flags) out.push({ key: `peak_flags:${f}`, text: labelFor(corpus, `peak_flags:${f}`) });
@@ -486,7 +471,7 @@
         <details class="notes">
           <summary>Notes from the picker ({payload.diagnostics.length})</summary>
           {#each payload.diagnostics as d, i (i)}
-            <p class="dg"><b>{d.level === "warning" || d.level === "error" ? "Warning." : "Note."}</b> {d.message}</p>
+            <p class="dg"><span class="lvl" data-level={d.level}>{d.level === "warning" || d.level === "error" ? "Warning." : "Note."}</span> {d.message}</p>
           {/each}
         </details>
       {/if}
@@ -603,7 +588,7 @@
     background: var(--bg);
     border-bottom: 1px solid var(--line);
     text-align: left;
-    font-weight: 500;
+    font-weight: 400;
     color: var(--muted);
     white-space: nowrap;
   }
@@ -691,9 +676,17 @@
     white-space: normal;
   }
 
-  .dg b {
-    font-weight: 500;
+  /* a note's level is a word in its level's ink, as History draws a code */
+  .dg .lvl {
     color: var(--fg);
+  }
+
+  .dg .lvl[data-level="warning"] {
+    color: var(--warn);
+  }
+
+  .dg .lvl[data-level="error"] {
+    color: var(--bad);
   }
 
   .why {

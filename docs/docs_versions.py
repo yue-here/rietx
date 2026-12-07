@@ -14,7 +14,9 @@
 #   release carries a tree);
 # - copies that tree's llms.txt to the site root;
 # - writes a redirect stub at each page the retired old tree (`docs/manual/`)
-#   published, from RETIRED, so its URLs keep working.
+#   published, from RETIRED, so its URLs keep working;
+# - writes a redirect stub in each hosted tree at a page that RENAMED moved
+#   inside the new tree, where that tree no longer holds the page.
 #
 # Pruning is the same step: a minor outside the newest KEEP_MINORS is simply
 # not fetched.  One version of the new tree measured 7.4 MB on 2026-10-16, and
@@ -114,11 +116,21 @@ RETIRED: dict[str, str] = {
     "using/tutorials/01_quickstart": "start/tutorials/01_quickstart",
     "using/tutorials/02_simple_rietveld": "start/tutorials/02_simple_rietveld",
     "using/tutorials/02b_steering_a_refinement": "start/tutorials/02b_steering_a_refinement",
-    "using/tutorials/03_peaks_indexing_lebail": "start/tutorials/03_peaks_indexing_lebail",
+    # renamed for the Pawley check it walks through (WP-2062)
+    "using/tutorials/03_peaks_indexing_lebail": "start/tutorials/03_peaks_indexing_pawley",
     "using/tutorials/04_peak_shape_and_microstructure":
         "start/tutorials/04_peak_shape_and_microstructure",
     "using/tutorials/05_sequential_fits": "start/tutorials/05_sequential_fits",
     "using/tutorials/06_your_own_data": "start/tutorials/06_your_own_data",
+}
+
+#: A page of the new tree renamed inside it, old -> new, both without `.html`.
+#: A tree built before the rename still holds the old page and is left alone.
+#: A tree built after it gets a stub at the old address, so a link into
+#: `stable/`, `dev/` or a kept minor keeps working.
+RENAMED: dict[str, str] = {
+    # renamed for the Pawley check it walks through (WP-2062)
+    "start/tutorials/03_peaks_indexing_lebail": "start/tutorials/03_peaks_indexing_pawley",
 }
 
 #: Where an anchor of a retired page went, when the page RETIRED names does not
@@ -131,10 +143,21 @@ RETIRED: dict[str, str] = {
 #: the current release sends the same entry; the rest of those land on their
 #: own id.  And each anchor a released README links (v1.0 to v1.9, kept for good
 #: on PyPI's release pages) goes where the current README sends the same
-#: feature.  tests/test_manual.py checks all three sets against the built manual.
+#: feature.  tests/test_manual.py checks all three sets, and every row here,
+#: against the built manual.
 MOVED_ANCHORS: dict[str, dict[str, str]] = {
-    # Convergence left the estimation chapter for its own (WP-2317 R6).
-    "estimation": {"convergence": "theory/convergence"},
+    "estimation": {
+        # Convergence left the estimation chapter for its own (WP-2317 R6).
+        "convergence": "theory/convergence",
+        # The esd sections left it for their own chapter (WP-2132).
+        **{section: f"theory/esds#{section}" for section in (
+            "esds-and-the-bérar-lelann-inflation", "esds-and-the-berar-lelann-inflation",
+            "why-the-uncorrected-esd-is-too-small",
+            "the-factor", "what-other-programs-report", "esds-of-derived-quantities",
+            "a-derived-esd-describes-one-basin", "an-interval-for-a-parameter-on-its-bound",
+            "a-moment-angle-at-a-direction-the-symmetry-fixes",
+            "a-scale-and-a-b-the-range-cannot-separate", "a-combination-of-three-or-more")},
+    },
     "using/glossary": {
         "glossary": "reference/parameters",
         "looking-one-up-in-code": "reference/settings#looking-one-up-in-code",
@@ -342,6 +365,15 @@ def assemble(site: _Path, kept: list[tuple[str, str]], fetch) -> None:
         stub = site / f"{old}.html"
         stub.parent.mkdir(parents=True, exist_ok=True)
         stub.write_text(redirect_page(path, DOCS_URL + path, moved), encoding="utf-8")
+
+    for tree in ["dev", *(["stable"] if kept else []), *minors]:
+        for old, new in RENAMED.items():
+            stub = docs / tree / f"{old}.html"
+            if stub.exists() or not (docs / tree / f"{new}.html").is_file():
+                continue
+            path = f"/docs/{tree}/{new}.html"
+            stub.parent.mkdir(parents=True, exist_ok=True)
+            stub.write_text(redirect_page(path, DOCS_URL + path), encoding="utf-8")
 
 
 def main(site: _Path) -> None:

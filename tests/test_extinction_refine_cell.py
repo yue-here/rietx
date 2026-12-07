@@ -3,7 +3,8 @@
 SRM 676a corundum from the IUCr round robin (public, ``tests/data/qarr``), at the
 certified cell and at the cell scaled by 1.0012: the held-cell screen
 (``refine_cell=False``) refuted the true class at the scaled one; the default,
-which Le Bail-refines the cell in a cell-free prefit before screening, does not.
+which refines the cell in a cell-free prefit before screening, does not (a Le
+Bail prefit then, a Pawley one since WP-2062).
 Since WP-2076 the held screen returns the true class there too: the refutation
 came from the Le Bail fits the screen compared, which were not χ² minima.
 """

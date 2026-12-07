@@ -124,6 +124,9 @@ const REGISTERS: Array<[string, RegExp]> = [
   // the icon button, a kind in `gui/STYLE.md` § Components (WP-2246); the
   // rebuild draws it in `next/next.css`
   [".ib", /\.ib(?![\w-])/],
+  // the menu button, a kind since the maintainer's ruling of 2026-12-01
+  // (WP-2246); the rebuild draws it in `next/next.css`
+  [".mbtn", /\.mbtn(?![\w-])/],
 ];
 
 // `font` is the shorthand and sets a size; the long-hand paddings and corner
@@ -162,27 +165,19 @@ describe("the control registers are declared once, in app.css", () => {
   });
 
   it("every font-size in a panel names a step of the type scale", () => {
+    // Three steps in app.css: --text (prose), --text-sm (a control and its
+    // row), --text-xs (a chip and a section heading); and the rebuild's band
+    // name, --text-band in next.css (the prototype's 17 px).  Any other
+    // `var(--text…)` is a new step, a decision taken where the scale is set.
+    const STEPS = ["var(--text)", "var(--text-sm)", "var(--text-xs)", "var(--text-band)"];
     const found: string[] = [];
     for (const rel of styledFiles()) {
       for (const m of styleBlock(read(rel)).matchAll(/font-size\s*:\s*([^;}]+)/g)) {
         const value = m[1].trim();
-        if (!value.startsWith("var(--text")) found.push(`${rel}: font-size: ${value}`);
+        if (!STEPS.includes(value)) found.push(`${rel}: font-size: ${value}`);
       }
     }
-    // Three steps: --text (prose), --text-sm (a control and its row),
-    // --text-xs (a chip and a section heading).  A fourth is a decision, and
-    // it is taken in app.css or not at all.
-    //
-    // Two sizes in the rebuild are no step, and each is a visual question
-    // for the maintainer (WP-2246), so they are listed rather than moved:
-    // the space group after a phase's name in Parameters, 6 % over the
-    // words, and a unit beside its number, at 0.87 of it.  Ruling either
-    // removes its line here.
-    const OFF_SCALE = [
-      "next/Params.svelte: font-size: calc(var(--text) * 1.06)",
-      "next/Params.svelte: font-size: 0.87em",
-    ];
-    expect(found).toEqual(OFF_SCALE);
+    expect(found).toEqual([]);
   });
 });
 
@@ -285,7 +280,8 @@ describe("one filled primary per view", () => {
       // a step's or a form's own primary, each in a branch of its own:
       // Ask's send, Candidates' Judge ›, Index, Apply and Adopt as a Pawley
       // start, Indexing's Pick peaks twice, Instrument's Apply, Plan's
-      // Done, Series' Run series twice and See results, SpaceGroup's
+      // Done, Series' Run series three times, See results and First fit's
+      // Fit <pattern> (WP-2243 task 9), SpaceGroup's
       // Change and Structure's Save.  Whether each may stand beside the
       // action bar's filled Refine is the maintainer's look, not this
       // test's; the table holds the count so a new one is seen.
@@ -295,7 +291,7 @@ describe("one filled primary per view", () => {
       "next/Indexing.svelte": 2,
       "next/Instrument.svelte": 1,
       "next/Plan.svelte": 1,
-      "next/Series.svelte": 3,
+      "next/Series.svelte": 5,
       "next/SpaceGroup.svelte": 1,
       "next/Start.svelte": 1,
       "next/Structure.svelte": 1,

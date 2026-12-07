@@ -254,6 +254,20 @@ the cheaper of the two at the time; the skill row is required either way.
 
 ### Inherited
 
+- **2026-12-01, from the issue triage (#1850, a bug; in PR #1854): a plan that frees a
+  magnetic width runs no closing stage.** Since WP-2222 (#1708, ✅ 2026-11-19) no default
+  plan runs the closing stage, `RefinementPlan.magnetic_width()` included, so a magnetic
+  width is drawn on windows sized at `MAGNETIC_SIZING_FLOOR` (0.1°), whose `_audit` row
+  rests on the closing stage. Mike ruled on #1708 (2026-11-19, before it merged): a plan
+  whose stages free `magnetic_lor_size` or `magnetic_lor_strain` keeps the closing stage at
+  `CLOSING_WINDOW_TOL` by default, and an explicit `closing_window_tol=None` still turns it
+  off. The reporter's synthetic MnF₂ fits move the moment by 0.10 esd (the preset) and 0.22
+  esd (one stage) without it, and land on the same answer to every printed digit with it.
+  Checked against the tree at `adc4fcd79`: `RefinementPlan.closing_window_tol` defaults to
+  `None` and nothing fills it from the stages; the MnF₂ numbers are the reporter's. PR #1854
+  (mustachefeeling, open) builds the ruling and closes #1850 on merge. The
+  `STAGE_FREES_MAGNETIC_WIDTH_WITH_MOMENT` text the issue questions is #1075's, not this fix's.
+
 - **2026-11-28, from the issue triage (#1831, a bug): `MAGNETIC_WIDTH_UNMODELLED`
   counts extinct child reflections as magnetic lines.** `report/magnetic.py`
   `_classified_reflections` puts a row in `mag_rows` when f_mag / (f_nuc + f_mag)

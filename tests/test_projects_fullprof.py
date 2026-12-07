@@ -2067,7 +2067,12 @@ def test_write_fullprof_pcr_round_trips_a_multi_phase_structure(tmp_path):
         assert (get_spacegroup(built.space_group).xhm()
                == get_spacegroup(orig.space_group).xhm())
         for key in ("a", "b", "c", "alpha", "beta", "gamma"):
-            _assert_parameter_equal(getattr(orig.cell, key), getattr(built.cell, key))
+            want = getattr(orig.cell, key)
+            if orig.name == "Al" and key in ("b", "c"):
+                # a cubic b and c follow a (#1853): written with a's
+                # codeword, which the reader reads as refined
+                want = want.model_copy(update={"vary": True})
+            _assert_parameter_equal(want, getattr(built.cell, key))
         _assert_parameter_equal(orig.scale, built.scale)
         assert len(built.atoms) == len(orig.atoms)
         for oa, ba in zip(orig.atoms, built.atoms):
@@ -3112,3 +3117,85 @@ def test_the_default_file_is_unchanged_by_the_option():
     plain = from_structure(_cubic("Mn"), instrument=inst)
     assert from_structure(_cubic("Mn"), instrument=inst,
                           write_zero_shift=True) == plain      # zero_shift = 0
+
+
+# ------------------------------------- #1853: stored flags through the table
+#
+# The `.pcr` writer asks the TOPAS writer's question (#1853): a codeword read
+# flag by flag frees a tetragonal `a` with `b` held, and FullProf imposes no
+# cell tie from the space group. The codewords now come from the same rows
+# (`topas_refined.stored_rows`), and the reader's own tie checks read them.
+
+def _codeword_lines(text: str) -> dict[str, str]:
+    """Each site's codeword line, keyed by label, and the cell's, keyed 'cell'."""
+    lines = text.splitlines()
+    out = {}
+    for i, line in enumerate(lines):
+        label = line.split()[0] if line.split() else ""
+        if label in ("Sr1", "O1", "O2"):
+            out[label] = lines[i + 1]
+        if line == "5.55 5.55 3.93 90.0 90.0 90.0":
+            out["cell"] = lines[i + 1]
+    return out
+
+
+def _read_text(tmp_path, text):
+    path = tmp_path / "t.pcr"
+    path.write_text(text, encoding="utf-8")
+    return read_fullprof_pcr(path)
+
+
+def test_pcr_stored_flags_keep_the_tetragonal_ties(tmp_path):
+    """#1853 row 1: `b` shares `a`'s parameter number, so FullProf refines a
+    tetragonal cell; before, `b`'s codeword was 0 beside a free `a`."""
+    from tests.test_topas_refined import _tetragonal
+
+    text = from_structure(_tetragonal("cell.a", "cell.c"))
+    assert _codeword_lines(text)["cell"] == "11.0 11.0 21.0 0.0 0.0 0.0"
+    model = _read_text(tmp_path, text)
+    carried, dropped = cell_parameter_ties(model.phases[0])
+    assert len(carried) == 1 and dropped == []
+    cell = to_structure(model).phases[0].cell
+    assert (cell.a.vary, cell.b.vary, cell.c.vary) == (True, True, True)
+
+
+def test_pcr_stored_flags_hold_a_symmetry_fixed_angle():
+    """#1853 row 2: every cell flag set gave each 90° angle its own codeword."""
+    from tests.test_topas_refined import _tetragonal
+
+    text = from_structure(_tetragonal(*(f"cell.{n}" for n in (
+        "a", "b", "c", "alpha", "beta", "gamma"))))
+    assert _codeword_lines(text)["cell"] == "11.0 11.0 21.0 0.0 0.0 0.0"
+
+
+def test_pcr_stored_flags_refuse_a_fixed_site_asked_to_vary():
+    """#1853 row 3: `x` flagged on the 2a site was written free; the table
+    refuses it, and so does the file."""
+    from tests.test_topas_refined import _tetragonal
+
+    with pytest.raises(ValueError, match="fully fixed special position"):
+        from_structure(_tetragonal("atoms.0.x"))
+
+
+def test_pcr_stored_flags_tie_a_special_position(tmp_path):
+    """O1 on 4h (x, x+1/2, 1/2) refines x and y as one parameter, so both carry
+    its number; O2's y and z, on a general position, stay held beside its x."""
+    from tests.test_topas_refined import _tetragonal
+
+    text = from_structure(_tetragonal("atoms.1.x", "atoms.2.x"))
+    lines = _codeword_lines(text)
+    assert lines["Sr1"] == "0.0 0.0 0.0 0.0 0.0"
+    assert lines["O1"] == "11.0 11.0 0.0 0.0 0.0"
+    assert lines["O2"] == "21.0 0.0 0.0 0.0 0.0"
+    carried, dropped = nuclear_parameter_ties(_read_text(tmp_path, text).phases[0])
+    assert len(carried) == 1 and dropped == []
+
+
+def test_pcr_stored_flags_hold_a_shared_dof_no_flagged_row_follows():
+    """An (x, x, z) site with only z flagged: x and y share a DOF no flagged
+    row follows, so their codewords stay 0 beside z's."""
+    from tests.test_topas_refined import _xxz_site
+
+    text = from_structure(_xxz_site()).splitlines()
+    i = next(k for k, line in enumerate(text) if line.startswith("O1 O "))
+    assert text[i + 1] == "0.0 0.0 11.0 0.0 0.0"
