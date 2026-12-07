@@ -1,6 +1,6 @@
 # WP-2008 — The skill slimmed to the API, the feedback surface and sourced traps
 
-Milestone: generality · Status: 🔄 2026-11-19 — one ruled slice landed (#1630, the held-SNIP recipe withdrawn); every task still open
+Milestone: generality · Status: 🔄 2026-12-07 — one ruled slice landed (#1630, the held-SNIP recipe withdrawn; #1657 and #1925 carried it into the code's prose); every task still open
 Track: The prose
 Depends on: 2001, 2002, 2003, 2004 (2005, 2006, 2007 soft: those three move few skill rows)
 Priority: P3 2026-10-18 — down a rung from P2: nothing here can start until the audits have ruled; lifts when 2002–2004 close
@@ -244,6 +244,20 @@ star, puts it back, because the skill's role is now narrower than interpreting v
 - `docs/milestones/generality.md`; WP-1330, 1338, 1905, 1985; `tests/skill_caps.py`.
 
 ## Handover log
+
+- **2026-12-07** — Two outside PRs carried the held-SNIP ruling of 2026-11-16 from the skill
+  into the code's own prose, and this entry records both. The package now says in its
+  docstrings, its manual and the `BACKGROUND_ABSORPTION` suggestion that a measured blank is
+  what is held and that an estimate is co-refined. Holding an estimated curve stays possible,
+  and it is not recommended. Written by a ghostshift runner in the close-only PR #2061.
+  - *Done.* PR #1657 (Michael's) merged on 2026-11-28 as `4971a227d`: SNIP stays available,
+    and the docstrings, the manual and the diagnostic's remedy name a measured blank. Its
+    follow-up PR #1925 merged on 2026-12-06: two comments (`rietx/__init__.py`,
+    `background/select.py`) say the same, and the test reads the suggestion off the
+    `Diagnostic` a fit builds. Neither changes behaviour. This PR brings the root
+    `CLAUDE.md` Weights bullet in line, at the same length: a background is never
+    subtracted, a measured blank is held and an estimate is co-refined.
+  - *Next.* Unchanged from the 2026-11-19 entry. The tasks wait on 2003 (🔄) and 2004 (⬜).
 
 - **2026-11-19 (repair)** — A repair by a ghostshift runner, in the close-only PR #1719.
   The session-start scan flagged this WP because commit `3f5d58d23` (2026-11-17 02:07Z)
