@@ -1,6 +1,6 @@
 # WP-1997 — the direct-space solver on main: site classes, kernels, chemistry, engine and entry point
 
-Milestone: structure-solution · Status: 🔄 2026-11-05 — the site classes (PR #1013), the solve kernels' crate source (PR #1015) and the chemistry terms (PR #1016) landed from outside; `rietx-kernels` 1.4.0 is published and the floor raised (PR #1419); the engine and the entry point remain
+Milestone: structure-solution · Status: 🔄 2026-12-07 — the site classes (PR #1013), the solve kernels' crate source (PR #1015), the chemistry terms (PR #1016), the engine (PR #1153) and the entry point's machinery (PR #1262) landed from outside; `rietx-kernels` 1.4.0 is published and the floor raised (PR #1419); the grade, the defaults, racing and the engine's attribution rows remain
 Depends on: 1902 (shipped, the cost); 1901 soft (the map, needed only by completion); 1940 (shipped, the kernel crate)
 Priority: P2 2026-10-17 — a feature the open milestone was opened for, and three outside PRs (#1013, #1015, #1016) wait on this number
 
@@ -222,6 +222,32 @@ cancelled run returns what it has.
   against the paper's text before they become constants.
 
 ## Handover log
+
+- **2026-12-07** — PR #1262, S2b, merged at 23:59Z on 2026-12-06 as `1f57c0a7a`, after
+  six review rounds and a merge gate. A caller can now run the direct-space solver end to
+  end through one function, watch its progress on the event stream, stop it, and resume
+  it from a checkpoint. The answer carries the engine's evidence and no grade, and nothing
+  is exported from `rietx`. The PR closed issue #998 (progress, checkpoint and resume) and
+  is part of #562. This entry was written by a ghostshift runner in the close-only PR #2061.
+  - *Done.* `solve.workflow.solve_structure` (the task's `solve_seed`) and its answer type,
+    which has no `structure` field; the `solve_*` events, at event schema version 4;
+    the checkpoint format `rietx-solve-checkpoint/1` with resume; and
+    `capabilities().solve_engines`. It is machinery only: `audit_delta` reported no row
+    changed, and no search setting has a default.
+  - *Not ticked.* The Entry point task stays open. The grade (`confidence`, the caveats,
+    `best_or_none`), the presets, every search default and the versioned thresholds
+    contract left the branch before it opened. They return as one heuristic PR, each with
+    its audit row and measurement, listed in #1262's body under "Machinery only". The
+    Engine task also stays open: `ATTRIBUTION.md` has none of its six rows.
+  - *Open, not blocking.* Michael's three round-2 follow-ups stay his, in their own PRs: a
+    stop that writes the in-flight seed's checkpoint, a solve branch in `rietx events`'
+    summary, and a `tests/shard_times.json` row for `tests/test_solve_entry.py`. Two
+    review notes are optional: `_group_phase` compares space-group symbols as strings, and
+    a candidate's `space_group` carries the caller's spelling rather than the phase's.
+  - *Next.* The Racing task, the first of the solver PR after the entry point, by its own
+    text; `solve_structure` stays unexported until it lands. Then the heuristic PR that
+    brings back the grade and the defaults. WP-1901's two deferred edits to
+    `rietx.solve` were waiting on this merge and are now free.
 
 - **2026-11-05** — PR #1419 raises the `rietx-kernels` pin and `KERNEL_FLOOR` to 1.4, now that 1.4.0 is on PyPI, moves `SOLVE_NAMES` into `KERNEL_NAMES` and adds the release note. That clears those clauses of the Engine task, and the rest of that task stays open.
 
