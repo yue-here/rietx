@@ -384,9 +384,14 @@
       }
     }
     reading = "";
+    // put() clears the line, so the file the loop stopped at is said again
+    const stopped = failure;
     if (added.length) {
       patterns = [...patterns, ...added];
-      if (await put()) say("comment", `# added ${added.length} pattern${added.length === 1 ? "" : "s"} to the series`);
+      if (await put()) {
+        say("comment", `# added ${added.length} pattern${added.length === 1 ? "" : "s"} to the series`);
+        if (stopped) failure = stopped;
+      }
     }
   }
 

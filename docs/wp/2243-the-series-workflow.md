@@ -160,6 +160,13 @@ pattern number back; no threshold. A filled value carries no mark of where it ca
   one at a time; a walk cannot start mid-series (call 18); Trends cannot plot one refined
   value against another (call 21); the coordinate is not read from file headers (call 14).
   WP-1952's open PR #1659 decides the XYDATA TEMP line.
+- **2026-12-07, from WP-2006 (PR #2066): a series member of several scans is refused.**
+  The readers now refuse a multi-scan file read with no `scan=` (Yue, 2026-11-21). The
+  series list has no scan control, so adding such a file says it holds N scans and stops
+  (`Series.svelte` `addFiles`; `gui/series.py` `members_from` names
+  `patterns.N.reader_options`). Before, the member silently read scan 0. An in-situ reel
+  stored as one file of N scans cannot yet become a series of its scans. A per-member scan
+  picker, or one file expanding to N members, is this WP's to design.
 
 ## Rulings
 

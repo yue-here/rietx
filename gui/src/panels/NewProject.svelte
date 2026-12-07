@@ -156,6 +156,11 @@
       error = "";
     } catch (err) {
       error = (err as Error).message;
+      // a scan that did not read is not the scan read: the picker goes back
+      // to the one the pattern holds, or to none chosen
+      if (name === "scan") {
+        wiz.readerOptions = { ...(wiz.pattern?.reader_options ?? {}) };
+      }
     }
   }
 

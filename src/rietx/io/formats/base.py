@@ -330,8 +330,11 @@ class ScanNotChosen(ValueError):
 def _scan_line(s: ScanInfo) -> str:
     lo, hi = s.two_theta_range
     step = f", step {(hi - lo) / (s.n_points - 1):.4g}°" if s.n_points > 1 else ""
-    return (f"  scan={s.index}: {lo:.4g}–{hi:.4g}°{step}, {s.n_points} points, "
-            f"{s.label}")
+    # the temperature is what tells the scans of an in-situ reel apart, whose
+    # ranges, steps and labels are otherwise identical (ScanInfo.temperature_k)
+    temp = "" if s.temperature_k is None else f", {s.temperature_k:g} K"
+    return (f"  scan={s.index}: {lo:.4g}–{hi:.4g}°{step}, {s.n_points} points"
+            f"{temp}, {s.label}")
 
 
 def require_scan(n_scans: int, requested: int | None, *, path: str | Path,
