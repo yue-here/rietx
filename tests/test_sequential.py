@@ -33,6 +33,7 @@ from rietx.schemas.structure import Atom
 from rietx.sequential import (
     SequentialRefinement,
     _better,
+    _carry_findings,
     _carry_into,
     _collapse,
     _direction_gaps,
@@ -285,6 +286,27 @@ def test_carry_globs_move_only_matching_paths():
     assert cell.a.value == pytest.approx(A0 * 1.02)
     assert cell.b.value == pytest.approx(cell.a.value)
     assert cell.c.value == pytest.approx(cell.a.value)
+
+
+def test_a_carry_pattern_matching_nothing_warns_before_the_first_fit():
+    """Rule 4 (WP-2303): a misspelt ``carry`` glob carried nothing, and the
+    parameter it meant restarted from the initial models on every pattern,
+    without a word.  Named variables are the hook's, so they are not judged;
+    a literal is, since ``carry`` never raised on an unknown one."""
+    structure, instrument = _start_models()
+    assert _carry_findings(structure, instrument,
+                           ["phases.*.cell.*", "phases.*.cel.*",
+                            "instrument.zero_shif", "vars.*"]) == [
+        f"carry moved nothing for {glob!r}, which matches no parameter of this "
+        "model. Refinement.parameters() lists every path."
+        for glob in ("phases.*.cel.*", "instrument.zero_shif")]
+    series = rx.SequentialRefinement(structure, instrument, carry=["phases.*.cel.*"])
+    with pytest.warns(UserWarning, match=r"^refine_sequential: carry moved "
+                                         r"nothing for 'phases\.\*\.cel\.\*'"):
+        # warned before any fit: the refusal one line later stops this one
+        with pytest.raises(ValueError, match="reseed_factor"):
+            series.fit([_simulate(A0, seed=11)], reseed_factor=True)
+    assert _carry_findings(structure, instrument, ["*"]) == []
 
 
 def test_carrying_every_entry_equals_carrying_the_refined_ones(thermal_patterns,

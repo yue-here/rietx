@@ -186,6 +186,7 @@ from .refine import (
     Refinement,
     _check_declaration,
     _declared_wavelengths,
+    _empty_match_findings,
     _extract_reflections,
     _judge_magnetic_groups,
     _refined_state,
@@ -861,6 +862,25 @@ def _reanchor_carried(ref: Refinement, displaced: Sequence[str],
         ref._write_back(table)
 
 
+def _carry_findings(structure: Structure, instrument: Instrument,
+                    carry: Sequence[str]) -> list[str]:
+    """What ``fit`` warns for each ``carry`` pattern matching no parameter (WP-2303).
+
+    Rule 4's empty match, as the glob verbs judge it: a misspelt ``carry``
+    glob carries nothing, and every parameter it meant restarts from the
+    initial models on every pattern.  Judged against the series numbering
+    the ``constrain`` hook runs in, and literals too, since ``carry`` never
+    raised on an unknown one.  A named variable (``vars.``) is left out: a
+    series declares one in its hook, after this check, as
+    :func:`~rietx.refine._check_declaration` leaves it.
+    """
+    known = {e.path for e in ParameterTable(merge_site_twins(structure),
+                                            instrument).entries}
+    return _empty_match_findings(
+        "carry moved", [g for g in carry if not is_variable_path(g)], known,
+        literals=True)
+
+
 def _carry_variables(ref: Refinement, previous: dict[str, float],
                      carry: Sequence[str]) -> None:
     """Warm this pattern's named variables from the last accepted one.
@@ -1130,7 +1150,8 @@ class SequentialRefinement:
     ``carry`` is a list of dot-path globs (fnmatch, the ``set_vary``
     convention) naming which parameters cross the pattern boundary; the default
     ``["*"]`` carries everything, and anything excluded restarts from the
-    *initial* models on every pattern.
+    *initial* models on every pattern.  A pattern matching no parameter warns
+    before the first fit (WP-2303).
 
     ``carry_hkl_intensities`` decides the same thing for the state a glob
     cannot name: a Le Bail or Pawley pattern's per-hkl intensities, which live
@@ -1484,6 +1505,8 @@ class SequentialRefinement:
         _check_verify_steps(verify_steps)
         if declare is not None:
             constrain = self._declared(declare, constrain)
+        for message in _carry_findings(self.structure, self.instrument, self.carry):
+            warnings.warn(f"refine_sequential: {message}", UserWarning, stacklevel=2)
         _check_factor("reseed_factor", reseed_factor,
                       "the caller's Rwp fence, a multiple of the accepted median",
                       "fence")

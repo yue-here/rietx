@@ -5058,7 +5058,8 @@ class Refinement:
 
         Every held-but-refinable parameter (the :meth:`parameters` surface:
         locked, tied and mode-fixed rows never enumerate) matching
-        ``include``/``exclude`` is scored by its exact Gauss-Newton
+        ``include``/``exclude`` (a pattern or literal matching no parameter
+        warns, WP-2303) is scored by its exact Gauss-Newton
         one-parameter gain at the current state — one combined probe table
         (free ∪ candidates), one Jacobian build, no solve — then gated for
         absorption by the free set and grouped by pairwise collinearity, so a
@@ -5111,6 +5112,14 @@ class Refinement:
         limits = two_theta_limits or self._two_theta_limits
         includes = [include] if isinstance(include, str) else list(include)
         excludes = list(exclude)
+        rows = self.parameters(mode=mode)
+        # Rule 4's empty match (WP-2303): a misspelt include scores nothing
+        # and a misspelt exclude lets its candidates through, both silently
+        known = {row.path for row in rows}
+        _warn_each(_empty_match_findings("suggest(include=) scored", includes,
+                                         known, literals=True)
+                   + _empty_match_findings("suggest(exclude=) excluded", excludes,
+                                           known, literals=True))
 
         table = self._working_table()
         # the free block must be the set a stage in `mode` would actually
@@ -5125,7 +5134,7 @@ class Refinement:
         import fnmatch
 
         cand_paths = [
-            row.path for row in self.parameters(mode=mode)
+            row.path for row in rows
             if row.refinable and not row.vary
             and any(fnmatch.fnmatchcase(row.path, g) for g in includes)
             and not any(fnmatch.fnmatchcase(row.path, g) for g in excludes)]
@@ -10026,7 +10035,8 @@ def _retired_words(current: str) -> str:
 
 
 def _empty_match_findings(verb: str, globs, known, *,
-                           lists: str = "Refinement.parameters()") -> list[str]:
+                           lists: str = "Refinement.parameters()",
+                           literals: bool = False) -> list[str]:
     """What a glob verb warns for each pattern matching no path in ``known``.
 
     Rule 4's empty match (WP-2303): a pattern the caller passed that names no
@@ -10048,10 +10058,14 @@ def _empty_match_findings(verb: str, globs, known, *,
     ``phases[0]`` as a set of characters, and no name has brackets.  Where
     writing each ``[N]`` as ``.N`` gives a pattern that matches, that pattern
     is named in place of the list.
+
+    ``literals=True`` judges a literal path as well, for a surface that never
+    raised on an unknown one: ``suggest``'s ``include``/``exclude`` and a
+    series' ``carry``, where a misspelt literal was as silent as a glob.
     """
     out = []
     for glob in dict.fromkeys(globs):
-        if is_literal_path(glob) or any(fnmatch.fnmatchcase(p, glob)
+        if (is_literal_path(glob) and not literals) or any(fnmatch.fnmatchcase(p, glob)
                                         for p in known):
             continue
         current = retired_spelling(glob)

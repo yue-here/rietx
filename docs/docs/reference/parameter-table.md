@@ -397,6 +397,7 @@ For extinction on a phase that declares none, it names `phase.extinction = 0.0`.
 `set_vary` checks every literal in the call before it changes anything, so a list with one wrong name leaves the model and the history as they were.
 A pattern that matches no parameter returns `[]` and warns with a `UserWarning` naming the pattern.
 `Refinement.hold`, `Refinement.unhold` and `Refinement.untie` warn the same way.
+The `include` and `exclude` patterns of `Refinement.suggest` warn the same way, and so does a literal path there, since `suggest` does not raise on one.
 `Refinement.tie_equal` warns for such a pattern when its other patterns tie a group, and raises when no pattern matches anything.
 A pattern that matched rows and changed none of them stays silent, so a repeated `hold` says nothing.
 The exceptions are `set_vary`'s, in the next paragraph.

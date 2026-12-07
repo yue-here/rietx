@@ -390,6 +390,28 @@ def test_injected_zero_shift_ranks_top_as_its_honest_tie(truth):
     assert top.gain > 100 * res.noise_floor  # ~4 orders above a converged state
 
 
+def test_a_pattern_matching_nothing_warns_naming_it(truth):
+    """Rule 4 (WP-2303): a misspelt ``include`` scored nothing and a misspelt
+    ``exclude`` let its candidates through, each without a word.  A literal
+    is judged too, since ``suggest`` never raised on an unknown one."""
+    import warnings
+
+    r, data = _refinement(truth)
+    with pytest.warns(UserWarning) as caught:
+        r.suggest(data, include=["instrument.zero_shif", "instrument.*"],
+                  exclude=["instrument.geometry.axal_*"])
+    pointer = "which matches no parameter of this model. " \
+              "Refinement.parameters() lists every path."
+    assert [str(w.message) for w in caught] == [
+        f"suggest(include=) scored nothing for 'instrument.zero_shif', {pointer}",
+        f"suggest(exclude=) excluded nothing for 'instrument.geometry.axal_*', "
+        f"{pointer}"]
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")      # a pattern that matched says nothing
+        r.suggest(data, include="instrument.zero_shift",
+                  exclude=["phases.*.scale"])
+
+
 def test_a_cold_pawley_probe_partitions_before_it_scores(truth):
     """WP-2062: a Pawley *fit* starts its intensities flat and solves them,
     but ``suggest`` solves nothing.  Before any Pawley fit its probe has no
