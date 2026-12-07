@@ -9,13 +9,15 @@ is not.  At fit close the fitted structure is decomposed as
 record's frozen reference metric, and where that reading differs from the
 parameters the block totals report it, with one ``info``.
 
-Three checks, each able to fail:
+Four checks, each able to fail:
 
 * an exact construction: a statement whose amplitudes carry a lattice
   translation of two atoms reports the untranslated statement's totals to
   round-off, names both translations, and the suggestion's ``set_values``
   puts back a parameter vector with the same pattern;
 * an ordinary landing reports its parameters bit for bit and no ``info``;
+* the Γ1 strain (``reference_strain`` and its esd) is the same on a translated
+  statement as on the plain one, with the parent edge stated off the reference;
 * the reproducer the critical review measured (LaMnO₃ Cu Kα, 300 counts at
   the top, noise seed 4, the staged plan from block-sign starts): two starts
   land lattice-shifted, and their totals reproduce the unshifted landings'
@@ -154,6 +156,39 @@ def test_a_freed_lattice_shifted_fit_carries_the_unshifted_esd_and_t2(shifted_st
         assert t.t2 == pytest.approx(w.t2, rel=1e-4)
 
 
+def test_the_lattice_shift_map_leaves_the_parent_strain_alone(shifted_statement):
+    """A' = M·A + b moves amplitudes, never the Γ1 strain, which is read off the parent cell.
+
+    The parent edges are stated a further 1 % off the statement's, so the
+    strain is 0.0193 (the statement's own 0.0093, compounded) and a leak of
+    the map into it would show.  The translated and the
+    plain statement report the same strain on every block, and it is
+    ``distortion.reference_strain`` of the stated phase.
+    """
+    phase, truth, shifted, data, _ = shifted_statement
+    cell = phase.parent_cell.cell
+    edges = {"phases.0.parent_cell.cell.a": 1.01 * cell.a.value}  # b and c are tied to it
+
+    def fit(amps):
+        ref = rx.Refinement(Structure(phases=[with_amplitudes(phase, amps)]), neutron(),
+                            history=False)
+        ref.set_values(edges)  # the verb that re-derives the child's cell
+        return ref, ref.fit(data, plan=SCALE_ONLY)
+
+    base = D.reference_strain(phase)
+    ref, plain = fit(truth)
+    want = D.reference_strain(ref.structure.phases[0])
+    assert want == pytest.approx(tuple((1.0 + e) * 1.01 - 1.0 for e in base), abs=1e-12)
+    assert min(want) > 0.019  # positive arm: a strain to leak
+    _, moved = fit(shifted)
+    assert _shifted(moved.diagnostics) and not _shifted(plain.diagnostics)
+    assert moved.distortion_totals
+    for t, w in zip(moved.distortion_totals, plain.distortion_totals, strict=True):
+        assert t.reference_strain == pytest.approx(want, abs=1e-12)
+        assert t.reference_strain == w.reference_strain
+        assert t.reference_strain_esd == w.reference_strain_esd
+
+
 # --------------------------------------------------------------------------
 # the reproducer (critical review of 2026-12-03: 2 of 8 block-sign starts)
 # --------------------------------------------------------------------------
@@ -170,6 +205,7 @@ def _cu_pattern(peak: float, noise_seed: int):
     parent, truth = lamno3_parent(), lamno3_child()
     st_truth = D.displacive_statement(parent, truth, LAMNO3_T, reference="average")
     inst = rx.Instrument.bragg_brentano(radiation="CuKa")
+    inst.source.dispersion = rx.Dispersion()   # declared: the default, on (pinned numbers)
     tt = np.arange(15.0, 90.0, 0.02)
     y = np.asarray(rx.Refinement(Structure(phases=[st_truth.phase]), inst, history=False)
                    .predict(tt))
@@ -191,7 +227,7 @@ def _class_start(seed_vec, signs):
     return v
 
 
-# Fast tier, though eight staged fits (~4 s locally): it is the acceptance row
+# Fast tier, though eight staged fits (~4-5 s locally, three runs): it is the acceptance row
 # the change answers to, on synthetic data.
 def test_the_two_lattice_shifted_starts_reproduce_their_unshifted_landings():
     phase, inst, data = _cu_pattern(300.0, 4)

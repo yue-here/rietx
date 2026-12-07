@@ -1055,14 +1055,6 @@ class DistortionTotal(Base):
     largest atomic displacement this block's amplitudes put on any atom of
     the child, in Å in the record's reference metric (ISODISPLACE's figure).
 
-    Every field is read off the fitted structure.  Where the amplitudes carry
-    an atom a lattice translation, or onto another image of its element, from
-    the structure they describe (the same crystal, pattern and χ²), the block
-    is that structure's, decomposed as ``mode_amplitudes`` decomposes a child,
-    and its esd and T² go through the same linear map; one
-    ``DISTORTION_LATTICE_SHIFTED`` info names the translations.  The
-    parameters keep the values the fit left.
-
     ``reference_strain`` is the Γ1 strain ε_i = a_i/a_ref,i − 1 per parent
     axis between the refined parent cell (``Phase.parent_cell``) and the
     record's fixed ``reference_cell`` (``distortion.reference_strain``), the
@@ -1072,6 +1064,16 @@ class DistortionTotal(Base):
     parent cell stated off the crystal's rescales it (by 1/(1 + ε) for a
     cubic parent): the strain says by how much.  Both ``None`` for a phase
     with no ``parent_cell`` (a parent stated by an operator list).
+
+    The strain is read off the parent cell, so the lattice-shift reading below
+    never changes it.  Every other field is read off the fitted structure.
+    Where the amplitudes carry an atom a lattice translation, or onto another image of its element, from
+    the structure they describe (the same crystal, pattern and χ²), the block
+    is that structure's, decomposed as ``mode_amplitudes`` decomposes a child,
+    and its esd and T² go through the same linear map; one
+    ``DISTORTION_LATTICE_SHIFTED`` info names the translations.  The
+    parameters keep the values the fit left.
+
     No verdict, threshold or correlation field: the block's comparison is
     ``Refinement.distortion_block_tests``.
     """

@@ -193,6 +193,13 @@ def distortion_totals(table, theta, structure, values, *, stderr_internal=None,
     T² stays ``None``, since Cov⁻¹ of a block the data do not fully
     determine does not exist.
 
+    Each block carries its phase's Γ1 strain between the refined parent cell
+    and the record's reference, with esds (:func:`_reference_strain`): A_τ is
+    read in that fixed reference, never re-decomposed against the refined
+    cell, so the strain is what says how far the two have come apart.  The
+    strain is read off the phase's parent cell and is the same on every block,
+    so the lattice-shift map below leaves it alone.
+
     The blocks are read off the fitted *structure*, decomposed in the
     record's frozen reference metric
     (:func:`~rietx.crystallography.representation.distortion.fitted_reading`):
@@ -204,11 +211,6 @@ def distortion_totals(table, theta, structure, values, *, stderr_internal=None,
     ``DISTORTION_LATTICE_SHIFTED`` info is appended to ``diagnostics`` (when
     given) naming each such atom.  Elsewhere the parameters are read as
     they stand.
-
-    Each block carries its phase's Γ1 strain between the refined parent cell
-    and the record's reference, with esds (:func:`_reference_strain`): A_τ is
-    read in that fixed reference, never re-decomposed against the refined
-    cell, so the strain is what says how far the two have come apart.
     """
     out: list[DistortionTotal] = []
     any_modes = False
