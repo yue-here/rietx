@@ -725,9 +725,11 @@ the reporter's fork.
       with 1327.
 - [x] `Phase.distortion_modes` and `displacive_statement`; the child's
       coordinates derived through C; the Biso ties per parent site.
-- [ ] `DISTORTION_MODE_UNSUPPORTED` and `CHILD_GROUP_UNNAMED` as
+- [ ] ~~`DISTORTION_MODE_UNSUPPORTED` and~~ `CHILD_GROUP_UNNAMED` as
       `GuardFinding`s with `help.py` entries; their skill rows in
       `references/diagnostics.md` § 7 per #287's ruling.
+      (`DISTORTION_MODE_UNSUPPORTED` retired: C4b ships no unsupported-block
+      warning, Ruled by Mike, 2026-11-23.)
 - [x] The metric subspace: `MetricConstraints` as the fallback, esds
       propagated, the span test on all 39 children and the ten settings
       bit-identical.
@@ -745,7 +747,7 @@ et al. 2010 Table 13 within 0.03 Å, the bar `test_lamno3_reproduces_table_13`
 holds the shipped decomposition to, and Hotelling's T² is reported for the
 block (decided 2026-10-11, #286; the bar ruled by Yue 2026-10-31 on #1238,
 replacing "within its esds": the pattern is at 50 K and Table 13 at 300 K, so
-an esd bar measures the temperature difference, and M2+ sits 3.9 esd off at
+an esd bar measures the temperature difference, and M2+ sits 3.8 esd off at
 0.3334(69) Å against 0.36);
 every A = 0 control equals |det P|² × parent; the ten named settings and
 every shipped fixture are bit-identical.
@@ -792,6 +794,40 @@ every shipped fixture are bit-identical.
     rows; the collinearity equation in the Theory tab beside T², Λ and A_det; the shared
     `c1_seed2` fixture without an `xdist_group`; measured spreads for the two margins of
     about 2. The two audit rows cite "the bar Mike ruled" without a link to where.
+
+- **2026-12-04** — the amplitude reference (branch
+  `fix/distortion-parent-reference`). Three rulings, each Ruled by Mike on 2026-12-04:
+  1. *The stated parent cell is the default Å reference.* `mode_amplitudes`,
+     `displacive_statement`, `distortion_basis` and `reference_metric` default to
+     `reference="parent"`, the parent's cell carried through (P, p) and read through
+     `_tied_cell` (ties within `SYMMETRY_LENGTH_RTOL`, refused beyond). The reference is
+     fixed for the record's life (`reference_cell`). `"average"` stays the explicit choice
+     for a parent with no measured cell. `Phase.parent_cell` is unchanged: it is the
+     parent-symmetric part of the child's cell, refined, and it is not the reference. The
+     Γ1 strain between the two is reported per parent axis with its esd, computed from
+     `reference_cell` and `parent_cell.cell`; no stored field is added.
+     `_from_candidate` accepts `"parent"`.
+  2. *With a fixed reference, A_τ = ‖A‖ of the refined amplitudes.* Nothing is
+     re-decomposed at fit close, and the strain is printed beside A_τ
+     (`DistortionTotal.reference_strain`, `reference_strain_esd`).
+  3. *The derived child cell starts from the parent-symmetric part of the stated child's
+     cell*, which is the stated parent cell where the child is built at the parent's
+     metric. The amplitude reference is a separate fixed cell (ruling 1).
+  - *Conventions*: each numbered convention in `representation/distortion.py`'s
+    docstring now ends with the test that fails if it flips. Owed: a complex irrep
+    (convention 6) against a published table.
+  - *Measured*: under `"parent"` the 300 K LaMnO₃ and the SrZrO₃ structures of
+    Perez-Mato et al. (2010)'s supplementary tables reproduce all five printed A_τ at the
+    last digit; under `"average"` they miss by up to 0.0014 and 0.0130 Å. Table 13's
+    M2+ on the 50 K fixture is 0.3365 against 0.36 at the stated 3.9475 Å parent (gap
+    0.0235, bar 0.03). The temperature series ran (2026-12-04): a public Mn₂NiReO₆ WISH series
+    (90–150 K, 8 steps; Solana-Madruga et al. 2020, <https://doi.org/10.1039/d0cc04756b>; data
+    <https://doi.org/10.7488/ds/2926>, CC BY 4.0). Amplitudes under a fixed parent, stated at the
+    150 K scan's own cell, and under each step's own Γ-average differ by at most 0.014 esd. The
+    strain against that parent is at most 0.09 %, so the check had little power. The fit route
+    (`displacive_statement`) refused this Fm-3m parent (#2026); those amplitudes come from
+    `mode_amplitudes` with the fit's covariance.
+  - *Next*: C4b.
 
 - **2026-12-03** — C3b merged from outside as PR #1533 (merge commit `2545fdfd2`)
   after seven review rounds. A child can now be stated straight from one of

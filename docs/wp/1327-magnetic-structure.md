@@ -1,6 +1,6 @@
 # WP-1327 — a magnetic structure: state it, refine it, report what the powder cannot see
 
-Milestone: magnetic · Status: 🔄 2026-11-04 — every task but the Jacobian's has landed; the analytic angle branch exists on request (PR #1403), and turning it on in the solve path waits on issue #1404's design questions
+Milestone: magnetic · Status: 🔄 2026-11-24 — every task has landed or is in review: PR #1731 turns the exact angle columns on in the solve path, as issue #1404's ruling describes; closing the WP is the maintainer's once it merges
 Depends on: 1326 (the satellite reflection list)
 Priority: P2 2026-09-23 — the open milestone's core; the moment and its hold start without 1326's list
 
@@ -561,7 +561,7 @@ rule above applies to the form factors.
       operators and form factors beside `PhaseSites.f_anom`.
 - [x] The flat-direction hold: `moving_paths` and `StageResult.held` for a
       moment block at its floor, re-measured at the answer as 1301 does.
-- [ ] The Jacobian: FD first, then the analytic branch with its
+- [x] The Jacobian: FD first, then the analytic branch with its
       `_column_extras` reach declared, cross-backend rows, the traced twin.
       **FD and the cross-backend `magnetic` row landed. A magnetic phase's
       structural columns take the peak-chain FD column by declared
@@ -573,6 +573,12 @@ rule above applies to the form factors.
       `magnetic_angles_analytic` row; the traced twin declines both by name.
       Open: no solve asks for the angle branch yet, which waits on the escape
       from a symmetry-fixed maximum (issue #1404, a design question).
+      2026-11-24 (PR #1731): every solve builds the angle columns exactly,
+      and a column at most `MOMENT_DIRECTION_SUPPORT` of its sites' modulus
+      column takes the forward difference for that build
+      (`least_squares._moment_angle_on_floor`, issue #1404's ruling); the
+      `moment_angles` keyword is gone. The traced twins still decline a
+      magnetic model by name, so no traced form is owed.
 - [x] The report: moment magnitudes and esds in the parameter table, the
       unmeasured direction named, the approximation named, the hold named;
       QPA untouched, asserted.
@@ -638,6 +644,14 @@ rule above applies to the form factors.
   [1312](1312-neutron-followthrough.md) the joint-fit audit this term joins.
 
 ## Handover log
+
+- **2026-11-24** (Mike, PR #1731, issue #1404) — the exact moment-angle columns are on in every solve. An angle whose exact column is at most `MOMENT_DIRECTION_SUPPORT` (1e-6) of its sites' largest modulus column takes the forward difference for that build, so a start on a direction the symmetry fixes still moves off it. That is the ruling on #1404 (2026-11-06, posted 2026-11-20), and this entry ticks the Jacobian task.
+  *Done.* `least_squares._moment_angle_on_floor` holds the test, `_make_jacobian` asks it per angle column per build, and the `moment_angles` keyword is gone from `_make_jacobian` and `_jacobian_for`, and `_moment_reach_ok` loses its `angles` keyword. The evidence is the ruling's thirteen rows, in `tests/test_moment_angle_floor.py`, `test_moment_jacobian.py` and `test_magnetic_moment_frame.py`, with the numbers in the PR description.
+  *Measured* (darwin/arm64, `[dev]`, Python 3.12; and linux/x86-64 for rows 4-7). Two rows failed CI on 2026-11-20 because their bars sat under the spread between two independently converged fits (tests/CLAUDE.md § Budgets). Row 3, a minimum on the symmetric direction, now bars χ² at 5e-8 relative above the forward difference, one-sided, and |m| at 1.5e-3 esd: ten times the largest spread measured on CI (4.4e-9 on py3.11, 1.4e-4 esd on py3.14). With the azimuth held at 1.1e-2 rad in the rule arm, both bars fail on it (χ² 3.9e-7 above, |m| 4.9e-3 esd). Row 6, the six deep starts, keeps 1e-6 and stops before the solve plan's last stage, which frees the cell, zero, Biso and profile, its moment stage at the solver default tolerance: the six agree to 8.1e-11, and exact columns alone at the 0.2 rad tilt miss by 1.8e-5. The bars are a provisional overnight choice (2026-11-24), made on Mike's behalf after an internal review while his answer was pending; PR #1731 follows his ruling.
+  *Round 2 (2026-11-29, Yue's review of #1731).* On main `67c4c2668` (which holds #1881 and #1890) row 3's 103.0° start failed the 5e-8 / 1.5e-3 bars (rule arm χ² 9.2e-7 above, |m| 5.6e-3 esd off; both arms `converged` and zeroed, the rule arm's azimuth at −1.5e-2 rad = −0.27σ_φ, the forward difference's at −5e-7). #1890 changed when a fit stops, so the spread the bars were measured on is gone. Re-measured (darwin/arm64; Linux not measured): 103.0° 9.2e-7 and 5.6e-3 esd, 101.5° and 101.1° 1e-13 and 6e-8 esd. Bars reset to ten times that spread, rounded up: χ² 1e-5 relative one-sided, |m| 6e-2 esd (Michael's rule of 2026-11-25 applied to the new spread; settled by Claude under it, not a fresh ruling). The reading is both arms stopping at different points along a flat azimuth, not a push: at the solver's 1e-9 stop (`shift_over_esd_tol=None`) the rule arm sits 1e-4 rad from φ = 0 at 103.0° (χ² 2e-11 relative from the forward difference) and at φ = 0 at 101.5°, where the forward-difference arm is the one 2.4e-2 rad off. The cost: a forward-difference push of 1.1e-2 rad (χ² 3.5e-7 above, |m| 4.5e-3 esd off) or 2.0e-2 rad (2.1e-6, 1.5e-2) now passes the bars, as the stop's own wander is larger; a held azimuth still fails the zeroed assert. The acceptance row `test_the_4k_moment_does_not_depend_on_its_in_plane_seed` passes on this branch merged onto current main (main's own stop-precision bar from WP-2317, 2026-11-29).
+  *Round 3 (the 2026-12-03 replacements, recorded 2026-12-06).* Round 2's bars are withdrawn: the χ² 1e-5 relative and |m| 6e-2 esd of row 3, which that paragraph calls settled under Michael's 2026-11-25 rule, were not his call, and a planted 1.1e-2 rad push passed them, so the row could no longer fail. Both rows were replaced, tests only. Row 3 (`a37d66139`, Michael's ruling of 2026-12-03): at the solver's 1e-9 stop the rule arm's own azimuth must stay within 0.1 σ_φ of φ = 0 (σ_φ = 0.055 rad, from the row's profile interval). The bar is the stop's own 0.1-esd promise, so the row compares no second fit, and the forward-difference arm is printed, not asserted. Measured |φ_rule| ≤ 9.9e-5 rad from all three starts on darwin/arm64 (Python 3.12 and 3.14) and Linux x86-64 (Python 3.11 and 3.14); a 1.1e-2 rad push, held or through the profile, fails it from every start. Row 6 (`33bd6f073`, the fallback Michael's ruling of 2026-11-25 pre-authorised for a second miss with the rule arm at its usual value): CI failed the independent forward-difference arm's stop at 3.5e-6 against 1e-6 on Python 3.11, so the row now refits once from the rule arm's stop with every moment column by forward difference and fails only if that refit reaches a χ² more than 1e-6 lower (one-sided). All six starts: the refit goes lower by at most 4.5e-11; with exact columns alone the 0.2 rad tilt goes 2.59e-3 lower. The 5e-8 / 1.5e-3 bars of the first entry and the 1e-5 / 6e-2 bars of round 2 are no longer asserted anywhere. Open, read as the flat azimuth: at the default stop the rule arm from 103.0° ends 1.47e-2 rad (0.27 σ_φ) from φ = 0 at a χ² 3.3e-3 higher, seen in this one case on one platform.
+  *Gotchas.* χ² along the azimuth on the frame fixture is flat near φ = 0 (near quadratic below about 1e-2 rad, quartic from about 0.07 rad), so a fit's stop wanders along it, and either arm can be the one that wanders: on CI py3.11 it was the forward-difference arm, 1.5e-3 rad off. A bar between two such fits carries the measured spread, never a tighter one.
+  Next: the maintainer reviews #1731 and closes the WP after it merges. `MOMENT_DIRECTION_SUPPORT` gains a third reader, whose audit row belongs with #1636's tiering. #1730 (a cell + moment stage that stops "converged" without the closing stage) stays open. #1611 also names this WP; whichever merges second re-reads this log.
 
 - **2026-11-05** (post-merge record) — PR #1403 merged at `2adc98c70`. Its own entry is below and lacked the sha. Status stays 🔄, and the Jacobian task stays unticked until a solve uses the branch.
 
