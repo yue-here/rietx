@@ -48,3 +48,13 @@ file was written at twice the step and the ninth stops at 18° 2θ. The script i
   second walk's dashed line crosses the first between patterns 9 and 10. The two walks
   disagree there on which length is a and which is b, which is the 163 esd gap.
 - `gui-9-map-*.png`: the Map of the observed counts. The ninth row is blank past 18°.
+
+## Task 10: what each pattern refines
+
+Taken 2026-12-07 the same way as the first section, by `shots10.py` in the runner's scratch
+directory, on five patterns of the LaB6 ramp with their temperatures typed in.
+
+- `gui-10-refined-*.png`: the Patterns step under "Refined in each pattern". LaB6's scale and
+  cell and the background are ticked; the zero shift and the profile are not (round 12, call
+  28), so each pattern holds those two at the value the series starts from. A row lists
+  only groups the project's plan frees.

@@ -10,8 +10,10 @@
    *
    * Patterns. The files in series order: Add files… for many at once, Sort by
    * the axis, a typed coordinate per file and × to remove it (no drag to
-   * reorder, call 15). Then the walk: the axis name and Order, and the
-   * carried-over globs under More settings. The order is the series, so every
+   * reorder, call 15). Then the walk: the axis name and Order, a tick per
+   * group under "Refined in each pattern" (an unticked group is held on every
+   * pattern, `Declaration(held=...)`, task 10), and the carried-over globs
+   * under More settings. The order is the series, so every
    * edit sends the whole list in one `PUT /api/series` and the answer replaces
    * this panel's list (WP-1016).
    *
@@ -46,8 +48,8 @@
   import { onMount, untrack } from "svelte";
 
   import { api } from "../api";
-  import { asRequest, sortByX, type SeriesEntry, type SeriesPattern,
-           type SeriesSetup } from "../lib/series";
+  import { asRequest, groupNote, heldAfter, sortByX, type RefinedGroup, type SeriesEntry,
+           type SeriesPattern, type SeriesSetup } from "../lib/series";
   import { stageProgress, type EngineEvent, type RunState } from "../lib/stream";
   import type { Step } from "../lib/workflows";
   import type { Say } from "./console";
@@ -448,11 +450,20 @@
     void put({ carry: globs });
   }
 
+  /** A group's tick under "Refined in each pattern" (task 10): an unticked
+   *  group is held on every pattern, so the tick edits the held globs. */
+  function setRefined(g: RefinedGroup, refine: boolean) {
+    if (refine === !g.held) return;
+    void put({ held: heldAfter(settings?.held ?? [], g.glob, refine) });
+  }
+
   /** The call the Console shows for a run, in the package's words. */
   function callText(): string {
     const x = setup?.has_x ? `x=[…], x_label=${JSON.stringify(axis)}, ` : "";
+    const held = settings?.held ?? [];
+    const declare = held.length ? `declare=rx.Declaration(held=${JSON.stringify(held)}), ` : "";
     return `rx.refine_sequential(patterns, structure, instrument, ${x}`
-      + `carry=${JSON.stringify(settings?.carry ?? ["*"])}, `
+      + `carry=${JSON.stringify(settings?.carry ?? ["*"])}, ${declare}`
       + `direction=${JSON.stringify(settings?.direction ?? "forward")})`;
   }
 
@@ -705,6 +716,25 @@
           {/each}
         </span>
       </div>
+      {#if setup?.refined?.length}
+        <!-- what each later pattern refines, by group (task 10; round 12,
+             calls 27 to 29): an unticked group is held on every pattern -->
+        <h3 title="Each pattern refines what is ticked, as the plan frees it. An unticked group keeps the value the series starts from: the first fit's, or the model's.">Refined in each pattern</h3>
+        <table class="free">
+          <tbody>
+            {#each setup.refined as g (g.glob)}
+              <tr class:off={!editable} onclick={(ev) => {
+                if (editable && !(ev.target as HTMLElement).closest("input")) setRefined(g, g.held); }}>
+                <td class="ck"><input type="checkbox" checked={!g.held} disabled={!editable}
+                  aria-label="Refine {g.label} in each pattern"
+                  onchange={(ev) => setRefined(g, ev.currentTarget.checked)} /></td>
+                <td>{g.label}</td>
+                <td class="muted">{groupNote(g)}</td>
+              </tr>
+            {/each}
+          </tbody>
+        </table>
+      {/if}
       <details class="more" bind:open={moreOpen}>
         <summary>More settings</summary>
         <div class="field">
@@ -1030,6 +1060,29 @@
 
   input.carry {
     width: 20ch;
+  }
+
+  table.free {
+    border-collapse: collapse;
+  }
+
+  .free td {
+    height: 26px;
+    padding: 0 6px;
+    white-space: nowrap;
+  }
+
+  .free td.ck {
+    width: 30px;
+    padding: 0 0 0 2px;
+  }
+
+  .free tr {
+    cursor: pointer;
+  }
+
+  .free tr.off {
+    cursor: default;
   }
 
   table.rows {

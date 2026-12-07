@@ -48,8 +48,9 @@ until #1786 has merged. Today's Series tab stays as it is until the swap deletes
   map is good", 2026-11-08).
 - **Most series fits do not refine zero** (2026-11-08): the full McCusker plan does not suit
   the later patterns, so Patterns offers what each later pattern refines, by group, with zero
-  shift and profile held by default (round 12c calls 27 to 29). How a series names that set
-  waits on WP-2300 (series rule 1, accepted 2026-11-16).
+  shift and profile held by default (round 12c calls 27 to 29). A series names that set
+  with `rx.Declaration(held=...)` (WP-2300, closed 2026-12-05; series rule 1, accepted
+  2026-11-16).
 - **A series can start from one pattern fitted alone** (2026-11-08: "start a pattern in single
   refinement mode, then pass it as a warm start"). That is the First fit step.
 - **The scrubber's idea is sound and its UI is redesigned** (2026-11-21, on #1395): "The
@@ -154,12 +155,22 @@ pattern number back; no threshold. A filled value carries no mark of where it ca
 (round 1's option C, not picked). A blank-pattern check is not built: any
 "no signal" verdict needs a threshold nothing has measured (§ Open questions).
 
+Task 10 adds one default and no threshold. The Patterns step's "Refined in each pattern"
+leaves the zero shift and the profile unticked, and the run declares an unticked group
+`Declaration(held=...)` (WP-2300). The default is round 12's call 28, accepted by the
+maintainer with the round (2026-11-08, "most series fits don't refine zero"). It is not
+kind 1: a refiner whose instrument moved during the series would refine both. It is a
+visible preset rather than an automatic action, since the person sees both rows unticked
+before every run. The record names what it did: each pattern's `SeriesEntry.held_values`,
+and the Console's call. Which groups are listed is a lookup, tier 1: a group shows where
+the plan's stages free one of its refinable parameters (`series.refined_groups`).
+
 ### Inherited
 
-- From round 12's flagged list: the Map needs every member's curves, which the route serves
-  one at a time; a walk cannot start mid-series (call 18); Trends cannot plot one refined
-  value against another (call 21); the coordinate is not read from file headers (call 14).
-  WP-1952's open PR #1659 decides the XYDATA TEMP line.
+- From round 12's flagged list, still true: a walk cannot start mid-series (call 18); Trends
+  cannot plot one refined value against another (call 21). Pruned 2026-12-07: the Map's
+  curves have their route (task 7), the coordinate is read from file headers (task 11), and
+  WP-1952's PR #1659 merged 2026-12-02.
 
 ## Rulings
 
@@ -411,7 +422,17 @@ a long series, the switch's home) are ruled and settled (§ Rulings).
   ruled B on 2026-12-04 (§ Rulings).
 - [x] 9. The First fit step, with the verb that fits the walk's first pattern alone under the
   project's plan and starts the series from its result; Open in Refinement.
-- [ ] 10. Refined in each pattern, once WP-2300 names the declaration the series call takes.
+- [x] 10. Refined in each pattern, once WP-2300 names the declaration the series call takes.
+  Built 2026-12-07 on `rx.Declaration` (WP-2300, closed 12-05). The Patterns step lists one
+  tick per group, as the prototype draws it: each phase's scale and cell, the background,
+  the zero shift and the profile, with the group's members beside it ("3 terms",
+  "u v w x y"). A group is listed only where the plan frees one of its refinable
+  parameters (`series.refined_groups`), so a tick always changes what a run does. The
+  zero shift and the profile start unticked (call 28). The unticked groups travel as
+  `settings.held` on `PUT /api/series`, checked by `Declaration`'s own validator, and the
+  run passes them as `declare=Declaration(held=...)`. A parameter in no group (atoms,
+  displacement parameters, the specimen's broadening) is refined on each pattern as the
+  plan frees it, the series call's default. Pictures: `2243-screenshots/gui-10-refined-*`.
 - [ ] 11. Loading and cleaning: a check before the run that the members agree on wavelength,
   range and step; a pattern with no signal found before it is fitted; the project's 2θ range
   and excluded regions quoted for the whole series, with a link to where they are edited

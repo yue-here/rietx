@@ -11,6 +11,8 @@ import {
   markOf,
   esdText,
   gapLine,
+  groupNote,
+  heldAfter,
   rankTrajectories,
   rejectedBecause,
   rungNote,
@@ -473,5 +475,23 @@ describe("matching the rejection flags to a trajectory", () => {
       diagnostics: [error("A"), error("B"), error("A")] }])[0]))
       .toBe("the solver diverged and it carries the error-level codes A, B");
     expect(rejectedBecause(entries([{}])[0])).toBe("");
+  });
+});
+
+describe("the groups refined in each pattern (WP-2243 task 10)", () => {
+  const g = (glob: string, members: string[]) => ({ glob, label: "", members, held: false });
+
+  it("prints a background's term count, a group's members, or nothing for one", () => {
+    expect(groupNote(g("instrument.background.*", ["c0", "c1"]))).toBe("2 terms");
+    expect(groupNote(g("phases.0.cell.*", ["a", "c"]))).toBe("a c");
+    expect(groupNote(g("instrument.zero_shift", ["zero_shift"]))).toBe("");
+  });
+
+  it("drops a ticked group from the held globs and adds an unticked one once", () => {
+    const held = ["instrument.zero_shift", "instrument.profile.*"];
+    expect(heldAfter(held, "instrument.zero_shift", true)).toEqual(["instrument.profile.*"]);
+    expect(heldAfter(held, "phases.0.scale", false)).toEqual([...held, "phases.0.scale"]);
+    expect(heldAfter(held, "instrument.zero_shift", false)).toEqual(
+      ["instrument.profile.*", "instrument.zero_shift"]);
   });
 });

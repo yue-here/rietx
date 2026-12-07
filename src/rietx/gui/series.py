@@ -73,7 +73,23 @@ DEFAULTS: dict[str, Any] = {
     "refit": "single",
     "direction": "forward",
     "x_label": "index",
+    # what each pattern holds rather than refines (WP-2243 task 10): the zero
+    # shift and the profile, round 12's call 28 (ruled 2026-11-08, "most
+    # series fits don't refine zero"), passed as ``Declaration(held=...)``
+    "held": ["instrument.zero_shift", "instrument.profile.*"],
 }
+
+#: The groups the Patterns step ticks under "Refined in each pattern", in the
+#: order it lists them (round 12, call 27: a series frees or holds a whole
+#: cell or background, never one value of it).  ``{i}`` is a phase's place,
+#: and each glob is what an unticked group puts in ``Declaration.held``.
+REFINED_GROUPS: tuple[tuple[str, str], ...] = (
+    ("phases.{i}.scale", "{phase} scale"),
+    ("phases.{i}.cell.*", "{phase} cell"),
+    ("instrument.background.*", "Background"),
+    ("instrument.zero_shift", "Zero shift"),
+    ("instrument.profile.*", "Profile"),
+)
 
 
 class SeriesRefused(ValueError):
@@ -131,6 +147,8 @@ class SeriesSetup:
     refit: str = DEFAULTS["refit"]
     direction: str = DEFAULTS["direction"]
     x_label: str = DEFAULTS["x_label"]
+    #: the globs each pattern holds at the value the series starts from
+    held: list[str] = field(default_factory=lambda: list(DEFAULTS["held"]))
 
     @property
     def labels(self) -> list[str]:
@@ -240,12 +258,25 @@ def members_from(entries: Any, uploads: UploadStore,
     return out
 
 
-def check_settings(carry: Any, refit: Any, direction: Any) -> None:
+def check_settings(carry: Any, refit: Any, direction: Any,
+                   held: Any = ()) -> None:
     """Refuse a setting the chain would refuse, in the same words.
 
     ``REFIT_MODES``/``DIRECTIONS`` are :mod:`rietx.sequential`'s own tuples, so
-    a menu offering a value the validator rejects is not expressible.
+    a menu offering a value the validator rejects is not expressible.  The
+    held globs go through :class:`~rietx.schemas.declaration.Declaration`'s
+    own validator, so a scoped glob is refused here in the call's words.
     """
+    from ..schemas.declaration import Declaration
+
+    if not isinstance(held, (list, tuple)) or not all(
+            isinstance(g, str) and g for g in held):
+        raise SeriesRefused("'held' is a list of dot-path globs; [] holds "
+                            "nothing", "held")
+    try:
+        Declaration(held=list(held))
+    except ValueError as exc:
+        raise SeriesRefused(str(exc), "held") from None
     if not isinstance(carry, list) or not carry or not all(
             isinstance(g, str) and g for g in carry):
         raise SeriesRefused("'carry' is a non-empty list of dot-path globs; "
@@ -280,6 +311,38 @@ def read_members(setup: SeriesSetup,
     return out
 
 
+def refined_groups(rows: list, phase_names: list[str], frees: list[str],
+                   held: list[str]) -> list[dict]:
+    """The Patterns step's "Refined in each pattern" list (WP-2243 task 10).
+
+    One row per :data:`REFINED_GROUPS` entry, phases expanded, that the plan
+    frees: a group none of whose refinable parameters a stage's ``turn_on``
+    names (``frees``) is left out, since its tick could change nothing.
+    ``members`` are those parameters' last words (``a``, ``c``, ``u``), and
+    ``held`` says the group's glob is in the setup's held list, which is what
+    an unticked row means.  ``rows`` are :class:`~rietx.refine.ParameterRow`\\ s,
+    so a locked, tied or mode-fixed parameter (a Le Bail phase's scale) is no
+    member.
+    """
+    from fnmatch import fnmatchcase
+
+    free = [row.path for row in rows if row.refinable
+            and any(fnmatchcase(row.path, g) for g in frees)]
+    # each phase's groups together, then the instrument's (the prototype's order)
+    named = [(glob.format(i=i), label.format(phase=name))
+             for i, name in enumerate(phase_names)
+             for glob, label in REFINED_GROUPS if "{i}" in glob]
+    named += [(glob, label) for glob, label in REFINED_GROUPS if "{i}" not in glob]
+    out = []
+    for glob, label in named:
+        members = [path for path in free if fnmatchcase(path, glob)]
+        if members:
+            out.append({"glob": glob, "label": label,
+                        "members": [path.rsplit(".", 1)[-1] for path in members],
+                        "held": glob in held})
+    return out
+
+
 def setup_payload(setup: SeriesSetup, *, running: bool, has_result: bool,
                   mode: str, plan_preset: str | None, n_stages: int) -> dict:
     """The staged list, the settings, and the protocol the run will inherit.
@@ -296,7 +359,8 @@ def setup_payload(setup: SeriesSetup, *, running: bool, has_result: bool,
         "patterns": members,
         "n_patterns": len(members),
         "settings": {"carry": list(setup.carry), "refit": setup.refit,
-                     "direction": setup.direction, "x_label": setup.x_label},
+                     "direction": setup.direction, "x_label": setup.x_label,
+                     "held": list(setup.held)},
         "choices": {"refit": list(REFIT_MODES), "direction": list(DIRECTIONS)},
         "carry_help": CARRY_HELP,
         "defaults": dict(DEFAULTS),

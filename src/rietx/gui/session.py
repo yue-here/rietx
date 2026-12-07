@@ -2283,6 +2283,15 @@ class GuiSession:
                 # own, so writing them into it would leave orphans no document
                 # can interpret on the next open (see gui/series.py)
                 history=True)
+            # the groups left unticked under "Refined in each pattern" (task
+            # 10), held on every pattern at the value the series starts from.
+            # A glob matching no parameter here (a group this model lacks)
+            # is dropped, since the call raises on an unknown literal path.
+            from ..schemas.declaration import Declaration
+
+            paths = [row.path for row in p.parameters()]
+            declare = Declaration(held=[g for g in setup.held
+                                        if any(fnmatchcase(q, g) for q in paths)])
             members = [m.as_dict() for m in setup.members]
             live = {"members": members, "data": data, "limits": limits,
                     "results": {}, "first_fit": seed is not None}
@@ -2301,6 +2310,7 @@ class GuiSession:
                         data, x=setup.x, x_label=setup.axis_label,
                         labels=setup.labels, mode=p.doc.mode, plan=plan,
                         refit=setup.refit, direction=setup.direction,
+                        declare=declare,
                         two_theta_limits=limits, events=stream, cancel=token,
                         on_result=landed,
                         # named, because a SequentialRefinement has no project
@@ -3279,6 +3289,11 @@ class GuiSession:
             **payload["protocol"],
             "limits": list(p.doc.two_theta_limits) if p.doc.two_theta_limits else None,
             "excluded_regions": [list(r) for r in p.doc.excluded_regions]}
+        # what each later pattern refines, by group (WP-2243 task 10)
+        payload["refined"] = series_mod.refined_groups(
+            p.parameters(), [ph.name for ph in p.refinement.structure.phases],
+            [g for stage in plan.run_stages() for g in stage.turn_on],
+            self._series.held)
         return {**payload, "first_fit": self._first_fit_payload(p, preset),
                 "agreement": self._series_agreement(p),
                 "header_withheld": self._header_note()}
@@ -3455,7 +3470,8 @@ class GuiSession:
         """
         self._require_idle()
         self._need_project()
-        unknown = set(body) - {"patterns", "carry", "refit", "direction", "x_label"}
+        unknown = set(body) - {"patterns", "carry", "refit", "direction", "x_label",
+                               "held"}
         if unknown:
             raise GuiError(f"unknown series setting(s): {sorted(unknown)}; the "
                            "mode, plan, limits and excluded regions are the "
@@ -3465,8 +3481,9 @@ class GuiSession:
         carry = body.get("carry", setup.carry)
         refit = body.get("refit", setup.refit)
         direction = body.get("direction", setup.direction)
+        held = body.get("held", setup.held)
         try:
-            series_mod.check_settings(carry, refit, direction)
+            series_mod.check_settings(carry, refit, direction, held)
             members = (series_mod.members_from(body["patterns"], self.uploads,
                                               setup.members)
                        if "patterns" in body else setup.members)
@@ -3480,7 +3497,7 @@ class GuiSession:
             list(members), setup, str(body.get("x_label", setup.x_label) or "index"))
         self._series = series_mod.SeriesSetup(
             members=members, carry=[str(g) for g in carry], refit=refit,
-            direction=direction, x_label=x_label)
+            direction=direction, x_label=x_label, held=[str(g) for g in held])
         return self.series()
 
     def _header_coordinates(self, members: list, setup, x_label: str) -> tuple[list, str]:

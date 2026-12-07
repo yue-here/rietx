@@ -37,6 +37,21 @@ export interface SeriesSettings {
   refit: string;
   direction: string;
   x_label: string;
+  /** the globs each pattern holds at the value the series starts from:
+   *  the groups left unticked under "Refined in each pattern" (WP-2243
+   *  task 10), sent as `Declaration(held=...)` */
+  held?: string[];
+}
+
+/** A group the Patterns step ticks under "Refined in each pattern"
+ *  (`series.refined_groups`): only groups the project's plan frees. */
+export interface RefinedGroup {
+  glob: string;
+  label: string;
+  /** the group's free parameters' last words (`a`, `c`, `u`) */
+  members: string[];
+  /** unticked: each pattern holds it */
+  held: boolean;
 }
 
 /** Where the staged members disagree, as `GuiSession._series_agreement`
@@ -72,6 +87,8 @@ export interface SeriesSetup {
   /** the header coordinate no file took, since every file states one value
    *  (WP-2243 Q11, `GuiSession._header_note`) */
   header_withheld?: { axis: string; value: number; files: number; rows: number[]; staged: number } | null;
+  /** what each later pattern refines, by group (WP-2243 task 10) */
+  refined?: RefinedGroup[];
 }
 
 /** The walk's first pattern fitted alone, and what it is fitted with
@@ -201,6 +218,21 @@ export function moveBy(patterns: SeriesPattern[], index: number,
   const [moved] = next.splice(index, 1);
   next.splice(to, 0, moved);
   return next;
+}
+
+/** What a "Refined in each pattern" row prints beside its name: a
+ *  background's term count, a group's members where it has more than one
+ *  (`a c`, `u v w x y`), else nothing (the prototype's third column). */
+export function groupNote(g: RefinedGroup): string {
+  if (g.glob.startsWith("instrument.background.")) return `${g.members.length} terms`;
+  return g.members.length > 1 ? g.members.join(" ") : "";
+}
+
+/** The held globs after a group's tick: a ticked group is refined, so it
+ *  leaves the list; an unticked one joins it. */
+export function heldAfter(held: string[], glob: string, refine: boolean): string[] {
+  const rest = held.filter((g) => g !== glob);
+  return refine ? rest : [...rest, glob];
 }
 
 /** Sort the whole list by its coordinate — the ramp a user meant, not the order
