@@ -1,6 +1,6 @@
 # WP-2303 — A glob a caller passes that matches nothing says so
 
-Milestone: unscheduled · Status: 🔄 2026-12-03 — the five verbs warn (PR #1885); the GUI channel and two sibling surfaces remain
+Milestone: unscheduled · Status: 🔄 2026-12-07 — the five verbs, `suggest` and a series' `carry` warn (PRs #1885, #2069); the GUI channel remains
 Track: What fires, and what stays silent
 Depends on: — (2300 soft: it owns how a series declares a parameter fixed)
 Priority: P2 2026-11-23 — a misspelt glob in `hold` holds nothing and the parameter refines, with no word; the workaround is reading the return value
@@ -64,7 +64,7 @@ Tier: none. The warning reports a fact about the call.
   a real typo in a test (fix the test) or a caller to route.
 - [x] Tests: each verb warns on an empty match, stays silent on a repeat and on a plan.
 - [x] Skill: a trap row only if the skill describes these verbs as silent; else none.
-- [ ] The same warning on the two other surfaces that take a caller's fnmatch patterns:
+- [x] The same warning on the two other surfaces that take a caller's fnmatch patterns:
   `Refinement.suggest(include=, exclude=)` and `refine_sequential(carry=)` (found by
   the 2026-11-28 review; Rule 5's change-everywhere clause).
 
@@ -84,6 +84,57 @@ does not warn. A default-plan fit emits no new warning.
 - Russell, R. (2008), "How Do I Make This Hard to Misuse?", ozlabs.org/~rusty, 30 March.
 
 ## Handover log
+
+- **2026-12-07** — `Refinement.suggest` and a series' `carry` now warn on a pattern that
+  matches no parameter, as the five glob verbs have since #1885. Before, a misspelt
+  `include` scored nothing, a misspelt `exclude` let its candidates through, and a misspelt
+  `carry` glob restarted the parameter from the starting model on every pattern, each with no
+  word. A single string passed as `exclude` or `carry` is now one pattern; before, it was
+  split into characters, and the `*` among them matched everything. What is left is the
+  GUI channel. PR #2069.
+  - *Done.* `_empty_match_findings` gained `literals=True` for these two surfaces, since
+    neither raised on an unknown literal; a literal there takes the nearest-path hint the
+    raising verbs give (`_path_hint`). `suggest` judges both lists against its
+    `parameters()` rows before any work. A series judges `carry` once, at the top of `fit`,
+    against both numberings (declared, as `_carry_into` matches, and twin-merged, as the
+    hook runs), and leaves `vars.` patterns to the hook, as `_check_declaration` does. The
+    pointer names `Refinement(structure, instrument).parameters()`, a call a series caller
+    can make. Manual: one sentence in `reference/parameter-table.md`; the `vars.`
+    exception is in `SequentialRefinement`'s docstring.
+  - *Review* (`/code-review high`, applied by hand since the fast suite was running): six
+    findings. Fixed: the nearest-path hint for a literal, both numberings, the pointer, the
+    bare-string split (pre-existing, same class). Declined: the finding that `carry` should
+    keep a plan's silence; a blind check settled it (below). The variable-glob finding led
+    first to a leading-`*` skip, which the blind check reversed.
+  - *Settled* (blind `decision-check` agent, given the evidence without the pick):
+    (A) `carry` warns as the verbs do, not silent as plan globs are, on Rule 4's "a pattern
+    the caller passed" and this WP's last task; the default `["*"]` always matches, so a
+    clean fit is silent. (B) Only `vars.` patterns are skipped, on Rule 5's convention
+    clause and `_check_declaration`'s precedent; the alternative, skipping any pattern with
+    a `*` in its first segment, would have silenced `*.cel.*`. A variable reached only
+    through `*B_site` now warns falsely; checking after the first pattern's hook is the
+    fallback if a real case appears. (C) A bare string is one pattern, as `include`,
+    `tie_equal`, `untie`, `set_vary` and the joint verbs take it.
+  - *Measured* (`.venv` with `[dev]`, macOS arm64). Fast suite on `fb472ab13` (the last commit,
+    `a8becdbe4`, landed mid-run and touched only `_carry_findings` and one test): 17314
+    passed, 497 skipped, 31 xfailed, 2 failed. Both failures were the manual's
+    50 000-character page cap, fixed by `4d0f07dfa`. None of the new sentences appeared
+    in the run's warnings. A base run was not made; the branch adds 2 tests. Touched files
+    on the final tree (`test_sequential.py`, `test_suggest.py`, `test_params_surface.py`,
+    `test_joint_verbs.py`, `test_manual.py`): 450 passed. Added-test times not taken.
+    `tests.reader_output`: unchanged (exit 0). Ruff clean. Vale 0 errors; none of its 306
+    warnings on a line this entry's commits wrote.
+  - *Gotchas.* `reference/series.md` sits 30 characters under the manual's page cap, and
+    `parameter-table.md`'s built twin about 15 under it, so a sentence added to either
+    needs a cut beside it.
+    `test_carrying_every_entry_equals_carrying_the_refined_ones` passes the
+    McCusker plan's `turn_on` globs as `carry`; it now drops the ones LaB6 cannot match,
+    which carried nothing before either.
+  - Next: the GUI channel. `PATCH /api/params` (`session._apply_param_arms`), `.rxt` apply
+    (`textdoc.apply`) and the GUI's series run (`session.py`, `carry=setup.carry`) can catch
+    these warnings and return them beside `changed`. The client already has a console channel,
+    `say(kind, …)` with kinds `call`, `comment`, `output` and `refusal`; a new kind or a reuse
+    is a visual question for Yue. That means a rebuilt dist and the GUI tests.
 
 - **2026-12-03** — PR #1885 is brought up to date with `main` by a merge, and two warning
   sentences changed after a blind check. A pattern written with `[0]` now names the same

@@ -1311,12 +1311,14 @@ class GuardFinding:
     #: rendered form, identical to the pre-v1.0 list entry
     message: str
     #: a clause a *diagnostic* appends to its own sentence, already rendered.
-    #: Three writers, each read only where its own code builds the
+    #: Four writers, each read only where its own code builds the
     #: ``Diagnostic`` (WP-1076 wants both ends of a field named):
     #: :meth:`at_bound` and :meth:`tied_at_bound`, read by ``BOUND_HIT`` and
     #: ``FLOOR_HIT`` (WP-1434 gives that finding evidence to carry, WP-1325 a
-    #: tied value's), and :meth:`nonpositive_strain`, read by
-    #: ``STEPHENS_STRAIN_NOT_POSITIVE`` (the intensity share, WP-1467).  It
+    #: tied value's), :meth:`nonpositive_strain`, read by
+    #: ``STEPHENS_STRAIN_NOT_POSITIVE`` (the intensity share, WP-1467), and
+    #: :meth:`narrow_hump` on a bank, read by ``HUMP_TOO_NARROW`` (a hump at
+    #: the schema's default width, #1548 round 6).  It
     #: is deliberately not part of :meth:`__str__`, which is the pre-v1.0 text
     #: byte for byte and is what the other diagnostics are built from.
     detail: str = ""
@@ -1328,6 +1330,13 @@ class GuardFinding:
     #: (WP-1938, WP-1929).  ``None`` on every other finding, which has no
     #: limit.
     limit: tuple[str, float] | None = None
+    #: the finding is stated in a time-of-flight bank's unit, µs.  Written
+    #: only by :meth:`narrow_hump`: ``True`` on a bank, ``False`` on a
+    #: constant-wavelength pattern.  ``None`` on every other finding, which
+    #: never asked (a bound or a correlation is no "bank" claim).  Read by
+    #: ``refine._guard_diagnostics`` to pick the ``HUMP_TOO_NARROW``
+    #: suggestion: a bank has no Layer 0 census to read (#1548 round 6).
+    bank: bool | None = None
 
     def __str__(self) -> str:
         return self.message
@@ -1481,11 +1490,28 @@ class GuardFinding:
 
     @classmethod
     def narrow_hump(cls, path: str, fwhm: float, gamma_inst: float,
-                               position: float) -> "GuardFinding":
+                               position: float, *, bank: bool = False,
+                               default_width: bool = False) -> "GuardFinding":
+        """A declared hump narrower than ``HUMP_MIN_WIDTH_MULT`` instrument
+        widths.  ``bank`` renders the three widths and the position in µs, a
+        time-of-flight bank's unit; the constant-wavelength text is unchanged.
+        ``default_width`` (a bank only) writes :attr:`detail`, the clause
+        ``HUMP_TOO_NARROW`` says instead of "has narrowed": the width sits at
+        :class:`~rietx.schemas.instrument.HumpComponent`'s default, which a
+        bank reads as µs (#1548 round 6, follow-up 2)."""
         ratio = fwhm / gamma_inst if gamma_inst > 0.0 else float("inf")
+        if not bank:
+            return cls("HUMP_TOO_NARROW", (path,), float(ratio),
+                       f"{path} (FWHM {fwhm:.3f}° = {ratio:.1f}× the "
+                       f"instrumental {gamma_inst:.3f}° at {position:.3f}° 2θ)",
+                       bank=False)
+        detail = (f"sits at HumpComponent's default width, {fwhm!r}, which a "
+                  f"time-of-flight bank reads as {fwhm:g} µs"
+                  if default_width else "")
         return cls("HUMP_TOO_NARROW", (path,), float(ratio),
-                   f"{path} (FWHM {fwhm:.3f}° = {ratio:.1f}× the instrumental "
-                   f"{gamma_inst:.3f}° at {position:.3f}° 2θ)")
+                   f"{path} (FWHM {fwhm:.1f} µs = {ratio:.2g}× the "
+                   f"instrumental {gamma_inst:.1f} µs at {position:.1f} µs)",
+                   detail=detail, bank=True)
 
 
 @dataclass
@@ -1665,6 +1691,11 @@ ROUGHNESS_ABSORPTION_GUARD = 0.9
 #: diagnostic carries ``value`` as the measured multiple so a reader can make
 #: that distinction rather than taking the boundary as sharp.
 #:
+#: **On a time-of-flight bank it is applied unmeasured** (#1548 round 5,
+#: follow-up 4): the multiple is taken over unchanged against the bank's own
+#: instrument width in µs, since the question (is this width a reflection's?)
+#: is the same, but no bank carrying a known diffuse feature has been fitted.
+#:
 #: **Why a guard and not a bound.** The threshold is a function of U, V, W, X, Y
 #: *and* of the peak's own position, so it is not a box the solver can be handed
 #: — the :data:`STEPHENS_CONE_TOL` situation, and resolved the same way: report,
@@ -1699,18 +1730,27 @@ def check_hump_width(table, model) -> list[GuardFinding]:
     Needs the compiled model for the frozen peak paths, so it returns ``[]``
     without one — the ``check_stephens_positive`` convention one function up.
 
-    **Abstains on a time-of-flight bank, and the caller says so.**  Γ_instrument
-    is the Caglioti total FWHM in deg 2θ, which a bank has no term for: its
-    resolution is ``ProfileTOF``'s σ(d) and γ(d) polynomials and a declared
-    background peak's ``position``/``fwhm`` are microseconds, so the comparison
-    has no common unit.  Until this gate the whole function was reached on that
-    arm and died on ``instrument_fwhm_deg``, which
-    :class:`~rietx.model.forward_tof.CompiledTOFModel` does not define — an
-    ``AttributeError`` from inside a guard scan, on any bank that declared a
-    background peak.  ``[]`` here is not the guard passing: the two
-    ``_build_result`` paths pair it with a ``BACKGROUND_PEAK_WIDTH_UNAVAILABLE``
-    line (``report.tof._tof_background_peak_diagnostics``) so an unrun check cannot
-    read as a clean one.
+    **On a time-of-flight bank the same question, in µs** (#1548 round 5,
+    follow-up 4).  A declared hump's ``position`` and ``fwhm`` are flight times
+    there, and Γ_instrument is
+    :meth:`~rietx.model.forward_tof.CompiledTOFModel.instrument_fwhm_us`: the
+    bank's own instrument peak, the back-to-back exponential pair convoluted
+    with σ(d) and γ(d), at the d the hump's flight time maps to, again with no
+    phase's size or strain, for the constant-wavelength width's reason.  The
+    exponentials are in it because a real reflection on a bank carries them:
+    the guard asks how narrow a reflection can be, and leaving them out would
+    under-read that width (by up to 8 % on the suite's synthetic bank, more
+    where σ is small).  The bar is the same ``HUMP_MIN_WIDTH_MULT``.
+
+    A bank's hump given no width keeps the schema's 5.0, read as 5 µs, often
+    narrower than one channel (round 6, follow-up 2).  That case needs no
+    guard of its own: 5 µs is under four instrument widths wherever the bank's
+    width exceeds 1.25 µs, and this guard reports it.  The finding then says
+    the width is the default (``detail``), since "has narrowed" would describe
+    a width nobody gave.  Abstains, as below, where the width is not evaluable:
+    a flight time the calibration does not reach, a non-positive d, or the
+    ``nan`` ``instrument_fwhm_us`` returns where α or β is at the compile's
+    rate floor.
 
     **Abstains where the resolution is not evaluable.**  Γ_instrument is only a
     real width while the Caglioti quadratic Γ_G² = U·tan²θ + V·tanθ + W stays
@@ -1743,9 +1783,9 @@ def check_hump_width(table, model) -> list[GuardFinding]:
 
     if model is None or not model.component_paths:
         return []
-    if is_tof_model(model):
-        return []  # see the docstring: no common unit, and the caller says so
     values = {e.path: e.value for e in table.entries}
+    if is_tof_model(model):
+        return _check_bank_hump_width(model, values)
     out: list[GuardFinding] = []
     for pos_path, _height_path, fwhm_path in model.component_paths:
         position = values.get(pos_path)
@@ -1759,6 +1799,42 @@ def check_hump_width(table, model) -> list[GuardFinding]:
         if fwhm < HUMP_MIN_WIDTH_MULT * gamma:
             out.append(GuardFinding.narrow_hump(
                 fwhm_path, float(fwhm), gamma, float(position)))
+    return out
+
+
+def _check_bank_hump_width(model, values: dict[str, float]
+                           ) -> list[GuardFinding]:
+    """:func:`check_hump_width` on a time-of-flight bank, in µs (its
+    docstring says what is compared and where it abstains)."""
+    import math
+
+    from ..schemas.instrument import HumpComponent
+
+    default = HumpComponent.model_fields["fwhm"].default_factory().value
+    # "Nobody gave a width" is the component's own record, not the value: a
+    # caller who typed the default is told the width narrowed.  The value is
+    # still read, because a width nobody gave that a stage has since moved no
+    # longer "sits at" the default (#2016 round 2, item 2).
+    out: list[GuardFinding] = []
+    given = getattr(model, "hump_width_given", ())
+    for k, (pos_path, _height_path, fwhm_path) in enumerate(
+            model.component_paths):
+        position = values.get(pos_path)
+        fwhm = values.get(fwhm_path)
+        if position is None or fwhm is None:
+            continue
+        try:
+            gamma = float(model.instrument_fwhm_us(position, values))
+        except ValueError:
+            # the calibration does not reach this flight time, or d <= 0
+            continue
+        if not math.isfinite(gamma) or gamma <= 0.0:
+            continue  # not evaluable here: abstain, do not endorse
+        if fwhm < HUMP_MIN_WIDTH_MULT * gamma:
+            out.append(GuardFinding.narrow_hump(
+                fwhm_path, float(fwhm), gamma, float(position), bank=True,
+                default_width=(k < len(given) and not given[k]
+                              and float(fwhm) == default)))
     return out
 
 
