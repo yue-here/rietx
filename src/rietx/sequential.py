@@ -1157,7 +1157,8 @@ class SequentialRefinement:
     convention) naming which parameters cross the pattern boundary; the default
     ``["*"]`` carries everything, and anything excluded restarts from the
     *initial* models on every pattern.  A pattern matching no parameter warns
-    before the first fit (WP-2303).
+    before the first fit, except a ``vars.`` one, which the ``constrain`` hook
+    declares later (WP-2303).
 
     ``carry_hkl_intensities`` decides the same thing for the state a glob
     cannot name: a Le Bail or Pawley pattern's per-hkl intensities, which live
