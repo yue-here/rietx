@@ -2284,14 +2284,12 @@ class GuiSession:
                 # can interpret on the next open (see gui/series.py)
                 history=True)
             # the groups left unticked under "Refined in each pattern" (task
-            # 10), held on every pattern at the value the series starts from.
-            # A glob matching no parameter here (a group this model lacks)
-            # is dropped, since the call raises on an unknown literal path.
+            # 10), held on every pattern at the value the series starts from;
+            # none held passes no declaration, the series call's default
             from ..schemas.declaration import Declaration
 
-            paths = [row.path for row in p.parameters()]
-            declare = Declaration(held=[g for g in setup.held
-                                        if any(fnmatchcase(q, g) for q in paths)])
+            held, _ = self._series_held(p)
+            declare = Declaration(held=held) if held else None
             members = [m.as_dict() for m in setup.members]
             live = {"members": members, "data": data, "limits": limits,
                     "results": {}, "first_fit": seed is not None}
@@ -3294,9 +3292,26 @@ class GuiSession:
             p.parameters(), [ph.name for ph in p.refinement.structure.phases],
             [g for stage in plan.run_stages() for g in stage.turn_on],
             self._series.held)
+        # a held glob this model has no parameter for, which the run drops
+        payload["held_unmatched"] = self._series_held(p)[1]
         return {**payload, "first_fit": self._first_fit_payload(p, preset),
                 "agreement": self._series_agreement(p),
                 "header_withheld": self._header_note()}
+
+    def _series_held(self, p: Project) -> tuple[list[str], list[str]]:
+        """The staged held globs the run declares, and those it drops.
+
+        A glob matching no parameter of the working model (an unticked group
+        of a phase since deleted) is dropped rather than passed, since the
+        series call raises on an unknown literal path and one stale glob
+        would refuse the whole run.  :meth:`series` names the dropped ones
+        (``held_unmatched``), so the call the Console shows is the one made.
+        """
+        paths = [row.path for row in p.parameters()]
+        kept, dropped = [], []
+        for glob in self._series.held:
+            (kept if any(fnmatchcase(q, glob) for q in paths) else dropped).append(glob)
+        return kept, dropped
 
     def _series_agreement(self, p: Project) -> dict | None:
         """Where the staged members disagree on 2θ range, step or wavelength,

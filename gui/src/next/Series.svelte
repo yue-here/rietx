@@ -473,7 +473,9 @@
   /** The call the Console shows for a run, in the package's words. */
   function callText(): string {
     const x = setup?.has_x ? `x=[…], x_label=${JSON.stringify(axis)}, ` : "";
-    const held = heldAsked ?? settings?.held ?? [];
+    // the globs the run declares: never one it drops (`held_unmatched`)
+    const held = (heldAsked ?? settings?.held ?? [])
+      .filter((g) => !setup?.held_unmatched?.includes(g));
     const declare = held.length ? `declare=rx.Declaration(held=${JSON.stringify(held)}), ` : "";
     return `rx.refine_sequential(patterns, structure, instrument, ${x}`
       + `carry=${JSON.stringify(settings?.carry ?? ["*"])}, ${declare}`
@@ -732,7 +734,9 @@
       {#if setup?.refined?.length}
         <!-- what each later pattern refines, by group (task 10; round 12,
              calls 27 to 29): an unticked group is held on every pattern -->
-        <h3 title="Each pattern refines what is ticked, as the plan frees it. An unticked group keeps the value the series starts from: the first fit's, or the model's.">Refined in each pattern</h3>
+        <!-- no title: `help.test.ts` holds authored titles to a shrinking
+             budget, and the boxes' names say what a tick does -->
+        <h3>Refined in each pattern</h3>
         <table class="free">
           <tbody>
             {#each setup.refined as g (g.glob)}

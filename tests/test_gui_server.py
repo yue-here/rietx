@@ -4073,20 +4073,20 @@ def test_the_series_setup_answers_before_anything_is_staged(blank, tmp_path,
 def test_the_refined_groups_are_what_the_plan_frees(blank, tmp_path, pattern_file):
     """WP-2243 task 10: "Refined in each pattern" lists a group per phase
     scale and cell, the background, the zero shift and the profile, each
-    only where the project's plan frees it; zero shift and profile unticked
-    (round 12, call 28).  A tick sends the held globs, which the run
-    declares; a scoped glob is refused as ``Declaration`` refuses it."""
+    only where the project's plan frees it, every one ticked: the series
+    call's default holds nothing (ruled 2026-11-16).  An untick sends the
+    held globs, which the run declares; a scoped glob is refused as
+    ``Declaration`` refuses it."""
     session, client = blank
     _open(session, tmp_path / "groups.rex", pattern_file)
     setup = client.get("/api/series")[1]
-    assert setup["settings"]["held"] == ["instrument.zero_shift", "instrument.profile.*"]
+    assert setup["settings"]["held"] == [] and setup["held_unmatched"] == []
     phase = session.project.refinement.structure.phases[0].name
     groups = {g["glob"]: g for g in setup["refined"]}
     assert list(groups) == ["phases.0.scale", "phases.0.cell.*", "instrument.background.*",
                             "instrument.zero_shift", "instrument.profile.*"]
     assert groups["phases.0.scale"]["label"] == f"{phase} scale"
-    assert [g["glob"] for g in setup["refined"] if g["held"]] == [
-        "instrument.zero_shift", "instrument.profile.*"]
+    assert not any(g["held"] for g in setup["refined"])
     # a cubic cell has one free length; its ties are no member
     assert groups["phases.0.cell.*"]["members"] == ["a"]
     assert "w" in groups["instrument.profile.*"]["members"]
@@ -4111,6 +4111,11 @@ def test_the_refined_groups_are_what_the_plan_frees(blank, tmp_path, pattern_fil
     assert client.put("/api/plan", {"plan": {"stages": [
         {"name": "s", "turn_on": ["phases.*.scale"]}]}})[0] == 200
     assert [g["glob"] for g in client.get("/api/series")[1]["refined"]] == ["phases.0.scale"]
+
+    # a held glob no parameter answers is named as the one the run drops
+    assert client.put("/api/series", {"held": ["instrument.profile.*",
+                                               "phases.1.cell.*"]})[0] == 200
+    assert client.get("/api/series")[1]["held_unmatched"] == ["phases.1.cell.*"]
 
 
 def test_a_series_of_one_pattern_is_refused_as_a_fit(blank, tmp_path,
@@ -4531,16 +4536,34 @@ def test_a_series_runs_and_its_trajectories_are_the_series_result(series):
     assert payload["curves"] == [True, True, True]
 
 
-def test_an_unticked_group_is_held_on_every_pattern(series):
-    """WP-2243 task 10: the zero shift is unticked by default (round 12, call
-    28), so the run declares it held although the plan's stage frees it,
-    and every pattern keeps the value the series started from."""
+def test_by_default_a_series_holds_nothing(series):
+    """WP-2243 task 10: every group starts ticked, so the run passes no
+    declaration and holds nothing, the series call's default (ruled
+    2026-11-16).  ``test_an_unticked_group_is_held_on_every_pattern`` is the
+    other side."""
     session, client, _ = series
-    live = session._series_run["result"]
+    assert all(entry.held_values is None or not entry.held_values
+               for entry in session._series_run["result"].entries)
+
+
+def test_an_unticked_group_is_held_on_every_pattern(blank, tmp_path, series_files):
+    """WP-2243 task 10: an unticked zero shift is declared held although the
+    plan's stage frees it, and every pattern keeps the value the series
+    started from."""
+    session, client = blank
+    _open(session, tmp_path / "held.rex", series_files[0])
+    tokens = [client.upload("pattern", f.read_bytes(), filename=f.name)[1]["upload"]
+              for f in series_files]
+    assert client.put("/api/series", {
+        "patterns": [{"upload": t, "x": 300.0 + 100 * i} for i, t in enumerate(tokens)],
+        "held": ["instrument.zero_shift"]})[0] == 200
+    status, run = client.post("/api/series/run", {"plan": SERIES_PLAN})
+    assert status == 200, run
+    _wait_idle(client)
+    assert client.get("/api/run/state")[1]["run"]["status"] == "completed"
     zero = session.project.refinement.instrument.zero_shift.value
-    for entry in live.entries:
-        assert entry.held_values["instrument.zero_shift"] == zero, entry.label
-        assert "instrument.profile.w" in entry.held_values, entry.label
+    for entry in session._series_run["result"].entries:
+        assert entry.held_values == {"instrument.zero_shift": zero}, entry.label
 
 
 def test_the_series_table_export_refuses_before_a_series(blank, tmp_path, pattern_file):

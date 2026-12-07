@@ -73,10 +73,12 @@ DEFAULTS: dict[str, Any] = {
     "refit": "single",
     "direction": "forward",
     "x_label": "index",
-    # what each pattern holds rather than refines (WP-2243 task 10): the zero
-    # shift and the profile, round 12's call 28 (ruled 2026-11-08, "most
-    # series fits don't refine zero"), passed as ``Declaration(held=...)``
-    "held": ["instrument.zero_shift", "instrument.profile.*"],
+    # what each pattern holds rather than refines (WP-2243 task 10), passed as
+    # ``Declaration(held=...)``.  Nothing, the series call's own default: the
+    # maintainer kept it on 2026-11-16 ("keep today's default",
+    # docs/milestones/series.md § Ruled after the open), after round 12's
+    # call 28 had proposed holding the zero shift and the profile
+    "held": [],
 }
 
 #: The groups the Patterns step ticks under "Refined in each pattern", in the

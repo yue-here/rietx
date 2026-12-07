@@ -89,6 +89,8 @@ export interface SeriesSetup {
   header_withheld?: { axis: string; value: number; files: number; rows: number[]; staged: number } | null;
   /** what each later pattern refines, by group (WP-2243 task 10) */
   refined?: RefinedGroup[];
+  /** held globs this model has no parameter for, which the run drops */
+  held_unmatched?: string[];
 }
 
 /** The walk's first pattern fitted alone, and what it is fitted with

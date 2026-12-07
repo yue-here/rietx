@@ -50,7 +50,11 @@ until #1786 has merged. Today's Series tab stays as it is until the swap deletes
   the later patterns, so Patterns offers what each later pattern refines, by group, with zero
   shift and profile held by default (round 12c calls 27 to 29). A series names that set
   with `rx.Declaration(held=...)` (WP-2300, closed 2026-12-05; series rule 1, accepted
-  2026-11-16).
+  2026-11-16). *Superseded in part 2026-12-07:* calls 27 to 30 stayed open at round 12's
+  close ("waiting on rietx main"), and on 2026-11-16 the maintainer kept the series
+  call's default, which refines everything the plan frees ("keep today's default",
+  `docs/milestones/series.md` § Ruled after the open). So every group starts ticked;
+  holding zero shift and profile is the person's untick (§ Rulings, task 10).
 - **A series can start from one pattern fitted alone** (2026-11-08: "start a pattern in single
   refinement mode, then pass it as a warm start"). That is the First fit step.
 - **The scrubber's idea is sound and its UI is redesigned** (2026-11-21, on #1395): "The
@@ -79,7 +83,8 @@ Each step's body scrolls, and its action sits in a foot pinned under it.
    axis name, typed, and Order as a segmented choice of First to last, Last to first, and
    Both, and compare, with rietx's default, First to last (call 16). Under "Refined in each
    pattern": one tick per group (each phase's scale and cell, the background, zero shift,
-   profile), zero shift and profile unticked (calls 27 to 29). More settings, a disclosure,
+   profile), every group ticked (calls 27 to 29; the default since the 2026-11-16 ruling,
+   § Rulings). More settings, a disclosure,
    holds the carried-over globs. The foot holds First fit (filled) and Run series, with the
    count and the number of walks beside them, or "Needs two patterns", or "Changed since the
    last run" (call 13).
@@ -155,15 +160,16 @@ pattern number back; no threshold. A filled value carries no mark of where it ca
 (round 1's option C, not picked). A blank-pattern check is not built: any
 "no signal" verdict needs a threshold nothing has measured (§ Open questions).
 
-Task 10 adds one default and no threshold. The Patterns step's "Refined in each pattern"
-leaves the zero shift and the profile unticked, and the run declares an unticked group
-`Declaration(held=...)` (WP-2300). The default is round 12's call 28, accepted by the
-maintainer with the round (2026-11-08, "most series fits don't refine zero"). It is not
-kind 1: a refiner whose instrument moved during the series would refine both. It is a
-visible preset rather than an automatic action, since the person sees both rows unticked
-before every run. The record names what it did: each pattern's `SeriesEntry.held_values`,
-and the Console's call. Which groups are listed is a lookup, tier 1: a group shows where
-the plan's stages free one of its refinable parameters (`series.refined_groups`).
+Task 10 adds no threshold and no default of its own. "Refined in each pattern" starts
+with every group ticked, so a run passes no declaration: the series call's default, kept
+by the maintainer on 2026-11-16, and the audit row `SequentialRefinement.fit:declare`
+(tier `caller`) still holds, since no default path passes one. An unticked group is the
+person's `Declaration(held=...)` (WP-2300), recorded in each pattern's
+`SeriesEntry.held_values` and in the Console's call. Which groups are listed is a lookup,
+tier 1: a group shows where the plan's stages free one of its refinable parameters
+(`series.refined_groups`). A held glob the model has no parameter for (an unticked group
+of a phase since deleted) is dropped by the run, kind 1, and named in the setup's
+`held_unmatched`, so the Console's call is the call made.
 
 ### Inherited
 
@@ -288,6 +294,17 @@ chosen with its meaning, and his note verbatim. The follow-ups are tasks 3c, 6a 
   axis, a menu on its label, so every series graph shares one control where all of them
   sit. The alternative was keeping it on Trends' title line, where the Map and the strip
   followed a control on another tab.
+- **Task 10 (2026-12-07). Which groups start unticked under "Refined in each pattern"?**
+  Round 12's call 28 (2026-11-08, settled by Claude, reversible) proposed the zero shift
+  and the profile, after Yue's "most series fits don't refine zero etc". Round 12 closed
+  with calls 27 to 30 open, waiting on rietx main. On 2026-11-16 Yue kept the series call's
+  default ("keep today's default"): it refines on every pattern what the plan frees, and
+  a held instrument is a preset the caller opts into; holding the instrument at the first
+  pattern's fitted values was measured to fail with confident esds (WP-2081). Chosen:
+  **every group ticked**, so the GUI's default run is the library's. **Settled by Claude
+  under the 2026-11-16 ruling**, after the generality judge found the first build (zero
+  shift and profile unticked) contradicted it. The alternative was call 28's two unticked
+  rows. Pictures: `2243-screenshots/gui-10-refined-*`.
 - **Q11 (2026-12-02, task 11). Does a header temperature fill the coordinate when it barely
   varies?** His words (2026-12-04, on the same review page): "the baseline machinery
   shouldn't just be temperature, it should be robust to a range of different parameters.
@@ -428,7 +445,7 @@ a long series, the switch's home) are ruled and settled (§ Rulings).
   the zero shift and the profile, with the group's members beside it ("3 terms",
   "u v w x y"). A group is listed only where the plan frees one of its refinable
   parameters (`series.refined_groups`), so a tick always changes what a run does. The
-  zero shift and the profile start unticked (call 28). The unticked groups travel as
+  groups start ticked (§ Rulings, task 10). The unticked groups travel as
   `settings.held` on `PUT /api/series`, checked by `Declaration`'s own validator, and the
   run passes them as `declare=Declaration(held=...)`. A parameter in no group (atoms,
   displacement parameters, the specimen's broadening) is refined on each pattern as the

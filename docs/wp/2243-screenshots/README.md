@@ -54,7 +54,7 @@ file was written at twice the step and the ninth stops at 18° 2θ. The script i
 Taken 2026-12-07 the same way as the first section, by `shots10.py` in the runner's scratch
 directory, on five patterns of the LaB6 ramp with their temperatures typed in.
 
-- `gui-10-refined-*.png`: the Patterns step under "Refined in each pattern". LaB6's scale and
-  cell and the background are ticked; the zero shift and the profile are not (round 12, call
-  28), so each pattern holds those two at the value the series starts from. A row lists
-  only groups the project's plan frees.
+- `gui-10-refined-*.png`: the Patterns step under "Refined in each pattern": LaB6's scale
+  and cell, the background, the zero shift and the profile, every one ticked, which is the
+  series call's default. An unticked group is held on every pattern at the value the
+  series starts from. The step lists only groups the project's plan frees.

@@ -132,18 +132,18 @@ def test_a_series_is_loaded_sorted_walked_and_run(browser, gui, files):
     assert [m["label"] for m in session.series()["patterns"]] == ["ramp0", "ramp1", "ramp2"]
     assert session.series()["settings"]["direction"] == "both"
 
-    # what each pattern refines, by group: zero shift and profile unticked
-    # (task 10); a click on a row's name ticks it and back
+    # what each pattern refines, by group, every group ticked (task 10); a
+    # click on a row's name unticks it and back, and the run holds Zero shift
     free = page.locator("table.free tbody tr")
     assert [t.strip().split("\t")[0] for t in free.all_inner_texts()][2:] == [
         "Background", "Zero shift", "Profile"], free.all_inner_texts()
     boxes = page.locator("table.free input[type=checkbox]")
-    assert [boxes.nth(i).is_checked() for i in range(5)] == [True, True, True, False, False]
-    for held in (["instrument.profile.*"], ["instrument.profile.*", "instrument.zero_shift"]):
+    assert all(boxes.nth(i).is_checked() for i in range(5))
+    for held in (["instrument.zero_shift"], [], ["instrument.zero_shift"]):
         free.nth(3).locator("td").nth(1).click()
         page.wait_for_function(
             "held => document.querySelectorAll('table.free input')[3].checked === !held",
-            arg=len(held) > 1)
+            arg=bool(held))
         assert session.series()["settings"]["held"] == held
 
     # Run series moves the strip to Run, and the table fills from the events
@@ -167,8 +167,8 @@ def test_a_series_is_loaded_sorted_walked_and_run(browser, gui, files):
     assert all(r[4].split(" · ")[0] not in ("", "✓", "…") and float(r[4].split(" · ")[0]) > 0
                for r in rows), rows
     assert page.locator(".gauge").get_attribute("aria-valuenow") == "100"
-    # the unticked groups were held on every pattern of both walks
-    assert all({"instrument.zero_shift", "instrument.profile.w"} <= set(e.held_values)
+    # the unticked group was held on every pattern of both walks
+    assert all(set(e.held_values) == {"instrument.zero_shift"}
                for e in session._series_run["result"].entries)
     assert not page.errors, page.errors
     page.close()
