@@ -31,6 +31,7 @@ Most of them are built from the code that owns their facts, so they match the ve
 - [Joint refinement](joint.md) gives `refine_joint` and `JointRefinement`: which parameters the patterns share, two radiations and a refinable wavelength, the per-pattern result, and a report per pattern.
 - [Parametric refinement](parametric.md) gives `CoordinateTable` and `ParametricEquation`, what a declaration refuses, the coefficients a fit reports, the test of the declared form and the equation at any coordinate.
 - [An equation fitted to a trajectory](trajectory.md) gives `fit_trajectory`: the chain it reads, the points it leaves out, the two esds each coefficient carries, and what the result is a fit to.
+- [Parametric conditions and globs](parametric-spellings.md) gives a parametric equation's subset as a condition on the coordinates, and its target as a glob expanded into one declaration per path.
 - [Expressions](expressions.md) gives the grammar a parametric equation is written in: its operators, functions and conditions, the spellings it refuses, how it is evaluated and differentiated, and the conformance table every evaluator answers.
 - [The refinement result](result.md) gives what a `RefinementResult` carries beside the refined values: the agreement statistics, the structure R-factors, the observation count, the identifiability evidence, the restraint and absorption records, the diagnostics and the printed views.
 - [Result fields](result-fields.md) says what each field of a `RefinementResult`, a `StageResult`, a `SeriesResult` and a `SeriesEntry` holds, and what it means when it is empty.
@@ -84,6 +85,7 @@ series
 joint
 parametric
 trajectory
+parametric-spellings
 expressions
 result
 result-fields
