@@ -5124,7 +5124,10 @@ class ParameterTable:
         A moment block lands in its principal chart
         (:meth:`_canonicalise_moment_dofs`, #604), so the committed values can
         differ from ``decode(theta)`` there — the same moment, never a
-        different one.  A rigid body's rotation composes (WP-1805): R₀ ←
+        different one.  A monochromator box lands with ``box_a >= 0``
+        (:meth:`_canonicalise_box_sign`, WP-2324): both coefficients flip
+        together, the same width, never a different one.  A rigid body's
+        rotation composes (WP-1805): R₀ ←
         Exp(δω)·R₀ and δω ← 0, the same pose in a new chart; a torsion's twist
         composes by addition, φ₀ ← φ₀ + δφ and δφ ← 0 (WP-1808).
 
@@ -5133,7 +5136,7 @@ class ParameterTable:
         :func:`~rietx.optimize.least_squares.rechart_outcome` with ``x0()``
         so its ``theta``, Jacobian and correlations describe these values:
         ``None`` when nothing moved; the ±1 per free column when only a
-        moment flipped; all ones when only a torsion twist moved (composing
+        moment or a box flipped; all ones when only a torsion twist moved (composing
         about one axis is addition, so the chart moves by a translation); the
         square matrix ∂θ_old/∂θ_new over the free columns
         (:meth:`_chart_matrix`) when a body turned.
