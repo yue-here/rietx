@@ -570,3 +570,76 @@ A_\mathrm{det} \;=\; \min_{j}\; A_0
 
 The scaling holds to leading order only, so $A_0$ is an argument, as the bar
 is, and the figure is uncalibrated under model misfit.
+
+### Which modes have no first-order term
+
+For $p_j$ in {eq}`est-block-adet`, a mode $f_j$ moves the pattern at first
+order only through its part invariant under the structure's own symmetry. With
+$S$ the stabiliser of the amplitudes, the parent operations $g$ that leave the
+structure's displacement field $u$ unchanged within the child lattice, the
+pattern is invariant under $S$, so its gradient lies among the $S$-invariant
+fields, and the mode's projection onto them is
+
+```{math}
+:label: est-block-even
+
+\bar f_j \;=\; \frac{1}{|S|} \sum_{g \in S} g \cdot f_j ,
+\qquad
+p_j = 4 \ \text{where}\ \bar f_j = 0,\quad p_j = 2\ \text{otherwise}.
+```
+
+{source}`rietx.crystallography.representation.distortion.AmplitudeAction.even`
+
+At the parent, where every amplitude outside the identity irrep is zero, $S$ is
+the whole parent group and the record's `parent_invariant` answers for every
+operation, including those that change the child lattice. Elsewhere $S$ is read
+within the child lattice, so a mode whose invariant part only an operation
+outside it would remove reads as having a first-order term.
+
+### Domains of a child on mode amplitudes
+
+A parent operation $g$ whose images of the mode fields stay in their span maps
+the structure of amplitudes $\mathbf{A}$ onto an equivalent structure, a
+domain, of amplitudes $M(g)\,\mathbf{A}$ {cite}`perezmato2010`. With
+$\langle \cdot,\cdot\rangle$ the inner product in the record's reference
+metric and $G_{\mu\nu} = \langle f_\mu, f_\nu\rangle$,
+
+```{math}
+:label: est-domain-matrix
+
+M(g) \;=\; G^{-1} \bigl[ \langle f_\mu,\, g\cdot f_\nu \rangle \bigr]_{\mu\nu} ,
+\qquad
+M(g) = \bigoplus_B M_B(g) ,
+```
+
+{source}`rietx.crystallography.representation.distortion.AmplitudeAction.domain_map`
+
+block diagonal over the irrep blocks; an operation whose images leave the span
+is left out. Where every $M_B(g)$ is $\pm\mathbf{1}$ the block has a sign
+$\theta_B(g) = \pm 1$ and the domain is $\mathbf{A}$ with each block multiplied
+by $\theta_B(g)$. Write $\theta_B(g) = (-1)^{b_{gB}}$. A product of block signs
+over a set $T$ of blocks is left unchanged by every kept operation exactly when
+
+```{math}
+:label: est-domain-null
+
+\sum_{B \in T} b_{gB} \equiv 0 \pmod 2 \quad \text{for every } g ,
+```
+
+that is, when the indicator vector of $T$ lies in the null space over GF(2) of
+the matrix $(b_{gB})$. Every domain shares those products, and the sign
+patterns $(s_B)$, $\mathbf{A}_B \mapsto s_B \mathbf{A}_B$, fall into classes
+by the row space of $(b_{gB})$, one representative per class with the all-$+1$
+pattern first. The representatives partition the sign space; they are not a
+cover of a fit's minima. Where some block acts by a rotation, not by
+$\pm\mathbf{1}$, the classes are undefined and the reason is reported.
+
+The map treats the amplitudes as the whole of what is mapped and neglects
+strain {cite}`perezmato2010`. Every kept operation keeps the reference cell,
+the parent's restated in the child frame, but not necessarily the phase's own:
+where the phase's cell is strained away from the operation's symmetry, the
+domain is the pair $(R^{-\top} G_\mathrm{cell} R^{-1},\, M(g)\,\mathbf{A})$, with
+$R$ the operation's rotation part and $G_\mathrm{cell}$ the phase's metric, and
+the amplitudes alone in the unchanged cell predict another pattern. The sign
+products and classes are taken with the cell carried, so in a cell held at such
+a strain two members of one class can predict different patterns.
