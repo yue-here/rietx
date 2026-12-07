@@ -343,6 +343,20 @@ def read_recipe(source: str | Path | dict,
                   phase_names=tuple(phase_names))
 
 
+class _RepeatedKey(ValueError):
+    pass
+
+
+def _refuse_repeated_keys(pairs: list[tuple[str, object]]) -> dict:
+    """``json.loads``' object hook: a key stated twice in one object raises (WP-2140)."""
+    out: dict = {}
+    for key, value in pairs:
+        if key in out:
+            raise _RepeatedKey(key)
+        out[key] = value
+    return out
+
+
 def _load(source: str | Path | dict) -> dict:
     if isinstance(source, dict):
         return source
@@ -352,7 +366,14 @@ def _load(source: str | Path | dict) -> dict:
     except OSError as exc:
         raise RecipeError(f"{path}: cannot be read ({exc.strerror})") from exc
     try:
-        doc = json.loads(text)
+        doc = json.loads(text, object_pairs_hook=_refuse_repeated_keys)
+    except _RepeatedKey as exc:
+        raise RecipeError(
+            f"{path}: the key {exc.args[0]!r} is stated twice in one object. "
+            f"A JSON reader keeps only the last of two equal keys, so one of "
+            f"the two would be dropped without a word; a recipe keys each "
+            f"site by its label, so two sites with one label are this case. "
+            f"Give each its own key") from None
     except json.JSONDecodeError as exc:
         raise RecipeError(
             f"{path}: not valid JSON — {exc.msg} at line {exc.lineno} "

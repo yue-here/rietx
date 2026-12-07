@@ -1111,3 +1111,48 @@ def merge_site_twins(structure: Structure, *,
     if not changed:
         return structure
     return structure.model_copy(update={"phases": phases})
+
+
+def renamed_repeats(labels: Sequence[str]) -> list[tuple[int, str, str]]:
+    """How a reader renames a repeated label: ``(index, old, new)`` per rename.
+
+    The first atom keeps its label; each later one takes ``_2``, ``_3`` and so
+    on, skipping a name any atom already holds.  Empty when no label repeats.
+    A phase refuses a repeated label (``Phase._labels_are_unique``), so a reader
+    renames where nothing it reads names the label again, and a rename then
+    moves no number (WP-2140).
+    """
+    taken = set(labels)
+    seen: dict[str, int] = {}
+    out: list[tuple[int, str, str]] = []
+    for k, label in enumerate(labels):
+        n = seen.get(label, 0) + 1
+        seen[label] = n
+        if n == 1:
+            continue
+        while f"{label}_{n}" in taken:
+            n += 1
+        new = f"{label}_{n}"
+        taken.add(new)
+        out.append((k, label, new))
+    return out
+
+
+def labels_renamed(source: str, phase: str,
+                   renames: Sequence[tuple[int, str, str]],
+                   prefix: str = "phases.0") -> Diagnostic:
+    """The ``ATOM_LABELS_RENAMED`` note a reader appends for :func:`renamed_repeats`.
+
+    ``info``: the rename moves no number, and the note is how a caller learns
+    the new labels.
+    """
+    said = ", ".join(f"atom {k + 1} {old!r} → {new!r}" for k, old, new in renames)
+    return Diagnostic(
+        level="info", code="ATOM_LABELS_RENAMED",
+        message=(f"{source}: phase {phase!r} uses an atom label more than once, "
+                 f"and a label names one atom here, so each repeat after the "
+                 f"first is renamed: {said}."),
+        suggestion=("Refer to these atoms by their new labels, or give each "
+                    "atom its own label in the file and read it again."),
+        where=[f"{prefix}.atoms.{k}.label" for k, _, _ in renames],
+        value=float(len(renames)))

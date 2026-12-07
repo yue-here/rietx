@@ -1,8 +1,7 @@
 # WP-2246 — the register guard reads the rebuilt page: `lib/style.test.ts` scans `gui/src/next/`
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-01 — the guard reads next/ (PR #1840); question 1 ruled (the menu button is a register); questions 2 and 3 wait on the maintainer with practice briefs, then one short session closes it
+Milestone: gui-overhaul · Status: ✅ 2026-12-03 — closed: the guard reads `next/`, the band's sizes on the type scale bar its 17 px name, the symbol's gap one step (#1965, #1974)
 Depends on: —
-Priority: P3 2026-11-24 — a workaround covers it: acceptance row 3's other measure, a look at each piece's screenshots, still runs; the guard gates the milestone's completion, not any fit
 
 ## Goal
 
@@ -96,12 +95,46 @@ new page, which the milestone record says it must be for every rebuild piece.
   `REGISTERS` in `lib/style.test.ts` gains `.mbtn`. Nothing fails today, since no piece sets a
   menu button's size, padding or radius. The other option left `.mbtn` a style of its own,
   unguarded. No note.
-- **Questions 2 and 3, 2026-12-01: not ruled.** Yue asked "what's the best practice?" on
-  question 2 and "best practice?" on question 3. The briefs below answer them. The rows and
-  sources are in `docs/practice.md` § Where a design system's control styles live during a
-  rebuild, and § Font sizes off a type scale.
+- **Questions 2 and 3, 2026-12-01: first answered with requests for practice.** Yue asked
+  "what's the best practice?" on question 2 and "best practice?" on question 3. The briefs
+  below answer them. The rows and sources are in `docs/practice.md` § Where a design system's
+  control styles live during a rebuild, and § Font sizes off a type scale.
+- **Question 3, 2026-12-01, the maintainer: go, move both sizes to the scale** (ruled by Yue
+  2026-12-01 (chat), after the practice brief below), pending his look at an example he asked
+  for. The space group (`.bt .sg`) goes from 14.8 px to `--text` (14 px), and the unit (`.unit`)
+  from about 12.2 px to `--text-sm` (13 px). Keeping both as drawn was the other option.
+  Grounds: practice takes every font size from the type scale. The example is a pair of
+  screenshots of the Parameters panel, now and with the two sizes moved
+  (`~/.cache/ghostshift/rietx/gui-rulings-b/sg-now.png` and `sg-on-scale.png`).
+- **Question 2, 2026-12-01: name `next.css` in `gui/STYLE.md` until the swap, settled by Claude
+  under the cheapest route once the old page's cost was ruled irrelevant.** Yue's words in
+  chat: "I don't care, the old one gui is not important and not widely used". Moving the
+  drawings into `app.css` now was the other option, and it would first rename the old page's
+  `.step` buttons. Naming `next.css` costs one sentence, made in PR #1945.
+- **Question 3, 2026-12-02, the maintainer, on the example** (relayed by the shift lead): "I
+  can't really tell the difference between the two font sizes, but the space between the
+  space group symbol and hexagonal is too long. We should strive for consistency on font
+  sizes." Both sizes move to the scale as ruled on 2026-12-01, and the gap between the symbol
+  and the crystal system shortens. The gap is settled by Claude at `--s3` (8 px), the spacing
+  step `gui/STYLE.md` § Spacing and density names and the one the name-to-symbol gap already
+  takes. Today's page draws the same pair 8 px apart, so it needs no change. The other
+  candidate was `--s2` (4 px), which would set the system closer to the symbol than the
+  symbol sits to the name.
+- **The band's name, 2026-12-03, the maintainer: the same size as its neighbours** (relayed by
+  the shift lead, on the review page): "The sizing is probably okay if everything's the same
+  size. Why is [the phase name, e.g. Fluorapatite] larger? I think we should have that the
+  same size as well." His reasons: "it's already bold, so it's highlighted", and "there's also
+  the darker colored background". `gui/STYLE.md` § Type already sets headings apart by
+  weight. So the band's name drops from 17 px to `--text` (14 px) and keeps its bold, its rule
+  and its ground. `--text-band` leaves `next.css`, and the size test accepts three steps.
+  Keeping 17 px was the other option.
+- **The band's name, 2026-12-03 later, the maintainer: back to 17 px** (relayed by the shift
+  lead, after the review page at `8e5de6500`): "I take it back, the smaller name looks bad."
+  This reverses the ruling above. The name returns to `--text-band` (17 px) in `next.css`,
+  with the space group and the crystal system after it at `--text`, as before `85b3136ad`.
+  The size test accepts the four steps it did then. The rest of PR #1974 stands.
 
-### Question 2's practice brief (awaiting Yue; practice survey 2026-12-01)
+### Question 2's practice brief (settled 2026-12-01; practice survey 2026-12-01)
 
 *What practice does.* A design system draws each component once and names where. GitHub's
 Primer and IBM's Carbon each ship one package of component styles, and each lints application
@@ -128,7 +161,7 @@ retires the old page and merges the two sheets anyway. The sentence then names o
 What would flip it: a swap far enough off that two homes would confuse the people working on
 the GUI in the meantime.
 
-### Question 3's practice brief (awaiting Yue; practice survey 2026-12-01)
+### Question 3's practice brief (ruled 2026-12-01; practice survey 2026-12-01)
 
 *What practice does.* Design systems take every font size from their type scale and lint for
 it. Primer's `primer/typography` rule enforces typography variables for font sizes. Carbon's
@@ -148,8 +181,6 @@ words beside it, and the unit from about 12.2 to 13 px, still a pixel under its 
 pixels are the maintainer's call. If the space group should stand out from the words, or the
 unit should stay smaller, the practice route is a new step in the type scale (`next/next.css`
 sets `/next`'s `--text` steps), never a literal in the panel.
-
-### Inherited
 
 ## Non-goals
 
@@ -172,11 +203,19 @@ sets `/next`'s `--text` steps), never a literal in the panel.
       `next/` file fails the guard (run red once).
 - [x] Skill: none. The guard is a test over the GUI's source and changes nothing an agent
       driving rietx reads.
-- [ ] Apply question 1's ruling of 2026-12-01: `.mbtn` joins `REGISTERS`, and STYLE.md
+- [x] Apply question 1's ruling of 2026-12-01: `.mbtn` joins `REGISTERS`, and STYLE.md
       § Components gains a menu-button row.
-- [ ] Apply questions 2 and 3 once the maintainer answers the practice briefs (§ Questions for
-      the maintainer): STYLE.md's "drawings live in `app.css`" sentence, and the two `OFF_SCALE`
-      sizes, with the dist rebuilt if a size moves.
+- [x] Apply question 2 as settled on 2026-12-01: STYLE.md's "drawings live in `app.css`"
+      sentence names `next/next.css` too, until the swap (PR #1945).
+- [x] Apply question 3 as ruled on 2026-12-01: in `next/Params.svelte`, `.bt .sg` takes
+      `var(--text)` and `.unit` takes `var(--text-sm)`; both leave `OFF_SCALE` in
+      `lib/style.test.ts`; the dist is rebuilt. Build it after Yue's look at the example,
+      unless he changes the sizes. Built after his look of 2026-12-02, with the symbol's gap
+      to the crystal system shortened to `--s3` (§ Rulings); before and after in
+      `2246-screenshots/README.md`.
+- [x] Apply the ruling of 2026-12-03: the band's name at `--text`, bold and on its ground;
+      `--text-band` removed; the same heading pattern checked across the band's siblings.
+- [x] Apply its reversal of the same day: the band's name back at `--text-band` (17 px).
 
 ## Acceptance
 
@@ -195,6 +234,153 @@ acceptance row 3 names this WP.
 - `gui/STYLE.md` § Components; WP-1201 (the guard's origin).
 
 ## Handover log
+
+- **2026-12-03, reversal** (PR #1974, branch `wp2246-q3-sizes`, by a ghostshift runner) — The
+  name in each Parameters band is 17 px again, as before the follow-up below. Yue saw the 14 px
+  name on the review page and took that ruling back: "I take it back, the smaller name looks
+  bad." The rest of the PR stands: the space group and the crystal system at 14 px, a unit at
+  13 px, the symbol's 8 px gap, and the guard reading `next/`.
+  - *Done*: § Rulings records the reversal and a task line ticks it. `85b3136ad`'s change to
+    `gui/src` is reversed whole: `--text-band` (17 px) is back in `next/next.css`, `.bt` takes
+    it, `.bt .sg` and `.bt .muted` take `var(--text)` again, and `lib/style.test.ts` accepts
+    four steps. The milestone record says the name keeps 17 px. Merged `origin/main` at
+    `607676ecb` (the dist taken from main and rebuilt; `v1.14.md` kept both new sections).
+    The review page now shows 14 px before and 17 px after, on `fap` and `nac`, both themes.
+  - *Measured* (`[dev]` venv plus playwright, darwin/arm64, node v24.22.1, the band probe on
+    `fap` and `nac` at 1440 × 900): band names 14 px before and 17 px after, no page errors.
+    vitest 1132 passed in 74 files; svelte-check 514 files, 0 errors. `test_gui_dist.py`,
+    `test_gui_style_guide.py`, `test_docs_consistency.py`, `test_gui_manual.py` and
+    `test_vale.py`: 111 passed, 1 skipped. Every `tests/*_browser.py` at `-n 4`: 209 passed.
+    Ruff, rulebook limits, audit delta and code references clean; Vale 0 errors (295
+    warnings, none on a file this branch touches).
+  - *Next*: Yue's look at the review page, then the merge.
+
+- **2026-12-03, follow-up** (PR #1974, branch `wp2246-q3-sizes`, by a ghostshift runner) — The
+  name in each Parameters band is now 14 px, the size of the space group, the crystal system
+  and the rows under it. It stays bold, under its 2 px rule, on the darker ground, as Yue
+  ruled the same day. The band keeps its 44 px height, so nothing below it moves. On the
+  two-phase `nac` example, two shut phase bands still sit 14 px apart, each with its own rule
+  and ground. The review page shows both, before and after.
+  - *Done*: § Rulings quotes the maintainer. `.bt` in `next/Params.svelte` takes
+    `var(--text)`; the `.bt .sg` and `.bt .muted` sizes, now inherited, are gone.
+    `--text-band` leaves `next/next.css`, and `lib/style.test.ts` accepts three steps, so a
+    heading set larger than its words fails the guard. Dist rebuilt.
+  - *Siblings in `Params.svelte`*: the phase and Instrument bands share `.bt`, so both moved.
+    A group's name (`.ht`: Cell, Size and strain) was already 14 px bold. The atom table's
+    column heads are 13 px, the size of the numbers in its cells. Nothing else changed.
+  - *Siblings outside the file, listed, not changed*: (1) `next/Start.svelte`'s `h2`
+    (Recent, Examples) is 13 px, weight 500, muted, over 14 px rows, so it sits apart by size
+    and colour rather than weight. (2) Today's page sets every `h2, h3` uppercase at
+    `--text-xs` (10.5 px) in `app.css`; `gui/STYLE.md` § Type already names it for the
+    sentence-case piece. Every other `/next` heading takes `next.css`'s 14 px bold `h2, h3`
+    rule, and `next/Interactive.svelte`'s tinted `.grp` band is already 14 px bold.
+  - *Measured* (`[dev]` venv plus playwright 1.65.3, darwin/arm64, node v24.22.1, a browser
+    probe on `fap` and `nac` at 1440 × 900, both themes): band names 17 px before, 14 px after,
+    weight 600, band height 44 px both; no page errors. vitest 1105 passed in 73 files;
+    svelte-check 512 files, 0 errors. `test_gui_dist.py`, `test_gui_style_guide.py`,
+    `test_docs_consistency.py`, `test_gui_manual.py` and `test_vale.py`: 107 passed, 1
+    skipped. Every `tests/*_browser.py` at `-n 4`: 201 passed, 2 failed. The two were the 3D
+    viewer's blank canvas and a series run's timing, neither on this panel. Rerun alone, both
+    files gave 13 passed. Ruff, rulebook limits, audit delta and code references clean; Vale
+    0 errors (295 warnings, none on a file this branch touches).
+  - *Next*: Yue's look at the review page.
+
+- **2026-12-03** (PR #1974, branch `wp2246-q3-sizes`, by a ghostshift runner) — Every font size
+  on the rebuilt page now names a step of the type scale, so the style test's list of
+  exceptions is empty. The space group in a phase's band is drawn at 14 px, the size of the
+  words beside it, and a unit at 13 px, the size of its number. The symbol now sits 8 px from
+  its crystal system, where it sat 12 px, the same step as between the name and the symbol.
+  The maintainer had said he could not tell the two sizes apart and that the gap was too long.
+  The review page `2246-screenshots/README.md` shows each change before and after. The WP
+  closes with every task ticked.
+  - *Done*: § Rulings records the maintainer's words of 2026-12-02 and the gap's step
+    (`--s3`, settled by Claude under `gui/STYLE.md` § Spacing and density). In
+    `next/Params.svelte`, `.bt .sg` takes `var(--text)` and `--s3`, `.bt .muted` `--s3`, and
+    `.unit` `var(--text-sm)`. `OFF_SCALE` in `lib/style.test.ts` is gone; the test asserts
+    no off-scale size. Dist rebuilt. Today's page draws the same pair 8 px apart and needs
+    nothing; no other place draws a symbol beside its crystal system. Narrative moved to the
+    v1.14 record; the empty § Inherited and the Priority line deleted.
+  - *Measured* (`[dev]` venv plus playwright 1.65.3, darwin/arm64, node v24.22.1, a browser
+    probe on `fap` at 1440 × 900): before, the symbol 14.84 px, the unit 12.18 px, the
+    symbol-to-system ink gap 13.2 px (12 px margin) and the name-to-symbol gap 8.0 px. After,
+    14 px, 13 px and 9.1 px (8 px margin); today's page 9.0 px. vitest 1104 passed in 73
+    files (no new case: the size test now asserts an empty list); svelte-check 0 errors.
+    Every GUI browser file with the GUI python files and `test_docs_consistency.py` (`-n 4`
+    beside other runners' suites): 413 passed, 1 skipped, 1 failed. The failure was today's
+    page's Refine button not drawn within 30 s, in a test this branch does not reach; it
+    passed alone, with the baseline test (3 passed). `test_gui_dist.py` and
+    `test_docs_consistency.py` on the final tree: 72 passed, 1 skipped. Ruff clean; Vale 0
+    errors (295 warnings, none on a file this branch touches); rulebook limits and skill caps
+    clean; `tests.reader_output` exit 0, unchanged. The fast selection did not run: other
+    runners held the machine's suite lock, so CI's matrix is its count.
+  - *Review*: `/code-review high --fix` found three. Fixed: the review page had said the unit
+    sits a pixel under its number, but the value box draws its digits at `--text-sm` too, so
+    the unit now matches the number; the same rule reaches the value popover's limits row
+    (11.3 px to 13 px), which the page now names. The `.unit` comment says so. Fixed too: the
+    size test accepted any `var(--text…)`, so a new step declared anywhere passed. It now
+    names the four it accepts: `app.css`'s three and `next.css`'s `--text-band`, the
+    prototype's 17 px band name. A planted `var(--text-huge)` fails it (run red once). No heuristic, audit-table row or CLAUDE.md
+    line was added, so no generality review.
+  - *Next*: none in this WP. If the maintainer, on the review page, wants the unit smaller
+    than its number or another gap, practice adds a type-scale step, and a new WP carries it.
+
+- **2026-12-02** (PR #1965) — The menu button is now a register the style test guards, as Yue
+  ruled on 2026-12-01. A piece of the rebuilt page that gives the workflow menu or a plan's
+  name its own size, padding or radius now fails the test, and `gui/STYLE.md` has a
+  menu-button row. Nothing on screen moved. One task is left, question 3's two type sizes. It
+  still waits on Yue's look, and the light and dark screenshots for it are made.
+
+  *Done.* `.mbtn` joins `REGISTERS` in `lib/style.test.ts`. `gui/STYLE.md` § Components gains
+  a Menu button row; its drawing is described from the rebuild's `next.css` and marked
+  inferred. The review added `.ib` and `.mbtn` to `gui/CLAUDE.md`'s register table ("eleven
+  registers") and moved `next.css`'s menu-button comment onto its rule. Those rows took
+  `gui/CLAUDE.md` 188 B over its byte budget (`tests/rulebook_limits.py`), so each row is one
+  clause and the section's pointer to WP-2134 is gone. The dist is rebuilt, because the digest
+  covers `.test.ts` and `.css` files; only `build-info.json` moved.
+
+  *Measured.* Node v24.22.1 on macOS arm64. A planted `.mbtn.name { padding: 1px }` in
+  `next/Plan.svelte` turned the guard red (1 of 10 tests), then was removed. Vitest 73 files,
+  1102 tests passed; svelte-check 512 files, 0 errors, 0 warnings. Python, worktree `[dev]`
+  venv plus `playwright`: `test_gui_dist.py`, `test_gui_style_guide.py` and
+  `test_docs_consistency.py` gave 76 passed and 1 skipped (the 1.14.0 release-notes round
+  trip, an empty notes file). No python changed, so the python suite did not run.
+
+  *Question 3's screenshots, for Yue.* A real browser (chromium, example `fap` fitted through
+  the server, 1440 × 900, a temp state dir) on the committed dist, with the two sizes moved by
+  an injected stylesheet; no source was edited and the change is not applied. In
+  `~/.cache/ghostshift/rietx/wp-2246/shots/` (a copy in
+  `~/.cache/ghostshift/rietx/gui-rulings-b/wp2246-light-dark/`): `pair-light.png` and
+  `pair-dark.png` put today on the left and the scale on the right at device scale 2;
+  `window-{light,dark}-{now,on-scale}.png` show the whole window with the region boxed in red;
+  `measures.json` holds the computed sizes. Both themes measure the same: the space group goes
+  from 14.84 to 14 px under a 17 px phase name, and a unit from 12.18 to 13 px beside a 14 px
+  value. No page errors.
+
+  *Review.* `/code-review high --fix` made the two fixes above. Declined, each a visual
+  question for Yue's screen review (milestone row 10) like the seven classes of the 2026-11-25
+  entry: (a) the File menu's name button (`.fm-name`, `panels/FileMenu.svelte`) takes the menu
+  button's drawing in `next.css` but is spelled `pick fm-name`, so the guard cannot see the
+  radius and hover ground FileMenu sets. Read from the selectors, not in a browser, its hover
+  shows a tinted ground where the workflow menu shows a border. (b) The chevron is drawn three
+  ways: `.mbtn .chev` 12 px in ink (Frame), Plan's own `.caret` 10 px muted, and a `▾` glyph in
+  the File menu. Also declined: `rules()` splits selectors on the commas inside `:not(…)`, so
+  `.x:not(.mbtn) { padding }` would read as an override; it fails closed and no file hits it.
+
+  *Settled by Claude.* The STYLE.md row's words ("Opens a menu"; a word and a chevron, no
+  border at rest, a border on hover and while its menu is open) describe what `next.css`
+  draws, under the ruling that it is a kind; the source tag says the drawing is inferred.
+
+  *Generality.* Not dispatched: no `_audit.py` row and no package heuristic.
+
+  Next: Yue looks at `pair-light.png` and `pair-dark.png` and says go, or names other sizes
+  (practice's route for another size is a new type-scale step in `next/next.css`, never a
+  literal). Then one short session does the last task: two lines in `next/Params.svelte`,
+  `OFF_SCALE` emptied, the dist rebuilt, vitest and svelte-check, and the WP closes.
+
+- **2026-12-01** (PR #1945, docs only) — Yue ruled question 3 in chat: both off-scale sizes
+  move to the scale, pending his look at an example (two screenshots, § Rulings). On question 2 he
+  said the old page does not matter, so Claude settled it: STYLE.md names `next.css` until the
+  swap, edited in the same PR. One task is left, the two sizes.
 
 - **2026-12-01** (PR #1939, docs only) — Yue answered question 1 on the 2026-12-01 questions page:
   the menu button is a register. Questions 2 and 3 came back as requests for best practice, and

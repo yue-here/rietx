@@ -730,7 +730,8 @@ BRAGG_BRENTANO_CELL_PPM = 85.0
 #: duplicating the text would let the two copies disagree.
 _PER_CANDIDATE_CODES = ("INDEX_GEOMETRIC_AMBIGUITY", "INDEX_BRAVAIS_AMBIGUOUS",
                         "INDEX_PREDICTED_BUT_ABSENT", "INDEX_IMPURITY_LINES",
-                        "INDEX_VOLUME_UNPHYSICAL", "INDEX_SUPERCELL_REFUTED")
+                        "INDEX_VOLUME_TOO_SMALL", "INDEX_VOLUME_TOO_LARGE",
+                        "INDEX_SUPERCELL_REFUTED")
 
 
 def candidate_diagnostics(cand) -> list[Diagnostic]:
@@ -783,32 +784,32 @@ def candidate_diagnostics(cand) -> list[Diagnostic]:
     # the code then reads the same on a candidate validated directly, before
     # the gate has run, and on a validation the gate reads as failed; and a
     # count outside de Wolff's window is said, at ``info``, rather than lost
-    lebail = cand.lebail
+    validation = cand.pawley
     in_window = outside = 0
     # a diverged fit is as unread as a failed one: consensus.caveats_for
     # reports both as validation_failed, and this block must not say otherwise
-    if lebail is not None and lebail.status not in ("failed", "diverged"):
-        if lebail.absent_source == "line_screen":
-            in_window = lebail.predicted_but_absent_uncancellable_in_window or 0
-            outside = (lebail.predicted_but_absent_uncancellable or 0) - in_window
+    if validation is not None and validation.status not in ("failed", "diverged"):
+        if validation.absent_source == "line_screen":
+            in_window = validation.predicted_but_absent_uncancellable_in_window or 0
+            outside = (validation.predicted_but_absent_uncancellable or 0) - in_window
         else:
-            in_window = lebail.predicted_but_absent
+            in_window = validation.predicted_but_absent or 0
     if in_window > 0 or outside > 0:
-        tt = lebail.predicted_but_absent_two_theta
-        if lebail.absent_source == "line_screen":
+        tt = validation.predicted_but_absent_two_theta
+        if validation.absent_source == "line_screen":
             message = (
                 f"{in_window} of the "
                 "lines this lattice predicts inside the first twenty observed "
                 "lines, that no extinction could remove, have nothing above the "
                 "picker's background envelope at the measured width "
-                f"({lebail.predicted_but_absent} absent over the whole range, "
-                f"{lebail.predicted_but_absent_uncancellable} uncancellable)."
+                f"({validation.predicted_but_absent} absent over the whole range, "
+                f"{validation.predicted_but_absent_uncancellable} uncancellable)."
                 + ("" if in_window else " None of them is in the window, so "
                    "the count caps nothing: above it a correct cell's weak "
                    "general reflections go undetected too."))
         else:
             message = (
-                f"{lebail.predicted_but_absent} of {lebail.n_reflections} "
+                f"{validation.predicted_but_absent} of {validation.n_reflections} "
                 "reflections this lattice predicts have no net intensity "
                 "above the fitted background.")
         out.append(Diagnostic(
@@ -818,7 +819,7 @@ def candidate_diagnostics(cand) -> list[Diagnostic]:
             where=where + ([f"first at {tt[0]:.3f}°"] if tt else []),
             suggestion=("Compare the smaller cell that indexes the same lines: "
                         "the pairwise supercell check against it is what "
-                        "refutes, this count only caps. lebail.rwp cannot "
+                        "refutes, this count only caps. pawley.rwp cannot "
                         "separate them: a converged fit of a cell that "
                         "predicts every reflection of another fits at least "
                         "as well (0.164 against 0.164 for a doubled cell on "
@@ -852,28 +853,47 @@ def candidate_diagnostics(cand) -> list[Diagnostic]:
                         "pattern at absent_two_theta before you discard "
                         "this cell.")))
 
-    if lebail is not None and lebail.unmatched_observed:
-        tt = lebail.unmatched_observed_two_theta
+    if validation is not None and validation.unmatched_observed:
+        tt = validation.unmatched_observed_two_theta
         out.append(Diagnostic(
             level="warning", code="INDEX_IMPURITY_LINES",
-            message=(f"{lebail.unmatched_observed} observed peak(s) have no "
+            message=(f"{validation.unmatched_observed} observed peak(s) have no "
                      "calculated reflection nearby after a whole-pattern "
-                     f"{_MODE_NAMES[lebail.mode]} "
+                     f"{_MODE_NAMES[validation.mode]} "
                      "fit of this cell."),
             where=where + ([f"strongest region near {tt[0]:.3f}°" ] if tt else []),
             suggestion=("If a handful of lines remain, subtract the solved "
                         "phase and index the remainder. If most of the "
                         "pattern is unmatched, treat the cell as wrong.")))
 
-    if "volume_unphysical" in cand.confidence_caveats:
+    if "volume_too_small" in cand.confidence_caveats:
+        from .engines import DEFAULT_MIN_VOLUME
         out.append(Diagnostic(
-            level="warning", code="INDEX_VOLUME_UNPHYSICAL",
-            message=(f"The cell volume {cand.volume:.1f} Å³ is below a single "
-                     "atom's exclusion volume or clear of Smith's (1977) "
-                     "envelope for the number of lines observed."),
+            level="warning", code="INDEX_VOLUME_TOO_SMALL",
+            message=(f"The cell volume {cand.volume:.1f} Å³ is below "
+                     f"{DEFAULT_MIN_VOLUME:g} Å³, the floor a search keeps by "
+                     "default."),
             where=where,
-            suggestion=("Narrow max_volume to the envelope assess_peak_list "
-                        "supplied, or measure more lines.")))
+            suggestion=("Check the wavelength, since a wrong one scales every "
+                        "volume by its cube. The cell may be a fraction of the "
+                        "true one: compare it with a larger candidate that "
+                        "indexes the same lines, or pass formula= and read "
+                        "formula_units. A real cell can be this small too, "
+                        "such as the primitive cell of copper or iron (about "
+                        "11.8 Å³) or a high-pressure phase.")))
+    if "volume_too_large" in cand.confidence_caveats:
+        from .quality import VOLUME_ENVELOPE_SLACK
+        out.append(Diagnostic(
+            level="warning", code="INDEX_VOLUME_TOO_LARGE",
+            message=(f"The cell volume {cand.volume:.1f} Å³ is over "
+                     f"{VOLUME_ENVELOPE_SLACK:g} times Smith's (1977) estimate "
+                     "for the lines observed, so the cell predicts more lines "
+                     "than the pattern shows."),
+            where=where,
+            suggestion=("Check the peak list for weak lines the picker "
+                        "missed, since each one raises the estimate. Otherwise narrow "
+                        "max_volume to the envelope assess_peak_list supplied, "
+                        "which drops this cell, or measure more lines.")))
     return out
 
 
@@ -909,7 +929,7 @@ def index_diagnostics(result, instrument=None) -> list[Diagnostic]:
             where=[f"{c.system} {c.centring}, V = {c.volume:.1f} Å³"
                    for c in high],
             suggestion=("Compare their figure-of-merit panels, and their "
-                        "lebail.rwp where neither cell predicts every "
+                        "pawley.rwp where neither cell predicts every "
                         "reflection of the other (supercell_checks says), "
                         "and extend the 2θ range to reach a high-angle "
                         "reflection that separates them.")))
@@ -1070,7 +1090,7 @@ def extinction_class_diagnostics(cand) -> list[Diagnostic]:
             suggestion=("Check those 2θ positions against IndexingResult's "
                         "unmatched_observed for an impurity line before you "
                         "drop the class. Declare an excess about a degree wide "
-                        "as a HumpComponent in the Le Bail pre-fit.")))
+                        "as a HumpComponent in a Pawley pre-fit.")))
     if cand.n_absent and cand.n_testable == 0:
         out.append(Diagnostic(
             level="info", code="EXTINCTION_SYMBOL_AMBIGUOUS",
@@ -1117,7 +1137,7 @@ def extinction_diagnostics(screen, fit_errors=None) -> list[Diagnostic]:
         net = screen.reference_rwp_net
         perfect = screen.perfect_fit_rwp_net
         prefit = ("" if screen.prefit_rwp is None else
-                  f" (after a cell-free Le Bail prefit at Rwp "
+                  f" (after a cell-free Pawley prefit at Rwp "
                   f"{screen.prefit_rwp:.3f})")
         # which of the two failed, by arithmetic on the screen's own numbers:
         # a fit leaving only the noise reads √(N/(N+S)), past the bound when
@@ -1151,9 +1171,10 @@ def extinction_diagnostics(screen, fit_errors=None) -> list[Diagnostic]:
                      "abstains" + which),
             where=[f"{screen.system} {screen.centring}, cell "
                    f"{_cell_str(screen.cell)}"],
-            suggestion=("any of these, in no order: the cell (a few tenths of a "
-                        "per cent off at synchrotron resolution is outside the "
-                        "basin a Le Bail can refine it from; re-index it from a "
+            suggestion=("any of these, in no order: the cell (at synchrotron "
+                        "resolution, about 1 % off is outside the basin the "
+                        "cell-free Pawley fit can refine it from, and a few tenths "
+                        "of a per cent with refine_cell=False; re-index it from a "
                         "better start), a phase the reference does not model, "
                         "weak data (counting longer helps; re-indexing does "
                         "not), the range, the wavelength, the width law")))

@@ -161,7 +161,7 @@ def test_document_round_trip_including_infinite_bounds(tmp_path, pattern_file):
     raw = json.loads((project.path / PROJECT_JSON).read_text(encoding="utf-8"))
     # WP-2030: the indexing controls' formula; also #193's
     # intermediate_lorentz_window_tol on the plan
-    assert raw["format_version"] == "1.6"
+    assert raw["format_version"] == "1.7"
     assert raw["patterns"][0]["reader"] == "xy"
 
     reopened = rx.Project.open(project.path)
@@ -729,7 +729,7 @@ def test_a_pattern_only_project_is_created_saved_and_reopened(tmp_path, pattern_
 
 
 def test_multi_pattern_projects_are_refused_not_truncated(tmp_path, pattern_file):
-    """The ``patterns`` list is the multi-histogram seam, not a feature yet."""
+    """The ``patterns`` list is the joint seam, not a feature yet."""
     project = _create(tmp_path / "s.rex", pattern_file)
     doc_path = project.path / PROJECT_JSON
     raw = json.loads(doc_path.read_text(encoding="utf-8"))

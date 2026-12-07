@@ -46,6 +46,11 @@ promise stages every break).
 
 ### Inherited
 
+- **2026-12-02, from WP-2238: the "Held for Yue" test in § Rulings is partly answered.** On
+  2026-11-28 (issue #1836) Yue gave Mike the call on magnetic readers: "for magnetic readers,
+  give the decision to mike. He owns magnetic". Each new non-magnetic case still goes to Yue.
+  Whether distortion-mode readers count as magnetic was not said. Recorded in
+  `docs/rulings.md` § Triggers; update the held line when this WP is next worked.
 - **2026-12-01, from the issue triage (#1593, WP-1315's follow-ups): a zip of patterns is one
   more multi-scan format.** WP-1315's PR #1592 (mustachefeeling, open) reads a plain `.zip`
   as N scans, member k in sorted name order, and with no `scan=` reads member 0 under

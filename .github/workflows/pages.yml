@@ -82,9 +82,10 @@ jobs:
       # spglib and rietx-kernels cross-compiled for Pyodide take ~6 min, so they are
       # cached on the script that builds them and on the kernels' own source, which it
       # builds from this checkout.  The site serves a rietx wheel built from this commit
-      # with this commit's notebooks: the two match by construction, which is the rule
-      # the landing page's tag keeps for Colab (WP-1917), and a fix reaches the browser
-      # on merge rather than at the next release.
+      # with this commit's notebooks, so a fix reaches the browser on merge rather than
+      # at the next release.  The notebooks' saved outputs are those of their last
+      # rebuild, usually the last release's (WP-2310), so while main is a development
+      # version each install cell says a rerun can print other numbers.
       # kernels/** is the path kernels.yml rebuilds on, so its pyproject.toml (maturin's
       # config) re-keys the cache too.  Saved as soon as the wheels exist rather than at
       # job end: cancel-in-progress would otherwise discard six minutes on a busy main.

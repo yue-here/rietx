@@ -22,6 +22,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 import rietx as rx
@@ -561,19 +562,23 @@ def test_a_binary_file_is_refused_by_name_rather_than_by_traceback(tmp_path):
     assert "8 of its 2056 bytes are NUL, the first at offset 8" in message
 
 
-def _fullprof_ins0(nul: bool, wave: int = 0) -> bytes:
+def _fullprof_ins0(nul: bool, wave: int = 0, count_line: bool = True) -> bytes:
     """The issue #1834 layout: ``!`` lines, a start-step-end line, ten counts a line.
 
     WinPLOTR leaves a NUL in the ``! Initial format:`` comment, so ``nul``
-    plants one there, as the deposit's two files carry it.  ``wave`` lifts
+    plants one there, as the deposit's 1.6 K file carries it.  ``wave`` lifts
     every other line of counts, so the first column no longer falls steadily.
+    ``count_line=False`` drops the start-step-end line.  The ``Ins = 0`` reader
+    then declines the file, and the refusals of WP-2309 (a) and (b) are what a
+    caller meets.
     """
     counts = [1000 - 4 * i + (37 * i) % 50 + wave * ((i // 10) % 2)
               for i in range(400)]
     body = "".join(" ".join(f"{c:7d}" for c in counts[i:i + 10]) + "\n"
                    for i in range(0, 400, 10))
     return ("! MAB 200 K\n! Initial format:" + ("\x00" if nul else "")
-            + " INSTRM_0\n  10.000  0.050  29.950\n" + body).encode()
+            + " INSTRM_0\n" + ("  10.000  0.050  29.950\n" if count_line else "")
+            + body).encode()
 
 
 def test_a_nul_in_a_comment_of_a_text_file_is_named_by_offset_and_line(tmp_path):
@@ -581,14 +586,14 @@ def test_a_nul_in_a_comment_of_a_text_file_is_named_by_offset_and_line(tmp_path)
     carry one.  The refusal used to call such a file binary.  It now names the
     NUL's offset and line, shows the line, and says the NUL is the cause."""
     p = tmp_path / "MAB_200K.dat"
-    p.write_bytes(_fullprof_ins0(nul=True))
+    p.write_bytes(_fullprof_ins0(nul=True, count_line=False))
 
     with pytest.raises(ValueError) as refusal:
         rx.read_pattern(p)
     message = str(refusal.value)
 
     assert "looks binary" not in message
-    assert ("its 3264 bytes hold 1 NUL byte, at offset 29, on line 2 "
+    assert ("its 3240 bytes hold 1 NUL byte, at offset 29, on line 2 "
             "('! Initial format:\\x00 INSTRM_0')") in message
     assert "delete the NUL and read it again" in message
 
@@ -721,14 +726,14 @@ def test_rows_of_ten_counts_are_refused_for_their_width(tmp_path, wave, symptom)
     fell steadily, the scan was reversed and refused as an axis past 180°.
     The width is the cause, so the refusal names it and the line in both."""
     p = tmp_path / "MAB_200K.dat"
-    p.write_bytes(_fullprof_ins0(nul=False, wave=wave))
+    p.write_bytes(_fullprof_ins0(nul=False, wave=wave, count_line=False))
 
     with pytest.raises(ValueError) as refusal:
         rx.read_pattern(p)
     message = str(refusal.value)
 
     assert message.startswith("MAB_200K.dat: its data rows hold 10 numbers each "
-                              "(line 4: '1000 ")
+                              "(line 3: '1000 ")
     assert "Concatenating" not in message and "x axis runs" not in message
     assert "the first column reaches 1" in message
     cause = refusal.value.__cause__
@@ -737,16 +742,41 @@ def test_rows_of_ten_counts_are_refused_for_their_width(tmp_path, wave, symptom)
 
 def test_a_wide_file_whose_first_columns_are_a_scan_still_reads(tmp_path):
     """The width refusal fires only where the read already failed, so a file
-    that read before reads the same (the D1B spreadsheet export's shape,
-    ``tests/test_d1b_co3o4_quench.py``)."""
+    whose first three columns read as a scan reads by them (the D1B
+    spreadsheet export's shape, ``tests/test_d1b_co3o4_quench.py``).  Ruled
+    2026-12-01, "warn and read for now" (WP-2309 (a′)): the read says which
+    columns it took, since a third column that is a weight fits wrong weights
+    in silence."""
     p = tmp_path / "wide.dat"
     p.write_text("".join(f"{10 + 0.1 * i:.2f}\t{100 + i}\t{10.0}\t\t1.0\t{i}\n"
                          for i in range(50)), encoding="utf-8")
+    found: list = []
 
-    pattern = rx.read_pattern(p)
+    pattern = rx.read_pattern(p, diagnostics=found)
 
     assert len(pattern.two_theta) == 50
     assert list(pattern.sigma) == [10.0] * 50
+    (d,) = [d for d in found if d.code == "PATTERN_COLUMNS_IGNORED"]
+    assert d.level == "warning" and d.value == 5.0 and d.where == ["sigma"]
+    assert "rows hold 5 numbers each (line 1:" in d.message
+    assert "columns 4 to 5 were not read" in d.message
+    assert "Column 3 was taken as the esd of column 2" in d.message
+
+    three = tmp_path / "three.xye"
+    three.write_text("".join(f"{10 + 0.1 * i:.2f} {100 + i} 10.0\n"
+                             for i in range(50)), encoding="utf-8")
+    found = []
+    rx.read_pattern(three, diagnostics=found)
+    assert "PATTERN_COLUMNS_IGNORED" not in {d.code for d in found}
+
+    # a rising first column past 180° is refused, so no columns were taken
+    past = tmp_path / "past.dat"
+    past.write_text("".join(f"{170 + 0.5 * i:.2f} {100 + i} 10.0 {i}\n"
+                            for i in range(50)), encoding="utf-8")
+    found = []
+    with pytest.raises(ValueError, match="No scattering angle exceeds 180"):
+        rx.read_pattern(past, diagnostics=found)
+    assert "PATTERN_COLUMNS_IGNORED" not in {d.code for d in found}
 
 
 def test_a_stitched_wide_scan_inside_180_keeps_the_order_refusal(tmp_path):
@@ -761,6 +791,168 @@ def test_a_stitched_wide_scan_inside_180_keeps_the_order_refusal(tmp_path):
 
     with pytest.raises(ValueError, match="does not run in one direction"):
         rx.read_pattern(p)
+
+
+@pytest.mark.parametrize("name, n, first, last, y0, zero_last", [
+    ("MAB_200K.dat", 879, 4.63537, 136.33537, 8787.0, True),    # no NUL
+    ("MAB_1p6K.dat", 880, 4.57399, 136.42399, 25065.0, False),  # 7 NULs
+    ("MAB_100K.dat", 879, 4.63537, 136.33537, 7249.0, True),    # NULs, a bare LF
+])
+def test_the_deposit_files_read_with_the_range_their_count_line_states(
+        name, n, first, last, y0, zero_last):
+    """WP-2309, issue #1834: the WinPLOTR files of the Mendeley deposit read as
+    FullProf reads them, with FullProf's point counts (its ``.out`` files).
+    σ is √y, and a final count of 0 has no weight, as FullProf and GSAS-II fit
+    it.  That holds under WinPLOTR's sigma warning too: withheld, σ would
+    fall back to √max(y, 1) and fit that 0 as a measured zero."""
+    path = DATA / "fullprof_ins0" / name
+    found: list = []
+    pattern = rx.read_pattern(path, diagnostics=found)
+
+    assert identify_format(path).name == "fullprof_ins0"
+    tt = np.asarray(pattern.two_theta)
+    assert len(tt) == n
+    assert tt[0] == pytest.approx(first, abs=1e-9)
+    assert tt[-1] == pytest.approx(last, abs=1e-6)
+    assert np.diff(tt) == pytest.approx(0.15, abs=1e-9)
+    assert pattern.intensity[0] == y0
+    y = np.asarray(pattern.intensity)
+    assert np.asarray(pattern.sigma)[y > 0] == pytest.approx(np.sqrt(y[y > 0]))
+    codes = [d.code for d in found]
+    assert ("PATTERN_SIGMA_NONPOSITIVE" in codes) is zero_last
+    assert list(np.flatnonzero(pattern.nonpositive_sigma_mask())) == (
+        [n - 1] if zero_last else [])
+
+
+def test_winplotr_s_sigma_warning_is_reported_with_the_file_it_came_from():
+    """The 200 K and 1.6 K headers say their σ "will not be rigourously right",
+    and name the summed file they were converted from.  The 100 K header says
+    neither, and nothing is reported."""
+    found: list = []
+    rx.read_pattern(DATA / "fullprof_ins0" / "MAB_200K.dat", diagnostics=found)
+    scaled = [d for d in found if d.code == "PATTERN_INTENSITY_SCALED"]
+    assert len(scaled) == 1
+    assert "line 6 of the header" in scaled[0].message
+    assert "'MAB_200K_2files_500MON.xy'" in scaled[0].message
+    assert "imaguitarist" not in scaled[0].message   # the name, not the path
+
+    found = []
+    rx.read_pattern(DATA / "fullprof_ins0" / "MAB_100K.dat", diagnostics=found)
+    assert "PATTERN_INTENSITY_SCALED" not in {d.code for d in found}
+
+
+def _ins0(tmp_path, text: str, name: str = "f.dat"):
+    p = tmp_path / name
+    p.write_text(text, encoding="utf-8")
+    return p
+
+
+def test_the_issue_layout_reads_with_or_without_its_nul(tmp_path):
+    """The synthetic file of the issue's layout reads, with its NUL or without
+    it.  FullProf skips any header line, NUL or not."""
+    for nul in (False, True):
+        p = tmp_path / f"nul{nul}.dat"
+        p.write_bytes(_fullprof_ins0(nul=nul))
+        pattern = rx.read_pattern(p)
+        assert len(pattern.two_theta) == 400
+        assert pattern.two_theta[-1] == pytest.approx(29.95)
+
+
+def test_any_header_line_and_any_number_of_counts_to_a_line_reads(tmp_path):
+    """FullProf 8.20 read a header line without ``!`` and a blank one, text
+    after the count line's three numbers, commas, and ragged lines of counts
+    (``tests/data/README.md`` § FullProf ``Ins = 0``)."""
+    p = _ins0(tmp_path, "a title without a mark\n\n# another\n"
+                        " 10.0 0.5 12.0  a comment\n"
+                        "1 2\n3, 4\n5\n")
+    pattern = rx.read_pattern(p)
+    assert list(pattern.two_theta) == [10.0, 10.5, 11.0, 11.5, 12.0]
+    assert list(pattern.intensity) == [1, 2, 3, 4, 5]
+
+
+@pytest.mark.parametrize("values, held", [("1 2 3 4", 4), ("1 2 3 4 5 6", 6)])
+def test_a_value_count_other_than_the_count_line_s_is_refused(
+        tmp_path, values, held):
+    """The count line states the number of points, and so does the data.  A
+    disagreement is refused either way: read to the count line's number,
+    FullProf's own ``Ins = 1`` example returned garbage."""
+    p = _ins0(tmp_path, f"! t\n 10.0 0.5 12.0\n{values}\n")
+    with pytest.raises(ValueError) as refusal:
+        rx.read_pattern(p)
+    message = str(refusal.value)
+    assert message.startswith("f.dat: the count line on line 2 gives 5 points "
+                              "(10° to 12° at 0.5°)")
+    assert f"holds {held} values after it" in message
+    assert "Ins other than 0" in message
+
+
+def test_a_line_after_the_count_line_that_is_not_numbers_is_refused(tmp_path):
+    p = _ins0(tmp_path, "! t\n 10.0 0.5 12.0\n1 2 3 4\n5 n/a\n")
+    with pytest.raises(ValueError, match=r"line 4 \(.5 n/a.\) is not a row"):
+        rx.read_pattern(p)
+
+
+def test_a_count_of_zero_or_below_has_no_weight(tmp_path):
+    """FullProf fits a count of 0 or -5 at no weight ("Intensity fixed to 1.0
+    and variance to 1E6").  The value stays the file's."""
+    p = _ins0(tmp_path, "! t\n 10.0 0.5 12.0\n9 0 -5 16 25\n")
+    found: list = []
+    pattern = rx.read_pattern(p, diagnostics=found)
+    assert list(pattern.intensity) == [9, 0, -5, 16, 25]
+    assert list(pattern.sigma) == [3, 0, 0, 4, 5]
+    assert list(pattern.nonpositive_sigma_mask()) == [False, True, True, False,
+                                                      False]
+    assert "PATTERN_SIGMA_NONPOSITIVE" in {d.code for d in found}
+
+
+def test_a_count_line_with_a_negative_step_reads_reversed(tmp_path):
+    p = _ins0(tmp_path, "! t\n 12.0 -0.5 10.0\n1 2 3 4 5\n")
+    found: list = []
+    pattern = rx.read_pattern(p, diagnostics=found)
+    assert list(pattern.two_theta) == [10.0, 10.5, 11.0, 11.5, 12.0]
+    assert list(pattern.intensity) == [5, 4, 3, 2, 1]
+    assert "PATTERN_SCAN_REVERSED" in {d.code for d in found}
+
+
+def test_a_column_file_is_not_taken_for_counts(tmp_path):
+    """Two gates keep a table of columns with ``xy``.  A first column that
+    steps by one constant is an abscissa, so a column file below a
+    start-step-end line is not this layout.  Rows as wide as the candidate
+    count line make it one row of a table (a TOPAS hkl list has one)."""
+    columns = _ins0(tmp_path, " 10.0 0.5 30.0\n" + "".join(
+        f"{10 + 0.5 * i:.1f} {100 + i}\n" for i in range(41)), "cols.xy")
+    assert identify_format(columns).name == "xy"
+    # 0.0167113° printed to four places steps 0.0167 and 0.0168: one
+    # constant to the printed precision
+    printed = _ins0(tmp_path, " 10.0 0.0167113 10.5013\n" + "".join(
+        f"{10 + 0.0167113 * i:.4f} {100 + i}\n" for i in range(31)), "four.xy")
+    assert identify_format(printed).name == "xy"
+    table = _ins0(tmp_path, "".join(f"0 {i} {i + 3} 2 7.6 0.15\n"
+                                    for i in range(8)), "hkl.txt")
+    assert identify_format(table).name == "xy"
+
+
+def test_counts_that_repeat_or_are_not_finite_are_not_an_abscissa(tmp_path):
+    """Low counts whose first fields run 4, 4, 5, 5, … step by one constant
+    to the unit, but repeat, so they are counts.  A NaN opening a row of
+    counts reaches the step gate too, and the sniff must not raise on it."""
+    counts = []
+    for r in range(40):
+        counts += [3 + (r + 1) // 2] + [3 + (r + 1) // 2 + j % 3 for j in range(9)]
+    body = "".join(" ".join(f"{c:7d}" for c in counts[i:i + 10]) + "\n"
+                   for i in range(0, 400, 10))
+    rising = _ins0(tmp_path, "! low\n  10.000  0.050  29.950\n" + body,
+                   "rising.dat")
+    assert identify_format(rising).name == "fullprof_ins0"
+    assert len(rx.read_pattern(rising).two_theta) == 400
+
+    for bad in ("nan", "inf"):
+        p = _ins0(tmp_path, f"! t\n 10.0 0.5 14.5\n1 2 3 4 5\n{bad} 7 8 9 10\n",
+                  f"{bad}.dat")
+        assert identify_format(p).name == "fullprof_ins0"
+        assert len(rx.read_pattern(p).two_theta) == 9    # the row dropped
+    huge = _ins0(tmp_path, "! t\n 0 1e-310 1e10\n1 2 3 4 5\n", "huge.dat")
+    assert identify_format(huge).name != "fullprof_ins0"
 
 
 def test_an_unclaimed_binary_raw_names_six_vendors_and_picks_none(tmp_path):
@@ -2987,7 +3179,9 @@ def test_the_real_v4_fixture_withholds_sigma_because_no_scale_verifies():
     d = rx.read_pattern(RAW4, diagnostics=diagnostics)
 
     assert d.sigma is None
-    assert [x.code for x in diagnostics] == ["PATTERN_INTENSITY_SCALED"]
+    # a third of its scrambled values are negative, which no count is (WP-1952)
+    assert [x.code for x in diagnostics] == ["PATTERN_INTENSITY_SCALED",
+                                             "PATTERN_INTENSITY_NOT_COUNTS"]
 
 
 def test_the_range_count_is_walked_not_counted_from_the_drive_names():
@@ -3301,7 +3495,9 @@ def test_v2_counts_are_the_files_with_none_raised_to_one(tmp_path):
     scaled = write_raw2(tmp_path / "scaled.raw", [0.25, -2.0, 4.5, 9.0] * 20)
     d = rx.read_pattern(scaled, diagnostics=notes)
     assert d.intensity[:4] == [0.25, -2.0, 4.5, 9.0]
-    assert [n.code for n in notes] == ["PATTERN_INTENSITY_SCALED"]
+    # 0.25 and -2.0 are no count, and the Poisson floor holds them (WP-1952)
+    assert [n.code for n in notes] == ["PATTERN_INTENSITY_SCALED",
+                                       "PATTERN_INTENSITY_NOT_COUNTS"]
 
 
 def _set_header_length(p, value):
@@ -3634,6 +3830,17 @@ def test_an_xydata_heading_carries_its_temperature(tmp_path):
     assert "temperature_k" not in silent.metadata
     plain = write_xy(tmp_path / "plain.xy", [10.0, 10.1, 10.2], [1.0, 2.0, 3.0])
     assert "temperature_k" not in rx.read_pattern(plain).metadata
+
+
+def test_a_d1b_temp_line_of_three_values_reads_its_first():
+    """ILL's D1B writes three values on ``TEMP``; the manual names one,
+    ``tsamp``, and the reader keeps that one and surfaces no other (WP-1952).
+    The third is a round value on every tracked file, and the empty
+    cryostat's first value, 330 K at a 120 K set point, is still what is read:
+    there was no sample to measure, and the reader does not choose."""
+    d1b = DATA / "d1b_co3o4_quench"
+    assert rx.read_pattern(d1b / "873q-300K.dat").metadata["temperature_k"] == "298.377"
+    assert rx.read_pattern(d1b / "vanadium_can_120K.dat").metadata["temperature_k"] == "330.0"
 
 
 def test_an_xydata_heading_line_is_never_read_as_a_point(tmp_path):

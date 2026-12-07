@@ -61,9 +61,9 @@ is the one the applied hold gives. A hold may be a glob, resolved as
 moves the background's band through the covariance too. A pending *release*
 needs no arm: a released parameter comes back fixed (``Refinement.unhold``), so
 its band is the held one. A literal path the table does not have is refused,
-never ignored, while a glob matching nothing is an empty sweep, as the hold
-verb takes it (``params.vector.is_literal_path``), so the band never refuses
-a hold that Apply accepts.
+never ignored, while a glob matching nothing is an empty sweep
+(``params.vector.is_literal_path``). The hold verb accepts that glob too and
+warns (WP-2303), so the band never refuses a hold that Apply accepts.
 """
 
 from __future__ import annotations
@@ -104,10 +104,13 @@ class UnknownHold(ValueError):
 def _free_table(project):
     """The working table with the intensity mode's force-fixed columns dropped."""
     from ..refine import mode_fixed_column
+    from ..schemas.common import phase_modes
 
     table = project.refinement._working_table()
-    mode = project.doc.mode
-    if mode in ("lebail", "pawley"):
+    # per phase: a Pawley phase beside Rietveld ones, or one holding extracted
+    # intensities (WP-2321), whose dummy atoms are force-fixed too
+    mode = phase_modes(project.refinement.structure, project.doc.mode)
+    if any(m != "rietveld" for m in mode):
         reach = table.column_reach()
         for path in [p for p in table.free_paths
                      if mode_fixed_column(reach.get(p, [p]), mode)]:

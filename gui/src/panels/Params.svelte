@@ -25,13 +25,13 @@
   import { ApiError, api } from "../api";
   import Help from "../Help.svelte";
   import HeldMark from "../HeldMark.svelte";
+  import SpaceGroup from "../SpaceGroup.svelte";
   import { paramKey, resolve, type HelpCorpus } from "../lib/help";
   import { editText, expText, numParts, slotWidth, slotsFor, type NumParts,
            type Slots } from "../lib/numslot";
   import { buildTree, triState, type AtomRow, type Group, type Line,
            type Section } from "../lib/paramtree";
   import type { ParamsDraft } from "../lib/recovery";
-  import { typesetSpaceGroup } from "../lib/spacegroup";
   import { asGlob, editState, matches, normalize, selection,
            validateEdit, varyEdit, varyOf, type ParamRow } from "../lib/table";
 
@@ -250,20 +250,22 @@
     positionEdits = new Map();
   }
 
-  async function patch(body: Record<string, unknown>): Promise<boolean> {
+  /** One `PATCH /api/params`: the route's answer when it landed, null when it
+   *  was refused, which is drawn as `refusal`. */
+  async function patch(body: Record<string, unknown>): Promise<any | null> {
     try {
       const payload = await api.patchParams(body);
       rows = normalize(payload.parameters);
       nFree = payload.n_free;
       refusal = "";
-      return true;
+      return payload;
     } catch (exc) {
       // a refusal is the useful answer, in the verb's own words; a 409 says a
       // run owns the table
       refusal = exc instanceof ApiError && exc.busy
         ? "a run is in flight — the table is read-only until it ends"
         : (exc as Error).message;
-      return false;
+      return null;
     }
   }
 
@@ -283,13 +285,21 @@
     if (holdEdits.size) body.hold = Object.fromEntries(holdEdits);
     if (limitEdits.size) body.limits = Object.fromEntries(limitEdits);
     if (restraintEdits.size) body.restraints = Object.fromEntries(restraintEdits);
-    if (Object.keys(values).length) say(`ref.set_values(${JSON.stringify(values)})`);
-    for (const [path, flag] of varyEdits) {
-      say(`ref.set_vary(${JSON.stringify(path)}, ${flag ? "True" : "False"})`);
-    }
-    for (const [path, flag] of holdEdits) {
-      say(`ref.${flag ? "hold" : "unhold"}(${JSON.stringify(path)})`);
-    }
+    // a typed position rides in the same request (WP-2248): the server
+    // projects it onto the site's DOFs, and a site that cannot reach it
+    // refuses the whole Apply rather than what came after the rest landed. An
+    // axis nobody typed goes as null, the atom's own where the values before
+    // it leave it, never this table's older copy.
+    const positions = Object.fromEntries([...positionEdits].map(([atom, fields]) =>
+      [atom, ["x", "y", "z"].map((axis) => axis in fields ? Number(fields[axis]) : null)]));
+    if (positionEdits.size) body.positions = positions;
+    // a refused patch ran nothing, so nothing is echoed and every edit stays
+    const landed = await patch(body);
+    if (!landed) return false;
+    // landed, so echoed in the order the route ran them
+    // (`session._apply_param_arms`): limits and restraints, the releases,
+    // values, positions, the vary flags, the holds. A script repeating them
+    // in another order is refused (`set_vary` on a path still held).
     if (limitEdits.size || restraintEdits.size) {
       const onInstrument = [...limitEdits.keys()].some((p) => p.startsWith("instrument."));
       const onStructure = restraintEdits.size > 0
@@ -298,35 +308,22 @@
         .filter(Boolean).join(", ");
       say(`ref.edit(${args})  # limits and restraints`);
     }
-    const needsPatch = Object.keys(values).length || varyEdits.size || holdEdits.size
-      || limitEdits.size || restraintEdits.size;
-    if (needsPatch) {
-      if (!(await patch(body))) return false;
-      // landed: a retry after a refused position below must not send these
-      // again (an unhold of a path no longer held is refused)
-      edits = new Map();
-      varyEdits = new Map();
-      holdEdits = new Map();
-      limitEdits = new Map();
-      restraintEdits = new Map();
+    for (const [path, flag] of holdEdits) {
+      if (!flag) say(`ref.unhold(${JSON.stringify(path)})`);
     }
-    for (const [atom, fields] of positionEdits) {
-      const xyz = ["x", "y", "z"].map((axis) =>
-        axis in fields ? Number(fields[axis]) : (byPath.get(`${atom}.${axis}`)?.value ?? 0));
-      // no verb of this name exists: the server projects the position onto
-      // the site's DOFs and records a set_values node (WP-1215)
+    if (Object.keys(values).length) say(`ref.set_values(${JSON.stringify(values)})`);
+    // only the atoms the server moved: one retyped where it was records nothing
+    const moved: Record<string, Record<string, number>> = landed.changed?.positions ?? {};
+    for (const atom of Object.keys(moved)) {
+      // no verb of this name exists: set on the site's dof.k, one node
+      const xyz = ["x", "y", "z"].map((axis) => byPath.get(`${atom}.${axis}`)?.value ?? null);
       say(`# ${atom} moved to ${JSON.stringify(xyz)}, set on its site's dof.k`);
-      try {
-        await api.position(atom, xyz);
-      } catch (exc) {
-        // what landed before this changed the structure; the panel re-reads it
-        await load();
-        refusal = (exc as Error).message;
-        return false;
-      }
-      const next = new Map(positionEdits);
-      next.delete(atom);
-      positionEdits = next;
+    }
+    for (const [path, flag] of varyEdits) {
+      say(`ref.set_vary(${JSON.stringify(path)}, ${flag ? "True" : "False"})`);
+    }
+    for (const [path, flag] of holdEdits) {
+      if (flag) say(`ref.hold(${JSON.stringify(path)})`);
     }
     clearPending();
     // a limit, a restraint and a position change the structure as well as the
@@ -993,18 +990,7 @@
           <button class="pick bt" aria-expanded={isOpen(section.key)} onclick={() => toggleOpen(section.key)}>
             <span class="chev" class:down={isOpen(section.key)} aria-hidden="true">›</span>
             <span class="title">{section.title}</span>
-            {#if section.spaceGroup}
-              <span class="sg" aria-label={section.spaceGroup}>
-                {#each typesetSpaceGroup(section.spaceGroup) as t, ti (ti)}
-                  {#if t.kind === "italic"}<i>{t.text}</i>
-                  {:else if t.kind === "bar"}<span class="bar">{t.text}</span>
-                  {:else if t.kind === "screw"}{t.text}<sub>{t.sub}</sub>
-                  {:else if t.kind === "slash"}/
-                  {:else if t.kind === "ext"}<small>{t.text}</small>
-                  {:else}{t.text}{/if}
-                {/each}
-              </span>
-            {/if}
+            {#if section.spaceGroup}<SpaceGroup symbol={section.spaceGroup} />{/if}
             {#if section.system}<span class="muted">{section.system}</span>{/if}
           </button>
           <span class="muted nfree">{freeCount(section)} free</span>
@@ -1162,25 +1148,6 @@
 
   .chev.down {
     transform: rotate(90deg);
-  }
-
-  /* space groups in a serif face, no comma (second review, 2026-11-07) */
-  .sg {
-    font-family: "STIX Two Text", "Cambria Math", "Times New Roman", Times, serif;
-    font-weight: 400;
-    letter-spacing: 0.015em;
-  }
-
-  .sg i {
-    margin-right: 0.08em;
-  }
-
-  .sg sub {
-    font-size: var(--text-xs);
-  }
-
-  .sg .bar {
-    text-decoration: overline;
   }
 
   .row,

@@ -96,7 +96,7 @@ FullProf prints SCOR, the Bérar-Lelann factor for serially correlated residuals
 rietx multiplies every esd by the same correction, and `RefinedParameter.stderr_uncorrected` holds each esd without it.
 So compare a FullProf esd with `stderr_uncorrected`, or a FullProf esd times its SCOR with `stderr`.
 On FullProf's fit of the PbSO<sub>4</sub> round-robin pattern, rietx's formula gives a factor 4 % above FullProf's SCOR.
-[Estimation](../theory/estimation.md#esds-and-the-bérar-lelann-inflation) says why rietx applies the factor and what each program reports.
+[Esds and intervals](../theory/esds.md#esds-and-the-bérar-lelann-inflation) says why rietx applies the factor and what each program reports.
 
 ### The species follow the radiation
 

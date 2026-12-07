@@ -88,6 +88,17 @@ describe("the Map graph (WP-2243 task 7)", () => {
     expect(button("Flip vertically").getAttribute("aria-pressed")).toBe("true");
   });
 
+  it("draws the zoom it shares with the Pattern graph, and Show all clears it (task 7a)", async () => {
+    const props = $state<{ zoom: [number, number] | null }>({ zoom: [20, 30] });
+    app = mount(SeriesMap, { target: document.body, props });
+    await settle(() => title() !== "");
+    expect(button("Show all").disabled).toBe(false);
+    button("Show all").click();
+    flushSync();
+    expect(props.zoom).toBeNull();
+    expect(button("Show all").disabled).toBe(true);
+  });
+
   it("asks again when the staged list moves, and says why it cannot draw", async () => {
     const props = $state({ stamp: 0 });
     app = mount(SeriesMap, { target: document.body, props });

@@ -57,8 +57,10 @@ _MOMENT_KEYS = ("mlx", "mly", "mlz")
 #: TCH (1987) and rietx have 0.11116.
 _TCH_GAMMA = (2.69269, 2.42843, 4.47163, 0.07842)
 _TCH_ETA = (1.36603, -0.47719, 0.11116)
-#: rietx's Sabine extinction prefactor (``model.extinction``).
+#: rietx's Sabine extinction prefactor (``model.extinction``): X-ray, with
+#: the unpolarised (1 + cos²2θ)/2 beside it, and neutron, for |F|² in fm².
 _SABINE_XPOL = 0.079411
+_SABINE_NEUTRON = 0.01
 #: rietx's Laue factor is e^(−x)·[I₀(x) + I₁(x)], and TOPAS's expression
 #: language has no Bessel function (Technical Reference, Table 3-1). So the file
 #: spells Abramowitz & Stegun (1964), *Handbook of Mathematical Functions*, NBS
@@ -417,6 +419,8 @@ def _extinction_items(instrument, ip, phase, refined: RefinedSet) -> list:
     (1988), *Acta Cryst.* A44, 374 (the references ``model.extinction`` lists).
 
     E = E_B sin²θ + E_L cos²θ with x = ext·|F|²·(λ/V)²·Xpol, E_B = (1 + x)^-½,
+    Xpol = 0.079411·(1 + cos²2θ)/2 for X-rays and 0.01 for neutrons (|F|² in
+    fm², no polarisation factor),
     and E_L = e^(−x)·[I₀(x) + I₁(x)] (``model.extinction``). TOPAS has no
     Bessel function, so E_L is written as Abramowitz & Stegun's polynomials
     (1964, eqs 9.8.1-9.8.4), within ``_LAUE_SPELLING_REL`` of rietx's, and the
@@ -441,8 +445,11 @@ def _extinction_items(instrument, ip, phase, refined: RefinedSet) -> list:
     f2 = "(A01^2 + B01^2 + A11^2 + B11^2)"
     if instrument.source.kind == "neutron_cw":
         f2 = "100*" + f2          # barn -> fm²
-    xv = (f"({{0}}*{f2}*({number(lam)}/Get(cell_volume))^2*{number(_SABINE_XPOL)}"
-          f"*(1 + Cos(2*Th)^2)/2)")
+        xv = (f"({{0}}*{f2}*({number(lam)}/Get(cell_volume))^2"
+              f"*{number(_SABINE_NEUTRON)})")
+    else:
+        xv = (f"({{0}}*{f2}*({number(lam)}/Get(cell_volume))^2"
+              f"*{number(_SABINE_XPOL)}*(1 + Cos(2*Th)^2)/2)")
     sw = number(_BESSEL_SWITCH)
     small = (f"Exp(-{xv})*({_horner(_I0_SMALL, f'({xv}/{sw})^2')}"
              f" + {xv}*{_horner(_I1_SMALL, f'({xv}/{sw})^2')})")

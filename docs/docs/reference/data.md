@@ -196,7 +196,7 @@ Positions come from TOF = DIFC·d + DIFA·d² + TZERO + DIFB/d, the profile is a
 The result carries `RefinementResult.tof` in place of `RefinementResult.two_theta`, and `RefinementResult.axis` says which ([The result](result.md)).
 
 The rest of the package is still angle-shaped, and says so.
-`MultiHistogramRefinement`, `refine_sequential`, `index_pattern`, `pick_peaks`, `determine_extinction_symbol`, `auto_background`, `diagnose`, `PatternData.plot` and the project container raise on a flight-time axis or a `neutron_tof` instrument.
+`JointRefinement`, `refine_sequential`, `index_pattern`, `pick_peaks`, `determine_extinction_symbol`, `auto_background`, `diagnose`, `PatternData.plot` and the project container raise on a flight-time axis or a `neutron_tof` instrument.
 The message names the axis, its unit and the entry point.
 Le Bail and Pawley extraction, soft restraints, a magnetic moment and a propagation vector are refused on a bank by name.
 So are March-Dollase preferred orientation and Stephens anisotropic strain, rather than dropped: both are written in degrees 2θ, and on a bank every reflection shares one angle, so each has a different form there and not a different value.
@@ -283,6 +283,8 @@ Its first five fields describe the crystal, and the rest describe what this spec
 | `Phase.cell` | `Cell` | required | the lattice parameters |
 | `Phase.atoms` | `list[Atom]` | required | the asymmetric unit, at least one atom |
 | `Phase.scale` | `Parameter` | 1.0, fixed, ≥ 0 | this phase's share of the intensity |
+| `Phase.intensities` | `"structure"`, `"pawley"` or `"extracted"` | `"structure"` | where the phase's per-reflection intensities come from; `"pawley"` fits the phase by Pawley beside the phases a `fit(mode="rietveld")` fits from their structure, {eq}`fm-pawley-mixed`; `"extracted"` holds the |F|² of `Phase.extracted_intensities` while the scale refines, Rietveld fits only (PONKCS, [Phase fractions](qpa.md)) |
+| `Phase.extracted_intensities` | `ExtractedIntensities` or `None` | `None` | the held table of an `"extracted"` phase, present exactly then: `ExtractedIntensities.hkl`, `ExtractedIntensities.f_squared`, and the calibrated `ExtractedIntensities.cell_mass` with `ExtractedIntensities.cell_mass_stderr` and `ExtractedIntensities.calibration`, its record |
 | `Phase.lor_size` | `Parameter` | 0.0 deg, ≥ 0 | Lorentzian size broadening, as 1/cos θ |
 | `Phase.lor_strain` | `Parameter` | 0.0 deg, ≥ 0 | Lorentzian strain broadening, as tan θ |
 | `Phase.gauss_size` | `Parameter` | 0.0 deg², ≥ 0 | Gaussian size broadening, as 1/cos²θ |

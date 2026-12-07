@@ -51,7 +51,16 @@ ILL instruments write this layout.  ``tsamp`` becomes
 ``metadata["temperature_k"]`` — the series coordinate of a variable-temperature
 run (``io/CLAUDE.md`` § Metadata) — and only the first value is read, being the
 one the manual names; a file writing a second value says nothing the manual
-defines about it.  The multipliers are **applied** as the manual defines them
+defines about it.  ILL's D1B writes three (all 26 tracked ``XYDATA`` files
+under ``tests/data/d1b_co3o4_quench/``, three of them planted copies; WP-1952).
+The third is a round number on every one (300, 100, 120, 1.5), and the first
+lies within 6.5 K of it on every run that held a sample: the shape of a set
+point and a sample sensor, though no document either side holds says so.
+The one exception is the empty cryostat at 120 K, whose first value reads
+330, with no sample there to measure.  So the first stays the temperature,
+and the others are not surfaced: a reader surfaces only a coordinate the
+format itself names (``io/CLAUDE.md`` § Metadata).  The multipliers are
+**applied** as the manual defines them
 — x times ``fac_x``, y and σ times ``fac_y`` — and a factor other than 1 says
 so (``XYDATA_INTER_APPLIED``, at ``info``), since every number the pattern
 holds is then not the number the file wrote.  A file with no σ column gets the
@@ -411,7 +420,8 @@ def read_xy(path: str | Path, *, axis: str | None = None,
     its width** (issue #1834).  Such a column is no scattering angle, so a
     failing scan check, or a falling column past 180°, raises ``ValueError``
     naming the row's width and quoting the row (``_too_wide``).  A wide file
-    whose first three columns read as a scan reads as before.
+    whose first three columns read as a scan reads by those three, and the
+    read says which columns it took (``PATTERN_COLUMNS_IGNORED``).
 
     **A line inside the data that does not read as a row of numbers is
     reported by line** (``PATTERN_ROWS_DROPPED``, issue #897): inside means
@@ -609,7 +619,35 @@ def read_xy(path: str | Path, *, axis: str | None = None,
         # column past 180° is left to that check, whose message offers the
         # flight-time and centidegree readings.
         raise ValueError(_too_wide(p, arity, kept[0], lines, hi))
+    # not_angle here is a rising column past 180°, which read_pattern refuses
+    # next, so no read took the first three columns
+    if arity > 3 and not not_angle and diagnostics is not None:
+        diagnostics.append(_columns_ignored(p, arity, kept[0], lines))
     return data
+
+
+def _columns_ignored(p: Path, arity: int, n: int, lines: list[str]) -> Diagnostic:
+    """``PATTERN_COLUMNS_IGNORED``: a wide file read by its first three columns.
+
+    Ruled by Yue 2026-12-01 (WP-2309, (a′)): "warn and read for now".  The
+    third column is read as σ whatever it holds, and a weight (1/y) read so
+    fits wrong weights with no other sign, so the read says which columns it
+    took.  GSAS-II's xye importer refuses such a row instead.
+    """
+    s = lines[n - 1].strip()
+    shown = s if len(s) <= 60 else s[:59] + "…"
+    rest = "column 4" if arity == 4 else f"columns 4 to {arity}"
+    return Diagnostic(
+        level="warning", code="PATTERN_COLUMNS_IGNORED",
+        message=(f"{p.name}: its data rows hold {arity} numbers each (line "
+                 f"{n}: {shown!r}). The first three were read as x, y and σ, "
+                 f"and {rest} were not read. Column 3 was taken as the esd of "
+                 f"column 2; if it holds something else, such as a weight, "
+                 f"every point is weighted wrongly."),
+        where=["sigma"],
+        suggestion=("If column 3 is not the esd of column 2, export the pattern "
+                    "as two columns (x, y) or three (x, y, σ)."),
+        value=float(arity))
 
 
 def _too_wide(p: Path, arity: int, n: int, lines: list[str], hi: float) -> str:
@@ -625,7 +663,7 @@ def _too_wide(p: Path, arity: int, n: int, lines: list[str], hi: float) -> str:
 
     Only a read that fails gets this message, and only where the first column
     passes 180°.  A wide file whose first three columns read as a scan reads
-    as it did before WP-2309 (the D1B spreadsheet export in
+    by them, with ``PATTERN_COLUMNS_IGNORED`` (the D1B spreadsheet export in
     ``tests/data/d1b_co3o4_quench``).
     """
     s = lines[n - 1].strip()

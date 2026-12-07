@@ -89,7 +89,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from ...crystallography.symmetry import setting_diagnostics
-from ...crystallography.twins import merge_site_twins
+from ...crystallography.twins import labels_renamed, merge_site_twins, renamed_repeats
 from ...model.profiles.caglioti import GAUSSIAN_VARIANCE_TO_FWHM_SQUARED
 from ...schemas.common import Diagnostic
 
@@ -1564,7 +1564,7 @@ def to_structure(model: GsasModel, *, phase: int | None = None,
             f"({chosen.name!r}) states the space-group symbol "
             f"{chosen.space_group!r}, which is not one this build resolves "
             f"({exc}).  The cell and sites are on `model.phases`") from exc
-    frozen: list[str] = []
+    frozen: list[int] = []
 
     rewrites: dict[str, tuple[str, list[str]]] = {}
     sites: list[dict] = []
@@ -1576,7 +1576,7 @@ def to_structure(model: GsasModel, *, phase: int | None = None,
         xyz = np.array([atom.x, atom.y, atom.z])
         movable = len(coordinate_basis(stabilizer_rotations(sg, xyz))) > 0
         if atom.refine_xyz and not movable:
-            frozen.append(atom.label)
+            frozen.append(i)       # by index: a label may repeat here
         sites.append(dict(
             label=atom.label, species=species, xyz=(atom.x, atom.y, atom.z),
             vary_xyz=atom.refine_xyz and movable,
@@ -1591,6 +1591,15 @@ def to_structure(model: GsasModel, *, phase: int | None = None,
     # anisotropic site) is refused by name above; this is the class rather
     # than a second instance.
     varies = cell.refined
+    # GSAS names an atom by its number, so a repeated label is legal there and
+    # renaming it loses nothing; a phase here refuses one (WP-2140)
+    renames = renamed_repeats([site["label"] for site in sites])
+    for k, _, new in renames:
+        sites[k]["label"] = new
+    if renames and diagnostics is not None:
+        diagnostics.append(labels_renamed(
+            model.path or "<model>", chosen.name or f"phase {chosen.number}",
+            renames))
     try:
         structure = rx.Structure(phases=[rx.Phase(
             name=chosen.name or f"phase {chosen.number}",
@@ -1646,10 +1655,8 @@ def to_structure(model: GsasModel, *, phase: int | None = None,
                 message=(
                     f"{named}: {len(frozen)} site(s) carry GSAS's X refine "
                     f"flag but sit on fully fixed special positions "
-                    f"({', '.join(frozen)})."),
-                where=[f"phases.0.atoms.{i}.x"
-                       for i, a in enumerate(chosen.atoms)
-                       if a.label in frozen]))
+                    f"({', '.join(sites[i]['label'] for i in frozen)})."),
+                where=[f"phases.0.atoms.{i}.x" for i in frozen]))
         diagnostics.append(Diagnostic(
             level="info", code="GSAS_EXP_SCALE_NOT_COMPARABLE",
             message=(
