@@ -70,17 +70,17 @@ arrives by moving its row rather than by growing a reader.
 
 **Handed a TOPAS `.inp` to reproduce: where its instrument goes.** `read_topas_inp`
 builds no `Instrument`, so the file's instrument is yours to restate before any
-comparison. Each sign and relation below was measured against the program's own
-output (issue #661), never read from its files.
+comparison. A row tagged Measured was compared with the program's own output
+(issue #661), never read from its files; the rest are Hypothesis.
 
 | TOPAS | rietx | note |
 |---|---|---|
-| `lam` lines (`model.emission_lines`) | `instrument.source.lines` | copy the file's lines: a library emission macro's doublet need not be the one `radiation=` builds, and a file calling only the macro leaves the list empty (`model.emission_macro` names it) |
-| `Zero_Error` | `instrument.zero_shift` | same sign |
-| `Specimen_Displacement` with `Radius(Rs)` | `instrument.geometry.sample_displacement` (mm), `goniometer_radius_mm` = Rs | same sign; Rs is `model.goniometer_radius_mm`, read from `Radius(…)` only |
-| `bkg` of n terms (`model.background_terms`) | `BackgroundChebyshev` of n terms | one Chebyshev basis over the data range; the presets carry 4, so match the file's order |
-| a capillary construct (`model.geometry`) | `rx.Instrument.debye_scherrer` | any other `model.geometry` is the reader's default, not the file's word |
-| `LP_Factor(c)` (`model.lp_factor`) | `instrument.source.polarization` | K = 1/(1 + cos²c); `to_structure(scale="rietx")` converts the scales |
+| `lam` lines (`model.emission_lines`) | `instrument.source.lines` | copy the file's lines: a library emission macro's doublet need not be the one `radiation=` builds, and a file calling only the macro leaves the list empty (`model.emission_macro` names it) (Hypothesis: from the driver's run in issue #661, which gives no number for this row) |
+| `Zero_Error` | `instrument.zero_shift` | same sign (Measured: against TOPAS's output to 1.3e-5°, issue #661) |
+| `Specimen_Displacement` with `Radius(Rs)` | `instrument.geometry.sample_displacement` (mm), `goniometer_radius_mm` = Rs | same sign (Measured: against TOPAS's output to 1.3e-5°, issue #661); Rs is `model.goniometer_radius_mm`, read from `Radius(…)` only |
+| `bkg` of n terms (`model.background_terms`) | `BackgroundChebyshev` of n terms | one Chebyshev basis over the data range; the presets carry 4, so match the file's order (Hypothesis: issue #661 gives no comparison of the basis with TOPAS's) |
+| a capillary construct (`model.geometry`) | `rx.Instrument.debye_scherrer` | any other `model.geometry` is the reader's default, not the file's word (a fact of the reader's code, not a measurement) |
+| `LP_Factor(c)` (`model.lp_factor`) | `instrument.source.polarization` | K = 1/(1 + cos²c); `to_structure(scale="rietx")` converts the scales (Measured: the relation against TOPAS's output to 5e-8, issue #661) |
 
 The `RECIPE_*` family is the reader of the **PowderLine interchange format**
 (`read_recipe`, `Recipe.diagnostics`) rather than `result.diagnostics`, and it
