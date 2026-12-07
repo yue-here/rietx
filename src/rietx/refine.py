@@ -2635,8 +2635,8 @@ def _answer_significance(model: CompiledModel, table: ParameterTable,
     the screen value with no Jacobian built.  So does a phase outside
     Rietveld mode (Le Bail and Pawley fix the scale), one with no line in
     range, one whose scale is tied or locked, and one whose covariance cannot
-    be formed.  A phase whose scale this stage does not refine (``profile_only``,
-    a user hold) holds the caller's value, so its screen reads that choice:
+    be formed.  A phase whose scale this stage does not refine (a caller's plan
+    freeing none, or a user hold) holds the caller's value, so its screen reads that choice:
     it is read instead at the scale one Gauss-Newton step freeing it would
     reach (:func:`_fitted_scale_theta`, WP-2320), with no screen bound and
     never below zero, where a solve bounded at zero would stop.  The solve's own
@@ -2740,6 +2740,38 @@ def _answer_significance(model: CompiledModel, table: ParameterTable,
         if freed:
             table.set_vary(freed, False)
         _restore_user_holds(lifted)
+    return out
+
+
+def _scales_read_at_the_data(models: Sequence[CompiledModel],
+                             tables: Sequence[ParameterTable],
+                             decided: bool) -> set[int]:
+    """The phases whose significance :func:`_answer_significance` read at the
+    scale the data give, for ``PHASE_UNCONSTRAINED``'s message (WP-2320,
+    ruled 2026-12-07).
+
+    Its own conditions, read off the answer's table in each pattern: a
+    Rietveld phase with a line in range whose scale does not move and which
+    ``set_vary`` would free, so neither tied nor locked.  A reading not
+    decided at a stage's answer is the screen at the stored values, so it
+    names none."""
+    if not decided:
+        return set()
+    out: set[int] = set()
+    for model, table in zip(models, tables, strict=True):
+        if model.mode != "rietveld":
+            continue
+        moving = set(table.moving_paths)
+        lineless = _lineless_phases(model)
+        for ip, phase in enumerate(model.phases):
+            path = f"phases.{ip}.scale"
+            k = table._paths.get(path)
+            if (k is None or path in moving or phase.mode != "rietveld"
+                    or ip in lineless):
+                continue
+            entry = table.entries[k]
+            if entry.tie is None and not entry.locked:
+                out.add(ip)
     return out
 
 
@@ -11399,7 +11431,8 @@ def _build_result(model: AnyCompiledModel, table: ParameterTable,
         significance, model.phase_line_counts(),
         _range_text(model), list(table.free_paths), structure,
         stage_results, decided=decided, sigma=support_sigma,
-        quantified=model.mode == "rietveld", unmeasured=unmeasured_now)
+        quantified=model.mode == "rietveld", unmeasured=unmeasured_now,
+        read_at_data=_scales_read_at_the_data([model], [table], decided))
 
     # A phase whose scale and B the range cannot separate (WP-1534), and what
     # its fraction is conditional on.  Read off the stage records, which carry
@@ -13498,6 +13531,7 @@ def _phase_support_diagnostics(support_by_phase: np.ndarray,
                                sigma: float = PHASE_SUPPORT_SIGMA,
                                quantified: bool = False,
                                unmeasured: set[int] | None = None,
+                               read_at_data: Collection[int] = (),
                                ) -> list[Diagnostic]:
     """``PHASE_UNCONSTRAINED`` — a phase the data cannot see, and what was done.
 
@@ -13561,6 +13595,11 @@ def _phase_support_diagnostics(support_by_phase: np.ndarray,
     for (:func:`_unmeasured_phases`): a phase in it with a line at the answer
     had its scale **held**, and the message says that rather than "no
     reflection" (#1103); ``None`` reads the line count alone.
+
+    ``read_at_data`` names the phases whose reading took the scale the data
+    give, because no stage refined it (:func:`_scales_read_at_the_data`), and
+    the message says so: the value beside it is the one handed in (WP-2320,
+    ruled 2026-12-07).
     """
     n_phases = len(support_by_phase)
     held_paths, held_stages = _held_by_phase(stage_results or [], n_phases)
@@ -13611,6 +13650,10 @@ def _phase_support_diagnostics(support_by_phase: np.ndarray,
                      f"from zero {basis}, under the {sigma:g}σ "
                      f"a phase needs to count as seen.")
         clauses = []
+        if ip in read_at_data and not (no_lines or scale_only):
+            # the stored scale is the caller's, so the reading is not of it
+            clauses.append("No stage refined its scale, so it was read at the "
+                           "scale the data give rather than the value handed in.")
         # a phase with no line in range has its scale held too (WP-1958), and
         # the scale is not a structural parameter, so it is named on its own
         # (a joint fit's per-pattern scale is scoped ``pattern.h.``).  A held

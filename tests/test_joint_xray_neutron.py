@@ -179,19 +179,31 @@ def _synthetic(structure, instrument, lo: float, hi: float, step: float,
             scale)
 
 
-def _assert_held_as_unseen(result, stem: Path) -> None:
+def _no_scale_plan() -> rx.RefinementPlan:
+    """``profile_only`` with no stage freeing a scale: a caller's own plan,
+    and how that preset ran in Rietveld mode until the maintainer's ruling of
+    2026-12-07 (WP-2320)."""
+    plan = rx.RefinementPlan.profile_only()
+    plan.stages[0] = rx.Stage(plan.stages[0].name, ["instrument.background.*"])
+    return plan
+
+
+def _assert_held_as_unseen(result, stem: Path, *, scale_freed: bool) -> None:
     """Corundum is reported unseen in every pattern, under 3σ, and its cell
-    is held at the last stage: a fit whose plan holds the scale has no
+    is held at the last stage.  Where no stage refines the scale there is no
     measured scale to read, so the support test reads the one the data give
     (WP-2320).  The readings are ~1e-8σ, so no platform's endpoint is near
     the threshold.  Draws each pattern's obs/calc/diff to ``tests/output``."""
     findings = [d for d in result.diagnostics if d.code == "PHASE_UNCONSTRAINED"]
     assert findings
     assert all(d.value < PHASE_SUPPORT_SIGMA for d in findings), findings
+    # the message says which scale the reading took (ruled 2026-12-07)
+    assert all(("No stage refined its scale" in d.message) != scale_freed
+               for d in findings), findings
     assert any(p.endswith("phases.0.cell.a") for p in result.stages[-1].held)
     # a joint record scopes a per-pattern scale ``pattern.h.``, so match the tail
-    assert not any(p.endswith("phases.0.scale") for st in result.stages
-                   for p in st.freed)
+    assert any(p.endswith("phases.0.scale") for st in result.stages
+               for p in st.freed) == scale_freed
     OUT.mkdir(exist_ok=True)
     patterns = getattr(result, "patterns", None)
     for h in range(len(patterns) if patterns else 1):
@@ -199,19 +211,56 @@ def _assert_held_as_unseen(result, stem: Path) -> None:
         one.plot(Path(f"{stem}_h{h}.png"))
 
 
-def test_a_flat_pattern_holds_a_phase_whose_scale_no_stage_refines():
+def _assert_background_on_the_data(instruments) -> None:
+    """The flat pair's data are 1.0 at every point, so the answer is exact:
+    a background constant of 1 and every other coefficient zero.  Measured
+    2026-12-07 (macOS arm64, ``[dev]``) over eight starts with the X-ray W
+    multiplied by 1 + k·1e-14: every coefficient within 6e-10 of it, on both runners."""
+    for ins in instruments:
+        c = [b.value for b in ins.background.coefficients]
+        assert c[0] == pytest.approx(1.0, abs=1e-6), c
+        assert c[1:] == pytest.approx([0.0] * (len(c) - 1), abs=1e-6), c
+
+
+@pytest.mark.parametrize("plan", ["profile_only", "no_scale"])
+def test_a_flat_pattern_holds_a_phase_it_cannot_see(plan):
     """The single X-ray half of the flat pair (WP-2320).
 
-    Before the fix the support test read corundum at its held scale of 1:
-    3.0e7σ, 1.7e7σ, 1.4e7σ and 7.7e5σ at the first four answers, so its cell
-    refined against a pattern with no peaks.  Read at the scale the data give
-    it, the phase is under 1e-7σ at every answer and the cell is held from
-    the ``cell`` stage.
+    Under ``profile_only``, which refines the scale in Rietveld mode since
+    the maintainer's ruling of 2026-12-07, the scale goes to zero and the
+    background lands on the data.  Under a plan that frees no scale, the
+    support test once read corundum at its held scale of 1: 3.0e7σ, 1.7e7σ,
+    1.4e7σ and 7.7e5σ at the first four answers, so its cell refined against
+    a pattern with no peaks.  Read at the scale the data give it, the phase
+    is under 1e-7σ at every answer.  Both hold the cell from the ``cell``
+    stage.
     """
     ref = rx.Refinement(rx.Structure(phases=[corundum()]), _xray(), history=False)
-    result = ref.fit(_flat(20.0, 80.0), plan="profile_only")
-    _assert_held_as_unseen(result, OUT / "flat_xray")
+    result = ref.fit(_flat(20.0, 80.0),
+                     plan="profile_only" if plan == "profile_only" else _no_scale_plan())
+    _assert_held_as_unseen(result, OUT / f"flat_xray_{plan}",
+                           scale_freed=plan == "profile_only")
     assert "phases.0.cell.a" in result.stages[2].held
+    if plan == "profile_only":
+        _assert_background_on_the_data([ref.instrument])
+
+
+def test_a_joint_flat_pair_holds_a_phase_whose_scale_no_stage_refines():
+    """The joint runner's reading of a scale no stage refines (WP-2320).
+
+    Under a plan that frees no scale, the neutron widths once grew until
+    corundum's peaks stood in for the background (W 0.09 to 6.98 deg², X to
+    25.3), the phase read 40σ, and nothing was reported.  Read at the scale
+    the data give it, it is unseen in both patterns.  No background value is
+    pinned: with the scale held at 1 no answer puts the background on the
+    data, and over eight starts perturbed by k·1e-14 (2026-12-06, macOS
+    arm64) the X-ray constant landed at 1.0 or -4156.
+    """
+    ref = rx.JointRefinement(rx.Structure(phases=[corundum()]),
+                             [_xray(), _neutron()])
+    result = ref.fit([_flat(20.0, 80.0), _flat(20.0, 80.0)], plan=_no_scale_plan())
+    _assert_held_as_unseen(result, OUT / "joint_flat_pair_no_scale",
+                           scale_freed=False)
 
 
 # --------------------------------------------------------------- the seam ---
@@ -229,18 +278,14 @@ def test_a_mixed_joint_fit_runs_at_all():
     kinds = [i.source.kind for i in ref.fitted_instruments]
     assert kinds == ["xray_cw", "neutron_cw"], (
         f"the two patterns did not keep their own radiation: {kinds}")
-    # The data are flat at 1, and ``profile_only`` never frees the scale, so
-    # corundum's peaks stay at the stored scale and the widths walk to hide
-    # them: to zero in the X-ray pattern, to a 25° Lorentzian in the neutron
-    # one.  Read at the held scale the phase looked seen and nothing was
-    # reported (WP-2320).  Read at the scale the data give it, it is unseen
-    # in both patterns.
-    _assert_held_as_unseen(result, OUT / "joint_flat_pair")
-    # No background value is pinned.  With the scale held at 1 no answer
-    # puts the background on the data, and where it lands is where the
-    # solver stops: measured 2026-12-06 (macOS arm64) over eight starts
-    # perturbed by k·1e-14, the X-ray constant at 1.0 or -4156, the neutron
-    # one from -6307 to -6946.
+    # The data are flat at 1.  ``profile_only`` refines the scale in
+    # Rietveld mode (ruled 2026-12-07), so the scale goes to zero, corundum
+    # reads unseen in both patterns, and each background lands on the data.
+    # Until then the scale stayed at 1 and the constants landed wherever the
+    # solver stopped: 1.0 on macOS arm64 and 2931 on Linux x86-64 (WP-2003),
+    # then 1.0 or -4156 (WP-2320, 2026-12-06).
+    _assert_held_as_unseen(result, OUT / "joint_flat_pair", scale_freed=True)
+    _assert_background_on_the_data(ref.fitted_instruments)
 
     # `PatternResult` carries no instrument, so the radiation each pattern
     # was fitted under is not readable from the result at all -- only from the

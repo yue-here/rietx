@@ -3209,7 +3209,7 @@ ROWS: tuple[Row, ...] = (
                   "3.25 sigma (marginal 2.61) and reported it 4.1517 +/- 0.0168 A with no "
                   "finding, and aligned it is held from the cell stage on, every stage's "
                   "evaluation count the single fit's; WP-2320: a scale no stage refines "
-                  "(profile_only, or a user hold) is read at its one-step least-squares "
+                  "(a plan freeing none, or a user hold) is read at its one-step least-squares "
                   "value over the same marginal esd, both runners, released and "
                   "collapsed reading the same statistic: at the stored scale a flat "
                   "pattern's corundum read 3.0e7 sigma and refined its cell, and a real "

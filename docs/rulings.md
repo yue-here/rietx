@@ -148,6 +148,10 @@ Claude, and listed under **Settled for you**.
 - **2026-10-23, Yue.** Accuracy comes first: "physics and best practice take precedence over
   our existing workflows". A shipped test or workflow is no reason to keep a choice; a proof
   from physics is. Source: [WP-2002](wp/2002-the-single-fit-actions.md).
+- **2026-12-07, Yue.** A Rietveld plan that refines the profile refines each phase's scale
+  with it: "By intent, it's not really possible to refine the profile in rietveld properly
+  without including the scale." Given on `profile_only`, which froze the scale in Rietveld
+  mode. Source: [WP-2320](wp/2320-broadened-peaks-standing-in-for-a-flat-background-read-as-seen.md).
 
 ### Names and stored files
 

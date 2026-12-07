@@ -489,12 +489,21 @@ def test_only_the_partner_scales_leave_the_marginal():
         "phases.1.scale", "phases.1.cell.a", "vars.s"]
 
 
+def _no_scale_plan() -> rx.RefinementPlan:
+    """``profile_only`` with no stage freeing a scale: a caller's own plan."""
+    plan = rx.RefinementPlan.profile_only()
+    plan.stages[0] = rx.Stage(plan.stages[0].name, ["instrument.background.*"])
+    return plan
+
+
 @pytest.mark.parametrize("case", ["real_scale_low", "blank_scale_high",
                                   "real_scale_low_user_held"])
 def test_a_scale_no_stage_refines_is_read_at_the_data_s_value(case, monkeypatch):
-    """WP-2320: ``profile_only`` never frees a scale, so the screen there reads
-    the caller's stored value, not the data.  The full test reads the scale one
-    Gauss-Newton step from the answer would reach.
+    """WP-2320: under a plan that never frees a scale, the screen reads the
+    caller's stored value, not the data.  The full test reads the scale one
+    Gauss-Newton step from the answer would reach.  The plan is
+    ``profile_only``'s stages without the scale, which is how that preset ran
+    in Rietveld mode until the maintainer's ruling of 2026-12-07.
 
     Every case starts from the unfitted LaB₆ (cell 0.1 % long) with its scale
     held.  On ``main`` before WP-2320, measured 2026-12-06 (macOS arm64,
@@ -524,7 +533,7 @@ def test_a_scale_no_stage_refines_is_read_at_the_data_s_value(case, monkeypatch)
     structure = rx.Structure(phases=[_lab6(A0 * 1.001, held_at)])
     result, record = _fit(structure, _instrument(0.0, 3.75e-4, (0.0, 0.0, 0.0)),
                           pattern, monkeypatch,
-                          plan="mccusker_default" if user else "profile_only",
+                          plan="mccusker_default" if user else _no_scale_plan(),
                           hold=["phases.0.scale"] if user else None)
     assert not any("phases.0.scale" in st.freed for st in result.stages)
     if planted:
@@ -533,6 +542,9 @@ def test_a_scale_no_stage_refines_is_read_at_the_data_s_value(case, monkeypatch)
     else:
         _assert_unseen(result, record)
         assert "CELL_RUNAWAY" not in {d.code for d in result.diagnostics}
+        # the message says the reading took the data's scale (ruled 2026-12-07)
+        assert any("No stage refined its scale" in d.message
+                   for d in result.diagnostics if d.code == "PHASE_UNCONSTRAINED")
 
 
 def test_the_fitted_scale_step_solves_a_linear_problem():

@@ -154,6 +154,7 @@ from .refine import (
     _restrained_scale_phases,
     _roughness_regime_diagnostics,
     _scale_b_ridge_diagnostics,
+    _scales_read_at_the_data,
     _significance_columns,
     _site,
     _size_flag_diagnostics,
@@ -3031,7 +3032,9 @@ class JointRefinement:
                    "best" if decided else
                    "with everything else held, in the pattern that shows it best"),
             decided=decided, sigma=support_sigma,
-            quantified=models[0].mode == "rietveld")
+            quantified=models[0].mode == "rietveld",
+            read_at_data=_scales_read_at_the_data(
+                models, self.mtable.tables, decided))
         # the patterns where the support hold kept a phase's per-pattern
         # structure, which PHASE_UNCONSTRAINED's joint statement cannot name
         # (WP-2028): a record of the hold, read off the answer's stage

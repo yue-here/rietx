@@ -912,9 +912,16 @@ class RefinementPlan:
 
     @classmethod
     def profile_only(cls) -> "RefinementPlan":
-        """Le Bail-style plan: no structural parameters exist to free."""
+        """Cell and profile with no structural parameter: the Le Bail plan.
+
+        The first stage frees each phase's scale beside the background.
+        In Rietveld mode the scale carries every peak's height, so the
+        profile cannot be refined without it (ruled by the maintainer,
+        2026-12-07, WP-2320).  Le Bail and Pawley force-fix the scale
+        (``refine.mode_fixed_path``), so the runner drops it there and those
+        fits are unchanged.  The stage keeps its name for that reason."""
         return cls(stages=[
-            Stage("bkg", ["instrument.background.*"]),
+            Stage("bkg", ["phases.*.scale", "instrument.background.*"]),
             Stage("zero", ["instrument.zero_shift"]),
             Stage("cell", ["phases.*.cell.*"]),
             Stage("profile_w", ["instrument.profile.w"]),
@@ -1212,8 +1219,10 @@ PLAN_INFO: dict[str, PlanInfo] = {
     "profile_only": PlanInfo(
         title="Cell + profile, no structure",
         description=(
-            "Background, zero shift, lattice parameters and widths only. In "
-            "Le Bail mode, the plan extracts the per-hkl intensities by "
+            "Background, zero shift, lattice parameters and widths. Every "
+            "structural parameter stays fixed. In Rietveld mode the first "
+            "stage also refines each phase's scale. In Le Bail mode, the "
+            "plan extracts the per-hkl intensities by "
             "iterated partitioning instead of computing them from a "
             "structure."),
         modes=("lebail", "rietveld"),
