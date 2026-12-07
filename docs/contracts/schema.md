@@ -1056,3 +1056,10 @@ carrying both.  ``PatternResult.axis``/``.axis_unit``/``.x()`` mirror
 slice its own abscissa.  A consumer reading ``pattern.two_theta``
 unconditionally now has a ``None`` case, on a bank.  No
 constant-wavelength number moves.
+
+Also in 0.63 (WP-1965): ``ParametricEquation.where``, a subset stated as a
+condition on the coordinate columns, stored as written and re-evaluated at
+every resolution.  Additive and defaulted to ``None``, the 0.25 → 0.26 rule;
+an older build refuses a declaration carrying the key.  A glob ``target`` is
+expanded at resolution into one declaration per matched path, so a result
+stores bare targets and nothing new.

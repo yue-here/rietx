@@ -154,6 +154,28 @@ spread under 1e-9, the bar of WP-1938's grid, with no cone inequality built.
 
 ## Handover log
 
+- **2026-12-07** — PR #1662 merged (a ghostshift runner, close-only PR #2065). The close
+  is now on `main`: the probe `examples/probe_stephens_sos.py`, the manual's sentence that
+  the cone holds only at the fitted reflections, and the narrative in the v1.14 record.
+  The verdict did not change between the close and the merge. The numbers did, and the
+  2026-11-17 entry already carries the 2026-11-30 ones. The session-start hook noted
+  post-close commits with no entry of their own, so the reconstruction below lists them.
+  *Done.* Merged on 2026-12-07 as `6c4376398`. The WP stays 🛑; nothing here asks for
+  work.
+
+- **2026-12-06** — (reconstructed post hoc) PR #1662's four commits after the close,
+  all Mike's, all docs or the probe. `5106c8232` (2026-11-29, review round 1): the
+  Context paragraph on a joint fit that never seeds the block is marked fixed by WP-2239
+  (#1781), in the WP, the 2026-11-17 entry's Next line and the v1.13 record; the probe
+  cites Hilbert's journal. `164236efe` (2026-11-30): every number re-measured on the
+  branch merged with `main` `1be51bedf` (the table and the lobe paragraph in the
+  2026-11-17 entry), the narrative moved from the v1.13 record to v1.14, and WP-1318's
+  note revised. `a7bd1be1b` (2026-11-30): the probe names its text encoding, for
+  `test_portability`. `254f20186` (2026-12-06): `--forms` runs on the merged tree, the
+  WP-2317 bullet, answered, leaves Context, the joint-fit class is named as
+  `JointRefinement.fit` in `joint.py`, and the v1.14 record dates its numbers. The commits
+  edited the 2026-11-17 entry in place rather than adding one; the diffs do not say why.
+
 - **2026-11-17** — closed 🛑. Writing the strain variance as a sum of squares
   does reach every Laue class's physical set, and one argument proves it for all
   classes at once. It fails as a refinement on brucite, for two reasons. Both
