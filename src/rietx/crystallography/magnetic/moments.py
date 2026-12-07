@@ -61,6 +61,16 @@ table kept the first stage's frame for the whole fit while each compile built
 a new one, and a 2° move in β put the written-back modulus 9σ from the
 refined one.
 
+**And rebuilt once more at a stage's answer.**  Inside a stage the frame stays
+put while a free angle moves the cell, so at the answer it is no longer
+orthonormal in the metric the structure factor reads the components through:
+a turn on its coefficient sphere is not a rigid rotation, the modulus DOF is
+not |m|, and the flat rotation about [111] on R-3m:R read as moving the
+pattern once α had moved 1.2e-4°, which released the flat-moment hold.  So the
+answer's moment questions are asked in a frame rebuilt at the answer's cell
+(``ParameterTable.reframe_moments_at_values``, ``refine._reframe_at_answer``),
+and the stage solves again in it: the stage-start freeze, one boundary later.
+
 **Dimension by dimension.**
 
 ===  ===================================  ==========================
