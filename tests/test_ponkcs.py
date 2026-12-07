@@ -226,6 +226,31 @@ def test_a_calibrated_phase_withholds_the_molar_bases_for_every_phase(calibratio
                if r.weight_fraction is not None)
 
 
+def test_a_lone_calibrated_phase_is_one_on_either_basis_and_withholds_nothing(calibration):
+    """A lone measured phase is 100 % of the phases seen on either basis, as an
+    ordinary one is (``test_one_phase_seen_is_one_on_either_basis_and_withholds_nothing``),
+    whether it is alone in the model or beside a phase that is out of the sum.
+    The row and ``formula_unit_withheld`` must agree: no 1.0 under a reason
+    that says no mole fraction is reported.  Red where ``calibrated_measured``
+    has no "more than one phase" guard, as ``withheld`` has."""
+    _p, _h, held, _result, cal, _d = calibration
+    values = held._answer["values"]
+    other = held.structure.phases[1]
+    alone = compute_qpa(Structure(phases=[cal.calibrated_phase]), values)
+    beside = compute_qpa(Structure(phases=[cal.calibrated_phase, other]), values,
+                         unmeasured=[1])
+    for qpa in (alone, beside):
+        row = qpa.phases[0]
+        assert row.weight_fraction == 1.0
+        assert row.mole_fraction == 1.0
+        assert row.mole_fraction_formula_unit == 1.0
+        assert qpa.formula_unit_withheld is None
+    # and beside a phase that is measured, the guard still withholds
+    both = compute_qpa(Structure(phases=[cal.calibrated_phase, other]), values)
+    assert all(r.mole_fraction is None for r in both.phases)
+    assert both.formula_unit_withheld is not None
+
+
 def test_two_calibrations_add_in_quadrature():
     # W = (0.2, 0.3, 0.5); phases 0 and 1 calibrated with σ(c)/c 0.02 and 0.05
     w = {0: 0.2, 1: 0.3, 2: 0.5}

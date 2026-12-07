@@ -6,3 +6,8 @@
   A structure file carries `intensities` and `extracted_intensities` on each phase, as `"structure"` and `null` by default (WP-2321).
   An instrument file is unchanged.
   1.13.0 forbids unknown keys, so it refuses each of them (`docs/contracts/schema.md`, 0.62 → 0.63).
+- **A structure file carries `formula_units` on each phase, and a result carries five more keys on each phase quantity and one on its QPA record** (#1598, WP-1340).
+  Each phase quantity of a result's `qpa` carries `mole_fraction`, `mole_fraction_stderr`, `mole_fraction_formula_unit`, `mole_fraction_formula_unit_stderr` and `z_source`.
+  The record itself carries `formula_unit_withheld`.
+  Each is `null` where it is not reported, and `formula_units` is `null` unless declared.
+  1.13.0 forbids unknown keys, so it refuses each of them (`docs/contracts/schema.md`, 0.62 → 0.63).

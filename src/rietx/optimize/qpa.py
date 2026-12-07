@@ -705,7 +705,11 @@ def compute_qpa(structure: Structure, values: dict[str, float],
     # arbitrary scale, so S·V counts none of its cells: no mole fraction on
     # either basis for any phase, said in formula_unit_withheld (Rule 1: the
     # data cannot settle it, so the record reports and stops)
-    calibrated_measured = [ip for ip in measured if ip in calibrated]
+    # (a lone measured phase is 100 % of the phases seen on either basis, with
+    # no cell count to compare, so a calibrated phase alone withholds nothing,
+    # as a lone ordinary phase does)
+    calibrated_measured = ([ip for ip in measured if ip in calibrated]
+                           if len(measured) > 1 else [])
     x_cell: dict[int, float] = {}
     x_cell_sigma: dict[int, float] = {}
     x_fu: dict[int, float] = {}

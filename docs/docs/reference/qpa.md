@@ -38,7 +38,7 @@ for row in result.qpa.phases:
 | `PhaseQuantity.name` | the phase name |
 | `PhaseQuantity.weight_fraction` | its mass fraction, from 0 to 1, or `None` for an unmeasured phase |
 | `PhaseQuantity.weight_fraction_stderr` | that fraction's esd, or `None` |
-| `PhaseQuantity.mole_fraction` | its mole fraction counted in unit cells, from 0 to 1, or `None` where the weight fraction is |
+| `PhaseQuantity.mole_fraction` | its mole fraction counted in unit cells, from 0 to 1, or `None` where the weight fraction is, or on every row where a calibrated phase is measured beside another |
 | `PhaseQuantity.mole_fraction_stderr` | that fraction's esd, or `None` |
 | `PhaseQuantity.mole_fraction_formula_unit` | its mole fraction counted in formula units, or `None` unless every measured phase's formula unit is known |
 | `PhaseQuantity.mole_fraction_formula_unit_stderr` | that fraction's esd, or `None` |
@@ -48,7 +48,7 @@ for row in result.qpa.phases:
 | `PhaseQuantity.cell_volume` | V, in Å³ |
 | `PhaseQuantity.zmv` | their product, the quantity the fractions are proportional to |
 | `PhaseQuantity.z` | formula units per cell |
-| `PhaseQuantity.z_source` | where `z` came from: `"composition"`, `"declared"` or `"unresolved"` |
+| `PhaseQuantity.z_source` | where `z` came from: `"composition"`, `"declared"` or `"unresolved"`; `None` on a calibrated phase |
 | `PhaseQuantity.molar_mass` | one formula unit's mass, in g/mol |
 | `PhaseQuantity.cell_mass_calibration` | for a phase holding extracted intensities, the record of the calibration its cell mass came from; `None` where the cell mass is summed from the atoms |
 | `PhaseQuantity.particle_radius_um` | the particle radius you supplied, in µm, when the correction ran |
@@ -88,7 +88,8 @@ An esd measures how well this model fixes the scales against this pattern, and i
 
 A mole fraction comes from the same scales as the weight fraction, as in {eq}`corr-qpa-mole`.
 W<sub>p</sub> ∝ S<sub>p</sub>·(Z·M)<sub>p</sub>·V<sub>p</sub>, so dividing by the cell mass leaves S<sub>p</sub>·V<sub>p</sub>, the number of unit cells, with no mass in it.
-`PhaseQuantity.mole_fraction` is that number renormalised, counted in unit cells, and it is reported wherever the weight fraction is.
+`PhaseQuantity.mole_fraction` is that number renormalised, counted in unit cells, and it is reported wherever the weight fraction is, except where a calibrated phase is measured beside another phase.
+In that case no phase has a mole fraction on either basis (see [PONKCS](#a-phase-with-no-known-structure-ponkcs)); a calibrated phase measured alone reads 1.0.
 `PhaseQuantity.mole_fraction_formula_unit` multiplies by Z and counts formula units, which is what reaction stoichiometry and phase diagrams use.
 The Z it uses is the reduced formula, the greatest common divisor of the whole-number counts in the cell, so a molecular crystal of benzene counts CH units (z = 24 for its Z = 4 cell); declare `Phase.formula_units` where the formula unit you mean is a larger one.
 Both esds go through the correlated scale block, as the weight fraction's does.

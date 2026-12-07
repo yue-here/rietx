@@ -567,7 +567,8 @@ class PhaseQuantity(Base):
     **Mole fractions** (WP-1340), on two bases that each say which in their
     name.  ``mole_fraction`` is per **unit cell**, from S·V renormalised over
     the measured phases, so it needs no formula unit and is reported wherever
-    ``weight_fraction`` is.  ``mole_fraction_formula_unit`` is per **formula
+    ``weight_fraction`` is, except on every row where a calibrated phase is
+    measured beside another phase (the last sentence below).  ``mole_fraction_formula_unit`` is per **formula
     unit**, from Z·S·V, and is reported only when every measured phase's Z is
     established: otherwise it is ``None`` on every row, since one phase on the
     per-cell basis spoils the comparison for all of them, and
@@ -579,7 +580,8 @@ class PhaseQuantity(Base):
     occupied site, or counts that do not reduce: ``z`` is then 1, the whole
     cell, or the GCD of counts that happen to be whole, and in neither case a
     formula unit).  ``mole_fraction`` counts cells, so it is the mol % of
-    formula units only where every phase's cell holds the same number of them.  ``None`` only on a result stored before the field.  Both
+    formula units only where every phase's cell holds the same number of them.  ``None`` on a result stored before the field and on a calibrated
+    phase (below).  Both
     esds go through the correlated scale block as σ(W) does, and are ``None``
     wherever σ(W) is, and also where the molar basis is absent (a massless
     phase, or Σ S·V ≤ 0).  The number divides weight by the cell mass, so it
@@ -595,7 +597,9 @@ class PhaseQuantity(Base):
     calibrated cell mass (PONKCS, WP-2321) has ``z``, ``z_source`` and
     ``molar_mass`` ``None`` and counts no cells, so a fit holding one reports
     no mole fraction on either basis, for any phase, and
-    :attr:`QuantitativePhaseAnalysis.formula_unit_withheld` names it.
+    :attr:`QuantitativePhaseAnalysis.formula_unit_withheld` names it.  A
+    calibrated phase measured alone is 100 % of the phases seen, as an
+    ordinary one is, and reads 1.0 on both bases with nothing withheld.
     """
 
     name: str                                       # matches Phase.name / ticks key
