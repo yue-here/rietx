@@ -4221,10 +4221,18 @@ ROWS: tuple[Row, ...] = (
                   "1e3 x the cut at the probe angle) and "
                   "tests/test_stationary_moment_angle.py. Cr2WO6 4 K plus synthetic cubic and "
                   "two-site Pnma sets; untested beyond, and a pseudo-symmetric cell could "
-                  "fall between the measured values"),
+                  "fall between the measured values. Its Jacobian reader (#1404) compares an "
+                  "angle's exact column with the largest modulus column of the sites it "
+                  "reaches, a continuous ratio rather than a probe response (no gap at the cut: "
+                  "about 1.5 x the angle off a symmetric direction on the frame fixture), and "
+                  "takes the forward difference for that column at or below it. Cases that "
+                  "reach it: tests/test_moment_angle_floor.py and "
+                  "tests/test_moment_jacobian.py::test_an_angle_column_on_the_floor_takes_the_forward_difference"),
         grounds=("Rare feature, kept at the value its one real family and the synthetic sets "
                  "bracket: it sets which moment angles a stage frees, and every esd "
-                 "correlated with them. No dissenter found. Kept at tier 3 by Mike's ruling "
+                 "correlated with them, and it sets which angle Jacobian columns are exact "
+                 "(a column on the floor takes the forward difference, so a start on a "
+                 "symmetry-fixed direction can still move off it). No dissenter found. Kept at tier 3 by Mike's ruling "
                  "on PR #1636 (2026-11-23) under #1075; his, not the judge's, since it sets "
                  "the threshold of the moment-angle hold, an automatic action (WP-2238)."),
         approved="2026-11-23"),
