@@ -224,6 +224,16 @@ RIETAN-FP's `NAUTO=2` and MAUD's wizard also order the stages for the user
   - D4(a): the `parameters()` row's field for "free in the working table now" is `free`.
     `vary` is the caller's setting everywhere. D4(b), the `.rxt` third mark, is deferred to
     part C's worked examples.
+- **2026-12-07, Yue**, on D2, verbatim: "I'd expect the behavior to be faithful to the
+  original file. If I were refining from another file, I'd likely not use a plan. If I did use
+  a plan, I'd probably expect it to reset the refinement flags and refine based on its own
+  sequence." An imported project's flags arrive faithful. Open, asked the same day: whether
+  "a plan resets the flags" covers only flags that arrived from a file, or every fix, which
+  would amend the 2026-12-05 ruling and clause 2. Task B2 waits on the answer.
+- **2026-12-07, Yue**, on D7 and D6 call 2, verbatim: "2041. Follow your clear Calls." Close
+  PR #2041 without merging its backend; carry its GUI commits, NAC tests and the
+  `fit(plan=None)` fix into this WP; close WP-2335 into this one. `hold` and `unhold` retire
+  with a refusal naming `set_vary` (D6 call 2).
 - **2026-12-07, Yue**, on where the setting lives, verbatim: "I think you're right. On the
   model is the way to go." The design above (the write-up's option D).
 - **2026-12-05, Yue** (from WP-2335), verbatim: "2335: This is important. Consider also what
@@ -277,6 +287,9 @@ would flip the pick: a case where registry-derived placement lands wrong and ano
 lands right, which task A10 is written to look for.
 
 ### D2. What an imported project's flags become
+
+*Ruled 2026-12-07: faithful. What a plan then does with imported flags is still open
+(§ Rulings).*
 
 *Trigger: rests on an unobserved guess about how scientists use the software.* A GSAS-II,
 GSAS, FullProf or TOPAS project states which parameters its author refined. Today rietx
@@ -368,7 +381,7 @@ evidence and the options without the picks and chose the same option on all six
    write-up proposed to guard issue #211's certified cell. The warning would fire on the
    ordinary idiom `set_vary("*", False)` then `set_vary("phases.0.scale", True)`, so the
    return value carries the fact instead. This answers #2041's Q4.
-2. `hold` and `unhold` retire with a refusal that names `set_vary` (the 2026-11-23 ruling,
+2. *Ruled by Yue 2026-12-07 as written.* `hold` and `unhold` retire with a refusal that names `set_vary` (the 2026-11-23 ruling,
    "rename, with refusal"). They stay as thin callers through parts A and B. Two behaviours
    move with them: `unhold` is today how a phase's floating-origin hold is withdrawn, and
    `hold` refuses a row a rigid body owns. Alternative: keep both as aliases.
@@ -385,6 +398,9 @@ evidence and the options without the picks and chose the same option on all six
    stage". Alternative: the plan's `turn_off` wins for that stage.
 
 ### D7. PR #2041, WP-2335, and the direction for plans
+
+*Ruled 2026-12-07: close #2041 and carry its parts; the direction is answered by D1
+(§ Rulings).*
 
 - **#2041.** Recommendation: do not merge its backend, which adds interim rules this WP
   removes within weeks (a literal lifts a hold and a pattern skips it; `unhold("*")` after
@@ -492,7 +508,8 @@ part C. The size is not yet known: task A3 measures it, and part A may need two 
       `lab_sample_refine` has a stage for displacement. Test on NAC with a loaded profile:
       the default plan leaves the zero shift and U, V, W, X, Y where they were, and
       `lab_sample_refine` still refines the displacement.
-- [ ] B2. The project readers and the recipe reader write the setting per D2.
+- [ ] B2. The project readers and the recipe reader write the setting per D2: faithful
+      (ruled). Waits on the open half of D2, what a plan does with imported flags.
 - [ ] B3. `topas_ties.apply_ties`: a `!` name writes `False`.
 - [ ] B4. Series: `Declaration(held=)` writes `False` on the series' models.
       `_keep_held_values` and `SeriesEntry.held_values` read the setting. A model's own
@@ -544,7 +561,9 @@ measured number.
   on the nine `late_join.py` cases and the magnetic and custom-plan checks, since no join rule
   exists to test (keep the refusal test and the NAC misuse tests). The number 2340 is taken on
   `main` by #2062's strain-surface WP, so this file needs a new number before it lands. Open:
-  D2, D5, D6 (confirm), D7. No code.
+  D2, D5, D6 (confirm), D7. No code. Later the same day: D2 ruled faithful with one half
+  open (§ Rulings); D7 and D6 call 2 ruled; D6's other five stand as settled. Open: D2's
+  second half, D4(b), D5.
 - **2026-12-07 (filed, planning session)** — no open WP owns this: WP-2335 owns the single
   fit's `set_vary` trap and its ruled fix was a hold, which the 2026-12-07 ruling replaces
   with a setting on the model that spans readers, series, joint fits and the GUI and changes
