@@ -2274,16 +2274,6 @@ def _colourless_operations(group: MagneticGroup) -> list[tuple[np.ndarray, np.nd
     return list(seen.values())
 
 
-def _parent_metric_symmetric(parent, rotations) -> np.ndarray:
-    """The parent cell's metric, Reynolds-averaged over the parent point group."""
-    a, b, c, al, be, ga = parent.cell.lengths_angles()
-    ca, cb, cg = (np.cos(np.radians(v)) for v in (al, be, ga))
-    metric = np.array([[a * a, a * b * cg, a * c * cb],
-                       [a * b * cg, b * b, b * c * ca],
-                       [a * c * cb, b * c * ca, c * c]])
-    return sum(r.T @ metric @ r for r in rotations) / len(rotations)
-
-
 def _cell_from_metric(metric):
     from ...schemas.common import Parameter
     from ...schemas.structure import Cell
@@ -2297,8 +2287,13 @@ def _cell_from_metric(metric):
                    zip(("a", "b", "c", "alpha", "beta", "gamma"), values)})
 
 
-def _standard_child(parent, parent_group, candidate: MagneticCandidate):
+def _standard_child(parent, parent_group, candidate: MagneticCandidate, metric_p=None):
     """The candidate's colourless group in a standard setting: (symbol, P, p).
+
+    ``metric_p`` is the parent's metric the probe's lattice is built at:
+    the parent's stated cell as its table reads it, which
+    :func:`distortion_candidates` reads once and passes in (``None`` reads it
+    here, the same way).
 
     The group is :func:`candidates`' operator list in the magnetic cell.  A
     generic displacement of the parent's atoms, symmetrised over that list, is
@@ -2360,7 +2355,9 @@ def _standard_child(parent, parent_group, candidate: MagneticCandidate):
         return perm
 
     perms = [image_of(rot, tran) for rot, tran in ops]
-    metric_p = _parent_metric_symmetric(parent, rot_g)
+    if metric_p is None:
+        from ..representation.distortion import _stated_parent_metric
+        metric_p = _stated_parent_metric(parent, takes_reference=False)
     metric_m = p_m.T @ metric_p @ p_m
     lattice = np.linalg.cholesky(metric_m)
     rng = np.random.default_rng(_PROBE_SEED)
@@ -2469,6 +2466,16 @@ def distortion_candidates(parent, k, sites=None) -> tuple[DistortionCandidate, .
     the reference metric, for every irrep the child admits, so
     Σ n_modes is the child's number of free coordinates.
 
+    The parent's cell is read once, as its parameter table reads it (its
+    group's ties and fixed angles imposed within ``SYMMETRY_LENGTH_RTOL`` and
+    ``SYMMETRY_ANGLE_TOL_DEG``, refused beyond), and each child's cell and
+    its basis are built at that one metric, so every candidate states through
+    ``displacive_statement(parent, candidate=…)``.  A parent cell its group
+    refuses is refused here, before any candidate is built
+    (``REFERENCE_CELL_NOT_PARENT_SYMMETRIC``, naming the edit to the cell);
+    the candidates themselves (groups, settings, irreps) do not depend on the
+    cell, and :func:`candidates` lists them from the group alone.
+
     This is the parent + irrep + direction → child workflow of Campbell,
     Stokes, Tanner & Hatch (2006), *J. Appl. Cryst.* **39**, 607 (§ 4, the
     complete mode set of a subgroup, p. 611), on the isotropy subgroups of
@@ -2491,11 +2498,19 @@ def distortion_candidates(parent, k, sites=None) -> tuple[DistortionCandidate, .
     (the atoms cannot realise the group), and
     ``DISTORTION_CHILD_UNIDENTIFIED`` when spglib named no group on any draw.
     """
-    from ..representation.distortion import _refuse_shared_sites, distortion_basis
+    from ..representation.distortion import (
+        _distortion_basis,
+        _refuse_shared_sites,
+        _stated_parent_metric,
+    )
     from ..symmetry import resolve_group
 
     _refuse_shared_sites(parent)  # before any group is built from atoms that share a site
     parent_group = resolve_group(parent.space_group, parent.symmetry_operations)
+    # the parent's cell, read once as its table reads it (ties imposed within
+    # SYMMETRY_LENGTH_RTOL, refused beyond, before any work): every child's
+    # cell and its basis are built at this one metric (#2024, item 2)
+    metric_p = _stated_parent_metric(parent, takes_reference=False)
     labels = [a.label for a in parent.atoms]
     if sites is None:
         chosen = list(range(len(parent.atoms)))
@@ -2528,14 +2543,14 @@ def distortion_candidates(parent, k, sites=None) -> tuple[DistortionCandidate, .
     out = []
     for cand, on in found.values():
         try:
-            symbol, big, small, metric_p = _standard_child(parent, parent_group, cand)
+            symbol, big, small, _ = _standard_child(parent, parent_group, cand, metric_p)
         except _ChildRefused as refused:
             out.append(DistortionCandidate(candidate=cand, child=None, transform=None,
                                            basis=None, sites=tuple(on),
                                            refusal=refused.refusal))
             continue
         bare = _child_phase_bare(parent, symbol, big, small, metric_p)
-        basis = distortion_basis(parent, bare, (big, small))
+        basis = _distortion_basis(parent, bare, (big, small), "parent", metric=metric_p)[0]
         child = _child_phase(parent, symbol, big, metric_p, basis)
         result = DistortionCandidate(candidate=cand, child=child, transform=(big, small),
                                      basis=basis, sites=tuple(on))
