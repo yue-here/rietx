@@ -1,6 +1,6 @@
 # WP-2303 — A glob a caller passes that matches nothing says so
 
-Milestone: unscheduled · Status: 🔄 2026-12-03 — the five verbs warn (PR #1885); the GUI channel and two sibling surfaces remain
+Milestone: unscheduled · Status: 🔄 2026-12-07 — the five verbs, `suggest` and a series' `carry` warn (PRs #1885, #2069); the GUI channel remains
 Track: What fires, and what stays silent
 Depends on: — (2300 soft: it owns how a series declares a parameter fixed)
 Priority: P2 2026-11-23 — a misspelt glob in `hold` holds nothing and the parameter refines, with no word; the workaround is reading the return value
@@ -64,7 +64,7 @@ Tier: none. The warning reports a fact about the call.
   a real typo in a test (fix the test) or a caller to route.
 - [x] Tests: each verb warns on an empty match, stays silent on a repeat and on a plan.
 - [x] Skill: a trap row only if the skill describes these verbs as silent; else none.
-- [ ] The same warning on the two other surfaces that take a caller's fnmatch patterns:
+- [x] The same warning on the two other surfaces that take a caller's fnmatch patterns:
   `Refinement.suggest(include=, exclude=)` and `refine_sequential(carry=)` (found by
   the 2026-11-28 review; Rule 5's change-everywhere clause).
 
