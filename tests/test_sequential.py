@@ -294,12 +294,17 @@ def test_a_carry_pattern_matching_nothing_warns_before_the_first_fit():
     without a word.  Named variables are the hook's, so they are not judged;
     a literal is, since ``carry`` never raised on an unknown one."""
     structure, instrument = _start_models()
+    said = "which matches no parameter of this model."
     assert _carry_findings(structure, instrument,
                            ["phases.*.cell.*", "phases.*.cel.*",
-                            "instrument.zero_shif", "vars.*"]) == [
-        f"carry moved nothing for {glob!r}, which matches no parameter of this "
-        "model. Refinement.parameters() lists every path."
-        for glob in ("phases.*.cel.*", "instrument.zero_shif")]
+                            "instrument.zero_shif", "vars.*", "*B_site"]) == [
+        f"carry moved nothing for 'phases.*.cel.*', {said} "
+        "Refinement(structure, instrument).parameters() lists every path.",
+        f"carry moved nothing for 'instrument.zero_shif', {said} "
+        "Did you mean 'instrument.zero_shift'?"]
+    # a bare string is one pattern; split, its "*" carried everything
+    assert SequentialRefinement(structure, instrument,
+                                carry="phases.*").carry == ["phases.*"]
     series = rx.SequentialRefinement(structure, instrument, carry=["phases.*.cel.*"])
     with pytest.warns(UserWarning, match=r"^refine_sequential: carry moved "
                                          r"nothing for 'phases\.\*\.cel\.\*'"):

@@ -868,17 +868,28 @@ def _carry_findings(structure: Structure, instrument: Instrument,
 
     Rule 4's empty match, as the glob verbs judge it: a misspelt ``carry``
     glob carries nothing, and every parameter it meant restarts from the
-    initial models on every pattern.  Judged against the series numbering
-    the ``constrain`` hook runs in, and literals too, since ``carry`` never
-    raised on an unknown one.  A named variable (``vars.``) is left out: a
-    series declares one in its hook, after this check, as
-    :func:`~rietx.refine._check_declaration` leaves it.
+    initial models on every pattern.  Literals are judged too, since
+    ``carry`` never raised on an unknown one.  ``known`` is both numberings,
+    the declared one :func:`_carry_into` matches and the twin-merged one the
+    ``constrain`` hook runs in, so neither warns on a path the other carries.
+
+    A pattern that could name a variable is left out, because a series
+    declares one in its hook, after this check: a ``vars.`` pattern, and one
+    whose first segment holds a ``*`` (``*B_site``), which fnmatch lets run
+    across the dot.  So ``*.cel.*`` is not judged; silence there costs a
+    typo's warning, where a warning would teach a caller carrying a variable
+    to ignore the channel.
     """
-    known = {e.path for e in ParameterTable(merge_site_twins(structure),
-                                            instrument).entries}
+    def could_name_a_variable(glob: str) -> bool:
+        head = glob.split(".", 1)[0]
+        return "*" in head or fnmatch.fnmatchcase(VAR_PREFIX.rstrip("."), head)
+
+    known = {e.path for model in (structure, merge_site_twins(structure))
+             for e in ParameterTable(model, instrument).entries}
     return _empty_match_findings(
-        "carry moved", [g for g in carry if not is_variable_path(g)], known,
-        literals=True)
+        "carry moved", [g for g in carry if not could_name_a_variable(g)], known,
+        lists="Refinement(structure, instrument).parameters()", literals=True,
+        instrument=instrument)
 
 
 def _carry_variables(ref: Refinement, previous: dict[str, float],
@@ -1194,7 +1205,9 @@ class SequentialRefinement:
         _judge_magnetic_groups(structure)
         self.structure = structure.model_copy(deep=True)
         self.instrument = instrument.model_copy(deep=True)
-        self.carry = list(carry)
+        # a bare string is one pattern: split into characters, its ``*``
+        # carried everything whatever the caller narrowed it to
+        self.carry = [carry] if isinstance(carry, str) else list(carry)
         self.carry_hkl_intensities = bool(carry_hkl_intensities)
         self._history = history
         self.results_: list[RefinementResult] = []

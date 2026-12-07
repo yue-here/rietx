@@ -403,13 +403,17 @@ def test_a_pattern_matching_nothing_warns_naming_it(truth):
     pointer = "which matches no parameter of this model. " \
               "Refinement.parameters() lists every path."
     assert [str(w.message) for w in caught] == [
-        f"suggest(include=) scored nothing for 'instrument.zero_shif', {pointer}",
+        "suggest(include=) scored nothing for 'instrument.zero_shif', which "
+        "matches no parameter of this model. Did you mean "
+        "'instrument.zero_shift'?",
         f"suggest(exclude=) excluded nothing for 'instrument.geometry.axal_*', "
         f"{pointer}"]
     with warnings.catch_warnings():
         warnings.simplefilter("error")      # a pattern that matched says nothing
-        r.suggest(data, include="instrument.zero_shift",
-                  exclude=["phases.*.scale"])
+        # a bare string is one pattern; split, its "*" excluded everything
+        res = r.suggest(data, include="instrument.*", exclude="instrument.zero_*")
+    assert res.n_evaluated > 0
+    assert not any(p.startswith("instrument.zero_") for p in _member_paths(res))
 
 
 def test_a_cold_pawley_probe_partitions_before_it_scores(truth):

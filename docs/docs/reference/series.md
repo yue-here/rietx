@@ -127,7 +127,9 @@ With a plan that frees U, V and W, read `RESOLUTION_UNCONSTRAINED` in the code c
 The default is `["*"]`, every parameter.
 A parameter it leaves out restarts from the starting model on every pattern.
 A pattern that matches no parameter warns with a `UserWarning` naming it, before the first fit.
-A named variable (`vars.`) is not checked, because the `constrain` hook declares it after that check.
+A pattern that could name a variable is not checked, because the `constrain` hook declares variables after that check.
+That is a pattern starting `vars.`, or one whose first segment holds a `*`, such as `*B_site`.
+A single string is one pattern.
 
 A refined atomic coordinate crosses as its site's displacement.
 The degree of freedom a plan frees (`phases.*.atoms.*.dof.*`) is rebuilt at zero for every fit, so the chain carries where the fit moved the atom.
