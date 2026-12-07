@@ -289,7 +289,7 @@ Absorption is computed from the composition and each bank's own angle and held, 
 
 ### Weights
 
-Each point is weighted by 1/σ² from the file's propagated σ, and the banks' χ² are summed with unit weights, the default in GSAS-II, FullProf and every multi-bank TOPAS file surveyed.
+Each point is weighted by 1/σ² from the file's propagated σ, and the banks' χ² are summed with unit weights, the default in GSAS-II and FullProf (`docs/practice.md`, "Several time-of-flight banks in one fit", gives each program's documented default).
 So σ is what balances one bank against another, and a bank with no esd column is refused in a joint fit unless `weights=` states the balance.
 `weights=` is recorded in provenance, and no automatic balancing by points or peaks is done: a bank's weight is not its number of points.
 

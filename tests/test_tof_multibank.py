@@ -700,6 +700,100 @@ def test_leave_one_out_is_opt_in_and_names_the_compromise(offset_patterns):
     assert all(d.value > 10.0 for d in rows)
 
 
+def test_the_fisher_shares_slice_the_data_rows_of_a_stack_with_penalty_rows(
+        offset_patterns):
+    """A joint Jacobian that keeps a P-spline background's penalty rows is
+    every pattern's data rows, then those rows below them (``model/rows.py``).
+    The shares slice the data rows by that layout and still come out; sliced
+    by channel count against ``J.shape[0] == sum(n_points)`` they dropped out
+    without a word."""
+    from rietx.model import rows as row_layout
+    from rietx.model.forward_tof import compile_tof_model
+    from rietx.report import tof_banks
+    from rietx.schemas.instrument import BackgroundPSpline
+
+    structure = started_structure()
+    structure.phases[0].cell.a.vary = True
+    banks = []
+    for grid, gen in ((GRID_90, BANK_90), (GRID_150, BANK_150)):
+        ins = started_bank(**gen)
+        ins.background = BackgroundPSpline.for_range(
+            grid[0], grid[1], knot_step_deg=6000.0)
+        banks.append(ins)
+    mtable = MultiParameterTable(structure, banks)
+    models = [compile_tof_model(structure, ins, d)
+              for ins, d in zip(banks, offset_patterns, strict=True)]
+    n_data = sum(m.n_points for m in models)
+    n_rows = sum(row_layout.n_rows(m) for m in models)
+    assert n_rows > n_data and mtable.n_shared
+    rng = np.random.default_rng(3)
+    jac = rng.normal(size=(n_rows, len(mtable.free_paths)))
+    ycalc = [np.asarray(m.y_obs, dtype=float) for m in models]
+    (shares,) = tof_banks.weight_shares(
+        models, mtable, ycalc, [0.0 * y for y in ycalc], jac, [1.0, 1.0])
+    assert "cell " in shares.message
+    # and a Jacobian short of the data rows is said, not dropped
+    (short,) = tof_banks.weight_shares(
+        models, mtable, ycalc, [0.0 * y for y in ycalc], jac[:n_data - 1], [1.0, 1.0])
+    assert "Fisher shares not computed" in short.message
+
+
+@pytest.mark.parametrize("gen, grid", [(BANK_90, GRID_90), (BANK_150, GRID_150)])
+@pytest.mark.parametrize("offset", [0.0, 1.5e-3, -5e-3])
+def test_the_difc_step_error_is_recorded_against_a_finer_step(gen, grid, offset):
+    """What ``DIFC_STEP``'s tier-3 row quotes: the central difference at 1e-5
+    differs from the one at 1e-7 by 1.4e-5 (90° bank) and 3.4e-5 (150° bank) of
+    the column's norm, and the error grows as the step squared over the squared
+    peak width, so it is a measurement on these two synthetic banks and no
+    bound on a sharper one.  The test holds it under 1e-4."""
+    from rietx.model.forward_tof import compile_tof_model
+    from rietx.report import tof_banks
+
+    ins = started_bank(**gen)
+    pattern = tof_pattern(bank(**gen), grid, seed=4)
+    structure = started_structure()
+    model = compile_tof_model(structure, ins, pattern)
+    table = ParameterTable(structure, ins)
+    values = table.decode(table.x0())
+    values["instrument.source.difc"] *= 1.0 + offset
+    col = tof_banks.difc_column(model, values)
+    ref = tof_banks.difc_column(model, values, 1e-7)
+    assert float(np.linalg.norm(col - ref)) < 1e-4 * float(np.linalg.norm(ref))
+
+
+def test_leave_one_out_on_a_parametric_fit_is_refused_before_any_work(
+        offset_patterns, monkeypatch):
+    """Rule 4's new-API test: ``leave_one_out=True`` on a parametric joint fit
+    cannot be honoured, so the call raises at entry, naming the argument and
+    the fix, before one solve has run."""
+    from rietx import joint
+    from rietx.schemas.parametric import CoordinateTable, ParametricEquation
+
+    def solved(*args, **kwargs):
+        raise AssertionError("a stage ran before the refusal")
+
+    monkeypatch.setattr(joint, "run_multi_least_squares", solved)
+    ref = rx.JointRefinement(
+        started_structure(), [started_bank(**BANK_90), started_bank(**BANK_150)],
+        coordinates=CoordinateTable(columns={"T": [300.0, 500.0]}, units={"T": "K"}),
+        declare=rx.Declaration(parametric=[
+            ParametricEquation(name="a", target="phases.0.cell.a",
+                               basis="polynomial", terms=[[], ["T"]])]))
+    with pytest.raises(NotImplementedError, match="leave_one_out=True.*parametric"
+                       ".*leave_one_out=False"):
+        ref.fit(offset_patterns, plan=_position_plan([]), telemetry=False,
+                leave_one_out=True)
+
+
+def test_leave_one_out_with_one_pattern_warns_and_writes_no_row(offset_patterns):
+    ref = rx.JointRefinement(started_structure(), [started_bank(**BANK_90)])
+    with pytest.warns(UserWarning, match="leave_one_out=True does nothing for one "
+                      "pattern"):
+        result = ref.fit(offset_patterns[:1], plan=_position_plan([]),
+                         telemetry=False, leave_one_out=True)
+    assert "BANK_LEAVE_ONE_OUT" not in _codes(result)
+
+
 def test_the_normalisation_factors_agree_when_the_scales_follow_difc_over_sin_theta():
     """Paddison's s_t ∝ scale·sinθ/DIFC: banks generated with scales in that
     ratio read one factor (silent); equal scales on these two banks, whose

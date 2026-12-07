@@ -659,8 +659,9 @@ The ten `ProfileTOF` coefficients are refinable parameters (`instrument.source.p
 a phase's size and microstrain broaden a bank's peaks through
 $\gamma$ and $\sigma^2$ ({ref}`ch-microstructure`).
 
-What is **not** written: several banks (or a bank beside a scan) as one joint
-residual, which `JointRefinement` refuses by name; Le Bail and Pawley
+`JointRefinement` fits several banks, or a bank beside a scan, as one residual
+([Joint refinement](../reference/joint.md#time-of-flight-banks)).
+What is **not** written: Le Bail and Pawley
 intensity extraction on a bank (both refused by name); and the Ikeda-Carpenter pulse itself (last paragraph
 of this section).
 ```

@@ -726,6 +726,78 @@ short block read?
 | GSAS-I | The Technical Manual (LAUR 86-748, 2004 edition) reads `(COF(I),I=1,NCOF)`, and the first set is the default (p. 223). It describes no short block: function 3 "has 21 coefficients" (p. 148), and only functions 4 and 5 give a count that follows the Laue symmetry (14-27 and 14-21, p. 152). What GSAS-I does with a 14-coefficient function-3 block is not documented (checked (manual) 2026-11-24, WP-2146) |
 | FullProf, TOPAS, RIETAN-FP, BGMN, MAUD | Not checked |
 
+## Several time-of-flight banks in one fit
+
+Surveyed 2026-11-06 for T-5 (issue #193), from manuals, help pages and papers only; no program source was opened.
+The question: how do the established programs weight the banks of one time-of-flight instrument against each
+other, what do they share between banks and what do they keep per bank, and which calibration constants do they free
+beside a shared cell? Every row is "checked (manual)" unless marked.
+
+| Program | Point weight | Weight between histograms | Default |
+|---|---|---|---|
+| GSAS | from the variances of the observed counts and of the fitted incident spectrum | an adjustable factor $f_h$ per powder histogram, "to balance the contributions from each histogram ... so that no contribution can overwhelm the others" (Larson and Von Dreele 2004, p. 166; menu item "Modify powder histogram weighting factors", p. 35) | not printed for a powder histogram; restraint factors "are normally set to unity" (p. 169) |
+| GSAS-II | $1/\sigma^2$ | "Weight factor", "a multiplier on the data point weights; normally 1.0 but could be adjusted ... to provide better balance in a combined data refinement" (GSAS-II help, the powder histogram item) | 1.0 |
+| FullProf | $w_i = 1/\sigma_i^2$ (`Iwg` = 0), or maximum likelihood, or unit weights | $\chi^2_T = \sum_P \omega_P \chi^2_P$, with $\omega_P$ from the optional keyword `W_PAT`, "internally normalised" to $\sum \omega_P = 1$ (Rodriguez-Carvajal 2001, eq. 3.4 and `W_PAT`) | `W_PAT` is optional and its omitted value is not stated; equal $\omega_P$ is the plain sum of the $\chi^2_P$ |
+| TOPAS | the `weighting` expression of each `xdd` | none separate: the minimised function sums $w_m(Y_o - Y_c)^2$ over every point of every `xdd` (Coelho 2015, Technical Reference, eq. 4-3 on p. 26; `weighting` on p. 144); `xdd_sum` is offered to "give the patterns approximately similar weights" (§ 6.1.3, p. 49) | `weighting = 1 / Max(Yobs, 1)`, counting statistics only for raw counts |
+| JANA | not found | not found | not found |
+
+Only GSAS-II states a default for its per-histogram multiplier (1.0); GSAS prints none for a powder histogram,
+FullProf does not state its omitted `W_PAT`, and TOPAS has no separate multiplier. The GSAS-II help gives the
+multiplier for "better balance in a combined data refinement", and TOPAS offers `xdd_sum` for patterns of very
+different intensity. None of the sources read advises reweighting the banks of one time-of-flight instrument. Toby (2006, p. 67) gives the
+reason for $w = 1/\sigma^2$: with purely statistical errors it gives the smallest parameter uncertainties. The
+GSAS-II help adds that using 1 for every dataset "provides optimal statistical weighting, unless there is systematic
+error present" (its reflection-histogram item). Henry et al. (2022, p. 1341) compared three inter-pattern schemes on
+one neutron and two X-ray patterns, found the results "very similar and/or ... within the uncertainty of each
+other", and note that the literature gives no definitive answer; this is a constant-wavelength neutron and X-ray case,
+not several banks of one instrument. Toby (2006, p. 68) calls rescaling the esds by the goodness of fit a "Band-Aid", the same objection that
+applies to down-weighting a pattern with a systematic misfit.
+
+A TOPAS file that keeps the default `1 / Max(Yobs, 1)` on vanadium-normalised banks weights each bank by how it was
+normalised and not by the counts it holds. That is rietx's reading of the default (inferred from the manual's
+wording, not run), and the reason a bank with no esd column is refused in a joint fit (`docs/docs/reference/joint.md`)
+instead of being given $\sqrt{y}$.
+
+### What is shared between banks, and what is kept per bank
+
+Attfield (2004, p. 100) states the split of GSAS's multidataset refinement: "Each dataset is
+fitted with an individual background and peak shape function, but the sample parameters are common to all the
+fits." A time-of-flight bank has a different resolution through the $\cot\theta$ term, so two such data sets "cannot easily be
+summed together" (p. 100), which led to multidataset refinement. For a conventional multi-bank instrument, Huq et
+al. (2011, p. 128) say that, given "significant resolution differences" between banks, the data sets "cannot be
+combined usefully into a single diffraction profile". The split rietx takes (checked against these sources, not
+against a program's file): the structure, the extinction and the sample widths shared; scale, background,
+calibration (DIFC, DIFA, TZERO, DIFB) and instrument profile per bank. How a program treats absorption is not
+settled in the sources read, so rietx computes it from the composition and holds it.
+
+### Which calibration constants are free beside a shared cell
+
+Every source read holds the calibration from a standard by default. The GSAS-II help says the instrument
+parameters are "fitted only to calibration materials" and "not refined when fitting samples". Avdeev et al. (2007,
+p. 711) give the position coefficients A and C as "usually determined using diffraction data for the standard
+material and are kept fixed", and say they may be refined in multi-bank fits to absorb sample displacement. For the
+case where the banks disagree, McCusker et al. (1999, p. 45) advise "allowing all diffractometer constants, except
+that of the highest-angle detectors, to vary simultaneously with the lattice parameters". That is the time-of-flight
+form of the refinable-wavelength rule: with one shared cell, all $N$ DIFC values free is a flat direction and $N-1$ is
+measurable (the Theory tab, "The wavelength–cell degeneracy").
+
+### What published multi-bank refinements share
+
+GEM was designed for "the ability to use all of these detector banks simultaneously" (Day et al. 2004, p. 20),
+and Paddison (2025, p. 3 of the arXiv v1) quotes a GEM example that uses data from banks 1 to 4. Neither states a
+non-unit bank weight. The other multi-bank papers surveyed (WISH, HIPD) were read for the same point and did not
+either, but are not cited here.
+
+References: Larson and Von Dreele (2004), *General Structure Analysis System (GSAS)*, Los Alamos report LAUR 86-748;
+Rodriguez-Carvajal (2001), *An Introduction to the Program FullProf 2000*; Coelho (2015), *TOPAS-Academic Version 6
+Technical Reference*; Toby (2006), [10.1154/1.2179804](https://doi.org/10.1154/1.2179804); McCusker et al. (1999),
+[10.1107/S0021889898009856](https://doi.org/10.1107/S0021889898009856); Attfield (2004),
+[10.6028/jres.109.007](https://doi.org/10.6028/jres.109.007); Avdeev et al. (2007),
+[10.1107/S0021889807030014](https://doi.org/10.1107/S0021889807030014); Henry et al. (2022),
+[10.1107/S1600576722008123](https://doi.org/10.1107/S1600576722008123); Day et al. (2004),
+[10.1080/00323910490970564](https://doi.org/10.1080/00323910490970564); Huq et al. (2011), *Z. Kristallogr.
+Proc.* 1, 127 to 135; Paddison (2025), [10.1107/S1600576725003632](https://doi.org/10.1107/S1600576725003632).
+
 ## A magCIF in a non-standard orientation
 
 Surveyed 2026-11-01 for WP-1918's decision on the 91 untabulated orientations, by a research

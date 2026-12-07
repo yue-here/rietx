@@ -6,8 +6,8 @@ says why), and shares the structure.  Its answer is one set of numbers, so
 which bank determined which number, whether the banks agree, and whether their
 σ can carry the weight are questions the pooled statistics cannot answer.  Six
 codes answer them, each raised from :class:`rietx.joint.JointRefinement`
-when the list holds at least one bank and two patterns (the design and its
-measurements: the 2026-11-06 multi-bank practice survey, § 5.3):
+when the list holds at least one bank and two patterns (the documented defaults
+it rests on are in ``docs/practice.md``, "Several time-of-flight banks in one fit"):
 
 * ``BANK_WEIGHT_SHARES`` (info): per pattern, the shares of points, χ²,
   Bragg weight Σ((y_calc − y_bkg)/σ)² and, per shared column, Fisher
@@ -33,6 +33,7 @@ import math
 
 import numpy as np
 
+from ..model import rows as row_layout
 from ..optimize import lapack
 from ..schemas.common import Diagnostic
 
@@ -50,14 +51,14 @@ MISFIT_CHI2_RATIO = 2.0
 #: ``BANK_CELL_INCONSISTENT`` fires above this |Δd/d| as well as above
 #: :data:`INCONSISTENT_SIGMA` esds: the HRPD era-to-era calibration scatter is
 #: 2-6e-4 in bank 2 and the furnace sample-position offset −1.65e-3
-#: (planning HRPD_SI_CALIBRATION / HRPD_MANTID_BATCH, 2026-11-06), so a
+#: (measured on HRPD focused banks, 2026-11-06; the data are not in the tree), so a
 #: smaller difference is inside what a delivered calibration promises.
 CELL_SCALE_TOLERANCE = 2e-4
 #: The significance both consistency codes ask of a difference, in esds.
 INCONSISTENT_SIGMA = 3.0
 #: ``BANK_SIGMA_SUSPECT``'s band on (lag-difference scatter)/(propagated σ).
 #: Measured 0.92-1.04 on the three HRPD Si banks and 1.0-1.28 on the LaTaO4
-#: banks (2026-11-06 survey, § 1.3), and 0.77-0.87 at lags 2-3 on ordinarily
+#: banks (2026-11-06), and 0.77-0.87 at lags 2-3 on ordinarily
 #: reduced GEM and WISH banks (2026-11-09: two GEM banks of one pattern, five
 #: WISH bank pairs), which is why the lower edge is 0.7: ISIS only, untested
 #: beyond it.
@@ -98,8 +99,29 @@ def _dense_jac(jac) -> np.ndarray | None:
 
 
 def _hist_rows(models) -> list[slice]:
-    off = np.concatenate([[0], np.cumsum([m.n_points for m in models])]).astype(int)
-    return [slice(int(off[h]), int(off[h + 1])) for h in range(len(models))]
+    """Each pattern's *data* rows in the stacked residual.
+
+    The stack is every pattern's data rows, then every pattern's rows below its
+    data (the background penalty, Pawley restraints), so a pattern's data sit at
+    the running sum of the data blocks.  Each block's size is read from
+    ``model/rows.py``'s layout, never restated from ``n_points``.
+    """
+    out, start = [], 0
+    for m in models:
+        n = row_layout.block(m, "data").n
+        out.append(slice(start, start + n))
+        start += n
+    return out
+
+
+def _data_jac(J, models) -> np.ndarray | None:
+    """The Jacobian's data rows, or ``None`` when it has fewer rows than the
+    patterns have data.  Penalty rows below the data are dropped: they act on
+    the background columns, which the Fisher shares and the DIFC step do not read."""
+    if J is None:
+        return None
+    n_data = _hist_rows(models)[-1].stop
+    return J[:n_data] if J.shape[0] >= n_data else None
 
 
 def _family(path: str) -> str:
@@ -132,8 +154,8 @@ def weight_shares(models, mtable, per_ycalc, per_ybkg, jac, weights) -> list[Dia
     parts = [f"points {'/'.join(_pct(s) for s in _shares(pts))} %",
              f"χ² {'/'.join(_pct(s) for s in _shares(chi2))} %",
              f"Bragg weight {'/'.join(_pct(s) for s in _shares(bragg))} %"]
-    J = _dense_jac(jac)
-    if J is not None and J.shape[0] == sum(pts) and mtable.n_shared:
+    J = _data_jac(_dense_jac(jac), models)
+    if J is not None and mtable.n_shared:
         rows = _hist_rows(models)
         families: dict[str, list[int]] = {}
         for k, path in enumerate(mtable.free_paths[:mtable.n_shared]):
@@ -144,6 +166,9 @@ def weight_shares(models, mtable, per_ycalc, per_ybkg, jac, weights) -> list[Dia
                 continue
             per = [float(np.sum(J[r][:, ks] ** 2)) / total for r in rows]
             parts.append(f"{name} {'/'.join(_pct(s) for s in per)} %")
+    elif mtable.n_shared:
+        parts.append("Fisher shares not computed: no Jacobian with a row for "
+                     "every channel reached the report")
     order = ", ".join(f"pattern {h}" for h in range(n))
     return [Diagnostic(
         level="info", code="BANK_WEIGHT_SHARES",
@@ -244,7 +269,8 @@ def cell_inconsistent(models, mtable, per_values, jac, weights) -> list[Diagnost
     split leaves each bank a fraction of a peak width from its own optimum,
     where one step is the answer to the order the step is small in.  Silent
     unless a shared cell length is free, at least two banks hold their DIFC,
-    and the Jacobian has one row per channel.
+    and the Jacobian has a row for every channel; the penalty rows below the
+    data (a P-spline background's) are left out of the step.
 
     **A screen, confirmed by a refit.**  Far from linear the step overshoots:
     on HRPD LaTaO4 in the furnace (χ²_red 159/169 with both DIFCs held) it read
@@ -259,25 +285,18 @@ def cell_inconsistent(models, mtable, per_values, jac, weights) -> list[Diagnost
         return []
     ref = reference_bank(models, mtable)
     test = [h for h in banks if h != ref and not _difc_free(mtable, h)]
-    J = _dense_jac(jac)
+    J = _data_jac(_dense_jac(jac), models)
     if ref is None or not test or J is None:
         return []
     rows = _hist_rows(models)
-    if J.shape[0] != rows[-1].stop:
-        return []
     r = np.concatenate([
         math.sqrt(w) * (m.y_obs - np.asarray(m.evaluate(v), dtype=np.float64)) / m.sigma
         for m, v, w in zip(models, per_values, weights, strict=True)])
     cols = []
     for h in test:
-        m, v = models[h], dict(per_values[h])
-        difc = v["instrument.source.difc"]
-        v["instrument.source.difc"] = difc * (1.0 + DIFC_STEP)
-        up = np.asarray(m.evaluate(v), dtype=np.float64)
-        v["instrument.source.difc"] = difc * (1.0 - DIFC_STEP)
-        dn = np.asarray(m.evaluate(v), dtype=np.float64)
         k = np.zeros(J.shape[0])
-        k[rows[h]] = -math.sqrt(weights[h]) * (up - dn) / (2.0 * DIFC_STEP) / m.sigma
+        k[rows[h]] = -math.sqrt(weights[h]) * difc_column(
+            models[h], per_values[h]) / models[h].sigma
         cols.append(k)
     A = np.hstack([J, np.column_stack(cols)])
     norm = np.sqrt(np.sum(A ** 2, axis=0))
@@ -295,6 +314,20 @@ def cell_inconsistent(models, mtable, per_values, jac, weights) -> list[Diagnost
         if cell_confirmed(eps, esd):
             out.append(cell_diagnostic(mtable, h, ref, eps, esd, screen=None))
     return out
+
+
+def difc_column(model, values, step: float = DIFC_STEP) -> np.ndarray:
+    """∂y/∂ln DIFC of one bank, by a central difference of relative size ``step``.
+
+    ``tests/test_tof_multibank.py`` bounds its error against a finer step.
+    """
+    v = dict(values)
+    difc = v["instrument.source.difc"]
+    v["instrument.source.difc"] = difc * (1.0 + step)
+    up = np.asarray(model.evaluate(v), dtype=np.float64)
+    v["instrument.source.difc"] = difc * (1.0 - step)
+    dn = np.asarray(model.evaluate(v), dtype=np.float64)
+    return (up - dn) / (2.0 * step)
 
 
 def cell_diagnostic(mtable, h: int, ref: int, eps: float, esd: float, *,

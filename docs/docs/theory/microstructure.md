@@ -189,9 +189,9 @@ size stored in the other's unit rather than read it as its own. A bank cannot
 convert a coefficient $x$ in degrees, since it has no wavelength and does not
 know the one $x$ was refined at; the refusal names $K/L = (\pi/180)\,x/\lambda$.
 A scan's refusal names the inverse at its own wavelength. A joint fit sharing one size between a
-bank and a scan would convert between the two units, as the joint
-fit already does across two wavelengths; that fit is not written for a bank
-yet. The apparent size is then
+bank and a scan converts between the two units, as it does across two
+wavelengths: the shared column carries the factor $(180/\pi)\lambda$ (its square for
+`gauss_size`). The apparent size is then
 
 ```{math}
 :label: ms-tof-size

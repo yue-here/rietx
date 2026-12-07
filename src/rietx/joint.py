@@ -1654,13 +1654,13 @@ def _refuse_sigma_less_banks(data: list[PatternData],
     """A time-of-flight bank with no esd column, in a joint fit (T-5).
 
     The banks' χ² are summed with unit weights, each point weighted by 1/σ²
-    from the file's propagated counting statistics: the default in GSAS-II,
-    FullProf (equal ``W_PAT``) and every multi-bank TOPAS file read for the
-    survey (``weighting = 1/SigmaYobs^2``).  So the inter-bank balance *is*
+    from the file's propagated counting statistics: the default in GSAS-II and
+    FullProf (equal ``W_PAT``), each program's documented default being in
+    ``docs/practice.md`` ("Several time-of-flight banks in one fit").  So the inter-bank balance *is*
     the σ column.  A bank without one falls back to √max(y, 1), which on
     vanadium-normalised data is a number in the units the normalisation chose:
     on the HRPD banks it moved the 30° bank's share of the Bragg weight from
-    about 1 % to 14-16 % (2026-11-06 survey, § 1.3).  One bank alone is
+    about 1 % to 14-16 % (measured 2026-11-06).  One bank alone is
     weighted the same way and is not refused: a single pattern's weights
     scale its esds by one factor, the reduced χ², and rank nothing against
     anything else.  A caller who passes ``weights`` has stated the balance and
@@ -2240,6 +2240,20 @@ class JointRefinement:
         """
         check_mode(mode)
         _refuse_without_phases(self.mtable.structures[0], "refine_joint")
+        if leave_one_out:
+            # refused at entry, before any stage runs: the table knows it is
+            # parametric now, and a refit without one pattern cannot keep the
+            # coordinates an equation was resolved on
+            if self.mtable.parametric:
+                raise NotImplementedError(
+                    "leave_one_out=True is not built for a parametric joint fit: "
+                    "dropping a pattern changes the coordinates its equations "
+                    "were resolved on. Fit with leave_one_out=False")
+            if self.n_patterns == 1:
+                warnings.warn(
+                    "leave_one_out=True does nothing for one pattern: there is no "
+                    "other pattern to compare it with, so no BANK_LEAVE_ONE_OUT "
+                    "row is written", UserWarning, stacklevel=2)
         # WP-2321: a Pawley phase beside Rietveld phases is wired for one
         # pattern; the joint path keys its Pawley block on the fit's mode
         mixed = sorted({ph.name for s in self.mtable.structures for ph in s.phases
@@ -3718,10 +3732,6 @@ class JointRefinement:
         internal trial.  A shared parameter's shift is read in units of its
         joint esd.
         """
-        if self.mtable.parametric:
-            raise NotImplementedError(
-                "leave_one_out is not built for a parametric joint fit: dropping "
-                "a pattern changes the coordinates its equations were resolved on")
         res = self.result_
         mt = self.mtable
         shared = list(mt.free_paths[:mt.n_shared])

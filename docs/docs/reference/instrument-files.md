@@ -259,7 +259,7 @@ d = bank.source.d_from_tof(pattern.tof_us())
 
 Both come back with every parameter `vary=False`, because an instrument-parameter file is a calibration refined against a standard, and freeing DIFC beside a free cell reopens the flat direction a free wavelength does.
 A bank refines through `Refinement` like a scan ([Time-of-flight: the back-to-back exponentials](../theory/profiles.md#time-of-flight-the-back-to-back-exponentials) gives its peak shape).
-A joint fit over several banks is refused by name.
+A joint fit takes several banks, or a bank beside a scan ([Joint refinement](joint.md#time-of-flight-banks)).
 
 ### GSAS-I .iparm
 

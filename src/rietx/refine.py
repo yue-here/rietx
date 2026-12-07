@@ -13451,8 +13451,9 @@ def _range_text(*models) -> str:
     message quotes it.  A formatted string rather than a pair of floats,
     because the unit is a property of the model.  Several models report the
     span that covers them all: the joint path's patterns, which share an
-    axis because ``JointRefinement`` refuses a bank by name.  The
-    constant-wavelength spelling is byte-identical to the one this replaced.
+    axis.  A bank beside a scan (T-5) mixes degrees and µs, and the span then
+    reads in µs.  The constant-wavelength spelling is byte-identical to the
+    one this replaced.
     """
     lo = min(m.x_min for m in models)
     hi = max(m.x_max for m in models)
