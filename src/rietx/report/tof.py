@@ -1,74 +1,31 @@
-"""What a time-of-flight bank's fit reports, and what did not run on one.
+"""What a time-of-flight bank's fit reports.
 
 The diagnostics only a ``neutron_tof`` histogram raises, kept beside each
 other because they answer one question — what a reader of a bank's result
 must know that the numbers do not say — and because the manual files a code
 by the module that raises it (``docs/reference_pages.DIAGNOSTIC_GROUPS``), so
 a bank's codes have one page of their own rather than a corner of the
-refinement page.  Two kinds:
+refinement page.  They say what the flight-time model applied: specimen
+absorption evaluated per reflection along the bank
+(``SPECIMEN_ABSORPTION_TOF``, with the ``ABSORPTION_MU_R_OUT_OF_RANGE``
+warning past the Rouse domain), and GSAS's channel width W(T), applied on a
+bank declared ``"counts"`` (``TOF_CHANNEL_WIDTH_APPLIED``); an undeclared
+basis never reaches here, being refused at the fit's door
+(:func:`~rietx.schemas.pattern.require_intensity_basis`).
 
-* **What the flight-time model applied.**  Specimen absorption evaluated per
-  reflection along the bank (``SPECIMEN_ABSORPTION_TOF``, with the
-  ``ABSORPTION_MU_R_OUT_OF_RANGE`` warning past the Rouse domain), and GSAS's
-  channel width W(T), applied on a bank declared ``"counts"``
-  (``TOF_CHANNEL_WIDTH_APPLIED``); an undeclared basis never reaches here,
-  being refused at the fit's door
-  (:func:`~rietx.schemas.pattern.require_intensity_basis`).
-* **A "did not run here" line.**  ``BACKGROUND_PEAK_WIDTH_UNAVAILABLE`` says
-  at info level that the constant-wavelength hump-width guard abstained on a
-  bank that declares a hump, so an unrun check never reads as a clean one.
-  It is the only such line: a check whose subject a bank's model does not
-  have at all (the eq (4) capillary offsets) is silent there, as it is on a
-  flat plate (#1548 round 5, item 1).
+No "did not run here" line is left.  The hump-width guard's info line was
+retired when the guard came to run on a bank in µs
+(``strategy.staged.check_hump_width``; #1548 round 5, follow-up 4).  A check whose subject a bank's model does not have at all
+(the eq (4) capillary offsets) is silent there, as it is on a flat plate
+(#1548 round 5, item 1).
 
-Called from ``refine._build_result``; ``refine._is_tof`` stays the one test of
-which arm a compiled model is, imported where it is used because ``refine``
-imports this module.
+Called from ``refine._build_result``.
 """
 
 from __future__ import annotations
 
 from ..model.absorption import CYLINDER_MU_R_MAX
 from ..schemas.common import Diagnostic
-from ..schemas.pattern import TOF_NOT_EVALUATED
-
-
-def _tof_background_peak_diagnostics(model) -> list[Diagnostic]:
-    """The hump-width guard, and that it did not run on a bank.
-
-    ``strategy.staged.check_hump_width`` compares a declared hump's FWHM
-    against the *instrument* resolution at its position, and both halves are
-    deg 2θ on this package's constant-wavelength arm.  A bank has no Caglioti
-    term to evaluate, so the guard as built abstains there — and an
-    abstention nobody reports is indistinguishable from a guard that ran and
-    found nothing.  Info rather than warning: nothing is wrong with the fit,
-    and saying that the guard did not run is the point.
-
-    Silent unless there is something to say: no declared hump, or a
-    constant-wavelength histogram, where the guard did run.
-    """
-    from ..refine import _is_tof  # refine imports this module
-    from ..strategy.staged import HUMP_MIN_WIDTH_MULT
-
-    if not _is_tof(model) or not getattr(model, "component_paths", ()):
-        return []
-    return [Diagnostic(
-        level="info", code="BACKGROUND_PEAK_WIDTH_UNAVAILABLE",
-        where=[paths[2] for paths in model.component_paths],
-        message=(f"the hump-width guard is {TOF_NOT_EVALUATED}: it asks "
-                 f"whether a declared hump is narrower than a real reflection "
-                 f"can be at its position, and the resolution it compares "
-                 f"against is the Caglioti FWHM in deg 2θ; this bank's "
-                 f"resolution is instrument.source.profile_tof's sigma(d) and "
-                 f"gamma(d)"),
-        suggestion=(f"judge the hump's width yourself against the narrowest "
-                    f"reflection near it: the constant-wavelength guard calls "
-                    f"a hump narrower than {HUMP_MIN_WIDTH_MULT:g} times the "
-                    f"instrument's FWHM at its position a peak, not a "
-                    f"background (strategy.staged.HUMP_MIN_WIDTH_MULT); a "
-                    f"bank's instrument FWHM is that of sigma(d) and gamma(d), "
-                    f"in µs. This line says the check did not run rather than "
-                    f"that it ran and found nothing"))]
 
 
 def _tof_absorption_diagnostics(model) -> list[Diagnostic]:
@@ -102,8 +59,8 @@ def _tof_absorption_diagnostics(model) -> list[Diagnostic]:
                  f"declared capillary radius (mu = sum n_i [sigma_abs_i "
                  f"lambda/1.798 + sigma_coh_i + sigma_inc_i]/V, Sears 1992). "
                  f"It is not a refinable parameter in this build"),
-        suggestion=("nothing to do; quote a displacement parameter from this "
-                    "fit knowing the correction was in the model, and check "
+        suggestion=("quote a displacement parameter from this fit knowing the "
+                    "correction was in the model, and check "
                     "geometry.capillary_radius_mm and packing_fraction against "
                     "the specimen if it matters at this size"))]
     if hi > CYLINDER_MU_R_MAX:
