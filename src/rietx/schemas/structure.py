@@ -797,6 +797,63 @@ class BodyTorsion(Base):
         return self
 
 
+#: the internal coordinates a Z-matrix line holds, in column order
+ZLINE_INTERNALS = ("r", "angle", "dihedral")
+
+
+class ZLine(Base):
+    """One line of a rigid body's Z-matrix (WP-1814): an atom placed from earlier lines.
+
+    Line i is placed from the earlier lines ``b``, ``c`` and ``d`` (0-based
+    line indices, not atom labels, since a dummy has no label) at distance
+    ``r`` (Å) from b, bond angle ``angle`` A–b–c (degrees) and dihedral
+    ``dihedral`` A–b–c–d (degrees), the convention of
+    ``crystallography.fragments.from_zmatrix`` (Coelho, *TOPAS-Academic V6
+    Technical Reference*, § 10.22.1).  Line 0 has none of them, line 1 ``b``
+    and ``r``, line 2 adds ``c`` and ``angle``, and every later line has all
+    six.  ``atom`` is the member atom's label, or ``None`` for a dummy, which
+    is placed (a later line may refer to it) and is no atom of the body.
+
+    Each internal is a ``Parameter`` that refines as an **absolute** entry,
+    ``phases.i.rigid_bodies.b.zmatrix.k.{r,angle,dihedral}`` (unlike a
+    torsion's twist, an increment): the value is the internal itself.
+    """
+
+    #: the member atom's label; ``None`` for a dummy
+    atom: str | None = None
+    b: int | None = None
+    c: int | None = None
+    d: int | None = None
+    r: Parameter | None = None
+    angle: Parameter | None = None
+    dihedral: Parameter | None = None
+
+    def refs(self) -> tuple[int, ...]:
+        """The reference lines, (), (b,), (b, c) or (b, c, d)."""
+        return tuple(k for k in (self.b, self.c, self.d) if k is not None)
+
+    def internals(self) -> list[tuple[str, Parameter]]:
+        """(name, parameter) for each internal this line holds, in column order."""
+        return [(n, p) for n in ZLINE_INTERNALS if (p := getattr(self, n)) is not None]
+
+
+def zmatrix_template(zmatrix: list[ZLine], origin) -> list[tuple[float, float, float]]:
+    """The body-frame template a Z-matrix gives: Z(ζ) − c₀ over its atoms (WP-1814).
+
+    Every line placed by ``fragments.zmatrix_points``, the dummies dropped, and
+    the frozen point c₀ (``RigidBody.zmatrix_origin``) subtracted, so the
+    template is the record ``RigidBody.template`` must hold.
+    """
+    from ..crystallography.fragments import zmatrix_points
+
+    pos = zmatrix_points([z.refs() for z in zmatrix],
+                         [tuple(p.value for _, p in z.internals()) for z in zmatrix],
+                         names=[z.atom or "dummy" for z in zmatrix])
+    c0 = [float(v) for v in origin]
+    return [tuple(float(p[k] - c0[k]) for k in range(3))
+            for p, z in zip(pos, zmatrix, strict=True) if z.atom is not None]
+
+
 class RigidBody(Base):
     """A set of a phase's atoms that moves as one rigid template (WP-1805, #561).
 
@@ -849,6 +906,66 @@ class RigidBody(Base):
     #: points are computed from a parent and a tabulated X–H length
     #: (``crystallography.riding``), and a CIF writes them ``R``/``calc``
     riding: list[str] = Field(default_factory=list)
+    #: the Z-matrix that builds the template (WP-1814), one line per member
+    #: atom in ``atoms`` order plus any dummies; empty for a constant template
+    zmatrix: list[ZLine] = Field(default_factory=list)
+    #: c₀, the Z-frame point (Å) the template is measured from, frozen at
+    #: declaration: ``template`` = Z(ζ) − c₀, so an internal moves only what
+    #: it reaches and never shifts every atom by a recentring
+    zmatrix_origin: tuple[float, float, float] = (0.0, 0.0, 0.0)
+
+    @model_validator(mode="after")
+    def _zmatrix(self) -> "RigidBody":
+        """The Z-matrix's shape, its atoms, and ``template`` = Z(ζ) − c₀ (WP-1814)."""
+        if not self.zmatrix:
+            return self
+        who = f"rigid body {self.name!r}"
+        for i, line in enumerate(self.zmatrix):
+            want = min(i, 3)
+            refs = (line.b, line.c, line.d)
+            vals = tuple(getattr(line, n) for n in ZLINE_INTERNALS)
+            if (any(k is None for k in refs[:want]) or any(k is not None for k in refs[want:])
+                    or any(p is None for p in vals[:want])
+                    or any(p is not None for p in vals[want:])):
+                raise ValueError(
+                    f"{who}, Z-matrix line {i}: line {i} takes "
+                    f"{', '.join(('b', 'c', 'd')[:want]) or 'no references'} and "
+                    f"{', '.join(ZLINE_INTERNALS[:want]) or 'no internals'}, and nothing else")
+            for name, p in line.internals():
+                if not math.isfinite(p.value):
+                    raise ValueError(f"{who}, Z-matrix line {i}: {name} is not finite")
+        labels = [z.atom for z in self.zmatrix if z.atom is not None]
+        if labels != list(self.atoms):
+            raise ValueError(
+                f"{who}: the Z-matrix's atoms {labels} must be the body's atoms "
+                f"{list(self.atoms)}, in order (a dummy line has atom=None)")
+        if not all(math.isfinite(v) for v in self.zmatrix_origin):
+            raise ValueError(f"{who}: zmatrix_origin is not finite")
+        try:
+            placed = zmatrix_template(self.zmatrix, self.zmatrix_origin)
+        except ValueError as exc:
+            raise ValueError(f"{who}: {exc}") from None
+        if len(placed) != len(self.template):
+            return self     # ``_consistent`` names the count mismatch
+        worst = max(math.dist(p, t) for p, t in zip(placed, self.template, strict=True))
+        if worst > RIGID_BODY_DRIFT_TOL:
+            raise ValueError(
+                f"RIGID_BODY_TEMPLATE_DRIFT: {who}'s template is {worst:.3g} Å from "
+                "its Z-matrix's (Z(ζ) − zmatrix_origin): the template is the "
+                "Z-matrix's record, so write it from the Z-matrix "
+                "(rietx.schemas.structure.zmatrix_template)")
+        line_of = {z.atom: i for i, z in enumerate(self.zmatrix) if z.atom is not None}
+        for h in (h for h in self.riding if h in line_of):
+            b = self.zmatrix[line_of[h]].b
+            parent = None if b is None else self.zmatrix[b].atom
+            if parent is None or parent in self.riding:
+                raise ValueError(
+                    f"{who}: riding H {h!r} is placed from "
+                    + ("no earlier line" if b is None else
+                       f"line {b} ({'a dummy' if parent is None else repr(parent) + ', itself riding'})")
+                    + "; a riding H rides on its parent, so its Z-matrix line's b "
+                    "must be the parent atom's line")
+        return self
 
     @model_validator(mode="after")
     def _consistent(self) -> "RigidBody":
@@ -880,6 +997,7 @@ class RigidBody(Base):
                     f"rigid body {self.name!r}, torsion {t.name!r}: moves "
                     f"{t.moves} must be body atoms off the axis, and at least "
                     "one — a torsion that moves nothing is not a parameter")
+        self._riding_kept_by_torsions()
         norm = math.sqrt(sum(v * v for v in self.orientation))
         # written to fail on NaN, which every comparison answers False to
         # (``rotation._check_unit_quaternion``'s form; #801)
@@ -888,6 +1006,51 @@ class RigidBody(Base):
                 f"rigid body {self.name!r}: orientation {self.orientation} is "
                 f"not a unit quaternion (|q| = {norm!r})")
         return self
+
+    def _riding_kept_by_torsions(self) -> None:
+        """Refuse a torsion that parts a riding H from its parent (WP-2330, #1986).
+
+        A riding H is written ``R``/``calc``, a claim that it sits at its
+        tabulated length from its parent.  A torsion keeps that distance when
+        it turns both atoms or neither, or when either lies on its axis, since
+        a turn about a line through a point keeps every distance to that point
+        (a methyl rotor about its C–C bond is that case).  It parts them when
+        it turns exactly one and neither is on the axis.  The parent is the
+        one ``crystallography.riding.riding_parents`` finds, the rule that
+        placed the H.  A body whose every atom rides has no parent at all.
+        """
+        if not self.riding:
+            return
+        who = f"rigid body {self.name!r}"
+        if set(self.riding) >= set(self.atoms):
+            raise ValueError(
+                f"{who}: every atom rides, so no riding H has a parent to ride "
+                "on; take the heavy atoms out of riding")
+        if not self.torsions:
+            return
+        from ..crystallography.riding import riding_parents
+
+        parents = riding_parents(self)
+        for h, parent in parents.items():
+            for t in self.torsions:
+                if h in t.axis or parent in t.axis:
+                    continue
+                moves = set(t.moves)
+                if (h in moves) == (parent in moves):
+                    continue
+                turned, left = (parent, h) if parent in moves else (h, parent)
+                # the fix moves the parent and all its riders off the axis as
+                # one group, so following it cannot part a sibling H instead
+                group = [parent] + [r for r, p in parents.items()
+                                    if p == parent and r not in t.axis]
+                add = ", ".join(repr(a) for a in group if a not in moves)
+                drop = ", ".join(repr(a) for a in group if a in moves)
+                raise ValueError(
+                    f"{who}, torsion {t.name!r}: moves {turned!r} but not "
+                    f"{left!r}, so a turn parts the riding H {h!r} from its parent "
+                    f"{parent!r} (as crystallography.riding.riding_parents finds it) "
+                    "while the CIF still writes it R/calc. Add "
+                    f"{add} to the torsion's moves, or take {drop} out of them")
 
 
 class TetherRestraint(Base):
@@ -1259,8 +1422,10 @@ class DistortionModes(Base):
     normalised in, so the Å reading is reproducible.
 
     The modes come with the driving irrep first.  Build the record with
-    ``rietx.crystallography.representation.distortion.displacive_statement``;
-    the parameter table refuses one whose stored coordinates disagree with it
+    ``rietx.crystallography.representation.distortion.displacive_statement``,
+    which also states the cell through ``Phase.parent_cell``; the two records
+    must name one parent group and one (P, p), or the phase is refused.  The
+    parameter table refuses one whose stored coordinates disagree with it
     (``DISTORTION_DRIFT_TOL``) or whose mode vector leaves its site's allowed
     subspace.
     """
@@ -1310,13 +1475,68 @@ class ParentCell(Base):
     amplitude per strain the child's group allows, in the order
     ``crystallography.metric.strain_basis`` gives them; the parameter table
     refuses a list of the wrong length and says how long it must be.  Built by
-    ``magnetic_supercell`` with every strain at zero and held.
+    ``magnetic_supercell`` with every strain at zero and held, and by
+    ``displacive_statement`` with the child's own strains held (zero for a
+    child at its parent's metric).
     """
 
     space_group: str
     transform: str
     cell: Cell
     strain: list[Parameter] = Field(default_factory=list)
+
+
+#: The unit each arm reads a phase's **size** pair in, as it is stored on
+#: ``Parameter.unit``.  A size coefficient is (180/π)·K·λ/L, a length only
+#: through a wavelength: a constant-wavelength scan reads it in degrees, and a
+#: time-of-flight bank, which has no single wavelength, reads K/L in Å⁻¹ and
+#: its square (``model.forward_tof.sample_broadening_terms``).  The strain pair
+#: is λ-free and reads the same on both arms, so it is in neither table.
+#: A bank fit writes its unit back on the parameter, and each arm's compile
+#: refuses a non-zero size stored in the other's
+#: (:func:`rietx.model.forward.size_unit_refusal`; #1548's follow-up, ruled
+#: 2026-11-26).
+SCAN_SIZE_UNITS: dict[str, str] = {"lor_size": "deg", "gauss_size": "deg^2"}
+BANK_SIZE_UNITS: dict[str, str] = {"lor_size": "1/A", "gauss_size": "1/A^2"}
+
+
+def _parent_records_disagree(modes: DistortionModes | None,
+                            parent_cell: ParentCell | None) -> str | None:
+    """Why ``Phase.distortion_modes`` and ``Phase.parent_cell`` disagree, or ``None``.
+
+    Both name the parent group and the parent → child transform (WP-1419 C3).
+    The groups are compared as settings (gemmi's extended Hermann–Mauguin
+    symbol, so ``"Pm-3m"`` and ``"P m -3 m"`` agree), the transforms as exact
+    (P, p), with p compared modulo the parent lattice.  ``None`` when either
+    record is absent.  The ``Phase`` validator and the parameter table both ask
+    it, since ``model_copy`` does not re-run validators.
+    """
+    if modes is None or parent_cell is None:
+        return None
+    from ..crystallography.magnetic.operators import parse_transform
+    from ..crystallography.symmetry import get_spacegroup
+
+    def setting(symbol: str) -> str:
+        try:
+            return get_spacegroup(symbol).xhm()
+        except ValueError:
+            return symbol.replace(" ", "")
+
+    if setting(modes.parent_space_group) != setting(parent_cell.space_group):
+        return (f"distortion_modes.parent_space_group {modes.parent_space_group!r} and "
+                f"parent_cell.space_group {parent_cell.space_group!r} name different "
+                "parents; restate the child with displacive_statement, which writes both")
+    try:
+        p_modes, o_modes = parse_transform(modes.transform)
+        p_cell, o_cell = parse_transform(parent_cell.transform)
+    except ValueError as exc:
+        return f"a parent → child transform cannot be read ({exc})"
+    if p_modes != p_cell or any((a - b).denominator != 1 for a, b in zip(o_modes, o_cell)):
+        return (f"distortion_modes.transform {modes.transform!r} and parent_cell.transform "
+                f"{parent_cell.transform!r} are different (P, p), so the modes and the cell "
+                "describe different children; restate the child with displacive_statement, "
+                "which writes both")
+    return None
 
 
 class ExtractedIntensities(Base):
@@ -1601,7 +1821,7 @@ class Phase(_InheritsDeclaredDefaults):
     # every coordinate along it has a flat direction.  ``"hold"`` makes the
     # parameter table hold, per such direction, the first atom DOF a shift
     # along it moves (``ParameterTable`` does it, so
-    # every fit, series pattern and joint histogram builds the same hold), and
+    # every fit, series pattern and joint pattern builds the same hold), and
     # skips a direction the caller's own ties or holds already fix.
     # ``Refinement.unhold`` on that DOF sets this back to ``None``.
     # ``"centroid"`` holds nothing: each stage whose free set can slide the
@@ -1657,6 +1877,19 @@ class Phase(_InheritsDeclaredDefaults):
     # default) is exactly off: the cell refines as its own six parameters under
     # ``cell_constraints``, as every earlier version built it.
     parent_cell: ParentCell | None = None
+
+    @model_validator(mode="after")
+    def _one_parent_in_both_records(self) -> "Phase":
+        """``distortion_modes`` and ``parent_cell`` state one parent and one (P, p).
+
+        The two records are two statements of one fact (the parent group and
+        the parent → child transform), so they must agree, or the cell and
+        the modes would describe different children (WP-1419).
+        """
+        reason = _parent_records_disagree(self.distortion_modes, self.parent_cell)
+        if reason is not None:
+            raise ValueError(f"phase {self.name!r}: {reason}")
+        return self
 
     @model_validator(mode="after")
     def _labels_are_unique(self, info: ValidationInfo) -> "Phase":
