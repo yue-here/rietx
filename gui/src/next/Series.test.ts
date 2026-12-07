@@ -183,6 +183,32 @@ describe("the Patterns step", () => {
     expect([...document.querySelectorAll<HTMLInputElement>("table.free input")][3].checked).toBe(true);
   });
 
+  it("builds a second tick on the first while the first is on the wire, and reverts a refused one", async () => {
+    const groups = (held: string[]) => [
+      { glob: "instrument.zero_shift", label: "Zero shift", members: ["zero_shift"] },
+      { glob: "instrument.profile.*", label: "Profile", members: ["u", "v", "w"] },
+    ].map((g) => ({ ...g, held: held.includes(g.glob) }));
+    const held0 = ["instrument.zero_shift", "instrument.profile.*"];
+    stored = { ...setupOf([pattern("a", 1), pattern("b", 2)], { held: held0 }), refined: groups(held0) };
+    const answer = async (body: any) => (stored = {
+      ...stored, settings: { ...stored.settings, held: body.held }, refined: groups(body.held) });
+    putSeries.mockImplementationOnce(answer).mockImplementationOnce(answer);
+    await boot();
+    const rows = () => [...document.querySelectorAll("table.free tbody tr")];
+    // both clicks before either answer lands
+    (rows()[0].children[1] as HTMLElement).click();
+    (rows()[1].children[1] as HTMLElement).click();
+    await settle();
+    expect(putSeries.mock.calls.at(-1)![0].held).toEqual([]);
+    expect([...document.querySelectorAll<HTMLInputElement>("table.free input")].map((b) => b.checked))
+      .toEqual([true, true]);
+    // a refused PUT puts the box back to what the server holds
+    putSeries.mockImplementationOnce(async () => { throw new Error("refused"); });
+    (rows()[0].children[1] as HTMLElement).click();
+    await settle();
+    expect([...document.querySelectorAll<HTMLInputElement>("table.free input")][0].checked).toBe(true);
+  });
+
   it("pastes a column of coordinates from a cell down in one PUT, or refuses it whole (Q11)", async () => {
     stored = setupOf([pattern("a", null), pattern("b", null), pattern("c", null)], { x_label: "Voltage (V)" });
     await boot();

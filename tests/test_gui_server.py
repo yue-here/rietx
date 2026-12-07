@@ -4097,7 +4097,15 @@ def test_the_refined_groups_are_what_the_plan_frees(blank, tmp_path, pattern_fil
     for bad in (["pattern.0.instrument.zero_shift"], "instrument.zero_shift", [""]):
         status, payload = client.put("/api/series", {"held": bad})
         assert status == 400 and payload["error"]["where"] == ["held"], payload
+    # the validator's own sentence, without pydantic's wrapper
+    message = client.put("/api/series", {"held": ["pattern.0.instrument.zero_shift"]})[1]
+    assert message["error"]["message"].startswith("'pattern.0.instrument.zero_shift' starts"), message
     assert client.get("/api/series")[1]["settings"]["held"] == ["instrument.profile.*"]
+    # a wider glob a client sent holds a group too, and the row says so
+    setup = client.put("/api/series", {"held": ["instrument.*"]})[1]
+    assert [g["glob"] for g in setup["refined"] if g["held"]] == [
+        "instrument.background.*", "instrument.zero_shift", "instrument.profile.*"]
+    assert client.put("/api/series", {"held": ["instrument.profile.*"]})[0] == 200
 
     # a plan that frees no instrument path lists no instrument group to hold
     assert client.put("/api/plan", {"plan": {"stages": [

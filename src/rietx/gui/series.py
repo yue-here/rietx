@@ -267,6 +267,8 @@ def check_settings(carry: Any, refit: Any, direction: Any,
     held globs go through :class:`~rietx.schemas.declaration.Declaration`'s
     own validator, so a scoped glob is refused here in the call's words.
     """
+    from pydantic import ValidationError
+
     from ..schemas.declaration import Declaration
 
     if not isinstance(held, (list, tuple)) or not all(
@@ -275,8 +277,11 @@ def check_settings(carry: Any, refit: Any, direction: Any,
                             "nothing", "held")
     try:
         Declaration(held=list(held))
-    except ValueError as exc:
-        raise SeriesRefused(str(exc), "held") from None
+    except ValidationError as exc:
+        # the validator's own sentence, without pydantic's wrapper
+        # (``GuiSession._settings_refusal``'s reading)
+        message = str(exc.errors()[0]["msg"])
+        raise SeriesRefused(message.removeprefix("Value error, "), "held") from None
     if not isinstance(carry, list) or not carry or not all(
             isinstance(g, str) and g for g in carry):
         raise SeriesRefused("'carry' is a non-empty list of dot-path globs; "
@@ -319,10 +324,11 @@ def refined_groups(rows: list, phase_names: list[str], frees: list[str],
     frees: a group none of whose refinable parameters a stage's ``turn_on``
     names (``frees``) is left out, since its tick could change nothing.
     ``members`` are those parameters' last words (``a``, ``c``, ``u``), and
-    ``held`` says the group's glob is in the setup's held list, which is what
-    an unticked row means.  ``rows`` are :class:`~rietx.refine.ParameterRow`\\ s,
-    so a locked, tied or mode-fixed parameter (a Le Bail phase's scale) is no
-    member.
+    ``held`` says every member is matched by a glob of the setup's held list,
+    which is what an unticked row means and what the run will hold, whether
+    the glob is the group's own or a wider one a client sent.  ``rows`` are
+    :class:`~rietx.refine.ParameterRow`\\ s, so a locked, tied or mode-fixed
+    parameter (a Le Bail phase's scale) is no member.
     """
     from fnmatch import fnmatchcase
 
@@ -339,7 +345,8 @@ def refined_groups(rows: list, phase_names: list[str], frees: list[str],
         if members:
             out.append({"glob": glob, "label": label,
                         "members": [path.rsplit(".", 1)[-1] for path in members],
-                        "held": glob in held})
+                        "held": all(any(fnmatchcase(path, h) for h in held)
+                                    for path in members)})
     return out
 
 
