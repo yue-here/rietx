@@ -141,7 +141,7 @@ rerun from stored values, `load_save_locals`), and the WO₃ protocol of
 ## Handover log
 
 - **2026-12-07** — PR #1643 merged from outside (a ghostshift runner, close-only PR
-  #XXXX). A joint fit now has `hold`, `tie`, `add_variable`, `set_values` and `refit` on
+  #2068). A joint fit now has `hold`, `tie`, `add_variable`, `set_values` and `refit` on
   `main`. Every task is ticked. The status stays 🔄 because closing this WP is the
   maintainer's call.
   *Done.* Merged on 2026-12-07 as `7b8a20cfe`. The status line now says merged. No task

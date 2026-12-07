@@ -129,7 +129,7 @@ Plus Yue's recorded pick in this file's handover, quoted with its date.
 ## Handover log
 
 - **2026-12-07** — PR #2062 merged from outside (a ghostshift runner, close-only PR
-  #XXXX). It filed this WP with its survey plan and changed no code. Merged on 2026-12-07
+  #2068). It filed this WP with its survey plan and changed no code. Merged on 2026-12-07
   as `12308fa96`. No task box changed. Not run here.
   *Next.* Unchanged: WP-1318's PR #1620 is still open, so the first task waits on its
   merge.

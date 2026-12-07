@@ -142,7 +142,7 @@ one declaration per matched path, each with its own coefficients.
 ## Handover log
 
 - **2026-12-07** — PR #1619 merged from outside (a ghostshift runner, close-only PR
-  #XXXX). A condition subset (`where=`) and a glob target are on `main`, so this WP's
+  #2068). A condition subset (`where=`) and a glob target are on `main`, so this WP's
   work has landed. The WP was already ✅, and nothing in it is open. #1621 holds the
   leftovers and is still open.
   *Done.* Merged on 2026-12-07 as `cbd3f05d1`. The status line now says merged. No task
