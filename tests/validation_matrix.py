@@ -3260,7 +3260,7 @@ CLAIMS: tuple[Claim, ...] = (
     Claim(
         "test_acceptance_pbso4_round_robin",
         "test_every_table7_value_lies_inside_the_participants_envelope",
-        "pbso4_rr", ("spread", "ceiling"),
+        "pbso4_rr", ("characterisation", "ceiling"),
         "a single-radiation refinement from the published single-crystal "
         "model, neutron and X-ray each, puts every cell edge, coordinate and B "
         "of Hill's Table 7 inside the participants' range and within 3 spreads "
@@ -3269,11 +3269,11 @@ CLAIMS: tuple[Claim, ...] = (
                   "of 16 X-ray and 17 neutron refinements; a spread is "
                   "sigma_ext*sqrt(n) (Table 8), the participants' own standard "
                   "deviation, so 3 spreads passes a participant-like fit on all "
-                  "19 values with probability ~95 %",
+                  "19 values with probability ~95 %.  The participants' "
+                  "protocols varied, so the bar is their spread and the "
+                  "comparison is a characterisation, not a validation",
         measured="neutron 19/19 inside, worst 1.52 spreads (O3 x); X-ray 19/19 "
                  "inside, worst 1.26 spreads (B O1); bar 3 spreads",
-        features=("lattice_metric", "atomic_coordinates", "displacement_parameters"),
-        domain="cell edges, coordinates and B of PbSO4 only: one ILL D1A neutron pattern (lambda 1.909 A as given to the participants) and one Cu Ka Bragg-Brentano pattern of one specimen, judged against 1992 participants' answers to the same data (Hill's 23 participants, 11 programs), so no independent measurement; development data",
     ),
     Claim(
         "test_acceptance_pbso4_round_robin",
@@ -3287,32 +3287,32 @@ CLAIMS: tuple[Claim, ...] = (
     Claim(
         "test_acceptance_pbso4_round_robin",
         "test_an_axial_model_raises_the_neutron_cell_towards_the_xray_cell",
-        "pbso4_rr", ("characterisation", "spread"),
+        "pbso4_rr", ("characterisation",),
         "freeing the FCJ axial model (one SH/L) on the neutron pattern raises "
         "every cell edge toward, and not past, the X-ray mean cell, while the "
         "values stay inside the neutron range: Hill's Simpson's-rule finding",
         reference="Hill (1992) p. 605: the participants who modelled the "
                   "detector-height asymmetry physically reported larger "
                   "neutron cells, nearer the X-ray ones; the X-ray mean cell "
-                  "of Table 7 is the ceiling",
+                  "of Table 7 is the ceiling.  The participants' protocols "
+                  "varied, so the bar is their spread and the comparison is a "
+                  "characterisation, not a validation",
         measured="each edge +0.08 %; b and c then 5.5 spreads above the "
                  "neutron mean, still inside its range",
-        features=("axial_divergence", "lattice_metric"),
-        domain="the neutron cell edges under a freed FCJ axial model, PbSO4 only: one ILL D1A neutron pattern (lambda 1.909 A as given to the participants) and one Cu Ka Bragg-Brentano pattern of one specimen, judged against 1992 participants' answers to the same data (Hill's 23 participants, 11 programs), so no independent measurement; development data",
     ),
     Claim(
         "test_acceptance_pbso4_round_robin",
         "test_the_joint_fit_finds_the_wavelength_hill_back_calculated",
-        "pbso4_rr", ("spread",),
+        "pbso4_rr", ("characterisation",),
         "a joint neutron + X-ray fit with the X-ray wavelength held and the "
         "neutron one free measures lambda_N inside the band Hill's own cells "
         "imply, and above the nominal 1.909 A by more than 10 esd",
         reference="Hill (1992) p. 605 ('closer to 1.912 A'); the band is "
                   "1.909 * (X-ray mean edge) / (neutron edge) over every "
-                  "neutron edge in Table 7's range, 1.91083-1.91290 A",
+                  "neutron edge in Table 7's range, 1.91083-1.91290 A.  The "
+                  "participants' protocols varied, so the bar is their spread "
+                  "and the comparison is a characterisation, not a validation",
         measured="lambda_N 1.91252(5) A",
-        features=("wavelength", "joint_refinement"),
-        domain="the free neutron wavelength of a joint fit, PbSO4 only: one ILL D1A neutron pattern (lambda 1.909 A as given to the participants) and one Cu Ka Bragg-Brentano pattern of one specimen, judged against 1992 participants' answers to the same data (Hill's 23 participants, 11 programs), so no independent measurement; development data",
     ),
 )
 

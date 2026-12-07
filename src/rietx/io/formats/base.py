@@ -208,9 +208,11 @@ METADATA_KEYS: dict[str, str] = {
     "scan_count": "how many scans the file holds. Carried from the single read "
                   "so a preview never parses a 60 MB file twice",
     "probe": "the radiation the file states it was measured with, 'xray' or "
-             "'neutron' (the words of `_diffrn_radiation_probe`). Recorded, "
-             "never used by a fit; the import wizard pre-fills no X-ray "
-             "instrument for a neutron pattern. Absent means undeclared",
+             "'neutron', the package's own spelling (the CIF dictionary's word "
+             "for X-rays in `_diffrn_radiation_probe` is 'x-ray', which the "
+             "exporter writes). Recorded, never used by a fit; the import "
+             "wizard pre-fills no X-ray instrument for a neutron pattern. "
+             "Absent means undeclared",
     "anode": "the X-ray target element the file names",
     "wavelength": "the primary wavelength in Å, as the file states it — "
                   "recorded, never used: the anode presets are the authority",

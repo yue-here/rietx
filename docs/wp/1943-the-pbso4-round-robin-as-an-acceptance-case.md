@@ -150,6 +150,20 @@ many ways, not from replicate measurements (his footnote, p. 606).
 
 ## Handover log
 
+- **2026-12-07** — round 2 of Yue's review on PR #1482. The three PbSO₄
+  claims in `tests/validation_matrix.py` are `characterisation`, not `spread`
+  (Yue's ruling on Rule 2 of `docs/DESIGN-RULES.md`: the reference is the
+  participants' answers to the same data under protocols that varied, so the
+  comparison verifies nothing and measures only drift, and `spread` is a
+  validating tier whose reference is an independent measurement); each
+  `reference=` says so, their `domain` and `features` fields go (only a
+  validating row carries them, `test_a_row_that_does_not_validate_claims_no_domain`),
+  and `docs/VALIDATION.md` is regenerated from the matrix. The milestone narrative moved from `docs/milestones/v1.13.md`, which
+  1.13.0 closed, to `docs/milestones/v1.14.md` § How v1.14 is getting here
+  (ROADMAP rule 5), with the same sentence on the tier. The `probe` key's
+  description no longer calls `xray` the dictionary's word (`x-ray`); the value
+  stays `xray`, ruled by Yue on 2026-12-07.
+
 - **2026-11-09** — closed, by a ghostshift runner (PR #1482). rietx now reads
   the observed data of any constant-wavelength histogram in a GSAS-II project
   as a pattern, with the file's own weights, and that weighting is shown to
