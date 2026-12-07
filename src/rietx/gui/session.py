@@ -1400,7 +1400,7 @@ class GuiSession:
         mode = p.doc.mode
         rows = {row.path: row for row in p.parameters()}
         table = p.refinement._prepare_table(restore=False)
-        # an unset closing window is settled from this table, as a fit settles
+        # an "auto" closing window is settled from this table, as a fit settles
         # it from its own (#1854)
         plan = plan._settled_for(table.would_free(plan._stage_globs()))
 

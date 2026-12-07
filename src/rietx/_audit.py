@@ -6852,6 +6852,14 @@ ROWS: tuple[Row, ...] = (
                   "means dd/d = (pi/180) c/2; a second spelling of "
                   "caglioti.microstrain_width's constant, held equal to it by "
                   "tests/test_strain_cap.py")),
+    Row("rietx.project._NULL_CLOSING_DEFAULT_SINCE", "constant", tier=1, value=(1, 13, 0),
+        evidence=("a fact of the release history, not a choice: WP-2222 made null "
+                  "PlanSpec.closing_window_tol's default in 1.13.0 (docs/releases/1.13.0.md), "
+                  "so from that release a project file stores null for a preset nobody "
+                  "edited; Project.open reads such a null as \"auto\" when every other plan "
+                  "field equals a preset's (#1854; tests/test_project.py), and a file from "
+                  "an earlier release keeps it, null being a choice against a 1e-3 default "
+                  "there")),
     Row("rietx.refine.AIR_SCATTER_UNDECLARED_FRACTION", "constant", value=0.005),
     Row("rietx.refine.AIR_SCATTER_UNDECLARED_SCORE", "constant", value=25.0),
     Row("rietx.refine.DISPERSION_NEGLECT_FRAC", "constant", value=0.02),
@@ -7880,8 +7888,13 @@ ROWS: tuple[Row, ...] = (
                  "Ruling: #1548, the maintainer's tier-3 approvals of 2026-11-17 "
                  "(issuecomment-6963317985)."),
         approved="2026-11-17"),
-    Row("rietx.schemas.plan.PlanSpec:closing_window_tol", "default", tier=2, ambiguity=1, value=None,
-        evidence=("None, no closing stage, since WP-2222 (2026-11-19): TOPAS cuts each peak at "
+    Row("rietx.schemas.plan.PlanSpec:closing_window_tol", "default", tier=3, ambiguity=1, value="auto",
+        evidence=("\"auto\", settled from the fit's parameter table when the fit starts "
+                  "(RefinementPlan._settled_for, schemas.plan.default_closing_window_tol): "
+                  "CLOSING_WINDOW_TOL where the table frees magnetic_lor_size or "
+                  "magnetic_lor_strain, None otherwise; the record carries the number the "
+                  "closing stage ran at, never \"auto\". "
+                  "None, no closing stage, since WP-2222 (2026-11-19): TOPAS cuts each peak at "
                   "0.001 of its own height, 2 % of a Lorentzian, as the declared "
                   "stages' WINDOW_AREA_TOL does, and has no closing run (docs/practice.md); "
                   "measured 2026-11-19 (macOS arm64, [dev], three interleaved rounds) the "
@@ -7905,15 +7918,18 @@ ROWS: tuple[Row, ...] = (
                   "without it (2026-10-22); since WP-2208 it is free but for the paths the "
                   "declared stages leave fixed (a turn_off whose glob matched last, "
                   "staged.fixed_at_end), which it keeps fixed and records in its "
-                  "StageResult.fixed. The exception, schemas.plan.default_closing_window_tol: "
-                  "unset on a fit whose table frees magnetic_lor_size or "
-                  "magnetic_lor_strain, it is CLOSING_WINDOW_TOL, settled when the fit starts "
-                  "(RefinementPlan._settled_for, #1850); MAGNETIC_SIZING_FLOOR's row grounds "
-                  "that floor behind the closing stage only, and on #1850's MnF2 repro "
-                  "(tests/test_magnetic_width_closing.py, 2026-11-25, macOS arm64, [dev]) the "
-                  "moment landed 0.12 plain esd (the magnetic_width preset) and 0.25 (one "
-                  "stage freeing the same globs) from the closing-stage answer without it, "
-                  "0.000 with it; an explicit None still declines it"),
+                  "StageResult.fixed. The trigger, schemas.plan.default_closing_window_tol: "
+                  "\"auto\" on a fit whose table frees magnetic_lor_size or "
+                  "magnetic_lor_strain is CLOSING_WINDOW_TOL (#1850); MAGNETIC_SIZING_FLOOR's "
+                  "row grounds that floor behind the closing stage only, and on #1850's MnF2 "
+                  "repro (tests/test_magnetic_width_closing.py, 2026-11-25, macOS arm64, [dev]; "
+                  "one synthetic family, development data) the moment landed 0.12 plain esd "
+                  "(the magnetic_width preset) and 0.25 (one stage freeing the same globs) "
+                  "from the closing-stage answer without it, 0.000 with it, the positive arm "
+                  "(an explicit None) failing the 0.1 esd bar at 0.25; an explicit None "
+                  "still declines it. From 1.13.0 until \"auto\" (#1854) a project file "
+                  "stored null for a preset nobody edited, and Project.open reads that null "
+                  "as \"auto\" when the plan equals a preset in every other field"),
         grounds=("The maintainer's ruling of 2026-11-19 (WP-2222), after users complained of "
                  "fit time: codes such as TOPAS are fast, with accuracy their users consider "
                  "very sufficient; turn the closing stage off by default. It reverses the "
@@ -7931,8 +7947,13 @@ ROWS: tuple[Row, ...] = (
                  "ruling accepted when it turned the stage off, so the arithmetic-accuracy "
                  "clause (an error is read in the quantity's esd; other programs' "
                  "thresholds, TOPAS's 2 % windows among them, do not carry over) does not by "
-                 "itself separate the two."),
-        approved="2026-11-19"),
+                 "itself separate the two. Tier 3 since \"auto\" (#1854): the default is the "
+                 "trigger, an automatic action on a default path (the fit's table frees a "
+                 "magnetic width, so the closing stage turns on), and the trigger's "
+                 "condition and its size are rietx's own, measured on one synthetic family; "
+                 "BGMN's closing run, the practice the nuclear default cites, is "
+                 "unconditional. Ruled by Mike on PR #1854."),
+        approved="2026-12-07"),
     Row("rietx.schemas.plan.PlanSpec:shift_over_esd_tol", "default", tier=2, ambiguity=1,
         value=0.1,
         evidence=("McCusker et al. 1999 J. Appl. Cryst. 32, 36-50, 7: a refinement has converged when "

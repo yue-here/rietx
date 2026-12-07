@@ -6776,7 +6776,7 @@ class Refinement:
         # models' flags are it again, as for a fresh refinement
         self._free_set_declared = False
         self._held = []
-        # The plan's unset closing window is settled from this fit's own table
+        # The plan's "auto" closing window is settled from this fit's own table
         # (Yue, #1854, 2026-12-07): the stages' globs, matched as ``set_vary``
         # matches them, either reach a magnetic width or do not, so the table
         # is built before anything records the plan.  Held for the whole fit:

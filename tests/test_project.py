@@ -955,3 +955,38 @@ def test_a_preset_name_is_stored_through_the_projects_mode(tmp_path, pattern_fil
     want = PlanSpec.from_plan(PLAN_PRESETS[expected]())
     assert project.doc.plan == want
     assert rx.Project.open(project.path).doc.plan == want
+
+
+@pytest.mark.parametrize("name", ["mccusker_default", "magnetic_width", "lab_calibrate"])
+def test_a_presets_null_closing_from_1_13_reads_auto_and_an_edited_plan_keeps_it(
+        tmp_path, pattern_file, name):
+    """#1854: from 1.13.0 to ``"auto"`` the preset button, ``Project.create(plan=
+    name)`` and the text document stored ``null`` for a preset nobody edited,
+    so ``Project.open`` reads that ``null`` as ``"auto"`` when every other field
+    equals a preset.  The negative arms keep ``null``: an edited plan, and a
+    file written before 1.13.0, where ``null`` was a choice against 1e-3."""
+    from rietx.schemas.plan import CLOSING_WINDOW_TOL
+
+    project = _create(tmp_path / "p.rex", pattern_file, plan=name)
+    stored = project.doc.plan.closing_window_tol
+    assert stored == (CLOSING_WINDOW_TOL if name == "lab_calibrate" else "auto")
+    doc_path = project.path / PROJECT_JSON
+
+    def reopened(version: str, **plan_edit) -> rx.Project:
+        doc = json.loads(doc_path.read_text())
+        doc["package_version"] = version
+        doc["plan"].update({"closing_window_tol": None, **plan_edit})
+        doc_path.write_text(json.dumps(doc))
+        return rx.Project.open(project.path)
+
+    # lab_calibrate's own value is 1e-3, so its null was always a choice
+    restores = name != "lab_calibrate"
+    for version in ("1.13.0", "1.14.0.dev0+g51699b58e0da"):
+        plan = reopened(version).doc.plan
+        assert plan.closing_window_tol == ("auto" if restores else None)
+        assert plan.preset_name() == (name if restores else None)
+    for version in ("1.12.0", ""):
+        plan = reopened(version).doc.plan
+        assert plan.closing_window_tol is None and plan.preset_name() is None
+    edited = reopened("1.13.0", correlation_guard=0.9)
+    assert edited.doc.plan.closing_window_tol is None

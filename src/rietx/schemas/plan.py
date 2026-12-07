@@ -27,7 +27,7 @@ from __future__ import annotations
 import math
 import numbers
 from collections.abc import Iterable
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import Field, field_validator, model_validator
 
@@ -191,7 +191,7 @@ def is_magnetic_width_path(path: str) -> bool:
 
 
 def default_closing_window_tol(freed: Iterable[str]) -> float | None:
-    """A plan's ``closing_window_tol`` when its caller sets none, from the table.
+    """What a plan's ``closing_window_tol`` of ``"auto"`` settles to, from the table.
 
     :data:`CLOSING_WINDOW_TOL` when ``freed``, the parameter-table paths the
     plan's stages would free (``ParameterTable.would_free``, ``set_vary``'s own
@@ -282,7 +282,9 @@ def check_closing_window_tol(value: Any) -> float | None:
     plan's field (read where the runner reads it, since a dataclass validates
     nothing) and the ``.rxt`` parser.  A fraction of a peak's area lies
     strictly between 0 and 1: zero would ask for an infinite window, one for
-    none, and a NaN compares false both ways.
+    none, and a NaN compares false both ways.  A plan's ``"auto"`` never
+    reaches it: the plan's own validator passes ``"auto"`` through, and a fit
+    settles it to a number or ``None`` before any stage reads it (#1854).
     """
     if value is None:
         return None
@@ -462,9 +464,12 @@ class PlanSpec(Base):
             "reflection in the fitted range is held whole, scale included, at "
             "any value here, null too (WP-1958)"))
 
-    closing_window_tol: float | None = Field(
-        None, description=(
-            "null (the default) = no closing stage.  A number asks for one: "
+    closing_window_tol: float | None | Literal["auto"] = Field(
+        "auto", description=(
+            "\"auto\" (the default) = the fit's parameter table decides: 1e-3 "
+            "when the stages free a magnetic width (magnetic_lor_size or "
+            "magnetic_lor_strain), else no closing stage (#1850).  null = no "
+            "closing stage.  A number asks for one: "
             "after the last declared stage, one more stage recompiles at the "
             "answer with peak windows dropping this fraction of each peak's "
             "area and solves with every glob the plan freed.  Declared stages "
@@ -472,7 +477,8 @@ class PlanSpec(Base):
             "esd; 1e-3 meets 0.1 esd on three of four families at 1.2-2.3x "
             "the fit time, the opt-in for an answer to publish.  Any value "
             "under 2 % keeps the closing stage's finer axial-divergence "
-            "sampling (WP-2002, off by default since WP-2222)"))
+            "sampling (WP-2002, off by default since WP-2222).  A fit records "
+            "the number its closing stage ran at, never \"auto\""))
     shift_over_esd_tol: float | None = Field(
         SHIFT_OVER_ESD_TOL, description=(
             "where the last declared stage (and the closing stage) stops: at "
@@ -500,8 +506,9 @@ class PlanSpec(Base):
 
     @field_validator("closing_window_tol")
     @classmethod
-    def _a_fraction_or_none(cls, value: Any) -> float | None:
-        return check_closing_window_tol(value)
+    def _a_fraction_none_or_auto(cls, value: Any) -> float | str | None:
+        # "auto" passes as itself: the table settles it when a fit runs (#1854)
+        return value if value == "auto" else check_closing_window_tol(value)
 
     # before coercion, so True and "0.1" are refused here as the dataclass
     # and run_stage refuse them, rather than read as 1.0 and 0.1
@@ -547,7 +554,7 @@ class PlanSpec(Base):
                    intermediate_ftol=plan.intermediate_ftol,
                    lebail_passes=plan.lebail_passes,
                    phase_support_sigma=plan.phase_support_sigma,
-                   closing_window_tol=plan._settled_closing_tol,
+                   closing_window_tol=plan.closing_window_tol,
                    shift_over_esd_tol=plan.shift_over_esd_tol,
                    intermediate_lorentz_window_tol=plan.intermediate_lorentz_window_tol)
 
@@ -567,36 +574,20 @@ class PlanSpec(Base):
     def preset_name(self) -> str | None:
         """The registered preset this plan equals, or ``None`` if it was edited.
 
-        **Derived, never stored.**  A project records the *expanded* plan (that
-        is what will run, verbatim), so "which preset was this?" has no field to
-        read — and adding one would be a second authority that can disagree with
-        the stages beside it.  Two consumers already ask: the GUI's plan editor,
-        which labels the menu, and the text document, which prints
-        ``plan mccusker_default`` instead of eight stage lines.
-
-        **A preset whose closing window is unset matches the plan a fit
-        recorded** (#1854): the fit settles the field from its table and records
-        the number, 1e-3 where the table freed a magnetic width, so a recorded
-        ``magnetic_width`` run reads 1e-3 where the preset reads ``None``.  Such
-        a preset also matches a spec that differs from it by that one number, when
-        its own stages' globs can reach a magnetic width (read from the glob text,
-        for this label alone: the closing stage itself is decided by the table).
+        **Derived, never stored.**  A project records the *expanded* plan, the
+        stages and settings that will run, so "which preset was this?" has no
+        field to read — and adding one would be a second authority that can
+        disagree with the stages beside it.  Two consumers already ask: the GUI's
+        plan editor, which labels the menu, and the text document, which prints
+        ``plan mccusker_default`` instead of eight stage lines.  Every field is
+        matched by equality, ``closing_window_tol`` too: a preset stores
+        ``"auto"`` there, which the fit's table completes when it runs (#1854),
+        so a recorded run, which carries the number the closing stage ran at,
+        is a plan of its own.
         """
-        import fnmatch
-
         from ..strategy.staged import PLAN_PRESETS
 
-        probes = tuple(f"phases.0.{n}" for n in MAGNETIC_WIDTH_NAMES)
         for name, build in PLAN_PRESETS.items():
-            plan = build()
-            spec = PlanSpec.from_plan(plan)
-            if spec == self:
-                return name
-            if (spec.closing_window_tol is None
-                    and self.closing_window_tol == CLOSING_WINDOW_TOL
-                    and any(fnmatch.fnmatchcase(p, g) for p in probes
-                            for st in plan.stages for g in st.turn_on)
-                    and spec.model_copy(update={
-                        "closing_window_tol": CLOSING_WINDOW_TOL}) == self):
+            if PlanSpec.from_plan(build()) == self:
                 return name
         return None

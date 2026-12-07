@@ -32,6 +32,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import re
 import shutil
 from datetime import UTC, datetime
 from pathlib import Path
@@ -265,7 +266,7 @@ class Project:
         # plan's globs, which would load clean and then free nothing
         # (schemas/migrate.py)
         doc_text, _ = migrate_document_text(doc_path.read_text(encoding="utf-8"))
-        doc = ProjectDoc.model_validate_json(doc_text)
+        doc = _preset_closing_reads_auto(ProjectDoc.model_validate_json(doc_text))
 
         major = doc.format_version.split(".")[0]
         if major != PROJECT_FORMAT_VERSION.split(".")[0]:
@@ -500,15 +501,64 @@ def _as_plan_spec(plan: Any, mode: Mode) -> PlanSpec | None:
     """A ``PlanSpec`` from a preset name, a ``RefinementPlan`` or a spec.
 
     A preset name is expanded through ``mode``, by ``resolve_plan``: a project
-    records the plan that will run, verbatim (``PlanSpec.preset_name``), so
-    ``"mccusker_default"`` in a Le Bail project is ``profile_only``'s stages,
-    as ``Refinement.fit`` and the GUI's preset route read it (WP-2102).
+    records the plan's stages and settings as they will run
+    (``PlanSpec.preset_name``), so ``"mccusker_default"`` in a Le Bail project
+    is ``profile_only``'s stages, as ``Refinement.fit`` and the GUI's preset
+    route read it (WP-2102).  Its ``closing_window_tol`` stays ``"auto"`` where
+    the plan leaves it so, for the fit's table to settle (#1854).
     """
     if plan is None or isinstance(plan, PlanSpec):
         return plan
     from .strategy.staged import resolve_plan
 
     return PlanSpec.from_plan(resolve_plan(plan, mode))
+
+
+#: The release that made ``null`` ``PlanSpec.closing_window_tol``'s default
+#: (WP-2222, ``docs/releases/1.13.0.md``), so the first whose project files
+#: store ``null`` for a preset nobody edited.
+_NULL_CLOSING_DEFAULT_SINCE = (1, 13, 0)
+
+
+def _version_tuple(version: str) -> tuple[int, int, int] | None:
+    """``"1.14.0.dev0+g51699b5"`` as ``(1, 14, 0)``; ``None`` when unreadable."""
+    m = re.match(r"\s*(\d+)\.(\d+)(?:\.(\d+))?", version or "")
+    return None if m is None else (int(m[1]), int(m[2]), int(m[3] or 0))
+
+
+def _preset_closing_reads_auto(doc: ProjectDoc) -> ProjectDoc:
+    """A preset's ``closing_window_tol`` stored as ``null`` by 1.13 or later reads ``"auto"`` (#1854).
+
+    From 1.13.0 (WP-2222) ``null`` was ``PlanSpec``'s default, and the GUI's
+    preset button, ``Project.create(plan=name)`` and the text document's
+    ``plan <name>`` line stored it for a preset nobody edited.  ``"auto"`` is
+    the default now, and a preset stores it, so such a file is read as the
+    preset it was: its ``null`` becomes ``"auto"`` when every other field
+    equals a registered preset's spec as this version builds it.  The file
+    then keeps its preset label, and a ``magnetic_width`` project takes the
+    closing stage its table asks for.  An edited plan keeps ``null``, and so
+    does a file written before 1.13.0, where ``null`` was a choice against a
+    1e-3 default; ``package_version`` says which.  Measured on the ten
+    presets' files as 1.13 wrote them: nine lost their label to ``"auto"``,
+    and all nine read as a preset again (#1854); ``tests/test_project.py``
+    holds three of them, ``lab_calibrate``'s 1e-3 among them, to the rule.
+
+    The rule cannot tell a deliberate ``closing none`` on an unedited preset
+    from the old default: it reads it as ``"auto"``, which costs a fit whose
+    table frees a magnetic width the closing stage's time (1.2-1.9x the fit)
+    and changes nothing on any other table.  Ruled on #1854 (2026-12-07).
+    """
+    spec = doc.plan
+    version = _version_tuple(doc.package_version)
+    if (spec is None or spec.closing_window_tol is not None or version is None
+            or version < _NULL_CLOSING_DEFAULT_SINCE):
+        return doc
+    from .strategy.staged import PLAN_PRESETS
+
+    auto = spec.model_copy(update={"closing_window_tol": "auto"})
+    if any(PlanSpec.from_plan(build()) == auto for build in PLAN_PRESETS.values()):
+        doc.plan = auto
+    return doc
 
 
 def _data_ref(path: Path, data: PatternData, reader: str,

@@ -55,3 +55,12 @@ line for issue #193 above landed after 1.6 shipped in 1.13.0, so that key is
 new in 1.7 too. Also in 1.7, unreleased beside it: ``intensities`` may be
 ``"extracted"``, with the held table in ``extracted_intensities`` (PONKCS),
 in the same ``history.jsonl`` state.
+
+Also in 1.7, unreleased beside it (#1854): the persisted plan's
+``closing_window_tol`` may be ``"auto"``, its new default, which the fit's
+parameter table settles when a fit runs (1e-3 where it frees a magnetic
+width, else no closing stage); an older build's ``PlanSpec`` refuses the
+string.  ``Project.open`` reads a stored ``null`` as ``"auto"`` when the file's
+``package_version`` is 1.13.0 or later and every other plan field equals a
+preset's, since 1.13 stored ``null`` for a preset nobody edited.  An edited
+plan, and a file from 1.12 or earlier, keep ``null``.

@@ -901,16 +901,20 @@ the 1e-2 schedule, as one without ``intermediate_ftol`` took 1e-6 at
 constant-wavelength or Gaussian-branch number moves.  ``Refinement.fit``
 and ``run_stage`` write both records on every stage.
 
-Also in 0.63 (#1850, the closing stage on a fit that frees a magnetic width):
-no field or default of ``PlanSpec`` changes: ``closing_window_tol`` still defaults
-to ``null``, and a ``.rxt`` document with stages and no ``closing`` line still reads
-``none``.  ``RefinementPlan.closing_window_tol`` left unset is settled when a fit
+Also in 0.63 (#1850 and #1854, the closing stage on a fit that frees a magnetic
+width): ``PlanSpec.closing_window_tol`` takes ``"auto"`` besides a number and
+``null``, and ``"auto"`` is its default (it was ``null``), so the JSON schema's
+``default`` reads ``"auto"``; a ``.rxt`` document says ``closing auto``, and one
+with stages and no ``closing`` line reads ``auto``.  ``"auto"`` is
+``RefinementPlan.closing_window_tol``'s default too, and it is settled when a fit
 starts, from the fit's parameter table: ``CLOSING_WINDOW_TOL`` (1e-3) when the
 stages' globs, matched as ``set_vary`` matches them, reach a free
 ``magnetic_lor_size`` or ``magnetic_lor_strain`` (a tied, locked, held or
 force-fixed row is not reached; a catch-all glob on a nuclear fit reaches none),
-else ``None``.  The plan the fit records carries that number, so a stored plan says
-what its closing stage ran at; an explicit ``None`` declines the closing stage.
+else ``None``.  The plan the fit records carries that number, never ``"auto"``,
+so a stored record says what its closing stage ran at; an explicit ``null``
+declines the closing stage.  A consumer that reads the field as a number reads
+the record's plan, or checks for ``"auto"`` first.
 
 Also in 0.63 (WP-2329, the hkl of each absent line):
 ``LeBailValidation.predicted_but_absent_hkl``, the reflection each entry of

@@ -139,12 +139,12 @@ def test_an_explicit_value_is_never_settled():
 
 
 def test_an_unset_value_survives_a_copy_and_a_stage_added_in_place():
-    """A copy (``replace``, a series' ladder) keeps "unset", not a number frozen
-    before any table existed; and a stage appended in place
+    """A copy (``replace``, a series' ladder) keeps ``"auto"``, not a number
+    frozen before any table existed; and a stage appended in place
     (``examples/nac_11bm.py``) counts when the fit settles it."""
     plan = PLAN_PRESETS["mccusker_default"]()
     copy = replace(plan, correlation_guard=0.9)
-    assert copy._settled_closing_tol is None
+    assert copy.closing_window_tol == "auto" and copy._settled_closing_tol is None
     plan.stages.append(Stage("magnetic_width", ["phases.*.magnetic_lor_size"]))
     for each in (plan, copy, replace(plan, correlation_guard=0.8)):
         assert _settled(each, _table()).closing_window_tol in (None, CLOSING_WINDOW_TOL)
@@ -153,21 +153,35 @@ def test_an_unset_value_survives_a_copy_and_a_stage_added_in_place():
                     ).closing_window_tol == CLOSING_WINDOW_TOL
 
 
-def test_the_mirror_records_the_settled_number():
+def test_the_mirror_carries_auto_and_records_the_settled_number():
+    """Both mirrors spell the unset value ``"auto"`` (#1854), so a document
+    that omits it, or says ``auto``, settles from the table as code does; a
+    fit records the number, and that record is a plan of its own."""
     table = _table()
     plan = PLAN_PRESETS["magnetic_width"]()
-    assert PlanSpec.from_plan(plan).closing_window_tol is None      # nothing settled yet
+    preset = PlanSpec.from_plan(plan)
+    assert preset.closing_window_tol == "auto"                     # nothing settled yet
+    assert preset.to_plan() == plan and preset.preset_name() == "magnetic_width"
+    assert PlanSpec.model_validate_json(preset.model_dump_json()) == preset
     settled = _settled(plan, table)
     spec = PlanSpec.from_plan(settled)
     assert spec.closing_window_tol == CLOSING_WINDOW_TOL
     assert PlanSpec.model_validate_json(spec.model_dump_json()) == spec
     assert spec.to_plan() == settled
-    assert spec.preset_name() == "magnetic_width"
-    # a document that omits the field keeps WP-2222's default: it carries a number
-    assert PlanSpec(stages=spec.stages).closing_window_tol is None
+    # matched by equality alone: the record names no preset (#1854)
+    assert spec.preset_name() is None
+    # a document that omits the field, or JSON with no key, reads "auto" and
+    # settles as the code route does
+    omitted = PlanSpec(stages=spec.stages)
+    no_key = PlanSpec.model_validate({"stages": [s.model_dump() for s in spec.stages]})
+    for doc in (omitted, no_key):
+        assert doc.closing_window_tol == "auto"
+        assert _settled(doc.to_plan(), table).closing_window_tol == CLOSING_WINDOW_TOL
+    # the negative arm: an explicit null still declines it
     off = PlanSpec(stages=spec.stages, closing_window_tol=None)
     assert PlanSpec.model_validate_json(off.model_dump_json()).closing_window_tol is None
-    assert off.to_plan().closing_stage() is None
+    assert _settled(off.to_plan(), table).closing_stage() is None
+    assert PlanSpec.model_json_schema()["properties"]["closing_window_tol"]["default"] == "auto"
 
 
 def test_a_nuclear_fit_with_a_catch_all_stage_runs_no_closing_stage():

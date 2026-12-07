@@ -413,61 +413,13 @@ def fixed_at_end(stages: Iterable[Stage],
     return out
 
 
-class _Unset:
-    """The one value meaning "the caller set no ``closing_window_tol``" (PEP 661's sentinel shape).
+def _is_auto(value) -> bool:
+    """Whether ``value`` is ``"auto"``, the unset ``closing_window_tol`` (#1854).
 
-    A singleton that pickles and copies as itself (``__reduce__`` names it),
-    and whose ``repr`` says what an unset field reads as, since that is what
-    a signature, ``help()`` and the skill's API index show.
+    By ``isinstance`` first, so a number or an array never meets ``==`` with a
+    string.
     """
-
-    def __repr__(self) -> str:
-        return "(0.001 if the fit frees a magnetic width, else None)"
-
-    def __eq__(self, other) -> bool:
-        # an unset field equals ``None``, the number it reads as until a fit
-        # settles it, so a plan and its ``PlanSpec`` mirror compare equal
-        return other is None or isinstance(other, _Unset)
-
-    def __hash__(self) -> int:
-        return hash(None)
-
-    def __bool__(self) -> bool:
-        return False
-
-    def __reduce__(self) -> str:
-        return "_UNSET"
-
-
-_UNSET = _Unset()
-
-
-class _ClosingWindowTol:
-    """:attr:`RefinementPlan.closing_window_tol`, unset until a fit reads its table (#1850).
-
-    A dataclass descriptor field: the generated ``__init__`` stores what the
-    caller passed, or ``_UNSET`` when nothing was passed, and a read answers
-    what was stored, ``_UNSET`` included.  A copy of the plan
-    (``dataclasses.replace``, ``_collapse``, a series' ladder) therefore keeps
-    "unset" and not a value frozen before any table existed.  Only a runner
-    that holds the table settles it: :meth:`RefinementPlan._settled_for` turns
-    ``_UNSET`` into the default the table gives
-    (:func:`~rietx.schemas.plan.default_closing_window_tol`), and every reader
-    after that (``closing_stage``, :class:`~rietx.schemas.plan.PlanSpec`, the
-    history record) reads the number the stage ran at.  A plan nobody has
-    resolved reads as ``None`` wherever a number is asked for.
-    """
-
-    def __set_name__(self, owner, name: str) -> None:
-        self._slot = f"_{name}"
-
-    def __get__(self, plan, owner=None):
-        if plan is None:                # the dataclass machinery asking the default
-            return _UNSET
-        return plan.__dict__.get(self._slot, _UNSET)
-
-    def __set__(self, plan, value) -> None:
-        plan.__dict__[self._slot] = value
+    return isinstance(value, str) and value == "auto"
 
 
 def refit_later(path: str, later: Iterable[Stage]) -> bool:
@@ -534,15 +486,18 @@ class RefinementPlan:
     #: what it fixes, what it costs and what other programs do.  ``None`` runs
     #: the declared stages alone, which reproduces every fit before the field,
     #: bit for bit; :data:`CLOSING_WINDOW_TOL` is the opt-in for an answer to
-    #: publish.  **Not set, it follows the table**: a fit settles it where it
-    #: holds its parameter table (:meth:`_settled_for`,
+    #: publish.  ``"auto"``, the default, **follows the table**: a fit settles it
+    #: where it holds its parameter table (:meth:`_settled_for`,
     #: :func:`~rietx.schemas.plan.default_closing_window_tol`), to
     #: :data:`CLOSING_WINDOW_TOL` when the table frees a magnetic width (#1708's
     #: ruling, 2026-11-19; #1850; the table and never the text of a glob,
     #: Yue 2026-12-07), ``None`` otherwise (WP-2222).  An explicit ``None``
-    #: declines it either way.  Read off a plan nobody has resolved it is
-    #: unset (:data:`_UNSET`); :attr:`_settled_closing_tol` says ``None``.
-    closing_window_tol: float | None = _ClosingWindowTol()  # type: ignore[assignment]
+    #: declines it either way.  ``"auto"`` is the spelling
+    #: :class:`~rietx.schemas.plan.PlanSpec` and the text document use too, so a
+    #: plan and its mirror carry one value (#1854), and a copy of the plan keeps
+    #: it until a fit settles it.  A plan nobody has settled reads ``"auto"``
+    #: here: compare with ``"auto"``, never with ``None`` or by truth value.
+    closing_window_tol: float | None | Literal["auto"] = "auto"
     #: where the last declared stage and the closing stage stop, in esd: at
     #: the first point where no free parameter's undamped Gauss-Newton shift
     #: reaches this fraction of its esd, the 1e-9 change in χ² still the
@@ -563,7 +518,7 @@ class RefinementPlan:
 
     @property
     def _settled_closing_tol(self) -> float | None:
-        """:attr:`closing_window_tol` as a number or ``None``: ``None`` while unset.
+        """:attr:`closing_window_tol` as a number or ``None``: ``None`` while ``"auto"``.
 
         What the closing stage would run at if no table settled the default,
         which is what a reader without a table (a preview, a stored document)
@@ -571,14 +526,21 @@ class RefinementPlan:
         one this is the tolerance the closing stage ran at.
         """
         value = self.closing_window_tol
-        return None if value is _UNSET else value
+        if isinstance(value, str) and not _is_auto(value):
+            # a dataclass validates nothing, so a misspelling is refused here,
+            # naming the three values the field takes
+            raise ValueError(
+                f"closing_window_tol is a number strictly between 0 and 1, None "
+                f"for no closing stage, or 'auto' for the fit's parameter table "
+                f"to decide (1e-3 where it frees a magnetic width); got {value!r}")
+        return None if _is_auto(value) else value
 
     def _stage_globs(self) -> list[str]:
         """Every glob any declared stage frees, in first-seen order."""
         return list(dict.fromkeys(g for s in self.stages for g in s.turn_on))
 
     def _settled_for(self, freed: Iterable[str]) -> "RefinementPlan":
-        """This plan with an unset :attr:`closing_window_tol` settled from the table.
+        """This plan with an ``"auto"`` :attr:`closing_window_tol` settled from the table.
 
         ``freed`` is the table paths the stages' globs would free:
         ``table.would_free(plan._stage_globs())``, ``set_vary``'s own matcher, so
@@ -589,7 +551,9 @@ class RefinementPlan:
         is (the same plan); a fit records the plan this returns, so the record
         says what the closing stage ran at.
         """
-        if self.closing_window_tol is not _UNSET:
+        if not _is_auto(self.closing_window_tol):
+            # a value no stage can run at is refused here, before any stage runs
+            check_closing_window_tol(self._settled_closing_tol)
             return self
         return dataclasses.replace(self, closing_window_tol=default_closing_window_tol(freed))
 
