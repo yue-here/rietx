@@ -1501,7 +1501,7 @@ class SequentialRefinement:
         pawley_any = mode == "pawley" or any(
             ph.intensities == "pawley" for ph in self.structure.phases)
         if (pawley_any and self.carry_hkl_intensities
-                and base_plan.closing_window_tol is None):
+                and base_plan._settled_closing_tol is None):
             # Ruled 2026-11-19 (WP-2222) on a drift along a carried chain:
             # on the ten-pattern ramp of tests/test_pawley.fap_series, Rwp
             # rose to 0.0407 at pattern 5 against about 0.034 with the

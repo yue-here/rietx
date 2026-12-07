@@ -168,7 +168,7 @@ def _first_fit_plan(plan):
 
     from .strategy.staged import RefinementPlan
 
-    default = RefinementPlan(stages=[]).closing_window_tol
+    default = RefinementPlan(stages=[])._settled_closing_tol
     return replace(plan, closing_window_tol=default)
 
 

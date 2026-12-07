@@ -29,7 +29,7 @@ from ..schemas.pattern import is_tof_model
 # time and this module is the *upper* layer; they are re-exported here, where
 # plan policy is read.
 from ..schemas.plan import (
-    CLOSING_WINDOW_TOL,  # noqa: F401  re-exported: the opt-in value, the default only where a magnetic width is freed
+    CLOSING_WINDOW_TOL,  # noqa: F401  re-exported: the opt-in value, the default only where the table frees a magnetic width
     CORRELATION_GUARD,
     INTERMEDIATE_FTOL,
     INTERMEDIATE_LORENTZ_WINDOW_TOL,
@@ -40,7 +40,7 @@ from ..schemas.plan import (
     check_closing_window_tol,
     check_shift_over_esd_tol,
     default_closing_window_tol,
-    frees_magnetic_width,  # noqa: F401  re-exported: the plan's own test
+    is_magnetic_width_path,  # noqa: F401  re-exported beside the default it serves
 )
 
 #: The name of the stage :meth:`RefinementPlan.closing_stage` appends.
@@ -422,7 +422,18 @@ class _Unset:
     """
 
     def __repr__(self) -> str:
-        return "(0.001 if a stage frees a magnetic width, else None)"
+        return "(0.001 if the fit frees a magnetic width, else None)"
+
+    def __eq__(self, other) -> bool:
+        # an unset field equals ``None``, the number it reads as until a fit
+        # settles it, so a plan and its ``PlanSpec`` mirror compare equal
+        return other is None or isinstance(other, _Unset)
+
+    def __hash__(self) -> int:
+        return hash(None)
+
+    def __bool__(self) -> bool:
+        return False
 
     def __reduce__(self) -> str:
         return "_UNSET"
@@ -432,17 +443,19 @@ _UNSET = _Unset()
 
 
 class _ClosingWindowTol:
-    """:attr:`RefinementPlan.closing_window_tol`, its default read off the stages when asked (#1850).
+    """:attr:`RefinementPlan.closing_window_tol`, unset until a fit reads its table (#1850).
 
     A dataclass descriptor field: the generated ``__init__`` stores what the
-    caller passed, or ``_UNSET`` when nothing was passed, and every read
-    of an unset field answers :func:`~rietx.schemas.plan.default_closing_window_tol`
-    over the stages the plan holds *then*.  So a stage appended in place after
-    the plan was built (``plan.stages.append``, the way ``examples/nac_11bm.py``
-    extends a preset) is counted, and an explicit ``None`` is a value that
-    declines the closing stage.  Every reader (``closing_stage``,
-    :class:`~rietx.schemas.plan.PlanSpec`, ``dataclasses.replace``, ``==``) reads the
-    resolved number, so the record says what ran.
+    caller passed, or ``_UNSET`` when nothing was passed, and a read answers
+    what was stored, ``_UNSET`` included.  A copy of the plan
+    (``dataclasses.replace``, ``_collapse``, a series' ladder) therefore keeps
+    "unset" and not a value frozen before any table existed.  Only a runner
+    that holds the table settles it: :meth:`RefinementPlan._settled_for` turns
+    ``_UNSET`` into the default the table gives
+    (:func:`~rietx.schemas.plan.default_closing_window_tol`), and every reader
+    after that (``closing_stage``, :class:`~rietx.schemas.plan.PlanSpec`, the
+    history record) reads the number the stage ran at.  A plan nobody has
+    resolved reads as ``None`` wherever a number is asked for.
     """
 
     def __set_name__(self, owner, name: str) -> None:
@@ -451,11 +464,7 @@ class _ClosingWindowTol:
     def __get__(self, plan, owner=None):
         if plan is None:                # the dataclass machinery asking the default
             return _UNSET
-        value = plan.__dict__.get(self._slot, _UNSET)
-        if value is _UNSET:
-            return default_closing_window_tol(
-                g for stage in plan.stages for g in stage.turn_on)
-        return value
+        return plan.__dict__.get(self._slot, _UNSET)
 
     def __set__(self, plan, value) -> None:
         plan.__dict__[self._slot] = value
@@ -525,11 +534,14 @@ class RefinementPlan:
     #: what it fixes, what it costs and what other programs do.  ``None`` runs
     #: the declared stages alone, which reproduces every fit before the field,
     #: bit for bit; :data:`CLOSING_WINDOW_TOL` is the opt-in for an answer to
-    #: publish.  **Not set, it follows the stages**
-    #: (:func:`~rietx.schemas.plan.default_closing_window_tol`):
-    #: :data:`CLOSING_WINDOW_TOL` when a stage frees a magnetic width (#1708's
-    #: ruling, 2026-11-19; #1850), ``None`` otherwise (WP-2222).  An explicit
-    #: ``None`` declines it either way.
+    #: publish.  **Not set, it follows the table**: a fit settles it where it
+    #: holds its parameter table (:meth:`_settled_for`,
+    #: :func:`~rietx.schemas.plan.default_closing_window_tol`), to
+    #: :data:`CLOSING_WINDOW_TOL` when the table frees a magnetic width (#1708's
+    #: ruling, 2026-11-19; #1850; the table and never the text of a glob,
+    #: Yue 2026-12-07), ``None`` otherwise (WP-2222).  An explicit ``None``
+    #: declines it either way.  Read off a plan nobody has resolved it is
+    #: unset (:data:`_UNSET`); :attr:`_settled_closing_tol` says ``None``.
     closing_window_tol: float | None = _ClosingWindowTol()  # type: ignore[assignment]
     #: where the last declared stage and the closing stage stop, in esd: at
     #: the first point where no free parameter's undamped Gauss-Newton shift
@@ -548,6 +560,38 @@ class RefinementPlan:
     #: and :data:`INTERMEDIATE_LORENTZ_WINDOW_TOL` for what the number is and
     #: buys.
     intermediate_lorentz_window_tol: float | None = INTERMEDIATE_LORENTZ_WINDOW_TOL
+
+    @property
+    def _settled_closing_tol(self) -> float | None:
+        """:attr:`closing_window_tol` as a number or ``None``: ``None`` while unset.
+
+        What the closing stage would run at if no table settled the default,
+        which is what a reader without a table (a preview, a stored document)
+        can say.  A fit settles the field first (:meth:`_settled_for`), so after
+        one this is the tolerance the closing stage ran at.
+        """
+        value = self.closing_window_tol
+        return None if value is _UNSET else value
+
+    def _stage_globs(self) -> list[str]:
+        """Every glob any declared stage frees, in first-seen order."""
+        return list(dict.fromkeys(g for s in self.stages for g in s.turn_on))
+
+    def _settled_for(self, freed: Iterable[str]) -> "RefinementPlan":
+        """This plan with an unset :attr:`closing_window_tol` settled from the table.
+
+        ``freed`` is the table paths the stages' globs would free:
+        ``table.would_free(plan._stage_globs())``, ``set_vary``'s own matcher, so
+        a tied, locked or held row and a force-fixed magnetic width do not
+        count.  :func:`~rietx.schemas.plan.default_closing_window_tol` reads
+        them (Yue's ruling, #1854, 2026-12-07: the table, never the text of a
+        glob).  A value the caller set, ``None`` included, is returned as it
+        is (the same plan); a fit records the plan this returns, so the record
+        says what the closing stage ran at.
+        """
+        if self.closing_window_tol is not _UNSET:
+            return self
+        return dataclasses.replace(self, closing_window_tol=default_closing_window_tol(freed))
 
     def closing_stage(self, paths: Iterable[str | tuple[str, ...]] | None = None) -> Stage | None:
         """The stage a fit runs after the declared ones, or ``None``.
@@ -575,7 +619,7 @@ class RefinementPlan:
         name or frees alone.  A plan with no ``turn_off`` builds the closing
         stage it built before the field, whatever ``paths`` is.
         """
-        if check_closing_window_tol(self.closing_window_tol) is None or not self.stages:
+        if check_closing_window_tol(self._settled_closing_tol) is None or not self.stages:
             return None
         last = self.stages[-1]
         globs = list(dict.fromkeys(g for s in self.stages for g in s.turn_on))
@@ -608,7 +652,7 @@ class RefinementPlan:
         """
         tols: list[float | None] = [None] * len(self.stages)
         if self.closing_stage() is not None:
-            tols.append(self.closing_window_tol)
+            tols.append(self._settled_closing_tol)
         return tols
 
     def stage_lorentz_window_tols(self) -> list[float | None]:
@@ -1001,7 +1045,7 @@ class RefinementPlan:
         costs.
 
         **It ends with the closing stage** (:data:`CLOSING_WINDOW_TOL`), as
-        every plan freeing a magnetic width does unless its caller sets
+        every fit whose table frees a magnetic width does unless its caller sets
         ``closing_window_tol=None`` (#1708's ruling, 2026-11-19; #1850).  Step
         2 frees the widths from zero, so their windows are sized at
         ``MAGNETIC_SIZING_FLOOR``, and only a recompile at the width reached
@@ -1314,8 +1358,8 @@ PLAN_INFO: dict[str, PlanInfo] = {
             "calculated magnetic peak's height. This order brings the moment "
             "into the width stage already converged. It ends with the closing "
             "stage, because a width freed from zero is drawn on windows sized "
-            "for a narrower peak. Any plan that frees a magnetic width does, "
-            "unless it sets `closing_window_tol=None`."),
+            "for a narrower peak. Any fit whose table frees a magnetic width "
+            "does, unless the plan sets `closing_window_tol=None`."),
         modes=("rietveld",),
         when_to_use=(
             "After a magnetic structure has converged and "

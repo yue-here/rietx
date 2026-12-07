@@ -1242,6 +1242,27 @@ class MultiParameterTable:
         self._rebuild_columns()
         return freed
 
+    def would_free(self, path_globs: list[str]) -> list[str]:
+        """The scoped paths ``set_vary(path_globs, True)`` would match: a dry run.
+
+        :meth:`ParameterTable.would_free` for the joint table, under
+        :meth:`set_vary`'s matching rule (the scoped or the bare name; a tied,
+        locked or held row never matches a freeing call), a shared row named
+        once.  A parametric target's coefficients are not replayed, so a plan
+        question that needs them asks :meth:`set_vary` itself.  Nothing is
+        changed.  Read by ``RefinementPlan.resolved`` (#1854).
+        """
+        out: dict[str, None] = {}
+        for h, table in enumerate(self.tables):
+            for e in table.entries:
+                if e.tie is not None or e.locked or e.held:
+                    continue
+                canon = self._canonical(h, e.path)
+                if any(fnmatch.fnmatchcase(canon, g)
+                       or fnmatch.fnmatchcase(e.path, g) for g in path_globs):
+                    out[canon] = None
+        return list(out)
+
     def blocked_by_hold(self, path_globs: list[str]) -> list[str]:
         """The held rows ``path_globs`` matched, scoped, sorted (WP-1435).
 

@@ -24,11 +24,9 @@ silently fail to serialize.
 
 from __future__ import annotations
 
-import fnmatch
 import math
 import numbers
-import re
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable
 from typing import Any
 
 from pydantic import Field, field_validator, model_validator
@@ -176,78 +174,45 @@ def check_phase_support_sigma(value: Any) -> float | None:
 #: moves U at any window (WP-1955).
 CLOSING_WINDOW_TOL = 1e-3
 
-#: The two magnetic broadening widths (WP-1343).  A plan that frees either
-#: keeps the closing stage by default (#1708's ruling, 2026-11-19; #1850):
+#: The two magnetic broadening widths (WP-1343).  A fit whose parameter table
+#: frees either keeps the closing stage by default (#1708's ruling, 2026-11-19;
+#: #1850; read from the table at fit time, Yue's ruling of 2026-12-07):
 #: :func:`default_closing_window_tol`.
 MAGNETIC_WIDTH_NAMES: tuple[str, ...] = ("magnetic_lor_size", "magnetic_lor_strain")
 
-#: The magnetic width paths as a table spells them, bare and joint-scoped
-#: (a joint fit's ``pattern.<h>.``), at index 0; a glob's literal indices are
-#: read as 0 before it is matched against them (:func:`frees_magnetic_width`).
-_MAGNETIC_WIDTH_PROBES = tuple(f"{scope}phases.0.{name}"
-                               for scope in ("", "pattern.0.")
-                               for name in MAGNETIC_WIDTH_NAMES)
-_LITERAL_INDEX = re.compile(r"(?<=phases\.)\d+|(?<=pattern\.)\d+")
 
+def is_magnetic_width_path(path: str) -> bool:
+    """Whether ``path`` is a magnetic width's table row, bare or joint-scoped.
 
-def frees_magnetic_width(globs: Iterable[str]) -> bool:
-    """Whether any of ``globs`` reaches a magnetic width path.
-
-    Read from the globs alone, as ``fnmatch`` reads them against the path
-    shapes ``phases.<i>.magnetic_lor_size`` and ``…_strain``, bare or
-    ``pattern.<h>.``-scoped, so a plan answers it before any table exists.  A
-    catch-all such as ``phases.*`` counts, whether or not a phase carries the
-    widths: the closing stage it then keeps costs time and moves no answer
-    the wrong way.
+    ``phases.<i>.magnetic_lor_size`` and ``…_strain``, and the same under a
+    joint fit's ``pattern.<h>.``: the last dotted name decides.
     """
-    for glob in globs:
-        probe = _LITERAL_INDEX.sub("0", glob)
-        if any(fnmatch.fnmatchcase(p, probe) for p in _MAGNETIC_WIDTH_PROBES):
-            return True
-    return False
+    return path.rsplit(".", 1)[-1] in MAGNETIC_WIDTH_NAMES
 
 
-def default_closing_window_tol(globs: Iterable[str]) -> float | None:
-    """A plan's ``closing_window_tol`` when its caller sets none, from what its stages free.
+def default_closing_window_tol(freed: Iterable[str]) -> float | None:
+    """A plan's ``closing_window_tol`` when its caller sets none, from the table.
 
-    :data:`CLOSING_WINDOW_TOL` when ``globs`` (every stage's ``turn_on``)
-    reach a magnetic width, else ``None``, WP-2222's default.  Ruled on #1708
-    (2026-11-19, before WP-2222 merged) and built for #1850: a magnetic width
-    freed from zero is drawn on windows sized at ``MAGNETIC_SIZING_FLOOR``,
-    whose ground is "behind the closing stage only".  Without it the moment
-    lands 0.07-0.57 esd from the closing-stage answer (WP-2002, the seventh
-    round's Q2), and on #1850's MnF₂ repro 0.12 plain esd under the
-    ``magnetic_width`` preset and 0.25 under one stage freeing the same globs,
-    so the answer depends on how the plan was staged.  With it both land on
-    one answer (``tests/test_magnetic_width_closing.py``).  The cost falls on
-    the fits whose stages can reach a width, a catch-all glob such as ``*`` or
-    ``phases.*`` included (:func:`frees_magnetic_width`), whether or not a
-    phase carries one; an explicit ``None`` still declines it, and
+    :data:`CLOSING_WINDOW_TOL` when ``freed``, the parameter-table paths the
+    plan's stages would free (``ParameterTable.would_free``, ``set_vary``'s own
+    matcher), holds a magnetic width, else ``None``, WP-2222's default.  Ruled
+    on #1708 (2026-11-19, before WP-2222 merged) and built for #1850: a
+    magnetic width freed from zero is drawn on windows sized at
+    ``MAGNETIC_SIZING_FLOOR``, whose ground is "behind the closing stage
+    only".  Without it the moment lands 0.07-0.57 esd from the closing-stage
+    answer (WP-2002, the seventh round's Q2), and on #1850's MnF₂ repro 0.12
+    plain esd under the ``magnetic_width`` preset and 0.25 under one stage
+    freeing the same globs, so the answer depends on how the plan was staged.
+    With it both land on one answer (``tests/test_magnetic_width_closing.py``).
+
+    **The table decides, never the text of a glob** (Yue, 2026-12-07, option
+    C on #1854).  A catch-all such as ``*`` or ``phases.*`` on a nuclear fit
+    reaches no magnetic width, so that fit keeps ``None``; a tied, locked or
+    held width, or one the pattern's source cannot draw (force-fixed), is not
+    reached and does not count.  An explicit ``None`` still declines it, and
     ``strategy.magnetic._close`` keeps its own 1e-3 as before.
     """
-    return CLOSING_WINDOW_TOL if frees_magnetic_width(globs) else None
-
-
-def _turn_on_globs(stages: Any) -> list[str]:
-    """Every ``turn_on`` glob of a :class:`PlanSpec`'s raw ``stages``, before validation.
-
-    Each entry is read by its type, never its shape: a ``StageSpec``, a
-    ``strategy.staged.Stage`` or a mapping (a JSON document).  Anything else
-    contributes nothing here and is refused by the field's own validation.
-    """
-    from ..strategy.staged import Stage
-
-    globs: list[str] = []
-    for stage in stages if isinstance(stages, (list, tuple)) else ():
-        if isinstance(stage, (StageSpec, Stage)):
-            turn_on = stage.turn_on
-        elif isinstance(stage, Mapping):
-            turn_on = stage.get("turn_on", ())
-        else:
-            continue
-        if isinstance(turn_on, (list, tuple)):
-            globs.extend(g for g in turn_on if isinstance(g, str))
-    return globs
+    return CLOSING_WINDOW_TOL if any(is_magnetic_width_path(p) for p in freed) else None
 
 
 #: Where a plan's last declared stage stops, in the esd of each free parameter
@@ -499,7 +464,7 @@ class PlanSpec(Base):
 
     closing_window_tol: float | None = Field(
         None, description=(
-            "null = no closing stage.  A number asks for one: "
+            "null (the default) = no closing stage.  A number asks for one: "
             "after the last declared stage, one more stage recompiles at the "
             "answer with peak windows dropping this fraction of each peak's "
             "area and solves with every glob the plan freed.  Declared stages "
@@ -507,10 +472,7 @@ class PlanSpec(Base):
             "esd; 1e-3 meets 0.1 esd on three of four families at 1.2-2.3x "
             "the fit time, the opt-in for an answer to publish.  Any value "
             "under 2 % keeps the closing stage's finer axial-divergence "
-            "sampling (WP-2002, off by default since WP-2222).  Omitted, it "
-            "is 0.001 when a stage frees a magnetic width "
-            "(magnetic_lor_size, magnetic_lor_strain) and null otherwise "
-            "(#1708's ruling, #1850); an explicit null still declines it"))
+            "sampling (WP-2002, off by default since WP-2222)"))
     shift_over_esd_tol: float | None = Field(
         SHIFT_OVER_ESD_TOL, description=(
             "where the last declared stage (and the closing stage) stops: at "
@@ -576,14 +538,7 @@ class PlanSpec(Base):
         """
         from ..strategy.staged import RefinementPlan
 
-        if isinstance(value, RefinementPlan):
-            return cls.from_plan(value).model_dump()
-        if isinstance(value, Mapping) and "closing_window_tol" not in value:
-            # an omitted value is the plan's default, read off the stages the
-            # way RefinementPlan reads it (#1850); an explicit null is a value
-            value = {**value, "closing_window_tol":
-                     default_closing_window_tol(_turn_on_globs(value.get("stages")))}
-        return value
+        return cls.from_plan(value).model_dump() if isinstance(value, RefinementPlan) else value
 
     @classmethod
     def from_plan(cls, plan: Any) -> "PlanSpec":
@@ -592,7 +547,7 @@ class PlanSpec(Base):
                    intermediate_ftol=plan.intermediate_ftol,
                    lebail_passes=plan.lebail_passes,
                    phase_support_sigma=plan.phase_support_sigma,
-                   closing_window_tol=plan.closing_window_tol,
+                   closing_window_tol=plan._settled_closing_tol,
                    shift_over_esd_tol=plan.shift_over_esd_tol,
                    intermediate_lorentz_window_tol=plan.intermediate_lorentz_window_tol)
 
@@ -618,10 +573,30 @@ class PlanSpec(Base):
         the stages beside it.  Two consumers already ask: the GUI's plan editor,
         which labels the menu, and the text document, which prints
         ``plan mccusker_default`` instead of eight stage lines.
+
+        **A preset whose closing window is unset matches the plan a fit
+        recorded** (#1854): the fit settles the field from its table and records
+        the number, 1e-3 where the table freed a magnetic width, so a recorded
+        ``magnetic_width`` run reads 1e-3 where the preset reads ``None``.  Such
+        a preset also matches a spec that differs from it by that one number, when
+        its own stages' globs can reach a magnetic width (read from the glob text,
+        for this label alone: the closing stage itself is decided by the table).
         """
+        import fnmatch
+
         from ..strategy.staged import PLAN_PRESETS
 
+        probes = tuple(f"phases.0.{n}" for n in MAGNETIC_WIDTH_NAMES)
         for name, build in PLAN_PRESETS.items():
-            if PlanSpec.from_plan(build()) == self:
+            plan = build()
+            spec = PlanSpec.from_plan(plan)
+            if spec == self:
+                return name
+            if (spec.closing_window_tol is None
+                    and self.closing_window_tol == CLOSING_WINDOW_TOL
+                    and any(fnmatch.fnmatchcase(p, g) for p in probes
+                            for st in plan.stages for g in st.turn_on)
+                    and spec.model_copy(update={
+                        "closing_window_tol": CLOSING_WINDOW_TOL}) == self):
                 return name
         return None

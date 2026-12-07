@@ -1400,6 +1400,9 @@ class GuiSession:
         mode = p.doc.mode
         rows = {row.path: row for row in p.parameters()}
         table = p.refinement._prepare_table(restore=False)
+        # an unset closing window is settled from this table, as a fit settles
+        # it from its own (#1854)
+        plan = plan._settled_for(table.would_free(plan._stage_globs()))
 
         stages: list[dict] = []
         for stage in plan.stages:
@@ -1477,7 +1480,7 @@ class GuiSession:
         # the rows the closing stage's fix takes back from its frees: a tied,
         # locked or held row its literals name was never free to keep fixed
         closing_entry = None if closing is None else {
-            "name": closing.name, "window_area_tol": plan.closing_window_tol,
+            "name": closing.name, "window_area_tol": plan._settled_closing_tol,
             "fixes": [path for path in closing.turn_off
                       if rows[path].refinable
                       and any(fnmatchcase(path, g) for g in closing.turn_on)],

@@ -1868,6 +1868,9 @@ class JointRefinement:
         for stage in plan.stages:
             refuse_retired_scope([*stage.turn_on, *stage.turn_off],
                                  f"JointRefinement.fit(), stage {stage.name!r}")
+        # an unset closing window is settled from the joint table's rows, as
+        # ``Refinement.fit`` settles it from its table (#1854)
+        plan = plan._settled_for(self.mtable.would_free(plan._stage_globs()))
         if not plan.stages:
             # refused before an event is emitted or a run recorded, as
             # ``Refinement.fit`` refuses it (WP-1110 item 6)
