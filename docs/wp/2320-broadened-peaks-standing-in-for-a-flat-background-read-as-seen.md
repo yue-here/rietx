@@ -1,6 +1,6 @@
 # WP-2320 — Broadened peaks standing in for a flat background read as a seen phase
 
-Milestone: unscheduled · Status: 🔄 2026-12-06 — the support test reads a scale no stage refines at the data's value (PR #2057); the background re-pin waits on whether `profile_only` refines the scale in Rietveld mode
+Milestone: unscheduled · Status: 🔄 2026-12-07 — `profile_only` refines the scale in Rietveld mode and `PHASE_UNCONSTRAINED` names a scale read at the data's value (both ruled by Yue); the flat pair's background is pinned at the data (PR #2057)
 Track: What fires, and what stays silent
 Depends on: —
 Priority: P2 2026-11-29 — a silent wrong answer on a path few fits take: on data with no peaks, the background lands wherever the last solve stops (1.0 on macOS arm64, 2931 on Linux x86-64), reported `converged` or `max_iter` with no code naming the cause
@@ -81,10 +81,9 @@ peaks in the data refine its widths into the background.
       `profile_only` never frees the scale, so the three candidates were not
       measured. The test reads the scale the data give instead (handover log).
 - [x] The test, in the support test's one authority, on both runners.
-- [ ] Re-pin the joint flat pair's background at the data level, checked on Linux
-      in CI before the pin lands. *Blocked 2026-12-06*: with the scale held at
-      1, no answer puts the background on the data. Waits on the question in
-      the handover log.
+- [x] Re-pin the joint flat pair's background at the data level, checked on Linux
+      in CI before the pin lands. *Unblocked 2026-12-07* by the maintainer's
+      ruling that `profile_only` refines the scale in Rietveld mode.
 - [x] Tests + PNGs to `tests/output/`.
 - [x] Skill: none expected. A hold already reports itself (`PHASE_UNCONSTRAINED`).
 
@@ -96,6 +95,80 @@ peaks in the data refine its widths into the background.
 ```
 
 ## Handover log
+
+- **2026-12-07** — ghostshift runner, PR #2057. *Ruled by Yue* (2026-12-07), on question
+  (1): `profile_only` refines each phase's scale when the fit is in Rietveld mode. His
+  words: "Scale should be refined as well. By intent, it's not really possible to refine
+  the profile in rietveld properly without including the scale." The ruling is in
+  `docs/rulings.md` § Defaults and bounds. *Ruled by Yue* (2026-12-07), on question (2):
+  yes, `PHASE_UNCONSTRAINED` says, for a phase whose scale no stage refined, that the
+  scale was read at the data's value rather than the stored one (relayed by the
+  ghostshift lead).
+
+  *Done.* `RefinementPlan.profile_only`'s first stage frees `phases.*.scale` beside the
+  background. Le Bail and Pawley force-fix the scale, and `_run_stage` and the joint
+  runner already drop it there, so those fits are bit-identical (tested both modes).
+  `PLAN_INFO`'s description, the manual's plan table and the release note say so. The
+  flat pair now pins both background coefficients at the data, 1 and zeros, to 1e-6 on
+  both runners. The held-scale reading of the 2026-12-06 entry keeps its tests through a
+  plan that frees no scale (`test_phase_significance.py`, single and joint flat pair).
+  The audit's evidence clause and the manual's sentence on that reading no longer name
+  `profile_only`. For question (2), `PHASE_UNCONSTRAINED` adds one sentence where the
+  reading took the data's scale: "No stage refined its scale, so it was read at the
+  scale the data give rather than the value handed in."
+  `refine._scales_read_at_the_data` names those phases off the answer's table with
+  `_answer_significance`'s own conditions, on both runners; a tied or locked scale, a
+  phase with no line in range and a reading not taken at a stage's answer get no clause.
+  The flat tests and the blank LaB₆ case assert it present, and the scale-refined flat
+  tests assert it absent.
+
+  *Measured* (macOS arm64, `[dev]`, py3.12).
+  - Flat pair under `profile_only`, eight starts with the X-ray W multiplied by
+    1 + k·1e-14 (k = 0, ±1, ±3, ±7, 20). Single: every coefficient within 6e-10 of
+    (1, 0, 0, 0), scale 0 or under 1e-15, `PHASE_UNCONSTRAINED`, every stage converged,
+    at 8 of 8 k. Joint: both patterns within 3e-10, scale 0 on its floor,
+    `PHASE_UNCONSTRAINED` and `FLOOR_HIT`, converged, at 8 of 8 k. One minimum, so the
+    pin carries no platform spread. CI's Linux jobs check it before merge.
+  - NIST SRM 660c LaB6 (`examples/srm660c_lab.py`'s model, start scale 1e-4, answer
+    1.07e-3), `profile_only` in Rietveld mode, the scale held against freed: Rwp 0.772
+    against 0.112; a 4.1570912(17310) against 4.1570722(188) Å, a move of 1.0 of the
+    new esd; W 0.0046(453) against 0.0015(4) deg², X 0.000(299) against 0.0287(27).
+  - `python -m tests.reader_output`: exit 0, unchanged; its standard fit frees its scales.
+    The new `PHASE_UNCONSTRAINED` sentence is in the PR body.
+  - Fast selection (`-m "not slow"`, `[dev]`, macOS arm64, py3.12, tree 3223853e6 with
+    origin/main merged): 17086 passed, 497 skipped, 31 xfailed, 1 failed. The failure was
+    the WP index, stale against this entry's uncommitted header, and passes regenerated.
+    Slow rows: none in the four test files this change edits; 8 passed in the ten other
+    files that fit `profile_only` (`-m slow`).
+
+  *Blind review* (fresh `decision-check` agent, given the evidence without the picks):
+  agreed on the first and third calls below, leaned the other way on the second.
+
+  *Settled by Claude* (most important first).
+  - The scale glob is added for every mode, and the mode's existing force-fix drops it
+    under Le Bail and Pawley, the shape `series_sample_refine` already has. Alternative:
+    a mode-aware builder in `resolve_plan`, which a plan built by
+    `RefinementPlan.profile_only()` would bypass and which cannot see a per-phase mode.
+  - The stage keeps the name `bkg`. Alternative: `scale_bkg`, the name six presets give
+    a scale-and-background stage, which the blind check leaned to (convention: the name
+    follows the globs, and `series_sample_refine` already names a stage that frees only
+    the background under Le Bail `scale_bkg`). The author kept `bkg` on a fact the check
+    did not have: under the rename `profile_only` equals `mccusker_default` stage for
+    stage, so `PlanSpec.preset_name()` would label every stored `profile_only` plan
+    `mccusker_default` in the GUI's plan menu and the `.rxt` text document
+    (`test_textdoc.py` pins `plan profile_only` for a Le Bail project). The rename also
+    renames the first stage of every Le Bail fit.
+  - The flat tests pin the background at the exact answer, since the data are noise-free
+    and one minimum was measured. Alternative: pin only the report, as the 2026-12-06
+    entry did while the landing moved with k.
+
+  *Not generalised.* No other preset leaves the scale fixed in Rietveld mode:
+  `pawley_default` is Pawley-only, and every Rietveld preset frees it in its first stage.
+  `profile_only` and `mccusker_default` now run the same stages in Rietveld mode, apart
+  from the first stage's name. A project that stored `profile_only`'s expanded stages
+  before this change keeps the scale-free plan, since a project stores what will run.
+
+  *Next:* CI's Linux jobs on PR #2057 confirm the background pin. Then the WP closes.
 
 - **2026-12-06** — ghostshift runner, PR #2057. The defect was not the widths.
   The `profile_only` plan never refines a phase's scale, so corundum stayed at the
