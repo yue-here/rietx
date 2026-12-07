@@ -18,7 +18,8 @@ A number in the middle is a list index, counted from 0 in the order the model st
 The same names, with `*` and `?` as wildcards, are what `Refinement.set_vary`, `Refinement.hold`, `Refinement.untie` and a stage's `turn_on` list take.
 
 A name never contains square brackets.
-The matching reads `[0]` as a set of characters, so `phases[0].cell.a` matches nothing and raises no error.
+The matching reads `[0]` as a set of characters, so `phases[0].cell.a` matches nothing.
+A stage raises no error for it, and `set_vary` only warns.
 
 Some names exist only when the model declares the block they belong to.
 `phases.0.microstrain.dof.*` appears once the phase carries a `StephensStrain`, `phases.0.atoms.2.adp.*` once that atom carries an `AnisoU`, and `instrument.geometry.capillary_offset_along_beam` only on a capillary geometry.
@@ -70,6 +71,7 @@ Two atoms and a default instrument make 41 rows, of which 24 could be freed.
 | `ParameterRow.mode_fixed` | `bool` | fixed by the Le Bail or Pawley mode |
 | `ParameterRow.needs_held_cell` | `bool` | a wavelength that cannot be freed while this pattern's cell is free |
 | `ParameterRow.origin_axis` | `(int, int, int)` or `None` | the direction along which this row holds a polar group's floating origin |
+| `ParameterRow.carried_by` | `tuple[str, ...]` or `None` | on a `Phase.parent_cell` child's cell row, the paths that move it and refine it instead: the parent's edges and, where the child's group allows one that moves the row, its strains, and the source path of a parent edge tied outside its block (`Refinement.tie`), which frees the row where the edge glob would leave the edge tied; `()` for a row nothing moves, such as an angle the child's group fixes |
 | `ParameterRow.help_key` | `str` or `None` | the [parameter map](parameters.md) or [instrument parameter map](parameters-instrument.md) entry that describes this row's family |
 
 The first eight fields mirror the solver's own row type field for field, and a test holds the two equal.
@@ -87,7 +89,7 @@ A row cannot be freed for one of five reasons, and the remedy differs.
 
 | Reason | Means | Lifted by |
 |---|---|---|
-| `locked` | fixed by the structure: a cell angle the space group fixes, a coordinate on a fully fixed special position, the first emission line's weight, a non-primary line's wavelength, `biso` on a site with an anisotropic tensor, an atom a rigid body places, a position correction the geometry does not have | nothing |
+| `locked` | fixed by the structure: a cell angle the space group fixes, a coordinate on a fully fixed special position, the first emission line's weight, a non-primary line's wavelength, `biso` on a site with an anisotropic tensor, an atom a rigid body places, a position correction the geometry does not have, a cell row derived through `Phase.parent_cell` (`ParameterRow.carried_by` names what moves it) | nothing; for a derived cell row, free its carriers instead |
 | `tie` | an affine function of other rows, or a formula over named variables, so the freedom lives in its sources | `Refinement.untie`, if the tie is your own |
 | `mode_fixed` | refinable in principle, but the Le Bail or Pawley mode fixes it: every atom parameter, each phase's scale and a texture coefficient | switching back to `rietveld` |
 | `held` | you declared it does not move, whatever a plan frees; a coordinate held to fix a polar group's origin reads `held` too, and `ParameterRow.origin_axis` names the direction | `Refinement.unhold` |
@@ -197,17 +199,18 @@ A fit of a phase carrying `Phase.distortion_modes` returns one `DistortionTotal`
 | `DistortionTotal.driving` | whether a displacement inside this block alone has the child's own group; `None` where the record's parent operations do not map its reference structure onto itself |
 | `DistortionTotal.sign_convention` | which sign the amplitudes carry: the fitted domain, as the fit left it |
 | `DistortionTotal.largest_displacement` | the largest atomic displacement the block puts on the child, Å |
+| `DistortionTotal.reference_strain`, `DistortionTotal.reference_strain_esd` | the Γ1 strain per parent axis and its esd, `None` where the edge was held or not measured; the same on every block; `None` without a `parent_cell` |
 
 `esd` and `t2` are `None` where the fit measured no covariance for the block: an amplitude not freed, a column the data cannot see, or, for `esd`, `a_tau` exactly 0.
-T² carries no p because χ² is even in an amplitude that breaks the parent's symmetry: where a block's truth may be zero, T² is about four times the likelihood ratio, so a p against χ²<sub>m</sub> is wrong exactly where the question is asked.
+T² carries no p, and the theory chapter says why.
 A correlation inside one block is an artefact of the basis chosen inside it; `a_tau`, its esd, `t2` and the block comparison below are the same in any basis.
 
 ### Comparing blocks by a refit
 
-`Refinement.distortion_block_tests(data, hold=..., detectability_bar=..., detectability_probe=...)` holds blocks at 0 and refits, after a fit that freed them.
+`Refinement.distortion_block_tests(data, hold=..., detectability_bar=..., detectability_probe=..., reduced_to=..., reduced_retest=...)` holds blocks at 0 and refits, after a fit that freed them.
 `hold` is a list whose items are a block or a set of blocks held together, each named by its `(irrep, k, isotropy_group)` key or by its `DistortionTotal`; `None` holds every block that is not the identity irrep's and that the fit freed throughout, each alone; a block the fit freed only in part is skipped, and a named one raises.
 Each item gets one restricted refit: its amplitudes at 0, everything else the fit freed free again, starting from the fit's optimum.
-It runs on a private copy, so the refinement, its history and its result are unchanged, and it costs one refit per item (0.5 to 1.4 s each on the five blocks of the BT-1 LaMnO₃ `Pnma` fit, macOS arm64).
+It runs on a private copy, so the refinement, its history and its result are unchanged, and it costs one refit per item (0.5 to 1.4 s each on the BT-1 LaMnO₃ fit).
 
 It returns a `DistortionBlockTests`, with one `DistortionBlockTest` per item in `DistortionBlockTests.tests`:
 
@@ -221,8 +224,22 @@ It returns a `DistortionBlockTests`, with one `DistortionBlockTest` per item in 
 | `DistortionBlockTest.esd_inflation_restricted`, `DistortionBlockTest.esd_inflation_full`, `DistortionBlockTest.chi2_red_full`, `DistortionBlockTest.n_points` | the numbers the two statistics were computed from |
 | `DistortionBlockTest.a_det` | the predicted smallest amplitude of the held set whose ΔBIC reaches the bar, Å, when a bar was passed |
 | `DistortionBlockTest.wall_s` | the restricted refit's wall time |
+| `DistortionBlockTest.status_restricted`, `DistortionBlockTest.status_full`, `DistortionBlockTest.chi2_ordered` | the two fits' own `status`, and whether the full fit's minimised cost sits at or below the restricted one's, as `FreedComparison` spells them |
+| `DistortionBlockTest.max_shift_over_esd_restricted`, `DistortionBlockTest.max_shift_over_esd_full` | each fit's last shift over its esd, `Statistics.max_shift_over_esd` |
+| `DistortionBlockTest.collinearity`, `DistortionBlockTest.collinearity_partners` | the largest squared canonical correlation between the held amplitudes and every other free parameter of the fit the row stands against, and the three outside parameters with the largest R² on the held set's span, as `(path, r2)` |
 
 `rietx.report.block_comparison` computes `delta_bic`, `lambda_` and `lambda_p` from stated numbers.
+Nothing is refused or withheld on a status: a row whose full fit stopped on its budget still reports its numbers.
+
+`collinearity` is the largest ρ² of S<sub>BR</sub>·S<sub>RR</sub><sup>−1</sup>·S<sub>RB</sub>·w = ρ²·S<sub>BB</sub>·w, with B the held amplitudes and R every other free parameter, the other blocks' amplitudes included, read from the covariance of the fit the row stands against.
+`collinearity` is unchanged by any change of parameters within the held set and within the rest. A partner's R² is unchanged by a rotation inside the held block and by rescaling; the partner list is not invariant to a change of basis among the other parameters, so a partner that is another block's mode depends on that block's basis.
+They describe the model and the data range, are about as high on a block whose true amplitude is zero, and are read against no threshold.
+They are `None` and an empty list where the fit kept no covariance, or the held set's is singular or touches a column the data did not measure.
+`rietx.report.block_collinearity` computes both from a stated covariance:
+{source}`rietx.report.distortion.block_collinearity`
+The definition is not yet validated: it is revisited if a sealed family shows the named partner wrong on more than 10 % of its seeds against a held control.
+
+Canonical correlation is Hotelling's (1936), *Biometrika* 28, 321–377, [doi:10.1093/biomet/28.3-4.321](https://doi.org/10.1093/biomet/28.3-4.321); the eigenvalue problem above is as Uurtio et al. (2017), *ACM Computing Surveys* 50, 95, § 2.2, [doi:10.1145/3136624](https://doi.org/10.1145/3136624), state it.
 Λ is Hamilton's F form on rietx's esd scale: it holds its size on white-noise nulls, but under model misfit it can call a block that absorbs the misfit, so it is not a test of zero.
 No row carries a verdict.
 
@@ -231,6 +248,21 @@ The call then refits the full model from that restricted optimum, with the held 
 `DistortionBlockTests.restarts` records each restart as a `DistortionRestart`: `DistortionRestart.held` names the set that triggered it, `DistortionRestart.chi2_full_before`, `DistortionRestart.chi2_restricted` and `DistortionRestart.chi2_full_after` the three χ², and `DistortionRestart.lowered` whether the refit lowered the full χ².
 The full χ² falls by more than that tolerance at every restart, so the loop ends without a cap; a restart that does not lower it is recorded and ends the loop.
 After a restart the rows compare against the restarted fit, which is `DistortionBlockTests.restarted_result`; otherwise that field is `None`.
+Each restart keeps the rows of the pass that triggered it in `DistortionRestart.tests_before`, every block's A<sub>τ</sub> before and after in `DistortionRestart.a_tau` (a list of `DistortionAmplitudeChange`), the χ² it removed in ΔBIC units in `DistortionRestart.jump` (the χ² drop over the restarted fit's χ²<sub>red</sub>·f², the scale of Λ), and the restarted fit's `DistortionRestart.status_after` and `DistortionRestart.max_shift_over_esd_after`.
+A row in `tests_before` is not evidence about its block: it stands against a fit the restart proved short of its optimum, and a block whose truth is zero can read far above any bar there and below zero after.
+Only `DistortionBlockTests.tests` stands against the final fit.
+
+`DistortionBlockTests.untested` lists, as `DistortionUntested` entries, every block of a phase the call touched that got no row, and each lattice strain (`phases.<i>.parent_cell.strain.<j>`) of such a phase whose cell is stated through its parent, each with a `reason` in words: every mode invariant under the parent group, not freed throughout by the fit, not named in `hold=`, or a strain, which this call does not hold.
+An untested block gets no row of empty numbers.
+
+`reduced_to` names the blocks of one phase a reduced child keeps: every other block of that phase that `hold=None` would hold is set to 0 and held, the child is refitted in one stage from the fit's optimum, and the call runs on that child, which is `DistortionBlockTests.reduced_child`.
+By default (`reduced_retest=True`), after the restarts end, every single block whose final row reads ΔBIC ≤ 0 and Λ p ≥ `rietx.report.distortion.DISTORTION_REDUCED_RETEST_P` (0.05, a significance level Hamilton (1965) tabulates) is tested again in the child reduced to the blocks whose own final row reads ΔBIC above `rietx.strategy.magnetic.SOLVE_TIE_DELTA_BIC`, the blocks the call did not test, and itself.
+Each is the same call with `hold=[block]` and `reduced_to=` those members, made from the final full fit (after a restart that lowered χ², the restarted refinement, held by the caller only as `restarted_result`; a call from the caller's own refinement reduces from the pre-restart optimum), stored whole as a `DistortionReducedRetest` in `DistortionBlockTests.reduced_retests`; where the members are every block `hold=None` would hold, the reduced child is the stated one, `DistortionReducedRetest.same_as_stated` is `True` and nothing runs.
+This is the inclusion step of a mode determination (Kerman et al. 2012 § 3.5): other blocks can carry a real block's intensity, so a block can read flat in the full child and not in a smaller one.
+It adds rows and changes none, and costs two refits per such block (a reduced child and its restricted refit), so `reduced_retest=False` skips it.
+The two numbers select refits only.
+Reading "ΔBIC ≤ 0 and p ≥ 0.05" on the final rows as a list of blocks to drop is the misuse the retest exists for: a planted block can sit there.
+A reduced row is a number too, not a ruling: a block whose truth is zero can read high in a reduced child.
 
 `detectability_bar` and `detectability_probe` have no default: without a bar `a_det` is not computed, and a bar without a probe raises (`DistortionBlockTests.detectability_bar` and `DistortionBlockTests.detectability_probe` record the ones used).
 The smallest detectable amplitude is the minimum over the held modes j of A<sub>0</sub>·[χ²<sub>red</sub>·f²·(m·ln(N/f²) + bar)/λ<sub>j</sub>(A<sub>0</sub>)]<sup>1/p<sub>j</sub></sup>, with χ²<sub>red</sub> the full fit's and f the restricted fit's.
@@ -359,11 +391,16 @@ A held row is skipped by a wildcard name, as a locked one is.
 A literal path to a row you held raises `ValueError`, saying to `Refinement.unhold` it first.
 A row the current mode fixes is the exception to the matching rule: `set_vary` frees it, and the next stage drops it again and reports it as `mode_fixed`.
 
-A literal path the model lacks raises `ValueError` and names the nearest real path, as `Refinement.hold`, `Refinement.tie`, `Refinement.untie` and `Refinement.set_values` do.
+A literal path the model lacks raises `ValueError` and names the nearest real path, as `Refinement.hold`, `Refinement.tie`, `Refinement.tie_equal`, `Refinement.untie` and `Refinement.set_values` do.
 A path of an opt-in correction the model does not declare names the declaration instead.
 For extinction on a phase that declares none, it names `phase.extinction = 0.0`.
 `set_vary` checks every literal in the call before it changes anything, so a list with one wrong name leaves the model and the history as they were.
-A pattern that matches nothing returns `[]` in silence, since plans reach components that some models lack.
+A pattern that matches no parameter returns `[]` and warns with a `UserWarning` naming the pattern.
+`Refinement.hold`, `Refinement.unhold` and `Refinement.untie` warn the same way.
+`Refinement.tie_equal` warns for such a pattern when its other patterns tie a group, and raises when no pattern matches anything.
+A pattern that matched rows and changed none of them stays silent, so a repeated `hold` says nothing.
+The exceptions are `set_vary`'s, in the next paragraph.
+A stage's pattern that matches nothing also stays silent, since plans reach components that some models lack.
 
 `set_vary` warns with a `UserWarning` when it frees nothing for a row that exists.
 It also warns when a pattern under a spelling a release retired matches nothing, and names the current spelling.
@@ -406,7 +443,7 @@ So is a parameter tied only to fixed ones: a cubic `b` leaves with a fixed `a`, 
 | `RefinedParameter.path` | the name |
 | `RefinedParameter.value` | the value the fit ended at |
 | `RefinedParameter.stderr` | the esd, or `None` where it could not be estimated |
-| `RefinedParameter.stderr_uncorrected` | the same esd without the Bérar-Lelann factor, as GSAS-II and TOPAS print it ([Estimation](../theory/estimation.md)); `None` where `stderr` is `None`, and on a result from before 1.10 |
+| `RefinedParameter.stderr_uncorrected` | the same esd without the Bérar-Lelann factor, as GSAS-II and TOPAS print it ([Esds and intervals](../theory/esds.md)); `None` where `stderr` is `None`, and on a result from before 1.10 |
 | `RefinedParameter.vary` | `False` on the tied rows, which is how to spot them |
 | `RefinedParameter.at_bound` | `True`, `False`, or `None` where the row was not tested |
 | `RefinedParameter.equations` | the parametric declarations that set the row ([Parametric refinement](parametric.md)), empty where none did, and `None` on a row from before 1.10 |

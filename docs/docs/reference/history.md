@@ -118,6 +118,7 @@ These are the fields of `Stage`, and [stage settings](settings.md#stage-settings
 | `NodeAction.restraint_weight_scale` | `1.0` | the weight on the geometric restraints |
 | `NodeAction.ftol` | `None` | the tolerance the stage stopped at; `None` is the solver's 1e-9 |
 | `NodeAction.window_slack_deg` | `None` | the extra 2θ on each side of a reflection's window, in degrees |
+| `NodeAction.lorentz_window_tol` | `None` | a bank's Lorentzian window tolerance the plan handed the stage; `None` is the answer's 1e-4, and every stage off a bank |
 
 `NodeAction.ftol` records the tolerance the stage ran at, which can differ from the one it declared.
 A stage that takes the plan's schedule (`RefinementPlan.intermediate_ftol`) declares nothing and stops at 1e-6.
@@ -160,7 +161,7 @@ A node written before 1.13 records no shift test, so its line names `shift_over_
 
 The line is computed from the fields, so it cannot disagree with them.
 A stage's line always carries `max_iter`.
-It carries `seed`, `strain_seed`, `restraint_weight_scale`, `ftol` and `window_slack_deg` where they differ from the `Stage` default, and it never carries `lebail_cycles`.
+It carries `seed`, `strain_seed`, `restraint_weight_scale`, `ftol`, `window_slack_deg` and `lorentz_window_tol` where they differ from the `Stage` default, and it never carries `lebail_cycles`.
 Two kinds render a line that does not run.
 An `edit_model` node renders a comment naming the edit, because the models it installed are in its state and in no argument.
 A `merge` renders `ref.merge(...)` followed by its name as a comment.
@@ -233,7 +234,7 @@ A phase whose model reads the indices keeps one intensity per reflection, since 
 The pattern measures only their sum, which `MergedGroup.intensity` records with its esd.
 Each member's row in `ReflectionState.intensity` is its share of the sum by multiplicity, and its `ReflectionState.stderr` row is infinite, because no member's own intensity is measured.
 
-In the walkthrough of [A first fit in Python](../start/first-fit.md#worked-example-a-synchrotron-pattern-with-an-impurity), the Le Bail node carries 129 extracted intensities and the Rietveld nodes carry none.
+In the walkthrough of [A first fit in Python](../start/first-fit.md#worked-example-a-synchrotron-pattern-with-an-impurity), the Pawley node carries 129 refined intensities, among them 37 merged groups, and the Rietveld nodes carry none.
 
 ## Cached metrics
 
@@ -353,7 +354,7 @@ A node that ran no fit has `None` under the last five.
 It reads every entry of each node's parameter table, named variables included as `vars.` followed by the name.
 A path that exists on one side only, such as a phase added between the two nodes, has `None` on the other.
 Two values count as equal within a relative 1e-12 (the `rtol` argument).
-In the walkthrough, 44 paths differ between the Le Bail node and the last one, and 22 of them belong to the CaF₂ phase the model edit added.
+In the walkthrough, 43 paths differ between the Pawley node and the last one, and 21 of them belong to the CaF₂ phase the model edit added.
 
 ### Printing a tree
 
@@ -434,7 +435,7 @@ The merge node records both parents and has no metrics.
 `Refinement.merge` raises `RuntimeError` when this refinement has committed nothing, and `ValueError` when the two nodes share no ancestor or `prefer` is neither word.
 
 Only values merge, so a merge across a model edit can drop a phase without raising.
-In the walkthrough the CaF₂ impurity arrives in a model edit, and merging the Le Bail node into the last one with `prefer="theirs"` returns a one-phase model.
+In the walkthrough the CaF₂ impurity arrives in a model edit, and merging the Pawley node into the last one with `prefer="theirs"` returns a one-phase model.
 Read `Refinement.structure` back after any merge that crosses a model edit.
 
 ## Replay
@@ -489,7 +490,7 @@ It answers the question a replay needs answered: are these the numbers the nodes
 A project keeps a digest of the file's bytes beside it, and [About the project](../concepts/project.md#the-pattern-and-how-it-was-read) says what a disagreement between the two means.
 
 `TreeHeader.plan` is the plan the tree was created with, and later nodes may have run others.
-In the walkthrough it holds the five stages of `profile_only`, because the first call was a Le Bail fit and that is the plan Le Bail mode runs by default.
+In the walkthrough it holds the five stages of `pawley_default`, because the first call was a Pawley fit and that is the plan Pawley mode runs by default.
 What each node ran is on that node's own `NodeAction`.
 `TreeHeader.package_version` is empty on a tree built by `RefinementTree.for_data` without one.
 

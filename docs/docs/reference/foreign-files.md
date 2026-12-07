@@ -53,7 +53,7 @@ The message names the formats this build reads and the three readers such a file
 fluorapatite.cif is not a refinement file this build can read. Supported: GSAS-II .gpx [.gpx], FullProf .pcr [.pcr], GSAS .EXP [.exp, .EXP], TOPAS .inp [.inp]. A powder pattern goes through read_pattern, a GSAS-I instrument-parameter file through read_gsas_prm, and a PowderLine recipe through read_recipe.
 ```
 
-A binary file gets "(it looks binary)" after its name, since none of those three readers is the right advice for it.
+A binary file gets "(it looks binary: …)" after its name, with how many NUL bytes its first 4 kB hold and where the first one is, since none of those three readers is the right advice for it. A text file with a stray NUL byte is told the NUL's offset and line instead, and is not called binary.
 
 A construct a reader cannot represent raises a `ValueError` naming the file.
 The reader never returns a half-built model.
@@ -79,7 +79,7 @@ It is not one shape with blanks where a file was silent, because a blank reads a
 | Format | Keywords |
 |---|---|
 | TOPAS `.inp` | `dataset=` picks one dataset of a multi-dataset file. `scale=` is `"file"` (the default) or `"rietx"`, which converts TOPAS's scale. `constraints=` collects the ties the file states. `aniso=True` builds a stated displacement tensor, which is otherwise refused. `cell_limits=False` drops the file's own cell bounds. `magnetic_symmetry=` names a magnetic group the file states as a symbol ([Structure files](structure-files.md#reading-a-magnetic-phase)) |
-| FullProf `.pcr` | `nuclear_only=True` builds the nuclear phases alone where a magnetic phase does not map. `drop_parameter_ties=True` accepts the model without a codeword tie on an atom that would otherwise refuse |
+| FullProf `.pcr` | `nuclear_only=True` builds the nuclear phases alone where a magnetic phase does not map. `drop_parameter_ties=True` accepts the model without a codeword tie on an atom that would otherwise refuse. `cell_limits=False` drops the file's own `Nre` limits on the cell, with no diagnostic; the limits on `Biso` and March `r` still apply |
 | GSAS `.EXP` | `phase=` picks a phase by number |
 | GSAS-II `.gpx` | `phase=` picks a phase by name or by number |
 

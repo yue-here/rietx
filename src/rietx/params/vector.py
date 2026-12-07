@@ -30,6 +30,7 @@ from __future__ import annotations
 import math
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import dataclass, field, replace
+from fractions import Fraction
 from typing import Literal
 
 import numpy as np
@@ -37,6 +38,7 @@ from pydantic import ValidationError
 from scipy import sparse
 
 from ..crystallography.adp import U_NAMES
+from ..crystallography.fragments import ZMATRIX_ANGLE_EDGE, ZMATRIX_R_FLOOR
 from ..crystallography.magnetic.moments import (
     canonical_dofs,
     dofs_from_moment,
@@ -76,13 +78,20 @@ from ..schemas.instrument import (
     Instrument,
     ProfileTOF,
 )
-from ..schemas.structure import MOMENT_COMPONENTS, Structure
+from ..schemas.structure import (
+    BANK_SIZE_UNITS,
+    MOMENT_COMPONENTS,
+    SCAN_SIZE_UNITS,
+    Structure,
+    _parent_records_disagree,
+    zmatrix_template,
+)
 from .derived import DerivedBlock
 
 #: Dot-path suffix of a source line's wavelength row.  One authority for the
 #: spelling, since three places test for it: the collector, the freedom check
 #: below and the ``WAVELENGTH_CALIBRATION`` diagnostic in ``refine.py`` (shared
-#: with the joint path in ``multi.py``).
+#: with the joint path in ``joint.py``).
 WAVELENGTH_SUFFIX = ".wavelength"
 
 #: The largest esd whose square is still a double (≈ 1.3e+154).  Past it a
@@ -144,14 +153,14 @@ def _is_wavelength(path: str) -> bool:
 
 
 def check_wavelength_freedom(free_wavelengths: list[str], n_wavelengths: int,
-                             n_histograms: int, *,
+                             n_patterns: int, *,
                              cell_shared: bool = True) -> None:
     """Refuse a wavelength freedom the data cannot support.  Three cases.
 
     A powder pattern measures d = λ/(2 sin θ), which fixes only the *product*
-    λ·(1/d) — so for **one** histogram a free λ beside a free cell is a flat
+    λ·(1/d) — so for **one** pattern a free λ beside a free cell is a flat
     direction, exactly, and no amount of data removes it.  Across **N**
-    histograms of one specimen sharing one cell the degeneracy breaks: holding
+    patterns of one specimen sharing one cell the degeneracy breaks: holding
     one λ pins the cell's scale, and the remaining N − 1 are then
     over-determined by that shared cell and genuinely measurable.  Holding
     *all* of them instead forces every monochromator's calibration error into
@@ -159,20 +168,20 @@ def check_wavelength_freedom(free_wavelengths: list[str], n_wavelengths: int,
 
     **The shared cell is the whole mechanism, so it is part of the rule**:
 
-        a free wavelength requires its histogram's cell to be *shared* with at
-        least one histogram whose wavelength is held.
+        a free wavelength requires its pattern's cell to be *shared* with at
+        least one pattern whose wavelength is held.
 
     "Exactly one held, at most N − 1 free" is that statement's special case
-    when every histogram shares one cell, which is the default
-    (:class:`~rietx.params.multi.SharingMap` shares everything that is not
-    ``instrument.*`` or ``*.scale``).  Un-share the cell — a legitimate thing to
-    want, when two histograms are two preparations — and the degeneracy of a
-    single-histogram fit is back inside the joint one, per histogram, which is
+    when every pattern shares one cell, which is the default
+    (a joint call's :class:`~rietx.schemas.declaration.Declaration` shares
+    everything that is not ``instrument.*`` or ``*.scale``).  Un-share the cell — a legitimate thing to
+    want, when two patterns are two preparations — and the degeneracy of a
+    single-pattern fit is back inside the joint one, per pattern, which is
     why ``cell_shared=False`` refuses every free λ rather than letting the fit
     wander.
 
     **Which one to hold is not arbitrary**: hold the wavelength of the
-    histogram that determines the cell.  On a synchrotron-plus-neutron pair
+    pattern that determines the cell.  On a synchrotron-plus-neutron pair
     that is the synchrotron — its wavelength calibration is the better known
     *and* its angular resolution makes its cell the better determined — and the
     neutron wavelengths then refine against a cell the X-ray data has pinned,
@@ -192,7 +201,7 @@ def check_wavelength_freedom(free_wavelengths: list[str], n_wavelengths: int,
 
     ``free_wavelengths`` are the free wavelength paths, spelled as the caller's
     own surface spells them; ``n_wavelengths`` is how many wavelength rows the
-    whole problem has and ``n_histograms`` how many patterns it stacks.
+    whole problem has and ``n_patterns`` how many patterns it stacks.
 
     **Scope: constant-wavelength only.**  The same fence generalises verbatim to
     a time-of-flight multi-bank fit, where each bank carries its own DIFC
@@ -204,30 +213,30 @@ def check_wavelength_freedom(free_wavelengths: list[str], n_wavelengths: int,
     if not cell_shared:
         raise ValueError(
             f"{free_wavelengths[0]} cannot vary while the cell is "
-            "per-histogram: λ is measurable only against a cell some *other* "
-            "histogram's held wavelength has pinned, so a histogram with its "
-            "own cell is back in the single-histogram degeneracy — inside a "
+            "per-pattern: λ is measurable only against a cell some *other* "
+            "pattern's held wavelength has pinned, so a pattern with its "
+            "own cell is back in the single-pattern degeneracy — inside a "
             "joint fit, where it looks solved.  Share the cell "
-            "(SharingMap's default does) or hold every wavelength")
-    if n_histograms < 2:
+            "(the default does) or hold every wavelength")
+    if n_patterns < 2:
         raise ValueError(
-            f"{free_wavelengths[0]} cannot vary in a single-histogram fit: "
+            f"{free_wavelengths[0]} cannot vary in a single-pattern fit: "
             "d = λ/(2 sin θ) fixes only the product, so a free wavelength "
             "beside a free cell is an exactly flat direction — the same "
             "degeneracy that makes a certified standard's cell the thing you "
             "hold in order to calibrate λ.  It becomes measurable only in a "
-            "joint fit of several histograms of one specimen sharing one cell "
-            "(rietx.refine_multi), where one wavelength is held and the rest "
+            "joint fit of several patterns of one specimen sharing one cell "
+            "(rietx.refine_joint), where one wavelength is held and the rest "
             "are free")
     if len(free_wavelengths) >= n_wavelengths:
         raise ValueError(
             f"{len(free_wavelengths)} of {n_wavelengths} wavelengths are "
-            f"free; hold one.  Across {n_histograms} histograms of one "
+            f"free; hold one.  Across {n_patterns} patterns of one "
             "specimen the shared cell makes N − 1 wavelengths measurable, but "
             "only because the held one pins the cell's scale — free them all "
-            "and the flat direction of a single-histogram fit is back.  Hold "
+            "and the flat direction of a single-pattern fit is back.  Hold "
             f"{sorted(free_wavelengths)[0]} (the convention is to hold the "
-            "best-calibrated histogram's) and leave the others free")
+            "best-calibrated pattern's) and leave the others free")
 
 
 def background_parameters(bkg) -> list[tuple[str, Parameter]]:
@@ -304,7 +313,7 @@ def incident_spectrum_parameters(spectrum) -> list[tuple[str, Parameter]]:
 #: ``instrument.source.difc``/``difa`` for the two 2θ position aberrations.
 #: Registering the constant-wavelength rows force-fixed would make a glob like
 #: ``instrument.profile.*`` *match* on a bank and free nothing — silent under
-#: ``MultiParameterTable.unreached_histograms``' "matched, not freed" rule, which
+#: ``MultiParameterTable.unreached_patterns``' "matched, not freed" rule, which
 #: is right for a row with nothing to refine (a capillary's
 #: ``sample_displacement``) and wrong for one whose role the bank fills under
 #: another name.  Absent, the glob matches nothing on the bank and the
@@ -317,6 +326,16 @@ BANK_ABSENT_PATHS: tuple[str, ...] = (
     "instrument.geometry.sample_transparency",
     *(f"instrument.profile.{name}" for name in ("u", "v", "w", "x", "y")),
 )
+
+
+# ``BANK_SIZE_UNITS`` (imported above, defined beside the fields in
+# ``schemas.structure``) is the unit a ``neutron_tof`` table registers each
+# sample **size** width in, and the unit :meth:`ParameterTable.apply_to_models`
+# writes back on the parameter: the schema's ``deg`` and ``deg^2`` are the
+# constant-wavelength reading, (180/π)·K·λ/L; a white beam has no λ, so on a
+# bank ``lor_size`` holds K/L in Å⁻¹ and ``gauss_size`` its square
+# (``model.forward_tof.sample_broadening_terms``).  The strain pair is
+# λ-free and keeps the schema's unit on both arms (#1548 review, item 12).
 
 
 def _bank_absent(instrument: Instrument, path: str) -> bool:
@@ -1043,6 +1062,98 @@ def size_cap(tt_min: float, tt_max: float) -> float:
     return SIZE_CAP_RANGE_FRACTION * span * cos_theta
 
 
+#: (π/360), the one factor between a stored strain **coefficient** and the
+#: Δd/d it means.  A deliberate second spelling of
+#: :func:`~rietx.model.profiles.caglioti.microstrain_width`'s constant,
+#: because this module stays free of a ``params`` → ``model`` import, and held
+#: to it by an equality pin rather
+#: than by this comment (``tests/test_strain_cap.py``).  The physics: the
+#: Stokes-Wilson broadening is Δ2θ = 2·(Δd/d)·tanθ in *radians*, so a
+#: coefficient c in degrees carries Δd/d = (π/180)·c/2.
+_STRAIN_COEFFICIENT_TO_DD = math.pi / 360.0
+
+
+def tof_strain_cap(tof_min: float, tof_max: float, difc: float,
+                   d_max: float) -> float:
+    """:func:`strain_cap` on a **bank**: the widest ``lor_strain`` its own
+    fitted range can express.
+
+    The flight-time twin of the rule one function up, and the same rule: a
+    line whose width exceeds the interval it was measured over carries no
+    information the fit could have got from the data.  What differs is the
+    arithmetic, because a bank's strain broadening is a flight time and not an
+    angle (:func:`~rietx.model.profiles.tof.tof_sample_gamma`):
+
+        ΔT_strain(d) = DIFC·ε·d,   ε = Δd/d as a FWHM
+
+    which is largest at the **longest** fitted d, exactly as the angular
+    ``tanθ`` term is largest at the highest θ.  Holding that contribution to
+    :data:`STRAIN_CAP_RANGE_FRACTION` of the fitted flight-time extent,
+
+        DIFC·ε·d_max ≤ f·(T_max − T_min)
+
+    and converting ε back to the stored degree coefficient
+    (:data:`_STRAIN_COEFFICIENT_TO_DD`) gives what this returns.  With
+    DIFA = DIFB = ZERO = 0 the bound reads exactly as the brief states it —
+    T = DIFC·d makes it ε ≤ f·(d_max − d_min)/d_max, **the fitted d range's own
+    fractional width** — and taking it off the flight-time window rather than
+    off that identity is what keeps it right on a bank whose DIFA is not zero.
+
+    Same three properties as the angular cap, and they are what make it
+    landable: dimensional and self-scaling (no magic constant enters);
+    generous by construction (a GEM bank at DIFC = 2822 µs/Å over
+    3500-22 000 µs, i.e. d = 1.24-7.79 Å, caps ε at 0.841 — **84 % Δd/d**,
+    against the ~10⁻³ a real specimen shows and the ~10⁻² a badly defective
+    one does); and **armed only on a
+    term that has already reached it** (:func:`strain_cap_hi`), so a fit inside
+    the range the data can express gets no bound at all and is bit-identical to
+    an uncapped build.
+
+    Returns ``inf`` when the range cannot state a bound — a degenerate window,
+    a non-positive DIFC or d_max — because "no claim" is the honest output.
+    """
+    span = tof_max - tof_min
+    if not (span > 0.0 and difc > 0.0 and d_max > 0.0):
+        return math.inf
+    dd = STRAIN_CAP_RANGE_FRACTION * span / (difc * d_max)
+    return dd / _STRAIN_COEFFICIENT_TO_DD
+
+
+def tof_size_cap(tof_min: float, tof_max: float, difc: float,
+                 d_max: float) -> float:
+    """:func:`size_cap` on a **bank**: the widest ``lor_size`` allowed, in Å⁻¹.
+
+    The flight-time twin of :func:`size_cap`, and the same single clause, the
+    fitted-range backstop, with its arithmetic changed by the one fact that
+    makes a twin necessary: on a ``neutron_tof`` table ``lor_size`` holds
+    **K/L in Å⁻¹**, not a width in degrees
+    (``model.forward_tof.sample_broadening_terms``).
+
+    **The backstop is the strain rule with d² for d**, because a size
+    broadening is ΔT = DIFC·(K/L)·d² and that is largest at the longest fitted
+    d (:func:`tof_strain_cap` for the flight-time-extent argument):
+
+        DIFC·(K/L)·d_max² ≤ f·(T_max − T_min)
+
+    with f = :data:`SIZE_CAP_RANGE_FRACTION`.
+
+    **There is no size floor**, on a bank as on a scan (:func:`size_cap`, the
+    WP-2002 B8 ruling): a small crystallite is a physical quantity, and a
+    limit on one is the caller's to state with a finite ``max``.
+
+    The Gaussian term takes the square of the same width, and the cap is armed
+    only where the coefficient has already reached it — both
+    :func:`size_cap_hi`, unchanged: it is a statement about the *stored* pair
+    and knows nothing about which arm computed the width.  Returns ``inf``
+    when the range cannot state a bound — a degenerate window, a non-positive
+    DIFC or d_max — because "no claim" is the honest output.
+    """
+    span = tof_max - tof_min
+    if not (span > 0.0 and difc > 0.0 and d_max > 0.0):
+        return math.inf
+    return SIZE_CAP_RANGE_FRACTION * span / (difc * d_max * d_max)
+
+
 def size_cap_hi(name: str, value: float, hi: float, cap: float) -> float:
     """The upper bound one size term takes this stage — ``hi`` unless capped.
 
@@ -1125,7 +1236,7 @@ def tie_window(lo: float, hi: float, coeff: float,
 
 
 def _magnetic_component_drawn(phase, instrument) -> bool:
-    """Whether a histogram on ``instrument`` draws ``phase``'s magnetic term.
+    """Whether a pattern on ``instrument`` draws ``phase``'s magnetic term.
 
     :func:`rietx.model.forward.magnetic_wanted` is the one authority on that
     dispatch and this only asks it.  A source it refuses by name is refused
@@ -1268,11 +1379,11 @@ class ParameterTable:
 
     def __init__(self, structure: Structure, instrument: Instrument, *,
                  joint: bool = False):
-        #: ``True`` when this table is one histogram of a joint fit, so the
+        #: ``True`` when this table is one pattern of a joint fit, so the
         #: wavelength count is somebody else's to make —
         #: :class:`~rietx.params.multi.MultiParameterTable`, the only object
         #: that can see the whole set (:func:`check_wavelength_freedom`).
-        #: ``False`` (the default) is a single-histogram fit, where a free
+        #: ``False`` (the default) is a single-pattern fit, where a free
         #: wavelength is refused here, in ``__init__``, like every other
         #: symmetry-of-the-problem refusal.
         self._joint = joint
@@ -1309,7 +1420,7 @@ class ParameterTable:
         self._reanchored: set[str] = set()
         #: path → a fixed positive factor between this table's *physical* value
         #: and the number the free column carries — see :meth:`apply_value_scale`.
-        #: Empty for every single-histogram table, which is why an unscaled
+        #: Empty for every single-pattern table, which is why an unscaled
         #: table's arithmetic is untouched: the rebuild writes the literal 1.0
         #: it always wrote, and ``x0``/``bounds`` skip the lookup's branch.
         self._value_scale: dict[str, float] = {}
@@ -1358,6 +1469,17 @@ class ParameterTable:
         #: same anchored-rotation kind about one named axis each, composed
         #: into the torsion's ``angle`` and zeroed at every :meth:`commit`
         self._anchored_torsions: dict[str, tuple[str, ...]] = {}
+        #: body base path → its Z-matrix internals' paths (WP-1814): absolute
+        #: entries, in the block's column order; empty for a constant template
+        self._zmatrix_paths: dict[str, tuple[str, ...]] = {}
+        #: body base path → (the schema body, its member atoms on a special
+        #: position): what the stage-start refusals of a free internal read
+        #: (:meth:`refuse_free_internals`)
+        self._zmatrix_bodies: dict[str, tuple[object, frozenset[str]]] = {}
+        # per Z body on a special position, the dummy lines standing in for a
+        # site image that a member is placed from
+        # (``crystallography.bodies.zmatrix_image_standins``)
+        self._zmatrix_standins: dict[str, list] = {}
         #: a body origin's displacement DOFs (they are in ``_anchored_dofs``
         #: too, being an atom-like site): with the rotations, the increments
         #: that restart at every build while the record moves, which is what
@@ -1390,11 +1512,13 @@ class ParameterTable:
         #: take-back leaves the row as the caller left it, never silently fixed.
         self._origin_wanted: dict[str, bool] = {}
         #: phase base path → (its amplitude paths, which of them are invariant
-        #: under the whole parent group), for every phase with
+        #: under the whole parent group, which sit at k = Γ, its
+        #: ``Phase.parent_cell`` strain paths), for every phase with
         #: ``Phase.distortion_modes`` (WP-1419).  Built by
         #: :meth:`_collect_distortion_modes`; read by
         #: :meth:`_refuse_unseeded_distortion`.  Empty for every other table.
-        self._distortion: dict[str, tuple[tuple[str, ...], tuple[bool, ...]]] = {}
+        self._distortion: dict[str, tuple[tuple[str, ...], tuple[bool, ...],
+                                          tuple[bool, ...], tuple[str, ...]]] = {}
         # every fixed site at once, before the walk, which would stop at the
         # first (WP-1913, #728 item 4)
         _refuse_fixed_but_free([base for base, _ in fixed_sites_asking_to_vary(structure)])
@@ -1417,19 +1541,40 @@ class ParameterTable:
 
     # -- collection ----------------------------------------------------
     def _add(self, path: str, p: Parameter, *, force_fixed: bool = False,
-             tie: AffineTie | None = None) -> None:
-        # every entry is refined in its own units (WP-1938)
+             tie: AffineTie | None = None, unit: str | None = None) -> None:
+        # every entry is refined in its own units (WP-1938); ``unit`` is the
+        # one this table's pattern gives it where that is not the schema's
+        # (a bank's size pair, #1548 review item 12)
         self.entries.append(Entry(
             path=path, value=p.value, vary=p.vary and not force_fixed and tie is None,
             lo=p.min, hi=p.max, tie=tie,
             locked=force_fixed,
         ))
-        self._units[path] = p.unit
+        self._units[path] = p.unit if unit is None else unit
 
     def _collect(self, structure: Structure, instrument: Instrument) -> None:
+        # **What a time-of-flight bank cannot use, it does not register, or
+        # force-fixes** (#442, WP-1073).  The TOF forward branch
+        # (``model.forward_tof``) shares the reflection list, |F|², the cell and
+        # the background with the constant-wavelength one and shares no
+        # *instrument* width and no *position offset* with it: the resolution
+        # is ``ProfileTOF``'s polynomials in d, and the flight time comes from
+        # DIFC/DIFA/TZERO/DIFB.  The Caglioti terms, the degree ``zero_shift``
+        # and the two 2θ specimen aberrations have a bank-side counterpart and
+        # are absent from a bank's table (``BANK_ABSENT_PATHS``); the phase-side
+        # terms below that branch cannot use are force-fixed rather than
+        # merely unfree — a free entry there is a dead column, one the solver
+        # moves and the model ignores, and ``set_vary`` would hand it out to any
+        # glob without objecting.
+        tof = instrument.source.kind == "neutron_tof"
         for ip, phase in enumerate(structure.phases):
             sg = resolve_group(phase.space_group, phase.symmetry_operations)
             base = f"phases.{ip}"
+            # the two records of one parent agree, or neither can be read
+            # (``model_copy`` skips the ``Phase`` validator that asks this too)
+            reason = _parent_records_disagree(phase.distortion_modes, phase.parent_cell)
+            if reason is not None:
+                raise ValueError(f"{base}: {reason}")
             if phase.parent_cell is not None:
                 self._collect_parent_cell(base, sg, phase)
             else:
@@ -1439,25 +1584,63 @@ class ParameterTable:
                 # than leaving c free (WP-1036, symmetry.CellConstraints).
                 self._collect_cell(f"{base}.cell", sg, phase.cell)
             self._add(f"{base}.scale", phase.scale)
+            # **A declared extinction is refinable on both arms.**  It was
+            # force-fixed on the time-of-flight arm until T-3, because
+            # ``compile_tof_model`` refused a declared one; Sabine's variable x carries λ only as
+            # (λ/V)², so the constant-wavelength function takes an array of
+            # per-reflection wavelengths unchanged and there is nothing left to
+            # refuse.  March-Dollase below is the case that still is: it
+            # averages over a reflection's symmetry orbit at the *measured*
+            # angle, and on a bank every reflection shares one angle, so the
+            # correction has a different form here rather than a different
+            # value.  A parameter the forward branch refuses is force-fixed
+            # rather than merely unfree (WP-1073) — and with a second
+            # consequence that made it visible: ``Refinement.suggest`` probes
+            # every held-but-*refinable* row by seeding it off its softplus
+            # floor, so a merely unfree one is seeded to a non-zero value and
+            # the probe's own recompile is refused mid-``summary()``.
             if phase.extinction is not None:
                 self._add(f"{base}.extinction", phase.extinction)
             if phase.preferred_orientation is not None:
                 self._add(f"{base}.preferred_orientation.r",
-                          phase.preferred_orientation.r)
-            self._collect_texture(base, sg, phase)
+                          phase.preferred_orientation.r, force_fixed=tof)
+            self._collect_texture(base, sg, phase, tof=tof)
             # peak equations (WP-2107): each coefficient is an ordinary entry,
             # so bounds, holds, ties and esds need no new path
             for j, eq in enumerate(phase.peak_equations):
                 for name, p in eq.coefficients.items():
                     self._add(f"{base}.peak_equations.{j}.{name}", p)
-            self._add(f"{base}.lor_size", phase.lor_size)
+            # **The four sample widths are refinable on both arms** (T-3c).
+            # They were force-fixed on the flight-time arm until then, and the
+            # reason given was that the branch could not use them; it can.  A
+            # crystallite size and a microstrain broaden every peak of a phase
+            # on a bank exactly as they do on a scan — ΔT = DIFC·(K/L)·d² and
+            # ΔT = DIFC·ε·d (``model.profiles.tof.tof_sample_gamma``) — and
+            # they are properties of the *specimen*, so they are the columns a
+            # joint constant-wavelength + time-of-flight fit shares.  What
+            # differs between the arms is only the **unit** the size pair is
+            # stored in, and only the size pair: a strain coefficient is
+            # λ-free and means the same number of degrees everywhere, while a
+            # size coefficient is (180/π)·K·λ/L and is a length only through a
+            # wavelength, which a white beam does not have.  So on a
+            # ``neutron_tof`` table ``lor_size`` holds K/L in Å⁻¹ and
+            # ``gauss_size`` its square in Å⁻²
+            # (``model.forward_tof.sample_broadening_terms``).  A mixed fit
+            # sharing the column would convert between the two units the way
+            # WP-1131's map does between two wavelengths; that fit is not
+            # written yet (``JointRefinement`` refuses a bank).
+            # registered in the unit the bank holds, never the schema's deg
+            # (#1548 review, item 12): K/L in Å⁻¹ and its square in Å⁻²
+            self._add(f"{base}.lor_size", phase.lor_size,
+                      unit=(BANK_SIZE_UNITS if tof else SCAN_SIZE_UNITS)["lor_size"])
             # a Stephens block owns the tanθ Lorentzian channel outright: its
             # isotropic direction is the same column, so lor_strain is locked
             # and the width law reads zero for it (the Atom.aniso ⇒ biso
             # bargain, one level up; CompiledModel.lor_strain_term, WP-1467)
             self._add(f"{base}.lor_strain", phase.lor_strain,
                       force_fixed=phase.microstrain is not None)
-            self._add(f"{base}.gauss_size", phase.gauss_size)
+            self._add(f"{base}.gauss_size", phase.gauss_size,
+                      unit=(BANK_SIZE_UNITS if tof else SCAN_SIZE_UNITS)["gauss_size"])
             self._add(f"{base}.gauss_strain", phase.gauss_strain)
             # **The magnetic pair exists only on a phase that has a magnetic
             # component to broaden** (WP-1343).  Registering them on every
@@ -1468,22 +1651,23 @@ class ParameterTable:
             # schema refuses a non-zero *value* there for the same reason,
             # which is the half a table cannot state.
             if phase.magnetic_symmetry is not None:
-                # **Force-fixed where this histogram carries no magnetic
+                # **Force-fixed where this pattern carries no magnetic
                 # component**, the WP-1073 rule: on an X-ray source (or a
                 # phase declaring no moment) the forward model never draws
                 # the second family, so a free width would be a dead column —
                 # and ``run_least_squares`` refuses one by name, which a plan
                 # freeing ``phases.*.magnetic_lor_*`` would hit with advice
                 # it cannot take.  Not in a joint table: there a neutron
-                # histogram shares the entry and does see it.
+                # pattern shares the entry and does see it.
                 off = (not self._joint
                        and not _magnetic_component_drawn(phase, instrument))
                 self._add(f"{base}.magnetic_lor_size", phase.magnetic_lor_size,
                           force_fixed=off)
                 self._add(f"{base}.magnetic_lor_strain",
                           phase.magnetic_lor_strain, force_fixed=off)
-            self._collect_microstrain(base, sg, phase)
-            owner = {label: (body.name, f"{base}.rigid_bodies.{b}")
+            self._collect_microstrain(base, sg, phase, tof=tof)
+            owner = {label: (body.name, f"{base}.rigid_bodies.{b}",
+                             f", {base}.rigid_bodies.{b}.zmatrix.*" if body.zmatrix else "")
                      for b, body in enumerate(phase.rigid_bodies)
                      for label in body.atoms}
             moved = self._collect_distortion_modes(base, phase)
@@ -1664,7 +1848,7 @@ class ParameterTable:
                 self._strain_domain[path] = ((1.0 - PARENT_STRAIN_PD_MARGIN) * lam_min
                                              / (2.0 * len(basis) * norm))
 
-    def _collect_texture(self, base: str, sg, phase) -> None:
+    def _collect_texture(self, base: str, sg, phase, *, tof: bool = False) -> None:
         """One ``phases.i.texture.<name>`` entry per term the Laue class allows.
 
         The coefficients are the parameters, with no DOF indirection, because
@@ -1672,7 +1856,9 @@ class ParameterTable:
         (``crystallography.spherical_harmonics``).  A term the block leaves out
         enters at C = 0, held.  Two refusals need the Laue class, so they are
         made here and not in the schema (WP-1035's rule): an order with no
-        allowed term, and a name the class does not allow.
+        allowed term, and a name the class does not allow.  Force-fixed on a
+        bank, which ``compile_tof_model`` refuses a texture on (the WP-1073
+        rule the March-Dollase row above follows).
         """
         block = phase.texture
         if block is None:
@@ -1691,9 +1877,10 @@ class ParameterTable:
                 f"it allows {', '.join(names)}")
         for name in names:
             p = block.coefficients.get(name) or Parameter(value=0.0)
-            self._add(f"{base}.texture.{name}", p)
+            self._add(f"{base}.texture.{name}", p, force_fixed=tof)
 
-    def _collect_microstrain(self, base: str, sg, phase) -> None:
+    def _collect_microstrain(self, base: str, sg, phase, *,
+                             tof: bool = False) -> None:
         """Stephens S_HKL enter θ through Laue-symmetry-allowed patterns.
 
         The rank-4 twin of :meth:`_collect_atom_adps`: the phase contributes
@@ -1754,8 +1941,14 @@ class ParameterTable:
                     path=f"{base}.microstrain.{name}", value=0.0, vary=False,
                     lo=p.min, hi=p.max, locked=True))
         for k, path in enumerate(dof_paths):
-            self.entries.append(Entry(path=path, value=float(coef[k]), vary=want_vary,
-                                      lo=-np.inf, hi=np.inf))
+            # ``locked`` on a time-of-flight bank: ``strain_width_deg`` returns
+            # a width in deg 2θ, which is not a microsecond, so
+            # ``compile_tof_model`` refuses a declared block outright — the DOF
+            # rows exist for the paths' sake and cannot be freed (WP-1073).
+            self.entries.append(Entry(path=path, value=float(coef[k]),
+                                      vary=want_vary and not tof,
+                                      lo=-np.inf, hi=np.inf,
+                                      locked=tof))
         # S scales as microstrain², so one unit-ppm projection serves any seed
         unit, *_ = lapack.lstsq(
             basis.T.astype(np.float64),
@@ -1817,8 +2010,12 @@ class ParameterTable:
             path = f"{base}.distortion_modes.modes.{m}.amplitude"
             self._add(path, mode.amplitude)
             paths.append(path)
-        self._distortion[base] = (tuple(paths),
-                                  tuple(mode.parent_invariant for mode in modes.modes))
+        strains = () if phase.parent_cell is None else tuple(
+            f"{base}.parent_cell.strain.{j}" for j in range(len(phase.parent_cell.strain)))
+        self._distortion[base] = (
+            tuple(paths), tuple(mode.parent_invariant for mode in modes.modes),
+            tuple(all(Fraction(c).denominator == 1 for c in mode.k) for mode in modes.modes),
+            strains)
         return _mode_moved_atoms(phase)
 
     def _collect_mode_atom_coords(self, base: str, sg, phase, j: int) -> None:
@@ -1899,6 +2096,10 @@ class ParameterTable:
     def _refuse_unseeded_distortion(self) -> None:
         """Refuse a free distortion block sitting exactly at the parent (WP-1419).
 
+        The block is the amplitudes outside the identity irrep and, on a phase
+        whose cell is stated through its parent, the Γ strains
+        (``Phase.parent_cell``).
+
         χ²(D(g)·A) = χ²(A) for every lost parent operation g, D(g) its action on
         the amplitude vector (it maps the child to a domain-related structure
         with the same powder pattern), so at A = 0 the gradient lies in the fixed subspace of the
@@ -1912,24 +2113,68 @@ class ParameterTable:
         identity-irrep (``parent_invariant``) is accepted: its column at the
         parent is not forced to zero.  Asked of what moves (C's rows), so a
         variable driving an amplitude counts as freeing it.
+
+        **The strains share the rule** (WP-1419 C3b), and a held strain
+        narrows it.  With every non-identity amplitude at zero the atoms keep
+        every parent lattice translation, which acts on an amplitude at
+        k ≠ Γ by a phase ≠ 1 and on a metric not at all: such an amplitude's
+        column is exactly zero whatever the strains.  An amplitude at Γ and a
+        strain are exactly zero only when every strain is zero too: the
+        pattern is then invariant under every parent rotation's action
+        Δ ↦ Rᵀ·Δ·R on the metric, and a Γ strain lies in the kernel of the
+        parent's average (``crystallography.metric``).  So with the amplitudes
+        at zero a stage is refused when what it frees is all k ≠ Γ, or when
+        every strain is zero as well; a held non-zero strain can couple to a
+        Γ mode of its own irrep, so those are let through.  The pattern need
+        not be *even* in a strain (a tetragonal strain of a cubic parent is in
+        no parent operation's orbit of its negative, and y(+s) ≠ y(−s) at
+        third order); zero is still stationary.  An amplitude off zero lifts
+        the rule: the strain's column is then not forced to zero.  A k counted
+        as Γ here is any integer one, which errs toward letting a stage run.
+
+        **The refusal is a statement about the start, not about the
+        gradient** (#1533).  The arguments above act with a lost parent
+        operation on the block alone, so they hold only while everything
+        else in the pattern keeps that operation.  Moments, preferred
+        orientation, and unequal ADPs or occupancies on a split orbit break
+        it, and some of the block's columns then have a term at zero.  That
+        term has not been shown to choose the sign reliably: on LaMnO₃'s Pm
+        child at k = (½, ½, 0) with Mn moments on, the strain's odd term is
+        2e-5 of the top at s = 1e-3, and a fit freed from zero took the strain
+        to +0.00200 in 6 of 6 fits whatever the truth's sign; the strongest
+        live Mn mode, freed from zero with the truth at ±0.03 Å, took the
+        truth's sign in 5 of 6.  Neither is measured for preferred
+        orientation, ADP or occupancy breakers.  So the block at
+        the parent is not freed whatever else the phase carries, and the
+        caller states the sign by seeding (Theory: *Distortion-mode
+        amplitudes*, for the measured sizes).
         """
         reach = np.asarray(abs(self._reach).sum(axis=1)).ravel()
-        for base, (paths, invariant) in self._distortion.items():
-            broken = [p for p, inv in zip(paths, invariant, strict=True) if not inv]
-            if not broken:
+        for base, (paths, invariant, at_gamma, strains) in self._distortion.items():
+            broken = [i for i, inv in enumerate(invariant) if not inv]
+            block = [self._paths[paths[i]] for i in broken] + [self._paths[p] for p in strains]
+            freed = [i for i in block if reach[i] > 0.0]
+            if not freed or any(self.entries[self._paths[paths[i]]].value != 0.0
+                                for i in broken):
                 continue
-            idx = [self._paths[p] for p in broken]
-            if not any(reach[i] > 0.0 for i in idx):
+            strained = any(self.entries[self._paths[p]].value != 0.0 for p in strains)
+            couple = {self._paths[paths[i]] for i in broken if at_gamma[i]} | {
+                self._paths[p] for p in strains}
+            if strained and any(i in couple for i in freed):
                 continue
-            if all(self.entries[i].value == 0.0 for i in idx):
-                raise ValueError(
-                    f"{base}.distortion_modes: every amplitude outside the identity "
-                    "irrep is exactly zero, where the pattern is invariant under every "
-                    "lost parent operation's action on the block, so its gradient there "
-                    "is exactly zero and the stage "
-                    "cannot move off the parent.  State the child with "
-                    "displacive_statement, which seeds it, or set_values a small "
-                    "non-zero amplitude before freeing the block")
+            what = ("every amplitude outside the identity irrep" if not strains else
+                    "every amplitude outside the identity irrep and every strain"
+                    if not strained else
+                    "every amplitude outside the identity irrep (the freed ones at k ≠ Γ)")
+            raise ValueError(
+                f"{base}.distortion_modes: {what} is exactly zero: the block "
+                "starts at the parent, where it is not freed.  Its gradient there is "
+                "exactly zero, or set only by what else in the pattern breaks the "
+                "parent's symmetry (moments, preferred orientation, unequal ADPs or "
+                "occupancies on a split orbit), which has not been shown to choose the sign reliably, so "
+                "the sign is the caller's to state.  State the child with "
+                "displacive_statement, which seeds it, or set_values a small "
+                "non-zero amplitude (or strain) before freeing the block")
 
     def _declare_origin(self, ip: int, sg, phase) -> None:
         """Record where phase ``ip``'s origin floats and what could hold it (WP-1912).
@@ -2000,7 +2245,7 @@ class ParameterTable:
             mode=phase.floating_origin, sites=site_info)
 
     def _collect_body_atom_coords(self, base: str, atom, body: str,
-                                  bbase: str) -> None:
+                                  bbase: str, zmatrix: str = "") -> None:
         """A body atom's x, y, z: locked rows its body's block writes (WP-1805).
 
         No displacement DOF, no affine row: the coordinates are outputs of a
@@ -2014,7 +2259,7 @@ class ParameterTable:
                 f"{base} ({atom.label!r}) is placed by rigid body {body!r}; its "
                 "coordinates are the body's — refine the body's origin, "
                 f"rotation and torsions ({bbase}.origin.dof.*, {bbase}.rotation.*, "
-                f"{bbase}.torsions.*.twist) and set vary=False here")
+                f"{bbase}.torsions.*.twist{zmatrix}) and set vary=False here")
         for c in ("x", "y", "z"):
             self._add(f"{base}.{c}", getattr(atom, c), force_fixed=True)
 
@@ -2047,7 +2292,7 @@ class ParameterTable:
         xyz = np.array(body.origin.values(), dtype=np.float64)
         origin = site_orbit(sg, xyz)
         index = {a.label: j for j, a in enumerate(phase.atoms)}
-        self._refuse_body_off_its_sites(sg, phase, body, index, origin)
+        on_site = self._refuse_body_off_its_sites(sg, phase, body, index, origin)
         self._refuse_body_image_overlap(sg, phase, body, index)
         # W, the axial directions the origin's site fixes, carried into the
         # Cartesian frame at the stored cell: cell-independent in every
@@ -2060,6 +2305,14 @@ class ParameterTable:
             site_axes = w / np.linalg.norm(w, axis=0) if len(axial) else w
             reach = site_reach(m)
         member = {label: i for i, label in enumerate(body.atoms)}
+        zmap = None
+        if body.zmatrix:
+            from .bodies import ZMatrixMap
+            zmap = ZMatrixMap(
+                [z.refs() for z in body.zmatrix],
+                [i for i, z in enumerate(body.zmatrix) if z.atom is not None],
+                body.zmatrix_origin, [z.atom or "dummy" for z in body.zmatrix],
+                [tuple(p.value for _, p in z.internals()) for z in body.zmatrix])
         try:
             block = RigidBodyBlock(
                 phase_base=base, body_base=bbase,
@@ -2070,7 +2323,7 @@ class ParameterTable:
                            [member[m] for m in t.moves]) for t in body.torsions],
                 angles=[t.angle for t in body.torsions],
                 names=[t.name for t in body.torsions], site_axes=site_axes,
-                site_reach=reach, labels=list(body.atoms))
+                site_reach=reach, labels=list(body.atoms), zmatrix=zmap)
         except ValueError as exc:
             code, sep, rest = str(exc).partition(": ")
             if sep and code.startswith("RIGID_BODY_"):
@@ -2095,9 +2348,35 @@ class ParameterTable:
             self.entries.append(Entry(path=path, value=0.0, vary=torsion.vary,
                                       lo=-np.inf, hi=np.inf))
         self._anchored_torsions[bbase] = twists
+        # the Z-matrix internals (WP-1814): absolute entries, each in its own
+        # units (Å, degrees), boxed to the coordinate's domain as
+        # ``fragments.zmatrix_points`` defines it, so no step lands on a value
+        # it or the schema refuses: r above 0, the angle inside (0, 180); the
+        # dihedral keeps the box its parameter declares (unboxed, it wraps at
+        # commit)
+        zpaths = block.zmatrix_paths(bbase)
+        for path, (i, name) in zip(zpaths, () if zmap is None else zmap.columns,
+                                   strict=True):
+            p = getattr(body.zmatrix[i], name)
+            lo, hi = p.min, p.max
+            # the box stops short of the values zmatrix_points refuses
+            # mid-solve: r ≤ 0 and, for a bend, an angle at the edge, where a
+            # later line over this one's triple is collinear.  An anchor
+            # already on the floor or the edge keeps its own value in the box.
+            if name == "r":
+                lo = max(lo, min(ZMATRIX_R_FLOOR, p.value))
+            elif name == "angle":
+                lo = max(lo, min(ZMATRIX_ANGLE_EDGE, p.value))
+                hi = min(hi, max(180.0 - ZMATRIX_ANGLE_EDGE, p.value))
+            self._add(path, p.model_copy(update={"min": lo, "max": hi}))
+        self._zmatrix_paths[bbase] = zpaths
+        if zpaths:
+            self._zmatrix_bodies[bbase] = (body, on_site)
+            from ..crystallography.bodies import zmatrix_image_standins
+            self._zmatrix_standins[bbase] = zmatrix_image_standins(phase, body)
         self._bodies.append((bbase, body.name, block))
 
-    def _refuse_body_off_its_sites(self, sg, phase, body, index, origin) -> None:
+    def _refuse_body_off_its_sites(self, sg, phase, body, index, origin) -> frozenset[str]:
         """``RIGID_BODY_NOT_INVARIANT``: the invariance rule (WP-1807, D4a, D7, D8).
 
         Every member atom's site symmetry G_i must lie inside its origin's
@@ -2180,6 +2459,9 @@ class ParameterTable:
                 "rhombohedral axes, where the site's symmetry directions turn "
                 "with the refined α and the body would leave its site inside a "
                 "stage — state the phase in hexagonal axes (:H)")
+        # the members on a special position, which a free Z-matrix internal
+        # may not move either (``refuse_free_internals``, WP-1814)
+        return frozenset(lab for lab, o in sites.items() if len(o.stabilizer_ops) > 1)
 
     def _refuse_body_image_overlap(self, sg, phase, body, index) -> None:
         """``RIGID_BODY_IMAGE_OVERLAP``: a body that straddles a symmetry element.
@@ -2294,6 +2576,71 @@ class ParameterTable:
                     "orientation), or rewrite the atoms from it with "
                     "rietx.crystallography.bodies.place_body_atoms")
 
+    def parent_cell_rows(self) -> dict[str, tuple[str, ...]]:
+        """Every child cell row a ``Phase.parent_cell`` block derives → what carries it.
+
+        The carriers are the globs a stage frees it through, and a row lists
+        only those that move it at the table's values
+        (:meth:`~rietx.params.parent_cell.ParentCellBlock.carriers`):
+        ``phases.i.parent_cell.cell.*``, which ``phases.*.cell.*`` reaches,
+        and ``phases.i.parent_cell.strain.*`` where the child's group allows a
+        strain, freed only by naming it (WP-1419; Michael's ruling of
+        2026-11-24; WP-1419 C3b, round 4 of #1533).  A parent edge tied
+        outside its block (``Refinement.tie("phases.1.parent_cell.cell.a",
+        "phases.0.cell.a")``) is no column of the edge glob, which leaves it
+        tied: the rows it moves name the tie's source instead, the path that
+        frees them (Michael's ruling of 2026-12-02; WP-1419 C3b, round 6 of
+        #1533).  A row nothing moves, such as an angle the child's group
+        fixes at 90 deg, maps to ``()``: it is held by symmetry, and
+        ``ParameterRow.held_because`` says that.  Read off the blocks
+        :meth:`_collect_parent_cell` built.
+        """
+        from .parent_cell import ParentCellBlock
+        by_path = {e.path: e for e in self.entries}
+        out: dict[str, tuple[str, ...]] = {}
+        for block in self._cell_blocks:
+            if not isinstance(block, ParentCellBlock):
+                continue
+            edges = block.inputs[0].rsplit(".", 1)[0]
+            strains = f"{edges.rsplit('.', 1)[0]}.strain.*"
+            index = {path: i for i, path in enumerate(block.inputs[:6])}
+            ties: dict[int, int] = {}
+            outside: dict[int, tuple[str, ...]] = {}
+            for path in block.inputs[:6]:
+                tie = by_path[path].tie
+                if tie is None:
+                    continue
+                # a tie moves the child through its source's column when that
+                # source is one of the block's own six edges.  A source
+                # elsewhere (another phase's cell, a strain, a sum of terms)
+                # is no column of this block's globs, but it frees the child
+                # through the tied edge, so a row it moves names it (Michael's ruling of 2026-12-02)
+                sources = tuple(t[0] for t in tie.terms)
+                if len(sources) == 1 and sources[0] in index:
+                    ties[index[path]] = index[sources[0]]
+                else:
+                    outside[index[path]] = sources
+            held = [index[path] for path in block.inputs[:6]
+                    if by_path[path].locked and by_path[path].tie is None]
+            held += outside
+            x = np.array([by_path[path].value for path in block.inputs], dtype=np.float64)
+            for i, src in ties.items():  # a tied entry holds its source's value after the rebuild
+                x[i] = x[src]
+            carried = block.carriers(x, ties, held)
+            # an outside-tied edge, with the in-block edges that follow it, moves
+            # the rows its column reaches; the tie's source frees it
+            named: list[list[str]] = [[] for _ in block.outputs]
+            for j, sources in outside.items():
+                alone = [k for k in range(6) if k != j]
+                reached = block.carriers(x, ties, alone)[:, 0]
+                for r, hit in enumerate(reached):
+                    named[r] += [q for q in sources if hit and q not in named[r]]
+            for i, row in enumerate(carried):
+                found = tuple(g for g, moves in zip((f"{edges}.*", strains), row,
+                                                    strict=True) if moves)
+                out[block.outputs[i]] = found + tuple(named[i])
+        return out
+
     def body_rows(self) -> dict[str, str]:
         """Every derived row a rigid body writes → that body's name (WP-1805)."""
         return {q: name for _, name, block in self._bodies for q in block.outputs}
@@ -2318,11 +2665,15 @@ class ParameterTable:
         body's name is unique only in its phase, read off the same data."""
         return {p: bbase for p, bbase, _ in self._body_dof_owners()}
 
+    def body_has_zmatrix(self, bbase: str) -> bool:
+        """Whether the body at ``bbase`` refines a Z-matrix's internals (WP-1814)."""
+        return bool(self._zmatrix_paths.get(bbase))
+
     def _body_dof_owners(self) -> Iterator[tuple[str, str, str]]:
         """(DOF path, body base path, body name) for every body's own DOF."""
         for bbase, name, block in self._bodies:
             for p in (*block.rotation_paths(bbase), *self._anchored_torsions[bbase],
-                      *self._body_origin_dofs[bbase]):
+                      *self._body_origin_dofs[bbase], *self._zmatrix_paths[bbase]):
                 yield p, bbase, name
 
     def body_bond_errors(self) -> dict[str, float]:
@@ -2553,6 +2904,77 @@ class ParameterTable:
                 phase.cell.lengths_angles())
         return self._reseed_moments(frames)
 
+    def reframe_moments_at_values(self) -> list[str]:
+        """:meth:`reframe_moments` at the cell this table's own values hold.
+
+        A stage's answer.  The frame is frozen at the cell the stage started
+        from, and a stage that moved a cell angle leaves it orthonormal in a
+        metric the forward model no longer uses: the structure factor reads
+        the components through the cell it is handed, which is the live one.
+        A turn on the frame's coefficient sphere is then not a rigid rotation
+        of the moment, so a rotation the powder cannot see reads as one it
+        can, and the modulus DOF is no longer |m|.  Here each frame is rebuilt
+        at the cell the decoded values give the phase, and the DOFs re-seeded
+        to the same components, as at a stage start.
+
+        Gram-Schmidt of the held frame's rows rather than of the allowed
+        basis: the rows span the basis's nested subspaces in the same order
+        and sense, so the result is the frame :meth:`reframe_moments` builds
+        at the same cell, to rounding, and no structure is needed.  Returns
+        the atom base paths whose frame was rebuilt, ``[]`` wherever no angle
+        moved.
+        """
+        if not self._moment_frames:
+            return []
+        values = self.decode(self.x0())
+        frames: dict[str, np.ndarray] = {}
+        for base, held in self._moment_frames.items():
+            phase = base.split(".")[1]
+            keys = [f"phases.{phase}.cell.{k}"
+                    for k in ("a", "b", "c", "alpha", "beta", "gamma")]
+            if all(k in values for k in keys):
+                frames[base] = moment_frame(held, [values[k] for k in keys])
+        return self._reseed_moments(frames)
+
+    def restore_stage_start(self, values: Mapping[str, float], paths: Iterable[str],
+                            frames: Mapping[str, np.ndarray]) -> list[str]:
+        """Put ``paths`` back at ``values``, a stage's start, read in ``frames``.
+
+        ``values`` and ``frames`` are what the stage started from
+        (``decode(x0())`` and :meth:`moment_frames`, kept together).  A moment
+        DOF is a number in its frame, so once :meth:`reframe_moments_at_values`
+        has rebuilt a frame at the answer, a start value written into it
+        states another moment.  So each site with a DOF in ``paths`` is first
+        restated in its start frame (the moment it holds now, in the frame its
+        start values were taken in), the values are written, and then every
+        frame is rebuilt at the cell the values now hold: a site whose DOFs
+        and cell all went back keeps its start frame, one whose cell alone
+        went back gets a frame at the restored cell, the same moment.
+
+        Where every frame is still the start's, nothing but the write runs, so
+        a stage that rebuilt no frame restores exactly as before.  The body
+        anchors and the ties are put back with the values, as every restore
+        at a stage's answer does.  Returns the atom base paths whose frame
+        changed, for the caller to push to the model.
+        """
+        paths = list(paths)
+        changed = {b: f for b, f in frames.items()
+                   if b in self._moment_frames
+                   and not np.array_equal(f, self._moment_frames[b])}
+        touched = [b for b in changed
+                   if any(p.startswith(f"{b}.moment.") for p in paths)]
+        restated = self._reseed_moments({b: changed[b] for b in touched})
+        by_path = {e.path: e for e in self.entries}
+        for path in paths:
+            by_path[path].value = values[path]
+        self.restore_body_anchors(paths)
+        self.refresh_ties()
+        if not changed:
+            return []
+        moved = self.reframe_moments_at_values()
+        self._refresh_moment_components()
+        return list(dict.fromkeys([*restated, *moved]))
+
     def pull_moment_frames(self, model) -> list[str]:
         """Seat this table's moment DOFs in ``model``'s frames (#598).
 
@@ -2715,7 +3137,7 @@ class ParameterTable:
                     if not tof else
                     f"instrument.geometry.{name} cannot vary on a neutron_tof "
                     f"bank: eq (4) is Δ2θ = (−a·sin2θ + b·cos2θ)/R, a shift in "
-                    f"degrees 2θ, and this histogram's abscissa is a flight "
+                    f"degrees 2θ, and this pattern's abscissa is a flight "
                     f"time in microseconds. A bank's position calibration is "
                     f"instrument.source.difc/difa/tzero/difb")
             # force-fixed rather than merely unfree when R is missing, because
@@ -2781,7 +3203,7 @@ class ParameterTable:
         # The wavelength, and the mirror image of the weight rule above it.  A
         # line weight's scale lives inside this source, so **line 0** is the one
         # that must be held; a wavelength's scale lives in the *cell*, which may
-        # be shared across histograms this table cannot see, so line 0 is the
+        # be shared across patterns this table cannot see, so line 0 is the
         # one that may be *free* — and only when somebody else is counting.
         #
         # Two locks and one refusal, in the shape ``CAPILLARY_OFFSETS`` uses
@@ -2791,20 +3213,20 @@ class ParameterTable:
         # this reason, ~20 ppm), so a free secondary line is a second flat
         # direction beside the first — the WP-1073 rule that a parameter which
         # cannot legitimately move is force-fixed rather than merely unfree.  In
-        # a single-histogram table *every* line is force-fixed, because there λ
+        # a single-pattern table *every* line is force-fixed, because there λ
         # is exactly degenerate with the cell whatever the data; that is what
         # lets ``ParameterRow.held_because`` tell the truth about it without a
         # fourth held-reason, and what stops a glob freeing it by accident.  And
         # a *declared* ``vary=True`` there is refused by name rather than
         # quietly swallowed, because it is a claim the caller made.
         wl_params = list(source.wavelength_parameters)
-        # No single-histogram check here: ``_rebuild`` runs at the end of
+        # No single-pattern check here: ``_rebuild`` runs at the end of
         # ``__init__`` and at every stage boundary, and it is the only place
         # that sees both free sets at once.  Checking here as well would be a
         # second authority for one fact, and the weaker of the two — it cannot
         # see a cell freed by a later stage.
         for il, wl in enumerate(wl_params):
-            # Line 0 is NOT force-fixed even in a single-histogram table.  A
+            # Line 0 is NOT force-fixed even in a single-pattern table.  A
             # free λ there is admissible whenever the *cell* is held — which is
             # what a certified standard is for — so "can never legitimately
             # move", which is what force_fixed asserts, would be false.  The
@@ -3143,7 +3565,7 @@ class ParameterTable:
         an answer would otherwise be produced from a flat direction, which is
         the solve.
 
-        Single-histogram only.  The joint case is ``MultiParameterTable``'s,
+        Single-pattern only.  The joint case is ``MultiParameterTable``'s,
         where the rule is "exactly one held, at most N − 1 free" and the shared
         cell is the mechanism; that check runs there and this one must not
         second-guess it.
@@ -3166,9 +3588,9 @@ class ParameterTable:
                 "unchanged — an exactly flat direction no amount of data "
                 "removes.  Hold the cell (what a certified standard is for, "
                 "and how a wavelength is calibrated) or hold λ.  Across "
-                "several histograms of one specimen sharing a cell the "
+                "several patterns of one specimen sharing a cell the "
                 "degeneracy breaks and N − 1 wavelengths are measurable: "
-                "rietx.refine_multi")
+                "rietx.refine_joint")
 
     def constraint_block(self) -> tuple[sparse.csr_matrix, np.ndarray]:
         """The current (C, d) with rows in entry order, columns in θ order."""
@@ -3760,6 +4182,13 @@ class ParameterTable:
                             for p in paths)))
 
     @property
+    def dihedral_paths(self) -> frozenset[str]:
+        """Every Z-matrix dihedral (degrees, WP-1814): compared across fits
+        modulo 360°, the sibling of :attr:`angle_dof_paths`' 2π."""
+        return frozenset(q for paths in self._zmatrix_paths.values() for q in paths
+                         if q.endswith(".dihedral"))
+
+    @property
     def angle_dof_paths(self) -> frozenset[str]:
         """The moment DOFs that are angles, compared across fits modulo a turn.
 
@@ -4191,10 +4620,10 @@ class ParameterTable:
 
         **The seed is in column units, not this table's** (WP-1131): a scaled
         entry (:meth:`apply_value_scale`) is seeded to ``value`` times its
-        scale, so the shared column lands on ``value`` in every histogram.
-        Seeding the physical value instead would give the histograms
+        scale, so the shared column lands on ``value`` in every pattern.
+        Seeding the physical value instead would give the patterns
         different internal coordinates for one shared column, and the joint
-        table's *identical values from each histogram* would quietly stop
+        table's *identical values from each pattern* would quietly stop
         being true -- nothing raises, the last write simply wins.
         """
         seeded = []
@@ -4234,9 +4663,9 @@ class ParameterTable:
         actually seeded.
 
         ``ray_from`` reads the ray off another table's cell, for a joint fit
-        sharing one block across histograms whose cells differ
+        sharing one block across patterns whose cells differ
         (:meth:`MultiParameterTable.seed_stephens`).  Any point of one cell's
-        ray is inside every histogram's cone, since σ²(M) is the literal
+        ray is inside every pattern's cone, since σ²(M) is the literal
         monomial sum and the ray makes it (hᵀG*h)², positive for any metric.
         """
         if microstrain <= 0.0:
@@ -4442,14 +4871,14 @@ class ParameterTable:
         column does, and the two cannot disagree about it.
 
         **What it is for** (WP-1131).  A joint fit shares a column between
-        histograms by giving them the same internal coordinate, which is right
-        only for a quantity that is the same number in every histogram.  A
+        patterns by giving them the same internal coordinate, which is right
+        only for a quantity that is the same number in every pattern.  A
         crystallite-size coefficient is not: it is (180/π)·K·λ/L, so one
         specimen needs coefficients in the ratio of the wavelengths
         (:func:`~rietx.model.profiles.caglioti.apparent_size_from_size_coefficient`).
         :class:`~rietx.params.multi.MultiParameterTable` therefore hands each
-        histogram the factor λ_h/λ_ref, and the shared column becomes the
-        coefficient at λ_ref — one specimen, one number, with each histogram's
+        pattern the factor λ_h/λ_ref, and the shared column becomes the
+        coefficient at λ_ref — one specimen, one number, with each pattern's
         structure copy still carrying the coefficient *it* needs.
 
         Three rules, enforced rather than commented:
@@ -4463,7 +4892,7 @@ class ParameterTable:
         * an **unknown** path is a caller's typo, not a silent no-op.
 
         ``{}`` (or a map of exact ``1.0``\\ s) restores the unscaled table bit
-        for bit, and no single-histogram fit ever sets one.
+        for bit, and no single-pattern fit ever sets one.
         """
         cleaned: dict[str, float] = {}
         for path, factor in scale.items():
@@ -4619,6 +5048,9 @@ class ParameterTable:
         self._refresh_moment_components()
         charts = self._compose_bodies(values) if self._bodies else {}
         twisted = self._compose_torsions(values) if self._bodies else False
+        # an unboxed Z-matrix dihedral wraps into (−180, 180] as a torsion's
+        # record does (WP-1814): a whole turn, so the chart moves by a translation
+        twisted = self._wrap_dihedrals() or twisted
         # held-source contributions to d follow the new values, and the
         # derived rows the composed anchors
         self._rebuild()
@@ -4658,7 +5090,7 @@ class ParameterTable:
         """Put the table back as :meth:`_commit_state` found it.
 
         Undoes a commit this table refused (#801), or one it made inside a
-        joint commit that another histogram's table refused
+        joint commit that another pattern's table refused
         (:meth:`MultiParameterTable.commit`).
         """
         old_values, anchors, precommit, phi0s, precommit_torsions = state
@@ -4694,6 +5126,28 @@ class ParameterTable:
             for q in paths:
                 self.entries[self._paths[q]].value = 0.0
         return charts
+
+    def _wrap_dihedrals(self) -> bool:
+        """Each unboxed Z-matrix dihedral taken into (−180, 180], at a commit (WP-1814).
+
+        ``bodies.wrap_degrees``, the rule a torsion's record follows: a value
+        inside is kept bit for bit, one outside moves by whole turns, which
+        moves no atom beyond rounding.  A dihedral with a box of its own is
+        stored as the solver left it (a box straddling ±180 included).
+        Returns whether any value moved.
+        """
+        from .bodies import wrap_degrees
+
+        moved = False
+        for paths in self._zmatrix_paths.values():
+            for q in paths:
+                e = self.entries[self._paths[q]]
+                if not q.endswith(".dihedral") or np.isfinite(e.lo) or np.isfinite(e.hi):
+                    continue
+                v = wrap_degrees(e.value)
+                if v != e.value:
+                    e.value, moved = v, True
+        return moved
 
     def _compose_torsions(self, values: Mapping[str, float]) -> bool:
         """φ₀ ← φ₀ + δφ and δφ ← 0 for every torsion, at a commit (WP-1808).
@@ -4819,8 +5273,8 @@ class ParameterTable:
         (the maintainer's answer (c) on #801).  A linear body has two
         directions, and one of them free is a turn about a fixed axis.
 
-        ``joint`` words the remedies for ``MultiHistogramRefinement``, which
-        has no hold or tie verb, so the stage's globs are the only lever.
+        ``joint`` words the remedies for ``JointRefinement``, whose
+        ``hold``, ``tie_equal`` and ``tie`` are the single fit's (WP-2103).
         """
         turns = self.free_turn_directions()
         for bbase, _, block in self._bodies:
@@ -4835,23 +5289,186 @@ class ParameterTable:
                              + ("tied" if e.tie is not None
                                 else "free" if e.vary else "held"))
             glob = f"{bbase}.rotation.*"
-            if joint:
-                remedy = (f"Free all {k} ({glob}) or none of them in the stage's "
-                          "turn_on: a joint fit has no hold or tie verb")
-            else:
-                remedy = (f"Free all {k} ({glob}), hold all {k} "
-                          f"(Refinement.hold({glob!r})), or tie the turn to one axis "
-                          f"(Refinement.tie_equal({glob!r}), or Refinement.tie with "
-                          "scales for another axis)")
-                if pinned:
-                    remedy += ("; a held or tied DOF first needs Refinement.unhold "
-                               "or Refinement.untie")
+            who = "JointRefinement" if joint else "Refinement"
+            remedy = (f"Free all {k} ({glob}), hold all {k} "
+                      f"({who}.hold({glob!r})), or tie the turn to one axis "
+                      f"({who}.tie_equal({glob!r}), or {who}.tie with "
+                      "scales for another axis)")
+            if pinned:
+                remedy += (f"; a held or tied DOF first needs {who}.unhold "
+                           f"or {who}.untie")
             raise ValueError(
                 f"RIGID_BODY_PARTIAL_TURN: rigid body {name!r} has {free} free turn "
                 f"directions of its {k} ({bbase}.rotation: {', '.join(state)}). "
                 "A commit composes the turn into the body's orientation, and two "
                 "turns compose into the third, so the stage cannot keep the "
                 f"directions it was given. {remedy}")
+
+    def refuse_free_internals(self, *, joint: bool = False) -> None:
+        """The refusals of a free Z-matrix internal, at stage start (WP-1814).
+
+        Read where :meth:`refuse_partial_turns` is, once the stage's globs, the
+        caller's holds and ties and the mode's force-fix have settled what
+        moves (:meth:`moving_paths`, so a tie freeing an internal counts).
+        Each states a fact about the construction, and names the body, the
+        line and the path:
+
+        * ``RIGID_BODY_RIDING_INTERNAL``: an internal of a riding H's own line.
+          A riding H adds no parameter: its point is fixed relative to its
+          parent (``crystallography.riding``), and the CIF flags it ``R``.
+        * ``RIGID_BODY_LINEAR_BEND``: an angle or a dihedral of a linear body
+          (inertia rank 2).  Bent, it lies in the half-plane the Z-matrix's
+          frame fixes, and the body has no third turn to choose that plane.
+        * ``RIGID_BODY_INERT_DIHEDRAL``: a dihedral on a line whose angle is
+          exactly 0° or 180°, where it moves nothing.
+        * ``RIGID_BODY_TORSION_REACH``: a dihedral beside a free
+          ``BodyTorsion`` about the same bond.  Equal reach does not make the
+          two columns independent (a dihedral does not turn its atoms as one
+          rigid set), so both free is refused whatever atoms each reaches.
+        * ``RIGID_BODY_NOT_INVARIANT``: on a body whose origin sits on a
+          special position, an internal that moves a member on a special
+          position (1807's rule for a torsion); or a free column (an internal,
+          or a tie driving several) that parts a dummy line standing in for a
+          site image from the image itself, where a member is placed from that
+          dummy (:func:`~rietx.crystallography.bodies.zmatrix_image_standins`).
+          Read on the column's exact tangent, so a tie that moves the two
+          together is not refused.
+        * ``RIGID_BODY_COLLINEAR_ANGLE``: a free angle over a collinear
+          reference triple (above).
+        * ``RIGID_BODY_INERT_INTERNAL``: an internal that moves no atom (only
+          dummies): its column is zero.
+        """
+        moving = set(self.moving_paths)
+        for bbase, (body, on_site) in self._zmatrix_bodies.items():
+            free = [q for q in self._zmatrix_paths[bbase] if q in moving]
+            if not free:
+                continue
+            block = next(b for base, _, b in self._bodies if base == bbase)
+            values = {q: self.entries[self._paths[q]].value
+                      for q in self._zmatrix_paths[bbase]}
+            pattern = block.reach_pattern()
+
+            def reach(path):
+                col = block.inputs.index(path)
+                return {body.atoms[i] for i in np.flatnonzero(pattern[0::3, col])}
+
+            for q in free:
+                k, name = int(q.split(".")[-2]), q.rsplit(".", 1)[1]
+                line = body.zmatrix[k]
+                who = (f"rigid body {body.name!r}: Z-matrix line {k} "
+                       f"({line.atom or 'dummy'})'s {name} ({q}) is free")
+                fix = ("drop it from the stage's turn_on: a joint fit has no hold verb"
+                       if joint else f"hold it (Refinement.hold({q!r}))")
+                if line.atom in body.riding:
+                    raise ValueError(
+                        f"RIGID_BODY_RIDING_INTERNAL: {who}, and line {k} places "
+                        f"riding H {line.atom!r}. A riding H adds no parameter: its "
+                        "point is fixed relative to its parent atom, and the CIF "
+                        f"flags it calculated. Set its length with "
+                        f"crystallography.riding.set_riding_lengths, and {fix}")
+                if name != "r" and block.body_axes.shape[1] == 2:
+                    raise ValueError(
+                        f"RIGID_BODY_LINEAR_BEND: {who}, and the body is linear. A "
+                        "bend puts it in the half-plane the Z-matrix's frame fixes, "
+                        "and a linear body has no third turn to choose that plane; "
+                        f"free only its lengths, and {fix}")
+                angle = values.get(f"{bbase}.zmatrix.{k}.angle")
+                if name == "dihedral" and angle in (0.0, 180.0):
+                    raise ValueError(
+                        f"RIGID_BODY_INERT_DIHEDRAL: {who}, and its angle is "
+                        f"exactly {angle:g}°, where the dihedral moves nothing; "
+                        f"{fix}")
+                if name == "angle" and k in block.zmatrix.on_line:
+                    raise ValueError(
+                        f"RIGID_BODY_COLLINEAR_ANGLE: {who}, but its reference atoms (lines "
+                        f"{', '.join(map(str, line.refs()))}) are collinear, so no "
+                        f"angle but {angle:g}° places line {k}; place it from a "
+                        f"dummy atom off the line, or {fix}")
+                if name == "dihedral":
+                    pair = {body.zmatrix[line.b].atom, body.zmatrix[line.c].atom}
+                    for t, torsion in enumerate(body.torsions):
+                        twist = f"{bbase}.torsions.{t}.twist"
+                        if set(torsion.axis) != pair or twist not in moving:
+                            continue
+                        mine, theirs = reach(q), reach(twist)
+                        diff = sorted(mine ^ theirs)
+                        raise ValueError(
+                            f"RIGID_BODY_TORSION_REACH: {who}, and so is torsion "
+                            f"{torsion.name!r} ({twist}) about the same bond "
+                            f"{'–'.join(torsion.axis)}. "
+                            + (f"They reach different atoms ({', '.join(diff)} in one "
+                               "and not the other)" if diff else
+                               "They reach the same atoms, but a dihedral does not "
+                               "turn them as one rigid set")
+                            + ", so the two columns are not two directions the "
+                            "data can tell apart. Free one of them: hold the "
+                            f"torsion's twist or the dihedral ({fix})")
+                reached = reach(q)
+                if reached & on_site:
+                    raise ValueError(
+                        f"RIGID_BODY_NOT_INVARIANT: {who}, and it moves "
+                        f"{sorted(reached & on_site)[0]!r}, which sits on a special "
+                        "position; the internal takes it off the site. An internal "
+                        "of a site body may move only atoms in general positions; "
+                        f"{fix}")
+                if not reached:
+                    raise ValueError(
+                        f"RIGID_BODY_INERT_INTERNAL: {who}, and it moves nothing: every line it places is a "
+                        f"dummy, so its column is zero; {fix}")
+            self._refuse_standin_drift(bbase, body, values, joint=joint)
+
+    def _refuse_standin_drift(self, bbase, body, values, *, joint) -> None:
+        """``RIGID_BODY_NOT_INVARIANT`` for a free column that parts a stand-in
+        from its site image (:meth:`refuse_free_internals`, #1665).
+
+        Each free column's tangent on the Z-matrix lines is the internals'
+        exact tangents (``fragments.zmatrix_points``) weighted by that column's
+        row of **C**, so a tie carrying both internals counts as the one
+        direction it is.  The stand-in j stays on the image of member line k
+        under the body-frame operation W exactly when ∂z_j = W·∂z_k.
+        """
+        from ..crystallography.fragments import zmatrix_points
+
+        standins = self._zmatrix_standins.get(bbase)
+        if not standins:
+            return
+        zpaths = self._zmatrix_paths[bbase]
+        col = {q: c for c, q in enumerate(zpaths)}
+        refs = [z.refs() for z in body.zmatrix]
+        vals, c = [], 0
+        for i in range(len(refs)):
+            w = min(i, 3)
+            vals.append(tuple(values[q] for q in zpaths[c:c + w]))
+            c += w
+        _, tan = zmatrix_points(refs, vals, tangents=True)
+        # **C**'s coefficients, not ``_reach``'s 0/1 pattern: a tie of slope 2 moves the
+        # stand-in twice as far as the image, which a pattern reads as the same
+        csc = self._C.tocsc()
+        for t, path in enumerate(self.free_paths):
+            sl = slice(csc.indptr[t], csc.indptr[t + 1])
+            terms = [(col[self.entries[i].path], float(v))
+                     for i, v in zip(csc.indices[sl], csc.data[sl], strict=True)
+                     if v != 0.0 and self.entries[i].path in col]
+            if not terms:
+                continue
+            d = sum(v * tan[k] for k, v in terms)
+            for j, k, m, w in standins:
+                miss = float(np.linalg.norm(d[j] - w @ d[k]))
+                scale = max(1.0, float(np.linalg.norm(d[j])), float(np.linalg.norm(d[k])))
+                if miss <= 1e-9 * scale:
+                    continue
+                kept = body.zmatrix[k].atom
+                fix = ("drop it from the stage's turn_on: a joint fit has no hold verb"
+                       if joint else f"hold it (Refinement.hold({path!r}))")
+                raise ValueError(
+                    f"RIGID_BODY_NOT_INVARIANT: rigid body {body.name!r}: {path} is "
+                    f"free, and it parts Z-matrix line {j} (dummy), which stands in "
+                    f"for the site image of line {k} ({kept}), from that image. Line "
+                    f"{m} ({body.zmatrix[m].atom}) is placed from line {j}, so it "
+                    "would follow a point that is no longer an atom while its held "
+                    f"internals still read as if it were; {fix}, tie the internals "
+                    f"of lines {j} and {k} so that line {j} follows the image, or "
+                    f"place line {m} from lines the body lists as atoms")
 
     def restore_body_anchors(self, paths: Iterable[str]) -> list[str]:
         """Put back the anchor the last commit replaced, for bodies in ``paths``.
@@ -5192,12 +5809,28 @@ class ParameterTable:
             ) from exc
 
         def _write(p: Parameter, path: str) -> None:
+            before = p.value
             try:
                 p.value = values[path]
             except ValidationError as exc:
                 _refuse(path, values[path], exc)
             if stderr is not None:
                 p.stderr = stderr.get(path)
+            # A size refined on a bank is K/L, and the parameter says so: the
+            # unit the table registered it in goes back with the value, so the
+            # model a bank fit returns is refused on a scan rather than read
+            # there as degrees (#1548's follow-up, ruled 2026-11-26).  Each
+            # arm registers its own unit, so the same relabel runs both ways:
+            # a scan fit that started a size at zero in K/L (the scan's
+            # refusal offers zero as the remedy) comes back in degrees.
+            # **Only a size that was zero is relabelled**, since zero is no
+            # width in any unit: a non-zero size stored in degrees is the
+            # caller's contradiction, left as stored for compile_tof_model to
+            # refuse, never a label this table corrects in silence.
+            if path.rpartition(".")[2] in BANK_SIZE_UNITS:
+                unit = self._units.get(path)
+                if unit is not None and p.unit != unit and before == 0.0:
+                    p.unit = unit
 
         for ip, phase in enumerate(structure.phases):
             base = f"phases.{ip}"
@@ -5239,6 +5872,11 @@ class ParameterTable:
             for b, body in enumerate(phase.rigid_bodies):
                 for c in ("x", "y", "z"):
                     put(getattr(body.origin, c), f"{base}.rigid_bodies.{b}.origin.{c}")
+                # the Z-matrix internals (WP-1814), absolute entries; the
+                # template they build is rewritten once every value is written
+                for k, line in enumerate(body.zmatrix):
+                    for name, p in line.internals():
+                        put(p, f"{base}.rigid_bodies.{b}.zmatrix.{k}.{name}")
             if phase.distortion_modes is not None:
                 # the amplitudes; the coordinates they derive are written with
                 # the atoms below, from their rows
@@ -5309,6 +5947,13 @@ class ParameterTable:
                 _refuse(path, v)
         for p, path in pending:
             _write(p, path)
+        # a Z body's template is the record of its internals, Z(ζ) − c₀
+        # (WP-1814), written after them and before any other body field, since
+        # an assignment re-runs the body's validator, which compares the two
+        for bbase in self._zmatrix_bodies:
+            ip, b = (int(t) for t in bbase.split(".")[1::2][:2])
+            rb = structure.phases[ip].rigid_bodies[b]
+            rb.template = zmatrix_template(rb.zmatrix, rb.zmatrix_origin)
         # a body's orientation record: R₀ as the commit composed it, which is
         # the record itself, since a commit leaves δω = 0 (WP-1805).  A value
         # set by hand and not committed (``set_values``, a series carry) is a

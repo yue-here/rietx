@@ -304,8 +304,9 @@ At `0.0` exactly `lebail_cycles` plain cycles run.
 `StageResult.lebail_cycles_run` and `StageResult.lebail_settled` record what ran. A cut in the last stage warns `LEBAIL_CYCLES_AT_CAP`.
 `Stage.restraint_weight_scale` weights the restraints against the data for the stage ([How to restrain a bond length or an angle](../guides/restrain.md)).
 `Stage.window_slack_deg` replaces each window's default margin. `StageResult.window_refit_loss` marks a re-solve.
-The indexing Le Bail validation sets it, because it holds a candidate cell fixed and a wrong candidate displaces peaks by whole degrees.
+The indexing Pawley validation sets it, because it holds a candidate cell fixed and a wrong candidate displaces peaks by whole degrees.
 Leave it unset in ordinary plans.
+A Pawley stage whose answer is final also re-solves once when its peaks changed which reflections overlap. `StageResult.pawley_regrouped` counts the intensities that changed group.
 
 ## Stored plans
 
@@ -388,14 +389,14 @@ for stage in result.stages:
 | `StageResult.width_twins_held` | per instrument width held beside its free specimen twin, that twin |
 | `StageResult.blocked_by_hold` | parameters the patterns matched and a `Refinement.hold` kept fixed ([How to keep a parameter fixed whatever the plan frees](../guides/hold.md)) |
 | `StageResult.unknown_paths` | literal names in `turn_on` naming no parameter of this model, or under a retired spelling |
-| `StageResult.unreached_histograms` | joint fits: per histogram, the patterns that freed parameters of another histogram and matched none of this one; `{}` on a single histogram |
+| `StageResult.unreached_patterns` | joint fits: per pattern, the patterns that freed parameters of another pattern and matched none of this one; `{}` on a single pattern |
 | `StageResult.seeded` | each parameter this stage lifted before solving, with the value it started from, `Stage.strain_seed`'s Stephens DOFs included |
 | `StageResult.cell_reset` | the free cell parameters this stage put back at their starting values because their phase's cell left the safety window ([`CELL_RUNAWAY`](diagnostics-refinement.md#cell_runaway) says more) |
 | `StageResult.collapsed` | the parameters in `held` put back at their starting values because the stage's first solve found them flat ([Held parameters](#held-parameters)) |
 | `StageResult.moment_flat_axes`, `StageResult.moment_turned` | magnetic sites whose moment direction the stage held about a flat axis ([Magnetic refinement](magnetic.md#directions-a-powder-cannot-see)) |
 | `StageResult.moment_angle_tests` | each round of the stationary-angle test, one `MomentAngleTest` per round; `None` when no test ran ([Magnetic refinement](magnetic.md#an-angle-at-a-symmetry-direction)) |
 
-`StageResult.scale_b_held`, `unknown_paths`, `unreached_histograms`, `seeded`, `cell_reset`, `collapsed` and `width_twins_held` are `None` on a result stored before the field existed, meaning that nothing looked.
+`StageResult.scale_b_held`, `unknown_paths`, `unreached_patterns`, `seeded`, `cell_reset`, `collapsed` and `width_twins_held` are `None` on a result stored before the field existed, meaning that nothing looked.
 The status type also admits `diverged`, which neither driver produces today.
 Both drivers accept a step only when it lowers the cost, so `cost_final` never exceeds `cost_initial`.
 
@@ -424,10 +425,10 @@ For an oxygen on 16h in I4<sub>1</sub>/amd, `phases.0.atoms.2.x` is fixed at 0, 
 A name you tied yourself is not reported, and neither is an instrument name: the built-in plans name `instrument.geometry.sample_displacement`, which a capillary geometry locks.
 A pattern can reach too far the other way: `phases.0.atoms.2.*` frees the site's `occ` and `biso` beside its directions, so write `phases.0.atoms.2.dof.*` for the position alone.
 
-A joint fit has one more way to do nothing, which is to do it on one histogram only ([How to fit an X-ray and a neutron pattern together](../guides/joint.md)).
-A pattern written for one instrument's parameter names reaches only the histograms that have them.
-A stage whose patterns freed parameters of histogram 0 and matched none of histogram 1 records `StageResult.unreached_histograms == {1: [the patterns]}`, and [`STAGE_FREED_NOTHING`](diagnostics-series.md#stage_freed_nothing) reports it at `info`, once per histogram.
-A pattern scoped to one histogram, `hist.0.…`, is not reported, and neither is a parameter that exists and is fixed.
+A joint fit has one more way to do nothing, which is to do it on one pattern only ([How to fit an X-ray and a neutron pattern together](../guides/joint.md)).
+A pattern written for one instrument's parameter names reaches only the patterns that have them.
+A stage whose globs freed parameters of pattern 0 and matched none of pattern 1 records `StageResult.unreached_patterns == {1: [the globs]}`, and [`STAGE_FREED_NOTHING`](diagnostics-series.md#stage_freed_nothing) reports it at `info`, once per pattern.
+A pattern scoped to one pattern, `pattern.0.…`, is not reported, and neither is a parameter that exists and is fixed.
 
 ### Held parameters
 
@@ -525,6 +526,7 @@ instrument.zero_shift ~ instrument.geometry.sample_displacement (ρ=-0.997)
 | `GuardFinding.message` | the rendered finding; `str(finding)` returns it |
 | `GuardFinding.detail` | a clause a bound finding adds to its diagnostic, empty on every other kind |
 | `GuardFinding.limit` | the bound that held the parameter, such as `("lower", 0.0)`, on a bound finding only |
+| `GuardFinding.bank` | on a hump finding, `True` when it is stated in a time-of-flight bank's unit, µs, and `False` on a constant-wavelength pattern; `None` on every other kind, which is no hump finding |
 
 A program reads `paths` to offer a link and `value` to sort, so nothing has to take a string apart.
 Each kind has one constructor, so each format string is written once:
@@ -554,7 +556,7 @@ A `nonpositive_strain` finding means the coefficients are not quotable and the f
 ## Events
 
 `events=` streams every stage boundary and residual evaluation to a destination you choose, beside the run directory the fit writes for itself ([How to watch or stop a running fit](../guides/watch.md)).
-A path appends each event to that file as one line of JSON.
+A path appends each event to it as one line of JSON.
 A function is called with each event as a dictionary:
 
 <!-- api-doc: no-exec — it refines the reader's own pattern -->
@@ -565,10 +567,10 @@ def show(event):
 result = ref.fit(data, events=show)
 ```
 
-Each event carries `record` (always `"event"`), `v` (the event schema version), `t` (a Unix time), `kind` and an open `data` dictionary.
+Each event carries `record` (always `"event"`), `v` (the version), `t` (a Unix time), `kind` and an open `data` dictionary.
 A fit emits five kinds: `fit_start` and `fit_end` for the run, `stage_start` and `stage_end` for each stage, and `eval` for each residual evaluation.
-An indexing search adds `index_start` and `index_end`.
-A five-stage fit of the fluorapatite tutorial pattern emitted 1 `fit_start`, 5 `stage_start`, 102 `eval`, 5 `stage_end` and 1 `fit_end`.
+An indexing search adds `index_start` and `index_end`, a structure solution `solve_start`, `solve_step` and `solve_end` ([keys](programs.md#events-of-a-structure-solution)).
+A five-stage fluorapatite fit emitted 1 `fit_start`, 5 `stage_start`, 102 `eval`, 5 `stage_end` and 1 `fit_end`.
 
 | Kind | `data` keys in this version |
 |---|---|
@@ -578,13 +580,13 @@ A five-stage fit of the fluorapatite tutorial pattern emitted 1 `fit_start`, 5 `
 | `stage_end` | `stage`, `status`, `termination`, `n_iterations`, `cost_initial`, `cost_final`, `rwp`, `held`, `released` |
 | `fit_end` | `status`, `rwp`, `gof`, `node_id` |
 
-Read `data` with `.get`, because a version may add keys to a kind without a version change.
-A cancelled run's `fit_end` has `status` `"cancelled"`, the abandoned `stage`, the `completed` stage names and `node_id`, and no `rwp` or `gof`, because there is no fitted result.
+Read `data` with `.get`: a version may add keys.
+A cancelled run's `fit_end` has `status` `"cancelled"`, the abandoned `stage`, the `completed` stage names and `node_id`, and no `rwp` or `gof`.
 Under `RefinementPlan.lebail_passes`, each pass's `fit_start` and `fit_end` also carry `lebail_pass` and `lebail_of`.
 A run's state is not an event: it is in the run's `status.json`, because a fit killed outright emits no `fit_end`.
 
-A path is opened for appending, so a second fit given the same path adds to the same file.
-The first line each stream writes is a run header, `{"record": "run", "v": "3", "t": …, "run": <id>, "data": {"pid": …}}`, which is not an event and never reaches a function.
+A path is opened for appending, so a second fit adds to it.
+The first line each stream writes is a run header, `{"record": "run", "v": "4", "t": …, "run": <id>, "data": {"pid": …}}`, which is not an event and never reaches a function.
 `rietx.history.events.read_events` returns the events and skips the headers, and `rietx events` prints a log run by run ([`rietx events`](cli.md#rietx-events)).
 A reader that branches on `kind` checks first that `record` is `"event"`.
 

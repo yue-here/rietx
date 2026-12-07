@@ -473,3 +473,93 @@ def test_a_rider_that_cannot_follow_its_parent_names_a_call_that_can_act():
     with pytest.raises(ValueError, match="released_arm") as e:
         _rider_ties(_mirror_phase(0.1, 0.0), 0, 1, 0)
     assert "check_rigid_bodies takes no freed=" in str(e.value)
+
+
+# ------------------------------- a site body is one molecule (WP-1816, #1987)
+def _perhydropyrene_body():
+    """COD 1550439's half molecule of C₁₆H₂₆ on the P2₁/n centre, as one body."""
+    import tests.test_rigid_body_special as trs
+    from rietx.crystallography.bodies import body_from_atoms
+
+    phase = trs._perhydropyrene()
+    body = body_from_atoms(phase, [a.label for a in phase.atoms], "C16H26",
+                           origin=(0.0, 0.0, 0.0))
+    return trs._with_body(phase, body)
+
+
+def _restrained(arm):
+    """Each released-arm restraint's value at the placed geometry, through
+    the compiled model (so each image is the one the fit would measure)."""
+    from rietx import Instrument, PatternData
+    from rietx.model.forward import compile_model
+    from rietx.model.restraints import summarise_restraints
+    from rietx.params.vector import ParameterTable
+
+    tt = np.arange(10.0, 30.0, 0.05)
+    blank = PatternData(two_theta=tt.tolist(), intensity=np.zeros_like(tt).tolist())
+    lab = Instrument.debye_scherrer(wavelength=1.5406)
+    table = ParameterTable(arm.structure, lab)
+    model = compile_model(arm.structure, lab, blank, mode="rietveld")
+    return summarise_restraints(model.restraints, table.decode(table.x0())).rows
+
+
+def test_the_released_arm_restrains_the_bonds_joining_a_site_body_to_its_image():
+    """#1987: the half molecule's 21 own bonds, and the two bonds that join it
+    to its inverted half, C1–C1′ (1.511 Å) and C3–C8′ (1.505 Å; its image
+    C8–C3′ is the same restraint).  Each restraint measures its target at the
+    placed geometry.  The arm before the fix restrained the 21 alone, so
+    ``joining`` was empty."""
+    from rietx.report.body_misfit import released_arm
+    from rietx.schemas.structure import BondRestraint
+
+    structure = _perhydropyrene_body()
+    arm = released_arm(structure, "C16H26")
+    labels = [a.label for a in structure.phases[0].atoms]
+    bonds = [r for r in arm.restraints if isinstance(r, BondRestraint)]
+    joining = sorted((labels[r.atom_i], labels[r.atom_j], round(r.target, 3))
+                     for r in bonds if r.op_index != 0 or r.translation != (0, 0, 0))
+    assert joining == [("C1", "C1", 1.511), ("C3", "C8", 1.505)]
+    assert len(bonds) == 23
+    rows = _restrained(arm)
+    assert len(rows) == len(arm.restraints)
+    assert max(abs(r.deviation) for r in rows) < 1e-9
+
+
+def test_a_disordered_site_body_restrains_nothing_to_its_other_orientation():
+    """A body disordered across the centre (``disorder_group`` −1) is one
+    molecule for contacts, but its inverted copy is its other orientation:
+    the released arm restrains only the bonds among the stored atoms."""
+    import tests.test_one_sided_restraints as tos
+    from rietx.report.body_misfit import released_arm
+    from rietx.schemas.structure import Structure
+
+    arm = released_arm(Structure(phases=[tos._disordered()]), "nco")
+    assert [(type(r).__name__, r.op_index if hasattr(r, "op_index") else r.op_index_k)
+            for r in arm.restraints] == [
+        ("BondRestraint", 0), ("BondRestraint", 0), ("AngleRestraint", 0)]
+    assert all(getattr(r, "translation", (0, 0, 0)) == (0, 0, 0) for r in arm.restraints)
+
+
+def test_the_check_names_a_site_body_image_with_a_prime():
+    """The check on the perhydropyrene site body over its own synthetic
+    pattern: the released arm's deviations carry the two joining bonds, the
+    image primed (C1–C1′, C3–C8′), each measured at its image, and the right
+    body does not fire."""
+    import tests.test_rigid_body_special as trs
+
+    structure = _perhydropyrene_body()
+    tt = np.arange(8.0, 40.0, 0.02)
+    pattern = trs._synthesize(structure, trs.LAB, tt, peak=1e5, background=50.0, seed=11)
+    ref = Refinement(structure, trs.LAB, history=False)
+    ref.fit(pattern, plan=RefinementPlan(stages=[
+        Stage("scale", ["phases.*.scale", "instrument.background.*"], max_iter=50)]))
+    arms: list = []
+    out = ref.check_rigid_bodies(pattern, on_arm=_png(arms, "body_misfit_site"))
+    (row,) = out.rows
+    named = {lab: (t, r) for lab, t, r, _ in row.deviations}
+    assert named["C1–C1′"][0] == pytest.approx(1.511, abs=1e-3)
+    assert named["C3–C8′"][0] == pytest.approx(1.505, abs=1e-3)
+    assert all(abs(r - t) < 0.05 for lab, (t, r) in named.items() if "–" in lab
+               and lab.count("–") == 1)
+    assert any("′" in lab for lab in named if lab.count("–") == 2)
+    assert not row.fires

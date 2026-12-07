@@ -91,8 +91,10 @@ References
 
 from __future__ import annotations
 
+from collections import deque
 from dataclasses import dataclass, field
 from fractions import Fraction
+from math import lcm
 
 import numpy as np
 
@@ -106,6 +108,7 @@ from ...schemas.structure import (
     ParentCell,
     Phase,
 )
+from ..carrier import carry_blocks
 from ..symmetry import (
     SITE_TOL,
     OperatorGroup,
@@ -819,7 +822,30 @@ def lattice_cosets(basis) -> tuple[tuple[int, int, int], ...]:
 
     Enumerated by class rather than by a fundamental-domain test, so a transform
     with negative entries — which is what a database setting routinely gives,
-    to keep a frame right-handed — is handled without a sign convention.
+    to keep a frame right-handed — is handled without a sign convention.  Two
+    integer vectors are one class when P⁻¹·(v − w) is integral, and the test is
+    exact: P⁻¹ over ``Fraction``, scaled by the lcm N of its denominators, so a
+    class is ``(N·P⁻¹·v) mod N`` in integers (issue #1826; a float key rounded
+    to 1/720 cannot tell two classes apart once |det P| is large, and a key
+    built from :func:`~.isotropy._fraction_inverse`'s floats is not exact).
+
+    **The order is kept, and it decides the child cell** (D94, issue #1826).
+    (0, 0, 0) comes first, then each class's first vector in a shortest-first
+    walk: cubes of half-width 1, 2, … up to 8, each in (|v|², v) order.  The
+    child positions are wrapped mod 1, so a representative never moves an atom,
+    but the order decides which entry represents each child orbit
+    (:func:`_child_positions` → :func:`_partition_into_child_orbits`), and so the
+    child atoms' coordinates and labels: every child cell this function built
+    before #1826 comes out identical.  The half-width 8 is that walk's cost cap,
+    not a size limit.  A class the walk does not reach (a child cell 18 or more
+    parent cells long on one axis) is completed from the finite group ℤ³/L_child
+    itself, by a breadth-first walk over steps ±eᵢ, which visits each class once
+    (O(|det P|)) and gives it a shortest-L1 representative; those follow the
+    walk's in (|v|², v) order.  A breadth-first walk rather than the Hermite
+    normal form of P because it reuses the exact class key, so its count of the
+    group is independent of how P was factored, and a count that differs from
+    |det P| is a contradiction (the child lattice is not inside ℤ³), refused,
+    never a search that ran out.
 
     **|det P| must be a whole number**, and a fraction is refused by name
     (issue #612).  A primitive cell of the magnetic lattice of a centred parent
@@ -828,7 +854,6 @@ def lattice_cosets(basis) -> tuple[tuple[int, int, int], ...]:
     enumerate — the old ``round`` made the count 0, the list empty, and the
     child phase failed later as "has no atoms".
     """
-    inverse = _isotropy._fraction_inverse(basis)
     det = _exact_det(basis)
     if det == 0 or det.denominator != 1:
         raise ValueError(
@@ -837,6 +862,14 @@ def lattice_cosets(basis) -> tuple[tuple[int, int, int], ...]:
             f"parent cells, so the integer lattice modulo the child lattice is "
             f"not a set of cosets this function can list")
     want = int(det)
+    inverse = _isotropy._exact_inverse(basis)
+    scale = lcm(*(v.denominator for row in inverse for v in row))
+    rows = [[int(v * scale) for v in row] for row in inverse]
+
+    def key(vector) -> tuple[int, int, int]:
+        return tuple((r[0] * vector[0] + r[1] * vector[1] + r[2] * vector[2]) % scale
+                     for r in rows)
+
     seen: dict[tuple[int, ...], tuple[int, int, int]] = {}
     span = 1
     while len(seen) < want and span <= 8:
@@ -846,17 +879,33 @@ def lattice_cosets(basis) -> tuple[tuple[int, int, int], ...]:
         box = [tuple(int(v) - span for v in n)
                for n in np.ndindex(2 * span + 1, 2 * span + 1, 2 * span + 1)]
         for vector in sorted(box, key=lambda v: (sum(c * c for c in v), v)):
-            key = tuple(int(round(v * 720)) % 720
-                        for v in (inverse @ np.array(vector, dtype=np.float64)) % 1.0)
-            seen.setdefault(key, vector)
+            seen.setdefault(key(vector), vector)
             if len(seen) == want:
                 break
         span += 1
-    if len(seen) != want:                    # pragma: no cover - |det P| <= 8^3
+    if len(seen) == want:
+        return tuple(seen.values())
+    group = {key((0, 0, 0)): (0, 0, 0)}
+    queue = deque([(0, 0, 0)])
+    steps = [tuple(s if j == i else 0 for j in range(3)) for i in range(3) for s in (1, -1)]
+    while queue and len(group) <= want:
+        here = queue.popleft()
+        for step in steps:
+            there = (here[0] + step[0], here[1] + step[1], here[2] + step[2])
+            if (k := key(there)) not in group:
+                group[k] = there
+                queue.append(there)
+    if len(group) != want:
         raise ValueError(
-            f"lattice_supercell(): found {len(seen)} integer lattice cosets of "
-            f"the child lattice where |det P| = {want} demands that many")
-    return tuple(seen.values())
+            f"lattice_cosets(): the integer lattice modulo the child lattice "
+            f"{_transform_string(basis)!r} has "
+            f"{f'more than {want}' if queue else len(group)} classes where "
+            f"|det P| = {want}: the child lattice is not a sublattice of the "
+            f"parent's integer lattice, so its cosets are not |det P| translations "
+            f"of the conventional cell")
+    rest = sorted((v for k, v in group.items() if k not in seen),
+                  key=lambda v: (sum(c * c for c in v), v))
+    return tuple(seen.values()) + tuple(rest)
 
 
 def _exact_det(basis) -> Fraction:
@@ -1243,13 +1292,31 @@ def magnetic_supercell(parent: Phase, candidate=None, *, group=None,
     Every number in the returned phase is derived; nothing is copied from a
     published structure.  The parent's cell, coordinates, occupancies and
     displacement parameters come through unchanged, and the cell parameters are
-    the parent's carried through P.  The **scale** is the parent's divided by
-    |det P|²: the child cell holds the parent's atoms |det P| times, so every
-    parent reflection's F is |det P| times larger in it (the first control in
-    ``tests/test_magnetic_supercell.py``), and a scale carried unchanged would
-    restate a converged nuclear fit |det P|² times too strong.  Divided, the
-    restated phase with its moments at zero computes the parent's pattern, and
-    its weight fraction is unchanged, since Z·M·V grows by the same |det P|².
+    the parent's carried through P.  **Every other block the parent declares
+    is carried exactly or refused by name, before any work**
+    (:func:`rietx.crystallography.carrier.carry_blocks`, whose tables say why
+    for each field).  Carried: the six isotropic widths (``lor_size``,
+    ``lor_strain``, ``gauss_size``, ``gauss_strain``, ``magnetic_lor_size``,
+    ``magnetic_lor_strain``), ``extinction``, ``particle_radius_um``,
+    ``preferred_orientation`` with its axis restated as h′ = h·P, and
+    ``microstrain`` restated as the same quartic form in the child's indices.
+    Each value comes with its bounds and unit and none with its ``vary`` flag,
+    since which parameters a fit frees is its plan's call.  Refused, naming
+    the block and what to do: ``texture``, ``rigid_bodies``, ``restraints``,
+    ``peak_equations``, ``distortion_modes``, a magnetic statement already on
+    the parent, the parent's own ``parent_cell``, a structure-free
+    ``intensities`` setting, and a bound the transform cannot carry (on a
+    coordinate, or on a cell parameter of a child that states its own cell
+    under a transform mixing the axes), and a negative ``disorder_group`` where
+    the child splits the site's orbit.  The **scale** is the parent's divided
+    by |det P|²: the child cell holds the parent's atoms |det P| times, so
+    every parent reflection's F is |det P| times larger in it (the first
+    control in ``tests/test_magnetic_supercell.py``), and a scale carried
+    unchanged would restate a converged nuclear fit |det P|² times too strong.
+    So the restated phase with its moments at zero computes the parent's
+    pattern, to rounding, with every block it carries
+    (``tests/test_magnetic_supercell_carrier.py``), and its weight fraction is
+    unchanged, since Z·M·V grows by the same |det P|².
     """
     if (candidate is None) == (group is None):
         raise ValueError(
@@ -1324,6 +1391,14 @@ def magnetic_supercell(parent: Phase, candidate=None, *, group=None,
 
         basis, origin = parse_transform(transform)
         transform = format_transform([list(row) for row in basis], origin)
+    # Every block the parent declares is carried exactly or refused by name,
+    # here, before any group work (``crystallography.carrier``).  A parent
+    # site's copies land on different child sites when the child cell holds
+    # lattice cosets or the child's group is smaller than the parent's.
+    carried = carry_blocks(
+        parent, basis, verb="magnetic_supercell()",
+        splits_orbits=(nuclear_group == "magnetic"
+                       or abs(_exact_det(basis)) != 1))
     _refuse_a_contradicting_bns_number(group, bns_number)
     p_child = [[Fraction(v) for v in row] for row in basis]
     parent_values = parent.cell.lengths_angles()
@@ -1485,24 +1560,36 @@ def magnetic_supercell(parent: Phase, candidate=None, *, group=None,
             x=Parameter(value=float(position[0])),
             y=Parameter(value=float(position[1])),
             z=Parameter(value=float(position[2])),
-            occ=Parameter(value=source.occ.value),
-            # the source's own bounds: a bound a caller stated on the parent
-            # binds every child it becomes
-            biso=Parameter(value=source.biso.value, min=source.biso.min,
-                           max=source.biso.max), moment=moment))
+            # occupancy, Biso and the disorder labels with their bounds: a
+            # bound a caller stated on the parent binds every child it becomes
+            **{name: (value.model_copy(deep=True)
+                      if isinstance(value, Parameter) else value)
+               for name, value in carried.atoms[j].items()},
+            moment=moment))
         site_map.append((j, coset))
 
+    through_parent = bool(child_group.parent_metric or parent_cell)
+    if not through_parent and carried.cell_refusal is not None:
+        # a child stated through ``Phase.parent_cell`` keeps the parent's own
+        # bounds there; one with its own six parameters cannot, unless the
+        # transform only stretches the axes
+        raise carried.cell_refusal
+    bounds = carried.cell_bounds if not through_parent else None
+    cell_parameters = [
+        Parameter(value=v) if bounds is None
+        else Parameter(value=v, min=bounds[i][0], max=bounds[i][1],
+                       unit=getattr(parent.cell, name).unit)
+        for i, (v, name) in enumerate(zip(
+            child_cell, ("a", "b", "c", "alpha", "beta", "gamma"), strict=True))]
     ops, cent = group.xyz_strings()
     phase = Phase(
         name=name or f"{parent.name} ({transform})",
         space_group=symbol,
         symmetry_operations=(None if child_group.operations is None
                              else list(child_group.operations)),
-        cell=Cell(a=Parameter(value=child_cell[0]), b=Parameter(value=child_cell[1]),
-                  c=Parameter(value=child_cell[2]),
-                  alpha=Parameter(value=child_cell[3]),
-                  beta=Parameter(value=child_cell[4]),
-                  gamma=Parameter(value=child_cell[5])),
+        cell=Cell(a=cell_parameters[0], b=cell_parameters[1],
+                  c=cell_parameters[2], alpha=cell_parameters[3],
+                  beta=cell_parameters[4], gamma=cell_parameters[5]),
         atoms=atoms,
         magnetic_symmetry=MagneticSymmetry(
             operations=list(ops), centerings=list(cent),
@@ -1517,12 +1604,13 @@ def magnetic_supercell(parent: Phase, candidate=None, *, group=None,
         # |det P|² is |F_child / F_parent|² on every parent reflection (the
         # docstring's scale sentence), so this is the parent's intensity scale
         # restated, not a seed
-        scale=Parameter(value=parent.scale.value / len(cosets) ** 2),
+        scale=carried.scale,
         # the declaration, not a hold: the child's table derives which DOF
         # fixes the child group's origin (WP-1912)
         floating_origin=parent.floating_origin,
         parent_cell=(_parent_cell(parent, transform, child_group.group)
-                     if child_group.parent_metric or parent_cell else None),
+                     if through_parent else None),
+        **carried.phase,
     )
     # the builder's own statement is judged here, once; a refined copy of it
     # is not (``check_group_is_structure_symmetry``)

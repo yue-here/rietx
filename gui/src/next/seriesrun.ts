@@ -12,7 +12,9 @@
  * kept.
  */
 import type { EngineEvent } from "../lib/stream";
-import { sortByX, type Rung, type SeriesEntry, type SeriesPattern } from "../lib/series";
+import {
+  sortByX, type Rung, type SeriesAgreement, type SeriesEntry, type SeriesPattern,
+} from "../lib/series";
 
 /** The 2θ span every member covers between them, low end first. */
 export function spanOf(patterns: readonly SeriesPattern[]): [number, number] | null {
@@ -28,9 +30,61 @@ export function inOrder(patterns: readonly SeriesPattern[]): boolean {
   return order.every((p, i) => p === patterns[i]);
 }
 
-/** The axis's first word, for "Sort by T": the name without its unit. */
+/** The axis's name without its unit, for "Sort by Temperature": a label is
+ *  typed as "Name (unit)", so the name is everything before a closing
+ *  parenthesised part, and a name of several words keeps them all
+ *  ("Applied load (MN)" sorts by "Applied load"). */
 export function axisWord(label: string): string {
-  return label.trim().split(/\s+/)[0] || "index";
+  return axisParts(label)[0] || "index";
+}
+
+/** The name and the unit of a typed axis label, "Voltage (V)" → ["Voltage", "V"];
+ *  a label with no parenthesised unit has none. */
+export function axisParts(label: string): [string, string | null] {
+  const m = /^(.*?)\s*\(([^()]*)\)$/.exec(label.trim());
+  return m && m[1] ? [m[1], m[2].trim() || null] : [label.trim(), null];
+}
+
+/** A column of coordinates pasted into one row's cell: one value per line,
+ *  filling that row and the ones after it, as a spreadsheet pastes a column.
+ *  A blank line inside the column clears its row; blank lines at its end
+ *  are dropped, since a copied column ends in one. Anything else refuses the whole paste and
+ *  names the line, and so does a column longer than the rows left, so a
+ *  paste never lands half way. Null when the text is one line, which the
+ *  cell takes as typing. */
+export function pastedColumn(text: string, rowsLeft: number):
+    { values: (number | null)[] } | { error: string } | null {
+  const lines = text.replace(/\r\n?/g, "\n").replace(/(\n[ \t]*)+$/, "").split("\n");
+  if (lines.length < 2) return null;
+  if (lines.length > rowsLeft) {
+    return { error: `${lines.length} values pasted, but ${rowsLeft} `
+      + `${rowsLeft === 1 ? "row is" : "rows are"} left from here. Nothing was changed.` };
+  }
+  const values: (number | null)[] = [];
+  for (const [k, raw] of lines.entries()) {
+    const t = raw.trim();
+    const v = t === "" ? null : Number(t);
+    if (v !== null && !Number.isFinite(v)) {
+      return { error: `Line ${k + 1} of the paste, "${t}", is not a number. Nothing was changed.` };
+    }
+    values.push(v);
+  }
+  return { values };
+}
+
+/** Why no file took its header's coordinate: every staged file states one
+ *  value (`GuiSession._header_coordinates`, GSAS-II's test), so the axis stays
+ *  the pattern number. Where those files are not every staged one (a file
+ *  with no header value, or one typed over), the line names them by row, as
+ *  the agreement lines do; both counts are the server's. */
+export function withheldLine(w: { axis: string; value: number; files: number; rows: number[]; staged: number }
+                             | null | undefined): string | null {
+  if (!w) return null;
+  const [name, unit] = axisParts(w.axis);
+  const who = w.files === w.staged ? `All ${w.files} files`
+    : `${w.rows.map((r) => `#${r}`).join(", ")}`;
+  return `${who} state the same ${name.toLowerCase()} in their headers, `
+    + `${w.value}${unit ? ` ${unit}` : ""}, so the axis stays the pattern number.`;
 }
 
 /** Order's three choices, in the server's vocabulary, with the words and
@@ -175,3 +229,46 @@ export function secondWalkDone(
 /** An Rwp as the tables print it: a percentage at two places. */
 export const rwpText = (rwp: number | null | undefined) =>
   rwp == null || !Number.isFinite(rwp) ? "" : (rwp * 100).toFixed(2);
+
+/** A 2θ in degrees as the Patterns step prints it: up to four places,
+ *  trailing zeros dropped. */
+const deg = (v: number) => String(Number(v.toFixed(4)));
+
+/** Why a member has nothing to fit, as the Patterns step words it. */
+const UNUSABLE = {
+  range: "fewer than 10 usable channels in the fitted 2θ range",
+  counts: "every count in the fitted 2θ range is zero",
+} as const;
+
+/** First, one line per reason some members have nothing to fit, naming them
+ *  by number. Then one line per fact the members disagree on: the commonest
+ *  value with its count of files, then each other value with the rows that
+ *  carry it, so the odd file is found by its number. A range line ends with
+ *  what every member covers. */
+export function agreementLines(a: SeriesAgreement | null | undefined): string[] {
+  const empty = (["range", "counts"] as const).flatMap((why) => {
+    const rows = (a?.unusable ?? []).filter((u) => u.why === why).map((u) => `#${u.pattern + 1}`);
+    return rows.length ? [`Nothing to fit in ${rows.join(", ")}: ${UNUSABLE[why]}`] : [];
+  });
+  return [...empty, ...(a?.differs ?? []).map((d) => {
+    const text = (v: number | string | [number, number]) => d.what === "range"
+      ? `${deg((v as [number, number])[0])}–${deg((v as [number, number])[1])}°`
+      : d.what === "step" ? `${deg(v as number)}°` : `${v} Å`;
+    const [most, ...rest] = d.values;
+    const n = most.patterns.length;
+    const parts = [`${text(most.value)} in ${n} ${n === 1 ? "file" : "files"}`,
+                   ...rest.map((g) => `${text(g.value)} in ${g.patterns.map((i) => `#${i + 1}`).join(", ")}`)];
+    const name = { range: "2θ range", step: "Step", wavelength: "Wavelength" }[d.what];
+    const common = d.what !== "range" ? ""
+      : a!.common_range ? ` · all cover ${deg(a!.common_range[0])}–${deg(a!.common_range[1])}°`
+        : " · no 2θ common to all";
+    return `${name} differs: ${parts.join(", ")}${common}`;
+  })];
+}
+
+/** The project's excluded regions as the Patterns step quotes them, at the
+ *  agreement lines' precision so a narrow region keeps two distinct ends. */
+export function excludedText(regions: readonly (readonly [number, number])[] | null | undefined): string {
+  if (!regions?.length) return "none";
+  return regions.map(([lo, hi]) => `${deg(lo)}–${deg(hi)}°`).join(", ");
+}

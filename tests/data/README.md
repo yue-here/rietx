@@ -58,7 +58,7 @@ docstring holds the rules.
 | `topas_moment_basis_A_mono3_mag_hkl.txt` | TOPAS-64 v6's per-reflection table (columns h k l M d Th I_no_scale_pks I_after_scale_pks; 147 reflections, CRLF, 11 907 bytes, sha256 `b7cee8e32e88e366eea87df9fc7dc9f18644828533503a4fd1866bba27e0d255`) for **our own synthetic input**: one Mn²⁺ site at (0.13, 0.27, 0.41) in BNS 1.1 on a 5.2 / 6.9 / 8.4 Å, β = 115° cell, fractional-basis moment components (0.4, −0.3, 0.3), Landé g 2, the magnetic term alone, constant-wavelength neutrons at λ = 2.41 Å, nothing refined (`iters 0`). The artefact behind `TOPAS_MOMENT_CONVENTION`: `test_magcif.py::test_topas_own_intensities_rerun_the_equal_d_pair_check` re-runs the equal-d pair ratios against it (WP-1328, review of #478) | TOPAS run as a **black-box oracle** by the maintainer on 2026-09-25 (block `A_mono3_mag` of the WP-1328 moment-basis kit); no TOPAS source or macro body was read. The input is transcribed in the test | Program output for an input of ours: numbers only, no TOPAS code or text; test data only — nothing enters the wheel |
 | `topas_export_stephens_str_lor_fwhm_ycalc.txt` | TOPAS-64 v6's Y_calc at **zero cycles** (`Out_X_Ycalc`: 2θ, Y_calc; 2800 points, 10–150° at 0.05°, CRLF, 78 400 bytes, sha256 `07c3661a8a7f58cfe374778c2177493e0c3ea232308f1a0f675740a9498f597e`) for a whole input whose `str` carries the `lor_fwhm` line `write_topas_inp` writes for **our own synthetic model** built in `test_projects_topas.py` (rutile's cell and sites, a Stephens anisotropic strain block of four unequal symmetry-allowed patterns; scale 2.0e-3), copied with `iters 0`. Instrument stated beside it: constant-wavelength neutrons at λ = 1.594 Å, a TCH profile U, V, W, X, Y = 0.05, −0.03, 0.04, 0.02, 0.01 and a Chebyshev background 300, −40, 15 (`test_projects_topas.py::test_topas_convolves_the_written_width_lines`). | TOPAS run as a **black-box oracle** on 2026-10-06 (the licensed TOPAS VM; LP canary passed, 1233/1233 rows to 3.67e-7; 8/8 hkl tables identical to 2026-09-25); no TOPAS source or macro body was read. The model is built in the test, so the input is reproducible from the tree | Program output for an input of ours: numbers only, no TOPAS code or text; test data only — nothing enters the wheel |
 | `topas_export_widths_str_ycalc.txt` | TOPAS-64 v6's Y_calc at **zero cycles** (`Out_X_Ycalc`: 2θ, Y_calc; 2800 points, 10–150° at 0.05°, CRLF, 78 400 bytes, sha256 `f11c96354ae789e97c8a3752ab28636260fa8bf579210eecb8430df0b0e130b6`) for a whole input whose `str` carries the `lor_fwhm` and `gauss_fwhm` lines `write_topas_inp` writes for **our own synthetic model** built in `test_projects_topas.py` (rutile's cell and sites, the same block with `lor_size` 0.03, `gauss_strain` 0.02 and `gauss_size` 0.01; scale 2.0e-3), copied with `iters 0`. Instrument stated beside it: constant-wavelength neutrons at λ = 1.594 Å, a TCH profile U, V, W, X, Y = 0.05, −0.03, 0.04, 0.02, 0.01 and a Chebyshev background 300, −40, 15 (`test_projects_topas.py::test_topas_convolves_the_written_width_lines`). | TOPAS run as a **black-box oracle** on 2026-10-06 (the licensed TOPAS VM; LP canary passed, 1233/1233 rows to 3.67e-7; 8/8 hkl tables identical to 2026-09-25); no TOPAS source or macro body was read. The model is built in the test, so the input is reproducible from the tree | Program output for an input of ours: numbers only, no TOPAS code or text; test data only — nothing enters the wheel |
-| `topas_export_nacl_neutron_ycalc.txt` | TOPAS-64 v6's Y_calc at **zero cycles** (`Out_X_Ycalc`: 2θ, Y_calc; 2800 points, CRLF, 78 400 bytes, sha256 `52e9a1f18224f41396225a3a3da3b48ccd6b634833977a42760f853b9d22e7a2`) for the whole TOPAS input `write_topas_inp(..., free=, instrument=, pattern=, scale="topas")` writes (scale × 100) for **our own synthetic model** `tests/topas_export_cases.py::case_nacl_neutron`, copied with `iters 0`, no `do_errors` and the one `Out_X_Ycalc` line. NaCl, constant-wavelength neutrons, a Chebyshev background, a zero shift and Sabine extinction: the neutron scale constant (× 100) and the `scale_pks` extinction term (`test_topas_refined.py`, `test_topas_whole_input.py`). | TOPAS run as a **black-box oracle** on 2026-10-06 (the licensed TOPAS VM; LP canary passed, 1233/1233 rows to 3.7e-7); no TOPAS source or macro body was read. The model is built in the case module, so the input is reproducible from the tree | Program output for an input of ours: numbers only, no TOPAS code or text; test data only — nothing enters the wheel |
+| `topas_export_nacl_neutron_ycalc.txt` | TOPAS-64 v6's Y_calc at **zero cycles** (`Out_X_Ycalc`: 2θ, Y_calc; 2800 points, CRLF, 78 400 bytes, sha256 `b5230e87bffbe010884b04387bd892ef230c4b2a4637ec1b686166ce6e35bc9e`) for the whole TOPAS input `write_topas_inp(..., free=, instrument=, pattern=, scale="topas")` writes (scale × 100) for **our own synthetic model** `tests/topas_export_cases.py::case_nacl_neutron`, copied with `iters 0`, no `do_errors` and the one `Out_X_Ycalc` line. NaCl, constant-wavelength neutrons, a Chebyshev background, a zero shift and Sabine extinction: the neutron scale constant (× 100) and the `scale_pks` extinction term (`test_topas_refined.py`, `test_topas_whole_input.py`). **Re-run 2026-11-30** for the radiation-aware Sabine prefactor (neutron Xpol 0.01, no polarisation factor; until then the file carried the X-ray prefactor on neutron data): rietx matches it at 2.3e-3, the pre-fix prefactor misses by 0.20 and extinction 0 by 3.8e-2. In the same session the pre-fix input reproduced the 2026-10-06 file byte for byte. | TOPAS run as a **black-box oracle** on 2026-10-06 and again on 2026-11-30 (the licensed TOPAS VM; LP canary passed, 1233/1233 rows to 3.7e-7, and on 2026-11-30 18/18 rows to 2.1e-8); no TOPAS source or macro body was read. The model is built in the case module, so the input is reproducible from the tree | Program output for an input of ours: numbers only, no TOPAS code or text; test data only — nothing enters the wheel |
 | `topas_export_nacl_xray_ycalc.txt` | TOPAS-64 v6's Y_calc at **zero cycles** (`Out_X_Ycalc`: 2θ, Y_calc; 10000 points, CRLF, 280 000 bytes, sha256 `c3653d9afb8a2d80ac1c2c8d53a5850cb49b4bf9caa3d77a5d68729eb45e0eb1`) for the file `write_topas_inp(..., free=, instrument=, pattern=, scale="topas")` writes for **our own synthetic model** `tests/topas_export_cases.py::case_nacl_xray`, copied with `iters 0`, no `do_errors` and the one `Out_X_Ycalc` line. NaCl, Cu Kα₁/Kα₂ at K = 0.5 and a specimen displacement: `LP_Factor`, the X-ray scale constant K and the displacement term (`test_topas_whole_input.py`). The case declares `Source.dispersion = Dispersion()` (on): TOPAS's Y_calc matches rietx at 2.4e-3 with it and at 4.4e-2 with it off, so it carries the anomalous term. Extinction is 0 here; the X-ray extinction unit is measured by `topas_export_nacl_xray_ext20_ycalc.txt`. | TOPAS run as a **black-box oracle** on 2026-10-06 (the licensed TOPAS VM; LP canary passed, 1233/1233 rows to 3.7e-7); no TOPAS source or macro body was read. The model is built in the case module, so the input is reproducible from the tree | Program output for an input of ours: numbers only, no TOPAS code or text; test data only — nothing enters the wheel |
 | `topas_export_nacl_xray_ext20_ycalc.txt` | TOPAS-64 v6's Y_calc at **zero cycles** (`Out_X_Ycalc`: 2θ, Y_calc; 10000 points, CRLF, 280 000 bytes, sha256 `1a4961534371ff529a8911172c9c0b325cffca9f0b931a4dd25938b138955f2d`) for the file `write_topas_inp(..., free=, instrument=, pattern=, scale="topas")` writes for **our own synthetic model** `tests/topas_export_cases.py::case_nacl_xray` with the phase's extinction set to 20, copied with `iters 0`, no `do_errors` and the one `Out_X_Ycalc` line (the `scale_pks` term TOPAS ran is the one the writer emits, byte for byte with the parameter's value in place of its name). The X-ray |F|² unit of the Sabine `scale_pks` term: with TOPAS's `A01^2 + B01^2 + A11^2 + B11^2` taken as rietx's |F|² (factor 1) rietx's `predict()` matches at 2.6e-3, the case's own floor; extinction 0 misses by 2.4e-1 and the neutron factor 100 by 3.7 (`test_an_xray_extinction_is_written_in_electrons_squared`). In the same session TOPAS's `A01^2 + B01^2 + A11^2 + B11^2` was 1.0008 × rietx's |F|² on average over 16 reflections (the scattering-factor tables), and the extinction-0 run reproduced `topas_export_nacl_xray_ycalc.txt` byte for byte. | TOPAS run as a **black-box oracle** on 2026-10-08 (the licensed TOPAS VM, tc.exe SHA-256 `292A95FD…95EED0CC`; LP canary passed, 18/18 rows to 2.1e-8); no TOPAS source or macro body was read. The model is built in the case module, so the input is reproducible from the tree | Program output for an input of ours: numbers only, no TOPAS code or text; test data only — nothing enters the wheel |
 | `topas_export_nacl_pspline_ycalc.txt` | TOPAS-64 v6's Y_calc at **zero cycles** (`Out_X_Ycalc`: 2θ, Y_calc; 1200 points, CRLF, 33 600 bytes, sha256 `986f9809c2d4d5e362182492a7d7a406f4646d45fff5d25f50df3fec4a2f52c5`) for the file `write_topas_inp(..., free=, instrument=, pattern=, scale="topas")` writes for **our own synthetic model** `tests/topas_export_cases.py::case_nacl_pspline`, copied with `iters 0`, no `do_errors` and the one `Out_X_Ycalc` line. NaCl, neutrons, a smoothed P-spline background and FCJ axial divergence: the `fit_obj` B-spline pieces, the `penalty` terms (TOPAS printed P = 32.039846 for this run, rietx's Σr² 32.039846) and `Finger_et_al` (`test_topas_whole_input.py`). | TOPAS run as a **black-box oracle** on 2026-10-06 (the licensed TOPAS VM; LP canary passed, 1233/1233 rows to 3.7e-7); no TOPAS source or macro body was read. The model is built in the case module, so the input is reproducible from the tree | Program output for an input of ours: numbers only, no TOPAS code or text; test data only — nothing enters the wheel |
@@ -113,6 +113,9 @@ docstring holds the rules.
 | `cif_dictionaries/ddl.dic` | The DDLm attribute dictionary **4.2.0** the three above conform to (dated 2026-06-29). 108 786 bytes. | COMCIFS `DDLm` at tag `v4.2.0`, commit `525e587463c8a649c2d8d3798a766eef89d3f066`, fetched 2026-10-09 through `gh api` and committed byte for byte; SHA-256 `ffcd5d2794d37dedb0fbfad0432b340b52b32f57e77c97158ac48193504b5062` | CC BY 4.0, stated in the file's own `SPDX-License-Identifier` line; attribution in `ATTRIBUTION.md` § Format specifications. Test data only — nothing enters the wheel |
 | `cif_dictionaries/templ_attr.cif` | Attribute templates **2.0.0** (dated 2026-04-20), the file `cif_core.dic` imports 323 definitions' attributes from as doi:10.1107/cifdic_attr_2.0.0. 37 229 bytes. | COMCIFS `Attribute_Templates` at tag `v2.0.0`, commit `a4d4fa550aad5a9133c68b9772fb6b77588894d5`, fetched 2026-10-09 through `gh api` and committed byte for byte; SHA-256 `3003aecf806300cf46a6541eb3a93bde88e6245dbac5f3469f3798a78a9d281b` | CC BY 4.0, stated in the file's own `SPDX-License-Identifier` line; attribution in `ATTRIBUTION.md` § Format specifications. Test data only — nothing enters the wheel |
 | `cif_dictionaries/templ_enum.cif` | Enumeration templates **1.4.9** (dated 2026-04-20), imported 37 times by `cif_core.dic` as doi:10.1107/cifdic_enum_1.4.9. 140 908 bytes. | COMCIFS `Enumeration_Templates` at tag `v1.4.9`, commit `7bd3b60895b20f4e9db22c169d1970767b1bb491`, fetched 2026-10-09 through `gh api` and committed byte for byte; SHA-256 `5b224ae7d4e360e049459644cbe662a7995fb2d4213b313bff94e5d137959184` | CC BY 4.0, stated in the file's own `SPDX-License-Identifier` line; attribution in `ATTRIBUTION.md` § Format specifications. Test data only — nothing enters the wheel |
+| `fullprof_ins0/MAB_200K.dat` | Mn₂AlB₂ at **200 K**, neutron, a FullProf `Ins = 0` file written by WinPLOTR ("INSTRM_0"). Seven `!` lines, the count line `4.635370 0.150000 136.335373`, then 879 whole-number counts ten to a line (the last line nine), CRLF. The 879th count is **0**. FullProf reports it as "Zero counts at step no. 879" and fits it at no weight. The header carries WinPLOTR's "Sigmas will not be rigourously right" line and **no NUL**. 7 842 B, SHA-256 `1c0de19e7adbadd21fa6ae26df5990f6c0bf301302d80eba5a0ef0881628ddc8`. The deposit's `.pcr` refines it at λ = 2.43645 Å with 0–12° excluded. The header's `WAVE (A): 1.54060` is WinPLOTR's own value. Format facts: § FullProf `Ins = 0` below | Mendeley Data deposit doi:10.17632/btb6s33sxp.1 (Potashnikov, Felner, Keren, Hoser, Kota, Barsoum, Rivin, Pesach and Verger, published 2018-10-09), `Refinement Data.zip` (SHA-256 `62010dfd2977922a3d808722d2893cceb6bc8d9f32d591ee05af81ca33b982ac`), member `NPD/200 K/MAB_200K.dat`. Data of D. Potashnikov *et al.*, *J. Magn. Magn. Mater.* (2019), doi:10.1016/j.jmmm.2018.09.078. Fetched 2026-12-05 through the Mendeley Data public API (issue #1834, WP-2309) | **CC BY 4.0**, the deposit's stated data licence (`data_licence` in its public-API record). Attribution: the deposit's DOI and the article above. Committed byte for byte into this directory; no other change. Test data only, nothing enters the wheel |
+| `fullprof_ins0/MAB_1p6K.dat` | Mn₂AlB₂ at **1.6 K**, the same layout. Count line `4.573990 0.150000 136.423996`, 880 counts ten to a line, none zero. Line 3 (`! Initial format:`) holds **7 NUL bytes** and other uninitialised bytes from WinPLOTR's buffer. This is the file issue #1834 reported refused as binary. 7 850 B, SHA-256 `ac4c685cb52e8b3c32c707a80a91c5f6c73338fb7371b9a5071f22e815edb404` | Mendeley Data deposit doi:10.17632/btb6s33sxp.1 (Potashnikov, Felner, Keren, Hoser, Kota, Barsoum, Rivin, Pesach and Verger, published 2018-10-09), `Refinement Data.zip` (SHA-256 `62010dfd2977922a3d808722d2893cceb6bc8d9f32d591ee05af81ca33b982ac`), member `NPD/1.6 K/MAB_1p6K.dat`. Data of D. Potashnikov *et al.*, *J. Magn. Magn. Mater.* (2019), doi:10.1016/j.jmmm.2018.09.078. Fetched 2026-12-05 through the Mendeley Data public API (issue #1834, WP-2309) | **CC BY 4.0**, the deposit's stated data licence (`data_licence` in its public-API record). Attribution: the deposit's DOI and the article above. Committed byte for byte into this directory; no other change. Test data only, nothing enters the wheel |
+| `fullprof_ins0/MAB_100K.dat` | Mn₂AlB₂ at **100 K**, the same layout as the 200 K file (879 counts, the last 0), six `!` lines. Its `! Initial format:` line holds 23 NULs and **a bare LF** inside the CRLF file. Split at LF, it becomes three lines, and the two continuations carry no `!`. FullProf reads it (its `.out` in the deposit, and FullProf 8.20 here), since a header line is any line that does not read as the count line. 7 787 B, SHA-256 `50d316d2d08a22a4a044a6af1aa265251630a0d11927c6fd3918629695683fa8` | Mendeley Data deposit doi:10.17632/btb6s33sxp.1 (Potashnikov, Felner, Keren, Hoser, Kota, Barsoum, Rivin, Pesach and Verger, published 2018-10-09), `Refinement Data.zip` (SHA-256 `62010dfd2977922a3d808722d2893cceb6bc8d9f32d591ee05af81ca33b982ac`), member `NPD/100 K/MAB_100K.dat`. Data of D. Potashnikov *et al.*, *J. Magn. Magn. Mater.* (2019), doi:10.1016/j.jmmm.2018.09.078. Fetched 2026-12-05 through the Mendeley Data public API (issue #1834, WP-2309) | **CC BY 4.0**, the deposit's stated data licence (`data_licence` in its public-API record). Attribution: the deposit's DOI and the article above. Committed byte for byte into this directory; no other change. Test data only, nothing enters the wheel |
 
 Note — the Rouse fixture carries only the blocks that could be read
 unambiguously from the available scan (each cell holds five *consecutive* µR
@@ -658,6 +661,21 @@ the old columns were off by exactly that, and the new ones by 5e-13 to 8e-10,
 the oracle's own precision. The other five states reproduced bit-for-bit and
 were not re-captured.
 
+**WP-2314 re-baseline, angle 7 (2026-12-04)**: all ten states, on macOS 26
+arm64 (Python 3.12.10, numpy 2.5.5). The structure factor's phase factor
+exp(2πi h·x) is now the product of three one-axis factors, each read from a
+table over that axis's indices, where it was one exponential of the summed
+argument. The two agree to rounding (`tests/test_site_block.py`), so every
+state that reads a structure factor moved in its last bits. At the
+states' fixed parameters, `y_calc` and `residual` moved by at most 9.7e-16
+of the key's largest value. `theta` is bit-identical except `toy_pawley`'s,
+whose start intensities are seeded from |F|² (5.3e-16, with `pawley_x0`).
+`jacobian` moved by at most 5.9e-13 of its largest value. Measured per
+column against the column's norm, the largest moves are 4.4e-11
+(`toy_roughness`), 1.1e-11 (`srm660c`) and 3.2e-12 (`toy_rich`). Those
+are finite-difference columns, which divide a rounding-level change in the
+pattern by their step. The rest are under 2e-13.
+
 These are *environment-pinned* bit patterns, not physical reference values: a
 different BLAS/numpy build may legitimately differ in final bits.  **WP-1002
 measured which half of that sentence is true.**  The *numpy* half is not:
@@ -1061,6 +1079,10 @@ of the very same `*MEAS_SCAN_*` keys — and both formats decide σ by
 * `Omega-2Theta_scan_high_temperature.rasx` — `TwoThetaOmega`, 44–49° at
   0.0048°, the second non-integral "counts" file above.
 
+Neither vendored `.rasx` has an optic in the beam: both say
+`DetectorMonochromator SelectedUnit="None"`. So the reader records no optics. A `.rasx`
+with a diffracted-beam monochromator or a filter in the beam reopens WP-1539's fenced task.
+
 ### `bruker_absorber.brml` — the third answer to the attenuator question
 
 `.brml` is what DIFFRAC.MEASUREMENT writes: a zip of XML in which
@@ -1099,6 +1121,10 @@ orders the scans. And its `RecordedRawDataView` has `Length="1280"` — each row
 a whole position-sensitive-detector frame — while its `ScanAxes` still declares
 `AxisId="TwoTheta"`, so the axis check passes and **only the recorded view's own
 length says the rows are not a profile**.
+
+The vendored `.brml`'s one mounted optic is a slit and an absorber. Its `AvailableOptics`
+lists optics that are not mounted, so the reader records no optics. A `.brml` with a
+diffracted-beam monochromator or a filter mounted reopens WP-1539's fenced task.
 
 ### `bruker_raw4_scrambled.raw` — a real header whose intensities are not real
 
@@ -1319,6 +1345,49 @@ live loop open their datasets with `TOF_XYE(...)`, which is why that macro is a
 dataset opener. Every one of those is a time-of-flight file, and its banks are
 then refused at build by name (issue #193) while a constant-wavelength dataset
 beside them still builds: 13 more datasets build than before.
+
+#### TOPAS time of flight — each macro's law, measured against TOPAS v6 (2026-10-01)
+
+`io/projects/topas_tof.py` maps a time-of-flight dataset onto `TOFSource` and
+`ProfileTOF`. The reference gives the macros' signatures only (§19.3.11), so
+each law was measured on TOPAS v6 as a **black box**, on synthetic `d_Is` and
+`str` phases (peaks at d = 1.0–2.5 Å, a flat pattern, `iters 0`); no macro body
+was read.
+
+| construct | law | measured |
+|---|---|---|
+| `TOF_x_axis_calibration(t0, ·, t1, ·, t2, ·)` | `Xo = t0 + t1·d + t2·d²` | t0 7.5, t1 10000, t2 −3.25: every `Xo` to 1e-6 µs |
+| `scale_pks = D_spacing^4;` | × d⁴ | `I_after/I_no` = 1, 5.0625, 16, 39.0625 |
+| `TOF_PV(fw, F, lor, η, t1)` | pseudo-Voigt, FWHM = 10⁻⁵·F·t1·d, fraction η | FWHM ∝ F, ∝ d, ∝ t1; h·Γ/area 0.9394 at η 0, 0.635 at η 1 |
+| `TOF_Exponential(a0, ·, a1, ·, w, t1, ±)` | rate ln(1000)·(a0 + a1/d^w)/t1; `+` late, `−` early | r·t1 = 20 ln 1000 at a0 20; ∝ 1/d⁴ at w 4, 1/d at w 1; ∝ 1/t1 |
+| `exp_conv_const c` | rate −ln(0.001)/c, late for c > 0 | c = −Ln(0.001)/0.05 → 0.0500000 µs⁻¹ at every d |
+| `push_peak` / rise / `bring_2nd_peak_to_top` / decay / `add_pop_1st_2nd_peak` | the back-to-back pulse, the same as the two in series (VD82 eq. 10: the members are not unit-area) | 9.8e-4 of max against rietx's pulse, 0.71 off the equal-weight sum; with `scale_top_peak 3` 0.137 off, a weighted pair (`tof/topas_stack/`) |
+| intensity | TOPAS = rietx × 0.01/sin θ_bank at one scale | Si and NiO per d-group, \|ln dev\| ≤ 1.3e-7 (b² in barn vs fm²; rietx's sin θ_bank) |
+| `bkg c0 c1 …` | rietx's shifted Chebyshev, on TOPAS's output grid ends | `bkg 0 1`, `0 0 1`, `1 0 0 1`: 5e-7 (print precision) |
+| `Lam` on a `TOF_LAM` bank | 0 — no wavelength of its own | `phase_out` |
+| equations | juxtaposition is `*` (same rank, left to right); `^` right-associative, above unary minus | `6/2 3` = 9, `2^3 2` = 16, `-2^2` = −4, `2^3^2` = 512 |
+| `extra_X_left`/`_right` | reflections generated only that far outside the range (default 0.5) | a peak 20 µs below `start_X` missing on the TOPAS side: 6e-3 of max until set |
+
+**Forward identity** (rietx bank → `from_tof` → TOPAS v6 `iters 0`, against
+the clean-room forward model): NiO + Si, DIFC 10000, DIFA −3.25, TZERO 7.5,
+2θ 90°, Chebyshev background — profile type 1, type 3, and type 3 with DIFB ≠ 0
+all agree per reflection (positions 5e-9 µs, intensities |ln ratio| 2.6e-7,
+the written widths and rates 5e-13) and in Y_calc to 1.26–1.44e-3 of the
+maximum, which is TOPAS's 1e-3 exponential cut. Four planted writer errors —
+DIFA's sign, α and β swapped, d³ for d⁴, TZERO in ms — each fail (Y_calc
+0.24–0.75, and positions or intensities). TOPAS's own convolution step
+matters on a coarse grid: where a rise exponential spans a channel or two, the
+default step leaves several 1e-3 of the maximum, and `convolution_step 4`–`8`
+removes it (measured on a variant of an archive standard, whose values are not
+quoted here), so `from_tof` takes `convolution_step=` for such a bank.
+
+**In CI:** `tof/topas_synthetic/` vendors one synthetic case of that identity
+at reduced size — the same NiO + Si bank over 8000–12000 µs, profile types 1
+and 3, the `.inp` this package wrote and the `Y_calc` TOPAS computed from it
+(synthetic input, no measured data; its README has the generator, the program
+version, the date and the hashes). `test_tof_topas_synthetic.py` holds rietx
+to 1.5e-3 of the maximum against it (measured 1.26e-3 and 1.05e-3), with DIFA's
+sign and an α/β swap planted on the rietx side as the arms that must fail.
 
 ### FullProf `.pcr` — six real files, none of them vendorable
 
@@ -1817,6 +1886,40 @@ structure. It does **not** prove the key vocabulary, carrying only **5** of the
 it is also the evidence that the comma before the terminator is optional. The
 key table above is what the real files prove, and the two together are why the
 reader requires only `DataAngleRange`, `ScanStepSize` and the marker.
+
+## FullProf `Ins = 0` pattern files (WP-2309)
+
+### The format, against the manual, FullProf 8.20 and the deposit files
+
+FullProf is closed, so every fact below comes from its manual, from FullProf 8.20 run as a
+black box, or from the nine `.dat` files of the Mendeley deposit above (three vendored).
+The manual is J. Rodríguez-Carvajal, *An Introduction to the Program FullProf 2000*
+(`FullProf_Manual.pdf` in the FullProf 8.20 distribution, section `FILE.dat`, `Ins = 0`).
+It gives the Fortran that reads the file. FullProf 8.20 (`fp2k`, x86_64 under Rosetta) was
+run on the deposit's own 200 K `.pcr` with 19 variants of `MAB_200K.dat`, measured
+2026-12-05. The reader `rietx.io.formats.fullprof_ins0` was written from this table.
+
+| fact | manual | FullProf 8.20 | deposit files | reader |
+|---|---|---|---|---|
+| header | "Up to seven comment lines are accepted". The code skips any line whose list-directed read of three reals fails | read 0, 7, 8 and 9 header lines, a `#` line, a line of plain text and a blank line alike | six or seven `!` lines; in `MAB_100K.dat` a bare LF inside a `!` line makes two more lines with no `!` | any line before the count line is header, with no limit |
+| count line | the first three reals at the start of a line are Ti, step and Tf | text after the third number is ignored | `4.635370 0.150000 136.335373` and `4.573990 0.150000 136.423996` | the first line whose first three fields are numbers and give four points or more |
+| point count | `npts = (Tf-Ti)/step + 1.5`, truncated | 878.4 steps gives 879 points | 879 and 880 points, each matching its count line | the same rule |
+| a line of three numbers giving fewer than 4 points | skipped as header | not run | none | skipped as header |
+| intensities | `READ(i_dat,*)` of `npts` values, free format | read seven to a line and comma-separated alike; reals are read as written (8787.5) | whole numbers, ten to a line in fields of 8, the last line short | `npts` values, any number to a line, separated by whitespace or commas |
+| fewer values than `npts` | an error exit | "Error on Intensity file, check your instr parameter!" | none | refused, naming both counts |
+| more values than `npts` | the read stops at `npts` | read the first `npts` and ignored the rest | none | refused, naming both counts, since a wrong step also gives this disagreement (`src/rietx/io/CLAUDE.md` § The stored number) |
+| σ | not given for `Ins = 0`; the other count formats set `var = y` | `var = y`: scaling every count by 4 halves R_exp, 1.44 to 0.721 %, and `w = 1/y` over the 828 fitted points predicts 1.45 % | no σ column | σ = √y |
+| a count of zero or below | not given | "Intensity fixed to 1.0 and variance to 1E6" for 0 and for −5 | the last count of 7 of the 9 files is 0 | σ = 0, so `read_pattern` leaves the point out of the fit (`PATTERN_SIGMA_NONPOSITIVE`) and keeps its value |
+| axis | Ti may be 2θ, a flight time or an energy; the `.pcr` says which | not run | 2θ | read as 2θ; nothing in the file states an axis |
+| `BANK` line | read as an Argonne time-of-flight header | not run | none | not this reader's: the `gsas` reader claims a `BANK` line first |
+| NUL and other control bytes | not mentioned | read `MAB_100K.dat` unchanged | in line 3 of 8 of the 9 files | allowed in header lines |
+| line ends | not mentioned | read CRLF and LF alike | CRLF; one bare LF | either |
+| `WAVE (A):` line | not part of the format | a comment | `1.54060 1.54060 1.00000` in all 9, for data refined at 2.43645 Å | not read |
+| `Sigmas will not be rigourously right` | not part of the format | a comment | in 3 of the 9 headers | reported (`PATTERN_INTENSITY_SCALED`), quoting the line |
+
+GSAS-II 5.8.4's importer (`imports/G2pwd_FP.py`) agrees on the count line and on the free
+format. It gives a count of zero or below no weight, as FullProf does. It reads until the
+2θ of a point reaches Tf, so it reads a short file without a word.
 
 ## WP-2003 family D — the ILL D1B Co₃O₄ quench series, with planted known-bad patterns
 

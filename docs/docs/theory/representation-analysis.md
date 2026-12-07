@@ -505,7 +505,55 @@ A_\tau \;=\; \lVert \mathbf{A}_B \rVert .
 
 {source}`rietx.report.distortion.distortion_totals`
 
-Its esd is the linearised one of {eq}`est-derived` (Estimation), with the unit vector
+The norm is taken in a stated metric. The mode analysis is done on a structure whose
+lattice matches the parent's, the strain being added afterwards {cite}`perezmato2010`, so
+the modes are orthonormal in the strain-free reference metric $G_\mathrm{ref}$, the
+parent's cell carried into the child's frame by the transformation $P$. By default
+$G_\mathrm{parent}$ is the metric of the cell the parent states, and under it the
+supplementary tables of {cite}`perezmato2010` are reproduced at the last printed digit
+(LaMnO₃ and SrZrO₃ at 300 K):
+
+```{math}
+:label: est-block-gref
+
+G_\mathrm{ref} \;=\; P^{\top} G_\mathrm{parent}\, P .
+```
+
+{source}`rietx.crystallography.representation.distortion.reference_metric`
+
+With `reference="average"` $G_\mathrm{parent}$ is instead the parent-symmetric part of the
+child's own metric, the Reynolds average $\langle R^{\top} G R \rangle$ over the parent
+point group. The two differ by the Γ1 strain between the child's parent-symmetric cell and
+the stated parent cell, a Γ-point order parameter {cite}`campbell2006`. Per parent axis,
+with $a_i$ the refined edge and $a_{\mathrm{ref},i}$ the edge of the record's fixed
+reference cell carried back into the parent's frame, the strain and its esd are
+
+```{math}
+:label: est-block-strain
+
+\varepsilon_i \;=\; \frac{a_i}{a_{\mathrm{ref},i}} - 1 ,
+\qquad
+\sigma(\varepsilon_i) \;=\; \frac{\sigma(a_i)}{a_{\mathrm{ref},i}} ,
+```
+
+{source}`rietx.crystallography.representation.distortion.reference_strain`
+
+where $\sigma(a_i)$ is read from the same covariance as every other esd. For a cubic parent
+every length scales with the edge, so one factor converts between the two references:
+
+```{math}
+:label: est-block-atau-parent
+
+A_\tau^{(\mathrm{parent})} \;=\; \frac{A_\tau^{(\mathrm{average})}}{1 + \varepsilon} .
+```
+
+{source}`rietx.report.distortion.distortion_totals`
+
+The reference is fixed for the life of a record, so a fit refines the amplitudes and the
+parent's cell, never re-decomposes, and reports $A_\tau$ in the stated reference with
+$\varepsilon$ beside it.
+
+Its esd is the linearised one of {eq}`est-derived` (Esds and intervals), with the unit vector
 $\mathbf{c} = \mathbf{A}_B / A_\tau$ as the partials and $\mathrm{Cov}_B$ the
 block's covariance from the same $f^2$-inflated matrix as every other esd, so
 $\sigma(A_\tau) = \sqrt{\mathbf{c}^\top \mathrm{Cov}_B\, \mathbf{c}}$. It is

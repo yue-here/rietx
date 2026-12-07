@@ -66,9 +66,13 @@ AMPS = "phases.0.distortion_modes.modes.*.amplitude"
 # --------------------------------------------------------------------------
 NATAO3_A, NATAO3_C, NATAO3_U = 5.5503, 3.9335, 0.0241
 NATAO3_T = ([[1, 1, 0], [-1, 1, 0], [0, 0, 1]], [0, 0, 0])
-#: the code's decomposition of Kennedy's structure, Å (measured 2026-10-21 on
-#: this branch, macOS arm64); Perez-Mato 2010 Table 14 prints 0.38
-NATAO3_A_TAU = 0.378621159765
+#: the code's decomposition of Kennedy's structure against the parent at a/√2,
+#: Å (measured 2026-12-04, macOS arm64); Perez-Mato 2010 Table 14 prints 0.38
+NATAO3_A_TAU = 0.378336719599
+#: the cubic edge AMPLIMODES states for this structure's parent, and the M3+
+#: amplitude it prints there (Perez-Mato, Orobengoa & Aroyo 2010 supplementary
+#: tables, NaTaO3-P4/mbm)
+NATAO3_PRINTED_PARENT_A, NATAO3_PRINTED_A_TAU = 3.9313, 0.3790
 
 # --------------------------------------------------------------------------
 # LaMnO₃ (the shipped GSAS-II tutorial CIF) against Pm-3m, Mn at the origin
@@ -166,7 +170,17 @@ def lamno3_data():
 # --------------------------------------------------------------------------
 
 def test_natao3_is_one_m_point_mode_of_0_38_angstrom():
-    """Kennedy's structure decomposes to one mode on O2, 0.378 Å (Table 14: 0.38)."""
+    """Kennedy's structure decomposes to one mode on O2, 0.378 Å (Table 14: 0.38).
+
+    At the parent the supplementary table states (3.9313 Å) it is the printed
+    0.3790 at its last digit; the fixture's parent, a/√2 of the 843 K child,
+    is 0.0008 off that edge (the strain), and its 0.37834 is the default's
+    reading of a parent stated there.
+    """
+    printed = D.displacive_statement(natao3_parent(NATAO3_PRINTED_PARENT_A), natao3_child(),
+                                     NATAO3_T)
+    (row,) = printed.phase.distortion_modes.modes
+    assert round(abs(row.amplitude.value), 4) == pytest.approx(NATAO3_PRINTED_A_TAU, abs=1e-9)
     statement = D.displacive_statement(natao3_parent(), natao3_child(), NATAO3_T)
     (mode,) = statement.phase.distortion_modes.modes
     assert (mode.site, mode.k, mode.isotropy_group) == ("O", ("1/2", "1/2", "0"), "P4/mbm (127)")
@@ -461,7 +475,10 @@ def test_with_every_amplitude_zero_the_child_is_the_parent_times_det_p_squared(c
     labels = [parent.atoms[s].label for s in statement.site_map]
     atoms = [a.model_copy(update={"biso": P_(value=biso[lab])})
              for a, lab in zip(statement.phase.atoms, labels, strict=True)]
-    phase = statement.phase.model_copy(update={"atoms": atoms,
+    # the parent's own cell, unstrained, through the derived cell (C3b)
+    held = statement.phase.parent_cell.model_copy(update={
+        "cell": parent.cell, "strain": [P_(value=0.0) for _ in statement.phase.parent_cell.strain]})
+    phase = statement.phase.model_copy(update={"atoms": atoms, "parent_cell": held,
                                                "cell": _child_cell(parent, transform)})
     tt = np.arange(10.0, 120.0, 0.02)
     y_child = np.asarray(rx.Refinement(Structure(phases=[phase]), neutron()).predict(tt))
@@ -665,13 +682,60 @@ def bt1():
     final = _B + [ZERO, CELL, *WIDTHS, "phases.0.atoms.*.biso"]
     runs = {}
     statement = D.displacive_statement(lamno3_parent(), start.structure.phases[0], LAMNO3_T)
+    # the statement's cell is the parent's edge plus two held Γ strains (C3b):
+    # freed, they are the coordinate arm's a, b, c in another chart.  CELL names
+    # phase 0, and ``phases.0.cell.*`` reaches only the child's locked six (it is
+    # ``phases.*.cell.*`` whose ``*`` spans ``0.parent_cell``), so the parent's
+    # edge is named
     for label, structure, free in (
-            ("coordinates", start.structure.model_copy(deep=True), "phases.0.atoms.*.dof.*"),
-            ("modes", Structure(phases=[statement.phase]), AMPS)):
+            ("coordinates", start.structure.model_copy(deep=True), ["phases.0.atoms.*.dof.*"]),
+            ("modes", Structure(phases=[statement.phase]),
+             [AMPS, "phases.0.parent_cell.cell.*", "phases.0.parent_cell.strain.*"])):
         ref = rx.Refinement(structure, start.instrument.model_copy(deep=True), history=False)
-        result = ref.fit(data, plan=plan([("final", final + [free])]), two_theta_limits=LIMITS)
+        result = ref.fit(data, plan=plan([("final", final + free)]), two_theta_limits=LIMITS)
         runs[label] = (ref, result)
     return statement, runs
+
+
+@pytest.mark.xdist_group("displacive-bt1")
+def test_the_fit_prints_the_strain_between_the_refined_parent_edge_and_the_reference(bt1):
+    """A guessed parent cell, refined: A_τ stays in the stated reference, the strain says by how much.
+
+    The statement is made against a 3.9 Å parent, a round edge, written to the
+    record as ``reference_cell`` and never re-decomposed; the fit frees the
+    parent's edge, which walks to the crystal's (measured 2026-12-04: 3.9358).
+    Every block then carries ε = a/a_ref − 1 per parent axis (+0.0092) with
+    σ(ε) = σ(a)/a_ref, and ``distortion.reference_strain`` of the refined
+    phase gives the same.  A_τ is ‖A‖ of the refined amplitudes.  Positive
+    arm: the refined child re-decomposed against its own Γ-average
+    (``reference="average"``) gives every A_τ ×(1 + ε) exactly, 0.9 % off
+    what the fit reports, so a total that re-decomposed at fit close would be
+    caught.  Here that is under 2 esd of every A_τ; against a 5.0 Å guess it
+    would be ×1.27, which is why the strain is printed beside A_τ.
+    """
+    statement, runs = bt1
+    ref, result = runs["modes"]
+    assert statement.phase.distortion_modes.reference_cell[1] == pytest.approx(7.8, rel=1e-12)
+    edge = {p.path: p for p in result.parameters}["phases.0.parent_cell.cell.a"]
+    strain, esd = edge.value / 3.9 - 1.0, edge.stderr / 3.9
+    assert strain == pytest.approx(0.0092, abs=5e-4)
+    assert result.distortion_totals
+    for t in result.distortion_totals:
+        assert t.reference_strain == pytest.approx((strain,) * 3, rel=1e-9, abs=1e-12)
+        assert t.reference_strain_esd == pytest.approx((esd,) * 3, rel=1e-9)
+    assert D.reference_strain(ref.structure.phases[0]) == pytest.approx(
+        (strain,) * 3, rel=1e-9, abs=1e-12)
+    refined = ref.structure.phases[0]
+    again = {(r.irrep, tuple(r.k)): r.amplitude for r in D.mode_amplitudes(
+        lamno3_parent(), refined, LAMNO3_T, reference="average").rows}
+    rows = {p.path: p.value for p in result.parameters}
+    for t in result.distortion_totals:
+        amps = [rows[f"phases.0.distortion_modes.modes.{i}.amplitude"] for i in t.modes]
+        assert t.a_tau == pytest.approx(math.sqrt(sum(a * a for a in amps)), rel=1e-12)
+        if t.a_tau < 0.05:
+            continue
+        assert again[(t.irrep, tuple(t.k))] == pytest.approx(t.a_tau * (1.0 + strain), rel=1e-6)
+        assert again[(t.irrep, tuple(t.k))] != pytest.approx(t.a_tau, rel=5e-3)
 
 
 @pytest.mark.xdist_group("displacive-bt1")
@@ -680,7 +744,9 @@ def test_the_shipped_bt1_pattern_refines_alike_on_coordinates_and_on_modes(bt1):
 
     The real BT-1 LaMnO₃ pattern with the GSAS-II tutorial's nuclear model
     (``test_acceptance_magnetic_lamno3``'s protocol to its widths stage), then
-    one final stage freeing either.  The two are one linear reparametrisation,
+    one final stage freeing either.  The mode arm's cell is derived (C3b): the
+    parent's edge and the two Γ strains, freed, are the same freedom as the
+    coordinate arm's a, b, c.  The two are one linear reparametrisation,
     so the answers agree to the solver's stopping point (measured 2026-10-21:
     Rwp 6e-12 relative, coordinates 1.6e-9, esds 3e-7 relative), and the
     statement of the converged coordinate fit computes its pattern to
