@@ -127,8 +127,7 @@ With a plan that frees U, V and W, read `RESOLUTION_UNCONSTRAINED` in the code c
 The default is `["*"]`, every parameter.
 A parameter it leaves out restarts from the starting model on every pattern.
 A pattern that matches no parameter warns with a `UserWarning` naming it, before the first fit.
-A pattern that could name a variable is not checked, because the `constrain` hook declares variables after that check.
-That is a pattern starting `vars.`, or one whose first segment holds a `*`, such as `*B_site`.
+A pattern starting `vars.` is not checked, because the `constrain` hook declares variables after that check.
 A single string is one pattern.
 
 A refined atomic coordinate crosses as its site's displacement.

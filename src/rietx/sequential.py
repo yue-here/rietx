@@ -873,21 +873,16 @@ def _carry_findings(structure: Structure, instrument: Instrument,
     the declared one :func:`_carry_into` matches and the twin-merged one the
     ``constrain`` hook runs in, so neither warns on a path the other carries.
 
-    A pattern that could name a variable is left out, because a series
-    declares one in its hook, after this check: a ``vars.`` pattern, and one
-    whose first segment holds a ``*`` (``*B_site``), which fnmatch lets run
-    across the dot.  So ``*.cel.*`` is not judged; silence there costs a
-    typo's warning, where a warning would teach a caller carrying a variable
-    to ignore the channel.
+    A ``vars.`` pattern is left out, because a series declares a variable
+    in its hook, after this check, and :func:`~rietx.refine._check_declaration`
+    leaves the same patterns for the same reason.  A variable is carried
+    under its ``vars.`` name, so a pattern reaching one only through a
+    leading ``*`` (``*B_site``) is judged against the model and warns.
     """
-    def could_name_a_variable(glob: str) -> bool:
-        head = glob.split(".", 1)[0]
-        return "*" in head or fnmatch.fnmatchcase(VAR_PREFIX.rstrip("."), head)
-
     known = {e.path for model in (structure, merge_site_twins(structure))
              for e in ParameterTable(model, instrument).entries}
     return _empty_match_findings(
-        "carry moved", [g for g in carry if not could_name_a_variable(g)], known,
+        "carry moved", [g for g in carry if not is_variable_path(g)], known,
         lists="Refinement(structure, instrument).parameters()", literals=True,
         instrument=instrument)
 

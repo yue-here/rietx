@@ -15,6 +15,7 @@ fitted value, so every test here asserts on the reported diagnostics and on
 values that were fitted independently of them.
 """
 
+import fnmatch
 import json
 from typing import get_args
 
@@ -297,7 +298,7 @@ def test_a_carry_pattern_matching_nothing_warns_before_the_first_fit():
     said = "which matches no parameter of this model."
     assert _carry_findings(structure, instrument,
                            ["phases.*.cell.*", "phases.*.cel.*",
-                            "instrument.zero_shif", "vars.*", "*B_site"]) == [
+                            "instrument.zero_shif", "vars.*"]) == [
         f"carry moved nothing for 'phases.*.cel.*', {said} "
         "Refinement(structure, instrument).parameters() lists every path.",
         f"carry moved nothing for 'instrument.zero_shif', {said} "
@@ -327,6 +328,11 @@ def test_carrying_every_entry_equals_carrying_the_refined_ones(thermal_patterns,
     """
     plan = staged.RefinementPlan.mccusker_default()
     refined = sorted({g for stage in plan.stages for g in stage.turn_on})
+    # a glob naming a component LaB6 lacks carries nothing, and since
+    # WP-2303 says so; dropping it leaves the carried set as it was
+    known = [e.path for e in ParameterTable(*_start_models()).entries]
+    refined = [g for g in refined
+               if any(fnmatch.fnmatchcase(p, g) for p in known)]
     narrow = _thermal_series(thermal_patterns, carry=refined)
     assert len(narrow) == len(thermal_series)
     for wide_entry, narrow_entry in zip(thermal_series, narrow):
