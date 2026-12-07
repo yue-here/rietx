@@ -1,6 +1,6 @@
 # WP-1335 — the report costs more than the fit
 
-Milestone: unscheduled · Status: ✅ 2026-11-03 — a stage report costs about a third less on NAC and a sixth on the #250 shape, bit-identically on both, and its cost is in the event log (PR #1346); `summary(report=)` builds one report (PR #259); no further cut, by ruling; a joint fit's `stage_reports=` not built, settled 2026-11-23: it reopens when a user or an agent asks for a joint fit's stage trajectory (PR #1364)
+Milestone: unscheduled · Status: ✅ 2026-11-03 — a stage report costs about a third less on NAC and a sixth on the #250 shape, bit-identically on both, and its cost is in the event log (PR #1346); `summary(report=)` builds one report (PR #259); no further cut, by settlement; a joint fit's `stage_reports=` not built, settled 2026-11-23: it reopens when a user or an agent asks for a joint fit's stage trajectory (PR #1364)
 Track: A long run is not one fit
 Depends on: —
 
@@ -225,7 +225,7 @@ with Rwp bit-identical; a `summary()` + `report()` pair builds one report.
   seven tasks were done and the acceptance was read as met on 2026-11-02. The
   one item still named as open, a joint fit's `stage_reports=`, is one of this
   WP's Non-goals, offered "on top of this WP once the per-report cost is cut
-  far enough". The cut stopped at about a third by the 2026-11-02 ruling, so
+  far enough". The cut stopped at about a third by the 2026-11-02 settlement, so
   whether that is far enough was a call, not a task. The texts that said the
   joint fit waits for this WP to land now say the cut stopped. *2026-11-24,
   PR #1364 review:* the call is settled, not built (below).
@@ -266,7 +266,7 @@ with Rwp bit-identical; a `summary()` + `report()` pair builds one report.
   it: WP-2028's Non-goals gave it to WP-1335, and WP-1335's Non-goals put it
   on top of this one. Three choices go with building it. (1) Whether the
   one-third cut is enough. The cost is opt-in and `fit_end` carries
-  `stage_report_seconds`, the two grounds the 2026-11-02 ruling gave for
+  `stage_report_seconds`, the two grounds the 2026-11-02 settlement gave for
   stopping. Against that, a rung is still one report per histogram per
   stage. (2) The rung shape. `StageReport` has no histogram field, so it is
   either a list per stage of per-histogram rungs or a new field. (3) Which

@@ -2131,7 +2131,7 @@ class JointRefinement:
         per stage, and a report build's cost does not follow the point count
         (issue #245 measured about 0.36 s a build on its fixture), so the
         trajectory would multiply the solo tax by the pattern count.
-        WP-1335 cut that cost by about a third and stopped there by ruling.
+        WP-1335 cut that cost by about a third and stopped there by settlement.
         What remains is the Stephens strain arm's Gauss-Newton solves and the
         March-Dollase grid, both rerun at every stage, so the multiple stands.
         Rungs are not built and nothing is filed for them (settled 2026-11-23,
