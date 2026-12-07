@@ -375,28 +375,32 @@ button:disabled {
   line-height: 1.1;
 }
 
-/* A space-group symbol (SpaceGroup.svelte): a serif face, as the International
-   Tables print one (the maintainer's ruling of 2026-11-08).  A rotoinversion's
-   bar is drawn over its digit. */
+/* A space-group symbol (SpaceGroup.svelte), the one drawing every place takes
+   (WP-2250): a serif face, as the International Tables print one (the
+   maintainer's ruling of 2026-11-08). The bar, the letter spacing, the italic's
+   trailing room and the subscript's size are today's Parameters header's, which
+   the maintainer named the best looking (2026-12-03). */
 .sg {
-  font-family: "STIX Two Text", "Times New Roman", Times, serif;
+  font-family: "STIX Two Text", "Cambria Math", "Times New Roman", Times, serif;
   font-weight: 400;
   letter-spacing: 0.015em;
 }
 
-.sg .bar {
-  position: relative;
-  display: inline-block;
-  margin: 0 0.04em;
+/* room after a leaning italic before an upright digit, as print's italic
+   correction gives it */
+.sg i {
+  margin-right: 0.08em;
 }
 
-.sg .bar::before {
-  content: "";
-  position: absolute;
-  left: 0.08em;
-  right: 0.08em;
-  top: 0.08em;
-  border-top: 0.07em solid currentColor;
+/* The subscript drops below the baseline and adds nothing to the line's height,
+   so a symbol alone on a button sits where its neighbours do. */
+.sg sub {
+  font-size: var(--text-xs);
+  line-height: 0;
+}
+
+.sg .bar {
+  text-decoration: overline;
 }
 
 /* The help register (WP-1201; the popover itself is WP-1203).  The cursor is
@@ -540,21 +544,28 @@ kbd {
 /* The `.rxt` highlighter (WP-1013).  Global rather than scoped to the panel
    because CodeMirror renders its document outside Svelte's component tree, so a
    `<style>` block's scoping hash never reaches these spans.  The names are
-   `lib/rxt.ts`'s token names, bound to lezer tags in `lib/editor.ts`; the colours
-   are the same custom properties every other surface uses, so the pane follows
-   the system theme with everything else. */
+   `lib/rxt.ts`'s token names, bound to lezer tags in `lib/editor.ts`.  Each
+   kind takes the token named for it, at the normal weight and upright, so a
+   colour scheme is `viz/theme.py`'s nine `--code-*` values and never an edit
+   here (WP-2252). */
 .tok-keyword {
-  color: var(--accent-ink);
-  font-weight: 600;
+  color: var(--code-keyword);
+}
+
+.tok-annotation {
+  color: var(--code-annotation);
+}
+
+.tok-flag {
+  color: var(--code-flag);
 }
 
 .tok-vary {
-  color: var(--ok);
-  font-weight: 700;
+  color: var(--code-vary);
 }
 
 .tok-number {
-  color: var(--fg);
+  color: var(--code-number);
 }
 
 .tok-string {
@@ -562,25 +573,15 @@ kbd {
 }
 
 .tok-comment {
-  color: var(--muted);
-  font-style: italic;
-}
-
-.tok-annotation {
-  color: var(--muted);
-}
-
-.tok-flag {
-  color: var(--muted);
-  font-style: italic;
-}
-
-.tok-operator {
-  color: var(--muted);
+  color: var(--code-comment);
 }
 
 .tok-path {
-  color: var(--fg);
+  color: var(--code-path);
+}
+
+.tok-operator {
+  color: var(--code-operator);
 }
 
 /* CodeMirror's *chrome* — gutter, caret, selection, active line — is not here.

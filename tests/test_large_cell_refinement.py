@@ -7,7 +7,7 @@ from the Crystallography Open Database through the fit paths a user takes:
 
 - COD 2107344, Nb₁₈W₁₆O₉₃ (Stephenson 1968), Pbam, 12.195 × 36.740 × 3.951 Å,
   V = 1 770 Å³, 43 sites, eight of them Nb/W pairs sharing a position. The
-  cell is the closest real one to the 12 × 36 × 4 Å cell a user reported.
+  large orthorhombic case.
 - COD 2107337, H-Nb₂O₅ (Kato 1976), P2/m, 21.153 × 3.823 × 19.356 Å,
   β = 119.8°, V = 1 358 Å³, 51 sites, the monoclinic case.
 
@@ -32,6 +32,7 @@ The ranges are cut to keep each fit to a few seconds; the bench's
 
 from __future__ import annotations
 
+import importlib
 from pathlib import Path
 
 import numpy as np
@@ -388,3 +389,79 @@ def test_a_large_cell_pawley_fit_recovers_its_cell(cif, scale, two_theta_max):
             assert abs(z) < 4.0, (path, z)
             checked += 1
     assert checked == (4 if cif == H_NB2O5 else 3)
+
+
+def _stephens_phase(*, drift: float, boost: float) -> rx.Phase:
+    """Nb₁₈W₁₆O₉₃ with a Stephens block on the 1500 ppm isotropic ray, its
+    k⁴ term (the long b axis) scaled by ``boost``."""
+    from rietx.crystallography.stephens import S_NAMES, isotropic_coefficients
+    from rietx.schemas.structure import StephensStrain
+
+    phase = large_cell_phase(NB18W16O93, scale=1e-4, drift=drift)
+    coef = isotropic_coefficients(phase.cell.lengths_angles(), 1500.0)
+    coef[S_NAMES.index("s040")] *= boost
+    phase.microstrain = StephensStrain.from_values(coef)
+    return phase
+
+
+def test_a_pawley_stage_that_reshapes_its_peaks_is_solved_on_their_grouping(monkeypatch):
+    """The Pawley overlap groups are built where a stage compiles, so a
+    Stephens stage that widens one direction 5× ends under groups for peaks
+    it no longer draws.  The stage is then solved once more on groups built
+    at its answer (WP-2317, ``StageResult.pawley_regrouped``).
+
+    The public stand-in for the user's 41° fit, whose Stephens stage stopped
+    there at 1.09× the Rwp a regrouped solve reached.  Here the stage starts
+    on the isotropic ray against a truth with k⁴ scaled 25×, and the same
+    fit with the regroup switched off is the control.  Measured 2026-11-30
+    (darwin/arm64, ``[dev]``): 23 columns regroup, GoF 1.036 against the
+    control's 1.052, about 1.5 s a fit.
+    """
+    data = simulate(_stephens_phase(drift=0.0, boost=25.0), np.arange(5.0, 41.0, 0.02))
+
+    def fit():
+        ins = large_cell_instrument()
+        ins.profile.w.value = 0.010
+        ins.profile.x.value = 0.01
+        ref = rx.Refinement(rx.Structure(phases=[_stephens_phase(drift=5e-4, boost=1.0)]),
+                            ins, history=False)
+        return ref.fit(data, mode="pawley", telemetry=False, plan=RefinementPlan(stages=[
+            Stage("bkg", ["instrument.background.*"]),
+            Stage("zero", ["instrument.zero_shift"]),
+            Stage("cell", ["phases.*.cell.*"]),
+            Stage("sample_profile", ["instrument.profile.w", "instrument.profile.x",
+                                     "phases.*.lor_size", "phases.*.microstrain.dof.*"])]))
+
+    regrouped = fit()
+    _draw(regrouped, "large_cell_pawley_stephens_regrouped")
+    monkeypatch.setattr(importlib.import_module("rietx.refine"), "_pawley_relayout",
+                        lambda *a: 0)
+    frozen = fit()
+
+    # only the stage whose answer is final asks: the next compile regroups the rest
+    assert [s.pawley_regrouped for s in regrouped.stages[:-1]] == [None] * 3
+    assert regrouped.stages[-1].pawley_regrouped > 0
+    assert frozen.stages[-1].pawley_regrouped is None
+    assert regrouped.statistics.gof < frozen.statistics.gof, (
+        regrouped.statistics.gof, frozen.statistics.gof)
+
+
+@pytest.mark.parametrize("shape", ["tchz_pv", "voigt"])
+def test_the_drawn_grouping_is_the_compiles_where_it_compiled(shape):
+    """``pawley_layout_at`` reads the groups off the peaks the model draws,
+    and the compile off its own width estimate.  At the compile's values the
+    two agree, so a regroup count measures what the stage moved and never
+    the gap between the two readings.  Measured 2026-11-30: 25 groups and 3
+    off-data columns, identical, under both shapes."""
+    from rietx.model.forward import pawley_layout_at
+
+    structure = rx.Structure(phases=[_stephens_phase(drift=0.0, boost=25.0)])
+    ins = large_cell_instrument()
+    ins.profile.shape = shape
+    data = simulate(_stephens_phase(drift=0.0, boost=25.0), np.arange(5.0, 41.0, 0.02))
+    model = compile_model(structure, ins, data, mode="pawley")
+    table = ParameterTable(structure, ins)
+    groups, off_data = pawley_layout_at(model, table.decode(table.x0()))
+    assert len(model.pawley.groups) > 10
+    assert groups == model.pawley.groups
+    assert off_data == model.pawley.off_data

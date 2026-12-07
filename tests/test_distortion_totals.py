@@ -240,8 +240,10 @@ MOMENT = ["phases.0.atoms.1.moment.dof0", "phases.0.atoms.1.moment.dof1"]
 
 
 def _cubic():
+    """LaMnO₃'s parent at the edge AMPLIMODES states for Table 13's structure (3.9475 Å)."""
     from tests.test_displacive_statement import lamno3_parent
-    return lamno3_parent()
+    from tests.test_distortion_modes import LAMNO3_PARENT_A
+    return lamno3_parent(LAMNO3_PARENT_A)
 
 
 def _fit_modes(phase, statement, data, limits, free):
@@ -365,14 +367,16 @@ def _table_13_labels(phase):
 def test_bt1_a_tau_against_table_13_and_t2_on_every_irrep(bt1_modes):
     """Test 3: the 50 K pattern's five A_τ against Table 13's 300 K values, and T² on each.
 
-    Measured 2026-10-30 (macOS arm64): R4+ 1.1946(67), R5+ 0.0893(56),
-    X5+ 0.5536(48), M2+ 0.3334(69), M3+ 0.8955(65) Å against 1.19 / 0.09 /
-    0.56 / 0.36 / 0.90.  Within 0.03 Å on all five; within its esds it is not:
-    M2+ is 3.9 esd off, which the temperature gap or the reference's own
-    0.024 Å (the CIF's decomposition) can carry.  The comparison rows of the
-    five irreps are recorded in the build report, not asserted.  Positive arm:
-    the norm read per parent cell rather than per primitive child cell (÷2)
-    misses the bar.
+    Against the parent AMPLIMODES states for Table 13 (3.9475 Å), the default
+    reference.  Measured 2026-12-04 (macOS arm64): R4+ 1.1982(67), R5+
+    0.0896(56), X5+ 0.5549(48), M2+ 0.3334(69), M3+ 0.8984(65) Å against 1.19 /
+    0.09 / 0.56 / 0.36 / 0.90 (Γ-average reference, ``main`` re-run
+    2026-12-04: R4+ 1.1947, M2+ 0.3325).  Within 0.03 Å on all five; within
+    its esds it is not: M2+ is 3.8 esd off, which the temperature gap or the
+    reference's own 0.023 Å (the CIF's decomposition) can carry.  The
+    comparison rows of the five irreps are recorded in the build report, not
+    asserted.  Positive arm: the norm read per parent cell rather than per
+    primitive child cell (÷2) misses the bar.
     """
     totals = bt1_modes["result"].distortion_totals
     labels = _table_13_labels(bt1_modes["ref"].structure.phases[0])
@@ -387,6 +391,26 @@ def test_bt1_a_tau_against_table_13_and_t2_on_every_irrep(bt1_modes):
         assert t.a_tau == pytest.approx(amplitude, abs=TABLE_13_BAR)
         off_unit.append(abs(t.a_tau / 2.0 - amplitude) > TABLE_13_BAR)
     assert any(off_unit)
+
+
+@BT1
+def test_a_held_parent_edge_carries_the_stated_strain_and_no_esd(bt1_modes):
+    """The Γ1 strain beside A_τ when the fit holds the parent's edge.
+
+    This protocol frees ``phases.0.cell.*``, which reaches only the child's
+    derived six, so the parent's edge stays where the statement put it: the
+    50 K CIF's Γ-average, −0.0029 off the stated 3.9475 Å reference on each
+    axis.  Every block carries that strain, and no esd, since nothing measured
+    the edge (``None``, never 0).  The refined case is
+    ``test_displacive_statement``'s BT-1 modes arm.
+    """
+    result = bt1_modes["result"]
+    stated = D.reference_strain(bt1_modes["statement"].phase)
+    assert stated == pytest.approx((-0.00293,) * 3, abs=5e-5)
+    assert "phases.0.parent_cell.cell.a" not in {p.path for p in result.parameters}
+    for t in result.distortion_totals:
+        assert t.reference_strain == pytest.approx(stated, abs=1e-12)
+        assert t.reference_strain_esd == (None, None, None)
 
 
 @pytest.fixture(scope="module")
@@ -614,8 +638,10 @@ def _restricted_and_row(ref, data, hold, bar):
 
     with pytest.MonkeyPatch.context() as mp:
         mp.setattr(RD, "_test_one", spy)
+        # the spy pairs each row with its restricted refit, so no reduced-child
+        # retest may add refits of its own
         tests = ref.distortion_block_tests(data, hold=hold, detectability_bar=bar,
-                                           detectability_probe=PROBE)
+                                           detectability_probe=PROBE, reduced_retest=False)
     return tests, kept
 
 

@@ -180,6 +180,7 @@ Altomare
 Armijo
 Avrami
 Bergmann
+Biometrika
 Borda
 Brentano
 Brindley
@@ -206,7 +207,9 @@ Hofmann
 Hotelling
 Jacobian
 Jacobians
+Jorgensen
 Kass
+Kerman
 Kessler
 Kirfel
 Kissel
@@ -233,6 +236,7 @@ Raftery
 Rez
 Rietveld
 Rodrigues
+Scarlett
 Scherrer
 Schwarzenbach
 Shirane
@@ -419,4 +423,5 @@ Yue
 Dal
 Negro
 Ungaretti
+Uurtio
 ZrBeSi

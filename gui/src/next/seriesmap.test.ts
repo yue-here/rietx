@@ -2,8 +2,21 @@ import { describe, expect, it } from "vitest";
 
 import {
   CIVIDIS, DIFF_HIGH, DIFF_LOW, bandRows, barPart, cividis, columnRanges, countLabel, cutValue,
-  diverging, hexRgb, labelStep, logFraction, lowerBound, nearest, roundWidth, rowColumns, shownRows,
+  axisTitle, diverging, hexRgb, labelStep, logFraction, lowerBound, nearest, roundWidth, rowColumns,
+  rowLabel, shownRows,
 } from "./seriesmap";
+
+describe("the Map's row axis follows Against (Q11)", () => {
+  it("labels a row by its coordinate or its number, and names the axis to match", () => {
+    expect(rowLabel([3.9, 3.45, 3.1], 1, "x")).toBe("3.45");
+    expect(rowLabel([3.9, 3.45, 3.1], 1, "n")).toBe("2");
+    // a coordinate missing on any row: every row reads its number
+    expect(rowLabel([3.9, null, 3.1], 0, "x")).toBe("1");
+    expect(axisTitle("Cell voltage (V)", "x")).toBe("Cell voltage (V)");
+    expect(axisTitle("Cell voltage (V)", "n")).toBe("Pattern");
+    expect(axisTitle("index", "x")).toBe("index");
+  });
+});
 
 describe("the Map's colours (calls 8, 24)", () => {
   it("runs cividis from its first stop to its last", () => {
@@ -74,6 +87,16 @@ describe("cells to pixels", () => {
     expect([...rowColumns(cells, 0, r, false)].map(String)).toEqual(["5", "2", "NaN", "9", "1"]);
     expect([...rowColumns(cells, 0, r, true)].map(String)).toEqual(["3", "2", "NaN", "6", "0.5"]);
     expect([...rowColumns(cells, 10, r, false)]).toEqual([7, 7, 7, 7, 7]);
+  });
+
+  it("draws a coarser member's missing cells as gaps once zoomed past its step (task 11)", () => {
+    // a member at twice the finest step fills every other cell of the grid
+    const coarse = Float64Array.from(Array.from({ length: 10 }, (_, k) => (k % 2 ? NaN : k + 1)));
+    // unzoomed, two cells to a pixel: every pixel holds one of its counts
+    expect([...rowColumns(coarse, 0, columnRanges(tt, 10, 20, 5), false)]).toEqual([1, 3, 5, 7, 9]);
+    // zoomed to about a pixel a cell: a cell between is NaN, drawn in the ground
+    expect([...rowColumns(coarse, 0, columnRanges(tt, 10, 14, 4), false)].map(String))
+      .toEqual(["1", "NaN", "3", "5"]);   // the last pixel keeps the cell on the view's end
   });
 
   it("averages a row across the cut's width, and takes the nearest cell at no width", () => {

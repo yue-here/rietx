@@ -1,6 +1,6 @@
 # WP-1327 — a magnetic structure: state it, refine it, report what the powder cannot see
 
-Milestone: magnetic · Status: 🔄 2026-11-04 — every task but the Jacobian's has landed; the analytic angle branch exists on request (PR #1403), and turning it on in the solve path waits on issue #1404's design questions
+Milestone: magnetic · Status: 🔄 2026-11-24 — every task has landed or is in review: PR #1731 turns the exact angle columns on in the solve path, as issue #1404's ruling describes; closing the WP is the maintainer's once it merges
 Depends on: 1326 (the satellite reflection list)
 Priority: P2 2026-09-23 — the open milestone's core; the moment and its hold start without 1326's list
 
@@ -139,6 +139,24 @@ on the atoms of the same phase, the magnetic supercell for k ≠ 0), Jana2020
 rule above applies to the form factors.
 
 ### Inherited
+
+- **2026-12-01, from the issue triage (#1907, a bug; its first half in PR #1908): a stage
+  that frees a cell angle releases the flat-moment hold at the answer.** `moment_frame`
+  (`crystallography/magnetic/moments.py`) orthonormalises the allowed basis in the metric of
+  the cell the stage compiled at, while `magnetic_f2` reads the components through the live
+  cell. Once α moves inside the stage, a turn on the frame's coefficient sphere is no longer
+  a rigid rotation, so the answer-time probe (`refine._flat_moment_scan` →
+  `_flat_rotation_axis`) sees the invariant rotation move the pattern by more than
+  `MOMENT_DIRECTION_SUPPORT` (1e-6) and releases the hold. The reporter's synthetic NiO on
+  R-3m:R (BNS 2.7) then reports |m| with no esd or an esd of 554-812 μB, and
+  `MOMENT_UNSUPPORTED` for a modulus measured to 0.5 %. Two expectations: (1) the hold
+  acts whatever cell parameter the stage frees; (2) a singular covariance along a flat
+  rotation is reported beside `FLAT_DIRECTION`, never as `MOMENT_UNSUPPORTED`. PR #1908
+  (mustachefeeling, open) does (1) by rebuilding the frame at the answer's cell
+  (`ParameterTable.reframe_moments_at_values`) and leaves (2) open here; the #1576 guard
+  shares the probe. Checked against the tree at `adc4fcd79`: the three functions and the
+  1e-6 constant are as the issue names them; the NiO table was not re-run. Both
+  expectations are magnetic-path calls, so Mike's under #1075.
 
 - **2026-11-28, from the issue triage (#1832, a bug): `magnetic_supercell` refuses
   a parent with a co-occupied site and blames the cell transform.** Mn₃ReO₆ in
@@ -543,7 +561,7 @@ rule above applies to the form factors.
       operators and form factors beside `PhaseSites.f_anom`.
 - [x] The flat-direction hold: `moving_paths` and `StageResult.held` for a
       moment block at its floor, re-measured at the answer as 1301 does.
-- [ ] The Jacobian: FD first, then the analytic branch with its
+- [x] The Jacobian: FD first, then the analytic branch with its
       `_column_extras` reach declared, cross-backend rows, the traced twin.
       **FD and the cross-backend `magnetic` row landed. A magnetic phase's
       structural columns take the peak-chain FD column by declared
@@ -555,6 +573,12 @@ rule above applies to the form factors.
       `magnetic_angles_analytic` row; the traced twin declines both by name.
       Open: no solve asks for the angle branch yet, which waits on the escape
       from a symmetry-fixed maximum (issue #1404, a design question).
+      2026-11-24 (PR #1731): every solve builds the angle columns exactly,
+      and a column at most `MOMENT_DIRECTION_SUPPORT` of its sites' modulus
+      column takes the forward difference for that build
+      (`least_squares._moment_angle_on_floor`, issue #1404's ruling); the
+      `moment_angles` keyword is gone. The traced twins still decline a
+      magnetic model by name, so no traced form is owed.
 - [x] The report: moment magnitudes and esds in the parameter table, the
       unmeasured direction named, the approximation named, the hold named;
       QPA untouched, asserted.
@@ -621,7 +645,19 @@ rule above applies to the form factors.
 
 ## Handover log
 
+- **2026-11-24** (Mike, PR #1731, issue #1404) — the exact moment-angle columns are on in every solve. An angle whose exact column is at most `MOMENT_DIRECTION_SUPPORT` (1e-6) of its sites' largest modulus column takes the forward difference for that build, so a start on a direction the symmetry fixes still moves off it. That is the ruling on #1404 (2026-11-06, posted 2026-11-20), and this entry ticks the Jacobian task.
+  *Done.* `least_squares._moment_angle_on_floor` holds the test, `_make_jacobian` asks it per angle column per build, and the `moment_angles` keyword is gone from `_make_jacobian` and `_jacobian_for`, and `_moment_reach_ok` loses its `angles` keyword. The evidence is the ruling's thirteen rows, in `tests/test_moment_angle_floor.py`, `test_moment_jacobian.py` and `test_magnetic_moment_frame.py`, with the numbers in the PR description.
+  *Measured* (darwin/arm64, `[dev]`, Python 3.12; and linux/x86-64 for rows 4-7). Two rows failed CI on 2026-11-20 because their bars sat under the spread between two independently converged fits (tests/CLAUDE.md § Budgets). Row 3, a minimum on the symmetric direction, now bars χ² at 5e-8 relative above the forward difference, one-sided, and |m| at 1.5e-3 esd: ten times the largest spread measured on CI (4.4e-9 on py3.11, 1.4e-4 esd on py3.14). With the azimuth held at 1.1e-2 rad in the rule arm, both bars fail on it (χ² 3.9e-7 above, |m| 4.9e-3 esd). Row 6, the six deep starts, keeps 1e-6 and stops before the solve plan's last stage, which frees the cell, zero, Biso and profile, its moment stage at the solver default tolerance: the six agree to 8.1e-11, and exact columns alone at the 0.2 rad tilt miss by 1.8e-5. The bars are a provisional overnight choice (2026-11-24), made on Mike's behalf after an internal review while his answer was pending; PR #1731 follows his ruling.
+  *Round 2 (2026-11-29, Yue's review of #1731).* On main `67c4c2668` (which holds #1881 and #1890) row 3's 103.0° start failed the 5e-8 / 1.5e-3 bars (rule arm χ² 9.2e-7 above, |m| 5.6e-3 esd off; both arms `converged` and zeroed, the rule arm's azimuth at −1.5e-2 rad = −0.27σ_φ, the forward difference's at −5e-7). #1890 changed when a fit stops, so the spread the bars were measured on is gone. Re-measured (darwin/arm64; Linux not measured): 103.0° 9.2e-7 and 5.6e-3 esd, 101.5° and 101.1° 1e-13 and 6e-8 esd. Bars reset to ten times that spread, rounded up: χ² 1e-5 relative one-sided, |m| 6e-2 esd (Michael's rule of 2026-11-25 applied to the new spread; settled by Claude under it, not a fresh ruling). The reading is both arms stopping at different points along a flat azimuth, not a push: at the solver's 1e-9 stop (`shift_over_esd_tol=None`) the rule arm sits 1e-4 rad from φ = 0 at 103.0° (χ² 2e-11 relative from the forward difference) and at φ = 0 at 101.5°, where the forward-difference arm is the one 2.4e-2 rad off. The cost: a forward-difference push of 1.1e-2 rad (χ² 3.5e-7 above, |m| 4.5e-3 esd off) or 2.0e-2 rad (2.1e-6, 1.5e-2) now passes the bars, as the stop's own wander is larger; a held azimuth still fails the zeroed assert. The acceptance row `test_the_4k_moment_does_not_depend_on_its_in_plane_seed` passes on this branch merged onto current main (main's own stop-precision bar from WP-2317, 2026-11-29).
+  *Round 3 (the 2026-12-03 replacements, recorded 2026-12-06).* Round 2's bars are withdrawn: the χ² 1e-5 relative and |m| 6e-2 esd of row 3, which that paragraph calls settled under Michael's 2026-11-25 rule, were not his call, and a planted 1.1e-2 rad push passed them, so the row could no longer fail. Both rows were replaced, tests only. Row 3 (`a37d66139`, Michael's ruling of 2026-12-03): at the solver's 1e-9 stop the rule arm's own azimuth must stay within 0.1 σ_φ of φ = 0 (σ_φ = 0.055 rad, from the row's profile interval). The bar is the stop's own 0.1-esd promise, so the row compares no second fit, and the forward-difference arm is printed, not asserted. Measured |φ_rule| ≤ 9.9e-5 rad from all three starts on darwin/arm64 (Python 3.12 and 3.14) and Linux x86-64 (Python 3.11 and 3.14); a 1.1e-2 rad push, held or through the profile, fails it from every start. Row 6 (`33bd6f073`, the fallback Michael's ruling of 2026-11-25 pre-authorised for a second miss with the rule arm at its usual value): CI failed the independent forward-difference arm's stop at 3.5e-6 against 1e-6 on Python 3.11, so the row now refits once from the rule arm's stop with every moment column by forward difference and fails only if that refit reaches a χ² more than 1e-6 lower (one-sided). All six starts: the refit goes lower by at most 4.5e-11; with exact columns alone the 0.2 rad tilt goes 2.59e-3 lower. The 5e-8 / 1.5e-3 bars of the first entry and the 1e-5 / 6e-2 bars of round 2 are no longer asserted anywhere. Open, read as the flat azimuth: at the default stop the rule arm from 103.0° ends 1.47e-2 rad (0.27 σ_φ) from φ = 0 at a χ² 3.3e-3 higher, seen in this one case on one platform.
+  *Gotchas.* χ² along the azimuth on the frame fixture is flat near φ = 0 (near quadratic below about 1e-2 rad, quartic from about 0.07 rad), so a fit's stop wanders along it, and either arm can be the one that wanders: on CI py3.11 it was the forward-difference arm, 1.5e-3 rad off. A bar between two such fits carries the measured spread, never a tighter one.
+  Next: the maintainer reviews #1731 and closes the WP after it merges. `MOMENT_DIRECTION_SUPPORT` gains a third reader, whose audit row belongs with #1636's tiering. #1730 (a cell + moment stage that stops "converged" without the closing stage) stays open. #1611 also names this WP; whichever merges second re-reads this log.
+
 - **2026-11-05** (post-merge record) — PR #1403 merged at `2adc98c70`. Its own entry is below and lacked the sha. Status stays 🔄, and the Jacobian task stays unticked until a solve uses the branch.
+
+- **2026-12-02** (ghostshift close-batch, PR #1957) — no work on the moment this session. Contributor PR #1937 (Mike) merged at `f10d930ef` and closed issue #1826. `magnetic_supercell` now builds a child cell of any length on one axis, such as `23a,b,c`. `lattice_cosets` (`crystallography/magnetic/supercell.py`) tests coset membership exactly and has no size limit. It keeps every coset list it returned before identical, element for element and in order, so no child atom's coordinates or labels moved. The #1826 entry left `### Inherited`, because the PR delivered it. Nothing else in the WP moved, and this entry was written from the PR, not re-run.
+  This entry sits below the 2026-11-05 one on purpose. Open PR #1731 prepends its own entry at the top, and two entries there would conflict.
+  Next: unchanged.
 
 - **2026-11-04** (ghostshift runner, PR #1403) — the analytic Jacobian for a moment's *angles* now exists and is proved exact, but no fit uses it yet. A caller who builds the Jacobian can ask for exact angle columns, and on the vendored LaMnO₃ pattern they meet the exact oracle where the forward difference every fit still uses is off by 7e-8 to 1e-6. Switching it on for every fit still breaks one test the way #1206 found: a fit that starts exactly on a direction the symmetry fixes stays on a maximum. Fixing that needs an escape mechanism (a seeded tilt, a curvature step or something else), and that is a design choice the maintainer asked Michael to own (#1075, 3 Nov). So the switch is off, nothing any fit returns has moved, and the choice is filed as open questions in issue #1404.
   *Done.* `least_squares._moment_reach_ok(..., angles=False)` and `_make_jacobian(..., moment_angles=False)`: with the flag on, `_moment_column` claims any column whose reach is moment DOFs of one phase, angles and mixed modulus/angle reach included. The reach is still read off `_column_extras`. No caller passes the flag (grep), so the default dispatch is byte-for-byte the old one. `backend/traced.py`'s decline comment now covers both arms, and the twin still declines every magnetic model by name. Tests: `test_moment_jacobian` gains the LaMnO₃ BT-1 states (`REAL_STATES`, 62.448 and 62.441, Mn2 free in all three DOFs at a seed off every fixed direction, unfitted, real counts and σ). It also gains `test_a_dispatched_angle_column_meets_the_exact_oracle` (three synthetic states and the two real ones, each asserting the default dispatch fails the same bar), `test_a_dispatched_angle_column_meets_central_differences`, an `angles` arm of the dispatch-claim test, and the dispatched zero column at the symmetric seed. `test_cross_backend` gains the `magnetic_angles_analytic` config, whose numpy reference is the angle branch (`MOMENT_ANGLE_CONFIGS`, through `_jacobian_for(..., moment_angles=True)`, so the precision-policy exit is the shipped one), with a spy test asserting that the matrix's own reference claims all three moment columns and with the traced decline row.
