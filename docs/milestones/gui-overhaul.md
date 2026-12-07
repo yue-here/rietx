@@ -145,7 +145,7 @@ the 22xx block, or now lives in a rebuild piece. Where to find each since 2026-1
 | Piece | What it builds | Ruled | Now |
 |---|---|---|---|
 | The palette | the site's palette as the default theme, light and dark: warm neutrals, orange accent and calculated curve, grey difference, the plot palette re-measured against its floor, the peak-mark colour | 2026-11-06, 2026-11-09 | [WP-2200](../wp/2200-the-palette.md), PR #1517, merged 2026-11-11 |
-| Named themes | established themes (Solarized light and dark, Monokai and others) listed in Settings after Match system, Light and Dark, on the seam WP-2200 leaves | 2026-11-06, 2026-11-09 | after the swap |
+| Named themes | established themes (Solarized light and dark, Monokai and others) listed in Settings after Match system, Light and Dark, on the seam WP-2200 leaves. Issue #343 measured Solarized: its accents taken verbatim fail the 0.13 curve floor on 9 pairs light and 6 dark, so its curves are Solarized-derived over Solarized chrome (answered there 2026-09-20; placed here by the 2026-12-06 triage) | 2026-11-06, 2026-11-09 | after the swap |
 | Sentence-case headings | one `app.css` rule at the start screen's register, app-wide | 2026-11-09 | R1; PR #1522 (WP-2201) closes as a source |
 | Peaks and indexing | the redesign in four steps (pick peaks, fit peaks, index, judge), the eight-column candidate table, lens peak marks, per-line curves in the fit windows | 2026-11-08, 2026-11-09 | R6; PR #1526 (WP-2202) stays open as a source until R6 starts |
 | Structure tab | the 3D structure as one of the graph tabs | 2026-11-07 | R3; PR #1519 (WP-2203) closes as a source |
