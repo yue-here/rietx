@@ -95,6 +95,28 @@ caller passes and no others, and a coordinate-only file is untrusted for an
 aromatic or multiple-bond body until those are declared.  One frame is read;
 a file holding several is refused rather than cut.
 
+**SMILES** (:func:`from_smiles`) needs RDKit, the optional extra
+``rietx[smiles]`` (BSD-3; issue #1617), and refuses without it before any work,
+naming the extra.  A SMILES string states the molecule's graph, so its bonds
+*are* declared: the fragment carries every bond the string (with its
+hydrogens) states, and none is perceived from the positions.  Bond orders,
+aromaticity and formal charges stay in the string: a :class:`Fragment` has no
+field for them, and a species is the element (an isotope label kept, ``[2H]``
+is ``2H``), as :func:`from_xyz` stores it.  The positions are one 3-D
+embedding: ETKDG v3 distance geometry (Riniker & Landrum 2015, *J. Chem. Inf.
+Model.* **55**, 2562; Wang, Witek, Landrum & Riniker 2020, *J. Chem. Inf.
+Model.* **60**, 2044) from the caller's seed, then the caller's force-field
+minimisation: MMFF94 (Halgren 1996, *J. Comput. Chem.* **17**, 490), MMFF94s,
+its variant for time-averaged geometries such as a crystal's (Halgren 1999,
+*J. Comput. Chem.* **20**, 720), UFF (Rappé et al. 1992, *J. Am. Chem. Soc.*
+**114**, 10024), or none.  Three choices the string does not settle are left
+to the caller, since competent users differ on each: which force field, as
+above; whether the template keeps its hydrogens (an X-ray body usually does
+not, a neutron one does; they are always embedded, since the heavy atoms'
+geometry depends on them); and the configuration of a stereocentre or a
+double bond, which the string must assign (a seed would pick one in silence,
+and no later refinement of a rigid body can invert it).
+
 Internal: nothing here is exported from ``rietx.crystallography`` or
 ``rietx``.  Lengths are in Å and the Z-matrix's angles and dihedrals, which a
 caller types, in degrees.
@@ -121,6 +143,21 @@ DUMMY: str = "X"
 #: direction is still good to ~1e-9 rad, and a real reference triple bent by
 #: less than 2e-4° is a typing error, not a geometry.
 COLLINEAR_TOL: float = 1e-6
+
+#: A refined Z-matrix bond length stops this far (Å) above 0, where
+#: :func:`zmatrix_points` refuses a line (r ≤ 0), so a step that lands on the
+#: box's edge, as the default LM driver's does, still places every line.  A
+#: bond this short is no geometry, and its angle and dihedral columns are
+#: near zero too; the value is the March-Dollase floor's (``MARCH_R_MIN``).
+ZMATRIX_R_FLOOR: float = 1e-6
+
+#: A refined Z-matrix angle stops this many degrees short of 0° and 180°,
+#: where a later line that takes this line as a reference triple finds it
+#: collinear.  It is the angle whose sine is twice :data:`COLLINEAR_TOL`, so
+#: a triple whose bend is this line's angle clears the collinearity test with
+#: a factor of two.  A line that is exactly on the line (0° or 180°) at its
+#: anchor stays there: its angle is not refined.
+ZMATRIX_ANGLE_EDGE: float = math.degrees(2.0 * COLLINEAR_TOL)
 
 # zmatrix_points' remedy for a collinear reference triple, which to_zmatrix,
 # refusing dummies, replaces with its own
@@ -659,6 +696,174 @@ def read_xyz(path, bonds=None) -> Fragment:
     return from_xyz(p.read_text(encoding="utf-8-sig"), bonds, source=str(p))
 
 
+#: The force fields :func:`from_smiles` minimises an embedding with, by name
+#: (``None``, also accepted, keeps the bare embedding).
+SMILES_FORCE_FIELDS: tuple[str, ...] = ("mmff94", "mmff94s", "uff")
+
+
+def _rdkit():
+    """RDKit's ``Chem``, ``AllChem`` and ``rdBase``, or the refusal naming the extra."""
+    from .._about import DIST_NAME
+
+    try:
+        from rdkit import Chem, rdBase
+        from rdkit.Chem import AllChem
+    except ImportError as exc:
+        raise ImportError(
+            "from_smiles needs the optional RDKit dependency: install with  "
+            f'pip install "{DIST_NAME}[smiles]"  (or  uv pip install -e '
+            '".[dev,smiles]"  in a source checkout)') from exc
+    return Chem, AllChem, rdBase
+
+
+def from_smiles(smiles: str, *, hydrogens: bool, force_field: str | None,
+                seed: int = 0, max_iterations: int = 2000) -> Fragment:
+    """A fragment built from a SMILES string: one 3-D embedding, bonds declared.
+
+    Needs RDKit (``pip install "rietx[smiles]"``); without it the call raises
+    ``ImportError`` naming the extra before any work.  The module docstring
+    ("SMILES") has what the string carries into the fragment and what it does
+    not, and the sources of the embedding and the force fields.
+
+    ``hydrogens`` is required: ``True`` keeps every hydrogen (those the string
+    implies are added), ``False`` drops every hydrogen, isotopes included,
+    after the geometry is built with them.  Atoms are in the string's order,
+    the added hydrogens after them; ``bonds`` are the string's, re-indexed.
+
+    ``force_field`` is required too: ``"mmff94"``, ``"mmff94s"`` (planar
+    where a conjugated nitrogen is, as crystal structures show it), ``"uff"``
+    (parameters for the whole periodic table, so a metal MMFF94 refuses), or
+    ``None`` for the bare embedding.  A distance-geometry embedding is a
+    sample inside bond-length bounds, not an equilibrium, so its bonds spread
+    (benzene's C–C over 0.017 Å bare, within 1e-5 Å after MMFF94; RDKit
+    2026.09, seed 0).  A force field places a hydrogen at its internuclear
+    distance, which X-ray data see shortened.  A minimisation not converged
+    within ``max_iterations`` is refused, never returned.
+
+    ``seed`` makes the embedding repeatable: one seed gives the same positions
+    on one RDKit release.  It also picks the conformer of a flexible molecule,
+    so a rigid template of one is the caller's choice of conformer, as from any
+    other source.  It never picks a configuration: a stereocentre or a
+    stereogenic double bond the string leaves unassigned is refused, naming
+    it (write ``@``/``@@`` or ``/``/``\\`` to assign it).
+
+    Refusals: ``ValueError`` for a string RDKit cannot parse or sanitise
+    (naming the problem it reports), an empty one, a dummy atom ``*``, a
+    string holding more than one molecule (a ``.``-separated salt or solvate:
+    a rigid body is one connected unit, so build each separately), an
+    unassigned stereocentre or double bond, an
+    embedding that fails for the seed (another seed may succeed), a force
+    field without parameters for the molecule, and a minimisation that does
+    not converge; ``TypeError`` for a ``hydrogens`` or ``seed`` of the wrong
+    type, and ``ValueError`` for a ``seed`` outside 0 to 2³¹ − 1 (RDKit reads
+    −1 as "draw a random seed" and holds a seed in a C ``int``) or
+    ``max_iterations`` under 1.
+    """
+    from .._nearmiss import check_choice
+
+    if not isinstance(smiles, str):
+        raise TypeError(f"smiles must be a str; got {type(smiles).__name__}")
+    if not isinstance(hydrogens, bool):
+        raise TypeError(f"hydrogens must be True or False; got {hydrogens!r}")
+    if force_field is not None:
+        check_choice("force_field", force_field, SMILES_FORCE_FIELDS)
+    if isinstance(seed, bool) or not isinstance(seed, int):
+        raise TypeError(f"seed must be an int; got {seed!r}")
+    if not 0 <= seed <= 2**31 - 1:
+        raise ValueError(f"seed {seed} is outside 0 to 2**31 - 1: RDKit reads a "
+                         f"negative seed as 'draw one at random' and holds a seed "
+                         f"in a C int")
+    if isinstance(max_iterations, bool) or not isinstance(max_iterations, int) \
+            or max_iterations < 1:
+        raise ValueError(f"max_iterations must be a positive int; got {max_iterations!r}")
+    Chem, AllChem, rdBase = _rdkit()
+    if not smiles.strip():
+        raise ValueError("SMILES is empty")
+    with rdBase.BlockLogs():
+        mol = Chem.MolFromSmiles(smiles, sanitize=False)
+        if mol is None:
+            raise ValueError(f"SMILES {smiles!r} does not parse")
+        problems = Chem.DetectChemistryProblems(mol)
+        if problems:
+            raise ValueError(f"SMILES {smiles!r}: {problems[0].Message()}")
+        # the standard parse, which also reads the string's / and \ into
+        # double-bond configurations (sanitize=False leaves them unperceived)
+        mol = Chem.MolFromSmiles(smiles)
+    if mol.GetNumAtoms() == 0:
+        raise ValueError(f"SMILES {smiles!r} holds no atom")
+    if any(a.GetAtomicNum() == 0 for a in mol.GetAtoms()):
+        raise ValueError(f"SMILES {smiles!r} holds a dummy atom '*', which has "
+                         f"no element")
+    parts = len(Chem.GetMolFrags(mol))
+    if parts > 1:
+        raise ValueError(f"SMILES {smiles!r} holds {parts} disconnected molecules; "
+                         f"a rigid body is one connected unit, so build each "
+                         f"separately")
+    open_stereo = []
+    for info in Chem.FindPotentialStereo(mol, cleanIt=True, flagPossible=True):
+        if info.specified != Chem.StereoSpecified.Unspecified:
+            continue
+        if info.type == Chem.StereoType.Bond_Double:
+            bond = mol.GetBondWithIdx(info.centeredOn)
+            open_stereo.append(f"the double bond between atoms "
+                               f"{bond.GetBeginAtomIdx()} and {bond.GetEndAtomIdx()}")
+        else:
+            open_stereo.append(f"atom {info.centeredOn} "
+                               f"({mol.GetAtomWithIdx(info.centeredOn).GetSymbol()})")
+    if open_stereo:
+        raise ValueError(
+            f"SMILES {smiles!r} leaves the configuration of {'; '.join(open_stereo)} "
+            f"unassigned (0-based, in the string's atom order); a seed would pick "
+            f"one in silence, so assign it with @/@@ at a centre or / and \\ "
+            f"around a double bond")
+    mol = Chem.AddHs(mol)
+    params = AllChem.ETKDGv3()
+    params.randomSeed = seed
+    params.numThreads = 1
+    with rdBase.BlockLogs():
+        conf_id = AllChem.EmbedMolecule(mol, params)
+    if conf_id < 0:
+        raise ValueError(f"RDKit could not embed {smiles!r} in 3-D with seed "
+                         f"{seed}; another seed may succeed")
+    if force_field is not None:
+        with rdBase.BlockLogs():
+            if force_field.startswith("mmff"):
+                has_params = AllChem.MMFFHasAllMoleculeParams(mol)
+                fix = 'pass force_field="uff", or None for the bare embedding'
+            else:
+                has_params = AllChem.UFFHasAllMoleculeParams(mol)
+                fix = "pass force_field=None for the bare embedding"
+        if not has_params:
+            raise ValueError(f"force field {force_field!r} has no parameters for "
+                             f"an atom of {smiles!r}; {fix}")
+        with rdBase.BlockLogs():
+            if force_field.startswith("mmff"):
+                status = AllChem.MMFFOptimizeMolecule(
+                    mol, mmffVariant={"mmff94": "MMFF94", "mmff94s": "MMFF94s"}[force_field],
+                    maxIters=max_iterations)
+            else:
+                status = AllChem.UFFOptimizeMolecule(mol, maxIters=max_iterations)
+        if status != 0:
+            raise ValueError(
+                f"the {force_field} minimisation of {smiles!r} did not converge in "
+                f"max_iterations={max_iterations}" if status == 1 else
+                f"RDKit could not set up the {force_field} force field for "
+                f"{smiles!r}")
+    xyz = np.array(mol.GetConformer(conf_id).GetPositions(), dtype=np.float64)
+    keep = [a.GetIdx() for a in mol.GetAtoms()
+            if hydrogens or a.GetAtomicNum() != 1]
+    index = {old: new for new, old in enumerate(keep)}
+    species = []
+    for k in keep:
+        atom = mol.GetAtomWithIdx(k)
+        isotope = atom.GetIsotope()
+        species.append(f"{isotope}{atom.GetSymbol()}" if isotope else atom.GetSymbol())
+    bonds = tuple((index[b.GetBeginAtomIdx()], index[b.GetEndAtomIdx()])
+                  for b in mol.GetBonds()
+                  if b.GetBeginAtomIdx() in index and b.GetEndAtomIdx() in index)
+    return Fragment(tuple(species), xyz[keep].reshape(-1, 3), bonds)
+
+
 def _measure(x, i, ref):
     """Line i's internal coordinates (r, angle, dihedral) read off positions x
     for the reference lines ``ref``, with an angle whose sine is under
@@ -789,6 +994,13 @@ def to_zmatrix(fragment: Fragment, refs=None) -> list[tuple]:
     reference line within :data:`COLLINEAR_TOL` is written at exactly 0° or
     180° with an inert 0° dihedral, the form :func:`from_zmatrix` accepts
     there, which moves it by at most r·:data:`COLLINEAR_TOL`.
+
+    These references are chosen for the geometry, not for a refinement: r
+    need not be a bond length, nor the dihedral a torsion about a bond.
+    Refining these lines as a body would give esds on those quantities, so
+    a refinable Z-matrix body takes its references from a bond tree the
+    caller declares instead
+    (:func:`rietx.crystallography.bodies.zmatrix_body_from_atoms`, WP-1814).
 
     Refusals (``ValueError``): an atom of species :data:`DUMMY`, which
     :func:`from_zmatrix` would drop; with ``refs`` chosen here, an atom off

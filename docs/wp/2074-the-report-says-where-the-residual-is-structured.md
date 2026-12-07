@@ -2,7 +2,7 @@
 
 Milestone: unscheduled · Status: ⬜
 Track: Render what the fit already knows
-Depends on: — (2004 soft: the report's tiers and thresholds land there first; 1931 soft: the auto P-spline's low-edge error is what every row meets first)
+Depends on: — (2004 soft: the report's tiers and thresholds land there first; 2339 soft: the auto P-spline's low-edge error is what every row meets first)
 Priority: P3 2026-11-28 — a view over what the fit already knows: on-demand functions over stored curves, no action, no code; the surface was ruled 2026-11-17 (#1585), the tier-3 choices are still owed
 
 ## Goal
@@ -116,7 +116,7 @@ as rows later.
 - An asymmetry column with FCJ off: WP-2054. The SRM 1976a small-δ hits (up to 47 % at
   0.3 FWHM) are likely width or asymmetry; whether the replica scan's nuisance set holds
   2054's width and odd terms is a question for both.
-- The auto P-spline's low-edge error: WP-1931.
+- The auto P-spline's low-edge error: WP-2339 (moved from WP-1931, 2026-12-06).
 
 ## Tasks
 
