@@ -153,6 +153,24 @@ term at P = 0 is bit-identical to today, and the cross-backend matrix covers its
 
 ## Handover log
 
+- **2026-12-07** — PR #1493 merged on 2026-12-06 as `8748de49d`, after five review rounds. The
+  warning `LOW_ANGLE_ASYMMETRY_UNCALIBRATED` is now on `main`. This entry records the merge and the
+  two changes made after the 2026-11-24 entry. It was written by a ghostshift runner in the
+  close-only PR #2061.
+
+  *Done after 2026-11-24.* Round 3 (`8165a65e5`, 2026-12-03): the finding skips TOF models, the
+  anti-centring test runs on every member of an orbit, the aperture arm is asserted against the
+  values the fit returned, the narrative moved from the v1.13 record to v1.14, and the code row
+  carries tier 3 with Michael's ruling. Round 5 (`84f2e2285`, 2026-12-05): the skill row was
+  trimmed in all three copies to meet `references/magnetic.md`'s byte budget.
+
+  *Open, not blocking.* The 2026-11-24 entry's open items stand. The skill row's "its shift" has
+  no clear antecedent; a fix needs a cut elsewhere in the file, which has 1 B of budget left.
+  Michael's question whether the two measured cases belong in `references/surprises.md` was
+  answered no in review: the suggestion text already carries the check.
+
+  *Next.* None here: the WP is closed. Point 1 lives on #1499.
+
 - **2026-11-24** — review rounds 1 to 3 on #1493 (WP closed 2026-11-09; this entry is the record Yue's
   round 2 asked for, item 4). *Ruling.* Yue ruled on 2026-11-17 that the PR closes the WP and that
   point 1 (the Bérar–Baldinozzi term) moved to #1499, so "Next" item 1 of the 2026-11-09 entry is
