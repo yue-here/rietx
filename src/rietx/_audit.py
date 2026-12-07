@@ -6430,9 +6430,12 @@ ROWS: tuple[Row, ...] = (
                  "  WP-2017 group A's synthetic case (2026-11-30): a misfit LaB6 fit through the staged"
                  " runner reads 1e-10 at its answer on 19 of 20 draws and gives one answer within the bar"
                  " either side, which is the third case the tighter side lacked; the positive arm shows the"
-                 " measure sees a premature stop where one exists (slow contraction, 1e6 rows). The date"
-                 " is the maintainer's."),
-        approved="2026-10-23"),
+                 " measure sees a premature stop where one exists (slow contraction, 1e6 rows)."
+                 " The ruling's condition is met; settled by Claude under the 2026-11-17 ruling"
+                 " (the date follows a synthetic case reaching 1e-10) and the 2026-11-27 ruling"
+                 " (speed against accuracy), with the failing case stated: a slow contraction over"
+                 " many rows (rho 0.97 at 1e6 rows) stops 0.46 esd short of 1e-10."),
+        approved="2026-12-07", approved_by="checked"),
     Row("rietx.optimize.lm.INTERIOR_FRACTION", "constant", tier=3, value=0.5,
         evidence=("the fraction-to-the-boundary rule of Coleman & Li (1996) SIAM J. Optim. 6, "
                   "418 and Nocedal & Wright (2006) section 16.6 and 19.2, whose value close to 1 "
