@@ -9,7 +9,7 @@
  * call 11): the step prints the size and stops.
  */
 import { formatValue } from "../lib/table";
-import type { DirectionGap, SeriesEntry, SeriesStep, Trajectory } from "../lib/series";
+import type { DirectionGap, SeriesEntry, SeriesStep, Trace, Trajectory } from "../lib/series";
 
 /** What the Results step reads off `GET /api/series/result`. */
 export interface SeriesAnswer {
@@ -20,6 +20,13 @@ export interface SeriesAnswer {
   codes: SeriesCode[] | null;
   phaseNames: string[] | null;
   atomLabels: string[][] | null;
+  /** every pattern on its own axis with the run's verdicts, a failed one
+   *  included (`rietx.gui.series.trace`): what the strip under the graphs
+   *  draws (task 8) */
+  trace?: Trace | null;
+  /** the run started from the First fit's models (task 9), so a cold first
+   *  pattern started from that fit, not from the model */
+  fromFirst?: boolean;
 }
 
 /** One row of `SeriesResult.code_counts`. */
@@ -42,6 +49,8 @@ export function answerOf(payload: any): SeriesAnswer {
     codes: r.code_counts ?? null,
     phaseNames: r.phase_names ?? null,
     atomLabels: r.atom_labels ?? null,
+    trace: payload?.trace ?? null,
+    fromFirst: !!payload?.first_fit,
   };
 }
 
@@ -129,6 +138,19 @@ export function valueGroups(a: SeriesAnswer, at: number | null): ValueGroup[] {
 /** The record's largest walk gap with a size, or null where none has one. */
 export function largestGap(gaps: DirectionGap[] | null): DirectionGap | null {
   return gaps?.find((g) => g.gap_esd !== null) ?? null;
+}
+
+/** The largest walk gap with a size at one pattern, over every path, in
+ *  combined esds: the Run step's second-walk cell (Q1's ruling (b),
+ *  2026-12-01). Read off the record's rows, never recomputed; null where no
+ *  path has a size there. */
+export function gapAt(gaps: DirectionGap[] | null, index: number): number | null {
+  let top: number | null = null;
+  for (const g of gaps ?? []) {
+    if (g.index !== index || g.gap_esd === null) continue;
+    if (top === null || Math.abs(g.gap_esd) > Math.abs(top)) top = g.gap_esd;
+  }
+  return top;
 }
 
 /** The record's steps that have a size, largest first as the record keeps them. */

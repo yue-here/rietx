@@ -163,6 +163,45 @@ export function shellStacks(width: number): boolean {
 }
 
 /**
+ * The rebuilt frame's two panels and the floor each keeps beside the other
+ * (`/next`, WP-2231).
+ *
+ * `graphs` is **measured**: the graph strip's `min-content` in the Refinement
+ * workflow, whose four tabs and `?` box make the widest strip any workflow
+ * draws (381.4 px at 1440 x 900 on fluorapatite, 2026-12-02; Peaks and
+ * indexing 186, Series 249, and the two workflows not built yet draw
+ * Refinement's strip). The words are Instrument Sans, which the page serves
+ * itself, so the width does not move with a platform's fonts. It is the floor
+ * `.graphs { min-width: min-content }`
+ * already holds in `next/Frame.svelte` (WP-2231 § Settled 23), stated as a
+ * number so the grip and the threshold can count it; a browser test crosses
+ * the two. `model` is the model panel's grip floor, its border included.
+ */
+export const FRAME_MIN = { graphs: 382, model: 360 } as const;
+
+/**
+ * The stacked frame's two panels and the height each keeps beside the other,
+ * the prototype's `MIN_H` (round 11).
+ */
+export const FRAME_MIN_HEIGHT = 200;
+
+/** The window width below which the rebuilt frame's panels cannot sit side by side. */
+export function frameThreshold(): number {
+  return FRAME_MIN.graphs + FRAME_MIN.model;
+}
+
+/**
+ * Does the rebuilt frame drop to one column, graphs above the model?
+ *
+ * `shellStacks`'s rule for `/next`, with `/next`'s floors (the maintainer,
+ * 2026-11-07 and 2026-12-02). Zero means nothing is measurable, and the frame
+ * stays side by side.
+ */
+export function frameStacks(width: number): boolean {
+  return width > 0 && width < frameThreshold();
+}
+
+/**
  * The staged-series table's two halves, in px — **measured**, not chosen.
  *
  * On the browser pass (WP-1016, three ramp patterns, 1500 px window): the row is

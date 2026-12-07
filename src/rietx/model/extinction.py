@@ -28,13 +28,39 @@ with I₀ and I₁ the modified Bessel functions of the first kind.  The
 dimensionless extinction variable carries the coupling to the structure and
 the cell,
 
-    x = ext · |F|² · (λ/V)² · Xpol,     Xpol = 0.079411·(1 + cos²2θ)/2   (X-ray)
+    x = ext · |F|² · (λ/V)² · Xpol,
+
+    Xpol = 0.079411·(1 + cos²2θ)/2     X-ray, |F|² in electrons²
+    Xpol = 0.01                        neutron, |F|² in fm²
 
 with ``ext`` the refinable per-phase coefficient (``Phase.extinction``), |F|²
 the calculated structure factor squared *without* multiplicity or Lp, λ the
-emission-line wavelength, V the cell volume and Xpol the unpolarised X-ray
-prefactor.  ``ext = 0 ⇒ x = 0 ⇒ E ≡ sin²θ + cos²θ = 1`` exactly, so the
-correction is the identity when off.
+emission-line wavelength, V the cell volume and Xpol the prefactor that turns
+the product into Sabine's dimensionless variable.  ``ext = 0 ⇒ x = 0 ⇒
+E ≡ sin²θ + cos²θ = 1`` exactly, so the correction is the identity when off.
+
+**The prefactor is a unit conversion, and the radiation sets it.**  Sabine's
+variable is x = (K·N_c·λ·F·D)² (Sabine 1988, p. 371; Sabine, Von Dreele &
+Jørgensen 1988, eq. 6), with N_c = 1/V the number of cells per unit volume
+and F the structure factor per cell *as a length*: both papers work in
+neutron units throughout.  ``ext`` is (KD)² in µm² (their Table 1:
+EXT = 75.4 µm² for D = 8.7 µm), so with λ in Å and V in Å³ the prefactor
+carries 10⁸ Å² per µm² times the square of |F|'s unit in Å.
+
+* *Neutron.*  rietx's neutron |F| is in fm (Sears's b, and p = 2.695 fm per
+  µ_B for the magnetic term), and 1 fm = 10⁻⁵ Å, so Xpol = 10⁸·10⁻¹⁰ = 0.01.
+  An unpolarised neutron beam has no polarisation factor: neither paper
+  carries one.
+* *X-ray.*  |F| is in electrons, and an electron scatters with amplitude r_e
+  times the polarisation factor K (K = 1 for σ, cos 2θ for π).  So F² is
+  scaled by r_e², 0.079411 = (2.8180·10⁻⁵ Å)²·10⁸, and averaged over an
+  unpolarised beam, ⟨K²⟩ = (1 + cos²2θ)/2.  This branch is unchanged.
+
+Until 1.14 the X-ray prefactor was applied to neutron data as well, so a
+neutron x was 7.9411·(1 + cos²2θ)/2 times Sabine's, between 3.97 and 7.94
+times, with the X-ray angular form.  The same D now gives the same x for a
+neutron and an X-ray phase of equal scattering-length density, at 2θ → 0 where
+X-ray K² = 1 (``tests/test_extinction.py``).
 
 **Convention (documented by physics, not letter).** The *Bragg* component
 weights **sin²θ** and the *Laue* component cos²θ — the opposite of the naive
@@ -73,7 +99,7 @@ has no step, and E_L(1) = 0.673670022943349.
 **GSAS-II is the behavioural reference this departs from.**  Against its two
 branches the closed form differs, relative to E_L, by 4e-8 at x = 0.25,
 5.6e-6 at 0.5, 7.9e-4 just below x = 1, 3.6e-2 just above it, 9.8e-3 at 2 and
-1.1e-3 at 5.  ``tests/test_extinction.py`` holds that band.  The Xpol
+1.1e-3 at 5.  ``tests/test_extinction.py`` holds that band.  The X-ray
 constant 0.079411 is GSAS-II's and is unchanged.  No code is ported (see ATTRIBUTION.md).
 
 References
@@ -96,8 +122,14 @@ import numpy as np
 
 from ..backend import get_backend
 
-#: X-ray extinction prefactor constant: Xpol = _XPOL·(1 + cos²2θ)/2.
+#: X-ray extinction prefactor constant: Xpol = _XPOL·(1 + cos²2θ)/2.  It is
+#: r_e² in Å² times 10⁸ Å² per µm², with r_e = 2.8180 fm, so it turns an |F|²
+#: in electrons² and an ``ext`` in µm² into Sabine's dimensionless x.
 _XPOL = 0.079411
+#: Neutron extinction prefactor: (1 fm in Å)² times 10⁸ Å² per µm²,
+#: 10⁻¹⁰·10⁸ = 0.01, for an |F|² in fm².  No polarisation factor: an
+#: unpolarised neutron beam carries none.
+_NEUTRON_XPOL = 0.01
 #: 2⁻¹²⁶, the smallest normal fp32 number: the shift that gives autodiff the
 #: one-sided Laue slope at x = 0 and moves no fp64 value
 #: (see ``_laue_and_deriv``).
@@ -105,20 +137,28 @@ _ARG_SHIFT = 2.0 ** -126
 
 
 def _extinction_x(f2: np.ndarray, wavelength: float, volume: float,
-                  two_theta_deg: np.ndarray, ext: float
+                  two_theta_deg: np.ndarray, ext: float, *, neutron: bool
                   ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """(x, sin²θ, cos²θ) for the Sabine variable x = ext·|F|²·(λ/V)²·Xpol.
 
     x is per reflection (|F|², 2θ arrays) and per emission line (λ enters as
     (λ/V)²), which is why the caller evaluates this inside the line loop.
+
+    ``neutron`` says what unit |F|² is in, and it has no default: the caller
+    passes whether the phase's amplitudes are scattering lengths (fm) or form
+    factors (electrons).  A default is how the X-ray prefactor reached neutron
+    data before 1.14.  It is a compile-time branch, never one on θ.
     """
     xp = get_backend()
     f2 = xp.asarray(f2, dtype=np.float64)
     theta = xp.radians(0.5 * xp.asarray(two_theta_deg, dtype=np.float64))
     sth2 = xp.sin(theta) ** 2
-    cos2th = 1.0 - 2.0 * sth2  # cos 2θ = 1 − 2 sin²θ
-    xpol = _XPOL * (1.0 + cos2th ** 2) / 2.0
-    x = ext * f2 * (wavelength / volume) ** 2 * xpol
+    if neutron:
+        x = ext * f2 * (wavelength / volume) ** 2 * _NEUTRON_XPOL
+    else:
+        cos2th = 1.0 - 2.0 * sth2  # cos 2θ = 1 − 2 sin²θ
+        xpol = _XPOL * (1.0 + cos2th ** 2) / 2.0
+        x = ext * f2 * (wavelength / volume) ** 2 * xpol
     return x, sth2, 1.0 - sth2
 
 
@@ -173,21 +213,25 @@ def _laue_and_deriv(x: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
 
 
 def sabine_extinction(f2: np.ndarray, wavelength: float, volume: float,
-                      two_theta_deg: np.ndarray, ext: float) -> np.ndarray:
+                      two_theta_deg: np.ndarray, ext: float, *, neutron: bool
+                      ) -> np.ndarray:
     """Extinction multiplier E(hkl) per reflection (Sabine 1988).
 
     Forward-only path used inside ``CompiledModel.phase_peaks``; the intensity
-    is multiplied by this.  ``ext = 0`` returns exactly 1.
+    is multiplied by this.  ``ext = 0`` returns exactly 1.  ``neutron`` is
+    true for a phase whose |F|² is in fm² (see ``_extinction_x``).
     """
     xp = get_backend()
-    x, sth2, cth2 = _extinction_x(f2, wavelength, volume, two_theta_deg, ext)
+    x, sth2, cth2 = _extinction_x(f2, wavelength, volume, two_theta_deg,
+                                   ext, neutron=neutron)
     eb = xp.where(x > -1.0, 1.0 / xp.sqrt(xp.where(x > -1.0, 1.0 + x, 1.0)), 1.0)
     el, _ = _laue_and_deriv(x)
     return eb * sth2 + el * cth2
 
 
 def sabine_extinction_and_dx(f2: np.ndarray, wavelength: float, volume: float,
-                             two_theta_deg: np.ndarray, ext: float
+                             two_theta_deg: np.ndarray, ext: float, *,
+                             neutron: bool
                              ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """(E, dE/dx, x) — the Jacobian-support path.
 
@@ -201,7 +245,8 @@ def sabine_extinction_and_dx(f2: np.ndarray, wavelength: float, volume: float,
     folded-in E.
     """
     xp = get_backend()
-    x, sth2, cth2 = _extinction_x(f2, wavelength, volume, two_theta_deg, ext)
+    x, sth2, cth2 = _extinction_x(f2, wavelength, volume, two_theta_deg,
+                                   ext, neutron=neutron)
     onepx = xp.where(x > -1.0, 1.0 + x, 1.0)
     eb = xp.where(x > -1.0, 1.0 / xp.sqrt(onepx), 1.0)
     deb = xp.where(x > -1.0, -0.5 / (onepx * xp.sqrt(onepx)), 0.0)

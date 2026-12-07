@@ -140,13 +140,13 @@ def _draw(key: str, res) -> None:
     real patterns only)."""
     import matplotlib.pyplot as plt
 
-    from rietx.indexing.workflow import validate_by_lebail
+    from rietx.indexing.workflow import validate_by_pawley
     from rietx.viz.indexing import plot_indexing
 
     fx = _fixture(key)
     kept = weak_line_floor(fx.peaks) if any(
         d.code == "INDEX_WEAK_LINE_RETRY" for d in res.diagnostics) else fx.peaks
-    pair = (validate_by_lebail(res.candidates[0], fx.data, fx.instrument,
+    pair = (validate_by_pawley(res.candidates[0], fx.data, fx.instrument,
                                peaks=kept, with_result=True)
             if res.candidates else None)
     OUTPUT.mkdir(exist_ok=True)

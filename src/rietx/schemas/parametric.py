@@ -1,6 +1,6 @@
 """A parameter as a declared function of each pattern's coordinates (WP-1325).
 
-A joint fit over many patterns (:func:`rietx.refine_multi`) can refine a
+A joint fit over many patterns (:func:`rietx.refine_joint`) can refine a
 parameter as a function of where each pattern sits: a temperature down a ramp,
 an (x, y) composition across a combinatorial library.  Pattern k's value of the
 target is p_k = Σ_j Φ_kj · c_j, and the coefficients c_j are the refined
@@ -19,7 +19,7 @@ round-trip, so a self-driving lab can write one and a result can carry it:
   coordinate.  A form with a coefficient inside a power or an exponential is
   not linear in it, and is written as an ``expression`` (WP-1964): text in
   the grammar of :mod:`rietx.params.expression` over named variables, which
-  ``refine_multi(variables=…)`` declares, and the coordinate columns.
+  ``refine_joint(variables=…)`` declares, and the coordinate columns.
 * :class:`ParametricCoefficient` — one refined coefficient on
   :attr:`RefinementResult.parametric <rietx.schemas.results.RefinementResult.parametric>`,
   in the caller's units at the reference.
@@ -60,7 +60,8 @@ from .common import Base
 #: one basis that may be nonlinear in what it refines.
 ParametricBasis = Literal["constant", "polynomial", "design", "expression"]
 
-#: fnmatch's metacharacters: a target names one path, never a family
+#: fnmatch's metacharacters: a target holding one is a glob, expanded at
+#: resolution into one declaration per matched path (WP-1965)
 _GLOB_CHARS = frozenset("*?[")
 
 
@@ -126,7 +127,7 @@ class ParametricEquation(Base):
     For ``basis="expression"`` the target in each pattern of the subset is the
     ``expression`` evaluated at that pattern's coordinates.  Its free names are
     variables, ``vars.{name}`` for each name the caller declares with
-    ``refine_multi(variables=…)`` (one shared column, however many equations
+    ``refine_joint(variables=…)`` (one shared column, however many equations
     name it), or coordinate columns.  It has no coefficients of its own, and a
     stage's glob reaching the target frees the variables it names.
 
@@ -137,10 +138,17 @@ class ParametricEquation(Base):
     **intermediate** alone.  It drives nothing itself and is evaluated wherever
     a later equation names it, so it takes no ``patterns``.
 
-    * ``target`` — one model parameter's bare dot-path, no glob and no
-      ``hist.`` scope (the subset says which patterns): ``phases.0.cell.a``,
+    * ``target`` — one model parameter's dot-path, with no ``pattern.`` scope (the
+      subset says which patterns): ``phases.0.cell.a``,
       ``instrument.background.c2``.  ``None`` only on an expression equation,
-      which is then an intermediate.
+      which is then an intermediate.  On a linear basis it may be a glob
+      (WP-1965), ``phases.0.cell.*``: it is expanded when the declaration is
+      resolved into one declaration per matched path that an equation can
+      drive, each with its own coefficients and named ``{name}_{tail}``
+      (:func:`~rietx.params.parametric.glob_member_name`); a path it matches
+      that no equation can drive (tied, locked, held) is skipped; one the caller
+      could not foresee, the floating origin's hold, is reported
+      (``PARAMETRIC_GLOB_SKIPPED``), a symmetry tie or lock is silent.
     * ``basis`` — ``constant``; ``polynomial``, with ``terms``: each a list of
       coordinate names, a repeat being a power and ``[]`` the intercept
       (``[[], ["T"]]`` is a + b·T, ``[[], ["x"], ["y"], ["x", "y"]]`` a bilinear
@@ -148,6 +156,14 @@ class ParametricEquation(Base):
       subset, in subset order.
     * ``patterns`` — the subset, by index into the patterns as passed; ``None``
       is every pattern.
+    * ``where`` — the subset as a condition on the coordinate columns
+      (WP-1965), in the expression grammar's condition syntax: ``"T < 800"``,
+      ``"x >= 0.1 and x <= 0.3"``.  It is **stored and re-evaluated at every
+      resolution**, so a pattern that joins inside it joins the equation and
+      one dropped from the campaign shifts no other pattern's membership,
+      while the reference and scale stay frozen at the first resolution.
+      Exclusive with ``patterns``; refused on a ``design`` basis, whose rows
+      follow the subset's order, and on an intermediate.
     * ``reference``/``scale`` — per coordinate a polynomial uses: terms are
       evaluated on (z − reference)/scale.  Left out, they are the subset's
       mid-range and half-range, computed once at resolution and stored.
@@ -162,6 +178,7 @@ class ParametricEquation(Base):
     terms: list[list[str]] | None = None
     design: list[list[float]] | None = None
     patterns: list[int] | None = None
+    where: str | None = None
     reference: dict[str, float] | None = None
     scale: dict[str, float] | None = None
     expression: str | None = None
@@ -180,20 +197,23 @@ class ParametricEquation(Base):
                     f"a {self.basis} basis needs a target: only an expression "
                     "equation can be an intermediate (target=None), named by a "
                     "later expression equation")
-            if self.patterns is not None:
+            if self.patterns is not None or self.where is not None:
                 raise ValueError(
                     f"parametric equation {self.name!r} is an intermediate "
-                    "(target=None), so it takes no patterns: it is evaluated at the "
-                    "patterns of each later equation that names it")
-        elif not t or _GLOB_CHARS & set(t):
+                    "(target=None), so it takes no patterns and no where: it is "
+                    "evaluated at the patterns of each later equation that names it")
+        elif not t:
+            raise ValueError("target must be a dot-path, or None for an intermediate")
+        elif _GLOB_CHARS & set(t) and self.basis == "expression":
             raise ValueError(
-                f"target {t!r} must be one bare dot-path, not a glob: one "
-                "declaration ties one parameter")
+                f"target {t!r} is a glob, which an expression equation cannot take: "
+                "its variables are shared, so every matched path would take one "
+                "value. Declare one expression per path")
         elif not t.startswith(("phases.", "instrument.")):
             raise ValueError(
                 f"target {t!r} must be a model parameter, a dot-path under "
                 "'phases.' or 'instrument.'; name the patterns it applies to "
-                "with patterns=, never with a 'hist.' scope")
+                "with patterns=, never with a 'pattern.' scope")
         if self.patterns is not None:
             if not self.patterns:
                 raise ValueError("patterns=[] selects nothing; pass None for every pattern")
@@ -201,6 +221,8 @@ class ParametricEquation(Base):
                 raise ValueError(f"pattern indices are non-negative: {self.patterns}")
             if len(set(self.patterns)) != len(self.patterns):
                 raise ValueError(f"a pattern appears twice in the subset: {self.patterns}")
+        if self.where is not None:
+            self._check_where()
         if self.basis != "expression" and self.expression is not None:
             raise ValueError(
                 f"a {self.basis} basis takes no expression: an equation written as "
@@ -237,6 +259,20 @@ class ParametricEquation(Base):
                              "the caller wants each coefficient in",
                    "expression": "the expression names its own variables and "
                                  "coordinates"}[basis])
+
+    def _check_where(self) -> None:
+        if self.patterns is not None:
+            raise ValueError(
+                "give the subset as patterns=[…] or as where='…', not both: a "
+                "condition decides membership at every resolution, a list fixes it")
+        if self.basis == "design":
+            raise ValueError(
+                "a design basis takes no where: its rows follow the subset's order, "
+                "one per pattern, and a condition's subset moves as patterns join "
+                "or leave. Give patterns=[…], or a polynomial over the coordinates")
+        from ..params.expression import Condition
+
+        Condition(self.where)
 
     def _check_terms(self) -> None:
         if not self.terms:
@@ -335,8 +371,8 @@ class ParametricCoefficient(Base):
     ``vars.<name>``.  ``value`` and ``esd`` are the variable's own, in the
     variable's ``unit``, and ``reference`` is ``None``.  A variable two
     formulas read is listed under each, once per equation.  A per-pattern
-    variable (one ``SharingMap.per_histogram`` names) has a row per pattern
-    of the subset, ``path`` its ``hist.<h>.vars.<name>`` row.  So this table
+    variable (one ``Declaration.per_pattern`` names) has a row per pattern
+    of the subset, ``path`` its ``pattern.<h>.vars.<name>`` row.  So this table
     does not count free parameters; ``RefinementResult.parameters`` does.
 
     ``equation`` was ``tie`` in 1.9.0 (schema 0.55), whose results still open:
@@ -622,13 +658,13 @@ class RefinedParametricEquation(Base):
         if wrong:
             raise ValueError(f"equation {equation.name!r} takes its own variables' rows; "
                              f"{wrong} belong to another equation")
-        local = [c.path for c in coefficients if c.path.startswith("hist.")]
+        local = [c.path for c in coefficients if c.path.startswith("pattern.")]
         if local:
             raise ValueError(
                 f"equation {equation.name!r} reads a per-pattern variable ({local[0]}), "
                 "which has a value at each pattern and none between them, so the "
                 f"equation is not evaluated anywhere else; its value at pattern h is "
-                f"the result row hist.h.{equation.target}, with its esd")
+                f"the result row pattern.h.{equation.target}, with its esd")
         if self.covariance is not None and len(self.covariance) != len(coefficients):
             raise ValueError(f"equation {equation.name!r} takes {len(self.covariance)} "
                              f"variables' rows, in result.parametric's order; got "
