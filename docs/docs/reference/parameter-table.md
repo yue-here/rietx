@@ -273,8 +273,7 @@ p<sub>j</sub> is 4 for a mode the pattern has no first-order term along at that 
 Measured against the strength at which half of the planted seeds gave ΔBIC above a bar of 6, on LaMnO₃ synthetic white noise, `a_det` was off by +2 % on a five-mode Γ block, +9 to +12 % on a ten-mode zone-boundary block, and +48 % on a one-mode block of a 57-mode P1 child, whose signal the other free modes absorb; it is uncalibrated on misfit.
 
 `rietx.crystallography.representation.distortion.amplitude_action` returns the `AmplitudeAction` of a phase on mode amplitudes: the parent group acting on its mode fields over the child cell.
-`AmplitudeAction.stabiliser` gives the operations that leave a set of amplitudes unchanged, the structure's own symmetry, `AmplitudeAction.even` the modes along which the pattern has no first-order term there, and `AmplitudeAction.domain_map` a `DomainMap` of the parent group's action on each irrep block, with the block signs, the sign products every operation leaves unchanged and one sign pattern per class (`None` with the reason where a block rotates).
-The equations are in the Theory tab, *Representation analysis*, under *Which modes have no first-order term* and *Domains of a child on mode amplitudes*.
+`AmplitudeAction.stabiliser` gives the operations that leave a set of amplitudes unchanged, the structure's own symmetry, `AmplitudeAction.even` the modes along which the pattern has no first-order term there, and `AmplitudeAction.domain_map` its action on each irrep block (Theory tab).
 
 ## Restraints
 
